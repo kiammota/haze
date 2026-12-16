@@ -58,8 +58,12 @@ fn cc(t: &os_theme::Palette, v: u32) -> Color {
         _ => t.s(v),
     }
 }
-/// Tool button centres in the title bar, relative to the window's left edge (§1: 275..442 at x 209).
-const TOOL_X: [f32; 9] = [66.0, 86.0, 108.0, 129.0, 150.0, 171.0, 192.0, 213.0, 233.0];
+/// Playlist layout dimensions: picker, track headers, and title-bar toolbar.
+const PICK_W: f32 = 160.0;
+const HEAD_X_OFF: f32 = PICK_W + 2.0;
+const HEAD_W: f32 = 122.0;
+const HEAD_GAP: f32 = 8.0;
+const TITLE_TOOLS_W: f32 = 290.0;
 const TOOL_ICONS: [Icon; 9] =
     [Icon::Pencil, Icon::Brush, Icon::Delete, Icon::Mute, Icon::Slip, Icon::Slice, Icon::Select, Icon::Zoom, Icon::Speaker];
 /// Picker item pitch (§1): the measured 30 px rows; taller items show a title strip of this height over their
@@ -77,12 +81,12 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let (fr, fc) = super::frame_rects(s, Win::Playlist, r);
     let cover = grid_rect(s, fr, fc);
     ui.c.set_cover((fr.h >= 2.0 * crate::app::TITLE_H).then_some(cover));
-    let (r, client) = super::framed(ui, s, Win::Playlist, r, &title, 281.0, true);
+    let (r, client) = super::framed(ui, s, Win::Playlist, r, &title, TITLE_TOOLS_W, true);
     ui.c.set_cover(None);
     // The arrangement name opens the arrangement menu; hovered it turns orange with a down arrow (§12, as FL).
     {
         let f = Font::new(17);
-        let x0 = r.x + 281.0 + ui.c.text_width(f, "Arranger - ");
+        let x0 = r.x + TITLE_TOOLS_W + ui.c.text_width(f, "Arranger - ");
         let w = ui.c.text_width(f, &arr);
         let arrow_w = ui.c.text_width(f, "  \u{203a}  ");
         // Short of the window buttons, as the title (a narrow window cuts it).
@@ -100,59 +104,19 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         ui.c.pop_clip();
     }
 
-    // Title-bar tools: ▸ options, snap magnet, then the nine tools (§1, §3).
-    let ty = r.y + 2.0;
-    let b = Rect::new(r.x + 13.0 - 9.0, ty, 18.0, 18.0);
-    let hov = ui.hit(b, Action::PlOptions, "Arranger options");
-    icons::draw(ui.c, Icon::ArrowRight, b, if hov { t.glyph } else { t.text });
-    let b = Rect::new(r.x + 33.0 - 9.0, ty, 18.0, 18.0);
-    let hov = ui.hit(b, Action::PlSnap, format!("Snap: {}", s.playlist.snap.label()));
-    icons::draw(ui.c, Icon::Magnet, b, if hov || pl::grid_snap(s) != pl::Snap::None { t.glyph } else { t.text });
-    for ((tool, icon), cx) in PlTool::ALL.into_iter().zip(TOOL_ICONS).zip(TOOL_X) {
-        let b = Rect::new(r.x + cx - 9.0, ty, 18.0, 18.0);
-        let on = s.playlist.tool == tool;
-        let hov = ui.hit(b, Action::PlTool(tool), tool.hint());
-        let ink = tool_face(ui, b, on, hov);
-        icons::draw(ui.c, icon, b, ink);
-    }
-    // Stretch mode (Shift+M, §9b): |<->| after the tools, lit while on.
-    {
-        let b = Rect::new(r.x + 254.0 - 9.0, ty, 18.0, 18.0);
-        let hov = ui.hit(b, Action::PlStretch, if s.playlist.stretch { "Stretch mode: on (Shift+M)" } else { "Stretch mode: off (Shift+M)" });
-        let on = s.playlist.stretch;
-        let col = tool_face(ui, b, on, hov);
-        let (cx, cy) = (b.cx(), b.cy());
-        ui.c.fill_rect(Rect::new(cx - 7.0, cy - 5.0, 1.2, 10.0), col);
-        ui.c.fill_rect(Rect::new(cx + 5.8, cy - 5.0, 1.2, 10.0), col);
-        ui.c.line(cx - 5.0, cy, cx + 4.0, cy, 1.2, col);
-        ui.c.fill_polygon(&[(cx - 5.5, cy), (cx - 2.5, cy - 2.5), (cx - 2.5, cy + 2.5)], col);
-        ui.c.fill_polygon(&[(cx + 4.5, cy), (cx + 1.5, cy - 2.5), (cx + 1.5, cy + 2.5)], col);
-    }
+    paint_toolbar(ui, s, r);
     if r.h < 2.0 * crate::app::TITLE_H {
         return; // collapsed to the title bar
     }
 
     // A part of its own: a repaint of the grid alone (a scroll) skips it.
-    let pick = Rect::new(r.x, client.y, 160.0, client.h);
+    let pick = Rect::new(r.x, client.y, PICK_W, client.h);
     ui.part(Seg::PlPicker, pick, |ui| picker(ui, s, pick));
 
-    // Track-header strip: add button and the NOTE / CHAN / PAT filters.
-    let strip = Rect::new(r.x + 162.0, client.y + 1.0, 108.0, 38.0);
-    if super::lemon(ui) {
-        ui.c.fill_rrect(strip, lk::r_btn(t), t.track_header);
-    } else {
-        ui.c.fill_rect_gradient(strip, t.track_header.shade(0.05), t.track_header.shade(-0.03), 0.0);
-    }
-    icons::draw(ui.c, Icon::Plus, Rect::new(strip.x + 6.0, client.y + 20.0, 16.0, 16.0), t.glyph);
-    for (i, (icon, label)) in [(Icon::Wave, "NOTE"), (Icon::Slide, "CHAN"), (Icon::PianoRoll, "PAT")].into_iter().enumerate() {
-        let cx = strip.x + 45.0 + 26.0 * i as f32;
-        icons::draw(ui.c, icon, Rect::new(cx - 8.0, client.y + 3.0, 16.0, 16.0), if i == 2 { t.glyph } else { t.text_faint });
-        ui.c.text_center(Font::condensed(8, 4).bold(), Rect::new(cx - 14.0, client.y + 25.0, 28.0, 10.0), if i == 2 { t.glyph } else { t.text_faint }, label);
-    }
-
-    // Arrangement geometry.
-    let head_x = r.x + 162.0;
-    let head_w = 98.0;
+    // Track-header strip aligned flush with the track-header column.
+    let head_x = r.x + HEAD_X_OFF;
+    let head_w = HEAD_W;
+    paint_header_strip(ui, s, Rect::new(head_x, client.y + 1.0, head_w, 38.0));
     let grid = grid_rect(s, r, client);
     debug_assert_eq!(grid, cover);
     let (grid_x, grid_y, grid_w) = (grid.x, grid.y, grid.w);
@@ -354,7 +318,7 @@ pub fn scroll_parts(s: &State, grid: Rect) -> ScrollParts {
         grid,
         ruler: ruler_rect(s, grid),
         lane: (!pl::markers(&s.session).is_empty()).then(|| Rect::new(grid.x, overview.y + 41.0, grid.w, MARKER_H)),
-        heads: Rect::new(grid.x - 110.0, grid.y, 98.0, grid.h),
+        heads: Rect::new(grid.x - HEAD_W - HEAD_GAP, grid.y, HEAD_W, grid.h),
         vbar: Rect::new(grid.right(), overview.y, 4.0 + bar_sizes().1, grid.bottom() - overview.y),
         overview,
     }
@@ -362,7 +326,7 @@ pub fn scroll_parts(s: &State, grid: Rect) -> ScrollParts {
 
 /// The arrangement grid in a window laid out at `r` with client rect `client` (see `super::frame_rects`).
 fn grid_rect(s: &State, r: Rect, client: Rect) -> Rect {
-    let grid_x = r.x + 162.0 + 98.0 + 12.0;
+    let grid_x = r.x + HEAD_X_OFF + HEAD_W + HEAD_GAP;
     let grid_w = (r.right() - grid_x - 4.0 - bar_sizes().1).max(1.0);
     let grid_y = client.y + 42.0 + if pl::markers(&s.session).is_empty() { 0.0 } else { MARKER_H };
     Rect::new(grid_x, grid_y, grid_w, (r.bottom() - grid_y).max(0.0))
@@ -391,19 +355,27 @@ fn source_icon(s: &State, src: ClipSource, kind: PickKind) -> Icon {
 fn picker(ui: &mut Ui, s: &State, p: Rect) {
     let t = ui.t;
     ui.c.fill_rect(p, t.picker);
+    let tab_bar = Rect::new(p.x, p.y + 1.0, p.w - 6.0, 38.0);
+    ui.c.fill_rect(Rect::new(tab_bar.x, tab_bar.bottom() - 1.0, tab_bar.w, 1.0), t.grid_gap.with_alpha(160));
+    let tab_w = (tab_bar.w / 3.0).floor();
     for (i, (kind, hint)) in [(PickKind::Pattern, "Patterns"), (PickKind::Audio, "Audio clips"), (PickKind::Automation, "Automation clips")].into_iter().enumerate() {
         let icon = kind_icon(kind);
-        let cx = p.x + 23.0 + 47.0 * i as f32;
-        let b = Rect::new(cx - 14.0, p.y + 11.0, 28.0, 28.0);
+        let b = Rect::new(tab_bar.x + tab_w * i as f32 + 4.0, tab_bar.y + 5.0, tab_w - 8.0, 28.0);
         let hov = ui.hit(b, Action::PlPickTab(kind), hint);
         let on = s.playlist.picker == kind;
-        icons::draw(ui.c, icon, Rect::new(cx - 10.0, p.y + 15.0, 20.0, 20.0), if on { t.glyph } else if hov { t.text } else { t.text_faint });
+        if on {
+            ui.c.fill_rrect(b, 3.0, t.button_hi.with_alpha(120));
+            ui.c.fill_rect(Rect::new(b.x + 6.0, tab_bar.bottom() - 2.0, b.w - 12.0, 2.0), t.glyph);
+        } else if hov {
+            ui.c.fill_rrect(b, 3.0, t.button_hi.with_alpha(70));
+        }
+        icons::draw(ui.c, icon, Rect::new(b.cx() - 9.0, b.cy() - 9.0, 18.0, 18.0), if on { t.glyph } else if hov { t.text } else { t.text_faint });
     }
     let items: Vec<ClipSource> = pick_items(s);
     let cur = pl::source(s);
     // spec: ui/playlist.md §1a (picker panel, measured from FL): framed list + 15 px scroll bar, 19 px footer with "+".
     let bottom = p.bottom() - FOOT_H;
-    let bx = Rect::span(p.x, p.right() - 6.0, p.y + 44.0, bottom);
+    let bx = Rect::span(p.x, p.right() - 6.0, p.y + 42.0, bottom);
     if bx.h < 8.0 {
         return;
     }
@@ -681,16 +653,33 @@ fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &FrameInfo) {
     // not depend on the scroll position, or a scrolled ruler would differ from a repainted one.
     let t0 = ((g.scroll_x - 48.0) / g.ppt).max(0.0) as u32;
     let t1 = ((g.scroll_x + ruler.w) / g.ppt).max(0.0) as u32 + 1;
-    for (b, tick, _) in bars.lines(t0, t1) {
+    let bar_px = s.session.project.bar_ticks() as f32 * g.ppt;
+    let beat_ticks = g.ppq;
+    for (b, tick, len) in bars.lines(t0, t1) {
         let n = b - sb;
+        let x = g.xs(f64::from(tick) * f64::from(g.bar_w) / f64::from(g.ppq * 4));
+        if n >= 0 {
+            let major = n % (every * 4) == 0;
+            let tick_h = if major { 7.0 } else { 4.0 };
+            ui.c.fill_rect(Rect::new(x, ruler.bottom() - tick_h, 1.0, tick_h), t.ruler_text.with_alpha(if major { 140 } else { 85 }));
+            if bar_px >= 48.0 {
+                let mut q = beat_ticks;
+                while q < len {
+                    let bx = g.xs(f64::from(tick + q) * f64::from(g.bar_w) / f64::from(g.ppq * 4));
+                    ui.c.fill_rect(Rect::new(bx, ruler.bottom() - 3.0, 1.0, 3.0), t.ruler_text.with_alpha(55));
+                    q += beat_ticks;
+                }
+            }
+        }
         if n < 0 || n % every != 0 {
             continue;
         }
-        let x = g.xs(f64::from(tick) * f64::from(g.bar_w) / f64::from(g.ppq * 4));
-        let size = if n % (every * 4) == 0 { 15.0 } else { 13.0 };
-        // Along the ruler's bottom 17 px (all of it unless thin scroll bars made it taller).
-        ui.c.text(super::fnt(size), x + 2.0, ruler.bottom() - 17.0 + (16.0 - size), t.ruler_text, &format!("{}", n + 1));
+        let major = n % (every * 4) == 0;
+        let size = if major { 14.0 } else { 12.5 };
+        let ink = if major { t.ruler_text } else { t.ruler_text.with_alpha(200) };
+        ui.c.text(super::fnt(size), x + 4.0, ruler.bottom() - 17.0 + (16.0 - size), ink, &format!("{}", n + 1));
     }
+    ui.c.fill_rect(Rect::new(ruler.x, ruler.bottom() - 1.0, ruler.w, 1.0), t.grid_gap.with_alpha(180));
     // Song position: a flag ◤ on the playhead while playing the song, else on the start position (§7: its left edge
     // on the position, its top along the ruler's top).
     let tick = if f.playing && f.song { f.tick as f32 } else { s.session.song_pos as f32 };
@@ -840,12 +829,15 @@ fn grid_lines(ui: &mut Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb: i32) {
         if bar_step == 1 && unit_t < ref_t {
             let mut q = 1;
             while q * unit_t < len {
-                let c = if (q * unit_t) % g.ppq == 0 { beat } else { beat.mix(t.grid, 0.5) };
+                let c = if (q * unit_t) % g.ppq == 0 { beat.with_alpha(175) } else { beat.mix(t.grid, 0.5).with_alpha(115) };
                 ui.c.fill_rect(Rect::new(tick_x(at, q as f32 * unit), grid.y, 1.0, grid.h), c);
                 q += 1;
             }
         }
-        ui.c.fill_rect(Rect::new(x, grid.y, if bar_step == 1 { 2.0 } else { 1.0 }, grid.h), bar_line);
+        let major_bar = (b - sb).rem_euclid(4) == 0;
+        let line_w = if bar_step == 1 && major_bar { 1.5 } else { 1.0 };
+        let line_col = if major_bar { bar_line } else { bar_line.with_alpha(205) };
+        ui.c.fill_rect(Rect::new(x, grid.y, line_w, grid.h), line_col);
     }
 }
 
@@ -1496,10 +1488,95 @@ fn curve(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, ch: u16, edges: 
 /// in its group track's colour: the group track spans the width with a collapse arrow, its members are indented;
 /// a collapsed group's members are bare strips. `heads` is the header column: a row scrolled part way out of it takes
 /// clicks only inside it (issue #411: a tall track's header took the title bar's).
+/// Compact title-bar toolbar: Options | Snap | 9 editing tools | Stretch, with consistent 18x18 buttons.
+fn paint_toolbar(ui: &mut Ui, s: &State, r: Rect) {
+    let t = ui.t;
+    let ty = r.y + 2.0;
+    let sep = |ui: &mut Ui, x: f32| {
+        ui.c.fill_rect(Rect::new(x, ty + 3.0, 1.0, 12.0), t.text_faint.with_alpha(75));
+    };
+
+    let b = Rect::new(r.x + 6.0, ty, 18.0, 18.0);
+    let hov = ui.hit(b, Action::PlOptions, "Arranger options");
+    let ink = tool_face(ui, b, false, hov);
+    icons::draw(ui.c, Icon::ArrowRight, b, ink);
+
+    let b = Rect::new(r.x + 26.0, ty, 18.0, 18.0);
+    let snap_on = pl::grid_snap(s) != pl::Snap::None;
+    let hov = ui.hit(b, Action::PlSnap, format!("Snap: {}", s.playlist.snap.label()));
+    let ink = tool_face(ui, b, snap_on, hov);
+    icons::draw(ui.c, Icon::Magnet, b, ink);
+
+    sep(ui, r.x + 48.0);
+
+    let tools_x = r.x + 54.0;
+    for (idx, (tool, icon)) in PlTool::ALL.into_iter().zip(TOOL_ICONS).enumerate() {
+        let b = Rect::new(tools_x + idx as f32 * 20.0, ty, 18.0, 18.0);
+        let on = s.playlist.tool == tool;
+        let hov = ui.hit(b, Action::PlTool(tool), tool.hint());
+        let ink = tool_face(ui, b, on, hov);
+        icons::draw(ui.c, icon, b, ink);
+    }
+
+    sep(ui, tools_x + PlTool::ALL.len() as f32 * 20.0 + 3.0);
+
+    let sb = Rect::new(tools_x + PlTool::ALL.len() as f32 * 20.0 + 9.0, ty, 18.0, 18.0);
+    let hov = ui.hit(sb, Action::PlStretch, if s.playlist.stretch { "Stretch mode: on (Shift+M)" } else { "Stretch mode: off (Shift+M)" });
+    let col = tool_face(ui, sb, s.playlist.stretch, hov);
+    let (cx, cy) = (sb.cx(), sb.cy());
+    ui.c.fill_rect(Rect::new(cx - 6.5, cy - 4.5, 1.2, 9.0), col);
+    ui.c.fill_rect(Rect::new(cx + 5.3, cy - 4.5, 1.2, 9.0), col);
+    ui.c.line(cx - 4.5, cy, cx + 3.5, cy, 1.2, col);
+    ui.c.fill_polygon(&[(cx - 5.0, cy), (cx - 2.2, cy - 2.3), (cx - 2.2, cy + 2.3)], col);
+    ui.c.fill_polygon(&[(cx + 4.0, cy), (cx + 1.2, cy - 2.3), (cx + 1.2, cy + 2.3)], col);
+}
+
+/// Top-left strip above track headers: Add source (+) and interactive NOTE / CHAN / PAT picker focus tabs.
+fn paint_header_strip(ui: &mut Ui, s: &State, strip: Rect) {
+    let t = ui.t;
+    if super::lemon(ui) {
+        ui.c.fill_rrect(strip, lk::r_btn(t), t.track_header);
+    } else {
+        ui.c.fill_rect_gradient(strip, t.track_header.shade(0.05), t.track_header.shade(-0.03), 0.0);
+    }
+    ui.c.fill_rect(Rect::new(strip.x, strip.bottom() - 1.0, strip.w, 1.0), t.grid_gap.with_alpha(180));
+
+    let add = Rect::new(strip.x + 5.0, strip.y + (strip.h - 22.0) * 0.5, 22.0, 22.0);
+    let hov = ui.hit(add, Action::PlPickAdd, "Add pattern / source");
+    if hov {
+        ui.c.fill_rrect(add, 3.0, t.button_hi.with_alpha(110));
+    }
+    icons::draw(ui.c, Icon::Plus, add.inset(3.0), if hov { t.glyph } else { t.text });
+
+    ui.c.fill_rect(Rect::new(add.right() + 4.0, strip.y + 6.0, 1.0, strip.h - 12.0), t.text_faint.with_alpha(70));
+
+    let tabs = [
+        (Icon::Wave, "NOTE", PickKind::Automation, "Focus automation clips"),
+        (Icon::Slide, "CHAN", PickKind::Audio, "Focus audio clips"),
+        (Icon::PianoRoll, "PAT", PickKind::Pattern, "Focus patterns"),
+    ];
+    let tabs_x = add.right() + 7.0;
+    let tab_w = ((strip.right() - 3.0 - tabs_x) / 3.0).floor();
+    for (i, (icon, label, kind, hint)) in tabs.into_iter().enumerate() {
+        let b = Rect::new(tabs_x + i as f32 * tab_w, strip.y + 2.0, tab_w - 1.0, strip.h - 4.0);
+        let on = s.playlist.picker == kind;
+        let hov = ui.hit(b, Action::PlPickTab(kind), hint);
+        if on {
+            ui.c.fill_rrect(b, 2.5, t.button_hi.with_alpha(110));
+            ui.c.fill_rect(Rect::new(b.x + 4.0, strip.bottom() - 2.0, b.w - 8.0, 2.0), t.glyph);
+        } else if hov {
+            ui.c.fill_rrect(b, 2.5, t.button_hi.with_alpha(65));
+        }
+        let col = if on { t.glyph } else if hov { t.text } else { t.text_faint };
+        icons::draw(ui.c, icon, Rect::new(b.cx() - 7.0, b.y + 2.0, 14.0, 14.0), col);
+        ui.c.text_center(Font::condensed(8, 4).bold(), Rect::new(b.x, b.bottom() - 12.0, b.w, 10.0), col, label);
+    }
+}
+
 fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect) {
     let (x, w) = (heads.x, heads.w);
     const INDENT: f32 = 6.0;
-    const RADIUS: f32 = 4.0;
+    const RADIUS: f32 = 3.5;
     let t = ui.t;
     let (y, h) = (g.y_of(row), g.rows.height(row));
     let strip = g.rows.strip(row);
@@ -1509,10 +1586,11 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect) {
     let next_member = pl::track_info(&s.session, row + 1).is_some_and(|x| x.grouped);
     let joins_below = (lead || member) && next_member;
     let on = pl::track_on(&s.session, row);
+    let selected = s.playlist.track == row;
     // A member takes its group track's colour, so the block reads as one.
     let colored = pl::track_info(&s.session, leader.unwrap_or(row)).and_then(|i| i.color).map(rgb);
     let base = colored.unwrap_or(t.track_header);
-    let base = if s.playlist.track == row { base.shade(0.1) } else { base };
+    let base = if selected { base.shade(0.1) } else { base };
     let base = if on { base } else { base.mix(t.grid_gap, 0.4) };
     let (bx, bw) = if member { (x + INDENT, w - INDENT) } else { (x, w) };
     let gap = if strip { 1.0 } else { 3.0 };
@@ -1533,14 +1611,23 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect) {
         let left = if lead { hr.x + k } else { hr.x };
         ui.c.fill_rect(Rect::new(left, hr.bottom() - k, hr.right() - left, k), bottom);
     }
+    if !strip && bh >= 6.0 {
+        ui.c.fill_rect(Rect::new(hr.x + 2.0, hr.y, hr.w - 4.0, 1.0), top.shade(0.06).with_alpha(140));
+        if !joins_below {
+            ui.c.fill_rect(Rect::new(hr.x + 2.0, hr.bottom() - 1.0, hr.w - 4.0, 1.0), bottom.shade(-0.08).with_alpha(160));
+        }
+        if selected || colored.is_some() {
+            let accent = if selected { t.glyph } else { colored.unwrap_or(t.glyph).shade(0.15) };
+            ui.c.fill_rect(Rect::new(hr.x, hr.y + 2.0, 2.5, (bh - 4.0).max(1.0)), accent);
+        }
+    }
     ui.hit_in(heads, hr, Action::PlHeader(row), "Track (double-click: rename, right-click: menu, Shift+wheel: move)");
     if strip {
         return;
     }
-    // The LED and "…" keep their distance from the row's bottom when the track height changes (Alt+wheel); short
-    // rows drop the "…" and keep the name clear of the LED.
     let short = g.rows.row_h < pl::ROW_H - 8.0;
-    let led = Rect::new(hr.right() - 19.0, (h - gap - 15.0).max(1.0) + hr.y, 14.0, 14.0);
+    let led_y = (hr.y + (bh - 14.0).max(0.0) * 0.5).min(hr.bottom() - 14.0).max(hr.y);
+    let led = Rect::new(hr.right() - 18.0, led_y, 14.0, 14.0);
     ui.hit_in(heads, led, Action::PlLed(row), "Mute track (right-click / Ctrl+click: solo; with Alt: the whole group)");
     // An audio or instrument track (§6c): a light disc with "A" / "I" before its name, which is drawn bright.
     let link = crate::track_links::link(&s.session, row);
@@ -1549,47 +1636,46 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect) {
         os_model::TrackLink::INSTRUMENT => Some(("I", "Instrument track: linked to a channel (Track mode in the menu)")),
         _ => None,
     };
-    let text = if colored.is_some() || badge.is_some() { ui.t.tx(0xdce8f0) } else { t.text_faint };
+    let text = if colored.is_some() || badge.is_some() || selected { ui.t.tx(0xdce8f0) } else { t.text_faint };
     let text = if on { text } else { text.shade(-0.35) };
     let editing = matches!(s.playlist.edit.as_ref().map(|e| e.target), Some(pl::EditTarget::TrackName(r)) if r == row);
-    let mut name_x = hr.x + 2.0;
+    let mut name_x = hr.x + 7.0;
+    let name_y = if short { hr.y + ((bh - 14.0).max(0.0) * 0.5) } else { hr.y + 4.0 };
     if let Some((letter, hint)) = badge {
-        let b = Rect::new(hr.x + 3.0, hr.y + 4.0, 11.0, 11.0);
+        let b = Rect::new(hr.x + 6.0, name_y + 1.5, 11.0, 11.0);
         ui.c.fill_circle(b.cx(), b.cy(), 5.5, text);
         ui.c.text_center(Font::new(10), b, base.shade(-0.25), letter);
         ui.hit_in(heads, b, Action::PlHeader(row), hint);
         name_x += 14.0;
     }
+    let info = pl::track_info(&s.session, row);
+    let has_clip_lock = info.is_some_and(|i| i.clip_lock.is_some());
+    let right_reserved = 20.0 + if lead { 16.0 } else { 0.0 } + if has_clip_lock { 14.0 } else { 0.0 };
     if !editing {
-        let name_w = if short { hr.w - 26.0 } else { hr.w - 4.0 } - (name_x - hr.x - 2.0);
-        ui.c.text_clip(Font::new(16), name_x, hr.y + 1.0, name_w, text, &pl::track_name(&s.session, row));
+        let name_w = (hr.right() - right_reserved - name_x).max(8.0);
+        ui.c.text_clip(Font::new(14), name_x, name_y, name_w, text, &pl::track_name(&s.session, row));
     }
     if !short {
-        ui.c.text(Font::new(14), hr.x + 14.0, led.y - 6.0, text.shade(-0.2), "...");
+        ui.c.text(Font::new(12), hr.x + 8.0, hr.bottom() - 16.0, text.shade(-0.25), "...");
     }
-    let info = pl::track_info(&s.session, row);
-    if info.is_some_and(|i| i.clip_lock.is_some()) {
-        // Locked to its clips (Haze's design, ui/playlist.md "Locking tracks to their clips"): a lock left of
-        // the LED, and of the group arrow on a group's lead.
-        let x = if lead { led.x - 34.0 } else { led.x - 16.0 };
+    if has_clip_lock {
+        let x = if lead { led.x - 32.0 } else { led.x - 16.0 };
         let b = Rect::new(x, led.y + 1.0, 12.0, 12.0);
         ui.hit_in(heads, b, Action::PlHeader(row), "Locked to its clips: Draw and Paint place this source (TOOLS: Unlock all tracks)");
         icons::draw(ui.c, Icon::Lock, b, text);
     }
     if lead {
-        // Collapse arrow left of the LED: up while open, down while collapsed.
-        let a = Rect::new(led.x - 18.0, led.y, 14.0, 14.0);
+        let a = Rect::new(led.x - 16.0, led.y, 14.0, 14.0);
         let hov = ui.hit_in(heads, a, Action::PlGroupArrow(row), "Collapse / expand the group");
         let col = if hov { ui.t.tx(0xffffff) } else { text };
         let (cx, cy) = (a.cx(), a.cy());
         if info.is_some_and(|i| i.collapsed) {
-            ui.c.fill_polygon(&[(cx - 4.5, cy - 2.5), (cx + 4.5, cy - 2.5), (cx, cy + 2.5)], col);
+            ui.c.fill_polygon(&[(cx - 4.0, cy - 2.0), (cx + 4.0, cy - 2.0), (cx, cy + 2.5)], col);
         } else {
-            ui.c.fill_polygon(&[(cx - 4.5, cy + 2.5), (cx + 4.5, cy + 2.5), (cx, cy - 2.5)], col);
+            ui.c.fill_polygon(&[(cx - 4.0, cy + 2.5), (cx + 4.0, cy + 2.5), (cx, cy - 2.0)], col);
         }
     }
     if lead && info.is_some_and(|i| i.locked) {
-        // FL draws a lock where the LED is on such a group (§6a).
         let (cx, cy) = (led.cx(), led.cy() + 1.0);
         let green = t.led(0xa0dd48);
         ui.c.fill_rrect(Rect::new(cx - 5.0, cy - 2.0, 10.0, 8.0), 1.5, green);
