@@ -244,6 +244,12 @@ impl ListeningGuard {
     }
 }
 
+/// Receives each summed Master Bus block from the audio callback after all active sources are mixed and guarded.
+/// Implementations MUST NOT block or allocate on the audio thread.
+pub trait MasterTap: Send + Sync + 'static {
+    fn on_block(&self, interleaved: &[f32], width: usize, block: u64, at: std::time::Instant);
+}
+
 /// Sources the device mixes at once (playback, live notes, a preview and the stopped ones still fading out).
 const MAX_SOURCES: usize = 64;
 /// Frames the mix holds without growing: twice the longest buffer length the settings offer.
@@ -263,10 +269,12 @@ struct Mix {
     width: usize,
     /// Live speaker safety guard (NaN/Inf scrubber + runaway-level trip-switch).
     guard: ListeningGuard,
+    /// Unified Master Bus tap (optional; called once per summed output block).
+    master: Option<Arc<dyn MasterTap>>,
 }
 
 impl Mix {
-    fn new(inbox: Arc<Queue>, outbox: Arc<Queue>) -> Mix {
+    fn new(inbox: Arc<Queue>, outbox: Arc<Queue>, master: Option<Arc<dyn MasterTap>>) -> Mix {
         crate::audio_log::init();
         Mix {
             sources: Vec::with_capacity(MAX_SOURCES),
@@ -276,6 +284,7 @@ impl Mix {
             sum: Vec::with_capacity(2 * MAX_FRAMES),
             width: 2,
             guard: ListeningGuard::new(),
+            master,
         }
     }
 
@@ -289,7 +298,7 @@ impl Mix {
 
     /// The next `frames` frames of every source, summed (interleaved, `width` channels, not clipped).
     fn block(&mut self, frames: usize) -> &[f32] {
-        BLOCKS.fetch_add(1, Ordering::Relaxed);
+        let block_idx = BLOCKS.fetch_add(1, Ordering::Relaxed) + 1;
         while self.sources.len() < MAX_SOURCES {
             match self.inbox.pop() {
                 Some(s) => self.sources.push(s),
@@ -325,6 +334,9 @@ impl Mix {
         }
         self.guard.process(&mut self.sum, w);
         crate::audio_log::push(&self.sum, w);
+        if let Some(m) = &self.master {
+            m.on_block(&self.sum, w, block_idx, std::time::Instant::now());
+        }
         &self.sum
     }
 }
@@ -615,6 +627,8 @@ pub struct OutputDevice {
     open: Option<Open>,
     /// Blocks the device itself reports as lost (an ASIO driver's overload), since `take_xruns`.
     xruns: Arc<AtomicU64>,
+    /// Unified Master Bus tap attached to every opened stream's `Mix`.
+    master: Option<Arc<dyn MasterTap>>,
     /// The device chosen not opening (an ASIO driver; a Windows device another program has, or that refuses exclusive
     /// mode for that reason) is an error, not the system's default device or shared mode (while it is tried again).
     pub wait: bool,
@@ -634,7 +648,12 @@ impl OutputDevice {
     /// Tests: a closed device that also counts its openings in `opened`.
     #[cfg(any(test, feature = "test-util"))]
     pub fn counted(opened: Arc<AtomicU64>) -> OutputDevice {
-        OutputDevice { open: None, xruns: Arc::default(), wait: false, opened }
+        OutputDevice { open: None, xruns: Arc::default(), master: None, wait: false, opened }
+    }
+
+    /// Attaches the unified Master Bus tap used by `Mix::block` for all future device openings.
+    pub fn set_master_tap(&mut self, tap: Option<Arc<dyn MasterTap>>) {
+        self.master = tap;
     }
 
     /// The open stream, opening it with the audio settings first if it is closed or has failed.
@@ -645,7 +664,7 @@ impl OutputDevice {
         if self.open.is_none() {
             crate::audio_log::init();
             let cfg = AudioCfg::current();
-            let o = open(&cfg, &self.xruns, self.wait)?;
+            let o = open(&cfg, &self.xruns, self.wait, self.master.clone())?;
             if let Ok(mut l) = LAST.lock() {
                 *l = Some((cfg, o.info.clone()));
             }
@@ -767,47 +786,47 @@ impl OutputDevice {
 /// gives way to the system's default device, saying so (unless `wait`: then that is the error); the settings keep the
 /// driver, which is tried again with the next open (spec: audio/devices.md, "Driver reset, lost device, fallback"). A
 /// Windows device in exclusive mode that refuses it plays in shared mode, saying why (`open_exclusive`).
-fn open(cfg: &AudioCfg, xruns: &Arc<AtomicU64>, wait: bool) -> Result<Open, String> {
+fn open(cfg: &AudioCfg, xruns: &Arc<AtomicU64>, wait: bool, master: Option<Arc<dyn MasterTap>>) -> Result<Open, String> {
     if let Some(c) = sim::config() {
-        return sim::open(c, xruns);
+        return sim::open(c, xruns, master);
     }
     #[cfg(not(feature = "device"))]
     {
         let _ = (cfg, wait);
-        sim::open(sim::STANDARD, xruns)
+        sim::open(sim::STANDARD, xruns, master)
     }
     #[cfg(feature = "device")]
-    open_device(cfg, xruns, wait)
+    open_device(cfg, xruns, wait, master)
 }
 
 /// `open` on the system's devices.
 #[cfg(feature = "device")]
-fn open_device(cfg: &AudioCfg, xruns: &Arc<AtomicU64>, wait: bool) -> Result<Open, String> {
+fn open_device(cfg: &AudioCfg, xruns: &Arc<AtomicU64>, wait: bool, master: Option<Arc<dyn MasterTap>>) -> Result<Open, String> {
     #[cfg(all(windows, feature = "device"))]
     if let Some(name) = cfg.asio_driver() {
-        let e = match open_asio(name, cfg, xruns) {
+        let e = match open_asio(name, cfg, xruns, master.clone()) {
             Ok(o) => return Ok(o),
             Err(e) if wait => return Err(format!("Couldn't open {name}: {e}")),
             Err(e) => e,
         };
         let system = AudioCfg { asio: false, device: None, exclusive: false, ..cfg.clone() };
-        let mut o = open_system(&system, xruns).map_err(|f| format!("Couldn't open {name}: {e} (nor the default device: {f})"))?;
+        let mut o = open_system(&system, xruns, master.clone()).map_err(|f| format!("Couldn't open {name}: {e} (nor the default device: {f})"))?;
         let instead = format!("Couldn't open {name}: {e}; using {}", o.info.name);
         say_instead(&mut o, instead);
         return Ok(o);
     }
     #[cfg(all(windows, feature = "device"))]
     if cfg.exclusive() {
-        return open_exclusive(cfg, xruns, wait);
+        return open_exclusive(cfg, xruns, wait, master);
     }
     #[cfg(all(windows, feature = "device"))]
-    let note = match open_small(cfg, xruns) {
+    let note = match open_small(cfg, xruns, master.clone()) {
         Ok(o) => return Ok(o),
         Err(note) => note,
     };
     #[cfg(not(all(windows, feature = "device")))]
     let note: Option<String> = None;
-    let mut o = open_shared(cfg, xruns, wait)?;
+    let mut o = open_shared(cfg, xruns, wait, master)?;
     if let Some(n) = note.filter(|_| o.note.is_none()) {
         say_instead(&mut o, n);
     }
@@ -824,13 +843,13 @@ fn say_instead(o: &mut Open, instead: String) {
 /// program has it to itself) gives way to the system's default device when that is another, saying so (unless `wait`:
 /// then that is the error; spec: audio/wasapi-low-latency.md 4.5).
 #[cfg(feature = "device")]
-fn open_shared(cfg: &AudioCfg, xruns: &Arc<AtomicU64>, wait: bool) -> Result<Open, String> {
-    let e = match open_system(cfg, xruns) {
+fn open_shared(cfg: &AudioCfg, xruns: &Arc<AtomicU64>, wait: bool, master: Option<Arc<dyn MasterTap>>) -> Result<Open, String> {
+    let e = match open_system(cfg, xruns, master.clone()) {
         Ok(o) => return Ok(o),
         Err(e) => e,
     };
     let Some(name) = cfg.device.as_deref().filter(|_| !wait) else { return Err(e) };
-    let mut o = open_system(&AudioCfg { device: None, ..cfg.clone() }, xruns).map_err(|_| e.clone())?;
+    let mut o = open_system(&AudioCfg { device: None, ..cfg.clone() }, xruns, master).map_err(|_| e.clone())?;
     if o.info.name != name {
         let instead = format!("Couldn't open {name}: {e}; using {}", o.info.name);
         say_instead(&mut o, instead);
@@ -842,10 +861,10 @@ fn open_shared(cfg: &AudioCfg, xruns: &Arc<AtomicU64>, wait: bool) -> Result<Ope
 /// saying why: at once when Windows' sound settings do not allow it, else (another program has the device to itself)
 /// unless `wait`. A device that is not there: the system's default, as in shared mode.
 #[cfg(all(windows, feature = "device"))]
-fn open_exclusive(cfg: &AudioCfg, xruns: &Arc<AtomicU64>, wait: bool) -> Result<Open, String> {
+fn open_exclusive(cfg: &AudioCfg, xruns: &Arc<AtomicU64>, wait: bool, master: Option<Arc<dyn MasterTap>>) -> Result<Open, String> {
     use wasapi::Refused;
     let (inbox, outbox, errors) = queues(xruns);
-    let mix = Mix::new(inbox.clone(), outbox.clone());
+    let mix = Mix::new(inbox.clone(), outbox.clone(), master.clone());
     let shared = AudioCfg { exclusive: false, buffer: cfg.buffer.filter(|&b| b != audio_cfg::SMALLEST), ..cfg.clone() };
     let refused = match wasapi::open(cfg.device.as_deref(), wasapi::Mode::Exclusive, cfg.rate, cfg.buffer, mix, errors.clone()) {
         Ok(w) => return Ok(wasapi_open(w, WASAPI_EXCLUSIVE, inbox, outbox, errors)),
@@ -853,7 +872,7 @@ fn open_exclusive(cfg: &AudioCfg, xruns: &Arc<AtomicU64>, wait: bool) -> Result<
         Err(r @ Refused::InUse) if wait => return Err(format!("Couldn't open {}: {}", cfg.device.as_deref().unwrap_or("the default device"), r.why())),
         Err(r) => r.why(),
     };
-    let mut o = open_shared(&shared, xruns, false).map_err(|f| {
+    let mut o = open_shared(&shared, xruns, false, master).map_err(|f| {
         format!("Couldn't open {}: {refused} (nor in shared mode: {f})", cfg.device.as_deref().unwrap_or("the default device"))
     })?;
     let name = cfg.device.clone().unwrap_or_else(|| o.info.name.clone());
@@ -869,11 +888,11 @@ fn open_exclusive(cfg: &AudioCfg, xruns: &Arc<AtomicU64>, wait: bool) -> Result<
 /// A Windows device in shared mode at a period shorter than its default (IAudioClient3), when the buffer length chosen
 /// is one it offers. Otherwise cpal opens it: `Err` with what to tell (a short period needs the device's own rate).
 #[cfg(all(windows, feature = "device"))]
-fn open_small(cfg: &AudioCfg, xruns: &Arc<AtomicU64>) -> Result<Open, Option<String>> {
+fn open_small(cfg: &AudioCfg, xruns: &Arc<AtomicU64>, master: Option<Arc<dyn MasterTap>>) -> Result<Open, Option<String>> {
     use wasapi::Refused;
     let Some(b) = cfg.buffer.filter(|&b| b != audio_cfg::SMALLEST) else { return Err(None) };
     let (inbox, outbox, errors) = queues(xruns);
-    let mix = Mix::new(inbox.clone(), outbox.clone());
+    let mix = Mix::new(inbox.clone(), outbox.clone(), master.clone());
     match wasapi::open(cfg.device.as_deref(), wasapi::Mode::Small, cfg.rate, Some(b), mix, errors.clone()) {
         Ok(w) => Ok(wasapi_open(w, cpal::HostId::Wasapi.name(), inbox, outbox, errors)),
         Err(Refused::OwnRate(r)) => {
@@ -902,9 +921,9 @@ fn queues(xruns: &Arc<AtomicU64>) -> (Arc<Queue>, Arc<Queue>, Errors) {
 
 /// Opens ASIO driver `name`, at the rate and buffer length of `cfg` when it takes them.
 #[cfg(all(windows, feature = "device"))]
-fn open_asio(name: &str, cfg: &AudioCfg, xruns: &Arc<AtomicU64>) -> Result<Open, String> {
+fn open_asio(name: &str, cfg: &AudioCfg, xruns: &Arc<AtomicU64>, master: Option<Arc<dyn MasterTap>>) -> Result<Open, String> {
     let (inbox, outbox, errors) = queues(xruns);
-    let a = asio::open(name, cfg.rate, cfg.buffer, Mix::new(inbox.clone(), outbox.clone()), errors.clone())?;
+    let a = asio::open(name, cfg.rate, cfg.buffer, Mix::new(inbox.clone(), outbox.clone(), master), errors.clone())?;
     let (fixed, buffers) = (Some(a.frames), Some(a.buffers));
     let info = DeviceInfo { host: ASIO, name: name.to_string(), rate: a.rate, fixed, buffers, channels: a.channels, inputs: a.inputs, out_names: a.out_names, in_names: a.in_names, input_latency: a.input_latency, rates: a.rates, sizes: a.sizes, latency: a.latency, instead: None };
     Ok(Open { _stream: Stream::Asio(a.out), inbox, outbox, info, note: None, failed: errors.failed, fault: errors.fault, input: None, input_failed: false })
@@ -913,12 +932,12 @@ fn open_asio(name: &str, cfg: &AudioCfg, xruns: &Arc<AtomicU64>) -> Result<Open,
 /// Opens a Windows (ALSA, Core Audio) device's stream for `cfg`: its device, rate and buffer length, else the
 /// device's own buffer length.
 #[cfg(feature = "device")]
-fn open_system(cfg: &AudioCfg, xruns: &Arc<AtomicU64>) -> Result<Open, String> {
+fn open_system(cfg: &AudioCfg, xruns: &Arc<AtomicU64>, master: Option<Arc<dyn MasterTap>>) -> Result<Open, String> {
     let out = audio_cfg::output(cfg)?;
     let (device, format, mut config) = (out.device, out.format, out.config);
     let (host, buffers) = (out.host, out.buffers);
     let (inbox, outbox, errors) = queues(xruns);
-    let mix = || Mix::new(inbox.clone(), outbox.clone());
+    let mix = || Mix::new(inbox.clone(), outbox.clone(), master.clone());
     let mut fixed = match config.buffer_size {
         BufferSize::Fixed(b) => Some(b),
         BufferSize::Default => None,
@@ -1075,7 +1094,7 @@ mod tests {
 
     fn mix(capacity: usize) -> (Mix, Arc<Queue>, Arc<Queue>) {
         let (inbox, outbox) = (Arc::new(Queue::new(capacity)), Arc::new(Queue::new(capacity)));
-        (Mix::new(inbox.clone(), outbox.clone()), inbox, outbox)
+        (Mix::new(inbox.clone(), outbox.clone(), None), inbox, outbox)
     }
 
     /// No source: silence, as long as the device asks.
@@ -1118,6 +1137,26 @@ mod tests {
         assert_eq!(b_blocks.load(Ordering::Relaxed), 2);
         assert_eq!(outbox.len(), 1, "handed back");
         assert_eq!(m.sources.len(), 1);
+    }
+
+    #[test]
+    fn master_tap_receives_summed_master_output() {
+        struct Capture(Arc<Mutex<Vec<f32>>>);
+        impl MasterTap for Capture {
+            fn on_block(&self, interleaved: &[f32], _width: usize, _block: u64, _at: std::time::Instant) {
+                self.0.lock().unwrap().extend_from_slice(interleaved);
+            }
+        }
+        let (inbox, outbox) = (Arc::new(Queue::new(4)), Arc::new(Queue::new(4)));
+        let captured = Arc::new(Mutex::new(Vec::new()));
+        let mut m = Mix::new(inbox.clone(), outbox, Some(Arc::new(Capture(captured.clone()))));
+        let (main, _, _) = level(0.3);
+        let (audition, _, _) = level(0.4);
+        assert!(inbox.push(main).is_ok() && inbox.push(audition).is_ok());
+        m.block(4);
+        let got = captured.lock().unwrap();
+        assert_eq!(got.len(), 8);
+        assert!(got.iter().all(|v| (*v - 0.7).abs() < 1e-6), "master tap sees summed main + audition: {got:?}");
     }
 
     /// With no room to hand a source back, it waits in the mix, silent, and goes once there is room.

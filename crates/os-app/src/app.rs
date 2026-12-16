@@ -17426,6 +17426,28 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[test]
+    fn browser_selection_shows_left_gutter_arrow_on_single_row() {
+        use crate::views::browser::rows;
+        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut app = App::new(None);
+        app.state.show_browser = true;
+        frame(&mut app, &mut c, None);
+        let r0 = app.hits.iter().find(|h| h.action == Action::BrowserRow(0)).unwrap().rect;
+        let r1 = app.hits.iter().find(|h| h.action == Action::BrowserRow(1)).unwrap().rect;
+        let px = |c: &Canvas, x: f32, y: f32| c.pixmap.pixel(x as u32, y as u32).map(|p| u32::from_be_bytes([0, p.red(), p.green(), p.blue()]));
+        app.act(Action::BrowserRow(0));
+        frame(&mut app, &mut c, None);
+        let arrow_col = px(&c, 6.0, r0.cy());
+        let gutter_bg = px(&c, 6.0, r1.cy());
+        assert_ne!(arrow_col, gutter_bg, "selected row shows the left-gutter triangle");
+        assert_eq!(app.state.browser_sel.as_ref(), Some(&rows(&app.state)[0].key));
+        app.act(Action::BrowserRow(1));
+        frame(&mut app, &mut c, None);
+        assert_eq!(px(&c, 6.0, r0.cy()), gutter_bg, "previous row clears the triangle");
+        assert_eq!(px(&c, 6.0, r1.cy()), arrow_col, "newly selected row shows the triangle");
+    }
+
     /// A hovered row whose label does not fit scrolls it (spec: ui/browser.md §9): still at first, then moving while the
     /// mouse stays; a label that fits does not.
     #[test]

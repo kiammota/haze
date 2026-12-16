@@ -1032,8 +1032,14 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             _ => row.label.clone(),
         };
         let hov = ui.hit(rect, Action::BrowserRow(i), hint);
-        if sel == Some(row.key.as_str()) || hov || crate::browser_pick::selected(s, &row.key) {
+        let is_selected = sel == Some(row.key.as_str());
+        if is_selected || hov || crate::browser_pick::selected(s, &row.key) {
             ui.c.fill_rect(rect, t.browser_row_hi);
+        }
+        if is_selected {
+            // FL Studio-style selection triangle in the left gutter, aligned with the selected row.
+            let cy = y + ROW_H / 2.0;
+            ui.c.fill_polygon(&[(4.0, cy - 4.0), (4.0, cy + 4.0), (9.0, cy)], t.browser_search);
         }
         let base = match row.cat {
             FOLDER => t.browser_folder,

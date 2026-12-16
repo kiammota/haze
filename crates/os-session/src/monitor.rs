@@ -137,9 +137,10 @@ pub struct Monitor {
     pub wave: [(f32, f32); COLS],
     /// Analyzer: per column the bar level in dB (`floor` or below = nothing).
     pub bars_db: [f32; COLS],
-    /// Peak meter: shown level per channel (dB) and the held peak (dB, time it was set).
+    /// Peak meter: shown level per channel (dB), held peak (dB, time it was set), and clipping hold (> 0 dBFS).
     pub meter_db: [f32; 2],
     pub hold: [(f32, Option<Instant>); 2],
+    pub clip: [Option<Instant>; 2],
     last_total: u64,
     /// When new audio last arrived and when the picture last advanced.
     last_audio: Option<Instant>,
@@ -171,6 +172,7 @@ impl Default for Monitor {
             bars_db: [SILENT_DB; COLS],
             meter_db: [SILENT_DB; 2],
             hold: [(SILENT_DB, None); 2],
+            clip: [None; 2],
             last_total: 0,
             last_audio: None,
             last_step: None,
@@ -205,8 +207,14 @@ impl Monitor {
     pub fn active(&self) -> bool {
         self.meter_db.iter().any(|&d| d > SILENT_DB)
             || self.hold.iter().any(|h| h.1.is_some())
+            || self.clip.iter().any(Option::is_some)
             || self.bars_db.iter().any(|&b| b > SILENT_DB)
             || self.wave.iter().any(|w| *w != (0.0, 0.0))
+    }
+
+    /// True while channel `ch` (0 = L, 1 = R) is holding a Master Bus clip (> 0 dBFS).
+    pub fn clipped(&self, ch: usize) -> bool {
+        self.clip.get(ch).is_some_and(Option::is_some)
     }
 
     /// Analyzer bar height of column `c`, 0..=1 of the panel.
@@ -266,7 +274,7 @@ impl Monitor {
             None => period.as_secs_f32(),
         };
         self.last_step = Some(now);
-        let before = (self.wave, self.bars_db, self.meter_db, self.hold);
+        let before = (self.wave, self.bars_db, self.meter_db, self.hold, self.clip);
         if rate > 0 {
             self.rate = rate;
         }
@@ -282,12 +290,20 @@ impl Monitor {
         let live = self.last_audio.is_some_and(|t| now.duration_since(t) < silence);
 
         let (pl, pr) = peaks();
+        let clip_hold = Duration::from_secs_f32((self.cfg.v[k::METER_HOLD] / 1000.0).max(1.5));
+        for (ch, &p) in [pl, pr].iter().enumerate() {
+            if live && p > 1.0 {
+                self.clip[ch] = Some(now);
+            } else if self.clip[ch].is_some_and(|t| now.duration_since(t) >= clip_hold) {
+                self.clip[ch] = None;
+            }
+        }
         self.meter(if live { [db(pl), db(pr)] } else { [SILENT_DB; 2] }, now, dt);
         match self.mode {
             Mode::Scope => self.scope(live),
             Mode::Spectrum => self.spectrum(live, dt),
         }
-        before != (self.wave, self.bars_db, self.meter_db, self.hold)
+        before != (self.wave, self.bars_db, self.meter_db, self.hold, self.clip)
     }
 
     fn meter(&mut self, new: [f32; 2], now: Instant, dt: f32) {

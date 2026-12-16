@@ -131,9 +131,12 @@ pub struct Shared {
     /// Abort (`Transport::abort_export`): the running export stops at its next block.
     export_abort: AtomicBool,
     export_result: Mutex<Option<Result<(f64, Vec<PathBuf>), String>>>,
-    /// Peak of the last block, f32 bits, per side.
+    /// Peak of the last Master Bus block, f32 bits, per side.
     peak_l: AtomicU32,
     peak_r: AtomicU32,
+    /// Max Master Bus peak (f32 bits) since the last `take_track_peaks` call (includes audition/preview).
+    mixer_master_l: AtomicU32,
+    mixer_master_r: AtomicU32,
     error: Mutex<Option<String>>,
     /// Notes playing now, as (channel index, key); written by the audio callback.
     sounding: Mutex<Vec<(u16, u16)>>,
@@ -675,7 +678,18 @@ impl Transport {
     /// Peak per mixer track (L, R) heard since the last call (the mixer meters' feed); resets them.
     pub fn take_track_peaks(&self) -> Vec<[f32; 2]> {
         let heard = self.paced().map(|p| p.played(Instant::now()));
-        self.shared.tracks.lock().map(|mut t| t.take(heard)).unwrap_or_default()
+        let mut out = self.shared.tracks.lock().map(|mut t| t.take(heard)).unwrap_or_default();
+        let ml = f32::from_bits(self.shared.mixer_master_l.swap(0, Ordering::Relaxed));
+        let mr = f32::from_bits(self.shared.mixer_master_r.swap(0, Ordering::Relaxed));
+        if ml > 0.0 || mr > 0.0 {
+            if out.is_empty() {
+                out.push([ml, mr]);
+            } else {
+                out[0][0] = out[0][0].max(ml);
+                out[0][1] = out[0][1].max(mr);
+            }
+        }
+        out
     }
 
     /// The sample rate streams open at (the audio settings' device and rate; what hosted plugins are activated at):
@@ -1806,9 +1820,10 @@ struct Audio {
 
 fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option<(u64, Project)>>>, inst: Instruments, library: SampleLibrary) {
     #[cfg(any(test, feature = "test-util"))]
-    let device = OutputDevice::counted(shared.device_opens.clone());
+    let mut device = OutputDevice::counted(shared.device_opens.clone());
     #[cfg(not(any(test, feature = "test-util")))]
-    let device = OutputDevice::default();
+    let mut device = OutputDevice::default();
+    device.set_master_tap(Some(Arc::new(MasterBusTap(shared.clone()))));
     let mut a = Audio {
         shared,
         latest,
@@ -2836,9 +2851,34 @@ struct Stream {
     opens: u64,
 }
 
+/// Unified Master Bus observer: captures the summed output of all active streams (playback, live notes,
+/// instruments, plugins, and File Browser audition) for real-time toolbar and Mixer Master monitoring.
+struct MasterBusTap(Arc<Shared>);
+
+impl crate::device::MasterTap for MasterBusTap {
+    fn on_block(&self, stereo: &[f32], w: usize, block: u64, at: Instant) {
+        let (mut pl, mut pr) = (0.0f32, 0.0f32);
+        for f in stereo.chunks_exact(w.max(2)) {
+            pl = pl.max(f[0].abs());
+            pr = pr.max(f[1].abs());
+        }
+        self.0.peak_l.store(pl.to_bits(), Ordering::Relaxed);
+        self.0.peak_r.store(pr.to_bits(), Ordering::Relaxed);
+        if pl > 0.0 || pr > 0.0 {
+            self.0.mixer_master_l.fetch_max(pl.to_bits(), Ordering::Relaxed);
+            self.0.mixer_master_r.fetch_max(pr.to_bits(), Ordering::Relaxed);
+        }
+        if pl > 1e-7 || pr > 1e-7 {
+            if let Ok(mut t) = self.0.tap.try_lock() {
+                t.push(stereo, w, block, at, self.0.sample_rate.load(Ordering::Relaxed));
+            }
+        }
+    }
+}
+
 impl Stream {
     /// Starts a stream on the output device (opened with the audio settings if it is closed), playing nothing yet.
-    /// The previews' (`preview`) feeds no meters and no monitor tap.
+    /// All streams converge into the unified Master Bus tap on `Mix::block`; `preview` omits main-transport stats.
     fn open(device: &mut OutputDevice, shared: &Arc<Shared>, inst: &Instruments, preview: bool) -> Result<Stream, String> {
         let info = device.open()?.info.clone();
         let rate = info.rate;
@@ -2851,14 +2891,13 @@ impl Stream {
         feeder.meters = !preview;
         let feed = FeedThread::spawn(feeder);
         let mut r = Renderer::new(queue, ctl.clone(), shared.clone(), rate);
-        r.tap = !preview;
+        r.stats = !preview;
+        r.tap = false;
         r.wake = feed.thread();
         r.gain = 0.0;
         let detach = Detach(r.detach.clone());
         device.add(Box::new(r))?;
-        if !preview {
-            publish(shared, &info);
-        }
+        publish(shared, &info);
         Ok(Stream { _detach: detach, feed, slot, ctl, rate, pairs: info.pairs(), opens: crate::device::opens() })
     }
 
@@ -2935,7 +2974,9 @@ struct Renderer {
     /// Output gain, ramped toward 1 (playing) or 0 (another engine was handed in) by `step` per frame.
     gain: f32,
     step: f32,
-    /// Feed the monitor tap with what this stream outputs.
+    /// Record block length and ahead-of-device stats (main playback stream only).
+    stats: bool,
+    /// Standalone unit-test fallback: feed `shared.tap` directly when not running inside `Mix`.
     tap: bool,
     /// Its stream let go of it (`Detach`): the device no longer plays it.
     detach: Arc<AtomicBool>,
@@ -2951,7 +2992,7 @@ impl Renderer {
     fn new(queue: Arc<Queue>, ctl: Arc<Ctl>, shared: Arc<Shared>, rate: u32) -> Renderer {
         let step = (1.0 / (f64::from(rate.max(1)) * FADE_SECONDS)) as f32;
         let other = Vec::with_capacity(queue.w * 2 * 8192);
-        Renderer { queue, wake: None, inline: None, ctl, shared, epoch: 0, gain: 1.0, step, tap: false, detach: Arc::new(AtomicBool::new(false)), asked: None, other, peak: 0.0 }
+        Renderer { queue, wake: None, inline: None, ctl, shared, epoch: 0, gain: 1.0, step, stats: false, tap: false, detach: Arc::new(AtomicBool::new(false)), asked: None, other, peak: 0.0 }
     }
 
     /// Renders one block (see `render_block`) and copies it to the monitor tap, unless it played nothing.
@@ -3003,11 +3044,11 @@ impl Renderer {
         }
         let switching = want != self.epoch;
         let target = if switching && !follow { 0.0 } else { 1.0 };
-        if self.tap {
+        if self.stats {
             self.shared.block.store((stereo.len() / w) as u32, Ordering::Relaxed);
         }
         let idle = self.queue.queued() == 0 && self.queue.ended.load(Ordering::Acquire);
-        if self.tap && !idle {
+        if self.stats && !idle {
             let now = Instant::now();
             self.shared.ahead.record(self.queue.queued() / w as u64, self.asked.map(|t| now - t));
             self.asked = Some(now);
@@ -3099,7 +3140,7 @@ impl Source for Renderer {
         }
         // Meter peaks: the largest since the monitor last read them (non-negative f32 bits order like u32s).
         self.ctl.level.fetch_max(pl.max(pr).to_bits(), Ordering::Relaxed);
-        if self.ctl.report.load(Ordering::Relaxed) {
+        if self.tap && self.ctl.report.load(Ordering::Relaxed) {
             self.shared.peak_l.store(pl.to_bits(), Ordering::Relaxed);
             self.shared.peak_r.store(pr.to_bits(), Ordering::Relaxed);
         }
@@ -4732,5 +4773,28 @@ mod tests {
             audio.command(cmd);
         }
         assert_eq!(audio.live_project.as_ref().unwrap().channels[0].volume, 0.75);
+    }
+
+    /// File Browser / clip audition (`preview_for`) routes through the unified Master Bus so toolbar meters,
+    /// scope/analyzer tap, and Mixer Master track peaks respond without starting main transport.
+    #[test]
+    fn preview_feeds_master_monitor_without_moving_transport() {
+        let mut project = crate::projects::test_project();
+        let ch = project.channels[0].index;
+        project.patterns = vec![os_model::Pattern {
+            number: 1,
+            notes: (0..4).map(|i| os_model::Note { length: 24, key: 60, ..os_model::Note::step(ch, i * 24) }).collect(),
+            ..Default::default()
+        }];
+        let t = Transport::new(None);
+        t.preview_for(project, Some(Duration::from_millis(250)));
+        let mut buf = [0.0f32; 512];
+        wait_for(|| t.tap(&mut buf) > 0 && buf.iter().any(|v| v.abs() > 1e-4));
+        let (pl, pr) = t.take_peaks();
+        let track_peaks = t.take_track_peaks();
+        assert!(pl > 0.0 || pr > 0.0, "Master monitor peaks must reflect preview audio");
+        assert!(track_peaks.first().is_some_and(|p| p[0] > 0.0 || p[1] > 0.0), "Mixer Master track must reflect preview audio");
+        assert!(!t.playing(), "audition must not start main transport");
+        assert_eq!(t.tick(), 0.0, "audition must not move main playhead");
     }
 }

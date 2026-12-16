@@ -629,6 +629,9 @@ fn monitor(ui: &mut Ui, c: &Ctx) {
             ui.c.fill_cell(Rect::new(px, y + 1.0, 1.0, 8.0), mix(k, side));
             ui.c.fill_cell(Rect::new(px, y + 9.0, 1.0, 1.0), mix(k, 0.75 * side));
         }
+        if m.clipped(i) {
+            ui.c.fill_rect(Rect::new(x0 + 72.0, y, 3.0, 10.0), ui.t.s(0xd94848));
+        }
     }
     ui.hit(peaks, Action::Swallow, "Output level (peak L / R)");
     ui.c.stroke_circle(a.x(1037.0), a.y(33.5), 4.0, 2.0, ui.t.s(0x66737d));
