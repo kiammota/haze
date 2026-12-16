@@ -30,7 +30,14 @@ pub fn room(width: f32, full: f32) -> f32 {
 
 /// `room` for the band of `s`, `width` px wide.
 pub fn fit(s: &State, width: f32) -> f32 {
-    room(width, crate::toolbar::natural_width(&s.bar.layout, s.bar.editing))
+    room(
+        width,
+        crate::toolbar::natural_width_filtered(
+            &s.bar.layout,
+            s.bar.editing,
+            super::hide_caption_controls(s) && !s.bar.editing,
+        ),
+    )
 }
 
 /// The Toolbars menu's switches (spec: ui/toolbar-menu.md §8): app-wide, kept in `settings.txt` across runs but for
@@ -193,7 +200,12 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
     // Empty toolbar areas drag the window (registered first, so controls win).
     ui.hit(Rect::new(0.0, 0.0, width, h), Action::DragWindow, "");
 
-    let placed = place(l, width, editing);
+    let placed = crate::toolbar::place_filtered(
+        l,
+        width,
+        editing,
+        super::hide_caption_controls(s) && !editing,
+    );
     for row in 0..rows {
         for p in placed.iter().filter(|p| p.row == row) {
             let a = p.at();
@@ -271,7 +283,11 @@ fn separator(ui: &mut Ui, x: f32, row: usize, lemon: bool) {
 /// Paints panel `p`; false when one of its buttons did not fit (its row ends there).
 fn panel(ui: &mut Ui, c: &Ctx, p: Panel) -> bool {
     match p {
-        Panel::Caption => caption(ui, c),
+        Panel::Caption => {
+            if !matches!(c.s.viewport.system, crate::viewport::WindowSystem::Wayland | crate::viewport::WindowSystem::X11) {
+                caption(ui, c);
+            }
+        }
         Panel::Hint => hint_panel(ui, c),
         Panel::Transport => transport(ui, c),
         Panel::Recording => return recording(ui, c),
@@ -1039,7 +1055,13 @@ pub fn palette(s: &State, width: f32) -> PaletteLayout {
     let top = s.bar.layout.band_h();
     let (mut x, mut y) = (PAD, top + PAD);
     let mut tiles = Vec::new();
-    for tile in PANELS.iter().map(|&p| Tile::Panel(p)).chain([Tile::Logo]) {
+    let linux_window_manager = matches!(s.viewport.system, crate::viewport::WindowSystem::Wayland | crate::viewport::WindowSystem::X11);
+    for tile in PANELS
+        .iter()
+        .filter(|&&p| !linux_window_manager || p != Panel::Caption)
+        .map(|&p| Tile::Panel(p))
+        .chain([Tile::Logo])
+    {
         let w = tile_w(tile);
         if x > PAD && x + w > width - PAD {
             x = PAD;

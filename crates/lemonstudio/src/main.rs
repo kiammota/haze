@@ -279,6 +279,21 @@ fn ui_scale(window: &Window) -> f64 {
     gui_scale(window.scale_factor())
 }
 
+/// Which native window protocol winit created. Runtime detection matters on Linux, where the same binary can use
+/// Wayland (including Hyprland) or X11 depending on the session.
+fn window_system(window: &Window) -> os_app::viewport::WindowSystem {
+    use os_app::viewport::WindowSystem::*;
+    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    match window.window_handle().map(|h| h.as_raw()) {
+        Ok(RawWindowHandle::Wayland(_)) => Wayland,
+        Ok(RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_)) => X11,
+        Ok(RawWindowHandle::Win32(_)) => Windows,
+        Ok(RawWindowHandle::AppKit(_)) => MacOS,
+        _ => Unknown,
+    }
+}
+
 /// Device pixels per unit of the window system's own window places: points on macOS, pixels elsewhere (`layout`).
 fn place_k(scale: f64) -> f64 {
     if cfg!(target_os = "macos") { scale } else { 1.0 }
@@ -306,7 +321,9 @@ fn screens(el: &ActiveEventLoop) -> Vec<[i32; 4]> {
 }
 
 fn insets(window: &Window) -> (u32, u32, u32, u32) {
-    if is_maximized(window) || window.fullscreen().is_some() {
+    // Linux asks the compositor/window manager for native decorations. Do not reserve or paint a second
+    // client-side frame inside the native client area; tiling compositors such as Hyprland stay borderless.
+    if cfg!(target_os = "linux") || is_maximized(window) || window.fullscreen().is_some() {
         return (0, 0, 0, 0);
     }
     let k = ui_scale(window) as f32;
@@ -523,6 +540,62 @@ impl Shell {
         }
     }
 
+    /// Translate the native window state into the same metrics on Wayland, X11 and Win32. Wayland deliberately leaves
+    /// the global position unknown; the layout is window-local and uses configure sizes / scale instead.
+    fn publish_viewport(
+        &mut self,
+        window: &Window,
+        change: os_app::viewport::WindowChange,
+        moved_to: Option<winit::dpi::PhysicalPosition<i32>>,
+    ) {
+        use os_app::viewport::WindowMetrics;
+
+        let native_size = window.inner_size();
+        if native_size.width == 0 || native_size.height == 0 {
+            return;
+        }
+        let inset = insets(window);
+        let canvas_size = (
+            native_size.width.saturating_sub(inset.0 + inset.2).max(1),
+            native_size.height.saturating_sub(inset.1 + inset.3).max(1),
+        );
+        let scale = ui_scale(window) as f32;
+        let place = place_k(window.scale_factor());
+        // Wayland intentionally does not expose global toplevel coordinates. Position is not needed for window-local
+        // layout; size and scale are the portable inputs. X11 and Win32 can publish the desktop position.
+        let position = (window_system(window) != os_app::viewport::WindowSystem::Wayland)
+            .then(|| moved_to.or_else(|| window.outer_position().ok()))
+            .flatten()
+            .map(|p| (
+                (f64::from(p.x) / place).round() as i32,
+                (f64::from(p.y) / place).round() as i32,
+            ));
+        let monitor_size = window.current_monitor().map(|m| {
+            let size = m.size();
+            let k = place_k(m.scale_factor());
+            (
+                (f64::from(size.width) / k).round() as u32,
+                (f64::from(size.height) / k).round() as u32,
+            )
+        });
+        let metrics = WindowMetrics {
+            system: window_system(window),
+            window_size_px: (native_size.width, native_size.height),
+            canvas_size_px: canvas_size,
+            logical_size: (canvas_size.0 as f32 / scale.max(0.01), canvas_size.1 as f32 / scale.max(0.01)),
+            position,
+            monitor_size,
+            system_scale: window.scale_factor() as f32,
+            ui_scale: scale,
+            maximized: is_maximized(window) || window.fullscreen().is_some(),
+            focused: window.has_focus(),
+        };
+        if self.app.update_viewport(change, metrics) {
+            self.pending = true;
+            window.request_redraw();
+        }
+    }
+
     /// Ticks the app, asks for a frame when one is due and sets the next wake-up: from `about_to_wait`, or from a
     /// watchdog wake while a modal loop holds up winit's (`held`, see `stall`).
     fn step(&mut self, el: &ActiveEventLoop, held: bool) {
@@ -637,10 +710,13 @@ impl ApplicationHandler for Shell {
         splash::step(&self.splash, splash::WINDOW, "Opening the main window");
         let attrs = Window::default_attributes()
             .with_title(version::NAME)
-            .with_decorations(false)
+            // Linux uses native window-manager decorations when the compositor provides them. No client-side
+            // Wayland decoration fallback is enabled, so tiling compositors such as Hyprland do not get
+            // an artificial title bar or a duplicate set of window buttons.
+            .with_decorations(cfg!(target_os = "linux"))
             .with_inner_size(LogicalSize::new(1920.0, 1080.0))
-            // Layouts are measured at 1920x1080 and are not responsive yet; below this they break.
-            .with_min_inner_size(LogicalSize::new(1024.0, 600.0))
+            // 1920x1080 remains the reference layout; compact viewports adapt the toolbar, browser and child windows.
+            .with_min_inner_size(LogicalSize::new(800.0, 500.0))
             .with_maximized(true);
         // macOS: the restored size (the window's size once un-maximized) fits the screen; a Mac's screen is often
         // smaller than 1920 x 1080 points, and AppKit would leave the window hanging off it.
@@ -735,7 +811,8 @@ impl ApplicationHandler for Shell {
         splash::step(&self.splash, splash::PLUGINS, "Loading plugins");
         self.app.start_plugins();
         splash::step(&self.splash, splash::LOADING, "Loading project");
-        self.window = Some(window);
+        self.window = Some(window.clone());
+        self.publish_viewport(&window, os_app::viewport::WindowChange::Initial, None);
         el.set_control_flow(ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(16)));
     }
 
@@ -1089,6 +1166,7 @@ impl ApplicationHandler for Shell {
                 self.app.main_focused(focused);
                 // Audio ▸ Auto close, where the system can't tell which program is in front (`auto_close`).
                 self.app.auto_close.main_focused = focused;
+                self.publish_viewport(&window, os_app::viewport::WindowChange::FocusChanged, None);
                 if !focused {
                     self.grab = None;
                     self.unmax = None;
@@ -1102,16 +1180,30 @@ impl ApplicationHandler for Shell {
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 self.app.state.editor_host.set_scale(&mut self.app.state.session.plugins, gui_scale(scale_factor) as f32);
                 self.inset = insets(&window);
-                self.app.invalidate();
-                window.request_redraw();
+                self.publish_viewport(&window, os_app::viewport::WindowChange::ScaleFactorChanged, None);
             }
             WindowEvent::Resized(_) => {
                 self.follow_frame(&window);
                 self.inset = insets(&window);
-                self.app.invalidate();
-                window.request_redraw();
+                self.publish_viewport(&window, os_app::viewport::WindowChange::Resized, None);
             }
-            WindowEvent::Moved(_) => self.follow_frame(&window),
+            WindowEvent::Moved(position) => {
+                self.follow_frame(&window);
+                // Prefer the position carried by the native event over a possibly stale backend query.
+                if window_system(&window) != os_app::viewport::WindowSystem::Wayland
+                    && !is_maximized(&window)
+                    && window.fullscreen().is_none()
+                {
+                    let size = window.inner_size();
+                    let k = place_k(window.scale_factor());
+                    self.main_win = Some(layout::MainWin {
+                        pos: ((f64::from(position.x) / k).round() as i32, (f64::from(position.y) / k).round() as i32),
+                        size: ((f64::from(size.width) / k).round() as u32, (f64::from(size.height) / k).round() as u32),
+                        max: false,
+                    });
+                }
+                self.publish_viewport(&window, os_app::viewport::WindowChange::Moved, Some(position));
+            }
             WindowEvent::RedrawRequested => {
                 let size = window.inner_size();
                 let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };

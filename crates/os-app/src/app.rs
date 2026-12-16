@@ -1260,7 +1260,9 @@ pub struct State {
     pub pat_ui: crate::patterns::PatternUi,
     /// Playlist, Mixer, Piano roll (see `Win::slot`).
     pub wins: [WinState; 3],
-    /// Size of the shell window in logical pixels (set each paint).
+    /// Latest platform-neutral snapshot of the main native window.
+    pub viewport: crate::viewport::WindowMetrics,
+    /// Size of the canvas in logical pixels (updated on native resize and confirmed at each paint).
     pub screen: (f32, f32),
     /// The main window's monitor's own scale (device pixels per logical one, whatever Main GUI scaling says; set at
     /// every window event): General ▸ Display's PPI ruler follows it (`crate::ppi`).
@@ -1370,9 +1372,13 @@ impl State {
         let Some(i) = w.slot() else { return Rect::new(0.0, 0.0, 0.0, 0.0) };
         let r = self.wins[i].rect;
         let (mw, mh) = w.min_size();
-        let (sw, sh) = self.screen;
-        let rw = r.w.min(sw).max(mw);
-        let rh = r.h.min(sh - views::work_y(self)).max(mh);
+        let density = views::responsive_scale(self);
+        let (sw, sh) = (self.screen.0.max(1.0), self.screen.1.max(1.0));
+        let available_h = (sh - views::work_y(self)).max(1.0);
+        let min_w = (mw * density).min(sw);
+        let min_h = (mh * density).min(available_h);
+        let rw = r.w.min(sw).max(min_w).min(sw);
+        let rh = r.h.min(available_h).max(min_h).min(available_h);
         let (x, y) = crate::win_clamp::keep(r.x, r.y, rw, self.work_rect());
         Rect::new(x, y, rw, rh)
     }
@@ -1720,6 +1726,7 @@ impl App {
                 global_snap: Default::default(),
                 pat_ui: Default::default(),
                 wins: crate::arrange::default_wins(),
+                viewport: crate::viewport::WindowMetrics::default(),
                 screen: (1920.0, 1080.0),
                 display_scale: 1.0,
                 ui_scale: 1.0,
@@ -3032,6 +3039,46 @@ impl App {
     /// Mark everything dirty (state changed in a way that can affect any view).
     pub fn invalidate(&mut self) {
         self.damage = Damage::Full;
+    }
+
+    /// Apply a native window event through the platform-neutral viewport contract. Returns whether the UI should be
+    /// redrawn. A pure move updates the snapshot (for persistence / monitor context) without repainting pixels; a
+    /// resize, scale change or state transition invalidates the layout.
+    pub fn update_viewport(
+        &mut self,
+        change: crate::viewport::WindowChange,
+        viewport: crate::viewport::WindowMetrics,
+    ) -> bool {
+        use crate::viewport::WindowChange::*;
+
+        let previous = self.state.viewport;
+        if previous == viewport && change != Initial {
+            return false;
+        }
+        self.state.viewport = viewport;
+        if viewport.logical_size.0.is_finite() && viewport.logical_size.1.is_finite()
+            && viewport.logical_size.0 > 0.0 && viewport.logical_size.1 > 0.0
+        {
+            self.state.screen = viewport.logical_size;
+        }
+        if viewport.system_scale.is_finite() && viewport.system_scale > 0.0 {
+            self.state.display_scale = viewport.system_scale;
+        }
+
+        let environment_changed = previous.logical_size != viewport.logical_size
+            || previous.ui_scale != viewport.ui_scale
+            || previous.system_scale != viewport.system_scale
+            || previous.maximized != viewport.maximized
+            || previous.monitor_size != viewport.monitor_size;
+        let redraw = match change {
+            Initial | Resized | ScaleFactorChanged | StateChanged => true,
+            Moved => environment_changed,
+            FocusChanged => false,
+        };
+        if redraw {
+            self.invalidate();
+        }
+        redraw
     }
 
     pub fn damage_rect(&mut self, r: Rect) {
@@ -4588,6 +4635,9 @@ impl App {
             None => canvas.begin_frame(None),
         }
         self.state.screen = canvas.size();
+        self.state.viewport.logical_size = self.state.screen;
+        self.state.viewport.canvas_size_px = (canvas.pixmap.width(), canvas.pixmap.height());
+        self.state.viewport.ui_scale = canvas.scale;
         self.state.ui_scale = canvas.scale;
         self.state.motion.get_mut().begin_frame(None);
         // The main window or the workspace shrank: the windows keep their part in it (`win_clamp::keep_all`). Moved

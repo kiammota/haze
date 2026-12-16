@@ -102,9 +102,13 @@ pub fn toolbar_scale(main: f32) -> f32 {
 }
 
 /// The window's px per px of the top band at the last paint's scale: 1 at Toolbars scaling Main.
+pub fn responsive_scale(s: &State) -> f32 {
+    crate::viewport::compact_scale(s.screen)
+}
+
 pub fn band_k(s: &State) -> f32 {
     let main = s.ui_scale.max(0.01);
-    toolbar_scale(main) / main
+    toolbar_scale(main) * responsive_scale(s) / main
 }
 
 /// Height of the top band in the window's px (shown or not): its rows' (`toolbar::Layout::band_h`, `WORK_Y` for two)
@@ -119,8 +123,19 @@ pub fn scale_rect(r: Rect, k: f32) -> Rect {
 }
 
 /// The top band's toolbar panels as laid out now, in the band's own px.
+/// Linux window managers own the main window controls. Keep the caption panel in the saved cross-platform layout,
+/// but omit it from normal Linux toolbar placement; the toolbar editor retains the slot so it can be removed.
+pub(super) fn hide_caption_controls(s: &State) -> bool {
+    matches!(s.viewport.system, crate::viewport::WindowSystem::Wayland | crate::viewport::WindowSystem::X11)
+}
+
 fn placed(s: &State) -> Vec<crate::toolbar::Placed> {
-    crate::toolbar::place(&s.bar.layout, s.screen.0 / band_k(s), s.bar.editing)
+    crate::toolbar::place_filtered(
+        &s.bar.layout,
+        s.screen.0 / band_k(s),
+        s.bar.editing,
+        hide_caption_controls(s) && !s.bar.editing,
+    )
 }
 
 /// How far toolbar panel `p` is from its home (`toolbar::Panel::home`); `None` when it is not on the toolbar.
@@ -163,7 +178,8 @@ pub const BROWSER_W: f32 = 209.0;
 /// Width of the docked browser incl. the splitter, as dragged (`State::browser_w`), at most half the window (spec:
 /// ui/browser.md §9).
 pub fn browser_w(s: &State) -> f32 {
-    s.browser_w.min(s.screen.0 / 2.0).max(BROWSER_W)
+    let min = BROWSER_W * responsive_scale(s);
+    s.browser_w.min(s.screen.0 / 2.0).max(min)
 }
 
 /// Paints the frame; returns the number of hits registered before the overlays (menus, popups, picker...), which cover
@@ -179,7 +195,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
     // Workspace (§9): the theme's picture or the watermark, then docked windows on top.
     let left = if s.browser_shown() { browser_w(s) } else { 0.0 };
     let top = work_y(s);
-    let work = Rect::new(left, top, w - left, h - top);
+    let work = Rect::new(left, top, (w - left).max(0.0), (h - top).max(0.0));
     let docked = s.docked();
     // spec: ui/flstheme.md §3 (BackMode, BackPicFilename); no watermark over a picture (`wallpaper`).
     if docked.is_none() && !crate::wallpaper::paint(ui, work) {
@@ -196,7 +212,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
     let docked_at = s.z.iter().rposition(|&w| s.is_max(w));
     // Each part is skipped by a repaint that misses it (`Ui::part`).
     if s.browser_shown() {
-        let r = Rect::new(0.0, top, browser_w(s), h - top);
+        let r = Rect::new(0.0, top, browser_w(s), (h - top).max(0.0));
         ui.part(Seg::Browser, r, |ui| browser::paint(ui, s, r));
     }
     let _ = work;
@@ -252,7 +268,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
     if !s.toolbar.hidden {
         // At Toolbars scaling (spec: ui/ui-scaling.md §1): the band works in its own px, `k` of the window's each, so
         // it is `w / k` of them wide; what doesn't fit is left out (`toolbar::room`).
-        let scale = toolbar_scale(ui.c.scale);
+        let scale = toolbar_scale(ui.c.scale) * responsive_scale(s);
         ui.part(Seg::Toolbar, Rect::new(0.0, 0.0, w, band_h(s)), |ui| ui.scaled(scale, |ui, k| toolbar::paint(ui, s, f, w / k)));
     }
     // The floating hint bar, over every window (spec: ui/toolbar-menu.md §4).
@@ -263,7 +279,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
     // The toolbar editor's palette goes over the windows, which docked plugin windows leave free like any overlay (spec:
     // ui/toolbar-menu.md §8).
     if s.bar.editing && !s.toolbar.hidden {
-        let scale = toolbar_scale(ui.c.scale);
+        let scale = toolbar_scale(ui.c.scale) * responsive_scale(s);
         ui.scaled(scale, |ui, k| toolbar::paint_palette(ui, s, f, w / k));
     }
     if let Some(m) = s.menu_open {

@@ -373,26 +373,46 @@ fn edit_sizes(editing: bool) -> (f32, f32) {
     if editing { (GRIP_W, FLEX_EDIT_W) } else { (0.0, 0.0) }
 }
 
-/// Row `row`'s width with its flexible spaces as narrow as they get.
-fn row_width(row: &[Panel], editing: bool) -> f32 {
+/// Row width with its flexible spaces as narrow as they get, optionally excluding a platform-owned panel.
+fn row_width_filtered(row: &[Panel], editing: bool, hide_caption: bool) -> f32 {
     let (lead, flex) = edit_sizes(editing);
-    lead + row.iter().map(|&p| if p == Panel::Flex { flex } else { p.width() }).sum::<f32>()
+    lead
+        + row
+            .iter()
+            .filter(|&&p| !hide_caption || p != Panel::Caption)
+            .map(|&p| if p == Panel::Flex { flex } else { p.width() })
+            .sum::<f32>()
 }
 
 /// The panels of `l` laid out in a band `width` px wide, each row after its grip while editing. The flexible spaces of
 /// a row share what the band leaves over (whole px), the logo's room excepted.
 pub fn place(l: &Layout, width: f32, editing: bool) -> Vec<Placed> {
+    place_filtered(l, width, editing, false)
+}
+
+/// Like [`place`], optionally omitting the main-window caption controls without allocating a temporary layout.
+pub fn place_filtered(l: &Layout, width: f32, editing: bool, hide_caption: bool) -> Vec<Placed> {
     let (lead, min_flex) = edit_sizes(editing);
     let avail = width - if l.logo { LOGO_ROOM } else { 0.0 };
     let mut out = Vec::new();
     for (r, row) in l.rows.iter().enumerate() {
-        let flexes = row.iter().filter(|&&p| p == Panel::Flex).count();
-        let share = if flexes == 0 { 0.0 } else { ((avail - row_width(row, editing)).max(0.0) / flexes as f32).floor() };
+        let flexes = row
+            .iter()
+            .filter(|&&p| !hide_caption || p != Panel::Caption)
+            .filter(|&&p| p == Panel::Flex)
+            .count();
+        let row_width = row_width_filtered(row, editing, hide_caption);
+        let share = if flexes == 0 { 0.0 } else { ((avail - row_width).max(0.0) / flexes as f32).floor() };
         let mut x = lead;
-        for (idx, &panel) in row.iter().enumerate() {
+        let mut idx = 0;
+        for &panel in row {
+            if hide_caption && panel == Panel::Caption {
+                continue;
+            }
             let w = if panel == Panel::Flex { min_flex + share } else { panel.width() };
             out.push(Placed { panel, row: r, idx, x, w });
             x += w;
+            idx += 1;
         }
     }
     out
@@ -400,7 +420,15 @@ pub fn place(l: &Layout, width: f32, editing: bool) -> Vec<Placed> {
 
 /// The band width from which every panel shows: the longest row, its flexible spaces as narrow as they get.
 pub fn natural_width(l: &Layout, editing: bool) -> f32 {
-    l.rows.iter().map(|row| row_width(row, editing)).fold(edit_sizes(editing).0, f32::max)
+    natural_width_filtered(l, editing, false)
+}
+
+/// Like [`natural_width`], optionally excluding the main-window caption controls.
+pub fn natural_width_filtered(l: &Layout, editing: bool, hide_caption: bool) -> f32 {
+    l.rows
+        .iter()
+        .map(|row| row_width_filtered(row, editing, hide_caption))
+        .fold(edit_sizes(editing).0, f32::max)
 }
 
 /// A factory preset (spec: ui/toolbar-menu.md §8).
@@ -653,6 +681,17 @@ mod tests {
             }
         }
         assert_eq!((Panel::at_home(100.0, 20.0), Panel::at_home(837.0, 75.0), Panel::at_home(4.0, 78.0)), (Some(Panel::Hint), Some(Panel::Pattern), Some(Panel::Menu)));
+    }
+
+    #[test]
+    fn platform_owned_caption_controls_are_removed_without_mutating_saved_layout() {
+        let layout = Layout::classic();
+        let visible = place_filtered(&layout, 1920.0, false, true);
+
+        assert!(!visible.iter().any(|item| item.panel == Panel::Caption));
+        assert_eq!(visible.iter().find(|item| item.panel == Panel::Hint).map(|item| item.x), Some(0.0));
+        assert_eq!(natural_width_filtered(&layout, false, true), 1372.0);
+        assert!(layout.has(Panel::Caption), "the cross-platform saved layout is unchanged");
     }
 
     #[test]
