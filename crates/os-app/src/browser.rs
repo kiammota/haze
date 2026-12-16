@@ -118,6 +118,8 @@ impl App {
                 }
                 if let Item::Sample(path) = &row.item {
                     self.preview_sample(path);
+                } else if !several {
+                    self.stop_browser_preview();
                 }
                 let s = &mut self.state;
                 s.browser_scroll = s.browser_scroll.min(view::max_scroll(s));
@@ -146,11 +148,18 @@ impl App {
         self.invalidate();
     }
 
-    /// The waveform panel's button (§7b): stops the preview while it sounds, else plays the selected sample.
-    pub(crate) fn browser_wave_play(&mut self) {
+    /// Stops any active browser sample audition without affecting main transport playback.
+    pub(crate) fn stop_browser_preview(&mut self) {
         if self.state.browser_play.take().is_some() {
             self.state.session.transport.stop_preview();
             self.invalidate();
+        }
+    }
+
+    /// The waveform panel's button (§7b): stops the preview while it sounds, else plays the selected sample.
+    pub(crate) fn browser_wave_play(&mut self) {
+        if self.state.browser_play.is_some() {
+            self.stop_browser_preview();
         } else if let Some(path) = view::wave_sample(&self.state) {
             self.preview_sample(&path);
         }
@@ -504,6 +513,8 @@ impl App {
         reveal(s);
         if let Some(path) = play {
             self.preview_sample(&path);
+        } else if to.is_some() {
+            self.stop_browser_preview();
         }
         self.invalidate();
     }

@@ -22,6 +22,8 @@ pub struct WavFacts {
     pub beats: Option<u32>,
     /// The sample rate (`fmt `), 0 when the file has none.
     pub rate: u32,
+    /// Number of audio channels (`fmt `), when the file is a WAV with a valid channel count.
+    pub channels: Option<u16>,
     /// The regions, as (start, length) frames, by start: the cue points with an `ltxt` length (markers have none).
     pub regions: Vec<(u32, u32)>,
 }
@@ -74,6 +76,7 @@ fn of(mut r: impl Read + Seek) -> Option<WavFacts> {
                 let tag = if tag == 0xFFFE { u16_at(&body, 24).unwrap_or(tag) } else { tag };
                 facts.pcm_bits = (tag == 1 && bits > 0).then_some(bits);
                 facts.rate = u32_at(&body, 4).unwrap_or(0);
+                facts.channels = u16_at(&body, 2).filter(|&c| c > 0);
             }
             b"smpl" => {
                 // 36 bytes of header (the loop count at 28), then 24 bytes per loop: id, type, start, end, ...
@@ -119,6 +122,28 @@ fn of(mut r: impl Read + Seek) -> Option<WavFacts> {
 pub fn rate_text(rate: u32) -> String {
     let k = format!("{:.2}", f64::from(rate) / 1000.0);
     format!("{} kHz", k.trim_end_matches('0').trim_end_matches('.'))
+}
+
+/// `Mono`, `Stereo`, or `Nch` for multi-channel audio.
+pub fn channels_text(channels: u16) -> String {
+    match channels {
+        1 => "Mono".to_string(),
+        2 => "Stereo".to_string(),
+        n => format!("{n}ch"),
+    }
+}
+
+/// Compact duration label for the browser waveform panel: `0.8s` under 1 min, `1:05.3` above.
+pub fn duration_text(secs: f64) -> String {
+    if !secs.is_finite() || secs <= 0.0 {
+        return "0.0s".to_string();
+    }
+    if secs < 60.0 {
+        return format!("{secs:.1}s");
+    }
+    let mins = (secs / 60.0).floor() as u64;
+    let rem = secs - (mins * 60) as f64;
+    format!("{mins}:{rem:04.1}")
 }
 
 #[cfg(test)]
@@ -185,7 +210,7 @@ mod tests {
         let f = of(std::io::Cursor::new(data)).unwrap();
         assert_eq!(
             f,
-            WavFacts { pcm_bits: Some(16), sample_loop: Some((100, 999)), cues: vec![10, 500], beats: Some(8), rate: 44_100, regions: vec![(500, 300)] }
+            WavFacts { pcm_bits: Some(16), sample_loop: Some((100, 999)), cues: vec![10, 500], beats: Some(8), rate: 44_100, channels: Some(1), regions: vec![(500, 300)] }
         );
         // Float and compressed data have no PCM bit depth; a one-shot's beats don't count.
         acid[0] = 1;
@@ -193,6 +218,16 @@ mod tests {
         assert_eq!((f.pcm_bits, f.beats), (None, None));
         assert_eq!(of(std::io::Cursor::new(wav(&[fmt(0x674F, 0)]))).unwrap().pcm_bits, None);
         assert!(of(std::io::Cursor::new(b"OggS....".to_vec())).is_none());
+    }
+
+    #[test]
+    fn formats_channels_and_duration() {
+        assert_eq!(channels_text(1), "Mono");
+        assert_eq!(channels_text(2), "Stereo");
+        assert_eq!(channels_text(6), "6ch");
+        assert_eq!(duration_text(0.0), "0.0s");
+        assert_eq!(duration_text(1.24), "1.2s");
+        assert_eq!(duration_text(65.3), "1:05.3");
     }
 
     #[test]

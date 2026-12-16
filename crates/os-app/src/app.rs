@@ -9096,7 +9096,12 @@ impl App {
             Action::MenuSub(m, i) => self.open_menu_sub(m, i),
             // Show a hidden window, bring a covered one to the front, hide one already in front
             // (spec: ui/channel-rack.md §5).
-            Action::ToggleWin(Win::Browser) => s.show_browser = !s.show_browser,
+            Action::ToggleWin(Win::Browser) => {
+                s.show_browser = !s.show_browser;
+                if !s.show_browser {
+                    self.stop_browser_preview();
+                }
+            }
             Action::ToggleWin(Win::Perf) => self.toggle_perf(),
             Action::ToggleWin(Win::Tapper) => self.toggle_tapper(),
             Action::ToggleWin(Win::Touch) => self.toggle_touch(),
@@ -17406,11 +17411,18 @@ mod tests {
         // A click on the waveform plays it again.
         app.act(Action::BrowserWave);
         assert!(app.state.browser_play.is_some());
-        // A folder shows the info panel instead.
+        // A folder shows the info panel instead and stops any active audition.
         let i = row(&app, "Sub");
         app.act(Action::BrowserRow(i));
         frame(&mut app, &mut c, None);
+        assert!(app.state.browser_play.is_none());
         assert!(!app.hits.iter().any(|h| h.action == Action::BrowserWave));
+        // Closing the browser also stops any active audition.
+        let i = row(&app, "Tone");
+        app.act(Action::BrowserRow(i));
+        assert!(app.state.browser_play.is_some());
+        app.act(Action::ToggleWin(Win::Browser));
+        assert!(!app.state.show_browser && app.state.browser_play.is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

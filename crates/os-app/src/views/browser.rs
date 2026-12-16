@@ -757,7 +757,7 @@ fn paint_wave(ui: &mut Ui, s: &State, sample: &str, slot: Rect, list: Rect) {
     let x_of = |frame: f64| inner.x + (frame / frames.max(1) as f64 * f64::from(inner.w)) as f32;
     if let Some(w) = &wave {
         // One column per pixel: the lowest to the highest value under it, as one band about the middle row.
-        let base = if looped { t.s(0x94888d) } else { t.s(0x81888d) };
+        let base = if looped { t.h(0xd68863) } else { t.h(0xb8856b) };
         let col = if hov { base.mix(t.s(0x131c21), 0.3) } else { base };
         let mid = (inner.y + inner.h / 2.0).floor();
         let amp = (inner.h / 2.0 - 1.0).floor();
@@ -807,14 +807,22 @@ fn paint_wave(ui: &mut Ui, s: &State, sample: &str, slot: Rect, list: Rect) {
     } else {
         ui.c.fill_polygon(&[(cx - 2.5, cy - 3.0), (cx + 2.5, cy), (cx - 2.5, cy + 3.0)], t.s(0x000000));
     }
-    // The rate and bit depth (and the tempo an `acid` chunk gives), bottom right.
+    // Duration, sample rate, channels, BPM (when `acid` provides it), and bit depth, bottom right.
     if let Some(w) = &wave {
-        let mut info = crate::wav_facts::rate_text(w.rate);
-        if let Some(beats) = facts.beats.filter(|_| w.secs() > 0.0) {
-            info += &format!(" {} BPM", (f64::from(beats) * 60.0 / w.secs()).round());
+        let mut parts = Vec::new();
+        if w.secs() > 0.0 {
+            parts.push(crate::wav_facts::duration_text(w.secs()));
         }
-        info += &format!(" {}", facts.pcm_bits.unwrap_or(32));
-        let f = os_ui::Font::new(13);
+        parts.push(crate::wav_facts::rate_text(w.rate));
+        if let Some(ch) = facts.channels {
+            parts.push(crate::wav_facts::channels_text(ch));
+        }
+        if let Some(beats) = facts.beats.filter(|_| w.secs() > 0.0) {
+            parts.push(format!("{} BPM", (f64::from(beats) * 60.0 / w.secs()).round()));
+        }
+        parts.push(format!("{}bit", facts.pcm_bits.unwrap_or(32)));
+        let info = parts.join(" · ");
+        let f = os_ui::Font::new(12);
         ui.c.text_right(f, inner.right() - 5.0, outer.bottom() - 16.0, t.text_dim, &info);
     }
 }
