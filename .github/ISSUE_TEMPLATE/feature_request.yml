@@ -1,0 +1,44 @@
+name: Feature / GUI improvement
+description: Suggest a workflow parity improvement, GUI restructuring idea, or new feature.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - GUI / Layout restructuring
+        - Instrument Rack
+        - Piano Roll
+        - Arranger / Playlist
+        - Mixer & Routing
+        - Built-in Plugins / DSP
+        - Plugin Hosting (CLAP / VST3 / VST2)
+        - Project Files (.lemon / .flp)
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What workflow or GUI pain point does this solve?
+      description: Describe what feels clunky, missing, or different from the classic workflow.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior or design
+      description: Explain how it should work or look. Mockups, reference screenshots, or shortcuts help a lot.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: pr_willingness
+    attributes:
+      label: Contribution
+      options:
+        - label: I'm interested in opening a Pull Request for this

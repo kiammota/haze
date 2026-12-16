@@ -3,24 +3,23 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo-light.png">
-  <img alt="Lemon Studio" src="docs/assets/logo-light.png" width="520">
+  <img alt="Lemon Studio Fork" src="docs/assets/logo-light.png" width="520">
 </picture>
 
-<p>A free and open-source digital audio workstation, written in Rust, for Windows, Linux and macOS.</p>
+<p>A community-driven fork of Lemon Studio — a free and open-source digital audio workstation written in Rust, focused on a faithful classic pattern-based DAW workflow, a restructured GUI, and open collaboration.</p>
 
 <p>
-  <a href="https://github.com/ItsAlphaNeon/Lemon-Studio/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/ItsAlphaNeon/Lemon-Studio/ci.yml?branch=main&style=flat-square&label=CI"></a>
+  <a href="https://github.com/kiammota/LemonStudioFork/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/kiammota/LemonStudioFork/ci.yml?branch=main&style=flat-square&label=CI"></a>
   <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=flat-square"></a>
-  <img alt="Status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-ffe066?style=flat-square">
-  <a href="https://getlemonstudio.app/download/"><img alt="Newest nightly" src="https://img.shields.io/github/v/release/ItsAlphaNeon/Lemon-Studio?include_prereleases&filter=nightly-*&style=flat-square&label=nightly&color=262f78"></a>
-  <a href="https://discord.gg/yC2uCuGs3M"><img alt="Discord" src="https://img.shields.io/badge/discord-join_the_server-5865f2?style=flat-square&logo=discord&logoColor=white"></a>
+  <img alt="Status: active fork" src="https://img.shields.io/badge/status-active_fork-ffe066?style=flat-square">
+  <a href="CONTRIBUTING.md"><img alt="PRs Welcome" src="https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square"></a>
 </p>
 
 <p>
-  <a href="https://getlemonstudio.app/"><b>Website</b></a> ·
-  <a href="https://getlemonstudio.app/download/"><b>Download</b></a> ·
-  <a href="https://getlemonstudio.app/wiki/"><b>Wiki</b></a> ·
-  <a href="https://discord.gg/yC2uCuGs3M"><b>Discord</b></a>
+  <a href="https://github.com/ItsAlphaNeon/Lemon-Studio"><b>Upstream (Original Repo)</b></a> ·
+  <a href="CONTRIBUTING.md"><b>Contributing</b></a> ·
+  <a href="https://github.com/kiammota/LemonStudioFork/issues"><b>Issues</b></a> ·
+  <a href="https://github.com/kiammota/LemonStudioFork/pulls"><b>Pull Requests</b></a>
 </p>
 
 <br>
@@ -31,31 +30,35 @@
 
 ---
 
-## What is Lemon Studio?
+## About this Fork
 
-Lemon Studio is a pattern-based music production program. You build patterns in the instrument rack and piano roll, lay
-them out as a song in the arranger, and mix them in the mixer. It comes with its own instruments and effects, and it
-loads your CLAP, VST3 and VST2 plugins.
+This repository is a fork of **[ItsAlphaNeon/Lemon-Studio](https://github.com/ItsAlphaNeon/Lemon-Studio)** — please go give the original project a ⭐!
+
+While the upstream project is currently closed to outside code contributions during its pre-alpha phase, **this fork exists to move fast with the community** around three core goals:
+
+1. **Faithful DAW workflow reconstruction.** Closer parity with the classic pattern-based DAW experience you already know — from step sequencing and piano roll muscle memory to mixer routing, shortcuts, and `.flp` project interoperability.
+2. **GUI restructuring.** A cleaner, more ergonomic, and more responsive interface layout across windows, panels, menus, and high-DPI scaling.
+3. **Completely open to Pull Requests.** Bug fixes, UI/UX improvements, workflow parity, and new features are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
 
 > [!WARNING]
-> **Lemon Studio is pre-alpha.** Expect missing features and breaking changes. Greyed-out controls aren't implemented
-> yet. Keep backups of anything you care about.
+> **Inherited pre-alpha codebase.** Expect incomplete controls, breaking changes, and rough edges while features are actively rebuilt and polished. Keep backups of any important projects.
+
+## What is Lemon Studio?
+
+Lemon Studio is a pattern-based digital audio workstation written in Rust for Windows, Linux, and macOS. You build patterns in the instrument rack and piano roll, lay them out as a song in the arranger, and mix them in the mixer. It ships with its own built-in instruments and effects and hosts external CLAP, VST3, and VST2 plugins.
 
 ## Features
 
-- **Instrument rack.** Click steps to make a beat, with per-instrument loops, swing and mini piano rolls.
-- **Piano roll.** Draw notes, edit velocity and other controls in lanes, and quantize, chop, strum, arpeggiate or
-  randomize them.
-- **Arranger.** Paint pattern, audio and automation clips, mark sections, keep several arrangements in one project, and
-  launch clips live in performance mode.
-- **Mixer.** Route any track to any other, stack effects in slots and feed sidechains, with plugin delay compensation
-  keeping everything in time.
-- **Automation.** Automate instrument, mixer and plugin controls with clips, or record your moves into a pattern.
-- **Recording and audio editing.** Record notes and audio, and edit audio in Tesla, the built-in audio editor.
-- **Time stretching.** Fit samples and audio clips to the project's tempo.
-- **Export.** Render the song, a pattern or stems to WAV, FLAC, MP3 and OGG at once. MIDI files import and export too.
-- **MIDI controllers.** Link knobs, faders and plugin controls to your hardware with MIDI learn.
-- **Themes.** Pick from 25 built-in themes or make your own.
+- **Instrument rack.** Click steps to build beats, with per-instrument loops, swing, and mini piano rolls.
+- **Piano roll.** Draw notes, edit velocity and control lanes, and quantize, chop, strum, arpeggiate, or randomize them.
+- **Arranger.** Paint pattern, audio, and automation clips, mark sections, manage multiple arrangements in one project, and launch clips live in performance mode.
+- **Mixer.** Route any track to any other, stack effects in slots, and feed sidechains with plugin delay compensation (PDC).
+- **Automation.** Automate instrument, mixer, and plugin parameters with clips or live recording.
+- **Recording and audio editing.** Record MIDI/audio and edit samples in Tesla, the built-in audio editor.
+- **Time stretching.** Fit samples and audio clips to your project tempo.
+- **Export.** Render the full song, patterns, or stems to WAV, FLAC, MP3, and OGG, plus MIDI import/export.
+- **MIDI controllers.** Map hardware knobs, faders, and buttons with MIDI learn.
+- **Themes.** Pick from 25 built-in themes or customize your own.
 
 <table>
   <tr>
@@ -78,8 +81,7 @@ loads your CLAP, VST3 and VST2 plugins.
 
 ### Built-in plugins
 
-Lemon Studio has 30 plugins built in. All but Lemon MIDI Out and Lemon Container also work as free VST3 and CLAP plugins
-in other DAWs. The [catalogue](https://getlemonstudio.app/instruments-and-effects/) says what each one does.
+30 built-in plugins are included (all except Lemon MIDI Out and Lemon Container can also be built as standalone VST3 and CLAP plugins for other DAWs):
 
 | Kind | Plugins |
 |---|---|
@@ -90,149 +92,48 @@ in other DAWs. The [catalogue](https://getlemonstudio.app/instruments-and-effect
 
 ### Project files
 
-Lemon Studio saves projects as `.lemon` files, its own format. It can also open `.flp` projects saved by FL Studio 10 and
-later and convert them to `.lemon`. Saving never touches the original file, and anything Lemon Studio doesn't understand
-yet is kept, not thrown away. This support is still young, so work on copies. See
-[Project files](https://getlemonstudio.app/wiki/reference/project-files/).
+Projects are saved in the `.lemon` format. The DAW can also open `.flp` projects saved by FL Studio 10 and later and convert them to `.lemon` without modifying the original file. Since `.flp` interoperability is still evolving, always work on copies.
 
-## Status
+## Supported Platforms
 
-✅ works · 🚧 partly works
-
-| Area | Status | Still missing |
-|---|:---:|---|
-| Instrument rack | 🚧 | Arpeggiator, echo delay, gate, time shift and tracking |
-| Piano roll | 🚧 | Note colours, scale and chord helpers, sound for release velocity |
-| Arranger | 🚧 | Per-clip pitch, pan and reverse. Bars are always 4 beats. Consolidate and exporting all tracks leave plugins out |
-| Mixer and routing | ✅ | Other mixer layouts |
-| Plugin hosting | ✅ | Audio Units, outputs past a plugin's main stereo pair |
-| Built-in plugins | 🚧 | Some settings of the larger plugins aren't played yet |
-| Automation | 🚧 | Editing a clip's targets, making controller links in the app |
-| Recording | 🚧 | Loop recording and take lanes for audio |
-| Audio editing (Tesla) | ✅ | |
-| Time stretching | ✅ | |
-| Audio and MIDI export | ✅ | |
-| MIDI controllers and sync | ✅ | Device scripts, typed mapping formulas |
-| Project files | 🚧 | Stable `.flp` support |
-| Undo | 🚧 | Step parameters |
-| Settings and themes | 🚧 | A few settings are greyed out or have no effect yet |
-
-The area-by-area details are in [docs/status.md](docs/status.md).
-
-## Get Lemon Studio
-
-| System | You need | Audio |
+| System | Requirements | Audio backends |
 |---|---|---|
 | Windows | Windows 10 or 11, x64 | WASAPI, ASIO |
-| Linux | x64, on X11, or on Wayland through XWayland | PulseAudio or PipeWire, ALSA, JACK (not yet tried against a running server) |
-| macOS | macOS 11 or newer. Downloads are for Apple silicon | Core Audio |
+| Linux | x64, X11 (or Wayland via XWayland) | PulseAudio / PipeWire, ALSA, JACK |
+| macOS | macOS 11 or newer (Apple Silicon) | Core Audio |
 
-Every change is built and tested on all three.
+## Build from source
 
-### Download
-
-**Nightly builds are out.** There's no alpha yet, so the nightly is the build there is: the newest changes, built every
-night the code moves, and the least tested. Get it from the [download page](https://getlemonstudio.app/download/) or the
-[releases](https://github.com/ItsAlphaNeon/Lemon-Studio/releases):
-
-| System | Install it | Plugins for other DAWs (VST3 and CLAP) |
-|---|---|---|
-| Windows | `LemonStudioNightly.msi` | `Lemon-Studio-Nightly-Plugins-Windows-x64.zip` |
-| Linux | `LemonStudioNightly.AppImage` | `Lemon-Studio-Nightly-Plugins-Linux-x64.zip` |
-| macOS | `LemonStudioNightly.dmg` | `Lemon-Studio-Nightly-Plugins-macOS-arm64.zip` |
-
-A nightly is called Lemon Studio Nightly, with its own icon, so it can sit beside an alpha later. It updates itself to
-newer nightlies. The builds aren't signed yet, so your system may stop them the first time. The
-[install guide](https://getlemonstudio.app/wiki/getting-started/install/) says how to open them.
-
-### Build from source
-
-You need [Rust](https://rustup.rs/) (stable, 1.89 or newer) and a few system packages. The
-[build guide](https://getlemonstudio.app/wiki/reference/build-from-source/) lists them for each system, and also shows how
-to install Lemon Studio with its icon and menu entry.
+You need [Rust](https://rustup.rs/) (stable, **1.89 or newer**) and platform audio/windowing dependencies (see [docs/development.md](docs/development.md)):
 
 ```bash
-git clone https://github.com/ItsAlphaNeon/Lemon-Studio.git
-cd Lemon-Studio
+git clone https://github.com/kiammota/LemonStudioFork.git
+cd LemonStudioFork
 cargo run -p lemonstudio --release
 ```
 
-The first run takes a while. It also builds Lemon Studio's plugins and installs them as VST3 and CLAP plugins for your
-other DAWs. A copy built from source never updates itself: to update it, run `git pull` and build it again.
+The first build compiles both the DAW and its built-in VST3/CLAP plugins, so it takes a few minutes. Subsequent builds only recompile what changed (set `OPENSTUDIO_NO_PLUGIN_BUILD=1` to skip plugin bundling during rapid UI iteration).
 
-To install it as `lemonstudio` in Cargo's `bin` folder, run `cargo install --path crates/lemonstudio`. If you installed
-it from `crates/os-app` before it moved, add `--force` once to replace that copy.
+## Contributing
 
-### Learn to use it
+**Pull Requests are completely welcome!** Whether you want to fix a bug, improve GUI ergonomics, bring a classic DAW shortcut/workflow closer to muscle memory, or polish DSP/plugin hosting, read [CONTRIBUTING.md](CONTRIBUTING.md) and open a PR.
 
-Start with the [getting started guide](https://getlemonstudio.app/wiki/getting-started/), or look something up in the
-[wiki](https://getlemonstudio.app/wiki/).
-
-## Plans
-
-### The first alpha
-
-✅ done · 🚧 in progress · ⏳ not started
-
-| Step | Status |
-|---|:---:|
-| Self-updating builds, and nightly builds with their own name and icon | ✅ |
-| HELP menu that opens the website and wiki | ✅ |
-| Stop plugin crashes from closing Lemon Studio on macOS and Linux (done on Windows) | 🚧 |
-| Decide which gaps found by the recent audit hold up the alpha, such as the arranger's fixed 4-beat bars | ⏳ |
-| Publish the first nightly builds | ✅ |
-| Tag `v0.1.0`, the first alpha | ⏳ |
-
-Nightly builds come first. Tagged releases follow once the [alpha checklist](docs/alpha-checklist.md) is done. Every
-`0.x` release is an alpha, and `v1.0.0` will be the first stable release.
-
-### After the alpha
-
-- The arpeggiator, echo delay, gate, time shift and tracking.
-- Glides for plugin instruments, and more automation targets.
-- Free routing between the plugins inside a Lemon Container.
-
-The item-by-item roadmap is on the [Discord server](https://discord.gg/yC2uCuGs3M).
-
-## Community and contributing
-
-Join the [Discord server](https://discord.gg/yC2uCuGs3M) to follow development and talk about the project. Support isn't
-offered at this stage, but you can [report a bug](https://github.com/ItsAlphaNeon/Lemon-Studio/issues/new/choose).
-
-Lemon Studio isn't accepting outside contributions yet. Once it does, all contributions must be **clean-room** work:
-decompiled code, and code or pseudocode derived from decompiled output, won't be accepted in any form.
-
-Lemon Studio is developed independently. File-format and behaviour details needed for interoperability are first written
-down as specifications, and the code is implemented from those specifications and public documentation. All artwork,
-icons and interface graphics are original or come from openly licensed projects.
-
-Tests, the code layout, command-line tools and scripting are covered in [docs/development.md](docs/development.md).
+For workspace layout, CLI flags, rendering/testing tools, and coding conventions, see [docs/development.md](docs/development.md) and [docs/status.md](docs/status.md).
 
 ## License
 
-Copyright (C) 2026 ItsAlphaNeon and the Lemon Studio contributors. Each source file names its copyright holders in its
-header.
+Copyright (C) 2026 ItsAlphaNeon, the Lemon Studio contributors, and LemonStudioFork contributors. Each source file names its copyright holders in its header.
 
-Lemon Studio is free software: you can redistribute it and/or modify it under the terms of the
-[GNU General Public License](LICENSE), version 3 or (at your option) any later version. A Windows build includes the ASIO
-SDK under its GPLv3 option, so that build is GPLv3. Lemon Studio is distributed in the hope that it will be useful, but
-WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-GNU General Public License for more details.
+This project is free software: you can redistribute it and/or modify it under the terms of the [GNU General Public License](LICENSE), version 3 or (at your option) any later version. Windows builds include the ASIO SDK under its GPLv3 option, making those builds GPLv3. See [LICENSE](LICENSE) for full terms.
 
-Third-party components keep their authors' copyright and licences. Their notices are in
-[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), which goes with every copy of Lemon Studio.
+Third-party components keep their respective copyrights and licenses; see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
-**A request, not a licence term.** As the author, I'd ask that Lemon Studio's code not be used in ArtCraft. This is only
-a request: it is not part of Lemon Studio's licence, adds no condition to the GPL, and takes away none of the rights the
-GPL gives you.
+**Upstream author's request (not a license term):** ItsAlphaNeon requested that Lemon Studio's code not be used in ArtCraft. This is a courtesy request only and adds no restriction to the GPL.
 
 ## Trademarks
 
-FL Studio is a trademark of Image-Line Software. Lemon Studio is an independent project and is not affiliated with,
-sponsored by or endorsed by Image-Line Software. FL Studio and its `.flp` file format are referred to solely to describe
-interoperability.
+FL Studio is a trademark of Image-Line Software. This project is an independent open-source fork and is not affiliated with, sponsored by, or endorsed by Image-Line Software. FL Studio and `.flp` are referenced solely to describe interoperability.
 
 <img alt="ASIO Compatible logo" src="crates/os-app/asiosdk/logo/ASIO-compatible-logo-Steinberg-TM-BW.png" width="96">
 
-VST and ASIO are registered trademarks of Steinberg Media Technologies GmbH. All other trademarks are the property of
-their respective owners.
+VST and ASIO are registered trademarks of Steinberg Media Technologies GmbH. All other trademarks are the property of their respective owners.
