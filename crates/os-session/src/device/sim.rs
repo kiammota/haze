@@ -200,7 +200,7 @@ fn due(t0: Instant, k: u64, c: Config) -> Instant {
 }
 
 /// Opens the simulated device: its thread starts asking for blocks at once.
-pub(super) fn open(c: Config, xruns: &Arc<std::sync::atomic::AtomicU64>, master: Option<Arc<super::MasterTap>>) -> Result<Open, String> {
+pub(super) fn open(c: Config, xruns: &Arc<std::sync::atomic::AtomicU64>, master: Option<Arc<dyn super::MasterTap>>) -> Result<Open, String> {
     let (inbox, outbox, errors) = queues(xruns);
     let mut mix = Mix::new(inbox.clone(), outbox.clone(), master);
     let stop = Arc::new(AtomicBool::new(false));

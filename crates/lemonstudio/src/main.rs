@@ -527,9 +527,12 @@ impl Shell {
     /// watchdog wake while a modal loop holds up winit's (`held`, see `stall`).
     fn step(&mut self, el: &ActiveEventLoop, held: bool) {
         // Animate while playing; otherwise repaint a few times a second (peaks, clock).
-        let ms = if self.app.animating() { 16 } else { 100 };
         let now = Instant::now();
-        let mut wake = now + Duration::from_millis(ms);
+        let mut wake = if self.app.needs_schedule() {
+            Some(now + Duration::from_millis(if self.app.animating() { 4 } else { 16 }))
+        } else {
+            None
+        };
         // Unsaved changes were answered (or there were none): the window closes.
         if self.app.want_exit {
             el.exit();
@@ -599,18 +602,30 @@ impl Shell {
         // winit stops dispatching after each frame and comes back here: asking for the next frame at once would keep
         // our WM_PAINT pending forever while playing, and the plugin windows would never paint (see `FRAME`).
         if self.pending {
-            let next = (self.frame_start + paced(self.frame, self.app.animating())).max(self.painted + IDLE);
+            let next = if self.app.monitor_dirty() {
+                self.painted + IDLE
+            } else {
+                (self.frame_start + paced(self.frame, self.app.animating())).max(self.painted + IDLE)
+            };
             if now >= next {
                 self.pending = false;
                 if let Some(w) = &self.window {
                     w.request_redraw();
                 }
             } else {
-                wake = wake.min(next);
+                wake = Some(wake.map_or(next, |w| w.min(next)));
             }
         }
-        el.set_control_flow(ControlFlow::WaitUntil(wake));
-        self.watchdog.next(wake, held);
+        match wake {
+            Some(w) => {
+                el.set_control_flow(ControlFlow::WaitUntil(w));
+                self.watchdog.next(w, held);
+            }
+            None => {
+                el.set_control_flow(ControlFlow::Wait);
+                self.watchdog.next(now + Duration::from_secs(60), held);
+            }
+        }
     }
 }
 
@@ -1770,6 +1785,18 @@ fn wake_ui() {
     }
 }
 
+fn wake_ui_nonblocking() {
+    if !WAKE_PENDING.swap(true, std::sync::atomic::Ordering::AcqRel) {
+        if let Ok(p) = PROXY.try_lock() {
+            if let Some(p) = p.as_ref() {
+                let _ = p.send_event(());
+            }
+        } else {
+            WAKE_PENDING.store(false, std::sync::atomic::Ordering::Release);
+        }
+    }
+}
+
 /// Windows: a GUI program gets a console only through handles its parent passes it (`cargo run`, a pipe, the plugin
 /// scanner's parent). Without them, the terminal it was started from (if any) takes its output, so `--render` and the
 /// errors printed before the window opens still show there.
@@ -1869,6 +1896,8 @@ pub fn run() {
     }
     os_clap::set_waker(wake_ui);
     os_app::set_waker(wake_ui);
+    os_app::ui_events::set_ui_waker(wake_ui_nonblocking);
+    os_app::transport::set_master_waker(wake_ui_nonblocking);
     // CLAP plugins asking which thread they are on (`thread-check`): this one is the main thread.
     os_clap::set_main_thread();
     // Lemon plugins' editors run on threads of their own off Windows and wake the app when they send something.

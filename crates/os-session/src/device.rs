@@ -868,7 +868,7 @@ fn open_exclusive(cfg: &AudioCfg, xruns: &Arc<AtomicU64>, wait: bool, master: Op
     let shared = AudioCfg { exclusive: false, buffer: cfg.buffer.filter(|&b| b != audio_cfg::SMALLEST), ..cfg.clone() };
     let refused = match wasapi::open(cfg.device.as_deref(), wasapi::Mode::Exclusive, cfg.rate, cfg.buffer, mix, errors.clone()) {
         Ok(w) => return Ok(wasapi_open(w, WASAPI_EXCLUSIVE, inbox, outbox, errors)),
-        Err(Refused::Missing) => return open_shared(&shared, xruns, wait),
+        Err(Refused::Missing) => return open_shared(&shared, xruns, wait, master),
         Err(r @ Refused::InUse) if wait => return Err(format!("Couldn't open {}: {}", cfg.device.as_deref().unwrap_or("the default device"), r.why())),
         Err(r) => r.why(),
     };

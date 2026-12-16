@@ -1573,6 +1573,8 @@ pub struct App {
     pub playlist_render: Option<crate::playlist::Render>,
     /// `device::opens` when the hosted plugins last followed the output device's rate (`follow_device`).
     device_opens: u64,
+    /// True when the Master monitor updated since the last frame was taken (`monitor_dirty`).
+    monitor_dirty: bool,
 }
 
 /// Window-level requests the shell must carry out after an event.
@@ -1808,6 +1810,7 @@ impl App {
             pattern_render: None,
             playlist_render: None,
             device_opens: 0,
+            monitor_dirty: false,
         };
         // The snap settings are program settings, kept in the user folder (spec: ui/global-snap.md §6).
         let snap = crate::snap::load();
@@ -3075,6 +3078,17 @@ impl App {
         self.damage != Damage::None || self.scrolled.is_some()
     }
 
+    /// True when the Master monitor received new telemetry and damaged `MONITOR_RECT` since the last frame.
+    pub fn monitor_dirty(&self) -> bool {
+        self.monitor_dirty
+    }
+
+    /// True when the shell must schedule a future wakeup (active playback/animations or pending UI events).
+    /// When false, the OS event loop rests in `ControlFlow::Wait` with zero polling.
+    pub fn needs_schedule(&self) -> bool {
+        self.animating() || crate::ui_events::has_pending_ui_events() || self.has_damage()
+    }
+
     /// Take the pending damage: `None` = nothing to paint, `Some(None)` = whole frame, else the regions to repaint
     /// (all in one `paint_region`).
     /// A playlist scroll is resolved here (`resolve_scroll`): call it right before `paint_region`.
@@ -3089,6 +3103,7 @@ impl App {
             self.damage_rect(l.r);
         }
         self.resolve_scroll();
+        self.monitor_dirty = false;
         let damage = std::mem::replace(&mut self.damage, Damage::None);
         // A change that repaints the whole main window may show in a detached one too (the colours, a project opened);
         // the detached windows' own changes mark them (`damage_win`, `on_surface`).
@@ -4061,6 +4076,7 @@ impl App {
     /// FPS): the shell should tick at animation rate.
     pub fn animating(&self) -> bool {
         self.state.session.transport.playing()
+            || self.state.session.transport.has_master_signal()
             || matches!(self.drag, Some(Drag::SongPosHold { .. }))
             || self.state.monitor.active()
             || self.state.mixer.meters.iter().any(|m| m.active())
@@ -4168,6 +4184,7 @@ impl App {
         // Whatever the session reported has been followed by the views where it happened (`crate::follow::around`).
         debug_assert_eq!(self.state.session.touched, Default::default(), "views left to follow");
         // Things the interface added get their ids before anything looks them up (`control::ids`).
+        let events = crate::ui_events::take_ui_events();
         let s = &mut self.state;
         let edited = s.session.dirty || s.session.project.written_at().is_some();
         s.session.control.settle_tick(&mut s.session.project, edited);
@@ -4181,11 +4198,10 @@ impl App {
         self.sync_loop_range();
         #[cfg(all(plugin_windows, not(windows)))]
         self.lift_input();
-        {
-            // Scope / analyzer / peak bars: from the audio tap; repaint just the monitor when it changed.
-            // The monitor advances at its own refresh rate, however often we tick.
+        if events.contains(crate::ui_events::UiEvent::MasterMeter) || self.state.monitor.active() || self.state.session.transport.has_master_signal() {
             let (tp, rate) = (&self.state.session.transport, self.state.session.transport.sample_rate());
             if self.state.monitor.update(std::time::Instant::now(), rate, || tp.take_peaks(), |b| tp.tap(b)) {
+                self.monitor_dirty = true;
                 self.damage_band(MONITOR_RECT);
             }
         }
@@ -4258,10 +4274,12 @@ impl App {
         if self.state.tapper.fade(now) && self.state.shown(Win::Tapper) {
             self.damage_rect(views::tapper::pad_rect(&self.state));
         }
-        // Mixer meters (spec: ui/mixer.md §9): fall back after playback stops.
-        let peaks = self.state.session.transport.take_track_peaks();
-        if crate::mixer::feed_meters(&mut self.state, &peaks) && self.state.shown(Win::Mixer) {
-            self.damage_live(Live::Meter);
+        // Mixer meters (spec: ui/mixer.md §9): driven by Mixer/Playback events or active decay.
+        if events.contains(crate::ui_events::UiEvent::Mixer) || self.state.session.transport.playing() || self.state.mixer.meters.iter().any(|m| m.active()) {
+            let peaks = self.state.session.transport.take_track_peaks();
+            if crate::mixer::feed_meters(&mut self.state, &peaks) && self.state.shown(Win::Mixer) {
+                self.damage_live(Live::Meter);
+            }
         }
         if crate::playlist::follow_audio(&mut self.state.session) {
             self.damage_win(Win::Playlist);

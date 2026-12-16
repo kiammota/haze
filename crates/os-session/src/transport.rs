@@ -134,6 +134,11 @@ pub struct Shared {
     /// Peak of the last Master Bus block, f32 bits, per side.
     peak_l: AtomicU32,
     peak_r: AtomicU32,
+    /// RMS of the last Master Bus block, f32 bits, per side.
+    rms_l: AtomicU32,
+    rms_r: AtomicU32,
+    /// Monotonic counter of Master Bus blocks published by `MasterBusTap` (0 until first block).
+    master_block: AtomicU64,
     /// Max Master Bus peak (f32 bits) since the last `take_track_peaks` call (includes audition/preview).
     mixer_master_l: AtomicU32,
     mixer_master_r: AtomicU32,
@@ -282,6 +287,13 @@ pub fn nudge_flag() -> std::sync::Arc<std::sync::atomic::AtomicI8> {
         static FLAG: std::sync::OnceLock<Arc<AtomicI8>> = std::sync::OnceLock::new();
         FLAG.get_or_init(|| Arc::new(AtomicI8::new(0))).clone()
     }
+}
+
+static MASTER_WAKER: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+
+/// Registers a non-blocking callback invoked from the Master Bus tap when new audio telemetry is published.
+pub fn set_master_waker(wake: fn()) {
+    let _ = MASTER_WAKER.set(wake);
 }
 
 /// Half speed (the tempo display's menu, `ui/tempo-menu.md`): while it is set, every playback engine runs at half the
@@ -766,6 +778,8 @@ impl Transport {
     /// (`Starts`) are read now.
     pub fn play(&self, project: &Project, mode: PlayMode, start_tick: f64) {
         self.play_counted(project, mode, start_tick, 0);
+        crate::ui_events::emit_ui_event(crate::ui_events::UiEvent::Transport);
+        crate::ui_events::emit_ui_event(crate::ui_events::UiEvent::Playlist);
     }
 
     /// The settings a start reads (in memory until the session gives its own).
@@ -899,11 +913,13 @@ impl Transport {
     /// sample preview). A new preview replaces the one sounding.
     pub fn preview_for(&self, project: Project, limit: Option<Duration>) {
         let _ = self.tx.send(Cmd::PreviewFor(Box::new(project), limit));
+        crate::ui_events::emit_ui_event(crate::ui_events::UiEvent::Browser);
     }
 
     /// End the preview sounding on the preview stream, if any (spec: ui/browser.md §7b, the stop button).
     pub fn stop_preview(&self) {
         let _ = self.tx.send(Cmd::StopPreview);
+        crate::ui_events::emit_ui_event(crate::ui_events::UiEvent::Browser);
     }
 
     /// Play the playlist of `project` once on the preview stream (spec: ui/playlist.md §10, clip Preview).
@@ -956,6 +972,7 @@ impl Transport {
                 v.clear();
             }
             let _ = self.tx.send(Cmd::Pause);
+            crate::ui_events::emit_ui_event(crate::ui_events::UiEvent::Transport);
         }
     }
 
@@ -983,6 +1000,7 @@ impl Transport {
     /// ringing.
     pub fn stop(&self) {
         self.stop_with(true);
+        crate::ui_events::emit_ui_event(crate::ui_events::UiEvent::Transport);
     }
 
     /// `stop`, the effects' tails silenced too (TOOLS > Stop sound; a project opened or made new).
@@ -1061,7 +1079,7 @@ impl Transport {
     /// of frames heard; an unchanged count means nothing was played since the last call (`Tap::heard`).
     pub fn tap(&self, out: &mut [f32]) -> u64 {
         let Ok(t) = self.shared.tap.lock() else { return 0 };
-        let heard = t.heard(Instant::now());
+        let heard = t.total;
         let n = out.len().min(MAX_FFT).min(heard as usize);
         let skip = out.len() - n;
         out[..skip].fill(0.0);
@@ -1078,8 +1096,14 @@ impl Transport {
         self.shared.sample_rate.load(Ordering::Relaxed)
     }
 
-    /// Output peaks (L, R) of what was heard since the last call (the toolbar meter's feed).
+    /// Output peaks (L, R) of the latest Master Bus block (lock-free, no smoothing or interpolation).
     pub fn take_peaks(&self) -> (f32, f32) {
+        if self.shared.master_block.load(Ordering::Acquire) > 0 {
+            return (
+                f32::from_bits(self.shared.peak_l.load(Ordering::Relaxed)),
+                f32::from_bits(self.shared.peak_r.load(Ordering::Relaxed)),
+            );
+        }
         let Ok(mut t) = self.shared.tap.lock() else { return (0.0, 0.0) };
         let heard = t.heard(Instant::now());
         let from = t.metered.max(heard.saturating_sub(TAP_FRAMES as u64));
@@ -1090,12 +1114,26 @@ impl Transport {
         })
     }
 
-    /// Peaks of the last playback block (L, R).
+    /// Peaks of the last Master Bus block (L, R).
     pub fn peaks(&self) -> (f32, f32) {
         (
             f32::from_bits(self.shared.peak_l.load(Ordering::Relaxed)),
             f32::from_bits(self.shared.peak_r.load(Ordering::Relaxed)),
         )
+    }
+
+    /// RMS levels of the last Master Bus block (L, R), lock-free.
+    pub fn rms_peaks(&self) -> (f32, f32) {
+        (
+            f32::from_bits(self.shared.rms_l.load(Ordering::Relaxed)),
+            f32::from_bits(self.shared.rms_r.load(Ordering::Relaxed)),
+        )
+    }
+
+    /// True when the latest Master Bus block has non-silent audio (lock-free).
+    pub fn has_master_signal(&self) -> bool {
+        f32::from_bits(self.shared.peak_l.load(Ordering::Relaxed)) > 1e-7
+            || f32::from_bits(self.shared.peak_r.load(Ordering::Relaxed)) > 1e-7
     }
 
     /// The tempo the running playback plays at, tempo automation included; `None` while stopped or before its first
@@ -2857,13 +2895,25 @@ struct MasterBusTap(Arc<Shared>);
 
 impl crate::device::MasterTap for MasterBusTap {
     fn on_block(&self, stereo: &[f32], w: usize, block: u64, at: Instant) {
+        let prev_l = f32::from_bits(self.0.peak_l.load(Ordering::Relaxed));
+        let prev_r = f32::from_bits(self.0.peak_r.load(Ordering::Relaxed));
         let (mut pl, mut pr) = (0.0f32, 0.0f32);
+        let (mut sq_l, mut sq_r) = (0.0f32, 0.0f32);
+        let mut n = 0usize;
         for f in stereo.chunks_exact(w.max(2)) {
-            pl = pl.max(f[0].abs());
-            pr = pr.max(f[1].abs());
+            let (l, r) = (f[0], f[1]);
+            pl = pl.max(l.abs());
+            pr = pr.max(r.abs());
+            sq_l += l * l;
+            sq_r += r * r;
+            n += 1;
         }
+        let (rl, rr) = if n > 0 { ((sq_l / n as f32).sqrt(), (sq_r / n as f32).sqrt()) } else { (0.0, 0.0) };
         self.0.peak_l.store(pl.to_bits(), Ordering::Relaxed);
         self.0.peak_r.store(pr.to_bits(), Ordering::Relaxed);
+        self.0.rms_l.store(rl.to_bits(), Ordering::Relaxed);
+        self.0.rms_r.store(rr.to_bits(), Ordering::Relaxed);
+        self.0.master_block.store(block, Ordering::Release);
         if pl > 0.0 || pr > 0.0 {
             self.0.mixer_master_l.fetch_max(pl.to_bits(), Ordering::Relaxed);
             self.0.mixer_master_r.fetch_max(pr.to_bits(), Ordering::Relaxed);
@@ -2871,6 +2921,17 @@ impl crate::device::MasterTap for MasterBusTap {
         if pl > 1e-7 || pr > 1e-7 {
             if let Ok(mut t) = self.0.tap.try_lock() {
                 t.push(stereo, w, block, at, self.0.sample_rate.load(Ordering::Relaxed));
+            }
+        }
+        let active = pl > 1e-7 || pr > 1e-7;
+        let was_active = prev_l > 1e-7 || prev_r > 1e-7;
+        if active || was_active {
+            crate::ui_events::emit_ui_event(crate::ui_events::UiEvent::MasterMeter);
+            if pl > 0.0 || pr > 0.0 {
+                crate::ui_events::emit_ui_event(crate::ui_events::UiEvent::Mixer);
+            }
+            if let Some(wake) = MASTER_WAKER.get() {
+                wake();
             }
         }
     }
@@ -4796,5 +4857,22 @@ mod tests {
         assert!(track_peaks.first().is_some_and(|p| p[0] > 0.0 || p[1] > 0.0), "Mixer Master track must reflect preview audio");
         assert!(!t.playing(), "audition must not start main transport");
         assert_eq!(t.tick(), 0.0, "audition must not move main playhead");
+    }
+
+    #[test]
+    fn master_telemetry_publishes_lock_free_without_delay() {
+        use crate::device::MasterTap;
+        let t = Transport::new(None);
+        let tap = MasterBusTap(t.shared.clone());
+        tap.on_block(&[0.5, -0.25, 0.5, -0.25], 2, 1, Instant::now());
+        assert!(t.has_master_signal());
+        let (pl, pr) = t.take_peaks();
+        let (rl, rr) = t.rms_peaks();
+        assert!((pl - 0.5).abs() < 1e-6 && (pr - 0.25).abs() < 1e-6);
+        assert!((rl - 0.5).abs() < 1e-6 && (rr - 0.25).abs() < 1e-6);
+        tap.on_block(&[0.0, 0.0, 0.0, 0.0], 2, 2, Instant::now());
+        assert!(!t.has_master_signal());
+        assert_eq!(t.take_peaks(), (0.0, 0.0));
+        assert_eq!(t.rms_peaks(), (0.0, 0.0));
     }
 }

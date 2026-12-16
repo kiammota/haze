@@ -256,9 +256,8 @@ impl Monitor {
         }
     }
 
-    /// Advances the picture if a refresh period has passed. `peaks` returns (and resets) the per-channel output
-    /// peaks since the last call; `tap` fills the slice with the last samples (older first) and returns the running
-    /// sample count (unchanged = no new audio). Returns true when the picture changed.
+    /// Updates the monitor immediately with the latest Master Bus peaks and samples (no smoothing or artificial delay).
+    /// Returns true when the displayed state changed.
     pub fn update(
         &mut self,
         now: Instant,
@@ -266,13 +265,6 @@ impl Monitor {
         peaks: impl FnOnce() -> (f32, f32),
         tap: impl FnOnce(&mut [f32]) -> u64,
     ) -> bool {
-        let period = Duration::from_secs_f32(1.0 / self.cfg.v[k::REFRESH].max(1.0));
-        let dt = match self.last_step {
-            Some(t) if now.duration_since(t) < period => return false,
-            // Long gaps (window hidden, first frame) count as one period so decays don't jump.
-            Some(t) => now.duration_since(t).min(period * 4).as_secs_f32(),
-            None => period.as_secs_f32(),
-        };
         self.last_step = Some(now);
         let before = (self.wave, self.bars_db, self.meter_db, self.hold, self.clip);
         if rate > 0 {
@@ -284,12 +276,9 @@ impl Monitor {
             self.last_total = total;
             self.last_audio = Some(now);
         }
-        // No new samples for a short while (a tick between two audio blocks is normal): keep the last picture.
-        // Only after `Silence after` with nothing new does the display decay to rest.
-        let silence = Duration::from_secs_f32(self.cfg.v[k::SILENCE_MS] / 1000.0);
-        let live = self.last_audio.is_some_and(|t| now.duration_since(t) < silence);
 
         let (pl, pr) = peaks();
+        let live = pl > 1e-7 || pr > 1e-7;
         let clip_hold = Duration::from_secs_f32((self.cfg.v[k::METER_HOLD] / 1000.0).max(1.5));
         for (ch, &p) in [pl, pr].iter().enumerate() {
             if live && p > 1.0 {
@@ -298,27 +287,19 @@ impl Monitor {
                 self.clip[ch] = None;
             }
         }
-        self.meter(if live { [db(pl), db(pr)] } else { [SILENT_DB; 2] }, now, dt);
+        self.meter(if live { [db(pl), db(pr)] } else { [SILENT_DB; 2] });
         match self.mode {
             Mode::Scope => self.scope(live),
-            Mode::Spectrum => self.spectrum(live, dt),
+            Mode::Spectrum => self.spectrum(live),
         }
         before != (self.wave, self.bars_db, self.meter_db, self.hold, self.clip)
     }
 
-    fn meter(&mut self, new: [f32; 2], now: Instant, dt: f32) {
+    fn meter(&mut self, new: [f32; 2]) {
         let range = self.cfg.v[k::METER_RANGE];
-        let fall = self.cfg.v[k::METER_FALL] * dt;
-        let hold = Duration::from_secs_f32(self.cfg.v[k::METER_HOLD] / 1000.0);
         for ch in 0..2 {
-            let shown = (self.meter_db[ch] - fall).max(new[ch]);
-            self.meter_db[ch] = if shown < -range { SILENT_DB } else { shown };
-            let (h, t) = self.hold[ch];
-            if hold.is_zero() || self.meter_db[ch] <= SILENT_DB && t.is_some_and(|t| now.duration_since(t) >= hold) {
-                self.hold[ch] = (SILENT_DB, None);
-            } else if self.meter_db[ch] >= h || t.is_some_and(|t| now.duration_since(t) >= hold) {
-                self.hold[ch] = (self.meter_db[ch], (self.meter_db[ch] > SILENT_DB).then_some(now));
-            }
+            self.meter_db[ch] = if new[ch] < -range || new[ch] <= SILENT_DB { SILENT_DB } else { new[ch] };
+            self.hold[ch] = (SILENT_DB, None);
         }
     }
 
@@ -385,18 +366,11 @@ impl Monitor {
             .collect();
     }
 
-    fn spectrum(&mut self, live: bool, dt: f32) {
+    fn spectrum(&mut self, live: bool) {
         self.build();
         let floor = self.cfg.v[k::DB_FLOOR];
-        let fall = self.cfg.v[k::FALL] * dt;
-        let decay = |b: &mut f32| {
-            *b -= fall;
-            if *b < floor {
-                *b = SILENT_DB;
-            }
-        };
         if !live || self.ranges.is_empty() {
-            self.bars_db.iter_mut().for_each(decay);
+            self.bars_db.fill(SILENT_DB);
             return;
         }
         let fft = self.window.len();
@@ -405,7 +379,6 @@ impl Monitor {
         // A full-scale sine reads 0 dB: amplitude = 2 |X| / sum(window) = 2 |X| / (N / 2).
         let norm = 4.0 / fft as f32;
         let avg = self.cfg.v[k::PEAK_MODE] >= 0.5;
-        let mut raw = [SILENT_DB; COLS];
         for (c, &(a, b, tilt)) in self.ranges.iter().enumerate() {
             let mut m = 0.0f32;
             for i in a..b {
@@ -415,28 +388,8 @@ impl Monitor {
             if avg {
                 m /= (b - a) as f32;
             }
-            raw[c] = db(m.sqrt() * norm) + tilt;
-        }
-        let blur = self.cfg.v[k::SMOOTH] as usize;
-        let rise = self.cfg.v[k::ATTACK];
-        for c in 0..COLS {
-            let target = if blur == 0 {
-                raw[c]
-            } else {
-                let (a, b) = (c.saturating_sub(blur), (c + blur + 1).min(COLS));
-                // Blur in power, then back to dB.
-                db((raw[a..b].iter().map(|d| 10f32.powf(d / 10.0)).sum::<f32>() / (b - a) as f32).sqrt())
-            };
-            // Below the floor is silence: a silent signal on a live stream would otherwise lift a resting bar to the
-            // floor and drop it again on every refresh, repainting forever.
-            let target = if target < floor { SILENT_DB } else { target };
-            let cur = self.bars_db[c];
-            let next = if target > cur {
-                if cur <= SILENT_DB { target.max(floor) * rise + floor * (1.0 - rise) } else { cur + (target - cur) * rise }
-            } else {
-                (cur - fall).max(target)
-            };
-            self.bars_db[c] = if next < floor { SILENT_DB } else { next };
+            let val = db(m.sqrt() * norm) + tilt;
+            self.bars_db[c] = if val < floor { SILENT_DB } else { val };
         }
     }
 }
@@ -584,28 +537,29 @@ mod tests {
             1
         });
         let bars = m.bars_db;
-        // Next refresh: the audio thread hasn't delivered a new block yet (same count). The picture must hold.
-        m.update(t0 + Duration::from_millis(40), 48000, || (0.0, 0.0), |b| {
+        // Next frame before a new audio block: latest block's atomic peak still holds, so no flicker.
+        m.update(t0 + Duration::from_millis(40), 48000, || (0.5, 0.5), |b| {
             sine(440.0, 48000, 0.5, b);
             1
         });
         let top = (0..COLS).max_by(|&a, &b| bars[a].total_cmp(&bars[b])).unwrap();
-        assert!((m.bars_db[top] - bars[top]).abs() < 0.5, "held, not blanked");
+        assert!((m.bars_db[top] - bars[top]).abs() < 0.5, "held while signal active");
     }
 
     #[test]
-    fn refresh_rate_limits_updates() {
+    fn updates_immediately_without_artificial_delay() {
         let mut m = Monitor::default();
         let t0 = Instant::now();
         assert!(m.update(t0, 48000, || (0.5, 0.5), |b| {
             sine(440.0, 48000, 0.5, b);
             1
         }));
-        assert!(!m.update(t0 + Duration::from_millis(5), 48000, || (0.9, 0.9), |_| 2), "too soon");
+        assert!(m.update(t0 + Duration::from_millis(1), 48000, || (0.9, 0.9), |_| 2));
+        assert!((m.meter_db[0] - db(0.9)).abs() < 0.01);
     }
 
     #[test]
-    fn silence_decays_to_nothing() {
+    fn silence_clears_immediately_without_decay() {
         let mut m = Monitor::default();
         let t0 = Instant::now();
         m.update(t0, 48000, || (0.5, 0.5), |b| {
@@ -613,23 +567,20 @@ mod tests {
             1
         });
         assert!(m.active());
-        for i in 1..200 {
-            m.update(t0 + Duration::from_millis(34 * i), 48000, || (0.0, 0.0), |_| 1);
-        }
-        assert!(!m.active(), "decayed to rest");
+        m.update(t0 + Duration::from_millis(1), 48000, || (0.0, 0.0), |_| 1);
+        assert!(!m.active(), "clears immediately to silence");
+        assert_eq!(m.meter_db, [SILENT_DB; 2]);
     }
 
     #[test]
-    fn meter_falls_at_its_rate() {
+    fn meter_tracks_real_level_without_smoothing() {
         let mut m = Monitor::default();
-        m.cfg.set(k::METER_FALL, 30.0);
-        m.cfg.set(k::REFRESH, 30.0);
         let t0 = Instant::now();
         m.update(t0, 48000, || (1.0, 0.5), |_| 1);
         assert!(m.meter_db[0].abs() < 0.01 && (m.meter_db[1] + 6.02).abs() < 0.05);
-        m.update(t0 + Duration::from_millis(100), 48000, || (0.0, 0.0), |_| 2);
-        // 30 dB/s for 0.1 s.
-        assert!((m.meter_db[0] + 3.0).abs() < 0.2, "{}", m.meter_db[0]);
+        m.update(t0 + Duration::from_millis(1), 48000, || (0.25, 0.0), |_| 2);
+        assert!((m.meter_db[0] + 12.04).abs() < 0.05, "{}", m.meter_db[0]);
+        assert_eq!(m.meter_db[1], SILENT_DB);
     }
 
     #[test]

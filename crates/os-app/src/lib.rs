@@ -242,6 +242,7 @@ pub mod templates;
 pub mod text_clipboard;
 pub mod timesig;
 pub use os_session::transport;
+pub use os_session::ui_events;
 pub use os_session::typein;
 pub mod typein_ui;
 pub mod views;
