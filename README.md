@@ -1,128 +1,161 @@
-&lt;div align=&quot;center&quot;&gt;
+<div align="center">
 
-&lt;h1&gt;Haze&lt;/h1&gt;
+# Haze
 
-&lt;p&gt;A free and open-source pattern-based digital audio workstation written in Rust — focused on a faithful classic DAW workflow, a restructured GUI, and open collaboration.&lt;/p&gt;
+### A digital audio workstation shaped around the creative workflow.
 
-&lt;p&gt;
-&lt;a href=&quot;https://github.com/kiammota/LemonStudioFork/actions/workflows/ci.yml&quot;&gt;&lt;img alt=&quot;CI&quot; src=&quot;https://img.shields.io/github/actions/workflow/status/kiammota/LemonStudioFork/ci.yml?branch=main&amp;style=flat-square&amp;label=CI&quot;&gt;&lt;/a&gt;
-&lt;a href=&quot;LICENSE&quot;&gt;&lt;img alt=&quot;License: GPL-3.0-or-later&quot; src=&quot;https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=flat-square&quot;&gt;&lt;/a&gt;
-&lt;img alt=&quot;Status: active fork&quot; src=&quot;https://img.shields.io/badge/status-active_development-ffe066?style=flat-square&quot;&gt;
-&lt;a href=&quot;CONTRIBUTING.md&quot;&gt;&lt;img alt=&quot;PRs Welcome&quot; src=&quot;https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square&quot;&gt;&lt;/a&gt;
-&lt;/p&gt;
+**An independent, open-source evolution of Lemon Studio — with a deliberate focus on interface design, usability, responsiveness, and a coherent cross-platform experience.**
 
-&lt;p&gt;
-&lt;a href=&quot;CONTRIBUTING.md&quot;&gt;&lt;b&gt;Contributing&lt;/b&gt;&lt;/a&gt; ·
-&lt;a href=&quot;https://github.com/kiammota/LemonStudioFork/issues&quot;&gt;&lt;b&gt;Issues&lt;/b&gt;&lt;/a&gt; ·
-&lt;a href=&quot;https://github.com/kiammota/LemonStudioFork/pulls&quot;&gt;&lt;b&gt;Pull Requests&lt;/b&gt;&lt;/a&gt; ·
-&lt;a href=&quot;https://github.com/ItsAlphaNeon/Lemon-Studio&quot;&gt;&lt;b&gt;Original Upstream&lt;/b&gt;&lt;/a&gt;
-&lt;/p&gt;
+<p>
+  <a href="https://github.com/kiammota/haze/actions/workflows/ci.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/kiammota/haze/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status">
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=flat-square" alt="GPL-3.0-or-later license">
+  </a>
+  <a href="https://github.com/kiammota/haze/issues">
+    <img src="https://img.shields.io/github/issues/kiammota/haze?style=flat-square&label=issues" alt="GitHub issues">
+  </a>
+  <a href="https://github.com/kiammota/haze/pulls">
+    <img src="https://img.shields.io/badge/contributions-open-brightgreen?style=flat-square" alt="Contributions welcome">
+  </a>
+</p>
 
-&lt;img alt=&quot;Haze with a song in the arranger, the instrument rack and the piano roll open&quot; src=&quot;docs/assets/screenshot.webp&quot; width=&quot;900&quot;&gt;
+[Explore the project](#about-haze) · [Build from source](#building-from-source) · [Contribute](CONTRIBUTING.md) · [Original project](https://github.com/ItsAlphaNeon/Lemon-Studio)
 
-&lt;/div&gt;
+</div>
+
+---
 
 ## About Haze
 
-**Haze** is an independent, community-open fork of [ItsAlphaNeon/Lemon-Studio](https://github.com/ItsAlphaNeon/Lemon-Studio) — if you appreciate the foundation it started from, please go give the original repository a ⭐!
+**Haze** is a free and open-source digital audio workstation written in Rust. It is an independent fork of [Lemon Studio](https://github.com/ItsAlphaNeon/Lemon-Studio), developed to take that foundation in a distinct direction.
 
-While the upstream project is closed to external code contributions during pre-alpha, **Haze** exists to evolve fast in the open around three core goals:
+Haze is not intended to be just a re-skin. Its goal is to preserve the expressive, pattern-based workflow and the capabilities of the original project while giving the interface and the user's day-to-day experience a much more deliberate role in the software's evolution.
 
-1. **Faithful DAW workflow reconstruction.** Closer parity with the classic pattern-based DAW experience you already know — from step sequencing and piano roll muscle memory to mixer routing, keyboard shortcuts, and `.flp` project interoperability.
+That means clearer visual hierarchy, more consistent interactions, adaptable workspaces, responsive window behavior, and controls that feel like parts of one cohesive instrument. The aim is simple: spend less time working around the application and more time making music.
 
-2. **GUI restructuring.** A cleaner, more ergonomic, and more responsive interface layout across windows, panels, menus, and high-DPI scaling.
+Haze is developed in the open. Its direction, implementation, and priorities can evolve independently, and contributions from the community are welcome.
 
-3. **Completely open to Pull Requests.** Bug fixes, UI/UX improvements, workflow parity, and new features are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
+## Design direction
 
-> \[!WARNING\]
-> **Pre-alpha codebase.** Expect incomplete controls, breaking changes, and rough edges while Haze is actively rebuilt and polished. Keep backups of any important projects.
+Haze is being shaped around a few principles:
 
-## Features
+- **Workflow before decoration.** Interface changes should make real tasks easier to understand and perform, not add visual complexity for its own sake.
+- **A coherent interface.** Editors, panels, menus, toolbars, and controls should share consistent behavior and visual language.
+- **Responsive by design.** The workspace should adapt to window size, display scale, and available space instead of assuming one fixed arrangement.
+- **Native to its environment.** Window behavior should respect the conventions and capabilities of the operating system and window manager, including Linux desktop environments and compositors.
+- **A strong keyboard workflow.** Shortcuts and direct interactions should make common operations quick without making the interface difficult to discover.
+- **Open development.** Improvements to UX, audio, project compatibility, stability, and platform integration should be reviewable and approachable by contributors.
 
-* **Instrument rack.** Click steps to build beats, with per-instrument loops, swing, and mini piano rolls.
+These are ongoing development goals, not a claim that every part of the interface has already reached its intended state.
 
-* **Piano roll.** Draw notes, edit velocity and control lanes, and quantize, chop, strum, arpeggiate, or randomize them.
+## The foundation
 
-* **Arranger.** Paint pattern, audio, and automation clips, mark sections, manage multiple arrangements in one project, and launch clips live in performance mode.
+Haze is based on the Lemon Studio source at commit [`6fae274`](https://github.com/ItsAlphaNeon/Lemon-Studio/commit/6fae274b5c2d4edf058bf7042fc51ef1ee426cd5).
 
-* **Mixer.** Route any track to any other, stack effects in slots, and feed sidechains with plugin delay compensation (PDC).
+That same upstream revision was published as the [Lemon Studio Nightly `2026.12.11.1`](https://github.com/ItsAlphaNeon/Lemon-Studio/releases/tag/nightly-2026.12.11.1), whose release notes identify `6fae274b` as the source revision. This is the starting point for Haze; the fork may diverge as its own changes are developed.
 
-* **Automation.** Automate instrument, mixer, and plugin parameters with clips or live recording.
+Haze is an independent community project. It is not the official Lemon Studio distribution, and it is not affiliated with or endorsed by the original maintainers.
 
-* **Recording and audio editing.** Record MIDI/audio and edit samples in Tesla, the built-in audio editor.
+## What Haze brings together
 
-* **Time stretching.** Fit samples and audio clips to your project tempo.
+Haze inherits a broad music-production foundation and continues to develop it. The main areas include:
 
-* **Export.** Render the full song, patterns, or stems to WAV, FLAC, MP3, and OGG, plus MIDI import/export.
+| Area | Capabilities |
+| --- | --- |
+| **Composition** | Pattern-based sequencing, step programming, piano roll editing, and song arrangement. |
+| **Arranger** | Pattern, audio, and automation clips; markers; multiple arrangements; and performance-oriented workflows. |
+| **Instruments** | Built-in instruments and samplers, alongside support for external instrument plugins. |
+| **Mixing** | Mixer tracks, routing, sends, effect chains, sidechains, and automation. |
+| **Audio** | Audio clips, sample playback, recording tools, editing workflows, and time stretching. |
+| **MIDI** | MIDI editing, recording, controller mapping, and MIDI file import/export. |
+| **Plugins** | CLAP, VST 3, and VST 2 plugin hosting, subject to platform and build configuration. |
+| **Export** | Audio export to WAV, FLAC, MP3, and OGG, depending on the build configuration. |
+| **Customization** | Themes and interface preferences. |
 
-* **MIDI controllers.** Map hardware knobs, faders, and buttons with MIDI learn.
+The underlying feature set is still being refined. See [the feature status and development notes](docs/status.md) for a more detailed view of what is complete, partial, or not yet available.
 
-* **Themes.** Pick from 25 built-in themes or customize your own.
+### Project compatibility
 
-* **Plugin hosting.** Load external CLAP, VST3, and VST2 instruments and effects.
+Haze uses `.lemon` as its native project format and can open `.flp` projects from FL Studio 10 and later. `.flp` compatibility is an ongoing area of work; keep backups and use copies of important projects when testing interoperability.
 
-&lt;table&gt;
-&lt;tr&gt;
-&lt;td width=&quot;50%&quot;&gt;&lt;a href=&quot;docs/assets/screenshot-instrument-rack.webp&quot;&gt;&lt;img alt=&quot;The instrument rack: a column of named instruments, each with a row of steps&quot; src=&quot;docs/assets/screenshot-instrument-rack.webp&quot;&gt;&lt;/a&gt;&lt;/td&gt;
-&lt;td width=&quot;50%&quot;&gt;&lt;a href=&quot;docs/assets/screenshot-piano-roll.webp&quot;&gt;&lt;img alt=&quot;The piano roll with a melody over chords, and a velocity lane below&quot; src=&quot;docs/assets/screenshot-piano-roll.webp&quot;&gt;&lt;/a&gt;&lt;/td&gt;
-&lt;/tr&gt;
-&lt;tr&gt;
-&lt;td align=&quot;center&quot;&gt;&lt;sub&gt;Instrument rack&lt;/sub&gt;&lt;/td&gt;
-&lt;td align=&quot;center&quot;&gt;&lt;sub&gt;Piano roll&lt;/sub&gt;&lt;/td&gt;
-&lt;/tr&gt;
-&lt;tr&gt;
-&lt;td width=&quot;50%&quot;&gt;&lt;a href=&quot;docs/assets/screenshot-arranger.webp&quot;&gt;&lt;img alt=&quot;The arranger holding a 64-bar song of pattern, audio and automation clips under section markers&quot; src=&quot;docs/assets/screenshot-arranger.webp&quot;&gt;&lt;/a&gt;&lt;/td&gt;
-&lt;td width=&quot;50%&quot;&gt;&lt;a href=&quot;docs/assets/screenshot-mixer.webp&quot;&gt;&lt;img alt=&quot;The mixer with named tracks, faders and a column of effect slots for the selected track&quot; src=&quot;docs/assets/screenshot-mixer.webp&quot;&gt;&lt;/a&gt;&lt;/td&gt;
-&lt;/tr&gt;
-&lt;tr&gt;
-&lt;td align=&quot;center&quot;&gt;&lt;sub&gt;Arranger&lt;/sub&gt;&lt;/td&gt;
-&lt;td align=&quot;center&quot;&gt;&lt;sub&gt;Mixer&lt;/sub&gt;&lt;/td&gt;
-&lt;/tr&gt;
-&lt;/table&gt;
+## Platform direction
 
-### Project files
+Haze is developed with Windows, Linux, and macOS in mind. Platform integration is an active part of the project, and exact behavior depends on the operating system, window system, audio backend, and build configuration.
 
-Haze saves projects in `.lemon` format and can also open `.flp` projects (FL Studio 10 and later) without modifying the original file. Since `.flp` interoperability is still evolving, always work on copies.
+| Platform | Windowing and desktop integration | Audio |
+| --- | --- | --- |
+| **Windows** | Native Windows window behavior | WASAPI and ASIO |
+| **Linux** | X11 and Wayland environments; native Wayland behavior and compositor integration continue to evolve | PulseAudio-compatible servers (including PipeWire), ALSA, and JACK |
+| **macOS** | Native macOS integration | Core Audio |
 
-## Supported Platforms
+Linux users can set `OPENSTUDIO_WAYLAND=1` to request the native Wayland path when available. For current platform caveats and build requirements, see [the development notes](docs/development.md).
 
-| System | Requirements | Audio backends | 
-| ----- | ----- | ----- | 
-| Windows | Windows 10 or 11, x64 | WASAPI, ASIO | 
-| Linux | x64, X11 (or Wayland via XWayland) | PulseAudio / PipeWire, ALSA, JACK | 
-| macOS | macOS 11 or newer (Apple Silicon) | Core Audio | 
+## Building from source
 
-## Build from source
+Haze is a Rust workspace. You will need a current stable Rust toolchain and the native development dependencies required by your platform and enabled audio/plugin features.
 
-You need [Rust](https://www.google.com/search?q=https%3A%2F%2Frustup.rs%2F) (stable, **1.89 or newer**) and platform audio/windowing dependencies (see [docs/development.md](https://www.google.com/search?q=docs%2Fdevelopment.md)):
-
-```
-git clone https://github.com/kiammota/LemonStudioFork.git haze
+```bash
+git clone https://github.com/kiammota/haze.git
 cd haze
-cargo run --bin haze --release
-
+cargo run -p lemonstudio --release
 ```
 
-The first build compiles both the DAW and its built-in VST3/CLAP plugins, so it takes a few minutes. Subsequent builds only recompile what changed (set `OPENSTUDIO_NO_PLUGIN_BUILD=1` to skip plugin bundling during rapid UI iteration).
+The first run also builds Haze's built-in plugins. To skip that step during rapid application or interface development:
+
+**Linux / macOS**
+
+```bash
+OPENSTUDIO_NO_PLUGIN_BUILD=1 cargo run -p lemonstudio --release
+```
+
+**Windows PowerShell**
+
+```powershell
+$env:OPENSTUDIO_NO_PLUGIN_BUILD = "1"
+cargo run -p lemonstudio --release
+```
+
+To open a project directly:
+
+```bash
+cargo run -p lemonstudio --release -- path/to/project.lemon
+```
+
+For platform-specific dependencies, tests, workspace layout, command-line options, and development conventions, see [`docs/development.md`](docs/development.md).
 
 ## Contributing
 
-**Pull Requests are completely welcome!** Whether you want to fix a bug, improve GUI ergonomics, bring a classic DAW shortcut/workflow closer to muscle memory, or polish DSP/plugin hosting, read [CONTRIBUTING.md](CONTRIBUTING.md) and open a PR.
+Contributions are welcome. Useful areas include interface and workflow improvements, platform integration, audio reliability, plugin hosting, project compatibility, documentation, and bug fixes.
 
-For workspace layout, CLI flags, rendering/testing tools, and coding conventions, see [docs/development.md](https://www.google.com/search?q=docs%2Fdevelopment.md) and [docs/status.md](https://www.google.com/search?q=docs%2Fstatus.md).
+Before opening a pull request, please:
 
-## License
+1. Read [CONTRIBUTING.md](CONTRIBUTING.md).
+2. Format the workspace with `cargo fmt --all`.
+3. Run the relevant tests with `cargo test` (or `cargo test --workspace` when practical).
+4. Describe the environment used for testing, especially the operating system and audio backend. Screenshots or short recordings are helpful for interface changes.
 
-Copyright (C) 2026 ItsAlphaNeon, the original Lemon Studio contributors, and Haze contributors. Each source file names its copyright holders in its header.
+Please keep changes compatible with the project's license and follow the clean-room and attribution requirements in the contribution guide.
 
-This project is free software: you can redistribute it and/or modify it under the terms of the [GNU General Public License](https://www.google.com/search?q=LICENSE), version 3 or (at your option) any later version. Windows builds include the ASIO SDK under its GPLv3 option, making those builds GPLv3. See [LICENSE](https://www.google.com/search?q=LICENSE) for full terms.
+## Project status
 
-Third-party components keep their respective copyrights and licenses; see [THIRD-PARTY-NOTICES.txt](https://www.google.com/search?q=THIRD-PARTY-NOTICES.txt).
+Haze is under active development. Parts of the inherited DAW workflow are already usable, while other areas remain incomplete or are being reworked. Interfaces, project behavior, and internal architecture may change as the project develops.
 
-## Trademarks
+Do not treat the current codebase as a finished production release. Keep backups of important sessions and project files, particularly when testing project-file compatibility or new builds.
 
-FL Studio is a trademark of Image-Line Software. Haze is an independent open-source project and is not affiliated with, sponsored by, or endorsed by Image-Line Software. FL Studio and `.flp` are referenced solely to describe interoperability.
+## License and acknowledgements
 
-&lt;img alt=&quot;ASIO Compatible logo&quot; src=&quot;crates/app/asiosdk/logo/ASIO-compatible-logo-Steinberg-TM-BW.png&quot; width=&quot;96&quot;&gt;
+Haze is licensed under the [GNU General Public License v3.0 or later](LICENSE). Third-party components retain their own licenses; see [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt).
 
-VST and ASIO are registered trademarks of Steinberg Media Technologies GmbH. All other trademarks are the property of their respective owners.
+Haze builds on the work of [ItsAlphaNeon and the Lemon Studio contributors](https://github.com/ItsAlphaNeon/Lemon-Studio). Please visit and support the original project as well.
+
+FL Studio is a trademark of Image-Line Software. Haze is independent and is not affiliated with, sponsored by, or endorsed by Image-Line. VST and ASIO are trademarks of Steinberg Media Technologies GmbH. Other names and marks belong to their respective owners.
+
+---
+
+<div align="center">
+
+**Haze** · An independent DAW project, built in the open.
+
+</div>
