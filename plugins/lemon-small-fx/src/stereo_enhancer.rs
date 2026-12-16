@@ -163,7 +163,7 @@ impl Kind for StereoEnhancerKind {
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-stereo-enhancer";
     const CLAP_DESCRIPTION: &'static str = "Haze's stereo enhancer";
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Utility, ClapFeature::Mixing, ClapFeature::Stereo];
-    const VST3_CLASS_ID: [u8; 16] = *b"HazeStEnh";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_StEnh";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Spatial];
 }
 

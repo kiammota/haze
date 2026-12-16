@@ -473,7 +473,7 @@ impl ClapPlugin for CitrusPlugin {
 }
 
 impl Vst3Plugin for CitrusPlugin {
-    const VST3_CLASS_ID: [u8; 16] = *b"HazeCitrs";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Citrs";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Instrument, Vst3SubCategory::Synth];
 }
 

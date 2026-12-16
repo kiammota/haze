@@ -908,7 +908,7 @@ impl ClapPlugin for LemonSampler {
 }
 
 impl Vst3Plugin for LemonSampler {
-    const VST3_CLASS_ID: [u8; 16] = *b"HazeSmplr";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Smplr";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Instrument, Vst3SubCategory::Sampler];
 }
 

@@ -186,7 +186,7 @@ impl Kind for FilterKind {
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-filter";
     const CLAP_DESCRIPTION: &'static str = "Haze's filter";
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Filter, ClapFeature::Stereo];
-    const VST3_CLASS_ID: [u8; 16] = *b"HazeFiltr";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Filtr";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Filter];
 }
 

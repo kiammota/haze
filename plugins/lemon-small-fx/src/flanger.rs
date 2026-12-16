@@ -189,7 +189,7 @@ impl Kind for FlangerKind {
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-flanger";
     const CLAP_DESCRIPTION: &'static str = "Haze's flanger";
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Flanger, ClapFeature::Stereo];
-    const VST3_CLASS_ID: [u8; 16] = *b"HazeFlngr";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Flngr";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Modulation];
 }
 

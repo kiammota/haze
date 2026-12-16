@@ -230,7 +230,7 @@ impl ClapPlugin for LemonEq {
 }
 
 impl Vst3Plugin for LemonEq {
-    const VST3_CLASS_ID: [u8; 16] = *b"HazeParEQ";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_ParEQ";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Eq];
 }
 

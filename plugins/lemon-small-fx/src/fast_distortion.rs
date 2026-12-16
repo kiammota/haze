@@ -133,7 +133,7 @@ impl Kind for FastDistortionKind {
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-fast-distortion";
     const CLAP_DESCRIPTION: &'static str = "Haze's fast distortion";
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Distortion, ClapFeature::Stereo];
-    const VST3_CLASS_ID: [u8; 16] = *b"HazeFDist";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_FDist";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Distortion];
 }
 

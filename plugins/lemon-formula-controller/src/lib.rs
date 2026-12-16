@@ -167,7 +167,7 @@ impl ClapPlugin for LemonFormulaController {
 }
 
 impl Vst3Plugin for LemonFormulaController {
-    const VST3_CLASS_ID: [u8; 16] = *b"HazeFormC";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_FormC";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Tools];
 }
 
@@ -189,6 +189,6 @@ mod tests {
         assert_eq!(p.core.s, os_engine::effects::formula_ctrl::Settings::default());
         assert_eq!(p.core.output(), Some(0.0), "no formula: 0");
         assert_eq!(<LemonFormulaController as Plugin>::NAME, "Lemon Formula Controller");
-        assert_ne!(<LemonFormulaController as Vst3Plugin>::VST3_CLASS_ID, *b"HazePeakC");
+        assert_ne!(<LemonFormulaController as Vst3Plugin>::VST3_CLASS_ID, *b"HazeStudio_PeakC");
     }
 }

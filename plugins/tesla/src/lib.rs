@@ -666,7 +666,7 @@ impl ClapPlugin for Tesla {
 }
 
 impl Vst3Plugin for Tesla {
-    const VST3_CLASS_ID: [u8; 16] = *b"HazeTesla";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Tesla";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Tools];
 }
 

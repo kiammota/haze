@@ -260,7 +260,7 @@ impl ClapPlugin for PulpFilter {
 }
 
 impl Vst3Plugin for PulpFilter {
-    const VST3_CLASS_ID: [u8; 16] = *b"HazePulpF";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_PulpF";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Filter];
 }
 

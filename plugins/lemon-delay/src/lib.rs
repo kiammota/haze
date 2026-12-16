@@ -140,7 +140,7 @@ impl ClapPlugin for LemonDelay {
 }
 
 impl Vst3Plugin for LemonDelay {
-    const VST3_CLASS_ID: [u8; 16] = *b"HazeDelay";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Delay";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Delay];
 }
 

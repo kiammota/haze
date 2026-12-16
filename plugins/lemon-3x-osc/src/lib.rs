@@ -320,7 +320,7 @@ impl ClapPlugin for LemonTrio {
 }
 
 impl Vst3Plugin for LemonTrio {
-    const VST3_CLASS_ID: [u8; 16] = *b"HazeTrio!";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Trio!";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Instrument, Vst3SubCategory::Synth];
 }
 

@@ -690,11 +690,45 @@ impl SampleLibrary {
         if p.is_dir() {
             return Some(p);
         }
+        #[cfg(windows)]
+        if let Some(p) = Self::win_factory_dir() {
+            return Some(p);
+        }
         #[cfg(target_os = "macos")]
         if let Some(p) = Self::mac_factory_dir() {
             return Some(p);
         }
         Self::wine_factory_dir()
+    }
+
+    #[cfg(windows)]
+    fn win_factory_dir() -> Option<PathBuf> {
+        let mut bases = Vec::new();
+        for env in ["ProgramFiles", "ProgramFiles(x86)"] {
+            if let Some(v) = std::env::var_os(env) {
+                let p = PathBuf::from(v).join("Image-Line");
+                if !bases.contains(&p) {
+                    bases.push(p);
+                }
+            }
+        }
+        for fallback in [r"C:\Program Files\Image-Line", r"C:\Program Files (x86)\Image-Line"] {
+            let p = PathBuf::from(fallback);
+            if !bases.contains(&p) {
+                bases.push(p);
+            }
+        }
+        let mut found: Vec<PathBuf> = bases
+            .into_iter()
+            .filter_map(|b| std::fs::read_dir(b).ok())
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            // (Image-Line's ASIO driver installs to "FL Studio ASIO": an install has the factory data.)
+            .filter(|p| p.join("Data").join("Patches").is_dir() && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("FL Studio")))
+            .collect();
+        found.sort();
+        found.pop()
     }
 
     #[cfg(target_os = "macos")]
@@ -746,6 +780,18 @@ impl SampleLibrary {
         }
         if path.exists() {
             return Some(path);
+        }
+        if let Some(factory) = &self.factory_dir {
+            let lower = project_path.to_ascii_lowercase();
+            if let Some(pos) = lower.find("\\data\\patches\\").or_else(|| lower.find("/data/patches/")) {
+                let mapped = factory.join("Data").join(rel(&project_path[pos + 6..]));
+                if mapped.exists() {
+                    return Some(mapped);
+                }
+                if let Some(m) = match_case(&mapped) {
+                    return Some(m);
+                }
+            }
         }
         Some(match_case(&path).or_else(|| by_name(&path)).unwrap_or(path))
     }

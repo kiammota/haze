@@ -68,11 +68,53 @@ fn platform_dir() -> Option<PathBuf> {
     None
 }
 
-/// Default FL Studio install folder (data path): `OPENSTUDIO_FACTORY` if set, else the usual path.
+/// Default FL Studio install folder (data path): `OPENSTUDIO_FACTORY` if set, else the newest FL Studio install
+/// found on Windows, else the usual path.
 pub fn default_fl_dir() -> PathBuf {
-    std::env::var_os("OPENSTUDIO_FACTORY")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(r"C:\Program Files\Image-Line\FL Studio 2026"))
+    if let Some(p) = std::env::var_os("OPENSTUDIO_FACTORY").map(PathBuf::from) {
+        return p;
+    }
+    #[cfg(windows)]
+    if let Some(p) = win_fl_dir() {
+        return p;
+    }
+    PathBuf::from(r"C:\Program Files\Image-Line\FL Studio 2026")
+}
+
+#[cfg(windows)]
+fn win_fl_dir() -> Option<PathBuf> {
+    let exact = PathBuf::from(r"C:\Program Files\Image-Line\FL Studio 2026");
+    if exact.is_dir() {
+        return Some(exact);
+    }
+    let mut bases = Vec::new();
+    for env in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Some(v) = std::env::var_os(env) {
+            let p = PathBuf::from(v).join("Image-Line");
+            if !bases.contains(&p) {
+                bases.push(p);
+            }
+        }
+    }
+    for fallback in [r"C:\Program Files\Image-Line", r"C:\Program Files (x86)\Image-Line"] {
+        let p = PathBuf::from(fallback);
+        if !bases.contains(&p) {
+            bases.push(p);
+        }
+    }
+    let mut found: Vec<PathBuf> = bases
+        .into_iter()
+        .filter_map(|b| std::fs::read_dir(b).ok())
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("FL Studio"))
+                && (p.join("Data").join("Patches").is_dir() || p.join("Plugins").join("Fruity").is_dir())
+        })
+        .collect();
+    found.sort();
+    found.pop()
 }
 
 #[cfg(test)]

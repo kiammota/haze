@@ -189,7 +189,7 @@ impl Kind for TransientProcessorKind {
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-transient-processor";
     const CLAP_DESCRIPTION: &'static str = "Haze's transient processor";
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::TransientShaper, ClapFeature::Stereo];
-    const VST3_CLASS_ID: [u8; 16] = *b"HazeTrPro";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_TrPro";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Dynamics];
 }
 

@@ -450,7 +450,7 @@ impl ClapPlugin for SmithPlugin {
 }
 
 impl Vst3Plugin for SmithPlugin {
-    const VST3_CLASS_ID: [u8; 16] = *b"HazeSmith";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Smith";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Instrument, Vst3SubCategory::Synth];
 }
 

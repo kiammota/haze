@@ -5394,10 +5394,10 @@ impl App {
 
     /// Theme import (spec: ui/flstheme.md): pick a .flstheme, starting in FL's theme folder when installed.
     fn theme_dialog(&mut self) {
-        let fl = std::path::Path::new(r"C:\Program Files\Image-Line\FL Studio 2026\Artwork\Themes");
+        let fl = os_paths::default_fl_dir().join("Artwork").join("Themes");
         let dlg = crate::filedlg::FileDlg::new(crate::filedlg::Mode::Open, "Load theme", "theme", crate::dialog::Then::LoadTheme)
             .filter("Theme", &["flstheme", "txt"])
-            .start(Some(fl));
+            .start(Some(&fl));
         self.file_dialog(dlg);
     }
 

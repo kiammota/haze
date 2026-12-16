@@ -224,7 +224,7 @@ impl ClapPlugin for LemonLimiter {
 }
 
 impl Vst3Plugin for LemonLimiter {
-    const VST3_CLASS_ID: [u8; 16] = *b"HazeLimit";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Limit";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Dynamics];
 }
 
