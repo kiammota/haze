@@ -749,7 +749,7 @@ pub fn category(d: &Descriptor) -> &'static str {
 }
 
 /// The built-in plugins' vendor in the menus.
-pub const BUILTIN_VENDOR: &str = "Lemon Studio";
+pub const BUILTIN_VENDOR: &str = "Haze";
 pub const NO_VENDOR: &str = "(unknown vendor)";
 
 /// A plugin as the menus list it.
@@ -766,7 +766,7 @@ pub struct Entry {
     pub format: Format,
     pub category: &'static str,
     pub favorite: bool,
-    /// Built into Lemon Studio (the browser's Installed ▸ Built-in, spec: ui/browser.md §2).
+    /// Built into Haze (the browser's Installed ▸ Built-in, spec: ui/browser.md §2).
     pub builtin: bool,
 }
 

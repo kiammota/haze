@@ -14,7 +14,7 @@ use crate::typein::Target;
 #[allow(unused_imports)]
 use crate::remote::*;
 
-/// A link's row in the browser's Remote control section (Lemon Studio's design: spec ui/browser.md "Current project
+/// A link's row in the browser's Remote control section (Haze's design: spec ui/browser.md "Current project
 /// children"): what it drives, named with its owner as automation clips are ("Kick - Channel volume", "Bus 1 - To
 /// Bus 2", "Lemon Reverb - Bus 3 - Mix"), then its controller as the Remote control settings box sets it ("channel 1,
 /// ctrl 7"), and "omni" for one that drives the selected channel's knob.
@@ -427,7 +427,7 @@ mod tests {
         set_links(&crate::settings_file::store(), &[]);
     }
 
-    /// The mixer's Link all parameters... (Lemon Studio's design): the current track's volume, pan, separation, nine
+    /// The mixer's Link all parameters... (Haze's design): the current track's volume, pan, separation, nine
     /// equaliser knobs, its sends and its filled slots' mix levels, linked on the first controller and the ones after it.
     #[test]
     fn the_mixer_links_a_tracks_controls() {

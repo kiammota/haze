@@ -6,7 +6,7 @@
 //! all-purpose, and Tools > Mixdown amp envelopes, which applies the first three to the audio.
 //!
 //! Edison draws a flat line at mid height with points at the start, the middle and the end. How its envelopes map to
-//! gain, pan and width, and what its mixdown does, were not measured: the laws here are **Lemon Studio's design**,
+//! gain, pan and width, and what its mixdown does, were not measured: the laws here are **Haze's design**,
 //! built on the Amp dialog's measured laws ([`crate::tools::Amp`]), so an envelope at a height does what the Amp
 //! control at the same place does:
 //!
@@ -178,7 +178,7 @@ impl Envs {
     }
 
     /// Tools > Normalize levels: the points stretched about mid height until the farthest reaches the top or the
-    /// bottom (Lemon Studio's design). False when the envelope is flat.
+    /// bottom (Haze's design). False when the envelope is flat.
     pub fn normalize(&mut self, k: usize, n: usize) -> bool {
         let far = self.points(k, n).iter().map(|p| (p.v - MID).abs()).fold(0.0f32, f32::max);
         if far == 0.0 {
@@ -192,7 +192,7 @@ impl Envs {
     }
 }
 
-/// The envelope tools with a dialog (Tools > Envelope; Lemon Studio's design, the original's dialogs were not opened).
+/// The envelope tools with a dialog (Tools > Envelope; Haze's design, the original's dialogs were not opened).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EnvTool {
     Scale,
@@ -504,7 +504,7 @@ pub fn mixdown(s: &mut Sample, envs: &Envs) {
     }
 }
 
-/// The panning, volume and stereo separation envelopes as playback hears them (Lemon Studio's design: Edison's
+/// The panning, volume and stereo separation envelopes as playback hears them (Haze's design: Edison's
 /// envelopes are heard before a mixdown; the original's playback was not measured). Made off the audio thread
 /// whenever the envelopes or the sample change.
 #[derive(Clone, Debug, Default)]
@@ -544,7 +544,7 @@ impl Playback {
 /// frames `a..=b` (the original's manual: the vertical axis is the position, the bottom the start, the top the end).
 /// Frame i of the range plays the frame at a + (b − a) · v(i), read with linear interpolation: a line rising from
 /// the bottom to the top plays the range as it is, a falling one backwards, a level one holds a frame. The range keeps
-/// its length. How the original reads between frames was not measured: Lemon Studio's design.
+/// its length. How the original reads between frames was not measured: Haze's design.
 pub fn scratch(s: &mut Sample, a: usize, b: usize, p: &[Point]) {
     let n = s.frames();
     if n == 0 || a > b {

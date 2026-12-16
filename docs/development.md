@@ -1,17 +1,17 @@
 # Development notes
 
-The details that used to be in the README. For how to install and use Lemon Studio, see the
+The details that used to be in the README. For how to install and use Haze, see the
 [wiki](https://getlemonstudio.app/wiki/). Building on each system is in the
 [build guide](https://getlemonstudio.app/wiki/reference/build-from-source/), and what differs on Linux and macOS is in
 [Troubleshooting](https://getlemonstudio.app/wiki/reference/troubleshooting/).
 
 ## Running from source
 
-`cargo run -p lemonstudio --release` builds and runs Lemon Studio. Before Lemon Studio starts, it also rebuilds Lemon Studio's
+`cargo run -p lemonstudio --release` builds and runs Haze. Before Haze starts, it also rebuilds Haze's
 own plugins and installs the ones that changed as VST3 and CLAP plugins, in the folders where other DAWs find them. Lemon
 Studio itself has every one of them built in and needs no plugin files. A plugin that is new or updated in the repository
 shows up in other DAWs at the next run. The first run builds every plugin, which takes a few minutes more; later runs
-rebuild only what changed. Set `OPENSTUDIO_NO_PLUGIN_BUILD=1` to skip the plugin build. A Lemon Studio installed with
+rebuild only what changed. Set `OPENSTUDIO_NO_PLUGIN_BUILD=1` to skip the plugin build. A Haze installed with
 `cargo install` builds nothing: after pulling changes, either run the command above once, or build and install only the
 plugins with `cargo run -p bundle-plugins -- --install`.
 
@@ -28,7 +28,7 @@ opening an audio device:
 cargo run -p lemonstudio --release -- --render path/to/project.lemon out.wav [--rate 48000] [--seconds 30] [--from TICK] [--builtin-only]
 ```
 
-`--builtin-only` hosts only Lemon Studio's own plugins, for a render that is the same on every machine.
+`--builtin-only` hosts only Haze's own plugins, for a render that is the same on every machine.
 
 On Windows, `lemonstudio.exe` is a GUI program: started from Explorer, the Start menu or a shortcut it opens no console
 window. Under `cargo run` its output goes to the terminal as before. Started directly from a terminal it prints there too,
@@ -41,9 +41,9 @@ to wait until the render is done.
 
 | System | Folder |
 |---|---|
-| Windows | `%APPDATA%\Lemon Studio` |
-| Linux | `$XDG_CONFIG_HOME/Lemon Studio` (usually `~/.config/Lemon Studio`) |
-| macOS | `~/Library/Application Support/Lemon Studio` |
+| Windows | `%APPDATA%\Haze` |
+| Linux | `$XDG_CONFIG_HOME/Haze` (usually `~/.config/Haze`) |
+| macOS | `~/Library/Application Support/Haze` |
 
 Plugins are found in these folders, plus any added in Settings > Plugins:
 
@@ -90,14 +90,14 @@ cargo run -p lemonstudio --release -- --control /tmp/lemon.sock path/to/project.
 | `flp-dump` | Print a project file's event stream and verify that it round-trips |
 | `os-render` | Render a project or pattern offline to a WAV file with the engine alone (no hosted plugins, so it does not sound like the app; `--render` above does) |
 | `os-play` | Play a project through the default audio output |
-| `bundle-plugins` | Build Lemon Studio's own plugins as VST3 and CLAP bundles, and optionally install them (`cargo run -p lemonstudio --release` runs it with `--install`) |
-| `bundle-app` | Build Lemon Studio as a macOS app, and optionally install it |
+| `bundle-plugins` | Build Haze's own plugins as VST3 and CLAP bundles, and optionally install them (`cargo run -p lemonstudio --release` runs it with `--install`) |
+| `bundle-app` | Build Haze as a macOS app, and optionally install it |
 | `notices` | Generate the last section of [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt) (below) |
 | `updater` | `lemonstudio-updater`, which release builds carry to update themselves (built by the release workflow only; [releasing.md](releasing.md)) |
 
 ## Code layout
 
-Lemon Studio is a Cargo workspace of focused crates:
+Haze is a Cargo workspace of focused crates:
 
 | Crate | Responsibility |
 |---|---|
@@ -115,11 +115,11 @@ Lemon Studio is a Cargo workspace of focused crates:
 | [`os-clap`](../crates/os-clap) | CLAP plugin host |
 | [`os-vst3`](../crates/os-vst3) | VST3 plugin host |
 | [`os-vst2`](../crates/os-vst2) | VST2 plugin host, on a clean-room description of the interface (no Steinberg SDK) |
-| [`os-hostlink`](../crates/os-hostlink) | Host link protocol between Lemon Studio and its own plugins |
-| [`os-plugkit`](../crates/os-plugkit) | Shared editor pieces of Lemon Studio's own plugins |
-| [`os-paths`](../crates/os-paths) | Where Lemon Studio keeps its settings, themes and presets on each platform |
+| [`os-hostlink`](../crates/os-hostlink) | Host link protocol between Haze and its own plugins |
+| [`os-plugkit`](../crates/os-plugkit) | Shared editor pieces of Haze's own plugins |
+| [`os-paths`](../crates/os-paths) | Where Haze keeps its settings, themes and presets on each platform |
 
-Each built-in plugin is a crate in [`plugins/`](../plugins), built into Lemon Studio and also as a VST3 and CLAP plugin.
+Each built-in plugin is a crate in [`plugins/`](../plugins), built into Haze and also as a VST3 and CLAP plugin.
 `lemon-small-fx` is what the small Lemon effects share, `lemon-3x-osc` is Lemon Trio and `lemon-parametric-eq-2` is Lemon
 Parametric EQ.
 
@@ -161,8 +161,8 @@ others' work (`crates/os-vst2/src/abi.rs`, `crates/os-ui/src/tabler.rs`) name it
 | [Cuprum](https://fonts.google.com/specimen/Cuprum) by Jovanny Lemonad | Interface typeface | [SIL Open Font License 1.1](../crates/os-ui/fonts/Cuprum/OFL.txt) |
 | [Barlow](https://github.com/jpt/barlow) by The Barlow Project Authors | Interface typeface on Linux and macOS | [SIL Open Font License 1.1](../crates/os-ui/fonts/Barlow/OFL.txt) |
 | [Tabler Icons](https://tabler.io/icons) | Interface icons | [MIT](../crates/os-ui/icons/TABLER-LICENSE.txt) |
-| [NIH-plug](https://github.com/robbert-vdh/nih-plug) | Plugin framework for Lemon Studio's plugins | ISC |
-| [vst3-sys](https://github.com/RustAudio/vst3-sys) | VST3 interface bindings (plugin hosting and Lemon Studio's plugins) | GPLv3 or later (its com crate MIT) |
+| [NIH-plug](https://github.com/robbert-vdh/nih-plug) | Plugin framework for Haze's plugins | ISC |
+| [vst3-sys](https://github.com/RustAudio/vst3-sys) | VST3 interface bindings (plugin hosting and Haze's plugins) | GPLv3 or later (its com crate MIT) |
 | [vst2sdk](https://github.com/Xaymar/vst2sdk) by Xaymar | Clean-room description of the VST2 interface, which `os-vst2`'s bindings are written from | [BSD 3-Clause](../crates/os-vst2/LICENSE-vst2sdk.txt) |
 | [FST](https://git.iem.at/zmoelnig/FST) by IOhannes m zmölnig | Reverse-engineered VST2 interface: the parts vst2sdk leaves out (time info, edit gestures) | GPLv3 or later |
 | [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch) by Geraint Luff / Signalsmith Audio Ltd, with Signalsmith Linear | Time stretching and pitch shifting | MIT |
@@ -173,7 +173,7 @@ others' work (`crates/os-vst2/src/abi.rs`, `crates/os-ui/src/tabler.rs`) name it
 | Rust crates listed in `Cargo.lock` | Various | Their respective licenses |
 
 Their copyright notices and licence texts are collected in [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt), which
-goes with every copy of Lemon Studio next to [LICENSE](../LICENSE). Its last section, the Rust crates with their licence
+goes with every copy of Haze next to [LICENSE](../LICENSE). Its last section, the Rust crates with their licence
 texts, is generated by `cargo run -p notices` (with [cargo-about](https://github.com/EmbarkStudios/cargo-about):
 `cargo install cargo-about --locked --features cli`); `cargo test` fails while a crate that goes into a build is missing
 from it, so run it after changing a dependency.

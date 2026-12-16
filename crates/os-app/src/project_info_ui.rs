@@ -172,7 +172,7 @@ impl App {
         Some(format!("Genre: {}", genre.unwrap_or("(none)")))
     }
 
-    /// Lemon Studio's main window came to the foreground (`on`) or left it: the working time counts only while it is in
+    /// Haze's main window came to the foreground (`on`) or left it: the working time counts only while it is in
     /// front (`WorkClock`).
     pub fn main_focused(&mut self, on: bool) {
         self.state.credits.clock.focus(on, crate::anim::now());
@@ -544,7 +544,7 @@ mod tests {
     }
 
     /// The footer's wording (spec: ui/settings-choices.md "Info"): the start in short date and time, the time spent in
-    /// hours and minutes with two spaces after the colon, "1 hour" / "1 minute" singular (Lemon Studio's choice).
+    /// hours and minutes with two spaces after the colon, "1 hour" / "1 minute" singular (Haze's choice).
     #[test]
     fn footer_words() {
         assert_eq!(date_text(42_146.675_951_990_74).as_deref(), Some("5/22/2015 4:13 PM"));
@@ -577,7 +577,7 @@ mod tests {
     }
 
     /// The Song info box stays 5 s from the first tick after opening, then fades out over half a second and goes; a
-    /// left, right or middle press anywhere takes it away at once (Lemon Studio's choice).
+    /// left, right or middle press anywhere takes it away at once (Haze's choice).
     #[test]
     fn song_info_fades_and_any_click_closes() {
         let secs = Duration::from_secs_f32;

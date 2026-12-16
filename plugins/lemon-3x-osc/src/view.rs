@@ -3,7 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Lemon Trio editor: painting and hit regions (platform independent), built from the `os_ui::kit` widgets and
-//! Lemon Studio's own drawings (no artwork of the original).
+//! Haze's own drawings (no artwork of the original).
 //!
 //! Coordinates are FL window pixels from the spec tables; the editor is the window minus its 24 px title bar, so
 //! every y is drawn at `y - OY`. It is drawn in the Lemon design only (`kit::lemon::plug`; the plugins have no Classic
@@ -339,7 +339,7 @@ fn fader(ui: &mut Ui, id: &str, x: f32, cy: f32) {
     ui.hit(hr, target);
 }
 
-/// The bow-tie mark used as the stereo captions (Lemon Studio drawing).
+/// The bow-tie mark used as the stereo captions (Haze drawing).
 fn bowtie(c: &mut Canvas, cx: f32, cy: f32, col: Color) {
     c.fill_polygon(&[(cx - 5.0, cy - 4.0), (cx, cy), (cx - 5.0, cy + 4.0)], col);
     c.fill_polygon(&[(cx + 5.0, cy - 4.0), (cx, cy), (cx + 5.0, cy + 4.0)], col);
@@ -795,7 +795,7 @@ fn lfo_graph(ui: &mut Ui, g: Rect, p: &str, col: Color) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Sample page (spec §6: Lemon Studio's own page; the original's was not measured)
+// Sample page (spec §6: Haze's own page; the original's was not measured)
 
 /// The sample page's card and its wave graph (FL px).
 pub fn sample_card() -> Rect {
@@ -898,7 +898,7 @@ pub fn hint(t: &Target, m: &dyn Model, st: &ViewState, names: &dyn Fn(&str) -> S
     }
 }
 
-/// The sample page's hint (Lemon Studio wording).
+/// The sample page's hint (Haze wording).
 pub fn sample_hint(s: &SampleView) -> String {
     match (&s.wave, s.path.is_empty()) {
         (_, true) => "Custom shape sample: none (click to load one)".into(),

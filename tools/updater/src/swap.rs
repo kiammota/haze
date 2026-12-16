@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Putting a downloaded build in place of the installed one, once Lemon Studio has closed, and starting it again.
+//! Putting a downloaded build in place of the installed one, once Haze has closed, and starting it again.
 //!
 //! - Windows: the `.exe`. A running program's file cannot be overwritten but can be renamed: the old one goes to
-//!   `<name>.old` (Lemon Studio deletes it at its next start, should something still hold it now), the new one takes
+//!   `<name>.old` (Haze deletes it at its next start, should something still hold it now), the new one takes
 //!   its name.
 //! - Linux: the AppImage, replaced at once by a rename over it.
 //! - macOS: the `.app` bundle, a folder: the new one is copied next to it with `ditto` (which keeps the signature), the
@@ -135,7 +135,7 @@ fn replace_file(staged: &Path, target: &Path) -> Result<(), String> {
     }
 }
 
-/// Windows: where the replaced program goes (Lemon Studio deletes it at its next start).
+/// Windows: where the replaced program goes (Haze deletes it at its next start).
 #[cfg(windows)]
 pub fn old_exe(target: &Path) -> PathBuf {
     let mut s = target.as_os_str().to_owned();
@@ -214,7 +214,7 @@ mod tests {
     #[test]
     fn a_file_is_replaced_in_place() {
         let d = temp("file");
-        let (staged, target) = (d.join("staged.bin"), d.join("Lemon Studio.exe"));
+        let (staged, target) = (d.join("staged.bin"), d.join("Haze.exe"));
         std::fs::write(&staged, b"new").unwrap();
         std::fs::write(&target, b"old").unwrap();
         replace(&staged, &target).unwrap();
@@ -222,7 +222,7 @@ mod tests {
         // Only the program is left (the staged copy is the caller's to delete).
         let mut left: Vec<String> = std::fs::read_dir(&d).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
         left.sort();
-        assert_eq!(left, ["Lemon Studio.exe", "staged.bin"]);
+        assert_eq!(left, ["Haze.exe", "staged.bin"]);
         std::fs::remove_dir_all(&d).unwrap();
     }
 
@@ -230,7 +230,7 @@ mod tests {
     #[test]
     fn a_bundle_is_replaced_in_place() {
         let d = temp("bundle");
-        let (staged, target) = (d.join("staged/Lemon Studio.app"), d.join("Lemon Studio.app"));
+        let (staged, target) = (d.join("staged/Haze.app"), d.join("Haze.app"));
         std::fs::create_dir_all(staged.join("Contents/MacOS")).unwrap();
         std::fs::write(staged.join("Contents/MacOS/lemonstudio"), b"new").unwrap();
         std::fs::create_dir_all(target.join("Contents/MacOS")).unwrap();
@@ -239,7 +239,7 @@ mod tests {
         replace(&staged, &target).unwrap();
         assert_eq!(std::fs::read(target.join("Contents/MacOS/lemonstudio")).unwrap(), b"new");
         assert!(!target.join("Contents/stale").exists());
-        assert!(!d.join(".Lemon Studio.app.old").exists());
+        assert!(!d.join(".Haze.app.old").exists());
         std::fs::remove_dir_all(&d).unwrap();
     }
 

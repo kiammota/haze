@@ -5,14 +5,14 @@
 //! The FL Studio factory content folder (Settings ▸ File): the FL Studio install folder that sample paths starting with
 //! `%FLStudioFactoryData%` or `%FLStudioData%` point into. A program setting (`settings.txt` key `factory_folder`);
 //! while it is not set, the install found on this computer is used (`SampleLibrary::default_factory_dir`: the folder
-//! `OPENSTUDIO_FACTORY` names, else the default install location). Lemon Studio never ships FL Studio's samples: it
+//! `OPENSTUDIO_FACTORY` names, else the default install location). Haze never ships FL Studio's samples: it
 //! only reads them from the user's own installation.
 //!
 //! FL's Arpeggiator patterns and Sytrus presets are read from the same folder (`crate::arpeggiate`, `crate::citrus`).
 //!
 //! The group shows Reset (greyed while nothing is chosen), the folder button and the folder in use; the folder button
 //! and the path open a folder picker. A change reaches the playing engines and the hosted Lemon Samplers at once.
-// spec: flp/sample-paths.md "For Lemon Studio"
+// spec: flp/sample-paths.md "For Haze"
 
 use std::path::PathBuf;
 

@@ -17,7 +17,7 @@ use crate::rack::{self as rk, FillHit, FillType, Tab};
 
 pub const ROW_H: f32 = 30.0;
 pub const STEP_W: f32 = 16.0;
-/// Default outer size (§1): 16 steps, FL's 499 px plus Lemon Studio's wider name button (§17).
+/// Default outer size (§1): 16 steps, FL's 499 px plus Haze's wider name button (§17).
 pub const DEFAULT_SIZE: (f32, f32) = (499.0 + rk::NAME_W - rk::FL_NAME_W, 246.0);
 /// Smallest height: one row (§5).
 pub const MIN_H: f32 = 96.0 + ROW_H;
@@ -26,7 +26,7 @@ const PAD: f32 = 18.0;
 /// Graph editor panel height (§14), its tab row included.
 pub const GRAPH_H: f32 = 240.0;
 const GRAPH_TABS_H: f32 = 20.0;
-/// Advanced fill dialog size (§22, Lemon Studio layout).
+/// Advanced fill dialog size (§22, Haze layout).
 pub const FILL_W: f32 = 285.0;
 pub const FILL_H: f32 = 446.0;
 
@@ -61,7 +61,7 @@ pub fn base_w(s: &State) -> f32 {
     259.0 + c.dx + c.loop_w
 }
 
-/// Smallest width (Lemon Studio's; FL's is 4 steps, §5): four beats of the project's signature, and never under the
+/// Smallest width (Haze's; FL's is 4 steps, §5): four beats of the project's signature, and never under the
 /// default 16 steps, below which the title bar's right group runs into the speaker and the "Instrument rack" title.
 pub fn min_w(s: &State) -> f32 {
     let steps = (4 * rk::beat_steps(&s.session)).max(16);
@@ -381,7 +381,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
         let nf = Font::new(14);
         // A channel locked to a note source shows a padlock at the button's right end (§18 Receive notes from ▸).
         let locked = s.rack.note_lock.contains(&Some(i));
-        // Change icon... (§18, Lemon Studio's design): the icon at the button's left end, the name moved right of it.
+        // Change icon... (§18, Haze's design): the icon at the button's left end, the name moved right of it.
         let icon = crate::playlist::window_icon(&s.session.project, i);
         let icon_lead = if icon.is_some() { 16.0 } else { 0.0 };
         // A channel with an instrument track (playlist §6c): the "I" disc before the name, as on the track header.
@@ -390,7 +390,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
         let tb = Rect::new(nb.x + lead, nb.y, nb.w - lead - if locked { 12.0 } else { 0.0 }, nb.h);
         let label = shorten(ui, nf, &label, tb.w - 8.0);
         ui.c.push_clip(nb.inset(1.0));
-        // Show waveform preview (§18, Lemon Studio's design): the sample's waveform across the face, under the name.
+        // Show waveform preview (§18, Haze's design): the sample's waveform across the face, under the name.
         if let Some(w) = rk::wave_preview(s, i).and_then(|p| s.session.samples.wave(&s.session.settings, p)) {
             name_wave(ui, nb.inset(2.0), &w, col.mix(base, 0.6));
         }
@@ -446,7 +446,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
             mini_roll(ui, block, notes, ch.index, per_step, &bars, focused, grid);
             ui.hit(block.intersect(&rows_clip), Action::RackRoll(i), "Piano roll preview - click to open the Piano roll");
             // Show a mute button on the piano roll preview (§17, on by default): the LED's switch at the preview's left
-            // end (Lemon Studio's design: a speaker, struck through while the channel is muted).
+            // end (Haze's design: a speaker, struck through while the channel is muted).
             if s.rack.opts.contains(rk::PREVIEW_MUTE) {
                 let mb = Rect::new(block.x + 4.0, block.cy() - 7.0, 14.0, 14.0);
                 let hov = ui.hit(mb.intersect(&rows_clip), Action::ChannelEnable(i), "Mute / solo  (shift/ctrl+)0..9");

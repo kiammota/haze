@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! The container's window (Lemon Studio's design, the plain list window of the Patcher's slice 1): the effects (and
+//! The container's window (Haze's design, the plain list window of the Patcher's slice 1): the effects (and
 //! a channel's container's instruments) in order, each with its name (a click opens its window), its wet and dry knobs
 //! and its menu button; Add effect (Add plugin on a channel) under them. A member's own colour and icon are drawn as a
 //! slot's are: a bar at the row's left, the icon before the name.

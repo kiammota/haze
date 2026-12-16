@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Studio theme: named color tokens plus a global hue / saturation / lightness adjustment.
+//! Haze theme: named color tokens plus a global hue / saturation / lightness adjustment.
 //!
 //! A theme file is plain text, one `key = value` per line (`#` starts a comment):
 //!
@@ -477,7 +477,7 @@ impl Theme {
     /// Serialize as a theme file listing every token.
     pub fn to_text(&self) -> String {
         let mut s = format!(
-            "# Lemon Studio theme: {}\nhue = {}\nsaturation = {}\nlightness = {}\n",
+            "# Haze theme: {}\nhue = {}\nsaturation = {}\nlightness = {}\n",
             self.name, self.adjust.hue, self.adjust.saturation, self.adjust.lightness
         );
         for name in Palette::NAMES {

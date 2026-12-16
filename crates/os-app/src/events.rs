@@ -406,7 +406,7 @@ pub fn insert_value(s: &mut State) {
 }
 
 /// How far (in level) a clip made of the events may stray from them: Turn into automation clip keeps the fewest
-/// points that stay this close (a Lemon Studio choice; spec §5).
+/// points that stay this close (a Haze choice; spec §5).
 pub const CLIP_TOLERANCE: f64 = 0.01;
 
 /// The automation clip points that follow `points` (tick, value) in `range`, `ppq` ticks a beat: each event's level
@@ -561,7 +561,7 @@ impl App {
         None
     }
 
-    /// Edit automation in a window (§3a; Lemon Studio's design after the original's "Edit events in new window"): a
+    /// Edit automation in a window (§3a; Haze's design after the original's "Edit events in new window"): a
     /// second editor window on the control, in front, 30 px right of and below the editor showing, which keeps its
     /// control and goes behind. With no editor showing, this is Edit automation. A second window already open gives
     /// way: there are two at most.

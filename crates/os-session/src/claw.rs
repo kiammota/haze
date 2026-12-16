@@ -64,7 +64,7 @@ impl Settings {
         TRASH[self.trash.min(TRASH.len() - 1)].1
     }
 
-    /// The knob's hint (a Lemon Studio choice, §5).
+    /// The knob's hint (a Haze choice, §5).
     pub fn time_text(&self) -> String {
         match (self.value() * 100.0).round() as i64 {
             0 => "Time distribution: 0%".into(),
@@ -113,7 +113,7 @@ pub fn claw(notes: Vec<Note>, set: &Settings, ppq: u32) -> Vec<Note> {
         let z = q * p + p * curve(y / p - q, t);
         z.round_ties_even().max(0.0) as i64
     };
-    // A 24th of a beat: 4 ticks at PPQ 96 (§3.4; following the PPQ is a Lemon Studio choice, §5).
+    // A 24th of a beat: 4 ticks at PPQ 96 (§3.4; following the PPQ is a Haze choice, §5).
     let min = i64::from((ppq / 24).max(1));
     notes
         .into_iter()

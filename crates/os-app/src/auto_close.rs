@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Audio ▸ Input / output ▸ Auto close: while another program is in front, Lemon Studio lets go of its audio output.
+//! Audio ▸ Input / output ▸ Auto close: while another program is in front, Haze lets go of its audio output.
 //!
-//! With the check on, once no Lemon Studio window (the main window, a detached plugin window, a file dialog) has been
+//! With the check on, once no Haze window (the main window, a detached plugin window, a file dialog) has been
 //! in front for `GRACE`, a playing transport pauses where it is and the output streams close
-//! (`Transport::close_device`). When one of Lemon Studio's windows is in front again, or the check is turned off, the
+//! (`Transport::close_device`). When one of Haze's windows is in front again, or the check is turned off, the
 //! streams reopen (`Transport::open_device`) and a playback that Auto close paused goes on from the same place. MIDI
 //! input and the UI keep running meanwhile; what they would play finds no stream and isn't heard.
 // spec: ui/settings-choices.md "Input / output: Auto close; CPU and Mixer: Smart disable, Align tick lengths,
@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use crate::app::App;
 
-/// How long no Lemon Studio window must be in front before the output closes: a click from the main window into a
+/// How long no Haze window must be in front before the output closes: a click from the main window into a
 /// plugin window can pass through a moment with no window in front.
 pub const GRACE: Duration = Duration::from_millis(300);
 
@@ -33,9 +33,9 @@ pub enum Step {
 #[derive(Debug, Clone)]
 pub struct AutoClose {
     /// The main window has the keyboard focus (winit's `Focused`): where the system can't tell which program is in
-    /// front, Lemon Studio is while this is so (`lemon_in_front`).
+    /// front, Haze is while this is so (`lemon_in_front`).
     pub main_focused: bool,
-    /// Since when no Lemon Studio window has been in front (while the output is open and the check on).
+    /// Since when no Haze window has been in front (while the output is open and the check on).
     away: Option<Instant>,
     /// The output is closed by Auto close: `Some(resume)`, `resume` = it paused a playback.
     closed: Option<bool>,
@@ -53,11 +53,11 @@ impl AutoClose {
         self.closed.is_some()
     }
 
-    /// What to do at `now`, with the check `on`, `ours` = one of Lemon Studio's windows is in front and `playing` = the
+    /// What to do at `now`, with the check `on`, `ours` = one of Haze's windows is in front and `playing` = the
     /// transport plays (not paused). Called periodically:
-    /// - open: closes once no Lemon Studio window has been in front for `GRACE` (each poll that finds one in front
+    /// - open: closes once no Haze window has been in front for `GRACE` (each poll that finds one in front
     ///   starts the wait over), pausing the transport if it plays;
-    /// - closed: opens when one of Lemon Studio's windows is in front again, or the check is off, and resumes the
+    /// - closed: opens when one of Haze's windows is in front again, or the check is off, and resumes the
     ///   playback it paused.
     pub fn poll(&mut self, now: Instant, on: bool, ours: bool, playing: bool) -> Option<Step> {
         if let Some(resume) = self.closed {
@@ -82,7 +82,7 @@ impl AutoClose {
     }
 }
 
-/// Whether one of Lemon Studio's windows is in front. Windows: the foreground window belongs to this process (the main
+/// Whether one of Haze's windows is in front. Windows: the foreground window belongs to this process (the main
 /// window, a detached plugin window, a file dialog). Elsewhere: the main window has the focus (`main_focused`), so a
 /// detached plugin window in front counts as another program there.
 pub fn lemon_in_front(main_focused: bool) -> bool {
@@ -116,7 +116,7 @@ impl App {
         self.auto_close_at(now, ours);
     }
 
-    /// Auto close at `now` with `ours` = one of Lemon Studio's windows is in front: closes or opens the output, pausing
+    /// Auto close at `now` with `ours` = one of Haze's windows is in front: closes or opens the output, pausing
     /// or resuming the transport (`AutoClose::poll`).
     pub fn auto_close_at(&mut self, now: Instant, ours: bool) {
         let on = crate::prefs::check(&crate::prefs::AUTO_CLOSE);
@@ -176,7 +176,7 @@ mod tests {
         assert_eq!(a.poll(t0 + GRACE + MS, true, true, true), Some(Step::Open { resume: false }));
     }
 
-    /// The focus going to one of Lemon Studio's own windows (a plugin window, a dialog) closes nothing; a short trip
+    /// The focus going to one of Haze's own windows (a plugin window, a dialog) closes nothing; a short trip
     /// away and back starts the wait over.
     #[test]
     fn focus_to_a_lemon_window_keeps_the_output() {

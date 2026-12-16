@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Where the windows were when Lemon Studio last closed, put back at the next start: the main window (its restored
+//! Where the windows were when Haze last closed, put back at the next start: the main window (its restored
 //! frame and whether it was maximized) and, inside it, the Playlist, Mixer and Piano roll (their floating rects and
 //! whether each was maximized or collapsed to its title bar), the Channel rack (its place and size), the Plugin
 //! performance monitor, the Tempo tapper and the Touch controller, and whether the Mixer and the Channel rack are

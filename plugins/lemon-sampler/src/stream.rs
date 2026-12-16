@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Keep on disk (**Lemon Studio**): the played sample read from its file while it plays instead of held whole in
+//! Keep on disk (**Haze**): the played sample read from its file while it plays instead of held whole in
 //! memory. Only a file whose frames are the played sample as they are streams (no precomputed step changes them), and
 //! only uncompressed PCM, whose frames [`Layout`] finds in the file.
 //!
@@ -13,7 +13,7 @@
 //! - An offline render waits: a voice whose frames are not in yet reads them itself. Either way a voice reads the
 //!   same frames in the same order as from the sample in memory, so what it plays is the same to the bit.
 //!
-// spec: plugins/lemon-sampler.md "Keep on disk (Lemon Studio)"
+// spec: plugins/lemon-sampler.md "Keep on disk (Haze)"
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -45,7 +45,7 @@ const KEEP: usize = 2 * N_MAX;
 /// Exports rendering now, in every host of the process.
 static EXPORTING: AtomicUsize = AtomicUsize::new(0);
 
-/// An export starts (Lemon Studio calls it for every export, high quality or not): until it finishes, voices wait for
+/// An export starts (Haze calls it for every export, high quality or not): until it finishes, voices wait for
 /// their frames as in an offline render. Exports are counted, so one that finishes does not end another's wait.
 pub fn export_started() {
     EXPORTING.fetch_add(1, Ordering::AcqRel);
@@ -283,7 +283,7 @@ fn aiff(f: &mut File, aifc: bool) -> Option<Layout> {
 }
 
 /// The length in frames and the rate of a file that can play from disk ([`Layout::of`]), from its headers: the frames
-/// and rate decoding it gives. Lemon Studio's engine keeps only these of a sample Lemon Sampler plays, not its decoded
+/// and rate decoding it gives. Haze's engine keeps only these of a sample Lemon Sampler plays, not its decoded
 /// frames (`os_engine::SampleLibrary::length_reader`).
 pub fn length(path: &Path) -> Option<(usize, u32)> {
     Layout::of(path).map(|l| (l.frames, l.rate))
@@ -933,7 +933,7 @@ mod tests {
             let want = os_engine::sample::load(&p).unwrap_or_else(|e| panic!("{what}: {e}"));
             let l = Layout::of(&p).unwrap_or_else(|| panic!("{what}: streams"));
             assert_eq!((l.frames, l.rate), (want.frames(), want.rate), "{what}");
-            // What Lemon Studio's engine keeps in place of the decode.
+            // What Haze's engine keeps in place of the decode.
             assert_eq!(length(&p), Some((want.frames(), want.rate)), "{what}");
             let disk = Disk::open(&p, l).unwrap();
             let (mut a, mut b) = (vec![0.0; l.frames], vec![0.0; l.frames]);

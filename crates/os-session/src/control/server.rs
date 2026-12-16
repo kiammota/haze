@@ -208,14 +208,14 @@ pub fn serve_headless(at: &str, level: Level, token: Option<String>, project: Op
     crate::project_io::mark_saved(&mut ses, &crate::lemon_state::Looks::none());
     if let Some(p) = project {
         match crate::project_io::open_headless(&mut ses, &p) {
-            Ok(m) => eprintln!("Lemon Studio: {m}"),
-            Err(e) => eprintln!("Lemon Studio: {e}"),
+            Ok(m) => eprintln!("Haze: {m}"),
+            Err(e) => eprintln!("Haze: {e}"),
         }
     }
     let mut server = match start(at, level, || {}) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("Lemon Studio: could not listen at {at}: {e}");
+            eprintln!("Haze: could not listen at {at}: {e}");
             std::process::exit(1);
         }
     };
@@ -223,11 +223,11 @@ pub fn serve_headless(at: &str, level: Level, token: Option<String>, project: Op
     if token.is_some() {
         server.token = token;
     }
-    eprintln!("Lemon Studio: control plane {} ({level:?})", server.describe());
+    eprintln!("Haze: control plane {} ({level:?})", server.describe());
     ses.rpc_server = Some(server);
     if midi {
         ses.midi = crate::midi_in::MidiIn::open(&ses.settings, || {});
-        eprintln!("Lemon Studio: MIDI inputs {}", ses.midi.inputs.iter().filter(|i| i.open).map(|i| i.name.as_str()).collect::<Vec<_>>().join(", "));
+        eprintln!("Haze: MIDI inputs {}", ses.midi.inputs.iter().filter(|i| i.open).map(|i| i.name.as_str()).collect::<Vec<_>>().join(", "));
     }
     loop {
         serve_tick(&mut ses);
@@ -254,7 +254,7 @@ pub fn serve_tick(ses: &mut crate::session::Session) {
     crate::project_io::host_tick(ses);
     crate::midi_notes::tick_headless(ses);
     if let Some(e) = crate::backup::tick_headless(ses, std::time::Instant::now()) {
-        eprintln!("Lemon Studio: {e}");
+        eprintln!("Haze: {e}");
     }
     crate::edit::playlist::follow_audio(ses);
     let _ = crate::edit::rack::sync_playback(ses);

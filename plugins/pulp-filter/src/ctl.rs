@@ -56,7 +56,7 @@ pub fn bipolar(k: usize) -> bool {
 }
 
 /// The hint's name of setting `k` (FL's hint names, measured; the low / gain / drive control is named for the filter's
-/// type, a Lemon Studio choice).
+/// type, a Haze choice).
 pub fn name(st: &State, k: usize) -> String {
     match k {
         MASTER => "Master level".into(),

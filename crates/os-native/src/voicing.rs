@@ -115,7 +115,7 @@ impl Shaping {
 
 impl Shape {
     /// Final levels `fin` with the parts worked in (spec: audio/envelopes-and-lfos.md "What a voice gets from them"):
-    /// the volume times the volume part (and type 5's correction, a Lemon Studio choice: it goes on the voice's level,
+    /// the volume times the volume part (and type 5's correction, a Haze choice: it goes on the voice's level,
     /// which the plugin ramps), pan, pitch and mod X / Y plus theirs.
     pub fn levels(&self, fin: LevelParams) -> LevelParams {
         let p = self.parts;

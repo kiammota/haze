@@ -29,7 +29,7 @@ const FILE: u8 = 254;
 pub const INFO_H: f32 = 84.0;
 
 /// (label, icon, category colour index). Only the roots with content: FL's other disk-folder roots (Recent files,
-/// Channel presets, Packs...) are left out until Lemon Studio has content for them (owner decision); dropped folders
+/// Channel presets, Packs...) are left out until Haze has content for them (owner decision); dropped folders
 /// follow these. Plugin presets: the preset store, user and factory (spec: plugins/presets.md "Browser").
 /// Channel presets: the channel state files (`crate::channel_states`; empty until one is saved). My projects: the user's
 /// projects folder, as FL lists its own (`save_form::default_root`, where the Save as and New project forms put them
@@ -82,7 +82,7 @@ pub const FAV_TAB: usize = 3;
 
 /// The Plugin database's section listing every plugin by format (spec §2).
 pub const INSTALLED: &str = "Installed";
-/// The format folder of the plugins built into Lemon Studio, under Installed.
+/// The format folder of the plugins built into Haze, under Installed.
 pub const BUILT_IN: &str = "Built-in";
 
 /// Tree key of the Current project tab's root.
@@ -124,7 +124,7 @@ pub enum Item {
     /// A plugin preset file (any `presets::IMPORT_EXTS` type) or factory preset path: dropped, it loads (spec:
     /// plugins/presets.md "Drag and drop").
     Preset(String),
-    /// Lemon Studio's container (its Patcher, `crate::container`): dropped on a slot or channel with Shift, it wraps
+    /// Haze's container (its Patcher, `crate::container`): dropped on a slot or channel with Shift, it wraps
     /// the plugin there; without, it puts an empty container there (spec: plugins/patcher/README.md §3.3 "Shift+drop").
     Container,
 }
@@ -480,7 +480,7 @@ fn project_rows(s: &State, root: &str, cat: u8, out: &mut Vec<Row>) {
                     for k in (0..m.slots.len()).filter(|&k| m.slots[k].is_some()) {
                         let label = crate::params::effect_label(&s.session, m.index, k as u8).unwrap_or_default();
                         plugin_node(s, out, &parent, label, Icon::Speaker, cat, false, Item::None, crate::plugins::fx_key(m.index, k as u8));
-                        // A container's effects follow it, in its order (Lemon Studio's design: plugins/patcher §4.2).
+                        // A container's effects follow it, in its order (Haze's design: plugins/patcher §4.2).
                         let list = crate::container::members(&s.session, m.index, k as u8).unwrap_or_default();
                         for mem in &list {
                             let Some(key) = crate::container::member_key(&s.session, crate::container::place_key(m.index, k as u8), mem.id) else { continue };
@@ -627,7 +627,7 @@ fn plugin_rows(s: &State, root: &str, cat: u8, out: &mut Vec<Row>) {
                 }
             }
         }
-        // Lemon Studio's own: the container after the categories, under its own name (owner request #8 on the name is
+        // Haze's own: the container after the categories, under its own name (owner request #8 on the name is
         // open), in both sections, as it holds instruments on a channel and effects in a slot. Dragged with Shift it
         // wraps the plugin it is dropped on (`App::drop_container_on_slot`, `App::drop_container_on_rack`).
         let label = crate::container::CONTAINER.to_string();

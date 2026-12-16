@@ -132,7 +132,7 @@ mod tests {
                     assert!(std::path::Path::new(&file).is_file(), "channel {r}: {} -> {file}", l.path);
                 }
             }
-            // The first pad whose samples open (Lemon Studio reads none of a WavPack file whose first block is empty,
+            // The first pad whose samples open (Haze reads none of a WavPack file whose first block is empty,
             // like the Breakbeat kick).
             let decodes = |p: &&lemon_drum_sampler::state::Pad| {
                 p.sounding().all(|(_, l)| os_engine::sample::load_shared(std::path::Path::new(&crate::plugins::resolve_sample(&crate::settings_file::store(), &l.path))).is_ok())

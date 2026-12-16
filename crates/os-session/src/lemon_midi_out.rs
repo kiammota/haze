@@ -3,7 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Lemon MIDI Out: the built-in generator that plays a "MIDI out" channel by sending its notes to a MIDI output port.
-//! The channel keeps the file's plugin state (event 213) byte for byte; Lemon Studio reads its settings from it and
+//! The channel keeps the file's plugin state (event 213) byte for byte; Haze reads its settings from it and
 //! rewrites only the fields it edits. The instrument makes no sound: it puts its messages in a queue the MIDI output
 //! thread (`midi_out`) sends to the output devices with the plugin's port.
 //!
@@ -64,7 +64,7 @@ const RECORDS_DEFAULT: [(u8, u16, &str, &str); 12] = [
     (14, 69, "Hold 2", "Hold 2"),
 ];
 
-/// The settings Lemon Studio edits (spec §2).
+/// The settings Haze edits (spec §2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Settings {
     /// MIDI channel, 0..=15.
@@ -103,7 +103,7 @@ pub fn known(b: &[u8]) -> bool {
     u32_at(b, 0) == Some(VERSION) && b.len() > RECORDS + 4
 }
 
-/// The settings a state holds; a state Lemon Studio doesn't know gives the defaults.
+/// The settings a state holds; a state Haze doesn't know gives the defaults.
 pub fn settings(b: &[u8]) -> Settings {
     let d = Settings::default();
     if !known(b) {
@@ -275,7 +275,7 @@ impl Live {
     }
 }
 
-/// The reset bundle (spec §3, the order measured; bank select is Lemon Studio's): pan, volume and pitch bend when
+/// The reset bundle (spec §3, the order measured; bank select is Haze's): pan, volume and pitch bend when
 /// Send pan, volume and pitch is on, the pitch-bend range, the bank and the program change, as the On reset checks
 /// allow.
 pub fn reset_messages(l: &Live) -> Vec<([u8; 3], u8)> {

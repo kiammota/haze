@@ -919,7 +919,7 @@ fn thumb(ui: &MiscUi) -> (f32, f32) {
     (KB_X0 + (BAR_W - tw) * start / (KB_TOTAL - KB_VIEW), tw)
 }
 
-/// A left press on the scroll bar at page x: a press beside the thumb first centres the thumb there (Lemon Studio
+/// A left press on the scroll bar at page x: a press beside the thumb first centres the thumb there (Haze
 /// choice), then the thumb follows the mouse (`bar_drag_to`).
 pub fn bar_press(ui: &mut MiscUi, x: f32) {
     let fx = x + OX;

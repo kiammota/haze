@@ -7,7 +7,7 @@
 //!
 //! Everything that changes during a note changes at tick starts, as in FL: the envelopes and LFOs step, the ratio, the
 //! filter's knob positions and the gain targets are worked out, and the gains ramp to their targets over the tick.
-//! Lemon Studio hands the plugin one tick per `process` call ([`Time::host_ticks`]); in another host the voices keep a
+//! Haze hands the plugin one tick per `process` call ([`Time::host_ticks`]); in another host the voices keep a
 //! tick clock of their own.
 //!
 // spec: plugins/lemon-sampler.md (§5 Sound), audio/sampler.md (a voice, the resampler, the ratio, the loop, the end of
@@ -107,7 +107,7 @@ pub struct Time {
     /// The song tick the next `process` call starts on, while the song plays: the global LFOs' shared phase starts
     /// from it (spec: audio/envelopes-and-lfos.md "The global LFO").
     pub song_tick: Option<u64>,
-    /// The host hands the voices one tick per `process` call (Lemon Studio's engine); otherwise the voices count the
+    /// The host hands the voices one tick per `process` call (Haze's engine); otherwise the voices count the
     /// ticks themselves from their first call. **(OS)**
     pub host_ticks: bool,
 }
@@ -432,7 +432,7 @@ const NEAR: f64 = 0.003;
 /// **(OS)**
 const SWITCH: u32 = 256;
 
-/// **(Lemon Studio)** Frames of a voice's fade back in after its frames from disk came late (live playback only).
+/// **(Haze)** Frames of a voice's fade back in after its frames from disk came late (live playback only).
 const GAP: u32 = 64;
 
 /// The played sample a block renders: in memory, or kept on disk.
@@ -525,7 +525,7 @@ impl Rt {
     }
 
     /// Starts the stretcher for a voice heard from `pos` on, its latency taken out (spec: audio/time-stretch.md
-    /// "Lemon Studio"). **(OS)** How it starts: a voice on the sample's first frame starts the way the library starts a
+    /// "Haze"). **(OS)** How it starts: a voice on the sample's first frame starts the way the library starts a
     /// whole buffer (silence before it; what comes out before the start is folded back onto what follows, so a
     /// stretched note starts like the same sample stretched first). A voice further in (a start offset, a trimmed
     /// clip, a voice that starts stretching while it plays) first gives the stretcher the frames before `pos` and runs
@@ -585,10 +585,10 @@ impl Rt {
 
 pub struct Engine {
     pub sample: Option<Arc<Sample>>,
-    /// **(Lemon Studio)** `sample` reversed, kept while the host asks for it ("Keep a reversed copy"): reversed audio
+    /// **(Haze)** `sample` reversed, kept while the host asks for it ("Keep a reversed copy"): reversed audio
     /// clips' voices play it (spec: ui/audio-clip-pitch-reverse.md).
     pub reversed: Option<Arc<Sample>>,
-    /// **(Lemon Studio)** The played sample kept on disk (Keep on disk), played in place of `sample` (`set_disk`).
+    /// **(Haze)** The played sample kept on disk (Keep on disk), played in place of `sample` (`set_disk`).
     disk: Option<Arc<Played>>,
     /// Voices wait for frames from disk that are not in yet, instead of playing silence until they are: an offline
     /// render or an export.
@@ -1919,7 +1919,7 @@ mod tests {
         assert!(e.streams.iter().all(|r| !r.busy), "stretchers freed");
     }
 
-    // spec: audio/time-stretch.md "Lemon Studio" (OS): a realtime voice with nothing to stretch plays the sample as
+    // spec: audio/time-stretch.md "Haze" (OS): a realtime voice with nothing to stretch plays the sample as
     // it is, its stretcher never started (here a 44.1 kHz sample at 48 kHz: rate conversion alone).
     #[test]
     fn a_realtime_voice_with_nothing_to_stretch_plays_the_sample_as_it_is() {
@@ -1945,7 +1945,7 @@ mod tests {
         assert!(e.streams.iter().any(|r| r.started), "stretching");
     }
 
-    // spec §5.6 + audio/time-stretch.md "Lemon Studio" (OS): a voice whose pitch moves while it plays starts its
+    // spec §5.6 + audio/time-stretch.md "Haze" (OS): a voice whose pitch moves while it plays starts its
     // stretcher then, without a click, and keeps its length.
     #[test]
     fn a_realtime_voice_starts_stretching_when_its_pitch_moves() {
@@ -1975,7 +1975,7 @@ mod tests {
         assert!(rms(&out[4800..5400]) > 0.3, "{}", rms(&out[4800..5400]));
     }
 
-    // spec: audio/time-stretch.md "Lemon Studio" (OS): a stretched voice from the sample's start begins the way the
+    // spec: audio/time-stretch.md "Haze" (OS): a stretched voice from the sample's start begins the way the
     // sample stretched first begins: on time, at its level.
     #[test]
     fn a_realtime_voice_starts_like_the_sample_stretched_first() {
@@ -1994,7 +1994,7 @@ mod tests {
         assert!(err < 1e-4, "{err}");
     }
 
-    // spec: audio/time-stretch.md "Lemon Studio" (OS): a stretched voice that starts inside the sample is heard at
+    // spec: audio/time-stretch.md "Haze" (OS): a stretched voice that starts inside the sample is heard at
     // once at full level (its stretcher is given what lies before the start).
     #[test]
     fn a_realtime_voice_inside_the_sample_starts_at_full_level() {
@@ -2177,7 +2177,7 @@ mod tests {
         assert!(right < 1e-6);
     }
 
-    /// Host ticks of the given lengths (Lemon Studio's engine: one tick per call), at 130 BPM and 96 PPQ; the left
+    /// Host ticks of the given lengths (Haze's engine: one tick per call), at 130 BPM and 96 PPQ; the left
     /// side of each.
     fn host(e: &mut Engine, b: &Block, lens: &[usize]) -> Vec<Vec<f32>> {
         let time = Time { host_ticks: true, ..Time::default() };
@@ -2217,7 +2217,7 @@ mod tests {
         assert_eq!((e.serial, e.left, e.nominal), (10, 0, 149));
     }
 
-    // Lemon Studio's engine calls once per tick: every call is a tick, and a call longer than a tick is cut into
+    // Haze's engine calls once per tick: every call is a tick, and a call longer than a tick is cut into
     // nominal ticks. **(OS)**
     #[test]
     fn host_calls_are_ticks() {

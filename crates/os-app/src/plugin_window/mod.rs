@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! The window around a hosted plugin's editor: Lemon Studio's title bar (menu arrow, gear, channel name, "(mixer target)",
+//! The window around a hosted plugin's editor: Haze's title bar (menu arrow, gear, channel name, "(mixer target)",
 //! Presets box, minimize, close) and the gear-toggled strip, one row: the plugin's page tabs (a plain plugin has the plug
 //! tab, a Lemon plugin joined through the host link brings its own pages), the Misc wrench, then
 //! ON / PAN / VOL / PITCH / RANGE / TRACK. The plugin parents its editor into a child area below the strip.
@@ -15,7 +15,7 @@
 //!   Plugin editors on Linux embed only in X11 windows, so under Wayland the frame is an XWayland window, and an X11
 //!   window cannot be a child of the Wayland main window.
 //! - `cocoa` (macOS): docked as on Windows (a view in the main window's view, masked to the workspace) until "Detached"
-//!   moves it into a panel of its own, kept above the main window while Lemon Studio is active.
+//!   moves it into a panel of its own, kept above the main window while Haze is active.
 //!
 // spec: ui/plugin-window.md, plugins/host-link.md, plugins/lemon-sampler.md (strip geometry), ui/knobs.md (drag 1/1024 per px)
 
@@ -157,9 +157,9 @@ impl Frames for NoFrames {
     }
 }
 
-/// TOOLS > Set keyboard focus of all plugins to ▸ (Lemon Studio's design; spec: ui/channel-switches.md §6): whether
+/// TOOLS > Set keyboard focus of all plugins to ▸ (Haze's design; spec: ui/channel-switches.md §6): whether
 /// plugin editors take the computer keyboard (Enabled, the default) or never get it (Disabled), the keys then going to
-/// Lemon Studio as those pressed in an editor already do (`take_keys`: the typing keyboard, Space). Saved in `.lemon` files (`lemon_state`).
+/// Haze as those pressed in an editor already do (`take_keys`: the typing keyboard, Space). Saved in `.lemon` files (`lemon_state`).
 pub static EDITOR_KEYS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 /// Whether plugin editors take the keyboard.
@@ -288,7 +288,7 @@ pub fn c_caption() -> Color {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChannelInfo {
     pub name: String,
-    /// The icon chosen with Change icon... (Lemon Studio's design, `crate::playlist::ICONS`), drawn before the name.
+    /// The icon chosen with Change icon... (Haze's design, `crate::playlist::ICONS`), drawn before the name.
     pub icon: Option<crate::icons::Icon>,
     /// "Bus 3" / "Master".
     pub target: String,
@@ -977,7 +977,7 @@ impl State {
         let part = part_at(self, x, y);
         match part {
             Some(Part::Menu) => {
-                // The app draws the menu (its own popup, like every other Lemon Studio menu), below the arrow.
+                // The app draws the menu (its own popup, like every other Haze menu), below the arrow.
                 let m = MENU_RECT;
                 let (sx, sy) = screen(m.x, m.bottom());
                 self.events.push(FrameEvent::Menu(sx, sy));

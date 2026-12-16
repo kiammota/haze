@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Studio's transient processor (a recreation of FL's Transient Processor mixer effect), configured from its
+//! Haze's transient processor (a recreation of FL's Transient Processor mixer effect), configured from its
 //! saved state.
 //!
 //! The signal is split by a first-order crossover; the high band's attacks and tails are made louder or softer by one

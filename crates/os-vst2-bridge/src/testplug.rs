@@ -79,7 +79,7 @@ unsafe extern "C" fn control(e: *mut Effect, opcode: i32, index: i32, value: isi
             1
         }
         op::VENDOR_NAME => {
-            write(ptr, "Lemon Studio Tests");
+            write(ptr, "Haze Tests");
             1
         }
         op::VENDOR_VERSION => 0x010203,

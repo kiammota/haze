@@ -840,7 +840,7 @@ pub fn describe() -> serde_json::Value {
         ("save", "edit", "Save the project (asks the user when running with a window)"),
     ];
     serde_json::json!({
-        "app": "Lemon Studio",
+        "app": "Haze",
         "version": crate::version::VERSION,
         "protocol": rpc::PROTOCOL,
         "levels": ["read", "propose", "edit"],

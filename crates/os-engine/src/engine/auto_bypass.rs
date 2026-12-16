@@ -5,7 +5,7 @@
 //! Auto-bypass when silent, the original's "Smart disable" (spec: audio/auto-bypass.md): a mixer slot whose effect has
 //! heard and put out silence for its hold time stops running the effect, and runs it again as soon as sound reaches it.
 //! The switch is per slot (`os_model::MixerTrack::slot_cpu`, `PluginCpu::smart_disable`) and, over all of them, the program's Audio ▸ CPU setting.
-//! How the original tells silence was not measured: the level and the hold times are Lemon Studio's.
+//! How the original tells silence was not measured: the level and the hold times are Haze's.
 
 /// The program-wide switch (Audio settings ▸ CPU ▸ Auto-bypass when silent), on by default.
 #[cfg(not(test))]

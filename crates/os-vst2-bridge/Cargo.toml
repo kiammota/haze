@@ -1,6 +1,6 @@
 [package]
 name = "os-vst2-bridge"
-description = "Lemon Studio's VST 2 bridge: 32-bit plugins in a helper process"
+description = "Haze's VST 2 bridge: 32-bit plugins in a helper process"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

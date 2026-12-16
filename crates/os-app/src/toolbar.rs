@@ -668,7 +668,7 @@ mod tests {
         assert_eq!(Layout::parse("logo=1"), None);
     }
 
-    /// Every factory preset holds each panel once at most and fits its rows; the names are Lemon Studio's own.
+    /// Every factory preset holds each panel once at most and fits its rows; the names are Haze's own.
     #[test]
     fn presets_are_valid() {
         for p in &PRESETS {

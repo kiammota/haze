@@ -139,7 +139,7 @@ fn st(vs: &ViewState, r: Rect, t: Target) -> State {
     State::new(hover, vs.pressed == Some(t), false)
 }
 
-/// The phase rotation line's colour (Lemon Studio choice).
+/// The phase rotation line's colour (Haze choice).
 const PHASE_COLOR: Color = Color::rgb(0x7fc4d8);
 
 /// The phase rotation the bands give in the normal (IIR) processing (FL's manual, Parametric EQ 2, Options: "View the
@@ -308,7 +308,7 @@ pub fn paint(c: &mut Canvas, look: &Look, vs: &ViewState) -> Vec<Hit> {
     c.fill_polygon(&fill, brand::MAIN.with_alpha(26));
     c.polyline(&total, 1.8, brand::MAIN);
     // Phase rotation (Options > Visualization): the total's phase, +180 degrees at the top to -180 at the bottom, the
-    // line broken where it wraps (Lemon Studio's look: FL's was not captured).
+    // line broken where it wraps (Haze's look: FL's was not captured).
     if flag(look.extra, params::F_PHASE_ROTATION) {
         let ph = Phase::of(s, look.extra, look.rate);
         let mut run: Vec<(f32, f32)> = Vec::new();

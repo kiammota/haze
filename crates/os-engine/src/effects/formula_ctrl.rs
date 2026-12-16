@@ -91,7 +91,7 @@ pub fn latin1(s: &str) -> Vec<u8> {
 }
 
 /// The clock as the formulas see it: `Time`, milliseconds of a steady count (the original counts from the system's
-/// start, Lemon Studio from the program's first formula: only differences and fractions of it mean anything), and
+/// start, Haze from the program's first formula: only differences and fractions of it mean anything), and
 /// `Date`, the whole days since 1899-12-30 (UTC; the original's has no time of day in it).
 pub fn clock_now() -> (f64, f64) {
     static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();

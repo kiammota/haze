@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Studio project data model: channels, patterns, playlist, mixer, automation.
+//! Haze project data model: channels, patterns, playlist, mixer, automation.
 //! Pure data, no I/O. Populated by `os-flp` and (later) edited by the UI and engine.
 //!
 //! Units are the project's own: positions and lengths in ticks (see [`Project::ppq`]),
@@ -100,7 +100,7 @@ pub struct Project {
     /// Song or pattern mode as saved (event 9: 1 = song, 0 = pattern; spec: flp/engine-events.md "Project"). `None` =
     /// not in the file, which FL opens in song mode.
     pub song_mode: Option<bool>,
-    /// Project settings Lemon Studio shows but does not play yet, as the file holds them (spec: flp/engine-events.md
+    /// Project settings Haze shows but does not play yet, as the file holds them (spec: flp/engine-events.md
     /// "Project"): panning law (event 23: 0 Circular, 2 Triangular), fast declick for cut groups (event 40),
     /// automatic crossfades (event 44). `None` = not in the file. Saving leaves their events as they are.
     pub panning_law: Option<u8>,
@@ -729,7 +729,7 @@ pub struct Channel {
     /// Sound settings the engine reads that have no other place in the model (filter, sampler flags, declick,
     /// stretch).
     pub sound: ChannelSound,
-    /// Lemon Studio's icon for the channel (by name), kept in `.lemon`; FL's own is [`ChannelRack::icon`].
+    /// Haze's icon for the channel (by name), kept in `.lemon`; FL's own is [`ChannelRack::icon`].
     pub lemon_icon: Option<String>,
 }
 
@@ -1205,7 +1205,7 @@ impl Default for Echo {
 /// Channel rack settings of one channel (spec: flp/events/channels.md).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ChannelRack {
-    /// Index of the file block this channel was loaded from (`None` = created in Lemon Studio). A clone keeps its
+    /// Index of the file block this channel was loaded from (`None` = created in Haze). A clone keeps its
     /// source's origin, so the writer copies the source block (spec: channels.md "Deleting, cloning and moving").
     pub origin: Option<u16>,
     /// Lock active/mute state (event 32).
@@ -1562,7 +1562,7 @@ pub struct MixerTrack {
     /// is also moved earlier by the delay of the plugins on its recording path (spec: audio/track-io.md §2.5, §2.6).
     pub adjust_recorded: bool,
     /// The track's icon (event 95) as the file numbers it; `None` = no icon (spec: flp/events/mixer.md "Track blocks",
-    /// flp/engine-events.md "The mixer"). It stays with its track; Lemon Studio does not draw it.
+    /// flp/engine-events.md "The mixer"). It stays with its track; Haze does not draw it.
     pub icon: Option<u16>,
     /// The audio device input the track takes and the output pair it plays on directly, as stored (events 154 / 147):
     /// -1 = none, else the entry's place in the input menu (stereo pairs, then single inputs) or the output pair (spec:
@@ -1575,17 +1575,17 @@ pub struct MixerTrack {
     pub monitor: u8,
     /// Per slot: the slot plugin's CPU switches (event 212 flags; they follow the plugin when it moves).
     pub slot_cpu: [PluginCpu; 10],
-    /// Lemon Studio's own per slot: a name typed for it, its colour and its icon (by name), kept in `.lemon` (FL's file
+    /// Haze's own per slot: a name typed for it, its colour and its icon (by name), kept in `.lemon` (FL's file
     /// has none); they follow the slot's track when it moves.
     pub slot_names: [Option<String>; 10],
     pub slot_colors: [Option<Rgb>; 10],
     pub slot_icons: [Option<String>; 10],
-    /// Lemon Studio's icon for the track (by name), kept in `.lemon`; FL's own is [`MixerTrack::icon`].
+    /// Haze's icon for the track (by name), kept in `.lemon`; FL's own is [`MixerTrack::icon`].
     pub lemon_icon: Option<String>,
     /// Armed for disk recording (the strip's record button). Not saved, and not part of the track: tracks that differ
     /// only here are equal (spec: audio/track-io.md §1.5).
     pub armed: bool,
-    /// Position of the file's track block this track was loaded from (`None` = made in Lemon Studio). When tracks are
+    /// Position of the file's track block this track was loaded from (`None` = made in Haze). When tracks are
     /// moved, deleted or trimmed, the writer takes the track's effect-slot events from that block (spec:
     /// flp/events/mixer.md "Removing tracks"). Bookkeeping, not part of the track: tracks that differ only here are
     /// equal.
@@ -2208,7 +2208,7 @@ fn keys_of_left_out(m: u16) -> u16 {
 }
 
 /// The scale [`ScaleHighlight::AUTOMATIC`] shades for notes of the pitch classes in `used` (bit `pc`), as a place in
-/// [`SCALES`] and a root; `None` when there are none. Lemon Studio's own rule (FL's is not known beyond one case, spec:
+/// [`SCALES`] and a root; `None` when there are none. Haze's own rule (FL's is not known beyond one case, spec:
 /// ui/piano-scale-highlighting.md §2): the major or natural minor scale holding the most of the notes, ties to the
 /// one whose root is the lowest used pitch class counted up from the first note's, then major before minor.
 pub fn detect_scale(used: u16, first: u8) -> Option<(usize, u8)> {
@@ -2302,7 +2302,7 @@ pub struct PlaylistTrack {
     /// Performance settings (bytes 22..46; spec: ui/performance-mode.md §4).
     pub perf: PerfSettings,
     /// The source this track is locked to: Draw and Paint place it here whatever the picker's current source is
-    /// (TOOLS ▸ Lock all tracks to their clips). Lemon Studio's design: no FLP field stores it, a `.lemon`
+    /// (TOOLS ▸ Lock all tracks to their clips). Haze's design: no FLP field stores it, a `.lemon`
     /// file's own events do (os-app `lemon_state`; spec: ui/playlist.md "Locking tracks to their clips").
     pub clip_lock: Option<ClipSource>,
     /// The track's link to a mixer track or a channel: the original's audio and instrument tracks (event 238 bytes 49 to
@@ -2682,7 +2682,7 @@ pub mod target {
         u32::from(0x7000 + track * 64 + u16::from(slot)) << 16 | u32::from(PLUGIN_PARAM | (k & 0x7FFF))
     }
 
-    /// Lemon Studio's targets inside a container (spec: plugins/patcher/README.md §4.2): parameter `k` of a container
+    /// Haze's targets inside a container (spec: plugins/patcher/README.md §4.2): parameter `k` of a container
     /// slot packs the member's id (1..=[`MEMBER_IDS`]) times [`MEMBER_ITEMS`] plus an item, which is the member's
     /// parameter index (below [`MEMBER_WET`]), its wet level ([`MEMBER_WET`]) or its dry level ([`MEMBER_DRY`]).
     pub const MEMBER_ITEMS: u16 = 2048;
@@ -2702,8 +2702,8 @@ pub mod target {
     }
 
     /// A plugin parameter's control point holds the plain value as the plugin states its range when that range runs
-    /// between whole numbers at least 2 apart (FL's own plugins, and Lemon Studio's recreations of them, keep whole
-    /// values in their own unit), else the normalized value times 65536 (a Lemon Studio choice: the unit FL keeps for
+    /// between whole numbers at least 2 apart (FL's own plugins, and Haze's recreations of them, keep whole
+    /// values in their own unit), else the normalized value times 65536 (a Haze choice: the unit FL keeps for
     /// other plugins is not measured). This is the level 0..1 such a value stands for.
     pub fn plugin_point_level(min: f64, max: f64, value: i32) -> f64 {
         let v = f64::from(value);
@@ -2734,7 +2734,7 @@ pub mod target {
             Target::MainSwing => (0.0, 128.0),
             Target::MainPitch => (-1200.0, 1200.0),
             // The track number on a clip's scale (`mixer_track_of`): level 1 is track 500, past any project's last
-            // insert, so events turned into a clip play the same tracks (Lemon Studio's design).
+            // insert, so events turned into a clip play the same tracks (Haze's design).
             Target::ChannelMixerTrack(_) => (0.0, 500.0),
             _ => return None,
         })
@@ -2959,7 +2959,7 @@ pub mod target {
             assert_eq!(decode(0x7040_800D), Target::SlotParam(1, 0, 13));
             assert_eq!(decode(slot_param(0, 9, 0)), Target::SlotParam(0, 9, 0));
             assert_eq!(decode(slot_param(125, 3, 0x7FFF)), Target::SlotParam(125, 3, 0x7FFF));
-            // A container's members (Lemon Studio's): id times 2048 plus the item.
+            // A container's members (Haze's): id times 2048 plus the item.
             assert_eq!(member_item(1, 0), Some(2048));
             assert_eq!(member_item(15, MEMBER_DRY), Some(0x7FFF));
             assert_eq!(member_item(16, 0), None);
@@ -3236,7 +3236,7 @@ mod scale_tests {
         assert_eq!(ScaleHighlight::from_bytes(&[1, 2, 3]), None);
     }
 
-    /// FL's one measured case: D5, E5, F#5 and A5 gave D Major. The rule beyond it is Lemon Studio's own.
+    /// FL's one measured case: D5, E5, F#5 and A5 gave D Major. The rule beyond it is Haze's own.
     #[test]
     fn automatic_finds_d_major_from_d_e_f_sharp_a() {
         assert_eq!(detect_scale(keys(&[2, 4, 6, 9]), 2), Some((0, 2)));

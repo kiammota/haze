@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Limiter: Lemon Studio's limiter, compressor and noise gate (a recreation of FL's Fruity Limiter) as a VST3 /
+//! Lemon Limiter: Haze's limiter, compressor and noise gate (a recreation of FL's Fruity Limiter) as a VST3 /
 //! CLAP plugin (nih-plug). The sound is `os_engine::effects::dynamics`.
 //!
 // spec: plugins/lemon-limiter.md, plugins/fruity-limiter-dsp.md, plugins/plugin-formats.md
@@ -137,7 +137,7 @@ impl LemonLimiter {
 
 impl Plugin for LemonLimiter {
     const NAME: &'static str = "Lemon Limiter";
-    const VENDOR: &'static str = "Lemon Studio";
+    const VENDOR: &'static str = "Haze";
     const URL: &'static str = "";
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
@@ -217,18 +217,18 @@ impl Plugin for LemonLimiter {
 
 impl ClapPlugin for LemonLimiter {
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-limiter";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("Lemon Studio's limiter, compressor and noise gate");
+    const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's limiter, compressor and noise gate");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Limiter, ClapFeature::Compressor, ClapFeature::Gate, ClapFeature::Stereo];
 }
 
 impl Vst3Plugin for LemonLimiter {
-    const VST3_CLASS_ID: [u8; 16] = *b"LemonStudioLimit";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeLimit";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Dynamics];
 }
 
-// Built as a plugin module: the C entry points hosts look for. Linked into Lemon Studio (`linked` feature): only the
+// Built as a plugin module: the C entry points hosts look for. Linked into Haze (`linked` feature): only the
 // symbol-free table, so several Lemon plugins fit in one program (spec: plugins/plugin-formats.md).
 #[cfg(not(feature = "linked"))]
 nih_export_clap!(LemonLimiter);

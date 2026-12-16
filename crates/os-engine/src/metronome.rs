@@ -4,7 +4,7 @@
 
 //! The metronome: while its switch is on, a click on every beat of the playing position (the bar's beat: a quarter
 //! in x/4, an eighth in 3/8), accented on every `numerator`-th, added to the master track's input (so the master track and the main volume apply to it). Live
-//! playback only: an export never clicks. The five sounds are Lemon Studio's own, synthesized here.
+//! playback only: an export never clicks. The five sounds are Haze's own, synthesized here.
 // spec: ui/metronome.md
 
 use std::f64::consts::TAU;
@@ -52,7 +52,7 @@ impl Sound {
     }
 }
 
-/// The volume rows of the sound menu, in dB (spec §2, Lemon Studio's own).
+/// The volume rows of the sound menu, in dB (spec §2, Haze's own).
 pub const VOLUMES: [i8; 7] = [-12, -6, 0, 3, 6, 9, 12];
 /// The volumes the settings file may hold (spec §3).
 pub const VOLUME_MIN: i8 = -24;

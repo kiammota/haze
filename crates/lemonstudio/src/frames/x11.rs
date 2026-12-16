@@ -8,14 +8,14 @@
 //! it (the Shape extension), or detaches into a top-level window transient for the main window.
 //!
 //! When the main window is a native Wayland one (no X server to put it on) an X11 window cannot be its child: frames are
-//! always top-level, and since they cannot be owned by it either, they are kept above other windows while Lemon Studio is
+//! always top-level, and since they cannot be owned by it either, they are kept above other windows while Haze is
 //! the active application (the main window has the focus, or a frame is the active window) and stacked normally
 //! otherwise (`main_focused`). While a dialog is open in the main window (ui/dialogs.md) they step back (`unpinned`): a
 //! frame kept above would hide the dialog.
 //!
 //! One connection serves every frame (each plugin opens its own for its editor). The app reads its events on the UI tick
 //! (`pump`) and repaints what changed after handling them (`paint_dirty`). Frames answer the window manager's pings
-//! (`_NET_WM_PING`), so when the app stops responding the window manager can still close a frame by ending Lemon Studio.
+//! (`_NET_WM_PING`), so when the app stops responding the window manager can still close a frame by ending Haze.
 //!
 // spec: ui/plugin-window.md
 
@@ -235,10 +235,10 @@ impl FrameWindow {
             c.create_gc(gc, win, &CreateGCAux::new().graphics_exposures(0))?;
             c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_NAME, AtomEnum::STRING, title.as_bytes())?;
             c.change_property8(PropMode::REPLACE, win, a._NET_WM_NAME, a.UTF8_STRING, title.as_bytes())?;
-            // The desktop entry's id: the frame is grouped with Lemon Studio and gets its icon.
+            // The desktop entry's id: the frame is grouped with Haze and gets its icon.
             c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_CLASS, AtomEnum::STRING, b"lemonstudio\0lemonstudio\0")?;
             c.change_property32(PropMode::REPLACE, win, a.WM_PROTOCOLS, AtomEnum::ATOM, &[a.WM_DELETE_WINDOW, a._NET_WM_PING])?;
-            // The process and its host: the window manager can end an unresponsive Lemon Studio from a frame.
+            // The process and its host: the window manager can end an unresponsive Haze from a frame.
             c.change_property32(PropMode::REPLACE, win, a._NET_WM_PID, AtomEnum::CARDINAL, &[std::process::id()])?;
             if let Ok(host) = std::fs::read_to_string("/proc/sys/kernel/hostname") {
                 c.change_property8(PropMode::REPLACE, win, a.WM_CLIENT_MACHINE, AtomEnum::STRING, host.trim().as_bytes())?;
@@ -1121,7 +1121,7 @@ impl Drop for Unpinned {
     }
 }
 
-/// Keeps the frames above other windows while Lemon Studio is the active application and no dialog is open, and
+/// Keeps the frames above other windows while Haze is the active application and no dialog is open, and
 /// only then.
 fn keep_above(conn: &Conn) {
     let want = conn.owner.get() == 0 && MODAL.with(Cell::get) == 0 && (MAIN_FOCUSED.with(Cell::get) || conn.frame_active.get());

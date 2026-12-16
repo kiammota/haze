@@ -4,7 +4,7 @@
 
 //! Lemon's transient detector and beat finder, shared by Lemon Slicer's auto slicing and Tesla's auto-slicing and
 //! Detect beats: where the hits of a sound start, the zero-cross check, a loop's tempo from its length, and a sound's
-//! tempo and beats from its hits. All of it is Lemon Studio's design (the originals' detectors were not measured).
+//! tempo and beats from its hits. All of it is Haze's design (the originals' detectors were not measured).
 //!
 // spec: plugins/lemon-slicer.md §3, plugins/tesla/README.md "Slicing and beats in Tesla 1.4"
 
@@ -130,7 +130,7 @@ fn at(o: &[f32], x: f64) -> f64 {
     a + (b - a) * t
 }
 
-/// Detect beats (Lemon Studio's design):
+/// Detect beats (Haze's design):
 ///
 /// 1. **Onset strength**: the rise of each 5 ms frame's level over the previous frame's, in dB, the previous level
 ///    taken as −40 dBFS when lower (and before the start); 0 when it falls or the frame is under −40 dBFS. Over the

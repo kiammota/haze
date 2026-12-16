@@ -15,7 +15,7 @@ use os_model::Note;
 use crate::arpeggiate::{Pattern, Row, TIME_MUL, TIME_MUL_NAMES};
 use crate::playlist::{Cmd, PItem};
 
-/// Wheel notches on the knobs' 0..1 positions (Lemon Studio's; FL's knobs take no wheel, §1): Time mul one step, the
+/// Wheel notches on the knobs' 0..1 positions (Haze's; FL's knobs take no wheel, §1): Time mul one step, the
 /// Levels 1/32.
 pub const TIME_MUL_NOTCH: f32 = 1.0 / 6.0;
 pub const LEVEL_NOTCH: f32 = 1.0 / 32.0;

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Studio's small effects as VST3 / CLAP plugins (nih-plug): Lemon Soft Clipper, Lemon Fast Distortion, Lemon
+//! Haze's small effects as VST3 / CLAP plugins (nih-plug): Lemon Soft Clipper, Lemon Fast Distortion, Lemon
 //! Balance, Lemon Stereo Enhancer, Lemon Transient Processor, Lemon Chorus, Lemon Stereo Shaper, Lemon Filter, Lemon
 //! Flanger and Lemon Phaser (and the settings and editors of the controllers, Lemon Peak Controller's
 //! [`peak_controller`] and Lemon Formula Controller's [`formula_controller`], with the ticks they share, [`ticks`], and
@@ -140,7 +140,7 @@ pub struct Spec {
     pub name: &'static str,
     /// The wordmark's word: "SOFT CLIPPER".
     pub word: &'static str,
-    /// The About menu's line: "Lemon Studio's soft clipper".
+    /// The About menu's line: "Haze's soft clipper".
     pub about: &'static str,
     /// The settings in the original's saved order.
     pub settings: &'static [Setting],
@@ -262,7 +262,7 @@ impl<K: Kind> SmallFx<K> {
 
 impl<K: Kind> Plugin for SmallFx<K> {
     const NAME: &'static str = K::SPEC.name;
-    const VENDOR: &'static str = "Lemon Studio";
+    const VENDOR: &'static str = "Haze";
     const URL: &'static str = "";
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");

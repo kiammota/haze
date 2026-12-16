@@ -13,7 +13,7 @@
 //! - `--rate` (44100): the render rate; every plugin starts at it.
 //! - `--seconds`: stop after this many seconds of song.
 //! - `--from` (0): start at this tick, as playback started there does.
-//! - `--builtin-only`: host only Lemon Studio's own plugins, not the installed ones the last scan found (a render
+//! - `--builtin-only`: host only Haze's own plugins, not the installed ones the last scan found (a render
 //!   that is the same on every machine).
 //!
 //! The ignored test `render_project` does the same from environment variables (`OS_RENDER_FLP`, `OS_RENDER_OUT`,
@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 use os_engine::{Engine, PlayMode};
 use os_model::ChannelKind;
 
-/// The plugins a render hosts besides Lemon Studio's own.
+/// The plugins a render hosts besides Haze's own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hosted {
     /// Only the built-in plugins.

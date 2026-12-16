@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Stereo Shaper: Lemon Studio's stereo shaper as a VST3 / CLAP plugin module. The plugin, its
+//! Lemon Stereo Shaper: Haze's stereo shaper as a VST3 / CLAP plugin module. The plugin, its
 //! parameters and its editor are `lemon_small_fx::stereo_shaper` (shared with the other small effects); this
 //! crate gives it its own module file.
 //!
@@ -14,7 +14,7 @@ use nih_plug::prelude::*;
 
 pub use lemon_small_fx::stereo_shaper::LemonStereoShaper;
 
-// Built as a plugin module: the C entry points hosts look for. Linked into Lemon Studio (`linked` feature): only the
+// Built as a plugin module: the C entry points hosts look for. Linked into Haze (`linked` feature): only the
 // symbol-free table, so several Lemon plugins fit in one program (spec: plugins/plugin-formats.md).
 #[cfg(not(feature = "linked"))]
 nih_export_clap!(LemonStereoShaper);

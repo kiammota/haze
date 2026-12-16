@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Mixer track states (Lemon Studio's design; spec: ui/mixer-track-commands.md §7): a track's sound, its effects with
+//! Mixer track states (Haze's design; spec: ui/mixer-track-commands.md §7): a track's sound, its effects with
 //! their settings and its own settings, kept in a file of the user folder's "Mixer states" to put on a track again
 //! (File ▸ Open mixer track state ▸) or on a new one (Insert from state ▸). The original keeps its states in its own
-//! preset format, which was not looked at; Lemon Studio's are JSON text.
+//! preset format, which was not looked at; Haze's are JSON text.
 
 use std::path::{Path, PathBuf};
 

@@ -72,7 +72,7 @@ pub fn range(k: usize) -> (i32, i32) {
     }
 }
 
-/// The version Lemon Studio writes for new states (the version of the factory default, stored as 0xE0003).
+/// The version Haze writes for new states (the version of the factory default, stored as 0xE0003).
 pub const VERSION: i32 = 0x000E_0003;
 
 // Offsets in the block that follows the 59 parameters and their twin (the block's own offsets 0x1DC.. less 472).

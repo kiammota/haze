@@ -16,7 +16,7 @@ use os_model::{ChannelKind, ClipSource, TrackLink};
 use crate::edit::playlist::TRACKS;
 use crate::edit::playlist::{arr_mut, clips, track_info};
 
-/// Undo step names: the original's History entry for linking (spec: ui/one-click-recording.md §1), and Lemon Studio's
+/// Undo step names: the original's History entry for linking (spec: ui/one-click-recording.md §1), and Haze's
 /// for the others.
 pub const ASSIGN_AUDIO: &str = "Assign to audio track(s)";
 pub const UNASSIGN_AUDIO: &str = "Unassign audio track(s)";

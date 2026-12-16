@@ -6,7 +6,7 @@
 //! Fourier transform ([`crate::spectral::Stft`], frames of about 46 ms, a quarter-frame hop).
 //!
 //! The original's two entries were never opened (they ask to download the feature first, `plugins/edison/tools.md`);
-//! its manual gives only what they are for. Everything here is **Lemon Studio's design**:
+//! its manual gives only what they are for. Everything here is **Haze's design**:
 //!
 //! - **Vocal denoise / isolator**: each time-frequency bin gets a voice likeness from 0 to 1, the product of
 //!   - how centred it is (the channels' sum against their power, smoothed over three bins; a mono sample is all

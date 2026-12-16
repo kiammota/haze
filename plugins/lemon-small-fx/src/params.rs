@@ -260,7 +260,7 @@ pub fn values_of(spec: &Spec, fl: &[u8]) -> Vec<i32> {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Snapping (Lemon Studio choice, spec §4 of each plugin page)
+// Snapping (Haze choice, spec §4 of each plugin page)
 
 /// Where a drag at the stored value `plain` lands: on the setting's magnet when within `MAGNET_ZONE` of its range;
 /// `None` = where the drag is.
@@ -280,7 +280,7 @@ pub fn snap_step(spec: &Spec, k: usize, v: i32, next: i32) -> i32 {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Value texts shared by the effects (Lemon Studio choices, spec §3 of each plugin page)
+// Value texts shared by the effects (Haze choices, spec §3 of each plugin page)
 
 /// A gain as `<dB>dB` with one decimal (`-INFdB` for silence).
 pub fn db_text(gain: f32) -> String {

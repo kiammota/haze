@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! A container's serial chain (Lemon Studio's Patcher, slices 1 and 3): one mixer slot effect, or one channel's
+//! A container's serial chain (Haze's Patcher, slices 1 and 3): one mixer slot effect, or one channel's
 //! instrument, that runs other plugins in order, each with its own wet and dry levels. A member is an effect, which
 //! works on what the members before it put out, or an instrument (in a channel's container), which plays the channel's
 //! notes and puts out its own sound in place of its input. A member's dry part waits for the delay that member reports,
@@ -37,7 +37,7 @@ pub struct Member {
     pub node: Node,
     pub wet: f32,
     pub dry: f32,
-    /// Its own Auto-bypass when silent (Lemon Studio's design, spec: plugins/patcher/README.md §4.5): an effect member
+    /// Its own Auto-bypass when silent (Haze's design, spec: plugins/patcher/README.md §4.5): an effect member
     /// that has heard and put out silence for the hosted hold is not run, as a slot's effect is not (audio/
     /// auto-bypass.md). An instrument member's switch is kept, not acted on (the channel's acts on the whole chain).
     pub smart: bool,

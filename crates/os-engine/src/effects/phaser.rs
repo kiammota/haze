@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Studio's phaser (a recreation of FL's Fruity Phaser mixer effect), configured from its saved state.
+//! Haze's phaser (a recreation of FL's Fruity Phaser mixer effect), configured from its saved state.
 //!
 //! Per side a chain of 3 to 23 first-order all-pass sections whose common coefficient a sine LFO sweeps, with feedback
 //! from the chain's end to its input, mixed with the dry signal. The right LFO runs up to half a cycle ahead of the
-//! left one. FL's LFO runs from the plugin's creation, through the mixer's idle blocks before a song; Lemon Studio
+//! left one. FL's LFO runs from the plugin's creation, through the mixer's idle blocks before a song; Haze
 //! starts a song with it as after [`IDLE`] such frames.
 //!
 // spec: plugins/fruity-phaser.md, plugins/lemon-phaser.md
@@ -44,7 +44,7 @@ pub const MAX_STAGES: usize = 23;
 /// The LFO table's length.
 pub const TABLE: usize = 4096;
 
-/// The frames the LFO has run when a song starts (Lemon Studio choice). FL's runs from the plugin's creation through
+/// The frames the LFO has run when a song starts (Haze choice). FL's runs from the plugin's creation through
 /// the mixer's idle blocks, 512 or 1024 frames in FL 2026's exports, varying from run to run (spec "The LFO",
 /// `plugins/lemon-phaser.md` §5); 512 is one of the starts FL makes, and a fixed one makes renders repeat.
 pub const IDLE: u32 = 512;

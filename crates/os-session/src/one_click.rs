@@ -5,7 +5,7 @@
 //! One-click audio recording (spec: ui/one-click-recording.md §2): the toolbar's microphone (and TOOLS > One-click
 //! audio recording) picks an input, plays the song with Record armed and turns what came in into a new audio clip
 //! channel and its clip in the playlist where playback started, or (Into the audio editor) into Tesla on the master
-//! track (spec: plugins/tesla/README.md "Recording into Tesla from Lemon Studio").
+//! track (spec: plugins/tesla/README.md "Recording into Tesla from Haze").
 
 use crate::control::command::{ClipIn, Command, LinkIn};
 use crate::session::{Session, View};

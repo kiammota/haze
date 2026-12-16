@@ -9,7 +9,7 @@
 //! - On: a random hue of the note-colour greens (80°–155°), drawn at saturation 0.20 and lightness 0.35; when the
 //!   theme gives `NoteColor0..15`, a random entry of that list instead, stored as given.
 //!
-//! Drawn, not stored: the measured values are channel buttons as FL's rack draws them, and Lemon Studio's rack draws a
+//! Drawn, not stored: the measured values are channel buttons as FL's rack draws them, and Haze's rack draws a
 //! stored colour mixed with the name button's face (`NAME_MIX`). The colour stored is the one the Classic
 //! rack in its default palette (the stock Dark theme the values were measured in) draws at the measured values. Those
 //! land among the pastels FL stores for audio-clip channels (`ui/playlist.md` "Channel-colour rule": one component

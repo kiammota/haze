@@ -97,7 +97,7 @@ fn project_part(p: &os_model::Project) -> os_model::Project {
     p.groups.clear();
     for c in &mut p.channels {
         (c.rack.locked, c.rack.zipped, c.rack.group) = (false, false, None);
-        // Lemon Studio's own (the `lemon` part compares them, as `.lemon` stores them).
+        // Haze's own (the `lemon` part compares them, as `.lemon` stores them).
         c.lemon_icon = None;
     }
     for m in &mut p.mixer {
@@ -355,7 +355,7 @@ struct Rig {
     step: usize,
     /// How often the generator aimed at each kind of control: it favours the kinds it has used least.
     used: std::collections::BTreeMap<String, u32>,
-    /// The kinds of control whose step changed the project, the interface's part of it or Lemon Studio's own state:
+    /// The kinds of control whose step changed the project, the interface's part of it or Haze's own state:
     /// these weigh more, so the controls that edit are tried in more ways than those that only show something.
     edits: std::collections::BTreeSet<String>,
     /// The kind the last generated step aimed at.
@@ -1332,7 +1332,7 @@ fn equiv_show() {
 }
 
 /// What the recordings in `OS_EQUIV_DIR` reached (their `.kinds` files): the kinds of control shown but never aimed
-/// at, aimed at but never changing the project, the interface's part of it or Lemon Studio's state, and those that did.
+/// at, aimed at but never changing the project, the interface's part of it or Haze's state, and those that did.
 #[test]
 #[ignore = "the equivalence harness: what the recordings reached (see the module's doc)"]
 fn equiv_coverage() {

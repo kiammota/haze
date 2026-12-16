@@ -1,6 +1,6 @@
 # The control plane
 
-Scripts, tests, controllers and AI assistants can read and change a Lemon Studio project through the control
+Scripts, tests, controllers and AI assistants can read and change a Haze project through the control
 plane. Every change goes through one entry point, so each one is an undo step, named after the client that made it,
 and clients can be limited to reading or to proposing changes that the user accepts.
 
@@ -43,8 +43,8 @@ lemonstudio --serve /tmp/inspect.sock --control-level read song.flp
 
 Without a window, the app reads the user folder's settings (Settings > MIDI's enabled inputs for `--serve-midi`, the
 Autosave timer) and the plugins of the last scan as the window's app would. The user folder is
-`~/Library/Application Support/Lemon Studio/` on macOS, `~/.config/Lemon Studio/` on Linux (`$XDG_CONFIG_HOME` when
-set) and `%APPDATA%\Lemon Studio\` on Windows; `OPENSTUDIO_USER_DIR` overrides it.
+`~/Library/Application Support/Haze/` on macOS, `~/.config/Haze/` on Linux (`$XDG_CONFIG_HOME` when
+set) and `%APPDATA%\Haze\` on Windows; `OPENSTUDIO_USER_DIR` overrides it.
 
 ## Levels
 
@@ -240,7 +240,7 @@ parameter by its `id`.
   colours, names, effect slots and their sidechain input, adding, moving and deleting tracks), channels added (the
   plugin picker, F8, ADD, a browser drop), coloured, named, cloned, moved and deleted, FILE ▸ Import ▸ MIDI file into
   the open project, and pattern colours, names, inserting, cloning, moving and deleting are undo steps too, as are the
-  tempo, the project settings and plugin parameters, whether Lemon Studio sets them (Type in value, Set..., Paste
+  tempo, the project settings and plugin parameters, whether Haze sets them (Type in value, Set..., Paste
   value) or they change in the plugin's own window. Faders, parameters, the tempo and the channel's own controls follow
   "Undo knob tweaks". A change has the
   same step name whichever made it ("Tempo", "Time signature", "Song info", "Plugin parameter").
@@ -288,7 +288,7 @@ call("apply", commands=[
 - Most changes reach a playing song by building its engine again, as edits in the interface do. Volume, pan and
   pitch, a channel's or mixer track's switch, a track's effects switch, a slot's switch and mix, and send levels reach
   it in place; parameter changes go straight to the plugin.
-- Ids are not saved in project files (`.flp`, or `.lemon`, an FLP with Lemon Studio's own state), so an opened
+- Ids are not saved in project files (`.flp`, or `.lemon`, an FLP with Haze's own state), so an opened
   project gets new ones.
 - Some plugin states the interface stores are written outside commands: a container's members', FL Studio's native
   plugins' and 3x Osc's sample. `set_plugin_state` replaces a running plugin's whole state.

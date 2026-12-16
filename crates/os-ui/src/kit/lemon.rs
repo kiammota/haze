@@ -349,7 +349,7 @@ pub fn track_header(c: &mut Canvas, t: &Palette, r: Rect, col: Option<Color>, ho
 
 // ---------------------------------------------------------------- plugin editors
 
-/// Colours of Lemon Studio's own plugin editors in the Lemon design ("Pith": outlined grey panels, dark wells, lemon
+/// Colours of Haze's own plugin editors in the Lemon design ("Pith": outlined grey panels, dark wells, lemon
 /// for what is on). The Lemon palette is fixed, so these are plain colours.
 pub mod plug {
     use os_theme::Color;

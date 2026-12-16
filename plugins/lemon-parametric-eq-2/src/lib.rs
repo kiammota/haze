@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Parametric EQ: Lemon Studio's 7-band parametric EQ as a VST3 / CLAP plugin (nih-plug). The sound is the
+//! Lemon Parametric EQ: Haze's 7-band parametric EQ as a VST3 / CLAP plugin (nih-plug). The sound is the
 //! original's in every mode (`os_engine::effects::eq::Equalizer`); the plugin reports LIN's and HQ Enhanced's delay.
 //!
 // spec: plugins/lemon-parametric-eq-2.md, plugins/fruity-parametric-eq-2.md, plugins/parametric-eq-2.md,
@@ -150,7 +150,7 @@ impl LemonEq {
 
 impl Plugin for LemonEq {
     const NAME: &'static str = "Lemon Parametric EQ";
-    const VENDOR: &'static str = "Lemon Studio";
+    const VENDOR: &'static str = "Haze";
     const URL: &'static str = "";
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
@@ -223,18 +223,18 @@ impl Plugin for LemonEq {
 // plugins by them (spec: plugins/plugin-formats.md, identity).
 impl ClapPlugin for LemonEq {
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-parametric-eq";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("Lemon Studio's 7-band parametric EQ");
+    const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's 7-band parametric EQ");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Equalizer, ClapFeature::Stereo];
 }
 
 impl Vst3Plugin for LemonEq {
-    const VST3_CLASS_ID: [u8; 16] = *b"LemonStudioParEQ";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeParEQ";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Eq];
 }
 
-// Built as a plugin module: the C entry points hosts look for. Linked into Lemon Studio (`linked` feature): only the
+// Built as a plugin module: the C entry points hosts look for. Linked into Haze (`linked` feature): only the
 // symbol-free table, so several Lemon plugins fit in one program (spec: plugins/plugin-formats.md).
 #[cfg(not(feature = "linked"))]
 nih_export_clap!(LemonEq);

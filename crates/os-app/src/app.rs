@@ -54,10 +54,10 @@ pub enum Win {
     PianoDlg,
     /// The event editor (spec: ui/event-editor.md).
     Events,
-    /// A container's window: its effects with their wet and dry knobs (Lemon Studio's design: spec
+    /// A container's window: its effects with their wet and dry knobs (Haze's design: spec
     /// plugins/patcher/README.md §4.3).
     Container,
-    /// The plugin palette: the searchable list of the installed plugins a pick adds from (Lemon Studio's design: spec
+    /// The plugin palette: the searchable list of the installed plugins a pick adds from (Haze's design: spec
     /// ui/plugin-menu.md §6).
     PluginPalette,
     /// A docked hosted-plugin window (a native child window; rack row), stacked with the drawn windows.
@@ -680,7 +680,7 @@ struct Screen {
     dirty: bool,
 }
 
-/// What a detached window's drawn frame asks of its native window (Lemon Studio's design, spec: ui/mixer.md §6.2).
+/// What a detached window's drawn frame asks of its native window (Haze's design, spec: ui/mixer.md §6.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Native {
     /// The title bar was pressed: the window system moves the window.
@@ -1017,7 +1017,7 @@ pub enum Drag {
     TimeSel { t0: u32 },
     /// Painting the event panel (note property or channel control points).
     Velocity { last_x: f32, last_y: f32 },
-    /// Right-drag in a channel lane deletes its points (a Lemon Studio choice, spec §7b).
+    /// Right-drag in a channel lane deletes its points (a Haze choice, spec §7b).
     ControlErase { last_x: f32 },
     Knob { id: crate::knobs::KnobId, y0: f32, v0: f32 },
     /// Left button held on the piano keyboard: each key entered is auditioned (§8).
@@ -1176,7 +1176,7 @@ pub struct State {
     /// Settings window (OPTIONS > ... settings, F10 / F11).
     pub settings: views::settings::SettingsUi,
     /// The `.flstheme` that colours the Classic design, as its file holds it; `None`: none (the stock Dark look, or a
-    /// Lemon Studio `theme.txt`). Theme ▸ Options rewrite it (spec: ui/settings-choices.md "Light mode and clip note
+    /// Haze `theme.txt`). Theme ▸ Options rewrite it (spec: ui/settings-choices.md "Light mode and clip note
     /// colours").
     pub fl_text: Option<String>,
     /// The theme as it was chosen (a Themes tile, Load theme..., the one kept from the last session), before Theme ▸
@@ -1273,7 +1273,7 @@ pub struct State {
     /// The working time's clock and the Song info box (Settings > Info, `project_info`).
     pub credits: crate::project_info::Credits,
     /// Windows shown in a native window of their own (Options ▸ Detached; spec: ui/mixer.md §6.2, ui/channel-rack.md
-    /// §17; Lemon Studio's design), each with that window's size in logical px. Being in `z` still says whether one is
+    /// §17; Haze's design), each with that window's size in logical px. Being in `z` still says whether one is
     /// shown; detached, it is drawn there at (0, 0) and the main window leaves it out (`App::on_surface`).
     pub detached: Vec<(Win, (f32, f32))>,
     /// The detached windows' native frames as the window system places them (outer x, y, inner w, h: points on macOS,
@@ -1874,10 +1874,10 @@ impl App {
             let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
             let saved = if v.trim().is_empty() { "an older version".to_string() } else { format!("version {}", v.trim()) };
             let rest = format!(
-                ".\n\nIt was saved by {saved}, in an older file layout that Lemon Studio could not convert.\n\nOpen the project in \
+                ".\n\nIt was saved by {saved}, in an older file layout that Haze could not convert.\n\nOpen the project in \
                  version 24.2 or later, save it again, then open the new copy here."
             );
-            self.tell(crate::dialog::Kind::Info, "Project not supported", crate::dialog::spans(&["Lemon Studio cannot open ", &name, &rest]));
+            self.tell(crate::dialog::Kind::Info, "Project not supported", crate::dialog::spans(&["Haze cannot open ", &name, &rest]));
         }
         match result {
             Ok((file, project)) => {
@@ -1934,7 +1934,7 @@ impl App {
         }
     }
 
-    /// Save as: for a project never saved, Lemon Studio's Save as form while Ask for data folder says so (spec:
+    /// Save as: for a project never saved, Haze's Save as form while Ask for data folder says so (spec:
     /// ui/data-folder.md §7, `crate::save_form`), else the file dialog.
     fn save_dialog(&mut self, next: Option<crate::dialog::Next>) {
         if self.state.session.path.is_none() && crate::save_form::asks_on_save() {
@@ -1950,7 +1950,7 @@ impl App {
         let path = self.state.session.path.clone();
         let name = path.as_deref().map(as_lemon).and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_else(|| format!("Untitled.{EXT}"));
         let dlg = FileDlg::new(Mode::Save, "Save project as", "project", crate::dialog::Then::SaveProject(next))
-            .filter("Lemon Studio project", &[EXT])
+            .filter("Haze project", &[EXT])
             .start(path.as_deref().and_then(|p| p.parent()))
             .name(&name);
         self.file_dialog(dlg);
@@ -2052,7 +2052,7 @@ impl App {
         let s = &mut self.state;
         // The playlist's track height, zoom and scroll (event 242, spec: flp/events/playlist.md).
         crate::playlist::store_view(s);
-        // Lemon Studio's own state goes into `LMex` (a .lemon target only, `lemon_or_flp`); the time spent on the
+        // Haze's own state goes into `LMex` (a .lemon target only, `lemon_or_flp`); the time spent on the
         // project and its data folder go into the copy written.
         let extra = crate::lemon_state_ui::events(s, &s.session.plugins);
         let work = crate::project_info_ui::saved_work_time(s);
@@ -2488,7 +2488,7 @@ impl App {
     fn open_dialog(&mut self) {
         let start = self.state.session.path.as_ref().and_then(|p| p.parent().map(std::path::Path::to_path_buf));
         let dlg = crate::filedlg::FileDlg::new(crate::filedlg::Mode::Open, "Open project", "project", crate::dialog::Then::OpenProject)
-            .filter("Lemon Studio project", &["lemon", "flp", "zip"])
+            .filter("Haze project", &["lemon", "flp", "zip"])
             .start(start.as_deref());
         self.file_dialog(dlg);
     }
@@ -4303,7 +4303,7 @@ impl App {
         }
     }
 
-    /// Options ▸ Detached on window `w` (the Mixer, the Channel rack; spec: ui/mixer.md §6.2, Lemon Studio's design):
+    /// Options ▸ Detached on window `w` (the Mixer, the Channel rack; spec: ui/mixer.md §6.2, Haze's design):
     /// `on` shows it in a native window of its own, at the size it has in the main window, and brings it to the front;
     /// off puts it back in the main window where it was. A maximized or collapsed window detaches floating.
     pub fn set_detached(&mut self, w: Win, on: bool) {
@@ -5023,7 +5023,7 @@ impl App {
         true
     }
 
-    /// Load a theme: a `.flstheme` (spec ui/flstheme.md) or a Lemon Studio `theme.txt`. A `.flstheme` is also
+    /// Load a theme: a `.flstheme` (spec ui/flstheme.md) or a Haze `theme.txt`. A `.flstheme` is also
     /// remembered as `current.flstheme` in the user folder so the next start uses it.
     pub fn load_theme_file(&mut self, path: &std::path::Path) {
         self.load_theme_file_ex(path, true)
@@ -5133,7 +5133,7 @@ impl App {
         let st = &mut self.state.settings;
         let themes: Vec<_> = st.themes.iter().map(|(_, t)| os_theme::FlTheme::parse(t)).collect();
         // With no theme file the skin shows its own colours: its own tile (the Lemon or Citrus theme, listed first in
-        // `Design::ALL` order); so does stock Dark without Lemon Studio's key.
+        // `Design::ALL` order); so does stock Dark without Haze's key.
         let own = Design::ALL.iter().position(|d| *d == design).unwrap_or(0);
         st.preset = match (&chosen, &applied) {
             (None, None) if design == Design::Lemon || self.theme.colors == os_theme::Palette::default() => own,
@@ -9820,7 +9820,7 @@ impl App {
                     self.state.message = Some(m);
                 }
             }
-            // spec: ui/piano-tools.md §4 "Lemon Studio"
+            // spec: ui/piano-tools.md §4 "Haze"
             MenuCmd::Chords => {
                 let at = self.mouse;
                 crate::playlist::start_edit(&mut self.state, crate::playlist::EditTarget::Chords, at);
@@ -10039,7 +10039,7 @@ impl App {
         let _ = std::fs::create_dir_all(&dir);
         let start = self.state.bar.user_current().map_or_else(|| "My toolbar".to_string(), |p| p.name.clone());
         let dlg = FileDlg::new(Mode::Save, "Save toolbar preset as", "toolbar preset", crate::dialog::Then::SaveToolbarPreset)
-            .filter("Lemon Studio toolbar preset", &[EXT])
+            .filter("Haze toolbar preset", &[EXT])
             .start(Some(&dir))
             .name(&format!("{start}.{EXT}"));
         self.file_dialog(dlg);
@@ -10245,7 +10245,7 @@ fn save_monitor_cfg(cfg: &crate::monitor::Settings) -> Result<PathBuf, String> {
     Ok(p)
 }
 
-/// Read a `.flstheme` (spec ui/flstheme.md) or a Lemon Studio theme text file.
+/// Read a `.flstheme` (spec ui/flstheme.md) or a Haze theme text file.
 pub fn theme_from_file(path: &std::path::Path) -> Result<Theme, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     let text = String::from_utf8_lossy(&bytes);
@@ -10265,8 +10265,8 @@ fn load_theme() -> Theme {
     t
 }
 
-/// The settings folder from before the rename to Lemon Studio (`OpenStudio`, e.g. `%APPDATA%/OpenStudio`) moves to the
-/// user folder (`os_paths::user_dir`, e.g. `%APPDATA%/Lemon Studio`) once, at start, so dropped browser folders, presets,
+/// The settings folder from before the rename to Haze (`OpenStudio`, e.g. `%APPDATA%/OpenStudio`) moves to the
+/// user folder (`os_paths::user_dir`, e.g. `%APPDATA%/Haze`) once, at start, so dropped browser folders, presets,
 /// the design and the theme carry over (spec: ui/lemon-design.md §12).
 pub fn move_old_settings() {
     if cfg!(test) {
@@ -10300,7 +10300,7 @@ fn save_design(d: Design) {
 }
 
 /// The theme of skin `d` (`saved` = coloured by the saved theme files, else the skin's own colours): Lemon takes the
-/// saved `current.flstheme`; Citrus `theme.txt` (Lemon Studio's token file, Citrus only), else `current.flstheme`.
+/// saved `current.flstheme`; Citrus `theme.txt` (Haze's token file, Citrus only), else `current.flstheme`.
 pub fn design_theme(d: Design, saved: bool) -> Theme {
     match d {
         Design::Lemon => skin_theme(Design::Lemon, "Lemon", saved.then(saved_fl_text).flatten().as_deref()),
@@ -10495,7 +10495,7 @@ mod tests {
 
     /// A Lemon plugin's state changed in its own window (host link `Edited`, Press's curves and knobs): the project
     /// counts as changed and one step, "Plugin edit", puts back the state the window knew before; an edit that changed
-    /// nothing makes none. Lemon Studio's choice.
+    /// nothing makes none. Haze's choice.
     #[cfg(all(plugin_windows, not(windows)))]
     #[test]
     fn window_edits_of_a_plugins_state_are_steps() {
@@ -14428,12 +14428,12 @@ mod tests {
         }
         let r = hit_rect(&app, &Action::Settings(SAct::Tab(MIDI)));
         click(&mut app, &mut c, r);
-        // The MIDI page works (spec: ui/midi-settings.md §1): its checks toggle; what Lemon Studio has no use for is
+        // The MIDI page works (spec: ui/midi-settings.md §1): its checks toggle; what Haze has no use for is
         // greyed with its reason.
         let r = hit_rect(&app, &Action::Settings(SAct::Check("Soft takeover")));
         click(&mut app, &mut c, r);
         assert_eq!(app.state.message.as_deref(), Some("Soft takeover: on"));
-        assert!(app.hits.iter().any(|h| h.action == Action::Settings(SAct::Body) && h.hint == "Lemon Studio has no MIDI scripts"));
+        assert!(app.hits.iter().any(|h| h.action == Action::Settings(SAct::Body) && h.hint == "Haze has no MIDI scripts"));
         assert!(app.hits.iter().any(|h| h.action == Action::Settings(SAct::Number("Performance mode MIDI channel"))));
         let r = hit_rect(&app, &Action::Settings(SAct::Tab(PROJECT)));
         click(&mut app, &mut c, r);
@@ -14546,7 +14546,7 @@ mod tests {
         use crate::keys::NamedKey;
         let Ok(mut c) = Canvas::new(1280, 800, 1.0) else { return };
         fake::live(true);
-        // Saving a project never saved goes to the file dialog without Lemon Studio's Save as form (`crate::save_form`).
+        // Saving a project never saved goes to the file dialog without Haze's Save as form (`crate::save_form`).
         crate::prefs::set_choice(&crate::prefs::ASK_DATA_FOLDER, crate::save_form::DONT_ASK);
         let dir = std::env::temp_dir().join(format!("os_dialog_unsaved_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -14725,7 +14725,7 @@ mod tests {
                 (Kind::Question, "Confirm", spans(&["Save the changes to ", "Demo.flp", " before closing?"]), &[Answer::Yes, Answer::No, Answer::Cancel][..], "question"),
                 (Kind::Warning, "Confirm save as", spans(&["", "Demo.flp", " already exists.\nDo you want to replace it?"]), &[Answer::Yes, Answer::No][..], "warning"),
                 (Kind::Error, "Error", spans(&["The file doesn't exist or has been moved."]), &[Answer::Ok][..], "error"),
-                (Kind::Info, "Project not supported", spans(&["Lemon Studio cannot open ", "Old.flp", ".\n\nIt was saved by version 12.3, in an older file layout that Lemon Studio could not convert."]), &[Answer::Ok][..], "info"),
+                (Kind::Info, "Project not supported", spans(&["Haze cannot open ", "Old.flp", ".\n\nIt was saved by version 12.3, in an older file layout that Haze could not convert."]), &[Answer::Ok][..], "info"),
             ] {
                 let mut m = Msg::new(kind, title, text, buttons, Then::Nothing);
                 // As in the app, the replace question starts on No.
@@ -15941,7 +15941,7 @@ mod tests {
         assert!(wrong.is_empty(), "{} of {} frames: {:?}", wrong.len(), left.len(), &wrong[..wrong.len().min(8)]);
     }
 
-    /// Lemon Sampler's Keep on disk (spec: plugins/lemon-sampler.md "Keep on disk (Lemon Studio)"): an export, high
+    /// Lemon Sampler's Keep on disk (spec: plugins/lemon-sampler.md "Keep on disk (Haze)"): an export, high
     /// quality off (the instances stay in realtime mode), of an audio clip playing from disk and a copy trimmed to start
     /// half way into the file is the export with the sample in memory, to the bit, and no decoded copy of the file is
     /// held while it plays from disk (the host's engine keeps only its length).
@@ -16448,7 +16448,7 @@ mod tests {
         assert_eq!(std::fs::read(&flp).unwrap(), before, "the FLP is still not written");
         let file = os_flp::FlpFile::parse(&std::fs::read(&lemon).unwrap()).unwrap();
         assert_eq!(os_flp::lemon::version(&file), Some(os_flp::lemon::VERSION));
-        assert_eq!(os_flp::lemon::saved_by_text(&file), Some(format!("Lemon Studio {}", crate::version::VERSION)));
+        assert_eq!(os_flp::lemon::saved_by_text(&file), Some(format!("Haze {}", crate::version::VERSION)));
         // Save again: in place, no dialog.
         app.state.set_tempo(125.0);
         app.act(Action::MenuItem(0, views::menus::FILE_SAVE));
@@ -16578,7 +16578,7 @@ mod tests {
         assert_eq!(at(n.key + 4), n.position, "its mate stayed");
     }
 
-    /// With Enable groups off, a grouped note moves and deletes alone; the groups are kept (Lemon Studio's choice, as
+    /// With Enable groups off, a grouped note moves and deletes alone; the groups are kept (Haze's choice, as
     /// the playlist: FL not measured).
     #[test]
     fn with_groups_off_a_grouped_note_acts_alone() {
@@ -25437,7 +25437,7 @@ mod tests {
     }
 }
 
-/// Options ▸ Detached (Lemon Studio's design, spec: ui/mixer.md §6.2, ui/channel-rack.md §17): the window bookkeeping,
+/// Options ▸ Detached (Haze's design, spec: ui/mixer.md §6.2, ui/channel-rack.md §17): the window bookkeeping,
 /// the menu entries, the paints and the input routed by surface. The native windows themselves are the shell's
 /// (`detached_win`).
 #[cfg(test)]

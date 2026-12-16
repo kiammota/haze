@@ -1326,7 +1326,7 @@ pub fn highlight_spans(s: &State) -> Vec<(u32, u16)> {
 }
 
 /// The scale's keys from each tick on, as [`highlight_spans`] whether Note grid highlights are on or not: what Snap
-/// to scale snaps to (spec: ui/piano-scale-snap.md). Before the first key marker the setting shades (Lemon Studio's
+/// to scale snaps to (spec: ui/piano-scale-snap.md). Before the first key marker the setting shades (Haze's
 /// choice: FL was not measured with a key marker after tick 0 alone).
 pub fn scale_spans(s: &State) -> Vec<(u32, u16)> {
     let pat = s.session.project.pattern(s.pattern());
@@ -1345,7 +1345,7 @@ pub fn scale_spans(s: &State) -> Vec<(u32, u16)> {
 }
 
 /// Automatic's light rows for `notes` (spec: ui/piano-scale-highlighting.md §2): every row for none, else the scale
-/// `os_model::detect_scale` finds (Lemon Studio's rule).
+/// `os_model::detect_scale` finds (Haze's rule).
 pub fn automatic(notes: &[Note]) -> u16 {
     let used = notes.iter().fold(0u16, |m, n| m | 1 << (n.key % 12));
     let first = notes.iter().min_by_key(|n| (n.position, n.key)).map_or(0, |n| (n.key % 12) as u8);

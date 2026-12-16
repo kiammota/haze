@@ -757,7 +757,7 @@ pub enum EditTarget {
     MixerName(u16),
     SlotName(u16, u8),
     /// The name of member `.2` (its id) of the container at place (`.0`, `.1`): a track and slot, or a rack row and
-    /// `container::CHANNEL` (Lemon Studio's design, `crate::container_ui::rename`).
+    /// `container::CHANNEL` (Haze's design, `crate::container_ui::rename`).
     MemberName(u16, u8, u32),
     /// The mixer track menu's Insert multiple...: how many tracks to insert in front of this one.
     MixerInsert(u16),
@@ -809,10 +809,10 @@ pub struct PlaylistState {
     /// Selected track (Ctrl+Up / Down, header click).
     pub track: u16,
     /// The ▸ menu's Quantize song jumps (§7a): a move of the song position while the song plays waits for the next
-    /// beat (1), bar (2), 2, 4 or 8 bars (3 to 5); 0 = Off. Kept for the session only (Lemon Studio's choice).
+    /// beat (1), bar (2), 2, 4 or 8 bars (3 to 5); 0 = Off. Kept for the session only (Haze's choice).
     pub jump_quantize: u8,
     /// Add key marker ▸ (§7a): the Root note radio (0 = C) and the scale last added (a place in `os_model::SCALES`,
-    /// −1 Default, −2 Black notes), which the list checks. Kept for the session only (Lemon Studio's choice).
+    /// −1 Default, −2 Black notes), which the list checks. Kept for the session only (Haze's choice).
     pub key_root: u8,
     pub key_scale: i32,
     /// Time selection (ticks).
@@ -1205,7 +1205,7 @@ pub fn snap_unit(s: &State, bar_w: f32) -> u32 {
 const CATCH_PX: f32 = 7.0;
 
 /// What Events and Markers catch in the playlist: its time markers (measured), or the starts and ends of the
-/// arrangement's clips (`skip`: clips being dragged; Lemon Studio's reading of the piano roll's rule); the one nearest
+/// arrangement's clips (`skip`: clips being dragged; Haze's reading of the piano roll's rule); the one nearest
 /// `tick` within 7 px.
 fn catch(s: &State, g: &PGeom, tick: f32, skip: &[usize]) -> Option<u32> {
     let targets: Vec<u32> = match s.playlist.snap {
@@ -2027,7 +2027,7 @@ fn add_kind_channel(s: &mut State, step: &'static str, kind: &str, name: String,
     s.session.project.channels.iter().position(|c| c.id.0 == id).unwrap_or(s.session.project.channels.len().saturating_sub(1))
 }
 
-/// ADD > Layer (spec: ui/add-clip-channels.md §4, Lemon Studio's design): a layer channel at the end of the rack named
+/// ADD > Layer (spec: ui/add-clip-channels.md §4, Haze's design): a layer channel at the end of the rack named
 /// "Layer" (made unique), on the master, at full volume so its children keep their levels; its children are the
 /// channels selected in the rack, in rack order (FL's Set children, done at once). It becomes the only selected
 /// channel. One undo step. Returns the rack row.
@@ -2146,7 +2146,7 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
                 PItem::new("Unmute", Cmd::Mute(false)).key("Shift+Alt+M"),
                 PItem::sep(),
                 PItem::new("Insert space", Cmd::InsertSpace).key("Ctrl+Ins"),
-                // FL's two entries; Lemon Studio's Insert space already slices, so both do the same (what FL's plain
+                // FL's two entries; Haze's Insert space already slices, so both do the same (what FL's plain
                 // Insert space does with a crossing clip is not measured: ui/playlist-chop.md §3).
                 PItem::new("Slice and insert space", Cmd::InsertSpace).key("Ctrl+Alt+Ins"),
                 PItem::new("Delete space", Cmd::DeleteSpace).key("Ctrl+Del"),
@@ -2214,7 +2214,7 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
     Popup { x, y, items, sub: None, scroll: [0; 2] }
 }
 
-/// The ▸ menu's Time markers submenu (§7a), in FL's order. FL's Ctrl+T for Add auto is not bound: in Lemon Studio
+/// The ▸ menu's Time markers submenu (§7a), in FL's order. FL's Ctrl+T for Add auto is not bound: in Haze
 /// Ctrl+T switches the typing keyboard. Add two... is greyed without a time selection, as in FL. Add one every and
 /// Add key marker open their lists as menus of their own (a submenu holds no submenus here).
 fn time_marker_items(s: &State) -> Vec<PItem> {
@@ -2338,10 +2338,10 @@ fn pick(app: &mut App, c: PickCmd, ch: u16) -> Option<String> {
     None
 }
 
-/// Edit sample... of a picker item (Lemon Studio's design; the original opens its audio editor): rack row `row`'s
+/// Edit sample... of a picker item (Haze's design; the original opens its audio editor): rack row `row`'s
 /// sample goes into Tesla on the master track, its first Tesla when that holds no sample, else a new one in the first
 /// free slot, as Open capture in audio editor puts the retro audio capture there (spec: plugins/tesla/README.md
-/// "Recording into Tesla from Lemon Studio"). Tesla keeps the file's path; the channel keeps its sample as it was.
+/// "Recording into Tesla from Haze"). Tesla keeps the file's path; the channel keeps its sample as it was.
 fn edit_sample(app: &mut App, row: usize) -> Option<String> {
     let path = app.state.session.project.channels.get(row)?.sample_path.clone().filter(|p| !p.is_empty())?;
     let file = std::path::PathBuf::from(crate::plugins::resolve_sample(&app.state.session.settings, &path));
@@ -2365,7 +2365,7 @@ fn edit_sample(app: &mut App, row: usize) -> Option<String> {
     }
 }
 
-/// "Edit automation clip..." of a parameter menu (spec: plugins/plugin-parameters.md §5.2, a Lemon Studio choice): the
+/// "Edit automation clip..." of a parameter menu (spec: plugins/plugin-parameters.md §5.2, a Haze choice): the
 /// playlist comes to the front with automation clip channel `ch` as the current clip source, its clips in the shown
 /// arrangement selected, and the first of them in view (its start at the left edge, its track at the top). Whether the
 /// arrangement has one.
@@ -3558,7 +3558,7 @@ pub fn press_ruler(app: &mut App, grid: Rect, right: bool) {
         s.playlist.last_ruler = None;
         app.drag = Some(Drag::Pl(PlDrag::TimeSel { t0: t }));
     } else {
-        // A double click clears the time selection (a Lemon Studio choice, besides FL's right click).
+        // A double click clears the time selection (a Haze choice, besides FL's right click).
         let now = crate::anim::now();
         let double = s.playlist.last_ruler.is_some_and(|t| now.duration_since(t).as_millis() < 450);
         s.playlist.last_ruler = (!double).then_some(now);
@@ -4901,7 +4901,7 @@ pub(crate) fn render_job(s: &State, dir: &Path, name: &str, ticks: u32, ring: bo
 }
 
 pub(crate) fn render_dir(s: &State) -> PathBuf {
-    s.session.path.as_ref().and_then(|p| p.parent()).map(|d| d.join("Rendered")).unwrap_or_else(|| std::env::temp_dir().join("Lemon Studio").join("Rendered"))
+    s.session.path.as_ref().and_then(|p| p.parent()).map(|d| d.join("Rendered")).unwrap_or_else(|| std::env::temp_dir().join("Haze").join("Rendered"))
 }
 
 /// Tools > Export all playlist tracks (§10, OS): every track with unmuted clips on a playing track is rendered alone,
@@ -5034,7 +5034,7 @@ pub fn consolidate(app: &mut App) -> String {
 /// The first free `Consolidated N.wav` in `dir`, created empty for the render to write into. A clip may still play
 /// any earlier render, so the number is never taken from a count of the folder (a deleted render leaves a gap that
 /// count lands on); the file is created only if it is not there, which also keeps two renders into the same folder at
-/// once (two projects, two Lemon Studios) apart.
+/// once (two projects, two Hazes) apart.
 fn claim_consolidated(dir: &Path) -> std::io::Result<PathBuf> {
     let mut n = 1u32;
     loop {
@@ -5269,7 +5269,7 @@ pub fn rescale(s: &mut State, from: u16, to: u16) {
 /// window (`row` an `fx_key`) has no Piano roll and no Channel column, as in the original.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn plugin_window_menu(row: usize, detached: bool, x: f32, y: f32) -> Popup {
-    // A container's effect has a slot effect's entries (Lemon Studio's design: spec plugins/patcher/README.md §4.3).
+    // A container's effect has a slot effect's entries (Haze's design: spec plugins/patcher/README.md §4.3).
     let slot = crate::plugins::fx_of(row).is_some() || row >= crate::plugins::MEMBER_KEY;
     let mut items = vec![
         PItem::not_yet("Piano roll"),
@@ -5351,7 +5351,7 @@ pub fn flip_plugin_cpu(s: &mut State, key: usize, smart: bool) {
 }
 
 /// Enables the window menu's entries that act on the window's channel or slot (`key`, a rack row or a `fx_key`; spec:
-/// ui/plugin-window.md "Lemon Studio: the channel and slot entries"). A channel's window: Piano roll, Delete...,
+/// ui/plugin-window.md "Haze: the channel and slot entries"). A channel's window: Piano roll, Delete...,
 /// Rename, color and icon..., Change color... and Random color are the rack's channel menu entries of those names
 /// (ui/channel-rack.md §18), the boxes opening at the mouse as the picker's do. An effect slot's window: Replace ▸,
 /// Delete... and Rename, color and icon... are the mixer slot menu's (ui/mixer.md §7.2), on that slot whichever track
@@ -5374,7 +5374,7 @@ pub fn fill_plugin_window_menu(s: &State, key: usize, menu: &mut Popup) {
     }
     // A container's effect: Replace ▸ puts another effect in its place (an instrument, another instrument), Delete...
     // removes it from the container. Its own name, colour, icon and CPU switches are a slot's entries on the member
-    // (Lemon Studio's design, spec: plugins/patcher/README.md §4.5), each one undo step, saved with the container.
+    // (Haze's design, spec: plugins/patcher/README.md §4.5), each one undo step, saved with the container.
     if let Some(&(t, k, id)) = s.session.plugin_members.get(&key) {
         let Some(list) = crate::edit::container::members(&s.session, t, k) else { return };
         let Some(i) = list.iter().position(|m| m.id == id) else { return };
@@ -5900,7 +5900,7 @@ mod tests {
         assert_eq!(source_name(&app.state.session, ClipSource::Channel(ch)), "Vocals");
     }
 
-    /// TOOLS ▸ Lock / Unlock all tracks (Lemon Studio's design): a track whose clips share one source is locked to it
+    /// TOOLS ▸ Lock / Unlock all tracks (Haze's design): a track whose clips share one source is locked to it
     /// and Draw places that source there whatever is current; a track of mixed sources stays free; each is one undo
     /// step, and one that changes nothing makes none.
     #[test]
@@ -5957,7 +5957,7 @@ mod tests {
         assert_eq!(it(&app).mark, Mark::Check(true), "one undo step");
     }
 
-    /// Edit sample... (Lemon Studio's design): greyed without a sample; with one, the sample goes into Tesla on the
+    /// Edit sample... (Haze's design): greyed without a sample; with one, the sample goes into Tesla on the
     /// master track.
     #[test]
     fn picker_edit_sample_opens_tesla() {
@@ -6069,7 +6069,7 @@ mod tests {
         assert!(crate::edit::mixer::track(&app.state.session, t).unwrap().slots[usize::from(k)].is_some(), "one undo step");
     }
 
-    /// Change icon... (Lemon Studio's design, ui/plugin-window.md "Change icon"): the picker's and the window menu's
+    /// Change icon... (Haze's design, ui/plugin-window.md "Change icon"): the picker's and the window menu's
     /// submenu set the channel's icon, ticked there; the picker item and the clips draw it, it follows the channel when
     /// rows move, None clears it.
     #[test]

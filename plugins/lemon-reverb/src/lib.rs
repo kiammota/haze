@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Reverb: Lemon Studio's plate reverb (a recreation of FL's Fruity Reeverb 2) as a VST3 / CLAP plugin
+//! Lemon Reverb: Haze's plate reverb (a recreation of FL's Fruity Reeverb 2) as a VST3 / CLAP plugin
 //! (nih-plug). The sound is `os_engine::effects::reverb`.
 //!
 // spec: plugins/lemon-reverb.md, plugins/fruity-reeverb-2.md, plugins/plugin-formats.md
@@ -77,7 +77,7 @@ impl LemonReverb {
 
 impl Plugin for LemonReverb {
     const NAME: &'static str = "Lemon Reverb";
-    const VENDOR: &'static str = "Lemon Studio";
+    const VENDOR: &'static str = "Haze";
     const URL: &'static str = "";
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
@@ -129,18 +129,18 @@ impl Plugin for LemonReverb {
 
 impl ClapPlugin for LemonReverb {
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-reverb";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("Lemon Studio's plate reverb");
+    const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's plate reverb");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Reverb, ClapFeature::Stereo];
 }
 
 impl Vst3Plugin for LemonReverb {
-    const VST3_CLASS_ID: [u8; 16] = *b"LemonStudioRevrb";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeRevrb";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Reverb];
 }
 
-// Built as a plugin module: the C entry points hosts look for. Linked into Lemon Studio (`linked` feature): only the
+// Built as a plugin module: the C entry points hosts look for. Linked into Haze (`linked` feature): only the
 // symbol-free table, so several Lemon plugins fit in one program (spec: plugins/plugin-formats.md).
 #[cfg(not(feature = "linked"))]
 nih_export_clap!(LemonReverb);

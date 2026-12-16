@@ -30,7 +30,7 @@ static DESC: Shared<clap_plugin_descriptor> = Shared(clap_plugin_descriptor {
     clap_version: CLAP_VERSION,
     id: ID.as_ptr(),
     name: c"Multi Test".as_ptr(),
-    vendor: c"Lemon Studio".as_ptr(),
+    vendor: c"Haze".as_ptr(),
     url: c"".as_ptr(),
     manual_url: c"".as_ptr(),
     support_url: c"".as_ptr(),

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Studio's soft clipper (a recreation of FL's Fruity Soft Clipper mixer effect), configured from its saved state.
+//! Haze's soft clipper (a recreation of FL's Fruity Soft Clipper mixer effect), configured from its saved state.
 //!
 //! No memory: each sample above the threshold is bent onto an exponential curve that leaves the threshold with slope
 //! 1 and approaches full scale; samples below it pass unchanged. A post gain follows.

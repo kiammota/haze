@@ -243,7 +243,7 @@ pub fn ts_cents(v: f32) -> f64 {
     (f64::from(v.clamp(0.0, 1.0)) * 2400.0 - 1200.0).round()
 }
 
-/// TIME knob: the longest time in bars (a Lemon Studio limit).
+/// TIME knob: the longest time in bars (a Haze limit).
 pub const TIME_BARS: f64 = 1024.0;
 
 /// TIME knob: pixels of drag over its whole range. The first 16 px are one step (a quarter beat) each, then one bar per
@@ -597,7 +597,7 @@ impl Default for SamplerParams {
             fx_reverb: knob("Reverb amount", 0.0),
             fx_sdelay: FloatParam::new("Stereo delay", 0.0, FloatRange::Linear { min: -1.0, max: 1.0 }).with_value_to_string(side_text()),
             fx_pogo: bi_knob("Pogo effect", 0.0),
-            // (Lemon Studio) On for a new channel: what most project files store.
+            // (Haze) On for a new channel: what most project files store.
             fx_loop_follows: BoolParam::new("Loop points follow a reversal", true).hide(),
             env_pan: EnvParams::new("Panning", 0),
             env_vol: EnvParams::new("Volume", -101),
@@ -634,7 +634,7 @@ impl SamplerParams {
 
 /// A precomputed setting's knob position and the value a project file stores for it (spec:
 /// audio/precomputed-effects.md "Settings"): stored = base + Round(knob * span), limited to 0..=max; a stored value
-/// puts the knob at (stored - base) / span, limited to the knob's range lo..1. **(Lemon Studio)** The spans are the
+/// puts the knob at (stored - base) / span, limited to the knob's range lo..1. **(Haze)** The spans are the
 /// knobs' ranges from the sample page's measured laws (plugins/lemon-sampler.md §5.4, §5.5) brought to the stored units.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Unit {
@@ -839,7 +839,7 @@ pub fn fx_from_knobs(k: &FxKnobs, file: Option<&SampleFx>) -> SampleFx {
 pub struct FxKey {
     /// The settings in the file's units.
     pub fx: SampleFx,
-    /// **(Lemon Studio)** The loop knobs' own loop (fractions of the sample after start, length and stretching), when
+    /// **(Haze)** The loop knobs' own loop (fractions of the sample after start, length and stretching), when
     /// they are off their defaults: it takes the place of the file's loop.
     pub knob_loop: Option<(f32, f32)>,
     /// The output rate (Hz): files below 8000 Hz are converted to it, and it enters `rs`.
@@ -850,7 +850,7 @@ pub struct FxKey {
     pub ratio: f32,
     pub time: f32,
     pub shift: f32,
-    /// **(Lemon Studio)** The played sample is also kept reversed ("Keep a reversed copy").
+    /// **(Haze)** The played sample is also kept reversed ("Keep a reversed copy").
     pub reversed: bool,
 }
 
@@ -870,7 +870,7 @@ impl FxKey {
     }
 }
 
-/// **(Lemon Studio)** What else decides how the played sample is held: nothing while Keep on disk is off (the default
+/// **(Haze)** What else decides how the played sample is held: nothing while Keep on disk is off (the default
 /// key); with it on, whether a realtime stretch method plays it (from memory), and START OFFSET and Use loop points,
 /// whose frames are held in memory when it plays from disk (spec: plugins/lemon-sampler.md "Keep on disk (Lemon
 /// Studio)").

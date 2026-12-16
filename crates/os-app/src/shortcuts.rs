@@ -41,7 +41,7 @@ pub const MIDI_WHEN_NECESSARY: Combo =
 pub const MIDI_EVERY_TIME: Combo =
     Combo { key: "midi_import_window_every_time", label: "Show every time", choices: MIDI_MODS, default: 1 };
 pub const MIDI_NEVER: Combo = Combo { key: "midi_import_window_never", label: "Don't show", choices: MIDI_MODS, default: 2 };
-/// Double-click on audio clips: the clip's properties. Lemon Studio has no clip properties window yet, so a
+/// Double-click on audio clips: the clip's properties. Haze has no clip properties window yet, so a
 /// double-click with this row's modifier does nothing.
 pub const CLIP_PROPERTIES: Combo =
     Combo { key: "audio_clip_double_click_properties", label: "Show clip properties", choices: CLIP_MODS, default: 2 };

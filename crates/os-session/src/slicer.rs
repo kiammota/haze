@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Slicer in Lemon Studio: compiled in like Citrus, it plays every Fruity Slicer channel of a project (started
+//! Lemon Slicer in Haze: compiled in like Citrus, it plays every Fruity Slicer channel of a project (started
 //! from the state the file holds, its loop opened from the stored path) and every one added from the picker; saving
 //! writes the state it plays back into the channel, so the file keeps its own plugin with its loop and slices. The
 //! dump to the piano roll arrives through the host link (`Notes`) and replaces the channel's notes in the current

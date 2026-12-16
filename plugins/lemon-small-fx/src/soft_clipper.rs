@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Soft Clipper: Lemon Studio's soft clipper (a recreation of FL's Fruity Soft Clipper) as a plugin. The sound is
+//! Lemon Soft Clipper: Haze's soft clipper (a recreation of FL's Fruity Soft Clipper) as a plugin. The sound is
 //! `os_engine::effects::soft_clipper`; the editor has the two knobs on one card and the transfer curve in a well.
 //!
 // spec: plugins/lemon-soft-clipper.md, plugins/fruity-soft-clipper.md
@@ -36,7 +36,7 @@ const CONTROLS: [Control; 2] = [
 pub const SPEC: &Spec = &Spec {
     name: "Lemon Soft Clipper",
     word: "SOFT CLIPPER",
-    about: "Lemon Studio's soft clipper",
+    about: "Haze's soft clipper",
     settings: &SETTINGS,
     version: None,
     any_version: false,
@@ -57,7 +57,7 @@ pub const SPEC: &Spec = &Spec {
     rings: false,
 };
 
-/// Value texts (spec §3, Lemon Studio's choice): both as dB, the threshold of its level and the post gain of its gain.
+/// Value texts (spec §3, Haze's choice): both as dB, the threshold of its level and the post gain of its gain.
 fn text(k: usize, v: i32) -> String {
     match k {
         dsp::THRESHOLD => db_text(dsp::threshold_level(v)),
@@ -104,9 +104,9 @@ pub struct SoftClipperKind;
 impl Kind for SoftClipperKind {
     const SPEC: &'static Spec = SPEC;
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-soft-clipper";
-    const CLAP_DESCRIPTION: &'static str = "Lemon Studio's soft clipper";
+    const CLAP_DESCRIPTION: &'static str = "Haze's soft clipper";
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Distortion, ClapFeature::Stereo];
-    const VST3_CLASS_ID: [u8; 16] = *b"LemonStudioClipr";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeClipr";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Distortion];
 }
 

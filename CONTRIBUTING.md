@@ -1,8 +1,8 @@
-# Contributing to LemonStudioFork
+# Contributing to Haze
 
 **Pull requests are completely welcome!**
 
-This project is an open-source fork of [ItsAlphaNeon/Lemon-Studio](https://github.com/ItsAlphaNeon/Lemon-Studio) (go give the upstream repo a star!). While upstream does not accept external code contributions during pre-alpha, this fork is open to community collaboration with a focus on:
+**Haze** is an open-source fork of [ItsAlphaNeon/Lemon-Studio](https://github.com/ItsAlphaNeon/Lemon-Studio) (go give the original repo a star!). While upstream does not accept external code contributions during pre-alpha, Haze is open to community collaboration with a focus on:
 
 - **Faithful DAW workflow reconstruction:** improving muscle-memory parity for step sequencing, piano roll editing, arranger clip manipulation, mixer routing, keyboard shortcuts, and `.flp` project compatibility.
 - **GUI restructuring:** cleaner layouts, better window/panel ergonomics, sharper visual hierarchy, and smoother high-DPI behavior.

@@ -272,7 +272,7 @@ impl Logic {
             Some(Target::Load) => "Load a loop".into(),
             Some(Target::Slicing) => format!("Slicing\t{} slices", st.slices.len()),
             Some(Target::Dump) => {
-                if self.hosted { "Dump to piano roll".into() } else { "Dump to piano roll\tin Lemon Studio".into() }
+                if self.hosted { "Dump to piano roll".into() } else { "Dump to piano roll\tin Haze".into() }
             }
             Some(Target::Well) => {
                 let i = self.view.mouse.map_or(0, |(x, _)| slice_at(&st, view::frame_at(x, self.frames())));
@@ -504,7 +504,7 @@ impl Logic {
             MenuReq::About => {
                 m.head("Lemon Slicer", Cmd::None);
                 m.add(MenuItem::item(&format!("Version {}", env!("CARGO_PKG_VERSION"))).enabled(false), Cmd::None);
-                m.add(MenuItem::item("Lemon Studio's recreation of Fruity Slicer").enabled(false), Cmd::None);
+                m.add(MenuItem::item("Haze's recreation of Fruity Slicer").enabled(false), Cmd::None);
             }
         }
         m

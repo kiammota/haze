@@ -129,7 +129,7 @@ pub fn edit_app<R>(app: &mut crate::app::App, name: &'static str, region: comman
     r
 }
 
-/// Lemon Studio set parameter `index` of plugin instance `key` from `before` to `to` (Type in value, the parameter
+/// Haze set parameter `index` of plugin instance `key` from `before` to `to` (Type in value, the parameter
 /// menu's Set... and Paste value): one step, "Plugin parameter", as a client's `set_param` makes, unless Undo knob
 /// tweaks is off or the value stays. The step comes from no change the release could judge: a plugin may take the
 /// value on its next idle.

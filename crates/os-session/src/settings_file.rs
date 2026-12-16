@@ -8,7 +8,7 @@
 //!
 //! The file is `key=value` lines. A key's value is its last line's; setting one replaces its first line (dropping any
 //! later one) or adds a line at the end; lines of keys this version does not know are written back as they were, so an
-//! older or newer Lemon Studio keeps what the other wrote. A missing or unreadable value is the reader's default. The
+//! older or newer Haze keeps what the other wrote. A missing or unreadable value is the reader's default. The
 //! file is read when its store is made (`SettingsStore::at`) and written whole whenever a value changes. A session has its
 //! store (`Session::settings`); tests keep theirs in memory and never read or write the user folder.
 //!
@@ -60,7 +60,7 @@ impl Store {
     }
 }
 
-/// The settings a session keeps: `settings.txt` of a folder (the user folder for Lemon Studio), or memory only (tests,
+/// The settings a session keeps: `settings.txt` of a folder (the user folder for Haze), or memory only (tests,
 /// a frontend that keeps none). Clones share one store.
 #[derive(Clone, Debug, Default)]
 pub struct SettingsStore {

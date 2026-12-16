@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Formula Controller: Lemon Studio's formula controller (a recreation of FL's Fruity Formula Controller) as a
+//! Lemon Formula Controller: Haze's formula controller (a recreation of FL's Fruity Formula Controller) as a
 //! VST3 / CLAP plugin. Once per tick of the song (1/96 beat) it works out its formula of the knobs a, b and c, the song
 //! position, the tempo and the clock, and puts out the result as one controller value; the sound passes through. The
 //! value leaves as MIDI on channel 0, a pitch bend with the CC 63 after it adding 7 finer bits (21 bits in all), as
-//! Lemon Peak Controller's do; Lemon Studio's links read it (`HostedEffect::control_fx`), other hosts can map it. A
+//! Lemon Peak Controller's do; Haze's links read it (`HostedEffect::control_fx`), other hosts can map it. A
 //! formula that does not compile puts out nothing.
 //!
 //! The formula is `os_engine::effects::formula_ctrl::Core`, which the engine also plays project slots with; the
@@ -90,7 +90,7 @@ impl LemonFormulaController {
 
 impl Plugin for LemonFormulaController {
     const NAME: &'static str = SPEC.name;
-    const VENDOR: &'static str = "Lemon Studio";
+    const VENDOR: &'static str = "Haze";
     const URL: &'static str = "";
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
@@ -160,18 +160,18 @@ impl Plugin for LemonFormulaController {
 
 impl ClapPlugin for LemonFormulaController {
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-formula-controller";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("Lemon Studio's formula controller");
+    const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's formula controller");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Utility, ClapFeature::Stereo];
 }
 
 impl Vst3Plugin for LemonFormulaController {
-    const VST3_CLASS_ID: [u8; 16] = *b"LemonStudioFormC";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeFormC";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Tools];
 }
 
-// Built as a plugin module: the C entry points hosts look for. Linked into Lemon Studio (`linked` feature): only the
+// Built as a plugin module: the C entry points hosts look for. Linked into Haze (`linked` feature): only the
 // symbol-free table, so several Lemon plugins fit in one program (spec: plugins/plugin-formats.md).
 #[cfg(not(feature = "linked"))]
 nih_export_clap!(LemonFormulaController);
@@ -189,6 +189,6 @@ mod tests {
         assert_eq!(p.core.s, os_engine::effects::formula_ctrl::Settings::default());
         assert_eq!(p.core.output(), Some(0.0), "no formula: 0");
         assert_eq!(<LemonFormulaController as Plugin>::NAME, "Lemon Formula Controller");
-        assert_ne!(<LemonFormulaController as Vst3Plugin>::VST3_CLASS_ID, *b"LemonStudioPeakC");
+        assert_ne!(<LemonFormulaController as Vst3Plugin>::VST3_CLASS_ID, *b"HazePeakC");
     }
 }

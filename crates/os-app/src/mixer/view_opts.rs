@@ -13,7 +13,7 @@ use crate::prefs::{Check, Combo};
 pub const NAMES_TOP: Check = Check { key: "mixer_names_top", label: "Names at top", default: false };
 /// Routing cables: the current track's cables into its sends are drawn (the default template shows them).
 pub const CABLES: Check = Check { key: "mixer_routing_cables", label: "Routing cables", default: true };
-/// Compact plugin list: the Extra wide layout's plugin lists leave out empty slots. Lemon Studio draws only the Wide
+/// Compact plugin list: the Extra wide layout's plugin lists leave out empty slots. Haze draws only the Wide
 /// layout, so this switch is kept for that layout and changes nothing drawn yet.
 pub const COMPACT: Check = Check { key: "mixer_compact_plugins", label: "Compact plugin list", default: false };
 /// Lines between tracks: a light line divides the strips.

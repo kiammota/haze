@@ -21,7 +21,7 @@ use crate::icons::{self, Icon};
 pub const STRIP_W: f32 = 44.0;
 
 /// An insert strip's pitch in mixer layout `layout` (an index into `mixer::LAYOUTS`; spec: ui/mixer.md §6.4), or
-/// `None` for a layout not drawn yet. Only Wide's 44 px was measured; the other widths are Lemon Studio's own choice
+/// `None` for a layout not drawn yet. Only Wide's 44 px was measured; the other widths are Haze's own choice
 /// (Wide 2 and Wide 3 progressively wider). A wider strip keeps Wide's controls, centred in the extra room.
 pub fn layout_strip_w(layout: u8) -> Option<f32> {
     match layout {
@@ -33,7 +33,7 @@ pub fn layout_strip_w(layout: u8) -> Option<f32> {
     }
 }
 
-/// Height (unscaled) of the name row under the meter in an "alt" layout (Lemon Studio's choice, not measured).
+/// Height (unscaled) of the name row under the meter in an "alt" layout (Haze's choice, not measured).
 pub const NAME_ROW: f32 = 18.0;
 
 /// Whether mixer layout `layout` puts the track names under the peak meters (the "alt" layouts, spec §6.4).
@@ -59,7 +59,7 @@ const MASTER_GAP: f32 = 9.0;
 
 /// Where the inserts' strips are (spec: ui/mixer.md §6.1 "Group, Layout and CPU entries"). Per part (docked left,
 /// middle, right) the tracks in track order, each with its x from the part's start and whether a separator's gap is
-/// before it; and each part's width. A separator on a part's first strip adds no gap (Lemon Studio's choice).
+/// before it; and each part's width. A separator on a part's first strip adds no gap (Haze's choice).
 pub struct Docks {
     pub parts: [Vec<(u16, f32, bool)>; 3],
     pub widths: [f32; 3],
@@ -469,7 +469,7 @@ fn shade(c: Color, k: f32) -> Color {
 /// columns are darker, the next ones a touch lighter; a 1 px dark cap sits on the top and the peak-hold line is a
 /// 1 px orange line. `ys` maps a level to y; `bottom` is the bar's foot.
 #[allow(clippy::too_many_arguments)]
-/// View ▸ Waveforms (Lemon Studio's design): the track's recent peaks, one pixel row each, newest at the bottom,
+/// View ▸ Waveforms (Haze's design): the track's recent peaks, one pixel row each, newest at the bottom,
 /// scrolling up; the left side's level grows leftwards from the middle, the right side's rightwards, in the meter's
 /// green (yellow above -6 dBFS, the clip colour above 0 dBFS).
 fn wave(ui: &mut Ui, s: &State, n: u16, r: Rect) {
@@ -662,11 +662,11 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f32, f: &Fra
         .map_or(if selected { ui.t.tx(0xaab2b7) } else if also { ui.t.tx(0xe4e8ea) } else { ui.t.s(0x7f868a) }, |c| {
             if also { c.mix(ui.t.tx(0xffffff), 0.5) } else { c.mix(ui.t.s(0x7f868a), 0.4) }
         });
-    // Change icon... (Lemon Studio's design): the icon at the bottom of the name's column, the name above it.
+    // Change icon... (Haze's design): the icon at the bottom of the name's column, the name above it.
     let icon = crate::playlist::window_icon(&s.session.project, crate::playlist::TRACK_ICON_KEY + usize::from(n));
     if names_under {
         // "alt" layouts (spec: ui/mixer.md §6.4): the name in a row under the peak meter, across the strip, clipped;
-        // the icon (if any) leads it. Lemon Studio's drawing: FL's alt views were not measured.
+        // the icon (if any) leads it. Haze's drawing: FL's alt views were not measured.
         let row = name_row(left, w, ly.y(meter_y1), ly.y(METER_Y1));
         ui.c.push_clip(row);
         let mut x = row.x + 1.0;
@@ -707,7 +707,7 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f32, f: &Fra
     // Reverse polarity (⇕) and swap left / right (⇔) buttons, lit when on, then the separation knob (§4).
     // They keep their size and spacing below the fader's top at any mixer height (FL's short mixer stacks them the
     // same way), so they are placed from the fader's top, not scaled with it.
-    // View ▸ Extra properties off hides them (Lemon Studio's design).
+    // View ▸ Extra properties off hides them (Haze's design).
     if s.mixer.extra {
         let (pol, swp) = (track.is_some_and(|m| m.polarity), track.is_some_and(|m| m.swap));
         let top = ly.y(TRACK_Y0);
@@ -969,7 +969,7 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
             ui.c.fill_rect(row, ui.t.s(0x1f2224));
             ui.c.fill_rect(row.inset(1.0), face);
         }
-        // A coloured slot (Lemon Studio's design): a 3 px bar of its colour at the row's left edge.
+        // A coloured slot (Haze's design): a 3 px bar of its colour at the row's left edge.
         if let Some(c) = mx::slot_color(&s.session, n, k) {
             ui.c.fill_rect(Rect::new(row.x + 3.0, row.y + 4.0 * kp, 3.0, row.h - 8.0 * kp), super::rgb(c));
         }
@@ -982,7 +982,7 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         // cap height (the face's is about 0.72 of its size) under the middle, measured on the face drawn (the italic
         // one has its own ascent). Classic keeps FL's place.
         let ty = if super::lemon(ui) { (row.cy() + 0.36 * f32::from(fs) - ui.c.ascent(f)).round() } else { row.y + 4.0 * kp };
-        // Change icon... (Lemon Studio's design): the icon before the name.
+        // Change icon... (Haze's design): the icon before the name.
         let icon = crate::playlist::window_icon(&s.session.project, crate::plugins::fx_key(n, k));
         if let Some(ic) = icon {
             let sz = (12.0 * kp.max(0.62)).round();

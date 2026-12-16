@@ -6,7 +6,7 @@
 //!
 //! Tesla's own state is JSON: the sample as a plain WAV file embedded in base64 (the bytes File > Save would write,
 //! with no size limit), the path it came from, the view and the recording settings. Edison's state (FLP event 213)
-//! is a short head, the embedded WAVE and a tail with the path and the recording settings: Lemon Studio opens an
+//! is a short head, the embedded WAVE and a tail with the path and the recording settings: Haze opens an
 //! Edison slot as Tesla through [`from_edison`] and writes it back for FL through [`to_edison`].
 //!
 // spec: plugins/tesla/README.md "Version 1" (state), "Opening Edison slots"; plugins/edison/state.md

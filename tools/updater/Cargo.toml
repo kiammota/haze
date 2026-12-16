@@ -1,6 +1,6 @@
 [package]
 name = "updater"
-description = "Lemon Studio's updater: checks a release channel for a newer build, downloads it and puts it in place"
+description = "Haze's updater: checks a release channel for a newer build, downloads it and puts it in place"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

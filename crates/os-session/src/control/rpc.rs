@@ -127,7 +127,7 @@ pub fn rpc_in(ses: &mut Session, c: &mut Client, m: &str, params: &Value, select
             if let Some(n) = params.get("name").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()) {
                 c.name = n.chars().take(40).collect();
             }
-            Ok(json!({ "app": "Lemon Studio", "version": crate::version::VERSION, "protocol": PROTOCOL, "name": c.name, "level": c.level }))
+            Ok(json!({ "app": "Haze", "version": crate::version::VERSION, "protocol": PROTOCOL, "name": c.name, "level": c.level }))
         }
         "describe" => Ok(super::describe()),
         "state" => Ok(super::query::project_in(ses, selected)),

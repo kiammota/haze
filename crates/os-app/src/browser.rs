@@ -765,7 +765,7 @@ impl App {
                     self.state.message = msg;
                 }
             }
-            // The container (Lemon Studio's Patcher): Shift+dropped on a slot or channel it wraps the plugin there, as
+            // The container (Haze's Patcher): Shift+dropped on a slot or channel it wraps the plugin there, as
             // the menus' Wrap in container; dropped without Shift it goes there as an effect or a generator would
             // (spec: plugins/patcher/README.md §3.3 "Shift+drop").
             Item::Container => {

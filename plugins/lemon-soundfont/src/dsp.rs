@@ -786,7 +786,7 @@ pub struct Engine {
     ended: Vec<(u8, Option<i32>)>,
     age: u64,
     /// Tuning from the host (semitones), by voice id and key. An entry without an id is for every voice of its key
-    /// (Lemon Studio sends a note's tuning so: CLAP's note id -1); a voice's own entry comes first.
+    /// (Haze sends a note's tuning so: CLAP's note id -1); a voice's own entry comes first.
     tunings: Vec<(Option<i32>, u8, f64)>,
     chorus: Option<crate::effects::Chorus>,
     reverb: Option<crate::effects::Reverb>,
@@ -1064,7 +1064,7 @@ mod tests {
         assert!((k.at(0.5) - 0.5697).abs() < 0.01, "{}", k.at(0.5));
     }
 
-    /// Lemon Studio tunes a note for every voice of its key (no voice id): a voice started with an id of its own
+    /// Haze tunes a note for every voice of its key (no voice id): a voice started with an id of its own
     /// follows it, and a later note of that key starts untuned while the first keeps its tuning.
     #[test]
     fn a_key_wide_tuning_reaches_voices_with_ids() {

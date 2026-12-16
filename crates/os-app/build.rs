@@ -22,7 +22,7 @@ fn updater() {
 
 fn main() {
     updater();
-    // `plugin_windows`: plugin editors open in Lemon Studio's frame windows (Win32 on Windows, X11 on Linux, AppKit on
+    // `plugin_windows`: plugin editors open in Haze's frame windows (Win32 on Windows, X11 on Linux, AppKit on
     // macOS), with the `plugin-windows` feature.
     println!("cargo::rustc-check-cfg=cfg(plugin_windows)");
     let os = matches!(std::env::var("CARGO_CFG_TARGET_OS").as_deref(), Ok("windows" | "linux" | "macos"));

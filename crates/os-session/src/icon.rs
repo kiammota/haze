@@ -73,7 +73,7 @@ pub enum Icon {
     FileBlank,
 }
 
-/// Change icon... (Lemon Studio's design, spec: ui/plugin-window.md "Change icon"): the icons a channel or an effect slot
+/// Change icon... (Haze's design, spec: ui/plugin-window.md "Change icon"): the icons a channel or an effect slot
 /// can show, by name.
 pub const ICONS: &[(&str, crate::icon::Icon)] = {
     use crate::icon::Icon::*;

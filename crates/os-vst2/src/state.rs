@@ -8,19 +8,19 @@
 //! A 21-byte header: the 32-bit value -9, a kind byte, -2, the size of what follows, then two 32-bit values whose
 //! meaning is not known (written 0). Kind 12 or 13: the plugin's own chunk (`op::GET_CHUNK`) follows. FL Studio 2026
 //! writes both: 12 for Magical 8bit Plug 2, Krush and Dimension Expander, 13 for TruePianos and Kickstart 2 (in a
-//! project FL Studio 26.1.3 saved). What tells the two apart is not known, so both are read as a chunk; Lemon Studio
+//! project FL Studio 26.1.3 saved). What tells the two apart is not known, so both are read as a chunk; Haze
 //! writes 12, which FL Studio reads back. Kind 4, for plugins that keep no chunk: the size is 0, and the parameter count
 //! and each value (`f32`) follow. FL Studio puts a part about programs after the values; its meaning is not known, so
 //! it is not written, and it is skipped when read (FL Studio reads the values without it). FL Studio 26.1 writes kind 5
 //! instead, laid out as kind 4 (spec: "Third-party plugins in producers' projects"); it is read as kind 4.
 //!
-//! Lemon Studio's first saves wrote kind 13, with the chunk, or for plugins without one their program and values in a
+//! Haze's first saves wrote kind 13, with the chunk, or for plugins without one their program and values in a
 //! list of its own ([`LIST_TAG`]). Both are still read; FL Studio reads the chunk but not the list.
 
 /// The header fields around the kind byte.
 const HEAD: i32 = -9;
 const HEAD_2: i32 = -2;
-/// Kind bytes: a chunk (what Lemon Studio writes), a chunk too (FL Studio writes both; Lemon Studio's first saves wrote
+/// Kind bytes: a chunk (what Haze writes), a chunk too (FL Studio writes both; Haze's first saves wrote
 /// 13), a parameter list.
 const KIND_CHUNK: u8 = 12;
 const KIND_CHUNK_13: u8 = 13;
@@ -29,7 +29,7 @@ const KIND_PARAMS_5: u8 = 5;
 /// Header length; the kind is at byte 4, the size at byte 9.
 const HEADER: usize = 21;
 
-/// Starts the parameter list Lemon Studio's first saves wrote as a chunk: the program (`i32`), the count (`u32`), then
+/// Starts the parameter list Haze's first saves wrote as a chunk: the program (`i32`), the count (`u32`), then
 /// each value (`f32`), little-endian.
 const LIST_TAG: &[u8; 4] = b"LSVP";
 
@@ -38,7 +38,7 @@ const LIST_TAG: &[u8; 4] = b"LSVP";
 pub enum Saved {
     /// The plugin's own chunk (a plugin with `flags::CHUNKS`).
     Chunk(Vec<u8>),
-    /// Every parameter's value (any other plugin), and the program where the state tells it (only Lemon Studio's first
+    /// Every parameter's value (any other plugin), and the program where the state tells it (only Haze's first
     /// list does).
     Params { program: Option<i32>, values: Vec<f32> },
 }
@@ -106,7 +106,7 @@ mod tests {
         assert_eq!(Saved::parse(&b, true), Some(s.clone()));
         // A plugin without chunks does not take another plugin's chunk as its parameters.
         assert_eq!(Saved::parse(&b, false), None);
-        // Kind 13, as FL Studio also writes it (and Lemon Studio's first saves did); and FL Studio's other header values
+        // Kind 13, as FL Studio also writes it (and Haze's first saves did); and FL Studio's other header values
         // (-1 seen in the last one).
         let mut first = b.clone();
         first[4] = 13;

@@ -1,6 +1,6 @@
 [package]
 name = "os-app"
-description = "Lemon Studio: the application"
+description = "Haze: the application"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -29,7 +29,7 @@ device = ["os-session/device"]
 fl-native = ["os-session/fl-native"]
 # Listening for control-plane clients.
 rpc = ["os-session/rpc"]
-# Plugin editors in Lemon Studio's own frame windows (off: a plugin's editor does not open; `cfg(plugin_windows)`).
+# Plugin editors in Haze's own frame windows (off: a plugin's editor does not open; `cfg(plugin_windows)`).
 plugin-windows = []
 # Stock plugins (on by default: every build offers them; leaving one out is for forks). Off: it is not listed, and
 # a project's slot holding it opens as a missing plugin.

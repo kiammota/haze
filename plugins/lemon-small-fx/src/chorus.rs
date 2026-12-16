@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Chorus: Lemon Studio's chorus (a recreation of FL's Fruity Chorus) as a plugin. The sound is
+//! Lemon Chorus: Haze's chorus (a recreation of FL's Fruity Chorus) as a plugin. The sound is
 //! `os_engine::effects::chorus`, started as a loaded project's slot (lines empty, LFO phases from the fixed seed); the
 //! editor has two rows: the chorus and the crossover, then the three LFOs.
 //!
@@ -64,7 +64,7 @@ const CONTROLS: [Control; 12] = [
 pub const SPEC: &Spec = &Spec {
     name: "Lemon Chorus",
     word: "CHORUS",
-    about: "Lemon Studio's chorus",
+    about: "Haze's chorus",
     settings: &SETTINGS,
     version: Some(dsp::VERSION),
     any_version: false,
@@ -121,7 +121,7 @@ pub fn hz_text(hz: f64) -> String {
 
 const WAVE_NAMES: [&str; 4] = ["Arc", "Sharp arc", "Sines", "Sharp sines"];
 
-/// Value texts (spec §3, Lemon Studio's choice).
+/// Value texts (spec §3, Haze's choice).
 fn text(k: usize, v: i32) -> String {
     let on = || dsp::switch(dsp::position(k, v));
     match k {
@@ -209,9 +209,9 @@ pub struct ChorusKind;
 impl Kind for ChorusKind {
     const SPEC: &'static Spec = SPEC;
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-chorus";
-    const CLAP_DESCRIPTION: &'static str = "Lemon Studio's chorus";
+    const CLAP_DESCRIPTION: &'static str = "Haze's chorus";
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Chorus, ClapFeature::Stereo];
-    const VST3_CLASS_ID: [u8; 16] = *b"LemonStudioChrus";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeChrus";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Modulation];
 }
 

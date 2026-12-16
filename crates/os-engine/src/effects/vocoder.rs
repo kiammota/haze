@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Studio's vocoder (Lemon Vocoder, a recreation of FL's Vocodex mixer effect).
+//! Haze's vocoder (Lemon Vocoder, a recreation of FL's Vocodex mixer effect).
 //!
 //! A band-split channel vocoder: the modulator (its left and right summed) and the carrier are split by the same bank
 //! of band-pass filters; each modulator band is followed by an envelope (peak with hold, or RMS over the hold time,
@@ -11,7 +11,7 @@
 //! low-passed), and noise can be added to the carrier before the split. The carrier keeps its stereo; the modulator's
 //! pass-through too.
 //!
-//! The band spacing, the filter shapes, the envelope laws and the level of the wet signal are Lemon Studio's own design
+//! The band spacing, the filter shapes, the envelope laws and the level of the wet signal are Haze's own design
 //! (spec plugins/lemon-vocoder.md §4); what the saved state's ints mean is measured (plugins/vocodex.md).
 //!
 // spec: plugins/vocodex.md, plugins/lemon-vocoder.md
@@ -27,7 +27,7 @@ pub const MIN_BANDS: usize = 5;
 /// The steepest band filters: sections in a row.
 pub const MAX_ORDER: usize = 4;
 
-/// The level the bands' sum is played at (Lemon Studio choice: a modulator around -12 dBFS gives about the carrier's
+/// The level the bands' sum is played at (Haze choice: a modulator around -12 dBFS gives about the carrier's
 /// level).
 pub const MAKEUP: f64 = 4.0;
 
@@ -431,7 +431,7 @@ pub const CAR_INPUT: usize = 26;
 /// The switch byte of the L/R interlaced input (the first after the ints).
 pub const LR_BYTE: usize = 0;
 
-/// A new instance's ints (FL 2026's; the inputs Lemon Studio's: the modulator from the slot's own audio, the carrier
+/// A new instance's ints (FL 2026's; the inputs Haze's: the modulator from the slot's own audio, the carrier
 /// from its first sidechain input).
 pub const DEFAULTS: [i32; INTS] =
     [1000, 150, 12800, 55000, 0, 28000, 0, 55000, 1666, 1115, 0, 3500, 0, 0, 349, 100, 2000, 0, 250, 128, 0, 2, 0, 47, 0, 0, 1];
@@ -492,7 +492,7 @@ pub fn settings_at(b: &[u8]) -> Option<usize> {
     (b.len() >= o + 4 * INTS).then_some(o)
 }
 
-/// Everything Lemon Studio plays from a saved state.
+/// Everything Haze plays from a saved state.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Settings {
     pub v: [i32; INTS],
@@ -590,7 +590,7 @@ pub fn mouth(v: i32) -> f64 {
 
 /// A level of the band distribution curve as a frequency: measured on the original's editor, a 24th of an octave per
 /// pixel: `20950 * 2^(9.275 * (u - 1))` Hz (85 Hz at the default's lowest level, 19.9 kHz at its highest). Below about
-/// 80 Hz the original's scale bends down to 0 Hz at the bottom; Lemon Studio keeps the exponential, from 20 Hz.
+/// 80 Hz the original's scale bends down to 0 Hz at the bottom; Haze keeps the exponential, from 20 Hz.
 pub fn distribution_hz(u: f64) -> f64 {
     (20950.0 * (9.275 * (u - 1.0)).exp2()).max(20.0)
 }
@@ -883,7 +883,7 @@ mod tests {
         assert_eq!(VocoderFx::new(44100, &s).key_input(), 1);
         let out = play(&s, &pad, Some(&voice));
         assert!(band_energy(&out[n / 2..], 1000.0) > 1e-5, "the voice opens the pad's 1 kHz bands");
-        // Carrier from the sidechain, modulator the own audio (Lemon Studio's default).
+        // Carrier from the sidechain, modulator the own audio (Haze's default).
         let d = Settings { v: { let mut v = s.v; (v[MOD_INPUT], v[CAR_INPUT]) = (0, 1); v }, ..s };
         assert_eq!(VocoderFx::new(44100, &d).key_input(), 1);
         let out2 = play(&d, &voice, Some(&pad));

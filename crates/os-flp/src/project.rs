@@ -2085,8 +2085,8 @@ fn track_latency(d: &[u8], old: bool) -> (f32, f32) {
 
 /// Record `d` (8 bytes or more) with the latency settings `(out, in)`: in its own form where that holds them (the one
 /// value of a record written before FL 12.8 when the other setting is 0, flag 0x20 left as it was when both are; the
-/// output setting alone in a later 8-byte record), else grown to the 12-byte record, its flags kept (a Lemon Studio
-/// choice: spec audio/delay-compensation.md "Lemon Studio").
+/// output setting alone in a later 8-byte record), else grown to the 12-byte record, its flags kept (a Haze
+/// choice: spec audio/delay-compensation.md "Haze").
 fn with_latency(d: &[u8], old: bool, (out, inp): (f32, f32)) -> Vec<u8> {
     let mut r = d.to_vec();
     if r.len() < 12 {
@@ -2203,7 +2203,7 @@ fn file_slot_runs(file: &FlpFile) -> Result<(Vec<SlotRun>, usize), ProjectError>
 /// The file events of each wanted slot plugin, given as (slot, the file track its track came from, the plugin). Rounds
 /// of matching, a closer match first for every slot: a plugin of that name in the same slot of the track it came from;
 /// the same plugin (name and state) moved within that track; the same plugin moved from another track; a plugin of that
-/// name moved within the track it came from. A track made in Lemon Studio (no file track) only finds the same plugin
+/// name moved within the track it came from. A track made in Haze (no file track) only finds the same plugin
 /// moved from another track.
 fn take_runs(pool: &mut [SlotRun], wanted: &[(usize, Option<usize>, &SlotPlugin)]) -> Vec<Option<Vec<Event>>> {
     type Rule = fn(&SlotRun, usize, Option<usize>, &SlotPlugin) -> bool;
@@ -2926,7 +2926,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         .or(l.channels.first().map(|c| c.start))
         .unwrap_or(0);
     // The initial values (event 216; spec: ui/settings-choices.md "Advanced: Initialize controls automatically"): the
-    // records written as the model has them, the ones Lemon Studio doesn't understand included, which the model keeps
+    // records written as the model has them, the ones Haze doesn't understand included, which the model keeps
     // as read. A file without the event gets it once there is a value, after 146 (or the group names) as FL's prelude
     // has it (flp/events/project-info.md); pushed first, so it stays behind a 146 added at the same place.
     if project.init_controls != current.init_controls {
@@ -3305,7 +3305,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         }
     }
     if let (None, Some(n), Some(at)) = (l.current_arrangement, project.current_arrangement, arr_end) {
-        // A file without event 100 (an older Lemon Studio save) gets it after its last arrangement.
+        // A file without event 100 (an older Haze save) gets it after its last arrangement.
         inserts.push((at, Event::new(id::CURRENT_ARRANGEMENT, Value::U16(n))));
     }
     // The playlist view (event 242) sits right before event 100, as FL writes it.
@@ -3959,7 +3959,7 @@ fn meta_length_events(pat: &Pattern, enc: TextEnc) -> Vec<Event> {
     out
 }
 
-/// A pattern's metadata block with the spec's defaults for the fields Lemon Studio doesn't edit.
+/// A pattern's metadata block with the spec's defaults for the fields Haze doesn't edit.
 fn meta_block_events(pat: &Pattern, enc: TextEnc) -> Vec<Event> {
     let mut block = vec![Event::new(id::PAT_START, Value::U16(pat.number))];
     if let Some(n) = &pat.name {
@@ -3981,7 +3981,7 @@ fn meta_block_events(pat: &Pattern, enc: TextEnc) -> Vec<Event> {
     block
 }
 
-/// Version Lemon Studio writes as "saved by" (spec: flp/events/project-info.md; FL 26 opens it without a warning).
+/// Version Haze writes as "saved by" (spec: flp/events/project-info.md; FL 26 opens it without a warning).
 const COMPAT_VERSION: &str = "26.1.7.5653";
 const COMPAT_BUILD: u32 = 5653;
 /// A channel's color when none is set.
@@ -5352,7 +5352,7 @@ mod tests {
 
     /// The initial values (event 216; spec: ui/settings-choices.md "Advanced: Initialize controls automatically",
     /// flp/engine-events.md "Event 216"): `create` writes the event in every project, empty without values; the records
-    /// read back, one Lemon Studio doesn't understand (a plugin parameter's) byte for byte; they are not read into the
+    /// read back, one Haze doesn't understand (a plugin parameter's) byte for byte; they are not read into the
     /// stored settings (event 156 stays the tempo, event 225 a slot's switch and mix level: the app sets the initial
     /// values on opening in song mode); `apply` rewrites the list in place and adds the event after 146 to a file
     /// without it.
@@ -5446,7 +5446,7 @@ mod tests {
         };
         let reparse = |f: &FlpFile| FlpFile::parse(&f.to_bytes().unwrap()).unwrap();
         let value_of = |f: &FlpFile, eid: u8| events_of(f).unwrap().iter().take_while(|e| e.id != id::CH_START).find(|e| e.id == eid).map(int);
-        // What Lemon Studio writes, in FL's order: the settings the model has, then the title.
+        // What Haze writes, in FL's order: the settings the model has, then the title.
         let lemon = [
             id::TEMPO,
             id::CURRENT_PATTERN,
@@ -5564,7 +5564,7 @@ mod tests {
                 (Some((6, 2)), Some(true), true, Some(64), Some(1), Some(false))
             );
         }
-        // A swing or main pitch added to a file with 17 and 18 ahead of the current pattern (as Lemon Studio wrote
+        // A swing or main pitch added to a file with 17 and 18 ahead of the current pattern (as Haze wrote
         // them for a while) stays before them.
         let mut file = fl_file(&[9, id::SWING, id::MAIN_PITCH, id::TIME_MODE, 23, 44, id::PLAY_TRUNCATED, 10]);
         {
@@ -5581,7 +5581,7 @@ mod tests {
         assert_eq!(prelude_ids(&file, &ORDER), [id::TEMPO, id::SWING, id::MAIN_PITCH, id::TIME_NUM, id::TIME_DEN, id::CURRENT_PATTERN]);
         assert_eq!((load(&file).unwrap().swing, load(&file).unwrap().main_pitch), (Some(32), Some(50)));
 
-        // Lemon Studio files without them: settings added in one save keep FL's order (11, 80, 17, 18, 35, 30) behind
+        // Haze files without them: settings added in one save keep FL's order (11, 80, 17, 18, 35, 30) behind
         // the current pattern, before the title, also when the title is added in the same save.
         let mut p = new_project();
         (p.swing, p.main_pitch) = (Some(64), Some(100));
@@ -5918,7 +5918,7 @@ mod tests {
         assert!(mixer_param_records(d).all(|(_, _, k, _, _)| k != MX_KIND_ROUTE), "still in the old form");
     }
 
-    /// A plugin channel made in Lemon Studio (spec: flp/events/plugins.md §2-3): its block holds the plugin name, a
+    /// A plugin channel made in Haze (spec: flp/events/plugins.md §2-3): its block holds the plugin name, a
     /// generator window record and the state after the colour flag; it reads back, and a changed state is written.
     #[test]
     fn created_plugin_channel_reads_back() {
@@ -6098,7 +6098,7 @@ mod tests {
         (p, file)
     }
 
-    /// Byte of the slot window record that the tests mark (one Lemon Studio does not read).
+    /// Byte of the slot window record that the tests mark (one Haze does not read).
     const MARK: usize = 40;
 
     /// The slot window records in file order: (track, slot, marker).
@@ -7168,7 +7168,7 @@ mod tests {
         assert_eq!(read, [Some(Target::SlotMix(17, 0)), Some(Target::MixerSeparation(17)), Some(Target::MixerSend(17, 0)), Some(Target::MainPitch)]);
     }
 
-    /// A clip on an effect inside a container (Lemon Studio's member targets: the container slot's parameter packing
+    /// A clip on an effect inside a container (Haze's member targets: the container slot's parameter packing
     /// the member's id and the item, spec plugins/patcher/README.md §4.2) is a slot parameter link like any other: up
     /// to the last member's dry level, 0x7FFF, it is written and read back as it is.
     #[test]

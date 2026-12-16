@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Studio's DSP building blocks, shared by the engine and Lemon Studio's own plugins: the arithmetic the engine
+//! Haze's DSP building blocks, shared by the engine and Haze's own plugins: the arithmetic the engine
 //! pages specify, at the precision they give, so that a project plays the way it was made.
 //!
 //! - [`level`]: the level curve, knob positions as products with a reciprocal, the constant-power pan split.

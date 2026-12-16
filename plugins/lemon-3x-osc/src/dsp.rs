@@ -266,7 +266,7 @@ fn blep(t: f64, dt: f64) -> f64 {
     }
 }
 
-/// The high-quality oscillators: the wave with band-limited edges (Lemon Studio choice: polyBLEP).
+/// The high-quality oscillators: the wave with band-limited edges (Haze choice: polyBLEP).
 pub fn hq(shape: u8, u: f64, dt: f64) -> f64 {
     let dt = dt.min(0.5);
     match shape {
@@ -281,7 +281,7 @@ pub fn hq(shape: u8, u: f64, dt: f64) -> f64 {
 pub const WAVE_POINTS: usize = 4096;
 
 /// The custom shape's wave: the channel's sample as one period of the oscillator, both sides mixed, at the sample's
-/// own level (Lemon Studio choice, spec: plugins/lemon-3x-osc.md §6; how FL plays it is not measured). Straight lines
+/// own level (Haze choice, spec: plugins/lemon-3x-osc.md §6; how FL plays it is not measured). Straight lines
 /// join the points, the last one runs back to the first.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Wave {

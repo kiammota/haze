@@ -369,7 +369,7 @@ fn grid_rect(s: &State, r: Rect, client: Rect) -> Rect {
 }
 
 /// The icon of a kind of clip source: its picker tab's, also drawn on the left of its picker items and clip titles
-/// (Lemon Studio, ui/playlist.md §1).
+/// (Haze, ui/playlist.md §1).
 fn kind_icon(kind: PickKind) -> Icon {
     match kind {
         PickKind::Pattern => Icon::PianoRoll,
@@ -746,7 +746,7 @@ fn markers_paint(ui: &mut Ui, s: &State, g: &PGeom, lane: Rect) {
     ui.c.pop_clip();
 }
 
-/// A time marker's action icon (§7a "Look"), Lemon Studio's own drawing at FL's measured sizes: light grey, the
+/// A time marker's action icon (§7a "Look"), Haze's own drawing at FL's measured sizes: light grey, the
 /// recording markers' dot red; none for a plain marker. `x` is the marker's place, `cy` the middle of its tab.
 fn marker_glyph(ui: &mut Ui, kind: u8, x: f32, cy: f32) {
     let grey = ui.t.s(0xa8abae);
@@ -1569,7 +1569,7 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect) {
     }
     let info = pl::track_info(&s.session, row);
     if info.is_some_and(|i| i.clip_lock.is_some()) {
-        // Locked to its clips (Lemon Studio's design, ui/playlist.md "Locking tracks to their clips"): a lock left of
+        // Locked to its clips (Haze's design, ui/playlist.md "Locking tracks to their clips"): a lock left of
         // the LED, and of the group arrow on a group's lead.
         let x = if lead { led.x - 34.0 } else { led.x - 16.0 };
         let b = Rect::new(x, led.y + 1.0, 12.0, 12.0);

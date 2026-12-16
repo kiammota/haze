@@ -81,7 +81,7 @@ pub fn scrub_keys(s: &crate::session::Session, ch: u16, ghosts: bool, from: f32,
     keys
 }
 
-/// Length used for drawing: a plain step (length 0) is shown one step long (Lemon Studio choice).
+/// Length used for drawing: a plain step (length 0) is shown one step long (Haze choice).
 pub fn shown_len(s: &crate::session::Session, n: &Note) -> u32 {
     if n.length == 0 { u32::from(s.project.ppq.max(4)) / 4 } else { n.length }
 }

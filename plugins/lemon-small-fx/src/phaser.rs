@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Phaser: Lemon Studio's phaser (a recreation of FL's Fruity Phaser) as a plugin. The sound is
+//! Lemon Phaser: Haze's phaser (a recreation of FL's Fruity Phaser) as a plugin. The sound is
 //! `os_engine::effects::phaser`, started as a loaded project's slot (the filters empty, the LFO as after the idle
 //! frames); the editor is the original's grid of nine tiles, three across and three down.
 //!
@@ -69,7 +69,7 @@ const CONTROLS: [Control; dsp::PARAMS] = [
 pub const SPEC: &Spec = &Spec {
     name: "Lemon Phaser",
     word: "PHASER",
-    about: "Lemon Studio's phaser",
+    about: "Haze's phaser",
     settings: &SETTINGS,
     version: Some(dsp::VERSION),
     any_version: false,
@@ -116,7 +116,7 @@ fn knob_gain(v: i32) -> f32 {
     x(dsp::GAIN, v) * 2.0
 }
 
-/// Value texts (spec §3, Lemon Studio's choice).
+/// Value texts (spec §3, Haze's choice).
 fn text(k: usize, v: i32) -> String {
     match k {
         // The frequency depends on the range knob: both, the 2 Hz range's first.
@@ -193,9 +193,9 @@ pub struct PhaserKind;
 impl Kind for PhaserKind {
     const SPEC: &'static Spec = SPEC;
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-phaser";
-    const CLAP_DESCRIPTION: &'static str = "Lemon Studio's phaser";
+    const CLAP_DESCRIPTION: &'static str = "Haze's phaser";
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Phaser, ClapFeature::Stereo];
-    const VST3_CLASS_ID: [u8; 16] = *b"LemonStudioPhasr";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazePhasr";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Modulation];
 }
 

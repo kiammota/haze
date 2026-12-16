@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Null test of Lemon Studio's mixer-slot effects against FL Studio's own exports. Skipped unless `OS_FX_NULL` names a
+//! Null test of Haze's mixer-slot effects against FL Studio's own exports. Skipped unless `OS_FX_NULL` names a
 //! directory of cases; nothing in it is needed to build or to run the other tests.
 //!
 //! A case is a `*.case` text file of `key = value` lines (`#` starts a comment):
@@ -15,12 +15,12 @@
 //! | `fl` | FL's export with the slot on |
 //! | `bpm`, `ppq` | The project's tempo and timebase: the effect runs on FL's ticks, as in a render (default 140, 96) |
 //! | `preroll` | Frames of silence FL ran through the effect before the song, in blocks of 512 (default 0) |
-//! | `phases` | Fruity Chorus only: the three LFO start phases of that export, `a,b,c` (FL draws them from the clock; a case without them is run with Lemon Studio's fixed seed and only reported) |
+//! | `phases` | Fruity Chorus only: the three LFO start phases of that export, `a,b,c` (FL draws them from the clock; a case without them is run with Haze's fixed seed and only reported) |
 //! | `extra` | `self`: the slot is on a track routed nowhere (the master), where the effect's extra output (Fruity Stereo Shaper's difference output) joins the audio right behind the effect; default `none` |
 //! | `limit_db` | The largest difference allowed, in dB of full scale (default -120) |
 //!
 //! Paths are relative to the case file. The test prints every case's peak difference and fails when one is over its
-//! limit. Lemon Studio's slot is the recreation run here (`effects::from_slot`); the engine's own handling of the slot
+//! limit. Haze's slot is the recreation run here (`effects::from_slot`); the engine's own handling of the slot
 //! (switches, mix level, the difference output other than `extra = self`) is not part of this comparison. The cases
 //! (FL's exports) are not part of the repository.
 //!

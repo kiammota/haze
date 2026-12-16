@@ -31,7 +31,7 @@ fn entry(info: &std::panic::PanicHookInfo) -> String {
     let thread = std::thread::current();
     let at = info.location().map_or_else(|| "an unknown place".to_string(), |l| format!("{}:{}", l.file(), l.line()));
     format!(
-        "{} Lemon Studio {} panicked on thread {} at {}: {}\n{}\n\n",
+        "{} Haze {} panicked on thread {} at {}: {}\n{}\n\n",
         chrono::Local::now().format("%Y-%m-%d %H:%M:%S"),
         crate::version::text(),
         thread.name().unwrap_or("(unnamed)"),

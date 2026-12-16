@@ -452,7 +452,7 @@ pub fn tick_in(s: &mut Session, sel: Option<(u32, u32)>) -> bool {
     }
     // SONG mode, Start / Stop recording markers (audio/transport.md): passing a Stop recording marker ends the take
     // there (held notes end on it) and later notes are not recorded (measured in FL: notes after the marker were
-    // not); passing a Start recording marker records again (Lemon Studio's choice). Recording before any of them
+    // not); passing a Start recording marker records again (Haze's choice). Recording before any of them
     // goes on as usual: FL recorded from the song's start with a Start recording marker later on.
     if live && s.transport.song() {
         let from = s.rec.last.filter(|&l| l <= now);

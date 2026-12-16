@@ -6,7 +6,7 @@
 //!
 //! The 18 parameters come in the original's order (parameter k = field k + 1 of its saved state = automation index k)
 //! with the original's stored ranges. A copy of the whole 169-byte saved state is persisted next to them (`state`): the
-//! spare bank, the editor bytes, the sidechain number and the flags live there, and bytes Lemon Studio does not
+//! spare bank, the editor bytes, the sidechain number and the flags live there, and bytes Haze does not
 //! understand come back out unchanged.
 //!
 // spec: plugins/lemon-limiter.md §4 (value texts), §6 (parameters and state); plugins/fruity-limiter-dsp.md (layout)
@@ -24,7 +24,7 @@ pub const STATE_LEN: usize = 169;
 pub const STATE_VERSION: i32 = 7;
 /// The spare bank: 18 int32 from this byte (Store / Flip).
 pub const SPARE_AT: usize = 76;
-/// Editor bytes 148..163 (Lemon Studio's use: page, hidden display layers, scrolling speed).
+/// Editor bytes 148..163 (Haze's use: page, hidden display layers, scrolling speed).
 pub const PAGE_BYTE: usize = 148;
 pub const LAYERS_BYTE: usize = 149;
 pub const SPEED_BYTE: usize = 150;
@@ -414,7 +414,7 @@ mod tests {
         fl[150] = 9;
         fl[SIDECHAIN_BYTE] = 3;
         fl[FLAGS_BYTE] = 1;
-        fl[166] = 0x5a; // a byte Lemon Studio does not use
+        fl[166] = 0x5a; // a byte Haze does not use
         let blob = plugin_state_from_fl(&fl);
         assert_eq!(fl_from_plugin_state(&blob).expect("parses"), fl);
         let p = LimiterParams::default();

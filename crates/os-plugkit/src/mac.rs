@@ -762,7 +762,7 @@ fn panel_of(id: u64) -> Option<Retained<NSPanel>> {
 }
 
 /// No window of the host is on the screen and at least one is minimised. The windows that can be minimised are the ones
-/// that count (panels and the like go with them), title bar or not: Lemon Studio's main window draws its own.
+/// that count (panels and the like go with them), title bar or not: Haze's main window draws its own.
 fn minimised(app: &NSApplication) -> bool {
     let (mut shown, mut mini) = (false, false);
     for w in app.windows().iter().filter(|w| w.styleMask().contains(NSWindowStyleMask::Miniaturizable)) {

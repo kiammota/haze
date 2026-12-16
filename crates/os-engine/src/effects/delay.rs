@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Studio's stereo delay (a recreation of FL's Fruity Delay 3 mixer effect), configured from its saved state.
+//! Haze's stereo delay (a recreation of FL's Fruity Delay 3 mixer effect), configured from its saved state.
 //!
 //! A delay line with feedback in four types (mono, true stereo, ping pong, off). The feedback path runs through a 10 Hz
 //! high pass, a state-variable filter, a shaper (sample-rate and bit reduction, then a saturator or a limiter) and a

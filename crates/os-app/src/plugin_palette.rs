@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! The plugin palette (Lemon Studio's design): a floating window with a search field listing the installed plugins,
+//! The plugin palette (Haze's design): a floating window with a search field listing the installed plugins,
 //! opened where a plugin menu used to open on its own (F8, the toolbar's plugin button, the channel rack's "+", an
 //! empty mixer slot, a container's Add). It lists what that menu listed and a pick does what its pick did; the window
 //! keeps its size however many plugins there are.

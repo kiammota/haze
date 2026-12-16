@@ -5,7 +5,7 @@
 //! Context menus: the component handler answers `IComponentHandler3`, whose `createContextMenu` gives the plug-in an
 //! `IContextMenu` holding the host's entries for the parameter right-clicked in its editor ("Create automation clip").
 //! The plug-in shows them in a menu of its own, or adds its entries and asks the host to pop the whole menu up: the
-//! host keeps a copy (with its own references to the targets) for the app, which shows it as one of Lemon Studio's
+//! host keeps a copy (with its own references to the targets) for the app, which shows it as one of Haze's
 //! popups (`os_host::Plugin::take_menu`); a pick runs later on the UI thread (`os_host::Plugin::menu_done`).
 // spec: plugins/vst3-hosting.md §9, plugins/plugin-parameters.md §6 (plugin knob menus)
 // The binding's COM macros end statements with `;` inside expressions.

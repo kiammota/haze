@@ -6,7 +6,7 @@
 // spec: ui/theme-presets.md
 //
 // Settings > Theme > Themes lists the Lemon and Citrus themes (the skins' own colours), these, then the user's own
-// `.flstheme` files from the `themes` folder in Lemon Studio's user folder (`os_paths::user_dir`).
+// `.flstheme` files from the `themes` folder in Haze's user folder (`os_paths::user_dir`).
 
 macro_rules! presets {
     ($($name:literal),* $(,)?) => {

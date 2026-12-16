@@ -1,6 +1,6 @@
 # Installers
 
-How Lemon Studio is installed on each platform, where it goes, and how installing fits with the updater. The release
+How Haze is installed on each platform, where it goes, and how installing fits with the updater. The release
 workflow and the updater are in [releasing.md](releasing.md). The decisions here were made on 2026-11-29.
 
 ## The rule everything follows
@@ -14,12 +14,12 @@ Linux launchers from being lost.
 
 | Platform | First install | Updates |
 |---|---|---|
-| Windows | `LemonStudio.msi` | The updater replaces `LemonStudio.exe` |
-| Linux | `LemonStudio.AppImage` | The updater replaces the AppImage |
-| macOS | `LemonStudio.dmg`, dragged to Applications | The updater replaces `Lemon Studio.app` (from the release's zip) |
+| Windows | `Haze.msi` | The updater replaces `Haze.exe` |
+| Linux | `Haze.AppImage` | The updater replaces the AppImage |
+| macOS | `Haze.dmg`, dragged to Applications | The updater replaces `Haze.app` (from the release's zip) |
 
-A nightly is a separate program with its own name everywhere: `LemonStudioNightly.msi`,
-`LemonStudioNightly.AppImage`, `LemonStudioNightly.dmg`, installed beside Lemon Studio rather than over it. The two can
+A nightly is a separate program with its own name everywhere: `HazeNightly.msi`,
+`HazeNightly.AppImage`, `HazeNightly.dmg`, installed beside Haze rather than over it. The two can
 be installed at the same time: each has its own folder, shortcuts, taskbar identity, install record and update
 downloads, and installing, updating or uninstalling one never touches the other's. The only thing they share is the
 plugins for other DAWs (below).
@@ -32,10 +32,10 @@ downloads them itself, so they carry no downloaded-from-the-internet mark.
 
 | | Program | Shortcuts and menu entries | Update downloads |
 |---|---|---|---|
-| Windows | `%LOCALAPPDATA%\Programs\Lemon Studio\LemonStudio.exe` | `Lemon Studio.lnk` in the Start menu (no folder), and on the desktop if chosen | `%LOCALAPPDATA%\Lemon Studio\Updates\<channel>` |
-| Windows, nightly | `%LOCALAPPDATA%\Programs\Lemon Studio Nightly\LemonStudioNightly.exe` | `Lemon Studio Nightly.lnk` | as above |
-| macOS | `/Applications/Lemon Studio.app`, or wherever the user put it | The Dock | `~/Library/Caches/Lemon Studio/Updates/<channel>` |
-| Linux | `~/Applications/LemonStudio.AppImage`, or wherever the user put it | `~/.local/share/applications/lemonstudio.desktop` | `~/.cache/Lemon Studio/Updates/<channel>` |
+| Windows | `%LOCALAPPDATA%\Programs\Haze\Haze.exe` | `Haze.lnk` in the Start menu (no folder), and on the desktop if chosen | `%LOCALAPPDATA%\Haze\Updates\<channel>` |
+| Windows, nightly | `%LOCALAPPDATA%\Programs\Haze Nightly\HazeNightly.exe` | `Haze Nightly.lnk` | as above |
+| macOS | `/Applications/Haze.app`, or wherever the user put it | The Dock | `~/Library/Caches/Haze/Updates/<channel>` |
+| Linux | `~/Applications/Haze.AppImage`, or wherever the user put it | `~/.local/share/applications/lemonstudio.desktop` | `~/.cache/Haze/Updates/<channel>` |
 
 Settings, presets and the rest of the user folder stay where [os-paths](../crates/os-paths/src/lib.rs) puts them.
 Installing and uninstalling never touch them.
@@ -58,10 +58,10 @@ agree on where the plugins are.
 2. **The program is installed into a folder of its own**, though it is one file today, so files can be added beside it
    later without moving it.
 3. **Where it was installed is recorded**, and nothing assumes the default. Windows:
-   `HKEY_CURRENT_USER\Software\Lemon Studio\Install\<Stable|Nightly>`, with `Path` (the folder), `Installer` (`msi`,
+   `HKEY_CURRENT_USER\Software\Haze\Install\<Stable|Nightly>`, with `Path` (the folder), `Installer` (`msi`,
    or `exe` when the setup `.exe` ran it), `Layout` (1, the layout described here), and what was chosen:
    `StartShortcut`, `DesktopShortcut` and `Plugins` (1 each when it was made or installed). Where the plugins went is in
-   `HKEY_CURRENT_USER\Software\Lemon Studio\Install\Plugins` (`VST3` and `CLAP`, the folders), shared by both
+   `HKEY_CURRENT_USER\Software\Haze\Install\Plugins` (`VST3` and `CLAP`, the folders), shared by both
    channels. A later version that has to change the layout reads `Layout` and moves what it must, but never the program
    itself, whose path the shortcuts hold.
 4. **Installs are per user.** No admin rights are asked for, by the installer or by an update, because the program's
@@ -78,20 +78,20 @@ agree on where the plugins are.
    | Start menu shortcut component | `{6A57A2BE-D051-4916-AFB6-DF7DC1B939FA}` | `{4087233F-A4BF-4211-ADB7-9B59CB1ABAC0}` |
    | Desktop shortcut component | `{95FB165E-97DE-4C70-92F9-8DFE15DBE1FE}` | `{992ED4D7-31CE-498F-AFA5-85D8B314781E}` |
    | Plugins record component | `{AE8980C5-63FD-432B-A8B6-77CB26CAE1DD}` | `{816E19F3-B57C-4BAF-960A-2D4377D9F8F8}` |
-   | Taskbar identity (AppUserModelID) | `LemonStudio.LemonStudio` | `LemonStudio.LemonStudioNightly` |
+   | Taskbar identity (AppUserModelID) | `Haze.Haze` | `Haze.HazeNightly` |
 
    Shared by both: the plugin folders' record component, `{8A9CC1C5-FB3B-4CBE-B611-ED179163E89A}`, and the plugins'
    own components, whose identities WiX makes from their paths.
 
 ## Windows
 
-The installer is `LemonStudio.msi`, built with WiX ([tools/package/windows](../tools/package/windows)). Every rule about
+The installer is `Haze.msi`, built with WiX ([tools/package/windows](../tools/package/windows)). Every rule about
 files, shortcuts and upgrades is written there. (A setup `.exe` that ran the `.msi` behind a window of its own was tried
 and dropped: the `.msi` is enough.)
 
 A first install asks two things, both ticked to start with:
 
-- **Install the VST3 and CLAP plugins for other DAWs.** Lemon Studio has its plugins built in; these are for other
+- **Install the VST3 and CLAP plugins for other DAWs.** Haze has its plugins built in; these are for other
   DAWs.
 - **Add a shortcut to the desktop.**
 
@@ -109,7 +109,7 @@ about which plugins it takes on:
 
 - **Lemon plugins in the plugin folder already**, put there by something other than an installer (a `.zip`, or
   `bundle-plugins --install` from a build): the plugins box starts unticked, with a note that ticking it replaces those
-  and removes them with Lemon Studio. Left unticked, the installer doesn't touch them. It tells by looking for one of
+  and removes them with Haze. Left unticked, the installer doesn't touch them. It tells by looking for one of
   the release's CLAP plugins in the default CLAP folder, with no plugin record (below) saying an installer put it there.
 - **Plugins installed by the other channel**: the box starts ticked, and the two share them. Windows Installer counts
   the products using each plugin, so they stay until the last of the two is uninstalled.
@@ -121,10 +121,10 @@ about which plugins it takes on:
 
 - The shortcuts are made by the first install only. Each is a plain shortcut to the program's path (never an
   "advertised" MSI shortcut, which points at the MSI rather than the program), carrying the channel's AppUserModelID.
-  Lemon Studio sets the same ID on itself when it starts, so the taskbar treats its window, the shortcut and a pin as
-  one program, and a nightly and Lemon Studio as two.
+  Haze sets the same ID on itself when it starts, so the taskbar treats its window, the shortcut and a pin as
+  one program, and a nightly and Haze as two.
 - Each shortcut's component has a fixed identity, the same in every version, with a registry value under
-  `HKEY_CURRENT_USER\Software\Lemon Studio\Install\<channel>` as its key, and is marked never to be overwritten. A
+  `HKEY_CURRENT_USER\Software\Haze\Install\<channel>` as its key, and is marked never to be overwritten. A
   later `.msi` run over an installed copy finds the value there and leaves the shortcut alone: not rewritten, and not
   made again if the user deleted it.
 - A newer `.msi` removes the older one only after it has installed itself (`MajorUpgrade` scheduled after
@@ -142,7 +142,7 @@ version can't be used as it is. The `.msi` and the setup `.exe` carry:
 - a nightly: `YY.MONTH.DAY×100+N`, so `2026.11.29.1` is `26.11.2901` (N at most 99)
 
 Both only go up. Stable and nightly versions are never compared: the channels have different upgrade codes. The
-program itself keeps its real version, which is what Lemon Studio, the updater and the release show.
+program itself keeps its real version, which is what Haze, the updater and the release show.
 
 After an update the program is newer than the `.msi` that installed it. That's fine: Windows Installer never replaces a
 program with an older one, so repairing or rerunning an older `.msi` keeps the newer program, and a `.msi` older than
@@ -151,19 +151,19 @@ the installed one refuses to install.
 ### What uninstalling does
 
 It removes the program, the shortcuts, the plugins it installed (from the recorded folders), the install record, and
-what the updater leaves next to the program (`LemonStudio.exe.old`, `.LemonStudio.exe.new`). The user folder is kept. The plugins are shared by
-Lemon Studio and its nightly when both installed them: they stay until the last of the two is uninstalled.
+what the updater leaves next to the program (`Haze.exe.old`, `.Haze.exe.new`). The user folder is kept. The plugins are shared by
+Haze and its nightly when both installed them: they stay until the last of the two is uninstalled.
 
 ### The look
 
-The installers are in Pith, the look of Lemon Studio's plugin editors and its website: a dark ground (`#2b2b2b`), grey
+The installers are in Pith, the look of Haze's plugin editors and its website: a dark ground (`#2b2b2b`), grey
 outlined cards, lemon (`#ffe066`) for what is on, Barlow and Cuprum type.
 
 A nightly's are set apart at a glance, so nobody takes one for a normal install:
 
 - Their windows are the night sky of the Nightly logo: its gradient, its moon and craters, and its stars, with night
   blue cards and blue-grey quieter text, which reads better on it than Pith's greys.
-- "Lemon Studio Nightly" is written with Nightly in lemon.
+- "Haze Nightly" is written with Nightly in lemon.
 - The first page opens with "A nightly build: the newest changes, and the least tested." in lemon.
 - The program in Add and Remove Programs and the `.dmg`'s volume have the moon icon.
 
@@ -194,20 +194,20 @@ Things about Windows Installer's and WiX's windows that cost time to find, so th
 
 ## macOS
 
-`LemonStudio.dmg` opens a Finder window in Pith: `Lemon Studio.app` on the left, Applications on the right, an arrow
+`Haze.dmg` opens a Finder window in Pith: `Haze.app` on the left, Applications on the right, an arrow
 between them, and under them the steps to open it the first time:
 
-1. Drag Lemon Studio to Applications.
+1. Drag Haze to Applications.
 2. Open it. macOS says it can't check it: choose Done.
-3. Open **System Settings ▸ Privacy & Security** and choose **Open Anyway** next to Lemon Studio.
+3. Open **System Settings ▸ Privacy & Security** and choose **Open Anyway** next to Haze.
 
-The window also has `How to open Lemon Studio.txt`, which has the same steps and the Terminal command that does the same
-(`xattr -dr com.apple.quarantine "/Applications/Lemon Studio.app"`), to copy. Right-clicking and choosing Open no longer
+The window also has `How to open Haze.txt`, which has the same steps and the Terminal command that does the same
+(`xattr -dr com.apple.quarantine "/Applications/Haze.app"`), to copy. Right-clicking and choosing Open no longer
 gets past this on macOS 15 and later.
 
 The `.dmg` is made by [tools/package/dmg.sh](../tools/package/dmg.sh) with `hdiutil` and Finder's own window settings,
 so it needs nothing installed beyond macOS. The plugins are not in the `.dmg`: macOS installs work by dragging, and
-copying plugins into the plugin folders is a second step; Lemon Studio offers it at first start instead (below).
+copying plugins into the plugin folders is a second step; Haze offers it at first start instead (below).
 
 The updater keeps downloading the release's zip, not the `.dmg`: the `.dmg` is only for the first install.
 
@@ -225,7 +225,7 @@ signature, so it may ask for the microphone again after each update. Signing wit
 
 ## Linux
 
-Lemon Studio is only an AppImage. It updates itself already (`$APPIMAGE` is what the updater replaces). On first start
+Haze is only an AppImage. It updates itself already (`$APPIMAGE` is what the updater replaces). On first start
 it offers, once:
 
 - **to add itself to the applications menu**: it moves the AppImage to `~/Applications` (keeping its name) and writes
@@ -258,14 +258,14 @@ To do, before the first nightly goes out, because copies already out there keep 
 To do with the installers:
 
 - [ ] Linux: the first-start offers above.
-- [ ] macOS: offer to move `Lemon Studio.app` to Applications when it is opened from the `.dmg` or from Downloads,
+- [ ] macOS: offer to move `Haze.app` to Applications when it is opened from the `.dmg` or from Downloads,
   rather than only saying it can't update itself from there; and the plugins offer.
 
 ## The website
 
-The download page offers, per platform, the installer: `LemonStudio.msi`, the
+The download page offers, per platform, the installer: `Haze.msi`, the
 `.dmg`, the AppImage. While the newest release is a nightly and there is no alpha yet, the nightly is the one offered.
-Until a release has installers it falls back to that release's program files (`LemonStudio.exe`, the zip). The site
+Until a release has installers it falls back to that release's program files (`Haze.exe`, the zip). The site
 finds the files by these names, so renaming one means changing the site's `scripts/fetch-github-data.mjs` too.
 
 ## Trying it

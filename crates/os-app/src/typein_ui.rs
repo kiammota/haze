@@ -149,7 +149,7 @@ pub(crate) fn set_tempo_in(s: &mut State, bpm: f64, run: Option<crate::history::
     }
 }
 
-/// The 0..1 position of a rack row's mixer track box, its LED or the tempo, for Copy value and Paste value (Lemon Studio's design):
+/// The 0..1 position of a rack row's mixer track box, its LED or the tempo, for Copy value and Paste value (Haze's design):
 /// the track over the highest insert, the LED 0 (off) or 1 (on). `None` for the other targets, which copy their knob.
 pub fn position(s: &State, t: Target) -> Option<f64> {
     let v = get(s, t)?;

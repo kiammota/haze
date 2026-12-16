@@ -43,10 +43,10 @@ const PARAMS_FRESH: Duration = Duration::from_millis(100);
 /// The helper's file name.
 pub const HELPER: &str = "lemonstudio-bridge32.exe";
 
-/// The helper Lemon Studio runs 32-bit plugins with, when it has one: `OS_VST2_BRIDGE`, else the one beside this
+/// The helper Haze runs 32-bit plugins with, when it has one: `OS_VST2_BRIDGE`, else the one beside this
 /// program, else the one this program carries (written out once), else (a build from source) the one Cargo built
 /// beside it for 32-bit Windows. Only a 32-bit program is taken: a build of the helper for this machine (Cargo puts
-/// one beside a build of Lemon Studio) cannot load a 32-bit plugin.
+/// one beside a build of Haze) cannot load a 32-bit plugin.
 pub fn helper() -> Option<PathBuf> {
     static FOUND: OnceLock<Option<PathBuf>> = OnceLock::new();
     let x86 = |p: &Path| crate::files::pe_machine(p) == Some("x86");
@@ -83,7 +83,7 @@ fn carried() -> Option<PathBuf> {
     {
         const BYTES: &[u8] = include_bytes!(env!("LEMON_BRIDGE32_FILE"));
         let hash = BYTES.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3));
-        let path = std::env::temp_dir().join(format!("LemonStudio-bridge32-{hash:016x}.exe"));
+        let path = std::env::temp_dir().join(format!("Haze-bridge32-{hash:016x}.exe"));
         if std::fs::metadata(&path).is_ok_and(|m| m.len() == BYTES.len() as u64) {
             return Some(path);
         }

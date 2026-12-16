@@ -4,7 +4,7 @@
 
 //! Plugin crash containment.
 //!
-//! Every call Lemon Studio makes into a plugin's code goes through [`call`], under a crash guard: an access violation
+//! Every call Haze makes into a plugin's code goes through [`call`], under a crash guard: an access violation
 //! or another fault inside the plugin comes back as `Err(code)` instead of ending the process. On Windows MSVC builds
 //! the guard is structured exception handling (`guard.c`), which also catches exceptions the plugin raises and does not
 //! handle itself. On macOS and Linux it is a signal guard (`guard_unix.c`): SIGSEGV, SIGBUS, SIGILL or SIGFPE raised
@@ -36,7 +36,7 @@ use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
-/// The code of a plugin: one loaded plugin file, or one instance of a plugin compiled into Lemon Studio.
+/// The code of a plugin: one loaded plugin file, or one instance of a plugin compiled into Haze.
 #[derive(Debug, Default)]
 pub struct Module {
     /// Load address of the plugin file (its module handle); 0 for this program's own code.
@@ -337,8 +337,8 @@ mod windows {
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
     /// Window properties of a guarded window: its own window procedure, and the `Module` it belongs to.
-    const PROC: *const u16 = windows_sys::w!("LemonStudio.GuardedProc");
-    const MODULE: *const u16 = windows_sys::w!("LemonStudio.GuardedModule");
+    const PROC: *const u16 = windows_sys::w!("Haze.GuardedProc");
+    const MODULE: *const u16 = windows_sys::w!("Haze.GuardedModule");
 
     thread_local! {
         static LAST: Cell<Option<Instant>> = const { Cell::new(None) };
@@ -526,7 +526,7 @@ mod tests {
         assert_eq!(describe(RUNTIME_ERROR), "a plugin error");
     }
 
-    /// A panic in Lemon Studio's own code under the guard is still a panic.
+    /// A panic in Haze's own code under the guard is still a panic.
     #[cfg(plugin_guard)]
     #[test]
     fn panics_pass_through_the_guard() {
@@ -612,7 +612,7 @@ mod tests {
                 _ => unsafe { DefWindowProcW(h, msg, w, l) },
             }
         }
-        let class = windows_sys::w!("LemonStudioGuardTest");
+        let class = windows_sys::w!("HazeGuardTest");
         unsafe {
             let wc = WNDCLASSW { lpfnWndProc: Some(faulty), lpszClassName: class, ..std::mem::zeroed() };
             RegisterClassW(&wc);

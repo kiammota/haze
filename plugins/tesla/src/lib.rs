@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Tesla: Lemon Studio's audio editor and recorder (the counterpart of FL's Edison) as a VST3 / CLAP plugin
+//! Tesla: Haze's audio editor and recorder (the counterpart of FL's Edison) as a VST3 / CLAP plugin
 //! (nih-plug). Put on a mixer track it passes audio through, records what reaches it, holds one sample and edits it
 //! destructively, and plays it back into the track. The sample is saved in the plugin state as a plain WAV with
 //! Edison's chunks.
@@ -440,7 +440,7 @@ impl Player {
     }
 
     /// The two channels at fractional frame `x` as heard: through the panning, volume and stereo separation
-    /// envelopes, as the mixdown would make them (Lemon Studio's design).
+    /// envelopes, as the mixdown would make them (Haze's design).
     fn frame(&mut self, s: &Sample, x: f64) -> (f32, f32) {
         let (l, r) = (Player::read(s, 0, x), Player::read(s, 1, x));
         let Some(e) = self.env.as_ref().filter(|e| !e.flat) else { return (l, r) };
@@ -488,7 +488,7 @@ impl Tesla {
 
 impl Plugin for Tesla {
     const NAME: &'static str = "Tesla";
-    const VENDOR: &'static str = "Lemon Studio";
+    const VENDOR: &'static str = "Haze";
     const URL: &'static str = "";
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
@@ -659,18 +659,18 @@ impl Plugin for Tesla {
 
 impl ClapPlugin for Tesla {
     const CLAP_ID: &'static str = "org.lemonstudio.tesla";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("Lemon Studio's audio editor and recorder");
+    const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's audio editor and recorder");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Utility, ClapFeature::Stereo];
 }
 
 impl Vst3Plugin for Tesla {
-    const VST3_CLASS_ID: [u8; 16] = *b"LemonStudioTesla";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeTesla";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Tools];
 }
 
-// Built as a plugin module: the C entry points hosts look for. Linked into Lemon Studio (`linked` feature): only the
+// Built as a plugin module: the C entry points hosts look for. Linked into Haze (`linked` feature): only the
 // symbol-free table, so several Lemon plugins fit in one program (spec: plugins/plugin-formats.md).
 #[cfg(not(feature = "linked"))]
 nih_export_clap!(Tesla);
@@ -678,7 +678,7 @@ nih_export_clap!(Tesla);
 nih_export_vst3!(Tesla);
 os_plugkit::linked_clap_entry!(Tesla);
 
-/// Lemon Studio's state for an Edison slot opened as Tesla (see `state::from_edison`); `None` when the bytes are not
+/// Haze's state for an Edison slot opened as Tesla (see `state::from_edison`); `None` when the bytes are not
 /// an Edison state.
 pub fn plugin_state_from_edison(fl: &[u8]) -> Option<Vec<u8>> {
     state::from_edison(fl).map(|s| state::plugin_state(&s))

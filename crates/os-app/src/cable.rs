@@ -4,7 +4,7 @@
 
 //! The mixer's routing cables (spec: ui/mixer.md §5: "a green cable is drawn from the current strip's ⬇ to the knob")
 //! as ropes plugged in at both ends: a light Verlet simulation, so they sag between their sockets and swing when the
-//! mixer window is dragged, resized or scrolled, and when the current track changes. Lemon Studio's own touch; the
+//! mixer window is dragged, resized or scrolled, and when the current track changes. Haze's own touch; the
 //! cables' ends and colours follow the spec.
 //!
 //! The mixer view connects every cable each time it paints (`begin` / `connect` / `end`); the app steps the ropes on

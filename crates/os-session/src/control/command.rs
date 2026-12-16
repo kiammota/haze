@@ -1399,7 +1399,7 @@ pub fn key_owner(s: &crate::session::Session, key: usize) -> Option<u32> {
     }
 }
 
-/// The owner ids of the plugins inside containers (Lemon Studio's own, spec plugins/patcher/README.md §4.3, §4.4): this
+/// The owner ids of the plugins inside containers (Haze's own, spec plugins/patcher/README.md §4.3, §4.4): this
 /// bit, the member's id in its container (1 to 15) in bits 24 to 27 and its container's slot plugin id (or channel id)
 /// in the low 24 bits, so that a member's undo steps follow it when its container moves and when the list is reordered.
 pub const MEMBER_OWNER: u32 = 1 << 31;

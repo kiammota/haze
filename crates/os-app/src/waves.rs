@@ -3,7 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Colourful waveforms (General ▸ Display ▸ "Colorful waveforms"): the setting with the theme's Waves gradient, for
-//! Lemon Studio's own views (playlist audio clips; each sample's tones are analysed once and kept next to its peaks,
+//! Haze's own views (playlist audio clips; each sample's tones are analysed once and kept next to its peaks,
 //! `PlaylistState::tones`), and shared with the plugin editors running in this process (Lemon Sampler's waveform and
 //! overview strip), which read it through `os_theme::waves`. A change takes effect at once.
 //!

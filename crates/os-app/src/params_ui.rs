@@ -76,7 +76,7 @@ pub fn row_hint(s: &State, key: usize, index: usize) -> String {
     }
 }
 
-/// The values "Set..." offers for parameter `index` of instance `key` (§5.2, a Lemon Studio choice): every value of a
+/// The values "Set..." offers for parameter `index` of instance `key` (§5.2, a Haze choice): every value of a
 /// stepped parameter with up to `SET_STEPS` steps, named by the plugin's text; otherwise the default, then minimum,
 /// 25 %, 50 %, 75 % and maximum with the plugin's text after them. The current value has the radio mark.
 fn set_items(s: &State, key: usize, index: usize) -> Vec<PItem> {
@@ -96,7 +96,7 @@ fn set_items(s: &State, key: usize, index: usize) -> Vec<PItem> {
     v
 }
 
-/// The parameter menu of a container member's wet or dry level (`container::list_popup`, Lemon Studio's design): the
+/// The parameter menu of a container member's wet or dry level (`container::list_popup`, Haze's design): the
 /// parameter menu with `link` for remote control and Enter value..., and no Copy, Paste or Set.
 pub fn level_items(s: &State, create: Option<(u32, String, f64)>, link: crate::typein::Target) -> Vec<PItem> {
     parameter_items(s, None, create, Some(link))
@@ -132,7 +132,7 @@ fn parameter_items(s: &State, param: Option<(usize, usize)>, create: Option<(u32
     };
     let set = param.map(|(key, index)| set_items(s, key, index)).filter(|v| !v.is_empty());
     let mut v = vec![
-        // FL showed the other two disabled; Lemon Studio opens a second event editor window (ui/event-editor.md §3a).
+        // FL showed the other two disabled; Haze opens a second event editor window (ui/event-editor.md §3a).
         events,
         window,
         PItem::new("Edit automation in piano roll", Cmd::Nothing).off(),

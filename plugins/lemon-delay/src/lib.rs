@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Delay: Lemon Studio's stereo delay (a recreation of FL's Fruity Delay 3) as a VST3 / CLAP plugin
+//! Lemon Delay: Haze's stereo delay (a recreation of FL's Fruity Delay 3) as a VST3 / CLAP plugin
 //! (nih-plug). The sound is `os_engine::effects::delay`.
 //!
 // spec: plugins/lemon-delay.md, plugins/fruity-delay-3.md, plugins/plugin-formats.md
@@ -71,7 +71,7 @@ impl LemonDelay {
 
 impl Plugin for LemonDelay {
     const NAME: &'static str = "Lemon Delay";
-    const VENDOR: &'static str = "Lemon Studio";
+    const VENDOR: &'static str = "Haze";
     const URL: &'static str = "";
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
@@ -133,18 +133,18 @@ impl Plugin for LemonDelay {
 
 impl ClapPlugin for LemonDelay {
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-delay";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("Lemon Studio's stereo delay");
+    const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's stereo delay");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Delay, ClapFeature::Stereo];
 }
 
 impl Vst3Plugin for LemonDelay {
-    const VST3_CLASS_ID: [u8; 16] = *b"LemonStudioDelay";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeDelay";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Delay];
 }
 
-// Built as a plugin module: the C entry points hosts look for. Linked into Lemon Studio (`linked` feature): only the
+// Built as a plugin module: the C entry points hosts look for. Linked into Haze (`linked` feature): only the
 // symbol-free table, so several Lemon plugins fit in one program (spec: plugins/plugin-formats.md).
 #[cfg(not(feature = "linked"))]
 nih_export_clap!(LemonDelay);

@@ -14,7 +14,7 @@ use os_model::{Clip, Project};
 
 use crate::edit::playlist::{arr_mut, clips, start_marker, to_src, window};
 
-/// How far ahead of its start a launched clip's copies are placed, in bars of 4 beats (Lemon Studio's design: the
+/// How far ahead of its start a launched clip's copies are placed, in bars of 4 beats (Haze's design: the
 /// engine plays what it is given; a trigger, a stop or an edit places them again).
 pub const AHEAD_BARS: u32 = 256;
 
@@ -135,7 +135,7 @@ pub fn cut_at(s: &crate::session::Session, l: &Live, at: u32) -> Vec<Clip> {
     v
 }
 
-/// Recording a performance (§3b, Lemon Studio's design): with Record armed, when the song stops, what each launched track
+/// Recording a performance (§3b, Haze's design): with Record armed, when the song stops, what each launched track
 /// played after the Start marker up to `stop` becomes ordinary clips on its track, a clip a pass, the last cut where
 /// it fell silent. On such a track the clips starting in the recorded stretch go and one running into it ends where it
 /// starts. One undo step ("Recorded items"); what was launched is over. Returns the clips made.
@@ -200,7 +200,7 @@ impl Default for MarkerForm {
 }
 
 impl MarkerForm {
-    /// The values the boxes' lists offer (Lemon Studio's ranges; the original's were not measured).
+    /// The values the boxes' lists offer (Haze's ranges; the original's were not measured).
     pub const COUNTS: std::ops::RangeInclusive<u8> = 1..=64;
     pub const SPACINGS: std::ops::RangeInclusive<u8> = 1..=16;
 }
@@ -209,7 +209,7 @@ impl MarkerForm {
 pub const CONFIRM: &str = "The project will be tweaked for best results in a live performance situation (no undo).";
 
 /// The project as played (§3): the zone silent, each launched clip's passes on its track, and that track's own clips
-/// silent while they play (Lemon Studio's design).
+/// silent while they play (Haze's design).
 pub fn apply(s: &crate::session::Session, p: &mut Project) {
     let Some(z) = zone_in(s) else { return };
     let Some(a) = p.arrangement_mut() else { return };

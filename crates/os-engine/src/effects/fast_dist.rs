@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Studio's fast distortion (a recreation of FL's Fruity Fast Dist mixer effect), configured from its saved
+//! Haze's fast distortion (a recreation of FL's Fruity Fast Dist mixer effect), configured from its saved
 //! state.
 //!
 //! A waveshaper without memory: each sample is replaced by a value looked up, with linear interpolation, from a table
@@ -96,7 +96,7 @@ pub fn level(i: usize, step: i32, kind: i32) -> f64 {
 
 /// The curve a stored threshold and type pick, as (threshold 1..10, type): one of 20, A at thresholds 1..10 and then
 /// B at 1..10, number `type * 10 + threshold - 1`. So a stored threshold of 0 with type B is A at 10, and 11 with type
-/// A is B at 1 (spec "Values outside the ranges"). Beyond the 20, FL reads memory that holds no curve; Lemon Studio
+/// A is B at 1 (spec "Values outside the ranges"). Beyond the 20, FL reads memory that holds no curve; Haze
 /// takes the nearest end (A at 1 below, B at 10 above).
 pub fn curve(threshold: i32, kind: i32) -> (i32, i32) {
     let n = (i64::from(kind) * 10 + i64::from(threshold) - 1).clamp(0, 19) as i32;

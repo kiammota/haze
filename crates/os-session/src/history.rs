@@ -12,7 +12,7 @@
 //! covered too: their steps hold the commands that undo them (`Snap::Commands`), as do the interface's edits that go
 //! through `control::edit` (the mixer and its faders; the rack's channels added, moved and deleted, FILE ▸ Import ▸
 //! MIDI file into the open project among them; the tempo and Settings > Project's values), the plugin parameters
-//! Lemon Studio sets (`control::param_set`), those moved in a plugin's own window (`control::param_edit`) and the
+//! Haze sets (`control::param_set`), those moved in a plugin's own window (`control::param_edit`) and the
 //! presets loaded into a plugin from its window or dropped on it (`control::state_edit`). The timebase has a step of
 //! its own (`timebase`), which brings back the ticks a lower timebase rounded.
 //!
@@ -676,7 +676,7 @@ mod tests {
         20.0 * os_engine::laws::fader_gain(v).log10()
     }
 
-    /// Put undone recordings in the recycle bin: stored and shown, on by default; Lemon Studio does not record yet
+    /// Put undone recordings in the recycle bin: stored and shown, on by default; Haze does not record yet
     /// (spec: ui/settings-choices.md "Undo history: the four checks (2026-10-16)").
     #[test]
     fn recycle_bin_check_is_kept() {

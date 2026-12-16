@@ -212,7 +212,7 @@ fn set_rows(s: &mut State, name: &'static str, rows: &[usize], f: impl Fn(&State
 }
 
 /// Name button width at 100 % (§17): wide enough for a new project's "Lemon Sampler" at every UI scale with every text
-/// engine; Linux's Barlow is the widest (Lemon Studio).
+/// engine; Linux's Barlow is the widest (Haze).
 pub const NAME_W: f32 = 94.0;
 /// FL's name button width at 100 % (§17): the measured columns right of the name button assume it.
 pub const FL_NAME_W: f32 = 82.0;
@@ -229,7 +229,7 @@ pub const ZIP_H: f32 = 12.0;
 pub const LEN_DRAG: f32 = 4.0;
 /// Pixels of vertical drag per insert on the mixer box (§12).
 pub const MIXER_DRAG: f32 = 10.0;
-/// Keys the graph editor's Note tab spans (two octaves around C5, a Lemon Studio choice).
+/// Keys the graph editor's Note tab spans (two octaves around C5, a Haze choice).
 pub const KEY_LO: u16 = 48;
 pub const KEY_HI: u16 = 72;
 
@@ -379,7 +379,7 @@ pub enum RBox {
     SwingMix,
     /// Color selected ▸ All...: the palette, a swatch colours every selected channel.
     ColorSel,
-    /// Channel button width ▸ Custom: the width in percent (Lemon Studio's design).
+    /// Channel button width ▸ Custom: the width in percent (Haze's design).
     NameWidth,
 }
 
@@ -426,7 +426,7 @@ pub struct RackUi {
     /// without one plays the focused channel. Saved in `.lemon` files only (`lemon_state`; the original's file was not
     /// measured).
     pub note_lock: [Option<usize>; 2],
-    /// Show waveform preview (§18, Lemon Studio's design): the channels, by id, whose name button shows their sample's
+    /// Show waveform preview (§18, Haze's design): the channels, by id, whose name button shows their sample's
     /// waveform. Saved in `.lemon` files only (`lemon_state`; the original's file was not measured).
     pub wave_preview: BTreeSet<u32>,
     /// MIDI channel through (§18): the channels, by id, with it unticked; it is ticked by default. Saved in `.lemon` files
@@ -704,7 +704,7 @@ const LIVE_OPTS: [&str; 6] = [ALWAYS_ADVANCED, FOCUS_ON_PLAY, MUTE_REMOVED, COMP
 
 /// Every tick: with Auto switch display filter ticked, a channel newly made the selected one (from the piano roll, a
 /// plugin window, the playlist...) that the display filter hides switches the filter to its group, else to Unsorted
-/// (Lemon Studio's design). A filter picked by hand stays until the selected channel changes. Returns whether it
+/// (Haze's design). A filter picked by hand stays until the selected channel changes. Returns whether it
 /// switched.
 pub fn filter_tick(s: &mut State) -> bool {
     let r = s.selected_channel;
@@ -829,7 +829,7 @@ pub fn join_group(s: &mut State, r: usize, name: &str) {
 }
 
 /// Color selected > Gradient: from the first selected channel's colour to the last one's (a hue sweep when they
-/// match or have none; Lemon Studio's version of FL's gradient dialog).
+/// match or have none; Haze's version of FL's gradient dialog).
 pub fn gradient(s: &mut State) -> Option<String> {
     let rows: Vec<usize> = s.rack.sel.iter().copied().filter(|&r| r < s.session.project.channels.len()).collect();
     if rows.len() < 2 {
@@ -1390,7 +1390,7 @@ pub enum RCmd {
     PasteValue(KnobId),
     /// Set... ▸ a value: the knob at that position (0..1).
     SetValue(KnobId, f32),
-    /// The mixer box's and the LED's Value group (Lemon Studio's design): Copy value copies the box's position (0..1),
+    /// The mixer box's and the LED's Value group (Haze's design): Copy value copies the box's position (0..1),
     /// Paste value sets it from the copied one, Set... ▸ sets a value in the box's unit (`typein::Target::RackTrack` /
     /// `RackLed`).
     CopyBox(crate::typein::Target),
@@ -1403,7 +1403,7 @@ pub enum RCmd {
     Output(usize, usize, usize),
     /// Outputs ▸ Auto map outputs: each extra output to the next track after the channel's own.
     AutoMapOutputs(usize),
-    /// Edit automation in piano roll (Lemon Studio's design): the piano roll on row `.0` with its event panel on the
+    /// Edit automation in piano roll (Haze's design): the piano roll on row `.0` with its event panel on the
     /// channel control lane `.1`.
     EventsInPiano(usize, crate::piano::Lane),
     // Display filter (§21).
@@ -1453,7 +1453,7 @@ pub enum RCmd {
     AutoResize(AutoResize),
     ResizeNow,
     NameWidth(u32),
-    /// Channel button width ▸ Custom: a box for the percent (Lemon Studio's design; the original's entry shows the
+    /// Channel button width ▸ Custom: a box for the percent (Haze's design; the original's entry shows the
     /// dragged width).
     NameWidthBox,
     SizeToFit,
@@ -1561,7 +1561,7 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
         it("Show mixer track selectors", RCmd::ShowMixer).key("Alt+M").mark(Mark::Check(r.show_mixer)),
         opt(s, "Show complete piano roll preview"),
         opt(s, "Show a mute button on the piano roll preview"),
-        // In a native window of its own (Lemon Studio's design: ui/channel-rack.md §17).
+        // In a native window of its own (Haze's design: ui/channel-rack.md §17).
         {
             let on = s.is_detached(Win::ChannelRack);
             PItem::new("Detached", Cmd::Detach(Win::ChannelRack, !on)).mark(Mark::Check(on))
@@ -1602,7 +1602,7 @@ pub fn editor_items() -> Vec<PItem> {
 }
 
 /// Set keyboard focus of all plugins to ▸ (TOOLS; spec: ui/channel-switches.md §3, §6): Enabled or Disabled, the
-/// current one dotted (Lemon Studio's), greyed where Lemon Studio cannot keep keys from an editor (Linux).
+/// current one dotted (Haze's), greyed where Haze cannot keep keys from an editor (Linux).
 pub fn key_focus_items() -> Vec<PItem> {
     #[cfg(any(windows, target_os = "macos"))]
     let (works, on) = (true, crate::plugin_window::editor_keys());
@@ -1732,7 +1732,7 @@ pub fn channel_menu(s: &State, r: usize, x: f32, y: f32) -> Popup {
         it("MIDI channel through", RCmd::Through(r)).mark(Mark::Check(through(s, r))),
         PItem::sub("Receive notes from", receive_items(s, r)),
         PItem::not_yet("Create instrument..."),
-        // Burn MIDI to (§18; Lemon Studio's design, `burn_midi`): the notes the channel's arpeggiator, echo delay or
+        // Burn MIDI to (§18; Haze's design, `burn_midi`): the notes the channel's arpeggiator, echo delay or
         // plugin generates, into the current pattern or a new one.
         {
             let burn = |label: &'static str, new: bool| {
@@ -1752,7 +1752,7 @@ fn wave_item(s: &State, r: usize) -> PItem {
 }
 
 /// The sample whose waveform row `r`'s name button shows: Show waveform preview is ticked and the channel has one
-/// (Lemon Studio's design: the original's manual names the entry only).
+/// (Haze's design: the original's manual names the entry only).
 pub fn wave_preview(s: &State, r: usize) -> Option<&str> {
     let c = s.session.project.channels.get(r)?;
     s.rack.wave_preview.contains(&c.id.0).then_some(c.sample_path.as_deref()?)
@@ -1774,7 +1774,7 @@ fn flip_id(s: &mut State, r: usize, which: fn(&mut RackUi) -> &mut BTreeSet<u32>
 }
 
 /// Receive notes from ▸ (§18): Unlock, enabled while the channel holds a lock, then the sources, each ticked while its
-/// notes reach this channel: locked to it, or locked to none (they follow the focus). Lemon Studio has no per-device
+/// notes reach this channel: locked to it, or locked to none (they follow the focus). Haze has no per-device
 /// MIDI locks yet, and the Touch controller is one entry where the original has a Touch Keyboard ▸ submenu.
 fn receive_items(s: &State, r: usize) -> Vec<PItem> {
     let locks = &s.rack.note_lock;
@@ -1788,7 +1788,7 @@ fn receive_items(s: &State, r: usize) -> Vec<PItem> {
 }
 
 /// Burn selected loops to pattern (§17): the loop menu's Burn selected channels (§7), enabled while loop mode is on and
-/// a selected channel has a loop length (Lemon Studio's design; the original showed it greyed with loop mode off).
+/// a selected channel has a loop length (Haze's design; the original showed it greyed with loop mode off).
 fn burn_sel(s: &State) -> PItem {
     let i = it("Burn selected loops to pattern", RCmd::Burn(false));
     let rows = loop_rows(&s.session);
@@ -1796,14 +1796,14 @@ fn burn_sel(s: &State) -> PItem {
 }
 
 /// The Automation / Remote control / Value groups shared by knob and LED menus (§19). `other` is the mixer box, the
-/// LED or the tempo display (`crate::tempo_menu`) when `knob` is `None`: its Value group works on it (Lemon Studio's
+/// LED or the tempo display (`crate::tempo_menu`) when `knob` is `None`: its Value group works on it (Haze's
 /// design).
 pub(crate) fn value_groups(s: &State, knob: Option<KnobId>, other: Option<crate::typein::Target>, auto: Option<(u32, String, f64)>) -> Vec<PItem> {
     // spec: ui/settings-choices.md "Advanced: Initialize controls automatically". Every control here has a target
     // (`App::automation_target`), the swing knob, the mixer box and the LED included (measured 2026-11-02, §19).
     let control = auto.as_ref().map(|a| (a.0, a.2));
     let [init, delete] = crate::init_ui::items(s, control);
-    // Edit automation in piano roll: the channel volume and panning knobs have a lane there (Lemon Studio's design). The
+    // Edit automation in piano roll: the channel volume and panning knobs have a lane there (Haze's design). The
     // piano roll has no lane for the main swing, a channel's mixer track or its switch, so it stays greyed on the swing
     // knob, the mixer box and the LED.
     let piano = match knob {
@@ -1814,7 +1814,7 @@ pub(crate) fn value_groups(s: &State, knob: Option<KnobId>, other: Option<crate:
     let mut v = vec![
         PItem::head("Automation"),
         crate::events::menu_item(auto.as_ref(), None),
-        // A second event editor window (Lemon Studio's design, ui/event-editor.md §3a).
+        // A second event editor window (Haze's design, ui/event-editor.md §3a).
         crate::events::window_item(auto.as_ref(), None),
         piano.unwrap_or_else(|| PItem::new("Edit automation in piano roll", Cmd::Nothing).off()),
         init,
@@ -1832,7 +1832,7 @@ pub(crate) fn value_groups(s: &State, knob: Option<KnobId>, other: Option<crate:
         Some(ch) => PItem::new("Edit automation clip...", Cmd::Param(crate::params::PCmd::EditClip(ch))),
         None => PItem::new("Edit automation clip...", Cmd::Nothing).off(),
     });
-    // The mixer box and the LED take a controller too (Lemon Studio's design, ui/remote-control.md §1).
+    // The mixer box and the LED take a controller too (Haze's design, ui/remote-control.md §1).
     v.extend(crate::remote_ui::menu_items(knob.map(crate::typein::Target::Knob).or(other)));
     v.push(PItem::head("Value"));
     match knob {
@@ -1866,7 +1866,7 @@ pub(crate) fn value_groups(s: &State, knob: Option<KnobId>, other: Option<crate:
     v
 }
 
-/// The "Set..." submenu of the mixer box, the LED and the tempo display (Lemon Studio's design, after the knobs'
+/// The "Set..." submenu of the mixer box, the LED and the tempo display (Haze's design, after the knobs'
 /// `set_items`): the default (the insert Reset gives; on; a new project's tempo), then the mixer box's master, 25 %,
 /// 50 %, 75 % and last insert, the tempo's 10 BPM to 522 BPM in the same steps, or the LED's Off and On, each with the
 /// box's text at that value. The current value has the radio mark.
@@ -1900,7 +1900,7 @@ fn box_set_items(s: &State, t: crate::typein::Target) -> Vec<PItem> {
     v
 }
 
-/// A knob's "Set..." submenu (Lemon Studio's choice, as on a plugin parameter: spec plugins/plugin-parameters.md §5.2;
+/// A knob's "Set..." submenu (Haze's choice, as on a plugin parameter: spec plugins/plugin-parameters.md §5.2;
 /// the original opens a box with one large control): the default, then minimum, 25 %, 50 %, 75 % and maximum, each
 /// with the knob's text at that value where it has one. The current value has the radio mark.
 fn set_items(s: &State, k: KnobId) -> Vec<PItem> {
@@ -2362,8 +2362,8 @@ pub fn open_fill(s: &mut State, r: usize) {
     s.rack.fill = Some(FillDlg { row: r, kind: FillType::Manual, len, amount: 4, rotate: 0, steps, at });
 }
 
-/// Restretch all (§17, Ctrl+Alt+R; Lemon Studio's design, the original's manual: it fits time-stretched samples to the
-/// set tempo, which the original stops doing by itself while the project has tempo automation). Lemon Studio fits them
+/// Restretch all (§17, Ctrl+Alt+R; Haze's design, the original's manual: it fits time-stretched samples to the
+/// set tempo, which the original stops doing by itself while the project has tempo automation). Haze fits them
 /// all the time, tempo automation or not, so this does it at once: the audio clips get their lengths, each channel
 /// whose sample is fitted to a time in beats gives its Lemon Sampler the settings again, and playback takes the
 /// stretches on its next tick. A hint counts the channels. No undo step: the lengths are worked out, not edited
@@ -2727,7 +2727,7 @@ fn set_output(app: &mut App, r: usize, k: usize, port: usize) -> Option<String> 
 }
 
 /// Outputs ▸ Auto map outputs: extra output k to the (k+1)th track after the channel's own, as far as there are tracks.
-/// A destination track with no name takes the output's (Lemon Studio's design), so the mixer says what plays there.
+/// A destination track with no name takes the output's (Haze's design), so the mixer says what plays there.
 /// One step.
 fn auto_map_outputs(app: &mut App, r: usize) -> Option<String> {
     let list = outputs(app, r);
@@ -3020,7 +3020,7 @@ mod tests {
         assert_eq!(app.state.knob(knob), 0.5, "one undo step");
     }
 
-    /// The mixer box's and the LED's Type in value... open the value box on them (Lemon Studio's design): a track number
+    /// The mixer box's and the LED's Type in value... open the value box on them (Haze's design): a track number
     /// or "Master", "On" or "Off", each one undo step; text it cannot read leaves the value.
     #[test]
     fn mixer_box_and_led_type_in_value() {
@@ -3066,7 +3066,7 @@ mod tests {
         assert!(on(&app));
     }
 
-    /// The mixer box's and the LED's Copy value, Paste value and Set... (Lemon Studio's design): the position over the
+    /// The mixer box's and the LED's Copy value, Paste value and Set... (Haze's design): the position over the
     /// inserts or the LED's 0 / 1 is copied, pasted onto another row, and Set... lists the default and fixed values.
     #[test]
     fn mixer_box_and_led_copy_paste_set() {
@@ -3977,7 +3977,7 @@ mod tests {
     }
 
     /// The check on (spec, as above, the On column): the left button only sets a step, the right one only clears it;
-    /// drags as with it off (the spec's choice for Lemon Studio).
+    /// drags as with it off (the spec's choice for Haze).
     #[test]
     fn step_buttons_with_both_mouse_buttons_on() {
         use crate::prefs::{set_check, BOTH_MOUSE_BUTTONS};
@@ -4382,7 +4382,7 @@ mod tests {
         }
     }
 
-    /// Change icon... ▸, Show waveform preview and MIDI channel through (§18; the first two are Lemon Studio's design):
+    /// Change icon... ▸, Show waveform preview and MIDI channel through (§18; the first two are Haze's design):
     /// the icon is the plugin window's, the waveform check is greyed on a channel without a sample and follows its
     /// channel when the rows move, MIDI channel through is ticked by default.
     #[test]
@@ -4420,7 +4420,7 @@ mod tests {
         assert!(!through(&app.state, 0) && through(&app.state, 1));
     }
 
-    /// The knob, mixer box and LED menus' Automation and Remote control groups (§19, Lemon Studio's design): Edit
+    /// The knob, mixer box and LED menus' Automation and Remote control groups (§19, Haze's design): Edit
     /// automation in piano roll opens the piano roll on the knob's channel lane, its event panel brought back; the swing
     /// knob takes a song start value (the main swing, 0..128); the mixer box and the LED link to a controller, which
     /// moves the box over Master..last insert and switches the channel at its middle. What stays greyed is listed.
@@ -4595,7 +4595,7 @@ mod tests {
         [target::MAIN_SWING, target::channel(ch, target::CHANNEL_MIXER_TRACK), target::channel(ch, target::CHANNEL_ON)][k]
     }
 
-    /// Restretch all (§17, Ctrl+Alt+R; Lemon Studio's design): the audio clips get their lengths at the tempo at once,
+    /// Restretch all (§17, Ctrl+Alt+R; Haze's design): the audio clips get their lengths at the tempo at once,
     /// and the hint counts the channels the tempo stretches; with none it says so.
     #[test]
     fn restretch_all_fits_the_clips_at_once() {
@@ -4764,7 +4764,7 @@ mod tests {
         assert_eq!(app.state.piano.typed, [(index(&app, 2), 50)]);
     }
 
-    /// Receive notes from ▸ Touch controller (§18; Lemon Studio's entry where the original has a Touch Keyboard ▸
+    /// Receive notes from ▸ Touch controller (§18; Haze's entry where the original has a Touch Keyboard ▸
     /// submenu): the controller's pads play the locked channel, and locking ends a note it holds.
     #[test]
     fn touch_controller_lock_takes_the_touch_notes() {

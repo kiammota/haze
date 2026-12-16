@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Peak Controller: Lemon Studio's peak follower and LFO controller (a recreation of FL's Fruity Peak Controller)
+//! Lemon Peak Controller: Haze's peak follower and LFO controller (a recreation of FL's Fruity Peak Controller)
 //! as a VST3 / CLAP plugin. It follows the peak of the sound it is given and runs an LFO, once per tick of the song
 //! (1/96 beat), and puts out three controller values, Peak + LFO, Peak and LFO; the sound passes through, or is
 //! muted. The values leave as MIDI: output k on channel k, as a pitch bend with the CC 63 after it adding 7 finer bits
-//! (21 bits in all); Lemon Studio's links read them (`HostedEffect::control_fx`), other hosts can map them.
+//! (21 bits in all); Haze's links read them (`HostedEffect::control_fx`), other hosts can map them.
 //!
 //! The follower and the LFO are `os_engine::effects::peak_ctrl::Core`, which the engine also plays project slots
 //! with; the settings, the parameters and the editor are `lemon_small_fx::peak_controller`.
@@ -84,7 +84,7 @@ impl LemonPeakController {
 
 impl Plugin for LemonPeakController {
     const NAME: &'static str = SPEC.name;
-    const VENDOR: &'static str = "Lemon Studio";
+    const VENDOR: &'static str = "Haze";
     const URL: &'static str = "";
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
@@ -170,18 +170,18 @@ impl Plugin for LemonPeakController {
 
 impl ClapPlugin for LemonPeakController {
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-peak-controller";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("Lemon Studio's peak controller");
+    const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's peak controller");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Analyzer, ClapFeature::Stereo];
 }
 
 impl Vst3Plugin for LemonPeakController {
-    const VST3_CLASS_ID: [u8; 16] = *b"LemonStudioPeakC";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazePeakC";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Analyzer];
 }
 
-// Built as a plugin module: the C entry points hosts look for. Linked into Lemon Studio (`linked` feature): only the
+// Built as a plugin module: the C entry points hosts look for. Linked into Haze (`linked` feature): only the
 // symbol-free table, so several Lemon plugins fit in one program (spec: plugins/plugin-formats.md).
 #[cfg(not(feature = "linked"))]
 nih_export_clap!(LemonPeakController);

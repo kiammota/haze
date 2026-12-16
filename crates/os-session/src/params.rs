@@ -183,7 +183,7 @@ pub fn driving_clip(s: &crate::session::Session, t: u32) -> Option<u16> {
     s.project.channels.iter().map(|c| c.index).find(|&ch| s.project.automation(ch).is_some_and(|a| a.targets.contains(&t)))
 }
 
-/// Stepped parameters with up to this many steps list every value under "Set..." (a Lemon Studio choice).
+/// Stepped parameters with up to this many steps list every value under "Set..." (a Haze choice).
 pub const SET_STEPS: u32 = 32;
 
 /// A slot's row label under Effects: "<slot plugin> (<track name>)" (FL observed, spec §6).

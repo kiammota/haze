@@ -655,18 +655,18 @@ pub struct SampleLibrary {
     /// Reversed copies made so far (reversed audio clips): (source, copy).
     reversed: Vec<(Arc<Sample>, Arc<Sample>)>,
     /// Engines built from this library play every stretch method by resampling, at the stretched length: for a host
-    /// whose sampler plugin stretches for itself (spec: audio/time-stretch.md "Lemon Studio").
+    /// whose sampler plugin stretches for itself (spec: audio/time-stretch.md "Haze").
     pub resample_stretches: bool,
     /// Reads a file's length in frames and its rate from its headers, the frames exactly those decoding gives, for the
     /// files it knows (`None` for the others): for a host whose sampler plugin plays the channels' samples itself
-    /// (Lemon Studio gives Lemon Sampler's, which knows the files it can play from disk). Engines built with hosted
+    /// (Haze gives Lemon Sampler's, which knows the files it can play from disk). Engines built with hosted
     /// instruments then keep only that of a sample one of them plays, not its decoded frames (`length`,
     /// `Engine::with_instruments`).
     pub length_reader: Option<fn(&Path) -> Option<(usize, u32)>>,
     /// Lengths read so far, by project path, with the stamp of the file they were read from.
     lengths: HashMap<String, (Stamp, Option<(usize, u32)>)>,
     /// Tells whether the host's sampler plugin plays a file with a sustain loop of its own (a WAV `smpl` loop), for a
-    /// host whose sampler plays the channels' samples itself (Lemon Studio gives Lemon Sampler's): such a channel's
+    /// host whose sampler plays the channels' samples itself (Haze gives Lemon Sampler's): such a channel's
     /// voices sound until their notes end, so the note rules must hand them their note ends (`file_loops`).
     pub loop_reader: Option<fn(&Path) -> bool>,
     /// Loops read so far, by project path, with the stamp of the file they were read from.
@@ -804,7 +804,7 @@ impl SampleLibrary {
 
     /// The length in frames and the rate of the sample at `project_path`, read by `length_reader` without decoding
     /// the file: all an engine needs of a sample a hosted instrument plays (spec: plugins/lemon-sampler.md "Keep on
-    /// disk (Lemon Studio)"). The library lets go of its own decode of the file, if it made one (an engine that still
+    /// disk (Haze)"). The library lets go of its own decode of the file, if it made one (an engine that still
     /// plays it keeps its copy until it goes). `None` without a reader, or for a file the reader does not know: the
     /// file is decoded then (`get`).
     pub fn length(&mut self, project_path: &str) -> Option<(usize, u32)> {

@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Studio's format-neutral plugin hosting layer.
+//! Haze's format-neutral plugin hosting layer.
 //!
-//! Every plugin format Lemon Studio hosts (CLAP in `os-clap`, VST3 in `os-vst3`, VST2 in `os-vst2`, native plugins in
+//! Every plugin format Haze hosts (CLAP in `os-clap`, VST3 in `os-vst3`, VST2 in `os-vst2`, native plugins in
 //! `os-native`) offers the same two things: a [`Library`] (a loaded plugin file that lists [`Descriptor`]s and creates
 //! instances) and a [`Plugin`] instance (activation, editor, state, parameters, and the engine-side [`Instrument`] /
 //! [`HostedEffect`] processing). The app only talks to these traits.
@@ -15,8 +15,8 @@
 //! A `SharedPlugin` coerces to `os_engine::SharedInstrument` / `SharedEffect` (`plugin.clone() as SharedInstrument`).
 //!
 //! Crashes (all formats): every instance is created as a [`Guarded`] one ([`share`]), whose calls run under the crash
-//! guard ([`guard`]). A plugin whose code crashes is stopped and Lemon Studio keeps running.
-// spec: plugins/plugin-formats.md (hosting inside Lemon Studio), plugins/vst3-hosting.md
+//! guard ([`guard`]). A plugin whose code crashes is stopped and Haze keeps running.
+// spec: plugins/plugin-formats.md (hosting inside Haze), plugins/vst3-hosting.md
 
 #[cfg(target_os = "macos")]
 pub mod bundle;
@@ -41,7 +41,7 @@ pub enum Format {
     Clap,
     Vst3,
     Vst2,
-    /// Plugins written against the native SDK of the DAW whose projects Lemon Studio opens (`os-native`).
+    /// Plugins written against the native SDK of the DAW whose projects Haze opens (`os-native`).
     Native,
 }
 
@@ -88,7 +88,7 @@ pub struct Descriptor {
     pub features: Vec<String>,
     pub kind: Kind,
     /// The file it was loaded from (a `.clap` file, a `.vst3` bundle folder or module file, a `.vst` bundle, a DLL or
-    /// shared object; for a plugin compiled into Lemon Studio, the program itself).
+    /// shared object; for a plugin compiled into Haze, the program itself).
     pub path: PathBuf,
 }
 

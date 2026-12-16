@@ -33,7 +33,7 @@ pub struct AudioCfg {
     pub rate: Option<u32>,
     /// Buffer length, frames (`SMALLEST`: the device's smallest period, in exclusive mode).
     pub buffer: Option<u32>,
-    /// A Windows device in exclusive mode (Lemon Studio alone on it), on Linux an ALSA device opened directly; ignored
+    /// A Windows device in exclusive mode (Haze alone on it), on Linux an ALSA device opened directly; ignored
     /// for an ASIO driver and on macOS.
     pub exclusive: bool,
     /// Input device by name (`None`: the system's default input, followed when it changes); ignored for an ASIO

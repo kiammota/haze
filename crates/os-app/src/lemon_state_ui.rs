@@ -14,7 +14,7 @@ use os_flp::{Event, FlpFile, Value, lemon};
 #[allow(unused_imports)]
 use crate::lemon_state::*;
 
-/// The `LMex` events holding the Lemon Studio state of `s` and `plugins`, in ID order. Set keyboard focus of all
+/// The `LMex` events holding the Haze state of `s` and `plugins`, in ID order. Set keyboard focus of all
 /// plugins to ▸ is written only where it works (Windows and macOS); elsewhere the file's own event is kept.
 pub fn events(s: &State, plugins: &Plugins) -> Vec<Event> {
     events_in(&s.session, plugins, &looks(s))
@@ -310,7 +310,7 @@ mod tests {
 
     /// An FLP's icon numbers (a channel's event 155, a mixer track's event 95) open as the icons with the same picture
     /// (`playlist::FLP_ICONS`), other numbers as none. Saved as .lemon, the FLP events keep the file's numbers and the
-    /// icons come back from event 193, so one taken off in Lemon Studio stays off.
+    /// icons come back from event 193, so one taken off in Haze stays off.
     #[test]
     fn flp_icon_numbers_open_as_icons() {
         let d = dir("flp_icons");
@@ -320,7 +320,7 @@ mod tests {
         made.state.session.control.settle(made.state.session.project.get_mut());
         let m = &mut made.state.session.project.get_mut().mixer;
         m[2].icon = Some(75);
-        m[3].icon = Some(74); // the automation clip's nodes: no picture of Lemon Studio's
+        m[3].icon = Some(74); // the automation clip's nodes: no picture of Haze's
         m[4].icon = Some(80);
         made.save_to(path.clone());
         let mut file = os_flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();

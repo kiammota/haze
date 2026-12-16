@@ -7,7 +7,7 @@
 //! view (winit's, the owner), above the app's own drawing (softbuffer's layer in the same view), masked to the workspace
 //! minus the app's windows and popups above it (a shape layer on the frame's layer; clicks outside the mask fall through
 //! to the main window) and stacked with the app's windows. The menu arrow's "Detached" moves the same view into a
-//! borderless panel of its own: a floating panel, above the main window while Lemon Studio is active and hidden while
+//! borderless panel of its own: a floating panel, above the main window while Haze is active and hidden while
 //! another application is (owned windows on Windows stay above their owner in the same way). The plugin parents its
 //! editor into a child view below the strip, in points: editors follow the window's backing scale themselves.
 //!
@@ -142,7 +142,7 @@ define_class!(
     // SAFETY: NSView has no subclassing requirements; no `Drop`.
     #[unsafe(super(NSView, NSResponder))]
     #[thread_kind = MainThreadOnly]
-    #[name = "LemonStudioPluginFrame"]
+    #[name = "HazePluginFrame"]
     #[ivars = Weak<Frame>]
     struct FrameView;
 
@@ -299,7 +299,7 @@ define_class!(
     // SAFETY: NSPanel has no subclassing requirements; no `Drop`.
     #[unsafe(super(NSPanel, NSWindow, NSResponder))]
     #[thread_kind = MainThreadOnly]
-    #[name = "LemonStudioPluginPanel"]
+    #[name = "HazePluginPanel"]
     struct FramePanel;
 
     impl FramePanel {
@@ -331,7 +331,7 @@ impl FramePanel {
         let p: Retained<FramePanel> =
             unsafe { msg_send![super(this), initWithContentRect: rect, styleMask: NSWindowStyleMask::Borderless, backing: NSBackingStoreType::Buffered, defer: false] };
         unsafe { p.setReleasedWhenClosed(false) };
-        // Above the main window while Lemon Studio is active, hidden while another application is.
+        // Above the main window while Haze is active, hidden while another application is.
         p.setFloatingPanel(true);
         p.setHidesOnDeactivate(true);
         p.setBecomesKeyOnlyIfNeeded(false);
@@ -1102,7 +1102,7 @@ define_class!(
     // SAFETY: NSView has no subclassing requirements; no `Drop`.
     #[unsafe(super(NSView, NSResponder))]
     #[thread_kind = MainThreadOnly]
-    #[name = "LemonStudioLiftedPopup"]
+    #[name = "HazeLiftedPopup"]
     struct LiftView;
 
     impl LiftView {

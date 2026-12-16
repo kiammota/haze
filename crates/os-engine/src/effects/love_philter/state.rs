@@ -19,7 +19,7 @@ pub const CONTROLS: usize = 12;
 pub const GLOBALS: usize = 6;
 /// The automatable settings (FL's automation indices 0..=358).
 pub const PARAMS: usize = 359;
-/// The version FL 2024 writes, and Lemon Studio.
+/// The version FL 2024 writes, and Haze.
 pub const VERSION: i32 = 0x000C_0003;
 /// The switch block's length from version 11 on.
 pub const SWITCHES: usize = 33;
@@ -263,7 +263,7 @@ impl State {
         String::from_utf16_lossy(&self.description)
     }
 
-    /// Lemon Studio's own starting state (spec plugins/lemon-pulp-filter.md §5): filter 1 a single Chocolate stage, the
+    /// Haze's own starting state (spec plugins/lemon-pulp-filter.md §5): filter 1 a single Chocolate stage, the
     /// other filters off, every pattern and LFO off and every map neutral, 2x oversampling, smoothing and the
     /// pattern-sync switch on.
     pub fn new_default() -> State {
@@ -378,11 +378,11 @@ pub const CONTROL_RANGES: [(i32, i32); CONTROLS] =
 pub const CONTROL_DEFAULTS: [i32; CONTROLS] = [128, 128, 128, 128, 0, 0, 128, 128, 0, 128, 128, 0];
 /// The LFO parameters' ranges: speed, tension, skew, pulse width.
 pub const LFO_RANGES: [(i32, i32); 4] = [(512, 65536), (-128, 128), (-128, 128), (-112, 112)];
-/// Lemon Studio's starting LFO parameters (spec plugins/lemon-pulp-filter.md §5).
+/// Haze's starting LFO parameters (spec plugins/lemon-pulp-filter.md §5).
 pub const LFO_DEFAULTS: [i32; 4] = [40000, 0, 0, 0];
 
 impl Filter {
-    /// A filter of Lemon Studio's starting state: the default controls, Chocolate, order 1, off.
+    /// A filter of Haze's starting state: the default controls, Chocolate, order 1, off.
     pub fn new_default() -> Filter {
         let mut ws_curve = Curve::default_of(MAP);
         ws_curve.points = vec![Point { dist: 0.0, level: 0.0, ..Point::default() }, Point { dist: 1.0, level: 1.0, ..Point::default() }];

@@ -217,7 +217,7 @@ fn headings(ui: &mut Ui) {
 /// Display columns the reduction readout holds its largest value over (about a quarter second at the default speed).
 const REDUCTION_HOLD: usize = 32;
 
-/// The gain reduction of the last few display columns as a dark chip in the loudness card (Lemon Studio choice: a
+/// The gain reduction of the last few display columns as a dark chip in the loudness card (Haze choice: a
 /// readout, nothing to click). `--` while the display has no history.
 fn reduction_chip(ui: &mut Ui, look: &Look) {
     let r = Rect::span(11.0, 101.0, 273.0, 291.0);

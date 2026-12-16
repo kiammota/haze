@@ -5,7 +5,7 @@
 //! The spectral tools: Equalize, Blur and Clean up (denoise), on one short-time Fourier transform.
 //!
 //! Edison's dialogs are listed in `plugins/edison/tools.md` ("Tools with a dialog"), but their DSP was not measured:
-//! everything here is **Lemon Studio's design**.
+//! everything here is **Haze's design**.
 //!
 //! - **The transform**: frames of about 46 ms (2048 frames at 44.1 kHz, the power of two nearest 46 ms), a hop of a
 //!   quarter frame, Hann windows on analysis and synthesis (their overlapped squares sum to 1.5, divided out), the
@@ -455,7 +455,7 @@ pub struct Clean {
     /// The declipper's threshold, 0 to 1: samples at or over (0.5 + level / 2) of the range's peak count as clipped
     /// (0.95 by default).
     pub level: f32,
-    /// The declipper's mode, and Safe mode (Lemon Studio's design).
+    /// The declipper's mode, and Safe mode (Haze's design).
     pub mode: ClipMode,
     pub safe: bool,
     /// The declicker and its sensitivity, 0 to 1 (½ by default).
@@ -469,7 +469,7 @@ impl Default for Clean {
     }
 }
 
-/// The declipper's modes (Lemon Studio's set; the original's list past its default "General" was not opened):
+/// The declipper's modes (Haze's set; the original's list past its default "General" was not opened):
 /// which runs count as clipped and how far around them the redraw reaches.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ClipMode {
@@ -525,7 +525,7 @@ impl Clean {
     }
 }
 
-/// The declipper (Lemon Studio's design): every run of two or more samples at or over `limit` (in size, one sign) is
+/// The declipper (Haze's design): every run of two or more samples at or over `limit` (in size, one sign) is
 /// redrawn as a cubic through the samples on both sides, its slopes those of the two samples before and after, so the
 /// flattened tops come back rounded (and may go over the old peak: normalize after).
 pub fn declip(x: &mut [f32], limit: f32) -> usize {
@@ -576,7 +576,7 @@ pub fn declip_with(x: &mut [f32], limit: f32, mode: ClipMode, safe: Option<u32>)
 const CLICK_WINDOW_S: f64 = 0.01;
 const CLICK_MAX_S: f64 = 0.002;
 
-/// The declicker (Lemon Studio's design): a sample is part of a click where the signal's second difference is
+/// The declicker (Haze's design): a sample is part of a click where the signal's second difference is
 /// `k` times its mean size over the 10 ms around it, k from 40 (sensitivity 0) to 5 (1), 14 at ½; each click, widened
 /// by two samples on both sides and at most 2 ms long, is redrawn as the declipper redraws a run. The number of clicks.
 pub fn declick(x: &mut [f32], rate: u32, sensitivity: f32) -> usize {

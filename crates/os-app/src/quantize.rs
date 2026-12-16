@@ -285,7 +285,7 @@ pub fn quantize(notes: Vec<Note>, tpl: &Pattern, set: &Settings, ppq: u32) -> Ve
             let hit = nearest(s, ms.iter().map(|m| m.start), period).filter(|&(t, _)| ((t - s).abs() as f64) < sens);
             let mut s2 = s;
             if let Some((t, i)) = hit {
-                // Lemon Studio keeps starts at or after tick 0 (§7).
+                // Haze keeps starts at or after tick 0 (§7).
                 s2 = toward(s, t as f64, set.start).max(0);
                 let row = ms[i].row;
                 let levels = [row.pan, row.vel, row.rel, row.mod_x, row.mod_y, row.fine];

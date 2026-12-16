@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Stereo Enhancer: Lemon Studio's stereo enhancer (a recreation of FL's Fruity Stereo Enhancer) as a plugin.
+//! Lemon Stereo Enhancer: Haze's stereo enhancer (a recreation of FL's Fruity Stereo Enhancer) as a plugin.
 //! The sound is `os_engine::effects::stereo_enhancer`, started with its gains at the settings (no pre-roll); the editor
 //! has the separation and pan, the phase offset and its placement, and the volume and the inversion.
 //!
@@ -49,7 +49,7 @@ const CONTROLS: [Control; 6] = [
 pub const SPEC: &Spec = &Spec {
     name: "Lemon Stereo Enhancer",
     word: "STEREO ENHANCER",
-    about: "Lemon Studio's stereo enhancer",
+    about: "Haze's stereo enhancer",
     settings: &SETTINGS,
     version: None,
     any_version: false,
@@ -75,7 +75,7 @@ pub fn phase_ms(k: i32) -> f64 {
     (1001f64.powf(f64::from(k.unsigned_abs()) / 512.0) - 1.0) / 2.0
 }
 
-/// Value texts (spec §3, Lemon Studio's choice).
+/// Value texts (spec §3, Haze's choice).
 fn text(k: usize, v: i32) -> String {
     match k {
         dsp::PAN => side_text(v),
@@ -148,7 +148,7 @@ impl Sound for Enhancer {
     }
 }
 
-/// The plugin starts with its gains at the settings (Lemon Studio's choice: FL's mixer slot glides there from the
+/// The plugin starts with its gains at the settings (Haze's choice: FL's mixer slot glides there from the
 /// creation values in its pre-roll, which a plugin has none of).
 fn sound(rate: u32, v: &[i32]) -> Box<dyn Sound> {
     let mut e = StereoEnhancer::with_settings(rate, &settings(v));
@@ -161,9 +161,9 @@ pub struct StereoEnhancerKind;
 impl Kind for StereoEnhancerKind {
     const SPEC: &'static Spec = SPEC;
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-stereo-enhancer";
-    const CLAP_DESCRIPTION: &'static str = "Lemon Studio's stereo enhancer";
+    const CLAP_DESCRIPTION: &'static str = "Haze's stereo enhancer";
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Utility, ClapFeature::Mixing, ClapFeature::Stereo];
-    const VST3_CLASS_ID: [u8; 16] = *b"LemonStudioStEnh";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeStEnh";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Spatial];
 }
 

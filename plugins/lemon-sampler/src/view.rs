@@ -1065,7 +1065,7 @@ pub fn env_geom(m: &dyn Model, p: &str, g: Rect) -> EnvGeom {
     let total: f32 = units.iter().sum();
     let x0 = g.x + 1.0;
     let room = g.w - 4.0;
-    // Too long for the graph: squeeze the whole curve (Lemon Studio choice).
+    // Too long for the graph: squeeze the whole curve (Haze choice).
     let px = if total * ENV_PX > room && total > 0.0 { room / total } else { ENV_PX };
     let mut x = [x0; 6];
     for i in 0..5 {
@@ -1651,7 +1651,7 @@ pub fn hint(t: &Target, m: &dyn Model, st: &ViewState, sv: &SampleView, x: f32, 
             }
             None => String::new(),
         },
-        // **(Lemon Studio)** Where the played sample is: in memory, or read from its file while it plays (Keep on
+        // **(Haze)** Where the played sample is: in memory, or read from its file while it plays (Keep on
         // disk).
         Target::Overview(_) | Target::WaveArrow(_) | Target::WaveInfo => match sv.sample {
             Some(s) => {

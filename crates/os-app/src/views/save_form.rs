@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Studio's Save as and New project forms (`crate::save_form`), painted in the dialogs' frame: the Name and
+//! Haze's Save as and New project forms (`crate::save_form`), painted in the dialogs' frame: the Name and
 //! location group, Time settings (New project only), the Information fold, then Don't show this in the future and the
 //! buttons. A combo's list is drawn in the form, over everything, like Manage shortcuts' lists.
 // spec: ui/data-folder.md §7
@@ -38,7 +38,7 @@ const BOX_X: f32 = 118.0;
 const BAND: f32 = 55.0;
 const ITEM_H: f32 = 20.0;
 
-/// The hints the spec does not give (Lemon Studio's).
+/// The hints the spec does not give (Haze's).
 const INFO_HINTS: [&str; 4] = ["The project's title", "The project's author", "A web link for the project", "The project's genre"];
 const TIME_HINTS: [&str; 3] = ["Timebase (PPQ): click to choose", "Numerator: click to choose", "Denominator: click to choose"];
 

@@ -27,11 +27,11 @@ pub const VARIATION_NOTCH: f32 = (1.0 / 6.0) / (2.0 * VAR_MAX);
 pub const POPULATION_NOTCH: f32 = 1.0 / 20.0;
 pub const LEVEL_NOTCH: f32 = 3.0 / 64.0;
 
-/// The shortest note the Pattern section writes, in ticks (§3; Lemon Studio keeps it at every PPQ, §6).
+/// The shortest note the Pattern section writes, in ticks (§3; Haze keeps it at every PPQ, §6).
 pub const MIN_LEN: u32 = 4;
 /// The highest key: higher picks become it.
 const TOP_KEY: u16 = crate::piano::TOP_KEY as u16;
-/// Random portamento's odds (a Lemon Studio choice near FL's measured one in eight, §6).
+/// Random portamento's odds (a Haze choice near FL's measured one in eight, §6).
 const PORTA_ODDS: f64 = 1.0 / 8.0;
 
 /// Each Levels property in `quantize::LEVELS` order (PAN … PITCH): half its swing, its largest value and a new note's
@@ -134,7 +134,7 @@ impl Settings {
         self.variation = v.clamp(0.0, 1.0) * 2.0 * VAR_MAX - VAR_MAX;
     }
 
-    /// The hints (Lemon Studio's, §6: FL's controls write none): "Length: 1 step".
+    /// The hints (Haze's, §6: FL's controls write none): "Length: 1 step".
     pub fn length_text(&self) -> String {
         format!("Length: {}", steps(self.length).trim_start_matches('+'))
     }

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Smith in Lemon Studio: compiled in like Citrus, it plays every Ogun channel of a project (started from the state the
+//! Smith in Haze: compiled in like Citrus, it plays every Ogun channel of a project (started from the state the
 //! file holds) and every one added from the picker, the browser or the channel rack; saving writes the Ogun state it
 //! plays back into the channel byte for byte, so the file keeps its own plugin. FL's Ogun factory presets (`.fst`),
 //! when FL is installed, are listed with Smith's own presets.

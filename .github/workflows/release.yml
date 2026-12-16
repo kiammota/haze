@@ -1,4 +1,4 @@
-# Builds and publishes Lemon Studio's releases, which install and update themselves (docs/releasing.md):
+# Builds and publishes Haze's releases, which install and update themselves (docs/releasing.md):
 #
 # - Nightly: every night from main (or by hand, Run workflow), unless main has not moved since the last nightly. Its
 #   version is dated, YEAR.MONTH.DAY.N (UTC; N counts that day's nightlies from 1), its release the pre-release
@@ -11,8 +11,8 @@
 # Run workflow with "dry run" builds and packages everything and signs the manifest, then keeps the lot as the run's
 # artifacts instead of publishing it.
 #
-# Each release has Lemon Studio for Windows (.exe), Linux (.AppImage) and macOS (Apple silicon .app, zipped), each
-# carrying its updater, and Lemon Studio's plugins for other DAWs (VST3 and CLAP, a zip per platform). Beside them are
+# Each release has Haze for Windows (.exe), Linux (.AppImage) and macOS (Apple silicon .app, zipped), each
+# carrying its updater, and Haze's plugins for other DAWs (VST3 and CLAP, a zip per platform). Beside them are
 # the installers for a first install (docs/installers.md): for Windows an .msi, for macOS a .dmg. The
 # updater never uses those: it replaces the program. The manifest
 # (nightly.json or stable.json) is signed with minisign: the repository secret MINISIGN_SECRET_KEY signs it, and the
@@ -128,11 +128,11 @@ jobs:
         with:
           key: release
 
-      # First, so that Lemon Studio is built carrying it (crates/os-app/build.rs reads LEMON_UPDATER).
+      # First, so that Haze is built carrying it (crates/os-app/build.rs reads LEMON_UPDATER).
       - name: Build the updater
         run: cargo build --release --locked -p updater
 
-      # Windows: the 32-bit bridge's helper, built for 32-bit Windows, which Lemon Studio carries to run 32-bit
+      # Windows: the 32-bit bridge's helper, built for 32-bit Windows, which Haze carries to run 32-bit
       # plugins (crates/os-vst2/build.rs reads LEMON_BRIDGE32).
       - name: Build the 32-bit bridge
         if: runner.os == 'Windows'
@@ -140,7 +140,7 @@ jobs:
           rustup target add i686-pc-windows-msvc
           cargo build --release --locked -p os-vst2-bridge --bin lemonstudio-bridge32 --target i686-pc-windows-msvc
 
-      - name: Build Lemon Studio
+      - name: Build Haze
         run: |
           set -euo pipefail
           ext=""; [ "$RUNNER_OS" = Windows ] && ext=.exe
@@ -171,8 +171,8 @@ jobs:
           set -euo pipefail
           v=$LEMON_VERSION
           # No version in the program's name: an update replaces the file in place, so shortcuts to it never break.
-          program=LemonStudio; [ "$LEMON_CHANNEL" = nightly ] && program=LemonStudioNightly
-          mkdir -p dist "plugins/LemonStudio-Plugins-$v/VST3" "plugins/LemonStudio-Plugins-$v/CLAP"
+          program=Haze; [ "$LEMON_CHANNEL" = nightly ] && program=HazeNightly
+          mkdir -p dist "plugins/Haze-Plugins-$v/VST3" "plugins/Haze-Plugins-$v/CLAP"
           case "$RUNNER_OS" in
             Windows)
               cp target/release/lemonstudio.exe "dist/$program.exe"
@@ -187,19 +187,19 @@ jobs:
                 bash tools/package/appimage.sh target/release/lemonstudio "$v" "dist/$program.AppImage" "$LEMON_CHANNEL"
               ;;
             macOS)
-              app="Lemon Studio"; [ "$LEMON_CHANNEL" = nightly ] && app="Lemon Studio Nightly"
-              ditto -c -k --keepParent "target/bundled/$app.app" "dist/LemonStudio-$v-$PLATFORM.zip"
+              app="Haze"; [ "$LEMON_CHANNEL" = nightly ] && app="Haze Nightly"
+              ditto -c -k --keepParent "target/bundled/$app.app" "dist/Haze-$v-$PLATFORM.zip"
               ;;
           esac
-          p="plugins/LemonStudio-Plugins-$v"
+          p="plugins/Haze-Plugins-$v"
           for b in target/bundled/*.vst3; do cp -R "$b" "$p/VST3/"; done
           for b in target/bundled/*.clap; do cp -R "$b" "$p/CLAP/"; done
           cp tools/package/plugins-readme.txt "$p/README.txt"
           cp LICENSE THIRD-PARTY-NOTICES.txt "$p/"
           case "$RUNNER_OS" in
-            Windows) (cd plugins && 7z a -tzip -r "../dist/LemonStudio-Plugins-$v-$PLATFORM.zip" "LemonStudio-Plugins-$v" >/dev/null) ;;
-            macOS) ditto -c -k --keepParent "$p" "dist/LemonStudio-Plugins-$v-$PLATFORM.zip" ;;
-            *) (cd plugins && zip -qry "../dist/LemonStudio-Plugins-$v-$PLATFORM.zip" "LemonStudio-Plugins-$v") ;;
+            Windows) (cd plugins && 7z a -tzip -r "../dist/Haze-Plugins-$v-$PLATFORM.zip" "Haze-Plugins-$v" >/dev/null) ;;
+            macOS) ditto -c -k --keepParent "$p" "dist/Haze-Plugins-$v-$PLATFORM.zip" ;;
+            *) (cd plugins && zip -qry "../dist/Haze-Plugins-$v-$PLATFORM.zip" "Haze-Plugins-$v") ;;
           esac
           # The installers, for a first install. Windows': the program and the plugins, which it offers to install.
           case "$RUNNER_OS" in
@@ -251,9 +251,9 @@ jobs:
             echo "The first build on this channel." >"$RUNNER_TEMP/changes.md"
           fi
           case "$CHANNEL:$VERSION" in
-            nightly:*) intro="A nightly build of main at ${SHA:0:8}: the newest changes, and the least tested. It has its own name and icon, and sits beside Lemon Studio if you have both." ;;
-            stable:0.*) intro="Lemon Studio $VERSION, an alpha." ;;
-            *) intro="Lemon Studio $VERSION." ;;
+            nightly:*) intro="A nightly build of main at ${SHA:0:8}: the newest changes, and the least tested. It has its own name and icon, and sits beside Haze if you have both." ;;
+            stable:0.*) intro="Haze $VERSION, an alpha." ;;
+            *) intro="Haze $VERSION." ;;
           esac
           python3 - "$RUNNER_TEMP/changes.md" "$intro" >"$RUNNER_TEMP/notes.md" <<'PY'
           import os, sys
@@ -261,7 +261,7 @@ jobs:
           import names
           changes = open(sys.argv[1], encoding="utf-8").read().strip()
           text = open("tools/package/release-notes.md", encoding="utf-8").read()
-          app = "Lemon Studio Nightly" if os.environ["CHANNEL"] == "nightly" else "Lemon Studio"
+          app = "Haze Nightly" if os.environ["CHANNEL"] == "nightly" else "Haze"
           fields = {"INTRO": sys.argv[2], "APP": app, "CHANGES": changes}
           # {WINDOWS_INSTALLER}, {LINUX_PROGRAM}, {MACOS_PLUGINS} and so on: the release's own file names.
           for p, files in names.published(os.environ["CHANNEL"], os.environ["VERSION"]).items():
@@ -306,17 +306,17 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$CHANNEL" = stable ]; then
-            title="Lemon Studio $VERSION"
+            title="Haze $VERSION"
             case "$VERSION" in 0.*) title="$title (alpha)" ;; esac
             # Not a GitHub pre-release, alpha or not: the updater finds it as GitHub's "latest" release.
             gh release create "$TAG" dist/* --verify-tag --latest --title "$title" --notes-file "$RUNNER_TEMP/notes.md"
           else
             gh release create "$TAG" dist/* --target "$SHA" --prerelease --latest=false \
-              --title "Lemon Studio nightly $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+              --title "Haze nightly $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
             # The fixed place the updater reads: moved on to this nightly once its downloads are all there.
             if ! gh release view nightly >/dev/null 2>&1; then
               gh release create nightly --target "$SHA" --prerelease --latest=false --title "Nightly (newest)" \
-                --notes "Holds nightly.json, which points Lemon Studio's updater at the newest nightly. The downloads are in the dated nightly-YEAR.MONTH.DAY.N releases."
+                --notes "Holds nightly.json, which points Haze's updater at the newest nightly. The downloads are in the dated nightly-YEAR.MONTH.DAY.N releases."
             fi
             gh release upload nightly dist/nightly.json dist/nightly.json.minisig --clobber
           fi

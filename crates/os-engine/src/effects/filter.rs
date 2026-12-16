@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Studio's filter (a recreation of FL's Fruity Filter mixer effect), configured from its saved state.
+//! Haze's filter (a recreation of FL's Fruity Filter mixer effect), configured from its saved state.
 //!
 //! A resonant state-variable filter whose low-pass, band-pass and high-pass outputs are mixed by three levels,
 //! optionally doubled into two sections in a row (X 2, the second without resonance), and optionally followed by a DC

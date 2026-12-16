@@ -8,11 +8,11 @@
 //!
 //! A third-party plugin is stored the way the project format stores every such plugin: as the wrapper plugin, whose
 //! state names the plugin (format, class id, name, vendor, file) and holds the plugin's own saved state. Plugins
-//! compiled into Lemon Studio keep their own mapping (Lemon Sampler = sampler channels, Lemon Parametric EQ = the
+//! compiled into Haze keep their own mapping (Lemon Sampler = sampler channels, Lemon Parametric EQ = the
 //! file's parametric EQ). Native plugins keep their own state format: a hosted native instance writes its state into
 //! its channel or slot as it is, and native plugins that are not hosted keep the bytes the file had.
 //!
-// spec: flp/events/plugins.md (§4 the wrapper state, §6 what Lemon Studio writes)
+// spec: flp/events/plugins.md (§4 the wrapper state, §6 what Haze writes)
 
 #![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use os_flp::wrapper::{self, WRAPPER};
@@ -21,7 +21,7 @@ use os_model::{Channel, ChannelKind, PluginRef, Project, SlotPlugin};
 
 use crate::plugins::{format_name, fx_of, Available, Plugins};
 
-/// A plugin compiled into Lemon Studio (its library is this program).
+/// A plugin compiled into Haze (its library is this program).
 pub fn is_builtin(d: &Descriptor) -> bool {
     std::env::current_exe().is_ok_and(|exe| exe == d.path)
 }
@@ -91,7 +91,7 @@ pub fn plugin_ref(d: &Descriptor, state: Vec<u8>) -> PluginRef {
 
 /// Writes every hosted third-party plugin into `proj` (the copy a save writes): its channel or slot becomes a wrapped
 /// plugin holding the plugin's identity and current state. A channel or slot the file already held as a wrapped
-/// plugin keeps the wrapper records Lemon Studio does not edit. A copy in another format that stands in for the plugin
+/// plugin keeps the wrapper records Haze does not edit. A copy in another format that stands in for the plugin
 /// the file names, and that the user has not edited, leaves the file's wrapper as it is ([`untouched_stand_in`]).
 pub fn store_hosted(proj: &mut Project, plugins: &Plugins) {
     // Containers keep their effects' states in their own slot state.

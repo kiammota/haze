@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Studio's plate reverb (a recreation of FL's Fruity Reeverb 2 mixer effect), configured from its saved state.
+//! Haze's plate reverb (a recreation of FL's Fruity Reeverb 2 mixer effect), configured from its saved state.
 //!
 //! The two sides are summed to mono, filtered (high cut, low cut), diffused by four all-passes, delayed (pre-delay)
 //! and fed into a tank of two halves that feed each other; seven taps per side make the reverb, one tap per side from a
@@ -423,7 +423,7 @@ struct Half {
     d: f32,
 }
 
-/// Level ramps for knob moves while the reverb plays (Lemon Studio's own: FL ramps its levels, how is not described).
+/// Level ramps for knob moves while the reverb plays (Haze's own: FL ramps its levels, how is not described).
 #[derive(Clone, Debug)]
 struct Ramp {
     from: [f32; 9],

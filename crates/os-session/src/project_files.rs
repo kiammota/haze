@@ -7,7 +7,7 @@
 //!
 //! Revert opens the newest backup of the project (autosaved or overwritten, by the time in its name) from the
 //! project's backup folder and the global one, under the project's own name: the project file is not touched until the
-//! next save. Lemon Studio has no factory templates: Save as template... writes a copy of the project into the
+//! next save. Haze has no factory templates: Save as template... writes a copy of the project into the
 //! Templates folder of the user folder (`crate::templates`, category `User` unless a category folder was picked), and
 //! New from template ▸ lists the templates there by category, then Empty. Save to new project folder... saves into a
 //! new folder named after the project, in the folder picked, which becomes its data folder. Delete unused files looks
@@ -68,10 +68,10 @@ fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// The files of data folder `dir` the project does not use (`used`: the files it refers to): those in its Samples,
-/// What Save writes: Lemon Studio's own project file (spec: flp/lemon-format.md).
+/// What Save writes: Haze's own project file (spec: flp/lemon-format.md).
 pub const EXT: &str = "lemon";
 
-/// The project files Lemon Studio opens: its own, and the FLPs it migrates from (spec: flp/lemon-format.md).
+/// The project files Haze opens: its own, and the FLPs it migrates from (spec: flp/lemon-format.md).
 pub const PROJECT_EXTS: [&str; 2] = [EXT, "flp"];
 
 /// Whether `p` is a project file by its extension (`.lemon` or `.flp`).

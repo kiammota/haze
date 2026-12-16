@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Trio: Lemon Studio's three-oscillator synthesizer as a VST3 / CLAP plugin (nih-plug).
+//! Lemon Trio: Haze's three-oscillator synthesizer as a VST3 / CLAP plugin (nih-plug).
 //!
 // spec: plugins/lemon-3x-osc.md, plugins/3x-osc.md, plugins/plugin-formats.md
 #![allow(semicolon_in_expressions_from_non_local_macros)]
@@ -194,7 +194,7 @@ impl LemonTrio {
 
 impl Plugin for LemonTrio {
     const NAME: &'static str = "Lemon Trio";
-    const VENDOR: &'static str = "Lemon Studio";
+    const VENDOR: &'static str = "Haze";
     const URL: &'static str = "";
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
@@ -276,7 +276,7 @@ impl Plugin for LemonTrio {
                 NoteEvent::Choke { note, .. } => self.engine.choke(note),
                 // Portamento and slide notes (spec: audio/channel-voices.md): the host's tuning of a key's voices.
                 NoteEvent::PolyTuning { note, voice_id, tuning, .. } => self.engine.tune(note, voice_id, f64::from(tuning)),
-                // A note's own pan, and the channel's volume and pan from Lemon Studio: the voices' final levels (spec:
+                // A note's own pan, and the channel's volume and pan from Haze: the voices' final levels (spec:
                 // plugins/lemon-3x-osc.md §6.1).
                 NoteEvent::PolyPan { note, voice_id, pan, .. } => self.engine.pan(note, voice_id, pan),
                 NoteEvent::MidiSysEx { message: Levels(volume, pan), .. } => self.engine.set_levels(volume, pan),
@@ -313,18 +313,18 @@ impl Plugin for LemonTrio {
 // plugins by them (spec: plugins/plugin-formats.md, identity).
 impl ClapPlugin for LemonTrio {
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-trio";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("Lemon Studio's three-oscillator synthesizer");
+    const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's three-oscillator synthesizer");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::Instrument, ClapFeature::Synthesizer, ClapFeature::Stereo];
 }
 
 impl Vst3Plugin for LemonTrio {
-    const VST3_CLASS_ID: [u8; 16] = *b"LemonStudioTrio!";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeTrio!";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Instrument, Vst3SubCategory::Synth];
 }
 
-// Built as a plugin module: the C entry points hosts look for. Linked into Lemon Studio (`linked` feature): only the
+// Built as a plugin module: the C entry points hosts look for. Linked into Haze (`linked` feature): only the
 // symbol-free table, so several Lemon plugins fit in one program (spec: plugins/plugin-formats.md).
 #[cfg(not(feature = "linked"))]
 nih_export_clap!(LemonTrio);

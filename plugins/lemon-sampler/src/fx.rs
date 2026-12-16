@@ -6,7 +6,7 @@
 //! points, files below 8000 Hz, time stretching in the methods that stretch first, and the precomputed effects, all
 //! in the file's units (`os_model::SampleFx`) and in the order and arithmetic of the spec.
 //!
-// spec: audio/precomputed-effects.md, audio/time-stretch.md ("Where it runs", "Lemon Studio"),
+// spec: audio/precomputed-effects.md, audio/time-stretch.md ("Where it runs", "Haze"),
 // spec: plugins/lemon-sampler.md (§5.4 - §5.6), audio/conventions.md (Round, single)
 
 use std::f64::consts::PI;
@@ -62,7 +62,7 @@ pub fn build(raw: &Sample, src: &Source, k: &FxKey) -> Built {
         per_file_frame = ratio;
         rate = out_rate;
     }
-    // (Lemon Studio) The methods that stretch the sample first do it here, where FL stretches (spec:
+    // (Haze) The methods that stretch the sample first do it here, where FL stretches (spec:
     // audio/time-stretch.md "Where it runs"); the loop points move with the frames as in the conversion above.
     if k.stretch && !s[0].is_empty() {
         let ratio = k.ratio_for(s[0].len() as f64 / rate);
@@ -77,7 +77,7 @@ pub fn build(raw: &Sample, src: &Source, k: &FxKey) -> Built {
             per_file_frame *= scale;
         }
     }
-    // (Lemon Studio) The loop knobs, off their defaults, give the loop in place of the file's: fractions of the sample
+    // (Haze) The loop knobs, off their defaults, give the loop in place of the file's: fractions of the sample
     // as it is here, ahead of the steps that move loop points.
     if let Some((ks, ke)) = k.knob_loop {
         let n = s[0].len() as f64;
@@ -112,7 +112,7 @@ pub fn build(raw: &Sample, src: &Source, k: &FxKey) -> Built {
     Built { sample: Sample { rate: rate as u32, left, right }, looped: lp, per_file_frame }
 }
 
-/// **(Lemon Studio)** When the played sample is the file's own frames as they are (no step of [`build`] changes them;
+/// **(Haze)** When the played sample is the file's own frames as they are (no step of [`build`] changes them;
 /// a file of `frames` frames at `rate` Hz): its loop, as `build` makes it. `None` when a step changes the frames (Keep
 /// on disk then plays the sample from memory). Erring towards `None` is safe: it only keeps a sample in memory.
 pub fn as_is(src: &Source, k: &FxKey, rate: u32, frames: usize) -> Option<Option<(usize, usize)>> {
@@ -190,7 +190,7 @@ fn cut(s: &mut Sides, lp: Option<(usize, usize)>, start: f64, length: f64, rate:
             i0 -= 41;
         }
     }
-    // (Lemon Studio) Out-of-range values stay inside the sample.
+    // (Haze) Out-of-range values stay inside the sample.
     let i0 = i0.clamp(0, n - 1);
     let i1 = i1.clamp(i0, n - 1);
     let (a, b) = (i0 as usize, i1 as usize);
@@ -275,7 +275,7 @@ fn convert(s: &Sides, lp: Option<(usize, usize)>, ratio: f64) -> (Sides, Option<
     let mut w = [0.0f32; 2 * CONVERT_N];
     let mut out: Sides = [vec![0.0; frames], vec![0.0; frames]];
     for k in 0..frames {
-        // (Lemon Studio) The read position as a product; FL sums it call by call (audio/sampler.md).
+        // (Haze) The read position as a product; FL sums it call by call (audio/sampler.md).
         let pos = k as f64 * r;
         let k0 = pos.floor();
         resample::weights(pos - k0, r, CONVERT_N, Quality::Exact, &mut w);

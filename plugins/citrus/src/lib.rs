@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Citrus: Lemon Studio's six-operator synthesizer (a recreation of FL's Sytrus) as a VST3 / CLAP plugin (nih-plug).
+//! Citrus: Haze's six-operator synthesizer (a recreation of FL's Sytrus) as a VST3 / CLAP plugin (nih-plug).
 //! It plays Sytrus patches: a project's or preset's state is loaded as it is stored and kept byte for byte.
 //!
 // spec: plugins/citrus.md, plugins/sytrus.md, plugins/sytrus-effects.md, plugins/plugin-formats.md
@@ -297,7 +297,7 @@ impl CitrusPlugin {
     }
 
     /// A note's own levels. The host sends FL's velocity byte / 128; the engine joins the volume and pan with the
-    /// channel's, which Lemon Studio sends (spec: plugins/citrus.md §2).
+    /// channel's, which Haze sends (spec: plugins/citrus.md §2).
     fn levels(&self, note: u8, velocity: f32) -> Levels {
         let link = self.engine.state().is_none_or(|s| s.switch(8) != 0);
         let v = if link { (velocity * 128.0).round().min(128.0) * 0.01 } else { 1.0 };
@@ -313,7 +313,7 @@ impl CitrusPlugin {
 
 impl Plugin for CitrusPlugin {
     const NAME: &'static str = "Citrus";
-    const VENDOR: &'static str = "Lemon Studio";
+    const VENDOR: &'static str = "Haze";
     const URL: &'static str = "";
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
@@ -438,7 +438,7 @@ impl Plugin for CitrusPlugin {
                         self.engine.note_mod(h.id, k, value);
                     }
                 }
-                // The channel's volume and pan from Lemon Studio (spec: plugins/host-link.md "Channel levels").
+                // The channel's volume and pan from Haze (spec: plugins/host-link.md "Channel levels").
                 NoteEvent::MidiSysEx { message: ChannelLevels(volume, pan), .. } => self.engine.set_channel(volume, pan),
                 NoteEvent::MidiPitchBend { value, .. } => {
                     // ±2 semitones, as the other Lemon instruments.
@@ -466,18 +466,18 @@ impl Plugin for CitrusPlugin {
 
 impl ClapPlugin for CitrusPlugin {
     const CLAP_ID: &'static str = "org.lemonstudio.citrus";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("Lemon Studio's six-operator synthesizer");
+    const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's six-operator synthesizer");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::Instrument, ClapFeature::Synthesizer, ClapFeature::Stereo];
 }
 
 impl Vst3Plugin for CitrusPlugin {
-    const VST3_CLASS_ID: [u8; 16] = *b"LemonStudioCitrs";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeCitrs";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Instrument, Vst3SubCategory::Synth];
 }
 
-// Built as a plugin module: the C entry points hosts look for. Linked into Lemon Studio (`linked` feature): only the
+// Built as a plugin module: the C entry points hosts look for. Linked into Haze (`linked` feature): only the
 // symbol-free table, so several Lemon plugins fit in one program (spec: plugins/plugin-formats.md).
 #[cfg(not(feature = "linked"))]
 nih_export_clap!(CitrusPlugin);

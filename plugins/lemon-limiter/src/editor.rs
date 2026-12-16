@@ -113,7 +113,7 @@ pub const SPIN_PX: f32 = 6.0;
 /// Width of a stepped box's arrow column.
 const ARROWS_W: f32 = 9.0;
 
-/// Seconds of sound per display column at scrolling speed `s` (0..1): 32 ms slowest, 2 ms fastest (Lemon Studio
+/// Seconds of sound per display column at scrolling speed `s` (0..1): 32 ms slowest, 2 ms fastest (Haze
 /// choice, spec "Open questions").
 pub fn column_seconds(s: f32) -> f64 {
     0.002 * 16f64.powf(f64::from(1.0 - s.clamp(0.0, 1.0)))
@@ -202,7 +202,7 @@ fn shows(text: &str, typed: &str) -> bool {
     key(text) == key(typed)
 }
 
-/// Editor settings from the state image's editor bytes (Lemon Studio's use, spec §6).
+/// Editor settings from the state image's editor bytes (Haze's use, spec §6).
 pub fn view_from(raw: &[u8]) -> ViewState {
     let hidden = params::byte(raw, params::LAYERS_BYTE);
     let speed = match params::byte(raw, params::SPEED_BYTE) {
@@ -493,7 +493,7 @@ impl Logic {
                 m.add(MenuItem::item("Copy value"), Cmd::CopyValue(id.clone()));
                 m.add(MenuItem::item("Paste value").enabled(self.copied.is_some()), Cmd::PasteValue(id.clone()));
                 m.add(MenuItem::item("Enter value..."), Cmd::TypeIn(id.clone()));
-                // Automation belongs to the host: offered when Lemon Studio hosts the editor (host link).
+                // Automation belongs to the host: offered when Haze hosts the editor (host link).
                 m.sep(Cmd::None);
                 m.add(MenuItem::item("Create automation clip").enabled(self.hosted), Cmd::Automate(id.clone()));
                 m
@@ -504,7 +504,7 @@ impl Logic {
                 let mut about = MenuDef::new(MenuStyle::Context);
                 about.head("Lemon Limiter", Cmd::None);
                 about.add(MenuItem::item(&format!("Version {}", env!("CARGO_PKG_VERSION"))).enabled(false), Cmd::None);
-                about.add(MenuItem::item("Lemon Studio's recreation of Fruity Limiter").enabled(false), Cmd::None);
+                about.add(MenuItem::item("Haze's recreation of Fruity Limiter").enabled(false), Cmd::None);
                 m.submenu("About", about, Cmd::None);
                 m
             }

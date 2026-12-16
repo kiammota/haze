@@ -79,7 +79,7 @@ pub struct Session {
     /// The running export is PATTERNS > Quick render as audio clip / Render and replace's (spec: ui/pattern-render.md):
     /// what to do with its file.
     pub pattern_render: Option<crate::pattern_render::Pending>,
-    /// The project, tempo and Lemon Studio's own saved state (`lemon_state::saved_form`) as last opened, saved or
+    /// The project, tempo and Haze's own saved state (`lemon_state::saved_form`) as last opened, saved or
     /// created: anything else has unsaved changes.
     pub saved: (os_model::Project, f64, Vec<u8>),
     /// The Autosave timer and the last backup (spec: ui/settings-choices.md "Backup files").

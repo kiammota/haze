@@ -124,7 +124,7 @@ pub const RIPPLE_REACH: f32 = RIPPLE_GROW + 2.0;
 /// Ripples at once, past which further deleted clips simply go (only a bound, for thousands deleted together).
 const RIPPLE_MAX: usize = 256;
 /// A clip the magnet moved is drawn on its way there with this time constant: the step is felt rather than seen
-/// (§4.10). Lemon Studio's own: FL's clip jumps. The one number to change if it should be more or less.
+/// (§4.10). Haze's own: FL's clip jumps. The one number to change if it should be more or less.
 const SNAP_TAU: f64 = 0.024;
 /// A clip this close to its place (px) is there.
 const SNAP_ARRIVED: f32 = 0.25;

@@ -71,7 +71,7 @@ impl Default for Articulator {
 }
 
 impl Articulator {
-    /// The articulator a state lacks (Lemon Studio choice; FL's own defaults were not measured): envelope and LFO off,
+    /// The articulator a state lacks (Haze choice; FL's own defaults were not measured): envelope and LFO off,
     /// every map flat at its default level (1 on product articulators, 0.5 on bipolar ones), so it takes no part.
     pub fn neutral(module: usize, art: usize) -> Self {
         let level = if crate::patch::bipolar(module, art) { 0.5 } else { 1.0 };

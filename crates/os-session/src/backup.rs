@@ -57,7 +57,7 @@ pub fn stamp(t: NaiveDateTime) -> String {
 }
 
 /// A backup's file name: `<name> (<what> on <stamp>).lemon`; `what` is "autosaved" or "overwritten" (FL's names,
-/// Lemon Studio's file: spec flp/lemon-format.md "Backups").
+/// Haze's file: spec flp/lemon-format.md "Backups").
 pub fn file_name(name: &str, what: &str, t: NaiveDateTime) -> String {
     format!("{name} ({what} on {}).{}", stamp(t), crate::project_files::EXT)
 }

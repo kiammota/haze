@@ -427,7 +427,7 @@ impl Logic {
         }
     }
 
-    /// The hint of a target: FL's measured hints (`Name: value`), the Lemon Studio choices where FL's were not read
+    /// The hint of a target: FL's measured hints (`Name: value`), the Haze choices where FL's were not read
     /// (plugins/lemon-pulp-filter.md §3).
     fn hint_for(&self, t: Option<&Target>) -> String {
         let f = self.f();

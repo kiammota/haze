@@ -31,7 +31,7 @@ fn plugin(m: &Arc<Module>) -> Plugin {
 fn the_bridged_plugin_is_listed_as_itself() {
     let m = module();
     let d = &m.plugins()[0];
-    assert_eq!((d.name.as_str(), d.vendor.as_str(), d.version.as_str()), ("Bridge Test", "Lemon Studio Tests", "1.2.3"));
+    assert_eq!((d.name.as_str(), d.vendor.as_str(), d.version.as_str()), ("Bridge Test", "Haze Tests", "1.2.3"));
     assert_eq!(d.kind, os_host::Kind::Instrument);
     assert_eq!(d.format, os_host::Format::Vst2);
     // Its instances are made through the module like any plugin's.

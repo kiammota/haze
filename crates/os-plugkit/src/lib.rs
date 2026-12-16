@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Shared pieces of Lemon Studio's own plugin editors ("Open" plugins): editor edits the sound hears before the host
+//! Shared pieces of Haze's own plugin editors ("Open" plugins): editor edits the sound hears before the host
 //! confirms them ([`live`]), menu definitions shown with the app's own popup look ([`MenuDef`], `os_ui::kit::menu`),
 //! and the native parts every editor needs: popups, type-in boxes, painting a canvas into a window ([`win`] on Windows,
 //! `x11` on Linux, `mac` on macOS). Linux and macOS share one API and input type ([`gui`]), so a plugin's editor loop
@@ -37,7 +37,7 @@ use os_theme::Palette;
 use os_ui::kit::menu::{MenuItem, MenuStyle};
 use os_ui::Rect;
 
-/// The palette Lemon Studio's plugin editors draw with: always the Lemon design's, whatever design the app or a saved
+/// The palette Haze's plugin editors draw with: always the Lemon design's, whatever design the app or a saved
 /// setting names (the plugins' Classic look is retired, spec ui/lemon-design.md §11.1). Their menus use it too.
 pub fn palette() -> Palette {
     os_theme::design::palette(Design::Lemon, None)

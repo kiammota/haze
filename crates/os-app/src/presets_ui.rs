@@ -133,7 +133,7 @@ pub fn run(app: &mut App, c: PCmd) -> Option<String> {
         PCmd::Rename(key) => {
             let cur = own_current(app, key)?;
             let dlg = crate::filedlg::FileDlg::new(crate::filedlg::Mode::Save, "Rename preset", "preset", crate::dialog::Then::RenamePreset(key, cur.clone()))
-                .filter("Lemon Studio preset", &[EXT])
+                .filter("Haze preset", &[EXT])
                 .start(cur.parent())
                 .name(&format!("{}.{EXT}", shown_name(&cur)));
             app.file_dialog(dlg);
@@ -164,7 +164,7 @@ pub fn run(app: &mut App, c: PCmd) -> Option<String> {
 
 /// Loads preset `path` (any [`IMPORT_EXTS`] type, or a factory preset) into the instance under `key` at the user's
 /// request; returns the status message. One undo step, "Plugin preset", that brings back the state, the preset shown
-/// and the channel's or slot's name (`control::state_edit`). Lemon Studio's choice: the original's own behaviour was
+/// and the channel's or slot's name (`control::state_edit`). Haze's choice: the original's own behaviour was
 /// not looked at.
 pub fn load_into(app: &mut App, key: usize, path: &Path) -> Option<String> {
     load_with(&mut app.state.session, key, path, true)
@@ -180,7 +180,7 @@ fn save_as(app: &mut App, key: usize) -> Option<String> {
     let _ = std::fs::create_dir_all(&dir);
     let start = app.state.session.plugins.presets.get(&key).map(|p| shown_name(p)).unwrap_or_else(|| "New preset".into());
     let dlg = crate::filedlg::FileDlg::new(crate::filedlg::Mode::Save, "Save preset as", "preset", crate::dialog::Then::SavePreset(key))
-        .filter("Lemon Studio preset", &[EXT])
+        .filter("Haze preset", &[EXT])
         .start(Some(&dir))
         .name(&format!("{start}.{EXT}"));
     app.file_dialog(dlg);
@@ -202,7 +202,7 @@ pub fn save_chosen(app: &mut App, key: usize, target: PathBuf) -> Option<String>
 }
 
 /// The file chosen in Import preset...: its presets are copied into the plugin's folder (a bank's into a sub-folder
-/// named after it), as Lemon Studio presets, and the first one loads. Returns the status message.
+/// named after it), as Haze presets, and the first one loads. Returns the status message.
 pub fn import_chosen(app: &mut App, key: usize, file: PathBuf) -> Option<String> {
     let h = header(app, key)?;
     let d = app.state.session.plugins.descriptor(key)?;
@@ -407,7 +407,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// An effect inside a container has its presets as a slot's effect has (Lemon Studio's design: spec
+    /// An effect inside a container has its presets as a slot's effect has (Haze's design: spec
     /// plugins/patcher/README.md §4.2): the window menu and the title-bar box list them and a preset loads into it; no
     /// channel is renamed after it.
     #[test]

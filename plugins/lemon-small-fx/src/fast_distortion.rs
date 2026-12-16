@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Fast Distortion: Lemon Studio's fast distortion (a recreation of FL's Fruity Fast Dist) as a plugin. The sound
+//! Lemon Fast Distortion: Haze's fast distortion (a recreation of FL's Fruity Fast Dist) as a plugin. The sound
 //! is `os_engine::effects::fast_dist`; the editor has the input, the curve's threshold and type, the curve in a well
 //! and the output's mix and post gain.
 //!
@@ -43,7 +43,7 @@ const CONTROLS: [Control; 5] = [
 pub const SPEC: &Spec = &Spec {
     name: "Lemon Fast Distortion",
     word: "FAST DISTORTION",
-    about: "Lemon Studio's fast distortion",
+    about: "Haze's fast distortion",
     settings: &SETTINGS,
     version: None,
     any_version: false,
@@ -64,7 +64,7 @@ pub const SPEC: &Spec = &Spec {
     rings: false,
 };
 
-/// Value texts (spec §3, Lemon Studio's choice): pre amp and post gain as dB, the threshold as its number, the type
+/// Value texts (spec §3, Haze's choice): pre amp and post gain as dB, the threshold as its number, the type
 /// as A or B, the mix as the share of the distorted signal.
 fn text(k: usize, v: i32) -> String {
     match k {
@@ -131,9 +131,9 @@ pub struct FastDistortionKind;
 impl Kind for FastDistortionKind {
     const SPEC: &'static Spec = SPEC;
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-fast-distortion";
-    const CLAP_DESCRIPTION: &'static str = "Lemon Studio's fast distortion";
+    const CLAP_DESCRIPTION: &'static str = "Haze's fast distortion";
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Distortion, ClapFeature::Stereo];
-    const VST3_CLASS_ID: [u8; 16] = *b"LemonStudioFDist";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeFDist";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Distortion];
 }
 

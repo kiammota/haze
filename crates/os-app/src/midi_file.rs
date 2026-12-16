@@ -52,7 +52,7 @@ pub const TRACKS_LABEL: &str = "Which tracks to import?";
 pub const CHANNELS_LABEL: &str = "Which channels to import?";
 pub const TYPE_LABEL: &str = "Channel type";
 
-/// The instrument the import's new channels play (spec §10.3). Lemon SoundFont Player is Lemon Studio's own entry
+/// The instrument the import's new channels play (spec §10.3). Lemon SoundFont Player is Haze's own entry
 /// (issue #440): every channel plays one font chosen at the import, at its track's General MIDI program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Instrument {
@@ -955,7 +955,7 @@ impl App {
         project_file(&s.session.project, s.song_mode(), s.pattern(), s.tempo())
     }
 
-    /// TOOLS ▸ Save MIDI clipboard to browser (Lemon Studio's design after the original's entry; greyed while nothing
+    /// TOOLS ▸ Save MIDI clipboard to browser (Haze's design after the original's entry; greyed while nothing
     /// is copied): the piano roll's clipboard goes to "MIDI clipboard <n>.mid" in the user folder's "Clipboard files"
     /// (the original's browser has a folder of that name), the next free number; the folder joins the browser and
     /// opens there.

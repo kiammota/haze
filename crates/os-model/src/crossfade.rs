@@ -51,7 +51,7 @@ pub fn is_audio(channels: &[Channel], c: &Clip) -> bool {
 
 /// The overlap two clips of one track make, `a` the earlier: `a` starts first, `b` starts before `a` ends and ends
 /// after it; the overlap is `a`'s end − `b`'s start, in ticks. A clip lying wholly inside the other, or one that only
-/// touches it, makes none (spec: "Lemon Studio" rules).
+/// touches it, makes none (spec: "Haze" rules).
 fn overlap(a: &Clip, b: &Clip) -> Option<u32> {
     (a.track == b.track && a.position < b.position && b.position < a.end() && b.end() > a.end()).then(|| a.end() - b.position)
 }
@@ -228,7 +228,7 @@ pub fn partner_after(project: &Project, clips: &[Clip], a: usize) -> Option<usiz
 }
 
 /// The tension a crossfade's handle gives for the later clip's gain `m` at the middle (spec: ui/playlist.md §9a, a
-/// Lemon Studio rule): `r = m / (1 - m)`, `t = r² - 1` from the middle up; `r = (1 - m) / m`, `t = -(r² - 1)` below it;
+/// Haze rule): `r = m / (1 - m)`, `t = r² - 1` from the middle up; `r = (1 - m) / m`, `t = -(r² - 1)` below it;
 /// held within -64..64. The inverse of `fade_curve(0.5, t)`.
 pub fn tension_for_mid(m: f64) -> f64 {
     let m = m.clamp(1e-9, 1.0 - 1e-9);

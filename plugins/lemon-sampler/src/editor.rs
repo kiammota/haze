@@ -736,7 +736,7 @@ impl Logic {
             Target::Knob(id) => vec![Act::Menu(MenuReq::Knob(id), x, y)],
             Target::Slider(id, _) => vec![Act::Menu(MenuReq::Knob(id), x, y)],
             Target::List(id) => {
-                // Steps back through the list (Lemon Studio choice).
+                // Steps back through the list (Haze choice).
                 let n = self.vals.plain(&id) as i32;
                 let max = list_labels(&id).len() as i32;
                 self.edit_plain(&id, ((n - 1).rem_euclid(max)) as f32);
@@ -755,7 +755,7 @@ impl Logic {
         }
     }
 
-    /// Velocity from the click height on a key: 64 at the middle (Lemon Studio choice), louder towards the bottom.
+    /// Velocity from the click height on a key: 64 at the middle (Haze choice), louder towards the bottom.
     fn key_velocity(&self, y: f32) -> u8 {
         let (_, kt, _, kb, _, _) = view::key_rows();
         let (kt, kb) = if self.view.hand { (view::y(365.0), view::y(454.0)) } else { (kt, kb) };
@@ -1114,7 +1114,7 @@ impl Logic {
             }
             m.subs.push((i, s));
         }
-        // Automation and remote control belong to the host: shown; "Create automation clip" goes to Lemon Studio (host link).
+        // Automation and remote control belong to the host: shown; "Create automation clip" goes to Haze (host link).
         m.head("Automation");
         for l in ["Edit automation", "Edit automation in a window", "Edit automation in piano roll", "Set as song start value", "Remove start value"] {
             m.add(MenuItem::item(l).enabled(false), Cmd::None);
@@ -1577,7 +1577,7 @@ mod win32 {
         s.encode_utf16().chain(Some(0)).collect()
     }
 
-    /// One class per DLL instance: the name carries this module's address so two Lemon Studio plugins never share it.
+    /// One class per DLL instance: the name carries this module's address so two Haze plugins never share it.
     fn class_name(kind: &str) -> Vec<u16> {
         wide(&format!("LemonSampler{kind}{:x}", wndproc as *const () as usize))
     }
@@ -3007,7 +3007,7 @@ mod tests {
             assert!(l.hint.ends_with(": not available yet"), "{}", l.hint);
         }
         assert!(view::works(&Target::Toggle("loop_use".into())));
-        // Keep on disk works (Lemon Studio): a click turns it on.
+        // Keep on disk works (Haze): a click turns it on.
         let t = Target::Toggle("keep_disk".into());
         assert!(view::works(&t));
         let (x, y) = centre(&l, &t);

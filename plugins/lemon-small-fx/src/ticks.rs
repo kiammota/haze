@@ -4,7 +4,7 @@
 
 //! What the controller plugins (Lemon Peak Controller, Lemon Formula Controller) share: the song's ticks as Lemon
 //! Studio's engine cuts them, followed block by block, and their outputs sent as MIDI (output k on channel k, a pitch
-//! bend with a CC 63 after it adding 7 finer bits: 21 bits in all), which Lemon Studio's links read.
+//! bend with a CC 63 after it adding 7 finer bits: 21 bits in all), which Haze's links read.
 //!
 // spec: plugins/lemon-peak-controller.md §1, plugins/lemon-formula-controller.md §1
 
@@ -136,7 +136,7 @@ mod tests {
         assert_eq!(ends(&mut t, 200), vec![end10 as usize]);
     }
 
-    /// The codes Lemon Studio's host reads back (os-clap's 21-bit value): the bend's 14 bits, then 7 finer ones.
+    /// The codes Haze's host reads back (os-clap's 21-bit value): the bend's 14 bits, then 7 finer ones.
     #[test]
     fn output_codes() {
         assert_eq!(code(0.0), (0, 0));

@@ -3,7 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Opening and saving, the session's half: a project file read into the session, and the project as playback and the
-//! hosted plugins have it written to a file. The interface adds what is its own (the views, Lemon Studio's state, the
+//! hosted plugins have it written to a file. The interface adds what is its own (the views, Haze's state, the
 //! time spent: `App::open`, `App::write_project`).
 
 #![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
@@ -81,7 +81,7 @@ pub fn write_in(ses: &mut Session, target: &Path, before: os_model::Project, ext
     if ses.project != before {
         ses.dirty = true;
     }
-    // A file Lemon Studio made before the project had a playlist has no arrangement block (FL's files always have
+    // A file Haze made before the project had a playlist has no arrangement block (FL's files always have
     // one): build it again from the model, which holds everything that file stored.
     let lacks_playlist = ses.file.as_ref().and_then(|f| os_flp::project::load(f).ok()).is_some_and(|p| p.arrangements.is_empty()) && !ses.project.arrangements.is_empty();
     // A project that was not opened from a file gets a new FLP built from the model.
@@ -183,7 +183,7 @@ pub fn open_in(ses: &mut Session, file: os_flp::FlpFile, mut project: os_model::
     ses.control.event(&crate::control::By::User, "opened", ses.path.as_ref().map_or(String::new(), |p| p.display().to_string()), Vec::new());
     // Live notes use the new project.
     ses.dirty = true;
-    // Ids for what the file holds, before Lemon Studio's own state (which names channels by position) is applied.
+    // Ids for what the file holds, before Haze's own state (which names channels by position) is applied.
     ses.control.settle(ses.project.get_mut());
 }
 
@@ -338,15 +338,15 @@ pub fn unsaved(ses: &Session, looks: &crate::lemon_state::Looks) -> bool {
 
 /// The file just written holds the model's channels and mixer tracks in order: each one's file block is its position
 /// (os-flp `apply` follows moved channels and the effect slots of moved mixer tracks by these).
-/// Makes the file written to `target` a `.lemon` file (Lemon Studio's chunks around the FLP's, saved by this version,
-/// with `extra`: Lemon Studio's own state, `crate::lemon_state`), or a plain FLP for a target named `.flp`, which has no
+/// Makes the file written to `target` a `.lemon` file (Haze's chunks around the FLP's, saved by this version,
+/// with `extra`: Haze's own state, `crate::lemon_state`), or a plain FLP for a target named `.flp`, which has no
 /// place for `extra` (spec: flp/lemon-format.md).
 pub fn lemon_or_flp(file: &mut os_flp::FlpFile, target: &std::path::Path, mut extra: Vec<os_flp::Event>) -> Result<(), String> {
     if crate::project_files::is_flp(target) {
         os_flp::lemon::to_flp(file);
         return Ok(());
     }
-    extra.insert(0, os_flp::lemon::saved_by(&format!("Lemon Studio {}", crate::version::VERSION)));
+    extra.insert(0, os_flp::lemon::saved_by(&format!("Haze {}", crate::version::VERSION)));
     os_flp::lemon::to_lemon(file, &extra).map_err(|e| e.to_string())
 }
 

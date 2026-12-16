@@ -82,7 +82,7 @@ pub fn forget_slot_ui(s: &mut crate::session::Session, t: u16, k: u8) {
     });
 }
 
-/// Lemon Studio's name typed for slot `k` of track `t` (the rename box), if any.
+/// Haze's name typed for slot `k` of track `t` (the rename box), if any.
 pub fn slot_label(s: &crate::session::Session, t: u16, k: u8) -> Option<String> {
     track(s, t)?.slot_names.get(usize::from(k))?.clone()
 }

@@ -34,10 +34,10 @@ pub mod rec {
     pub const VST_VERSION: u32 = 57;
 }
 
-/// What Lemon Studio writes as a new VST2 wrapper state's VST version.
+/// What Haze writes as a new VST2 wrapper state's VST version.
 const VST2_VERSION: u32 = 2400;
 
-/// The type word Lemon Studio writes for a new wrapper state.
+/// The type word Haze writes for a new wrapper state.
 pub const NEW_TYPE: u32 = 10;
 
 /// A parsed wrapper state: the type word and the records in file order.
@@ -206,7 +206,7 @@ pub fn input_ports(data: &[u8]) -> Vec<i32> {
 }
 
 /// `data` with input bus `bus`'s port set to `port`; `None` when `data` is not a wrapper state. A state without audio
-/// ports gets them as FL lays them out (the bus counts, then each bus with port 0 and active 1; Lemon Studio writes
+/// ports gets them as FL lays them out (the bus counts, then each bus with port 0 and active 1; Haze writes
 /// `bus + 1` input buses and one output bus), unless the port is 0, which every bus has already.
 pub fn set_input_port(data: &[u8], bus: usize, port: i32) -> Option<Vec<u8>> {
     let mut r = Records::parse(data)?;

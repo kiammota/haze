@@ -199,7 +199,7 @@ pub fn tick_headless(s: &mut Session) {
                     *enabled = Some(!c.enabled);
                 }
                 if let Err(e) = crate::control::apply_in(s, &crate::control::By::User, Some(MUTE_SOLO), vec![cmd]) {
-                    eprintln!("Lemon Studio: {e}");
+                    eprintln!("Haze: {e}");
                 }
             }
             Then::Cc { ch, n, v, .. } => forward_in(s, Msg::Cc { ch, n, v }, to.row),

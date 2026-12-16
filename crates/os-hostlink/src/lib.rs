@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Host link: the private conversation between an "Open" plugin (Lemon Sampler, ...) and Lemon Studio's plugin window.
+//! Host link: the private conversation between an "Open" plugin (Lemon Sampler, ...) and Haze's plugin window.
 //!
-//! Lemon Studio draws the frame of every plugin window, including the strip row (page tabs, Misc wrench, Presets, channel
+//! Haze draws the frame of every plugin window, including the strip row (page tabs, Misc wrench, Presets, channel
 //! controls). A plain VST only gets the "plug" tab. A Lemon plugin can instead *join* the strip: it tells the host which
 //! pages it has (sample, envelope, ...), the host draws their tabs in the same row as the Misc tab and tells the plugin
 //! which page is active, and the plugin hides its own tab row. A plugin that never receives the hello (another DAW)
@@ -16,13 +16,13 @@
 //!
 //! Elsewhere (Linux) the link is in-process: a Lemon plugin's editor registers a `Peer` under the window the host gave
 //! it, and the host finds it there. The editor runs on a thread of its own, so the peer is shared state. The Lemon plugins
-//! compiled into Lemon Studio share this crate with the app; a copy loaded from a bundle has its own registry and is never
+//! compiled into Haze share this crate with the app; a copy loaded from a bundle has its own registry and is never
 //! hosted, as in another DAW.
 //!
 //! On the audio side, [`levels`] hands a Lemon instrument the channel's volume and pan. Both sides read a plugin's
 //! saved state with [`state`].
 //!
-//! Spec: `plugins/host-link.md`. This is a Lemon Studio design, not FL's protocol.
+//! Spec: `plugins/host-link.md`. This is a Haze design, not FL's protocol.
 // spec: plugins/host-link.md
 
 pub mod levels;

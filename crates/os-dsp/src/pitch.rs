@@ -3,7 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Lemon's pitch tracker, for Tesla's Detect pitch regions: the YIN method (de Cheveigné and Kawahara, 2002) over
-//! 46 ms frames, and the notes it finds held long enough. Lemon Studio's design (the original's detector was not
+//! 46 ms frames, and the notes it finds held long enough. Haze's design (the original's detector was not
 //! measured).
 //!
 // spec: plugins/tesla/README.md "Declicker, declipper modes, envelope tools and pitch regions in Tesla 1.6"

@@ -185,7 +185,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
     if docked.is_none() && !crate::wallpaper::paint(ui, work) {
         let wm = ui.t.watermark;
         icons::logo(ui.c, work.cx(), work.cy() + 40.0, 170.0, wm);
-        let version = format!("Lemon Studio v{}", crate::version::staged());
+        let version = format!("Haze v{}", crate::version::staged());
         let vc = ui.t.version_text;
         let vw = ui.c.text_width(crate::views::fnt(16.0), &version);
         ui.c.text(crate::views::fnt(16.0), work.cx() - vw / 2.0, h - 22.0, vc, &version);
@@ -311,7 +311,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
     overlays
 }
 
-/// Detached window `w` (Options ▸ Detached, Lemon Studio's design: spec ui/mixer.md §6.2), painted whole into its own
+/// Detached window `w` (Options ▸ Detached, Haze's design: spec ui/mixer.md §6.2), painted whole into its own
 /// native window's canvas: the window, then the popups and boxes opened from it (`State::overlay_on`). Returns where
 /// the overlays' hits start, as `paint` does.
 pub fn paint_detached(ui: &mut Ui, s: &State, f: &FrameInfo, w: Win) -> usize {

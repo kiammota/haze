@@ -6,7 +6,7 @@
 //! read from disk when a theme names one and drawn over the workspace colour, behind the windows.
 // spec: ui/flstheme.md §1, §3
 //
-// Lemon Studio choices (the spec gives the keys, not the drawing): the picture covers the workspace right of the
+// Haze choices (the spec gives the keys, not the drawing): the picture covers the workspace right of the
 // browser, scaled to fill it with its proportions kept and centred, the overflow cut off; the logo watermark and the
 // version line are left out over it. PNG and JPEG files are read; another format, or a file that is missing or does not
 // decode, leaves the plain colour. A relative name is the theme file's folder's: a theme taken in from a file (Load
@@ -153,7 +153,7 @@ pub fn paint(ui: &mut Ui, work: Rect) -> bool {
 /// VIEW ▸ Background ▸ (spec: ui/menu-submenus.md §3): Set image wallpaper... picks a PNG or JPEG for the applied
 /// theme's workspace picture; Set background color... ▸ lists the colours of the mixer's Change color... and makes one
 /// the plain workspace (`BackMode` 1, `BackColor`), Default showing the theme's picture again. The HTML document stays
-/// greyed (Lemon Studio draws no HTML).
+/// greyed (Haze draws no HTML).
 pub fn items(_: &crate::app::State) -> Vec<crate::playlist::PItem> {
     use crate::playlist::{Cmd, PItem};
     vec![

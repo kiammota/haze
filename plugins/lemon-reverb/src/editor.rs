@@ -371,7 +371,7 @@ impl Logic {
                 if params::index(id).is_some() {
                     m.add(MenuItem::item("Enter value..."), Cmd::TypeIn(id.clone()));
                 }
-                // Automation belongs to the host: offered when Lemon Studio hosts the editor (host link).
+                // Automation belongs to the host: offered when Haze hosts the editor (host link).
                 m.sep(Cmd::None);
                 m.add(MenuItem::item("Create automation clip").enabled(self.hosted), Cmd::Automate(id.clone()));
                 m
@@ -380,7 +380,7 @@ impl Logic {
                 let mut m = MenuDef::new(MenuStyle::Context);
                 m.head("Lemon Reverb", Cmd::None);
                 m.add(MenuItem::item(&format!("Version {}", env!("CARGO_PKG_VERSION"))).enabled(false), Cmd::None);
-                m.add(MenuItem::item("Lemon Studio's recreation of Fruity Reeverb 2").enabled(false), Cmd::None);
+                m.add(MenuItem::item("Haze's recreation of Fruity Reeverb 2").enabled(false), Cmd::None);
                 m
             }
         }

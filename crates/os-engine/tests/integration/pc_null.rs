@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Null test of Lemon Studio's Fruity Peak Controller and Fruity Formula Controller against FL Studio's own exports,
+//! Null test of Haze's Fruity Peak Controller and Fruity Formula Controller against FL Studio's own exports,
 //! tick by tick. Skipped unless `OS_PC_NULL` (Peak Controller) or `OS_FC_NULL` (Formula Controller) names a directory
 //! of cases; nothing in them is needed to build or to run the other tests.
 //!

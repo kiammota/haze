@@ -5,7 +5,7 @@
 //! The direct tools, on a range of the sample (the selection, or the whole sample): normalize, reverse polarity,
 //! center, reverse, swap channels, the mono conversions, generate noise, the fades and declicks with Edison's
 //! measured curves, and Amp with Edison's measured laws. Convolution reverb, whose DSP the original's dialog doesn't
-//! give away, is Lemon Studio's design.
+//! give away, is Haze's design.
 //!
 // spec: plugins/edison/tools.md ("Measured direct tools", "Fade curves", "Declick tables", "Amp, measured"),
 // plugins/tesla/README.md "Version 1" (tools)
@@ -334,7 +334,7 @@ pub fn generate_noise(s: &mut Sample, a: usize, b: usize, seed: u64) {
 }
 
 /// Time stretch / pitch shift... settings, each knob from −1 to 1: pitch ±24 semitones, time ×¼ to ×4 the length,
-/// formant ±24 semitones (Lemon Studio's ranges; the original's coarse / fine / mul controls and its methods were not
+/// formant ±24 semitones (Haze's ranges; the original's coarse / fine / mul controls and its methods were not
 /// measured). With formant preservation on, a pitch change leaves the formants where they were and the Formant knob
 /// moves them; off, they move with the pitch.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -362,7 +362,7 @@ impl Stretch {
     }
 }
 
-/// The range `a..=b` stretched and pitch-shifted (spec: plugins/tesla/README.md "Time and pitch"): Lemon Studio's
+/// The range `a..=b` stretched and pitch-shifted (spec: plugins/tesla/README.md "Time and pitch"): Haze's
 /// stretcher (Signalsmith Stretch, `os_dsp::stretch`) for every method, the result `ratio` times as long.
 pub fn stretch(s: &Sample, a: usize, b: usize, st: &Stretch) -> Vec<Vec<f32>> {
     let frames = (((b + 1 - a) as f64) * st.ratio()).round().max(1.0) as usize;
@@ -402,7 +402,7 @@ impl Fill {
     }
 }
 
-/// Drum(loop) stretch... settings (Lemon Studio's design, spec: plugins/tesla/README.md "Drum(loop) stretch"): Time
+/// Drum(loop) stretch... settings (Haze's design, spec: plugins/tesla/README.md "Drum(loop) stretch"): Time
 /// as Time stretch's (−1 to 1, ×¼ to ×4 the length); Insert tails (on: the gaps are filled); Auto-slice (on: slice at
 /// the detected transients even where regions exist); the Filling method; Tail, the tail envelope's slope (−1 to 1,
 /// 0 a smooth fade).
@@ -527,11 +527,11 @@ pub fn drum_stretch(s: &Sample, a: usize, b: usize, starts: &[usize], ds: &DrumS
     out
 }
 
-/// Noise gating's threshold until Acquire noise threshold sets one: −40 dBFS (Lemon Studio's choice; the original's
+/// Noise gating's threshold until Acquire noise threshold sets one: −40 dBFS (Haze's choice; the original's
 /// default was not measured).
 pub const GATE_DEFAULT: f32 = 0.01;
 /// The gate opens this long before a sound (so its attack is kept whole), stays open this long after the last frame
-/// over the threshold, and closes over the release (Lemon Studio's design).
+/// over the threshold, and closes over the release (Haze's design).
 const GATE_LOOK_MS: f64 = 2.0;
 const GATE_HOLD_MS: f64 = 30.0;
 const GATE_RELEASE_MS: f64 = 20.0;
@@ -699,7 +699,7 @@ pub fn amp(s: &mut Sample, a: usize, b: usize, amp: &Amp) {
     }
 }
 
-/// Convolution reverb... settings (**Lemon Studio's design**: the original's dialog was listed in
+/// Convolution reverb... settings (**Haze's design**: the original's dialog was listed in
 /// `plugins/edison/tools.md` but its DSP was not measured). Dry and Wet are knobs from −1 to 1 on the Amp fader's law
 /// over their upper half (silence at −1, ×1 at 0, ×4 at 1); Decay sets the default impulse's time to fall 60 dB, 0.2
 /// to 5 s (1 s at the centre); Add tail keeps the reverb's tail after the range (the range grows by the impulse's
@@ -734,7 +734,7 @@ impl Reverb {
     }
 }
 
-/// The default impulse (Lemon Studio's design): Gaussian noise under an exponential decay that falls 60 dB over
+/// The default impulse (Haze's design): Gaussian noise under an exponential decay that falls 60 dB over
 /// `seconds`, as long as that, independent in each channel, each channel scaled to unit energy (white noise keeps its
 /// level through it). The same seed gives the same impulse.
 pub fn default_impulse(rate: u32, channels: usize, seconds: f64) -> Vec<Vec<f32>> {

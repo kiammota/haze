@@ -106,7 +106,7 @@ pub fn resolve(p: &Project, path: Option<&Path>) -> Option<PathBuf> {
 /// folder if there is one" and a data folder, `<data folder>/Backup`; else the global folder (`backup::folder`). Spec:
 /// ui/data-folder.md §3. The data folder is the one of `path` (the file a save replaces), and only one that exists
 /// counts: a project from another computer, whose specified folder is not on this one, backs up to the global folder
-/// (Lemon Studio rule). Tests: only data folders in the system's temporary folder.
+/// (Haze rule). Tests: only data folders in the system's temporary folder.
 pub fn backup_folder(s: &crate::session::Session, path: Option<&Path>) -> Option<PathBuf> {
     let dir = resolve(&s.project, path).filter(|d| d.is_dir());
     #[cfg(any(test, feature = "test-util"))]
@@ -117,7 +117,7 @@ pub fn backup_folder(s: &crate::session::Session, path: Option<&Path>) -> Option
     }
 }
 
-/// Where sample `src` goes in folder `samples` (spec: ui/data-folder.md §4, Lemon Studio rule for name clashes): a file
+/// Where sample `src` goes in folder `samples` (spec: ui/data-folder.md §4, Haze rule for name clashes): a file
 /// of its name and size there is used as it is (the sample itself, or a copy made before); a different file of that
 /// name gives `name (2).ext`, `name (3).ext`, and so on. Returns the place and whether a copy must be made there.
 pub fn copy_target(src: &Path, samples: &Path) -> Option<(PathBuf, bool)> {

@@ -311,7 +311,7 @@ impl Engine {
     }
 
     /// The first tick of the engine or of a seek, after its automation: its slot values reach the slots, then the pads
-    /// are worked out with the delays as they are now (spec: "Lemon Studio").
+    /// are worked out with the delays as they are now (spec: "Haze").
     pub(super) fn first_plan(&mut self) {
         for t in 0..self.tracks.len() {
             self.params.deliver_slots(t, &self.tracks[t].effects);
@@ -443,7 +443,7 @@ impl Engine {
         self.pdc.reach = (0..n).map(|t| l.leaving[t].max(l.arriving[t]) + l.extra[t]).max().unwrap_or(0).max(0) as u64;
         if self.pdc.fresh {
             // The head of the stream: the export starts this many samples in; so does live playback. Each track's output
-            // for Split mixer tracks skips its own lateness, so it lines up with the song (a Lemon Studio choice).
+            // for Split mixer tracks skips its own lateness, so it lines up with the song (a Haze choice).
             (self.pdc.lag, self.pdc.head) = (l.start, if self.pdc.follows { 0 } else { l.start });
             self.pdc.cap_skip = l.leaving.iter().map(|&v| (v.max(0) as u64).min(l.start)).collect();
         }
@@ -454,7 +454,7 @@ impl Engine {
 
     /// Hands the tick just rendered into `self.out` out: the head of the stream is skipped, after the song's end only
     /// what is left of the skipped frames follows (`flushing`), and the position handed out with it is where the song
-    /// was when what is heard first was made: `lag` frames earlier in the stream (spec: "Lemon Studio").
+    /// was when what is heard first was made: `lag` frames earlier in the stream (spec: "Haze").
     pub(super) fn hand_out(&mut self, tick: u64, frame: u64, held: bool, flushing: bool) {
         let w = self.width();
         let n = (self.out.len() / w) as u64;

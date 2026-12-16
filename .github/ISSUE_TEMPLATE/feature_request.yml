@@ -1,5 +1,5 @@
 name: Feature / GUI improvement
-description: Suggest a workflow parity improvement, GUI restructuring idea, or new feature.
+description: Suggest a workflow parity improvement, GUI restructuring idea, or new feature for Haze.
 title: "[Feature]: "
 labels: ["enhancement"]
 body:

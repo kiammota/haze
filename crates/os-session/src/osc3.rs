@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Trio in Lemon Studio: compiled in like Lemon Sampler, it plays every 3x Osc channel of a project (started from
+//! Lemon Trio in Haze: compiled in like Lemon Sampler, it plays every 3x Osc channel of a project (started from
 //! the state the file holds) and every one added from the picker, the browser or the channel rack; saving writes its
 //! settings back as the file's 3x Osc state, so the file keeps its own plugin. The channel's sample is the custom
 //! shape's: the plugin starts with it, and one the plugin loads becomes the channel's.

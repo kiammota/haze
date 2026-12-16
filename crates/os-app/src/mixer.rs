@@ -169,7 +169,7 @@ pub enum MCmd {
     Submix(u16),
     /// Layout menu: pick a layout that is drawn (Wide, Wide 2, Wide 3, Wide alt; the others are greyed out).
     Layout(u8),
-    /// Options ▸ Cable physics: open / close the cables' debug panel (Lemon Studio's own).
+    /// Options ▸ Cable physics: open / close the cables' debug panel (Haze's own).
     CablePhysics,
     /// General settings ▸ Animations: the level every animation reads (`crate::anim`); the cables swing from Polished
     /// up and hang still below. Kept for the next start.
@@ -193,7 +193,7 @@ pub enum MCmd {
     SlotColor(u8, Option<Rgb>),
     SlotRandomColor(u8),
     SlotView(u8),
-    /// Sidechain input ▸ (Lemon Studio's own): the input of the current track a hosted plugin's sidechain bus hears,
+    /// Sidechain input ▸ (Haze's own): the input of the current track a hosted plugin's sidechain bus hears,
     /// counted from 1, 0 for none (spec: audio/sidechain.md "Hosted plugins' input buses").
     SlotSidechain(u8, usize),
     /// A track's audio input and output as stored (-1: none), its record source and its monitor mode (spec:
@@ -264,7 +264,7 @@ pub enum MCmd {
     /// Options ▸ View ▸ Names at top, Routing cables, Compact plugin list, Colorful mixer ▸, Lines between tracks
     /// (spec: ui/mixer.md §6.2.1; `view_opts`).
     ViewOpt(view_opts::Opt),
-    /// File ▸ Save mixer track state, File ▸ Open mixer track state ▸ and Insert from state ▸ (Lemon Studio's design,
+    /// File ▸ Save mixer track state, File ▸ Open mixer track state ▸ and Insert from state ▸ (Haze's design,
     /// `crate::mixer_state`): save track `n`'s state under its name; put a saved one on track `n` (its name and colour
     /// stay); insert a new track in front of `n` from one (with the state's name and colour).
     SaveState(u16),
@@ -297,11 +297,11 @@ pub struct MixerUi {
     pub solo: Option<(Vec<u32>, Vec<(u32, bool)>)>,
     /// The track and effect slot the wheel last moved, and where the mouse was then (`slot_wheel`).
     pub wheel_grab: Option<(u16, u8, (f32, f32))>,
-    /// View ▸ Waveforms (Lemon Studio's design, saved in `.lemon` files, `lemon_state`): each strip's meter shows its recent peaks as a waveform
+    /// View ▸ Waveforms (Haze's design, saved in `.lemon` files, `lemon_state`): each strip's meter shows its recent peaks as a waveform
     /// scrolling up, newest at the bottom; `waves` holds them per track (L, R, linear), newest last.
     pub waveforms: bool,
     pub waves: Vec<std::collections::VecDeque<[f32; 2]>>,
-    /// View ▸ Extra properties (Lemon Studio's design, saved in `.lemon` files, on by default): the strips show the reverse
+    /// View ▸ Extra properties (Haze's design, saved in `.lemon` files, on by default): the strips show the reverse
     /// polarity and swap buttons and the stereo separation knob.
     pub extra: bool,
     /// What drags on the selected faders keep while the selection lasts.
@@ -351,7 +351,7 @@ impl FaderGroup {
     }
 }
 
-/// The setting that keeps the layout combo's choice for the next start, by its name (Lemon Studio's own).
+/// The setting that keeps the layout combo's choice for the next start, by its name (Haze's own).
 const LAYOUT_KEY: &str = "mixer_layout";
 
 /// The layout chosen last, if it is one that is drawn; Wide otherwise.
@@ -418,7 +418,7 @@ pub fn group_fader(other: f64, level: f64, v: f64) -> f64 {
 }
 
 
-/// Every slot's name typed in Lemon Studio, by (track, slot).
+/// Every slot's name typed in Haze, by (track, slot).
 #[cfg(test)]
 pub fn slot_names_of(p: &os_model::Project) -> HashMap<(u16, u8), String> {
     p.mixer.iter().flat_map(|m| m.slot_names.iter().enumerate().filter_map(move |(k, n)| Some(((m.index, k as u8), n.clone()?)))).collect()
@@ -461,8 +461,8 @@ pub fn sep_text(sep: f64) -> String {
     }
 }
 
-/// The help page of the plugin in slot `slot` of the current track (spec: ui/plugin-window.md "Help", Lemon Studio's
-/// design): a hosted plugin's own page (`os_host::Plugin::help_url`); for Lemon Studio's own plugins, the effects the
+/// The help page of the plugin in slot `slot` of the current track (spec: ui/plugin-window.md "Help", Haze's
+/// design): a hosted plugin's own page (`os_host::Plugin::help_url`); for Haze's own plugins, the effects the
 /// engine plays itself and a container, its page in the wiki. `None`: an empty slot, or a hosted plugin that names no
 /// page.
 pub fn slot_help(app: &App, slot: u8) -> Option<String> {
@@ -482,10 +482,10 @@ pub fn slot_help(app: &App, slot: u8) -> Option<String> {
     }
 }
 
-/// Scaling ▸ choices (Lemon Studio's design): Main, then these percents.
+/// Scaling ▸ choices (Haze's design): Main, then these percents.
 pub const SCALES: [u16; 5] = [100, 125, 150, 175, 200];
 
-/// The slot menu's Scaling ▸ (Lemon Studio's design, saved in `.lemon` files): Main (the program's scale) or a fixed scale for
+/// The slot menu's Scaling ▸ (Haze's design, saved in `.lemon` files): Main (the program's scale) or a fixed scale for
 /// the hosted plugin's window and editor, radio items; greyed for an effect the engine plays itself (no editor).
 fn scaling_menu(app: &App, slot: u8) -> PItem {
     let key = crate::plugins::fx_key(app.state.selected_mixer, slot);
@@ -1106,7 +1106,7 @@ pub fn add_track(s: &mut State, at: Option<u16>) -> u16 {
     crate::follow::around(s, |s| add_track_in(&mut s.session, at))
 }
 
-/// The most tracks one Insert multiple... adds (Lemon Studio's choice).
+/// The most tracks one Insert multiple... adds (Haze's choice).
 pub const INSERT_MAX: u16 = 100;
 
 /// Insert multiple... (the track menu): `text` read as a count (1 to `INSERT_MAX`) of new tracks inserted in front of
@@ -1266,10 +1266,10 @@ fn track_items(s: &State, n: u16) -> Vec<PItem> {
         PItem::new("Rename, color and icon...", mx(MCmd::Rename(n))).key("F2"),
         PItem::sub("Change color...", colors),
         PItem::new("Random color", mx(MCmd::RandomColor(n))),
-        // Greyed with one track selected, as in the original's menu (§6.1); with several it is Lemon Studio's version of
+        // Greyed with one track selected, as in the original's menu (§6.1); with several it is Haze's version of
         // the channel rack's gradient (no dialog).
         if is_selected(s, n) && selected(s).len() > 1 { PItem::new("Gradient color...", mx(MCmd::GradientColor)) } else { PItem::not_yet("Gradient color...") },
-        // Lemon Studio's design (session only, as the rack's): drawn under the track's name.
+        // Haze's design (session only, as the rack's): drawn under the track's name.
         PItem::sub("Change icon...", crate::playlist::icon_items(&s.session, crate::playlist::TRACK_ICON_KEY + usize::from(n))),
         // Greyed on tracks that have an audio track already (Assign) or none (Unassign), as in the original.
         {
@@ -1363,7 +1363,7 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
         PItem::head("Options"),
         PItem::sub("Disk recording", crate::disk_rec_menu::items(s)),
         PItem::sub("Plugin delay compensation", vec![PItem::new("Automatic", Cmd::Mixer(MCmd::PdcAuto)).mark(Mark::Check(!s.session.project.pdc_off))]),
-        // The current track's own controls (Lemon Studio's design, ui/mixer.md §6.1; spec: ui/remote-control.md §6).
+        // The current track's own controls (Haze's design, ui/mixer.md §6.1; spec: ui/remote-control.md §6).
         PItem::new("Link all parameters...", Cmd::Remote(crate::remote::RCmd::LinkTrack(s.selected_mixer))),
         PItem::sub(
             "View",
@@ -1372,7 +1372,7 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
                 .chain(std::iter::once(PItem::new("Extra properties", Cmd::Mixer(MCmd::ViewExtra)).mark(Mark::Check(s.mixer.extra))))
                 .collect(),
         ),
-        // In a native window of its own (Lemon Studio's design: ui/mixer.md §6.2).
+        // In a native window of its own (Haze's design: ui/mixer.md §6.2).
         PItem::new("Detached", Cmd::Detach(crate::app::Win::Mixer, !s.is_detached(crate::app::Win::Mixer))).mark(Mark::Check(s.is_detached(crate::app::Win::Mixer))),
         PItem::sep(),
         PItem::sub("Trim unused tracks", trim_items(&s.session)),
@@ -1387,7 +1387,7 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
 }
 
 /// Layout combo menu (§6.4): Wide, Wide 2 and Wide 3 are drawn (the same strip at 44, 52 and 60 px; only 44 was
-/// measured, the wider two are Lemon Studio's choice), and Wide alt (Wide with the names in a row under the peak
+/// measured, the wider two are Haze's choice), and Wide alt (Wide with the names in a row under the peak
 /// meters, the meters shortened for it). Compact, Compact 2 and Compact alt (narrower strips need the strip's controls
 /// re-laid out) and Extra large (each track's effects listed under it) are not drawn yet and stay greyed out.
 pub fn layout_menu(s: &State, x: f32, y: f32) -> Popup {
@@ -1421,7 +1421,7 @@ pub fn slot_menu(app: &App, slot: u8, x: f32, y: f32) -> Popup {
         PItem::sub("Replace", replace),
         PItem::new("Delete...", mx(MCmd::SlotDelete(slot))),
         PItem::sep(),
-        // Lemon Studio's Patcher, slice 1 (`crate::container`).
+        // Haze's Patcher, slice 1 (`crate::container`).
         PItem { enabled: crate::container_ui::can_wrap(app, slot, false), ..PItem::new(crate::container::WRAP, mx(MCmd::Wrap(slot, false))) },
         PItem { enabled: crate::container_ui::can_wrap(app, slot, true), ..PItem::new(crate::container::WRAP_ALL, mx(MCmd::Wrap(slot, true))) },
         PItem::head("Presets"),
@@ -1447,10 +1447,10 @@ pub fn slot_menu(app: &App, slot: u8, x: f32, y: f32) -> Popup {
         PItem::sep(),
         PItem::new("View editor", mx(MCmd::SlotView(slot))).mark(Mark::Check(false)),
         PItem::new("Rename, color and icon...", mx(MCmd::SlotRename(slot))).key("F2"),
-        // Lemon Studio's design (session only, as the slot's name): the track menu's colours, for the slot.
+        // Haze's design (session only, as the slot's name): the track menu's colours, for the slot.
         PItem::sub("Change color...", color_items(|c| mx(MCmd::SlotColor(slot, c)))),
         PItem::new("Random color", mx(MCmd::SlotRandomColor(slot))),
-        // Lemon Studio's design (session only): drawn before the slot's name and on its plugin window.
+        // Haze's design (session only): drawn before the slot's name and on its plugin window.
         PItem::sub("Change icon...", crate::playlist::icon_items(&s.session, crate::plugins::fx_key(s.selected_mixer, slot))),
         PItem::sep(),
         scaling_menu(app, slot),
@@ -1886,7 +1886,7 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             app.open_track_render(tracks);
             return None;
         }
-        // Only a drawn layout is taken (the others are greyed out in the menu). Not saved (Lemon Studio's state).
+        // Only a drawn layout is taken (the others are greyed out in the menu). Not saved (Haze's state).
         MCmd::Layout(l) => {
             if crate::views::mixer::layout_strip_w(l).is_some() {
                 s.mixer.layout = l;
@@ -2123,7 +2123,7 @@ impl App {
     }
 
     /// Open audio editor and record: a Tesla on track `t` set up as an audio logger, as FL's quick load sets Edison
-    /// (spec: plugins/tesla/README.md "Recording into Tesla from Lemon Studio"): records on the host's play, for 5
+    /// (spec: plugins/tesla/README.md "Recording into Tesla from Haze"): records on the host's play, for 5
     /// minutes, appended, slaved to the transport, armed.
     pub fn audio_logger(&mut self, t: u16) {
         self.tesla_for_recording(t, |s| {
@@ -2135,7 +2135,7 @@ impl App {
         });
     }
 
-    /// A Tesla on track `t` to record into (spec: plugins/tesla/README.md "Recording into Tesla from Lemon Studio"):
+    /// A Tesla on track `t` to record into (spec: plugins/tesla/README.md "Recording into Tesla from Haze"):
     /// the track's first Tesla when it holds no sample, else a new one in the first free slot, so no audio or undo
     /// history is touched. `set` changes its state (the empty one is reloaded with it, a new one starts from it) and
     /// its window is shown. False when there is no Tesla to use (the message says why).
@@ -2193,7 +2193,7 @@ impl App {
         ok
     }
 
-    /// Remove all (audio editor) instances (spec: plugins/tesla/README.md "Recording into Tesla from Lemon Studio"):
+    /// Remove all (audio editor) instances (spec: plugins/tesla/README.md "Recording into Tesla from Haze"):
     /// asks first, since removed slots can't be brought back yet; with none, says so.
     /// The External input question for track `t` (spec: audio/track-io.md §1.4), unless Remember my choice answered it.
     pub fn ask_external(&mut self, t: u16) {
@@ -2235,7 +2235,7 @@ impl App {
             return;
         }
         if !self.state.session.plugins.hosted.contains_key(&key) {
-            self.state.message = Some("This slot's plugin is not hosted (no Lemon Studio version of it yet)".into());
+            self.state.message = Some("This slot's plugin is not hosted (no Haze version of it yet)".into());
             return;
         }
         #[cfg(not(plugin_windows))]
@@ -2448,7 +2448,7 @@ mod tests {
     }
 
     /// Layout combo (spec: ui/mixer.md §6.4): Wide, Wide 2 and Wide 3 are selectable and give 44, 52 and 60 px strips
-    /// (Lemon Studio's widths), the strip's controls centred; the other five stay greyed and cannot be taken.
+    /// (Haze's widths), the strip's controls centred; the other five stay greyed and cannot be taken.
     #[test]
     fn layout_menu_width_variants() {
         use crate::views::mixer::{docks, inset, STRIP_W};
@@ -3186,7 +3186,7 @@ mod tests {
             assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
         };
         // The mixer's slot records (after the first track record, event 236): track, slot and mark (byte 40, which
-        // Lemon Studio does not read).
+        // Haze does not read).
         let records = || {
             let file = FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
             let ev = file.chunks.into_iter().find_map(|c| match c.body {
@@ -3230,7 +3230,7 @@ mod tests {
 
     /// Open audio editor and record: a Tesla set up as an audio logger (On play, 5 minutes, Append, slaved, armed). An
     /// empty Tesla on the track is used; one holding a sample is left alone for a new one (spec:
-    /// plugins/tesla/README.md "Recording into Tesla from Lemon Studio").
+    /// plugins/tesla/README.md "Recording into Tesla from Haze").
     #[test]
     fn open_audio_editor_and_record_sets_up_a_logger() {
         use tesla::state::{from_plugin_state, plugin_state, Saved, WHEN_ON_PLAY};
@@ -3282,7 +3282,7 @@ mod tests {
 
     /// Remove all (audio editor) instances, in Mixer options and TOOLS > Macros: every Tesla (a project's Edison slots
     /// too) goes after a question; with none, a message (spec: plugins/tesla/README.md "Recording into Tesla from
-    /// Lemon Studio").
+    /// Haze").
     #[test]
     fn remove_all_audio_editors_asks_first() {
         let mut a = app();
@@ -3435,7 +3435,7 @@ mod tests {
         assert_eq!(t, [2, 4]);
     }
 
-    /// The slot menu's Change color... and Random color (Lemon Studio's design): the slot gets a colour (Default clears
+    /// The slot menu's Change color... and Random color (Haze's design): the slot gets a colour (Default clears
     /// it), which moves with the slot and goes with its plugin.
     #[test]
     fn slot_colors_follow_the_slot() {
@@ -3466,7 +3466,7 @@ mod tests {
         assert!(crate::mixer::slot_colors_of(&a.state.session.project).is_empty());
     }
 
-    /// Change icon... on the track menu and the slot menu (Lemon Studio's design, session only): the icon moves with its
+    /// Change icon... on the track menu and the slot menu (Haze's design, session only): the icon moves with its
     /// track and slot and goes with a deleted track; the slot menu's Link all parameters... opens the link box.
     #[test]
     fn icons_follow_tracks_and_slots() {
@@ -3564,7 +3564,7 @@ mod tests {
         assert!(!a.state.session.project.pdc_off, "one undo step");
     }
 
-    /// Options ▸ View ▸ Waveforms (Alt+W, the title bar's View waveforms) and Extra properties (Lemon Studio's design):
+    /// Options ▸ View ▸ Waveforms (Alt+W, the title bar's View waveforms) and Extra properties (Haze's design):
     /// switches of the window; with Waveforms on each track keeps its recent peaks, newest last, and the meters keep
     /// moving until the waveforms are quiet.
     #[test]
@@ -3596,8 +3596,8 @@ mod tests {
         assert!(!a.state.mixer.waveforms && a.state.mixer.waves.is_empty());
     }
 
-    /// The slot menu's Help (Lemon Studio's design): an effect the engine plays itself opens its page in the wiki, under
-    /// its Lemon Studio name, and so does a container; a plugin naming no page says so.
+    /// The slot menu's Help (Haze's design): an effect the engine plays itself opens its page in the wiki, under
+    /// its Haze name, and so does a container; a plugin naming no page says so.
     #[test]
     fn slot_help_opens_the_plugins_page() {
         let mut a = app();

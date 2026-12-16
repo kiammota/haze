@@ -3,7 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! The arithmetic the Sytrus pages name: `single( )`, Round, Trunc, the flush of tiny values, the level curve and the
-//! matrix gain. Where the pages say "extended precision" Lemon Studio works in doubles (the nearest width Rust has).
+//! matrix gain. Where the pages say "extended precision" Haze works in doubles (the nearest width Rust has).
 //
 // spec: audio/conventions.md ("Numbers", "Level curve"), plugins/sytrus.md ("The matrix", "Rates and control blocks")
 

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Pulp Filter: Lemon Studio's pattern-controlled multi-filter (a recreation of FL's Fruity Love Philter) as a VST3 /
+//! Pulp Filter: Haze's pattern-controlled multi-filter (a recreation of FL's Fruity Love Philter) as a VST3 /
 //! CLAP plugin (nih-plug). The sound is `os_engine::effects::love_philter`; a project's or preset's state is loaded
 //! as it is stored, and the editor edits that state.
 //!
@@ -68,7 +68,7 @@ pub fn fl_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
     serde_json::from_str::<StateBytes>(field).ok().map(|s| s.0)
 }
 
-/// The state a stored blob stands for: Lemon Studio's starting state for none, or for one that does not read.
+/// The state a stored blob stands for: Haze's starting state for none, or for one that does not read.
 pub fn state_of(bytes: &[u8]) -> State {
     (!bytes.is_empty()).then(|| State::from_bytes(bytes)).flatten().unwrap_or_else(State::new_default)
 }
@@ -196,7 +196,7 @@ impl PulpFilter {
 
 impl Plugin for PulpFilter {
     const NAME: &'static str = "Pulp Filter";
-    const VENDOR: &'static str = "Lemon Studio";
+    const VENDOR: &'static str = "Haze";
     const URL: &'static str = "";
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
@@ -253,18 +253,18 @@ impl Plugin for PulpFilter {
 
 impl ClapPlugin for PulpFilter {
     const CLAP_ID: &'static str = "org.lemonstudio.pulp-filter";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("Lemon Studio's pattern-controlled multi-filter");
+    const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's pattern-controlled multi-filter");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Filter, ClapFeature::Stereo];
 }
 
 impl Vst3Plugin for PulpFilter {
-    const VST3_CLASS_ID: [u8; 16] = *b"LemonStudioPulpF";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazePulpF";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Filter];
 }
 
-// Built as a plugin module: the C entry points hosts look for. Linked into Lemon Studio (`linked` feature): only the
+// Built as a plugin module: the C entry points hosts look for. Linked into Haze (`linked` feature): only the
 // symbol-free table, so several Lemon plugins fit in one program (spec: plugins/plugin-formats.md).
 #[cfg(not(feature = "linked"))]
 nih_export_clap!(PulpFilter);

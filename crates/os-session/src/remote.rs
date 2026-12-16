@@ -120,9 +120,9 @@ impl Link {
 }
 
 /// Whether `t` can be linked: the piano roll tool dialogs' knobs live only while their dialog is open. A rack row's
-/// mixer track box and LED can be (Lemon Studio's design): the controller's travel spans Master to the last insert,
+/// mixer track box and LED can be (Haze's design): the controller's travel spans Master to the last insert,
 /// and turns the channel on from its middle. So can the effects inside a container, their parameters and their wet
-/// and dry levels (Lemon Studio's design: spec plugins/patcher/README.md §4.2).
+/// and dry levels (Haze's design: spec plugins/patcher/README.md §4.2).
 pub fn linkable(t: Target) -> bool {
     // A member's level knob links as its level (`KnobId::target`).
     !matches!(
@@ -323,7 +323,7 @@ pub struct LinkBox {
     pub time: u16,
     pub conflicts: bool,
     /// Link all parameters... (spec §6): the instance's parameters, or a mixer track's controls (the mixer's Link all
-    /// parameters..., Lemon Studio's design), to link in order to the controller set and the ones after it (`target`
+    /// parameters..., Haze's design), to link in order to the controller set and the ones after it (`target`
     /// is the first); empty for a single link.
     pub all: Vec<Target>,
     /// Internal controller ▸ Link assignment: the automation clip (its channel index) Accept makes the control one of
@@ -506,7 +506,7 @@ impl Remote {
 /// A value close enough to another to count as it.
 pub const NEAR: f32 = 1.0 / 127.0;
 
-/// The mixer's Link all parameters... (Lemon Studio's design): track `t`'s own controls in the strip's order: volume,
+/// The mixer's Link all parameters... (Haze's design): track `t`'s own controls in the strip's order: volume,
 /// pan, stereo separation, the equaliser's three bands (gain, frequency, width each), the send levels of its routes,
 /// then the mix levels of its filled slots.
 pub fn track_targets(s: &crate::session::Session, t: u16) -> Vec<Target> {

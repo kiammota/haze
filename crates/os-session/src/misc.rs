@@ -291,7 +291,7 @@ impl M {
         M::Fine,
     ];
 
-    /// Hint label (Lemon Studio wording).
+    /// Hint label (Haze wording).
     pub fn label(self) -> &'static str {
         match self {
             M::LevelPan => "Panning adjustment",

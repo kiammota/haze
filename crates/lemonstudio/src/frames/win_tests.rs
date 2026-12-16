@@ -1415,7 +1415,7 @@ fn vst3_plugins_save_and_reopen() {
     assert_eq!(os_app::edit::mixer::slot_name(&b.state.session, 3, 2).as_deref(), Some("Lemon Parametric EQ"));
 }
 
-/// VST3 editors inside Lemon Studio's plugin frame, moved off every screen and captured with PrintWindow:
+/// VST3 editors inside Haze's plugin frame, moved off every screen and captured with PrintWindow:
 /// `OS_SHOT_DIR=<dir> cargo test -p os-app --lib vst3_window_shots -- --ignored`.
 #[test]
 #[ignore]
@@ -1453,7 +1453,7 @@ fn vst3_window_shots() {
     }
 }
 
-/// The user's installed FL native effects show their own editors inside Lemon Studio's plugin frame (spec
+/// The user's installed FL native effects show their own editors inside Haze's plugin frame (spec
 /// plugins/fruity-abi.md, "Editors"): frame moved off every screen, captured with PrintWindow, closed and opened
 /// again. Loads FL DLLs in-process, so ignored: `OS_SHOT_DIR=<dir> cargo test -p os-app --lib
 /// native_window_shots -- --ignored` (shots only when OS_SHOT_DIR is set). Skips without FL.
@@ -1942,7 +1942,7 @@ fn a_crashed_plugin_is_stopped_and_reported_once() {
     let engine = fx.clone();
     std::thread::spawn(move || engine.lock().unwrap().process_fx(48000, &mut [0.5; 8], &mut [0.5; 8])).join().unwrap();
     let told: Vec<String> = host.idle(&mut pl, |_| None).into_iter().filter_map(|r| if let Request::Stopped(k, t) = r { Some(format!("{k}: {t}")) } else { None }).collect();
-    assert_eq!(told, [format!("{key}: Faulty stopped after a memory error: its slot passes the sound through. Save your project and restart Lemon Studio to use it again")]);
+    assert_eq!(told, [format!("{key}: Faulty stopped after a memory error: its slot passes the sound through. Save your project and restart Haze to use it again")]);
     assert!(!host.idle(&mut pl, |_| None).iter().any(|r| matches!(r, Request::Stopped(..))), "told once");
     let (mut l, mut r) = ([0.5f32; 8], [0.5f32; 8]);
     fx.lock().unwrap().process_fx(48000, &mut l, &mut r);

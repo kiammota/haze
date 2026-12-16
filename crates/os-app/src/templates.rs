@@ -5,12 +5,12 @@
 //! Settings > General ▸ Miscellaneous ▸ Default template and Startup project.
 //!
 //! The Default template is what FILE ▸ New gives (the FILE menu's first item names it, "New (<name>)"): the built-in
-//! "Empty" (`app::default_project`), or a template found in the `Templates` folder of Lemon Studio's user folder, laid
+//! "Empty" (`app::default_project`), or a template found in the `Templates` folder of Haze's user folder, laid
 //! out as FL's: a folder per category, holding a folder per template with `<name>.flp` in it. A template is opened as a
 //! project and the result is untitled; a picked template whose file has gone gives Empty. The pick is a program setting
 //! kept as free text (`prefs::text`): "Empty" or "<category>/<template>".
 //!
-//! The Startup project (`prefs::STARTUP_PROJECT`) is the project Lemon Studio starts with when no project file is
+//! The Startup project (`prefs::STARTUP_PROJECT`) is the project Haze starts with when no project file is
 //! passed to it: the built-in project, the Default template, or the project file last opened or saved (kept as a
 //! program setting too; one that is missing or does not load gives the Default template).
 // spec: ui/settings-choices.md "Miscellaneous: seven more checks, Default template and Startup project", "General"
@@ -20,13 +20,13 @@ use std::path::{Path, PathBuf};
 use crate::app::App;
 use crate::prefs;
 
-/// The built-in template: Lemon Studio's own new project (one Lemon Sampler channel, 130 BPM).
+/// The built-in template: Haze's own new project (one Lemon Sampler channel, 130 BPM).
 pub const EMPTY: &str = "Empty";
 /// The settings file's keys: the picked template and the project file last opened or saved.
 const TEMPLATE_KEY: &str = "default_template";
 const LAST_KEY: &str = "last_project";
 
-/// The Templates folder: in Lemon Studio's user folder; in tests, the one set in `TEST_DIR` (else none).
+/// The Templates folder: in Haze's user folder; in tests, the one set in `TEST_DIR` (else none).
 pub fn root() -> Option<PathBuf> {
     #[cfg(test)]
     return TEST_DIR.with(|d| d.borrow().clone());
@@ -175,7 +175,7 @@ impl App {
         true
     }
 
-    /// At startup, when no project file was passed to Lemon Studio: the Startup project's choice. Empty project keeps
+    /// At startup, when no project file was passed to Haze: the Startup project's choice. Empty project keeps
     /// the built-in project `App::new` made; Last used project opens the project file last opened or saved, else (and
     /// for Default template) FILE ▸ New's project.
     pub fn startup_project(&mut self) {

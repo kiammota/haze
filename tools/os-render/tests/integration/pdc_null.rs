@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Delay compensation against FL's exports: projects with Fruity Limiter in mixer slots, rendered with Lemon Studio's
+//! Delay compensation against FL's exports: projects with Fruity Limiter in mixer slots, rendered with Haze's
 //! recreation of its processing as a slot that reports its look-ahead. FL starts the export late by the delay, so the
 //! file shows none; the engine's render must line up with FL's from the first sample, at the same length.
 //!
@@ -21,7 +21,7 @@ use os_engine::{Engine, HostedEffect, PlayMode, SampleLibrary};
 /// The saved state's flags byte (plugins/fruity-limiter.md).
 const FLAGS_BYTE: usize = 168;
 
-/// Lemon Studio's recreation of Fruity Limiter in a slot, reporting its look-ahead as the plugin does.
+/// Haze's recreation of Fruity Limiter in a slot, reporting its look-ahead as the plugin does.
 struct Limiter(Dynamics);
 
 impl HostedEffect for Limiter {

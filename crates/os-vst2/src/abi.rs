@@ -3,7 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 // It also holds others' work, which keeps its authors' copyright and licence, named below.
 
-//! The VST 2 binary interface: the structures, op-codes and flags Lemon Studio's host uses.
+//! The VST 2 binary interface: the structures, op-codes and flags Haze's host uses.
 //!
 //! Written from clean-room sources only, never from Steinberg's VST 2 SDK, whose files (`aeffect.h`, `aeffectx.h`) may not
 //! be redistributed and must not be consulted for this crate:
@@ -15,7 +15,7 @@
 //! - Where the two differ, the layout DPF ships in its VST 2 plugins (<https://github.com/DISTRHO/DPF>, ISC) decides:
 //!   an event list holds its event pointers inline after a pointer-sized reserved field (as FST has it).
 //!
-//! Only 64-bit layouts are relied on (Lemon Studio is a 64-bit program); the calling convention is the platform's C one.
+//! Only 64-bit layouts are relied on (Haze is a 64-bit program); the calling convention is the platform's C one.
 //
 // vst2sdk notice (BSD-3-Clause), for the parts of this file derived from it:
 //
@@ -81,9 +81,9 @@ pub struct Effect {
     pub num_outputs: i32,
     /// [`flags`].
     pub flags: i32,
-    /// Zero when created; for the host (vst2sdk: "reserved for host?"). Lemon Studio keeps nothing here.
+    /// Zero when created; for the host (vst2sdk: "reserved for host?"). Haze keeps nothing here.
     pub host_reserved_1: *mut c_void,
-    /// Zero when created; for the host. Lemon Studio keeps its instance's host side here ([`crate::host`]).
+    /// Zero when created; for the host. Haze keeps its instance's host side here ([`crate::host`]).
     pub host_reserved_2: *mut c_void,
     /// Latency in frames; may change when the plugin resumes.
     pub delay: i32,
@@ -92,7 +92,7 @@ pub struct Effect {
     pub input_output_ratio: f32,
     /// The plugin's own pointer.
     pub effect_internal: *mut c_void,
-    /// Not touched by Lemon Studio (some plugin frameworks use it too).
+    /// Not touched by Haze (some plugin frameworks use it too).
     pub host_internal: *mut c_void,
     pub unique_id: i32,
     pub version: i32,
@@ -243,7 +243,7 @@ pub mod supports {
     pub const RECEIVE_MIDI_EVENT: &std::ffi::CStr = c"receiveVstMidiEvent";
 }
 
-/// Feature names a plugin asks the host about (`host_op::SUPPORTS`; vst2sdk `vst_host_supports_t`) and Lemon Studio has.
+/// Feature names a plugin asks the host about (`host_op::SUPPORTS`; vst2sdk `vst_host_supports_t`) and Haze has.
 pub const HOST_SUPPORTS: &[&[u8]] = &[b"sendVstEvents", b"sendVstMidiEvent", b"sendVstTimeInfo", b"sizeWindow", b"startStopProcess", b"shellCategory", b"acceptIOChanges"];
 
 /// An editor's rectangle (vst2sdk `vst_rect_t`).

@@ -6,7 +6,7 @@
 //! then `(u32 id, u64 size, bytes)` chunks ending with chunk 1001; a chunk of id 0 is a group of chunks. The groups are
 //! the nodes (each plugin with its own state stream), the original's own ports (Audio input, Audio output, a sidechain,
 //! Notes) and the links between ports. What else the state holds (the map's view, node positions, surface entries) is
-//! not read. [`Patch::serial_chain`] finds the patches that are one plain serial chain of effects, which Lemon Studio
+//! not read. [`Patch::serial_chain`] finds the patches that are one plain serial chain of effects, which Haze
 //! opens as its own containers (`README.md` slice 5).
 //!
 // spec: plugins/patcher/state.md §1 to §7; plugins/patcher/README.md §4 slice 5
@@ -67,7 +67,7 @@ pub struct Link {
     pub level: f32,
 }
 
-/// What Lemon Studio reads of a Patcher state.
+/// What Haze reads of a Patcher state.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Patch {
     pub nodes: Vec<Node>,
@@ -186,7 +186,7 @@ impl Patch {
 
     /// Keeps the links the original plays (spec §5): a second link between the same two ports goes, and so does a link
     /// whose target already reaches its source through the links kept before it. Which link of a cycle is the one
-    /// ignored is Lemon Studio's choice (the later one in the state): the render measured a link from a node back into
+    /// ignored is Haze's choice (the later one in the state): the render measured a link from a node back into
     /// itself only.
     fn drop_ignored_links(&mut self) {
         let mut kept: Vec<Link> = Vec::new();

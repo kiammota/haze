@@ -2648,7 +2648,7 @@ impl Logic {
         self.hint = if ok {
             format!("Convert to score: {n} note{} in the selected channel's piano roll", if n == 1 { "" } else { "s" })
         } else {
-            "Convert to score needs Lemon Studio".into()
+            "Convert to score needs Haze".into()
         };
     }
 
@@ -2658,7 +2658,7 @@ impl Logic {
             (true, AudioTo::Playlist) => "Sent to the arranger".into(),
             (true, AudioTo::Channel) => "Sent to the selected channel".into(),
             (true, AudioTo::Slicer) => "Sent to a new Lemon Slicer channel".into(),
-            (false, _) => "Sending needs Lemon Studio".into(),
+            (false, _) => "Sending needs Haze".into(),
         };
     }
 
@@ -2781,7 +2781,7 @@ impl Logic {
 }
 
 fn about() -> String {
-    format!("Tesla {}: Lemon Studio's audio editor and recorder", env!("CARGO_PKG_VERSION"))
+    format!("Tesla {}: Haze's audio editor and recorder", env!("CARGO_PKG_VERSION"))
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -3539,7 +3539,7 @@ mod gui {
                         self.size = (device(w, self.scale), device(h, self.scale));
                         self.canvas.resize(self.size.0, self.size.1, self.scale);
                         self.win.resize(self.size.0, self.size.1);
-                        // Lemon Studio's frame follows the link; other hosts the request.
+                        // Haze's frame follows the link; other hosts the request.
                         self.link.set_size(w, h);
                         self.ctx.request_resize();
                         self.dirty = true;
@@ -3899,7 +3899,7 @@ mod tests {
         assert_eq!(l.size(), (view::MIN_W, view::H + 40));
     }
 
-    /// Lemon Studio's frame resizes the editor through the host link: it takes the size, never below its smallest.
+    /// Haze's frame resizes the editor through the host link: it takes the size, never below its smallest.
     #[test]
     fn the_host_resizes_the_editor() {
         let mut l = logic();

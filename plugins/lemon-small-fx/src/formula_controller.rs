@@ -68,7 +68,7 @@ const CONTROLS: [Control; 4] = [
 pub const SPEC: &Spec = &Spec {
     name: "Lemon Formula Controller",
     word: "FORMULA CONTROLLER",
-    about: "Lemon Studio's formula controller",
+    about: "Haze's formula controller",
     settings: &SETTINGS,
     version: Some(VERSION),
     any_version: false,
@@ -125,7 +125,7 @@ fn share(v: i32) -> f64 {
     f64::from(v) / f64::from(KNOB_ONE)
 }
 
-/// Value texts (spec §3, Lemon Studio's choice): the value the formula sees, with three decimals.
+/// Value texts (spec §3, Haze's choice): the value the formula sees, with three decimals.
 fn text(_k: usize, v: i32) -> String {
     format!("{:.3}", share(v))
 }

@@ -4,7 +4,7 @@
 
 //! The settings the editor shows: reading and setting them in the state, their ranges, defaults, hint names and value
 //! texts. The ranges and defaults are Ogun's; its hint names were read where the spec lists them, the value texts are
-//! Lemon Studio's own form (the effects' as Citrus shows the same settings).
+//! Haze's own form (the effects' as Citrus shows the same settings).
 //!
 // spec: plugins/smith.md, plugins/ogun.md ("Controls and ranges", "The state")
 
@@ -457,7 +457,7 @@ pub fn toggled(f: Field, v: i32) -> i32 {
     }
 }
 
-/// A random preset: Lemon Studio's own small law (Ogun's was not studied), the same for the same number.
+/// A random preset: Haze's own small law (Ogun's was not studied), the same for the same number.
 pub fn random_preset(n: u32) -> State {
     let mut x = u64::from(n).wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
     let mut next = |lo: i32, hi: i32| -> i32 {

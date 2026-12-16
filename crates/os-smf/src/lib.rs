@@ -7,7 +7,7 @@
 //! A file is its header (format, ticks per quarter note) and its tracks; a track is its events at absolute ticks, in
 //! file order. Reading takes running status, skips system-exclusive messages, unknown meta events and unknown
 //! chunks, and keeps what a truncated track held before it ends. Writing gives every event its status byte and ends
-//! each track with its end-of-track event. What Lemon Studio makes of the events: spec ui/midi-files.md.
+//! each track with its end-of-track event. What Haze makes of the events: spec ui/midi-files.md.
 
 use std::fmt;
 
@@ -33,7 +33,7 @@ pub struct Event {
     pub kind: Kind,
 }
 
-/// The events Lemon Studio reads; channels are 0..=15.
+/// The events Haze reads; channels are 0..=15.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
     NoteOff { channel: u8, key: u8, velocity: u8 },

@@ -4,7 +4,7 @@
 
 //! Audio clips' own pitch, pan and reverse (Clip Properties, spec: ui/playlist-clip-properties.md). The Lemon Sampler
 //! of a channel with a reversed clip keeps a reversed copy of its sample, so the clip's voice can play backwards
-//! (Lemon Studio's design; spec: ui/audio-clip-pitch-reverse.md "How it plays"). A `.lemon` file keeps the settings
+//! (Haze's design; spec: ui/audio-clip-pitch-reverse.md "How it plays"). A `.lemon` file keeps the settings
 //! in its own event ([`os_flp::lemon::CLIP_PROPS`]): where FL's clip record keeps them is not measured.
 
 use os_flp::{Event, Value, lemon};

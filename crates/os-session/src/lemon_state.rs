@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Studio's own state saved in a `.lemon` file's `LMex` chunk, where an FLP has no place for it (Lemon Studio's
+//! Haze's own state saved in a `.lemon` file's `LMex` chunk, where an FLP has no place for it (Haze's
 //! design, spec: flp/lemon-format.md "LMex"): the icons chosen with Change icon..., the effect slots' names and colours,
 //! Performance mode's settings, the mixer's Plugin delay compensation ▸ Automatic and View ▸ checks, the plugin windows'
 //! Scaling ▸, the channels' Show waveform preview and MIDI channel through checks, Set keyboard focus of all plugins
@@ -47,7 +47,7 @@ pub const MIDI_THROUGH: u8 = 2;
 const PATTERN: u8 = 0;
 const CLIP_CHANNEL: u8 = 1;
 
-/// The features a project can use that a Lemon Studio without them cannot play: one is named here when it is added,
+/// The features a project can use that a Haze without them cannot play: one is named here when it is added,
 /// and [`used`] names it for a project that uses it. A build that opens a file naming one it does not know says so
 /// (`unknown_features`).
 pub const FEATURES: &[&str] = &[crate::clip_reverse::FEATURE];
@@ -214,7 +214,7 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
 
 /// The icons of an opened FLP: each channel's and mixer track's icon number (events 155 and 95) that has a picture in
 /// the Change icon... list ([`crate::edit::playlist::FLP_ICONS`]). A `.lemon` file's icons are its own (event 193), so a
-/// choice made in Lemon Studio, None too, wins over the numbers its FLP events keep.
+/// choice made in Haze, None too, wins over the numbers its FLP events keep.
 fn from_flp(s: &mut crate::session::Session) {
     let name = |i: crate::icon::Icon| ICONS.iter().find(|(_, x)| *x == i).map(|&(n, _)| n.to_string());
     s.project.write_if(|p| {

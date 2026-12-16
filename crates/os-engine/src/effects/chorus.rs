@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Studio's chorus (a recreation of FL's Fruity Chorus mixer effect), configured from its saved state.
+//! Haze's chorus (a recreation of FL's Fruity Chorus mixer effect), configured from its saved state.
 //!
 //! The input, at 0.7, is split by a one-pole crossover; one band goes into a short delay line per side and is read
 //! back at three places that three slow LFOs move; the three reads, at 0.6, are added to the input. There is no
 //! feedback. The LFOs start where a generator puts them each time the effect starts (FL seeds it from the clock;
-//! Lemon Studio from a fixed seed, so its renders repeat).
+//! Haze from a fixed seed, so its renders repeat).
 //!
 // spec: plugins/fruity-chorus.md, plugins/lemon-chorus.md
 
@@ -45,7 +45,7 @@ pub const VERSION: i32 = 1;
 pub const LINE: usize = 4096;
 const MASK: u32 = LINE as u32 - 1;
 
-/// The generator's seed when the effect is created (Lemon Studio choice: FL seeds it from the clock, so any seed is one
+/// The generator's seed when the effect is created (Haze choice: FL seeds it from the clock, so any seed is one
 /// FL could have used; a fixed one makes renders repeat, spec "State and timing" and audio/quirks.md).
 pub const SEED: u32 = 0;
 

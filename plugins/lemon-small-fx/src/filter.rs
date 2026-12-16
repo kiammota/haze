@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Filter: Lemon Studio's filter (a recreation of FL's Fruity Filter) as a plugin. The sound is
+//! Lemon Filter: Haze's filter (a recreation of FL's Fruity Filter) as a plugin. The sound is
 //! `os_engine::effects::filter`, started with its coefficients at the settings; the editor has the cutoff and the
 //! resonance, the three output levels, the X 2 and Center switches, and the response in a well.
 //!
@@ -58,7 +58,7 @@ const RESPONSE: Rect = Rect::new(12.0, 129.0, 301.0, 66.0);
 pub const SPEC: &Spec = &Spec {
     name: "Lemon Filter",
     word: "FILTER",
-    about: "Lemon Studio's filter",
+    about: "Haze's filter",
     settings: &SETTINGS,
     version: Some(dsp::VERSION),
     any_version: false,
@@ -93,7 +93,7 @@ fn hz_text(hz: f64) -> String {
     }
 }
 
-/// Value texts (spec §3, Lemon Studio's choice).
+/// Value texts (spec §3, Haze's choice).
 fn text(k: usize, v: i32) -> String {
     match k {
         dsp::CUTOFF => hz_text(dsp::cutoff_hz(v, RATE)),
@@ -184,9 +184,9 @@ pub struct FilterKind;
 impl Kind for FilterKind {
     const SPEC: &'static Spec = SPEC;
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-filter";
-    const CLAP_DESCRIPTION: &'static str = "Lemon Studio's filter";
+    const CLAP_DESCRIPTION: &'static str = "Haze's filter";
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Filter, ClapFeature::Stereo];
-    const VST3_CLASS_ID: [u8; 16] = *b"LemonStudioFiltr";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeFiltr";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Filter];
 }
 

@@ -380,7 +380,7 @@ impl Logic {
             MenuReq::About => {
                 m.head("Lemon Drum Sampler", Cmd::None);
                 m.add(MenuItem::item(&format!("Version {}", env!("CARGO_PKG_VERSION"))).enabled(false), Cmd::None);
-                m.add(MenuItem::item("Lemon Studio's recreation of FPC").enabled(false), Cmd::None);
+                m.add(MenuItem::item("Haze's recreation of FPC").enabled(false), Cmd::None);
             }
         }
         m

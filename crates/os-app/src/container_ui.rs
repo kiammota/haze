@@ -288,7 +288,7 @@ impl App {
     /// The browser's container entry dropped on the mixer (spec: plugins/patcher/README.md §3.3 "Shift+drop", §2.8):
     /// with Shift on a filled slot `slot` of the current track, Wrap in container on it, the same one undo step as the
     /// slot menu's; else an empty container in that slot (replacing its plugin, as an effect dropped there does) or in
-    /// the track's first free slot, one step "Add effect". Lemon Studio's own: a Shift+drop on an empty slot or beside
+    /// the track's first free slot, one step "Add effect". Haze's own: a Shift+drop on an empty slot or beside
     /// the slots is a plain drop, as there is no plugin to wrap.
     pub fn drop_container_on_slot(&mut self, slot: Option<u8>, shift: bool) -> Option<String> {
         let t = self.state.selected_mixer;
@@ -306,7 +306,7 @@ impl App {
     /// The browser's container entry dropped on the channel rack (spec: plugins/patcher/README.md §3.3 "Shift+drop",
     /// §2.8): with Shift on rack row `row`, the channel menu's Wrap in container on it (one undo step; a channel whose
     /// plugin cannot be wrapped says so and stays as it is); else a new channel at the bottom of the rack holding an
-    /// empty container, as a generator dropped on the rack adds one, one step "Add channel". Lemon Studio's own: a
+    /// empty container, as a generator dropped on the rack adds one, one step "Add channel". Haze's own: a
     /// Shift+drop beside the rows is a plain drop.
     pub fn drop_container_on_rack(&mut self, row: Option<usize>, shift: bool) -> Option<String> {
         if let Some(r) = row.filter(|_| shift) {
@@ -545,7 +545,7 @@ mod tests {
         a.follow_ids(false, true);
     }
 
-    /// An app with Lemon Studio's effects, the limiter in slot 1 and the delay in slot 2 of track 2; the two names.
+    /// An app with Haze's effects, the limiter in slot 1 and the delay in slot 2 of track 2; the two names.
     fn two_effects() -> (App, String, String) {
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
@@ -789,7 +789,7 @@ mod tests {
         assert!(!a.state.shown(Win::Container));
     }
 
-    /// An app with Lemon Studio's instruments and effects, rack row 0 played by Lemon Trio; its ticks.
+    /// An app with Haze's instruments and effects, rack row 0 played by Lemon Trio; its ticks.
     fn trio_channel() -> App {
         let mut a = App::new(None);
         a.state.session.plugins = crate::plugins::Plugins::default();
@@ -1196,7 +1196,7 @@ mod tests {
     }
 
     /// An opened project's Patcher slot whose patch is a plain serial chain becomes a container in chain order: an FL
-    /// effect Lemon Studio recreates is that effect with its reader's state, a wrapped plugin the plugin found with its
+    /// effect Haze recreates is that effect with its reader's state, a wrapped plugin the plugin found with its
     /// own state, anything else kept with its stream and passed by. A patch with link levels, and a Patcher channel,
     /// stay as they were; the hint names each.
     #[test]

@@ -225,7 +225,7 @@ pub struct EventReader<'a> {
     pos: usize,
     base: usize,
     done: bool,
-    /// Sizes by the ID ranges alone, without [`SIZE_EXCEPTIONS`] (Lemon Studio's own events, `crate::lemon`).
+    /// Sizes by the ID ranges alone, without [`SIZE_EXCEPTIONS`] (Haze's own events, `crate::lemon`).
     ranges: bool,
 }
 
@@ -241,7 +241,7 @@ impl<'a> EventReader<'a> {
         }
     }
 
-    /// Reads sizes by the ID ranges alone (Lemon Studio's `LMex` events: the size exceptions are the original's).
+    /// Reads sizes by the ID ranges alone (Haze's `LMex` events: the size exceptions are the original's).
     pub fn ranges_only(mut self) -> Self {
         self.ranges = true;
         self

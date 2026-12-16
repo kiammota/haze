@@ -17,7 +17,7 @@
 - **Checks run:**
   - [ ] `cargo fmt --all -- --check`
   - [ ] `cargo test` (or relevant crate tests)
-  - [ ] Manually tested in the app
+  - [ ] Manually tested in Haze
 
 ## Checklist
 

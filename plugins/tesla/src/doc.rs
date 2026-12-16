@@ -215,7 +215,7 @@ impl Doc {
     /// the newest `n` steps is mixed back in by the **all-purpose envelope**, sample × (1 − v) + earlier × v (the top
     /// undoes, the bottom keeps the change, mid height is equal parts). The markers stay as they are. One undo step
     /// "Undo mix (envelope)"; false when that state has another length, channel count or rate. The original's manual
-    /// says only that the envelope guides the undo: the rule is Lemon Studio's design, the one Paste mix (envelope)
+    /// says only that the envelope guides the undo: the rule is Haze's design, the one Paste mix (envelope)
     /// follows.
     pub fn undo_mix(&mut self, n: usize) -> bool {
         let Some(old) = self.undo_state(n) else { return false };
@@ -528,7 +528,7 @@ impl Doc {
                 self.sel = Some((at, at + m - 1));
             }
             Paste::MixEnv => {
-                // Lemon Studio's design (the original's paste was not measured): at each frame the all-purpose
+                // Haze's design (the original's paste was not measured): at each frame the all-purpose
                 // envelope's height v mixes the clipboard in, sample × (1 − v) + clipboard × v (the bottom keeps the
                 // sample, mid height is equal parts, the top is the clipboard alone); past the end the sample is silence.
                 let at = self.insert_at();
@@ -834,7 +834,7 @@ impl Doc {
         (k > 0).then_some((bpm, k))
     }
 
-    /// Regions > Set first downbeat (Lemon Studio's design): bar 1 starts at the selection's start, else the cursor.
+    /// Regions > Set first downbeat (Haze's design): bar 1 starts at the selection's start, else the cursor.
     /// False when it already does.
     pub fn set_downbeat(&mut self) -> bool {
         let n = self.frames();
@@ -849,7 +849,7 @@ impl Doc {
         true
     }
 
-    /// Tools > Convert to score and dump to piano roll (Lemon Studio's design): the held notes of the selection (else
+    /// Tools > Convert to score and dump to piano roll (Haze's design): the held notes of the selection (else
     /// the whole sample) as `os_dsp::pitch` finds them, timed in seconds from the first downbeat (notes that start
     /// before it are left out), each at a velocity of 127 × the square root of its peak.
     pub fn score(&self) -> Vec<os_hostlink::NoteOut> {
@@ -886,7 +886,7 @@ impl Doc {
         self.tool("Scratch (envelope)", |s, a, b| env::scratch(s, a, b, &p))
     }
 
-    /// Regions > Detect pitch regions (Lemon Studio's design, `os_dsp::pitch`): the sample's regions give way to one
+    /// Regions > Detect pitch regions (Haze's design, `os_dsp::pitch`): the sample's regions give way to one
     /// per held note, named after it ("A5"; C5 = note 60). The number of regions (0: no note found, nothing done).
     pub fn detect_pitch_regions(&mut self) -> usize {
         if self.frames() == 0 {

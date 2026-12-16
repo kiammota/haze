@@ -102,7 +102,7 @@ pub fn index(id: &str) -> Option<usize> {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Snapping (Lemon Studio choice, spec §4)
+// Snapping (Haze choice, spec §4)
 
 /// How near (a share of the range) a drag has to come to a magnet to land on it.
 pub const MAGNET_ZONE: f32 = 0.015;

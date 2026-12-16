@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Tests host Lemon Studio's own plug-ins as VST 3 (built by `cargo run -p bundle-plugins` into `<target>/bundled`), and
+//! Tests host Haze's own plug-ins as VST 3 (built by `cargo run -p bundle-plugins` into `<target>/bundled`), and
 //! skip when they are not built. `OS_VST3_PLUGIN=<bundle or module>` adds any other plug-in to `hosts_a_plugin_from_env`.
 // spec: plugins/vst3-hosting.md
 
@@ -90,7 +90,7 @@ fn lists_instrument_and_effect_classes() {
     assert_eq!(m.plugins().len(), 1);
     assert_eq!(d.name, "Lemon Sampler");
     assert!(d.is_instrument(), "{:?}", d.features);
-    // Its FUID string spells "LemonStudioSmplr" in hex (the module lays the GUID out so that it reads in order).
+    // Its FUID string spells "HazeSmplr" in hex (the module lays the GUID out so that it reads in order).
     assert_eq!(d.uid(), "vst3:4C656D6F6E53747564696F536D706C72");
     assert!(!d.vendor.is_empty() && !d.version.is_empty());
     assert_eq!(d.path, bundle("Lemon Sampler").unwrap());
@@ -322,7 +322,7 @@ fn automation_is_sample_accurate() {
     assert!((peak(&l[1800..]) - 0.25).abs() < 0.03, "0 dB after the flushed automation ({})", peak(&l[1800..]));
 }
 
-/// The whole path Lemon Studio uses: a pattern on a plug-in channel, played by the engine through the hosted .vst3.
+/// The whole path Haze uses: a pattern on a plug-in channel, played by the engine through the hosted .vst3.
 #[test]
 fn engine_plays_a_pattern() {
     let Some((_m, shared)) = sampler() else { return };

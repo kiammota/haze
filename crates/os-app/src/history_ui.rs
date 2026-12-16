@@ -55,7 +55,7 @@ pub fn ctrl_alt_z(s: &mut State) -> Option<String> {
     Some(m)
 }
 
-/// Ctrl+Shift+Z (Command+Shift+Z, macOS's usual redo): redo, in either mode. A Lemon Studio addition: FL redoes with
+/// Ctrl+Shift+Z (Command+Shift+Z, macOS's usual redo): redo, in either mode. A Haze addition: FL redoes with
 /// Ctrl+Alt+Z only.
 pub fn ctrl_shift_z(s: &mut State) -> String {
     let m = did(s, true);

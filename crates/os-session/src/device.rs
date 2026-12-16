@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! The output device: one stream for everything Lemon Studio plays, mixed here.
+//! The output device: one stream for everything Haze plays, mixed here.
 //!
 //! An ASIO driver serves one stream per program, so playback, previews and live notes do not open streams of their
 //! own: each is a `Source` that the device's callback mixes. Sources come in and go out through two lock-free queues,
@@ -47,13 +47,13 @@ pub mod sim;
 #[cfg_attr(not(feature = "device"), allow(dead_code))]
 static HEAL_IN_TESTS: AtomicBool = AtomicBool::new(false);
 
-/// Linux: the sound server opens again the cards it gave up on while Lemon Studio (this run, or one that crashed) had
+/// Linux: the sound server opens again the cards it gave up on while Haze (this run, or one that crashed) had
 /// them through ALSA (`sound_server`); elsewhere nothing. It waits on the server: not for the audio callback.
 pub fn heal_sound_server() {
     #[cfg(all(target_os = "linux", feature = "device"))]
     if !cfg!(any(test, feature = "test-util")) || HEAL_IN_TESTS.load(Ordering::Relaxed) {
         for card in sound_server::heal() {
-            eprintln!("sound server: opened {card} again (it gave up while Lemon Studio had it through ALSA)");
+            eprintln!("sound server: opened {card} again (it gave up while Haze had it through ALSA)");
         }
     }
 }
@@ -537,7 +537,7 @@ pub fn pump() {
     }
 }
 
-/// What plays the mix: a cpal stream, an ASIO driver or a WASAPI stream of Lemon Studio's own.
+/// What plays the mix: a cpal stream, an ASIO driver or a WASAPI stream of Haze's own.
 enum Stream {
     #[cfg(feature = "device")]
     Cpal(#[allow(dead_code)] cpal::Stream),
@@ -1234,7 +1234,7 @@ mod tests {
         }
         d.add(src.take().expect("once")).expect("opens on ALSA");
         assert_eq!(d.open.as_ref().map(|o| o.info.host), Some(ALSA));
-        // The sound server tries the card meanwhile (and fails: Lemon Studio has it).
+        // The sound server tries the card meanwhile (and fails: Haze has it).
         let busy = std::process::Command::new("pw-play").arg("--volume=0").arg("/usr/share/sounds/freedesktop/stereo/bell.oga").spawn();
         std::thread::sleep(std::time::Duration::from_millis(1500));
         assert!(blocks.load(Ordering::Relaxed) > 0, "it plays");

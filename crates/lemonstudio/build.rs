@@ -64,11 +64,11 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "CompanyName", "The Lemon Studio contributors"
+      VALUE "CompanyName", "The Haze contributors"
       VALUE "FileDescription", "{name}"
       VALUE "FileVersion", "{text}"
       VALUE "InternalName", "lemonstudio"
-      VALUE "LegalCopyright", "Copyright (C) 2026 ItsAlphaNeon and the Lemon Studio contributors. GPL-3.0-or-later."
+      VALUE "LegalCopyright", "Copyright (C) 2026 ItsAlphaNeon and the Haze contributors. GPL-3.0-or-later."
       VALUE "OriginalFilename", "lemonstudio.exe"
       VALUE "ProductName", "{name}"
       VALUE "ProductVersion", "{text}"
@@ -86,7 +86,7 @@ END
 fn main() {
     let version = version();
     let nightly = nightly();
-    // `plugin_windows`: plugin editors open in Lemon Studio's frame windows (Win32 on Windows, X11 on Linux, AppKit on
+    // `plugin_windows`: plugin editors open in Haze's frame windows (Win32 on Windows, X11 on Linux, AppKit on
     // macOS), with the `plugin-windows` feature.
     println!("cargo::rustc-check-cfg=cfg(plugin_windows)");
     let os = matches!(std::env::var("CARGO_CFG_TARGET_OS").as_deref(), Ok("windows" | "linux" | "macos"));
@@ -107,7 +107,7 @@ fn main() {
     };
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     let out = out_dir.join("lemonstudio.res");
-    let (ico, name) = if nightly { ("../os-app/assets/lemonstudio-nightly.ico", "Lemon Studio Nightly") } else { ("../os-app/assets/lemonstudio.ico", "Lemon Studio") };
+    let (ico, name) = if nightly { ("../os-app/assets/lemonstudio-nightly.ico", "Haze Nightly") } else { ("../os-app/assets/lemonstudio.ico", "Haze") };
     let ico = std::path::absolute(ico).expect("icon path");
     let script = out_dir.join("lemonstudio.rc");
     std::fs::write(&script, resource_script(&ico, &version, name)).expect("resource script");

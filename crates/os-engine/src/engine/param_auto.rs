@@ -13,7 +13,7 @@ use os_model::target::Target;
 
 use super::{Engine, Fx, FxSlot};
 
-/// Frames between two samples of a parameter curve (a Lemon Studio choice).
+/// Frames between two samples of a parameter curve (a Haze choice).
 pub const PARAM_STEP: usize = 64;
 
 /// Where a parameter event goes.
@@ -431,7 +431,7 @@ mod tests {
         assert!((seen[0].2 - 0.25).abs() < 1e-9);
     }
 
-    /// A clip on a container slot's parameters (Lemon Studio's member targets: spec plugins/patcher/README.md §4.2)
+    /// A clip on a container slot's parameters (Haze's member targets: spec plugins/patcher/README.md §4.2)
     /// drives the member it names: a parameter of its effect as that effect takes values (events, or one per tick), its
     /// wet level in the chain; another member hears nothing of it.
     #[test]

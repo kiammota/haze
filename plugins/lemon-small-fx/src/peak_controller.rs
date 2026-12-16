@@ -100,7 +100,7 @@ const CONTROLS: [Control; 12] = [
 pub const SPEC: &Spec = &Spec {
     name: "Lemon Peak Controller",
     word: "PEAK CONTROLLER",
-    about: "Lemon Studio's peak controller",
+    about: "Haze's peak controller",
     settings: &SETTINGS,
     version: None,
     any_version: false,
@@ -156,7 +156,7 @@ fn percent(x: f64) -> String {
     format!("{:.0}%", if x.abs() < 0.5 { 0.0 } else { x })
 }
 
-/// Value texts (spec §3, Lemon Studio's choice): levels and the phase as shares, the volumes as the factor they give
+/// Value texts (spec §3, Haze's choice): levels and the phase as shares, the volumes as the factor they give
 /// the follower or the LFO, tensions and the decay as shares of their ends, the speed as the LFO's period.
 fn text(k: usize, v: i32) -> String {
     match k {

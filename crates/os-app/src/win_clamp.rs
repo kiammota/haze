@@ -217,7 +217,7 @@ mod tests {
 
     const WORK: Rect = Rect { x: 209.0, y: 83.0, w: 1711.0, h: 997.0 };
 
-    /// Spec "Lemon Studio": at least 31 px of the width stays inside the workspace at the left and at the right, the
+    /// Spec "Haze": at least 31 px of the width stays inside the workspace at the left and at the right, the
     /// top at least 15 px above the workspace's bottom, the title bar never above the workspace's top.
     #[test]
     fn keep_holds_each_edge() {
@@ -241,7 +241,7 @@ mod tests {
         assert_eq!(keep_px((9000, 9000), 750, work, 1.5), (2880 - 47, 1620 - 23));
     }
 
-    /// Spec "Lemon Studio": Into workspace moves a window fully back in, keeping its size where it fits.
+    /// Spec "Haze": Into workspace moves a window fully back in, keeping its size where it fits.
     #[test]
     fn inside_moves_and_keeps_the_size() {
         let r = Rect::new(-300.0, 200.0, 500.0, 400.0);
@@ -254,7 +254,7 @@ mod tests {
         assert_eq!(inside_px([-100, 50, 400, 450], [0, 100, 1000, 800]), (0, 100));
     }
 
-    /// Spec "Lemon Studio", detached windows with the check off: the title bar stays on the screens. Two side-by-side
+    /// Spec "Haze", detached windows with the check off: the title bar stays on the screens. Two side-by-side
     /// screens (as measured), the right one shorter.
     #[test]
     fn detached_title_bars_stay_on_the_screens() {
@@ -341,7 +341,7 @@ mod tests {
         rect_of(&app.state, w).expect("a floating window")
     }
 
-    /// Spec "Lemon Studio": dragged by the title bar far past each edge, every window keeps its part in the
+    /// Spec "Haze": dragged by the title bar far past each edge, every window keeps its part in the
     /// workspace: 31 px at the left and right, its top 15 px above the bottom, never above the top.
     #[test]
     fn dragged_windows_keep_their_part() {
@@ -361,7 +361,7 @@ mod tests {
         }
     }
 
-    /// Spec "Lemon Studio": the strip kept at the left (and at the right, and at the bottom) can be grabbed: every part
+    /// Spec "Haze": the strip kept at the left (and at the right, and at the bottom) can be grabbed: every part
     /// of the title bar in it that isn't a button starts a move, and dragging it brings the window back.
     #[test]
     fn the_kept_strip_drags_back() {
@@ -396,7 +396,7 @@ mod tests {
         }
     }
 
-    /// Spec "Lemon Studio": VIEW ▸ Into workspace moves every window that is partly outside fully back in, keeping its
+    /// Spec "Haze": VIEW ▸ Into workspace moves every window that is partly outside fully back in, keeping its
     /// size where it fits; windows inside stay where they are.
     #[test]
     fn into_workspace_brings_every_window_back() {
@@ -439,7 +439,7 @@ mod tests {
         assert_eq!(app.state.rack_size, crate::views::rack::snap_size(&app.state, r.w, r.h));
     }
 
-    /// Spec "Lemon Studio": the clamp holds whatever "Don't limit windows to screen" says; the check is declared, off
+    /// Spec "Haze": the clamp holds whatever "Don't limit windows to screen" says; the check is declared, off
     /// by default.
     #[test]
     fn the_check_leaves_inner_windows_alone() {
@@ -468,7 +468,7 @@ mod tests {
         }
     }
 
-    /// Spec "Lemon Studio": a smaller main window or a wider browser keeps every window's part in the workspace.
+    /// Spec "Haze": a smaller main window or a wider browser keeps every window's part in the workspace.
     #[test]
     fn a_shrinking_workspace_keeps_the_part() {
         let Some(mut c) = canvas(1920, 1080) else { return };

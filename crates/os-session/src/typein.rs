@@ -23,12 +23,12 @@ pub enum Target {
     /// §2.6).
     Latency(u16, bool, LatUnit),
     /// The mixer track box of the channel on rack row `.0`, typed as a track number, 0 or "Master" for the master (Lemon
-    /// Studio's design: spec ui/type-in-value.md "Lemon Studio").
+    /// Studio's design: spec ui/type-in-value.md "Haze").
     RackTrack(usize),
-    /// The mute LED of the channel on rack row `.0`: "On" (playing) or "Off" (muted) (Lemon Studio's design, as above).
+    /// The mute LED of the channel on rack row `.0`: "On" (playing) or "Off" (muted) (Haze's design, as above).
     RackLed(usize),
     /// The wet (`true`) or dry level of member `.2` (its id) of the container in slot `.1` of mixer track `.0`, as a
-    /// percent (Lemon Studio's design: `crate::container`).
+    /// percent (Haze's design: `crate::container`).
     Member(u16, u8, u32, bool),
     /// Parameter `.3` of member `.2` (its id) of the container in slot `.1` of mixer track `.0`: a plugin parameter
     /// named by what a project keeps, for remote control links (`crate::params::link_target`).

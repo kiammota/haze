@@ -334,7 +334,7 @@ mod tests {
         c.open(path.clone());
         assert!(!c.state.song_mode() && !pl::clips(&c.state.session).is_empty());
         assert_eq!(controls(&c), MOVED);
-        // Without event 9 (a file from before Lemon Studio wrote it): song mode, even with no clips.
+        // Without event 9 (a file from before Haze wrote it): song mode, even with no clips.
         pl::arr_mut(&mut a.state.session).clips.clear();
         a.save_to(path.clone());
         let mut f = os_flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Which Lemon Studio this is. The release workflow (`.github/workflows/release.yml`) builds with `LEMON_CHANNEL`
+//! Which Haze this is. The release workflow (`.github/workflows/release.yml`) builds with `LEMON_CHANNEL`
 //! (`nightly` or `stable`) and `LEMON_VERSION` set: a nightly's version is dated, `YEAR.MONTH.DAY.N`; a tagged
 //! release's is semantic, `MAJOR.MINOR.PATCH` (the workspace's `version`), and while its major version is 0 it is an
 //! alpha. A build from source has neither: it is the workspace's version and belongs to no channel, so it never updates
@@ -21,9 +21,9 @@ pub const CHANNEL: Option<&str> = option_env!("LEMON_CHANNEL");
 pub const NIGHTLY: bool = cfg!(lemon_nightly);
 
 /// The program's name, where the system shows it (the window's title, the file association).
-pub const NAME: &str = if NIGHTLY { "Lemon Studio Nightly" } else { "Lemon Studio" };
+pub const NAME: &str = if NIGHTLY { "Haze Nightly" } else { "Haze" };
 
-/// The version as Lemon Studio shows it: "2026.11.7.1 nightly", "1.0.0", or "0.0.1" for a build from source.
+/// The version as Haze shows it: "2026.11.7.1 nightly", "1.0.0", or "0.0.1" for a build from source.
 pub fn text() -> &'static str {
     static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     TEXT.get_or_init(|| match CHANNEL {

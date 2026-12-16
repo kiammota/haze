@@ -518,7 +518,7 @@ fn base_targets(s: &State) -> Vec<Note> {
     }
 }
 
-/// Scroll Limit's keyboard so its range shows, centred, when it would not (a Lemon Studio choice, piano-limit.md §5).
+/// Scroll Limit's keyboard so its range shows, centred, when it would not (a Haze choice, piano-limit.md §5).
 fn show_range(s: &mut State) {
     let d = &mut s.piano_dlg;
     let Some((lo, hi)) = d.limit.range else { return };
@@ -897,7 +897,7 @@ pub fn nearer_end(s: &State, k: i32) -> bool {
     (k - i32::from(lo)).abs() > (k - i32::from(hi)).abs()
 }
 
-/// Move a range end to key `k`; it stops at the other end (a Lemon Studio choice, piano-limit.md §5).
+/// Move a range end to key `k`; it stops at the other end (a Haze choice, piano-limit.md §5).
 pub fn set_end(s: &mut State, high: bool, k: i32) {
     let (lo, hi) = s.piano_dlg.limit.shown_range();
     let k = k.clamp(0, crate::piano::TOP_KEY) as u16;

@@ -254,7 +254,7 @@ fn insert_run(c: &mut Curve, i: usize, pts: &[Point]) {
     }
 }
 
-/// A map still ends at 1: the segments from point `from` on are shrunk to fit (Lemon Studio's choice).
+/// A map still ends at 1: the segments from point `from` on are shrunk to fit (Haze's choice).
 fn fit_map(c: &mut Curve, from: usize) {
     if c.kind != MAP {
         return;
@@ -452,7 +452,7 @@ pub fn analyze_cycle(op: &mut OpBlock, t: &[f32]) -> bool {
 }
 
 /// Export single-cycle waveform: one cycle as a mono WAV file of 32-bit floats (`wave::N` frames at 44100 Hz:
-/// Lemon Studio's choice of form).
+/// Haze's choice of form).
 pub fn cycle_wav(t: &[f32]) -> Vec<u8> {
     const RATE: u32 = 44100;
     let data = (t.len() * 4) as u32;
@@ -538,7 +538,7 @@ pub fn reset_waveform(op: &mut OpBlock) {
 }
 
 /// Randomize waveform settings: a few harmonics at random levels and phases, a random shape and skew, sometimes a
-/// sine shaper and a pre-filter. Lemon Studio's generator (FL's was not studied), from `seed`.
+/// sine shaper and a pre-filter. Haze's generator (FL's was not studied), from `seed`.
 pub fn randomize_waveform(op: &mut OpBlock, seed: u32) {
     let mut s = seed | 1;
     let mut next = |n: u32| {

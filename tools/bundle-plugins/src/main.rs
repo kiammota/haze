@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! `cargo run -p bundle-plugins [-- --install]`: builds every Lemon Studio plugin in release mode (in
+//! `cargo run -p bundle-plugins [-- --install]`: builds every Haze plugin in release mode (in
 //! `<target>/plugins`) and writes `<target>/bundled/<Name>.vst3` (bundle folder) and `<Name>.clap` (a bundle folder too
 //! on macOS, ad-hoc signed like the VST3 one so Apple silicon loads them); `--install` copies them to the per-user
 //! plugin folders (no admin rights needed): `%LOCALAPPDATA%\Programs\Common\{VST3,CLAP}` on Windows, `~/.vst3` and `~/.clap` on Linux,
@@ -40,7 +40,7 @@ fn main() {
     let target = if target.is_relative() { root.join(target) } else { target };
     let out = target.join("bundled");
     std::fs::create_dir_all(&out).expect("bundled folder");
-    // A build folder of their own: Lemon Studio links some plugins with their `linked` feature, and a plugin library's
+    // A build folder of their own: Haze links some plugins with their `linked` feature, and a plugin library's
     // file names carry no hash, so the app's build and this one would each overwrite the other's and rebuild every time.
     let build = target.join("plugins");
     for (pkg, stem, name) in PLUGINS {

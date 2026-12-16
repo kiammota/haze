@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon SoundFont Player in Lemon Studio: compiled in like Lemon Drum Sampler, it plays every SoundFont player
+//! Lemon SoundFont Player in Haze: compiled in like Lemon Drum Sampler, it plays every SoundFont player
 //! channel of a project (started from the state the file holds, its font opened from the stored path) and every one
 //! added from the picker; saving writes the state it plays back into the channel byte for byte, so the file keeps its
 //! own plugin with its font, preset and controls.

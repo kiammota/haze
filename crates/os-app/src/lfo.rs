@@ -125,7 +125,7 @@ impl Settings {
         }
     }
 
-    /// Degrees (a Lemon Studio choice: FL's hint bar shows nothing, §7).
+    /// Degrees (a Haze choice: FL's hint bar shows nothing, §7).
     pub fn phase_text(&self) -> String {
         format!("{}°", (f64::from(self.phase) * 360.0).round() as i64)
     }

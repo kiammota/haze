@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Balance: Lemon Studio's balance (a recreation of FL's Fruity Balance) as a plugin. The sound is
+//! Lemon Balance: Haze's balance (a recreation of FL's Fruity Balance) as a plugin. The sound is
 //! `os_engine::effects::balance`; the editor has the two knobs on one card and the two outputs' levels in a well.
 //!
 // spec: plugins/lemon-balance.md, plugins/fruity-balance.md
@@ -37,7 +37,7 @@ const CONTROLS: [Control; 2] = [
 pub const SPEC: &Spec = &Spec {
     name: "Lemon Balance",
     word: "BALANCE",
-    about: "Lemon Studio's balance",
+    about: "Haze's balance",
     settings: &SETTINGS,
     version: None,
     any_version: false,
@@ -63,7 +63,7 @@ fn volume_gain(volume: i32) -> f32 {
     dsp::gains(0, volume)[0]
 }
 
-/// Value texts (spec §3, Lemon Studio's choice): the balance as how far it turns to a side, the volume as dB.
+/// Value texts (spec §3, Haze's choice): the balance as how far it turns to a side, the volume as dB.
 fn text(k: usize, v: i32) -> String {
     match k {
         dsp::BALANCE => side_text(v),
@@ -130,9 +130,9 @@ pub struct BalanceKind;
 impl Kind for BalanceKind {
     const SPEC: &'static Spec = SPEC;
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-balance";
-    const CLAP_DESCRIPTION: &'static str = "Lemon Studio's balance";
+    const CLAP_DESCRIPTION: &'static str = "Haze's balance";
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Utility, ClapFeature::Mixing, ClapFeature::Stereo];
-    const VST3_CLASS_ID: [u8; 16] = *b"LemonStudioBalnc";
+    const VST3_CLASS_ID: [u8; 16] = *b"HazeBalnc";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Spatial];
 }
 

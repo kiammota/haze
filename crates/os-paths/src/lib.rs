@@ -2,25 +2,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Where Lemon Studio keeps its own files: settings, the remembered theme and design, presets, browser folders.
+//! Where Haze keeps its own files: settings, the remembered theme and design, presets, browser folders.
 //!
 //! One folder per user, shared by the application and its own plugins (a plugin runs in its own module and reads the
 //! theme from here itself):
 //!
-//! - Windows: `%APPDATA%\Lemon Studio`
-//! - macOS: `~/Library/Application Support/Lemon Studio`
-//! - Linux and other Unix: `$XDG_CONFIG_HOME/Lemon Studio`, else `~/.config/Lemon Studio`
+//! - Windows: `%APPDATA%\Haze`
+//! - macOS: `~/Library/Application Support/Haze`
+//! - Linux and other Unix: `$XDG_CONFIG_HOME/Haze`, else `~/.config/Haze`
 //!
 //! `OPENSTUDIO_USER_DIR` overrides the folder on every platform. Targets without a file system (the web) have none.
 
 use std::path::PathBuf;
 
 /// The folder's own name inside the platform's per-user settings folder.
-const APP: &str = "Lemon Studio";
-/// Its name before the rename to Lemon Studio (`legacy_dir`).
+const APP: &str = "Haze";
+/// Its name before the rename to Haze (`legacy_dir`).
 const LEGACY: &str = "OpenStudio";
 
-/// Lemon Studio's per-user folder, or `None` when the platform has none (or its variables are not set). It may not
+/// Haze's per-user folder, or `None` when the platform has none (or its variables are not set). It may not
 /// exist yet: writers create it.
 pub fn user_dir() -> Option<PathBuf> {
     if let Some(d) = var("OPENSTUDIO_USER_DIR") {
@@ -29,7 +29,7 @@ pub fn user_dir() -> Option<PathBuf> {
     platform_dir().map(|d| d.join(APP))
 }
 
-/// The per-user folder from before the rename to Lemon Studio (`OpenStudio` in the same place), which the app moves to
+/// The per-user folder from before the rename to Haze (`OpenStudio` in the same place), which the app moves to
 /// [`user_dir`] once. `None` when `OPENSTUDIO_USER_DIR` chooses the folder.
 pub fn legacy_dir() -> Option<PathBuf> {
     if var("OPENSTUDIO_USER_DIR").is_some() {

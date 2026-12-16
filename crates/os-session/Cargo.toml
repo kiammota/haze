@@ -1,6 +1,6 @@
 [package]
 name = "os-session"
-description = "Lemon Studio: the session (the project and everything that plays, records, loads and saves it), with no window"
+description = "Haze: the session (the project and everything that plays, records, loads and saves it), with no window"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -129,7 +129,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphic
 # Shared mode plays through the sound server (PulseAudio, or PipeWire's pipewire-pulse) as other programs do; the
 # PulseAudio host speaks the protocol in Rust, so no system library is linked. Exclusive mode opens ALSA directly.
 cpal = { version = "0.18", optional = true, features = ["pulseaudio", "jack"] }
-# The cards the sound server gave up on while Lemon Studio had them through ALSA (`device::sound_server`): the
+# The cards the sound server gave up on while Haze had them through ALSA (`device::sound_server`): the
 # protocol crate cpal's PulseAudio host is built on.
 pulseaudio = { version = "0.3", optional = true }
 # Real-time priority for the audio threads (`rt`): rtkit on the system bus, through the zbus the file dialogs
