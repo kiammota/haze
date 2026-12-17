@@ -108,7 +108,11 @@ pub fn sunken(c: &mut Canvas, t: &Palette, r: Rect, fill: Color) {
     if lemon::on(t) {
         return lemon::well(c, t, r, fill);
     }
-    c.fill_rect(r, t.s(0x1d2022));
+    if t.style.borderless {
+        c.fill_rect(r, fill);
+        return;
+    }
+    c.fill_rect(r, t.s(0x474d53));
     c.fill_rect(r.inset(1.0), fill);
 }
 
@@ -136,9 +140,13 @@ pub fn button(c: &mut Canvas, t: &Palette, r: Rect, st: State) {
     let bg = t.toolbar;
     let lit = st.on || st.pressed;
     if st.disabled && !lit {
-        // Not available: no raised face, just a faint outline on the background.
-        c.fill_rect(r, bg.mix(t.s(0x191d1f), 0.45));
-        c.fill_rect(r.inset(1.0), bg.shade(-0.03));
+        if t.style.borderless {
+            c.fill_rect(r.inset(1.0), bg.shade(-0.03));
+        } else {
+            // Not available: no raised face, just a faint outline on the background.
+            c.fill_rect(r, bg.mix(t.s(0x191d1f), 0.45));
+            c.fill_rect(r.inset(1.0), bg.shade(-0.03));
+        }
         return;
     }
     let (border, center, edge) = if st.on {
@@ -150,6 +158,10 @@ pub fn button(c: &mut Canvas, t: &Palette, r: Rect, st: State) {
     } else {
         (t.s(0x191d1f), t.s(0x313537), t.s(0x272b2d))
     };
+    if t.style.borderless && !lit && !st.hover {
+        c.fill_rrect(r.inset(1.0), 2.0, center.mix(edge, 0.5));
+        return;
+    }
     c.fill_rect(r, border);
     for (x, y) in [(r.x, r.y), (r.right() - 1.0, r.y), (r.x, r.bottom() - 1.0), (r.right() - 1.0, r.bottom() - 1.0)] {
         c.pixel(x, y, bg.mix(border, 0.25));
@@ -244,7 +256,11 @@ pub fn combo(c: &mut Canvas, t: &Palette, r: Rect, text: &str, font: Font, st: S
         return lemon::combo(c, t, r, text, font, st);
     }
     let m = METRICS;
-    bordered(c, r, m.radius, t.s(0x161819), face(t.s(0x1e2022), st));
+    if t.style.borderless {
+        c.fill_rrect(r, m.radius, face(t.s(0x222427), st));
+    } else {
+        bordered(c, r, m.radius, t.s(0x4d545a), face(t.s(0x222427), st));
+    }
     let lh = c.line_height(font);
     c.text_clip(font, r.x + 5.0, (r.cy() - lh / 2.0).round(), r.w - 22.0, if st.hover { t.tx(0xffffff) } else { t.text }, text);
     triangle(c, r.right() - 10.0, r.cy(), 4.0, Dir::Right, if st.hover { t.glyph } else { t.s(0x686c6e) });
@@ -255,7 +271,11 @@ pub fn value_box(c: &mut Canvas, t: &Palette, r: Rect, text: &str, font: Font, s
     if lemon::on(t) {
         return lemon::value_box(c, t, r, text, font, st);
     }
-    bordered(c, r, METRICS.radius, t.s(0x191d1f), face(t.s(0x25282a), st));
+    if t.style.borderless {
+        c.fill_rrect(r, METRICS.radius, face(t.s(0x222427), st));
+    } else {
+        bordered(c, r, METRICS.radius, t.s(0x4d545a), face(t.s(0x222427), st));
+    }
     let lh = c.line_height(font);
     c.text_right(font, r.right() - 9.0, (r.cy() - lh / 2.0).round(), if st.hover { t.glyph } else { t.text }, text);
     spin_mark(c, r.right() - 4.5, r.cy(), t.text_dim);
@@ -483,6 +503,10 @@ pub fn float_frame(c: &mut Canvas, t: &Palette, r: Rect) -> Rect {
         lemon::client(c, t, Rect::new(inner.x - 1.0, inner.y + 22.0, inner.w + 2.0, inner.h - 21.0));
         return inner;
     }
+    if t.style.borderless {
+        c.fill_rect(r, t.window_title);
+        return Rect::new(r.x + 7.0, r.y + 5.0, r.w - 14.0, r.h - 12.0);
+    }
     c.fill_rect(r, t.window_border);
     c.fill_rect(r.inset(1.0), t.window_title);
     c.fill_rect(Rect::new(r.x + 1.0, r.y + 1.0, r.w - 2.0, 1.0), t.window_title_hi.shade(0.04));
@@ -498,8 +522,12 @@ pub fn popup(c: &mut Canvas, t: &Palette, r: Rect) {
     }
     c.fill_rrect(r.outset(3.0), 6.0, Color::rgb(0).with_alpha(40));
     c.fill_rrect(r.outset(1.5), 4.0, Color::rgb(0).with_alpha(70));
-    c.fill_rect(r, t.menu_pop_border);
-    c.fill_rect(r.inset(2.0), t.menu_pop);
+    if t.style.borderless {
+        c.fill_rect(r, t.menu_pop);
+    } else {
+        c.fill_rect(r, t.s(0x4d545a));
+        c.fill_rect(r.inset(1.0), t.menu_pop);
+    }
 }
 
 /// Hovered row of a list or menu.

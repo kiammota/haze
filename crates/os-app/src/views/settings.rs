@@ -891,7 +891,10 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
             .chain(st.unreadable.map(|_| g("", vec![ThemeWarn])))
             .chain([
                 gf("Adjustments", false, vec![ThemeKnobs]),
-                g("Options", vec![Check(NOTE_COLORS_CHECK, s.fl_theme().override_clips)]),
+                g("Options", vec![
+                    Check(NOTE_COLORS_CHECK, s.fl_theme().override_clips),
+                    combo(crate::prefs::choice(&crate::prefs::INTERFACE_BORDERS), 116.0, crate::prefs::INTERFACE_BORDERS.label),
+                ]),
                 g(
                     "",
                     vec![Buttons(vec![("Load theme...", 110.0), ("Reset", 64.0), (SAVE_PRESET, 100.0), (THEME_UNDO, 64.0), (THEME_REDO, 64.0)])],
@@ -1081,14 +1084,23 @@ pub fn paint(ui: &mut Ui, s: &State) {
     if lemon {
         // Lemon (spec: ui/lemon-design.md §10): rounded window, pill tabs, rounded groups and square checks.
         ui.c.fill_rrect(r.outset(4.0), lk::r_panel(t) + 4.0, Color::rgb(0).with_alpha(50));
-        lk::outlined(ui.c, r, lk::r_panel(t), t.s(0x1c1e21), t.s(0x2b2d30));
+        if t.style.borderless {
+            lk::panel(ui.c, r, lk::r_panel(t), t.s(0x2b2d30));
+        } else {
+            lk::outlined(ui.c, r, lk::r_panel(t), t.s(0x1c1e21), t.s(0x2b2d30));
+        }
         ui.c.fill_rrect(Rect::new(r.x + 1.0, r.y + 1.0, r.w - 2.0, TABS_B - 1.0), lk::r_panel(t) - 1.0, t.s(0x25272a));
         ui.c.fill_rect(Rect::new(r.x + 1.0, r.y + TABS_B - lk::r_panel(t), r.w - 2.0, lk::r_panel(t)), t.s(0x25272a));
     } else {
         ui.c.fill_rrect(r.outset(4.0), 6.0, Color::rgb(0).with_alpha(50));
-        ui.c.fill_rect(r, t.s(0x1c1e21));
-        ui.c.fill_rect(r.inset(1.0), t.s(0x2b2d30));
-        ui.c.fill_rect(Rect::new(r.x + 1.0, r.y + 1.0, r.w - 2.0, TABS_B - 1.0), t.s(0x25272a));
+        if t.style.borderless {
+            ui.c.fill_rect(r, t.s(0x2b2d30));
+            ui.c.fill_rect(Rect::new(r.x, r.y, r.w, TABS_B), t.s(0x25272a));
+        } else {
+            ui.c.fill_rect(r, t.s(0x4a5056));
+            ui.c.fill_rect(r.inset(1.0), t.s(0x2b2d30));
+            ui.c.fill_rect(Rect::new(r.x + 1.0, r.y + 1.0, r.w - 2.0, TABS_B - 1.0), t.s(0x25272a));
+        }
     }
     // The title bar drags the window; the close button and the tabs take their clicks above it.
     ui.hit(Rect::new(r.x, r.y, r.w, CAPTION_H), Action::Settings(SAct::Caption), "Drag to move the window");
@@ -1138,7 +1150,9 @@ pub fn paint(ui: &mut Ui, s: &State) {
         let ty = if lemon { tr.cy() - 2.0 } else { tr.cy() };
         ui.c.text(font, tr.x + 10.0, (ty - lh / 2.0).round(), col, label);
     }
-    ui.c.fill_rect(Rect::new(r.x + 1.0, r.y + TABS_B, r.w - 2.0, 1.0), t.s(0x1c1e21));
+    if !t.style.borderless {
+        ui.c.fill_rect(Rect::new(r.x + 1.0, r.y + TABS_B, r.w - 2.0, 1.0), t.s(0x4a5056));
+    }
     // Page.
     let area = Rect::new(r.x + 1.0, r.y + TABS_B + 1.0, r.w - 2.0, r.h - TABS_B - 3.0);
     let total = content_h(s);
@@ -1347,25 +1361,20 @@ fn tab_rects(ui: &mut Ui, r: Rect) -> Vec<Rect> {
 fn paint_group(ui: &mut Ui, s: &State, gr: &Group, r: Rect, open: bool, clip: Rect) {
     let t = ui.t;
     let lemon = super::lemon(ui);
-    if lemon {
-        lk::outlined(ui.c, r, lk::r_panel(t) - 2.0, t.s(0x1c1e21), t.s(0x25272a));
-    } else {
-        ui.c.fill_rect(r, t.s(0x1c1e21));
-        ui.c.fill_rect(r.inset(1.0), t.s(0x25272a));
+    if !t.style.borderless {
+        let edge = t.s(0x474d53);
+        if lemon {
+            lk::outlined(ui.c, r, lk::r_panel(t) - 2.0, edge, t.s(0x25272a));
+        } else {
+            ui.c.fill_rect(r, edge);
+            ui.c.fill_rect(r.inset(1.0), t.s(0x25272a));
+        }
     }
     let mut y = r.y + 8.0;
     if !gr.title.is_empty() {
         let f = Font::new(13).bold();
         let tw = ui.c.text_width(f, gr.title);
-        let hdr = Rect::new(r.x + 1.0, r.y + 1.0, tw + 14.0, 24.0);
-        if !lemon {
-            ui.c.fill_rect(hdr, t.s(0x222427));
-            for k in 0..6 {
-                let k = k as f32;
-                ui.c.fill_rect(Rect::new(hdr.right() + k, hdr.y, 1.0, hdr.h - k * 4.0), t.s(0x222427));
-            }
-        }
-        ui.c.text(f, r.x + if lemon { 8.0 } else { 4.0 }, r.y + 4.0, if lemon { t.accent } else { t.text }, gr.title);
+        ui.c.text(f, r.x + if lemon { 8.0 } else { 6.0 }, r.y + 4.0, t.accent, gr.title);
         if !gr.note.is_empty() {
             ui.c.text(Font::new(13), r.x + if lemon { 8.0 } else { 4.0 } + tw, r.y + 4.0, t.text_dim, gr.note);
         }
@@ -1580,9 +1589,16 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                     ui.off(b, label);
                 }
                 if super::lemon(ui) {
-                    lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x161819), lk::face(t.s(0x2a2d2f), kit::State::hover(hov)));
+                    let face = lk::face(t.s(0x2a2d2f), kit::State::hover(hov));
+                    if t.style.borderless {
+                        lk::panel(ui.c, b, lk::r_btn(t), face);
+                    } else {
+                        lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x4d545a), face);
+                    }
+                } else if t.style.borderless {
+                    ui.c.fill_rrect(b, 3.0, kit::face(t.s(0x313438), kit::State::hover(hov)));
                 } else {
-                    kit::bordered(ui.c, b, 2.0, t.s(0x161819), kit::face(t.s(0x212425), kit::State::hover(hov)));
+                    kit::bordered(ui.c, b, 2.0, t.s(0x4d545a), kit::face(t.s(0x2a2d30), kit::State::hover(hov)));
                 }
                 ui.c.text_center(Font::new(13), b, if hov { t.glyph } else { t.text }, label);
                 if !on {
@@ -1664,26 +1680,38 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 let hov = ui.hit(b, Action::Settings(act), hint);
                 let lemon = super::lemon(ui);
                 let rad = if lemon { lk::r_btn(t) } else { 0.0 };
-                let frame = if i == *sel {
-                    if lemon { t.brand_sel(os_theme::design::lemon::MAIN) } else { t.a(0x2d7cd0) }
-                } else if hov {
-                    if lemon { t.brand_grey(os_theme::design::lemon::DARK_HIGHLIGHT) } else { t.s(0x5a5c5e) }
+                let inner = if t.style.borderless {
+                    b
                 } else {
-                    t.s(0x161819)
+                    let frame = if i == *sel {
+                        if lemon { t.brand_sel(os_theme::design::lemon::MAIN) } else { t.a(0x2d7cd0) }
+                    } else if hov {
+                        if lemon { t.brand_grey(os_theme::design::lemon::DARK_HIGHLIGHT) } else { t.s(0x6e757c) }
+                    } else {
+                        t.s(0x454b51)
+                    };
+                    ui.c.fill_rrect(b, rad + 2.0, frame);
+                    b.inset(1.5)
                 };
-                ui.c.fill_rrect(b, rad + 2.0, frame);
-                let inner = b.inset(2.0);
                 let pr = Rect::new(inner.x, inner.y, inner.w, TILE_PREVIEW_H);
                 match previews.get(i) {
                     Some(p) => super::theme_preview::paint(ui.c, p, pr),
                     None => ui.c.fill_rect(pr, t.s(0x1d1e1f)),
                 }
                 let nr = Rect::new(inner.x, pr.bottom(), inner.w, inner.h - pr.h);
-                let name_bg = t.s(0x1d1e1f);
+                let name_bg = if t.style.borderless {
+                    if i == *sel { t.s(0x26292d) } else if hov { t.s(0x222528) } else { t.s(0x1d1e1f) }
+                } else {
+                    t.s(0x1d1e1f)
+                };
                 ui.c.fill_rrect(nr, rad, name_bg);
                 ui.c.fill_rect(Rect::new(nr.x, nr.y, nr.w, rad), name_bg);
+                if t.style.borderless && i == *sel {
+                    let line = if lemon { t.brand_sel(os_theme::design::lemon::MAIN) } else { t.a(0x2d7cd0) };
+                    ui.c.fill_rect(Rect::new(nr.x, nr.bottom() - 2.0, nr.w, 2.0), line);
+                }
                 let f = ui.c.fit_font(Font::new(13).bold(), name, nr.w - 6.0);
-                ui.c.text_center(f, nr, t.text, name);
+                ui.c.text_center(f, nr, if t.style.borderless && i == *sel { t.tx(0xffffff) } else { t.text }, name);
             }
         }
         // The applied theme's text is hard to read on some of its surfaces (`crate::theme_library::readability`).
@@ -1691,9 +1719,16 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             let b = Rect::new(x0, y + 4.0, 80.0, 28.0);
             let hov = ui.hit(b, Action::Settings(SAct::Button(FIX_TEXT)), "Change the text colour so it reads on every surface");
             if super::lemon(ui) {
-                lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x161819), lk::face(t.s(0x2a2d2f), kit::State::hover(hov)));
+                let face = lk::face(t.s(0x2a2d2f), kit::State::hover(hov));
+                if t.style.borderless {
+                    lk::panel(ui.c, b, lk::r_btn(t), face);
+                } else {
+                    lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x4d545a), face);
+                }
+            } else if t.style.borderless {
+                ui.c.fill_rrect(b, 3.0, kit::face(t.s(0x313438), kit::State::hover(hov)));
             } else {
-                kit::bordered(ui.c, b, 2.0, t.s(0x161819), kit::face(t.s(0x212425), kit::State::hover(hov)));
+                kit::bordered(ui.c, b, 2.0, t.s(0x4d545a), kit::face(t.s(0x2a2d30), kit::State::hover(hov)));
             }
             ui.c.text_center(Font::new(13), b, if hov { t.glyph } else { t.text }, FIX_TEXT);
             let warn = Color::rgb(0xffb020);

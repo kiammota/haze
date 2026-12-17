@@ -4673,6 +4673,7 @@ impl App {
         }
         // Plugin editors in this process colour their waveforms as the views do (spec: ui/settings-choices.md
         // "Display: Colorful waveforms (2026-10-16)").
+        self.theme.colors.style.borderless = crate::prefs::index(&crate::prefs::INTERFACE_BORDERS) == 0;
         crate::waves::publish(&self.theme.colors);
         // The widget kit's scroll bars follow High visibility (spec: ui/settings-choices.md "Display: PPI ruler, Force
         // refreshes, Thick lines, High visibility").

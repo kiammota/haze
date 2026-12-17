@@ -1057,7 +1057,15 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         };
         let face = ui.t.s(0x2a2d2f).mix(ui.t.s(0x2f3335), lit);
         if super::lemon(ui) {
-            lk::outlined(ui.c, Rect::new(row.x + 2.0, row.y, row.w - 4.0, row.h), lk::r_btn(t).min(row.h / 2.0), ui.t.s(0x1f2224), face);
+            let sr = Rect::new(row.x + 2.0, row.y, row.w - 4.0, row.h);
+            let rad = lk::r_btn(t).min(row.h / 2.0);
+            if t.style.borderless {
+                lk::panel(ui.c, sr, rad, face);
+            } else {
+                lk::outlined(ui.c, sr, rad, ui.t.s(0x1f2224), face);
+            }
+        } else if t.style.borderless {
+            ui.c.fill_rect(row.inset(0.5), face);
         } else {
             ui.c.fill_rect(row, ui.t.s(0x1f2224));
             ui.c.fill_rect(row.inset(1.0), face);
@@ -1105,7 +1113,13 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
     let hint = if eq.contains(ui.mouse.0, ui.mouse.1) { mx::eq_graph_hint(s, eq, ui.mouse.0) } else { String::new() };
     ui.hit(eq, Action::Mix(MHit::EqGraph), hint);
     if super::lemon(ui) {
-        lk::outlined(ui.c, eq, lk::r_btn(t), ui.t.s(0x1f2224), ui.t.s(0x272a2c));
+        if t.style.borderless {
+            lk::panel(ui.c, eq, lk::r_btn(t), ui.t.s(0x272a2c));
+        } else {
+            lk::outlined(ui.c, eq, lk::r_btn(t), ui.t.s(0x1f2224), ui.t.s(0x272a2c));
+        }
+    } else if t.style.borderless {
+        ui.c.fill_rect(eq, ui.t.s(0x272a2c));
     } else {
         ui.c.fill_rect(eq, ui.t.s(0x1f2224));
         ui.c.fill_rect(eq.inset(1.0), ui.t.s(0x272a2c));

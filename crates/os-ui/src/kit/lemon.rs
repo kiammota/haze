@@ -94,7 +94,12 @@ pub fn outlined(c: &mut Canvas, r: Rect, radius: f32, line: Color, fill: Color) 
 
 /// A display well (hint bar, monitors, time / tempo displays, number fields): darker rounded field.
 pub fn well(c: &mut Canvas, t: &Palette, r: Rect, fill: Color) {
-    outlined(c, r, r_btn(t).min(r.h / 2.0), fill.shade(-0.22), fill);
+    let rad = r_btn(t).min(r.h / 2.0);
+    if t.style.borderless {
+        panel(c, r, rad, fill);
+    } else {
+        outlined(c, r, rad, fill.shade(-0.22), fill);
+    }
 }
 
 /// Raised panel: flat rounded fill.
@@ -134,7 +139,12 @@ pub fn arrow_button(c: &mut Canvas, t: &Palette, r: Rect, dir: Dir, st: State) {
 /// Dropdown combo: rounded dark field, text, a small down chevron.
 pub fn combo(c: &mut Canvas, t: &Palette, r: Rect, text: &str, font: Font, st: State) {
     let base = t.sunken;
-    outlined(c, r, r_btn(t).min(r.h / 2.0), base.shade(-0.2), face(base, st));
+    let rad = r_btn(t).min(r.h / 2.0);
+    if t.style.borderless {
+        panel(c, r, rad, face(base, st));
+    } else {
+        outlined(c, r, rad, base.shade(-0.2), face(base, st));
+    }
     let lh = c.line_height(font);
     c.text_clip(font, r.x + 6.0, (r.cy() - lh / 2.0).round(), r.w - 22.0, if st.hover { t.tx(0xffffff) } else { t.text }, text);
     chevron(c, r.right() - 10.0, r.cy(), 3.5, Dir::Down, if st.hover { t.brand_lit(brand::MAIN) } else { t.text_dim });
@@ -143,7 +153,12 @@ pub fn combo(c: &mut Canvas, t: &Palette, r: Rect, text: &str, font: Font, st: S
 /// Number box with a spin mark.
 pub fn value_box(c: &mut Canvas, t: &Palette, r: Rect, text: &str, font: Font, st: State) {
     let base = t.sunken;
-    outlined(c, r, r_small(t).min(r.h / 2.0), base.shade(-0.2), face(base, st));
+    let rad = r_small(t).min(r.h / 2.0);
+    if t.style.borderless {
+        panel(c, r, rad, face(base, st));
+    } else {
+        outlined(c, r, rad, base.shade(-0.2), face(base, st));
+    }
     let lh = c.line_height(font);
     c.text_right(font, r.right() - 9.0, (r.cy() - lh / 2.0).round(), if st.hover { t.glyph } else { t.text }, text);
     super::spin_mark(c, r.right() - 4.5, r.cy(), t.text_dim);

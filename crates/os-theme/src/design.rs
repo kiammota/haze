@@ -69,11 +69,13 @@ pub struct Style {
     pub radius_small: f32,
     /// Corner radius of panels, popups and floating windows.
     pub radius_panel: f32,
+    /// When true, decorative component borders are omitted in favour of tonal separation.
+    pub borderless: bool,
 }
 
 impl Style {
-    pub const CITRUS: Style = Style { design: Design::Citrus, radius: 3.0, radius_small: 2.5, radius_panel: 4.0 };
-    pub const LEMON: Style = Style { design: Design::Lemon, radius: 6.0, radius_small: 4.0, radius_panel: 10.0 };
+    pub const CITRUS: Style = Style { design: Design::Citrus, radius: 3.0, radius_small: 2.5, radius_panel: 4.0, borderless: true };
+    pub const LEMON: Style = Style { design: Design::Lemon, radius: 6.0, radius_small: 4.0, radius_panel: 10.0, borderless: true };
 
     pub fn is(&self, d: Design) -> bool {
         self.design == d
@@ -81,6 +83,10 @@ impl Style {
 
     pub fn lemon(&self) -> bool {
         self.design == Design::Lemon
+    }
+
+    pub fn borderless(&self) -> bool {
+        self.borderless
     }
 }
 
