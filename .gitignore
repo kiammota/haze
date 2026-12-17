@@ -1,6 +1,7 @@
 /target
 /target-*/
 target-dev/
+__pycache__/
 
 # Project files and audio never belong in the repo
 *.flp
