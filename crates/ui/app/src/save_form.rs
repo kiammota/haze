@@ -334,6 +334,7 @@ impl App {
     /// Keys while the form is on top; `Some` closes it with that answer. Esc closes an open list first, then the form
     /// (as Cancel); Enter is the main button; Tab goes to the next field (the Information fields while unfolded).
     pub fn save_form_key(&mut self, key: &Key, ctrl: bool, alt: bool) -> Option<Reply> {
+        let shift = self.shift;
         let f = top(self)?;
         if f.list.is_some() {
             if matches!(key, Key::Named(NamedKey::Escape)) {
@@ -350,7 +351,7 @@ impl App {
                 f.field_mut().select_all();
             }
             _ => {
-                f.field_mut().key_shift(key, ctrl, alt, self.shift);
+                f.field_mut().key_shift(key, ctrl, alt, shift);
             }
         }
         self.invalidate();

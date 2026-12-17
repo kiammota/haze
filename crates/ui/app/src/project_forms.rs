@@ -178,6 +178,7 @@ impl App {
             Key::Named(NamedKey::Enter) => return self.form_accept(),
             _ => {}
         }
+        let shift = self.shift;
         let Some(Form::Rename(f)) = top(self) else { return None };
         match key {
             Key::Named(NamedKey::Tab) => {
@@ -187,7 +188,7 @@ impl App {
             }
             _ => {
                 let fl = if f.focus == 0 { &mut f.name } else { &mut f.folder };
-                fl.key_shift(key, ctrl, alt, self.shift);
+                fl.key_shift(key, ctrl, alt, shift);
             }
         }
         self.invalidate();

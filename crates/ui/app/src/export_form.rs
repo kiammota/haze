@@ -378,6 +378,7 @@ impl App {
 
     /// Keys on the Export form: Esc closes an open list, then the form; Enter exports; the rest types in the name.
     pub fn export_form_key(&mut self, key: &Key, ctrl: bool, alt: bool) -> Option<Reply> {
+        let shift = self.shift;
         let f = top(self)?;
         if f.list.is_some() {
             if matches!(key, Key::Named(NamedKey::Escape)) {
@@ -390,7 +391,7 @@ impl App {
             Key::Named(NamedKey::Escape) => return Some(Reply::Button(Answer::Cancel)),
             Key::Named(NamedKey::Enter) => return self.export_form_accept(),
             _ => {
-                f.name.key_shift(key, ctrl, alt, self.shift);
+                f.name.key_shift(key, ctrl, alt, shift);
             }
         }
         self.invalidate();
