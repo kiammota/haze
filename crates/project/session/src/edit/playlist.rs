@@ -314,8 +314,8 @@ pub fn source_kind(s: &crate::session::Session, src: ClipSource) -> PickKind {
 }
 
 /// How fast an audio clip's channel goes through its sample: its stretch in any method (§9b, audio/time-stretch.md),
-/// times the channel's pitch where that moves the sample (no stretch time, not a realtime method), as the engine
-/// plays it (audio/audio-clips.md "Length for the song").
+/// times the channel's pitch where it changes playback speed (no fitted time or Resample, not a realtime method), as
+/// the engine plays it (audio/audio-clips.md "Length for the song").
 pub fn audio_speed(s: &crate::session::Session, src: ClipSource) -> f64 {
     let ClipSource::Channel(c) = src else { return 1.0 };
     let Some(ch) = channel_of(s, c) else { return 1.0 };

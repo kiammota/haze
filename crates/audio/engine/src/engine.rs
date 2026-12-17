@@ -329,6 +329,8 @@ struct ChannelState {
     stored: (bool, usize),
     /// Sample-rate conversion alone (`base_rate` without the channel pitch).
     src_ratio: f64,
+    /// Pitch moves the clip's source position when seeking; fitted time-stretch modes keep source progress independent.
+    seek_pitch: bool,
     /// The pitch knob in cents as control points and automation leave it, and what the channel adds to it: fine tune,
     /// root note and (when the channel follows it) the main pitch (spec: audio/voice-levels.md "The channel's levels").
     /// `pitched` is false when the channel's pitch does not move its sample: a stretch time fits it, or a realtime
@@ -1443,6 +1445,7 @@ impl Engine {
                 let mut how = played.filter(|_| plays_sample).map_or(Stretching::None, |(frames, r)| {
                     ch.sound.stretching(frames as f64 / f64::from(r.max(1)), tick_tempo)
                 });
+                let seek_pitch = !matches!(how, Stretching::Realtime { .. }) && ch.sound.channel_pitch_applies();
                 if library.resample_stretches {
                     if let Stretching::Whole { factor, .. } | Stretching::Realtime { factor, .. } = how {
                         how = Stretching::Resample { speed: 1.0 / factor };
@@ -1482,6 +1485,7 @@ impl Engine {
                     enabled: ch.enabled,
                     stored: (ch.enabled, insert),
                     src_ratio,
+                    seek_pitch,
                     knob,
                     init_knob: knob,
                     bend: 0.0,
@@ -2583,7 +2587,8 @@ impl Engine {
                 let ch = self.channels.get(t.channel)?;
                 let frames = ch.frames(t.buf)? as f64;
                 let since = at - frame(t.tick);
-                let from = t.from + since as f64 * t.rate * ch.base_rate;
+                let seek_rate = if ch.seek_pitch { t.rate * ch.base_rate } else { ch.src_ratio };
+                let from = t.from + since as f64 * seek_rate;
                 let total = t.cut.map_or(u64::MAX, |c| frame(c) - frame(t.tick));
                 let plain = ClipShape {
                     since: 0,
@@ -8525,6 +8530,65 @@ mod tests {
         let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
         e.seek_tick(300);
         assert!(e.late.is_empty(), "the sample has run out by tick 300");
+        let _ = std::fs::remove_file(&wav);
+    }
+
+    #[test]
+    fn seeking_stretched_audio_clips_ignores_pitch_but_resample_keeps_it() {
+        use model::{stretch_mode, Clip, ClipSource};
+        #[derive(Default)]
+        struct Starts(Vec<f32>);
+        impl crate::Instrument for Starts {
+            fn note_on(&mut self, _o: u32, _k: u8, _v: f32) {
+                self.0.push(0.0);
+            }
+            fn note_off(&mut self, _o: u32, _k: u8) {}
+            fn note_on_from(&mut self, _o: u32, _k: u8, _v: f32, start: f32) {
+                self.0.push(start);
+            }
+            fn process(&mut self, _rate: u32, _l: &mut [f32], _r: &mut [f32]) {}
+        }
+        fn read(path: &std::path::Path) -> Option<(usize, u32)> {
+            crate::sample::length(path).map(|(n, rate)| (n as usize, rate))
+        }
+
+        let wav = std::env::temp_dir().join(format!("os-engine-stretch-seek-{}.wav", std::process::id()));
+        crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.25; 96000]).unwrap();
+        let mut p = song(vec![], vec![Clip::new(0, 384, 0, ClipSource::Channel(0))]);
+        p.tempo = Some(120.0);
+        p.main_pitch = Some(600);
+        p.channels[0].kind = ChannelKind::AudioClip;
+        p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
+        p.channels[0].pitch_cents = 500;
+        p.channels[0].misc.fine = 100;
+        p.channels[0].misc.root = 60;
+        p.channels[0].misc.main_pitch = true;
+        p.channels[0].sound.set_stretch_time(4.0);
+
+        for (mode, seek) in [
+            (stretch_mode::STRETCH, 192),
+            (stretch_mode::STRETCH_PRO, 192),
+            (stretch_mode::E3_GENERIC, 192),
+            (stretch_mode::RESAMPLE, 96),
+        ] {
+            p.channels[0].sound.stretch[3] = mode as u32;
+            let mut library = SampleLibrary::new(None);
+            library.resample_stretches = true;
+            library.length_reader = Some(read);
+            let starts = Arc::new(std::sync::Mutex::new(Starts::default()));
+            let mut engine = Engine::with_instruments(
+                &p,
+                &mut library,
+                48000,
+                PlayMode::Song,
+                &[(0, starts.clone() as SharedInstrument)],
+            );
+            engine.seek_tick(seek);
+            engine.render_all(1);
+            let got = starts.lock().unwrap().0.clone();
+            assert_eq!(got.len(), 1, "mode {mode}: the clip should start");
+            assert!((got[0] - 0.5).abs() < 1e-6, "mode {mode}: expected source position 0.5, got {}", got[0]);
+        }
         let _ = std::fs::remove_file(&wav);
     }
 

@@ -982,10 +982,12 @@ impl ChannelSound {
         }
     }
 
-    /// Whether the channel's pitch still moves the sample: not when a stretch time fits it, except in the realtime
-    /// methods (spec: audio/time-stretch.md "Channel pitch").
+    /// Whether the channel's pitch moves the sample: when there is no fitted time, in Resample (where pitch changes
+    /// playback speed), or in realtime methods (where pitch changes without changing length).
     pub fn channel_pitch_applies(&self) -> bool {
-        self.stretch_time().is_none() || stretch_mode::realtime(self.stretch_mode())
+        self.stretch_time().is_none()
+            || self.stretch_mode() == stretch_mode::RESAMPLE
+            || stretch_mode::realtime(self.stretch_mode())
     }
 
     /// How a sample of `duration` seconds plays at `bpm` with these stretch settings.
