@@ -133,14 +133,14 @@ pub const FADER_NOTCH: f64 = 4.0 * FADER_PER_PX;
 
 /// Normalized fader position for exact 0.0 dB (`os_engine::laws::fader_gain(0.8) == 1.0`).
 pub const FADER_DETENT_POS: f64 = 0.8;
-/// Distance from 0 dB (normalized fader units, ~5.3 px at 1x scale) where subtle resistance starts.
-pub const FADER_DETENT_APPROACH: f64 = 0.012;
-/// Entry half-width (~2.2 px at 1x scale) where the fader locks onto exact 0.0 dB.
-pub const FADER_DETENT_ENTER: f64 = 0.005;
-/// Breakaway half-width (~6.2 px at 1x scale); larger than `FADER_DETENT_ENTER` for hysteresis.
-pub const FADER_DETENT_EXIT: f64 = 0.014;
+/// Distance from 0 dB (normalized fader units, ~8.8 px at 1x scale) where resistance starts.
+pub const FADER_DETENT_APPROACH: f64 = 0.020;
+/// Entry half-width (~3.5 px at 1x scale) where the fader locks onto exact 0.0 dB.
+pub const FADER_DETENT_ENTER: f64 = 0.008;
+/// Breakaway half-width (~10.6 px at 1x scale); larger than `FADER_DETENT_ENTER` for hysteresis.
+pub const FADER_DETENT_EXIT: f64 = 0.024;
 /// Movement sensitivity factor inside the approach band (0..1; lower = firmer feel).
-pub const FADER_DETENT_RESISTANCE: f64 = 0.45;
+pub const FADER_DETENT_RESISTANCE: f64 = 0.25;
 
 /// Applies a mechanical-style 0.0 dB detent with hysteresis during fader drags.
 /// Acts purely in the UI interaction layer without altering `os_engine::laws::fader_gain`.
@@ -1255,8 +1255,8 @@ mod tests {
         assert!(!latched);
 
         // Inside approach band from below: slowed down without jumping.
-        let approaching = fader_detent(FADER_DETENT_POS - 0.008, &mut latched);
-        assert!(approaching > FADER_DETENT_POS - 0.008 && approaching < FADER_DETENT_POS);
+        let approaching = fader_detent(FADER_DETENT_POS - 0.014, &mut latched);
+        assert!(approaching > FADER_DETENT_POS - 0.014 && approaching < FADER_DETENT_POS);
         assert!(!latched);
 
         // Enter detent from below: snaps to exact 0.0 dB.
