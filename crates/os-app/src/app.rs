@@ -1579,6 +1579,12 @@ pub struct App {
     pub playlist_render: Option<crate::playlist::Render>,
     /// `device::opens` when the hosted plugins last followed the output device's rate (`follow_device`).
     device_opens: u64,
+    /// Background validation of files received from the operating system or hosted-plugin windows.
+    drop_imports: crate::file_drop::Imports,
+    /// Incremented whenever the active project is replaced; stale imports must never land in a different project.
+    drop_generation: u64,
+    /// Finished audio drops wait here while a modal dialog has the project interaction locked.
+    deferred_drop_results: Vec<crate::file_drop::Completed>,
     /// True when the Master monitor updated since the last frame was taken (`monitor_dirty`).
     monitor_dirty: bool,
 }
@@ -1817,6 +1823,9 @@ impl App {
             pattern_render: None,
             playlist_render: None,
             device_opens: 0,
+            drop_imports: crate::file_drop::Imports::new(),
+            drop_generation: 0,
+            deferred_drop_results: Vec::new(),
             monitor_dirty: false,
         };
         // The snap settings are program settings, kept in the user folder (spec: ui/global-snap.md §6).
@@ -2449,6 +2458,7 @@ impl App {
     /// What the interface remembers of the old project goes when another replaces it, so none of it points into the
     /// new one: the selection, the mixer's solo memory, the scrolls, and the windows showing the old project's things.
     pub(crate) fn forget_project_ui(&mut self) {
+        self.drop_generation = self.drop_generation.wrapping_add(1);
         let s = &mut self.state;
         s.selected_channel = 0;
         s.selected_mixer = 1;
@@ -4232,6 +4242,15 @@ impl App {
         debug_assert_eq!(self.state.session.touched, Default::default(), "views left to follow");
         // Things the interface added get their ids before anything looks them up (`control::ids`).
         let events = crate::ui_events::take_ui_events();
+        let mut completed = self.drop_imports.drain();
+        if self.modal_open() {
+            self.deferred_drop_results.extend(completed);
+        } else {
+            completed.append(&mut self.deferred_drop_results);
+            for result in completed {
+                self.complete_audio_drop(result);
+            }
+        }
         let s = &mut self.state;
         let edited = s.session.dirty || s.session.project.written_at().is_some();
         s.session.control.settle_tick(&mut s.session.project, edited);
@@ -4801,65 +4820,214 @@ impl App {
         self.state.session.transport.preview_song(p);
     }
 
-    /// A file dropped on the window: audio onto the playlist becomes an audio clip; a project opens.
+    /// A file received from a native window backend. The shell supplies the path and this method routes it through the
+    /// same application-level import paths used by internal file drags. File contents are checked before import.
     pub fn drop_file(&mut self, path: PathBuf) {
-        let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
         if self.modal_open() {
             return self.dialog_drop(path);
         }
         // A drop accepts an Info box or a browser folder cell being edited, as a click does.
         crate::project_info_ui::accept_info(&mut self.state);
         crate::search_folders::commit(&mut self.state);
-        if crate::project_files::is_project(&path) || ext == "zip" {
-            return self.ask_discard("opening another project", crate::dialog::Next::Open(path));
+
+        let kind = crate::file_drop::classify(&path);
+        match kind {
+            crate::file_drop::Kind::Directory => self.add_browser_folder(path),
+            crate::file_drop::Kind::Project | crate::file_drop::Kind::Archive => {
+                self.ask_discard("opening another project", crate::dialog::Next::Open(path));
+            }
+            crate::file_drop::Kind::Midi => self.midi_file_chosen(path, false),
+            crate::file_drop::Kind::ChannelState => {
+                self.state.message = crate::channel_states::add(self, &path);
+                self.invalidate();
+            }
+            crate::file_drop::Kind::Preset => {
+                self.state.message = crate::presets_ui::dropped(self, &path);
+                self.invalidate();
+            }
+            crate::file_drop::Kind::Theme => self.load_theme_file(&path),
+            crate::file_drop::Kind::Audio | crate::file_drop::Kind::Unsupported => {
+                // Plug-in editors can accept proprietary files. On platforms where detached editors receive OS drops,
+                // let their native path handle unknown formats before treating them as audio candidates.
+                #[cfg(any(windows, target_os = "macos"))]
+                if let Some(row) = self.plugin_window_under_cursor() {
+                    if kind == crate::file_drop::Kind::Audio {
+                        return self.queue_plugin_audio_drop(path, row);
+                    }
+                    if kind == crate::file_drop::Kind::Unsupported {
+                        return self.file_on_plugin_window(row, path);
+                    }
+                }
+
+                // An unknown extension is not trusted or rejected by name alone: try the engine's real decoder on the
+                // worker. A text/document file therefore never becomes a clip just because it was dropped on the grid.
+                let Some(target) = self.file_drop_target() else {
+                    self.state.message = Some(if kind == crate::file_drop::Kind::Audio {
+                        "Drop audio on the Playlist, Channel Rack, or a compatible plugin window".into()
+                    } else {
+                        format!("Unsupported file type: {}", path.display())
+                    });
+                    self.invalidate();
+                    return;
+                };
+                self.queue_audio_drop(path, target);
+            }
         }
-        // A MIDI file is imported as FILE ▸ Import ▸ MIDI file does (spec: ui/midi-files.md §10.6).
-        if ext == "mid" || ext == "midi" {
-            return self.midi_file_chosen(path, false);
-        }
-        // A channel state adds its channel (spec: ui/plugin-window.md "Channel states").
-        if crate::channel_states::is_state_file(&path) {
-            self.state.message = crate::channel_states::add(self, &path);
-            return self.invalidate();
-        }
-        // A preset goes into the plugin under the mouse, or a new instance of its plugin (spec: plugins/presets.md).
-        if crate::presets::is_preset_file(&path) {
-            self.state.message = crate::presets_ui::dropped(self, &path);
-            return self.invalidate();
-        }
-        if path.is_dir() {
-            return self.add_browser_folder(path);
-        }
-        if ext == "flstheme" || ext == "txt" && path.file_name().is_some_and(|n| n == "theme.txt") {
-            self.load_theme_file(&path);
-            return;
-        }
-        // A file dropped over a plugin window goes into that plugin, never into what lies under the window (spec:
-        // ui/plugin-window-sample-drop.md). macOS gives the main window the drops on plugin windows (Finder); on
-        // Windows the window's frame or editor takes them first (`Request::DropFile`, `WM_DROPFILES`).
-        #[cfg(any(windows, target_os = "macos"))]
-        if let Some(row) = self.plugin_window_under_cursor() {
-            return self.file_on_plugin_window(row, path);
-        }
+    }
+
+    /// Captures the destination under the release point. The result does not depend on where the pointer moves while a
+    /// large file is being decoded.
+    pub(crate) fn file_drop_target(&mut self) -> Option<crate::file_drop::Target> {
         let (x, y) = self.mouse;
         if self.top_hit(x, y).and_then(|h| h.win) == Some(Win::ChannelRack) {
-            self.sample_to_rack(path.to_string_lossy().into_owned(), y);
+            let channel = views::rack::row_at(&self.state, y)
+                .filter(|&r| self.state.session.project.channels.get(r).is_some_and(|c| c.kind.is_sampler()))
+                .and_then(|r| self.state.session.project.channels.get(r).map(|c| c.id.0));
+            Some(crate::file_drop::Target::Rack { channel })
+        } else if let Some(grid) = self.pl_grid.filter(|g| g.contains(x, y)) {
+            let g = crate::playlist::PGeom::new(&self.state, grid);
+            let fallback_track = g.track_at(y);
+            // Playlist tracks have stable project IDs. Assign one before decoding so reordering tracks while a large
+            // file loads cannot redirect the clip to a different row.
+            let needs_ids = self
+                .state
+                .session
+                .project
+                .arrangement()
+                .and_then(|a| a.tracks.get(usize::from(fallback_track)))
+                .is_some_and(|t| t.id.is_none());
+            if needs_ids {
+                crate::control_ui::settle_ids(&mut self.state);
+            }
+            let track_id = self
+                .state
+                .session
+                .project
+                .arrangement()
+                .and_then(|a| a.tracks.get(usize::from(fallback_track)))
+                .map(|t| t.id.0);
+            let tick = crate::playlist::snap_place(&self.state, &g, g.tick_at(x), self.alt);
+            Some(crate::file_drop::Target::Playlist {
+                track_id,
+                fallback_track,
+                ppq: self.state.session.project.ppq.max(4),
+                tick,
+            })
+        } else {
+            None
+        }
+    }
+
+    /// Converts a transient plug-in editor row into the channel's stable ID before an asynchronous import starts.
+    fn queue_plugin_audio_drop(&mut self, path: PathBuf, row: usize) {
+        let Some(channel) = self.state.session.project.channels.get(row).map(|c| c.id.0) else {
+            self.state.message = Some("The plug-in receiving this file no longer exists".into());
+            self.invalidate();
+            return;
+        };
+        self.queue_audio_drop(path, crate::file_drop::Target::Plugin { channel });
+    }
+
+    /// Enqueues audio validation without blocking the UI. Tests use the same decoder synchronously so unit tests do
+    /// not create a background thread for every App instance.
+    pub(crate) fn queue_audio_drop(&mut self, path: PathBuf, target: crate::file_drop::Target) {
+        #[cfg(test)]
+        {
+            let result = crate::file_drop::validate_audio(&path);
+            let wave = match (&result, target) {
+                (Ok(sample), crate::file_drop::Target::Playlist { .. }) => Some(crate::file_drop::waveform(sample)),
+                _ => None,
+            };
+            let completed = crate::file_drop::Completed {
+                key: crate::file_drop::import_key(&path, target, self.drop_generation),
+                path,
+                target,
+                generation: self.drop_generation,
+                result,
+                wave,
+            };
+            return self.complete_audio_drop(completed);
+        }
+        #[cfg(not(test))]
+        {
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| path.display().to_string());
+            self.state.message = match self.drop_imports.submit(path, target, self.drop_generation) {
+                Ok(()) => Some(format!("Checking audio file {name}…")),
+                Err(e) => Some(format!("Could not queue audio import: {e}")),
+            };
+            self.invalidate();
+        }
+    }
+
+    /// Commits an audio file only after the engine decoder has verified it. The decoded Arc stays alive while the
+    /// session creates its waveform, allowing `SampleLibrary` and the project waveform cache to reuse that decode.
+    fn complete_audio_drop(&mut self, completed: crate::file_drop::Completed) {
+        self.drop_imports.finish(&completed.key);
+        if completed.generation != self.drop_generation {
             return;
         }
-        let Some(grid) = self.pl_grid.filter(|g| g.contains(x, y)) else {
-            self.state.message = Some("Drop audio files on the arranger to add audio clips".into());
-            return self.invalidate();
+        let sample = match completed.result {
+            Ok(sample) => sample,
+            Err(error) => {
+                let detail: String = error.chars().take(220).collect();
+                self.state.message = Some(format!("Could not import {} as audio: {detail}", completed.path.display()));
+                self.invalidate();
+                return;
+            }
         };
-        let s = &mut self.state;
-        let g = crate::playlist::PGeom::new(s, grid);
-        let track = g.track_at(y);
-        let tick = crate::playlist::snap_place(s, &g, g.tick_at(x), self.alt);
-        let name = path.to_string_lossy().into_owned();
-        s.message = Some(match crate::playlist::add_audio_clip(s, &name, track, tick) {
-            Some(_) => format!("Added audio clip {}", path.display()),
-            None => format!("Could not read {} as audio", path.display()),
-        });
-        self.invalidate();
+        let path = completed.path.to_string_lossy().into_owned();
+        let name = completed.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        match completed.target {
+            crate::file_drop::Target::Playlist { track_id, fallback_track, ppq, tick } => {
+                let track = match track_id {
+                    Some(id) => self.state.session.project.arrangement()
+                        .and_then(|a| a.tracks.iter().position(|t| t.id.0 == id))
+                        .and_then(|i| u16::try_from(i).ok()),
+                    None => Some(fallback_track),
+                };
+                let Some(track) = track else {
+                    self.state.message = Some(
+                        "The Playlist track receiving this file was removed before the import finished".into(),
+                    );
+                    self.invalidate();
+                    return;
+                };
+                if let Some(wave) = completed.wave {
+                    self.state.session.samples.waves.borrow_mut().insert(path.clone(), Some(std::rc::Rc::new(wave)));
+                }
+                let tick = os_model::rescale_tick(tick, ppq, self.state.session.project.ppq.max(4));
+                let added = crate::playlist::add_audio_clip(&mut self.state, &path, track, tick).is_some();
+                self.state.message = Some(if added {
+                    format!("Added audio clip {name}")
+                } else {
+                    format!("Could not create an audio clip from {name}; the file may have changed")
+                });
+                self.invalidate();
+            }
+            crate::file_drop::Target::Rack { channel } => {
+                let row = channel.and_then(|id| {
+                    self.state
+                        .session
+                        .project
+                        .channels
+                        .iter()
+                        .position(|c| c.id.0 == id && c.kind.is_sampler())
+                });
+                if channel.is_some() && row.is_none() {
+                    self.state.message = Some(
+                        "The target sampler was removed or changed before the audio import finished".into(),
+                    );
+                    self.invalidate();
+                } else {
+                    self.sample_to_channel(path, row);
+                }
+            }
+            crate::file_drop::Target::Plugin { channel } => self.file_on_plugin_window_audio(channel, completed.path),
+        }
+        drop(sample);
     }
 
     /// A sample dropped on the channel rack at window y `y` (spec: ui/channel-rack.md, New project / drops): onto a
@@ -5051,10 +5219,28 @@ impl App {
             self.state.message = crate::presets_ui::load_into(self, row, &path);
             return self.invalidate();
         }
+        if crate::file_drop::classify(&path) == crate::file_drop::Kind::Audio {
+            return self.queue_plugin_audio_drop(path, row);
+        }
+        // Non-audio files are left to the hosted plug-in, which may use its own preset or data format.
+        self.file_on_plugin_window_unchecked(row, path);
+    }
+
+    fn file_on_plugin_window_audio(&mut self, channel: u32, path: PathBuf) {
+        let Some(row) = self.state.session.project.channels.iter().position(|c| c.id.0 == channel) else {
+            self.state.message = Some("The plug-in receiving this file was removed before the import finished".into());
+            self.invalidate();
+            return;
+        };
         let p = path.to_string_lossy().into_owned();
         if self.loop_to_slicer(row, &p) {
             return;
         }
+        self.file_on_plugin_window_unchecked(row, path);
+    }
+
+    fn file_on_plugin_window_unchecked(&mut self, row: usize, path: PathBuf) {
+        let p = path.to_string_lossy().into_owned();
         let sampler = self.state.session.project.channels.get(row).is_some_and(|c| c.kind.is_sampler());
         let taken = sampler && self.state.session.plugins.load_sample(row, &p);
         self.sample_taken(row, &p, sampler, taken);

@@ -684,6 +684,16 @@ impl App {
                 return;
             }
         }
+        // A single Browser sample dropped on the Playlist or Channel Rack uses the same bounded validator and stable
+        // destination capture as a file received from the operating system. Multi-selection keeps its batch path below
+        // so all selected files remain one undo operation.
+        if let Item::Sample(path) = &item
+            && crate::browser_pick::other_samples(&self.state, path).is_empty()
+            && let Some(target) = self.file_drop_target()
+        {
+            self.queue_audio_drop(std::path::PathBuf::from(path), target);
+            return;
+        }
         let (x, y) = self.mouse;
         let win = self.top_hit(x, y).and_then(|h| h.win);
         let grid = self.pl_grid().filter(|g| g.contains(x, y) && win == Some(Win::Playlist));
