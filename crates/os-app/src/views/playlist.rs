@@ -190,8 +190,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     grid_lines(ui, s, &g, &bars, start_bar(&bars, start));
     for &row in &visible {
         let (y, h) = (g.y_of(row), g.rows.height(row));
+        let gap = gap_of(row);
+        let gy = (y + h - gap).round();
         // The gap line at the theme's line strength (spec: ui/flstheme.md §3, PLGridContrast).
-        ui.c.fill_rect(Rect::new(grid_x, y + h - gap_of(row), grid_w, gap_of(row)), t.pl_line(t.grid_gap));
+        ui.c.fill_rect(Rect::new(grid_x, gy, grid_w, gap.round().max(1.0)), t.pl_line(t.grid_gap));
     }
     // Time selection (§7).
     if let Some((a, b)) = s.playlist.range {
@@ -667,15 +669,15 @@ fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &FrameInfo) {
     let beat_ticks = g.ppq;
     for (b, tick, len) in bars.lines(t0, t1) {
         let n = b - sb;
-        let x = g.xs(f64::from(tick) * f64::from(g.bar_w) / f64::from(g.ppq * 4));
+        let x = g.xs(f64::from(tick) * f64::from(g.bar_w) / f64::from(g.ppq * 4)).round();
         if n >= 0 {
             let major = n % (every * 4) == 0;
             let tick_h = if major { 7.0 } else { 4.0 };
-            ui.c.fill_rect(Rect::new(x, ruler.bottom() - tick_h, 1.0, tick_h), t.ruler_text.with_alpha(if major { 140 } else { 85 }));
-            if bar_px >= 48.0 {
+            ui.c.fill_rect(Rect::new(x, ruler.bottom() - tick_h, 1.0, tick_h), t.ruler_text.with_alpha(if major { 150 } else { 90 }));
+            if bar_px >= 64.0 {
                 let mut q = beat_ticks;
                 while q < len {
-                    let bx = g.xs(f64::from(tick + q) * f64::from(g.bar_w) / f64::from(g.ppq * 4));
+                    let bx = g.xs(f64::from(tick + q) * f64::from(g.bar_w) / f64::from(g.ppq * 4)).round();
                     ui.c.fill_rect(Rect::new(bx, ruler.bottom() - 3.0, 1.0, 3.0), t.ruler_text.with_alpha(55));
                     q += beat_ticks;
                 }
@@ -700,10 +702,10 @@ fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &FrameInfo) {
     ui.c.pop_clip();
 }
 
-/// Label every n bars so numbers don't overlap.
+/// Label every n bars so numbers stay clean and never crowd at low zoom.
 fn label_step(bar_w: f32) -> i32 {
     let mut every = 1;
-    while bar_w * (every as f32) < 24.0 {
+    while bar_w * (every as f32) < 30.0 {
         every *= 2;
     }
     every
@@ -805,8 +807,9 @@ pub fn marker_label(m: &TimeMarker) -> String {
     }
 }
 
-/// Vertical lines: grid units (dim), beats, bars (bright); every fourth bar group tinted, counted from bar `sb` (the
-/// Start marker's, §7a).
+/// Vertical lines snapped to whole pixels for crisp FL Studio-style rendering:
+/// 4-bar groups tinted and strongly marked, regular bars medium, beats soft, and
+/// 8th/16th subdivisions fading in only when there is enough pixel room.
 fn grid_lines(ui: &mut Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb: i32) {
     let t = ui.t;
     let grid = g.grid;
@@ -814,13 +817,14 @@ fn grid_lines(ui: &mut Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb: i32) {
     // A bar's width is the project's (the time signature); bars of another length follow its markers (`pl::Bars`).
     let pb = s.session.project.bar_ticks() as f32 * g.ppt;
     let mut bar_step = 1;
-    while pb * (bar_step as f32) < 8.0 {
+    while pb * (bar_step as f32) < 14.0 {
         bar_step *= 2;
     }
     // Lines at the theme's line strength (spec: ui/flstheme.md §3, PLGridContrast).
-    let beat = t.pl_line(t.grid_gap.mix(t.grid, 0.4));
+    let beat = t.pl_line(t.grid_gap.mix(t.grid, 0.15));
     let bar_line = t.pl_line(t.grid_bar);
     let unit_t = pl::grid_ticks(g.ppq, bar_w);
+    let half_beat = (g.ppq / 2).max(1);
     let unit = unit_t as f32 * g.ppt;
     let ref_t = g.ppq * 4;
     // Content x of `tick` (`PGeom::xs`): the same exact products as bars counted from 0 in 4/4.
@@ -831,23 +835,33 @@ fn grid_lines(ui: &mut Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb: i32) {
         if b.rem_euclid(bar_step) != 0 {
             continue;
         }
-        let x = tick_x(at, 0.0);
+        let x = tick_x(at, 0.0).round();
         if (b - sb).div_euclid(4).rem_euclid(2) == 1 {
             let next = if bar_step == 1 { at + len } else { bars.floor(at + len * bar_step as u32).max(at + len) };
-            ui.c.fill_rect(Rect::new(x, grid.y, tick_x(next, 0.0) - x, grid.h), t.grid_alt.with_alpha(160));
+            let nx = tick_x(next, 0.0).round();
+            ui.c.fill_rect(Rect::new(x, grid.y, (nx - x).max(1.0), grid.h), t.grid_alt.with_alpha(150));
         }
         if bar_step == 1 && unit_t < ref_t {
             let mut q = 1;
             while q * unit_t < len {
-                let c = if (q * unit_t) % g.ppq == 0 { beat.with_alpha(175) } else { beat.mix(t.grid, 0.5).with_alpha(115) };
-                ui.c.fill_rect(Rect::new(tick_x(at, q as f32 * unit), grid.y, 1.0, grid.h), c);
+                let rel = q * unit_t;
+                let c = if rel % g.ppq == 0 {
+                    beat.with_alpha(235)
+                } else if rel % half_beat == 0 {
+                    beat.mix(t.grid, 0.25).with_alpha(190)
+                } else {
+                    beat.mix(t.grid, 0.40).with_alpha(145)
+                };
+                let sx = tick_x(at, q as f32 * unit).round();
+                if sx > x {
+                    ui.c.fill_rect(Rect::new(sx, grid.y, 1.0, grid.h), c);
+                }
                 q += 1;
             }
         }
         let major_bar = (b - sb).rem_euclid(4) == 0;
-        let line_w = if bar_step == 1 && major_bar { 1.5 } else { 1.0 };
-        let line_col = if major_bar { bar_line } else { bar_line.with_alpha(205) };
-        ui.c.fill_rect(Rect::new(x, grid.y, line_w, grid.h), line_col);
+        let line_col = if major_bar { bar_line } else { bar_line.with_alpha(225) };
+        ui.c.fill_rect(Rect::new(x, grid.y, 1.0, grid.h), line_col);
     }
 }
 

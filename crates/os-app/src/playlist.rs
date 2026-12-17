@@ -326,14 +326,18 @@ impl Snap {
 }
 
 /// Ticks between the drawn grid lines: steps when a beat is wide, beats normally, bars when zoomed far out.
+/// Adaptive vertical subdivision spacing (in ticks) inspired by FL Studio:
+/// keeps lines spaced far enough apart to stay readable across every zoom level.
 pub fn grid_ticks(ppq: u32, bar_w: f32) -> u32 {
     let beat_px = bar_w / 4.0;
-    if beat_px >= 64.0 {
-        ppq / 4
-    } else if beat_px >= 6.0 {
-        ppq
+    if beat_px >= 96.0 {
+        (ppq / 4).max(1)
+    } else if beat_px >= 40.0 {
+        (ppq / 2).max(1)
+    } else if beat_px >= 16.0 {
+        ppq.max(1)
     } else {
-        ppq * 4
+        ppq.saturating_mul(4).max(1)
     }
 }
 
