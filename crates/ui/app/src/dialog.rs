@@ -55,6 +55,8 @@ fn accel(label: &str) -> char {
 /// The work that waits for a dialog's answer (`App::dialog_done`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Then {
+    /// Graphics configuration changed: Yes restarts, No keeps this session and applies next start.
+    RestartGraphics,
     /// Nothing (an information box).
     Nothing,
     /// The save-changes question before `Next`: Yes saves first, No goes on, Cancel stays.

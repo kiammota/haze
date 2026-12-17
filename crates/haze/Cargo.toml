@@ -35,8 +35,6 @@ fl-native = ["app/fl-native", "dep:native"]
 rpc = ["app/rpc"]
 # Plugin editors in Haze's own frame windows.
 plugin-windows = ["app/plugin-windows"]
-# Native wgpu-based GPU rendering engine (DX12 / Vulkan / OpenGL / Metal).
-gpu = ["dep:wgpu", "dep:bytemuck", "dep:pollster"]
 # Stock plugins (on by default: every build offers them; leaving one out is for forks). Off: it is not listed, and
 # a project's slot holding it opens as a missing plugin.
 stock-soft-clipper = ["app/stock-soft-clipper"]
@@ -81,9 +79,9 @@ theme = { path = "../ui/theme" }
 winit = { version = "0.30", default-features = false, features = ["rwh_06", "wayland", "wayland-dlopen", "x11"] }
 softbuffer = "0.4"
 tiny-skia = "0.11"
-wgpu = { version = "25", optional = true }
-bytemuck = { version = "1", features = ["derive"], optional = true }
-pollster = { version = "0.4", optional = true }
+wgpu = "25"
+bytemuck = { version = "1", features = ["derive"] }
+pollster = "0.4"
 serde_json = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 

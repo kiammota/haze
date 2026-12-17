@@ -20,10 +20,27 @@ fn headings(c: &Combo) -> &'static [(usize, &'static str)] {
 
 /// What a declared control does when clicked (`views::settings` draws them).
 impl App {
+    fn ask_graphics_restart(&mut self) {
+        use crate::dialog::{spans, Answer, Kind, Msg, Then};
+        let mut msg = Msg::new(
+            Kind::Question,
+            "Restart Required",
+            spans(&["The graphics configuration has been changed. Restart Haze now to apply the new settings?"]),
+            &[Answer::Yes, Answer::No],
+            Then::RestartGraphics,
+        );
+        msg.focus = 0;
+        msg.labels = vec!["Restart Now", "Restart Later"];
+        self.show_msg(msg);
+    }
+
     /// A declared check was clicked (`SAct::Check`): toggles and keeps it.
     pub fn pref_toggle(&mut self, label: &str) {
         let Some(c) = find_check(label) else { return };
         let on = toggle(c);
+        if c.key == GPU_ACCELERATION.key {
+            self.ask_graphics_restart();
+        }
         if c.key == MULTITHREADED_MIXER.key || c.key == MULTITHREADED_GENERATORS.key || c.key == MULTITHREADED_AUTO.key
         {
             crate::mix_threads::apply(&self.state.session.settings);
@@ -56,6 +73,9 @@ impl App {
     pub fn pref_choose(&mut self, c: &'static Combo, i: usize) -> Option<String> {
         let band = crate::views::band_h(&self.state);
         set_choice(c, i);
+        if c.key == GRAPHICS_BACKEND.key {
+            self.ask_graphics_restart();
+        }
         // Toolbars scaling: the workspace's top follows the band's new height, the floating windows with it (spec:
         // ui/ui-scaling.md §1).
         if c.key == TOOLBARS_SCALING.key && !self.state.toolbar.hidden {

@@ -80,6 +80,13 @@ pub struct Slider {
     pub step: u16,
 }
 
+/// General ▸ Rendering: enable the native wgpu rendering path. Defaults to on.
+pub const GPU_ACCELERATION: Check = Check { key: "gpu_acceleration", label: "GPU Acceleration", default: true };
+
+/// General ▽ Rendering: graphics backend. Auto uses the OS-appropriate compatible backend.
+pub const GRAPHICS_BACKEND: Combo =
+    Combo { key: "graphics_backend", label: "Graphics Backend", choices: &["Auto", "Vulkan", "OpenGL"], default: 0 };
+
 /// General ▸ Display: the UI's scale. System = the monitor's (the operating system's); a percentage replaces it.
 /// Read by `crate::gui_scale` at every event and paint, so it applies at once (FL needs a restart). Spec:
 /// ui/ui-scaling.md §1.
@@ -654,6 +661,7 @@ pub const EXTERNAL_INPUT: Combo = Combo {
 
 /// The declared checks.
 pub const CHECKS: &[&Check] = &[
+    &GPU_ACCELERATION,
     &RESTORE_AFTER_SOLO,
     &SELECT_FIRST_CHANNEL,
     &AUTO_ZOOM_PIANO,
@@ -733,6 +741,7 @@ pub const INTERFACE_BORDERS: Combo =
     Combo { key: "interface_borders", label: "Interface Borders", choices: &["Borderless", "Bordered"], default: 0 };
 
 pub const COMBOS: &[&Combo] = &[
+    &GRAPHICS_BACKEND,
     &INTERFACE_BORDERS,
     &MAIN_GUI_SCALING,
     &POPUPS_SCALING,
@@ -963,6 +972,12 @@ main_gui_scaling = 200%
     fn reading_and_changing_settings() {
         let st = SettingsStore::memory();
         assert_eq!((st.check(&TEST_CHECK), st.choice(&MAIN_GUI_SCALING)), (true, "System"));
+        assert!(st.check(&GPU_ACCELERATION), "GPU acceleration is enabled by default");
+        assert_eq!(st.choice(&GRAPHICS_BACKEND), "Auto");
+        st.set_check(&GPU_ACCELERATION, false);
+        assert!(!st.check(&GPU_ACCELERATION));
+        st.set_choice(&GRAPHICS_BACKEND, 1);
+        assert_eq!(st.choice(&GRAPHICS_BACKEND), "Vulkan");
         assert!(!st.toggle(&TEST_CHECK) && !st.check(&TEST_CHECK));
         st.set_check(&TEST_CHECK, true);
         assert!(st.check(&TEST_CHECK));

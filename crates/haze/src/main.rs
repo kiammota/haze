@@ -46,7 +46,6 @@ struct Shell {
     app: App,
     window: Option<Rc<Window>>,
     surface: Option<softbuffer::Surface<Rc<Window>, Rc<Window>>>,
-    #[cfg(feature = "gpu")]
     gpu: Option<gfx::gpu::GpuRenderer>,
     canvas: Option<Canvas>,
     mods: ModifiersState,
@@ -644,6 +643,10 @@ impl Shell {
     /// Ticks the app, asks for a frame when one is due and sets the next wake-up: from `about_to_wait`, or from a
     /// watchdog wake while a modal loop holds up winit's (`held`, see `stall`).
     fn step(&mut self, el: &ActiveEventLoop, held: bool) {
+        if self.app.restart_requested {
+            el.exit();
+            return;
+        }
         // Animate while playing; otherwise repaint a few times a second (peaks, clock).
         let now = Instant::now();
         self.poll_external_drop_pointer();
@@ -823,8 +826,17 @@ impl ApplicationHandler for Shell {
         }
         let context = softbuffer::Context::new(window.clone()).expect("graphics context");
         self.surface = Some(softbuffer::Surface::new(&context, window.clone()).expect("surface"));
-        #[cfg(feature = "gpu")]
-        if std::env::var_os("HAZE_GPU").is_some_and(|v| v != "0") {
+        if ::app::prefs::check(&::app::prefs::GPU_ACCELERATION) {
+            let backend = ::app::prefs::choice(&::app::prefs::GRAPHICS_BACKEND);
+            if let Some(selected) = match backend {
+                "Vulkan" => Some("Vulkan"),
+                "OpenGL" => Some("OpenGL"),
+                _ => None,
+            } {
+                unsafe { std::env::set_var("HAZE_GPU_BACKEND", selected) };
+            } else {
+                unsafe { std::env::remove_var("HAZE_GPU_BACKEND") };
+            }
             match gfx::gpu::GpuContext::init(&window) {
                 Ok((ctx, surface)) => {
                     let size = window.inner_size();
@@ -1344,7 +1356,6 @@ impl ApplicationHandler for Shell {
                 self.gfx.scheduler.begin_frame(t_paint, damage.is_some());
                 if let Some(d) = &damage {
                     self.app.canvas_off = (self.inset.0 as i32, self.inset.1 as i32);
-                    #[cfg(feature = "gpu")]
                     canvas.begin_gpu_draws();
                     self.app.paint_region(canvas, d.as_deref());
                     #[cfg(plugin_windows)]
@@ -1353,7 +1364,6 @@ impl ApplicationHandler for Shell {
                 // A scrolled playlist moved its pixels instead of repainting them: the buffer moves them too.
                 let moved = self.app.take_moved();
                 let t_present = Instant::now();
-                #[cfg(feature = "gpu")]
                 let gpu_presented = if let Some(gpu) = self.gpu.as_mut() {
                     gpu.resize(cw, ch);
                     gpu.begin_frame();
@@ -1369,7 +1379,6 @@ impl ApplicationHandler for Shell {
                 } else {
                     false
                 };
-                #[cfg(feature = "gpu")]
                 if !gpu_presented {
                     if let Some(surface) = self.surface.as_mut() {
                         #[cfg(plugin_windows)]
@@ -1394,30 +1403,6 @@ impl ApplicationHandler for Shell {
                             draw_border,
                         );
                     }
-                }
-                #[cfg(not(feature = "gpu"))]
-                if let Some(surface) = self.surface.as_mut() {
-                    #[cfg(plugin_windows)]
-                    let exposed = crate::frames::take_exposed();
-                    #[cfg(not(plugin_windows))]
-                    let exposed = false;
-                    self.gfx.presenter.present_softbuffer(
-                        surface,
-                        canvas,
-                        w,
-                        h,
-                        cw,
-                        ch,
-                        stride,
-                        off,
-                        inset,
-                        &damage,
-                        &moved,
-                        exposed,
-                        &mut self.gfx.resources,
-                        &mut self.gfx.damage,
-                        draw_border,
-                    );
                 }
                 let painted = Instant::now();
                 self.gfx.finish_frame(
@@ -2205,7 +2190,6 @@ pub fn run() {
         app,
         window: None,
         surface: None,
-        #[cfg(feature = "gpu")]
         gpu: None,
         canvas: None,
         mods: ModifiersState::default(),
@@ -2233,6 +2217,7 @@ pub fn run() {
     #[cfg(unix)]
     stop_signal::install();
     event_loop.run_app(&mut shell).expect("run");
+    let restart_requested = shell.app.restart_requested;
     // After a contained plugin crash the process ends here, before plugin files are unloaded (a stopped plugin's code
     // must not run again).
     if host::guard::tripped() {
@@ -2241,6 +2226,11 @@ pub fn run() {
     // The app's plugin instances are destroyed here, on this (UI) thread, as far as the engine has let go of them.
     drop(shell);
     plugins::sweep_retired();
+    if restart_requested {
+        let exe = std::env::current_exe().expect("current executable");
+        let args: Vec<_> = std::env::args_os().skip(1).collect();
+        let _ = std::process::Command::new(exe).args(args).spawn();
+    }
 }
 
 #[cfg(test)]

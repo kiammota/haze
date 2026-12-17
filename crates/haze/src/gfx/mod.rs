@@ -2,7 +2,6 @@
 //! incremental damage tracking, presentation, resource reuse, CPU/GPU work dispatch,
 //! and lightweight frame telemetry for Haze.
 
-#[cfg(feature = "gpu")]
 pub mod gpu;
 pub mod damage;
 pub mod metrics;
@@ -29,7 +28,7 @@ pub enum RendererKind {
 
 /// Returns the compiled-in default renderer kind.
 pub const fn compiled_renderer() -> RendererKind {
-    if cfg!(feature = "gpu") { RendererKind::Gpu } else { RendererKind::CpuSoftbuffer }
+    RendererKind::Gpu
 }
 
 /// Unified graphics backend owned by the Haze shell.

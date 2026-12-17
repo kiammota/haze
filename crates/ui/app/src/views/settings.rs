@@ -777,6 +777,10 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                 Check("High visibility", false),
                 combo("Off", 146.0, "Colorful waveforms"),
             ]),
+            gf("Rendering", false, vec![
+                Check("GPU Acceleration", true),
+                combo("Auto", 90.0, "Graphics Backend"),
+            ]),
             gf("Language", false, vec![
                 combo("English (US) (en)", 176.0, "Language"),
                 combo("English", 176.0, "Note names"),

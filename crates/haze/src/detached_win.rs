@@ -28,7 +28,6 @@ pub(crate) struct DetWin {
     pub win: Win,
     pub window: Rc<Window>,
     surface: softbuffer::Surface<Rc<Window>, Rc<Window>>,
-    #[cfg(feature = "gpu")]
     gpu: Option<crate::gfx::gpu::GpuRenderer>,
     canvas: Option<Canvas>,
     cursor: ::app::app::Cursor,
@@ -148,8 +147,17 @@ fn open(el: &ActiveEventLoop, main: &Window, app: &App, w: Win) -> Option<DetWin
     }
     let context = softbuffer::Context::new(window.clone()).ok()?;
     let surface = softbuffer::Surface::new(&context, window.clone()).ok()?;
-    #[cfg(feature = "gpu")]
-    let gpu = if std::env::var_os("HAZE_GPU").is_some_and(|v| v != "0") {
+    let gpu = if ::app::prefs::check(&::app::prefs::GPU_ACCELERATION) {
+        let backend = ::app::prefs::choice(&::app::prefs::GRAPHICS_BACKEND);
+        if let Some(selected) = match backend {
+            "Vulkan" => Some("Vulkan"),
+            "OpenGL" => Some("OpenGL"),
+            _ => None,
+        } {
+            unsafe { std::env::set_var("HAZE_GPU_BACKEND", selected) };
+        } else {
+            unsafe { std::env::remove_var("HAZE_GPU_BACKEND") };
+        }
         crate::gfx::gpu::GpuContext::init(&window).ok().map(|(ctx, raw_surface)| {
             let size = window.inner_size();
             crate::gfx::gpu::GpuRenderer::new(ctx, raw_surface, size.width.max(1), size.height.max(1))
@@ -161,7 +169,6 @@ fn open(el: &ActiveEventLoop, main: &Window, app: &App, w: Win) -> Option<DetWin
         win: w,
         window,
         surface,
-        #[cfg(feature = "gpu")]
         gpu,
         canvas: None,
         cursor: ::app::app::Cursor::Default,
@@ -427,10 +434,8 @@ impl Shell {
         if canvas.pixmap.width() != size.width || canvas.pixmap.height() != size.height || canvas.scale != k {
             canvas.resize(size.width, size.height, k);
         }
-        #[cfg(feature = "gpu")]
         canvas.begin_gpu_draws();
         self.app.paint_detached(d.win, canvas);
-        #[cfg(feature = "gpu")]
         let gpu_presented = if let Some(gpu) = d.gpu.as_mut() {
             gpu.resize(size.width, size.height);
             gpu.begin_frame();
@@ -439,7 +444,6 @@ impl Shell {
         } else {
             false
         };
-        #[cfg(feature = "gpu")]
         if gpu_presented {
             return;
         }

@@ -1644,6 +1644,8 @@ impl State {
 pub struct App {
     pub state: State,
     pub theme: Theme,
+    /// Set after the graphics restart confirmation; the shell exits and launches a new process.
+    pub restart_requested: bool,
     /// The dropout log's watch (`crate::dropout_log`), and whether the transport played at the last tick: a start is
     /// logged.
     #[cfg(target_os = "linux")]
@@ -1979,6 +1981,7 @@ impl App {
                 drop_on: None,
             },
             theme: load_theme(),
+            restart_requested: false,
             hits: Vec::new(),
             keep: Keep::default(),
             live: Vec::new(),
@@ -2480,6 +2483,11 @@ impl App {
         };
         match then {
             Then::Nothing | Then::Replace(_) => {}
+            Then::RestartGraphics => {
+                if matches!(reply, Reply::Button(Answer::Yes)) {
+                    self.restart_requested = true;
+                }
+            }
             Then::Discard(next) => match reply {
                 Reply::Button(Answer::Yes) => self.save_then(Some(next)),
                 Reply::Button(Answer::No) => self.go_on(next),
