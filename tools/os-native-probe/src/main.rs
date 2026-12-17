@@ -189,7 +189,7 @@ fn stats(x: &[f32]) -> (f32, f64) {
 /// plugin has finished the voice (at most 10 s).
 fn generator_report(mut p: Plugin, rate: u32, out: Option<&std::path::Path>) {
     use engine::instrument::Instrument;
-    use host::Plugin as _;
+    use ::host::Plugin as _;
     let block = 512;
     p.set_tempo(130.0, 96);
     p.set_enabled(true);
@@ -243,14 +243,14 @@ fn generator_report(mut p: Plugin, rate: u32, out: Option<&std::path::Path>) {
     }
     p.take_voice_requests();
 
-    let desc = host::Descriptor {
-        format: host::Format::Native,
+    let desc = ::host::Descriptor {
+        format: ::host::Format::Native,
         id: p.info.long_name.clone(),
         name: p.info.long_name.clone(),
         vendor: String::new(),
         version: String::new(),
         features: Vec::new(),
-        kind: host::Kind::Instrument,
+        kind: ::host::Kind::Instrument,
         path: Default::default(),
     };
     let mut g = native::adapter::NativePlugin::new(p, desc);
@@ -298,7 +298,7 @@ fn generator_report(mut p: Plugin, rate: u32, out: Option<&std::path::Path>) {
         engine::wav::write_f32_stereo(&mut f, rate, &audio[..frames * 2]).expect("write wav");
         println!("wrote {}", out.display());
     }
-    if let Some(code) = host::Plugin::stopped(&g) {
+    if let Some(code) = ::host::Plugin::stopped(&g) {
         println!("hosted: the plugin stopped ({})", native::guard::describe_with(code, &native::guard::last_message()));
     }
 }
