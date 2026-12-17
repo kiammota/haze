@@ -964,7 +964,7 @@ pub enum Drag {
     /// A mixer fader: `track` follows the mouse from `v0`. `others` are the other selected tracks, which move with it, with
     /// their kept levels, `level` being `track`'s (spec: ui/mixer.md §4). `rate`: a quarter with Ctrl; `same`: Shift,
     /// the others take `track`'s value.
-    Fader { track: u16, y0: f32, v0: f64, level: f64, others: Vec<(u16, f64)>, rate: f64, same: bool },
+    Fader { track: u16, y0: f32, v0: f64, level: f64, others: Vec<(u16, f64)>, rate: f64, same: bool, detent: bool },
     /// A press on a track's equaliser graph `g`: band `band` follows the cursor.
     EqGraph { track: u16, band: u8, g: Rect },
     /// The Limit dialog's keys held (either button): the key under the mouse becomes the green key; its name strip held:
@@ -6444,9 +6444,12 @@ impl App {
                         self.damage_win(Win::Mixer);
                     }
                 }
-                Drag::Fader { track, y0, v0, level, others, rate, same } => {
+                Drag::Fader { track, y0, v0, level, others, rate, same, detent } => {
                     let per_px = rate * views::mixer::FADER_PER_PX / f64::from(views::mixer::scale(self.state.win_rect(Win::Mixer)));
-                    let v = (v0 - f64::from(y - y0) * per_px).clamp(0.0, 1.0);
+                    let raw = (v0 - f64::from(y - y0) * per_px).clamp(0.0, 1.0);
+                    let mut latched = detent;
+                    let v = views::mixer::fader_detent(raw, &mut latched);
+                    self.drag = Some(Drag::Fader { track, y0, v0, level, others: others.clone(), rate, same, detent: latched });
                     if let Some(t) = crate::edit::mixer::track_mut(&mut self.state.session, track) {
                         t.volume = Some(v);
                         self.state.session.dirty = true;
@@ -9517,7 +9520,8 @@ impl App {
                     let tracks = std::iter::once(t).chain(others.iter().map(|o| o.0));
                     crate::control::edit_press_all(&mut s.session, crate::history::MIXER_VOLUME, tracks.map(crate::control::command::Region::Track));
                 }
-                self.drag = Some(Drag::Fader { track: t, y0: self.mouse.1, v0, level, others, rate, same });
+                let detent = (v0 - views::mixer::FADER_DETENT_POS).abs() <= views::mixer::FADER_DETENT_ENTER;
+                self.drag = Some(Drag::Fader { track: t, y0: self.mouse.1, v0, level, others, rate, same, detent });
             }
             Action::ChannelSelect(_) | Action::RackSelect(_) => {}
             Action::RackRollView => s.rack_roll_view = !s.rack_roll_view,

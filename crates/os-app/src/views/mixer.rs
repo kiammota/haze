@@ -131,6 +131,42 @@ pub const FADER_PER_PX: f64 = 1.0 / 440.0;
 /// from unity read `103%  0.8dB  1.09`, which puts a notch between 0.0088 and 0.0092.
 pub const FADER_NOTCH: f64 = 4.0 * FADER_PER_PX;
 
+/// Normalized fader position for exact 0.0 dB (`os_engine::laws::fader_gain(0.8) == 1.0`).
+pub const FADER_DETENT_POS: f64 = 0.8;
+/// Distance from 0 dB (normalized fader units, ~5.3 px at 1x scale) where subtle resistance starts.
+pub const FADER_DETENT_APPROACH: f64 = 0.012;
+/// Entry half-width (~2.2 px at 1x scale) where the fader locks onto exact 0.0 dB.
+pub const FADER_DETENT_ENTER: f64 = 0.005;
+/// Breakaway half-width (~6.2 px at 1x scale); larger than `FADER_DETENT_ENTER` for hysteresis.
+pub const FADER_DETENT_EXIT: f64 = 0.014;
+/// Movement sensitivity factor inside the approach band (0..1; lower = firmer feel).
+pub const FADER_DETENT_RESISTANCE: f64 = 0.45;
+
+/// Applies a mechanical-style 0.0 dB detent with hysteresis during fader drags.
+/// Acts purely in the UI interaction layer without altering `os_engine::laws::fader_gain`.
+pub fn fader_detent(raw: f64, latched: &mut bool) -> f64 {
+    let raw = raw.clamp(0.0, 1.0);
+    let d = raw - FADER_DETENT_POS;
+    let ad = d.abs();
+    if *latched {
+        if ad <= FADER_DETENT_EXIT {
+            return FADER_DETENT_POS;
+        }
+        *latched = false;
+        return (FADER_DETENT_POS + d.signum() * (ad - FADER_DETENT_EXIT)).clamp(0.0, 1.0);
+    }
+    if ad <= FADER_DETENT_ENTER {
+        *latched = true;
+        return FADER_DETENT_POS;
+    }
+    if ad < FADER_DETENT_APPROACH {
+        let t = (ad - FADER_DETENT_ENTER) / (FADER_DETENT_APPROACH - FADER_DETENT_ENTER);
+        let factor = FADER_DETENT_RESISTANCE + (1.0 - FADER_DETENT_RESISTANCE) * t;
+        return (FADER_DETENT_POS + d.signum() * ad * factor).clamp(0.0, 1.0);
+    }
+    raw
+}
+
 // Vertical layout at the default 1080p window (spec §7): absolute y for a window top of 83;
 // bottom-anchored values are offsets from the window bottom.
 const HEAD_Y0: f32 = 107.0; // header numbers row
@@ -1205,4 +1241,44 @@ pub fn chevron(ui: &mut Ui, x: f32, y: f32, right: bool, c: Color) {
     let mut g = Glyph::new();
     g.polygon(&[(x - 2.5 * d, y - 4.5), (x + 2.5 * d, y), (x - 2.5 * d, y + 4.5)]);
     ui.c.glyph(c, &g);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fader_detent_approaches_latches_and_releases_smoothly() {
+        let mut latched = false;
+        // Outside approach band: exact 1:1 tracking.
+        assert_eq!(fader_detent(0.5, &mut latched), 0.5);
+        assert!(!latched);
+
+        // Inside approach band from below: slowed down without jumping.
+        let approaching = fader_detent(FADER_DETENT_POS - 0.008, &mut latched);
+        assert!(approaching > FADER_DETENT_POS - 0.008 && approaching < FADER_DETENT_POS);
+        assert!(!latched);
+
+        // Enter detent from below: snaps to exact 0.0 dB.
+        assert_eq!(fader_detent(FADER_DETENT_POS - 0.003, &mut latched), FADER_DETENT_POS);
+        assert!(latched);
+        assert_eq!(os_engine::laws::fader_gain(FADER_DETENT_POS), 1.0);
+
+        // Hysteresis holds 0.0 dB against small jitter on both sides.
+        assert_eq!(fader_detent(FADER_DETENT_POS + 0.009, &mut latched), FADER_DETENT_POS);
+        assert_eq!(fader_detent(FADER_DETENT_POS - 0.010, &mut latched), FADER_DETENT_POS);
+        assert!(latched);
+
+        // Breaking past EXIT releases smoothly above 0 dB with no permanent lock or big jump.
+        let released = fader_detent(FADER_DETENT_POS + FADER_DETENT_EXIT + 0.002, &mut latched);
+        assert!(!latched);
+        assert!((released - (FADER_DETENT_POS + 0.002)).abs() < 1e-12);
+
+        // Symmetric approach and latch from above.
+        assert_eq!(fader_detent(FADER_DETENT_POS + 0.002, &mut latched), FADER_DETENT_POS);
+        assert!(latched);
+        let released_down = fader_detent(FADER_DETENT_POS - FADER_DETENT_EXIT - 0.004, &mut latched);
+        assert!(!latched);
+        assert!((released_down - (FADER_DETENT_POS - 0.004)).abs() < 1e-12);
+    }
 }
