@@ -21,7 +21,7 @@ mod window_check;
 mod winit_keys;
 
 #[allow(unused_imports)]
-use app::*;
+use ::app::*;
 
 fn main() {
     run();
@@ -38,7 +38,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy}
 use winit::keyboard::ModifiersState;
 use winit::window::{CursorGrabMode, CursorIcon, ResizeDirection, Window, WindowId};
 
-use app::App;
+use ::app::App;
 use ui::Canvas;
 
 struct Shell {
@@ -55,8 +55,8 @@ struct Shell {
     /// warped. Otherwise (Windows, X11) it is warped back to the anchor after each move.
     pointer_locked: bool,
     /// The held cursor's window: a detached window's (`detached_win`), or the main window's (`None`).
-    lock_on: Option<app::Win>,
-    cursor: app::Cursor,
+    lock_on: Option<::app::Win>,
+    cursor: ::app::Cursor,
     /// Main-window border in device pixels (left, top, right, bottom); zero when maximized.
     inset: (u32, u32, u32, u32),
     /// The border edge under the mouse (drags resize the OS window).
@@ -92,7 +92,7 @@ struct Shell {
     /// The detached windows' native windows (Options ▸ Detached, `detached_win`).
     detached: Vec<detached_win::DetWin>,
     /// The key event being handled came to this detached window: it goes to the app on that window's surface.
-    key_on: Option<app::Win>,
+    key_on: Option<::app::Win>,
     /// The finger or pen that stands in for the mouse, and where it last was (physical pixels in its window). The window
     /// system reports a touch apart from the mouse and sends no mouse events for it (`touch_event`).
     touch: Option<(u64, (f64, f64))>,
@@ -281,8 +281,8 @@ fn ui_scale(window: &Window) -> f64 {
 
 /// Which native window protocol winit created. Runtime detection matters on Linux, where the same binary can use
 /// Wayland (including Hyprland) or X11 depending on the session.
-fn window_system(window: &Window) -> app::viewport::WindowSystem {
-    use app::viewport::WindowSystem::*;
+fn window_system(window: &Window) -> ::app::viewport::WindowSystem {
+    use ::app::viewport::WindowSystem::*;
     use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
     match window.window_handle().map(|h| h.as_raw()) {
@@ -456,20 +456,20 @@ impl Shell {
     /// Show the cursor the app wants (resize arrows over edges and note ends).
     fn sync_cursor(&mut self, window: &Window) {
         let c = match self.edge {
-            Some(ResizeDirection::East | ResizeDirection::West) => app::Cursor::EwResize,
-            Some(ResizeDirection::North | ResizeDirection::South) => app::Cursor::NsResize,
-            Some(ResizeDirection::NorthWest | ResizeDirection::SouthEast) => app::Cursor::NwseResize,
-            Some(_) => app::Cursor::NeswResize,
+            Some(ResizeDirection::East | ResizeDirection::West) => ::app::Cursor::EwResize,
+            Some(ResizeDirection::North | ResizeDirection::South) => ::app::Cursor::NsResize,
+            Some(ResizeDirection::NorthWest | ResizeDirection::SouthEast) => ::app::Cursor::NwseResize,
+            Some(_) => ::app::Cursor::NeswResize,
             None => self.app.cursor(),
         };
         if c != self.cursor {
             self.cursor = c;
             window.set_cursor(match c {
-                app::Cursor::Default => CursorIcon::Default,
-                app::Cursor::EwResize => CursorIcon::EwResize,
-                app::Cursor::NsResize => CursorIcon::NsResize,
-                app::Cursor::NwseResize => CursorIcon::NwseResize,
-                app::Cursor::NeswResize => CursorIcon::NeswResize,
+                ::app::Cursor::Default => CursorIcon::Default,
+                ::app::Cursor::EwResize => CursorIcon::EwResize,
+                ::app::Cursor::NsResize => CursorIcon::NsResize,
+                ::app::Cursor::NwseResize => CursorIcon::NwseResize,
+                ::app::Cursor::NeswResize => CursorIcon::NeswResize,
             });
         }
     }
@@ -538,7 +538,7 @@ impl Shell {
         #[cfg(target_os = "linux")]
         {
             let _ = window;
-            if self.app.state.viewport.system == app::viewport::WindowSystem::X11 {
+            if self.app.state.viewport.system == ::app::viewport::WindowSystem::X11 {
                 return crate::frames::pointer();
             }
             None
@@ -587,10 +587,10 @@ impl Shell {
     fn publish_viewport(
         &mut self,
         window: &Window,
-        change: app::viewport::WindowChange,
+        change: ::app::viewport::WindowChange,
         moved_to: Option<winit::dpi::PhysicalPosition<i32>>,
     ) {
-        use app::viewport::WindowMetrics;
+        use ::app::viewport::WindowMetrics;
 
         let native_size = window.inner_size();
         if native_size.width == 0 || native_size.height == 0 {
@@ -605,7 +605,7 @@ impl Shell {
         let place = place_k(window.scale_factor());
         // Wayland intentionally does not expose global toplevel coordinates. Position is not needed for window-local
         // layout; size and scale are the portable inputs. X11 and Win32 can publish the desktop position.
-        let position = (window_system(window) != app::viewport::WindowSystem::Wayland)
+        let position = (window_system(window) != ::app::viewport::WindowSystem::Wayland)
             .then(|| moved_to.or_else(|| window.outer_position().ok()))
             .flatten()
             .map(|p| (
@@ -667,7 +667,7 @@ impl Shell {
                 if self.app.modal_open() {
                     macos::answer_quit(false);
                 } else {
-                    self.app.ask_discard("closing", app::dialog::Next::Quit);
+                    self.app.ask_discard("closing", ::app::dialog::Next::Quit);
                     self.pending = true;
                 }
             }
@@ -856,7 +856,7 @@ impl ApplicationHandler for Shell {
         self.app.start_plugins();
         splash::step(&self.splash, splash::LOADING, "Loading project");
         self.window = Some(window.clone());
-        self.publish_viewport(&window, app::viewport::WindowChange::Initial, None);
+        self.publish_viewport(&window, ::app::viewport::WindowChange::Initial, None);
         el.set_control_flow(ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(16)));
     }
 
@@ -1216,7 +1216,7 @@ impl ApplicationHandler for Shell {
                 self.app.main_focused(focused);
                 // Audio ▸ Auto close, where the system can't tell which program is in front (`auto_close`).
                 self.app.auto_close.main_focused = focused;
-                self.publish_viewport(&window, app::viewport::WindowChange::FocusChanged, None);
+                self.publish_viewport(&window, ::app::viewport::WindowChange::FocusChanged, None);
                 if !focused {
                     self.grab = None;
                     self.unmax = None;
@@ -1230,17 +1230,17 @@ impl ApplicationHandler for Shell {
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 self.app.state.editor_host.set_scale(&mut self.app.state.session.plugins, gui_scale(scale_factor) as f32);
                 self.inset = insets(&window);
-                self.publish_viewport(&window, app::viewport::WindowChange::ScaleFactorChanged, None);
+                self.publish_viewport(&window, ::app::viewport::WindowChange::ScaleFactorChanged, None);
             }
             WindowEvent::Resized(_) => {
                 self.follow_frame(&window);
                 self.inset = insets(&window);
-                self.publish_viewport(&window, app::viewport::WindowChange::Resized, None);
+                self.publish_viewport(&window, ::app::viewport::WindowChange::Resized, None);
             }
             WindowEvent::Moved(position) => {
                 self.follow_frame(&window);
                 // Prefer the position carried by the native event over a possibly stale backend query.
-                if window_system(&window) != app::viewport::WindowSystem::Wayland
+                if window_system(&window) != ::app::viewport::WindowSystem::Wayland
                     && !is_maximized(&window)
                     && window.fullscreen().is_none()
                 {
@@ -1252,7 +1252,7 @@ impl ApplicationHandler for Shell {
                         max: false,
                     });
                 }
-                self.publish_viewport(&window, app::viewport::WindowChange::Moved, Some(position));
+                self.publish_viewport(&window, ::app::viewport::WindowChange::Moved, Some(position));
             }
             WindowEvent::RedrawRequested => {
                 let size = window.inner_size();
@@ -1397,7 +1397,7 @@ impl ApplicationHandler for Shell {
                 if self.app.want_close {
                     self.app.want_close = false;
                     if !self.app.modal_open() {
-                        self.app.ask_discard("closing", app::dialog::Next::Close);
+                        self.app.ask_discard("closing", ::app::dialog::Next::Close);
                     }
                     if self.app.want_exit {
                         el.exit();
@@ -1474,7 +1474,7 @@ fn screenshot(args: &[String]) {
     let mut wait = false;
     let mut perf = false;
     let mut cpu_view: Option<String> = None;
-    let mut floats: Vec<(app::Win, ui::Rect)> = Vec::new();
+    let mut floats: Vec<(::app::Win, ui::Rect)> = Vec::new();
     let mut rack_pos: Option<(f32, f32)> = None;
     let mut insert: Option<u16> = None;
     let mut rack_h: Option<f32> = None;
@@ -1571,9 +1571,9 @@ fn screenshot(args: &[String]) {
             "--float" => {
                 if let Some((name, r)) = it.next().and_then(|v| v.split_once(':')) {
                     let win = match name {
-                        "playlist" => Some(app::Win::Playlist),
-                        "mixer" => Some(app::Win::Mixer),
-                        "piano" => Some(app::Win::PianoRoll),
+                        "playlist" => Some(::app::Win::Playlist),
+                        "mixer" => Some(::app::Win::Mixer),
+                        "piano" => Some(::app::Win::PianoRoll),
                         _ => None,
                     };
                     let v: Vec<f32> = r.split(',').filter_map(|n| n.parse().ok()).collect();
@@ -1609,7 +1609,7 @@ fn screenshot(args: &[String]) {
         app.state.mixer_scroll = (f32::from(i.saturating_sub(18)) * views::mixer::STRIP_W).max(0.0);
     }
     if let Some(d) = design {
-        app.theme = app::design_theme(d, true);
+        app.theme = ::app::design_theme(d, true);
         theme::set_current(&app.theme.colors);
     }
     match theme {
@@ -1651,13 +1651,13 @@ fn screenshot(args: &[String]) {
         app.state.browser_search_focus = true;
     }
     if browser_menu {
-        app.act(app::Action::BrowserMenu);
+        app.act(::app::Action::BrowserMenu);
     }
     app.state.z = match view.as_str() {
-        "mixer" => vec![app::Win::Mixer],
-        "piano" => vec![app::Win::PianoRoll],
+        "mixer" => vec![::app::Win::Mixer],
+        "piano" => vec![::app::Win::PianoRoll],
         "none" => vec![],
-        _ => vec![app::Win::Playlist],
+        _ => vec![::app::Win::Playlist],
     };
     for (w, _) in &floats {
         if !app.state.z.contains(w) {
@@ -1668,7 +1668,7 @@ fn screenshot(args: &[String]) {
         app.state.rack_pos = p;
     }
     if rack {
-        app.state.z.push(app::Win::ChannelRack);
+        app.state.z.push(::app::Win::ChannelRack);
     }
     app.state.rack_roll_view = rack_roll;
     app.state.menu_open = menu;
@@ -1691,7 +1691,7 @@ fn screenshot(args: &[String]) {
     }
     if let Some(target) = plugin_menu {
         let (w, h) = app.state.screen;
-        app.open_plugin_palette(target, ((w / 2.0 - app::plugin_palette::W / 2.0).round(), (h / 4.0).round()), None);
+        app.open_plugin_palette(target, ((w / 2.0 - ::app::plugin_palette::W / 2.0).round(), (h / 4.0).round()), None);
     }
     if let Some((p, piano)) = import_midi {
         // Alt: the MIDI import window's "Show every time" row as it comes.
@@ -1730,12 +1730,12 @@ fn screenshot(args: &[String]) {
             ws.maxed = false;
             ws.mini = false;
         }
-        if *w == app::Win::PianoRoll {
+        if *w == ::app::Win::PianoRoll {
             // The note grid: the window less its title, toolbar, ruler and the control lane.
             keys_h = (r.h - 280.0).max(100.0);
         }
     }
-    if app.state.shown(app::Win::PianoRoll) {
+    if app.state.shown(::app::Win::PianoRoll) {
         piano::center_keys(&mut app.state, keys_h);
     }
     if let Some(w) = bar_w {
@@ -1747,7 +1747,7 @@ fn screenshot(args: &[String]) {
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     if perf {
-        app.act(app::Action::ToggleWin(app::Win::Perf));
+        app.act(::app::Action::ToggleWin(::app::Win::Perf));
     }
     if let Some(v) = cpu_view {
         // Set without keeping them (`cpu_panel.txt` stays as the user left it).
@@ -1759,7 +1759,7 @@ fn screenshot(args: &[String]) {
     app.state.message = None;
     let (w, h) = size.unwrap_or(((1920.0 * scale).round() as u32, (1080.0 * scale).round() as u32));
     // A still frame: what clicks open (menus fade in) shows as it settles, not at its first animation frame.
-    app::anim::set_level(app::anim::Level::Off);
+    ::app::anim::set_level(::app::anim::Level::Off);
     let mut canvas = Canvas::new(w, h, scale).expect("canvas");
     app.paint(&mut canvas, None);
     for (x, y, dy) in wheels {
@@ -1810,7 +1810,7 @@ fn screenshot(args: &[String]) {
         // Playback: what each tick repaints (spec: audio/transport.md; no device, the shown state is set directly).
         // About 4 ticks per frame = 60 frames a second at 140 BPM, 96 PPQ.
         for song in [false, true] {
-            let shown = |tick: f64, sounding: Vec<(u16, u16)>| app::Shown { playing: true, paused: false, tick, song, sounding, tempo: None };
+            let shown = |tick: f64, sounding: Vec<(u16, u16)>| ::app::Shown { playing: true, paused: false, tick, song, sounding, tempo: None };
             app.show_playback(shown(0.0, Vec::new()));
             let d = app.take_damage();
             app.paint_region(&mut canvas, d.flatten().as_deref());
@@ -1825,11 +1825,11 @@ fn screenshot(args: &[String]) {
             }
             eprintln!("  playing ({}): {:.2} ms/frame", if song { "song" } else { "pattern" }, t2.elapsed().as_secs_f64() * 1000.0 / f64::from(n));
         }
-        app.show_playback(app::Shown::default());
+        app.show_playback(::app::Shown::default());
         app.paint(&mut canvas, None);
         // Scrolling the playlist by wheel steps (60 px sideways, a track down, then back): its window repainted, or its
         // drawn pixels moved (`App::playlist_scrolled`). Paint, then the window's buffer: moved like the canvas, damage copied.
-        if app.state.shown(app::Win::Playlist) {
+        if app.state.shown(::app::Win::Playlist) {
             let row = app.state.playlist.row_h;
             for (name, step) in [("sideways", (60.0, 0.0)), ("down", (0.0, row))] {
                 for moved in [false, true] {
@@ -1842,7 +1842,7 @@ fn screenshot(args: &[String]) {
                         if moved {
                             app.playlist_scrolled(before);
                         } else {
-                            app.damage_win(app::Win::Playlist);
+                            app.damage_win(::app::Win::Playlist);
                         }
                         let t3 = Instant::now();
                         let Some(d) = app.take_damage() else { continue };
@@ -1994,11 +1994,11 @@ pub fn run() {
     if args.first().map(String::as_str) == Some("--plugin-window-check") {
         std::process::exit(window_check::run(&args[1..]));
     }
-    app::move_old_settings();
+    ::app::move_old_settings();
     // From here on a panic is kept in the user folder's Logs (`panic_log`).
     panic_log::install();
     // The mixing threads every engine renders on, from here on (spec: audio/multicore.md).
-    mix_threads::start(&app::settings_file::store());
+    mix_threads::start(&::app::settings_file::store());
     // A render without a window (FILE > Export audio from the command line, `render`).
     if args.first().map(String::as_str) == Some("--render") {
         std::process::exit(render::cli(&args[1..]));
@@ -2037,9 +2037,9 @@ pub fn run() {
         *p = Some(event_loop.create_proxy());
     }
     clap::set_waker(wake_ui);
-    app::set_waker(wake_ui);
-    app::ui_events::set_ui_waker(wake_ui_nonblocking);
-    app::transport::set_master_waker(wake_ui_nonblocking);
+    ::app::set_waker(wake_ui);
+    ::app::ui_events::set_ui_waker(wake_ui_nonblocking);
+    ::app::transport::set_master_waker(wake_ui_nonblocking);
     // CLAP plugins asking which thread they are on (`thread-check`): this one is the main thread.
     clap::set_main_thread();
     // Lemon plugins' editors run on threads of their own off Windows and wake the app when they send something.
@@ -2085,7 +2085,7 @@ pub fn run() {
     app.update_startup();
     // MIDI devices (spec: ui/midi-settings.md §2): the enabled inputs play the selected channel; master sync goes out.
     splash::step(&splash, splash::MIDI, "Opening MIDI devices");
-    app.state.session.midi = midi_in::MidiIn::open(&app::settings_file::store(), wake_ui);
+    app.state.session.midi = midi_in::MidiIn::open(&::app::settings_file::store(), wake_ui);
     app.state.session.midi_out = midi_out::MidiOut::start(app.state.session.transport.watch());
     let message = app.state.message.clone();
     app.midi_refresh(false);
@@ -2107,7 +2107,7 @@ pub fn run() {
         lock: None,
         pointer_locked: false,
         lock_on: None,
-        cursor: app::Cursor::Default,
+        cursor: ::app::Cursor::Default,
         inset: (0, 0, 0, 0),
         edge: None,
         grab: None,

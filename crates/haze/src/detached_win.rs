@@ -19,7 +19,7 @@ use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
 use winit::window::{CursorIcon, ResizeDirection, Window};
 
-use app::app::{self, App, Native, Win, EDGE_B, EDGE_L, EDGE_R, EDGE_T};
+use ::app::app::{self, App, Native, Win, EDGE_B, EDGE_L, EDGE_R, EDGE_T};
 use crate::{ctrl, frame_of, place_k, ui_scale, Shell};
 use ui::Canvas;
 
@@ -29,7 +29,7 @@ pub(crate) struct DetWin {
     pub window: Rc<Window>,
     surface: softbuffer::Surface<Rc<Window>, Rc<Window>>,
     canvas: Option<Canvas>,
-    cursor: app::Cursor,
+    cursor: ::app::Cursor,
     /// It was the app's top window (`State::z`) at the last sync: raised since (F9, VIEW), it comes to the front.
     top: bool,
     /// How opaque it shows now (`set_opacity`).
@@ -132,7 +132,7 @@ fn open(el: &ActiveEventLoop, main: &Window, app: &App, w: Win) -> Option<DetWin
     }
     let context = softbuffer::Context::new(window.clone()).ok()?;
     let surface = softbuffer::Surface::new(&context, window.clone()).ok()?;
-    Some(DetWin { win: w, window, surface, canvas: None, cursor: app::Cursor::Default, top: true, opacity: 1.0 })
+    Some(DetWin { win: w, window, surface, canvas: None, cursor: ::app::Cursor::Default, top: true, opacity: 1.0 })
 }
 
 impl Shell {
@@ -219,11 +219,11 @@ impl Shell {
                 if c != d.cursor {
                     d.cursor = c;
                     d.window.set_cursor(match c {
-                        app::Cursor::Default => CursorIcon::Default,
-                        app::Cursor::EwResize => CursorIcon::EwResize,
-                        app::Cursor::NsResize => CursorIcon::NsResize,
-                        app::Cursor::NwseResize => CursorIcon::NwseResize,
-                        app::Cursor::NeswResize => CursorIcon::NeswResize,
+                        ::app::Cursor::Default => CursorIcon::Default,
+                        ::app::Cursor::EwResize => CursorIcon::EwResize,
+                        ::app::Cursor::NsResize => CursorIcon::NsResize,
+                        ::app::Cursor::NwseResize => CursorIcon::NwseResize,
+                        ::app::Cursor::NeswResize => CursorIcon::NeswResize,
                     });
                 }
             }
