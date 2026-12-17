@@ -296,7 +296,7 @@ impl Layout {
             let Some((k, v)) = line.split_once('=') else { continue };
             match k.trim() {
                 "row" if rows.len() < MAX_ROWS => rows.push(v.split_whitespace().filter_map(Panel::from_key).collect()),
-                "logo" => logo = v.trim() == "1",
+                "logo" => { let _ = v; logo = false; }
                 _ => {}
             }
         }
@@ -391,14 +391,17 @@ pub fn place(l: &Layout, width: f32, editing: bool) -> Vec<Placed> {
 }
 
 /// Like [`place`], optionally omitting the main-window caption controls without allocating a temporary layout.
+/// When shown outside the toolbar editor, `Panel::Caption` on row 0 is always anchored to the top-right edge.
 pub fn place_filtered(l: &Layout, width: f32, editing: bool, hide_caption: bool) -> Vec<Placed> {
     let (lead, min_flex) = edit_sizes(editing);
     let avail = width - if l.logo { LOGO_ROOM } else { 0.0 };
     let mut out = Vec::new();
     for (r, row) in l.rows.iter().enumerate() {
+        let pin_caption = r == 0 && !editing && !hide_caption && row.contains(&Panel::Caption);
+        let omit_caption = hide_caption || pin_caption;
         let flexes = row
             .iter()
-            .filter(|&&p| !hide_caption || p != Panel::Caption)
+            .filter(|&&p| !omit_caption || p != Panel::Caption)
             .filter(|&&p| p == Panel::Flex)
             .count();
         let row_width = row_width_filtered(row, editing, hide_caption);
@@ -406,13 +409,17 @@ pub fn place_filtered(l: &Layout, width: f32, editing: bool, hide_caption: bool)
         let mut x = lead;
         let mut idx = 0;
         for &panel in row {
-            if hide_caption && panel == Panel::Caption {
+            if omit_caption && panel == Panel::Caption {
                 continue;
             }
             let w = if panel == Panel::Flex { min_flex + share } else { panel.width() };
             out.push(Placed { panel, row: r, idx, x, w });
             x += w;
             idx += 1;
+        }
+        if pin_caption {
+            let w = Panel::Caption.width();
+            out.push(Placed { panel: Panel::Caption, row: r, idx, x: (width - w).max(0.0), w });
         }
     }
     out
@@ -450,8 +457,8 @@ use Panel::*;
 pub const PRESETS: [Preset; 8] = [
     Preset {
         name: "Classic",
-        rows: &[&[Caption, Hint, Transport, Recording, Time, Monitor, Cpu, Utilities], &[Menu, Volume, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools]],
-        logo: true,
+        rows: &[&[Hint, Transport, Recording, Time, Monitor, Cpu, Utilities, Flex, Caption], &[Menu, Volume, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools]],
+        logo: false,
     },
     Preset {
         name: "Hint first",
@@ -464,9 +471,9 @@ pub const PRESETS: [Preset; 8] = [
         logo: false,
     },
     Preset {
-        name: "Menu first, caption left",
-        rows: &[&[Caption, Menu, Volume, Transport, Recording, Time, Monitor, Cpu, Utilities], &[Hint, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools]],
-        logo: true,
+        name: "Menu first, caption right",
+        rows: &[&[Menu, Volume, Transport, Recording, Time, Monitor, Cpu, Utilities, Flex, Caption], &[Hint, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools]],
+        logo: false,
     },
     Preset {
         name: "Streamlined",
@@ -666,20 +673,14 @@ pub fn apply(l: &mut Layout, d: &BarDrag, to: Target) -> bool {
 mod tests {
     use super::*;
 
-    /// The classic layout puts every panel at its home and is 1440 px wide: the toolbar of spec ui/main-window.md.
+    /// The classic layout is 1440 px wide with the logo disabled and the window controls at the top-right edge.
     #[test]
     fn classic_is_at_home() {
         let l = Layout::classic();
-        assert_eq!((natural_width(&l, false), l.band_h(), l.logo), (1440.0, 83.0, true));
-        for p in place(&l, 1920.0, false) {
-            assert_eq!(p.at(), At::default(), "{:?}", p.panel);
-        }
-        // The slots meet: each row's panels follow one another without gaps.
-        for row in &l.rows {
-            for w in row.windows(2) {
-                assert_eq!(w[0].home().2, w[1].home().1, "{w:?}");
-            }
-        }
+        assert_eq!((natural_width(&l, false), l.band_h(), l.logo), (1440.0, 83.0, false));
+        let placed = place(&l, 1920.0, false);
+        assert_eq!(placed.iter().find(|p| p.panel == Panel::Hint).map(|p| p.x), Some(0.0));
+        assert_eq!(placed.iter().find(|p| p.panel == Panel::Caption).map(|p| p.x), Some(1920.0 - Panel::Caption.width()));
         assert_eq!((Panel::at_home(100.0, 20.0), Panel::at_home(837.0, 75.0), Panel::at_home(4.0, 78.0)), (Some(Panel::Hint), Some(Panel::Pattern), Some(Panel::Menu)));
     }
 
@@ -704,6 +705,7 @@ mod tests {
         // Unknown panels and keys are skipped, second copies and a third row dropped; spaces repeat.
         let l = Layout::parse("name=x\nrow=menu wobble hint space space menu\nrow=time\nrow=cpu\nlogo=0").expect("a layout");
         assert_eq!(l, Layout { rows: vec![vec![Panel::Menu, Panel::Hint, Panel::Space, Panel::Space], vec![Panel::Time]], logo: false });
+        assert_eq!(Layout::parse("row=menu\nlogo=1").map(|l| l.logo), Some(false));
         assert_eq!(Layout::parse("logo=1"), None);
     }
 
@@ -740,18 +742,18 @@ mod tests {
     fn drops_move_remove_and_add() {
         let mut b = Bar { layout: Layout::classic(), editing: true, user: Vec::new() };
         let palette = (b.layout.band_h(), 400.0);
-        // The hint panel (row 1, second) dropped right of the transport: after it.
-        let d = BarDrag { moving: Moving::Item(0, 1), grab: (5.0, 5.0) };
+        // The hint panel (row 1, first) dropped right of the transport: after it.
+        let d = BarDrag { moving: Moving::Item(0, 0), grab: (5.0, 5.0) };
         let to = drop_at(&b, 1920.0, &d, (600.0, 20.0), palette);
         assert_eq!(to, Target::Insert { row: 0, idx: 2 });
         assert!(apply(&mut b.layout, &d, to));
-        assert_eq!(&b.layout.rows[0][..3], &[Panel::Caption, Panel::Transport, Panel::Hint]);
+        assert_eq!(&b.layout.rows[0][..2], &[Panel::Transport, Panel::Hint]);
         // To row 2's start.
-        let d = BarDrag { moving: Moving::Item(0, 2), grab: (5.0, 5.0) };
+        let d = BarDrag { moving: Moving::Item(0, 1), grab: (5.0, 5.0) };
         let to = drop_at(&b, 1920.0, &d, (12.0, 60.0), palette);
         assert_eq!(to, Target::Insert { row: 1, idx: 0 });
         apply(&mut b.layout, &d, to);
-        assert_eq!((b.layout.rows[1][0], b.layout.rows[0].len()), (Panel::Hint, 7));
+        assert_eq!((b.layout.rows[1][0], b.layout.rows[0].len()), (Panel::Hint, 8));
         // Onto the palette: off the toolbar.
         let d = BarDrag { moving: Moving::Item(1, 0), grab: (5.0, 5.0) };
         assert_eq!(drop_at(&b, 1920.0, &d, (300.0, 200.0), palette), Target::Remove);
@@ -775,7 +777,7 @@ mod tests {
     fn rows_come_and_go() {
         let mut l = Layout::classic();
         l.set_rows(1);
-        assert_eq!((l.rows.len(), l.rows[0].len(), l.band_h(), l.row_span(0)), (1, 17, 42.0, (0.0, 40.0)));
+        assert_eq!((l.rows.len(), l.rows[0].len(), l.band_h(), l.row_span(0)), (1, 18, 42.0, (0.0, 40.0)));
         l.set_rows(2);
         assert_eq!((l.rows[1].len(), l.band_h(), l.row_span(1)), (0, 83.0, (42.0, 81.0)));
     }

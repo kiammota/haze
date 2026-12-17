@@ -201,8 +201,6 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
     let docked = s.docked();
     // spec: ui/flstheme.md §3 (BackMode, BackPicFilename); no watermark over a picture (`wallpaper`).
     if docked.is_none() && !crate::wallpaper::paint(ui, work) {
-        let wm = ui.t.watermark;
-        icons::logo(ui.c, work.cx(), work.cy() + 40.0, 170.0, wm);
         let version = format!("Haze v{}", crate::version::staged());
         let vc = ui.t.version_text;
         let vw = ui.c.text_width(crate::views::fnt(16.0), &version);

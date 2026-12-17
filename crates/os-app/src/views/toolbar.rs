@@ -200,32 +200,52 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
     // Empty toolbar areas drag the window (registered first, so controls win).
     ui.hit(Rect::new(0.0, 0.0, width, h), Action::DragWindow, "");
 
+    let hide_caption = super::hide_caption_controls(s) && !editing;
+    let pin_caption = !editing && !hide_caption && l.rows.first().is_some_and(|r| r.contains(&Panel::Caption));
+    let cap_w = if pin_caption { Panel::Caption.width() } else { 0.0 };
     let placed = crate::toolbar::place_filtered(
         l,
         width,
         editing,
-        super::hide_caption_controls(s) && !editing,
+        hide_caption,
     );
     for row in 0..rows {
+        let row_fit = if row == 0 && pin_caption {
+            fit.min((width - cap_w - if fit.is_finite() { MORE_W } else { 0.0 }).max(0.0))
+        } else {
+            fit
+        };
+        let mut row_full = false;
         for p in placed.iter().filter(|p| p.row == row) {
             let a = p.at();
-            let shows = if p.panel.repeats() { p.x + p.w <= fit } else { a.x(p.panel.first_end()) <= fit };
+            let is_pinned_caption = row == 0 && pin_caption && p.panel == Panel::Caption;
+            if row_full && !is_pinned_caption {
+                continue;
+            }
+            let shows = if is_pinned_caption {
+                true
+            } else if p.panel.repeats() {
+                p.x + p.w <= row_fit
+            } else {
+                a.x(p.panel.first_end()) <= row_fit
+            };
             if !shows {
-                break;
+                row_full = true;
+                continue;
             }
             // Group separators (2 px gaps measured in row 1 and row 2), each at the left edge of the panel it comes
             // with, shown with that panel; none at a row's start.
-            if seps && p.panel.separator() && p.idx > 0 {
+            if seps && p.panel.separator() && p.idx > 0 && !is_pinned_caption {
                 separator(ui, p.x, p.row, lemon);
             }
             let mark = ui.mark();
-            let all = panel(ui, &Ctx { s, f, a, fit, preview: false }, p.panel);
+            let all = panel(ui, &Ctx { s, f, a, fit: row_fit, preview: false }, p.panel);
             if editing {
                 ui.forget(mark);
                 item_frame(ui, l, p);
             }
-            if !all {
-                break;
+            if !all && !is_pinned_caption {
+                row_full = true;
             }
         }
     }
@@ -240,31 +260,14 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
         grips(ui, s);
     }
 
-    // Panels left out (spec: ui/ui-scaling.md §1 "Toolbars scaling"): the ▶ arrow at the band's right end, in the logo's
-    // place. Hovering it says why; a click does nothing.
+    // Panels left out (spec: ui/ui-scaling.md §1 "Toolbars scaling"): the ▶ arrow at the band's right end
+    // (left of the pinned window controls so they never overlap). Hovering it says why; a click does nothing.
     let mid = (h / 2.0).floor();
     if fit.is_finite() {
-        let r = Rect::new(width - MORE_W, 0.0, MORE_W, h);
+        let r = Rect::new((width - cap_w - MORE_W).max(0.0), 0.0, MORE_W, h);
         ui.hit(r, Action::Swallow, MORE_HINT);
         os_ui::kit::triangle(ui.c, r.cx(), mid, 5.0, os_ui::kit::Dir::Right, t.glyph);
-        return;
     }
-    if !l.logo {
-        return;
-    }
-    // Logo spot (spans the rows): the Haze mark, just right of the last panel (x 1487 in the classic layout). It
-    // keeps to the right edge until the window is too narrow, then the edge crops it (spec ui/main-window.md §12); the
-    // toolbar never moves.
-    let end = placed.iter().map(|p| p.x + p.w).fold(0.0, f32::max);
-    let lx = (width - 45.0).max(end + 47.0);
-    let r = Rect::new(lx - 35.0, 0.0, 78.0, h - 1.0);
-    if editing {
-        ui.hit(r, Action::Bar(BarHit::Logo), "Logo - drag onto the palette to take it off");
-        frame(ui, r.inset(2.0));
-    } else {
-        ui.hit(r, Action::MenuItem(menus::HELP_MENU, menus::HELP_ABOUT), "About Haze");
-    }
-    icons::logo(ui.c, lx, mid, 26.0 * h / 81.0, if lemon { t.toolbar_edge } else { t.toolbar_line });
 }
 
 /// A group separator at band x `x` of row `row`.
@@ -1060,7 +1063,6 @@ pub fn palette(s: &State, width: f32) -> PaletteLayout {
         .iter()
         .filter(|&&p| !linux_window_manager || p != Panel::Caption)
         .map(|&p| Tile::Panel(p))
-        .chain([Tile::Logo])
     {
         let w = tile_w(tile);
         if x > PAD && x + w > width - PAD {
@@ -1110,7 +1112,7 @@ pub fn paint_palette(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
                 panel(ui, &Ctx { s, f, a, fit: f32::INFINITY, preview: true }, pn);
                 ui.forget(mark);
             }
-            Tile::Logo => icons::logo(ui.c, r.cx(), r.cy(), 13.0, if super::lemon(ui) { t.toolbar_edge } else { t.toolbar_line }),
+            Tile::Logo => {}
         }
         ui.c.pop_clip();
         let label = Rect::new(r.x - GAP / 2.0, r.bottom() + 2.0, r.w + GAP, LABEL_H - 2.0);

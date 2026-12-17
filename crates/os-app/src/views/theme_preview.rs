@@ -30,9 +30,6 @@ fn layout(c: &mut Canvas, p: &Palette, r: Rect) {
     let bar = |c: &mut Canvas, x: f32, y: f32, w: f32, col: Color| c.fill_rect(Rect::new(x, y, w, 1.5), col);
     c.push_clip(r);
     c.fill_rect(r, p.workspace);
-    // Watermark: a soft disc in the workspace.
-    c.fill_circle(r.right() - 30.0, r.bottom() - 18.0, 11.0, p.watermark);
-
     // Menu bar with its items.
     let menu = Rect::new(r.x, r.y, r.w, 7.0);
     c.fill_rect(menu, p.menu_panel);

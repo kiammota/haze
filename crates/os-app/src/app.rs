@@ -23984,7 +23984,7 @@ mod tests {
         app.mouse_move(1300.0, 600.0);
         frame(&mut app, &mut c, None);
         let block = |c: &Canvas, x0: u32| (0..40).flat_map(|y| (0..192).map(move |x| (x, y))).map(|(x, y)| c.pixmap.pixel(x0 + x, y).unwrap()).collect::<Vec<_>>();
-        let home = block(&c, 383);
+        let home = block(&c, 315);
         let (play, tempo) = (hit_rect(&app, &Action::Play), hit_rect(&app, &Action::Tempo));
         let digits = app.state.tempo_digits.get();
         let mut l = Layout::classic();
@@ -23993,14 +23993,14 @@ mod tests {
         app.set_toolbar_layout(l);
         frame(&mut app, &mut c, None);
         assert!(block(&c, 4) == home, "the transport's pixels moved with it");
-        assert_eq!(hit_rect(&app, &Action::Play), Rect { x: play.x - 379.0, ..play });
-        assert_eq!(hit_rect(&app, &Action::Tempo), Rect { x: tempo.x - 379.0, ..tempo });
-        assert_eq!(app.state.tempo_digits.get(), digits.map(|d| d - 379.0));
-        // The hint panel went right by the transport's width: its repaints follow it.
+        assert_eq!(hit_rect(&app, &Action::Play), Rect { x: play.x - 311.0, ..play });
+        assert_eq!(hit_rect(&app, &Action::Tempo), Rect { x: tempo.x - 311.0, ..tempo });
+        assert_eq!(app.state.tempo_digits.get(), digits.map(|d| d - 311.0));
+        // The hint panel went right by the transport's width (from x 0, home x 68): its repaints follow it.
         let _ = app.take_damage();
         app.damage_band(HINT_RECT);
         let panel = views::band_rect(&app.state, HINT_RECT);
-        assert_eq!(panel, Rect { x: HINT_RECT.x + 196.0, ..HINT_RECT });
+        assert_eq!(panel, Rect { x: HINT_RECT.x + 128.0, ..HINT_RECT });
         let damage = app.take_damage().flatten().expect("rects");
         assert!(damage.iter().any(|r| r.contains(panel.x, panel.y) && r.contains(panel.right() - 1.0, panel.bottom() - 1.0)), "{damage:?}");
     }
@@ -24026,7 +24026,7 @@ mod tests {
         assert_eq!(app.top_hit(600.0, pal.y + 2.0).map(|h| h.action.clone()), Some(Action::Bar(BarHit::Palette)));
         // A panel's controls give way to the panel itself: no Play hit, the hint panel one thing to drag.
         assert!(!app.hits.iter().any(|h| h.action == Action::Play));
-        let hint = hit_rect(&app, &Action::Bar(BarHit::Item(0, 1)));
+        let hint = hit_rect(&app, &Action::Bar(BarHit::Item(0, 0)));
         assert_eq!(app.top_hit(hint.cx(), hint.cy()).map(|h| h.hint.to_string()).as_deref(), Some("Hint panel - drag to move it, onto the palette to take it off"));
         // Dragged onto the palette: off the toolbar, which keeps the layout in settings.txt.
         drag_to(&mut app, &mut c, (hint.cx(), hint.cy()), (600.0, pal.y + 40.0));
