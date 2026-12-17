@@ -26,7 +26,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub use files::{exports, has_extension, is_plugin, macho_cpus, module_file, pe_machine, standard_dirs, unsupported, CPU_ARM64, CPU_X86_64, ENTRY_POINTS, EXTENSION};
-pub use host::{set_waker, wake, Descriptor};
+pub use ::host::{set_waker, wake, Descriptor};
 
 use abi::{category, flags, op, Effect, Events, Main, MidiEvent, ParameterProperties, Rect, TimeInfo};
 use host::Shared;
@@ -45,7 +45,7 @@ const MAX_EVENTS: usize = 512;
 const SHELL_BUDGET: Duration = Duration::from_secs(15);
 
 fn debug() -> bool {
-    host::debug()
+    ::host::debug()
 }
 
 /// The id Haze knows a VST 2 plugin by: its unique id as 8 uppercase hex digits (`'4FTP'` = `34465450`).
@@ -79,21 +79,21 @@ fn version_text(vendor: i32, effect: i32) -> String {
 }
 
 /// Instrument, effect or neither, from the plugin's flags, category and outputs.
-fn kind_of(effect_flags: i32, cat: isize, outputs: i32) -> host::Kind {
+fn kind_of(effect_flags: i32, cat: isize, outputs: i32) -> ::host::Kind {
     if outputs <= 0 {
-        host::Kind::Other
+        ::host::Kind::Other
     } else if effect_flags & flags::INSTRUMENT != 0 || cat == category::INSTRUMENT {
-        host::Kind::Instrument
+        ::host::Kind::Instrument
     } else if matches!(cat, category::OFFLINE | category::CONTAINER) {
-        host::Kind::Other
+        ::host::Kind::Other
     } else {
-        host::Kind::Effect
+        ::host::Kind::Effect
     }
 }
 
 /// The feature words the plugin menus sort by: VST 3's "Instrument" / "Fx", and the category's menu word.
-fn features_of(kind: host::Kind, cat: isize) -> Vec<String> {
-    let mut f = vec![if kind == host::Kind::Instrument { "Instrument" } else { "Fx" }.to_string()];
+fn features_of(kind: ::host::Kind, cat: isize) -> Vec<String> {
+    let mut f = vec![if kind == ::host::Kind::Instrument { "Instrument" } else { "Fx" }.to_string()];
     let word = match cat {
         category::METERING => Some("Analyzer"),
         category::MASTERING => Some("Mastering"),
@@ -226,7 +226,7 @@ impl Instance {
         let vendor_version = self.dispatch(op::VENDOR_VERSION, 0, 0, std::ptr::null_mut(), 0.0) as i32;
         let kind = kind_of(self.flags(), cat, self.channels().1 as i32);
         Descriptor {
-            format: host::Format::Vst2,
+            format: ::host::Format::Vst2,
             id: id_text(self.unique_id()),
             name,
             vendor: self.text(op::VENDOR_NAME, 0),
@@ -281,7 +281,7 @@ impl Module {
             return Err(format!("{}: {why}", file.display()));
         }
         unsafe {
-            let lib = host::load_module(&file)?;
+            let lib = ::host::load_module(&file)?;
             let main = ["VSTPluginMain\0", "main_macho\0", "main\0"]
                 .iter()
                 .find_map(|n| lib.get::<Main>(n.as_bytes()).ok().map(|s| *s))
@@ -345,13 +345,13 @@ impl Module {
             let d = match made.filter(|i| i.unique_id() == id) {
                 Some(i) => i.describe(path, Some(name)),
                 None => Descriptor {
-                    format: host::Format::Vst2,
+                    format: ::host::Format::Vst2,
                     id: id_text(id),
                     name,
                     vendor: vendor.clone(),
                     version: String::new(),
-                    features: features_of(host::Kind::Effect, category::UNKNOWN),
-                    kind: host::Kind::Effect,
+                    features: features_of(::host::Kind::Effect, category::UNKNOWN),
+                    kind: ::host::Kind::Effect,
                     path: path.to_path_buf(),
                 },
             };
@@ -376,10 +376,10 @@ impl Drop for Module {
     fn drop(&mut self) {
         // Every instance holds an `Arc` of its module, so only the spare instance is left. A module whose code crashed
         // is left loaded, as the crash left it.
-        let guard = host::guard::module_of(self.code as *const c_void);
+        let guard = ::host::guard::module_of(self.code as *const c_void);
         if guard.crashed().is_none() {
             let spare = self.spare.get_mut().ok().and_then(Option::take);
-            let _ = host::guard::call(&guard, || drop(spare));
+            let _ = ::host::guard::call(&guard, || drop(spare));
         }
         if guard.crashed().is_some() {
             std::mem::forget(self.spare.get_mut().ok().and_then(Option::take));
@@ -388,7 +388,7 @@ impl Drop for Module {
     }
 }
 
-impl host::Library for Module {
+impl ::host::Library for Module {
     fn path(&self) -> &Path {
         &self.path
     }
@@ -397,11 +397,11 @@ impl host::Library for Module {
         &self.plugins
     }
 
-    fn create(self: Arc<Self>, id: &str) -> Result<host::SharedPlugin, String> {
-        let guard = host::guard::module_of(self.code as *const c_void);
+    fn create(self: Arc<Self>, id: &str) -> Result<::host::SharedPlugin, String> {
+        let guard = ::host::guard::module_of(self.code as *const c_void);
         let name = self.plugins.iter().find(|d| d.id.eq_ignore_ascii_case(id)).map_or(id, |d| d.name.as_str());
-        let plugin = host::guard::call(&guard, || Plugin::new(&self, id)).map_err(|c| host::guard::stopped_text(name, c))??;
-        Ok(host::share(plugin, guard))
+        let plugin = ::host::guard::call(&guard, || Plugin::new(&self, id)).map_err(|c| ::host::guard::stopped_text(name, c))??;
+        Ok(::host::share(plugin, guard))
     }
 }
 
@@ -494,7 +494,7 @@ pub struct Plugin {
     _module: Arc<Module>,
 }
 
-// SAFETY: the instance is used behind a mutex (`host::SharedPlugin`); main-thread calls come from the UI thread only.
+// SAFETY: the instance is used behind a mutex (`::host::SharedPlugin`); main-thread calls come from the UI thread only.
 unsafe impl Send for Plugin {}
 
 impl Plugin {
@@ -1007,7 +1007,7 @@ impl Plugin {
     }
 }
 
-impl host::Plugin for Plugin {
+impl ::host::Plugin for Plugin {
     fn desc(&self) -> &Descriptor {
         &self.desc
     }
@@ -1066,7 +1066,7 @@ impl host::Plugin for Plugin {
 
     /// VST 2 parameters are numbered and already normalized; their id is their index. Ranges, steps and groups come
     /// from the plugin's parameter properties where it gives them.
-    fn param_info(&self, index: usize) -> Option<host::ParamInfo> {
+    fn param_info(&self, index: usize) -> Option<::host::ParamInfo> {
         let i = u32::try_from(index).ok().filter(|&i| i < self.inst.num_params())?;
         let mut name = self.inst.text(op::PARAM_NAME, i as i32);
         if name.is_empty() {
@@ -1083,7 +1083,7 @@ impl host::Plugin for Plugin {
         } else {
             0
         };
-        Some(host::ParamInfo {
+        Some(::host::ParamInfo {
             id: i,
             name,
             unit: self.inst.text(op::PARAM_LABEL, i as i32),
@@ -1120,15 +1120,15 @@ impl host::Plugin for Plugin {
             return false;
         }
         self.inst.set(id, value.clamp(0.0, 1.0) as f32);
-        host::wake();
+        ::host::wake();
         true
     }
 
-    fn take_param_events(&mut self) -> Vec<host::ParamEvent> {
+    fn take_param_events(&mut self) -> Vec<::host::ParamEvent> {
         self.inst.shared.events.lock().map(|mut v| std::mem::take(&mut *v)).unwrap_or_default()
     }
 
-    fn attention(&self) -> Option<Arc<host::Attention>> {
+    fn attention(&self) -> Option<Arc<::host::Attention>> {
         Some(self.inst.shared.attention.clone())
     }
 }
@@ -1230,7 +1230,7 @@ impl engine::Instrument for Plugin {
             // Activation is a UI-thread call: ask for it and stay silent until then.
             self.wanted_rate.store(rate, Ordering::Release);
             self.inst.shared.attention.raise();
-            host::wake();
+            ::host::wake();
             return;
         }
         self.render(rate, left, right, false, extra);
@@ -1244,7 +1244,7 @@ impl engine::HostedEffect for Plugin {
         if self.rate != rate {
             self.wanted_rate.store(rate, Ordering::Release);
             self.inst.shared.attention.raise();
-            host::wake();
+            ::host::wake();
             return;
         }
         self.render(rate, left, right, true, &mut []);

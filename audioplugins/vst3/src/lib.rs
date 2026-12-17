@@ -21,7 +21,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
-pub use host::{set_waker, wake, Descriptor};
+pub use ::host::{set_waker, wake, Descriptor};
 
 use host::{from_utf16, null_shared, null_static, Com, EventList, Frame, Handler, HostApp, ParamChanges, Shared, Stream};
 use vst3_sys::base::{kResultOk, kResultTrue, IPluginBase, IPluginFactory, IPluginFactory2, IPluginFactory3, PClassInfo, PClassInfo2, PClassInfoW, PFactoryInfo};
@@ -73,7 +73,7 @@ const IS_HIDDEN: i32 = 16;
 const IS_BYPASS: i32 = 0x10000;
 
 fn debug() -> bool {
-    host::debug()
+    ::host::debug()
 }
 
 /// The standard VST 3 folders (per user, then system) of the platform (spec §2).
@@ -163,7 +163,7 @@ pub fn module_file(path: &Path) -> PathBuf {
         return path.to_path_buf();
     }
     #[cfg(target_os = "macos")]
-    return host::bundle::module_file(path);
+    return ::host::bundle::module_file(path);
     #[cfg(not(target_os = "macos"))]
     {
         let dir = path.join("Contents").join(BUNDLE_ARCH);
@@ -196,13 +196,13 @@ fn c_arr(a: &[c_char]) -> String {
 }
 
 /// Instrument / effect from a class's subcategories (spec §3).
-fn kind_of(features: &[String]) -> host::Kind {
+fn kind_of(features: &[String]) -> ::host::Kind {
     if features.iter().any(|f| f.starts_with("Instrument")) {
-        host::Kind::Instrument
+        ::host::Kind::Instrument
     } else if features.iter().any(|f| f.starts_with("Fx")) {
-        host::Kind::Effect
+        ::host::Kind::Effect
     } else {
-        host::Kind::Other
+        ::host::Kind::Other
     }
 }
 
@@ -243,7 +243,7 @@ impl Module {
     pub fn load(path: &Path) -> Result<Arc<Module>, String> {
         let file = module_file(path);
         unsafe {
-            let lib = host::load_module(&file)?;
+            let lib = ::host::load_module(&file)?;
             let lib = module_entry(lib, path).map_err(|e| format!("{}: {e}", file.display()))?;
             let get = lib
                 .get::<unsafe extern "system" fn() -> *mut c_void>(b"GetPluginFactory\0")
@@ -301,7 +301,7 @@ impl Module {
                 }
                 let features: Vec<String> = subcats.split('|').filter(|s| !s.is_empty()).map(str::to_owned).collect();
                 m.plugins.push(Descriptor {
-                    format: host::Format::Vst3,
+                    format: ::host::Format::Vst3,
                     id: fuid_string(&ci.cid),
                     name,
                     vendor,
@@ -344,10 +344,10 @@ impl Drop for Module {
     fn drop(&mut self) {
         // Every instance holds an `Arc` of its module, so all objects are gone: release the factory, then let the
         // module clean up before it is unloaded. A module whose code crashed is left loaded, as the crash left it.
-        let guard = host::guard::module_of(self.code as *const c_void);
+        let guard = ::host::guard::module_of(self.code as *const c_void);
         if guard.crashed().is_none() {
             let (factory, lib) = (&mut self.factory, &self.lib);
-            let _ = host::guard::call(&guard, || {
+            let _ = ::host::guard::call(&guard, || {
                 *factory = None;
                 if let Some(lib) = lib {
                     unsafe { module_exit(lib) };
@@ -395,7 +395,7 @@ unsafe fn module_entry(lib: libloading::Library, _path: &Path) -> Result<libload
 unsafe fn module_entry(lib: libloading::Library, path: &Path) -> Result<libloading::Library, String> {
     unsafe {
         if let Ok(entry) = lib.get::<unsafe extern "C" fn(*mut c_void) -> bool>(b"bundleEntry\0") {
-            let bundle = host::bundle::Bundle::open(path).ok_or("not a bundle")?;
+            let bundle = ::host::bundle::Bundle::open(path).ok_or("not a bundle")?;
             if !entry(bundle.as_ptr()) {
                 return Err("bundleEntry failed".into());
             }
@@ -422,7 +422,7 @@ unsafe fn module_exit(lib: &libloading::Library) {
     }
 }
 
-impl host::Library for Module {
+impl ::host::Library for Module {
     fn path(&self) -> &Path {
         &self.path
     }
@@ -431,11 +431,11 @@ impl host::Library for Module {
         &self.plugins
     }
 
-    fn create(self: Arc<Self>, id: &str) -> Result<host::SharedPlugin, String> {
-        let guard = host::guard::module_of(self.code as *const c_void);
+    fn create(self: Arc<Self>, id: &str) -> Result<::host::SharedPlugin, String> {
+        let guard = ::host::guard::module_of(self.code as *const c_void);
         let name = self.plugins.iter().find(|d| d.id.eq_ignore_ascii_case(id)).map_or(id, |d| d.name.as_str());
-        let plugin = host::guard::call(&guard, || Plugin::with_guard(&self, id, guard.clone())).map_err(|c| host::guard::stopped_text(name, c))??;
-        Ok(host::share(plugin, guard))
+        let plugin = ::host::guard::call(&guard, || Plugin::with_guard(&self, id, guard.clone())).map_err(|c| ::host::guard::stopped_text(name, c))??;
+        Ok(::host::share(plugin, guard))
     }
 }
 
@@ -483,7 +483,7 @@ pub struct Plugin {
     /// from them.
     events_out: Com<EventList>,
     capture: bool,
-    notes_out: Vec<host::NoteOut>,
+    notes_out: Vec<::host::NoteOut>,
     /// It has an event output bus (`host::Plugin::puts_out_notes`).
     note_outputs: bool,
     params_in: Com<ParamChanges>,
@@ -550,18 +550,18 @@ pub struct Plugin {
     _module: Arc<Module>,
 }
 
-// SAFETY: the instance is used behind a mutex (`host::SharedPlugin`); main-thread calls come from the UI thread only.
+// SAFETY: the instance is used behind a mutex (`::host::SharedPlugin`); main-thread calls come from the UI thread only.
 unsafe impl Send for Plugin {}
 
 impl Plugin {
     /// Creates and initialises class `id` of `module` (spec §4.1-4.4); buses are set up, not active yet.
     pub fn new(module: &Arc<Module>, id: &str) -> Result<Plugin, String> {
-        Self::with_guard(module, id, host::guard::module_of(module.code as *const c_void))
+        Self::with_guard(module, id, ::host::guard::module_of(module.code as *const c_void))
     }
 
     /// [`Plugin::new`] for an instance called under `guard` ([`Module::create`]): its editor's run loop callbacks run
     /// under the same guard (Linux).
-    fn with_guard(module: &Arc<Module>, id: &str, guard: Arc<host::guard::Module>) -> Result<Plugin, String> {
+    fn with_guard(module: &Arc<Module>, id: &str, guard: Arc<::host::guard::Module>) -> Result<Plugin, String> {
         let i = module.plugins.iter().position(|d| d.id.eq_ignore_ascii_case(id)).ok_or_else(|| format!("no plug-in {id} in {}", module.path.display()))?;
         let desc = module.plugins[i].clone();
         let cid = module.classes[i];
@@ -1406,7 +1406,7 @@ impl NoteIds {
 const MAX_NOTES_OUT: usize = 4096;
 
 /// The notes among a processor's output events: note ons (a velocity of 0 is a note off) and offs.
-fn notes_of(events: &[Event]) -> impl Iterator<Item = host::NoteOut> + '_ {
+fn notes_of(events: &[Event]) -> impl Iterator<Item = ::host::NoteOut> + '_ {
     events.iter().filter_map(|e| {
         let offset = e.sample_offset.max(0) as u32;
         // SAFETY: the union member read is the one the event's type names.
@@ -1421,11 +1421,11 @@ fn notes_of(events: &[Event]) -> impl Iterator<Item = host::NoteOut> + '_ {
             }
             _ => return None,
         };
-        Some(host::NoteOut { offset, key: key.clamp(0, 127) as u8, channel: channel.clamp(0, 15) as u8, velocity, on })
+        Some(::host::NoteOut { offset, key: key.clamp(0, 127) as u8, channel: channel.clamp(0, 15) as u8, velocity, on })
     })
 }
 
-impl host::Plugin for Plugin {
+impl ::host::Plugin for Plugin {
     fn desc(&self) -> &Descriptor {
         &self.desc
     }
@@ -1436,7 +1436,7 @@ impl host::Plugin for Plugin {
         self.events_out.get().take();
     }
 
-    fn take_notes_out(&mut self) -> Vec<host::NoteOut> {
+    fn take_notes_out(&mut self) -> Vec<::host::NoteOut> {
         std::mem::take(&mut self.notes_out)
     }
 
@@ -1496,7 +1496,7 @@ impl host::Plugin for Plugin {
         self.controller.as_ref().map_or(0, |c| unsafe { c.get_parameter_count() }.max(0) as usize)
     }
 
-    fn param_info(&self, index: usize) -> Option<host::ParamInfo> {
+    fn param_info(&self, index: usize) -> Option<::host::ParamInfo> {
         let c = self.controller.as_ref()?;
         unsafe {
             let mut info: ParameterInfo = std::mem::zeroed();
@@ -1504,7 +1504,7 @@ impl host::Plugin for Plugin {
                 return None;
             }
             let f = info.flags;
-            Some(host::ParamInfo {
+            Some(::host::ParamInfo {
                 id: info.id,
                 name: from_utf16(&info.title),
                 unit: from_utf16(&info.units),
@@ -1542,11 +1542,11 @@ impl host::Plugin for Plugin {
         unsafe { c.set_param_normalized(id, v) };
         // The processor hears it in its next block (spec §7).
         self.shared.push_value(id, v);
-        host::wake();
+        ::host::wake();
         true
     }
 
-    fn take_param_events(&mut self) -> Vec<host::ParamEvent> {
+    fn take_param_events(&mut self) -> Vec<::host::ParamEvent> {
         self.shared.events.lock().map(|mut v| std::mem::take(&mut *v)).unwrap_or_default()
     }
 
@@ -1556,7 +1556,7 @@ impl host::Plugin for Plugin {
     }
 
     /// The menu the plug-in asked the host to pop up (spec §9), at its view point in pixels.
-    fn take_menu(&mut self) -> Option<host::Menu> {
+    fn take_menu(&mut self) -> Option<::host::Menu> {
         context_menu::take(&self.shared, self.editor_scale)
     }
 
@@ -1564,7 +1564,7 @@ impl host::Plugin for Plugin {
         context_menu::done(&self.shared, id, pick);
     }
 
-    fn attention(&self) -> Option<Arc<host::Attention>> {
+    fn attention(&self) -> Option<Arc<::host::Attention>> {
         Some(self.shared.attention.clone())
     }
 }
@@ -1708,7 +1708,7 @@ impl Plugin {
             // Activation is a UI-thread call: ask for it and stay silent until then.
             self.wanted_rate.store(rate, Ordering::Release);
             self.shared.attention.raise();
-            host::wake();
+            ::host::wake();
             return;
         }
         self.start_processing();
@@ -1780,7 +1780,7 @@ impl Plugin {
         if self.rate != rate {
             self.wanted_rate.store(rate, Ordering::Release);
             self.shared.attention.raise();
-            host::wake();
+            ::host::wake();
             return;
         }
         self.start_processing();

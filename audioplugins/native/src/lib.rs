@@ -578,8 +578,8 @@ pub const DEFAULT_BLOCK: usize = adapter::MAX_BLOCK;
 
 /// Loads one plugin DLL and wraps it as a shared, activated `host::Plugin`. `is_generator`
 /// selects the descriptor kind (instrument vs insert effect).
-pub fn load_plugin(dll: &Path, fl_dir: &Path, rate: u32, is_generator: bool) -> Result<host::SharedPlugin, NativeError> {
-    use host::{Descriptor, Format, Kind, Plugin as _};
+pub fn load_plugin(dll: &Path, fl_dir: &Path, rate: u32, is_generator: bool) -> Result<::host::SharedPlugin, NativeError> {
+    use ::host::{Descriptor, Format, Kind, Plugin as _};
     let plugin = Plugin::load(dll, fl_dir, rate, DEFAULT_BLOCK)?;
     let name = dll.parent().and_then(|p| p.file_name()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let desc = Descriptor {
@@ -651,7 +651,7 @@ mod tests {
     #[test]
     #[cfg(windows)]
     fn effect_hosts_through_os_host_library() {
-        use host::Library as _;
+        use ::host::Library as _;
         let Some(fl) = fl() else { return };
         let Some(dll) = find_plugin(&fl, "Fruity Balance") else { return };
         let lib = NativeLibrary::load(&dll).expect("build library");
@@ -739,21 +739,21 @@ mod tests {
     fn native_generator_follows_the_channel_voicing() {
         use dsp::articulator::{knob_ticks, Record};
         use engine::instrument::{ChannelVoicing, Instrument};
-        use host::Plugin as _;
+        use ::host::Plugin as _;
         let Some(fl) = fl() else { return };
         let Some(dll) = find_plugin(&fl, "3x Osc") else { return };
         let rate = 48_000u32;
         let plugin = Plugin::load(&dll, &fl, rate, DEFAULT_BLOCK).expect("load 3x Osc");
         let voice_render = plugin.info.uses_voice_render();
         println!("3x Osc flags {:#x}: UseSampler {voice_render}", plugin.info.flags);
-        let desc = host::Descriptor {
-            format: host::Format::Native,
+        let desc = ::host::Descriptor {
+            format: ::host::Format::Native,
             id: "3x Osc".into(),
             name: "3x Osc".into(),
             vendor: String::new(),
             version: String::new(),
             features: Vec::new(),
-            kind: host::Kind::Instrument,
+            kind: ::host::Kind::Instrument,
             path: dll.clone(),
         };
         let mut p = adapter::NativePlugin::new(plugin, desc);
