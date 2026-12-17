@@ -9,7 +9,7 @@
 //! - [`glide`]: the per-block gain glide.
 //! - [`mixer`]: a mixer track's fader matrix and its three-band equaliser.
 //! - [`resample`]: the sampler's windowed-sinc resampler (table or exact weights).
-//! - [`stretch`]: time stretching and pitch shifting (Signalsmith Stretch).
+//! - [`stretch`]: portable WSOLA time stretching and pitch shifting, with optional native Signalsmith support.
 //! - [`articulator`]: a channel's envelopes and LFOs, stepped once per tick for every voice.
 //! - [`channel_filter`]: the channel filter a voice runs through.
 //! - [`tone`]: the spectral make-up of a sound's stretches, for colourful waveforms.

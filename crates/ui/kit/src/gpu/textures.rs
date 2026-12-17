@@ -1,4 +1,4 @@
-//! Texture cache, bind-group management, and VRAM usage accounting.
+//! UI texture cache, bind groups, and VRAM usage accounting.
 
 use std::collections::HashMap;
 

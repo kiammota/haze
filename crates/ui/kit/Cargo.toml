@@ -1,6 +1,6 @@
 [package]
 name = "ui"
-description = "Haze painting primitives: shapes and text on a CPU canvas"
+description = "Haze UI drawing primitives and CPU/GPU renderers"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,6 +12,10 @@ doctest = false
 theme = { path = "../theme" }
 tiny-skia = "0.11"
 fontdue = "0.9"
+wgpu = "25"
+bytemuck = { version = "1", features = ["derive"] }
+pollster = "0.4"
+winit = { version = "0.30", default-features = false, features = ["rwh_06", "wayland", "wayland-dlopen", "x11"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi"] }

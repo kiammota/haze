@@ -2,7 +2,6 @@
 //! incremental damage tracking, presentation, resource reuse, CPU/GPU work dispatch,
 //! and lightweight frame telemetry for Haze.
 
-pub mod gpu;
 pub mod damage;
 pub mod metrics;
 pub mod presentation;
@@ -16,20 +15,6 @@ pub use metrics::{FrameMetrics, MetricsSnapshot};
 pub use presentation::{BackendKind, PresentationController};
 pub use resources::{ResourceManager, WorkDispatcher, WorkKind, WorkTarget};
 pub use scheduler::{AnimationScheduler, FrameDecision, FrameScheduler};
-
-/// Active rendering path selected by the Haze graphics backend.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RendererKind {
-    /// Hardware-accelerated `wgpu` rendering engine (`--features gpu`).
-    Gpu,
-    /// CPU rasterization via `tiny-skia` presented through `softbuffer`.
-    CpuSoftbuffer,
-}
-
-/// Returns the compiled-in default renderer kind.
-pub const fn compiled_renderer() -> RendererKind {
-    RendererKind::Gpu
-}
 
 /// Unified graphics backend owned by the Haze shell.
 pub struct GraphicsBackend {

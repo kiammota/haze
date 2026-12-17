@@ -1,4 +1,4 @@
-//! GPU adapter discovery, backend prioritization, and device initialization.
+//! UI GPU adapter discovery, backend prioritization, and device initialization.
 
 use winit::window::Window;
 
@@ -14,7 +14,7 @@ pub struct AdapterDiagnostics {
     pub driver_info: String,
 }
 
-/// Core `wgpu` runtime objects owned by Haze.
+/// Core `wgpu` runtime objects owned by the UI renderer.
 pub struct GpuContext {
     pub instance: wgpu::Instance,
     pub adapter: wgpu::Adapter,
@@ -139,7 +139,7 @@ impl GpuContext {
 
             let info = adapter.get_info();
             let device_desc = wgpu::DeviceDescriptor {
-                label: Some("haze-gpu-device"),
+                label: Some("haze-ui-gpu-device"),
                 required_features: wgpu::Features::empty(),
                 required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
                 ..Default::default()

@@ -970,7 +970,7 @@ fn name_wave(ui: &mut Ui, r: Rect, w: &crate::playlist::Wave, c: Color) {
     for j in 0..cols {
         let a = j * w.peaks.len() / cols;
         let b = ((j + 1) * w.peaks.len() / cols).max(a + 1).min(w.peaks.len());
-        let (lo, hi) = w.peaks[a..b].iter().fold((f32::MAX, f32::MIN), |(lo, hi), &(x, y)| (lo.min(x), hi.max(y)));
+        let (lo, hi) = w.range(a, b).expect("a waveform column has at least one peak");
         let (top, bottom) = (mid - hi.clamp(-1.0, 1.0) * amp, mid - lo.clamp(-1.0, 1.0) * amp);
         ui.c.fill_rect(Rect::span(r.x + j as f32, r.x + j as f32 + 1.0, top.min(mid - 0.5), bottom.max(mid + 0.5)), c);
     }

@@ -949,7 +949,7 @@ impl Samples {
                     (lo, hi)
                 })
                 .collect();
-            Rc::new(Wave { rate: s.rate, frames: s.frames(), per, peaks })
+            Rc::new(Wave::new(s.rate, s.frames(), per, peaks))
         });
         self.waves.borrow_mut().insert(path.to_string(), w.clone());
         w
@@ -992,11 +992,87 @@ pub struct Wave {
     pub frames: usize,
     pub per: usize,
     pub peaks: Vec<(f32, f32)>,
+    range_levels: Vec<Vec<(f32, f32)>>,
 }
 
 impl Wave {
+    pub fn new(rate: u32, frames: usize, per: usize, peaks: Vec<(f32, f32)>) -> Self {
+        let mut range_levels = Vec::new();
+        let mut level: Vec<_> = peaks
+            .chunks(2)
+            .map(|pair| pair.iter().fold((f32::MAX, f32::MIN), |(lo, hi), &(a, b)| (lo.min(a), hi.max(b))))
+            .collect();
+        while !level.is_empty() {
+            let next: Vec<_> = level
+                .chunks(2)
+                .map(|pair| pair.iter().fold((f32::MAX, f32::MIN), |(lo, hi), &(a, b)| (lo.min(a), hi.max(b))))
+                .collect();
+            range_levels.push(level);
+            level = next;
+        }
+        Self { rate, frames, per, peaks, range_levels }
+    }
+
     pub fn secs(&self) -> f64 {
         self.frames as f64 / f64::from(self.rate.max(1))
+    }
+
+    /// Exact minimum and maximum across peak indices `[start, end)`, using the prebuilt range pyramid for long spans.
+    pub fn range(&self, start: usize, end: usize) -> Option<(f32, f32)> {
+        let end = end.min(self.peaks.len());
+        if start >= end {
+            return None;
+        }
+        if end - start <= 8 {
+            return Some(
+                self.peaks[start..end].iter().fold((f32::MAX, f32::MIN), |(lo, hi), &(a, b)| (lo.min(a), hi.max(b))),
+            );
+        }
+
+        let mut lo = f32::MAX;
+        let mut hi = f32::MIN;
+        let mut at = start;
+        while at < end {
+            let remaining = end - at;
+            let largest = (usize::BITS - 1 - remaining.leading_zeros()) as usize;
+            let aligned = if at == 0 { usize::BITS as usize } else { at.trailing_zeros() as usize };
+            let level = largest.min(aligned).min(self.range_levels.len());
+            let (a, b) = if level == 0 { self.peaks[at] } else { self.range_levels[level - 1][at >> level] };
+            lo = lo.min(a);
+            hi = hi.max(b);
+            at += 1usize << level;
+        }
+        Some((lo, hi))
+    }
+}
+
+#[cfg(test)]
+mod wave_range_tests {
+    use super::Wave;
+
+    #[test]
+    fn range_pyramid_matches_exact_ranges_including_unaligned_edges() {
+        let peaks: Vec<_> = (0..259)
+            .map(|i| {
+                let a = ((i * 37 % 101) as f32 - 50.0) / 50.0;
+                let b = ((i * 19 % 97) as f32 - 48.0) / 48.0;
+                (a.min(b), a.max(b))
+            })
+            .collect();
+        let wave = Wave::new(44100, peaks.len() * 64, 64, peaks.clone());
+        for start in 0..=peaks.len() {
+            for end in start..=peaks.len() {
+                let expected = if start == end {
+                    None
+                } else {
+                    Some(
+                        peaks[start..end].iter().fold((f32::MAX, f32::MIN), |(lo, hi), &(a, b)| (lo.min(a), hi.max(b))),
+                    )
+                };
+                assert_eq!(wave.range(start, end), expected, "{start}..{end}");
+            }
+        }
+        assert_eq!(wave.range(250, usize::MAX), wave.range(250, peaks.len()));
     }
 }
 

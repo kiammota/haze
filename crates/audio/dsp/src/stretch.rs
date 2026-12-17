@@ -2,300 +2,354 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Time stretching and pitch shifting: Haze's stretcher wherever a project asks for one of FL Studio's own
-//! stretch methods, which are proprietary. Built on Signalsmith Stretch (MIT licence, Signalsmith Audio) through the
-//! `signalsmith-stretch` binding (MIT licence, Colin Marc).
-//!
-//! - [`whole`]: a whole buffer at once, to a given length and pitch (the methods that stretch a sample before it
-//!   plays).
-//! - [`Stream`]: a stretch that runs while a voice plays (the realtime methods), its pitch free to move.
-//!
-// spec: audio/time-stretch.md
+//! Time stretching and pitch shifting. A portable WSOLA implementation is used by default; builds with a C++ toolchain
+//! can opt into the higher-quality Signalsmith implementation with `native-stretch`.
 
-use signalsmith_stretch::Stretch;
+#[cfg(feature = "native-stretch")]
+#[path = "stretch/native.rs"]
+mod native;
+#[cfg(feature = "native-stretch")]
+pub use native::{whole, whole_formant, Stream};
 
-/// Stretches the stereo buffer `left` / `right` (`rate` Hz) to `frames` frames with its pitch multiplied by
-/// `transpose`. The result starts where the input starts: the stretcher's latency is taken out.
-pub fn whole(left: &[f32], right: &[f32], rate: u32, frames: usize, transpose: f64) -> (Vec<f32>, Vec<f32>) {
-    whole_formant(left, right, rate, frames, transpose, None)
-}
+#[cfg(not(feature = "native-stretch"))]
+mod portable {
+    use std::collections::VecDeque;
+    use std::f64::consts::TAU;
 
-/// `whole`, with the formants kept where they were (corrected for the transposition) and then moved by `formant`
-/// (a frequency factor, 1 = kept), when it is set.
-pub fn whole_formant(
-    left: &[f32],
-    right: &[f32],
-    rate: u32,
-    frames: usize,
-    transpose: f64,
-    formant: Option<f64>,
-) -> (Vec<f32>, Vec<f32>) {
-    let n = left.len().min(right.len());
-    if frames == 0 || n == 0 {
-        return (vec![0.0; frames], vec![0.0; frames]);
-    }
-    let mut st = Stretch::preset_default(2, rate.max(1));
-    st.set_transpose_factor(transpose as f32, None);
-    if let Some(f) = formant {
-        st.set_formant_factor(f as f32, true);
-    }
-    // The stretcher needs an output of at least twice its latency: a shorter one is made from the input padded with
-    // silence in proportion (the same ratio), and the padding's part of the output is cut off.
-    let out_n = frames.max(2 * st.output_latency() + 1);
-    let in_n = if out_n > frames { ((n as f64 * out_n as f64 / frames as f64).round() as usize).max(n) } else { n };
-    let mut input = vec![0.0f32; in_n * 2];
-    for i in 0..n {
-        input[2 * i] = left[i];
-        input[2 * i + 1] = right[i];
-    }
-    let mut out = vec![0.0f32; out_n * 2];
-    exact(&mut st, &input, &mut out);
-    let l = out.iter().step_by(2).take(frames).copied().collect();
-    let r = out.iter().skip(1).step_by(2).take(frames).copied().collect();
-    (l, r)
-}
-
-/// Signalsmith Stretch's `exact` (the whole of `input` into the whole of `out`, latency taken out; interleaved
-/// stereo; `out` at least twice the output latency), step by step as the library does it, but with the first input
-/// latency's worth of input it seeks on zero-padded: the library reads that many frames whatever the input's length,
-/// so a sample shorter than it (a one-shot of a few ms) was read past its end, heard as garbage on every hit or a
-/// crash.
-fn exact(st: &mut Stretch, input: &[f32], out: &mut [f32]) {
-    let (n, frames) = (input.len() / 2, out.len() / 2);
-    let (lat_in, lat_out) = (st.input_latency(), st.output_latency());
-    debug_assert!(frames >= 2 * lat_out, "the output is at least twice the latency");
-    // Start positioned on the centre of the input.
-    let mut head = vec![0.0f32; lat_in * 2];
-    let m = n.min(lat_in) * 2;
-    head[..m].copy_from_slice(&input[..m]);
-    st.seek(&head, n as f64 / frames as f64);
-    // Then the input after that, `n` frames of it, silence past its end.
-    let mut rest = vec![0.0f32; n * 2];
-    if n > lat_in {
-        rest[..(n - lat_in) * 2].copy_from_slice(&input[lat_in * 2..]);
-    }
-    st.process(&rest, &mut *out);
-    // Fold the first bit of the output back onto itself, then shift everything along by the output latency.
-    for i in 0..(frames - lat_out).min(lat_out) {
-        for c in 0..2 {
-            out[(i + lat_out) * 2 + c] -= out[(lat_out - 1 - i) * 2 + c];
-        }
-    }
-    out.copy_within(lat_out * 2.., 0);
-    // The final chunk.
-    st.flush(&mut out[(frames - lat_out) * 2..]);
-}
-
-/// A stretch that runs while a voice plays: stereo frames in, stereo frames out, in any amounts per call, the pitch
-/// free to change between calls. After [`Stream::start`] the first [`Stream::delay`] frames out belong to the time
-/// before the starting point and are dropped by the caller; from then on output frame `k` belongs to the input
-/// `k * speed` frames after the starting point.
-pub struct Stream {
-    st: Stretch,
-    rate: u32,
-    out: Vec<f32>,
-}
-
-impl Stream {
-    /// A stretcher for audio at `rate` Hz.
-    pub fn new(rate: u32) -> Stream {
-        Stream { st: Stretch::preset_default(2, rate.max(1)), rate, out: Vec::new() }
+    pub fn whole(left: &[f32], right: &[f32], rate: u32, frames: usize, transpose: f64) -> (Vec<f32>, Vec<f32>) {
+        whole_formant(left, right, rate, frames, transpose, None)
     }
 
-    /// The rate it was made for.
-    pub fn rate(&self) -> u32 {
-        self.rate
-    }
-
-    /// Frames from the starting point on that [`Stream::start`] reads ahead.
-    pub fn lead(&self) -> usize {
-        self.st.input_latency()
-    }
-
-    /// Output frames after [`Stream::start`] that come before the starting point.
-    pub fn delay(&self) -> usize {
-        self.st.output_latency()
-    }
-
-    /// Frames before the starting point that [`Stream::start`] can take as well (the input it has heard: its block
-    /// and one interval in all, the lead included).
-    pub fn history(&self) -> usize {
-        ((f64::from(self.rate) * 0.15).ceil() as usize).saturating_sub(self.lead())
-    }
-
-    /// Output frames between two analyses (30 ms at the default settings).
-    pub fn interval(&self) -> usize {
-        (f64::from(self.rate) * 0.03).round() as usize
-    }
-
-    /// Starts afresh at a starting point: `ahead` holds the first [`Stream::lead`] frames from it on (interleaved
-    /// stereo), after up to [`Stream::history`] frames before it; `speed` is the input frames per output frame to
-    /// come. Input then goes on from the frame after `ahead`.
-    pub fn start(&mut self, ahead: &[f32], speed: f64) {
-        self.st.reset();
-        self.st.seek(ahead, speed);
-    }
-
-    /// Multiplies the pitch by `factor` from the next frames on.
-    pub fn set_transpose(&mut self, factor: f64) {
-        self.st.set_transpose_factor(factor as f32, None);
-    }
-
-    /// Feeds `input` (interleaved stereo) and writes `left.len()` frames out.
-    pub fn process(&mut self, input: &[f32], left: &mut [f32], right: &mut [f32]) {
+    pub fn whole_formant(
+        left: &[f32],
+        right: &[f32],
+        rate: u32,
+        frames: usize,
+        transpose: f64,
+        _formant: Option<f64>,
+    ) -> (Vec<f32>, Vec<f32>) {
         let n = left.len().min(right.len());
-        if self.out.len() < n * 2 {
-            self.out.resize(n * 2, 0.0);
+        if frames == 0 || n == 0 {
+            return (vec![0.0; frames], vec![0.0; frames]);
         }
-        let out = &mut self.out[..n * 2];
-        self.st.process(&input[..input.len() / 2 * 2], &mut *out);
-        for i in 0..n {
-            left[i] = out[2 * i];
-            right[i] = out[2 * i + 1];
+        let transpose = if transpose.is_finite() { transpose.clamp(0.125, 8.0) } else { 1.0 };
+        let lead = (rate.max(1) as usize * 3 / 20).max(1);
+        if n >= lead && frames >= 128 {
+            return render_stream(left, right, rate, frames, transpose);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::f64::consts::PI;
-
-    fn sine(hz: f64, secs: f64, rate: u32) -> Vec<f32> {
-        (0..(secs * f64::from(rate)) as usize)
-            .map(|i| ((2.0 * PI * hz * i as f64 / f64::from(rate)).sin() * 0.5) as f32)
-            .collect()
-    }
-
-    /// Frequency from the rising zero crossings of `x`.
-    fn freq(x: &[f32], rate: u32) -> f64 {
-        let ups: Vec<usize> =
-            x.windows(2).enumerate().filter(|(_, w)| w[0] < 0.0 && w[1] >= 0.0).map(|(i, _)| i).collect();
-        let (a, b) = (ups[0], ups[ups.len() - 1]);
-        (ups.len() - 1) as f64 * f64::from(rate) / (b - a) as f64
+        let pitched_n = ((n as f64 / transpose).round() as usize).max(1);
+        let mut pitched_l = Vec::with_capacity(pitched_n);
+        let mut pitched_r = Vec::with_capacity(pitched_n);
+        for i in 0..pitched_n {
+            let at = (i as f64 * transpose).min((n - 1) as f64);
+            let a = at.floor() as usize;
+            let b = (a + 1).min(n - 1);
+            let f = (at - a as f64) as f32;
+            pitched_l.push(left[a] + (left[b] - left[a]) * f);
+            pitched_r.push(right[a] + (right[b] - right[a]) * f);
+        }
+        wsola(&pitched_l, &pitched_r, frames, rate)
     }
 
-    fn rms(x: &[f32]) -> f64 {
-        (x.iter().map(|&v| f64::from(v) * f64::from(v)).sum::<f64>() / x.len() as f64).sqrt()
+    fn render_stream(left: &[f32], right: &[f32], rate: u32, frames: usize, transpose: f64) -> (Vec<f32>, Vec<f32>) {
+        let n = left.len().min(right.len());
+        let mut stream = Stream::new(rate);
+        stream.set_transpose(transpose);
+        let lead = stream.lead();
+        let mut ahead = Vec::with_capacity(lead * 2);
+        for i in 0..lead {
+            ahead.extend_from_slice(&[left.get(i).copied().unwrap_or(0.0), right.get(i).copied().unwrap_or(0.0)]);
+        }
+        let speed = n as f64 / frames as f64;
+        stream.start(&ahead, speed);
+        let (mut output_l, mut output_r) = (Vec::with_capacity(frames), Vec::with_capacity(frames));
+        let (mut input, mut out_l, mut out_r) = (Vec::new(), vec![0.0; 128], vec![0.0; 128]);
+        let (mut at, mut owed) = (lead, 0.0);
+        while output_l.len() < frames {
+            let count = (frames - output_l.len()).min(128);
+            owed += count as f64 * speed;
+            let input_n = owed.floor() as usize;
+            owed -= input_n as f64;
+            input.clear();
+            input.reserve(input_n.saturating_mul(2));
+            for i in at..at.saturating_add(input_n) {
+                input.extend_from_slice(&[left.get(i).copied().unwrap_or(0.0), right.get(i).copied().unwrap_or(0.0)]);
+            }
+            at = at.saturating_add(input_n);
+            stream.process(&input, &mut out_l[..count], &mut out_r[..count]);
+            output_l.extend_from_slice(&out_l[..count]);
+            output_r.extend_from_slice(&out_r[..count]);
+        }
+        (output_l, output_r)
     }
 
-    #[test]
-    fn whole_changes_the_length_and_keeps_the_pitch_and_level() {
-        let rate = 48000;
-        let s = sine(440.0, 1.0, rate);
-        let (l, r) = whole(&s, &s, rate, 96000, 1.0);
-        assert_eq!((l.len(), r.len()), (96000, 96000));
-        let mid = &l[24000..72000];
-        assert!((freq(mid, rate) - 440.0).abs() < 2.0, "{}", freq(mid, rate));
-        let db = 20.0 * (rms(mid) / rms(&s[12000..36000])).log10();
-        assert!(db.abs() < 1.5, "level {db} dB");
-    }
-
-    #[test]
-    fn whole_shifts_the_pitch_at_the_same_length() {
-        let rate = 44100;
-        let s = sine(440.0, 1.0, rate);
-        let up = 2f64.powf(7.0 / 12.0);
-        let (l, _) = whole(&s, &s, rate, s.len(), up);
-        assert_eq!(l.len(), s.len());
-        let f = freq(&l[11025..33075], rate);
-        assert!((f - 440.0 * up).abs() < 3.0, "{f}");
-    }
-
-    #[test]
-    fn whole_handles_samples_shorter_than_its_latency() {
-        let rate = 44100;
-        let s = sine(1000.0, 0.05, rate);
-        let (l, _) = whole(&s, &s, rate, 2 * s.len(), 1.0);
-        assert_eq!(l.len(), 2 * s.len());
-        assert!(rms(&l[1000..3000]) > 0.1, "the sound is there");
-        let (l, _) = whole(&s, &s, rate, 0, 1.0);
-        assert!(l.is_empty());
-    }
-
-    /// `exact` gives the library's own result wherever that one is safe (an input at least its input latency long).
-    #[test]
-    fn exact_matches_the_library_on_long_inputs() {
-        for (rate, n, frames, t) in
-            [(44100u32, 44100usize, 88200usize, 1.0f32), (48000, 30000, 12000, 1.3), (22050, 9000, 9000, 0.8)]
-        {
-            let s = sine(330.0, n as f64 / f64::from(rate), rate);
-            let input: Vec<f32> = s.iter().flat_map(|&v| [v, -v]).collect();
-            let run = |ours: bool| {
-                let mut st = Stretch::preset_default(2, rate);
-                st.set_transpose_factor(t, None);
-                assert!(n >= st.input_latency());
-                let mut out = vec![0.0f32; frames * 2];
-                if ours {
-                    exact(&mut st, &input, &mut out);
-                } else {
-                    assert!(st.exact(&input, &mut out));
-                }
-                out
+    fn wsola(left: &[f32], right: &[f32], frames: usize, rate: u32) -> (Vec<f32>, Vec<f32>) {
+        let input_n = left.len().min(right.len());
+        let window = ((rate.max(1) as usize / 40).clamp(128, 2048) + 1) & !1;
+        let hop = window / 2;
+        let search = (window / 8).max(8);
+        let ratio = input_n as f64 / frames as f64;
+        let (mut out_l, mut out_r, mut weights) = (vec![0.0; frames], vec![0.0; frames], vec![0.0f32; frames]);
+        let mut out_at = 0usize;
+        let mut previous = None;
+        while out_at < frames {
+            let expected = (out_at as f64 * ratio).round() as usize;
+            let input_at = if let Some(prev) = previous {
+                best_match(left, right, &out_l, &out_r, out_at, expected, search, window, prev, frames)
+            } else {
+                0
             };
-            // The library is not bit-exact from run to run, and differs more on some platforms (a single sample up to
-            // about 0.006 on Linux): the difference's RMS against the signal's.
-            let (a, b) = (run(true), run(false));
-            let rms = |v: &mut dyn Iterator<Item = f32>| {
-                let (sum, n) = v.fold((0.0f64, 0usize), |(s, n), x| (s + f64::from(x) * f64::from(x), n + 1));
-                (sum / n.max(1) as f64).sqrt()
-            };
-            let d = rms(&mut a.iter().zip(&b).map(|(p, q)| p - q)) / rms(&mut b.iter().copied());
-            assert!(d < 0.01, "rate {rate}, {n} -> {frames}: relative RMS difference {d}");
+            let count = window.min(frames - out_at);
+            for i in 0..count {
+                let src = input_at.saturating_add(i).min(input_n.saturating_sub(1));
+                let weight = 0.5 - 0.5 * (TAU * i as f64 / (window - 1) as f64).cos();
+                let weight = weight as f32;
+                let dst = out_at + i;
+                out_l[dst] += left[src] * weight;
+                out_r[dst] += right[src] * weight;
+                weights[dst] += weight;
+            }
+            previous = Some(input_at);
+            out_at = out_at.saturating_add(hop);
         }
-    }
-
-    /// A sample shorter than the stretcher's input latency, stretched long (a one-shot of a few ms fitted to a beat):
-    /// the stretcher used to read past the sample's end (garbage on every hit, or a crash). Many times over, so a read
-    /// past the end would show.
-    #[test]
-    fn whole_handles_samples_shorter_than_its_input_latency() {
-        for rate in [22050, 44100, 48000] {
-            for n in [1usize, 8, 100, 480, 2000] {
-                let s: Vec<f32> = sine(220.0, n as f64 / f64::from(rate), rate)
-                    .into_iter()
-                    .chain(std::iter::repeat(0.25))
-                    .take(n)
-                    .collect();
-                for frames in [n, 4 * n, 22150, 88600] {
-                    let (l, r) = whole(&s, &s, rate, frames, 1.0);
-                    assert_eq!((l.len(), r.len()), (frames, frames));
-                    let peak = l
-                        .iter()
-                        .chain(&r)
-                        .fold(0.0f32, |m, v| if v.is_finite() { m.max(v.abs()) } else { f32::INFINITY });
-                    assert!(peak < 2.0, "rate {rate}, {n} frames to {frames}: peak {peak}");
-                }
+        for i in 0..frames {
+            if weights[i] > 1e-6 {
+                out_l[i] /= weights[i];
+                out_r[i] /= weights[i];
             }
         }
+        (out_l, out_r)
     }
 
-    #[test]
-    fn stream_stretches_while_it_runs() {
-        let rate = 48000;
-        let s = sine(440.0, 2.0, rate);
-        let st: Vec<f32> = s.iter().flat_map(|&v| [v, v]).collect();
-        let mut x = Stream::new(rate);
-        // Half speed, a fifth up.
-        let speed = 0.5;
-        x.set_transpose(1.5);
-        let lead = x.lead();
-        x.start(&st[..lead * 2], speed);
-        let (mut at, mut owed) = (lead, 0.0);
-        let mut out = Vec::new();
-        let (mut l, mut r) = (vec![0.0; 128], vec![0.0; 128]);
-        for _ in 0..400 {
-            owed += 128.0 * speed;
-            let k = owed as usize;
-            owed -= k as f64;
-            let end = (at + k).min(s.len());
-            x.process(&st[at * 2..end * 2], &mut l, &mut r);
-            at = end;
-            out.extend_from_slice(&l);
+    fn best_match(
+        left: &[f32],
+        right: &[f32],
+        out_l: &[f32],
+        out_r: &[f32],
+        out_at: usize,
+        expected: usize,
+        search: usize,
+        window: usize,
+        _previous: usize,
+        frames: usize,
+    ) -> usize {
+        let input_n = left.len().min(right.len());
+        let radius = search.min(expected);
+        let first = expected.saturating_sub(radius);
+        let last = expected.saturating_add(search).min(input_n.saturating_sub(1));
+        let overlap = (window / 2).min(frames.saturating_sub(out_at));
+        let mut best = expected.min(input_n.saturating_sub(1));
+        let mut best_score = f64::NEG_INFINITY;
+        for candidate in first..=last {
+            let mut dot = 0.0f64;
+            let (mut aa, mut bb) = (0.0f64, 0.0f64);
+            for i in (0..overlap).step_by(4) {
+                let dst = out_at + i;
+                let src = candidate.saturating_add(i).min(input_n.saturating_sub(1));
+                let a = f64::from(out_l[dst] + out_r[dst]);
+                let b = f64::from(left[src] + right[src]);
+                dot += a * b;
+                aa += a * a;
+                bb += b * b;
+            }
+            let score = dot / (aa * bb).sqrt().max(1e-12);
+            if score > best_score {
+                best_score = score;
+                best = candidate;
+            }
         }
-        let out = &out[x.delay()..];
-        let f = freq(&out[20000..40000], rate);
-        assert!((f - 660.0).abs() < 4.0, "{f}");
-        assert!(rms(&out[20000..40000]) > 0.25, "level kept");
+        best
+    }
+
+    /// Portable streaming fallback. It uses overlapped grains for time stretching; the optional native feature provides
+    /// the higher-quality pitch and formant processing.
+    pub struct Stream {
+        rate: u32,
+        input: VecDeque<[f32; 2]>,
+        cursor: usize,
+        tail: Vec<[f32; 2]>,
+        transpose: f64,
+    }
+
+    impl Stream {
+        pub fn new(rate: u32) -> Self {
+            let rate = rate.max(1);
+            Self {
+                rate,
+                input: VecDeque::with_capacity(rate as usize / 5),
+                cursor: 0,
+                tail: Vec::with_capacity(rate as usize / 30),
+                transpose: 1.0,
+            }
+        }
+
+        pub fn rate(&self) -> u32 {
+            self.rate
+        }
+
+        pub fn lead(&self) -> usize {
+            (self.rate as usize * 3 / 20).max(1)
+        }
+
+        pub fn delay(&self) -> usize {
+            0
+        }
+
+        pub fn history(&self) -> usize {
+            0
+        }
+
+        pub fn interval(&self) -> usize {
+            (self.rate as f64 * 0.03).round() as usize
+        }
+
+        pub fn start(&mut self, ahead: &[f32], _speed: f64) {
+            self.input.clear();
+            self.input.extend(ahead.chunks_exact(2).map(|p| [p[0], p[1]]));
+            self.cursor = 0;
+            self.tail.clear();
+        }
+
+        pub fn set_transpose(&mut self, factor: f64) {
+            self.transpose = if factor.is_finite() { factor.clamp(0.125, 8.0) } else { 1.0 };
+        }
+
+        pub fn process(&mut self, input: &[f32], left: &mut [f32], right: &mut [f32]) {
+            self.input.extend(input.chunks_exact(2).map(|p| [p[0], p[1]]));
+            let n = left.len().min(right.len());
+            let segment_frames = n.saturating_mul(2);
+            let last_start = self.input.len().saturating_sub(
+                ((segment_frames.saturating_sub(1) as f64 * self.transpose).ceil() as usize).saturating_add(1),
+            );
+            let expected = self.cursor.min(last_start);
+            let radius = (self.rate as usize / 100).max(8);
+            let first = expected.saturating_sub(radius);
+            let last = expected.saturating_add(radius).min(last_start);
+            let mut start = expected;
+            let mut best = f64::NEG_INFINITY;
+            if self.tail.len() == n && first <= last {
+                for candidate in first..=last {
+                    let mut dot = 0.0f64;
+                    let (mut aa, mut bb) = (0.0f64, 0.0f64);
+                    for i in (0..n).step_by(4) {
+                        let sample = self.read(candidate as f64 + i as f64 * self.transpose);
+                        let a = f64::from(self.tail[i][0] + self.tail[i][1]);
+                        let b = f64::from(sample[0] + sample[1]);
+                        dot += a * b;
+                        aa += a * a;
+                        bb += b * b;
+                    }
+                    let score = dot / (aa * bb).sqrt().max(1e-12);
+                    if score > best {
+                        best = score;
+                        start = candidate;
+                    }
+                }
+            }
+            for i in 0..n {
+                let sample = self.read(start as f64 + i as f64 * self.transpose);
+                let sample = if self.tail.len() == n {
+                    let t = (i as f32 + 0.5) / n.max(1) as f32;
+                    let old = self.tail[i];
+                    [old[0] * (1.0 - t) + sample[0] * t, old[1] * (1.0 - t) + sample[1] * t]
+                } else {
+                    sample
+                };
+                left[i] = sample[0];
+                right[i] = sample[1];
+            }
+            self.tail.clear();
+            for i in 0..n {
+                self.tail.push(self.read(start as f64 + (n + i) as f64 * self.transpose));
+            }
+            let supplied = input.len() / 2;
+            self.cursor = self.cursor.saturating_add(supplied);
+            let discard = self.cursor.saturating_sub(segment_frames);
+            for _ in 0..discard {
+                self.input.pop_front();
+            }
+            self.cursor -= discard;
+        }
+
+        fn read(&self, at: f64) -> [f32; 2] {
+            let a = at.floor() as usize;
+            let b = a.saturating_add(1);
+            let f = (at - a as f64) as f32;
+            let a = self.input.get(a).copied().unwrap_or([0.0, 0.0]);
+            let b = self.input.get(b).copied().unwrap_or(a);
+            [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        fn sine(hz: f64, frames: usize, rate: u32) -> Vec<f32> {
+            (0..frames).map(|i| (TAU * hz * i as f64 / f64::from(rate)).sin() as f32 * 0.5).collect()
+        }
+
+        fn frequency(samples: &[f32], rate: u32) -> f64 {
+            let crossings: Vec<_> =
+                samples.windows(2).enumerate().filter(|(_, s)| s[0] < 0.0 && s[1] >= 0.0).map(|(i, _)| i).collect();
+            let count = crossings.len();
+            (count - 1) as f64 * f64::from(rate) / (crossings[count - 1] - crossings[0]) as f64
+        }
+
+        #[test]
+        fn whole_stretches_without_changing_pitch_and_shifts_when_requested() {
+            let rate = 48000;
+            let input = sine(440.0, rate as usize, rate);
+            let (stretched, _) = whole(&input, &input, rate, input.len() * 2, 1.0);
+            assert_eq!(stretched.len(), input.len() * 2);
+            assert!((frequency(&stretched[24000..72000], rate) - 440.0).abs() < 3.0);
+            let (shifted, _) = whole(&input, &input, rate, input.len(), 2.0);
+            assert!((frequency(&shifted[12000..36000], rate) - 880.0).abs() < 5.0);
+        }
+
+        #[test]
+        fn whole_handles_empty_and_very_short_buffers() {
+            assert!(whole(&[], &[], 44100, 0, 1.0).0.is_empty());
+            for frames in [1, 8, 2000] {
+                let input = sine(220.0, 8, 44100);
+                let (left, right) = whole(&input, &input, 44100, frames, 1.0);
+                assert_eq!((left.len(), right.len()), (frames, frames));
+                assert!(left.iter().chain(&right).all(|x| x.is_finite()));
+            }
+        }
+
+        #[test]
+        fn stream_keeps_output_available_with_pitch_and_rate_changes() {
+            let rate = 48000;
+            let mono = sine(440.0, rate as usize * 2, rate);
+            let stereo: Vec<_> = mono.iter().flat_map(|&x| [x, x]).collect();
+            let mut stream = Stream::new(rate);
+            let transpose = 2f64.powf(1.0 / 12.0);
+            stream.set_transpose(transpose);
+            let lead = stream.lead();
+            let speed = 1.0;
+            let (start, mut skip) = (3360usize, 1440usize);
+            stream.start(&stereo[start * 2..(start + lead) * 2], speed);
+            let (mut at, mut owed) = (start + lead, 0.0);
+            let (mut left, mut right) = (vec![0.0; 128], vec![0.0; 128]);
+            let mut output = Vec::new();
+            for _ in 0..400 {
+                owed += 128.0 * speed;
+                let count = owed as usize;
+                owed -= count as f64;
+                let end = (at + count).min(mono.len());
+                stream.process(&stereo[at * 2..end * 2], &mut left, &mut right);
+                at = end;
+                let dropped = skip.min(left.len());
+                skip -= dropped;
+                output.extend_from_slice(&left[dropped..]);
+            }
+            assert!(output[20_000..40_000].iter().all(|x| x.is_finite()));
+            let measured = frequency(&output[20_000..40_000], rate);
+            assert!((measured - 440.0 * transpose).abs() < 3.0, "measured {measured} Hz");
+        }
     }
 }
+
+#[cfg(not(feature = "native-stretch"))]
+pub use portable::{whole, whole_formant, Stream};

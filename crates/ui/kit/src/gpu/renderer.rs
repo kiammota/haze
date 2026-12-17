@@ -8,7 +8,7 @@ use super::pipelines::PipelineManager;
 use super::shaders::ShaderManager;
 use super::surface::SurfaceManager;
 use super::textures::TextureManager;
-use ui::{DrawCommand, DrawList, Rect};
+use crate::{DrawCommand, DrawList, Rect};
 
 fn color_rgba(color: theme::Color) -> [f32; 4] {
     [color.r as f32 / 255.0, color.g as f32 / 255.0, color.b as f32 / 255.0, color.a as f32 / 255.0]
@@ -42,7 +42,7 @@ pub struct RenderStats {
     pub tex_instances: u32,
 }
 
-/// Native `wgpu` 2D renderer with persistent buffers, batching, and scissor rects.
+/// Native `wgpu` UI renderer with persistent buffers, batching, and scissor rects.
 pub struct GpuRenderer {
     pub ctx: GpuContext,
     pub surface: SurfaceManager,
@@ -99,6 +99,17 @@ impl GpuRenderer {
     /// Converts the backend-neutral UI draw list into reusable GPU instances.
     /// This is the integration boundary for real application widgets and panels.
     pub fn submit_draw_list(&mut self, list: &DrawList) {
+        let text_glyphs = list
+            .commands()
+            .iter()
+            .map(|command| match command {
+                DrawCommand::TextRun(command) => command.run.glyphs.len(),
+                _ => 0,
+            })
+            .sum::<usize>();
+        self.rects.reserve(list.len());
+        self.tex_quads.reserve(list.len().saturating_add(text_glyphs));
+        self.batches.reserve(list.len().saturating_add(text_glyphs));
         let scale = list.frame().scale();
         for command in list.commands() {
             match command {

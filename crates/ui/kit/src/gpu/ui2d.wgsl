@@ -1,4 +1,4 @@
-// Haze Native 2D GPU Shader (WGSL)
+// Haze UI native 2D GPU shader (WGSL)
 // Supports instanced SDF rounded rectangles (with optional border) and textured quads.
 
 struct Globals {

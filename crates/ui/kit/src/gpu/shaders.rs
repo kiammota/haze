@@ -1,4 +1,4 @@
-//! WGSL shader module loading and caching.
+//! WGSL shader module loading for UI rendering.
 
 pub struct ShaderManager {
     pub ui2d: wgpu::ShaderModule,

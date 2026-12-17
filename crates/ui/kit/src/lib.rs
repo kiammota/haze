@@ -12,6 +12,7 @@ mod cache;
 mod draw;
 mod glyph;
 pub mod kit;
+pub mod gpu;
 pub mod tabler;
 mod text;
 
@@ -85,7 +86,7 @@ impl Rect {
 pub struct Canvas {
     pub pixmap: Pixmap,
     pub scale: f32,
-    gpu_draws: DrawList,
+    gpu_draws: Option<DrawList>,
     text: text::TextEngine,
     clips: Vec<Rect>,
     /// The frame's damage region as disjoint device rects (x0, y0, x1, y1); empty = the whole canvas.
@@ -153,11 +154,11 @@ fn paint(c: Color) -> Paint<'static> {
 
 impl Canvas {
     pub fn new(width: u32, height: u32, scale: f32) -> Result<Canvas, String> {
-        let frame = FrameInfo::new(width, height, scale).map_err(|e| e.to_string())?;
+        FrameInfo::new(width, height, scale).map_err(|e| e.to_string())?;
         Ok(Canvas {
             pixmap: Pixmap::new(width.max(1), height.max(1)).ok_or("bad canvas size")?,
             scale,
-            gpu_draws: DrawList::new(frame),
+            gpu_draws: None,
             text: text::TextEngine::new()?,
             clips: Vec::new(),
             region: Vec::new(),
@@ -181,8 +182,10 @@ impl Canvas {
         self.scale = scale;
         self.clips.clear();
         self.region.clear();
-        if let Ok(frame) = FrameInfo::new(width, height, scale) {
-            self.gpu_draws = DrawList::new(frame);
+        if self.gpu_draws.is_some() {
+            if let Ok(frame) = FrameInfo::new(width, height, scale) {
+                self.gpu_draws = Some(DrawList::new(frame));
+            }
         }
     }
 
@@ -613,15 +616,20 @@ impl Canvas {
 
     /// Starts a new backend-neutral GPU draw list for the next painted frame.
     pub fn begin_gpu_draws(&mut self) {
-        self.gpu_draws.clear();
+        let frame = FrameInfo::new(self.pixmap.width(), self.pixmap.height(), self.scale)
+            .expect("canvas dimensions and scale are valid");
+        let draws = self.gpu_draws.get_or_insert_with(|| DrawList::new(frame));
+        draws.clear();
     }
 
     /// Replaces the frame metadata after DPI or target resize.
     pub fn reset_gpu_draw_frame(&mut self) {
         let w = self.pixmap.width();
         let h = self.pixmap.height();
-        if let Ok(frame) = FrameInfo::new(w, h, self.scale) {
-            self.gpu_draws = DrawList::new(frame);
+        if self.gpu_draws.is_some() {
+            if let Ok(frame) = FrameInfo::new(w, h, self.scale) {
+                self.gpu_draws = Some(DrawList::new(frame));
+            }
         }
     }
 
@@ -629,22 +637,28 @@ impl Canvas {
     pub fn take_gpu_draws(&mut self) -> DrawList {
         let w = self.pixmap.width();
         let h = self.pixmap.height();
-        std::mem::replace(
-            &mut self.gpu_draws,
-            FrameInfo::new(w, h, self.scale)
-                .map(DrawList::new)
-                .unwrap_or_else(|_| DrawList::new(FrameInfo::new(1, 1, 1.0).expect("valid fallback frame"))),
-        )
+        self.gpu_draws.take().unwrap_or_else(|| {
+            let frame = FrameInfo::new(w, h, self.scale)
+                .unwrap_or_else(|_| FrameInfo::new(1, 1, 1.0).expect("valid fallback frame"));
+            DrawList::new(frame)
+        })
     }
 
     fn record_rect(&mut self, r: Rect, radius: f32, fill: Color, border: Option<DrawBorder>) {
+        if self.gpu_draws.is_none() {
+            return;
+        }
         let k = self.scale;
         let bounds = Rect::new(0.0, 0.0, self.pixmap.width() as f32 / k, self.pixmap.height() as f32 / k);
         for i in 0..self.clip_count() {
             let (x0, y0, x1, y1) = self.clip_at(i);
             let clip =
                 Rect::new(x0 as f32 / k, y0 as f32 / k, (x1 - x0) as f32 / k, (y1 - y0) as f32 / k).intersect(&bounds);
-            let _ = self.gpu_draws.push_rounded_rect(r, radius, fill, border, 1.0, clip);
+            let _ = self
+                .gpu_draws
+                .as_mut()
+                .expect("GPU draw capture is enabled")
+                .push_rounded_rect(r, radius, fill, border, 1.0, clip);
         }
     }
 
@@ -803,13 +817,19 @@ impl Canvas {
 
     /// Vertical gradient fill (rounded when `radius > 0`).
     pub fn fill_rect_gradient(&mut self, r: Rect, top: Color, bottom: Color, radius: f32) {
-        let k = self.scale;
-        let bounds = Rect::new(0.0, 0.0, self.pixmap.width() as f32 / k, self.pixmap.height() as f32 / k);
-        for i in 0..self.clip_count() {
-            let (x0, y0, x1, y1) = self.clip_at(i);
-            let clip =
-                Rect::new(x0 as f32 / k, y0 as f32 / k, (x1 - x0) as f32 / k, (y1 - y0) as f32 / k).intersect(&bounds);
-            let _ = self.gpu_draws.push_gradient_rounded_rect(r, radius, top, bottom, 1.0, clip);
+        if self.gpu_draws.is_some() {
+            let k = self.scale;
+            let bounds = Rect::new(0.0, 0.0, self.pixmap.width() as f32 / k, self.pixmap.height() as f32 / k);
+            for i in 0..self.clip_count() {
+                let (x0, y0, x1, y1) = self.clip_at(i);
+                let clip = Rect::new(x0 as f32 / k, y0 as f32 / k, (x1 - x0) as f32 / k, (y1 - y0) as f32 / k)
+                    .intersect(&bounds);
+                let _ = self
+                    .gpu_draws
+                    .as_mut()
+                    .expect("GPU draw capture is enabled")
+                    .push_gradient_rounded_rect(r, radius, top, bottom, 1.0, clip);
+            }
         }
         if radius <= 0.0 {
             self.fill_rect_vgrad(r, top, bottom);
@@ -993,7 +1013,7 @@ impl Canvas {
         let k = self.scale;
         let (xi, yi) = ((x * k).round() as i32, (y * k).round() as i32);
         let (w, h) = self.text.extent(f, k, s);
-        let gpu_run = self.text.gpu_run(f, k, s);
+        let gpu_run = self.gpu_draws.as_ref().map(|_| self.text.gpu_run(f, k, s));
         for i in 0..self.clip_count() {
             let clip = self.clip_at(i);
             if clip.0 >= clip.2
@@ -1014,7 +1034,9 @@ impl Canvas {
                 (clip.2 - clip.0) as f32 / k,
                 (clip.3 - clip.1) as f32 / k,
             );
-            let _ = self.gpu_draws.push_text_run(gpu_run.clone(), x, y, c, false, clip_logical);
+            if let (Some(draws), Some(run)) = (&mut self.gpu_draws, &gpu_run) {
+                let _ = draws.push_text_run(run.clone(), x, y, c, false, clip_logical);
+            }
         }
         w as f32 / k
     }
@@ -1079,7 +1101,7 @@ impl Canvas {
         let k = self.scale;
         let (xi, yi) = ((x * k).round() as i32, (y_bottom * k).round() as i32);
         let (w, h) = self.text.extent(f, k, s);
-        let gpu_run = self.text.gpu_run(f, k, s);
+        let gpu_run = self.gpu_draws.as_ref().map(|_| self.text.gpu_run(f, k, s));
         for i in 0..self.clip_count() {
             let clip = self.clip_at(i);
             if clip.0 >= clip.2
@@ -1099,7 +1121,9 @@ impl Canvas {
                 (clip.2 - clip.0) as f32 / k,
                 (clip.3 - clip.1) as f32 / k,
             );
-            let _ = self.gpu_draws.push_text_run(gpu_run.clone(), x, y_bottom, c, true, clip_logical);
+            if let (Some(draws), Some(run)) = (&mut self.gpu_draws, &gpu_run) {
+                let _ = draws.push_text_run(run.clone(), x, y_bottom, c, true, clip_logical);
+            }
         }
         w as f32 / k
     }
@@ -1844,6 +1868,17 @@ fn poly_path(pts: &[(f32, f32)], close: bool) -> Option<tiny_skia::Path> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gpu_draw_capture_is_opt_in() {
+        let Ok(mut c) = Canvas::new(32, 24, 1.0) else { return };
+        c.fill_rect(Rect::new(1.0, 1.0, 8.0, 8.0), Color::rgb(0xff0000));
+        assert!(c.take_gpu_draws().is_empty(), "CPU-only frames must not collect GPU commands");
+
+        c.begin_gpu_draws();
+        c.fill_rect(Rect::new(1.0, 1.0, 8.0, 8.0), Color::rgb(0xff0000));
+        assert_eq!(c.take_gpu_draws().len(), 1);
+    }
 
     /// The UI face's capitals are centred on its text cell, so `cap_mid` is half the line height (within the pixel
     /// rounding of the cell): `text_mid` and a cell centred on the same line put a label in the same place.

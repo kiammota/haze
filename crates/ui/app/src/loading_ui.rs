@@ -46,19 +46,11 @@ mod tests {
 
     // spec: ui/settings-choices.md "Advanced: Fast sample preview, Auto keep long audio on disk, Threaded project
     // sample loading (2026-10-16)"
-    /// Threaded project sample loading off (as found): one decoding thread, a file at a time; on, up to 4 (as many as
-    /// the machine runs at once), never more than there are files. A project's loading reads it when it starts.
+    /// Threaded project sample loading on by default: up to 4 decoding threads, never more than there are files; off,
+    /// one file at a time. A project's loading reads it when it starts.
     #[test]
     fn decoding_threads_follow_threaded_loading() {
-        assert!(!check(&THREADED_SAMPLE_LOADING), "off by default");
-        assert_eq!(
-            (
-                workers(&crate::settings_file::store(), 0),
-                workers(&crate::settings_file::store(), 1),
-                workers(&crate::settings_file::store(), 10)
-            ),
-            (0, 1, 1)
-        );
+        assert!(check(&THREADED_SAMPLE_LOADING), "on by default");
         set_check(&THREADED_SAMPLE_LOADING, true);
         let cores = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 4);
         assert_eq!(
@@ -69,7 +61,17 @@ mod tests {
             ),
             (0, 1, cores)
         );
+        set_check(&THREADED_SAMPLE_LOADING, false);
+        assert_eq!(
+            (
+                workers(&crate::settings_file::store(), 0),
+                workers(&crate::settings_file::store(), 1),
+                workers(&crate::settings_file::store(), 10)
+            ),
+            (0, 1, 1)
+        );
         // A project of six sampler channels, each with a file of its own (missing: the workers report them failed).
+        set_check(&THREADED_SAMPLE_LOADING, true);
         let mut p = crate::projects::default_project(&crate::settings_file::store());
         for i in 0..6 {
             let r = crate::projects::add_channel(&mut p);
@@ -86,5 +88,6 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
         assert_eq!((l.decoded, l.files), (6, 6));
+        set_check(&THREADED_SAMPLE_LOADING, true);
     }
 }

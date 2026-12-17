@@ -394,10 +394,10 @@ pub const FAST_SAMPLE_PREVIEW: Check =
 pub const AUTO_KEEP_ON_DISK: Check =
     Check { key: "auto_keep_long_audio_on_disk", label: "Auto keep long audio on disk", default: true };
 
-/// General ▸ Advanced: an opened project's samples are decoded on up to 4 worker threads; off, one file at a time on
-/// one (`loading::workers`, read when a project starts loading). Spec: as above.
+/// General ▸ Advanced: an opened project's samples are decoded on up to 4 worker threads by default; off, one file at a
+/// time on one (`loading::workers`, read when a project starts loading). Spec: as above.
 pub const THREADED_SAMPLE_LOADING: Check =
-    Check { key: "threaded_project_sample_loading", label: "Threaded project sample loading", default: false };
+    Check { key: "threaded_project_sample_loading", label: "Threaded project sample loading", default: true };
 
 /// General ▸ Advanced: stored and shown only (the choices of Main GUI scaling). Haze draws no cursors of its
 /// own yet: the system's follow the system's size. Spec: ui/settings-choices.md "Advanced: Cursors scaling and Legacy

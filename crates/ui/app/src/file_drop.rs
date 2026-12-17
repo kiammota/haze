@@ -279,7 +279,7 @@ pub(crate) fn waveform(sample: &engine::Sample) -> crate::playlist::Wave {
             (lo, hi)
         })
         .collect();
-    crate::playlist::Wave { rate: sample.rate, frames: sample.frames(), per: PER, peaks }
+    crate::playlist::Wave::new(sample.rate, sample.frames(), PER, peaks)
 }
 
 /// Fully decodes the file and verifies that it contains usable, finite audio frames. A metadata stamp before and after

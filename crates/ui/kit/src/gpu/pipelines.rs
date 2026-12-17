@@ -1,4 +1,4 @@
-//! Reusable instanced 2D render pipelines and bind group layouts.
+//! Reusable instanced UI render pipelines and bind group layouts.
 
 use super::buffers::{RectInstance, TexInstance};
 use super::shaders::ShaderManager;

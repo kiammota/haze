@@ -1,4 +1,4 @@
-//! Manages the native `wgpu::Surface` swapchain, resize, VSync mode, and lost-surface recovery.
+//! Manages the UI renderer's native `wgpu::Surface` swapchain, resize, VSync, and recovery.
 
 pub struct SurfaceManager {
     pub surface: wgpu::Surface<'static>,

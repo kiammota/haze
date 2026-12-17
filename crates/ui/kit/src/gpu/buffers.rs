@@ -1,4 +1,4 @@
-//! Persistent GPU buffer management for instanced 2D rendering.
+//! Persistent GPU buffer management for instanced UI rendering.
 
 use bytemuck::{Pod, Zeroable};
 

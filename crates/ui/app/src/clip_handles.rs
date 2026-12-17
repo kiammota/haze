@@ -225,7 +225,8 @@ pub fn clip_peak(s: &State, c: &Clip) -> Option<f32> {
     let per_ms = f64::from(w.rate) / 1000.0;
     let fa = ((w0 * per_ms).max(0.0) as usize / w.per.max(1)).min(w.peaks.len());
     let fb = (((w1 * per_ms).max(0.0) as usize).div_ceil(w.per.max(1))).clamp(fa, w.peaks.len());
-    let p = w.peaks[fa..fb].iter().fold(0f32, |m, &(lo, hi)| m.max(lo.abs()).max(hi.abs()));
+    let (lo, hi) = w.range(fa, fb)?;
+    let p = lo.abs().max(hi.abs());
     (p > 0.0).then_some(p)
 }
 

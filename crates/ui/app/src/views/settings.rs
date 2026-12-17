@@ -845,7 +845,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                 Check2("Read sample tempo information", true, "Read sample root note", true),
                 Check("Set start values automatically", true),
                 Check("Use the high-performance power plan", true),
-                Check("Threaded project sample loading", false),
+                Check("Threaded project sample loading", true),
                 combo("System", 64.0, "Cursors scaling"),
                 combo("Main", 64.0, "Legacy scaling"),
                 combo("Show help in a web browser", 160.0, ""),

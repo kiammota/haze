@@ -1,8 +1,8 @@
 //! Presentation controller wrapping the active swapchain/surface backend.
 //!
 //! Currently drives `softbuffer` with buffer-age checking, pixel-shift blitting, and
-//! incremental `present_with_damage`. Defines the boundary where a future hardware
-//! `wgpu` swapchain backend can attach without changing application or window code.
+//! incremental `present_with_damage`. The optional `wgpu` renderer lives in `ui::gpu`;
+//! this shell path remains CPU-rendered until a complete GPU compositor is selected.
 
 use std::num::NonZeroU32;
 use std::rc::Rc;

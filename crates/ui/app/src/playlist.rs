@@ -1160,8 +1160,11 @@ impl PGeom {
     /// drawn position stays small and exact on the drawing grid (`PGeom::xs64`); nothing drawn from an edge reaches
     /// that far. Also the clip's left edge in f64, where the content is measured from.
     pub fn clip_draw_rect(&self, c: &Clip) -> (Rect, f64) {
+        self.clip_draw_rect_at(c, self.clip_rect(c))
+    }
+
+    pub fn clip_draw_rect_at(&self, c: &Clip, r: Rect) -> (Rect, f64) {
         const FAR: f64 = 2048.0;
-        let r = self.clip_rect(c);
         let x = self.x64(f64::from(c.position));
         let x0 = x.max(f64::from(self.grid.x) - FAR);
         let x1 = (x + f64::from(r.w)).min(f64::from(self.grid.right()) + FAR);

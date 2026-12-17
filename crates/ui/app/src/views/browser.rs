@@ -1023,7 +1023,7 @@ fn paint_wave(ui: &mut Ui, s: &State, sample: &str, slot: Rect, list: Rect) {
             for i in 0..n {
                 let a = (i * w.peaks.len() / n).min(w.peaks.len() - 1);
                 let b = (((i + 1) * w.peaks.len() / n).max(a + 1)).min(w.peaks.len());
-                let (lo, hi) = w.peaks[a..b].iter().fold((1.0f32, -1.0f32), |(lo, hi), &(l, h)| (lo.min(l), hi.max(h)));
+                let (lo, hi) = w.range(a, b).expect("a waveform column has at least one peak");
                 let x = inner.x + i as f32 + 0.5;
                 let y_hi = mid - hi.clamp(-1.0, 1.0) * amp;
                 let y_lo = mid - lo.clamp(-1.0, 1.0) * amp;

@@ -5,6 +5,8 @@
 //! Playlist window: tools, picker, track headers, ruler, markers, clips, overlays and popup menus.
 // spec: ui/main-window.md §5–6; ui/playlist.md
 
+use std::collections::HashSet;
+
 use model::{AutoMode, Clip, ClipSource, TimeMarker};
 use ui::kit::lemon as lk;
 use theme::waves::Waves;
@@ -151,7 +153,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
 
     // Overview (horizontal scroll bar with a miniature of the clips) + ruler. The song extends 16 bars past
     // its last clip, at least 100 bars; 500 tracks.
-    let last = pl::clips(&s.session).iter().map(|c| c.end() as f32 / proj_bar).fold(0.0, f32::max);
+    let clips = pl::clips(&s.session);
+    let last = clips.iter().map(|c| c.end() as f32 / proj_bar).fold(0.0, f32::max);
     let bars = (last.ceil() + 16.0).max(100.0) * proj_bar / bar_t;
     let (_, vbar) = bar_sizes();
     // Use the shared geometry helper so painting and hit-testing use identical coordinates.
@@ -179,7 +182,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
 
     // Grid background and lines; rows follow the track layout (collapsed groups' members are strips, §6a).
     ui.hit(grid, Action::PlaylistArea, "Arranger");
-    let mut visible = Vec::new();
+    let mut visible = Vec::with_capacity(((grid.h / pl::STRIP_H).ceil() as usize).min(usize::from(TRACKS)));
     let mut row = g.track_at(grid.y);
     while row < TRACKS && g.y_of(row) < grid.bottom() {
         visible.push(row);
@@ -225,13 +228,21 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     // Clips reaching the painted part of the grid (a scrolled-in strip is a small part, see `App::playlist_scrolled`);
     // a clip draws inside its own rect.
     let gliding = s.motion.borrow().clips_gliding();
-    let count = pl::clips(&s.session).len();
-    for (i, c) in pl::clips(&s.session).iter().enumerate() {
+    let count = clips.len();
+    let visible_tracks = visible.first().zip(visible.last()).map(|(&first, &last)| (first, last));
+    let selected = (s.playlist.sel.len() >= 16).then(|| s.playlist.sel.iter().copied().collect::<HashSet<_>>());
+    for (i, c) in clips.iter().enumerate() {
+        if !gliding && !visible_tracks.is_some_and(|(first, last)| (first..=last).contains(&c.track)) {
+            continue;
+        }
         let glide = if gliding { s.motion.borrow_mut().clip_glide(pl::glide_key(i, count)) } else { None };
         if let Some(at) = glide {
-            clip_gliding(ui, s, &g, i, c, at);
-        } else if ui.c.visible(g.clip_rect(c).outset(2.0)) {
-            clip_paint(ui, s, &g, i, c);
+            clip_gliding(ui, s, &g, i, c, at, &selected);
+        } else {
+            let clip_rect = g.clip_rect(c);
+            if ui.c.visible(clip_rect.outset(2.0)) {
+                clip_paint(ui, s, &g, i, c, clip_rect, &selected);
+            }
         }
     }
     stack_edges(ui, s, &g, grid);
@@ -616,14 +627,11 @@ fn preview(ui: &mut Ui, s: &State, src: ClipSource, r: Rect, tall: bool, face: C
             let wave = pl::clip_tint(&s.session, src).map(rgb).map_or(cc(t, WAVE), |c| offset(c, 80));
             let (mid, amp) = (r.cy(), r.h / 2.0 - 1.0);
             let n = r.w.floor().max(1.0) as usize;
-            let per = w.peaks.len() as f32 / n as f32;
             let (mut top, mut bottom) = (Vec::with_capacity(n), Vec::with_capacity(n));
             for i in 0..n {
-                let a = (i as f32 * per) as usize;
-                let b = (((i + 1) as f32 * per) as usize).clamp(a + 1, w.peaks.len());
-                let (lo, hi) = w.peaks[a.min(w.peaks.len() - 1)..b]
-                    .iter()
-                    .fold((f32::MAX, f32::MIN), |(lo, hi), &(x, y)| (lo.min(x), hi.max(y)));
+                let a = (i * w.peaks.len() / n).min(w.peaks.len() - 1);
+                let b = ((i + 1) * w.peaks.len() / n).max(a + 1).min(w.peaks.len());
+                let (lo, hi) = w.range(a, b).expect("a waveform column has at least one peak");
                 let x = r.x + i as f32 + 0.5;
                 top.push((x, mid - hi.clamp(-1.0, 1.0) * amp - 0.35));
                 bottom.push((x, mid - lo.clamp(-1.0, 1.0) * amp + 0.35));
@@ -936,7 +944,15 @@ fn offset(c: Color, d: i16) -> Color {
 
 /// A clip on its way to where the magnet put it: its left edge, right edge and top are `at` px from their places
 /// (spec: ui/animations.md §4.10). Only the drawing moves: the clip is already there.
-fn clip_gliding(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, (left, right, down): (f32, f32, f32)) {
+fn clip_gliding(
+    ui: &mut Ui,
+    s: &State,
+    g: &PGeom,
+    i: usize,
+    c: &Clip,
+    (left, right, down): (f32, f32, f32),
+    selected: &Option<HashSet<usize>>,
+) {
     let r = g.clip_rect(c);
     let drawn = Rect::span(r.x + left, r.right() + right, r.y + down, r.bottom() + down);
     s.motion.borrow_mut().live(r.union(&drawn).outset(2.0).intersect(&g.grid));
@@ -947,9 +963,12 @@ fn clip_gliding(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, (left, ri
     at.scroll_y -= down;
     if (left - right).abs() < 0.01 {
         at.scroll_x -= left;
-        clip_paint(ui, s, &at, i, c);
+        let clip_rect = at.clip_rect(c);
+        clip_paint(ui, s, &at, i, c, clip_rect, selected);
     } else {
-        clip_paint(ui, s, &at, i, &pl::with_edges(&s.session, g, c, left, right));
+        let edged = pl::with_edges(&s.session, g, c, left, right);
+        let clip_rect = at.clip_rect(&edged);
+        clip_paint(ui, s, &at, i, &edged, clip_rect, selected);
     }
 }
 
@@ -1032,13 +1051,22 @@ fn stack_edges(ui: &mut Ui, s: &State, g: &PGeom, grid: Rect) {
     }
 }
 
-fn clip_paint(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip) {
+fn clip_paint(
+    ui: &mut Ui,
+    s: &State,
+    g: &PGeom,
+    i: usize,
+    c: &Clip,
+    clip_rect: Rect,
+    selected: &Option<HashSet<usize>>,
+) {
     let t = ui.t;
-    let (r, clip_x) = g.clip_draw_rect(c);
-    let full_w = g.clip_rect(c).w;
+    let (r, clip_x) = g.clip_draw_rect_at(c, clip_rect);
+    let full_w = clip_rect.w;
     // On a collapsed group's strip a clip is a bar in its colour (§6a).
     if g.rows.strip(c.track) {
-        let col = if s.playlist.sel.contains(&i) {
+        let is_selected = selected.as_ref().map_or_else(|| s.playlist.sel.contains(&i), |set| set.contains(&i));
+        let col = if is_selected {
             cc(t, SEL_TITLE)
         } else {
             pl::clip_tint(&s.session, c.source)
@@ -1052,7 +1080,7 @@ fn clip_paint(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip) {
         return;
     }
     let kind = pl::source_kind(&s.session, c.source);
-    let selected = s.playlist.sel.contains(&i);
+    let selected = selected.as_ref().map_or_else(|| s.playlist.sel.contains(&i), |set| set.contains(&i));
     let track_on = pl::track_on(&s.session, c.track);
     let dim = |col: Color| if track_on { col } else { col.mix(t.grid, 0.5) };
     // Body colour: the track's colour, else the source's (§2 "Body colour source").
@@ -1348,17 +1376,10 @@ fn waveform(
             return None;
         }
         let fb = fb.min(w.peaks.len());
-        // Cap the work per column when zoomed far out.
-        let stride = ((fb - fa) / 32).max(1);
-        Some(
-            w.peaks[fa..fb]
-                .iter()
-                .step_by(stride)
-                .fold((f32::MAX, f32::MIN), |(lo, hi), &(a, b)| (lo.min(a), hi.max(b))),
-        )
+        w.range(fa, fb)
     };
     let n = ((x1 - body.x) / px - j0).ceil().max(0.0) as usize;
-    let mut top: Vec<(f32, f32)> = Vec::with_capacity(n + 2);
+    let mut outline: Vec<(f32, f32)> = Vec::with_capacity(n.saturating_mul(2).saturating_add(4));
     let mut bottom: Vec<(f32, f32)> = Vec::with_capacity(n + 2);
     let mut j = j0;
     let mut x = body.x + j * px;
@@ -1374,20 +1395,19 @@ fn waveform(
         }
         let (yt, yb) = (pl::snap(yt), pl::snap(yb));
         let xm = pl::snap((x + px * 0.5).min(x1));
-        if top.is_empty() {
-            top.push((pl::snap(x), yt));
+        if bottom.is_empty() {
+            outline.push((pl::snap(x), yt));
             bottom.push((pl::snap(x), yb));
         }
-        top.push((xm, yt));
+        outline.push((xm, yt));
         bottom.push((xm, yb));
         j += 1.0;
         x = body.x + j * px;
     }
-    let (Some(&(_, yt)), Some(&(_, yb))) = (top.last(), bottom.last()) else { return };
+    let (Some(&(_, yt)), Some(&(_, yb))) = (outline.last(), bottom.last()) else { return };
     let x = pl::snap(x.min(x1));
-    top.push((x, yt));
+    outline.push((x, yt));
     bottom.push((x, yb));
-    let mut outline = top;
     outline.extend(bottom.into_iter().rev());
     // Colorful waveforms (spec: ui/settings-choices.md "Display: Colorful waveforms (2026-10-16)"): the same shape,
     // each device-pixel column in the colour of the frames it shows; silence keeps the plain colour.

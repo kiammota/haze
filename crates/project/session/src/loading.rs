@@ -135,8 +135,8 @@ impl Loading {
     }
 }
 
-/// Threads to decode `files` files on: General ▸ Advanced ▸ Threaded project sample loading on, up to 4 (as many as
-/// the machine runs at once); off, one, a file at a time. Either way off the UI thread, behind the progress panel.
+/// Threads to decode `files` files on: General ▸ Advanced ▸ Threaded project sample loading on by default, up to 4 (as
+/// many as the machine runs at once); off, one, a file at a time. Either way off the UI thread, behind the progress panel.
 /// Spec: ui/settings-choices.md "Advanced: Fast sample preview, Auto keep long audio on disk, Threaded project sample
 /// loading (2026-10-16)".
 pub fn workers(st: &crate::settings_file::SettingsStore, files: usize) -> usize {

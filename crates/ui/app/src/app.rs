@@ -1644,6 +1644,7 @@ impl State {
 pub struct App {
     pub state: State,
     pub theme: Theme,
+    opening: Option<ProjectOpening>,
     /// Set after the graphics restart confirmation; the shell exits and launches a new process.
     pub restart_requested: bool,
     /// The dropout log's watch (`crate::dropout_log`), and whether the transport played at the last tick: a start is
@@ -1806,6 +1807,19 @@ pub struct App {
     deferred_drop_results: Vec<crate::file_drop::Completed>,
     /// True when the Master monitor updated since the last frame was taken (`monitor_dirty`).
     monitor_dirty: bool,
+}
+
+struct ProjectOpening {
+    path: PathBuf,
+    result: std::sync::mpsc::Receiver<Result<(flp::FlpFile, model::Project, bool), (String, Option<String>)>>,
+    progress: std::sync::Arc<std::sync::Mutex<(String, f32)>>,
+    cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Drop for ProjectOpening {
+    fn drop(&mut self) {
+        self.cancelled.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 /// Window-level requests the shell must carry out after an event.
@@ -1981,6 +1995,7 @@ impl App {
                 drop_on: None,
             },
             theme: load_theme(),
+            opening: None,
             restart_requested: false,
             hits: Vec::new(),
             keep: Keep::default(),
@@ -2113,6 +2128,8 @@ impl App {
     }
 
     pub fn open(&mut self, path: PathBuf) {
+        // A later open request supersedes a background parse; its result must never replace the newer choice.
+        drop(self.opening.take());
         // A MIDI file opened as a project (the command line, say) is imported as a dropped one is (spec:
         // ui/midi-files.md §10.6).
         let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
@@ -2123,10 +2140,53 @@ impl App {
         if ext == "zip" {
             return crate::zipped_ui::import(self, path);
         }
+        // Small projects finish quickly enough not to need a loading screen. Large files are read and parsed off the
+        // UI thread so opening them does not freeze painting or input.
+        const ASYNC_OPEN_BYTES: u64 = 2 * 1024 * 1024;
+        if std::fs::metadata(&path).is_ok_and(|m| m.len() >= ASYNC_OPEN_BYTES) {
+            let (tx, result) = std::sync::mpsc::channel();
+            let progress = std::sync::Arc::new(std::sync::Mutex::new(("Starting".to_string(), 0.0)));
+            let worker_progress = progress.clone();
+            let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let worker_cancelled = cancelled.clone();
+            let worker_path = path.clone();
+            match std::thread::Builder::new().name("project-open".into()).spawn(move || {
+                let result = crate::project_io::read_with_progress_cancelled(
+                    &worker_path,
+                    |stage, fraction| {
+                        if let Ok(mut current) = worker_progress.lock() {
+                            *current = (stage.to_string(), fraction);
+                        }
+                    },
+                    || worker_cancelled.load(std::sync::atomic::Ordering::Relaxed),
+                );
+                let _ = tx.send(result);
+            }) {
+                Ok(_) => {
+                    self.opening = Some(ProjectOpening { path, result, progress, cancelled });
+                    self.invalidate();
+                    return;
+                }
+                Err(e) => {
+                    self.state.message = Some(format!("Could not open {}: {e}", path.display()));
+                    self.invalidate();
+                    return;
+                }
+            }
+        }
+        let result = crate::project_io::read(&path);
+        self.finish_open(path, result);
+    }
+
+    fn finish_open(
+        &mut self,
+        path: PathBuf,
+        read: Result<(flp::FlpFile, model::Project, bool), (String, Option<String>)>,
+    ) {
         // A project in the layout used before version 24.2 is converted to the current one as it opens, and is saved in
         // that layout (spec: flp/layouts.md "Converting to the newer layout"). One the conversion cannot handle gets a
         // dialog that says so, not just a line in the hint bar.
-        let (result, legacy) = match crate::project_io::read(&path) {
+        let (result, legacy) = match read {
             Ok((f, p, _)) => (Ok((f, p)), None),
             Err((e, legacy)) => (Err(e), legacy),
         };
@@ -2860,6 +2920,24 @@ impl App {
         }
     }
 
+    fn opening_tick(&mut self) {
+        let Some(result) = self.opening.as_ref().map(|opening| opening.result.try_recv()) else { return };
+        self.damage_rect(crate::loading_ui::panel_rect(self.state.screen).outset(4.0));
+        match result {
+            Ok(result) => {
+                let opening = self.opening.take().expect("opening was present");
+                self.finish_open(opening.path.clone(), result);
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                let opening = self.opening.take().expect("opening was present");
+                self.state.message =
+                    Some(format!("Could not open {}: the project reader stopped unexpectedly", opening.path.display()));
+                self.invalidate();
+            }
+        }
+    }
+
     /// `f`, the plugin host's part of a tick on the session, with the views following it and the
     /// window drawn again when it asks.
     pub fn host<R>(&mut self, f: impl FnOnce(&mut crate::session::Session) -> R) -> R {
@@ -2874,7 +2952,8 @@ impl App {
     /// A project is loading or an export is rendering: the window shows the progress and takes no input (spec:
     /// ui/project-loading.md §2).
     pub fn loading(&self) -> bool {
-        self.state.session.loading.is_some()
+        self.opening.is_some()
+            || self.state.session.loading.is_some()
             || self.state.session.export.is_some()
             || self.state.session.missing.search.is_some()
             || self.state.session.zipping.is_some()
@@ -2882,6 +2961,11 @@ impl App {
 
     /// The opened project's loading, for the startup splash: its progress (0..=1) and step, while it loads.
     pub fn project_loading(&self) -> Option<(f32, String)> {
+        if let Some(opening) = &self.opening {
+            let (stage, progress) = opening.progress.lock().map(|p| p.clone()).unwrap_or_default();
+            let name = opening.path.file_name().unwrap_or_default().to_string_lossy();
+            return Some((progress, format!("{stage} {name} {:.0}%", progress * 100.0)));
+        }
         let l = self.state.session.loading.as_ref()?;
         Some((l.progress(), l.status().split_whitespace().collect::<Vec<_>>().join(" ")))
     }
@@ -2909,6 +2993,7 @@ impl App {
             self.remap_rows(&|r| (r < len).then_some(r));
         }
         self.scan_tick();
+        self.opening_tick();
         self.loading_tick();
         self.export_tick();
         crate::missing_ui::tick(self);
@@ -5192,7 +5277,11 @@ impl App {
             (Some(g), Some(p)) => Some(Rect::new(g.x - 73.0, g.y - 41.0, g.w + 96.0, p.bottom() - g.y + 41.0)),
             _ => None,
         };
-        if let Some(l) = &self.state.session.loading {
+        if self.opening.is_some() {
+            if let Some((progress, status)) = self.project_loading() {
+                crate::loading_ui::panel(canvas, &self.theme.colors, "Opening project", &status, progress);
+            }
+        } else if let Some(l) = &self.state.session.loading {
             crate::loading_ui::paint(canvas, &self.theme.colors, l);
         }
         if let Some(s) = &self.state.session.missing.search {
@@ -18448,6 +18537,39 @@ mod tests {
         let _ = std::fs::remove_file(&wav);
     }
 
+    #[test]
+    fn large_project_reads_run_off_thread_and_report_the_file() {
+        let path = std::env::temp_dir().join(format!("os_large_open_{}.flp", std::process::id()));
+        std::fs::write(&path, vec![0; 2 * 1024 * 1024]).unwrap();
+        let mut app = App::new(None);
+        app.open(path.clone());
+        assert!(app.loading(), "large project opening is represented as loading");
+        let (progress, status) = app.project_loading().expect("opening status");
+        assert!((0.0..=1.0).contains(&progress));
+        assert!(status.contains("os_large_open_"), "{status}");
+        assert!(!status.contains('\n'), "the progress is a single line");
+        let started = std::time::Instant::now();
+        while app.loading() && started.elapsed() < std::time::Duration::from_secs(10) {
+            app.plugin_tick();
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert!(!app.loading(), "the failed parse completes");
+        assert!(app.state.message.as_deref().is_some_and(|m| m.contains("Could not open")), "{:?}", app.state.message);
+        let _ = std::fs::remove_file(path);
+
+        let obsolete = std::env::temp_dir().join(format!("os_obsolete_open_{}.flp", std::process::id()));
+        std::fs::write(&obsolete, vec![0; 2 * 1024 * 1024]).unwrap();
+        app.open(obsolete.clone());
+        let replacement = std::env::temp_dir().join(format!("os_missing_open_{}.flp", std::process::id()));
+        app.open(replacement.clone());
+        assert!(!app.loading(), "the newer request replaces the background parse");
+        let message = app.state.message.clone();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        app.plugin_tick();
+        assert_eq!(app.state.message, message, "an obsolete parse cannot replace a newer result");
+        let _ = std::fs::remove_file(obsolete);
+    }
+
     /// The Misc tab's values are saved with the channel and come back on open (spec: audio/channel-misc.md
     /// "Settings", audio/voice-levels.md, audio/swing.md, audio/note-rules.md), tracking, the arpeggiator and the echo
     /// delay included: the first save adds their events, a later one patches them. (Full portamento is not saved yet:
@@ -25423,7 +25545,7 @@ mod tests {
         audio.sample_path = Some("shot.wav".into());
         let peaks =
             (0..400).map(|i| (i as f32 / 9.0).sin().abs() * (1.0 - i as f32 / 400.0)).map(|a| (-a, a)).collect();
-        let wave = pl::Wave { rate: 44100, frames: 400 * 64, per: 64, peaks };
+        let wave = pl::Wave::new(44100, 400 * 64, 64, peaks);
         app.state.session.samples.waves.borrow_mut().insert("shot.wav".into(), Some(std::rc::Rc::new(wave)));
         for design in [Design::Citrus, Design::Lemon] {
             app.set_design(design, false);

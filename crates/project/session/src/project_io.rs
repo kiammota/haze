@@ -9,6 +9,7 @@
 #![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 
 use model::Project;
+use std::io::Read;
 use std::path::Path;
 
 use crate::session::Session;
@@ -220,17 +221,68 @@ pub fn start_loading(ses: &mut Session) {
 /// before version 24.2 is converted to the current one (spec: flp/layouts.md "Converting to the newer layout"); one the
 /// conversion cannot handle is refused with the version it was saved by (the second part of the error).
 pub fn read(path: &Path) -> Result<(flp::FlpFile, model::Project, bool), (String, Option<String>)> {
-    let mut f = std::fs::read(path)
-        .map_err(|e| e.to_string())
-        .and_then(|b| flp::FlpFile::parse(&b).map_err(|e| e.to_string()))
-        .map_err(|e| (e, None))?;
-    match flp::project::upgrade(&mut f).and_then(|converted| Ok((flp::project::load(&f)?, converted))) {
+    read_with_progress(path, |_, _| {})
+}
+
+/// Reads and prepares a project, reporting the current stage and its overall progress (0..=1).
+pub fn read_with_progress(
+    path: &Path,
+    progress: impl FnMut(&str, f32),
+) -> Result<(flp::FlpFile, model::Project, bool), (String, Option<String>)> {
+    read_with_progress_cancelled(path, progress, || false)
+}
+
+/// Reads and prepares a project, returning early when `cancelled` becomes true.
+pub fn read_with_progress_cancelled(
+    path: &Path,
+    mut progress: impl FnMut(&str, f32),
+    cancelled: impl Fn() -> bool,
+) -> Result<(flp::FlpFile, model::Project, bool), (String, Option<String>)> {
+    let mut file = std::fs::File::open(path).map_err(|e| (e.to_string(), None))?;
+    let size = file.metadata().ok().map(|m| m.len());
+    let mut bytes = Vec::new();
+    let mut chunk = [0; 256 * 1024];
+    let mut read = 0u64;
+    progress("Reading file", 0.0);
+    loop {
+        if cancelled() {
+            return Err(("Project opening cancelled".into(), None));
+        }
+        let n = file.read(&mut chunk).map_err(|e| (e.to_string(), None))?;
+        if n == 0 {
+            break;
+        }
+        bytes.try_reserve(n).map_err(|e| (format!("Could not allocate memory for project: {e}"), None))?;
+        bytes.extend_from_slice(&chunk[..n]);
+        read = read.saturating_add(n as u64);
+        let p = size.filter(|&s| s > 0).map_or(0.1, |s| (read as f32 / s as f32).clamp(0.0, 1.0));
+        progress("Reading file", p * 0.2);
+    }
+    if cancelled() {
+        return Err(("Project opening cancelled".into(), None));
+    }
+    progress("Parsing project", 0.22);
+    let mut f = flp::FlpFile::parse(&bytes).map_err(|e| (e.to_string(), None))?;
+    if cancelled() {
+        return Err(("Project opening cancelled".into(), None));
+    }
+    progress("Checking project layout", 0.55);
+    let upgraded = flp::project::upgrade(&mut f);
+    if cancelled() {
+        return Err(("Project opening cancelled".into(), None));
+    }
+    progress("Building project", 0.75);
+    let result = match upgraded.and_then(|converted| Ok((flp::project::load(&f)?, converted))) {
         Ok((p, converted)) => Ok((f, p, converted)),
         Err(flp::project::ProjectError::LegacyLayout(v)) => {
             Err((flp::project::ProjectError::LegacyLayout(v.clone()).to_string(), Some(v)))
         }
         Err(e) => Err((e.to_string(), None)),
+    };
+    if result.is_ok() {
+        progress("Project ready", 1.0);
     }
+    result
 }
 
 /// The plugin host's work on one tick without an interface (`--render`, `--serve`): the opened project's loading, the
