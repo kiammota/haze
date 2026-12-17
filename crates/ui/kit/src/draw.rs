@@ -108,6 +108,7 @@ pub struct RoundedRectCommand {
     pub fill: Color,
     pub border: Option<DrawBorder>,
     pub opacity: f32,
+    pub gradient_bottom: Option<Color>,
     /// Effective logical clip, intersected with the render-target bounds.
     pub clip: Rect,
 }
@@ -202,6 +203,33 @@ impl DrawList {
             fill,
             border,
             opacity: opacity.clamp(0.0, 1.0),
+            gradient_bottom: None,
+            clip,
+        }));
+        true
+    }
+
+    /// Appends a vertical-gradient rounded rectangle.
+    pub fn push_gradient_rounded_rect(
+        &mut self,
+        rect: Rect,
+        radius: f32,
+        top: Color,
+        bottom: Color,
+        opacity: f32,
+        clip: Rect,
+    ) -> bool {
+        let Some(clip) = self.effective_clip(rect, clip) else { return false };
+        if !radius.is_finite() || !opacity.is_finite() {
+            return false;
+        }
+        self.commands.push(DrawCommand::RoundedRect(RoundedRectCommand {
+            rect,
+            radius: radius.max(0.0),
+            fill: top,
+            border: None,
+            opacity: opacity.clamp(0.0, 1.0),
+            gradient_bottom: Some(bottom),
             clip,
         }));
         true
@@ -336,5 +364,20 @@ mod tests {
             1.0,
             Rect::new(0.0, 0.0, 400.0, 300.0),
         ));
+    }
+
+    #[test]
+    fn vertical_gradients_are_recorded_in_submission_order() {
+        let mut list = DrawList::new(frame());
+        assert!(list.push_gradient_rounded_rect(
+            Rect::new(4.0, 6.0, 30.0, 20.0),
+            3.0,
+            color(),
+            theme::Color::rgb(0xabcdef),
+            1.0,
+            Rect::new(0.0, 0.0, 400.0, 300.0),
+        ));
+        let DrawCommand::RoundedRect(command) = list.commands()[0] else { panic!("expected rounded rectangle") };
+        assert_eq!(command.gradient_bottom, Some(theme::Color::rgb(0xabcdef)));
     }
 }

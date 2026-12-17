@@ -1,6 +1,6 @@
 //! GPU adapter discovery, backend prioritization, and device initialization.
 
-use std::sync::Arc;
+use std::rc::Rc;
 
 use winit::window::Window;
 
@@ -91,7 +91,7 @@ impl GpuContext {
     /// Initializes `wgpu` for the given window, honoring `HAZE_GPU_BACKEND` and
     /// `HAZE_GPU_ADAPTER` overrides and falling back through OS-preferred backends.
     /// Returns `(GpuContext, wgpu::Surface<'static>)` on success, or an error log.
-    pub fn init(window: Arc<Window>) -> Result<(Self, wgpu::Surface<'static>), String> {
+    pub fn init(window: Rc<Window>) -> Result<(Self, wgpu::Surface<'static>), String> {
         let mut backends = preferred_backends();
         if let Ok(env) = std::env::var("HAZE_GPU_BACKEND") {
             if let Some(forced) = parse_backend_env(&env) {
@@ -105,7 +105,7 @@ impl GpuContext {
         for backend in backends {
             let desc = wgpu::InstanceDescriptor { backends: wgpu::Backends::from(backend), ..Default::default() };
             let instance = wgpu::Instance::new(&desc);
-            let surface = match instance.create_surface(Arc::clone(&window)) {
+            let surface = match instance.create_surface(Rc::clone(&window)) {
                 Ok(s) => s,
                 Err(e) => {
                     errors.push(format!("{}: surface error: {e}", backend_name(backend)));

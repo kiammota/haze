@@ -70,6 +70,7 @@ impl PipelineManager {
                         1 => Float32x4,
                         2 => Float32x4,
                         3 => Float32x4,
+                        4 => Float32x4,
                     ],
                 }],
                 compilation_options: Default::default(),

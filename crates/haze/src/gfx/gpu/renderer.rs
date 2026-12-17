@@ -8,6 +8,23 @@ use super::pipelines::PipelineManager;
 use super::shaders::ShaderManager;
 use super::surface::SurfaceManager;
 use super::textures::TextureManager;
+use ui::{DrawCommand, DrawList, Rect};
+
+fn color_rgba(color: theme::Color) -> [f32; 4] {
+    [color.r as f32 / 255.0, color.g as f32 / 255.0, color.b as f32 / 255.0, color.a as f32 / 255.0]
+}
+
+fn device_rect(rect: Rect, scale: f32) -> [f32; 4] {
+    [rect.x * scale, rect.y * scale, rect.w * scale, rect.h * scale]
+}
+
+fn device_scissor(rect: Rect, scale: f32) -> [u32; 4] {
+    let x = (rect.x * scale).floor().max(0.0) as u32;
+    let y = (rect.y * scale).floor().max(0.0) as u32;
+    let right = (rect.right() * scale).ceil().max(0.0) as u32;
+    let bottom = (rect.bottom() * scale).ceil().max(0.0) as u32;
+    [x, y, right.saturating_sub(x), bottom.saturating_sub(y)]
+}
 
 /// A scissor-clipped batch submitted inside a single render pass.
 #[derive(Debug, Clone)]
@@ -77,6 +94,47 @@ impl GpuRenderer {
         self.tex_quads.clear();
         self.batches.clear();
         self.last_stats = RenderStats::default();
+    }
+
+    /// Converts the backend-neutral UI draw list into reusable GPU instances.
+    /// This is the integration boundary for real application widgets and panels.
+    pub fn submit_draw_list(&mut self, list: &DrawList) {
+        let scale = list.frame().scale();
+        for command in list.commands() {
+            match command {
+                DrawCommand::RoundedRect(command) => {
+                    let rect = device_rect(command.rect, scale);
+                    let scissor = device_scissor(command.clip, scale);
+                    let border = command
+                        .border
+                        .map_or((0.0, [0.0, 0.0, 0.0, 0.0]), |border| (border.width * scale, color_rgba(border.color)));
+                    self.push_rect(
+                        RectInstance {
+                            rect,
+                            fill: color_rgba(command.fill),
+                            border_color: border.1,
+                            gradient_bottom: command.gradient_bottom.map_or([0.0, 0.0, 0.0, 0.0], color_rgba),
+                            params: [
+                                command.radius * scale,
+                                border.0,
+                                command.opacity,
+                                if command.gradient_bottom.is_some() { 1.0 } else { 0.0 },
+                            ],
+                        },
+                        scissor,
+                    );
+                }
+                DrawCommand::TextureQuad(command) => {
+                    let rect = device_rect(command.rect, scale);
+                    let scissor = device_scissor(command.clip, scale);
+                    self.push_tex(
+                        command.texture.raw(),
+                        TexInstance { rect, uv: command.uv, tint: color_rgba(command.tint) },
+                        scissor,
+                    );
+                }
+            }
+        }
     }
 
     /// Queues an SDF rounded rectangle instance, merging with the previous batch when possible.

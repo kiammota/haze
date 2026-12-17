@@ -84,6 +84,7 @@ impl Rect {
 pub struct Canvas {
     pub pixmap: Pixmap,
     pub scale: f32,
+    gpu_draws: DrawList,
     text: text::TextEngine,
     clips: Vec<Rect>,
     /// The frame's damage region as disjoint device rects (x0, y0, x1, y1); empty = the whole canvas.
@@ -151,9 +152,11 @@ fn paint(c: Color) -> Paint<'static> {
 
 impl Canvas {
     pub fn new(width: u32, height: u32, scale: f32) -> Result<Canvas, String> {
+        let frame = FrameInfo::new(width, height, scale).map_err(|e| e.to_string())?;
         Ok(Canvas {
             pixmap: Pixmap::new(width.max(1), height.max(1)).ok_or("bad canvas size")?,
             scale,
+            gpu_draws: DrawList::new(frame),
             text: text::TextEngine::new()?,
             clips: Vec::new(),
             region: Vec::new(),
@@ -177,6 +180,9 @@ impl Canvas {
         self.scale = scale;
         self.clips.clear();
         self.region.clear();
+        if let Ok(frame) = FrameInfo::new(width, height, scale) {
+            self.gpu_draws = DrawList::new(frame);
+        }
     }
 
     /// Paints at `scale` from here until `unscale`: a part of the frame scaled apart from the rest (popup menus, spec:
@@ -600,7 +606,45 @@ impl Canvas {
 
     /// Axis-aligned rectangle, snapped to device pixels. Bypasses the path rasterizer.
     pub fn fill_rect(&mut self, r: Rect, c: Color) {
+        self.record_rect(r, 0.0, c, None);
         self.fill_rect_vgrad(r, c, c);
+    }
+
+    /// Starts a new backend-neutral GPU draw list for the next painted frame.
+    pub fn begin_gpu_draws(&mut self) {
+        self.gpu_draws.clear();
+    }
+
+    /// Replaces the frame metadata after DPI or target resize.
+    pub fn reset_gpu_draw_frame(&mut self) {
+        let w = self.pixmap.width();
+        let h = self.pixmap.height();
+        if let Ok(frame) = FrameInfo::new(w, h, self.scale) {
+            self.gpu_draws = DrawList::new(frame);
+        }
+    }
+
+    /// Takes the GPU-native primitive commands recorded during the last paint.
+    pub fn take_gpu_draws(&mut self) -> DrawList {
+        let w = self.pixmap.width();
+        let h = self.pixmap.height();
+        std::mem::replace(
+            &mut self.gpu_draws,
+            FrameInfo::new(w, h, self.scale)
+                .map(DrawList::new)
+                .unwrap_or_else(|_| DrawList::new(FrameInfo::new(1, 1, 1.0).expect("valid fallback frame"))),
+        )
+    }
+
+    fn record_rect(&mut self, r: Rect, radius: f32, fill: Color, border: Option<DrawBorder>) {
+        let k = self.scale;
+        let bounds = Rect::new(0.0, 0.0, self.pixmap.width() as f32 / k, self.pixmap.height() as f32 / k);
+        for i in 0..self.clip_count() {
+            let (x0, y0, x1, y1) = self.clip_at(i);
+            let clip =
+                Rect::new(x0 as f32 / k, y0 as f32 / k, (x1 - x0) as f32 / k, (y1 - y0) as f32 / k).intersect(&bounds);
+            let _ = self.gpu_draws.push_rounded_rect(r, radius, fill, border, 1.0, clip);
+        }
     }
 
     /// One cell of a picture made of adjacent cells (meter and analyzer columns, waveform columns, heatmap cells):
@@ -758,6 +802,14 @@ impl Canvas {
 
     /// Vertical gradient fill (rounded when `radius > 0`).
     pub fn fill_rect_gradient(&mut self, r: Rect, top: Color, bottom: Color, radius: f32) {
+        let k = self.scale;
+        let bounds = Rect::new(0.0, 0.0, self.pixmap.width() as f32 / k, self.pixmap.height() as f32 / k);
+        for i in 0..self.clip_count() {
+            let (x0, y0, x1, y1) = self.clip_at(i);
+            let clip =
+                Rect::new(x0 as f32 / k, y0 as f32 / k, (x1 - x0) as f32 / k, (y1 - y0) as f32 / k).intersect(&bounds);
+            let _ = self.gpu_draws.push_gradient_rounded_rect(r, radius, top, bottom, 1.0, clip);
+        }
         if radius <= 0.0 {
             self.fill_rect_vgrad(r, top, bottom);
             return;
@@ -773,6 +825,7 @@ impl Canvas {
     }
 
     pub fn fill_rrect(&mut self, r: Rect, radius: f32, c: Color) {
+        self.record_rect(r, radius, c, None);
         // Large opaque shapes: a native middle plus two small corner caps (anti-aliased paths are
         // proportional to area, which makes tall strips expensive).
         let rad = radius.min(r.w / 2.0).min(r.h / 2.0);

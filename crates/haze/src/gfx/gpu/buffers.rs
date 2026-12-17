@@ -17,6 +17,7 @@ pub struct RectInstance {
     pub rect: [f32; 4],
     pub fill: [f32; 4],
     pub border_color: [f32; 4],
+    pub gradient_bottom: [f32; 4],
     pub params: [f32; 4], // radius, border_width, opacity, _pad
 }
 

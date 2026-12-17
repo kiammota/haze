@@ -23,7 +23,8 @@ struct RectInstance {
     @location(0) rect: vec4<f32>,         // x, y, w, h (device pixels)
     @location(1) fill: vec4<f32>,         // RGBA 0..1
     @location(2) border_color: vec4<f32>, // RGBA 0..1
-    @location(3) params: vec4<f32>,       // radius, border_width, opacity, _pad
+    @location(3) gradient_bottom: vec4<f32>,
+    @location(4) params: vec4<f32>,       // radius, border_width, opacity, _pad
 };
 
 struct RectOut {
@@ -32,7 +33,8 @@ struct RectOut {
     @location(1) size: vec2<f32>,
     @location(2) fill: vec4<f32>,
     @location(3) border_color: vec4<f32>,
-    @location(4) params: vec4<f32>,
+    @location(4) gradient_bottom: vec4<f32>,
+    @location(5) params: vec4<f32>,
 };
 
 fn unit_quad_pos(vi: u32) -> vec2<f32> {
@@ -72,6 +74,7 @@ fn vs_rect(@builtin(vertex_index) vi: u32, inst: RectInstance) -> RectOut {
     out.size = size;
     out.fill = inst.fill;
     out.border_color = inst.border_color;
+    out.gradient_bottom = inst.gradient_bottom;
     out.params = inst.params;
     return out;
 }
@@ -89,6 +92,10 @@ fn fs_rect(in: RectOut) -> @location(0) vec4<f32> {
     let outer_alpha = clamp(0.5 - dist / aa, 0.0, 1.0);
 
     var color = in.fill;
+    if in.params.w > 0.5 {
+        let gradient_t = clamp((in.local_pos.y + in.size.y * 0.5) / max(in.size.y, 1.0), 0.0, 1.0);
+        color = vec4<f32>(mix(in.fill.rgb, in.gradient_bottom.rgb, gradient_t), in.fill.a);
+    }
     if border_w > 0.0 {
         let inner_alpha = clamp(0.5 - (dist + border_w) / aa, 0.0, 1.0);
         let t_border = clamp(outer_alpha - inner_alpha, 0.0, 1.0);
