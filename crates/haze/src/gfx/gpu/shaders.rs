@@ -1,0 +1,15 @@
+//! WGSL shader module loading and caching.
+
+pub struct ShaderManager {
+    pub ui2d: wgpu::ShaderModule,
+}
+
+impl ShaderManager {
+    pub fn new(device: &wgpu::Device) -> Self {
+        let ui2d = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("haze-ui2d-wgsl"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("ui2d.wgsl").into()),
+        });
+        Self { ui2d }
+    }
+}
