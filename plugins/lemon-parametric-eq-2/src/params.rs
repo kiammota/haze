@@ -16,8 +16,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
 use nih_plug::prelude::*;
-use os_engine::effects::eq::{self, Band, Settings, BANDS, MASK_BYTE, STATE_LEN, STATE_VERSION};
-use os_plugkit::live::LiveEdits;
+use engine::effects::eq::{self, Band, Settings, BANDS, MASK_BYTE, STATE_LEN, STATE_VERSION};
+use plugkit::live::LiveEdits;
 
 pub const TYPE_NAMES: [&str; 8] = ["Disabled", "Low pass", "Band pass", "High pass", "Band stop", "Low shelf", "Peaking", "High shelf"];
 /// Order names for stored orders -3..=3.
@@ -380,7 +380,7 @@ pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
 
 /// The original's saved state for a plugin state blob (see [`plugin_state_from_fl`]); `None` when it is not one.
 pub fn fl_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
-    let (_, json) = os_hostlink::state::json(blob);
+    let (_, json) = hostlink::state::json(blob);
     let text = std::str::from_utf8(json).ok()?;
     let v: serde_json::Value = serde_json::from_str(text).ok()?;
     let field = v.get("fields")?.get(STATE_FIELD)?.as_str()?;

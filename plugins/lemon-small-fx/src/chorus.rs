@@ -3,15 +3,15 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Lemon Chorus: Haze's chorus (a recreation of FL's Fruity Chorus) as a plugin. The sound is
-//! `os_engine::effects::chorus`, started as a loaded project's slot (lines empty, LFO phases from the fixed seed); the
+//! `engine::effects::chorus`, started as a loaded project's slot (lines empty, LFO phases from the fixed seed); the
 //! editor has two rows: the chorus and the crossover, then the three LFOs.
 //!
 // spec: plugins/lemon-chorus.md, plugins/fruity-chorus.md
 
 use nih_plug::prelude::*;
 
-use os_engine::effects::chorus::{self as dsp, Chorus, Settings};
-use os_ui::Rect;
+use engine::effects::chorus::{self as dsp, Chorus, Settings};
+use ui::Rect;
 
 use crate::params::{leading_number, nearest_rising};
 use crate::{Control, Kind, Mark, Setting, SmallFx, Sound, Spec};

@@ -3,7 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Press: Haze's multiband maximiser (a recreation of FL's Maximus) as a VST3 / CLAP plugin (nih-plug). The
-//! sound is `os_engine::effects::maximus`; a project's or preset's state is loaded as it is stored, and the editor
+//! sound is `engine::effects::maximus`; a project's or preset's state is loaded as it is stored, and the editor
 //! edits that state.
 //!
 // spec: plugins/lemon-press.md, plugins/maximus.md, plugins/plugin-formats.md
@@ -20,8 +20,8 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use nih_plug::prelude::*;
-use os_engine::effects::maximus::state::{State, BANDS};
-use os_engine::effects::maximus::Maximus;
+use engine::effects::maximus::state::{State, BANDS};
+use engine::effects::maximus::Maximus;
 
 /// A Maximus state (event 213's bytes) as a persisted field: a hex string.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -62,7 +62,7 @@ pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
 
 /// The Maximus state inside a plugin state blob; `Some(empty)` for an instance on its starting state.
 pub fn fl_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
-    let (_, json) = os_hostlink::state::json(blob);
+    let (_, json) = hostlink::state::json(blob);
     let v: serde_json::Value = serde_json::from_str(std::str::from_utf8(json).ok()?).ok()?;
     let field = v.get("fields")?.get(STATE_FIELD)?.as_str()?;
     serde_json::from_str::<StateBytes>(field).ok().map(|s| s.0)
@@ -252,12 +252,12 @@ impl Vst3Plugin for Press {
 nih_export_clap!(Press);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(Press);
-os_plugkit::linked_clap_entry!(Press);
+plugkit::linked_clap_entry!(Press);
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use os_engine::effects::maximus::state::{band, B_POST, MASTER};
+    use engine::effects::maximus::state::{band, B_POST, MASTER};
 
     #[test]
     fn plugin_states_carry_the_maximus_state() {
@@ -288,11 +288,11 @@ mod tests {
         assert_eq!(p.dsp.state(), &State::new_default());
     }
 
-    /// Every factory preset (`crates/os-session/factory-presets/Press/`, spec: plugins/factory-presets.md) holds the
+    /// Every factory preset (`project/session/factory-presets/Press/`, spec: plugins/factory-presets.md) holds the
     /// plugin's saved state with a Maximus state that reads; Default is the starting state.
     #[test]
     fn factory_presets_hold_readable_states() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/os-session/factory-presets/Press");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../project/session/factory-presets/Press");
         let (mut n, mut walk) = (0, vec![root.clone()]);
         while let Some(d) = walk.pop() {
             for e in std::fs::read_dir(&d).unwrap() {

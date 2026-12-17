@@ -7,7 +7,7 @@
 //! audio) and the sidechain by the two input settings, as the original picks them from its track and the tracks
 //! sidechained to it: by default the modulator is the main input and the carrier the sidechain.
 //!
-//! The vocoder is `os_engine::effects::vocoder`, which the engine also plays project slots with; the settings, the
+//! The vocoder is `engine::effects::vocoder`, which the engine also plays project slots with; the settings, the
 //! parameters and the editor are `lemon_small_fx::vocoder`.
 //!
 // spec: plugins/lemon-vocoder.md, plugins/vocodex.md
@@ -23,7 +23,7 @@ use lemon_small_fx::vocoder::{self as vc, SPEC};
 use lemon_small_fx::editor;
 use lemon_small_fx::{Shared, MAX};
 use nih_plug::prelude::*;
-use os_engine::effects::vocoder::{Settings, Vocoder};
+use engine::effects::vocoder::{Settings, Vocoder};
 
 pub struct LemonVocoder {
     params: Arc<FxParams>,
@@ -184,7 +184,7 @@ impl Vst3Plugin for LemonVocoder {
 nih_export_clap!(LemonVocoder);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(LemonVocoder);
-os_plugkit::linked_clap_entry!(LemonVocoder);
+plugkit::linked_clap_entry!(LemonVocoder);
 
 #[cfg(test)]
 mod tests {
@@ -200,6 +200,6 @@ mod tests {
         // An editor edit reaches what it plays: the band count at its lowest (5).
         let id = p.params.p[vc::BANDS].as_ptr();
         p.params.live.set(id, 0.0);
-        assert_eq!(p.settings().v[os_engine::effects::vocoder::BANDS], 5);
+        assert_eq!(p.settings().v[engine::effects::vocoder::BANDS], 5);
     }
 }

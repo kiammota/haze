@@ -3,7 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Lemon Limiter: Haze's limiter, compressor and noise gate (a recreation of FL's Fruity Limiter) as a VST3 /
-//! CLAP plugin (nih-plug). The sound is `os_engine::effects::dynamics`.
+//! CLAP plugin (nih-plug). The sound is `engine::effects::dynamics`.
 //!
 // spec: plugins/lemon-limiter.md, plugins/fruity-limiter-dsp.md, plugins/plugin-formats.md
 #![allow(semicolon_in_expressions_from_non_local_macros)]
@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use nih_plug::prelude::*;
-use os_engine::effects::dynamics::{Column, Dynamics, DEFAULTS, LIM_ATT, PARAMS};
+use engine::effects::dynamics::{Column, Dynamics, DEFAULTS, LIM_ATT, PARAMS};
 
 use params::LimiterParams;
 
@@ -234,7 +234,7 @@ impl Vst3Plugin for LemonLimiter {
 nih_export_clap!(LemonLimiter);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(LemonLimiter);
-os_plugkit::linked_clap_entry!(LemonLimiter);
+plugkit::linked_clap_entry!(LemonLimiter);
 
 #[cfg(test)]
 mod tests {

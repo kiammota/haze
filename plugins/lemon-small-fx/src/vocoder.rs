@@ -11,7 +11,7 @@
 //!
 // spec: plugins/lemon-vocoder.md, plugins/vocodex.md
 
-use os_engine::effects::vocoder::{self as dsp, Params, Routing, Vocoder};
+use engine::effects::vocoder::{self as dsp, Params, Routing, Vocoder};
 
 use crate::params::{byte, leading_number, nearest_rising, parse_db_rising};
 use crate::{Card, Control, Mark, Setting, Sound, Spec};
@@ -178,7 +178,7 @@ pub const SPEC: &Spec = &Spec {
     controls: &CONTROLS,
     display: None,
     mark: Mark { x: WIDTH_PX - GAP, y: HINT_Y + HINT_H / 2.0, anchor: 1.0, stacked: false },
-    hint: Some(os_ui::Rect::new(GAP, HINT_Y, WIDTH_PX - 2.0 * GAP, HINT_H)),
+    hint: Some(ui::Rect::new(GAP, HINT_Y, WIDTH_PX - 2.0 * GAP, HINT_H)),
     labels: &[],
     text,
     parse,
@@ -214,7 +214,7 @@ fn ms(k: usize, v: i32) -> f64 {
 }
 
 fn level_db(v: i32) -> String {
-    crate::params::db_text_fine(os_dsp::mixer::send_gain(v))
+    crate::params::db_text_fine(dsp::mixer::send_gain(v))
 }
 
 /// Value texts (spec §3): the original's where it was read (levels in dB, frequencies in whole hertz with Off at the
@@ -249,7 +249,7 @@ fn parse(k: usize, s: &str) -> Option<i32> {
     };
     match k {
         WET => parse_db_rising(range, s, |v| dsp::wet(v) as f32),
-        MOD | CAR => parse_db_rising(range, s, os_dsp::mixer::send_gain),
+        MOD | CAR => parse_db_rising(range, s, dsp::mixer::send_gain),
         MOD_HP | NOISE_HP if low == "off" => Some(0),
         MOD_HP | NOISE_HP => hz((1, 65536)),
         CAR_LP if low == "off" => Some(65536),

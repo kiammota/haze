@@ -85,7 +85,7 @@ pub fn resolve(stored: &str) -> String {
     }
     out.push_str(rest);
     if out.contains('%') {
-        if let Some(p) = os_engine::SampleLibrary::new(os_engine::SampleLibrary::default_factory_dir()).resolve(&out) {
+        if let Some(p) = engine::SampleLibrary::new(engine::SampleLibrary::default_factory_dir()).resolve(&out) {
             return p.to_string_lossy().into_owned();
         }
     }
@@ -322,7 +322,7 @@ impl Vst3Plugin for LemonSoundfont {
 nih_export_clap!(LemonSoundfont);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(LemonSoundfont);
-os_plugkit::linked_clap_entry!(LemonSoundfont);
+plugkit::linked_clap_entry!(LemonSoundfont);
 
 #[cfg(test)]
 mod tests {

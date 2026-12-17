@@ -20,4 +20,4 @@ pub use lemon_small_fx::transient_processor::LemonTransientProcessor;
 nih_export_clap!(LemonTransientProcessor);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(LemonTransientProcessor);
-os_plugkit::linked_clap_entry!(LemonTransientProcessor);
+plugkit::linked_clap_entry!(LemonTransientProcessor);

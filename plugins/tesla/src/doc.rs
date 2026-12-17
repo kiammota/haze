@@ -17,7 +17,7 @@ use crate::env::{self, Envs};
 use crate::sample::{q16, Format, Sample};
 use crate::state::{Rec, Saved, View};
 use crate::tools;
-use os_dsp::transients;
+use dsp::transients;
 
 /// The auto-slicing and grid-slicing entries' names (their undo steps).
 pub const AUTO_SLICING: [&str; 3] = ["Dull auto-slicing", "Medium auto-slicing", "Sharp auto-slicing"];
@@ -822,7 +822,7 @@ impl Doc {
         self.slice_regions(GRID_SLICING[k.min(2)], &st, "Slice", None)
     }
 
-    /// Regions > Detect beats: the sample's tempo and beats (`os_dsp::transients::find_beats`); the tempo is set and a
+    /// Regions > Detect beats: the sample's tempo and beats (`dsp::transients::find_beats`); the tempo is set and a
     /// region per beat replaces the regions. The tempo and the number of beats, `None` when no beats were found.
     pub fn detect_beats(&mut self) -> Option<(f64, usize)> {
         let n = self.frames();
@@ -850,16 +850,16 @@ impl Doc {
     }
 
     /// Tools > Convert to score and dump to piano roll (Haze's design): the held notes of the selection (else
-    /// the whole sample) as `os_dsp::pitch` finds them, timed in seconds from the first downbeat (notes that start
+    /// the whole sample) as `dsp::pitch` finds them, timed in seconds from the first downbeat (notes that start
     /// before it are left out), each at a velocity of 127 × the square root of its peak.
-    pub fn score(&self) -> Vec<os_hostlink::NoteOut> {
+    pub fn score(&self) -> Vec<hostlink::NoteOut> {
         let Some((a, b)) = self.range() else { return Vec::new() };
         let s = &self.sample;
         let (l, r) = Self::pair(s);
         let (l, r) = (&l[a..=b], &r[a..=b]);
         let rate = f64::from(s.rate.max(1));
         let db = s.downbeat;
-        os_dsp::pitch::regions(l, r, s.rate)
+        dsp::pitch::regions(l, r, s.rate)
             .into_iter()
             .filter_map(|(pos, len, note)| {
                 let start = a + pos;
@@ -870,7 +870,7 @@ impl Doc {
                 let peak = l[pos..pos + len].iter().chain(&r[pos..pos + len]).fold(0f32, |m, v| m.max(v.abs()));
                 let velocity = (127.0 * peak.min(1.0).sqrt()).round().clamp(1.0, 127.0) as u8;
                 let t = |f: usize| (f - db) as f64 / rate;
-                Some(os_hostlink::NoteOut { start: t(start), end: t(start + len), key, velocity })
+                Some(hostlink::NoteOut { start: t(start), end: t(start + len), key, velocity })
             })
             .collect()
     }
@@ -886,7 +886,7 @@ impl Doc {
         self.tool("Scratch (envelope)", |s, a, b| env::scratch(s, a, b, &p))
     }
 
-    /// Regions > Detect pitch regions (Haze's design, `os_dsp::pitch`): the sample's regions give way to one
+    /// Regions > Detect pitch regions (Haze's design, `dsp::pitch`): the sample's regions give way to one
     /// per held note, named after it ("A5"; C5 = note 60). The number of regions (0: no note found, nothing done).
     pub fn detect_pitch_regions(&mut self) -> usize {
         if self.frames() == 0 {
@@ -894,14 +894,14 @@ impl Doc {
         }
         let s = self.sample.clone();
         let (l, r) = Self::pair(&s);
-        let found = os_dsp::pitch::regions(l, r, s.rate);
+        let found = dsp::pitch::regions(l, r, s.rate);
         if found.is_empty() {
             return 0;
         }
         let e = self.edit("Detect pitch regions");
         e.cues.retain(|c| !c.is_region());
         for &(pos, len, note) in &found {
-            e.add_cue(&os_dsp::pitch::note_name(note), pos, Some(len));
+            e.add_cue(&dsp::pitch::note_name(note), pos, Some(len));
         }
         self.view.regions = true;
         found.len()

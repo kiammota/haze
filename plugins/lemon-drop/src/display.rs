@@ -8,7 +8,7 @@
 //!
 // spec: plugins/lemon-drop.md "Display", plugins/wave-candy.md "Display"
 
-use os_ui::{Canvas, Color, Font, Rect};
+use ui::{Canvas, Color, Font, Rect};
 
 use crate::analysis::{self, Analyzer, F_HIGH, F_LOW, FLOOR_DB};
 use crate::state::*;

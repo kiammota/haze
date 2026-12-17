@@ -12,8 +12,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, RwLock};
 
 use nih_plug::prelude::*;
-use os_dsp::articulator::Record;
-use os_model::SampleFx;
+use dsp::articulator::Record;
+use model::SampleFx;
 
 pub type Fmt = Arc<dyn Fn(f32) -> String + Send + Sync>;
 
@@ -335,7 +335,7 @@ pub struct EnvParams {
 impl EnvParams {
     fn new(target: &str, rel_tension: i32) -> Self {
         let n = |s: &str| format!("{target} {s}");
-        let d = os_model::Envelope::default();
+        let d = model::Envelope::default();
         let time = |s: &str, field: i32| knob(&n(s), field_norm(field));
         EnvParams {
             on: BoolParam::new(n("envelope"), false),

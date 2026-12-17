@@ -19,4 +19,4 @@ pub use lemon_small_fx::balance::LemonBalance;
 nih_export_clap!(LemonBalance);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(LemonBalance);
-os_plugkit::linked_clap_entry!(LemonBalance);
+plugkit::linked_clap_entry!(LemonBalance);

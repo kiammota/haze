@@ -3,7 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Lemon Parametric EQ: Haze's 7-band parametric EQ as a VST3 / CLAP plugin (nih-plug). The sound is the
-//! original's in every mode (`os_engine::effects::eq::Equalizer`); the plugin reports LIN's and HQ Enhanced's delay.
+//! original's in every mode (`engine::effects::eq::Equalizer`); the plugin reports LIN's and HQ Enhanced's delay.
 //!
 // spec: plugins/lemon-parametric-eq-2.md, plugins/fruity-parametric-eq-2.md, plugins/parametric-eq-2.md,
 // plugins/plugin-formats.md
@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use nih_plug::prelude::*;
-use os_engine::effects::eq::{Equalizer, Options, PARAMS};
+use engine::effects::eq::{Equalizer, Options, PARAMS};
 
 use params::EqParams;
 
@@ -240,4 +240,4 @@ impl Vst3Plugin for LemonEq {
 nih_export_clap!(LemonEq);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(LemonEq);
-os_plugkit::linked_clap_entry!(LemonEq);
+plugkit::linked_clap_entry!(LemonEq);

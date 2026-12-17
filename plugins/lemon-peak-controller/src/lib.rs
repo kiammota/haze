@@ -8,7 +8,7 @@
 //! muted. The values leave as MIDI: output k on channel k, as a pitch bend with the CC 63 after it adding 7 finer bits
 //! (21 bits in all); Haze's links read them (`HostedEffect::control_fx`), other hosts can map them.
 //!
-//! The follower and the LFO are `os_engine::effects::peak_ctrl::Core`, which the engine also plays project slots
+//! The follower and the LFO are `engine::effects::peak_ctrl::Core`, which the engine also plays project slots
 //! with; the settings, the parameters and the editor are `lemon_small_fx::peak_controller`.
 //!
 // spec: plugins/lemon-peak-controller.md, plugins/fruity-peak-controller.md
@@ -24,7 +24,7 @@ use lemon_small_fx::peak_controller::{self as pc, SPEC};
 use lemon_small_fx::editor;
 use lemon_small_fx::{Shared, MAX};
 use nih_plug::prelude::*;
-use os_engine::effects::peak_ctrl::{Core, OUTPUTS};
+use engine::effects::peak_ctrl::{Core, OUTPUTS};
 
 /// The ticks and the MIDI outputs, shared with Lemon Formula Controller.
 pub use lemon_small_fx::ticks::{code, Ticks, FINE_CC, PPQ, TICKS_PER_BEAT};
@@ -187,7 +187,7 @@ impl Vst3Plugin for LemonPeakController {
 nih_export_clap!(LemonPeakController);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(LemonPeakController);
-os_plugkit::linked_clap_entry!(LemonPeakController);
+plugkit::linked_clap_entry!(LemonPeakController);
 
 #[cfg(test)]
 mod tests {
@@ -196,7 +196,7 @@ mod tests {
     #[test]
     fn a_new_instance_is_the_originals_default() {
         let p = LemonPeakController::default();
-        assert_eq!(p.core.s, os_engine::effects::peak_ctrl::Settings::default());
+        assert_eq!(p.core.s, engine::effects::peak_ctrl::Settings::default());
         assert_eq!(<LemonPeakController as Plugin>::NAME, "Lemon Peak Controller");
     }
 }

@@ -9,11 +9,11 @@
 //!
 // spec: plugins/lemon-soundfont.md §4, ui/lemon-design.md §11.1
 
-use os_theme::design::lemon as brand;
-use os_theme::Palette;
-use os_ui::kit::lemon::{self, plug};
-use os_ui::kit::{inst, State as Kst};
-use os_ui::{Canvas, Color, Font, Rect};
+use theme::design::lemon as brand;
+use theme::Palette;
+use ui::kit::lemon::{self, plug};
+use ui::kit::{inst, State as Kst};
+use ui::{Canvas, Color, Font, Rect};
 
 use crate::profile::Mode;
 use crate::state::{Control, State};

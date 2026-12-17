@@ -14,9 +14,9 @@ use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 use std::sync::Arc;
 
 use nih_plug::prelude::*;
-use os_engine::effects::maximus::state::*;
-use os_plugkit::MenuDef;
-use os_ui::kit::menu::{Mark, MenuItem, MenuStyle};
+use engine::effects::maximus::state::*;
+use plugkit::MenuDef;
+use ui::kit::menu::{Mark, MenuItem, MenuStyle};
 
 use crate::ctl;
 use crate::edit::{self, POINT_MODES};
@@ -31,7 +31,7 @@ pub struct PressEditor {
     #[cfg_attr(not(windows), allow(dead_code))]
     hwnd: Arc<AtomicIsize>,
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    slot: os_plugkit::gui::Slot,
+    slot: plugkit::gui::Slot,
 }
 
 impl PressEditor {
@@ -57,7 +57,7 @@ impl Editor for PressEditor {
             ParentWindowHandle::X11Window(window) => Box::new(gui::open(window, scale, params, context, &self.slot)),
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(v) => {
-                let scale = os_plugkit::gui::backing_scale(v as usize);
+                let scale = plugkit::gui::backing_scale(v as usize);
                 Box::new(gui::open(v as usize, scale, params, context, &self.slot))
             }
             _ => {
@@ -706,7 +706,7 @@ impl Logic {
     }
 
     /// Paints the editor; `hint` is drawn when the host does not show it.
-    pub fn paint(&mut self, c: &mut os_ui::Canvas) {
+    pub fn paint(&mut self, c: &mut ui::Canvas) {
         let hint = if self.hosted { String::new() } else { self.hint.clone() };
         let model = view::Model { st: &self.st, history: &self.history, version: env!("CARGO_PKG_VERSION") };
         self.hits = view::paint(c, &model, &self.view, &hint);
@@ -723,9 +723,9 @@ mod win32 {
     use std::sync::Arc;
 
     use nih_plug::prelude::GuiContext;
-    use os_plugkit::win::{self as pw, CursorLock};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use plugkit::win::{self as pw, CursorLock};
+    use theme::Palette;
+    use ui::Canvas;
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -786,7 +786,7 @@ mod win32 {
                 scale,
                 size,
                 logic,
-                palette: os_plugkit::palette(),
+                palette: plugkit::palette(),
                 last_hint: String::new(),
                 lock: CursorLock::default(),
                 tracking: false,
@@ -837,7 +837,7 @@ mod win32 {
                 return DefWindowProcW(hwnd, msg, wp, lp);
             }
             let Some(w) = state(hwnd) else { return DefWindowProcW(hwnd, msg, wp, lp) };
-            if msg == os_hostlink::message() {
+            if msg == hostlink::message() {
                 return w.host_link(wp, lp);
             }
             match msg {
@@ -946,11 +946,11 @@ mod win32 {
             if self.logic.hint != self.last_hint {
                 self.last_hint = self.logic.hint.clone();
                 if self.logic.hosted {
-                    os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Changed, 0);
+                    hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Changed, 0);
                 }
             }
             if self.logic.take_edit() && self.logic.hosted {
-                os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Edited, 0);
+                hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Edited, 0);
             }
         }
 
@@ -989,22 +989,22 @@ mod win32 {
 
         /// Answers the host (spec `plugins/host-link.md`): one page, the hint line. Unknown commands return 0.
         unsafe fn host_link(&mut self, wp: WPARAM, lp: LPARAM) -> LRESULT {
-            use os_hostlink::{Cmd, PageIcon};
+            use hostlink::{Cmd, PageIcon};
             let Some(cmd) = Cmd::from_usize(wp) else { return 0 };
             match cmd {
                 Cmd::Hello => {
                     self.logic.hosted = true;
                     self.invalidate();
-                    os_hostlink::VERSION as LRESULT
+                    hostlink::VERSION as LRESULT
                 }
                 Cmd::PageCount => 1,
                 Cmd::PageIcon => PageIcon::Plugin as LRESULT,
                 Cmd::GetPage | Cmd::SetPage => 0,
-                Cmd::Metrics => os_hostlink::pack_size(view::W, view::H),
+                Cmd::Metrics => hostlink::pack_size(view::W, view::H),
                 Cmd::Hint => {
                     if lp != 0 {
                         // SAFETY: the host passes a `HintBuf` of its own process (spec: host-link.md).
-                        unsafe { &mut *(lp as *mut os_hostlink::HintBuf) }.set(&self.logic.hint);
+                        unsafe { &mut *(lp as *mut hostlink::HintBuf) }.set(&self.logic.hint);
                     }
                     1
                 }
@@ -1028,10 +1028,10 @@ mod gui {
     use std::sync::Arc;
 
     use nih_plug::prelude::GuiContext;
-    use os_hostlink::{Cmd, PageIcon, Peer};
-    use os_plugkit::gui::{self as px, Button, Input, Window};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use hostlink::{Cmd, PageIcon, Peer};
+    use plugkit::gui::{self as px, Button, Input, Window};
+    use theme::Palette;
+    use ui::Canvas;
 
     use super::{Act, Btn, Logic, Mods};
     use crate::view;
@@ -1070,7 +1070,7 @@ mod gui {
         let peer = link.clone();
         let thread = px::spawn(parent, size, slot, move |win| {
             let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
-            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: os_plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
+            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
             ed.run();
         });
         if thread.is_none() {
@@ -1202,7 +1202,7 @@ mod tests {
     }
 
     fn paint(l: &mut Logic) {
-        let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+        let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
         l.paint(&mut c);
     }
 
@@ -1360,7 +1360,7 @@ mod tests {
         l.up(Btn::Left);
         let v = saved(&l).params[P_LOW_FREQ];
         assert_eq!(ctl::text(P_LOW_FREQ, v), "100Hz");
-        assert_eq!(crossover_value(os_engine::effects::maximus::crossover_hz(19800)), 19800);
+        assert_eq!(crossover_value(engine::effects::maximus::crossover_hz(19800)), 19800);
     }
 
     #[test]
@@ -1375,7 +1375,7 @@ mod tests {
 
     /// The editor's pixels at 1x and a reader for them.
     fn pixels(l: &mut Logic) -> impl Fn(f32, f32) -> u32 + use<> {
-        let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+        let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
         l.paint(&mut c);
         let mut px = vec![0u32; (view::W * view::H) as usize];
         c.copy_to_xrgb(&mut px);
@@ -1383,7 +1383,7 @@ mod tests {
     }
 
     /// The columns of `r` (rows `y0 .. y1`) holding a pixel far from the fill just inside its left edge (ink).
-    fn ink(px: &impl Fn(f32, f32) -> u32, r: os_ui::Rect, y0: f32, y1: f32) -> Vec<f32> {
+    fn ink(px: &impl Fn(f32, f32) -> u32, r: ui::Rect, y0: f32, y1: f32) -> Vec<f32> {
         let far = |a: u32, b: u32| (0..3).any(|i| ((a >> (8 * i)) & 0xff).abs_diff((b >> (8 * i)) & 0xff) > 48);
         let bg = px(r.x + 1.0, r.cy().floor());
         (r.x as i32 + 1..r.right() as i32 - 1).map(|x| x as f32).filter(|&x| (y0 as i32..y1 as i32).any(|y| far(px(x, y as f32), bg))).collect()
@@ -1414,8 +1414,8 @@ mod tests {
             l.history.push([[4.0, 0.1]; BANDS]);
         }
         let full = pixels(&mut l);
-        let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
-        let small = os_ui::Font::new(9);
+        let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+        let small = ui::Font::new(9);
         let lh = c.line_height(small);
         let d = view::DISPLAY;
         let same = |a: &dyn Fn(f32, f32) -> u32, b: &dyn Fn(f32, f32) -> u32, x0: f32, w: f32, y0: f32| {
@@ -1423,10 +1423,10 @@ mod tests {
         };
         for db in [9.0, 0.0, -6.0, -12.0, -18.0] {
             let s = format!("{db}");
-            let w = os_ui::kit::lemon::spaced_width(&mut c, small, &s, 1.0);
+            let w = ui::kit::lemon::spaced_width(&mut c, small, &s, 1.0);
             let (x, y) = ((d.right() - 5.0 - w).round(), view::db_y(db).round() - 11.0);
             assert!(same(&empty, &full, x, w, y), "{s} under the data");
-            let gaps = ink(&empty, os_ui::Rect::new(x - 2.0, y, w + 4.0, lh), y, y + lh).windows(2).filter(|p| p[1] - p[0] > 1.0).count();
+            let gaps = ink(&empty, ui::Rect::new(x - 2.0, y, w + 4.0, lh), y, y + lh).windows(2).filter(|p| p[1] - p[0] > 1.0).count();
             assert!(gaps + 1 >= s.len(), "{s}: {gaps} gaps");
         }
         // The bands view: "200" the same with the low edge at 200 Hz and without it.
@@ -1435,7 +1435,7 @@ mod tests {
         assert_eq!(saved(&l).params[P_LOW_FREQ], 19800);
         l.st.params[band(LOW, B_MODE)] = MODE_OFF;
         let plain = pixels(&mut l);
-        let w = os_ui::kit::lemon::spaced_width(&mut c, small, "200", 1.0);
+        let w = ui::kit::lemon::spaced_width(&mut c, small, "200", 1.0);
         assert!(same(&edged, &plain, view::hz_to_x(200.0).round() + 3.0, w, d.bottom() - 16.0), "the edge over \"200\"");
     }
 
@@ -1446,7 +1446,7 @@ mod tests {
         let Some(dir) = std::env::var_os("PRESS_PNG") else { return };
         let save = |l: &mut Logic, name: &str, scale: f32| {
             let (w, h) = ((view::W as f32 * scale) as u32, (view::H as f32 * scale) as u32);
-            let mut c = os_ui::Canvas::new(w, h, scale).unwrap();
+            let mut c = ui::Canvas::new(w, h, scale).unwrap();
             l.paint(&mut c);
             let mut px = vec![0u32; (w * h) as usize];
             c.copy_to_xrgb(&mut px);

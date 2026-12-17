@@ -6,8 +6,8 @@
 //!
 // spec: plugins/lemon-press.md §3, plugins/maximus.md ("Parameters", "Knob laws")
 
-use os_engine::effects::maximus::state::*;
-use os_engine::effects::maximus::{crossover_hz, gain, low_cut_hz, samples};
+use engine::effects::maximus::state::*;
+use engine::effects::maximus::{crossover_hz, gain, low_cut_hz, samples};
 
 /// The setting's default (the factory default's).
 pub fn default(k: usize) -> i32 {

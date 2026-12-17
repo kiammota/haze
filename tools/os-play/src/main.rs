@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample, StreamConfig};
-use os_engine::{Engine, PlayMode, SampleLibrary};
+use engine::{Engine, PlayMode, SampleLibrary};
 
 fn main() -> ExitCode {
     match run() {
@@ -44,8 +44,8 @@ fn run() -> Result<(), String> {
     let input = input.ok_or("usage: os-play <project.flp> [--pattern N] [--factory DIR]")?;
 
     let bytes = std::fs::read(&input).map_err(|e| format!("{input}: {e}"))?;
-    let file = os_flp::FlpFile::parse(&bytes).map_err(|e| format!("{input}: {e}"))?;
-    let project = os_flp::project::load(&file).map_err(|e| format!("{input}: {e}"))?;
+    let file = flp::FlpFile::parse(&bytes).map_err(|e| format!("{input}: {e}"))?;
+    let project = flp::project::load(&file).map_err(|e| format!("{input}: {e}"))?;
 
     let host = cpal::default_host();
     let device = host.default_output_device().ok_or("no audio output device")?;

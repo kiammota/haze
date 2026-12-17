@@ -3,7 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Pulp Filter: Haze's pattern-controlled multi-filter (a recreation of FL's Fruity Love Philter) as a VST3 /
-//! CLAP plugin (nih-plug). The sound is `os_engine::effects::love_philter`; a project's or preset's state is loaded
+//! CLAP plugin (nih-plug). The sound is `engine::effects::love_philter`; a project's or preset's state is loaded
 //! as it is stored, and the editor edits that state.
 //!
 // spec: plugins/lemon-pulp-filter.md, plugins/fruity-love-philter.md, plugins/plugin-formats.md
@@ -20,8 +20,8 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use nih_plug::prelude::*;
-use os_engine::effects::love_philter::state::State;
-use os_engine::effects::love_philter::LovePhilter;
+use engine::effects::love_philter::state::State;
+use engine::effects::love_philter::LovePhilter;
 
 /// A Love Philter state (event 213's bytes) as a persisted field: a hex string.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -62,7 +62,7 @@ pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
 
 /// The Love Philter state inside a plugin state blob; `Some(empty)` for an instance on its starting state.
 pub fn fl_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
-    let (_, json) = os_hostlink::state::json(blob);
+    let (_, json) = hostlink::state::json(blob);
     let v: serde_json::Value = serde_json::from_str(std::str::from_utf8(json).ok()?).ok()?;
     let field = v.get("fields")?.get(STATE_FIELD)?.as_str()?;
     serde_json::from_str::<StateBytes>(field).ok().map(|s| s.0)
@@ -270,7 +270,7 @@ impl Vst3Plugin for PulpFilter {
 nih_export_clap!(PulpFilter);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(PulpFilter);
-os_plugkit::linked_clap_entry!(PulpFilter);
+plugkit::linked_clap_entry!(PulpFilter);
 
 #[cfg(test)]
 mod tests {
@@ -294,7 +294,7 @@ mod tests {
         p.pick_up_state();
         let v = p.params.state_version.load(Ordering::Acquire);
         let mut st = State::new_default();
-        st.filters[0].controls[os_engine::effects::love_philter::state::C_VOL] = 0;
+        st.filters[0].controls[engine::effects::love_philter::state::C_VOL] = 0;
         assert!(p.params.edited(v, st.clone()));
         p.pick_up_edits();
         assert_eq!(p.dsp.state(), &st);
@@ -305,11 +305,11 @@ mod tests {
         assert_eq!(p.dsp.state(), &State::new_default());
     }
 
-    /// Every factory preset (`crates/os-session/factory-presets/Pulp Filter/`, spec: plugins/factory-presets.md) holds the
+    /// Every factory preset (`project/session/factory-presets/Pulp Filter/`, spec: plugins/factory-presets.md) holds the
     /// plugin's saved state with a Love Philter state that reads.
     #[test]
     fn factory_presets_hold_readable_states() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/os-session/factory-presets/Pulp Filter");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../project/session/factory-presets/Pulp Filter");
         let (mut n, mut walk) = (0, vec![root]);
         while let Some(d) = walk.pop() {
             for e in std::fs::read_dir(&d).unwrap() {

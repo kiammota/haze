@@ -3,7 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Lemon Reverb: Haze's plate reverb (a recreation of FL's Fruity Reeverb 2) as a VST3 / CLAP plugin
-//! (nih-plug). The sound is `os_engine::effects::reverb`.
+//! (nih-plug). The sound is `engine::effects::reverb`.
 //!
 // spec: plugins/lemon-reverb.md, plugins/fruity-reeverb-2.md, plugins/plugin-formats.md
 #![allow(semicolon_in_expressions_from_non_local_macros)]
@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 
 use nih_plug::prelude::*;
-use os_engine::effects::reverb::{Reverb, Settings};
+use engine::effects::reverb::{Reverb, Settings};
 
 use params::ReverbParams;
 
@@ -146,12 +146,12 @@ impl Vst3Plugin for LemonReverb {
 nih_export_clap!(LemonReverb);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(LemonReverb);
-os_plugkit::linked_clap_entry!(LemonReverb);
+plugkit::linked_clap_entry!(LemonReverb);
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use os_engine::effects::reverb::{DEFAULTS, WET};
+    use engine::effects::reverb::{DEFAULTS, WET};
 
     #[test]
     fn editor_edits_reach_the_sound_and_stored_bytes_play_as_stored() {

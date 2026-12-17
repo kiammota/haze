@@ -20,4 +20,4 @@ pub use lemon_small_fx::stereo_shaper::LemonStereoShaper;
 nih_export_clap!(LemonStereoShaper);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(LemonStereoShaper);
-os_plugkit::linked_clap_entry!(LemonStereoShaper);
+plugkit::linked_clap_entry!(LemonStereoShaper);

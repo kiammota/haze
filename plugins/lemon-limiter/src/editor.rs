@@ -5,7 +5,7 @@
 //! The plugin editor: a child of the host's window (Win32, X11 on Linux, an NSView on macOS) that paints `view` with
 //! the os-ui canvas, and the editor logic (platform independent): knob drags with the cursor held in place, stepped
 //! boxes, wheel and reset gestures, the page tabs, display switches and speed fader, the display and parameter menus,
-//! Store / Flip. Edits show and sound at once (`os_plugkit::vals`).
+//! Store / Flip. Edits show and sound at once (`plugkit::vals`).
 //!
 // spec: plugins/lemon-limiter.md (§2 controls, §3 display, §4 hints, §5 interaction), plugins/host-link.md
 
@@ -14,10 +14,10 @@ use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 use std::sync::Arc;
 
 use nih_plug::prelude::*;
-use os_engine::effects::dynamics::{FLAG_EXACT_CEILING, PARAMS};
-use os_plugkit::vals::Vals;
-use os_plugkit::MenuDef;
-use os_ui::kit::menu::{Mark, MenuItem, MenuStyle};
+use engine::effects::dynamics::{FLAG_EXACT_CEILING, PARAMS};
+use plugkit::vals::Vals;
+use plugkit::MenuDef;
+use ui::kit::menu::{Mark, MenuItem, MenuStyle};
 
 use crate::params::{self, LimiterParams, DEFS};
 use crate::view::{self, Target, ViewState, LAYERS};
@@ -33,7 +33,7 @@ pub struct LimiterEditor {
     hwnd: Arc<AtomicIsize>,
     /// Linux and macOS: the open editor's thread waker, for the same.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    slot: os_plugkit::gui::Slot,
+    slot: plugkit::gui::Slot,
 }
 
 impl LimiterEditor {
@@ -52,7 +52,7 @@ impl LimiterEditor {
         #[cfg(windows)]
         win32::post_changed(self.hwnd.load(Ordering::Acquire));
         #[cfg(any(target_os = "linux", target_os = "macos"))]
-        os_plugkit::gui::notify(&self.slot);
+        plugkit::gui::notify(&self.slot);
     }
 }
 
@@ -69,7 +69,7 @@ impl Editor for LimiterEditor {
             // macOS hosts set no scale (sizes are points): the editor paints at its window's backing scale.
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
-                let scale = os_plugkit::gui::backing_scale(view as usize);
+                let scale = plugkit::gui::backing_scale(view as usize);
                 Box::new(gui::open(view as usize, scale, self.params.clone(), self.shared.clone(), context, &self.slot))
             }
             // Elsewhere no editor opens yet.
@@ -252,7 +252,7 @@ impl Logic {
         self.drag.is_some()
     }
 
-    fn hit(&self, x: f32, y: f32) -> Option<(Target, os_ui::Rect)> {
+    fn hit(&self, x: f32, y: f32) -> Option<(Target, ui::Rect)> {
         self.hits.iter().rev().find(|h| h.r.contains(x, y)).map(|h| (h.t.clone(), h.r))
     }
 
@@ -265,7 +265,7 @@ impl Logic {
     }
 
     fn range(id: &str) -> (i32, i32) {
-        params::index(id).map_or((0, 1), |k| os_engine::effects::dynamics::RANGES[k])
+        params::index(id).map_or((0, 1), |k| engine::effects::dynamics::RANGES[k])
     }
 
     fn reset(&mut self, id: &str) {
@@ -322,7 +322,7 @@ impl Logic {
         let cur = self.values();
         let spare = params::spare(&self.params.raw_copy());
         for (k, d) in DEFS.iter().enumerate() {
-            let (lo, hi) = os_engine::effects::dynamics::RANGES[k];
+            let (lo, hi) = engine::effects::dynamics::RANGES[k];
             if cur[k] != spare[k] {
                 self.vals.edit_plain(d.id, spare[k].clamp(lo, hi) as f32);
             }
@@ -548,7 +548,7 @@ impl Logic {
     }
 
     /// Paints the editor; `hint` is drawn when the host does not show it.
-    pub fn paint(&mut self, c: &mut os_ui::Canvas, palette: &os_theme::Palette) {
+    pub fn paint(&mut self, c: &mut ui::Canvas, palette: &theme::Palette) {
         let history = self.shared.history.lock().map(|h| h.latest(view::DISPLAY.w as usize)).unwrap_or_default();
         let look = view::Look { sidechain: self.sidechain(), history: &history };
         let hint = if self.hosted { String::new() } else { self.hint.clone() };
@@ -571,9 +571,9 @@ mod win32 {
     use std::sync::Arc;
 
     use nih_plug::prelude::GuiContext;
-    use os_plugkit::win::{self as pw, CursorLock};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use plugkit::win::{self as pw, CursorLock};
+    use theme::Palette;
+    use ui::Canvas;
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -650,7 +650,7 @@ mod win32 {
                 size,
                 logic: Logic::new(params.clone(), shared.clone(), Some(ctx)),
                 params,
-                palette: os_plugkit::palette(),
+                palette: plugkit::palette(),
                 last_sig: 0,
                 last_raw: u64::MAX,
                 last_written: u64::MAX,
@@ -705,7 +705,7 @@ mod win32 {
                 return DefWindowProcW(hwnd, msg, wp, lp);
             }
             let Some(w) = state(hwnd) else { return DefWindowProcW(hwnd, msg, wp, lp) };
-            if msg == os_hostlink::message() {
+            if msg == hostlink::message() {
                 return w.host_link(wp, lp);
             }
             match msg {
@@ -823,11 +823,11 @@ mod win32 {
             if self.logic.hint != self.last_hint {
                 self.last_hint = self.logic.hint.clone();
                 if self.logic.hosted {
-                    os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Changed, 0);
+                    hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Changed, 0);
                 }
             }
             if self.logic.take_edit() && self.logic.hosted {
-                os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Edited, 0);
+                hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Edited, 0);
             }
         }
 
@@ -855,7 +855,7 @@ mod win32 {
                         repaint = true;
                     }
                     Act::Automate(i) => {
-                        os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Automate, i as isize);
+                        hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Automate, i as isize);
                     }
                 }
             }
@@ -866,22 +866,22 @@ mod win32 {
 
         /// Answers the host (spec `plugins/host-link.md`): one page, the hint line. Unknown commands return 0.
         unsafe fn host_link(&mut self, wp: WPARAM, lp: LPARAM) -> LRESULT {
-            use os_hostlink::{Cmd, PageIcon};
+            use hostlink::{Cmd, PageIcon};
             let Some(cmd) = Cmd::from_usize(wp) else { return 0 };
             match cmd {
                 Cmd::Hello => {
                     self.logic.hosted = true;
                     self.invalidate();
-                    os_hostlink::VERSION as LRESULT
+                    hostlink::VERSION as LRESULT
                 }
                 Cmd::PageCount => 1,
                 Cmd::PageIcon => PageIcon::Plugin as LRESULT,
                 Cmd::GetPage | Cmd::SetPage => 0,
-                Cmd::Metrics => os_hostlink::pack_size(view::W, view::H),
+                Cmd::Metrics => hostlink::pack_size(view::W, view::H),
                 Cmd::Hint => {
                     if lp != 0 {
                         // SAFETY: the host passes a `HintBuf` of its own process (spec: host-link.md).
-                        unsafe { &mut *(lp as *mut os_hostlink::HintBuf) }.set(&self.logic.hint);
+                        unsafe { &mut *(lp as *mut hostlink::HintBuf) }.set(&self.logic.hint);
                     }
                     1
                 }
@@ -910,10 +910,10 @@ mod gui {
     use std::sync::Arc;
 
     use nih_plug::prelude::GuiContext;
-    use os_hostlink::{Cmd, PageIcon, Peer};
-    use os_plugkit::gui::{self as px, Button, Input, Window};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use hostlink::{Cmd, PageIcon, Peer};
+    use plugkit::gui::{self as px, Button, Input, Window};
+    use theme::Palette;
+    use ui::Canvas;
 
     use super::{Act, Btn, Logic, Mods};
     use crate::params::LimiterParams;
@@ -977,7 +977,7 @@ mod gui {
                 size,
                 params,
                 logic,
-                palette: os_plugkit::palette(),
+                palette: plugkit::palette(),
                 last_sig: 0,
                 last_raw: u64::MAX,
                 last_written: u64::MAX,
@@ -1123,7 +1123,7 @@ mod gui {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use os_engine::effects::dynamics::{DEFAULTS, LIM_ATT, LIM_ATT_CURVE};
+    use engine::effects::dynamics::{DEFAULTS, LIM_ATT, LIM_ATT_CURVE};
 
     fn logic() -> Logic {
         let mut l = Logic::new(Arc::new(LimiterParams::default()), Arc::new(Shared::default()), None);
@@ -1132,8 +1132,8 @@ mod tests {
     }
 
     fn paint(l: &mut Logic) {
-        let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
-        l.paint(&mut c, &os_plugkit::palette());
+        let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+        l.paint(&mut c, &plugkit::palette());
     }
 
     fn centre(l: &Logic, t: &Target) -> (f32, f32) {
@@ -1167,7 +1167,7 @@ mod tests {
         let acts = l.down(x, y, Btn::Right, Mods::default(), false);
         assert!(matches!(acts.last(), Some(Act::Menu(MenuReq::Param(id), _, _)) if id == "att"));
         l.typed("att", "5ms");
-        assert!((os_engine::effects::dynamics::time_ms(l.vals.plain("att") as i32) - 5.0).abs() < 0.01);
+        assert!((engine::effects::dynamics::time_ms(l.vals.plain("att") as i32) - 5.0).abs() < 0.01);
     }
 
     #[test]
@@ -1279,8 +1279,8 @@ mod tests {
         let mut l = logic();
         l.vals.edit_plain("ceil", 2000.0);
         let pixels = |l: &mut Logic| {
-            let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
-            l.paint(&mut c, &os_plugkit::palette());
+            let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+            l.paint(&mut c, &plugkit::palette());
             let mut px = vec![0u32; (view::W * view::H) as usize];
             c.copy_to_xrgb(&mut px);
             px
@@ -1292,8 +1292,8 @@ mod tests {
         assert!((2..4).all(|y| row(&with, y) != row(&without, y)));
         // LIMIT and COMP split the drawn group (x 118..196, y 274..292) at their cells.
         let r = |l: &Logic, i: u8| l.hits.iter().find(|h| h.t == Target::Page(i)).unwrap().r;
-        assert_eq!(r(&l, 0), os_ui::Rect::span(118.0, 156.0, 274.0, 292.0));
-        assert_eq!(r(&l, 1), os_ui::Rect::span(157.0, 196.0, 274.0, 292.0));
+        assert_eq!(r(&l, 0), ui::Rect::span(118.0, 156.0, 274.0, 292.0));
+        assert_eq!(r(&l, 1), ui::Rect::span(157.0, 196.0, 274.0, 292.0));
     }
 
     /// The display's scale reads the measured hints (spec §3, FL window y − 28), and its bottom row is not −∞.
@@ -1328,7 +1328,7 @@ mod tests {
         let mut l = logic();
         let (rate, len) = (44100.0, 352.0);
         let input: Vec<f32> = (0..44100 * 5).map(|i| ((i as f64 / rate * 2.0).fract() < 0.3) as u8 as f32 * 1.6 * (i as f64 * 0.05).sin() as f32).collect();
-        let mut d = os_engine::effects::dynamics::Dynamics::new(rate, DEFAULTS, 0);
+        let mut d = engine::effects::dynamics::Dynamics::new(rate, DEFAULTS, 0);
         d.set_meter(len as usize);
         for c in input.chunks(512) {
             let (mut a, mut b) = (c.to_vec(), c.to_vec());
@@ -1345,8 +1345,8 @@ mod tests {
         for page in 0..2 {
             l.view.page = page;
             l.hint = "Gain: 0.0dB  1.00".into();
-            let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
-            l.paint(&mut c, &os_plugkit::palette());
+            let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+            l.paint(&mut c, &plugkit::palette());
             let mut px = vec![0u32; (view::W * view::H) as usize];
             c.copy_to_xrgb(&mut px);
             let mut pm = tiny_skia::Pixmap::new(view::W, view::H).unwrap();

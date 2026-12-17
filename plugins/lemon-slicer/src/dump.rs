@@ -8,7 +8,7 @@
 //!
 // spec: plugins/fruity-slicer.md §4, plugins/lemon-slicer.md §4
 
-use os_hostlink::NoteOut;
+use hostlink::NoteOut;
 
 use crate::state::State;
 

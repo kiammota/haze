@@ -9,12 +9,12 @@
 // spec: plugins/smith.md ("The editor"), plugins/ogun.md ("The form", "Controls and ranges"), ui/lemon-design.md §11.1
 
 use citrus::edit;
-use os_dsp::curve::{Curve, LfoShape, LFO, MAP};
-use os_theme::design::lemon as brand;
-use os_ui::kit::lemon::{self, plug};
-use os_ui::kit::State as Look;
-use os_ui::tabler as tb;
-use os_ui::{Canvas, Color, Font, Rect};
+use dsp::curve::{Curve, LfoShape, LFO, MAP};
+use theme::design::lemon as brand;
+use ui::kit::lemon::{self, plug};
+use ui::kit::State as Look;
+use ui::tabler as tb;
+use ui::{Canvas, Color, Font, Rect};
 
 use crate::ctl::{self, Field, Flag};
 use crate::state::*;

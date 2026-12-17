@@ -3,13 +3,13 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Lemon Soft Clipper: Haze's soft clipper (a recreation of FL's Fruity Soft Clipper) as a plugin. The sound is
-//! `os_engine::effects::soft_clipper`; the editor has the two knobs on one card and the transfer curve in a well.
+//! `engine::effects::soft_clipper`; the editor has the two knobs on one card and the transfer curve in a well.
 //!
 // spec: plugins/lemon-soft-clipper.md, plugins/fruity-soft-clipper.md
 
 use nih_plug::prelude::*;
-use os_engine::effects::soft_clipper::{self as dsp, Settings, SoftClipper};
-use os_ui::{Canvas, Rect};
+use engine::effects::soft_clipper::{self as dsp, Settings, SoftClipper};
+use ui::{Canvas, Rect};
 
 use crate::params::{db_text, parse_db};
 use crate::{view, Card, Control, Display, Kind, Mark, Setting, SmallFx, Sound, Spec};

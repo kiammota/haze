@@ -10,11 +10,11 @@
 //!
 // spec: plugins/lemon-reverb.md (§1 window, §2 room visual, §3 hints, "Look"), ui/lemon-design.md §11.1
 
-use os_theme::design::lemon as brand;
-use os_theme::Palette;
-use os_ui::kit::lemon::{self, plug};
-use os_ui::kit::{eq as keq, inst, State};
-use os_ui::{Canvas, Color, Font, Rect};
+use theme::design::lemon as brand;
+use theme::Palette;
+use ui::kit::lemon::{self, plug};
+use ui::kit::{eq as keq, inst, State};
+use ui::{Canvas, Color, Font, Rect};
 
 use crate::room;
 
@@ -61,15 +61,15 @@ pub trait Model {
     fn text(&self, id: &str) -> String;
 }
 
-impl Model for os_plugkit::vals::Vals {
+impl Model for plugkit::vals::Vals {
     fn norm(&self, id: &str) -> f32 {
-        os_plugkit::vals::Vals::norm(self, id)
+        plugkit::vals::Vals::norm(self, id)
     }
     fn plain(&self, id: &str) -> f32 {
-        os_plugkit::vals::Vals::plain(self, id)
+        plugkit::vals::Vals::plain(self, id)
     }
     fn text(&self, id: &str) -> String {
-        os_plugkit::vals::Vals::text(self, id)
+        plugkit::vals::Vals::text(self, id)
     }
 }
 

@@ -77,7 +77,7 @@ pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
 
 /// The original's state inside a plugin state blob; `Some(empty)` for an instance on its starting state.
 pub fn fl_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
-    let (_, json) = os_hostlink::state::json(blob);
+    let (_, json) = hostlink::state::json(blob);
     let v: serde_json::Value = serde_json::from_str(std::str::from_utf8(json).ok()?).ok()?;
     let field = v.get("fields")?.get(STATE_FIELD)?.as_str()?;
     serde_json::from_str::<StateBytes>(field).ok().map(|s| s.0)
@@ -125,7 +125,7 @@ pub struct Shared {
     pub float: AtomicIsize,
     /// The floating display's GUI thread; dropping it closes the window (macOS, X11).
     #[cfg(all(feature = "editor", any(target_os = "macos", target_os = "linux")))]
-    pub float_thread: Mutex<Option<os_plugkit::gui::EditorThread>>,
+    pub float_thread: Mutex<Option<plugkit::gui::EditorThread>>,
 }
 
 impl Default for Shared {
@@ -285,7 +285,7 @@ impl Vst3Plugin for LemonDrop {
 nih_export_clap!(LemonDrop);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(LemonDrop);
-os_plugkit::linked_clap_entry!(LemonDrop);
+plugkit::linked_clap_entry!(LemonDrop);
 
 #[cfg(test)]
 mod tests {
@@ -314,11 +314,11 @@ mod tests {
         assert_eq!(p.current().1.gain, 0);
     }
 
-    /// Every factory preset (`crates/os-session/factory-presets/Lemon Drop/`, spec: plugins/lemon-drop.md "Presets") holds
+    /// Every factory preset (`project/session/factory-presets/Lemon Drop/`, spec: plugins/lemon-drop.md "Presets") holds
     /// the plugin's saved state with a version 9 state that reads and writes back as it is; Default is a new Lemon Drop.
     #[test]
     fn factory_presets_hold_readable_states() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/os-session/factory-presets/Lemon Drop");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../project/session/factory-presets/Lemon Drop");
         let (mut n, mut walk) = (0, vec![root.clone()]);
         while let Some(d) = walk.pop() {
             for e in std::fs::read_dir(&d).unwrap() {

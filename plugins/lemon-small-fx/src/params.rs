@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
 use nih_plug::prelude::*;
-use os_plugkit::live::LiveEdits;
+use plugkit::live::LiveEdits;
 
 use crate::{Spec, MAX};
 
@@ -369,7 +369,7 @@ pub fn plugin_state_from_fl(spec: &Spec, fl: &[u8]) -> Vec<u8> {
 
 /// The original's saved state for a plugin state blob (see [`plugin_state_from_fl`]); `None` when it is not one.
 pub fn fl_from_plugin_state(spec: &Spec, blob: &[u8]) -> Option<Vec<u8>> {
-    let (_, json) = os_hostlink::state::json(blob);
+    let (_, json) = hostlink::state::json(blob);
     let v: serde_json::Value = serde_json::from_str(std::str::from_utf8(json).ok()?).ok()?;
     let raw = normalized(spec, from_hex(v.get("fields")?.get(STATE_FIELD)?.as_str()?.trim_matches('"'))?);
     let params = v.get("params")?;
@@ -401,19 +401,19 @@ mod tests {
             assert_eq!(p.fl_state(), b);
         }
         // The engine's defaults are the originals' Default presets.
-        assert_eq!(default_state(soft_clipper::SPEC), os_engine::effects::soft_clipper::Settings::default().to_state());
-        assert_eq!(default_state(fast_distortion::SPEC), os_engine::effects::fast_dist::Settings::default().to_state());
-        assert_eq!(default_state(balance::SPEC), os_engine::effects::balance::Settings::default().to_state());
-        assert_eq!(default_state(stereo_enhancer::SPEC), os_engine::effects::stereo_enhancer::Settings::default().to_state());
+        assert_eq!(default_state(soft_clipper::SPEC), engine::effects::soft_clipper::Settings::default().to_state());
+        assert_eq!(default_state(fast_distortion::SPEC), engine::effects::fast_dist::Settings::default().to_state());
+        assert_eq!(default_state(balance::SPEC), engine::effects::balance::Settings::default().to_state());
+        assert_eq!(default_state(stereo_enhancer::SPEC), engine::effects::stereo_enhancer::Settings::default().to_state());
         assert_eq!(
             default_state(transient_processor::SPEC),
-            os_engine::effects::transient_processor::Settings::default().to_state()
+            engine::effects::transient_processor::Settings::default().to_state()
         );
-        assert_eq!(default_state(chorus::SPEC), os_engine::effects::chorus::Settings::default().to_state());
-        assert_eq!(default_state(stereo_shaper::SPEC), os_engine::effects::stereo_shaper::Settings::default().to_state());
-        assert_eq!(default_state(crate::filter::SPEC), os_engine::effects::filter::Settings::default().to_state());
-        assert_eq!(default_state(flanger::SPEC), os_engine::effects::flanger::Settings::default().to_state());
-        assert_eq!(default_state(phaser::SPEC), os_engine::effects::phaser::Settings::default().to_state());
+        assert_eq!(default_state(chorus::SPEC), engine::effects::chorus::Settings::default().to_state());
+        assert_eq!(default_state(stereo_shaper::SPEC), engine::effects::stereo_shaper::Settings::default().to_state());
+        assert_eq!(default_state(crate::filter::SPEC), engine::effects::filter::Settings::default().to_state());
+        assert_eq!(default_state(flanger::SPEC), engine::effects::flanger::Settings::default().to_state());
+        assert_eq!(default_state(phaser::SPEC), engine::effects::phaser::Settings::default().to_state());
     }
 
     /// Lemon Stereo Shaper leaves the difference output (int 6 after the version) out of its settings: it is kept as
@@ -423,7 +423,7 @@ mod tests {
         let spec = stereo_shaper::SPEC;
         assert_eq!((ints(spec), state_len(spec)), (8, 36));
         // FL's "Mid - aSide splitter": difference output 2.
-        let fl = os_engine::effects::stereo_shaper::Settings { v: [8076, 8076, 8076, 8076, 0, 0, 2, 1] }.to_state();
+        let fl = engine::effects::stereo_shaper::Settings { v: [8076, 8076, 8076, 8076, 0, 0, 2, 1] }.to_state();
         let mut vals = values_of(spec, &fl);
         assert_eq!(vals, [8076, 8076, 8076, 8076, 0, 0, 1]);
         vals[6] = -1;

@@ -10,12 +10,12 @@
 //!
 // spec: plugins/lemon-pulp-filter.md §2, ui/lemon-design.md §11.1
 
-use os_engine::effects::love_philter::state::*;
-use os_dsp::curve::{Curve, MAP, SYNCED};
-use os_theme::design::lemon as brand;
-use os_ui::kit::lemon::{self, plug};
-use os_ui::kit::{eq as keq, State as Look};
-use os_ui::{Canvas, Color, Font, Rect};
+use engine::effects::love_philter::state::*;
+use dsp::curve::{Curve, MAP, SYNCED};
+use theme::design::lemon as brand;
+use ui::kit::lemon::{self, plug};
+use ui::kit::{eq as keq, State as Look};
+use ui::{Canvas, Color, Font, Rect};
 
 use crate::ctl;
 use crate::edit;
@@ -545,7 +545,7 @@ pub fn part_used(st: &State, f: usize, t: usize, p: usize) -> bool {
     match p {
         0 => a.patterns.iter().any(|c| c.enabled),
         1 => a.lfo.enabled,
-        p => !os_engine::effects::love_philter::neutral(&a.maps[(p - 2).min(2)], t),
+        p => !engine::effects::love_philter::neutral(&a.maps[(p - 2).min(2)], t),
     }
 }
 

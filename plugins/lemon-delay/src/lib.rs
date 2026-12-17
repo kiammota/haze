@@ -3,7 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Lemon Delay: Haze's stereo delay (a recreation of FL's Fruity Delay 3) as a VST3 / CLAP plugin
-//! (nih-plug). The sound is `os_engine::effects::delay`.
+//! (nih-plug). The sound is `engine::effects::delay`.
 //!
 // spec: plugins/lemon-delay.md, plugins/fruity-delay-3.md, plugins/plugin-formats.md
 #![allow(semicolon_in_expressions_from_non_local_macros)]
@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 
 use nih_plug::prelude::*;
-use os_engine::effects::delay::{Delay, Settings};
+use engine::effects::delay::{Delay, Settings};
 
 use params::DelayParams;
 
@@ -150,12 +150,12 @@ impl Vst3Plugin for LemonDelay {
 nih_export_clap!(LemonDelay);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(LemonDelay);
-os_plugkit::linked_clap_entry!(LemonDelay);
+plugkit::linked_clap_entry!(LemonDelay);
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use os_engine::effects::delay::{TIME, WET};
+    use engine::effects::delay::{TIME, WET};
 
     #[test]
     fn editor_edits_reach_the_sound_and_stored_bytes_play_as_stored() {

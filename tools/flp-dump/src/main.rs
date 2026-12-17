@@ -14,7 +14,7 @@
 use std::io::{self, BufWriter, Write};
 use std::process::ExitCode;
 
-use os_flp::{ChunkBody, Event, FlpFile, Value, check_alignment};
+use flp::{ChunkBody, Event, FlpFile, Value, check_alignment};
 
 /// Payload bytes shown per variable-length event.
 const PREVIEW: usize = 16;
@@ -46,7 +46,7 @@ fn main() -> ExitCode {
 
     let mut out = BufWriter::new(io::stdout().lock());
     if summary {
-        return match os_flp::project::load(&file) {
+        return match flp::project::load(&file) {
             Ok(p) => match print_summary(&mut out, &p).and_then(|()| out.flush()) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) if e.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
@@ -178,8 +178,8 @@ fn hex(bytes: &[u8]) -> String {
         .join(" ")
 }
 
-fn print_summary(out: &mut impl Write, p: &os_model::Project) -> io::Result<()> {
-    use os_model::ClipSource;
+fn print_summary(out: &mut impl Write, p: &model::Project) -> io::Result<()> {
+    use model::ClipSource;
     let opt = |s: &Option<String>| s.clone().unwrap_or_else(|| "-".into());
     writeln!(out, "saved by {}  ppq {}  tempo {}", p.saved_by, p.ppq, p.tempo.map_or("-".into(), |t| format!("{t:.3}")))?;
     let i = &p.info;

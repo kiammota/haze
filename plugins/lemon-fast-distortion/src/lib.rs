@@ -19,4 +19,4 @@ pub use lemon_small_fx::fast_distortion::LemonFastDistortion;
 nih_export_clap!(LemonFastDistortion);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(LemonFastDistortion);
-os_plugkit::linked_clap_entry!(LemonFastDistortion);
+plugkit::linked_clap_entry!(LemonFastDistortion);

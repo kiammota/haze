@@ -3,7 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Lemon Transient Processor: Haze's transient processor (a recreation of FL's Transient Processor) as a
-//! plugin. The sound is `os_engine::effects::transient_processor`, started with the settings in force (as a loaded
+//! plugin. The sound is `engine::effects::transient_processor`, started with the settings in force (as a loaded
 //! project's slot); the editor has the attack and the release with their shapes, the split, and the drive, the gain
 //! and the on switch.
 //!
@@ -11,8 +11,8 @@
 
 use nih_plug::prelude::*;
 
-use os_engine::effects::transient_processor::{self as dsp, Settings, TransientProcessor};
-use os_ui::Rect;
+use engine::effects::transient_processor::{self as dsp, Settings, TransientProcessor};
+use ui::Rect;
 
 use crate::params::{db_text, leading_number, nearest, parse_db};
 use crate::{Card, Control, Kind, Mark, Setting, SmallFx, Sound, Spec};

@@ -3,15 +3,15 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Lemon Flanger: Haze's flanger (a recreation of FL's Fruity Flanger) as a plugin. The sound is
-//! `os_engine::effects::flanger`, started as a loaded project's slot (lines empty, the LFO at phase 0); the editor is
+//! `engine::effects::flanger`, started as a loaded project's slot (lines empty, the LFO at phase 0); the editor is
 //! the original's grid of twelve tiles, three across and four down.
 //!
 // spec: plugins/lemon-flanger.md, plugins/fruity-flanger.md
 
 use nih_plug::prelude::*;
 
-use os_engine::effects::flanger::{self as dsp, Flanger, Settings};
-use os_ui::Rect;
+use engine::effects::flanger::{self as dsp, Flanger, Settings};
+use ui::Rect;
 
 use crate::params::{db_text_fine, leading_number, nearest_rising, parse_db_rising};
 use crate::{Control, Kind, Mark, Setting, SmallFx, Sound, Spec};

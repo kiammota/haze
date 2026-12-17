@@ -3,15 +3,15 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Lemon Phaser: Haze's phaser (a recreation of FL's Fruity Phaser) as a plugin. The sound is
-//! `os_engine::effects::phaser`, started as a loaded project's slot (the filters empty, the LFO as after the idle
+//! `engine::effects::phaser`, started as a loaded project's slot (the filters empty, the LFO as after the idle
 //! frames); the editor is the original's grid of nine tiles, three across and three down.
 //!
 // spec: plugins/lemon-phaser.md, plugins/fruity-phaser.md
 
 use nih_plug::prelude::*;
 
-use os_engine::effects::phaser::{self as dsp, Phaser, Settings};
-use os_ui::Rect;
+use engine::effects::phaser::{self as dsp, Phaser, Settings};
+use ui::Rect;
 
 use crate::params::{db_text_fine, leading_number, nearest, nearest_rising, parse_db_rising};
 use crate::{Control, Kind, Mark, Setting, SmallFx, Sound, Spec};

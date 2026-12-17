@@ -10,10 +10,10 @@
 //!
 // spec: plugins/tesla/README.md "The window", plugins/edison/window.md
 
-use os_theme::design::lemon as brand;
-use os_ui::kit::lemon::{self, plug};
-use os_ui::kit::State;
-use os_ui::{tabler, Canvas, Color, Font, Rect};
+use theme::design::lemon as brand;
+use ui::kit::lemon::{self, plug};
+use ui::kit::State;
+use ui::{tabler, Canvas, Color, Font, Rect};
 
 use crate::doc::Doc;
 use crate::peaks::Peaks;

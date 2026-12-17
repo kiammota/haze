@@ -15,8 +15,8 @@ use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 use std::sync::Arc;
 
 use nih_plug::prelude::*;
-use os_plugkit::MenuDef;
-use os_ui::kit::menu::{MenuItem, MenuStyle};
+use plugkit::MenuDef;
+use ui::kit::menu::{MenuItem, MenuStyle};
 
 use crate::params::FontParams;
 use crate::profile::Mode;
@@ -31,7 +31,7 @@ pub struct FontEditor {
     #[cfg_attr(not(windows), allow(dead_code))]
     hwnd: Arc<AtomicIsize>,
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    slot: os_plugkit::gui::Slot,
+    slot: plugkit::gui::Slot,
 }
 
 impl FontEditor {
@@ -58,7 +58,7 @@ impl Editor for FontEditor {
             ParentWindowHandle::X11Window(window) => Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), &self.slot)),
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
-                let scale = os_plugkit::gui::backing_scale(view as usize);
+                let scale = plugkit::gui::backing_scale(view as usize);
                 Box::new(gui::open(view as usize, scale, self.params.clone(), self.shared.clone(), &self.slot))
             }
             _ => {
@@ -401,17 +401,17 @@ impl Logic {
                     m.head(&font.name, Cmd::None);
                     for (i, p) in font.presets.iter().enumerate() {
                         let label = format!("{:03}:{:03}  {}", p.bank, p.program + 1, p.name);
-                        m.add(MenuItem::item(&label).mark(os_ui::kit::menu::Mark::Radio(cur == Some(i))), Cmd::Preset(i));
+                        m.add(MenuItem::item(&label).mark(ui::kit::menu::Mark::Radio(cur == Some(i))), Cmd::Preset(i));
                     }
                 }
             }
             MenuReq::Send(fx) => {
                 let cur = self.state().send(*fx);
                 m.head(if *fx == 0 { "Reverb send" } else { "Chorus send" }, Cmd::None);
-                m.add(MenuItem::item("None").mark(os_ui::kit::menu::Mark::Radio(cur < 0)), Cmd::Send(*fx, -1));
+                m.add(MenuItem::item("None").mark(ui::kit::menu::Mark::Radio(cur < 0)), Cmd::Send(*fx, -1));
                 for t in 0..=125 {
                     let label = if t == 0 { "Master".to_string() } else { format!("Insert {t}") };
-                    m.add(MenuItem::item(&label).mark(os_ui::kit::menu::Mark::Radio(cur == t)), Cmd::Send(*fx, t));
+                    m.add(MenuItem::item(&label).mark(ui::kit::menu::Mark::Radio(cur == t)), Cmd::Send(*fx, t));
                 }
             }
             MenuReq::About => {
@@ -467,7 +467,7 @@ impl Logic {
         false
     }
 
-    pub fn paint(&mut self, c: &mut os_ui::Canvas, palette: &os_theme::Palette) {
+    pub fn paint(&mut self, c: &mut ui::Canvas, palette: &theme::Palette) {
         let st = self.state();
         let font = self.shared.current_font();
         let preset = self.shared.current_preset().and_then(|i| font.as_ref()?.presets.get(i)).map(|p| (p.bank, p.program, p.name.clone()));
@@ -484,9 +484,9 @@ mod win32 {
     use std::sync::atomic::{AtomicIsize, Ordering};
     use std::sync::Arc;
 
-    use os_plugkit::win::{self as pw, CursorLock};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use plugkit::win::{self as pw, CursorLock};
+    use theme::Palette;
+    use ui::Canvas;
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -551,7 +551,7 @@ mod win32 {
                 scale,
                 size,
                 logic: Logic::new(params, shared.clone()),
-                palette: os_plugkit::palette(),
+                palette: plugkit::palette(),
                 last_hint: String::new(),
                 lock: CursorLock::default(),
                 tracking: false,
@@ -605,7 +605,7 @@ mod win32 {
                 return DefWindowProcW(hwnd, msg, wp, lp);
             }
             let Some(w) = state(hwnd) else { return DefWindowProcW(hwnd, msg, wp, lp) };
-            if msg == os_hostlink::message() {
+            if msg == hostlink::message() {
                 return w.host_link(wp, lp);
             }
             match msg {
@@ -730,11 +730,11 @@ mod win32 {
             if self.logic.hint != self.last_hint {
                 self.last_hint = self.logic.hint.clone();
                 if self.logic.hosted {
-                    os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Changed, 0);
+                    hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Changed, 0);
                 }
             }
             if self.logic.take_edit() && self.logic.hosted {
-                os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Edited, 0);
+                hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Edited, 0);
             }
         }
 
@@ -776,21 +776,21 @@ mod win32 {
 
         /// Answers the host (spec `plugins/host-link.md`): one page, the hint line.
         unsafe fn host_link(&mut self, wp: WPARAM, lp: LPARAM) -> LRESULT {
-            use os_hostlink::{Cmd, PageIcon};
+            use hostlink::{Cmd, PageIcon};
             let Some(cmd) = Cmd::from_usize(wp) else { return 0 };
             match cmd {
                 Cmd::Hello => {
                     self.logic.hosted = true;
                     self.invalidate();
-                    os_hostlink::VERSION as LRESULT
+                    hostlink::VERSION as LRESULT
                 }
                 Cmd::PageCount => 1,
                 Cmd::PageIcon => PageIcon::Plugin as LRESULT,
-                Cmd::Metrics => os_hostlink::pack_size(view::W, view::H),
+                Cmd::Metrics => hostlink::pack_size(view::W, view::H),
                 Cmd::Hint => {
                     if lp != 0 {
                         // SAFETY: the host passes a `HintBuf` of its own process (spec: host-link.md).
-                        unsafe { &mut *(lp as *mut os_hostlink::HintBuf) }.set(&self.logic.hint);
+                        unsafe { &mut *(lp as *mut hostlink::HintBuf) }.set(&self.logic.hint);
                     }
                     1
                 }
@@ -811,7 +811,7 @@ mod win32 {
     }
 
     fn file_dialog(owner: HWND) -> Option<String> {
-        if os_plugkit::no_modal() {
+        if plugkit::no_modal() {
             return None;
         }
         let mut file = vec![0u16; 1024];
@@ -840,10 +840,10 @@ mod gui {
     use std::sync::atomic::Ordering;
     use std::sync::Arc;
 
-    use os_hostlink::{Cmd, PageIcon, Peer};
-    use os_plugkit::gui::{self as px, Button, Input, Window};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use hostlink::{Cmd, PageIcon, Peer};
+    use plugkit::gui::{self as px, Button, Input, Window};
+    use theme::Palette;
+    use ui::Canvas;
 
     use super::{Act, Btn, Logic, Mods};
     use crate::params::FontParams;
@@ -888,7 +888,7 @@ mod gui {
         let thread = px::spawn(parent, size, slot, move |win| {
             let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
             let logic = Logic::new(params, shared);
-            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: os_plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
+            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
             ed.run();
         });
         if thread.is_none() {
@@ -1017,7 +1017,7 @@ mod gui {
     }
 
     fn file_dialog(win: &Window) -> Option<String> {
-        if os_plugkit::no_modal() {
+        if plugkit::no_modal() {
             return None;
         }
         let path = win.dialog(move || rfd::FileDialog::new().set_title("Open a SoundFont").add_filter("SoundFonts", &["sf2"]).pick_file());
@@ -1042,8 +1042,8 @@ mod tests {
     }
 
     fn paint(l: &mut Logic) {
-        let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
-        l.paint(&mut c, &os_plugkit::palette());
+        let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+        l.paint(&mut c, &plugkit::palette());
     }
 
     fn centre(l: &Logic, t: &Target) -> (f32, f32) {
@@ -1116,8 +1116,8 @@ mod tests {
         l.view.mouse = Some(centre(&l, &Target::Value(Control::Cutoff)));
         // `OS_SHOT_SCALE` sets the display scale (2 when unset).
         let k: f32 = std::env::var("OS_SHOT_SCALE").ok().and_then(|v| v.parse().ok()).filter(|k: &f32| *k > 0.0).unwrap_or(2.0);
-        let mut c = os_ui::Canvas::new((view::W as f32 * k) as u32, (view::H as f32 * k) as u32, k).unwrap();
-        l.paint(&mut c, &os_plugkit::palette());
+        let mut c = ui::Canvas::new((view::W as f32 * k) as u32, (view::H as f32 * k) as u32, k).unwrap();
+        l.paint(&mut c, &plugkit::palette());
         c.pixmap.save_png(std::path::Path::new(&dir).join("lemon_soundfont.png")).unwrap();
     }
 }

@@ -3,14 +3,14 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Lemon Fast Distortion: Haze's fast distortion (a recreation of FL's Fruity Fast Dist) as a plugin. The sound
-//! is `os_engine::effects::fast_dist`; the editor has the input, the curve's threshold and type, the curve in a well
+//! is `engine::effects::fast_dist`; the editor has the input, the curve's threshold and type, the curve in a well
 //! and the output's mix and post gain.
 //!
 // spec: plugins/lemon-fast-distortion.md, plugins/fruity-fast-dist.md
 
 use nih_plug::prelude::*;
-use os_engine::effects::fast_dist::{self as dsp, FastDist, Settings};
-use os_ui::{Canvas, Rect};
+use engine::effects::fast_dist::{self as dsp, FastDist, Settings};
+use ui::{Canvas, Rect};
 
 use crate::params::{db_text, leading_number, nearest, parse_db};
 use crate::{view, Card, Control, Display, Kind, Mark, Setting, SmallFx, Sound, Spec};

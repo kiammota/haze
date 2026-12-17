@@ -23,7 +23,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use nih_plug::prelude::*;
-use os_engine::sample::Sample;
+use engine::sample::Sample;
 
 use params::SlicerParams;
 use state::{State, H_BEATS, H_BPM};
@@ -77,7 +77,7 @@ impl Shared {
     /// Opens sample file `path` for the state as it is (a restored state's sample); `path` stays named when it cannot
     /// be read, and the slicer plays silence. The error names the path (once) and why.
     pub fn open(&self, path: &str, params: &SlicerParams) -> Result<(), String> {
-        let s = if path.is_empty() { Ok(None) } else { os_engine::sample::load_shared(Path::new(path)).map(Some).map_err(|e| e.to_string()) };
+        let s = if path.is_empty() { Ok(None) } else { engine::sample::load_shared(Path::new(path)).map(Some).map_err(|e| e.to_string()) };
         if let Ok(mut l) = self.loaded_path.lock() {
             *l = path.to_string();
         }
@@ -113,7 +113,7 @@ impl Shared {
 /// sample read. The editor's Load, and a new channel for a file sent from Tesla (spec: plugins/tesla/README.md
 /// "Sending slices to Lemon Slicer"). The error names the path (once: the decoder's own error starts with it) and why.
 pub fn file_state(path: &str, mut st: State) -> Result<(State, Arc<Sample>), String> {
-    let s = os_engine::sample::load_shared(Path::new(path)).map_err(|e| e.to_string())?;
+    let s = engine::sample::load_shared(Path::new(path)).map_err(|e| e.to_string())?;
     let info = std::fs::read(path).map(|b| slicing::wav_info(&b)).unwrap_or_default();
     st.set_path(path);
     let (gb, gt) = slicing::guess_tempo(s.frames(), s.rate);
@@ -142,7 +142,7 @@ pub fn sample_file(params: &SlicerParams) -> String {
     if stored.is_empty() {
         return stored;
     }
-    os_engine::SampleLibrary::new(os_engine::SampleLibrary::default_factory_dir())
+    engine::SampleLibrary::new(engine::SampleLibrary::default_factory_dir())
         .resolve(&stored)
         .map_or(stored, |p| p.to_string_lossy().into_owned())
 }
@@ -296,7 +296,7 @@ impl Vst3Plugin for LemonSlicer {
 nih_export_clap!(LemonSlicer);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(LemonSlicer);
-os_plugkit::linked_clap_entry!(LemonSlicer);
+plugkit::linked_clap_entry!(LemonSlicer);
 
 #[cfg(test)]
 pub(crate) mod tests {

@@ -19,4 +19,4 @@ pub use lemon_small_fx::soft_clipper::LemonSoftClipper;
 nih_export_clap!(LemonSoftClipper);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(LemonSoftClipper);
-os_plugkit::linked_clap_entry!(LemonSoftClipper);
+plugkit::linked_clap_entry!(LemonSoftClipper);

@@ -19,4 +19,4 @@ pub use lemon_small_fx::stereo_enhancer::LemonStereoEnhancer;
 nih_export_clap!(LemonStereoEnhancer);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(LemonStereoEnhancer);
-os_plugkit::linked_clap_entry!(LemonStereoEnhancer);
+plugkit::linked_clap_entry!(LemonStereoEnhancer);

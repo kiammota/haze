@@ -7,7 +7,7 @@
 //!
 // spec: plugins/lemon-pulp-filter.md §4, plugins/image-line-curves.md
 
-use os_dsp::curve::{Curve, Point, MAP};
+use dsp::curve::{Curve, Point, MAP};
 
 /// The points' times: the summed distances up to each point.
 pub fn times(c: &Curve) -> Vec<f64> {
@@ -178,7 +178,7 @@ mod tests {
         assert!(!delete_point(&mut c, 2));
         assert!(delete_point(&mut c, 1));
         assert_eq!(times(&c), [0.0, 1.0]);
-        let mut e = Curve::default_of(os_dsp::curve::ENVELOPE);
+        let mut e = Curve::default_of(dsp::curve::ENVELOPE);
         reset(&mut e, 1.0);
         make_all_loop(&mut e);
         assert_eq!((e.loop_start, e.sustain), (0, 1));

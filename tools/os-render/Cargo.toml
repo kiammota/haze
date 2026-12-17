@@ -6,6 +6,6 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-os-flp.workspace = true
-os-model.workspace = true
-os-engine.workspace = true
+flp.workspace = true
+model.workspace = true
+engine.workspace = true

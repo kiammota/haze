@@ -20,4 +20,4 @@ pub use lemon_small_fx::flanger::LemonFlanger;
 nih_export_clap!(LemonFlanger);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(LemonFlanger);
-os_plugkit::linked_clap_entry!(LemonFlanger);
+plugkit::linked_clap_entry!(LemonFlanger);

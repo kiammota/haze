@@ -5,7 +5,7 @@
 //! The plugin editor: a child of the host's window (Win32, X11 on Linux, an NSView on macOS) that paints `view` with
 //! the os-ui canvas, and the editor logic (platform independent): knob / fader drags with the cursor held in place,
 //! envelope node drags, wheel and reset gestures, shape buttons and switches, the parameter menus, the custom shape's
-//! file dialog. Edits show and sound at once (`os_plugkit::vals`).
+//! file dialog. Edits show and sound at once (`plugkit::vals`).
 //!
 // spec: plugins/lemon-3x-osc.md (§4 hints, §5 interaction, §6 custom shape), plugins/host-link.md
 
@@ -14,9 +14,9 @@ use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 use std::sync::Arc;
 
 use nih_plug::prelude::*;
-use os_plugkit::vals::Vals;
-use os_plugkit::MenuDef;
-use os_ui::kit::menu::{MenuItem, MenuStyle};
+use plugkit::vals::Vals;
+use plugkit::MenuDef;
+use ui::kit::menu::{MenuItem, MenuStyle};
 
 use crate::params::{Osc3Params, Text, FILTERS};
 use crate::view::{self, Hit, Target, ViewState};
@@ -32,7 +32,7 @@ pub struct Osc3Editor {
     hwnd: Arc<AtomicIsize>,
     /// Linux and macOS: the open editor's thread waker, for the same.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    slot: os_plugkit::gui::Slot,
+    slot: plugkit::gui::Slot,
 }
 
 impl Osc3Editor {
@@ -51,7 +51,7 @@ impl Osc3Editor {
         #[cfg(windows)]
         win32::post_changed(self.hwnd.load(Ordering::Acquire));
         #[cfg(any(target_os = "linux", target_os = "macos"))]
-        os_plugkit::gui::notify(&self.slot);
+        plugkit::gui::notify(&self.slot);
     }
 }
 
@@ -68,7 +68,7 @@ impl Editor for Osc3Editor {
             // macOS hosts set no scale (sizes are points): the editor paints at its window's backing scale.
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
-                let scale = os_plugkit::gui::backing_scale(view as usize);
+                let scale = plugkit::gui::backing_scale(view as usize);
                 Box::new(gui::open(view as usize, scale, self.params.clone(), self.shared.clone(), context, &self.slot))
             }
             // Elsewhere no editor opens yet.
@@ -502,9 +502,9 @@ mod win32 {
     use std::sync::Arc;
 
     use nih_plug::prelude::GuiContext;
-    use os_plugkit::win::{self as pw, CursorLock};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use plugkit::win::{self as pw, CursorLock};
+    use theme::Palette;
+    use ui::Canvas;
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -580,7 +580,7 @@ mod win32 {
                 size: full,
                 logic: Logic::new(params.clone(), shared, Some(ctx)),
                 params,
-                palette: os_plugkit::palette(),
+                palette: plugkit::palette(),
                 last_sig: 0,
                 last_raw: u64::MAX,
                 last_view: ViewState::default(),
@@ -634,7 +634,7 @@ mod win32 {
                 return DefWindowProcW(hwnd, msg, wp, lp);
             }
             let Some(w) = state(hwnd) else { return DefWindowProcW(hwnd, msg, wp, lp) };
-            if msg == os_hostlink::message() {
+            if msg == hostlink::message() {
                 return w.host_link(wp, lp);
             }
             match msg {
@@ -769,11 +769,11 @@ mod win32 {
             if self.logic.hint != self.last_hint {
                 self.last_hint = self.logic.hint.clone();
                 if self.logic.hosted {
-                    os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Changed, 0);
+                    hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Changed, 0);
                 }
             }
             if self.logic.take_edit() && self.logic.hosted {
-                os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Edited, 0);
+                hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Edited, 0);
             }
         }
 
@@ -801,7 +801,7 @@ mod win32 {
                         repaint = true;
                     }
                     Act::Automate(i) => {
-                        os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Automate, i as isize);
+                        hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Automate, i as isize);
                     }
                     Act::OpenDialog => {
                         if let Some(path) = file_dialog(self.hwnd) {
@@ -818,7 +818,7 @@ mod win32 {
 
         /// Answers the host (spec `plugins/host-link.md`): three pages (oscillators, envelopes, sample), the hint line.
         unsafe fn host_link(&mut self, wp: WPARAM, lp: LPARAM) -> LRESULT {
-            use os_hostlink::{Cmd, PageIcon};
+            use hostlink::{Cmd, PageIcon};
             let Some(cmd) = Cmd::from_usize(wp) else { return 0 };
             match cmd {
                 Cmd::Hello => {
@@ -832,7 +832,7 @@ mod win32 {
                         }
                         self.invalidate();
                     }
-                    os_hostlink::VERSION as LRESULT
+                    hostlink::VERSION as LRESULT
                 }
                 Cmd::PageCount => LRESULT::from(view::PAGES),
                 Cmd::PageIcon => match lp {
@@ -848,12 +848,12 @@ mod win32 {
                 }
                 Cmd::Metrics => {
                     let (cw, ch) = self.content();
-                    os_hostlink::pack_size(cw, ch)
+                    hostlink::pack_size(cw, ch)
                 }
                 Cmd::Hint => {
                     if lp != 0 {
                         // SAFETY: the host passes a `HintBuf` of its own process (spec: host-link.md).
-                        unsafe { &mut *(lp as *mut os_hostlink::HintBuf) }.set(&self.logic.hint);
+                        unsafe { &mut *(lp as *mut hostlink::HintBuf) }.set(&self.logic.hint);
                     }
                     1
                 }
@@ -888,7 +888,7 @@ mod win32 {
 
     /// The open sample dialog (as Lemon Sampler's); `None` when cancelled or in tests that allow no modal loops.
     fn file_dialog(owner: HWND) -> Option<String> {
-        if os_plugkit::no_modal() {
+        if plugkit::no_modal() {
             return None;
         }
         let mut file = vec![0u16; 1024];
@@ -918,10 +918,10 @@ mod gui {
     use std::sync::Arc;
 
     use nih_plug::prelude::GuiContext;
-    use os_hostlink::{Cmd, PageIcon, Peer};
-    use os_plugkit::gui::{self as px, Button, Input, Window};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use hostlink::{Cmd, PageIcon, Peer};
+    use plugkit::gui::{self as px, Button, Input, Window};
+    use theme::Palette;
+    use ui::Canvas;
 
     use super::{Act, Btn, Logic, Mods};
     use crate::params::Osc3Params;
@@ -972,7 +972,7 @@ mod gui {
                 size: full,
                 params,
                 logic,
-                palette: os_plugkit::palette(),
+                palette: plugkit::palette(),
                 last_sig: 0,
                 last_raw: u64::MAX,
                 last_view: ViewState::default(),
@@ -1181,7 +1181,7 @@ mod gui {
     /// The open sample dialog: the desktop's own (through its portal on Linux; on macOS AppKit's, run on the main
     /// thread), as Lemon Sampler's.
     fn file_dialog(win: &Window) -> Option<String> {
-        if os_plugkit::no_modal() {
+        if plugkit::no_modal() {
             return None;
         }
         let path = win.dialog(move || {
@@ -1206,8 +1206,8 @@ mod tests {
     }
 
     fn paint(l: &mut Logic) {
-        let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
-        l.hits = view::paint(&mut c, &os_plugkit::palette(), &l.vals, &l.view, "", false);
+        let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+        l.hits = view::paint(&mut c, &plugkit::palette(), &l.vals, &l.view, "", false);
     }
 
     fn centre(l: &Logic, t: &Target) -> (f32, f32) {
@@ -1441,15 +1441,15 @@ mod tests {
         assert_eq!(l.view.sample.path, "C:/samples/Cycle.wav");
         l.moved(x, y, Mods::default());
         assert_eq!(l.hint, "Custom shape sample: Cycle.wav (click to load another)");
-        let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
-        l.hits = view::paint(&mut c, &os_plugkit::palette(), &l.vals, &l.view, "", true);
+        let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+        l.hits = view::paint(&mut c, &plugkit::palette(), &l.vals, &l.view, "", true);
         // Hosted: every control lies inside the area shown.
         assert!(l.hits.iter().all(|h| h.r.y >= view::HOSTED_CROP_Y as f32));
         // The wave is drawn in the brand colour inside the graph.
         let mut px = vec![0u32; (view::W * view::H) as usize];
         c.copy_to_xrgb(&mut px);
         let g = view::sample_graph();
-        let main = os_theme::design::lemon::MAIN;
+        let main = theme::design::lemon::MAIN;
         let near = |p: u32| [(p >> 16) as u8, (p >> 8) as u8, p as u8].iter().zip([main.r, main.g, main.b]).all(|(a, b)| a.abs_diff(b) <= 80);
         let lit = (g.y as usize..(g.y + g.h) as usize)
             .flat_map(|yy| (g.x as usize..(g.x + g.w) as usize).map(move |xx| (xx, yy)))
@@ -1482,8 +1482,8 @@ mod tests {
     fn hosted_editor_leaves_the_tabs_to_the_host() {
         let mut l = logic();
         assert!(l.hits.iter().any(|h| h.t == Target::Tab(1)));
-        let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
-        l.hits = view::paint(&mut c, &os_plugkit::palette(), &l.vals, &l.view, "", true);
+        let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+        l.hits = view::paint(&mut c, &plugkit::palette(), &l.vals, &l.view, "", true);
         assert!(!l.hits.iter().any(|h| matches!(h.t, Target::Tab(_))));
         // Every control lies inside the area shown when hosted.
         let top = view::HOSTED_CROP_Y as f32;
@@ -1514,8 +1514,8 @@ mod tests {
     fn envelope_page_draws_its_inert_switches() {
         let mut l = logic();
         l.view.tab = 1;
-        let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
-        l.hits = view::paint(&mut c, &os_plugkit::palette(), &l.vals, &l.view, "", false);
+        let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+        l.hits = view::paint(&mut c, &plugkit::palette(), &l.vals, &l.view, "", false);
         let mut px = vec![0u32; (view::W * view::H) as usize];
         c.copy_to_xrgb(&mut px);
         let at = |x: f32, y: f32| px[y as usize * view::W as usize + x as usize];

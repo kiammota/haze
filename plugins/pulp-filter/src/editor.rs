@@ -14,10 +14,10 @@ use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 use std::sync::Arc;
 
 use nih_plug::prelude::*;
-use os_dsp::curve::{Curve, MAP, SYNCED};
-use os_engine::effects::love_philter::state::*;
-use os_plugkit::MenuDef;
-use os_ui::kit::menu::{Mark, MenuItem, MenuStyle};
+use dsp::curve::{Curve, MAP, SYNCED};
+use engine::effects::love_philter::state::*;
+use plugkit::MenuDef;
+use ui::kit::menu::{Mark, MenuItem, MenuStyle};
 
 use crate::ctl;
 use crate::edit::{self, POINT_MODES};
@@ -32,7 +32,7 @@ pub struct PulpEditor {
     #[cfg_attr(not(windows), allow(dead_code))]
     hwnd: Arc<AtomicIsize>,
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    slot: os_plugkit::gui::Slot,
+    slot: plugkit::gui::Slot,
 }
 
 impl PulpEditor {
@@ -58,7 +58,7 @@ impl Editor for PulpEditor {
             ParentWindowHandle::X11Window(window) => Box::new(gui::open(window, scale, params, context, &self.slot)),
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(v) => {
-                let scale = os_plugkit::gui::backing_scale(v as usize);
+                let scale = plugkit::gui::backing_scale(v as usize);
                 Box::new(gui::open(v as usize, scale, params, context, &self.slot))
             }
             _ => {
@@ -362,7 +362,7 @@ impl Logic {
     }
 
     /// The rect the curve view is drawn in.
-    fn curve_rect(&self) -> os_ui::Rect {
+    fn curve_rect(&self) -> ui::Rect {
         if view::shown(&self.view) == Shown::Ws { view::CURVE_WS } else { view::CURVE }
     }
 
@@ -931,7 +931,7 @@ impl Logic {
     }
 
     /// Paints the editor; `hint` is drawn when the host does not show it.
-    pub fn paint(&mut self, c: &mut os_ui::Canvas) {
+    pub fn paint(&mut self, c: &mut ui::Canvas) {
         let hint = if self.hosted { String::new() } else { self.hint.clone() };
         let positions = self.params.positions.each_ref().map(|a| a.load(Ordering::Relaxed));
         let model = view::Model { st: &self.st, positions, version: env!("CARGO_PKG_VERSION") };
@@ -949,9 +949,9 @@ mod win32 {
     use std::sync::Arc;
 
     use nih_plug::prelude::GuiContext;
-    use os_plugkit::win::{self as pw, CursorLock};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use plugkit::win::{self as pw, CursorLock};
+    use theme::Palette;
+    use ui::Canvas;
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -1012,7 +1012,7 @@ mod win32 {
                 scale,
                 size,
                 logic,
-                palette: os_plugkit::palette(),
+                palette: plugkit::palette(),
                 last_hint: String::new(),
                 lock: CursorLock::default(),
                 tracking: false,
@@ -1063,7 +1063,7 @@ mod win32 {
                 return DefWindowProcW(hwnd, msg, wp, lp);
             }
             let Some(w) = state(hwnd) else { return DefWindowProcW(hwnd, msg, wp, lp) };
-            if msg == os_hostlink::message() {
+            if msg == hostlink::message() {
                 return w.host_link(wp, lp);
             }
             match msg {
@@ -1172,11 +1172,11 @@ mod win32 {
             if self.logic.hint != self.last_hint {
                 self.last_hint = self.logic.hint.clone();
                 if self.logic.hosted {
-                    os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Changed, 0);
+                    hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Changed, 0);
                 }
             }
             if self.logic.take_edit() && self.logic.hosted {
-                os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Edited, 0);
+                hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Edited, 0);
             }
         }
 
@@ -1215,22 +1215,22 @@ mod win32 {
 
         /// Answers the host (spec `plugins/host-link.md`): one page, the hint line. Unknown commands return 0.
         unsafe fn host_link(&mut self, wp: WPARAM, lp: LPARAM) -> LRESULT {
-            use os_hostlink::{Cmd, PageIcon};
+            use hostlink::{Cmd, PageIcon};
             let Some(cmd) = Cmd::from_usize(wp) else { return 0 };
             match cmd {
                 Cmd::Hello => {
                     self.logic.hosted = true;
                     self.invalidate();
-                    os_hostlink::VERSION as LRESULT
+                    hostlink::VERSION as LRESULT
                 }
                 Cmd::PageCount => 1,
                 Cmd::PageIcon => PageIcon::Plugin as LRESULT,
                 Cmd::GetPage | Cmd::SetPage => 0,
-                Cmd::Metrics => os_hostlink::pack_size(view::W, view::H),
+                Cmd::Metrics => hostlink::pack_size(view::W, view::H),
                 Cmd::Hint => {
                     if lp != 0 {
                         // SAFETY: the host passes a `HintBuf` of its own process (spec: host-link.md).
-                        unsafe { &mut *(lp as *mut os_hostlink::HintBuf) }.set(&self.logic.hint);
+                        unsafe { &mut *(lp as *mut hostlink::HintBuf) }.set(&self.logic.hint);
                     }
                     1
                 }
@@ -1254,10 +1254,10 @@ mod gui {
     use std::sync::Arc;
 
     use nih_plug::prelude::GuiContext;
-    use os_hostlink::{Cmd, PageIcon, Peer};
-    use os_plugkit::gui::{self as px, Button, Input, Window};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use hostlink::{Cmd, PageIcon, Peer};
+    use plugkit::gui::{self as px, Button, Input, Window};
+    use theme::Palette;
+    use ui::Canvas;
 
     use super::{Act, Btn, Logic, Mods};
     use crate::view;
@@ -1296,7 +1296,7 @@ mod gui {
         let peer = link.clone();
         let thread = px::spawn(parent, size, slot, move |win| {
             let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
-            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: os_plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
+            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
             ed.run();
         });
         if thread.is_none() {
@@ -1428,7 +1428,7 @@ mod tests {
     }
 
     fn paint(l: &mut Logic) {
-        let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+        let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
         l.paint(&mut c);
     }
 
@@ -1606,7 +1606,7 @@ mod tests {
 
     /// The editor's pixels at 1x and a reader for them.
     fn pixels(l: &mut Logic) -> impl Fn(f32, f32) -> u32 + use<> {
-        let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+        let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
         l.paint(&mut c);
         let mut px = vec![0u32; (view::W * view::H) as usize];
         c.copy_to_xrgb(&mut px);
@@ -1649,11 +1649,11 @@ mod tests {
         let ts = edit::times(&l.st.filters[0].arts[T_CUT].patterns[0]);
         let span = view::curve_span(&l.st.filters[0].arts[T_CUT].patterns[0]);
         let x = view::t_to_x(r, ts[1], span).round();
-        let tag_r = os_ui::Rect::new(x - 5.0, r.bottom() - 14.0, 11.0, 11.0);
+        let tag_r = ui::Rect::new(x - 5.0, r.bottom() - 14.0, 11.0, 11.0);
         let alone = |s: &str| {
-            let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
-            c.fill_rrect(tag_r, 3.0, os_ui::kit::lemon::plug::FACE);
-            c.text_center(os_ui::Font::new(9).bold(), tag_r, os_theme::design::lemon::TEXT, s);
+            let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+            c.fill_rrect(tag_r, 3.0, ui::kit::lemon::plug::FACE);
+            c.text_center(ui::Font::new(9).bold(), tag_r, theme::design::lemon::TEXT, s);
             let mut px = vec![0u32; (view::W * view::H) as usize];
             c.copy_to_xrgb(&mut px);
             move |x: f32, y: f32| px[y as usize * view::W as usize + x as usize] & 0xff_ffff
@@ -1668,8 +1668,8 @@ mod tests {
         let cols: Vec<i32> = (o.x as i32 + 2..o.right() as i32 - 2).filter(|&x| (o.cy() as i32 - 3..o.cy() as i32 + 3).any(|y| far(px(x as f32, y as f32), bg, 48))).collect();
         assert!(cols.windows(2).filter(|w| w[1] - w[0] > 1).count() >= 3, "{cols:?}");
         // The description.
-        let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
-        let f = os_ui::Font::new(10);
+        let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+        let f = ui::Font::new(10);
         let long = "A description line far longer than the box it is shown in";
         let e = view::elide(&mut c, f, long, 120.0);
         assert!(e.ends_with('…') && c.text_width(f, &e) <= 120.0 && long.starts_with(e.trim_end_matches('…')), "{e}");
@@ -1683,7 +1683,7 @@ mod tests {
         let Some(dir) = std::env::var_os("PULP_PNG") else { return };
         let save = |l: &mut Logic, name: &str, scale: f32| {
             let (w, h) = ((view::W as f32 * scale) as u32, (view::H as f32 * scale) as u32);
-            let mut c = os_ui::Canvas::new(w, h, scale).unwrap();
+            let mut c = ui::Canvas::new(w, h, scale).unwrap();
             l.paint(&mut c);
             let mut px = vec![0u32; (w * h) as usize];
             c.copy_to_xrgb(&mut px);

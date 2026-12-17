@@ -5,7 +5,7 @@
 //! The plugin editor: a child of the host's window (Win32, X11 on Linux, an NSView on macOS) that paints `view` with
 //! the os-ui canvas, and the editor logic (platform independent): token / fader / knob drags with the cursor held in
 //! place, wheel and reset gestures, mute / solo, A/B compare, the options and menus. Edits show and sound at once
-//! (`os_plugkit::vals`).
+//! (`plugkit::vals`).
 //!
 // spec: plugins/lemon-parametric-eq-2.md (§5 hints, §6 menus, §7 interaction), plugins/host-link.md
 
@@ -14,10 +14,10 @@ use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 use std::sync::Arc;
 
 use nih_plug::prelude::*;
-use os_engine::effects::eq::{self, has_level, Band, Settings, BANDS, MASK_BYTE};
-use os_plugkit::vals::Vals;
-use os_plugkit::MenuDef;
-use os_ui::kit::menu::{Mark, MenuItem, MenuStyle};
+use engine::effects::eq::{self, has_level, Band, Settings, BANDS, MASK_BYTE};
+use plugkit::vals::Vals;
+use plugkit::MenuDef;
+use ui::kit::menu::{Mark, MenuItem, MenuStyle};
 
 use crate::params::{self, byte, flag, freq_id, level_id, order_id, set_byte, set_flag, type_id, width_id, EqParams, Opt, MAIN_ID, ORDER_NAMES, TYPE_NAMES};
 use crate::view::{self, Hit, Target, ViewState, MAIN_FADER};
@@ -33,7 +33,7 @@ pub struct EqEditor {
     hwnd: Arc<AtomicIsize>,
     /// Linux and macOS: the open editor's thread waker, for the same.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    slot: os_plugkit::gui::Slot,
+    slot: plugkit::gui::Slot,
 }
 
 impl EqEditor {
@@ -52,7 +52,7 @@ impl EqEditor {
         #[cfg(windows)]
         win32::post_changed(self.hwnd.load(Ordering::Acquire));
         #[cfg(any(target_os = "linux", target_os = "macos"))]
-        os_plugkit::gui::notify(&self.slot);
+        plugkit::gui::notify(&self.slot);
     }
 }
 
@@ -69,7 +69,7 @@ impl Editor for EqEditor {
             // macOS hosts set no scale (sizes are points): the editor paints at its window's backing scale.
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
-                let scale = os_plugkit::gui::backing_scale(view as usize);
+                let scale = plugkit::gui::backing_scale(view as usize);
                 Box::new(gui::open(view as usize, scale, self.params.clone(), self.shared.clone(), context, &self.slot))
             }
             // Elsewhere no editor opens yet.
@@ -783,9 +783,9 @@ mod win32 {
     use std::sync::Arc;
 
     use nih_plug::prelude::GuiContext;
-    use os_plugkit::win::{self as pw, CursorLock};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use plugkit::win::{self as pw, CursorLock};
+    use theme::Palette;
+    use ui::Canvas;
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -862,7 +862,7 @@ mod win32 {
                 logic: Logic::new(params.clone(), shared.clone(), Some(ctx)),
                 params,
                 shared: shared.clone(),
-                palette: os_plugkit::palette(),
+                palette: plugkit::palette(),
                 analyzer: Analyzer::default(),
                 scope_seen: 0,
                 last_sig: 0,
@@ -919,7 +919,7 @@ mod win32 {
                 return DefWindowProcW(hwnd, msg, wp, lp);
             }
             let Some(w) = state(hwnd) else { return DefWindowProcW(hwnd, msg, wp, lp) };
-            if msg == os_hostlink::message() {
+            if msg == hostlink::message() {
                 return w.host_link(wp, lp);
             }
             match msg {
@@ -1061,11 +1061,11 @@ mod win32 {
             if self.logic.hint != self.last_hint {
                 self.last_hint = self.logic.hint.clone();
                 if self.logic.hosted {
-                    os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Changed, 0);
+                    hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Changed, 0);
                 }
             }
             if self.logic.take_edit() && self.logic.hosted {
-                os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Edited, 0);
+                hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Edited, 0);
             }
         }
 
@@ -1093,7 +1093,7 @@ mod win32 {
                         repaint = true;
                     }
                     Act::Automate(i) => {
-                        os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Automate, i as isize);
+                        hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Automate, i as isize);
                     }
                 }
             }
@@ -1104,21 +1104,21 @@ mod win32 {
 
         /// Answers the host (spec `plugins/host-link.md`): one page, the hint line. Unknown commands return 0.
         unsafe fn host_link(&mut self, wp: WPARAM, lp: LPARAM) -> LRESULT {
-            use os_hostlink::{Cmd, PageIcon};
+            use hostlink::{Cmd, PageIcon};
             let Some(cmd) = Cmd::from_usize(wp) else { return 0 };
             match cmd {
                 Cmd::Hello => {
                     self.logic.hosted = true;
-                    os_hostlink::VERSION as LRESULT
+                    hostlink::VERSION as LRESULT
                 }
                 Cmd::PageCount => 1,
                 Cmd::PageIcon => PageIcon::Plugin as LRESULT,
                 Cmd::GetPage | Cmd::SetPage => 0,
-                Cmd::Metrics => os_hostlink::pack_size(view::W, view::H),
+                Cmd::Metrics => hostlink::pack_size(view::W, view::H),
                 Cmd::Hint => {
                     if lp != 0 {
                         // SAFETY: the host passes a `HintBuf` of its own process (spec: host-link.md).
-                        unsafe { &mut *(lp as *mut os_hostlink::HintBuf) }.set(&self.logic.hint);
+                        unsafe { &mut *(lp as *mut hostlink::HintBuf) }.set(&self.logic.hint);
                     }
                     1
                 }
@@ -1150,10 +1150,10 @@ mod gui {
     use std::sync::Arc;
 
     use nih_plug::prelude::GuiContext;
-    use os_hostlink::{Cmd, PageIcon, Peer};
-    use os_plugkit::gui::{self as px, Button, Input, Window};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use hostlink::{Cmd, PageIcon, Peer};
+    use plugkit::gui::{self as px, Button, Input, Window};
+    use theme::Palette;
+    use ui::Canvas;
 
     use super::{Act, Btn, Logic, Mods};
     use crate::analyzer::{Analyzer, Look as ALook};
@@ -1220,7 +1220,7 @@ mod gui {
                 params,
                 shared,
                 logic,
-                palette: os_plugkit::palette(),
+                palette: plugkit::palette(),
                 analyzer: Analyzer::default(),
                 scope_seen: 0,
                 last_sig: 0,
@@ -1403,7 +1403,7 @@ mod tests {
     }
 
     fn paint(l: &mut Logic) {
-        let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+        let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
         let extra = l.params.extra_copy();
         let look = view::Look { s: l.shown(), extra: &extra, spectrum: None, rate: 48000.0 };
         l.hits = view::paint(&mut c, &look, &l.view);
@@ -1411,7 +1411,7 @@ mod tests {
 
     /// The editor as `0x00RRGGBB` pixels, and the one at (x, y).
     fn pixels(l: &mut Logic) -> Vec<u32> {
-        let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+        let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
         let extra = l.params.extra_copy();
         let look = view::Look { s: l.shown(), extra: &extra, spectrum: None, rate: 48000.0 };
         l.hits = view::paint(&mut c, &look, &l.view);

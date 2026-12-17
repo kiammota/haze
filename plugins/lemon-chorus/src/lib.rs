@@ -20,4 +20,4 @@ pub use lemon_small_fx::chorus::LemonChorus;
 nih_export_clap!(LemonChorus);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(LemonChorus);
-os_plugkit::linked_clap_entry!(LemonChorus);
+plugkit::linked_clap_entry!(LemonChorus);

@@ -15,9 +15,9 @@ use std::sync::{Arc, Mutex};
 
 use citrus::edit;
 use nih_plug::prelude::*;
-use os_dsp::curve::{Curve, MAP, SYNCED};
-use os_plugkit::MenuDef;
-use os_ui::kit::menu::{Mark, MenuItem, MenuStyle};
+use dsp::curve::{Curve, MAP, SYNCED};
+use plugkit::MenuDef;
+use ui::kit::menu::{Mark, MenuItem, MenuStyle};
 
 use crate::ctl::{self, Field, Flag};
 use crate::state::*;
@@ -35,7 +35,7 @@ pub struct SmithEditor {
     #[cfg_attr(not(windows), allow(dead_code))]
     hwnd: Arc<AtomicIsize>,
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    slot: os_plugkit::gui::Slot,
+    slot: plugkit::gui::Slot,
 }
 
 impl SmithEditor {
@@ -62,7 +62,7 @@ impl Editor for SmithEditor {
             ParentWindowHandle::X11Window(window) => Box::new(gui::open(window, scale, params, keys, context, &self.slot)),
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(v) => {
-                let scale = os_plugkit::gui::backing_scale(v as usize);
+                let scale = plugkit::gui::backing_scale(v as usize);
                 Box::new(gui::open(v as usize, scale, params, keys, context, &self.slot))
             }
             _ => {
@@ -982,7 +982,7 @@ impl Logic {
     }
 
     /// Paints the editor; `hint` is drawn when the host does not show it.
-    pub fn paint(&mut self, c: &mut os_ui::Canvas) {
+    pub fn paint(&mut self, c: &mut ui::Canvas) {
         let hint = if self.hosted { String::new() } else { self.hint.clone() };
         let model = view::Model { st: &self.st, version: env!("CARGO_PKG_VERSION") };
         self.hits = view::paint(c, &model, &self.view, &hint);
@@ -999,9 +999,9 @@ mod win32 {
     use std::sync::Arc;
 
     use nih_plug::prelude::GuiContext;
-    use os_plugkit::win::{self as pw, CursorLock};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use plugkit::win::{self as pw, CursorLock};
+    use theme::Palette;
+    use ui::Canvas;
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -1063,7 +1063,7 @@ mod win32 {
                 scale,
                 size,
                 logic,
-                palette: os_plugkit::palette(),
+                palette: plugkit::palette(),
                 ctx,
                 last_hint: String::new(),
                 lock: CursorLock::default(),
@@ -1115,7 +1115,7 @@ mod win32 {
                 return DefWindowProcW(hwnd, msg, wp, lp);
             }
             let Some(w) = state(hwnd) else { return DefWindowProcW(hwnd, msg, wp, lp) };
-            if msg == os_hostlink::message() {
+            if msg == hostlink::message() {
                 return w.host_link(wp, lp);
             }
             match msg {
@@ -1224,11 +1224,11 @@ mod win32 {
             if self.logic.hint != self.last_hint {
                 self.last_hint = self.logic.hint.clone();
                 if self.logic.hosted {
-                    os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Changed, 0);
+                    hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Changed, 0);
                 }
             }
             if self.logic.take_edit() && self.logic.hosted {
-                os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Edited, 0);
+                hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Edited, 0);
             }
         }
 
@@ -1259,7 +1259,7 @@ mod win32 {
                         repaint = true;
                     }
                     Act::Note(k, on) => {
-                        let ans = os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Note, os_hostlink::pack_note(k, 100, on));
+                        let ans = hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Note, hostlink::pack_note(k, 100, on));
                         if ans != 1 {
                             if let Ok(mut q) = self.logic.params.previews.lock() {
                                 q.push((k, on));
@@ -1284,7 +1284,7 @@ mod win32 {
             self.canvas.resize(self.size.0, h, self.scale);
             unsafe { SetWindowPos(self.hwnd, std::ptr::null_mut(), 0, 0, self.size.0 as i32, h as i32, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE) };
             if self.logic.hosted {
-                os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Changed, 0);
+                hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Changed, 0);
             } else {
                 self.ctx.request_resize();
             }
@@ -1292,22 +1292,22 @@ mod win32 {
 
         /// Answers the host (spec `plugins/host-link.md`): one page, the hint line. Unknown commands return 0.
         unsafe fn host_link(&mut self, wp: WPARAM, lp: LPARAM) -> LRESULT {
-            use os_hostlink::{Cmd, PageIcon};
+            use hostlink::{Cmd, PageIcon};
             let Some(cmd) = Cmd::from_usize(wp) else { return 0 };
             match cmd {
                 Cmd::Hello => {
                     self.logic.hosted = true;
                     self.invalidate();
-                    os_hostlink::VERSION as LRESULT
+                    hostlink::VERSION as LRESULT
                 }
                 Cmd::PageCount => 1,
                 Cmd::PageIcon => PageIcon::Plugin as LRESULT,
                 Cmd::GetPage | Cmd::SetPage => 0,
-                Cmd::Metrics => os_hostlink::pack_size(view::W, self.logic.height()),
+                Cmd::Metrics => hostlink::pack_size(view::W, self.logic.height()),
                 Cmd::Hint => {
                     if lp != 0 {
                         // SAFETY: the host passes a `HintBuf` of its own process (spec: host-link.md).
-                        unsafe { &mut *(lp as *mut os_hostlink::HintBuf) }.set(&self.logic.hint);
+                        unsafe { &mut *(lp as *mut hostlink::HintBuf) }.set(&self.logic.hint);
                     }
                     1
                 }
@@ -1332,10 +1332,10 @@ mod gui {
     use std::sync::Arc;
 
     use nih_plug::prelude::GuiContext;
-    use os_hostlink::{Cmd, PageIcon, Peer};
-    use os_plugkit::gui::{self as px, Button, Input, Window};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use hostlink::{Cmd, PageIcon, Peer};
+    use plugkit::gui::{self as px, Button, Input, Window};
+    use theme::Palette;
+    use ui::Canvas;
 
     use super::{Act, Btn, Logic, Mods};
     use crate::view;
@@ -1376,7 +1376,7 @@ mod gui {
         let peer = link.clone();
         let thread = px::spawn(parent, size, slot, move |win| {
             let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
-            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: os_plugkit::palette(), ctx, last_hint: String::new(), dirty: true, link: peer };
+            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: plugkit::palette(), ctx, last_hint: String::new(), dirty: true, link: peer };
             ed.run();
         });
         if thread.is_none() {
@@ -1484,7 +1484,7 @@ mod gui {
                         self.dirty = true;
                     }
                     Act::Note(k, on) => {
-                        if self.link.to_host(Cmd::Note, os_hostlink::pack_note(k, 100, on)) != 1 {
+                        if self.link.to_host(Cmd::Note, hostlink::pack_note(k, 100, on)) != 1 {
                             if let Ok(mut q) = self.logic.params.previews.lock() {
                                 q.push((k, on));
                             }
@@ -1523,7 +1523,7 @@ mod tests {
     }
 
     fn paint(l: &mut Logic) {
-        let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+        let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
         l.paint(&mut c);
     }
 
@@ -1710,7 +1710,7 @@ mod tests {
         let mut l = logic();
         let n = view::MANY_POINTS + 10;
         let mut c = flat_map(0.5);
-        c.points = (0..n).map(|k| os_dsp::curve::Point { dist: if k == 0 { 0.0 } else { 1.0 / (n - 1) as f32 }, level: 0.25, ..Default::default() }).collect();
+        c.points = (0..n).map(|k| dsp::curve::Point { dist: if k == 0 { 0.0 } else { 1.0 / (n - 1) as f32 }, level: 0.25, ..Default::default() }).collect();
         c.prepare();
         l.st.finals[M_DECAY] = c;
         l.view.target = ARTS + M_DECAY;
@@ -1836,7 +1836,7 @@ mod tests {
         // 2x to look at, 1x to lay over the spec's form px.
         let shot = |l: &mut Logic, name: &str| {
             for (k, s) in [(2, "2x"), (1, "1x")] {
-                let mut c = os_ui::Canvas::new(view::W * k, l.height() * k, k as f32).unwrap();
+                let mut c = ui::Canvas::new(view::W * k, l.height() * k, k as f32).unwrap();
                 l.paint(&mut c);
                 c.pixmap.save_png(dir.join(format!("{name}-{s}.png"))).unwrap();
             }

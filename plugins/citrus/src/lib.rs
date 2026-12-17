@@ -9,14 +9,14 @@
 #![allow(semicolon_in_expressions_from_non_local_macros)]
 
 pub mod ctl;
-pub use os_dsp::curve;
+pub use dsp::curve;
 pub mod edit;
 #[cfg(feature = "editor")]
 pub mod editor;
 pub mod engine;
 pub mod filter;
 pub mod fx;
-pub use os_dsp::num;
+pub use dsp::num;
 pub mod patch;
 pub mod preset;
 pub mod state;
@@ -29,7 +29,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use nih_plug::prelude::*;
-use os_plugkit::levels::Levels as ChannelLevels;
+use plugkit::levels::Levels as ChannelLevels;
 
 use engine::{Citrus, NoteOn};
 use voice::Levels;
@@ -84,7 +84,7 @@ pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
 /// The Sytrus state inside a plugin state blob (see [`plugin_state_from_fl`]); `Some(empty)` for an instance that
 /// still plays its default patch, `None` when the blob is not a Citrus state.
 pub fn fl_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
-    let (_, json) = os_hostlink::state::json(blob);
+    let (_, json) = hostlink::state::json(blob);
     let v: serde_json::Value = serde_json::from_str(std::str::from_utf8(json).ok()?).ok()?;
     let field = v.get("fields")?.get(STATE_FIELD)?.as_str()?;
     serde_json::from_str::<StateBytes>(field).ok().map(|s| s.0)
@@ -302,7 +302,7 @@ impl CitrusPlugin {
         let link = self.engine.state().is_none_or(|s| s.switch(8) != 0);
         let v = if link { (velocity * 128.0).round().min(128.0) * 0.01 } else { 1.0 };
         Levels {
-            vol: os_dsp::level::curve(v),
+            vol: dsp::level::curve(v),
             pan: 0.0,
             pitch: note_pitch(&Held { note, channel: 0, voice_id: None, id: 0, tune: 0.0 }, self.bend),
             mod_x: self.params.mod_x.value(),
@@ -483,7 +483,7 @@ impl Vst3Plugin for CitrusPlugin {
 nih_export_clap!(CitrusPlugin);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(CitrusPlugin);
-os_plugkit::linked_clap_entry!(CitrusPlugin);
+plugkit::linked_clap_entry!(CitrusPlugin);
 
 /// Keys as [`CitrusParams::playing`] holds them.
 fn playing_bits(notes: impl Iterator<Item = u8>) -> [u64; 2] {

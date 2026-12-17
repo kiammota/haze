@@ -363,13 +363,13 @@ impl Stretch {
 }
 
 /// The range `a..=b` stretched and pitch-shifted (spec: plugins/tesla/README.md "Time and pitch"): Haze's
-/// stretcher (Signalsmith Stretch, `os_dsp::stretch`) for every method, the result `ratio` times as long.
+/// stretcher (Signalsmith Stretch, `dsp::stretch`) for every method, the result `ratio` times as long.
 pub fn stretch(s: &Sample, a: usize, b: usize, st: &Stretch) -> Vec<Vec<f32>> {
     let frames = (((b + 1 - a) as f64) * st.ratio()).round().max(1.0) as usize;
     let l = &s.ch[0][a..=b];
     let r = s.ch.get(1).map_or(l, |c| &c[a..=b]);
     let formant = st.preserve.then(|| 2f64.powf(f64::from(st.formant_semitones()) / 12.0));
-    let (ol, or) = os_dsp::stretch::whole_formant(l, r, s.rate, frames, 2f64.powf(f64::from(st.semitones()) / 12.0), formant);
+    let (ol, or) = dsp::stretch::whole_formant(l, r, s.rate, frames, 2f64.powf(f64::from(st.semitones()) / 12.0), formant);
     if s.ch.len() == 1 { vec![ol] } else { vec![ol, or] }
 }
 
@@ -462,7 +462,7 @@ pub fn drum_stretch(s: &Sample, a: usize, b: usize, starts: &[usize], ds: &DrumS
         if ds.tails && ds.fill == Fill::Stretch && slot != seg {
             let l = &s.ch[0][a + st..a + end];
             let rr = s.ch.get(1).map_or(l, |c| &c[a + st..a + end]);
-            let (ol, or) = os_dsp::stretch::whole(l, rr, s.rate, slot, 1.0);
+            let (ol, or) = dsp::stretch::whole(l, rr, s.rate, slot, 1.0);
             for (c, o) in out.iter_mut().enumerate() {
                 o[d0..d1].copy_from_slice(if c == 0 { &ol } else { &or });
             }

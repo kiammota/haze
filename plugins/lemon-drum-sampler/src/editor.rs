@@ -15,8 +15,8 @@ use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 use std::sync::Arc;
 
 use nih_plug::prelude::*;
-use os_plugkit::MenuDef;
-use os_ui::kit::menu::{MenuItem, MenuStyle};
+use plugkit::MenuDef;
+use ui::kit::menu::{MenuItem, MenuStyle};
 
 use crate::params::DrumParams;
 use crate::state::{self, State};
@@ -32,7 +32,7 @@ pub struct DrumEditor {
     #[cfg_attr(not(windows), allow(dead_code))]
     hwnd: Arc<AtomicIsize>,
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    slot: os_plugkit::gui::Slot,
+    slot: plugkit::gui::Slot,
 }
 
 impl DrumEditor {
@@ -60,7 +60,7 @@ impl Editor for DrumEditor {
             // macOS hosts set no scale (sizes are points): the editor paints at its window's backing scale.
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
-                let scale = os_plugkit::gui::backing_scale(view as usize);
+                let scale = plugkit::gui::backing_scale(view as usize);
                 Box::new(gui::open(view as usize, scale, self.params.clone(), self.shared.clone(), &self.slot))
             }
             _ => {
@@ -455,7 +455,7 @@ impl Logic {
     }
 
     /// Paints the editor; `hint` is drawn when the host does not show it.
-    pub fn paint(&mut self, c: &mut os_ui::Canvas, palette: &os_theme::Palette) {
+    pub fn paint(&mut self, c: &mut ui::Canvas, palette: &theme::Palette) {
         let st = self.state();
         self.view.bank = self.view.bank.min(1);
         self.clamp_layer();
@@ -533,9 +533,9 @@ mod win32 {
     use std::sync::atomic::{AtomicIsize, Ordering};
     use std::sync::Arc;
 
-    use os_plugkit::win::{self as pw, CursorLock};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use plugkit::win::{self as pw, CursorLock};
+    use theme::Palette;
+    use ui::Canvas;
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -601,7 +601,7 @@ mod win32 {
                 scale,
                 size,
                 logic: Logic::new(params, shared.clone()),
-                palette: os_plugkit::palette(),
+                palette: plugkit::palette(),
                 last_hint: String::new(),
                 lock: CursorLock::default(),
                 tracking: false,
@@ -655,7 +655,7 @@ mod win32 {
                 return DefWindowProcW(hwnd, msg, wp, lp);
             }
             let Some(w) = state(hwnd) else { return DefWindowProcW(hwnd, msg, wp, lp) };
-            if msg == os_hostlink::message() {
+            if msg == hostlink::message() {
                 return w.host_link(wp, lp);
             }
             match msg {
@@ -785,11 +785,11 @@ mod win32 {
             if self.logic.hint != self.last_hint {
                 self.last_hint = self.logic.hint.clone();
                 if self.logic.hosted {
-                    os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Changed, 0);
+                    hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Changed, 0);
                 }
             }
             if self.logic.take_edit() && self.logic.hosted {
-                os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Edited, 0);
+                hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Edited, 0);
             }
         }
 
@@ -831,21 +831,21 @@ mod win32 {
 
         /// Answers the host (spec `plugins/host-link.md`): one page, the hint line. Unknown commands return 0.
         unsafe fn host_link(&mut self, wp: WPARAM, lp: LPARAM) -> LRESULT {
-            use os_hostlink::{Cmd, PageIcon};
+            use hostlink::{Cmd, PageIcon};
             let Some(cmd) = Cmd::from_usize(wp) else { return 0 };
             match cmd {
                 Cmd::Hello => {
                     self.logic.hosted = true;
                     self.invalidate();
-                    os_hostlink::VERSION as LRESULT
+                    hostlink::VERSION as LRESULT
                 }
                 Cmd::PageCount => 1,
                 Cmd::PageIcon => PageIcon::Sample as LRESULT,
-                Cmd::Metrics => os_hostlink::pack_size(view::W, view::H),
+                Cmd::Metrics => hostlink::pack_size(view::W, view::H),
                 Cmd::Hint => {
                     if lp != 0 {
                         // SAFETY: the host passes a `HintBuf` of its own process (spec: host-link.md).
-                        unsafe { &mut *(lp as *mut os_hostlink::HintBuf) }.set(&self.logic.hint);
+                        unsafe { &mut *(lp as *mut hostlink::HintBuf) }.set(&self.logic.hint);
                     }
                     1
                 }
@@ -867,7 +867,7 @@ mod win32 {
 
     /// The open sample dialog; `None` when cancelled or in tests that allow no modal loops.
     fn file_dialog(owner: HWND) -> Option<String> {
-        if os_plugkit::no_modal() {
+        if plugkit::no_modal() {
             return None;
         }
         let mut file = vec![0u16; 1024];
@@ -896,10 +896,10 @@ mod gui {
     use std::sync::atomic::Ordering;
     use std::sync::Arc;
 
-    use os_hostlink::{Cmd, PageIcon, Peer};
-    use os_plugkit::gui::{self as px, Button, Input, Window};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use hostlink::{Cmd, PageIcon, Peer};
+    use plugkit::gui::{self as px, Button, Input, Window};
+    use theme::Palette;
+    use ui::Canvas;
 
     use super::{Act, Btn, Logic, Mods};
     use crate::params::DrumParams;
@@ -945,7 +945,7 @@ mod gui {
         let thread = px::spawn(parent, size, slot, move |win| {
             let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
             let logic = Logic::new(params, shared);
-            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: os_plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
+            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
             ed.run();
         });
         if thread.is_none() {
@@ -1076,7 +1076,7 @@ mod gui {
 
     /// The open sample dialog: the desktop's own (through its portal on Linux; on macOS AppKit's).
     fn file_dialog(win: &Window) -> Option<String> {
-        if os_plugkit::no_modal() {
+        if plugkit::no_modal() {
             return None;
         }
         let path = win.dialog(move || {
@@ -1100,8 +1100,8 @@ mod tests {
     }
 
     fn paint(l: &mut Logic) {
-        let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
-        l.paint(&mut c, &os_plugkit::palette());
+        let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+        l.paint(&mut c, &plugkit::palette());
     }
 
     fn centre(l: &Logic, t: &Target) -> (f32, f32) {
@@ -1218,14 +1218,14 @@ mod tests {
     }
 
     fn pixels(l: &mut Logic) -> Vec<u32> {
-        let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
-        l.paint(&mut c, &os_plugkit::palette());
+        let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+        l.paint(&mut c, &plugkit::palette());
         let mut px = vec![0u32; (view::W * view::H) as usize];
         c.copy_to_xrgb(&mut px);
         px
     }
 
-    fn area(px: &[u32], r: os_ui::Rect) -> Vec<u32> {
+    fn area(px: &[u32], r: ui::Rect) -> Vec<u32> {
         (r.y as usize..r.bottom() as usize).flat_map(|y| (r.x as usize..r.right() as usize).map(move |x| px[y * view::W as usize + x])).collect()
     }
 
@@ -1275,8 +1275,8 @@ mod tests {
         l.shared.set_state(&l.params, &st);
         l.view.pad = 1;
         l.view.mouse = Some(centre(&l, &Target::Value(Field::PadPan)));
-        let mut c = os_ui::Canvas::new(view::W * 2, view::H * 2, 2.0).unwrap();
-        l.paint(&mut c, &os_plugkit::palette());
+        let mut c = ui::Canvas::new(view::W * 2, view::H * 2, 2.0).unwrap();
+        l.paint(&mut c, &plugkit::palette());
         c.pixmap.save_png(std::path::Path::new(&dir).join("lemon_drum_sampler.png")).unwrap();
         let _ = std::fs::remove_file(wav);
     }

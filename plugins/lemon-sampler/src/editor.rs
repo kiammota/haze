@@ -18,8 +18,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use nih_plug::prelude::*;
-use os_ui::kit::menu::{Mark, MenuItem, MenuStyle};
-use os_ui::Rect;
+use ui::kit::menu::{Mark, MenuItem, MenuStyle};
+use ui::Rect;
 
 use crate::params::{self, SamplerParams};
 use crate::stream::{Played, Summary};
@@ -36,7 +36,7 @@ pub struct SamplerEditor {
     hwnd: Arc<AtomicIsize>,
     /// Linux and macOS: the open editor's thread waker, for the same.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    slot: os_plugkit::gui::Slot,
+    slot: plugkit::gui::Slot,
 }
 
 impl SamplerEditor {
@@ -55,7 +55,7 @@ impl SamplerEditor {
         #[cfg(windows)]
         win32::post_changed(self.hwnd.load(Ordering::Acquire));
         #[cfg(any(target_os = "linux", target_os = "macos"))]
-        os_plugkit::gui::notify(&self.slot);
+        plugkit::gui::notify(&self.slot);
     }
 }
 
@@ -72,7 +72,7 @@ impl Editor for SamplerEditor {
             // macOS hosts set no scale (sizes are points): the editor paints at its window's backing scale.
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
-                let scale = os_plugkit::gui::backing_scale(view as usize);
+                let scale = plugkit::gui::backing_scale(view as usize);
                 Box::new(gui::open(view as usize, scale, self.params.clone(), self.shared.clone(), context, &self.slot))
             }
             // Elsewhere no editor opens yet.
@@ -365,8 +365,8 @@ impl MenuDef {
 
     /// The same menu as the shared editor kit's (its popups take that one).
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    fn kit(&self) -> os_plugkit::MenuDef<Cmd> {
-        os_plugkit::MenuDef {
+    fn kit(&self) -> plugkit::MenuDef<Cmd> {
+        plugkit::MenuDef {
             items: self.items.clone(),
             cmds: self.cmds.clone(),
             subs: self.subs.iter().map(|(i, m)| (*i, m.kit())).collect(),
@@ -1281,7 +1281,7 @@ fn history_file() -> Option<PathBuf> {
     if cfg!(test) {
         return None;
     }
-    os_paths::user_file("sampler-history.txt")
+    paths::user_file("sampler-history.txt")
 }
 
 pub fn remember(path: &str) {
@@ -1297,7 +1297,7 @@ pub fn remember(path: &str) {
 }
 
 /// A 16-bit PCM (clipboard) or 32-bit float WAV file of a sample.
-pub fn wav_bytes(s: &os_engine::Sample, float: bool) -> Vec<u8> {
+pub fn wav_bytes(s: &engine::Sample, float: bool) -> Vec<u8> {
     let n = s.frames();
     let (bits, fmt) = if float { (32u16, 3u16) } else { (16, 1) };
     let bpf = 2 * u32::from(bits / 8);
@@ -1329,7 +1329,7 @@ pub fn wav_bytes(s: &os_engine::Sample, float: bool) -> Vec<u8> {
 
 /// Where pasted audio is kept so the plugin state can name it.
 pub fn paste_path() -> Option<PathBuf> {
-    let d = os_paths::user_file("samples")?;
+    let d = paths::user_file("samples")?;
     std::fs::create_dir_all(&d).ok()?;
     let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     Some(d.join(format!("Pasted audio {t}.wav")))
@@ -1339,7 +1339,7 @@ pub fn paste_path() -> Option<PathBuf> {
 /// played sample on disk (Keep on disk) with the editor's summary of it and the frames of a zoomed-in view.
 pub enum Shown {
     None,
-    Ram(Arc<os_engine::Sample>),
+    Ram(Arc<engine::Sample>),
     Disk { played: Arc<Played>, summary: Option<Arc<Summary>>, near: Option<Arc<Near>> },
 }
 
@@ -1385,7 +1385,7 @@ impl Shown {
     }
 
     /// The tones of colourful waveforms (a sample on disk: from its summary, once made).
-    pub fn tones<'c>(&'c self, cache: &'c mut ToneCache, version: u64) -> Option<&'c os_dsp::tone::Tones> {
+    pub fn tones<'c>(&'c self, cache: &'c mut ToneCache, version: u64) -> Option<&'c dsp::tone::Tones> {
         match self {
             Shown::None => None,
             Shown::Ram(s) => Some(cache.get(version, s)),
@@ -1453,7 +1453,7 @@ pub struct SpectrumCache {
 }
 
 impl SpectrumCache {
-    pub fn get(&mut self, version: u64, st: &ViewState, s: &os_engine::Sample) -> (usize, usize, &[u32]) {
+    pub fn get(&mut self, version: u64, st: &ViewState, s: &engine::Sample) -> (usize, usize, &[u32]) {
         self.get_with(version, st, s.frames(), |v0, vl, w, h| view::spectrogram(s, v0, vl, w, h))
     }
 
@@ -1478,13 +1478,13 @@ impl SpectrumCache {
 #[derive(Default)]
 pub struct ToneCache {
     key: Option<u64>,
-    tones: os_dsp::tone::Tones,
+    tones: dsp::tone::Tones,
 }
 
 impl ToneCache {
-    pub fn get(&mut self, version: u64, s: &os_engine::Sample) -> &os_dsp::tone::Tones {
+    pub fn get(&mut self, version: u64, s: &engine::Sample) -> &dsp::tone::Tones {
         if self.key != Some(version) {
-            self.tones = os_dsp::tone::Tones::analyse_stereo(&s.left, &s.right, s.rate);
+            self.tones = dsp::tone::Tones::analyse_stereo(&s.left, &s.right, s.rate);
             self.key = Some(version);
         }
         &self.tones
@@ -1499,10 +1499,10 @@ mod win32 {
     use std::time::Instant;
 
     use nih_plug::prelude::GuiContext;
-    use os_plugkit::Opener;
-    use os_theme::Palette;
-    use os_ui::kit::menu::{self as kmenu, MenuStyle};
-    use os_ui::Canvas;
+    use plugkit::Opener;
+    use theme::Palette;
+    use ui::kit::menu::{self as kmenu, MenuStyle};
+    use ui::Canvas;
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::{
         BeginPaint, ClientToScreen, CreateFontW, DeleteObject, EndPaint, GetMonitorInfoW, InvalidateRect, MonitorFromPoint, SetDIBitsToDevice, UpdateWindow, BITMAPINFO,
@@ -1542,7 +1542,7 @@ mod win32 {
         spectrum: SpectrumCache,
         tones: ToneCache,
         near: NearCache,
-        /// `os_theme::waves::generation()` at the last paint: the host's colourful waveforms setting changed since.
+        /// `theme::waves::generation()` at the last paint: the host's colourful waveforms setting changed since.
         last_waves: u64,
         last_sig: u64,
         last_view: ViewState,
@@ -1619,7 +1619,7 @@ mod win32 {
                 logic: Logic::new(params.clone(), shared.clone(), Some(ctx)),
                 params,
                 shared,
-                palette: os_plugkit::palette(),
+                palette: plugkit::palette(),
                 spectrum: SpectrumCache::default(),
                 tones: ToneCache::default(),
                 near: NearCache::default(),
@@ -1687,7 +1687,7 @@ mod win32 {
                 return DefWindowProcW(hwnd, msg, wp, lp);
             }
             let Some(w) = state(hwnd) else { return DefWindowProcW(hwnd, msg, wp, lp) };
-            if msg == os_hostlink::message() {
+            if msg == hostlink::message() {
                 return w.host_link(wp, lp);
             }
             match msg {
@@ -1854,7 +1854,7 @@ mod win32 {
             }
             let sig = self.logic.vals.signature();
             let ver = self.shared.version();
-            let waves = os_theme::waves::generation() != self.last_waves;
+            let waves = theme::waves::generation() != self.last_waves;
             if dirty || waves || sig != self.last_sig || ver != self.last_ver || self.logic.view != self.last_view || self.logic.hint != self.last_hint {
                 self.invalidate();
             }
@@ -1862,11 +1862,11 @@ mod win32 {
                 self.last_hint = self.logic.hint.clone();
                 // Tell the host its hint line changed (hosted mode).
                 if self.logic.hosted {
-                    os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Changed, 0);
+                    hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Changed, 0);
                 }
             }
             if self.logic.take_edit() && self.logic.hosted {
-                os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Edited, 0);
+                hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Edited, 0);
             }
         }
 
@@ -1933,11 +1933,11 @@ mod win32 {
                         // The host makes the clip (spec: plugins/host-link.md); the index is the parameter's list position.
                         let i = nih_plug::params::Params::param_map(&*self.params).iter().position(|(p, _, _)| *p == id);
                         if let Some(i) = i {
-                            os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Automate, i as isize);
+                            hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Automate, i as isize);
                         }
                     }
                     Act::Note(k, v, on) => {
-                        let ans = os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Note, os_hostlink::pack_note(k, v, on));
+                        let ans = hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Note, hostlink::pack_note(k, v, on));
                         if ans != 1 {
                             if let Ok(mut q) = self.shared.previews.lock() {
                                 q.push((k, f32::from(v) / 127.0, on));
@@ -2021,7 +2021,7 @@ mod win32 {
 
         /// Answers the host (spec `plugins/host-link.md`). Unknown commands return 0.
         unsafe fn host_link(&mut self, wp: WPARAM, lp: LPARAM) -> LRESULT {
-            use os_hostlink::{Cmd, PageIcon};
+            use hostlink::{Cmd, PageIcon};
             let Some(cmd) = Cmd::from_usize(wp) else { return 0 };
             match cmd {
                 Cmd::Hello => {
@@ -2035,7 +2035,7 @@ mod win32 {
                         }
                         self.invalidate();
                     }
-                    os_hostlink::VERSION as LRESULT
+                    hostlink::VERSION as LRESULT
                 }
                 Cmd::PageCount => 2,
                 Cmd::PageIcon => match lp {
@@ -2050,12 +2050,12 @@ mod win32 {
                 }
                 Cmd::Metrics => {
                     let (cw, ch) = self.content();
-                    os_hostlink::pack_size(cw, ch)
+                    hostlink::pack_size(cw, ch)
                 }
                 Cmd::Hint => {
                     if lp != 0 {
                         // SAFETY: the host passes a `HintBuf` of its own process (spec: host-link.md).
-                        unsafe { &mut *(lp as *mut os_hostlink::HintBuf) }.set(&self.logic.hint);
+                        unsafe { &mut *(lp as *mut hostlink::HintBuf) }.set(&self.logic.hint);
                     }
                     1
                 }
@@ -2073,8 +2073,8 @@ mod win32 {
                 let ver = self.shared.version();
                 let spectrum = if self.logic.view.spectrum { shown.spectrum(&mut self.spectrum, ver, &self.logic.view) } else { None };
                 // Colourful waveforms, as the host has them.
-                self.last_waves = os_theme::waves::generation();
-                let waves = os_theme::waves::current();
+                self.last_waves = theme::waves::generation();
+                let waves = theme::waves::current();
                 let tones = if waves.on() { shown.tones(&mut self.tones, ver) } else { None };
                 let sv = SampleView { sample: shown.wave(), path: &path, bits, spectrum, tones: tones.map(|t| (t, &*waves)) };
                 let hint = if self.logic.hosted { String::new() } else { self.logic.hint.clone() };
@@ -2116,7 +2116,7 @@ mod win32 {
 
     struct Pop {
         canvas: Canvas,
-        items: Vec<os_ui::kit::menu::MenuItem>,
+        items: Vec<ui::kit::menu::MenuItem>,
         layout: kmenu::MenuLayout,
         style: MenuStyle,
         hover: Option<usize>,
@@ -2494,10 +2494,10 @@ mod gui {
     use std::sync::Arc;
 
     use nih_plug::prelude::GuiContext;
-    use os_hostlink::{Cmd, PageIcon, Peer};
-    use os_plugkit::gui::{self as px, Button, Input, Window};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use hostlink::{Cmd, PageIcon, Peer};
+    use plugkit::gui::{self as px, Button, Input, Window};
+    use theme::Palette;
+    use ui::Canvas;
 
     use super::{Act, Btn, Logic, Mods, NearCache, Shown, SpectrumCache, ToneCache};
     use crate::params::SamplerParams;
@@ -2523,7 +2523,7 @@ mod gui {
         spectrum: SpectrumCache,
         tones: ToneCache,
         near: NearCache,
-        /// `os_theme::waves::generation()` at the last paint: the host's colourful waveforms setting changed since.
+        /// `theme::waves::generation()` at the last paint: the host's colourful waveforms setting changed since.
         last_waves: u64,
         last_sig: u64,
         last_view: ViewState,
@@ -2557,7 +2557,7 @@ mod gui {
                 params,
                 shared,
                 logic,
-                palette: os_plugkit::palette(),
+                palette: plugkit::palette(),
                 spectrum: SpectrumCache::default(),
                 tones: ToneCache::default(),
                 near: NearCache::default(),
@@ -2682,7 +2682,7 @@ mod gui {
             }
             let sig = self.logic.vals.signature();
             let ver = self.shared.version();
-            let waves = os_theme::waves::generation() != self.last_waves;
+            let waves = theme::waves::generation() != self.last_waves;
             if dirty || waves || sig != self.last_sig || ver != self.last_ver || self.logic.view != self.last_view || self.logic.hint != self.last_hint {
                 self.dirty = true;
             }
@@ -2770,7 +2770,7 @@ mod gui {
                     }
                     // Hosted, the host plays the preview notes on its live stream; otherwise the plugin does.
                     Act::Note(k, v, on) => {
-                        if self.link.to_host(Cmd::Note, os_hostlink::pack_note(k, v, on)) != 1 {
+                        if self.link.to_host(Cmd::Note, hostlink::pack_note(k, v, on)) != 1 {
                             if let Ok(mut q) = self.shared.previews.lock() {
                                 q.push((k, f32::from(v) / 127.0, on));
                             }
@@ -2865,8 +2865,8 @@ mod gui {
             let ver = self.shared.version();
             let spectrum = if self.logic.view.spectrum { shown.spectrum(&mut self.spectrum, ver, &self.logic.view) } else { None };
             // Colourful waveforms, as the host has them.
-            self.last_waves = os_theme::waves::generation();
-            let waves = os_theme::waves::current();
+            self.last_waves = theme::waves::generation();
+            let waves = theme::waves::current();
             let tones = if waves.on() { shown.tones(&mut self.tones, ver) } else { None };
             let sv = SampleView { sample: shown.wave(), path: &path, bits, spectrum, tones: tones.map(|t| (t, &*waves)) };
             let hint = if self.logic.hosted { String::new() } else { self.logic.hint.clone() };
@@ -2893,7 +2893,7 @@ mod gui {
     /// The open / save sample dialog: the desktop's own (through its portal on Linux; on macOS AppKit's, run on the main
     /// thread).
     fn file_dialog(win: &Window, save: bool) -> Option<String> {
-        if os_plugkit::no_modal() {
+        if plugkit::no_modal() {
             return None;
         }
         let path = win.dialog(move || {
@@ -2922,9 +2922,9 @@ mod tests {
     }
 
     fn paint(l: &mut Logic) {
-        let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+        let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
         let sv = SampleView { sample: None, path: "", bits: 16, spectrum: None, tones: None };
-        l.hits = view::paint(&mut c, &os_plugkit::palette(), &l.vals, &l.view, &sv, "", false);
+        l.hits = view::paint(&mut c, &plugkit::palette(), &l.vals, &l.view, &sv, "", false);
     }
 
     // spec: ui/settings-choices.md "Display: Colorful waveforms (2026-10-16)"
@@ -2932,22 +2932,22 @@ mod tests {
     /// tones (a 100 Hz sine in Multiband: orange-red); off, they keep their greys (only the panel's own marks are red).
     #[test]
     fn colourful_waveforms_colour_the_wave_and_the_overview() {
-        use os_theme::waves::{Mode, Waves};
+        use theme::waves::{Mode, Waves};
         let l = logic(0);
         let rate = 44100u32;
         let sine: Vec<f32> = (0..rate).map(|i| (std::f32::consts::TAU * 100.0 * i as f32 / rate as f32).sin() * 0.8).collect();
-        let s = os_engine::Sample { rate, left: sine.clone(), right: sine };
-        let tones = os_dsp::tone::Tones::analyse_stereo(&s.left, &s.right, s.rate);
+        let s = engine::Sample { rate, left: sine.clone(), right: sine };
+        let tones = dsp::tone::Tones::analyse_stereo(&s.left, &s.right, s.rate);
         let waves = Waves::new(Mode::Multiband, &[]);
-        let draw = |tones: Option<(&os_dsp::tone::Tones, &Waves)>| {
-            let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+        let draw = |tones: Option<(&dsp::tone::Tones, &Waves)>| {
+            let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
             let sv = SampleView { sample: Some(Wave::of(&s)), path: "sine.wav", bits: 16, spectrum: None, tones };
-            view::paint(&mut c, &os_plugkit::palette(), &l.vals, &l.view, &sv, "", false);
+            view::paint(&mut c, &plugkit::palette(), &l.vals, &l.view, &sv, "", false);
             let mut px = vec![0u32; (view::W * view::H) as usize];
             c.copy_to_xrgb(&mut px);
             px
         };
-        let red = |px: &[u32], r: os_ui::Rect| {
+        let red = |px: &[u32], r: ui::Rect| {
             let (x0, y0) = (r.x.ceil() as u32, r.y.ceil() as u32);
             let (x1, y1) = (r.right().floor() as u32, r.bottom().floor() as u32);
             (y0..y1).flat_map(|y| (x0..x1).map(move |x| (x, y))).filter(|&(x, y)| {
@@ -3039,7 +3039,7 @@ mod tests {
     fn picking_a_realtime_method_sets_time_to_the_sample() {
         let shared = Arc::new(Shared::default());
         // 6.4 s at 130 BPM: 2662.4 / 192 beats, stored as 2662.
-        *shared.raw.lock().unwrap() = Some(Arc::new(os_engine::Sample { rate: 1000, left: vec![0.0; 6400], right: vec![0.0; 6400] }));
+        *shared.raw.lock().unwrap() = Some(Arc::new(engine::Sample { rate: 1000, left: vec![0.0; 6400], right: vec![0.0; 6400] }));
         shared.set_tempo(130.0);
         let mut l = Logic::new(Arc::new(SamplerParams::default()), shared, None);
         paint(&mut l);
@@ -3218,7 +3218,7 @@ mod tests {
     #[test]
     fn waveform_hint_has_no_negative_zero() {
         let l = logic(0);
-        let s = os_engine::Sample { rate: 1000, left: vec![0.0; 1000], right: vec![0.0; 1000] };
+        let s = engine::Sample { rate: 1000, left: vec![0.0; 1000], right: vec![0.0; 1000] };
         let sv = SampleView { sample: Some(Wave::of(&s)), path: "x.wav", bits: 16, spectrum: None, tones: None };
         let area = view::wave_area();
         let t = Target::Wave(area);
@@ -3231,8 +3231,8 @@ mod tests {
     /// A long file name ends in an ellipsis inside its room; a short one stays whole.
     #[test]
     fn long_names_are_elided() {
-        let mut c = os_ui::Canvas::new(view::W, view::H, 1.5).unwrap();
-        let f = os_ui::kit::inst::LABEL;
+        let mut c = ui::Canvas::new(view::W, view::H, 1.5).unwrap();
+        let f = ui::kit::inst::LABEL;
         let long = "an-extremely-long-sample-file-name-that-goes-on-and-on";
         let s = view::elide(&mut c, f, long, 120.0);
         assert!(s.ends_with('…') && c.text_width(f, &s) <= 120.0 && s.len() > 10, "{s:?}");
@@ -3245,7 +3245,7 @@ mod tests {
     fn declicking_modes_fit_their_box() {
         let w = view::rr(124.0, 270.0, 199.0, 219.0).w;
         for k in [1.0, 1.5, 2.0] {
-            let mut c = os_ui::Canvas::new(view::W, view::H, k).unwrap();
+            let mut c = ui::Canvas::new(view::W, view::H, k).unwrap();
             for s in params::DECLICK {
                 let f = view::list_font(&mut c, s, w);
                 assert!(c.text_width(f, s) <= view::list_room(w), "{s:?} at {k}x");

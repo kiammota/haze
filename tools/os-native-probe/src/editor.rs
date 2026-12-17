@@ -12,7 +12,7 @@
 use std::ffi::c_void;
 use std::time::{Duration, Instant};
 
-use os_native::Plugin;
+use native::Plugin;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::Storage::Xps::PrintWindow;

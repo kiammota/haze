@@ -17,10 +17,10 @@ use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 use std::sync::Arc;
 
 use nih_plug::prelude::*;
-use os_hostlink::AudioTo;
-use os_plugkit::MenuDef;
-use os_ui::kit::menu::{Mark, MenuItem, MenuStyle};
-use os_ui::{Canvas, Rect};
+use hostlink::AudioTo;
+use plugkit::MenuDef;
+use ui::kit::menu::{Mark, MenuItem, MenuStyle};
+use ui::{Canvas, Rect};
 
 use crate::doc::{self, Doc, Paste};
 use crate::env::{self, EnvDlg, EnvTool};
@@ -42,7 +42,7 @@ pub struct TeslaEditor {
     #[cfg_attr(not(windows), allow(dead_code))]
     hwnd: Arc<AtomicIsize>,
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    slot: os_plugkit::gui::Slot,
+    slot: plugkit::gui::Slot,
 }
 
 impl TeslaEditor {
@@ -67,7 +67,7 @@ impl Editor for TeslaEditor {
             ParentWindowHandle::X11Window(window) => Box::new(gui::open(window, scale, self.params.clone(), context, &self.slot)),
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
-                let scale = os_plugkit::gui::backing_scale(view as usize);
+                let scale = plugkit::gui::backing_scale(view as usize);
                 Box::new(gui::open(view as usize, scale, self.params.clone(), context, &self.slot))
             }
             _ => {
@@ -104,7 +104,7 @@ pub fn load_file(path: &str) -> Result<Sample, String> {
             return Ok(s);
         }
     }
-    let s = os_engine::sample::load(Path::new(path)).map_err(|e| e.to_string())?;
+    let s = engine::sample::load(Path::new(path)).map_err(|e| e.to_string())?;
     let ch = if s.left == s.right { vec![s.left] } else { vec![s.left, s.right] };
     Ok(Sample::from_channels(s.rate, ch, Format::Float32))
 }
@@ -313,7 +313,7 @@ pub enum Act {
     /// The editor's new size in logical px.
     Resize(u32, u32),
     /// Notes for the host's piano roll (Convert to score): to the selected channel, in the current pattern.
-    Score(Vec<os_hostlink::NoteOut>),
+    Score(Vec<hostlink::NoteOut>),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -1300,7 +1300,7 @@ impl Logic {
                     } else {
                         let bpm = self.score_tempo();
                         let beats = |t: f64| t * bpm / 60.0;
-                        let notes = notes.into_iter().map(|n| os_hostlink::NoteOut { start: beats(n.start), end: beats(n.end), ..n }).collect();
+                        let notes = notes.into_iter().map(|n| hostlink::NoteOut { start: beats(n.start), end: beats(n.end), ..n }).collect();
                         return vec![Act::Repaint, Act::Score(notes)];
                     }
                 }
@@ -2795,9 +2795,9 @@ mod win32 {
     use std::sync::Arc;
 
     use nih_plug::prelude::GuiContext;
-    use os_plugkit::win as pw;
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use plugkit::win as pw;
+    use theme::Palette;
+    use ui::Canvas;
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData};
@@ -2868,7 +2868,7 @@ mod win32 {
                 scale,
                 size,
                 logic,
-                palette: os_plugkit::palette(),
+                palette: plugkit::palette(),
                 ctx,
                 last_hint: String::new(),
                 tracking: false,
@@ -2921,7 +2921,7 @@ mod win32 {
                 return DefWindowProcW(hwnd, msg, wp, lp);
             }
             let Some(w) = state(hwnd) else { return DefWindowProcW(hwnd, msg, wp, lp) };
-            if msg == os_hostlink::message() {
+            if msg == hostlink::message() {
                 return w.host_link(wp, lp);
             }
             match msg {
@@ -3047,11 +3047,11 @@ mod win32 {
             if self.logic.hint != self.last_hint {
                 self.last_hint = self.logic.hint.clone();
                 if self.logic.hosted {
-                    os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Changed, 0);
+                    hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Changed, 0);
                 }
             }
             if self.logic.take_edit() && self.logic.hosted {
-                os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Edited, 0);
+                hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Edited, 0);
             }
         }
 
@@ -3074,7 +3074,7 @@ mod win32 {
                         let cur = self.logic.prompt_text(&p);
                         if let Some(t) = pw::type_in(self.hwnd, sx, sy, &cur, self.scale) {
                             self.logic.typed(&p, &t);
-                        } else if matches!(p, Prompt::Marker | Prompt::Region) && os_plugkit::no_modal() {
+                        } else if matches!(p, Prompt::Marker | Prompt::Region) && plugkit::no_modal() {
                             // No prompt can show (tests, offscreen): the suggested name.
                             self.logic.typed(&p, &cur);
                         }
@@ -3109,20 +3109,20 @@ mod win32 {
                         self.run(acts);
                     }
                     Act::Send(path, to) => {
-                        os_hostlink::post_audio(&path.to_string_lossy(), to);
-                        let ok = os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Audio, to as isize) == 1;
+                        hostlink::post_audio(&path.to_string_lossy(), to);
+                        let ok = hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Audio, to as isize) == 1;
                         if !ok {
-                            os_hostlink::take_audio();
+                            hostlink::take_audio();
                         }
                         self.logic.sent(ok, to);
                         repaint = true;
                     }
                     Act::Score(notes) => {
                         let n = notes.len();
-                        let token = os_hostlink::post_notes(notes);
-                        let ok = os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Notes, token) == 1;
+                        let token = hostlink::post_notes(notes);
+                        let ok = hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Notes, token) == 1;
                         if !ok {
-                            os_hostlink::take_notes(token);
+                            hostlink::take_notes(token);
                         }
                         self.logic.scored(ok, n);
                         repaint = true;
@@ -3132,7 +3132,7 @@ mod win32 {
                         self.canvas.resize(self.size.0, self.size.1, self.scale);
                         unsafe { SetWindowPos(self.hwnd, std::ptr::null_mut(), 0, 0, self.size.0 as i32, self.size.1 as i32, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE) };
                         if self.logic.hosted {
-                            os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Changed, 0);
+                            hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Changed, 0);
                         } else {
                             self.ctx.request_resize();
                         }
@@ -3147,32 +3147,32 @@ mod win32 {
 
         /// Answers the host (spec `plugins/host-link.md`): one page, the hint line, the editor's size.
         unsafe fn host_link(&mut self, wp: WPARAM, lp: LPARAM) -> LRESULT {
-            use os_hostlink::{Cmd, PageIcon};
+            use hostlink::{Cmd, PageIcon};
             let Some(cmd) = Cmd::from_usize(wp) else { return 0 };
             match cmd {
                 Cmd::Hello => {
                     self.logic.hosted = true;
                     self.invalidate();
-                    os_hostlink::VERSION as LRESULT
+                    hostlink::VERSION as LRESULT
                 }
                 Cmd::PageCount => 1,
                 Cmd::PageIcon => PageIcon::Sample as LRESULT,
                 Cmd::GetPage | Cmd::SetPage => 0,
                 Cmd::Metrics => {
                     let (w, h) = self.logic.size();
-                    os_hostlink::pack_size(w, h)
+                    hostlink::pack_size(w, h)
                 }
                 Cmd::Hint => {
                     if lp != 0 {
                         // SAFETY: the host passes a `HintBuf` of its own process (spec: host-link.md).
-                        unsafe { &mut *(lp as *mut os_hostlink::HintBuf) }.set(&self.logic.hint);
+                        unsafe { &mut *(lp as *mut hostlink::HintBuf) }.set(&self.logic.hint);
                     }
                     1
                 }
                 // The host's frame may resize the editor (spec: plugins/tesla/README.md "The window").
-                Cmd::Resizable => os_hostlink::pack_size(crate::view::MIN_W, crate::view::MIN_H),
+                Cmd::Resizable => hostlink::pack_size(crate::view::MIN_W, crate::view::MIN_H),
                 Cmd::SetSize => {
-                    let (w, h) = os_hostlink::unpack_size(lp);
+                    let (w, h) = hostlink::unpack_size(lp);
                     let acts = self.logic.resize_to(w, h);
                     self.run(acts);
                     1
@@ -3192,7 +3192,7 @@ mod win32 {
     }
 
     fn file_dialog(owner: HWND, save: Option<&str>) -> Option<String> {
-        if os_plugkit::no_modal() {
+        if plugkit::no_modal() {
             return None;
         }
         let mut file = vec![0u16; 1024];
@@ -3310,10 +3310,10 @@ mod gui {
     use std::sync::Arc;
 
     use nih_plug::prelude::GuiContext;
-    use os_hostlink::{Cmd, PageIcon, Peer};
-    use os_plugkit::gui::{self as px, Button, Input, Window};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use hostlink::{Cmd, PageIcon, Peer};
+    use plugkit::gui::{self as px, Button, Input, Window};
+    use theme::Palette;
+    use ui::Canvas;
 
     use super::{Act, Btn, Key, Logic, Mods};
     use crate::TeslaParams;
@@ -3364,7 +3364,7 @@ mod gui {
         let thread = px::spawn(parent, size, slot, move |win| {
             let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
             let logic = Logic::new(p);
-            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: os_plugkit::palette(), ctx, last_hint: String::new(), dirty: true, link: peer };
+            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: plugkit::palette(), ctx, last_hint: String::new(), dirty: true, link: peer };
             #[cfg(target_os = "macos")]
             ed.win.accept_files();
             ed.run();
@@ -3517,20 +3517,20 @@ mod gui {
                         self.act(acts);
                     }
                     Act::Send(path, to) => {
-                        os_hostlink::post_audio(&path.to_string_lossy(), to);
+                        hostlink::post_audio(&path.to_string_lossy(), to);
                         let ok = self.link.hosted() && self.link.to_host(Cmd::Audio, to as isize) == 1;
                         if !ok {
-                            os_hostlink::take_audio();
+                            hostlink::take_audio();
                         }
                         self.logic.sent(ok, to);
                         self.dirty = true;
                     }
                     Act::Score(notes) => {
                         let n = notes.len();
-                        let token = os_hostlink::post_notes(notes);
+                        let token = hostlink::post_notes(notes);
                         let ok = self.link.hosted() && self.link.to_host(Cmd::Notes, token) == 1;
                         if !ok {
-                            os_hostlink::take_notes(token);
+                            hostlink::take_notes(token);
                         }
                         self.logic.scored(ok, n);
                         self.dirty = true;
@@ -3558,7 +3558,7 @@ mod gui {
     }
 
     fn file_dialog(win: &Window, save: Option<String>) -> Option<String> {
-        if os_plugkit::no_modal() {
+        if plugkit::no_modal() {
             return None;
         }
         let path = win.dialog(move || {

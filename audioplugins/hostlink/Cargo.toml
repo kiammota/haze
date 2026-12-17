@@ -1,0 +1,12 @@
+[package]
+name = "hostlink"
+description = "Haze host link: how a Lemon plugin and Haze's plugin window share the window strip"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }

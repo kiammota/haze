@@ -676,7 +676,7 @@ impl Vst3Plugin for Tesla {
 nih_export_clap!(Tesla);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(Tesla);
-os_plugkit::linked_clap_entry!(Tesla);
+plugkit::linked_clap_entry!(Tesla);
 
 /// Haze's state for an Edison slot opened as Tesla (see `state::from_edison`); `None` when the bytes are not
 /// an Edison state.

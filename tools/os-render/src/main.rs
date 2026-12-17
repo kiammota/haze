@@ -15,7 +15,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use os_engine::{Engine, PlayMode, SampleLibrary};
+use engine::{Engine, PlayMode, SampleLibrary};
 
 fn main() -> ExitCode {
     match run() {
@@ -33,7 +33,7 @@ fn run() -> Result<(), String> {
     let mut mode = PlayMode::Song;
     let mut rate = 44100u32;
     let mut factory = SampleLibrary::default_factory_dir();
-    let mut threads = os_engine::parallel::default_workers(None);
+    let mut threads = engine::parallel::default_workers(None);
     while let Some(a) = args.next() {
         let mut value = |name: &str| args.next().ok_or(format!("{name} needs a value"));
         match a.as_str() {
@@ -49,13 +49,13 @@ fn run() -> Result<(), String> {
     };
 
     let bytes = std::fs::read(input).map_err(|e| format!("{input}: {e}"))?;
-    let file = os_flp::FlpFile::parse(&bytes).map_err(|e| format!("{input}: {e}"))?;
-    let project = os_flp::project::load(&file).map_err(|e| format!("{input}: {e}"))?;
+    let file = flp::FlpFile::parse(&bytes).map_err(|e| format!("{input}: {e}"))?;
+    let project = flp::project::load(&file).map_err(|e| format!("{input}: {e}"))?;
 
     let mut library = SampleLibrary::new(factory);
     let started = std::time::Instant::now();
     let mut engine = Engine::new(&project, &mut library, rate, mode);
-    engine.set_threads((threads > 0).then(|| os_engine::parallel::Pool::new(threads, None)));
+    engine.set_threads((threads > 0).then(|| engine::parallel::Pool::new(threads, None)));
     // A song renders from its start marker and jumps at skips, as the app's export (spec: audio/song-structure.md
     // "Time markers").
     engine.follow_markers();
@@ -63,7 +63,7 @@ fn run() -> Result<(), String> {
     let secs = audio.len() as f64 / 2.0 / f64::from(rate);
 
     let mut out = std::io::BufWriter::new(std::fs::File::create(output).map_err(|e| format!("{output}: {e}"))?);
-    os_engine::wav::write_f32_stereo(&mut out, rate, &audio).map_err(|e| format!("{output}: {e}"))?;
+    engine::wav::write_f32_stereo(&mut out, rate, &audio).map_err(|e| format!("{output}: {e}"))?;
 
     let peak = audio.iter().fold(0.0f32, |m, s| m.max(s.abs()));
     eprintln!(

@@ -22,8 +22,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}
 use std::sync::{Arc, Mutex};
 
 use nih_plug::prelude::*;
-use os_engine::Sample;
-use os_plugkit::levels::Levels;
+use engine::Sample;
+use plugkit::levels::Levels;
 
 use params::{DiskKey, FxKey, Live, SamplerParams};
 
@@ -172,7 +172,7 @@ impl Default for Shared {
 }
 
 /// Whether a sample file has a loop of its own that the voices play while "Use loop points" is on (the `smpl` loop
-/// `source_info` reads): the host's note rules hand such a voice its note's end (`os_engine::SampleLibrary::
+/// `source_info` reads): the host's note rules hand such a voice its note's end (`engine::SampleLibrary::
 /// loop_reader`).
 pub fn file_loops(path: &Path) -> bool {
     source_info(path).1.file_loop.is_some_and(|(a, b)| b > a)
@@ -351,7 +351,7 @@ impl Shared {
         let (bits, source) = source_info(p);
         let layout = stream::Layout::of(p);
         let on_disk = layout.as_ref().is_some_and(|l| self.streams(params, &source, l).is_some());
-        let s = if on_disk { None } else { Some(os_engine::sample::load_shared(p).map_err(|e| e.to_string())?) };
+        let s = if on_disk { None } else { Some(engine::sample::load_shared(p).map_err(|e| e.to_string())?) };
         self.bits.store(bits, Ordering::Release);
         self.set_file(s, path, source, layout, params);
         Ok(())
@@ -520,7 +520,7 @@ impl Shared {
         if path.is_empty() {
             return None;
         }
-        let s = match os_engine::sample::load_shared(Path::new(path)) {
+        let s = match engine::sample::load_shared(Path::new(path)) {
             Ok(s) => s,
             Err(e) => {
                 nih_log!("Lemon Sampler: {e}");
@@ -571,7 +571,7 @@ impl Shared {
         if !disk {
             return None;
         }
-        os_engine::sample::load_shared(Path::new(&self.loaded_path())).ok()
+        engine::sample::load_shared(Path::new(&self.loaded_path())).ok()
     }
 
     /// The editor's summary of the sample playing from disk: made on a thread of its own the first time it is asked
@@ -819,7 +819,7 @@ impl Plugin for LemonSampler {
         self.shared.set_rate(config.sample_rate.round() as u32);
         // An offline render (an export) gets the resampler's exact weights; live playback the tables.
         self.offline = config.process_mode == ProcessMode::Offline;
-        self.engine.quality = if self.offline { os_dsp::resample::Quality::Exact } else { os_dsp::resample::Quality::Table };
+        self.engine.quality = if self.offline { dsp::resample::Quality::Exact } else { dsp::resample::Quality::Table };
         // A restored state names a sample: load it now (initialize may block); while the host opens a project, the
         // played sample is built on a build thread and taken when it is ready (`pick_up_sample`).
         let path = self.params.sample_path.read().map(|p| p.clone()).unwrap_or_default();
@@ -918,7 +918,7 @@ impl Vst3Plugin for LemonSampler {
 nih_export_clap!(LemonSampler);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(LemonSampler);
-os_plugkit::linked_clap_entry!(LemonSampler);
+plugkit::linked_clap_entry!(LemonSampler);
 
 #[cfg(test)]
 mod tests {
@@ -934,7 +934,7 @@ mod tests {
         let a = super::shared_build(&raw, &src, &plain);
         assert!(Arc::ptr_eq(&a.sample, &raw), "unchanged frames are the decode");
         let mut rev = FxKey::neutral();
-        rev.fx.flags |= os_model::SampleFx::REVERSE;
+        rev.fx.flags |= model::SampleFx::REVERSE;
         let b = super::shared_build(&raw, &src, &rev);
         let c = super::shared_build(&raw, &src, &rev);
         assert!(!Arc::ptr_eq(&b.sample, &raw));
@@ -1039,7 +1039,7 @@ mod tests {
     // channel's volume and pan the voices take; another message is not one.
     #[test]
     fn the_host_link_message_sets_the_channel_levels() {
-        let bytes = os_hostlink::levels::encode(0.5, -1.0);
+        let bytes = hostlink::levels::encode(0.5, -1.0);
         let ev = NoteEvent::<Levels>::from_midi(0, &bytes).expect("a SysEx message");
         assert_eq!(ev, NoteEvent::MidiSysEx { timing: 0, message: Levels(0.5, -1.0) });
         assert!(NoteEvent::<Levels>::from_midi(0, &[0xF0, 0x7D, 0x01, 0xF7]).is_err());
@@ -1297,7 +1297,7 @@ mod tests {
         let mut ram = Rig::new(&p, false, setup);
         let mut disk = Rig::new(&p, true, setup);
         for r in [&mut ram, &mut disk] {
-            r.engine.quality = os_dsp::resample::Quality::Exact;
+            r.engine.quality = dsp::resample::Quality::Exact;
             r.engine.wait = true;
         }
         assert!(disk.engine.disk().is_some());

@@ -15,8 +15,8 @@ use citrus::filter::{FilterRun, Inputs, SvfTables};
 use citrus::fx::{Bus, Section, HOST_BLOCK};
 use citrus::state as cs;
 use citrus::voice::Levels;
-use os_dsp::curve::{map_at, map_table, Curve, Lfo, Walk, SYNCED};
-use os_dsp::num::round;
+use dsp::curve::{map_at, map_table, Curve, Lfo, Walk, SYNCED};
+use dsp::num::round;
 
 use crate::fft::{Cpx, Ifft, Plan};
 use crate::seed_words::SEED_WORDS;
@@ -1782,7 +1782,7 @@ impl Smith {
                         right[j] += nr[j];
                     }
                 } else {
-                    let (gl, gr) = os_dsp::level::pan_split(std::f32::consts::SQRT_2, pan);
+                    let (gl, gr) = dsp::level::pan_split(std::f32::consts::SQRT_2, pan);
                     for j in 0..n {
                         left[j] += nl[j] * gl;
                         right[j] += nr[j] * gr;

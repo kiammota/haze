@@ -14,9 +14,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 
 use nih_plug::prelude::*;
-use os_plugkit::MenuDef;
-use os_ui::kit::lemon::plug;
-use os_ui::kit::menu::{Mark, MenuItem, MenuStyle};
+use plugkit::MenuDef;
+use ui::kit::lemon::plug;
+use ui::kit::menu::{Mark, MenuItem, MenuStyle};
 
 use crate::analysis::Analyzer;
 use crate::display::{self, Pointer};
@@ -32,7 +32,7 @@ pub struct DropEditor {
     #[cfg_attr(not(windows), allow(dead_code))]
     hwnd: Arc<AtomicIsize>,
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    slot: os_plugkit::gui::Slot,
+    slot: plugkit::gui::Slot,
 }
 
 impl DropEditor {
@@ -59,7 +59,7 @@ impl Editor for DropEditor {
             ParentWindowHandle::X11Window(window) => Box::new(gui::open(window, scale, params, shared, context, &self.slot)),
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(v) => {
-                let scale = os_plugkit::gui::backing_scale(v as usize);
+                let scale = plugkit::gui::backing_scale(v as usize);
                 Box::new(gui::open(v as usize, scale, params, shared, context, &self.slot))
             }
             _ => {
@@ -592,14 +592,14 @@ impl Logic {
     /// `w * h` of them). Drawn text blends with the pixels under it and leaves them opaque, so the frame is painted
     /// twice, over black and over white: where the two differ the display let the backdrop through, and by how much is
     /// the pixel's transparency.
-    pub fn paint_see_through(&mut self, c: &mut os_ui::Canvas, area: os_ui::Rect, buffers: &mut SeeThrough, out: &mut [u32]) {
+    pub fn paint_see_through(&mut self, c: &mut ui::Canvas, area: ui::Rect, buffers: &mut SeeThrough, out: &mut [u32]) {
         let held = self.held();
         let solid = self.st.solid;
-        for (back, buf) in [(os_ui::Color::rgb(0x000000), &mut buffers.over_black), (os_ui::Color::rgb(0xffffff), &mut buffers.over_white)] {
+        for (back, buf) in [(ui::Color::rgb(0x000000), &mut buffers.over_black), (ui::Color::rgb(0xffffff), &mut buffers.over_white)] {
             c.clear(back);
             if solid {
                 // All but invisible, so the whole window takes the mouse (a fully clear pixel lets clicks through).
-                c.fill_rect(area, os_ui::Color { r: 0, g: 0, b: 0, a: 1 });
+                c.fill_rect(area, ui::Color { r: 0, g: 0, b: 0, a: 1 });
             }
             display::paint(c, &self.st, &self.an, area, Pointer { at: self.ptr, held });
             buf.resize(out.len(), 0);
@@ -608,7 +608,7 @@ impl Logic {
         see_through(&buffers.over_black, &buffers.over_white, out);
     }
 
-    pub fn paint(&mut self, c: &mut os_ui::Canvas) {
+    pub fn paint(&mut self, c: &mut ui::Canvas) {
         c.clear(plug::BG);
         let held = self.held();
         display::paint(c, &self.st, &self.an, view::DISPLAY, Pointer { at: self.ptr, held });
@@ -628,9 +628,9 @@ mod win32 {
     use std::sync::atomic::{AtomicIsize, Ordering};
 
     use nih_plug::prelude::GuiContext;
-    use os_plugkit::win::{self as pw, CursorLock};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use plugkit::win::{self as pw, CursorLock};
+    use theme::Palette;
+    use ui::Canvas;
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -699,7 +699,7 @@ mod win32 {
                 scale,
                 size,
                 logic,
-                palette: os_plugkit::palette(),
+                palette: plugkit::palette(),
                 last_hint: String::new(),
                 lock: CursorLock::default(),
                 tracking: false,
@@ -753,7 +753,7 @@ mod win32 {
             let Some(w) = state(hwnd) else {
                 return DefWindowProcW(hwnd, msg, wp, lp);
             };
-            if msg == os_hostlink::message() {
+            if msg == hostlink::message() {
                 return w.host_link(wp, lp);
             }
             match msg {
@@ -871,11 +871,11 @@ mod win32 {
             if self.logic.hint != self.last_hint {
                 self.last_hint = self.logic.hint.clone();
                 if self.logic.hosted {
-                    os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Changed, 0);
+                    hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Changed, 0);
                 }
             }
             if self.logic.take_edit() && self.logic.hosted {
-                os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Edited, 0);
+                hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Edited, 0);
             }
         }
 
@@ -909,7 +909,7 @@ mod win32 {
 
         /// Answers the host (spec `plugins/host-link.md`): one page, the hint line.
         unsafe fn host_link(&mut self, wp: WPARAM, lp: LPARAM) -> LRESULT {
-            use os_hostlink::{Cmd, PageIcon};
+            use hostlink::{Cmd, PageIcon};
             let Some(cmd) = Cmd::from_usize(wp) else {
                 return 0;
             };
@@ -917,16 +917,16 @@ mod win32 {
                 Cmd::Hello => {
                     self.logic.hosted = true;
                     self.invalidate();
-                    os_hostlink::VERSION as LRESULT
+                    hostlink::VERSION as LRESULT
                 }
                 Cmd::PageCount => 1,
                 Cmd::PageIcon => PageIcon::Plugin as LRESULT,
                 Cmd::GetPage | Cmd::SetPage => 0,
-                Cmd::Metrics => os_hostlink::pack_size(view::W, view::H),
+                Cmd::Metrics => hostlink::pack_size(view::W, view::H),
                 Cmd::Hint => {
                     if lp != 0 {
                         // SAFETY: the host passes a `HintBuf` of its own process (spec: host-link.md).
-                        unsafe { &mut *(lp as *mut os_hostlink::HintBuf) }.set(&self.logic.hint);
+                        unsafe { &mut *(lp as *mut hostlink::HintBuf) }.set(&self.logic.hint);
                     }
                     1
                 }
@@ -950,10 +950,10 @@ mod gui {
     use std::sync::Arc;
 
     use nih_plug::prelude::GuiContext;
-    use os_hostlink::{Cmd, PageIcon, Peer};
-    use os_plugkit::gui::{self as px, Button, Input, Window};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use hostlink::{Cmd, PageIcon, Peer};
+    use plugkit::gui::{self as px, Button, Input, Window};
+    use theme::Palette;
+    use ui::Canvas;
 
     use super::{Act, Btn, Logic, Mods};
     use crate::view;
@@ -1001,7 +1001,7 @@ mod gui {
                 scale,
                 size,
                 logic,
-                palette: os_plugkit::palette(),
+                palette: plugkit::palette(),
                 last_hint: String::new(),
                 dirty: true,
                 link: peer,
@@ -1282,7 +1282,7 @@ mod tests {
         l.st.mode = Mode::Oscilloscope;
         l.st.title.clear();
         l.commit();
-        let (mut c, area, mut buffers) = (os_ui::Canvas::new(200, 100, 1.0).unwrap(), os_ui::Rect::new(0.0, 0.0, 200.0, 100.0), SeeThrough::default());
+        let (mut c, area, mut buffers) = (ui::Canvas::new(200, 100, 1.0).unwrap(), ui::Rect::new(0.0, 0.0, 200.0, 100.0), SeeThrough::default());
         let mut frame = vec![0u32; 200 * 100];
         l.st.solid = false;
         l.paint_see_through(&mut c, area, &mut buffers, &mut frame);
@@ -1299,7 +1299,7 @@ mod tests {
     fn render(l: &mut Logic, path: &std::path::Path) {
         let scale = 2.0;
         let (w, h) = ((view::W as f32 * scale) as u32, (view::H as f32 * scale) as u32);
-        let mut c = os_ui::Canvas::new(w, h, scale).unwrap();
+        let mut c = ui::Canvas::new(w, h, scale).unwrap();
         l.paint(&mut c);
         let mut buf = vec![0u32; (w * h) as usize];
         c.copy_to_xrgb(&mut buf);
@@ -1319,7 +1319,7 @@ mod tests {
             return;
         };
         let dir = std::path::PathBuf::from(dir);
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/os-session/factory-presets/Lemon Drop");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../project/session/factory-presets/Lemon Drop");
         let mut walk = vec![root.clone()];
         let rate = 44100.0f32;
         while let Some(d) = walk.pop() {

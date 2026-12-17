@@ -542,7 +542,7 @@ pub fn text(f: Field, v: i32) -> String {
         Field::Part(..) => pct(v - 512, (65536 - 512) as f32),
         Field::EqMode => EQ_TARGETS[v.clamp(0, 3) as usize].into(),
         Field::Eq(_, 0) => format!("{:.1}dB", v as f32 / 100.0),
-        Field::Eq(_, 1) => format!("{}Hz", os_dsp::mixer::eq_frequency(v).round() as i64),
+        Field::Eq(_, 1) => format!("{}Hz", dsp::mixer::eq_frequency(v).round() as i64),
         Field::Eq(_, 2) => format!("{:.2}", v as f32 / 65536.0),
         Field::Eq(_, _) => EQ_TYPES[v.clamp(0, 2) as usize].into(),
         Field::Soften | Field::Cell(..) | Field::Ring(..) => unreachable!("shown in percent"),
@@ -622,7 +622,7 @@ pub fn parse(f: Field, s: &str, cur: i32) -> Option<i32> {
             let (mut lo, mut hi) = (0, 65536);
             while lo < hi {
                 let mid = (lo + hi) / 2;
-                if os_dsp::mixer::eq_frequency(mid) < hz { lo = mid + 1 } else { hi = mid }
+                if dsp::mixer::eq_frequency(mid) < hz { lo = mid + 1 } else { hi = mid }
             }
             lo as f32
         }
@@ -668,7 +668,7 @@ mod tests {
         let p = |f, s| parse(f, s, default(f));
         assert_eq!(p(Field::Cell(0, COL_PAN), "16% left"), Some(-41));
         assert_eq!(p(Field::Main(0), "100%"), Some(128));
-        let hz = os_dsp::mixer::eq_frequency(5777).round();
+        let hz = dsp::mixer::eq_frequency(5777).round();
         assert_eq!(text(Field::Eq(0, 1), p(Field::Eq(0, 1), &format!("{hz}Hz")).unwrap()), format!("{hz}Hz"));
     }
 

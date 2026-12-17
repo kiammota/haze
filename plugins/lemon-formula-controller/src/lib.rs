@@ -9,7 +9,7 @@
 //! Lemon Peak Controller's do; Haze's links read it (`HostedEffect::control_fx`), other hosts can map it. A
 //! formula that does not compile puts out nothing.
 //!
-//! The formula is `os_engine::effects::formula_ctrl::Core`, which the engine also plays project slots with; the
+//! The formula is `engine::effects::formula_ctrl::Core`, which the engine also plays project slots with; the
 //! settings, the parameters and the editor are `lemon_small_fx::formula_controller`, the ticks and the MIDI out
 //! `lemon_small_fx::ticks`.
 //!
@@ -27,7 +27,7 @@ use lemon_small_fx::ticks::{send_outputs, Ticks, TICKS_PER_BEAT};
 use lemon_small_fx::editor;
 use lemon_small_fx::Shared;
 use nih_plug::prelude::*;
-use os_engine::effects::formula_ctrl::Core;
+use engine::effects::formula_ctrl::Core;
 
 pub struct LemonFormulaController {
     params: Arc<FxParams>,
@@ -177,7 +177,7 @@ impl Vst3Plugin for LemonFormulaController {
 nih_export_clap!(LemonFormulaController);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(LemonFormulaController);
-os_plugkit::linked_clap_entry!(LemonFormulaController);
+plugkit::linked_clap_entry!(LemonFormulaController);
 
 #[cfg(test)]
 mod tests {
@@ -186,7 +186,7 @@ mod tests {
     #[test]
     fn a_new_instance_is_the_originals_default() {
         let p = LemonFormulaController::default();
-        assert_eq!(p.core.s, os_engine::effects::formula_ctrl::Settings::default());
+        assert_eq!(p.core.s, engine::effects::formula_ctrl::Settings::default());
         assert_eq!(p.core.output(), Some(0.0), "no formula: 0");
         assert_eq!(<LemonFormulaController as Plugin>::NAME, "Lemon Formula Controller");
         assert_ne!(<LemonFormulaController as Vst3Plugin>::VST3_CLASS_ID, *b"HazeStudio_PeakC");

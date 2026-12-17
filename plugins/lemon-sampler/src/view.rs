@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Sampler editor: painting and hit regions (platform independent), built from the `os_ui::kit` widgets.
+//! Lemon Sampler editor: painting and hit regions (platform independent), built from the `ui::kit` widgets.
 //!
 //! Coordinates are FL window pixels from the spec tables; the editor is the window minus its 24 px title bar, so
 //! every y is drawn at `y - OY`. It is drawn in the Lemon design only (`kit::lemon::plug`; the plugins have no Classic
@@ -11,15 +11,15 @@
 
 use std::f32::consts::{PI, TAU};
 
-use os_dsp::tone::Tones;
-use os_engine::Sample;
-use os_theme::design::lemon as brand;
-use os_theme::waves::Waves;
-use os_theme::Palette;
-use os_ui::kit::lemon::{self, plug};
-use os_ui::kit::{self, inst, State};
-use os_ui::tabler as tb;
-use os_ui::{Canvas, Color, Font, Rect};
+use dsp::tone::Tones;
+use engine::Sample;
+use theme::design::lemon as brand;
+use theme::waves::Waves;
+use theme::Palette;
+use ui::kit::lemon::{self, plug};
+use ui::kit::{self, inst, State};
+use ui::tabler as tb;
+use ui::{Canvas, Color, Font, Rect};
 
 use crate::params::{self, note_name, KEY_MAX};
 
@@ -456,7 +456,7 @@ fn icon(c: &mut Canvas, t: &tb::TablerIcon, cx: f32, cy: f32, size: f32, col: Co
     c.icon(t, Rect::new(cx - size / 2.0, cy - size / 2.0, size, size), col);
 }
 
-/// The page icons the host draws in its strip (same ids as `os_hostlink::PageIcon`).
+/// The page icons the host draws in its strip (same ids as `hostlink::PageIcon`).
 pub fn page_icon(c: &mut Canvas, page: u8, cx: f32, cy: f32, col: Color) {
     match page {
         0 => icon(c, &tb::WAVE_SINE, cx, cy, 26.0, col),
@@ -957,7 +957,7 @@ fn envelope_tab(ui: &mut Ui) {
         let mr = Rect::new(277.0, y(117.0), 14.0, 16.0);
         let st = ui.state(mr, &Target::EnvMenu);
         let col = if st.disabled { plug::OFF } else if st.hover { brand::MAIN } else { plug::DIM };
-        let mut g = os_ui::Glyph::new();
+        let mut g = ui::Glyph::new();
         let (ax, ay) = (284.0, y(126.0));
         g.polygon(&[(ax - 2.5, ay - 4.5), (ax + 3.0, ay), (ax - 2.5, ay + 4.5)]);
         ui.c.glyph(col, &g);
@@ -1090,11 +1090,11 @@ fn env_graph(ui: &mut Ui, g: Rect, p: &str, col: Color) {
         let steps = ((b - a) / 2.0).ceil().max(1.0) as usize;
         for i in 1..=steps {
             let u = i as f64 / steps as f64;
-            let sh = os_engine::envelope::shape(u, kk) as f32;
+            let sh = engine::envelope::shape(u, kk) as f32;
             pts.push((a + (b - a) * u as f32, lvl(l0 + (l1 - l0) * sh)));
         }
     };
-    let tk = |v: f32| os_engine::envelope::tension_k((v * 128.0).round() as i32);
+    let tk = |v: f32| engine::envelope::tension_k((v * 128.0).round() as i32);
     let su = eg.sus;
     let mut pts = vec![(x0, lvl(0.0)), (xd, lvl(0.0))];
     curve(xd, xa, 0.0, 1.0, tk(tension("att_t")), &mut pts);

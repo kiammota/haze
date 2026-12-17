@@ -7,7 +7,7 @@
 //! Flanger and Lemon Phaser (and the settings and editors of the controllers, Lemon Peak Controller's
 //! [`peak_controller`] and Lemon Formula Controller's [`formula_controller`], with the ticks they share, [`ticks`], and
 //! Lemon Vocoder's, [`vocoder`]).
-//! Each is a handful of settings over a sound of `os_engine::effects`, so they share everything but their
+//! Each is a handful of settings over a sound of `engine::effects`, so they share everything but their
 //! description: the plugin, its parameters and saved state ([`params`]), the Pith editor ([`editor`], [`view`]). A
 //! description ([`Spec`]) gives the settings, their value texts, the editor's cards and controls, and the sound. The
 //! plugin modules (`plugins/lemon-soft-clipper` and the others) export one each.
@@ -43,7 +43,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 
 use nih_plug::prelude::*;
-use os_ui::{Canvas, Color, Rect};
+use ui::{Canvas, Color, Rect};
 
 use params::FxParams;
 
@@ -452,12 +452,12 @@ mod tests {
         assert_eq!(p.settings()[0], 0);
     }
 
-    /// The factory presets (`crates/os-session/factory-presets/<name>/`, one level of category folders) list every
+    /// The factory presets (`project/session/factory-presets/<name>/`, one level of category folders) list every
     /// parameter by its name, as its step count from the minimum, and hold FL's presets (spec
     /// plugins/factory-presets.md).
     #[test]
     fn factory_presets_list_every_parameter_and_hold_fls_states() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/os-session/factory-presets");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../project/session/factory-presets");
         // Every preset of a plugin, as `[category/]name`.
         let all = |spec: &Spec| -> Vec<String> {
             let mut names = Vec::new();
@@ -499,7 +499,7 @@ mod tests {
             // Lemon Chorus starts on the spec's defaults; FL's "Default" preset has LFO 1's wave at 0 (the same shape).
             let mut start = spec.start();
             if spec.name == chorus::SPEC.name {
-                start[os_engine::effects::chorus::WAVE[0]] = 0;
+                start[engine::effects::chorus::WAVE[0]] = 0;
             }
             assert_eq!(read(spec, "Default"), start, "{}", spec.name);
         }
@@ -531,7 +531,7 @@ mod tests {
             assert_eq!(all(spec).len(), 27, "{}", spec.name);
         }
         let mut start = flanger::SPEC.start();
-        (start[os_engine::effects::flanger::PHASE], start[os_engine::effects::flanger::FEED]) = (119, 24);
+        (start[engine::effects::flanger::PHASE], start[engine::effects::flanger::FEED]) = (119, 24);
         assert_eq!(read(flanger::SPEC, "Default"), start);
         assert_eq!(read(flanger::SPEC, "Rotary"), [597, 938, 4740, 165, 4010, 501, 82, 629, 747, 4323, 3281, 4323]);
         assert_eq!(read(phaser::SPEC, "Default"), [1500, 0, 900, 0, 512, 11, 693, 0, 2500]);

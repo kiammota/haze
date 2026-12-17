@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Parametric EQ editor: painting and hit regions (platform independent), built from `os_ui::kit` widgets.
+//! Lemon Parametric EQ editor: painting and hit regions (platform independent), built from `ui::kit` widgets.
 //!
 //! Coordinates are the editor content's (700 x 350 logical px) from the spec tables. It is drawn in the Lemon design
 //! only (the plugins have no Classic look): a dark graph well, a lemon curve, pastel band colours, rounded buttons.
@@ -11,12 +11,12 @@
 
 use std::f32::consts::PI;
 
-use os_engine::effects::eq::{self, freq_hz, has_level, Options, Settings, BANDS};
-use os_theme::design::lemon as brand;
-use os_theme::Color;
-use os_ui::kit::lemon::{self, plug};
-use os_ui::kit::{self, eq as keq, State};
-use os_ui::{Canvas, Font, Rect};
+use engine::effects::eq::{self, freq_hz, has_level, Options, Settings, BANDS};
+use theme::design::lemon as brand;
+use theme::Color;
+use ui::kit::lemon::{self, plug};
+use ui::kit::{self, eq as keq, State};
+use ui::{Canvas, Font, Rect};
 
 use crate::params::{self, byte, flag, Opt};
 

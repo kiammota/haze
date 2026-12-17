@@ -4,7 +4,7 @@
 
 //! The plugin editor: a child of the host's window (Win32, X11 on Linux, an NSView on macOS) that paints `view` with
 //! the os-ui canvas, and the editor logic (platform independent): knob and fader drags with the cursor held in place,
-//! the switches, wheel and reset gestures, the parameter menus. Edits show and sound at once (`os_plugkit::vals`). The
+//! the switches, wheel and reset gestures, the parameter menus. Edits show and sound at once (`plugkit::vals`). The
 //! room visual turns all the time: the editor repaints on every timer tick.
 //!
 // spec: plugins/lemon-reverb.md (§1 controls, §2 room visual, §3 hints, §4 interaction), plugins/host-link.md
@@ -15,10 +15,10 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use nih_plug::prelude::*;
-use os_engine::effects::reverb::{self as dsp, PARAMS};
-use os_plugkit::vals::Vals;
-use os_plugkit::MenuDef;
-use os_ui::kit::menu::{MenuItem, MenuStyle};
+use engine::effects::reverb::{self as dsp, PARAMS};
+use plugkit::vals::Vals;
+use plugkit::MenuDef;
+use ui::kit::menu::{MenuItem, MenuStyle};
 
 use crate::params::{self, ReverbParams, DEFS};
 use crate::room;
@@ -35,7 +35,7 @@ pub struct ReverbEditor {
     hwnd: Arc<AtomicIsize>,
     /// Linux and macOS: the open editor's thread waker, for the same.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    slot: os_plugkit::gui::Slot,
+    slot: plugkit::gui::Slot,
 }
 
 impl ReverbEditor {
@@ -54,7 +54,7 @@ impl ReverbEditor {
         #[cfg(windows)]
         win32::post_changed(self.hwnd.load(Ordering::Acquire));
         #[cfg(any(target_os = "linux", target_os = "macos"))]
-        os_plugkit::gui::notify(&self.slot);
+        plugkit::gui::notify(&self.slot);
     }
 }
 
@@ -71,7 +71,7 @@ impl Editor for ReverbEditor {
             // macOS hosts set no scale (sizes are points): the editor paints at its window's backing scale.
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
-                let scale = os_plugkit::gui::backing_scale(view as usize);
+                let scale = plugkit::gui::backing_scale(view as usize);
                 Box::new(gui::open(view as usize, scale, self.params.clone(), self.shared.clone(), context, &self.slot))
             }
             // Elsewhere no editor opens yet.
@@ -223,7 +223,7 @@ impl Logic {
         self.drag.is_some()
     }
 
-    fn hit(&self, x: f32, y: f32) -> Option<(Target, os_ui::Rect)> {
+    fn hit(&self, x: f32, y: f32) -> Option<(Target, ui::Rect)> {
         self.hits.iter().rev().find(|h| h.r.contains(x, y)).map(|h| (h.t.clone(), h.r))
     }
 
@@ -429,7 +429,7 @@ impl Logic {
     }
 
     /// Paints the editor; `hint` is drawn when the host does not show it.
-    pub fn paint(&mut self, c: &mut os_ui::Canvas, palette: &os_theme::Palette) {
+    pub fn paint(&mut self, c: &mut ui::Canvas, palette: &theme::Palette) {
         self.sync_tempo_text();
         let look = view::Look { room: room::look(&self.knobs()), angle: self.angle() };
         let hint = if self.hosted { String::new() } else { self.hint.clone() };
@@ -447,9 +447,9 @@ mod win32 {
     use std::sync::Arc;
 
     use nih_plug::prelude::GuiContext;
-    use os_plugkit::win::{self as pw, CursorLock};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use plugkit::win::{self as pw, CursorLock};
+    use theme::Palette;
+    use ui::Canvas;
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -519,7 +519,7 @@ mod win32 {
                 scale,
                 size,
                 logic: Logic::new(params, shared.clone(), Some(ctx)),
-                palette: os_plugkit::palette(),
+                palette: plugkit::palette(),
                 last_hint: String::new(),
                 lock: CursorLock::default(),
                 tracking: false,
@@ -571,7 +571,7 @@ mod win32 {
                 return DefWindowProcW(hwnd, msg, wp, lp);
             }
             let Some(w) = state(hwnd) else { return DefWindowProcW(hwnd, msg, wp, lp) };
-            if msg == os_hostlink::message() {
+            if msg == hostlink::message() {
                 return w.host_link(wp, lp);
             }
             match msg {
@@ -683,7 +683,7 @@ mod win32 {
             if self.logic.hint != self.last_hint {
                 self.last_hint = self.logic.hint.clone();
                 if self.logic.hosted {
-                    os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Changed, 0);
+                    hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Changed, 0);
                 }
             }
         }
@@ -712,7 +712,7 @@ mod win32 {
                         repaint = true;
                     }
                     Act::Automate(i) => {
-                        os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Automate, i as isize);
+                        hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Automate, i as isize);
                     }
                 }
             }
@@ -723,22 +723,22 @@ mod win32 {
 
         /// Answers the host (spec `plugins/host-link.md`): one page, the hint line. Unknown commands return 0.
         unsafe fn host_link(&mut self, wp: WPARAM, lp: LPARAM) -> LRESULT {
-            use os_hostlink::{Cmd, PageIcon};
+            use hostlink::{Cmd, PageIcon};
             let Some(cmd) = Cmd::from_usize(wp) else { return 0 };
             match cmd {
                 Cmd::Hello => {
                     self.logic.hosted = true;
                     self.invalidate();
-                    os_hostlink::VERSION as LRESULT
+                    hostlink::VERSION as LRESULT
                 }
                 Cmd::PageCount => 1,
                 Cmd::PageIcon => PageIcon::Plugin as LRESULT,
                 Cmd::GetPage | Cmd::SetPage => 0,
-                Cmd::Metrics => os_hostlink::pack_size(view::W, view::H),
+                Cmd::Metrics => hostlink::pack_size(view::W, view::H),
                 Cmd::Hint => {
                     if lp != 0 {
                         // SAFETY: the host passes a `HintBuf` of its own process (spec: host-link.md).
-                        unsafe { &mut *(lp as *mut os_hostlink::HintBuf) }.set(&self.logic.hint);
+                        unsafe { &mut *(lp as *mut hostlink::HintBuf) }.set(&self.logic.hint);
                     }
                     1
                 }
@@ -763,10 +763,10 @@ mod gui {
     use std::sync::Arc;
 
     use nih_plug::prelude::GuiContext;
-    use os_hostlink::{Cmd, PageIcon, Peer};
-    use os_plugkit::gui::{self as px, Button, Input, Window};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use hostlink::{Cmd, PageIcon, Peer};
+    use plugkit::gui::{self as px, Button, Input, Window};
+    use theme::Palette;
+    use ui::Canvas;
 
     use super::{Act, Btn, Logic, Mods};
     use crate::params::ReverbParams;
@@ -816,7 +816,7 @@ mod gui {
         let thread = px::spawn(parent, size, slot, move |win| {
             let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
             let logic = Logic::new(params, shared, Some(ctx));
-            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: os_plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
+            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
             ed.run();
         });
         if thread.is_none() {
@@ -942,7 +942,7 @@ mod gui {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use os_engine::effects::reverb::{DEFAULTS, ROOM, WET};
+    use engine::effects::reverb::{DEFAULTS, ROOM, WET};
 
     fn logic() -> Logic {
         let mut l = Logic::new(Arc::new(ReverbParams::default()), Arc::new(Shared::default()), None);
@@ -952,8 +952,8 @@ mod tests {
     }
 
     fn paint(l: &mut Logic) {
-        let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
-        l.paint(&mut c, &os_plugkit::palette());
+        let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+        l.paint(&mut c, &plugkit::palette());
     }
 
     fn centre(l: &Logic, t: &Target) -> (f32, f32) {
@@ -1122,8 +1122,8 @@ mod tests {
         let Some(dir) = std::env::var_os("REVERB_PNG") else { return };
         let save = |l: &mut Logic, name: &str, scale: f32| {
             let (w, h) = ((view::W as f32 * scale) as u32, (view::H as f32 * scale) as u32);
-            let mut c = os_ui::Canvas::new(w, h, scale).unwrap();
-            l.paint(&mut c, &os_plugkit::palette());
+            let mut c = ui::Canvas::new(w, h, scale).unwrap();
+            l.paint(&mut c, &plugkit::palette());
             let mut px = vec![0u32; (w * h) as usize];
             c.copy_to_xrgb(&mut px);
             let mut pm = tiny_skia::Pixmap::new(w, h).unwrap();

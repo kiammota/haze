@@ -15,8 +15,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use os_engine::effects::dynamics::{Dynamics, PARAMS};
-use os_engine::{Engine, HostedEffect, PlayMode, SampleLibrary};
+use engine::effects::dynamics::{Dynamics, PARAMS};
+use engine::{Engine, HostedEffect, PlayMode, SampleLibrary};
 
 /// The saved state's flags byte (plugins/fruity-limiter.md).
 const FLAGS_BYTE: usize = 168;
@@ -44,8 +44,8 @@ fn limiter_state(state: &[u8]) -> Option<([i32; PARAMS], u8)> {
 /// export skipped at its start.
 fn render(flp: &Path, rate: u32) -> (Vec<f32>, usize) {
     let bytes = std::fs::read(flp).unwrap();
-    let file = os_flp::FlpFile::parse(&bytes).unwrap();
-    let project = os_flp::project::load(&file).unwrap();
+    let file = flp::FlpFile::parse(&bytes).unwrap();
+    let project = flp::project::load(&file).unwrap();
     let song = project.arrangements.iter().any(|a| !a.clips.is_empty());
     let mode = if song { PlayMode::Song } else { PlayMode::Pattern(1) };
     let mut library = SampleLibrary::new(SampleLibrary::default_factory_dir());
@@ -76,7 +76,7 @@ fn exports_with_look_ahead_limiters_show_no_delay() {
     let mut cases = 0;
     for flp in flps {
         let name = flp.file_stem().unwrap().to_string_lossy().into_owned();
-        let fl = os_engine::sample::load(&flp.with_extension("wav")).unwrap();
+        let fl = engine::sample::load(&flp.with_extension("wav")).unwrap();
         let (ours, limiters) = render(&flp, fl.rate);
         if limiters == 0 {
             continue;

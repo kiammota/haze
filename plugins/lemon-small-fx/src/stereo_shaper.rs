@@ -3,7 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Lemon Stereo Shaper: Haze's stereo shaper (a recreation of FL's Fruity Stereo Shaper) as a plugin. The sound
-//! is `os_engine::effects::stereo_shaper`, started with its gains at the settings; the editor has the four levels in
+//! is `engine::effects::stereo_shaper`, started with its gains at the settings; the editor has the four levels in
 //! two cards (what goes to the left output, what goes to the right) and the delay, the phase and their position.
 //!
 //! The difference output (the input minus the output, to another track) is the host's mixer's: a plugin has no tracks
@@ -13,9 +13,9 @@
 
 use nih_plug::prelude::*;
 
-use os_engine::effects::stereo_shaper::{self as dsp, Settings, StereoShaper};
-use os_theme::design::lemon as brand;
-use os_ui::{Color, Rect};
+use engine::effects::stereo_shaper::{self as dsp, Settings, StereoShaper};
+use theme::design::lemon as brand;
+use ui::{Color, Rect};
 
 use crate::params::{leading_number, nearest_rising};
 use crate::{Card, Control, Kind, Mark, Setting, SmallFx, Sound, Spec};
@@ -270,7 +270,7 @@ mod tests {
         let (mut l, mut r) = (vec![0.0f32; 16], vec![0.0f32; 16]);
         r[0] = 1.0;
         s.process(&mut l, &mut r);
-        assert_eq!(r.iter().position(|&x| x != 0.0), Some(dsp::delay_samples(100, os_engine::effects::stereo_enhancer::rate_factor(96000))));
+        assert_eq!(r.iter().position(|&x| x != 0.0), Some(dsp::delay_samples(100, engine::effects::stereo_enhancer::rate_factor(96000))));
         // A reset empties the line.
         let (mut l, mut r) = (vec![0.0f32; 4], vec![1.0f32; 4]);
         s.process(&mut l, &mut r);

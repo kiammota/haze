@@ -8,10 +8,10 @@
 //!
 // spec: plugins/lemon-drop.md "Editor", ui/lemon-design.md §11.1
 
-use os_theme::design::lemon as brand;
-use os_ui::kit::State as Look;
-use os_ui::kit::lemon::{self, plug};
-use os_ui::{Canvas, Color, Font, Rect};
+use theme::design::lemon as brand;
+use ui::kit::State as Look;
+use ui::kit::lemon::{self, plug};
+use ui::{Canvas, Color, Font, Rect};
 
 use crate::state::*;
 
@@ -520,7 +520,7 @@ pub fn paint_panel(c: &mut Canvas, st: &State, ui: &Ui) {
                     _ => String::new(),
                 };
                 c.text_clip(SMALL, r.x + 6.0, r.y + 2.0, r.w - 18.0, brand::TEXT, &text);
-                os_ui::kit::triangle(c, r.right() - 8.0, r.cy(), 3.5, os_ui::kit::Dir::Down, plug::DIM);
+                ui::kit::triangle(c, r.right() - 8.0, r.cy(), 3.5, ui::kit::Dir::Down, plug::DIM);
                 if ctl != Ctl::Target {
                     c.text_right(LABEL, r.x - 6.0, r.cy() - 7.0, plug::DIM, caption(ctl));
                 } else {

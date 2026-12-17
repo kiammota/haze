@@ -7,7 +7,7 @@
 //!
 // spec: plugins/lemon-pulp-filter.md §3, plugins/fruity-love-philter.md ("The settings")
 
-use os_engine::effects::love_philter::state::*;
+use engine::effects::love_philter::state::*;
 
 /// The setting's default (the starting state's).
 pub fn default(k: usize) -> i32 {
@@ -133,7 +133,7 @@ pub fn text(st: &State, k: usize, v: i32) -> String {
             },
             Some((f2, FilterParam::Lfo(t, i))) => match i {
                 0 => {
-                    let synced = st.filters[f2].arts[t].lfo.flags & os_dsp::curve::SYNCED != 0;
+                    let synced = st.filters[f2].arts[t].lfo.flags & dsp::curve::SYNCED != 0;
                     let r = lfo_rate(v);
                     if synced { format!("{r:.2} per beat") } else { format!("{r:.2} Hz") }
                 }

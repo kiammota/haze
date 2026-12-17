@@ -10,7 +10,7 @@
 
 use std::sync::Arc;
 
-use os_engine::sample::Sample;
+use engine::sample::Sample;
 
 use crate::state::State;
 

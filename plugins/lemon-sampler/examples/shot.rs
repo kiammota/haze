@@ -16,7 +16,7 @@ fn main() {
     let out = arg(1).unwrap_or("lemon-sampler.png");
     let tab: u8 = arg(2).and_then(|t| t.parse().ok()).unwrap_or(0);
     let path = arg(3).unwrap_or("");
-    let sample = arg(3).map(|p| os_engine::sample::load(std::path::Path::new(p)).expect("sample"));
+    let sample = arg(3).map(|p| engine::sample::load(std::path::Path::new(p)).expect("sample"));
     let bits = arg(3).map_or(16, |p| lemon_sampler::source_bits(std::path::Path::new(p))) as u16;
     let mode = arg(4).unwrap_or("");
     let sub: u8 = arg(5).and_then(|t| t.parse().ok()).unwrap_or(1);
@@ -29,7 +29,7 @@ fn main() {
     // `OS_SHOT_SCALE=3` renders at that display scale (the picker's high-resolution tiles).
     let k: f32 = std::env::var("OS_SHOT_SCALE").ok().and_then(|v| v.parse().ok()).filter(|k: &f32| *k > 0.0).unwrap_or(1.0);
     let s = |v: u32| (v as f32 * k).round() as u32;
-    let mut c = os_ui::Canvas::new(s(view::W), s(view::H), k).unwrap();
+    let mut c = ui::Canvas::new(s(view::W), s(view::H), k).unwrap();
     let st = ViewState { tab, sub, fx_page, mouse, spectrum, ..ViewState::default() };
     let spec = match (&sample, spectrum) {
         (Some(s), true) => {
@@ -40,7 +40,7 @@ fn main() {
         _ => None,
     };
     let sv = SampleView { sample: sample.as_ref().map(view::Wave::of), path, bits, spectrum: spec.as_ref().map(|(w, h, p)| (*w, *h, p.as_slice())), tones: None };
-    let theme = os_plugkit::palette();
+    let theme = plugkit::palette();
     view::paint(&mut c, &theme, &vals, &st, &sv, "", hosted);
     if std::env::var_os("OS_BENCH").is_some() {
         // Full-frame paint time (what a knob drag repaints).

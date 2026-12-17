@@ -22,8 +22,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::Thread;
 
-use os_dsp::resample::{self, Quality, N_MAX};
-use os_dsp::tone::Tones;
+use dsp::resample::{self, Quality, N_MAX};
+use dsp::tone::Tones;
 
 use crate::dsp::MAX_VOICES;
 
@@ -284,7 +284,7 @@ fn aiff(f: &mut File, aifc: bool) -> Option<Layout> {
 
 /// The length in frames and the rate of a file that can play from disk ([`Layout::of`]), from its headers: the frames
 /// and rate decoding it gives. Haze's engine keeps only these of a sample Lemon Sampler plays, not its decoded
-/// frames (`os_engine::SampleLibrary::length_reader`).
+/// frames (`engine::SampleLibrary::length_reader`).
 pub fn length(path: &Path) -> Option<(usize, u32)> {
     Layout::of(path).map(|l| (l.frames, l.rate))
 }
@@ -796,7 +796,7 @@ impl Summary {
         let n = layout.frames;
         let step = n.div_ceil(Self::POINTS).max(1);
         // A whole number of tone blocks per chunk: the tones come out as those of the whole.
-        const PART: usize = 64 * os_dsp::tone::BLOCK;
+        const PART: usize = 64 * dsp::tone::BLOCK;
         let (mut l, mut r, mut bytes) = (vec![0.0f32; PART], vec![0.0f32; PART], Vec::new());
         let mut s = Summary { step, left: Vec::with_capacity(n / step + 1), right: Vec::with_capacity(n / step + 1), stereo: false, tones: Tones { rate: layout.rate, blocks: Vec::new() } };
         let mut at = 0;
@@ -930,7 +930,7 @@ mod tests {
             let ext = if what.starts_with("ai") { "aif" } else { "wav" };
             let p = d.join(format!("x.{ext}"));
             std::fs::write(&p, &bytes).unwrap();
-            let want = os_engine::sample::load(&p).unwrap_or_else(|e| panic!("{what}: {e}"));
+            let want = engine::sample::load(&p).unwrap_or_else(|e| panic!("{what}: {e}"));
             let l = Layout::of(&p).unwrap_or_else(|| panic!("{what}: streams"));
             assert_eq!((l.frames, l.rate), (want.frames(), want.rate), "{what}");
             // What Haze's engine keeps in place of the decode.
@@ -977,7 +977,7 @@ mod tests {
         let p = d.join("x.wav");
         let frames = Summary::POINTS + 70_000;
         std::fs::write(&p, wav_file(1, 2, 16, 16, 44100, &noise(frames, 2, 2))).unwrap();
-        let want = os_engine::sample::load(&p).unwrap();
+        let want = engine::sample::load(&p).unwrap();
         let s = Summary::read(&p, &Layout::of(&p).unwrap()).unwrap();
         assert_eq!(s.step, 2);
         assert_eq!(s.left.len(), frames.div_ceil(2));

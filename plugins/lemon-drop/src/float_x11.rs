@@ -17,9 +17,9 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use os_plugkit::gui::{self as px, Button, Input, Window};
-use os_theme::Palette;
-use os_ui::{Canvas, Rect};
+use plugkit::gui::{self as px, Button, Input, Window};
+use theme::Palette;
+use ui::{Canvas, Rect};
 
 use crate::editor::{Logic, MenuReq, SeeThrough};
 use crate::state::Rect4;
@@ -107,7 +107,7 @@ fn open(params: Arc<DropParams>, shared: Arc<Shared>, scale: f32, editor: u32) -
                 settling: None,
                 grip: false,
                 last: Instant::now(),
-                palette: os_plugkit::palette(),
+                palette: plugkit::palette(),
                 buffers: SeeThrough::default(),
                 frame: Vec::new(),
             };

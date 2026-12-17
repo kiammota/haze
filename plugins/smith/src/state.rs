@@ -8,8 +8,8 @@
 //
 // spec: plugins/ogun.md ("The state")
 
-use os_dsp::curve::{map_at, Curve, Point, ENVELOPE, LFO, MAP};
-use os_dsp::num::Reader;
+use dsp::curve::{map_at, Curve, Point, ENVELOPE, LFO, MAP};
+use dsp::num::Reader;
 
 /// The version written.
 pub const VERSION: u32 = 0x0013_0003;

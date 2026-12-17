@@ -9,7 +9,7 @@
 // spec: plugins/smith.md, plugins/ogun.md ("Controls and ranges", "The state")
 
 use citrus::ctl::Field as CitrusField;
-use os_dsp::curve::{Curve, GLOBAL, SYNCED};
+use dsp::curve::{Curve, GLOBAL, SYNCED};
 
 use crate::state::*;
 use crate::synth::time_of;

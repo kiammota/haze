@@ -9,7 +9,7 @@
 
 use std::f32::consts::PI;
 
-use os_engine::effects::eq::freq_hz;
+use engine::effects::eq::freq_hz;
 
 /// FFT sizes by "Frequency precision" (Low .. Highest).
 pub const SIZES: [usize; 4] = [2048, 4096, 8192, 16384];

@@ -78,7 +78,7 @@ pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
 /// The Ogun state inside a plugin state blob (see [`plugin_state_from_fl`]); `Some(empty)` for an instance that still
 /// plays its default patch, `None` when the blob is not a Smith state.
 pub fn fl_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
-    let (_, json) = os_hostlink::state::json(blob);
+    let (_, json) = hostlink::state::json(blob);
     let v: serde_json::Value = serde_json::from_str(std::str::from_utf8(json).ok()?).ok()?;
     let field = v.get("fields")?.get(STATE_FIELD)?.as_str()?;
     serde_json::from_str::<StateBytes>(field).ok().map(|s| s.0)
@@ -460,7 +460,7 @@ impl Vst3Plugin for SmithPlugin {
 nih_export_clap!(SmithPlugin);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(SmithPlugin);
-os_plugkit::linked_clap_entry!(SmithPlugin);
+plugkit::linked_clap_entry!(SmithPlugin);
 
 /// Keys as [`SmithParams::playing`] holds them.
 fn playing_bits(notes: impl Iterator<Item = u8>) -> [u64; 2] {

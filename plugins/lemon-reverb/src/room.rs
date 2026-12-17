@@ -9,7 +9,7 @@
 //!
 // spec: plugins/lemon-reverb.md §2 (the room visual)
 
-use os_engine::effects::reverb::{BASS, DAMPING, DECAY, DIFFUSION, HIGH_CUT, LOW_CUT, PARAMS, ROOM, WET};
+use engine::effects::reverb::{BASS, DAMPING, DECAY, DIFFUSION, HIGH_CUT, LOW_CUT, PARAMS, ROOM, WET};
 
 /// The model's frame: the original's panel in px.
 pub const FRAME: f32 = 160.0;
@@ -313,7 +313,7 @@ pub fn render(l: &Look, angle: f32, side: usize) -> Vec<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use os_engine::effects::reverb::DEFAULTS;
+    use engine::effects::reverb::DEFAULTS;
 
     #[test]
     fn default_tint_is_the_original_panel() {
@@ -371,7 +371,7 @@ mod tests {
 #[cfg(test)]
 mod pictures {
     use super::*;
-    use os_engine::effects::reverb::DEFAULTS;
+    use engine::effects::reverb::DEFAULTS;
 
     /// `ROOM_PNG=<dir> cargo test -p lemon-reverb pictures -- --ignored`: the panel alone at the original's size.
     #[test]

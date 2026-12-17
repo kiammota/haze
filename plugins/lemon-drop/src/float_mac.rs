@@ -18,9 +18,9 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use os_plugkit::gui::{Button, Floating, Input, Window};
-use os_theme::Palette;
-use os_ui::{Canvas, Rect};
+use plugkit::gui::{Button, Floating, Input, Window};
+use theme::Palette;
+use ui::{Canvas, Rect};
 
 use crate::editor::{Logic, MenuReq, SeeThrough, TIMER_MS};
 use crate::state::Rect4;
@@ -155,7 +155,7 @@ impl Float {
         let canvas = Canvas::new(device.0, device.1, scale).ok()?;
         let pic = Picture { logic, canvas, size, scale, buffers: SeeThrough::default(), frame: Vec::new(), shown: Vec::new(), last: Instant::now() };
         let solid = pic.logic.st.solid;
-        let mut f = Float { win, pic, palette: os_plugkit::palette(), placed, drag: None, gripped: false, solid };
+        let mut f = Float { win, pic, palette: plugkit::palette(), placed, drag: None, gripped: false, solid };
         f.pic.show(&f.win);
         f.settle();
         Some(f)

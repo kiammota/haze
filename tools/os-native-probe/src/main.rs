@@ -12,7 +12,7 @@
 
 use std::path::PathBuf;
 
-use os_native::{find_plugin, host, Plugin};
+use native::{find_plugin, host, Plugin};
 
 #[cfg(windows)]
 mod editor;
@@ -136,7 +136,7 @@ fn main() {
         );
         if let Some(out) = out {
             let mut f = std::io::BufWriter::new(std::fs::File::create(&out).expect("create wav"));
-            os_engine::wav::write_f32_stereo(&mut f, rate, &audio).expect("write wav");
+            engine::wav::write_f32_stereo(&mut f, rate, &audio).expect("write wav");
             println!("wrote {}", out.display());
         }
         report_log();
@@ -188,17 +188,17 @@ fn stats(x: &[f32]) -> (f32, f64) {
 /// (2) the hosted path the app uses: a C5 note at velocity 100 through the adapter for 1 s, note off, then until the
 /// plugin has finished the voice (at most 10 s).
 fn generator_report(mut p: Plugin, rate: u32, out: Option<&std::path::Path>) {
-    use os_engine::instrument::Instrument;
-    use os_host::Plugin as _;
+    use engine::instrument::Instrument;
+    use host::Plugin as _;
     let block = 512;
     p.set_tempo(130.0, 96);
     p.set_enabled(true);
     p.set_playing(true);
     let spt = f64::from(rate) * 60.0 / 130.0 / 96.0;
     // NewTick only for plugins that ask for it (others leave it unimplemented).
-    let wants_tick = p.info.flags & os_native::abi::flags::WANT_NEW_TICK != 0;
+    let wants_tick = p.info.flags & native::abi::flags::WANT_NEW_TICK != 0;
     for (tag, pitch) in [(1000, 0.0f32), (1001, 6000.0)] {
-        let lv = os_native::abi::LevelParams { pan: 0.0, vol: 1.0, pitch, fcut: 0.0, fres: 0.0 };
+        let lv = native::abi::LevelParams { pan: 0.0, vol: 1.0, pitch, fcut: 0.0, fres: 0.0 };
         let Some(v) = p.trigger(lv, lv, 100.0 / 128.0, tag) else {
             match p.stop_reason() {
                 Some(why) => println!("pitch {pitch}: the plugin stopped while starting the voice ({why})"),
@@ -243,17 +243,17 @@ fn generator_report(mut p: Plugin, rate: u32, out: Option<&std::path::Path>) {
     }
     p.take_voice_requests();
 
-    let desc = os_host::Descriptor {
-        format: os_host::Format::Native,
+    let desc = host::Descriptor {
+        format: host::Format::Native,
         id: p.info.long_name.clone(),
         name: p.info.long_name.clone(),
         vendor: String::new(),
         version: String::new(),
         features: Vec::new(),
-        kind: os_host::Kind::Instrument,
+        kind: host::Kind::Instrument,
         path: Default::default(),
     };
-    let mut g = os_native::adapter::NativePlugin::new(p, desc);
+    let mut g = native::adapter::NativePlugin::new(p, desc);
     if !g.activate(rate) {
         println!("hosted: the plugin stopped while starting");
         return;
@@ -295,11 +295,11 @@ fn generator_report(mut p: Plugin, rate: u32, out: Option<&std::path::Path>) {
     g.reset();
     if let Some(out) = out {
         let mut f = std::io::BufWriter::new(std::fs::File::create(out).expect("create wav"));
-        os_engine::wav::write_f32_stereo(&mut f, rate, &audio[..frames * 2]).expect("write wav");
+        engine::wav::write_f32_stereo(&mut f, rate, &audio[..frames * 2]).expect("write wav");
         println!("wrote {}", out.display());
     }
-    if let Some(code) = os_host::Plugin::stopped(&g) {
-        println!("hosted: the plugin stopped ({})", os_native::guard::describe_with(code, &os_native::guard::last_message()));
+    if let Some(code) = host::Plugin::stopped(&g) {
+        println!("hosted: the plugin stopped ({})", native::guard::describe_with(code, &native::guard::last_message()));
     }
 }
 

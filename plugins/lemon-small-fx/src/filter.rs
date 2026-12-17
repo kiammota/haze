@@ -3,16 +3,16 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Lemon Filter: Haze's filter (a recreation of FL's Fruity Filter) as a plugin. The sound is
-//! `os_engine::effects::filter`, started with its coefficients at the settings; the editor has the cutoff and the
+//! `engine::effects::filter`, started with its coefficients at the settings; the editor has the cutoff and the
 //! resonance, the three output levels, the X 2 and Center switches, and the response in a well.
 //!
 // spec: plugins/lemon-filter.md, plugins/fruity-filter.md
 
 use nih_plug::prelude::*;
-use os_engine::effects::filter::{self as dsp, Filter, Settings};
-use os_theme::design::lemon as brand;
-use os_ui::kit::lemon::plug;
-use os_ui::{Canvas, Rect};
+use engine::effects::filter::{self as dsp, Filter, Settings};
+use theme::design::lemon as brand;
+use ui::kit::lemon::plug;
+use ui::{Canvas, Rect};
 
 use crate::params::{db_text, leading_number, nearest, nearest_rising, parse_db, BYTE};
 use crate::{Card, Control, Display, Kind, Mark, Setting, SmallFx, Sound, Spec};
@@ -168,7 +168,7 @@ impl Sound for Sounding {
         self.0.set_sample_rate(rate);
     }
     fn reset(&mut self) {
-        os_engine::effects::Effect::reset(&mut self.0);
+        engine::effects::Effect::reset(&mut self.0);
     }
     fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
         self.0.process(left, right);

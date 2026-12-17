@@ -23,7 +23,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use nih_plug::prelude::*;
-use os_engine::sample::Sample;
+use engine::sample::Sample;
 
 use params::DrumParams;
 use state::State;
@@ -50,7 +50,7 @@ impl Shared {
         if !given.is_empty() {
             return given;
         }
-        os_engine::SampleLibrary::new(os_engine::SampleLibrary::default_factory_dir())
+        engine::SampleLibrary::new(engine::SampleLibrary::default_factory_dir())
             .resolve(stored)
             .map_or_else(|| stored.to_string(), |p| p.to_string_lossy().into_owned())
     }
@@ -60,7 +60,7 @@ impl Shared {
         if let Some(s) = self.cache.lock().ok().and_then(|c| c.get(file).cloned()) {
             return s;
         }
-        let s = os_engine::sample::load_shared(Path::new(file)).ok();
+        let s = engine::sample::load_shared(Path::new(file)).ok();
         if let Ok(mut c) = self.cache.lock() {
             c.insert(file.to_string(), s.clone());
         }
@@ -119,7 +119,7 @@ impl Shared {
 
     /// Puts sample file `path` on pad `i` (the editor's load, a file dropped on a pad).
     pub fn load(&self, params: &DrumParams, i: usize, path: &str) -> Result<(), String> {
-        os_engine::sample::load_shared(Path::new(path)).map_err(|e| format!("{path}: {e}"))?;
+        engine::sample::load_shared(Path::new(path)).map_err(|e| format!("{path}: {e}"))?;
         if let Ok(mut c) = self.cache.lock() {
             c.remove(path);
         }
@@ -263,7 +263,7 @@ impl Vst3Plugin for LemonDrumSampler {
 nih_export_clap!(LemonDrumSampler);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(LemonDrumSampler);
-os_plugkit::linked_clap_entry!(LemonDrumSampler);
+plugkit::linked_clap_entry!(LemonDrumSampler);
 
 #[cfg(test)]
 pub(crate) mod tests {

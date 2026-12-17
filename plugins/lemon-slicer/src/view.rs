@@ -9,11 +9,11 @@
 //!
 // spec: plugins/lemon-slicer.md §5, ui/lemon-design.md §11.1
 
-use os_theme::design::lemon as brand;
-use os_theme::Palette;
-use os_ui::kit::lemon::{self, plug};
-use os_ui::kit::{inst, State as Kst};
-use os_ui::{Canvas, Color, Font, Rect};
+use theme::design::lemon as brand;
+use theme::Palette;
+use ui::kit::lemon::{self, plug};
+use ui::kit::{inst, State as Kst};
+use ui::{Canvas, Color, Font, Rect};
 
 use crate::params::{ATTACK_ID, DECAY_ID, DECLICK_ID, PITCH_ID, TO_END_ID};
 use crate::state::State;
@@ -73,12 +73,12 @@ pub trait Model {
     fn text(&self, id: &str) -> String;
 }
 
-impl Model for os_plugkit::vals::Vals {
+impl Model for plugkit::vals::Vals {
     fn norm(&self, id: &str) -> f32 {
-        os_plugkit::vals::Vals::norm(self, id)
+        plugkit::vals::Vals::norm(self, id)
     }
     fn text(&self, id: &str) -> String {
-        os_plugkit::vals::Vals::text(self, id)
+        plugkit::vals::Vals::text(self, id)
     }
 }
 
@@ -427,7 +427,7 @@ mod tests {
         let (w, h) = ((W as f32 * scale).round() as u32, (H as f32 * scale).round() as u32);
         let mut c = Canvas::new(w, h, scale).unwrap();
         let look = Look { state: st, frames, peaks, can_dump: false };
-        paint(&mut c, &os_plugkit::palette(), &Flat, &ViewState::default(), &look, "");
+        paint(&mut c, &plugkit::palette(), &Flat, &ViewState::default(), &look, "");
         let mut px = vec![0; (w * h) as usize];
         c.copy_to_xrgb(&mut px);
         (w as usize, px)

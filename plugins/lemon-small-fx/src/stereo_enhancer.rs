@@ -3,15 +3,15 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Lemon Stereo Enhancer: Haze's stereo enhancer (a recreation of FL's Fruity Stereo Enhancer) as a plugin.
-//! The sound is `os_engine::effects::stereo_enhancer`, started with its gains at the settings (no pre-roll); the editor
+//! The sound is `engine::effects::stereo_enhancer`, started with its gains at the settings (no pre-roll); the editor
 //! has the separation and pan, the phase offset and its placement, and the volume and the inversion.
 //!
 // spec: plugins/lemon-stereo-enhancer.md, plugins/fruity-stereo-enhancer.md
 
 use nih_plug::prelude::*;
 
-use os_engine::effects::stereo_enhancer::{self as dsp, Settings, StereoEnhancer};
-use os_ui::Rect;
+use engine::effects::stereo_enhancer::{self as dsp, Settings, StereoEnhancer};
+use ui::Rect;
 
 use crate::balance::{parse_side, side_text};
 use crate::params::{db_text, leading_number, nearest, parse_db};

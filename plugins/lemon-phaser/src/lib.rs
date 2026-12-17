@@ -20,4 +20,4 @@ pub use lemon_small_fx::phaser::LemonPhaser;
 nih_export_clap!(LemonPhaser);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(LemonPhaser);
-os_plugkit::linked_clap_entry!(LemonPhaser);
+plugkit::linked_clap_entry!(LemonPhaser);

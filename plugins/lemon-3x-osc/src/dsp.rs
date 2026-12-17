@@ -10,7 +10,7 @@
 use std::f64::consts::PI;
 use std::sync::Arc;
 
-use os_engine::{envelope, laws};
+use engine::{envelope, laws};
 
 /// Key 60 sounds C6 (spec §2.1).
 pub const KEY60_HZ: f64 = 523.251_130_601_197_2;
@@ -1119,7 +1119,7 @@ mod tests {
     #[test]
     fn volume_envelope_shapes_the_voice_and_ends_it() {
         let mut b = solo(SQUARE);
-        let rec = os_model::Envelope { enabled: true, delay: 100, attack: 2000, hold: 100, decay: 12000, sustain: 0, release: 20000, ..Default::default() };
+        let rec = model::Envelope { enabled: true, delay: 100, attack: 2000, hold: 100, decay: 12000, sustain: 0, release: 20000, ..Default::default() };
         b.targets[T_VOL].env = envelope::Params::new(&rec);
         let (l, _) = render(&b, 60, 100.0 / 128.0, 44100, None);
         let at = |ms: f64| l[(ms * 44.1) as usize].abs() / 0.70711;
@@ -1138,7 +1138,7 @@ mod tests {
     #[test]
     fn pitch_envelope_and_lfo_move_the_pitch() {
         let mut b = solo(SINE);
-        let rec = os_model::Envelope { enabled: true, delay: 100, attack: 100, hold: 100, decay: 100, sustain: 128, release: 100, amount: 1200, ..Default::default() };
+        let rec = model::Envelope { enabled: true, delay: 100, attack: 100, hold: 100, decay: 100, sustain: 128, release: 100, amount: 1200, ..Default::default() };
         b.targets[T_PITCH].env = envelope::Params::new(&rec);
         let (l, _) = render(&b, 60, 0.78, 22050, None);
         assert!((freq(&l[4410..]) - 1046.5).abs() < 0.5, "{}", freq(&l[4410..]));

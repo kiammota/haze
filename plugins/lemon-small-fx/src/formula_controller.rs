@@ -9,8 +9,8 @@
 //!
 // spec: plugins/lemon-formula-controller.md, plugins/fruity-formula-controller.md
 
-use os_engine::effects::formula_ctrl::{Settings, KNOB_ONE, NEW_AFTER_KNOBS, VERSION};
-use os_engine::formula::Formula;
+use engine::effects::formula_ctrl::{Settings, KNOB_ONE, NEW_AFTER_KNOBS, VERSION};
+use engine::formula::Formula;
 
 use crate::params::{leading_number, nearest_rising};
 use crate::{Card, Control, Mark, Setting, Sound, Spec};
@@ -82,7 +82,7 @@ pub const SPEC: &Spec = &Spec {
     controls: &CONTROLS,
     display: None,
     mark: Mark { x: WIDTH - GAP, y: HINT_Y + HINT_H / 2.0, anchor: 1.0, stacked: false },
-    hint: Some(os_ui::Rect::new(GAP, HINT_Y, WIDTH - 2.0 * GAP, HINT_H)),
+    hint: Some(ui::Rect::new(GAP, HINT_Y, WIDTH - 2.0 * GAP, HINT_H)),
     labels: &[],
     text,
     parse,

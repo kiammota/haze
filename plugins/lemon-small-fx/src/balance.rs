@@ -3,13 +3,13 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Lemon Balance: Haze's balance (a recreation of FL's Fruity Balance) as a plugin. The sound is
-//! `os_engine::effects::balance`; the editor has the two knobs on one card and the two outputs' levels in a well.
+//! `engine::effects::balance`; the editor has the two knobs on one card and the two outputs' levels in a well.
 //!
 // spec: plugins/lemon-balance.md, plugins/fruity-balance.md
 
 use nih_plug::prelude::*;
-use os_engine::effects::balance::{self as dsp, Balance, Settings};
-use os_ui::{Canvas, Rect};
+use engine::effects::balance::{self as dsp, Balance, Settings};
+use ui::{Canvas, Rect};
 
 use crate::params::{db_text, leading_number, nearest, parse_db};
 use crate::{view, Card, Control, Display, Kind, Mark, Setting, SmallFx, Sound, Spec};

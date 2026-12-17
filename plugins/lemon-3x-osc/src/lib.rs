@@ -19,8 +19,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use nih_plug::prelude::*;
-use os_engine::envelope;
-use os_plugkit::levels::Levels;
+use engine::envelope;
+use plugkit::levels::Levels;
 
 use params::*;
 
@@ -41,7 +41,7 @@ pub struct Shared {
 impl Shared {
     /// Loads sample file `path` as the custom shape's wave (UI or initialize thread); the state remembers it.
     pub fn load(&self, path: &str, params: &Osc3Params) -> Result<(), String> {
-        let s = os_engine::sample::load_shared(Path::new(path)).map_err(|e| e.to_string())?;
+        let s = engine::sample::load_shared(Path::new(path)).map_err(|e| e.to_string())?;
         let w = dsp::Wave::from_sample(&s.left, &s.right).ok_or_else(|| format!("{path}: no sound in it"))?;
         self.set_custom(Some(Arc::new(w)), path, params);
         Ok(())
@@ -112,7 +112,7 @@ pub fn block(p: &Osc3Params, bend: f64, tick: f64) -> dsp::Block {
         if t == T_PAN {
             return dsp::Target::default();
         }
-        let e = os_model::Envelope {
+        let e = model::Envelope {
             enabled: v(r + R_ON) != 0,
             delay: v(r + R_DELAY),
             attack: v(r + R_ATT),
@@ -330,7 +330,7 @@ impl Vst3Plugin for LemonTrio {
 nih_export_clap!(LemonTrio);
 #[cfg(not(feature = "linked"))]
 nih_export_vst3!(LemonTrio);
-os_plugkit::linked_clap_entry!(LemonTrio);
+plugkit::linked_clap_entry!(LemonTrio);
 
 #[cfg(test)]
 mod tests {

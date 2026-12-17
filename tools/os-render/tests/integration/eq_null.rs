@@ -12,8 +12,8 @@
 
 use std::path::{Path, PathBuf};
 
-use os_engine::effects::eq::{Mode, Options};
-use os_engine::{Engine, PlayMode, SampleLibrary};
+use engine::effects::eq::{Mode, Options};
+use engine::{Engine, PlayMode, SampleLibrary};
 
 const EQ: &str = "Fruity Parametric EQ 2";
 
@@ -54,7 +54,7 @@ fn parametric_eq_matches_fl_exports() {
     for path in &projects {
         let name = path.file_stem().unwrap().to_string_lossy();
         let bytes = std::fs::read(path).unwrap();
-        let Some(mut project) = os_flp::FlpFile::parse(&bytes).ok().and_then(|f| os_flp::project::load(&f).ok()) else {
+        let Some(mut project) = flp::FlpFile::parse(&bytes).ok().and_then(|f| flp::project::load(&f).ok()) else {
             eprintln!("{name}: not read");
             continue;
         };
@@ -73,7 +73,7 @@ fn parametric_eq_matches_fl_exports() {
                 ch.sample_path = Some(found.to_string_lossy().into_owned());
             }
         }
-        let fl = os_engine::sample::load(&path.with_extension("wav")).unwrap();
+        let fl = engine::sample::load(&path.with_extension("wav")).unwrap();
         let in_16_bit = fl.left.iter().chain(&fl.right).all(|&v| (f64::from(v) / STEP_16).fract() == 0.0);
         let limit = if in_16_bit { 20.0 * STEP_16.log10() + 1e-9 } else { LIMIT_DB };
         let mut library = SampleLibrary::new(SampleLibrary::default_factory_dir());

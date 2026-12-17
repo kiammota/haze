@@ -9,8 +9,8 @@
 
 use std::f64::consts::PI;
 
-use os_dsp::mixer::TrackEq;
-use os_engine::effects::reverb::{lowpass, Geometry};
+use dsp::mixer::TrackEq;
+use engine::effects::reverb::{lowpass, Geometry};
 
 use crate::num::{curve, round, s, trunc, TINY};
 use crate::state::State;

@@ -4,7 +4,7 @@
 
 //! A small effect's editor: a child of the host's window (Win32, X11 on Linux, an NSView on macOS) that paints `view`
 //! with the os-ui canvas, and the editor logic (platform independent): knob drags with the cursor held in place, the
-//! selectors, wheel and reset gestures, the parameter menus. Edits show and sound at once (`os_plugkit::vals`). Lemon
+//! selectors, wheel and reset gestures, the parameter menus. Edits show and sound at once (`plugkit::vals`). Lemon
 //! Delay's editor, with the effect's description (`Spec`) for its controls.
 //!
 // spec: plugins/lemon-small-effects.md (§2 the frame, §4 interaction), the plugin pages
@@ -16,9 +16,9 @@ use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 use std::sync::Arc;
 
 use nih_plug::prelude::*;
-use os_plugkit::vals::Vals;
-use os_plugkit::MenuDef;
-use os_ui::kit::menu::{MenuItem, MenuStyle};
+use plugkit::vals::Vals;
+use plugkit::MenuDef;
+use ui::kit::menu::{MenuItem, MenuStyle};
 
 use crate::params::{self, FxParams};
 use crate::view::{self, Target, ViewState};
@@ -35,7 +35,7 @@ pub struct FxEditor {
     hwnd: Arc<AtomicIsize>,
     /// Linux and macOS: the open editor's thread waker, for the same.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    slot: os_plugkit::gui::Slot,
+    slot: plugkit::gui::Slot,
 }
 
 impl FxEditor {
@@ -55,7 +55,7 @@ impl FxEditor {
         #[cfg(windows)]
         win32::post_changed(self.hwnd.load(Ordering::Acquire));
         #[cfg(any(target_os = "linux", target_os = "macos"))]
-        os_plugkit::gui::notify(&self.slot);
+        plugkit::gui::notify(&self.slot);
     }
 }
 
@@ -74,7 +74,7 @@ impl Editor for FxEditor {
             // macOS hosts set no scale (sizes are points): the editor paints at its window's backing scale.
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
-                let scale = os_plugkit::gui::backing_scale(view as usize);
+                let scale = plugkit::gui::backing_scale(view as usize);
                 Box::new(gui::open(view as usize, scale, self.spec, self.params.clone(), self.shared.clone(), context, &self.slot))
             }
             // Elsewhere no editor opens yet.
@@ -220,7 +220,7 @@ impl Logic {
         self.drag.is_some()
     }
 
-    fn hit(&self, x: f32, y: f32) -> Option<(Target, os_ui::Rect)> {
+    fn hit(&self, x: f32, y: f32) -> Option<(Target, ui::Rect)> {
         self.hits.iter().rev().find(|h| h.r.contains(x, y)).map(|h| (h.t.clone(), h.r))
     }
 
@@ -437,7 +437,7 @@ impl Logic {
     }
 
     /// Paints the editor; `hint` is drawn when the host does not show it.
-    pub fn paint(&mut self, c: &mut os_ui::Canvas, palette: &os_theme::Palette) {
+    pub fn paint(&mut self, c: &mut ui::Canvas, palette: &theme::Palette) {
         let hint = if self.hosted { String::new() } else { self.hint.clone() };
         if self.spec.controls.iter().any(|c| matches!(c, crate::Control::Text { .. })) {
             self.view.raw = self.params.raw_copy();
@@ -461,9 +461,9 @@ mod win32 {
     use std::sync::Arc;
 
     use nih_plug::prelude::GuiContext;
-    use os_plugkit::win::{self as pw, CursorLock};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use plugkit::win::{self as pw, CursorLock};
+    use theme::Palette;
+    use ui::Canvas;
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -542,7 +542,7 @@ mod win32 {
                 scale,
                 size,
                 logic: Logic::new(spec, params, shared.clone(), Some(ctx)),
-                palette: os_plugkit::palette(),
+                palette: plugkit::palette(),
                 last_hint: String::new(),
                 lock: CursorLock::default(),
                 tracking: false,
@@ -594,7 +594,7 @@ mod win32 {
                 return DefWindowProcW(hwnd, msg, wp, lp);
             }
             let Some(w) = state(hwnd) else { return DefWindowProcW(hwnd, msg, wp, lp) };
-            if msg == os_hostlink::message() {
+            if msg == hostlink::message() {
                 return w.host_link(wp, lp);
             }
             match msg {
@@ -706,11 +706,11 @@ mod win32 {
             if self.logic.hint != self.last_hint {
                 self.last_hint = self.logic.hint.clone();
                 if self.logic.hosted {
-                    os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Changed, 0);
+                    hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Changed, 0);
                 }
             }
             if self.logic.take_edit() && self.logic.hosted {
-                os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Edited, 0);
+                hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Edited, 0);
             }
         }
 
@@ -738,7 +738,7 @@ mod win32 {
                         repaint = true;
                     }
                     Act::Automate(i) => {
-                        os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Automate, i as isize);
+                        hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Automate, i as isize);
                     }
                 }
             }
@@ -749,22 +749,22 @@ mod win32 {
 
         /// Answers the host (spec `plugins/host-link.md`): one page, the hint line. Unknown commands return 0.
         unsafe fn host_link(&mut self, wp: WPARAM, lp: LPARAM) -> LRESULT {
-            use os_hostlink::{Cmd, PageIcon};
+            use hostlink::{Cmd, PageIcon};
             let Some(cmd) = Cmd::from_usize(wp) else { return 0 };
             match cmd {
                 Cmd::Hello => {
                     self.logic.hosted = true;
                     self.invalidate();
-                    os_hostlink::VERSION as LRESULT
+                    hostlink::VERSION as LRESULT
                 }
                 Cmd::PageCount => 1,
                 Cmd::PageIcon => PageIcon::Plugin as LRESULT,
                 Cmd::GetPage | Cmd::SetPage => 0,
-                Cmd::Metrics => os_hostlink::pack_size(self.logic.spec.size.0, self.logic.spec.size.1),
+                Cmd::Metrics => hostlink::pack_size(self.logic.spec.size.0, self.logic.spec.size.1),
                 Cmd::Hint => {
                     if lp != 0 {
                         // SAFETY: the host passes a `HintBuf` of its own process (spec: host-link.md).
-                        unsafe { &mut *(lp as *mut os_hostlink::HintBuf) }.set(&self.logic.hint);
+                        unsafe { &mut *(lp as *mut hostlink::HintBuf) }.set(&self.logic.hint);
                     }
                     1
                 }
@@ -789,10 +789,10 @@ mod gui {
     use std::sync::Arc;
 
     use nih_plug::prelude::GuiContext;
-    use os_hostlink::{Cmd, PageIcon, Peer};
-    use os_plugkit::gui::{self as px, Button, Input, Window};
-    use os_theme::Palette;
-    use os_ui::Canvas;
+    use hostlink::{Cmd, PageIcon, Peer};
+    use plugkit::gui::{self as px, Button, Input, Window};
+    use theme::Palette;
+    use ui::Canvas;
 
     use super::{Act, Btn, Logic, Mods};
     use crate::params::FxParams;
@@ -849,7 +849,7 @@ mod gui {
         let thread = px::spawn(parent, size, slot, move |win| {
             let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
             let logic = Logic::new(spec, params, shared, Some(ctx));
-            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: os_plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
+            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
             ed.run();
         });
         if thread.is_none() {
@@ -988,8 +988,8 @@ mod tests {
     }
 
     fn paint(l: &mut Logic) {
-        let mut c = os_ui::Canvas::new(l.spec.size.0, l.spec.size.1, 1.0).unwrap();
-        l.paint(&mut c, &os_plugkit::palette());
+        let mut c = ui::Canvas::new(l.spec.size.0, l.spec.size.1, 1.0).unwrap();
+        l.paint(&mut c, &plugkit::palette());
     }
 
     fn centre(l: &Logic, t: &Target) -> (f32, f32) {
@@ -1014,8 +1014,8 @@ mod tests {
             }
             // Controls sit inside a card (a tile is its own); the display too. Cards, the hint well and the wordmark
             // stay apart.
-            let cards: Vec<os_ui::Rect> = spec.cards.iter().map(|k| os_ui::Rect::span(k.x0, k.x1, k.y0, k.y1)).collect();
-            let within = |r: os_ui::Rect, k: &os_ui::Rect| r.x >= k.x && r.right() <= k.right() && r.y >= k.y && r.bottom() <= k.bottom();
+            let cards: Vec<ui::Rect> = spec.cards.iter().map(|k| ui::Rect::span(k.x0, k.x1, k.y0, k.y1)).collect();
+            let within = |r: ui::Rect, k: &ui::Rect| r.x >= k.x && r.right() <= k.right() && r.y >= k.y && r.bottom() <= k.bottom();
             for c in spec.controls {
                 if matches!(c, Control::Tile { .. }) {
                     continue;
@@ -1032,7 +1032,7 @@ mod tests {
             boxes.extend(spec.hint);
             for (i, a) in boxes.iter().enumerate() {
                 assert!(a.x >= 0.0 && a.y >= 0.0 && a.right() <= w && a.bottom() <= h, "{} {a:?}", spec.name);
-                let apart = |b: &os_ui::Rect| a.right() <= b.x || b.right() <= a.x || a.bottom() <= b.y || b.bottom() <= a.y;
+                let apart = |b: &ui::Rect| a.right() <= b.x || b.right() <= a.x || a.bottom() <= b.y || b.bottom() <= a.y;
                 assert!(boxes[i + 1..].iter().all(apart), "{}: {a:?} overlaps", spec.name);
                 assert!(Some(*a) == spec.hint || apart(&logo), "{}: {a:?} under the wordmark", spec.name);
             }
@@ -1081,16 +1081,16 @@ mod tests {
         let mut l = logic(stereo_enhancer::SPEC);
         let (x, y) = centre(&l, &Target::Choice("invert".into(), 2));
         l.down(x, y, Btn::Left, Mods::default(), false);
-        assert_eq!(l.params.v(os_engine::effects::stereo_enhancer::INVERT), 2);
+        assert_eq!(l.params.v(engine::effects::stereo_enhancer::INVERT), 2);
         assert_eq!(l.hint, "Inversion: Right");
         let (x, y) = centre(&l, &Target::Choice("placement".into(), 0));
         l.down(x, y, Btn::Left, Mods::default(), false);
-        assert_eq!(l.params.v(os_engine::effects::stereo_enhancer::PLACEMENT), 0);
+        assert_eq!(l.params.v(engine::effects::stereo_enhancer::PLACEMENT), 0);
         assert_eq!(l.hint, "Phase offset placement: Pre");
         let mut l = logic(fast_distortion::SPEC);
         let (x, y) = centre(&l, &Target::Choice("type".into(), 1));
         l.down(x, y, Btn::Left, Mods::default(), false);
-        assert_eq!(l.params.v(os_engine::effects::fast_dist::TYPE), 1);
+        assert_eq!(l.params.v(engine::effects::fast_dist::TYPE), 1);
         assert_eq!(l.hint, "Type: B");
         let mut l = logic(stereo_shaper::SPEC);
         let (x, y) = centre(&l, &Target::Choice("position".into(), -1));
@@ -1132,7 +1132,7 @@ mod tests {
             l.delta(0.0, -1.0, Mods::default());
         }
         l.up(Btn::Left);
-        assert_eq!(l.params.v(os_engine::effects::chorus::WAVE[0]), 1024);
+        assert_eq!(l.params.v(engine::effects::chorus::WAVE[0]), 1024);
         assert_eq!(l.hint, "LFO 1 wave: Sharp sines");
     }
 
@@ -1175,7 +1175,7 @@ mod tests {
         l.typed("formula", "a*0.5+SongTime/48");
         assert_eq!(l.value_text("formula"), "a*0.5+SongTime/48");
         assert_eq!(l.hint, "Formula: Compiled ok");
-        let s = os_engine::effects::formula_ctrl::Settings::from_state(&l.params.raw_copy()).unwrap();
+        let s = engine::effects::formula_ctrl::Settings::from_state(&l.params.raw_copy()).unwrap();
         assert_eq!(s.formula, "a*0.5+SongTime/48");
         assert!(l.wheel(x, y, 1.0, Mods::default()).is_empty());
         l.down(x, y, Btn::Middle, Mods::default(), false);
@@ -1189,8 +1189,8 @@ mod tests {
     /// The editor painted at `scale`: its pixels (`0xRRGGBB`) and their row length.
     fn pixels(l: &mut Logic, scale: f32) -> (Vec<u32>, usize) {
         let (w, h) = ((l.spec.size.0 as f32 * scale) as u32, (l.spec.size.1 as f32 * scale) as u32);
-        let mut c = os_ui::Canvas::new(w, h, scale).unwrap();
-        l.paint(&mut c, &os_plugkit::palette());
+        let mut c = ui::Canvas::new(w, h, scale).unwrap();
+        l.paint(&mut c, &plugkit::palette());
         let mut px = vec![0u32; (w * h) as usize];
         c.copy_to_xrgb(&mut px);
         (px.iter().map(|p| p & 0xff_ffff).collect(), w as usize)
@@ -1229,9 +1229,9 @@ mod tests {
             };
             let (px, _) = pixels(&mut l, 1.0);
             let mut drawn = |values: &[i32]| {
-                let mut c = os_ui::Canvas::new(spec.size.0, spec.size.1, 1.0).unwrap();
-                l.paint(&mut c, &os_plugkit::palette());
-                os_ui::kit::lemon::plug_well(&mut c, d.r, 6.0);
+                let mut c = ui::Canvas::new(spec.size.0, spec.size.1, 1.0).unwrap();
+                l.paint(&mut c, &plugkit::palette());
+                ui::kit::lemon::plug_well(&mut c, d.r, 6.0);
                 (d.draw)(&mut c, d.r, values);
                 let mut px = vec![0u32; (spec.size.0 * spec.size.1) as usize];
                 c.copy_to_xrgb(&mut px);
@@ -1319,8 +1319,8 @@ mod tests {
     /// hint, in its 86 px).
     #[test]
     fn texts_too_wide_for_their_wells_end_in_an_ellipsis() {
-        let mut c = os_ui::Canvas::new(100, 40, 1.0).unwrap();
-        let f = os_ui::Font::new(11);
+        let mut c = ui::Canvas::new(100, 40, 1.0).unwrap();
+        let f = ui::Font::new(11);
         let s = "Balance: 100.0% right";
         let whole = c.text_width(f, s);
         assert_eq!(view::fitted(&mut c, f, s, whole), s);
@@ -1339,8 +1339,8 @@ mod tests {
         let Some(dir) = std::env::var_os("SMALLFX_PNG") else { return };
         let save = |l: &mut Logic, name: &str, scale: f32| {
             let (w, h) = ((l.spec.size.0 as f32 * scale) as u32, (l.spec.size.1 as f32 * scale) as u32);
-            let mut c = os_ui::Canvas::new(w, h, scale).unwrap();
-            l.paint(&mut c, &os_plugkit::palette());
+            let mut c = ui::Canvas::new(w, h, scale).unwrap();
+            l.paint(&mut c, &plugkit::palette());
             let mut px = vec![0u32; (w * h) as usize];
             c.copy_to_xrgb(&mut px);
             let mut pm = tiny_skia::Pixmap::new(w, h).unwrap();

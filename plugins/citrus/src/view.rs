@@ -10,10 +10,10 @@
 //!
 // spec: plugins/sytrus-editor.md (§1 .. §7), plugins/citrus.md §6, ui/lemon-design.md §11.1
 
-use os_theme::design::lemon as brand;
-use os_ui::kit::lemon::{self, plug};
-use os_ui::kit::{eq as keq, State as Look};
-use os_ui::{Canvas, Color, Font, Rect};
+use theme::design::lemon as brand;
+use ui::kit::lemon::{self, plug};
+use ui::kit::{eq as keq, State as Look};
+use ui::{Canvas, Color, Font, Rect};
 
 use crate::ctl::{self, Field};
 use crate::edit;

@@ -15,7 +15,7 @@ use std::f64::consts::{PI, SQRT_2};
 use std::sync::Arc;
 
 use lemon_sampler::dsp::{Block, Engine as Voices};
-use os_engine::sample::Sample;
+use engine::sample::Sample;
 
 use crate::state::{Pad, State, SW_MUTE, SW_SOLO, SW_TAKE_TURNS};
 
@@ -26,7 +26,7 @@ const ROOM: usize = 8;
 
 /// A pad's or layer's volume value on the shared volume curve: value × 1.28 / 127 (measured, spec fpc.md §2).
 fn volume_law(v: i32) -> f64 {
-    os_engine::laws::volume_curve(f64::from(v.clamp(0, 1024)) * 1.28 / 127.0)
+    engine::laws::volume_curve(f64::from(v.clamp(0, 1024)) * 1.28 / 127.0)
 }
 
 /// A pad volume as a gain, unity at a new pad's 99. The original's product of pad and layer gains was measured

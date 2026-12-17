@@ -17,11 +17,11 @@
 use std::f64::consts::PI;
 use std::sync::Arc;
 
-use os_dsp::articulator::{Record, Shared, Timing, Voice as Articulators};
-use os_dsp::resample::{self, Quality};
-use os_dsp::stretch::Stream;
-use os_engine::instrument::VOICE_GAIN_FRAMES;
-use os_engine::{laws, Sample};
+use dsp::articulator::{Record, Shared, Timing, Voice as Articulators};
+use dsp::resample::{self, Quality};
+use dsp::stretch::Stream;
+use engine::instrument::VOICE_GAIN_FRAMES;
+use engine::{laws, Sample};
 
 use crate::stream::{Feed, Played};
 
@@ -33,7 +33,7 @@ pub fn reversed(s: &Sample) -> Sample {
 
 pub fn stretch(s: &Sample, ratio: f64, shift: f64) -> Sample {
     let frames = (s.frames() as f64 * ratio).round().max(1.0) as usize;
-    let (left, right) = os_dsp::stretch::whole(&s.left, &s.right, s.rate, frames, shift);
+    let (left, right) = dsp::stretch::whole(&s.left, &s.right, s.rate, frames, shift);
     Sample { rate: s.rate, left, right }
 }
 

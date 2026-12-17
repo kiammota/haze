@@ -9,7 +9,7 @@
 // spec: plugins/lemon-peak-controller.md §1, plugins/lemon-formula-controller.md §1
 
 use nih_plug::prelude::*;
-use os_engine::clock::Clock;
+use engine::clock::Clock;
 
 /// The tick the controllers work on: 1/96 beat.
 pub const TICKS_PER_BEAT: f64 = 96.0;
@@ -40,7 +40,7 @@ pub fn send_outputs<P: Plugin>(ctx: &mut impl ProcessContext<P>, sent: &mut [Opt
     }
 }
 
-/// The song's ticks as the engine's clock cuts them (`os_engine::clock::Clock`, 96 per beat), followed block by
+/// The song's ticks as the engine's clock cuts them (`engine::clock::Clock`, 96 per beat), followed block by
 /// block: where each tick ends in a block. It keeps its own count of frames and goes to the host's position only when
 /// that is somewhere else (playback starting, a jump, a loop).
 #[derive(Debug, Clone)]
@@ -129,7 +129,7 @@ mod tests {
         assert_eq!(ends(&mut t, 512), vec![211, 423]);
         assert_eq!(ends(&mut t, 512), vec![123, 335]);
         // A jump: to tick 10 and 100 frames into it.
-        let spt = os_engine::clock::samples_per_tick(44100, PPQ, 130.0);
+        let spt = engine::clock::samples_per_tick(44100, PPQ, 130.0);
         t.sync(10.0 + 100.0 / spt, false);
         assert_eq!(t.tick(), 10);
         let end10 = Clock::frame_of_tick(44100, PPQ, 130.0, 11) - Clock::frame_of_tick(44100, PPQ, 130.0, 10) - 100 - 1;

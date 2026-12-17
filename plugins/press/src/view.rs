@@ -9,12 +9,12 @@
 //!
 // spec: plugins/lemon-press.md §2, ui/lemon-design.md §11.1
 
-use os_engine::effects::maximus::state::*;
-use os_engine::effects::maximus::{crossover_hz, map};
-use os_theme::design::lemon as brand;
-use os_ui::kit::lemon::{self, plug};
-use os_ui::kit::State as Look;
-use os_ui::{Canvas, Color, Font, Rect};
+use engine::effects::maximus::state::*;
+use engine::effects::maximus::{crossover_hz, map};
+use theme::design::lemon as brand;
+use ui::kit::lemon::{self, plug};
+use ui::kit::State as Look;
+use ui::{Canvas, Color, Font, Rect};
 
 use crate::ctl;
 use crate::edit;

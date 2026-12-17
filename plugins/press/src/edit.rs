@@ -8,7 +8,7 @@
 //!
 // spec: plugins/lemon-press.md §4, plugins/maximus.md ("The state", "The curve table")
 
-use os_engine::effects::maximus::state::{Map, MapPoint};
+use engine::effects::maximus::state::{Map, MapPoint};
 
 /// The extra bytes a new point gets: those of the factory map's points.
 const NEW_REST: [u8; 3] = [0, 0, 2];

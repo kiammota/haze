@@ -9,7 +9,7 @@
 //!
 // spec: plugins/lemon-peak-controller.md, plugins/fruity-peak-controller.md
 
-use os_engine::effects::peak_ctrl::{self as dsp, Settings};
+use engine::effects::peak_ctrl::{self as dsp, Settings};
 
 use crate::params::{byte, leading_number, nearest, nearest_rising};
 use crate::{Card, Control, Mark, Setting, Sound, Spec};
@@ -113,7 +113,7 @@ pub const SPEC: &Spec = &Spec {
     controls: &CONTROLS,
     display: None,
     mark: Mark { x: WIDTH - GAP, y: HINT_Y + HINT_H / 2.0, anchor: 1.0, stacked: false },
-    hint: Some(os_ui::Rect::new(GAP, HINT_Y, WIDTH - 2.0 * GAP, HINT_H)),
+    hint: Some(ui::Rect::new(GAP, HINT_Y, WIDTH - 2.0 * GAP, HINT_H)),
     labels: &[],
     text,
     parse,

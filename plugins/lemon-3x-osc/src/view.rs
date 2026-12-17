@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Trio editor: painting and hit regions (platform independent), built from the `os_ui::kit` widgets and
+//! Lemon Trio editor: painting and hit regions (platform independent), built from the `ui::kit` widgets and
 //! Haze's own drawings (no artwork of the original).
 //!
 //! Coordinates are FL window pixels from the spec tables; the editor is the window minus its 24 px title bar, so
@@ -14,12 +14,12 @@
 use std::f32::consts::{PI, TAU};
 use std::sync::Arc;
 
-use os_theme::design::lemon as brand;
-use os_theme::Palette;
-use os_ui::kit::lemon::{self, plug};
-use os_ui::kit::{inst, State};
-use os_ui::tabler as tb;
-use os_ui::{Canvas, Color, Font, Rect};
+use theme::design::lemon as brand;
+use theme::Palette;
+use ui::kit::lemon::{self, plug};
+use ui::kit::{inst, State};
+use ui::tabler as tb;
+use ui::{Canvas, Color, Font, Rect};
 
 use crate::dsp;
 use crate::params::{AM_BYTE, LFO_SHAPES};
@@ -96,15 +96,15 @@ pub trait Model {
     fn text(&self, id: &str) -> String;
 }
 
-impl Model for os_plugkit::vals::Vals {
+impl Model for plugkit::vals::Vals {
     fn norm(&self, id: &str) -> f32 {
-        os_plugkit::vals::Vals::norm(self, id)
+        plugkit::vals::Vals::norm(self, id)
     }
     fn plain(&self, id: &str) -> f32 {
-        os_plugkit::vals::Vals::plain(self, id)
+        plugkit::vals::Vals::plain(self, id)
     }
     fn text(&self, id: &str) -> String {
-        os_plugkit::vals::Vals::text(self, id)
+        plugkit::vals::Vals::text(self, id)
     }
 }
 
@@ -261,7 +261,7 @@ fn icon(c: &mut Canvas, t: &tb::TablerIcon, cx: f32, cy: f32, size: f32, col: Co
     c.icon(t, Rect::new(cx - size / 2.0, cy - size / 2.0, size, size), col);
 }
 
-/// The page icons (the host draws the same for `os_hostlink::PageIcon` plugin, envelope, sample).
+/// The page icons (the host draws the same for `hostlink::PageIcon` plugin, envelope, sample).
 pub fn page_icon(c: &mut Canvas, page: u8, cx: f32, cy: f32, col: Color) {
     match page {
         0 => icon(c, &tb::PLUG, cx, cy, 26.0, col),
@@ -594,7 +594,7 @@ fn envelope_page(ui: &mut Ui) {
             h.r.w += lw + 4.0;
         }
         // Lemon Sampler's ▸ presets arrow (spec §3): nothing to offer here, so drawn inert.
-        let mut g = os_ui::Glyph::new();
+        let mut g = ui::Glyph::new();
         let (ax, ay) = (284.0, y(126.0));
         g.polygon(&[(ax - 2.5, ay - 4.5), (ax + 3.0, ay), (ax - 2.5, ay + 4.5)]);
         ui.c.glyph(plug::OFF, &g);
@@ -728,11 +728,11 @@ fn env_graph(ui: &mut Ui, g: Rect, p: &str, col: Color) {
         let steps = ((b - a) / 2.0).ceil().max(1.0) as usize;
         for i in 1..=steps {
             let u = i as f64 / steps as f64;
-            let sh = os_engine::envelope::shape(u, kk) as f32;
+            let sh = engine::envelope::shape(u, kk) as f32;
             pts.push((a + (b - a) * u as f32, lvl(l0 + (l1 - l0) * sh)));
         }
     };
-    let tk = os_engine::envelope::tension_k;
+    let tk = engine::envelope::tension_k;
     let su = eg.sus;
     let mut pts = vec![(x0, lvl(0.0)), (xd, lvl(0.0))];
     curve(xd, xa, 0.0, 1.0, tk(tension("att_t")), &mut pts);

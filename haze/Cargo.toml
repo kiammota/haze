@@ -1,0 +1,115 @@
+[package]
+name = "haze"
+description = "Haze: the program (its windows, around the interface and the session)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "haze"
+path = "src/main.rs"
+
+[features]
+default = [
+    "vst3", "vst2", "export-flac", "export-mp3", "export-ogg", "midi-io", "device", "fl-native", "rpc", "plugin-windows",
+    "stock-soft-clipper", "stock-fast-distortion", "stock-balance", "stock-stereo-enhancer",
+    "stock-transient-processor", "stock-chorus", "stock-stereo-shaper", "stock-filter", "stock-flanger",
+    "stock-phaser", "stock-peak-controller", "stock-formula-controller", "stock-vocoder", "stock-limiter",
+    "stock-reverb", "stock-delay", "stock-pulp-filter", "stock-press", "stock-parametric-eq-2", "stock-drop",
+    "stock-trio", "stock-citrus", "stock-smith", "stock-slicer", "stock-drum-sampler", "stock-soundfont",
+]
+# Hosting VST 3 and VST 2 plugins (the session's features).
+vst3 = ["app/vst3"]
+vst2 = ["app/vst2"]
+# The export encoders (the session's features).
+export-flac = ["app/export-flac"]
+export-mp3 = ["app/export-mp3"]
+export-ogg = ["app/export-ogg"]
+# The system's MIDI ports.
+midi-io = ["app/midi-io"]
+# The system's audio devices.
+device = ["app/device"]
+# FL Studio's native plugins (and the child process that tries one before its first load).
+fl-native = ["app/fl-native", "dep:native"]
+# Listening for control-plane clients.
+rpc = ["app/rpc"]
+# Plugin editors in Haze's own frame windows.
+plugin-windows = ["app/plugin-windows"]
+# Stock plugins (on by default: every build offers them; leaving one out is for forks). Off: it is not listed, and
+# a project's slot holding it opens as a missing plugin.
+stock-soft-clipper = ["app/stock-soft-clipper"]
+stock-fast-distortion = ["app/stock-fast-distortion"]
+stock-balance = ["app/stock-balance"]
+stock-stereo-enhancer = ["app/stock-stereo-enhancer"]
+stock-transient-processor = ["app/stock-transient-processor"]
+stock-chorus = ["app/stock-chorus"]
+stock-stereo-shaper = ["app/stock-stereo-shaper"]
+stock-filter = ["app/stock-filter"]
+stock-flanger = ["app/stock-flanger"]
+stock-phaser = ["app/stock-phaser"]
+stock-peak-controller = ["app/stock-peak-controller"]
+stock-formula-controller = ["app/stock-formula-controller"]
+stock-vocoder = ["app/stock-vocoder"]
+stock-limiter = ["app/stock-limiter"]
+stock-reverb = ["app/stock-reverb"]
+stock-delay = ["app/stock-delay"]
+stock-pulp-filter = ["app/stock-pulp-filter"]
+stock-press = ["app/stock-press"]
+stock-parametric-eq-2 = ["app/stock-parametric-eq-2"]
+stock-drop = ["app/stock-drop"]
+stock-trio = ["app/stock-trio"]
+stock-citrus = ["app/stock-citrus"]
+stock-smith = ["app/stock-smith"]
+stock-slicer = ["app/stock-slicer"]
+stock-drum-sampler = ["app/stock-drum-sampler"]
+stock-soundfont = ["app/stock-soundfont"]
+
+[dependencies]
+app = { path = "../ui/app", default-features = false }
+session = { path = "../project/session", default-features = false }
+model.workspace = true
+engine.workspace = true
+host.workspace = true
+hostlink.workspace = true
+native = { path = "../audioplugins/native", optional = true }
+clap = { path = "../audioplugins/clap" }
+paths.workspace = true
+ui = { path = "../ui/kit" }
+theme = { path = "../ui/theme" }
+winit = { version = "0.30", default-features = false, features = ["rwh_06", "wayland", "wayland-dlopen", "x11"] }
+softbuffer = "0.4"
+tiny-skia = "0.11"
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+# The tests (the splash, the frame timing, the window tests) set checks and choices: per-thread settings keep them off
+# the user's settings file.
+[dev-dependencies]
+app = { path = "../ui/app", default-features = false, features = ["test-util"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_LibraryLoader", "Win32_Storage_Xps", "Win32_System_Threading", "Win32_System_Memory", "Win32_System_ProcessStatus", "Win32_System_Diagnostics_ToolHelp", "Win32_System_DataExchange", "Win32_UI_Shell", "Win32_System_Com", "Win32_System_Diagnostics_Debug", "Win32_System_Console", "Win32_UI_HiDpi", "Win32_System_Registry", "Win32_System_SystemInformation"] }
+
+# The Windows window tests (`frames/win_tests.rs`) open the stock plugins' editors themselves.
+[target.'cfg(windows)'.dev-dependencies]
+lemon-sampler = { path = "../plugins/lemon-sampler", default-features = false, features = ["linked"] }
+lemon-parametric-eq-2 = { path = "../plugins/lemon-parametric-eq-2", default-features = false, features = ["linked"] }
+lemon-3x-osc = { path = "../plugins/lemon-3x-osc", default-features = false, features = ["linked"] }
+citrus = { path = "../plugins/citrus", default-features = false, features = ["linked"] }
+smith = { path = "../plugins/smith", default-features = false, features = ["linked"] }
+vst3.workspace = true
+flp.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = { version = "0.13", features = ["randr", "resource_manager", "shape"] }
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSGeometry", "NSObjCRuntime", "NSString", "NSURL", "objc2-core-foundation"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "objc2-quartz-core", "NSApplication", "NSColor", "NSCursor", "NSEvent", "NSCell", "NSGraphics", "NSMenu", "NSMenuItem", "NSPanel", "NSPasteboard", "NSResponder", "NSScreen", "NSTrackingArea", "NSView", "NSWindow"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes", "CFDate", "CFRunLoop"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "objc2", "CGColorSpace", "CGDataProvider", "CGImage", "CGPath"] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "objc2-core-graphics", "CALayer", "CAShapeLayer", "CATransaction"] }

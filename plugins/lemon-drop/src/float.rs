@@ -18,9 +18,9 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
-use os_plugkit::win as pw;
-use os_theme::Palette;
-use os_ui::{Canvas, Rect};
+use plugkit::win as pw;
+use theme::Palette;
+use ui::{Canvas, Rect};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
     AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC,
@@ -173,7 +173,7 @@ unsafe fn open(params: Arc<DropParams>, shared: Arc<Shared>, scale: f32, editor:
             drag: None,
             tracking: false,
             last: Instant::now(),
-            palette: os_plugkit::palette(),
+            palette: plugkit::palette(),
             buffers: SeeThrough::default(),
         });
         if f.dc.is_null() || !f.set_size(size) {
