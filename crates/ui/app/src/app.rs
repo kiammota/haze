@@ -26511,7 +26511,7 @@ mod tests {
             (0..83).map(|dy| px(c, x, y + dy)).collect::<Vec<_>>()
         };
         // The Recording panel can move with the selected toolbar preset; sample the same home-coordinate buttons.
-        let (metro_x, metro_y) = band_point(&app.state, 580.0, 20.0);
+        let (metro_x, metro_y) = band_point(&app.state, 582.0, 20.0);
         let (adjacent_x, adjacent_y) = band_point(&app.state, 611.0, 20.0);
         // Separators off: the lines go, row 1 moves down a pixel, row 2 up one.
         let (r1, r2) = (column(&app.state, &c, 595.0), column(&app.state, &c, 990.0));
@@ -26519,7 +26519,7 @@ mod tests {
         // fractional toolbar scaling and rasterization at the edge cannot make the pixel sample miss it.
         let separator_area = |c: &Canvas, x: u32, y: u32| {
             (0..5)
-                .flat_map(|dx| (0..40).map(|dy| px(c, x + dx, y + dy)))
+                .flat_map(|dx| (0..40).map(move |dy| px(c, x + dx, y + dy)))
                 .collect::<Vec<_>>()
         };
         let (line_x, line_y) = band_point(&app.state, 379.0, 2.0);
