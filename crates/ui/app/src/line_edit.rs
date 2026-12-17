@@ -9,7 +9,7 @@ use std::cell::{Cell, RefCell};
 use ui::{Color, Font, Rect};
 
 use crate::keys::{Key, NamedKey};
-use crate::views::Ui;
+use crate::app::Ui;
 
 /// Outcome of handling a key event inside a single-line text buffer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
