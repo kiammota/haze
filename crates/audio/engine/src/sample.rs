@@ -17,7 +17,7 @@ use symphonia::core::codecs::registry::CodecRegistry;
 use symphonia::core::errors::Error as SymError;
 use symphonia::core::formats::probe::{Hint, Probe};
 use symphonia::core::formats::{FormatOptions, TrackType};
-use symphonia::core::io::MediaSourceStream;
+use symphonia::core::io::{MediaSource, MediaSourceStream};
 use symphonia::core::meta::MetadataOptions;
 
 /// Decoded audio, always stereo (mono is duplicated, extra channels are dropped).
@@ -27,6 +27,17 @@ pub struct Sample {
     pub left: Vec<f32>,
     pub right: Vec<f32>,
 }
+
+/// Compact waveform data decoded without retaining the audio sample.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Peaks {
+    pub rate: u32,
+    pub frames: usize,
+    pub per: usize,
+    pub values: Vec<(f32, f32)>,
+}
+
+pub const WAVEFORM_PEAK_FRAMES: usize = 64;
 
 impl Sample {
     pub fn frames(&self) -> usize {
@@ -151,6 +162,231 @@ fn wavpack_audio_first(b: &[u8]) -> Option<&[u8]> {
         pos += size;
     }
     None
+}
+
+/// Reads a waveform summary with bounded memory, without keeping the decoded sample.
+pub fn peaks(path: &Path) -> Result<Peaks, SampleError> {
+    let decode_err = |message: String| SampleError::Decode { path: path.to_owned(), message };
+    let mut file = std::fs::File::open(path).map_err(|source| SampleError::Io { path: path.to_owned(), source })?;
+    let moov = mp4_moov(&mut file);
+    let start = wavpack_audio_start(&mut file).unwrap_or(0);
+    file.seek(SeekFrom::Start(start)).map_err(|source| SampleError::Io { path: path.to_owned(), source })?;
+    let mss = if start == 0 {
+        MediaSourceStream::new(Box::new(file), Default::default())
+    } else {
+        let len = file
+            .metadata()
+            .map_err(|source| SampleError::Io { path: path.to_owned(), source })?
+            .len()
+            .saturating_sub(start);
+        MediaSourceStream::new(Box::new(FileSection { file, start, len }), Default::default())
+    };
+    let mut hint = Hint::new();
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        hint.with_extension(ext);
+    }
+    let mut format = probe()
+        .probe(&hint, mss, FormatOptions::default(), MetadataOptions::default())
+        .map_err(|e| decode_err(e.to_string()))?;
+    let track = format.default_track(TrackType::Audio).ok_or_else(|| decode_err("no audio track".into()))?;
+    let track_id = track.id;
+    let params = track
+        .codec_params
+        .as_ref()
+        .and_then(|p| p.audio())
+        .ok_or_else(|| decode_err("no audio codec parameters".into()))?;
+    let mp3 = format.format_info().short_name == "mp3";
+    let wavpack = format.format_info().short_name == "wavpack";
+    let silence = if mp3 { mp3_info_frame_file(path).unwrap_or(0) } else { 0 };
+    let mut decoder = codecs()
+        .make_audio_decoder(params, &AudioDecoderOptions::default().gapless(!mp3))
+        .map_err(|e| decode_err(e.to_string()))?;
+
+    let mut rate = 0;
+    let (mut skip, mut limit) = (0usize, None);
+    let mut source_frames = 0usize;
+    let mut pending_silence = 0usize;
+    let mut builder = PeakBuilder::new(WAVEFORM_PEAK_FRAMES);
+    let mut buf = Vec::new();
+    'packets: loop {
+        let packet = match format.next_packet() {
+            Ok(Some(p)) => p,
+            Ok(None) => break,
+            Err(SymError::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
+            Err(e) => return Err(decode_err(e.to_string())),
+        };
+        if packet.track_id != track_id {
+            continue;
+        }
+        let audio = match decoder.decode(&packet) {
+            Ok(a) => a,
+            Err(SymError::DecodeError(_)) => {
+                if let Some(n) = wavpack.then(|| wavpack_quiet_frames(&packet.data)).flatten() {
+                    if rate == 0 {
+                        pending_silence = pending_silence.saturating_add(n);
+                    } else {
+                        for _ in 0..n {
+                            push_source_frame(&mut builder, &mut source_frames, skip, limit, 0.0);
+                        }
+                    }
+                }
+                continue;
+            }
+            Err(e) => return Err(decode_err(e.to_string())),
+        };
+        if rate == 0 {
+            rate = audio.spec().rate();
+            if rate == 0 {
+                return Err(decode_err("invalid sample rate".into()));
+            }
+            (skip, limit) = moov.as_deref().and_then(|m| mp4_trim(m, rate)).unwrap_or((0, None));
+            for _ in 0..silence.saturating_add(pending_silence) {
+                push_source_frame(&mut builder, &mut source_frames, skip, limit, 0.0);
+            }
+            pending_silence = 0;
+        }
+        let channels = audio.spec().channels().count().max(1);
+        buf.resize(audio.samples_interleaved(), 0.0);
+        audio.copy_to_slice_interleaved(&mut buf);
+        for frame in buf.chunks_exact(channels) {
+            if limit.is_some_and(|n| source_frames >= skip.saturating_add(n)) {
+                break 'packets;
+            }
+            let right = if channels > 1 { frame[1] } else { frame[0] };
+            push_source_frame(&mut builder, &mut source_frames, skip, limit, (frame[0] + right) * 0.5);
+        }
+    }
+    if rate == 0 {
+        return Err(decode_err("no audio decoded".into()));
+    }
+    let (frames, values) = builder.finish();
+    Ok(Peaks { rate, frames, per: WAVEFORM_PEAK_FRAMES, values })
+}
+
+struct PeakBuilder {
+    per: usize,
+    frames: usize,
+    in_peak: usize,
+    low: f32,
+    high: f32,
+    values: Vec<(f32, f32)>,
+}
+
+impl PeakBuilder {
+    fn new(per: usize) -> Self {
+        Self { per: per.max(1), frames: 0, in_peak: 0, low: f32::MAX, high: f32::MIN, values: Vec::new() }
+    }
+
+    fn push(&mut self, value: f32) {
+        self.frames = self.frames.saturating_add(1);
+        self.in_peak += 1;
+        self.low = self.low.min(value);
+        self.high = self.high.max(value);
+        if self.in_peak == self.per {
+            self.values.push((self.low, self.high));
+            self.in_peak = 0;
+            self.low = f32::MAX;
+            self.high = f32::MIN;
+        }
+    }
+
+    fn finish(mut self) -> (usize, Vec<(f32, f32)>) {
+        if self.in_peak > 0 {
+            self.values.push((self.low, self.high));
+        }
+        (self.frames, self.values)
+    }
+}
+
+fn push_source_frame(
+    builder: &mut PeakBuilder,
+    source_frames: &mut usize,
+    skip: usize,
+    limit: Option<usize>,
+    value: f32,
+) {
+    if *source_frames >= skip && limit.is_none_or(|n| *source_frames < skip.saturating_add(n)) {
+        builder.push(value);
+    }
+    *source_frames = source_frames.saturating_add(1);
+}
+
+fn mp3_info_frame_file(path: &Path) -> Option<usize> {
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut head = [0; 10];
+    let mut start = 0u64;
+    if file.read_exact(&mut head).is_ok() && &head[..3] == b"ID3" {
+        let size = head[6..10].iter().fold(0u64, |n, &x| n << 7 | u64::from(x & 0x7f));
+        start = 10 + size + if head[5] & 0x10 != 0 { 10 } else { 0 };
+    }
+    file.seek(SeekFrom::Start(start)).ok()?;
+    let mut frame = [0; 64];
+    let n = file.read(&mut frame).ok()?;
+    mp3_info_frame(&frame[..n])
+}
+
+fn wavpack_audio_start(file: &mut std::fs::File) -> Option<u64> {
+    file.seek(SeekFrom::Start(0)).ok()?;
+    let mut pos = 0u64;
+    let mut header = [0; 24];
+    loop {
+        file.read_exact(&mut header[..8]).ok()?;
+        if &header[..4] != b"wvpk" {
+            return None;
+        }
+        let size = u64::from(u32::from_le_bytes(header[4..8].try_into().ok()?)).checked_add(8)?;
+        file.read_exact(&mut header[8..]).ok()?;
+        if u32::from_le_bytes(header[20..24].try_into().ok()?) != 0 {
+            return (pos > 0).then_some(pos);
+        }
+        pos = pos.checked_add(size)?;
+        file.seek(SeekFrom::Start(pos)).ok()?;
+    }
+}
+
+struct FileSection {
+    file: std::fs::File,
+    start: u64,
+    len: u64,
+}
+
+impl std::io::Read for FileSection {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let position = self.file.stream_position()?.saturating_sub(self.start);
+        if position >= self.len {
+            return Ok(0);
+        }
+        let size = usize::try_from((self.len - position).min(buf.len() as u64)).unwrap_or(buf.len());
+        self.file.read(&mut buf[..size])
+    }
+}
+
+impl Seek for FileSection {
+    fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+        let current = self.file.stream_position()?.saturating_sub(self.start);
+        let target = match pos {
+            SeekFrom::Start(position) => i128::from(position),
+            SeekFrom::Current(offset) => i128::from(current) + i128::from(offset),
+            SeekFrom::End(offset) => i128::from(self.len) + i128::from(offset),
+        };
+        if target < 0 {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "seek before file section"));
+        }
+        let target = u64::try_from(target)
+            .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "seek past file section"))?;
+        self.file.seek(SeekFrom::Start(self.start.saturating_add(target)))?;
+        Ok(target)
+    }
+}
+
+impl MediaSource for FileSection {
+    fn is_seekable(&self) -> bool {
+        true
+    }
+
+    fn byte_len(&self) -> Option<u64> {
+        Some(self.len)
+    }
 }
 
 /// The length of the audio file at `path`: its frames and their rate. Read from the file's headers where they give it
@@ -982,6 +1218,30 @@ mod tests {
         let tail = &s.left[9000 + 2257..12000 + 2257];
         let rms = (tail.iter().map(|v| v * v).sum::<f32>() / tail.len() as f32).sqrt();
         assert!((rms - 0.25 / 2f32.sqrt()).abs() < 0.02, "sine rms {rms}");
+    }
+
+    #[test]
+    fn streamed_peaks_match_decoded_audio() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
+        for name in ["click_sine.mp3", "sine_aac.m4a", "sine_alac.m4a", "empty_first_block.wv", "quiet_tail.wv"] {
+            let path = root.join(name);
+            let sample = load(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let peaks = peaks(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let expected: Vec<_> = sample
+                .left
+                .chunks(WAVEFORM_PEAK_FRAMES)
+                .zip(sample.right.chunks(WAVEFORM_PEAK_FRAMES))
+                .map(|(left, right)| {
+                    left.iter().zip(right).fold((f32::MAX, f32::MIN), |(low, high), (&left, &right)| {
+                        let value = (left + right) * 0.5;
+                        (low.min(value), high.max(value))
+                    })
+                })
+                .collect();
+            assert_eq!(peaks.rate, sample.rate, "{name}");
+            assert_eq!(peaks.frames, sample.frames(), "{name}");
+            assert_eq!(peaks.values, expected, "{name}");
+        }
     }
 
     /// `tests/data/sine_*.m4a`: 0.1 s of a 441 Hz sine of 0.5 at 44.1 kHz, mono, in AAC-LC (64 kbit/s) and ALAC

@@ -47,6 +47,8 @@ pub const OBJECT_IDS: u8 = 204;
 /// `LMex` event: the playlist audio clips' own pitch, pan and reverse (Clip Properties), where an FLP's clip record
 /// has no measured place for them.
 pub const CLIP_PROPS: u8 = 205;
+/// `LMex` event: playlist track opacity, 0 (transparent) through 100 (solid).
+pub const TRACK_OPACITY: u8 = 206;
 
 /// Whether `file` is a `.lemon` file (its first chunk is `LMhd`).
 pub fn is_lemon(file: &FlpFile) -> bool {

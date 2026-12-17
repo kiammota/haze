@@ -1865,6 +1865,7 @@ fn load_pl_track(events: &[Event], t: &PlTrackLoc, enc: TextEnc) -> PlaylistTrac
         number: r.get(0..4).map_or(0, |b| u32::from_le_bytes(b.try_into().unwrap())),
         name: t.name.and_then(|i| events[i].data()).map(|d| decode_text(d, enc)),
         color: r.get(4..8).filter(|_| custom).map(|b| rgb_from_bgr(u32::from_le_bytes(b.try_into().unwrap()))),
+        opacity: 100,
         enabled: r.get(12).is_none_or(|&b| b != 0),
         grouped: r.get(46).is_some_and(|&b| b != 0),
         collapsed: r.get(61).is_some_and(|&b| b == 0),

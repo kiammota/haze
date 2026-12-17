@@ -23536,6 +23536,27 @@ mod tests {
         assert!(pl::Rows::new(&app.state).strip(1));
     }
 
+    #[test]
+    fn playlist_track_transparency_menu_is_undoable() {
+        use crate::playlist as pl;
+        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let (mut app, _, _, _) = ruler_app(&mut c);
+        pl::arr_mut(&mut app.state.session);
+        let menu = pl::track_menu(&app.state, 2, 500.0, 200.0);
+        let transparency = menu.items.iter().find(|item| item.label == "Transparency").expect("transparency menu");
+        assert_eq!(
+            transparency.children.iter().map(|item| item.label.as_ref()).collect::<Vec<_>>(),
+            ["Solid", "75%", "50%", "25%", "Transparent"]
+        );
+        assert_eq!(transparency.children[0].mark, pl::Mark::Radio(true));
+        pl::run(&mut app, pl::Cmd::TrackOpacity(2, 50));
+        assert_eq!(app.state.session.project.arrangement().unwrap().tracks[2].opacity, 50);
+        crate::history_ui::undo(&mut app.state).unwrap();
+        assert_eq!(app.state.session.project.arrangement().unwrap().tracks[2].opacity, 100);
+        crate::history_ui::redo(&mut app.state).unwrap();
+        assert_eq!(app.state.session.project.arrangement().unwrap().tracks[2].opacity, 50);
+    }
+
     /// Alt+click on a grouped track's LED mutes its whole group, Alt+right-click solos it; again undoes each.
     #[test]
     fn playlist_alt_led_takes_the_group() {

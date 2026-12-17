@@ -60,6 +60,11 @@ fn cc(t: &theme::Palette, v: u32) -> Color {
         _ => t.s(v),
     }
 }
+
+fn apply_track_opacity(color: Color, opacity: u8) -> Color {
+    color.with_alpha((u16::from(color.a) * u16::from(opacity.min(100)) / 100) as u8)
+}
+
 /// Playlist layout dimensions: picker, track headers, and title-bar toolbar.
 const PICK_W: f32 = 160.0;
 const HEAD_X_OFF: f32 = PICK_W + 2.0;
@@ -154,6 +159,11 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     // Overview (horizontal scroll bar with a miniature of the clips) + ruler. The song extends 16 bars past
     // its last clip, at least 100 bars; 500 tracks.
     let clips = pl::clips(&s.session);
+    let audio_tracks: HashSet<u16> = clips
+        .iter()
+        .filter(|clip| pl::source_kind(&s.session, clip.source) == PickKind::Audio)
+        .map(|clip| clip.track)
+        .collect();
     let last = clips.iter().map(|c| c.end() as f32 / proj_bar).fold(0.0, f32::max);
     let bars = (last.ceil() + 16.0).max(100.0) * proj_bar / bar_t;
     let (_, vbar) = bar_sizes();
@@ -298,7 +308,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     });
     ui.c.push_clip(heads);
     for &row in &visible {
-        header(ui, s, &g, row, heads);
+        header(ui, s, &g, row, heads, audio_tracks.contains(&row));
     }
     // Performance track progress (spec: ui/performance-mode.md §3): a bar along the bottom of a launched track's header.
     if f.playing && f.song && s.playlist.perf_track_progress {
@@ -1066,6 +1076,7 @@ fn clip_paint(
     // On a collapsed group's strip a clip is a bar in its colour (§6a).
     if g.rows.strip(c.track) {
         let is_selected = selected.as_ref().map_or_else(|| s.playlist.sel.contains(&i), |set| set.contains(&i));
+        let opacity = pl::track_info(&s.session, c.track).map_or(100, |track| track.opacity);
         let col = if is_selected {
             cc(t, SEL_TITLE)
         } else {
@@ -1074,7 +1085,10 @@ fn clip_paint(
                 .or_else(|| pl::track_info(&s.session, c.track).and_then(|t| t.color))
                 .map_or(cc(t, TITLE_TOP), rgb)
         };
-        let col = if c.muted || !pl::track_on(&s.session, c.track) { col.mix(t.grid, 0.6) } else { col };
+        let col = apply_track_opacity(
+            if c.muted || !pl::track_on(&s.session, c.track) { col.mix(t.grid, 0.6) } else { col },
+            opacity,
+        );
         ui.c.fill_rrect(r, 1.5, col);
         flash(ui, s, g, c, r, 1.5);
         return;
@@ -1083,11 +1097,11 @@ fn clip_paint(
     let selected = selected.as_ref().map_or_else(|| s.playlist.sel.contains(&i), |set| set.contains(&i));
     let track_on = pl::track_on(&s.session, c.track);
     let dim = |col: Color| if track_on { col } else { col.mix(t.grid, 0.5) };
+    let track = pl::track_info(&s.session, c.track);
+    let opacity = track.map_or(100, |track| track.opacity);
+    let body_color = |col| apply_track_opacity(dim(col), opacity);
     // Body colour: the track's colour, else the source's (§2 "Body colour source").
-    let color = pl::track_info(&s.session, c.track)
-        .and_then(|t| t.color)
-        .or_else(|| pl::source_color(&s.session, c.source))
-        .map(rgb);
+    let color = track.and_then(|t| t.color).or_else(|| pl::source_color(&s.session, c.source)).map(rgb);
     let darken = |c: Color| c.mix(ui.t.s(0x000000), 0.55);
     let tint = pl::clip_tint(&s.session, c.source).map(rgb);
 
@@ -1112,7 +1126,13 @@ fn clip_paint(
     let narrow = r.w < 8.0;
     let lemon = super::lemon(ui);
     // An automation clip's body lets the clips under it show through; its title strip stays solid.
-    let see = |col: Color| if kind == PickKind::Automation { col.with_alpha(AUTO_ALPHA) } else { col };
+    let see = |col: Color| {
+        if kind == PickKind::Automation {
+            col.with_alpha((u16::from(col.a) * u16::from(AUTO_ALPHA) / 255) as u8)
+        } else {
+            col
+        }
+    };
     // Rect fills with the top corners knocked out (cheaper than rounded paths for hundreds of clips).
     if lemon {
         ui.c.fill_rrect(r, lk::r_btn(t).min(r.w / 2.0).min(r.h / 2.0), see(outline));
@@ -1155,14 +1175,14 @@ fn clip_paint(
     let body_at = Body { r: body_r, x: clip_x + f64::from(side), w: f64::from((full_w - 2.0 * side).max(1.0)) };
     if kind == PickKind::Automation {
         // One see-through fill: the outline under it is see-through too, and two would darken the clip behind.
-        ui.c.fill_rect(body_r, see(dim(body)));
+        ui.c.fill_rect(body_r, see(body_color(body)));
     } else if lemon {
-        ui.c.fill_rrect(body_r, ir, dim(body));
-        ui.c.fill_rect(Rect::new(body_r.x, body_r.y, body_r.w, ir.min(body_r.h)), dim(body));
+        ui.c.fill_rrect(body_r, ir, body_color(body));
+        ui.c.fill_rect(Rect::new(body_r.x, body_r.y, body_r.w, ir.min(body_r.h)), body_color(body));
     } else {
-        ui.c.fill_rect(body_r, dim(body));
-        ui.c.fill_rect(Rect::new(body_r.x, body_r.y, body_r.w, 1.0), dim(body.shade(-0.08)));
-        ui.c.fill_rect(Rect::new(body_r.x, body_r.bottom() - 1.0, body_r.w, 1.0), dim(body.shade(-0.3)));
+        ui.c.fill_rect(body_r, body_color(body));
+        ui.c.fill_rect(Rect::new(body_r.x, body_r.y, body_r.w, 1.0), body_color(body.shade(-0.08)));
+        ui.c.fill_rect(Rect::new(body_r.x, body_r.bottom() - 1.0, body_r.w, 1.0), body_color(body.shade(-0.3)));
     }
 
     ui.c.push_clip(inner.intersect(&g.grid));
@@ -1752,7 +1772,7 @@ fn paint_header_strip(ui: &mut Ui, s: &State, strip: Rect) {
     }
 }
 
-fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect) {
+fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, has_audio_clip: bool) {
     let (x, w) = (heads.x, heads.w);
     const INDENT: f32 = 6.0;
     const RADIUS: f32 = 3.5;
@@ -1768,6 +1788,7 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect) {
     let selected = s.playlist.track == row;
     // A member takes its group track's colour, so the block reads as one.
     let colored = pl::track_info(&s.session, leader.unwrap_or(row)).and_then(|i| i.color).map(rgb);
+    let opacity = pl::track_info(&s.session, leader.unwrap_or(row)).map_or(100, |track| track.opacity);
     let base = colored.unwrap_or(t.track_header);
     let base = if selected { base.shade(0.1) } else { base };
     let base = if on { base } else { base.mix(t.grid_gap, 0.4) };
@@ -1780,6 +1801,7 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect) {
         ui.c.fill_rect(Rect::new(x, y, INDENT, bh), t.s(0x2b3439));
     }
     let (top, bottom) = if super::lemon(ui) { (base, base) } else { (base.shade(0.035), base.shade(-0.03)) };
+    let (top, bottom) = (apply_track_opacity(top, opacity), apply_track_opacity(bottom, opacity));
     let k = if super::lemon(ui) { lk::r_btn(t) + 1.0 } else { RADIUS }.min(bh / 2.0);
     ui.c.fill_rect_gradient(hr, top, bottom, k);
     // Square the corners that continue into the rows above / below.
@@ -1831,6 +1853,13 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect) {
         ui.c.text_center(Font::new(10), b, base.shade(-0.25), letter);
         ui.hit_in(heads, b, Action::PlHeader(row), hint);
         name_x += 14.0;
+    }
+    if has_audio_clip {
+        let b = Rect::new(name_x, name_y + 0.5, 13.0, 13.0);
+        ui.c.fill_rrect(b, 3.0, text.with_alpha(24));
+        icons::draw(ui.c, Icon::FileAudio, b, text);
+        ui.hit_in(heads, b, Action::PlHeader(row), "This track contains audio clips");
+        name_x += 15.0;
     }
     let info = pl::track_info(&s.session, row);
     let has_clip_lock = info.is_some_and(|i| i.clip_lock.is_some());

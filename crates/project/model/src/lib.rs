@@ -2334,6 +2334,8 @@ pub struct PlaylistTrack {
     pub number: u32,
     pub name: Option<String>,
     pub color: Option<Rgb>,
+    /// Opacity of this track's playlist visuals, 0 (transparent) through 100 (solid).
+    pub opacity: u8,
     pub enabled: bool,
     /// Grouped with the track above: a member of the group led by the nearest ungrouped track above it (event 238
     /// byte 46; spec: flp/events/playlist.md, ui/playlist.md §6a).
@@ -2363,6 +2365,7 @@ impl PlaylistTrack {
             number,
             name: None,
             color: None,
+            opacity: 100,
             enabled: true,
             grouped: false,
             collapsed: false,

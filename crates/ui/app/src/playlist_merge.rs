@@ -453,6 +453,7 @@ pub fn clone_tracks(s: &mut State, tracks: &[u16]) -> Option<String> {
             Command::SetPlaylistTrack {
                 name,
                 color,
+                opacity,
                 enabled,
                 grouped,
                 motion,
@@ -469,6 +470,7 @@ pub fn clone_tracks(s: &mut State, tracks: &[u16]) -> Option<String> {
         {
             *name = info.name.clone();
             *color = info.color.and_then(|c| crate::control::command::color_text(Some(c)));
+            *opacity = Some(info.opacity);
             *enabled = Some(info.enabled);
             // The clone sits right below: in the original's group when the original is a member of one or leads one
             // (an ungrouped track there would take the leader's members over).

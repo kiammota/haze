@@ -1000,7 +1000,7 @@ impl Wave {
     }
 
     pub fn from_sample(sample: &engine::Sample) -> Self {
-        const PER: usize = 64;
+        const PER: usize = engine::sample::WAVEFORM_PEAK_FRAMES;
         let peaks = sample
             .left
             .chunks(PER)

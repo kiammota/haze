@@ -542,13 +542,16 @@ pub enum Command {
         #[serde(default)]
         muted: Option<bool>,
     },
-    /// Playlist track `track` (1-based): name, colour, enabled, grouped with the track above.
+    /// Playlist track `track` (1-based): name, colour, opacity, enabled, grouped with the track above.
     SetPlaylistTrack {
         track: u16,
         #[serde(default)]
         name: Option<String>,
         #[serde(default)]
         color: Option<String>,
+        /// Playlist visual opacity, 0 (transparent) through 100 (solid).
+        #[serde(default)]
+        opacity: Option<u8>,
         #[serde(default)]
         enabled: Option<bool>,
         #[serde(default)]
@@ -1692,6 +1695,7 @@ impl Command {
             track,
             name: None,
             color: None,
+            opacity: None,
             enabled: None,
             grouped: None,
             motion: None,
@@ -3338,6 +3342,7 @@ impl Command {
                 track,
                 name,
                 color,
+                opacity,
                 enabled,
                 grouped,
                 motion,
@@ -3350,6 +3355,9 @@ impl Command {
                 link,
             } => {
                 let color = color.map(|c| parse_color(&c)).transpose()?;
+                if opacity.is_some_and(|v| v > 100) {
+                    return Err("playlist track opacity is 0..=100".into());
+                }
                 let link = match link {
                     Some(LinkIn { mixer: Some(m), channel: None }) => match track_number(&s.project, m)? {
                         0 => return Err("an audio track plays through an insert, not the master".into()),
@@ -3384,6 +3392,9 @@ impl Command {
                 }
                 if let Some(c) = color {
                     t.color = c;
+                }
+                if let Some(v) = opacity {
+                    t.opacity = v;
                 }
                 if let Some(v) = enabled {
                     t.enabled = v;

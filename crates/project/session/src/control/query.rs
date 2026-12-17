@@ -124,8 +124,16 @@ pub fn project_in(s: &crate::session::Session, selected: usize) -> Value {
         let tracks: Vec<Value> = a
             .tracks
             .iter()
-            .filter(|t| t.name.is_some() || t.color.is_some() || !t.enabled)
-            .map(|t| json!({ "track": t.number, "name": t.name, "color": color_text(t.color), "enabled": t.enabled }))
+            .filter(|t| t.name.is_some() || t.color.is_some() || t.opacity != 100 || !t.enabled)
+            .map(|t| {
+                json!({
+                    "track": t.number,
+                    "name": t.name,
+                    "color": color_text(t.color),
+                    "opacity": t.opacity,
+                    "enabled": t.enabled
+                })
+            })
             .collect();
         json!({ "id": a.id.0, "name": a.name, "clips": clips, "tracks": tracks })
     });

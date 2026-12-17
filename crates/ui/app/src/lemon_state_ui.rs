@@ -195,7 +195,14 @@ mod tests {
         want.extend([lemon::SCALING, lemon::CHANNEL_CHECKS]);
         #[cfg(any(windows, target_os = "macos"))]
         want.push(lemon::KEY_FOCUS);
-        want.extend([lemon::TRACK_LOCKS, lemon::CLIP_PROPS, lemon::NOTE_LOCKS, lemon::FEATURES, lemon::OBJECT_IDS]);
+        want.extend([
+            lemon::TRACK_LOCKS,
+            lemon::TRACK_OPACITY,
+            lemon::CLIP_PROPS,
+            lemon::NOTE_LOCKS,
+            lemon::FEATURES,
+            lemon::OBJECT_IDS,
+        ]);
         assert_eq!(ids, want);
         let mut back = App::new(None);
         back.open(path.clone());
@@ -224,7 +231,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
-    /// `with_state`, plus the settings of events 197-201: Plugin delay compensation ▸ Automatic off, View ▸ Waveforms
+    /// `with_state`, plus the settings of events 197-206: Plugin delay compensation ▸ Automatic off, View ▸ Waveforms
     /// on and Extra properties off; Scaling ▸ 150 % on channel 0's window and 125 % on track 3's slot 2; Show waveform
     /// preview on channel 1 and MIDI channel through off on channel 2; tracks 3 and 4 of the first arrangement locked to
     /// pattern 1 and to channel 0.
@@ -241,13 +248,14 @@ mod tests {
         }
         let tracks = &mut s.session.project.get_mut().arrangements[0].tracks;
         tracks[3].clip_lock = Some(model::ClipSource::Pattern(1));
+        tracks[3].opacity = 65;
         tracks[4].clip_lock = Some(model::ClipSource::Channel(0));
         app.state.session.plugins.editor_scales.insert(0, 1.5);
         app.state.session.plugins.editor_scales.insert(crate::plugins::fx_key(3, 2), 1.25);
         app
     }
 
-    /// Saved to a .lemon file and opened again, the settings of events 197-201 come back (the checks on the channels
+    /// Saved to a .lemon file and opened again, the settings of events 197-206 come back (the checks on the channels
     /// at the same rack positions), Set keyboard focus of all plugins to ▸ too; a project opened from an FLP has the
     /// defaults (and a Scaling ▸ of the project opened before is gone). A changed Scaling ▸ is an unsaved change; the
     /// keyboard focus switch is not.
@@ -280,6 +288,7 @@ mod tests {
             .filter_map(|(t, tr)| Some((t, tr.clip_lock?)))
             .collect();
         assert_eq!(locks, [(3, model::ClipSource::Pattern(1)), (4, model::ClipSource::Channel(0))]);
+        assert_eq!(s.session.project.arrangements[0].tracks[3].opacity, 65);
         let scales: Vec<(usize, f32)> =
             back.state.session.plugins.editor_scales.iter().map(|(&k, &v)| (k, v)).collect();
         assert_eq!(scales, [(0, 1.5), (crate::plugins::fx_key(3, 2), 1.25)]);
@@ -301,6 +310,10 @@ mod tests {
                 && back.state.session.plugins.editor_scales.is_empty()
         );
         assert!(s.session.project.arrangements.iter().flat_map(|a| &a.tracks).all(|t| t.clip_lock.is_none()));
+        assert!(
+            s.session.project.arrangements.iter().flat_map(|a| &a.tracks).all(|t| t.opacity == 100),
+            "FLP saves do not carry Haze-specific track opacity"
+        );
         #[cfg(any(windows, target_os = "macos"))]
         assert!(editor_keys());
         let _ = std::fs::remove_dir_all(&d);

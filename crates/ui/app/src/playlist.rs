@@ -539,6 +539,7 @@ pub enum Cmd {
     TrackInsert(u16),
     TrackDelete(u16),
     TrackColor(u16, Option<Rgb>),
+    TrackOpacity(u16, u8),
     TrackMuteClips(u16, bool),
     /// "Create automation clip" on a control: target, name, current value 0..1.
     CreateAutomation(u32, String, f64),
@@ -2629,6 +2630,7 @@ pub fn paste_label(s: &State) -> String {
 
 pub fn track_menu(s: &State, t: u16, x: f32, y: f32) -> Popup {
     let on = track_on(&s.session, t);
+    let opacity = track_info(&s.session, t).map_or(100, |track| track.opacity);
     let colors: Vec<PItem> = [
         ("Default", None),
         ("Red", Some(Rgb::new(0xa0, 0x40, 0x40))),
@@ -2641,10 +2643,15 @@ pub fn track_menu(s: &State, t: u16, x: f32, y: f32) -> Popup {
     .into_iter()
     .map(|(n, c)| PItem::new(n, Cmd::TrackColor(t, c)))
     .collect();
+    let transparency: Vec<PItem> = [("Solid", 100), ("75%", 75), ("50%", 50), ("25%", 25), ("Transparent", 0)]
+        .into_iter()
+        .map(|(name, value)| PItem::new(name, Cmd::TrackOpacity(t, value)).mark(Mark::Radio(opacity == value)))
+        .collect();
     let items = vec![
         PItem::head("Track"),
         PItem::new("Rename...", Cmd::TrackRename(t)),
         PItem::sub("Color", colors),
+        PItem::sub("Transparency", transparency),
         PItem::sub("Track mode", crate::track_links_ui::mode_items(s, t, |m| Cmd::TrackMode(t, m))),
         PItem::sep(),
         PItem::new("Mute", Cmd::TrackMute(t)).mark(Mark::Check(!on)),
@@ -5191,6 +5198,13 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
                 if c.is_some() && track_info(&s.session, t).is_some_and(|x| x.name.is_none()) {
                     *name = Some(format!("Track {}", t + 1));
                 }
+            }
+            arr_apply(s, ARRANGER_EDIT, vec![cmd])
+        }
+        Cmd::TrackOpacity(t, opacity) => {
+            let mut cmd = track_cmd(t);
+            if let Command::SetPlaylistTrack { opacity: value, .. } = &mut cmd {
+                *value = Some(opacity);
             }
             arr_apply(s, ARRANGER_EDIT, vec![cmd])
         }

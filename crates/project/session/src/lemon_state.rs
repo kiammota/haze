@@ -7,8 +7,9 @@
 //! Performance mode's settings, the mixer's Plugin delay compensation ▸ Automatic and View ▸ checks, the plugin windows'
 //! Scaling ▸, the channels' Show waveform preview and MIDI channel through checks, Set keyboard focus of all plugins
 //! to ▸, the playlist tracks' locks to their clips, the Receive notes from ▸ locks, and the features the project uses
-//! that a version without them cannot play (`FEATURES`: a version opening a file that names one it does not know
-//! says which parts it does not play). Each kind is one event; its
+//! Playlist track opacity is stored too; `FEATURES` names project features a Haze version does not know how to play.
+//! Each kind is one event; its
+//!
 //! payload starts with a layout version (1), and numbers are little-endian. Save writes them all (empty ones too, so a
 //! file saved again holds no stale state); an FLP target drops them with the rest of `LMex`. Open reads them back from
 //! a `.lemon` file only; an FLP's icons come from its icon numbers instead.
@@ -140,6 +141,7 @@ pub fn events_in(s: &crate::session::Session, plugins: &Plugins, looks: &Looks) 
     #[cfg(any(windows, target_os = "macos"))]
     v.push(Event::new(lemon::KEY_FOCUS, Value::var([LAYOUT, u8::from(looks.editor_keys)])));
     v.push(track_locks(s));
+    v.push(track_opacities(s));
     v.push(crate::clip_reverse::event(&s.project));
     v.push(note_locks(looks));
     v.push(features(s));
@@ -201,6 +203,23 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
                 s.project.get_mut().arrangements.get_mut(usize::from(a)).and_then(|a| a.tracks.get_mut(usize::from(t)))
             {
                 tr.clip_lock = Some(src);
+            }
+        }
+    }
+    if let Some(d) = read(lemon::TRACK_OPACITY) {
+        let mut r = Reader(&d[1..]);
+        for _ in 0..r.u32().unwrap_or(0) {
+            let (Some(a), Some(t), Some(opacity)) = (r.u16(), r.u16(), r.u8()) else { break };
+            if opacity <= 100 {
+                if let Some(track) = s
+                    .project
+                    .get_mut()
+                    .arrangements
+                    .get_mut(usize::from(a))
+                    .and_then(|a| a.tracks.get_mut(usize::from(t)))
+                {
+                    track.opacity = opacity;
+                }
             }
         }
     }
@@ -430,6 +449,31 @@ fn track_locks(s: &crate::session::Session) -> Event {
         b.extend_from_slice(&n.to_le_bytes());
     }
     Event::new(lemon::TRACK_LOCKS, Value::var(b))
+}
+
+/// [`lemon::TRACK_OPACITY`]: a u32 count, then per non-solid playlist track its arrangement (u16), track (u16), and
+/// opacity (u8, 0..=100).
+fn track_opacities(s: &crate::session::Session) -> Event {
+    let tracks: Vec<_> = s
+        .project
+        .arrangements
+        .iter()
+        .enumerate()
+        .flat_map(|(a, arr)| {
+            arr.tracks
+                .iter()
+                .enumerate()
+                .filter(|(_, track)| track.opacity < 100)
+                .map(move |(t, track)| (a as u16, t as u16, track.opacity))
+        })
+        .collect();
+    let mut b = start(tracks.len());
+    for (a, t, opacity) in tracks {
+        b.extend_from_slice(&a.to_le_bytes());
+        b.extend_from_slice(&t.to_le_bytes());
+        b.push(opacity);
+    }
+    Event::new(lemon::TRACK_OPACITY, Value::var(b))
 }
 
 /// [`lemon::NOTE_LOCKS`]: a u32 count, then per locked note source its kind (u8: 0 the computer keyboard, 1 the Touch

@@ -105,7 +105,7 @@ fn every_command_undoes_and_redoes() {
         json!({"op": "replace_instrument", "channel": ch[4], "plugin": "MIDI Out"}),
         json!({"op": "set_groups", "groups": ["Drums", "Unsorted"], "channels": [{"channel": kick, "group": 0}, {"channel": clap}], "shown": 0}),
         json!({"op": "set_step", "pattern": pat, "channel": clap, "step": 4, "on": false, "mute": true}),
-        json!({"op": "set_playlist_track", "track": 2, "name": "Lead", "color": "#abcdef", "enabled": false}),
+        json!({"op": "set_playlist_track", "track": 2, "name": "Lead", "color": "#abcdef", "opacity": 65, "enabled": false}),
         json!({"op": "set_playlist_track", "track": 3, "grouped": true}),
         json!({"op": "set_playlist_track", "track": 4, "motion": 2, "press": 1, "trigger_sync": 3, "position_sync": 1, "queue": true, "tolerant": false, "clip_lock": {"pattern": 2}}),
         json!({"op": "set_playlist_track", "track": 5, "link": {"mixer": ins2}}),

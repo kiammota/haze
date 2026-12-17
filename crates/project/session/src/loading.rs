@@ -37,6 +37,7 @@ struct SampleRequest {
 struct SampleJob {
     path: PathBuf,
     wave_paths: Vec<String>,
+    decode: bool,
 }
 
 fn plan_sample_memory(cost: u64, streamable: bool, reserved: &mut u64) -> SampleMemoryPlan {
@@ -67,7 +68,12 @@ enum LoadEvent {
         reason: String,
     },
     Wave(String, Option<crate::edit::playlist::Wave>),
+    WaveFailed {
+        name: String,
+        error: String,
+    },
     SampleStarted(String),
+    WaveStarted(String),
     Sample {
         name: String,
         sample: Option<Arc<Sample>>,
@@ -104,6 +110,7 @@ pub struct Loading {
     /// Project sample paths resolved by the planning worker, so hosting does no filesystem search on the UI thread.
     resolved_paths: HashMap<String, String>,
     sample_errors: Vec<(String, String)>,
+    wave_errors: Vec<(String, String)>,
     budget_warning_shown: bool,
     planning_error: Option<String>,
     worker_error: Option<String>,
@@ -145,12 +152,16 @@ impl Loading {
                 let mut decode_required = BTreeSet::new();
                 let mut resolved_paths = HashMap::new();
                 let mut wave_paths_by_file = HashMap::<String, Vec<String>>::new();
+                let mut unavailable_waves = Vec::new();
                 for request in sample_paths {
                     if worker_cancelled.load(std::sync::atomic::Ordering::Relaxed) {
                         return;
                     }
                     let path = crate::plugins::resolve_sample(&worker_settings, &request.raw_path);
                     if path.is_empty() {
+                        if request.waveform {
+                            unavailable_waves.push(request.raw_path);
+                        }
                         continue;
                     }
                     if request.decode {
@@ -165,7 +176,6 @@ impl Loading {
                 let mut reserved = 0u64;
                 let mut forced_disk = BTreeSet::new();
                 let mut over_budget = BTreeSet::new();
-                let mut unavailable_waves = Vec::new();
                 let mut queue_paths = Vec::new();
                 for path in &files {
                     if worker_cancelled.load(std::sync::atomic::Ordering::Relaxed) {
@@ -174,7 +184,10 @@ impl Loading {
                     let file = PathBuf::from(path);
                     let layout = lemon_sampler::stream::Layout::of(&file);
                     if !decode_required.contains(path) && layout.is_some() {
-                        unavailable_waves.extend(wave_paths_by_file.get(path).into_iter().flatten().cloned());
+                        let wave_paths = wave_paths_by_file.get(path).cloned().unwrap_or_default();
+                        if !wave_paths.is_empty() {
+                            queue_paths.push(SampleJob { path: file, wave_paths, decode: false });
+                        }
                         continue;
                     }
                     let metadata = std::fs::metadata(&file).ok();
@@ -189,14 +202,21 @@ impl Loading {
                         SampleMemoryPlan::Preload => queue_paths.push(SampleJob {
                             path: file,
                             wave_paths: wave_paths_by_file.get(path).cloned().unwrap_or_default(),
+                            decode: true,
                         }),
                         SampleMemoryPlan::Stream => {
                             forced_disk.insert(path.clone());
-                            unavailable_waves.extend(wave_paths_by_file.get(path).into_iter().flatten().cloned());
+                            let wave_paths = wave_paths_by_file.get(path).cloned().unwrap_or_default();
+                            if !wave_paths.is_empty() {
+                                queue_paths.push(SampleJob { path: file, wave_paths, decode: false });
+                            }
                         }
                         SampleMemoryPlan::Skip => {
                             over_budget.insert(path.clone());
-                            unavailable_waves.extend(wave_paths_by_file.get(path).into_iter().flatten().cloned());
+                            let wave_paths = wave_paths_by_file.get(path).cloned().unwrap_or_default();
+                            if !wave_paths.is_empty() {
+                                queue_paths.push(SampleJob { path: file, wave_paths, decode: false });
+                            }
                         }
                     }
                 }
@@ -224,23 +244,44 @@ impl Loading {
                     let (queue, tx) = (worker_queue.clone(), worker_tx.clone());
                     if let Err(error) = std::thread::Builder::new().name("project-sample".into()).spawn(move || {
                         loop {
-                            let Some(SampleJob { path, wave_paths }) = queue.lock().ok().and_then(|mut q| q.pop())
+                            let Some(SampleJob { path, wave_paths, decode }) =
+                                queue.lock().ok().and_then(|mut q| q.pop())
                             else {
                                 break;
                             };
                             let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-                            if tx.send(LoadEvent::SampleStarted(name.clone())).is_err() {
+                            let started = if decode {
+                                LoadEvent::SampleStarted(name.clone())
+                            } else {
+                                LoadEvent::WaveStarted(name.clone())
+                            };
+                            if tx.send(started).is_err() {
                                 return;
                             }
                             clap::wake();
                             let result = worker_result(|| {
-                                let sample = engine::sample::load_shared(&path).map_err(|e| e.to_string())?;
-                                let wave = crate::edit::playlist::Wave::from_sample(&sample);
-                                Ok((sample, wave))
+                                if decode {
+                                    let sample = engine::sample::load_shared(&path).map_err(|e| e.to_string())?;
+                                    let wave = crate::edit::playlist::Wave::from_sample(&sample);
+                                    Ok((Some(sample), Some(wave)))
+                                } else {
+                                    let peaks = engine::sample::peaks(&path).map_err(|e| e.to_string())?;
+                                    let wave = crate::edit::playlist::Wave::new(
+                                        peaks.rate,
+                                        peaks.frames,
+                                        peaks.per,
+                                        peaks.values,
+                                    );
+                                    Ok((None, Some(wave)))
+                                }
                             });
                             let (sample, wave, error) = match result {
-                                Ok((sample, wave)) => (Some(sample), Some(wave), None),
-                                Err(error) => (None, None, Some(error)),
+                                Ok((sample, wave)) => (sample, wave, None),
+                                Err(error) if decode => (None, None, Some(error)),
+                                Err(error) => {
+                                    let _ = tx.send(LoadEvent::WaveFailed { name: name.clone(), error });
+                                    (None, None, None)
+                                }
                             };
                             for raw_path in wave_paths {
                                 if tx.send(LoadEvent::Wave(raw_path, wave.clone())).is_err() {
@@ -297,6 +338,7 @@ impl Loading {
             over_budget: BTreeSet::new(),
             resolved_paths: HashMap::new(),
             sample_errors: Vec::new(),
+            wave_errors: Vec::new(),
             budget_warning_shown: false,
             planning_error: None,
             worker_error: None,
@@ -361,6 +403,9 @@ impl Loading {
                 LoadEvent::SampleStarted(name) => {
                     self.label = name;
                 }
+                LoadEvent::WaveStarted(name) => {
+                    self.label = format!("waveform: {name}");
+                }
                 LoadEvent::Sample { name, sample, error } => {
                     self.decoded += 1;
                     self.label = name.clone();
@@ -369,6 +414,7 @@ impl Loading {
                         self.sample_errors.push((name, error));
                     }
                 }
+                LoadEvent::WaveFailed { name, error } => self.wave_errors.push((name, error)),
             }
         }
         self.planned && self.decoded >= self.files
@@ -451,10 +497,11 @@ impl Drop for Loading {
 /// moving. Without a loading project, new sampler rows are hosted at once (`None`). `Some(true)`: the project has just
 /// finished loading; `Some(false)`: it is still loading.
 pub fn tick(ses: &mut crate::session::Session, scanning: bool) -> Option<bool> {
-    let Some((decoded, waves, sample_errors)) = ses.loading.as_mut().map(|l| {
+    let Some((decoded, waves, sample_errors, wave_errors)) = ses.loading.as_mut().map(|l| {
         let decoded = l.decode_done();
         let errors = if decoded { std::mem::take(&mut l.sample_errors) } else { Vec::new() };
-        (decoded, l.take_waves(), errors)
+        let wave_errors = if decoded { std::mem::take(&mut l.wave_errors) } else { Vec::new() };
+        (decoded, l.take_waves(), errors, wave_errors)
     }) else {
         sync_samplers(ses, None);
         return None;
@@ -464,6 +511,13 @@ pub fn tick(ses: &mut crate::session::Session, scanning: bool) -> Option<bool> {
         let additional = if more == 0 { String::new() } else { format!(" (and {more} more failed)") };
         ses.touched.views.push(crate::session::View::Message(format!(
             "Could not decode project sample {name}{additional}: {error}. Affected clips may be silent."
+        )));
+    }
+    if let Some((name, error)) = wave_errors.first() {
+        let more = wave_errors.len().saturating_sub(1);
+        let additional = if more == 0 { String::new() } else { format!(" (and {more} more failed)") };
+        ses.touched.views.push(crate::session::View::Message(format!(
+            "Could not prepare the waveform for project sample {name}{additional}: {error}. Audio playback may still work."
         )));
     }
     for (path, wave) in waves {
@@ -750,6 +804,56 @@ mod tests {
         let wave = waves.into_iter().next().unwrap().1.unwrap();
         assert_eq!((wave.rate, wave.frames, wave.per), (48_000, 480, 64));
         assert_eq!(wave.peaks, vec![(0.25, 0.25); 8]);
+        drop(loading);
+        let _ = std::fs::remove_file(wav);
+    }
+
+    #[test]
+    fn over_budget_streamable_audio_keeps_its_waveform_without_a_full_decode() {
+        let wav = std::env::temp_dir().join(format!("haze-streamed-wave-{}.wav", std::process::id()));
+        let frames = 7_000_000u32;
+        let data_bytes = frames * 4;
+        let mut header = Vec::with_capacity(44);
+        header.extend_from_slice(b"RIFF");
+        header.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+        header.extend_from_slice(b"WAVEfmt ");
+        header.extend_from_slice(&16u32.to_le_bytes());
+        header.extend_from_slice(&1u16.to_le_bytes());
+        header.extend_from_slice(&2u16.to_le_bytes());
+        header.extend_from_slice(&48_000u32.to_le_bytes());
+        header.extend_from_slice(&192_000u32.to_le_bytes());
+        header.extend_from_slice(&4u16.to_le_bytes());
+        header.extend_from_slice(&16u16.to_le_bytes());
+        header.extend_from_slice(b"data");
+        header.extend_from_slice(&data_bytes.to_le_bytes());
+        let mut file = std::fs::File::create(&wav).unwrap();
+        use std::io::Write;
+        file.write_all(&header).unwrap();
+        file.set_len(44 + u64::from(data_bytes)).unwrap();
+
+        let st = crate::settings_file::SettingsStore::memory();
+        let mut project = crate::projects::default_project(&st);
+        for ch in project.channels.iter_mut().filter(|ch| ch.kind.is_sampler()) {
+            ch.sample_path = None;
+        }
+        let row = crate::projects::add_channel(&mut project);
+        project.channels[row].kind = model::ChannelKind::AudioClip;
+        project.channels[row].sample_path = Some(wav.to_string_lossy().into_owned());
+
+        let mut loading = Loading::start(&st, &project);
+        let started = std::time::Instant::now();
+        while !loading.decode_done() {
+            assert!(started.elapsed() < std::time::Duration::from_secs(30), "streamed waveform worker finishes");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert!(loading.forced_disk.contains(&wav.to_string_lossy().into_owned()));
+        let waves = loading.take_waves();
+        assert_eq!(waves.len(), 1);
+        let wave = waves.into_iter().next().unwrap().1.expect("waveform is still available");
+        assert_eq!(wave.frames, frames as usize);
+        assert_eq!(wave.peaks.len(), frames as usize / engine::sample::WAVEFORM_PEAK_FRAMES);
+        assert!(wave.peaks.iter().all(|&(low, high)| low == 0.0 && high == 0.0));
+        assert!(!engine::sample::held(&wav), "waveform analysis does not retain the decoded sample");
         drop(loading);
         let _ = std::fs::remove_file(wav);
     }
