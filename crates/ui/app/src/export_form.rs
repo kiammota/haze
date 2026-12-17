@@ -390,7 +390,7 @@ impl App {
             Key::Named(NamedKey::Escape) => return Some(Reply::Button(Answer::Cancel)),
             Key::Named(NamedKey::Enter) => return self.export_form_accept(),
             _ => {
-                f.name.key(key, ctrl, alt);
+                f.name.key_shift(key, ctrl, alt, self.shift);
             }
         }
         self.invalidate();

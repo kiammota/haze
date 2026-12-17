@@ -117,16 +117,19 @@ fn search(ui: &mut Ui, s: &State, keys: bool) {
         }
         return;
     }
-    // A long search shows its end.
-    let mut shown: &str = &p.query;
-    while ui.c.text_width(f, shown) > room && !shown.is_empty() {
-        let cut = shown.char_indices().nth(1).map_or(shown.len(), |(i, _)| i);
-        shown = &shown[cut..];
-    }
-    let w = ui.c.text(f, tx, ty, t.text, shown);
-    if keys {
-        ui.c.fill_rect(Rect::new((tx + w + 1.0).round(), ty + 2.0, 1.0, lh - 4.0), t.glyph);
-    }
+    let style = crate::line_edit::Style {
+        font: f,
+        text: t.text,
+        sel_bg: t.accent.with_alpha(96),
+        sel_text: None,
+        caret: t.glyph,
+        caret_w: 1.0,
+        sel_pad_x: 0.0,
+        sel_inset_y: 1.0,
+        caret_inset_y: 2.0,
+    };
+    let clip = Rect::new(tx, ty, room.max(0.0), lh);
+    crate::line_edit::draw(ui, style, clip, ty, &p.query, p.query_cursor, p.query_anchor, keys, None);
     let clear = Rect::new(field.right() - 25.0, field.cy() - 8.0, 16.0, 16.0);
     let hov = ui.hit(clear, Action::Palette(PalAct::Clear), "Clear the search");
     icons::draw(ui.c, Icon::Close, clear.inset(3.0), if hov { t.tx(0xffffff) } else { t.text_dim });

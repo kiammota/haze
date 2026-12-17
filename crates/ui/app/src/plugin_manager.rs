@@ -88,28 +88,40 @@ impl App {
     }
 
     /// Typing into the plugin table's Find box (§2). True when the key was taken.
-    pub fn plugin_find_key(&mut self, key: &Key, ctrl: bool) -> bool {
+    pub fn plugin_find_key(&mut self, key: &Key, ctrl: bool, alt: bool, shift: bool) -> bool {
         let s = &mut self.state;
         if !(s.settings.open && s.settings.tab == settings::PLUGINS && s.plugdb.finding) {
             s.plugdb.finding = false;
             return false;
         }
         let d = &mut s.plugdb;
+        let mut changed = false;
         match key {
             Key::Named(NamedKey::Enter) => d.finding = false,
             Key::Named(NamedKey::Escape) => {
                 d.finding = false;
                 d.find.clear();
+                s.plugdb_find_cursor = 0;
+                s.plugdb_find_anchor = None;
+                changed = true;
             }
-            Key::Named(NamedKey::Backspace) => {
-                d.find.pop();
+            _ => {
+                let outcome = crate::line_edit::handle_key(
+                    &mut d.find,
+                    &mut s.plugdb_find_cursor,
+                    &mut s.plugdb_find_anchor,
+                    key,
+                    ctrl,
+                    alt,
+                    shift,
+                );
+                changed = outcome == crate::line_edit::KeyOutcome::Changed;
             }
-            Key::Named(NamedKey::Space) => d.find.push(' '),
-            Key::Character(c) if !ctrl => d.find.push_str(c),
-            _ => return true,
         }
-        d.top = 0;
-        d.refilter();
+        if changed {
+            d.top = 0;
+            d.refilter();
+        }
         self.invalidate();
         true
     }

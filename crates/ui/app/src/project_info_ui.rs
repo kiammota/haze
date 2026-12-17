@@ -138,7 +138,7 @@ impl App {
             Key::Named(NamedKey::Enter) => accept_info(s),
             Key::Named(k @ (NamedKey::Home | NamedKey::End | NamedKey::ArrowUp | NamedKey::ArrowDown)) if e.field.multiline() => line_key(&mut e.text, *k),
             _ => {
-                e.text.key(key, ctrl, alt);
+                e.text.key_shift(key, ctrl, alt, self.shift);
             }
         }
         self.invalidate();

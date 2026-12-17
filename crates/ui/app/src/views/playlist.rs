@@ -1766,9 +1766,25 @@ pub fn paint_overlays(ui: &mut Ui, s: &State) {
         ui.hit(r, Action::Swallow, hint);
         ui.c.fill_rect(r, ui.t.s(0x0e1214));
         ui.c.stroke_rrect(r, 0.0, 1.0, t.glyph);
-        ui.c.text_clip(Font::new(14), r.x + 4.0, r.y + 2.0, r.w - 8.0, t.text, &e.text);
-        let cw = ui.c.text_width(Font::new(14), &e.text).min(r.w - 10.0);
-        ui.c.fill_rect(Rect::new(r.x + 5.0 + cw, r.y + 3.0, 1.0, 14.0), t.text);
+        let len = crate::line_edit::char_len(&e.text);
+        let (cursor, anchor) = if e.sel {
+            (len, (len > 0).then_some(0))
+        } else {
+            (e.cursor, e.anchor)
+        };
+        let style = crate::line_edit::Style {
+            font: Font::new(14),
+            text: t.text,
+            sel_bg: Color::rgb(0x315d8a),
+            sel_text: None,
+            caret: t.text,
+            caret_w: 1.0,
+            sel_pad_x: 1.0,
+            sel_inset_y: 2.0,
+            caret_inset_y: 2.0,
+        };
+        let clip = Rect::new(r.x + 4.0, r.y + 1.0, (r.w - 8.0).max(0.0), r.h - 2.0);
+        crate::line_edit::draw(ui, style, clip, r.y + 2.0, &e.text, cursor, anchor, true, None);
     }
 }
 

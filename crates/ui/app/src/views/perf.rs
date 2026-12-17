@@ -98,10 +98,19 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     } else {
         kit::sunken(ui.c, t, fbox, well);
     }
-    let tw = ui.c.text(f, fbox.x + 6.0, ty, t.text, &p.find);
-    if p.finding {
-        ui.c.fill_rect(Rect::new(fbox.x + 7.0 + tw, cy - 7.0, 1.0, 14.0), t.text);
-    }
+    let style = crate::line_edit::Style {
+        font: f,
+        text: t.text,
+        sel_bg: t.accent.with_alpha(96),
+        sel_text: None,
+        caret: t.text,
+        caret_w: 1.0,
+        sel_pad_x: 0.0,
+        sel_inset_y: 1.0,
+        caret_inset_y: 1.0,
+    };
+    let clip = Rect::new(fbox.x + 6.0, fbox.y + 2.0, (fbox.w - 12.0).max(0.0), fbox.h - 4.0);
+    crate::line_edit::draw(ui, style, clip, ty, &p.find, s.perf_find_cursor, s.perf_find_anchor, p.finding, None);
 
     // The list (§2): header, then rows.
     let lx = win.x + 6.0;

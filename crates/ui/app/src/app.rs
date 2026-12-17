@@ -1216,6 +1216,11 @@ pub struct State {
     /// Caret position and optional selection anchor (in Unicode scalar values) in `browser_search`.
     pub browser_search_cursor: usize,
     pub browser_search_anchor: Option<usize>,
+    /// Caret and selection anchor for Performance Monitor and Plugin Manager find boxes (`crate::line_edit`).
+    pub perf_find_cursor: usize,
+    pub perf_find_anchor: Option<usize>,
+    pub plugdb_find_cursor: usize,
+    pub plugdb_find_anchor: Option<usize>,
     /// Last painted search box geometry, horizontal scroll, and per-character x-offsets for hit-testing.
     pub browser_search_rect: std::cell::Cell<Option<ui::Rect>>,
     pub browser_search_scroll: std::cell::Cell<f32>,
@@ -1711,6 +1716,10 @@ impl App {
                 browser_search_focus: false,
                 browser_search_cursor: 0,
                 browser_search_anchor: None,
+                perf_find_cursor: 0,
+                perf_find_anchor: None,
+                plugdb_find_cursor: 0,
+                plugdb_find_anchor: None,
                 browser_search_rect: Default::default(),
                 browser_search_scroll: std::cell::Cell::new(0.0),
                 browser_search_xs: Default::default(),
@@ -3626,21 +3635,32 @@ impl App {
     }
 
     /// Typing into the monitor's Find box. True when the key was taken.
-    fn perf_key(&mut self, key: &crate::keys::Key, ctrl: bool) -> bool {
+    fn perf_key(&mut self, key: &crate::keys::Key, ctrl: bool, alt: bool, shift: bool) -> bool {
         use crate::keys::{Key, NamedKey};
-        let p = &mut self.state.perf;
+        let s = &mut self.state;
+        let p = &mut s.perf;
         match key {
             Key::Named(NamedKey::Escape) => {
                 p.find.clear();
                 p.finding = false;
+                s.perf_find_cursor = 0;
+                s.perf_find_anchor = None;
             }
             Key::Named(NamedKey::Enter) => p.finding = false,
-            Key::Named(NamedKey::Backspace) => {
-                p.find.pop();
+            _ => {
+                let outcome = crate::line_edit::handle_key(
+                    &mut p.find,
+                    &mut s.perf_find_cursor,
+                    &mut s.perf_find_anchor,
+                    key,
+                    ctrl,
+                    alt,
+                    shift,
+                );
+                if !outcome.handled() {
+                    return false;
+                }
             }
-            Key::Named(NamedKey::Space) => p.find.push(' '),
-            Key::Character(c) if !ctrl => p.find.push_str(c),
-            _ => return false,
         }
         p.scroll = 0;
         self.damage_win(Win::Perf);
@@ -8463,10 +8483,10 @@ impl App {
         {
             return self.act(Action::MenuItem(0, views::menus::RECENT_PICK + n));
         }
-        if self.plugin_find_key(key, ctrl) {
+        if self.plugin_find_key(key, ctrl, alt, self.shift) {
             return;
         }
-        if self.state.perf.finding && self.perf_key(key, ctrl) {
+        if self.state.perf.finding && self.perf_key(key, ctrl, alt, self.shift) {
             return;
         }
         if crate::patterns::key(&mut self.state, key, ctrl, alt, self.shift) {

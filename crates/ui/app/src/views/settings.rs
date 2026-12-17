@@ -2195,11 +2195,19 @@ fn table(ui: &mut Ui, s: &State, area: Rect) {
     if d.find.is_empty() && !d.finding {
         ui.c.text(f, tx, ty, t.text_dim, "Find");
     } else {
-        ui.c.text_clip(f, tx, ty, fr.w - 30.0, t.text, &d.find);
-        if d.finding {
-            let cx = (tx + ui.c.text_width(f, &d.find)).min(fr.right() - 6.0);
-            ui.c.fill_rect(Rect::new(cx.round() + 1.0, fr.y + 4.0, 1.0, fr.h - 8.0), t.text);
-        }
+        let style = crate::line_edit::Style {
+            font: f,
+            text: t.text,
+            sel_bg: t.accent.with_alpha(96),
+            sel_text: None,
+            caret: t.text,
+            caret_w: 1.0,
+            sel_pad_x: 0.0,
+            sel_inset_y: 1.0,
+            caret_inset_y: 2.0,
+        };
+        let clip = Rect::new(tx, fr.y + 2.0, (fr.w - 30.0).max(0.0), fr.h - 4.0);
+        crate::line_edit::draw(ui, style, clip, ty, &d.find, s.plugdb_find_cursor, s.plugdb_find_anchor, d.finding, None);
     }
 }
 

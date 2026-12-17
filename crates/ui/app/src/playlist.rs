@@ -788,6 +788,9 @@ pub struct TextEdit {
     pub at: (f32, f32),
     /// The whole text is selected: typing replaces it (the value box opens so, spec: ui/type-in-value.md §1).
     pub sel: bool,
+    /// Caret position and optional selection anchor (in Unicode scalar values), managed by `crate::line_edit`.
+    pub cursor: usize,
+    pub anchor: Option<usize>,
 }
 
 pub struct PlaylistState {
@@ -3738,7 +3741,15 @@ pub fn start_edit(s: &mut State, target: EditTarget, at: (f32, f32)) {
         EditTarget::Handle(i, h) => clips(&s.session).get(i).map(|c| crate::clip_handles::text(c, h)).unwrap_or_default(),
     };
     let sel = matches!(target, EditTarget::Handle(..));
-    s.playlist.edit = Some(TextEdit { target, text, at, sel });
+    let len = crate::line_edit::char_len(&text);
+    s.playlist.edit = Some(TextEdit {
+        target,
+        text,
+        at,
+        sel,
+        cursor: len,
+        anchor: (sel && len > 0).then_some(0),
+    });
 }
 
 /// Enter in the text box.
@@ -5132,24 +5143,27 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
     if app.state.playlist.edit.is_some() {
         let e = app.state.playlist.edit.as_mut().expect("checked");
         match key {
-            Key::Named(NamedKey::Enter) => commit_edit(&mut app.state),
-            Key::Named(NamedKey::Escape) => app.state.playlist.edit = None,
-            // A selected text goes as a whole (the value box, spec: ui/type-in-value.md §1, §8).
-            Key::Named(NamedKey::Backspace) => {
-                if std::mem::take(&mut e.sel) {
-                    e.text.clear();
-                } else {
-                    e.text.pop();
-                }
+            Key::Named(NamedKey::Enter) => {
+                commit_edit(&mut app.state);
+                app.invalidate();
+                return true;
             }
-            Key::Named(NamedKey::Space) | Key::Character(_) if !ctrl => {
-                if std::mem::take(&mut e.sel) {
-                    e.text.clear();
-                }
-                e.text.push_str(if let Key::Character(c) = key { c } else { " " });
+            Key::Named(NamedKey::Escape) => {
+                app.state.playlist.edit = None;
+                app.invalidate();
+                return true;
             }
-            Key::Character(c) if c.eq_ignore_ascii_case("a") && matches!(e.target, EditTarget::TypeIn(..)) => e.sel = !e.text.is_empty(),
             _ => {}
+        }
+        if e.sel {
+            let len = crate::line_edit::char_len(&e.text);
+            e.cursor = len;
+            e.anchor = (len > 0).then_some(0);
+        }
+        let outcome = crate::line_edit::handle_key(&mut e.text, &mut e.cursor, &mut e.anchor, key, ctrl, alt, shift);
+        if outcome.handled() {
+            let len = crate::line_edit::char_len(&e.text);
+            e.sel = len > 0 && crate::line_edit::selection(&e.text, e.cursor, e.anchor) == Some((0, len));
         }
         app.invalidate();
         return true;

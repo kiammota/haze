@@ -71,6 +71,8 @@ pub struct PaletteUi {
     /// The mixer track a container's pick goes to (the container window's), else the selected one.
     pub track: Option<u16>,
     pub query: String,
+    pub query_cursor: usize,
+    pub query_anchor: Option<usize>,
     pub kind: Kind,
     /// The highlighted row (an index into `rows`).
     pub sel: usize,
@@ -80,7 +82,7 @@ pub struct PaletteUi {
 
 impl Default for PaletteUi {
     fn default() -> Self {
-        PaletteUi { pos: (0.0, 0.0), target: Target::All, track: None, query: String::new(), kind: Kind::All, sel: 0, scroll: 0.0 }
+        PaletteUi { pos: (0.0, 0.0), target: Target::All, track: None, query: String::new(), query_cursor: 0, query_anchor: None, kind: Kind::All, sel: 0, scroll: 0.0 }
     }
 }
 
@@ -401,6 +403,8 @@ impl App {
         p.target = target;
         p.track = track;
         p.query.clear();
+        p.query_cursor = 0;
+        p.query_anchor = None;
         reset(s);
         s.raise(Win::PluginPalette);
         self.invalidate();
@@ -427,6 +431,8 @@ impl App {
             PalAct::Search | PalAct::List => {}
             PalAct::Clear => {
                 s.palette.query.clear();
+                s.palette.query_cursor = 0;
+                s.palette.query_anchor = None;
                 reset(s);
             }
             PalAct::Kind(k) => {
@@ -497,7 +503,6 @@ impl App {
         let page = ((crate::views::plugin_palette::list_h(&self.state) / ROW_H).floor() as usize).max(1);
         let s = &mut self.state;
         let p = &mut s.palette;
-        let typing = !(ctrl ^ alt);
         match key {
             Key::Named(NamedKey::Escape) if p.query.is_empty() => {
                 self.close_plugin_palette();
@@ -505,6 +510,8 @@ impl App {
             }
             Key::Named(NamedKey::Escape) => {
                 p.query.clear();
+                p.query_cursor = 0;
+                p.query_anchor = None;
                 reset(s);
             }
             Key::Named(NamedKey::Enter) => {
@@ -525,23 +532,23 @@ impl App {
                 p.kind = KINDS[if shift { (at + n - 1) % n } else { (at + 1) % n }].0;
                 reset(s);
             }
-            Key::Named(NamedKey::Backspace) if ctrl => {
-                p.query.clear();
-                reset(s);
+            _ => {
+                let outcome = crate::line_edit::handle_key(
+                    &mut p.query,
+                    &mut p.query_cursor,
+                    &mut p.query_anchor,
+                    key,
+                    ctrl,
+                    alt,
+                    shift,
+                );
+                if !outcome.handled() {
+                    return false;
+                }
+                if outcome == crate::line_edit::KeyOutcome::Changed {
+                    reset(s);
+                }
             }
-            Key::Named(NamedKey::Backspace) => {
-                p.query.pop();
-                reset(s);
-            }
-            Key::Named(NamedKey::Space) if typing => {
-                p.query.push(' ');
-                reset(s);
-            }
-            Key::Character(c) if typing && !c.chars().any(char::is_control) => {
-                p.query.push_str(c);
-                reset(s);
-            }
-            _ => return false,
         }
         let rows = self::rows(&self.state);
         reveal(&mut self.state, &rows);

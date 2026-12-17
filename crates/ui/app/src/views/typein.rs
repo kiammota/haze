@@ -19,16 +19,25 @@ pub fn paint(ui: &mut Ui, s: &State, e: &TextEdit, t: Target, norm: bool) {
     ui.c.stroke_rrect(r, 0.0, 1.0, th.s(0x607f8f));
 
     // The field: the text, its selection or the caret.
-    let font = Font::new(17);
-    let max_w = r.w - 52.0;
-    let tw = ui.c.text_width(font, &e.text).min(max_w);
-    if e.sel && !e.text.is_empty() {
-        ui.c.fill_rect(Rect::new(r.x + 5.0, r.y + 4.0, tw + 2.0, 24.0), th.s(0x315d8a));
-    }
-    ui.c.text_clip(font, r.x + 6.0, r.y + 6.0, max_w, th.text, &e.text);
-    if !e.sel {
-        ui.c.fill_rect(Rect::new(r.x + 7.0 + tw, r.y + 6.0, 1.0, 19.0), th.text);
-    }
+    let len = crate::line_edit::char_len(&e.text);
+    let (cursor, anchor) = if e.sel {
+        (len, (len > 0).then_some(0))
+    } else {
+        (e.cursor, e.anchor)
+    };
+    let style = crate::line_edit::Style {
+        font: Font::new(17),
+        text: th.text,
+        sel_bg: th.s(0x315d8a),
+        sel_text: None,
+        caret: th.text,
+        caret_w: 1.0,
+        sel_pad_x: 1.0,
+        sel_inset_y: 2.0,
+        caret_inset_y: 4.0,
+    };
+    let clip = Rect::new(r.x + 6.0, r.y + 2.0, (r.w - 52.0).max(0.0), r.h - 4.0);
+    crate::line_edit::draw(ui, style, clip, r.y + 6.0, &e.text, cursor, anchor, true, None);
 
     // Mode buttons: the knob's unit, then "A" (normalized).
     if let Some((label, name)) = typein::mode_button(t) {

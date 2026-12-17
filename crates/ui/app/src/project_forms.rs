@@ -187,7 +187,7 @@ impl App {
             }
             _ => {
                 let fl = if f.focus == 0 { &mut f.name } else { &mut f.folder };
-                fl.key(key, ctrl, alt);
+                fl.key_shift(key, ctrl, alt, self.shift);
             }
         }
         self.invalidate();

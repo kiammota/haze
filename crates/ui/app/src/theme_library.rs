@@ -465,7 +465,7 @@ impl App {
             Key::Named(NamedKey::Escape) => self.name_close(),
             Key::Named(NamedKey::Enter) => self.name_ok(),
             _ if e.target.typed() => {
-                e.text.key(key, ctrl, alt);
+                e.text.key_shift(key, ctrl, alt, self.shift);
                 self.invalidate();
             }
             _ => {}

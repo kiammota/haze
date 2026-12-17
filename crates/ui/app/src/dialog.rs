@@ -400,7 +400,7 @@ enum FileKey {
     Cancel,
 }
 
-fn file_key(f: &mut FileDlg, key: &Key, ctrl: bool, alt: bool) -> FileKey {
+fn file_key(f: &mut FileDlg, key: &Key, ctrl: bool, alt: bool, shift: bool) -> FileKey {
     use NamedKey as N;
     if f.filter_open {
         match key {
@@ -439,7 +439,7 @@ fn file_key(f: &mut FileDlg, key: &Key, ctrl: bool, alt: bool) -> FileKey {
         _ => {
             let name = f.focus == Focus::Name;
             let field = if name { &mut f.name } else { &mut f.path };
-            if field.key(key, ctrl, alt) {
+            if field.key_shift(key, ctrl, alt, shift) {
                 f.status = None;
                 if name {
                     f.list_focus = false;
@@ -750,7 +750,7 @@ impl App {
                     self.answer(Reply::Button(a));
                 }
             }
-            Body::File(f) => match file_key(f, key, ctrl, alt) {
+            Body::File(f) => match file_key(f, key, ctrl, alt, self.shift) {
                 FileKey::Nothing => {}
                 FileKey::Outcome(o) => self.file_outcome(o),
                 FileKey::Cancel => self.answer(Reply::File(None)),

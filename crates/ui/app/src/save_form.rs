@@ -350,7 +350,7 @@ impl App {
                 f.field_mut().select_all();
             }
             _ => {
-                f.field_mut().key(key, ctrl, alt);
+                f.field_mut().key_shift(key, ctrl, alt, self.shift);
             }
         }
         self.invalidate();
