@@ -97,6 +97,7 @@ pub use ::session::knob_id;
 pub mod keys;
 pub mod knobs;
 pub mod layout;
+pub mod line_edit;
 pub use ::session::lemon_state;
 pub mod lemon_state_ui;
 pub use ::session::loading;

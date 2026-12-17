@@ -582,21 +582,19 @@ pub(super) fn field(ui: &mut Ui, r: Rect, fl: &Field, focused: bool, h: DHit, hi
     let f = Font::new(13);
     let lh = ui.c.line_height(f);
     let inner = Rect::new(r.x + 7.0, r.y + 2.0, r.w - 14.0, r.h - 4.0);
-    let caret_x = ui.c.text_width(f, fl.before_caret());
-    let shift = (caret_x - (inner.w - 2.0)).max(0.0);
-    let (x, y) = (inner.x - shift, (r.cy() - lh / 2.0).round());
-    ui.c.push_clip(inner);
-    let mut ink = t.text;
-    if focused && fl.all {
-        let w = ui.c.text_width(f, &fl.text);
-        ui.c.fill_rect(Rect::new(x - 1.0, y, w + 2.0, lh), if lemon { t.brand_sel(brand::COLORED_DARK) } else { SEL_BLUE });
-        ink = if lemon { t.brand_sel(brand::HIGHLIGHT) } else { Color::rgb(0xffffff) };
-    }
-    ui.c.text(f, x, y, ink, &fl.text);
-    if focused && !fl.all {
-        ui.c.fill_rect(Rect::new((x + caret_x).round(), y, 1.0, lh), t.glyph);
-    }
-    ui.c.pop_clip();
+    let y = (r.cy() - lh / 2.0).round();
+    let style = crate::line_edit::Style {
+        font: f,
+        text: t.text,
+        sel_bg: if lemon { t.brand_sel(brand::COLORED_DARK) } else { SEL_BLUE },
+        sel_text: Some(if lemon { t.brand_sel(brand::HIGHLIGHT) } else { Color::rgb(0xffffff) }),
+        caret: t.glyph,
+        caret_w: 1.0,
+        sel_pad_x: 1.0,
+        sel_inset_y: 1.0,
+        caret_inset_y: 1.0,
+    };
+    crate::line_edit::draw(ui, style, inner, y, &fl.text, fl.caret, fl.resolved_anchor(), focused, None);
 }
 
 /// A row's background: selected or hovered.

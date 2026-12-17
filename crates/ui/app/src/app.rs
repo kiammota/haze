@@ -8469,7 +8469,7 @@ impl App {
         if self.state.perf.finding && self.perf_key(key, ctrl) {
             return;
         }
-        if crate::patterns::key(&mut self.state, key, ctrl) {
+        if crate::patterns::key(&mut self.state, key, ctrl, alt, self.shift) {
             self.rack_pending();
             return;
         }

@@ -445,10 +445,6 @@ impl App {
                 return true;
             }
             let s = &mut self.state;
-            let mut changed = false;
-            let len = search_char_len(&s.browser_search);
-            let mut cursor = s.browser_search_cursor.min(len);
-            let mut anchor = s.browser_search_anchor.map(|a| a.min(len));
             match key {
                 Key::Named(NamedKey::Escape) => {
                     clear_search(s);
@@ -464,106 +460,21 @@ impl App {
                     self.invalidate();
                     return true;
                 }
-                Key::Named(NamedKey::ArrowLeft) if !alt => {
-                    let to = if ctrl {
-                        prev_word(&s.browser_search, cursor)
-                    } else if !shift && let Some((lo, _)) = search_selection(&s.browser_search, cursor, anchor) {
-                        lo
-                    } else {
-                        cursor.saturating_sub(1)
-                    };
-                    move_search_cursor(&mut cursor, &mut anchor, to, shift);
-                }
-                Key::Named(NamedKey::ArrowRight) if !alt => {
-                    let to = if ctrl {
-                        next_word(&s.browser_search, cursor)
-                    } else if !shift && let Some((_, hi)) = search_selection(&s.browser_search, cursor, anchor) {
-                        hi
-                    } else {
-                        (cursor + 1).min(len)
-                    };
-                    move_search_cursor(&mut cursor, &mut anchor, to, shift);
-                }
-                Key::Named(NamedKey::Home) if !alt => {
-                    move_search_cursor(&mut cursor, &mut anchor, 0, shift);
-                }
-                Key::Named(NamedKey::End) if !alt => {
-                    move_search_cursor(&mut cursor, &mut anchor, len, shift);
-                }
-                Key::Named(NamedKey::Backspace) if !alt => {
-                    if delete_selection(&mut s.browser_search, &mut cursor, &mut anchor) {
-                        changed = true;
-                    } else if ctrl {
-                        let start = prev_word(&s.browser_search, cursor);
-                        if start < cursor {
-                            let b0 = search_byte_at(&s.browser_search, start);
-                            let b1 = search_byte_at(&s.browser_search, cursor);
-                            s.browser_search.drain(b0..b1);
-                            cursor = start;
-                            changed = true;
-                        }
-                    } else if cursor > 0 {
-                        cursor -= 1;
-                        let b = search_byte_at(&s.browser_search, cursor);
-                        s.browser_search.remove(b);
-                        changed = true;
-                    }
-                }
-                Key::Named(NamedKey::Delete) if !alt => {
-                    if delete_selection(&mut s.browser_search, &mut cursor, &mut anchor) {
-                        changed = true;
-                    } else if ctrl {
-                        let end = next_word(&s.browser_search, cursor);
-                        if end > cursor {
-                            let b0 = search_byte_at(&s.browser_search, cursor);
-                            let b1 = search_byte_at(&s.browser_search, end);
-                            s.browser_search.drain(b0..b1);
-                            changed = true;
-                        }
-                    } else if cursor < len {
-                        let b = search_byte_at(&s.browser_search, cursor);
-                        s.browser_search.remove(b);
-                        changed = true;
-                    }
-                }
-                Key::Named(NamedKey::Space) if !ctrl && !alt => {
-                    insert_search_text(&mut s.browser_search, &mut cursor, &mut anchor, " ");
-                    changed = true;
-                }
-                Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("a") => {
-                    anchor = (len > 0).then_some(0);
-                    cursor = len;
-                }
-                Key::Character(c) if ctrl && !alt && (c.eq_ignore_ascii_case("c") || c.eq_ignore_ascii_case("x")) => {
-                    if let Some((lo, hi)) = search_selection(&s.browser_search, cursor, anchor) {
-                        let b0 = search_byte_at(&s.browser_search, lo);
-                        let b1 = search_byte_at(&s.browser_search, hi);
-                        crate::text_clipboard::set(&s.browser_search[b0..b1]);
-                        if c.eq_ignore_ascii_case("x") {
-                            delete_selection(&mut s.browser_search, &mut cursor, &mut anchor);
-                            changed = true;
-                        }
-                    }
-                }
-                Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("v") => {
-                    if let Some(t) = crate::text_clipboard::get() {
-                        let line = crate::text_clipboard::one_line(&t);
-                        if !line.is_empty() {
-                            insert_search_text(&mut s.browser_search, &mut cursor, &mut anchor, line);
-                            changed = true;
-                        }
-                    }
-                }
-                // Ctrl+Alt is AltGr on Windows: it types characters.
-                Key::Character(c) if (!ctrl || alt) && !c.chars().any(char::is_control) => {
-                    insert_search_text(&mut s.browser_search, &mut cursor, &mut anchor, c);
-                    changed = true;
-                }
-                _ => return false,
+                _ => {}
             }
-            s.browser_search_cursor = cursor;
-            s.browser_search_anchor = anchor;
-            if changed {
+            let outcome = crate::line_edit::handle_key(
+                &mut s.browser_search,
+                &mut s.browser_search_cursor,
+                &mut s.browser_search_anchor,
+                key,
+                ctrl,
+                alt,
+                shift,
+            );
+            if !outcome.handled() {
+                return false;
+            }
+            if outcome == crate::line_edit::KeyOutcome::Changed {
                 s.browser_scroll = 0.0;
             }
             self.invalidate();
@@ -1699,104 +1610,10 @@ pub fn clear_search(s: &mut crate::app::State) {
     s.browser_search_scroll.set(0.0);
 }
 
-/// Length of `s` in Unicode scalar values (chars).
-pub fn search_char_len(s: &str) -> usize {
-    s.chars().count()
-}
-
-/// Byte offset of character index `ch` inside `s` (clamped to `s.len()`).
-pub fn search_byte_at(s: &str, ch: usize) -> usize {
-    s.char_indices().nth(ch).map_or(s.len(), |(b, _)| b)
-}
-
-/// Active selection range `(lo, hi)` in char indices, if non-empty.
-pub fn search_selection(s: &str, cursor: usize, anchor: Option<usize>) -> Option<(usize, usize)> {
-    let len = search_char_len(s);
-    let c = cursor.min(len);
-    let a = anchor?.min(len);
-    (a != c).then_some((a.min(c), a.max(c)))
-}
-
-fn is_word_char(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
-}
-
-fn prev_word(s: &str, cursor: usize) -> usize {
-    let chars: Vec<char> = s.chars().collect();
-    let mut i = cursor.min(chars.len());
-    while i > 0 && !is_word_char(chars[i - 1]) {
-        i -= 1;
-    }
-    while i > 0 && is_word_char(chars[i - 1]) {
-        i -= 1;
-    }
-    i
-}
-
-fn next_word(s: &str, cursor: usize) -> usize {
-    let chars: Vec<char> = s.chars().collect();
-    let mut i = cursor.min(chars.len());
-    while i < chars.len() && is_word_char(chars[i]) {
-        i += 1;
-    }
-    while i < chars.len() && !is_word_char(chars[i]) {
-        i += 1;
-    }
-    i
-}
-
-fn word_bounds(s: &str, ch: usize) -> (usize, usize) {
-    let chars: Vec<char> = s.chars().collect();
-    let len = chars.len();
-    if len == 0 {
-        return (0, 0);
-    }
-    let idx = if ch < len { ch } else { len - 1 };
-    let word = is_word_char(chars[idx]);
-    let mut lo = idx;
-    while lo > 0 && is_word_char(chars[lo - 1]) == word {
-        lo -= 1;
-    }
-    let mut hi = idx + 1;
-    while hi < len && is_word_char(chars[hi]) == word {
-        hi += 1;
-    }
-    (lo, hi)
-}
-
-fn move_search_cursor(cursor: &mut usize, anchor: &mut Option<usize>, to: usize, shift: bool) {
-    if shift {
-        if anchor.is_none() {
-            *anchor = Some(*cursor);
-        }
-        if *anchor == Some(to) {
-            *anchor = None;
-        }
-    } else {
-        *anchor = None;
-    }
-    *cursor = to;
-}
-
-fn delete_selection(s: &mut String, cursor: &mut usize, anchor: &mut Option<usize>) -> bool {
-    let Some((lo, hi)) = search_selection(s, *cursor, *anchor) else {
-        *anchor = None;
-        return false;
-    };
-    let b0 = search_byte_at(s, lo);
-    let b1 = search_byte_at(s, hi);
-    s.drain(b0..b1);
-    *cursor = lo;
-    *anchor = None;
-    true
-}
-
-fn insert_search_text(s: &mut String, cursor: &mut usize, anchor: &mut Option<usize>, text: &str) {
-    delete_selection(s, cursor, anchor);
-    let b = search_byte_at(s, *cursor);
-    s.insert_str(b, text);
-    *cursor += text.chars().count();
-}
+pub use crate::line_edit::{
+    byte_at as search_byte_at, char_len as search_char_len, insert_text as insert_search_text,
+    selection as search_selection, word_bounds,
+};
 
 /// Closest character boundary inside the painted search box for screen coordinate `x`.
 pub fn search_hit_char(s: &crate::app::State, x: f32) -> usize {
@@ -1805,20 +1622,7 @@ pub fn search_hit_char(s: &crate::app::State, x: f32) -> usize {
         return len;
     };
     let xs = s.browser_search_xs.borrow();
-    if xs.len() != len + 1 {
-        return len;
-    }
-    let rel = x - (r.x + 5.0 - s.browser_search_scroll.get());
-    if rel <= xs[0] {
-        return 0;
-    }
-    for i in 0..len {
-        let mid = (xs[i] + xs[i + 1]) * 0.5;
-        if rel < mid {
-            return i;
-        }
-    }
-    len
+    crate::line_edit::hit_char(len, r.x + 5.0, s.browser_search_scroll.get(), &xs, x)
 }
 
 #[cfg(test)]

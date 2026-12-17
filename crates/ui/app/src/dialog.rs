@@ -315,12 +315,14 @@ pub enum DHit {
     Form(crate::project_forms::FHit),
 }
 
-/// A one-line text field: the text, the caret (in characters) and whether all of it is selected (typing replaces it).
+/// A one-line text field backed by the shared [`crate::line_edit`] engine.
+/// Keeps `caret` and `all` synchronized for existing renderers and multi-line comment helpers.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Field {
     pub text: String,
     pub caret: usize,
     pub all: bool,
+    pub anchor: Option<usize>,
 }
 
 impl Field {
@@ -328,99 +330,66 @@ impl Field {
         self.text = s.into();
         self.caret = self.len();
         self.all = false;
+        self.anchor = None;
     }
 
     pub fn len(&self) -> usize {
-        self.text.chars().count()
+        crate::line_edit::char_len(&self.text)
     }
 
     pub fn select_all(&mut self) {
-        self.all = !self.text.is_empty();
-        self.caret = self.len();
+        let len = self.len();
+        self.all = len > 0;
+        self.caret = len;
+        self.anchor = (len > 0).then_some(0);
     }
 
-    /// Byte offset of character `i`.
-    fn at(&self, i: usize) -> usize {
-        self.text.char_indices().nth(i).map_or(self.text.len(), |(b, _)| b)
+    /// Resolved anchor (keeps `all` in sync if a caller flipped `self.all` directly).
+    pub fn resolved_anchor(&self) -> Option<usize> {
+        let len = self.len();
+        if self.all {
+            (len > 0).then_some(0)
+        } else {
+            self.anchor.map(|a| a.min(len))
+        }
+    }
+
+    fn sync_all(&mut self) {
+        let len = self.len();
+        self.all = len > 0 && crate::line_edit::selection(&self.text, self.caret, self.anchor) == Some((0, len));
     }
 
     /// The text up to the caret (where it is drawn).
     pub fn before_caret(&self) -> &str {
-        &self.text[..self.at(self.caret)]
-    }
-
-    /// Removes a selection; true when there was one.
-    fn take_all(&mut self) -> bool {
-        if !self.all {
-            return false;
-        }
-        self.text.clear();
-        self.caret = 0;
-        self.all = false;
-        true
+        &self.text[..crate::line_edit::byte_at(&self.text, self.caret)]
     }
 
     pub fn insert(&mut self, s: &str) {
-        self.take_all();
-        let b = self.at(self.caret);
-        self.text.insert_str(b, s);
-        self.caret += s.chars().count();
+        if self.all {
+            self.anchor = (self.len() > 0).then_some(0);
+            self.caret = self.len();
+        }
+        crate::line_edit::insert_text(&mut self.text, &mut self.caret, &mut self.anchor, s);
+        self.all = false;
+    }
+
+    /// The editing keys (with Shift selection support). True when the key was taken.
+    pub fn key_shift(&mut self, key: &Key, ctrl: bool, alt: bool, shift: bool) -> bool {
+        if self.all {
+            self.anchor = (self.len() > 0).then_some(0);
+            self.caret = self.len();
+        }
+        let outcome = crate::line_edit::handle_key(&mut self.text, &mut self.caret, &mut self.anchor, key, ctrl, alt, shift);
+        if !outcome.handled() {
+            return false;
+        }
+        self.sync_all();
+        true
     }
 
     /// The editing keys. True when the key was taken.
     pub fn key(&mut self, key: &Key, ctrl: bool, alt: bool) -> bool {
-        match key {
-            Key::Named(NamedKey::Backspace) => {
-                if !self.take_all() && self.caret > 0 {
-                    self.caret -= 1;
-                    let b = self.at(self.caret);
-                    self.text.remove(b);
-                }
-            }
-            Key::Named(NamedKey::Delete) => {
-                if !self.take_all() && self.caret < self.len() {
-                    let b = self.at(self.caret);
-                    self.text.remove(b);
-                }
-            }
-            Key::Named(NamedKey::ArrowLeft) => {
-                self.caret = if self.all { 0 } else { self.caret.saturating_sub(1) };
-                self.all = false;
-            }
-            Key::Named(NamedKey::ArrowRight) => {
-                self.caret = if self.all { self.len() } else { (self.caret + 1).min(self.len()) };
-                self.all = false;
-            }
-            Key::Named(NamedKey::Home) => {
-                self.caret = 0;
-                self.all = false;
-            }
-            Key::Named(NamedKey::End) => {
-                self.caret = self.len();
-                self.all = false;
-            }
-            Key::Named(NamedKey::Space) => self.insert(" "),
-            Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("a") => self.select_all(),
-            // The system clipboard (`crate::text_clipboard`; issue #493): Ctrl+V pastes its first line in place of the
-            // selection, Ctrl+C copies the selection and Ctrl+X cuts it.
-            Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("v") => {
-                if let Some(t) = crate::text_clipboard::get() {
-                    self.insert(crate::text_clipboard::one_line(&t));
-                }
-            }
-            Key::Character(c) if ctrl && !alt && (c.eq_ignore_ascii_case("c") || c.eq_ignore_ascii_case("x")) => {
-                if self.all {
-                    crate::text_clipboard::set(&self.text);
-                    if c.eq_ignore_ascii_case("x") {
-                        self.take_all();
-                    }
-                }
-            }
-            // Ctrl+Alt is AltGr on Windows: it types characters.
-            Key::Character(c) if (!ctrl || alt) && !c.chars().any(char::is_control) => self.insert(c),
-            _ => return false,
-        }
-        true
+        self.key_shift(key, ctrl, alt, false)
     }
 }
 

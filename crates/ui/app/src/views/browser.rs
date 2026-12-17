@@ -1174,50 +1174,35 @@ fn search_box(ui: &mut Ui, s: &State, r: Rect) {
     if s.browser_search_focus {
         ui.c.stroke_rrect(r, 3.0, 1.0, t.browser_search);
     }
-    s.browser_search_rect.set(Some(r));
-    let f = ui::Font::new(14);
-    let text_x = r.x + 5.0;
-    let text_w = (r.w - 26.0).max(0.0);
-    let q = &s.browser_search;
-    let len = q.chars().count();
-    let cursor = s.browser_search_cursor.min(len);
-    // Record cumulative prefix widths per character for exact click/drag/double-click hit-testing.
-    let mut xs = Vec::with_capacity(len + 1);
-    xs.push(0.0);
-    for (byte, ch) in q.char_indices() {
-        xs.push(ui.c.text_width(f, &q[..byte + ch.len_utf8()]));
-    }
-    let total_w = *xs.last().unwrap_or(&0.0);
-    let caret_rel = xs[cursor];
-    let mut scroll = s.browser_search_scroll.get();
-    if total_w <= text_w {
-        scroll = 0.0;
-    } else {
-        if caret_rel - scroll > text_w - 2.0 {
-            scroll = caret_rel - (text_w - 2.0);
-        }
-        if caret_rel - scroll < 0.0 {
-            scroll = caret_rel;
-        }
-        scroll = scroll.clamp(0.0, (total_w - text_w + 2.0).max(0.0));
-    }
-    s.browser_search_scroll.set(scroll);
-    *s.browser_search_xs.borrow_mut() = xs.clone();
-    let draw_x = text_x - scroll;
-    ui.c.push_clip(Rect::new(text_x, r.y + 1.0, text_w, r.h - 2.0));
-    if s.browser_search_focus
-        && let Some((lo, hi)) = crate::browser::search_selection(q, cursor, s.browser_search_anchor)
-    {
-        let sx = draw_x + xs[lo];
-        let sw = (xs[hi] - xs[lo]).max(1.0);
-        ui.c.fill_rect(Rect::new(sx, r.y + 3.0, sw, r.h - 6.0), t.browser_search.with_alpha(96));
-    }
-    ui.c.text(f, draw_x, r.y + 1.0, t.glyph, q);
-    if s.browser_search_focus {
-        let cx = (draw_x + caret_rel).clamp(text_x, text_x + (text_w - 1.5).max(0.0));
-        ui.c.fill_rect(Rect::new(cx, r.y + 3.0, 1.5, r.h - 6.0), t.glyph);
-    }
-    ui.c.pop_clip();
+    let style = crate::line_edit::Style {
+        font: ui::Font::new(14),
+        text: t.glyph,
+        sel_bg: t.browser_search.with_alpha(96),
+        sel_text: None,
+        caret: t.glyph,
+        caret_w: 1.5,
+        sel_pad_x: 0.0,
+        sel_inset_y: 2.0,
+        caret_inset_y: 2.0,
+    };
+    let clip = Rect::new(r.x + 5.0, r.y + 1.0, (r.w - 26.0).max(0.0), r.h - 2.0);
+    let cache = crate::line_edit::ViewCache {
+        rect: &s.browser_search_rect,
+        scroll: &s.browser_search_scroll,
+        xs: &s.browser_search_xs,
+        hit_rect: r,
+    };
+    crate::line_edit::draw(
+        ui,
+        style,
+        clip,
+        r.y + 1.0,
+        &s.browser_search,
+        s.browser_search_cursor,
+        s.browser_search_anchor,
+        s.browser_search_focus,
+        Some(cache),
+    );
 }
 
 /// Everything the drag tag can cover with the mouse at (x, y), however it swings.

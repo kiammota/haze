@@ -90,6 +90,9 @@ pub struct NameBox {
     pub text: String,
     /// The text is selected: the first typed character replaces it.
     pub fresh: bool,
+    /// Caret position and optional selection anchor (in Unicode scalar values), managed by `crate::line_edit`.
+    pub cursor: usize,
+    pub anchor: Option<usize>,
     /// Top-left on screen.
     pub at: (f32, f32),
     pub suggestions: bool,
@@ -154,7 +157,8 @@ pub fn open_name_box(s: &mut State, target: BoxTarget, at: (f32, f32)) {
         BoxTarget::Transpose(_) => String::new(),
         BoxTarget::Rack(b) => crate::rack::box_text(s, b),
     };
-    s.pat_ui.name_box = Some(NameBox { target, text, fresh: true, at, suggestions: false, palette: false, created: false });
+    let len = crate::line_edit::char_len(&text);
+    s.pat_ui.name_box = Some(NameBox { target, text, fresh: true, cursor: len, anchor: (len > 0).then_some(0), at, suggestions: false, palette: false, created: false });
 }
 
 /// Where a box opened from a menu / key goes: the mouse over its colour tab (§4).
@@ -492,8 +496,8 @@ pub fn hit(s: &mut State, h: Hit) {
     }
 }
 
-/// Typing into the name box. Returns whether the key was taken.
-pub fn key(s: &mut State, key: &crate::keys::Key, ctrl: bool) -> bool {
+/// Typing into the name box using the shared [`crate::line_edit`] engine. Returns whether the key was taken.
+pub fn key(s: &mut State, key: &crate::keys::Key, ctrl: bool, alt: bool, shift: bool) -> bool {
     use crate::keys::{Key, NamedKey};
     if s.pat_ui.confirm {
         match key {
@@ -504,27 +508,25 @@ pub fn key(s: &mut State, key: &crate::keys::Key, ctrl: bool) -> bool {
         return true;
     }
     let Some(b) = s.pat_ui.name_box.as_mut() else { return false };
-    let typed = |b: &mut NameBox, t: &str| {
-        if b.fresh {
-            b.text.clear();
-            b.fresh = false;
-        }
-        b.text.push_str(t);
-    };
     match key {
-        Key::Named(NamedKey::Enter) => accept(s),
-        Key::Named(NamedKey::Escape) => s.pat_ui.name_box = None,
-        Key::Named(NamedKey::Backspace) => {
-            if b.fresh {
-                b.text.clear();
-                b.fresh = false;
-            } else {
-                b.text.pop();
-            }
+        Key::Named(NamedKey::Enter) => {
+            accept(s);
+            return true;
         }
-        Key::Named(NamedKey::Space) => typed(b, " "),
-        Key::Character(c) if !ctrl => typed(b, c),
+        Key::Named(NamedKey::Escape) => {
+            s.pat_ui.name_box = None;
+            return true;
+        }
         _ => {}
+    }
+    if b.fresh {
+        let len = crate::line_edit::char_len(&b.text);
+        b.cursor = len;
+        b.anchor = (len > 0).then_some(0);
+    }
+    let outcome = crate::line_edit::handle_key(&mut b.text, &mut b.cursor, &mut b.anchor, key, ctrl, alt, shift);
+    if outcome.handled() {
+        b.fresh = false;
     }
     true
 }

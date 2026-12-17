@@ -1198,21 +1198,20 @@ fn name_panel(ui: &mut Ui, s: &State, e: &crate::theme_library::NameEdit, win: R
         kit::sunken(ui.c, t, field, t.s(0x141516));
         let f = LABEL;
         let lh = ui.c.line_height(f);
-        let text = e.text.text.as_str();
         let inner = Rect::new(field.x + 6.0, field.y + 2.0, field.w - 12.0, field.h - 4.0);
-        let caret_x = ui.c.text_width(f, &text[..byte_at(text, e.text.caret)]);
-        let x = inner.x - (caret_x - (inner.w - 2.0)).max(0.0);
         let y = (field.cy() - lh / 2.0).round();
-        ui.c.push_clip(inner);
-        if e.text.all && !text.is_empty() {
-            let sel = if lemon { t.brand_sel(theme::design::lemon::COLORED_DARK) } else { t.a(0x2d5a8c) };
-            let tw = ui.c.text_width(f, text);
-            ui.c.fill_rect(Rect::new(x - 1.0, y, tw + 2.0, lh), sel);
-        } else {
-            ui.c.fill_rect(Rect::new((x + caret_x).round(), y, 1.0, lh), t.text);
-        }
-        ui.c.text(f, x, y, t.text, text);
-        ui.c.pop_clip();
+        let style = crate::line_edit::Style {
+            font: f,
+            text: t.text,
+            sel_bg: if lemon { t.brand_sel(theme::design::lemon::COLORED_DARK) } else { t.a(0x2d5a8c) },
+            sel_text: None,
+            caret: t.text,
+            caret_w: 1.0,
+            sel_pad_x: 1.0,
+            sel_inset_y: 1.0,
+            caret_inset_y: 1.0,
+        };
+        crate::line_edit::draw(ui, style, inner, y, &e.text.text, e.text.caret, e.text.resolved_anchor(), true, None);
     } else {
         ui.c.text_clip(Font::new(13), field.x, field.y + 4.0, field.w, t.text_dim, "The file goes from your themes folder.");
     }

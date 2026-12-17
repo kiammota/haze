@@ -92,15 +92,25 @@ pub fn paint(ui: &mut Ui, s: &State) {
         } else {
             ui.c.fill_rect(field, t.tempo_box);
         }
-        let tw = ui.c.text_width(font, &b.text);
-        if b.fresh && !b.text.is_empty() {
-            ui.c.fill_rect(Rect::new(field.x + 3.0, field.y + 3.0, tw + 2.0, 16.0), Color::rgb(0x3d6a8a));
-        }
-        ui.c.text_clip(font, field.x + 4.0, field.y + 3.0, field.w - 6.0, t.glyph, &b.text);
-        if !b.fresh {
-            let cx = (field.x + 5.0 + tw).min(field.right() - 2.0);
-            ui.c.fill_rect(Rect::new(cx, field.y + 3.0, 1.0, 16.0), t.glyph);
-        }
+        let len = crate::line_edit::char_len(&b.text);
+        let (cursor, anchor) = if b.fresh {
+            (len, (len > 0).then_some(0))
+        } else {
+            (b.cursor, b.anchor)
+        };
+        let style = crate::line_edit::Style {
+            font,
+            text: t.glyph,
+            sel_bg: Color::rgb(0x3d6a8a),
+            sel_text: None,
+            caret: t.glyph,
+            caret_w: 1.0,
+            sel_pad_x: 1.0,
+            sel_inset_y: 2.0,
+            caret_inset_y: 2.0,
+        };
+        let clip = Rect::new(field.x + 4.0, field.y + 1.0, (field.w - 6.0).max(0.0), field.h - 2.0);
+        crate::line_edit::draw(ui, style, clip, field.y + 3.0, &b.text, cursor, anchor, true, None);
         let row = r.y + 29.0;
         let mut x = r.x + 4.0;
         if named {
