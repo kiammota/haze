@@ -26515,11 +26515,18 @@ mod tests {
         let (adjacent_x, adjacent_y) = band_point(&app.state, 611.0, 20.0);
         // Separators off: the lines go, row 1 moves down a pixel, row 2 up one.
         let (r1, r2) = (column(&app.state, &c, 595.0), column(&app.state, &c, 990.0));
-        let (line_x, line_y) = band_point(&app.state, 379.0, 20.0);
-        let line = px(&c, line_x, line_y);
+        // The separator is only 1–2 band px wide. Compare a small area around its transformed edge so
+        // fractional toolbar scaling and rasterization at the edge cannot make the pixel sample miss it.
+        let separator_area = |c: &Canvas, x: u32, y: u32| {
+            (0..5)
+                .flat_map(|dx| (0..40).map(|dy| px(c, x + dx, y + dy)))
+                .collect::<Vec<_>>()
+        };
+        let (line_x, line_y) = band_point(&app.state, 379.0, 2.0);
+        let line = separator_area(&c, line_x.saturating_sub(2), line_y);
         pick(&mut app, &mut c, "Separators");
         assert!(!app.state.toolbar.separators);
-        assert_ne!(px(&c, line_x, line_y), line);
+        assert_ne!(separator_area(&c, line_x.saturating_sub(2), line_y), line);
         let (s1, s2) = (column(&app.state, &c, 595.0), column(&app.state, &c, 990.0));
         // Row 41 (the old line) holds row 2's top pixel: the rows close over it.
         assert_eq!(s1[1..=40], r1[0..=39]);
