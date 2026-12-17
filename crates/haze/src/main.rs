@@ -825,7 +825,7 @@ impl ApplicationHandler for Shell {
         self.surface = Some(softbuffer::Surface::new(&context, window.clone()).expect("surface"));
         #[cfg(feature = "gpu")]
         if std::env::var_os("HAZE_GPU").is_some_and(|v| v != "0") {
-            match gfx::gpu::GpuContext::init(Rc::clone(&window)) {
+            match gfx::gpu::GpuContext::init(&window) {
                 Ok((ctx, surface)) => {
                     let size = window.inner_size();
                     self.gpu = Some(gfx::gpu::GpuRenderer::new(ctx, surface, size.width.max(1), size.height.max(1)));

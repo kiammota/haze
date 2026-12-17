@@ -17,6 +17,9 @@ pub struct TextureManager {
     textures: HashMap<u64, GpuTexture>,
     next_id: u64,
     total_bytes: usize,
+    glyph_atlas_id: Option<u64>,
+    glyph_uv: HashMap<u64, [f32; 4]>,
+    glyph_shelf: (u32, u32, u32),
 }
 
 impl TextureManager {
@@ -30,7 +33,15 @@ impl TextureManager {
             mipmap_filter: wgpu::FilterMode::Nearest,
             ..Default::default()
         });
-        Self { sampler, textures: HashMap::new(), next_id: 1, total_bytes: 0 }
+        Self {
+            sampler,
+            textures: HashMap::new(),
+            next_id: 1,
+            total_bytes: 0,
+            glyph_atlas_id: None,
+            glyph_uv: HashMap::new(),
+            glyph_shelf: (0, 0, 0),
+        }
     }
 
     pub fn create_rgba8(
@@ -84,6 +95,77 @@ impl TextureManager {
 
     pub fn get(&self, id: u64) -> Option<&GpuTexture> {
         self.textures.get(&id)
+    }
+
+    pub fn ensure_glyph_atlas(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        layout: &wgpu::BindGroupLayout,
+    ) -> u64 {
+        if let Some(id) = self.glyph_atlas_id {
+            return id;
+        }
+        let width = 1024u32;
+        let height = 1024u32;
+        let rgba = vec![0u8; (width * height * 4) as usize];
+        let id = self.create_rgba8(device, queue, layout, "haze-glyph-atlas", width, height, &rgba);
+        self.glyph_atlas_id = Some(id);
+        id
+    }
+
+    /// Uploads one glyph into the incremental shelf-packed glyph atlas.
+    pub fn glyph_uv(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        layout: &wgpu::BindGroupLayout,
+        key: u64,
+        width: u32,
+        height: u32,
+        rgba: &[u8],
+    ) -> Option<(u64, [f32; 4])> {
+        if let Some(&uv) = self.glyph_uv.get(&key) {
+            return self.glyph_atlas_id.map(|id| (id, uv));
+        }
+        if width == 0 || height == 0 {
+            return None;
+        }
+        let atlas_id = self.ensure_glyph_atlas(device, queue, layout);
+        let atlas_width = 1024u32;
+        let atlas_height = 1024u32;
+        let (mut x, mut y, mut row_height) = self.glyph_shelf;
+        if x + width > atlas_width {
+            x = 0;
+            y = y.saturating_add(row_height);
+            row_height = 0;
+        }
+        if y + height > atlas_height {
+            return None;
+        }
+        let Some(atlas) = self.textures.get(&atlas_id) else { return None };
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &atlas.texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d { x, y, z: 0 },
+                aspect: wgpu::TextureAspect::All,
+            },
+            rgba,
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4 * width), rows_per_image: Some(height) },
+            wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+        );
+        let uv = [
+            x as f32 / atlas_width as f32,
+            y as f32 / atlas_height as f32,
+            (x + width) as f32 / atlas_width as f32,
+            (y + height) as f32 / atlas_height as f32,
+        ];
+        self.glyph_uv.insert(key, uv);
+        x = x.saturating_add(width);
+        row_height = row_height.max(height);
+        self.glyph_shelf = (x, y, row_height);
+        Some((atlas_id, uv))
     }
 
     pub fn remove(&mut self, id: u64) {

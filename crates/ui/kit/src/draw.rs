@@ -16,6 +16,7 @@ use std::fmt;
 use theme::Color;
 
 use crate::Rect;
+use crate::{GpuGlyphRun};
 
 /// Physical dimensions and logical-to-device scale for one render target.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -126,12 +127,23 @@ pub struct TextureQuadCommand {
     pub clip: Rect,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextRunCommand {
+    pub run: GpuGlyphRun,
+    pub x: f32,
+    pub y: f32,
+    pub color: Color,
+    pub vertical: bool,
+    pub clip: Rect,
+}
+
 /// A command in painter's order. New variants are added as individual primitive
 /// families are migrated; this keeps the initial contract explicit and testable.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum DrawCommand {
     RoundedRect(RoundedRectCommand),
     TextureQuad(TextureQuadCommand),
+    TextRun(TextRunCommand),
 }
 
 /// Ordered, backend-neutral commands for a single frame.
@@ -243,6 +255,27 @@ impl DrawList {
             return false;
         }
         self.commands.push(DrawCommand::TextureQuad(TextureQuadCommand { texture, rect, uv, tint, clip }));
+        true
+    }
+
+    pub fn push_text_run(
+        &mut self,
+        run: GpuGlyphRun,
+        x: f32,
+        y: f32,
+        color: Color,
+        vertical: bool,
+        clip: Rect,
+    ) -> bool {
+        let scale = self.frame.scale();
+        let (w, h) = if vertical {
+            ((run.ascent as f32 + 8.0) / scale, run.advance / scale)
+        } else {
+            (run.advance / scale, (run.ascent as f32 + 8.0) / scale)
+        };
+        let rect = Rect::new(x, y, w, h);
+        let Some(clip) = self.effective_clip(rect, clip) else { return false };
+        self.commands.push(DrawCommand::TextRun(TextRunCommand { run, x, y, color, vertical, clip }));
         true
     }
 
@@ -379,5 +412,27 @@ mod tests {
         ));
         let DrawCommand::RoundedRect(command) = list.commands()[0] else { panic!("expected rounded rectangle") };
         assert_eq!(command.gradient_bottom, Some(theme::Color::rgb(0xabcdef)));
+    }
+
+    #[test]
+    fn text_runs_keep_glyph_atlas_data_and_clip() {
+        let mut list = DrawList::new(frame());
+        let run = crate::GpuGlyphRun {
+            glyphs: vec![crate::GpuGlyph {
+                key: 7,
+                coverage: vec![255, 255, 255, 128],
+                width: 1,
+                height: 1,
+                xmin: 0,
+                ymin: 0,
+                advance: 8.0,
+            }],
+            advance: 8.0,
+            ascent: 12,
+        };
+        assert!(list.push_text_run(run, 10.0, 20.0, color(), false, Rect::new(0.0, 0.0, 400.0, 300.0),));
+        let DrawCommand::TextRun(command) = &list.commands()[0] else { panic!("expected text run") };
+        assert_eq!(command.run.glyphs.len(), 1);
+        assert_eq!(command.run.glyphs[0].key, 7);
     }
 }

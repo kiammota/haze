@@ -133,6 +133,44 @@ impl GpuRenderer {
                         scissor,
                     );
                 }
+                DrawCommand::TextRun(command) => {
+                    let scissor = device_scissor(command.clip, scale);
+                    let mut pen = 0.0f32;
+                    for glyph in &command.run.glyphs {
+                        let Some((texture_id, uv)) = self.textures.glyph_uv(
+                            &self.ctx.device,
+                            &self.ctx.queue,
+                            &self.pipelines.texture_layout,
+                            glyph.key,
+                            glyph.width,
+                            glyph.height,
+                            &glyph.coverage,
+                        ) else {
+                            pen += glyph.advance;
+                            continue;
+                        };
+                        let gx = pen + glyph.xmin as f32;
+                        let gy = command.run.ascent as f32 - glyph.ymin as f32 - glyph.height as f32;
+                        let (logical_x, logical_y, width, height) = if command.vertical {
+                            (
+                                command.x + gy / scale,
+                                command.y - gx / scale,
+                                glyph.height as f32 / scale,
+                                glyph.width as f32 / scale,
+                            )
+                        } else {
+                            (
+                                command.x + gx / scale,
+                                command.y + gy / scale,
+                                glyph.width as f32 / scale,
+                                glyph.height as f32 / scale,
+                            )
+                        };
+                        let rect = [logical_x * scale, logical_y * scale, width * scale, height * scale];
+                        self.push_tex(texture_id, TexInstance { rect, uv, tint: color_rgba(command.color) }, scissor);
+                        pen += glyph.advance;
+                    }
+                }
             }
         }
     }

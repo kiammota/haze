@@ -21,10 +21,11 @@ use std::rc::Rc;
 use cache::{Fx, Lru};
 pub use theme::Color;
 pub use draw::{
-    DrawBorder, DrawCommand, DrawList, FrameInfo, FrameInfoError, RoundedRectCommand, TextureId, TextureQuadCommand,
+    DrawBorder, DrawCommand, DrawList, FrameInfo, FrameInfoError, RoundedRectCommand, TextRunCommand, TextureId,
+    TextureQuadCommand,
 };
 pub use glyph::{path_data, Glyph};
-pub use text::{font_count, Face, Font};
+pub use text::{font_count, Face, Font, GpuGlyph, GpuGlyphRun};
 use tiny_skia::{FillRule, LineCap, LineJoin, Paint, PathBuilder, Pixmap, PremultipliedColorU8, Stroke, Transform};
 
 /// An axis-aligned rectangle in logical pixels.
@@ -985,6 +986,7 @@ impl Canvas {
         let k = self.scale;
         let (xi, yi) = ((x * k).round() as i32, (y * k).round() as i32);
         let (w, h) = self.text.extent(f, k, s);
+        let gpu_run = self.text.gpu_run(f, k, s);
         for i in 0..self.clip_count() {
             let clip = self.clip_at(i);
             if clip.0 >= clip.2
@@ -999,6 +1001,13 @@ impl Canvas {
             // Glyphs overhang their cell (italics, descenders, ClearType fringes): mark generously.
             self.mark((xi - h).max(clip.0), (yi - h).max(clip.1), (xi + w + h).min(clip.2), (yi + 2 * h).min(clip.3));
             self.text.draw(&mut self.pixmap, clip, f, k, xi, yi, c, s, false);
+            let clip_logical = Rect::new(
+                clip.0 as f32 / k,
+                clip.1 as f32 / k,
+                (clip.2 - clip.0) as f32 / k,
+                (clip.3 - clip.1) as f32 / k,
+            );
+            let _ = self.gpu_draws.push_text_run(gpu_run.clone(), x, y, c, false, clip_logical);
         }
         w as f32 / k
     }
@@ -1063,6 +1072,7 @@ impl Canvas {
         let k = self.scale;
         let (xi, yi) = ((x * k).round() as i32, (y_bottom * k).round() as i32);
         let (w, h) = self.text.extent(f, k, s);
+        let gpu_run = self.text.gpu_run(f, k, s);
         for i in 0..self.clip_count() {
             let clip = self.clip_at(i);
             if clip.0 >= clip.2
@@ -1076,6 +1086,13 @@ impl Canvas {
             }
             self.mark((xi - h).max(clip.0), (yi - w - h).max(clip.1), (xi + 2 * h).min(clip.2), (yi + h).min(clip.3));
             self.text.draw(&mut self.pixmap, clip, f, k, xi, yi, c, s, true);
+            let clip_logical = Rect::new(
+                clip.0 as f32 / k,
+                clip.1 as f32 / k,
+                (clip.2 - clip.0) as f32 / k,
+                (clip.3 - clip.1) as f32 / k,
+            );
+            let _ = self.gpu_draws.push_text_run(gpu_run.clone(), x, y_bottom, c, true, clip_logical);
         }
         w as f32 / k
     }

@@ -107,6 +107,24 @@ pub struct TextEngine {
     sw: Option<sw::Sw>,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct GpuGlyph {
+    pub key: u64,
+    pub coverage: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+    pub xmin: i32,
+    pub ymin: i32,
+    pub advance: f32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct GpuGlyphRun {
+    pub glyphs: Vec<GpuGlyph>,
+    pub advance: f32,
+    pub ascent: i32,
+}
+
 impl TextEngine {
     pub fn new() -> Result<TextEngine, String> {
         #[cfg(windows)]
@@ -150,6 +168,42 @@ impl TextEngine {
             return e.metrics(f, scale);
         }
         self.portable.metrics(f, scale)
+    }
+
+    /// Builds a portable-Cuprum glyph run suitable for GPU atlas upload.
+    /// The CPU engines remain authoritative for fallback and existing appearance.
+    pub fn gpu_run(&mut self, f: Font, scale: f32, s: &str) -> GpuGlyphRun {
+        let ascent = self.portable.metrics(f, scale).1;
+        let mut advance = 0.0f32;
+        let mut glyphs = Vec::new();
+        for ch in s.chars() {
+            let g = self.portable.glyph(ch, f, scale);
+            let mut coverage = Vec::with_capacity(g.w * g.h * 4);
+            for &a in &g.cov {
+                coverage.extend_from_slice(&[255, 255, 255, a]);
+            }
+            let mut key = 0xcbf29ce484222325u64;
+            for byte in ch.encode_utf8(&mut [0u8; 4]).as_bytes() {
+                key ^= *byte as u64;
+                key = key.wrapping_mul(0x100000001b3);
+            }
+            for part in [f.size as u32, f.width as u32, f.face as u32, f.bold as u32, f.italic as u32, scale.to_bits()]
+            {
+                key ^= part as u64;
+                key = key.wrapping_mul(0x100000001b3);
+            }
+            glyphs.push(GpuGlyph {
+                key,
+                coverage,
+                width: g.w as u32,
+                height: g.h as u32,
+                xmin: g.xmin,
+                ymin: g.ymin,
+                advance: g.advance,
+            });
+            advance += g.advance;
+        }
+        GpuGlyphRun { glyphs, advance, ascent }
     }
 
     /// Draw `s` with its cell's top-left at device (x, y). `vertical` rotates it 90° counter-clockwise
@@ -799,13 +853,13 @@ mod portable {
     const SLANT: f32 = 0.21;
 
     /// A rasterized glyph: coverage rows, its box relative to the pen on the baseline, and the advance.
-    struct Glyph {
-        cov: Vec<u8>,
-        w: usize,
-        h: usize,
-        xmin: i32,
-        ymin: i32,
-        advance: f32,
+    pub(super) struct Glyph {
+        pub(super) cov: Vec<u8>,
+        pub(super) w: usize,
+        pub(super) h: usize,
+        pub(super) xmin: i32,
+        pub(super) ymin: i32,
+        pub(super) advance: f32,
     }
 
     pub struct Fd {
@@ -876,7 +930,7 @@ mod portable {
             (px / 24.0).round().max(1.0) as usize
         }
 
-        fn glyph(&mut self, c: char, f: Font, scale: f32) -> &Glyph {
+        pub(super) fn glyph(&mut self, c: char, f: Font, scale: f32) -> &Glyph {
             let (px, k) = (Self::px(f, scale), self.squeeze(f, scale));
             let key = (c, px.to_bits(), k.to_bits(), f.bold, f.italic);
             let font = &self.font;
