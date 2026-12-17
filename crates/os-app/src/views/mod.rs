@@ -50,6 +50,8 @@ use crate::icons::{self, Icon};
 pub struct FrameInfo {
     pub title: String,
     pub hint: Cow<'static, str>,
+    /// External audio file currently hovering over the Playlist.
+    pub(crate) external_drop_preview: Option<crate::file_drop::Preview>,
     pub playing: bool,
     /// Playing but held by Play (pause).
     pub paused: bool,

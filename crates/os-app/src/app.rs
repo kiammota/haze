@@ -1581,6 +1581,10 @@ pub struct App {
     device_opens: u64,
     /// Background validation of files received from the operating system or hosted-plugin windows.
     drop_imports: crate::file_drop::Imports,
+    /// OS file currently hovering over the window; retained until cancellation or release.
+    external_file_hover: Option<PathBuf>,
+    /// Snapped Playlist destination painted as a non-committing audio-clip ghost.
+    external_drop_preview: Option<crate::file_drop::Preview>,
     /// Incremented whenever the active project is replaced; stale imports must never land in a different project.
     drop_generation: u64,
     /// Finished audio drops wait here while a modal dialog has the project interaction locked.
@@ -1824,6 +1828,8 @@ impl App {
             playlist_render: None,
             device_opens: 0,
             drop_imports: crate::file_drop::Imports::new(),
+            external_file_hover: None,
+            external_drop_preview: None,
             drop_generation: 0,
             deferred_drop_results: Vec::new(),
             monitor_dirty: false,
@@ -4372,6 +4378,7 @@ impl App {
         views::FrameInfo {
             title: self.title(),
             hint: self.hint.clone(),
+            external_drop_preview: self.external_drop_preview.clone(),
             playing: self.shown.playing,
             paused: self.shown.paused,
             tick: self.shown.tick,
@@ -4820,9 +4827,73 @@ impl App {
         self.state.session.transport.preview_song(p);
     }
 
+    /// A file entered the native window. Only audio candidates get a Playlist placement ghost; the normal drop path
+    /// still performs full decoder validation before committing anything to the project.
+    pub fn hover_file(&mut self, path: PathBuf) {
+        if self.modal_open() || crate::file_drop::classify(&path) != crate::file_drop::Kind::Audio {
+            self.cancel_hovered_file();
+            return;
+        }
+        self.external_file_hover = Some(path);
+        self.refresh_external_drop_preview();
+    }
+
+    /// Update the native drag position without initiating normal UI hover/drag actions.
+    pub fn external_drop_move(&mut self, x: f32, y: f32) {
+        if self.external_file_hover.is_none() || self.mouse == (x, y) {
+            return;
+        }
+        self.mouse = (x, y);
+        self.refresh_external_drop_preview();
+    }
+
+    pub fn has_external_file_hover(&self) -> bool {
+        self.external_file_hover.is_some()
+    }
+
+    /// Remove the ghost when the OS drag leaves the window or is released.
+    pub fn cancel_hovered_file(&mut self) {
+        let had_preview = self.external_drop_preview.take().is_some();
+        self.external_file_hover = None;
+        if had_preview {
+            self.damage_win(Win::Playlist);
+        }
+    }
+
+    /// Resolve exactly the same snapped row and tick as `file_drop_target`, but without settling IDs or mutating the
+    /// project. The preview width is a visual placeholder until the decoder supplies the real sample duration.
+    fn refresh_external_drop_preview(&mut self) {
+        let Some(path) = self.external_file_hover.as_ref() else { return };
+        let over_rack = self.top_hit(self.mouse.0, self.mouse.1).and_then(|hit| hit.win) == Some(Win::ChannelRack);
+        let next = if over_rack {
+            None
+        } else {
+            self.pl_grid
+                .filter(|grid| grid.contains(self.mouse.0, self.mouse.1))
+                .and_then(|grid| {
+                    let g = crate::playlist::PGeom::new(&self.state, grid);
+                    let track = g.track_at(self.mouse.1);
+                    if track >= crate::playlist::TRACKS {
+                        return None;
+                    }
+                    let tick = crate::playlist::snap_place(&self.state, &g, g.tick_at(self.mouse.0), self.alt);
+                    let name = path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| path.to_string_lossy().into_owned());
+                    Some(crate::file_drop::Preview { name, track, tick })
+                })
+        };
+        if self.external_drop_preview != next {
+            self.external_drop_preview = next;
+            self.damage_win(Win::Playlist);
+        }
+    }
+
     /// A file received from a native window backend. The shell supplies the path and this method routes it through the
     /// same application-level import paths used by internal file drags. File contents are checked before import.
     pub fn drop_file(&mut self, path: PathBuf) {
+        self.cancel_hovered_file();
         if self.modal_open() {
             return self.dialog_drop(path);
         }
@@ -6060,6 +6131,7 @@ impl App {
     /// Mouse moved; returns whether a repaint is needed.
     pub fn mouse_move(&mut self, x: f32, y: f32) -> bool {
         self.mouse = (x, y);
+        self.refresh_external_drop_preview();
         self.hold_moved(x, y);
         if self.drag.is_none() && crate::browser::autohide_move(&mut self.state, x, y) {
             self.invalidate();
@@ -16140,6 +16212,44 @@ mod tests {
             assert_eq!(ch.kind, ChannelKind::AudioClip, "{name}");
             assert_eq!(ch.sample_path.as_deref().map(|p| p.ends_with(name)), Some(true), "{name}");
         }
+    }
+
+    /// The external file-drop ghost and the committed clip use the same snapped Playlist destination.
+    #[test]
+    fn external_audio_drag_preview_matches_the_committed_clip_position() {
+        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut app = App::new(None);
+        app.state.z = vec![Win::Playlist];
+        frame(&mut app, &mut c, None);
+        let grid = app.pl_grid.expect("Playlist grid");
+        let path = std::env::temp_dir().join(format!(
+            "haze-external-drop-preview-{}.wav",
+            std::process::id()
+        ));
+        os_engine::wav::write_f32_stereo(
+            &mut std::fs::File::create(&path).unwrap(),
+            48000,
+            &[0.25; 9600],
+        )
+        .unwrap();
+
+        let (x, y) = (grid.x + 83.0, grid.y + app.state.playlist.row_h * 2.25);
+        app.hover_file(path.clone());
+        app.external_drop_move(x, y);
+        let preview = app.external_drop_preview.clone().expect("audio drag should show a Playlist ghost");
+        let geom = crate::playlist::PGeom::new(&app.state, grid);
+        assert_eq!(preview.track, geom.track_at(y));
+        assert_eq!(
+            preview.tick,
+            crate::playlist::snap_place(&app.state, &geom, geom.tick_at(x), app.alt)
+        );
+
+        app.drop_file(path.clone());
+        let clip = crate::playlist::clips(&app.state.session).last().expect("drop should create an audio clip");
+        assert_eq!(clip.track, preview.track);
+        assert_eq!(clip.position, preview.tick);
+        assert!(app.external_drop_preview.is_none(), "the ghost must disappear on release");
+        let _ = std::fs::remove_file(path);
     }
 
     /// A minute-long audio clip whose file has a `smpl` loop (as FL's exports write), exported as the whole song: the

@@ -523,6 +523,48 @@ impl Shell {
         (((x - f64::from(self.inset.0)) / k) as f32, ((y - f64::from(self.inset.1)) / k) as f32)
     }
 
+    /// Current native pointer position in desktop pixels. Windows and macOS expose this directly; X11 can query the
+    /// root pointer. Wayland deliberately does not expose global coordinates, so it relies on cursor events delivered
+    /// by the compositor while a drag is over the surface.
+    fn external_pointer_on_screen(&self, window: &Window) -> Option<(i32, i32)> {
+        #[cfg(windows)]
+        {
+            return screen_state(window).map(|state| state.0);
+        }
+        #[cfg(target_os = "macos")]
+        {
+            return macos::screen_state(window).map(|state| state.0);
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let _ = window;
+            if self.app.state.viewport.system == os_app::viewport::WindowSystem::X11 {
+                return crate::frames::pointer();
+            }
+            None
+        }
+        #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+        {
+            let _ = window;
+            None
+        }
+    }
+
+    /// Winit's file-hover event does not carry a pointer coordinate, and Windows may not send CursorMoved while the
+    /// shell is performing its native file-drag loop. Sample the native pointer only during that short-lived drag so
+    /// the Playlist ghost remains attached to the actual release position without idle polling.
+    fn poll_external_drop_pointer(&mut self) {
+        if !self.app.has_external_file_hover() {
+            return;
+        }
+        let Some(window) = self.window.clone() else { return };
+        let Some((cx, cy)) = self.external_pointer_on_screen(&window) else { return };
+        let Ok(origin) = window.inner_position() else { return };
+        let (x, y) = self.to_app(&window, f64::from(cx.saturating_sub(origin.x)), f64::from(cy.saturating_sub(origin.y)));
+        self.app.external_drop_move(x, y);
+        self.pending |= self.app.has_damage();
+    }
+
     /// Follows the main window for `layout`: its frame while it is neither maximized, minimized nor full screen, and
     /// whether it is maximized (as it was while minimized).
     fn follow_frame(&mut self, window: &Window) {
@@ -601,7 +643,9 @@ impl Shell {
     fn step(&mut self, el: &ActiveEventLoop, held: bool) {
         // Animate while playing; otherwise repaint a few times a second (peaks, clock).
         let now = Instant::now();
-        let mut wake = if self.app.needs_schedule() {
+        self.poll_external_drop_pointer();
+        let external_drag = self.app.has_external_file_hover();
+        let mut wake = if self.app.needs_schedule() || external_drag {
             Some(now + Duration::from_millis(if self.app.animating() { 4 } else { 16 }))
         } else {
             None
@@ -1145,19 +1189,25 @@ impl ApplicationHandler for Shell {
             }
             // Audio files dropped on the playlist become audio clips (spec: ui/playlist.md §9); a dropped project opens.
             WindowEvent::DroppedFile(path) => {
-                // No mouse moves arrive during a drag and drop: take the cursor position now.
-                let at = screen_state(&window).map(|s| s.0);
-                // X11 main window (Linux): the X server knows where the pointer is.
-                #[cfg(target_os = "linux")]
-                let at = at.or_else(|| (self.app.state.session.plugins.owner != 0).then(crate::frames::pointer).flatten());
+                // The OS drop event carries the file but not its release coordinate. Resolve the native pointer before
+                // clearing the hover state so the committed clip lands exactly where the placement ghost was shown.
+                let at = self.external_pointer_on_screen(&window);
                 if let (Some((cx, cy)), Ok(p)) = (at, window.inner_position()) {
-                    let (mx, my) = self.to_app(&window, f64::from(cx - p.x), f64::from(cy - p.y));
+                    let (mx, my) = self.to_app(&window, f64::from(cx.saturating_sub(p.x)), f64::from(cy.saturating_sub(p.y)));
                     self.app.mouse_move(mx, my);
                 }
                 self.app.drop_file(path);
                 window.request_redraw();
             }
-            WindowEvent::HoveredFile(_) => {}
+            WindowEvent::HoveredFile(path) => {
+                self.app.hover_file(path);
+                self.poll_external_drop_pointer();
+                window.request_redraw();
+            }
+            WindowEvent::HoveredFileCancelled => {
+                self.app.cancel_hovered_file();
+                window.request_redraw();
+            }
             WindowEvent::Focused(focused) => {
                 // Linux: plugin windows stay above the main window while Haze is the active application.
                 #[cfg(target_os = "linux")]

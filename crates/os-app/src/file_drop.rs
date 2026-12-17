@@ -41,6 +41,16 @@ pub(crate) enum Kind {
     Unsupported,
 }
 
+/// Visual placement shown while an audio file is being dragged over the Playlist. The preview uses the same snapped
+/// track and tick that the release handler will resolve; its width is deliberately only a placement cue until the
+/// file is actually decoded and its true duration is known.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Preview {
+    pub(crate) name: String,
+    pub(crate) track: u16,
+    pub(crate) tick: u32,
+}
+
 /// A pending import is the same path, destination and project generation. Dropping one sample to another position is
 /// a separate operation; duplicate notifications for the exact same drop are coalesced.
 pub(crate) type ImportKey = (PathBuf, Target, u64);
