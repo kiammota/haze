@@ -120,8 +120,8 @@ Haze is a Cargo workspace of focused crates:
 | [`os-paths`](../crates/os-paths) | Where Haze keeps its settings, themes and presets on each platform |
 
 Each built-in plugin is a crate in [`plugins/`](../plugins), built into Haze and also as a VST3 and CLAP plugin.
-`lemon-small-fx` is what the small Lemon effects share, `lemon-3x-osc` is Lemon Trio and `lemon-parametric-eq-2` is Lemon
-Parametric EQ.
+The retained effects use the `haze-*` crate names and Haze display names; `lemon-small-fx` remains an internal shared
+implementation for HazeClip, HazeFilter and HazePeak. Instrument crates and their Lemon names are unchanged.
 
 ### Optional parts
 
@@ -139,13 +139,12 @@ Some parts are cargo features, on by default, so a build can leave them out:
 `cargo check -p lemonstudio --no-default-features` builds the program with the session's features off; CI builds that, each
 of them alone, and the session without its plugins' editors (`cargo check -p os-session`).
 
-## Old plugin names
+## Plugin-name compatibility
 
-Lemon Trio and Lemon Parametric EQ were called Lemon 3x Osc and Lemon Parametric EQ 2 before, and earlier all three
-plugins were called Open Sampler, Open 3x Osc and Open Parametric EQ 2. They keep their plugin IDs, so sessions saved with
-the old names still open with the new plugins. Installing the plugins (by the run from source or `bundle-plugins
---install`) removes bundles installed under the old names; delete any others you copied yourself, or DAWs will list each
-plugin twice.
+The retained effects are displayed as HazEQ, HazeComp, HazeClip, HazeFilter, HazeVerb, HazeLay, HazePeak and HazeWave.
+Project loading accepts their earlier Lemon/Tesla names and the corresponding FL Studio identifiers; their plugin IDs
+remain stable. Installing bundles removes copies using the previous names. Lemon Trio and the other instrument names
+remain unchanged.
 
 ## Copyright headers
 

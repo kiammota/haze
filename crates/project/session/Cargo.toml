@@ -8,10 +8,8 @@ license.workspace = true
 [features]
 default = [
     "vst3", "vst2", "export-flac", "export-mp3", "export-ogg", "midi-io", "device", "fl-native", "rpc",
-    "stock-soft-clipper", "stock-fast-distortion", "stock-balance", "stock-stereo-enhancer",
-    "stock-transient-processor", "stock-chorus", "stock-stereo-shaper", "stock-filter", "stock-flanger",
-    "stock-phaser", "stock-peak-controller", "stock-formula-controller", "stock-vocoder", "stock-limiter",
-    "stock-reverb", "stock-delay", "stock-pulp-filter", "stock-press", "stock-parametric-eq-2", "stock-drop",
+    "stock-soft-clipper", "stock-filter", "stock-peak-controller", "stock-limiter", "stock-reverb", "stock-delay",
+    "stock-parametric-eq-2",
     "stock-trio", "stock-citrus", "stock-smith", "stock-slicer", "stock-drum-sampler", "stock-soundfont",
 ]
 # Hosting VST 3 and VST 2 plugins (off: CLAP and the stock plugins only).
@@ -36,26 +34,13 @@ rpc = []
 test-util = []
 # Stock plugins (on by default: every build offers them; leaving one out is for forks). Off: it is not listed, and
 # a project's slot holding it opens as a missing plugin.
-stock-soft-clipper = ["dep:lemon-soft-clipper"]
-stock-fast-distortion = ["dep:lemon-fast-distortion"]
-stock-balance = ["dep:lemon-balance"]
-stock-stereo-enhancer = ["dep:lemon-stereo-enhancer"]
-stock-transient-processor = ["dep:lemon-transient-processor"]
-stock-chorus = ["dep:lemon-chorus"]
-stock-stereo-shaper = ["dep:lemon-stereo-shaper"]
-stock-filter = ["dep:lemon-filter"]
-stock-flanger = ["dep:lemon-flanger"]
-stock-phaser = ["dep:lemon-phaser"]
-stock-peak-controller = ["dep:lemon-peak-controller"]
-stock-formula-controller = ["dep:lemon-formula-controller"]
-stock-vocoder = ["dep:lemon-vocoder"]
-stock-limiter = ["dep:lemon-limiter"]
-stock-reverb = ["dep:lemon-reverb"]
-stock-delay = ["dep:lemon-delay"]
-stock-pulp-filter = ["dep:pulp-filter"]
-stock-press = ["dep:press"]
-stock-parametric-eq-2 = ["dep:lemon-parametric-eq-2"]
-stock-drop = ["dep:lemon-drop"]
+stock-soft-clipper = ["dep:haze-clip"]
+stock-filter = ["dep:haze-filter"]
+stock-peak-controller = ["dep:haze-peak"]
+stock-limiter = ["dep:haze-comp"]
+stock-reverb = ["dep:haze-verb"]
+stock-delay = ["dep:haze-lay"]
+stock-parametric-eq-2 = ["dep:haze-eq"]
 stock-trio = ["dep:lemon-3x-osc"]
 stock-citrus = ["dep:citrus"]
 stock-smith = ["dep:smith"]
@@ -76,34 +61,21 @@ vst3 = { workspace = true, optional = true }
 vst2 = { workspace = true, optional = true }
 paths.workspace = true
 lemon-sampler = { path = "../../../plugins/lemon-sampler", default-features = false, features = ["linked"] }
-lemon-parametric-eq-2 = { path = "../../../plugins/lemon-parametric-eq-2", optional = true, default-features = false, features = ["linked"] }
+haze-eq = { path = "../../../plugins/haze-eq", optional = true, default-features = false, features = ["linked"] }
 lemon-3x-osc = { path = "../../../plugins/lemon-3x-osc", optional = true, default-features = false, features = ["linked"] }
 citrus = { path = "../../../plugins/citrus", optional = true, default-features = false, features = ["linked"] }
 smith = { path = "../../../plugins/smith", optional = true, default-features = false, features = ["linked"] }
 lemon-drum-sampler = { path = "../../../plugins/lemon-drum-sampler", optional = true, default-features = false, features = ["linked"] }
 lemon-soundfont = { path = "../../../plugins/lemon-soundfont", optional = true, default-features = false, features = ["linked"] }
-lemon-limiter = { path = "../../../plugins/lemon-limiter", optional = true, default-features = false, features = ["linked"] }
-lemon-reverb = { path = "../../../plugins/lemon-reverb", optional = true, default-features = false, features = ["linked"] }
-lemon-delay = { path = "../../../plugins/lemon-delay", optional = true, default-features = false, features = ["linked"] }
-lemon-soft-clipper = { path = "../../../plugins/lemon-soft-clipper", optional = true, default-features = false, features = ["linked"] }
-lemon-fast-distortion = { path = "../../../plugins/lemon-fast-distortion", optional = true, default-features = false, features = ["linked"] }
-lemon-balance = { path = "../../../plugins/lemon-balance", optional = true, default-features = false, features = ["linked"] }
-lemon-stereo-enhancer = { path = "../../../plugins/lemon-stereo-enhancer", optional = true, default-features = false, features = ["linked"] }
-lemon-transient-processor = { path = "../../../plugins/lemon-transient-processor", optional = true, default-features = false, features = ["linked"] }
-lemon-chorus = { path = "../../../plugins/lemon-chorus", optional = true, default-features = false, features = ["linked"] }
+haze-comp = { path = "../../../plugins/haze-comp", optional = true, default-features = false, features = ["linked"] }
+haze-verb = { path = "../../../plugins/haze-verb", optional = true, default-features = false, features = ["linked"] }
+haze-lay = { path = "../../../plugins/haze-lay", optional = true, default-features = false, features = ["linked"] }
+haze-clip = { path = "../../../plugins/haze-clip", optional = true, default-features = false, features = ["linked"] }
 lemon-small-fx = { path = "../../../plugins/lemon-small-fx", default-features = false }
-lemon-stereo-shaper = { path = "../../../plugins/lemon-stereo-shaper", optional = true, default-features = false, features = ["linked"] }
-lemon-filter = { path = "../../../plugins/lemon-filter", optional = true, default-features = false, features = ["linked"] }
-tesla = { path = "../../../plugins/tesla", default-features = false, features = ["linked"] }
-pulp-filter = { path = "../../../plugins/pulp-filter", optional = true, default-features = false, features = ["linked"] }
-press = { path = "../../../plugins/press", optional = true, default-features = false, features = ["linked"] }
-lemon-flanger = { path = "../../../plugins/lemon-flanger", optional = true, default-features = false, features = ["linked"] }
-lemon-phaser = { path = "../../../plugins/lemon-phaser", optional = true, default-features = false, features = ["linked"] }
-lemon-peak-controller = { path = "../../../plugins/lemon-peak-controller", optional = true, default-features = false, features = ["linked"] }
-lemon-formula-controller = { path = "../../../plugins/lemon-formula-controller", optional = true, default-features = false, features = ["linked"] }
+haze-filter = { path = "../../../plugins/haze-filter", optional = true, default-features = false, features = ["linked"] }
+haze-wave = { path = "../../../plugins/haze-wave", default-features = false, features = ["linked"] }
+haze-peak = { path = "../../../plugins/haze-peak", optional = true, default-features = false, features = ["linked"] }
 lemon-slicer = { path = "../../../plugins/lemon-slicer", optional = true, default-features = false, features = ["linked"] }
-lemon-vocoder = { path = "../../../plugins/lemon-vocoder", optional = true, default-features = false, features = ["linked"] }
-lemon-drop = { path = "../../../plugins/lemon-drop", optional = true, default-features = false, features = ["linked"] }
 cpal = { version = "0.18", optional = true }
 crossbeam-queue = "0.3"
 midir = { version = "0.11", optional = true }

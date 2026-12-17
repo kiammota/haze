@@ -47,11 +47,10 @@ pub fn store_samplers(ses: &mut Session) {
     }
 }
 
-/// The built-in recreations write their settings into the model as the file's own plugin state: Lemon Parametric
-/// EQ, Tesla (as Edison), Pulp Filter (as Love Philter) and Press (as Maximus) into their slots, Lemon Trio into its
-/// channels.
+/// The built-in recreations write their settings into the model as the file's own plugin state: HazEQ as the
+/// parametric EQ, HazeWave as Edison, retained FL effect recreations into their slots, and Lemon Trio into its channels.
 pub fn store_builtin_states(ses: &mut Session) {
-    use crate::plugins::{EDISON_FILE_NAME, EQ_FILE_NAME, LOVE_PHILTER_FILE_NAME, MAXIMUS_FILE_NAME};
+    use crate::plugins::{EDISON_FILE_NAME, EQ_FILE_NAME};
     for key in ses.plugins.hosted.keys().copied().filter(|&k| k >= crate::plugins::FX_KEY).collect::<Vec<_>>() {
         let Some((t, k)) = crate::plugins::fx_of(key) else { continue };
         let Some(slot) = ses
@@ -67,8 +66,6 @@ pub fn store_builtin_states(ses: &mut Session) {
         let st = match slot.name.as_str() {
             EQ_FILE_NAME => ses.plugins.eq_file_state(key),
             EDISON_FILE_NAME => ses.plugins.edison_file_state(key),
-            LOVE_PHILTER_FILE_NAME => ses.plugins.love_philter_file_state(key),
-            MAXIMUS_FILE_NAME => ses.plugins.maximus_file_state(key),
             file => ses.plugins.recreation_file_state(key, file),
         };
         if let Some(st) = st {

@@ -2886,9 +2886,8 @@ impl App {
         self.save_to(target);
     }
 
-    /// The built-in recreations write their settings into the model as the file's own plugin state: Lemon Parametric
-    /// EQ, Tesla (as Edison), Pulp Filter (as Love Philter) and Press (as Maximus) into their slots, Lemon Trio into its
-    /// channels.
+    /// Built-in recreations write settings into the model as the file's own plugin state: HazEQ as the parametric EQ,
+    /// HazeWave as Edison, retained FL effect recreations into their slots, and Lemon Trio into its channels.
     pub fn store_builtin_states(&mut self) {
         crate::project_io::store_builtin_states(&mut self.state.session);
     }
@@ -2970,12 +2969,10 @@ impl App {
         Some((l.progress(), l.status().split_whitespace().collect::<Vec<_>>().join(" ")))
     }
 
-    /// Mixer slots that hold the project file's parametric EQ are played and edited by Lemon Parametric EQ, started
+    /// Mixer slots that hold the project file's parametric EQ are played and edited by HazEQ, started
     /// from the slot's saved state (spec: plugins/lemon-parametric-eq-2.md §8). Without the plugin the engine's own EQ
-    /// plays them. Edison's slots are opened as Tesla the same way, with their sample, loop, markers and recording
-    /// settings (spec: plugins/tesla/README.md "Opening Edison slots"), Love Philter's as Pulp Filter and Maximus's as
-    /// Press with their state (spec: plugins/lemon-pulp-filter.md §6, plugins/lemon-press.md §6), and the FL effects
-    /// another Lemon effect recreates (`plugins::FL_RECREATIONS`: Reeverb 2, Balance, Chorus, ...) by that effect.
+    /// plays them. Edison's slots are opened as HazeWave with their sample and recording settings, and the retained FL
+    /// effects in `plugins::FL_RECREATIONS` are opened by their corresponding Haze effects.
     pub fn sync_effects(&mut self) {
         self.host(sync_effects);
     }
@@ -11821,51 +11818,52 @@ mod tests {
     #[test]
     #[cfg(feature = "stock-parametric-eq-2")]
     fn parametric_eq_slots_are_hosted() {
-        use crate::plugins::{fx_key, EQ_FILE_NAME, LEMON_EQ};
+        use crate::plugins::{fx_key, EQ_FILE_NAME, HAZE_EQ};
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(test_project());
         a.reset_hosted();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        let mut fl = lemon_parametric_eq_2::params::default_state();
-        lemon_parametric_eq_2::params::set_field(&mut fl, 1, -600);
+        let mut fl = haze_eq::params::default_state();
+        haze_eq::params::set_field(&mut fl, 1, -600);
         a.state.session.project.get_mut().mixer[2].slots[1] =
             Some(model::SlotPlugin { id: model::Id::NONE, name: EQ_FILE_NAME.into(), state: fl.clone() });
         a.sync_effects();
         assert!(a.state.session.plugins.hosted.contains_key(&fx_key(2, 1)));
-        assert_eq!(crate::edit::mixer::slot_name(&a.state.session, 2, 1).as_deref(), Some(LEMON_EQ));
+        assert_eq!(crate::edit::mixer::slot_name(&a.state.session, 2, 1).as_deref(), Some(HAZE_EQ));
         assert_eq!(a.state.session.plugins.eq_file_state(fx_key(2, 1)), Some(fl));
         // A second pass changes nothing.
         let before = a.state.session.plugins.hosted.len();
         a.sync_effects();
         assert_eq!(a.state.session.plugins.hosted.len(), before);
-        assert_eq!(crate::plugins::new_slot(LEMON_EQ).state, lemon_parametric_eq_2::params::default_state());
+        assert_eq!(crate::plugins::new_slot(HAZE_EQ).state, haze_eq::params::default_state());
     }
 
     /// A project's Edison slots are opened as Tesla with their sample and recording settings, show Tesla's name and
     /// keep the file's Edison, whose state Tesla writes back (spec: plugins/tesla/README.md "Opening Edison slots").
     #[test]
     fn edison_slots_open_as_tesla() {
-        use crate::plugins::{fx_key, EDISON_FILE_NAME, TESLA};
-        use tesla::sample::{Format, Sample};
+        use crate::plugins::{fx_key, EDISON_FILE_NAME, HAZE_WAVE};
+        use haze_wave::sample::{Format, Sample};
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(test_project());
         a.reset_hosted();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        let saved = tesla::state::Saved {
+        let saved = haze_wave::state::Saved {
             sample: Sample::from_channels(44100, vec![vec![0.25; 4410], vec![-0.25; 4410]], Format::Int16),
             path: "take.wav".into(),
-            rec: tesla::state::Rec { armed: true, ..Default::default() },
+            rec: haze_wave::state::Rec { armed: true, ..Default::default() },
             ..Default::default()
         };
-        let fl = tesla::state::to_edison(&saved);
+        let fl = haze_wave::state::to_edison(&saved);
         a.state.session.project.get_mut().mixer[0].slots[3] =
             Some(model::SlotPlugin { id: model::Id::NONE, name: EDISON_FILE_NAME.into(), state: fl });
         a.sync_effects();
         let key = fx_key(0, 3);
         assert!(a.state.session.plugins.hosted.contains_key(&key));
-        assert_eq!(crate::edit::mixer::slot_name(&a.state.session, 0, 3).as_deref(), Some(TESLA));
-        let back = tesla::state::from_edison(&a.state.session.plugins.edison_file_state(key).expect("an Edison state"))
-            .unwrap();
+        assert_eq!(crate::edit::mixer::slot_name(&a.state.session, 0, 3).as_deref(), Some(HAZE_WAVE));
+        let back =
+            haze_wave::state::from_edison(&a.state.session.plugins.edison_file_state(key).expect("an Edison state"))
+                .unwrap();
         assert_eq!(
             (back.sample.frames(), back.sample.channels(), back.path.as_str(), back.rec.armed),
             (4410, 2, "take.wav", true)
@@ -11873,160 +11871,31 @@ mod tests {
         a.store_builtin_states();
         let slot = a.state.session.project.mixer[0].slots[3].clone().unwrap();
         assert_eq!(slot.name, EDISON_FILE_NAME);
-        assert_eq!(tesla::state::from_edison(&slot.state).map(|s| s.sample.frames()), Some(4410));
+        assert_eq!(haze_wave::state::from_edison(&slot.state).map(|s| s.sample.frames()), Some(4410));
         // A second pass changes nothing.
         let before = a.state.session.plugins.hosted.len();
         a.sync_effects();
         assert_eq!(a.state.session.plugins.hosted.len(), before);
     }
 
-    /// A project's Love Philter slots are opened as Pulp Filter with their state, show Pulp Filter's name and keep the
-    /// file's Love Philter, whose state Pulp Filter writes back (spec: plugins/lemon-pulp-filter.md §6).
+    /// Retired FL effect slots stay unhosted and round-trip their original names and states.
     #[test]
-    fn love_philter_slots_open_as_pulp_filter() {
-        use crate::plugins::{LOVE_PHILTER_FILE_NAME, PULP_FILTER, fx_key};
-        use engine::effects::love_philter::state::{MASTER, State};
-        let mut a = App::new(None);
-        a.state.session.project = crate::locked::Locked::new(test_project());
-        a.reset_hosted();
-        a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        let mut st = State::new_default();
-        st.globals[MASTER] = 77;
-        let fl = st.to_bytes();
-        a.state.session.project.get_mut().mixer[1].slots[2] =
-            Some(model::SlotPlugin { id: model::Id::NONE, name: LOVE_PHILTER_FILE_NAME.into(), state: fl.clone() });
-        a.sync_effects();
-        let key = fx_key(1, 2);
-        assert!(a.state.session.plugins.hosted.contains_key(&key));
-        assert_eq!(crate::edit::mixer::slot_name(&a.state.session, 1, 2).as_deref(), Some(PULP_FILTER));
-        assert_eq!(a.state.session.plugins.love_philter_file_state(key), Some(fl.clone()));
-        a.store_builtin_states();
-        let slot = a.state.session.project.mixer[1].slots[2].clone().unwrap();
-        assert_eq!((slot.name.as_str(), slot.state), (LOVE_PHILTER_FILE_NAME, fl));
-        let before = a.state.session.plugins.hosted.len();
-        a.sync_effects();
-        assert_eq!(a.state.session.plugins.hosted.len(), before);
-        assert_eq!(crate::plugins::new_slot(PULP_FILTER).name, LOVE_PHILTER_FILE_NAME);
-    }
-
-    /// A project's Maximus slots are opened as Press with their state, show Press's name and keep the file's Maximus,
-    /// whose state Press writes back (spec: plugins/lemon-press.md §6).
-    #[test]
-    #[cfg(feature = "stock-press")]
-    fn maximus_slots_open_as_press() {
-        use crate::plugins::{MAXIMUS_FILE_NAME, PRESS, fx_key};
-        use engine::effects::maximus::state::{P_LMH_MIX, State};
-        let mut a = App::new(None);
-        a.state.session.project = crate::locked::Locked::new(test_project());
-        a.reset_hosted();
-        a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        let mut st = State::new_default();
-        st.params[P_LMH_MIX] = 500;
-        let fl = st.to_bytes();
-        a.state.session.project.get_mut().mixer[1].slots[3] =
-            Some(model::SlotPlugin { id: model::Id::NONE, name: MAXIMUS_FILE_NAME.into(), state: fl.clone() });
-        a.sync_effects();
-        let key = fx_key(1, 3);
-        assert!(a.state.session.plugins.hosted.contains_key(&key));
-        assert_eq!(crate::edit::mixer::slot_name(&a.state.session, 1, 3).as_deref(), Some(PRESS));
-        assert_eq!(a.state.session.plugins.maximus_file_state(key), Some(fl.clone()));
-        a.store_builtin_states();
-        let slot = a.state.session.project.mixer[1].slots[3].clone().unwrap();
-        assert_eq!((slot.name.as_str(), slot.state), (MAXIMUS_FILE_NAME, fl));
-        assert_eq!(crate::plugins::new_slot(PRESS).name, MAXIMUS_FILE_NAME);
-        // A factory preset (a state preset) gives the slot its Maximus state, saved back under the file's name
-        // (spec: plugins/factory-presets.md "Press (Maximus) and Pulp Filter").
-        let p = crate::presets::factory(&crate::settings_file::store(), PRESS)
-            .into_iter()
-            .find(|p| p.name == "Mastering/Max loudness")
-            .expect("the preset");
-        let Ok((_, crate::presets::Body::State(blob))) = crate::presets::load(&p.path, "clap:org.lemonstudio.press")
-        else {
-            panic!("a state preset")
-        };
-        assert!(a.state.session.plugins.set_state(key, &blob));
-        let max = press::fl_from_plugin_state(&blob).unwrap();
-        assert_eq!(a.state.session.plugins.maximus_file_state(key), Some(max.clone()));
-        a.store_builtin_states();
-        assert_eq!(a.state.session.project.mixer[1].slots[3].clone().unwrap().state, max);
-    }
-
-    /// A Lemon plugin's state changed in its own window (host link `Edited`, Press's curves and knobs): the project
-    /// counts as changed and one step, "Plugin edit", puts back the state the window knew before; an edit that changed
-    /// nothing makes none. Haze's choice.
-    #[cfg(all(plugin_windows, not(windows)))]
-    #[test]
-    fn window_edits_of_a_plugins_state_are_steps() {
-        use crate::control::command::PLUGIN_EDIT;
-        use crate::plugins::{fx_key, MAXIMUS_FILE_NAME};
-        use engine::effects::maximus::state::{P_LMH_MIX, State};
-        let mut a = App::new(None);
-        a.state.session.project = crate::locked::Locked::new(test_project());
-        a.reset_hosted();
-        a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        let first = State::new_default().to_bytes();
-        a.state.session.project.get_mut().mixer[1].slots[3] =
-            Some(model::SlotPlugin { id: model::Id::NONE, name: MAXIMUS_FILE_NAME.into(), state: first.clone() });
-        a.sync_effects();
-        a.follow_ids(false, false);
-        let key = fx_key(1, 3);
-        // Its editor linked, as an open window's is (the link found by the window the host gave it).
-        let area = 0x5eed_0001_u64;
-        let peer = hostlink::Peer::register(area, vec![hostlink::PageIcon::Plugin], (100, 100), || {});
-        a.state.editor_host.editors.entry(key).or_default().link = hostlink::Link::connect(area as isize);
-        let known = |a: &mut App| {
-            let changes = a.state.session.history.changes();
-            a.state.editor_host.refresh_known(&a.state.session.plugins, changes);
-        };
-        known(&mut a);
-        a.state.session.history.reset();
-        a.state.session.plugin_edited = false;
-        // The editor writes a new state, as Press's `commit` does, then tells the host.
-        let mut st = State::new_default();
-        st.params[P_LMH_MIX] = 500;
-        assert!(a.state.session.plugins.set_state(key, &press::plugin_state_from_fl(&st.to_bytes())));
-        crate::presets_ui::window_edit(&mut a, key);
-        assert!(a.state.session.plugin_edited, "the project counts as changed");
-        assert_eq!(a.state.session.history.newest_done(), Some(PLUGIN_EDIT));
-        known(&mut a);
-        crate::history_ui::undo(&mut a.state);
-        a.host_commands();
-        assert_eq!(
-            a.state.session.plugins.maximus_file_state(key),
-            Some(first.clone()),
-            "undone to the state before the edit"
-        );
-        crate::history_ui::redo(&mut a.state);
-        a.host_commands();
-        assert_eq!(a.state.session.plugins.maximus_file_state(key), Some(st.to_bytes()));
-        // Told again with nothing changed: no step.
-        known(&mut a);
-        a.state.session.history.reset();
-        crate::presets_ui::window_edit(&mut a, key);
-        assert_eq!(a.state.session.history.newest_done(), None);
-        peer.unregister();
-    }
-
-    /// A project's Fruity Reeverb 2, Balance and Chorus slots (user report 2026-10-26: "This slot's plugin is not
-    /// hosted") are opened as Lemon Reverb, Lemon Balance and Lemon Chorus with their state, show the Lemon names, and
-    /// a save keeps the FL effects, not wrapped, with the state the Lemon effects write back. Stereo Shaper stays the
-    /// engine's (its difference output is the slot's alone).
-    // spec: plugins/lemon-small-effects.md "Opened projects' slots"
-    #[test]
-    #[cfg(all(feature = "stock-reverb", feature = "stock-balance", feature = "stock-chorus"))]
-    fn fl_effect_slots_open_as_their_lemon_recreations() {
+    fn retired_fl_effects_are_preserved_unhosted() {
         use crate::plugins::fx_key;
-        let mut reverb = lemon_reverb::params::default_state();
-        lemon_reverb::params::set_field(&mut reverb, 4, 70);
-        let mut balance = lemon_small_fx::params::default_state(lemon_small_fx::balance::SPEC);
-        lemon_small_fx::params::set_field(&mut balance, 0, -64);
-        let mut chorus = lemon_small_fx::params::default_state(lemon_small_fx::chorus::SPEC);
-        let d = lemon_small_fx::params::field(&chorus, 1);
-        lemon_small_fx::params::set_field(&mut chorus, 1, d + 1);
-        let cases = [
-            (1u16, 0u8, "Fruity Reeverb 2", "Lemon Reverb", reverb),
-            (2, 1, "Fruity Balance", "Lemon Balance", balance),
-            (3, 2, "Fruity Chorus", "Lemon Chorus", chorus),
+        let names = [
+            "Fruity Chorus",
+            "Fruity Flanger",
+            "Fruity Phaser",
+            "Vocodex",
+            "Fruity Fast Dist",
+            "Transient Processor",
+            "Fruity Balance",
+            "Fruity Stereo Enhancer",
+            "Fruity Stereo Shaper",
+            "Fruity Love Philter",
+            "Maximus",
+            "Wave Candy",
+            "Fruity Formula Controller",
         ];
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(test_project());
@@ -12034,114 +11903,30 @@ mod tests {
         a.state.session.path = None;
         a.reset_hosted();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        for (t, k, file, _, fl) in &cases {
-            a.state.session.project.get_mut().mixer[usize::from(*t)].slots[usize::from(*k)] =
-                Some(model::SlotPlugin { id: model::Id::NONE, name: (*file).into(), state: fl.clone() });
-        }
-        let shaper = model::SlotPlugin { id: model::Id::NONE, name: "Fruity Stereo Shaper".into(), state: Vec::new() };
-        a.state.session.project.get_mut().mixer[4].slots[0] = Some(shaper.clone());
+        let cases: Vec<_> = names
+            .iter()
+            .enumerate()
+            .map(|(i, name)| {
+                let track = (i / 10) as u16;
+                let slot = (i % 10) as u8;
+                let state = vec![i as u8; 8];
+                a.state.session.project.get_mut().mixer[usize::from(track)].slots[usize::from(slot)] =
+                    Some(model::SlotPlugin { id: model::Id::NONE, name: (*name).into(), state: state.clone() });
+                (track, slot, *name, state)
+            })
+            .collect();
         a.sync_effects();
-        for (t, k, file, lemon, fl) in &cases {
-            let key = fx_key(*t, *k);
-            assert_eq!(a.state.session.plugins.descriptor(key).map(|d| d.name), Some(lemon.to_string()), "{file}");
-            assert_eq!(crate::edit::mixer::slot_name(&a.state.session, *t, *k).as_deref(), Some(*lemon));
-            assert_eq!(
-                a.state.session.plugins.recreation_file_state(key, file).as_ref(),
-                Some(fl),
-                "{file}: the state as it was opened"
-            );
+        for (track, slot, name, _) in &cases {
+            assert!(!a.state.session.plugins.hosted.contains_key(&fx_key(*track, *slot)), "{name}");
         }
-        assert!(!a.state.session.plugins.hosted.contains_key(&fx_key(4, 0)), "Stereo Shaper: the engine's");
-        let path = std::env::temp_dir().join(format!("lemon-fl-recreations-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-retired-fl-effects-{}.flp", std::process::id()));
         a.save_to(path.clone());
         assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
         let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
         let _ = std::fs::remove_file(&path);
-        for (t, k, file, _, fl) in &cases {
-            let slot = saved.mixer[usize::from(*t)].slots[usize::from(*k)].clone().unwrap();
-            assert_eq!((slot.name.as_str(), &slot.state), (*file, fl));
-        }
-        assert_eq!(saved.mixer[4].slots[0], Some(shaper));
-    }
-
-    /// A project's Wave Candy slot opens as Lemon Drop with its state, shows the Lemon name, and a save keeps Wave
-    /// Candy with the same bytes.
-    // spec: plugins/lemon-drop.md "Projects"
-    #[test]
-    #[cfg(feature = "stock-drop")]
-    fn wave_candy_slots_open_as_lemon_drop() {
-        use crate::plugins::fx_key;
-        let mut st = lemon_drop::state::State::new_default();
-        st.title = b"Lemon".to_vec();
-        st.gain = 25;
-        st.mode = lemon_drop::state::Mode::Spectrum;
-        let fl = st.to_bytes();
-        let mut a = App::new(None);
-        a.state.session.project = crate::locked::Locked::new(test_project());
-        a.state.session.file = None;
-        a.state.session.path = None;
-        a.reset_hosted();
-        a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        a.state.session.project.get_mut().mixer[2].slots[3] =
-            Some(model::SlotPlugin { id: model::Id::NONE, name: "Wave Candy".into(), state: fl.clone() });
-        a.sync_effects();
-        let key = fx_key(2, 3);
-        assert_eq!(
-            a.state.session.plugins.descriptor(key).map(|d| d.name),
-            Some(crate::plugins::LEMON_DROP.to_string())
-        );
-        assert_eq!(crate::edit::mixer::slot_name(&a.state.session, 2, 3).as_deref(), Some(crate::plugins::LEMON_DROP));
-        assert_eq!(a.state.session.plugins.recreation_file_state(key, "Wave Candy").as_ref(), Some(&fl));
-        let path = std::env::temp_dir().join(format!("lemon-wave-candy-{}.flp", std::process::id()));
-        a.save_to(path.clone());
-        assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
-        let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
-        let _ = std::fs::remove_file(&path);
-        let slot = saved.mixer[2].slots[3].clone().unwrap();
-        assert_eq!((slot.name.as_str(), &slot.state), ("Wave Candy", &fl));
-    }
-
-    /// A project's Fruity Flanger and Fruity Phaser slots open as Lemon Flanger and Lemon Phaser with their state, show
-    /// the Lemon names, and a save keeps the FL effects with the state the Lemon effects write back.
-    // spec: plugins/lemon-small-effects.md "Opened projects' slots", plugins/lemon-flanger.md §5, plugins/lemon-phaser.md §5
-    #[test]
-    fn fl_flanger_and_phaser_slots_open_as_their_lemon_recreations() {
-        use crate::plugins::fx_key;
-        let mut flanger = lemon_small_fx::params::default_state(lemon_small_fx::flanger::SPEC);
-        lemon_small_fx::params::set_field(&mut flanger, 1, 700);
-        let mut phaser = lemon_small_fx::params::default_state(lemon_small_fx::phaser::SPEC);
-        lemon_small_fx::params::set_field(&mut phaser, 6, 15);
-        let cases =
-            [(1u16, 0u8, "Fruity Flanger", "Lemon Flanger", flanger), (2, 1, "Fruity Phaser", "Lemon Phaser", phaser)];
-        let mut a = App::new(None);
-        a.state.session.project = crate::locked::Locked::new(test_project());
-        a.state.session.file = None;
-        a.state.session.path = None;
-        a.reset_hosted();
-        a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        for (t, k, file, _, fl) in &cases {
-            a.state.session.project.get_mut().mixer[usize::from(*t)].slots[usize::from(*k)] =
-                Some(model::SlotPlugin { id: model::Id::NONE, name: (*file).into(), state: fl.clone() });
-        }
-        a.sync_effects();
-        for (t, k, file, lemon, fl) in &cases {
-            let key = fx_key(*t, *k);
-            assert_eq!(a.state.session.plugins.descriptor(key).map(|d| d.name), Some(lemon.to_string()), "{file}");
-            assert_eq!(crate::edit::mixer::slot_name(&a.state.session, *t, *k).as_deref(), Some(*lemon));
-            assert_eq!(
-                a.state.session.plugins.recreation_file_state(key, file).as_ref(),
-                Some(fl),
-                "{file}: the state as it was opened"
-            );
-        }
-        let path = std::env::temp_dir().join(format!("lemon-fl-modulation-{}.flp", std::process::id()));
-        a.save_to(path.clone());
-        assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
-        let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
-        let _ = std::fs::remove_file(&path);
-        for (t, k, file, _, fl) in &cases {
-            let slot = saved.mixer[usize::from(*t)].slots[usize::from(*k)].clone().unwrap();
-            assert_eq!((slot.name.as_str(), &slot.state), (*file, fl));
+        for (track, slot, name, state) in cases {
+            let slot = saved.mixer[usize::from(track)].slots[usize::from(slot)].as_ref().unwrap();
+            assert_eq!((slot.name.as_str(), slot.state.as_slice()), (name, state.as_slice()));
         }
     }
 
@@ -12150,7 +11935,7 @@ mod tests {
     // spec: plugins/lemon-peak-controller.md "Opened projects"
     #[test]
     fn fl_peak_controller_slots_open_as_lemon_peak_controller() {
-        use crate::plugins::{fx_key, LEMON_PEAK_CONTROLLER};
+        use crate::plugins::{fx_key, HAZE_PEAK};
         let mut fl = lemon_small_fx::params::default_state(lemon_small_fx::peak_controller::SPEC);
         lemon_small_fx::params::set_field(&mut fl, 3, 40);
         let mut a = App::new(None);
@@ -12168,7 +11953,7 @@ mod tests {
         a.state.session.project.get_mut().controller_links = vec![link.clone()];
         a.sync_effects();
         let key = fx_key(1, 0);
-        assert_eq!(a.state.session.plugins.descriptor(key).map(|d| d.name), Some(LEMON_PEAK_CONTROLLER.to_string()));
+        assert_eq!(a.state.session.plugins.descriptor(key).map(|d| d.name), Some(HAZE_PEAK.to_string()));
         assert_eq!(
             a.state.session.plugins.recreation_file_state(key, "Fruity Peak Controller").as_ref(),
             Some(&fl),
@@ -12184,108 +11969,20 @@ mod tests {
         assert_eq!(saved.controller_links, vec![link]);
     }
 
-    /// A project's Vocodex slot opens as Lemon Vocoder with its state (the parts Lemon Vocoder does not play
-    /// included), its sidechain bus takes the input the carrier selector names, and a save writes the same bytes back.
-    // spec: plugins/lemon-vocoder.md "Opened projects"
-    #[test]
-    fn vocodex_slots_open_as_lemon_vocoder() {
-        use crate::plugins::{fx_key, LEMON_VOCODER, VOCODEX_FILE_NAME};
-        use engine::effects::vocoder as dsp;
-        let mut fl = dsp::default_state();
-        let at = dsp::settings_at(&fl).unwrap();
-        // The bands at 20, the carrier on the track's second input, the modulator on its own audio; one byte of a
-        // curve Lemon Vocoder does not play changed so the save must keep it.
-        fl[at + 4 * dsp::BANDS..at + 4 * dsp::BANDS + 4].copy_from_slice(&20i32.to_le_bytes());
-        fl[at + 4 * dsp::MOD_INPUT..at + 4 * dsp::MOD_INPUT + 4].copy_from_slice(&0i32.to_le_bytes());
-        fl[at + 4 * dsp::CAR_INPUT..at + 4 * dsp::CAR_INPUT + 4].copy_from_slice(&2i32.to_le_bytes());
-        fl[40] ^= 0x10;
-        let mut a = App::new(None);
-        a.state.session.project = crate::locked::Locked::new(test_project());
-        a.state.session.file = None;
-        a.state.session.path = None;
-        a.reset_hosted();
-        a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        a.state.session.project.get_mut().mixer[1].slots[0] =
-            Some(model::SlotPlugin { id: model::Id::NONE, name: VOCODEX_FILE_NAME.into(), state: fl.clone() });
-        assert_eq!(
-            crate::effect_ports::slot_ports(&a.state.session.project, 1, 0),
-            (0, 2),
-            "the sidechain bus takes the carrier's input"
-        );
-        a.sync_effects();
-        let key = fx_key(1, 0);
-        assert_eq!(a.state.session.plugins.descriptor(key).map(|d| d.name), Some(LEMON_VOCODER.to_string()));
-        assert_eq!(
-            a.state.session.plugins.recreation_file_state(key, VOCODEX_FILE_NAME).as_ref(),
-            Some(&fl),
-            "the state as it was opened"
-        );
-        let path = std::env::temp_dir().join(format!("lemon-vocodex-{}.flp", std::process::id()));
-        a.save_to(path.clone());
-        assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
-        let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
-        let _ = std::fs::remove_file(&path);
-        let slot = saved.mixer[1].slots[0].clone().unwrap();
-        assert_eq!((slot.name.as_str(), &slot.state), (VOCODEX_FILE_NAME, &fl));
-    }
-
-    /// A project's Fruity Formula Controller slot opens as Lemon Formula Controller with its state (the formula and the
-    /// comments too), and a save keeps the FL effect with that state and the project's controller links.
-    // spec: plugins/lemon-formula-controller.md "Opened projects"
-    #[test]
-    fn fl_formula_controller_slots_open_as_lemon_formula_controller() {
-        use crate::plugins::{fx_key, LEMON_FORMULA_CONTROLLER};
-        use engine::effects::formula_ctrl::Settings;
-        let comment: Vec<u8> = "Sine".encode_utf16().flat_map(u16::to_le_bytes).collect();
-        let mut tail = vec![4];
-        tail.extend(comment);
-        tail.push(0);
-        let fl = Settings { knobs: [46592, 65536, 32768], formula: "a+Sin(SongTime*Pi)*b*0.5".into(), tail }.to_state();
-        let mut a = App::new(None);
-        a.state.session.project = crate::locked::Locked::new(test_project());
-        a.state.session.file = None;
-        a.state.session.path = None;
-        a.reset_hosted();
-        a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        a.state.session.project.get_mut().mixer[1].slots[0] = Some(model::SlotPlugin {
-            id: model::Id::NONE,
-            name: "Fruity Formula Controller".into(),
-            state: fl.clone(),
-        });
-        let link = model::ControllerLink::new(0x7000 + 64, 0, 0x40_0000);
-        a.state.session.project.get_mut().controller_links = vec![link.clone()];
-        a.sync_effects();
-        let key = fx_key(1, 0);
-        assert_eq!(a.state.session.plugins.descriptor(key).map(|d| d.name), Some(LEMON_FORMULA_CONTROLLER.to_string()));
-        assert_eq!(
-            a.state.session.plugins.recreation_file_state(key, "Fruity Formula Controller").as_ref(),
-            Some(&fl),
-            "the state as it was opened"
-        );
-        let path = std::env::temp_dir().join(format!("lemon-fl-formula-controller-{}.flp", std::process::id()));
-        a.save_to(path.clone());
-        assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
-        let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
-        let _ = std::fs::remove_file(&path);
-        let slot = saved.mixer[1].slots[0].clone().unwrap();
-        assert_eq!((slot.name.as_str(), &slot.state), ("Fruity Formula Controller", &fl));
-        assert_eq!(saved.controller_links, vec![link]);
-    }
-
     /// The toolbar's audio editor button puts Tesla on the master track and shows it; another click shows the same
     /// one, the right click adds another (spec: plugins/tesla/requests.md #5).
     #[test]
     fn the_audio_editor_button_opens_tesla_on_the_master() {
         use crate::mixer::FxReq;
         use crate::edit::mixer::slot_name;
-        use crate::plugins::TESLA;
+        use crate::plugins::HAZE_WAVE;
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(test_project());
         a.reset_hosted();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
         let first = a.state.session.project.mixer[0].slots.iter().position(Option::is_none).unwrap() as u8;
         a.audio_editor(0, false);
-        assert_eq!(slot_name(&a.state.session, 0, first).as_deref(), Some(TESLA));
+        assert_eq!(slot_name(&a.state.session, 0, first).as_deref(), Some(HAZE_WAVE));
         assert!(
             a.state
                 .session
@@ -12298,7 +11995,7 @@ mod tests {
         assert_eq!(a.state.session.fx_requests, vec![FxReq::Show { track: 0, slot: first }]);
         a.state.session.fx_requests.clear();
         a.audio_editor(0, true);
-        let teslas = (0..10).filter(|&k| slot_name(&a.state.session, 0, k).as_deref() == Some(TESLA)).count();
+        let teslas = (0..10).filter(|&k| slot_name(&a.state.session, 0, k).as_deref() == Some(HAZE_WAVE)).count();
         assert_eq!(teslas, 2);
         assert_eq!(toolbar_right(&Action::Util(Util::AudioEditor)), Some(Action::Util(Util::NewAudioEditor)));
     }
@@ -12308,8 +12005,9 @@ mod tests {
     #[test]
     fn a_sent_sample_lands_on_the_playlist_or_the_channel() {
         let path = std::env::temp_dir().join(format!("openstudio-sent-{}.wav", std::process::id()));
-        let s = tesla::sample::Sample::from_channels(44100, vec![vec![0.5; 44100]], tesla::sample::Format::Int16);
-        std::fs::write(&path, tesla::wav::write(&s, tesla::wav::Depth::Own)).unwrap();
+        let s =
+            haze_wave::sample::Sample::from_channels(44100, vec![vec![0.5; 44100]], haze_wave::sample::Format::Int16);
+        std::fs::write(&path, haze_wave::wav::write(&s, haze_wave::wav::Depth::Own)).unwrap();
         let p = path.to_string_lossy().into_owned();
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(test_project());
@@ -19319,7 +19017,7 @@ mod tests {
         app.state.session.plugins.effects = crate::plugins::builtin_effects();
         app.state.plugdb.rebuild(&app.state.session.plugins);
         app.state.z = vec![Win::Mixer];
-        let lim = app.state.session.plugins.effects.iter().position(|e| e.desc.name == "Lemon Limiter").unwrap();
+        let lim = app.state.session.plugins.effects.iter().position(|e| e.desc.name == "HazeComp").unwrap();
         run(&mut app, MCmd::AddEffect(0, lim));
         app.state.session.control.settle(app.state.session.project.get_mut());
         app.mixer_tick();
@@ -19343,7 +19041,7 @@ mod tests {
         drop(&mut app, &mut c, 0, true);
         assert_eq!(app.state.session.history.newest_done(), Some(crate::container::WRAP));
         let list = crate::edit::container::members(&app.state.session, t, 0).expect("a container");
-        assert_eq!(list.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["Lemon Limiter"]);
+        assert_eq!(list.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["HazeComp"]);
         drop(&mut app, &mut c, 3, false);
         assert_eq!(app.state.session.history.newest_done(), Some("Add effect"));
         assert_eq!(crate::edit::container::members(&app.state.session, t, 3), Some(vec![]));

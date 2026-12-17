@@ -19,38 +19,38 @@ use std::time::SystemTime;
 /// (cargo package, library file stem, display name).
 const PLUGINS: &[(&str, &str, &str)] = &[
     ("lemon-sampler", "lemon_sampler", "Lemon Sampler"),
-    ("lemon-parametric-eq-2", "lemon_parametric_eq_2", "Lemon Parametric EQ"),
+    ("haze-eq", "haze_eq", "HazEQ"),
     ("lemon-3x-osc", "lemon_3x_osc", "Lemon Trio"),
-    ("lemon-limiter", "lemon_limiter", "Lemon Limiter"),
-    ("lemon-reverb", "lemon_reverb", "Lemon Reverb"),
-    ("lemon-delay", "lemon_delay", "Lemon Delay"),
-    ("lemon-soft-clipper", "lemon_soft_clipper", "Lemon Soft Clipper"),
-    ("lemon-fast-distortion", "lemon_fast_distortion", "Lemon Fast Distortion"),
-    ("lemon-balance", "lemon_balance", "Lemon Balance"),
-    ("lemon-stereo-enhancer", "lemon_stereo_enhancer", "Lemon Stereo Enhancer"),
-    ("lemon-transient-processor", "lemon_transient_processor", "Lemon Transient Processor"),
-    ("lemon-chorus", "lemon_chorus", "Lemon Chorus"),
-    ("lemon-stereo-shaper", "lemon_stereo_shaper", "Lemon Stereo Shaper"),
-    ("lemon-filter", "lemon_filter", "Lemon Filter"),
+    ("haze-comp", "haze_comp", "HazeComp"),
+    ("haze-verb", "haze_verb", "HazeVerb"),
+    ("haze-lay", "haze_lay", "HazeLay"),
+    ("haze-clip", "haze_clip", "HazeClip"),
+    ("haze-filter", "haze_filter", "HazeFilter"),
     ("citrus", "citrus", "Citrus"),
     ("smith", "smith", "Smith"),
-    ("tesla", "tesla", "Tesla"),
-    ("pulp-filter", "pulp_filter", "Pulp Filter"),
-    ("press", "press", "Press"),
-    ("lemon-flanger", "lemon_flanger", "Lemon Flanger"),
-    ("lemon-phaser", "lemon_phaser", "Lemon Phaser"),
-    ("lemon-peak-controller", "lemon_peak_controller", "Lemon Peak Controller"),
-    ("lemon-formula-controller", "lemon_formula_controller", "Lemon Formula Controller"),
+    ("haze-wave", "haze_wave", "HazeWave"),
+    ("haze-peak", "haze_peak", "HazePeak"),
     ("lemon-slicer", "lemon_slicer", "Lemon Slicer"),
-    ("lemon-vocoder", "lemon_vocoder", "Lemon Vocoder"),
     ("lemon-drum-sampler", "lemon_drum_sampler", "Lemon Drum Sampler"),
-    ("lemon-drop", "lemon_drop", "Lemon Drop"),
     ("lemon-soundfont", "lemon_soundfont", "Lemon SoundFont Player"),
 ];
 /// The plugins' earlier display names: an install removes bundles left under them (same plugin ids, so a DAW would
 /// list each plugin twice).
-const OLD_NAMES: &[&str] =
-    &["Lemon Parametric EQ 2", "Lemon 3x Osc", "Open Sampler", "Open Parametric EQ 2", "Open 3x Osc"];
+const OLD_NAMES: &[&str] = &[
+    "Lemon Parametric EQ",
+    "Lemon Limiter",
+    "Lemon Soft Clipper",
+    "Lemon Filter",
+    "Lemon Reverb",
+    "Lemon Delay",
+    "Lemon Peak Controller",
+    "Tesla",
+    "Lemon Parametric EQ 2",
+    "Lemon 3x Osc",
+    "Open Sampler",
+    "Open Parametric EQ 2",
+    "Open 3x Osc",
+];
 
 fn copy_dir(src: &Path, dst: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dst)?;

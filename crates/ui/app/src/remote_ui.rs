@@ -16,7 +16,7 @@ use crate::remote::*;
 
 /// A link's row in the browser's Remote control section (Haze's design: spec ui/browser.md "Current project
 /// children"): what it drives, named with its owner as automation clips are ("Kick - Channel volume", "Bus 1 - To
-/// Bus 2", "Lemon Reverb - Bus 3 - Mix"), then its controller as the Remote control settings box sets it ("channel 1,
+/// Bus 2", "HazeVerb - Bus 3 - Mix"), then its controller as the Remote control settings box sets it ("channel 1,
 /// ctrl 7"), and "omni" for one that drives the selected channel's knob.
 pub fn label(s: &State, l: &Link) -> String {
     let channel = |r: usize| crate::views::browser::channel_label(s, r).unwrap_or_else(|| format!("Channel {}", r + 1));

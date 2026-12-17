@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! What the controller plugins (Lemon Peak Controller, Lemon Formula Controller) share: the song's ticks as Lemon
+//! What the controller plugins (HazePeak, Lemon Formula Controller) share: the song's ticks as Lemon
 //! Studio's engine cuts them, followed block by block, and their outputs sent as MIDI (output k on channel k, a pitch
 //! bend with a CC 63 after it adding 7 finer bits: 21 bits in all), which Haze's links read.
 //!

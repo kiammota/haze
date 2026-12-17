@@ -2342,7 +2342,7 @@ fn knobs_and_switches_reach_a_playing_engine_in_place() {
         &mut ses,
         &by,
         None,
-        vec![cmd(json!({"op": "add_effect", "track": tr, "plugin": crate::plugins::PULP_FILTER}))],
+        vec![cmd(json!({"op": "add_effect", "track": tr, "plugin": crate::plugins::HAZE_COMP}))],
     )
     .unwrap();
     let live = [

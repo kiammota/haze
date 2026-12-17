@@ -12,10 +12,8 @@ path = "src/main.rs"
 [features]
 default = [
     "vst3", "vst2", "export-flac", "export-mp3", "export-ogg", "midi-io", "device", "fl-native", "rpc", "plugin-windows",
-    "stock-soft-clipper", "stock-fast-distortion", "stock-balance", "stock-stereo-enhancer",
-    "stock-transient-processor", "stock-chorus", "stock-stereo-shaper", "stock-filter", "stock-flanger",
-    "stock-phaser", "stock-peak-controller", "stock-formula-controller", "stock-vocoder", "stock-limiter",
-    "stock-reverb", "stock-delay", "stock-pulp-filter", "stock-press", "stock-parametric-eq-2", "stock-drop",
+    "stock-soft-clipper", "stock-filter", "stock-peak-controller", "stock-limiter", "stock-reverb", "stock-delay",
+    "stock-parametric-eq-2",
     "stock-trio", "stock-citrus", "stock-smith", "stock-slicer", "stock-drum-sampler", "stock-soundfont",
 ]
 # Hosting VST 3 and VST 2 plugins (the session's features).
@@ -38,25 +36,12 @@ plugin-windows = ["app/plugin-windows"]
 # Stock plugins (on by default: every build offers them; leaving one out is for forks). Off: it is not listed, and
 # a project's slot holding it opens as a missing plugin.
 stock-soft-clipper = ["app/stock-soft-clipper"]
-stock-fast-distortion = ["app/stock-fast-distortion"]
-stock-balance = ["app/stock-balance"]
-stock-stereo-enhancer = ["app/stock-stereo-enhancer"]
-stock-transient-processor = ["app/stock-transient-processor"]
-stock-chorus = ["app/stock-chorus"]
-stock-stereo-shaper = ["app/stock-stereo-shaper"]
 stock-filter = ["app/stock-filter"]
-stock-flanger = ["app/stock-flanger"]
-stock-phaser = ["app/stock-phaser"]
 stock-peak-controller = ["app/stock-peak-controller"]
-stock-formula-controller = ["app/stock-formula-controller"]
-stock-vocoder = ["app/stock-vocoder"]
 stock-limiter = ["app/stock-limiter"]
 stock-reverb = ["app/stock-reverb"]
 stock-delay = ["app/stock-delay"]
-stock-pulp-filter = ["app/stock-pulp-filter"]
-stock-press = ["app/stock-press"]
 stock-parametric-eq-2 = ["app/stock-parametric-eq-2"]
-stock-drop = ["app/stock-drop"]
 stock-trio = ["app/stock-trio"]
 stock-citrus = ["app/stock-citrus"]
 stock-smith = ["app/stock-smith"]
@@ -93,7 +78,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphic
 # The Windows window tests (`frames/win_tests.rs`) open the stock plugins' editors themselves.
 [target.'cfg(windows)'.dev-dependencies]
 lemon-sampler = { path = "../../plugins/lemon-sampler", default-features = false, features = ["linked"] }
-lemon-parametric-eq-2 = { path = "../../plugins/lemon-parametric-eq-2", default-features = false, features = ["linked"] }
+haze-eq = { path = "../../plugins/haze-eq", default-features = false, features = ["linked"] }
 lemon-3x-osc = { path = "../../plugins/lemon-3x-osc", default-features = false, features = ["linked"] }
 citrus = { path = "../../plugins/citrus", default-features = false, features = ["linked"] }
 smith = { path = "../../plugins/smith", default-features = false, features = ["linked"] }

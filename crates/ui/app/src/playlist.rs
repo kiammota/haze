@@ -2556,11 +2556,11 @@ fn edit_sample(app: &mut App, row: usize) -> Option<String> {
     let file = std::path::PathBuf::from(crate::plugins::resolve_sample(&app.state.session.settings, &path));
     let name = file.file_name().map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
     // A WAV keeps its own sample format; other files are decoded as the engine plays them.
-    let sample = match std::fs::read(&file).map_err(|e| e.to_string()).and_then(|b| tesla::wav::read(&b)) {
+    let sample = match std::fs::read(&file).map_err(|e| e.to_string()).and_then(|b| haze_wave::wav::read(&b)) {
         Ok(s) => s,
         Err(_) => match engine::sample::load(&file) {
             Ok(s) => {
-                tesla::sample::Sample::from_channels(s.rate, vec![s.left, s.right], tesla::sample::Format::Float32)
+                haze_wave::sample::Sample::from_channels(s.rate, vec![s.left, s.right], haze_wave::sample::Format::Float32)
             }
             Err(e) => return Some(format!("{name} could not be read: {e}")),
         },
@@ -6600,12 +6600,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ls_edit_sample_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("Tone.wav");
-        let tone = tesla::sample::Sample::from_channels(
+        let tone = haze_wave::sample::Sample::from_channels(
             44100,
             vec![vec![0.25; 4410], vec![-0.25; 4410]],
-            tesla::sample::Format::Int16,
+            haze_wave::sample::Format::Int16,
         );
-        std::fs::write(&file, tesla::wav::write(&tone, tesla::wav::Depth::Own)).unwrap();
+        std::fs::write(&file, haze_wave::wav::write(&tone, haze_wave::wav::Depth::Own)).unwrap();
         app.state.session.project.get_mut().channels[0].sample_path = Some(file.to_string_lossy().into_owned());
         let it = entry(&pick_menu(&app.state.session, ch, 0.0, 0.0), "Edit sample...").clone();
         assert!(it.enabled);
@@ -6615,7 +6615,7 @@ mod tests {
         else {
             panic!("{:?}", app.state.session.fx_requests)
         };
-        let saved = tesla::state::from_plugin_state(&st).unwrap();
+        let saved = haze_wave::state::from_plugin_state(&st).unwrap();
         assert_eq!((saved.sample.frames(), saved.sample.rate), (4410, 44100));
         assert_eq!(std::path::PathBuf::from(&saved.path), file);
         assert_eq!(

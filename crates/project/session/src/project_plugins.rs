@@ -49,8 +49,7 @@ pub fn native_first() -> bool {
     crate::native::prefer_native()
 }
 
-/// Whether a channel or slot holding file id `id` is one a built-in Lemon recreation plays (3x Osc, Sytrus, Ogun, Fruity Slicer, the
-/// parametric EQ, Edison, Love Philter, Maximus, FPC, and the effects of `plugins::FL_RECREATIONS`).
+/// Whether a channel or slot holding file id `id` is one a built-in recreation plays.
 pub fn has_recreation(id: &str) -> bool {
     [
         crate::osc3::FILE_NAME,
@@ -59,8 +58,6 @@ pub fn has_recreation(id: &str) -> bool {
         crate::slicer::FILE_NAME,
         crate::plugins::EQ_FILE_NAME,
         crate::plugins::EDISON_FILE_NAME,
-        crate::plugins::LOVE_PHILTER_FILE_NAME,
-        crate::plugins::MAXIMUS_FILE_NAME,
         crate::drums::FILE_NAME,
         crate::soundfont::FILE_NAME,
         crate::soundfont::FILE_NAME_64,
@@ -293,9 +290,9 @@ pub fn find(list: &[Available], r: &PluginRef) -> Option<usize> {
     let format = Format::parse(&r.format);
     let tests: [&dyn Fn(&Descriptor) -> bool; 4] = [
         &|d| !r.id.is_empty() && Some(d.format) == format && crate::plugins::same_uid(&d.id, &r.id),
-        &|d| !r.path.is_empty() && same_file(&d.path, &r.path) && d.name == r.name,
-        &|d| Some(d.format) == format && d.name == r.name,
-        &|d| d.name == r.name,
+        &|d| !r.path.is_empty() && same_file(&d.path, &r.path) && crate::plugins::same_plugin_name(&d.name, &r.name),
+        &|d| Some(d.format) == format && crate::plugins::same_plugin_name(&d.name, &r.name),
+        &|d| crate::plugins::same_plugin_name(&d.name, &r.name),
     ];
     tests.iter().find_map(|t| list.iter().position(|a| t(&a.desc)))
 }
@@ -334,13 +331,14 @@ pub fn plugin_title(ch: &Channel) -> Option<String> {
     wrapped_channel(ch)
         .map(|r| r.name)
         .filter(|n| !n.is_empty())
+        .map(|n| crate::plugins::canonical_plugin_name(&n).to_string())
         .or_else(|| ch.plugin.as_deref().map(|n| crate::osc3::label(n).to_string()))
 }
 
 /// What a mixer slot shows: a wrapped plugin's own name, else the slot's label (spec: ui/mixer.md §7).
 pub fn slot_title(s: &SlotPlugin) -> String {
     match wrapped_slot(s).map(|r| r.name).filter(|n| !n.is_empty()) {
-        Some(n) => n,
+        Some(n) => crate::plugins::canonical_plugin_name(&n).to_string(),
         None => crate::plugins::slot_label(&s.name).to_string(),
     }
 }
@@ -579,17 +577,10 @@ pub fn sync_wrapped(ses: &mut crate::session::Session) {
     }
 }
 
-/// Mixer slots that hold the project file's parametric EQ are played and edited by Lemon Parametric EQ, started
-/// from the slot's saved state (spec: plugins/lemon-parametric-eq-2.md §8). Without the plugin the engine's own EQ
-/// plays them. Edison's slots are opened as Tesla the same way, with their sample, loop, markers and recording
-/// settings (spec: plugins/tesla/README.md "Opening Edison slots"), Love Philter's as Pulp Filter and Maximus's as
-/// Press with their state (spec: plugins/lemon-pulp-filter.md §6, plugins/lemon-press.md §6), and the FL effects
-/// another Lemon effect recreates (`plugins::FL_RECREATIONS`: Reeverb 2, Balance, Chorus, ...) by that effect.
+/// Mixer slots for the parametric EQ and Edison, and retained FL effect recreations, are hosted by their matching Haze
+/// plugins. Removed recreations are not hosted and remain dry.
 pub fn sync_effects(ses: &mut crate::session::Session) {
-    use crate::plugins::{
-        fx_key, EDISON_FILE_NAME, EQ_FILE_NAME, LEMON_EQ, LOVE_PHILTER_FILE_NAME, MAXIMUS_FILE_NAME, PRESS,
-        PULP_FILTER, TESLA,
-    };
+    use crate::plugins::{fx_key, EDISON_FILE_NAME, EQ_FILE_NAME, HAZE_EQ, HAZE_WAVE};
     // The installed EQ plays these slots instead (`host_native`).
     if crate::project_plugins::native_first() {
         return;
@@ -607,8 +598,7 @@ pub fn sync_effects(ses: &mut crate::session::Session) {
         .filter_map(|(t, k, s)| {
             s.as_ref()
                 .filter(|s| {
-                    [EQ_FILE_NAME, EDISON_FILE_NAME, LOVE_PHILTER_FILE_NAME, MAXIMUS_FILE_NAME]
-                        .contains(&s.name.as_str())
+                    [EQ_FILE_NAME, EDISON_FILE_NAME].contains(&s.name.as_str())
                         || crate::plugins::recreation_of(&s.name).is_some()
                 })
                 .map(|s| (t, k, s.name.clone()))
@@ -621,10 +611,8 @@ pub fn sync_effects(ses: &mut crate::session::Session) {
         }
         let recreation = crate::plugins::recreation_of(&file);
         let name = match file.as_str() {
-            EQ_FILE_NAME => LEMON_EQ,
-            LOVE_PHILTER_FILE_NAME => PULP_FILTER,
-            MAXIMUS_FILE_NAME => PRESS,
-            _ => recreation.unwrap_or(TESLA),
+            EQ_FILE_NAME => HAZE_EQ,
+            _ => recreation.unwrap_or(HAZE_WAVE),
         };
         let Some(index) = ses.plugins.effect_index(name) else { continue };
         let track = ses.project.mixer.iter().find(|m| m.index == t);
@@ -633,19 +621,13 @@ pub fn sync_effects(ses: &mut crate::session::Session) {
         };
         let st = if file == EQ_FILE_NAME {
             crate::plugins::eq_state_from_fl(fl)
-        } else if file == LOVE_PHILTER_FILE_NAME {
-            // Bytes that are not a Love Philter state open Pulp Filter's starting state.
-            crate::plugins::pulp_filter_state_from_fl(fl)
-        } else if file == MAXIMUS_FILE_NAME {
-            // Bytes that are not a Maximus state open Press's starting state.
-            crate::plugins::press_state_from_fl(fl)
         } else if let Some(lemon) = recreation {
             // A state shorter than the original's, or of a later version, opens the defaults (spec:
-            // plugins/lemon-small-effects.md §5).
+            // plugins/plugin-formats.md keeps the source format's state mapping.
             crate::plugins::recreation_state_from_fl(lemon, fl)
         } else {
-            // Bytes that are not an Edison state open an empty Tesla.
-            tesla::plugin_state_from_edison(fl)
+            // Bytes that are not an Edison state open an empty HazeWave.
+            haze_wave::plugin_state_from_edison(fl)
         };
         made = true;
         if let Err(e) = ses.plugins.create_effect(t, k, index, st.as_deref()) {

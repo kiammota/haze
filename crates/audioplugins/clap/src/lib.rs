@@ -2798,13 +2798,13 @@ mod tests {
         assert!(extra[128..].iter().all(|&v| v == 0.0));
     }
 
-    /// A plugin with ports besides its main ones (Lemon Limiter's sidechain input) gets a buffer for every port, as
+    /// A plugin with ports besides its main ones (HazeComp's sidechain input) gets a buffer for every port, as
     /// CLAP requires: given only the main input, nih-plug read a second buffer past the list and crashed.
     #[test]
     fn every_port_gets_a_buffer() {
         use engine::HostedEffect as _;
-        let entry = &lemon_limiter::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("Lemon Limiter.clap")) }.expect("linked limiter");
+        let entry = &haze_comp::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
+        let lib = unsafe { Library::from_entry(entry, Path::new("HazeComp.clap")) }.expect("linked limiter");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         assert!(host::Plugin::activate(&mut p, 48000));
         assert_eq!((p.ins, p.outs, p.aux_ins.as_slice(), p.aux_outs.as_slice()), (2, 2, &[2][..], &[][..]));
@@ -2833,10 +2833,10 @@ mod tests {
         None
     }
 
-    /// The built-in Lemon Parametric EQ, linked into the test binary.
-    fn lemon_eq() -> host::SharedPlugin {
-        let entry = &lemon_parametric_eq_2::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("Lemon Parametric EQ.clap")) }.expect("linked EQ");
+    /// HazEQ, linked into the test binary.
+    fn haze_eq() -> host::SharedPlugin {
+        let entry = &haze_eq::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
+        let lib = unsafe { Library::from_entry(entry, Path::new("HazEQ.clap")) }.expect("linked EQ");
         host::Library::create(lib.clone() as Arc<dyn host::Library>, &lib.plugins[0].id).unwrap()
     }
 
@@ -2844,7 +2844,7 @@ mod tests {
     /// being reserved, and its JSON loads with or without the length before it.
     #[test]
     fn a_linked_plugins_state_length_is_the_hosts() {
-        let eq = lemon_eq();
+        let eq = haze_eq();
         let mut p = eq.lock().unwrap();
         let saved = p.save_state().expect("a state");
         let (prefixed, json) = hostlink::state::json(&saved);
@@ -2862,8 +2862,8 @@ mod tests {
     #[test]
     fn notes_go_on_their_midi_channel() {
         use engine::HostedEffect as _;
-        let entry = &lemon_parametric_eq_2::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("Lemon Parametric EQ.clap")) }.expect("linked EQ");
+        let entry = &haze_eq::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
+        let lib = unsafe { Library::from_entry(entry, Path::new("HazEQ.clap")) }.expect("linked EQ");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         assert!(host::Plugin::activate(&mut p, 48000));
         let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
@@ -2882,8 +2882,8 @@ mod tests {
     #[test]
     fn note_levels_go_with_the_note() {
         use engine::HostedEffect as _;
-        let entry = &lemon_parametric_eq_2::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("Lemon Parametric EQ.clap")) }.expect("linked EQ");
+        let entry = &haze_eq::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
+        let lib = unsafe { Library::from_entry(entry, Path::new("HazEQ.clap")) }.expect("linked EQ");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         assert!(host::Plugin::activate(&mut p, 48000));
         let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
@@ -2966,8 +2966,8 @@ mod tests {
     #[test]
     fn controller_outputs_from_midi() {
         use engine::HostedEffect as _;
-        let entry = &lemon_parametric_eq_2::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("Lemon Parametric EQ.clap")) }.expect("linked EQ");
+        let entry = &haze_eq::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
+        let lib = unsafe { Library::from_entry(entry, Path::new("HazEQ.clap")) }.expect("linked EQ");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         assert_eq!(p.control_fx(1), None);
         p.param_out.push(OutEv::Value(3, 0.5));
@@ -2991,8 +2991,8 @@ mod tests {
     #[test]
     fn notes_out_are_captured() {
         use host::Plugin as _;
-        let entry = &lemon_parametric_eq_2::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("Lemon Parametric EQ.clap")) }.expect("linked EQ");
+        let entry = &haze_eq::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
+        let lib = unsafe { Library::from_entry(entry, Path::new("HazEQ.clap")) }.expect("linked EQ");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         assert!(!p.puts_out_notes(), "an effect without a note output port");
         let head = |time: u32, type_: u16, size: usize| clap_event_header {
@@ -3039,16 +3039,15 @@ mod tests {
         assert!(p.take_notes_out().is_empty());
     }
 
-    /// Lemon Peak Controller hosted as the engine hosts a mixer slot (a call per tick, the song's transport): after each
+    /// HazePeak hosted as the engine hosts a mixer slot (a call per tick, the song's transport): after each
     /// tick its outputs are what the engine's own Fruity Peak Controller gives for the same sound, to the 21 bits they
     /// travel in.
     #[test]
     fn hosted_peak_controller_matches_the_engines() {
         use engine::effects::peak_ctrl::{Core, Settings};
         use engine::HostedEffect as _;
-        let entry = &lemon_peak_controller::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("Lemon Peak Controller.clap")) }
-            .expect("linked peak controller");
+        let entry = &haze_peak::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
+        let lib = unsafe { Library::from_entry(entry, Path::new("HazePeak.clap")) }.expect("linked peak controller");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         assert!(host::Plugin::activate(&mut p, 44100));
         let s = Settings { lfo_amount: 128, lfo_base: 16384, speed: 13000, ..Settings::default() };
@@ -3086,75 +3085,12 @@ mod tests {
         assert!(worst < 1e-6, "{worst}");
     }
 
-    /// Lemon Formula Controller hosted as the engine hosts a mixer slot (a call per tick, the song's transport): after
-    /// each tick its output is what the engine's own Fruity Formula Controller gives for the next tick's start, to the
-    /// 21 bits it travels in; a formula that does not compile sends nothing.
-    #[test]
-    fn hosted_formula_controller_matches_the_engines() {
-        use engine::effects::formula_ctrl::{Core, Settings};
-        use engine::HostedEffect as _;
-        let entry = &lemon_formula_controller::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("Lemon Formula Controller.clap")) }
-            .expect("linked formula controller");
-        let spec = lemon_small_fx::formula_controller::SPEC;
-        let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
-        assert!(host::Plugin::activate(&mut p, 44100));
-        let s = Settings {
-            knobs: [16384, 49152, 0],
-            formula: "a+Sin(SongTime*Pi/2)*b*0.5+Frac(SongTime)*0.1".into(),
-            ..Settings::default()
-        };
-        assert!(host::Plugin::load_state(&mut p, &lemon_small_fx::params::plugin_state_from_fl(spec, &s.to_state())));
-        let mut own = Core::new(s);
-        let (tempo, spt) = (130.0, 44100.0 * 60.0 / (130.0 * 96.0));
-        let mut worst = 0.0f64;
-        for j in 0..400u64 {
-            let (a, b) = ((j as f64 * spt).round() as u64, ((j + 1) as f64 * spt).round() as u64);
-            let (mut l, mut r) = (vec![0.1f32; (b - a) as usize], vec![0.1f32; (b - a) as usize]);
-            p.transport_fx(&engine::TransportInfo {
-                playing: true,
-                tempo,
-                frame: a,
-                beats: j as f64 / 96.0,
-                bar_start: 0.0,
-                bar: 0,
-                numerator: 4,
-                denominator: 4,
-                looping: None,
-            });
-            p.process_fx(44100, &mut l, &mut r);
-            own.advance((j + 1) as f64 / 96.0, tempo);
-            let got = f64::from(p.control_fx(0).expect("an output"));
-            worst = worst.max((got - own.output().unwrap()).abs());
-            assert_eq!(l[0], 0.1, "the sound passes through");
-        }
-        assert!(worst < 1e-6, "{worst}");
-        let bad = Settings { formula: "a*".into(), ..Settings::default() };
-        let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
-        assert!(host::Plugin::activate(&mut p, 44100));
-        assert!(host::Plugin::load_state(&mut p, &lemon_small_fx::params::plugin_state_from_fl(spec, &bad.to_state())));
-        let (mut l, mut r) = (vec![0.0f32; 512], vec![0.0f32; 512]);
-        p.transport_fx(&engine::TransportInfo {
-            playing: true,
-            tempo,
-            frame: 0,
-            beats: 0.0,
-            bar_start: 0.0,
-            bar: 0,
-            numerator: 4,
-            denominator: 4,
-            looping: None,
-        });
-        p.process_fx(44100, &mut l, &mut r);
-        assert_eq!(p.control_fx(0), None);
-    }
-
     /// The UI locks an instance only when it has work (spec: audio/implementing.md "Playing live"): host edits waiting
     /// for a flush, a stream at another rate and the plugin's own requests raise its attention count; an idle with
     /// nothing left to do leaves it alone, so a quiet instance is not locked again and again.
     #[test]
     fn work_for_the_ui_thread_raises_the_attention_count() {
-        let shared = lemon_eq();
+        let shared = haze_eq();
         let mut p = shared.lock().unwrap();
         let a = p.attention().expect("a CLAP instance has a count");
         assert!(p.activate(48000));
@@ -3211,7 +3147,7 @@ mod tests {
         let stopped = transport_event(&engine::TransportInfo { playing: false, looping: None, ..song });
         assert_eq!(stopped.flags & (CLAP_TRANSPORT_IS_PLAYING | CLAP_TRANSPORT_IS_LOOP_ACTIVE), 0);
         // A plugin processes with it (and without it on the next block).
-        let p = lemon_eq();
+        let p = haze_eq();
         let mut p = p.lock().unwrap();
         assert!(p.activate(48000));
         let (mut l, mut r) = (vec![0.1f32; 5000], vec![0.1f32; 5000]);
@@ -3223,7 +3159,7 @@ mod tests {
     // spec: plugins/plugin-parameters.md §1 (list order = automation index), parametric-eq-2.md (parameter order)
     #[test]
     fn parameter_list_follows_the_plugin_order() {
-        let p = lemon_eq();
+        let p = haze_eq();
         let p = p.lock().unwrap();
         let infos: Vec<host::ParamInfo> = (0..p.param_count()).filter_map(|i| p.param_info(i)).collect();
         assert_eq!(infos.len(), 36);
@@ -3244,7 +3180,7 @@ mod tests {
     // spec: plugins/plugin-parameters.md §2
     #[test]
     fn parameter_automation_reaches_the_plugin() {
-        let shared = lemon_eq();
+        let shared = haze_eq();
         let mut p = shared.lock().unwrap();
         assert!(p.activate(48000));
         let ids: Vec<u32> = (0..p.param_count()).filter_map(|i| p.param_info(i)).map(|i| i.id).collect();
@@ -3273,7 +3209,7 @@ mod tests {
     #[test]
     fn automation_clip_moves_a_slot_plugin_parameter() {
         use model::{AutoPoint, Automation, Channel, ChannelKind, Clip, ClipSource, Project};
-        let shared = lemon_eq();
+        let shared = haze_eq();
         assert!(shared.lock().unwrap().activate(48000));
         let main = shared.lock().unwrap().param_info(35).unwrap().id;
         let auto_ch = Channel {

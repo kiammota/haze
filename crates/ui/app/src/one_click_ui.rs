@@ -93,7 +93,7 @@ impl App {
     /// plugins/tesla/README.md "Recording into Tesla from Haze"). The file stays in `Recorded` either way.
     pub fn take_to_editor(&mut self, path: &std::path::Path) -> String {
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let sample = match std::fs::read(path).map_err(|e| e.to_string()).and_then(|b| tesla::wav::read(&b)) {
+        let sample = match std::fs::read(path).map_err(|e| e.to_string()).and_then(|b| haze_wave::wav::read(&b)) {
             Ok(s) => s,
             Err(e) => return format!("{name} could not be read: {e}"),
         };
@@ -218,7 +218,7 @@ mod tests {
         else {
             panic!("{:?}", app.state.session.fx_requests)
         };
-        let saved = tesla::state::from_plugin_state(&st).unwrap();
+        let saved = haze_wave::state::from_plugin_state(&st).unwrap();
         assert!(saved.sample.frames() > 0);
         let path = std::path::PathBuf::from(&saved.path);
         assert!(path.exists() && path.parent().unwrap().ends_with("Recorded"), "{path:?}");

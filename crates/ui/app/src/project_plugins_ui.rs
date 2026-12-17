@@ -117,7 +117,7 @@ impl crate::app::App {
 mod tests {
     use super::*;
     use crate::app::App;
-    use crate::plugins::{fx_key, LEMON_EQ, LEMON_SAMPLER};
+    use crate::plugins::{fx_key, HAZE_EQ, LEMON_SAMPLER};
 
     /// A stand-in native plugin: its state is a few bytes; `exact` false = it gives a loaded state back with one byte
     /// appended (a plugin whose state does not round-trip, spec plugins/fruity-abi.md "Saved state").
@@ -210,15 +210,15 @@ mod tests {
         a.state.session.plugins.create(row, a.state.session.plugins.index_of(LEMON_SAMPLER).unwrap()).unwrap();
         a.state.session.hosted_rows.push(row);
         assert!(a.state.session.plugins.load_sample(row, "C:/samples/one.wav"));
-        let mut fl = lemon_parametric_eq_2::params::default_state();
-        lemon_parametric_eq_2::params::set_field(&mut fl, 1, -600);
-        let eq = lemon_parametric_eq_2::params::plugin_state_from_fl(&fl);
+        let mut fl = haze_eq::params::default_state();
+        haze_eq::params::set_field(&mut fl, 1, -600);
+        let eq = haze_eq::params::plugin_state_from_fl(&fl);
         a.state.session.project.get_mut().mixer[3].slots[2] =
-            Some(SlotPlugin { id: model::Id::NONE, name: LEMON_EQ.into(), state: Vec::new() });
+            Some(SlotPlugin { id: model::Id::NONE, name: HAZE_EQ.into(), state: Vec::new() });
         a.state
             .session
             .plugins
-            .create_effect(3, 2, a.state.session.plugins.effect_index(LEMON_EQ).unwrap(), Some(&eq))
+            .create_effect(3, 2, a.state.session.plugins.effect_index(HAZE_EQ).unwrap(), Some(&eq))
             .unwrap();
         a.save_to(path.clone());
         assert!(
@@ -238,8 +238,8 @@ mod tests {
         assert_eq!(std::path::PathBuf::from(&r.path), std::env::current_exe().unwrap());
         assert_eq!(Some(r.state.clone()), a.state.session.plugins.state(row));
         let s = wrapped_slot(saved.mixer[3].slots[2].as_ref().unwrap()).unwrap();
-        assert_eq!(s.name, LEMON_EQ);
-        assert_eq!(slot_title(saved.mixer[3].slots[2].as_ref().unwrap()), LEMON_EQ);
+        assert_eq!(s.name, HAZE_EQ);
+        assert_eq!(slot_title(saved.mixer[3].slots[2].as_ref().unwrap()), HAZE_EQ);
         // The model now holds what the file holds.
         assert_eq!(a.state.session.project.channels[row].plugin.as_deref(), Some(WRAPPER));
 
@@ -252,7 +252,7 @@ mod tests {
         assert!(b.state.session.hosted_rows.contains(&row), "{:?}", b.state.message);
         assert_eq!(b.state.session.plugins.sampler_path(row).as_deref(), Some("C:/samples/one.wav"));
         assert_eq!(b.state.session.plugins.eq_file_state(fx_key(3, 2)), Some(fl));
-        assert_eq!(crate::mixer::slot_name(&b.state.session, 3, 2).as_deref(), Some(LEMON_EQ));
+        assert_eq!(crate::mixer::slot_name(&b.state.session, 3, 2).as_deref(), Some(HAZE_EQ));
 
         // Saved again (onto the opened file): the new state is written into the same wrapper.
         assert!(b.state.session.plugins.load_sample(row, "C:/samples/two.wav"));
@@ -265,11 +265,8 @@ mod tests {
         assert_eq!(again.mixer[3].slots[2], saved.mixer[3].slots[2]);
     }
 
-    /// Haze's other effects are compiled in like the EQ but have no file plugin of their own to be saved as: a
-    /// slot hosting one is saved wrapped with its state, and the reopened project hosts the built-in copy again with
-    /// that state (Tesla's is its sample: its parameters are only its transport; Lemon Drop's is its display state).
+    /// Haze's linked effects are saved wrapped with their state and reopened as built-in plugins.
     #[test]
-    #[cfg(feature = "stock-drop")]
     fn linked_effects_save_wrapped_and_reopen() {
         use crate::plugins::LINKED_EFFECTS;
         let path = std::env::temp_dir().join(format!("openstudio-linked-fx-{}.flp", std::process::id()));
@@ -281,49 +278,31 @@ mod tests {
         // Ten slots a track: track 3, then 4.
         let at = |k: usize| (3 + (k / 10) as u16, (k % 10) as u8);
         let key = |k: usize| fx_key(at(k).0, at(k).1);
-        let tesla_frames = 4410;
-        let tesla_state = tesla::state::plugin_state(&tesla::state::Saved {
-            sample: tesla::sample::Sample::from_channels(
+        let wave_frames = 4410;
+        let wave_state = haze_wave::state::plugin_state(&haze_wave::state::Saved {
+            sample: haze_wave::sample::Sample::from_channels(
                 44100,
-                vec![vec![0.5; tesla_frames]],
-                tesla::sample::Format::Int16,
+                vec![vec![0.5; wave_frames]],
+                haze_wave::sample::Format::Int16,
             ),
             ..Default::default()
         });
-        let tesla_frames_of =
-            |st: Option<Vec<u8>>| st.and_then(|b| tesla::state::from_plugin_state(&b)).map(|s| s.sample.frames());
-        // Lemon Drop's settings are its saved state (its one parameter is the display's hold switch).
-        let drop_state =
-            lemon_drop::plugin_state_from_fl(&lemon_drop::state::State { gain: 42, ..Default::default() }.to_bytes());
-        let drop_gain_of = |st: Option<Vec<u8>>| {
-            st.and_then(|b| lemon_drop::fl_from_plugin_state(&b)).map(|f| lemon_drop::state_of(&f).gain)
-        };
+        let wave_frames_of =
+            |st: Option<Vec<u8>>| st.and_then(|b| haze_wave::state::from_plugin_state(&b)).map(|s| s.sample.frames());
         let mut set = Vec::new();
         for (k, name) in LINKED_EFFECTS.iter().enumerate() {
             let (t, slot) = at(k);
             a.state.session.project.get_mut().mixer[usize::from(t)].slots[usize::from(slot)] =
                 Some(crate::plugins::new_slot(name));
-            let tesla = *name == crate::plugins::TESLA;
-            let drop = *name == crate::plugins::LEMON_DROP;
-            let start = if tesla {
-                Some(tesla_state.as_slice())
-            } else if drop {
-                Some(drop_state.as_slice())
-            } else {
-                None
-            };
+            let wave = *name == crate::plugins::HAZE_WAVE;
+            let start = wave.then_some(wave_state.as_slice());
             a.state
                 .session
                 .plugins
                 .create_effect(t, slot, a.state.session.plugins.effect_index(name).unwrap(), start)
                 .unwrap();
-            if tesla {
-                assert_eq!(tesla_frames_of(a.state.session.plugins.state(key(k))), Some(tesla_frames));
-                set.push((u32::MAX, 0.0));
-                continue;
-            }
-            if drop {
-                assert_eq!(drop_gain_of(a.state.session.plugins.state(key(k))), Some(42));
+            if wave {
+                assert_eq!(wave_frames_of(a.state.session.plugins.state(key(k))), Some(wave_frames));
                 set.push((u32::MAX, 0.0));
                 continue;
             }
@@ -366,16 +345,12 @@ mod tests {
                 b.state.session.plugins.descriptor(key(k)).is_some_and(|d| is_builtin(&d)),
                 "{name} hosted, built in"
             );
-            if *name == crate::plugins::TESLA {
+            if *name == crate::plugins::HAZE_WAVE {
                 assert_eq!(
-                    tesla_frames_of(b.state.session.plugins.state(key(k))),
-                    Some(tesla_frames),
-                    "Tesla kept its sample"
+                    wave_frames_of(b.state.session.plugins.state(key(k))),
+                    Some(wave_frames),
+                    "HazeWave kept its sample"
                 );
-                continue;
-            }
-            if *name == crate::plugins::LEMON_DROP {
-                assert_eq!(drop_gain_of(b.state.session.plugins.state(key(k))), Some(42), "Lemon Drop kept its state");
                 continue;
             }
             assert_eq!(
@@ -671,8 +646,8 @@ mod tests {
         let row = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), LEMON_TRIO);
         let osc_file = lemon_3x_osc::params::default_state();
         a.state.session.project.get_mut().channels[row].plugin_state = Some(osc_file.clone());
-        let mut eq_file = lemon_parametric_eq_2::params::default_state();
-        lemon_parametric_eq_2::params::set_field(&mut eq_file, 1, -600);
+        let mut eq_file = haze_eq::params::default_state();
+        haze_eq::params::set_field(&mut eq_file, 1, -600);
         a.state.session.project.get_mut().mixer[2].slots[1] =
             Some(SlotPlugin { id: model::Id::NONE, name: EQ_FILE_NAME.into(), state: eq_file.clone() });
         let slot = fx_key(2, 1);
@@ -739,7 +714,7 @@ mod tests {
     /// format's) and the hint bar says so, next to the plugins that are not found; one found in its own format gets the
     /// saved state. Until the user edits it, the copy leaves the file's wrapper byte for byte, also when something else
     /// (playback, an automation clip) changed its state; once edited, it is saved as what it is, and from then on as any
-    /// hosted plugin. The built-in Lemon Parametric EQ (a CLAP plugin) stands in.
+    /// hosted plugin. The built-in HazEQ (a CLAP plugin) stands in.
     #[test]
     #[cfg(feature = "stock-parametric-eq-2")]
     fn copies_in_another_format_start_from_their_defaults() {
@@ -748,9 +723,9 @@ mod tests {
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.state.session.plugins.available = crate::plugins::builtin();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        let mut fl = lemon_parametric_eq_2::params::default_state();
-        lemon_parametric_eq_2::params::set_field(&mut fl, 1, -600);
-        let eq = lemon_parametric_eq_2::params::plugin_state_from_fl(&fl);
+        let mut fl = haze_eq::params::default_state();
+        haze_eq::params::set_field(&mut fl, 1, -600);
+        let eq = haze_eq::params::plugin_state_from_fl(&fl);
         let saved_as = |format: &str, name: &str, file: &str| PluginRef {
             format: format.into(),
             id: if format == "vst2" { "4C455132".into() } else { String::new() },
@@ -762,8 +737,8 @@ mod tests {
         let slot = |r: &PluginRef| {
             Some(SlotPlugin { id: model::Id::NONE, name: WRAPPER.into(), state: wrapper::encode(None, r) })
         };
-        a.state.session.project.get_mut().mixer[2].slots[0] = slot(&saved_as("vst2", LEMON_EQ, "Lemon EQ.dll"));
-        a.state.session.project.get_mut().mixer[3].slots[0] = slot(&saved_as("clap", LEMON_EQ, "Lemon EQ.clap"));
+        a.state.session.project.get_mut().mixer[2].slots[0] = slot(&saved_as("vst2", HAZE_EQ, "Lemon EQ.dll"));
+        a.state.session.project.get_mut().mixer[3].slots[0] = slot(&saved_as("clap", HAZE_EQ, "Lemon EQ.clap"));
         let row = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), WRAPPER);
         a.state.session.project.get_mut().channels[row].plugin_state =
             Some(wrapper::encode(None, &saved_as("vst2", "Nowhere", "Nowhere.dll")));
@@ -773,7 +748,7 @@ mod tests {
         a.state
             .session
             .plugins
-            .create_effect(4, 0, a.state.session.plugins.effect_index(LEMON_EQ).unwrap(), None)
+            .create_effect(4, 0, a.state.session.plugins.effect_index(HAZE_EQ).unwrap(), None)
             .unwrap();
         let defaults = a.state.session.plugins.eq_file_state(fresh);
         assert_ne!(defaults, Some(fl.clone()));
@@ -786,7 +761,7 @@ mod tests {
         assert!(a.state.session.plugins.wrap_failed.contains(&row));
         let told = format!(
             "Plugins not found (kept in the project): Nowhere; Played by a copy in another format, from its default settings \
-             (saved as the original until edited): {LEMON_EQ} (VST2 as CLAP)"
+             (saved as the original until edited): {HAZE_EQ} (VST2 as CLAP)"
         );
         assert_eq!(a.state.message.as_deref(), Some(told.as_str()));
         a.state.session.plugins.drop_key(fresh);

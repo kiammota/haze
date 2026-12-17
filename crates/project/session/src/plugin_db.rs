@@ -500,14 +500,12 @@ fn walk(
     }
 }
 
-/// A file named like a built-in Lemon plugin, or like one by an earlier name (same plugin id): the built-in copy
+/// A file named like a built-in Haze plugin, or like one by an earlier name (same plugin id): the built-in copy
 /// is used (a second copy in the process would share the built-in one's editor window class).
 fn builtin_file(p: &Path) -> bool {
     let builtin = [
         crate::plugins::LEMON_SAMPLER,
-        crate::plugins::LEMON_EQ,
-        crate::plugins::PULP_FILTER,
-        crate::plugins::PRESS,
+        crate::plugins::HAZE_EQ,
         crate::osc3::LEMON_TRIO,
         crate::citrus::CITRUS,
         crate::smith::SMITH,
@@ -799,7 +797,7 @@ pub fn category(d: &Descriptor) -> &'static str {
             return "Sampler";
         }
         n if n == crate::osc3::LEMON_TRIO || n == crate::citrus::CITRUS || n == crate::smith::SMITH => return "Synth",
-        n if n == crate::plugins::LEMON_EQ => return "EQ",
+        n if n == crate::plugins::HAZE_EQ => return "EQ",
         _ => {}
     }
     let feats: Vec<String> = d.features.iter().map(|f| f.trim().to_lowercase()).collect();
@@ -1208,18 +1206,14 @@ mod tests {
         assert!(!vendors_match("Xfer Records", "Vital Audio"));
     }
 
-    /// Installed bundles of the built-in Lemon plugins are not scanned: the built-in copy is used.
+    /// Installed bundles of built-in plugins are not scanned: the built-in copy is used, but retired effects are not.
     #[test]
     fn installed_copies_of_built_in_plugins_are_skipped() {
-        for name in [
-            "Lemon Sampler.clap",
-            "Lemon Parametric EQ.vst3",
-            "Lemon Limiter.clap",
-            "Lemon Chorus.vst3",
-            "lemon stereo shaper.clap",
-        ] {
+        for name in ["Lemon Sampler.clap", "HazEQ.vst3", "HazeComp.clap", "HazeVerb.vst3", "HazeWave.clap"] {
             assert!(builtin_file(Path::new(&format!("/Library/Audio/Plug-Ins/{name}"))), "{name}");
         }
+        assert!(!builtin_file(Path::new("/Library/Audio/Plug-Ins/Lemon Chorus.vst3")));
+        assert!(!builtin_file(Path::new("/Library/Audio/Plug-Ins/Lemon Stereo Shaper.clap")));
         assert!(!builtin_file(Path::new("/Library/Audio/Plug-Ins/Surge XT.clap")));
     }
 

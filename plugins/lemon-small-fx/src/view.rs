@@ -184,7 +184,7 @@ pub fn paint(spec: &Spec, c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewS
     ui.hits
 }
 
-/// A card's heading (as Lemon Delay's): letter-spaced caps centred on a hairline rule at `y`, the rule stopping 7 px
+/// A card's heading (as HazeLay's): letter-spaced caps centred on a hairline rule at `y`, the rule stopping 7 px
 /// short of the text (none where the card is too narrow for it).
 fn heading(ui: &mut Ui, x0: f32, x1: f32, y: f32, s: &str) {
     let lh = ui.c.line_height(HEADING);
@@ -243,7 +243,7 @@ fn choices(ui: &mut Ui, id: &str, x: f32, top: f32, min: i32, names: &[&str]) {
     }
 }
 
-/// A fader (as Lemon Reverb's): a slot over `top..bot`, ticks at `marks`, a fill in `col` up to the handle (from the
+/// A fader (as HazeVerb's): a slot over `top..bot`, ticks at `marks`, a fill in `col` up to the handle (from the
 /// middle when `bipolar`), `label` over it in `col`.
 #[allow(clippy::too_many_arguments)]
 fn fader(ui: &mut Ui, id: &str, x: f32, top: f32, bot: f32, label: &str, col: Color, bipolar: bool, marks: &[f32]) {
@@ -346,7 +346,7 @@ pub(crate) fn fitted(c: &mut Canvas, f: Font, s: &str, max_w: f32) -> String {
     cut(lo)
 }
 
-/// The wordmark (as Lemon Delay's): the lemon mark and "LEMON" in lemon beside the effect's name in large grey
+/// The wordmark (as HazeLay's): the lemon mark and "LEMON" in lemon beside the effect's name in large grey
 /// capitals, or LEMON over the name (`stacked`), placed by the spec's [`Mark`]; returns where it is.
 fn logo(ui: &mut Ui, spec: &Spec) -> Rect {
     let Mark { x, y, anchor, stacked } = spec.mark;

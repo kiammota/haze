@@ -676,8 +676,7 @@ mod tests {
     // spec: plugins/presets.md "File format": a parameter list instead of the state.
     #[test]
     fn parameter_list_presets() {
-        let h =
-            Header { plugin: "Lemon Reverb".into(), id: "clap:x".into(), format: "clap".into(), body: String::new() };
+        let h = Header { plugin: "HazeVerb".into(), id: "clap:x".into(), format: "clap".into(), body: String::new() };
         let params = vec![("Decay time".to_string(), 25.0), ("Wet = level".to_string(), -0.5)];
         let b = encode_params(&h, &params);
         assert!(std::str::from_utf8(&b).unwrap().ends_with("body=params\nDecay time = 25\nWet = level = -0.5\n"));
@@ -689,7 +688,7 @@ mod tests {
         // Windows line ends, as a text editor (or a Git checkout) may leave them.
         let crlf = String::from_utf8(b.clone()).unwrap().replace('\n', "\r\n");
         let (h2, rest) = decode(crlf.as_bytes()).unwrap();
-        assert_eq!((h2.plugin.as_str(), h2.body.as_str()), ("Lemon Reverb", PARAMS_BODY));
+        assert_eq!((h2.plugin.as_str(), h2.body.as_str()), ("HazeVerb", PARAMS_BODY));
         assert_eq!(parse_params(std::str::from_utf8(rest).unwrap()).unwrap(), params);
         assert!(parse_params("Mix: 1").is_err());
         assert!(parse_params("= 1").is_err());
@@ -724,13 +723,13 @@ mod tests {
     #[test]
     fn factory_presets_are_listed_and_read_by_path() {
         static FILES: &[(&str, &[u8])] = &[
-            ("Lemon Reverb/Room.ospreset", b"r"),
-            ("Lemon Reverb/Halls/Big.ospreset", b"b"),
-            ("Lemon Reverb/Halls/Air.ospreset", b"a"),
+            ("HazeVerb/Room.ospreset", b"r"),
+            ("HazeVerb/Halls/Big.ospreset", b"b"),
+            ("HazeVerb/Halls/Air.ospreset", b"a"),
             ("Lemon Trio/Bass.ospreset", b"t"),
-            ("Lemon Reverb/a/b/c.ospreset", b"deep"),
+            ("HazeVerb/a/b/c.ospreset", b"deep"),
         ];
-        let l = factory_in(FILES, "Lemon Reverb");
+        let l = factory_in(FILES, "HazeVerb");
         let names: Vec<&str> = l.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, ["Room", "Halls/Air", "Halls/Big"], "deeper folders are left out");
         assert!(l.iter().all(|p| p.factory && is_factory(&p.path)));
@@ -769,7 +768,7 @@ mod tests {
             for p in factory_in(FACTORY, &d.name) {
                 let Ok((h, body)) = load(&p.path, &d.uid()) else { panic!("{} does not load for {}", p.name, d.name) };
                 assert_eq!(h.plugin, d.name);
-                // A state preset (Press, Pulp Filter): the plugin's own tests read its state.
+                // A state preset: the plugin's own tests read its state.
                 let Body::Params(list) = body else {
                     checked += 1;
                     continue;

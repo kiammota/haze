@@ -10341,40 +10341,31 @@ mod tests {
         assert!(peaks[1][0] > 0.0 && peaks[0][0] > 0.0 && peaks[2][0] == 0.0, "track meters: {peaks:?}");
     }
 
-    /// spec: audio/sidechain.md "Extra output", plugins/fruity-stereo-shaper.md "Difference output": a Stereo Shaper's
-    /// difference goes to the n-th track its track is routed to (in track order, a number past the end meaning the
-    /// last); on the master, which is routed nowhere, it joins the master's own audio, or the dry part below 100 % mix.
+    /// Removed effects from projects are retained as slot data but are not constructed, so playback stays dry.
     #[test]
-    fn a_stereo_shapers_difference_output_reaches_its_track() {
-        use crate::effects::stereo_shaper::Settings;
+    fn removed_effect_slots_pass_audio_dry() {
         let plain = render_with(&insert_project(), false);
         assert!(peak(&plain, 0) > 0.01);
-        let same =
-            |a: &[f32], b: &[f32], k: f32| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - k * y).abs() < 1e-6);
-        // The matrix at zero: what is heard is the difference (the whole input), wherever it goes.
-        let shaper = |difference: i32| model::SlotPlugin {
-            id: model::Id::NONE,
-            name: "Fruity Stereo Shaper".into(),
-            state: Settings { v: [0, 0, 0, 0, 0, 0, difference, 1] }.to_state(),
-        };
-        let mut p = insert_project();
-        p.mixer[1].routes = vec![2, 0];
-        p.mixer[1].send_levels = vec![(2, 0.0)];
-        p.mixer[1].slots[0] = Some(shaper(0));
-        assert_eq!(peak(&render_with(&p, false), 0), 0.0, "no difference output");
-        // Output 1 is the master, 2 is track 2 (at level 0, so only the difference reaches it), 3 and on also track 2.
-        for k in [1, 2, 3, 50] {
-            p.mixer[1].slots[0] = Some(shaper(k));
-            assert!(same(&render_with(&p, false), &plain, 1.0), "difference output {k}");
+        for name in [
+            "Fruity Chorus",
+            "Fruity Flanger",
+            "Fruity Phaser",
+            "Vocodex",
+            "Fruity Fast Dist",
+            "Transient Processor",
+            "Fruity Balance",
+            "Fruity Stereo Enhancer",
+            "Fruity Stereo Shaper",
+            "Fruity Love Philter",
+            "Maximus",
+            "Wave Candy",
+            "Fruity Formula Controller",
+        ] {
+            let mut project = insert_project();
+            project.mixer[1].slots[0] =
+                Some(model::SlotPlugin { id: model::Id::NONE, name: name.into(), state: Vec::new() });
+            assert_eq!(render_with(&project, false), plain, "{name}");
         }
-        p.mixer[1].slot_on[0] = false;
-        assert!(same(&render_with(&p, false), &plain, 1.0), "a slot that is off passes its input and nothing else");
-        // On the master: behind the effect, or in the dry part at mix 0 (the input twice).
-        let mut p = insert_project();
-        p.mixer[0].slots[0] = Some(shaper(1));
-        assert!(same(&render_with(&p, false), &plain, 1.0));
-        p.mixer[0].slot_mix[0] = 0.0;
-        assert!(same(&render_with(&p, false), &plain, 2.0));
     }
 
     /// Plays 1.0 on both sides while a key is held, and counts its process calls.
@@ -10474,16 +10465,16 @@ mod tests {
     /// heard does not change. With the slot's switch off, or the program's setting off, the effect always runs.
     #[test]
     fn a_silent_slot_is_bypassed_until_sound_returns() {
-        let balance = model::SlotPlugin {
+        let clipper = model::SlotPlugin {
             id: model::Id::NONE,
-            name: "Fruity Balance".into(),
-            state: crate::effects::balance::Settings { v: [0, 128] }.to_state(),
+            name: "Fruity Soft Clipper".into(),
+            state: crate::effects::soft_clipper::Settings { v: crate::effects::soft_clipper::DEFAULTS }.to_state(),
         };
         let run = |smart: bool| -> (Vec<f32>, Vec<bool>) {
             // A note, about three seconds of silence after its release, and another note.
             let mut p = insert_project();
             p.patterns[0].notes.push(long_note(16 * 96, 96, 0));
-            p.mixer[1].slots[0] = Some(balance.clone());
+            p.mixer[1].slots[0] = Some(clipper.clone());
             p.mixer[1].slot_cpu[0].smart_disable = smart;
             let mut lib = SampleLibrary::new(None);
             let mut e = Engine::new(&p, &mut lib, 44100, PlayMode::Pattern(1));

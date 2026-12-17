@@ -1438,7 +1438,7 @@ mod tests {
         unsafe { DestroyWindow(owner) };
     }
 
-    /// A resizable editor's frame (Tesla) maximizes from its title bar's button or a double-click: docked, to the
+    /// A resizable editor's frame (HazeWave) maximizes from its title bar's button or a double-click: docked, to the
     /// workspace it is clipped to, which it keeps filling when that changes; detached, to its monitor's work area. Again
     /// restores where it was (spec: ui/plugin-window.md "Frame"). Opens real windows:
     /// `cargo test -p lemonstudio resizable_windows_maximize -- --ignored`.
@@ -1464,7 +1464,7 @@ mod tests {
         };
         assert!(!owner.is_null());
         let info = ChannelInfo {
-            name: "Tesla".into(),
+            name: "HazeWave".into(),
             target: "Bus 1".into(),
             enabled: true,
             volume: 0.78,

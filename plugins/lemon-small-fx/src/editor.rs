@@ -131,7 +131,7 @@ type TextShow = fn(&[u8]) -> (String, String);
 type TextEdit = fn(&[u8], &str) -> Vec<u8>;
 
 // ---------------------------------------------------------------------------------------------------------------
-// Laws (spec §4, as Lemon Delay's)
+// Laws (spec §4, as HazeLay's)
 
 /// Pixels of drag for a knob's whole range.
 pub const KNOB_PX: f32 = 200.0;
@@ -1222,7 +1222,7 @@ mod tests {
         let m = l.menu(&MenuReq::Param("post".into()));
         assert_eq!(m.find("Reset"), Some(Cmd::Reset("post".into())));
         assert_eq!(m.find("Enter value..."), Some(Cmd::TypeIn("post".into())));
-        assert_eq!(m.find("About Lemon Soft Clipper..."), Some(Cmd::About));
+        assert_eq!(m.find("About HazeClip..."), Some(Cmd::About));
         l.vals.edit_plain("post", 10.0);
         l.pick(&MenuReq::Param("post".into()), Cmd::Reset("post".into()), 0.0, 0.0);
         assert_eq!(l.vals.plain("post"), 128.0);
@@ -1242,7 +1242,7 @@ mod tests {
             l.down(x, y, Btn::Left, Mods::default(), false).last(),
             Some(Act::Menu(MenuReq::About, _, _))
         ));
-        assert_eq!(l.hint, "Lemon Soft Clipper");
+        assert_eq!(l.hint, "HazeClip");
         assert!(l.wheel(x, y, 1.0, Mods::default()).is_empty());
         let about = l.menu(&MenuReq::About);
         assert_eq!(about.find("Haze's soft clipper"), Some(Cmd::None));
@@ -1387,7 +1387,7 @@ mod tests {
         }
     }
 
-    /// The newer pages' wordmarks end 6 px clear of the right edge (Lemon Filter's at x 480, spec
+    /// The newer pages' wordmarks end 6 px clear of the right edge (HazeFilter's at x 480, spec
     /// plugins/lemon-filter.md §2).
     #[test]
     fn the_newer_pages_wordmarks_end_6_px_from_the_right_edge() {

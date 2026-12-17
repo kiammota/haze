@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Haze's small effects as VST3 / CLAP plugins (nih-plug): Lemon Soft Clipper, Lemon Fast Distortion, Lemon
-//! Balance, Lemon Stereo Enhancer, Lemon Transient Processor, Lemon Chorus, Lemon Stereo Shaper, Lemon Filter, Lemon
-//! Flanger and Lemon Phaser (and the settings and editors of the controllers, Lemon Peak Controller's
+//! Haze's small effects as VST3 / CLAP plugins (nih-plug): HazeClip, Lemon Fast Distortion, Lemon
+//! Balance, Lemon Stereo Enhancer, Lemon Transient Processor, Lemon Chorus, Lemon Stereo Shaper, HazeFilter, Lemon
+//! Flanger and Lemon Phaser (and the settings and editors of the controllers, HazePeak's
 //! [`peak_controller`] and Lemon Formula Controller's [`formula_controller`], with the ticks they share, [`ticks`], and
 //! Lemon Vocoder's, [`vocoder`]).
 //! Each is a handful of settings over a sound of `engine::effects`, so they share everything but their
@@ -153,7 +153,7 @@ pub trait Sound: Send {
 
 /// Everything that makes one of the effects.
 pub struct Spec {
-    /// "Lemon Soft Clipper": the plugin's name.
+    /// "HazeClip": the plugin's name.
     pub name: &'static str,
     /// The wordmark's word: "SOFT CLIPPER".
     pub word: &'static str,
@@ -168,7 +168,7 @@ pub struct Spec {
     pub any_version: bool,
     /// The int (after the version) each setting is, when that is not its place: an int left out is kept as stored
     /// (Lemon Stereo Shaper leaves out the difference output); [`params::BYTE`] for a switch stored in the byte after
-    /// the ints (Lemon Filter's Center). Empty: setting k is int k.
+    /// the ints (HazeFilter's Center). Empty: setting k is int k.
     pub fields: &'static [usize],
     /// The bytes a new instance's saved state has after the settings (kept as stored otherwise).
     pub tail: &'static [u8],
@@ -404,26 +404,26 @@ mod tests {
             assert!(s.name.starts_with("Lemon "));
         }
         let ids = [
-            <soft_clipper::LemonSoftClipper as ClapPlugin>::CLAP_ID,
+            <soft_clipper::HazeClip as ClapPlugin>::CLAP_ID,
             <fast_distortion::LemonFastDistortion as ClapPlugin>::CLAP_ID,
             <balance::LemonBalance as ClapPlugin>::CLAP_ID,
             <stereo_enhancer::LemonStereoEnhancer as ClapPlugin>::CLAP_ID,
             <transient_processor::LemonTransientProcessor as ClapPlugin>::CLAP_ID,
             <chorus::LemonChorus as ClapPlugin>::CLAP_ID,
             <stereo_shaper::LemonStereoShaper as ClapPlugin>::CLAP_ID,
-            <filter::LemonFilter as ClapPlugin>::CLAP_ID,
+            <filter::HazeFilter as ClapPlugin>::CLAP_ID,
             <flanger::LemonFlanger as ClapPlugin>::CLAP_ID,
             <phaser::LemonPhaser as ClapPlugin>::CLAP_ID,
         ];
         let classes = [
-            <soft_clipper::LemonSoftClipper as Vst3Plugin>::VST3_CLASS_ID,
+            <soft_clipper::HazeClip as Vst3Plugin>::VST3_CLASS_ID,
             <fast_distortion::LemonFastDistortion as Vst3Plugin>::VST3_CLASS_ID,
             <balance::LemonBalance as Vst3Plugin>::VST3_CLASS_ID,
             <stereo_enhancer::LemonStereoEnhancer as Vst3Plugin>::VST3_CLASS_ID,
             <transient_processor::LemonTransientProcessor as Vst3Plugin>::VST3_CLASS_ID,
             <chorus::LemonChorus as Vst3Plugin>::VST3_CLASS_ID,
             <stereo_shaper::LemonStereoShaper as Vst3Plugin>::VST3_CLASS_ID,
-            <filter::LemonFilter as Vst3Plugin>::VST3_CLASS_ID,
+            <filter::HazeFilter as Vst3Plugin>::VST3_CLASS_ID,
             <flanger::LemonFlanger as Vst3Plugin>::VST3_CLASS_ID,
             <phaser::LemonPhaser as Vst3Plugin>::VST3_CLASS_ID,
         ];
@@ -479,7 +479,7 @@ mod tests {
 
     #[test]
     fn editor_edits_reach_the_sound_and_stored_bytes_play_as_stored() {
-        let mut p = soft_clipper::LemonSoftClipper::default();
+        let mut p = soft_clipper::HazeClip::default();
         assert_eq!(&p.settings()[..2], &[100, 128]);
         let id = p.params.p[0].as_ptr();
         p.params.live.set(id, 0.5);
@@ -487,7 +487,7 @@ mod tests {
         // A stored threshold of 0 (below the knob's 1) plays as stored while the knob is not moved.
         let q = FxParams::new(soft_clipper::SPEC);
         q.set_raw(vec![0, 0, 0, 0, 128, 0, 0, 0]);
-        let mut p = soft_clipper::LemonSoftClipper { params: Arc::new(q), ..Default::default() };
+        let mut p = soft_clipper::HazeClip { params: Arc::new(q), ..Default::default() };
         // The parameter is at its start (100), the stored field (0) differs: the parameter wins (it was edited).
         assert_eq!(p.settings()[0], 100);
         let id = p.params.p[0].as_ptr();

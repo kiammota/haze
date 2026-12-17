@@ -152,7 +152,7 @@ pub fn set_slot_color(s: &mut crate::session::Session, t: u16, k: u8, color: Opt
 pub fn is_tesla(s: &crate::session::Session, t: u16, k: u8) -> bool {
     track(s, t)
         .and_then(|m| m.slots.get(usize::from(k))?.as_ref())
-        .is_some_and(|p| crate::project_plugins::slot_title(p) == crate::plugins::TESLA)
+        .is_some_and(|p| crate::project_plugins::slot_title(p) == crate::plugins::HAZE_WAVE)
 }
 
 /// Track `t`'s first Tesla slot.

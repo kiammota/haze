@@ -29,7 +29,7 @@ pub const PLUGINS_URL: &str = "https://getlemonstudio.app/wiki/plugins/";
 
 /// The wiki's page on each of Haze's own plugins that can sit in a mixer slot, as (plugin, page under
 /// `PLUGINS_URL`).
-const PLUGIN_PAGES: [(&str, &str); 29] = [
+const PLUGIN_PAGES: [(&str, &str); 16] = [
     ("Lemon Sampler", "instruments/lemon-sampler"),
     ("Lemon Trio", "instruments/lemon-trio"),
     ("Citrus", "instruments/citrus"),
@@ -37,27 +37,14 @@ const PLUGIN_PAGES: [(&str, &str); 29] = [
     ("Lemon Slicer", "instruments/lemon-slicer"),
     ("Lemon Drum Sampler", "instruments/lemon-drum-sampler"),
     ("Lemon SoundFont Player", "instruments/lemon-soundfont-player"),
-    ("Lemon Parametric EQ", "effects/lemon-parametric-eq"),
-    ("Pulp Filter", "effects/pulp-filter"),
-    ("Press", "effects/press"),
-    ("Lemon Limiter", "effects/lemon-limiter"),
-    ("Lemon Reverb", "effects/lemon-reverb"),
-    ("Lemon Delay", "effects/lemon-delay"),
-    ("Lemon Soft Clipper", "effects/lemon-soft-clipper"),
-    ("Lemon Fast Distortion", "effects/lemon-fast-distortion"),
-    ("Lemon Balance", "effects/lemon-balance"),
-    ("Lemon Stereo Enhancer", "effects/lemon-stereo-enhancer"),
-    ("Lemon Transient Processor", "effects/lemon-transient-processor"),
-    ("Lemon Chorus", "effects/lemon-chorus"),
-    ("Lemon Stereo Shaper", "effects/lemon-stereo-shaper"),
-    ("Lemon Filter", "effects/lemon-filter"),
-    ("Lemon Flanger", "effects/lemon-flanger"),
-    ("Lemon Phaser", "effects/lemon-phaser"),
-    ("Lemon Vocoder", "effects/lemon-vocoder"),
-    ("Lemon Drop", "effects/lemon-drop"),
-    ("Lemon Peak Controller", "controllers/lemon-peak-controller"),
-    ("Lemon Formula Controller", "controllers/lemon-formula-controller"),
-    ("Tesla", "tools/tesla"),
+    ("HazEQ", "effects/lemon-parametric-eq"),
+    ("HazeComp", "effects/lemon-limiter"),
+    ("HazeVerb", "effects/lemon-reverb"),
+    ("HazeLay", "effects/lemon-delay"),
+    ("HazeClip", "effects/lemon-soft-clipper"),
+    ("HazeFilter", "effects/lemon-filter"),
+    ("HazePeak", "controllers/lemon-peak-controller"),
+    ("HazeWave", "tools/tesla"),
     ("Lemon Container", "tools/lemon-container"),
 ];
 

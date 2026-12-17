@@ -514,8 +514,11 @@ pub fn slot_help(app: &App, slot: u8) -> Option<String> {
             p.help_url().or_else(|| own.then(|| crate::help_links::plugin_page(&p.desc().name)))
         }
         None => {
-            let own =
-                p.name == crate::container::CONTAINER || engine::effects::from_slot(&p.name, &p.state, 44100).is_some();
+            let name = crate::plugins::canonical_plugin_name(&p.name);
+            let own = p.name == crate::container::CONTAINER
+                || crate::plugins::LINKED_EFFECTS.contains(&name)
+                || crate::plugins::FILE_MAPPED.contains(&name)
+                || engine::effects::from_slot(&p.name, &p.state, 44100).is_some();
             own.then(|| crate::help_links::plugin_page(crate::plugins::slot_label(&p.name)))
         }
     }
@@ -2398,7 +2401,7 @@ impl App {
     /// minutes, appended, slaved to the transport, armed.
     pub fn audio_logger(&mut self, t: u16) {
         self.tesla_for_recording(t, |s| {
-            s.rec.when = tesla::state::WHEN_ON_PLAY;
+            s.rec.when = haze_wave::state::WHEN_ON_PLAY;
             s.rec.max = AUDIO_LOG_5_MINUTES;
             s.rec.append = true;
             s.rec.slave = true;
@@ -2410,8 +2413,8 @@ impl App {
     /// the track's first Tesla when it holds no sample, else a new one in the first free slot, so no audio or undo
     /// history is touched. `set` changes its state (the empty one is reloaded with it, a new one starts from it) and
     /// its window is shown. False when there is no Tesla to use (the message says why).
-    pub fn tesla_for_recording(&mut self, t: u16, set: impl FnOnce(&mut tesla::state::Saved)) -> bool {
-        use tesla::state::{from_plugin_state, plugin_state, Saved};
+    pub fn tesla_for_recording(&mut self, t: u16, set: impl FnOnce(&mut haze_wave::state::Saved)) -> bool {
+        use haze_wave::state::{from_plugin_state, plugin_state, Saved};
         let empty = first_tesla(&self.state.session, t).and_then(|k| {
             let key = crate::plugins::fx_key(t, k);
             let saved = self
@@ -2447,10 +2450,10 @@ impl App {
     /// A new Tesla in track `t`'s first free slot, starting from `state` when given; false (with a message) when
     /// Tesla is missing or the track is full.
     fn add_tesla(&mut self, t: u16, state: Option<Vec<u8>>) -> bool {
-        use crate::plugins::TESLA;
+        use crate::plugins::HAZE_WAVE;
         let s = &mut self.state;
-        let Some(index) = s.session.plugins.effect_index(TESLA) else {
-            s.message = Some(format!("{TESLA} is not available"));
+        let Some(index) = s.session.plugins.effect_index(HAZE_WAVE) else {
+            s.message = Some(format!("{HAZE_WAVE} is not available"));
             self.invalidate();
             return false;
         };
@@ -3627,7 +3630,7 @@ mod tests {
     /// plugins/tesla/README.md "Recording into Tesla from Haze").
     #[test]
     fn open_audio_editor_and_record_sets_up_a_logger() {
-        use tesla::state::{from_plugin_state, plugin_state, Saved, WHEN_ON_PLAY};
+        use haze_wave::state::{from_plugin_state, plugin_state, Saved, WHEN_ON_PLAY};
         let mut a = app();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
         let logger =
@@ -3651,7 +3654,8 @@ mod tests {
         assert_eq!(logger(&a.state.session.plugins.state(key).unwrap()), want);
         // One holding a sample: a new Tesla in the next free slot.
         a.state.session.fx_requests.clear();
-        let sample = tesla::sample::Sample::from_channels(44100, vec![vec![0.5; 100]], tesla::sample::Format::Int16);
+        let sample =
+            haze_wave::sample::Sample::from_channels(44100, vec![vec![0.5; 100]], haze_wave::sample::Format::Int16);
         assert!(a.state.session.plugins.set_state(key, &plugin_state(&Saved { sample, ..Saved::default() })));
         run(&mut a, MCmd::AudioEditorRecord(2));
         assert!(matches!(
@@ -3710,9 +3714,9 @@ mod tests {
         assert_eq!(run(&mut a, MCmd::RemoveTeslasNow).as_deref(), Some("Removed 3 audio editors"));
         assert!(teslas(&a.state.session).is_empty());
         assert_eq!(a.state.session.fx_requests.iter().filter(|r| matches!(r, FxReq::Delete { .. })).count(), 3);
-        use crate::views::menus::{item_at, REMOVE_TESLAS_LABEL, TOOLS_MENU};
+        use crate::views::menus::{item_at, REMOVE_HAZE_WAVES_LABEL, TOOLS_MENU};
         let i = (0..200)
-            .find(|&i| item_at(TOOLS_MENU, i).is_some_and(|it| it.label == REMOVE_TESLAS_LABEL))
+            .find(|&i| item_at(TOOLS_MENU, i).is_some_and(|it| it.label == REMOVE_HAZE_WAVES_LABEL))
             .expect("in TOOLS");
         a.menu_item(TOOLS_MENU, i);
         assert_eq!(a.state.message.as_deref(), Some("No audio editors in the mixer"));
@@ -4066,19 +4070,16 @@ mod tests {
         assert!(!a.state.mixer.waveforms && a.state.mixer.waves.is_empty());
     }
 
-    /// The slot menu's Help (Haze's design): an effect the engine plays itself opens its page in the wiki, under
-    /// its Haze name, and so does a container; a plugin naming no page says so.
+    /// The slot menu's Help (Haze's design): a retained Haze effect opens its wiki page, as does a container; a plugin
+    /// naming no page says so.
     #[test]
     fn slot_help_opens_the_plugins_page() {
         let mut a = app();
         a.state.session.plugins.effects = vec![crate::plugin_db::fake("Test FX", host::Kind::Effect)];
         select(&mut a.state, 2, false);
         run(&mut a, MCmd::AddEffect(0, 0));
-        track_mut(&mut a.state.session, 2).unwrap().slots[1] = Some(model::SlotPlugin {
-            id: model::Id::NONE,
-            name: "Fruity Balance".into(),
-            state: engine::effects::balance::Settings { v: [0, 128] }.to_state(),
-        });
+        track_mut(&mut a.state.session, 2).unwrap().slots[1] =
+            Some(crate::plugins::new_slot(crate::plugins::HAZE_COMP));
         let help = slot_menu(&a, 0, 0.0, 0.0)
             .items
             .iter()
@@ -4089,7 +4090,7 @@ mod tests {
         assert_eq!(run(&mut a, MCmd::SlotHelp(0)).as_deref(), Some("Test FX has no help page"));
         assert_eq!(
             run(&mut a, MCmd::SlotHelp(1)),
-            Some(format!("Opening {}", crate::help_links::plugin_page("Lemon Balance")))
+            Some(format!("Opening {}", crate::help_links::plugin_page(crate::plugins::HAZE_COMP)))
         );
         track_mut(&mut a.state.session, 2).unwrap().slots[1] = Some(model::SlotPlugin {
             id: model::Id::NONE,

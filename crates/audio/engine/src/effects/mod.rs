@@ -82,32 +82,37 @@ pub fn from_slot(name: &str, state: &[u8], sample_rate: u32) -> Option<Box<dyn E
         "Fruity Reeverb 2" => reverb::Reverb::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>),
         "Fruity Delay 3" => delay::Delay::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>),
         "Fruity Soft Clipper" => soft_clipper::SoftClipper::from_state(state).map(|e| Box::new(e) as Box<dyn Effect>),
-        "Fruity Fast Dist" => fast_dist::FastDist::from_state(state).map(|e| Box::new(e) as Box<dyn Effect>),
-        "Fruity Balance" => balance::Balance::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>),
-        "Fruity Stereo Enhancer" => {
-            stereo_enhancer::StereoEnhancer::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>)
-        }
-        "Fruity Chorus" => chorus::Chorus::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>),
-        "Fruity Flanger" => flanger::Flanger::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>),
-        "Fruity Phaser" => phaser::Phaser::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>),
-        "Fruity Stereo Shaper" => {
-            stereo_shaper::StereoShaper::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>)
-        }
-        "Fruity Love Philter" => {
-            love_philter::LovePhilter::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>)
-        }
-        "Maximus" => maximus::Maximus::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>),
-        "Transient Processor" => transient_processor::TransientProcessor::from_state(state, sample_rate)
-            .map(|e| Box::new(e) as Box<dyn Effect>),
         "Fruity Filter" => filter::Filter::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>),
         "Fruity Peak Controller" => {
             peak_ctrl::PeakController::from_state(state).map(|e| Box::new(e) as Box<dyn Effect>)
         }
-        "Fruity Formula Controller" => {
-            formula_ctrl::FormulaController::from_state(state).map(|e| Box::new(e) as Box<dyn Effect>)
-        }
-        "Vocodex" => vocoder::VocoderFx::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::from_slot;
+
+    #[test]
+    fn removed_effects_are_not_constructed_from_project_slots() {
+        for name in [
+            "Fruity Chorus",
+            "Fruity Flanger",
+            "Fruity Phaser",
+            "Vocodex",
+            "Fruity Fast Dist",
+            "Transient Processor",
+            "Fruity Balance",
+            "Fruity Stereo Enhancer",
+            "Fruity Stereo Shaper",
+            "Fruity Love Philter",
+            "Maximus",
+            "Wave Candy",
+            "Fruity Formula Controller",
+        ] {
+            assert!(from_slot(name, &[], 44100).is_none(), "{name}");
+        }
     }
 }
 

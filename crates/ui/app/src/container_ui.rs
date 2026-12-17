@@ -633,7 +633,7 @@ mod tests {
         a.state.plugdb.rebuild(&a.state.session.plugins);
         let find =
             |a: &App, n: &str| a.state.session.plugins.effects.iter().position(|e| e.desc.name.contains(n)).unwrap();
-        let (lim, del) = (find(&a, "Limiter"), find(&a, "Delay"));
+        let (lim, del) = (find(&a, "HazeComp"), find(&a, "HazeLay"));
         let names = (
             a.state.session.plugins.effects[lim].desc.name.clone(),
             a.state.session.plugins.effects[del].desc.name.clone(),
@@ -1052,7 +1052,7 @@ mod tests {
         let head = |label: &str| heads.contains(&crate::plugin_palette::Row::Head { label: label.into(), major: true });
         assert!(head("Instruments") && head("Effects"));
         let lim =
-            a.state.session.plugins.effects.iter().find(|e| e.desc.name.contains("Limiter")).unwrap().desc.name.clone();
+            a.state.session.plugins.effects.iter().find(|e| e.desc.name == "HazeComp").unwrap().desc.name.clone();
         let inst = crate::plugin_palette::cmd_of(&a.state, crate::osc3::LEMON_TRIO).expect("the instruments to pick");
         assert!(matches!(&inst, Cmd::SlotWin(0, c) if matches!(**c, Cmd::Mixer(MCmd::MemberAddInst(CHANNEL, _)))));
         let fx = crate::plugin_palette::cmd_of(&a.state, &lim).expect("the effects to pick");
@@ -1440,7 +1440,7 @@ mod tests {
         let effect = |a: &App, n: &str| {
             a.state.session.plugins.effects.iter().position(|e| e.desc.name == n).unwrap_or_else(|| panic!("{n}"))
         };
-        let (lim, delay) = (effect(&a, "Lemon Limiter"), effect(&a, "Lemon Delay"));
+        let (lim, delay) = (effect(&a, "HazeComp"), effect(&a, "HazeLay"));
         let wrapped = flp::wrapper::encode(
             None,
             &crate::project_plugins::plugin_ref(&a.state.session.plugins.effects[delay].desc, vec![9, 9]),
@@ -1481,7 +1481,7 @@ mod tests {
         );
         assert_eq!(
             list[0].state,
-            crate::plugins::recreation_state_from_fl("Lemon Limiter", &fl_lim).unwrap(),
+            crate::plugins::recreation_state_from_fl("HazeComp", &fl_lim).unwrap(),
             "the recreation's reader"
         );
         assert_eq!((list[1].name.as_str(), list[1].state.as_slice()), ("Fruity Squeeze", &[5, 5][..]), "kept");

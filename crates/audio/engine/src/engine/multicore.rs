@@ -898,19 +898,13 @@ pub(super) mod tests {
     /// One of the own effects, by number.
     fn effect(k: u32) -> SlotPlugin {
         use effects::*;
-        match k % 9 {
+        match k % 4 {
             0 => {
                 slot("Fruity Reeverb 2", reverb::Settings { knobs: reverb::DEFAULTS, ..Default::default() }.to_state())
             }
             1 => slot("Fruity Delay 3", delay::Settings { v: delay::DEFAULTS }.to_state()),
-            2 => slot("Fruity Chorus", chorus::Settings { v: chorus::DEFAULTS }.to_state()),
-            3 => slot("Fruity Filter", filter::Settings { v: filter::DEFAULTS, ..Default::default() }.to_state()),
-            4 => slot("Fruity Phaser", phaser::Settings { v: phaser::DEFAULTS }.to_state()),
-            5 => slot("Fruity Flanger", flanger::Settings { v: flanger::DEFAULTS }.to_state()),
-            6 => slot("Fruity Fast Dist", fast_dist::Settings { v: fast_dist::DEFAULTS }.to_state()),
-            7 => slot("Fruity Soft Clipper", soft_clipper::Settings { v: soft_clipper::DEFAULTS }.to_state()),
-            // A Stereo Shaper whose difference output goes to the track's second output.
-            _ => slot("Fruity Stereo Shaper", stereo_shaper::Settings { v: [0, 0, 0, 0, 0, 0, 2, 1] }.to_state()),
+            2 => slot("Fruity Filter", filter::Settings { v: filter::DEFAULTS, ..Default::default() }.to_state()),
+            _ => slot("Fruity Soft Clipper", soft_clipper::Settings { v: soft_clipper::DEFAULTS }.to_state()),
         }
     }
 

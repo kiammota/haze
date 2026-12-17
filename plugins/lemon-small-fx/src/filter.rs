@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Filter: Haze's filter (a recreation of FL's Fruity Filter) as a plugin. The sound is
+//! HazeFilter: Haze's filter (a recreation of FL's Fruity Filter) as a plugin. The sound is
 //! `engine::effects::filter`, started with its coefficients at the settings; the editor has the cutoff and the
 //! resonance, the three output levels, the X 2 and Center switches, and the response in a well.
 //!
@@ -86,7 +86,7 @@ const CONTROLS: [Control; 7] = [
 const RESPONSE: Rect = Rect::new(12.0, 129.0, 301.0, 66.0);
 
 pub const SPEC: &Spec = &Spec {
-    name: "Lemon Filter",
+    name: "HazeFilter",
     word: "FILTER",
     about: "Haze's filter",
     settings: &SETTINGS,
@@ -220,7 +220,7 @@ impl Kind for FilterKind {
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Filter];
 }
 
-pub type LemonFilter = SmallFx<FilterKind>;
+pub type HazeFilter = SmallFx<FilterKind>;
 
 #[cfg(test)]
 mod tests {

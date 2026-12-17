@@ -182,7 +182,7 @@ fn plugin_window_shots() {
     capture(hwnd, &dir.join("win_nostrip.bmp"));
 }
 
-/// The built-in Lemon Parametric EQ in a mixer slot window: the frame without a strip, the editor inside it, and a
+/// The built-in HazEQ in a mixer slot window: the frame without a strip, the editor inside it, and a
 /// click on a band's switch reaching the plugin state.
 /// `OS_SHOT_DIR=.. cargo test -p os-app --lib eq_window_shots -- --ignored`
 #[test]
@@ -198,11 +198,11 @@ fn eq_window_shots() {
         p
     };
     let mut host = native_host();
-    let index = pl.effect_index(LEMON_EQ).expect("built-in EQ");
+    let index = pl.effect_index(HAZE_EQ).expect("built-in EQ");
     pl.create_effect(1, 0, index, None).unwrap();
     let key = fx_key(1, 0);
     let info = ChannelInfo {
-        name: LEMON_EQ.into(),
+        name: HAZE_EQ.into(),
         target: "Bus 1".into(),
         enabled: true,
         volume: 0.8,
@@ -1561,12 +1561,11 @@ fn lemon_sampler_stretch_parameters_give_the_channel_settings() {
     assert_eq!(read(&pl), ch.sound.stretch);
 }
 
-/// The built-in Lemon Parametric EQ starts from a project file's EQ state, plays it, and gives the state back
-/// (spec: plugins/lemon-parametric-eq-2.md §8).
+/// HazEQ starts from a project file's EQ state, plays it, and gives the state back.
 #[test]
 #[cfg(feature = "stock-parametric-eq-2")]
 fn builtin_parametric_eq_takes_and_gives_the_file_state() {
-    use lemon_parametric_eq_2::params::{default_state, field, plugin_state_from_fl, set_field};
+    use haze_eq::params::{default_state, field, plugin_state_from_fl, set_field};
     let mut pl = {
         let mut p = Plugins::default();
         p.effects = builtin_effects();
@@ -1575,7 +1574,7 @@ fn builtin_parametric_eq_takes_and_gives_the_file_state() {
         p
     };
     let mut host = native_host();
-    let index = pl.effect_index(LEMON_EQ).expect("built-in EQ");
+    let index = pl.effect_index(HAZE_EQ).expect("built-in EQ");
     // Band 4 (default frequency: the middle of the scale) at +12 dB.
     let mut fl = default_state();
     set_field(&mut fl, 4, 1200);
@@ -1600,12 +1599,8 @@ fn builtin_parametric_eq_takes_and_gives_the_file_state() {
         }
     }
     assert!((peak - 0.398).abs() < 0.03, "+12 dB at the band (peak {peak})");
-    assert_eq!(slot_label(EQ_FILE_NAME), LEMON_EQ);
-    assert_eq!(new_slot(LEMON_EQ).name, EQ_FILE_NAME);
-    assert_eq!(slot_label(LOVE_PHILTER_FILE_NAME), PULP_FILTER);
-    assert_eq!(new_slot(PULP_FILTER).name, LOVE_PHILTER_FILE_NAME);
-    assert_eq!(slot_label(MAXIMUS_FILE_NAME), PRESS);
-    assert_eq!(new_slot(PRESS).name, MAXIMUS_FILE_NAME);
+    assert_eq!(slot_label(EQ_FILE_NAME), HAZE_EQ);
+    assert_eq!(new_slot(HAZE_EQ).name, EQ_FILE_NAME);
 }
 
 /// Playlist clips through Lemon Sampler (spec: plugins/lemon-sampler.md §7): a note can start partway into the sample
@@ -1758,7 +1753,7 @@ fn vst3_plugins_host_like_clap_ones() {
 #[test]
 #[allow(deprecated)]
 fn vst3_plugins_save_and_reopen() {
-    let (Some(smp), Some(eq)) = (bundled("Lemon Sampler.vst3"), bundled("Lemon Parametric EQ.vst3")) else { return };
+    let (Some(smp), Some(eq)) = (bundled("Lemon Sampler.vst3"), bundled("HazEQ.vst3")) else { return };
     let load = |p: &std::path::Path| {
         let lib = vst3::Module::load(p).map(|l| l as Arc<dyn Library>).unwrap();
         Available { desc: lib.plugins()[0].clone(), lib }
@@ -1781,7 +1776,7 @@ fn vst3_plugins_save_and_reopen() {
     );
     assert!(a.state.session.plugins.set_state(row, json.as_bytes()));
     a.state.session.project.get_mut().mixer[3].slots[2] =
-        Some(model::SlotPlugin { id: model::Id::NONE, name: "Lemon Parametric EQ".into(), state: Vec::new() });
+        Some(model::SlotPlugin { id: model::Id::NONE, name: "HazEQ".into(), state: Vec::new() });
     a.state.session.plugins.create_effect(3, 2, 0, None).unwrap();
     // An edit of the effect, through the hosting layer, flushed into its processor.
     {
@@ -1830,7 +1825,7 @@ fn vst3_plugins_save_and_reopen() {
     assert_eq!(b.state.session.plugins.descriptor(row).unwrap().format, host::Format::Vst3);
     assert_eq!(b.state.session.plugins.state(row).as_deref(), Some(&ch_state[..]));
     assert_eq!(b.state.session.plugins.state(fx_key(3, 2)).as_deref(), Some(&fx_state[..]));
-    assert_eq!(app::edit::mixer::slot_name(&b.state.session, 3, 2).as_deref(), Some("Lemon Parametric EQ"));
+    assert_eq!(app::edit::mixer::slot_name(&b.state.session, 3, 2).as_deref(), Some("HazEQ"));
 }
 
 /// VST3 editors inside Haze's plugin frame, moved off every screen and captured with PrintWindow:
@@ -1840,7 +1835,7 @@ fn vst3_plugins_save_and_reopen() {
 fn vst3_window_shots() {
     let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
     let dir = std::path::PathBuf::from(dir);
-    for (file, effect) in [("Lemon Sampler.vst3", false), ("Lemon Parametric EQ.vst3", true)] {
+    for (file, effect) in [("Lemon Sampler.vst3", false), ("HazEQ.vst3", true)] {
         let Some(path) = bundled(file) else { continue };
         let lib = vst3::Module::load(&path).unwrap();
         let a = Available { desc: lib.plugins()[0].clone(), lib };
@@ -2615,7 +2610,7 @@ fn new_plugins_take_the_detach_check() {
         p
     };
     let mut host = native_host();
-    let index = pl.effect_index(LEMON_EQ).expect("built-in EQ");
+    let index = pl.effect_index(HAZE_EQ).expect("built-in EQ");
     pl.create_effect(1, 0, index, None).unwrap();
     assert!(!host.editors.get(&fx_key(1, 0)).is_some_and(|e| e.detached), "a project's instance opens docked");
     pl.added(&app::settings_file::store(), fx_key(1, 0));
@@ -2660,9 +2655,9 @@ fn editor_limit_and_reopen_place() {
         p
     };
     let mut host = native_host();
-    let index = pl.effect_index(LEMON_EQ).expect("built-in EQ");
+    let index = pl.effect_index(HAZE_EQ).expect("built-in EQ");
     let info = |t: u16| ChannelInfo {
-        name: LEMON_EQ.into(),
+        name: HAZE_EQ.into(),
         target: format!("Bus {t}"),
         enabled: true,
         volume: 0.8,

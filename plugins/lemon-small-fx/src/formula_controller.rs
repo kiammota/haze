@@ -24,7 +24,7 @@ pub const SETTINGS: [Setting; 3] = [
     Setting { id: "c", name: "c parameter", range: (0, KNOB_ONE), start: 0, magnet: None },
 ];
 
-// Editor layout (spec §2), on Lemon Peak Controller's grid: cards 6 px from the edges and 6 px apart (`Rect::span` takes
+// Editor layout (spec §2), on HazePeak's grid: cards 6 px from the edges and 6 px apart (`Rect::span` takes
 // the last pixel, so a card ending at x1 leaves x1 + 1 .. x1 + 6 clear); a knob every 52 px, 32 px from its card's
 // sides.
 const GAP: f32 = 6.0;

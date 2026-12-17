@@ -427,7 +427,7 @@ const TOOLS_B: &[Item] = &[
     it("Lock all tracks to their clips", "").on().cmd(MenuCmd::LockClips(true)),
     it("Unlock all tracks from their clips", "").on().cmd(MenuCmd::LockClips(false)),
     it("Reset empty tracks", "").on().cmd(MenuCmd::ResetEmptyTracks),
-    it(REMOVE_TESLAS_LABEL, "").on().cmd(MenuCmd::RemoveTeslas),
+    it(REMOVE_HAZE_WAVES_LABEL, "").on().cmd(MenuCmd::RemoveTeslas),
     it(DELETE_UNUSED_LABEL, "").on().cmd(MenuCmd::DeleteUnused),
     it(EDITORS_LABEL, "").sub().cmd(MenuCmd::Sub(Sub::Editors)),
     it(KEY_FOCUS_LABEL, "").sub().cmd(MenuCmd::Sub(Sub::KeyFocus)),
@@ -593,7 +593,7 @@ fn opens_sub(_menu: usize, item: &Item) -> bool {
 pub const ONE_CLICK_LABEL: &str = "Quick record";
 /// TOOLS > Macros: every Tesla in the mixer goes, after a question (FL: Remove all Edison instances; spec:
 /// plugins/tesla/README.md "Recording into Tesla from Haze").
-pub const REMOVE_TESLAS_LABEL: &str = "Remove all audio editor instances";
+pub const REMOVE_HAZE_WAVES_LABEL: &str = "Remove all audio editor instances";
 pub const DUMP_LOG_LABEL: &str = "Capture MIDI into pattern";
 pub const CLEAR_LOG_LABEL: &str = "Clear log";
 /// TOOLS > Retro audio capture (spec: ui/audio-logger.md); its header shows the memory the capture takes.

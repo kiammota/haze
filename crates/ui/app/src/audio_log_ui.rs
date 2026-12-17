@@ -52,16 +52,16 @@ impl App {
         if l.is_empty() {
             return "The audio logger has heard nothing yet".into();
         }
-        let sample = tesla::sample::Sample::from_channels(
+        let sample = haze_wave::sample::Sample::from_channels(
             self.audio_log.rate.max(1),
             vec![l, r],
-            tesla::sample::Format::Float32,
+            haze_wave::sample::Format::Float32,
         );
         let dir = crate::track_rec::folder(&self.state.session);
         let name = format!("Audio log_{}.wav", chrono::Local::now().format("%Y-%m-%d %H-%M-%S"));
         let path = dir.join(name);
         let wrote = std::fs::create_dir_all(&dir)
-            .and_then(|_| std::fs::write(&path, tesla::wav::write(&sample, tesla::wav::Depth::Own)));
+            .and_then(|_| std::fs::write(&path, haze_wave::wav::write(&sample, haze_wave::wav::Depth::Own)));
         match wrote {
             Ok(()) => self.take_to_editor(&path),
             Err(e) => format!("{} could not be written: {e}", path.display()),
@@ -92,7 +92,7 @@ mod tests {
         else {
             panic!("{:?}", app.state.session.fx_requests)
         };
-        let saved = tesla::state::from_plugin_state(&st).unwrap();
+        let saved = haze_wave::state::from_plugin_state(&st).unwrap();
         assert_eq!((saved.sample.frames(), saved.sample.rate), (4800, 48000));
         let path = std::path::PathBuf::from(&saved.path);
         assert!(path.exists() && path.parent().unwrap().ends_with("Recorded"), "{path:?}");

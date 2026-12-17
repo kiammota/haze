@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Soft Clipper: Haze's soft clipper (a recreation of FL's Fruity Soft Clipper) as a plugin. The sound is
+//! HazeClip: Haze's soft clipper (a recreation of FL's Fruity Soft Clipper) as a plugin. The sound is
 //! `engine::effects::soft_clipper`; the editor has the two knobs on one card and the transfer curve in a well.
 //!
 // spec: plugins/lemon-soft-clipper.md, plugins/fruity-soft-clipper.md
@@ -46,7 +46,7 @@ const CONTROLS: [Control; 2] = [
 ];
 
 pub const SPEC: &Spec = &Spec {
-    name: "Lemon Soft Clipper",
+    name: "HazeClip",
     word: "SOFT CLIPPER",
     about: "Haze's soft clipper",
     settings: &SETTINGS,
@@ -123,7 +123,7 @@ impl Kind for SoftClipperKind {
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Distortion];
 }
 
-pub type LemonSoftClipper = SmallFx<SoftClipperKind>;
+pub type HazeClip = SmallFx<SoftClipperKind>;
 
 #[cfg(test)]
 mod tests {

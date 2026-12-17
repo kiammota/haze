@@ -416,35 +416,20 @@ pub fn builtin() -> Vec<Available> {
     v
 }
 
-/// Lemon Parametric EQ, Pulp Filter and Press, compiled in the same way (`FILE_MAPPED`): offered for every mixer slot,
-/// and they play the slots a project saved with the original EQ, Love Philter and Maximus (spec:
-/// plugins/lemon-parametric-eq-2.md §8, plugins/lemon-pulp-filter.md §6, plugins/lemon-press.md §6). Then Haze's other effects (`LINKED_EFFECTS`), compiled in too, so
-/// they need no plugin file either.
+/// HazEQ is mapped to FL Studio's Fruity Parametric EQ 2 format. The other built-in effects
+/// (`LINKED_EFFECTS`) are wrapped in project files.
 pub fn builtin_effects() -> Vec<Available> {
     const N: usize = FILE_MAPPED.len() + LINKED_EFFECTS.len();
     static LIBS: [OnceLock<Option<Arc<clap::Library>>>; N] = [const { OnceLock::new() }; N];
     let entries: [Option<*const std::ffi::c_void>; N] = [
-        stock!("stock-parametric-eq-2", lemon_parametric_eq_2),
-        stock!("stock-pulp-filter", pulp_filter),
-        stock!("stock-press", press),
-        stock!("stock-limiter", lemon_limiter),
-        stock!("stock-reverb", lemon_reverb),
-        stock!("stock-delay", lemon_delay),
-        stock!("stock-soft-clipper", lemon_soft_clipper),
-        stock!("stock-fast-distortion", lemon_fast_distortion),
-        stock!("stock-balance", lemon_balance),
-        stock!("stock-stereo-enhancer", lemon_stereo_enhancer),
-        stock!("stock-transient-processor", lemon_transient_processor),
-        stock!("stock-chorus", lemon_chorus),
-        stock!("stock-stereo-shaper", lemon_stereo_shaper),
-        stock!("stock-filter", lemon_filter),
-        Some(&tesla::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void),
-        stock!("stock-flanger", lemon_flanger),
-        stock!("stock-phaser", lemon_phaser),
-        stock!("stock-peak-controller", lemon_peak_controller),
-        stock!("stock-formula-controller", lemon_formula_controller),
-        stock!("stock-vocoder", lemon_vocoder),
-        stock!("stock-drop", lemon_drop),
+        stock!("stock-parametric-eq-2", haze_eq),
+        stock!("stock-limiter", haze_comp),
+        stock!("stock-reverb", haze_verb),
+        stock!("stock-delay", haze_lay),
+        stock!("stock-soft-clipper", haze_clip),
+        stock!("stock-filter", haze_filter),
+        Some(&haze_wave::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void),
+        stock!("stock-peak-controller", haze_peak),
     ];
     let names = FILE_MAPPED.into_iter().chain(LINKED_EFFECTS);
     LIBS.iter()
@@ -1010,54 +995,26 @@ impl Plugins {
     pub fn eq_file_state(&self, key: usize) -> Option<Vec<u8>> {
         let h = self.hosted.get(&key)?;
         let p = h.lock_for_state()?;
-        if p.desc().name != LEMON_EQ {
+        if p.desc().name != HAZE_EQ {
             return None;
         }
         #[cfg(not(feature = "stock-parametric-eq-2"))]
         return None;
         #[cfg(feature = "stock-parametric-eq-2")]
-        lemon_parametric_eq_2::params::fl_from_plugin_state(&p.save_state()?)
+        haze_eq::params::fl_from_plugin_state(&p.save_state()?)
     }
 
     /// Edison's state (the project file's form) of the Tesla hosted under `key`; `None` for any other plugin.
     pub fn edison_file_state(&self, key: usize) -> Option<Vec<u8>> {
         let h = self.hosted.get(&key)?;
         let p = h.lock_for_state()?;
-        if p.desc().name != TESLA {
+        if p.desc().name != HAZE_WAVE {
             return None;
         }
-        tesla::edison_from_plugin_state(&p.save_state()?)
+        haze_wave::edison_from_plugin_state(&p.save_state()?)
     }
 
-    /// Love Philter's state (the project file's form) of the Pulp Filter hosted under `key`; `None` for any other
-    /// plugin, and for one on its starting state that was never edited.
-    pub fn love_philter_file_state(&self, key: usize) -> Option<Vec<u8>> {
-        let h = self.hosted.get(&key)?;
-        let p = h.lock_for_state()?;
-        if p.desc().name != PULP_FILTER {
-            return None;
-        }
-        #[cfg(not(feature = "stock-pulp-filter"))]
-        return None;
-        #[cfg(feature = "stock-pulp-filter")]
-        pulp_filter::fl_from_plugin_state(&p.save_state()?).filter(|b| !b.is_empty())
-    }
-
-    /// Maximus's state (the project file's form) of the Press hosted under `key`; `None` for any other plugin, and
-    /// for one on its starting state that was never edited.
-    pub fn maximus_file_state(&self, key: usize) -> Option<Vec<u8>> {
-        let h = self.hosted.get(&key)?;
-        let p = h.lock_for_state()?;
-        if p.desc().name != PRESS {
-            return None;
-        }
-        #[cfg(not(feature = "stock-press"))]
-        return None;
-        #[cfg(feature = "stock-press")]
-        press::fl_from_plugin_state(&p.save_state()?).filter(|b| !b.is_empty())
-    }
-
-    /// The FL state (the project file's form) of the Lemon effect hosted under `key`, when it is the one that plays
+    /// The FL state (the project file's form) of the Haze effect hosted under `key`, when it is the one that plays
     /// slots stored as `file` (`FL_RECREATIONS`); `None` for any other plugin.
     pub fn recreation_file_state(&self, key: usize, file: &str) -> Option<Vec<u8>> {
         let lemon = recreation_of(file)?;
@@ -1247,78 +1204,78 @@ pub fn retired_count() -> usize {
 
 /// Name of Haze's sampler plugin: it plays and edits every sampler channel (spec: plugins/lemon-sampler.md §7).
 pub const LEMON_SAMPLER: &str = "Lemon Sampler";
-/// Name of Haze's parametric EQ plugin.
-pub const LEMON_EQ: &str = "Lemon Parametric EQ";
+/// Display names of the retained built-in effects.
+pub const HAZE_EQ: &str = "HazEQ";
+pub const HAZE_COMP: &str = "HazeComp";
+pub const HAZE_CLIP: &str = "HazeClip";
+pub const HAZE_FILTER: &str = "HazeFilter";
+pub const HAZE_VERB: &str = "HazeVerb";
+pub const HAZE_LAY: &str = "HazeLay";
+pub const HAZE_PEAK: &str = "HazePeak";
+pub const HAZE_WAVE: &str = "HazeWave";
 /// Haze's effects compiled in besides the EQ (`builtin_effects`, in this order). They have no file plugin of
 /// their own to be stored as, so a project stores them wrapped, as it stored their plugin files
 /// (`project_plugins::is_wrapped`).
-pub const LINKED_EFFECTS: [&str; 18] = [
-    "Lemon Limiter",
-    "Lemon Reverb",
-    "Lemon Delay",
-    "Lemon Soft Clipper",
-    "Lemon Fast Distortion",
-    "Lemon Balance",
-    "Lemon Stereo Enhancer",
-    "Lemon Transient Processor",
-    "Lemon Chorus",
-    "Lemon Stereo Shaper",
-    "Lemon Filter",
-    TESLA,
-    "Lemon Flanger",
-    "Lemon Phaser",
-    LEMON_PEAK_CONTROLLER,
-    LEMON_FORMULA_CONTROLLER,
-    LEMON_VOCODER,
-    LEMON_DROP,
-];
+pub const LINKED_EFFECTS: [&str; 7] = [HAZE_COMP, HAZE_VERB, HAZE_LAY, HAZE_CLIP, HAZE_FILTER, HAZE_WAVE, HAZE_PEAK];
 /// Haze's effects compiled in that a project stores under the FL plugin they recreate, with that plugin's
 /// state (`new_slot`, `store_builtin_states`), so they are never saved wrapped.
-pub const FILE_MAPPED: [&str; 3] = [LEMON_EQ, PULP_FILTER, PRESS];
-/// Name of Lemon Peak Controller, Haze's peak follower and LFO controller: its outputs drive the project's links
-/// (spec: plugins/lemon-peak-controller.md).
-pub const LEMON_PEAK_CONTROLLER: &str = "Lemon Peak Controller";
-/// Name of Lemon Formula Controller, Haze's formula controller: its output drives the project's links (spec:
-/// plugins/lemon-formula-controller.md).
-pub const LEMON_FORMULA_CONTROLLER: &str = "Lemon Formula Controller";
-/// Name of Lemon Vocoder, Haze's vocoder (spec: plugins/lemon-vocoder.md).
-pub const LEMON_VOCODER: &str = "Lemon Vocoder";
-/// The plugin name a project file stores for Vocodex (file-format identifier, kept for interop): slots with it are
-/// played and edited by Lemon Vocoder (spec: plugins/lemon-vocoder.md §6).
-pub use crate::effect_ports::VOCODEX_FILE_NAME;
-/// Name of Lemon Drop, Haze's audio visualizer (spec: plugins/lemon-drop.md).
-pub const LEMON_DROP: &str = "Lemon Drop";
-/// The plugin name a project file stores for Wave Candy (file-format identifier, kept for interop): slots with it are
-/// shown by Lemon Drop (spec: plugins/lemon-drop.md "Projects").
-pub const WAVE_CANDY_FILE_NAME: &str = "Wave Candy";
-/// Name of Tesla, Haze's audio editor and recorder (spec: plugins/tesla/README.md).
-pub const TESLA: &str = "Tesla";
-/// Name of Pulp Filter, Haze's pattern-controlled multi-filter (spec: plugins/lemon-pulp-filter.md).
-pub const PULP_FILTER: &str = "Pulp Filter";
-/// The plugin name a project file stores for Love Philter (file-format identifier, kept for interop): slots with it
-/// are played and edited by Pulp Filter (spec: plugins/lemon-pulp-filter.md §6).
-pub const LOVE_PHILTER_FILE_NAME: &str = "Fruity Love Philter";
-/// Name of Press, Haze's multiband maximiser (spec: plugins/lemon-press.md).
-pub const PRESS: &str = "Press";
-/// The plugin name a project file stores for Maximus (file-format identifier, kept for interop): slots with it are
-/// played and edited by Press (spec: plugins/lemon-press.md §6).
-pub const MAXIMUS_FILE_NAME: &str = "Maximus";
+pub const FILE_MAPPED: [&str; 1] = [HAZE_EQ];
 /// The plugin name a project file stores for Edison (file-format identifier, kept for interop): slots with it are
-/// played by Tesla (spec: plugins/tesla/README.md "Opening Edison slots").
+/// played by HazeWave (spec: plugins/haze-wave/README.md "Opening Edison slots").
 pub const EDISON_FILE_NAME: &str = "Edison";
 /// The plugin name a project file stores for the parametric EQ (file-format identifier, kept for interop): slots
-/// with it are played by Lemon Parametric EQ (spec: plugins/lemon-parametric-eq-2.md §8).
+/// with it are played by HazEQ.
 pub const EQ_FILE_NAME: &str = "Fruity Parametric EQ 2";
-/// The built-in plugins' earlier names, newest first, with their names now: "Lemon Parametric EQ 2" and "Lemon 3x Osc"
-/// (2026-10-13 to 2026-10-14), and the "Open" names before the line was renamed "Lemon". Plugin files and preset
-/// folders made earlier still carry them (spec: plugins/plugin-formats.md, identity).
-pub const OLD_NAMES: [(&str, &str); 5] = [
-    ("Lemon Parametric EQ 2", LEMON_EQ),
+/// Earlier built-in names and names now, for persisted plugin preferences and preset folders.
+pub const OLD_NAMES: [(&str, &str); 13] = [
+    ("Lemon Parametric EQ 2", HAZE_EQ),
     ("Lemon 3x Osc", crate::osc3::LEMON_TRIO),
     ("Open Sampler", LEMON_SAMPLER),
-    ("Open Parametric EQ 2", LEMON_EQ),
+    ("Open Parametric EQ 2", HAZE_EQ),
     ("Open 3x Osc", crate::osc3::LEMON_TRIO),
+    ("Lemon Parametric EQ", HAZE_EQ),
+    ("Lemon Limiter", HAZE_COMP),
+    ("Lemon Soft Clipper", HAZE_CLIP),
+    ("Lemon Filter", HAZE_FILTER),
+    ("Lemon Reverb", HAZE_VERB),
+    ("Lemon Delay", HAZE_LAY),
+    ("Lemon Peak Controller", HAZE_PEAK),
+    ("Tesla", HAZE_WAVE),
 ];
+
+/// Earlier built-in names and FL Studio identifiers kept as project/plugin lookup aliases.
+pub const PLUGIN_NAME_ALIASES: [(&str, &str); 17] = [
+    ("Lemon Parametric EQ", HAZE_EQ),
+    ("Lemon Parametric EQ 2", HAZE_EQ),
+    (EQ_FILE_NAME, HAZE_EQ),
+    ("Lemon Limiter", HAZE_COMP),
+    ("Fruity Limiter", HAZE_COMP),
+    ("Lemon Soft Clipper", HAZE_CLIP),
+    ("Fruity Soft Clipper", HAZE_CLIP),
+    ("Lemon Filter", HAZE_FILTER),
+    ("Fruity Filter", HAZE_FILTER),
+    ("Lemon Reverb", HAZE_VERB),
+    ("Fruity Reeverb 2", HAZE_VERB),
+    ("Lemon Delay", HAZE_LAY),
+    ("Fruity Delay 3", HAZE_LAY),
+    ("Lemon Peak Controller", HAZE_PEAK),
+    ("Fruity Peak Controller", HAZE_PEAK),
+    ("Tesla", HAZE_WAVE),
+    (EDISON_FILE_NAME, HAZE_WAVE),
+];
+
+/// The current display name for a retained effect, accepting project and FL Studio aliases.
+pub fn canonical_plugin_name(name: &str) -> &str {
+    PLUGIN_NAME_ALIASES
+        .iter()
+        .find_map(|(old, current)| old.eq_ignore_ascii_case(name).then_some(*current))
+        .unwrap_or(name)
+}
+
+/// Whether two plugin names identify the same retained effect.
+pub fn same_plugin_name(a: &str, b: &str) -> bool {
+    canonical_plugin_name(a).eq_ignore_ascii_case(canonical_plugin_name(b))
+}
 
 /// Maps legacy `org.openstudio.*` CLAP ids and `OpenStudio*` VST3 class ids (bare or prefixed with `clap:` / `vst3:`)
 /// to their current `org.lemonstudio.*` / `Haze*` identity, so presets, plugin preferences, saved projects, and
@@ -1363,35 +1320,20 @@ pub fn same_uid(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b) || canonical_uid(a).eq_ignore_ascii_case(&canonical_uid(b))
 }
 
-/// The Lemon effects compiled in (`LINKED_EFFECTS`) that recreate an FL mixer effect, by the plugin name a project file
-/// stores for it (file-format identifiers, kept for interop): an opened project's slot holding one is played and edited
-/// by the Lemon effect, started from the slot's saved state, and saved back as the FL effect with that effect's state
-/// (`App::sync_effects`, `App::store_builtin_states`; spec: plugins/lemon-small-effects.md "Opened projects' slots").
-/// Not Lemon Stereo Shaper: the difference output is the mixer slot's alone (spec: plugins/lemon-stereo-shaper.md §5),
-/// so the engine's own Stereo Shaper keeps playing those slots.
-pub const FL_RECREATIONS: [(&str, &str); 16] = [
-    ("Fruity Limiter", "Lemon Limiter"),
-    ("Fruity Reeverb 2", "Lemon Reverb"),
-    ("Fruity Delay 3", "Lemon Delay"),
-    ("Fruity Soft Clipper", "Lemon Soft Clipper"),
-    ("Fruity Fast Dist", "Lemon Fast Distortion"),
-    ("Fruity Balance", "Lemon Balance"),
-    ("Fruity Stereo Enhancer", "Lemon Stereo Enhancer"),
-    ("Transient Processor", "Lemon Transient Processor"),
-    ("Fruity Chorus", "Lemon Chorus"),
-    ("Fruity Filter", "Lemon Filter"),
-    ("Fruity Flanger", "Lemon Flanger"),
-    ("Fruity Phaser", "Lemon Phaser"),
-    ("Fruity Peak Controller", LEMON_PEAK_CONTROLLER),
-    ("Fruity Formula Controller", LEMON_FORMULA_CONTROLLER),
-    (VOCODEX_FILE_NAME, LEMON_VOCODER),
-    (WAVE_CANDY_FILE_NAME, LEMON_DROP),
+/// The retained effects that recreate an FL mixer effect, by its file-format identifier.
+pub const FL_RECREATIONS: [(&str, &str); 6] = [
+    ("Fruity Limiter", HAZE_COMP),
+    ("Fruity Reeverb 2", HAZE_VERB),
+    ("Fruity Delay 3", HAZE_LAY),
+    ("Fruity Soft Clipper", HAZE_CLIP),
+    ("Fruity Filter", HAZE_FILTER),
+    ("Fruity Peak Controller", HAZE_PEAK),
 ];
 
-/// Lemon Parametric EQ's plugin state for an EQ slot state; `None` when the EQ is not in this build.
+/// HazEQ's plugin state for an EQ slot state; `None` when the EQ is not in this build.
 pub fn eq_state_from_fl(fl: &[u8]) -> Option<Vec<u8>> {
     #[cfg(feature = "stock-parametric-eq-2")]
-    return Some(lemon_parametric_eq_2::params::plugin_state_from_fl(fl));
+    return Some(haze_eq::params::plugin_state_from_fl(fl));
     #[cfg(not(feature = "stock-parametric-eq-2"))]
     {
         let _ = fl;
@@ -1399,131 +1341,65 @@ pub fn eq_state_from_fl(fl: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
-/// Pulp Filter's plugin state for a Love Philter slot state (bytes that are not one: its starting state); `None` when
-/// Pulp Filter is not in this build.
-pub fn pulp_filter_state_from_fl(fl: &[u8]) -> Option<Vec<u8>> {
-    #[cfg(feature = "stock-pulp-filter")]
-    return Some(pulp_filter::plugin_state_from_fl(fl));
-    #[cfg(not(feature = "stock-pulp-filter"))]
-    {
-        let _ = fl;
-        None
-    }
-}
-
-/// Press's plugin state for a Maximus slot state (bytes that are not one: its starting state); `None` when Press is
-/// not in this build.
-pub fn press_state_from_fl(fl: &[u8]) -> Option<Vec<u8>> {
-    #[cfg(feature = "stock-press")]
-    return Some(press::plugin_state_from_fl(fl));
-    #[cfg(not(feature = "stock-press"))]
-    {
-        let _ = fl;
-        None
-    }
-}
-
-/// The Lemon effect of `FL_RECREATIONS` that plays slots stored as `file` (any case: files may spell the id
+/// The Haze effect of `FL_RECREATIONS` that plays slots stored as `file` (any case: files may spell the id
 /// differently).
 pub fn recreation_of(file: &str) -> Option<&'static str> {
     FL_RECREATIONS.iter().find(|(f, _)| f.eq_ignore_ascii_case(file)).map(|&(_, lemon)| lemon)
 }
 
-/// Lemon effect `lemon`'s plugin state for an FL slot state of the effect it recreates (`FL_RECREATIONS`).
-pub fn recreation_state_from_fl(lemon: &str, fl: &[u8]) -> Option<Vec<u8>> {
+/// Haze effect `plugin`'s state for an FL slot state of the effect it recreates (`FL_RECREATIONS`).
+pub fn recreation_state_from_fl(plugin: &str, fl: &[u8]) -> Option<Vec<u8>> {
     use lemon_small_fx::params::plugin_state_from_fl as small;
-    Some(match lemon {
+    Some(match plugin {
         #[cfg(feature = "stock-limiter")]
-        "Lemon Limiter" => lemon_limiter::params::plugin_state_from_fl(fl),
+        HAZE_COMP => haze_comp::params::plugin_state_from_fl(fl),
         #[cfg(feature = "stock-reverb")]
-        "Lemon Reverb" => lemon_reverb::params::plugin_state_from_fl(fl),
+        HAZE_VERB => haze_verb::params::plugin_state_from_fl(fl),
         #[cfg(feature = "stock-delay")]
-        "Lemon Delay" => lemon_delay::params::plugin_state_from_fl(fl),
-        "Lemon Soft Clipper" => small(lemon_small_fx::soft_clipper::SPEC, fl),
-        "Lemon Fast Distortion" => small(lemon_small_fx::fast_distortion::SPEC, fl),
-        "Lemon Balance" => small(lemon_small_fx::balance::SPEC, fl),
-        "Lemon Stereo Enhancer" => small(lemon_small_fx::stereo_enhancer::SPEC, fl),
-        "Lemon Transient Processor" => small(lemon_small_fx::transient_processor::SPEC, fl),
-        "Lemon Chorus" => small(lemon_small_fx::chorus::SPEC, fl),
-        "Lemon Filter" => small(lemon_small_fx::filter::SPEC, fl),
-        "Lemon Flanger" => small(lemon_small_fx::flanger::SPEC, fl),
-        "Lemon Phaser" => small(lemon_small_fx::phaser::SPEC, fl),
-        LEMON_PEAK_CONTROLLER => small(lemon_small_fx::peak_controller::SPEC, fl),
-        LEMON_FORMULA_CONTROLLER => small(lemon_small_fx::formula_controller::SPEC, fl),
-        LEMON_VOCODER => small(lemon_small_fx::vocoder::SPEC, fl),
-        #[cfg(feature = "stock-drop")]
-        LEMON_DROP => lemon_drop::plugin_state_from_fl(fl),
+        HAZE_LAY => haze_lay::params::plugin_state_from_fl(fl),
+        HAZE_CLIP => small(lemon_small_fx::soft_clipper::SPEC, fl),
+        HAZE_FILTER => small(lemon_small_fx::filter::SPEC, fl),
+        HAZE_PEAK => small(lemon_small_fx::peak_controller::SPEC, fl),
         _ => return None,
     })
 }
 
-/// The FL slot state (the project file's form) of Lemon effect `lemon`'s plugin state `blob`; `None` for another
+/// The FL slot state (the project file's form) of Haze effect `plugin`'s state `blob`; `None` for another
 /// plugin or a blob that is not its state.
-pub fn fl_from_recreation_state(lemon: &str, blob: &[u8]) -> Option<Vec<u8>> {
+pub fn fl_from_recreation_state(plugin: &str, blob: &[u8]) -> Option<Vec<u8>> {
     use lemon_small_fx::params::fl_from_plugin_state as small;
-    match lemon {
+    match plugin {
         #[cfg(feature = "stock-limiter")]
-        "Lemon Limiter" => lemon_limiter::params::fl_from_plugin_state(blob),
+        HAZE_COMP => haze_comp::params::fl_from_plugin_state(blob),
         #[cfg(feature = "stock-reverb")]
-        "Lemon Reverb" => lemon_reverb::params::fl_from_plugin_state(blob),
+        HAZE_VERB => haze_verb::params::fl_from_plugin_state(blob),
         #[cfg(feature = "stock-delay")]
-        "Lemon Delay" => lemon_delay::params::fl_from_plugin_state(blob),
-        "Lemon Soft Clipper" => small(lemon_small_fx::soft_clipper::SPEC, blob),
-        "Lemon Fast Distortion" => small(lemon_small_fx::fast_distortion::SPEC, blob),
-        "Lemon Balance" => small(lemon_small_fx::balance::SPEC, blob),
-        "Lemon Stereo Enhancer" => small(lemon_small_fx::stereo_enhancer::SPEC, blob),
-        "Lemon Transient Processor" => small(lemon_small_fx::transient_processor::SPEC, blob),
-        "Lemon Chorus" => small(lemon_small_fx::chorus::SPEC, blob),
-        "Lemon Filter" => small(lemon_small_fx::filter::SPEC, blob),
-        "Lemon Flanger" => small(lemon_small_fx::flanger::SPEC, blob),
-        "Lemon Phaser" => small(lemon_small_fx::phaser::SPEC, blob),
-        LEMON_PEAK_CONTROLLER => small(lemon_small_fx::peak_controller::SPEC, blob),
-        LEMON_FORMULA_CONTROLLER => small(lemon_small_fx::formula_controller::SPEC, blob),
-        LEMON_VOCODER => small(lemon_small_fx::vocoder::SPEC, blob),
-        #[cfg(feature = "stock-drop")]
-        LEMON_DROP => lemon_drop::fl_from_plugin_state(blob),
+        HAZE_LAY => haze_lay::params::fl_from_plugin_state(blob),
+        HAZE_CLIP => small(lemon_small_fx::soft_clipper::SPEC, blob),
+        HAZE_FILTER => small(lemon_small_fx::filter::SPEC, blob),
+        HAZE_PEAK => small(lemon_small_fx::peak_controller::SPEC, blob),
         _ => None,
     }
 }
 
 /// What the mixer shows for a slot's stored plugin name.
 pub fn slot_label(name: &str) -> &str {
-    match name {
-        EQ_FILE_NAME => LEMON_EQ,
-        EDISON_FILE_NAME => TESLA,
-        LOVE_PHILTER_FILE_NAME => PULP_FILTER,
-        MAXIMUS_FILE_NAME => PRESS,
-        _ => recreation_of(name).unwrap_or(name),
-    }
+    let name = canonical_plugin_name(name);
+    recreation_of(name).unwrap_or(name)
 }
 
-/// A new slot for effect `name`: what the project stores (Lemon Parametric EQ as the file's EQ with its default
-/// state, Pulp Filter as the file's Love Philter and Press as the file's Maximus with their starting states, so the file
-/// opens elsewhere; other effects by name).
+/// A new slot for `name`, storing HazEQ as the project file's parametric EQ with its default state.
 pub fn new_slot(name: &str) -> model::SlotPlugin {
+    let name = canonical_plugin_name(name);
     #[cfg(feature = "stock-parametric-eq-2")]
-    if name == LEMON_EQ {
+    if name == HAZE_EQ {
         return model::SlotPlugin {
             id: model::Id::NONE,
             name: EQ_FILE_NAME.into(),
-            state: lemon_parametric_eq_2::params::default_state(),
+            state: haze_eq::params::default_state(),
         };
     }
-    if name == PULP_FILTER {
-        model::SlotPlugin {
-            id: model::Id::NONE,
-            name: LOVE_PHILTER_FILE_NAME.into(),
-            state: engine::effects::love_philter::state::State::new_default().to_bytes(),
-        }
-    } else if name == PRESS {
-        model::SlotPlugin {
-            id: model::Id::NONE,
-            name: MAXIMUS_FILE_NAME.into(),
-            state: engine::effects::maximus::state::State::new_default().to_bytes(),
-        }
-    } else {
-        model::SlotPlugin { id: model::Id::NONE, name: name.into(), state: Vec::new() }
-    }
+    model::SlotPlugin { id: model::Id::NONE, name: name.into(), state: Vec::new() }
 }
 /// File (in the user folder) remembering which native plugins passed the child-process check.
 #[cfg(feature = "fl-native")]
@@ -2040,6 +1916,31 @@ pub fn sample_path_of(blob: &[u8]) -> Option<String> {
 #[cfg(test)]
 mod slot_tests {
     use super::*;
+
+    #[test]
+    fn renamed_effect_names_and_fl_names_resolve_to_haze_names() {
+        for (old, current) in PLUGIN_NAME_ALIASES {
+            assert_eq!(canonical_plugin_name(old), current, "{old}");
+            assert!(same_plugin_name(&old.to_ascii_lowercase(), current), "{old}");
+        }
+        for retired in [
+            "Lemon Chorus",
+            "Lemon Flanger",
+            "Lemon Phaser",
+            "Lemon Vocoder",
+            "Lemon Fast Distortion",
+            "Lemon Transient Processor",
+            "Lemon Balance",
+            "Lemon Stereo Enhancer",
+            "Lemon Stereo Shaper",
+            "Pulp Filter",
+            "Press",
+            "Lemon Drop",
+            "Lemon Formula Controller",
+        ] {
+            assert_eq!(canonical_plugin_name(retired), retired, "{retired} is not a retained plugin alias");
+        }
+    }
 
     /// A state's length prefix is told by its value: one whose low byte is `{` (a 0x7B-byte JSON) still counts, and a
     /// bare JSON state is read whole.

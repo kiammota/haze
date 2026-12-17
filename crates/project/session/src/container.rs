@@ -453,18 +453,13 @@ pub fn stuck_text(n: usize) -> String {
 /// plain slot without a plugin instance (`engine::effects::from_slot`, Fruity Stereo Shaper) are not found here, as
 /// a container's members are plugin instances.
 fn member_of(n: &flp::patcher::Node, effects: &[crate::plugins::Available]) -> Member {
-    use crate::plugins::{
-        recreation_of, recreation_state_from_fl, EDISON_FILE_NAME, EQ_FILE_NAME, LEMON_EQ, LOVE_PHILTER_FILE_NAME,
-        MAXIMUS_FILE_NAME, PRESS, PULP_FILTER, TESLA,
-    };
+    use crate::plugins::{recreation_of, recreation_state_from_fl, EDISON_FILE_NAME, EQ_FILE_NAME, HAZE_EQ, HAZE_WAVE};
     use crate::project_plugins::{find, find_native, native_first, switched_format};
     let (fl, file) = (n.state.as_slice(), n.plugin.as_str());
     let found = |i: usize, state: Vec<u8>| (effects[i].desc.uid(), effects[i].desc.name.clone(), state);
     let lemon = match file {
-        EQ_FILE_NAME => Some(LEMON_EQ),
-        LOVE_PHILTER_FILE_NAME => Some(PULP_FILTER),
-        MAXIMUS_FILE_NAME => Some(PRESS),
-        EDISON_FILE_NAME => Some(TESLA),
+        EQ_FILE_NAME => Some(HAZE_EQ),
+        EDISON_FILE_NAME => Some(HAZE_WAVE),
         _ => recreation_of(file),
     };
     let wrapped = (file == flp::wrapper::WRAPPER).then(|| flp::wrapper::decode(fl)).flatten();
@@ -473,9 +468,7 @@ fn member_of(n: &flp::patcher::Node, effects: &[crate::plugins::Available]) -> M
     } else if let Some((i, lemon)) = lemon.and_then(|l| Some((effects.iter().position(|a| a.desc.name == l)?, l))) {
         let state = match file {
             EQ_FILE_NAME => crate::plugins::eq_state_from_fl(fl),
-            LOVE_PHILTER_FILE_NAME => crate::plugins::pulp_filter_state_from_fl(fl),
-            MAXIMUS_FILE_NAME => crate::plugins::press_state_from_fl(fl),
-            EDISON_FILE_NAME => tesla::plugin_state_from_edison(fl),
+            EDISON_FILE_NAME => haze_wave::plugin_state_from_edison(fl),
             _ => recreation_state_from_fl(lemon, fl),
         };
         // No state: the effect's defaults, as for a slot.

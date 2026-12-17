@@ -1,7 +1,7 @@
-Lemon Studio's plugins, as VST3 and CLAP plugins for other DAWs
-=================================================================
+Haze's plugins, as VST3 and CLAP plugins for other DAWs
+========================================================
 
-Lemon Studio itself has these plugins built in; this download is for other DAWs.
+Haze itself has these plugins built in; this download is for other DAWs.
 Copy the contents of the VST3 folder to your VST3 plugin folder, and the contents of
 the CLAP folder to your CLAP plugin folder, then let your DAW scan for plugins.
 
