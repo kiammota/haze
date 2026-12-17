@@ -77,10 +77,37 @@ impl App {
                 let open = s.playlist.popup.as_ref().is_some_and(|p| p.x == x && p.y == y);
                 s.playlist.popup = if open { None } else { Some(Popup { x, y, items: options_menu(s), sub: None, scroll: [0; 2] }) };
             }
-            Action::BrowserSearch => s.browser_search_focus = true,
+            Action::BrowserSearch => {
+                let x = self.mouse.0;
+                let shift = self.shift;
+                let s = &mut self.state;
+                let now = crate::anim::now();
+                let ch = search_hit_char(s, x);
+                let double = s.browser_search_focus
+                    && s.browser_search_click.is_some_and(|(t, prev)| prev == ch && now.duration_since(t).as_millis() < 400);
+                s.browser_search_click = if double { None } else { Some((now, ch)) };
+                s.browser_search_focus = true;
+                if double && !s.browser_search.is_empty() {
+                    let (lo, hi) = word_bounds(&s.browser_search, ch);
+                    s.browser_search_anchor = (lo != hi).then_some(lo);
+                    s.browser_search_cursor = hi;
+                    self.drag = None;
+                } else {
+                    let anchor = if shift {
+                        s.browser_search_anchor.unwrap_or(s.browser_search_cursor.min(search_char_len(&s.browser_search)))
+                    } else {
+                        ch
+                    };
+                    s.browser_search_cursor = ch;
+                    s.browser_search_anchor = (ch != anchor).then_some(anchor);
+                    self.drag = Some(Drag::BrowserSearchSelect { anchor });
+                }
+                self.invalidate();
+                return true;
+            }
             // The cross that stands in for the magnifier while there is text (spec §5).
             Action::BrowserClear => {
-                s.browser_search.clear();
+                clear_search(s);
                 s.browser_search_focus = false;
                 s.browser_scroll = 0.0;
             }
@@ -314,7 +341,7 @@ impl App {
                     s.browser_tab = view::PROJECT_TAB;
                     s.browser_scroll = 0.0;
                 }
-                s.browser_search.clear();
+                clear_search(s);
                 for other in view::sections().filter(|&l| l != name).filter_map(view::section_key) {
                     s.browser_open.remove(&other);
                 }
@@ -330,9 +357,12 @@ impl App {
                     s.browser_scroll = 0.0;
                 }
             }
-            // §3: exactly as a click in the search field.
+            // §3: focus the search field and select any existing text.
             Jump::Find => {
-                self.browser_act(&Action::BrowserSearch);
+                s.browser_search_focus = true;
+                let len = search_char_len(&s.browser_search);
+                s.browser_search_cursor = len;
+                s.browser_search_anchor = (len > 0).then_some(0);
             }
             // ADD ▸ Browse all installed plugins, the mixer's Plugin database entry, ADD ▸ Browse presets (§2, §5): that
             // node of its tab opened and selected.
@@ -346,7 +376,7 @@ impl App {
                     s.browser_tab = tab;
                     s.browser_scroll = 0.0;
                 }
-                s.browser_search.clear();
+                clear_search(s);
                 if tab == view::PLUGIN_TAB {
                     s.browser_open.insert(format!("{tab}:Plugin library"));
                 }
@@ -361,7 +391,7 @@ impl App {
                     s.browser_tab = view::PROJECT_TAB;
                     s.browser_scroll = 0.0;
                 }
-                s.browser_search.clear();
+                clear_search(s);
                 s.browser_open.insert(view::project_root());
                 s.browser_open.insert(key.clone());
                 let cur = view::Item::Pattern(s.pattern());
@@ -393,7 +423,153 @@ impl App {
         }
         let shift = self.shift;
         let focus = self.state.browser_search_focus;
-        let over = self.over_browser() || focus;
+        // While the search field has keyboard focus, full text-editing keys take priority over browser/global shortcuts.
+        if focus {
+            if let Key::Named(k @ (NamedKey::ArrowUp | NamedKey::ArrowDown)) = key
+                && !ctrl
+                && !alt
+                && !shift
+            {
+                self.browser_arrow(*k);
+                return true;
+            }
+            let find_cmd = match key {
+                Key::Named(NamedKey::F2) if !self.state.browser_search.is_empty() => Some(BCmd::Find(-1)),
+                Key::Named(NamedKey::F3) if !self.state.browser_search.is_empty() => Some(BCmd::Find(1)),
+                _ => None,
+            };
+            if let Some(c) = find_cmd {
+                if let Some(m) = self.browser_cmd(c) {
+                    self.state.message = Some(m);
+                }
+                return true;
+            }
+            let s = &mut self.state;
+            let mut changed = false;
+            let len = search_char_len(&s.browser_search);
+            let mut cursor = s.browser_search_cursor.min(len);
+            let mut anchor = s.browser_search_anchor.map(|a| a.min(len));
+            match key {
+                Key::Named(NamedKey::Escape) => {
+                    clear_search(s);
+                    s.browser_search_focus = false;
+                    s.browser_scroll = 0.0;
+                    self.invalidate();
+                    return true;
+                }
+                Key::Named(NamedKey::Enter) => {
+                    if let Some(m) = find(s, 1) {
+                        s.message = Some(m);
+                    }
+                    self.invalidate();
+                    return true;
+                }
+                Key::Named(NamedKey::ArrowLeft) if !alt => {
+                    let to = if ctrl {
+                        prev_word(&s.browser_search, cursor)
+                    } else if !shift && let Some((lo, _)) = search_selection(&s.browser_search, cursor, anchor) {
+                        lo
+                    } else {
+                        cursor.saturating_sub(1)
+                    };
+                    move_search_cursor(&mut cursor, &mut anchor, to, shift);
+                }
+                Key::Named(NamedKey::ArrowRight) if !alt => {
+                    let to = if ctrl {
+                        next_word(&s.browser_search, cursor)
+                    } else if !shift && let Some((_, hi)) = search_selection(&s.browser_search, cursor, anchor) {
+                        hi
+                    } else {
+                        (cursor + 1).min(len)
+                    };
+                    move_search_cursor(&mut cursor, &mut anchor, to, shift);
+                }
+                Key::Named(NamedKey::Home) if !alt => {
+                    move_search_cursor(&mut cursor, &mut anchor, 0, shift);
+                }
+                Key::Named(NamedKey::End) if !alt => {
+                    move_search_cursor(&mut cursor, &mut anchor, len, shift);
+                }
+                Key::Named(NamedKey::Backspace) if !alt => {
+                    if delete_selection(&mut s.browser_search, &mut cursor, &mut anchor) {
+                        changed = true;
+                    } else if ctrl {
+                        let start = prev_word(&s.browser_search, cursor);
+                        if start < cursor {
+                            let b0 = search_byte_at(&s.browser_search, start);
+                            let b1 = search_byte_at(&s.browser_search, cursor);
+                            s.browser_search.drain(b0..b1);
+                            cursor = start;
+                            changed = true;
+                        }
+                    } else if cursor > 0 {
+                        cursor -= 1;
+                        let b = search_byte_at(&s.browser_search, cursor);
+                        s.browser_search.remove(b);
+                        changed = true;
+                    }
+                }
+                Key::Named(NamedKey::Delete) if !alt => {
+                    if delete_selection(&mut s.browser_search, &mut cursor, &mut anchor) {
+                        changed = true;
+                    } else if ctrl {
+                        let end = next_word(&s.browser_search, cursor);
+                        if end > cursor {
+                            let b0 = search_byte_at(&s.browser_search, cursor);
+                            let b1 = search_byte_at(&s.browser_search, end);
+                            s.browser_search.drain(b0..b1);
+                            changed = true;
+                        }
+                    } else if cursor < len {
+                        let b = search_byte_at(&s.browser_search, cursor);
+                        s.browser_search.remove(b);
+                        changed = true;
+                    }
+                }
+                Key::Named(NamedKey::Space) if !ctrl && !alt => {
+                    insert_search_text(&mut s.browser_search, &mut cursor, &mut anchor, " ");
+                    changed = true;
+                }
+                Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("a") => {
+                    anchor = (len > 0).then_some(0);
+                    cursor = len;
+                }
+                Key::Character(c) if ctrl && !alt && (c.eq_ignore_ascii_case("c") || c.eq_ignore_ascii_case("x")) => {
+                    if let Some((lo, hi)) = search_selection(&s.browser_search, cursor, anchor) {
+                        let b0 = search_byte_at(&s.browser_search, lo);
+                        let b1 = search_byte_at(&s.browser_search, hi);
+                        crate::text_clipboard::set(&s.browser_search[b0..b1]);
+                        if c.eq_ignore_ascii_case("x") {
+                            delete_selection(&mut s.browser_search, &mut cursor, &mut anchor);
+                            changed = true;
+                        }
+                    }
+                }
+                Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("v") => {
+                    if let Some(t) = crate::text_clipboard::get() {
+                        let line = crate::text_clipboard::one_line(&t);
+                        if !line.is_empty() {
+                            insert_search_text(&mut s.browser_search, &mut cursor, &mut anchor, line);
+                            changed = true;
+                        }
+                    }
+                }
+                // Ctrl+Alt is AltGr on Windows: it types characters.
+                Key::Character(c) if (!ctrl || alt) && !c.chars().any(char::is_control) => {
+                    insert_search_text(&mut s.browser_search, &mut cursor, &mut anchor, c);
+                    changed = true;
+                }
+                _ => return false,
+            }
+            s.browser_search_cursor = cursor;
+            s.browser_search_anchor = anchor;
+            if changed {
+                s.browser_scroll = 0.0;
+            }
+            self.invalidate();
+            return true;
+        }
+        let over = self.over_browser();
         if let Key::Named(k @ (NamedKey::ArrowUp | NamedKey::ArrowDown | NamedKey::ArrowLeft | NamedKey::ArrowRight)) = key
             && over
             && !ctrl
@@ -419,38 +595,21 @@ impl App {
             return true;
         }
         // Enter opens the selected project or MIDI file (spec §12).
-        if !focus && over && !ctrl && !alt && matches!(key, Key::Named(NamedKey::Enter)) && self.browser_enter() {
+        if over && !ctrl && !alt && matches!(key, Key::Named(NamedKey::Enter)) && self.browser_enter() {
             return true;
         }
         let s = &mut self.state;
-        if focus {
-            match key {
-                Key::Named(NamedKey::Escape) => {
-                    s.browser_search.clear();
-                    s.browser_search_focus = false;
-                }
-                Key::Named(NamedKey::Enter) => {
-                    if let Some(m) = find(s, 1) {
-                        s.message = Some(m);
-                    }
-                }
-                Key::Named(NamedKey::Backspace) => {
-                    s.browser_search.pop();
-                }
-                Key::Named(NamedKey::Space) => s.browser_search.push(' '),
-                Key::Character(c) if !ctrl && !alt => s.browser_search.push_str(c),
-                _ => return false,
-            }
-            s.browser_scroll = 0.0;
-            self.invalidate();
-            return true;
-        }
         // "Type to filter": letters typed over the browser start a search.
         if let Key::Character(c) = key {
-            if !ctrl && !alt && view::opt(s, view::OPT_TYPE) && self.over_browser() {
+            if (!ctrl || alt) && !c.chars().any(char::is_control) && view::opt(s, view::OPT_TYPE) && self.over_browser() {
                 let s = &mut self.state;
                 s.browser_search_focus = true;
-                s.browser_search.push_str(c);
+                let len = search_char_len(&s.browser_search);
+                let mut cursor = s.browser_search_cursor.min(len);
+                let mut anchor = s.browser_search_anchor.map(|a| a.min(len));
+                insert_search_text(&mut s.browser_search, &mut cursor, &mut anchor, c);
+                s.browser_search_cursor = cursor;
+                s.browser_search_anchor = anchor;
                 s.browser_scroll = 0.0;
                 self.invalidate();
                 return true;
@@ -519,10 +678,41 @@ impl App {
         self.invalidate();
     }
 
-    /// Whether a held key repeats in the browser: Up and Down go on walking the rows (`browser_arrow`).
+    /// Whether a held key repeats in the browser: editing keys repeat while the search box is focused,
+    /// and Up/Down keep walking rows over the browser.
     pub fn browser_repeats(&self, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool {
         use crate::keys::{Key, NamedKey};
-        matches!(key, Key::Named(NamedKey::ArrowUp | NamedKey::ArrowDown)) && !ctrl && !alt && !self.shift && (self.over_browser() || self.state.browser_search_focus)
+        if self.state.browser_search_focus {
+            return match key {
+                Key::Named(
+                    NamedKey::Backspace
+                        | NamedKey::Delete
+                        | NamedKey::ArrowLeft
+                        | NamedKey::ArrowRight
+                        | NamedKey::ArrowUp
+                        | NamedKey::ArrowDown
+                        | NamedKey::Home
+                        | NamedKey::End,
+                ) => !alt,
+                Key::Named(NamedKey::Space) => !ctrl && !alt,
+                Key::Character(c) => (!ctrl || alt) && !c.chars().any(char::is_control),
+                _ => false,
+            };
+        }
+        matches!(key, Key::Named(NamedKey::ArrowUp | NamedKey::ArrowDown)) && !ctrl && !alt && !self.shift && self.over_browser()
+    }
+
+    /// Dragging inside the search box updates the selection from `anchor` to the pointer's character offset.
+    pub fn browser_search_drag(&mut self, anchor: usize, x: f32) {
+        let s = &mut self.state;
+        let len = search_char_len(&s.browser_search);
+        let anchor = anchor.min(len);
+        let ch = search_hit_char(s, x);
+        if ch != s.browser_search_cursor || s.browser_search_anchor != (ch != anchor).then_some(anchor) {
+            s.browser_search_cursor = ch;
+            s.browser_search_anchor = (ch != anchor).then_some(anchor);
+            self.invalidate();
+        }
     }
 
     /// A press on the browser's splitter: drags it; a double click gives the browser its default width (spec §9).
@@ -821,7 +1011,7 @@ impl App {
             save_folders(s);
         }
         s.browser_tab = 0;
-        s.browser_search.clear();
+        clear_search(s);
         let key = view::disk_key(&path);
         s.browser_open.insert(key.clone());
         select(s, &key);
@@ -1355,7 +1545,7 @@ pub fn show_history(s: &mut crate::app::State) {
     if s.browser_tab > 1 {
         s.browser_tab = 1;
     }
-    s.browser_search.clear();
+    clear_search(s);
     let root = format!("{}:Current project", s.browser_tab);
     let folder = format!("{root}/History");
     s.browser_sel = Some(format!("{folder}/{}", s.session.history.at()));
@@ -1428,6 +1618,136 @@ fn send_sample(s: &mut crate::app::State, path: &str, label: &str) -> Option<Str
         return Some(e);
     }
     Some(format!("Sent {label} to the selected channel"))
+}
+
+/// Clears the browser search text along with its caret, selection, and scroll offset.
+pub fn clear_search(s: &mut crate::app::State) {
+    s.browser_search.clear();
+    s.browser_search_cursor = 0;
+    s.browser_search_anchor = None;
+    s.browser_search_scroll.set(0.0);
+}
+
+/// Length of `s` in Unicode scalar values (chars).
+pub fn search_char_len(s: &str) -> usize {
+    s.chars().count()
+}
+
+/// Byte offset of character index `ch` inside `s` (clamped to `s.len()`).
+pub fn search_byte_at(s: &str, ch: usize) -> usize {
+    s.char_indices().nth(ch).map_or(s.len(), |(b, _)| b)
+}
+
+/// Active selection range `(lo, hi)` in char indices, if non-empty.
+pub fn search_selection(s: &str, cursor: usize, anchor: Option<usize>) -> Option<(usize, usize)> {
+    let len = search_char_len(s);
+    let c = cursor.min(len);
+    let a = anchor?.min(len);
+    (a != c).then_some((a.min(c), a.max(c)))
+}
+
+fn is_word_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+fn prev_word(s: &str, cursor: usize) -> usize {
+    let chars: Vec<char> = s.chars().collect();
+    let mut i = cursor.min(chars.len());
+    while i > 0 && !is_word_char(chars[i - 1]) {
+        i -= 1;
+    }
+    while i > 0 && is_word_char(chars[i - 1]) {
+        i -= 1;
+    }
+    i
+}
+
+fn next_word(s: &str, cursor: usize) -> usize {
+    let chars: Vec<char> = s.chars().collect();
+    let mut i = cursor.min(chars.len());
+    while i < chars.len() && is_word_char(chars[i]) {
+        i += 1;
+    }
+    while i < chars.len() && !is_word_char(chars[i]) {
+        i += 1;
+    }
+    i
+}
+
+fn word_bounds(s: &str, ch: usize) -> (usize, usize) {
+    let chars: Vec<char> = s.chars().collect();
+    let len = chars.len();
+    if len == 0 {
+        return (0, 0);
+    }
+    let idx = if ch < len { ch } else { len - 1 };
+    let word = is_word_char(chars[idx]);
+    let mut lo = idx;
+    while lo > 0 && is_word_char(chars[lo - 1]) == word {
+        lo -= 1;
+    }
+    let mut hi = idx + 1;
+    while hi < len && is_word_char(chars[hi]) == word {
+        hi += 1;
+    }
+    (lo, hi)
+}
+
+fn move_search_cursor(cursor: &mut usize, anchor: &mut Option<usize>, to: usize, shift: bool) {
+    if shift {
+        if anchor.is_none() {
+            *anchor = Some(*cursor);
+        }
+        if *anchor == Some(to) {
+            *anchor = None;
+        }
+    } else {
+        *anchor = None;
+    }
+    *cursor = to;
+}
+
+fn delete_selection(s: &mut String, cursor: &mut usize, anchor: &mut Option<usize>) -> bool {
+    let Some((lo, hi)) = search_selection(s, *cursor, *anchor) else {
+        *anchor = None;
+        return false;
+    };
+    let b0 = search_byte_at(s, lo);
+    let b1 = search_byte_at(s, hi);
+    s.drain(b0..b1);
+    *cursor = lo;
+    *anchor = None;
+    true
+}
+
+fn insert_search_text(s: &mut String, cursor: &mut usize, anchor: &mut Option<usize>, text: &str) {
+    delete_selection(s, cursor, anchor);
+    let b = search_byte_at(s, *cursor);
+    s.insert_str(b, text);
+    *cursor += text.chars().count();
+}
+
+/// Closest character boundary inside the painted search box for screen coordinate `x`.
+pub fn search_hit_char(s: &crate::app::State, x: f32) -> usize {
+    let len = search_char_len(&s.browser_search);
+    let Some(r) = s.browser_search_rect.get() else {
+        return len;
+    };
+    let xs = s.browser_search_xs.borrow();
+    if xs.len() != len + 1 {
+        return len;
+    }
+    let rel = x - (r.x + 5.0 - s.browser_search_scroll.get());
+    if rel <= xs[0] {
+        return 0;
+    }
+    for i in 0..len {
+        let mid = (xs[i] + xs[i + 1]) * 0.5;
+        if rel < mid {
+            return i;
+        }
+    }
+    len
 }
 
 #[cfg(test)]
@@ -1798,5 +2118,100 @@ mod tests {
         let favs = vec![Fav { path: "C:\\Kits\\Kick.wav".into(), label: "Kick".into() }, Fav { path: "/x/y.fxp".into(), label: "y".into() }];
         assert_eq!(parse_favs(&favs_text(&favs)), favs);
         assert_eq!(parse_favs("C:\\Kits\\Snare.wav\n\n")[0].label, "Snare.wav");
+    }
+
+    #[test]
+    fn search_editing_navigation_selection_and_unicode() {
+        use crate::keys::{Key, NamedKey};
+        let mut app = App::new(None);
+        app.state.browser_search_focus = true;
+
+        // Typing ASCII, numbers, special chars, spaces, and accented Unicode characters.
+        for ch in ["c", "a", "f", "é", " ", "1", "2", "3", "_", "k", "i", "c", "k"] {
+            assert!(app.browser_key(&Key::Character(ch.into()), false, false));
+        }
+        assert_eq!(app.state.browser_search, "café 123_kick");
+        assert_eq!(app.state.browser_search_cursor, 13);
+
+        // Home, arrow right, insert in the middle.
+        assert!(app.browser_key(&Key::Named(NamedKey::Home), false, false));
+        assert_eq!(app.state.browser_search_cursor, 0);
+        assert!(app.browser_key(&Key::Named(NamedKey::ArrowRight), false, false));
+        assert!(app.browser_key(&Key::Character("X".into()), false, false));
+        assert_eq!(app.state.browser_search, "cXafé 123_kick");
+        assert!(app.browser_key(&Key::Named(NamedKey::Backspace), false, false));
+        assert_eq!(app.state.browser_search, "café 123_kick");
+
+        // End, Ctrl+Left, Ctrl+Right word navigation.
+        assert!(app.browser_key(&Key::Named(NamedKey::End), false, false));
+        assert_eq!(app.state.browser_search_cursor, 13);
+        assert!(app.browser_key(&Key::Named(NamedKey::ArrowLeft), true, false));
+        assert_eq!(app.state.browser_search_cursor, 5);
+        assert!(app.browser_key(&Key::Named(NamedKey::ArrowRight), true, false));
+        assert_eq!(app.state.browser_search_cursor, 13);
+
+        // Ctrl+Backspace deletes previous word, Ctrl+Delete deletes next word.
+        assert!(app.browser_key(&Key::Named(NamedKey::Backspace), true, false));
+        assert_eq!(app.state.browser_search, "café ");
+        assert!(app.browser_key(&Key::Named(NamedKey::Home), false, false));
+        assert!(app.browser_key(&Key::Named(NamedKey::Delete), true, false));
+        assert_eq!(app.state.browser_search, "");
+    }
+
+    #[test]
+    fn search_editing_selection_clipboard_and_focus_priority() {
+        use crate::keys::{Key, NamedKey};
+        let mut app = App::new(None);
+        app.state.browser_search_focus = true;
+        app.state.browser_search = "alpha beta".into();
+        app.state.browser_search_cursor = 10;
+
+        // Shift+Ctrl+Left selects "beta", Ctrl+C copies it, typing replaces it.
+        app.shift = true;
+        assert!(app.browser_key(&Key::Named(NamedKey::ArrowLeft), true, false));
+        app.shift = false;
+        assert_eq!(search_selection(&app.state.browser_search, app.state.browser_search_cursor, app.state.browser_search_anchor), Some((6, 10)));
+        assert!(app.browser_key(&Key::Character("c".into()), true, false));
+        assert_eq!(crate::text_clipboard::get().as_deref(), Some("beta"));
+        assert!(app.browser_key(&Key::Character("g".into()), false, false));
+        assert_eq!(app.state.browser_search, "alpha g");
+
+        // Ctrl+A selects all, Ctrl+X cuts it, Ctrl+V pastes it back.
+        assert!(app.browser_key(&Key::Character("a".into()), true, false));
+        assert_eq!(search_selection(&app.state.browser_search, app.state.browser_search_cursor, app.state.browser_search_anchor), Some((0, 7)));
+        assert!(app.browser_key(&Key::Character("x".into()), true, false));
+        assert_eq!(app.state.browser_search, "");
+        assert_eq!(crate::text_clipboard::get().as_deref(), Some("alpha g"));
+        assert!(app.browser_key(&Key::Character("v".into()), true, false));
+        assert_eq!(app.state.browser_search, "alpha g");
+
+        // Shift+Home / Shift+End selection.
+        app.shift = true;
+        assert!(app.browser_key(&Key::Named(NamedKey::Home), false, false));
+        assert_eq!(search_selection(&app.state.browser_search, app.state.browser_search_cursor, app.state.browser_search_anchor), Some((0, 7)));
+        app.shift = false;
+        assert!(app.browser_key(&Key::Named(NamedKey::Delete), false, false));
+        assert_eq!(app.state.browser_search, "");
+
+        // Unfocused: editing keys are not consumed so global shortcuts resume.
+        app.state.browser_search_focus = false;
+        assert!(!app.browser_key(&Key::Character("a".into()), true, false));
+        assert!(!app.browser_key(&Key::Character("c".into()), true, false));
+        assert!(!app.browser_key(&Key::Named(NamedKey::Backspace), false, false));
+    }
+
+    #[test]
+    fn search_hit_testing_and_word_bounds() {
+        let mut app = App::new(None);
+        app.state.browser_search = "kick_01 snare".into();
+        app.state.browser_search_rect.set(Some(Rect::new(10.0, 20.0, 120.0, 20.0)));
+        app.state.browser_search_scroll.set(0.0);
+        // 13 chars -> 14 offsets, 10px each.
+        *app.state.browser_search_xs.borrow_mut() = (0..=13).map(|i| i as f32 * 10.0).collect();
+        assert_eq!(search_hit_char(&app.state, 15.0), 0);
+        assert_eq!(search_hit_char(&app.state, 36.0), 2);
+        assert_eq!(search_hit_char(&app.state, 200.0), 13);
+        assert_eq!(word_bounds(&app.state.browser_search, 2), (0, 7));
+        assert_eq!(word_bounds(&app.state.browser_search, 9), (8, 13));
     }
 }

@@ -266,7 +266,7 @@ fn browse(app: &mut App, key: usize) -> Option<String> {
     let s = &mut app.state;
     s.show_browser = true;
     s.browser_tab = 0;
-    s.browser_search.clear();
+    crate::browser::clear_search(s);
     let root = crate::views::browser::presets_key();
     let k = format!("{root}/{}", folder_name(&h.plugin));
     s.browser_open.insert(root);

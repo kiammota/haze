@@ -149,7 +149,7 @@ fn browse(app: &mut App) -> Option<String> {
     let s = &mut app.state;
     s.show_browser = true;
     s.browser_tab = 0;
-    s.browser_search.clear();
+    crate::browser::clear_search(s);
     s.browser_dirs.borrow_mut().clear();
     let key = crate::views::browser::channel_presets_key();
     s.browser_open.insert(key.clone());

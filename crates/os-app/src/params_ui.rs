@@ -324,7 +324,7 @@ impl App {
         let node = node_key(s, key)?;
         s.show_browser = true;
         s.browser_tab = PROJECT_TAB;
-        s.browser_search.clear();
+        crate::browser::clear_search(s);
         let section = node.rsplit_once('/').map_or(ROOT.to_string(), |(a, _)| a.to_string());
         for k in [ROOT.to_string(), section, node.clone()] {
             s.browser_open.insert(k);

@@ -992,6 +992,8 @@ pub enum Drag {
     PianoSplit { dy: f32, top: f32, h: f32 },
     /// The browser's splitter: `dx` = grab offset from the browser's right edge (spec: ui/browser.md §9).
     BrowserSplit { dx: f32 },
+    /// Dragging inside the browser search field to select text from `anchor` (char index).
+    BrowserSearchSelect { anchor: usize },
     /// Monitor debug panel slider.
     MonParam(usize),
     /// Cable physics debug panel slider.
@@ -1211,6 +1213,15 @@ pub struct State {
     /// Search text and whether the search box has keyboard focus (spec: ui/browser.md §5).
     pub browser_search: String,
     pub browser_search_focus: bool,
+    /// Caret position and optional selection anchor (in Unicode scalar values) in `browser_search`.
+    pub browser_search_cursor: usize,
+    pub browser_search_anchor: Option<usize>,
+    /// Last painted search box geometry, horizontal scroll, and per-character x-offsets for hit-testing.
+    pub browser_search_rect: std::cell::Cell<Option<os_ui::Rect>>,
+    pub browser_search_scroll: std::cell::Cell<f32>,
+    pub browser_search_xs: std::cell::RefCell<Vec<f32>>,
+    /// Last click time and char offset in the search box for double-click word selection.
+    pub browser_search_click: Option<(std::time::Instant, usize)>,
     /// Options-menu toggles that are on (`views::browser::OPT_*`).
     pub browser_opts: std::collections::HashSet<&'static str>,
     /// Navigation history of selected row keys and the position in it.
@@ -1696,6 +1707,12 @@ impl App {
                 browser_drag: None,
                 browser_search: String::new(),
                 browser_search_focus: false,
+                browser_search_cursor: 0,
+                browser_search_anchor: None,
+                browser_search_rect: Default::default(),
+                browser_search_scroll: std::cell::Cell::new(0.0),
+                browser_search_xs: Default::default(),
+                browser_search_click: None,
                 browser_opts: crate::browser::load_opts(),
                 browser_hist: Vec::new(),
                 browser_hist_pos: 0,
@@ -6542,6 +6559,7 @@ impl App {
                     }
                 }
                 Drag::BrowserSplit { dx } => self.browser_split_drag(x - dx),
+                Drag::BrowserSearchSelect { anchor } => self.browser_search_drag(anchor, x),
                 Drag::SongPosHold { .. } => {}
                 Drag::PrefSlider { label, x: x0, w } => self.pref_slider_drag(label, x0, w),
                 Drag::Ppi { x0, n0 } => self.ppi_set(crate::ppi::dragged(n0, x - x0, self.px_scale)),
@@ -6869,6 +6887,7 @@ impl App {
         // Clicking anywhere but the search field leaves it (spec: ui/browser.md §5).
         if action != Some(Action::BrowserSearch) {
             self.state.browser_search_focus = false;
+            self.state.browser_search_anchor = None;
         }
         // The same for the monitor's Find box (spec: ui/plugin-performance.md §1).
         if action != Some(Action::Perf(crate::perf::PerfAct::Find)) {
