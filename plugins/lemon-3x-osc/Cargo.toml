@@ -22,9 +22,9 @@ nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-featur
 engine.workspace = true
 model.workspace = true
 hostlink.workspace = true
-plugkit = { path = "../../audioplugins/plugkit", default-features = false }
-ui = { path = "../../ui/kit" }
-theme = { path = "../../ui/theme" }
+plugkit = { path = "../../crates/audioplugins/plugkit", default-features = false }
+ui = { path = "../../crates/ui/kit" }
+theme = { path = "../../crates/ui/theme" }
 serde_json = "1"
 
 [target.'cfg(windows)'.dependencies]

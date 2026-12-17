@@ -292,7 +292,7 @@ mod tests {
     /// plugin's saved state with a Maximus state that reads; Default is the starting state.
     #[test]
     fn factory_presets_hold_readable_states() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../project/session/factory-presets/Press");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/project/session/factory-presets/Press");
         let (mut n, mut walk) = (0, vec![root.clone()]);
         while let Some(d) = walk.pop() {
             for e in std::fs::read_dir(&d).unwrap() {

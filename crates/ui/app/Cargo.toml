@@ -76,35 +76,35 @@ clap = { path = "../../audioplugins/clap" }
 host.workspace = true
 paths.workspace = true
 smf.workspace = true
-lemon-sampler = { path = "../../plugins/lemon-sampler", features = ["linked", "editor"] }
-lemon-parametric-eq-2 = { path = "../../plugins/lemon-parametric-eq-2", optional = true, features = ["linked", "editor"] }
-lemon-3x-osc = { path = "../../plugins/lemon-3x-osc", optional = true, features = ["linked", "editor"] }
-citrus = { path = "../../plugins/citrus", optional = true, features = ["linked", "editor"] }
-smith = { path = "../../plugins/smith", optional = true, features = ["linked", "editor"] }
-lemon-drum-sampler = { path = "../../plugins/lemon-drum-sampler", optional = true, features = ["linked", "editor"] }
-lemon-soundfont = { path = "../../plugins/lemon-soundfont", optional = true, features = ["linked", "editor"] }
-lemon-limiter = { path = "../../plugins/lemon-limiter", optional = true, features = ["linked", "editor"] }
-lemon-reverb = { path = "../../plugins/lemon-reverb", optional = true, features = ["linked", "editor"] }
-lemon-delay = { path = "../../plugins/lemon-delay", optional = true, features = ["linked", "editor"] }
-lemon-soft-clipper = { path = "../../plugins/lemon-soft-clipper", optional = true, features = ["linked", "editor"] }
-lemon-fast-distortion = { path = "../../plugins/lemon-fast-distortion", optional = true, features = ["linked", "editor"] }
-lemon-balance = { path = "../../plugins/lemon-balance", optional = true, features = ["linked", "editor"] }
-lemon-stereo-enhancer = { path = "../../plugins/lemon-stereo-enhancer", optional = true, features = ["linked", "editor"] }
-lemon-transient-processor = { path = "../../plugins/lemon-transient-processor", optional = true, features = ["linked", "editor"] }
-lemon-chorus = { path = "../../plugins/lemon-chorus", optional = true, features = ["linked", "editor"] }
-lemon-small-fx = { path = "../../plugins/lemon-small-fx", features = ["editor"] }
-lemon-stereo-shaper = { path = "../../plugins/lemon-stereo-shaper", optional = true, features = ["linked", "editor"] }
-lemon-filter = { path = "../../plugins/lemon-filter", optional = true, features = ["linked", "editor"] }
-tesla = { path = "../../plugins/tesla", features = ["linked", "editor"] }
-pulp-filter = { path = "../../plugins/pulp-filter", optional = true, features = ["linked", "editor"] }
-press = { path = "../../plugins/press", optional = true, features = ["linked", "editor"] }
-lemon-flanger = { path = "../../plugins/lemon-flanger", optional = true, features = ["linked", "editor"] }
-lemon-phaser = { path = "../../plugins/lemon-phaser", optional = true, features = ["linked", "editor"] }
-lemon-peak-controller = { path = "../../plugins/lemon-peak-controller", optional = true, features = ["linked", "editor"] }
-lemon-formula-controller = { path = "../../plugins/lemon-formula-controller", optional = true, features = ["linked", "editor"] }
-lemon-slicer = { path = "../../plugins/lemon-slicer", optional = true, features = ["linked", "editor"] }
-lemon-vocoder = { path = "../../plugins/lemon-vocoder", optional = true, features = ["linked", "editor"] }
-lemon-drop = { path = "../../plugins/lemon-drop", optional = true, features = ["linked", "editor"] }
+lemon-sampler = { path = "../../../plugins/lemon-sampler", features = ["linked", "editor"] }
+lemon-parametric-eq-2 = { path = "../../../plugins/lemon-parametric-eq-2", optional = true, features = ["linked", "editor"] }
+lemon-3x-osc = { path = "../../../plugins/lemon-3x-osc", optional = true, features = ["linked", "editor"] }
+citrus = { path = "../../../plugins/citrus", optional = true, features = ["linked", "editor"] }
+smith = { path = "../../../plugins/smith", optional = true, features = ["linked", "editor"] }
+lemon-drum-sampler = { path = "../../../plugins/lemon-drum-sampler", optional = true, features = ["linked", "editor"] }
+lemon-soundfont = { path = "../../../plugins/lemon-soundfont", optional = true, features = ["linked", "editor"] }
+lemon-limiter = { path = "../../../plugins/lemon-limiter", optional = true, features = ["linked", "editor"] }
+lemon-reverb = { path = "../../../plugins/lemon-reverb", optional = true, features = ["linked", "editor"] }
+lemon-delay = { path = "../../../plugins/lemon-delay", optional = true, features = ["linked", "editor"] }
+lemon-soft-clipper = { path = "../../../plugins/lemon-soft-clipper", optional = true, features = ["linked", "editor"] }
+lemon-fast-distortion = { path = "../../../plugins/lemon-fast-distortion", optional = true, features = ["linked", "editor"] }
+lemon-balance = { path = "../../../plugins/lemon-balance", optional = true, features = ["linked", "editor"] }
+lemon-stereo-enhancer = { path = "../../../plugins/lemon-stereo-enhancer", optional = true, features = ["linked", "editor"] }
+lemon-transient-processor = { path = "../../../plugins/lemon-transient-processor", optional = true, features = ["linked", "editor"] }
+lemon-chorus = { path = "../../../plugins/lemon-chorus", optional = true, features = ["linked", "editor"] }
+lemon-small-fx = { path = "../../../plugins/lemon-small-fx", features = ["editor"] }
+lemon-stereo-shaper = { path = "../../../plugins/lemon-stereo-shaper", optional = true, features = ["linked", "editor"] }
+lemon-filter = { path = "../../../plugins/lemon-filter", optional = true, features = ["linked", "editor"] }
+tesla = { path = "../../../plugins/tesla", features = ["linked", "editor"] }
+pulp-filter = { path = "../../../plugins/pulp-filter", optional = true, features = ["linked", "editor"] }
+press = { path = "../../../plugins/press", optional = true, features = ["linked", "editor"] }
+lemon-flanger = { path = "../../../plugins/lemon-flanger", optional = true, features = ["linked", "editor"] }
+lemon-phaser = { path = "../../../plugins/lemon-phaser", optional = true, features = ["linked", "editor"] }
+lemon-peak-controller = { path = "../../../plugins/lemon-peak-controller", optional = true, features = ["linked", "editor"] }
+lemon-formula-controller = { path = "../../../plugins/lemon-formula-controller", optional = true, features = ["linked", "editor"] }
+lemon-slicer = { path = "../../../plugins/lemon-slicer", optional = true, features = ["linked", "editor"] }
+lemon-vocoder = { path = "../../../plugins/lemon-vocoder", optional = true, features = ["linked", "editor"] }
+lemon-drop = { path = "../../../plugins/lemon-drop", optional = true, features = ["linked", "editor"] }
 crossbeam-queue = "0.3"
 midir = { version = "0.11", optional = true }
 tiny-skia = "0.11"

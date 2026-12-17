@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["project/model", "project/flp", "audio/engine", "audio/dsp", "tools/flp-dump", "tools/os-render", "tools/os-play", "tools/bundle-app", "audioplugins/native", "tools/os-native-probe", "ui/theme", "ui/kit", "ui/app", "project/session", "haze", "plugins/lemon-sampler", "tools/bundle-plugins", "audioplugins/clap", "audioplugins/hostlink", "audioplugins/plugkit", "plugins/lemon-parametric-eq-2", "audioplugins/host", "audioplugins/vst3", "audioplugins/vst2", "plugins/lemon-3x-osc", "plugins/lemon-limiter", "plugins/lemon-reverb", "plugins/lemon-delay", "plugins/lemon-small-fx", "plugins/lemon-soft-clipper", "plugins/lemon-fast-distortion", "plugins/lemon-balance", "plugins/lemon-stereo-enhancer", "plugins/lemon-transient-processor", "plugins/lemon-chorus", "plugins/lemon-stereo-shaper", "plugins/lemon-filter", "plugins/citrus", "plugins/smith", "plugins/tesla", "plugins/pulp-filter", "plugins/press", "shared/paths", "tools/watermark", "project/smf", "tools/notices", "tools/updater", "plugins/lemon-flanger", "plugins/lemon-phaser", "plugins/lemon-peak-controller", "plugins/lemon-formula-controller", "plugins/lemon-slicer", "plugins/lemon-vocoder", "plugins/lemon-drum-sampler", "plugins/lemon-drop", "audioplugins/vst2-bridge", "plugins/lemon-soundfont"]
+members = ["crates/project/model", "crates/project/flp", "crates/audio/engine", "crates/audio/dsp", "tools/flp-dump", "tools/os-render", "tools/os-play", "tools/bundle-app", "crates/audioplugins/native", "tools/os-native-probe", "crates/ui/theme", "crates/ui/kit", "crates/ui/app", "crates/project/session", "crates/haze", "plugins/lemon-sampler", "tools/bundle-plugins", "crates/audioplugins/clap", "crates/audioplugins/hostlink", "crates/audioplugins/plugkit", "plugins/lemon-parametric-eq-2", "crates/audioplugins/host", "crates/audioplugins/vst3", "crates/audioplugins/vst2", "plugins/lemon-3x-osc", "plugins/lemon-limiter", "plugins/lemon-reverb", "plugins/lemon-delay", "plugins/lemon-small-fx", "plugins/lemon-soft-clipper", "plugins/lemon-fast-distortion", "plugins/lemon-balance", "plugins/lemon-stereo-enhancer", "plugins/lemon-transient-processor", "plugins/lemon-chorus", "plugins/lemon-stereo-shaper", "plugins/lemon-filter", "plugins/citrus", "plugins/smith", "plugins/tesla", "plugins/pulp-filter", "plugins/press", "crates/shared/paths", "tools/watermark", "crates/project/smf", "tools/notices", "tools/updater", "plugins/lemon-flanger", "plugins/lemon-phaser", "plugins/lemon-peak-controller", "plugins/lemon-formula-controller", "plugins/lemon-slicer", "plugins/lemon-vocoder", "plugins/lemon-drum-sampler", "plugins/lemon-drop", "crates/audioplugins/vst2-bridge", "plugins/lemon-soundfont"]
 
 [workspace.package]
 version = "0.0.1"
@@ -8,18 +8,18 @@ edition = "2024"
 license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
-model = { path = "project/model" }
-flp = { path = "project/flp" }
-engine = { path = "audio/engine" }
-dsp = { path = "audio/dsp" }
-hostlink = { path = "audioplugins/hostlink" }
-host = { path = "audioplugins/host" }
-vst3 = { path = "audioplugins/vst3" }
-vst2 = { path = "audioplugins/vst2" }
-vst2-bridge = { path = "audioplugins/vst2-bridge" }
-paths = { path = "shared/paths" }
-smf = { path = "project/smf" }
-session = { path = "project/session" }
+model = { path = "crates/project/model" }
+flp = { path = "crates/project/flp" }
+engine = { path = "crates/audio/engine" }
+dsp = { path = "crates/audio/dsp" }
+hostlink = { path = "crates/audioplugins/hostlink" }
+host = { path = "crates/audioplugins/host" }
+vst3 = { path = "crates/audioplugins/vst3" }
+vst2 = { path = "crates/audioplugins/vst2" }
+vst2-bridge = { path = "crates/audioplugins/vst2-bridge" }
+paths = { path = "crates/shared/paths" }
+smf = { path = "crates/project/smf" }
+session = { path = "crates/project/session" }
 thiserror = "2"
 
 [profile.dev]

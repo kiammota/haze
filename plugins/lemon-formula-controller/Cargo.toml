@@ -21,4 +21,4 @@ linked = []
 nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
 engine.workspace = true
 lemon-small-fx = { path = "../lemon-small-fx", default-features = false }
-plugkit = { path = "../../audioplugins/plugkit", default-features = false }
+plugkit = { path = "../../crates/audioplugins/plugkit", default-features = false }

@@ -69,7 +69,7 @@ fn main() {
     std::fs::copy(target.join("release").join(EXE), macos.join(EXE)).expect("copy the program");
     std::fs::write(contents.join("Info.plist"), info_plist(&id)).expect("Info.plist");
     std::fs::write(contents.join("PkgInfo"), "APPL????").expect("PkgInfo");
-    let assets = root.join("ui/app/assets");
+    let assets = root.join("crates/ui/app/assets");
     std::fs::copy(assets.join(format!("{}.car", id.icon)), resources.join("Assets.car")).expect("copy the icon");
     std::fs::copy(assets.join(format!("{}.icns", id.icon)), resources.join(format!("{EXE}.icns"))).expect("copy the icon");
     run(Command::new("codesign").args(["--force", "--sign", "-"]).arg(&app), "codesign");

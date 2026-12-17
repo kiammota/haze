@@ -92,11 +92,11 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphic
 
 # The Windows window tests (`frames/win_tests.rs`) open the stock plugins' editors themselves.
 [target.'cfg(windows)'.dev-dependencies]
-lemon-sampler = { path = "../plugins/lemon-sampler", default-features = false, features = ["linked"] }
-lemon-parametric-eq-2 = { path = "../plugins/lemon-parametric-eq-2", default-features = false, features = ["linked"] }
-lemon-3x-osc = { path = "../plugins/lemon-3x-osc", default-features = false, features = ["linked"] }
-citrus = { path = "../plugins/citrus", default-features = false, features = ["linked"] }
-smith = { path = "../plugins/smith", default-features = false, features = ["linked"] }
+lemon-sampler = { path = "../../plugins/lemon-sampler", default-features = false, features = ["linked"] }
+lemon-parametric-eq-2 = { path = "../../plugins/lemon-parametric-eq-2", default-features = false, features = ["linked"] }
+lemon-3x-osc = { path = "../../plugins/lemon-3x-osc", default-features = false, features = ["linked"] }
+citrus = { path = "../../plugins/citrus", default-features = false, features = ["linked"] }
+smith = { path = "../../plugins/smith", default-features = false, features = ["linked"] }
 vst3.workspace = true
 flp.workspace = true
 

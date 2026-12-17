@@ -23,9 +23,9 @@ engine.workspace = true
 dsp.workspace = true
 model.workspace = true
 hostlink.workspace = true
-plugkit = { path = "../../audioplugins/plugkit", default-features = false }
-ui = { path = "../../ui/kit" }
-theme = { path = "../../ui/theme" }
+plugkit = { path = "../../crates/audioplugins/plugkit", default-features = false }
+ui = { path = "../../crates/ui/kit" }
+theme = { path = "../../crates/ui/theme" }
 paths.workspace = true
 
 [target.'cfg(windows)'.dependencies]

@@ -1420,7 +1420,7 @@ const APP_ID: &str = if version::NIGHTLY { "lemonstudio-nightly" } else { "lemon
 /// (X11 windows show it; Wayland takes the desktop entry's).
 #[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) fn icon_rgba() -> Option<(Vec<u8>, u32, u32)> {
-    let file: &[u8] = if version::NIGHTLY { include_bytes!("../ui/app/assets/lemonstudio-nightly.png") } else { include_bytes!("../ui/app/assets/lemonstudio.png") };
+    let file: &[u8] = if version::NIGHTLY { include_bytes!("../../ui/app/assets/lemonstudio-nightly.png") } else { include_bytes!("../../ui/app/assets/lemonstudio.png") };
     let png = tiny_skia::Pixmap::decode_png(file).ok()?;
     let rgba = png.pixels().iter().flat_map(|p| {
         let c = p.demultiply();
