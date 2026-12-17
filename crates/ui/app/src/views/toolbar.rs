@@ -599,12 +599,17 @@ fn monitor(ui: &mut Ui, c: &Ctx) {
             }
         }
         Mode::Scope => {
+            let cy = a.y(20.0);
+            let inner = Rect::new(x0, a.y(5.0), COLS as f32, 31.0);
+            ui.c.push_clip(inner);
+            let mut pts = Vec::with_capacity(COLS);
             for col in 0..COLS {
                 let (lo, hi) = m.wave[col];
-                let (y0, y1) = (a.y(20.0) - hi * 15.0, a.y(20.0) - lo * 15.0);
-                let (top, bottom) = (y0.min(y1).round(), y0.max(y1).round());
-                ui.c.fill_cell(Rect::new(x0 + col as f32, top, 1.0, (bottom - top).max(1.0)), ink);
+                let mid = (lo + hi) * 0.5;
+                pts.push((x0 + col as f32 + 0.5, cy - mid * 14.0));
             }
+            ui.c.polyline_smooth(&pts, 1.8, ink);
+            ui.c.pop_clip();
         }
     }
     ui.hit(scope, Action::Monitor, "Oscilloscope / spectrum analyzer (click to switch)");

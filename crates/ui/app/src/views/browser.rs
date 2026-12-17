@@ -759,14 +759,30 @@ fn paint_wave(ui: &mut Ui, s: &State, sample: &str, slot: Rect, list: Rect) {
         // One column per pixel: the lowest to the highest value under it, as one band about the middle row.
         let base = if looped { t.h(0xd68863) } else { t.h(0xb8856b) };
         let col = if hov { base.mix(t.s(0x131c21), 0.3) } else { base };
-        let mid = (inner.y + inner.h / 2.0).floor();
-        let amp = (inner.h / 2.0 - 1.0).floor();
-        let n = inner.w as usize;
-        for i in 0..n {
-            let (a, b) = (i * w.peaks.len() / n.max(1), ((i + 1) * w.peaks.len() / n.max(1)).max(i * w.peaks.len() / n.max(1) + 1));
-            let (lo, hi) = w.peaks[a.min(w.peaks.len())..b.min(w.peaks.len())].iter().fold((0.0f32, 0.0f32), |(lo, hi), &(l, h)| (lo.min(l), hi.max(h)));
-            let (y0, y1) = ((mid - hi.clamp(-1.0, 1.0) * amp).round(), (mid - lo.clamp(-1.0, 1.0) * amp).round());
-            ui.c.fill_rect(Rect::new(inner.x + i as f32, y0, 1.0, (y1 - y0).max(1.0)), col);
+        let mid = inner.y + inner.h * 0.5;
+        let amp = (inner.h * 0.5 - 2.0).max(1.0);
+        let n = (inner.w.ceil() as usize).max(1);
+        if !w.peaks.is_empty() {
+            let mut upper = Vec::with_capacity(n);
+            let mut lower = Vec::with_capacity(n);
+            let mut trace = Vec::with_capacity(n);
+            for i in 0..n {
+                let a = (i * w.peaks.len() / n).min(w.peaks.len() - 1);
+                let b = (((i + 1) * w.peaks.len() / n).max(a + 1)).min(w.peaks.len());
+                let (lo, hi) = w.peaks[a..b].iter().fold((1.0f32, -1.0f32), |(lo, hi), &(l, h)| (lo.min(l), hi.max(h)));
+                let x = inner.x + i as f32 + 0.5;
+                let y_hi = mid - hi.clamp(-1.0, 1.0) * amp;
+                let y_lo = mid - lo.clamp(-1.0, 1.0) * amp;
+                upper.push((x, y_hi));
+                lower.push((x, y_lo));
+                trace.push((x, (y_hi + y_lo) * 0.5));
+            }
+            ui.c.push_clip(inner);
+            let mut poly = upper;
+            poly.extend(lower.into_iter().rev());
+            ui.c.fill_polygon(&poly, col.with_alpha(180));
+            ui.c.polyline_smooth(&trace, 1.5, col);
+            ui.c.pop_clip();
         }
         // The loop's ends, red; the cue markers, small orange triangles along the top.
         if let Some((a, b)) = facts.sample_loop {

@@ -21,7 +21,7 @@ use cache::{Fx, Lru};
 pub use theme::Color;
 pub use glyph::{path_data, Glyph};
 pub use text::{font_count, Face, Font};
-use tiny_skia::{FillRule, LineCap, Paint, PathBuilder, Pixmap, PremultipliedColorU8, Stroke, Transform};
+use tiny_skia::{FillRule, LineCap, LineJoin, Paint, PathBuilder, Pixmap, PremultipliedColorU8, Stroke, Transform};
 
 /// An axis-aligned rectangle in logical pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -779,6 +779,13 @@ impl Canvas {
         }
     }
 
+    /// Anti-aliased polyline with round caps and joins (no sharp miter spikes).
+    pub fn polyline_smooth(&mut self, pts: &[(f32, f32)], width: f32, c: Color) {
+        if let Some(path) = poly_path(pts, false) {
+            self.stroke_smooth(&path, width, c);
+        }
+    }
+
     pub fn fill_polygon(&mut self, pts: &[(f32, f32)], c: Color) {
         if let Some(path) = poly_path(pts, true) {
             self.fill(&path, c);
@@ -847,6 +854,22 @@ impl Canvas {
             return;
         }
         let s = Stroke { width, ..Stroke::default() };
+        if let Some(cov) = self.coverage(path, Some(&s)) {
+            self.blend(&cov, c, None);
+        }
+    }
+
+    /// Anti-aliased stroke with round caps and joins (ideal for waveforms and scopes).
+    pub fn stroke_smooth(&mut self, path: &tiny_skia::Path, width: f32, c: Color) {
+        if self.outside(path.bounds(), width + 1.0) {
+            return;
+        }
+        let s = Stroke {
+            width,
+            line_cap: LineCap::Round,
+            line_join: LineJoin::Round,
+            ..Stroke::default()
+        };
         if let Some(cov) = self.coverage(path, Some(&s)) {
             self.blend(&cov, c, None);
         }
