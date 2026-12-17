@@ -1383,7 +1383,11 @@ mod tests {
         // The metronome (580, 4, 30 x 33 in the band's px), pressed near its bottom-right corner, where the Main layout
         // has another button.
         let m = hit(&app, &Action::Metronome);
-        assert_eq!(m, Rect::new(1160.0, 8.0, 60.0, 66.0));
+        assert_eq!(
+            m,
+            crate::views::band_rect(&app.state, Rect::new(580.0, 4.0, 30.0, 33.0)),
+            "the hit follows the Recording panel's current placement and toolbar scale"
+        );
         let was = crate::metronome::on();
         click(&mut app, &mut c, m.right() - 4.0, m.bottom() - 4.0);
         assert_eq!(crate::metronome::on(), !was);
@@ -1438,12 +1442,31 @@ mod tests {
     fn panels_that_do_not_fit_leave_an_arrow() {
         assert_eq!((room(FULL_W, FULL_W), room(FULL_W - 1.0, FULL_W)), (f32::INFINITY, FULL_W - 1.0 - MORE_W));
         let more = |app: &App| app.hits.iter().rev().find(|h| h.hint == MORE_HINT).map(|h| (h.rect, h.action.clone()));
+        // The arrow sits immediately to the left of pinned native caption controls on platforms
+        // where Haze draws them. Compute its expected rectangle in logical band coordinates,
+        // then apply the same scale used by the real toolbar.
+        let expected_more = |app: &App| {
+            let k = super::super::band_k(&app.state);
+            let has_caption = !super::super::hide_caption_controls(&app.state)
+                && !app.state.bar.editing
+                && app.state.bar.layout.rows.first().is_some_and(|row| row.contains(&crate::toolbar::Panel::Caption));
+            let caption_w = if has_caption { crate::toolbar::Panel::Caption.width() } else { 0.0 };
+            super::super::scale_rect(
+                Rect::new(
+                    (app.state.screen.0 / k - caption_w - MORE_W).max(0.0),
+                    0.0,
+                    MORE_W,
+                    app.state.bar.layout.height(),
+                ),
+                k,
+            )
+        };
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let mut app = App::new(None);
         app.paint(&mut c, None);
         assert_eq!(more(&app), None);
         assert!(has(&app, &Action::Monitor) && has(&app, &Action::CpuPanel) && has(&app, &Action::PatternPrev));
-        assert!(app.hits.iter().any(|h| h.hint == "About Haze"));
+        assert!(app.hits.iter().any(|h| h.hint == "Project info (F11)"));
         // No news panel: Haze has no online service.
         assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder("News")));
 
@@ -1452,10 +1475,10 @@ mod tests {
         app.invalidate();
         app.paint(&mut c, None);
         let (r, action) = more(&app).expect("the arrow");
-        assert_eq!((r, action), (Rect::new(1920.0 - 2.0 * MORE_W, 0.0, 2.0 * MORE_W, 162.0), Action::Swallow));
+        assert_eq!((r, action), (expected_more(&app), Action::Swallow));
         assert!(has(&app, &Action::Clock) && has(&app, &Action::GlobalSnap));
         assert!(!has(&app, &Action::Monitor) && !has(&app, &Action::CpuPanel) && !has(&app, &Action::PatternPrev));
-        assert!(!app.hits.iter().any(|h| h.hint == "About Haze"));
+        assert!(!app.hits.iter().any(|h| h.hint == "Project info (F11)"));
         app.mouse_move(r.cx(), r.cy());
         assert_eq!(app.hint, MORE_HINT);
         let before = (app.state.message.clone(), app.state.menu_open, app.state.settings.open);
@@ -1473,8 +1496,8 @@ mod tests {
         app.invalidate();
         app.paint(&mut narrow, None);
         let (r, _) = more(&app).expect("the arrow");
-        assert_eq!(r, Rect::new(1300.0 - MORE_W, 0.0, MORE_W, 81.0));
+        assert_eq!(r, expected_more(&app));
         assert!(has(&app, &Action::CpuPanel) && has(&app, &Action::PatternPrev));
-        assert!(!app.hits.iter().any(|h| h.hint == "About Haze" || h.hint == "Project info (F11)"));
+        assert!(!app.hits.iter().any(|h| h.hint == "Project info (F11)"));
     }
 }

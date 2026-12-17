@@ -127,7 +127,17 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let head_w = HEAD_W;
     paint_header_strip(ui, s, Rect::new(head_x, client.y + 1.0, head_w, 38.0));
     let grid = grid_rect(s, r, client);
-    debug_assert_eq!(grid, cover);
+    // Both rectangles describe the same layout, but their y coordinate can be computed through
+    // different floating-point operation orders (frame_rects before `framed`, client after it).
+    // Keep this as a geometry invariant without requiring bit-identical f32 results.
+    const GEOMETRY_EPSILON: f32 = 1.0e-4;
+    debug_assert!(
+        (grid.x - cover.x).abs() <= GEOMETRY_EPSILON
+            && (grid.y - cover.y).abs() <= GEOMETRY_EPSILON
+            && (grid.w - cover.w).abs() <= GEOMETRY_EPSILON
+            && (grid.h - cover.h).abs() <= GEOMETRY_EPSILON,
+        "playlist grid and cover diverged: grid={grid:?}, cover={cover:?}"
+    );
     let (grid_x, grid_y, grid_w) = (grid.x, grid.y, grid.w);
     let has_markers = !pl::markers(&s.session).is_empty();
     let lane_y = client.y + 42.0;

@@ -12317,7 +12317,14 @@ mod tests {
             let w = c.pixmap.width() as usize;
             let px = c.pixmap.pixels();
             let row = |y: f32, x0: f32, x1: f32| -> Vec<u8> {
-                let (dy, d0, d1) = ((y * scale) as usize, (x0 * scale).round() as usize, (x1 * scale).round() as usize);
+                // These measurements are in the Monitor panel's home coordinates. The Classic preset can place
+                // that panel elsewhere, so follow the same transform used by painting and hit testing.
+                let r = crate::views::band_rect(&app.state, Rect::new(x0, y, x1 - x0, 1.0));
+                let (dy, d0, d1) = (
+                    (r.y * scale) as usize,
+                    (r.x * scale).round() as usize,
+                    (r.right() * scale).round() as usize,
+                );
                 px[dy * w + d0..dy * w + d1].iter().map(|p| p.green()).collect()
             };
             // Analyzer: 84 full-height columns from x 881; peak bars: 75 px from x 969 at y 5 and 16 (body rows).
@@ -12328,11 +12335,12 @@ mod tests {
                 assert!(got.iter().all(|&g| g > 0x80), "{what} at {scale}: gaps in {got:?}");
             }
             // The tip column is shaded on purpose (0.58): stay clear of it above. Rows tile too.
+            let tip_x = (crate::views::band_rect(&app.state, Rect::new(1000.0, 5.0, 1.0, 1.0)).x * scale) as usize;
             let (d0, d1) = ((5.0 * scale).round() as usize, (15.0 * scale).round() as usize);
-            let col: Vec<u8> = (d0..d1).map(|y| px[y * w + (1000.0 * scale) as usize].green()).collect();
+            let col: Vec<u8> = (d0..d1).map(|y| px[y * w + tip_x].green()).collect();
             assert!(col.iter().all(|&g| g > 0x80), "peak L rows at {scale}: {col:?}");
             let (d0, d1) = ((16.0 * scale).round() as usize, (26.0 * scale).round() as usize);
-            let col: Vec<u8> = (d0..d1).map(|y| px[y * w + (1000.0 * scale) as usize].green()).collect();
+            let col: Vec<u8> = (d0..d1).map(|y| px[y * w + tip_x].green()).collect();
             assert!(col.iter().all(|&g| g > 0x80), "peak R rows at {scale}: {col:?}");
         }
     }
@@ -13771,7 +13779,7 @@ mod tests {
         app.state.z = vec![Win::Mixer];
         frame(&mut app, &mut a, None);
         let (r2, r3) = (hit_rect(&app, &Action::Mix(MHit::Strip(2))), hit_rect(&app, &Action::Mix(MHit::Strip(3))));
-        app.mouse_move(r2.cx(), r2.cy());
+        app.mouse_move(r2.x + 5.0, r2.y + 5.0); // Header: the fader control overlays the strip body.
         app.mouse_down();
         assert_eq!(app.state.selected_mixer, 2);
         // Into the next strip's column, above the strips: still follows the column.
@@ -13797,7 +13805,7 @@ mod tests {
         crate::mixer::track_mut(&mut app.state.session, 3).unwrap().name = Some("Moved".into());
         frame(&mut app, &mut a, None);
         let r3 = hit_rect(&app, &Action::Mix(MHit::Strip(3)));
-        app.mouse_move(r3.cx(), r3.cy());
+        app.mouse_move(r3.x + 5.0, r3.y + 5.0); // Use the strip header, not its fader hit box.
         app.wheel(0.0, 1.0, true, false);
         assert_eq!(crate::mixer::name(&app.state.session, 2), "Moved", "up: one place left");
         assert_eq!(app.state.selected_mixer, 2);
@@ -13811,7 +13819,7 @@ mod tests {
         let sweep = |app: &mut App, c: &mut Canvas, from: u16, to: u16| {
             let (r0, r1) = (strip(app, from), strip(app, to));
             (app.ctrl, app.shift) = (true, true);
-            app.mouse_move(r0.cx(), r0.cy());
+            app.mouse_move(r0.x + 5.0, r0.y + 5.0); // Start on the strip action, above its controls.
             app.mouse_down();
             app.mouse_move(r1.cx(), r1.cy());
             app.mouse_up();
@@ -13824,7 +13832,10 @@ mod tests {
             v
         };
         let r1 = strip(&app, 1);
-        click(&mut app, &mut a, r1);
+        app.mouse_move(r1.x + 5.0, r1.y + 5.0);
+        app.mouse_down();
+        app.mouse_up();
+        frame(&mut app, &mut a, None);
         sweep(&mut app, &mut a, 2, 4);
         assert_eq!(selected(&app), [1, 2, 3, 4]);
         sweep(&mut app, &mut a, 7, 6);
@@ -14343,8 +14354,9 @@ mod tests {
         let check = |app: &mut App, a: &mut Canvas, b: &mut Canvas, what: &str| {
             let d = app.take_damage();
             let Some(Some(rects)) = &d else { panic!("{what}: repaints regions, not the frame") };
-            // The hint panel follows the hovered thing; everything else stays inside the playlist.
-            let inside = rects.iter().filter(|r| r.intersect(&HINT_RECT) != **r);
+            // The hint panel follows the hovered thing and may be repositioned by the toolbar preset.
+            let hint = crate::views::band_rect(&app.state, HINT_RECT);
+            let inside = rects.iter().filter(|r| r.intersect(&hint) != **r);
             let bound = inside.fold(Rect::default(), |u, r| if u.is_empty() { *r } else { u.union(r) });
             assert!(bound.intersect(&pl) == bound, "{what}: only the playlist is repainted ({bound:?})");
             frame_damage(app, a, d);
@@ -17044,7 +17056,11 @@ mod tests {
         frame(&mut app, &mut c, None);
         let was = crate::metronome::on();
         let r = hit_rect(&app, &Action::Metronome);
-        assert_eq!((r.x, r.y), (580.0, 4.0));
+        assert_eq!(
+            r,
+            views::band_rect(&app.state, Rect::new(580.0, 4.0, 30.0, 33.0)),
+            "the metronome hit follows the Recording panel's placement"
+        );
         click(&mut app, &mut c, r);
         assert_eq!(crate::metronome::on(), !was);
         let opt = (0..60)
@@ -19598,26 +19614,44 @@ mod tests {
 
     #[test]
     fn browser_selection_shows_left_gutter_arrow_on_single_row() {
-        use crate::views::browser::rows;
+        use crate::views::browser::{disk_key, rows};
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let dir = std::env::temp_dir().join(format!("haze-browser-arrow-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Alpha.txt"), b"alpha").unwrap();
+        std::fs::write(dir.join("Beta.txt"), b"beta").unwrap();
         let mut app = App::new(None);
         app.state.show_browser = true;
+        app.state.browser_folders.push(dir.clone());
+        app.state.browser_open.insert(disk_key(&dir));
         frame(&mut app, &mut c, None);
-        let r0 = app.hits.iter().find(|h| h.action == Action::BrowserRow(0)).unwrap().rect;
-        let r1 = app.hits.iter().find(|h| h.action == Action::BrowserRow(1)).unwrap().rect;
+        let index = |app: &App, name: &str| {
+            rows(&app.state)
+                .iter()
+                .position(|row| row.path.as_deref().and_then(|p| p.file_name()) == Some(std::ffi::OsStr::new(name)))
+                .expect("the leaf row remains in the same place when selected")
+        };
         let px = |c: &Canvas, x: f32, y: f32| {
             c.pixmap.pixel(x as u32, y as u32).map(|p| u32::from_be_bytes([0, p.red(), p.green(), p.blue()]))
         };
-        app.act(Action::BrowserRow(0));
+        let first = index(&app, "Alpha.txt");
+        app.act(Action::BrowserRow(first));
         frame(&mut app, &mut c, None);
-        let arrow_col = px(&c, 6.0, r0.cy());
-        let gutter_bg = px(&c, 6.0, r1.cy());
+        let first_rect = hit_rect(&app, &Action::BrowserRow(first));
+        let second = index(&app, "Beta.txt");
+        let second_rect = hit_rect(&app, &Action::BrowserRow(second));
+        let arrow_col = px(&c, 6.0, first_rect.cy());
+        let gutter_bg = px(&c, 6.0, second_rect.cy());
         assert_ne!(arrow_col, gutter_bg, "selected row shows the left-gutter triangle");
-        assert_eq!(app.state.browser_sel.as_ref(), Some(&rows(&app.state)[0].key));
-        app.act(Action::BrowserRow(1));
+        assert_eq!(app.state.browser_sel.as_ref(), Some(&rows(&app.state)[first].key));
+        app.act(Action::BrowserRow(second));
         frame(&mut app, &mut c, None);
-        assert_eq!(px(&c, 6.0, r0.cy()), gutter_bg, "previous row clears the triangle");
-        assert_eq!(px(&c, 6.0, r1.cy()), arrow_col, "newly selected row shows the triangle");
+        let first_rect = hit_rect(&app, &Action::BrowserRow(first));
+        let second_rect = hit_rect(&app, &Action::BrowserRow(second));
+        assert_eq!(px(&c, 6.0, first_rect.cy()), gutter_bg, "previous row clears the triangle");
+        assert_eq!(px(&c, 6.0, second_rect.cy()), arrow_col, "newly selected row shows the triangle");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A hovered row whose label does not fit scrolls it (spec: ui/browser.md §9): still at first, then moving while the
@@ -20040,7 +20074,10 @@ mod tests {
         let f = hit_rect(&app, &Action::Fader(1));
         app.mouse_move(f.cx(), f.cy());
         app.mouse_down();
-        app.mouse_move(f.cx(), f.cy() - 10.0);
+        let scale = views::mixer::scale(app.state.win_rect(Win::Mixer));
+        // The 0 dB detent holds until FADER_DETENT_EXIT; move one physical pixel past its breakaway.
+        let breakaway = ((views::mixer::FADER_DETENT_EXIT * 440.0 * f64::from(scale)).ceil() + 1.0) as f32;
+        app.mouse_move(f.cx(), f.cy() - breakaway);
         app.mouse_up();
         let v = app.state.session.project.mixer.iter().find(|m| m.index == 1).and_then(|m| m.volume).unwrap();
         assert!(v > 0.8, "fader moved up: {v}");
@@ -24340,6 +24377,7 @@ mod tests {
         assert_eq!(seen.last().unwrap().1, r0.right() + w, "and there: {seen:?}");
         // The left edge half a bar in.
         b.set(vec![start]);
+        b.app.alt = true; // The pointer displacement under test is half a bar, smaller than the visible grid unit.
         b.app.mouse_move(r0.x, y);
         b.app.drag = Some(Drag::Pl(PlDrag::ResizeL { x0: r0.x, orig: vec![(0, start)] }));
         b.app.mouse_move(r0.x + w / 2.0, y);
@@ -24348,6 +24386,7 @@ mod tests {
             (b.left_of(r0.x - 2.0, r0.right() + 2.0, y), b.right_of(r0.x - 2.0, r0.right() + 2.0, y))
         });
         b.app.mouse_up();
+        b.app.alt = false;
         assert!(seen.iter().all(|e| e.1 == r0.right()), "the right edge stays: {seen:?}");
         assert!(seen[0].0 > r0.x && seen[0].0 < r0.x + w / 2.0, "the left edge is on its way: {seen:?}");
         assert_eq!(seen.last().unwrap().0, r0.x + w / 2.0, "and there: {seen:?}");
@@ -26459,14 +26498,29 @@ mod tests {
             frame(app, c, None);
         };
         let px = |c: &Canvas, x: u32, y: u32| c.pixmap.pixel(x, y).unwrap();
-        let column = |c: &Canvas, x: u32| (0..83).map(|y| px(c, x, y)).collect::<Vec<_>>();
+        // Toolbar panel contents are measured in home coordinates, but the active preset can move each panel.
+        // Sample pixels through the same home-to-current transform used by painting and hit testing.
+        // Pass the state explicitly so these helpers do not keep an immutable borrow of `app`
+        // alive across menu actions and repaint operations that need `&mut app`.
+        let band_point = |state: &State, x: f32, y: f32| {
+            let r = views::band_rect(state, Rect::new(x, y, 1.0, 1.0));
+            (r.x.round() as u32, r.y.round() as u32)
+        };
+        let column = |state: &State, c: &Canvas, home_x: f32| {
+            let (x, y) = band_point(state, home_x, 0.0);
+            (0..83).map(|dy| px(c, x, y + dy)).collect::<Vec<_>>()
+        };
+        // The Recording panel can move with the selected toolbar preset; sample the same home-coordinate buttons.
+        let (metro_x, metro_y) = band_point(&app.state, 580.0, 20.0);
+        let (adjacent_x, adjacent_y) = band_point(&app.state, 611.0, 20.0);
         // Separators off: the lines go, row 1 moves down a pixel, row 2 up one.
-        let (r1, r2) = (column(&c, 595), column(&c, 990));
-        let line = px(&c, 379, 20);
+        let (r1, r2) = (column(&app.state, &c, 595.0), column(&app.state, &c, 990.0));
+        let (line_x, line_y) = band_point(&app.state, 379.0, 20.0);
+        let line = px(&c, line_x, line_y);
         pick(&mut app, &mut c, "Separators");
         assert!(!app.state.toolbar.separators);
-        assert_ne!(px(&c, 379, 20), line);
-        let (s1, s2) = (column(&c, 595), column(&c, 990));
+        assert_ne!(px(&c, line_x, line_y), line);
+        let (s1, s2) = (column(&app.state, &c, 595.0), column(&app.state, &c, 990.0));
         // Row 41 (the old line) holds row 2's top pixel: the rows close over it.
         assert_eq!(s1[1..=40], r1[0..=39]);
         assert_eq!(s2[41..80], r2[42..81]);
@@ -26479,14 +26533,14 @@ mod tests {
             "{d:?}"
         );
         frame_damage(&mut app, &mut c, d);
-        assert_eq!((column(&c, 595), column(&c, 990)), (s1, s2));
+        assert_eq!((column(&app.state, &c, 595.0), column(&app.state, &c, 990.0)), (s1, s2));
         pick(&mut app, &mut c, "Separators");
-        assert!(app.state.toolbar.separators && column(&c, 595) == r1);
+        assert!(app.state.toolbar.separators && column(&app.state, &c, 595.0) == r1);
         // Flat buttons: an unlit button is just its icon on the toolbar background.
-        assert_ne!(px(&c, 580, 20), px(&c, 611, 20));
+        assert_ne!(px(&c, metro_x, metro_y), px(&c, adjacent_x, adjacent_y));
         pick(&mut app, &mut c, "Flat buttons");
         assert!(app.state.toolbar.flat);
-        assert_eq!(px(&c, 580, 20), px(&c, 611, 20));
+        assert_eq!(px(&c, metro_x, metro_y), px(&c, adjacent_x, adjacent_y));
         pick(&mut app, &mut c, "Flat buttons");
         // Hint bar: the floating panel at the bottom-left, over the windows; it repaints with the hint panel.
         pick(&mut app, &mut c, "Status bar");

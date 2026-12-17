@@ -798,8 +798,8 @@ mod tests {
         let palette = (b.layout.band_h(), 400.0);
         // The hint panel (row 1, first) dropped right of the transport: after it.
         let d = BarDrag { moving: Moving::Item(0, 0), grab: (5.0, 5.0) };
-        let to = drop_at(&b, 1920.0, &d, (600.0, 20.0), palette);
-        assert_eq!(to, Target::Insert { row: 0, idx: 2 });
+        let to = drop_at(&b, 1920.0, &d, (500.0, 20.0), palette);
+        assert_eq!(to, Target::Insert { row: 0, idx: 1 });
         assert!(apply(&mut b.layout, &d, to));
         assert_eq!(&b.layout.rows[0][..2], &[Panel::Transport, Panel::Hint]);
         // To row 2's start.

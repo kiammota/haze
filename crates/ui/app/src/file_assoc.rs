@@ -102,10 +102,15 @@ pub fn runs(command: &str, program: &str) -> bool {
     command.strip_prefix(&program).is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
 }
 
+/// Whether a ProgID belongs to this application, including the legacy id written by Lemon Studio.
+fn is_our_prog_id(id: &str) -> bool {
+    id.eq_ignore_ascii_case(PROG_ID) || id.eq_ignore_ascii_case("lemonstudio.project")
+}
+
 /// Whether a `UserChoice` names a program other than `program`: then Windows keeps opening `.flp` files with it.
 pub fn blocked(program: &str, seen: &Seen) -> bool {
     seen.user_choice.as_ref().is_some_and(|(id, command)| {
-        !id.eq_ignore_ascii_case(PROG_ID) && !command.as_deref().is_some_and(|c| runs(c, program))
+        !is_our_prog_id(id) && !command.as_deref().is_some_and(|c| runs(c, program))
     })
 }
 
@@ -117,7 +122,7 @@ pub fn ticked(program: &str, seen: &Seen) -> bool {
 
 /// Whether the per-user `.flp` default names Haze's type.
 fn ours(seen: &Seen) -> bool {
-    seen.ext_type.as_deref().is_some_and(|t| t.eq_ignore_ascii_case(PROG_ID))
+    seen.ext_type.as_deref().is_some_and(is_our_prog_id)
 }
 
 /// The writes of a tick for `program` (spec): the type first, then `.flp` pointed at it. `Previous` keeps the `.flp`

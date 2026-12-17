@@ -235,14 +235,31 @@ mod tests {
         let Ok(list) = std::env::var("OS_SLICER_FLP") else { return };
         let mut seen = 0;
         for f in list.split(';').filter(|f| !f.is_empty()) {
-            let Ok(p) = flp::project::load(&flp::FlpFile::parse(&std::fs::read(f).unwrap()).unwrap()) else { eprintln!("{f}: not read"); continue };
+            let Ok(p) = flp::project::load(&flp::FlpFile::parse(&std::fs::read(f).unwrap()).unwrap()) else {
+                eprintln!("{f}: not read");
+                continue;
+            };
             for ch in p.channels.iter().filter(|c| is_slicer(c)) {
                 let fl = ch.plugin_state.clone().unwrap_or_default();
                 let st = State::parse(&fl).unwrap_or_else(|| panic!("{f}: {:?} does not parse", ch.name));
                 assert_eq!(st.to_bytes(), fl, "{f}: {:?}", ch.name);
-                assert_eq!(lemon_slicer::params::fl_from_plugin_state(&plugin_state(&crate::settings_file::SettingsStore::memory(), &fl)), Some(fl.clone()));
+                assert_eq!(
+                    lemon_slicer::params::fl_from_plugin_state(&plugin_state(
+                        &crate::settings_file::SettingsStore::memory(),
+                        &fl
+                    )),
+                    Some(fl.clone())
+                );
                 let sample = crate::plugins::resolve_sample(&crate::settings_file::SettingsStore::memory(), &st.path());
-                eprintln!("{f}: {:?} ({}), {} slices, {:.3} beats at {:.3} BPM, {sample} found: {}", ch.name, ch.plugin.as_deref().unwrap_or(""), st.slices.len(), st.beats(), st.bpm(), std::path::Path::new(&sample).exists());
+                eprintln!(
+                    "{f}: {:?} ({}), {} slices, {:.3} beats at {:.3} BPM, {sample} found: {}",
+                    ch.name,
+                    ch.plugin.as_deref().unwrap_or(""),
+                    st.slices.len(),
+                    st.beats(),
+                    st.bpm(),
+                    std::path::Path::new(&sample).exists()
+                );
                 seen += 1;
             }
         }
