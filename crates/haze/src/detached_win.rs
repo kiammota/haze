@@ -285,7 +285,7 @@ impl Shell {
             WindowEvent::RedrawRequested => self.paint_detached(i),
             _ => {}
         }
-        self.pending |= self.app.has_damage();
+        if self.app.has_damage() { self.gfx.scheduler.mark_pending(true); }
         if self.app.detached_dirty(win) {
             window.request_redraw();
         }
@@ -357,7 +357,7 @@ impl Shell {
                 d.window.request_redraw();
             }
         }
-        self.pending |= self.app.has_damage();
+        if self.app.has_damage() { self.gfx.scheduler.mark_pending(true); }
         true
     }
 
