@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Lemon Drum Sampler: Haze's recreation of FPC as a VST3 / CLAP plugin (nih-plug). Sixteen pads in two
 //! banks, each on its own key, each playing one or more velocity layers of samples; it keeps the original's saved

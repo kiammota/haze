@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The clock the program reads (control-plane step 9: the session's; `crate::anim` re-exports it for the motions).
 //! Tests run one of their own, or none.

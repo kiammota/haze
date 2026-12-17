@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! FILE > Export: the export's choices (kept in settings.txt), and what is done with the rendered mix: the tail, the
 //! sample rate, the channels, dither, and the WAV, FLAC, MP3 and Ogg Vorbis files with their markers. The render

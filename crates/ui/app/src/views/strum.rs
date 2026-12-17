@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The piano roll's Strum dialog ("Piano roll - strumizer"): the Start and End sections, Chop chords, Alternate
 //! direction, Reset and Accept, laid out as FL's (312 × 219).

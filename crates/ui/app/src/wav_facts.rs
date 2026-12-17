@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! What the browser's waveform panel says about a WAV file besides its audio: the sample format's bit depth, the first
 //! `smpl` loop, the `cue` markers and the `acid` beat count (spec: ui/browser.md §7b). Also the file's regions, for the

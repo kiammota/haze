@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Browser behaviour: tabs, tree open/close, selection, scrolling and drag and drop into the project, favorites, the
 //! folder index, and the menu bar's ways in.
@@ -1995,7 +1995,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// The browser's new pages to look at: `OS_SHOT_DIR=dir cargo test -p os-app browser_shots` writes the window with
+    /// The browser's new pages to look at: `OS_SHOT_DIR=dir cargo test -p app browser_shots` writes the window with
     /// the Plugin database opened, the Favorites tab and an indexed search.
     #[test]
     fn browser_shots() {

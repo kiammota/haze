@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The macOS menu bar: Haze's application menu, then FILE ... HELP as native menus. Their entries are not written
 //! here: each menu is filled when it opens from `views::menus::bar_model` (`update` keeps the latest), built from the

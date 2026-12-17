@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The tempo display's right-click menu: in a first column the groups every control's menu has (Automation, Remote
 //! control, Value: Copy value, Paste value, Enter value..., Set...), in a second one Tap tempo (the Tempo tapper),

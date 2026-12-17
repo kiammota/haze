@@ -2,7 +2,7 @@
 // Copyright (C) 2026 thacer13
 // Copyright (C) 2026 Samrat Dutta
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Application state, actions and the per-frame paint/hit-test pass.
 //!
@@ -11719,9 +11719,8 @@ fn load_theme() -> Theme {
     t
 }
 
-/// The settings folder from before the rename to Haze (`OpenStudio`, e.g. `%APPDATA%/OpenStudio`) moves to the
-/// user folder (`paths::user_dir`, e.g. `%APPDATA%/Haze`) once, at start, so dropped browser folders, presets,
-/// the design and the theme carry over (spec: ui/lemon-design.md §12).
+/// The legacy settings folder moves to the current user folder once at startup so browser folders, presets,
+/// the design and the theme carry over.
 pub fn move_old_settings() {
     if cfg!(test) {
         return;
@@ -12004,7 +12003,7 @@ mod tests {
     /// selected sampler channel's sample (spec: plugins/tesla/README.md "Version 1").
     #[test]
     fn a_sent_sample_lands_on_the_playlist_or_the_channel() {
-        let path = std::env::temp_dir().join(format!("openstudio-sent-{}.wav", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-sent-{}.wav", std::process::id()));
         let s =
             haze_wave::sample::Sample::from_channels(44100, vec![vec![0.5; 44100]], haze_wave::sample::Format::Int16);
         std::fs::write(&path, haze_wave::wav::write(&s, haze_wave::wav::Depth::Own)).unwrap();
@@ -12156,7 +12155,7 @@ mod tests {
         // A changed mixer is kept: the save gives the new file a playlist, which the mixer is stored after.
         app.state.session.project.get_mut().mixer[3].name = Some("Drums".into());
         app.state.session.project.get_mut().mixer[3].volume = Some(0.5);
-        let path = std::env::temp_dir().join(format!("openstudio-new-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-new-{}.flp", std::process::id()));
         app.save_to(path.clone());
         assert!(
             app.state.message.as_deref().is_some_and(|m| m.starts_with("Saved") && !m.contains("not stored")),
@@ -16119,7 +16118,7 @@ mod tests {
             app.hits.iter().any(|h| h.action == Action::Placeholder("Fast fade for choke groups")),
             "Advanced unfolded"
         );
-        // The native host toggle shows only with `OPENSTUDIO_NATIVE_SETTINGS` (`SettingsUi::native`); the
+        // The native host toggle shows only with `HAZE_NATIVE_SETTINGS` (`SettingsUi::native`); the
         // real-native-plugins toggle only while the native host is on too (off in tests).
         let shown = |app: &App, k| app.hits.iter().any(|h| h.action == Action::Settings(SAct::Check(k)));
         let r = hit_rect(&app, &Action::Settings(SAct::Tab(PLUGINS)));
@@ -16386,7 +16385,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Look check for the dialogs in both designs: `OS_SHOT_DIR=dir cargo test -p os-app dialog_shots -- --ignored`.
+    /// Look check for the dialogs in both designs: `OS_SHOT_DIR=dir cargo test -p app dialog_shots -- --ignored`.
     #[test]
     #[ignore]
     fn dialog_shots() {
@@ -17733,7 +17732,7 @@ mod tests {
         let mut app = App::new(None);
         app.state.session.plugins = crate::plugins::Plugins::default();
         app.state.session.plugins.available = crate::plugins::builtin();
-        let wav = std::env::temp_dir().join(format!("os-app-audio-clip-channel-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("app-audio-clip-channel-{}.wav", std::process::id()));
         engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.5; 9600]).unwrap();
         let path = wav.to_string_lossy().into_owned();
         crate::playlist::add_audio_clip(&mut app.state, &path, 0, 0).expect("audio clip added");
@@ -17809,7 +17808,7 @@ mod tests {
         a.state.session.plugins.set_rate(48000);
         let n = 60 * 48000;
         let level = |f: usize| 0.1 + 0.8 * f as f32 / n as f32;
-        let wav = std::env::temp_dir().join(format!("os-app-long-clip-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("app-long-clip-{}.wav", std::process::id()));
         let src: Vec<f32> = (0..n).flat_map(|f| [level(f), level(f)]).collect();
         let mut bytes = Vec::new();
         engine::wav::write_f32_stereo(&mut bytes, 48000, &src).unwrap();
@@ -17828,7 +17827,7 @@ mod tests {
         a.plugin_tick();
         a.state.session.transport.set_instruments(a.state.session.plugins.instruments());
         let p = crate::rack::play_project(&a.state);
-        let out = std::env::temp_dir().join(format!("os-app-long-clip-{}-export.wav", std::process::id()));
+        let out = std::env::temp_dir().join(format!("app-long-clip-{}-export.wav", std::process::id()));
         a.state.session.plugins.set_offline(true);
         a.state.session.transport.export(&p, PlayMode::Song, 48000, crate::export::Job::wav(&out));
         let t0 = std::time::Instant::now();
@@ -17870,7 +17869,7 @@ mod tests {
         use serde_json::json;
         use std::time::Duration;
         // 20 seconds of two tones and their overtones at 44100 Hz (the sampler resamples it to 48 kHz).
-        let wav = std::env::temp_dir().join(format!("os-app-keep-on-disk-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("app-keep-on-disk-{}.wav", std::process::id()));
         let src: Vec<f32> = (0..20 * 44100)
             .flat_map(|f| {
                 let t = f as f32 / 44100.0;
@@ -17907,7 +17906,7 @@ mod tests {
             };
             crate::edit::playlist::arr_mut(&mut a.state.session).clips.push(second);
             let p = crate::rack::play_project(&a.state);
-            let out = std::env::temp_dir().join(format!("os-app-keep-on-disk-{}-{keep}.wav", std::process::id()));
+            let out = std::env::temp_dir().join(format!("app-keep-on-disk-{}-{keep}.wav", std::process::id()));
             // As `start_export` does with high quality off.
             a.state.session.plugins.set_offline(false);
             lemon_sampler::stream::export_started();
@@ -17954,7 +17953,7 @@ mod tests {
         a.state.session.plugins = crate::plugins::Plugins::default();
         a.state.session.plugins.available = crate::plugins::builtin();
         a.state.session.plugins.set_rate(48000);
-        let wav = std::env::temp_dir().join(format!("os-app-crossfade-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("app-crossfade-{}.wav", std::process::id()));
         engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.25; 2 * 96000])
             .unwrap();
         crate::playlist::add_audio_clip(&mut a.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
@@ -17972,7 +17971,7 @@ mod tests {
         let tempo = a.state.tempo();
         assert!(model::crossfade::derive(a.state.session.project.get_mut(), tempo), "the overlap makes a crossfade");
         let p = crate::rack::play_project(&a.state);
-        let out = std::env::temp_dir().join(format!("os-app-crossfade-{}-export.wav", std::process::id()));
+        let out = std::env::temp_dir().join(format!("app-crossfade-{}-export.wav", std::process::id()));
         a.state.session.plugins.set_offline(true);
         a.state.session.transport.export(&p, PlayMode::Song, 48000, crate::export::Job::wav(&out));
         let t0 = std::time::Instant::now();
@@ -18270,8 +18269,7 @@ mod tests {
 
     /// The Misc tab's values are saved with the channel and come back on open (spec: audio/channel-misc.md
     /// "Settings", audio/voice-levels.md, audio/swing.md, audio/note-rules.md), tracking, the arpeggiator and the echo
-    /// delay included: the first save adds their events, a later one patches them. (Full portamento is not saved yet:
-    /// OpenStudio-specs REQUESTS.md #5.)
+    /// delay included: the first save adds their events, a later one patches them. Full portamento is not saved yet.
     #[test]
     fn channel_misc_save_and_reopen() {
         use crate::misc_page::M;
@@ -19924,7 +19922,7 @@ mod tests {
         }
     }
 
-    /// Needs an audio device: `cargo test -p os-app -- --ignored app_deleted_notes`.
+    /// Needs an audio device: `cargo test -p app -- --ignored app_deleted_notes`.
     #[test]
     #[ignore]
     fn app_deleted_notes_stop_playing() {
@@ -22748,7 +22746,7 @@ mod tests {
         let (mut app, _, _, _) = ruler_app(&mut c);
         app.state.playlist_bar_w = 200.0;
         app.state.playlist.snap = crate::snap::EditorSnap::Grid(pl::Snap::None);
-        let wav = std::env::temp_dir().join(format!("os-app-stretch-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("app-stretch-{}.wav", std::process::id()));
         engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.5; 96000]).unwrap();
         pl::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
         let ci = pl::clips(&app.state.session).len() - 1;
@@ -22778,7 +22776,7 @@ mod tests {
         // Saved with a new project's audio clip channel.
         app.key(&crate::keys::Key::Character("y".into()), true, false);
         app.state.session.project.get_mut().channels[row].sound.set_stretch_multiplier(2.0);
-        let path = std::env::temp_dir().join(format!("os-app-stretch-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("app-stretch-{}.flp", std::process::id()));
         app.save_to(path.clone());
         let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
         let ch = back.channels.iter().find(|c| c.kind == ChannelKind::AudioClip).expect("the audio clip channel");
@@ -22803,7 +22801,7 @@ mod tests {
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let (mut app, _, _, _) = ruler_app(&mut c);
         app.state.playlist_bar_w = 200.0;
-        let wav = std::env::temp_dir().join(format!("os-app-colorful-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("app-colorful-{}.wav", std::process::id()));
         let sine: Vec<f32> = (0..48000)
             .flat_map(|i| {
                 let v = (2.0 * std::f32::consts::PI * 100.0 * i as f32 / 48000.0).sin() * 0.3;
@@ -22867,7 +22865,7 @@ mod tests {
         app.state.set_tempo(130.0);
         app.state.playlist.reset();
         app.state.session.song_pos = 0;
-        let wav = std::env::temp_dir().join(format!("os-app-fit-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("app-fit-{}.wav", std::process::id()));
         engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &vec![0.25; 2 * 282240])
             .unwrap();
         pl::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
@@ -22954,7 +22952,7 @@ mod tests {
         app.state.set_tempo(140.0);
         app.state.playlist.reset();
         app.state.session.song_pos = 0;
-        let wav = std::env::temp_dir().join(format!("os-app-fit-bar-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("app-fit-bar-{}.wav", std::process::id()));
         engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &vec![0.25; 2 * 176400])
             .unwrap();
         app.state.session.project.get_mut().bar = Some((3, 2));
@@ -23175,7 +23173,7 @@ mod tests {
             (2, added)
         );
         // Saved and read back with "Verse" shown.
-        let path = std::env::temp_dir().join(format!("os-app-arrangements-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("app-arrangements-{}.flp", std::process::id()));
         app.save_to(path.clone());
         let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
         let names: Vec<_> = back.arrangements.iter().map(|a| a.name.clone().unwrap_or_default()).collect();
@@ -23207,7 +23205,7 @@ mod tests {
         let (Ok(mut c), Ok(mut whole)) = (Canvas::new(1920, 1080, 1.0), Canvas::new(1920, 1080, 1.0)) else { return };
         let (mut app, _, _, _) = ruler_app(&mut c);
         app.state.playlist_bar_w = 400.0;
-        let wav = std::env::temp_dir().join(format!("os-app-handle-fades-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("app-handle-fades-{}.wav", std::process::id()));
         engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.5; 96000]).unwrap();
         pl::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
         let ci = pl::clips(&app.state.session).len() - 1;
@@ -23260,7 +23258,7 @@ mod tests {
         let (Ok(mut c), Ok(mut whole)) = (Canvas::new(1920, 1080, 1.0), Canvas::new(1920, 1080, 1.0)) else { return };
         let (mut app, _, _, _) = ruler_app(&mut c);
         app.state.playlist_bar_w = 400.0;
-        let wav = std::env::temp_dir().join(format!("os-app-loading-sweep-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("app-loading-sweep-{}.wav", std::process::id()));
         engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.5; 96000]).unwrap();
         pl::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
         let ci = pl::clips(&app.state.session).len() - 1;
@@ -23315,7 +23313,7 @@ mod tests {
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let (mut app, _, _, _) = ruler_app(&mut c);
         app.state.playlist_bar_w = 400.0;
-        let wav = std::env::temp_dir().join(format!("os-app-clip-fades-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("app-clip-fades-{}.wav", std::process::id()));
         engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.5; 96000]).unwrap();
         pl::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
         let ci = pl::clips(&app.state.session).len() - 1;
@@ -23386,7 +23384,7 @@ mod tests {
         app.state.playlist_bar_w = 400.0;
         app.state.session.project.get_mut().auto_crossfades = Some(true);
         app.state.set_tempo(130.0);
-        let wav = std::env::temp_dir().join(format!("os-app-crossfades-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("app-crossfades-{}.wav", std::process::id()));
         engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.5; 2 * 96000]).unwrap();
         // Two 2 s clips (416 ticks at 130 BPM), the second from tick 192: 224 ticks of overlap.
         let path = wav.to_string_lossy().into_owned();
@@ -23491,7 +23489,7 @@ mod tests {
         assert_eq!(xf(&app), (Some(ms(224, 130.0, 96)), Some(ms(224, 130.0, 96))));
 
         // Saved and opened again: worked out on opening, nothing changes; saved again, the same bytes.
-        let flp = std::env::temp_dir().join(format!("os-app-crossfades-{}.flp", std::process::id()));
+        let flp = std::env::temp_dir().join(format!("app-crossfades-{}.flp", std::process::id()));
         app.save_to(flp.clone());
         let bytes = |p: &Project| {
             p.arrangements.iter().flat_map(|a| a.clips.iter().map(|c| c.raw[36..57].to_vec())).collect::<Vec<_>>()
@@ -23696,7 +23694,7 @@ mod tests {
         use crate::playlist as pl;
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let (mut app, _, _, _) = ruler_app(&mut c);
-        let wav = std::env::temp_dir().join(format!("os-app-unique-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("app-unique-{}.wav", std::process::id()));
         // A ramp: its second half is louder than its first.
         let ramp: Vec<f32> = (0..96000).flat_map(|i| [i as f32 / 96000.0; 2]).collect();
         engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &ramp).unwrap();
@@ -23750,7 +23748,7 @@ mod tests {
     fn audio_clip_double_click_opens_its_sampler() {
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let (mut app, ruler, g, bar) = ruler_app(&mut c);
-        let wav = std::env::temp_dir().join(format!("os-app-clip-dblclick-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("app-clip-dblclick-{}.wav", std::process::id()));
         engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.5; 96000]).unwrap();
         crate::playlist::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 1, 0).expect("audio clip added");
         let row = app.state.session.project.channels.len() - 1;
@@ -24202,7 +24200,7 @@ mod tests {
         assert_eq!(seen.last().unwrap().1, r0.right() + w, "and there: {seen:?}");
         // The left edge half a bar in.
         b.set(vec![start]);
-        b.app.alt = true; // The pointer displacement under test is half a bar, smaller than the visible grid unit.
+        b.app.state.playlist.snap = crate::snap::EditorSnap::Grid(crate::playlist::Snap::Beat);
         b.app.mouse_move(r0.x, y);
         b.app.drag = Some(Drag::Pl(PlDrag::ResizeL { x0: r0.x, orig: vec![(0, start)] }));
         b.app.mouse_move(r0.x + w / 2.0, y);
@@ -24211,7 +24209,6 @@ mod tests {
             (b.left_of(r0.x - 2.0, r0.right() + 2.0, y), b.right_of(r0.x - 2.0, r0.right() + 2.0, y))
         });
         b.app.mouse_up();
-        b.app.alt = false;
         assert!(seen.iter().all(|e| e.1 == r0.right()), "the right edge stays: {seen:?}");
         assert!(seen[0].0 > r0.x && seen[0].0 < r0.x + w / 2.0, "the left edge is on its way: {seen:?}");
         assert_eq!(seen.last().unwrap().0, r0.x + w / 2.0, "and there: {seen:?}");
@@ -24343,7 +24340,7 @@ mod tests {
         use crate::shortcuts::{Form, CLIP_CHANNEL, CLIP_PROPERTIES};
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let (mut app, _, g, _) = ruler_app(&mut c);
-        let wav = std::env::temp_dir().join(format!("os-app-clip-dblclick-sc-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("app-clip-dblclick-sc-{}.wav", std::process::id()));
         engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.5; 96000]).unwrap();
         crate::playlist::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 1, 0).expect("audio clip added");
         let row = app.state.session.project.channels.len() - 1;
@@ -24535,7 +24532,7 @@ mod tests {
         assert_eq!(app.state.session.project.automation(ch).unwrap().points.len(), n + 1);
 
         // Save (new project) and read back.
-        let path = std::env::temp_dir().join(format!("openstudio-pl-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-pl-{}.flp", std::process::id()));
         app.save_to(path.clone());
         let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
         let _ = std::fs::remove_file(&path);
@@ -24922,7 +24919,7 @@ mod tests {
             "the copy takes the lowest free number"
         );
         // The group survives saving.
-        let path = std::env::temp_dir().join(format!("openstudio-pl-groups-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-pl-groups-{}.flp", std::process::id()));
         app.save_to(path.clone());
         let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
         let _ = std::fs::remove_file(&path);
@@ -25090,7 +25087,7 @@ mod tests {
         app.state.playlist.row_h = 60.0;
         app.state.playlist_bar_w = 90.0;
         app.state.playlist_scroll = (180.0, 24.0);
-        let path = std::env::temp_dir().join(format!("openstudio-pl-view-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-pl-view-{}.flp", std::process::id()));
         app.save_to(path.clone());
         let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
         let v = back.playlist_view.expect("view saved");
@@ -25179,7 +25176,7 @@ mod tests {
     }
 
     /// Look check for playlist states (markers, time selection, selected / muted clips, automation points,
-    /// options menu with a submenu): `OS_SHOT_DIR=dir cargo test -p os-app playlist_shots -- --ignored`.
+    /// options menu with a submenu): `OS_SHOT_DIR=dir cargo test -p app playlist_shots -- --ignored`.
     #[test]
     #[ignore]
     fn playlist_shots() {
@@ -25263,7 +25260,7 @@ mod tests {
     }
 
     /// Look check for the piano roll's vertical zoom, time markers, Tools menu and snap menus (spec: ui/piano-roll.md
-    /// §3a, §10a, §11; ui/piano-snap.md): `OS_SHOT_DIR=dir cargo test -p os-app piano_shots -- --ignored`.
+    /// §3a, §10a, §11; ui/piano-snap.md): `OS_SHOT_DIR=dir cargo test -p app piano_shots -- --ignored`.
     #[test]
     #[ignore]
     fn piano_shots() {
@@ -25333,7 +25330,7 @@ mod tests {
         c.pixmap.save_png(dir.join("global_snap_none.png")).unwrap();
     }
 
-    /// Mixer look with routing, a sidechain, slots, meters and the menus: `OS_SHOT_DIR=dir cargo test -p os-app
+    /// Mixer look with routing, a sidechain, slots, meters and the menus: `OS_SHOT_DIR=dir cargo test -p app
     /// mixer_shots -- --ignored` writes mx_states.png, mx_menu.png and mx_slot_menu.png.
     #[test]
     #[ignore]
@@ -26998,7 +26995,7 @@ mod tests {
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
-        let wav = std::env::temp_dir().join(format!("os-app-switch-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("app-switch-{}.wav", std::process::id()));
         engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.5; 9600]).unwrap();
         pl::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
         pl::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 1, 0).expect("audio clip added");
@@ -27123,7 +27120,7 @@ mod tests {
         pl::run(&mut plain, Cmd::Rack(crate::rack::RCmd::StretchClips(true, sm::STRETCH)));
         assert!(!plain.modal_open());
         // Saving keeps the methods.
-        let path = std::env::temp_dir().join(format!("os-app-switch-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("app-switch-{}.flp", std::process::id()));
         app.save_to(path.clone());
         let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
         let clips: Vec<[u32; 4]> =
@@ -27229,7 +27226,7 @@ mod tests {
         assert!(app.unsaved() && app.state.session.dirty);
         assert_eq!(crate::views::playlist::marker_label(&want), "3/8", "shown once in the marker lanes");
         // Saved with the pattern.
-        let path = std::env::temp_dir().join(format!("os-app-timesig-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("app-timesig-{}.flp", std::process::id()));
         app.save_to(path.clone());
         let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
         assert_eq!(back.pattern(1).unwrap().markers, [want.clone(), TimeMarker::new(192, "Mid")]);
@@ -27806,7 +27803,7 @@ mod tests {
     ///   automated the EQ's; once the user edits Kars' copy (the parameter menu's Paste value), it is saved as that copy.
     ///
     /// Loads the plugins in this process, so ignored:
-    /// `OS_VST2_DIR=<dir> cargo test -p os-app --lib vst2_plugins_through_the_app -- --ignored --nocapture`
+    /// `OS_VST2_DIR=<dir> cargo test -p app --lib vst2_plugins_through_the_app -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn vst2_plugins_through_the_app() {

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Copyright (C) 2026 ItsAlphaNeon
 # SPDX-License-Identifier: GPL-3.0-or-later
-# This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+# This file is part of Haze.
 
-# Builds Lemon Studio's Windows installer (docs/installers.md): the .msi (Package.wxs, UI.wxs). Needs WiX 6.0.2 and its
+# Builds Haze's Windows installer (docs/installers.md): the .msi (Package.wxs, UI.wxs). Needs WiX 6.0.2 and its
 # Util extension:
 #
 #   dotnet tool install --global wix --version 6.0.2
@@ -14,8 +14,8 @@
 #
 #   build.sh <program.exe> <version> <stable|nightly> <plugins> <out>
 #
-# <plugins> holds VST3/ and CLAP/ (the release workflow's plugins folder). Writes <out>/LemonStudio.msi (a nightly's:
-# LemonStudioNightly.msi).
+# <plugins> holds VST3/ and CLAP/ (the release workflow's plugins folder). Writes <out>/Haze.msi (a nightly's:
+# HazeNightly.msi).
 set -euo pipefail
 
 if [ $# -ne 5 ]; then
@@ -27,8 +27,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
 
 case "$channel" in
-  stable) base=LemonStudio icon="$root/crates/ui/app/assets/lemonstudio.ico" ;;
-  nightly) base=LemonStudioNightly icon="$root/crates/ui/app/assets/lemonstudio.ico" ;;
+  stable) base=Haze icon="$root/crates/ui/app/assets/haze.ico" ;;
+  nightly) base=HazeNightly icon="$root/crates/ui/app/assets/haze-nightly.ico" ;;
   *) echo "channel must be stable or nightly, not $channel" >&2; exit 2 ;;
 esac
 
@@ -50,7 +50,7 @@ fi
 # folder it doesn't find (a warning only, and an installer with no plugins in it).
 program="$(cd "$(dirname "$program")" && pwd)/$(basename "$program")"
 plugins=$(cd "$plugins" && pwd)
-desktop_icon="$root/crates/ui/app/assets/lemonstudio-desktop.ico"
+desktop_icon="$root/crates/ui/app/assets/haze-desktop.ico"
 for kind in VST3 CLAP; do
   if [ -z "$(ls -A "$plugins/$kind" 2>/dev/null)" ]; then
     echo "no $kind plugins in $plugins/$kind" >&2
@@ -58,7 +58,7 @@ for kind in VST3 CLAP; do
   fi
 done
 
-# One of the CLAP plugins, which the installers look for to tell whether Lemon plugins are installed already.
+# One of the CLAP plugins, which the installers look for to detect Haze plugins already installed.
 probe=$(cd "$plugins/CLAP" && ls -1 | head -n 1)
 
 # WiX is a Windows program: give it Windows paths.
@@ -70,7 +70,7 @@ art="$here/art/$channel"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# The program goes in under its own name, LemonStudio(Nightly).exe; Package.wxs names it.
+# The program goes in under its own name, Haze(Nightly).exe; Package.wxs names it.
 wix build -arch x64 -ext WixToolset.Util.wixext \
   -d Channel="$channel" -d Version="$version" -d MsiVersion="$msiversion" \
   -d ProgramFile="$(win "$program")" -d Plugins="$(win "$plugins")" -d Probe="$probe" -d Art="$(win "$art")" -d Icon="$(win "$icon")" -d DesktopIcon="$(win "$desktop_icon")" \

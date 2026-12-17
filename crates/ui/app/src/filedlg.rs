@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The file dialog's model: the folder shown and its listing, the places column, the name and path fields,
 //! navigation, and what Enter answers. `views::dialog` paints it; `dialog` routes the input to it.

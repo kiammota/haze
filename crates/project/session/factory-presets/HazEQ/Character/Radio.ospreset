@@ -1,6 +1,6 @@
 OSPRESET 1
-plugin=Lemon Parametric EQ	id=clap:org.lemonstudio.lemon-parametric-eq	format=clap	body=params
-# Values: OpenStudio-specs plugins/factory-presets.md.
+plugin=HazEQ	id=clap:org.lemonstudio.lemon-parametric-eq	format=clap	body=params
+# Built-in factory preset values.
 # The original preset selects processing mode HQ+; the mode is not a parameter and is left as it is.
 Band 1 level = 0.008333312
 Band 1 freq = 0.401046753

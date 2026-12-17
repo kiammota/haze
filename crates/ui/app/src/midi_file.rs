@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! MIDI files: FILE ▸ Import ▸ MIDI file..., the piano roll's Import MIDI file... and a .mid dropped on the window read
 //! a Standard MIDI File (`smf`) through the "Import MIDI data" form (`MidiForm`, painted by `views::midi_form`);

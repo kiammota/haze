@@ -1,9 +1,9 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The channel's envelopes, LFOs and filter on a native generator's voices (spec: plugins/fruity-abi.md "Voices", the
-//! channel's envelopes, LFOs and filter, an OpenStudio design): the host steps the five envelopes and LFOs once per
+//! channel's envelopes, LFOs and filter, a Haze design): the host steps the five envelopes and LFOs once per
 //! tick into each voice's final levels; a plugin that renders voice by voice (UseSampler) also has each voice run
 //! through the channel filter on the host's side.
 // spec: plugins/fruity-abi.md, audio/envelopes-and-lfos.md, audio/channel-filter.md
@@ -66,7 +66,7 @@ impl Shaping {
     }
 
     /// A note starts a voice with own levels `init` (the plugin's first note starts the global LFOs' phase; an
-    /// OpenStudio choice: a note the plugin makes no voice for counts too). `filter`: the rate when the host runs the
+    /// Host-specific behavior: a note the plugin makes no voice for counts too). `filter`: the rate when the host runs the
     /// voice through the channel filter. The voice takes its first tick at once.
     pub fn start(&mut self, init: &LevelParams, channel: &ChannelLevels, filter: Option<u32>, nominal: f64) -> Shape {
         self.shared.note();

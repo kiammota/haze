@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The Tempo tapper window: the pad (taps and the tempo), the nudge pair, Sync, Mute, now, Apply tempo and the beat bar.
 // spec: ui/tempo-tapper.md §1, §3-5, §8 (Classic: the measured colours; Lemon: ui/lemon-design.md)

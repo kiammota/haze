@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Lemon SoundFont Player in Haze: compiled in like Lemon Drum Sampler, it plays every SoundFont player
 //! channel of a project (started from the state the file holds, its font opened from the stored path) and every one

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Plugin delay compensation: how late each place in the mixer is, from the delays the plugins report and the tracks'
 //! latency settings; the pads that delay the earlier paths to match; the head of the stream an export (and live

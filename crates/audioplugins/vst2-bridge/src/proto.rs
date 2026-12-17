@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The bridge's messages. Both processes read the same bytes, one built for 32 bits and one for 64, so everything
 //! here has a fixed width and no pointers: what a plugin call carries by pointer travels as bytes after the header.

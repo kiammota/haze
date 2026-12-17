@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The piano roll's Chord Stamp: a chord or scale picked from the toolbar's stamp menu; a click in the grid draws all
 //! its notes from the clicked key, as a selected group. Also the chord name of the selected notes.

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! HTTPS: rustls (with ring), checked against the system's certificate store.
 
@@ -30,7 +30,7 @@ impl Net {
             TlsConfig::builder().provider(TlsProvider::Rustls).root_certs(RootCerts::new_with_certs(&certs)).build();
         let config = ureq::Agent::config_builder()
             .tls_config(tls)
-            .user_agent(format!("lemonstudio-updater/{}", env!("CARGO_PKG_VERSION")))
+            .user_agent(format!("haze-updater/{}", env!("CARGO_PKG_VERSION")))
             .timeout_connect(Some(Duration::from_secs(15)))
             .timeout_recv_response(Some(Duration::from_secs(30)))
             .timeout_per_read(Some(Duration::from_secs(60)))

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! HazeClip: Haze's soft clipper (a recreation of FL's Fruity Soft Clipper) as a plugin. The sound is
 //! `engine::effects::soft_clipper`; the editor has the two knobs on one card and the transfer curve in a well.

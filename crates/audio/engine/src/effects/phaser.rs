@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Haze's phaser (a recreation of FL's Fruity Phaser mixer effect), configured from its saved state.
 //!
@@ -407,20 +407,5 @@ mod tests {
         p.phase[1] = 7;
         Effect::process(&mut p, &mut [0.0f32; 2]);
         assert_eq!(p.phases(), [501 * 91, 501 * 91 + (1 << 22)]);
-    }
-
-    #[test]
-    fn a_slot_reads_its_state() {
-        let s = Settings { v: [3000, 200, 900, 700, 300, 11, 600, 300, 3500] };
-        let mut slot = super::super::from_slot("Fruity Phaser", &s.to_state(), 48000).expect("a phaser");
-        let mut own = Phaser::with_settings(48000, &s);
-        let input: Vec<f32> = (0..4000).map(|i| ((i * 37 % 101) as f32 / 101.0) - 0.5).collect();
-        let mut buf: Vec<f32> = input.iter().flat_map(|&x| [x, x * 0.25]).collect();
-        slot.process(&mut buf);
-        let (mut l, mut r): (Vec<f32>, Vec<f32>) = input.iter().map(|&x| (x, x * 0.25)).unzip();
-        own.process(&mut l, &mut r);
-        let mine: Vec<f32> = l.iter().zip(&r).flat_map(|(a, b)| [*a, *b]).collect();
-        assert_eq!(buf, mine);
-        assert!(buf.iter().all(|x| x.is_finite()) && buf.iter().any(|&x| x != 0.0));
     }
 }

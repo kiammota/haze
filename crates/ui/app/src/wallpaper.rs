@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The workspace picture of a `.flstheme` (`BackPicFilename` while `BackMode` shows a picture, `Palette::wallpaper`):
 //! read from disk when a theme names one and drawn over the workspace colour, behind the windows.

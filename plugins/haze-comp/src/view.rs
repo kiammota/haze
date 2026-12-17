@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! HazeComp editor: painting and hit regions (platform independent), in the Lemon "Pith" plugin look: every
 //! control in the original's place with its hit area, drawn as outlined cards under ruled section headings, a dark

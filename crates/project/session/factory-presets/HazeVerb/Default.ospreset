@@ -1,6 +1,6 @@
 OSPRESET 1
-plugin=Lemon Reverb	id=clap:org.lemonstudio.lemon-reverb	format=clap	body=params
-# Values: OpenStudio-specs plugins/factory-presets.md.
+plugin=HazeVerb	id=clap:org.lemonstudio.lemon-reverb	format=clap	body=params
+# Built-in factory preset values.
 Low cut = 56
 High cut = 35
 Predelay = 0

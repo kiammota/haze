@@ -1,9 +1,9 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
-//! Hosted plugins (any format, through the `os-host` layer): the plugins known (built in, and found by the plugin scan,
+//! Hosted plugins (any format, through the `host` layer): the plugins known (built in, and found by the plugin scan,
 //! `plugin_db` / `plugin_scan`), one instance per plugin channel or mixer slot, their windows, and the instrument /
 //! effect lists the transport plays.
 //!
@@ -480,7 +480,7 @@ pub fn load_file(path: &Path, format: host::Format) -> Result<Arc<dyn Library>, 
 }
 
 /// The installed native plugin files (generators and effects), when the experimental native host is opted into
-/// (`native::enabled()`, Settings > Plugins or `OPENSTUDIO_NATIVE=1`): they are loaded through an unverified
+/// (`native::enabled()`, Settings > Plugins or `HAZE_NATIVE=1`): they are loaded through an unverified
 /// interop path (spec plugins/fruity-abi.md), so they stay off by default. Each is tried in a child process before
 /// its first load here (`Plugins::native_check`).
 pub fn native_files() -> Vec<PathBuf> {
@@ -1911,7 +1911,7 @@ pub fn sample_path_of(blob: &[u8]) -> Option<String> {
 }
 
 /// Opens the bundled Lemon Sampler in a real plugin window, clicks through the strip and captures the window
-/// (`OS_SHOT_DIR=<dir> OS_CLAP=<Lemon Sampler.clap> cargo test -p os-session plugin_window_shots -- --ignored`).
+/// (`OS_SHOT_DIR=<dir> OS_CLAP=<Lemon Sampler.clap> cargo test -p session plugin_window_shots -- --ignored`).
 
 #[cfg(test)]
 mod slot_tests {
@@ -1999,7 +1999,7 @@ mod slot_tests {
     /// A UI call holding a plugin 3 ms every 40 ms beside an audio thread that processes it every 5.33 ms (256 frames at
     /// 48 kHz) and gives up after waiting 2 ms, as the engine does: taken at any moment it makes the plugin late now and
     /// then; taken between two blocks (`lock_between_blocks`), never. Timing on the real clock for 3 s per way:
-    /// `cargo test -p os-session --lib long_ui_calls_between_blocks -- --ignored --nocapture`.
+    /// `cargo test -p session --lib long_ui_calls_between_blocks -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn long_ui_calls_between_blocks_make_no_plugin_late() {

@@ -1,13 +1,13 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Haze project data model: channels, patterns, playlist, mixer, automation.
-//! Pure data, no I/O. Populated by `os-flp` and (later) edited by the UI and engine.
+//! Pure data, no I/O. Populated by `flp` and (later) edited by the UI and engine.
 //!
 //! Units are the project's own: positions and lengths in ticks (see [`Project::ppq`]),
-//! levels as normalized `f64`s. File encodings live in `os-flp`, not here.
+//! levels as normalized `f64`s. File encodings live in `flp`, not here.
 
 pub mod clip_lfo;
 pub mod crossfade;
@@ -15,7 +15,7 @@ pub mod curve;
 
 /// A stable identity for a channel, pattern, mixer track, arrangement, playlist clip or mixer slot's plugin: it stays
 /// with the thing through moves, renumbering and the deletion of others, so commands can name it (the control plane,
-/// `os-app`'s `control`). [`Id::NONE`] until the app assigns one; project files don't store ids, so an opened project
+/// `app`'s `control`). [`Id::NONE`] until the app assigns one; project files don't store ids, so an opened project
 /// gets new ones.
 ///
 /// An id is who a thing is, not what it holds: two things compare equal whatever their ids (`==` on a project, a
@@ -139,7 +139,7 @@ pub struct Project {
     pub controller_links: Vec<ControllerLink>,
     /// Mixer options ▸ Plugin delay compensation ▸ Automatic unticked: the plugins' delays are not compensated, only
     /// the tracks' latency settings are (spec: audio/delay-compensation.md "Automatic"). Not in the FLP (where the
-    /// original keeps it was not found): a `.lemon` file keeps it in its own events (os-app `lemon_state`).
+    /// original keeps it was not found): a `.lemon` file keeps it in its own events (app `lemon_state`).
     pub pdc_off: bool,
 }
 
@@ -1045,10 +1045,10 @@ pub struct ChannelMisc {
     pub gate: f32,
     pub shift: f32,
     pub swing: f32,
-    /// Truncate swing notes: a swung note keeps its end, so it gets shorter (channel event 48; the rule is Lemon
-    /// Studio's design, spec: audio/swing.md "Truncate swing notes").
+    /// Truncate swing notes: a swung note keeps its end, so it gets shorter (channel event 48; the rule is Haze's
+    /// design, spec: audio/swing.md "Truncate swing notes").
     pub truncate_swing: bool,
-    /// Full portamento. Not saved: where the file keeps it is an open question (OpenStudio-specs REQUESTS.md #5).
+    /// Full portamento. Not saved: its location in the project format is not yet known.
     pub full_porta: bool,
     /// Tracking by volume (0) and by key (1) (spec: audio/channel-misc.md "Tracking").
     pub tracking: [Tracking; 2],
@@ -2346,7 +2346,7 @@ pub struct PlaylistTrack {
     pub perf: PerfSettings,
     /// The source this track is locked to: Draw and Paint place it here whatever the picker's current source is
     /// (TOOLS ▸ Lock all tracks to their clips). Haze's design: no FLP field stores it, a `.lemon`
-    /// file's own events do (os-app `lemon_state`; spec: ui/playlist.md "Locking tracks to their clips").
+    /// file's own events do (app `lemon_state`; spec: ui/playlist.md "Locking tracks to their clips").
     pub clip_lock: Option<ClipSource>,
     /// The track's link to a mixer track or a channel: the original's audio and instrument tracks (event 238 bytes 49 to
     /// 60; spec: flp/events/playlist.md, ui/playlist.md §6c).

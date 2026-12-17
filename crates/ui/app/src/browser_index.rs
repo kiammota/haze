@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The browser's index of its disk folders (spec: ui/browser.md §11): every entry below the dropped folders and the
 //! project's data folder, read on a worker thread, so that a search finds files in folders nobody opened.

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! What an automation clip hands on: the curve's level put into the clip's range (its channel's two level knobs) and
 //! moved by the clip's LFO, in the precision the host uses (every step a single unless the page says otherwise).

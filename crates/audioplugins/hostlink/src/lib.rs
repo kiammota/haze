@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Host link: the private conversation between an "Open" plugin (Lemon Sampler, ...) and Haze's plugin window.
 //!
@@ -19,7 +19,7 @@
 //! compiled into Haze share this crate with the app; a copy loaded from a bundle has its own registry and is never
 //! hosted, as in another DAW.
 //!
-//! On the audio side, [`levels`] hands a Lemon instrument the channel's volume and pan. Both sides read a plugin's
+//! On the audio side, [`levels`] hands a built-in instrument the channel's volume and pan. Both sides read a plugin's
 //! saved state with [`state`].
 //!
 //! Spec: `plugins/host-link.md`. This is a Haze design, not FL's protocol.

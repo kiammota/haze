@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The inverse real FFT that turns a voice's harmonics into one period of its wave, run in passes so a table's work
 //! can spread over the blocks before it is needed.

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Lemon Drum Sampler in Haze: compiled in like Citrus, it plays every FPC channel of a project (started from
 //! the state the file holds, its layers' samples opened from the stored paths) and every one added from the picker;
@@ -165,7 +165,7 @@ mod tests {
         let mut f = b"RIFF".to_vec();
         f.extend((body.len() as u32).to_le_bytes());
         f.extend(body);
-        let p = std::env::temp_dir().join(format!("openstudio-drums-{}-{name}.wav", std::process::id()));
+        let p = std::env::temp_dir().join(format!("haze-drums-{}-{name}.wav", std::process::id()));
         std::fs::write(&p, f).unwrap();
         p
     }

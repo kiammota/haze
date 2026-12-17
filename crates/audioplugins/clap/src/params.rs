@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Automation of CLAP parameters: values from the engine (`Instrument::param` / `HostedEffect::param_fx`, by parameter
 //! index and normalized value) become `CLAP_EVENT_PARAM_VALUE` events at their frame offsets inside `process`, merged in

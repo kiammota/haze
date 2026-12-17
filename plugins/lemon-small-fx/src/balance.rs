@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Lemon Balance: Haze's balance (a recreation of FL's Fruity Balance) as a plugin. The sound is
 //! `engine::effects::balance`; the editor has the two knobs on one card and the two outputs' levels in a well.

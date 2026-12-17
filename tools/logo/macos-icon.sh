@@ -1,17 +1,17 @@
 #!/bin/sh
 # Copyright (C) 2026 ItsAlphaNeon
 # SPDX-License-Identifier: GPL-3.0-or-later
-# This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+# This file is part of Haze.
 
-# Generate the macOS app icon from the Icon Composer document crates/os-app/assets/logo/macOS.icon, or for nightly
+# Generate the macOS app icon from the Icon Composer document crates/ui/app/assets/logo/macOS.icon, or for nightly
 # builds from macOS-nightly.icon:
 #
 #     tools/logo/macos-icon.sh [nightly]  (on macOS, with Xcode and Icon Composer in /Applications; run from anywhere)
 #
-# Writes, for `cargo run -p bundle-app` to put in the app (nightly: lemonstudio-nightly.car and .icns):
-#   crates/os-app/assets/lemonstudio.car   the compiled asset catalog (Assets.car in the bundle): the icon as macOS 26
+# Writes, for `cargo run -p bundle-app` to put in the app (nightly: haze-nightly.car and .icns):
+#   crates/ui/app/assets/haze.car   the compiled asset catalog (Assets.car in the bundle): the icon as macOS 26
 #                                          and later draw it, light, dark, tinted and clear (Xcode's actool)
-#   crates/os-app/assets/lemonstudio.icns  every size an .icns holds, the Default rendition, 8 bits per channel in
+#   crates/ui/app/assets/haze.icns  every size an .icns holds, the Default rendition, 8 bits per channel in
 #                                          Display P3 (Icon Composer's ictool): the icon on older macOS
 # Both are committed so a build needs neither tool. actool makes an .icns of its own too, but with only two sizes.
 set -eu
@@ -20,27 +20,27 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 ictool="${ICTOOL:-/Applications/Icon Composer.app/Contents/Executables/ictool}"
 # Xcode's tools, whatever `xcode-select` points at (the Command Line Tools have no actool).
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-assets="$root/crates/os-app/assets"
+assets="$root/crates/ui/app/assets"
 if [ "${1:-}" = nightly ]; then
     src="$assets/logo/macOS-nightly.icon"
-    out="lemonstudio-nightly"
+    out="haze-nightly"
 else
     src="$assets/logo/macOS.icon"
-    out="lemonstudio"
+    out="haze"
 fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# The asset catalog. The icon's name in it is its document's: compiled as lemonstudio.icon, it is `lemonstudio`
+# The asset catalog. The icon's name in it is its document's: compiled as haze.icon, it is `haze`
 # (`CFBundleIconName` in the bundle's Info.plist), a nightly's too.
-cp -R "$src" "$work/lemonstudio.icon"
+cp -R "$src" "$work/haze.icon"
 mkdir "$work/car"
-xcrun actool "$work/lemonstudio.icon" --compile "$work/car" --platform macosx --minimum-deployment-target 11.0 \
-    --app-icon lemonstudio --output-partial-info-plist "$work/car/partial.plist" --errors --warnings > /dev/null
+xcrun actool "$work/haze.icon" --compile "$work/car" --platform macosx --minimum-deployment-target 11.0 \
+    --app-icon haze --output-partial-info-plist "$work/car/partial.plist" --errors --warnings > /dev/null
 cp "$work/car/Assets.car" "$assets/$out.car"
 
 # The .icns: icon_<points>x<points>[@2x].png, the image at that size and scale.
-set_dir="$work/lemonstudio.iconset"
+set_dir="$work/haze.iconset"
 mkdir "$set_dir"
 for pt in 16 32 128 256 512; do
     for scale in 1 2; do

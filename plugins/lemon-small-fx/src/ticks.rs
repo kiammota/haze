@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! What the controller plugins (HazePeak, Lemon Formula Controller) share: the song's ticks as Lemon
 //! Studio's engine cuts them, followed block by block, and their outputs sent as MIDI (output k on channel k, a pitch
@@ -141,7 +141,7 @@ mod tests {
         assert_eq!(ends(&mut t, 200), vec![end10 as usize]);
     }
 
-    /// The codes Haze's host reads back (os-clap's 21-bit value): the bend's 14 bits, then 7 finer ones.
+    /// The codes Haze's host reads back (clap's 21-bit value): the bend's 14 bits, then 7 finer ones.
     #[test]
     fn output_codes() {
         assert_eq!(code(0.0), (0, 0));

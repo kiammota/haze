@@ -1,14 +1,14 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Renders a project file without a window, the way FILE > Export audio does: the project opens as in the app
 //! (Lemon Sampler on sampler channels, the built-in effects and the plugins of the last plugin scan), the hosted
 //! plugins run offline at the render rate, and the song is written as a 32-bit float WAV. It also prints what plays
 //! each channel and mixer slot. No audio device is opened.
 //!
-//! `lemonstudio --render <project.flp> <out.wav> [--rate HZ] [--seconds S] [--from TICK] [--builtin-only]`
+//! `haze --render <project.flp> <out.wav> [--rate HZ] [--seconds S] [--from TICK] [--builtin-only]`
 //!
 //! - `--rate` (44100): the render rate; every plugin starts at it.
 //! - `--seconds`: stop after this many seconds of song.
@@ -16,8 +16,8 @@
 //! - `--builtin-only`: host only Haze's own plugins, not the installed ones the last scan found (a render
 //!   that is the same on every machine).
 //!
-//! The ignored test `render_project` does the same from environment variables (`OS_RENDER_FLP`, `OS_RENDER_OUT`,
-//! `OS_RENDER_RATE`, `OS_RENDER_SECS`, `OS_RENDER_FROM`, `OS_RENDER_SCAN`=1 to scan the installed plugins in-process).
+//! The ignored test `render_project` does the same from environment variables (`HAZE_RENDER_FLP`, `HAZE_RENDER_OUT`,
+//! `HAZE_RENDER_RATE`, `HAZE_RENDER_SECS`, `HAZE_RENDER_FROM`, `HAZE_RENDER_SCAN`=1 to scan the installed plugins in-process).
 // spec: audio/export.md
 
 use std::path::PathBuf;
@@ -57,14 +57,14 @@ impl Opts {
     }
 }
 
-/// `lemonstudio --render ...`: renders and returns the process's exit code (0 done, 1 failed, 2 wrong arguments).
+/// `haze --render ...`: renders and returns the process's exit code (0 done, 1 failed, 2 wrong arguments).
 pub fn cli(args: &[String]) -> i32 {
     let o = match parse(args) {
         Ok(o) => o,
         Err(e) => {
-            eprintln!("lemonstudio --render: {e}");
+            eprintln!("haze --render: {e}");
             eprintln!(
-                "usage: lemonstudio --render <project.flp> <out.wav> [--rate HZ] [--seconds S] [--from TICK] [--builtin-only]"
+                "usage: haze --render <project.flp> <out.wav> [--rate HZ] [--seconds S] [--from TICK] [--builtin-only]"
             );
             return 2;
         }
@@ -72,7 +72,7 @@ pub fn cli(args: &[String]) -> i32 {
     match render(&o) {
         Ok(()) => 0,
         Err(e) => {
-            eprintln!("lemonstudio --render: {e}");
+            eprintln!("haze --render: {e}");
             1
         }
     }
@@ -224,22 +224,22 @@ fn report(ses: &crate::session::Session) {
 mod tests {
     use super::*;
 
-    /// Renders `OS_RENDER_FLP` into `OS_RENDER_OUT`:
-    /// `OS_RENDER_FLP=<project.flp> OS_RENDER_OUT=<out.wav> cargo test -p os-app --lib render_project -- --ignored --nocapture`.
-    /// With `OS_RENDER_SCAN=1` it scans and loads plugin files in-process: run it alone, in its own process.
+    /// Renders `HAZE_RENDER_FLP` into `HAZE_RENDER_OUT`:
+    /// `HAZE_RENDER_FLP=<project.flp> HAZE_RENDER_OUT=<out.wav> cargo test -p app --lib render_project -- --ignored --nocapture`.
+    /// With `HAZE_RENDER_SCAN=1` it scans and loads plugin files in-process: run it alone, in its own process.
     #[test]
     #[ignore]
     fn render_project() {
-        let (Some(flp), Some(out)) = (std::env::var_os("OS_RENDER_FLP"), std::env::var_os("OS_RENDER_OUT")) else {
-            eprintln!("set OS_RENDER_FLP and OS_RENDER_OUT");
+        let (Some(flp), Some(out)) = (std::env::var_os("HAZE_RENDER_FLP"), std::env::var_os("HAZE_RENDER_OUT")) else {
+            eprintln!("set HAZE_RENDER_FLP and HAZE_RENDER_OUT");
             return;
         };
         let env = |k: &str| std::env::var(k).ok();
         let o = Opts {
-            rate: env("OS_RENDER_RATE").and_then(|s| s.parse().ok()).unwrap_or(44100),
-            hosted: if env("OS_RENDER_SCAN").is_some_and(|s| s == "1") { Hosted::ScanNow } else { Hosted::Builtin },
-            seconds: env("OS_RENDER_SECS").and_then(|s| s.parse().ok()),
-            from: env("OS_RENDER_FROM").and_then(|s| s.parse().ok()).unwrap_or(0),
+            rate: env("HAZE_RENDER_RATE").and_then(|s| s.parse().ok()).unwrap_or(44100),
+            hosted: if env("HAZE_RENDER_SCAN").is_some_and(|s| s == "1") { Hosted::ScanNow } else { Hosted::Builtin },
+            seconds: env("HAZE_RENDER_SECS").and_then(|s| s.parse().ok()),
+            from: env("HAZE_RENDER_FROM").and_then(|s| s.parse().ok()).unwrap_or(0),
             ..Opts::new(flp.into(), out.into())
         };
         render(&o).expect("render");
@@ -282,7 +282,7 @@ mod tests {
     /// A project written from the model renders to a WAV of the song's length, with no window and no device.
     #[test]
     fn renders_a_project_file() {
-        let dir = std::env::temp_dir().join(format!("lemon-render-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("haze-render-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let (flp, out) = (dir.join("song.flp"), dir.join("song.wav"));
         let file = flp::project::create(&crate::projects::test_project()).expect("create");

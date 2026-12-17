@@ -1,8 +1,8 @@
 # Copyright (C) 2026 ItsAlphaNeon
 # SPDX-License-Identifier: GPL-3.0-or-later
-# This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+# This file is part of Haze.
 
-"""Draws the installers' art in Pith, Lemon Studio's look (docs/installers.md), for Lemon Studio and its nightly:
+"""Draws the installers' art in Pith, Haze's look (docs/installers.md), for Haze and its nightly:
 
     python tools/package/art.py        (from the repository root; needs Pillow)
 
@@ -11,12 +11,12 @@ Writes, for each of `stable` and `nightly`:
   tools/package/windows/art/<channel>/msi.bmp        the .msi's dialogs' background (Windows Installer draws the rest)
   tools/package/macos/art/<channel>/background.png   the .dmg's window, at 1x and 2x (background@2x.png)
 
-The art is committed, so a build needs none of this. Colours and fonts are the product's own (crates/os-ui/fonts, and
-the Pith values in crates/os-ui/src/kit/lemon.rs); sizes match Package.wxs and dmg.sh, which say so where
+The art is committed, so a build needs none of this. Colours and fonts are the product's own (crates/ui/kit/fonts, and
+the Pith values in crates/ui/kit/src/kit/lemon.rs); sizes match Package.wxs and dmg.sh, which say so where
 they depend on them.
 
-The nightly's is set apart from Lemon Studio's at a glance: its windows are the night sky of its icon
-(crates/os-app/assets/logo/logo-colored-lemon-nightly.svg), with its moon and stars, and the card the page sits in is
+The nightly's is set apart from Haze's at a glance: its windows are the night sky of its icon
+(crates/ui/app/assets/logo/logo-colored-lemon-nightly.svg), with its moon and stars, and the card the page sits in is
 night blue. Pith's lemon stays for what is on.
 """
 
@@ -25,8 +25,8 @@ import os
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-FONTS = os.path.join(ROOT, "crates", "os-ui", "fonts")
-LOGO = os.path.join(ROOT, "crates", "os-app", "assets", "logo")
+FONTS = os.path.join(ROOT, "crates", "ui", "kit", "fonts")
+LOGO = os.path.join(ROOT, "crates", "ui", "app", "assets", "logo")
 OUT = os.path.join(ROOT, "tools", "package")
 
 # Pith
@@ -160,14 +160,14 @@ class Canvas:
         self.smooth(x - e, y - e, 2 * e, 2 * e, paint)
 
     def brand(self, channel, x, y, size):
-        """The mark and the name beside it: "Lemon Studio", and "Nightly" in lemon for the nightly."""
+        """The mark and the name beside it: "Haze", and "Nightly" in lemon for the nightly."""
         self.paste(mark(channel, self.px(size)), x, y)
         tx = x + size + size * 0.33
         name_size = size * 0.72
         base = y + size * 0.5
-        self.text(tx, base, "Lemon Studio", "brand", name_size, TEXT, "lm")
+        self.text(tx, base, "Haze", "brand", name_size, TEXT, "lm")
         if channel == "nightly":
-            self.text(tx + self.width("Lemon Studio ", "brand", name_size), base, "Nightly", "brand", name_size, LEMON, "lm")
+            self.text(tx + self.width("Haze ", "brand", name_size), base, "Nightly", "brand", name_size, LEMON, "lm")
 
 
 # --------------------------------------------------------------------------------------------- .msi dialogs
@@ -226,7 +226,7 @@ def dmg_background(channel, scale):
     c.d.polygon([(c.px(tip), c.px(ay)), (c.px(tip - 16), c.px(ay - 11)), (c.px(tip - 16), c.px(ay + 11))], fill=LEMON)
     c.text(DMG_W / 2, ay - 26, "Drag to Applications", "ui-bold", 15, TEXT, "ms")
     # Opening it the first time: the steps past Gatekeeper.
-    app = "Lemon Studio Nightly" if channel == "nightly" else "Lemon Studio"
+    app = "Haze Nightly" if channel == "nightly" else "Haze"
     x, y, w, h = 28, 300, DMG_W - 56, 116
     c.rect(x, y, w, h, SKY_CARD if night else PANEL, SKY_LINE if night else PANEL_LINE, 10)
     c.text(x + 18, y + 14, "Opening it the first time", "cond", 19, TEXT)

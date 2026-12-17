@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The playlist's time markers in song playback: where the song's end goes on, the jumps of skips and marker loops,
 //! pauses, the punch-in run-on (live, spec: audio/transport.md "Time markers in SONG mode"), and the spans a render

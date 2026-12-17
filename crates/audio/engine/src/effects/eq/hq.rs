@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The stages around the bands when they run at twice the project's rate: HQ Legacy's half-band up- and downsampler
 //! (the Waveshaper's stage) and HQ Enhanced's decimation filter. One channel each.

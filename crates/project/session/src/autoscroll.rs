@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Auto scrolling (toolbar, OPTIONS > Auto scrolling, the button's right-click menu): while the song or a pattern plays,
 //! the view that shows the position follows the playhead, continuously or a quarter page at a time. A program setting,

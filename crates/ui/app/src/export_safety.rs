@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The Export form's Start, before the render: a file it would write that another program holds open is an error and
 //! back to the form, nothing written; one that is there already is asked about ("Confirm save as", Yes replaces it, No

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! General ▸ Advanced ▸ Auto keep long audio on disk (`prefs::AUTO_KEEP_ON_DISK`): a file of 30 seconds or more loaded
 //! into a sampler channel turns on the channel's Keep on disk switch (sampler flags 0x100, Lemon Sampler's

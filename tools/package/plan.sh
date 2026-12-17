@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copyright (C) 2026 ItsAlphaNeon
 # SPDX-License-Identifier: GPL-3.0-or-later
-# This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+# This file is part of Haze.
 
 # Works out what the release workflow is building: the channel, version and tag (docs/releasing.md), and whether there
 # is anything to build. Run from a checkout with its history and tags. Reads, as GitHub Actions sets them:

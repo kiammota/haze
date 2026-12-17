@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Lemon Drum Sampler editor: painting and hit regions (platform independent), in the Lemon "Pith" plugin look on a
 //! 6 px grid: the header band (the lemon mark and "DRUMS" on one line, the bank buttons), the 4 × 4 pad grid (pad 1

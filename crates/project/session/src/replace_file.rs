@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Saving a file whole or not at all: the new bytes go into a hidden file beside it, reach the disk, and then take the
 //! old file's place in one rename. A crash, a full disk or a lost power part-way leaves the old file as it was, never

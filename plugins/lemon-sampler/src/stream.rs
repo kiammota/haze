@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Keep on disk (**Haze**): the played sample read from its file while it plays instead of held whole in
 //! memory. Only a file whose frames are the played sample as they are streams (no precomputed step changes them), and
@@ -137,7 +137,7 @@ impl Layout {
         self.kind.bytes() * usize::from(self.channels)
     }
 
-    /// One value as the decoder makes it (os-engine's: integers over 2^(bits - 1), unsigned 8-bit about 128).
+    /// One value as the decoder makes it (engine's: integers over 2^(bits - 1), unsigned 8-bit about 128).
     fn value(&self, b: &[u8]) -> f32 {
         let big = self.big;
         match self.kind {
@@ -933,7 +933,7 @@ mod tests {
             .collect()
     }
 
-    // The frames read from the file are the decoder's (os-engine), to the bit, in every format that streams.
+    // The frames read from the file are the decoder's (engine), to the bit, in every format that streams.
     #[test]
     fn streamed_frames_are_the_decoded_ones() {
         let d = dir();

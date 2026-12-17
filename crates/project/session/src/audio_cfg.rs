@@ -1,7 +1,7 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 Samrat Dutta
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Audio device settings (Settings > Audio): the output device, the input device (`input`, for the mixer tracks'
 //! inputs when the output is not an ASIO driver), sample rate and buffer length. They are kept in the

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! An audio clip's fade, tension and gain handles beyond dragging: Alt+click resets one, a right click opens its menu
 //! (reset, crossfade, copy / paste, type in a value, normalize). Each change is one undo step of the arrangement.

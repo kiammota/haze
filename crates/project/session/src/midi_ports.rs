@@ -1,6 +1,6 @@
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The system's MIDI ports (`midir`), for `midi_in` and `midi_out`. Without the `midi-io` feature there are none: the
 //! lists are empty and nothing opens.

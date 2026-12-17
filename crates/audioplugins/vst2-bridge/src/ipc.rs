@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! A channel between the host and a helper: one shared mapping (a header and a payload) and two auto-reset events, one
 //! each way. Messages alternate: a side writes a request and signals; the other answers with a reply, or first with

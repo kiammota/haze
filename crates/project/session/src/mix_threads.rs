@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The program's mixing threads (spec: audio/multicore.md): a pool of half as many workers as the machine has physical
 //! cores, which every engine the program builds renders on (playback, exports, renders from the command line), and

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! HazePeak's settings and editor (a recreation of FL's Fruity Peak Controller): the peak follower's four
 //! knobs, the LFO's five and its shape, the Ramp and Mute switches. The plugin itself (`plugins/lemon-peak-controller`)

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Aborting a running export: the progress panel's Abort button and Escape stop it at its next block; what was rendered
 //! stays in the file under the name it was given, as FL keeps an aborted render's file (spec: audio/export.md §1d).

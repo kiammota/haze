@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! VIEW ▸ Arrange windows ▸ (spec: ui/menu-submenus.md §2): Realign and the layouts move and resize the Playlist,
 //! Mixer, Piano roll and Channel rack, whether they are shown or not (which windows show does not change).

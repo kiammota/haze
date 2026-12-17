@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! HazePeak: Haze's peak follower and LFO controller (a recreation of FL's Fruity Peak Controller)
 //! as a VST3 / CLAP plugin. It follows the peak of the sound it is given and runs an LFO, once per tick of the song

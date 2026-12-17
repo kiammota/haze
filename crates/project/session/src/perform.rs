@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Performance mode (spec: ui/performance-mode.md): the arranger's time before the Start marker is a grid of clips
 //! launched while the song plays. A launched clip plays as copies of itself placed on its track from the time it

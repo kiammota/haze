@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The equivalence harness (specs: roadmap/control-plane.md part 2, "Method"). It drives the app without a window the
 //! way a user does (clicks, double clicks, right clicks, drags, the wheel and keys, on what the frame shows) and after
@@ -17,7 +17,7 @@
 //! hidden display (`hidden-tests`):
 //! ```text
 //! OS_EQUIV_DIR=<traces> OS_EQUIV_CORPUS=<folder of .flp> \
-//!   cargo test -p os-app --lib equiv_record -- --ignored --nocapture
+//!   cargo test -p app --lib equiv_record -- --ignored --nocapture
 //! ```
 //! `equiv_show` runs in the test's own process: give it `HOME=<OS_EQUIV_DIR>/home` and no `DISPLAY` (`equiv_shrink`
 //! runs each candidate in a process of its own, as a recording does). Both work in the folder the trace's recording
@@ -753,7 +753,7 @@ fn canonical(p: &model::Project) -> model::Project {
     let mut p = p.clone();
     for a in &mut p.arrangements {
         // A clip's position, kind, item, length, track, mute bit and id are written from its fields on every save
-        // (os-flp encode_clip, encode_clips): the stored record's copy of them is left as it was read, so a clip made
+        // (flp encode_clip, encode_clips): the stored record's copy of them is left as it was read, so a clip made
         // here holds zeros. Its offsets (bytes 24..32) are its window, written from it when it changed (an edit
         // that cuts or trims a clip changes only the window); the window is compared.
         for c in &mut a.clips {
@@ -776,14 +776,14 @@ fn canonical(p: &model::Project) -> model::Project {
             || !q.markers.is_empty()
     });
     p.patterns.sort_by_key(|q| q.number);
-    // A mixer track's origin is bookkeeping (os-model: tracks that differ only there are equal).
+    // A mixer track's origin is bookkeeping (model: tracks that differ only there are equal).
     for m in &mut p.mixer {
         m.origin = None;
     }
     // A route with no level record plays at unity (0.8 on the fader scale), as one with a record at 0.8 does.
     for m in &mut p.mixer {
         m.send_levels.retain(|&(_, l)| (l - 0.8).abs() > 1e-9);
-        // A save writes them by destination (os-flp mixer records), whatever order they were set in.
+        // A save writes them by destination (flp mixer records), whatever order they were set in.
         m.send_levels.sort_by_key(|&(d, _)| d);
     }
     p

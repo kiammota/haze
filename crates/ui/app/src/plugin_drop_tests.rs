@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! A sample dropped over a plugin window, from the system's file manager or the browser, goes into that plugin: Lemon
 //! Sampler and Lemon Slicer load it, and nothing else in the app gets it (spec: ui/plugin-window-sample-drop.md).
@@ -33,7 +33,7 @@ fn app(first: &str) -> (App, usize) {
 }
 
 fn wav(name: &str) -> PathBuf {
-    let p = std::env::temp_dir().join(format!("os-app-plugin-drop-{}-{name}.wav", std::process::id()));
+    let p = std::env::temp_dir().join(format!("app-plugin-drop-{}-{name}.wav", std::process::id()));
     let ramp: Vec<f32> = (0..22050).flat_map(|k| [(k % 100) as f32 / 100.0 - 0.5; 2]).collect();
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&p).unwrap(), 44100, &ramp).unwrap();
     p

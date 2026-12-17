@@ -1,8 +1,8 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
-//! A hosted FL native plugin presented as an os-engine instrument / insert effect and an
+//! A hosted FL native plugin presented as an engine instrument / insert effect and an
 //! `host::Plugin`, so the app hosts it alongside CLAP and VST3.
 //!
 //! The engine works in de-interleaved stereo; FL plugins work in interleaved stereo, so this converts on the boundary.
@@ -66,7 +66,7 @@ struct Live {
     /// The channel's envelopes, LFOs and filter on it (once the engine gave them).
     shape: Option<Shape>,
     /// Its note is off and its volume envelope is releasing it: the plugin's own release waits for the envelope's end
-    /// (an OpenStudio choice: the plugin's release would otherwise cut the envelope's release short).
+    /// (a host-specific choice: the plugin's release would otherwise cut the envelope's release short).
     ending: bool,
     /// Its volume envelope ran out on the last tick (the plugin was told to release it then): the host kills it.
     ran_out: bool,
@@ -92,7 +92,7 @@ pub fn note_levels(key: u8, velocity: f32, own: NoteLevels) -> LevelParams {
 ///
 /// The underlying instance is driven from one thread at a time by the engine (the audio thread only
 /// ever holds it alone), so moving it between threads is sound even though the plugin is not
-/// internally thread-safe — the same contract os-clap uses.
+/// internally thread-safe — the same contract clap uses.
 pub struct NativePlugin {
     plugin: Plugin,
     desc: Descriptor,
@@ -232,7 +232,7 @@ impl NativePlugin {
 
     /// A tick of the channel's envelopes and LFOs starts: every voice steps and gets its new final levels. A released
     /// voice whose volume envelope has run out gets the plugin's release on this tick and is killed on the next (spec:
-    /// "Voices", the channel's envelopes, LFOs and filter; an OpenStudio choice: the plugin hears its levels at 0 for a
+    /// "Voices", the channel's envelopes, LFOs and filter; a host-specific choice: the plugin hears its levels at 0 for a
     /// tick before the voice goes).
     fn art_tick(&mut self) {
         let Some(mut sh) = self.shaping.take() else { return };
@@ -558,7 +558,7 @@ impl Instrument for NativePlugin {
             self.kill_at(0);
         }
         self.plugin.take_voice_requests();
-        // The global LFOs start again with the next first note (an OpenStudio choice: Stop ends a render).
+        // The global LFOs start again with the next first note (a host-specific choice: Stop ends a render).
         if let Some(s) = &mut self.shaping {
             s.reset();
         }
@@ -754,7 +754,7 @@ impl host::Plugin for NativePlugin {
 }
 
 /// A parameter name as shown: the installed plugins start their names with caret codes ("^b^aCutoff"), which are
-/// left out (an OpenStudio choice; what the codes mean is not known).
+/// left out (a host-specific choice; what the codes mean is not known).
 fn shown_name(raw: &str) -> String {
     let mut s = raw;
     while let Some(rest) = s.strip_prefix('^') {

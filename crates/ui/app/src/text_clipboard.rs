@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The system clipboard's text, for the text boxes (`dialog::Field`): Ctrl+V pastes, Ctrl+C copies and Ctrl+X cuts
 //! (Cmd on macOS), so a path copied in a file manager can go into the file dialog's location box (issue #493).

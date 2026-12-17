@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Audio clips' own pitch, pan and reverse (Clip Properties, spec: ui/playlist-clip-properties.md). The Lemon Sampler
 //! of a channel with a reversed clip keeps a reversed copy of its sample, so the clip's voice can play backwards

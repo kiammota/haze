@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Sytrus's saved state (a project's event 213, the same bytes as a preset's): an int, the stored version, then the
 //! patch, zlib-packed from version 5 on. Every version from 5 up is read as far as it goes; what a version lacks

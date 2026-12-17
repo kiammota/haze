@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Loop recorded audio takes in the playlist (`crate::track_rec`): the tracks a take's passes go on, grouped under the
 //! audio track (or the first pass's track), and the passes muted when Blend is off.

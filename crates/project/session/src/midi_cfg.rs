@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The MIDI settings that outlive a run, in `settings.txt` (`crate::settings_file`): each device's options by name,
 //! the OPTIONS menu's MIDI switches, the mapping curves, the sync offsets, the external sync device. The page's plain

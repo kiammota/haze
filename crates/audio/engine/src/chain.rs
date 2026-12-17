@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! A container's serial chain (Haze's Patcher, slices 1 and 3): one mixer slot effect, or one channel's
 //! instrument, that runs other plugins in order, each with its own wet and dry levels. A member is an effect, which

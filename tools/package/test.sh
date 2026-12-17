@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copyright (C) 2026 ItsAlphaNeon
 # SPDX-License-Identifier: GPL-3.0-or-later
-# This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+# This file is part of Haze.
 
 # Tests the release workflow's scripts without building or publishing anything (CI runs it on Linux):
 #
@@ -99,8 +99,8 @@ tag() { echo "GITHUB_REF=refs/tags/$1 GITHUB_REF_NAME=$1"; }
 # The manifest: the app's three programs, not the plugin zips or anything else.
 mkdir "$work/dist"
 v=0.1.0
-for f in LemonStudio.exe LemonStudio.AppImage "LemonStudio-$v-macos-aarch64.zip" LemonStudio.msi LemonStudio.dmg \
-    "LemonStudio-Plugins-$v-windows-x86_64.zip" LICENSE; do
+for f in Haze.exe Haze.AppImage "Haze-$v-macos-aarch64.zip" Haze.msi Haze.dmg \
+    "Haze-Plugins-$v-windows-x86_64.zip" LICENSE; do
     : >"$work/dist/$f"
 done
 # A stable release keeps the build's names.
@@ -112,9 +112,9 @@ import json, sys
 m = json.load(open(sys.argv[1]))
 assert sorted(m["assets"]) == ["linux-x86_64", "macos-aarch64", "windows-x86_64"], m["assets"]
 assert m["notes"] == ["Mixer: a fix", "Another"], m["notes"]
-assert m["assets"]["linux-x86_64"]["url"] == "https://github.com/o/r/releases/download/v0.1.0/LemonStudio.AppImage"
-assert m["assets"]["windows-x86_64"]["url"] == "https://github.com/o/r/releases/download/v0.1.0/LemonStudio.exe"
-assert m["assets"]["macos-aarch64"]["url"] == "https://github.com/o/r/releases/download/v0.1.0/LemonStudio-0.1.0-macos-aarch64.zip"
+assert m["assets"]["linux-x86_64"]["url"] == "https://github.com/o/r/releases/download/v0.1.0/Haze.AppImage"
+assert m["assets"]["windows-x86_64"]["url"] == "https://github.com/o/r/releases/download/v0.1.0/Haze.exe"
+assert m["assets"]["macos-aarch64"]["url"] == "https://github.com/o/r/releases/download/v0.1.0/Haze-0.1.0-macos-aarch64.zip"
 assert m["page"] == "https://github.com/o/r/releases/tag/v0.1.0"
 PY
 then
@@ -126,9 +126,9 @@ fi
 # A nightly's zips are renamed to say Nightly and their platform, and its manifest points at the renamed one.
 mkdir "$work/nightly"
 n=2026.1.1.1
-for os in windows-x86_64 linux-x86_64 macos-aarch64; do : >"$work/nightly/LemonStudio-Plugins-$n-$os.zip"; done
-for f in LemonStudioNightly.exe LemonStudioNightly.msi LemonStudioNightly.AppImage LemonStudioNightly.dmg \
-    "LemonStudio-$n-macos-aarch64.zip" LICENSE; do
+for os in windows-x86_64 linux-x86_64 macos-aarch64; do : >"$work/nightly/Haze-Plugins-$n-$os.zip"; done
+for f in HazeNightly.exe HazeNightly.msi HazeNightly.AppImage HazeNightly.dmg \
+    "Haze-$n-macos-aarch64.zip" LICENSE; do
     : >"$work/nightly/$f"
 done
 "$python" "$here/names.py" rename "$work/nightly" nightly "$n" >/dev/null
@@ -137,20 +137,20 @@ if "$python" - "$work/nightly.json" "$work/nightly" <<'PY'
 import json, os, sys
 a = json.load(open(sys.argv[1]))["assets"]
 base = "https://github.com/o/r/releases/download/nightly-2026.1.1.1/"
-assert a["windows-x86_64"]["url"] == base + "LemonStudioNightly.exe", a
-assert a["linux-x86_64"]["url"] == base + "LemonStudioNightly.AppImage", a
-assert a["macos-aarch64"]["url"] == base + "Lemon-Studio-Nightly-macOS-arm64.zip", a
+assert a["windows-x86_64"]["url"] == base + "HazeNightly.exe", a
+assert a["linux-x86_64"]["url"] == base + "HazeNightly.AppImage", a
+assert a["macos-aarch64"]["url"] == base + "Haze-Nightly-macOS-arm64.zip", a
 files = sorted(os.listdir(sys.argv[2]))
 assert files == sorted([
     "LICENSE",
-    "LemonStudioNightly.exe", "LemonStudioNightly.msi", "LemonStudioNightly.AppImage", "LemonStudioNightly.dmg",
-    "Lemon-Studio-Nightly-macOS-arm64.zip",
-    "Lemon-Studio-Nightly-Plugins-Windows-x64.zip", "Lemon-Studio-Nightly-Plugins-Linux-x64.zip",
-    "Lemon-Studio-Nightly-Plugins-macOS-arm64.zip",
+    "HazeNightly.exe", "HazeNightly.msi", "HazeNightly.AppImage", "HazeNightly.dmg",
+    "Haze-Nightly-macOS-arm64.zip",
+    "Haze-Nightly-Plugins-Windows-x64.zip", "Haze-Nightly-Plugins-Linux-x64.zip",
+    "Haze-Nightly-Plugins-macOS-arm64.zip",
 ]), files
 PY
 then
-    echo "ok    a nightly's zips say Nightly and their platform"
+    echo "ok    a nightly's downloads use Haze names"
 else
     echo "FAIL  a nightly's zips say Nightly and their platform"
     fails=$((fails + 1))

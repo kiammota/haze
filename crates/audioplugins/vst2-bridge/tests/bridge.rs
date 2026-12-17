@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The bridge end to end: `vst2` hosting the helper's built-in test plugin (`:test:`) through the helper this
 //! package builds, as it hosts any plugin. `OS_VST2_BRIDGE32=<helper built for i686> OS_VST2_PLUGIN32=<a 32-bit
@@ -16,7 +16,7 @@ use host::{Library as _, ParamEvent, Plugin as _};
 use vst2::{id_text, Module, Plugin};
 
 fn helper() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_lemonstudio-bridge32"))
+    PathBuf::from(env!("CARGO_BIN_EXE_haze-bridge32"))
 }
 
 fn module() -> Arc<Module> {

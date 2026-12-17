@@ -1,6 +1,6 @@
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Stable ids (`model::Id`) for the project's channels, patterns, mixer tracks, arrangements, playlist clips, mixer
 //! slots' plugins, notes, control points, time markers, playlist tracks and automation points. A project file stores none, and any code may add or copy one of these, so the session gives
@@ -375,7 +375,7 @@ mod tests {
         assert!(notes[2].id.0 != late && !notes[2].id.is_none(), "its copy got a new one");
     }
 
-    /// `OS_IDS_FLP=<a.flp>;<b.flp> cargo test -p os-session ids_settle_time -- --ignored --nocapture`: how long a first
+    /// `OS_IDS_FLP=<a.flp>;<b.flp> cargo test -p session ids_settle_time -- --ignored --nocapture`: how long a first
     /// settle (every thing new) and a settled one take on each project, by its notes.
     #[test]
     #[ignore]

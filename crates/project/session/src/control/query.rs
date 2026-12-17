@@ -1,6 +1,6 @@
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The project as clients read it: JSON with everything named by id (the same ids commands take), in the units the
 //! commands use. `changes` compares two readings (what a proposal changes).

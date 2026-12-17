@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Generator plugins as engine instruments: a channel can be played by an external instrument (a hosted CLAP plugin)
 //! instead of a sample. The instance outlives engines (Haze rebuilds the engine on every edit), so it is shared

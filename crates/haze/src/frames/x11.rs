@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Plugin windows on Linux: the frame (`super`) in an X11 window. Plugin editors on Linux embed only in X11 windows (CLAP
 //! `x11`, VST3 `X11EmbedWindowID`), so the app runs its main window on X11 too (XWayland under Wayland, see `main`):
@@ -272,13 +272,7 @@ impl FrameWindow {
             c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_NAME, AtomEnum::STRING, title.as_bytes())?;
             c.change_property8(PropMode::REPLACE, win, a._NET_WM_NAME, a.UTF8_STRING, title.as_bytes())?;
             // The desktop entry's id: the frame is grouped with Haze and gets its icon.
-            c.change_property8(
-                PropMode::REPLACE,
-                win,
-                AtomEnum::WM_CLASS,
-                AtomEnum::STRING,
-                b"lemonstudio\0lemonstudio\0",
-            )?;
+            c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_CLASS, AtomEnum::STRING, b"haze\0haze\0")?;
             c.change_property32(
                 PropMode::REPLACE,
                 win,

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! HazeFilter: Haze's filter (a recreation of FL's Fruity Filter) as a plugin. The sound is
 //! `engine::effects::filter`, started with its coefficients at the settings; the editor has the cutoff and the

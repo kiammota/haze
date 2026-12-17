@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Lemon Stereo Shaper: Haze's stereo shaper (a recreation of FL's Fruity Stereo Shaper) as a plugin. The sound
 //! is `engine::effects::stereo_shaper`, started with its gains at the settings; the editor has the four levels in

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! What a VST 2 instance saves: the state record FL Studio's plugin wrapper keeps for a VST 2 plugin, so a project's
 //! VST 2 plugins move between the two programs (spec: flp/events/plugins.md §4, "FL 26's own VST2 wrapper").

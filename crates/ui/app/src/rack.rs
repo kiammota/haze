@@ -1,7 +1,7 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Channel rack behaviour: the selection set, channel commands (fill, rotate, copy / paste, clone, delete, move,
 //! sort, filter groups, colours, mute / solo / lock, zip, free mixer tracks), the rack's popup menus, its keyboard,
@@ -3182,7 +3182,7 @@ mod tests {
     /// engine holds the project as it is after the save (equivalence harness, I'll Be Your Madonna and Electro).
     #[test]
     fn a_save_hands_what_it_writes_in_to_playback() {
-        let file = std::env::temp_dir().join(format!("openstudio-save-dirty-{}.flp", std::process::id()));
+        let file = std::env::temp_dir().join(format!("haze-save-dirty-{}.flp", std::process::id()));
         let mut a = crate::app::App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         (a.state.session.file, a.state.session.path) = (None, None);
@@ -3200,7 +3200,7 @@ mod tests {
     /// A project opens on the pattern it was saved on, with the loop lengths saved into that pattern.
     #[test]
     fn the_current_pattern_and_its_loops_reopen() {
-        let file = std::env::temp_dir().join(format!("openstudio-current-pattern-{}.flp", std::process::id()));
+        let file = std::env::temp_dir().join(format!("haze-current-pattern-{}.flp", std::process::id()));
         let mut a = crate::app::App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.state.session.file = None;
@@ -4473,7 +4473,7 @@ mod tests {
         b.extend((body.len() as u32).to_le_bytes());
         b.extend(body);
         let dir = dir.map_or_else(std::env::temp_dir, std::path::Path::to_path_buf);
-        let p = dir.join(format!("os-app-tags-{name}-{}-{k}.wav", std::process::id()));
+        let p = dir.join(format!("app-tags-{name}-{}-{k}.wav", std::process::id()));
         std::fs::write(&p, b).unwrap();
         p
     }
@@ -4586,7 +4586,7 @@ mod tests {
         let ch = &app.state.session.project.channels[n];
         assert_eq!((ch.misc.root, ch.sound.stretch), (67, auto(4.0, [0; 4])), "a drop below the rows");
         // The browser's send, from a folder holding one sample.
-        let dir = std::env::temp_dir().join(format!("os-app-tags-browser-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("app-tags-browser-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let sent = tagged_wav(Some(&dir), "sent", 0.5, &[smpl(71), acid(2, 0, 120.0)]);
@@ -4672,7 +4672,7 @@ mod tests {
         let mut app = App::new(None);
         let r = sampler_row(&app);
         let y = crate::views::rack::name_rect(&app.state, r).unwrap().cy();
-        let dir = std::env::temp_dir().join(format!("os-app-tags-history-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("app-tags-history-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         app.state.browser_folders.push(dir.clone());

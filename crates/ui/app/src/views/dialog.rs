@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Message boxes, the file dialog (`dialog`, `filedlg`) and Manage shortcuts (`shortcuts`), painted over everything
 //! with a veil under them. Classic draws FL's message form as measured; Lemon draws the same layout in the Lemon

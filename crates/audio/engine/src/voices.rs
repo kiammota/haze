@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! A hosted instrument's voices as the host can know them: from the notes it sends and what the instrument reports
 //! back. The plugin hosts keep one list per instance and give its count as `Instrument::voices`.

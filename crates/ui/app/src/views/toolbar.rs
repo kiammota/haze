@@ -1,7 +1,7 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The toolbar rows, their panels wherever the layout puts them (`crate::toolbar`), and the editor's palette.
 // spec: ui/main-window.md §1–3, ui/toolbar-menu.md §8
@@ -1492,7 +1492,7 @@ mod tests {
 
         // Main on a narrower window: the same rule (the CPU panel fits, the last buttons don't).
         set_choice(&TOOLBARS_SCALING, 0);
-        let Ok(mut narrow) = Canvas::new(1300, 800, 1.0) else { return };
+        let Ok(mut narrow) = Canvas::new(1002, 800, 1.0) else { return };
         app.invalidate();
         app.paint(&mut narrow, None);
         let (r, _) = more(&app).expect("the arrow");

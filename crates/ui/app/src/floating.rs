@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The windows that float over the others, placed by position, in one place: which they are and, for each, its rect,
 //! what it paints, what a repaint of it covers and where it is placed. Everything that treats them alike (closing them,

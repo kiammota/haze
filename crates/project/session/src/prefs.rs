@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Program settings of the settings window, declared once below: checks and combos kept in the program's settings file
 //! (`crate::settings_file`: `settings.txt` in the user folder, a missing or unreadable value is the default), never in
@@ -817,7 +817,7 @@ pub fn find_slider(label: &str) -> Option<&'static Slider> {
 }
 
 /// The declared settings' values in a store (`Session::settings`; the interface reads its own through `crate::prefs`
-/// in `os-app`).
+/// in `app`).
 impl SettingsStore {
     /// Slider `s`'s value, 0 to its `max`.
     pub fn slider(&self, s: &Slider) -> u16 {

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Snap to scale: with "Snap PR notes to scale" on (the piano roll toolbar's note button, or the Scale highlighting
 //! popup), notes drawn or moved in the piano roll land on the keys of the highlighted scale; with "Snap incoming MIDI"

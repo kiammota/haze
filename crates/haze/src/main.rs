@@ -1,8 +1,8 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
-//! `lemonstudio`: the program. Its windows (winit), the plugin editors' frames of each window system, the detached
+//! `haze`: the program. Its windows (winit), the plugin editors' frames of each window system, the detached
 //! windows, the startup splash and the macOS menu bar, around the interface (`app`) and its session (control-plane
 //! step 10).
 
@@ -799,7 +799,7 @@ impl ApplicationHandler for Shell {
                 .with_maximized(m.max),
             None => attrs,
         };
-        // App icon: resource 1, embedded by build.rs from assets/lemonstudio.ico (a nightly's: lemonstudio-nightly.ico).
+        // App icon: resource 1, embedded by build.rs from assets/haze.ico (a nightly's: haze-nightly.ico).
         #[cfg(windows)]
         let attrs = {
             use winit::dpi::PhysicalSize;
@@ -808,7 +808,7 @@ impl ApplicationHandler for Shell {
             let icon = |s: u32| Icon::from_resource(1, Some(PhysicalSize::new(s, s))).ok();
             attrs.with_window_icon(icon(16)).with_taskbar_icon(icon(32))
         };
-        // Linux: the app id names the desktop entry (`lemonstudio.desktop`), where Wayland compositors find the icon;
+        // Linux: the app id names the desktop entry (`haze.desktop`), where Wayland compositors find the icon;
         // X11 takes the icon from the window.
         #[cfg(all(unix, not(target_os = "macos")))]
         let attrs = {
@@ -1314,7 +1314,7 @@ impl ApplicationHandler for Shell {
                     match Canvas::new(cw, ch, scale) {
                         Ok(c) => self.canvas = Some(c),
                         Err(e) => {
-                            eprintln!("lemonstudio: {e}");
+                            eprintln!("haze: {e}");
                             el.exit();
                             return;
                         }
@@ -1415,19 +1415,19 @@ impl ApplicationHandler for Shell {
     }
 }
 
-/// The application id on Linux: Wayland's app id and X11's WM_CLASS, matching `assets/lemonstudio.desktop` (a nightly's
-/// AppImage: `lemonstudio-nightly.desktop`, `tools/package/appimage.sh`).
+/// The application id on Linux: Wayland's app id and X11's WM_CLASS, matching `assets/haze.desktop` (a nightly's
+/// AppImage: `haze-nightly.desktop`, `tools/package/appimage.sh`).
 #[cfg(all(unix, not(target_os = "macos")))]
-const APP_ID: &str = if version::NIGHTLY { "lemonstudio-nightly" } else { "lemonstudio" };
+const APP_ID: &str = if version::NIGHTLY { "haze-nightly" } else { "haze" };
 
-/// The app icon as RGBA bytes, width and height: `assets/lemonstudio.png` (a nightly's: `lemonstudio-nightly.png`), 256 px
+/// The app icon as RGBA bytes, width and height: `assets/haze.png` (a nightly's: `haze-nightly.png`), 256 px
 /// (X11 windows show it; Wayland takes the desktop entry's).
 #[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) fn icon_rgba() -> Option<(Vec<u8>, u32, u32)> {
     let file: &[u8] = if version::NIGHTLY {
-        include_bytes!("../../ui/app/assets/lemonstudio-nightly.png")
+        include_bytes!("../../ui/app/assets/haze-nightly.png")
     } else {
-        include_bytes!("../../ui/app/assets/lemonstudio.png")
+        include_bytes!("../../ui/app/assets/haze.png")
     };
     let png = tiny_skia::Pixmap::decode_png(file).ok()?;
     let rgba = png.pixels().iter().flat_map(|p| {
@@ -1444,7 +1444,7 @@ fn linux_icon() -> Option<winit::window::Icon> {
     winit::window::Icon::from_rgba(rgba, w, h).ok()
 }
 
-/// `lemonstudio --screenshot out.png [--view playlist|mixer|piano|none] [--pattern N] [--channel I] [--no-rack] [--browser-tab N] [--browser-width PX] [--browser-menu] [--browser-search TEXT] [--browser-folder DIR[|SUB]] [project.flp]`:
+/// `haze --screenshot out.png [--view playlist|mixer|piano|none] [--pattern N] [--channel I] [--no-rack] [--browser-tab N] [--browser-width PX] [--browser-menu] [--browser-search TEXT] [--browser-folder DIR[|SUB]] [project.flp]`:
 /// paint one 1920×1080 frame offscreen (used to compare with reference measurements, and for the README's screenshots
 /// with `--float`, `--rack-pos`, `--rack-all`, `--rack-scroll` and `--insert`).
 fn screenshot(args: &[String]) {
@@ -1906,6 +1906,8 @@ fn screenshot(args: &[String]) {
         }
     }
     canvas.pixmap.save_png(out.expect("--screenshot needs a path")).expect("write png");
+    drop(app);
+    plugins::sweep_retired();
 }
 
 /// Wakes the event loop from any thread (hosted plugins asking for the UI thread: a parameter flush after an editor
@@ -1915,10 +1917,10 @@ static WAKE_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBo
 
 /// Linux: the main window goes on X11 (XWayland under Wayland) so plugin windows can dock in it: plugin editors on Linux
 /// are X11 windows, and an X11 window cannot be a child of a Wayland one. Native Wayland when there is no X server, or
-/// when `OPENSTUDIO_WAYLAND=1` asks for it; plugin windows are then always detached.
+/// when `HAZE_WAYLAND=1` asks for it; plugin windows are then always detached.
 #[cfg(target_os = "linux")]
 fn use_x11() -> bool {
-    if std::env::var_os("OPENSTUDIO_WAYLAND").is_some_and(|v| v == "1") {
+    if std::env::var_os("HAZE_WAYLAND").is_some_and(|v| v == "1") {
         return false;
     }
     std::env::var_os("DISPLAY").is_some_and(|d| !d.is_empty())
@@ -2000,9 +2002,9 @@ fn name_audio_streams() {
     let names = [
         (
             "PIPEWIRE_ALSA",
-            "{ application.name = \"Haze\" node.description = \"Haze\" application.icon-name = \"lemonstudio\" }",
+            "{ application.name = \"Haze\" node.description = \"Haze\" application.icon-name = \"haze\" }",
         ),
-        ("PULSE_PROP", "application.name='Haze' application.icon_name=lemonstudio"),
+        ("PULSE_PROP", "application.name='Haze' application.icon_name=haze"),
     ];
     for (var, value) in names {
         if std::env::var_os(var).is_none() {
@@ -2012,7 +2014,7 @@ fn name_audio_streams() {
     }
 }
 
-/// The program: what `lemonstudio` runs.
+/// The program: what `haze` runs.
 pub fn run() {
     #[cfg(target_os = "linux")]
     name_audio_streams();

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 // spec: flp/container.md (Events; Exceptions to the range rule; Variable-length prefix)
 // Kind labels agree with flp/coverage.md.

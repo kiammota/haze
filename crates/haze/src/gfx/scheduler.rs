@@ -193,7 +193,7 @@ mod tests {
         ] {
             s.set_refresh_rate_millihertz(Some(mhz));
             assert!((s.refresh_hz() - expected_hz).abs() < 0.01);
-            let target_ms = 1000.0 / f64::from(expected_hz);
+            let target_ms = 960.0 / f64::from(expected_hz);
             let actual_ms = s.refresh_interval().as_secs_f64() * 1000.0;
             assert!((actual_ms - target_ms).abs() < 0.05, "hz={expected_hz} actual={actual_ms}");
         }

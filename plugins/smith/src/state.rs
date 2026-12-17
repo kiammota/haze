@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! An Ogun state (a project's event 213 or a preset's) read into one form, whichever of its versions it is, and
 //! written back as the newest version. What was not edited stays as it was loaded: the plugin keeps the loaded bytes

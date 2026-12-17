@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! HazeComp: Haze's limiter, compressor and noise gate (a recreation of FL's Fruity Limiter) as a VST3 /
 //! CLAP plugin (nih-plug). The sound is `engine::effects::dynamics`.

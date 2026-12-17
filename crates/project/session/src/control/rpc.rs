@@ -1,6 +1,6 @@
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The JSON-RPC 2.0 methods clients call (over `server`'s socket, one request per line). Nothing here is about any
 //! one client: an AI assistant, a script and a test speak the same methods.

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! A VST 3 instance's state bytes: the documented `.vstpreset` container (header, data chunks, chunk list), so the
 //! bytes Haze stores for an instance are also a valid preset file.

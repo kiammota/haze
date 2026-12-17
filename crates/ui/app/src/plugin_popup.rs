@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Menus a hosted plugin asks the host to pop up over its editor (VST 3 `IContextMenu::popup`, `host::Menu`): shown
 //! as one of the app's own popups at the editor point, never a native menu. The plugin's entries come first, then the

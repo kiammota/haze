@@ -1,7 +1,7 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Automatic crossfades: with the project's switch on (event 44), audio clips that overlap on one track crossfade. A
 //! crossfade is two ordinary fades in the clip records, the earlier clip's fade-out and the later clip's fade-in,

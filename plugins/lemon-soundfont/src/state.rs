@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The original player's saved state, kept whole so what the player does not change comes back out byte for byte.
 //! Two layouts are known: version 2 (the 32-bit player's, which also stores the program and bank) and version 6 (the

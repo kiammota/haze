@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! A band's sections from its stored values: the band's settings, the ordinary coefficients (the bilinear designs of
 //! plain processing, HQ Legacy and HQ Enhanced) and the three arguments HQ+'s matched design takes, with the tables

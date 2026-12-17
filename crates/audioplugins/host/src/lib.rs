@@ -1,11 +1,11 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Haze's format-neutral plugin hosting layer.
 //!
-//! Every plugin format Haze hosts (CLAP in `os-clap`, VST3 in `os-vst3`, VST2 in `os-vst2`, native plugins in
-//! `os-native`) offers the same two things: a [`Library`] (a loaded plugin file that lists [`Descriptor`]s and creates
+//! Every plugin format Haze hosts (CLAP in `clap`, VST3 in `vst3`, VST2 in `vst2`, native plugins in
+//! `native`) offers the same two things: a [`Library`] (a loaded plugin file that lists [`Descriptor`]s and creates
 //! instances) and a [`Plugin`] instance (activation, editor, state, parameters, and the engine-side [`Instrument`] /
 //! [`HostedEffect`] processing). The app only talks to these traits.
 //!
@@ -41,7 +41,7 @@ pub enum Format {
     Clap,
     Vst3,
     Vst2,
-    /// Plugins written against the native SDK of the DAW whose projects Haze opens (`os-native`).
+    /// Plugins written against the native SDK of the DAW whose projects Haze opens (`native`).
     Native,
 }
 
@@ -245,7 +245,7 @@ pub trait Plugin: Instrument + HostedEffect + Send {
 
     /// Sends each note's own pan and mod X / Y (`Instrument::note_start`) to the instance: the pan as a per-note
     /// expression, the mods as per-note modulation of the parameters named in [`NOTE_MOD_X`] / [`NOTE_MOD_Y`] where it
-    /// has them (UI thread). For the built-in Lemon plugins only (an OpenStudio choice: other plugins have no agreed way
+    /// has them (UI thread). For the built-in plugins only (a host-specific choice: other plugins have no agreed way
     /// to take FL-style note levels). False when the format cannot.
     fn use_note_levels(&mut self) -> bool {
         false

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! WASAPI output of Haze's own (Windows), for the two modes cpal does not open (it plays plain shared mode,
 //! `super::open_system`): exclusive mode, where Haze has the device to itself and the system's mixer is

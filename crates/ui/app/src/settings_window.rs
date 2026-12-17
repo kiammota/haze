@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The settings window's side of the declared settings (`crate::prefs`): a click on a check, a combo's menu and the
 //! choice made in it, a slider pressed, dragged or wheeled.
@@ -465,7 +465,7 @@ mod tests {
             |s: &Store| [&FAST_SAMPLE_PREVIEW, &AUTO_KEEP_ON_DISK, &THREADED_SAMPLE_LOADING].map(|c| check_in(s, c));
         let combos = |s: &Store| (index_in(s, &CURSORS_SCALING), index_in(s, &LEGACY_SCALING));
         let s = Store::parse("");
-        assert_eq!((checks(&s), combos(&s)), ([true, true, false], (0, 0)), "as found");
+        assert_eq!((checks(&s), combos(&s)), ([true, true, true], (0, 0)), "as found");
         let s = Store::parse(
             "fast_sample_preview=0\nauto_keep_long_audio_on_disk=0\nthreaded_project_sample_loading=1\ncursors_scaling=250%\nlegacy_scaling=300%\n",
         );

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! General ▸ System ▸ "Associate project files with application" on Windows: the per-user registration that makes
 //! `.flp` files open with this copy of Haze. Spec: ui/settings-choices.md "System: Associate project files with
@@ -19,7 +19,7 @@ pub const PROG_ID: &str = "Haze.Project";
 pub const EXT: &str = ".flp";
 /// Haze's own project files (spec: flp/lemon-format.md): no other program has them, so they are simply ours
 /// while the box is ticked.
-pub const LEMON_EXT: &str = ".lemon";
+pub const HAZE_EXT: &str = ".lemon";
 /// The type's description and the open verb's name (spec).
 const DESCRIPTION: &str = "Haze project";
 const FRIENDLY_NAME: &str = crate::version::NAME;
@@ -102,7 +102,7 @@ pub fn runs(command: &str, program: &str) -> bool {
     command.strip_prefix(&program).is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
 }
 
-/// Whether a ProgID belongs to this application, including the legacy id written by Lemon Studio.
+/// Whether a ProgID belongs to this application, including the legacy id written by Haze.
 fn is_our_prog_id(id: &str) -> bool {
     id.eq_ignore_ascii_case(PROG_ID) || id.eq_ignore_ascii_case("lemonstudio.project")
 }
@@ -145,8 +145,8 @@ pub fn tick(program: &str, seen: &Seen) -> Vec<Op> {
         set(format!(r"{PROG_ID}\shell\open\command"), "", format!("\"{exe}\" \"%1\"")),
         set(EXT.into(), "", PROG_ID.into()),
         Op::Set { key: format!(r"{EXT}\OpenWithProgids"), name: PROG_ID, data: String::new() },
-        set(LEMON_EXT.into(), "", PROG_ID.into()),
-        Op::Set { key: format!(r"{LEMON_EXT}\OpenWithProgids"), name: PROG_ID, data: String::new() },
+        set(HAZE_EXT.into(), "", PROG_ID.into()),
+        Op::Set { key: format!(r"{HAZE_EXT}\OpenWithProgids"), name: PROG_ID, data: String::new() },
     ]);
     ops
 }
@@ -163,8 +163,8 @@ pub fn untick(seen: &Seen) -> Vec<Op> {
         });
     }
     ops.push(Op::DeleteValue { key: format!(r"{EXT}\OpenWithProgids"), name: PROG_ID });
-    ops.push(Op::DeleteValue { key: LEMON_EXT.into(), name: "" });
-    ops.push(Op::DeleteValue { key: format!(r"{LEMON_EXT}\OpenWithProgids"), name: PROG_ID });
+    ops.push(Op::DeleteValue { key: HAZE_EXT.into(), name: "" });
+    ops.push(Op::DeleteValue { key: format!(r"{HAZE_EXT}\OpenWithProgids"), name: PROG_ID });
     ops.push(Op::DeleteTree { key: PROG_ID.into() });
     ops
 }
@@ -378,7 +378,7 @@ mod tests {
     use ui::{Canvas, Rect};
 
     /// The made-up program path `program` gives in tests.
-    pub const PROGRAM: &str = r"C:\Programs\Haze\lemonstudio.exe";
+    pub const PROGRAM: &str = r"C:\Programs\Haze\haze.exe";
     const OTHER: &str = r"C:\Program Files\Other DAW\other.exe";
     const FL_TYPE: &str = "Other.flp.1";
 
@@ -465,7 +465,7 @@ mod tests {
         reg::apply(&ops);
         assert!(ticked(PROGRAM, &seen()) && !ticked(OTHER, &seen()));
         // A second tick (say from another copy of Haze) keeps `Previous`.
-        let again = tick(r"D:\Lemon\lemonstudio.exe", &seen());
+        let again = tick(r"D:\Haze\haze.exe", &seen());
         assert!(
             !again
                 .iter()
@@ -507,10 +507,10 @@ mod tests {
         assert!(blocked(PROGRAM, &seen()) && !ticked(PROGRAM, &seen()));
         reg::put("HKCU", choice, "ProgId", "lemonstudio.project");
         assert!(ticked(PROGRAM, &seen()), "Haze's own type, any case");
-        reg::put("HKCU", choice, "ProgId", r"Applications\lemonstudio.exe");
+        reg::put("HKCU", choice, "ProgId", r"Applications\haze.exe");
         reg::put(
             "HKCU",
-            r"Software\Classes\Applications\lemonstudio.exe\shell\open\command",
+            r"Software\Classes\Applications\haze.exe\shell\open\command",
             "",
             &format!("\"{PROGRAM}\" \"%1\""),
         );

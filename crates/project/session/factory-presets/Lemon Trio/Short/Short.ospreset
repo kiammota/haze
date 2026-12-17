@@ -1,6 +1,6 @@
 OSPRESET 1
 plugin=Lemon Trio	id=clap:org.lemonstudio.lemon-trio	format=clap	body=params
-# Values: OpenStudio-specs plugins/factory-presets.md.
+# Built-in factory preset values.
 # The channel's root note / pitch (-1200 cents) is folded into the oscillators' pitch.
 Osc 1 panning = 66
 Osc 1 shape = 3

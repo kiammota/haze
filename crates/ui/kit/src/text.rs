@@ -1,14 +1,14 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Text: the bundled Cuprum face (SIL OFL 1.1, see `fonts/Cuprum/OFL.txt`).
 //!
 //! On Windows, text goes through GDI with ClearType: the destination pixels are copied into a DIB,
 //! GDI draws the string over them (so ClearType blends against the real background), and the
 //! result is copied back. On Linux and macOS, text is drawn from outlines in the Barlow family (`text_sw.rs`;
-//! `OPENSTUDIO_TEXT=cuprum` for the portable engine). Elsewhere (and on Windows with `OPENSTUDIO_TEXT=portable`) the portable
+//! `HAZE_TEXT=cuprum` for the portable engine). Elsewhere (and on Windows with `HAZE_TEXT=portable`) the portable
 //! engine draws grayscale text with fontdue on GDI's metrics model: the same cell height and
 //! baseline, condensed widths by squeezing glyphs, synthetic bold and italic.
 //!
@@ -128,7 +128,7 @@ pub struct GpuGlyphRun {
 impl TextEngine {
     pub fn new() -> Result<TextEngine, String> {
         #[cfg(windows)]
-        let gdi = match std::env::var("OPENSTUDIO_TEXT").as_deref() {
+        let gdi = match std::env::var("HAZE_TEXT").as_deref() {
             Ok("portable") => None,
             _ => Some(gdi::Gdi::new()?),
         };
@@ -137,7 +137,7 @@ impl TextEngine {
             gdi,
             portable: portable::Fd::new()?,
             #[cfg(unix)]
-            sw: match std::env::var("OPENSTUDIO_TEXT").as_deref() {
+            sw: match std::env::var("HAZE_TEXT").as_deref() {
                 Ok("cuprum") => None,
                 _ => Some(sw::Sw::new()?),
             },

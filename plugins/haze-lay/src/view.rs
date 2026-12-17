@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! HazeLay editor: painting and hit regions (platform independent). The Lemon "Pith" plugin look: the original's
 //! sections as outlined cards under ruled headings, INPUT and OUTPUT as columns at the edges, DELAY TIME, DELAY MODEL

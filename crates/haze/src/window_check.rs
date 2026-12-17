@@ -1,9 +1,9 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 ariymarkowitz
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
-//! `lemonstudio --plugin-window-check <dir> <plugin file>...` (macOS): opens each plugin's editor in a real plugin
+//! `haze --plugin-window-check <dir> <plugin file>...` (macOS): opens each plugin's editor in a real plugin
 //! window, as the app does, at the display's scale, then at 1x and 2x (a window moved between monitors), and checks at
 //! each that the frame's editor area fits the editor's view (neither clipped nor left with a gap). A picture of the
 //! window at each scale goes to `<dir>`. The format is the file's (`.vst`, `.vst3`, `.clap`).
@@ -84,7 +84,7 @@ fn shoot(window: isize, path: &Path) -> bool {
 
 pub fn run(args: &[String]) -> i32 {
     let Some((dir, files)) = args.split_first() else {
-        eprintln!("usage: lemonstudio --plugin-window-check <dir> <plugin file>...");
+        eprintln!("usage: haze --plugin-window-check <dir> <plugin file>...");
         return 2;
     };
     let dir = PathBuf::from(dir);

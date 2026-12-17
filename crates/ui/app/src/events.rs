@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The event editor (Edit automation on a control's right-click menu): the current pattern's control points of one
 //! control, drawn as its level over time, edited with the mouse, and turned into an automation clip. The editing is

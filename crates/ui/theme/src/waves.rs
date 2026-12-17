@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Colourful waveforms (General ▸ Display ▸ "Colorful waveforms"): how a stretch of a sample waveform is coloured by
 //! what it is made of.

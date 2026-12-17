@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Chopping playlist clips: the clip menu's Chop into ▸ Bar / Beat / Beat Random / Regions, and Edit ▸ Slice and
 //! insert space.
@@ -240,7 +240,7 @@ mod tests {
 
     /// A second of a ramp from 0 up (every place in the sample sounds different) at 48 kHz, written once per test.
     fn ramp_wav(name: &str) -> std::path::PathBuf {
-        let wav = std::env::temp_dir().join(format!("os-app-{name}-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("app-{name}-{}.wav", std::process::id()));
         let ramp: Vec<f32> = (0..48000).flat_map(|k| [k as f32 / 48000.0; 2]).collect();
         engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &ramp).unwrap();
         wav

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The limiter's whole processing (Lemon Limiter): gain, an RMS compressor with knee keyed from its own input or a
 //! sidechain, a look-ahead peak limiter, a noise gate and a ceiling with optional soft saturation, all acting on one

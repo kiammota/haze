@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The interface's side of `crate::keep_on_disk` (step 9: the session's side stays there).
 
@@ -42,7 +42,7 @@ mod tests {
         b.extend(b"data");
         b.extend((data as u32).to_le_bytes());
         b.resize(b.len() + data, 0);
-        let p = std::env::temp_dir().join(format!("os-app-keep-{name}-{}-{k}.wav", std::process::id()));
+        let p = std::env::temp_dir().join(format!("app-keep-{name}-{}-{k}.wav", std::process::id()));
         std::fs::write(&p, b).unwrap();
         p
     }

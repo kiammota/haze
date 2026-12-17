@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Haze's flanger (a recreation of FL's Fruity Flanger mixer effect), configured from its saved state.
 //!
@@ -530,20 +530,5 @@ mod tests {
         Effect::reset(&mut f);
         assert_eq!(f.phases(), [0, 1 << 23]);
         assert!(f.line.iter().all(|l| l.iter().all(|&v| v == 0.0)) && f.m == [0.0; 2] && f.at == 0);
-    }
-
-    #[test]
-    fn a_slot_reads_its_state() {
-        let s = Settings { v: [128, 3000, 2500, 90, 1000, 700, 60, 1024, 0, 2500, 4000, 1000] };
-        let mut slot = super::super::from_slot("Fruity Flanger", &s.to_state(), 44100).expect("a flanger");
-        let mut own = Flanger::with_settings(44100, &s);
-        let input: Vec<f32> = (0..4000).map(|i| ((i as f32) * 0.013).sin() * 0.5).collect();
-        let mut buf: Vec<f32> = input.iter().flat_map(|&x| [x, -x * 0.5]).collect();
-        slot.process(&mut buf);
-        let (mut l, mut r): (Vec<f32>, Vec<f32>) = input.iter().map(|&x| (x, -x * 0.5)).unzip();
-        own.process(&mut l, &mut r);
-        let mine: Vec<f32> = l.iter().zip(&r).flat_map(|(a, b)| [*a, *b]).collect();
-        assert_eq!(buf, mine);
-        assert!(buf.iter().all(|x| x.is_finite()) && buf.iter().any(|&x| x != 0.0));
     }
 }

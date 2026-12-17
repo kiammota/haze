@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Lemon Fast Distortion: Haze's fast distortion (a recreation of FL's Fruity Fast Dist) as a plugin. The sound
 //! is `engine::effects::fast_dist`; the editor has the input, the curve's threshold and type, the curve in a well

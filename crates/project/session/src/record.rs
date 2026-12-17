@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Recording (the toolbar's Record button): while it is armed and the transport plays, the notes played on the typing
 //! keyboard, a MIDI keyboard or the Touch controller are written into the current pattern for the selected channel,

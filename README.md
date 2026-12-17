@@ -4,24 +4,9 @@
 
 ### A digital audio workstation shaped around the creative workflow.
 
-**An independent, open-source evolution of Lemon Studio — with a deliberate focus on interface design, usability, responsiveness, and a coherent cross-platform experience.**
+**An independent, open-source DAW focused on interface design, usability, responsiveness, and a coherent cross-platform experience.**
 
-<p>
-  <a href="https://github.com/kiammota/haze/actions/workflows/ci.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/kiammota/haze/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status">
-  </a>
-  <a href="LICENSE">
-    <img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=flat-square" alt="GPL-3.0-or-later license">
-  </a>
-  <a href="https://github.com/kiammota/haze/issues">
-    <img src="https://img.shields.io/github/issues/kiammota/haze?style=flat-square&label=issues" alt="GitHub issues">
-  </a>
-  <a href="https://github.com/kiammota/haze/pulls">
-    <img src="https://img.shields.io/badge/contributions-open-brightgreen?style=flat-square" alt="Contributions welcome">
-  </a>
-</p>
-
-[Explore the project](#about-haze) · [Build from source](#building-from-source) · [Contribute](CONTRIBUTING.md) · [Original project](https://github.com/ItsAlphaNeon/Lemon-Studio)
+[Explore the project](#about-haze) · [Build from source](#building-from-source) · [Contribute](CONTRIBUTING.md)
 
 </div>
 
@@ -29,7 +14,7 @@
 
 ## About Haze
 
-**Haze** is a free and open-source digital audio workstation written in Rust. It is an independent fork of [Lemon Studio](https://github.com/ItsAlphaNeon/Lemon-Studio), developed to take that foundation in a distinct direction.
+**Haze** is a free and open-source digital audio workstation written in Rust, developed as an independent project.
 
 Haze is not intended to be just a re-skin. Its goal is to preserve the expressive, pattern-based workflow and the capabilities of the original project while giving the interface and the user's day-to-day experience a much more deliberate role in the software's evolution.
 
@@ -50,13 +35,10 @@ Haze is being shaped around a few principles:
 
 These are ongoing development goals, not a claim that every part of the interface has already reached its intended state.
 
-## The foundation
+## Project direction
 
-Haze is based on the Lemon Studio source at commit [`6fae274`](https://github.com/ItsAlphaNeon/Lemon-Studio/commit/6fae274b5c2d4edf058bf7042fc51ef1ee426cd5).
-
-That same upstream revision was published as the [Lemon Studio Nightly `2026.12.11.1`](https://github.com/ItsAlphaNeon/Lemon-Studio/releases/tag/nightly-2026.12.11.1), whose release notes identify `6fae274b` as the source revision. This is the starting point for Haze; the fork may diverge as its own changes are developed.
-
-Haze is an independent community project. It is not the official Lemon Studio distribution, and it is not affiliated with or endorsed by the original maintainers.
+Haze is developed and maintained in this repository. Its implementation, priorities, and release process are managed
+as one independent project, with community contributions welcome.
 
 ## What Haze brings together
 
@@ -90,16 +72,16 @@ Haze is developed with Windows, Linux, and macOS in mind. Platform integration i
 | **Linux** | X11 and Wayland environments; native Wayland behavior and compositor integration continue to evolve | PulseAudio-compatible servers (including PipeWire), ALSA, and JACK |
 | **macOS** | Native macOS integration | Core Audio |
 
-Linux users can set `OPENSTUDIO_WAYLAND=1` to request the native Wayland path when available. For current platform caveats and build requirements, see [the development notes](docs/development.md).
+Linux users can set `HAZE_WAYLAND=1` to request the native Wayland path when available. For current platform caveats and build requirements, see [the development notes](docs/development.md).
 
 ## Building from source
 
 Haze is a Rust workspace. You will need a current stable Rust toolchain and the native development dependencies required by your platform and enabled audio/plugin features.
 
 ```bash
-git clone https://github.com/kiammota/haze.git
+git clone <repository-url> haze
 cd haze
-cargo run -p lemonstudio --release
+cargo run -p haze --release
 ```
 
 The first run also builds Haze's built-in plugins. To skip that step during rapid application or interface development:
@@ -107,20 +89,20 @@ The first run also builds Haze's built-in plugins. To skip that step during rapi
 **Linux / macOS**
 
 ```bash
-OPENSTUDIO_NO_PLUGIN_BUILD=1 cargo run -p lemonstudio --release
+HAZE_NO_PLUGIN_BUILD=1 cargo run -p haze --release
 ```
 
 **Windows PowerShell**
 
 ```powershell
-$env:OPENSTUDIO_NO_PLUGIN_BUILD = "1"
-cargo run -p lemonstudio --release
+$env:HAZE_NO_PLUGIN_BUILD = "1"
+cargo run -p haze --release
 ```
 
 To open a project directly:
 
 ```bash
-cargo run -p lemonstudio --release -- path/to/project.lemon
+cargo run -p haze --release -- path/to/project.lemon
 ```
 
 For platform-specific dependencies, tests, workspace layout, command-line options, and development conventions, see [`docs/development.md`](docs/development.md).
@@ -148,7 +130,7 @@ Do not treat the current codebase as a finished production release. Keep backups
 
 Haze is licensed under the [GNU General Public License v3.0 or later](LICENSE). Third-party components retain their own licenses; see [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt).
 
-Haze builds on the work of [ItsAlphaNeon and the Lemon Studio contributors](https://github.com/ItsAlphaNeon/Lemon-Studio). Please visit and support the original project as well.
+Haze is maintained by its contributors and distributed under the terms of the project license.
 
 FL Studio is a trademark of Image-Line Software. Haze is independent and is not affiliated with, sponsored by, or endorsed by Image-Line. VST and ASIO are trademarks of Steinberg Media Technologies GmbH. Other names and marks belong to their respective owners.
 

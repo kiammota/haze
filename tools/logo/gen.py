@@ -1,19 +1,19 @@
 # Copyright (C) 2026 ItsAlphaNeon
 # SPDX-License-Identifier: GPL-3.0-or-later
-# This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+# This file is part of Haze.
 
-"""Generate the Lemon Studio logo data from crates/os-app/assets/logo/logo-*-lemon*.svg.
+"""Generate the Haze logo data from crates/ui/app/assets/logo/logo-*-lemon*.svg.
 
     python tools/logo/gen.py            (run from the repository root)
     python tools/logo/gen.py --rs       (logo.rs only: no Pillow needed)
 
 Writes:
-  crates/os-session/src/logo.rs    the full-colour logo's parts (the startup splash), those the Nightly logo has
+  crates/project/session/src/logo.rs    the full-colour logo's parts (the startup splash), those the Nightly logo has
                                    instead, and the greyscale mark (drawn in one tint), as absolute M/L/Q/C/Z path data
-  crates/os-app/assets/lemonstudio.ico  app icon, 16..256 px (exe, window, taskbar), from the owner's
-                                        bitmap assets/logo/icon-lemon.png (edited in icon-lemon.pdn, Paint.NET)
-  crates/os-app/assets/lemonstudio.png  the same icon at 256 px (Linux: window icon and desktop entry)
-  crates/os-app/assets/lemonstudio-nightly.{ico,png}  the same for nightly builds, from assets/logo/icon-lemon-nightly.png
+  crates/ui/app/assets/haze.ico  app icon, 16..256 px (exe, window, taskbar), from the
+                                 bitmap assets/logo/icon-lemon.png (edited in icon-lemon.pdn, Paint.NET)
+  crates/ui/app/assets/haze.png  the same icon at 256 px (Linux: window icon and desktop entry)
+  crates/ui/app/assets/haze-nightly.{ico,png}  the same for nightly builds, from assets/logo/icon-lemon-nightly.png
 """
 import importlib.util
 import os
@@ -22,7 +22,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-ASSETS = os.path.join(ROOT, "crates", "os-app", "assets")
+ASSETS = os.path.join(ROOT, "crates", "ui", "app", "assets")
 spec = importlib.util.spec_from_file_location("tabler_gen", os.path.join(ROOT, "tools", "tabler-icons", "gen.py"))
 tg = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tg)
@@ -76,7 +76,7 @@ def write_rs():
     for sid in NIGHTLY_SHARED:
         assert nightly[sid] == colour[sid], "the Nightly and full-colour logos differ in " + sid
     lines = tg.HEADER + [
-        "//! Lemon Studio logo, generated from `assets/logo/logo-colored-lemon.svg` and `logo-greyscale-lemon.svg` by",
+        "//! Haze logo, generated from `assets/logo/logo-colored-lemon.svg` and `logo-greyscale-lemon.svg` by",
         "//! `tools/logo/gen.py`: do not edit. Absolute M/L/Q/C/Z path data in viewBox units.",
         "",
         "pub const VIEW_W: f32 = %s;" % tg.fmt(vb[2]),
@@ -100,7 +100,7 @@ def write_rs():
         "/// The greyscale mark, drawn in one tint (`icons::logo`).",
         "pub const PATHS: &[&str] = &[RECORD, CENTER, RIND, SLICES[0], SLICES[1], SLICES[2], SLICES[3]];",
     ]
-    with open(os.path.join(ROOT, "crates", "os-session", "src", "logo.rs"), "w", newline="\n") as f:
+    with open(os.path.join(ROOT, "crates", "project", "session", "src", "logo.rs"), "w", newline="\n") as f:
         f.write("\n".join(lines) + "\n")
 
 
@@ -122,8 +122,8 @@ def write_icons(bitmap, name):
 def main():
     write_rs()
     if "--rs" not in sys.argv[1:]:
-        write_icons("icon-lemon.png", "lemonstudio")
-        write_icons("icon-lemon-nightly.png", "lemonstudio-nightly")
+        write_icons("icon-lemon.png", "haze")
+        write_icons("icon-lemon-nightly.png", "haze-nightly")
 
 
 if __name__ == "__main__":

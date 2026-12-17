@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Lemon SoundFont Player: Haze's SoundFont 2 player as a VST3 / CLAP plugin (nih-plug). It plays one preset
 //! of a `.sf2` file, in one of two playback modes (Classic or Modern), and keeps the original player's saved state, so

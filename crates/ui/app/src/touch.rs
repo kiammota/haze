@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The Touch controller (VIEW > Touch controller, Alt+F7, the toolbar's touch button): a window of 4 x 4 note pads or a
 //! two-octave keyboard; pressing one plays the selected channel like a MIDI key. The layout is here; the window is

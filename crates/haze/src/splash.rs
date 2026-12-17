@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The startup splash: General ▸ Miscellaneous "Show startup splash screen" (`prefs::SHOW_SPLASH`). With the check on,
 //! a borderless window centred on the primary monitor, above every other window, shows the full-colour logo as a
@@ -988,8 +988,7 @@ mod x11 {
             AtomEnum::STRING,
             app::version::NAME.as_bytes(),
         );
-        let _ =
-            c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_CLASS, AtomEnum::STRING, b"lemonstudio\0Haze\0");
+        let _ = c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_CLASS, AtomEnum::STRING, b"haze\0Haze\0");
         // No input region: clicks go through to what is behind.
         let _ = c.shape_rectangles(shape::SO::SET, shape::SK::INPUT, ClipOrdering::UNSORTED, win, 0, 0, &[]);
         let gc = c.generate_id().ok()?;
@@ -1050,7 +1049,7 @@ mod x11 {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// macOS: the splash in a process of its own (`lemonstudio --splash`). AppKit puts no window of a process on the
+// macOS: the splash in a process of its own (`haze --splash`). AppKit puts no window of a process on the
 // screen before its main thread has launched it, and the app's main thread is busy starting up until just before the
 // main window shows; the splash process launches at once and animates on its own main thread, from what the app writes
 // down its standard input. A borderless, clear window at the status level, whose layer it fills.

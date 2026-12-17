@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! A test plugin built into the test binary: one mono input port and one mono output port, as DPF's Kars has its
 //! output. Its output is half its input plus 0.25 (so an instrument call is heard too), and it records the channel

@@ -1,8 +1,8 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
-//! The VST 2 bridge: 32-bit plugins run in a helper process (`lemonstudio-bridge32`, built for 32-bit Windows) and
+//! The VST 2 bridge: 32-bit plugins run in a helper process (`haze-bridge32`, built for 32-bit Windows) and
 //! the host talks to them through shared memory. This crate holds what both sides share (the messages, the channels)
 //! and the helper itself; the host's side is `vst2::bridged`.
 //!

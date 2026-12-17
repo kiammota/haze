@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! AppKit parts of a Lemon plugin editor (macOS), with the API and model of `x11` so the plugins run their Linux editor
 //! loop unchanged: the editor's view (a flipped `NSView`, a subview of the host's) is made on the main thread in

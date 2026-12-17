@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The dump to the piano roll: one note per slice, in slice order, on the slice's key at velocity 100, placed by the
 //! loop's beats (Normal) or by the slice's time at the project's tempo (Original length). Positions are in beats; the

@@ -35,9 +35,9 @@ downloads them itself, so they carry no downloaded-from-the-internet mark.
 | Windows | `%LOCALAPPDATA%\Programs\Haze\Haze.exe` | `Haze.lnk` in the Start menu (no folder), and on the desktop if chosen | `%LOCALAPPDATA%\Haze\Updates\<channel>` |
 | Windows, nightly | `%LOCALAPPDATA%\Programs\Haze Nightly\HazeNightly.exe` | `Haze Nightly.lnk` | as above |
 | macOS | `/Applications/Haze.app`, or wherever the user put it | The Dock | `~/Library/Caches/Haze/Updates/<channel>` |
-| Linux | `~/Applications/Haze.AppImage`, or wherever the user put it | `~/.local/share/applications/lemonstudio.desktop` | `~/.cache/Haze/Updates/<channel>` |
+| Linux | `~/Applications/Haze.AppImage`, or wherever the user put it | `~/.local/share/applications/haze.desktop` | `~/.cache/Haze/Updates/<channel>` |
 
-Settings, presets and the rest of the user folder stay where [os-paths](../crates/os-paths/src/lib.rs) puts them.
+Settings, presets and the rest of the user folder stay where [paths](../crates/shared/paths/src/lib.rs) puts them.
 Installing and uninstalling never touch them.
 
 The plugins for other DAWs, when chosen, go to the per-user plugin folders that every DAW scans:

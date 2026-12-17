@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The knobs a change, an undo step or a controller link names (control-plane step 9: the session's; `crate::knobs`
 //! keeps how they behave under the mouse, `KnobUi`), and the dialogs' own knobs they include; the project's values of them.

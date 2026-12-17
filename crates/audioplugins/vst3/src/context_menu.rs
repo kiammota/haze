@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Context menus: the component handler answers `IComponentHandler3`, whose `createContextMenu` gives the plug-in an
 //! `IContextMenu` holding the host's entries for the parameter right-clicked in its editor ("Create automation clip").

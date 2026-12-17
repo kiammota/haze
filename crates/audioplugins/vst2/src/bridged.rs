@@ -1,9 +1,9 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The host's side of the VST 2 bridge (Windows): a 32-bit plugin runs in its own helper process
-//! (`lemonstudio-bridge32`, crate `os-vst2-bridge`), one per instance, and the host gets a stand-in effect whose
+//! (`haze-bridge32`, crate `vst2-bridge`), one per instance, and the host gets a stand-in effect whose
 //! functions carry every call there and back. The rest of this crate hosts the stand-in as it hosts any effect, so
 //! loading, processing, parameters, state, MIDI and the editor work unchanged; a helper that crashes or hangs takes only
 //! its plugin with it (silent from then on).
@@ -42,7 +42,7 @@ const AUDIO_TIMEOUT: Duration = Duration::from_secs(5);
 const PARAMS_FRESH: Duration = Duration::from_millis(100);
 
 /// The helper's file name.
-pub const HELPER: &str = "lemonstudio-bridge32.exe";
+pub const HELPER: &str = "haze-bridge32.exe";
 
 /// The helper Haze runs 32-bit plugins with, when it has one: `OS_VST2_BRIDGE`, else the one beside this
 /// program, else the one this program carries (written out once), else (a build from source) the one Cargo built
@@ -77,12 +77,12 @@ pub fn helper() -> Option<PathBuf> {
         .clone()
 }
 
-/// The helper this program was built carrying (`LEMON_BRIDGE32` at build time), written to the user's temporary
+/// The helper this program was built carrying (`HAZE_BRIDGE32` at build time), written to the user's temporary
 /// folder under a name that changes with its contents.
 fn carried() -> Option<PathBuf> {
     #[cfg(lemon_bridge32)]
     {
-        const BYTES: &[u8] = include_bytes!(env!("LEMON_BRIDGE32_FILE"));
+        const BYTES: &[u8] = include_bytes!(env!("HAZE_BRIDGE32_FILE"));
         let hash =
             BYTES.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3));
         let path = std::env::temp_dir().join(format!("Haze-bridge32-{hash:016x}.exe"));
@@ -142,7 +142,7 @@ impl Link {
     fn kill(&self) {
         if !self.dead.swap(true, Ordering::AcqRel) {
             unsafe { TerminateProcess(self.process, 1) };
-            eprintln!("[os-vst2] {}: the 32-bit plugin's helper stopped answering", self.name);
+            eprintln!("[vst2] {}: the 32-bit plugin's helper stopped answering", self.name);
         }
     }
 

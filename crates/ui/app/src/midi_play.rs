@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! What the input devices' messages do (spec: ui/midi-settings.md §3, §4, §8): notes play the selected channel through
 //! the velocity curve and links, the foot pedal holds them, the channels set on Settings > MIDI preview, jump and mute,
@@ -570,7 +570,7 @@ mod tests {
         assert!(crate::remote::link_of(&crate::settings_file::store(), pan).is_none());
     }
     /// Master sync to a real loopback port (loopMIDI's "LemonKeys" here): Start, then clocks at 24 a quarter, then Stop
-    /// (needs the port and an audio device): `cargo test -p os-app master_clock_loopback -- --ignored`.
+    /// (needs the port and an audio device): `cargo test -p app master_clock_loopback -- --ignored`.
     #[cfg(feature = "midi-io")]
     #[test]
     #[ignore]

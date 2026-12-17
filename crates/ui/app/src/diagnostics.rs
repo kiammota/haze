@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! HELP ▸ Diagnostics (Haze's design: the original's entry was not examined, and its support tools are the
 //! maker's own): a plain-text report of this build, the system, the audio settings, the plugins found and the open

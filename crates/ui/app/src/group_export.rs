@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! FILE ▸ Export all playlist track groups...: a folder picker, then one file per playlist track group (a track and
 //! the grouped tracks under it) and per ungrouped track that has clips, from the song's start to the end of its clips

@@ -1,10 +1,10 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
-//! os-render: render an FLP project to a 32-bit float WAV with the Haze engine.
+//! haze-render: render an FLP project to a 32-bit float WAV with the Haze engine.
 //!
-//! Usage: os-render <project.flp> <out.wav> [--pattern N] [--rate HZ] [--factory DIR] [--threads N]
+//! Usage: haze-render <project.flp> <out.wav> [--pattern N] [--rate HZ] [--factory DIR] [--threads N]
 //!
 //! `--factory` is the FL Studio install folder used to resolve `%FLStudioFactoryData%` sample
 //! paths (default: `C:\Program Files\Image-Line\FL Studio 2026` if present).
@@ -21,7 +21,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("os-render: {e}");
+            eprintln!("haze-render: {e}");
             ExitCode::from(1)
         }
     }
@@ -48,7 +48,7 @@ fn run() -> Result<(), String> {
     }
     let [input, output] = positional.as_slice() else {
         return Err(
-            "usage: os-render <project.flp> <out.wav> [--pattern N] [--rate HZ] [--factory DIR] [--threads N]".into()
+            "usage: haze-render <project.flp> <out.wav> [--pattern N] [--rate HZ] [--factory DIR] [--threads N]".into()
         );
     };
 

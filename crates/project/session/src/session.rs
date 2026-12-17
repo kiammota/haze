@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The session: the open project and what goes with it (its history, the command layer, where it is saved, what
 //! playback still has to be told), apart from the interface's state. It lives inside `app::State` for now; the edits

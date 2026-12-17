@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! LIN: a linear-phase filter whose magnitude is the bands'. A table of gains from the bands' coefficients becomes a
 //! kernel of `N / 2` taps, convolved by FFT in blocks of `N / 2`; a new kernel fades in over the crossfade time while

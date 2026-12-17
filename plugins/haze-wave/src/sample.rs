@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The one sample HazeWave holds: 1 or 2 channels at any rate, kept as 16-bit int or 32-bit float, with its markers,
 //! regions and loop. Positions are in sample frames from 0; ranges are inclusive at both ends, as Edison saves them.

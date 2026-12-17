@@ -38,7 +38,7 @@ Systems a fully functional DAW can't ship without.
   DSP), and the mixer's separation term in single precision. The other engine pages (the arpeggiator, echo delay,
   tracking, gate time, time shift, glides on all five levels, control points on sends, tempo by control point) come
   after the alpha, under "After the alpha". The engine's own voice (the browser's previews, the engine's tests and
-  `os-render`) stays Haze's own and is not held to the voice pages. Lemon Trio keeps FL 26's averaged edges
+  `haze-render`) stays Haze's own and is not held to the voice pages. Lemon Trio keeps FL 26's averaged edges
   with HQ off: FL 24.1's exports show a plain table lookup, and the specs leave open which version is right
 
 ## Built-in instruments and effects
@@ -73,7 +73,7 @@ sixteen effects and the Tesla audio editor; these are the gaps a project made in
   colour and icon. Its window (the slot menu's Container ▸ Edit list..., or opening the slot) opens each effect's
   plugin window, turns and types in its wet and dry levels on knobs that follow automation, and removes, moves and
   adds effects, one undo step each
-  ([container.rs](../crates/os-session/src/container.rs), [chain.rs](../crates/os-engine/src/chain.rs)). Containers are
+  ([container.rs](../crates/project/session/src/container.rs), [chain.rs](../crates/audio/engine/src/chain.rs)). Containers are
   saved in Haze's projects. The effects inside are automated and linked as a slot's effect is, their wet and
   dry levels too (clips and controller links name the member by its container's slot and its id, so they follow it
   when it moves and are saved with the project), and their windows have their presets, a slot effect's menu
@@ -91,7 +91,7 @@ sixteen effects and the Tesla audio editor; these are the gaps a project made in
   levels, controllers, sidechains, instruments) and Patcher channels stay as they were and the hint names each with
   its reason. The browser's Lemon Container entry dropped with Shift wraps a slot's effect or a channel's instrument
 - [x] **Transient Processor, Chorus and Stereo Shaper compared with FL Studio 2026's exports.** Six of the seven
-  small effects match sample for sample in the tests (98 cases for these three: `os-engine/tests/integration/fx_null.rs`); the
+  small effects match sample for sample in the tests (98 cases for these three: `engine/tests/integration/fx_null.rs`); the
   Chorus uses the true pi where the original's is a hair off, so 10 of its 21 cases match and the rest are at least
   37 dB below the test signal
 
@@ -115,22 +115,22 @@ Greyed-out controls and partial features. These can land alongside the blockers.
   controls), the track and slot menus' Change icon..., the slot menu's Link all parameters... and its Patcherize and
   Patcherize all (Wrap in container, Wrap all in container: see Patcher), Mixer options ▸ Detached (the mixer in a
   native window of its own), and last Assign to new / Unassign from Audio track(s) and Select ▸ Channels and playlist
-  tracks routed to this track (audio tracks, [track_links.rs](../crates/os-session/src/track_links.rs)) were enabled.
+  tracks routed to this track (audio tracks, [track_links.rs](../crates/project/session/src/track_links.rs)) were enabled.
   Scaling ▸ is greyed for a slot without a hosted plugin, "(no saved states)" when none is saved. Not counted: the
-  layout combo's seven other layouts ([mixer.rs](../crates/os-app/src/mixer.rs)). Still greyed as of 2026-12-04: the
+  layout combo's seven other layouts ([mixer.rs](../crates/ui/app/src/mixer.rs)). Still greyed as of 2026-12-04: the
   latency menus' Set from and Bypass track latency compensation (Adjust position of recorded audio and Delay audio
   output work since then), and Override global mapping... on the mixer knobs
 - [x] **Playlist right-click menus.** None greyed out since 2026-10-30: the last five, the picker's Change icon and
   the plugin window's Link all parameters..., Change icon..., Save channel state as... and Browse channel states, work
   as Haze's design (Change icon is kept for the session only). This counts greyed entries only: entries of the
   original that Haze does not have are left out of these menus
-  ([playlist.rs](../crates/os-app/src/playlist.rs), [channel_states.rs](../crates/os-app/src/channel_states.rs))
+  ([playlist.rs](../crates/ui/app/src/playlist.rs), [channel_states.rs](../crates/ui/app/src/channel_states.rs))
 - [x] **Channel rack right-click menus.** 6 of the rack's own entries greyed out on 2026-11-02, counted entry by
   entry after 29 more were enabled (Receive notes from ▸ Unlock and Computer keyboard, Switch auto-bypass for all
   plugins, Change icon ▸, Show waveform preview, MIDI channel through, Restretch all, Detached and Patcherize, as
   Wrap in container, on 2026-10-30; Assign to new instrument track, with the playlist's instrument tracks, and Burn
   MIDI to ▸ Current pattern and New pattern, from the channel's arpeggiator and echo delay or the notes its CLAP or
-  VST 3 plugin puts out ([burn_midi.rs](../crates/os-app/src/burn_midi.rs)), on 2026-11-02): Loop starter and its 3
+  VST 3 plugin puts out ([burn_midi.rs](../crates/ui/app/src/burn_midi.rs)), on 2026-11-02): Loop starter and its 3
   playlist-track options (it is built on the original's online loop library), Auto fill (greyed on every channel
   tried in the original; what it does is unknown), Create instrument (no multi-sample instrument to put the samples
   in yet). The knob, mixer box and LED menus'
@@ -144,7 +144,7 @@ Greyed-out controls and partial features. These can land alongside the blockers.
   not described), and Edit automation in piano roll on the swing knob, the mixer box and the LED (the piano roll has
   no lane for the main swing, a channel's mixer track or its switch; greyed in the original too, which also greys Edit
   events in new window there, 2026-11-02)
-  ([rack.rs](../crates/os-app/src/rack.rs), [burn_midi.rs](../crates/os-app/src/burn_midi.rs)). These stay greyed
+  ([rack.rs](../crates/ui/app/src/rack.rs), [burn_midi.rs](../crates/ui/app/src/burn_midi.rs)). These stay greyed
   for the alpha (decided 2026-11-02): each waits on something Haze does not have yet or on what the original
   does, listed under "After the alpha"
 - [x] **Main menu bar.** 2 of its 137 entries greyed out on 2026-10-30, counted entry by entry after Save audio
@@ -153,7 +153,7 @@ Greyed-out controls and partial features. These can land alongside the blockers.
   and Disabled not counted; greyed on Linux), Lock / Unlock all tracks to / from their clips (the last four as Lemon
   Studio's design) and Set up for MIDI export (with the new ADD ▸ MIDI Out, Lemon MIDI Out) were enabled: TOOLS >
   Control builder (no control builder yet); VIEW > Script output (no scripting)
-  ([menus.rs](../crates/os-app/src/views/menus.rs)). Both stay greyed for the alpha (decided 2026-11-02), listed
+  ([menus.rs](../crates/ui/app/src/views/menus.rs)). Both stay greyed for the alpha (decided 2026-11-02), listed
   under "After the alpha"
 - [x] **TOOLS ▸ Audio logger and Dump to audio editor.** Enabled (on by default, as in FL Studio) keeps the last 1 to
   10 minutes of what the device plays, the header showing the memory used; Dump puts them into the master track's
@@ -205,7 +205,7 @@ the alpha; the larger gaps it found are on the roadmap.
 
 - [ ] **Consolidate and Export all playlist tracks leave out plugins.** Both render without hosted instruments and
   effects, so plugin channels come out silent; Consolidate still mutes the source clips
-  ([playlist.rs](../crates/os-app/src/playlist.rs))
+  ([playlist.rs](../crates/ui/app/src/playlist.rs))
 - [ ] **The playlist's bars are always 4 beats.** Its bars, ruler and Bar snap ignore the project's time signature and
   time signature markers
 - [ ] **Menus show keys that do something else.** The playlist's ▸ Select menu (Ctrl+Enter, Shift+C), the mixer track
@@ -247,7 +247,7 @@ contributions that add other installers or packaging are declined.
 
 - [ ] **Prebuilt binaries for Windows, macOS and Linux.** The release workflow builds them, a nightly from main every
   night and a tagged release from a `vMAJOR.MINOR.PATCH` tag: a Windows `.exe`, a Linux AppImage and a macOS `.app`
-  (Apple silicon), each updating itself (`lemonstudio-updater`), and the plugins for other DAWs as a zip per platform.
+  (Apple silicon), each updating itself (`haze-updater`), and the plugins for other DAWs as a zip per platform.
   Installers for a first install go beside them: a setup `.exe` and an `.msi` for Windows, a `.dmg` for macOS
   ([installers.md](installers.md)).
   Left: the steps under "Going live" in [releasing.md](releasing.md), its first run and trying the updates on each

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Settings ▸ Project ▸ Data folder, drawn: the Data folder combo; Rename, the folder button and the path; Ask for data
 //! folder; Copy used samples to the project folder. What they do: `crate::data_folder`.

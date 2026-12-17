@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! `--editor out.bmp`: observe a native plugin's editor in our own process (black-box). Creates a host
 //! window off every screen, asks the plugin to show its editor in it (plugin dispatcher `ShowEditor`,

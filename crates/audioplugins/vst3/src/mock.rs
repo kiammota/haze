@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! A test plug-in built into the test binary: a gain effect whose edit controller is a separate class, the layout most
 //! VST 3 plug-ins use (Haze's own bundles are single-component). It covers what those bundles do not reach:

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! One voice of a note (one unison voice): its articulators, six operators, three filter modules and output gains.
 //! It renders a stretch at a time (the rest of a control block, cut short where the host's render call ends) into

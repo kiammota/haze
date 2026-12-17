@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The player's built-in reverb and chorus. Only the modern mode plays them (the 32-bit player's built-in effects
 //! add nothing to its output); they take the whole dry mix, whatever the font's own send amounts, and their level

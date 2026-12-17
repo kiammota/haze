@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The arithmetic the Sytrus pages name: `single( )`, Round, Trunc, the flush of tiny values, the level curve and the
 //! matrix gain. Where the pages say "extended precision" Haze works in doubles (the nearest width Rust has).

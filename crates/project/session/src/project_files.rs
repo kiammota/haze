@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! FILE's project file rows (also TOOLS ▸ Delete unused files and save project): Revert to last backup, Save as
 //! template..., New from template ▸, Save to new project folder... and Delete unused files and save project.

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Piano roll note groups: ▸ Group > Group (Shift+G) puts the selected notes in a group of their own, Ungroup (Alt+G)
 //! takes the selected notes' groups apart. A click on a grouped note highlights its whole group (without selecting

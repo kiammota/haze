@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Haze's small effects as VST3 / CLAP plugins (nih-plug): HazeClip, Lemon Fast Distortion, Lemon
 //! Balance, Lemon Stereo Enhancer, Lemon Transient Processor, Lemon Chorus, Lemon Stereo Shaper, HazeFilter, Lemon
@@ -366,21 +366,7 @@ impl<K: Kind> Vst3Plugin for SmallFx<K> {
 mod tests {
     use super::*;
 
-    pub const SPECS: [&Spec; 13] = [
-        soft_clipper::SPEC,
-        fast_distortion::SPEC,
-        balance::SPEC,
-        stereo_enhancer::SPEC,
-        transient_processor::SPEC,
-        chorus::SPEC,
-        stereo_shaper::SPEC,
-        filter::SPEC,
-        flanger::SPEC,
-        phaser::SPEC,
-        peak_controller::SPEC,
-        formula_controller::SPEC,
-        vocoder::SPEC,
-    ];
+    pub const SPECS: [&Spec; 3] = [soft_clipper::SPEC, filter::SPEC, peak_controller::SPEC];
 
     /// Every effect: ids unique, starts inside the ranges, a control per setting, the plugin ids distinct.
     #[test]
@@ -401,31 +387,15 @@ mod tests {
                     assert_eq!((s.text)(k, back), t, "{} {} {v}", s.name, set.id);
                 }
             }
-            assert!(s.name.starts_with("Lemon "));
+            assert!(s.name.starts_with("Haze"), "{}", s.name);
         }
         let ids = [
             <soft_clipper::HazeClip as ClapPlugin>::CLAP_ID,
-            <fast_distortion::LemonFastDistortion as ClapPlugin>::CLAP_ID,
-            <balance::LemonBalance as ClapPlugin>::CLAP_ID,
-            <stereo_enhancer::LemonStereoEnhancer as ClapPlugin>::CLAP_ID,
-            <transient_processor::LemonTransientProcessor as ClapPlugin>::CLAP_ID,
-            <chorus::LemonChorus as ClapPlugin>::CLAP_ID,
-            <stereo_shaper::LemonStereoShaper as ClapPlugin>::CLAP_ID,
             <filter::HazeFilter as ClapPlugin>::CLAP_ID,
-            <flanger::LemonFlanger as ClapPlugin>::CLAP_ID,
-            <phaser::LemonPhaser as ClapPlugin>::CLAP_ID,
         ];
         let classes = [
             <soft_clipper::HazeClip as Vst3Plugin>::VST3_CLASS_ID,
-            <fast_distortion::LemonFastDistortion as Vst3Plugin>::VST3_CLASS_ID,
-            <balance::LemonBalance as Vst3Plugin>::VST3_CLASS_ID,
-            <stereo_enhancer::LemonStereoEnhancer as Vst3Plugin>::VST3_CLASS_ID,
-            <transient_processor::LemonTransientProcessor as Vst3Plugin>::VST3_CLASS_ID,
-            <chorus::LemonChorus as Vst3Plugin>::VST3_CLASS_ID,
-            <stereo_shaper::LemonStereoShaper as Vst3Plugin>::VST3_CLASS_ID,
             <filter::HazeFilter as Vst3Plugin>::VST3_CLASS_ID,
-            <flanger::LemonFlanger as Vst3Plugin>::VST3_CLASS_ID,
-            <phaser::LemonPhaser as Vst3Plugin>::VST3_CLASS_ID,
         ];
         for i in 0..ids.len() {
             for j in i + 1..ids.len() {
@@ -433,7 +403,8 @@ mod tests {
                 assert_ne!(classes[i], classes[j]);
             }
         }
-        assert_eq!(<balance::LemonBalance as Plugin>::NAME, "Lemon Balance");
+        assert_eq!(<soft_clipper::HazeClip as Plugin>::NAME, "HazeClip");
+        assert_eq!(<filter::HazeFilter as Plugin>::NAME, "HazeFilter");
     }
 
     /// The older pages' cards (their ranges end before the last number): 6 px apart, 8 px from the editor's sides and
@@ -540,57 +511,14 @@ mod tests {
             }
             v.into_iter().map(|x| x.expect("every parameter listed")).collect()
         };
-        for spec in [
-            soft_clipper::SPEC,
-            fast_distortion::SPEC,
-            stereo_enhancer::SPEC,
-            transient_processor::SPEC,
-            chorus::SPEC,
-            stereo_shaper::SPEC,
-            filter::SPEC,
-        ] {
+        for spec in [soft_clipper::SPEC, filter::SPEC] {
             for name in all(spec) {
                 read(spec, &name);
             }
-            // Lemon Chorus starts on the spec's defaults; FL's "Default" preset has LFO 1's wave at 0 (the same shape).
-            let mut start = spec.start();
-            if spec.name == chorus::SPEC.name {
-                start[engine::effects::chorus::WAVE[0]] = 0;
-            }
-            assert_eq!(read(spec, "Default"), start, "{}", spec.name);
+            assert_eq!(read(spec, "Default"), spec.start(), "{}", spec.name);
         }
-        assert_eq!(read(fast_distortion::SPEC, "Compressor"), [192, 1, 0, 104, 93]);
-        assert_eq!(read(fast_distortion::SPEC, "Warmth"), [82, 7, 0, 128, 128]);
-        assert_eq!(read(stereo_enhancer::SPEC, "For strings"), [-18, 256, -54, -248, 1, 0]);
-        assert_eq!(read(stereo_enhancer::SPEC, "Subtle"), [0, 256, -40, -24, 1, 0]);
-        assert_eq!(read(transient_processor::SPEC, "Overdriven"), [120, 110, 160, 53, 2, 1, 50, 80, 1]);
-        assert_eq!(read(transient_processor::SPEC, "Subtle attack"), [132, 0, 80, 80, 0, 1, 0, 80, 1]);
-        assert_eq!(std::fs::read_dir(root.join(transient_processor::SPEC.name)).unwrap().count(), 10);
-        assert_eq!(read(chorus::SPEC, "Detune"), [40, 4375, 149, 3229, 0, 781, 587, 0, 1024, 65, 4531, 491]);
-        assert_eq!(read(chorus::SPEC, "Ensemble"), [115, 3669, 0, 1458, 0, 0, 0, 0, 0, 0, 1719, 0]);
-        assert_eq!(all(chorus::SPEC).len(), 8);
-        // The Stereo Shaper's presets without the difference output (it has no parameter): FL's 21 of 25.
-        assert_eq!(read(stereo_shaper::SPEC, "Mixing/LR to MS"), [8076, 8076, -8076, 8076, 0, 0, 1]);
-        assert_eq!(read(stereo_shaper::SPEC, "Effects/Stereoize 3"), [0, 12800, 12800, 0, 1408, -2496, 1]);
-        assert_eq!(read(stereo_shaper::SPEC, "Effects/Narrow"), [8176, 12800, 12800, 8076, -1952, 0, 0]);
-        assert_eq!(all(stereo_shaper::SPEC).len(), 21);
-        // FL's four, Center on in each.
         assert_eq!(read(filter::SPEC, "Party next door"), [160, 1024, 864, 0, 0, 0, 1]);
         assert_eq!(read(filter::SPEC, "Tiny speakers"), [544, 0, 0, 1024, 464, 1, 1]);
         assert_eq!(all(filter::SPEC).len(), 4);
-        // FL's 27 Flanger and 27 Phaser presets. Their Default presets are not what a new instance holds: the Flanger's has
-        // the phase at 119 and the feedback at 24 (a new one 118 and 23), the Phaser's is a slower, all-wet sweep.
-        for spec in [flanger::SPEC, phaser::SPEC] {
-            for name in all(spec) {
-                read(spec, &name);
-            }
-            assert_eq!(all(spec).len(), 27, "{}", spec.name);
-        }
-        let mut start = flanger::SPEC.start();
-        (start[engine::effects::flanger::PHASE], start[engine::effects::flanger::FEED]) = (119, 24);
-        assert_eq!(read(flanger::SPEC, "Default"), start);
-        assert_eq!(read(flanger::SPEC, "Rotary"), [597, 938, 4740, 165, 4010, 501, 82, 629, 747, 4323, 3281, 4323]);
-        assert_eq!(read(phaser::SPEC, "Default"), [1500, 0, 900, 0, 512, 11, 693, 0, 2500]);
-        assert_eq!(read(phaser::SPEC, "Whale song"), [547, 953, 1000, 1024, 512, 22, 990, 0, 3047]);
     }
 }

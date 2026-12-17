@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The document HazeWave edits: the sample, the selection, the undo history, the settings that are saved with it. Every
 //! edit goes through here: Edit menu operations (with click-free joints), the tools, markers, regions and the loop.

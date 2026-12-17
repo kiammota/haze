@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Lemon Phaser: Haze's phaser (a recreation of FL's Fruity Phaser) as a plugin. The sound is
 //! `engine::effects::phaser`, started as a loaded project's slot (the filters empty, the LFO as after the idle

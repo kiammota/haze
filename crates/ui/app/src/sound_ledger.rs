@@ -1,10 +1,10 @@
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Always-on sound-regression ledger.
 //!
-//! Renders a compact set of self-contained musical scenarios through the real `os-engine` and linked stock plugins
+//! Renders a compact set of self-contained musical scenarios through the real `engine` and linked stock plugins
 //! (no external files or environment variables required) on every `cargo test`, verifying:
 //! 1. Finite, non-silent audio within expected headroom (no NaN/Inf, no runaway blowup, no silent collapse).
 //! 2. Stereo RMS dBFS, Peak dBFS, and spectral balance within tight cross-platform tolerances (±0.08 dB),
@@ -12,7 +12,7 @@
 //! 3. Bit-for-bit repeatability on repeated renders and bit-for-bit parity between single-threaded and multi-threaded
 //!    (`engine::parallel::Pool`) engine runs.
 //!
-//! When an intentional sound change is made, run with `OS_LEDGER_PRINT=1 cargo test -p os-app sound_ledger -- --nocapture`
+//! When an intentional sound change is made, run with `OS_LEDGER_PRINT=1 cargo test -p app sound_ledger -- --nocapture`
 //! to inspect the new measured figures and update the recorded ledger entry with a dated reason.
 
 #![cfg(all(

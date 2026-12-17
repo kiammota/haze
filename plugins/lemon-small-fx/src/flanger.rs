@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Lemon Flanger: Haze's flanger (a recreation of FL's Fruity Flanger) as a plugin. The sound is
 //! `engine::effects::flanger`, started as a loaded project's slot (lines empty, the LFO at phase 0); the editor is

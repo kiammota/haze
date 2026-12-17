@@ -1,7 +1,7 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The interface's side of `crate::project_info` (step 9: the session's side stays there).
 
@@ -254,7 +254,7 @@ impl App {
 }
 
 /// Writes the Info box being edited into the project. One-line boxes drop leading and trailing blanks; an emptied box
-/// clears its field (a file that has the field keeps it, empty, apart from the web link; os-flp `apply`). Unchanged
+/// clears its field (a file that has the field keeps it, empty, apart from the web link; flp `apply`). Unchanged
 /// text changes nothing.
 pub fn accept_info(s: &mut State) {
     let Some(e) = s.settings.info_edit.take() else { return };

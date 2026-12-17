@@ -1,9 +1,9 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The plugin editor: a child of the host's window (Win32, X11 on Linux, an NSView on macOS) that paints `view` with
-//! the os-ui canvas, and the editor logic (platform independent): knob and fader drags with the cursor held in place,
+//! the ui-kit canvas, and the editor logic (platform independent): knob and fader drags with the cursor held in place,
 //! the switches, wheel and reset gestures, the parameter menus. Edits show and sound at once (`plugkit::vals`). The
 //! room visual turns all the time: the editor repaints on every timer tick.
 //!

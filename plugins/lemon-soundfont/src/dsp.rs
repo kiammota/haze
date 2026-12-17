@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The voices: a SoundFont 2 synthesizer (sample playback with loops, pitch, the volume and modulation envelopes,
 //! the two LFOs, the resonant low-pass filter, modulators), with the interpolation and level laws of the chosen

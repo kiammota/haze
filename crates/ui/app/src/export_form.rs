@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! FILE > Export audio (Ctrl+R) and Export MP3 (Shift+Ctrl+R): the Export form (`project_forms::Form::Export`), what
 //! its parts do, and the export it starts. `views::export_form` paints it; `export` writes the files.

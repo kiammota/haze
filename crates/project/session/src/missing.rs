@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! An opened project's missing files. Samples whose stored path is not found are looked for by name in the project's
 //! own folders (a project unzipped or moved from another computer keeps its samples beside it). Once the project has

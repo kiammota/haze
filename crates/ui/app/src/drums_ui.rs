@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The interface's side of `crate::drums` (step 9: the session's side stays there).
 
@@ -58,7 +58,7 @@ mod tests {
         let mut f = b"RIFF".to_vec();
         f.extend((body.len() as u32).to_le_bytes());
         f.extend(body);
-        let p = std::env::temp_dir().join(format!("openstudio-drums-{}-{name}.wav", std::process::id()));
+        let p = std::env::temp_dir().join(format!("haze-drums-{}-{name}.wav", std::process::id()));
         std::fs::write(&p, f).unwrap();
         p
     }
@@ -74,7 +74,7 @@ mod tests {
     /// reopened project hosts it again from them.
     #[test]
     fn fpc_channels_save_and_reopen() {
-        let file = std::env::temp_dir().join(format!("openstudio-drums-{}.flp", std::process::id()));
+        let file = std::env::temp_dir().join(format!("haze-drums-{}.flp", std::process::id()));
         let path = wav("reopen");
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
@@ -159,7 +159,7 @@ mod tests {
             i.note_on(0, key, 100.0 / 128.0);
             assert!(peak(&mut *i) > 0.01, "channel {r}: pad {:?} on key {key} sounds", pad.name);
         }
-        let out = std::env::temp_dir().join(format!("openstudio-drums-breakbeat-{}.flp", std::process::id()));
+        let out = std::env::temp_dir().join(format!("haze-drums-breakbeat-{}.flp", std::process::id()));
         let before = a.state.session.project.clone();
         a.save_to(out.clone());
         let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&out).unwrap()).unwrap()).unwrap();

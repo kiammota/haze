@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The four envelopes drawn over the sample (the bottom bar's envelope modes): panning, volume, stereo separation and
 //! all-purpose, and Tools > Mixdown amp envelopes, which applies the first three to the audio.

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Opening and saving, the session's half: a project file read into the session, and the project as playback and the
 //! hosted plugins have it written to a file. The interface adds what is its own (the views, Haze's state, the
@@ -125,7 +125,7 @@ pub fn write_in(
     } else {
         ses.file.clone().expect("checked")
     };
-    // Deleted, cloned and moved channels are written by `apply` (os-flp `restructure`); it edits a copy so a failed
+    // Deleted, cloned and moved channels are written by `apply` (flp `restructure`); it edits a copy so a failed
     // save leaves the loaded file as it was.
     let mut lost = flp::project::unsaved_parts(&ses.project, &file);
     // An FLP file has no place for an audio clip's own pitch, pan and reverse (a `.lemon` file's event 204 does).
@@ -434,7 +434,7 @@ pub fn unsaved(ses: &Session, looks: &crate::lemon_state::Looks) -> bool {
 }
 
 /// The file just written holds the model's channels and mixer tracks in order: each one's file block is its position
-/// (os-flp `apply` follows moved channels and the effect slots of moved mixer tracks by these).
+/// (flp `apply` follows moved channels and the effect slots of moved mixer tracks by these).
 /// Makes the file written to `target` a `.lemon` file (Haze's chunks around the FLP's, saved by this version,
 /// with `extra`: Haze's own state, `crate::lemon_state`), or a plain FLP for a target named `.flp`, which has no
 /// place for `extra` (spec: flp/lemon-format.md).

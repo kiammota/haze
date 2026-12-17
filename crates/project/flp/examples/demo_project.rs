@@ -1,11 +1,11 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Writes the README's demo project: an original 64-bar house song in A minor, made only from this file.
 //!
-//! `cargo run -p os-flp --example demo_project -- <dir>` writes `<dir>/Haze Demo.flp` and the drum and audio
+//! `cargo run -p flp --example demo_project -- <dir>` writes `<dir>/Haze Demo.flp` and the drum and audio
 //! clip samples it plays (`<dir>/samples/*.wav`, synthesised here). Its patterns, notes, arrangement, names and sounds
 //! are all generated below, so screenshots of it hold no one else's music.
 

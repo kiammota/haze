@@ -1,7 +1,7 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The session's half of `crate::rack`: what reads and changes the project, apart from the interface (specs
 //! `roadmap/control-plane.md`, part 2, step 6).
@@ -711,7 +711,7 @@ pub fn play_project_in(s: &crate::session::Session) -> Project {
         (c.rack.locked, c.rack.zipped) = (false, false);
     }
     p.tempo = Some(s.tempo());
-    // The pattern shown: a song with no clips plays it (os-engine), not the one the project was opened or saved on.
+    // The pattern shown: a song with no clips plays it (engine), not the one the project was opened or saved on.
     p.current_pattern = Some(s.pattern().max(1));
     // Each pattern plays its own loops, in its own loop mode (FL keeps them per pattern).
     expand_loops(&mut p, s, None);

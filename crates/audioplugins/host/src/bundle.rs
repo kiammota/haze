@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! macOS plugin bundles: a `.clap` or `.vst3` plugin is a bundle folder (`Name.clap/Contents/MacOS/<executable>`) whose
 //! `Info.plist` names the module to load (`CFBundleExecutable`). Core Foundation reads the bundle, as other hosts do;
@@ -102,7 +102,7 @@ mod tests {
     /// A bundle's executable comes from its `Info.plist`; without one, the bundle's name in `Contents/MacOS`.
     #[test]
     fn bundle_modules() {
-        let d = std::env::temp_dir().join(format!("os-host-bundle-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("host-bundle-{}", std::process::id()));
         let named = d.join("Synth.clap");
         std::fs::create_dir_all(named.join("Contents/MacOS")).unwrap();
         std::fs::write(named.join("Contents/MacOS/SynthBinary"), b"").unwrap();

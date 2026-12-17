@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The mixer menu's Options ▸ Disk recording submenu: rendering the armed or selected tracks, the recording options and
 //! the recording format (spec: audio/disk-recording.md §2).

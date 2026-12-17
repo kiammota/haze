@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Tests host the test plugins of [`crate::mock`]. `OS_VST2_PLUGIN=<plugin file>` adds any installed plugin to
 //! `hosts_a_plugin_from_env`.

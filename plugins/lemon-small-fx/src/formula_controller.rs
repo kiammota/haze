@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Lemon Formula Controller's settings and editor (a recreation of FL's Fruity Formula Controller): the knobs a, b and
 //! c, and the formula, a line of text kept in the saved state with the comments after it. The plugin itself

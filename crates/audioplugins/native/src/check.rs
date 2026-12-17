@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Trying a native plugin in a separate process before its first load in this one (spec plugins/fruity-abi.md,
 //! "Crash containment").
@@ -428,7 +428,7 @@ mod tests {
 
     #[test]
     fn verdicts_round_trip_through_the_file() {
-        let dir = std::env::temp_dir().join(format!("os-native-checks-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("native-checks-{}", std::process::id()));
         let file = dir.join("checks.txt");
         let dll = std::env::current_exe().unwrap();
         let stamp = stamp(&dll).unwrap();
@@ -452,7 +452,7 @@ mod tests {
     /// The whole check in a hidden child for the installed native plugins: `OS_NATIVE_CHECK_PROGRAM` = the app's
     /// program (it runs `--native-check`), `OS_NATIVE_CHECK` = comma-separated plugin folder names, or `all`. Prints one
     /// verdict per plugin; nothing shows on screen. Ignored: it loads the user's installed plugins.
-    /// `cargo test -p os-native checks_in_a_hidden_child -- --ignored --nocapture`
+    /// `cargo test -p native checks_in_a_hidden_child -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn checks_in_a_hidden_child() {

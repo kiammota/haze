@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Plugin windows on Windows: the frame (`super`) in a Win32 window, docked (a child of the main window, clipped to the
 //! workspace and stacked with the app's own windows) until the menu arrow's "Detached" makes it a top-level window owned
@@ -166,8 +166,8 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }
 
-const FRAME_CLASS: &str = "OpenStudioPluginFrame";
-const AREA_CLASS: &str = "OpenStudioPluginArea";
+const FRAME_CLASS: &str = "HazePluginFrame";
+const AREA_CLASS: &str = "HazePluginArea";
 
 impl FrameWindow {
     /// A hidden frame for an editor of `editor` logical px at screen position `pos` (physical px): a child of `owner`
@@ -1135,7 +1135,7 @@ struct LiftPtr(Box<Lift>);
 // SAFETY: only touched on the UI thread; the Mutex is just a global slot.
 unsafe impl Send for LiftPtr {}
 
-const LIFT_CLASS: &str = "OpenStudioLiftedPopup";
+const LIFT_CLASS: &str = "HazeLiftedPopup";
 
 unsafe extern "system" fn lift_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
@@ -1278,7 +1278,7 @@ mod tests {
 
     /// A docked window that closes, hides, detaches or shrinks uncovers part of the main window, which must be presented
     /// whole again or that part keeps showing the plugin window. Opens real windows:
-    /// `cargo test -p lemonstudio docked_windows_expose_the_main_window -- --ignored`.
+    /// `cargo test -p haze docked_windows_expose_the_main_window -- --ignored`.
     #[test]
     #[ignore]
     fn docked_windows_expose_the_main_window() {
@@ -1368,7 +1368,7 @@ mod tests {
     /// Spec ui/settings-choices.md "Advanced: Don't limit windows to screen (2026-10-16)": a docked window keeps 31 px
     /// of its width and its title bar in the workspace it is clipped to, also when the workspace shrinks, and Into
     /// workspace brings it fully back in, keeping its size. Opens real windows:
-    /// `cargo test -p lemonstudio docked_windows_keep_their_part -- --ignored`.
+    /// `cargo test -p haze docked_windows_keep_their_part -- --ignored`.
     #[test]
     #[ignore]
     fn docked_windows_keep_their_part() {
@@ -1441,7 +1441,7 @@ mod tests {
     /// A resizable editor's frame (HazeWave) maximizes from its title bar's button or a double-click: docked, to the
     /// workspace it is clipped to, which it keeps filling when that changes; detached, to its monitor's work area. Again
     /// restores where it was (spec: ui/plugin-window.md "Frame"). Opens real windows:
-    /// `cargo test -p lemonstudio resizable_windows_maximize -- --ignored`.
+    /// `cargo test -p haze resizable_windows_maximize -- --ignored`.
     #[test]
     #[ignore]
     fn resizable_windows_maximize() {

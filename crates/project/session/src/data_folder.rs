@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The project's data folder (settings window, Project ▸ Data folder): a folder of the project's own that holds its
 //! backups (`crate::backup`) and the copies of the samples it uses. The choice and the folder belong to the project

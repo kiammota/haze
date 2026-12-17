@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Icon glyphs drawn with subpixel (ClearType-style) coverage, so vector icons sit next to the
 //! GDI-rendered text with the same crisp, color-fringed edges.

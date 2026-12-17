@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The audio logger (TOOLS > Retro audio capture): while it is enabled, what the audio device plays (its first output pair,
 //! playback, previews and live notes alike) is kept for the last few minutes; Open capture in audio editor puts it into Tesla

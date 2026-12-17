@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The host side of CLAP's context-menu extension: when a plugin builds the right-click menu of one of its parameters it
 //! asks the host for entries, and Haze adds "Create automation clip". A pick comes back through `perform` and is

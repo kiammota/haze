@@ -1,13 +1,13 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! `cargo run -p bundle-plugins [-- --install]`: builds every Haze plugin in release mode (in
 //! `<target>/plugins`) and writes `<target>/bundled/<Name>.vst3` (bundle folder) and `<Name>.clap` (a bundle folder too
 //! on macOS, ad-hoc signed like the VST3 one so Apple silicon loads them); `--install` copies them to the per-user
 //! plugin folders (no admin rights needed): `%LOCALAPPDATA%\Programs\Common\{VST3,CLAP}` on Windows, `~/.vst3` and `~/.clap` on Linux,
 //! `~/Library/Audio/Plug-Ins/{VST3,CLAP}` on macOS. A plugin whose installed copy is already this build is left as it
-//! is, so the run from source (`cargo run -p lemonstudio --release`, which installs them before it starts) costs little when
+//! is, so the run from source (`cargo run -p haze --release`, which installs them before it starts) costs little when
 //! nothing changed, and the plugin scan has nothing new to look at.
 //!
 // spec: plugins/plugin-formats.md (bundles and install folders)

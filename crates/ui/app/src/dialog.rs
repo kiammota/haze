@@ -1,7 +1,7 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Dialogs drawn in the main window: message boxes (as FL's message form) and the file dialog (`filedlg`). They replace
 //! the system's own dialogs, which some Linux desktops do not have. They do not block: the caller says what happens

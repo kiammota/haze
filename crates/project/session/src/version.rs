@@ -1,24 +1,24 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
-//! Which Haze this is. The release workflow (`.github/workflows/release.yml`) builds with `LEMON_CHANNEL`
-//! (`nightly` or `stable`) and `LEMON_VERSION` set: a nightly's version is dated, `YEAR.MONTH.DAY.N`; a tagged
+//! Which Haze this is. The release workflow (`.github/workflows/release.yml`) builds with `HAZE_CHANNEL`
+//! (`nightly` or `stable`) and `HAZE_VERSION` set: a nightly's version is dated, `YEAR.MONTH.DAY.N`; a tagged
 //! release's is semantic, `MAJOR.MINOR.PATCH` (the workspace's `version`), and while its major version is 0 it is an
 //! alpha. A build from source has neither: it is the workspace's version and belongs to no channel, so it never updates
 //! itself (`crate::update`).
 
 /// This build's version.
-pub const VERSION: &str = match option_env!("LEMON_VERSION") {
+pub const VERSION: &str = match option_env!("HAZE_VERSION") {
     Some(v) => v,
     None => env!("CARGO_PKG_VERSION"),
 };
 
 /// The release channel this build came from: `nightly` or `stable`; None for a build from source.
-pub const CHANNEL: Option<&str> = option_env!("LEMON_CHANNEL");
+pub const CHANNEL: Option<&str> = option_env!("HAZE_CHANNEL");
 
 /// Whether this is a nightly build, which has its own name, icon and splash.
-pub const NIGHTLY: bool = cfg!(lemon_nightly);
+pub const NIGHTLY: bool = cfg!(haze_nightly);
 
 /// The program's name, where the system shows it (the window's title, the file association).
 pub const NAME: &str = if NIGHTLY { "Haze Nightly" } else { "Haze" };

@@ -1,9 +1,9 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
-//! `lemonstudio-updater`: Haze's updater, part of the builds the release workflow makes (nightly and stable).
-//! A build from source has none: Haze then never checks for updates (`os-app`'s `update`).
+//! `haze-updater`: Haze's updater, part of the builds the release workflow makes (nightly and stable).
+//! A build from source has none: Haze then never checks for updates (`app`'s `update`).
 //!
 //! Haze carries this program inside itself, writes it to its user folder and starts it there (so it can
 //! replace the program it came from). It has no window; it answers on standard output, one JSON object per line, each
@@ -15,13 +15,13 @@
 //! - `download --channel <c> --current <v> --to <folder>`: as `check`, then downloads the newer build into `folder`
 //!   (a download already there for the same build is kept), reporting `progress` (`done`, `total`) and then `staged`
 //!   (`version`, `path`, `notes`, `page`).
-//! - `apply --pid <n> --staged <path> --target <path> --version <v> --result <file> [--relaunch]`: waits for Lemon
-//!   Studio (process `n`) to close, puts the staged build in place of `target` (`swap`), writes the outcome to `file`
+//! - `apply --pid <n> --staged <path> --target <path> --version <v> --result <file> [--relaunch]`: waits for Haze
+//!   (process `n`) to close, puts the staged build in place of `target` (`swap`), writes the outcome to `file`
 //!   (`{"ok": bool, "version": "...", "message": "..."}`) for the next start to report, and starts Haze again
 //!   if asked to (the old one, should the update have failed).
 //!
 //! `--base <url>` replaces the releases URL (for testing against another server). Every manifest must carry a valid
-//! minisign signature by the release key, whose public half is built in (`LEMON_UPDATE_KEY` at build time): without
+//! minisign signature by the release key, whose public half is built in (`HAZE_UPDATE_KEY` at build time): without
 //! it, this program checks nothing.
 
 // No console window when Haze starts it; its answers go through the pipes Haze gives it.
@@ -37,10 +37,10 @@ use std::time::Duration;
 use serde_json::json;
 
 /// Where the releases are.
-const RELEASES: &str = "https://github.com/ItsAlphaNeon/Lemon-Studio/releases";
+const RELEASES: Option<&str> = option_env!("HAZE_RELEASES_URL");
 
 /// The release key's public half (minisign), set by the release workflow from the repository's `MINISIGN_PUBLIC_KEY`.
-const KEY: Option<&str> = option_env!("LEMON_UPDATE_KEY");
+const KEY: Option<&str> = option_env!("HAZE_UPDATE_KEY");
 
 /// How long `apply` waits for Haze to close (its plugins may take a while to shut down).
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(300);
@@ -65,10 +65,10 @@ fn run(args: &[String]) -> Result<(), String> {
         "download" => check(&opts, Some(PathBuf::from(opts.need("--to")?))),
         "apply" => apply(&opts),
         "--version" => {
-            println!("lemonstudio-updater {}", env!("CARGO_PKG_VERSION"));
+            println!("haze-updater {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
-        _ => Err(format!("usage: lemonstudio-updater check|download|apply ... (got {cmd:?})")),
+        _ => Err(format!("usage: haze-updater check|download|apply ... (got {cmd:?})")),
     }
 }
 
@@ -100,7 +100,7 @@ fn emit(v: serde_json::Value) {
 fn check(opts: &Opts, to: Option<PathBuf>) -> Result<(), String> {
     let channel = opts.need("--channel")?;
     let current = opts.need("--current")?;
-    let base = opts.get("--base").unwrap_or(RELEASES);
+    let base = opts.get("--base").or(RELEASES).ok_or("this updater was built without a releases URL")?;
     let key = KEY.filter(|k| !k.trim().is_empty()).ok_or("this updater was built without the release key")?;
     let url = manifest::url(base, channel)?;
     let net = net::Net::new()?;

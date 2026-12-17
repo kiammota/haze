@@ -1,7 +1,7 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Playback: an audio thread that owns the output stream and the engines.
 //!
@@ -682,7 +682,7 @@ impl Transport {
         let shared = Arc::new(Shared { sounding: Mutex::new(Vec::with_capacity(256)), ..Shared::default() });
         let s = shared.clone();
         let thread = std::thread::Builder::new()
-            .name("openstudio-audio".into())
+            .name("haze-audio".into())
             .spawn({
                 let latest = latest.clone();
                 let inst = instruments.clone();
@@ -3862,7 +3862,7 @@ mod tests {
         let fx: SharedEffect = Arc::new(Mutex::new(Slow(entered.clone())));
         let t = Transport::new(None);
         t.set_effects(vec![(0, 0, fx.clone())]);
-        let path = std::env::temp_dir().join(format!("openstudio-drop-test-{}.wav", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-drop-test-{}.wav", std::process::id()));
         t.export(&project, PlayMode::Pattern(1), 48000, crate::export::Job::wav(&path));
         let t0 = Instant::now();
         while !entered.load(Ordering::Acquire) {
@@ -3879,7 +3879,7 @@ mod tests {
     fn export_writes_a_wav_file() {
         let (_, project) = looping_engine();
         let t = Transport::new(None);
-        let path = std::env::temp_dir().join(format!("openstudio-export-test-{}.wav", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-export-test-{}.wav", std::process::id()));
         t.export(&project, PlayMode::Pattern(1), 48000, crate::export::Job::wav(&path));
         assert!(matches!(t.export_status(), Export::Running(_) | Export::Done(_)), "running at once");
         let t0 = Instant::now();
@@ -3918,7 +3918,7 @@ mod tests {
         let entered = Arc::new(AtomicBool::new(false));
         let t = Transport::new(None);
         t.set_effects(vec![(0, 0, Arc::new(Mutex::new(Slow(entered.clone()))) as SharedEffect)]);
-        let path = std::env::temp_dir().join(format!("openstudio-abort-test-{}.wav", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-abort-test-{}.wav", std::process::id()));
         t.export(&project, PlayMode::Pattern(1), 48000, crate::export::Job::wav(&path));
         let t0 = Instant::now();
         while !entered.load(Ordering::Acquire) {
@@ -4165,7 +4165,7 @@ mod tests {
         assert!(wrapped, "the tick wrapped at the loop point");
     }
 
-    /// Needs an audio device: `cargo test -p os-session -- --ignored deleted_notes`.
+    /// Needs an audio device: `cargo test -p session -- --ignored deleted_notes`.
     #[test]
     #[ignore]
     fn deleted_notes_stop_playing() {
@@ -4245,7 +4245,7 @@ mod tests {
     }
 
     /// Linux: while a project plays, the feeder and the device callback run at real-time priority (`crate::rt`; needs an
-    /// audio device and rtkit or an rtprio limit): `hidden-tests cargo test -p os-session --lib
+    /// audio device and rtkit or an rtprio limit): `hidden-tests cargo test -p session --lib
     /// transport::tests::audio_threads_run_realtime -- --ignored --exact --nocapture`.
     #[cfg(target_os = "linux")]
     #[test]
@@ -4940,7 +4940,7 @@ mod tests {
         assert!(r.over(0.5, at(30_000)), "an endless feedback stops after {RING_MAX:?}");
     }
 
-    /// The same through the audio thread (needs an audio device: `cargo test -p os-session -- --ignored a_jump_resets`):
+    /// The same through the audio thread (needs an audio device: `cargo test -p session -- --ignored a_jump_resets`):
     /// Play and a jump while playing (a Stop and a Play, as the playlist ruler and the song position slider make it,
     /// or a Play while playing, as the piano roll's marker does) reset a hosted effect with "Reset plugins on
     /// transport" on, not with it off; pause and resume never do; Stop does either way.
@@ -5001,7 +5001,7 @@ mod tests {
 
     /// A delay-like effect whose tail rings on after its input: Stop lets it ring (it is processed, its output heard
     /// on the monitor), Play with "Reset plugins on transport" off carries it on, and it is reset once quiet (needs an
-    /// audio device: `cargo test -p os-session -- --ignored stop_lets`).
+    /// audio device: `cargo test -p session -- --ignored stop_lets`).
     #[test]
     #[ignore]
     fn stop_lets_effect_tails_ring() {

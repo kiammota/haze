@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The open project behind a lock: anyone reads it, and a write has to ask for it with `get_mut`, which is
 //! deprecated so every module that still writes the project directly says so with `#![allow(deprecated)]`.

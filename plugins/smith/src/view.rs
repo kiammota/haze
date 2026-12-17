@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Smith's editor: painting and hit regions (platform independent). Ogun's form control for control, each at the place
 //! the spec's table gives it and of the same kind, drawn in the Lemon "Pith" plugin look the way Lemon Trio redraws

@@ -2,7 +2,7 @@
 
 **Pull requests are completely welcome!**
 
-**Haze** is an open-source fork of [ItsAlphaNeon/Lemon-Studio](https://github.com/ItsAlphaNeon/Lemon-Studio) (go give the original repo a star!). While upstream does not accept external code contributions during pre-alpha, Haze is open to community collaboration with a focus on:
+**Haze** is an open-source DAW, and community contributions are welcome. Areas of focus include:
 
 - **Faithful DAW workflow reconstruction:** improving muscle-memory parity for step sequencing, piano roll editing, arranger clip manipulation, mixer routing, keyboard shortcuts, and `.flp` project compatibility.
 - **GUI restructuring:** cleaner layouts, better window/panel ergonomics, sharper visual hierarchy, and smoother high-DPI behavior.
@@ -19,7 +19,7 @@
    - Run relevant tests (`cargo test --workspace` or crate-specific tests).
 3. **Iterate faster without rebuilding plugins:**
    ```bash
-   OPENSTUDIO_NO_PLUGIN_BUILD=1 cargo run -p lemonstudio --release
+   HAZE_NO_PLUGIN_BUILD=1 cargo run -p haze --release
    ```
 4. **Open a Pull Request:** Fill out the PR template clearly explaining *what* changed, *why*, and *how* you tested it (OS + audio backend). Screenshots or short clips are especially helpful for GUI changes.
 
@@ -39,5 +39,5 @@ To keep the project legally clean and respectful of everyone's work:
 
 ## Reporting Bugs & Suggesting Ideas
 
-- Found a bug? [Open a Bug Report](https://github.com/kiammota/LemonStudioFork/issues/new/choose) with steps to reproduce, your OS, and audio backend.
-- Have a GUI or workflow improvement idea? [Open a Feature Request](https://github.com/kiammota/LemonStudioFork/issues/new/choose) or jump straight into a draft PR to discuss the approach.
+- Found a bug? Open an issue in the repository with steps to reproduce, your OS, and audio backend.
+- Have a GUI or workflow improvement idea? Open an issue to discuss the approach, or submit a pull request.

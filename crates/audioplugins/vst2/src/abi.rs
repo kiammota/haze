@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later AND BSD-3-Clause
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 // It also holds others' work, which keeps its authors' copyright and licence, named below.
 
 //! The VST 2 binary interface: the structures, op-codes and flags Haze's host uses.

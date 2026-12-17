@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! X11 parts of a Lemon plugin editor (Linux; XWayland under Wayland): the editor's window, a child of the host's, run
 //! on a GUI thread of its own with its own connection, as other plugin toolkits do on Linux (any host works, none has to
@@ -369,7 +369,7 @@ impl Window {
             let utf8 = atom(b"UTF8_STRING")?;
             c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_NAME, AtomEnum::STRING, title.as_bytes())?;
             c.change_property8(PropMode::REPLACE, win, atom(b"_NET_WM_NAME")?, utf8, title.as_bytes())?;
-            c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_CLASS, AtomEnum::STRING, b"lemonstudio\0Haze\0")?;
+            c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_CLASS, AtomEnum::STRING, b"haze\0Haze\0")?;
             c.change_property32(
                 PropMode::REPLACE,
                 win,
@@ -1244,7 +1244,7 @@ mod tests {
     use x11rb::wrapper::ConnectionExt as _;
 
     /// A new editor window shows the plugin look's background before its first frame, not black. Opens a window: a
-    /// private X server only (`DISPLAY=:78 cargo test -p os-plugkit -- --ignored`).
+    /// private X server only (`DISPLAY=:78 cargo test -p plugkit -- --ignored`).
     #[test]
     #[ignore]
     fn a_new_window_is_never_black() {

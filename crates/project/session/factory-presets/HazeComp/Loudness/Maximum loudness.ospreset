@@ -1,6 +1,6 @@
 OSPRESET 1
-plugin=Lemon Limiter	id=clap:org.lemonstudio.lemon-limiter	format=clap	body=params
-# Values: OpenStudio-specs plugins/factory-presets.md.
+plugin=HazeComp	id=clap:org.lemonstudio.lemon-limiter	format=clap	body=params
+# Built-in factory preset values.
 Gain = 1654
 Soft saturation threshold = 1000
 Limiter ceiling = 1000

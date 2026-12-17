@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! A loaded patch: the state and what is made from it when it is loaded (wave tables, shaper tables, mod X / Y
 //! tables, matrix gains, which modules are used and how operators run).

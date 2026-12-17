@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Haze's DSP building blocks, shared by the engine and Haze's own plugins: the arithmetic the engine
 //! pages specify, at the precision they give, so that a project plays the way it was made.

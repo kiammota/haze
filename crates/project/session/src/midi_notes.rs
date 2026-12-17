@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! What a controller's notes play (spec: ui/midi-settings.md §3, §4): a note plays the channel the interface points
 //! notes at, through the velocity curve and links; the foot pedal holds them; the omni preview channel plays a channel

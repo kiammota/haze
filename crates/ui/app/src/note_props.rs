@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The piano roll's Note properties window. A double-click on a note opens it on that note: its seven levels, its
 //! slide and portamento switches, its colour group, its start time and length. A double-click on a note of a selection

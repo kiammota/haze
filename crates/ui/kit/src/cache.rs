@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Caches for repeated drawing: most frames repaint what the last one painted, so the expensive steps (path
 //! rasterization, icon coverage, GDI text) are looked up by a hash of their inputs instead of being redone.

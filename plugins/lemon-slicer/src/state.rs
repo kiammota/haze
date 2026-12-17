@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The original Fruity Slicer's saved state (a project channel's plugin state): a 32-byte header (version, the loop's
 //! beats and tempo, the settings), the sample's path, the slices (name, start, root key, a float, flags) and a block of

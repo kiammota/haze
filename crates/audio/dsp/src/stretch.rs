@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Time stretching and pitch shifting. A portable WSOLA implementation is used by default; builds with a C++ toolchain
 //! can opt into the higher-quality Signalsmith implementation with `native-stretch`.

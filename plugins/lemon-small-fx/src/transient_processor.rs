@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Lemon Transient Processor: Haze's transient processor (a recreation of FL's Transient Processor) as a
 //! plugin. The sound is `engine::effects::transient_processor`, started with the settings in force (as a loaded

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! A band's map as a table of gains: the map walked like an automation clip's curve, with every value in doubles
 //! (the stairs' progress excepted), 8192 entries per unit of input level up to level 4.

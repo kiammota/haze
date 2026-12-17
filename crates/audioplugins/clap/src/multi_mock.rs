@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! A test plugin built into the test binary: an instrument with no input, a main stereo output port and a second
 //! stereo output port named "Snare", as a drum plugin has one per drum. It writes 0.25 to both sides of the main output

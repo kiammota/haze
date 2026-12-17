@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Plugin presets: Haze's own preset store, used by every hosted plugin through its state save / load. The plugin
 //! window's title-bar Presets box lists them (an app popup), its ◀ ▶ arrows step through them, "Save preset as..."
@@ -53,9 +53,9 @@ pub struct Preset {
     pub factory: bool,
 }
 
-/// `Presets` in the user folder (`paths::user_dir`; `OPENSTUDIO_PRESETS` overrides it, used by tests).
+/// `Presets` in the user folder (`paths::user_dir`; `HAZE_PRESETS` overrides it, used by tests).
 pub fn root() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("OPENSTUDIO_PRESETS") {
+    if let Some(p) = std::env::var_os("HAZE_PRESETS") {
         return Some(PathBuf::from(p));
     }
     paths::user_file("Presets")
@@ -863,6 +863,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// Held by the tests that point `OPENSTUDIO_PRESETS` (process-wide) at their own folder.
+    /// Held by the tests that point `HAZE_PRESETS` (process-wide) at their own folder.
     static PRESETS_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
 }

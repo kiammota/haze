@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Lemon Vocoder's settings and editor (a recreation of FL's Vocodex): the mixer's levels and filters, the envelope
 //! follower, the bands and the inputs. The plugin itself (`plugins/lemon-vocoder`) is not a [`crate::SmallFx`]: it has

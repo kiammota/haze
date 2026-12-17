@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The browser's everyday file handling (spec: ui/browser.md §12): Sort files by Name / Type / Date with Group, Ctrl and
 //! Shift clicks selecting several rows (dragged together), and project and MIDI files opened by a double click, Enter

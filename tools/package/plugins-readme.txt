@@ -22,5 +22,5 @@ macOS
     xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/*.vst3 ~/Library/Audio/Plug-Ins/CLAP/*.clap
   or DAWs won't load them.
 
-Lemon Studio is free software under the GNU General Public License, version 3 or later:
-https://github.com/ItsAlphaNeon/Lemon-Studio
+Haze is free software under the GNU General Public License, version 3 or later:
+Download the matching Haze plugin release from the same Releases page where you obtained Haze.

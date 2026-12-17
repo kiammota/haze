@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 ItsAlphaNeon
 # SPDX-License-Identifier: GPL-3.0-or-later
-# This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+# This file is part of Haze.
 
-"""Writes a release channel's manifest (`nightly.json` or `stable.json`) for Lemon Studio's updater
+"""Writes a release channel's manifest (`nightly.json` or `stable.json`) for Haze's updater
 (`tools/updater`, whose `manifest` module reads it): the release's version, commit and changes, and per platform the
 program to download, with its size and SHA-256. The release workflow signs it with minisign.
 

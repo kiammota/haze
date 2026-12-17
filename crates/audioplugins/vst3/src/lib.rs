@@ -1,9 +1,9 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! VST 3 plugin hosting: loads `.vst3` modules, lists their audio classes and runs instances behind Haze's
-//! format-neutral hosting layer (`host::Library` / `host::Plugin`), like `os-clap` does for CLAP.
+//! format-neutral hosting layer (`host::Library` / `host::Plugin`), like `clap` does for CLAP.
 //!
 //! Only the documented VST 3 interfaces are used (bindings: `vst3-sys`). Threading follows `host`: the UI thread
 //! creates, activates, edits and saves an instance; the audio thread only calls the `Instrument` / `HostedEffect`
@@ -745,7 +745,7 @@ impl Plugin {
                 n_out as i32,
             );
             if debug() && r != kResultOk {
-                eprintln!("[os-vst3] {} keeps its own bus arrangement", self.desc.name);
+                eprintln!("[vst3] {} keeps its own bus arrangement", self.desc.name);
             }
             for b in 0..n_in.min(2) {
                 c.activate_bus(AUDIO, INPUT, b as i32, 1);
@@ -893,7 +893,7 @@ impl Plugin {
         unsafe {
             if self.processor.setup_processing(&setup) != kResultOk {
                 if debug() {
-                    eprintln!("[os-vst3] {} refused {rate} Hz", self.desc.name);
+                    eprintln!("[vst3] {} refused {rate} Hz", self.desc.name);
                 }
                 return false;
             }
@@ -920,7 +920,7 @@ impl Plugin {
         };
         if debug() {
             eprintln!(
-                "[os-vst3] {} active at {rate} Hz (latency {}, ins {:?}, outs {:?})",
+                "[vst3] {} active at {rate} Hz (latency {}, ins {:?}, outs {:?})",
                 self.desc.name, self.latency, self.ins, self.outs
             );
         }
@@ -955,7 +955,7 @@ impl Plugin {
     pub fn idle(&mut self) {
         let flags = self.shared.restart.swap(0, Ordering::AcqRel);
         if flags != 0 && debug() {
-            eprintln!("[os-vst3] {} restart flags {flags:#x}", self.desc.name);
+            eprintln!("[vst3] {} restart flags {flags:#x}", self.desc.name);
         }
         let wanted = self.wanted_rate.swap(0, Ordering::AcqRel);
         if flags & (RELOAD_COMPONENT | IO_CHANGED | LATENCY_CHANGED) != 0 {
@@ -1405,7 +1405,7 @@ impl Plugin {
             self.dbg_peak = left.iter().chain(right.iter()).fold(self.dbg_peak, |m, v| m.max(v.abs()));
             self.dbg_frames += left.len() as u64;
             if self.dbg_frames >= u64::from(rate) {
-                eprintln!("[os-vst3] {} peak {:.3}", self.desc.name, self.dbg_peak);
+                eprintln!("[vst3] {} peak {:.3}", self.desc.name, self.dbg_peak);
                 (self.dbg_frames, self.dbg_peak) = (0, 0.0);
             }
         }

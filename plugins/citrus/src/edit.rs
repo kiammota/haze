@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! What the editor's curve view and harmonics view do to a patch: points moved, added and deleted, their modes,
 //! tensions and markers, the curve tools, and the harmonics tools. Every curve edit prepares the curve again.

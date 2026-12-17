@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Fruity Love Philter: eight filters in a chain, each with its type, cascade, waveshaper, pan and volume, and eight
 //! modulation targets driven by patterns, an LFO and three maps. Haze's Pulp Filter plays this code.

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! A project's Fruity Limiter slots, played by Lemon Limiter's whole processing (`dynamics`): gain, the compressor
 //! keyed from the slot's own input or its sidechain input, the look-ahead limiter (reported as the slot's delay), the

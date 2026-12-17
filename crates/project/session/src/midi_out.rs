@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! MIDI output: master sync (MIDI clock or MTC) to the output devices with Send master sync, all notes off, and what
 //! Lemon MIDI Out channels send to the devices with their port. One thread owns the open outputs; it watches the

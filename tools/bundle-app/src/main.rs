@@ -1,27 +1,27 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! `cargo run -p bundle-app [-- --install]` (macOS): builds Haze in release mode and writes
 //! `<target>/bundled/Haze.app`: the program, its icon and an `Info.plist` that lets the Finder open `.flp`
 //! projects with it and says why it uses the microphone (without that, macOS does not let an app hear its audio
 //! inputs: the mixer tracks' inputs and audio recording). The icon is made from the Icon Composer document
-//! `assets/logo/macOS.icon` by `tools/logo/macos-icon.sh`: `assets/lemonstudio.car` (the bundle's `Assets.car`) is the
-//! icon macOS 26 and later draw, in every appearance, and `assets/lemonstudio.icns` the one older macOS shows. The
+//! `assets/logo/macOS.icon` by `tools/logo/macos-icon.sh`: `assets/haze.car` (the bundle's `Assets.car`) is the
+//! icon macOS 26 and later draw, in every appearance, and `assets/haze.icns` the one older macOS shows. The
 //! bundle is signed ad hoc, as Apple silicon requires of any program it runs. `--install` copies it to
 //! `~/Applications`.
 //!
-//! The release workflow builds with `LEMON_VERSION` set (a nightly's `YEAR.MONTH.DAY.N`, or a release's semantic
-//! version), which the bundle's version follows; otherwise it is the workspace's. With `LEMON_CHANNEL` set to `nightly`
+//! The release workflow builds with `HAZE_VERSION` set (a nightly's `YEAR.MONTH.DAY.N`, or a release's semantic
+//! version), which the bundle's version follows; otherwise it is the workspace's. With `HAZE_CHANNEL` set to `nightly`
 //! it is `Haze Nightly.app`, an app of its own beside Haze, with the icon made from
 //! `assets/logo/macOS-nightly.icon` (`tools/logo/macos-icon.sh nightly`).
 //!
-//! The macOS counterpart of Linux's desktop entry (`ui/app/assets/lemonstudio.desktop`).
+//! The macOS counterpart of Linux's desktop entry (`ui/app/assets/haze.desktop`).
 
 use std::path::PathBuf;
 use std::process::Command;
 
-const EXE: &str = "lemonstudio";
+const EXE: &str = "haze";
 
 /// What the bundle is called, and which icon it has.
 struct Identity {
@@ -33,13 +33,9 @@ struct Identity {
 
 fn identity(channel: Option<&str>) -> Identity {
     if channel == Some("nightly") {
-        Identity {
-            name: "Haze Nightly",
-            identifier: "io.github.itsalphaneon.lemonstudio.nightly",
-            icon: "lemonstudio-nightly",
-        }
+        Identity { name: "Haze Nightly", identifier: "io.github.kiammota.haze.nightly", icon: "haze-nightly" }
     } else {
-        Identity { name: "Haze", identifier: "io.github.itsalphaneon.lemonstudio", icon: "lemonstudio" }
+        Identity { name: "Haze", identifier: "io.github.kiammota.haze", icon: "haze" }
     }
 }
 
@@ -49,18 +45,18 @@ fn main() {
         std::process::exit(1);
     }
     let install = std::env::args().any(|a| a == "--install");
-    let id = identity(std::env::var("LEMON_CHANNEL").ok().as_deref());
+    let id = identity(std::env::var("HAZE_CHANNEL").ok().as_deref());
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().expect("repository root");
     let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| root.join("target"));
     let target = if target.is_relative() { root.join(target) } else { target };
     let ok = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
-        .args(["build", "--release", "--bin", EXE, "-p", "lemonstudio"])
+        .args(["build", "--release", "--bin", EXE, "-p", "haze"])
         .current_dir(&root)
         .env("CARGO_TARGET_DIR", &target)
         .status()
         .expect("cargo")
         .success();
-    assert!(ok, "build of os-app failed");
+    assert!(ok, "build of app failed");
 
     let app = target.join("bundled").join(format!("{}.app", id.name));
     if app.exists() {
@@ -100,7 +96,7 @@ fn run(cmd: &mut Command, what: &str) {
 /// The bundle's (short version, build version): `CFBundleShortVersionString` takes three numbers at most, so a
 /// nightly's `2026.11.7.1` is `2026.11.7` there and whole as `CFBundleVersion`.
 fn versions() -> (String, String) {
-    let full = std::env::var("LEMON_VERSION")
+    let full = std::env::var("HAZE_VERSION")
         .ok()
         .filter(|v| !v.is_empty())
         .unwrap_or_else(|| env!("CARGO_PKG_VERSION").into());
@@ -175,21 +171,20 @@ mod tests {
         let plist = info_plist(&identity(Some("nightly")));
         assert!(
             plist.contains("<string>Haze Nightly</string>")
-                && plist.contains("<string>io.github.itsalphaneon.lemonstudio.nightly</string>"),
+                && plist.contains("<string>io.github.kiammota.haze.nightly</string>"),
             "{plist}"
         );
         for channel in [None, Some("stable")] {
             let id = identity(channel);
             let plist = info_plist(&id);
-            assert_eq!(id.icon, "lemonstudio");
+            assert_eq!(id.icon, "haze");
             assert!(
-                plist.contains("<string>Haze</string>")
-                    && plist.contains("<string>io.github.itsalphaneon.lemonstudio</string>"),
+                plist.contains("<string>Haze</string>") && plist.contains("<string>io.github.kiammota.haze</string>"),
                 "{plist}"
             );
         }
         // Both name the icon in the catalog as macos-icon.sh compiles it.
         let nightly = info_plist(&identity(Some("nightly")));
-        assert!(nightly.contains("<key>CFBundleIconName</key>\n\t<string>lemonstudio</string>"), "{nightly}");
+        assert!(nightly.contains("<key>CFBundleIconName</key>\n\t<string>haze</string>"), "{nightly}");
     }
 }

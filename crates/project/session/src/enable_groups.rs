@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Enable groups (toolbar, OPTIONS > Enable groups, Shift+Alt+G): while on, grouped playlist clips select, move and
 //! group as one; while off, each clip is on its own (the groups are kept). A program setting, not part of the project:

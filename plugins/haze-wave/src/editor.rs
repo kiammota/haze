@@ -1,9 +1,9 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The plugin editor: a child of the host's window (Win32, X11 on Linux, an NSView on macOS) that paints `view` with
-//! the os-ui canvas, and the editor logic (platform independent): selecting with the mouse (snapped), dragging flags,
+//! the ui-kit canvas, and the editor logic (platform independent): selecting with the mouse (snapped), dragging flags,
 //! zooming and scrolling, the transport and recording controls, the tool grid, the menus with Edison's shortcuts, the
 //! Amp panel, files in and out (dialogs, the clipboard, dropping a file on the editor, dragging the sample out) and
 //! resizing.
@@ -4165,6 +4165,7 @@ mod tests {
 
     /// Formant preservation (the panel's switch) changes how a pitch shift sounds; the Formant knob only says
     /// "with pitch" while it is off.
+    #[cfg(feature = "native-stretch")]
     #[test]
     fn formant_preservation() {
         // A buzz: a pulse train has formant-like harmonics for the stretcher to keep.

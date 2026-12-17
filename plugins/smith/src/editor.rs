@@ -1,9 +1,9 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The plugin editor: a child of the host's window (Win32, X11 on Linux, an NSView on macOS) that paints `view` with
-//! the os-ui canvas, and the editor logic (platform independent). The editor keeps the state it shows; every edit
+//! the ui-kit canvas, and the editor logic (platform independent). The editor keeps the state it shows; every edit
 //! writes it back as the plugin's saved state and hands its patch to the audio thread. A state replaced from outside
 //! (a preset, the host) is read again on the next tick.
 //!

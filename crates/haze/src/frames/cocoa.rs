@@ -1,7 +1,7 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 ariymarkowitz
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Plugin windows on macOS: the frame (`super`) in an AppKit view. Docked, as on Windows: a subview of the main window's
 //! view (winit's, the owner), above the app's own drawing (softbuffer's layer in the same view), masked to the workspace
@@ -11,7 +11,7 @@
 //! another application is (owned windows on Windows stay above their owner in the same way). The plugin parents its
 //! editor into a child view below the strip, in points: editors follow the window's backing scale themselves.
 //!
-//! The frame is drawn with the os-ui canvas at the backing scale and handed to its layer as an image (`updateLayer`).
+//! The frame is drawn with the ui-kit canvas at the backing scale and handed to its layer as an image (`updateLayer`).
 //! Screen points (`FrameEvent::Menu` and the like, `default_position`, `pointer`) are winit's screen coordinates on
 //! macOS: device px at the main window's scale from the top-left of the primary screen.
 //!

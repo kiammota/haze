@@ -1,7 +1,7 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Plugin windows on Windows, with real frames (moved from `app::plugins` with the frames, control-plane step 10).
 
@@ -84,7 +84,7 @@ fn capture(hwnd: isize, path: &std::path::Path) {
 }
 
 /// Plugin editors draw at the window's DPI scale and follow a scale change (spec: ui/ui-scaling.md §3). Opens real
-/// windows: `cargo test -p os-app --lib plugin_editors_follow_the_scale -- --ignored`.
+/// windows: `cargo test -p app --lib plugin_editors_follow_the_scale -- --ignored`.
 #[test]
 #[ignore]
 fn plugin_editors_follow_the_scale() {
@@ -184,7 +184,7 @@ fn plugin_window_shots() {
 
 /// The built-in HazEQ in a mixer slot window: the frame without a strip, the editor inside it, and a
 /// click on a band's switch reaching the plugin state.
-/// `OS_SHOT_DIR=.. cargo test -p os-app --lib eq_window_shots -- --ignored`
+/// `OS_SHOT_DIR=.. cargo test -p app --lib eq_window_shots -- --ignored`
 #[test]
 #[ignore]
 fn eq_window_shots() {
@@ -230,7 +230,7 @@ fn eq_window_shots() {
 }
 
 /// Lemon Trio in its window: a wheel turn on a knob changes the plugin's value AND the picture (spec:
-/// plugins/lemon-3x-osc.md §5). `OS_SHOT_DIR=.. cargo test -p os-app --lib osc3_window_redraws -- --ignored`
+/// plugins/lemon-3x-osc.md §5). `OS_SHOT_DIR=.. cargo test -p app --lib osc3_window_redraws -- --ignored`
 #[test]
 #[cfg(feature = "stock-trio")]
 #[ignore]
@@ -312,7 +312,7 @@ fn osc3_window_redraws() {
 
 /// The built-in Citrus's editor in its window: the wheel on SOFTEN and a right click on a matrix cell edit the
 /// Sytrus state the channel saves (spec: plugins/citrus.md §6).
-/// `OS_SHOT_DIR=.. cargo test -p os-app --lib citrus_window_edits -- --ignored`
+/// `OS_SHOT_DIR=.. cargo test -p app --lib citrus_window_edits -- --ignored`
 #[test]
 #[cfg(feature = "stock-citrus")]
 #[ignore]
@@ -373,7 +373,7 @@ fn citrus_window_edits() {
 
 /// The built-in Smith's editor in its window: the wheel on LEVEL and a click on the filter's HP edit the Ogun state
 /// the channel saves (spec: plugins/smith.md).
-/// `OS_SHOT_DIR=.. cargo test -p os-app --lib smith_window_edits -- --ignored`
+/// `OS_SHOT_DIR=.. cargo test -p app --lib smith_window_edits -- --ignored`
 #[test]
 #[cfg(feature = "stock-smith")]
 #[ignore]
@@ -432,7 +432,7 @@ fn smith_window_edits() {
 }
 
 /// Random clicks, drags and wheel turns on the editor; a probe toggle must keep changing the plugin state.
-/// `OS_SHOT_DIR=.. OS_CLAP=.. cargo test -p os-app plugin_editor_stress -- --ignored --nocapture`
+/// `OS_SHOT_DIR=.. OS_CLAP=.. cargo test -p app plugin_editor_stress -- --ignored --nocapture`
 #[test]
 #[ignore]
 fn plugin_editor_stress() {
@@ -543,7 +543,7 @@ fn plugin_editor_stress() {
 
 /// Real mouse input (moves the desktop cursor): dragging the START OFFSET knob hides the cursor and holds it at the
 /// press point, the value follows the movement, and releasing shows the cursor at the same place.
-/// `OS_CLAP=.. cargo test -p os-app plugin_knob_drag_holds_the_cursor -- --ignored --nocapture`
+/// `OS_CLAP=.. cargo test -p app plugin_knob_drag_holds_the_cursor -- --ignored --nocapture`
 #[test]
 #[ignore]
 fn plugin_knob_drag_holds_the_cursor() {
@@ -647,7 +647,7 @@ fn plugin_knob_drag_holds_the_cursor() {
 
 /// Real mouse input on the hosted editor must change what the plugin plays: drag the filter's MOD X knob down with
 /// the real cursor, then render a note through the same instance the engine uses.
-/// `OS_CLAP=.. cargo test -p os-app plugin_knob_edit_changes_the_sound -- --ignored --nocapture`
+/// `OS_CLAP=.. cargo test -p app plugin_knob_edit_changes_the_sound -- --ignored --nocapture`
 #[test]
 #[ignore]
 fn plugin_knob_edit_changes_the_sound() {
@@ -683,7 +683,7 @@ fn plugin_knob_edit_changes_the_sound() {
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 300);
     // A bright 2 s saw so a low-pass is audible.
-    let wav = std::env::temp_dir().join(format!("os-app-knob-sound-{}.wav", std::process::id()));
+    let wav = std::env::temp_dir().join(format!("app-knob-sound-{}.wav", std::process::id()));
     let tone: Vec<f32> = (0..88200)
         .flat_map(|i| {
             let v = ((i as f32 / 44100.0 * 220.0).fract() * 2.0 - 1.0) * 0.4;
@@ -759,7 +759,7 @@ fn plugin_knob_edit_changes_the_sound() {
 
 /// The app's own path (needs an audio device): a plugin channel on the transport's live stream, a held note, a real
 /// mouse drag of MOD X in the editor; the output level must follow.
-/// `OS_CLAP=.. cargo test -p os-app app_hears_plugin_knob_edits -- --ignored --nocapture`
+/// `OS_CLAP=.. cargo test -p app app_hears_plugin_knob_edits -- --ignored --nocapture`
 #[test]
 #[ignore]
 fn app_hears_plugin_knob_edits() {
@@ -794,7 +794,7 @@ fn app_hears_plugin_knob_edits() {
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 300);
     // A bright 2 s saw so a low-pass is audible.
-    let wav = std::env::temp_dir().join(format!("os-app-app-knob-sound-{}.wav", std::process::id()));
+    let wav = std::env::temp_dir().join(format!("app-app-knob-sound-{}.wav", std::process::id()));
     let tone: Vec<f32> = (0..88200)
         .flat_map(|i| {
             let v = ((i as f32 / 44100.0 * 220.0).fract() * 2.0 - 1.0) * 0.4;
@@ -941,7 +941,7 @@ fn keys_in_a_plugin_window_reach_the_app() {
 /// mouse drag in it (`OS_VST2_DRAG=x,y` in editor pixels as it first opens, default the middle) must reach the app
 /// as an edit. The window first opens at the monitor's scale, as in the app (whose DPI awareness the test takes).
 /// Moves the desktop cursor. Screenshots go to `OS_SHOT_DIR` when it is set.
-/// `OS_VST2=<plugin dll> cargo test -p os-app --lib vst2_editor_scales -- --ignored --nocapture`
+/// `OS_VST2=<plugin dll> cargo test -p app --lib vst2_editor_scales -- --ignored --nocapture`
 #[test]
 #[ignore]
 fn vst2_editor_scales() {
@@ -1063,7 +1063,7 @@ fn vst2_editor_scales() {
 }
 
 fn fixture_mp3() -> String {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../os-engine/tests/data/click_sine.mp3");
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../audio/engine/tests/data/click_sine.mp3");
     p.canonicalize().unwrap().to_string_lossy().trim_start_matches(r"\\?\").to_string()
 }
 
@@ -1277,7 +1277,7 @@ fn hosted_instrument_voices_follow_the_plugins() {
     let sampler = pl.index_of(LEMON_SAMPLER).unwrap();
     pl.create_with(0, sampler, None).unwrap();
     // A tenth of a second of sound.
-    let wav = std::env::temp_dir().join(format!("os-app-voices-{}.wav", std::process::id()));
+    let wav = std::env::temp_dir().join(format!("app-voices-{}.wav", std::process::id()));
     let frames: Vec<f32> = (0..4800).flat_map(|_| [0.25f32; 2]).collect();
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &frames).unwrap();
     assert!(pl.load_sample(0, &wav.to_string_lossy()));
@@ -1334,7 +1334,7 @@ fn builtin_lemon_sampler_takes_the_stretch_settings() {
     };
     let mut host = native_host();
     let index = pl.index_of(LEMON_SAMPLER).expect("built-in Lemon Sampler");
-    let wav = std::env::temp_dir().join(format!("os-app-sampler-stretch-{}.wav", std::process::id()));
+    let wav = std::env::temp_dir().join(format!("app-sampler-stretch-{}.wav", std::process::id()));
     let tone: Vec<f32> = (0..48000)
         .flat_map(|i| {
             let v = ((f64::from(i) * 440.0 * std::f64::consts::TAU / 48000.0).sin() * 0.5) as f32;
@@ -1446,7 +1446,7 @@ fn builtin_lemon_sampler_takes_the_sample_settings() {
     assert_eq!(fx_from_text(&field), Some(fx));
 
     // The sound: reversed and swapped, nothing else.
-    let wav = std::env::temp_dir().join(format!("os-app-sampler-fx-{}.wav", std::process::id()));
+    let wav = std::env::temp_dir().join(format!("app-sampler-fx-{}.wav", std::process::id()));
     let frames: Vec<f32> = (0..1000).flat_map(|i| [i as f32 / 1000.0, -(i as f32) / 2000.0]).collect();
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &frames).unwrap();
     let mut ch = app::projects::test_project().channels.remove(0);
@@ -1498,7 +1498,7 @@ fn lemon_sampler_state_without_a_sample_plays_nothing() {
     };
     let mut host = native_host();
     let index = pl.index_of(LEMON_SAMPLER).expect("built-in Lemon Sampler");
-    let wav = std::env::temp_dir().join(format!("os-app-sampler-cleared-{}.wav", std::process::id()));
+    let wav = std::env::temp_dir().join(format!("app-sampler-cleared-{}.wav", std::process::id()));
     let tone: Vec<f32> = (0..9600).flat_map(|i| [((i as f32) * 0.0576).sin() * 0.5; 2]).collect();
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &tone).unwrap();
     pl.create_with(0, index, None).unwrap();
@@ -1618,7 +1618,7 @@ fn lemon_sampler_starts_late_and_chokes() {
     let index = pl.index_of(LEMON_SAMPLER).unwrap();
     pl.create_with(0, index, None).unwrap();
     // One second: silent first half, 0.5 in the second.
-    let wav = std::env::temp_dir().join(format!("os-app-start-late-{}.wav", std::process::id()));
+    let wav = std::env::temp_dir().join(format!("app-start-late-{}.wav", std::process::id()));
     let frames: Vec<f32> = (0..48000).flat_map(|i| if i < 24000 { [0.0; 2] } else { [0.5; 2] }).collect();
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &frames).unwrap();
     assert!(pl.load_sample(0, &wav.to_string_lossy()));
@@ -1647,7 +1647,7 @@ fn lemon_sampler_starts_late_and_chokes() {
 }
 
 /// A file dropped on an open Lemon Sampler window (what a browser drag released over it does) reaches its editor
-/// the way an Explorer drop does: `OS_CLAP` not needed (`cargo test -p os-app drop_on -- --ignored`).
+/// the way an Explorer drop does: `OS_CLAP` not needed (`cargo test -p app drop_on -- --ignored`).
 #[test]
 #[ignore]
 fn drop_on_plugin_window_loads_the_sample() {
@@ -1690,7 +1690,7 @@ fn drop_on_plugin_window_loads_the_sample() {
     pump(&mut host, &mut pl, 300);
     assert_eq!(pl.sampler_path(0).as_deref(), Some(mp3.as_str()));
     // The strip (no editor under the point): loaded through the state instead.
-    let wav = std::env::temp_dir().join(format!("os-app-drop-{}.wav", std::process::id()));
+    let wav = std::env::temp_dir().join(format!("app-drop-{}.wav", std::process::id()));
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &[0.5; 2000]).unwrap();
     let wav = wav.to_string_lossy().into_owned();
     assert!(host.drop_file(&mut pl, 0, r.left + 12, r.top + 40, &wav, true));
@@ -1728,7 +1728,7 @@ fn vst3_plugins_host_like_clap_ones() {
     let d = pl.descriptor(0).unwrap();
     assert_eq!(d.format, host::Format::Vst3);
     assert!(d.uid().starts_with("vst3:") && d.uid().len() == 5 + 32);
-    let wav = std::env::temp_dir().join(format!("os-app-vst3-{}.wav", std::process::id()));
+    let wav = std::env::temp_dir().join(format!("app-vst3-{}.wav", std::process::id()));
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.5; 9600]).unwrap();
     // A VST3 instance takes a bare component state too (here Lemon Sampler's JSON with the sample).
     let json = format!(
@@ -1758,8 +1758,8 @@ fn vst3_plugins_save_and_reopen() {
         let lib = vst3::Module::load(p).map(|l| l as Arc<dyn Library>).unwrap();
         Available { desc: lib.plugins()[0].clone(), lib }
     };
-    let path = std::env::temp_dir().join(format!("openstudio-vst3-{}.flp", std::process::id()));
-    let wav = std::env::temp_dir().join(format!("os-app-vst3-save-{}.wav", std::process::id()));
+    let path = std::env::temp_dir().join(format!("haze-vst3-{}.flp", std::process::id()));
+    let wav = std::env::temp_dir().join(format!("app-vst3-save-{}.wav", std::process::id()));
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.25; 4800]).unwrap();
     let mut a = app::app::App::new(None);
     a.state.session.project = app::locked::Locked::new(app::projects::test_project());
@@ -1829,7 +1829,7 @@ fn vst3_plugins_save_and_reopen() {
 }
 
 /// VST3 editors inside Haze's plugin frame, moved off every screen and captured with PrintWindow:
-/// `OS_SHOT_DIR=<dir> cargo test -p os-app --lib vst3_window_shots -- --ignored`.
+/// `OS_SHOT_DIR=<dir> cargo test -p app --lib vst3_window_shots -- --ignored`.
 #[test]
 #[ignore]
 fn vst3_window_shots() {
@@ -1895,7 +1895,7 @@ fn vst3_window_shots() {
 
 /// The user's installed FL native effects show their own editors inside Haze's plugin frame (spec
 /// plugins/fruity-abi.md, "Editors"): frame moved off every screen, captured with PrintWindow, closed and opened
-/// again. Loads FL DLLs in-process, so ignored: `OS_SHOT_DIR=<dir> cargo test -p os-app --lib
+/// again. Loads FL DLLs in-process, so ignored: `OS_SHOT_DIR=<dir> cargo test -p app --lib
 /// native_window_shots -- --ignored` (shots only when OS_SHOT_DIR is set). Skips without FL.
 #[test]
 #[ignore]
@@ -1972,7 +1972,7 @@ fn native_window_shots() {
 /// One installed native effect (`OS_NATIVE_ONE=<folder name>`) through the app's whole path: created and
 /// activated at the device rate, rendered on an audio thread while its editor is open, state saved and restored,
 /// closed and dropped. Loads FL DLLs in-process, so ignored; run once per plugin in its own process:
-/// `OS_NATIVE_ONE="Fruity Balance" cargo test -p os-app --lib native_effect_lifecycle -- --ignored`.
+/// `OS_NATIVE_ONE="Fruity Balance" cargo test -p app --lib native_effect_lifecycle -- --ignored`.
 #[test]
 #[ignore]
 #[cfg(feature = "fl-native")]
@@ -2065,7 +2065,7 @@ fn native_effect_lifecycle() {
 /// host on (`App::host_native`, spec plugins/fruity-abi.md "Opened projects"): prints each plugin channel and filled
 /// slot with what became of it (hosted, hosted but keeping the file's state, not installed, did not start), then
 /// renders a few blocks through every instance. Loads FL DLLs in-process: ignored, run alone on a hidden desktop:
-/// `OS_NATIVE_FLP="x.flp" cargo test -p os-app --lib native_plugins_of_an_opened_project -- --ignored --nocapture`.
+/// `OS_NATIVE_FLP="x.flp" cargo test -p app --lib native_plugins_of_an_opened_project -- --ignored --nocapture`.
 #[test]
 #[ignore]
 #[cfg(feature = "fl-native")]
@@ -2139,9 +2139,9 @@ fn native_plugins_of_an_opened_project() {
 /// One installed native generator (`OS_NATIVE_ONE=<folder name>`) added from the channel rack's Add one ▸ menu with
 /// the native host opted in (a mixer slot's effect list offers the native effects the same way): the next ticks
 /// create it on the new channel, and an export of a pattern with one C5 on that channel has the note at its pitch,
-/// centred (spec plugins/fruity-abi.md, "Voices"). Loads FL DLLs in-process and sets `OPENSTUDIO_NATIVE`, so
+/// centred (spec plugins/fruity-abi.md, "Voices"). Loads FL DLLs in-process and sets `HAZE_NATIVE`, so
 /// ignored; run in its own process:
-/// `OS_NATIVE_ONE="Harmor" cargo test -p os-app --lib native_generator_from_the_rack_menu -- --ignored`.
+/// `OS_NATIVE_ONE="Harmor" cargo test -p app --lib native_generator_from_the_rack_menu -- --ignored`.
 /// The test process may then crash while it exits: some plugins fail in their own shutdown once the thread that
 /// created them has ended (here the test's thread; the app creates them on its main thread, spec "Threads").
 #[test]
@@ -2150,8 +2150,8 @@ fn native_plugins_of_an_opened_project() {
 #[cfg(feature = "fl-native")]
 fn native_generator_from_the_rack_menu_plays_in_an_export() {
     let Some(name) = std::env::var_os("OS_NATIVE_ONE").map(|s| s.to_string_lossy().into_owned()) else { return };
-    // SAFETY: test-only, run alone; `OPENSTUDIO_NATIVE` is read only by the scan.
-    unsafe { std::env::set_var("OPENSTUDIO_NATIVE", "1") };
+    // SAFETY: test-only, run alone; `HAZE_NATIVE` is read only by the scan.
+    unsafe { std::env::set_var("HAZE_NATIVE", "1") };
     let mut a = app::app::App::new(None);
     a.state.session.project = app::locked::Locked::new(app::projects::test_project());
     a.state.session.plugins = Plugins::scan();
@@ -2188,7 +2188,7 @@ fn native_generator_from_the_rack_menu_plays_in_an_export() {
     let channel = a.state.session.project.channels[row].index;
     a.state.session.project.get_mut().patterns[0].notes =
         vec![model::Note { length: 96, key: 60, ..model::Note::step(channel, 0) }];
-    let path = std::env::temp_dir().join(format!("openstudio-native-gen-{}.wav", std::process::id()));
+    let path = std::env::temp_dir().join(format!("haze-native-gen-{}.wav", std::process::id()));
     a.state.session.transport.export(
         &a.state.session.project,
         engine::PlayMode::Pattern(1),
@@ -2225,7 +2225,7 @@ fn native_generator_from_the_rack_menu_plays_in_an_export() {
 /// row, a note played on an audio thread while its editor is open (spec plugins/fruity-abi.md, "Voices"), state
 /// saved and restored, closed and dropped. Prints the note's peak and whether it ended after its note off. Loads FL
 /// DLLs in-process, so ignored; run once per plugin in its own process:
-/// `OS_NATIVE_ONE="3x Osc" cargo test -p os-app --lib native_generator_lifecycle -- --ignored`.
+/// `OS_NATIVE_ONE="3x Osc" cargo test -p app --lib native_generator_lifecycle -- --ignored`.
 #[test]
 #[ignore]
 #[cfg(feature = "fl-native")]
@@ -2321,9 +2321,9 @@ fn native_generator_lifecycle() {
 
 /// With the experimental native host opted in, the scan offers the user's installed FL native
 /// generators and effects in the pickers (spec plugins/fruity-abi.md). Skips when FL is not installed.
-/// Ignored in the default run: it mutates the process `OPENSTUDIO_NATIVE` env var, which is
+/// Ignored in the default run: it mutates the process `HAZE_NATIVE` env var, which is
 /// unsound to do while other parallel tests read the environment. Run with
-/// `cargo test -p os-app native_plugins_listed_when_opted_in -- --ignored`.
+/// `cargo test -p app native_plugins_listed_when_opted_in -- --ignored`.
 #[test]
 #[ignore]
 #[cfg(feature = "fl-native")]
@@ -2332,10 +2332,10 @@ fn native_plugins_listed_when_opted_in() {
     if !fl.join("Plugins").join("Fruity").join("Effects").is_dir() {
         return;
     }
-    // SAFETY: test-only; `OPENSTUDIO_NATIVE` is read only by this scan path.
-    unsafe { std::env::set_var("OPENSTUDIO_NATIVE", "1") };
+    // SAFETY: test-only; `HAZE_NATIVE` is read only by this scan path.
+    unsafe { std::env::set_var("HAZE_NATIVE", "1") };
     let opted = Plugins::scan();
-    unsafe { std::env::remove_var("OPENSTUDIO_NATIVE") };
+    unsafe { std::env::remove_var("HAZE_NATIVE") };
     let baseline = Plugins::scan();
 
     let native: Vec<_> = opted.effects.iter().filter(|a| a.desc.format == host::Format::Native).collect();
@@ -2533,7 +2533,7 @@ fn a_crashed_plugin_is_stopped_and_reported_once() {
 
 /// Third-party effects added to mixer slots with their windows open while a pattern plays, then removed one by
 /// one, round after round. `OS_VST3_FX=<bundle>;<bundle>` (two effects whose editors run their own message
-/// handling), `OS_ROUNDS` (default 6): `cargo test -p os-app --lib effect_churn -- --ignored`.
+/// handling), `OS_ROUNDS` (default 6): `cargo test -p app --lib effect_churn -- --ignored`.
 #[test]
 #[ignore]
 fn effect_churn() {
@@ -2643,7 +2643,7 @@ fn the_earliest_editor_closes_past_the_limit() {
 /// The limit and the reopening place with real windows (spec: as above): a detached window moved, closed and
 /// reopened comes back where it was; of 26 Lemon Parametric EQ windows the first opened closes, its plugin still
 /// hosted; without the check there is no limit. Opens real windows:
-/// `cargo test -p os-app --lib editor_limit_and_reopen_place -- --ignored`
+/// `cargo test -p app --lib editor_limit_and_reopen_place -- --ignored`
 #[test]
 #[ignore]
 fn editor_limit_and_reopen_place() {

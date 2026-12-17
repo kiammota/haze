@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The container's window (Haze's design, the plain list window of the Patcher's slice 1): the effects (and
 //! a channel's container's instruments) in order, each with its name (a click opens its window), its wet and dry knobs

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Renders the Lemon Sampler editor offscreen:
 //! `cargo run -p lemon-sampler --example shot -- out.png [tab] [sample.wav|""] [full|hosted|-] [sub] [fx-page] [x,y] [spectrum]`.

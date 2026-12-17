@@ -1,5 +1,5 @@
 [package]
-name = "os-render"
+name = "haze-render"
 description = "Render an FLP project to WAV with the Haze engine"
 version.workspace = true
 edition.workspace = true

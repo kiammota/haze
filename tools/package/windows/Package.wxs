@@ -2,9 +2,9 @@
 <!--
   Copyright (C) 2026 ItsAlphaNeon
   SPDX-License-Identifier: GPL-3.0-or-later
-  This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+  This file is part of Haze.
 
-  Lemon Studio's .msi (docs/installers.md), built by build.sh. Per user: the program goes to
+  Haze's .msi (docs/installers.md), built by build.sh. Per user: the program goes to
   %LOCALAPPDATA%\Programs\<Name>, where the updater can replace it without admin rights. Its shortcuts are made by the
   first install and never again: each shortcut's component has a fixed GUID and never overwrites itself once its
   registry value is there, and a newer .msi removes the older one only after installing (MajorUpgrade after
@@ -18,10 +18,10 @@
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <?if $(Channel) = "nightly" ?>
-    <?define Name = "Lemon Studio Nightly" ?>
-    <?define Program = "LemonStudioNightly.exe" ?>
+    <?define Name = "Haze Nightly" ?>
+    <?define Program = "HazeNightly.exe" ?>
     <?define Record = "Nightly" ?>
-    <?define AppId = "LemonStudio.LemonStudioNightly" ?>
+    <?define AppId = "Haze.HazeNightly" ?>
     <?define UpgradeCode = "B37EF146-B0E5-4266-A040-028173A742D0" ?>
     <?define ProgramGuid = "44068DC2-9981-4502-A64E-83FC6D56D1F0" ?>
     <?define RecordGuid = "88F97A45-6B9E-48DF-A2DD-D9030BADDAFA" ?>
@@ -29,10 +29,10 @@
     <?define DesktopGuid = "992ED4D7-31CE-498F-AFA5-85D8B314781E" ?>
     <?define PluginsRecordGuid = "816E19F3-B57C-4BAF-960A-2D4377D9F8F8" ?>
   <?else?>
-    <?define Name = "Lemon Studio" ?>
-    <?define Program = "LemonStudio.exe" ?>
+    <?define Name = "Haze" ?>
+    <?define Program = "Haze.exe" ?>
     <?define Record = "Stable" ?>
-    <?define AppId = "LemonStudio.LemonStudio" ?>
+    <?define AppId = "Haze.Haze" ?>
     <?define UpgradeCode = "1E9F662A-4A65-471D-A243-3FC43C6EFC29" ?>
     <?define ProgramGuid = "C5AADEFF-E231-4D3E-A9E2-B55A71B1464E" ?>
     <?define RecordGuid = "45717EBC-EEA2-4522-A673-470FB499D70C" ?>
@@ -40,12 +40,12 @@
     <?define DesktopGuid = "95FB165E-97DE-4C70-92F9-8DFE15DBE1FE" ?>
     <?define PluginsRecordGuid = "AE8980C5-63FD-432B-A8B6-77CB26CAE1DD" ?>
   <?endif?>
-  <?define RecordKey = "Software\Lemon Studio\Install\$(Record)" ?>
-  <!-- Where the plugins are, shared by Lemon Studio and its nightly like the plugins themselves. -->
-  <?define PluginsKey = "Software\Lemon Studio\Install\Plugins" ?>
+  <?define RecordKey = "Software\Haze\Install\$(Record)" ?>
+  <!-- Where the plugins are, shared by Haze and its nightly like the plugins themselves. -->
+  <?define PluginsKey = "Software\Haze\Install\Plugins" ?>
   <?define PluginFoldersGuid = "8A9CC1C5-FB3B-4CBE-B611-ED179163E89A" ?>
 
-  <Package Name="$(Name)" Manufacturer="Lemon Studio" Version="$(MsiVersion)" UpgradeCode="$(UpgradeCode)"
+  <Package Name="$(Name)" Manufacturer="Haze" Version="$(MsiVersion)" UpgradeCode="$(UpgradeCode)"
            Scope="perUser" Language="1033" Compressed="yes">
     <SummaryInformation Description="$(Name) $(Version)" />
     <MajorUpgrade Schedule="afterInstallExecute" AllowSameVersionUpgrades="yes"
@@ -56,19 +56,17 @@
     <Icon Id="DesktopIcon.ico" SourceFile="$(DesktopIcon)" />
     <Property Id="ARPPRODUCTICON" Value="Program.ico" />
     <Property Id="ARPNOMODIFY" Value="1" />
-    <Property Id="ARPURLINFOABOUT" Value="https://getlemonstudio.app/" />
-    <Property Id="ARPHELPLINK" Value="https://getlemonstudio.app/wiki/" />
     <Property Id="ARPCOMMENTS" Value="$(Version)" />
 
-    <!-- The choices ("1" is ticked; the command line can give them). Left out, LemonChoices below
+    <!-- The choices ("1" is ticked; the command line can give them). Left out, HazeChoices below
          makes them: a newer .msi over an installed one keeps the choices made then, from the install record, and
-         doesn't ask again; a first install ticks both, but leaves the plugins unticked when Lemon plugins are in the
-         plugin folder already and no install of Lemon Studio put them there (a .zip's, or ones built by hand), so as
+         doesn't ask again; a first install ticks both, but leaves the plugins unticked when Haze plugins are in the
+         plugin folder already and no install of Haze put them there (a .zip's, or ones built by hand), so as
          not to take over plugins it didn't put there, and remove them when it's uninstalled. -->
     <Property Id="INSTALLPLUGINS" Secure="yes" />
     <Property Id="DESKTOPSHORTCUT" Secure="yes" />
     <!-- Set once the choices are made (by the window), so the install itself doesn't make them again. -->
-    <Property Id="LEMONCHOICESMADE" Secure="yes" />
+    <Property Id="HAZECHOICESMADE" Secure="yes" />
     <Property Id="LAUNCHAPP" Value="1" />
 
     <StandardDirectory Id="LocalAppDataFolder">
@@ -82,44 +80,44 @@
     </StandardDirectory>
 
     <!-- The install record (Record below): what was chosen when it was installed. -->
-    <Property Id="LEMONHADPLUGINS">
+    <Property Id="HAZEHADPLUGINS">
       <RegistrySearch Root="HKCU" Key="$(RecordKey)" Name="Plugins" Type="raw" />
     </Property>
-    <Property Id="LEMONHADDESKTOP">
+    <Property Id="HAZEHADDESKTOP">
       <RegistrySearch Root="HKCU" Key="$(RecordKey)" Name="DesktopShortcut" Type="raw" />
     </Property>
-    <!-- Where an install of Lemon Studio (either one) put the plugins: they go there again, and come out of there. -->
-    <Property Id="LEMONPLUGINSVST3">
+    <!-- Where an install of Haze (either one) put the plugins: they go there again, and come out of there. -->
+    <Property Id="HAZEPLUGINSVST3">
       <RegistrySearch Root="HKCU" Key="$(PluginsKey)" Name="VST3" Type="raw" />
     </Property>
-    <Property Id="LEMONPLUGINSCLAP">
+    <Property Id="HAZEPLUGINSCLAP">
       <RegistrySearch Root="HKCU" Key="$(PluginsKey)" Name="CLAP" Type="raw" />
     </Property>
-    <!-- Lemon plugins in the plugin folder already (one of them is enough to tell). -->
-    <Property Id="LEMONFOREIGNPLUGINS">
+    <!-- Haze plugins in the plugin folder already (one of them is enough to tell). -->
+    <Property Id="HAZEFOREIGNPLUGINS">
       <DirectorySearch Id="ClapSearch" Path="[LocalAppDataFolder]Programs\Common\CLAP" Depth="0">
         <FileSearch Name="$(Probe)" />
       </DirectorySearch>
     </Property>
 
-    <SetDirectory Id="VST3FOLDER" Value="[LEMONPLUGINSVST3]" Condition="LEMONPLUGINSVST3" Sequence="both" />
-    <SetDirectory Id="CLAPFOLDER" Value="[LEMONPLUGINSCLAP]" Condition="LEMONPLUGINSCLAP" Sequence="both" />
+    <SetDirectory Id="VST3FOLDER" Value="[HAZEPLUGINSVST3]" Condition="HAZEPLUGINSVST3" Sequence="both" />
+    <SetDirectory Id="CLAPFOLDER" Value="[HAZEPLUGINSCLAP]" Condition="HAZEPLUGINSCLAP" Sequence="both" />
 
-    <!-- LemonChoices: given (on the command line) or not, then made, then "0" made blank, which is
+    <!-- HazeChoices: given (on the command line) or not, then made, then "0" made blank, which is
          what an unticked check box is. -->
-    <SetProperty Id="LEMONPLUGINSGIVEN" Action="LemonPluginsGiven" Value="1" After="AppSearch" Sequence="both"
-                 Condition="INSTALLPLUGINS AND NOT LEMONCHOICESMADE" />
-    <SetProperty Id="LEMONDESKTOPGIVEN" Action="LemonDesktopGiven" Value="1" After="LemonPluginsGiven" Sequence="both"
-                 Condition="DESKTOPSHORTCUT AND NOT LEMONCHOICESMADE" />
-    <SetProperty Id="INSTALLPLUGINS" Action="LemonPluginsChoice" Value="1" After="LemonDesktopGiven" Sequence="both"
-                 Condition="NOT LEMONPLUGINSGIVEN AND NOT LEMONCHOICESMADE AND ((WIX_UPGRADE_DETECTED AND LEMONHADPLUGINS) OR (NOT WIX_UPGRADE_DETECTED AND (NOT LEMONFOREIGNPLUGINS OR LEMONPLUGINSVST3)))" />
-    <SetProperty Id="DESKTOPSHORTCUT" Action="LemonDesktopChoice" Value="1" After="LemonPluginsChoice" Sequence="both"
-                 Condition="NOT LEMONDESKTOPGIVEN AND NOT LEMONCHOICESMADE AND (NOT WIX_UPGRADE_DETECTED OR LEMONHADDESKTOP)" />
-    <SetProperty Id="INSTALLPLUGINS" Action="LemonPluginsBlank" Value="{}" After="LemonDesktopChoice" Sequence="both"
+    <SetProperty Id="HAZEPLUGINSGIVEN" Action="HazePluginsGiven" Value="1" After="AppSearch" Sequence="both"
+                 Condition="INSTALLPLUGINS AND NOT HAZECHOICESMADE" />
+    <SetProperty Id="HAZEDESKTOPGIVEN" Action="HazeDesktopGiven" Value="1" After="HazePluginsGiven" Sequence="both"
+                 Condition="DESKTOPSHORTCUT AND NOT HAZECHOICESMADE" />
+    <SetProperty Id="INSTALLPLUGINS" Action="HazePluginsChoice" Value="1" After="HazeDesktopGiven" Sequence="both"
+                 Condition="NOT HAZEPLUGINSGIVEN AND NOT HAZECHOICESMADE AND ((WIX_UPGRADE_DETECTED AND HAZEHADPLUGINS) OR (NOT WIX_UPGRADE_DETECTED AND (NOT HAZEFOREIGNPLUGINS OR HAZEPLUGINSVST3)))" />
+    <SetProperty Id="DESKTOPSHORTCUT" Action="HazeDesktopChoice" Value="1" After="HazePluginsChoice" Sequence="both"
+                 Condition="NOT HAZEDESKTOPGIVEN AND NOT HAZECHOICESMADE AND (NOT WIX_UPGRADE_DETECTED OR HAZEHADDESKTOP)" />
+    <SetProperty Id="INSTALLPLUGINS" Action="HazePluginsBlank" Value="{}" After="HazeDesktopChoice" Sequence="both"
                  Condition="INSTALLPLUGINS AND INSTALLPLUGINS &lt;&gt; &quot;1&quot;" />
-    <SetProperty Id="DESKTOPSHORTCUT" Action="LemonDesktopBlank" Value="{}" After="LemonPluginsBlank" Sequence="both"
+    <SetProperty Id="DESKTOPSHORTCUT" Action="HazeDesktopBlank" Value="{}" After="HazePluginsBlank" Sequence="both"
                  Condition="DESKTOPSHORTCUT AND DESKTOPSHORTCUT &lt;&gt; &quot;1&quot;" />
-    <SetProperty Id="LEMONCHOICESMADE" Action="LemonChoicesMade" Value="1" After="LemonDesktopBlank" Sequence="ui" />
+    <SetProperty Id="HAZECHOICESMADE" Action="HazeChoicesMade" Value="1" After="HazeDesktopBlank" Sequence="ui" />
 
     <StandardDirectory Id="ProgramMenuFolder" />
     <StandardDirectory Id="DesktopFolder" />
@@ -158,7 +156,7 @@
     </Feature>
 
     <!-- The plugins for other DAWs, in the per-user folders DAWs scan. Their components' GUIDs come from their paths,
-         so Lemon Studio and its nightly share them: they stay until the last of the two is uninstalled. So does the
+         so Haze and its nightly share them: they stay until the last of the two is uninstalled. So does the
          record of where they are (PluginFolders), which puts them in the same place for both, and takes them out of
          that place when they're uninstalled, whatever folders that install is told. -->
     <Feature Id="Plugins" Title="VST3 and CLAP plugins">
@@ -179,6 +177,6 @@
     <Property Id="WixShellExecTarget" Value="[#Program]" />
     <CustomAction Id="LaunchApp" DllEntry="WixShellExec" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" Impersonate="yes" Return="ignore" />
 
-    <UIRef Id="LemonUI" />
+    <UIRef Id="HazeUI" />
   </Package>
 </Wix>

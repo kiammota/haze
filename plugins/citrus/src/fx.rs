@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The effects section between the voices and the output: decimators, equaliser, chorus, three delays, the plate
 //! reverb and the DC offset removal. Buses are two channels of singles.

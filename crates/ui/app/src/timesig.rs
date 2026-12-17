@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! PATTERNS > Set time signature...: the current pattern's own time signature, a time-signature marker at its start,
 //! chosen in the "Time signature change" dialog (a `dialog` body), after the conflict question when it has one. The

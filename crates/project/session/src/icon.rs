@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The icons a project can name (a container member's, a channel's, a track's): the names only; how each is drawn
 //! is the interface's (`crate::icons`, which re-exports this).

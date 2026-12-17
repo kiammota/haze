@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! HazeWave: Haze's audio editor and recorder (the counterpart of FL's Edison) as a VST3 / CLAP plugin
 //! (nih-plug). Put on a mixer track it passes audio through, records what reaches it, holds one sample and edits it

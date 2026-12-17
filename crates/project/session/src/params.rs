@@ -1,7 +1,7 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Plugin parameters in the app: the parameter lists of hosted instances (shown in the browser, "Show all parameters"),
 //! the last tweaked parameter (Tools / Add menus), the parameter menu, and automation clips on plugin parameters

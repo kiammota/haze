@@ -1,13 +1,13 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The window around a hosted plugin's editor: Haze's title bar (menu arrow, gear, channel name, "(mixer target)",
 //! Presets box, minimize, close) and the gear-toggled strip, one row: the plugin's page tabs (a plain plugin has the plug
 //! tab, a Lemon plugin joined through the host link brings its own pages), the Misc wrench, then
 //! ON / PAN / VOL / PITCH / RANGE / TRACK. The plugin parents its editor into a child area below the strip.
 //!
-//! This module is the frame itself, the same everywhere: its state, drawing (os-ui) and what input does to it. The
+//! This module is the frame itself, the same everywhere: its state, drawing (ui-kit) and what input does to it. The
 //! native window around it is the platform's:
 //! - `win32`: docked (a child of the main window, clipped to the workspace and stacked with the app's own windows) until
 //!   the menu arrow's "Detached" makes it a top-level window owned by the main window.
@@ -604,7 +604,7 @@ pub fn track_name(t: u16) -> String {
 
 /// The RANGE box's live part and the TRACK box (window coordinates). Classic: FL's measured places, the PITCH knob
 /// covering the RANGE box's left end. Lemon: RANGE gets its own place right of the knob, both boxes centred over their
-/// captions (spec: ui/plugin-window.md "OpenStudio").
+/// captions.
 pub fn range_rect(dx: f32) -> Rect {
     if lemon_look() { Rect::new(474.0 + dx, 35.0, 34.0, 23.0) } else { Rect::new(470.0 + dx, 35.0, 28.0, 23.0) }
 }
@@ -1591,7 +1591,7 @@ mod tests {
         assert_eq!(at(74.0, 50.0), Some(Part::Tab(1)));
     }
 
-    /// Renders the frame offscreen (`OS_SHOT_DIR=<dir> cargo test -p os-app frame_shots -- --ignored`).
+    /// Renders the frame offscreen (`OS_SHOT_DIR=<dir> cargo test -p app frame_shots -- --ignored`).
     #[test]
     #[ignore]
     fn frame_shots() {

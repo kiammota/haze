@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The mixer on several cores (`crate::parallel`): each tick the tracks run as the jobs of a graph whose edges are
 //! what one track needs of another, the result the same as one track after the other in processing order.
@@ -1270,7 +1270,7 @@ pub(super) mod tests {
     }
 
     /// The speed-up on this machine: dense projects rendered on one thread, then on pools of several sizes (each
-    /// checked against the one-thread render; the best of three runs each). `cargo test -p os-engine --release multicore_bench -- --ignored
+    /// checked against the one-thread render; the best of three runs each). `cargo test -p engine --release multicore_bench -- --ignored
     /// --nocapture`; `OS_BENCH_TICKS=n` renders more or fewer ticks (768, about 1.9 s of audio, by default).
     #[test]
     #[ignore]

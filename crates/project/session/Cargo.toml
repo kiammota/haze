@@ -24,13 +24,13 @@ midi-io = ["dep:midir"]
 # The system's audio devices (cpal; ASIO and WASAPI on Windows, the sound server on Linux). Off: playback runs on the
 # simulated device (`device::sim`), silent, and no devices are listed or recorded from.
 device = ["dep:cpal", "dep:asio-sys", "dep:windows", "dep:pulseaudio"]
-# FL Studio's native plugins (`os-native`; off: none are listed, and a project's play through Lemon's recreations or
+# FL Studio's native plugins (`native`; off: none are listed, and a project's play through Lemon's recreations or
 # stay silent).
 fl-native = ["dep:native"]
 # Listening for control-plane clients (`control::server`; off: `--control` and `--serve` cannot listen).
 rpc = []
 # The test helpers and test-mode switches (per-thread settings, test folders) for the tests of a crate built on this
-# one (`os-app`'s).
+# one (`app`'s).
 test-util = []
 # Stock plugins (on by default: every build offers them; leaving one out is for forks). Off: it is not listed, and
 # a project's slot holding it opens as a missing plugin.

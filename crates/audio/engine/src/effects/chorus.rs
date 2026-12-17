@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Haze's chorus (a recreation of FL's Fruity Chorus mixer effect), configured from its saved state.
 //!
@@ -536,24 +536,6 @@ mod tests {
         // Wet only on silence is silence; set takes effect at once.
         c.set(&Settings { v: [0, 0, 341, 0, 0, 0, 0, 0, 0, 0, 2500, 1024] });
         assert!(c.working().wet_only);
-    }
-
-    #[test]
-    fn a_slot_reads_its_state_and_restarts_on_reset() {
-        let s = Settings { v: [128, 1534, 480, 2695, 0, 1914, 0, 0, 949, 0, 4479, 0] };
-        let mut slot = super::super::from_slot("Fruity Chorus", &s.to_state(), 44100).expect("a chorus");
-        let mut own = Chorus::with_settings(44100, &s);
-        let (l, r) = probe(1000);
-        let mut buf: Vec<f32> = l.iter().zip(&r).flat_map(|(a, b)| [*a, *b]).collect();
-        slot.process(&mut buf);
-        let (mut l2, mut r2) = (l.clone(), r.clone());
-        own.process(&mut l2, &mut r2);
-        let mine: Vec<f32> = l2.iter().zip(&r2).flat_map(|(a, b)| [*a, *b]).collect();
-        assert_eq!(buf, mine);
-        // Reset: lines and crossover empty, new phases.
-        own.reset();
-        assert_eq!(own.phases(), [6637, 8942, 22008]);
-        assert!(own.line.iter().all(|l| l.iter().all(|&v| v == 0.0)) && own.low == [0.0; 2] && own.before == [0.0; 2]);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The piano roll's Arpeggiate dialog ("Piano roll - arpeggiator"): its settings, the pattern files (`.fsc`), the
 //! arpeggiator itself and the dialog's preview session. The window is `views/arpeggiate.rs`.

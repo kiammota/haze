@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! VST 2 preset files: `.fxp` (one program) and `.fxb` (a bank), the layout the VST 2 SDK documents for them, read
 //! into [`Saved`] states (spec: plugins/presets.md "Import").

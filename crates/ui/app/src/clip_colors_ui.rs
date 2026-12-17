@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The interface's side of `crate::clip_colors` (step 9: the session's side stays there).
 
@@ -59,7 +59,7 @@ mod tests {
         // One file per call: tests run in parallel, and one writing the file while another loads it fails the load.
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let k = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let p = std::env::temp_dir().join(format!("os-app-clip-colors-{name}-{}-{k}.wav", std::process::id()));
+        let p = std::env::temp_dir().join(format!("app-clip-colors-{name}-{}-{k}.wav", std::process::id()));
         engine::wav::write_f32_stereo(&mut std::fs::File::create(&p).unwrap(), 48000, &[0.25; 9600]).unwrap();
         p.to_string_lossy().into_owned()
     }

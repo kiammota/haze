@@ -1,17 +1,17 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
-//! `cargo run -p lemonstudio --release` keeps Haze's own plugins current: before the window opens, a release build
+//! `cargo run -p haze --release` keeps Haze's own plugins current: before the window opens, a release build
 //! that Cargo started from its checkout runs `bundle-plugins --install`, which rebuilds the plugins and installs the
 //! ones that changed where the plugin scan (and any DAW) finds them. A plugin added to the repository then shows up at
-//! the next run, without a separate step. An installed `lemonstudio`, or one started outside Cargo, builds nothing.
+//! the next run, without a separate step. An installed `haze`, or one started outside Cargo, builds nothing.
 
 use std::path::Path;
 use std::process::Command;
 
 /// Set to `1`: skip the plugin build (the plugins installed already are used as they are).
-const SKIP: &str = "OPENSTUDIO_NO_PLUGIN_BUILD";
+const SKIP: &str = "HAZE_NO_PLUGIN_BUILD";
 
 /// Runs `bundle-plugins --install` when this release build was started by `cargo run` in the checkout it was built
 /// from. A failed build is reported and Haze starts anyway, with the plugins installed before.

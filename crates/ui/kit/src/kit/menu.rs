@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Popup menus: layout and painting, independent of the window they live in (the app paints them in its frame, plugins
 //! in their own popup windows). Two looks, both measured on FL: the grey **context** menu (right-click menus, menu bar

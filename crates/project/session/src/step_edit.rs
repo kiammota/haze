@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Step edit (OPTIONS > Step edit, Ctrl+E, the toolbar's third mode button): while it is on and the transport is
 //! stopped, the notes played on the typing keyboard or a MIDI keyboard are collected while any of them is held, and

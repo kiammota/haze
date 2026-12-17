@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Maximus, the multiband maximiser: a low cut, an optional upsampling, a split into LOW, MID and HIGH (biquads or
 //! linear-phase FIR filters), each band and then their sum (MASTER) through the same chain (separation, level

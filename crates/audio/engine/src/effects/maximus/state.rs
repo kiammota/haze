@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Maximus's saved state: an int (the stored version), a block with the 59 parameters, their A/B twin, the display
 //! settings and options, from version 14 an extension with flags, from version 15 four more bytes, then eight maps

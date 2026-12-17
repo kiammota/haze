@@ -1,6 +1,6 @@
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Commands fuzzed directly (control-plane step 13, specs roadmap/control-plane.md "Command-level fuzzing"): random
 //! lists of commands, made from the ids the project holds at the time, applied to two copies. Each list is whole or

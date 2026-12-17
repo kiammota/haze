@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The toolbar time display's modes: bar:step:tick, bar:beat:tick, minute:second:centisecond and SMPTE timecode.
 //! App-wide, kept in `settings.txt` (`settings_file`) across runs.

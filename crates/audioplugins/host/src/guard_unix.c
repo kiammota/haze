@@ -1,6 +1,6 @@
 /* Copyright (C) 2026 ItsAlphaNeon
  * SPDX-License-Identifier: GPL-3.0-or-later
- * This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+ * This file is part of Haze.
  */
 
 /* Runs a call into hosted plugin code under a signal guard (macOS and Linux): the counterpart of `guard.c`.

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! WAV files with Edison's chunk set: `JUNK` (room for RF64's `ds64`), `fmt `, `fact` (float), `data`, `smpl` (the
 //! loop), `inst`, `acid`, `strc` and `cue ` (with markers or regions), `LIST adtl` (names; regions' `ltxt` "beat") and
@@ -471,9 +471,9 @@ mod tests {
         // acid: 2 beats, 4/4.
         let ac = b.windows(4).position(|w| w == b"acid").unwrap() + 8;
         assert_eq!(u32_at(&b, ac + 12), 2);
-        // HazeWave's own name: 6 bytes, so LIST INFO is 18.
+        // HazeWave's own name: 8 bytes, so LIST INFO is 22.
         let t = write(&example(), Depth::Own);
-        assert_eq!(chunks(&t).last().unwrap(), &("LIST INFO".to_string(), 18));
+        assert_eq!(chunks(&t).last().unwrap(), &("LIST INFO".to_string(), 22));
     }
 
     #[test]

@@ -1,9 +1,9 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Compiles the factory presets in (`crate::presets`) and rebuilds when the release workflow's version or channel
-//! changes (`crate::version`; `cfg(lemon_nightly)` when `LEMON_CHANNEL` is `nightly`).
+//! changes (`crate::version`; `cfg(haze_nightly)` when `HAZE_CHANNEL` is `nightly`).
 
 use std::path::PathBuf;
 
@@ -42,10 +42,10 @@ fn factory_presets() {
 
 fn main() {
     factory_presets();
-    println!("cargo:rerun-if-env-changed=LEMON_VERSION");
-    println!("cargo::rustc-check-cfg=cfg(lemon_nightly)");
-    println!("cargo:rerun-if-env-changed=LEMON_CHANNEL");
-    if std::env::var("LEMON_CHANNEL").is_ok_and(|c| c == "nightly") {
-        println!("cargo::rustc-cfg=lemon_nightly");
+    println!("cargo:rerun-if-env-changed=HAZE_VERSION");
+    println!("cargo::rustc-check-cfg=cfg(haze_nightly)");
+    println!("cargo:rerun-if-env-changed=HAZE_CHANNEL");
+    if std::env::var("HAZE_CHANNEL").is_ok_and(|c| c == "nightly") {
+        println!("cargo::rustc-cfg=haze_nightly");
     }
 }

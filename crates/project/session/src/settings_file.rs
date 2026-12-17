@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The program's choices that outlive a run: one file in the user folder, `settings.txt`, never the project. Every
 //! app-wide choice the user makes and should find again at the next start is kept here under a stable key; a new

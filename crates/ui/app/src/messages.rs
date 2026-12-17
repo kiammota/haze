@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! General ▸ Hints and warnings. Manage messages: the messages that can be skipped, each an entry that is on (the
 //! message shows) or off (it is skipped; a question then acts as if Ok was pressed), kept as a program setting. The

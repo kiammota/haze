@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! HazeLay: Haze's stereo delay (a recreation of FL's Fruity Delay 3) as a VST3 / CLAP plugin
 //! (nih-plug). The sound is `engine::effects::delay`.

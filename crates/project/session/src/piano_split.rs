@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The splitter between the piano roll's note grid and its event panel (spec: ui/event-panel-splitter.md §2): the
 //! share of the height under the ruler that goes to the grid, kept as a fraction so it follows window resizes, with

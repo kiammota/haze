@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The Misc tab's values <-> the channel model (`model::ChannelMisc`). The page (`misc_page`) works in knob
 //! units (0..1, bipolar knobs centred at 0.5); the model keeps bipolar knobs as -1..1.

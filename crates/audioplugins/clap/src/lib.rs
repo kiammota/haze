@@ -1,7 +1,7 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Haze's CLAP host: loads `.clap` libraries, creates instances, plays them as engine instruments
 //! (`engine::Instrument`), saves / loads their state and shows their editors.
@@ -1445,7 +1445,7 @@ impl Plugin {
     /// Sends each note's own levels (`Instrument::note_start`; UI thread): its pan as a CLAP pan note expression
     /// `(pan + 1) / 2` right after the note on, with the note's id, and its mod X / Y plus the channel's as per-note
     /// modulation of the parameters named in `host::NOTE_MOD_X` / `NOTE_MOD_Y` when the plugin has them
-    /// modulatable per note id, the amount being the mod value times the parameter's range (an OpenStudio choice: a
+    /// modulatable per note id, the amount being the mod value times the parameter's range (a host-specific choice: a
     /// mod of 1 is the knob's whole range). Sounding voices get the new amounts when the channel's mods change.
     pub fn use_note_levels(&mut self) -> bool {
         let mut np = NoteParams::default();
@@ -2481,7 +2481,7 @@ impl Plugin {
         if self.rate != rate {
             // Activation is a main-thread call: ask the UI to do it and stay silent until then.
             if debug() && self.wanted_rate.load(Ordering::Acquire) != rate {
-                eprintln!("[os-clap] {} asks for {rate} Hz (active at {})", self.desc.name, self.rate);
+                eprintln!("[clap] {} asks for {rate} Hz (active at {})", self.desc.name, self.rate);
             }
             self.wanted_rate.store(rate, Ordering::Release);
             self.host_data.attention.raise();
@@ -2490,7 +2490,7 @@ impl Plugin {
         if !self.processing {
             self.processing = unsafe { (*self.plugin).start_processing.is_none_or(|s| s(self.plugin)) };
             if debug() {
-                eprintln!("[os-clap] {} start_processing: {}", self.desc.name, self.processing);
+                eprintln!("[clap] {} start_processing: {}", self.desc.name, self.processing);
             }
             if !self.processing {
                 return;
@@ -2518,7 +2518,7 @@ impl Plugin {
             self.dbg_peak = left.iter().chain(right.iter()).fold(self.dbg_peak, |m, v| m.max(v.abs()));
             self.dbg_frames += left.len() as u64;
             if self.dbg_frames >= u64::from(rate) {
-                eprintln!("[os-clap] {} peak {:.3}", self.desc.name, self.dbg_peak);
+                eprintln!("[clap] {} peak {:.3}", self.desc.name, self.dbg_peak);
                 (self.dbg_frames, self.dbg_peak) = (0, 0.0);
             }
         }
@@ -3299,7 +3299,7 @@ mod tests {
         let mut p = Plugin::new(&lib, &d.id).unwrap();
         assert!(p.has_editor());
         // Give it a sample through its state (nih-plug JSON: persisted fields are JSON strings).
-        let wav = std::env::temp_dir().join(format!("os-clap-test-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("clap-test-{}.wav", std::process::id()));
         let tone: Vec<f32> = (0..4800)
             .flat_map(|i| {
                 let v = (i as f32 * 0.05).sin() * 0.5;
@@ -3350,7 +3350,7 @@ mod tests {
     fn engine_plays_a_pattern_through_lemon_sampler() {
         let Some(lib) = lemon_sampler() else { return };
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
-        let wav = std::env::temp_dir().join(format!("os-clap-engine-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("clap-engine-{}.wav", std::process::id()));
         let tone: Vec<f32> = (0..9600)
             .flat_map(|i| {
                 let v = (i as f32 * 0.03).sin() * 0.5;
@@ -3405,12 +3405,12 @@ mod tests {
         assert!(peak > 0.05, "engine output through Lemon Sampler (peak {peak})");
     }
 
-    /// An MP3 sample (os-engine's fixture: click of 0.9 at 0.1 s) loads and plays through Lemon Sampler at 48 kHz.
+    /// An MP3 sample (engine's fixture: click of 0.9 at 0.1 s) loads and plays through Lemon Sampler at 48 kHz.
     #[test]
     fn lemon_sampler_plays_an_mp3() {
         let Some(lib) = lemon_sampler() else { return };
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
-        let mp3 = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../os-engine/tests/data/click_sine.mp3");
+        let mp3 = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../audio/engine/tests/data/click_sine.mp3");
         let mp3 = mp3.canonicalize().unwrap().to_string_lossy().trim_start_matches(r"\\?\").to_string();
         let state =
             format!("{{\"version\":\"0.0.1\",\"params\":{{}},\"fields\":{{\"sample-path\":{}}}}}", serde_string(&mp3));
@@ -3474,7 +3474,7 @@ mod tests {
         let Some(lib) = lemon_sampler() else { return };
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         // 30 s of a 441 Hz sine at 44.1 kHz.
-        let wav = std::env::temp_dir().join(format!("os-clap-long-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("clap-long-{}.wav", std::process::id()));
         let tone: Vec<f32> = (0..44100 * 30)
             .flat_map(|i| {
                 let v = (i as f32 / 44100.0 * 441.0 * std::f32::consts::TAU).sin() * 0.5;
@@ -3554,7 +3554,7 @@ mod tests {
         let Some(lib) = lemon_sampler() else { return };
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         // A single-unit impulse then silence: every voice start is one spike.
-        let wav = std::env::temp_dir().join(format!("os-clap-impulse-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("clap-impulse-{}.wav", std::process::id()));
         let mut frame = vec![0.0f32; 48000 * 2];
         frame[0] = 1.0;
         frame[1] = 1.0;
@@ -3627,7 +3627,7 @@ mod tests {
     fn lemon_sampler_parameters_change_the_sound() {
         let Some(lib) = lemon_sampler() else { return };
         // A 2 s decaying saw-ish tone at 44.1 kHz, stereo with different channels.
-        let wav = std::env::temp_dir().join(format!("os-clap-params-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("clap-params-{}.wav", std::process::id()));
         let n = 44100 * 2;
         let tone: Vec<f32> = (0..n)
             .flat_map(|i| {
@@ -3738,7 +3738,7 @@ mod tests {
         let lib = unsafe { Library::from_entry(entry, Path::new("Lemon Sampler.clap")) }.expect("linked Lemon Sampler");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         // 4 s of a 441 Hz sine at 48 kHz.
-        let wav = std::env::temp_dir().join(format!("os-clap-porta-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("clap-porta-{}.wav", std::process::id()));
         let tone: Vec<f32> = (0..48000 * 4)
             .flat_map(|i| {
                 let v = (i as f32 / 48000.0 * 441.0 * std::f32::consts::TAU).sin() * 0.5;
@@ -3814,7 +3814,7 @@ mod tests {
     }
     /// A 2 s DC sample of 0.25 at 48 kHz.
     fn dc_wav(name: &str) -> PathBuf {
-        let wav = std::env::temp_dir().join(format!("os-clap-{name}-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("clap-{name}-{}.wav", std::process::id()));
         engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.25; 2 * 96000])
             .unwrap();
         wav

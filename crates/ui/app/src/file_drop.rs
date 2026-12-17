@@ -338,7 +338,8 @@ mod tests {
     #[test]
     fn recognizes_audio_by_content_even_when_extension_is_wrong() {
         let path = temp_path("audio-renamed.bin");
-        let sample = haze_wave::sample::Sample::from_channels(44100, vec![vec![0.25; 441]], haze_wave::sample::Format::Int16);
+        let sample =
+            haze_wave::sample::Sample::from_channels(44100, vec![vec![0.25; 441]], haze_wave::sample::Format::Int16);
         std::fs::write(&path, haze_wave::wav::write(&sample, haze_wave::wav::Depth::Own)).unwrap();
         assert_eq!(classify(&path), Kind::Audio);
         assert!(validate_audio(&path).is_ok(), "a genuine WAV must pass the engine decoder");

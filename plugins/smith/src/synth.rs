@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Smith's sound. Each note builds its spectrum once, from a seed pattern and the EQ maps, and lets every harmonic
 //! decay at its own rate. Summing up to 32767 sines one by one would be too slow, so a note renders tables: one period

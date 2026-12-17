@@ -1,10 +1,10 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
-//! os-play: play an FLP project through the default audio output (WASAPI on Windows).
+//! haze-play: play an FLP project through the default audio output (WASAPI on Windows).
 //!
-//! Usage: os-play <project.flp> [--pattern N] [--factory DIR]
+//! Usage: haze-play <project.flp> [--pattern N] [--factory DIR]
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -20,7 +20,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("os-play: {e}");
+            eprintln!("haze-play: {e}");
             ExitCode::from(1)
         }
     }
@@ -41,7 +41,7 @@ fn run() -> Result<(), String> {
             _ => input = Some(a),
         }
     }
-    let input = input.ok_or("usage: os-play <project.flp> [--pattern N] [--factory DIR]")?;
+    let input = input.ok_or("usage: haze-play <project.flp> [--pattern N] [--factory DIR]")?;
 
     let bytes = std::fs::read(&input).map_err(|e| format!("{input}: {e}"))?;
     let file = flp::FlpFile::parse(&bytes).map_err(|e| format!("{input}: {e}"))?;

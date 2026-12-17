@@ -1,9 +1,9 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The plugin editor: a child of the host's window (Win32, X11 on Linux, an NSView on macOS) that paints `view` with
-//! the os-ui canvas, and the editor logic (platform independent): opening a font (the open dialog, or a file dropped
+//! the ui-kit canvas, and the editor logic (platform independent): opening a font (the open dialog, or a file dropped
 //! on the editor), choosing its preset (the patch box, the arrows, the name's menu), the player's controls (vertical
 //! drags with the cursor held in place, the wheel, typed values; dragged to the bottom they are off and the font's
 //! own value plays), the effect sends and switches, and the playback mode. Every edit changes the saved state.

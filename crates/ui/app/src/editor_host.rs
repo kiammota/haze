@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The interface's plugin editor windows (control-plane step 7.3b): each hosted instance's window, by its `hosted`
 //! key, and what is kept of it while closed. The host (`crate::plugins`) keeps the instances and records what
@@ -558,7 +558,7 @@ impl EditorHost {
         *link = match p.open_editor(w.area(), scale) {
             Ok(size) => fit_editor(w, size, scale),
             Err(e) => {
-                eprintln!("lemonstudio: plugin editor at the new scale: {e}");
+                eprintln!("haze: plugin editor at the new scale: {e}");
                 None
             }
         };

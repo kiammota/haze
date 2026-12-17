@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! File ▸ Browser extra search folders: the browser's dropped folders (`State::browser_folders`, the All tab's folder
 //! roots) as a list of Folder and Browser name, in the order they were added, then empty rows.

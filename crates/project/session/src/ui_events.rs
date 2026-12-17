@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Centralized, lock-free, coalescing UI event bus across crate boundaries (Audio/Session -> UI).
 //! Safe to call from real-time audio callbacks: zero allocations, zero blocking locks, zero I/O.

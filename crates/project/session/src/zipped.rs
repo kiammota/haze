@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Zipped projects: a project file and its samples in one .zip, as FL's zipped loop packages are (the project file and
 //! the samples side by side at the top of the zip). Opening a .zip unzips it into a folder beside it, then opens its

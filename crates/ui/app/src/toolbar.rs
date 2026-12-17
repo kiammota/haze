@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The toolbar's layout: which panels its rows hold and in which order, the editor that changes it and the presets
 //! that set it (spec: ui/toolbar-menu.md §8). The panels paint in `views::toolbar`. Each was measured where the classic
@@ -819,6 +819,7 @@ mod tests {
         assert_eq!(b.layout.rows[0].last(), Some(&Panel::Hint));
         assert!(!apply(&mut b.layout, &d, Target::Insert { row: 1, idx: 0 }));
         // The logo off and on; the rows swapped by a grip; below the palette: nothing.
+        b.layout.logo = true;
         assert!(
             apply(&mut b.layout, &BarDrag { moving: Moving::Logo, grab: (0.0, 0.0) }, Target::Remove) && !b.layout.logo
         );

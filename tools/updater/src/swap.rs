@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Putting a downloaded build in place of the installed one, once Haze has closed, and starting it again.
 //!
@@ -78,7 +78,11 @@ fn zombie(pid: u32) -> bool {
 
 /// Puts `staged` (a file, or a `.app` folder) in place of `target`.
 pub fn replace(staged: &Path, target: &Path) -> Result<(), String> {
-    if staged.is_dir() { replace_bundle(staged, target) } else { replace_file(staged, target) }
+    if staged.is_dir() {
+        replace_bundle(staged, target)
+    } else {
+        replace_file(staged, target)
+    }
 }
 
 fn beside(target: &Path, suffix: &str) -> Result<PathBuf, String> {
@@ -206,7 +210,7 @@ mod tests {
     use super::*;
 
     fn temp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("lemonstudio-updater-test-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("haze-updater-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
@@ -234,12 +238,12 @@ mod tests {
         let d = temp("bundle");
         let (staged, target) = (d.join("staged/Haze.app"), d.join("Haze.app"));
         std::fs::create_dir_all(staged.join("Contents/MacOS")).unwrap();
-        std::fs::write(staged.join("Contents/MacOS/lemonstudio"), b"new").unwrap();
+        std::fs::write(staged.join("Contents/MacOS/haze"), b"new").unwrap();
         std::fs::create_dir_all(target.join("Contents/MacOS")).unwrap();
-        std::fs::write(target.join("Contents/MacOS/lemonstudio"), b"old").unwrap();
+        std::fs::write(target.join("Contents/MacOS/haze"), b"old").unwrap();
         std::fs::write(target.join("Contents/stale"), b"gone after").unwrap();
         replace(&staged, &target).unwrap();
-        assert_eq!(std::fs::read(target.join("Contents/MacOS/lemonstudio")).unwrap(), b"new");
+        assert_eq!(std::fs::read(target.join("Contents/MacOS/haze")).unwrap(), b"new");
         assert!(!target.join("Contents/stale").exists());
         assert!(!d.join(".Haze.app.old").exists());
         std::fs::remove_dir_all(&d).unwrap();

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The interface's side of `crate::container` (step 9: the session's side stays there).
 
@@ -1051,8 +1051,7 @@ mod tests {
         let heads = crate::plugin_palette::rows(&a.state);
         let head = |label: &str| heads.contains(&crate::plugin_palette::Row::Head { label: label.into(), major: true });
         assert!(head("Instruments") && head("Effects"));
-        let lim =
-            a.state.session.plugins.effects.iter().find(|e| e.desc.name == "HazeComp").unwrap().desc.name.clone();
+        let lim = a.state.session.plugins.effects.iter().find(|e| e.desc.name == "HazeComp").unwrap().desc.name.clone();
         let inst = crate::plugin_palette::cmd_of(&a.state, crate::osc3::LEMON_TRIO).expect("the instruments to pick");
         assert!(matches!(&inst, Cmd::SlotWin(0, c) if matches!(**c, Cmd::Mixer(MCmd::MemberAddInst(CHANNEL, _)))));
         let fx = crate::plugin_palette::cmd_of(&a.state, &lim).expect("the effects to pick");

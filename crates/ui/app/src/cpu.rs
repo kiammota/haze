@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The toolbar's CPU panel: how hard the audio engine works (time spent rendering per second of audio, and its recent
 //! history), the voices playing (or the interface's frames per second), the memory the program uses and the dropouts

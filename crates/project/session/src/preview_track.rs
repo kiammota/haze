@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Audio ▸ Mixer ▸ Browser preview track (`prefs::BROWSER_PREVIEW_TRACK`): the browser's previews enter the open
 //! project's mixer at the chosen insert track, as a channel routed there would, and reach the master through that

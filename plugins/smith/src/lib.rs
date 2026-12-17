@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Smith: Haze's additive synthesizer (a recreation of FL's Ogun) as a VST3 / CLAP plugin (nih-plug). It plays
 //! Ogun patches: a project's or preset's state is loaded as it is stored and kept byte for byte until the first edit.

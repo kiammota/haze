@@ -1,15 +1,15 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Delay compensation against FL's exports: projects with Fruity Limiter in mixer slots, rendered with Haze's
 //! recreation of its processing as a slot that reports its look-ahead. FL starts the export late by the delay, so the
 //! file shows none; the engine's render must line up with FL's from the first sample, at the same length.
 //!
-//! Runs only when `OPENSTUDIO_PDC_EXPORTS` names a folder of `<name>.flp` projects next to FL's `<name>.wav` exports
+//! Runs only when `HAZE_PDC_EXPORTS` names a folder of `<name>.flp` projects next to FL's `<name>.wav` exports
 //! (32-bit float); prints each case's lag and how far its difference to FL's export lies below FL's peak.
 //!
-//! `OPENSTUDIO_PDC_EXPORTS=<folder> cargo test -p os-render --test integration pdc_null -- --nocapture`
+//! `HAZE_PDC_EXPORTS=<folder> cargo test -p haze-render --test integration pdc_null -- --nocapture`
 // spec: audio/delay-compensation.md, plugins/fruity-limiter.md
 
 use std::path::{Path, PathBuf};
@@ -68,8 +68,8 @@ fn render(flp: &Path, rate: u32) -> (Vec<f32>, usize) {
 
 #[test]
 fn exports_with_look_ahead_limiters_show_no_delay() {
-    let Some(dir) = std::env::var_os("OPENSTUDIO_PDC_EXPORTS").map(PathBuf::from) else {
-        eprintln!("OPENSTUDIO_PDC_EXPORTS not set; skipping");
+    let Some(dir) = std::env::var_os("HAZE_PDC_EXPORTS").map(PathBuf::from) else {
+        eprintln!("HAZE_PDC_EXPORTS not set; skipping");
         return;
     };
     let mut flps: Vec<PathBuf> = std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok().map(|e| e.path())).collect();

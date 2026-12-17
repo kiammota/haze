@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The plugin editors' frame windows of each window system (control-plane step 10): the interface draws their chrome
 //! (`app::plugin_window`) and asks them through `Frames`; these are the windows themselves.

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Disk recording into mixer tracks: while Record is armed with Audio in its filter and the transport plays, every armed
 //! mixer track records into a WAV file of its own, taken where its record source says; when playback stops or pauses

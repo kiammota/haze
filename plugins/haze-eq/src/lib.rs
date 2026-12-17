@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! HazEQ: Haze's 7-band parametric EQ as a VST3 / CLAP plugin (nih-plug). The sound is the
 //! original's in every mode (`engine::effects::eq::Equalizer`); the plugin reports LIN's and HQ Enhanced's delay.

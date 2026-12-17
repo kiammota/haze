@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Mixer track states (Haze's design; spec: ui/mixer-track-commands.md §7): a track's sound, its effects with
 //! their settings and its own settings, kept in a file of the user folder's "Mixer states" to put on a track again

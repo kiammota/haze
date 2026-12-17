@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! What an editor window hands its GUI thread on Linux and macOS (`x11`, `mac`): one input type for both, so the plugins
 //! run the same editor loop on either. Keys are X11 key symbols on both.

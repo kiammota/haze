@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Remote control: MIDI controllers linked to knobs. The links (kept in `settings.txt`, key `midi_links`), how a
 //! controller value drives its knob (formula, mode, pickup, smoothing), the Remote control settings box ("Link to

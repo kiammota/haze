@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! A project's Fruity Peak Controller slots, played by Lemon Peak Controller's processing: a peak follower and an LFO
 //! that work once per tick and put out three controller values (Peak + LFO, Peak, LFO) for the links that read them

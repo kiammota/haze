@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The formula language of links ("1-Input", "Input*0.8") and of Fruity Formula Controller ("a+Rand*b",
 //! "Frac(SongTime/4)"): numbers, variables, operators and functions over doubles. Names are not case-sensitive. What a

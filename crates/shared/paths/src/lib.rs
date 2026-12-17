@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Where Haze keeps its own files: settings, the remembered theme and design, presets, browser folders.
 //!
@@ -11,7 +11,7 @@
 //! - macOS: `~/Library/Application Support/Haze`
 //! - Linux and other Unix: `$XDG_CONFIG_HOME/Haze`, else `~/.config/Haze`
 //!
-//! `OPENSTUDIO_USER_DIR` overrides the folder on every platform. Targets without a file system (the web) have none.
+//! `HAZE_USER_DIR` overrides the folder on every platform. Targets without a file system (the web) have none.
 
 use std::path::PathBuf;
 
@@ -23,16 +23,15 @@ const LEGACY: &str = "OpenStudio";
 /// Haze's per-user folder, or `None` when the platform has none (or its variables are not set). It may not
 /// exist yet: writers create it.
 pub fn user_dir() -> Option<PathBuf> {
-    if let Some(d) = var("OPENSTUDIO_USER_DIR") {
+    if let Some(d) = var("HAZE_USER_DIR") {
         return Some(d);
     }
     platform_dir().map(|d| d.join(APP))
 }
 
-/// The per-user folder from before the rename to Haze (`OpenStudio` in the same place), which the app moves to
-/// [`user_dir`] once. `None` when `OPENSTUDIO_USER_DIR` chooses the folder.
+/// The legacy per-user folder, which the app moves to [`user_dir`] once. `None` when `HAZE_USER_DIR` chooses the folder.
 pub fn legacy_dir() -> Option<PathBuf> {
-    if var("OPENSTUDIO_USER_DIR").is_some() {
+    if var("HAZE_USER_DIR").is_some() {
         return None;
     }
     platform_dir().map(|d| d.join(LEGACY))
@@ -68,10 +67,10 @@ fn platform_dir() -> Option<PathBuf> {
     None
 }
 
-/// Default FL Studio install folder (data path): `OPENSTUDIO_FACTORY` if set, else the newest FL Studio install
+/// Default FL Studio install folder (data path): `HAZE_FACTORY` if set, else the newest FL Studio install
 /// found on Windows, else the usual path.
 pub fn default_fl_dir() -> PathBuf {
-    if let Some(p) = std::env::var_os("OPENSTUDIO_FACTORY").map(PathBuf::from) {
+    if let Some(p) = std::env::var_os("HAZE_FACTORY").map(PathBuf::from) {
         return p;
     }
     #[cfg(windows)]
@@ -124,7 +123,7 @@ mod tests {
     #[test]
     fn the_folder_is_named_after_the_app() {
         // Whatever the platform resolves to, the last part is ours (unless overridden).
-        if std::env::var_os("OPENSTUDIO_USER_DIR").is_none() {
+        if std::env::var_os("HAZE_USER_DIR").is_none() {
             if let Some(d) = user_dir() {
                 assert_eq!(d.file_name().and_then(|n| n.to_str()), Some(APP));
                 assert!(d.is_absolute());

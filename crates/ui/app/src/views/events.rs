@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The event editor's window: the title, the toolbar (menu and tools), the ruler and the level graph of one control's
 //! events in the current pattern. With Edit automation in a window, a second editor is drawn behind the first.

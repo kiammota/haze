@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The two playback modes: Classic (the 32-bit player's sound) and Modern (the 64-bit player's). Everything in which
 //! they differ is here: interpolation, levels (output gain, velocity, attenuation, sustain, pan) and the note's start.

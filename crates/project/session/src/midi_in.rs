@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! MIDI devices: the input and output devices the system lists, the enabled inputs opened (a device seen for the
 //! first time is enabled), their messages queued for the UI, a watcher that notices devices added or removed, and the
@@ -446,7 +446,7 @@ mod tests {
     }
 
     /// Messages sent to a loopback MIDI port (an output that is also an input: a loopMIDI port on Windows, ALSA's
-    /// "Midi Through" on Linux) arrive and wake the UI. Needs such a port: `cargo test -p os-session midi_loopback --
+    /// "Midi Through" on Linux) arrive and wake the UI. Needs such a port: `cargo test -p session midi_loopback --
     /// --ignored`.
     #[cfg(feature = "midi-io")]
     #[test]

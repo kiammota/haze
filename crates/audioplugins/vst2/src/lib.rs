@@ -1,10 +1,10 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! VST 2 plugin hosting: loads VST 2 plugin files (Windows DLLs, Linux shared objects, macOS `.vst` bundles), lists the
 //! plugins they offer and runs instances behind Haze's format-neutral hosting layer (`host::Library` /
-//! `host::Plugin`), like `os-vst3` and `os-clap` do for their formats.
+//! `host::Plugin`), like `vst3` and `clap` do for their formats.
 //!
 //! The interface comes from clean-room sources only ([`abi`]): Steinberg's VST 2 SDK is neither used nor needed.
 //! Threading follows `host`: the UI thread creates, activates, edits and saves an instance; the audio thread only
@@ -620,7 +620,7 @@ impl Plugin {
         });
         if debug() {
             eprintln!(
-                "[os-vst2] {} active at {rate} Hz (latency {}, ins {}, outs {})",
+                "[vst2] {} active at {rate} Hz (latency {}, ins {}, outs {})",
                 self.desc.name, self.latency, self.ins, self.outs
             );
         }
@@ -1044,7 +1044,7 @@ impl Plugin {
             self.dbg_peak = left.iter().chain(right.iter()).fold(self.dbg_peak, |m, v| m.max(v.abs()));
             self.dbg_frames += left.len() as u64;
             if self.dbg_frames >= u64::from(rate) {
-                eprintln!("[os-vst2] {} peak {:.3}", self.desc.name, self.dbg_peak);
+                eprintln!("[vst2] {} peak {:.3}", self.desc.name, self.dbg_peak);
                 (self.dbg_frames, self.dbg_peak) = (0, 0.0);
             }
         }

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Cutting a loop into slices: the WAV file's own markers (`cue ` points named from `LIST adtl labl`) and tempo
 //! (`acid`), even slices of the loop's beats, Lemon's transient detector, the zero-cross check, and the loop's tempo

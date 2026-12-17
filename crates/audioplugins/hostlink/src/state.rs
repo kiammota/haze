@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! A Lemon plugin's state blob, as the host and the plugins read it: nih-plug's JSON, with or without an 8-byte
 //! little-endian length before it.

@@ -1,7 +1,7 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The interface's side of `crate::params` (step 9: the session's side stays there).
 
@@ -765,12 +765,12 @@ mod tests {
         a.state.session.params.plugin(key).unwrap().lock().unwrap().param_text(id, v).unwrap()
     }
 
-    /// Corpus check (OPENSTUDIO_FLP_CORPUS): automation clips made on Parametric EQ 2 slot parameters load as slot
+    /// Corpus check (HAZE_FLP_CORPUS): automation clips made on Parametric EQ 2 slot parameters load as slot
     /// parameter targets of the hosted HazEQ, and every clip whose name still ends in the parameter
     /// name ("... - Band 7 freq") points at the parameter of that name: the index maps 1:1 (spec §3, §7).
     #[test]
     fn corpus_eq_automation_points_at_the_same_parameters() {
-        let Some(list) = std::env::var_os("OPENSTUDIO_FLP_CORPUS") else { return };
+        let Some(list) = std::env::var_os("HAZE_FLP_CORPUS") else { return };
         let text = std::fs::read_to_string(list).unwrap();
         let (mut checked, mut bad) = (0, Vec::new());
         for path in text.lines().map(str::trim).filter(|l| !l.is_empty()) {

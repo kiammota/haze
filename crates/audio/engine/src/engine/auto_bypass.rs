@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Auto-bypass when silent, the original's "Smart disable" (spec: audio/auto-bypass.md): a mixer slot whose effect has
 //! heard and put out silence for its hold time stops running the effect, and runs it again as soon as sound reaches it.

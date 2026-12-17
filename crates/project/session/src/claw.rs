@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The piano roll's Claw machine (Tools ▸ Claw machine…, Alt+W): its settings and the change itself, free of any
 //! window. It trashes a part of every period, closes the gap or stretches the rest over it, and bends time inside each

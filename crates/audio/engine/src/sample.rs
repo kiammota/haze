@@ -1,7 +1,7 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Sample loading: decode an audio file to stereo `f32` frames.
 //!
@@ -689,11 +689,11 @@ impl SampleLibrary {
     }
 
     /// The FL Studio install folder on this machine, if one is found: the folder named by the environment
-    /// variable `OPENSTUDIO_FACTORY`, else the default install location (on macOS the newest
+    /// variable `HAZE_FACTORY`, else the default install location (on macOS the newest
     /// `/Applications/FL Studio ....app`, whose install folder is `Contents/Resources/FL`), else (off Windows)
     /// the newest "FL Studio ..." folder in the Wine prefix (`WINEPREFIX`, or `~/.wine`).
     pub fn default_factory_dir() -> Option<PathBuf> {
-        if let Some(p) = std::env::var_os("OPENSTUDIO_FACTORY").map(PathBuf::from) {
+        if let Some(p) = std::env::var_os("HAZE_FACTORY").map(PathBuf::from) {
             return p.is_dir().then_some(p);
         }
         let p = PathBuf::from(r"C:\Program Files\Image-Line\FL Studio 2026");

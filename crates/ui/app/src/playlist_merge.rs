@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Merging pattern clips and working on whole playlist tracks: Edit ▸ Merge pattern clips (Ctrl+G) and Merge similar
 //! pattern clips (Shift+Ctrl+G), Merge automation clips (Ctrl+Alt+G), the track menu's Merge pattern clips and Clone..., Tools ▸ Clone selected playlist

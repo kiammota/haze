@@ -1,18 +1,18 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 // spec: flp/container.md (Conformance requirements; Alignment checks)
 //
-// Corpus round-trip. Runs only when OPENSTUDIO_FLP_CORPUS names a text file listing FLP
+// Corpus round-trip. Runs only when HAZE_FLP_CORPUS names a text file listing FLP
 // paths, one per line (blank lines ignored). The corpus is never committed.
 
 use flp::{FlpFile, check_alignment};
 
 #[test]
 fn corpus_roundtrip_and_alignment() {
-    let Some(list) = std::env::var_os("OPENSTUDIO_FLP_CORPUS") else {
-        eprintln!("OPENSTUDIO_FLP_CORPUS not set; skipping corpus test");
+    let Some(list) = std::env::var_os("HAZE_FLP_CORPUS") else {
+        eprintln!("HAZE_FLP_CORPUS not set; skipping corpus test");
         return;
     };
     let list = std::fs::read_to_string(&list)

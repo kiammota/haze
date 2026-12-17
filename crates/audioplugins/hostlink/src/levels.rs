@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The channel's levels: how Haze hands a Lemon instrument the channel's volume and pan, which the instrument
 //! then works into its voices' final levels the way FL's sampler does (spec: audio/voice-levels.md "Final levels"),

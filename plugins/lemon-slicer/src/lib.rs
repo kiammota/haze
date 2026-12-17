@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Lemon Slicer: Haze's recreation of Fruity Slicer as a VST3 / CLAP plugin (nih-plug). A loop cut into
 //! slices; slice n plays on key C5 + n; the editor dumps the slices to the piano roll (host link).

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The spectrum behind the curves (Haze design; the original's look was not captured): an FFT of the monitored
 //! signal mapped to the graph's columns, tilted by the pivot slope and smoothed over time.

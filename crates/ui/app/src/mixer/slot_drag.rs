@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! What is dropped on the mixer: an effect slot copied by dragging the slot menu's "Save preset as..." (spec:
 //! ui/mixer-selection.md §2) and a browser sample (§3). The track state opened on a selection is `load_state`.

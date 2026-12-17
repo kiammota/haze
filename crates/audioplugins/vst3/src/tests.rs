@@ -1,7 +1,7 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Tests host Haze's own plug-ins as VST 3 (built by `cargo run -p bundle-plugins` into `<target>/bundled`), and
 //! skip when they are not built. `OS_VST3_PLUGIN=<bundle or module>` adds any other plug-in to `hosts_a_plugin_from_env`.
@@ -77,7 +77,7 @@ fn fuid_strings_follow_the_documented_layout() {
 
 #[test]
 fn finds_bundles_and_single_file_modules() {
-    let d = std::env::temp_dir().join(format!("os-vst3-find-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("vst3-find-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("A.vst3").join("Contents").join(BUNDLE_ARCH)).unwrap();
     std::fs::create_dir_all(d.join("Vendor").join("Sub")).unwrap();
@@ -118,14 +118,14 @@ fn lists_instrument_and_effect_classes() {
 fn hosts_lemon_sampler() {
     let Some((m, shared)) = sampler() else { return };
     let mut p = shared.lock().unwrap();
-    let wav = tone("os-vst3-test.wav", 4800);
+    let wav = tone("vst3-test.wav", 4800);
     assert!(p.load_state(&sampler_state(&wav, "")), "a bare component state loads");
     // As FL Studio writes it for most plugins: no controller chunk, parameter ids the instance does not need.
-    let unused = tone("os-vst3-unused.wav", 4800);
+    let unused = tone("vst3-unused.wav", 4800);
     let fl = fl_state::FlState { component: sampler_state(&unused, ""), controller: None, params: vec![1, 2, 3] };
     assert!(p.load_state(&fl.to_bytes()), "FL Studio's layout loads");
     let back = fl_state::FlState::parse(&p.save_state().unwrap()).unwrap();
-    assert!(String::from_utf8_lossy(&back.component).contains("os-vst3-unused.wav"), "the component got FL's state");
+    assert!(String::from_utf8_lossy(&back.component).contains("vst3-unused.wav"), "the component got FL's state");
     assert!(p.load_state(&sampler_state(&wav, "")));
     assert!(p.activate(48000));
     let (mut l, mut r) = (vec![0.0f32; 512], vec![0.0f32; 512]);
@@ -136,14 +136,14 @@ fn hosts_lemon_sampler() {
     assert!(p.active());
     let saved = p.save_state().unwrap();
     let st = fl_state::FlState::parse(&saved).expect("FL Studio's wrapper layout");
-    assert!(String::from_utf8_lossy(&st.component).contains("os-vst3-test.wav"));
+    assert!(String::from_utf8_lossy(&st.component).contains("vst3-test.wav"));
     assert!(!st.params.is_empty(), "the parameter ids are listed");
     // Another instance takes the saved bytes, and the same state as a .vstpreset; a preset of another class is refused.
     let q = m.clone().create(&p.desc().id).unwrap();
     let mut q = q.lock().unwrap();
     assert!(q.load_state(&saved));
     let again = fl_state::FlState::parse(&q.save_state().unwrap()).unwrap();
-    assert!(String::from_utf8_lossy(&again.component).contains("os-vst3-test.wav"));
+    assert!(String::from_utf8_lossy(&again.component).contains("vst3-test.wav"));
     let preset = preset::Preset { class_id: p.desc().id.clone(), component: st.component, controller: Vec::new() };
     assert!(q.load_state(&preset.to_bytes()));
     let other = preset::Preset { class_id: "0".repeat(32), ..preset }.to_bytes();
@@ -155,7 +155,7 @@ fn hosts_lemon_sampler() {
 fn reset_silences_the_instrument() {
     let Some((_m, shared)) = sampler() else { return };
     let mut p = shared.lock().unwrap();
-    let wav = tone("os-vst3-reset.wav", 48000);
+    let wav = tone("vst3-reset.wav", 48000);
     assert!(p.load_state(&sampler_state(&wav, "")));
     assert!(p.activate(48000));
     let (mut l, mut r) = (vec![0.0f32; 1024], vec![0.0f32; 1024]);
@@ -351,7 +351,7 @@ fn engine_plays_a_pattern() {
     let Some((_m, shared)) = sampler() else { return };
     {
         let mut p = shared.lock().unwrap();
-        assert!(p.load_state(&sampler_state(&tone("os-vst3-engine.wav", 9600), "")));
+        assert!(p.load_state(&sampler_state(&tone("vst3-engine.wav", 9600), "")));
         assert!(p.activate(48000));
     }
     let ch = model::Channel {
@@ -397,7 +397,7 @@ fn engine_plays_a_pattern() {
 fn mono_portamento_glides_through_the_tuning_expression() {
     let Some((_m, shared)) = sampler() else { return };
     // 4 s of a 441 Hz sine at 48 kHz.
-    let wav = std::env::temp_dir().join(format!("os-vst3-porta-{}.wav", std::process::id()));
+    let wav = std::env::temp_dir().join(format!("vst3-porta-{}.wav", std::process::id()));
     let sine: Vec<f32> = (0..48000 * 4)
         .flat_map(|i| {
             let v = (i as f32 / 48000.0 * 441.0 * std::f32::consts::TAU).sin() * 0.5;
@@ -474,7 +474,7 @@ fn mono_portamento_glides_through_the_tuning_expression() {
 fn rate_changes_reactivate_on_idle() {
     let Some((_m, shared)) = sampler() else { return };
     let mut p = shared.lock().unwrap();
-    assert!(p.load_state(&sampler_state(&tone("os-vst3-rate.wav", 4800), "")));
+    assert!(p.load_state(&sampler_state(&tone("vst3-rate.wav", 4800), "")));
     assert!(p.activate(48000));
     let (mut l, mut r) = (vec![0.0f32; 256], vec![0.0f32; 256]);
     p.note_on(0, 60, 0.8);
@@ -1170,7 +1170,7 @@ mod window {
                 ..std::mem::zeroed()
             };
             RegisterClassW(&wc);
-            let title = wide("os-vst3 test");
+            let title = wide("vst3 test");
             let style = WS_POPUP | WS_CLIPCHILDREN;
             let hwnd = CreateWindowExW(
                 WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
@@ -1285,7 +1285,7 @@ mod window {
             let shared = m.clone().create(&m.plugins()[0].id).unwrap();
             let mut p = shared.lock().unwrap();
             if setup {
-                assert!(p.load_state(&sampler_state(&tone("os-vst3-shot.wav", 24000), "")));
+                assert!(p.load_state(&sampler_state(&tone("vst3-shot.wav", 24000), "")));
             }
             assert!(p.activate(48000));
             let hwnd = host_window(true);

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The interface's side of `crate::citrus` (step 9: the session's side stays there).
 
@@ -35,7 +35,7 @@ mod tests {
     /// saves that patch's bytes, and the reopened project hosts it again from them.
     #[test]
     fn sytrus_channels_save_and_reopen() {
-        let path = std::env::temp_dir().join(format!("openstudio-citrus-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-citrus-{}.flp", std::process::id()));
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.state.session.file = None;

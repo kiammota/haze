@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Audio clips' own pitch, pan and reverse: the playlist's keys 7, 8 and 9, its Edit menu's and the clip menu's
 //! entries. Each is one undo step of the arrangement.
@@ -294,7 +294,7 @@ mod tests {
             c.set_reversed(true);
         }
         let want = clips(&app.state.session)[1].props;
-        let d = std::env::temp_dir().join(format!("os-app-clip-props-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("app-clip-props-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         for (name, kept) in [("Props.lemon", true), ("Props.flp", false)] {
             app.save_to(d.join(name));
@@ -340,7 +340,7 @@ mod tests {
         };
         let render = |rev: bool, semis: i32, reopen: bool| -> Vec<f32> {
             let mut a = fresh();
-            let wav = std::env::temp_dir().join(format!("os-app-clip-rev-{}-{rev}-{semis}.wav", std::process::id()));
+            let wav = std::env::temp_dir().join(format!("app-clip-rev-{}-{rev}-{semis}.wav", std::process::id()));
             let ramp: Vec<f32> = (0..24000).flat_map(|k| [k as f32 / 24000.0; 2]).collect();
             engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &ramp).unwrap();
             crate::playlist::add_audio_clip(&mut a.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
@@ -354,8 +354,7 @@ mod tests {
             }
             run(&mut a, Cmd::PitchSelected(semis));
             session::clip_reverse::sync(&a.state.session);
-            let saved =
-                std::env::temp_dir().join(format!("os-app-clip-rev-{}-{rev}-{semis}.lemon", std::process::id()));
+            let saved = std::env::temp_dir().join(format!("app-clip-rev-{}-{rev}-{semis}.lemon", std::process::id()));
             if reopen {
                 a.save_to(saved.clone());
                 a = fresh();
@@ -370,7 +369,7 @@ mod tests {
             }
             let p = crate::rack::play_project(&a.state);
             let out =
-                std::env::temp_dir().join(format!("os-app-clip-rev-{}-{rev}-{semis}-export.wav", std::process::id()));
+                std::env::temp_dir().join(format!("app-clip-rev-{}-{rev}-{semis}-export.wav", std::process::id()));
             a.state.session.plugins.set_offline(true);
             a.state.session.transport.export(&p, engine::PlayMode::Song, 48000, crate::export::Job::wav(&out));
             let t0 = std::time::Instant::now();
@@ -420,7 +419,7 @@ mod tests {
             p.param_value(row, info.id).expect("its value") > 0.5
         };
         let mut a = fresh();
-        let wav = std::env::temp_dir().join(format!("os-app-rev-copy-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("app-rev-copy-{}.wav", std::process::id()));
         engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.5; 9600]).unwrap();
         let i = crate::playlist::add_audio_clip(&mut a.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
         let row = a.state.session.project.channels.len() - 1;
@@ -430,7 +429,7 @@ mod tests {
         run(&mut a, Cmd::ReverseSelected);
         session::clip_reverse::sync(&a.state.session);
         assert!(copy_on(&a, row));
-        let saved = std::env::temp_dir().join(format!("os-app-rev-copy-{}.lemon", std::process::id()));
+        let saved = std::env::temp_dir().join(format!("app-rev-copy-{}.lemon", std::process::id()));
         a.save_to(saved.clone());
         let mut b = fresh();
         b.open(saved.clone());
@@ -454,7 +453,7 @@ mod tests {
     #[test]
     fn make_unique_as_sample_bakes_the_settings_in() {
         let mut a = App::new(None);
-        let wav = std::env::temp_dir().join(format!("os-app-unique-props-{}.wav", std::process::id()));
+        let wav = std::env::temp_dir().join(format!("app-unique-props-{}.wav", std::process::id()));
         engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.5; 96000]).unwrap();
         let i = crate::playlist::add_audio_clip(&mut a.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
         a.state.playlist.sel = vec![i];
@@ -485,8 +484,8 @@ mod tests {
         assert_eq!(pitch_label(&c), None);
     }
 
-    /// Writes `.lemon` projects for checking the playlist's clip edits in the real app (`lemonstudio <file> --view
-    /// playlist --wait --screenshot <png>`, `lemonstudio --render <file> <wav> --builtin-only`) into the folder named by
+    /// Writes `.lemon` projects for checking the playlist's clip edits in the real app (`haze <file> --view
+    /// playlist --wait --screenshot <png>`, `haze --render <file> <wav> --builtin-only`) into the folder named by
     /// `OS_PLAYLIST_CHECK_DIR`: `ramp.wav` (a rising 2 s ramp), `props.lemon` (the ramp plain on track 1, reversed and
     /// panned left on track 2, an octave up on track 3), `reversed.lemon`, `pitched.lemon`, `chop.lemon` (chopped by
     /// beat), `merge.lemon` (two pattern clips merged) and `clone.lemon` (track 1 cloned). Each project is opened again

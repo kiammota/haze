@@ -6,7 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "lemonstudio-updater"
+name = "haze-updater"
 path = "src/main.rs"
 
 [dependencies]

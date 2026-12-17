@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The original's Patcher state: event 213 of a channel or mixer slot whose plugin is [`PATCHER`]. A `u32` version (4),
 //! then `(u32 id, u64 size, bytes)` chunks ending with chunk 1001; a chunk of id 0 is a group of chunks. The groups are
@@ -388,7 +388,7 @@ mod tests {
     /// plain chain give every linked node once.
     #[test]
     fn corpus_patcher_states_read() {
-        let Some(list) = std::env::var_os("OPENSTUDIO_FLP_CORPUS") else { return };
+        let Some(list) = std::env::var_os("HAZE_FLP_CORPUS") else { return };
         let text = std::fs::read_to_string(list).unwrap();
         let (mut states, mut chains) = (0, 0);
         for path in text.lines().map(str::trim).filter(|l| !l.is_empty()) {

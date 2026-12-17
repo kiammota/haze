@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The Remote control settings box ("MIDI learn..."), drawn: the target's name, the MIDI controller group,
 //! the mapping formula and its graph, smoothing, Remove conflicts, Reset and Accept. What it does: `crate::remote`.

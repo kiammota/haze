@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Haze's Save as and New project forms (a `project_forms::Form`), which Settings ▸ Project ▸ Data folder ▸ Ask
 //! for data folder brings up: saving a project that was never saved opens Save as instead of the file dialog, FILE ▸

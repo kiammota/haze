@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Shared pieces of Haze's own plugin editors ("Open" plugins): editor edits the sound hears before the host
 //! confirms them ([`live`]), menu definitions shown with the app's own popup look ([`MenuDef`], `ui::kit::menu`),
@@ -125,10 +125,10 @@ pub fn debug() -> bool {
     *ON.get_or_init(|| std::env::var_os("OS_DEBUG").is_some())
 }
 
-/// Tests that click at random set `OPENSTUDIO_PLUGIN_NO_MODAL` (or Lemon Sampler's `LEMONSAMPLER_NO_MODAL`): menus and
+/// Tests that click at random set `HAZE_PLUGIN_NO_MODAL` (or Lemon Sampler's `LEMONSAMPLER_NO_MODAL`): menus and
 /// type-in boxes then return nothing instead of running a modal loop.
 pub fn no_modal() -> bool {
-    std::env::var_os("OPENSTUDIO_PLUGIN_NO_MODAL").is_some() || std::env::var_os("LEMONSAMPLER_NO_MODAL").is_some()
+    std::env::var_os("HAZE_PLUGIN_NO_MODAL").is_some() || std::env::var_os("LEMONSAMPLER_NO_MODAL").is_some()
 }
 
 #[cfg(test)]

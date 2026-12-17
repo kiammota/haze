@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The spectrum view: a spectrogram of the shown part, time left to right, frequency linear from 0 at the bottom to
 //! Nyquist at the top, coloured by one of HazeWave's own gradients (not Edison's images).

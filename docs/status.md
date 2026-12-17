@@ -764,15 +764,15 @@ and Touch controller. Kept with the program's settings, not the project. Which w
   open gives way to the default device
 - An ASIO driver's first 8 inputs open with its outputs (full duplex) for audio recording
 
-<img alt="ASIO Compatible logo" src="../crates/os-app/asiosdk/logo/ASIO-compatible-logo-Steinberg-TM-BW.png" width="96">
+<img alt="ASIO Compatible logo" src="../crates/ui/app/asiosdk/logo/ASIO-compatible-logo-Steinberg-TM-BW.png" width="96">
 
 ASIO is a registered trademark of Steinberg Media Technologies GmbH.
 
 ## 🚧 Platforms
 
 - Windows 10 / 11
-- Linux: X11, and Wayland through XWayland (see [Troubleshooting](https://getlemonstudio.app/wiki/reference/troubleshooting/))
-- macOS 11 or newer, supported at the same level as Linux (see [Troubleshooting](https://getlemonstudio.app/wiki/reference/troubleshooting/))
+- Linux: X11, and Wayland through XWayland (see [development notes](development.md))
+- macOS 11 or newer, supported at the same level as Linux (see [development notes](development.md))
 
 ## 🚧 Look and themes
 

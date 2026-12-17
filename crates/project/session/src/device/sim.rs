@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! A simulated output device: no sound card, a thread that asks the mix for a block on a clock, at a chosen buffer
 //! length and rate, as a device's callback does. It opens in place of the audio settings' device while one is set

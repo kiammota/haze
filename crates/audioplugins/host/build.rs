@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Compiles the crash guard around calls into plugins and sets `cfg(plugin_guard)`: `src/guard.c` (structured
 //! exception handling) on Windows MSVC targets, `src/guard_unix.c` (a signal guard) on macOS, Linux and other unix

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! FILE ▸ Recent projects: the project files last opened or saved, newest first, kept between runs in the program's
 //! settings (`recent_project_1` .. `recent_project_50`, `crate::settings_file`). FILE lists the ten newest under a

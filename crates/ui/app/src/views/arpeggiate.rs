@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The piano roll's Arpeggiate dialog ("Piano roll - arpeggiator"): the pattern box with its folder button and ▸ menu,
 //! the Options (Pattern, Time mul, Range, Range mode, Sync, Gate), the Levels knobs, Group notes, Reset and Accept,

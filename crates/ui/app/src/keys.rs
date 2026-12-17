@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The keyboard as the interface reads it (control-plane step 10): the physical keys (`KeyCode`, by their place on a US
 //! layout, as the typing keyboard plays them), the named keys and the characters keys type (`Key`). The window system's

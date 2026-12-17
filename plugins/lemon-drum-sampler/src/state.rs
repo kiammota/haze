@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The original's saved state (an FPC channel's plugin state, event 213): a 4-byte head, then chunks of a u32 id, a
 //! u64 size and the payload. A pad (chunk 2) and a layer (chunk 0x69) hold chunks of their own; every other chunk is

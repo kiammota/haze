@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Finding VST 2 plugin files: the usual folders, and which files are plugins.
 //!
@@ -465,7 +465,7 @@ mod tests {
 
     #[test]
     fn reads_the_cpus_of_mach_o_files() {
-        let d = std::env::temp_dir().join(format!("os-vst2-macho-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("vst2-macho-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         let write = |name: &str, b: Vec<u8>| {
             let p = d.join(name);
@@ -494,7 +494,7 @@ mod tests {
 
     #[test]
     fn plugin_files_are_told_apart_by_their_exports() {
-        let d = std::env::temp_dir().join(format!("os-vst2-files-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("vst2-files-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         let file = |name: &str| d.join(format!("{name}.{EXTENSION}"));

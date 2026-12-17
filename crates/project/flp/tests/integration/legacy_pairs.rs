@@ -1,10 +1,10 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 // spec: flp/layouts.md "Checked against FL"
 //
-// Older project files against their resaves by FL 26 (OPENSTUDIO_FLP_PAIRS: a text file of lines `original<TAB>resave`;
+// Older project files against their resaves by FL 26 (HAZE_FLP_PAIRS: a text file of lines `original<TAB>resave`;
 // the files are never committed). Both are read; the original through its conversion to the current layout. They
 // should give the same project, apart from what FL itself changes in a resave (flp/layouts.md lists it): the parts
 // compared here leave those out, and the test reports how many pairs agree in each.
@@ -14,7 +14,7 @@ use flp::project::{apply, load, upgrade};
 use model::{ClipSource, Project};
 
 fn pairs() -> Option<Vec<(String, String)>> {
-    let list = std::env::var_os("OPENSTUDIO_FLP_PAIRS")?;
+    let list = std::env::var_os("HAZE_FLP_PAIRS")?;
     let text = std::fs::read_to_string(list).expect("pair list readable");
     Some(
         text.lines()
@@ -185,7 +185,7 @@ fn older_files_read_as_their_resaves() {
         whole += usize::from(all);
     }
     eprintln!("{} pairs, {whole} agree in every part compared; by part: {agree:?}", pairs.len());
-    if std::env::var_os("OPENSTUDIO_FLP_PAIRS_VERBOSE").is_some() {
+    if std::env::var_os("HAZE_FLP_PAIRS_VERBOSE").is_some() {
         eprintln!("{}", differ.join("\n"));
     }
     assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));

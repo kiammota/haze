@@ -1,11 +1,11 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
-//! Embeds `ui/app/assets/lemonstudio.ico` (the stable executable icon) as icon resource 1 and the version
-//! (`LEMON_VERSION`, else the workspace's) as the version resource (Windows). Uses the Windows SDK's `rc.exe` (or `$RC`);
+//! Embeds `ui/app/assets/haze.ico` (the stable executable icon) as icon resource 1 and the version
+//! (`HAZE_VERSION`, else the workspace's) as the version resource (Windows). Uses the Windows SDK's `rc.exe` (or `$RC`);
 //! without it the build goes on and the exe just has no icon. Also sets `cfg(plugin_windows)` where plugin windows exist,
-//! `cfg(lemon_nightly)` when `LEMON_CHANNEL` is `nightly` (the icon).
+//! `cfg(haze_nightly)` when `HAZE_CHANNEL` is `nightly` (the icon).
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -26,10 +26,10 @@ fn find_rc() -> Option<PathBuf> {
     vers.into_iter().rev().map(|v| v.join(arch).join("rc.exe")).find(|p| p.exists())
 }
 
-/// The program's version: the release workflow's `LEMON_VERSION`, else the workspace's (`crate::version`).
+/// The program's version: the release workflow's `HAZE_VERSION`, else the workspace's (`crate::version`).
 fn version() -> String {
-    println!("cargo:rerun-if-env-changed=LEMON_VERSION");
-    std::env::var("LEMON_VERSION")
+    println!("cargo:rerun-if-env-changed=HAZE_VERSION");
+    std::env::var("HAZE_VERSION")
         .ok()
         .filter(|v| !v.is_empty())
         .unwrap_or_else(|| std::env::var("CARGO_PKG_VERSION").unwrap())
@@ -37,11 +37,11 @@ fn version() -> String {
 
 /// Whether this is a nightly build (the icon; `session::version::NIGHTLY` has its own).
 fn nightly() -> bool {
-    println!("cargo::rustc-check-cfg=cfg(lemon_nightly)");
-    println!("cargo:rerun-if-env-changed=LEMON_CHANNEL");
-    let nightly = std::env::var("LEMON_CHANNEL").is_ok_and(|c| c == "nightly");
+    println!("cargo::rustc-check-cfg=cfg(haze_nightly)");
+    println!("cargo:rerun-if-env-changed=HAZE_CHANNEL");
+    let nightly = std::env::var("HAZE_CHANNEL").is_ok_and(|c| c == "nightly");
     if nightly {
-        println!("cargo::rustc-cfg=lemon_nightly");
+        println!("cargo::rustc-cfg=haze_nightly");
     }
     nightly
 }
@@ -71,9 +71,9 @@ BEGIN
       VALUE "CompanyName", "The Haze contributors"
       VALUE "FileDescription", "{name}"
       VALUE "FileVersion", "{text}"
-      VALUE "InternalName", "lemonstudio"
+      VALUE "InternalName", "haze"
       VALUE "LegalCopyright", "Copyright (C) 2026 ItsAlphaNeon and the Haze contributors. GPL-3.0-or-later."
-      VALUE "OriginalFilename", "lemonstudio.exe"
+      VALUE "OriginalFilename", "haze.exe"
       VALUE "ProductName", "{name}"
       VALUE "ProductVersion", "{text}"
     END
@@ -97,9 +97,9 @@ fn main() {
     if os && std::env::var_os("CARGO_FEATURE_PLUGIN_WINDOWS").is_some() {
         println!("cargo::rustc-cfg=plugin_windows");
     }
-    println!("cargo:rerun-if-changed=../ui/app/assets/lemonstudio.rc");
-    println!("cargo:rerun-if-changed=../ui/app/assets/lemonstudio.ico");
-    println!("cargo:rerun-if-changed=../ui/app/assets/lemonstudio-nightly.ico");
+    println!("cargo:rerun-if-changed=../ui/app/assets/haze.rc");
+    println!("cargo:rerun-if-changed=../ui/app/assets/haze.ico");
+    println!("cargo:rerun-if-changed=../ui/app/assets/haze-nightly.ico");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows")
         || std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc")
     {
@@ -110,14 +110,14 @@ fn main() {
         return;
     };
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    let out = out_dir.join("lemonstudio.res");
+    let out = out_dir.join("haze.res");
     let (ico, name) = if nightly {
-        ("../ui/app/assets/lemonstudio.ico", "Haze Nightly")
+        ("../ui/app/assets/haze-nightly.ico", "Haze Nightly")
     } else {
-        ("../ui/app/assets/lemonstudio.ico", "Haze")
+        ("../ui/app/assets/haze.ico", "Haze")
     };
     let ico = std::path::absolute(ico).expect("icon path");
-    let script = out_dir.join("lemonstudio.rc");
+    let script = out_dir.join("haze.rc");
     std::fs::write(&script, resource_script(&ico, &version, name)).expect("resource script");
     let ok = Command::new(&rc).args(["/nologo", "/fo"]).arg(&out).arg(&script).status().is_ok_and(|s| s.success());
     if ok {

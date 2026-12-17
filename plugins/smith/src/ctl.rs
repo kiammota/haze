@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The settings the editor shows: reading and setting them in the state, their ranges, defaults, hint names and value
 //! texts. The ranges and defaults are Ogun's; its hint names were read where the spec lists them, the value texts are

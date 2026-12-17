@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Panics are kept in `Logs/panic.log` in the user folder: the time, the version, the thread, the message, where it
 //! happened and the backtrace. Started from a desktop launcher, the program has no terminal, so a panic that closes it

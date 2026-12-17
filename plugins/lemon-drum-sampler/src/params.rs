@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Lemon Drum Sampler's saved state: the original's whole saved state (`state`, hex), so what the editor does not
 //! change comes back out byte for byte, and the sample files to open (`sample-paths`, a JSON list, one per layer in

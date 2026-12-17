@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The repository watermark: every source file opens with a header naming its copyright holders, the SPDX licence
 //! identifier and the project it is part of. `cargo test -p watermark` (part of `cargo test --workspace`) fails on any
@@ -10,7 +10,7 @@
 //! // Copyright (C) 2026 ItsAlphaNeon
 //! // Copyright (C) 2026 another-contributor
 //! // SPDX-License-Identifier: GPL-3.0-or-later
-//! // This file is part of Haze: https://github.com/ItsAlphaNeon/Lemon-Studio
+//! // This file is part of Haze.
 //! ```
 //!
 //! The header opens with one `Copyright (C) <years> <name>` line per copyright holder, at least one. Whoever writes a
@@ -41,7 +41,7 @@ mod tests {
     /// The header's lines after its copyright lines, without their comment markers; `{spdx}` is the file's licence
     /// expression.
     const HEADER: [&str; 2] =
-        ["SPDX-License-Identifier: {spdx}", "This file is part of Haze: https://github.com/ItsAlphaNeon/Lemon-Studio"];
+        ["SPDX-License-Identifier: {spdx}", "This file is part of Haze."];
 
     /// Haze's licence expression.
     const LICENCE: &str = "GPL-3.0-or-later";

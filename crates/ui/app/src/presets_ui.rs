@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The interface's side of `crate::presets` (step 9: the session's side stays there).
 
@@ -410,7 +410,7 @@ pub fn pending_tick(app: &mut App) {
 mod tests {
     use super::*;
 
-    /// Held by the tests that point `OPENSTUDIO_PRESETS` (process-wide) at their own folder.
+    /// Held by the tests that point `HAZE_PRESETS` (process-wide) at their own folder.
     static PRESETS_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     fn tmp(name: &str) -> PathBuf {
@@ -420,12 +420,12 @@ mod tests {
         d
     }
 
-    /// A hosted Lemon Sampler on rack row 0, presets in a temp folder (`OPENSTUDIO_PRESETS`, kept while the guard is).
+    /// A hosted Lemon Sampler on rack row 0, presets in a temp folder (`HAZE_PRESETS`, kept while the guard is).
     fn hosted_sampler(name: &str) -> (App, PathBuf, std::sync::MutexGuard<'static, ()>) {
         let guard = PRESETS_ENV.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tmp(name);
-        // SAFETY: tests in this process that read OPENSTUDIO_PRESETS all point it at a temp folder.
-        unsafe { std::env::set_var("OPENSTUDIO_PRESETS", &dir) };
+        // SAFETY: tests in this process that read HAZE_PRESETS all point it at a temp folder.
+        unsafe { std::env::set_var("HAZE_PRESETS", &dir) };
         let mut app = crate::app::App::new(None);
         let mut pl = crate::plugins::Plugins::default();
         pl.available = crate::plugins::builtin();

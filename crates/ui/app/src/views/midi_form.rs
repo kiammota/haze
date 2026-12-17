@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The "Import MIDI data" form (`crate::midi_file::MidiForm`), painted in the dialogs' frame: Source (the tracks combo
 //! and the sixteen MIDI channels as toggles) over Options (the channel type, FILE's form only, and the lamps), then

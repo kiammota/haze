@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The Export form (`crate::export_form`), painted in the dialogs' frame: File across the top, then two columns,
 //! Source over Formats and Quality over Extras, and the bottom band. A combo's list is drawn over everything, as Save

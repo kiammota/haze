@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Parameter values by id for an editor, with the editor's own not-yet-confirmed edits on top, and the edit calls that
 //! reach both the host and the sound at once.

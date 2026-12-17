@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Haze's Save as and New project forms (`crate::save_form`), painted in the dialogs' frame: the Name and
 //! location group, Time settings (New project only), the Information fold, then Don't show this in the future and the

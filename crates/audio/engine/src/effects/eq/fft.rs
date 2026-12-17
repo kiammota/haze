@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! A plain radix-2 complex FFT in doubles, unscaled both ways, for LIN's kernels and convolution. The page leaves the
 //! transform open ("any other FFT gives the same result up to single-precision rounding"); doubles rounded to single

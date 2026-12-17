@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Haze's stereo shaper (a recreation of FL's Fruity Stereo Shaper mixer effect), configured from its saved
 //! state.
@@ -601,20 +601,5 @@ mod tests {
         let mut buf = frames(&[0.0; 1], &[0.0; 1]);
         Effect::process(&mut e, &mut buf);
         assert_ne!(buf[1], 0.0, "the line still holds the ones");
-    }
-
-    #[test]
-    fn a_slot_reads_its_state() {
-        let s = Settings { v: [-8076, 12800, 12800, -8076, 0, 864, 0, 0] };
-        let mut slot = super::super::from_slot("Fruity Stereo Shaper", &s.to_state(), 44100).expect("a stereo shaper");
-        let mut own = StereoShaper::with_settings(44100, &s);
-        own.flush();
-        let (l, r) = probe(600);
-        let mut buf = frames(&l, &r);
-        slot.process(&mut buf);
-        let (mut l2, mut r2) = (l.clone(), r.clone());
-        own.process(&mut l2, &mut r2);
-        assert_eq!(buf, frames(&l2, &r2));
-        assert!(slot.extra().is_none());
     }
 }

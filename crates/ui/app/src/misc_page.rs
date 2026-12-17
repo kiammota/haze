@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The plugin window's Misc tab (a host feature, the same for every channel): levels adjustment, polyphony, time,
 //! tracking, cut groups, arpeggiator, echo delay and the root note with its keyboard. The frame draws it with the

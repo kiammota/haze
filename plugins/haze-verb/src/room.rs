@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The room visual: a wireframe prism turning in a tinted panel. The diffusion sets its number of sides, the room size
 //! its shape and the camera's height, the wet level its glow; the panel's tint follows the filters, the decay, the high

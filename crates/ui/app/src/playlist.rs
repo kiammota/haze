@@ -1,7 +1,7 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Playlist state and editing: tools, clips, tracks, time markers, automation points, undo.
 // spec: ui/playlist.md; flp/events/playlist.md (clips, windows, markers); flp/events/automation.md
@@ -2559,9 +2559,11 @@ fn edit_sample(app: &mut App, row: usize) -> Option<String> {
     let sample = match std::fs::read(&file).map_err(|e| e.to_string()).and_then(|b| haze_wave::wav::read(&b)) {
         Ok(s) => s,
         Err(_) => match engine::sample::load(&file) {
-            Ok(s) => {
-                haze_wave::sample::Sample::from_channels(s.rate, vec![s.left, s.right], haze_wave::sample::Format::Float32)
-            }
+            Ok(s) => haze_wave::sample::Sample::from_channels(
+                s.rate,
+                vec![s.left, s.right],
+                haze_wave::sample::Format::Float32,
+            ),
             Err(e) => return Some(format!("{name} could not be read: {e}")),
         },
     };

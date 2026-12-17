@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The mixer's Options ▸ View ▸ Names at top, Routing cables, Compact plugin list, Colorful mixer ▸ and Lines between
 //! tracks (spec: ui/mixer.md §6.2.1, from the manual). They are switches of the window, kept in the settings file: the

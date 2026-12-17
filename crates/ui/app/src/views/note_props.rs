@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The piano roll's Note properties window: the note's name in the title, the Levels section (seven knobs, the slide
 //! and portamento switches, the colour tab and its grid), the Time section (start time and duration), Reset and

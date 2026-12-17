@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The plugin database: the user's plugin choices (search folders, favourites, hidden plugins, combining formats), the
 //! scan cache, finding plugin files, the sweep that scans the files that changed, and the lists the plugin menus and

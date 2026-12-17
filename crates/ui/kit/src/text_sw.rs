@@ -1,7 +1,7 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Text on Linux and macOS: outlines through swash (TrueType hinting, quarter-pixel pen positions, blending in a
 //! gamma of 1.8) in the Barlow family (SIL OFL 1.1, see `fonts/Barlow/OFL.txt`), which stays crisp at the
@@ -11,7 +11,7 @@
 //! an average character width), so the layouts measured for Cuprum hold: Barlow is sized so that its
 //! capitals are as tall as Cuprum's and fitted to Cuprum's average width. Bold text uses the family's
 //! semibold, strongly condensed text its narrow cut, and digits are tabular so a counting number keeps
-//! its width. `OPENSTUDIO_TEXT=cuprum` brings back the portable engine with Cuprum.
+//! its width. `HAZE_TEXT=cuprum` brings back the portable engine with Cuprum.
 //!
 //! Barlow has Latin only: other characters are drawn in Cuprum (Cyrillic, Greek) or, failing that, in a system font
 //! that has them (`fallback.rs`), sized to the same capital height and on the same baseline.

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Win32 parts of a Lemon plugin editor: window classes, painting a canvas into a window, the cursor held in place
 //! during a drag, popup menus painted with `ui::kit::menu` (never native menus), and the "Type in value" box.
@@ -244,7 +244,7 @@ fn popup_at<C: Clone>(
         return PopRes::Cancel;
     }
     unsafe {
-        let class = register("OpenStudioPluginPopup", Some(pop_proc));
+        let class = register("HazePluginPopup", Some(pop_proc));
         let mut measure = Canvas::new(8, 8, scale).expect("canvas");
         let layout = kmenu::layout(&mut measure, &def.items, def.style);
         let (w, h) = ((layout.w * scale).ceil() as i32, (layout.h * scale).ceil() as i32);

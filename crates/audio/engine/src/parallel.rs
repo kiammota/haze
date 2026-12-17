@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Multi-core rendering: a pool of worker threads that runs a tick's jobs (mixer tracks, generator channels) in the
 //! order a dependency graph allows, the rendering thread taking part and waiting for the last one.
@@ -309,7 +309,7 @@ impl Pool {
         for _ in 0..workers {
             let w = handles.len();
             let (shared, init) = (shared.clone(), init.clone());
-            if let Ok(h) = std::thread::Builder::new().name(format!("lemonstudio-mix-{}", w + 1)).spawn(move || {
+            if let Ok(h) = std::thread::Builder::new().name(format!("haze-mix-{}", w + 1)).spawn(move || {
                 AUDIO.with(|a| a.set(true));
                 if let Some(init) = init {
                     init();

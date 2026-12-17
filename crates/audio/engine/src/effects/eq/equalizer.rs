@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The EQ's processing, shared by the engine's own slot effect and the Lemon Parametric EQ plugin: the main level, then
 //! LIN, or the bands as plain processing, HQ Legacy, HQ+ or HQ Enhanced; the silence gate, the bands' countdowns and the

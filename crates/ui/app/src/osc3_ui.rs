@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The interface's side of `crate::osc3` (step 9: the session's side stays there).
 
@@ -52,7 +52,7 @@ mod tests {
     /// again, and a file's 3x Osc channel is hosted from its own state and written back unchanged.
     #[test]
     fn osc3_channels_save_and_reopen() {
-        let path = std::env::temp_dir().join(format!("openstudio-osc3-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-osc3-{}.flp", std::process::id()));
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.state.session.file = None;
@@ -130,7 +130,7 @@ mod tests {
     /// state staying 460 bytes (spec: plugins/3x-osc.md §1, plugins/lemon-3x-osc.md §6).
     #[test]
     fn osc3_custom_shape_plays_the_channel_sample() {
-        let dir = std::env::temp_dir().join(format!("openstudio-osc3-custom-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("haze-osc3-custom-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // One period of a square, and of a saw.
@@ -276,14 +276,14 @@ mod tests {
         assert!(!a.state.session.hosted_rows.contains(&2), "the old instance is gone");
     }
 
-    /// Corpus check (OPENSTUDIO_FLP_CORPUS): every 3x Osc channel of every file is hosted by Lemon Trio from its
+    /// Corpus check (HAZE_FLP_CORPUS): every 3x Osc channel of every file is hosted by Lemon Trio from its
     /// saved state, gives the same bytes back, and an unedited save leaves the whole project as it was.
     #[test]
     fn corpus_osc3_channels_survive_hosting_and_saving() {
-        let Some(list) = std::env::var_os("OPENSTUDIO_FLP_CORPUS") else { return };
+        let Some(list) = std::env::var_os("HAZE_FLP_CORPUS") else { return };
         let text = std::fs::read_to_string(list).unwrap();
         let (mut files, mut channels, mut older) = (0, 0, 0);
-        let out = std::env::temp_dir().join(format!("openstudio-osc3-corpus-{}.flp", std::process::id()));
+        let out = std::env::temp_dir().join(format!("haze-osc3-corpus-{}.flp", std::process::id()));
         for path in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
             let Some(project) = std::fs::read(path)
                 .ok()

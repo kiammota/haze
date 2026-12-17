@@ -1,12 +1,12 @@
 [package]
-name = "os-play"
+name = "haze-play"
 description = "Play an FLP project through the default audio output with the Haze engine"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "os-play"
+name = "haze-play"
 path = "src/main.rs"
 test = false
 

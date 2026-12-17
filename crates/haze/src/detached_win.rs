@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The shell's side of Options ▸ Detached (Haze's design, spec: ui/mixer.md §6.2): each detached window
 //! (`App::detached_windows`) gets a native window of its own, made and dropped on the main event loop as the app asks,

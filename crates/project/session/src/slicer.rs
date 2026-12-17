@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Lemon Slicer in Haze: compiled in like Citrus, it plays every Fruity Slicer channel of a project (started
 //! from the state the file holds, its loop opened from the stored path) and every one added from the picker; saving
@@ -178,7 +178,7 @@ mod tests {
         let mut f = b"RIFF".to_vec();
         f.extend((body.len() as u32).to_le_bytes());
         f.extend(body);
-        let p = std::env::temp_dir().join(format!("openstudio-slicer-{}-{name}.wav", std::process::id()));
+        let p = std::env::temp_dir().join(format!("haze-slicer-{}-{name}.wav", std::process::id()));
         std::fs::write(&p, f).unwrap();
         p
     }
@@ -226,7 +226,7 @@ mod tests {
         let _ = std::fs::remove_file(path);
     }
 
-    /// `OS_SLICER_FLP=<a.flp>;<b.flp> cargo test -p os-session corpus_slicer -- --ignored`: every Fruity Slicer channel of
+    /// `OS_SLICER_FLP=<a.flp>;<b.flp> cargo test -p session corpus_slicer -- --ignored`: every Fruity Slicer channel of
     /// the projects comes back byte for byte through Lemon Slicer, and its loop is found.
     #[test]
     #[ignore]

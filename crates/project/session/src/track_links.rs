@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Audio tracks and instrument tracks: playlist tracks linked to a mixer track or to a channel. The link is the track
 //! record's (`model::TrackLink`); this module makes and drops links (the mixer's Assign to new Audio track(s) and

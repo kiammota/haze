@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Toolbar and window-button icons, and the Haze logo. Placeholders taken from Tabler Icons (MIT, see `tabler.rs`);
 //! each only suggests its function (no artwork is copied from any other program). Where Tabler has nothing that fits,

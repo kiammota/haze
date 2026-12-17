@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Channel states (Haze's design): a plugin window menu's "Save channel state as..." writes the channel, its
 //! settings and its plugin's state, to a file in the user folder's `Channel presets`; "Browse channel states" shows that

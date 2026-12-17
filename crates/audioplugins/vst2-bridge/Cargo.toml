@@ -9,8 +9,8 @@ license.workspace = true
 doctest = false
 
 [[bin]]
-name = "lemonstudio-bridge32"
-path = "src/bin/lemonstudio-bridge32.rs"
+name = "haze-bridge32"
+path = "src/bin/haze-bridge32.rs"
 
 [target.'cfg(windows)'.dependencies]
 libloading = "0.8"

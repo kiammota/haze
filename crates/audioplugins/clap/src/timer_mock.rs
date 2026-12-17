@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! A test plugin built into the test binary (Linux): an effect that registers a 1 ms timer with the host when it is
 //! initialised, as an editor does, and counts the timer's calls. While [`FAULT`] is set, its timer reads a bad

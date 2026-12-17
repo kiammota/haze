@@ -10,7 +10,7 @@ build updates itself on its own channel. A build from source has no channel and 
 
 **A tagged release with major version 0 is an alpha.** The tag has no `alpha` in it: `v0.1.0`, `v0.1.1` and `v0.2.0` are
 alphas, and `v1.0.0` is the first stable release. Haze, the diagnostics and the release's title say which it is
-([version.rs](../crates/os-session/src/version.rs)), and installed alphas update on to the first stable release like any
+([version.rs](../crates/project/session/src/version.rs)), and installed alphas update on to the first stable release like any
 other newer version. Alphas are not marked as pre-releases on GitHub, because the updater finds the newest one as
 GitHub's *latest* release. In the workflow and the manifest the channel is called `stable`, alphas included.
 
@@ -18,9 +18,9 @@ Each release has:
 
 - `Haze.exe` (a nightly: `HazeNightly.exe`)
 - `Haze.AppImage` (a nightly: `HazeNightly.AppImage`), built on Ubuntu 22.04 by [tools/package/appimage.sh](../tools/package/appimage.sh)
-- `Haze-<version>-macos-aarch64.zip`, holding `Haze.app` (a nightly: `Lemon-Studio-Nightly-macOS-arm64.zip`,
+- `Haze-<version>-macos-aarch64.zip`, holding `Haze.app` (a nightly: `Haze-Nightly-macOS-arm64.zip`,
   holding `Haze Nightly.app`), signed ad hoc and not notarized
-- `Haze-Plugins-<version>-<platform>.zip` (a nightly: `Lemon-Studio-Nightly-Plugins-<Windows-x64|Linux-x64|macOS-arm64>.zip`):
+- `Haze-Plugins-<version>-<platform>.zip` (a nightly: `Haze-Nightly-Plugins-<Windows-x64|Linux-x64|macOS-arm64>.zip`):
   the VST3 and CLAP plugins for other DAWs, with a `README.txt` on where they go
 - the installers, for a first install ([installers.md](installers.md)): `Haze.msi`
   (a nightly: `HazeNightly.msi`), built by
@@ -41,18 +41,18 @@ previous release on that channel. The first release on a channel has no such lis
 
 ## What makes a nightly look like one
 
-With `LEMON_CHANNEL=nightly`, a build has the Nightly logo and its own name, Haze Nightly, so that it can sit
+With `HAZE_CHANNEL=nightly`, a build has the Nightly logo and its own name, Haze Nightly, so that it can sit
 beside a tagged release on one computer: the two share the user folder (settings, projects), but keep their updates
 apart.
 
 | Where | What changes | Made from |
 |---|---|---|
-| Windows | The `.exe`'s file name, icon and version resource, the window's title | `assets/lemonstudio-nightly.ico` |
-| Linux | The AppImage's file name, desktop entry and icon, the window's app id and icon | `assets/lemonstudio-nightly.png` |
-| macOS | The app's name, identifier and icon | `assets/lemonstudio-nightly.car` and `.icns` |
-| Startup splash | The moon, its craters, the night sky and the stars | `crate::logo`'s `NIGHTLY_*`, [splash.rs](../crates/os-app/src/splash.rs) |
+| Windows | The `.exe`'s file name, icon and version resource, the window's title | `assets/haze-nightly.ico` |
+| Linux | The AppImage's file name, desktop entry and icon, the window's app id and icon | `assets/haze-nightly.png` |
+| macOS | The app's name, identifier and icon | `assets/haze-nightly.car` and `.icns` |
+| Startup splash | The moon, its craters, the night sky and the stars | `crate::logo`'s `NIGHTLY_*`, [splash.rs](../crates/ui/app/src/splash.rs) |
 
-All of these are in `crates/os-app/assets` and are committed, so a build needs no tools to make them. To change them,
+All of these are in `crates/ui/app/assets` and are committed, so a build needs no tools to make them. To change them,
 edit the sources in `assets/logo`, then regenerate:
 
 - `icon-lemon-nightly.png` (edited in `icon-lemon-nightly.pdn`, Paint.NET) and `logo-colored-lemon-nightly.svg`:
@@ -61,12 +61,13 @@ edit the sources in `assets/logo`, then regenerate:
 
 ## How a build updates itself
 
-The workflow builds `lemonstudio-updater` ([tools/updater](../tools/updater)) first. It then builds Haze with
+The workflow builds `haze-updater` ([tools/updater](../tools/updater)) first. It then builds Haze with
 these environment variables set:
 
-- `LEMON_CHANNEL` and `LEMON_VERSION`: [crates/os-session/src/version.rs](../crates/os-session/src/version.rs)
-- `LEMON_UPDATER`: the updater, which the program carries inside itself (`build.rs`)
-- `LEMON_UPDATE_KEY`: the public key the updater checks manifests with
+- `HAZE_CHANNEL` and `HAZE_VERSION`: [crates/project/session/src/version.rs](../crates/project/session/src/version.rs)
+- `HAZE_UPDATER`: the updater, which the program carries inside itself (`build.rs`)
+- `HAZE_UPDATE_KEY`: the public key the updater checks manifests with
+- `HAZE_RELEASES_URL`: the repository's release endpoint, embedded in the updater
 
 At start, Haze writes the updater to `<user folder>/Updates/<channel>` and runs it there. The updater reads the
 channel's manifest:
@@ -75,10 +76,10 @@ channel's manifest:
 - tagged: `releases/latest/download/stable.json`
 
 It checks the manifest's signature and compares versions: dated with dated, semantic with semantic, and never accepts an
-older version. If there is a newer version, it downloads this platform's file and checks its size and SHA-256. Lemon
-Studio then offers the update. If the user installs it, Haze closes and the updater replaces the `.exe`, the
+older version. If there is a newer version, it downloads this platform's file and checks its size and SHA-256. Haze
+then offers the update. If the user installs it, Haze closes and the updater replaces the `.exe`, the
 AppImage (`$APPIMAGE`) or the `.app`, then starts the new version. The next start reports how it went. The
-module docs in [update.rs](../crates/os-app/src/update.rs) and the updater's `main.rs` have the details.
+module docs in [update.rs](../crates/ui/app/src/update.rs) and the updater's `main.rs` have the details.
 
 A copy that can't replace itself says so and doesn't offer the update:
 
@@ -86,8 +87,8 @@ A copy that can't replace itself says so and doesn't offer the update:
 - a macOS app run from where it was downloaded (macOS runs it from a read-only copy)
 - a program in a folder the user can't write to
 
-To try an update against a server of your own, set `OPENSTUDIO_UPDATE_BASE` to its releases URL. The manifest must
-still be signed with the release key. `OPENSTUDIO_NO_UPDATE_CHECK=1` turns off the check at start.
+To try an update against a server of your own, set `HAZE_UPDATE_BASE` to its releases URL. The manifest must
+still be signed with the release key. `HAZE_NO_UPDATE_CHECK=1` turns off the check at start.
 
 ## Going live (once)
 
@@ -100,12 +101,12 @@ Manifests are signed with [minisign](https://jedisct1.github.io/minisign/) (Wind
 Make a key pair without a password; the GitHub secret store protects it:
 
 ```bash
-minisign -G -W -p lemonstudio-update.pub -s lemonstudio-update.key
-gh secret set MINISIGN_SECRET_KEY < lemonstudio-update.key
-gh variable set MINISIGN_PUBLIC_KEY --body "$(tail -n1 lemonstudio-update.pub)"
+minisign -G -W -p haze-update.pub -s haze-update.key
+gh secret set MINISIGN_SECRET_KEY < haze-update.key
+gh variable set MINISIGN_PUBLIC_KEY --body "$(tail -n1 haze-update.pub)"
 ```
 
-Keep `lemonstudio-update.key` somewhere safe and offline, and don't commit it. Every installed copy trusts only this
+Keep `haze-update.key` somewhere safe and offline, and don't commit it. Every installed copy trusts only this
 key. If the key is lost or replaced, the copies already out there can't verify new manifests, and their users have to
 download a new build by hand. The workflow refuses to run without both settings, and it checks each signature against
 the public key before publishing.
@@ -157,7 +158,7 @@ check that each one offers it, installs it and starts again.
 The workflow refuses a tag that isn't `vMAJOR.MINOR.PATCH`, doesn't match `Cargo.toml` or isn't on `main`.
 
 Once the first alpha is out, nightlies and builds from source stop being "pre-alpha": change `stage_of` in
-[version.rs](../crates/os-session/src/version.rs).
+[version.rs](../crates/project/session/src/version.rs).
 
 ## Testing the workflow's scripts
 

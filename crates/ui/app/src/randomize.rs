@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The piano roll's Randomize tool (Tools ▸ Randomize…, Alt+R): its settings and the randomizer itself, free of any
 //! window. The Pattern section writes a new random melody over the pattern, the Levels section randomizes the notes'

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Null test of Haze's mixer-slot effects against FL Studio's own exports. Skipped unless `OS_FX_NULL` names a
 //! directory of cases; nothing in it is needed to build or to run the other tests.

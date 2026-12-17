@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Channel plugin window, opened from a channel's name button.
 // spec: ui/channel-rack.md §5 (name button). FL shows the generator plugin's own window here; until

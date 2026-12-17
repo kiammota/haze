@@ -1,8 +1,8 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
-//! The helper process (`lemonstudio-bridge32`): it loads one VST 2 plugin file, creates one effect, and serves the
+//! The helper process (`haze-bridge32`): it loads one VST 2 plugin file, creates one effect, and serves the
 //! host's calls on it until the host closes it or ends. Built for 32-bit Windows to run 32-bit plugins; it works the
 //! same built for 64 bits (the tests run it that way).
 //!
@@ -10,7 +10,7 @@
 //! second thread serves the audio channel. A plugin's call to the host goes back on the channel of the host call the
 //! calling thread is serving, else on the callback channel.
 //!
-//! Usage: `lemonstudio-bridge32 <base name> <host pid> <plugin file>` (`:test:` for the built-in test plugin).
+//! Usage: `haze-bridge32 <base name> <host pid> <plugin file>` (`:test:` for the built-in test plugin).
 //!
 // spec: plugins/vst2-bridge.md §3
 
@@ -101,7 +101,7 @@ fn fields_of(e: *mut Effect) -> Fields {
 pub fn main() -> i32 {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 4 {
-        eprintln!("usage: lemonstudio-bridge32 <base name> <host pid> <plugin file>");
+        eprintln!("usage: haze-bridge32 <base name> <host pid> <plugin file>");
         return 2;
     }
     let (base, pid, path) = (&args[1], args[2].parse::<u32>().unwrap_or(0), &args[3]);

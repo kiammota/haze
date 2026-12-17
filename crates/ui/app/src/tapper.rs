@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The Tempo tapper (VIEW > Tempo tapper, Ctrl+F5): taps on its pad give a tempo, the average of the time between the
 //! taps as a whole number of BPM, written to the project tempo while Apply tempo is on. The counting is here, free of

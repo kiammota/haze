@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The player's saved state: the original's whole saved state (`state`, hex), the font file to open (`font-path`,
 //! "" = the stored path) and the playback mode (`mode`: "classic", "modern", or "" for the one the stored state's

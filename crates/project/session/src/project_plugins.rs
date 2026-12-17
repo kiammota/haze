@@ -1,7 +1,7 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Hosted plugins in project files: what a save writes for plugin channels and mixer slots played by third-party
 //! plugins (CLAP, VST3, VST2), and which plugin an opened project's wrapped channels and slots get.

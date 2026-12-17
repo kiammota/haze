@@ -106,9 +106,10 @@ jobs:
             os: macos-latest
             platform: macos-aarch64
     env:
-      LEMON_CHANNEL: ${{ needs.plan.outputs.channel }}
-      LEMON_VERSION: ${{ needs.plan.outputs.version }}
-      LEMON_UPDATE_KEY: ${{ vars.MINISIGN_PUBLIC_KEY }}
+      HAZE_CHANNEL: ${{ needs.plan.outputs.channel }}
+      HAZE_VERSION: ${{ needs.plan.outputs.version }}
+      HAZE_RELEASES_URL: ${{ github.server_url }}/${{ github.repository }}/releases
+      HAZE_UPDATE_KEY: ${{ vars.MINISIGN_PUBLIC_KEY }}
       PLATFORM: ${{ matrix.platform }}
     defaults:
       run:
@@ -128,30 +129,30 @@ jobs:
         with:
           key: release
 
-      # First, so that Haze is built carrying it (crates/os-app/build.rs reads LEMON_UPDATER).
+      # First, so that Haze is built carrying it (crates/ui/app/build.rs reads HAZE_UPDATER).
       - name: Build the updater
         run: cargo build --release --locked -p updater
 
       # Windows: the 32-bit bridge's helper, built for 32-bit Windows, which Haze carries to run 32-bit
-      # plugins (crates/os-vst2/build.rs reads LEMON_BRIDGE32).
+      # plugins (crates/audioplugins/vst2/build.rs reads HAZE_BRIDGE32).
       - name: Build the 32-bit bridge
         if: runner.os == 'Windows'
         run: |
           rustup target add i686-pc-windows-msvc
-          cargo build --release --locked -p os-vst2-bridge --bin lemonstudio-bridge32 --target i686-pc-windows-msvc
+          cargo build --release --locked -p vst2-bridge --bin haze-bridge32 --target i686-pc-windows-msvc
 
       - name: Build Haze
         run: |
           set -euo pipefail
           ext=""; [ "$RUNNER_OS" = Windows ] && ext=.exe
-          export LEMON_UPDATER="$GITHUB_WORKSPACE/target/release/lemonstudio-updater$ext"
+          export HAZE_UPDATER="$GITHUB_WORKSPACE/target/release/haze-updater$ext"
           if [ "$RUNNER_OS" = Windows ]; then
-            export LEMON_BRIDGE32="$GITHUB_WORKSPACE/target/i686-pc-windows-msvc/release/lemonstudio-bridge32.exe"
+            export HAZE_BRIDGE32="$GITHUB_WORKSPACE/target/i686-pc-windows-msvc/release/haze-bridge32.exe"
           fi
           if [ "$RUNNER_OS" = macOS ]; then
             cargo run --release --locked -p bundle-app
           else
-            cargo build --release --locked -p lemonstudio
+            cargo build --release --locked -p haze
           fi
 
       - name: Build the plugins
@@ -169,13 +170,13 @@ jobs:
       - name: Package
         run: |
           set -euo pipefail
-          v=$LEMON_VERSION
+          v=$HAZE_VERSION
           # No version in the program's name: an update replaces the file in place, so shortcuts to it never break.
-          program=Haze; [ "$LEMON_CHANNEL" = nightly ] && program=HazeNightly
+          program=Haze; [ "$HAZE_CHANNEL" = nightly ] && program=HazeNightly
           mkdir -p dist "plugins/Haze-Plugins-$v/VST3" "plugins/Haze-Plugins-$v/CLAP"
           case "$RUNNER_OS" in
             Windows)
-              cp target/release/lemonstudio.exe "dist/$program.exe"
+              cp target/release/haze.exe "dist/$program.exe"
               ;;
             Linux)
               # A fixed version with its checksum: this goes into a release that installed copies trust.
@@ -184,10 +185,10 @@ jobs:
               echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  $RUNNER_TEMP/appimagetool" | sha256sum -c -
               chmod +x "$RUNNER_TEMP/appimagetool"
               APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL="$RUNNER_TEMP/appimagetool" \
-                bash tools/package/appimage.sh target/release/lemonstudio "$v" "dist/$program.AppImage" "$LEMON_CHANNEL"
+                bash tools/package/appimage.sh target/release/haze "$v" "dist/$program.AppImage" "$HAZE_CHANNEL"
               ;;
             macOS)
-              app="Haze"; [ "$LEMON_CHANNEL" = nightly ] && app="Haze Nightly"
+              app="Haze"; [ "$HAZE_CHANNEL" = nightly ] && app="Haze Nightly"
               ditto -c -k --keepParent "target/bundled/$app.app" "dist/Haze-$v-$PLATFORM.zip"
               ;;
           esac
@@ -203,8 +204,8 @@ jobs:
           esac
           # The installers, for a first install. Windows': the program and the plugins, which it offers to install.
           case "$RUNNER_OS" in
-            Windows) bash tools/package/windows/build.sh "dist/$program.exe" "$v" "$LEMON_CHANNEL" "$p" dist ;;
-            macOS) bash tools/package/dmg.sh "target/bundled/$app.app" "dist/$program.dmg" "$LEMON_CHANNEL" ;;
+            Windows) bash tools/package/windows/build.sh "dist/$program.exe" "$v" "$HAZE_CHANNEL" "$p" dist ;;
+            macOS) bash tools/package/dmg.sh "target/bundled/$app.app" "dist/$program.dmg" "$HAZE_CHANNEL" ;;
           esac
           ls -l dist
 
@@ -235,7 +236,7 @@ jobs:
           path: dist
           merge-multiple: true
 
-      # A nightly's zips say Nightly and their platform: Lemon-Studio-Nightly-Plugins-Windows-x64.zip and so on
+      # A nightly's zips say Nightly and their platform: Haze-Nightly-Plugins-Windows-x64.zip and so on
       # (tools/package/names.py).
       - name: Name the downloads
         run: python3 tools/package/names.py rename dist "$CHANNEL" "$VERSION" && ls -l dist
@@ -285,7 +286,7 @@ jobs:
           key="$RUNNER_TEMP/minisign.key"
           umask 077
           printf '%s\n' "$MINISIGN_SECRET_KEY" >"$key"
-          minisign -S -s "$key" -m "dist/$CHANNEL.json" -t "lemonstudio $CHANNEL $VERSION"
+          minisign -S -s "$key" -m "dist/$CHANNEL.json" -t "haze $CHANNEL $VERSION"
           rm -f "$key"
           # The signature must check out against the key the updater was built with, or no installed copy could update.
           public=$(printf '%s\n' "$MINISIGN_PUBLIC_KEY" | grep -v '^untrusted comment' | grep . | tail -n1)

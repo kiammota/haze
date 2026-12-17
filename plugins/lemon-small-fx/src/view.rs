@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! A small effect's editor: painting and hit regions (platform independent). The Lemon "Pith" plugin look, as Lemon
 //! Delay's, laid out as the original's editor: outlined cards under ruled headings holding knobs where the original

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Citrus in Haze: compiled in like Lemon Trio, it plays every Sytrus channel of a project (started from the
 //! state the file holds) and every one added from the picker, the browser or the channel rack; saving writes the
@@ -227,7 +227,7 @@ mod tests {
     /// `.fst` files are listed at any depth with their folder path, and one is read into a Citrus plugin state.
     #[test]
     fn fst_presets_are_listed_and_read() {
-        let dir = std::env::temp_dir().join(format!("openstudio-citrus-fst-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("haze-citrus-fst-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("Bass").join("Deep")).unwrap();
         let fl = saw_state();

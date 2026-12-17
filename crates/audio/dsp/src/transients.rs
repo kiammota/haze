@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Lemon's transient detector and beat finder, shared by Lemon Slicer's auto slicing and Tesla's auto-slicing and
 //! Detect beats: where the hits of a sound start, the zero-cross check, a loop's tempo from its length, and a sound's

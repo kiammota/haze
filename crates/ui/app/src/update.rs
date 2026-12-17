@@ -1,12 +1,12 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Updates, for the builds the release workflow makes: a nightly build follows the nightlies, a stable one the stable
 //! releases (`crate::version`). A build from source never updates itself.
 //!
-//! The work is done by `lemonstudio-updater` (`tools/updater`), which the release build carries inside itself
-//! (`build.rs`, from `LEMON_UPDATER`). It is written to `<user folder>/Updates` and started from there, so it can
+//! The work is done by `haze-updater` (`tools/updater`), which the release build carries inside itself
+//! (`build.rs`, from `HAZE_UPDATER`). It is written to `<user folder>/Updates` and started from there, so it can
 //! replace the program it came from:
 //!
 //! 1. At start (General ▸ Updates ▸ Automatically check for updates), or from HELP ▸ Check for updates, it checks the
@@ -18,7 +18,7 @@
 //! 4. The next start reports how it went (`Updates::startup`).
 //!
 //! Nothing here blocks: the updater runs on a thread of its own, and its answers are picked up by `App::update_tick`.
-//! `OPENSTUDIO_NO_UPDATE_CHECK=1` turns the check at start off; `OPENSTUDIO_UPDATE_BASE` checks another releases URL.
+//! `HAZE_NO_UPDATE_CHECK=1` turns the check at start off; `HAZE_UPDATE_BASE` checks another releases URL.
 
 use std::io::BufRead;
 use std::path::PathBuf;
@@ -27,20 +27,20 @@ use std::sync::mpsc;
 
 use crate::version::{CHANNEL, VERSION};
 
-/// The updater built into this program, from `LEMON_UPDATER` at build time (release builds only).
-#[cfg(lemon_updater)]
-const UPDATER: Option<&[u8]> = Some(include_bytes!(env!("LEMON_UPDATER_FILE")));
-#[cfg(not(lemon_updater))]
+/// The updater built into this program, from `HAZE_UPDATER` at build time (release builds only).
+#[cfg(haze_updater)]
+const UPDATER: Option<&[u8]> = Some(include_bytes!(env!("HAZE_UPDATER_FILE")));
+#[cfg(not(haze_updater))]
 const UPDATER: Option<&[u8]> = None;
 
-const UPDATER_NAME: &str = if cfg!(windows) { "lemonstudio-updater.exe" } else { "lemonstudio-updater" };
+const UPDATER_NAME: &str = if cfg!(windows) { "haze-updater.exe" } else { "haze-updater" };
 
 /// Set to `1`: no check at start (HELP ▸ Check for updates still checks).
-const NO_CHECK: &str = "OPENSTUDIO_NO_UPDATE_CHECK";
+const NO_CHECK: &str = "HAZE_NO_UPDATE_CHECK";
 
 /// Another releases URL to check (testing an update against a server of one's own; the manifest must still carry the
 /// release key's signature).
-const BASE: &str = "OPENSTUDIO_UPDATE_BASE";
+const BASE: &str = "HAZE_UPDATE_BASE";
 
 /// The version the user chose to skip (Skip this version), in the program's settings file.
 const SKIPPED_KEY: &str = "update_skipped_version";
@@ -91,7 +91,7 @@ pub fn target() -> Result<PathBuf, String> {
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     let target = exe;
     let dir = target.parent().ok_or("Haze's program file has no folder.")?;
-    let probe = dir.join(format!(".lemonstudio-update-check-{}", std::process::id()));
+    let probe = dir.join(format!(".haze-update-check-{}", std::process::id()));
     match std::fs::write(&probe, b"") {
         Ok(()) => {
             let _ = std::fs::remove_file(&probe);
@@ -418,7 +418,7 @@ impl crate::app::App {
         if !enabled() {
             return info(
                 self,
-                "This copy of Haze was built from its source code, so it doesn't update itself: update it with git pull, then cargo run -p lemonstudio --release (see the README).",
+                "This copy of Haze was built from its source code, so it doesn't update itself: update it with git pull, then cargo run -p haze --release (see the README).",
             );
         }
         if let Err(e) = target() {
@@ -596,7 +596,7 @@ mod tests {
 
     #[test]
     fn a_build_from_source_does_not_update() {
-        if option_env!("LEMON_CHANNEL").is_none() {
+        if option_env!("HAZE_CHANNEL").is_none() {
             assert!(!enabled());
             assert!(Updates::default().start(false).is_err());
         }

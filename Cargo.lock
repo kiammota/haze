@@ -1908,6 +1908,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "haze-native-probe"
+version = "0.0.1"
+dependencies = [
+ "engine",
+ "host",
+ "native",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "haze-peak"
 version = "0.0.1"
 dependencies = [
@@ -1915,6 +1925,24 @@ dependencies = [
  "lemon-small-fx",
  "nih_plug",
  "plugkit",
+]
+
+[[package]]
+name = "haze-play"
+version = "0.0.1"
+dependencies = [
+ "cpal",
+ "engine",
+ "flp",
+]
+
+[[package]]
+name = "haze-render"
+version = "0.0.1"
+dependencies = [
+ "engine",
+ "flp",
+ "model",
 ]
 
 [[package]]
@@ -3336,34 +3364,6 @@ checksum = "9aa2b01e1d916879f73a53d01d1d6cee68adbb31d6d9177a8cfce093cced1d50"
 dependencies = [
  "futures-core",
  "pin-project-lite",
-]
-
-[[package]]
-name = "os-native-probe"
-version = "0.0.1"
-dependencies = [
- "engine",
- "host",
- "native",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "os-play"
-version = "0.0.1"
-dependencies = [
- "cpal",
- "engine",
- "flp",
-]
-
-[[package]]
-name = "os-render"
-version = "0.0.1"
-dependencies = [
- "engine",
- "flp",
- "model",
 ]
 
 [[package]]

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! HazeVerb editor: painting and hit regions (platform independent), in the Lemon "Pith" plugin look. The room
 //! visual fills a dark bezel at the left (the original's place); the controls keep the original's four columns as

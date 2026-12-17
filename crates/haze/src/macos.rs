@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The main window on macOS, where winit leaves gaps: its frame in screen coordinates (title-bar moves and edge resizes
 //! are done by hand, as on Windows: winit cannot start a system resize of a borderless window here), maximizing,

@@ -1,6 +1,6 @@
 OSPRESET 1
 plugin=Lemon Trio	id=clap:org.lemonstudio.lemon-trio	format=clap	body=params
-# Values: OpenStudio-specs plugins/factory-presets.md.
+# Built-in factory preset values.
 Osc 1 panning = 92
 Osc 1 shape = 2
 Osc 1 coarse pitch = 36

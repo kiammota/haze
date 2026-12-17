@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! HazeClip: Haze's soft clipper as a VST3 / CLAP plugin module. The plugin, its parameters and its editor are
 //! `lemon_small_fx::soft_clipper` (shared with the other small effects); this crate gives it its own module file.

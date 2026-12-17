@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The channel menu's Burn MIDI to ▸ Current pattern / New pattern (spec: ui/channel-rack.md §18, Haze's
 //! design): the notes a channel generates from its notes in the current pattern, written as notes. Two sources:

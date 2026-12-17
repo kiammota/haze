@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Image-Line's curves as Citrus and Pulp Filter use them: envelopes, LFOs and maps, a list of points joined by shaped segments,
 //! with a decay point, a loop and a sustain point. The stream, the preparation, the thirteen segment modes, the

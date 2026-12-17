@@ -1,6 +1,6 @@
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The commands: every change the control plane makes to a project, described as an operation on things named by id
 //! (`model::Id`), not as a click. A command first takes what it is about to change (its `Region`) and then changes

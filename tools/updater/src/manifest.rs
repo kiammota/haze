@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! A release channel's manifest: `nightly.json` or `stable.json`, written and signed by the release workflow
 //! (`.github/workflows/release.yml`), signed with minisign. It names the channel's newest build and, per platform, the
@@ -8,7 +8,7 @@
 //!
 //! ```json
 //! { "channel": "nightly", "version": "2026.11.7.1", "commit": "0be813c5…", "date": "2026-11-07T03:12:44Z",
-//!   "page": "https://github.com/ItsAlphaNeon/Lemon-Studio/releases/tag/nightly-2026.11.7.1",
+//!   "page": "https://github.com/OWNER/REPOSITORY/releases/tag/nightly-2026.11.7.1",
 //!   "notes": ["Linux: typed notes end when their key is up", "…"],
 //!   "assets": { "windows-x86_64": { "url": "https://…", "size": 52183040, "sha256": "9f2c…" }, … } }
 //! ```
@@ -145,14 +145,14 @@ mod tests {
 
     #[test]
     fn manifest_urls() {
-        let base = "https://github.com/ItsAlphaNeon/Lemon-Studio/releases/";
+        let base = "https://github.com/OWNER/REPOSITORY/releases/";
         assert_eq!(
             url(base, STABLE).unwrap(),
-            "https://github.com/ItsAlphaNeon/Lemon-Studio/releases/latest/download/stable.json"
+            "https://github.com/OWNER/REPOSITORY/releases/latest/download/stable.json"
         );
         assert_eq!(
             url(base, NIGHTLY).unwrap(),
-            "https://github.com/ItsAlphaNeon/Lemon-Studio/releases/download/nightly/nightly.json"
+            "https://github.com/OWNER/REPOSITORY/releases/download/nightly/nightly.json"
         );
         assert!(url(base, "beta").is_err());
     }
@@ -162,7 +162,7 @@ mod tests {
     const BODY: &[u8] = br#"{"channel":"nightly","version":"2026.11.7.1","assets":{"windows-x86_64":{"url":"https://example.invalid/a.exe","size":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}}}"#;
     const SIG: &str = "untrusted comment: signature from rsign secret key
 RURbrq2kSnur9oGwtsObmQdSbebup0WmxfV3i9lx6JG9wQtaEK2OqMw6uEw5yL2nvXpL7kVwuPou0MWIWbRVJwCW4ncRARf2XwQ=
-trusted comment: lemonstudio nightly 2026.11.7.1
+trusted comment: haze nightly 2026.11.7.1
 yBFH76fWe28O6lf7nNetV+sKQgVqbVa/oFOHYguWLovG9++HyRUbDadW7Gcd7mRSNn2pcHhqfKGOM88m+nLeCQ==
 ";
 

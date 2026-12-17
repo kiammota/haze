@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The played sample: what is done once to the loaded sample before any voice plays it. Start and length, the loop
 //! points, files below 8000 Hz, time stretching in the methods that stretch first, and the precomputed effects, all

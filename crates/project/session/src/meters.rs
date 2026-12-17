@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Mixer peak meters: ballistics (rise, fall, peak hold), the level scale law and the colour zones. Every number lives
 //! in one table (`PARAMS`; values tuned by eye against FL by the owner, 2026-10-10). "Alternate meter scale" maps a

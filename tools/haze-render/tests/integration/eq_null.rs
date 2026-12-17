@@ -1,10 +1,10 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 // spec: plugins/fruity-parametric-eq-2.md (Checked against FL)
 //
-// Parametric EQ 2 against FL's exports. Runs only when OPENSTUDIO_EQ_EXPORTS names a folder of projects
+// Parametric EQ 2 against FL's exports. Runs only when HAZE_EQ_EXPORTS names a folder of projects
 // (`<name>.flp`) with FL's export of each beside it (`<name>.wav`). Every project there with the plugin in a mixer
 // slot is rendered with the engine and compared with the export frame by frame; the figures are printed (run with
 // `--nocapture`). A sample a project names that is not where it says is looked for by its file name in that folder,
@@ -38,8 +38,8 @@ fn find_sample(named: &str, dir: &Path) -> Option<PathBuf> {
 
 #[test]
 fn parametric_eq_matches_fl_exports() {
-    let Some(dir) = std::env::var_os("OPENSTUDIO_EQ_EXPORTS") else {
-        eprintln!("OPENSTUDIO_EQ_EXPORTS not set; skipping the EQ null test");
+    let Some(dir) = std::env::var_os("HAZE_EQ_EXPORTS") else {
+        eprintln!("HAZE_EQ_EXPORTS not set; skipping the EQ null test");
         return;
     };
     let mut projects: Vec<PathBuf> = std::fs::read_dir(&dir)

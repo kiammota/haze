@@ -1,11 +1,11 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The FL Studio factory content folder (Settings ▸ File): the FL Studio install folder that sample paths starting with
 //! `%FLStudioFactoryData%` or `%FLStudioData%` point into. A program setting (`settings.txt` key `factory_folder`);
 //! while it is not set, the install found on this computer is used (`SampleLibrary::default_factory_dir`: the folder
-//! `OPENSTUDIO_FACTORY` names, else the default install location). Haze never ships FL Studio's samples: it
+//! `HAZE_FACTORY` names, else the default install location). Haze never ships FL Studio's samples: it
 //! only reads them from the user's own installation.
 //!
 //! FL's Arpeggiator patterns and Sytrus presets are read from the same folder (`crate::arpeggiate`, `crate::citrus`).

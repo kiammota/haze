@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Copyright (C) 2026 ItsAlphaNeon
 # SPDX-License-Identifier: GPL-3.0-or-later
-# This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+# This file is part of Haze.
 
-# Packs Lemon Studio's .app as the macOS download (docs/installers.md): a .dmg that opens a Finder window in Pith, the
+# Packs Haze's .app as the macOS download (docs/installers.md): a .dmg that opens a Finder window in Pith, the
 # app on the left, Applications on the right, an arrow between them and, under them, how to open it the first time.
 #
-#   tools/package/dmg.sh <Lemon Studio.app> <out.dmg> [nightly]
+#   tools/package/dmg.sh <Haze.app> <out.dmg> [nightly]
 #
 # Needs only macOS: hdiutil makes the disk image, and Finder lays out its window (AppleScript), which stores the layout
 # in the image's .DS_Store. The art is tools/package/art.py's, kept in the repository (macos/art/<channel>), drawn for a
@@ -17,15 +17,15 @@
 set -euo pipefail
 
 if [ $# -lt 2 ] || [ $# -gt 3 ]; then
-    echo "usage: $0 <Lemon Studio.app> <out.dmg> [nightly]" >&2
+    echo "usage: $0 <Haze.app> <out.dmg> [nightly]" >&2
     exit 2
 fi
 app=$1
 out=$2
 channel=stable
 [ "${3:-}" = nightly ] && channel=nightly
-name="Lemon Studio"
-[ "$channel" = nightly ] && name="Lemon Studio Nightly"
+name="Haze"
+[ "$channel" = nightly ] && name="Haze Nightly"
 here=$(cd "$(dirname "$0")" && pwd)
 art=$here/macos/art/$channel
 appname=$(basename "$app")

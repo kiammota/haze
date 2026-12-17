@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! PATTERNS > Quick render as audio clip, Render as audio clip... and Render and replace (spec: ui/pattern-render.md):
 //! the current pattern rendered as the Export form renders a pattern, into a WAV in the data folder's Rendered folder,

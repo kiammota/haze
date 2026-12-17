@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! `cargo run -p notices`: writes the last section of THIRD-PARTY-NOTICES.txt, the Rust crates Haze is built
 //! with and their licence texts, with cargo-about (`cargo install cargo-about --features cli`) from `about.hbs` and

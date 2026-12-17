@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! An operator's wave table: 16384 singles (plus a wrap entry) summed from 256 harmonics, either as pure sines or
 //! as shapes (sine to triangle to saw to square to pulse) with skew, sine shaper, half wave and gate; then

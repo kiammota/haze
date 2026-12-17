@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Project files of the older generations: FL 10 to FL 24.1, and FL 24.2 betas whose channel blocks have no end event.
 //! [`upgrade`] rewrites such a stream once, when the file is opened, into the current (FL 24.2 and later) layout, so

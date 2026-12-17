@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! A test plugin that writes down the host's calls in order (tests only): which of activation and the saved state an
 //! instance got first. A plugin that works its state out at the sample rate it was given (issue #458: one divided by

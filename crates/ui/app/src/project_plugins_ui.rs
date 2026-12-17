@@ -1,7 +1,7 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The interface's side of `crate::project_plugins` (step 9: the session's side stays there).
 
@@ -199,7 +199,7 @@ mod tests {
     #[cfg(feature = "stock-parametric-eq-2")]
     fn hosted_plugins_save_and_reopen() {
         WRAP_BUILTINS.with(|w| w.set(true));
-        let path = std::env::temp_dir().join(format!("openstudio-wrapped-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-wrapped-{}.flp", std::process::id()));
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.state.session.file = None;
@@ -269,7 +269,7 @@ mod tests {
     #[test]
     fn linked_effects_save_wrapped_and_reopen() {
         use crate::plugins::LINKED_EFFECTS;
-        let path = std::env::temp_dir().join(format!("openstudio-linked-fx-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-linked-fx-{}.flp", std::process::id()));
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.state.session.file = None;
@@ -365,7 +365,7 @@ mod tests {
     /// track keeps the hidden track last (spec: flp/events/mixer.md "Adding tracks").
     #[test]
     fn added_mixer_tracks_save_and_reopen() {
-        let path = std::env::temp_dir().join(format!("openstudio-tracks-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-tracks-{}.flp", std::process::id()));
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.state.session.file = None;
@@ -401,7 +401,7 @@ mod tests {
     /// ui/mixer-track-commands.md §4, flp/events/mixer.md "Removing tracks").
     #[test]
     fn trimmed_mixer_saves_and_reopens() {
-        let path = std::env::temp_dir().join(format!("openstudio-trim-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-trim-{}.flp", std::process::id()));
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.state.session.file = None;
@@ -428,7 +428,7 @@ mod tests {
     /// (spec: flp/events/plugins.md §1).
     #[test]
     fn hosted_native_effects_save_their_state() {
-        let path = std::env::temp_dir().join(format!("openstudio-native-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-native-{}.flp", std::process::id()));
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.state.session.file = None;
@@ -465,7 +465,7 @@ mod tests {
     fn reopened_projects_activate_plugins_before_their_state() {
         use session::order_probe::{self, Log};
         use host::Kind;
-        let path = std::env::temp_dir().join(format!("openstudio-state-order-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-state-order-{}.flp", std::process::id()));
         let log = Log::default();
         let probes = |pl: &mut Plugins| {
             pl.available = vec![
@@ -542,7 +542,7 @@ mod tests {
     /// (spec: plugins/fruity-abi.md "Opened projects", "Saved state").
     #[test]
     fn opened_projects_host_their_native_plugins() {
-        let path = std::env::temp_dir().join(format!("openstudio-native-open-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-native-open-{}.flp", std::process::id()));
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.state.session.file = None;
@@ -768,7 +768,7 @@ mod tests {
         a.state.session.project.get_mut().mixer[4].slots[0] = None;
 
         // Saved untouched: the VST2 plugin's wrapper is written as the file had it; the CLAP plugin as itself.
-        let path = std::env::temp_dir().join(format!("openstudio-stand-in-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-stand-in-{}.flp", std::process::id()));
         let reload = |path: &std::path::Path| {
             flp::project::load(&flp::FlpFile::parse(&std::fs::read(path).unwrap()).unwrap()).unwrap()
         };

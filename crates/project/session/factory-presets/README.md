@@ -1,10 +1,8 @@
 # Factory presets
 
-Presets that ship inside Lemon Studio. `build.rs` compiles every `.ospreset` file here into the program; they show
+Presets that ship inside Haze. `build.rs` compiles every `.ospreset` file here into the program; they show
 in each plugin window's Presets box (under **Factory**), in the ◀ ▶ order after the user's own presets, and in the
 browser under **Plugin presets › <plugin> › Factory**. They are read-only: users cannot rename or delete them.
-
-Spec: `OpenStudio-specs/plugins/presets.md` ("Factory presets", "File format").
 
 ## Layout
 
@@ -20,7 +18,7 @@ factory-presets/
 
 ```
 OSPRESET 1
-plugin=Lemon Reverb	id=clap:<plugin id>	format=clap	body=params
+plugin=HazeVerb	id=clap:<plugin id>	format=clap	body=params
 # Comments and blank lines are skipped.
 Decay time = 25
 High cut = 40
@@ -28,11 +26,11 @@ High cut = 40
 
 - Line 1 is exactly `OSPRESET 1`.
 - Line 2 is tab-separated `key=value` pairs. `plugin` is the plugin's shown name. `id` is its identity
-  (`Descriptor::uid`, e.g. `clap:org.lemonstudio.lemon-reverb`, `vst3:<32 hex digits>`). An empty `id` matches any
+  (`Descriptor::uid`, e.g. `clap:<plugin id>`, `vst3:<32 hex digits>`). An empty `id` matches any
   plugin. `body=params` marks a parameter list.
 - Each further line is `<parameter name> = <value>`. The name is the parameter's name as the plugin reports it (the
   browser's Current project › Effects/Generators › plugin lists them). The value is in the range the plugin reports
-  to the host, which is not always the range its knob shows. The Lemon plugins are nih-plug plugins: a stepped
+  to the host, which is not always the range its knob shows. Haze's built-in plugins use nih-plug: a stepped
   (integer or choice) parameter's value is its step count from the minimum (0 = the lowest setting), and any other
   parameter is 0..1 normalized (a -100%..100% knob at -79% is 0.105). On load, every parameter the user can set first
   goes back to its default, then the listed ones are set. A name the plugin lacks is reported in the hint bar and

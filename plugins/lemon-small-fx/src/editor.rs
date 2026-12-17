@@ -1,9 +1,9 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! A small effect's editor: a child of the host's window (Win32, X11 on Linux, an NSView on macOS) that paints `view`
-//! with the os-ui canvas, and the editor logic (platform independent): knob drags with the cursor held in place, the
+//! with the ui-kit canvas, and the editor logic (platform independent): knob drags with the cursor held in place, the
 //! selectors, wheel and reset gestures, the parameter menus. Edits show and sound at once (`plugkit::vals`). Lemon
 //! Delay's editor, with the effect's description (`Spec`) for its controls.
 //!

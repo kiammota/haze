@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! A project's Fruity Formula Controller slots, played by Lemon Formula Controller's processing: a formula of three
 //! knobs, the song position, the tempo and the system's clock, worked out once per tick, puts out one controller value

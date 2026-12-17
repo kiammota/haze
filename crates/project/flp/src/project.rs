@@ -1,7 +1,7 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Typed view of an FLP event stream: [`load`] maps events to an [`model::Project`],
 //! [`apply`] writes model values back into the original stream in place, so everything the
@@ -986,8 +986,7 @@ fn load_channel(events: &[Event], loc: &ChannelLoc, enc: TextEnc) -> Channel {
 /// ints at 64, 68 and 72), the arpeggiator (215 ints at 40..56 and 92, byte 60), the echo delay (209, 138, 215 byte 10),
 /// tracking (228 twice), cut groups (132) and the voice settings (221) (spec: flp/engine-events.md "A channel",
 /// audio/voice-levels.md, audio/swing.md, audio/sampler.md, audio/channel-misc.md, audio/note-rules.md,
-/// flp/events/channels.md). `write_misc` is the inverse. Full portamento is not read (its storage is OpenStudio-specs
-/// REQUESTS.md #5).
+/// flp/events/channels.md). `write_misc` is the inverse. Full portamento is not read because its storage is unknown.
 fn load_misc(block: &[Event]) -> ChannelMisc {
     let find = |id: u8| block.iter().find(|e| e.id == id);
     let mut m = ChannelMisc::default();
@@ -5368,7 +5367,7 @@ mod tests {
                 events_of(f).unwrap().iter().filter(|e| e.id == id::MX_FLAGS).nth(t).unwrap().data().unwrap().to_vec();
             (d[4], d[5])
         };
-        // As FL saves them (OpenStudio-RE out/exp/mxm): inserts 0x4C, a separator 0x04 in the next byte.
+        // As FL saves them: inserts 0x4C, a separator 0x04 in the next byte.
         assert_eq!(
             [rec(&file, 0), rec(&file, 1), rec(&file, 2), rec(&file, 3), rec(&file, 4), rec(&file, 9)],
             [(0x0C, 0), (0x4C, 0x04), (0x0C, 0), (0x8C, 0), (0x5C, 0), (0x0C, 0)]
@@ -6696,7 +6695,7 @@ mod tests {
     /// (spec: flp/events/playlist.md, automation.md).
     #[test]
     fn corpus_clips_and_automation_reencode_exactly() {
-        let Some(list) = std::env::var_os("OPENSTUDIO_FLP_CORPUS") else { return };
+        let Some(list) = std::env::var_os("HAZE_FLP_CORPUS") else { return };
         let text = std::fs::read_to_string(list).unwrap();
         let (mut lists, mut autos) = (0, 0);
         for path in text.lines().map(str::trim).filter(|l| !l.is_empty()) {

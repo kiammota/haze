@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Raw object layouts and method tables of the FL native plugin interface.
 //!
@@ -67,7 +67,7 @@ pub mod rec {
     pub const FROM_MIDI: i32 = 32;
     /// The full scale of a value "from MIDI". The spec's SDK text gives 0..65536, but every installed plugin tried
     /// under this host (eight effects) maps 0..2^30 linearly onto its control's range and takes 65536 as nearly its
-    /// minimum, so OpenStudio uses 2^30 (the scale of the value an automation clip hands on).
+    /// minimum, so Haze uses 2^30 (the scale of the value an automation clip hands on).
     pub const MIDI_FULL: f64 = 1_073_741_824.0;
 }
 

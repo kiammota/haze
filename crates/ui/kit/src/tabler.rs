@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 // It also holds others' work, which keeps its authors' copyright and licence, named below.
 
 //! Icon outlines from Tabler Icons 3.31.0 (MIT, https://tabler.io/icons; licence in

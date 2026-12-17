@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The Touch controller window: the title with the Keys / Pads switch, the octave bar, and the pads or the keyboard.
 // spec: ui/touch-controller.md §2 (Lemon: ui/lemon-design.md)

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! The channel filter a voice runs through: a fast resonant low-pass, four biquads, the low-pass twice, and a
 //! state-variable low-pass single and doubled. The cutoff is mod X and the resonance mod Y; the coefficients are

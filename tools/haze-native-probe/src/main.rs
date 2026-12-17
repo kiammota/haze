@@ -1,11 +1,11 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
-//! os-native-probe: load one FL native plugin from the user's FL install, print its info and
+//! haze-native-probe: load one FL native plugin from the user's FL install, print its info and
 //! parameters, save its default state, and render a test note (generators) to a WAV file.
 //!
-//! Usage: os-native-probe <plugin name> [out.wav] [--fl DIR] [--sandbox71] [--editor out.bmp]
+//! Usage: haze-native-probe <plugin name> [out.wav] [--fl DIR] [--sandbox71] [--editor out.bmp]
 //!
 //! `--sandbox71` installs the experimental sandbox-object answer to the undocumented host
 //! dispatcher ID 71 (see `probe71`) and prints which of its vtable slots the plugin touched.
@@ -50,7 +50,7 @@ fn main() {
         eprintln!("[sandbox71] object at {base:#x}; answering host dispatcher ID 71 with it");
         host::set_dispatch_hook(Some(probe71::hook));
     }
-    let name = name.expect("usage: os-native-probe <plugin name> [out.wav] [--fl DIR]");
+    let name = name.expect("usage: haze-native-probe <plugin name> [out.wav] [--fl DIR]");
     let dll = find_plugin(&fl, &name).unwrap_or_else(|| PathBuf::from(&name));
     eprintln!("loading {}", dll.display());
 

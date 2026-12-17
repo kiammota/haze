@@ -1,7 +1,7 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // Copyright (C) 2026 Samrat Dutta
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Settings window (OPTIONS > MIDI / Audio / General / File / Theme settings, Project settings, Project info,
 //! Debugging log; F10 / F11): eleven tabs of grouped controls. The controls that work today are listed in `LIVE` and
@@ -244,7 +244,7 @@ pub const FILE: usize = 4;
 pub const PLUGINS: usize = 5;
 
 /// Opt in to the experimental FL native plugin host (spec plugins/fruity-abi.md), on the Plugins page only with
-/// `OPENSTUDIO_NATIVE_SETTINGS` (`SettingsUi::native`). Labels are the keys for `SAct::Check`; `App::settings_act`
+/// `HAZE_NATIVE_SETTINGS` (`SettingsUi::native`). Labels are the keys for `SAct::Check`; `App::settings_act`
 /// acts on them.
 pub const NATIVE_HOST_CHECK: &str = "Experimental: host installed native plugins";
 /// Shown only while the native host is on: an opened project's native plugins are played by the installed plugins,
@@ -882,7 +882,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                 Check(COMBINE_CHECK, p.combine),
                 Prefer(p.prefer),
             ];
-            // The native host toggle appears only with `OPENSTUDIO_NATIVE_SETTINGS`, the second one only while the
+            // The native host toggle appears only with `HAZE_NATIVE_SETTINGS`, the second one only while the
             // native host is on too.
             if st.native {
                 scanning.push(Check(NATIVE_HOST_CHECK, session::native::enabled()));

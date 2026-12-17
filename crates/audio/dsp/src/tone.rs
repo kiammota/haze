@@ -1,6 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
 
 //! Tone: what a stretch of a sound is made of, for colouring its waveform (General ▸ Display ▸ "Colorful
 //! waveforms"). A sound is cut into blocks of [`BLOCK`] frames; each block's Hann-windowed power spectrum is summed
