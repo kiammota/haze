@@ -109,9 +109,9 @@ fn is_our_prog_id(id: &str) -> bool {
 
 /// Whether a `UserChoice` names a program other than `program`: then Windows keeps opening `.flp` files with it.
 pub fn blocked(program: &str, seen: &Seen) -> bool {
-    seen.user_choice.as_ref().is_some_and(|(id, command)| {
-        !is_our_prog_id(id) && !command.as_deref().is_some_and(|c| runs(c, program))
-    })
+    seen.user_choice
+        .as_ref()
+        .is_some_and(|(id, command)| !is_our_prog_id(id) && !command.as_deref().is_some_and(|c| runs(c, program)))
 }
 
 /// What the check shows (spec: "The check shows the truth"): the per-user `.flp` type's open command runs `program`

@@ -12320,11 +12320,8 @@ mod tests {
                 // These measurements are in the Monitor panel's home coordinates. The Classic preset can place
                 // that panel elsewhere, so follow the same transform used by painting and hit testing.
                 let r = crate::views::band_rect(&app.state, Rect::new(x0, y, x1 - x0, 1.0));
-                let (dy, d0, d1) = (
-                    (r.y * scale) as usize,
-                    (r.x * scale).round() as usize,
-                    (r.right() * scale).round() as usize,
-                );
+                let (dy, d0, d1) =
+                    ((r.y * scale) as usize, (r.x * scale).round() as usize, (r.right() * scale).round() as usize);
                 px[dy * w + d0..dy * w + d1].iter().map(|p| p.green()).collect()
             };
             // Analyzer: 84 full-height columns from x 881; peak bars: 75 px from x 969 at y 5 and 16 (body rows).
@@ -26518,9 +26515,7 @@ mod tests {
         // The separator is only 1–2 band px wide. Compare a small area around its transformed edge so
         // fractional toolbar scaling and rasterization at the edge cannot make the pixel sample miss it.
         let separator_area = |c: &Canvas, x: u32, y: u32| {
-            (0..5)
-                .flat_map(|dx| (0..40).map(move |dy| px(c, x + dx, y + dy)))
-                .collect::<Vec<_>>()
+            (0..5).flat_map(|dx| (0..40).map(move |dy| px(c, x + dx, y + dy))).collect::<Vec<_>>()
         };
         let (line_x, line_y) = band_point(&app.state, 379.0, 2.0);
         let line = separator_area(&c, line_x.saturating_sub(2), line_y);

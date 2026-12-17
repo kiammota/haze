@@ -9,6 +9,7 @@
 // spec: ui/main-window.md §10 (typography)
 
 mod cache;
+mod draw;
 mod glyph;
 pub mod kit;
 pub mod tabler;
@@ -19,6 +20,9 @@ use std::rc::Rc;
 
 use cache::{Fx, Lru};
 pub use theme::Color;
+pub use draw::{
+    DrawBorder, DrawCommand, DrawList, FrameInfo, FrameInfoError, RoundedRectCommand, TextureId, TextureQuadCommand,
+};
 pub use glyph::{path_data, Glyph};
 pub use text::{font_count, Face, Font};
 use tiny_skia::{FillRule, LineCap, LineJoin, Paint, PathBuilder, Pixmap, PremultipliedColorU8, Stroke, Transform};

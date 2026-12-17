@@ -1,0 +1,340 @@
+//! Backend-neutral 2D draw commands for the CPU and GPU renderers.
+//!
+//! Commands use logical UI coordinates. A backend applies [`FrameInfo::scale`] when
+//! converting them to device pixels. Each command carries its effective clip so a
+//! backend does not need to reconstruct the UI's clip stack. Commands remain in
+//! submission order; backends may batch adjacent compatible commands, but must not
+//! reorder commands across different blend/order dependencies.
+//!
+//! This module deliberately contains no `wgpu` or `tiny-skia` types. Text shaping,
+//! glyph-atlas references, and CPU-only path commands are added by their respective
+//! renderer migration steps rather than leaking backend-specific objects into this
+//! contract.
+
+use std::fmt;
+
+use theme::Color;
+
+use crate::Rect;
+
+/// Physical dimensions and logical-to-device scale for one render target.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FrameInfo {
+    width_px: u32,
+    height_px: u32,
+    scale: f32,
+}
+
+impl FrameInfo {
+    /// Creates frame metadata. Zero-sized targets and non-finite/non-positive scales
+    /// are rejected rather than being silently normalized differently by backends.
+    pub fn new(width_px: u32, height_px: u32, scale: f32) -> Result<Self, FrameInfoError> {
+        if width_px == 0 || height_px == 0 {
+            return Err(FrameInfoError::EmptyExtent);
+        }
+        if !scale.is_finite() || scale <= 0.0 {
+            return Err(FrameInfoError::InvalidScale);
+        }
+        Ok(Self { width_px, height_px, scale })
+    }
+
+    pub const fn width_px(self) -> u32 {
+        self.width_px
+    }
+
+    pub const fn height_px(self) -> u32 {
+        self.height_px
+    }
+
+    pub const fn scale(self) -> f32 {
+        self.scale
+    }
+
+    /// Target bounds in the same logical coordinate space used by `ui::Canvas`.
+    pub fn logical_bounds(self) -> Rect {
+        Rect::new(0.0, 0.0, self.width_px as f32 / self.scale, self.height_px as f32 / self.scale)
+    }
+}
+
+/// Why frame metadata could not be constructed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FrameInfoError {
+    EmptyExtent,
+    InvalidScale,
+}
+
+impl fmt::Display for FrameInfoError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::EmptyExtent => f.write_str("draw-list target dimensions must be non-zero"),
+            Self::InvalidScale => f.write_str("draw-list scale must be finite and greater than zero"),
+        }
+    }
+}
+
+impl std::error::Error for FrameInfoError {}
+
+/// Stable renderer-facing handle for a texture already registered with a backend.
+///
+/// The handle is intentionally opaque to `ui`; texture ownership, upload, eviction,
+/// and device recovery remain responsibilities of the active renderer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TextureId(u64);
+
+impl TextureId {
+    pub const fn from_raw(raw: u64) -> Self {
+        Self(raw)
+    }
+
+    pub const fn raw(self) -> u64 {
+        self.0
+    }
+}
+
+/// Border parameters for a rounded-rectangle command.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DrawBorder {
+    pub color: Color,
+    pub width: f32,
+}
+
+/// One rounded rectangle in logical UI coordinates.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RoundedRectCommand {
+    /// Original shape bounds. Do not replace these with the clipped bounds: the
+    /// clip is a scissor, not a geometry transform.
+    pub rect: Rect,
+    pub radius: f32,
+    pub fill: Color,
+    pub border: Option<DrawBorder>,
+    pub opacity: f32,
+    /// Effective logical clip, intersected with the render-target bounds.
+    pub clip: Rect,
+}
+
+/// One textured quad in logical UI coordinates.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TextureQuadCommand {
+    pub texture: TextureId,
+    pub rect: Rect,
+    /// UV rectangle in `(u0, v0, u1, v1)` order. Values are not clamped so atlas
+    /// sub-regions and intentional flips remain representable.
+    pub uv: [f32; 4],
+    pub tint: Color,
+    /// Effective logical clip, intersected with the render-target bounds.
+    pub clip: Rect,
+}
+
+/// A command in painter's order. New variants are added as individual primitive
+/// families are migrated; this keeps the initial contract explicit and testable.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum DrawCommand {
+    RoundedRect(RoundedRectCommand),
+    TextureQuad(TextureQuadCommand),
+}
+
+/// Ordered, backend-neutral commands for a single frame.
+#[derive(Debug, Clone)]
+pub struct DrawList {
+    frame: FrameInfo,
+    commands: Vec<DrawCommand>,
+}
+
+impl DrawList {
+    pub fn new(frame: FrameInfo) -> Self {
+        Self::with_capacity(frame, 256)
+    }
+
+    pub fn with_capacity(frame: FrameInfo, capacity: usize) -> Self {
+        Self { frame, commands: Vec::with_capacity(capacity) }
+    }
+
+    pub const fn frame(&self) -> FrameInfo {
+        self.frame
+    }
+
+    pub fn commands(&self) -> &[DrawCommand] {
+        &self.commands
+    }
+
+    pub fn len(&self) -> usize {
+        self.commands.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.commands.is_empty()
+    }
+
+    pub fn clear(&mut self) {
+        self.commands.clear();
+    }
+
+    /// Appends a solid rectangle. A zero radius is represented by the same
+    /// rounded-rectangle command used by the GPU SDF pipeline.
+    pub fn push_rect(&mut self, rect: Rect, color: Color, clip: Rect) -> bool {
+        self.push_rounded_rect(rect, 0.0, color, None, 1.0, clip)
+    }
+
+    /// Appends a filled rounded rectangle with optional border and opacity.
+    /// Returns `false` when the geometry is invalid or completely clipped out.
+    /// The stored geometry remains unclipped; only the stored scissor is narrowed.
+    pub fn push_rounded_rect(
+        &mut self,
+        rect: Rect,
+        radius: f32,
+        fill: Color,
+        border: Option<DrawBorder>,
+        opacity: f32,
+        clip: Rect,
+    ) -> bool {
+        let Some(clip) = self.effective_clip(rect, clip) else { return false };
+        if !radius.is_finite() || !opacity.is_finite() {
+            return false;
+        }
+        let border = match border {
+            Some(b) if b.width.is_finite() && b.width > 0.0 => Some(b),
+            Some(_) => return false,
+            None => None,
+        };
+        self.commands.push(DrawCommand::RoundedRect(RoundedRectCommand {
+            rect,
+            radius: radius.max(0.0),
+            fill,
+            border,
+            opacity: opacity.clamp(0.0, 1.0),
+            clip,
+        }));
+        true
+    }
+
+    /// Appends a textured quad. Texture pixels are owned/uploaded by the renderer;
+    /// this command only references the renderer's stable `TextureId`.
+    pub fn push_texture_quad(&mut self, texture: TextureId, rect: Rect, uv: [f32; 4], tint: Color, clip: Rect) -> bool {
+        let Some(clip) = self.effective_clip(rect, clip) else { return false };
+        if uv.iter().any(|v| !v.is_finite()) {
+            return false;
+        }
+        self.commands.push(DrawCommand::TextureQuad(TextureQuadCommand { texture, rect, uv, tint, clip }));
+        true
+    }
+
+    fn effective_clip(&self, rect: Rect, clip: Rect) -> Option<Rect> {
+        if !is_finite_rect(rect) || !is_finite_rect(clip) || rect.is_empty() || clip.is_empty() {
+            return None;
+        }
+        let clip = clip.intersect(&self.frame.logical_bounds());
+        if clip.is_empty() || rect.intersect(&clip).is_empty() {
+            return None;
+        }
+        Some(clip)
+    }
+}
+
+fn is_finite_rect(rect: Rect) -> bool {
+    rect.x.is_finite() && rect.y.is_finite() && rect.w.is_finite() && rect.h.is_finite()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame() -> FrameInfo {
+        FrameInfo::new(800, 600, 2.0).unwrap()
+    }
+
+    fn color() -> Color {
+        Color::rgb(0x336699)
+    }
+
+    #[test]
+    fn frame_info_rejects_empty_targets_and_invalid_scale() {
+        assert_eq!(FrameInfo::new(0, 100, 1.0), Err(FrameInfoError::EmptyExtent));
+        assert_eq!(FrameInfo::new(100, 0, 1.0), Err(FrameInfoError::EmptyExtent));
+        assert_eq!(FrameInfo::new(100, 100, 0.0), Err(FrameInfoError::InvalidScale));
+        assert_eq!(FrameInfo::new(100, 100, f32::NAN), Err(FrameInfoError::InvalidScale));
+        assert_eq!(frame().logical_bounds(), Rect::new(0.0, 0.0, 400.0, 300.0));
+    }
+
+    #[test]
+    fn commands_keep_submission_order_and_logical_geometry() {
+        let mut list = DrawList::new(frame());
+        let rect = Rect::new(10.0, 12.0, 80.0, 24.0);
+        assert!(list.push_rect(rect, color(), Rect::new(0.0, 0.0, 400.0, 300.0)));
+        assert!(list.push_texture_quad(
+            TextureId::from_raw(7),
+            Rect::new(12.0, 14.0, 16.0, 16.0),
+            [0.25, 0.5, 0.5, 0.75],
+            color(),
+            Rect::new(0.0, 0.0, 400.0, 300.0),
+        ));
+
+        assert_eq!(list.len(), 2);
+        assert!(matches!(list.commands()[0], DrawCommand::RoundedRect(_)));
+        assert!(matches!(list.commands()[1], DrawCommand::TextureQuad(_)));
+        let DrawCommand::RoundedRect(command) = list.commands()[0] else { panic!("first command must be a rectangle") };
+        assert_eq!(command.rect, rect);
+        assert_eq!(command.radius, 0.0);
+        assert_eq!(command.opacity, 1.0);
+    }
+
+    #[test]
+    fn clipping_culls_invisible_commands_without_changing_geometry() {
+        let mut list = DrawList::new(frame());
+        let shape = Rect::new(90.0, 90.0, 40.0, 30.0);
+        assert!(!list.push_rect(shape, color(), Rect::new(0.0, 0.0, 20.0, 20.0)));
+        assert!(list.is_empty());
+
+        assert!(list.push_rect(shape, color(), Rect::new(100.0, 100.0, 40.0, 40.0)));
+        let DrawCommand::RoundedRect(command) = list.commands()[0] else { panic!("expected rectangle") };
+        assert_eq!(command.rect, shape);
+        assert_eq!(command.clip, Rect::new(100.0, 100.0, 40.0, 40.0));
+    }
+
+    #[test]
+    fn clip_is_intersected_with_frame_bounds() {
+        let mut list = DrawList::new(frame());
+        assert!(list.push_rect(Rect::new(390.0, 290.0, 20.0, 20.0), color(), Rect::new(380.0, 280.0, 40.0, 40.0),));
+        let DrawCommand::RoundedRect(command) = list.commands()[0] else { panic!("expected rectangle") };
+        assert_eq!(command.clip, Rect::new(380.0, 280.0, 20.0, 20.0));
+    }
+
+    #[test]
+    fn invalid_geometry_and_texture_coordinates_are_rejected() {
+        let mut list = DrawList::new(frame());
+        assert!(!list.push_rect(Rect::new(f32::NAN, 0.0, 10.0, 10.0), color(), Rect::new(0.0, 0.0, 400.0, 300.0),));
+        assert!(!list.push_texture_quad(
+            TextureId::from_raw(1),
+            Rect::new(0.0, 0.0, 10.0, 10.0),
+            [0.0, 0.0, f32::INFINITY, 1.0],
+            color(),
+            Rect::new(0.0, 0.0, 400.0, 300.0),
+        ));
+        assert!(list.is_empty());
+    }
+
+    #[test]
+    fn rounded_rect_parameters_are_normalized_and_border_is_validated() {
+        let mut list = DrawList::new(frame());
+        assert!(list.push_rounded_rect(
+            Rect::new(1.0, 2.0, 20.0, 10.0),
+            -4.0,
+            color(),
+            Some(DrawBorder { color: color(), width: 1.5 }),
+            2.0,
+            Rect::new(0.0, 0.0, 400.0, 300.0),
+        ));
+        let DrawCommand::RoundedRect(command) = list.commands()[0] else { panic!("expected rectangle") };
+        assert_eq!(command.radius, 0.0);
+        assert_eq!(command.opacity, 1.0);
+        assert_eq!(command.border.unwrap().width, 1.5);
+
+        assert!(!list.push_rounded_rect(
+            Rect::new(1.0, 2.0, 20.0, 10.0),
+            2.0,
+            color(),
+            Some(DrawBorder { color: color(), width: f32::NAN }),
+            1.0,
+            Rect::new(0.0, 0.0, 400.0, 300.0),
+        ));
+    }
+}
