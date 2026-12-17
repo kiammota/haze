@@ -1538,6 +1538,25 @@ const CLIP_END: &str = "Clip end";
 /// filter, declick mode and sampler flags, and the root note page (nih-plug JSON state with the u64 length prefix of
 /// its CLAP state; spec: plugins/lemon-sampler.md §6, §7).
 pub fn sampler_state(st: &crate::settings_file::SettingsStore, ch: &model::Channel) -> Vec<u8> {
+    sampler_state_with_forced_disk(st, ch, false)
+}
+
+/// `sampler_state` for project loading: `force_disk` streams a compatible sample when the load memory budget requires it.
+pub fn sampler_state_with_forced_disk(
+    st: &crate::settings_file::SettingsStore,
+    ch: &model::Channel,
+    force_disk: bool,
+) -> Vec<u8> {
+    sampler_state_with_resolved_path(st, ch, force_disk, None)
+}
+
+/// `sampler_state_with_forced_disk` using the path resolved by the background project-load planner.
+pub fn sampler_state_with_resolved_path(
+    st: &crate::settings_file::SettingsStore,
+    ch: &model::Channel,
+    force_disk: bool,
+    resolved_path: Option<&str>,
+) -> Vec<u8> {
     let mut params = Vec::new();
     // Model records: panning, volume, cutoff (Mod X), resonance (Mod Y), pitch.
     for (k, (e, pre)) in ch.envelopes.iter().zip(ENV_PREFIXES).enumerate() {
@@ -1578,9 +1597,10 @@ pub fn sampler_state(st: &crate::settings_file::SettingsStore, ch: &model::Chann
         params.push(format!("\"{id}\":{v}"));
     }
     // Factory placeholders (`%FLStudioFactoryData%`...) become real paths: the plugin opens files directly.
-    let path = resolve_sample(st, ch.sample_path.as_deref().unwrap_or(""));
+    let path =
+        resolved_path.map(str::to_owned).unwrap_or_else(|| resolve_sample(st, ch.sample_path.as_deref().unwrap_or("")));
     let path = path.as_str();
-    for (id, v) in channel_params(ch, || sample_frames(st, path)) {
+    for (id, v) in channel_params(ch, || sample_frames(path), force_disk) {
         params.push(format!("\"{id}\":{v}"));
     }
     // The persisted fields are JSON strings holding JSON. The file's own precomputed values travel whole: Lemon Sampler
@@ -1604,7 +1624,7 @@ pub fn sampler_state(st: &crate::settings_file::SettingsStore, ch: &model::Chann
 /// plugins/lemon-sampler.md §7). A value whose knob still stands where the channel's value puts it keeps the channel's
 /// value, so an untouched setting is saved as the file had it. The stretch settings follow the editor's edits as they
 /// happen (`params_tick`).
-pub fn store_sampler(st: &crate::settings_file::SettingsStore, ch: &mut model::Channel, state: &[u8]) {
+pub fn store_sampler(_st: &crate::settings_file::SettingsStore, ch: &mut model::Channel, state: &[u8]) {
     use lemon_sampler::params as sp;
     let (_, json) = state_json(state);
     let Ok(v) = serde_json::from_slice::<serde_json::Value>(json) else { return };
@@ -1693,7 +1713,7 @@ pub fn store_sampler(st: &crate::settings_file::SettingsStore, ch: &mut model::C
     if s.loop_points.is_some() || ls > 0.0 || le < 1.0 {
         let path = v.get("fields").and_then(|x| x.get("sample-path")).and_then(|x| x.as_str());
         let path = path.and_then(|p| serde_json::from_str::<String>(p).ok()).unwrap_or_default();
-        if let Some(n) = sample_frames(st, &path).filter(|&n| (ls, le) != loop_knobs(s.loop_points, n)) {
+        if let Some(n) = sample_frames(&path).filter(|&n| (ls, le) != loop_knobs(s.loop_points, n)) {
             s.loop_points = Some([loop_frame(ls, n), loop_frame(le, n)]);
         }
     }
@@ -1769,10 +1789,12 @@ fn zone_units(key: i32) -> i32 {
 }
 
 /// Frames of the sample file at `path` (placeholders resolved), when it can be read.
-fn sample_frames(st: &crate::settings_file::SettingsStore, path: &str) -> Option<u64> {
-    let path = resolve_sample(st, path);
+fn sample_frames(path: &str) -> Option<u64> {
     if path.is_empty() {
         return None;
+    }
+    if let Some((frames, _)) = engine::sample::length_from_header(std::path::Path::new(&path)) {
+        return Some(frames);
     }
     let s = engine::sample::load_shared(std::path::Path::new(&path)).ok()?;
     Some(s.frames() as u64).filter(|&n| n > 0)
@@ -1795,7 +1817,11 @@ fn loop_frame(k: f32, n: u64) -> i64 {
 /// Lemon Sampler's parameters for what a channel stores outside its sound settings: the root note page (root note,
 /// fine tune, main pitch, add to key, key zone), the start offset, the sampler flags' switches and the loop points
 /// (`frames` gives the sample's length; it is read only for loop points).
-fn channel_params(ch: &model::Channel, frames: impl FnOnce() -> Option<u64>) -> Vec<(&'static str, serde_json::Value)> {
+fn channel_params(
+    ch: &model::Channel,
+    frames: impl FnOnce() -> Option<u64>,
+    force_disk: bool,
+) -> Vec<(&'static str, serde_json::Value)> {
     use lemon_sampler::params::KEY_MAX;
     use serde_json::json;
     let (m, s) = (&ch.misc, &ch.sound);
@@ -1808,7 +1834,8 @@ fn channel_params(ch: &model::Channel, frames: impl FnOnce() -> Option<u64>) -> 
         ("zone_hi", json!({ "i32": m.key_range[1].clamp(0, KEY_MAX) })),
         ("start_offset", json!({ "f32": s.start_offset().clamp(0.0, 1.0) as f32 })),
     ];
-    let flags = s.sampler_flags.unwrap_or(model::ChannelSound::DEFAULT_FLAGS);
+    let flags = s.sampler_flags.unwrap_or(model::ChannelSound::DEFAULT_FLAGS)
+        | if force_disk { model::ChannelSound::KEEP_ON_DISK } else { 0 };
     // "Use loop points" only when the file has the flags (`sample_params`).
     out.extend(
         SAMPLER_FLAGS

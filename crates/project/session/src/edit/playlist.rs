@@ -932,25 +932,7 @@ impl Samples {
         }
         // The decode is shared with the sampler playing the file (decoded once, while the project loaded).
         let file = crate::plugins::resolve_sample(st, path);
-        let w = engine::sample::load_shared(std::path::Path::new(&file)).ok().map(|s| {
-            let per = 64usize;
-            let peaks = s
-                .left
-                .chunks(per)
-                .zip(s.right.chunks(per))
-                .map(|(l, r)| {
-                    // The chunk's own range (a DC sample is one value, not a band from zero; §9a signed waveforms).
-                    let (mut lo, mut hi) = (f32::MAX, f32::MIN);
-                    for (a, b) in l.iter().zip(r) {
-                        let v = (a + b) * 0.5;
-                        lo = lo.min(v);
-                        hi = hi.max(v);
-                    }
-                    (lo, hi)
-                })
-                .collect();
-            Rc::new(Wave::new(s.rate, s.frames(), per, peaks))
-        });
+        let w = engine::sample::load_shared(std::path::Path::new(&file)).ok().map(|s| Rc::new(Wave::from_sample(&s)));
         self.waves.borrow_mut().insert(path.to_string(), w.clone());
         w
     }
@@ -1007,10 +989,33 @@ impl Wave {
                 .chunks(2)
                 .map(|pair| pair.iter().fold((f32::MAX, f32::MIN), |(lo, hi), &(a, b)| (lo.min(a), hi.max(b))))
                 .collect();
+            let done = level.len() == 1;
             range_levels.push(level);
+            if done {
+                break;
+            }
             level = next;
         }
         Self { rate, frames, per, peaks, range_levels }
+    }
+
+    pub fn from_sample(sample: &engine::Sample) -> Self {
+        const PER: usize = 64;
+        let peaks = sample
+            .left
+            .chunks(PER)
+            .zip(sample.right.chunks(PER))
+            .map(|(left, right)| {
+                let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+                for (&left, &right) in left.iter().zip(right) {
+                    let value = (left + right) * 0.5;
+                    lo = lo.min(value);
+                    hi = hi.max(value);
+                }
+                (lo, hi)
+            })
+            .collect();
+        Self::new(sample.rate, sample.frames(), PER, peaks)
     }
 
     pub fn secs(&self) -> f64 {

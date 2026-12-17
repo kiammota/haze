@@ -189,6 +189,11 @@ fn header_length(path: &Path) -> Option<(u64, u32)> {
     Some((track.num_frames?, rate))
 }
 
+/// The length in the file's headers, without decoding it into memory.
+pub fn length_from_header(path: &Path) -> Option<(u64, u32)> {
+    header_length(path)
+}
+
 /// A WAV file whose `fmt ` tag is one of the Vorbis-ACM tags: the `data` chunk holds a
 /// complete Ogg Vorbis stream, and `fact` holds the true length in frames.
 struct VorbisInWav<'a> {

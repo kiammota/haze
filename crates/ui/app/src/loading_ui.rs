@@ -24,6 +24,15 @@ pub fn panel(c: &mut Canvas, t: &theme::Palette, title: &str, status: &str, prog
     kit::popup(c, t, r);
     let x = r.x + 16.0;
     c.text(Font::new(17), x, r.y + 10.0, t.text, title);
+    let cx = r.right() - 24.0;
+    let cy = r.y + 20.0;
+    c.stroke_circle(cx, cy, 8.0, 2.0, t.sunken_dark);
+    let phase = {
+        static EPOCH: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        let now = std::time::Instant::now();
+        now.saturating_duration_since(*EPOCH.get_or_init(|| now)).as_secs_f32() * std::f32::consts::TAU
+    };
+    c.arc(cx, cy, 8.0, phase, 4.2, 2.2, t.accent);
     c.text_clip(Font::new(14), x, r.y + 35.0, r.w - 32.0, t.text_dim, status);
     let track = Rect::new(x, r.y + 64.0, r.w - 32.0, 12.0);
     kit::sunken(c, t, track, t.sunken_dark);
@@ -43,6 +52,15 @@ pub fn panel_rect(screen: (f32, f32)) -> Rect {
 mod tests {
     use super::*;
     use crate::prefs::{check, set_check, THREADED_SAMPLE_LOADING};
+
+    fn wait_for_plan(loading: &mut Loading) {
+        let started = std::time::Instant::now();
+        while loading.status() == "Checking project samples" {
+            loading.decode_done();
+            assert!(started.elapsed() < std::time::Duration::from_secs(10), "sample planning completes");
+            std::thread::yield_now();
+        }
+    }
 
     // spec: ui/settings-choices.md "Advanced: Fast sample preview, Auto keep long audio on disk, Threaded project
     // sample loading (2026-10-16)"
@@ -77,9 +95,13 @@ mod tests {
             let r = crate::projects::add_channel(&mut p);
             p.channels[r].sample_path = Some(format!("Z:/no such folder/loading-{i}.wav"));
         }
-        assert_eq!(Loading::start(&crate::settings_file::store(), &p).workers, cores.min(6), "on");
+        let mut l = Loading::start(&crate::settings_file::store(), &p);
+        wait_for_plan(&mut l);
+        assert_eq!(l.workers, cores.min(6), "on");
+        drop(l);
         set_check(&THREADED_SAMPLE_LOADING, false);
         let mut l = Loading::start(&crate::settings_file::store(), &p);
+        wait_for_plan(&mut l);
         assert_eq!(l.workers, 1, "off");
         // Off the UI thread all the same: every file comes back from the one worker.
         let t = std::time::Instant::now();

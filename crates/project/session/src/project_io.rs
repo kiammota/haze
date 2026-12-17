@@ -14,6 +14,13 @@ use std::path::Path;
 
 use crate::session::Session;
 
+/// FLP bytes kept for parsing; larger projects are refused before allocating the read buffer.
+pub const MAX_PROJECT_FILE_BYTES: u64 = 64 * 1024 * 1024;
+
+fn project_size_exceeds_limit(size: u64) -> bool {
+    size > MAX_PROJECT_FILE_BYTES
+}
+
 /// Sampler channels keep their sample and settings in Lemon Sampler: copied to the channel so the FLP stores them.
 pub fn store_samplers(ses: &mut Session) {
     for row in ses.hosted_rows.clone() {
@@ -240,6 +247,12 @@ pub fn read_with_progress_cancelled(
 ) -> Result<(flp::FlpFile, model::Project, bool), (String, Option<String>)> {
     let mut file = std::fs::File::open(path).map_err(|e| (e.to_string(), None))?;
     let size = file.metadata().ok().map(|m| m.len());
+    if size.is_some_and(project_size_exceeds_limit) {
+        return Err((
+            format!("Project file exceeds the safe loading limit of {} MiB", MAX_PROJECT_FILE_BYTES >> 20),
+            None,
+        ));
+    }
     let mut bytes = Vec::new();
     let mut chunk = [0; 256 * 1024];
     let mut read = 0u64;
@@ -252,6 +265,13 @@ pub fn read_with_progress_cancelled(
         if n == 0 {
             break;
         }
+        if project_size_exceeds_limit(read.saturating_add(n as u64)) {
+            return Err((
+                format!("Project file exceeds the safe loading limit of {} MiB", MAX_PROJECT_FILE_BYTES >> 20),
+                None,
+            ));
+        }
+
         bytes.try_reserve(n).map_err(|e| (format!("Could not allocate memory for project: {e}"), None))?;
         bytes.extend_from_slice(&chunk[..n]);
         read = read.saturating_add(n as u64);
@@ -440,5 +460,16 @@ pub fn settle_origins(p: &mut Project) {
     }
     for (i, m) in p.mixer.iter_mut().enumerate() {
         m.origin = Some(i as u16);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn project_file_size_limit_accepts_boundary_and_rejects_larger_files() {
+        assert!(!project_size_exceeds_limit(MAX_PROJECT_FILE_BYTES));
+        assert!(project_size_exceeds_limit(MAX_PROJECT_FILE_BYTES + 1));
     }
 }
