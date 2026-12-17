@@ -1236,14 +1236,52 @@ pub fn paint_ghost(ui: &mut Ui, s: &State) {
     }
 }
 
-/// The glow on where a browser drag would drop in window `win` (spec: ui/animations.md §4.6): a faint wash of the
-/// accent colour with an outline, drawn with the window so that what covers the window covers it.
+/// Unified FL Studio-style placement preview bar for the Playlist, shared by internal Browser drags
+/// and external OS file drops. Uses 1 px columns with smoothstep easing for a seamless fade-out tail.
+pub fn paint_playlist_drop_preview(ui: &mut Ui, r: Rect, alpha: f32) {
+    if r.w < 1.0 || r.h < 1.0 || alpha <= 0.0 {
+        return;
+    }
+    let base = ui.t.tx(0xd8dee2);
+    let peak_alpha = (alpha * 68.0).clamp(0.0, 255.0);
+    let fade_w = (r.w * 0.24).clamp(0.0, 36.0).min(r.w);
+    let solid_w = (r.w - fade_w).max(0.0);
+    if solid_w > 0.0 {
+        ui.c.fill_rect(Rect::new(r.x, r.y, solid_w, r.h), base.with_alpha(peak_alpha.round() as u8));
+    }
+    let cols = fade_w.ceil() as usize;
+    if cols > 0 {
+        let inv = 1.0 / cols as f32;
+        for i in 0..cols {
+            let u = (i as f32 + 0.5) * inv;
+            let ease = 1.0 - u * u * (3.0 - 2.0 * u);
+            let col_x = r.x + solid_w + i as f32;
+            let col_w = (r.right() - col_x).min(1.0);
+            if col_w <= 0.0 {
+                break;
+            }
+            let a = (peak_alpha * ease).round() as u8;
+            if a > 0 {
+                ui.c.fill_rect(Rect::new(col_x, r.y, col_w, r.h), base.with_alpha(a));
+            }
+        }
+    }
+    ui.c.fill_rect(Rect::new(r.x, r.y, 1.0, r.h), ui.t.tx(0xeaf0f4).with_alpha((alpha * 120.0).round() as u8));
+}
+
+/// The preview/glow on where a browser drag would drop in window `win`:
+/// - on the Playlist, delegates to `paint_playlist_drop_preview` (same renderer as OS file drops);
+/// - on the Mixer or Channel Rack, keeps a faint accent wash with an outline.
 pub fn paint_drop_glows(ui: &mut Ui, s: &State, win: crate::app::Win) {
     let glows = s.motion.borrow_mut().drop_glows(s.drop_on, win);
     for (r, a) in glows {
-        let c = ui.t.accent;
-        ui.c.fill_rect(r, c.with_alpha((a * 26.0) as u8));
-        ui.c.stroke_rrect(r.inset(0.75), 2.0, 1.5, c.with_alpha((a * 200.0) as u8));
+        if win == crate::app::Win::Playlist {
+            paint_playlist_drop_preview(ui, r, a);
+        } else {
+            let c = ui.t.accent;
+            ui.c.fill_rect(r, c.with_alpha((a * 26.0) as u8));
+            ui.c.stroke_rrect(r.inset(0.75), 2.0, 1.5, c.with_alpha((a * 200.0) as u8));
+        }
     }
 }
 

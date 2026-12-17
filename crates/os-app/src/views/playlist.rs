@@ -278,40 +278,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     resize_zones(ui, s, Win::Playlist, outer);
 }
 
-/// FL-style placement ghost for a file dragged from the operating system. Its left edge uses the exact snapped
-/// tick and row that the release handler will use; the placeholder width is replaced by the decoded clip's duration.
+/// External OS file drop preview delegates directly to the unified playlist drop preview used by Browser drags.
 fn external_drop_preview(ui: &mut Ui, g: &PGeom, grid: Rect, preview: &crate::file_drop::Preview) {
-    if preview.track >= TRACKS {
-        return;
-    }
-    let x = g.x_of(preview.tick as f32);
-    let available = (grid.right() - x).max(0.0);
-    if available < 12.0 {
-        return;
-    }
-    let strip = g.rows.strip(preview.track);
-    let y = g.y_of(preview.track) + if strip { 1.0 } else { 0.0 };
-    let height = if strip {
-        (g.rows.height(preview.track) - 2.0).max(2.0)
-    } else {
-        g.rows.clip_h()
-    };
-    let width = if strip { 32.0_f32.min(available) } else { 190.0_f32.min(available) };
-    let rect = Rect::new(x, y, width, height).intersect(&grid);
-    if rect.w < 12.0 || rect.h < 2.0 {
-        return;
-    }
-
-    let accent = ui.t.accent;
-    ui.c.fill_rrect(rect, 3.0, accent.with_alpha(42));
-    ui.c.stroke_rrect(rect, 3.0, 1.5, accent.with_alpha(230));
-    ui.c.fill_rect(Rect::new(rect.x + 1.0, rect.y + 2.0, 2.0, (rect.h - 4.0).max(0.0)), accent);
-    if !strip && rect.h >= 18.0 {
-        let font = Font::new(13);
-        let icon = Rect::new(rect.x + 7.0, rect.cy() - 6.0, 12.0, 12.0);
-        icons::draw(ui.c, Icon::Wave, icon, accent);
-        let text_y = rect.cy() - ui.c.cap_mid(font);
-        ui.c.text_clip(font, rect.x + 24.0, text_y, (rect.w - 30.0).max(0.0), ui.t.tx(0xffffff), &preview.name);
+    if let Some(r) = crate::browser::playlist_drop_rect_geom(g, grid, preview.track, preview.tick, None) {
+        crate::views::browser::paint_playlist_drop_preview(ui, r, 1.0);
     }
 }
 

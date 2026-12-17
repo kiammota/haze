@@ -789,9 +789,26 @@ impl App {
         self.damage_rect(view::ghost_rect(x, y));
     }
 
-    /// Where `item` would drop if released now, as `browser_drop` goes on to decide: a track of the playlist for what
-    /// becomes a clip, the playlist for what becomes a channel, the channel rack's rows, a mixer slot (the one under
-    /// the mouse, else the current track's first free one). None: nowhere (spec: ui/animations.md §4.6).
+    /// Sample duration in seconds for the drag placement preview, cached per sample path.
+    fn sample_drop_secs(&self, path: &str) -> f32 {
+        if let Some(play) = self.state.browser_play.as_ref().filter(|p| p.path == path && p.file_secs > 0.0) {
+            return play.file_secs;
+        }
+        let mut cache = self.state.browser_drop_secs.borrow_mut();
+        if let Some((cached_path, secs)) = cache.as_ref()
+            && cached_path == path
+        {
+            return *secs;
+        }
+        let file = crate::plugins::resolve_sample(&self.state.session.settings, path);
+        let secs = os_engine::sample::length(std::path::Path::new(&file)).map_or(0.0, |(n, rate)| n as f32 / rate.max(1) as f32);
+        *cache = Some((path.to_string(), secs));
+        secs
+    }
+
+    /// Where `item` would drop if released now, as `browser_drop` goes on to decide: a snapped clip placement
+    /// preview on the playlist for clips, the playlist for what becomes a channel, the channel rack's rows, a mixer
+    /// slot (the one under the mouse, else the current track's first free one). None: nowhere.
     fn drop_target(&self, item: &Item) -> Option<(Win, Rect)> {
         let (x, y) = self.mouse;
         let hit = self.top_hit(x, y)?;
@@ -804,6 +821,13 @@ impl App {
             let (top, bottom) = (g.y_of(t).max(grid.y), g.y_of(t + 1).min(grid.bottom()));
             Rect::new(grid.x, top, grid.w, (bottom - top).max(0.0))
         });
+        let clip_preview = |len_ticks: u32| -> Option<Rect> {
+            let grid = grid?;
+            let g = pl::PGeom::new(s, grid);
+            let t = g.track_at(y);
+            let tick = pl::snap_place(s, &g, g.tick_at(x), self.alt);
+            playlist_drop_rect_geom(&g, grid, t, tick, Some(len_ticks))
+        };
         let rack = (win == Win::ChannelRack).then(|| crate::views::rack::panel(crate::views::rack::rect(s)));
         let slot = || {
             let k = match hit.action {
@@ -816,10 +840,32 @@ impl App {
             Some(arrow.union(&name))
         };
         let r = match item {
-            Item::Pattern(_) | Item::Sample(_) => track.or(rack),
+            Item::Pattern(n) => {
+                let len = crate::edit::playlist::source_len(&s.session, ClipSource::Pattern(*n)).max(1);
+                clip_preview(len).or(rack)
+            }
+            Item::Sample(path) => {
+                let ppq = u32::from(s.session.project.ppq.max(1));
+                let tempo = s.session.project.tempo.unwrap_or(130.0).max(1.0);
+                let secs = self.sample_drop_secs(path);
+                let len = if secs > 0.0 {
+                    (f64::from(secs) * tempo / 60.0 * f64::from(ppq)).round().max(1.0) as u32
+                } else {
+                    ppq * 4
+                };
+                clip_preview(len).or(rack)
+            }
             Item::Channel(c) => {
-                let clip = s.session.project.channels.get(*c).is_some_and(|ch| matches!(ch.kind, ChannelKind::AudioClip | ChannelKind::Automation));
-                track.filter(|_| clip).or(rack)
+                let ch = s.session.project.channels.get(*c);
+                let clip = ch.is_some_and(|ch| matches!(ch.kind, ChannelKind::AudioClip | ChannelKind::Automation));
+                let preview = if clip {
+                    let idx = ch.map_or(0, |ch| ch.index);
+                    let len = crate::edit::playlist::source_len(&s.session, ClipSource::Channel(idx)).max(1);
+                    clip_preview(len)
+                } else {
+                    None
+                };
+                preview.or(rack)
             }
             Item::Generator(_) => grid.or(rack),
             Item::Param(..) => track,
@@ -1620,6 +1666,31 @@ fn send_sample(s: &mut crate::app::State, path: &str, label: &str) -> Option<Str
     Some(format!("Sent {label} to the selected channel"))
 }
 
+/// Minimum and maximum logical pixel width for the unified playlist drop placement preview.
+/// Even a multi-minute song stays capped at `DROP_PREVIEW_MAX_W` (matching FL Studio).
+pub const DROP_PREVIEW_MIN_W: f32 = 8.0;
+pub const DROP_PREVIEW_MAX_W: f32 = 160.0;
+
+/// Unified geometry for the playlist drop placement preview, shared by internal Browser drags
+/// and external OS file drops. When `len_ticks` is `None` (before decoding), uses `DROP_PREVIEW_MAX_W`.
+pub fn playlist_drop_rect_geom(g: &pl::PGeom, grid: Rect, track: u16, tick: u32, len_ticks: Option<u32>) -> Option<Rect> {
+    if track >= pl::TRACKS {
+        return None;
+    }
+    let (top, bottom) = (g.y_of(track).max(grid.y), g.y_of(track + 1).min(grid.bottom()));
+    let x0 = g.x_of(tick as f32).max(grid.x);
+    let available = (grid.right() - x0).max(0.0);
+    if bottom <= top || available < 1.0 {
+        return None;
+    }
+    let raw_w = match len_ticks {
+        Some(n) => (g.x_of(tick.saturating_add(n.max(1)) as f32) - x0).max(0.0),
+        None => DROP_PREVIEW_MAX_W,
+    };
+    let w = raw_w.clamp(DROP_PREVIEW_MIN_W, DROP_PREVIEW_MAX_W).min(available);
+    (w > 0.0).then(|| Rect::new(x0, top + 1.0, w, (bottom - top - 2.0).max(0.0)))
+}
+
 /// Clears the browser search text along with its caret, selection, and scroll offset.
 pub fn clear_search(s: &mut crate::app::State) {
     s.browser_search.clear();
@@ -2213,5 +2284,23 @@ mod tests {
         assert_eq!(search_hit_char(&app.state, 200.0), 13);
         assert_eq!(word_bounds(&app.state.browser_search, 2), (0, 7));
         assert_eq!(word_bounds(&app.state.browser_search, 9), (8, 13));
+    }
+
+    #[test]
+    fn playlist_drop_preview_is_capped_and_unified() {
+        let app = App::new(None);
+        let grid = Rect::new(100.0, 50.0, 900.0, 400.0);
+        let g = pl::PGeom::new(&app.state, grid);
+        // A 3-minute track at 130 BPM must be capped to DROP_PREVIEW_MAX_W.
+        let ppq = u32::from(app.state.session.project.ppq.max(1));
+        let three_min_ticks = (180.0 * 130.0 / 60.0 * f64::from(ppq)) as u32;
+        let long_r = playlist_drop_rect_geom(&g, grid, 1, 0, Some(three_min_ticks)).expect("long preview");
+        assert_eq!(long_r.w, DROP_PREVIEW_MAX_W);
+        // Unknown length (external OS drag before decoding) produces the exact same rect.
+        let ext_r = playlist_drop_rect_geom(&g, grid, 1, 0, None).expect("external preview");
+        assert_eq!(ext_r, long_r);
+        // Very short one-shot still respects DROP_PREVIEW_MIN_W.
+        let short_r = playlist_drop_rect_geom(&g, grid, 1, 0, Some(1)).expect("short preview");
+        assert!(short_r.w >= DROP_PREVIEW_MIN_W && short_r.w <= DROP_PREVIEW_MAX_W);
     }
 }

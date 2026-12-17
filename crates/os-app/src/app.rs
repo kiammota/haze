@@ -1239,6 +1239,8 @@ pub struct State {
     pub browser_wave_rect: std::cell::Cell<Option<Rect>>,
     /// The WAV facts of the sample the waveform panel last showed (its path, read once).
     pub browser_facts: std::cell::RefCell<Option<(String, std::rc::Rc<crate::wav_facts::WavFacts>)>>,
+    /// Cached sample length in seconds for the browser drag placement preview on the playlist.
+    pub browser_drop_secs: std::cell::RefCell<Option<(String, f32)>>,
     /// Favorite files (spec: ui/browser.md §10) and the index of the browser's disk folders (§11).
     pub browser_favs: Vec<crate::browser::Fav>,
     pub browser_index: crate::browser_index::Index,
@@ -1722,6 +1724,7 @@ impl App {
                 browser_play: None,
                 browser_wave_rect: Default::default(),
                 browser_facts: Default::default(),
+                browser_drop_secs: Default::default(),
                 browser_favs: crate::browser::load_favs(),
                 browser_index: Default::default(),
                 tempo_digits: std::cell::Cell::new([f32::INFINITY; 3]),
@@ -14128,26 +14131,27 @@ mod tests {
         app.mouse_move(src.cx() + 30.0, src.cy() + 10.0);
         settle(&mut app, &mut c, &mut whole, "the tag sets off", |_| {});
         assert!(app.state.drop_on.is_none(), "the browser takes nothing");
-        let (spot_x, spot_y) = (grid.cx() as u32, grid.y as u32 + 8);
-        let before = c.pixmap.pixel(spot_x, spot_y);
-        app.mouse_move(grid.cx() + 200.0, grid.y + 8.0);
+        let drop_x = grid.cx() + 200.0;
+        app.mouse_move(drop_x, grid.y + 8.0);
         let target = app.state.drop_on.expect("over the playlist");
         assert_eq!(target.0, Win::Playlist);
-        assert!(target.1.contains(grid.cx(), grid.y + 8.0) && target.1.h < 120.0, "a track: {:?}", target.1);
+        assert!(target.1.h < 120.0 && target.1.w < grid.w, "a clip preview rather than the full track: {:?}", target.1);
+        let (spot_x, spot_y) = (target.1.x as u32 + 2, target.1.cy() as u32);
+        let before = c.pixmap.pixel(spot_x, spot_y);
         let mut seen = 0;
-        let frames = settle(&mut app, &mut c, &mut whole, "the glow fading in", |c| seen += usize::from(c.pixmap.pixel(spot_x, spot_y) != before));
+        let frames = settle(&mut app, &mut c, &mut whole, "the preview fading in", |c| seen += usize::from(c.pixmap.pixel(spot_x, spot_y) != before));
         assert!(frames >= 7, "it fades in: {frames} frames");
-        assert!(seen > 3, "the wash shows: {seen}");
+        assert!(seen > 3, "the preview shows: {seen}");
         let on = c.pixmap.pixel(spot_x, spot_y);
-        assert_ne!(on, before, "the track glows");
+        assert_ne!(on, before, "the preview glows");
         // Off the playlist, nothing takes it: it fades out.
         app.mouse_move(src.cx() + 30.0, src.cy() + 10.0);
         assert!(app.state.drop_on.is_none());
-        let frames = settle(&mut app, &mut c, &mut whole, "the glow fading out", |_| {});
+        let frames = settle(&mut app, &mut c, &mut whole, "the preview fading out", |_| {});
         assert!(frames >= 12, "it fades out: {frames} frames");
         assert_eq!(c.pixmap.pixel(spot_x, spot_y), before, "and leaves nothing");
         // Released over the playlist, it goes too.
-        app.mouse_move(grid.cx() + 200.0, grid.y + 8.0);
+        app.mouse_move(drop_x, grid.y + 8.0);
         settle(&mut app, &mut c, &mut whole, "the glow again", |_| {});
         app.mouse_up();
         assert!(app.state.drop_on.is_none(), "dropped");
