@@ -20,7 +20,7 @@ pub const COMPACT: Check = Check { key: "mixer_compact_plugins", label: "Compact
 pub const LINES: Check = Check { key: "mixer_track_lines", label: "Lines between tracks", default: false };
 /// Colorful mixer ▸: how much of a coloured track's strip its colour fills; Off colours only the strip's top.
 pub const COLORFUL: Combo =
-    Combo { key: "mixer_colorful", label: "Colorful mixer", choices: &["Off", "Low", "Medium", "High"], default: 0 };
+    Combo { key: "mixer_colorful", label: "Colorful mixer", choices: &["Off", "Low", "Medium", "High"], default: 2 };
 
 /// A View ▸ entry (`MCmd::ViewOpt`).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -177,12 +177,12 @@ mod tests {
             let c = v.children.into_iter().find(|i| i.label == "Colorful mixer").unwrap();
             c.children.iter().map(|i| (i.label.to_string(), i.mark.clone())).collect::<Vec<_>>()
         };
-        assert_eq!(colors(&a)[0], ("Off".into(), Mark::Radio(true)));
-        super::super::run(&mut a, MCmd::ViewOpt(Opt::Colorful(2)));
         assert_eq!(colors(&a)[2], ("Medium".into(), Mark::Radio(true)));
-        assert_eq!(colorful(), 2);
+        super::super::run(&mut a, MCmd::ViewOpt(Opt::Colorful(1)));
+        assert_eq!(colors(&a)[1], ("Low".into(), Mark::Radio(true)));
+        assert_eq!(colorful(), 1);
         assert_eq!(a.state.session.history.at(), steps, "no undo step");
-        for o in [Opt::NamesTop, Opt::Cables, Opt::Compact, Opt::Lines, Opt::Colorful(0)] {
+        for o in [Opt::NamesTop, Opt::Cables, Opt::Compact, Opt::Lines, Opt::Colorful(2)] {
             run(o);
         }
     }
@@ -233,6 +233,7 @@ mod tests {
         let mut a = app();
         a.state.selected_mixer = 1;
         track_mut(&mut a.state.session, 4).unwrap().color = Some(Rgb::new(220, 30, 30));
+        run(Opt::Colorful(0));
         frame(&mut a, &mut c);
         let body = |a: &App| {
             let s = strip(a, 4);
@@ -253,7 +254,7 @@ mod tests {
             assert!(now > last, "level {level}: more colour ({now} after {last})");
             last = now;
         }
-        run(Opt::Colorful(0));
+        run(Opt::Colorful(2));
 
         // The name: where its first lit pixels are in the name column.
         let column = |a: &App| {

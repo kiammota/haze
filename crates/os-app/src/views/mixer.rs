@@ -214,6 +214,22 @@ pub fn fader_db_text(v: f64) -> String {
     if gain <= 0.0 { "-inf dB".into() } else { format!("{:+.1} dB", 20.0 * gain.log10()) }
 }
 
+fn fader_db_compact(v: f64) -> String {
+    let gain = os_engine::laws::fader_gain(v);
+    if gain <= 0.0 {
+        "-inf".into()
+    } else {
+        let db = 20.0 * gain.log10();
+        if db.abs() < 0.05 { "0.0".into() } else { format!("{db:+.1}") }
+    }
+}
+
+/// Inverse of `os_dsp::mixer::eq_frequency`: maps Hz (10..16000) to normalized 0..1 graph x.
+fn eq_freq_pos(hz: f32) -> f32 {
+    let t = ((hz - 10.0) / 159.9).max(0.0) + 1.0;
+    (t.ln() / 101f32.ln()).clamp(0.0, 1.0)
+}
+
 
 pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let panel_w = 221.0;
@@ -236,10 +252,12 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     ui.hit(strips, Action::MixerArea, "Mixer");
     let bottom = r.bottom();
 
-    // Header row: "C" (scale) and "M" (master) on a lighter band.
+    // Header row: "C" (scale) and "M" (master) with a distinct neutral top accent for the master strip.
     ui.c.fill_rect(Rect::new(r.x + 1.0, ly.y(HEAD_Y0), 92.0, HEAD_Y1 - HEAD_Y0 + 1.0), ui.t.s(0x2b2e30));
+    ui.c.fill_rect(Rect::new(r.x + 44.0, ly.y(HEAD_Y0), STRIP_W, HEAD_Y1 - HEAD_Y0 + 1.0), ui.t.s(0x323639));
+    ui.c.fill_rect(Rect::new(r.x + 44.0, ly.y(HEAD_Y0), STRIP_W, 2.0), ui.t.s(0x8d9aa3));
     ui.c.text_center(Font::new(17), Rect::new(r.x + 12.0, ly.y(HEAD_Y0), 20.0, 21.0), ui.t.s(0x6d7275), "C");
-    ui.c.text_center(Font::new(17), Rect::new(r.x + 50.0, ly.y(HEAD_Y0), 22.0, 21.0), ui.t.s(0x6d7275), "M");
+    ui.c.text_center(Font::new(17), Rect::new(r.x + 50.0, ly.y(HEAD_Y0), 22.0, 21.0), ui.t.tx(0xc6cfd4), "M");
 
     // "C" column: the level scale with the current track's meter (spec: ui/mixer.md §9).
     let col = Rect::new(r.x + 9.0, ly.y(METER_Y0), 28.0, bottom - 156.0 - ly.y(METER_Y0));
@@ -298,8 +316,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     ui.live(Live::Meter, col);
     if let Some(m) = s.mixer.meters.get(usize::from(s.selected_mixer)) {
         let ys = |db: f32| cy(meters::law_y(db, floor, alt)).min(col.bottom() - 1.0);
+        let y0 = ys(0.0);
+        ui.c.fill_rect(Rect::new(col.x + 1.0, y0, col.w - 2.0, 1.0), ui.t.s(0x4f565b));
         for i in 0..2 {
-            meter_bar(ui, col.x + 1.0 + 13.0 * i as f32, 13.0, col.bottom() - 1.0, m.db[i], m.hold[i], cfg, &ys);
+            meter_bar(ui, col.x + 1.0 + 13.0 * i as f32, 13.0, col.bottom() - 1.0, m.db[i], m.hold[i], cfg, 2.0, &ys);
         }
     }
 
@@ -493,7 +513,7 @@ fn wave(ui: &mut Ui, s: &State, n: u16, r: Rect) {
     }
 }
 
-fn meter_bar(ui: &mut Ui, x: f32, w: f32, bottom: f32, db: f32, hold: f32, cfg: &meters::Settings, ys: &dyn Fn(f32) -> f32) {
+fn meter_bar(ui: &mut Ui, x: f32, w: f32, bottom: f32, db: f32, hold: f32, cfg: &meters::Settings, hold_h: f32, ys: &dyn Fn(f32) -> f32) {
     use meters::k;
     let t = ui.t;
     let full_top = ys(12.0);
@@ -530,13 +550,18 @@ fn meter_bar(ui: &mut Ui, x: f32, w: f32, bottom: f32, db: f32, hold: f32, cfg: 
         }
     }
     if cfg.v[k::HOLD_ON] >= 0.5 && hold > meters::SILENT {
-        let y = ys(hold).min(bottom - 1.0);
-        let c = ui.t.h(0xe16e2f);
-        ui.c.fill_rect(Rect::new(x, y, w, 1.0), c);
+        let y = ys(hold).min(bottom - hold_h);
+        let c = if hold >= 0.0 { t.meter_clip } else { ui.t.h(0xe16e2f) };
+        ui.c.fill_rect(Rect::new(x, y, w, hold_h), c);
         if w >= 4.0 {
-            ui.c.fill_rect(Rect::new(x, y, 1.0, 1.0), shade(c, edge));
-            ui.c.fill_rect(Rect::new(x + w - 1.0, y, 1.0, 1.0), shade(c, edge));
+            ui.c.fill_rect(Rect::new(x, y, 1.0, hold_h), shade(c, edge));
+            ui.c.fill_rect(Rect::new(x + w - 1.0, y, 1.0, hold_h), shade(c, edge));
         }
+    }
+    // Persistent clipping indicator driven by real engine peak hold (>= 0 dBFS).
+    if hold >= 0.0 {
+        let cy = full_top.max(bottom - 1000.0);
+        ui.c.fill_rect(Rect::new(x, cy, w, 3.0), t.meter_clip);
     }
 }
 
@@ -590,6 +615,9 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f32, f: &Fra
     if n != 0 {
         let hr = Rect::new(left, ly.y(HEAD_Y0), w, ly.y(HEAD_Y1) - ly.y(HEAD_Y0) + 1.0);
         ui.c.fill_rect(hr, tint.map_or(ui.t.s(0x2b2e30), |c| ui.t.s(0x2b2e30).mix(c, mx::view_opts::HEADER_TINT)));
+        if let Some(c) = tint {
+            ui.c.fill_rect(Rect::new(hr.x, hr.y, hr.w, 2.0), c);
+        }
         if selected && lemon {
             lk::lit_in(ui.c, ui.t, Rect::new(hr.x + 3.0, hr.y + 2.0, hr.w - 6.0, hr.h - 4.0), lk::r_btn(t), false);
         } else if selected {
@@ -613,9 +641,15 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f32, f: &Fra
         ui.c.text_center(Font::new(17), number, c, &n.to_string());
     }
 
-    // Dark head panel (name, LED, pan) with a rounded bottom.
-    ui.c.fill_rrect(Rect::new(left + 1.0, ly.y(PANEL_Y0), w - 2.0, ly.y(PANEL_Y1) - ly.y(PANEL_Y0)), 9.0, ui.t.s(0x1d1f21));
-    ui.c.fill_rect(Rect::new(left + 1.0, ly.y(PANEL_Y0), w - 2.0, 12.0), ui.t.s(0x1d1f21));
+    if selected {
+        ui.c.fill_rect(Rect::new(left, ly.y(HEAD_Y1) + 1.0, 1.0, bottom - ly.y(HEAD_Y1) - 1.0), t.accent.with_alpha(95));
+        ui.c.fill_rect(Rect::new(left + w - 1.0, ly.y(HEAD_Y1) + 1.0, 1.0, bottom - ly.y(HEAD_Y1) - 1.0), t.accent.with_alpha(95));
+    }
+
+    // Dark head panel (name, LED, pan, dB readout) softly tinted with the channel colour.
+    let head_panel_bg = tint.map_or(ui.t.s(0x1d1f21), |c| ui.t.s(0x1d1f21).mix(c, mx::view_opts::body_tint() * 0.55));
+    ui.c.fill_rrect(Rect::new(left + 1.0, ly.y(PANEL_Y0), w - 2.0, ly.y(PANEL_Y1) - ly.y(PANEL_Y0) + 16.0), 9.0, head_panel_bg);
+    ui.c.fill_rect(Rect::new(left + 1.0, ly.y(PANEL_Y0), w - 2.0, 12.0), head_panel_bg);
 
     // Meter slot with its tick marks; the selected strip gets a green frame. An "alt" layout shortens it by the
     // name's row under it.
@@ -642,8 +676,13 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f32, f: &Fra
         let floor = cfg.v[meters::k::FLOOR_DB];
         let alt = crate::prefs::check(&crate::prefs::ALTERNATE_METER_SCALE);
         let ys = |db: f32| bot - meters::frac(db, floor, alt) * (bot - top);
+        let y0 = ys(0.0);
+        if y0 > top && y0 < bot {
+            ui.c.fill_rect(Rect::new(meter.x + 2.0, y0, 12.0, 1.0), ui.t.s(0x4f565b));
+        }
+        let hold_h = if n == 0 { 2.0 } else { 1.0 };
         for i in 0..2 {
-            meter_bar(ui, meter.x + 2.0 + 6.0 * i as f32, 6.0, bot, m.db[i], m.hold[i], cfg, &ys);
+            meter_bar(ui, meter.x + 2.0 + 6.0 * i as f32, 6.0, bot, m.db[i], m.hold[i], cfg, hold_h, &ys);
         }
     }
     if selected {
@@ -701,8 +740,20 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f32, f: &Fra
         led(ui, kx, ly.y(LED_Y), enabled);
     }
     let pan = KnobId::MixPan(n);
-    ui.hit(Rect::new(kx - 14.0, ly.y(PAN_Y) - 14.0, 28.0, 28.0), Action::Knob(pan), s.knob_text(pan));
-    mixer_knob(ui, kx, ly.y(PAN_Y), 10.5, 15.0, s.knob_at(pan, kx, ly.y(PAN_Y), 16.0), Some(true));
+    let pan_y = ly.y(PAN_Y);
+    ui.c.fill_rect(Rect::new(kx - 0.5, pan_y - 13.5, 1.0, 2.0), ui.t.s(0x7c848a));
+    ui.c.text_center(Font::new(9), Rect::new(kx - 19.0, pan_y + 4.0, 8.0, 9.0), ui.t.s(0x6d757a), "L");
+    ui.c.text_center(Font::new(9), Rect::new(kx + 11.0, pan_y + 4.0, 8.0, 9.0), ui.t.s(0x6d757a), "R");
+    ui.hit(Rect::new(kx - 14.0, pan_y - 14.0, 28.0, 28.0), Action::Knob(pan), s.knob_text(pan));
+    mixer_knob(ui, kx, pan_y, 10.5, 15.0, s.knob_at(pan, kx, pan_y, 16.0), Some(true));
+    // Compact real dB readout right below Pan (adjacent to the fader), matching FL's ergonomic hierarchy.
+    let v_read = track.and_then(|m| m.volume).unwrap_or(0.8);
+    let db_rect = Rect::new(left + 3.0, pan_y + 13.0, w - 6.0, 12.0);
+    if selected {
+        ui.c.fill_rrect(db_rect, 2.5, t.accent.with_alpha(45));
+    }
+    let db_col = if selected { ui.t.tx(0xeaf0f3) } else { ui.t.s(0xa3acb2) };
+    ui.c.text_center(Font::new(10), db_rect, db_col, &fader_db_compact(v_read));
 
     // Reverse polarity (⇕) and swap left / right (⇔) buttons, lit when on, then the separation knob (§4).
     // They keep their size and spacing below the fader's top at any mixer height (FL's short mixer stacks them the
@@ -737,7 +788,7 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f32, f: &Fra
     } else {
         ui.c.fill_rect(Rect::new(mx - 1.5, ly.y(TRACK_Y0), 3.0, track_y1 - ly.y(TRACK_Y0)), ui.t.s(0x141618));
     }
-    fader_marks(ui, mx, track_y1, ly);
+    fader_marks(ui, mx, track_y1, ly, n == 0);
     let v = track.and_then(|m| m.volume).unwrap_or(0.8) as f32;
     // max/min, not clamp: a very short window gives track_y1 < ly.y(TRACK_Y0) (clamp would panic).
     // The handle glides to a new value (spec: ui/animations.md §4.5); it reaches 12 px around its place.
@@ -751,7 +802,7 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f32, f: &Fra
             ui.c.fill_rect(Rect::new(mx - 1.0, hy, 2.0, track_y1 - hy), ui.t.a(0x8ec63a));
         }
     }
-    let hov = ui.hit(Rect::new(mx - 9.0, ly.y(TRACK_Y0) - 5.0, 18.0, track_y1 - ly.y(TRACK_Y0) + 10.0), Action::Fader(n), mx::level_text("Volume", f64::from(v)));
+    let hov = ui.hit(Rect::new(mx - 11.0, ly.y(TRACK_Y0) - 5.0, 22.0, track_y1 - ly.y(TRACK_Y0) + 10.0), Action::Fader(n), mx::level_text("Volume", f64::from(v)));
     fader_handle(ui, mx, hy, selected, hov);
 
     // Input pin: not available yet, greyed out. The latency clock under it sets the track latency (right click); the
@@ -841,26 +892,32 @@ fn mixer_knob(ui: &mut Ui, cx: f32, cy: f32, r: f32, halo: f32, value: f32, arc:
     super::hover_look(ui, area, |c, t, st| os_ui::kit::knob(c, t, cx, cy, r, value, arc.unwrap_or(false), look, st));
 }
 
-/// Gain marks beside a fader track (spec: ui/mixer.md §5, measured from FL): 6 px ticks on both sides at 0, −6, −12 and
-/// −18 dB (2 px clear of the track), and faint 4 px rails between consecutive ticks (1 px clear of each tick). They
-/// belong to the track: the handle covers them as it moves.
-fn fader_marks(ui: &mut Ui, mx: f32, track_y1: f32, ly: &Ly) {
-    let ys: Vec<f32> = [0.0, -6.0, -12.0, -18.0]
+/// Gain marks beside a fader track (+6, 0, -6, -12, -24, -48 dB) with a stronger 0 dB line.
+fn fader_marks(ui: &mut Ui, mx: f32, track_y1: f32, ly: &Ly, show_labels: bool) {
+    let y_top = ly.y(TRACK_Y0);
+    let marks: Vec<(f32, f32)> = [6.0, 0.0, -6.0, -12.0, -24.0, -48.0]
         .iter()
-        .map(|&db| ly.y(HANDLE_0DB + (0.8 - fader_value(db)) * 440.0).floor())
-        .filter(|&y| y < track_y1 - 1.0)
+        .map(|&db| (db, ly.y(HANDLE_0DB + (0.8 - fader_value(db)) * 440.0).floor()))
+        .filter(|&(_, y)| y >= y_top + 1.0 && y < track_y1 - 1.0)
         .collect();
-    let (tick, rail) = (ui.t.s(0x181a1c), ui.t.s(0x202324));
-    for w in ys.windows(2) {
-        let (a, b) = (w[0] + 2.0, w[1] - 1.0);
+    let (tick, tick_0, rail) = (ui.t.s(0x3a4044), ui.t.s(0x9aa4aa), ui.t.s(0x202324));
+    for w in marks.windows(2) {
+        let (a, b) = (w[0].1 + 2.0, w[1].1 - 1.0);
         if b > a {
             ui.c.fill_rect(Rect::new(mx - 7.5, a, 4.0, b - a), rail);
             ui.c.fill_rect(Rect::new(mx + 3.5, a, 4.0, b - a), rail);
         }
     }
-    for y in ys {
-        ui.c.fill_rect(Rect::new(mx - 9.5, y, 6.0, 1.0), tick);
-        ui.c.fill_rect(Rect::new(mx + 3.5, y, 6.0, 1.0), tick);
+    for (db, y) in marks {
+        let is_zero = db == 0.0;
+        let len = if is_zero { 8.0 } else { 6.0 };
+        let col = if is_zero { tick_0 } else { tick };
+        ui.c.fill_rect(Rect::new(mx - 3.5 - len, y, len, 1.0), col);
+        ui.c.fill_rect(Rect::new(mx + 3.5, y, len, 1.0), col);
+        if show_labels && matches!(db as i32, 0 | -6 | -12 | -24) {
+            let lbl = if is_zero { "0" } else { match db as i32 { -6 => "-6", -12 => "-12", _ => "-24" } };
+            ui.c.text_right(Font::new(9), mx - 12.5, y - 4.5, if is_zero { ui.t.s(0xbec6ca) } else { ui.t.s(0x6e767b) }, lbl);
+        }
     }
 }
 
@@ -969,13 +1026,18 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
             ui.c.fill_rect(row, ui.t.s(0x1f2224));
             ui.c.fill_rect(row.inset(1.0), face);
         }
-        // A coloured slot (Haze's design): a 3 px bar of its colour at the row's left edge.
+        let slot_active = track.is_none_or(|m| m.slot_on[i]);
+        // Active processing bar: custom slot colour if set, otherwise theme accent while enabled.
         if let Some(c) = mx::slot_color(&s.session, n, k) {
-            ui.c.fill_rect(Rect::new(row.x + 3.0, row.y + 4.0 * kp, 3.0, row.h - 8.0 * kp), super::rgb(c));
+            let col = if slot_active { super::rgb(c) } else { super::rgb(c).mix(ui.t.s(0x2a2d2f), 0.65) };
+            ui.c.fill_rect(Rect::new(row.x + 3.0, row.y + 4.0 * kp, 3.0, row.h - 8.0 * kp), col);
+        } else if plugin.is_some() && slot_active {
+            ui.c.fill_rect(Rect::new(row.x + 3.0, row.y + 4.0 * kp, 2.5, row.h - 8.0 * kp), t.accent);
         }
         turned_chevron(ui, row.x + 10.0, row.cy(), turn * PI / 2.0, ui.t.tx(0xc4ccd0).mix(ui.t.tx(0xffffff), arrow));
         let (f, name, ink) = match &plugin {
-            Some(p) => (Font::new(fs), p.to_string(), ui.t.tx(0xc9d0d4)),
+            Some(p) if slot_active => (Font::new(fs), p.to_string(), ui.t.tx(0xdde3e7)),
+            Some(p) => (Font::new(fs), p.to_string(), ui.t.s(0x6b7276)),
             None => (Font::new(fs).italic(), format!("Slot {}", i + 1), ui.t.s(0x50575b)),
         };
         // Lemon centres the name's capitals on the row, level with the chevron, knob and LED: the baseline sits half a
@@ -1012,12 +1074,28 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         ui.c.fill_rect(eq, ui.t.s(0x1f2224));
         ui.c.fill_rect(eq.inset(1.0), ui.t.s(0x272a2c));
     }
-    for k in 1..5 {
-        ui.c.fill_rect(Rect::new(eq.x + 14.0 + 31.0 * k as f32, eq.y + 1.0, 1.0, eq.h - 2.0), ui.t.s(0x2b2e30));
+    let half = eq.h / 2.0 - 4.0;
+    // Horizontal dB reference lines (+18, +9, 0, -9, -18 dB).
+    for db in [18.0f32, 9.0, 0.0, -9.0, -18.0] {
+        let y = (eq.cy() - (db / 18.0) * half).round();
+        let col = if db == 0.0 { ui.t.s(0x454b50) } else { ui.t.s(0x2f3336) };
+        ui.c.fill_rect(Rect::new(eq.x + 1.0, y, eq.w - 2.0, 1.0), col);
+    }
+    // Logarithmic frequency grid aligned with `os_dsp::mixer::eq_frequency`.
+    for (hz, lbl) in [(20.0f32, "20"), (200.0, "200"), (1000.0, "1k"), (5000.0, "5k"), (10000.0, "10k")] {
+        let x = (eq.x + 1.0 + eq_freq_pos(hz) * (eq.w - 2.0)).round();
+        ui.c.fill_rect(Rect::new(x, eq.y + 1.0, 1.0, eq.h - 2.0), ui.t.s(0x2f3336));
+        if eq.h >= 70.0 {
+            ui.c.text(Font::new(9), (x - 6.0).max(eq.x + 2.0), eq.bottom() - 12.0, ui.t.s(0x6c7479), lbl);
+        }
+    }
+    if eq.h >= 70.0 {
+        ui.c.text(Font::new(9), eq.x + 3.0, eq.y + 2.0, ui.t.s(0x6c7479), "+18");
+        ui.c.text(Font::new(9), eq.x + 3.0, eq.cy() - 10.0, ui.t.s(0x889298), "0");
+        ui.c.text(Font::new(9), eq.x + 3.0, eq.bottom() - 22.0, ui.t.s(0x6c7479), "-18");
     }
     // The response curve: the three bands' summed gain over the graph's width, which spans the frequency knob's
     // 10 Hz .. 16 kHz law; ±18 dB fills the graph's half-height.
-    let half = eq.h / 2.0 - 4.0;
     let steps = (eq.w - 2.0) as usize;
     let pts: Vec<(f32, f32)> = (0..=steps)
         .map(|i| {
@@ -1028,10 +1106,15 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         })
         .collect();
     ui.c.push_clip(eq.inset(1.0));
-    ui.c.polyline(&pts, 2.0, ui.t.tx(0xc9cfd3));
+    ui.c.polyline(&pts, 3.0, t.accent.with_alpha(95));
+    ui.c.polyline(&pts, 1.6, ui.t.tx(0xe4eaee));
     ui.c.pop_clip();
     for k in 0..3 {
         let fx = r.x + 162.0 + 22.0 * k as f32;
+        if eq.h >= 60.0 {
+            let band_lbl = ["L", "M", "H"][k];
+            ui.c.text_center(Font::new(9), Rect::new(fx - 8.0, eq.y - 10.0, 16.0, 10.0), ui.t.s(0x889298), band_lbl);
+        }
         ui.c.fill_rect(Rect::new(fx - 2.0, eq.y + 1.0, 4.0, eq.h - 2.0), ui.t.s(0x17191b));
         ui.c.fill_rect(Rect::new(fx - 9.0, eq.y + 36.0 * kp, 18.0, 1.0), ui.t.s(0x3a3e41));
         ui.c.fill_rect(Rect::new(fx - 9.0, eq.y + 136.0 * kp, 18.0, 1.0), ui.t.s(0x3a3e41));
