@@ -28,6 +28,8 @@ pub(crate) struct DetWin {
     pub win: Win,
     pub window: Rc<Window>,
     surface: softbuffer::Surface<Rc<Window>, Rc<Window>>,
+    #[cfg(feature = "gpu")]
+    gpu: Option<crate::gfx::gpu::GpuRenderer>,
     canvas: Option<Canvas>,
     cursor: ::app::app::Cursor,
     /// It was the app's top window (`State::z`) at the last sync: raised since (F9, VIEW), it comes to the front.
@@ -146,7 +148,26 @@ fn open(el: &ActiveEventLoop, main: &Window, app: &App, w: Win) -> Option<DetWin
     }
     let context = softbuffer::Context::new(window.clone()).ok()?;
     let surface = softbuffer::Surface::new(&context, window.clone()).ok()?;
-    Some(DetWin { win: w, window, surface, canvas: None, cursor: ::app::app::Cursor::Default, top: true, opacity: 1.0 })
+    #[cfg(feature = "gpu")]
+    let gpu = if std::env::var_os("HAZE_GPU").is_some_and(|v| v != "0") {
+        crate::gfx::gpu::GpuContext::init(&window).ok().map(|(ctx, raw_surface)| {
+            let size = window.inner_size();
+            crate::gfx::gpu::GpuRenderer::new(ctx, raw_surface, size.width.max(1), size.height.max(1))
+        })
+    } else {
+        None
+    };
+    Some(DetWin {
+        win: w,
+        window,
+        surface,
+        #[cfg(feature = "gpu")]
+        gpu,
+        canvas: None,
+        cursor: ::app::app::Cursor::Default,
+        top: true,
+        opacity: 1.0,
+    })
 }
 
 impl Shell {
@@ -406,7 +427,22 @@ impl Shell {
         if canvas.pixmap.width() != size.width || canvas.pixmap.height() != size.height || canvas.scale != k {
             canvas.resize(size.width, size.height, k);
         }
+        #[cfg(feature = "gpu")]
+        canvas.begin_gpu_draws();
         self.app.paint_detached(d.win, canvas);
+        #[cfg(feature = "gpu")]
+        let gpu_presented = if let Some(gpu) = d.gpu.as_mut() {
+            gpu.resize(size.width, size.height);
+            gpu.begin_frame();
+            gpu.submit_draw_list(&canvas.take_gpu_draws());
+            gpu.present(wgpu::Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }).is_ok()
+        } else {
+            false
+        };
+        #[cfg(feature = "gpu")]
+        if gpu_presented {
+            return;
+        }
         if d.surface.resize(w, h).is_ok() {
             if let Ok(mut buf) = d.surface.buffer_mut() {
                 canvas.copy_region_to_xrgb_at(
