@@ -905,12 +905,19 @@ impl Canvas {
     }
 
     pub fn fill_circle(&mut self, cx: f32, cy: f32, r: f32, c: Color) {
+        self.record_rect(Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r), r, c, None);
         if let Some(path) = PathBuilder::from_circle(cx, cy, r) {
             self.fill(&path, c);
         }
     }
 
     pub fn stroke_circle(&mut self, cx: f32, cy: f32, r: f32, width: f32, c: Color) {
+        self.record_rect(
+            Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r),
+            r,
+            Color::rgb(0).with_alpha(0),
+            Some(DrawBorder { color: c, width }),
+        );
         if let Some(path) = PathBuilder::from_circle(cx, cy, r) {
             self.stroke(&path, width, c);
         }
