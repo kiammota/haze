@@ -10,6 +10,7 @@
 
 mod detached_win;
 mod frames;
+mod gfx;
 mod plugin_rebuild;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -68,14 +69,8 @@ struct Shell {
     /// The window is restored under the cursor and moved once the cursor travels past the drag distance; a click
     /// alone leaves it maximized.
     unmax: Option<((i32, i32), i32)>,
-    /// A tick or mouse input left damage that is not painted yet: `about_to_wait` asks for the frame (see `FRAME`).
-    pending: bool,
-    /// When the last frame was painted (finished presenting), and when its paint started.
-    painted: Instant,
-    frame_start: Instant,
-    /// Shortest time from one frame's start to the next, from the refresh rate of `frame_monitor` (see `frame_interval`).
-    frame: Duration,
-    frame_monitor: Option<winit::monitor::MonitorHandle>,
+    /// Haze Graphics Backend: frame scheduling, monitor refresh sync, damage tracking, presentation & metrics.
+    gfx: gfx::GraphicsBackend,
     /// The startup splash, until startup is done and it has faded away (`splash`).
     splash: Option<splash::Splash>,
     /// The main window has shown its first frame.
@@ -375,7 +370,7 @@ impl Shell {
         if self.lock_on.is_some_and(|w| self.app.detached_dirty(w)) {
             window.request_redraw();
         }
-        self.pending = true;
+        self.gfx.scheduler.mark_pending(true);
     }
 
     /// A touch screen's finger or pen plays the left mouse button: the first one down moves the pointer there and
@@ -562,7 +557,7 @@ impl Shell {
         let Ok(origin) = window.inner_position() else { return };
         let (x, y) = self.to_app(&window, f64::from(cx.saturating_sub(origin.x)), f64::from(cy.saturating_sub(origin.y)));
         self.app.external_drop_move(x, y);
-        self.pending |= self.app.has_damage();
+        if self.app.has_damage() { self.gfx.scheduler.mark_pending(true); }
     }
 
     /// Follows the main window for `layout`: its frame while it is neither maximized, minimized nor full screen, and
@@ -633,7 +628,7 @@ impl Shell {
             focused: window.has_focus(),
         };
         if self.app.update_viewport(change, metrics) {
-            self.pending = true;
+            self.gfx.scheduler.mark_pending(true);
             window.request_redraw();
         }
     }
@@ -668,7 +663,7 @@ impl Shell {
                     macos::answer_quit(false);
                 } else {
                     self.app.ask_discard("closing", ::app::dialog::Next::Quit);
-                    self.pending = true;
+                    self.gfx.scheduler.mark_pending(true);
                 }
             }
             if let Some(quit) = self.app.quit_answer.take() {
@@ -677,18 +672,18 @@ impl Shell {
             // A project double-clicked in the Finder opens as a dropped one would.
             for path in macos::take_opened() {
                 self.app.drop_file(path);
-                self.pending = true;
+                self.gfx.scheduler.mark_pending(true);
             }
             // The menu bar: what was chosen in it, then its entries as they read now.
             for (menu, i) in menu_bar::take_picks() {
                 // As a click on the window's own menu does (`App::mouse_down`): the whole canvas is painted again.
                 self.app.invalidate();
                 self.app.act(views::menus::pick(menu, i));
-                self.pending = true;
+                self.gfx.scheduler.mark_pending(true);
             }
             menu_bar::update(views::menus::bar_model(&self.app.state));
         }
-        self.pending |= self.app.tick();
+        if self.app.tick() { self.gfx.scheduler.mark_pending(false); }
         self.sync_detached(el);
         // The startup splash: the opened project's loading moves its gauge on; once the main window has shown and
         // nothing is loading, it finishes. It is dropped when it has faded away.
@@ -705,7 +700,7 @@ impl Shell {
         // Linux: a docked plugin window uncovered part of the main window, which needs presenting again.
         #[cfg(target_os = "linux")]
         {
-            self.pending |= crate::frames::exposed();
+            if crate::frames::exposed() { self.gfx.scheduler.mark_pending(false); }
         }
         if let Some(log) = &mut self.frames {
             let took = now.elapsed().as_secs_f64() * 1000.0;
@@ -718,18 +713,16 @@ impl Shell {
         }
         // winit stops dispatching after each frame and comes back here: asking for the next frame at once would keep
         // our WM_PAINT pending forever while playing, and the plugin windows would never paint (see `FRAME`).
-        if self.pending {
-            let next = if self.app.monitor_dirty() {
-                self.painted + IDLE
-            } else {
-                (self.frame_start + paced(self.frame, self.app.animating())).max(self.painted + IDLE)
-            };
-            if now >= next {
-                self.pending = false;
+        self.gfx.scheduler.animations.set_active(self.app.animating());
+        match self.gfx.scheduler.decide(now, smooth::frame_cap(), self.app.monitor_dirty()) {
+            gfx::FrameDecision::Idle => {}
+            gfx::FrameDecision::RenderNow => {
+                self.gfx.scheduler.clear_pending();
                 if let Some(w) = &self.window {
                     w.request_redraw();
                 }
-            } else {
+            }
+            gfx::FrameDecision::WaitUntil(next) => {
                 wake = Some(wake.map_or(next, |w| w.min(next)));
             }
         }
@@ -1029,7 +1022,7 @@ impl ApplicationHandler for Shell {
                 let (mx, my) = self.to_app(&window, position.x, position.y);
                 self.app.mouse_move(mx, my);
                 self.sync_cursor(&window);
-                self.pending |= self.app.has_damage();
+                if self.app.has_damage() { self.gfx.scheduler.mark_pending(true); }
             }
             WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => {
                 if state == ElementState::Pressed {
@@ -1086,7 +1079,7 @@ impl ApplicationHandler for Shell {
                     }
                     self.sync_cursor(&window);
                 }
-                self.pending = true;
+                self.gfx.scheduler.mark_pending(true);
             }
             WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Right, .. } => {
                 self.app.mouse_down_right();
@@ -1095,17 +1088,17 @@ impl ApplicationHandler for Shell {
                     let anchor = (f64::from(mx * scale) + f64::from(self.inset.0), f64::from(my * scale) + f64::from(self.inset.1));
                     self.lock_cursor(&window, anchor, (mx, my));
                 }
-                self.pending = true;
+                self.gfx.scheduler.mark_pending(true);
             }
             WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Middle, .. } => {
                 self.app.mouse_down_middle();
-                self.pending = true;
+                self.gfx.scheduler.mark_pending(true);
             }
             WindowEvent::MouseInput { state: ElementState::Released, button: b @ (MouseButton::Right | MouseButton::Middle), .. } => {
                 self.app.right_down &= b != MouseButton::Right;
                 self.unlock_cursor();
                 self.app.mouse_up_from(None);
-                self.pending = true;
+                self.gfx.scheduler.mark_pending(true);
             }
             WindowEvent::MouseWheel { delta, .. } => {
                 let (dx, dy) = match delta {
@@ -1119,7 +1112,7 @@ impl ApplicationHandler for Shell {
                     let at = (f64::from(x) * k + f64::from(self.inset.0), f64::from(y) * k + f64::from(self.inset.1));
                     let _ = window.set_cursor_position(winit::dpi::PhysicalPosition::new(at.0, at.1));
                 }
-                self.pending = true;
+                self.gfx.scheduler.mark_pending(true);
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 let pressed = event.state == ElementState::Pressed;
@@ -1285,17 +1278,11 @@ impl ApplicationHandler for Shell {
                     self.app.state.editor_host.set_scale(&mut self.app.state.session.plugins, scale);
                 }
                 // The window may have reached a monitor with another refresh rate.
-                let monitor = window.current_monitor();
-                if monitor != self.frame_monitor {
-                    self.frame = frame_interval(monitor.as_ref().and_then(|m| m.refresh_rate_millihertz()));
-                    self.frame_monitor = monitor;
-                }
+                self.gfx.sync_monitor(&window);
                 // Paint only what changed, then present only that region.
                 let damage = self.app.take_damage();
                 let t_paint = Instant::now();
-                if damage.is_some() {
-                    self.frame_start = t_paint;
-                }
+                self.gfx.scheduler.begin_frame(t_paint, damage.is_some());
                 if let Some(d) = &damage {
                     self.app.canvas_off = (self.inset.0 as i32, self.inset.1 as i32);
                     self.app.paint_region(canvas, d.as_deref());
@@ -1306,85 +1293,52 @@ impl ApplicationHandler for Shell {
                 let moved = self.app.take_moved();
                 let t_present = Instant::now();
                 if let Some(surface) = self.surface.as_mut() {
-                    if surface.resize(w, h).is_ok() {
-                        if let Ok(mut buf) = surface.buffer_mut() {
-                            // The buffer holds the last frame only when its age is 1. Wayland hands out two or
-                            // more buffers in turn (age 2 and up): such a buffer lacks what was painted since
-                            // it was last shown, so it gets the whole canvas.
-                            let age = buf.age();
-                            // A docked plugin window moved: what it uncovered needs the whole canvas.
-                            #[cfg(plugin_windows)]
-                            let exposed = crate::frames::take_exposed();
-                            #[cfg(not(plugin_windows))]
-                            let exposed = false;
-                            match &damage {
-                                Some(Some(rects)) if age == 1 && !exposed => {
-                                    let mut present = Vec::with_capacity(rects.len() + moved.len());
-                                    let mut show = |(x, y, w, h): (usize, usize, usize, usize)| {
-                                        if let (Some(width), Some(height)) = (NonZeroU32::new(w as u32), NonZeroU32::new(h as u32)) {
-                                            present.push(softbuffer::Rect { x: (x + off.0) as u32, y: (y + off.1) as u32, width, height });
-                                        }
-                                    };
-                                    // The buffer holds the canvas as it was before this paint: moving the same pixels
-                                    // keeps them equal, then the damage is copied over.
-                                    let mut areas = Vec::with_capacity(moved.len());
-                                    let (ox, oy) = (off.0 as i32, off.1 as i32);
-                                    let at = |(x0, y0, x1, y1): (i32, i32, i32, i32)| (x0 + ox, y0 + oy, x1 + ox, y1 + oy);
-                                    for m in &moved {
-                                        let (x0, y0, x1, y1) = ui::shift_area(m.area, canvas.scale, (cw, ch));
-                                        let keep: Vec<_> = m.keep.iter().map(|k| at(ui::keep_area(*k, canvas.scale, (cw, ch)))).collect();
-                                        ui::shift_pixels(&mut buf[..], stride, at((x0, y0, x1, y1)), m.dx, m.dy, &keep);
-                                        let a = (x0 as usize, y0 as usize, (x1 - x0).max(0) as usize, (y1 - y0).max(0) as usize);
-                                        areas.push(a);
-                                        show(a);
-                                    }
-                                    let inside_moved = |p: (usize, usize, usize, usize)| {
-                                        areas.iter().any(|a| a.0 <= p.0 && a.1 <= p.1 && p.0 + p.2 <= a.0 + a.2 && p.1 + p.3 <= a.1 + a.3)
-                                    };
-                                    for r in rects {
-                                        let px = canvas.device_rect(*r);
-                                        canvas.copy_region_to_xrgb_at(&mut buf, stride, px, off);
-                                        if !inside_moved(px) {
-                                            show(px);
-                                        }
-                                    }
-                                    let _ = if present.is_empty() { buf.present() } else { buf.present_with_damage(&present) };
-                                }
-                                // Nothing painted (the OS asked for a redraw): the buffer already
-                                // holds the last frame unless it was discarded.
-                                // Linux: an uncovered part of the main window shows nothing until presented again.
-                                None => {
-                                    if age != 1 || (cfg!(target_os = "linux") && exposed) {
-                                        canvas.copy_region_to_xrgb_at(&mut buf, stride, (0, 0, cw as usize, ch as usize), off);
-                                        draw_border(&mut buf, stride, size.height as usize, inset);
-                                    }
-                                    let _ = buf.present();
-                                }
-                                _ => {
-                                    canvas.copy_region_to_xrgb_at(&mut buf, stride, (0, 0, cw as usize, ch as usize), off);
-                                    draw_border(&mut buf, stride, size.height as usize, inset);
-                                    let _ = buf.present();
-                                }
-                            }
-                        }
-                    }
+                    #[cfg(plugin_windows)]
+                    let exposed = crate::frames::take_exposed();
+                    #[cfg(not(plugin_windows))]
+                    let exposed = false;
+                    self.gfx.presenter.present_softbuffer(
+                        surface,
+                        canvas,
+                        w,
+                        h,
+                        cw,
+                        ch,
+                        stride,
+                        off,
+                        inset,
+                        &damage,
+                        &moved,
+                        exposed,
+                        &mut self.gfx.resources,
+                        &mut self.gfx.damage,
+                        draw_border,
+                    );
                 }
-                self.painted = Instant::now();
+                let painted = Instant::now();
+                self.gfx.finish_frame(
+                    t_present.saturating_duration_since(t_paint),
+                    painted.saturating_duration_since(t_present),
+                    painted,
+                );
                 // The main window shows its first frame: the splash finishes once the project has loaded (`step`).
                 self.shown = true;
                 if let Some(log) = &mut self.frames {
+                    let snap = self.gfx.snapshot();
                     let what = match &damage {
                         None => "none".to_string(),
                         Some(None) => format!("full {}", u64::from(cw) * u64::from(ch)),
-                        Some(Some(rs)) => {
-                            let px: usize = rs.iter().map(|r| canvas.device_rect(*r)).map(|(_, _, w, h)| w * h).sum();
+                        Some(Some(_)) => {
                             let blit = if moved.is_empty() { String::new() } else { format!(" blit{}", moved.len()) };
-                            format!("rects{} {px}{blit}", rs.len())
+                            format!("rects{} {}{blit}", snap.damage_rects, snap.damage_pixels)
                         }
                     };
                     let ms = |a: Instant, b: Instant| b.duration_since(a).as_secs_f64() * 1000.0;
-                    let wait = log.input.take().map_or(-1.0, |i| ms(i, self.painted));
-                    log.line(format_args!("frame {what} paint {:.2} present {:.2} input {wait:.1}", ms(t_paint, t_present), ms(t_present, self.painted)));
+                    let wait = log.input.take().map_or(-1.0, |i| ms(i, painted));
+                    log.line(format_args!(
+                        "frame {what} paint {:.2} present {:.2} input {wait:.1} hz {:.1} fps {:.1} miss {}",
+                        snap.paint_ms, snap.present_ms, snap.refresh_hz, snap.fps, snap.missed_frames
+                    ));
                 }
                 if self.app.want_minimize {
                     self.app.want_minimize = false;
@@ -2112,11 +2066,8 @@ pub fn run() {
         edge: None,
         grab: None,
         unmax: None,
-        pending: false,
-        painted: Instant::now(),
-        frame_start: Instant::now(),
-        frame: FRAME,
-        frame_monitor: None,
+        gfx: gfx::GraphicsBackend::new(Instant::now()),
+
         splash,
         shown: false,
         frames: FrameLog::open(),
