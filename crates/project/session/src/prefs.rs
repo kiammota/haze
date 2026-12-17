@@ -80,8 +80,9 @@ pub struct Slider {
     pub step: u16,
 }
 
-/// General ▸ Rendering: enable the native wgpu rendering path. Defaults to on.
-pub const GPU_ACCELERATION: Check = Check { key: "gpu_acceleration", label: "GPU Acceleration", default: true };
+/// General ▸ Rendering: enable GPU work only for rendering operations that benefit from it.
+/// The normal interface remains on the CPU/tiny-skia path.
+pub const GPU_ACCELERATION: Check = Check { key: "gpu_acceleration", label: "GPU Acceleration", default: false };
 
 /// General ▽ Rendering: graphics backend. Auto uses the OS-appropriate compatible backend.
 pub const GRAPHICS_BACKEND: Combo =
@@ -972,7 +973,7 @@ main_gui_scaling = 200%
     fn reading_and_changing_settings() {
         let st = SettingsStore::memory();
         assert_eq!((st.check(&TEST_CHECK), st.choice(&MAIN_GUI_SCALING)), (true, "System"));
-        assert!(st.check(&GPU_ACCELERATION), "GPU acceleration is enabled by default");
+        assert!(!st.check(&GPU_ACCELERATION), "GPU acceleration is opt-in for heavy GPU-specific work");
         assert_eq!(st.choice(&GRAPHICS_BACKEND), "Auto");
         st.set_check(&GPU_ACCELERATION, false);
         assert!(!st.check(&GPU_ACCELERATION));

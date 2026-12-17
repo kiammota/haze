@@ -27,8 +27,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
 
 case "$channel" in
-  stable) base=LemonStudio icon="$root/crates/os-app/assets/lemonstudio.ico" ;;
-  nightly) base=LemonStudioNightly icon="$root/crates/os-app/assets/lemonstudio-nightly.ico" ;;
+  stable) base=LemonStudio icon="$root/crates/ui/app/assets/lemonstudio.ico" ;;
+  nightly) base=LemonStudioNightly icon="$root/crates/ui/app/assets/lemonstudio.ico" ;;
   *) echo "channel must be stable or nightly, not $channel" >&2; exit 2 ;;
 esac
 
@@ -50,6 +50,7 @@ fi
 # folder it doesn't find (a warning only, and an installer with no plugins in it).
 program="$(cd "$(dirname "$program")" && pwd)/$(basename "$program")"
 plugins=$(cd "$plugins" && pwd)
+desktop_icon="$root/crates/ui/app/assets/lemonstudio-desktop.ico"
 for kind in VST3 CLAP; do
   if [ -z "$(ls -A "$plugins/$kind" 2>/dev/null)" ]; then
     echo "no $kind plugins in $plugins/$kind" >&2
@@ -72,7 +73,7 @@ trap 'rm -rf "$work"' EXIT
 # The program goes in under its own name, LemonStudio(Nightly).exe; Package.wxs names it.
 wix build -arch x64 -ext WixToolset.Util.wixext \
   -d Channel="$channel" -d Version="$version" -d MsiVersion="$msiversion" \
-  -d ProgramFile="$(win "$program")" -d Plugins="$(win "$plugins")" -d Probe="$probe" -d Art="$(win "$art")" -d Icon="$(win "$icon")" \
+  -d ProgramFile="$(win "$program")" -d Plugins="$(win "$plugins")" -d Probe="$probe" -d Art="$(win "$art")" -d Icon="$(win "$icon")" -d DesktopIcon="$(win "$desktop_icon")" \
   -intermediatefolder "$(win "$work/msi")" \
   -o "$(win "$out/$base.msi")" \
   "$(win "$here/Package.wxs")" "$(win "$here/UI.wxs")"

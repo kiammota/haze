@@ -32,7 +32,8 @@ else
     name="Lemon Studio"
 fi
 root=$(cd "$(dirname "$0")/../.." && pwd)
-assets=$root/crates/os-app/assets
+assets=$root/crates/ui/app/assets
+desktop_icon=$assets/lemonstudio-desktop.png
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -40,8 +41,8 @@ appdir=$work/LemonStudio.AppDir
 mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/256x256/apps"
 
 install -m755 "$bin" "$appdir/usr/bin/lemonstudio"
-install -m644 "$assets/$id.png" "$appdir/usr/share/icons/hicolor/256x256/apps/$id.png"
-install -m644 "$assets/$id.png" "$appdir/$id.png"
+install -m644 "$desktop_icon" "$appdir/usr/share/icons/hicolor/256x256/apps/$id.png"
+install -m644 "$desktop_icon" "$appdir/$id.png"
 ln -s "$id.png" "$appdir/.DirIcon"
 sed -e "/^\[Desktop Entry\]/a X-AppImage-Version=$version" -e "s/^Name=.*/Name=$name/" -e "s/^Icon=.*/Icon=$id/" \
     -e "s/^StartupWMClass=.*/StartupWMClass=$id/" "$assets/lemonstudio.desktop" >"$appdir/$id.desktop"

@@ -778,7 +778,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                 combo("Off", 146.0, "Colorful waveforms"),
             ]),
             gf("Rendering", false, vec![
-                Check("GPU Acceleration", true),
+                Check("GPU Acceleration", false),
                 combo("Auto", 90.0, "Graphics Backend"),
             ]),
             gf("Language", false, vec![

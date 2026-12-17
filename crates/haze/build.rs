@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Embeds `os-app/assets/lemonstudio.ico` (a nightly's: `lemonstudio-nightly.ico`) as icon resource 1 and the version
+//! Embeds `ui/app/assets/lemonstudio.ico` (the stable executable icon) as icon resource 1 and the version
 //! (`LEMON_VERSION`, else the workspace's) as the version resource (Windows). Uses the Windows SDK's `rc.exe` (or `$RC`);
 //! without it the build goes on and the exe just has no icon. Also sets `cfg(plugin_windows)` where plugin windows exist,
 //! `cfg(lemon_nightly)` when `LEMON_CHANNEL` is `nightly` (the icon).
@@ -97,9 +97,9 @@ fn main() {
     if os && std::env::var_os("CARGO_FEATURE_PLUGIN_WINDOWS").is_some() {
         println!("cargo::rustc-cfg=plugin_windows");
     }
-    println!("cargo:rerun-if-changed=../os-app/assets/lemonstudio.rc");
-    println!("cargo:rerun-if-changed=../os-app/assets/lemonstudio.ico");
-    println!("cargo:rerun-if-changed=../os-app/assets/lemonstudio-nightly.ico");
+    println!("cargo:rerun-if-changed=../ui/app/assets/lemonstudio.rc");
+    println!("cargo:rerun-if-changed=../ui/app/assets/lemonstudio.ico");
+    println!("cargo:rerun-if-changed=../ui/app/assets/lemonstudio-nightly.ico");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows")
         || std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc")
     {
@@ -112,9 +112,9 @@ fn main() {
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     let out = out_dir.join("lemonstudio.res");
     let (ico, name) = if nightly {
-        ("../os-app/assets/lemonstudio-nightly.ico", "Haze Nightly")
+        ("../ui/app/assets/lemonstudio.ico", "Haze Nightly")
     } else {
-        ("../os-app/assets/lemonstudio.ico", "Haze")
+        ("../ui/app/assets/lemonstudio.ico", "Haze")
     };
     let ico = std::path::absolute(ico).expect("icon path");
     let script = out_dir.join("lemonstudio.rc");

@@ -46,7 +46,6 @@ struct Shell {
     app: App,
     window: Option<Rc<Window>>,
     surface: Option<softbuffer::Surface<Rc<Window>, Rc<Window>>>,
-    gpu: Option<gfx::gpu::GpuRenderer>,
     canvas: Option<Canvas>,
     mods: ModifiersState,
     last_click: Instant,
@@ -826,26 +825,6 @@ impl ApplicationHandler for Shell {
         }
         let context = softbuffer::Context::new(window.clone()).expect("graphics context");
         self.surface = Some(softbuffer::Surface::new(&context, window.clone()).expect("surface"));
-        if ::app::prefs::check(&::app::prefs::GPU_ACCELERATION) {
-            let backend = ::app::prefs::choice(&::app::prefs::GRAPHICS_BACKEND);
-            if let Some(selected) = match backend {
-                "Vulkan" => Some("Vulkan"),
-                "OpenGL" => Some("OpenGL"),
-                _ => None,
-            } {
-                unsafe { std::env::set_var("HAZE_GPU_BACKEND", selected) };
-            } else {
-                unsafe { std::env::remove_var("HAZE_GPU_BACKEND") };
-            }
-            match gfx::gpu::GpuContext::init(&window) {
-                Ok((ctx, surface)) => {
-                    let size = window.inner_size();
-                    self.gpu = Some(gfx::gpu::GpuRenderer::new(ctx, surface, size.width.max(1), size.height.max(1)));
-                    eprintln!("lemonstudio: native GPU renderer initialized");
-                }
-                Err(e) => eprintln!("lemonstudio: GPU unavailable, using CPU renderer: {e}"),
-            }
-        }
         // Hosted plugins: windows are owned by the main window; scanning loads the .clap files found.
         #[cfg(windows)]
         {
@@ -1356,7 +1335,6 @@ impl ApplicationHandler for Shell {
                 self.gfx.scheduler.begin_frame(t_paint, damage.is_some());
                 if let Some(d) = &damage {
                     self.app.canvas_off = (self.inset.0 as i32, self.inset.1 as i32);
-                    canvas.begin_gpu_draws();
                     self.app.paint_region(canvas, d.as_deref());
                     #[cfg(plugin_windows)]
                     self.app.sync_lift(canvas);
@@ -1364,45 +1342,28 @@ impl ApplicationHandler for Shell {
                 // A scrolled playlist moved its pixels instead of repainting them: the buffer moves them too.
                 let moved = self.app.take_moved();
                 let t_present = Instant::now();
-                let gpu_presented = if let Some(gpu) = self.gpu.as_mut() {
-                    gpu.resize(cw, ch);
-                    gpu.begin_frame();
-                    let draws = canvas.take_gpu_draws();
-                    gpu.submit_draw_list(&draws);
-                    match gpu.present(wgpu::Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }) {
-                        Ok(_) => true,
-                        Err(e) => {
-                            eprintln!("lemonstudio: GPU present failed, falling back to CPU: {e}");
-                            false
-                        }
-                    }
-                } else {
-                    false
-                };
-                if !gpu_presented {
-                    if let Some(surface) = self.surface.as_mut() {
-                        #[cfg(plugin_windows)]
-                        let exposed = crate::frames::take_exposed();
-                        #[cfg(not(plugin_windows))]
-                        let exposed = false;
-                        self.gfx.presenter.present_softbuffer(
-                            surface,
-                            canvas,
-                            w,
-                            h,
-                            cw,
-                            ch,
-                            stride,
-                            off,
-                            inset,
-                            &damage,
-                            &moved,
-                            exposed,
-                            &mut self.gfx.resources,
-                            &mut self.gfx.damage,
-                            draw_border,
-                        );
-                    }
+                if let Some(surface) = self.surface.as_mut() {
+                    #[cfg(plugin_windows)]
+                    let exposed = crate::frames::take_exposed();
+                    #[cfg(not(plugin_windows))]
+                    let exposed = false;
+                    self.gfx.presenter.present_softbuffer(
+                        surface,
+                        canvas,
+                        w,
+                        h,
+                        cw,
+                        ch,
+                        stride,
+                        off,
+                        inset,
+                        &damage,
+                        &moved,
+                        exposed,
+                        &mut self.gfx.resources,
+                        &mut self.gfx.damage,
+                        draw_border,
+                    );
                 }
                 let painted = Instant::now();
                 self.gfx.finish_frame(
@@ -2190,7 +2151,6 @@ pub fn run() {
         app,
         window: None,
         surface: None,
-        gpu: None,
         canvas: None,
         mods: ModifiersState::default(),
         last_click: Instant::now() - Duration::from_secs(10),

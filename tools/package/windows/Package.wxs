@@ -12,7 +12,7 @@
 
   Defines (build.sh): Channel (stable or nightly), Version (the program's), MsiVersion (Version as an MSI version),
   ProgramFile, Plugins (a folder holding VST3 and CLAP), Probe (one of the CLAP plugins' file names), Art
-  (art/<channel>), Icon.
+  (art/<channel>), Icon (taskbar/executable), DesktopIcon (desktop shortcut).
 
   The GUIDs and AppUserModelIDs below are the installs' identities (docs/installers.md): never change them.
 -->
@@ -53,6 +53,7 @@
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <Icon Id="Program.ico" SourceFile="$(Icon)" />
+    <Icon Id="DesktopIcon.ico" SourceFile="$(DesktopIcon)" />
     <Property Id="ARPPRODUCTICON" Value="Program.ico" />
     <Property Id="ARPNOMODIFY" Value="1" />
     <Property Id="ARPURLINFOABOUT" Value="https://getlemonstudio.app/" />
@@ -149,7 +150,7 @@
     <Feature Id="Desktop" Title="Desktop shortcut">
       <Level Value="0" Condition="DESKTOPSHORTCUT &lt;&gt; &quot;1&quot;" />
       <Component Id="DesktopShortcut" Directory="DesktopFolder" Guid="$(DesktopGuid)" NeverOverwrite="yes">
-        <Shortcut Id="DesktopShortcut" Name="$(Name)" Target="[#Program]" WorkingDirectory="INSTALLFOLDER">
+        <Shortcut Id="DesktopShortcut" Name="$(Name)" Target="[#Program]" WorkingDirectory="INSTALLFOLDER" Icon="DesktopIcon.ico" IconIndex="0">
           <ShortcutProperty Key="System.AppUserModel.ID" Value="$(AppId)" />
         </Shortcut>
         <RegistryValue Root="HKCU" Key="$(RecordKey)" Name="DesktopShortcut" Value="1" Type="integer" KeyPath="yes" />
