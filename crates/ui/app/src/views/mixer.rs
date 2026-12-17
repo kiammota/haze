@@ -250,13 +250,13 @@ pub fn fader_db_text(v: f64) -> String {
     if gain <= 0.0 { "-inf dB".into() } else { format!("{:+.1} dB", 20.0 * gain.log10()) }
 }
 
-fn fader_db_compact(v: f64) -> String {
+fn fader_db_compact(v: f64) -> Option<String> {
     let gain = engine::laws::fader_gain(v);
     if gain <= 0.0 {
-        "-inf".into()
+        Some("-inf".into())
     } else {
         let db = 20.0 * gain.log10();
-        if db.abs() < 0.05 { "0.0".into() } else { format!("{db:+.1}") }
+        if db.abs() < 0.05 { None } else { Some(format!("{db:+.1}")) }
     }
 }
 
@@ -782,14 +782,16 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f32, f: &Fra
     ui.c.text_center(Font::new(9), Rect::new(kx + 11.0, pan_y + 4.0, 8.0, 9.0), ui.t.s(0x6d757a), "R");
     ui.hit(Rect::new(kx - 14.0, pan_y - 14.0, 28.0, 28.0), Action::Knob(pan), s.knob_text(pan));
     mixer_knob(ui, kx, pan_y, 10.5, 15.0, s.knob_at(pan, kx, pan_y, 16.0), Some(true));
-    // Compact real dB readout right below Pan (adjacent to the fader), matching FL's ergonomic hierarchy.
+    // Compact real dB readout right below Pan (adjacent to the fader); hidden at 0.0 dB for a cleaner strip.
     let v_read = track.and_then(|m| m.volume).unwrap_or(0.8);
-    let db_rect = Rect::new(left + 3.0, pan_y + 13.0, w - 6.0, 12.0);
-    if selected {
-        ui.c.fill_rrect(db_rect, 2.5, t.accent.with_alpha(45));
+    if let Some(db_text) = fader_db_compact(v_read) {
+        let db_rect = Rect::new(left + 3.0, pan_y + 13.0, w - 6.0, 12.0);
+        if selected {
+            ui.c.fill_rrect(db_rect, 2.5, t.accent.with_alpha(45));
+        }
+        let db_col = if selected { ui.t.tx(0xeaf0f3) } else { ui.t.s(0xa3acb2) };
+        ui.c.text_center(Font::new(10), db_rect, db_col, &db_text);
     }
-    let db_col = if selected { ui.t.tx(0xeaf0f3) } else { ui.t.s(0xa3acb2) };
-    ui.c.text_center(Font::new(10), db_rect, db_col, &fader_db_compact(v_read));
 
     // Reverse polarity (⇕) and swap left / right (⇔) buttons, lit when on, then the separation knob (§4).
     // They keep their size and spacing below the fader's top at any mixer height (FL's short mixer stacks them the
