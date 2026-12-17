@@ -93,7 +93,18 @@ impl Settings {
     /// The state the original saves: [`STATE_LEN`] bytes.
     pub fn to_state(&self) -> Vec<u8> {
         let s = self;
-        let mut v = super::state_of(&[s.base, s.amount, s.tension, s.decay, s.lfo_base, s.lfo_amount, s.lfo_tension, s.speed, s.shape, s.phase]);
+        let mut v = super::state_of(&[
+            s.base,
+            s.amount,
+            s.tension,
+            s.decay,
+            s.lfo_base,
+            s.lfo_amount,
+            s.lfo_tension,
+            s.speed,
+            s.shape,
+            s.phase,
+        ]);
         v.extend([u8::from(s.mute), u8::from(s.ramp)]);
         v
     }
@@ -306,14 +317,21 @@ mod tests {
         assert_eq!(st.len(), STATE_LEN);
         assert_eq!(Settings::from_state(&st), Some(s));
         // The demo templates' state, byte for byte.
-        let demo = [0u32, 179, 0, 128, 0, 0, 0, 32950, 0, 0].iter().flat_map(|v| v.to_le_bytes()).chain([0, 0]).collect::<Vec<u8>>();
+        let demo = [0u32, 179, 0, 128, 0, 0, 0, 32950, 0, 0]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .chain([0, 0])
+            .collect::<Vec<u8>>();
         let d = Settings::from_state(&demo).unwrap();
         assert_eq!((d.amount, d.decay, d.speed), (179, 128, 32950));
         assert_eq!(d.to_state(), demo);
         // Too short: not a state; without the switch bytes: off; out of range: into range.
         assert!(Settings::from_state(&st[..39]).is_none());
         assert!(!Settings::from_state(&st[..40]).unwrap().ramp);
-        let wild = [i32::MIN, 9999, -9999, 500, -5, 300, 200, 0, 77, 1 << 20].iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>();
+        let wild = [i32::MIN, 9999, -9999, 500, -5, 300, 200, 0, 77, 1 << 20]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect::<Vec<u8>>();
         let w = Settings::from_state(&wild).unwrap();
         assert_eq!((w.base, w.amount, w.tension, w.decay, w.lfo_base), (0, 256, -128, 128, 0));
         assert_eq!((w.lfo_amount, w.lfo_tension, w.speed, w.shape, w.phase), (256, 128, 200, 4, 65536));
@@ -340,7 +358,18 @@ mod tests {
         for t in [-128, -64, -1, 1, 64, 128] {
             assert!(close(tension(0.0, t), 0.0, 1e-12) && close(tension(1.0, t), 1.0, 1e-12), "{t}");
         }
-        for (speed, ticks) in [(2760, 4.0), (5000, 9.0), (7880, 16.0), (10272, 24.0), (13000, 36.0), (15087, 48.0), (20643, 96.0), (23240, 130.0), (24109, 144.0), (32950, 384.0)] {
+        for (speed, ticks) in [
+            (2760, 4.0),
+            (5000, 9.0),
+            (7880, 16.0),
+            (10272, 24.0),
+            (13000, 36.0),
+            (15087, 48.0),
+            (20643, 96.0),
+            (23240, 130.0),
+            (24109, 144.0),
+            (32950, 384.0),
+        ] {
             assert_eq!(lfo_ticks(speed), ticks, "{speed}");
         }
         assert!(close(lfo_beats(65536), 128.0, 1e-9));
@@ -380,7 +409,15 @@ mod tests {
     #[test]
     fn lfo_shapes() {
         let run = |shape: i32, phase: i32, ramp: bool| {
-            let mut c = Core::new(Settings { amount: 0, lfo_amount: 256, speed: 13000, shape, phase, ramp, ..Settings::default() });
+            let mut c = Core::new(Settings {
+                amount: 0,
+                lfo_amount: 256,
+                speed: 13000,
+                shape,
+                phase,
+                ramp,
+                ..Settings::default()
+            });
             let mut v = vec![c.outputs()[2]];
             for _ in 0..72 {
                 c.advance(0.0, 1.0);
@@ -397,7 +434,11 @@ mod tests {
         let saw = run(3, 0, false);
         assert!(close(saw[1], 1.0 / 36.0, 1e-9) && saw[36] > 0.999 && close(saw[37], 1.0 / 36.0, 1e-6));
         let rnd = run(4, 0, false);
-        assert!(rnd[1..=36].iter().all(|&v| v == rnd[1]) && rnd[37] != rnd[36] && rnd[37..=72].iter().all(|&v| v == rnd[37]));
+        assert!(
+            rnd[1..=36].iter().all(|&v| v == rnd[1])
+                && rnd[37] != rnd[36]
+                && rnd[37..=72].iter().all(|&v| v == rnd[37])
+        );
         let quarter = run(0, 16384, false);
         assert!(close(quarter[0], 1.0, 1e-12) && close(quarter[18], 0.0, 1e-6));
         let ramped = run(2, 0, true);

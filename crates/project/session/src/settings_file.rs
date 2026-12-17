@@ -159,11 +159,19 @@ mod tests {
     /// ones, or adds a line; unknown lines and lines without `=` are written back as they were.
     #[test]
     fn lines_are_kept_and_the_last_wins() {
-        let mut s = Store::parse("theme=dark\nnot a setting\ntoolbar_flat_buttons=0\nfuture_key = x \ntoolbar_flat_buttons=1\n");
-        assert_eq!((s.get("toolbar_flat_buttons"), s.get("future_key"), s.get("missing")), (Some("1"), Some("x"), None));
+        let mut s = Store::parse(
+            "theme=dark\nnot a setting\ntoolbar_flat_buttons=0\nfuture_key = x \ntoolbar_flat_buttons=1\n",
+        );
+        assert_eq!(
+            (s.get("toolbar_flat_buttons"), s.get("future_key"), s.get("missing")),
+            (Some("1"), Some("x"), None)
+        );
         s.set("toolbar_flat_buttons", "0");
         s.set("clock_mode", "SMPTE 25 fps");
-        assert_eq!(s.text(), "theme=dark\nnot a setting\ntoolbar_flat_buttons=0\nfuture_key = x \nclock_mode=SMPTE 25 fps\n");
+        assert_eq!(
+            s.text(),
+            "theme=dark\nnot a setting\ntoolbar_flat_buttons=0\nfuture_key = x \nclock_mode=SMPTE 25 fps\n"
+        );
         assert_eq!(Store::parse(&s.text()), s);
     }
 

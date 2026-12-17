@@ -31,7 +31,9 @@ pub fn child_main(args: &[String]) -> ! {
     #[cfg(windows)]
     unsafe {
         use windows_sys::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
-        use windows_sys::Win32::System::Diagnostics::Debug::{SetErrorMode, SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX, SEM_NOOPENFILEERRORBOX};
+        use windows_sys::Win32::System::Diagnostics::Debug::{
+            SetErrorMode, SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX, SEM_NOOPENFILEERRORBOX,
+        };
         // No error boxes (a missing DLL, a crash): the app reads the outcome from the exit code.
         SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
         // The same thread model as the app's UI thread, where plugins are loaded for use.
@@ -69,7 +71,9 @@ fn end_now(code: u32) -> ! {
 
 /// The outcome of a scanner's line.
 fn parse(line: &str) -> Scanned {
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { return Scanned::failed(Status::Error, "the scanner's answer was unreadable") };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
+        return Scanned::failed(Status::Error, "the scanner's answer was unreadable");
+    };
     if v["ok"].as_bool() == Some(true) {
         let plugins = serde_json::from_value::<Vec<Record>>(v["plugins"].clone()).unwrap_or_default();
         return Scanned::ok(plugins);
@@ -82,7 +86,12 @@ fn parse(line: &str) -> Scanned {
 pub fn scan_in_child(path: &Path, format: Format) -> Scanned {
     let Ok(exe) = std::env::current_exe() else { return Scanned::failed(Status::Error, "no scanner program") };
     let mut cmd = std::process::Command::new(exe);
-    cmd.arg(ARG).arg(format.as_str()).arg(path).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
+    cmd.arg(ARG)
+        .arg(format.as_str())
+        .arg(path)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -130,7 +139,10 @@ pub fn scan_in_child(path: &Path, format: Format) -> Scanned {
         Some(l) => parse(&l),
         None => {
             let code = status.and_then(|s| s.code()).map_or(0, |c| c as u32);
-            Scanned::failed(Status::Crashed, format!("the scanner ended with {} while loading it", host::guard::describe(code)))
+            Scanned::failed(
+                Status::Crashed,
+                format!("the scanner ended with {} while loading it", host::guard::describe(code)),
+            )
         }
     }
 }
@@ -150,7 +162,11 @@ fn scan_file(path: &Path, format: Format) -> Scanned {
         return Scanned::failed(Status::Unsupported, why);
     }
     // Tests scan in this process (a test program is no scanner).
-    if format == Format::Native || cfg!(any(test, feature = "test-util")) { scan_here(path, format) } else { scan_in_child(path, format) }
+    if format == Format::Native || cfg!(any(test, feature = "test-util")) {
+        scan_here(path, format)
+    } else {
+        scan_in_child(path, format)
+    }
 }
 
 /// Why plugin file `path` cannot load in this program, when its file tells without loading it (`vst2::unsupported`).
@@ -168,7 +184,11 @@ fn unsupported(path: &Path, format: Format) -> Option<String> {
 pub fn forget_now_loadable(mut old: Cache) -> Cache {
     // Without VST 2 hosting in this build, no VST 2 file loads now that did not before.
     #[cfg(feature = "vst2")]
-    old.files.retain(|f| !(f.status == Status::Unsupported && f.format == Format::Vst2.as_str() && vst2::unsupported(Path::new(&f.path)).is_none()));
+    old.files.retain(|f| {
+        !(f.status == Status::Unsupported
+            && f.format == Format::Vst2.as_str()
+            && vst2::unsupported(Path::new(&f.path)).is_none())
+    });
     old
 }
 
@@ -230,7 +250,9 @@ mod tests {
 
     #[test]
     fn scanner_lines_parse() {
-        let ok = parse(r#"{"ok":true,"plugins":[{"id":"a","name":"A","vendor":"V","version":"1","features":["instrument"],"kind":"instrument"}]}"#);
+        let ok = parse(
+            r#"{"ok":true,"plugins":[{"id":"a","name":"A","vendor":"V","version":"1","features":["instrument"],"kind":"instrument"}]}"#,
+        );
         assert_eq!(ok.status, Status::Ok);
         assert_eq!(ok.plugins[0].name, "A");
         let bad = parse(r#"{"ok":false,"error":"no clap_entry","crashed":false}"#);
@@ -257,7 +279,14 @@ mod tests {
             error: String::new(),
             plugins: Vec::new(),
         };
-        let old = Cache { files: vec![rec("Was32.dll", Format::Vst2, Status::Unsupported), rec("Fine.clap", Format::Clap, Status::Ok), rec("Bad.dll", Format::Vst2, Status::Error)], ..Cache::default() };
+        let old = Cache {
+            files: vec![
+                rec("Was32.dll", Format::Vst2, Status::Unsupported),
+                rec("Fine.clap", Format::Clap, Status::Ok),
+                rec("Bad.dll", Format::Vst2, Status::Error),
+            ],
+            ..Cache::default()
+        };
         let kept: Vec<String> = forget_now_loadable(old).files.iter().map(|f| f.path.clone()).collect();
         assert_eq!(kept.len(), 2);
         assert!(!kept.iter().any(|p| p.ends_with("Was32.dll")));

@@ -32,21 +32,13 @@ pub fn tension_k(t: i32) -> f64 {
             break;
         }
     }
-    if t < 0 {
-        -k
-    } else {
-        k
-    }
+    if t < 0 { -k } else { k }
 }
 
 /// Progress of a move through its stage: `u` in 0..=1 maps to 0..=1; `k` > 0 starts fast, 0 is linear.
 pub fn shape(u: f64, k: f64) -> f64 {
     let u = u.clamp(0.0, 1.0);
-    if k.abs() < 1e-6 {
-        u
-    } else {
-        (1.0 - (-k * u).exp()) / (1.0 - (-k).exp())
-    }
+    if k.abs() < 1e-6 { u } else { (1.0 - (-k * u).exp()) / (1.0 - (-k).exp()) }
 }
 
 /// An enabled envelope in seconds.
@@ -144,7 +136,16 @@ mod tests {
     use super::*;
 
     fn rec() -> Envelope {
-        Envelope { enabled: true, delay: 100, attack: 100, hold: 100, decay: 100, sustain: 128, release: 100, ..Envelope::default() }
+        Envelope {
+            enabled: true,
+            delay: 100,
+            attack: 100,
+            hold: 100,
+            decay: 100,
+            sustain: 128,
+            release: 100,
+            ..Envelope::default()
+        }
     }
 
     #[test]

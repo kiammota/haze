@@ -139,9 +139,23 @@ pub fn step(m: &mut Meter, peak: [f32; 2], dt: f32, c: &Settings) -> bool {
 /// The level scale (label positions on the "C" column at the measured 1080p mixer, label centres; spec:
 /// ui/main-window.md mixer scale) as (dB, y). Top of the column y 130, bottom y 924.
 const LAW: [(f32, f32); 17] = [
-    (3.0, 181.0), (0.0, 241.0), (-3.0, 301.0), (-6.0, 360.0), (-9.0, 419.0), (-12.0, 479.0), (-15.0, 535.0), (-18.0, 588.0),
-    (-21.0, 639.0), (-24.0, 686.0), (-27.0, 728.0), (-30.0, 766.0), (-33.0, 799.0), (-36.0, 826.0), (-39.0, 848.0),
-    (-42.0, 866.0), (-45.0, 880.0),
+    (3.0, 181.0),
+    (0.0, 241.0),
+    (-3.0, 301.0),
+    (-6.0, 360.0),
+    (-9.0, 419.0),
+    (-12.0, 479.0),
+    (-15.0, 535.0),
+    (-18.0, 588.0),
+    (-21.0, 639.0),
+    (-24.0, 686.0),
+    (-27.0, 728.0),
+    (-30.0, 766.0),
+    (-33.0, 799.0),
+    (-36.0, 826.0),
+    (-39.0, 848.0),
+    (-42.0, 866.0),
+    (-45.0, 880.0),
 ];
 pub const LAW_TOP: f32 = 130.0;
 pub const LAW_BOTTOM: f32 = 924.0;
@@ -150,8 +164,17 @@ pub const LAW_BOTTOM: f32 = 924.0;
 /// "Miscellaneous: seven more checks, Default template and Startup project"): each alternate mark (dB) and the level
 /// the default scale draws at its height, measured on both scales' tick rows.
 pub const ALTERNATE: [(f32, f32); 11] = [
-    (0.0, 0.0), (-3.0, -6.6), (-6.0, -12.6), (-9.0, -17.9), (-12.0, -22.8), (-15.0, -27.1), (-18.0, -31.1), (-21.0, -34.9),
-    (-24.0, -38.4), (-27.0, -41.6), (-30.0, -45.0),
+    (0.0, 0.0),
+    (-3.0, -6.6),
+    (-6.0, -12.6),
+    (-9.0, -17.9),
+    (-12.0, -22.8),
+    (-15.0, -27.1),
+    (-18.0, -31.1),
+    (-21.0, -34.9),
+    (-24.0, -38.4),
+    (-27.0, -41.6),
+    (-30.0, -45.0),
 ];
 
 /// The level the default law draws level `db` as on the alternate scale (spec: ui/settings-choices.md
@@ -242,13 +265,22 @@ mod tests {
         let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
         for &(mark, default) in &ALTERNATE {
             assert!(near(alternate_db(mark, floor), default), "{mark} dB -> {default} dB");
-            assert!(near(frac(mark, floor, true), frac(default, floor, false)), "{mark} dB at the height of {default} dB");
+            assert!(
+                near(frac(mark, floor, true), frac(default, floor, false)),
+                "{mark} dB at the height of {default} dB"
+            );
         }
         assert!(near(alternate_db(-4.5, floor), -9.6), "between marks: linear");
-        assert!(near(alternate_db(2.0, floor), 2.0) && near(frac(2.0, floor, true), frac(2.0, floor, false)), "above 0 dB");
+        assert!(
+            near(alternate_db(2.0, floor), 2.0) && near(frac(2.0, floor, true), frac(2.0, floor, false)),
+            "above 0 dB"
+        );
         assert!(near(frac(0.0, floor, true), frac(0.0, floor, false)), "0 dB stays at the same height");
         assert!(near(alternate_db(floor, floor), floor), "the floor stays the floor");
-        assert!(near(alternate_db((floor - 30.0) / 2.0, floor), (floor - 45.0) / 2.0), "-30 .. floor onto -45 .. floor");
+        assert!(
+            near(alternate_db((floor - 30.0) / 2.0, floor), (floor - 45.0) / 2.0),
+            "-30 .. floor onto -45 .. floor"
+        );
         assert_eq!(frac(-100.0, floor, true), 0.0);
         // Below 0 dB a level sits lower than on the default scale, and the read-out gives the level back.
         assert!(frac(-12.0, floor, true) < frac(-12.0, floor, false));

@@ -74,16 +74,29 @@ impl Default for Sample {
 
 impl Sample {
     pub fn new(rate: u32, channels: usize, format: Format) -> Sample {
-        Sample { rate, ch: vec![Vec::new(); channels.clamp(1, 2)], format, cues: Vec::new(), looped: None, note: 60, tempo: 0.0, downbeat: 0 }
+        Sample {
+            rate,
+            ch: vec![Vec::new(); channels.clamp(1, 2)],
+            format,
+            cues: Vec::new(),
+            looped: None,
+            note: 60,
+            tempo: 0.0,
+            downbeat: 0,
+        }
     }
 
     pub fn from_channels(rate: u32, ch: Vec<Vec<f32>>, format: Format) -> Sample {
         let mut s = Sample::new(rate, ch.len(), format);
         let n = ch.iter().map(Vec::len).min().unwrap_or(0);
-        s.ch = ch.into_iter().take(2).map(|mut c| {
-            c.truncate(n);
-            c
-        }).collect();
+        s.ch = ch
+            .into_iter()
+            .take(2)
+            .map(|mut c| {
+                c.truncate(n);
+                c
+            })
+            .collect();
         if s.ch.is_empty() {
             s.ch.push(Vec::new());
         }
@@ -176,7 +189,11 @@ impl Sample {
                 None => c.pos = mv(c.pos),
                 Some(len) => {
                     let (a, b) = (c.pos, c.pos + len.max(1) - 1);
-                    let (na, nb) = if delta >= 0 && a < at && b >= at { (a, b + delta as usize) } else { (mv(a), mv(b + 1).saturating_sub(1).max(mv(a))) };
+                    let (na, nb) = if delta >= 0 && a < at && b >= at {
+                        (a, b + delta as usize)
+                    } else {
+                        (mv(a), mv(b + 1).saturating_sub(1).max(mv(a)))
+                    };
                     c.pos = na;
                     let l = nb + 1 - na;
                     c.len = Some(l.max(1));

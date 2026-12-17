@@ -159,7 +159,12 @@ const CONTROLS: [Control; 17] = [
     Control::Choice { id: "rms", x: ENV_LIST_X, top: MID2 - 16.0, names: &["PEAK", "RMS"] },
     knob("bands", BAND_X0, 0.0, TOP2, "COUNT"),
     knob("width", BAND_X0, 1.0, TOP2, "WIDTH"),
-    Control::Choice { id: "order", x: BAND_LIST_X, top: MID2 - 32.0, names: &["ORDER 1", "ORDER 2", "ORDER 3", "ORDER 4"] },
+    Control::Choice {
+        id: "order",
+        x: BAND_LIST_X,
+        top: MID2 - 32.0,
+        names: &["ORDER 1", "ORDER 2", "ORDER 3", "ORDER 4"],
+    },
 ];
 
 pub const SPEC: &Spec = &Spec {
@@ -321,7 +326,8 @@ impl Sound for Alone {
 }
 
 fn sound(rate: u32, v: &[i32]) -> Box<dyn Sound> {
-    let mut s = Alone { v: Vocoder::new(rate, Params::default()), lr: false, m: Default::default(), out: Default::default() };
+    let mut s =
+        Alone { v: Vocoder::new(rate, Params::default()), lr: false, m: Default::default(), out: Default::default() };
     s.set(v);
     Box::new(s)
 }

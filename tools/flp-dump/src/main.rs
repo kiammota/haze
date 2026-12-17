@@ -105,12 +105,7 @@ fn dump(out: &mut impl Write, file: &FlpFile, source: &[u8]) -> io::Result<bool>
         }
     }
     if !file.trailing.is_empty() {
-        writeln!(
-            out,
-            "trailing {} bytes  {}",
-            file.trailing.len(),
-            hex(&file.trailing)
-        )?;
+        writeln!(out, "trailing {} bytes  {}", file.trailing.len(), hex(&file.trailing))?;
     }
 
     writeln!(out, "--")?;
@@ -171,21 +166,27 @@ fn minimal_prefix_len(mut len: usize) -> usize {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect::<Vec<_>>()
-        .join(" ")
+    bytes.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ")
 }
 
 fn print_summary(out: &mut impl Write, p: &model::Project) -> io::Result<()> {
     use model::ClipSource;
     let opt = |s: &Option<String>| s.clone().unwrap_or_else(|| "-".into());
-    writeln!(out, "saved by {}  ppq {}  tempo {}", p.saved_by, p.ppq, p.tempo.map_or("-".into(), |t| format!("{t:.3}")))?;
+    writeln!(
+        out,
+        "saved by {}  ppq {}  tempo {}",
+        p.saved_by,
+        p.ppq,
+        p.tempo.map_or("-".into(), |t| format!("{t:.3}"))
+    )?;
     let i = &p.info;
     writeln!(out, "title {:?}  author {:?}  genre {:?}", opt(&i.title), opt(&i.author), opt(&i.genre))?;
-    writeln!(out, "
-channels ({}):", p.channels.len())?;
+    writeln!(
+        out,
+        "
+channels ({}):",
+        p.channels.len()
+    )?;
     for c in &p.channels {
         writeln!(
             out,
@@ -201,14 +202,23 @@ channels ({}):", p.channels.len())?;
             c.plugin.as_ref().map_or(String::new(), |pl| format!("  ({pl})")),
         )?;
     }
-    writeln!(out, "
-patterns ({}):", p.patterns.len())?;
+    writeln!(
+        out,
+        "
+patterns ({}):",
+        p.patterns.len()
+    )?;
     for pat in &p.patterns {
         writeln!(out, "  {:3} {:<24} {} notes", pat.number, opt(&pat.name), pat.notes.len())?;
     }
     let named: Vec<_> = p.mixer.iter().filter(|m| m.name.is_some() || m.slots.iter().any(Option::is_some)).collect();
-    writeln!(out, "
-mixer ({} tracks, {} named or with effects):", p.mixer.len(), named.len())?;
+    writeln!(
+        out,
+        "
+mixer ({} tracks, {} named or with effects):",
+        p.mixer.len(),
+        named.len()
+    )?;
     for m in named {
         let fx: Vec<_> = m.slots.iter().flatten().map(|s| s.name.clone()).collect();
         writeln!(

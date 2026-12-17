@@ -31,7 +31,14 @@ impl Limiter {
         let p = ints::<PARAMS>(state, 1)?;
         let key = if version >= 6 { field(state, SIDECHAIN_FIELD).unwrap_or(0).max(0) as usize } else { 0 };
         let flags = if version >= 7 { state.get(FLAGS_BYTE).copied().unwrap_or(0) } else { 0 };
-        Some(Limiter { d: Dynamics::new(f64::from(sample_rate), p, flags), key, l: Vec::new(), r: Vec::new(), kl: Vec::new(), kr: Vec::new() })
+        Some(Limiter {
+            d: Dynamics::new(f64::from(sample_rate), p, flags),
+            key,
+            l: Vec::new(),
+            r: Vec::new(),
+            kl: Vec::new(),
+            kr: Vec::new(),
+        })
     }
 
     fn run(&mut self, buf: &mut [f32], key: Option<&[f32]>) {
@@ -97,11 +104,12 @@ mod tests {
     }
 
     fn sine(n: usize, amp: f32) -> Vec<f32> {
-        (0..n).flat_map(|i| {
-            let x = amp * (i as f32 * 0.05).sin();
-            [x, x]
-        })
-        .collect()
+        (0..n)
+            .flat_map(|i| {
+                let x = amp * (i as f32 * 0.05).sin();
+                [x, x]
+            })
+            .collect()
     }
 
     #[test]

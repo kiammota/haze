@@ -57,7 +57,8 @@ pub const SW_TAKE_TURNS: i32 = 8;
 pub const PADS: usize = 32;
 /// The keys a new instance's pads play, bank A from the bottom left (pad 1) to the top right, then bank B.
 pub const NEW_KEYS: [i32; PADS] = [
-    37, 36, 42, 54, 40, 38, 46, 44, 48, 47, 45, 43, 49, 55, 51, 53, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75,
+    37, 36, 42, 54, 40, 38, 46, 44, 48, 47, 45, 43, 49, 55, 51, 53, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72,
+    73, 74, 75,
 ];
 /// A new pad's volume and its layer's.
 pub const NEW_PAD_VOLUME: i32 = 99;
@@ -307,11 +308,13 @@ impl State {
 
     /// The Pattern Manager's file the state names (kept, not used).
     pub fn pattern(&self) -> String {
-        self.nodes.iter().find_map(|n| match n {
-            Node::Leaf(PATTERN, b) => Some(text(b)),
-            _ => None,
-        })
-        .unwrap_or_default()
+        self.nodes
+            .iter()
+            .find_map(|n| match n {
+                Node::Leaf(PATTERN, b) => Some(text(b)),
+                _ => None,
+            })
+            .unwrap_or_default()
     }
 
     /// Sets field `at` of pad `i`'s settings.
@@ -336,7 +339,8 @@ impl State {
 
     /// Sets field `at` of layer `l` of pad `i`.
     pub fn set_layer(&mut self, i: usize, l: usize, at: usize, v: i32) {
-        if let Some(b) = self.pad_nodes_mut().nth(i).and_then(|k| layer_mut(k, l)).and_then(|k| leaf_mut(k, L_SETTINGS)) {
+        if let Some(b) = self.pad_nodes_mut().nth(i).and_then(|k| layer_mut(k, l)).and_then(|k| leaf_mut(k, L_SETTINGS))
+        {
             set_i32_at(b, at, v);
         }
     }
@@ -345,7 +349,10 @@ impl State {
     /// pad named after nothing takes the file's name.
     pub fn set_sample(&mut self, i: usize, path: &str) {
         let Some(kids) = self.pad_nodes_mut().nth(i) else { return };
-        let first = kids.iter().position(|n| n.id() == P_LAYER).unwrap_or_else(|| kids.iter().position(|n| n.id() == P_ENV_NO).unwrap_or(kids.len()));
+        let first = kids
+            .iter()
+            .position(|n| n.id() == P_LAYER)
+            .unwrap_or_else(|| kids.iter().position(|n| n.id() == P_ENV_NO).unwrap_or(kids.len()));
         kids.retain(|n| n.id() != P_LAYER);
         kids.insert(first.min(kids.len()), new_layer(path));
         let named = kids.iter().any(|n| matches!(n, Node::Leaf(P_NAME, b) if !b.is_empty()));

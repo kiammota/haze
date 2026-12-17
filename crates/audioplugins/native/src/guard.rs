@@ -56,11 +56,7 @@ pub fn describe(code: u32) -> String {
 pub fn describe_with(code: u32, message: &str) -> String {
     let text = message.split_whitespace().collect::<Vec<_>>().join(" ");
     let text = text.trim_end_matches('.');
-    if text.is_empty() || text.chars().count() > 100 {
-        describe(code)
-    } else {
-        format!("{}: {text}", describe(code))
-    }
+    if text.is_empty() || text.chars().count() > 100 { describe(code) } else { format!("{}: {text}", describe(code)) }
 }
 
 #[cfg(test)]
@@ -125,7 +121,20 @@ mod tests {
             len: i32,
             text: [u16; 9],
         }
-        static TEXT: Counted = Counted { len: 9, text: [b'B' as u16, b'a' as u16, b'd' as u16, b' ' as u16, b'i' as u16, b'n' as u16, b'd' as u16, b'e' as u16, b'x' as u16] };
+        static TEXT: Counted = Counted {
+            len: 9,
+            text: [
+                b'B' as u16,
+                b'a' as u16,
+                b'd' as u16,
+                b' ' as u16,
+                b'i' as u16,
+                b'n' as u16,
+                b'd' as u16,
+                b'e' as u16,
+                b'x' as u16,
+            ],
+        };
         static mut OBJ: [usize; 2] = [0, 0];
         unsafe extern "system" fn raise() -> IntPtr {
             unsafe {

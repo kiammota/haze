@@ -76,11 +76,7 @@ impl TrackRing {
 
     /// Passes begun so far.
     fn begun(&self) -> usize {
-        if self.first.load(Ordering::Acquire) == u64::MAX {
-            0
-        } else {
-            1 + self.passes.load(Ordering::Acquire)
-        }
+        if self.first.load(Ordering::Acquire) == u64::MAX { 0 } else { 1 + self.passes.load(Ordering::Acquire) }
     }
 
     /// Pass `k`'s first frame in the file and its first tick, once it has begun.
@@ -497,10 +493,7 @@ fn put(s: &mut Session, r: &mut TrackRec, made: Vec<Made>, brush: Option<crate::
         let end = at + len.max(1);
         // The lane's first pass, on whatever track it is now.
         let first = lane.channels.first().and_then(|&ch| {
-            crate::edit::playlist::clips(s)
-                .iter()
-                .find(|c| c.source == model::ClipSource::Channel(ch))
-                .map(|c| c.track)
+            crate::edit::playlist::clips(s).iter().find(|c| c.source == model::ClipSource::Channel(ch)).map(|c| c.track)
         });
         // Into the mixer track's audio track when it has one free over the take (spec: ui/playlist.md §6c); a loop take
         // with Group loop recorded takes on, else onto a track grouped under it (or under the take's first pass),
@@ -521,8 +514,7 @@ fn put(s: &mut Session, r: &mut TrackRec, made: Vec<Made>, brush: Option<crate::
         else {
             continue;
         };
-        let Some(model::ClipSource::Channel(ch)) = crate::edit::playlist::clips(s).get(clip).map(|c| c.source)
-        else {
+        let Some(model::ClipSource::Channel(ch)) = crate::edit::playlist::clips(s).get(clip).map(|c| c.source) else {
             continue;
         };
         lane.channels.push(ch);
@@ -617,8 +609,7 @@ mod tests {
     fn latency_compensation_off_keeps_the_tracks_own_latency() {
         let settings = crate::settings_file::SettingsStore::memory();
         let dir = crate::factory_folder::dir(&settings);
-        let mut s =
-            Session::new(crate::projects::test_project(), crate::transport::Transport::new(dir), settings);
+        let mut s = Session::new(crate::projects::test_project(), crate::transport::Transport::new(dir), settings);
         let m = s.project.get_mut().mixer.iter_mut().find(|m| m.index == 1).unwrap();
         m.audio_in = 0;
         m.latency_in = 10.0;
@@ -636,8 +627,7 @@ mod tests {
     fn adjust_position_leaves_out_the_plugins_delay() {
         let settings = crate::settings_file::SettingsStore::memory();
         let dir = crate::factory_folder::dir(&settings);
-        let mut s =
-            Session::new(crate::projects::test_project(), crate::transport::Transport::new(dir), settings);
+        let mut s = Session::new(crate::projects::test_project(), crate::transport::Transport::new(dir), settings);
         s.settings.set_check(&crate::prefs::REC_LATENCY_COMP, false);
         let m = s.project.get_mut().mixer.iter_mut().find(|m| m.index == 1).unwrap();
         m.audio_in = 0;

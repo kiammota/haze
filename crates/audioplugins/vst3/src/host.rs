@@ -24,7 +24,8 @@ use vst3_sys::gui::{IPlugFrame, IPlugView, ViewRect};
 use vst3_sys::gui::linux::{FileDescriptor, IEventHandler, IRunLoop, ITimerHandler, TimerInterval};
 use vst3_sys::utils::{SharedVstPtr, StaticVstPtr};
 use vst3_sys::vst::{
-    Event, IAttributeList, IComponentHandler, IEventList, IHostApplication, IMessage, IParamValueQueue, IParameterChanges,
+    Event, IAttributeList, IComponentHandler, IEventList, IHostApplication, IMessage, IParamValueQueue,
+    IParameterChanges,
 };
 use vst3_sys::{c_void, ComInterface, IID, VST3};
 
@@ -315,7 +316,11 @@ impl IAttributeList for AttributeList {
 
     unsafe fn set_binary(&self, id: *const std::ffi::c_char, ptr: *const c_void, size: u32) -> tresult {
         let Some(k) = (unsafe { key(id) }) else { return kInvalidArgument };
-        let data = if ptr.is_null() || size == 0 { Vec::new() } else { unsafe { std::slice::from_raw_parts(ptr as *const u8, size as usize) }.to_vec() };
+        let data = if ptr.is_null() || size == 0 {
+            Vec::new()
+        } else {
+            unsafe { std::slice::from_raw_parts(ptr as *const u8, size as usize) }.to_vec()
+        };
         self.map.borrow_mut().insert(k, Attr::Bin(data));
         kResultOk
     }
@@ -446,7 +451,9 @@ impl IRunLoop for Frame {
         let Some(handler) = h.upgrade() else { return kInvalidArgument };
         let key = { h }.as_ptr() as usize;
         let (shared, run) = (self.shared.clone(), self.run.clone());
-        let token = host::runloop::add_fd(fd, host::runloop::READ, move |fd, _| guarded(&shared, &run, || unsafe { handler.on_fd_is_set(fd) }));
+        let token = host::runloop::add_fd(fd, host::runloop::READ, move |fd, _| {
+            guarded(&shared, &run, || unsafe { handler.on_fd_is_set(fd) })
+        });
         self.keep(key, token);
         kResultOk
     }
@@ -460,7 +467,9 @@ impl IRunLoop for Frame {
         let Some(timer) = t.upgrade() else { return kInvalidArgument };
         let key = { t }.as_ptr() as usize;
         let (shared, run) = (self.shared.clone(), self.run.clone());
-        let token = host::runloop::add_timer(std::time::Duration::from_millis(ms), move || guarded(&shared, &run, || unsafe { timer.on_timer() }));
+        let token = host::runloop::add_timer(std::time::Duration::from_millis(ms), move || {
+            guarded(&shared, &run, || unsafe { timer.on_timer() })
+        });
         self.keep(key, token);
         kResultOk
     }

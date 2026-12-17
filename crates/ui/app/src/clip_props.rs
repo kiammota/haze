@@ -221,7 +221,8 @@ mod tests {
         assert!(!has(&app));
         run(&mut app, Cmd::PitchSelectedCents(-250));
         assert!(has(&app));
-        let entry = clip_menu(&app.state.session, 0, 0.0, 0.0).items.into_iter().find(|i| i.label == "Reset pitch").unwrap();
+        let entry =
+            clip_menu(&app.state.session, 0, 0.0, 0.0).items.into_iter().find(|i| i.label == "Reset pitch").unwrap();
         run(&mut app, entry.cmd);
         assert_eq!(pitches(&app), [0, 0, 0]);
         assert_eq!(clips(&app.state.session)[0].pitch_cents(), 0);
@@ -317,7 +318,8 @@ mod tests {
         // A build without the settings warns that the file uses them.
         app.save_to(d.join("Props.lemon"));
         let bytes = std::fs::read(d.join("Props.lemon")).unwrap();
-        let named = bytes.windows(session::clip_reverse::FEATURE.len()).any(|w| w == session::clip_reverse::FEATURE.as_bytes());
+        let named =
+            bytes.windows(session::clip_reverse::FEATURE.len()).any(|w| w == session::clip_reverse::FEATURE.as_bytes());
         assert!(named, "the file names the feature");
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -352,7 +354,8 @@ mod tests {
             }
             run(&mut a, Cmd::PitchSelected(semis));
             session::clip_reverse::sync(&a.state.session);
-            let saved = std::env::temp_dir().join(format!("os-app-clip-rev-{}-{rev}-{semis}.lemon", std::process::id()));
+            let saved =
+                std::env::temp_dir().join(format!("os-app-clip-rev-{}-{rev}-{semis}.lemon", std::process::id()));
             if reopen {
                 a.save_to(saved.clone());
                 a = fresh();
@@ -409,7 +412,11 @@ mod tests {
         };
         let copy_on = |a: &App, row: usize| {
             let p = &a.state.session.plugins;
-            let info = p.param_infos(row).into_iter().find(|i| i.name == lemon_sampler::params::REVERSED_COPY).expect("Lemon Sampler");
+            let info = p
+                .param_infos(row)
+                .into_iter()
+                .find(|i| i.name == lemon_sampler::params::REVERSED_COPY)
+                .expect("Lemon Sampler");
             p.param_value(row, info.id).expect("its value") > 0.5
         };
         let mut a = fresh();
@@ -433,7 +440,8 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         b.plugin_tick();
-        let row = b.state.session.project.channels.iter().rposition(|c| c.sample_path.is_some()).expect("the clip's channel");
+        let row =
+            b.state.session.project.channels.iter().rposition(|c| c.sample_path.is_some()).expect("the clip's channel");
         assert!(copy_on(&b, row), "on in the reopened project");
         run(&mut a, Cmd::ReverseSelected);
         session::clip_reverse::sync(&a.state.session);
@@ -500,8 +508,12 @@ mod tests {
             let mut back = App::new(None);
             back.open(path);
             let of = |a: &App| {
-                let mut v: Vec<_> =
-                    clips(&a.state.session).iter().map(|c| (c.position, c.track, c.length, c.window.map(|(a, b)| (a as f32, b as f32)), c.source, c.props)).collect();
+                let mut v: Vec<_> = clips(&a.state.session)
+                    .iter()
+                    .map(|c| {
+                        (c.position, c.track, c.length, c.window.map(|(a, b)| (a as f32, b as f32)), c.source, c.props)
+                    })
+                    .collect();
                 v.sort_by_key(|x| (x.0, x.1));
                 v
             };
@@ -534,7 +546,11 @@ mod tests {
             let mut p = crate::projects::test_project();
             let ch = p.channels[0].index;
             p.patterns = vec![
-                model::Pattern { number: 1, notes: vec![model::Note::step(ch, 0), model::Note::step(ch, 96)], ..Default::default() },
+                model::Pattern {
+                    number: 1,
+                    notes: vec![model::Note::step(ch, 0), model::Note::step(ch, 96)],
+                    ..Default::default()
+                },
                 model::Pattern { number: 2, notes: vec![model::Note::step(ch, 48)], ..Default::default() },
             ];
             a.state.session.project = crate::locked::Locked::new(p);

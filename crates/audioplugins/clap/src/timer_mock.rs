@@ -101,7 +101,11 @@ unsafe extern "C" fn descriptor(_: *const clap_plugin_factory, _: u32) -> *const
     &DESC.0
 }
 
-unsafe extern "C" fn create(_: *const clap_plugin_factory, host: *const clap_host, _id: *const c_char) -> *const clap_plugin {
+unsafe extern "C" fn create(
+    _: *const clap_plugin_factory,
+    host: *const clap_host,
+    _id: *const c_char,
+) -> *const clap_plugin {
     Box::into_raw(Box::new(clap_plugin {
         desc: &DESC.0,
         plugin_data: host as *mut c_void,
@@ -118,8 +122,11 @@ unsafe extern "C" fn create(_: *const clap_plugin_factory, host: *const clap_hos
     }))
 }
 
-static FACTORY: clap_plugin_factory =
-    clap_plugin_factory { get_plugin_count: Some(count), get_plugin_descriptor: Some(descriptor), create_plugin: Some(create) };
+static FACTORY: clap_plugin_factory = clap_plugin_factory {
+    get_plugin_count: Some(count),
+    get_plugin_descriptor: Some(descriptor),
+    create_plugin: Some(create),
+};
 
 unsafe extern "C" fn entry_init(_: *const c_char) -> bool {
     true
@@ -135,5 +142,9 @@ unsafe extern "C" fn get_factory(id: *const c_char) -> *const c_void {
     }
 }
 
-pub static ENTRY: clap_plugin_entry =
-    clap_plugin_entry { clap_version: CLAP_VERSION, init: Some(entry_init), deinit: Some(deinit), get_factory: Some(get_factory) };
+pub static ENTRY: clap_plugin_entry = clap_plugin_entry {
+    clap_version: CLAP_VERSION,
+    init: Some(entry_init),
+    deinit: Some(deinit),
+    get_factory: Some(get_factory),
+};

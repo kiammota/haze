@@ -63,7 +63,9 @@ pub fn cli(args: &[String]) -> i32 {
         Ok(o) => o,
         Err(e) => {
             eprintln!("lemonstudio --render: {e}");
-            eprintln!("usage: lemonstudio --render <project.flp> <out.wav> [--rate HZ] [--seconds S] [--from TICK] [--builtin-only]");
+            eprintln!(
+                "usage: lemonstudio --render <project.flp> <out.wav> [--rate HZ] [--seconds S] [--from TICK] [--builtin-only]"
+            );
             return 2;
         }
     };
@@ -91,7 +93,8 @@ fn parse(args: &[String]) -> Result<Opts, String> {
             s => paths.push(PathBuf::from(s)),
         }
     }
-    let [project, out]: [PathBuf; 2] = paths.try_into().map_err(|_| "needs a project file and an output file".to_string())?;
+    let [project, out]: [PathBuf; 2] =
+        paths.try_into().map_err(|_| "needs a project file and an output file".to_string())?;
     if !(8000..=384000).contains(&rate) {
         return Err(format!("--rate {rate}: outside 8000..384000"));
     }
@@ -102,7 +105,11 @@ fn parse(args: &[String]) -> Result<Opts, String> {
 pub fn render(o: &Opts) -> Result<(), String> {
     // The audio thread must not open the user's audio device (an ASIO driver opens at start).
     crate::transport::headless();
-    let mut ses = crate::session::Session::new(model::Project::default(), crate::transport::Transport::new(crate::factory_folder::dir(&crate::settings_file::store())), crate::settings_file::store());
+    let mut ses = crate::session::Session::new(
+        model::Project::default(),
+        crate::transport::Transport::new(crate::factory_folder::dir(&crate::settings_file::store())),
+        crate::settings_file::store(),
+    );
     ses.plugins = match o.hosted {
         Hosted::Builtin => crate::plugins::Plugins::builtins(),
         Hosted::LastScan => crate::project_io::last_scan(),
@@ -169,7 +176,13 @@ pub fn render(o: &Opts) -> Result<(), String> {
         std::io::Write::flush(&mut w)
     });
     let peak = audio.iter().fold(0.0f32, |m, v| m.max(v.abs()));
-    eprintln!("RENDERED {:.2} s (song {:.2} s) at {} Hz in {:.1} s, peak {peak:.3}", audio.len() as f64 / 2.0 / rate as f64, len as f64 / rate as f64, o.rate, t1.elapsed().as_secs_f64());
+    eprintln!(
+        "RENDERED {:.2} s (song {:.2} s) at {} Hz in {:.1} s, peak {peak:.3}",
+        audio.len() as f64 / 2.0 / rate as f64,
+        len as f64 / rate as f64,
+        o.rate,
+        t1.elapsed().as_secs_f64()
+    );
     crate::project_io::reset_hosted(&mut ses);
     // The instances let go are destroyed now, on this thread, as the window does at exit: left on the retired list
     // they were destroyed in the process's exit, after Windows had ended their threads, and a plugin that joins a
@@ -180,7 +193,8 @@ pub fn render(o: &Opts) -> Result<(), String> {
 }
 
 /// What plays each channel and mixer slot: the hosted plugin (name, format) or the engine.
-fn report(ses: &crate::session::Session) { // This code is a part of L e m o n S t u d i o.
+fn report(ses: &crate::session::Session) {
+    // This code is a part of L e m o n S t u d i o.
     let p = &ses.project;
     for (row, c) in p.channels.iter().enumerate() {
         if matches!(c.kind, ChannelKind::Automation | ChannelKind::Layer) {
@@ -237,7 +251,18 @@ mod tests {
 
     #[test]
     fn options_are_read() {
-        let o = parse(&args(&["song.flp", "out.wav", "--rate", "48000", "--seconds", "12.5", "--from", "96", "--builtin-only"])).unwrap();
+        let o = parse(&args(&[
+            "song.flp",
+            "out.wav",
+            "--rate",
+            "48000",
+            "--seconds",
+            "12.5",
+            "--from",
+            "96",
+            "--builtin-only",
+        ]))
+        .unwrap();
         assert_eq!((o.project, o.out), (PathBuf::from("song.flp"), PathBuf::from("out.wav")));
         assert_eq!((o.rate, o.seconds, o.from, o.hosted), (48000, Some(12.5), 96, Hosted::Builtin));
         let d = parse(&args(&["a.flp", "b.wav"])).unwrap();
@@ -281,7 +306,8 @@ mod tests {
         let (flp, out, sample) = (dir.join("loop.flp"), dir.join("loop.wav"), dir.join("cycle.wav"));
         // 550 frames of 16-bit mono at 44.1 kHz with a `smpl` loop over the whole file.
         let frames = 550u32;
-        let data: Vec<u8> = (0..frames).flat_map(|i| (if i < frames / 2 { 12000i16 } else { -12000 }).to_le_bytes()).collect();
+        let data: Vec<u8> =
+            (0..frames).flat_map(|i| (if i < frames / 2 { 12000i16 } else { -12000 }).to_le_bytes()).collect();
         let mut smpl = vec![0u8; 36];
         smpl[28..32].copy_from_slice(&1u32.to_le_bytes());
         for v in [0u32, 0, 0, frames - 1, 0, 0] {
@@ -312,8 +338,16 @@ mod tests {
         p.channels.truncate(1);
         p.channels[0].sample_path = Some(sample.to_string_lossy().into_owned());
         // One beat (96 ticks at 130 BPM: about 0.46 s).
-        p.patterns = vec![Pattern { number: 1, notes: vec![Note { length: 96, key: 60, ..Note::step(0, 0) }], ..Pattern::default() }];
-        p.arrangements = vec![Arrangement { number: 1, clips: vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))], ..Default::default() }];
+        p.patterns = vec![Pattern {
+            number: 1,
+            notes: vec![Note { length: 96, key: 60, ..Note::step(0, 0) }],
+            ..Pattern::default()
+        }];
+        p.arrangements = vec![Arrangement {
+            number: 1,
+            clips: vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))],
+            ..Default::default()
+        }];
         let file = flp::project::create(&p).expect("create");
         std::fs::write(&flp, file.to_bytes().expect("bytes")).unwrap();
         render(&Opts { hosted: Hosted::Builtin, seconds: Some(1.5), ..Opts::new(flp, out.clone()) }).expect("render");
@@ -324,7 +358,9 @@ mod tests {
         let wav = std::fs::read(&out).unwrap();
         let at = wav.windows(4).position(|w| w == b"data").expect("data chunk") + 8;
         let audio: Vec<f32> = wav[at..].chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect();
-        let peak = |from: f64, to: f64| audio[(from * 44100.0) as usize * 2..(to * 44100.0) as usize * 2].iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        let peak = |from: f64, to: f64| {
+            audio[(from * 44100.0) as usize * 2..(to * 44100.0) as usize * 2].iter().fold(0.0f32, |m, v| m.max(v.abs()))
+        };
         // The sample alone lasts 12 ms: still sounding at 0.3 s is the loop.
         assert!(peak(0.25, 0.4) > 0.05, "the loop plays for the note: {}", peak(0.25, 0.4));
         assert!(peak(0.7, 1.4) < 1e-4, "quiet after the note's end: {}", peak(0.7, 1.4));

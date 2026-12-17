@@ -52,11 +52,16 @@ impl crate::app::App {
         let native = native_first();
         let pending = self.state.session.pending_plugin.map(|(r, _)| r);
         let swap: Vec<usize> = self
-            .state.session.plugins
+            .state
+            .session
+            .plugins
             .hosted
             .keys()
             .copied()
-            .filter(|&key| Some(key) != pending && id_of_key(&self.state.session.project, key).is_some_and(|id| has_recreation(&id)))
+            .filter(|&key| {
+                Some(key) != pending
+                    && id_of_key(&self.state.session.project, key).is_some_and(|id| has_recreation(&id))
+            })
             .filter(|&key| {
                 let Some(d) = self.state.session.plugins.descriptor(key) else { return false };
                 // Moving to the real plugins: the recreations go; moving back: the real plugins go.
@@ -66,7 +71,9 @@ impl crate::app::App {
         // Their settings, as the file stores them, stay in the project.
         self.store_builtin_states();
         for &key in &swap {
-            if self.state.session.plugins.descriptor(key).is_some_and(|d| d.format == Format::Native) && !self.state.session.plugins.hosted[&key].keep_file_state {
+            if self.state.session.plugins.descriptor(key).is_some_and(|d| d.format == Format::Native)
+                && !self.state.session.plugins.hosted[&key].keep_file_state
+            {
                 if let Some(state) = self.state.session.plugins.state(key) {
                     crate::project_plugins::store_native_in(&mut self.state.session, key, state);
                 }
@@ -78,8 +85,22 @@ impl crate::app::App {
         }
         // Either side may try the moved channels and slots again (a recreation that failed before, or a missing
         // native plugin); so may any other channel or slot a recreation plays.
-        let all: Vec<usize> = self.state.session.plugins.wrap_failed.iter().chain(&self.state.session.plugins.fx_failed).chain(&self.state.session.plugins.native_failed).copied().filter(|&k| id_of_key(&self.state.session.project, k).is_some_and(|id| has_recreation(&id))).collect();
-        for list in [&mut self.state.session.plugins.wrap_failed, &mut self.state.session.plugins.fx_failed, &mut self.state.session.plugins.native_failed] {
+        let all: Vec<usize> = self
+            .state
+            .session
+            .plugins
+            .wrap_failed
+            .iter()
+            .chain(&self.state.session.plugins.fx_failed)
+            .chain(&self.state.session.plugins.native_failed)
+            .copied()
+            .filter(|&k| id_of_key(&self.state.session.project, k).is_some_and(|id| has_recreation(&id)))
+            .collect();
+        for list in [
+            &mut self.state.session.plugins.wrap_failed,
+            &mut self.state.session.plugins.fx_failed,
+            &mut self.state.session.plugins.native_failed,
+        ] {
             list.retain(|k| !all.contains(k));
         }
         if !swap.is_empty() {
@@ -90,7 +111,6 @@ impl crate::app::App {
         self.invalidate();
         swap.len()
     }
-
 }
 
 #[cfg(test)]
@@ -193,10 +213,19 @@ mod tests {
         let mut fl = lemon_parametric_eq_2::params::default_state();
         lemon_parametric_eq_2::params::set_field(&mut fl, 1, -600);
         let eq = lemon_parametric_eq_2::params::plugin_state_from_fl(&fl);
-        a.state.session.project.get_mut().mixer[3].slots[2] = Some(SlotPlugin { id: model::Id::NONE, name: LEMON_EQ.into(), state: Vec::new() });
-        a.state.session.plugins.create_effect(3, 2, a.state.session.plugins.effect_index(LEMON_EQ).unwrap(), Some(&eq)).unwrap();
+        a.state.session.project.get_mut().mixer[3].slots[2] =
+            Some(SlotPlugin { id: model::Id::NONE, name: LEMON_EQ.into(), state: Vec::new() });
+        a.state
+            .session
+            .plugins
+            .create_effect(3, 2, a.state.session.plugins.effect_index(LEMON_EQ).unwrap(), Some(&eq))
+            .unwrap();
         a.save_to(path.clone());
-        assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved") && !m.contains("not stored")), "{:?}", a.state.message);
+        assert!(
+            a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved") && !m.contains("not stored")),
+            "{:?}",
+            a.state.message
+        );
 
         // The file: a wrapped plugin channel and a wrapped slot.
         let file = flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
@@ -254,21 +283,40 @@ mod tests {
         let key = |k: usize| fx_key(at(k).0, at(k).1);
         let tesla_frames = 4410;
         let tesla_state = tesla::state::plugin_state(&tesla::state::Saved {
-            sample: tesla::sample::Sample::from_channels(44100, vec![vec![0.5; tesla_frames]], tesla::sample::Format::Int16),
+            sample: tesla::sample::Sample::from_channels(
+                44100,
+                vec![vec![0.5; tesla_frames]],
+                tesla::sample::Format::Int16,
+            ),
             ..Default::default()
         });
-        let tesla_frames_of = |st: Option<Vec<u8>>| st.and_then(|b| tesla::state::from_plugin_state(&b)).map(|s| s.sample.frames());
+        let tesla_frames_of =
+            |st: Option<Vec<u8>>| st.and_then(|b| tesla::state::from_plugin_state(&b)).map(|s| s.sample.frames());
         // Lemon Drop's settings are its saved state (its one parameter is the display's hold switch).
-        let drop_state = lemon_drop::plugin_state_from_fl(&lemon_drop::state::State { gain: 42, ..Default::default() }.to_bytes());
-        let drop_gain_of = |st: Option<Vec<u8>>| st.and_then(|b| lemon_drop::fl_from_plugin_state(&b)).map(|f| lemon_drop::state_of(&f).gain);
+        let drop_state =
+            lemon_drop::plugin_state_from_fl(&lemon_drop::state::State { gain: 42, ..Default::default() }.to_bytes());
+        let drop_gain_of = |st: Option<Vec<u8>>| {
+            st.and_then(|b| lemon_drop::fl_from_plugin_state(&b)).map(|f| lemon_drop::state_of(&f).gain)
+        };
         let mut set = Vec::new();
         for (k, name) in LINKED_EFFECTS.iter().enumerate() {
             let (t, slot) = at(k);
-            a.state.session.project.get_mut().mixer[usize::from(t)].slots[usize::from(slot)] = Some(crate::plugins::new_slot(name));
+            a.state.session.project.get_mut().mixer[usize::from(t)].slots[usize::from(slot)] =
+                Some(crate::plugins::new_slot(name));
             let tesla = *name == crate::plugins::TESLA;
             let drop = *name == crate::plugins::LEMON_DROP;
-            let start = if tesla { Some(tesla_state.as_slice()) } else if drop { Some(drop_state.as_slice()) } else { None };
-            a.state.session.plugins.create_effect(t, slot, a.state.session.plugins.effect_index(name).unwrap(), start).unwrap();
+            let start = if tesla {
+                Some(tesla_state.as_slice())
+            } else if drop {
+                Some(drop_state.as_slice())
+            } else {
+                None
+            };
+            a.state
+                .session
+                .plugins
+                .create_effect(t, slot, a.state.session.plugins.effect_index(name).unwrap(), start)
+                .unwrap();
             if tesla {
                 assert_eq!(tesla_frames_of(a.state.session.plugins.state(key(k))), Some(tesla_frames));
                 set.push((u32::MAX, 0.0));
@@ -280,7 +328,8 @@ mod tests {
                 continue;
             }
             // One setting away from its default.
-            let p = a.state.session.plugins.param_infos(key(k)).into_iter().find(|p| !p.read_only && !p.bypass).unwrap();
+            let p =
+                a.state.session.plugins.param_infos(key(k)).into_iter().find(|p| !p.read_only && !p.bypass).unwrap();
             let n = if (p.default - 0.3).abs() > 0.1 { 0.3 } else { 0.8 };
             assert!(a.state.session.plugins.set_param_named(key(k), &p.name, p.min + n * (p.max - p.min)), "{name}");
             // The edit reaches the plugin at its next idle (the app idles its plugins every tick).
@@ -290,12 +339,17 @@ mod tests {
             set.push((p.id, v));
         }
         a.save_to(path.clone());
-        assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved") && !m.contains("not stored")), "{:?}", a.state.message);
+        assert!(
+            a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved") && !m.contains("not stored")),
+            "{:?}",
+            a.state.message
+        );
 
         let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
         for (k, name) in LINKED_EFFECTS.iter().enumerate() {
             let (t, slot) = at(k);
-            let r = wrapped_slot(saved.mixer[usize::from(t)].slots[usize::from(slot)].as_ref().unwrap()).unwrap_or_else(|| panic!("{name} wrapped"));
+            let r = wrapped_slot(saved.mixer[usize::from(t)].slots[usize::from(slot)].as_ref().unwrap())
+                .unwrap_or_else(|| panic!("{name} wrapped"));
             assert_eq!((Format::parse(&r.format), r.name.as_str()), (Some(Format::Clap), *name));
             assert!(r.path.ends_with(&format!("{name}.clap")), "{}", r.path);
         }
@@ -308,16 +362,27 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         for (k, name) in LINKED_EFFECTS.iter().enumerate() {
             assert_eq!(crate::mixer::slot_name(&b.state.session, at(k).0, at(k).1).as_deref(), Some(*name));
-            assert!(b.state.session.plugins.descriptor(key(k)).is_some_and(|d| is_builtin(&d)), "{name} hosted, built in");
+            assert!(
+                b.state.session.plugins.descriptor(key(k)).is_some_and(|d| is_builtin(&d)),
+                "{name} hosted, built in"
+            );
             if *name == crate::plugins::TESLA {
-                assert_eq!(tesla_frames_of(b.state.session.plugins.state(key(k))), Some(tesla_frames), "Tesla kept its sample");
+                assert_eq!(
+                    tesla_frames_of(b.state.session.plugins.state(key(k))),
+                    Some(tesla_frames),
+                    "Tesla kept its sample"
+                );
                 continue;
             }
             if *name == crate::plugins::LEMON_DROP {
                 assert_eq!(drop_gain_of(b.state.session.plugins.state(key(k))), Some(42), "Lemon Drop kept its state");
                 continue;
             }
-            assert_eq!(b.state.session.plugins.param_value(key(k), set[k].0), Some(set[k].1), "{name} kept its setting");
+            assert_eq!(
+                b.state.session.plugins.param_value(key(k), set[k].0),
+                Some(set[k].1),
+                "{name} kept its setting"
+            );
         }
     }
 
@@ -345,7 +410,11 @@ mod tests {
         crate::mixer::run(&mut a, crate::mixer::MCmd::Delete(1));
         assert_eq!(a.state.session.project.mixer[n + 1], model::MixerTrack { index: (n + 1) as u16, ..hidden.clone() });
         a.save_to(path.clone());
-        assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved") && !m.contains("not stored")), "{:?}", a.state.message);
+        assert!(
+            a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved") && !m.contains("not stored")),
+            "{:?}",
+            a.state.message
+        );
         let mut b = App::new(None);
         b.open(path.clone());
         let _ = std::fs::remove_file(&path);
@@ -368,7 +437,11 @@ mod tests {
         crate::mixer::run(&mut a, crate::mixer::MCmd::Trim { non_empty: false });
         assert_eq!(crate::mixer::inserts(&a.state.session), 5);
         a.save_to(path.clone());
-        assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved") && !m.contains("not stored")), "{:?}", a.state.message);
+        assert!(
+            a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved") && !m.contains("not stored")),
+            "{:?}",
+            a.state.message
+        );
         let mut b = App::new(None);
         b.open(path.clone());
         let _ = std::fs::remove_file(&path);
@@ -395,17 +468,18 @@ mod tests {
             kind: host::Kind::Effect,
             path: "C:/FL/Plugins/Fruity/Effects/Balance/Fruity Balance.dll".into(),
         };
-        let plugin: host::SharedPlugin = std::sync::Arc::new(std::sync::Mutex::new(NativeStandIn(desc, vec![9, 8, 7, 6], true)));
+        let plugin: host::SharedPlugin =
+            std::sync::Arc::new(std::sync::Mutex::new(NativeStandIn(desc, vec![9, 8, 7, 6], true)));
         a.state.session.project.get_mut().mixer[2].slots[1] = Some(crate::plugins::new_slot("Fruity Balance"));
-        a.state.session.plugins.hosted.insert(
-            fx_key(2, 1),
-            crate::plugins::Hosted::new(plugin),
-        );
+        a.state.session.plugins.hosted.insert(fx_key(2, 1), crate::plugins::Hosted::new(plugin));
         a.save_to(path.clone());
         assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
         let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
         let _ = std::fs::remove_file(&path);
-        assert_eq!(saved.mixer[2].slots[1], Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Balance".into(), state: vec![9, 8, 7, 6] }));
+        assert_eq!(
+            saved.mixer[2].slots[1],
+            Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Balance".into(), state: vec![9, 8, 7, 6] })
+        );
         assert_eq!(a.state.session.project.mixer[2].slots[1], saved.mixer[2].slots[1]);
     }
 
@@ -419,7 +493,10 @@ mod tests {
         let path = std::env::temp_dir().join(format!("openstudio-state-order-{}.flp", std::process::id()));
         let log = Log::default();
         let probes = |pl: &mut Plugins| {
-            pl.available = vec![order_probe::available("Probe Synth", Format::Vst3, Kind::Instrument, &log), order_probe::available("Probe Keys", Format::Vst2, Kind::Instrument, &log)];
+            pl.available = vec![
+                order_probe::available("Probe Synth", Format::Vst3, Kind::Instrument, &log),
+                order_probe::available("Probe Keys", Format::Vst2, Kind::Instrument, &log),
+            ];
             pl.effects = vec![order_probe::available("Probe Fx", Format::Clap, Kind::Effect, &log)];
         };
         let mut a = App::new(None);
@@ -449,7 +526,11 @@ mod tests {
         b.open(path.clone());
         b.sync_wrapped();
         let _ = std::fs::remove_file(&path);
-        assert!(b.state.session.hosted_rows.contains(&synth) && b.state.session.hosted_rows.contains(&keys), "{:?}", b.state.message);
+        assert!(
+            b.state.session.hosted_rows.contains(&synth) && b.state.session.hosted_rows.contains(&keys),
+            "{:?}",
+            b.state.message
+        );
         let rate = 48000;
         let calls = log.lock().unwrap().clone();
         let one = [format!("activate {rate}"), "state".to_string()];
@@ -462,12 +543,15 @@ mod tests {
         log.lock().unwrap().clear();
         let mut c = App::new(None);
         c.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        c.state.session.plugins.available = vec![order_probe::available("Harmor", Format::Native, Kind::Instrument, &log)];
-        c.state.session.plugins.effects = vec![order_probe::available("Fruity Balance", Format::Native, Kind::Effect, &log)];
+        c.state.session.plugins.available =
+            vec![order_probe::available("Harmor", Format::Native, Kind::Instrument, &log)];
+        c.state.session.plugins.effects =
+            vec![order_probe::available("Fruity Balance", Format::Native, Kind::Effect, &log)];
         c.state.session.plugins.set_rate(48000);
         let harmor = crate::projects::add_plugin_channel(c.state.session.project.get_mut(), "Harmor");
         c.state.session.project.get_mut().channels[harmor].plugin_state = Some(vec![1, 2, 3]);
-        c.state.session.project.get_mut().mixer[2].slots[1] = Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Balance".into(), state: vec![5, 6] });
+        c.state.session.project.get_mut().mixer[2].slots[1] =
+            Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Balance".into(), state: vec![5, 6] });
         c.host_native();
         assert!(c.state.session.hosted_rows.contains(&harmor));
         let rate = 48000;
@@ -489,45 +573,84 @@ mod tests {
         a.state.session.file = None;
         a.state.session.path = None;
         a.state.session.plugins.available = vec![native_stand_in("Harmor", host::Kind::Instrument, true)];
-        a.state.session.plugins.effects = vec![native_stand_in("Fruity Balance", host::Kind::Effect, true), native_stand_in("Gross Beat", host::Kind::Effect, false)];
+        a.state.session.plugins.effects = vec![
+            native_stand_in("Fruity Balance", host::Kind::Effect, true),
+            native_stand_in("Gross Beat", host::Kind::Effect, false),
+        ];
         let harmor = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), "Harmor");
         a.state.session.project.get_mut().channels[harmor].plugin_state = Some(vec![1, 2, 3]);
         let sytrus = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), "Sytrus");
         a.state.session.project.get_mut().channels[sytrus].plugin_state = Some(vec![4]);
-        a.state.session.project.get_mut().mixer[2].slots[1] = Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Balance".into(), state: vec![5, 6] });
-        a.state.session.project.get_mut().mixer[3].slots[0] = Some(SlotPlugin { id: model::Id::NONE, name: "Gross Beat".into(), state: vec![7, 8, 9] });
+        a.state.session.project.get_mut().mixer[2].slots[1] =
+            Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Balance".into(), state: vec![5, 6] });
+        a.state.session.project.get_mut().mixer[3].slots[0] =
+            Some(SlotPlugin { id: model::Id::NONE, name: "Gross Beat".into(), state: vec![7, 8, 9] });
         // A file id in another case than the folder name (files store `Fruity slicer`).
-        a.state.session.project.get_mut().mixer[4].slots[0] = Some(SlotPlugin { id: model::Id::NONE, name: "fruity balance".into(), state: vec![] });
+        a.state.session.project.get_mut().mixer[4].slots[0] =
+            Some(SlotPlugin { id: model::Id::NONE, name: "fruity balance".into(), state: vec![] });
         let (balance, gross, lower) = (fx_key(2, 1), fx_key(3, 0), fx_key(4, 0));
 
         a.host_native();
         assert!(a.state.session.hosted_rows.contains(&harmor));
         assert_eq!(a.state.session.plugins.state(harmor), Some(vec![1, 2, 3]));
         assert_eq!(a.state.session.plugins.state(balance), Some(vec![5, 6]));
-        assert!(a.state.session.plugins.hosted.contains_key(&lower) && !a.state.session.plugins.hosted[&lower].keep_file_state);
+        assert!(
+            a.state.session.plugins.hosted.contains_key(&lower)
+                && !a.state.session.plugins.hosted[&lower].keep_file_state
+        );
         assert_eq!(a.state.session.plugins.state(gross), Some(vec![7, 8, 9, 0xEE]));
-        assert!(!a.state.session.plugins.hosted[&harmor].keep_file_state && !a.state.session.plugins.hosted[&balance].keep_file_state);
+        assert!(
+            !a.state.session.plugins.hosted[&harmor].keep_file_state
+                && !a.state.session.plugins.hosted[&balance].keep_file_state
+        );
         assert!(a.state.session.plugins.hosted[&gross].keep_file_state);
-        assert!(!a.state.session.hosted_rows.contains(&sytrus) && a.state.session.plugins.native_failed.contains(&sytrus));
+        assert!(
+            !a.state.session.hosted_rows.contains(&sytrus) && a.state.session.plugins.native_failed.contains(&sytrus)
+        );
         let msg = a.state.message.clone().unwrap_or_default();
-        assert!(msg.contains("Harmor") && msg.contains("Gross Beat") && msg.contains("not installed") && msg.contains("Sytrus"), "{msg}");
+        assert!(
+            msg.contains("Harmor")
+                && msg.contains("Gross Beat")
+                && msg.contains("not installed")
+                && msg.contains("Sytrus"),
+            "{msg}"
+        );
         // Another tick changes nothing.
         let n = a.state.session.plugins.hosted.len();
         a.host_native();
         assert_eq!((a.state.session.plugins.hosted.len(), a.state.session.hosted_rows.len()), (n, 1));
 
         // Saved: hosted instances write their state; the one that did not round-trip keeps the file's bytes.
-        assert!(a.state.session.plugins.set_state(harmor, &[11, 12]) && a.state.session.plugins.set_state(balance, &[13]) && a.state.session.plugins.set_state(gross, &[14]));
+        assert!(
+            a.state.session.plugins.set_state(harmor, &[11, 12])
+                && a.state.session.plugins.set_state(balance, &[13])
+                && a.state.session.plugins.set_state(gross, &[14])
+        );
         a.save_to(path.clone());
         assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
         let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
         let _ = std::fs::remove_file(&path);
-        assert_eq!((saved.channels[harmor].plugin.as_deref(), saved.channels[harmor].plugin_state.as_deref()), (Some("Harmor"), Some(&[11, 12][..])));
-        assert_eq!((saved.channels[sytrus].plugin.as_deref(), saved.channels[sytrus].plugin_state.as_deref()), (Some("Sytrus"), Some(&[4][..])));
-        assert_eq!(saved.mixer[2].slots[1], Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Balance".into(), state: vec![13] }));
-        assert_eq!(saved.mixer[3].slots[0], Some(SlotPlugin { id: model::Id::NONE, name: "Gross Beat".into(), state: vec![7, 8, 9] }));
+        assert_eq!(
+            (saved.channels[harmor].plugin.as_deref(), saved.channels[harmor].plugin_state.as_deref()),
+            (Some("Harmor"), Some(&[11, 12][..]))
+        );
+        assert_eq!(
+            (saved.channels[sytrus].plugin.as_deref(), saved.channels[sytrus].plugin_state.as_deref()),
+            (Some("Sytrus"), Some(&[4][..]))
+        );
+        assert_eq!(
+            saved.mixer[2].slots[1],
+            Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Balance".into(), state: vec![13] })
+        );
+        assert_eq!(
+            saved.mixer[3].slots[0],
+            Some(SlotPlugin { id: model::Id::NONE, name: "Gross Beat".into(), state: vec![7, 8, 9] })
+        );
         // The file's own spelling of the id is kept; the instance's state (its defaults) is written.
-        assert_eq!(saved.mixer[4].slots[0], Some(SlotPlugin { id: model::Id::NONE, name: "fruity balance".into(), state: vec![0, 0] }));
+        assert_eq!(
+            saved.mixer[4].slots[0],
+            Some(SlotPlugin { id: model::Id::NONE, name: "fruity balance".into(), state: vec![0, 0] })
+        );
     }
 
     /// The hidden "real native plugins" toggle: a 3x Osc channel and a parametric EQ slot played by the Open
@@ -550,10 +673,12 @@ mod tests {
         a.state.session.project.get_mut().channels[row].plugin_state = Some(osc_file.clone());
         let mut eq_file = lemon_parametric_eq_2::params::default_state();
         lemon_parametric_eq_2::params::set_field(&mut eq_file, 1, -600);
-        a.state.session.project.get_mut().mixer[2].slots[1] = Some(SlotPlugin { id: model::Id::NONE, name: EQ_FILE_NAME.into(), state: eq_file.clone() });
+        a.state.session.project.get_mut().mixer[2].slots[1] =
+            Some(SlotPlugin { id: model::Id::NONE, name: EQ_FILE_NAME.into(), state: eq_file.clone() });
         let slot = fx_key(2, 1);
         let builtin_at = |a: &App, key| a.state.session.plugins.descriptor(key).is_some_and(|d| is_builtin(&d));
-        let native_at = |a: &App, key| a.state.session.plugins.descriptor(key).is_some_and(|d| d.format == Format::Native);
+        let native_at =
+            |a: &App, key| a.state.session.plugins.descriptor(key).is_some_and(|d| d.format == Format::Native);
 
         // Off: the recreations play them, and the native pass leaves them alone.
         a.sync_osc3();
@@ -564,13 +689,20 @@ mod tests {
         // On: switched to the installed plugins, started from the file's bytes.
         NATIVE_FIRST.with(|n| n.set(Some(true)));
         assert_eq!(a.swap_builtin_overrides(), 2);
-        assert!(!a.state.session.plugins.hosted.contains_key(&row) && !a.state.session.plugins.hosted.contains_key(&slot) && !a.state.session.hosted_rows.contains(&row));
+        assert!(
+            !a.state.session.plugins.hosted.contains_key(&row)
+                && !a.state.session.plugins.hosted.contains_key(&slot)
+                && !a.state.session.hosted_rows.contains(&row)
+        );
         a.sync_osc3();
         a.sync_effects();
         assert!(!a.state.session.plugins.hosted.contains_key(&row), "the recreation stays out");
         a.host_native();
         assert!(native_at(&a, row) && native_at(&a, slot) && a.state.session.hosted_rows.contains(&row));
-        assert_eq!(a.state.session.plugins.state(row).as_deref(), a.state.session.project.channels[row].plugin_state.as_deref());
+        assert_eq!(
+            a.state.session.plugins.state(row).as_deref(),
+            a.state.session.project.channels[row].plugin_state.as_deref()
+        );
         assert_eq!(a.state.session.plugins.state(slot), Some(eq_file.clone()));
 
         // Off again: back to the recreations, the settings still in the project.
@@ -627,18 +759,29 @@ mod tests {
             path: format!("C:/Plugins/{file}"),
             state: eq.clone(),
         };
-        let slot = |r: &PluginRef| Some(SlotPlugin { id: model::Id::NONE, name: WRAPPER.into(), state: wrapper::encode(None, r) });
+        let slot = |r: &PluginRef| {
+            Some(SlotPlugin { id: model::Id::NONE, name: WRAPPER.into(), state: wrapper::encode(None, r) })
+        };
         a.state.session.project.get_mut().mixer[2].slots[0] = slot(&saved_as("vst2", LEMON_EQ, "Lemon EQ.dll"));
         a.state.session.project.get_mut().mixer[3].slots[0] = slot(&saved_as("clap", LEMON_EQ, "Lemon EQ.clap"));
         let row = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), WRAPPER);
-        a.state.session.project.get_mut().channels[row].plugin_state = Some(wrapper::encode(None, &saved_as("vst2", "Nowhere", "Nowhere.dll")));
+        a.state.session.project.get_mut().channels[row].plugin_state =
+            Some(wrapper::encode(None, &saved_as("vst2", "Nowhere", "Nowhere.dll")));
         a.sync_wrapped();
 
         let fresh = fx_key(4, 0);
-        a.state.session.plugins.create_effect(4, 0, a.state.session.plugins.effect_index(LEMON_EQ).unwrap(), None).unwrap();
+        a.state
+            .session
+            .plugins
+            .create_effect(4, 0, a.state.session.plugins.effect_index(LEMON_EQ).unwrap(), None)
+            .unwrap();
         let defaults = a.state.session.plugins.eq_file_state(fresh);
         assert_ne!(defaults, Some(fl.clone()));
-        assert_eq!(a.state.session.plugins.eq_file_state(fx_key(2, 0)), defaults, "the VST2 copy's state is not given to the CLAP plugin");
+        assert_eq!(
+            a.state.session.plugins.eq_file_state(fx_key(2, 0)),
+            defaults,
+            "the VST2 copy's state is not given to the CLAP plugin"
+        );
         assert_eq!(a.state.session.plugins.eq_file_state(fx_key(3, 0)), Some(fl), "the CLAP state is");
         assert!(a.state.session.plugins.wrap_failed.contains(&row));
         let told = format!(
@@ -651,13 +794,18 @@ mod tests {
 
         // Saved untouched: the VST2 plugin's wrapper is written as the file had it; the CLAP plugin as itself.
         let path = std::env::temp_dir().join(format!("openstudio-stand-in-{}.flp", std::process::id()));
-        let reload = |path: &std::path::Path| flp::project::load(&flp::FlpFile::parse(&std::fs::read(path).unwrap()).unwrap()).unwrap();
+        let reload = |path: &std::path::Path| {
+            flp::project::load(&flp::FlpFile::parse(&std::fs::read(path).unwrap()).unwrap()).unwrap()
+        };
         let named = a.state.session.project.mixer[2].slots[0].clone();
         a.save_to(path.clone());
         assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
         let saved = reload(&path);
         assert_eq!(saved.mixer[2].slots[0], named, "byte for byte");
-        assert_eq!(wrapped_slot(saved.mixer[3].slots[0].as_ref().unwrap()).unwrap().state, a.state.session.plugins.state(fx_key(3, 0)).unwrap());
+        assert_eq!(
+            wrapped_slot(saved.mixer[3].slots[0].as_ref().unwrap()).unwrap().state,
+            a.state.session.plugins.state(fx_key(3, 0)).unwrap()
+        );
         // Saved again, still untouched: the same.
         a.save_to(path.clone());
         assert_eq!(reload(&path).mixer[2].slots[0], named);
@@ -688,5 +836,4 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         assert_eq!((std::path::PathBuf::from(&r.path), r.state), (exe, start));
     }
-
 }

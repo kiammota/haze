@@ -16,12 +16,16 @@ use ui::kit::menu::{self as kmenu, MenuStyle};
 use ui::Canvas;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
-    BeginPaint, ClientToScreen, CreateFontW, DeleteObject, EndPaint, GetMonitorInfoW, InvalidateRect, MonitorFromPoint, SetDIBitsToDevice, UpdateWindow, BITMAPINFO,
-    BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HDC, MONITORINFO, MONITOR_DEFAULTTONEAREST, PAINTSTRUCT,
+    BeginPaint, ClientToScreen, CreateFontW, DeleteObject, EndPaint, GetMonitorInfoW, InvalidateRect, MonitorFromPoint,
+    SetDIBitsToDevice, UpdateWindow, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HDC, MONITORINFO,
+    MONITOR_DEFAULTTONEAREST, PAINTSTRUCT,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Controls::EM_SETSEL;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetCapture, GetFocus, GetKeyState, ReleaseCapture, SetCapture, SetFocus, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_MENU, VK_RETURN, VK_SHIFT, VK_UP};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    GetCapture, GetFocus, GetKeyState, ReleaseCapture, SetCapture, SetFocus, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_MENU,
+    VK_RETURN, VK_SHIFT, VK_UP,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use crate::{MenuDef, Opener};
@@ -179,7 +183,17 @@ unsafe extern "system" fn pop_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
             if !p.is_null() {
                 let pop = &mut *p;
                 pop.canvas.begin_frame(None);
-                kmenu::paint(&mut pop.canvas, &pop.palette, &pop.items, &pop.layout, pop.style, 0.0, 0.0, pop.hover, pop.current);
+                kmenu::paint(
+                    &mut pop.canvas,
+                    &pop.palette,
+                    &pop.items,
+                    &pop.layout,
+                    pop.style,
+                    0.0,
+                    0.0,
+                    pop.hover,
+                    pop.current,
+                );
                 let (w, h) = ((pop.layout.w * pop.scale).ceil() as u32, (pop.layout.h * pop.scale).ceil() as u32);
                 pop.buf.resize((w * h) as usize, 0);
                 pop.canvas.copy_to_xrgb(&mut pop.buf);
@@ -217,7 +231,15 @@ pub fn popup<C: Clone>(owner: HWND, x: i32, y: i32, def: &MenuDef<C>, pal: &Pale
     }
 }
 
-fn popup_at<C: Clone>(owner: HWND, x: i32, y: i32, def: &MenuDef<C>, pal: &Palette, scale: f32, parent: Option<Opener>) -> PopRes<C> {
+fn popup_at<C: Clone>(
+    owner: HWND,
+    x: i32,
+    y: i32,
+    def: &MenuDef<C>,
+    pal: &Palette,
+    scale: f32,
+    parent: Option<Opener>,
+) -> PopRes<C> {
     if crate::no_modal() {
         return PopRes::Cancel;
     }
@@ -345,7 +367,8 @@ fn popup_at<C: Clone>(owner: HWND, x: i32, y: i32, def: &MenuDef<C>, pal: &Palet
                     }
                     let n = def.items.len();
                     if vk == VK_DOWN || vk == VK_UP {
-                        let mut i = (*pop).hover.or((*pop).current).map_or(if vk == VK_DOWN { n - 1 } else { 0 }, |i| i);
+                        let mut i =
+                            (*pop).hover.or((*pop).current).map_or(if vk == VK_DOWN { n - 1 } else { 0 }, |i| i);
                         for _ in 0..n {
                             i = if vk == VK_DOWN { (i + 1) % n } else { (i + n - 1) % n };
                             if def.items[i].clickable() {

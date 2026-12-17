@@ -27,7 +27,12 @@ pub fn code(v: f64) -> (u16, u8) {
 }
 
 /// Sends the outputs whose code changed since `sent` (`None`: not sent yet), at `timing`.
-pub fn send_outputs<P: Plugin>(ctx: &mut impl ProcessContext<P>, sent: &mut [Option<(u16, u8)>], values: &[f64], timing: u32) {
+pub fn send_outputs<P: Plugin>(
+    ctx: &mut impl ProcessContext<P>,
+    sent: &mut [Option<(u16, u8)>],
+    values: &[f64],
+    timing: u32,
+) {
     for (k, (&v, last)) in values.iter().zip(sent.iter_mut()).enumerate() {
         let c = code(v);
         if *last == Some(c) {

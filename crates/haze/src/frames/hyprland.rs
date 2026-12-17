@@ -119,7 +119,9 @@ fn ours() -> Option<Vec<String>> {
 
 /// Sets a window property: a Lua dispatch (Hyprland's Lua configuration), else the older syntax.
 fn set(address: &str, prop: &str, value: &str) {
-    let lua = format!("dispatch hl.dsp.window.set_prop({{ prop = '{prop}', value = '{value}', window = 'address:{address}' }})");
+    let lua = format!(
+        "dispatch hl.dsp.window.set_prop({{ prop = '{prop}', value = '{value}', window = 'address:{address}' }})"
+    );
     if ask(&lua).as_deref() != Some("ok") {
         ask(&format!("dispatch setprop address:{address} {prop} {value}"));
     }

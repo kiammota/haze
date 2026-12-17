@@ -43,7 +43,13 @@ pub fn paint(ui: &mut Ui, s: &State, b: &LinkBox) {
     let dim = t.text_dim;
     // Title bar.
     let all = !b.all.is_empty();
-    ui.c.text(f.bold(), r.x + 10.0, r.y + 7.0, t.text, if all { "Link all parameters" } else { "Remote control settings" });
+    ui.c.text(
+        f.bold(),
+        r.x + 10.0,
+        r.y + 7.0,
+        t.text,
+        if all { "Link all parameters" } else { "Remote control settings" },
+    );
     let x = Rect::new(r.right() - 24.0, r.y + 4.0, 20.0, 20.0);
     let hov = super::close_button(ui, x, x, Action::Remote(RAct::Close), "Close (Esc)");
     ui.c.icon(&ui::tabler::X, x.inset(3.0), if hov { t.tx(0xffffff) } else { t.text });
@@ -65,7 +71,11 @@ pub fn paint(ui: &mut Ui, s: &State, b: &LinkBox) {
     for (i, (label, v, a, hint)) in [
         ("Port", port, RAct::Port, "MIDI input port number (--- = any device)"),
         ("Channel", ch, RAct::Channel, "MIDI channel number"),
-        if all { ("First ctrl", cc, RAct::Ctrl, "Controller of the first parameter (the next ones follow)") } else { ("Ctrl", cc, RAct::Ctrl, "Continuous Controller number") },
+        if all {
+            ("First ctrl", cc, RAct::Ctrl, "Controller of the first parameter (the next ones follow)")
+        } else {
+            ("Ctrl", cc, RAct::Ctrl, "Continuous Controller number")
+        },
     ]
     .into_iter()
     .enumerate()
@@ -120,13 +130,28 @@ pub fn paint(ui: &mut Ui, s: &State, b: &LinkBox) {
         let gy = r.y + 322.0;
         group(ui, r, gy, 42.0, "Internal controller");
         let cb = Rect::new(r.x + 20.0, gy + 14.0, r.w - 40.0, 21.0);
-        let hov = hit(ui, cb, RAct::Internal, "Link assignment: an automation clip that drives the control (click for the next)");
+        let hov = hit(
+            ui,
+            cb,
+            RAct::Internal,
+            "Link assignment: an automation clip that drives the control (click for the next)",
+        );
         combo(ui, cb, &crate::auto_targets::internal_name(s, b.internal), hov);
     }
-    check(ui, r.x + 20.0, r.y + 326.0 + extra, b.conflicts, RAct::Conflicts, "Remove conflicts", "Auto-remove other conflicting assignments");
+    check(
+        ui,
+        r.x + 20.0,
+        r.y + 326.0 + extra,
+        b.conflicts,
+        RAct::Conflicts,
+        "Remove conflicts",
+        "Auto-remove other conflicting assignments",
+    );
     let reset = Rect::new(r.x + 10.0, r.bottom() - 32.0, 80.0, 24.0);
     let accept = Rect::new(r.right() - 90.0, r.bottom() - 32.0, 80.0, 24.0);
-    for (bt, a, label, hint) in [(reset, RAct::Reset, "Reset", "Reset all settings"), (accept, RAct::Accept, "Accept", "Make the link")] {
+    for (bt, a, label, hint) in
+        [(reset, RAct::Reset, "Reset", "Reset all settings"), (accept, RAct::Accept, "Accept", "Make the link")]
+    {
         let hov = hit(ui, bt, a, hint);
         if lemon {
             lk::outlined(ui.c, bt, lk::r_btn(t), t.s(0x161819), lk::face(t.s(0x2a2d2f), kit::State::hover(hov)));

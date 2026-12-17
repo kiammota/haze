@@ -48,7 +48,12 @@ impl App {
     /// Asks the user whether client `who` may save the project to `path`.
     pub fn ask_save(&mut self, who: &str, path: std::path::PathBuf) {
         use crate::dialog::{Answer, Kind, Msg, Then};
-        let text = vec![(who.to_string(), true), (" asks to save the project to ".into(), false), (path.display().to_string(), true), (".".into(), false)];
+        let text = vec![
+            (who.to_string(), true),
+            (" asks to save the project to ".into(), false),
+            (path.display().to_string(), true),
+            (".".into(), false),
+        ];
         let mut msg = Msg::new(Kind::Warning, "Save", text, &[Answer::Yes, Answer::No], Then::ClientSave(path));
         msg.labels = vec!["Save", "Don't save"];
         self.show_msg(msg);
@@ -64,11 +69,17 @@ impl App {
             super::By::User => "You".into(),
         };
         const SHOWN: usize = 8;
-        let mut lines: Vec<String> = p.changes.iter().take(SHOWN).map(|c| format!("\n  {}: {} > {}", c.path, c.before, c.after)).collect();
+        let mut lines: Vec<String> =
+            p.changes.iter().take(SHOWN).map(|c| format!("\n  {}: {} > {}", c.path, c.before, c.after)).collect();
         if p.changes.len() > SHOWN {
             lines.push(format!("\n  and {} more", p.changes.len() - SHOWN));
         }
-        let head = format!(" proposes \"{}\" ({} change{}):", p.name, p.changes.len(), if p.changes.len() == 1 { "" } else { "s" });
+        let head = format!(
+            " proposes \"{}\" ({} change{}):",
+            p.name,
+            p.changes.len(),
+            if p.changes.len() == 1 { "" } else { "s" }
+        );
         let text = vec![(who, true), (head, false), (lines.concat(), false)];
         let mut msg = Msg::new(Kind::Info, "Proposal", text, &[Answer::Yes, Answer::No], Then::Proposal(n));
         msg.labels = vec!["Apply", "Discard"];

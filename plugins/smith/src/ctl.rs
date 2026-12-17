@@ -328,7 +328,9 @@ pub fn name(f: Field) -> String {
         Field::Part(_, p, k) => match (p, k) {
             (0, 0) => "Enable envelope".into(),
             (_, 0) => "Enable LFO".into(),
-            (0, 1..=4) => ["Attack time scale", "Decay time scale", "Sustain level offset", "Release time scale"][k - 1].into(),
+            (0, 1..=4) => {
+                ["Attack time scale", "Decay time scale", "Sustain level offset", "Release time scale"][k - 1].into()
+            }
             (_, 1..=4) => ["LFO speed", "LFO tension", "LFO skew", "LFO pulse width"][k - 1].into(),
             (_, 5) => "Tempo-based time".into(),
             (0, _) => "Shared / retriggered envelope".into(),
@@ -452,7 +454,13 @@ pub fn parse(f: Field, s: &str, cur: i32) -> Option<i32> {
 /// The value a switch moves to.
 pub fn toggled(f: Field, v: i32) -> i32 {
     match f {
-        Field::Int(FLAT) => if v != 0 { 0 } else { -1 },
+        Field::Int(FLAT) => {
+            if v != 0 {
+                0
+            } else {
+                -1
+            }
+        }
         _ => i32::from(v == 0),
     }
 }

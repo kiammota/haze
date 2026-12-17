@@ -28,7 +28,8 @@ pub fn sampler_channel(i: u16, name: &str, mixer_track: u16) -> Channel {
         layer_children: Vec::new(),
         envelopes: Default::default(),
         rack: Default::default(),
-        misc: Default::default(), sound: Default::default(),
+        misc: Default::default(),
+        sound: Default::default(),
         lemon_icon: None,
     }
 }
@@ -69,7 +70,8 @@ pub fn add_plugin_channel(p: &mut Project, name: &str) -> usize {
 /// after the highest one in use. Returns its rack row.
 pub fn add_channel(p: &mut Project) -> usize {
     let index = p.channels.iter().map(|c| c.index + 1).max().unwrap_or(0);
-    let track = (p.channels.iter().map(|c| c.mixer_track).max().unwrap_or(0) + 1).min(crate::edit::mixer::max_insert(p));
+    let track =
+        (p.channels.iter().map(|c| c.mixer_track).max().unwrap_or(0) + 1).min(crate::edit::mixer::max_insert(p));
     p.channels.push(sampler_channel(index, crate::plugins::LEMON_SAMPLER, track));
     p.channels.len() - 1
 }
@@ -116,7 +118,11 @@ pub fn default_project(st: &crate::settings_file::SettingsStore) -> Project {
 pub fn preview_project(st: &crate::settings_file::SettingsStore, path: &str) -> Project {
     let mut p = template_project(st, &["Preview"]);
     p.channels[0].sample_path = Some(path.to_string());
-    p.patterns = vec![Pattern { number: 1, notes: vec![Note { length: u32::from(p.ppq.max(4)), ..Note::step(0, 0) }], ..Pattern::default() }];
+    p.patterns = vec![Pattern {
+        number: 1,
+        notes: vec![Note { length: u32::from(p.ppq.max(4)), ..Note::step(0, 0) }],
+        ..Pattern::default()
+    }];
     p.arrangements.clear();
     p
 }

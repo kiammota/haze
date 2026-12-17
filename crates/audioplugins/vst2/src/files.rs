@@ -71,7 +71,11 @@ pub fn standard_dirs() -> Vec<PathBuf> {
                 v.extend(home.as_ref().map(|h| h.join(".vst")));
                 v.push(PathBuf::from("/usr/lib/vst"));
                 v.push(PathBuf::from("/usr/local/lib/vst"));
-                let lxvst = [home.map(|h| h.join(".lxvst")), Some(PathBuf::from("/usr/lib/lxvst")), Some(PathBuf::from("/usr/local/lib/lxvst"))];
+                let lxvst = [
+                    home.map(|h| h.join(".lxvst")),
+                    Some(PathBuf::from("/usr/lib/lxvst")),
+                    Some(PathBuf::from("/usr/local/lib/lxvst")),
+                ];
                 v.extend(lxvst.into_iter().flatten().filter(|p| p.is_dir()));
             }
         }
@@ -96,7 +100,17 @@ fn registry_dir() -> Option<PathBuf> {
     let mut bytes = (buf.len() * 2) as u32;
     // SAFETY: the buffer holds `bytes` bytes; the strings are NUL-terminated. A value with environment variables in it
     // comes back expanded.
-    let r = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr().cast(), &mut bytes) };
+    let r = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            key.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            buf.as_mut_ptr().cast(),
+            &mut bytes,
+        )
+    };
     if r != 0 {
         return None;
     }
@@ -117,7 +131,8 @@ pub fn module_file(path: &Path) -> PathBuf {
 
 /// Whether `p` has the plugin extension of this platform (a folder on macOS, a file elsewhere).
 pub fn has_extension(p: &Path) -> bool {
-    p.extension().is_some_and(|x| x.eq_ignore_ascii_case(EXTENSION)) && if cfg!(target_os = "macos") { p.is_dir() } else { p.is_file() }
+    p.extension().is_some_and(|x| x.eq_ignore_ascii_case(EXTENSION))
+        && if cfg!(target_os = "macos") { p.is_dir() } else { p.is_file() }
 }
 
 /// Whether `p` is a VST 2 plugin file of this platform: a `.vst` bundle on macOS; elsewhere a library with the plugin
@@ -152,7 +167,9 @@ pub fn unsupported(path: &Path) -> Option<String> {
     if cfg!(all(windows, target_pointer_width = "64")) && pe_machine(&file) == Some("x86") && !bridge_available() {
         return Some(NO_BRIDGE.into());
     }
-    if cfg!(all(target_os = "macos", target_arch = "aarch64")) && macho_cpus(&file).is_some_and(|c| !c.is_empty() && !c.contains(&CPU_ARM64)) {
+    if cfg!(all(target_os = "macos", target_arch = "aarch64"))
+        && macho_cpus(&file).is_some_and(|c| !c.is_empty() && !c.contains(&CPU_ARM64))
+    {
         return Some("built for Intel Macs only, which Haze on Apple silicon cannot load".into());
     }
     None

@@ -109,7 +109,13 @@ fn tcp(at: &str, tx: Sender<Request>, wake: fn()) -> std::io::Result<String> {
 
 /// One connection's thread: each line to the UI thread, each answer back.
 #[cfg(feature = "rpc")]
-fn serve<R: BufRead + Send + 'static, W: Write + Send + 'static>(conn: u64, r: R, mut w: W, tx: Sender<Request>, wake: fn()) {
+fn serve<R: BufRead + Send + 'static, W: Write + Send + 'static>(
+    conn: u64,
+    r: R,
+    mut w: W,
+    tx: Sender<Request>,
+    wake: fn(),
+) {
     let _ = std::thread::Builder::new().name(format!("control {conn}")).spawn(move || {
         for line in r.lines() {
             let Ok(line) = line else { break };
@@ -166,7 +172,9 @@ impl Flags {
                 }
                 "--control-level" => {
                     let v = args.get(i + 1).ok_or("--control-level needs read, propose or edit")?;
-                    f.level = Some(Level::parse(v).ok_or_else(|| format!("--control-level: {v} is not read, propose or edit"))?);
+                    f.level = Some(
+                        Level::parse(v).ok_or_else(|| format!("--control-level: {v} is not read, propose or edit"))?,
+                    );
                     args.drain(i..i + 2);
                     continue;
                 }
@@ -175,7 +183,8 @@ impl Flags {
                     continue;
                 }
             };
-            let v = args.get(i + 1).filter(|v| !v.starts_with("--")).ok_or_else(|| format!("{} needs a value", args[i]))?;
+            let v =
+                args.get(i + 1).filter(|v| !v.starts_with("--")).ok_or_else(|| format!("{} needs a value", args[i]))?;
             *slot = Some(v.clone());
             args.drain(i..i + 2);
         }
@@ -197,11 +206,21 @@ impl Server {
 }
 
 /// `--serve`: the app without a window, `project` opened, answering clients until the process is ended.
-pub fn serve_headless(at: &str, level: Level, token: Option<String>, project: Option<std::path::PathBuf>, midi: bool) -> ! {
+pub fn serve_headless(
+    at: &str,
+    level: Level,
+    token: Option<String>,
+    project: Option<std::path::PathBuf>,
+    midi: bool,
+) -> ! {
     // A session of its own: no window, no `App` (control-plane step 8).
     // The user folder's settings, as the window's app reads them.
     let settings = crate::settings_file::SettingsStore::user();
-    let mut ses = crate::session::Session::new(crate::projects::default_project(&settings), crate::transport::Transport::new(crate::factory_folder::dir(&settings)), settings);
+    let mut ses = crate::session::Session::new(
+        crate::projects::default_project(&settings),
+        crate::transport::Transport::new(crate::factory_folder::dir(&settings)),
+        settings,
+    );
     // The plugins of the last scan, as the window's app has them before its own scan.
     ses.plugins = crate::project_io::last_scan();
     ses.project.get_mut().work_time = Some(crate::project_info::work_time_now());
@@ -227,7 +246,10 @@ pub fn serve_headless(at: &str, level: Level, token: Option<String>, project: Op
     ses.rpc_server = Some(server);
     if midi {
         ses.midi = crate::midi_in::MidiIn::open(&ses.settings, || {});
-        eprintln!("Haze: MIDI inputs {}", ses.midi.inputs.iter().filter(|i| i.open).map(|i| i.name.as_str()).collect::<Vec<_>>().join(", "));
+        eprintln!(
+            "Haze: MIDI inputs {}",
+            ses.midi.inputs.iter().filter(|i| i.open).map(|i| i.name.as_str()).collect::<Vec<_>>().join(", ")
+        );
     }
     loop {
         serve_tick(&mut ses);
@@ -243,7 +265,12 @@ pub fn serve_tick(ses: &mut crate::session::Session) {
     ses.control.settle_tick(&mut ses.project, edited);
     if let Some(mut server) = ses.rpc_server.take() {
         while let Ok(req) = server.rx.try_recv() {
-            let mut client = server.clients.remove(&req.conn).unwrap_or_else(|| Client { name: format!("Client {}", req.conn), level: server.level, saves: server.headless, token: server.token.clone() });
+            let mut client = server.clients.remove(&req.conn).unwrap_or_else(|| Client {
+                name: format!("Client {}", req.conn),
+                level: server.level,
+                saves: server.headless,
+                token: server.token.clone(),
+            });
             if let Some(a) = super::rpc::rpc_line_in(ses, &mut client, &req.line, 0, &mut super::rpc::Asks::default()) {
                 let _ = req.reply.send(a);
             }

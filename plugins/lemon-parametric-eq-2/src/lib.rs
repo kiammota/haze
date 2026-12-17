@@ -193,7 +193,12 @@ impl Plugin for LemonEq {
         self.eq.preroll();
     }
 
-    fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
+    fn process(
+        &mut self,
+        buffer: &mut Buffer,
+        _aux: &mut AuxiliaryBuffers,
+        ctx: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
         self.apply();
         // The delay is looked at every block and reported when it has changed (LIN on or off, its size, HQ Enhanced).
         let latency = self.eq.latency() as u32;
@@ -226,7 +231,8 @@ impl ClapPlugin for LemonEq {
     const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's 7-band parametric EQ");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Equalizer, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] =
+        &[ClapFeature::AudioEffect, ClapFeature::Equalizer, ClapFeature::Stereo];
 }
 
 impl Vst3Plugin for LemonEq {

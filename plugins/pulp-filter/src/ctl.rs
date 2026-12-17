@@ -89,9 +89,7 @@ pub fn name(st: &State, k: usize) -> String {
                 };
                 s.into()
             }
-            Some((_, FilterParam::Lfo(_, i))) => {
-                ["LFO speed", "LFO tension", "LFO skew", "LFO pulse width"][i].into()
-            }
+            Some((_, FilterParam::Lfo(_, i))) => ["LFO speed", "LFO tension", "LFO skew", "LFO pulse width"][i].into(),
             None => String::new(),
         },
     }
@@ -186,7 +184,11 @@ pub fn parse(st: &State, k: usize, s: &str, cur: i32) -> Option<i32> {
         return Some(v);
     }
     let near = |v: &i32| (amount(k, *v) - x).abs();
-    if same.is_empty() { (lo..=hi).min_by(|a, b| near(a).total_cmp(&near(b))) } else { same.into_iter().min_by(|a, b| near(a).total_cmp(&near(b))) }
+    if same.is_empty() {
+        (lo..=hi).min_by(|a, b| near(a).total_cmp(&near(b)))
+    } else {
+        same.into_iter().min_by(|a, b| near(a).total_cmp(&near(b)))
+    }
 }
 
 #[cfg(test)]

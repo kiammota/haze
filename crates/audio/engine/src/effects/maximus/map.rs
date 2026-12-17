@@ -155,7 +155,11 @@ impl Segment {
         match self.mode {
             0 => single(x),
             1 => {
-                if x < 0.5 { single(2.0 * x) / 2.0 } else { 1.0 - single(2.0 * (1.0 - x)) / 2.0 }
+                if x < 0.5 {
+                    single(2.0 * x) / 2.0
+                } else {
+                    1.0 - single(2.0 * (1.0 - x)) / 2.0
+                }
             }
             2 => 0.0,
             3 => f64::from((round(x * c0 - c2) as f32) * c1 as f32),
@@ -182,7 +186,11 @@ impl Segment {
             }
             7 => curve2(x),
             8 => {
-                if x < 0.5 { curve2(2.0 * x) / 2.0 } else { 1.0 - curve2(2.0 * (1.0 - x)) / 2.0 }
+                if x < 0.5 {
+                    curve2(2.0 * x) / 2.0
+                } else {
+                    1.0 - curve2(2.0 * (1.0 - x)) / 2.0
+                }
             }
             9 => {
                 let a = x * std::f64::consts::FRAC_PI_2;
@@ -195,7 +203,11 @@ impl Segment {
             }
             11 => curve3(x) - c2,
             12 => {
-                if x < 0.5 { curve3(2.0 * x) - c2 } else { (1.0 - curve3(2.0 * (1.0 - x))) + c2 }
+                if x < 0.5 {
+                    curve3(2.0 * x) - c2
+                } else {
+                    (1.0 - curve3(2.0 * (1.0 - x))) + c2
+                }
             }
             _ => 0.0,
         }

@@ -118,7 +118,11 @@ impl Field {
         match self {
             Field::Key => key_name(v),
             Field::Cut | Field::CutBy => {
-                if v < 0 { "--".into() } else { (v + 1).to_string() }
+                if v < 0 {
+                    "--".into()
+                } else {
+                    (v + 1).to_string()
+                }
             }
             Field::PadVolume | Field::LayerVolume => format!("{}%", (v as f32 * 100.0 / 128.0).round()),
             Field::PadPan | Field::LayerPan => match v {
@@ -326,7 +330,13 @@ fn grid(ui: &mut Ui, look: &Look) {
         } else {
             "empty".into()
         };
-        let col = if !has { plug::OFF } else if !loaded { MISSING } else { ink };
+        let col = if !has {
+            plug::OFF
+        } else if !loaded {
+            MISSING
+        } else {
+            ink
+        };
         let name = elide(ui.c, SMALL, &name, r.w - 12.0);
         ui.c.text(SMALL, r.x + 6.0, r.cy() - 2.0, col, &name);
         ui.hit(r, t);
@@ -374,7 +384,12 @@ fn pad_card(ui: &mut Ui, pad: Option<&Pad>, n: usize) {
     titled(ui, PAD_CARD, &format!("PAD {}{}", if n >= 16 { "B" } else { "A" }, n % 16 + 1));
     lemon::field(ui.c, NAME, Kst { disabled: pad.is_none(), ..Kst::NORMAL });
     let name = pad.map(|p| p.name.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| "(no name)".into());
-    ui.c.text_center(LABEL, NAME, if pad.is_some_and(|p| !p.name.is_empty()) { brand::TEXT } else { plug::FAINT }, &name);
+    ui.c.text_center(
+        LABEL,
+        NAME,
+        if pad.is_some_and(|p| !p.name.is_empty()) { brand::TEXT } else { plug::FAINT },
+        &name,
+    );
     let v = |f: Field| pad.and_then(|p| value(p, 0, f));
     value_box(ui, BOX_X[0], PAD_BOX_Y, Field::Key, v(Field::Key), "KEY");
     value_box(ui, BOX_X[1], PAD_BOX_Y, Field::Cut, v(Field::Cut), "CUT");
@@ -392,7 +407,13 @@ fn layer_card(ui: &mut Ui, pad: Option<&Pad>, layer: usize, loaded: bool) {
     for (r, t, left) in [(PREV, Target::Prev, true), (NEXT, Target::Next, false)] {
         let enabled = if left { layer > 0 } else { layer + 1 < n };
         let kst = ui.state(r, &t);
-        let col = if !enabled { plug::OFF } else if kst.hover { brand::TEXT } else { plug::DIM };
+        let col = if !enabled {
+            plug::OFF
+        } else if kst.hover {
+            brand::TEXT
+        } else {
+            plug::DIM
+        };
         let (x, y) = (r.cx(), r.cy());
         let d = if left { -1.0 } else { 1.0 };
         ui.c.fill_polygon(&[(x - 3.0 * d, y - 4.0), (x - 3.0 * d, y + 4.0), (x + 3.0 * d, y)], col);
@@ -404,7 +425,11 @@ fn layer_card(ui: &mut Ui, pad: Option<&Pad>, layer: usize, loaded: bool) {
     lemon::field(ui.c, SAMPLE, Kst { disabled: l.is_none(), ..Kst::NORMAL });
     let file = l.map(|l| file_name(&l.path).to_string()).filter(|s| !s.is_empty());
     // A file that did not open is red, as on its pad.
-    let col = match &file { None => plug::FAINT, Some(_) if !loaded => MISSING, Some(_) => brand::TEXT };
+    let col = match &file {
+        None => plug::FAINT,
+        Some(_) if !loaded => MISSING,
+        Some(_) => brand::TEXT,
+    };
     let s = elide(ui.c, LABEL, file.as_deref().unwrap_or("No sample: LOAD opens one"), SAMPLE.w - 12.0);
     ui.c.text(LABEL, SAMPLE.x + 6.0, SAMPLE.cy() - 7.0, col, &s);
     let kst = ui.state(LOAD, &Target::Load);

@@ -17,11 +17,11 @@ use std::path::{Path, PathBuf};
 
 use model::{DataFolder, Project};
 
-
 /// The Data folder combo's key (no label is drawn beside it: the group's title names it) and its choices, in the order
 /// of event 167's values.
 pub const COMBO: &str = "Data folder";
-pub const CHOICES: [&str; 3] = ["Don't use a data folder", "Store data relative to the project file", "Store data in the specified folder"];
+pub const CHOICES: [&str; 3] =
+    ["Don't use a data folder", "Store data relative to the project file", "Store data in the specified folder"];
 /// The Rename button and the folder button (with the path beside it), by their `SAct::Button` keys.
 pub const RENAME: &str = "Rename";
 pub const SET_FOLDER: &str = "Set data folder...";
@@ -44,7 +44,8 @@ pub const ATTENTION: &str = "Attention";
 pub const COPY_QUESTION: &str = "What should be done with the samples used in this project?";
 pub const COPY_LABELS: [&str; 2] = ["Copy to the data folder", "Don't copy"];
 pub const PICK_TITLE: &str = "Select a directory";
-pub const CHANGED_QUESTION: &str = "The project data folder has been changed. What do you want to do with the current project?";
+pub const CHANGED_QUESTION: &str =
+    "The project data folder has been changed. What do you want to do with the current project?";
 pub const CHANGED_LABELS: [&str; 2] = ["Save to the folder", "Don't save to the folder"];
 
 /// What waits for one of the data folder's dialogs (`Then::DataFolder`).
@@ -168,7 +169,9 @@ pub fn copy_sample(src: &Path, dir: &Path) -> std::io::Result<PathBuf> {
 /// Whether `name` can name a file or folder: not empty, not only dots, none of the characters Windows refuses.
 pub fn valid_name(name: &str) -> bool {
     let n = name.trim();
-    !n.is_empty() && !n.chars().all(|c| c == '.') && !n.chars().any(|c| matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control())
+    !n.is_empty()
+        && !n.chars().all(|c| c == '.')
+        && !n.chars().any(|c| matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control())
 }
 
 #[cfg(test)]
@@ -199,5 +202,4 @@ mod tests {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, vec![7u8; n]).unwrap();
     }
-
 }

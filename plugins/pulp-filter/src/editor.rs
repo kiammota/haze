@@ -53,7 +53,9 @@ impl Editor for PulpEditor {
         let params = self.params.clone();
         match parent {
             #[cfg(windows)]
-            ParentWindowHandle::Win32Hwnd(hwnd) => Box::new(win32::open(hwnd, scale, params, context, self.hwnd.clone())),
+            ParentWindowHandle::Win32Hwnd(hwnd) => {
+                Box::new(win32::open(hwnd, scale, params, context, self.hwnd.clone()))
+            }
             #[cfg(target_os = "linux")]
             ParentWindowHandle::X11Window(window) => Box::new(gui::open(window, scale, params, context, &self.slot)),
             #[cfg(target_os = "macos")]
@@ -377,7 +379,11 @@ impl Logic {
     }
 
     fn snapped(&self, t: f64, l: f32, span: f64) -> (f64, f32) {
-        if self.view.tools[2] { ((t / span * SNAP_T).round() * span / SNAP_T, (l * SNAP_L).round() / SNAP_L) } else { (t, l) }
+        if self.view.tools[2] {
+            ((t / span * SNAP_T).round() * span / SNAP_T, (l * SNAP_L).round() / SNAP_L)
+        } else {
+            (t, l)
+        }
     }
 
     /// A level as the target shows it: a pan as left / right, an additive target signed, others as percent.
@@ -392,7 +398,9 @@ impl Logic {
                 }
             }
             Shown::Part(t, _) if additive(t) => format!("{}%", ((2.0 * l - 1.0) * 100.0).round() as i32),
-            Shown::Ws if self.st.filters[self.f()].ws_bipolar != 0 => format!("{}%", ((2.0 * l - 1.0) * 100.0).round() as i32),
+            Shown::Ws if self.st.filters[self.f()].ws_bipolar != 0 => {
+                format!("{}%", ((2.0 * l - 1.0) * 100.0).round() as i32)
+            }
             _ => format!("{}%", (l * 100.0).round() as i32),
         }
     }
@@ -447,10 +455,13 @@ impl Logic {
                 Sw::Tempo => "Tempo-based time".into(),
             },
             Some(Target::Order(o)) => {
-                let m = ["off", "single", "dual", "triple", "alternate dual", "alternate triple"][(*o).clamp(0, 5) as usize];
+                let m = ["off", "single", "dual", "triple", "alternate dual", "alternate triple"]
+                    [(*o).clamp(0, 5) as usize];
                 format!("Filter mode: {m}")
             }
-            Some(Target::Type) => format!("Filter type: {}", view::TYPE_NAMES[self.st.filters[f].kind.clamp(0, TYPES - 1) as usize]),
+            Some(Target::Type) => {
+                format!("Filter type: {}", view::TYPE_NAMES[self.st.filters[f].kind.clamp(0, TYPES - 1) as usize])
+            }
             Some(Target::TargetTab(i)) => {
                 let n = [
                     "panning",
@@ -466,10 +477,20 @@ impl Logic {
                 format!("Editor target: {n}")
             }
             Some(Target::PartTab(i)) => {
-                let n = ["pattern", "LFO", "modulation X mapping", "modulation Y mapping", "input envelope follower mapping"][*i];
+                let n = [
+                    "pattern",
+                    "LFO",
+                    "modulation X mapping",
+                    "modulation Y mapping",
+                    "input envelope follower mapping",
+                ][*i];
                 format!("Articulator part: {n}")
             }
-            Some(Target::Pad) => format!("X / Y modulation: {} / {}", ctl::text(&self.st, 6, self.st.mod_x()), ctl::text(&self.st, 7, self.st.mod_y())),
+            Some(Target::Pad) => format!(
+                "X / Y modulation: {} / {}",
+                ctl::text(&self.st, 6, self.st.mod_x()),
+                ctl::text(&self.st, 7, self.st.mod_y())
+            ),
             Some(Target::Point(i)) => self.point_hint(*i),
             Some(Target::Tension(i)) => {
                 let t = self.curve().and_then(|c| c.points.get(*i)).map_or(0.0, |p| p.tension);
@@ -479,11 +500,15 @@ impl Logic {
             Some(Target::Tool(k)) => view::TOOL_NAMES[*k].into(),
             Some(Target::CurveOptions) | Some(Target::Header(1)) => "Options".into(),
             Some(Target::Header(_)) | Some(Target::Logo) => "Show info".into(),
-            Some(Target::Oversampling) => format!("Oversampling factor: {}", view::OVERSAMPLING_LABELS[self.st.oversampling() as usize]),
+            Some(Target::Oversampling) => {
+                format!("Oversampling factor: {}", view::OVERSAMPLING_LABELS[self.st.oversampling() as usize])
+            }
             Some(Target::Desc) => "Info / comments".into(),
             Some(Target::Inert(s)) => (*s).into(),
             Some(Target::Cover) => String::new(),
-            Some(t) => Self::param(t).map(|k| format!("{}: {}", ctl::name(&self.st, k), ctl::text(&self.st, k, ctl::shown(&self.st, k)))).unwrap_or_default(),
+            Some(t) => Self::param(t)
+                .map(|k| format!("{}: {}", ctl::name(&self.st, k), ctl::text(&self.st, k, ctl::shown(&self.st, k))))
+                .unwrap_or_default(),
         }
     }
 
@@ -533,8 +558,12 @@ impl Logic {
                     self.commit();
                 }
             }
-            (Target::Type, Btn::Left | Btn::Right) => acts.push(Act::Menu(MenuReq::Type, view::TYPE_BOX.x, view::TYPE_BOX.bottom())),
-            (Target::Oversampling, Btn::Left | Btn::Right) => acts.push(Act::Menu(MenuReq::Oversampling, view::OVERSAMPLING.x, view::OVERSAMPLING.bottom())),
+            (Target::Type, Btn::Left | Btn::Right) => {
+                acts.push(Act::Menu(MenuReq::Type, view::TYPE_BOX.x, view::TYPE_BOX.bottom()))
+            }
+            (Target::Oversampling, Btn::Left | Btn::Right) => {
+                acts.push(Act::Menu(MenuReq::Oversampling, view::OVERSAMPLING.x, view::OVERSAMPLING.bottom()))
+            }
             (Target::Header(1), Btn::Left) => acts.push(Act::Menu(MenuReq::Options, x, y)),
             (Target::Header(2), Btn::Left) | (Target::Logo, Btn::Left) => self.view.info = true,
             (Target::CurveOptions, Btn::Left) => acts.push(Act::Menu(MenuReq::Curve, x, y)),
@@ -620,7 +649,8 @@ impl Logic {
             }
             Some(Drag::Tension(i, sign)) => {
                 let f = if m.ctrl { FINE } else { 1.0 };
-                let t = self.curve().and_then(|c| c.points.get(i)).map_or(0.0, |p| p.tension) - sign * dy * f / TENSION_PX;
+                let t =
+                    self.curve().and_then(|c| c.points.get(i)).map_or(0.0, |p| p.tension) - sign * dy * f / TENSION_PX;
                 self.edit_curve(|c| edit::set_tension(c, i, t));
             }
             _ => return vec![],
@@ -763,7 +793,10 @@ impl Logic {
         }
         if c.kind != MAP {
             m.head("Loop", Cmd::None);
-            m.add(MenuItem::item("Loop start").mark(Mark::Check(c.loop_start == i as i32)), cmd(CurveCmd::Marker(i, false)));
+            m.add(
+                MenuItem::item("Loop start").mark(Mark::Check(c.loop_start == i as i32)),
+                cmd(CurveCmd::Marker(i, false)),
+            );
             m.add(MenuItem::item("Loop end").mark(Mark::Check(c.sustain == i as i32)), cmd(CurveCmd::Marker(i, true)));
         }
         m.sep(Cmd::None);
@@ -779,7 +812,10 @@ impl Logic {
         let cmd = Cmd::Curve;
         m.head("State", Cmd::None);
         m.add(MenuItem::item("Copy state"), cmd(CurveCmd::CopyState));
-        m.add(MenuItem::item("Paste state").enabled(self.curve_clip.as_ref().is_some_and(|s| s.kind == c.kind)), cmd(CurveCmd::PasteState));
+        m.add(
+            MenuItem::item("Paste state").enabled(self.curve_clip.as_ref().is_some_and(|s| s.kind == c.kind)),
+            cmd(CurveCmd::PasteState),
+        );
         m.add(MenuItem::item("Reset"), cmd(CurveCmd::Reset));
         m.head("Tools", Cmd::None);
         m.add(MenuItem::item("Make all loop").enabled(c.kind != MAP), cmd(CurveCmd::AllLoop));
@@ -796,7 +832,13 @@ impl Logic {
                 c.keep_love_philter();
             }),
             Shown::Part(t, p) => {
-                let n = if p == 1 { 1.0 } else if additive(t) { 0.5 } else { 1.0 };
+                let n = if p == 1 {
+                    1.0
+                } else if additive(t) {
+                    0.5
+                } else {
+                    1.0
+                };
                 self.edit_curve(|c| edit::reset(c, n));
             }
         }
@@ -806,7 +848,12 @@ impl Logic {
         let Some(c) = self.curve() else { return };
         let n = c.points.len();
         match k {
-            CurveCmd::Delete(i) | CurveCmd::Mode(i, _) | CurveCmd::Marker(i, _) | CurveCmd::CopyLevel(i) | CurveCmd::PasteLevel(i) if i >= n => {}
+            CurveCmd::Delete(i)
+            | CurveCmd::Mode(i, _)
+            | CurveCmd::Marker(i, _)
+            | CurveCmd::CopyLevel(i)
+            | CurveCmd::PasteLevel(i)
+                if i >= n => {}
             CurveCmd::CopyLevel(i) => self.level_clip = Some(c.points[i].level),
             CurveCmd::CopyState => self.curve_clip = Some(c.clone()),
             CurveCmd::TypeIn(_) => {}
@@ -878,7 +925,9 @@ impl Logic {
     pub fn value_text(&self, t: &TypeTarget) -> String {
         match *t {
             TypeTarget::Param(k) => ctl::text(&self.st, k, ctl::shown(&self.st, k)),
-            TypeTarget::Point(i) => self.curve().and_then(|c| c.points.get(i)).map(|p| self.level_text(p.level)).unwrap_or_default(),
+            TypeTarget::Point(i) => {
+                self.curve().and_then(|c| c.points.get(i)).map(|p| self.level_text(p.level)).unwrap_or_default()
+            }
         }
     }
 
@@ -956,7 +1005,9 @@ mod win32 {
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
     use super::{Act, Btn, Logic, Mods};
@@ -998,7 +1049,13 @@ mod win32 {
         Mods { ctrl, shift, alt }
     }
 
-    pub fn open(parent: *mut c_void, scale: f32, params: Arc<PulpParams>, _ctx: Arc<dyn GuiContext>, slot: Arc<AtomicIsize>) -> Handle {
+    pub fn open(
+        parent: *mut c_void,
+        scale: f32,
+        params: Arc<PulpParams>,
+        _ctx: Arc<dyn GuiContext>,
+        slot: Arc<AtomicIsize>,
+    ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let logic = Logic::new(params);
         let px = |v: u32| (v as f32 * scale).round() as u32;
@@ -1090,7 +1147,12 @@ mod win32 {
                 }
                 WM_MOUSEMOVE => {
                     if !w.tracking {
-                        let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
+                        let mut tme = TRACKMOUSEEVENT {
+                            cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                            dwFlags: TME_LEAVE,
+                            hwndTrack: hwnd,
+                            dwHoverTime: 0,
+                        };
                         TrackMouseEvent(&mut tme);
                         w.tracking = true;
                     }
@@ -1234,7 +1296,14 @@ mod win32 {
                     }
                     1
                 }
-                Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes | Cmd::Edited => 0,
+                Cmd::Changed
+                | Cmd::Note
+                | Cmd::Automate
+                | Cmd::Audio
+                | Cmd::Resizable
+                | Cmd::SetSize
+                | Cmd::Notes
+                | Cmd::Edited => 0,
             }
         }
 
@@ -1287,7 +1356,13 @@ mod gui {
     /// Owns the editor thread; dropping it closes the editor.
     pub struct Handle(#[allow(dead_code)] Option<px::EditorThread>);
 
-    pub fn open(parent: px::Parent, scale: f32, params: Arc<PulpParams>, _ctx: Arc<dyn GuiContext>, slot: &px::Slot) -> Handle {
+    pub fn open(
+        parent: px::Parent,
+        scale: f32,
+        params: Arc<PulpParams>,
+        _ctx: Arc<dyn GuiContext>,
+        slot: &px::Slot,
+    ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let logic = Logic::new(params);
         let size = ((view::W as f32 * scale).round() as u32, (view::H as f32 * scale).round() as u32);
@@ -1296,7 +1371,18 @@ mod gui {
         let peer = link.clone();
         let thread = px::spawn(parent, size, slot, move |win| {
             let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
-            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
+            let ed = Ed {
+                win,
+                canvas,
+                buf: Vec::new(),
+                scale,
+                size,
+                logic,
+                palette: plugkit::palette(),
+                last_hint: String::new(),
+                dirty: true,
+                link: peer,
+            };
             ed.run();
         });
         if thread.is_none() {
@@ -1591,7 +1677,8 @@ mod tests {
         let t = TypeTarget::Point(1);
         let shown = l.value_text(&t);
         assert!(shown.ends_with('%') && l.point_hint(1).ends_with(&format!("\t{shown}")), "{shown}");
-        let levels = |l: &Logic| saved(l).filters[0].arts[T_CUT].patterns[0].points.iter().map(|p| p.level).collect::<Vec<_>>();
+        let levels =
+            |l: &Logic| saved(l).filters[0].arts[T_CUT].patterns[0].points.iter().map(|p| p.level).collect::<Vec<_>>();
         let before = levels(&l);
         l.typed(&t, &shown);
         assert_eq!(levels(&l), before);
@@ -1659,13 +1746,17 @@ mod tests {
             move |x: f32, y: f32| px[y as usize * view::W as usize + x as usize] & 0xff_ffff
         };
         let same = |b: &dyn Fn(f32, f32) -> u32| {
-            (tag_r.x as i32 + 2..tag_r.right() as i32 - 2).all(|x| (tag_r.y as i32 + 2..tag_r.bottom() as i32 - 2).all(|y| px(x as f32, y as f32) == b(x as f32, y as f32)))
+            (tag_r.x as i32 + 2..tag_r.right() as i32 - 2).all(|x| {
+                (tag_r.y as i32 + 2..tag_r.bottom() as i32 - 2).all(|y| px(x as f32, y as f32) == b(x as f32, y as f32))
+            })
         };
         assert!(same(&alone("S")) && !same(&alone("E")));
         // "16x": three letters and the arrow apart.
         let o = view::OVERSAMPLING;
         let bg = px(o.x + 2.0, o.cy().floor());
-        let cols: Vec<i32> = (o.x as i32 + 2..o.right() as i32 - 2).filter(|&x| (o.cy() as i32 - 3..o.cy() as i32 + 3).any(|y| far(px(x as f32, y as f32), bg, 48))).collect();
+        let cols: Vec<i32> = (o.x as i32 + 2..o.right() as i32 - 2)
+            .filter(|&x| (o.cy() as i32 - 3..o.cy() as i32 + 3).any(|y| far(px(x as f32, y as f32), bg, 48)))
+            .collect();
         assert!(cols.windows(2).filter(|w| w[1] - w[0] > 1).count() >= 3, "{cols:?}");
         // The description.
         let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
@@ -1695,7 +1786,8 @@ mod tests {
         };
         let mut l = logic();
         save(&mut l, "pulp_default", 1.0);
-        let def = r"C:\Program Files\Image-Line\FL Studio 2026\Plugins\Fruity\Effects\Fruity Love Philter\Data\Default.dat";
+        let def =
+            r"C:\Program Files\Image-Line\FL Studio 2026\Plugins\Fruity\Effects\Fruity Love Philter\Data\Default.dat";
         if let Some(b) = std::fs::read(def).ok().filter(|b| State::from_bytes(b).is_some()) {
             l.params.set_state(b);
             l.poll();

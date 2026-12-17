@@ -57,7 +57,11 @@ fn p2(x: f32) -> f32 {
 
 /// A table entry from the bands' squared magnitude: `2^(dB / 6)`.
 fn gain_of(mag: f32) -> f32 {
-    let v = if mag == 0.0 { -1000.0 } else { ((f64::from(mag).log10() * 0.5555555555555556) as f32).clamp(-1000.0, 1000.0) };
+    let v = if mag == 0.0 {
+        -1000.0
+    } else {
+        ((f64::from(mag).log10() * 0.5555555555555556) as f32).clamp(-1000.0, 1000.0)
+    };
     if v.is_nan() {
         return 1.0;
     }
@@ -162,7 +166,12 @@ struct Convolver {
 
 impl Convolver {
     fn new(n: usize) -> Convolver {
-        Convolver { kernel: None, input: [vec![0.0; n / 2], vec![0.0; n / 2]], result: [vec![0.0; n], vec![0.0; n]], pos: 0 }
+        Convolver {
+            kernel: None,
+            input: [vec![0.0; n / 2], vec![0.0; n / 2]],
+            result: [vec![0.0; n], vec![0.0; n]],
+            pos: 0,
+        }
     }
 
     fn empty(&mut self) {
@@ -424,7 +433,13 @@ mod tests {
         let mut r = l.clone();
         lin.process(&mut l, &mut r);
         assert!(!lin.fading());
-        assert!((l[0] - 0.5).abs() < 2e-3 && (l[220] - 0.375).abs() < 2e-3 && (l[500] - 0.25).abs() < 2e-3, "{} {} {}", l[0], l[220], l[500]);
+        assert!(
+            (l[0] - 0.5).abs() < 2e-3 && (l[220] - 0.375).abs() < 2e-3 && (l[500] - 0.25).abs() < 2e-3,
+            "{} {} {}",
+            l[0],
+            l[220],
+            l[500]
+        );
         for w in l[..441].windows(2) {
             assert!(w[1] <= w[0] + 1e-6);
         }

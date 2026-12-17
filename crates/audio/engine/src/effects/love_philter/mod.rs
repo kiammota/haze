@@ -396,7 +396,8 @@ impl LovePhilter {
         for (f, u) in self.units.iter_mut().enumerate() {
             for (t, a) in u.arts.iter_mut().enumerate() {
                 let sa = &self.st.filters[f].arts[t];
-                let sp = if sa.patterns[pat].flags & SYNCED != 0 { (self.sec * self.tempo) / 60.0 } else { self.sec * 2.0 };
+                let sp =
+                    if sa.patterns[pat].flags & SYNCED != 0 { (self.sec * self.tempo) / 60.0 } else { self.sec * 2.0 };
                 rescale(&mut a.walk, sp);
                 let sl = if sa.lfo.flags & SYNCED != 0 { (self.sec * self.tempo) / 60.0 } else { self.sec * 2.0 };
                 rescale(&mut a.lfo.walk, sl);
@@ -428,7 +429,8 @@ impl LovePhilter {
                 .enumerate()
                 .map(|(t, a)| {
                     let maps = std::array::from_fn(|m| {
-                        (!neutral(&a.maps[m], t)).then(|| map_table(&a.maps[m], centre(t), f64::from(s(1.0 / 1024.0)), 1024))
+                        (!neutral(&a.maps[m], t))
+                            .then(|| map_table(&a.maps[m], centre(t), f64::from(s(1.0 / 1024.0)), 1024))
                     });
                     let pc = &a.patterns[pat];
                     let running = pc.enabled || a.lfo.enabled || maps.iter().any(Option::is_some);
@@ -511,7 +513,8 @@ impl LovePhilter {
                 }
                 let a = &mut u.arts[t];
                 a.maps = std::array::from_fn(|m| {
-                    (!neutral(&na.maps[m], t)).then(|| map_table(&na.maps[m], centre(t), f64::from(s(1.0 / 1024.0)), 1024))
+                    (!neutral(&na.maps[m], t))
+                        .then(|| map_table(&na.maps[m], centre(t), f64::from(s(1.0 / 1024.0)), 1024))
                 });
                 let pc = &na.patterns[pat];
                 a.running = pc.enabled || na.lfo.enabled || a.maps.iter().any(Option::is_some);
@@ -564,7 +567,9 @@ impl LovePhilter {
             u.c = v(C_CUT, 1.0 / 256.0);
             u.r = v(C_RES, 1.0 / 256.0);
             u.svf = [level(v(C_LOW, 1.0 / 128.0)), level(v(C_BAND, 1.0 / 128.0)), level(v(C_HIGH, 1.0 / 128.0))];
-            u.gain = s(f64::from(s((f64::from(s(f64::from(c[C_LOW] as f32) * 0.015625)) * 8f64.ln()).exp() - 1.0)) * 0.125 + 0.125);
+            u.gain = s(f64::from(s((f64::from(s(f64::from(c[C_LOW] as f32) * 0.015625)) * 8f64.ln()).exp() - 1.0))
+                * 0.125
+                + 0.125);
             u.drive = v(C_LOW, 1.0 / 128.0);
             u.pre = v(C_PRE, 1.0 / 128.0);
             u.mix_v = v(C_WSMIX, 1.0 / 128.0);
@@ -985,7 +990,16 @@ fn glide(cur: &mut f32, target: f32, n: usize, limit: f32, jump: bool) -> (f32, 
 
 /// A filter's cascade over a chunk, in place.
 #[allow(clippy::too_many_arguments)]
-fn cascade(u: &mut Unit, k: Kind, rf: f32, limit: f32, jump: bool, buf: &mut [Vec<f32>; 2], n: usize, pat: &mut [Vec<f32>; 4]) {
+fn cascade(
+    u: &mut Unit,
+    k: Kind,
+    rf: f32,
+    limit: f32,
+    jump: bool,
+    buf: &mut [Vec<f32>; 2],
+    n: usize,
+    pat: &mut [Vec<f32>; 4],
+) {
     let ns = stages(k.order);
     if ns == 0 {
         return;
@@ -1234,11 +1248,12 @@ mod tests {
     use super::*;
 
     fn sine(hz: f64, n: usize) -> Vec<f32> {
-        (0..n).flat_map(|i| {
-            let v = (0.5 * (i as f64 * hz * std::f64::consts::TAU / 44100.0).sin()) as f32;
-            [v, v]
-        })
-        .collect()
+        (0..n)
+            .flat_map(|i| {
+                let v = (0.5 * (i as f64 * hz * std::f64::consts::TAU / 44100.0).sin()) as f32;
+                [v, v]
+            })
+            .collect()
     }
 
     fn rms(b: &[f32]) -> f64 {
@@ -1269,10 +1284,7 @@ mod tests {
         let g = pan_gains(1.0, 1.0);
         // Hard right: the left input goes over to the right side.
         assert!(g[0].abs() < 1e-6 && g[2].abs() < 1e-6, "{g:?}");
-        assert!(
-            (g[1] - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-6 && (g[3] - g[1]).abs() < 1e-6,
-            "{g:?}"
-        );
+        assert!((g[1] - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-6 && (g[3] - g[1]).abs() < 1e-6, "{g:?}");
     }
 
     #[test]
@@ -1342,9 +1354,7 @@ mod edit_tests {
     #[test]
     fn edits_keep_the_sound_going() {
         let mut lp = LovePhilter::with_state(State::new_default(), 44100);
-        let mut b: Vec<f32> = (0..2048)
-            .map(|i| ((i / 2) as f32 * 0.05).sin() * 0.5)
-            .collect();
+        let mut b: Vec<f32> = (0..2048).map(|i| ((i / 2) as f32 * 0.05).sin() * 0.5).collect();
         lp.process(&mut b);
         let low = lp.units[0].st[0].a;
         assert!(low[0] != 0.0);

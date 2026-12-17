@@ -80,7 +80,13 @@ const MAX_OUTPUTS: i32 = 16;
 /// Loads driver `name` and plays `mix` on it: at `rate` when the driver takes it (else its own), at `buffer` frames
 /// when it takes that (else its own, the length set in its panel). Overloads and requests to be reset (a buffer length
 /// changed in its panel) go to `errors`. An error says why in a few words, for "Couldn't open <driver>: <why>".
-pub fn open(name: &str, rate: Option<u32>, buffer: Option<u32>, mut mix: Mix, errors: Errors) -> Result<Opened, String> {
+pub fn open(
+    name: &str,
+    rate: Option<u32>,
+    buffer: Option<u32>,
+    mut mix: Mix,
+    errors: Errors,
+) -> Result<Opened, String> {
     if !drivers().iter().any(|d| d == name) {
         return Err("not installed".into());
     }
@@ -89,7 +95,10 @@ pub fn open(name: &str, rate: Option<u32>, buffer: Option<u32>, mut mix: Mix, er
         sys::LoadDriverError::DriverAlreadyExists => "another ASIO driver is open".to_string(),
         sys::LoadDriverError::InitializationFailed(e) => format!("the driver did not start ({e})"),
     })?;
-    let rates = crate::audio_cfg::RATES.into_iter().filter(|&r| driver.can_sample_rate(f64::from(r)).unwrap_or(false)).collect();
+    let rates = crate::audio_cfg::RATES
+        .into_iter()
+        .filter(|&r| driver.can_sample_rate(f64::from(r)).unwrap_or(false))
+        .collect();
     let now = driver.sample_rate().unwrap_or(0.0);
     if let Some(r) = rate.map(f64::from).filter(|&r| (now - r).abs() >= 1.0) {
         if driver.can_sample_rate(r).unwrap_or(false) {
@@ -114,7 +123,8 @@ pub fn open(name: &str, rate: Option<u32>, buffer: Option<u32>, mut mix: Mix, er
     let channels = if outs == 1 { 1 } else { (outs.min(MAX_OUTPUTS) / 2 * 2) as usize };
     mix.set_width((channels / 2).max(1));
     let ty = driver.output_data_type().map_err(|e| e.to_string())?;
-    let (format, big) = Format::of(&ty).ok_or_else(|| format!("the driver's sample format ({ty:?}) is not one Haze writes"))?;
+    let (format, big) =
+        Format::of(&ty).ok_or_else(|| format!("the driver's sample format ({ty:?}) is not one Haze writes"))?;
     let range = driver.buffersize_range().map_err(|e| e.to_string())?;
     let sizes = sizes(&range);
     // A length it refuses after all: its own.
@@ -140,7 +150,9 @@ pub fn open(name: &str, rate: Option<u32>, buffer: Option<u32>, mut mix: Mix, er
     let streams = streams.map_err(|e| e.to_string())?;
     let input = streams.input.filter(|i| !i.buffer_infos.is_empty());
     let stream = streams.output.ok_or("the driver made no output buffers")?;
-    let in_halves = Halves(input.as_ref().map_or(Vec::new(), |i| i.buffer_infos.iter().map(|b| b.buffers.map(|p| p as usize)).collect()));
+    let in_halves = Halves(
+        input.as_ref().map_or(Vec::new(), |i| i.buffer_infos.iter().map(|b| b.buffers.map(|p| p as usize)).collect()),
+    );
     let inputs = in_halves.0.len() as u16;
     let (in_format, in_big) = in_format.unwrap_or((Format::F32, false));
     let frames = stream.buffer_size.max(1) as usize;
@@ -186,7 +198,9 @@ pub fn open(name: &str, rate: Option<u32>, buffer: Option<u32>, mut mix: Mix, er
             let on = started.load(Ordering::Acquire);
             match e {
                 // The messages this host takes besides the ones asio-sys answers for itself.
-                sys::AsioDriverEvent::Message { selector: kAsioSelectorSupported, value } => value == kAsioOverload as i32,
+                sys::AsioDriverEvent::Message { selector: kAsioSelectorSupported, value } => {
+                    value == kAsioOverload as i32
+                }
                 sys::AsioDriverEvent::Message { selector: kAsioResetRequest, .. } if on => {
                     errors.fail("the driver asked to be reset".into());
                     true
@@ -214,9 +228,25 @@ pub fn open(name: &str, rate: Option<u32>, buffer: Option<u32>, mut mix: Mix, er
     let lat = out.driver.latencies().ok();
     let latency = lat.as_ref().map(|l| l.output).filter(|&l| l > 0).map(|l| l as u32);
     let input_latency = lat.map(|l| l.input).filter(|&l| l > 0 && inputs > 0).map(|l| l as u32);
-    let out_names = (0..channels).map(|c| channel_name(c as i32, false).unwrap_or_else(|| format!("Out {}", c + 1))).collect();
-    let in_names = (0..usize::from(inputs)).map(|c| channel_name(c as i32, true).unwrap_or_else(|| format!("In {}", c + 1))).collect();
-    Ok(Opened { out, rate: now.round() as u32, frames: frames as u32, buffers, channels: channels as u16, inputs, out_names, in_names, rates, sizes, latency, input_latency })
+    let out_names =
+        (0..channels).map(|c| channel_name(c as i32, false).unwrap_or_else(|| format!("Out {}", c + 1))).collect();
+    let in_names = (0..usize::from(inputs))
+        .map(|c| channel_name(c as i32, true).unwrap_or_else(|| format!("In {}", c + 1)))
+        .collect();
+    Ok(Opened {
+        out,
+        rate: now.round() as u32,
+        frames: frames as u32,
+        buffers,
+        channels: channels as u16,
+        inputs,
+        out_names,
+        in_names,
+        rates,
+        sizes,
+        latency,
+        input_latency,
+    })
 }
 
 /// The lengths of `audio_cfg::BUFFERS` a driver takes: within its range, and a power of two or a whole number of steps
@@ -272,7 +302,8 @@ fn channel_name(channel: i32, input: bool) -> Option<String> {
         fn asio_get_channel_info(info: *mut ChannelInfo) -> std::ffi::c_long;
     }
     asio().loaded_driver()?;
-    let mut info = ChannelInfo { channel, is_input: input.into(), is_active: 0, channel_group: 0, sample_type: 0, name: [0; 32] };
+    let mut info =
+        ChannelInfo { channel, is_input: input.into(), is_active: 0, channel_group: 0, sample_type: 0, name: [0; 32] };
     // Safety: a driver is loaded (on this thread), and `info` is laid out as the SDK's struct.
     if unsafe { asio_get_channel_info(&mut info) } != 0 {
         return None;
@@ -428,7 +459,15 @@ mod tests {
     #[test]
     fn samples_are_read_as_the_driver_gives_them() {
         use sys::AsioSampleType::*;
-        for t in [ASIOSTInt16LSB, ASIOSTInt24MSB, ASIOSTInt32LSB, ASIOSTInt32LSB24, ASIOSTInt32MSB16, ASIOSTFloat32MSB, ASIOSTFloat64LSB] {
+        for t in [
+            ASIOSTInt16LSB,
+            ASIOSTInt24MSB,
+            ASIOSTInt32LSB,
+            ASIOSTInt32LSB24,
+            ASIOSTInt32MSB16,
+            ASIOSTFloat32MSB,
+            ASIOSTFloat64LSB,
+        ] {
             let (f, big) = Format::of(&t).expect("a format");
             for x in [0.5f32, -0.25, -1.0, 0.0] {
                 let mut b = vec![0; f.bytes()];

@@ -32,7 +32,13 @@ pub fn host_window(w: i32, h: i32) -> HWND {
     unsafe {
         let inst = GetModuleHandleW(std::ptr::null());
         let class = wide("OSNativeProbeHost");
-        let wc = WNDCLASSW { lpfnWndProc: Some(wndproc), hInstance: inst, lpszClassName: class.as_ptr(), hbrBackground: (COLOR_WINDOW + 1) as _, ..std::mem::zeroed() };
+        let wc = WNDCLASSW {
+            lpfnWndProc: Some(wndproc),
+            hInstance: inst,
+            lpszClassName: class.as_ptr(),
+            hbrBackground: (COLOR_WINDOW + 1) as _,
+            ..std::mem::zeroed()
+        };
         RegisterClassW(&wc);
         let title = wide("native editor probe");
         let hwnd = CreateWindowExW(
@@ -124,7 +130,15 @@ pub fn capture(hwnd: HWND, path: &std::path::Path) {
         let dc = GetDC(std::ptr::null_mut());
         let mem = CreateCompatibleDC(dc);
         let mut bmi: BITMAPINFO = std::mem::zeroed();
-        bmi.bmiHeader = BITMAPINFOHEADER { biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB, ..std::mem::zeroed() };
+        bmi.bmiHeader = BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: w,
+            biHeight: -h,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB,
+            ..std::mem::zeroed()
+        };
         let mut bits: *mut c_void = std::ptr::null_mut();
         let bmp = CreateDIBSection(dc, &bmi, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
         let old = SelectObject(mem, bmp);
@@ -168,7 +182,17 @@ pub fn run(p: &mut Plugin, out: &std::path::Path) {
     // Fit the host to the editor so the capture shows all of it.
     if !ed.is_null() {
         let r = rect_of(ed);
-        unsafe { SetWindowPos(host, std::ptr::null_mut(), 0, 0, (r.right - r.left).max(1), (r.bottom - r.top).max(1), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE) };
+        unsafe {
+            SetWindowPos(
+                host,
+                std::ptr::null_mut(),
+                0,
+                0,
+                (r.right - r.left).max(1),
+                (r.bottom - r.top).max(1),
+                SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+            )
+        };
     }
     pump(p, 300);
     capture(host, out);
@@ -201,7 +225,11 @@ pub fn run(p: &mut Plugin, out: &std::path::Path) {
     unsafe { DestroyWindow(host2) };
     pump(p, 200);
     let ed3 = p.editor_handle() as HWND;
-    println!("parent destroyed under the editor: editor handle {:#x} IsWindow {}", ed3 as usize, unsafe { IsWindow(ed3) } != 0);
+    println!(
+        "parent destroyed under the editor: editor handle {:#x} IsWindow {}",
+        ed3 as usize,
+        unsafe { IsWindow(ed3) } != 0
+    );
     let host3 = host_window(900, 700);
     let r = p.dispatch(0, 0, host3 as isize);
     pump(p, 300);
@@ -210,7 +238,17 @@ pub fn run(p: &mut Plugin, out: &std::path::Path) {
     if !ed4.is_null() && unsafe { IsWindow(ed4) } != 0 {
         describe(ed4, 0);
         let r = rect_of(ed4);
-        unsafe { SetWindowPos(host3, std::ptr::null_mut(), 0, 0, (r.right - r.left).max(1), (r.bottom - r.top).max(1), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE) };
+        unsafe {
+            SetWindowPos(
+                host3,
+                std::ptr::null_mut(),
+                0,
+                0,
+                (r.right - r.left).max(1),
+                (r.bottom - r.top).max(1),
+                SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+            )
+        };
         pump(p, 200);
         let out3 = out.with_extension("reshown.bmp");
         capture(host3, &out3);

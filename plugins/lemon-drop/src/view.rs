@@ -303,7 +303,9 @@ pub fn hint(st: &State, c: Ctl, target: usize) -> String {
         Ctl::ScopeLength | Ctl::SpecLength | Ctl::VecLength => {
             format!("Update (block length): {}", ms(v))
         }
-        Ctl::ScopeRepeat => format!("Window (block repeat): {}, {:.1} ms shown", ms(v), crate::analysis::scope_span(st) * 1000.0),
+        Ctl::ScopeRepeat => {
+            format!("Window (block repeat): {}, {:.1} ms shown", ms(v), crate::analysis::scope_span(st) * 1000.0)
+        }
         Ctl::Separation => format!("Stereo separation: {}", v.max(0) / 10),
         Ctl::Pinch => "Pinch the trace's ends".into(),
         Ctl::Interpolate => "Interpolate between samples".into(),
@@ -384,7 +386,9 @@ pub fn layout(st: &State) -> Vec<(Ctl, Rect)> {
     let lc = LOOK_CARD;
     v.push((Ctl::Title, Rect::new(lc.x + 8.0, lc.y + BAND + 6.0, lc.w - 16.0, 18.0)));
     let tx = lc.x + 16.0;
-    for (i, c) in [Ctl::Visible, Ctl::Mini, Ctl::Background, Ctl::Solid, Ctl::Front, Ctl::Desktop].into_iter().enumerate() {
+    for (i, c) in
+        [Ctl::Visible, Ctl::Mini, Ctl::Background, Ctl::Solid, Ctl::Front, Ctl::Desktop].into_iter().enumerate()
+    {
         v.push((c, toggle(tx, lc.y + BAND + 38.0 + 16.0 * i as f32, 104.0)));
     }
     let kx = lc.x + 216.0;
@@ -457,8 +461,12 @@ pub struct Ui {
 
 fn knob_value(st: &State, c: Ctl, target: usize) -> (f32, bool) {
     match kind(c) {
-        Kind::Knob { min, max, bipolar, .. } if max > min => (((value(st, c, target).clamp(min, max) - min) as f32 / (max - min) as f32), bipolar),
-        Kind::Fader { min, max, .. } if max > min => (((value(st, c, target).clamp(min, max) - min) as f32 / (max - min) as f32), true),
+        Kind::Knob { min, max, bipolar, .. } if max > min => {
+            (((value(st, c, target).clamp(min, max) - min) as f32 / (max - min) as f32), bipolar)
+        }
+        Kind::Fader { min, max, .. } if max > min => {
+            (((value(st, c, target).clamp(min, max) - min) as f32 / (max - min) as f32), true)
+        }
         _ => (0.0, false),
     }
 }
@@ -567,9 +575,12 @@ mod tests {
             let st = State { mode: m, ..State::new_default() };
             let l = layout(&st);
             for (i, (a, ra)) in l.iter().enumerate() {
-                let inside = [INPUT_CARD, LOOK_CARD, COLOR_CARD, MODE_CARD, DISPLAY]
-                    .iter()
-                    .any(|c| ra.x >= c.x - 0.5 && ra.y >= c.y - 0.5 && ra.right() <= c.right() + 0.5 && ra.bottom() <= c.bottom() + 0.5);
+                let inside = [INPUT_CARD, LOOK_CARD, COLOR_CARD, MODE_CARD, DISPLAY].iter().any(|c| {
+                    ra.x >= c.x - 0.5
+                        && ra.y >= c.y - 0.5
+                        && ra.right() <= c.right() + 0.5
+                        && ra.bottom() <= c.bottom() + 0.5
+                });
                 assert!(inside, "{a:?} {ra:?}");
                 for (b, rb) in &l[i + 1..] {
                     if *a == Ctl::Display || *b == Ctl::Display {

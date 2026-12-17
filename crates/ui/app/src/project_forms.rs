@@ -70,7 +70,8 @@ impl Rename {
     /// The form for a project named `name` whose data folder is named `folder`: the name selected, Rename data folder
     /// ticked, Use the project name not (open question in the report: its default was not seen).
     pub fn new(name: &str, folder: &str) -> Rename {
-        let mut f = Rename { name: Field::default(), folder: Field::default(), rename_folder: true, use_name: false, focus: 0 };
+        let mut f =
+            Rename { name: Field::default(), folder: Field::default(), rename_folder: true, use_name: false, focus: 0 };
         f.name.set(name);
         f.name.select_all();
         f.folder.set(folder);
@@ -92,7 +93,8 @@ impl Rename {
         if !df::valid_name(&self.name.text) {
             return Some("Type a project name (without \\ / : * ? \" < > |).");
         }
-        (self.rename_folder && !df::valid_name(self.folder_name())).then_some("Type a data folder name (without \\ / : * ? \" < > |).")
+        (self.rename_folder && !df::valid_name(self.folder_name()))
+            .then_some("Type a data folder name (without \\ / : * ? \" < > |).")
     }
 }
 
@@ -111,7 +113,9 @@ impl App {
             return;
         }
         let name = crate::backup::project_name(self.state.session.path.as_deref());
-        let folder = crate::data_folder_ui::folder(&self.state).and_then(|d| d.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();
+        let folder = crate::data_folder_ui::folder(&self.state)
+            .and_then(|d| d.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .unwrap_or_default();
         self.show_form(Body::Project(Form::Rename(Rename::new(&name, &folder))));
     }
 
@@ -143,7 +147,16 @@ impl App {
                     f.focus = 0;
                 }
             }
-            FHit::Check(_) | FHit::Skip | FHit::Auto | FHit::Folder | FHit::Combo(_) | FHit::Item(_) | FHit::Fold | FHit::Shut | FHit::Seg(..) | FHit::Tile(_) => {}
+            FHit::Check(_)
+            | FHit::Skip
+            | FHit::Auto
+            | FHit::Folder
+            | FHit::Combo(_)
+            | FHit::Item(_)
+            | FHit::Fold
+            | FHit::Shut
+            | FHit::Seg(..)
+            | FHit::Tile(_) => {}
             FHit::Main => return self.form_accept(),
         }
         self.invalidate();
@@ -213,7 +226,13 @@ impl App {
                     "Are you sure you want to rename this project?"
                 };
                 let then = Then::DataFolder(DThen::Rename { name: f.name.text.trim().to_string(), folder });
-                self.show_msg(Msg::new(Kind::Question, "Confirmation", spans(&[text]), &[Answer::Yes, Answer::No], then));
+                self.show_msg(Msg::new(
+                    Kind::Question,
+                    "Confirmation",
+                    spans(&[text]),
+                    &[Answer::Yes, Answer::No],
+                    then,
+                ));
             }
         }
         self.invalidate();

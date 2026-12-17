@@ -65,13 +65,26 @@ pub struct Metrics {
     pub thumb_min: f32,
 }
 
-pub const METRICS: Metrics =
-    Metrics { radius: 3.0, radius_small: 2.5, hover_lift: 0.08, press_sink: -0.06, title_h: 23.0, scrollbar: 10.0, thumb_min: 16.0 };
+pub const METRICS: Metrics = Metrics {
+    radius: 3.0,
+    radius_small: 2.5,
+    hover_lift: 0.08,
+    press_sink: -0.06,
+    title_h: 23.0,
+    scrollbar: 10.0,
+    thumb_min: 16.0,
+};
 
 /// Face colour of a neutral (surface) control for a state.
 pub fn face(base: Color, st: State) -> Color {
     let m = METRICS;
-    let c = if st.pressed { base.shade(m.press_sink) } else if st.hover { base.shade(m.hover_lift) } else { base };
+    let c = if st.pressed {
+        base.shade(m.press_sink)
+    } else if st.hover {
+        base.shade(m.hover_lift)
+    } else {
+        base
+    };
     if st.disabled { c.mix(base, 0.5).shade(-0.1) } else { c }
 }
 
@@ -262,7 +275,14 @@ pub fn combo(c: &mut Canvas, t: &Palette, r: Rect, text: &str, font: Font, st: S
         bordered(c, r, m.radius, t.s(0x4d545a), face(t.s(0x222427), st));
     }
     let lh = c.line_height(font);
-    c.text_clip(font, r.x + 5.0, (r.cy() - lh / 2.0).round(), r.w - 22.0, if st.hover { t.tx(0xffffff) } else { t.text }, text);
+    c.text_clip(
+        font,
+        r.x + 5.0,
+        (r.cy() - lh / 2.0).round(),
+        r.w - 22.0,
+        if st.hover { t.tx(0xffffff) } else { t.text },
+        text,
+    );
     triangle(c, r.right() - 10.0, r.cy(), 4.0, Dir::Right, if st.hover { t.glyph } else { t.s(0x686c6e) });
 }
 
@@ -353,7 +373,17 @@ pub enum KnobLook {
     Mixer { halo: f32, arc: bool },
 }
 
-pub fn knob(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, r: f32, value: f32, bipolar: bool, look: KnobLook, st: State) {
+pub fn knob(
+    c: &mut Canvas,
+    t: &Palette,
+    cx: f32,
+    cy: f32,
+    r: f32,
+    value: f32,
+    bipolar: bool,
+    look: KnobLook,
+    st: State,
+) {
     if lemon::on(t) {
         return lemon::knob(c, t, cx, cy, r, value, bipolar, look, st);
     }
@@ -371,7 +401,14 @@ pub fn knob(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, r: f32, value: f32, b
             if (a1 - a0).abs() > 0.01 {
                 c.arc(cx, cy, r - 1.5, a0.min(a1), (a1 - a0).abs(), 2.0, col);
             }
-            c.line(cx + (r - 6.0).max(1.0) * a.cos(), cy + (r - 6.0).max(1.0) * a.sin(), cx + (r - 2.5) * a.cos(), cy + (r - 2.5) * a.sin(), 1.6, col);
+            c.line(
+                cx + (r - 6.0).max(1.0) * a.cos(),
+                cy + (r - 6.0).max(1.0) * a.sin(),
+                cx + (r - 2.5) * a.cos(),
+                cy + (r - 2.5) * a.sin(),
+                1.6,
+                col,
+            );
         }
         KnobLook::Ball => {
             c.fill_circle(cx, cy, r, t.toolbar_line.shade(-0.3));
@@ -379,7 +416,14 @@ pub fn knob(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, r: f32, value: f32, b
             c.fill_circle(cx, cy + 0.6, r - 2.2, lift(t.sunken_dark.shade(-0.1)));
             c.fill_circle(cx - r * 0.25, cy - r * 0.35, r * 0.35, Color::rgb(0xffffff).with_alpha(14));
             let pc = if st.hover { t.glyph } else { t.glyph.shade(-0.15) };
-            c.line(cx + r * 0.3 * a.cos(), cy + r * 0.3 * a.sin(), cx + (r - 2.5) * a.cos(), cy + (r - 2.5) * a.sin(), (r * 0.2).clamp(1.4, 2.0), pc);
+            c.line(
+                cx + r * 0.3 * a.cos(),
+                cy + r * 0.3 * a.sin(),
+                cx + (r - 2.5) * a.cos(),
+                cy + (r - 2.5) * a.sin(),
+                (r * 0.2).clamp(1.4, 2.0),
+                pc,
+            );
         }
         KnobLook::Row => {
             c.fill_circle(cx, cy, r, t.s(0x1e2022));
@@ -451,12 +495,24 @@ pub fn high_visibility() -> bool {
 /// (in the Lemon look the same grey through the look's colour map, a neutral light grey); it lifts on hover / drag.
 pub fn scroll_thumb(t: &Palette, st: State, high: bool) -> Color {
     if high {
-        return t.s(0xb9bfc3).shade(if st.pressed { 0.18 } else if st.hover { 0.1 } else { 0.0 });
+        return t.s(0xb9bfc3).shade(if st.pressed {
+            0.18
+        } else if st.hover {
+            0.1
+        } else {
+            0.0
+        });
     }
     if lemon::on(t) {
         return lemon::scroll_thumb(t, st);
     }
-    if st.pressed { t.overview.shade(0.18) } else if st.hover { t.overview.shade(0.12) } else { t.overview }
+    if st.pressed {
+        t.overview.shade(0.18)
+    } else if st.hover {
+        t.overview.shade(0.12)
+    } else {
+        t.overview
+    }
 }
 
 /// A scroll bar's arrow colour with `high` (high visibility): light, #adb3b7 as measured (the look's own light grey
@@ -541,7 +597,8 @@ pub fn row_highlight(c: &mut Canvas, t: &Palette, r: Rect) {
 /// Tooltip bubble: dark, rounded, name line and optional caption line. `at` = top-left; kept inside `bounds`.
 pub fn tooltip(c: &mut Canvas, t: &Palette, at: (f32, f32), name: &str, caption: &str, bounds: Rect) -> Rect {
     let (nf, cf) = (Font::new(17), Font::new(14));
-    let w = (c.text_width(nf, name).max(if caption.is_empty() { 0.0 } else { c.text_width(cf, caption) }) + 18.0).round();
+    let w =
+        (c.text_width(nf, name).max(if caption.is_empty() { 0.0 } else { c.text_width(cf, caption) }) + 18.0).round();
     let h = if caption.is_empty() { 26.0 } else { 46.0 };
     let x = at.0.min(bounds.right() - w - 4.0).max(bounds.x + 4.0);
     let y = if at.1 + h > bounds.bottom() { at.1 - h - 24.0 } else { at.1 };
@@ -573,7 +630,14 @@ pub fn title_button_back(c: &mut Canvas, t: &Palette, b: Rect, close: bool, hove
 
 /// Minimize / maximize / close glyphs (drawn with Tabler icons) in a row from `x0`; `hovered` = index under the mouse,
 /// `down` = index held down with the mouse still over it.
-pub fn window_buttons(c: &mut Canvas, t: &Palette, x0: f32, y: f32, hovered: Option<usize>, down: Option<usize>) -> [Rect; 3] {
+pub fn window_buttons(
+    c: &mut Canvas,
+    t: &Palette,
+    x0: f32,
+    y: f32,
+    hovered: Option<usize>,
+    down: Option<usize>,
+) -> [Rect; 3] {
     use crate::tabler as tb;
     let mut out = [Rect::default(); 3];
     for (i, icon) in [&tb::MINUS, &tb::SQUARES, &tb::X].into_iter().enumerate() {
@@ -639,7 +703,8 @@ mod tests {
             };
             let sum = |p: [u8; 3]| p.iter().map(|&v| i32::from(v)).sum::<i32>();
             for close in [false, true] {
-                let (rest, hover, down) = (paint(close, false, false), paint(close, true, false), paint(close, true, true));
+                let (rest, hover, down) =
+                    (paint(close, false, false), paint(close, true, false), paint(close, true, true));
                 assert_eq!(rest, [0x20; 3], "nothing at rest");
                 assert_ne!(hover, rest, "a fill on hover (close {close})");
                 assert!(sum(down) < sum(hover), "darker held down (close {close}): {down:?} vs {hover:?}");

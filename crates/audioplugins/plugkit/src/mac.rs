@@ -30,14 +30,15 @@ use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
 use objc2::{msg_send, sel, AllocAnyThread, ClassType, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSApplication, NSAutoresizingMaskOptions, NSBackingStoreType, NSColor, NSCursor, NSCursorFrameResizeDirections, NSCursorFrameResizePosition, NSDragOperation, NSEvent,
-    NSEventMask, NSEventModifierFlags, NSEventType, NSFloatingWindowLevel, NSNormalWindowLevel, NSPanel, NSPasteboard, NSPasteboardTypeFileURL, NSPopUpMenuWindowLevel, NSScreen,
-    NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindowCollectionBehavior, NSWindowStyleMask,
+    NSApplication, NSAutoresizingMaskOptions, NSBackingStoreType, NSColor, NSCursor, NSCursorFrameResizeDirections,
+    NSCursorFrameResizePosition, NSDragOperation, NSEvent, NSEventMask, NSEventModifierFlags, NSEventType,
+    NSFloatingWindowLevel, NSNormalWindowLevel, NSPanel, NSPasteboard, NSPasteboardTypeFileURL, NSPopUpMenuWindowLevel,
+    NSScreen, NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindowCollectionBehavior, NSWindowStyleMask,
 };
 use objc2_core_foundation::{kCFRunLoopCommonModes, CFRetained, CFRunLoop};
 use objc2_core_graphics::{
-    CGAssociateMouseAndMouseCursorPosition, CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider, CGDisplayBounds, CGEvent, CGImage,
-    CGImageAlphaInfo, CGImageByteOrderInfo, CGMainDisplayID,
+    CGAssociateMouseAndMouseCursorPosition, CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider,
+    CGDisplayBounds, CGEvent, CGImage, CGImageAlphaInfo, CGImageByteOrderInfo, CGMainDisplayID,
 };
 use objc2_foundation::{NSArray, NSData, NSPoint, NSRect, NSSize, NSString, NSURL};
 use theme::{Color, Palette};
@@ -79,13 +80,29 @@ struct At {
 }
 
 enum Ev {
-    Down { at: At, btn: Button, dbl: bool },
-    Up { at: At, btn: Button },
+    Down {
+        at: At,
+        btn: Button,
+        dbl: bool,
+    },
+    Up {
+        at: At,
+        btn: Button,
+    },
     /// The pointer moved; the mouse moved this far (device px; what drives a held drag).
-    Move { at: At, dx: f32, dy: f32 },
-    Wheel { at: At, notches: f32 },
+    Move {
+        at: At,
+        dx: f32,
+        dy: f32,
+    },
+    Wheel {
+        at: At,
+        notches: f32,
+    },
     Leave,
-    Key { sym: u32 },
+    Key {
+        sym: u32,
+    },
     Expose,
     /// A floating window's backing scale is now this (it moved to another screen).
     Scale(f32),
@@ -112,7 +129,13 @@ struct State {
 
 impl Shared {
     fn new() -> Arc<Shared> {
-        Arc::new(Shared { state: Mutex::default(), cv: Condvar::new(), quit: AtomicBool::new(false), held: AtomicBool::new(false), asked: AtomicBool::new(false) })
+        Arc::new(Shared {
+            state: Mutex::default(),
+            cv: Condvar::new(),
+            quit: AtomicBool::new(false),
+            held: AtomicBool::new(false),
+            asked: AtomicBool::new(false),
+        })
     }
 
     fn push(&self, r: Raw) {
@@ -196,13 +219,21 @@ pub fn backing_scale(parent: Parent) -> f32 {
     let Some(mtm) = MainThreadMarker::new() else { return 1.0 };
     // SAFETY: the host passes a valid NSView (or null).
     let view = unsafe { (parent as *const NSView).as_ref() };
-    let s = view.and_then(|v| v.window()).map(|w| w.backingScaleFactor()).or_else(|| NSScreen::mainScreen(mtm).map(|s| s.backingScaleFactor()));
+    let s = view
+        .and_then(|v| v.window())
+        .map(|w| w.backingScaleFactor())
+        .or_else(|| NSScreen::mainScreen(mtm).map(|s| s.backingScaleFactor()));
     s.filter(|s| *s > 0.0).map_or(1.0, |s| s as f32)
 }
 
 /// Opens an editor view of `size` device px (at [`backing_scale`]) in the host's view `parent` and runs `run` with it
 /// on a thread of its own. Main thread; `None` elsewhere.
-pub fn spawn(parent: Parent, size: (u32, u32), slot: &Slot, run: impl FnOnce(Window) + Send + 'static) -> Option<EditorThread> {
+pub fn spawn(
+    parent: Parent,
+    size: (u32, u32),
+    slot: &Slot,
+    run: impl FnOnce(Window) + Send + 'static,
+) -> Option<EditorThread> {
     let Some(mtm) = MainThreadMarker::new() else {
         eprintln!("plugin editor: not opened on the main thread");
         return None;
@@ -212,9 +243,17 @@ pub fn spawn(parent: Parent, size: (u32, u32), slot: &Slot, run: impl FnOnce(Win
     let scale = backing_scale(parent);
     let shared = Shared::new();
     let s = f64::from(scale);
-    let view = new_view(mtm, view_class(), NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(f64::from(size.0) / s, f64::from(size.1) / s)));
+    let view = new_view(
+        mtm,
+        view_class(),
+        NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(f64::from(size.0) / s, f64::from(size.1) / s)),
+    );
     // Stays at the parent's top left (where child windows sit on Windows and X11) when the parent changes size.
-    view.setAutoresizingMask(if parent_view.isFlipped() { NSAutoresizingMaskOptions::ViewMaxYMargin } else { NSAutoresizingMaskOptions::ViewMinYMargin });
+    view.setAutoresizingMask(if parent_view.isFlipped() {
+        NSAutoresizingMaskOptions::ViewMaxYMargin
+    } else {
+        NSAutoresizingMaskOptions::ViewMinYMargin
+    });
     parent_view.addSubview(&view);
     place(&view);
     let id = register(view, None, &shared, scale);
@@ -222,7 +261,13 @@ pub fn spawn(parent: Parent, size: (u32, u32), slot: &Slot, run: impl FnOnce(Win
 }
 
 /// The GUI thread of surface `id`, running `run`.
-fn start(shared: Arc<Shared>, id: u64, scale: f32, slot: &Slot, run: impl FnOnce(Window) + Send + 'static) -> Option<EditorThread> {
+fn start(
+    shared: Arc<Shared>,
+    id: u64,
+    scale: f32,
+    slot: &Slot,
+    run: impl FnOnce(Window) + Send + 'static,
+) -> Option<EditorThread> {
     let waker = Waker(shared.clone());
     let win = Window {
         shared: shared.clone(),
@@ -281,7 +326,16 @@ fn surfaces() -> std::sync::MutexGuard<'static, Vec<Surface>> {
 
 fn register(view: Retained<NSView>, panel: Option<Retained<NSPanel>>, shared: &Arc<Shared>, scale: f32) -> u64 {
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-    surfaces().push(Surface { id, shared: shared.clone(), scale, view: Main(view), panel: panel.map(Main), image: None, pending: None, floating: None });
+    surfaces().push(Surface {
+        id,
+        shared: shared.clone(),
+        scale,
+        view: Main(view),
+        panel: panel.map(Main),
+        image: None,
+        pending: None,
+        floating: None,
+    });
     id
 }
 
@@ -405,7 +459,10 @@ fn build_class(prefix: &str, opaque: bool) -> &'static AnyClass {
         b.add_method(sel!(draggingEntered:), drag_enter as extern "C-unwind" fn(_, _, _) -> _);
         b.add_method(sel!(performDragOperation:), drag_drop as extern "C-unwind" fn(_, _, _) -> _);
         b.add_method(sel!(updateLayer), update_layer as extern "C-unwind" fn(_, _));
-        b.add_method(sel!(viewDidChangeBackingProperties), if opaque { expose } else { rescaled } as extern "C-unwind" fn(_, _));
+        b.add_method(
+            sel!(viewDidChangeBackingProperties),
+            if opaque { expose } else { rescaled } as extern "C-unwind" fn(_, _),
+        );
         b.add_method(sel!(viewDidMoveToWindow), expose as extern "C-unwind" fn(_, _));
     }
     b.register()
@@ -483,7 +540,11 @@ thread_local! {
 
 /// Ctrl (Command or Control: the macOS habit), Shift, Alt (Option).
 fn mods_of(f: NSEventModifierFlags) -> (bool, bool, bool) {
-    (f.contains(NSEventModifierFlags::Command) || f.contains(NSEventModifierFlags::Control), f.contains(NSEventModifierFlags::Shift), f.contains(NSEventModifierFlags::Option))
+    (
+        f.contains(NSEventModifierFlags::Command) || f.contains(NSEventModifierFlags::Control),
+        f.contains(NSEventModifierFlags::Shift),
+        f.contains(NSEventModifierFlags::Option),
+    )
 }
 
 /// Where an event happened: on view `v` and on the screen (device px at `scale`).
@@ -523,14 +584,23 @@ extern "C-unwind" fn on_event(v: &NSView, _: Sel, e: Option<&NSEvent>) {
             }
             Ev::Down { at: at(v, e, scale), btn: if right { Button::Right } else { Button::Left }, dbl: dbl() }
         }
-        NSEventType::LeftMouseUp => Ev::Up { at: at(v, e, scale), btn: if CONTROL_CLICK.get() { Button::Right } else { Button::Left } },
+        NSEventType::LeftMouseUp => {
+            Ev::Up { at: at(v, e, scale), btn: if CONTROL_CLICK.get() { Button::Right } else { Button::Left } }
+        }
         NSEventType::RightMouseDown => Ev::Down { at: at(v, e, scale), btn: Button::Right, dbl: dbl() },
         NSEventType::RightMouseUp => Ev::Up { at: at(v, e, scale), btn: Button::Right },
-        NSEventType::OtherMouseDown if e.buttonNumber() == 2 => Ev::Down { at: at(v, e, scale), btn: Button::Middle, dbl: dbl() },
-        NSEventType::OtherMouseUp if e.buttonNumber() == 2 => Ev::Up { at: at(v, e, scale), btn: Button::Middle },
-        NSEventType::MouseMoved | NSEventType::LeftMouseDragged | NSEventType::RightMouseDragged | NSEventType::OtherMouseDragged => {
-            Ev::Move { at: at(v, e, scale), dx: (e.deltaX() * f64::from(scale)) as f32, dy: (e.deltaY() * f64::from(scale)) as f32 }
+        NSEventType::OtherMouseDown if e.buttonNumber() == 2 => {
+            Ev::Down { at: at(v, e, scale), btn: Button::Middle, dbl: dbl() }
         }
+        NSEventType::OtherMouseUp if e.buttonNumber() == 2 => Ev::Up { at: at(v, e, scale), btn: Button::Middle },
+        NSEventType::MouseMoved
+        | NSEventType::LeftMouseDragged
+        | NSEventType::RightMouseDragged
+        | NSEventType::OtherMouseDragged => Ev::Move {
+            at: at(v, e, scale),
+            dx: (e.deltaX() * f64::from(scale)) as f32,
+            dy: (e.deltaY() * f64::from(scale)) as f32,
+        },
         NSEventType::ScrollWheel => {
             let d = e.scrollingDeltaY();
             if d == 0.0 {
@@ -593,10 +663,21 @@ fn new_view(_mtm: MainThreadMarker, class: &AnyClass, frame: NSRect) -> Retained
         msg_send![a, initWithFrame: frame]
     };
     view.setWantsLayer(true);
-    let opts = NSTrackingAreaOptions::MouseEnteredAndExited | NSTrackingAreaOptions::MouseMoved | NSTrackingAreaOptions::ActiveAlways | NSTrackingAreaOptions::InVisibleRect;
+    let opts = NSTrackingAreaOptions::MouseEnteredAndExited
+        | NSTrackingAreaOptions::MouseMoved
+        | NSTrackingAreaOptions::ActiveAlways
+        | NSTrackingAreaOptions::InVisibleRect;
     let owner: &AnyObject = &view;
     // SAFETY: the owner is the view, which outlives its own tracking area.
-    let area = unsafe { NSTrackingArea::initWithRect_options_owner_userInfo(NSTrackingArea::alloc(), NSRect::ZERO, opts, Some(owner), None) };
+    let area = unsafe {
+        NSTrackingArea::initWithRect_options_owner_userInfo(
+            NSTrackingArea::alloc(),
+            NSRect::ZERO,
+            opts,
+            Some(owner),
+            None,
+        )
+    };
     view.addTrackingArea(&area);
     view
 }
@@ -635,7 +716,19 @@ fn image(px: &[u32], w: u32, h: u32, alpha: bool) -> Option<CFRetained<CGImage>>
     let bits = CGBitmapInfo(first.0 | CGImageByteOrderInfo::Order32Little.0);
     // SAFETY: the provider holds `w * h` 32-bit pixels; no decode array.
     unsafe {
-        CGImage::new(w as usize, h as usize, 8, 32, w as usize * 4, space.as_deref(), bits, Some(&provider), std::ptr::null(), false, CGColorRenderingIntent::RenderingIntentDefault)
+        CGImage::new(
+            w as usize,
+            h as usize,
+            8,
+            32,
+            w as usize * 4,
+            space.as_deref(),
+            bits,
+            Some(&provider),
+            std::ptr::null(),
+            false,
+            CGColorRenderingIntent::RenderingIntentDefault,
+        )
     }
 }
 
@@ -670,10 +763,17 @@ fn make_panel(mtm: MainThreadMarker, r: [i32; 4], shared: &Arc<Shared>, scale: f
         return None;
     }
     let s = f64::from(scale);
-    let (x, y, w, h) = (f64::from(r[0]) / s, f64::from(r[1]) / s, f64::from(r[2].max(1)) / s, f64::from(r[3].max(1)) / s);
+    let (x, y, w, h) =
+        (f64::from(r[0]) / s, f64::from(r[1]) / s, f64::from(r[2].max(1)) / s, f64::from(r[3].max(1)) / s);
     let rect = NSRect::new(NSPoint::new(x, main_height() - y - h), NSSize::new(w, h));
     let style = NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel;
-    let panel = NSPanel::initWithContentRect_styleMask_backing_defer(NSPanel::alloc(mtm), rect, style, NSBackingStoreType::Buffered, false);
+    let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
+        NSPanel::alloc(mtm),
+        rect,
+        style,
+        NSBackingStoreType::Buffered,
+        false,
+    );
     // SAFETY: the panel is kept (and closed) by its surface.
     unsafe { panel.setReleasedWhenClosed(false) };
     panel.setLevel(NSPopUpMenuWindowLevel);
@@ -689,7 +789,10 @@ fn make_panel(mtm: MainThreadMarker, r: [i32; 4], shared: &Arc<Shared>, scale: f
 
 /// Whether a window is one of `shared`'s panels. Main thread.
 fn is_panel(w: *const AnyObject, shared: &Arc<Shared>) -> bool {
-    surfaces().iter().any(|s| Arc::ptr_eq(&s.shared, shared) && s.panel.as_ref().is_some_and(|p| Retained::as_ptr(&p.0).cast::<AnyObject>() == w))
+    surfaces().iter().any(|s| {
+        Arc::ptr_eq(&s.shared, shared)
+            && s.panel.as_ref().is_some_and(|p| Retained::as_ptr(&p.0).cast::<AnyObject>() == w)
+    })
 }
 
 // -------------------------------------------------------------------------------------------------------------------
@@ -724,25 +827,45 @@ fn from_appkit(f: NSRect) -> [i32; 4] {
 /// `near`, else of the main screen. Main thread.
 fn on_a_screen(mtm: MainThreadMarker, f: NSRect, near: Option<Retained<NSScreen>>) -> NSRect {
     let meets = |s: NSRect| {
-        f.origin.x < s.origin.x + s.size.width && s.origin.x < f.origin.x + f.size.width && f.origin.y < s.origin.y + s.size.height && s.origin.y < f.origin.y + f.size.height
+        f.origin.x < s.origin.x + s.size.width
+            && s.origin.x < f.origin.x + f.size.width
+            && f.origin.y < s.origin.y + s.size.height
+            && s.origin.y < f.origin.y + f.size.height
     };
     if NSScreen::screens(mtm).iter().any(|s| meets(s.frame())) {
         return f;
     }
     let Some(s) = near.or_else(|| NSScreen::mainScreen(mtm)) else { return f };
     let v = s.visibleFrame();
-    NSRect::new(NSPoint::new(v.origin.x + ((v.size.width - f.size.width) / 2.0).max(0.0), v.origin.y + ((v.size.height - f.size.height) / 2.0).max(0.0)), f.size)
+    NSRect::new(
+        NSPoint::new(
+            v.origin.x + ((v.size.width - f.size.width) / 2.0).max(0.0),
+            v.origin.y + ((v.size.height - f.size.height) / 2.0).max(0.0),
+        ),
+        f.size,
+    )
 }
 
 /// A hidden floating window at `r` (see `to_appkit`): a clear borderless panel showing a new surface, which never takes
 /// the keyboard or activates the application. Its surface and backing scale. Main thread.
-fn make_floating(mtm: MainThreadMarker, r: [i32; 4], near: Option<Retained<NSScreen>>, shared: &Arc<Shared>) -> Option<(u64, f32)> {
+fn make_floating(
+    mtm: MainThreadMarker,
+    r: [i32; 4],
+    near: Option<Retained<NSScreen>>,
+    shared: &Arc<Shared>,
+) -> Option<(u64, f32)> {
     if shared.quitting() {
         return None;
     }
     let rect = on_a_screen(mtm, to_appkit(r), near);
     let style = NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel;
-    let panel = NSPanel::initWithContentRect_styleMask_backing_defer(NSPanel::alloc(mtm), rect, style, NSBackingStoreType::Buffered, false);
+    let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
+        NSPanel::alloc(mtm),
+        rect,
+        style,
+        NSBackingStoreType::Buffered,
+        false,
+    );
     // SAFETY: the panel is kept (and closed) by its surface.
     unsafe { panel.setReleasedWhenClosed(false) };
     panel.setOpaque(false);
@@ -778,12 +901,24 @@ fn keep_floating(mtm: MainThreadMarker, id: u64, f: Floating) {
     let Some(panel) = panel_of(id) else { return };
     if changed {
         // In front: above the panels detached plugin windows and other applications float at, under dialogs.
-        panel.setLevel(if f.front { NSFloatingWindowLevel + 1 } else if f.owned { NSFloatingWindowLevel } else { NSNormalWindowLevel });
+        panel.setLevel(if f.front {
+            NSFloatingWindowLevel + 1
+        } else if f.owned {
+            NSFloatingWindowLevel
+        } else {
+            NSNormalWindowLevel
+        });
         panel.setCanHide(f.owned);
         panel.setIgnoresMouseEvents(!f.solid);
         // With a full-screen window too; on every Space once it no longer goes with the host.
-        let spaces = if f.front || !f.owned { NSWindowCollectionBehavior::CanJoinAllSpaces } else { NSWindowCollectionBehavior::empty() };
-        panel.setCollectionBehavior(NSWindowCollectionBehavior::FullScreenAuxiliary | NSWindowCollectionBehavior::IgnoresCycle | spaces);
+        let spaces = if f.front || !f.owned {
+            NSWindowCollectionBehavior::CanJoinAllSpaces
+        } else {
+            NSWindowCollectionBehavior::empty()
+        };
+        panel.setCollectionBehavior(
+            NSWindowCollectionBehavior::FullScreenAuxiliary | NSWindowCollectionBehavior::IgnoresCycle | spaces,
+        );
     }
     let app = NSApplication::sharedApplication(mtm);
     let show = !f.owned || (!app.isHidden() && (f.front || app.isActive()) && !minimised(&app));
@@ -801,7 +936,10 @@ fn keep_floating(mtm: MainThreadMarker, id: u64, f: Floating) {
 #[allow(deprecated)]
 fn grip_cursor() -> Retained<NSCursor> {
     if NSCursor::class().responds_to(sel!(frameResizeCursorFromPosition:inDirections:)) {
-        return NSCursor::frameResizeCursorFromPosition_inDirections(NSCursorFrameResizePosition::BottomRight, NSCursorFrameResizeDirections::All);
+        return NSCursor::frameResizeCursorFromPosition_inDirections(
+            NSCursorFrameResizePosition::BottomRight,
+            NSCursorFrameResizeDirections::All,
+        );
     }
     NSCursor::resizeLeftRightCursor()
 }
@@ -838,7 +976,9 @@ fn add_monitors(id: u64, shared: &Arc<Shared>) {
         }
     });
     let sh = shared.clone();
-    let global = RcBlock::new(move |_: NonNull<NSEvent>| sh.push(Raw { surface: id, ev: Ev::Outside, mods: (false, false, false) }));
+    let global = RcBlock::new(move |_: NonNull<NSEvent>| {
+        sh.push(Raw { surface: id, ev: Ev::Outside, mods: (false, false, false) })
+    });
     // SAFETY: the handler returns the event or null.
     let a = unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(presses | NSEventMask::KeyDown, &local) };
     let b = NSEvent::addGlobalMonitorForEventsMatchingMask_handler(presses, &global);
@@ -1059,7 +1199,9 @@ impl Window {
     pub fn floating(&self, r: [i32; 4], run: impl FnOnce(Window) + Send + 'static) -> Option<EditorThread> {
         let shared = Shared::new();
         let (me, sh) = (self.id, shared.clone());
-        let (id, scale) = self.call(move |mtm| make_floating(mtm, r, view_of(me).and_then(|v| v.window()).and_then(|w| w.screen()), &sh)).flatten()?;
+        let (id, scale) = self
+            .call(move |mtm| make_floating(mtm, r, view_of(me).and_then(|v| v.window()).and_then(|w| w.screen()), &sh))
+            .flatten()?;
         start(shared, id, scale, &Slot::default(), run)
     }
 
@@ -1138,7 +1280,9 @@ impl Window {
         let (id, s) = (self.id, f64::from(self.scale));
         let r = self.call(move |_| {
             let v = view_of(id)?;
-            let p = v.window()?.convertPointToScreen(v.convertPoint_toView(NSPoint::new(f64::from(x) / s, f64::from(y) / s), None));
+            let p = v
+                .window()?
+                .convertPointToScreen(v.convertPoint_toView(NSPoint::new(f64::from(x) / s, f64::from(y) / s), None));
             Some(((p.x * s).round() as i32, ((main_height() - p.y) * s).round() as i32))
         });
         r.flatten().unwrap_or((x, y))
@@ -1150,11 +1294,22 @@ impl Window {
         let r = self.call(move |mtm| {
             let h = main_height();
             let p = NSPoint::new(f64::from(x) / s, h - f64::from(y) / s);
-            let has = |f: NSRect| p.x >= f.origin.x && p.x < f.origin.x + f.size.width && p.y >= f.origin.y && p.y < f.origin.y + f.size.height;
-            let screen = NSScreen::screens(mtm).iter().find(|sc| has(sc.frame())).or_else(|| NSScreen::mainScreen(mtm))?;
+            let has = |f: NSRect| {
+                p.x >= f.origin.x
+                    && p.x < f.origin.x + f.size.width
+                    && p.y >= f.origin.y
+                    && p.y < f.origin.y + f.size.height
+            };
+            let screen =
+                NSScreen::screens(mtm).iter().find(|sc| has(sc.frame())).or_else(|| NSScreen::mainScreen(mtm))?;
             let f = screen.visibleFrame();
             let px = |v: f64| (v * s).round() as i32;
-            Some([px(f.origin.x), px(h - f.origin.y - f.size.height), px(f.origin.x + f.size.width), px(h - f.origin.y)])
+            Some([
+                px(f.origin.x),
+                px(h - f.origin.y - f.size.height),
+                px(f.origin.x + f.size.width),
+                px(h - f.origin.y),
+            ])
         });
         r.flatten().unwrap_or([0, 0, i32::MAX / 2, i32::MAX / 2])
     }
@@ -1188,7 +1343,8 @@ impl Window {
 
     /// WAV audio on the clipboard, if any.
     pub fn paste_audio(&self) -> Option<Vec<u8>> {
-        self.call(|_| NSPasteboard::generalPasteboard().dataForType(&NSString::from_str(WAV_TYPE)).map(|d| d.to_vec())).flatten()
+        self.call(|_| NSPasteboard::generalPasteboard().dataForType(&NSString::from_str(WAV_TYPE)).map(|d| d.to_vec()))
+            .flatten()
     }
 
     pub fn locked(&self) -> bool {
@@ -1252,7 +1408,15 @@ impl Window {
     }
 
     /// `popup`, with `live` called on each tick while the menu is open (a picture that keeps moving under its menu).
-    pub fn popup_live<C: Clone>(&mut self, x: i32, y: i32, def: &MenuDef<C>, pal: &Palette, scale: f32, live: &mut dyn FnMut(&Window)) -> Option<C> {
+    pub fn popup_live<C: Clone>(
+        &mut self,
+        x: i32,
+        y: i32,
+        def: &MenuDef<C>,
+        pal: &Palette,
+        scale: f32,
+        live: &mut dyn FnMut(&Window),
+    ) -> Option<C> {
         if crate::no_modal() {
             return None;
         }
@@ -1267,7 +1431,16 @@ impl Window {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn popup_at<C: Clone>(&mut self, x: i32, y: i32, def: &MenuDef<C>, pal: &Palette, scale: f32, parent: Option<Opener>, live: &mut dyn FnMut(&Window)) -> PopRes<C> {
+    fn popup_at<C: Clone>(
+        &mut self,
+        x: i32,
+        y: i32,
+        def: &MenuDef<C>,
+        pal: &Palette,
+        scale: f32,
+        parent: Option<Opener>,
+        live: &mut dyn FnMut(&Window),
+    ) -> PopRes<C> {
         let Ok(mut measure) = Canvas::new(8, 8, scale) else { return PopRes::Cancel };
         let layout = kmenu::layout(&mut measure, &def.items, def.style);
         let (w, h) = ((layout.w * scale).ceil() as i32, (layout.h * scale).ceil() as i32);
@@ -1293,7 +1466,8 @@ impl Window {
         self.show(pop, &canvas);
         let rect = [px, py, px + w, py + h];
         let inside = |r: &[i32; 4], (sx, sy): (i32, i32)| sx >= r[0] && sx < r[2] && sy >= r[1] && sy < r[3];
-        let item_at = |(sx, sy): (i32, i32)| layout.item_at(&def.items, (sx - px) as f32 / scale, (sy - py) as f32 / scale);
+        let item_at =
+            |(sx, sy): (i32, i32)| layout.item_at(&def.items, (sx - px) as f32 / scale, (sy - py) as f32 / scale);
         let opened = Instant::now();
         let start = self.pointer;
         let mut moved = false;
@@ -1311,7 +1485,8 @@ impl Window {
                     if parent.is_some_and(|p| p.takes_back(rect, cur)) {
                         break PopRes::Back;
                     }
-                    let hov = if inside(&rect, cur) { item_at(cur) } else { None }.filter(|&i| def.items[i].clickable());
+                    let hov =
+                        if inside(&rect, cur) { item_at(cur) } else { None }.filter(|&i| def.items[i].clickable());
                     if hov != hover {
                         hover = hov;
                         paint(&mut canvas, hover);
@@ -1403,7 +1578,12 @@ impl Window {
             let f = Font::new(14);
             canvas.begin_frame(None);
             canvas.clear(Color::rgb(0xffffff));
-            for r in [Rect::new(0.0, 0.0, lw, 1.0), Rect::new(0.0, lh - 1.0, lw, 1.0), Rect::new(0.0, 0.0, 1.0, lh), Rect::new(lw - 1.0, 0.0, 1.0, lh)] {
+            for r in [
+                Rect::new(0.0, 0.0, lw, 1.0),
+                Rect::new(0.0, lh - 1.0, lw, 1.0),
+                Rect::new(0.0, 0.0, 1.0, lh),
+                Rect::new(lw - 1.0, 0.0, 1.0, lh),
+            ] {
                 canvas.fill_rect(r, Color::rgb(0x646464));
             }
             let text: String = s.iter().collect();

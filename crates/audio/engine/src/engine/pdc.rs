@@ -228,9 +228,11 @@ impl Pdc {
     /// never waits, nor does anything for a negative lateness.
     pub fn wait(&self, target: Target, tick: i64) -> u64 {
         let late = match target {
-            Target::MixerVolume(t) | Target::MixerPan(t) | Target::MixerSeparation(t) | Target::MixerEq(t, ..) | Target::MixerSend(t, _) => {
-                self.leaving.get(usize::from(t)).copied().unwrap_or(0)
-            }
+            Target::MixerVolume(t)
+            | Target::MixerPan(t)
+            | Target::MixerSeparation(t)
+            | Target::MixerEq(t, ..)
+            | Target::MixerSend(t, _) => self.leaving.get(usize::from(t)).copied().unwrap_or(0),
             Target::SlotOn(t, s) | Target::SlotMix(t, s) | Target::SlotParam(t, s, _) => {
                 let (t, s) = (usize::from(t), usize::from(s));
                 if self.off_at_load.get(t).and_then(|o| o.get(s)).copied().unwrap_or(false) {
@@ -269,7 +271,8 @@ impl Pdc {
         for (new, &o) in self.chan_delay.iter_mut().zip(&old.chan_delay) {
             *new = o;
         }
-        (self.lag, self.head, self.flush, self.stream, self.drain) = (old.lag, old.head, old.flush, old.stream, old.drain);
+        (self.lag, self.head, self.flush, self.stream, self.drain) =
+            (old.lag, old.head, old.flush, old.stream, old.drain);
         self.marks = std::mem::take(&mut old.marks);
         (self.handed, self.taken) = (old.handed, old.taken);
         (self.first, self.fresh) = (true, false);
@@ -302,7 +305,9 @@ impl Engine {
     /// slots all went off (or one came on again), the pads are worked out again now (spec: "When the delays change
     /// during a song").
     pub(super) fn check_delays(&mut self) {
-        if std::mem::take(&mut self.pdc.switched) && (0..self.tracks.len()).any(|t| self.pdc.any_on.get(t).is_some_and(|&on| on != self.slots_on(t))) {
+        if std::mem::take(&mut self.pdc.switched)
+            && (0..self.tracks.len()).any(|t| self.pdc.any_on.get(t).is_some_and(|&on| on != self.slots_on(t)))
+        {
             self.pdc.due = true;
         }
         if self.pdc.due && !self.pdc.first {
@@ -348,8 +353,18 @@ impl Engine {
         let mut ins: Vec<TrackIn> = (0..n)
             .map(|t| {
                 let m = &self.tracks[t];
-                let slots = if self.slots_run(t) && !self.pdc.manual { m.effects.iter().filter(|f| f.on).map(|f| u64::from(f.delay)).sum() } else { 0 };
-                TrackIn { out: m.latency.0, inp: m.latency.1, sends: m.routes.iter().map(|r| r.dest).collect(), chan: 0, slots }
+                let slots = if self.slots_run(t) && !self.pdc.manual {
+                    m.effects.iter().filter(|f| f.on).map(|f| u64::from(f.delay)).sum()
+                } else {
+                    0
+                };
+                TrackIn {
+                    out: m.latency.0,
+                    inp: m.latency.1,
+                    sends: m.routes.iter().map(|r| r.dest).collect(),
+                    chan: 0,
+                    slots,
+                }
             })
             .collect();
         // Engine voices report none; a plugin channel counts also while it is switched off.
@@ -378,7 +393,11 @@ impl Engine {
             // flag 0x4000, "delay the output by the total mixer latency").
             m.direct_pad.set_len(if t != 0 && m.output >= 0 && m.delay_output { l.direct_pad(t) } else { 0 });
             // The slots a take passes through, for Adjust position of recorded audio (`RecordTap::late`).
-            m.rec_late = if m.rec.is_some_and(|a| a.point.after_slots()) { u32::try_from(ins[t].slots).unwrap_or(u32::MAX) } else { 0 };
+            m.rec_late = if m.rec.is_some_and(|a| a.point.after_slots()) {
+                u32::try_from(ins[t].slots).unwrap_or(u32::MAX)
+            } else {
+                0
+            };
             // A slot's dry part waits for its effect.
             for fx in &mut m.effects {
                 fx.dry_pad.set_len(fx.delay as usize);
@@ -406,7 +425,8 @@ impl Engine {
                     k => super::input(&self.tracks, t, k),
                 };
                 let (src, main) = (pick(fx.key_input()), pick(if hosted { fx.ports[0] } else { 0 }));
-                let late = |s: Option<usize>| s.map_or(0, |s| (self.pdc.slot_late[t][fx.slot] - l.leaving[s]).max(0) as usize);
+                let late =
+                    |s: Option<usize>| s.map_or(0, |s| (self.pdc.slot_late[t][fx.slot] - l.leaving[s]).max(0) as usize);
                 let (len, main_len) = (late(src), late(main));
                 let fx = &mut self.tracks[t].effects[i];
                 fx.key = src;
@@ -436,7 +456,10 @@ impl Engine {
             let pads = &mut self.pdc.out_pads[c];
             pads.resize_with(ch.outputs.len(), Pad::default);
             for (k, p) in pads.iter_mut().enumerate() {
-                let len = match ch.instrument.0.is_some() { true => ch.output_track(k, n).map_or(0, |t| l.channel_pad(t, delay)), false => 0 };
+                let len = match ch.instrument.0.is_some() {
+                    true => ch.output_track(k, n).map_or(0, |t| l.channel_pad(t, delay)),
+                    false => 0,
+                };
                 p.set_len(len);
             }
         }
@@ -492,8 +515,11 @@ impl Engine {
         let m = marks[0];
         let into = heard.saturating_sub(m.at).min(m.len);
         self.out_len = m.len.max(1);
-        (self.out_tick, self.out_frame, self.out_held) =
-            if m.held { (m.tick as f64, m.frame, true) } else { (m.tick as f64 + into as f64 / self.out_len as f64, m.frame + into, false) };
+        (self.out_tick, self.out_frame, self.out_held) = if m.held {
+            (m.tick as f64, m.frame, true)
+        } else {
+            (m.tick as f64 + into as f64 / self.out_len as f64, m.frame + into, false)
+        };
     }
 }
 
@@ -823,7 +849,14 @@ mod tests {
         let mut p = project(&[1], 2);
         p.channels.push(Channel { kind: ChannelKind::Automation, pan: -1.0, volume: 1.0, ..gate_channel(1, 0) });
         let points = vec![AutoPoint::new(0.0, 0.8), AutoPoint::new(4.0, 0.1)];
-        p.automations.push(Automation { channel: 1, targets: vec![target::mixer(1, target::MIXER_VOLUME)], points, header: vec![0; 21], tail: vec![], lfo: Default::default() });
+        p.automations.push(Automation {
+            channel: 1,
+            targets: vec![target::mixer(1, target::MIXER_VOLUME)],
+            points,
+            header: vec![0; 21],
+            tail: vec![],
+            lfo: Default::default(),
+        });
         p.arrangements = vec![model::Arrangement {
             clips: vec![Clip::new(0, 384, 0, ClipSource::Pattern(1)), Clip::new(0, 384, 1, ClipSource::Channel(1))],
             tracks: (1..=2).map(model::PlaylistTrack::new).collect(),
@@ -921,7 +954,11 @@ mod tests {
         (p.mixer[2].armed, p.mixer[2].rec_source) = (true, 1);
         let mut e = engine(&p, vec![(1, 0, Late::new(30)), (2, 0, Late::new(40))], false);
         e.next_tick();
-        assert_eq!((e.tracks[1].rec_late, e.tracks[2].rec_late), (30, 0), "post FX takes pass the slot; with mixer does not");
+        assert_eq!(
+            (e.tracks[1].rec_late, e.tracks[2].rec_late),
+            (30, 0),
+            "post FX takes pass the slot; with mixer does not"
+        );
     }
 
     #[test]

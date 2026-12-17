@@ -30,12 +30,7 @@ impl TextureManager {
             mipmap_filter: wgpu::FilterMode::Nearest,
             ..Default::default()
         });
-        Self {
-            sampler,
-            textures: HashMap::new(),
-            next_id: 1,
-            total_bytes: 0,
-        }
+        Self { sampler, textures: HashMap::new(), next_id: 1, total_bytes: 0 }
     }
 
     pub fn create_rgba8(
@@ -67,11 +62,7 @@ impl TextureManager {
                 aspect: wgpu::TextureAspect::All,
             },
             rgba,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(4 * width),
-                rows_per_image: Some(height),
-            },
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4 * width), rows_per_image: Some(height) },
             size,
         );
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());

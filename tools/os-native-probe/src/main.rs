@@ -65,8 +65,17 @@ fn main() {
         }
     };
     let i = p.info.clone();
-    println!("name: {} ({}), SDK {}, flags {:#x} (generator {}, voice render {}), params {}, poly {}",
-        i.long_name, i.short_name, i.sdk_version, i.flags, i.is_generator(), i.uses_voice_render(), i.num_params, i.def_poly);
+    println!(
+        "name: {} ({}), SDK {}, flags {:#x} (generator {}, voice render {}), params {}, poly {}",
+        i.long_name,
+        i.short_name,
+        i.sdk_version,
+        i.flags,
+        i.is_generator(),
+        i.uses_voice_render(),
+        i.num_params,
+        i.def_poly
+    );
     for k in 0..i.num_params.min(12) {
         let n = p.param_name(k);
         let v = p.param_value(k);
@@ -171,7 +180,8 @@ fn pitch_of(x: &[f32], rate: u32) -> Option<f64> {
         .collect();
     let best = corr.iter().cloned().fold(f64::MIN, f64::max);
     // The first local peak within 95 % of the best.
-    let k = (1..corr.len() - 1).find(|&k| corr[k] >= 0.95 * best && corr[k] >= corr[k - 1] && corr[k] >= corr[k + 1])?;
+    let k =
+        (1..corr.len() - 1).find(|&k| corr[k] >= 0.95 * best && corr[k] >= corr[k - 1] && corr[k] >= corr[k + 1])?;
     // Parabolic refinement.
     let (a, b, c) = (corr[k - 1], corr[k], corr[k + 1]);
     let d = 0.5 * (a - c) / (a - 2.0 * b + c);
@@ -221,7 +231,11 @@ fn generator_report(mut p: Plugin, rate: u32, out: Option<&std::path::Path>) {
             }
             let len = (to_tick.ceil() as usize).clamp(1, block);
             buf[..len * 2].fill(0.0);
-            let got = if p.info.uses_voice_render() { p.voice_render(&v, &mut buf[..len * 2]).0 } else { p.gen_render(&mut buf[..len * 2]) };
+            let got = if p.info.uses_voice_render() {
+                p.voice_render(&v, &mut buf[..len * 2]).0
+            } else {
+                p.gen_render(&mut buf[..len * 2])
+            };
             audio.extend(buf[..len * 2].chunks(2).map(|f| f[0]));
             let _ = got;
             to_tick -= len as f64;
@@ -238,8 +252,10 @@ fn generator_report(mut p: Plugin, rate: u32, out: Option<&std::path::Path>) {
         let sus = &audio[rate as usize / 5..];
         let (peak, rms) = stats(sus);
         let f = pitch_of(&sus[..sus.len().min(8192)], rate);
-        println!("raw voice at pitch {pitch:>6}: {} peak {peak:.4} rms {rms:.4}, kill requests {kills}",
-            f.map_or("no pitch".into(), |f| format!("{f:8.2} Hz")));
+        println!(
+            "raw voice at pitch {pitch:>6}: {} peak {peak:.4} rms {rms:.4}, kill requests {kills}",
+            f.map_or("no pitch".into(), |f| format!("{f:8.2} Hz"))
+        );
     }
     p.take_voice_requests();
 

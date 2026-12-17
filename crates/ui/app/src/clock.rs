@@ -127,7 +127,11 @@ impl Clock {
     /// The bar reading counted from `origin96` (the Start marker's bar, spec: ui/playlist.md §7a): the bar starting
     /// there is 1 and the bars before it 0, -1, ...
     pub fn bars_from(&self, ticks96: f64, origin96: f64, sig: (u16, u16)) -> (i64, u32, u32) {
-        let bar = if self.beat { f64::from(sig.0.max(1)) * f64::from((384 / u32::from(sig.1.clamp(1, 64))).max(1)) } else { 384.0 };
+        let bar = if self.beat {
+            f64::from(sig.0.max(1)) * f64::from((384 / u32::from(sig.1.clamp(1, 64))).max(1))
+        } else {
+            384.0
+        };
         let rel = ticks96 - origin96;
         let back = if rel < 0.0 { (-rel / bar).ceil() } else { 0.0 };
         let (b, s, t) = self.reading(0.0, rel + back * bar, sig);

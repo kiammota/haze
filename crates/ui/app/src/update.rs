@@ -71,12 +71,20 @@ pub fn target() -> Result<PathBuf, String> {
     };
     #[cfg(target_os = "macos")]
     let target = {
-        let Some(app) = exe.ancestors().find(|p| p.extension().is_some_and(|x| x == "app")).map(std::path::Path::to_path_buf) else {
-            return Err(format!("This copy of Haze is not inside its {}.app, so it can't update itself.", crate::version::NAME));
+        let Some(app) =
+            exe.ancestors().find(|p| p.extension().is_some_and(|x| x == "app")).map(std::path::Path::to_path_buf)
+        else {
+            return Err(format!(
+                "This copy of Haze is not inside its {}.app, so it can't update itself.",
+                crate::version::NAME
+            ));
         };
         // An app opened from where it was downloaded (still quarantined) runs from a read-only copy macOS made.
         if app.to_string_lossy().contains("/AppTranslocation/") {
-            return Err(format!("Move {}.app to your Applications folder and open it from there: macOS runs it from a read-only copy where it is now, so it can't update itself.", crate::version::NAME));
+            return Err(format!(
+                "Move {}.app to your Applications folder and open it from there: macOS runs it from a read-only copy where it is now, so it can't update itself.",
+                crate::version::NAME
+            ));
         }
         app
     };
@@ -89,7 +97,10 @@ pub fn target() -> Result<PathBuf, String> {
             let _ = std::fs::remove_file(&probe);
             Ok(target)
         }
-        Err(_) => Err(format!("Haze can't replace itself in {}: that folder can't be written to. Download the new version from the release page instead.", dir.display())),
+        Err(_) => Err(format!(
+            "Haze can't replace itself in {}: that folder can't be written to. Download the new version from the release page instead.",
+            dir.display()
+        )),
     }
 }
 
@@ -154,7 +165,11 @@ pub fn parse(line: &str) -> Option<Event> {
         "progress" => Event::Progress(v.get("done")?.as_u64()?, v.get("total")?.as_u64()?),
         "available" | "staged" => Event::Found(Found {
             version: text("version"),
-            notes: v.get("notes").and_then(|n| n.as_array()).map(|a| a.iter().filter_map(|l| l.as_str().map(String::from)).collect()).unwrap_or_default(),
+            notes: v
+                .get("notes")
+                .and_then(|n| n.as_array())
+                .map(|a| a.iter().filter_map(|l| l.as_str().map(String::from)).collect())
+                .unwrap_or_default(),
             page: text("page"),
             staged: v.get("path").and_then(|p| p.as_str()).map(PathBuf::from),
         }),
@@ -198,7 +213,9 @@ impl Updates {
 
     /// Starts the updater on a thread of its own: a check, and the download of a newer build when `download`.
     pub fn start(&mut self, download: bool) -> Result<(), String> {
-        let (Some(channel), true) = (CHANNEL, enabled()) else { return Err("This build doesn't update itself.".into()) };
+        let (Some(channel), true) = (CHANNEL, enabled()) else {
+            return Err("This build doesn't update itself.".into());
+        };
         let exe = updater()?;
         let mut cmd = Command::new(exe);
         cmd.args([if download { "download" } else { "check" }, "--channel", channel, "--current", VERSION]);
@@ -372,7 +389,10 @@ pub fn offer_text(f: &Found) -> Vec<(String, bool)> {
         }
         t.push((s, false));
     }
-    t.push(("\n\nInstalling closes Haze (asking about unsaved changes first) and opens the new version.".into(), false));
+    t.push((
+        "\n\nInstalling closes Haze (asking about unsaved changes first) and opens the new version.".into(),
+        false,
+    ));
     t
 }
 
@@ -382,7 +402,9 @@ impl crate::app::App {
         use crate::dialog::{spans, Answer, Kind, Msg, Then};
         match self.updates.startup() {
             Some((true, m)) => self.state.message = Some(m),
-            Some((false, m)) => self.show_msg(Msg::new(Kind::Error, "Update", spans(&[&m]), &[Answer::Ok], Then::Nothing)),
+            Some((false, m)) => {
+                self.show_msg(Msg::new(Kind::Error, "Update", spans(&[&m]), &[Answer::Ok], Then::Nothing))
+            }
             None => {}
         }
     }
@@ -449,7 +471,9 @@ impl crate::app::App {
                     let text = match other {
                         Event::Current => format!("You have the newest version of Haze, {}.", crate::version::text()),
                         Event::NoRelease => format!("There is no {channel} release of Haze yet."),
-                        Event::Unsupported => format!("The newest {channel} release of Haze has no build for this system yet."),
+                        Event::Unsupported => {
+                            format!("The newest {channel} release of Haze has no build for this system yet.")
+                        }
                         Event::Failed(m) => {
                             eprintln!("Haze: update check: {m}");
                             format!("Haze could not check for updates: {m}")
@@ -459,7 +483,13 @@ impl crate::app::App {
                     // The check at start keeps quiet about these.
                     if asked {
                         self.state.message = None;
-                        self.show_msg(Msg::new(Kind::Info, "Check for updates", spans(&[&text]), &[Answer::Ok], Then::Nothing));
+                        self.show_msg(Msg::new(
+                            Kind::Info,
+                            "Check for updates",
+                            spans(&[&text]),
+                            &[Answer::Ok],
+                            Then::Nothing,
+                        ));
                     }
                 }
             }
@@ -469,8 +499,14 @@ impl crate::app::App {
             self.updates.offer_due = false;
             if let Some(f) = self.updates.offer.clone() {
                 let install = if f.staged.is_some() { "Install and restart" } else { "Download and install" };
-                let m = Msg::new(Kind::Info, "Update available", offer_text(&f), &[Answer::Yes, Answer::No, Answer::Cancel], Then::Update(f))
-                    .labelled(&[install, "Skip this version", "Later"]);
+                let m = Msg::new(
+                    Kind::Info,
+                    "Update available",
+                    offer_text(&f),
+                    &[Answer::Yes, Answer::No, Answer::Cancel],
+                    Then::Update(f),
+                )
+                .labelled(&[install, "Skip this version", "Later"]);
                 self.show_msg(m);
             }
         }
@@ -524,7 +560,10 @@ mod tests {
         assert_eq!(parse(r#"{"status":"progress","done":5,"total":10}"#), Some(Event::Progress(5, 10)));
         assert_eq!(parse(r#"{"status":"current","version":"2026.11.7.1"}"#), Some(Event::Current));
         assert_eq!(parse(r#"{"status":"none"}"#), Some(Event::NoRelease));
-        assert_eq!(parse(r#"{"status":"unsupported","version":"1.0.0","platform":"linux-riscv64"}"#), Some(Event::Unsupported));
+        assert_eq!(
+            parse(r#"{"status":"unsupported","version":"1.0.0","platform":"linux-riscv64"}"#),
+            Some(Event::Unsupported)
+        );
         assert_eq!(parse(r#"{"message":"offline","status":"error"}"#), Some(Event::Failed("offline".into())));
         let staged = r#"{"status":"staged","version":"2026.11.8.1","path":"/u/Updates/download/a.AppImage","notes":["One","Two"],"page":"https://x"}"#;
         assert_eq!(
@@ -544,7 +583,12 @@ mod tests {
 
     #[test]
     fn a_long_list_of_changes_is_cut_short() {
-        let f = Found { version: "2026.11.8.1".into(), notes: (1..=12).map(|i| format!("Change {i}")).collect(), page: String::new(), staged: None };
+        let f = Found {
+            version: "2026.11.8.1".into(),
+            notes: (1..=12).map(|i| format!("Change {i}")).collect(),
+            page: String::new(),
+            staged: None,
+        };
         let text: String = offer_text(&f).into_iter().map(|(s, _)| s).collect();
         assert!(text.contains("\u{2022} Change 8") && !text.contains("Change 9"), "{text}");
         assert!(text.contains("and 4 more"), "{text}");

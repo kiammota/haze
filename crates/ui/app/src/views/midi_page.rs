@@ -130,7 +130,15 @@ pub fn paint_row(ui: &mut Ui, s: &State, m: MRow, g: Rect, x0: f32, y: f32, h: f
                     (n.clone(), info, false)
                 })
                 .collect();
-            list(ui, Rect::new(x0 - 4.0, y + 2.0, g.w - 16.0, h - 6.0), "Installed MIDI output devices", &rows, p.output, OUT_ROWS, false);
+            list(
+                ui,
+                Rect::new(x0 - 4.0, y + 2.0, g.w - 16.0, h - 6.0),
+                "Installed MIDI output devices",
+                &rows,
+                p.output,
+                OUT_ROWS,
+                false,
+            );
         }
         MRow::Inputs => {
             let rows: Vec<(String, String, bool)> = p
@@ -138,39 +146,114 @@ pub fn paint_row(ui: &mut Ui, s: &State, m: MRow, g: Rect, x0: f32, y: f32, h: f
                 .iter()
                 .map(|i| {
                     let c = cfg::input(&s.session.settings, &i.name);
-                    let kind = if i.failed { "(in use)".to_string() } else { crate::prefs::choice(&crate::prefs::CONTROLLER_TYPE).to_string() };
+                    let kind = if i.failed {
+                        "(in use)".to_string()
+                    } else {
+                        crate::prefs::choice(&crate::prefs::CONTROLLER_TYPE).to_string()
+                    };
                     (i.name.clone(), format!("{kind}   port {}", port_text(c.port)), c.enabled)
                 })
                 .collect();
-            list(ui, Rect::new(x0 - 4.0, y + 2.0, g.w - 16.0, h - 6.0), "Installed MIDI input devices", &rows, p.input, IN_ROWS, true);
+            list(
+                ui,
+                Rect::new(x0 - 4.0, y + 2.0, g.w - 16.0, h - 6.0),
+                "Installed MIDI input devices",
+                &rows,
+                p.input,
+                IN_ROWS,
+                true,
+            );
         }
         MRow::OutOptions => {
             let out = p.selected_output().map(|n| cfg::output(&s.session.settings, n));
             let c = out.unwrap_or_default();
-            check(ui, g.x + 22.0, cy, c.sync, MAct::OutSync, "Send master sync", "Send master synchronization to this device", out.is_some());
-            check(ui, g.x + 324.0, cy, c.notes_off, MAct::OutNotesOff, "Send all notes off", "Send all notes off to this device on init and after render", out.is_some());
-            port_box(ui, g, y, &port_text(c.port), MAct::OutPort, "Access port number (right-click: reset)", out.is_some());
+            check(
+                ui,
+                g.x + 22.0,
+                cy,
+                c.sync,
+                MAct::OutSync,
+                "Send master sync",
+                "Send master synchronization to this device",
+                out.is_some(),
+            );
+            check(
+                ui,
+                g.x + 324.0,
+                cy,
+                c.notes_off,
+                MAct::OutNotesOff,
+                "Send all notes off",
+                "Send all notes off to this device on init and after render",
+                out.is_some(),
+            );
+            port_box(
+                ui,
+                g,
+                y,
+                &port_text(c.port),
+                MAct::OutPort,
+                "Access port number (right-click: reset)",
+                out.is_some(),
+            );
         }
         MRow::InOptions => {
             let inp = p.selected_input().map(|i| cfg::input(&s.session.settings, &i.name));
             let c = inp.unwrap_or_default();
-            check(ui, g.x + 22.0, cy, c.enabled, MAct::Enable, "Enable", "Enable input from this device", inp.is_some());
-            port_box(ui, g, y, &port_text(c.port), MAct::InPort, "Unique / feedback port number (right-click: reset)", inp.is_some());
+            check(
+                ui,
+                g.x + 22.0,
+                cy,
+                c.enabled,
+                MAct::Enable,
+                "Enable",
+                "Enable input from this device",
+                inp.is_some(),
+            );
+            port_box(
+                ui,
+                g,
+                y,
+                &port_text(c.port),
+                MAct::InPort,
+                "Unique / feedback port number (right-click: reset)",
+                inp.is_some(),
+            );
         }
         MRow::Offset(o) => {
             let v = cfg::offset(&s.session.settings, o).to_string();
             match o {
                 Offset::MasterSync => {
                     let b = Rect::new(x0, y + 3.0, 46.0, 21.0);
-                    let hov = ui.hit(b, act(MAct::Offset(o)), "Midi master clock sync offset (milliseconds; wheel or drag, right-click: reset)");
+                    let hov = ui.hit(
+                        b,
+                        act(MAct::Offset(o)),
+                        "Midi master clock sync offset (milliseconds; wheel or drag, right-click: reset)",
+                    );
                     value_red(ui, b, &v);
-                    ui.c.text(f, b.right() + 8.0, ty, if hov { t.glyph } else { t.text }, "Master sync offset (milliseconds)");
+                    ui.c.text(
+                        f,
+                        b.right() + 8.0,
+                        ty,
+                        if hov { t.glyph } else { t.text },
+                        "Master sync offset (milliseconds)",
+                    );
                 }
                 Offset::External => {
                     let b = Rect::new(g.right() - 58.0, y + 3.0, 48.0, 21.0);
-                    let hov = ui.hit(b, act(MAct::Offset(o)), "Midi external clock sync offset (milliseconds; wheel or drag, right-click: reset)");
+                    let hov = ui.hit(
+                        b,
+                        act(MAct::Offset(o)),
+                        "Midi external clock sync offset (milliseconds; wheel or drag, right-click: reset)",
+                    );
                     value_red(ui, b, &v);
-                    ui.c.text_right(f, b.x - 8.0, ty, if hov { t.glyph } else { t.text }, "External sync offset (milliseconds)");
+                    ui.c.text_right(
+                        f,
+                        b.x - 8.0,
+                        ty,
+                        if hov { t.glyph } else { t.text },
+                        "External sync offset (milliseconds)",
+                    );
                 }
             }
         }
@@ -247,7 +330,11 @@ fn list(ui: &mut Ui, b: Rect, title: &'static str, rows: &[(String, String, bool
         ui.c.text_clip(f, rr.x + rr.w * 0.55, rr.y + 1.0, rr.w * 0.45 - 30.0, t.text_dim, info);
         if power {
             let pb = Rect::new(rr.right() - 20.0, rr.y + 1.0, 15.0, 15.0);
-            ui.hit(pb, act(MAct::Power(i)), if *on { "Enabled: click to switch this device off" } else { "Off: click to switch this device on" });
+            ui.hit(
+                pb,
+                act(MAct::Power(i)),
+                if *on { "Enabled: click to switch this device off" } else { "Off: click to switch this device on" },
+            );
             let c = if *on { Color::rgb(0x5fd35a) } else { t.s(0x55585a) };
             // A power lamp: lit green while enabled.
             ui.c.fill_circle(pb.cx(), pb.cy(), 5.5, t.s(0x141516));
@@ -367,7 +454,9 @@ pub fn paint_curve(ui: &mut Ui, e: &CurveEdit, win: Rect) {
         ui.c.fill_circle(hx, hy, 5.5, if hov { t.glyph } else { t.text });
         ui.c.fill_circle(hx, hy, 3.5, t.s(0x141516));
     }
-    for (b, a, label, hint) in [(reset, MAct::CurveReset, "Reset", "Straight line"), (accept, MAct::CurveAccept, "Accept", "Keep this curve")] {
+    for (b, a, label, hint) in
+        [(reset, MAct::CurveReset, "Reset", "Straight line"), (accept, MAct::CurveAccept, "Accept", "Keep this curve")]
+    {
         let hov = ui.hit(b, act(a), hint);
         button_face(ui, b, hov);
         ui.c.text_center(Font::new(13), b, if hov { t.glyph } else { t.text }, label);

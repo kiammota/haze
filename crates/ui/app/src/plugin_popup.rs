@@ -24,7 +24,11 @@ fn rows(key: usize, id: u64, items: &[MenuItem], depth: usize) -> Vec<PItem> {
     for it in items {
         match it {
             MenuItem::Entry { label, pick, enabled, checked } => {
-                let row = PItem::new(label.clone(), Cmd::PluginMenu(key, id, *pick)).mark(if *checked { Mark::Check(true) } else { Mark::None });
+                let row = PItem::new(label.clone(), Cmd::PluginMenu(key, id, *pick)).mark(if *checked {
+                    Mark::Check(true)
+                } else {
+                    Mark::None
+                });
                 out.push(if *enabled { row } else { row.off() });
             }
             MenuItem::Separator => out.push(PItem::sep()),
@@ -96,7 +100,13 @@ impl App {
         let Some((key, id)) = self.plugin_menu else { return };
         let shown = self.state.playlist.popup.as_ref().is_some_and(|p| holds(p, id));
         // An instance busy on the audio thread is taken as still showing its editor.
-        let editor = self.state.session.plugins.hosted.get(&key).is_some_and(|h| h.plugin.try_lock().map_or(true, |p| p.editor_open()));
+        let editor = self
+            .state
+            .session
+            .plugins
+            .hosted
+            .get(&key)
+            .is_some_and(|h| h.plugin.try_lock().map_or(true, |p| p.editor_open()));
         if shown && editor {
             return;
         }
@@ -181,7 +191,11 @@ mod tests {
         );
         assert!(holds(&p, 9) && !holds(&p, 8));
         // A menu of separators only has nothing to show.
-        let bare = Menu { id: 1, at: (0, 0), items: vec![MenuItem::Separator, MenuItem::Sub { label: "x".into(), items: vec![MenuItem::Separator] }] };
+        let bare = Menu {
+            id: 1,
+            at: (0, 0),
+            items: vec![MenuItem::Separator, MenuItem::Sub { label: "x".into(), items: vec![MenuItem::Separator] }],
+        };
         assert!(!holds(&popup(0, &bare, 0.0, 0.0), 1));
     }
 
@@ -271,7 +285,8 @@ mod tests {
         let mut a = App::new(None);
         let done = Arc::new(Mutex::new(Vec::new()));
         let desc = crate::plugins::builtin()[0].desc.clone();
-        let fake = Arc::new(Mutex::new(Fake { desc, done: done.clone(), automate: Vec::new(), editor: true, asks: None }));
+        let fake =
+            Arc::new(Mutex::new(Fake { desc, done: done.clone(), automate: Vec::new(), editor: true, asks: None }));
         a.state.session.plugins.hosted.insert(0, Hosted::new(fake.clone()));
         (a, fake, done)
     }
@@ -322,14 +337,32 @@ mod tests {
         let clips = a.state.session.project.automations.len();
         a.params_tick();
         assert!(a.show_plugin_menu(0, &menu(5), (0.0, 0.0)));
-        let create = a.state.playlist.popup.as_ref().unwrap().items.iter().find(|i| i.label == "Create automation clip").unwrap().cmd.clone();
+        let create = a
+            .state
+            .playlist
+            .popup
+            .as_ref()
+            .unwrap()
+            .items
+            .iter()
+            .find(|i| i.label == "Create automation clip")
+            .unwrap()
+            .cmd
+            .clone();
         crate::playlist::run(&mut a, create);
         assert_eq!(*done.lock().unwrap(), [(5, Some(11))]);
         a.params_tick();
         assert_eq!(a.state.session.project.automations.len(), clips + 1);
         let ch = a.state.session.project.channels[0].index;
-        assert_eq!(a.state.session.project.automations.last().and_then(|x| x.target()), Some(model::target::channel_param(ch, 0)));
-        assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Created automation clip")), "{:?}", a.state.message);
+        assert_eq!(
+            a.state.session.project.automations.last().and_then(|x| x.target()),
+            Some(model::target::channel_param(ch, 0))
+        );
+        assert!(
+            a.state.message.as_deref().is_some_and(|m| m.starts_with("Created automation clip")),
+            "{:?}",
+            a.state.message
+        );
     }
 
     /// The app takes a menu the instance asked for on its next look at it; without a window to show it over, it closes

@@ -121,7 +121,10 @@ pub fn text(s: &Settings) -> String {
 
 #[cfg_attr(any(test, feature = "test-util"), allow(dead_code))]
 fn load() -> Settings {
-    paths::user_file("autoscroll.txt").and_then(|f| std::fs::read_to_string(f).ok()).map(|t| parse(&t)).unwrap_or_default()
+    paths::user_file("autoscroll.txt")
+        .and_then(|f| std::fs::read_to_string(f).ok())
+        .map(|t| parse(&t))
+        .unwrap_or_default()
 }
 
 #[cfg_attr(any(test, feature = "test-util"), allow(dead_code))]

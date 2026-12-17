@@ -56,7 +56,8 @@ pub fn new_track(s: &crate::session::Session) -> Option<u16> {
 pub fn new_tracks(s: &crate::session::Session) -> impl Iterator<Item = u16> + '_ {
     (0..TRACKS).filter(move |&t| {
         let info = track_info(s, t);
-        info.is_none_or(|x| x.link.is_none() && x.name.as_deref().is_none_or(str::is_empty)) && !clips(s).iter().any(|c| c.track == t)
+        info.is_none_or(|x| x.link.is_none() && x.name.as_deref().is_none_or(str::is_empty))
+            && !clips(s).iter().any(|c| c.track == t)
     })
 }
 
@@ -72,7 +73,11 @@ pub fn instrument_track_of(s: &crate::session::Session, ch: u16) -> Option<u16> 
 
 /// Mixer tracks Assign to new Audio track(s) can take: inserts not yet linked (the master is left out).
 pub fn assignable(s: &crate::session::Session, mixers: &[u16]) -> Vec<u16> {
-    mixers.iter().copied().filter(|&m| m >= 1 && m <= crate::edit::mixer::inserts(s) && audio_tracks_of(s, m).is_empty()).collect()
+    mixers
+        .iter()
+        .copied()
+        .filter(|&m| m >= 1 && m <= crate::edit::mixer::inserts(s) && audio_tracks_of(s, m).is_empty())
+        .collect()
 }
 
 /// The mixer track menu's Assign to new Audio track(s) is greyed when none of `mixers` can take one (the original
@@ -94,7 +99,12 @@ pub fn instrument_kind(k: ChannelKind) -> bool {
 pub fn instrument_rows(s: &crate::session::Session, rows: &[usize]) -> Vec<usize> {
     rows.iter()
         .copied()
-        .filter(|&r| s.project.channels.get(r).is_some_and(|c| instrument_kind(c.kind) && instrument_track_of(s, c.index).is_none()))
+        .filter(|&r| {
+            s.project
+                .channels
+                .get(r)
+                .is_some_and(|c| instrument_kind(c.kind) && instrument_track_of(s, c.index).is_none())
+        })
         .collect()
 }
 
@@ -164,7 +174,10 @@ pub fn route_moves(s: &crate::session::Session, idx: &[usize]) -> Vec<(u16, u16)
         })
         .collect();
     let max = crate::edit::mixer::max_insert(&s.project);
-    moves.into_iter().filter(|&(ch, m)| m <= max && s.project.channels.iter().any(|c| c.index == ch && c.mixer_track != m)).collect()
+    moves
+        .into_iter()
+        .filter(|&(ch, m)| m <= max && s.project.channels.iter().any(|c| c.index == ch && c.mixer_track != m))
+        .collect()
 }
 
 /// The playlist track a take recorded on mixer track `m` over ticks `a..b` goes to: `m`'s first audio track when it
@@ -183,7 +196,9 @@ pub fn tracks_routed_to(s: &crate::session::Session, mixers: &[u16]) -> Vec<u16>
         .filter(|&t| {
             let l = link(s, t);
             l.audio_mixer().is_some_and(|m| mixers.contains(&m))
-                || l.instrument_channel().and_then(|ch| s.project.channel(ch)).is_some_and(|c| mixers.contains(&c.mixer_track))
+                || l.instrument_channel()
+                    .and_then(|ch| s.project.channel(ch))
+                    .is_some_and(|c| mixers.contains(&c.mixer_track))
         })
         .collect()
 }
@@ -194,7 +209,16 @@ mod tests {
     use model::{Clip, Id};
 
     fn clip(track: u16, position: u32, source: ClipSource) -> Clip {
-        Clip { id: Id::NONE, position, length: 96, track, source, muted: false, window: None, raw: Clip::TEMPLATE, props: Default::default() }
+        Clip {
+            id: Id::NONE,
+            position,
+            length: 96,
+            track,
+            source,
+            muted: false,
+            window: None,
+            raw: Clip::TEMPLATE,
+            props: Default::default(),
+        }
     }
-
 }

@@ -278,11 +278,17 @@ impl EditorHost {
     #[cfg(plugin_windows)]
     pub fn refresh_known(&mut self, pl: &Plugins, changes: u64) {
         for (key, e) in &mut self.editors {
-            if !e.linked() || matches!(e.known, Some(Known::TooBig)) || matches!(e.known, Some(Known::State(_, c)) if c == changes) {
+            if !e.linked()
+                || matches!(e.known, Some(Known::TooBig))
+                || matches!(e.known, Some(Known::State(_, c)) if c == changes)
+            {
                 continue;
             }
             let Some(h) = pl.hosted.get(key) else { continue };
-            e.known = h.lock_for_state().and_then(|p| p.save_state()).map(|st| if st.len() > KNOWN_MAX { Known::TooBig } else { Known::State(st, changes) });
+            e.known = h
+                .lock_for_state()
+                .and_then(|p| p.save_state())
+                .map(|st| if st.len() > KNOWN_MAX { Known::TooBig } else { Known::State(st, changes) });
         }
     }
 
@@ -321,7 +327,8 @@ impl EditorHost {
                     }
                 }
                 EditorEvent::FxMoves(moves) => {
-                    let taken: Vec<(usize, Option<Editor>)> = moves.iter().map(|&(from, to)| (to, self.editors.remove(&from))).collect();
+                    let taken: Vec<(usize, Option<Editor>)> =
+                        moves.iter().map(|&(from, to)| (to, self.editors.remove(&from))).collect();
                     for (to, e) in taken {
                         // An editor already at the new key closes (its instance was replaced).
                         let old = self.editors.remove(&to);
@@ -456,7 +463,10 @@ impl EditorHost {
         // At most `MAX_EDITORS` open: the one opened earliest closes (its plugin keeps running). Spec:
         // ui/settings-choices.md "Miscellaneous: naming, detached plugins and startup".
         if crate::prefs::check(&crate::prefs::LIMIT_EDITORS) {
-            while let Some(k) = earliest_over(self.editors.iter().filter(|(_, e)| e.window.is_some()).map(|(&k, e)| (k, e.opened)), MAX_EDITORS) {
+            while let Some(k) = earliest_over(
+                self.editors.iter().filter(|(_, e)| e.window.is_some()).map(|(&k, e)| (k, e.opened)),
+                MAX_EDITORS,
+            ) {
                 self.close_window(pl, k);
             }
         }
@@ -465,7 +475,9 @@ impl EditorHost {
         // A detached window reopens where it was; the first time, on a monitor as the settings say (spec: as above).
         let pos = match (e.detached, e.placed) {
             (true, Some(at)) => at,
-            (true, None) => self.frames.first_position(owner, scale, crate::prefs::check(&crate::prefs::DETACHED_WITH_MAIN)),
+            (true, None) => {
+                self.frames.first_position(owner, scale, crate::prefs::check(&crate::prefs::DETACHED_WITH_MAIN))
+            }
             (false, _) => self.frames.default_position(owner, scale),
         };
         // Create the frame at a provisional size, embed the editor, then fit the frame to the editor's real size.
@@ -531,7 +543,11 @@ impl EditorHost {
     #[cfg(all(plugin_windows, any(windows, target_os = "macos")))]
     pub fn rescale_window(&mut self, pl: &mut Plugins, row: usize, scale: f32) {
         self.sync(pl);
-        let (Some(Hosted { plugin, .. }), Some(Editor { window: Some(w), link, .. })) = (pl.hosted.get(&row), self.editors.get_mut(&row)) else { return };
+        let (Some(Hosted { plugin, .. }), Some(Editor { window: Some(w), link, .. })) =
+            (pl.hosted.get(&row), self.editors.get_mut(&row))
+        else {
+            return;
+        };
         if w.scale() == scale {
             return;
         }
@@ -670,12 +686,20 @@ impl EditorHost {
         // Plugin -> host link messages (a woken tick polls the link below anyway; notes become requests).
         #[cfg(plugin_windows)]
         for (area, m) in self.frames.take_link() {
-            let row = self.editors.iter().find(|(_, e)| e.window.as_ref().is_some_and(|w| w.area() as isize == area)).map(|(&r, _)| r);
+            let row = self
+                .editors
+                .iter()
+                .find(|(_, e)| e.window.as_ref().is_some_and(|w| w.area() as isize == area))
+                .map(|(&r, _)| r);
             match (row, m) {
                 (Some(row), crate::plugin_window::LinkMsg::Note(k, v, on)) => out.push(Request::Note(row, k, v, on)),
                 (Some(row), crate::plugin_window::LinkMsg::Automate(i)) => out.push(Request::Automate(row, i)),
-                (_, crate::plugin_window::LinkMsg::Audio(_)) => out.extend(hostlink::take_audio().into_iter().map(|(p, ch)| Request::Audio(p, ch))),
-                (Some(row), crate::plugin_window::LinkMsg::Notes(token)) => out.push(Request::Notes(row, hostlink::take_notes(token))),
+                (_, crate::plugin_window::LinkMsg::Audio(_)) => {
+                    out.extend(hostlink::take_audio().into_iter().map(|(p, ch)| Request::Audio(p, ch)))
+                }
+                (Some(row), crate::plugin_window::LinkMsg::Notes(token)) => {
+                    out.push(Request::Notes(row, hostlink::take_notes(token)))
+                }
                 (None, crate::plugin_window::LinkMsg::Notes(token)) => drop(hostlink::take_notes(token)),
                 (Some(row), crate::plugin_window::LinkMsg::Edited) => out.push(Request::Edited(row)),
                 _ => {}
@@ -872,10 +896,26 @@ pub mod test_frames {
     }
 
     impl Frames for Recording {
-        fn open(&self, _owner: isize, info: ChannelInfo, editor: (f32, f32), _scale: f32, pos: (i32, i32), detached: bool) -> Result<FrameWindow, String> {
+        fn open(
+            &self,
+            _owner: isize,
+            info: ChannelInfo,
+            editor: (f32, f32),
+            _scale: f32,
+            pos: (i32, i32),
+            detached: bool,
+        ) -> Result<FrameWindow, String> {
             let hwnd = self.0.borrow().iter().filter(|l| l.starts_with("open")).count() as isize + 1;
-            self.0.borrow_mut().push(format!("open {hwnd} {} {}x{} at {},{} detached {detached}", info.name, editor.0, editor.1, pos.0, pos.1));
-            Ok(Box::new(Recorded { log: self.0.clone(), hwnd, editor: RefCell::new(editor), detached: RefCell::new(detached) }))
+            self.0.borrow_mut().push(format!(
+                "open {hwnd} {} {}x{} at {},{} detached {detached}",
+                info.name, editor.0, editor.1, pos.0, pos.1
+            ));
+            Ok(Box::new(Recorded {
+                log: self.0.clone(),
+                hwnd,
+                editor: RefCell::new(editor),
+                detached: RefCell::new(detached),
+            }))
         }
         fn default_position(&self, _owner: isize, _scale: f32) -> (i32, i32) {
             (40, 30)
@@ -951,11 +991,32 @@ mod frame_tests {
 
     /// A plugin of no stock kind (a stock one opens in the app's own window where that exists).
     fn desc() -> host::Descriptor {
-        host::Descriptor { format: host::Format::Clap, id: "test.editing".into(), name: "Editing".into(), vendor: String::new(), version: String::new(), features: Vec::new(), kind: host::Kind::Instrument, path: std::path::PathBuf::new() }
+        host::Descriptor {
+            format: host::Format::Clap,
+            id: "test.editing".into(),
+            name: "Editing".into(),
+            vendor: String::new(),
+            version: String::new(),
+            features: Vec::new(),
+            kind: host::Kind::Instrument,
+            path: std::path::PathBuf::new(),
+        }
     }
 
     fn info(name: &str) -> ChannelInfo {
-        ChannelInfo { name: name.into(), icon: None, target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None }
+        ChannelInfo {
+            name: name.into(),
+            icon: None,
+            target: "Bus 1".into(),
+            enabled: true,
+            volume: 0.78,
+            pan: 0.0,
+            pitch_cents: 0,
+            range: 2,
+            track: 1,
+            max_track: 125,
+            misc: None,
+        }
     }
 
     /// The editor host opens a plugin's window through the frames it was given, puts the editor in it at the editor's
@@ -979,7 +1040,11 @@ mod frame_tests {
         assert!(host.editor_open());
 
         host.open_window(&mut pl, 0, info("Keys")).unwrap();
-        assert_eq!(log.borrow().iter().filter(|l| l.starts_with("open")).count(), 1, "open again raises the same window");
+        assert_eq!(
+            log.borrow().iter().filter(|l| l.starts_with("open")).count(),
+            1,
+            "open again raises the same window"
+        );
         assert!(log.borrow().iter().any(|l| l == "raise 1"));
 
         host.close_window(&mut pl, 0);

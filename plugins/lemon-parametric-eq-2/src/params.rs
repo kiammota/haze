@@ -19,7 +19,8 @@ use nih_plug::prelude::*;
 use engine::effects::eq::{self, Band, Settings, BANDS, MASK_BYTE, STATE_LEN, STATE_VERSION};
 use plugkit::live::LiveEdits;
 
-pub const TYPE_NAMES: [&str; 8] = ["Disabled", "Low pass", "Band pass", "High pass", "Band stop", "Low shelf", "Peaking", "High shelf"];
+pub const TYPE_NAMES: [&str; 8] =
+    ["Disabled", "Low pass", "Band pass", "High pass", "Band stop", "Low shelf", "Peaking", "High shelf"];
 /// Order names for stored orders -3..=3.
 pub const ORDER_NAMES: [&str; 7] = ["Steep 8", "Steep 6", "Steep 4", "2", "Gentle 4", "Gentle 6", "Gentle 8"];
 
@@ -93,24 +94,36 @@ impl Default for EqParams {
         EqParams {
             level: std::array::from_fn(|k| level_param(format!("{} level", band(k)))),
             freq: std::array::from_fn(|k| {
-                FloatParam::new(format!("{} freq", band(k)), eq::default_freq(k) as f32, FloatRange::Linear { min: 0.0, max: 1.0 })
-                    .with_value_to_string(Arc::new(|v| hz_text(eq::freq_hz(f64::from(v)))))
-                    .with_string_to_value(Arc::new(|t| parse_hz(t).map(|hz| eq::freq_pos(hz) as f32)))
+                FloatParam::new(
+                    format!("{} freq", band(k)),
+                    eq::default_freq(k) as f32,
+                    FloatRange::Linear { min: 0.0, max: 1.0 },
+                )
+                .with_value_to_string(Arc::new(|v| hz_text(eq::freq_hz(f64::from(v)))))
+                .with_string_to_value(Arc::new(|t| parse_hz(t).map(|hz| eq::freq_pos(hz) as f32)))
             }),
             width: std::array::from_fn(|k| {
-                FloatParam::new(format!("{} width", band(k)), eq::default_width(eq::DEFAULT_KINDS[k]) as f32, FloatRange::Linear { min: 0.0, max: 1.0 })
-                    .with_value_to_string(Arc::new(|v| format!("{:.0}%", v * 100.0)))
-                    .with_string_to_value(Arc::new(|t| number(t).map(|v| v / 100.0)))
+                FloatParam::new(
+                    format!("{} width", band(k)),
+                    eq::default_width(eq::DEFAULT_KINDS[k]) as f32,
+                    FloatRange::Linear { min: 0.0, max: 1.0 },
+                )
+                .with_value_to_string(Arc::new(|v| format!("{:.0}%", v * 100.0)))
+                .with_string_to_value(Arc::new(|t| number(t).map(|v| v / 100.0)))
             }),
             kind: std::array::from_fn(|k| {
                 IntParam::new(format!("{} type", band(k)), eq::DEFAULT_KINDS[k], IntRange::Linear { min: 0, max: 7 })
                     .with_value_to_string(Arc::new(|v| TYPE_NAMES[v.clamp(0, 7) as usize].to_string()))
-                    .with_string_to_value(Arc::new(|t| TYPE_NAMES.iter().position(|n| n.eq_ignore_ascii_case(t.trim())).map(|i| i as i32)))
+                    .with_string_to_value(Arc::new(|t| {
+                        TYPE_NAMES.iter().position(|n| n.eq_ignore_ascii_case(t.trim())).map(|i| i as i32)
+                    }))
             }),
             order: std::array::from_fn(|k| {
                 IntParam::new(format!("{} order", band(k)), 0, IntRange::Linear { min: -3, max: 3 })
                     .with_value_to_string(Arc::new(|v| ORDER_NAMES[(v.clamp(-3, 3) + 3) as usize].to_string()))
-                    .with_string_to_value(Arc::new(|t| ORDER_NAMES.iter().position(|n| n.eq_ignore_ascii_case(t.trim())).map(|i| i as i32 - 3)))
+                    .with_string_to_value(Arc::new(|t| {
+                        ORDER_NAMES.iter().position(|n| n.eq_ignore_ascii_case(t.trim())).map(|i| i as i32 - 3)
+                    }))
             }),
             main: level_param("Main level".into()),
             extra: RwLock::new(default_state()),
@@ -372,7 +385,11 @@ pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
     params.push(format!("\"{MAIN_ID}\":{}", f(s.main_db.clamp(-18.0, 18.0))));
     let hex: String = b.iter().map(|x| format!("{x:02x}")).collect();
     // The persisted field is a JSON string holding JSON (a string).
-    let state = format!("{{\"version\":\"{}\",\"params\":{{{}}},\"fields\":{{\"{STATE_FIELD}\":\"\\\"{hex}\\\"\"}}}}", env!("CARGO_PKG_VERSION"), params.join(","));
+    let state = format!(
+        "{{\"version\":\"{}\",\"params\":{{{}}},\"fields\":{{\"{STATE_FIELD}\":\"\\\"{hex}\\\"\"}}}}",
+        env!("CARGO_PKG_VERSION"),
+        params.join(",")
+    );
     let mut blob = (state.len() as u64).to_le_bytes().to_vec();
     blob.extend_from_slice(state.as_bytes());
     blob
@@ -411,7 +428,10 @@ mod tests {
         let b = default_state();
         assert_eq!(b.len(), 354);
         assert_eq!(field(&b, 0), 8);
-        assert_eq!((8..15).map(|k| field(&b, k)).collect::<Vec<_>>(), vec![10923, 18204, 25486, 32768, 40050, 47332, 54613]);
+        assert_eq!(
+            (8..15).map(|k| field(&b, k)).collect::<Vec<_>>(),
+            vec![10923, 18204, 25486, 32768, 40050, 47332, 54613]
+        );
         assert_eq!(field(&b, 15), 40124);
         assert_eq!(field(&b, 16), 25412);
         assert_eq!(byte(&b, HQ_BYTE), 1);

@@ -54,7 +54,11 @@ pub fn wav_info(b: &[u8]) -> WavInfo {
                 let n = u32_at(body, 0).unwrap_or(0) as usize;
                 for i in 0..n {
                     let r = 4 + 24 * i;
-                    let (Some(id), Some(pos), Some(offset)) = (u32_at(body, r), u32_at(body, r + 4), u32_at(body, r + 20)) else { break };
+                    let (Some(id), Some(pos), Some(offset)) =
+                        (u32_at(body, r), u32_at(body, r + 4), u32_at(body, r + 20))
+                    else {
+                        break;
+                    };
                     cues.push((id, if offset != 0 { offset } else { pos }));
                 }
             }
@@ -76,17 +80,22 @@ pub fn wav_info(b: &[u8]) -> WavInfo {
         }
         at += 8 + size + (size & 1);
     }
-    info.cues = cues.iter().map(|&(id, frame)| (frame, labels.iter().find(|(l, _)| *l == id).map(|(_, s)| s.clone()).unwrap_or_default())).collect();
+    info.cues = cues
+        .iter()
+        .map(|&(id, frame)| (frame, labels.iter().find(|(l, _)| *l == id).map(|(_, s)| s.clone()).unwrap_or_default()))
+        .collect();
     info
 }
 
 /// The file's own slices: its cue points in order, named from their labels; the first starts at 0. Empty when the
 /// file has none.
 pub fn builtin(info: &WavInfo, frames: usize) -> Vec<Slice> {
-    let mut cues: Vec<(u32, String)> = info.cues.iter().filter(|(f, _)| (*f as usize) < frames.max(1)).cloned().collect();
+    let mut cues: Vec<(u32, String)> =
+        info.cues.iter().filter(|(f, _)| (*f as usize) < frames.max(1)).cloned().collect();
     cues.sort_by_key(|(f, _)| *f);
     cues.dedup_by_key(|(f, _)| *f);
-    let mut out: Vec<Slice> = cues.into_iter().map(|(f, name)| Slice { name: name.into_bytes(), ..Slice::at(f) }).collect();
+    let mut out: Vec<Slice> =
+        cues.into_iter().map(|(f, name)| Slice { name: name.into_bytes(), ..Slice::at(f) }).collect();
     if let Some(first) = out.first_mut() {
         first.start = 0;
     }
@@ -101,7 +110,11 @@ pub fn by_beats(frames: usize, beats: f64, per_beat: u32) -> Vec<Slice> {
     (0..count)
         .map(|i| {
             let start = (i as f64 * frames as f64 / count as f64).round() as u32;
-            let name = if i as u32 % per_beat == 0 { format!("{} - Beat {}", i + 1, i as u32 / per_beat + 1) } else { (i + 1).to_string() };
+            let name = if i as u32 % per_beat == 0 {
+                format!("{} - Beat {}", i + 1, i as u32 / per_beat + 1)
+            } else {
+                (i + 1).to_string()
+            };
             Slice { name: name.into_bytes(), ..Slice::at(start) }
         })
         .collect()

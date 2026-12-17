@@ -92,4 +92,3 @@ pub const ICONS: &[(&str, crate::icon::Icon)] = {
         ("Blend", Blend),
     ]
 };
-

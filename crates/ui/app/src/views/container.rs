@@ -84,9 +84,19 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         let name = m.shown();
         let found = crate::container::member_key(&s.session, crate::container::place_key(track, slot), m.id).is_some();
         let name_r = Rect::new(row.x, row.y, row.w - WET_X - 18.0, row.h);
-        let hint = if found { format!("Open {name}'s window (right-click: its menu)") } else { format!("{name} was not found (right-click: its menu)") };
+        let hint = if found {
+            format!("Open {name}'s window (right-click: its menu)")
+        } else {
+            format!("{name} was not found (right-click: its menu)")
+        };
         let hov = ui.hit(name_r, Action::Container(CAct::Open(i)), hint);
-        let ink = if !found { t.text_faint } else if hov { t.tx(0xffffff) } else { t.text };
+        let ink = if !found {
+            t.text_faint
+        } else if hov {
+            t.tx(0xffffff)
+        } else {
+            t.text
+        };
         // A coloured member: a 3 px bar of its colour at the row's left edge, as a coloured slot's.
         if let Some(c) = m.color {
             ui.c.fill_rect(Rect::new(row.x, row.y + 6.0, 3.0, row.h - 12.0), super::rgb(c));
@@ -123,7 +133,13 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     };
     let hov = ui.hit(add, Action::Container(CAct::Add), hint);
     super::button_face(ui, add, if hov { Look::Hover } else { Look::Off });
-    let ink = if full { t.text_faint } else if hov { t.tx(0xffffff) } else { t.text };
+    let ink = if full {
+        t.text_faint
+    } else if hov {
+        t.tx(0xffffff)
+    } else {
+        t.text
+    };
     icons::draw(ui.c, Icon::Plus, Rect::new(add.x + 6.0, add.cy() - 6.0, 12.0, 12.0), ink);
     super::strum::label(ui, lf, add.x + 22.0, add.cy(), -1, ink, if channel { "Add plugin" } else { "Add effect" });
 }

@@ -33,7 +33,10 @@ pub fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     }
     // The rename itself reaches the disk with the folder (Unix; elsewhere the rename is enough).
     #[cfg(unix)]
-    if let Some(dir) = target.parent().and_then(|d| std::fs::File::open(if d.as_os_str().is_empty() { Path::new(".") } else { d }).ok()) {
+    if let Some(dir) = target
+        .parent()
+        .and_then(|d| std::fs::File::open(if d.as_os_str().is_empty() { Path::new(".") } else { d }).ok())
+    {
         let _ = dir.sync_all();
     }
     Ok(())
@@ -82,7 +85,10 @@ mod tests {
         std::fs::write(q.join("inside"), b"x").unwrap();
         assert!(replace(&q, b"new").is_err());
         assert_eq!(std::fs::read(&p).unwrap(), b"old");
-        assert!(!std::fs::read_dir(&d).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().ends_with(".tmp")), "nothing left beside it");
+        assert!(
+            !std::fs::read_dir(&d).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().ends_with(".tmp")),
+            "nothing left beside it"
+        );
         let _ = std::fs::remove_dir_all(d);
     }
 

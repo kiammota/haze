@@ -54,7 +54,9 @@ pub const STATE_FIELD: &str = "maximus-state";
 /// A plugin state (the host's state blob: its length, then nih-plug's JSON) holding the Maximus state `fl`.
 pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
     let field = serde_json::to_string(&StateBytes(fl.to_vec())).unwrap_or_default();
-    let json = serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "params": {}, "fields": { STATE_FIELD: field } }).to_string();
+    let json =
+        serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "params": {}, "fields": { STATE_FIELD: field } })
+            .to_string();
     let mut blob = (json.len() as u64).to_le_bytes().to_vec();
     blob.extend_from_slice(json.as_bytes());
     blob
@@ -137,7 +139,12 @@ pub struct Press {
 
 impl Default for Press {
     fn default() -> Self {
-        Press { params: Arc::new(PressParams::default()), dsp: Maximus::with_state(State::new_default(), 44100), seen: 0, latency: None }
+        Press {
+            params: Arc::new(PressParams::default()),
+            dsp: Maximus::with_state(State::new_default(), 44100),
+            seen: 0,
+            latency: None,
+        }
     }
 }
 
@@ -183,8 +190,11 @@ impl Plugin for Press {
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
 
-    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] =
-        &[AudioIOLayout { main_input_channels: NonZeroU32::new(2), main_output_channels: NonZeroU32::new(2), ..AudioIOLayout::const_default() }];
+    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[AudioIOLayout {
+        main_input_channels: NonZeroU32::new(2),
+        main_output_channels: NonZeroU32::new(2),
+        ..AudioIOLayout::const_default()
+    }];
     const SAMPLE_ACCURATE_AUTOMATION: bool = false;
 
     type SysExMessage = ();
@@ -214,7 +224,12 @@ impl Plugin for Press {
         self.dsp.flush();
     }
 
-    fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
+    fn process(
+        &mut self,
+        buffer: &mut Buffer,
+        _aux: &mut AuxiliaryBuffers,
+        ctx: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
         self.pick_up_state();
         self.pick_up_edits();
         self.report_latency(|d| ctx.set_latency_samples(d));
@@ -238,7 +253,8 @@ impl ClapPlugin for Press {
     const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's multiband maximiser");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Compressor, ClapFeature::Limiter, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] =
+        &[ClapFeature::AudioEffect, ClapFeature::Compressor, ClapFeature::Limiter, ClapFeature::Stereo];
 }
 
 impl Vst3Plugin for Press {
@@ -292,7 +308,8 @@ mod tests {
     /// plugin's saved state with a Maximus state that reads; Default is the starting state.
     #[test]
     fn factory_presets_hold_readable_states() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/project/session/factory-presets/Press");
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/project/session/factory-presets/Press");
         let (mut n, mut walk) = (0, vec![root.clone()]);
         while let Some(d) = walk.pop() {
             for e in std::fs::read_dir(&d).unwrap() {
@@ -306,7 +323,10 @@ mod tests {
                 let mut part = b.splitn(3, |&c| c == b'\n');
                 assert_eq!(part.next(), Some(&b"OSPRESET 1"[..]), "{p:?}");
                 let head = std::str::from_utf8(part.next().unwrap()).unwrap();
-                assert!(head.starts_with("plugin=Press\tid=clap:org.lemonstudio.press\t") && !head.contains("body="), "{p:?}");
+                assert!(
+                    head.starts_with("plugin=Press\tid=clap:org.lemonstudio.press\t") && !head.contains("body="),
+                    "{p:?}"
+                );
                 let fl = fl_from_plugin_state(part.next().unwrap()).unwrap_or_else(|| panic!("{p:?}"));
                 let st = State::from_bytes(&fl).unwrap_or_else(|| panic!("{p:?}"));
                 if p == root.join("Default.ospreset") {

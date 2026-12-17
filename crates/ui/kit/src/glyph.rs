@@ -74,7 +74,12 @@ impl Glyph {
     pub fn frame(&mut self, r: Rect, width: f32) -> &mut Self {
         let erase = self.erase;
         self.rect(r.x, r.y, r.w, width).rect(r.x, r.bottom() - width, r.w, width);
-        self.rect(r.x, r.y + width, width, r.h - 2.0 * width).rect(r.right() - width, r.y + width, width, r.h - 2.0 * width);
+        self.rect(r.x, r.y + width, width, r.h - 2.0 * width).rect(
+            r.right() - width,
+            r.y + width,
+            width,
+            r.h - 2.0 * width,
+        );
         self.erase = erase;
         self
     }
@@ -143,8 +148,13 @@ impl Glyph {
         let mut it = self.shapes.iter().filter(|(_, e)| !e).map(|(p, _)| p.bounds());
         let first = it.next()?;
         let b = it.fold(first, |a, b| {
-            tiny_skia::Rect::from_ltrb(a.left().min(b.left()), a.top().min(b.top()), a.right().max(b.right()), a.bottom().max(b.bottom()))
-                .unwrap_or(a)
+            tiny_skia::Rect::from_ltrb(
+                a.left().min(b.left()),
+                a.top().min(b.top()),
+                a.right().max(b.right()),
+                a.bottom().max(b.bottom()),
+            )
+            .unwrap_or(a)
         });
         Some(Rect::new(b.left(), b.top(), b.width(), b.height()))
     }

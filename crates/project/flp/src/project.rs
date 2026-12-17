@@ -15,9 +15,10 @@ use std::collections::BTreeMap;
 
 use model::clip_lfo::ClipLfo;
 use model::{
-    Arrangement, AutoMode, AutoPoint, Automation, Channel, ChannelKind, ChannelMisc, ChannelRack, ChannelSound, Clip, ClipSource, ControlPoint,
-    DataFolder, Envelope, InitControl, MixerTrack,
-    Note, Pattern, PerfSettings, PlaylistTrack, PlaylistView, TrackLink, Project, ProjectInfo, Rgb, SampleFx, SlotPlugin, TimeMarker, WorkTime, CLIP_RECORD_LEN,
+    Arrangement, AutoMode, AutoPoint, Automation, Channel, ChannelKind, ChannelMisc, ChannelRack, ChannelSound, Clip,
+    ClipSource, ControlPoint, DataFolder, Envelope, InitControl, MixerTrack, Note, Pattern, PerfSettings,
+    PlaylistTrack, PlaylistView, TrackLink, Project, ProjectInfo, Rgb, SampleFx, SlotPlugin, TimeMarker, WorkTime,
+    CLIP_RECORD_LEN,
 };
 
 use crate::{Chunk, ChunkBody, Event, FlpFile, Header, Tag, Value};
@@ -242,10 +243,7 @@ fn decode_text(data: &[u8], enc: TextEnc) -> String {
             body.iter().map(|&b| b as char).collect()
         }
         TextEnc::Utf16 => {
-            let units: Vec<u16> = data
-                .chunks_exact(2)
-                .map(|c| u16::from_le_bytes([c[0], c[1]]))
-                .collect();
+            let units: Vec<u16> = data.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
             let units = units.strip_suffix(&[0]).unwrap_or(&units);
             String::from_utf16_lossy(units)
         }
@@ -574,7 +572,9 @@ fn scan(events: &[Event]) -> Result<Layout, ProjectError> {
             }
             (Region::Prelude, _) => match e.id {
                 id::AUTO_LINK if e.data().is_some_and(|d| d.len() >= 20 && d[0] == 0 && d[1] == 0) => l.links.push(i),
-                id::AUTO_LINK if e.data().and_then(model::ControllerLink::from_bytes).is_some() => l.ctl_links.push((i, None)),
+                id::AUTO_LINK if e.data().and_then(model::ControllerLink::from_bytes).is_some() => {
+                    l.ctl_links.push((i, None))
+                }
                 id::LINK_FORMULA => {
                     if let Some(c) = l.ctl_links.last_mut().filter(|c| c.0 + 1 == i) {
                         c.1 = Some(i);
@@ -625,7 +625,9 @@ fn scan(events: &[Event]) -> Result<Layout, ProjectError> {
                     a.clips = Some(i);
                 }
             }
-            (Region::Arrangements, m) if id::MARKER_IDS.contains(&m) && l.arrangements.last().is_some_and(|a| a.tracks.is_empty()) => {
+            (Region::Arrangements, m)
+                if id::MARKER_IDS.contains(&m) && l.arrangements.last().is_some_and(|a| a.tracks.is_empty()) =>
+            {
                 if let Some(a) = l.arrangements.last_mut() {
                     a.markers.push(i);
                 }
@@ -644,7 +646,9 @@ fn scan(events: &[Event]) -> Result<Layout, ProjectError> {
             (Region::Arrangements, id::FAST_DECLICK) if l.current_arrangement.is_some() && l.fast_declick.is_none() => {
                 l.fast_declick = Some(i)
             }
-            (Region::Arrangements, id::PERFORMANCE) if l.current_arrangement.is_some() && l.performance.is_none() => l.performance = Some(i),
+            (Region::Arrangements, id::PERFORMANCE) if l.current_arrangement.is_some() && l.performance.is_none() => {
+                l.performance = Some(i)
+            }
             (Region::Arrangements | Region::Mixer, id::PLAYLIST_VIEW) => l.playlist_view = Some(i),
             (Region::Arrangements, id::PL_NAME) => {
                 if let Some(t) = l.arrangements.last_mut().and_then(|a| a.tracks.last_mut()) {
@@ -797,15 +801,12 @@ pub fn load(file: &FlpFile) -> Result<Project, ProjectError> {
     let clen = clip_len(events, l.version);
     // FL writes 194, 206, 207 and 195 empty when they are empty (spec: flp/events/project-info.md "Writer notes"): an
     // empty text reads as no value.
-    let text = |i: Option<usize>| i.and_then(|i| events[i].data()).map(|d| decode_text(d, enc)).filter(|t| !t.is_empty());
+    let text =
+        |i: Option<usize>| i.and_then(|i| events[i].data()).map(|d| decode_text(d, enc)).filter(|t| !t.is_empty());
     let init_controls = decode_init_controls(l.init_controls.and_then(|i| events[i].data()).unwrap_or(&[]));
 
     let mut p = Project {
-        saved_by: l
-            .version
-            .and_then(|i| events[i].data())
-            .map(|d| decode_text(d, TextEnc::Ansi))
-            .unwrap_or_default(),
+        saved_by: l.version.and_then(|i| events[i].data()).map(|d| decode_text(d, TextEnc::Ansi)).unwrap_or_default(),
         ppq: header.ppq().unwrap_or(96),
         // The stored tempo. The initial values' tempo record is not read into it: the app sets the initial values on
         // opening in song mode, as FL does (spec: flp/engine-events.md "Event 216").
@@ -822,7 +823,11 @@ pub fn load(file: &FlpFile) -> Result<Project, ProjectError> {
         swing: l.swing.map(|i| int(&events[i]) as u8),
         groups: l.groups.iter().map(|&i| events[i].data().map(|d| decode_text(d, enc)).unwrap_or_default()).collect(),
         current_group: l.current_group.map(|i| int(&events[i])).filter(|&v| v != u32::MAX),
-        bar: l.time_num.zip(l.time_den).map(|(n, d)| (int(&events[n]) as u16, int(&events[d]) as u16)).filter(|&(n, d)| n > 0 && d > 0),
+        bar: l
+            .time_num
+            .zip(l.time_den)
+            .map(|(n, d)| (int(&events[n]) as u16, int(&events[d]) as u16))
+            .filter(|&(n, d)| n > 0 && d > 0),
         bar_as_signature: l.setting(id::TIME_MODE).map(|i| int(&events[i]) != 0),
         song_mode: l.setting(id::SONG_MODE).map(|i| int(&events[i]) != 0),
         play_truncated: l.truncated.is_some_and(|i| int(&events[i]) != 0),
@@ -892,11 +897,12 @@ pub fn load(file: &FlpFile) -> Result<Project, ProjectError> {
                 .filter(|p| events[p[0]].id == id::LOOP_CHANNEL && events[p[1]].id == id::LOOP_STEPS)
                 .map(|p| (int(&events[p[0]]) as u16, int(&events[p[1]])))
                 .collect(),
-            loop_mode: loc
-                .loop_mode
-                .iter()
-                .any(|&i| events[i].id == id::LOOP_OFF && int(&events[i]) != 0)
-                .then(|| loc.loop_mode.iter().find(|&&i| events[i].id == id::LOOP_TYPE).map_or(LOOP_TYPE_STEP, |&i| int(&events[i]))),
+            loop_mode: loc.loop_mode.iter().any(|&i| events[i].id == id::LOOP_OFF && int(&events[i]) != 0).then(|| {
+                loc.loop_mode
+                    .iter()
+                    .find(|&&i| events[i].id == id::LOOP_TYPE)
+                    .map_or(LOOP_TYPE_STEP, |&i| int(&events[i]))
+            }),
         });
     }
     let mut a_index = 0;
@@ -949,10 +955,7 @@ fn load_channel(events: &[Event], loc: &ChannelLoc, enc: TextEnc) -> Channel {
         index: int(&block[0]) as u16,
         kind,
         name: loc.name.and_then(|i| events[i].data()).map(|d| decode_text(d, enc)),
-        plugin: find(id::PLUGIN_NAME)
-            .and_then(Event::data)
-            .map(|d| decode_text(d, enc))
-            .filter(|s| !s.is_empty()),
+        plugin: find(id::PLUGIN_NAME).and_then(Event::data).map(|d| decode_text(d, enc)).filter(|s| !s.is_empty()),
         plugin_state: loc.state.and_then(|i| events[i].data()).map(<[u8]>::to_vec),
         color: loc.color.filter(|_| custom).map(|i| rgb_from_bgr(int(&events[i]))),
         enabled: loc.enabled.is_none_or(|i| int(&events[i]) != 0),
@@ -961,11 +964,7 @@ fn load_channel(events: &[Event], loc: &ChannelLoc, enc: TextEnc) -> Channel {
         pitch_cents: i32_at(8).unwrap_or(0),
         mixer_track: loc.target.map_or(0, |i| int(&events[i]) as u16),
         sample_path: find(id::SAMPLE_PATH).and_then(Event::data).map(|d| decode_text(d, enc)),
-        layer_children: block
-            .iter()
-            .filter(|e| e.id == id::CH_LAYER_CHILD)
-            .map(|e| int(e) as u16)
-            .collect(),
+        layer_children: block.iter().filter(|e| e.id == id::CH_LAYER_CHILD).map(|e| int(e) as u16).collect(),
         envelopes: decode_envelopes(block),
         rack: ChannelRack {
             origin: None,
@@ -1210,7 +1209,13 @@ fn write_misc(block: &mut [Event], ch: &Channel, old: &ChannelMisc) -> Vec<Event
     let ints = |v: &[i32]| v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>();
     // Level adjustments (229): pan offset, volume multiplier, -, mod X offset, mod Y offset.
     let adjust = |l: &[f32; 4]| {
-        [(l[0] * 6400.0).round() as i32, (l[1] * 12800.0 + 12800.0).round() as i32, 0, (l[2] * 256.0).round() as i32, (l[3] * 256.0).round() as i32]
+        [
+            (l[0] * 6400.0).round() as i32,
+            (l[1] * 12800.0 + 12800.0).round() as i32,
+            0,
+            (l[2] * 256.0).round() as i32,
+            (l[3] * 256.0).round() as i32,
+        ]
     };
     if m.levels != n.levels {
         let (v, was) = (adjust(&m.levels), adjust(&n.levels));
@@ -1260,7 +1265,8 @@ fn write_misc(block: &mut [Event], ch: &Channel, old: &ChannelMisc) -> Vec<Event
                 }
             }
             None => {
-                let d: Vec<u8> = [m.max_poly.to_le_bytes(), slide(m).to_le_bytes()].concat().into_iter().chain([bits(m)]).collect();
+                let d: Vec<u8> =
+                    [m.max_poly.to_le_bytes(), slide(m).to_le_bytes()].concat().into_iter().chain([bits(m)]).collect();
                 add.push(Event::new(id::CH_POLY, Value::var(d)));
             }
         }
@@ -1273,7 +1279,9 @@ fn write_misc(block: &mut [Event], ch: &Channel, old: &ChannelMisc) -> Vec<Event
                 for ((at, bytes), _) in fields.iter().zip(&was).filter(|(f, w)| f != w) {
                     match (at, block[i].data().and_then(|d| d.get(10))) {
                         // The echo flags' byte keeps its other bits.
-                        (10, Some(&b)) => patch_bytes(&mut block[i], 10, &[b & !(ECHO_PING_PONG | ECHO_FAT) | bytes[0]]),
+                        (10, Some(&b)) => {
+                            patch_bytes(&mut block[i], 10, &[b & !(ECHO_PING_PONG | ECHO_FAT) | bytes[0]])
+                        }
                         _ => patch_bytes(&mut block[i], *at, bytes),
                     }
                 }
@@ -1301,7 +1309,8 @@ fn write_misc(block: &mut [Event], ch: &Channel, old: &ChannelMisc) -> Vec<Event
     }
     // Tracking: the block's first and second event 228. A missing second one needs the first before it, so the first
     // is added too (with its own values) when both are missing.
-    let held: Vec<usize> = block.iter().enumerate().filter(|(_, e)| e.id == id::CH_TRACKING).map(|(i, _)| i).take(2).collect();
+    let held: Vec<usize> =
+        block.iter().enumerate().filter(|(_, e)| e.id == id::CH_TRACKING).map(|(i, _)| i).take(2).collect();
     let (v, was) = (m.tracking.map(|t| tracking_ints(&t)), n.tracking.map(|t| tracking_ints(&t)));
     let last = (0..2).rev().find(|&k| v[k] != was[k]);
     for k in 0..last.map_or(0, |k| k + 1) {
@@ -1322,7 +1331,10 @@ fn write_misc(block: &mut [Event], ch: &Channel, old: &ChannelMisc) -> Vec<Event
 const AUDIO_CLIP_215: &str = "8c0000000000000001000000ffffffff3c0000000000803f0000803f0000803f0000803f0000803f000000000300000000000000000400003000000000000100a7050000000000000001000000000000000000010000000000000000010000000000000000000000000000000000000002000000feffffffffffffff000000000000000000000000000000000000f03f0000000000000000ffffffff01010000000000000000e03f";
 
 fn audio_clip_215(stretch: [u32; 4]) -> Vec<u8> {
-    let mut d: Vec<u8> = (0..AUDIO_CLIP_215.len()).step_by(2).map(|i| u8::from_str_radix(&AUDIO_CLIP_215[i..i + 2], 16).unwrap_or(0)).collect();
+    let mut d: Vec<u8> = (0..AUDIO_CLIP_215.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&AUDIO_CLIP_215[i..i + 2], 16).unwrap_or(0))
+        .collect();
     for (k, v) in stretch.iter().enumerate() {
         d[96 + 4 * k..100 + 4 * k].copy_from_slice(&v.to_le_bytes());
     }
@@ -1449,7 +1461,8 @@ fn decode_envelopes(block: &[Event]) -> [Envelope; 5] {
 fn decode_note(r: &[u8]) -> Note {
     let u16_at = |o: usize| u16::from_le_bytes([r[o], r[o + 1]]);
     let u32_at = |o: usize| u32::from_le_bytes(r[o..o + 4].try_into().unwrap());
-    Note { id: model::Id::NONE,
+    Note {
+        id: model::Id::NONE,
         position: u32_at(0),
         channel: u16_at(6),
         length: u32_at(8),
@@ -1475,7 +1488,8 @@ const CONTROL_LEN: usize = 12;
 
 fn decode_controls(data: &[u8]) -> Vec<ControlPoint> {
     data.chunks_exact(CONTROL_LEN)
-        .map(|r| ControlPoint { id: model::Id::NONE,
+        .map(|r| ControlPoint {
+            id: model::Id::NONE,
             position: u32::from_le_bytes(r[0..4].try_into().unwrap()),
             kind: u32::from_le_bytes(r[4..8].try_into().unwrap()),
             value: i32::from_le_bytes(r[8..12].try_into().unwrap()),
@@ -1571,7 +1585,10 @@ fn encode_clip(c: &Clip) -> [u8; CLIP_LEN] {
     r[12..14].copy_from_slice(&499u16.saturating_sub(c.track).to_le_bytes());
     r[19] = if c.muted { r[19] | CLIP_MUTED } else { r[19] & !CLIP_MUTED };
     // Offsets are rewritten only when they changed (keeps odd "none" encodings as read).
-    let same_kind = matches!((decode_clip(&c.raw).source, c.source), (ClipSource::Pattern(_), ClipSource::Pattern(_)) | (ClipSource::Channel(_), ClipSource::Channel(_)));
+    let same_kind = matches!(
+        (decode_clip(&c.raw).source, c.source),
+        (ClipSource::Pattern(_), ClipSource::Pattern(_)) | (ClipSource::Channel(_), ClipSource::Channel(_))
+    );
     let template_none = matches!(c.source, ClipSource::Channel(_)) && r[24..28] == [0xff; 4];
     if same_kind && !template_none && decode_clip(&c.raw).window == c.window {
         return r;
@@ -1725,7 +1742,8 @@ fn decode_points(d: &[u8]) -> Vec<AutoPoint> {
     d.chunks_exact(AUTO_POINT_LEN)
         .map(|r| {
             beat += f64::from_le_bytes(r[0..8].try_into().unwrap());
-            AutoPoint { id: model::Id::NONE,
+            AutoPoint {
+                id: model::Id::NONE,
                 beat,
                 value: f64::from_le_bytes(r[8..16].try_into().unwrap()),
                 tension: f32::from_le_bytes(r[16..20].try_into().unwrap()),
@@ -1793,7 +1811,9 @@ fn join_lfo(tail: &[u8], lfo: &ClipLfo) -> Vec<u8> {
     encode_points(&mut d, &lfo.envelope);
     let mut v = tail[o..o + LFO_VALUES_LEN].to_vec();
     v[0] = lfo.flags;
-    for (f, x) in [(4, lfo.switch), (20, lfo.speed), (24, lfo.tension), (28, lfo.skew), (32, lfo.pulse_width), (36, lfo.phase)] {
+    for (f, x) in
+        [(4, lfo.switch), (20, lfo.speed), (24, lfo.tension), (28, lfo.skew), (32, lfo.pulse_width), (36, lfo.phase)]
+    {
         v[f..f + 4].copy_from_slice(&x.to_le_bytes());
     }
     d.extend(v);
@@ -1841,13 +1861,11 @@ fn link_event(channel: u16, target: u32) -> Event {
 fn load_pl_track(events: &[Event], t: &PlTrackLoc, enc: TextEnc) -> PlaylistTrack {
     let r = events[t.record].data().unwrap_or(&[]);
     let custom = t.color_flag.is_some_and(|i| int(&events[i]) != 0);
-    PlaylistTrack { id: model::Id::NONE,
+    PlaylistTrack {
+        id: model::Id::NONE,
         number: r.get(0..4).map_or(0, |b| u32::from_le_bytes(b.try_into().unwrap())),
         name: t.name.and_then(|i| events[i].data()).map(|d| decode_text(d, enc)),
-        color: r
-            .get(4..8)
-            .filter(|_| custom)
-            .map(|b| rgb_from_bgr(u32::from_le_bytes(b.try_into().unwrap()))),
+        color: r.get(4..8).filter(|_| custom).map(|b| rgb_from_bgr(u32::from_le_bytes(b.try_into().unwrap()))),
         enabled: r.get(12).is_none_or(|&b| b != 0),
         grouped: r.get(46).is_some_and(|&b| b != 0),
         collapsed: r.get(61).is_some_and(|&b| b == 0),
@@ -1895,7 +1913,17 @@ fn perf_settings(r: &[u8]) -> PerfSettings {
 /// The record bytes 22..46 for `p`.
 fn perf_bytes(p: &PerfSettings) -> [u8; 24] {
     let mut b = [0u8; 24];
-    for (k, v) in [p.motion.into(), p.press.into(), p.trigger_sync.into(), u32::from(p.queue), u32::from(p.tolerant), p.position_sync.into()].into_iter().enumerate() {
+    for (k, v) in [
+        p.motion.into(),
+        p.press.into(),
+        p.trigger_sync.into(),
+        u32::from(p.queue),
+        u32::from(p.tolerant),
+        p.position_sync.into(),
+    ]
+    .into_iter()
+    .enumerate()
+    {
         b[4 * k..4 * k + 4].copy_from_slice(&u32::to_le_bytes(v));
     }
     b
@@ -1936,7 +1964,8 @@ fn slot_state_events(events: &[Event], l: &Layout) -> Vec<[Option<usize>; 10]> {
 
 /// Per stored track, per slot: the slot plugin's event `want` (its state 213 or window record 212).
 fn slot_events(events: &[Event], l: &Layout, want: u8) -> Vec<[Option<usize>; 10]> {
-    let starts: Vec<usize> = l.mixer.iter().map(|m| m.color.or(m.color_flag).or(m.name).or(m.flags).unwrap_or(0)).collect();
+    let starts: Vec<usize> =
+        l.mixer.iter().map(|m| m.color.or(m.color_flag).or(m.name).or(m.flags).unwrap_or(0)).collect();
     (0..l.mixer.len())
         .map(|n| {
             let to = starts.get(n + 1).copied().or(l.mixer_params).unwrap_or(events.len());
@@ -1970,11 +1999,7 @@ fn mixer_location(track: u16, slot: u16) -> u16 {
 /// The track number a stored track's slot plugins (event 212) and parameter records (event 225) use: the last stored
 /// track is the mixer's "current" track, numbered 501 there (spec: flp/events/mixer.md "The last track").
 fn record_track(index: u16, len: usize) -> u16 {
-    if index > 0 && usize::from(index) + 1 == len {
-        MX_SPECIAL_TRACK
-    } else {
-        index
-    }
+    if index > 0 && usize::from(index) + 1 == len { MX_SPECIAL_TRACK } else { index }
 }
 
 /// Slot parameter IDs (kind 0x1F at the slot's location) and the mix level of a full mix (spec:
@@ -2193,8 +2218,19 @@ fn file_slot_runs(file: &FlpFile) -> Result<(Vec<SlotRun>, usize), ProjectError>
             let Some((s, e)) = *run else { continue };
             let run = &events[s..e];
             let name = run[0].data().map(|d| decode_text(d, enc)).unwrap_or_default();
-            let state = run.iter().find(|e| e.id == id::PLUGIN_STATE).and_then(Event::data).map(<[u8]>::to_vec).unwrap_or_default();
-            out.push(SlotRun { track, slot, plugin: SlotPlugin { id: model::Id::NONE, name, state }, events: run.to_vec(), used: false });
+            let state = run
+                .iter()
+                .find(|e| e.id == id::PLUGIN_STATE)
+                .and_then(Event::data)
+                .map(<[u8]>::to_vec)
+                .unwrap_or_default();
+            out.push(SlotRun {
+                track,
+                slot,
+                plugin: SlotPlugin { id: model::Id::NONE, name, state },
+                events: run.to_vec(),
+                used: false,
+            });
         }
     }
     Ok((out, l.mixer.len()))
@@ -2230,7 +2266,14 @@ fn take_runs(pool: &mut [SlotRun], wanted: &[(usize, Option<usize>, &SlotPlugin)
 
 /// A slot plugin's events (spec: flp/events/plugins.md §2): the file's own events when it had the plugin (window
 /// record moved to the new place, state replaced), else new ones.
-fn slot_plugin_events(p: &SlotPlugin, cpu: model::PluginCpu, track: u16, slot: u8, run: Option<Vec<Event>>, enc: TextEnc) -> Vec<Event> {
+fn slot_plugin_events(
+    p: &SlotPlugin,
+    cpu: model::PluginCpu,
+    track: u16,
+    slot: u8,
+    run: Option<Vec<Event>>,
+    enc: TextEnc,
+) -> Vec<Event> {
     let Some(mut ev) = run else {
         let mut rec = Event::new(id::PLUGIN_REC, Value::var(plugin_record(Some((track, slot)))));
         patch_cpu(&mut rec, cpu);
@@ -2331,11 +2374,8 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
     let old = before_12_8(events, l.version);
     let mut out = Vec::new();
     // Track boundaries: header start of track n .. header start of track n+1.
-    let starts: Vec<usize> = l
-        .mixer
-        .iter()
-        .map(|m| m.color.or(m.color_flag).or(m.name).or(m.flags).unwrap_or(0))
-        .collect();
+    let starts: Vec<usize> =
+        l.mixer.iter().map(|m| m.color.or(m.color_flag).or(m.name).or(m.flags).unwrap_or(0)).collect();
     for (n, m) in l.mixer.iter().enumerate() {
         let index = n as u16;
         let from = starts[n];
@@ -2349,7 +2389,11 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
         for e in &events[from..to] {
             match e.id {
                 id::PLUGIN_NAME => {
-                    pending_plugin = e.data().map(|d| SlotPlugin { id: model::Id::NONE, name: decode_text(d, enc), state: Vec::new() });
+                    pending_plugin = e.data().map(|d| SlotPlugin {
+                        id: model::Id::NONE,
+                        name: decode_text(d, enc),
+                        state: Vec::new(),
+                    });
                     pending_cpu = None;
                 }
                 id::PLUGIN_REC => pending_cpu = plugin_cpu(e.data()),
@@ -2418,13 +2462,16 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
         let fresh = MixerTrack::new(index);
         // The last ("current") track keeps a new track's docking (`with_flags`).
         let last = index > 0 && n + 1 == l.mixer.len();
-        let dock = flags.filter(|_| !last).map_or(fresh.dock, |b| ((b & MX_FLAG_DOCK) >> MX_FLAG_DOCK_SHIFT).min(model::DOCK_RIGHT));
+        let dock = flags
+            .filter(|_| !last)
+            .map_or(fresh.dock, |b| ((b & MX_FLAG_DOCK) >> MX_FLAG_DOCK_SHIFT).min(model::DOCK_RIGHT));
         let flags5 = track_flags5(m.flags.and_then(|i| events[i].data()));
         let separator = flags5.is_some_and(|b| b & MX_FLAG5_SEPARATOR != 0);
         let mute_lock = flags5.is_some_and(|b| b & MX_FLAG5_LOCK != 0);
         let delay_output = !flags5.is_some_and(|b| b & MX_FLAG5_NO_DELAY_OUT != 0);
         let adjust_recorded = !flags5.is_some_and(|b| b & MX_FLAG5_NO_ADJUST_REC != 0);
-        let (latency_out, latency_in) = m.flags.and_then(|i| events[i].data()).map_or((0.0, 0.0), |d| track_latency(d, old));
+        let (latency_out, latency_in) =
+            m.flags.and_then(|i| events[i].data()).map_or((0.0, 0.0), |d| track_latency(d, old));
         out.push(MixerTrack {
             index,
             name: m.name.and_then(|i| events[i].data()).map(|d| decode_text(d, enc)),
@@ -2568,7 +2615,9 @@ fn write_sampler(
     }
     let (s, o) = (&ch.sound, &old.sound);
     if let Some(i) = loc.levels {
-        for (at, v, was) in [(12, s.cutoff, o.cutoff), (16, s.resonance, o.resonance), (20, s.filter_type, o.filter_type)] {
+        for (at, v, was) in
+            [(12, s.cutoff, o.cutoff), (16, s.resonance, o.resonance), (20, s.filter_type, o.filter_type)]
+        {
             if v == was {
                 continue;
             }
@@ -2626,8 +2675,16 @@ fn write_sampler(
         (id::SMP_RESONANCE, f.resonance.into(), g.resonance.into()),
         (id::SMP_STEREO_DELAY, f.stereo_delay.into(), g.stereo_delay.into()),
         (id::SMP_POGO, f.pogo.into(), g.pogo.into()),
-        (id::SMP_RING, u32::from(f.ring_mix) | u32::from(f.ring_freq) << 16, u32::from(g.ring_mix) | u32::from(g.ring_freq) << 16),
-        (id::SMP_REVERB, u32::from(f.reverb) | u32::from(f.reverb_type) << 16, u32::from(g.reverb) | u32::from(g.reverb_type) << 16),
+        (
+            id::SMP_RING,
+            u32::from(f.ring_mix) | u32::from(f.ring_freq) << 16,
+            u32::from(g.ring_mix) | u32::from(g.ring_freq) << 16,
+        ),
+        (
+            id::SMP_REVERB,
+            u32::from(f.reverb) | u32::from(f.reverb_type) << 16,
+            u32::from(g.reverb) | u32::from(g.reverb_type) << 16,
+        ),
     ] {
         if v == was {
             continue;
@@ -2659,9 +2716,8 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
     let enc = text_enc(events, l.version);
     let clen = clip_len(events, l.version);
     let old_file = before_12_8(events, l.version);
-    let mismatch = |what: &str, a: usize, b: usize| {
-        ProjectError::Mismatch(format!("{what}: model has {a}, file has {b}"))
-    };
+    let mismatch =
+        |what: &str, a: usize, b: usize| ProjectError::Mismatch(format!("{what}: model has {a}, file has {b}"));
     // Channels can be added (appended after the last block), not removed.
     if project.channels.len() < current.channels.len() {
         return Err(mismatch("channels", project.channels.len(), current.channels.len()));
@@ -2701,23 +2757,30 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
     const PLACE: [usize; 5] = [0, 1, 2, 5, 6];
     // Without any of them in the file: behind the project events that come before them (156, 67, 9, 11, 80, 17, 18,
     // 35, 23, 44, 30, 10), as `create` does.
-    let info_at = [l.tempo, l.current_pattern, l.swing, l.main_pitch, l.time_num, l.time_den, l.truncated, l.other_project]
-        .into_iter()
-        .flatten()
-        .max()
-        .or(l.version)
-        .map_or(0, |i| i + 1);
+    let info_at =
+        [l.tempo, l.current_pattern, l.swing, l.main_pitch, l.time_num, l.time_den, l.truncated, l.other_project]
+            .into_iter()
+            .flatten()
+            .max()
+            .or(l.version)
+            .map_or(0, |i| i + 1);
     // Where place `p` of that order goes: after the nearest event before it that the file has, else before the nearest
     // one after it.
     let place = |p: usize| {
-        order[..p].iter().rev().find_map(|i| i.map(|i| i + 1)).or_else(|| order[p + 1..].iter().find_map(|&i| i)).unwrap_or(info_at)
+        order[..p]
+            .iter()
+            .rev()
+            .find_map(|i| i.map(|i| i + 1))
+            .or_else(|| order[p + 1..].iter().find_map(|&i| i))
+            .unwrap_or(info_at)
     };
     // The data folder's choice and folder (167, 202; spec: ui/data-folder.md §2), places 3 and 4: patched in place, or
     // added between the author and the comments when the model's differs from the file's (a missing event reads as
     // 0 / empty, so an unchanged model adds nothing).
     let mut folder_added = Vec::new();
     if project.data_folder != current.data_folder {
-        let (df, old) = (project.data_folder.clone().unwrap_or_default(), current.data_folder.clone().unwrap_or_default());
+        let (df, old) =
+            (project.data_folder.clone().unwrap_or_default(), current.data_folder.clone().unwrap_or_default());
         if df.choice != old.choice {
             match l.info_167 {
                 Some(i) => set_int(&mut events[i], df.choice),
@@ -2727,7 +2790,9 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         if df.folder != old.folder {
             match l.info_202 {
                 Some(i) => set_data(&mut events[i], encode_text(&df.folder, enc)),
-                None => folder_added.push((place(4), Event::new(id::INFO_202, Value::var(encode_text(&df.folder, enc))))),
+                None => {
+                    folder_added.push((place(4), Event::new(id::INFO_202, Value::var(encode_text(&df.folder, enc)))))
+                }
             }
         }
     }
@@ -2744,7 +2809,9 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         match (order[p], text) {
             (Some(i), v) if eid == id::URL && v.as_deref().unwrap_or("").is_empty() => removals.push(i),
             (Some(i), v) => set_data(&mut events[i], encode_text(v.as_deref().unwrap_or(""), enc)),
-            (None, Some(v)) if !v.is_empty() => added.push((place(p), Event::new(eid, Value::var(encode_text(&v, enc))))),
+            (None, Some(v)) if !v.is_empty() => {
+                added.push((place(p), Event::new(eid, Value::var(encode_text(&v, enc)))))
+            }
             _ => {}
         }
     }
@@ -2768,10 +2835,14 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             }
         }
     }
-    if let (Some(i), Some(v)) = (l.current_pattern, project.current_pattern.filter(|&v| Some(v) != current.current_pattern)) {
+    if let (Some(i), Some(v)) =
+        (l.current_pattern, project.current_pattern.filter(|&v| Some(v) != current.current_pattern))
+    {
         set_int(&mut events[i], v.into());
     }
-    if let (Some(i), Some(v)) = (l.current_arrangement, project.current_arrangement.filter(|&v| Some(v) != current.current_arrangement)) {
+    if let (Some(i), Some(v)) =
+        (l.current_arrangement, project.current_arrangement.filter(|&v| Some(v) != current.current_arrangement))
+    {
         set_int(&mut events[i], v.into());
     }
     // Performance mode (event 31): in place, else behind 40 or 100 (spec: ui/performance-mode.md §5).
@@ -2818,7 +2889,8 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             Some(i) => set_int(&mut events[i], u32::from(v as u16)),
             None if v != 0 => {
                 // Behind the last of 156, 67, 9 and 11 the file has.
-                let at = [l.tempo, l.current_pattern, unread(9), l.swing].into_iter().flatten().max().map_or(0, |i| i + 1);
+                let at =
+                    [l.tempo, l.current_pattern, unread(9), l.swing].into_iter().flatten().max().map_or(0, |i| i + 1);
                 settings.push((before_signature(at), Event::new(id::MAIN_PITCH, Value::U16(v as u16))));
             }
             None => {}
@@ -2845,7 +2917,11 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             }
             (None, None) => {
                 // Behind the last of 156, 67, 9, 11 and 80 the file has (so before 35, 23, 44, 30 and 10).
-                let at = [l.tempo, l.current_pattern, unread(9), l.swing, l.main_pitch].into_iter().flatten().max().map_or(0, |i| i + 1);
+                let at = [l.tempo, l.current_pattern, unread(9), l.swing, l.main_pitch]
+                    .into_iter()
+                    .flatten()
+                    .max()
+                    .map_or(0, |i| i + 1);
                 settings.push((at, int_event(id::TIME_NUM, n)));
                 settings.push((at, int_event(id::TIME_DEN, d)));
             }
@@ -2872,11 +2948,20 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             Some(i) => set_int(&mut events[i], v.into()),
             None => {
                 // Behind the last of 156, 67, 9, 11, 80, 17, 18 and 35 the file has (so before 44, 30 and 10).
-                let at = [l.tempo, l.current_pattern, unread(9), l.swing, l.main_pitch, l.time_num, l.time_den, unread(id::TIME_MODE)]
-                    .into_iter()
-                    .flatten()
-                    .max()
-                    .map_or(0, |i| i + 1);
+                let at = [
+                    l.tempo,
+                    l.current_pattern,
+                    unread(9),
+                    l.swing,
+                    l.main_pitch,
+                    l.time_num,
+                    l.time_den,
+                    unread(id::TIME_MODE),
+                ]
+                .into_iter()
+                .flatten()
+                .max()
+                .map_or(0, |i| i + 1);
                 settings.push((at, int_event(id::PANNING_LAW, v.into())));
             }
         }
@@ -2887,11 +2972,21 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             Some(i) => set_int(&mut events[i], u32::from(on)),
             None => {
                 // Behind the last of 156, 67, 9, 11, 80, 17, 18, 35 and 23 the file has (so before 30 and 10).
-                let at = [l.tempo, l.current_pattern, unread(9), l.swing, l.main_pitch, l.time_num, l.time_den, unread(id::TIME_MODE), unread(id::PANNING_LAW)]
-                    .into_iter()
-                    .flatten()
-                    .max()
-                    .map_or(0, |i| i + 1);
+                let at = [
+                    l.tempo,
+                    l.current_pattern,
+                    unread(9),
+                    l.swing,
+                    l.main_pitch,
+                    l.time_num,
+                    l.time_den,
+                    unread(id::TIME_MODE),
+                    unread(id::PANNING_LAW),
+                ]
+                .into_iter()
+                .flatten()
+                .max()
+                .map_or(0, |i| i + 1);
                 settings.push((at, int_event(id::AUTO_CROSSFADES, u32::from(on))));
             }
         }
@@ -2905,11 +3000,22 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             None if !project.play_truncated => {}
             None => {
                 // Behind the last of 156, 67, 9, 11, 80, 17, 18, 35, 23 and 44 the file has (so before 10).
-                let at = [l.tempo, l.current_pattern, unread(9), l.swing, l.main_pitch, l.time_num, l.time_den, unread(35), unread(23), unread(44)]
-                    .into_iter()
-                    .flatten()
-                    .max()
-                    .map_or(0, |i| i + 1);
+                let at = [
+                    l.tempo,
+                    l.current_pattern,
+                    unread(9),
+                    l.swing,
+                    l.main_pitch,
+                    l.time_num,
+                    l.time_den,
+                    unread(35),
+                    unread(23),
+                    unread(44),
+                ]
+                .into_iter()
+                .flatten()
+                .max()
+                .map_or(0, |i| i + 1);
                 settings.push((at, int_event(id::PLAY_TRUNCATED, 1)));
             }
         }
@@ -2937,7 +3043,10 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             }
             None => {
                 let at = l.current_group.or(l.groups.last().copied()).map_or(groups_at, |i| i + 1);
-                inserts.push((at, Event::new(id::INIT_CONTROLS, Value::var(init_controls_bytes(&project.init_controls, &[])))));
+                inserts.push((
+                    at,
+                    Event::new(id::INIT_CONTROLS, Value::var(init_controls_bytes(&project.init_controls, &[]))),
+                ));
             }
         }
     }
@@ -3057,8 +3166,12 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         if ch.sample_path != old.sample_path {
             match (&ch.sample_path, loc.sample, loc.ev20) {
                 (Some(p), Some(i), _) => set_data(&mut events[i], encode_text(p, enc)),
-                (Some(p), None, Some(i)) => inserts.push((i + 1, Event::new(id::SAMPLE_PATH, Value::var(encode_text(p, enc))))),
-                (Some(p), None, None) => inserts.push((loc.end, Event::new(id::SAMPLE_PATH, Value::var(encode_text(p, enc))))),
+                (Some(p), None, Some(i)) => {
+                    inserts.push((i + 1, Event::new(id::SAMPLE_PATH, Value::var(encode_text(p, enc)))))
+                }
+                (Some(p), None, None) => {
+                    inserts.push((loc.end, Event::new(id::SAMPLE_PATH, Value::var(encode_text(p, enc)))))
+                }
                 (None, Some(i), _) => removals.push(i),
                 (None, None, _) => {}
             }
@@ -3075,7 +3188,9 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         if ch.kind == ChannelKind::Plugin && ch.plugin != old.plugin {
             match (loc.plugin_name, &ch.plugin, loc.kind) {
                 (Some(i), Some(n), _) => set_data(&mut events[i], encode_text(n, enc)),
-                (None, Some(n), Some(k)) => inserts.push((k + 1, Event::new(id::PLUGIN_NAME, Value::var(encode_text(n, enc))))),
+                (None, Some(n), Some(k)) => {
+                    inserts.push((k + 1, Event::new(id::PLUGIN_NAME, Value::var(encode_text(n, enc)))))
+                }
                 _ => {}
             }
         }
@@ -3084,7 +3199,12 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
                 match loc.state {
                     Some(i) => set_data(&mut events[i], st.clone()),
                     None if ch.kind == ChannelKind::Plugin => {
-                        let at = loc.color_flag.or(loc.color).or(loc.name).or(loc.plugin_rec).map_or(loc.start + 2, |i| i + 1);
+                        let at = loc
+                            .color_flag
+                            .or(loc.color)
+                            .or(loc.name)
+                            .or(loc.plugin_rec)
+                            .map_or(loc.start + 2, |i| i + 1);
                         inserts.push((at, Event::new(id::PLUGIN_STATE, Value::var(st.clone()))));
                     }
                     None => {}
@@ -3117,7 +3237,8 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
                 (None, None) => {}
             }
         }
-        let at = l.ctl_links.last().map_or_else(|| l.channels.first().map_or(0, |c| c.start), |&(i, f)| f.unwrap_or(i) + 1);
+        let at =
+            l.ctl_links.last().map_or_else(|| l.channels.first().map_or(0, |c| c.start), |&(i, f)| f.unwrap_or(i) + 1);
         for c in project.controller_links.iter().skip(l.ctl_links.len()).rev() {
             if let Some(s) = &c.formula {
                 inserts.push((at, formula(s)));
@@ -3143,8 +3264,12 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         // One link per target (spec: flp/events/automation.md "Event 227"): the clip's k-th link takes its k-th
         // target, targets beyond its links get new links after its last one (before the first channel block when it
         // has none), links beyond its targets go. Controller links are not among `l.links` and stay as they are.
-        let links: Vec<usize> =
-            l.links.iter().copied().filter(|&i| events[i].data().is_some_and(|d| u16::from_le_bytes([d[2], d[3]]) == a.channel)).collect();
+        let links: Vec<usize> = l
+            .links
+            .iter()
+            .copied()
+            .filter(|&i| events[i].data().is_some_and(|d| u16::from_le_bytes([d[2], d[3]]) == a.channel))
+            .collect();
         for (&i, t) in links.iter().zip(&a.targets) {
             patch_bytes(&mut events[i], 8, &t.to_le_bytes());
         }
@@ -3213,7 +3338,10 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             removals.extend(loc.map(|l| l.loops.clone()).unwrap_or_default());
             if !pat.loops.is_empty() {
                 let Some(at) = loc.and_then(|l| l.notes.or(l.controls).or(l.start)).map(|i| i + 1) else {
-                    return Err(ProjectError::Mismatch(format!("adding loop lengths to pattern {} (no note block)", pat.number)));
+                    return Err(ProjectError::Mismatch(format!(
+                        "adding loop lengths to pattern {} (no note block)",
+                        pat.number
+                    )));
                 };
                 inserts.extend(loop_events(&pat.loops).into_iter().rev().map(|e| (at, e)));
             }
@@ -3232,7 +3360,8 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             // Loop-off flag, markers and length are rewritten together where they were.
             let m = loc.expect("has metadata");
             let old_ones: Vec<usize> = m.loop_mode.iter().chain(&m.markers).chain(m.length.iter()).copied().collect();
-            let at = old_ones.iter().min().copied().or(m.meta_158.map(|i| i + 1)).unwrap_or(m.meta_start.unwrap_or(0) + 1);
+            let at =
+                old_ones.iter().min().copied().or(m.meta_158.map(|i| i + 1)).unwrap_or(m.meta_start.unwrap_or(0) + 1);
             removals.extend(old_ones);
             inserts.extend(meta_length_events(pat, enc).into_iter().rev().map(|e| (at, e)));
         }
@@ -3254,10 +3383,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         }
         if old.map(|o| &o.color) != Some(&pat.color) {
             match loc.and_then(|l| l.color) {
-                Some(i) => set_int(
-                    &mut events[i],
-                    pat.color.map_or(PATTERN_COLOR_DEFAULT, |c| bgr_from_rgb(c, 0xFF)),
-                ),
+                Some(i) => set_int(&mut events[i], pat.color.map_or(PATTERN_COLOR_DEFAULT, |c| bgr_from_rgb(c, 0xFF))),
                 None if pat.color.is_none() => {}
                 None => {
                     let at = loc.and_then(|l| l.name).or(meta_start).map_or(0, |s| s + 1);
@@ -3271,7 +3397,12 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
     let first_channel = l.channels.first().ok_or_else(|| ProjectError::Structure("no channels".into()))?;
     let after_first_channel = l.meta_end.unwrap_or(first_channel.end + 1);
     let above = |number: u16, pick: fn(&PatternLoc) -> Option<usize>| {
-        l.patterns.iter().filter(|(n, _)| **n > number).filter_map(|(n, p)| pick(p).map(|i| (*n, i))).min().map(|(_, i)| i)
+        l.patterns
+            .iter()
+            .filter(|(n, _)| **n > number)
+            .filter_map(|(n, p)| pick(p).map(|i| (*n, i)))
+            .min()
+            .map(|(_, i)| i)
     };
     new_note_blocks.sort_by_key(|&(n, _)| std::cmp::Reverse(n));
     new_meta_blocks.sort_by_key(|&(n, _)| std::cmp::Reverse(n));
@@ -3321,7 +3452,8 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         match l.scale_highlight {
             Some(i) => set_data(&mut events[i], h.to_bytes()),
             None => {
-                let at = if events.last().is_some_and(|e| e.id == id::FILE_END) { events.len() - 1 } else { events.len() };
+                let at =
+                    if events.last().is_some_and(|e| e.id == id::FILE_END) { events.len() - 1 } else { events.len() };
                 inserts.push((at, Event::new(id::SCALE_HIGHLIGHT, Value::var(h.to_bytes()))));
             }
         }
@@ -3421,7 +3553,9 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         .iter()
         .zip(&current.mixer)
         .enumerate()
-        .map(|(t, (m, old))| slot_names(m) != slot_names(old) || (m.slots.iter().any(Option::is_some) && m.origin != file_track(t)))
+        .map(|(t, (m, old))| {
+            slot_names(m) != slot_names(old) || (m.slots.iter().any(Option::is_some) && m.origin != file_track(t))
+        })
         .collect();
     if !skip_mixer && rewrite.iter().any(|&r| r) {
         let areas = slot_areas(events, &l);
@@ -3436,7 +3570,9 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             .iter()
             .enumerate()
             .filter(|&(t, _)| rewrite[t])
-            .flat_map(|(_, m)| m.slots.iter().enumerate().filter_map(move |(k, s)| Some((k, m.origin.map(usize::from), s.as_ref()?))))
+            .flat_map(|(_, m)| {
+                m.slots.iter().enumerate().filter_map(move |(k, s)| Some((k, m.origin.map(usize::from), s.as_ref()?)))
+            })
             .collect();
         let mut runs = take_runs(&mut pool, &wanted).into_iter();
         for (t, m) in project.mixer.iter().enumerate().filter(|&(t, _)| rewrite[t]) {
@@ -3487,17 +3623,37 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
                     set_param_record(data, loc, MX_SLOT_ON, i32::from(m.slot_on[s]));
                 }
                 if m.slot_mix[s] != old.slot_mix[s] {
-                    set_param_record(data, loc, MX_SLOT_MIX, (m.slot_mix[s].clamp(0.0, 1.0) * SLOT_MIX_FULL).round() as i32);
+                    set_param_record(
+                        data,
+                        loc,
+                        MX_SLOT_MIX,
+                        (m.slot_mix[s].clamp(0.0, 1.0) * SLOT_MIX_FULL).round() as i32,
+                    );
                 }
             }
         }
         let latency = (m.latency_out, m.latency_in);
         let relatency = latency != (old.latency_out, old.latency_in);
-        let switches = |m: &MixerTrack| (m.enabled, m.polarity, m.swap, m.slots_enabled, m.threaded, m.dock, m.separator, m.mute_lock, m.delay_output, m.adjust_recorded);
+        let switches = |m: &MixerTrack| {
+            (
+                m.enabled,
+                m.polarity,
+                m.swap,
+                m.slots_enabled,
+                m.threaded,
+                m.dock,
+                m.separator,
+                m.mute_lock,
+                m.delay_output,
+                m.adjust_recorded,
+            )
+        };
         if relatency || switches(m) != switches(old) {
             if let Some(i) = ml.flags {
                 match (track_flags(events[i].data()), track_flags5(events[i].data())) {
-                    (Some(b), Some(b5)) if !relatency => patch_bytes(&mut events[i], 4, &[with_flags(b, m, last), with_flags5(b5, m)]),
+                    (Some(b), Some(b5)) if !relatency => {
+                        patch_bytes(&mut events[i], 4, &[with_flags(b, m, last), with_flags5(b5, m)])
+                    }
                     (Some(_), _) => {
                         let mut r = with_latency(events[i].data().unwrap_or(&[]), old_file, latency);
                         r[4] = with_flags(r[4], m, last);
@@ -3538,7 +3694,9 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             match (ml.icon, m.icon) {
                 (Some(i), Some(v)) => set_int(&mut events[i], v.into()),
                 (None, Some(v)) => {
-                    let at = ml.color_flag.ok_or_else(|| ProjectError::Structure("mixer track without color flag".into()))?;
+                    let at = ml
+                        .color_flag
+                        .ok_or_else(|| ProjectError::Structure("mixer track without color flag".into()))?;
                     inserts.push((at + 1, Event::new(id::MX_ICON, Value::U16(v))));
                 }
                 (Some(i), None) => removals.push(i),
@@ -3549,7 +3707,9 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             match (ml.color, m.color) {
                 (Some(i), Some(c)) => set_int(&mut events[i], bgr_from_rgb(c, 0xFF)),
                 (None, Some(c)) => {
-                    let at = ml.color_flag.ok_or_else(|| ProjectError::Structure("mixer track without color flag".into()))?;
+                    let at = ml
+                        .color_flag
+                        .ok_or_else(|| ProjectError::Structure("mixer track without color flag".into()))?;
                     inserts.push((at, Event::new(id::MX_COLOR, Value::U32(bgr_from_rgb(c, 0xFF)))));
                 }
                 _ => {}
@@ -3589,7 +3749,8 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         if m.send_levels != old.send_levels {
             if let Some(data) = params.as_mut() {
                 let loc = mixer_location(record_track(m.index, project.mixer.len()), 0);
-                let mut recs: Vec<[u8; MIXER_REC_LEN]> = data.chunks_exact(MIXER_REC_LEN).map(|r| r.try_into().unwrap()).collect();
+                let mut recs: Vec<[u8; MIXER_REC_LEN]> =
+                    data.chunks_exact(MIXER_REC_LEN).map(|r| r.try_into().unwrap()).collect();
                 // Files with sends in the old form (kind 0x1F, id 64 + destination) keep that form.
                 let old_form = recs.iter().any(|r| r[5] == MX_KIND_PARAM && MX_SEND_OLD.contains(&r[4]));
                 recs.retain(|r| !(is_send(r[5], r[4]) && u16::from_le_bytes([r[6], r[7]]) == loc));
@@ -3601,7 +3762,11 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
                 levels.sort_by_key(|&(d, _)| d);
                 for (k, &(dest, level)) in levels.iter().enumerate() {
                     let mut r = [0u8; MIXER_REC_LEN];
-                    (r[4], r[5]) = if old_form { (64 + dest.min(126) as u8, MX_KIND_PARAM) } else { (dest.min(255) as u8, MX_KIND_ROUTE) };
+                    (r[4], r[5]) = if old_form {
+                        (64 + dest.min(126) as u8, MX_KIND_PARAM)
+                    } else {
+                        (dest.min(255) as u8, MX_KIND_ROUTE)
+                    };
                     r[6..8].copy_from_slice(&loc.to_le_bytes());
                     r[8..12].copy_from_slice(&((level * 16000.0).round() as i32).to_le_bytes());
                     recs.insert(at + k, r);
@@ -3620,10 +3785,13 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
                 }
                 let Some(v) = new else { continue };
                 let loc = mixer_location(record_track(m.index, project.mixer.len()), 0);
-                let Some((off, ..)) = mixer_param_records(data)
-                    .find(|&(_, p, k, at, _)| k == MX_KIND_PARAM && p == pid && at == loc)
+                let Some((off, ..)) =
+                    mixer_param_records(data).find(|&(_, p, k, at, _)| k == MX_KIND_PARAM && p == pid && at == loc)
                 else {
-                    return Err(ProjectError::Mismatch(format!("mixer track {} has no record for param {pid:#x}", m.index)));
+                    return Err(ProjectError::Mismatch(format!(
+                        "mixer track {} has no record for param {pid:#x}",
+                        m.index
+                    )));
                 };
                 let v = (v * scale).round() as i32;
                 data[off + 8..off + 12].copy_from_slice(&v.to_le_bytes());
@@ -3804,7 +3972,9 @@ fn restructure(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError
                 });
                 region.extend(b);
             }
-            None => region.extend(channel_block_events(ch, project.automation(ch.index), project.unsorted_group(), enc)?),
+            None => {
+                region.extend(channel_block_events(ch, project.automation(ch.index), project.unsorted_group(), enc)?)
+            }
         }
         if let Some(g) = gaps.get(i) {
             region.extend(g.iter().cloned());
@@ -3935,7 +4105,9 @@ fn note_block_events(pat: &Pattern) -> Vec<Event> {
 fn loop_events(loops: &[(u16, u32)]) -> Vec<Event> {
     loops
         .iter()
-        .flat_map(|&(ch, steps)| [Event::new(id::LOOP_CHANNEL, Value::U32(ch.into())), Event::new(id::LOOP_STEPS, Value::U32(steps))])
+        .flat_map(|&(ch, steps)| {
+            [Event::new(id::LOOP_CHANNEL, Value::U32(ch.into())), Event::new(id::LOOP_STEPS, Value::U32(steps))]
+        })
         .collect()
 }
 
@@ -3967,10 +4139,7 @@ fn meta_block_events(pat: &Pattern, enc: TextEnc) -> Vec<Event> {
     }
     let color = pat.color.map_or(PATTERN_COLOR_DEFAULT, |c| bgr_from_rgb(c, 0xFF));
     block.push(Event::new(id::PAT_COLOR, Value::U32(color)));
-    block.extend([
-        Event::new(157, Value::U32(u32::MAX)),
-        Event::new(158, Value::U32(u32::MAX)),
-    ]);
+    block.extend([Event::new(157, Value::U32(u32::MAX)), Event::new(158, Value::U32(u32::MAX))]);
     block.extend(meta_length_events(pat, enc));
     block.extend([
         Event::new(52, Value::U8(0)),
@@ -4000,7 +4169,12 @@ fn channel_type_code(kind: ChannelKind) -> u8 {
 
 /// One channel block in the minimal form FL 26 loads (spec: flp/events/channels.md; every record not written here
 /// takes FL's default).
-fn channel_block_events(ch: &Channel, auto: Option<&Automation>, unsorted: u32, enc: TextEnc) -> Result<Vec<Event>, ProjectError> {
+fn channel_block_events(
+    ch: &Channel,
+    auto: Option<&Automation>,
+    unsorted: u32,
+    enc: TextEnc,
+) -> Result<Vec<Event>, ProjectError> {
     let plugin = (ch.kind == ChannelKind::Plugin).then_some(ch.plugin.as_deref()).flatten().filter(|p| !p.is_empty());
     if matches!(ch.kind, ChannelKind::Other(_)) || (ch.kind == ChannelKind::Plugin && plugin.is_none()) {
         return Err(ProjectError::Mismatch(format!(
@@ -4167,7 +4341,12 @@ pub fn create(project: &Project) -> Result<FlpFile, ProjectError> {
         ev.extend(channel_block_events(ch, project.automation(ch.index), project.unsorted_group(), enc)?);
         if i == 0 {
             for pat in &patterns {
-                if pat.name.is_some() || pat.color.is_some() || pat.length.is_some() || pat.loop_mode.is_some() || !pat.markers.is_empty() {
+                if pat.name.is_some()
+                    || pat.color.is_some()
+                    || pat.length.is_some()
+                    || pat.loop_mode.is_some()
+                    || !pat.markers.is_empty()
+                {
                     ev.extend(meta_block_events(pat, enc));
                 }
             }
@@ -4294,7 +4473,12 @@ fn track_records(t: u16, m: Option<&MixerTrack>) -> Vec<u8> {
     for k in 0..10u16 {
         let s = usize::from(k);
         out.extend(param_rec(MX_SLOT_ON, MX_KIND_PARAM, mixer_location(t, k), i32::from(m.slot_on[s])));
-        out.extend(param_rec(MX_SLOT_MIX, MX_KIND_PARAM, mixer_location(t, k), (m.slot_mix[s].clamp(0.0, 1.0) * SLOT_MIX_FULL).round() as i32));
+        out.extend(param_rec(
+            MX_SLOT_MIX,
+            MX_KIND_PARAM,
+            mixer_location(t, k),
+            (m.slot_mix[s].clamp(0.0, 1.0) * SLOT_MIX_FULL).round() as i32,
+        ));
     }
     for (pid, v) in TRACK_PARAM_DEFAULTS {
         let v = match pid {
@@ -4311,7 +4495,12 @@ fn track_records(t: u16, m: Option<&MixerTrack>) -> Vec<u8> {
     let mut levels = m.send_levels.clone();
     levels.sort_by_key(|&(d, _)| d);
     for (dest, level) in levels {
-        out.extend(param_rec(dest.min(255) as u8, MX_KIND_ROUTE, mixer_location(t, 0), (level * 16000.0).round() as i32));
+        out.extend(param_rec(
+            dest.min(255) as u8,
+            MX_KIND_ROUTE,
+            mixer_location(t, 0),
+            (level * 16000.0).round() as i32,
+        ));
     }
     out
 }
@@ -4369,7 +4558,8 @@ fn mixer_events(mixer: &[MixerTrack], main_volume: Option<u16>, enc: TextEnc) ->
     for (n, m) in mixer.iter().enumerate() {
         ev.extend(track_block_events(m, n + 1 == mixer.len(), enc));
     }
-    let mut recs = param_rec(0, 0, MX_SPECIAL_LOC, i32::from(main_volume.unwrap_or(Project::MAIN_VOLUME_DEFAULT))).to_vec();
+    let mut recs =
+        param_rec(0, 0, MX_SPECIAL_LOC, i32::from(main_volume.unwrap_or(Project::MAIN_VOLUME_DEFAULT))).to_vec();
     let (current, rest) = match mixer.split_last() {
         Some((c, rest)) if !rest.is_empty() => (Some(c), rest),
         _ => (None, mixer),
@@ -4416,23 +4606,23 @@ fn mixer_is_default(mixer: &[MixerTrack]) -> bool {
     mixer.iter().enumerate().all(|(n, t)| {
         // The last stored track is routed nowhere in FL's files.
         let hidden = n + 1 == mixer.len() && n > 0 && t.routes.is_empty();
-        hidden ||
-        t.name.is_none()
-            && t.color.is_none()
-            && t.enabled
-            && t.slots.iter().all(Option::is_none)
-            && t.slot_on.iter().all(|&on| on)
-            && t.slot_mix.iter().all(|&m| m == 1.0)
-            && !t.polarity
-            && !t.swap
-            && t.slots_enabled
-            && t.send_levels.is_empty()
-            && t.volume.is_none_or(|v| (v - 0.8).abs() < 1e-9)
-            && t.pan.is_none_or(|v| v == 0.0)
-            && t.stereo_separation.is_none_or(|v| v == 0.0)
-            && t.routes == if t.index == 0 { Vec::<u16>::new() } else { vec![0] }
-            && t.latency_out == 0.0
-            && t.latency_in == 0.0
+        hidden
+            || t.name.is_none()
+                && t.color.is_none()
+                && t.enabled
+                && t.slots.iter().all(Option::is_none)
+                && t.slot_on.iter().all(|&on| on)
+                && t.slot_mix.iter().all(|&m| m == 1.0)
+                && !t.polarity
+                && !t.swap
+                && t.slots_enabled
+                && t.send_levels.is_empty()
+                && t.volume.is_none_or(|v| (v - 0.8).abs() < 1e-9)
+                && t.pan.is_none_or(|v| v == 0.0)
+                && t.stereo_separation.is_none_or(|v| v == 0.0)
+                && t.routes == if t.index == 0 { Vec::<u16>::new() } else { vec![0] }
+                && t.latency_out == 0.0
+                && t.latency_in == 0.0
     })
 }
 
@@ -4455,7 +4645,10 @@ mod tests {
             mixer_track: track,
             sample_path: None,
             layer_children: vec![],
-            envelopes: Default::default(), rack: Default::default(), misc: Default::default(), sound: Default::default(),
+            envelopes: Default::default(),
+            rack: Default::default(),
+            misc: Default::default(),
+            sound: Default::default(),
             lemon_icon: None,
         }
     }
@@ -4474,7 +4667,14 @@ mod tests {
             info: ProjectInfo { title: Some("My song".into()), ..Default::default() },
             channels: vec![sampler(0, "Kick", 1), b],
             patterns: vec![
-                Pattern { number: 2, name: Some("Verse".into()), color: Some(Rgb::new(10, 20, 30)), notes: vec![Note::step(0, 48), Note::step(1, 0)], controls: vec![ControlPoint::new(0, 1, ControlPoint::PAN, 3200)], ..Pattern::default() },
+                Pattern {
+                    number: 2,
+                    name: Some("Verse".into()),
+                    color: Some(Rgb::new(10, 20, 30)),
+                    notes: vec![Note::step(0, 48), Note::step(1, 0)],
+                    controls: vec![ControlPoint::new(0, 1, ControlPoint::PAN, 3200)],
+                    ..Pattern::default()
+                },
                 Pattern { number: 1, notes: vec![Note::step(0, 0)], ..Pattern::default() },
             ],
             ..Project::default()
@@ -4498,7 +4698,10 @@ mod tests {
         assert_eq!(back.channels.len(), 2);
         assert_eq!(back.channels[0].name.as_deref(), Some("Kick"));
         let b = &back.channels[1];
-        assert_eq!((b.color, b.pan, b.volume, b.pitch_cents, b.mixer_track), (Some(Rgb::new(200, 40, 90)), -0.5, 0.5, -50, 2));
+        assert_eq!(
+            (b.color, b.pan, b.volume, b.pitch_cents, b.mixer_track),
+            (Some(Rgb::new(200, 40, 90)), -0.5, 0.5, -50, 2)
+        );
         assert_eq!(b.sample_path.as_deref(), Some("C:/samples/bass.wav"));
         let numbers: Vec<u16> = back.patterns.iter().map(|p| p.number).collect();
         assert_eq!(numbers, vec![1, 2], "note blocks ascend");
@@ -4515,7 +4718,12 @@ mod tests {
         edited.channels[0].sample_path = Some("C:/samples/kick.wav".into());
         edited.channels[1].sample_path = Some("C:/samples/bass2.wav".into());
         edited.patterns[0].notes.push(Note::step(0, 96));
-        edited.patterns.push(Pattern { number: 3, name: Some("Chorus".into()), notes: vec![Note::step(1, 24)], ..Pattern::default() });
+        edited.patterns.push(Pattern {
+            number: 3,
+            name: Some("Chorus".into()),
+            notes: vec![Note::step(1, 24)],
+            ..Pattern::default()
+        });
         apply(&edited, &mut file).unwrap();
         let again = load(&FlpFile::parse(&file.to_bytes().unwrap()).unwrap()).unwrap();
         assert_eq!(again.tempo, Some(100.0));
@@ -4543,7 +4751,8 @@ mod tests {
         (vol.enabled, vol.attack, vol.sustain, vol.release_tension) = (true, 50, 100, -101);
         (vol.flags, vol.lfo_amount, vol.lfo_speed, vol.lfo_shape) = (3, -64, 40000, 2);
         ch.envelopes[Envelope::PITCH].amount = 64;
-        (ch.sound.cutoff, ch.sound.resonance, ch.sound.filter_type, ch.sound.declick, ch.sound.sampler_flags) = (128, 64, 5, 3, Some(0));
+        (ch.sound.cutoff, ch.sound.resonance, ch.sound.filter_type, ch.sound.declick, ch.sound.sampler_flags) =
+            (128, 64, 5, 3, Some(0));
         ch.sound.fx = SampleFx {
             flags: SampleFx::REVERSE | SampleFx::SWAP,
             boost: 128,
@@ -4592,7 +4801,8 @@ mod tests {
         (ch.sound.fx.flags, ch.sound.fx.boost, ch.sound.fx.ping_pong) = (0, 0, false);
         ch.sound.fx.start_bits = 0f64.to_bits();
         (ch.sound.loop_points, ch.sound.start_offset_bits) = (None, 0);
-        (ch.misc.root, ch.misc.fine, ch.misc.add_key, ch.misc.main_pitch, ch.misc.key_range) = (60, 0, false, false, [0, 256]);
+        (ch.misc.root, ch.misc.fine, ch.misc.add_key, ch.misc.main_pitch, ch.misc.key_range) =
+            (60, 0, false, false, [0, 256]);
         apply(&p, &mut file).unwrap();
         assert_eq!(count(&file), before);
         let back = load(&file).unwrap();
@@ -4654,7 +4864,8 @@ mod tests {
             s215[144..152].copy_from_slice(&0.125f64.to_le_bytes());
             // Event 251 as FL 26 saved it with loop start 694, end 695 (frames).
             let hex = "02000000b602000000000000b702000000000000000000000000f0bfffffffff00ffffff7fffffff7f0100";
-            let r251: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
+            let r251: Vec<u8> =
+                (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
             let ints = |v: &[i32]| Value::var(v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>());
             let env = [1, -1, 100, 20000, 20000, 30000, 50, 20000, 0, 2000, 3000, -64, 20000, 2, 0, 0, -101];
             let mut add = vec![
@@ -4667,7 +4878,16 @@ mod tests {
                 Event::new(id::CH_ADJUST, ints(&[-3200, 25600, 0, 128, -256])),
                 // Cuts group 7, cut by group 9; 3 voices at most, slide time 820, mono and portamento.
                 Event::new(id::CH_CUT_GROUPS, Value::U32(9 << 16 | 7)),
-                Event::new(id::CH_POLY, Value::var([3u32.to_le_bytes(), 820u32.to_le_bytes()].concat().into_iter().chain([3u8]).collect::<Vec<u8>>())),
+                Event::new(
+                    id::CH_POLY,
+                    Value::var(
+                        [3u32.to_le_bytes(), 820u32.to_le_bytes()]
+                            .concat()
+                            .into_iter()
+                            .chain([3u8])
+                            .collect::<Vec<u8>>(),
+                    ),
+                ),
             ];
             add.extend((0..5).map(|_| Event::new(id::CH_ENVELOPE, ints(&env))));
             // Replace whatever envelope records the file has with five of these in the first channel.
@@ -4680,7 +4900,8 @@ mod tests {
             match levels {
                 Some(e) => {
                     let mut d = e.data().unwrap().to_vec();
-                    d[12..24].copy_from_slice(&[128i32, 64, 5].iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>());
+                    d[12..24]
+                        .copy_from_slice(&[128i32, 64, 5].iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>());
                     *e = Event::new(id::CH_LEVELS, Value::var(d));
                 }
                 None => ev.insert(at, Event::new(id::CH_LEVELS, ints(&[6400, 10000, 0, 128, 64, 5]))),
@@ -4703,11 +4924,17 @@ mod tests {
         assert_eq!((c.sound.cutoff, c.sound.resonance, c.sound.filter_type), (128, 64, 5));
         assert_eq!((c.sound.sampler_flags, c.sound.declick, c.sound.stretch), (Some(10), 3, [1536, 25, 10000, 5]));
         let e = c.envelopes[Envelope::VOLUME];
-        assert_eq!((e.enabled, e.flags, e.lfo_delay, e.lfo_attack, e.lfo_amount, e.lfo_speed, e.lfo_shape), (true, 1, 2000, 3000, -64, 20000, 2));
+        assert_eq!(
+            (e.enabled, e.flags, e.lfo_delay, e.lfo_attack, e.lfo_amount, e.lfo_speed, e.lfo_shape),
+            (true, 1, 2000, 3000, -64, 20000, 2)
+        );
         // Files without these events keep the defaults.
         let plain = load(&create(&new_project()).unwrap()).unwrap();
         assert_eq!((plain.bar, plain.play_truncated), (None, false));
-        assert_eq!((plain.channels[0].misc.swing, plain.channels[0].misc.root, plain.channels[0].sound), (1.0, 60, ChannelSound::default()));
+        assert_eq!(
+            (plain.channels[0].misc.swing, plain.channels[0].misc.root, plain.channels[0].sound),
+            (1.0, 60, ChannelSound::default())
+        );
         assert_eq!((plain.channels[0].misc.fine, plain.channels[0].misc.main_pitch), (0, true));
         let m = plain.channels[0].misc;
         assert_eq!((m.add_key, m.key_range), (false, [0, 256]));
@@ -4773,7 +5000,10 @@ mod tests {
             (263, 64, 256, 1024, 3072, 128, 64, 512, 1000)
         );
         assert_eq!((f.ring_mix, f.ring_freq, f.reverb, f.reverb_type), (200, 100, 200, 0));
-        assert_eq!((f.ping_pong, f.remove_dc, f.normalize, f.polarity, f.loop_follows_reverse), (true, true, true, true, true));
+        assert_eq!(
+            (f.ping_pong, f.remove_dc, f.normalize, f.polarity, f.loop_follows_reverse),
+            (true, true, true, true, true)
+        );
         assert_eq!((f.crossfade, f.trim, f.start(), f.length()), (512, 300, 0.25, 0.5));
         // Written back unchanged: the reader takes nothing the writer would rewrite.
         let mut again = FlpFile::parse(&bytes).unwrap();
@@ -4788,7 +5018,10 @@ mod tests {
         }
         let f = load(&short).unwrap().channels[0].sound.fx;
         let d = SampleFx::default();
-        assert_eq!((f.crossfade, f.trim, f.start_bits, f.length_bits, f.remove_dc), (d.crossfade, d.trim, d.start_bits, d.length_bits, false));
+        assert_eq!(
+            (f.crossfade, f.trim, f.start_bits, f.length_bits, f.remove_dc),
+            (d.crossfade, d.trim, d.start_bits, d.length_bits, false)
+        );
         assert_eq!(f.boost, 64);
     }
 
@@ -4836,7 +5069,15 @@ mod tests {
                 model::Tracking { mid: 80, pan: 0.5, mod_x: -0.25, mod_y: 1.0 },
                 model::Tracking { mid: 72, pan: -1.0, mod_x: 0.0, mod_y: 0.5 },
             ],
-            arp: model::Arpeggio { direction: 4, time: 600.0 / 997.0, gate: 0.625, range: 0, repeat: 3, slide: true, chord: 7 },
+            arp: model::Arpeggio {
+                direction: 4,
+                time: 600.0 / 997.0,
+                gate: 0.625,
+                range: 0,
+                repeat: 3,
+                slide: true,
+                chord: 7,
+            },
             echo: model::Echo {
                 feed: 0.375,
                 time: 0.125,
@@ -4900,11 +5141,13 @@ mod tests {
         let mut again = load(&file).unwrap();
         for ch in again.channels.iter_mut().skip(1) {
             let m = &mut ch.misc;
-            (m.levels, m.max_poly, m.slide, m.mono, m.porta) = ([0.25, -0.5, -0.25, 0.5], 0, 300.0 / 1024.0, false, true);
+            (m.levels, m.max_poly, m.slide, m.mono, m.porta) =
+                ([0.25, -0.5, -0.25, 0.5], 0, 300.0 / 1024.0, false, true);
             (m.gate, m.shift, m.swing, m.cut, m.cut_by) = (1.0, 0.0, 1.0, 1, 0);
             (m.root, m.fine, m.main_pitch, m.add_key) = (72, 40, true, false);
             m.layer = model::LayerSettings { flags: model::LayerSettings::RANDOM, crossfade: 0 };
-            m.tracking = [model::Tracking { mid: 100, ..m.tracking[0] }, model::Tracking { pan: 0.25, ..m.tracking[1] }];
+            m.tracking =
+                [model::Tracking { mid: 100, ..m.tracking[0] }, model::Tracking { pan: 0.25, ..m.tracking[1] }];
             m.arp = model::Arpeggio { direction: 3, chord: -1, repeat: 1, ..m.arp };
             m.echo = model::Echo { feed: 0.5, mod_y: 0.0, fat: false, ..m.echo };
         }
@@ -4914,7 +5157,8 @@ mod tests {
         for (ch, want) in back.channels.iter().zip(&again.channels).skip(1) {
             assert_eq!(ch.misc, want.misc, "{:?}", ch.kind);
         }
-        let d = events_of(&file).unwrap().iter().filter(|e| e.id == id::CH_POLY).last().unwrap().data().unwrap().to_vec();
+        let d =
+            events_of(&file).unwrap().iter().filter(|e| e.id == id::CH_POLY).last().unwrap().data().unwrap().to_vec();
         assert_eq!(d[8], 0x10 | 2);
     }
 
@@ -4957,8 +5201,14 @@ mod tests {
         assert_eq!(m.tracking[1], model::Tracking { mid: 72, pan: -1.0, mod_x: 0.0, mod_y: 0.5 });
         // A channel without these events reads the spec's defaults.
         let d = load(&create(&new_project()).unwrap()).unwrap().channels[0].misc;
-        assert_eq!((d.arp.direction, d.arp.range, d.arp.chord, d.arp.gate, d.arp.repeat, d.arp.slide), (0, 1, -1, 1.0, 1, false));
-        assert_eq!((d.echo.feed, d.echo.pan, d.echo.echoes, d.echo.time * 384.0, d.echo.mod_x, d.echo.mod_y), (0.0, 0.0, 4, 144.0, 0.0, 0.0));
+        assert_eq!(
+            (d.arp.direction, d.arp.range, d.arp.chord, d.arp.gate, d.arp.repeat, d.arp.slide),
+            (0, 1, -1, 1.0, 1, false)
+        );
+        assert_eq!(
+            (d.echo.feed, d.echo.pan, d.echo.echoes, d.echo.time * 384.0, d.echo.mod_x, d.echo.mod_y),
+            (0.0, 0.0, 4, 144.0, 0.0, 0.0)
+        );
         assert_eq!((d.tracking[0].mid, d.tracking[1].mid), (100, 60));
         assert_eq!(gate_stored(d.arp.time), 1024);
 
@@ -4993,7 +5243,13 @@ mod tests {
         let mut p = load(&file).unwrap();
         p.channels[1].misc.tracking[1].pan = 0.5;
         apply(&p, &mut file).unwrap();
-        let t: Vec<Vec<u8>> = events_of(&file).unwrap().iter().filter(|e| e.id == id::CH_TRACKING).filter_map(Event::data).map(<[u8]>::to_vec).collect();
+        let t: Vec<Vec<u8>> = events_of(&file)
+            .unwrap()
+            .iter()
+            .filter(|e| e.id == id::CH_TRACKING)
+            .filter_map(Event::data)
+            .map(<[u8]>::to_vec)
+            .collect();
         assert_eq!(t, [ints(&[100, 0, 0, 0]), ints(&[60, 128, 0, 0])]);
         let back = load(&file).unwrap();
         assert_eq!((back.channels[0].misc, back.channels[1].misc), (ChannelMisc::default(), p.channels[1].misc));
@@ -5045,7 +5301,9 @@ mod tests {
         let mut file = FlpFile::parse(&create(&p).unwrap().to_bytes().unwrap()).unwrap();
         let back = load(&file).unwrap();
         assert_eq!((back.mixer.clone(), back.main_volume, back.main_pitch), (p.mixer.clone(), Some(6400), Some(-300)));
-        let flags = |f: &FlpFile, t: usize| events_of(f).unwrap().iter().filter(|e| e.id == id::MX_FLAGS).nth(t).unwrap().data().unwrap()[4];
+        let flags = |f: &FlpFile, t: usize| {
+            events_of(f).unwrap().iter().filter(|e| e.id == id::MX_FLAGS).nth(t).unwrap().data().unwrap()[4]
+        };
         assert_eq!([flags(&file, 1), flags(&file, 2), flags(&file, 3), flags(&file, 4)], [0x4D, 0x4E, 0x48, 0x4C]);
         let mut edited = back.clone();
         edited.mixer[1].polarity = false;
@@ -5106,18 +5364,15 @@ mod tests {
         p.mixer[4].threaded = false;
         let mut file = FlpFile::parse(&create(&p).unwrap().to_bytes().unwrap()).unwrap();
         let rec = |f: &FlpFile, t: usize| {
-            let d = events_of(f).unwrap().iter().filter(|e| e.id == id::MX_FLAGS).nth(t).unwrap().data().unwrap().to_vec();
+            let d =
+                events_of(f).unwrap().iter().filter(|e| e.id == id::MX_FLAGS).nth(t).unwrap().data().unwrap().to_vec();
             (d[4], d[5])
         };
         // As FL saves them (OpenStudio-RE out/exp/mxm): inserts 0x4C, a separator 0x04 in the next byte.
-        assert_eq!([rec(&file, 0), rec(&file, 1), rec(&file, 2), rec(&file, 3), rec(&file, 4), rec(&file, 9)], [
-            (0x0C, 0),
-            (0x4C, 0x04),
-            (0x0C, 0),
-            (0x8C, 0),
-            (0x5C, 0),
-            (0x0C, 0)
-        ]);
+        assert_eq!(
+            [rec(&file, 0), rec(&file, 1), rec(&file, 2), rec(&file, 3), rec(&file, 4), rec(&file, 9)],
+            [(0x0C, 0), (0x4C, 0x04), (0x0C, 0), (0x8C, 0), (0x5C, 0), (0x0C, 0)]
+        );
         let back = load(&file).unwrap();
         assert_eq!(back.mixer, p.mixer);
         assert_eq!((back.mixer[0].dock, back.mixer[9].dock), (DOCK_LEFT, DOCK_MIDDLE));
@@ -5130,13 +5385,10 @@ mod tests {
         apply(&edited, &mut file).unwrap();
         let again = load(&FlpFile::parse(&file.to_bytes().unwrap()).unwrap()).unwrap();
         assert_eq!(again.mixer, edited.mixer);
-        assert_eq!([rec(&file, 1), rec(&file, 3), rec(&file, 4), rec(&file, 5), rec(&file, 6)], [
-            (0x4C, 0),
-            (0x4C, 0),
-            (0x4C, 0),
-            (0x4C, 0x04),
-            (0x5C, 0)
-        ]);
+        assert_eq!(
+            [rec(&file, 1), rec(&file, 3), rec(&file, 4), rec(&file, 5), rec(&file, 6)],
+            [(0x4C, 0), (0x4C, 0), (0x4C, 0), (0x4C, 0x04), (0x5C, 0)]
+        );
     }
 
     /// The mute lock is flag 0x0800 of event 236, byte 5 bit 0x08, beside the separator (spec: flp/layouts.md "A mixer
@@ -5153,7 +5405,9 @@ mod tests {
         p.mixer[3].separator = true;
         p.mixer[3].enabled = false;
         let mut file = FlpFile::parse(&create(&p).unwrap().to_bytes().unwrap()).unwrap();
-        let rec = |f: &FlpFile, t: usize| events_of(f).unwrap().iter().filter(|e| e.id == id::MX_FLAGS).nth(t).unwrap().data().unwrap()[5];
+        let rec = |f: &FlpFile, t: usize| {
+            events_of(f).unwrap().iter().filter(|e| e.id == id::MX_FLAGS).nth(t).unwrap().data().unwrap()[5]
+        };
         assert_eq!([rec(&file, 1), rec(&file, 2), rec(&file, 3)], [0, 0x08, 0x0C]);
         let back = load(&file).unwrap();
         assert_eq!(back.mixer, p.mixer);
@@ -5177,7 +5431,9 @@ mod tests {
         p.mixer[1].delay_output = false;
         p.mixer[2].adjust_recorded = false;
         let mut file = FlpFile::parse(&create(&p).unwrap().to_bytes().unwrap()).unwrap();
-        let rec = |f: &FlpFile, t: usize| events_of(f).unwrap().iter().filter(|e| e.id == id::MX_FLAGS).nth(t).unwrap().data().unwrap()[5];
+        let rec = |f: &FlpFile, t: usize| {
+            events_of(f).unwrap().iter().filter(|e| e.id == id::MX_FLAGS).nth(t).unwrap().data().unwrap()[5]
+        };
         assert_eq!([rec(&file, 1), rec(&file, 2), rec(&file, 3)], [0x40, 0x80, 0]);
         let back = load(&file).unwrap();
         assert_eq!(back.mixer, p.mixer);
@@ -5227,7 +5483,8 @@ mod tests {
         let mut p = new_project();
         p.arrangements.push(default_arrangement());
         let file = reparse(&create(&p).unwrap());
-        let rec = events_of(&file).unwrap().iter().find(|e| e.id == id::PL_TRACK).and_then(|e| e.data()).unwrap().to_vec();
+        let rec =
+            events_of(&file).unwrap().iter().find(|e| e.id == id::PL_TRACK).and_then(|e| e.data()).unwrap().to_vec();
         assert_eq!(rec[49..61], [0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]);
         let mut q = load(&file).unwrap();
         assert!(q.arrangements[0].tracks.iter().all(|t| t.link.is_none()));
@@ -5238,15 +5495,36 @@ mod tests {
         q.arrangements[0].tracks[2].link = TrackLink { kind: 3, mixer: Some(24), channel: Some(198) };
         apply(&q, &mut file).unwrap();
         let file = reparse(&file);
-        let recs: Vec<Vec<u8>> = events_of(&file).unwrap().iter().filter(|e| e.id == id::PL_TRACK).take(3).map(|e| e.data().unwrap().to_vec()).collect();
+        let recs: Vec<Vec<u8>> = events_of(&file)
+            .unwrap()
+            .iter()
+            .filter(|e| e.id == id::PL_TRACK)
+            .take(3)
+            .map(|e| e.data().unwrap().to_vec())
+            .collect();
         assert_eq!(recs[0][49..61], [1, 0, 0, 0, 3, 0, 0, 0, 0xff, 0xff, 0xff, 0xff]);
         assert_eq!(recs[1][49..61], [3, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 1, 0, 0, 0]);
-        assert_eq!(recs[1][..49], rec[..49].iter().enumerate().map(|(k, &b)| if k == 0 { 2 } else { b }).collect::<Vec<u8>>()[..]);
+        assert_eq!(
+            recs[1][..49],
+            rec[..49].iter().enumerate().map(|(k, &b)| if k == 0 { 2 } else { b }).collect::<Vec<u8>>()[..]
+        );
         let back = load(&file).unwrap();
         let links: Vec<TrackLink> = back.arrangements[0].tracks.iter().take(4).map(|t| t.link).collect();
-        assert_eq!(links, [TrackLink::audio(3), TrackLink::instrument(1), TrackLink { kind: 3, mixer: Some(24), channel: Some(198) }, TrackLink::NONE]);
+        assert_eq!(
+            links,
+            [
+                TrackLink::audio(3),
+                TrackLink::instrument(1),
+                TrackLink { kind: 3, mixer: Some(24), channel: Some(198) },
+                TrackLink::NONE
+            ]
+        );
         let made = reparse(&create(&back).unwrap());
-        assert_eq!(load(&made).unwrap().arrangements[0].tracks[0].link, TrackLink::audio(3), "a new file writes them too");
+        assert_eq!(
+            load(&made).unwrap().arrangements[0].tracks[0].link,
+            TrackLink::audio(3),
+            "a new file writes them too"
+        );
     }
 
     /// Performance mode (event 31, after 100 and 40) and each track's Performance settings (track record u32s at 22..46;
@@ -5269,7 +5547,8 @@ mod tests {
 
         let mut file = file;
         q.performance = Some(true);
-        let perf = PerfSettings { motion: 6, press: 3, trigger_sync: 0, queue: true, tolerant: false, position_sync: 6 };
+        let perf =
+            PerfSettings { motion: 6, press: 3, trigger_sync: 0, queue: true, tolerant: false, position_sync: 6 };
         q.arrangements[0].tracks[2].perf = perf;
         apply(&q, &mut file).unwrap();
         let file = reparse(&file);
@@ -5279,7 +5558,10 @@ mod tests {
         let rec = ev.iter().filter(|e| e.id == id::PL_TRACK).nth(2).and_then(|e| e.data()).unwrap();
         assert_eq!(rec[22..46], [6, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0]);
         let back = load(&file).unwrap();
-        assert_eq!((back.performance, back.arrangements[0].tracks[2].perf, back.arrangements[0].tracks[1].perf), (Some(true), perf, PerfSettings::default()));
+        assert_eq!(
+            (back.performance, back.arrangements[0].tracks[2].perf, back.arrangements[0].tracks[1].perf),
+            (Some(true), perf, PerfSettings::default())
+        );
 
         // A file without event 31 gets it behind 40 when performance mode is switched on.
         p.performance = None;
@@ -5321,7 +5603,10 @@ mod tests {
         assert_eq!(recs(&file), [0x50, 0x40, 0x20]);
         let back = load(&file).unwrap();
         assert_eq!(back.channels[2].misc.cpu, PluginCpu::default());
-        assert_eq!(back.mixer[2].slot_cpu[3..5], [PluginCpu::default(), PluginCpu { threaded: false, smart_disable: true }]);
+        assert_eq!(
+            back.mixer[2].slot_cpu[3..5],
+            [PluginCpu::default(), PluginCpu { threaded: false, smart_disable: true }]
+        );
         let bytes = file.to_bytes().unwrap();
         apply(&back, &mut file).unwrap();
         assert_eq!(file.to_bytes().unwrap(), bytes, "untouched");
@@ -5439,13 +5724,33 @@ mod tests {
     /// (`panning_law_round_trips`, `automatic_crossfades_round_trip`).
     #[test]
     fn time_settings_and_truncated_notes_round_trip() {
-        const ORDER: [u8; 12] =
-            [id::TEMPO, id::CURRENT_PATTERN, 9, id::SWING, id::MAIN_PITCH, id::TIME_NUM, id::TIME_DEN, id::TIME_MODE, 23, 44, id::PLAY_TRUNCATED, 10];
+        const ORDER: [u8; 12] = [
+            id::TEMPO,
+            id::CURRENT_PATTERN,
+            9,
+            id::SWING,
+            id::MAIN_PITCH,
+            id::TIME_NUM,
+            id::TIME_DEN,
+            id::TIME_MODE,
+            23,
+            44,
+            id::PLAY_TRUNCATED,
+            10,
+        ];
         let prelude_ids = |f: &FlpFile, keep: &[u8]| -> Vec<u8> {
-            events_of(f).unwrap().iter().take_while(|e| e.id != id::CH_START).map(|e| e.id).filter(|i| keep.contains(i)).collect()
+            events_of(f)
+                .unwrap()
+                .iter()
+                .take_while(|e| e.id != id::CH_START)
+                .map(|e| e.id)
+                .filter(|i| keep.contains(i))
+                .collect()
         };
         let reparse = |f: &FlpFile| FlpFile::parse(&f.to_bytes().unwrap()).unwrap();
-        let value_of = |f: &FlpFile, eid: u8| events_of(f).unwrap().iter().take_while(|e| e.id != id::CH_START).find(|e| e.id == eid).map(int);
+        let value_of = |f: &FlpFile, eid: u8| {
+            events_of(f).unwrap().iter().take_while(|e| e.id != id::CH_START).find(|e| e.id == eid).map(int)
+        };
         // What Haze writes, in FL's order: the settings the model has, then the title.
         let lemon = [
             id::TEMPO,
@@ -5460,13 +5765,17 @@ mod tests {
         ];
         // A new project in 3/8: 17 = 3, 18 = 16 / 8 = 2.
         let mut p = new_project();
-        (p.bar, p.bar_as_signature, p.play_truncated, p.swing, p.main_pitch) = (Some((3, 2)), Some(true), true, Some(64), Some(100));
+        (p.bar, p.bar_as_signature, p.play_truncated, p.swing, p.main_pitch) =
+            (Some((3, 2)), Some(true), true, Some(64), Some(100));
         let file = reparse(&create(&p).unwrap());
         let back = load(&file).unwrap();
         assert_eq!((back.bar, back.bar_as_signature, back.play_truncated), (Some((3, 2)), Some(true), true));
         assert_eq!((back.signature(), back.bar_ticks()), (Some((3, 8)), 144));
         assert_eq!(prelude_ids(&file, &lemon), lemon);
-        assert_eq!((value_of(&file, id::TIME_NUM), value_of(&file, id::TIME_DEN), value_of(&file, id::PLAY_TRUNCATED)), (Some(3), Some(2), Some(1)));
+        assert_eq!(
+            (value_of(&file, id::TIME_NUM), value_of(&file, id::TIME_DEN), value_of(&file, id::PLAY_TRUNCATED)),
+            (Some(3), Some(2), Some(1))
+        );
         // Off, event 30 is not written at all; a time division of 3 steps per beat keeps its values.
         let mut off = back.clone();
         (off.bar, off.bar_as_signature, off.play_truncated) = (Some((5, 3)), Some(false), false);
@@ -5528,9 +5837,15 @@ mod tests {
         apply(&on, &mut file).unwrap();
         let file = reparse(&file);
         assert_eq!(prelude_ids(&file, &ORDER), ORDER);
-        assert_eq!((value_of(&file, id::PLAY_TRUNCATED), value_of(&file, id::TIME_MODE), value_of(&file, id::TIME_DEN)), (Some(1), Some(0), Some(3)));
+        assert_eq!(
+            (value_of(&file, id::PLAY_TRUNCATED), value_of(&file, id::TIME_MODE), value_of(&file, id::TIME_DEN)),
+            (Some(1), Some(0), Some(3))
+        );
         let back = load(&file).unwrap();
-        assert_eq!((back.bar, back.bar_as_signature, back.play_truncated, back.bar_ticks()), (Some((3, 3)), Some(false), true, 216));
+        assert_eq!(
+            (back.bar, back.bar_as_signature, back.play_truncated, back.bar_ticks()),
+            (Some((3, 3)), Some(false), true, 216)
+        );
 
         // Missing from such a file, they are added where FL writes them: 9 behind 67 (or 156), 11 behind 9 (or 67), 80 behind 11, 17 and 18
         // behind 80, 35 behind 18 (before 23, 44), 30 behind 44 (before 10), or behind 35 when the file has no 23, 44.
@@ -5544,13 +5859,23 @@ mod tests {
             &[id::SWING, id::MAIN_PITCH],
             &[id::SWING, id::MAIN_PITCH, id::TIME_NUM, id::TIME_DEN, id::PLAY_TRUNCATED],
             &[9, id::SWING],
-            &[id::CURRENT_PATTERN, 9, id::SWING, id::MAIN_PITCH, id::TIME_NUM, id::TIME_DEN, id::TIME_MODE, id::PLAY_TRUNCATED],
+            &[
+                id::CURRENT_PATTERN,
+                9,
+                id::SWING,
+                id::MAIN_PITCH,
+                id::TIME_NUM,
+                id::TIME_DEN,
+                id::TIME_MODE,
+                id::PLAY_TRUNCATED,
+            ],
         ];
         for missing in cases {
             let mut file = fl_file(missing);
             let mut q = load(&file).unwrap();
             assert_eq!(q.song_mode, (!missing.contains(&9)).then_some(true));
-            (q.bar, q.bar_as_signature, q.play_truncated, q.swing, q.main_pitch) = (Some((6, 2)), Some(true), true, Some(64), Some(1));
+            (q.bar, q.bar_as_signature, q.play_truncated, q.swing, q.main_pitch) =
+                (Some((6, 2)), Some(true), true, Some(64), Some(1));
             // Pattern mode: 9 patched to 0, or added behind 156 and 67.
             q.song_mode = Some(false);
             apply(&q, &mut file).unwrap();
@@ -5578,22 +5903,32 @@ mod tests {
         (q.swing, q.main_pitch) = (Some(32), Some(50));
         apply(&q, &mut file).unwrap();
         let file = reparse(&file);
-        assert_eq!(prelude_ids(&file, &ORDER), [id::TEMPO, id::SWING, id::MAIN_PITCH, id::TIME_NUM, id::TIME_DEN, id::CURRENT_PATTERN]);
+        assert_eq!(
+            prelude_ids(&file, &ORDER),
+            [id::TEMPO, id::SWING, id::MAIN_PITCH, id::TIME_NUM, id::TIME_DEN, id::CURRENT_PATTERN]
+        );
         assert_eq!((load(&file).unwrap().swing, load(&file).unwrap().main_pitch), (Some(32), Some(50)));
 
         // Haze files without them: settings added in one save keep FL's order (11, 80, 17, 18, 35, 30) behind
         // the current pattern, before the title, also when the title is added in the same save.
         let mut p = new_project();
         (p.swing, p.main_pitch) = (Some(64), Some(100));
-        for start in [new_project(), p, Project { current_pattern: None, info: ProjectInfo::default(), ..new_project() }] {
+        for start in
+            [new_project(), p, Project { current_pattern: None, info: ProjectInfo::default(), ..new_project() }]
+        {
             let mut file = create(&start).unwrap();
             let mut q = load(&file).unwrap();
             assert_eq!((q.bar, q.bar_as_signature, q.play_truncated), (None, None, false));
-            (q.bar, q.bar_as_signature, q.play_truncated, q.swing, q.main_pitch) = (Some((5, 4)), Some(false), true, Some(32), Some(-100));
+            (q.bar, q.bar_as_signature, q.play_truncated, q.swing, q.main_pitch) =
+                (Some((5, 4)), Some(false), true, Some(32), Some(-100));
             q.info.title = Some("Song".into());
             apply(&q, &mut file).unwrap();
             let file = reparse(&file);
-            let want: Vec<u8> = lemon.iter().copied().filter(|&e| e != id::CURRENT_PATTERN || start.current_pattern.is_some()).collect();
+            let want: Vec<u8> = lemon
+                .iter()
+                .copied()
+                .filter(|&e| e != id::CURRENT_PATTERN || start.current_pattern.is_some())
+                .collect();
             assert_eq!(prelude_ids(&file, &lemon), want);
             let back = load(&file).unwrap();
             assert_eq!(
@@ -5624,11 +5959,28 @@ mod tests {
     /// 10). Circular is written as 0, as FL's default template holds it; a model without one leaves the file as it is.
     #[test]
     fn panning_law_round_trips() {
-        const ORDER: [u8; 11] =
-            [id::TEMPO, id::CURRENT_PATTERN, id::SWING, id::MAIN_PITCH, id::TIME_NUM, id::TIME_DEN, id::TIME_MODE, id::PANNING_LAW, id::AUTO_CROSSFADES, id::PLAY_TRUNCATED, id::TITLE];
+        const ORDER: [u8; 11] = [
+            id::TEMPO,
+            id::CURRENT_PATTERN,
+            id::SWING,
+            id::MAIN_PITCH,
+            id::TIME_NUM,
+            id::TIME_DEN,
+            id::TIME_MODE,
+            id::PANNING_LAW,
+            id::AUTO_CROSSFADES,
+            id::PLAY_TRUNCATED,
+            id::TITLE,
+        ];
         let reparse = |f: &FlpFile| FlpFile::parse(&f.to_bytes().unwrap()).unwrap();
         let prelude = |f: &FlpFile| -> Vec<(u8, u32)> {
-            events_of(f).unwrap().iter().take_while(|e| e.id != id::CH_START).filter(|e| ORDER.contains(&e.id)).map(|e| (e.id, int(e))).collect()
+            events_of(f)
+                .unwrap()
+                .iter()
+                .take_while(|e| e.id != id::CH_START)
+                .filter(|e| ORDER.contains(&e.id))
+                .map(|e| (e.id, int(e)))
+                .collect()
         };
         let ids = |f: &FlpFile| -> Vec<u8> { prelude(f).into_iter().map(|e| e.0).collect() };
         let law_of = |f: &FlpFile| prelude(f).into_iter().find(|e| e.0 == id::PANNING_LAW).map(|e| e.1);
@@ -5640,7 +5992,10 @@ mod tests {
         assert_eq!(law_of(&file), Some(2));
         let full = ids(&file);
         let at = |eid: u8| full.iter().position(|&e| e == eid).unwrap();
-        assert!(at(id::TIME_MODE) + 1 == at(id::PANNING_LAW) && at(id::PANNING_LAW) + 1 == at(id::AUTO_CROSSFADES), "{full:?}");
+        assert!(
+            at(id::TIME_MODE) + 1 == at(id::PANNING_LAW) && at(id::PANNING_LAW) + 1 == at(id::AUTO_CROSSFADES),
+            "{full:?}"
+        );
         assert_eq!(load(&file).unwrap().panning_law, Some(2));
         // Patched in place: back to Circular is 0, nothing else moves.
         let mut q = load(&file).unwrap();
@@ -5670,7 +6025,10 @@ mod tests {
             let want: Vec<u8> = full
                 .iter()
                 .copied()
-                .filter(|&e| (e != id::TIME_MODE || mode.is_some()) && (![id::TIME_NUM, id::TIME_DEN].contains(&e) || bar.is_some()))
+                .filter(|&e| {
+                    (e != id::TIME_MODE || mode.is_some())
+                        && (![id::TIME_NUM, id::TIME_DEN].contains(&e) || bar.is_some())
+                })
                 .collect();
             assert_eq!(ids(&file), want, "{mode:?} {bar:?}");
             assert_eq!(load(&file).unwrap().panning_law, Some(2));
@@ -5691,15 +6049,33 @@ mod tests {
     /// model without one leaves the file as it is.
     #[test]
     fn automatic_crossfades_round_trip() {
-        const ORDER: [u8; 6] = [id::TIME_NUM, id::TIME_DEN, id::TIME_MODE, id::PANNING_LAW, id::AUTO_CROSSFADES, id::PLAY_TRUNCATED];
+        const ORDER: [u8; 6] =
+            [id::TIME_NUM, id::TIME_DEN, id::TIME_MODE, id::PANNING_LAW, id::AUTO_CROSSFADES, id::PLAY_TRUNCATED];
         let reparse = |f: &FlpFile| FlpFile::parse(&f.to_bytes().unwrap()).unwrap();
         let prelude = |f: &FlpFile| -> Vec<(u8, u32)> {
-            events_of(f).unwrap().iter().take_while(|e| e.id != id::CH_START).filter(|e| ORDER.contains(&e.id)).map(|e| (e.id, int(e))).collect()
+            events_of(f)
+                .unwrap()
+                .iter()
+                .take_while(|e| e.id != id::CH_START)
+                .filter(|e| ORDER.contains(&e.id))
+                .map(|e| (e.id, int(e)))
+                .collect()
         };
         let mut p = new_project();
-        (p.bar, p.bar_as_signature, p.panning_law, p.auto_crossfades, p.play_truncated) = (Some((4, 4)), Some(true), Some(0), Some(true), true);
+        (p.bar, p.bar_as_signature, p.panning_law, p.auto_crossfades, p.play_truncated) =
+            (Some((4, 4)), Some(true), Some(0), Some(true), true);
         let file = reparse(&create(&p).unwrap());
-        assert_eq!(prelude(&file), [(id::TIME_NUM, 4), (id::TIME_DEN, 4), (id::TIME_MODE, 1), (id::PANNING_LAW, 0), (id::AUTO_CROSSFADES, 1), (id::PLAY_TRUNCATED, 1)]);
+        assert_eq!(
+            prelude(&file),
+            [
+                (id::TIME_NUM, 4),
+                (id::TIME_DEN, 4),
+                (id::TIME_MODE, 1),
+                (id::PANNING_LAW, 0),
+                (id::AUTO_CROSSFADES, 1),
+                (id::PLAY_TRUNCATED, 1)
+            ]
+        );
         // Off: 0 in place, nothing else moves; unchanged, byte for byte.
         let mut q = load(&file).unwrap();
         assert_eq!(q.auto_crossfades, Some(true));
@@ -5708,7 +6084,10 @@ mod tests {
         apply(&q, &mut off).unwrap();
         let off = reparse(&off);
         let (a, b) = (events_of(&file).unwrap(), events_of(&off).unwrap());
-        assert!(a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| if x.id == id::AUTO_CROSSFADES { int(y) == 0 } else { x == y }));
+        assert!(
+            a.len() == b.len()
+                && a.iter().zip(b.iter()).all(|(x, y)| if x.id == id::AUTO_CROSSFADES { int(y) == 0 } else { x == y })
+        );
         assert_eq!(load(&off).unwrap().auto_crossfades, Some(false));
         let mut same = off.clone();
         apply(&load(&off).unwrap(), &mut same).unwrap();
@@ -5724,7 +6103,11 @@ mod tests {
             apply(&q, &mut file).unwrap();
             let file = reparse(&file);
             let ids: Vec<u8> = prelude(&file).into_iter().map(|e| e.0).collect();
-            let want: Vec<u8> = ORDER.iter().copied().filter(|&e| (e != id::PANNING_LAW || law.is_some()) && (e != id::TIME_MODE || mode.is_some())).collect();
+            let want: Vec<u8> = ORDER
+                .iter()
+                .copied()
+                .filter(|&e| (e != id::PANNING_LAW || law.is_some()) && (e != id::TIME_MODE || mode.is_some()))
+                .collect();
             assert_eq!(ids, want, "{law:?} {mode:?}");
             assert_eq!(load(&file).unwrap().auto_crossfades, Some(true));
         }
@@ -5744,7 +6127,8 @@ mod tests {
     #[test]
     fn timebase_change_rescales_and_saves() {
         let mut p = new_project();
-        p.patterns[0].notes = vec![Note { length: 50, ..Note::step(0, 48) }, Note { length: 1, ..Note::step(1, 7) }, Note::step(1, 0)];
+        p.patterns[0].notes =
+            vec![Note { length: 50, ..Note::step(0, 48) }, Note { length: 1, ..Note::step(1, 7) }, Note::step(1, 0)];
         p.patterns[0].length = Some(384);
         p.patterns[0].markers = vec![TimeMarker::new(192, "Mid")];
         let mut arr = default_arrangement();
@@ -5797,7 +6181,10 @@ mod tests {
         // And back: whole ratios are exact.
         let mut r = doubled.clone();
         r.set_ppq(96);
-        assert_eq!((r.patterns.clone(), r.arrangements[0].markers.clone()), (opened.patterns.clone(), opened.arrangements[0].markers.clone()));
+        assert_eq!(
+            (r.patterns.clone(), r.arrangements[0].markers.clone()),
+            (opened.patterns.clone(), opened.arrangements[0].markers.clone())
+        );
     }
 
     /// A 5-byte track record (FL 10 / 11) holds no flags: the track reads as on, unswapped, slots enabled; an edit turns
@@ -5935,7 +6322,15 @@ mod tests {
             ev[start..start + 9].iter().map(|e| e.id).collect()
         };
         assert_eq!(ids, [64, 21, 201, 212, 203, 155, 128, 41, 213]);
-        let rec = events_of(&file).unwrap().iter().filter(|e| e.id == id::PLUGIN_REC).last().unwrap().data().unwrap().to_vec();
+        let rec = events_of(&file)
+            .unwrap()
+            .iter()
+            .filter(|e| e.id == id::PLUGIN_REC)
+            .last()
+            .unwrap()
+            .data()
+            .unwrap()
+            .to_vec();
         assert_eq!((rec.len(), rec[8], rec[16]), (52, 2, 0x50));
         let back = load(&file).unwrap();
         assert_eq!(back.channels[2].plugin, ch.plugin);
@@ -5964,8 +6359,10 @@ mod tests {
         m.pan = Some(-0.25);
         m.routes = vec![0, 5];
         m.send_levels = vec![(5, 0.5)];
-        m.slots[0] = Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Parametric EQ 2".into(), state: vec![1, 2, 3] });
-        m.slots[3] = Some(SlotPlugin { id: model::Id::NONE, name: crate::wrapper::WRAPPER.into(), state: vec![10, 0, 0, 0] });
+        m.slots[0] =
+            Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Parametric EQ 2".into(), state: vec![1, 2, 3] });
+        m.slots[3] =
+            Some(SlotPlugin { id: model::Id::NONE, name: crate::wrapper::WRAPPER.into(), state: vec![10, 0, 0, 0] });
         m.slot_on[3] = false;
         m.slot_mix[3] = 0.5;
         p.mixer[0].enabled = false;
@@ -5981,7 +6378,8 @@ mod tests {
         assert_eq!((rec[0], rec[4], rec[17]), (2, 3, 0x01));
         let mut edited = back.clone();
         edited.mixer[2].slots.swap(0, 9);
-        edited.mixer[4].slots[1] = Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Limiter".into(), state: vec![] });
+        edited.mixer[4].slots[1] =
+            Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Limiter".into(), state: vec![] });
         edited.mixer[2].slot_mix[9] = 0.75;
         apply(&edited, &mut file).unwrap();
         assert_eq!(load(&file).unwrap().mixer, edited.mixer);
@@ -6006,7 +6404,9 @@ mod tests {
         let back = load(&file).unwrap();
         assert_eq!(back.mixer, p.mixer);
         assert!(!back.mixer[3].armed);
-        let at = |f: &FlpFile, eid: u8, t: usize| int(events_of(f).unwrap().iter().filter(|e| e.id == eid).nth(t).unwrap()) as i32;
+        let at = |f: &FlpFile, eid: u8, t: usize| {
+            int(events_of(f).unwrap().iter().filter(|e| e.id == eid).nth(t).unwrap()) as i32
+        };
         assert_eq!((at(&file, id::MX_INPUT, 1), at(&file, id::MX_OUTPUT, 1), at(&file, id::MX_OUTPUT, 0)), (2, 0, -1));
         assert_eq!((at(&file, id::MX_MONITOR, 3), at(&file, id::MX_REC_SOURCE, 3)), (3, 0));
         let mut edited = back.clone();
@@ -6027,7 +6427,8 @@ mod tests {
         p.arrangements.push(default_arrangement());
         p.mixer = (0..18).map(MixerTrack::new).collect();
         p.mixer[17].routes.clear();
-        p.mixer[17].slots[9] = Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Limiter".into(), state: vec![7; 4] });
+        p.mixer[17].slots[9] =
+            Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Limiter".into(), state: vec![7; 4] });
         p.mixer[17].slot_mix[9] = 0.25;
         p.mixer[17].volume = Some(0.5);
         let mut file = FlpFile::parse(&create(&p).unwrap().to_bytes().unwrap()).unwrap();
@@ -6046,7 +6447,8 @@ mod tests {
         grown.mixer.extend((17..20).map(MixerTrack::new));
         grown.mixer.push(current);
         grown.mixer[18].name = Some("New".into());
-        grown.mixer[18].slots[0] = Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Parametric EQ 2".into(), state: vec![1, 2] });
+        grown.mixer[18].slots[0] =
+            Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Parametric EQ 2".into(), state: vec![1, 2] });
         grown.mixer[19].routes = vec![0, 18];
         apply(&grown, &mut file).unwrap();
         let back = load(&FlpFile::parse(&file.to_bytes().unwrap()).unwrap()).unwrap();
@@ -6054,7 +6456,8 @@ mod tests {
         let ev = events_of(&file).unwrap();
         assert_eq!(ev.iter().find(|e| e.id == id::MX_COUNT).map(int), Some(21));
         let params = ev.iter().rfind(|e| e.id == id::MX_PARAMS).unwrap().data().unwrap();
-        let tracks: Vec<u16> = mixer_param_records(params).filter(|r| r.3 >= 0x7000).map(|r| (r.3 - 0x7000) / 64).collect();
+        let tracks: Vec<u16> =
+            mixer_param_records(params).filter(|r| r.3 >= 0x7000).map(|r| (r.3 - 0x7000) / 64).collect();
         assert!(tracks.windows(2).all(|w| w[0] <= w[1]), "records stay in track order");
         assert_eq!(tracks.iter().filter(|&&t| t == 19).count(), 32);
         // Fewer tracks (spec: flp/events/mixer.md "Removing tracks"): inserts 18 and 19 go with their records, the
@@ -6084,7 +6487,8 @@ mod tests {
         p.arrangements.push(default_arrangement());
         p.mixer = (0..18).map(MixerTrack::new).collect();
         p.mixer[17].routes.clear();
-        let fx = |name: &str, state: u8| Some(SlotPlugin { id: model::Id::NONE, name: name.into(), state: vec![state; 4] });
+        let fx =
+            |name: &str, state: u8| Some(SlotPlugin { id: model::Id::NONE, name: name.into(), state: vec![state; 4] });
         p.mixer[3].slots[0] = fx("Fruity Limiter", 3);
         p.mixer[4].slots[0] = fx("Fruity Limiter", 4);
         p.mixer[5].slots[2] = fx("Fruity Delay 3", 5);
@@ -6104,7 +6508,13 @@ mod tests {
     /// The slot window records in file order: (track, slot, marker).
     fn slot_records(file: &FlpFile) -> Vec<(u32, u32, u8)> {
         let le = |d: &[u8], at: usize| u32::from_le_bytes(d[at..at + 4].try_into().unwrap());
-        events_of(file).unwrap().iter().filter(|e| e.id == id::PLUGIN_REC).map(|e| e.data().unwrap()).map(|d| (le(d, 0), le(d, 4), d[MARK])).collect()
+        events_of(file)
+            .unwrap()
+            .iter()
+            .filter(|e| e.id == id::PLUGIN_REC)
+            .map(|e| e.data().unwrap())
+            .map(|d| (le(d, 0), le(d, 4), d[MARK]))
+            .collect()
     }
 
     /// The model's tracks given new numbers in their new order.
@@ -6263,7 +6673,6 @@ mod tests {
         assert_eq!((back.mixer[2].name.as_deref(), back.mixer[2].volume), (Some("Bass"), Some(0.5)));
         assert!(unsaved_parts(&p, &file).is_empty());
     }
-
 
     /// Mute (byte 19 bit 0x20), colour group, slide flag and unknown bytes survive a note edit
     /// (spec: flp/events/patterns.md, note flags).
@@ -6441,7 +6850,10 @@ mod tests {
         auto_ch.kind = ChannelKind::Automation;
         p.channels.push(auto_ch);
         let mut a = new_automation(2, model::target::channel(0, 0), 0.78125, 4.0);
-        a.points.insert(1, AutoPoint { id: model::Id::NONE, beat: 2.0, value: 0.25, tension: -0.5, mode: AutoMode::Stairs, flag: 0 });
+        a.points.insert(
+            1,
+            AutoPoint { id: model::Id::NONE, beat: 2.0, value: 0.25, tension: -0.5, mode: AutoMode::Stairs, flag: 0 },
+        );
         p.automations.push(a);
         p.arrangements[0].clips.push(Clip::new(0, 384, 1, ClipSource::Channel(2)));
         let file = create(&p).unwrap();
@@ -6490,9 +6902,13 @@ mod tests {
         assert_eq!(again.arrangements[0].tracks[3..6], edited.arrangements[0].tracks[3..6]);
         let mut want = edited.arrangements[0].clips.clone();
         want.sort_by_key(|c| c.position);
-        let strip = |v: &[Clip]| v.iter().map(|c| (c.position, c.length, c.track, c.source, c.muted, c.window)).collect::<Vec<_>>();
+        let strip = |v: &[Clip]| {
+            v.iter().map(|c| (c.position, c.length, c.track, c.source, c.muted, c.window)).collect::<Vec<_>>()
+        };
         assert_eq!(strip(&again.arrangements[0].clips), strip(&want));
-        let fx = |v: &[Clip]| v.iter().map(|c| (c.position, c.fade_in(), c.fade_out(), c.gain().to_bits())).collect::<Vec<_>>();
+        let fx = |v: &[Clip]| {
+            v.iter().map(|c| (c.position, c.fade_in(), c.fade_out(), c.gain().to_bits())).collect::<Vec<_>>()
+        };
         assert_eq!(fx(&again.arrangements[0].clips), fx(&want), "fades and gain survive");
         assert!(want.iter().any(|c| c.fade_in() == Some((250.0, 1.5))));
         // Removing a track name works too.
@@ -6519,7 +6935,8 @@ mod tests {
         tone.sample_path = Some("C:/samples/tone.wav".into());
         p.channels.push(tone);
         let src = ClipSource::Channel(2);
-        let (mut a, mut b, mut c) = (Clip::new(0, 480, 0, src), Clip::new(240, 480, 0, src), Clip::new(2000, 480, 0, src));
+        let (mut a, mut b, mut c) =
+            (Clip::new(0, 480, 0, src), Clip::new(240, 480, 0, src), Clip::new(2000, 480, 0, src));
         // A crossfade as FL writes one (240 ticks at 130 BPM, PPQ 96; tensions 2.289 / -2.289; no bits), and a fade set
         // by hand.
         a.set_fade_out_length(1153.846);
@@ -6748,7 +7165,10 @@ mod tests {
         cleared.info.comments = Some(String::new());
         let mut file2 = file.clone();
         apply(&cleared, &mut file2).unwrap();
-        assert_eq!((event_data(&file2, id::TITLE), event_data(&file2, id::COMMENTS)), (Some(vec![0, 0]), Some(vec![0, 0])));
+        assert_eq!(
+            (event_data(&file2, id::TITLE), event_data(&file2, id::COMMENTS)),
+            (Some(vec![0, 0]), Some(vec![0, 0]))
+        );
         let back2 = load(&FlpFile::parse(&file2.to_bytes().unwrap()).unwrap()).unwrap();
         assert_eq!((back2.info.title.as_deref(), back2.info.comments.as_deref()), (None, None));
         assert_eq!(back2.info.author.as_deref(), Some("Me"));
@@ -6757,7 +7177,9 @@ mod tests {
         let mut bare = new_project();
         bare.info = ProjectInfo::default();
         let mut file3 = create(&bare).unwrap();
-        events_of_mut(&mut file3).unwrap().retain(|e| ![id::TITLE, id::GENRE, id::AUTHOR, id::COMMENTS, id::WORK_TIME].contains(&e.id));
+        events_of_mut(&mut file3)
+            .unwrap()
+            .retain(|e| ![id::TITLE, id::GENRE, id::AUTHOR, id::COMMENTS, id::WORK_TIME].contains(&e.id));
         let mut m3 = load(&file3).unwrap();
         m3.info.genre = Some(String::new());
         m3.info.url = Some("https://example.org".into());
@@ -6798,7 +7220,8 @@ mod tests {
     /// flp/events/project-info.md "Writer notes").
     #[test]
     fn project_info_keeps_fl_order() {
-        const INFO: [u8; 8] = [id::TITLE, id::GENRE, id::AUTHOR, id::INFO_167, id::INFO_202, id::COMMENTS, id::URL, id::WORK_TIME];
+        const INFO: [u8; 8] =
+            [id::TITLE, id::GENRE, id::AUTHOR, id::INFO_167, id::INFO_202, id::COMMENTS, id::URL, id::WORK_TIME];
         // A file holding `ids` of the project information, as FL writes them, behind the project events.
         let fl_file = |ids: &[u8]| {
             let mut p = new_project();
@@ -6816,7 +7239,9 @@ mod tests {
             ev.splice(at..at, info);
             FlpFile::parse(&file.to_bytes().unwrap()).unwrap()
         };
-        let info_ids = |file: &FlpFile| -> Vec<u8> { events_of(file).unwrap().iter().map(|e| e.id).filter(|i| INFO.contains(i)).collect() };
+        let info_ids = |file: &FlpFile| -> Vec<u8> {
+            events_of(file).unwrap().iter().map(|e| e.id).filter(|i| INFO.contains(i)).collect()
+        };
         let saved = |m: &Project, file: &FlpFile| {
             let mut out = file.clone();
             apply(m, &mut out).unwrap();
@@ -6835,7 +7260,10 @@ mod tests {
         m2.info.url = Some("https://example.org".into());
         m2.info.title = Some("Song".into());
         let f2 = saved(&m2, &file);
-        assert_eq!(info_ids(&f2), [id::TITLE, id::GENRE, id::AUTHOR, id::INFO_167, id::INFO_202, id::COMMENTS, id::URL, id::WORK_TIME]);
+        assert_eq!(
+            info_ids(&f2),
+            [id::TITLE, id::GENRE, id::AUTHOR, id::INFO_167, id::INFO_202, id::COMMENTS, id::URL, id::WORK_TIME]
+        );
         assert_eq!((event_data(&f2, id::GENRE), event_data(&f2, id::COMMENTS)), (Some(vec![0, 0]), Some(vec![0, 0])));
         assert_eq!(load(&f2).unwrap().info, m2.info);
 
@@ -6852,7 +7280,10 @@ mod tests {
         m4.info.comments = Some("a\nb".into());
         m4.info.url = Some("u".into());
         let f4 = saved(&m4, &file);
-        assert_eq!(info_ids(&f4), [id::TITLE, id::GENRE, id::AUTHOR, id::INFO_167, id::INFO_202, id::COMMENTS, id::URL, id::WORK_TIME]);
+        assert_eq!(
+            info_ids(&f4),
+            [id::TITLE, id::GENRE, id::AUTHOR, id::INFO_167, id::INFO_202, id::COMMENTS, id::URL, id::WORK_TIME]
+        );
         assert_eq!(load(&f4).unwrap().info, m4.info);
 
         // With only 237: a title goes before it.
@@ -6962,7 +7393,10 @@ mod tests {
         let f3 = FlpFile::parse(&f3.to_bytes().unwrap()).unwrap();
         let ids: Vec<u8> = events_of(&f3).unwrap().iter().map(|e| e.id).collect();
         let at = ids.iter().position(|&i| i == id::SHOW_INFO).unwrap();
-        assert_eq!(ids[at - 1..at + 7], [id::PLAY_TRUNCATED, id::SHOW_INFO, id::TITLE, id::GENRE, id::AUTHOR, id::COMMENTS, id::URL, id::WORK_TIME]);
+        assert_eq!(
+            ids[at - 1..at + 7],
+            [id::PLAY_TRUNCATED, id::SHOW_INFO, id::TITLE, id::GENRE, id::AUTHOR, id::COMMENTS, id::URL, id::WORK_TIME]
+        );
         assert_eq!(load(&f3).unwrap(), m3);
     }
 
@@ -7006,7 +7440,10 @@ mod tests {
         apply(&edited, &mut file).unwrap();
         let again = load(&FlpFile::parse(&file.to_bytes().unwrap()).unwrap()).unwrap();
         assert_eq!(again.arrangements[0].markers, edited.arrangements[0].markers);
-        assert_eq!(again.arrangements[0].markers.iter().find(|m| m.kind == TimeMarker::KEY).map(|m| m.scale), Some(0x52A));
+        assert_eq!(
+            again.arrangements[0].markers.iter().find(|m| m.kind == TimeMarker::KEY).map(|m| m.scale),
+            Some(0x52A)
+        );
     }
 
     /// A pattern's own time markers (piano-roll Alt+T) are marker groups in its metadata block, sorted by position
@@ -7015,7 +7452,8 @@ mod tests {
     fn pattern_markers_round_trip() {
         let mut file = FlpFile::parse(&create(&new_project()).unwrap().to_bytes().unwrap()).unwrap();
         let mut m = load(&file).unwrap();
-        m.patterns[0].markers = vec![TimeMarker::new(0, "Pmark"), TimeMarker::new(192, "Mid"), TimeMarker::new(768, "Late")];
+        m.patterns[0].markers =
+            vec![TimeMarker::new(0, "Pmark"), TimeMarker::new(192, "Mid"), TimeMarker::new(768, "Late")];
         apply(&m, &mut file).unwrap();
         let file = FlpFile::parse(&file.to_bytes().unwrap()).unwrap();
         let back = load(&file).unwrap();
@@ -7058,7 +7496,10 @@ mod tests {
         let mut file3 = file2.clone();
         apply(&empty, &mut file3).unwrap();
         let back3 = load(&FlpFile::parse(&file3.to_bytes().unwrap()).unwrap()).unwrap();
-        assert_eq!(back3.patterns.iter().find(|p| p.number == 7).map(|p| p.markers.clone()), Some(empty.patterns.last().unwrap().markers.clone()));
+        assert_eq!(
+            back3.patterns.iter().find(|p| p.number == 7).map(|p| p.markers.clone()),
+            Some(empty.patterns.last().unwrap().markers.clone())
+        );
 
         // A new file built from the model keeps them too.
         let mut fresh = new_project();
@@ -7086,7 +7527,13 @@ mod tests {
         let mut file = FlpFile::parse(&create(&p).unwrap().to_bytes().unwrap()).unwrap();
         let back = load(&file).unwrap();
         assert_eq!(back.automations, p.automations);
-        let link = events_of(&file).unwrap().iter().filter(|e| e.id == id::AUTO_LINK).filter_map(|e| e.data()).map(|d| d.to_vec()).collect::<Vec<_>>();
+        let link = events_of(&file)
+            .unwrap()
+            .iter()
+            .filter(|e| e.id == id::AUTO_LINK)
+            .filter_map(|e| e.data())
+            .map(|d| d.to_vec())
+            .collect::<Vec<_>>();
         assert_eq!(&link[1][8..12], &0x7040_8008u32.to_le_bytes());
         // Swap the two sampler channels: the plugin target follows its channel.
         let mut m = back.clone();
@@ -7109,30 +7556,61 @@ mod tests {
         for (i, name) in [(2u16, "Main swing"), (3, "Kick - Target mixer track"), (4, "Clap - Mute / solo")] {
             p.channels.push(Channel { kind: ChannelKind::Automation, ..sampler(i, name, 0) });
         }
-        let (swing, track, on) = (target::MAIN_SWING, target::channel(0, target::CHANNEL_MIXER_TRACK), target::channel(1, target::CHANNEL_ON));
+        let (swing, track, on) = (
+            target::MAIN_SWING,
+            target::channel(0, target::CHANNEL_MIXER_TRACK),
+            target::channel(1, target::CHANNEL_ON),
+        );
         p.automations.push(new_automation(2, swing, 0.5, 4.0));
         p.automations.push(new_automation(3, track, 0.004, 4.0));
         p.automations.push(new_automation(4, on, 1.0, 4.0));
         let mut arr = default_arrangement();
         arr.clips = (0..3).map(|k| Clip::new(0, 384, k, ClipSource::Channel(2 + k))).collect();
         p.arrangements = vec![arr];
-        p.init_controls = [(track, 2), (on, 1), (swing, 64)].map(|(target, value)| InitControl { head: 0, target, value }).to_vec();
+        p.init_controls =
+            [(track, 2), (on, 1), (swing, 64)].map(|(target, value)| InitControl { head: 0, target, value }).to_vec();
         let mut file = FlpFile::parse(&create(&p).unwrap().to_bytes().unwrap()).unwrap();
         let back = load(&file).unwrap();
         assert_eq!(back.automations, p.automations);
         assert_eq!(back.init_controls, p.init_controls);
-        let links = events_of(&file).unwrap().iter().filter(|e| e.id == id::AUTO_LINK).filter_map(|e| e.data()).map(|d| d[8..12].to_vec()).collect::<Vec<_>>();
+        let links = events_of(&file)
+            .unwrap()
+            .iter()
+            .filter(|e| e.id == id::AUTO_LINK)
+            .filter_map(|e| e.data())
+            .map(|d| d[8..12].to_vec())
+            .collect::<Vec<_>>();
         assert_eq!(links, [[0x01, 0, 0, 0x40], [8, 0, 0, 0], [7, 0, 1, 0]]);
         let data = event_data(&file, id::INIT_CONTROLS).unwrap();
-        assert_eq!(data, [[0u8; 4], [8, 0, 0, 0], [2, 0, 0, 0], [0; 4], [7, 0, 1, 0], [1, 0, 0, 0], [0; 4], [1, 0, 0, 0x40], [64, 0, 0, 0]].concat());
+        assert_eq!(
+            data,
+            [
+                [0u8; 4],
+                [8, 0, 0, 0],
+                [2, 0, 0, 0],
+                [0; 4],
+                [7, 0, 1, 0],
+                [1, 0, 0, 0],
+                [0; 4],
+                [1, 0, 0, 0x40],
+                [64, 0, 0, 0]
+            ]
+            .concat()
+        );
         let read: Vec<Option<Target>> = back.automations.iter().map(|a| a.target().map(decode)).collect();
         assert_eq!(read, [Some(Target::MainSwing), Some(Target::ChannelMixerTrack(0)), Some(Target::ChannelOn(1))]);
         // The two sampler channels swapped: the mixer box's and the LED's targets follow, their control points too; the
         // swing stays.
         let mut m = back.clone();
-        m.patterns[0].controls = vec![ControlPoint::new(0, 0, target::CHANNEL_MIXER_TRACK, 2), ControlPoint::new(0, 1, target::CHANNEL_ON, 0)];
+        m.patterns[0].controls = vec![
+            ControlPoint::new(0, 0, target::CHANNEL_MIXER_TRACK, 2),
+            ControlPoint::new(0, 1, target::CHANNEL_ON, 0),
+        ];
         m.reorder_channels(&[1, 0, 2, 3, 4]);
-        assert_eq!(m.patterns[0].controls.iter().map(|c| c.kind).collect::<Vec<_>>(), [target::channel(1, 8), target::channel(0, 7)]);
+        assert_eq!(
+            m.patterns[0].controls.iter().map(|c| c.kind).collect::<Vec<_>>(),
+            [target::channel(1, 8), target::channel(0, 7)]
+        );
         apply(&m, &mut file).unwrap();
         let again = load(&FlpFile::parse(&file.to_bytes().unwrap()).unwrap()).unwrap();
         let read: Vec<Option<Target>> = again.automations.iter().map(|a| a.target().map(decode)).collect();
@@ -7147,11 +7625,17 @@ mod tests {
     fn mixer_knob_automation_round_trips() {
         use model::target::{self, decode, Target};
         let mut p = new_project();
-        let names = ["Fruity delay bank (Delay) - Mix level", "Delay - Stereo separation", "Delay - To Master", "Master pitch"];
+        let names =
+            ["Fruity delay bank (Delay) - Mix level", "Delay - Stereo separation", "Delay - To Master", "Master pitch"];
         for (i, name) in (2u16..).zip(names) {
             p.channels.push(Channel { kind: ChannelKind::Automation, ..sampler(i, name, 0) });
         }
-        let tgts = [target::slot(17, 0, target::SLOT_MIX), target::mixer(17, target::MIXER_SEPARATION), target::send(17, 0), target::MAIN_PITCH];
+        let tgts = [
+            target::slot(17, 0, target::SLOT_MIX),
+            target::mixer(17, target::MIXER_SEPARATION),
+            target::send(17, 0),
+            target::MAIN_PITCH,
+        ];
         assert_eq!(tgts, [0x7440_1F01, 0x7440_1FC2, 0x7440_2000, 0x4000_0002]);
         for ((i, t), v) in (2u16..).zip(tgts).zip([1.0, 0.5, 0.8, 0.5]) {
             p.automations.push(new_automation(i, t, v, 4.0));
@@ -7162,10 +7646,24 @@ mod tests {
         let file = FlpFile::parse(&create(&p).unwrap().to_bytes().unwrap()).unwrap();
         let back = load(&file).unwrap();
         assert_eq!(back.automations, p.automations);
-        let links = events_of(&file).unwrap().iter().filter(|e| e.id == id::AUTO_LINK).filter_map(|e| e.data()).map(|d| d[8..12].to_vec()).collect::<Vec<_>>();
+        let links = events_of(&file)
+            .unwrap()
+            .iter()
+            .filter(|e| e.id == id::AUTO_LINK)
+            .filter_map(|e| e.data())
+            .map(|d| d[8..12].to_vec())
+            .collect::<Vec<_>>();
         assert_eq!(links, tgts.map(|t| t.to_le_bytes().to_vec()));
         let read: Vec<Option<Target>> = back.automations.iter().map(|a| a.target().map(decode)).collect();
-        assert_eq!(read, [Some(Target::SlotMix(17, 0)), Some(Target::MixerSeparation(17)), Some(Target::MixerSend(17, 0)), Some(Target::MainPitch)]);
+        assert_eq!(
+            read,
+            [
+                Some(Target::SlotMix(17, 0)),
+                Some(Target::MixerSeparation(17)),
+                Some(Target::MixerSend(17, 0)),
+                Some(Target::MainPitch)
+            ]
+        );
     }
 
     /// A clip on an effect inside a container (Haze's member targets: the container slot's parameter packing
@@ -7178,7 +7676,8 @@ mod tests {
         for (i, name) in [(2u16, "Lemon Limiter in Container - Bus 1 - Ceiling"), (3, "Bus 1 - Lemon Delay dry")] {
             p.channels.push(Channel { kind: ChannelKind::Automation, ..sampler(i, name, 0) });
         }
-        let (param, dry) = (slot_param(1, 2, member_item(1, 4).unwrap()), slot_param(1, 2, member_item(15, MEMBER_DRY).unwrap()));
+        let (param, dry) =
+            (slot_param(1, 2, member_item(1, 4).unwrap()), slot_param(1, 2, member_item(15, MEMBER_DRY).unwrap()));
         p.automations.push(new_automation(2, param, 0.5, 4.0));
         p.automations.push(new_automation(3, dry, 0.25, 4.0));
         p.automations[1].targets.push(slot_param(1, 2, member_item(15, MEMBER_WET).unwrap()));
@@ -7220,7 +7719,13 @@ mod tests {
         apply(&back, &mut same).unwrap();
         assert_eq!(same.to_bytes().unwrap(), bytes, "unchanged: byte for byte");
         let links = |f: &FlpFile| {
-            events_of(f).unwrap().iter().filter(|e| e.id == id::AUTO_LINK).filter_map(|e| e.data()).map(|d| d.to_vec()).collect::<Vec<_>>()
+            events_of(f)
+                .unwrap()
+                .iter()
+                .filter(|e| e.id == id::AUTO_LINK)
+                .filter_map(|e| e.data())
+                .map(|d| d.to_vec())
+                .collect::<Vec<_>>()
         };
         // Fewer targets (the third link goes), more (new links follow the clip's last one), none.
         let more = vec![mixer(1, MIXER_VOLUME), channel(1, 0), mixer(3, MIXER_VOLUME), mixer(4, MIXER_VOLUME)];
@@ -7279,7 +7784,11 @@ mod tests {
             assert_eq!(again.controller_links, links);
             assert_eq!(again.automations[0].targets, vec![mixer(3, MIXER_VOLUME)]);
             let n = |id: u8| events_of(&f).unwrap().iter().filter(|e| e.id == id).count();
-            assert_eq!(n(id::LINK_FORMULA), links.iter().filter(|c| c.formula.is_some()).count(), "no formula left over");
+            assert_eq!(
+                n(id::LINK_FORMULA),
+                links.iter().filter(|c| c.formula.is_some()).count(),
+                "no formula left over"
+            );
         }
     }
 

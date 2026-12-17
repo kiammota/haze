@@ -19,7 +19,8 @@ macro_rules! linked_clap_entry {
         #[doc(hidden)]
         mod linked_clap {
             use ::nih_plug::wrapper::clap::{
-                clap_host, clap_plugin, clap_plugin_descriptor, clap_plugin_factory, PluginDescriptor, Wrapper, CLAP_PLUGIN_FACTORY_ID,
+                clap_host, clap_plugin, clap_plugin_descriptor, clap_plugin_factory, PluginDescriptor, Wrapper,
+                CLAP_PLUGIN_FACTORY_ID,
             };
             use ::std::ffi::{c_void, CStr};
             use ::std::os::raw::c_char;
@@ -43,11 +44,18 @@ macro_rules! linked_clap_entry {
                 1
             }
 
-            unsafe extern "C" fn get_plugin_descriptor(_factory: *const clap_plugin_factory, index: u32) -> *const clap_plugin_descriptor {
+            unsafe extern "C" fn get_plugin_descriptor(
+                _factory: *const clap_plugin_factory,
+                index: u32,
+            ) -> *const clap_plugin_descriptor {
                 if index == 0 { descriptor().clap_plugin_descriptor() } else { ::std::ptr::null() }
             }
 
-            unsafe extern "C" fn create_plugin(_factory: *const clap_plugin_factory, host: *const clap_host, plugin_id: *const c_char) -> *const clap_plugin {
+            unsafe extern "C" fn create_plugin(
+                _factory: *const clap_plugin_factory,
+                host: *const clap_host,
+                plugin_id: *const c_char,
+            ) -> *const clap_plugin {
                 // SAFETY: the host passes a valid C string (CLAP factory contract).
                 if plugin_id.is_null() || unsafe { CStr::from_ptr(plugin_id) } != descriptor().clap_id() {
                     return ::std::ptr::null();
@@ -74,11 +82,12 @@ macro_rules! linked_clap_entry {
         }
 
         /// The plugin's CLAP entry table for hosting it inside the same program (no exported symbol).
-        pub static LINKED_CLAP_ENTRY: ::nih_plug::wrapper::clap::clap_plugin_entry = ::nih_plug::wrapper::clap::clap_plugin_entry {
-            clap_version: ::nih_plug::wrapper::clap::CLAP_VERSION,
-            init: Some(self::linked_clap::init),
-            deinit: Some(self::linked_clap::deinit),
-            get_factory: Some(self::linked_clap::get_factory),
-        };
+        pub static LINKED_CLAP_ENTRY: ::nih_plug::wrapper::clap::clap_plugin_entry =
+            ::nih_plug::wrapper::clap::clap_plugin_entry {
+                clap_version: ::nih_plug::wrapper::clap::CLAP_VERSION,
+                init: Some(self::linked_clap::init),
+                deinit: Some(self::linked_clap::deinit),
+                get_factory: Some(self::linked_clap::get_factory),
+            };
     };
 }

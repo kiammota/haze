@@ -294,10 +294,13 @@ impl Effect for StereoEnhancer {
             self.start();
         }
         let n = buf.len() / 2;
-        self.block(buf.chunks_exact_mut(2).map(|f| {
-            let (l, r) = f.split_at_mut(1);
-            (&mut l[0], &mut r[0])
-        }), n);
+        self.block(
+            buf.chunks_exact_mut(2).map(|f| {
+                let (l, r) = f.split_at_mut(1);
+                (&mut l[0], &mut r[0])
+            }),
+            n,
+        );
     }
 }
 

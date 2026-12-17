@@ -24,7 +24,8 @@ pub const MIDI_MODS: &[&str] = &["(none)", "Alt", "Shift"];
 pub const CLIP_MODS: &[&str] = &["(disabled)", "(none)", "Alt"];
 
 /// Browser and pickers: shows or hides the browser.
-pub const TOGGLE_BROWSER: Combo = Combo { key: "shortcut_toggle_browser", label: "Toggle browser", choices: F8_KEYS, default: 3 };
+pub const TOGGLE_BROWSER: Combo =
+    Combo { key: "shortcut_toggle_browser", label: "Toggle browser", choices: F8_KEYS, default: 3 };
 /// Opens or closes the plugin palette (`App::toggle_plugin_palette`).
 pub const TOGGLE_PLUGIN_PICKER: Combo =
     Combo { key: "shortcut_toggle_plugin_picker", label: "Toggle plugin picker", choices: F8_KEYS, default: 0 };
@@ -40,7 +41,8 @@ pub const MIDI_WHEN_NECESSARY: Combo =
     Combo { key: "midi_import_window_when_necessary", label: "Show when necessary", choices: MIDI_MODS, default: 0 };
 pub const MIDI_EVERY_TIME: Combo =
     Combo { key: "midi_import_window_every_time", label: "Show every time", choices: MIDI_MODS, default: 1 };
-pub const MIDI_NEVER: Combo = Combo { key: "midi_import_window_never", label: "Don't show", choices: MIDI_MODS, default: 2 };
+pub const MIDI_NEVER: Combo =
+    Combo { key: "midi_import_window_never", label: "Don't show", choices: MIDI_MODS, default: 2 };
 /// Double-click on audio clips: the clip's properties. Haze has no clip properties window yet, so a
 /// double-click with this row's modifier does nothing.
 pub const CLIP_PROPERTIES: Combo =
@@ -68,7 +70,8 @@ pub const ROWS: [&Combo; 9] = [
 pub const OFF_PAGE_COMBOS: &[&Combo] = &ROWS;
 
 /// The window's groups: title and how many of `ROWS` it takes, in order.
-pub const GROUPS: [(&str, usize); 3] = [("Browser and pickers", 4), ("MIDI import window", 3), ("Double-click on audio clips", 2)];
+pub const GROUPS: [(&str, usize); 3] =
+    [("Browser and pickers", 4), ("MIDI import window", 3), ("Double-click on audio clips", 2)];
 
 /// The rows of row `row`'s group (indices in `ROWS`).
 fn group_of(row: usize) -> std::ops::Range<usize> {
@@ -148,10 +151,15 @@ pub fn f8(shift: bool, ctrl: bool, alt: bool) -> Option<F8> {
         (false, false, true) => "Alt+F8",
         _ => return None,
     };
-    [(&TOGGLE_BROWSER, F8::Browser), (&TOGGLE_PLUGIN_PICKER, F8::PluginPicker), (&TOGGLE_PROJECT_PICKER, F8::ProjectPicker), (&SHOW_PLUGIN_DATABASE, F8::PluginDatabase)]
-        .into_iter()
-        .find(|(c, _)| prefs::choice(c) == key)
-        .map(|(_, a)| a)
+    [
+        (&TOGGLE_BROWSER, F8::Browser),
+        (&TOGGLE_PLUGIN_PICKER, F8::PluginPicker),
+        (&TOGGLE_PROJECT_PICKER, F8::ProjectPicker),
+        (&SHOW_PLUGIN_DATABASE, F8::PluginDatabase),
+    ]
+    .into_iter()
+    .find(|(c, _)| prefs::choice(c) == key)
+    .map(|(_, a)| a)
 }
 
 /// What a double-click on an audio clip opens.
@@ -248,17 +256,20 @@ mod tests {
         let f = Form::applied();
         assert_eq!(texts(&f), ["Alt+F8", "F8", "Ctrl+F8", "Shift+F8", "(none)", "Alt", "Shift", "Alt", "(none)"]);
         let labels: Vec<&str> = ROWS.iter().map(|c| c.label).collect();
-        assert_eq!(labels, [
-            "Toggle browser",
-            "Toggle plugin picker",
-            "Toggle project picker",
-            "Show plugin library",
-            "Show when necessary",
-            "Show every time",
-            "Don't show",
-            "Show clip properties",
-            "Show channel settings"
-        ]);
+        assert_eq!(
+            labels,
+            [
+                "Toggle browser",
+                "Toggle plugin picker",
+                "Toggle project picker",
+                "Show plugin library",
+                "Show when necessary",
+                "Show every time",
+                "Don't show",
+                "Show clip properties",
+                "Show channel settings"
+            ]
+        );
         assert_eq!(GROUPS.iter().map(|g| g.1).sum::<usize>(), ROWS.len());
         assert_eq!(F8_KEYS, ["F8", "Shift+F8", "Ctrl+F8", "Alt+F8"]);
         assert_eq!(MIDI_MODS, ["(none)", "Alt", "Shift"]);
@@ -442,7 +453,10 @@ mod tests {
         f.pick(3, 2);
         f.apply();
         assert_eq!((menu_key("Browser", "Alt+F8"), menu_key("Plugin palette", "F8")), ("F8", "Alt+F8"));
-        assert_eq!((menu_key("Plugin library", "Shift+F8"), menu_key("Clip palette", "Ctrl+F8")), ("Ctrl+F8", "Shift+F8"));
+        assert_eq!(
+            (menu_key("Plugin library", "Shift+F8"), menu_key("Clip palette", "Ctrl+F8")),
+            ("Ctrl+F8", "Shift+F8")
+        );
         assert_eq!(menu_key("Browser", ""), "", "an entry without a key keeps none");
         assert_eq!(menu_key("Mixer", "F9"), "F9");
     }
@@ -450,7 +464,10 @@ mod tests {
     /// Double-click on audio clips: the row with the held modifier wins; "(disabled)" never fires.
     #[test]
     fn audio_clip_double_click_rows() {
-        assert_eq!((clip_double_click(false), clip_double_click(true)), (Some(ClipOpen::Channel), Some(ClipOpen::Properties)));
+        assert_eq!(
+            (clip_double_click(false), clip_double_click(true)),
+            (Some(ClipOpen::Channel), Some(ClipOpen::Properties))
+        );
         let mut f = Form::applied();
         f.pick(7, 0);
         f.pick(7, 1);
@@ -459,6 +476,9 @@ mod tests {
         assert_eq!((clip_double_click(false), clip_double_click(true)), (Some(ClipOpen::Properties), None));
         f.pick(8, 2);
         f.apply();
-        assert_eq!((clip_double_click(false), clip_double_click(true)), (Some(ClipOpen::Properties), Some(ClipOpen::Channel)));
+        assert_eq!(
+            (clip_double_click(false), clip_double_click(true)),
+            (Some(ClipOpen::Properties), Some(ClipOpen::Channel))
+        );
     }
 }

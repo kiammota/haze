@@ -139,7 +139,12 @@ mod tests {
     }
 
     fn ruler(app: &App) -> Rect {
-        app.hits.iter().rev().find(|h| h.action == Action::Settings(SAct::Ppi)).map(|h| h.rect).expect("the ruler works")
+        app.hits
+            .iter()
+            .rev()
+            .find(|h| h.action == Action::Settings(SAct::Ppi))
+            .map(|h| h.rect)
+            .expect("the ruler works")
     }
 
     /// The second line as the page has it.

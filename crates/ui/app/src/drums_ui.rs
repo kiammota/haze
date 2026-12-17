@@ -89,7 +89,10 @@ mod tests {
         assert!(a.state.session.hosted_rows.contains(&row));
         a.save_to(file.clone());
         let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&file).unwrap()).unwrap()).unwrap();
-        assert_eq!(saved.channels[row].plugin_state.as_deref(), Some(lemon_drum_sampler::params::default_state().as_slice()));
+        assert_eq!(
+            saved.channels[row].plugin_state.as_deref(),
+            Some(lemon_drum_sampler::params::default_state().as_slice())
+        );
 
         let fl = state_for(&path);
         assert!(a.state.session.plugins.set_state(row, &plugin_state(&crate::settings_file::store(), &fl)));
@@ -110,8 +113,14 @@ mod tests {
     /// sample they name opens, a pad plays, and a save writes their bytes back unchanged.
     #[test]
     fn the_breakbeat_template_plays_its_kits() {
-        let path = std::path::PathBuf::from(r"C:\Program Files\Image-Line\FL Studio 2026\Data\Templates\Advanced\Electronic\Breakbeat.flp");
-        let Some(project) = std::fs::read(&path).ok().and_then(|b| flp::FlpFile::parse(&b).ok()).and_then(|f| flp::project::load(&f).ok()) else {
+        let path = std::path::PathBuf::from(
+            r"C:\Program Files\Image-Line\FL Studio 2026\Data\Templates\Advanced\Electronic\Breakbeat.flp",
+        );
+        let Some(project) = std::fs::read(&path)
+            .ok()
+            .and_then(|b| flp::FlpFile::parse(&b).ok())
+            .and_then(|f| flp::project::load(&f).ok())
+        else {
             return;
         };
         let rows: Vec<usize> = (0..project.channels.len()).filter(|&r| is_fpc(&project.channels[r])).collect();
@@ -135,7 +144,13 @@ mod tests {
             // The first pad whose samples open (Haze reads none of a WavPack file whose first block is empty,
             // like the Breakbeat kick).
             let decodes = |p: &&lemon_drum_sampler::state::Pad| {
-                p.sounding().all(|(_, l)| engine::sample::load_shared(std::path::Path::new(&crate::plugins::resolve_sample(&crate::settings_file::store(), &l.path))).is_ok())
+                p.sounding().all(|(_, l)| {
+                    engine::sample::load_shared(std::path::Path::new(&crate::plugins::resolve_sample(
+                        &crate::settings_file::store(),
+                        &l.path,
+                    )))
+                    .is_ok()
+                })
             };
             let pad = pads.iter().find(decodes).unwrap_or_else(|| panic!("channel {r}: a pad whose samples open"));
             let inst = a.state.session.plugins.hosted[&r].plugin.clone() as SharedInstrument;

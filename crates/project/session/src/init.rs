@@ -17,7 +17,6 @@
 use model::target::{self, Target};
 use model::InitControl;
 
-
 /// The undo step of "Set as song start value" (FL's name).
 pub const INITIALIZED: &str = "Initialized control";
 pub const INIT_LABEL: &str = "Set as song start value";
@@ -118,16 +117,42 @@ fn set_in_project(p: &mut model::Project, c: InitControl) -> bool {
     match target::decode(c.target) {
         // The rack's mixer box (the track number, at most the last insert) and LED (1 = on) (spec: flp/engine-events.md
         // "Channel rack records").
-        Target::ChannelMixerTrack(ch) => p.channels.iter_mut().find(|x| x.index == ch).is_some_and(|x| set(&mut x.mixer_track, v.clamp(0, i32::from(last)) as u16)),
-        Target::ChannelOn(ch) => p.channels.iter_mut().find(|x| x.index == ch).is_some_and(|x| set(&mut x.enabled, v != 0)),
-        Target::ChannelVolume(ch) => p.channels.iter_mut().find(|x| x.index == ch).is_some_and(|x| set(&mut x.volume, (f / 12800.0).clamp(0.0, 1.0))),
-        Target::ChannelPan(ch) => p.channels.iter_mut().find(|x| x.index == ch).is_some_and(|x| set(&mut x.pan, (f / 6400.0 - 1.0).clamp(-1.0, 1.0))),
-        Target::ChannelPitch(ch) => p.channels.iter_mut().find(|x| x.index == ch).is_some_and(|x| set(&mut x.pitch_cents, v)),
-        Target::MixerVolume(t) => p.mixer.iter_mut().find(|m| m.index == t).is_some_and(|m| set(&mut m.volume, Some((f / 16000.0).clamp(0.0, 1.0)))),
-        Target::MixerPan(t) => p.mixer.iter_mut().find(|m| m.index == t).is_some_and(|m| set(&mut m.pan, Some((f / 6400.0).clamp(-1.0, 1.0)))),
-        Target::MixerSeparation(t) => {
-            p.mixer.iter_mut().find(|m| m.index == t).is_some_and(|m| set(&mut m.stereo_separation, Some((f / 64.0).clamp(-1.0, 1.0))))
+        Target::ChannelMixerTrack(ch) => p
+            .channels
+            .iter_mut()
+            .find(|x| x.index == ch)
+            .is_some_and(|x| set(&mut x.mixer_track, v.clamp(0, i32::from(last)) as u16)),
+        Target::ChannelOn(ch) => {
+            p.channels.iter_mut().find(|x| x.index == ch).is_some_and(|x| set(&mut x.enabled, v != 0))
         }
+        Target::ChannelVolume(ch) => p
+            .channels
+            .iter_mut()
+            .find(|x| x.index == ch)
+            .is_some_and(|x| set(&mut x.volume, (f / 12800.0).clamp(0.0, 1.0))),
+        Target::ChannelPan(ch) => p
+            .channels
+            .iter_mut()
+            .find(|x| x.index == ch)
+            .is_some_and(|x| set(&mut x.pan, (f / 6400.0 - 1.0).clamp(-1.0, 1.0))),
+        Target::ChannelPitch(ch) => {
+            p.channels.iter_mut().find(|x| x.index == ch).is_some_and(|x| set(&mut x.pitch_cents, v))
+        }
+        Target::MixerVolume(t) => p
+            .mixer
+            .iter_mut()
+            .find(|m| m.index == t)
+            .is_some_and(|m| set(&mut m.volume, Some((f / 16000.0).clamp(0.0, 1.0)))),
+        Target::MixerPan(t) => p
+            .mixer
+            .iter_mut()
+            .find(|m| m.index == t)
+            .is_some_and(|m| set(&mut m.pan, Some((f / 6400.0).clamp(-1.0, 1.0)))),
+        Target::MixerSeparation(t) => p
+            .mixer
+            .iter_mut()
+            .find(|m| m.index == t)
+            .is_some_and(|m| set(&mut m.stereo_separation, Some((f / 64.0).clamp(-1.0, 1.0)))),
         Target::MixerEq(t, b, k) => p
             .mixer
             .iter_mut()
@@ -145,10 +170,16 @@ fn set_in_project(p: &mut model::Project, c: InitControl) -> bool {
                 }
             }
         }),
-        Target::SlotOn(t, k) => p.mixer.iter_mut().find(|m| m.index == t).is_some_and(|m| set(&mut m.slot_on[usize::from(k).min(9)], v != 0)),
-        Target::SlotMix(t, k) => {
-            p.mixer.iter_mut().find(|m| m.index == t).is_some_and(|m| set(&mut m.slot_mix[usize::from(k).min(9)], (f / 12800.0).clamp(0.0, 1.0)))
-        }
+        Target::SlotOn(t, k) => p
+            .mixer
+            .iter_mut()
+            .find(|m| m.index == t)
+            .is_some_and(|m| set(&mut m.slot_on[usize::from(k).min(9)], v != 0)),
+        Target::SlotMix(t, k) => p
+            .mixer
+            .iter_mut()
+            .find(|m| m.index == t)
+            .is_some_and(|m| set(&mut m.slot_mix[usize::from(k).min(9)], (f / 12800.0).clamp(0.0, 1.0))),
         _ => false,
     }
 }
@@ -160,5 +191,4 @@ mod tests {
     fn rec(target: u32, value: i32) -> InitControl {
         InitControl { head: 0, target, value }
     }
-
 }

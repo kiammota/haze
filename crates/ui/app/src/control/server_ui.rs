@@ -26,8 +26,12 @@ impl crate::app::App {
             let level = server.level;
             let headless = server.headless;
             let token = server.token.clone();
-            let mut client =
-                server.clients.remove(&req.conn).unwrap_or_else(|| Client { name: format!("Client {}", req.conn), level, saves: headless, token });
+            let mut client = server.clients.remove(&req.conn).unwrap_or_else(|| Client {
+                name: format!("Client {}", req.conn),
+                level,
+                saves: headless,
+                token,
+            });
             if let Some(a) = self.rpc_line(&mut client, &req.line) {
                 let _ = req.reply.send(a);
             }

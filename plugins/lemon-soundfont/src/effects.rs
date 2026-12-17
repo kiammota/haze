@@ -169,7 +169,8 @@ pub const REVERB_SCALE_DB: f64 = 0.0;
 
 /// The reverb's impulse energy (one side, unit impulse, gain 1) at reverb times (s), measured from [`Reverb`] at
 /// 44.1 kHz.
-const REVERB_E1: [(f64, f64); 6] = [(0.5, 310.45), (1.0, 386.91), (1.82, 474.77), (2.4, 523.62), (5.9, 731.48), (17.4, 1130.91)];
+const REVERB_E1: [(f64, f64); 6] =
+    [(0.5, 310.45), (1.0, 386.91), (1.82, 474.77), (2.4, 523.62), (5.9, 731.48), (17.4, 1130.91)];
 
 /// The output gain that gives the reverb a tail energy of `energy_db` (both sides, dB re the dry impulse's energy on
 /// one side, as measured from the 64-bit player) at reverb time `rt`.
@@ -199,8 +200,16 @@ mod tests {
         use crate::profile::Mode;
         let mut d = vec![0i16; 4000];
         d[100] = 16384;
-        let font = std::sync::Arc::new(crate::sf2::Font::parse(&crate::sf2::tests::font_bytes(&d, 44100, (0, 0), &[], 0)).unwrap());
-        let ov = Overrides { reverb_on: true, reverb_level: 128, chorus_on: true, chorus_level: 128, ..Overrides::default() };
+        let font = std::sync::Arc::new(
+            crate::sf2::Font::parse(&crate::sf2::tests::font_bytes(&d, 44100, (0, 0), &[], 0)).unwrap(),
+        );
+        let ov = Overrides {
+            reverb_on: true,
+            reverb_level: 128,
+            chorus_on: true,
+            chorus_level: 128,
+            ..Overrides::default()
+        };
         for (mode, rings) in [(Mode::Modern, true), (Mode::Classic, false)] {
             let mut e = Engine::new(44100.0);
             e.mode = mode;

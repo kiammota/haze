@@ -43,7 +43,11 @@ pub fn toggle() -> bool {
 
 /// `on=0|1`; anything else is ignored (missing: on).
 pub fn parse(text: &str) -> bool {
-    text.lines().filter_map(|l| l.split_once('=')).filter(|(k, _)| k.trim() == "on").last().is_none_or(|(_, v)| v.trim() != "0")
+    text.lines()
+        .filter_map(|l| l.split_once('='))
+        .filter(|(k, _)| k.trim() == "on")
+        .last()
+        .is_none_or(|(_, v)| v.trim() != "0")
 }
 
 pub fn text(on: bool) -> String {

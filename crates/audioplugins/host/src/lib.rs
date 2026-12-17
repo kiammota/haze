@@ -163,10 +163,18 @@ pub struct Menu {
 #[derive(Debug, Clone, PartialEq)]
 pub enum MenuItem {
     /// `pick` is what [`Plugin::menu_done`] takes when the row is picked.
-    Entry { label: String, pick: usize, enabled: bool, checked: bool },
+    Entry {
+        label: String,
+        pick: usize,
+        enabled: bool,
+        checked: bool,
+    },
     Separator,
     /// A submenu (its rows may hold submenus of their own).
-    Sub { label: String, items: Vec<MenuItem> },
+    Sub {
+        label: String,
+        items: Vec<MenuItem>,
+    },
 }
 
 /// A loaded plugin file of any format.

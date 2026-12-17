@@ -114,13 +114,29 @@ static NO_CHANNELS: BTreeSet<u32> = BTreeSet::new();
 impl Looks<'static> {
     /// Without an interface (`--serve`): the choices an interface starts with.
     pub fn none() -> Looks<'static> {
-        Looks { waveforms: false, extra: true, wave_preview: &NO_CHANNELS, through_off: &NO_CHANNELS, performance: CLIP_PROGRESS | VELOCITY_SUBCLIPS, note_lock: [None; 2], editor_keys: true }
+        Looks {
+            waveforms: false,
+            extra: true,
+            wave_preview: &NO_CHANNELS,
+            through_off: &NO_CHANNELS,
+            performance: CLIP_PROGRESS | VELOCITY_SUBCLIPS,
+            note_lock: [None; 2],
+            editor_keys: true,
+        }
     }
 }
 
 /// `events` on the session, with the interface's choices `looks`.
 pub fn events_in(s: &crate::session::Session, plugins: &Plugins, looks: &Looks) -> Vec<Event> {
-    let mut v = vec![icons(s), slot_names(s), slot_colors(s), performance(looks), mixer(s, looks), scaling(s, plugins), channel_checks(s, looks)];
+    let mut v = vec![
+        icons(s),
+        slot_names(s),
+        slot_colors(s),
+        performance(looks),
+        mixer(s, looks),
+        scaling(s, plugins),
+        channel_checks(s, looks),
+    ];
     #[cfg(any(windows, target_os = "macos"))]
     v.push(Event::new(lemon::KEY_FOCUS, Value::var([LAYOUT, u8::from(looks.editor_keys)])));
     v.push(track_locks(s));
@@ -134,7 +150,8 @@ pub fn events_in(s: &crate::session::Session, plugins: &Plugins, looks: &Looks) 
 /// `saved_form` on the session, with the interface's choices `looks`.
 pub fn saved_form_in(s: &crate::session::Session, plugins: &Plugins, looks: &Looks) -> Vec<u8> {
     let mut b = Vec::new();
-    for e in events_in(s, plugins, looks).into_iter().filter(|e| e.id != lemon::KEY_FOCUS && e.id != lemon::OBJECT_IDS) {
+    for e in events_in(s, plugins, looks).into_iter().filter(|e| e.id != lemon::KEY_FOCUS && e.id != lemon::OBJECT_IDS)
+    {
         b.push(e.id);
         b.extend_from_slice(e.data().unwrap_or_default());
     }
@@ -180,7 +197,9 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
                 CLIP_CHANNEL => model::ClipSource::Channel(v),
                 _ => continue,
             };
-            if let Some(tr) = s.project.get_mut().arrangements.get_mut(usize::from(a)).and_then(|a| a.tracks.get_mut(usize::from(t))) {
+            if let Some(tr) =
+                s.project.get_mut().arrangements.get_mut(usize::from(a)).and_then(|a| a.tracks.get_mut(usize::from(t)))
+            {
                 tr.clip_lock = Some(src);
             }
         }
@@ -196,7 +215,14 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
         for _ in 0..r.u32().unwrap_or(0) {
             let (Some(t), Some(k), Some(len)) = (r.u16(), r.u8(), r.u16()) else { break };
             let Some(text) = r.take(usize::from(len)) else { break };
-            if let Some(v) = s.project.get_mut().mixer.iter_mut().find(|m| m.index == t).and_then(|m| m.slot_names.get_mut(usize::from(k))) {
+            if let Some(v) = s
+                .project
+                .get_mut()
+                .mixer
+                .iter_mut()
+                .find(|m| m.index == t)
+                .and_then(|m| m.slot_names.get_mut(usize::from(k)))
+            {
                 *v = Some(String::from_utf8_lossy(text).into_owned());
             }
         }
@@ -205,7 +231,14 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
         let mut r = Reader(&d[1..]);
         for _ in 0..r.u32().unwrap_or(0) {
             let (Some(t), Some(k), Some(c)) = (r.u16(), r.u8(), r.take(3)) else { break };
-            if let Some(v) = s.project.get_mut().mixer.iter_mut().find(|m| m.index == t).and_then(|m| m.slot_colors.get_mut(usize::from(k))) {
+            if let Some(v) = s
+                .project
+                .get_mut()
+                .mixer
+                .iter_mut()
+                .find(|m| m.index == t)
+                .and_then(|m| m.slot_colors.get_mut(usize::from(k)))
+            {
                 *v = Some(model::Rgb::new(c[0], c[1], c[2]));
             }
         }
@@ -402,7 +435,8 @@ fn track_locks(s: &crate::session::Session) -> Event {
 /// [`lemon::NOTE_LOCKS`]: a u32 count, then per locked note source its kind (u8: 0 the computer keyboard, 1 the Touch
 /// controller, as `rack::NoteSrc` orders them) and the channel's rack position (u16).
 fn note_locks(looks: &Looks) -> Event {
-    let locks: Vec<(u8, u16)> = looks.note_lock.iter().enumerate().filter_map(|(src, row)| Some((src as u8, (*row)? as u16))).collect();
+    let locks: Vec<(u8, u16)> =
+        looks.note_lock.iter().enumerate().filter_map(|(src, row)| Some((src as u8, (*row)? as u16))).collect();
     let mut b = start(locks.len());
     for (src, row) in locks {
         b.push(src);
@@ -443,7 +477,8 @@ fn object_ids(s: &crate::session::Session) -> Event {
     for m in &p.mixer {
         push_u16(&mut b, m.index);
         push_u32(&mut b, m.id.0);
-        let occupied: Vec<(u8, u32)> = m.slots.iter().enumerate().filter_map(|(k, sl)| Some((k as u8, sl.as_ref()?.id.0))).collect();
+        let occupied: Vec<(u8, u32)> =
+            m.slots.iter().enumerate().filter_map(|(k, sl)| Some((k as u8, sl.as_ref()?.id.0))).collect();
         b.push(occupied.len() as u8);
         for (k, id) in occupied {
             b.push(k);
@@ -626,7 +661,6 @@ impl<'a> Reader<'a> {
 #[cfg(any(test, feature = "test-util"))]
 mod tests {
 
-
     fn dir(name: &str) -> std::path::PathBuf {
         let d = std::env::temp_dir().join(format!("os_lemon_state_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
@@ -639,7 +673,11 @@ mod tests {
         let d = dir("object_ids");
         let path = d.join("song.lemon");
         let st = crate::settings_file::SettingsStore::memory();
-        let mut s = crate::session::Session::new(crate::projects::default_project(&st), crate::transport::Transport::new(None), st);
+        let mut s = crate::session::Session::new(
+            crate::projects::default_project(&st),
+            crate::transport::Transport::new(None),
+            st,
+        );
         {
             let tpl = crate::projects::test_project().channels[0].clone();
             let p = s.project.get_mut();
@@ -663,7 +701,11 @@ mod tests {
         assert!(res.is_ok(), "{msg}");
 
         let st2 = crate::settings_file::SettingsStore::memory();
-        let mut reopened = crate::session::Session::new(crate::projects::default_project(&st2), crate::transport::Transport::new(None), st2);
+        let mut reopened = crate::session::Session::new(
+            crate::projects::default_project(&st2),
+            crate::transport::Transport::new(None),
+            st2,
+        );
         let (file, proj, _) = crate::project_io::read(&path).unwrap();
         crate::project_io::open_in(&mut reopened, file.clone(), proj, path.clone());
         super::apply_session(&mut reopened, &file);

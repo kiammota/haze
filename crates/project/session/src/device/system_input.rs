@@ -109,7 +109,8 @@ fn ask(cfg: &AudioCfg) -> Option<Info> {
 #[cfg(feature = "device")]
 pub fn input_config(device: &cpal::Device) -> Result<cpal::SupportedStreamConfig, String> {
     device.default_input_config().or_else(|e| {
-        let listed = device.supported_input_configs().ok().and_then(|mut cs| cs.next()).map(|c| c.with_max_sample_rate());
+        let listed =
+            device.supported_input_configs().ok().and_then(|mut cs| cs.next()).map(|c| c.with_max_sample_rate());
         listed.ok_or_else(|| format!("{}: {e}", audio_cfg::device_name(device)))
     })
 }
@@ -165,7 +166,14 @@ pub fn open(cfg: &AudioCfg, rate: u32, block: Option<u32>) -> Result<SystemInput
         device
             .supported_input_configs()
             .ok()
-            .and_then(|mut cs| cs.find(|c| c.channels() == own.channels() && c.sample_format() == own.sample_format() && c.min_sample_rate() <= rate && rate <= c.max_sample_rate()))
+            .and_then(|mut cs| {
+                cs.find(|c| {
+                    c.channels() == own.channels()
+                        && c.sample_format() == own.sample_format()
+                        && c.min_sample_rate() <= rate
+                        && rate <= c.max_sample_rate()
+                })
+            })
             .map(|c| c.with_sample_rate(rate))
             .unwrap_or(own)
     };
@@ -194,7 +202,13 @@ pub fn open(cfg: &AudioCfg, rate: u32, block: Option<u32>) -> Result<SystemInput
 }
 
 #[cfg(feature = "device")]
-fn build_any(device: &cpal::Device, format: SampleFormat, config: &StreamConfig, rate: u32, failed: Arc<AtomicBool>) -> Result<cpal::Stream, String> {
+fn build_any(
+    device: &cpal::Device,
+    format: SampleFormat,
+    config: &StreamConfig,
+    rate: u32,
+    failed: Arc<AtomicBool>,
+) -> Result<cpal::Stream, String> {
     match format {
         SampleFormat::F32 => build::<f32>(device, config, rate, failed),
         SampleFormat::F64 => build::<f64>(device, config, rate, failed),
@@ -207,7 +221,12 @@ fn build_any(device: &cpal::Device, format: SampleFormat, config: &StreamConfig,
 }
 
 #[cfg(feature = "device")]
-fn build<T>(device: &cpal::Device, config: &StreamConfig, rate: u32, failed: Arc<AtomicBool>) -> Result<cpal::Stream, String>
+fn build<T>(
+    device: &cpal::Device,
+    config: &StreamConfig,
+    rate: u32,
+    failed: Arc<AtomicBool>,
+) -> Result<cpal::Stream, String>
 where
     T: SizedSample,
     f32: FromSample<T>,

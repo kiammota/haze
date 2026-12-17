@@ -195,7 +195,10 @@ pub fn number(word: &str) -> Option<(f64, bool)> {
 
 pub fn strip_suffix_ci<'a>(text: &'a str, suffix: &str) -> &'a str {
     let n = text.len();
-    if n >= suffix.len() && text.is_char_boundary(n - suffix.len()) && text[n - suffix.len()..].eq_ignore_ascii_case(suffix) {
+    if n >= suffix.len()
+        && text.is_char_boundary(n - suffix.len())
+        && text[n - suffix.len()..].eq_ignore_ascii_case(suffix)
+    {
         text[..n - suffix.len()].trim_end()
     } else {
         text

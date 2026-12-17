@@ -82,8 +82,11 @@ impl Plugin for LemonReverb {
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
 
-    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] =
-        &[AudioIOLayout { main_input_channels: NonZeroU32::new(2), main_output_channels: NonZeroU32::new(2), ..AudioIOLayout::const_default() }];
+    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[AudioIOLayout {
+        main_input_channels: NonZeroU32::new(2),
+        main_output_channels: NonZeroU32::new(2),
+        ..AudioIOLayout::const_default()
+    }];
     const SAMPLE_ACCURATE_AUTOMATION: bool = false;
 
     type SysExMessage = ();
@@ -98,7 +101,12 @@ impl Plugin for LemonReverb {
         Some(Box::new(editor::ReverbEditor::new(self.params.clone(), self.shared.clone())))
     }
 
-    fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, _ctx: &mut impl InitContext<Self>) -> bool {
+    fn initialize(
+        &mut self,
+        _layout: &AudioIOLayout,
+        config: &BufferConfig,
+        _ctx: &mut impl InitContext<Self>,
+    ) -> bool {
         self.shared.rate.store(config.sample_rate as u32, Ordering::Relaxed);
         self.raw_seen = u64::MAX;
         let s = self.settings();
@@ -110,7 +118,12 @@ impl Plugin for LemonReverb {
         self.dsp.clear();
     }
 
-    fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
+    fn process(
+        &mut self,
+        buffer: &mut Buffer,
+        _aux: &mut AuxiliaryBuffers,
+        ctx: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
         let s = self.settings();
         self.dsp.set(s);
         if let Some(bpm) = ctx.transport().tempo {

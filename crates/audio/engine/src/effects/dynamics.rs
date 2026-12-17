@@ -56,7 +56,8 @@ pub const RANGES: [(i32, i32); PARAMS] = [
 ];
 
 /// FL's factory preset "Default" (= a fresh instance).
-pub const DEFAULTS: [i32; PARAMS] = [1000, 1000, 1000, 1115, 3, 5000, 3, 2882, 1000, 0, 0, 0, 6666, 1, 650, 1000, 0, 4187];
+pub const DEFAULTS: [i32; PARAMS] =
+    [1000, 1000, 1000, 1115, 3, 5000, 3, 2882, 1000, 0, 0, 0, 6666, 1, 650, 1000, 0, 4187];
 
 /// Flags bit 0: the limiter aims at the ceiling itself instead of 0.975 of it.
 pub const FLAG_EXACT_CEILING: u8 = 1;
@@ -359,7 +360,11 @@ impl Dynamics {
         w.thr_db = (f64::from(w.threshold).log10() * 20.0) as f32;
         w.top = w.threshold * 100.0;
         let c = ((f64::from((p[COMP_RATIO].unsigned_abs() as f64 * 0.001) as f32) * 51f64.ln()).exp() - 1.0) as f32;
-        w.ratio = if p[COMP_RATIO] > 0 { (1.0 / (f64::from(c) * 0.38 + 1.0)) as f32 } else { (f64::from(c) * 0.06 + 1.0) as f32 };
+        w.ratio = if p[COMP_RATIO] > 0 {
+            (1.0 / (f64::from(c) * 0.38 + 1.0)) as f32
+        } else {
+            (f64::from(c) * 0.06 + 1.0) as f32
+        };
         w.slope = w.ratio - 1.0;
         let kv = p[COMP_KNEE];
         let k = ((f64::from((kv as f32 * 0.001).abs()) * 201f64.ln()).exp() - 1.0) as f32;
@@ -543,7 +548,8 @@ impl Dynamics {
                 let a = v.abs();
                 *s = if w.saturate {
                     if a > w.knee {
-                        let y = ((1.0 - (f64::from(w.knee - a) * f64::from(inv_room)).exp()) * f64::from(w.room) + f64::from(w.knee)) as f32;
+                        let y = ((1.0 - (f64::from(w.knee - a) * f64::from(inv_room)).exp()) * f64::from(w.room)
+                            + f64::from(w.knee)) as f32;
                         y.copysign(v)
                     } else {
                         v

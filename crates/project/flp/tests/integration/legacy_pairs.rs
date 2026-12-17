@@ -16,7 +16,12 @@ use model::{ClipSource, Project};
 fn pairs() -> Option<Vec<(String, String)>> {
     let list = std::env::var_os("OPENSTUDIO_FLP_PAIRS")?;
     let text = std::fs::read_to_string(list).expect("pair list readable");
-    Some(text.lines().filter_map(|l| l.split_once('\t')).map(|(a, b)| (a.trim().to_string(), b.trim().to_string())).collect())
+    Some(
+        text.lines()
+            .filter_map(|l| l.split_once('\t'))
+            .map(|(a, b)| (a.trim().to_string(), b.trim().to_string()))
+            .collect(),
+    )
 }
 
 /// The parts of a project a resave keeps, each as text to compare.
@@ -27,7 +32,19 @@ fn parts(p: &Project) -> (Vec<(&'static str, String)>, Vec<Option<String>>) {
     let channels: Vec<String> = p
         .channels
         .iter()
-        .map(|c| format!("{} {:?} {:?} {} {} {:.2} {:.2} {:?}", c.index, c.kind, c.plugin, c.mixer_track, c.enabled, c.volume, c.pan, c.sample_path.as_deref().map(path)))
+        .map(|c| {
+            format!(
+                "{} {:?} {:?} {} {} {:.2} {:.2} {:?}",
+                c.index,
+                c.kind,
+                c.plugin,
+                c.mixer_track,
+                c.enabled,
+                c.volume,
+                c.pan,
+                c.sample_path.as_deref().map(path)
+            )
+        })
         .collect();
     let names: Vec<Option<String>> = p.channels.iter().map(|c| c.name.clone()).collect();
     let mut notes: Vec<String> = p
@@ -35,7 +52,11 @@ fn parts(p: &Project) -> (Vec<(&'static str, String)>, Vec<Option<String>>) {
         .iter()
         .filter(|pat| !pat.notes.is_empty())
         .map(|pat| {
-            let n: Vec<String> = pat.notes.iter().map(|n| format!("{}:{}:{}:{}:{}", n.position, n.channel, n.length, n.key, n.velocity)).collect();
+            let n: Vec<String> = pat
+                .notes
+                .iter()
+                .map(|n| format!("{}:{}:{}:{}:{}", n.position, n.channel, n.length, n.key, n.velocity))
+                .collect();
             format!("{} {}", pat.number, n.join(","))
         })
         .collect();
@@ -65,17 +86,38 @@ fn parts(p: &Project) -> (Vec<(&'static str, String)>, Vec<Option<String>>) {
         .iter()
         .take(104)
         .map(|m| {
-            let slots: Vec<String> = m.slots.iter().map(|s| s.as_ref().map_or(String::new(), |s| s.name.clone())).collect();
+            let slots: Vec<String> =
+                m.slots.iter().map(|s| s.as_ref().map_or(String::new(), |s| s.name.clone())).collect();
             // FL writes level records for routes that do not exist and drops them in a resave: only routed ones count.
-            let mut sends: Vec<(u16, f64)> = m.send_levels.iter().copied().filter(|(d, _)| m.routes.contains(d)).collect();
+            let mut sends: Vec<(u16, f64)> =
+                m.send_levels.iter().copied().filter(|(d, _)| m.routes.contains(d)).collect();
             sends.sort_by(|a, b| a.partial_cmp(b).unwrap());
             format!(
                 "{} {:?} {:?} {:?} {:?} {:?} {} {:?} {:?} {:?}",
-                m.index, m.name, m.volume, m.pan, m.routes, slots, m.enabled, m.slot_on, m.latency_out + 0.0, sends
+                m.index,
+                m.name,
+                m.volume,
+                m.pan,
+                m.routes,
+                slots,
+                m.enabled,
+                m.slot_on,
+                m.latency_out + 0.0,
+                sends
             )
         })
         .collect();
-    let mut links: Vec<String> = p.automations.iter().map(|a| format!("{} {:?}", a.channel, { let mut t = a.targets.clone(); t.sort(); t })).collect();
+    let mut links: Vec<String> = p
+        .automations
+        .iter()
+        .map(|a| {
+            format!("{} {:?}", a.channel, {
+                let mut t = a.targets.clone();
+                t.sort();
+                t
+            })
+        })
+        .collect();
     links.sort();
     let parts = vec![
         ("tempo", format!("{:?} {} {:?}", p.tempo, p.ppq, p.bar)),

@@ -77,7 +77,12 @@ fn open(path: &std::path::Path) -> App {
     }
     // Mixer effects are hosted a few ticks after loading.
     run(&mut app, Duration::from_millis(500));
-    eprintln!("{}: loaded in {:.1} s, {} plugins hosted", path.display(), t0.elapsed().as_secs_f64(), app.state.session.plugins.hosted.len());
+    eprintln!(
+        "{}: loaded in {:.1} s, {} plugins hosted",
+        path.display(),
+        t0.elapsed().as_secs_f64(),
+        app.state.session.plugins.hosted.len()
+    );
     app
 }
 
@@ -106,7 +111,9 @@ fn space(app: &mut App, presses: &mut Vec<Press>, phase: &'static str) {
 fn save_audio(rec: &Recording, presses: &[Press]) {
     let audio = sim::take_audio();
     sim::capture_audio(false);
-    let (Some(path), Some(c), Some(started)) = (std::env::var_os("OS_CHECK_WAV"), rec.config, rec.started) else { return };
+    let (Some(path), Some(c), Some(started)) = (std::env::var_os("OS_CHECK_WAV"), rec.config, rec.started) else {
+        return;
+    };
     let bytes = (audio.len() * 4) as u32;
     let mut w = Vec::with_capacity(44 + bytes as usize);
     w.extend_from_slice(b"RIFF");
@@ -125,7 +132,16 @@ fn save_audio(rec: &Recording, presses: &[Press]) {
         w.extend_from_slice(&v.to_le_bytes());
     }
     let _ = std::fs::write(&path, w);
-    let marks: String = presses.iter().map(|p| format!("{:.4} {}\n", p.at.saturating_duration_since(started).as_secs_f64(), if p.play { "play" } else { "stop" })).collect();
+    let marks: String = presses
+        .iter()
+        .map(|p| {
+            format!(
+                "{:.4} {}\n",
+                p.at.saturating_duration_since(started).as_secs_f64(),
+                if p.play { "play" } else { "stop" }
+            )
+        })
+        .collect();
     let mut marks_path = std::path::PathBuf::from(&path).into_os_string();
     marks_path.push(".presses");
     let _ = std::fs::write(marks_path, marks);
@@ -166,8 +182,19 @@ fn report(rec: &Recording, presses: &[Press], fixed: usize) -> String {
     let n = rec.blocks.len();
     let at = |b: usize| started + rec.blocks[b].due;
     // Heard as the transport tells (`Transport::heard_dropouts`); a device underrun, by the blocks around it.
-    let sound = |b: usize| rec.moved(b, heard) > 0 || (rec.blocks[b].xrun && (rec.blocks[b].peak > SILENT || (b > 0 && rec.blocks[b - 1].peak > SILENT)));
-    let _ = writeln!(out, "device: {} frames at {} Hz ({:.2} ms a block), {} blocks ({:.1} s)", c.block, c.rate, period.as_secs_f64() * 1e3, n, n as f64 * period.as_secs_f64());
+    let sound = |b: usize| {
+        rec.moved(b, heard) > 0
+            || (rec.blocks[b].xrun && (rec.blocks[b].peak > SILENT || (b > 0 && rec.blocks[b - 1].peak > SILENT)))
+    };
+    let _ = writeln!(
+        out,
+        "device: {} frames at {} Hz ({:.2} ms a block), {} blocks ({:.1} s)",
+        c.block,
+        c.rate,
+        period.as_secs_f64() * 1e3,
+        n,
+        n as f64 * period.as_secs_f64()
+    );
     // Every block with a dropout, by kind: an empty block, a plugin's missed tick, the device's own underrun.
     let mut seen = Vec::new();
     for b in 0..n {
@@ -189,7 +216,11 @@ fn report(rec: &Recording, presses: &[Press], fixed: usize) -> String {
     phases.dedup();
     // The press a block came after.
     let after = |b: usize| presses.iter().rev().find(|p| p.at <= at(b));
-    let _ = writeln!(out, "\n{:<10} {:>24} {:>24} {:>24} {:>9} {:>9}", "phase", "feeder late (heard/all)", "plugin late (heard/all)", "device (heard/all)", "<100 ms", "<100 ms");
+    let _ = writeln!(
+        out,
+        "\n{:<10} {:>24} {:>24} {:>24} {:>9} {:>9}",
+        "phase", "feeder late (heard/all)", "plugin late (heard/all)", "device (heard/all)", "<100 ms", "<100 ms"
+    );
     let _ = writeln!(out, "{:<10} {:>24} {:>24} {:>24} {:>9} {:>9}", "", "", "", "", "of Play", "of Stop");
     for ph in &phases {
         let mine: Vec<&Seen> = seen.iter().filter(|s| after(s.block).is_some_and(|p| p.phase == *ph)).collect();
@@ -198,20 +229,38 @@ fn report(rec: &Recording, presses: &[Press], fixed: usize) -> String {
             format!("{}/{}", all.iter().filter(|s| s.sound).count(), all.len())
         };
         let soon = |play: bool| {
-            mine.iter().filter(|s| after(s.block).is_some_and(|p| p.play == play && at(s.block) - p.at < Duration::from_millis(100))).count()
+            mine.iter()
+                .filter(|s| {
+                    after(s.block).is_some_and(|p| p.play == play && at(s.block) - p.at < Duration::from_millis(100))
+                })
+                .count()
         };
-        let _ = writeln!(out, "{:<10} {:>24} {:>24} {:>24} {:>9} {:>9}", ph, count("feeder late"), count("plugin late"), count("device underrun"), soon(true), soon(false));
+        let _ = writeln!(
+            out,
+            "{:<10} {:>24} {:>24} {:>24} {:>9} {:>9}",
+            ph,
+            count("feeder late"),
+            count("plugin late"),
+            count("device underrun"),
+            soon(true),
+            soon(false)
+        );
     }
     // The plugins that took the most time in block `b`'s interval (what the feeder rendered for it).
     let top = |b: usize, k: usize| {
-        let mut v: Vec<(u64, &str)> = (fixed..rec.probes.len()).map(|p| (rec.moved(b, p), rec.probes[p].as_str())).filter(|(ns, _)| *ns > 0).collect();
+        let mut v: Vec<(u64, &str)> = (fixed..rec.probes.len())
+            .map(|p| (rec.moved(b, p), rec.probes[p].as_str()))
+            .filter(|(ns, _)| *ns > 0)
+            .collect();
         v.sort_by(|a, b| b.0.cmp(&a.0));
         v.truncate(k);
         v.iter().map(|(ns, name)| format!("{name} {:.2} ms", *ns as f64 * 1e-6)).collect::<Vec<_>>().join(", ")
     };
     let ms = |ns: u64| ns as f64 * 1e-6;
     let line = |out: &mut String, b: usize, what: &str| {
-        let p = after(b).map_or(String::new(), |p| format!("{:>6.0} ms after {}", (at(b) - p.at).as_secs_f64() * 1e3, if p.play { "Play" } else { "Stop" }));
+        let p = after(b).map_or(String::new(), |p| {
+            format!("{:>6.0} ms after {}", (at(b) - p.at).as_secs_f64() * 1e3, if p.play { "Play" } else { "Stop" })
+        });
         let blk = &rec.blocks[b];
         let _ = writeln!(
             out,
@@ -242,7 +291,12 @@ fn report(rec: &Recording, presses: &[Press], fixed: usize) -> String {
     let _ = write!(out, "{}", costs(rec, presses, render));
     let late = rec.blocks.iter().map(|b| b.late).max().unwrap_or_default();
     let took = rec.blocks.iter().map(|b| b.took).max().unwrap_or_default();
-    let _ = writeln!(out, "\nthe device's callback: woke at most {:.2} ms late, mixed in at most {:.2} ms", late.as_secs_f64() * 1e3, took.as_secs_f64() * 1e3);
+    let _ = writeln!(
+        out,
+        "\nthe device's callback: woke at most {:.2} ms late, mixed in at most {:.2} ms",
+        late.as_secs_f64() * 1e3,
+        took.as_secs_f64() * 1e3
+    );
     out
 }
 
@@ -275,9 +329,16 @@ fn costs(rec: &Recording, presses: &[Press], render: usize) -> String {
         format!("median {:.2} ms, worst {:.2} ms", ms(v[v.len() / 2]), ms(v[v.len() - 1]))
     };
     let _ = writeln!(out, "\nafter Play ({} of them):", sums.len());
-    let _ = writeln!(out, "  render time of the first {:.0} ms of blocks: {}", ms(first.as_secs_f64()), stats(&mut sums));
-    let _ = writeln!(out, "  the longest of those blocks: {} ({:.2} ms a block)", stats(&mut worst), ms(period.as_secs_f64()));
-    let _ = writeln!(out, "  first sound: {} after the press ({} of them sounded)", stats(&mut heard.clone()), heard.len());
+    let _ =
+        writeln!(out, "  render time of the first {:.0} ms of blocks: {}", ms(first.as_secs_f64()), stats(&mut sums));
+    let _ = writeln!(
+        out,
+        "  the longest of those blocks: {} ({:.2} ms a block)",
+        stats(&mut worst),
+        ms(period.as_secs_f64())
+    );
+    let _ =
+        writeln!(out, "  first sound: {} after the press ({} of them sounded)", stats(&mut heard.clone()), heard.len());
     // Clicks: the largest step in the 200 ms after each Stop, and while playing (from 200 ms after Play to the Stop).
     let mut play_step = 0.0f32;
     let mut stops = Vec::new();
@@ -285,15 +346,23 @@ fn costs(rec: &Recording, presses: &[Press], render: usize) -> String {
         let next = presses.get(i + 1).map_or(Duration::from_secs(5), |n| n.at - p.at);
         if p.play {
             let from = p.at + Duration::from_millis(200);
-            play_step = span(from, next.saturating_sub(Duration::from_millis(200))).map(|b| rec.blocks[b].step).fold(play_step, f32::max);
+            play_step = span(from, next.saturating_sub(Duration::from_millis(200)))
+                .map(|b| rec.blocks[b].step)
+                .fold(play_step, f32::max);
         } else {
-            stops.push(span(p.at, Duration::from_millis(200).min(next)).map(|b| rec.blocks[b].step).fold(0.0f32, f32::max));
+            stops.push(
+                span(p.at, Duration::from_millis(200).min(next)).map(|b| rec.blocks[b].step).fold(0.0f32, f32::max),
+            );
         }
     }
     let louder = stops.iter().filter(|&&s| s > play_step).count();
     stops.sort_by(f32::total_cmp);
     if let (Some(&med), Some(&top)) = (stops.get(stops.len() / 2), stops.last()) {
-        let _ = writeln!(out, "\nsample steps (clicks): while playing at most {play_step:.4}; in the 200 ms after Stop median {med:.4}, worst {top:.4}; {louder} of {} Stops above the playing maximum", stops.len());
+        let _ = writeln!(
+            out,
+            "\nsample steps (clicks): while playing at most {play_step:.4}; in the 200 ms after Stop median {med:.4}, worst {top:.4}; {louder} of {} Stops above the playing maximum",
+            stops.len()
+        );
     }
     out
 }
@@ -409,7 +478,13 @@ fn space_with_an_instrument_open() {
     let rec = sim::take();
     let d = app.state.session.transport.drops();
     eprintln!("\n{}", report(&rec, &presses, fixed));
-    eprintln!("the transport counted: {} feeder late, {} plugin late, {} device; {} heard", d.feeder - d0.feeder, d.plugin - d0.plugin, d.device - d0.device, d.heard - d0.heard);
+    eprintln!(
+        "the transport counted: {} feeder late, {} plugin late, {} device; {} heard",
+        d.feeder - d0.feeder,
+        d.plugin - d0.plugin,
+        d.device - d0.device,
+        d.heard - d0.heard
+    );
     eprintln!("{}", c0.since());
     app.state.session.transport.listen(false);
     sim::set(None);

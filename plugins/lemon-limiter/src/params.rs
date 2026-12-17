@@ -139,7 +139,9 @@ pub fn parse_text(t: Text, s: &str, min: i32, max: i32) -> Option<i32> {
     let shows = |v: &i32| key(&value_text(t, *v)) == typed;
     // An end of the range that shows the text is taken first: the ceiling's top text gives the top (2000), not a value
     // next to it that reads the same.
-    [max, min].into_iter().find(shows)
+    [max, min]
+        .into_iter()
+        .find(shows)
         .or_else(|| (min..=max).filter(shows).min_by(near))
         .or_else(|| (min..=max).min_by(near))
 }
@@ -320,7 +322,8 @@ pub fn values_of(fl: &[u8]) -> Vec<i32> {
 /// The plugin's own saved state (nih-plug JSON with the u64 length prefix of its CLAP state) for a slot's saved state.
 pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
     let b = normalized(fl.to_vec());
-    let params: Vec<String> = values_of(&b).iter().zip(&DEFS).map(|(v, d)| format!("\"{}\":{{\"i32\":{v}}}", d.id)).collect();
+    let params: Vec<String> =
+        values_of(&b).iter().zip(&DEFS).map(|(v, d)| format!("\"{}\":{{\"i32\":{v}}}", d.id)).collect();
     let state = format!(
         "{{\"version\":\"{}\",\"params\":{{{}}},\"fields\":{{\"{STATE_FIELD}\":\"\\\"{}\\\"\"}}}}",
         env!("CARGO_PKG_VERSION"),
@@ -419,8 +422,12 @@ mod tests {
         assert_eq!(fl_from_plugin_state(&blob).expect("parses"), fl);
         let p = LimiterParams::default();
         let json: serde_json::Value = serde_json::from_slice(&blob[8..]).unwrap();
-        let fields: BTreeMap<String, String> =
-            json["fields"].as_object().unwrap().iter().map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string())).collect();
+        let fields: BTreeMap<String, String> = json["fields"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string()))
+            .collect();
         p.deserialize_fields(&fields);
         assert_eq!(*p.raw.read().unwrap(), fl);
         // Edited parameters win over the image.

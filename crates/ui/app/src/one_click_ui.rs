@@ -130,7 +130,9 @@ pub fn inputs(editor: bool) -> Vec<PItem> {
             }
             v.push(header(format!("{device} - {}", if stereo { "stereo" } else { "mono" })));
             for i in group {
-                v.push(PItem::new(i.label(), Cmd::OneClick(i.clone(), editor)).mark(Mark::Radio(last.as_ref() == Some(i))));
+                v.push(
+                    PItem::new(i.label(), Cmd::OneClick(i.clone(), editor)).mark(Mark::Radio(last.as_ref() == Some(i))),
+                );
             }
         }
     }
@@ -166,10 +168,16 @@ mod tests {
         let app = app();
         let labels = |v: &[PItem]| v.iter().map(|p| p.label.to_string()).collect::<Vec<_>>();
         let v = items(&app.state);
-        assert_eq!(labels(&v), ["Into the audio editor", "Test ASIO - stereo", "In 1 - In 2", "Test ASIO - mono", "In 1", "In 2"]);
+        assert_eq!(
+            labels(&v),
+            ["Into the audio editor", "Test ASIO - stereo", "In 1 - In 2", "Test ASIO - mono", "In 1", "In 2"]
+        );
         assert!(v[0].enabled && v[0].cmd == Cmd::OneClickEditor && v[1].head && v[3].head);
         assert!(v.iter().all(|p| p.mark != Mark::Radio(true)), "nothing picked yet");
-        capture::set_last_input(&crate::settings_file::store(), &Input { device: "Test ASIO".into(), asio: true, first: 1, stereo: false });
+        capture::set_last_input(
+            &crate::settings_file::store(),
+            &Input { device: "Test ASIO".into(), asio: true, first: 1, stereo: false },
+        );
         let v = submenu(TOOLS_MENU, "Quick record").expect("TOOLS submenu")(&app.state);
         assert_eq!(v[5].mark, Mark::Radio(true), "In 2 dotted");
     }
@@ -188,7 +196,8 @@ mod tests {
         assert!(items.iter().all(|i| !matches!(&i.cmd, Cmd::OneClick(_, false))));
         let channels = app.state.session.project.channels.len();
         let clips = app.state.session.project.arrangement().map_or(0, |a| a.clips.len());
-        app.one_click_begin(Input { device: "Test ASIO".into(), asio: true, first: 0, stereo: true }, None, true).unwrap();
+        app.one_click_begin(Input { device: "Test ASIO".into(), asio: true, first: 0, stereo: true }, None, true)
+            .unwrap();
         app.state.session.transport.pretend_at(0.0, true);
         app.state.session.rec.armed = true;
         app.one_click_tick();
@@ -205,7 +214,8 @@ mod tests {
         assert!(msg.starts_with("Recorded ") && msg.ends_with(" into the audio editor"), "{msg}");
         assert_eq!(app.state.session.project.channels.len(), channels, "no channel");
         assert_eq!(app.state.session.project.arrangement().map_or(0, |a| a.clips.len()), clips, "no clip");
-        let Some(FxReq::Create { track: 0, state: Some(st), .. }) = app.state.session.fx_requests.last().cloned() else {
+        let Some(FxReq::Create { track: 0, state: Some(st), .. }) = app.state.session.fx_requests.last().cloned()
+        else {
             panic!("{:?}", app.state.session.fx_requests)
         };
         let saved = tesla::state::from_plugin_state(&st).unwrap();
@@ -222,7 +232,8 @@ mod tests {
         let _one = RECORDING.lock().unwrap_or_else(|e| e.into_inner());
         let mut app = app();
         let channels = app.state.session.project.channels.len();
-        app.one_click_begin(Input { device: "Test ASIO".into(), asio: true, first: 0, stereo: true }, None, false).unwrap();
+        app.one_click_begin(Input { device: "Test ASIO".into(), asio: true, first: 0, stereo: true }, None, false)
+            .unwrap();
         assert!(app.state.session.rec.audio && capture().on());
         app.state.session.transport.pretend_at(0.0, true);
         app.state.session.rec.armed = true;
@@ -236,7 +247,11 @@ mod tests {
             }
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        assert!(app.state.session.audio_rec.is_none() && !app.state.session.rec.audio && !capture().on(), "{:?}", app.state.message);
+        assert!(
+            app.state.session.audio_rec.is_none() && !app.state.session.rec.audio && !capture().on(),
+            "{:?}",
+            app.state.message
+        );
         assert_eq!(app.state.session.project.channels.len(), channels + 1);
         let ch = app.state.session.project.channels.last().unwrap();
         let path = std::path::PathBuf::from(ch.sample_path.clone().unwrap());

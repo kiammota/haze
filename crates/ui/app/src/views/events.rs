@@ -100,7 +100,13 @@ fn button(ui: &mut Ui, live: bool, r: Rect, a: Action, hint: &'static str, face:
     let down = live && ui.down(r, &a);
     let t = ui.t;
     kit::button(ui.c, t, r, kit::State::new(hov, down, on));
-    let ink = if on && super::lemon(ui) { lk::ink_on_lit(t) } else if hov { t.tx(0xffffff) } else { t.text };
+    let ink = if on && super::lemon(ui) {
+        lk::ink_on_lit(t)
+    } else if hov {
+        t.tx(0xffffff)
+    } else {
+        t.text
+    };
     match face {
         Ok(text) => {
             let f = Font::new(14);
@@ -156,7 +162,15 @@ fn paint_one(ui: &mut Ui, s: &State, e: &EventsUi, front: bool) {
         (Tool::Zoom, "Zoom", "Zoom (Z; click: in, drag: on the stretch, right-click: out)"),
     ];
     for (i, (tool, text, hint)) in tools.into_iter().enumerate() {
-        button(ui, front, at(80.0 + 64.0 * i as f32, 34.0, 60.0, 24.0), Action::Events(EvAct::Tool(tool)), hint, Ok(text), e.tool == tool);
+        button(
+            ui,
+            front,
+            at(80.0 + 64.0 * i as f32, 34.0, 60.0, 24.0),
+            Action::Events(EvAct::Tool(tool)),
+            hint,
+            Ok(text),
+            e.tool == tool,
+        );
     }
 
     let g = graph_of(e);

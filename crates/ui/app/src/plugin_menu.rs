@@ -20,11 +20,20 @@ use crate::plugin_db::{self as db, Entry, MenuView, Mode};
 pub enum PlugCmd {
     /// Generator `index` (into `Plugins::available`): a new channel at the bottom of the rack, or right below row
     /// `after`.
-    Generator { index: usize, after: Option<usize> },
+    Generator {
+        index: usize,
+        after: Option<usize>,
+    },
     /// Generator `index` in place of rack row `row`'s (channel menu / plugin window menu > Replace ▸).
-    Replace { index: usize, row: usize },
+    Replace {
+        index: usize,
+        row: usize,
+    },
     /// Effect `index` (into `Plugins::effects`) into the selected mixer track: slot `slot`, else its first empty slot.
-    Effect { index: usize, slot: Option<u8> },
+    Effect {
+        index: usize,
+        slot: Option<u8>,
+    },
     /// Find new plugins (a background scan).
     Find,
     /// Settings > Plugins.
@@ -71,7 +80,10 @@ pub fn pick(target: Target, effect: bool, index: usize) -> Cmd {
         (_, true) => PlugCmd::Effect { index, slot: None },
         (Target::Gen(after), false) => PlugCmd::Generator { index, after },
         (Target::Replace(row), false) => PlugCmd::Replace { index, row },
-        (Target::All | Target::Container(_) | Target::Member(..) | Target::MemberInst(..) | Target::Track(_), false) => PlugCmd::Generator { index, after: None },
+        (
+            Target::All | Target::Container(_) | Target::Member(..) | Target::MemberInst(..) | Target::Track(_),
+            false,
+        ) => PlugCmd::Generator { index, after: None },
     })
 }
 
@@ -89,7 +101,9 @@ fn head(label: String) -> PItem {
 fn section(s: &State, effect: bool, target: Target, nested: bool) -> Vec<PItem> {
     let list = if effect { &s.plugdb.lists.fx } else { &s.plugdb.lists.gens };
     if list.is_empty() {
-        return vec![PItem::new(if effect { "(no effect plugins found)" } else { "(no instruments found)" }, Cmd::Nothing).off()];
+        return vec![
+            PItem::new(if effect { "(no effect plugins found)" } else { "(no instruments found)" }, Cmd::Nothing).off(),
+        ];
     }
     let mut v: Vec<PItem> = list.iter().filter(|e| e.favorite).map(|e| item(e, target, effect)).collect();
     let rest: Vec<&Entry> = list.iter().filter(|e| !e.favorite).collect();
@@ -127,15 +141,26 @@ fn section(s: &State, effect: bool, target: Target, nested: bool) -> Vec<PItem> 
 }
 
 /// The display modes as their radio items name them (spec §2-3); ADD's radios are the same.
-pub const VIEWS: &[(&str, MenuView)] = &[("Categories", MenuView::Categories), ("Simple", MenuView::Simple), ("By vendor", MenuView::Vendor)];
+pub const VIEWS: &[(&str, MenuView)] =
+    &[("Categories", MenuView::Categories), ("Simple", MenuView::Simple), ("By vendor", MenuView::Vendor)];
 
 /// After the lists (spec §2): Find new plugins, Manage plugins..., the display modes.
 fn footer(s: &State) -> Vec<PItem> {
     let view = s.plugdb.prefs.menu_view;
     let scanning = s.plugdb.progress.is_some();
-    let find = PItem::new(if scanning { "Scan for new plugins (scanning...)" } else { "Scan for new plugins" }, Cmd::Plugin(PlugCmd::Find));
-    let mut v = vec![PItem::sep(), if scanning { find.off() } else { find }, PItem::new("Manage plugins...", Cmd::Plugin(PlugCmd::Manage)), PItem::sep()];
-    v.extend(VIEWS.iter().map(|&(label, m)| PItem::new(label, Cmd::Plugin(PlugCmd::View(m))).mark(Mark::Radio(view == m))));
+    let find = PItem::new(
+        if scanning { "Scan for new plugins (scanning...)" } else { "Scan for new plugins" },
+        Cmd::Plugin(PlugCmd::Find),
+    );
+    let mut v = vec![
+        PItem::sep(),
+        if scanning { find.off() } else { find },
+        PItem::new("Manage plugins...", Cmd::Plugin(PlugCmd::Manage)),
+        PItem::sep(),
+    ];
+    v.extend(
+        VIEWS.iter().map(|&(label, m)| PItem::new(label, Cmd::Plugin(PlugCmd::View(m))).mark(Mark::Radio(view == m))),
+    );
     v
 }
 
@@ -158,7 +183,9 @@ pub fn items(s: &State, target: Target, nested: bool) -> Vec<PItem> {
             v.push(PItem::head("Effects"));
             v.extend(section(s, true, target, nested));
         }
-        Target::Gen(_) | Target::Replace(_) | Target::MemberInst(..) | Target::Track(_) => v.extend(section(s, false, target, nested)),
+        Target::Gen(_) | Target::Replace(_) | Target::MemberInst(..) | Target::Track(_) => {
+            v.extend(section(s, false, target, nested))
+        }
         Target::Fx(_) | Target::Container(_) | Target::Member(..) => v.extend(section(s, true, target, nested)),
     }
     v.extend(footer(s));
@@ -207,7 +234,18 @@ pub fn add_generator(app: &mut App, index: usize, after: Option<usize>) -> Optio
     crate::mixer::track_ids(s);
     let n = s.session.project.channels.len();
     let to = after.filter(|&r| r + 1 < n).map(|r| r + 1);
-    let first = vec![Command::AddChannel { name: None, plugin: (!sampler).then(|| d.name.clone()), sample: None, track: None, kind: None, color: None, target: None, points: Vec::new(), children: Vec::new(), state: None }];
+    let first = vec![Command::AddChannel {
+        name: None,
+        plugin: (!sampler).then(|| d.name.clone()),
+        sample: None,
+        track: None,
+        kind: None,
+        color: None,
+        target: None,
+        points: Vec::new(),
+        children: Vec::new(),
+        state: None,
+    }];
     let id_of = |r: &[serde_json::Value]| r.first().and_then(|v| v["channel"].as_u64()).map(|id| id as u32);
     let made = crate::control_ui::command_then(s, crate::history::ADD_CHANNEL, first, |_, r| {
         id_of(r).zip(to).map(|(channel, row)| Command::MoveChannel { channel, row }).into_iter().collect()
@@ -238,7 +276,10 @@ pub fn is_sampler(d: &host::Descriptor) -> bool {
 /// Channel `id` on row `row` just given generator `index`: the interface hosts it its own way, so its plugin window
 /// opens (a command's own hosting opens none, `control::host`).
 pub fn open_hosted(s: &mut crate::app::State, id: u32, row: usize, sampler: bool, index: usize) {
-    s.session.control.host.retain(|r| !matches!(r, crate::control::HostReq::Instrument { channel, .. } if channel.0 == id));
+    s.session
+        .control
+        .host
+        .retain(|r| !matches!(r, crate::control::HostReq::Instrument { channel, .. } if channel.0 == id));
     if sampler {
         s.session.pending_open = Some(row);
     } else {
@@ -274,7 +315,15 @@ pub fn replace_generator(app: &mut App, index: usize, row: usize) -> Option<Stri
 pub fn add_effect(app: &mut App, index: usize, slot: Option<u8>) -> Option<String> {
     let s = &app.state;
     let t = s.selected_mixer;
-    let slot = slot.or_else(|| s.session.project.mixer.iter().find(|m| m.index == t).and_then(|m| m.slots.iter().position(Option::is_none)).map(|k| k as u8));
+    let slot = slot.or_else(|| {
+        s.session
+            .project
+            .mixer
+            .iter()
+            .find(|m| m.index == t)
+            .and_then(|m| m.slots.iter().position(Option::is_none))
+            .map(|k| k as u8)
+    });
     match slot {
         Some(k) => crate::mixer::run(app, crate::mixer::MCmd::AddEffect(k, index)),
         None => Some("Every slot of this track is in use".into()),

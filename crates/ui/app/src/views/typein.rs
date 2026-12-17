@@ -20,11 +20,7 @@ pub fn paint(ui: &mut Ui, s: &State, e: &TextEdit, t: Target, norm: bool) {
 
     // The field: the text, its selection or the caret.
     let len = crate::line_edit::char_len(&e.text);
-    let (cursor, anchor) = if e.sel {
-        (len, (len > 0).then_some(0))
-    } else {
-        (e.cursor, e.anchor)
-    };
+    let (cursor, anchor) = if e.sel { (len, (len > 0).then_some(0)) } else { (e.cursor, e.anchor) };
     let style = crate::line_edit::Style {
         font: Font::new(17),
         text: th.text,
@@ -41,7 +37,10 @@ pub fn paint(ui: &mut Ui, s: &State, e: &TextEdit, t: Target, norm: bool) {
 
     // Mode buttons: the knob's unit, then "A" (normalized).
     if let Some((label, name)) = typein::mode_button(t) {
-        let buttons = [(label, format!("Enter value as: {name}"), false), ("A", "Type in normalized value (0-1) or %".to_string(), true)];
+        let buttons = [
+            (label, format!("Enter value as: {name}"), false),
+            ("A", "Type in normalized value (0-1) or %".to_string(), true),
+        ];
         for (i, (label, hint, is_norm)) in buttons.into_iter().enumerate() {
             let b = Rect::new(r.x + 202.0 + 19.0 * i as f32, r.y + 3.0, 18.0, 17.0);
             let hov = ui.hit(b, Action::TypeIn(TiAct::Mode(is_norm)), hint);
@@ -57,7 +56,11 @@ pub fn paint(ui: &mut Ui, s: &State, e: &TextEdit, t: Target, norm: bool) {
     let ok = Rect::new(r.x + 3.0, r.y + 30.0, 16.0, 18.0);
     let ok_hov = ui.hit(ok, Action::TypeIn(TiAct::Accept), "Accept");
     let (cx, cy) = (ok.cx(), ok.cy());
-    ui.c.polyline(&[(cx - 4.5, cy), (cx - 1.5, cy + 3.5), (cx + 4.5, cy - 4.0)], 1.5, if ok_hov { th.text } else { dim });
+    ui.c.polyline(
+        &[(cx - 4.5, cy), (cx - 1.5, cy + 3.5), (cx + 4.5, cy - 4.0)],
+        1.5,
+        if ok_hov { th.text } else { dim },
+    );
     let close = Rect::new(r.x + 23.0, r.y + 30.0, 16.0, 18.0);
     let close_hov = ui.hit(close, Action::TypeIn(TiAct::Close), "Close (Esc)");
     let (cx, cy, c) = (close.cx(), close.cy(), if close_hov { th.text } else { dim });

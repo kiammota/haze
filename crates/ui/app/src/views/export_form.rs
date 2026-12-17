@@ -34,7 +34,17 @@ const ITEM_H: f32 = 20.0;
 /// Paints form `f` of dialog `m`.
 pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &ExportForm) {
     let r = place(s, m, W, H);
-    frame(ui, r, if f.to_clip { crate::pattern_render::TITLE } else if !f.tracks.is_empty() { ef::TRACKS_TITLE } else { ef::TITLE });
+    frame(
+        ui,
+        r,
+        if f.to_clip {
+            crate::pattern_render::TITLE
+        } else if !f.tracks.is_empty() {
+            ef::TRACKS_TITLE
+        } else {
+            ef::TITLE
+        },
+    );
     let t = ui.t;
     let font = Font::new(13);
     let lh = ui.c.line_height(font);
@@ -165,7 +175,10 @@ fn bottom(ui: &mut Ui, r: Rect, f: &ExportForm) {
     check_k(ui, f, r.x + 16.0, by + BTN_H / 2.0, 10);
     let width = |ui: &mut Ui, s: &str| (ui.c.text_width(font, s) + 28.0).max(BTN_W).round();
     let mut x = r.right() - 12.0;
-    for (text, h, main, hint) in [("Cancel", DHit::Cancel, false, "Close without exporting (Esc)"), (ef::MAIN, DHit::Form(FHit::Main), true, "Render and write the files (Enter)")] {
+    for (text, h, main, hint) in [
+        ("Cancel", DHit::Cancel, false, "Close without exporting (Esc)"),
+        (ef::MAIN, DHit::Form(FHit::Main), true, "Render and write the files (Enter)"),
+    ] {
         let bw = width(ui, text);
         x -= bw;
         let b = Rect::new(x, by, bw, BTN_H);
@@ -203,7 +216,11 @@ pub(super) fn list<S: AsRef<str>>(ui: &mut Ui, s: &State, items: &[S], now: usiz
     hit(ui, Rect::new(0.0, 0.0, s.screen.0, s.screen.1), DHit::Form(FHit::Shut), "");
     let h = items.len() as f32 * ITEM_H + 6.0;
     let below = Rect::new(b.x, b.bottom() + 2.0, b.w.max(120.0), h);
-    let p = if below.bottom() > s.screen.1 - 4.0 { Rect::new(below.x, (b.y - 2.0 - h).max(0.0), below.w, h) } else { below };
+    let p = if below.bottom() > s.screen.1 - 4.0 {
+        Rect::new(below.x, (b.y - 2.0 - h).max(0.0), below.w, h)
+    } else {
+        below
+    };
     let lemon = lemon(ui);
     if lemon {
         lk::popup(ui.c, t, p);

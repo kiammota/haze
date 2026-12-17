@@ -90,7 +90,12 @@ fn wrap(line: &str, width: usize) -> String {
     let (head, list) = line.split_once(": ").unwrap_or((line, ""));
     let items: Vec<&str> = list.split(", ").filter(|i| !i.is_empty()).collect();
     let mut pieces = vec![if items.is_empty() { head.to_string() } else { format!("{head}:") }];
-    pieces.extend(items.iter().enumerate().map(|(i, item)| if i + 1 < items.len() { format!("{item},") } else { item.to_string() }));
+    pieces.extend(
+        items
+            .iter()
+            .enumerate()
+            .map(|(i, item)| if i + 1 < items.len() { format!("{item},") } else { item.to_string() }),
+    );
     let mut out = String::new();
     let mut now = String::new();
     for piece in pieces {
@@ -129,7 +134,18 @@ mod tests {
     fn shipped() -> Vec<String> {
         let out = cargo()
             .current_dir(root())
-            .args(["tree", "--workspace", "--locked", "--offline", "--color", "never", "--target", "all", "-e", "normal,no-proc-macro"])
+            .args([
+                "tree",
+                "--workspace",
+                "--locked",
+                "--offline",
+                "--color",
+                "never",
+                "--target",
+                "all",
+                "-e",
+                "normal,no-proc-macro",
+            ])
             .args(["--prefix", "none", "--format", "{p}"])
             .output()
             .expect("cargo tree runs");
@@ -141,7 +157,10 @@ mod tests {
                 // "(*)" marks a crate shown before; a path (the workspace's crates) is not third-party; a git
                 // source is.
                 let source = paren.split(')').next().unwrap_or("");
-                let ours = !source.is_empty() && source != "*" && !source.starts_with("http") && !source.starts_with("registry");
+                let ours = !source.is_empty()
+                    && source != "*"
+                    && !source.starts_with("http")
+                    && !source.starts_with("registry");
                 let (name, version) = head.trim().split_once(" v")?;
                 (!ours).then(|| format!("{name} {version}"))
             })

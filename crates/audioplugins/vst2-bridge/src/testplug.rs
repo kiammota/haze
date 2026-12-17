@@ -66,7 +66,14 @@ fn this<'a>(e: *mut Effect) -> &'a mut Test {
     unsafe { &mut *(e as *mut Test) }
 }
 
-unsafe extern "C" fn control(e: *mut Effect, opcode: i32, index: i32, value: isize, ptr: *mut c_void, opt: f32) -> isize {
+unsafe extern "C" fn control(
+    e: *mut Effect,
+    opcode: i32,
+    index: i32,
+    value: isize,
+    ptr: *mut c_void,
+    opt: f32,
+) -> isize {
     let t = this(e);
     let _ = (value, opt);
     match opcode {
@@ -154,7 +161,22 @@ fn open_editor(parent: *mut c_void) -> isize {
     use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExW, WS_CHILD, WS_VISIBLE};
     let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
     let title: Vec<u16> = "Bridge Test\0".encode_utf16().collect();
-    unsafe { CreateWindowExW(0, class.as_ptr(), title.as_ptr(), WS_CHILD | WS_VISIBLE, 0, 0, 200, 100, parent, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null()) as isize }
+    unsafe {
+        CreateWindowExW(
+            0,
+            class.as_ptr(),
+            title.as_ptr(),
+            WS_CHILD | WS_VISIBLE,
+            0,
+            0,
+            200,
+            100,
+            parent,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null(),
+        ) as isize
+    }
 }
 
 #[cfg(windows)]
@@ -174,7 +196,8 @@ fn close_editor(_: isize) {}
 
 unsafe extern "C" fn process(e: *mut Effect, inputs: *const *const f32, outputs: *mut *mut f32, frames: i32) {
     let t = this(e);
-    let time = unsafe { (t.callback.expect("callback"))(e, host_op::GET_TIME, 0, 0, std::ptr::null_mut(), 0.0) } as *const TimeInfo;
+    let time = unsafe { (t.callback.expect("callback"))(e, host_op::GET_TIME, 0, 0, std::ptr::null_mut(), 0.0) }
+        as *const TimeInfo;
     let tempo = if time.is_null() { 0.0 } else { (unsafe { (*time).tempo }) as f32 };
     let note = if t.held.iter().any(|&h| h) { 0.25 } else { 0.0 };
     for c in 0..2 {

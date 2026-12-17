@@ -106,7 +106,8 @@ pub fn place(s: &mut State, at: u32, files: &[PathBuf]) -> String {
         .filter(|f| f.extension().is_some_and(|e| e.eq_ignore_ascii_case("wav")))
         .map(|f| f.to_string_lossy().into_owned())
         .collect();
-    let used: std::collections::HashSet<u16> = crate::edit::playlist::clips(&s.session).iter().map(|c| c.track).collect();
+    let used: std::collections::HashSet<u16> =
+        crate::edit::playlist::clips(&s.session).iter().map(|c| c.track).collect();
     let free = (0..crate::edit::playlist::TRACKS).filter(|t| !used.contains(t));
     let todo: Vec<(&str, u16)> = wavs.iter().map(String::as_str).zip(free).collect();
     let placed = crate::playlist::add_audio_clips(s, &todo, at);
@@ -211,11 +212,17 @@ mod tests {
         app.arm_tracks(&[2, 3], true);
         let bus = [2, 3].map(|t| crate::edit::mixer::name(&app.state.session, t));
         assert_eq!(render_armed(&mut app), None);
-        let Some(Modal { body: Body::Project(Form::Export(f)), .. }) = app.state.dialogs.last_mut() else { panic!("no form") };
+        let Some(Modal { body: Body::Project(Form::Export(f)), .. }) = app.state.dialogs.last_mut() else {
+            panic!("no form")
+        };
         assert!(f.song && f.selection, "Mode Song selection");
         assert_eq!(f.o.tail, crate::export::Tail::Ring, "Tail Leave remainder");
         assert_eq!(f.stems.len(), 2, "a name each");
-        assert!(f.stems[0].ends_with(&format!("_{}", bus[0])) && f.stems[1].ends_with(&format!("_{}", bus[1])), "{:?}", f.stems);
+        assert!(
+            f.stems[0].ends_with(&format!("_{}", bus[0])) && f.stems[1].ends_with(&format!("_{}", bus[1])),
+            "{:?}",
+            f.stems
+        );
         f.folder = dir.clone();
         let stems = f.stems.clone();
         let steps = app.state.session.history.done();

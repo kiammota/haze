@@ -199,7 +199,18 @@ impl Panel {
     /// Whether a group separator line comes before it (at its left edge), as the classic layout has them (spec:
     /// ui/toolbar-menu.md §2).
     pub fn separator(self) -> bool {
-        matches!(self, Panel::Transport | Panel::Recording | Panel::Monitor | Panel::Cpu | Panel::Utilities | Panel::Volume | Panel::SongPos | Panel::Modes | Panel::Windows)
+        matches!(
+            self,
+            Panel::Transport
+                | Panel::Recording
+                | Panel::Monitor
+                | Panel::Cpu
+                | Panel::Utilities
+                | Panel::Volume
+                | Panel::SongPos
+                | Panel::Modes
+                | Panel::Windows
+        )
     }
 
     /// The home panel whose slot holds band point (x, y) of the classic layout, for what is laid out in home px (the
@@ -296,7 +307,10 @@ impl Layout {
             let Some((k, v)) = line.split_once('=') else { continue };
             match k.trim() {
                 "row" if rows.len() < MAX_ROWS => rows.push(v.split_whitespace().filter_map(Panel::from_key).collect()),
-                "logo" => { let _ = v; logo = false; }
+                "logo" => {
+                    let _ = v;
+                    logo = false;
+                }
                 _ => {}
             }
         }
@@ -376,12 +390,11 @@ fn edit_sizes(editing: bool) -> (f32, f32) {
 /// Row width with its flexible spaces as narrow as they get, optionally excluding a platform-owned panel.
 fn row_width_filtered(row: &[Panel], editing: bool, hide_caption: bool) -> f32 {
     let (lead, flex) = edit_sizes(editing);
-    lead
-        + row
-            .iter()
-            .filter(|&&p| !hide_caption || p != Panel::Caption)
-            .map(|&p| if p == Panel::Flex { flex } else { p.width() })
-            .sum::<f32>()
+    lead + row
+        .iter()
+        .filter(|&&p| !hide_caption || p != Panel::Caption)
+        .map(|&p| if p == Panel::Flex { flex } else { p.width() })
+        .sum::<f32>()
 }
 
 /// The panels of `l` laid out in a band `width` px wide, each row after its grip while editing. The flexible spaces of
@@ -399,11 +412,8 @@ pub fn place_filtered(l: &Layout, width: f32, editing: bool, hide_caption: bool)
     for (r, row) in l.rows.iter().enumerate() {
         let pin_caption = r == 0 && !editing && !hide_caption && row.contains(&Panel::Caption);
         let omit_caption = hide_caption || pin_caption;
-        let flexes = row
-            .iter()
-            .filter(|&&p| !omit_caption || p != Panel::Caption)
-            .filter(|&&p| p == Panel::Flex)
-            .count();
+        let flexes =
+            row.iter().filter(|&&p| !omit_caption || p != Panel::Caption).filter(|&&p| p == Panel::Flex).count();
         let row_width = row_width_filtered(row, editing, hide_caption);
         let share = if flexes == 0 { 0.0 } else { ((avail - row_width).max(0.0) / flexes as f32).floor() };
         let mut x = lead;
@@ -432,10 +442,7 @@ pub fn natural_width(l: &Layout, editing: bool) -> f32 {
 
 /// Like [`natural_width`], optionally excluding the main-window caption controls.
 pub fn natural_width_filtered(l: &Layout, editing: bool, hide_caption: bool) -> f32 {
-    l.rows
-        .iter()
-        .map(|row| row_width_filtered(row, editing, hide_caption))
-        .fold(edit_sizes(editing).0, f32::max)
+    l.rows.iter().map(|row| row_width_filtered(row, editing, hide_caption)).fold(edit_sizes(editing).0, f32::max)
 }
 
 /// A factory preset (spec: ui/toolbar-menu.md §8).
@@ -457,32 +464,59 @@ use Panel::*;
 pub const PRESETS: [Preset; 8] = [
     Preset {
         name: "Classic",
-        rows: &[&[Hint, Transport, Recording, Time, Monitor, Cpu, Utilities, Flex, Caption], &[Menu, Volume, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools]],
+        rows: &[
+            &[Hint, Transport, Recording, Time, Monitor, Cpu, Utilities, Flex, Caption],
+            &[Menu, Volume, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools],
+        ],
         logo: false,
     },
     Preset {
         name: "Hint first",
-        rows: &[&[Hint, Volume, Transport, Recording, Time, Monitor, Cpu, Utilities, Flex, Caption], &[Menu, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools]],
+        rows: &[
+            &[Hint, Volume, Transport, Recording, Time, Monitor, Cpu, Utilities, Flex, Caption],
+            &[Menu, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools],
+        ],
         logo: false,
     },
     Preset {
         name: "Menu first",
-        rows: &[&[Menu, Volume, Transport, Recording, Time, Monitor, Cpu, Utilities, Flex, Caption], &[Hint, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools]],
+        rows: &[
+            &[Menu, Volume, Transport, Recording, Time, Monitor, Cpu, Utilities, Flex, Caption],
+            &[Hint, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools],
+        ],
         logo: false,
     },
     Preset {
         name: "Menu first, caption right",
-        rows: &[&[Menu, Volume, Transport, Recording, Time, Monitor, Cpu, Utilities, Flex, Caption], &[Hint, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools]],
+        rows: &[
+            &[Menu, Volume, Transport, Recording, Time, Monitor, Cpu, Utilities, Flex, Caption],
+            &[Hint, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools],
+        ],
         logo: false,
     },
     Preset {
         name: "Streamlined",
-        rows: &[&[Menu, Transport, Time, Recording, Monitor, Cpu, Flex, Caption], &[Hint, Windows, Tools, Snap, Pattern]],
+        rows: &[
+            &[Menu, Transport, Time, Recording, Monitor, Cpu, Flex, Caption],
+            &[Hint, Windows, Tools, Snap, Pattern],
+        ],
         logo: false,
     },
-    Preset { name: "Compact", rows: &[&[Menu, Transport, Time, Pattern, Flex, Caption], &[Hint, SongPos, Windows, Snap]], logo: false },
-    Preset { name: "One row", rows: &[&[Menu, Hint, Transport, Time, Monitor, Pattern, Snap, Windows, Cpu, Flex, Caption]], logo: false },
-    Preset { name: "One row, centered", rows: &[&[Menu, Flex, Transport, Time, Monitor, Pattern, Windows, Flex, Hint, Caption]], logo: false },
+    Preset {
+        name: "Compact",
+        rows: &[&[Menu, Transport, Time, Pattern, Flex, Caption], &[Hint, SongPos, Windows, Snap]],
+        logo: false,
+    },
+    Preset {
+        name: "One row",
+        rows: &[&[Menu, Hint, Transport, Time, Monitor, Pattern, Snap, Windows, Cpu, Flex, Caption]],
+        logo: false,
+    },
+    Preset {
+        name: "One row, centered",
+        rows: &[&[Menu, Flex, Transport, Time, Monitor, Pattern, Windows, Flex, Hint, Caption]],
+        logo: false,
+    },
 ];
 
 /// Where the user's presets are: the user folder's `Toolbar presets` (in tests the thread's folder, `app::theme_dir`).
@@ -529,7 +563,11 @@ pub fn preset_name(path: &Path) -> String {
 
 /// Writes `l` to `path` (its extension added when missing).
 pub fn write_preset(path: &Path, l: &Layout) -> std::io::Result<PathBuf> {
-    let path = if path.extension().is_some_and(|e| e.eq_ignore_ascii_case(EXT)) { path.to_path_buf() } else { path.with_extension(EXT) };
+    let path = if path.extension().is_some_and(|e| e.eq_ignore_ascii_case(EXT)) {
+        path.to_path_buf()
+    } else {
+        path.with_extension(EXT)
+    };
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -636,7 +674,10 @@ pub fn drop_at(b: &Bar, width: f32, d: &BarDrag, (x, y): (f32, f32), palette: (f
             Moving::Item(r, i) => Some((r, i)),
             _ => None,
         };
-        let idx = place(l, width, b.editing).iter().filter(|p| p.row == row && Some((p.row, p.idx)) != skip && p.x + p.w / 2.0 < x).count();
+        let idx = place(l, width, b.editing)
+            .iter()
+            .filter(|p| p.row == row && Some((p.row, p.idx)) != skip && p.x + p.w / 2.0 < x)
+            .count();
         return Target::Insert { row, idx };
     }
     if (palette.0..palette.1).contains(&y) {
@@ -680,8 +721,14 @@ mod tests {
         assert_eq!((natural_width(&l, false), l.band_h(), l.logo), (1440.0, 83.0, false));
         let placed = place(&l, 1920.0, false);
         assert_eq!(placed.iter().find(|p| p.panel == Panel::Hint).map(|p| p.x), Some(0.0));
-        assert_eq!(placed.iter().find(|p| p.panel == Panel::Caption).map(|p| p.x), Some(1920.0 - Panel::Caption.width()));
-        assert_eq!((Panel::at_home(100.0, 20.0), Panel::at_home(837.0, 75.0), Panel::at_home(4.0, 78.0)), (Some(Panel::Hint), Some(Panel::Pattern), Some(Panel::Menu)));
+        assert_eq!(
+            placed.iter().find(|p| p.panel == Panel::Caption).map(|p| p.x),
+            Some(1920.0 - Panel::Caption.width())
+        );
+        assert_eq!(
+            (Panel::at_home(100.0, 20.0), Panel::at_home(837.0, 75.0), Panel::at_home(4.0, 78.0)),
+            (Some(Panel::Hint), Some(Panel::Pattern), Some(Panel::Menu))
+        );
     }
 
     #[test]
@@ -703,8 +750,15 @@ mod tests {
             assert_eq!(Layout::parse(&l.text().replace('\n', "; ")), Some(l), "{}", p.name);
         }
         // Unknown panels and keys are skipped, second copies and a third row dropped; spaces repeat.
-        let l = Layout::parse("name=x\nrow=menu wobble hint space space menu\nrow=time\nrow=cpu\nlogo=0").expect("a layout");
-        assert_eq!(l, Layout { rows: vec![vec![Panel::Menu, Panel::Hint, Panel::Space, Panel::Space], vec![Panel::Time]], logo: false });
+        let l = Layout::parse("name=x\nrow=menu wobble hint space space menu\nrow=time\nrow=cpu\nlogo=0")
+            .expect("a layout");
+        assert_eq!(
+            l,
+            Layout {
+                rows: vec![vec![Panel::Menu, Panel::Hint, Panel::Space, Panel::Space], vec![Panel::Time]],
+                logo: false
+            }
+        );
         assert_eq!(Layout::parse("row=menu\nlogo=1").map(|l| l.logo), Some(false));
         assert_eq!(Layout::parse("logo=1"), None);
     }
@@ -765,10 +819,22 @@ mod tests {
         assert_eq!(b.layout.rows[0].last(), Some(&Panel::Hint));
         assert!(!apply(&mut b.layout, &d, Target::Insert { row: 1, idx: 0 }));
         // The logo off and on; the rows swapped by a grip; below the palette: nothing.
-        assert!(apply(&mut b.layout, &BarDrag { moving: Moving::Logo, grab: (0.0, 0.0) }, Target::Remove) && !b.layout.logo);
-        assert!(apply(&mut b.layout, &BarDrag { moving: Moving::Tile(Tile::Logo), grab: (0.0, 0.0) }, Target::Insert { row: 0, idx: 0 }) && b.layout.logo);
+        assert!(
+            apply(&mut b.layout, &BarDrag { moving: Moving::Logo, grab: (0.0, 0.0) }, Target::Remove) && !b.layout.logo
+        );
+        assert!(
+            apply(
+                &mut b.layout,
+                &BarDrag { moving: Moving::Tile(Tile::Logo), grab: (0.0, 0.0) },
+                Target::Insert { row: 0, idx: 0 }
+            ) && b.layout.logo
+        );
         let top = b.layout.rows[0].clone();
-        assert!(apply(&mut b.layout, &BarDrag { moving: Moving::Row(0), grab: (0.0, 0.0) }, Target::Insert { row: 1, idx: 0 }));
+        assert!(apply(
+            &mut b.layout,
+            &BarDrag { moving: Moving::Row(0), grab: (0.0, 0.0) },
+            Target::Insert { row: 1, idx: 0 }
+        ));
         assert_eq!(b.layout.rows[1], top);
         assert_eq!(drop_at(&b, 1920.0, &d, (300.0, 500.0), palette), Target::Nothing);
     }

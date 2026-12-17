@@ -235,11 +235,12 @@ impl Sat {
         let f = |x: f64| x.powf(hardness).atan().powf(1.0 / hardness);
         let step = if ceil == 0.0 { 1.0 } else { loud / (f64::from(ceil) * 65536.0) };
         let top = f(step * 65536.0);
-        let mut t: Vec<f32> = (0..=65536).map(|i| {
-            let v = s(f(i as f64 * step) / top);
-            if f64::from(v) < TINY { 0.0 } else { v }
-        })
-        .collect();
+        let mut t: Vec<f32> = (0..=65536)
+            .map(|i| {
+                let v = s(f(i as f64 * step) / top);
+                if f64::from(v) < TINY { 0.0 } else { v }
+            })
+            .collect();
         t.push(t[65536]);
         Sat::Table { t, scale: f64::from(s(1.0 / loud)) * 65536.0, ceil: f64::from(ceil) }
     }
@@ -392,12 +393,21 @@ impl Band {
         }
     }
 
-
     /// The chain on `n` samples of `d` (the band, separated in place, feeding the detector). `audio` is the signal the
     /// gain acts on when it is not the band itself (mid trigger: the unsplit input); the result is left there, else
     /// in `d`. `mix` is the LMH mix (`None` for MASTER).
     #[allow(clippy::too_many_arguments)]
-    fn run(&mut self, dl: &mut [f32], dr: &mut [f32], mut audio: Option<(&mut [f32], &mut [f32])>, n: usize, target: [f32; 4], limit: f32, jump: bool, mix: Option<f32>) {
+    fn run(
+        &mut self,
+        dl: &mut [f32],
+        dr: &mut [f32],
+        mut audio: Option<(&mut [f32], &mut [f32])>,
+        n: usize,
+        target: [f32; 4],
+        limit: f32,
+        jump: bool,
+        mix: Option<f32>,
+    ) {
         if self.mode == MODE_OFF {
             // Only MASTER runs in mode 3: its input times post.
             let (l, r) = match audio.as_mut() {
@@ -555,7 +565,8 @@ impl Fir {
             if high {
                 v = -v + if i == mid { 1.0 } else { 0.0 };
             }
-            let w = 0.35875 - 0.48829 * (q * i as f64).cos() + 0.14128 * (2.0 * q * i as f64).cos() - 0.01168 * (3.0 * q * i as f64).cos();
+            let w = 0.35875 - 0.48829 * (q * i as f64).cos() + 0.14128 * (2.0 * q * i as f64).cos()
+                - 0.01168 * (3.0 * q * i as f64).cos();
             h[off + i] = v * w;
         }
         h
@@ -766,13 +777,18 @@ impl Maximus {
             let half = 0.5 * rate_b;
             let lo = self.low_edge.then(|| Fir::edge(len, flo, flo.min(half), slo, ratio, false, rate_b));
             let hi = self.high_edge.then(|| Fir::edge(len, fhi, fhi.min(half), shi, ratio, true, rate_b));
-            let mid: Vec<f64> = (0..len).map(|i| {
-                let d = if i == (len - 1) / 2 { 1.0 } else { 0.0 };
-                d - lo.as_ref().map_or(0.0, |h| h[i]) - hi.as_ref().map_or(0.0, |h| h[i])
-            })
-            .collect();
+            let mid: Vec<f64> = (0..len)
+                .map(|i| {
+                    let d = if i == (len - 1) / 2 { 1.0 } else { 0.0 };
+                    d - lo.as_ref().map_or(0.0, |h| h[i]) - hi.as_ref().map_or(0.0, |h| h[i])
+                })
+                .collect();
             let single = |h: &[f64]| h.iter().map(|&v| v as f32).collect::<Vec<f32>>();
-            self.fir.taps = [lo.as_deref().map(single).unwrap_or_else(|| vec![0.0; len]), single(&mid), hi.as_deref().map(single).unwrap_or_else(|| vec![0.0; len])];
+            self.fir.taps = [
+                lo.as_deref().map(single).unwrap_or_else(|| vec![0.0; len]),
+                single(&mid),
+                hi.as_deref().map(single).unwrap_or_else(|| vec![0.0; len]),
+            ];
         }
     }
 
@@ -859,7 +875,14 @@ impl Maximus {
         for b in &mut self.bands {
             b.reset();
         }
-        for c in [&mut self.low_lp, &mut self.low_ap, &mut self.mid_hp, &mut self.mid_lp, &mut self.high_hp, &mut self.low_cut] {
+        for c in [
+            &mut self.low_lp,
+            &mut self.low_ap,
+            &mut self.mid_hp,
+            &mut self.mid_lp,
+            &mut self.high_hp,
+            &mut self.low_cut,
+        ] {
             c.clear();
         }
         self.fir.clear();
@@ -942,7 +965,11 @@ impl Maximus {
     /// settings take effect as their own changes do.
     pub fn edit(&mut self, new: State) {
         let old = self.st.clone();
-        if new.oversampling() != old.oversampling() || new.fir() != old.fir() || new.params[P_LOW_SLOPE] != old.params[P_LOW_SLOPE] || new.params[P_HIGH_SLOPE] != old.params[P_HIGH_SLOPE] {
+        if new.oversampling() != old.oversampling()
+            || new.fir() != old.fir()
+            || new.params[P_LOW_SLOPE] != old.params[P_LOW_SLOPE]
+            || new.params[P_HIGH_SLOPE] != old.params[P_HIGH_SLOPE]
+        {
             self.apply(new);
             return;
         }
@@ -952,7 +979,8 @@ impl Maximus {
             }
         }
         let full = new.full_ceiling();
-        let maps_changed: Vec<usize> = (0..BANDS).filter(|&b| new.map(b) != old.map(b) || full != old.full_ceiling()).collect();
+        let maps_changed: Vec<usize> =
+            (0..BANDS).filter(|&b| new.map(b) != old.map(b) || full != old.full_ceiling()).collect();
         let display = new.solo() != old.solo() || new.shown() != old.shown() || new.mid_trigger() != old.mid_trigger();
         self.st = new;
         for b in maps_changed {
@@ -1082,7 +1110,18 @@ impl Maximus {
         let [ml, mr] = &mut self.mid;
         let [hl, hr] = &mut self.high;
         let [ul, ur] = &mut self.un;
-        let (xl, xr, sl, sr, ml, mr, hl, hr, ul, ur) = (&mut xl[..ni], &mut xr[..ni], &mut sl[..ni], &mut sr[..ni], &mut ml[..ni], &mut mr[..ni], &mut hl[..ni], &mut hr[..ni], &mut ul[..ni], &mut ur[..ni]);
+        let (xl, xr, sl, sr, ml, mr, hl, hr, ul, ur) = (
+            &mut xl[..ni],
+            &mut xr[..ni],
+            &mut sl[..ni],
+            &mut sr[..ni],
+            &mut ml[..ni],
+            &mut mr[..ni],
+            &mut hl[..ni],
+            &mut hr[..ni],
+            &mut ul[..ni],
+            &mut ur[..ni],
+        );
         if trig {
             ul.copy_from_slice(xl);
             ur.copy_from_slice(xr);

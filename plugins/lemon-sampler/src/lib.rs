@@ -89,9 +89,11 @@ struct BuiltEntry {
 static BUILT: Mutex<Vec<BuiltEntry>> = Mutex::new(Vec::new());
 
 fn find_built(list: &[BuiltEntry], raw: &Arc<Sample>, source: &fx::Source, key: &FxKey) -> Option<SharedBuilt> {
-    list.iter().filter(|e| std::ptr::eq(e.raw.as_ptr(), Arc::as_ptr(raw)) && e.source == *source && e.key == *key).find_map(|e| {
-        Some(SharedBuilt { sample: e.sample.upgrade()?, looped: e.looped, per_file_frame: e.per_file_frame })
-    })
+    list.iter()
+        .filter(|e| std::ptr::eq(e.raw.as_ptr(), Arc::as_ptr(raw)) && e.source == *source && e.key == *key)
+        .find_map(|e| {
+            Some(SharedBuilt { sample: e.sample.upgrade()?, looped: e.looped, per_file_frame: e.per_file_frame })
+        })
 }
 
 /// `fx::build`, shared with the other instances (`BUILT`). Built outside the lock; when another instance built the
@@ -267,14 +269,18 @@ fn time(t: &Transport) -> dsp::Time {
         Some(d @ (1 | 2 | 4 | 8 | 16)) => 16 / d as u32,
         _ => 4,
     };
-    let song_tick = t.pos_beats().filter(|_| t.playing).map(|b| (b * f64::from(ppq) * f64::from(steps) / 4.0).round().max(0.0) as u64);
+    let song_tick = t
+        .pos_beats()
+        .filter(|_| t.playing)
+        .map(|b| (b * f64::from(ppq) * f64::from(steps) / 4.0).round().max(0.0) as u64);
     dsp::Time { tempo: t.tempo.unwrap_or(130.0), ppq, steps, song_tick, host_ticks: host > 0 }
 }
 
 /// Deferred builds queued or running, in every instance of the process.
 static PENDING_BUILDS: AtomicUsize = AtomicUsize::new(0);
 /// Deferred builds waiting for a thread, and how many threads take them.
-static BUILD_QUEUE: Mutex<(std::collections::VecDeque<Box<dyn FnOnce() + Send>>, usize)> = Mutex::new((std::collections::VecDeque::new(), 0));
+static BUILD_QUEUE: Mutex<(std::collections::VecDeque<Box<dyn FnOnce() + Send>>, usize)> =
+    Mutex::new((std::collections::VecDeque::new(), 0));
 
 /// The host opens a project on this thread (on) or has opened it (off): see `DEFER_BUILDS`.
 pub fn set_deferred_builds(on: bool) {
@@ -297,20 +303,22 @@ fn queue_build(job: Box<dyn FnOnce() + Send>) {
         return;
     }
     q.1 += 1;
-    let spawned = std::thread::Builder::new().name("sampler-build".into()).spawn(|| loop {
-        let job = {
-            let mut q = BUILD_QUEUE.lock().unwrap();
-            match q.0.pop_front() {
-                Some(j) => j,
-                None => {
-                    q.1 -= 1;
-                    return;
+    let spawned = std::thread::Builder::new().name("sampler-build".into()).spawn(|| {
+        loop {
+            let job = {
+                let mut q = BUILD_QUEUE.lock().unwrap();
+                match q.0.pop_front() {
+                    Some(j) => j,
+                    None => {
+                        q.1 -= 1;
+                        return;
+                    }
                 }
-            }
-        };
-        // A build that panics still counts as done, so the host's loading ends.
-        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
-        PENDING_BUILDS.fetch_sub(1, Ordering::AcqRel);
+            };
+            // A build that panics still counts as done, so the host's loading ends.
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
+            PENDING_BUILDS.fetch_sub(1, Ordering::AcqRel);
+        }
     });
     if spawned.is_err() {
         // No thread: the jobs run here, as they would without deferring.
@@ -359,13 +367,27 @@ impl Shared {
 
     /// Replaces the loaded sample (`path` is what the state remembers), with the file's loop and format in `source`
     /// and, for a file that can play from disk, its layout.
-    fn set_loaded(&self, s: Option<Arc<Sample>>, path: &str, source: fx::Source, layout: Option<stream::Layout>, params: &SamplerParams) {
+    fn set_loaded(
+        &self,
+        s: Option<Arc<Sample>>,
+        path: &str,
+        source: fx::Source,
+        layout: Option<stream::Layout>,
+        params: &SamplerParams,
+    ) {
         self.set_file(s, path, source, layout, params);
         self.precompute(params);
     }
 
     /// `set_loaded` without building the played sample.
-    fn set_file(&self, s: Option<Arc<Sample>>, path: &str, source: fx::Source, layout: Option<stream::Layout>, params: &SamplerParams) {
+    fn set_file(
+        &self,
+        s: Option<Arc<Sample>>,
+        path: &str,
+        source: fx::Source,
+        layout: Option<stream::Layout>,
+        params: &SamplerParams,
+    ) {
         {
             // All of it under the lock of `raw`, with the version: a decode made for an earlier load is never kept.
             let mut raw = self.raw.lock().unwrap();
@@ -386,7 +408,12 @@ impl Shared {
 
     /// **(Haze)** The played sample plays from disk with these settings (Keep on disk on, no realtime stretch
     /// method, no step that changes the file's frames): its loop.
-    fn streams(&self, params: &SamplerParams, source: &fx::Source, layout: &stream::Layout) -> Option<Option<(usize, usize)>> {
+    fn streams(
+        &self,
+        params: &SamplerParams,
+        source: &fx::Source,
+        layout: &stream::Layout,
+    ) -> Option<Option<(usize, usize)>> {
         let dk = params.disk_key();
         if !dk.keep || dk.realtime {
             return None;
@@ -442,7 +469,13 @@ impl Shared {
         let key = params.fx_key(self.tempo(), self.rate());
         let dk = params.disk_key();
         // What plays now, when it was made for this load.
-        let now = self.processed.lock().unwrap().as_ref().filter(|p| p.version == version).map(|p| (p.key, p.disk_key, p.disk.clone(), p.looped));
+        let now = self
+            .processed
+            .lock()
+            .unwrap()
+            .as_ref()
+            .filter(|p| p.version == version)
+            .map(|p| (p.key, p.disk_key, p.disk.clone(), p.looped));
         // Notes started where nothing of the file on disk is held: those points are held from now on.
         let missed = now.as_ref().and_then(|n| n.2.as_ref()).is_some_and(|d| !d.missed().is_empty());
         if now.as_ref().is_some_and(|n| n.0 == key && n.1 == dk) && !missed {
@@ -467,7 +500,9 @@ impl Shared {
             }
             let points = stream::points(&points, l.frames);
             let old = now.as_ref().and_then(|n| n.2.clone());
-            if old.as_ref().is_some_and(|d| d.named() == points.as_slice() && !missed) && now.as_ref().is_some_and(|n| n.3 == lp) {
+            if old.as_ref().is_some_and(|d| d.named() == points.as_slice() && !missed)
+                && now.as_ref().is_some_and(|n| n.3 == lp)
+            {
                 restamp();
                 return;
             }
@@ -478,7 +513,17 @@ impl Shared {
             if let Some(disk) = disk {
                 let played = stream::Played::new(disk, &points, old.as_deref());
                 params.frames.store(l.frames as u32, Ordering::Relaxed);
-                self.store(Processed { version, key, disk_key: dk, serial: 0, sample: None, reversed: None, disk: Some(Arc::new(played)), looped: lp, file_frames: l.frames as f64 });
+                self.store(Processed {
+                    version,
+                    key,
+                    disk_key: dk,
+                    serial: 0,
+                    sample: None,
+                    reversed: None,
+                    disk: Some(Arc::new(played)),
+                    looped: lp,
+                    file_frames: l.frames as f64,
+                });
                 // The file plays from disk: its decoded frames are let go.
                 let mut raw = self.raw.lock().unwrap();
                 if self.raw_version.load(Ordering::Acquire) == version {
@@ -501,7 +546,17 @@ impl Shared {
         };
         // Reversed audio clips play a reversed copy (spec: ui/audio-clip-pitch-reverse.md).
         let reversed = sample.as_deref().filter(|_| key.reversed).map(|s| Arc::new(dsp::reversed(s)));
-        self.store(Processed { version, key, disk_key: dk, serial: 0, sample, reversed, disk: None, looped, file_frames });
+        self.store(Processed {
+            version,
+            key,
+            disk_key: dk,
+            serial: 0,
+            sample,
+            reversed,
+            disk: None,
+            looped,
+            file_frames,
+        });
     }
 
     /// Makes `p` the processed sample, with a serial of its own.
@@ -612,7 +667,12 @@ impl Shared {
     pub fn stale(&self, params: &SamplerParams) -> bool {
         let version = self.raw_version.load(Ordering::Acquire);
         let (key, dk) = (params.fx_key(self.tempo(), self.rate()), params.disk_key());
-        !self.processed.lock().unwrap().as_ref().is_some_and(|p| p.version == version && p.key == key && p.disk_key == dk)
+        !self
+            .processed
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|p| p.version == version && p.key == key && p.disk_key == dk)
     }
 
     /// Changes whenever the shown sample changes (editor repaint check).
@@ -712,7 +772,11 @@ impl LemonSampler {
     /// Takes a newer processed sample when the background task has one ready (never blocks).
     fn pick_up_sample(&mut self, ctx: &mut impl ProcessContext<Self>) {
         let p = &self.params;
-        let want = (self.shared.raw_version.load(Ordering::Acquire), p.fx_key(self.shared.tempo(), self.shared.rate()), p.disk_key());
+        let want = (
+            self.shared.raw_version.load(Ordering::Acquire),
+            p.fx_key(self.shared.tempo(), self.shared.rate()),
+            p.disk_key(),
+        );
         if self.requested != Some(want) {
             self.requested = Some(want);
             // An offline render waits for it: what it renders never lags the settings (a reversed copy asked for just
@@ -748,15 +812,17 @@ impl LemonSampler {
             NoteEvent::PolyTuning { note, tuning, .. } => self.engine.tune(note, f64::from(tuning)),
             // The note's own pan, also while it sounds (spec: audio/voice-levels.md "Final levels").
             NoteEvent::PolyPan { voice_id, note, pan, .. } => self.engine.pan(voice_id, note, pan),
-            NoteEvent::PolyModulation { voice_id, poly_modulation_id, normalized_offset, .. } => match poly_modulation_id {
-                params::START_OFFSET_POLY => self.engine.start_later(voice_id, normalized_offset, blk),
-                params::CLIP_END_POLY => self.engine.end_at(voice_id, normalized_offset, blk),
-                params::CLIP_REVERSE_POLY if normalized_offset > 0.5 => self.engine.reverse(voice_id),
-                // The note's mod X / mod Y in knob units (the filter knobs' 0..1), added to the knobs for its voice.
-                params::MOD_X_POLY => self.engine.modulate(voice_id, Some(normalized_offset), None),
-                params::MOD_Y_POLY => self.engine.modulate(voice_id, None, Some(normalized_offset)),
-                _ => {}
-            },
+            NoteEvent::PolyModulation { voice_id, poly_modulation_id, normalized_offset, .. } => {
+                match poly_modulation_id {
+                    params::START_OFFSET_POLY => self.engine.start_later(voice_id, normalized_offset, blk),
+                    params::CLIP_END_POLY => self.engine.end_at(voice_id, normalized_offset, blk),
+                    params::CLIP_REVERSE_POLY if normalized_offset > 0.5 => self.engine.reverse(voice_id),
+                    // The note's mod X / mod Y in knob units (the filter knobs' 0..1), added to the knobs for its voice.
+                    params::MOD_X_POLY => self.engine.modulate(voice_id, Some(normalized_offset), None),
+                    params::MOD_Y_POLY => self.engine.modulate(voice_id, None, Some(normalized_offset)),
+                    _ => {}
+                }
+            }
             NoteEvent::MidiPitchBend { value, .. } => {
                 // ±2 semitones (spec §5.1).
                 self.bend = f64::from(value * 2.0 - 1.0) * 200.0;
@@ -814,12 +880,18 @@ impl Plugin for LemonSampler {
         Some(Box::new(editor::SamplerEditor::new(self.params.clone(), self.shared.clone())))
     }
 
-    fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, _ctx: &mut impl InitContext<Self>) -> bool {
+    fn initialize(
+        &mut self,
+        _layout: &AudioIOLayout,
+        config: &BufferConfig,
+        _ctx: &mut impl InitContext<Self>,
+    ) -> bool {
         self.engine.set_rate(config.sample_rate);
         self.shared.set_rate(config.sample_rate.round() as u32);
         // An offline render (an export) gets the resampler's exact weights; live playback the tables.
         self.offline = config.process_mode == ProcessMode::Offline;
-        self.engine.quality = if self.offline { ::dsp::resample::Quality::Exact } else { ::dsp::resample::Quality::Table };
+        self.engine.quality =
+            if self.offline { ::dsp::resample::Quality::Exact } else { ::dsp::resample::Quality::Table };
         // A restored state names a sample: load it now (initialize may block); while the host opens a project, the
         // played sample is built on a build thread and taken when it is ready (`pick_up_sample`).
         let path = self.params.sample_path.read().map(|p| p.clone()).unwrap_or_default();
@@ -846,7 +918,12 @@ impl Plugin for LemonSampler {
         self.publish_sounding();
     }
 
-    fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
+    fn process(
+        &mut self,
+        buffer: &mut Buffer,
+        _aux: &mut AuxiliaryBuffers,
+        ctx: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
         if let Some(t) = ctx.transport().tempo {
             self.shared.set_tempo(t);
         }
@@ -928,7 +1005,11 @@ mod tests {
     /// frames unchanged is the decode itself; other settings build another.
     #[test]
     fn instances_share_the_played_sample() {
-        let raw = Arc::new(Sample { rate: 44100, left: (0..1000).map(|i| (i as f32 * 0.01).sin()).collect(), right: vec![0.25; 1000] });
+        let raw = Arc::new(Sample {
+            rate: 44100,
+            left: (0..1000).map(|i| (i as f32 * 0.01).sin()).collect(),
+            right: vec![0.25; 1000],
+        });
         let src = fx::Source::default();
         let plain = FxKey::neutral();
         let a = super::shared_build(&raw, &src, &plain);
@@ -949,7 +1030,8 @@ mod tests {
     fn plugin(hz: f64) -> LemonSampler {
         let mut p = LemonSampler::default();
         p.engine.set_rate(48000.0);
-        let x: Vec<f32> = (0..48000).map(|i| (2.0 * std::f64::consts::PI * hz * i as f64 / 48000.0).sin() as f32 * 0.5).collect();
+        let x: Vec<f32> =
+            (0..48000).map(|i| (2.0 * std::f64::consts::PI * hz * i as f64 / 48000.0).sin() as f32 * 0.5).collect();
         p.engine.sample = Some(Arc::new(Sample { rate: 48000, left: x.clone(), right: x }));
         p
     }
@@ -1029,7 +1111,16 @@ mod tests {
         // side's 1 takes some 1090 samples at 48 kHz to reach 0.
         assert!(rms(&l[..200]) > 0.25, "{}", rms(&l[..200]));
         assert!(rms(&l[1200..]) < 1e-6 && rms(&r[1200..]) > 0.45, "{} {}", rms(&l[1200..]), rms(&r[1200..]));
-        p.event(NoteEvent::PolyModulation { timing: 0, voice_id: 3, poly_modulation_id: params::MOD_X_POLY, normalized_offset: -0.9 }, &mut blk, 130.0);
+        p.event(
+            NoteEvent::PolyModulation {
+                timing: 0,
+                voice_id: 3,
+                poly_modulation_id: params::MOD_X_POLY,
+                normalized_offset: -0.9,
+            },
+            &mut blk,
+            130.0,
+        );
         let (mut l, mut r) = (vec![0.0; 4800], vec![0.0; 4800]);
         p.engine.render(&mut l, &mut r, &blk);
         assert!(rms(&r[2400..]) < 0.05, "{}", rms(&r[2400..]));
@@ -1244,7 +1335,14 @@ mod tests {
         let dir = test_dir("live");
         let p = dir.join("a.wav");
         std::fs::write(&p, music(300_000, Some((150_000, 250_000)))).unwrap();
-        let notes = [(0, Ev::On(60, 1)), (3, Ev::On(72, 2)), (10, Ev::On(84, 3)), (12, Ev::On(91, 4)), (40, Ev::Off(72)), (60, Ev::On(48, 5))];
+        let notes = [
+            (0, Ev::On(60, 1)),
+            (3, Ev::On(72, 2)),
+            (10, Ev::On(84, 3)),
+            (12, Ev::On(91, 4)),
+            (40, Ev::Off(72)),
+            (60, Ev::On(48, 5)),
+        ];
         for (start, loop_on) in [(0.0, false), (0.3, true), (0.0, true)] {
             let setup = |p: &SamplerParams| {
                 set(&p.start_offset, start);
@@ -1292,7 +1390,8 @@ mod tests {
         let dir = test_dir("offline");
         let p = dir.join("a.wav");
         std::fs::write(&p, music(200_000, Some((20_000, 180_000)))).unwrap();
-        let notes = [(0, Ev::On(60, 1)), (2, Ev::On(79, 2)), (5, Ev::On(64, 3)), (5, Ev::Later(3, 0.55)), (30, Ev::Off(79))];
+        let notes =
+            [(0, Ev::On(60, 1)), (2, Ev::On(79, 2)), (5, Ev::On(64, 3)), (5, Ev::Later(3, 0.55)), (30, Ev::Off(79))];
         let setup = |p: &SamplerParams| set(&p.start_offset, 0.1);
         let mut ram = Rig::new(&p, false, setup);
         let mut disk = Rig::new(&p, true, setup);
@@ -1312,7 +1411,13 @@ mod tests {
         let dir = test_dir("learn");
         let p = dir.join("a.wav");
         std::fs::write(&p, music(300_000, None)).unwrap();
-        let notes = [(0, Ev::On(60, 1)), (0, Ev::Later(1, 0.6)), (2, Ev::On(67, 2)), (2, Ev::Later(2, 0.25)), (3, Ev::On(62, 3))];
+        let notes = [
+            (0, Ev::On(60, 1)),
+            (0, Ev::Later(1, 0.6)),
+            (2, Ev::On(67, 2)),
+            (2, Ev::Later(2, 0.25)),
+            (3, Ev::On(62, 3)),
+        ];
         let want = Rig::new(&p, false, |_| {}).play(&notes, 100);
         let mut r = Rig::new(&p, true, |_| {});
         r.play(&notes, 100);

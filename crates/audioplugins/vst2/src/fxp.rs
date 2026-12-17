@@ -39,7 +39,8 @@ fn program(data: &[u8]) -> Option<(String, Saved, usize)> {
         return None;
     }
     let raw = data.get(28..PROGRAM_HEAD)?;
-    let name = String::from_utf8_lossy(&raw[..raw.iter().position(|&c| c == 0).unwrap_or(raw.len())]).trim().to_string();
+    let name =
+        String::from_utf8_lossy(&raw[..raw.iter().position(|&c| c == 0).unwrap_or(raw.len())]).trim().to_string();
     match data.get(8..12)? {
         b"FxCk" => {
             let n = count(data, 24)?;

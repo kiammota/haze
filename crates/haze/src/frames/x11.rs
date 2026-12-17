@@ -27,8 +27,8 @@ use std::rc::{Rc, Weak};
 use x11rb::connection::{Connection, RequestConnection as _};
 use x11rb::properties::WmSizeHints;
 use x11rb::protocol::xproto::{
-    self, AtomEnum, ClientMessageEvent, ConfigureWindowAux, ConnectionExt as _, CreateGCAux, CreateWindowAux, EventMask, ImageFormat, ImageOrder,
-    KeyButMask, PropMode, StackMode, VisualClass, WindowClass,
+    self, AtomEnum, ClientMessageEvent, ConfigureWindowAux, ConnectionExt as _, CreateGCAux, CreateWindowAux,
+    EventMask, ImageFormat, ImageOrder, KeyButMask, PropMode, StackMode, VisualClass, WindowClass,
 };
 use x11rb::protocol::randr::{self, ConnectionExt as _};
 use x11rb::protocol::shape::{self, ConnectionExt as _};
@@ -124,20 +124,29 @@ fn conn() -> Result<Rc<Conn>, String> {
     let setup = c.setup();
     let s = &setup.roots[screen];
     // 24-bit true colour in 32-bit pixels, red in the high byte: the canvas's XRGB as it is.
-    let visual = s.allowed_depths.iter().filter(|d| d.depth == s.root_depth).flat_map(|d| &d.visuals).find(|v| v.visual_id == s.root_visual);
-    let fits = visual.is_some_and(|v| v.class == VisualClass::TRUE_COLOR && v.red_mask == 0xff_0000 && v.green_mask == 0xff00 && v.blue_mask == 0xff)
-        && setup.pixmap_formats.iter().any(|f| f.depth == s.root_depth && f.bits_per_pixel == 32);
+    let visual = s
+        .allowed_depths
+        .iter()
+        .filter(|d| d.depth == s.root_depth)
+        .flat_map(|d| &d.visuals)
+        .find(|v| v.visual_id == s.root_visual);
+    let fits = visual.is_some_and(|v| {
+        v.class == VisualClass::TRUE_COLOR && v.red_mask == 0xff_0000 && v.green_mask == 0xff00 && v.blue_mask == 0xff
+    }) && setup.pixmap_formats.iter().any(|f| f.depth == s.root_depth && f.bits_per_pixel == 32);
     if !fits {
         return Err(err(&"the screen is not 24-bit true colour"));
     }
     let (root, depth) = (s.root, s.root_depth);
     let lsb_first = setup.image_byte_order == ImageOrder::LSB_FIRST;
     let atoms = Atoms::new(&c).map_err(|e| err(&e))?.reply().map_err(|e| err(&e))?;
-    let dpi = x11rb::resource_manager::new_from_default(&c).ok().and_then(|db| db.get_value::<u32>("Xft.dpi", "").ok().flatten());
+    let dpi = x11rb::resource_manager::new_from_default(&c)
+        .ok()
+        .and_then(|db| db.get_value::<u32>("Xft.dpi", "").ok().flatten());
     let scale = dpi.filter(|&d| d >= 96).map_or(1.0, |d| d as f32 / 96.0);
     let max_request = c.maximum_request_bytes();
     // Root property changes say which window is active.
-    c.change_window_attributes(root, &xproto::ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE)).map_err(|e| err(&e))?;
+    c.change_window_attributes(root, &xproto::ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE))
+        .map_err(|e| err(&e))?;
     let above = MAIN_FOCUSED.with(Cell::get) && MODAL.with(Cell::get) == 0;
     let conn = Rc::new(Conn {
         c,
@@ -197,7 +206,14 @@ impl FrameWindow {
     /// window, at screen position `pos`) unless `detached` or the main window is not an X11 one (`owner` 0); a detached
     /// frame is placed by the window manager, transient for `owner`. The scale is the X server's (`Xft.dpi`), not
     /// `_scale`: under Wayland the main window's scale does not apply to X11 windows.
-    pub fn new(owner: isize, info: ChannelInfo, editor: (f32, f32), _scale: f32, pos: (i32, i32), detached: bool) -> Result<FrameWindow, String> {
+    pub fn new(
+        owner: isize,
+        info: ChannelInfo,
+        editor: (f32, f32),
+        _scale: f32,
+        pos: (i32, i32),
+        detached: bool,
+    ) -> Result<FrameWindow, String> {
         let conn = conn()?;
         let fail = |e: &dyn std::fmt::Display| format!("could not create the plugin window: {e}");
         let k = conn.scale;
@@ -206,7 +222,11 @@ impl FrameWindow {
         let docked = owner != 0 && !detached;
         let state = State::new(info, editor, !docked);
         let (w, h) = state.size();
-        let (parent, at) = if docked { (owner, from_root(&conn, owner, pos)) } else { (conn.root, centred(&conn, (px(w, k), px(h, k)))) };
+        let (parent, at) = if docked {
+            (owner, from_root(&conn, owner, pos))
+        } else {
+            (conn.root, centred(&conn, (px(w, k), px(h, k))))
+        };
         let ay = state.area_y();
         let title = state.info.name.clone();
         let c = &conn.c;
@@ -214,11 +234,27 @@ impl FrameWindow {
         let win = c.generate_id().map_err(|e| fail(&e))?;
         let area = c.generate_id().map_err(|e| fail(&e))?;
         let gc = c.generate_id().map_err(|e| fail(&e))?;
-        let events = EventMask::EXPOSURE | EventMask::BUTTON_PRESS | EventMask::BUTTON_RELEASE | EventMask::POINTER_MOTION | EventMask::STRUCTURE_NOTIFY;
+        let events = EventMask::EXPOSURE
+            | EventMask::BUTTON_PRESS
+            | EventMask::BUTTON_RELEASE
+            | EventMask::POINTER_MOTION
+            | EventMask::STRUCTURE_NOTIFY;
         let canvas = Canvas::new(u32::from(px(w, k)), u32::from(px(h, k)), k)?;
         let made = (|| -> Result<(), Box<dyn std::error::Error>> {
             // No background: every expose is painted from the canvas.
-            c.create_window(x11rb::COPY_DEPTH_FROM_PARENT, win, parent, at.0 as i16, at.1 as i16, px(w, k), px(h, k), 0, WindowClass::INPUT_OUTPUT, x11rb::COPY_FROM_PARENT, &CreateWindowAux::new().event_mask(events))?;
+            c.create_window(
+                x11rb::COPY_DEPTH_FROM_PARENT,
+                win,
+                parent,
+                at.0 as i16,
+                at.1 as i16,
+                px(w, k),
+                px(h, k),
+                0,
+                WindowClass::INPUT_OUTPUT,
+                x11rb::COPY_FROM_PARENT,
+                &CreateWindowAux::new().event_mask(events),
+            )?;
             c.create_window(
                 x11rb::COPY_DEPTH_FROM_PARENT,
                 area,
@@ -236,12 +272,30 @@ impl FrameWindow {
             c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_NAME, AtomEnum::STRING, title.as_bytes())?;
             c.change_property8(PropMode::REPLACE, win, a._NET_WM_NAME, a.UTF8_STRING, title.as_bytes())?;
             // The desktop entry's id: the frame is grouped with Haze and gets its icon.
-            c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_CLASS, AtomEnum::STRING, b"lemonstudio\0lemonstudio\0")?;
-            c.change_property32(PropMode::REPLACE, win, a.WM_PROTOCOLS, AtomEnum::ATOM, &[a.WM_DELETE_WINDOW, a._NET_WM_PING])?;
+            c.change_property8(
+                PropMode::REPLACE,
+                win,
+                AtomEnum::WM_CLASS,
+                AtomEnum::STRING,
+                b"lemonstudio\0lemonstudio\0",
+            )?;
+            c.change_property32(
+                PropMode::REPLACE,
+                win,
+                a.WM_PROTOCOLS,
+                AtomEnum::ATOM,
+                &[a.WM_DELETE_WINDOW, a._NET_WM_PING],
+            )?;
             // The process and its host: the window manager can end an unresponsive Haze from a frame.
             c.change_property32(PropMode::REPLACE, win, a._NET_WM_PID, AtomEnum::CARDINAL, &[std::process::id()])?;
             if let Ok(host) = std::fs::read_to_string("/proc/sys/kernel/hostname") {
-                c.change_property8(PropMode::REPLACE, win, a.WM_CLIENT_MACHINE, AtomEnum::STRING, host.trim().as_bytes())?;
+                c.change_property8(
+                    PropMode::REPLACE,
+                    win,
+                    a.WM_CLIENT_MACHINE,
+                    AtomEnum::STRING,
+                    host.trim().as_bytes(),
+                )?;
             }
             // No decorations: the frame draws its own title bar (flags: decorations; decorations: none).
             c.change_property32(PropMode::REPLACE, win, a._MOTIF_WM_HINTS, a._MOTIF_WM_HINTS, &[2, 0, 0, 0, 0])?;
@@ -249,11 +303,23 @@ impl FrameWindow {
                 c.change_property32(PropMode::REPLACE, win, a._NET_WM_ICON, AtomEnum::CARDINAL, &icon)?;
             }
             if owner != 0 {
-                c.change_property32(PropMode::REPLACE, win, AtomEnum::WM_TRANSIENT_FOR, AtomEnum::WINDOW, &[owner as u32])?;
+                c.change_property32(
+                    PropMode::REPLACE,
+                    win,
+                    AtomEnum::WM_TRANSIENT_FOR,
+                    AtomEnum::WINDOW,
+                    &[owner as u32],
+                )?;
             }
             // A dialog: tiling window managers float it, resizable or not (with a Wayland main window it has no owner to
             // be transient for, and once resizable its size no longer marks it as fixed).
-            c.change_property32(PropMode::REPLACE, win, a._NET_WM_WINDOW_TYPE, AtomEnum::ATOM, &[a._NET_WM_WINDOW_TYPE_DIALOG])?;
+            c.change_property32(
+                PropMode::REPLACE,
+                win,
+                a._NET_WM_WINDOW_TYPE,
+                AtomEnum::ATOM,
+                &[a._NET_WM_WINDOW_TYPE_DIALOG],
+            )?;
             // Opened from the active application: it starts above (taken when the window is mapped). Under X11 the main
             // window owns it instead (transient for it).
             if !docked && conn.above.get() {
@@ -264,7 +330,17 @@ impl FrameWindow {
             // Clicks in the plugin's editor come here first (then go on to it, `pump`): they bring the window to the
             // front of the app's windows, as clicks on the frame do.
             for b in [xproto::ButtonIndex::M1, xproto::ButtonIndex::M2, xproto::ButtonIndex::M3] {
-                c.grab_button(false, area, EventMask::BUTTON_PRESS, xproto::GrabMode::SYNC, xproto::GrabMode::ASYNC, x11rb::NONE, x11rb::NONE, b, xproto::ModMask::ANY)?;
+                c.grab_button(
+                    false,
+                    area,
+                    EventMask::BUTTON_PRESS,
+                    xproto::GrabMode::SYNC,
+                    xproto::GrabMode::ASYNC,
+                    x11rb::NONE,
+                    x11rb::NONE,
+                    b,
+                    xproto::ModMask::ANY,
+                )?;
             }
             c.map_window(area)?;
             // The plugin parents its editor into `area` through its own connection: it must exist on the server first.
@@ -384,7 +460,12 @@ impl FrameWindow {
         }
         // Source 2: asked for by the user (a pager), which focus stealing prevention lets through.
         let active = ClientMessageEvent::new(32, win, a._NET_ACTIVE_WINDOW, [2, x11rb::CURRENT_TIME, 0, 0, 0]);
-        let _ = c.send_event(false, self.f.conn.root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, active);
+        let _ = c.send_event(
+            false,
+            self.f.conn.root,
+            EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+            active,
+        );
         self.f.dirty.set(true);
         self.f.paint();
     }
@@ -499,7 +580,13 @@ fn fixed_size(c: &RustConnection, win: xproto::Window, w: u16, h: u16) -> Result
 }
 
 /// `fixed_size`, and the place on the screen the window manager should keep (a window just detached stays put).
-fn size_hints(c: &RustConnection, win: xproto::Window, w: u16, h: u16, at: Option<(i32, i32)>) -> Result<(), Box<dyn std::error::Error>> {
+fn size_hints(
+    c: &RustConnection,
+    win: xproto::Window,
+    w: u16,
+    h: u16,
+    at: Option<(i32, i32)>,
+) -> Result<(), Box<dyn std::error::Error>> {
     let mut hints = WmSizeHints::new();
     hints.min_size = Some((i32::from(w), i32::from(h)));
     hints.max_size = Some((i32::from(w), i32::from(h)));
@@ -546,7 +633,11 @@ impl Frame {
         let (w, h) = (px(fw, k), px(fh, k));
         let _ = fixed_size(c, self.win, w, h);
         let _ = c.configure_window(self.win, &ConfigureWindowAux::new().width(u32::from(w)).height(u32::from(h)));
-        let area = ConfigureWindowAux::new().x(i32::from(px(BORDER, k))).y(i32::from(px(ay, k))).width(u32::from(px(ed.0, k))).height(u32::from(px(ed.1, k)));
+        let area = ConfigureWindowAux::new()
+            .x(i32::from(px(BORDER, k)))
+            .y(i32::from(px(ay, k)))
+            .width(u32::from(px(ed.0, k)))
+            .height(u32::from(px(ed.1, k)));
         let _ = c.configure_window(self.area, &area);
         let _ = if show { c.map_window(self.area) } else { c.unmap_window(self.area) };
         self.canvas.borrow_mut().resize(u32::from(w), u32::from(h), k);
@@ -599,9 +690,23 @@ impl Frame {
             Some(rs) => {
                 let rs: Vec<xproto::Rectangle> = rs
                     .iter()
-                    .map(|r| xproto::Rectangle { x: (r[0] - x) as i16, y: (r[1] - y) as i16, width: (r[2] - r[0]) as u16, height: (r[3] - r[1]) as u16 })
+                    .map(|r| xproto::Rectangle {
+                        x: (r[0] - x) as i16,
+                        y: (r[1] - y) as i16,
+                        width: (r[2] - r[0]) as u16,
+                        height: (r[3] - r[1]) as u16,
+                    })
                     .collect();
-                c.shape_rectangles(shape::SO::SET, shape::SK::BOUNDING, xproto::ClipOrdering::UNSORTED, self.win, 0, 0, &rs).map(|_| ())
+                c.shape_rectangles(
+                    shape::SO::SET,
+                    shape::SK::BOUNDING,
+                    xproto::ClipOrdering::UNSORTED,
+                    self.win,
+                    0,
+                    0,
+                    &rs,
+                )
+                .map(|_| ())
             }
         };
         let _ = c.flush();
@@ -715,7 +820,12 @@ impl Frame {
                 // The window manager moves it (it needs the pointer the press grabbed).
                 let _ = c.ungrab_pointer(x11rb::CURRENT_TIME);
                 let data = [root.0 as u32, root.1 as u32, MOVERESIZE_MOVE, 1, 1];
-                let _ = c.send_event(false, self.conn.root, to_root, ClientMessageEvent::new(32, self.win, a._NET_WM_MOVERESIZE, data));
+                let _ = c.send_event(
+                    false,
+                    self.conn.root,
+                    to_root,
+                    ClientMessageEvent::new(32, self.win, a._NET_WM_MOVERESIZE, data),
+                );
                 let _ = c.flush();
             }
             Reply::Minimize if !self.state.borrow().detached => {
@@ -725,7 +835,12 @@ impl Frame {
                 expose();
             }
             Reply::Minimize => {
-                let _ = c.send_event(false, self.conn.root, to_root, ClientMessageEvent::new(32, self.win, a.WM_CHANGE_STATE, [ICONIC_STATE, 0, 0, 0, 0]));
+                let _ = c.send_event(
+                    false,
+                    self.conn.root,
+                    to_root,
+                    ClientMessageEvent::new(32, self.win, a.WM_CHANGE_STATE, [ICONIC_STATE, 0, 0, 0, 0]),
+                );
                 let _ = c.flush();
             }
             Reply::Maximize => self.toggle_max(),
@@ -758,7 +873,9 @@ impl Frame {
                 let r = match e.detail {
                     1 => {
                         let double = self.last_press.get().is_some_and(|(t, px, py)| {
-                            e.time.wrapping_sub(t) < DOUBLE_CLICK_MS && (px - e.event_x).abs() < 4 && (py - e.event_y).abs() < 4
+                            e.time.wrapping_sub(t) < DOUBLE_CLICK_MS
+                                && (px - e.event_x).abs() < 4
+                                && (py - e.event_y).abs() < 4
                         });
                         self.last_press.set(if double { None } else { Some((e.time, e.event_x, e.event_y)) });
                         self.state.borrow_mut().left_down(x, y, double, &screen)
@@ -800,14 +917,24 @@ impl Frame {
                 let r = self.state.borrow_mut().motion(f32::from(e.event_x) / k, f32::from(e.event_y) / k, fine);
                 self.reply(r, (e.root_x, e.root_y));
             }
-            Event::ClientMessage(e) if e.type_ == self.conn.atoms.WM_PROTOCOLS && e.data.as_data32()[0] == self.conn.atoms.WM_DELETE_WINDOW => {
+            Event::ClientMessage(e)
+                if e.type_ == self.conn.atoms.WM_PROTOCOLS
+                    && e.data.as_data32()[0] == self.conn.atoms.WM_DELETE_WINDOW =>
+            {
                 self.state.borrow_mut().events.push(FrameEvent::Close);
                 clap::wake();
             }
             // The window manager checks the app still responds: the ping goes back to the root window.
-            Event::ClientMessage(mut e) if e.type_ == self.conn.atoms.WM_PROTOCOLS && e.data.as_data32()[0] == self.conn.atoms._NET_WM_PING => {
+            Event::ClientMessage(mut e)
+                if e.type_ == self.conn.atoms.WM_PROTOCOLS && e.data.as_data32()[0] == self.conn.atoms._NET_WM_PING =>
+            {
                 e.window = self.conn.root;
-                let _ = self.conn.c.send_event(false, self.conn.root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, e);
+                let _ = self.conn.c.send_event(
+                    false,
+                    self.conn.root,
+                    EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+                    e,
+                );
                 let _ = self.conn.c.flush();
             }
             _ => {}
@@ -848,10 +975,25 @@ pub fn lift_show(main: isize, _frame: isize, origin: (i32, i32), size: (i32, i32
         let c = &conn.c;
         if l.is_none() {
             let (Ok(win), Ok(gc)) = (c.generate_id(), c.generate_id()) else { return };
-            let events = EventMask::EXPOSURE | EventMask::BUTTON_PRESS | EventMask::BUTTON_RELEASE | EventMask::POINTER_MOTION;
+            let events =
+                EventMask::EXPOSURE | EventMask::BUTTON_PRESS | EventMask::BUTTON_RELEASE | EventMask::POINTER_MOTION;
             // Not managed by the window manager: it sits where it is put, above the plugin window.
             let aux = CreateWindowAux::new().override_redirect(1).event_mask(events);
-            if c.create_window(x11rb::COPY_DEPTH_FROM_PARENT, win, conn.root, x as i16, y as i16, w as u16, h as u16, 0, WindowClass::INPUT_OUTPUT, x11rb::COPY_FROM_PARENT, &aux).is_err() {
+            if c.create_window(
+                x11rb::COPY_DEPTH_FROM_PARENT,
+                win,
+                conn.root,
+                x as i16,
+                y as i16,
+                w as u16,
+                h as u16,
+                0,
+                WindowClass::INPUT_OUTPUT,
+                x11rb::COPY_FROM_PARENT,
+                &aux,
+            )
+            .is_err()
+            {
                 return;
             }
             let _ = c.create_gc(gc, win, &CreateGCAux::new().graphics_exposures(0));
@@ -861,7 +1003,10 @@ pub fn lift_show(main: isize, _frame: isize, origin: (i32, i32), size: (i32, i32
         lift.origin = origin;
         lift.size = (w, h);
         lift.pixels = pixels;
-        let _ = c.configure_window(lift.win, &ConfigureWindowAux::new().x(x).y(y).width(w as u32).height(h as u32).stack_mode(StackMode::ABOVE));
+        let _ = c.configure_window(
+            lift.win,
+            &ConfigureWindowAux::new().x(x).y(y).width(w as u32).height(h as u32).stack_mode(StackMode::ABOVE),
+        );
         if !lift.shown {
             let _ = c.map_window(lift.win);
             lift.shown = true;
@@ -937,7 +1082,9 @@ fn set_owner(conn: &Conn, owner: xproto::Window) {
         return;
     }
     // Our own interest in its exposures (the app's toolkit keeps its own): see `take_exposed`.
-    let _ = conn.c.change_window_attributes(owner, &xproto::ChangeWindowAttributesAux::new().event_mask(EventMask::EXPOSURE));
+    let _ = conn
+        .c
+        .change_window_attributes(owner, &xproto::ChangeWindowAttributesAux::new().event_mask(EventMask::EXPOSURE));
     // Owned windows stay above their owner without help.
     keep_above(conn);
 }
@@ -946,10 +1093,17 @@ fn set_owner(conn: &Conn, owner: xproto::Window) {
 /// of the current desktop's `_NET_WORKAREA` (which spans every monitor), or the whole screen without either.
 fn work_area(conn: &Conn, p: (i32, i32)) -> Option<[i32; 4]> {
     let c = &conn.c;
-    let monitors = c.randr_get_monitors(conn.root, true).ok().and_then(|r| r.reply().ok()).map_or_else(Vec::new, |r| r.monitors);
-    let rect = |m: &randr::MonitorInfo| [i32::from(m.x), i32::from(m.y), i32::from(m.x) + i32::from(m.width), i32::from(m.y) + i32::from(m.height)];
+    let monitors =
+        c.randr_get_monitors(conn.root, true).ok().and_then(|r| r.reply().ok()).map_or_else(Vec::new, |r| r.monitors);
+    let rect = |m: &randr::MonitorInfo| {
+        [i32::from(m.x), i32::from(m.y), i32::from(m.x) + i32::from(m.width), i32::from(m.y) + i32::from(m.height)]
+    };
     let holds = |r: &[i32; 4]| r[0] <= p.0 && p.0 < r[2] && r[1] <= p.1 && p.1 < r[3];
-    let mon = monitors.iter().map(rect).find(holds).or_else(|| monitors.iter().find(|m| m.primary).or(monitors.first()).map(rect));
+    let mon = monitors
+        .iter()
+        .map(rect)
+        .find(holds)
+        .or_else(|| monitors.iter().find(|m| m.primary).or(monitors.first()).map(rect));
     let mon = match mon {
         Some(m) => m,
         None => {
@@ -973,7 +1127,12 @@ fn work_area(conn: &Conn, p: (i32, i32)) -> Option<[i32; 4]> {
 /// window that asks for no place lands at 0, 0 under some window managers (Hyprland keeps it there, under its bar and
 /// past the screen's edge).
 fn centred(conn: &Conn, size: (u16, u16)) -> (i32, i32) {
-    let p = conn.c.query_pointer(conn.root).ok().and_then(|r| r.reply().ok()).map_or((0, 0), |r| (i32::from(r.root_x), i32::from(r.root_y)));
+    let p = conn
+        .c
+        .query_pointer(conn.root)
+        .ok()
+        .and_then(|r| r.reply().ok())
+        .map_or((0, 0), |r| (i32::from(r.root_x), i32::from(r.root_y)));
     let Some([l, t, r, b]) = work_area(conn, p) else { return (0, 0) };
     (l + ((r - l) - i32::from(size.0)).max(0) / 2, t + ((b - t) - i32::from(size.1)).max(0) / 2)
 }
@@ -982,7 +1141,9 @@ fn centred(conn: &Conn, size: (u16, u16)) -> (i32, i32) {
 fn from_root(conn: &Conn, win: xproto::Window, (x, y): (i32, i32)) -> (i32, i32) {
     let (x, y) = (x.clamp(-32768, 32767) as i16, y.clamp(-32768, 32767) as i16);
     let t = conn.c.translate_coordinates(conn.root, win, x, y);
-    t.ok().and_then(|t| t.reply().ok()).map_or((i32::from(x), i32::from(y)), |r| (i32::from(r.dst_x), i32::from(r.dst_y)))
+    t.ok()
+        .and_then(|t| t.reply().ok())
+        .map_or((i32::from(x), i32::from(y)), |r| (i32::from(r.dst_x), i32::from(r.dst_y)))
 }
 
 /// A point of `win` (physical px) on the screen.
@@ -1055,7 +1216,8 @@ pub fn pump() {
     while let Ok(Some(e)) = conn.c.poll_for_event() {
         if let Event::PropertyNotify(p) = &e {
             if p.window == conn.root && p.atom == conn.atoms._NET_ACTIVE_WINDOW {
-                let active = conn.c.get_property(false, conn.root, conn.atoms._NET_ACTIVE_WINDOW, AtomEnum::WINDOW, 0, 1);
+                let active =
+                    conn.c.get_property(false, conn.root, conn.atoms._NET_ACTIVE_WINDOW, AtomEnum::WINDOW, 0, 1);
                 let id = active.ok().and_then(|r| r.reply().ok()).and_then(|r| r.value32().and_then(|mut v| v.next()));
                 conn.frame_active.set(id.is_some_and(|id| conn.frames.borrow().contains_key(&id)));
                 keep_above(&conn);
@@ -1074,7 +1236,10 @@ pub fn pump() {
         // Frames by their window, or by their editor area (clicks in the editor).
         let frame = window_of(&e).and_then(|w| {
             let frames = conn.frames.borrow();
-            frames.get(&w).and_then(Weak::upgrade).or_else(|| frames.values().filter_map(Weak::upgrade).find(|f| f.area == w))
+            frames
+                .get(&w)
+                .and_then(Weak::upgrade)
+                .or_else(|| frames.values().filter_map(Weak::upgrade).find(|f| f.area == w))
         });
         // A click caught by an editor area's grab froze the pointer: pass it on to the editor, whatever became of the
         // frame (a no-op for clicks on the frame itself).
@@ -1124,7 +1289,9 @@ impl Drop for Unpinned {
 /// Keeps the frames above other windows while Haze is the active application and no dialog is open, and
 /// only then.
 fn keep_above(conn: &Conn) {
-    let want = conn.owner.get() == 0 && MODAL.with(Cell::get) == 0 && (MAIN_FOCUSED.with(Cell::get) || conn.frame_active.get());
+    let want = conn.owner.get() == 0
+        && MODAL.with(Cell::get) == 0
+        && (MAIN_FOCUSED.with(Cell::get) || conn.frame_active.get());
     if conn.above.replace(want) == want {
         return;
     }
@@ -1133,7 +1300,8 @@ fn keep_above(conn: &Conn) {
     let data = [u32::from(want), a._NET_WM_STATE_ABOVE, 0, 1, 0];
     for &win in conn.frames.borrow().keys() {
         let m = ClientMessageEvent::new(32, win, a._NET_WM_STATE, data);
-        let _ = conn.c.send_event(false, conn.root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, m);
+        let _ =
+            conn.c.send_event(false, conn.root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, m);
     }
     let _ = conn.c.flush();
 }
@@ -1181,7 +1349,9 @@ pub fn set_transient(win: u32, owner: isize) {
         return;
     }
     let c = &conn.c;
-    if c.change_property32(PropMode::REPLACE, win, AtomEnum::WM_TRANSIENT_FOR, AtomEnum::WINDOW, &[owner as u32]).is_ok() {
+    if c.change_property32(PropMode::REPLACE, win, AtomEnum::WM_TRANSIENT_FOR, AtomEnum::WINDOW, &[owner as u32])
+        .is_ok()
+    {
         let _ = c.get_input_focus().ok().and_then(|r| r.reply().ok());
     }
 }

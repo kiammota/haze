@@ -20,16 +20,21 @@ use windows::core::{w, Interface};
 use windows::Win32::Devices::Properties::DEVPKEY_Device_FriendlyName;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, PROPERTYKEY, WAIT_OBJECT_0};
 use windows::Win32::Media::Audio::{
-    eConsole, eRender, IAudioClient, IAudioClient3, IAudioRenderClient, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, AUDCLNT_BUFFERFLAGS_SILENT,
-    AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED, AUDCLNT_E_DEVICE_INVALIDATED, AUDCLNT_E_DEVICE_IN_USE, AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED,
-    AUDCLNT_SHAREMODE_EXCLUSIVE, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, DEVICE_STATE_ACTIVE, WAVEFORMATEX, WAVEFORMATEXTENSIBLE,
-    WAVEFORMATEXTENSIBLE_0,
+    eConsole, eRender, IAudioClient, IAudioClient3, IAudioRenderClient, IMMDevice, IMMDeviceEnumerator,
+    MMDeviceEnumerator, AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED, AUDCLNT_E_DEVICE_INVALIDATED,
+    AUDCLNT_E_DEVICE_IN_USE, AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED, AUDCLNT_SHAREMODE_EXCLUSIVE,
+    AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, DEVICE_STATE_ACTIVE, WAVEFORMATEX,
+    WAVEFORMATEXTENSIBLE, WAVEFORMATEXTENSIBLE_0,
 };
 use windows::Win32::Media::KernelStreaming::{KSDATAFORMAT_SUBTYPE_PCM, WAVE_FORMAT_EXTENSIBLE};
 use windows::Win32::Media::Multimedia::{KSDATAFORMAT_SUBTYPE_IEEE_FLOAT, WAVE_FORMAT_IEEE_FLOAT};
 use windows::Win32::System::Com::StructuredStorage::{PropVariantClear, PropVariantToStringAlloc};
-use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED, STGM_READ};
-use windows::Win32::System::Threading::{AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW, CreateEventW, SetEvent, WaitForMultipleObjects};
+use windows::Win32::System::Com::{
+    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED, STGM_READ,
+};
+use windows::Win32::System::Threading::{
+    AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW, CreateEventW, SetEvent, WaitForMultipleObjects,
+};
 
 use super::{Errors, Mix, Periods};
 use crate::audio_cfg::{RATES, SMALLEST};
@@ -90,11 +95,7 @@ impl Refused {
 fn text(e: &windows::core::Error) -> String {
     let m = e.message();
     let m = m.trim().trim_end_matches('.');
-    if m.is_empty() {
-        format!("error {:#010x}", e.code().0 as u32)
-    } else {
-        m.to_string()
-    }
+    if m.is_empty() { format!("error {:#010x}", e.code().0 as u32) } else { m.to_string() }
 }
 
 /// How the device takes its samples (little-endian).
@@ -247,7 +248,8 @@ impl Drop for Event {
 /// The output device named `name` (`None`: the system's default, for music and games), and its name.
 fn device(name: Option<&str>) -> Result<(IMMDevice, String), Refused> {
     unsafe {
-        let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(|e| Refused::Other(text(&e)))?;
+        let all: IMMDeviceEnumerator =
+            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(|e| Refused::Other(text(&e)))?;
         let Some(want) = name else {
             let d = all.GetDefaultAudioEndpoint(eRender, eConsole).map_err(|_| Refused::Missing)?;
             let n = friendly(&d).unwrap_or_default();
@@ -327,7 +329,8 @@ fn ask(name: Option<&str>) -> Option<Periods> {
         let m = mix_format(&c).ok()?;
         // The buffer a plain shared stream gets when it asks for no length (as cpal opens it).
         let plain = d.Activate::<IAudioClient>(CLSCTX_ALL, None).ok().and_then(|p| {
-            p.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, 0, 0, &m.wave.Format, None).ok()?;
+            p.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, 0, 0, &m.wave.Format, None)
+                .ok()?;
             p.GetBufferSize().ok()
         });
         let shared = d.Activate::<IAudioClient3>(CLSCTX_ALL, None).ok().and_then(|c3| {
@@ -338,9 +341,19 @@ fn ask(name: Option<&str>) -> Option<Periods> {
         let (mut def, mut min) = (0i64, 0i64);
         c.GetDevicePeriod(Some(&mut def), Some(&mut min)).ok()?;
         // The rates it takes in exclusive mode in some format (none while exclusive mode is refused).
-        let takes = |r: u32| Format::ALL.iter().any(|&f| c.IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &wave(f, r, m.channels, m.mask).Format, None).0 == 0);
+        let takes = |r: u32| {
+            Format::ALL.iter().any(|&f| {
+                c.IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &wave(f, r, m.channels, m.mask).Format, None).0 == 0
+            })
+        };
         let exclusive_rates = RATES.into_iter().filter(|&r| takes(r)).collect();
-        Some(Periods { rate: m.rate, shared, shared_buffer: plain.unwrap_or(0), exclusive: (def, min), exclusive_rates })
+        Some(Periods {
+            rate: m.rate,
+            shared,
+            shared_buffer: plain.unwrap_or(0),
+            exclusive: (def, min),
+            exclusive_rates,
+        })
     }
 }
 
@@ -387,7 +400,14 @@ pub struct Info {
 ///   rate (`Refused::OwnRate`).
 ///
 /// Lost blocks and a stream that stops go to `errors`.
-pub fn open(name: Option<&str>, mode: Mode, rate: Option<u32>, buffer: Option<u32>, mix: Mix, errors: Errors) -> Result<Opened, Refused> {
+pub fn open(
+    name: Option<&str>,
+    mode: Mode,
+    rate: Option<u32>,
+    buffer: Option<u32>,
+    mix: Mix,
+    errors: Errors,
+) -> Result<Opened, Refused> {
     let stop = Arc::new(Event::new(true)?);
     let (tx, rx) = mpsc::channel();
     let name = name.map(str::to_string);
@@ -414,7 +434,16 @@ pub fn open(name: Option<&str>, mode: Mode, rate: Option<u32>, buffer: Option<u3
 /// The render thread: opens the stream, says how that went (`tx`), then fills a period each time Windows asks until
 /// `stop` is set or the stream fails.
 #[allow(clippy::too_many_arguments)]
-fn render(name: Option<&str>, mode: Mode, rate: Option<u32>, buffer: Option<u32>, mut mix: Mix, errors: Errors, stop: &Event, tx: mpsc::Sender<Result<Info, Refused>>) {
+fn render(
+    name: Option<&str>,
+    mode: Mode,
+    rate: Option<u32>,
+    buffer: Option<u32>,
+    mut mix: Mix,
+    errors: Errors,
+    stop: &Event,
+    tx: mpsc::Sender<Result<Info, Refused>>,
+) {
     let _com = Com::init();
     let s = match start(name, mode, rate, buffer) {
         Ok(s) => s,
@@ -442,7 +471,11 @@ fn render(name: Option<&str>, mode: Mode, rate: Option<u32>, buffer: Option<u32>
             }
             last = now;
             if let Err(e) = s.fill(&mut mix, &errors) {
-                let why = if e.code() == AUDCLNT_E_DEVICE_INVALIDATED { "it went away, or another program took it for itself".into() } else { text(&e) };
+                let why = if e.code() == AUDCLNT_E_DEVICE_INVALIDATED {
+                    "it went away, or another program took it for itself".into()
+                } else {
+                    text(&e)
+                };
                 errors.fail(why);
                 break;
             }
@@ -532,7 +565,9 @@ fn exclusive(
 ) -> Result<(IAudioClient, Format, u32, (u32, u32)), Refused> {
     let pick = |r: u32| -> Result<Option<Format>, Refused> {
         for f in Format::ALL {
-            let hr = unsafe { client.IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &wave(f, r, m.channels, m.mask).Format, None) };
+            let hr = unsafe {
+                client.IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &wave(f, r, m.channels, m.mask).Format, None)
+            };
             if hr.0 == 0 {
                 return Ok(Some(f));
             } else if hr == AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED {
@@ -560,7 +595,9 @@ fn exclusive(
         Some(SMALLEST) => min,
         Some(b) => hns(b, rate).max(min),
     };
-    let init = |c: &IAudioClient, p: i64| unsafe { c.Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, p, p, &w.Format, None) };
+    let init = |c: &IAudioClient, p: i64| unsafe {
+        c.Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, p, p, &w.Format, None)
+    };
     let client = match init(&client, period) {
         Ok(()) => client,
         // The driver wants another length: the one it names, on a new client (spec 1.3).
@@ -578,18 +615,26 @@ fn exclusive(
 }
 
 /// Low-latency shared mode: the period `buffer` when the device offers it, at its own rate.
-fn small(d: &IMMDevice, m: &MixFormat, rate: Option<u32>, buffer: Option<u32>) -> Result<(IAudioClient, Format, u32, (u32, u32)), Refused> {
+fn small(
+    d: &IMMDevice,
+    m: &MixFormat,
+    rate: Option<u32>,
+    buffer: Option<u32>,
+) -> Result<(IAudioClient, Format, u32, (u32, u32)), Refused> {
     unsafe {
         let c3: IAudioClient3 = d.Activate(CLSCTX_ALL, None).map_err(|e| Refused::of(&e))?;
         let (mut def, mut fundamental, mut min, mut max) = (0, 0, 0, 0);
-        c3.GetSharedModeEnginePeriod(&m.wave.Format, &mut def, &mut fundamental, &mut min, &mut max).map_err(|_| Refused::NotOffered)?;
+        c3.GetSharedModeEnginePeriod(&m.wave.Format, &mut def, &mut fundamental, &mut min, &mut max)
+            .map_err(|_| Refused::NotOffered)?;
         let offered = Periods { shared: Some((def, fundamental, min, max)), ..Default::default() }.small();
         let period = buffer.filter(|b| offered.contains(b)).ok_or(Refused::NotOffered)?;
         if rate.is_some_and(|r| r != m.rate) {
             return Err(Refused::OwnRate(m.rate));
         }
-        let format = m.format.ok_or_else(|| Refused::Other("the system mixer's sample format is not one Haze writes".into()))?;
-        c3.InitializeSharedAudioStream(AUDCLNT_STREAMFLAGS_EVENTCALLBACK, period, &m.wave.Format, None).map_err(|e| Refused::of(&e))?;
+        let format =
+            m.format.ok_or_else(|| Refused::Other("the system mixer's sample format is not one Haze writes".into()))?;
+        c3.InitializeSharedAudioStream(AUDCLNT_STREAMFLAGS_EVENTCALLBACK, period, &m.wave.Format, None)
+            .map_err(|e| Refused::of(&e))?;
         let client: IAudioClient = c3.cast().map_err(|e| Refused::Other(text(&e)))?;
         Ok((client, format, m.rate, (min, def)))
     }
@@ -645,7 +690,14 @@ mod tests {
         let mut odd = wave(Format::I16, 48000, 2, 3);
         odd.Format.wBitsPerSample = 8;
         assert_eq!(Format::of(&odd), None, "8-bit");
-        let plain = WAVEFORMATEXTENSIBLE { Format: WAVEFORMATEX { wFormatTag: WAVE_FORMAT_IEEE_FLOAT as u16, wBitsPerSample: 32, ..Default::default() }, ..Default::default() };
+        let plain = WAVEFORMATEXTENSIBLE {
+            Format: WAVEFORMATEX {
+                wFormatTag: WAVE_FORMAT_IEEE_FLOAT as u16,
+                wBitsPerSample: 32,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
         assert_eq!(Format::of(&plain), Some(Format::F32), "a plain float format");
     }
 

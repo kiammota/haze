@@ -5,7 +5,6 @@
 //! The knobs a change, an undo step or a controller link names (control-plane step 9: the session's; `crate::knobs`
 //! keeps how they behave under the mouse, `KnobUi`), and the dialogs' own knobs they include; the project's values of them.
 
-
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum KnobId {
     /// The toolbar's main volume (stored 0..16000, 12800 = unity at 0.8) and main pitch (-1200..1200 cents) (model
@@ -103,7 +102,6 @@ pub mod arpeggiate {
     }
 }
 
-
 /// The `crate::strum` dialog's knobs.
 pub mod strum {
     /// A knob of the dialog.
@@ -180,12 +178,12 @@ pub mod piano_dlg {
     }
 }
 
-
 /// How close (in semitones) master pitch must get to a semitone to snap onto it.
 pub const PITCH_SNAP: f32 = 0.2;
 
 impl LfoKnob {
-    pub const ALL: [LfoKnob; 7] = [LfoKnob::On, LfoKnob::Mode, LfoKnob::Amount, LfoKnob::Speed, LfoKnob::Tension, LfoKnob::Skew, LfoKnob::Pulse];
+    pub const ALL: [LfoKnob; 7] =
+        [LfoKnob::On, LfoKnob::Mode, LfoKnob::Amount, LfoKnob::Speed, LfoKnob::Tension, LfoKnob::Skew, LfoKnob::Pulse];
 
     /// A switch a click flips (not turned by dragging).
     pub fn switch(self) -> bool {
@@ -241,11 +239,7 @@ impl LfoKnob {
 
 /// A stored equaliser setting as a 0..1 position: gain -1800..1800 (0.01 dB), frequency and width 0..65536.
 pub fn eq_pos(field: u8, v: i32) -> f32 {
-    if field == 0 {
-        ((v as f32 / 1800.0 + 1.0) / 2.0).clamp(0.0, 1.0)
-    } else {
-        (v as f32 / 65536.0).clamp(0.0, 1.0)
-    }
+    if field == 0 { ((v as f32 / 1800.0 + 1.0) / 2.0).clamp(0.0, 1.0) } else { (v as f32 / 65536.0).clamp(0.0, 1.0) }
 }
 
 impl KnobId {
@@ -258,7 +252,31 @@ impl KnobId {
         let track = |t: u16| p.mixer.iter().find(|m| m.index == t).map(|m| m.id.0);
         let channel = |row: usize| p.channels.get(row).map(|c| c.id.0);
         let set_track = |t: u16, volume: Option<f64>, pan: Option<f64>, stereo: Option<f64>| {
-            Some(Command::SetTrack { track: track(t)?, name: None, color: None, volume, pan, stereo, enabled: None, polarity: None, swap: None, separator: None, dock: None, threaded: None, latency_in: None, latency_out: None, effects_enabled: None, audio_in: None, audio_out: None, rec_source: None, monitor: None, armed: None, mute_lock: None, delay_output: None, adjust_recorded: None })
+            Some(Command::SetTrack {
+                track: track(t)?,
+                name: None,
+                color: None,
+                volume,
+                pan,
+                stereo,
+                enabled: None,
+                polarity: None,
+                swap: None,
+                separator: None,
+                dock: None,
+                threaded: None,
+                latency_in: None,
+                latency_out: None,
+                effects_enabled: None,
+                audio_in: None,
+                audio_out: None,
+                rec_source: None,
+                monitor: None,
+                armed: None,
+                mute_lock: None,
+                delay_output: None,
+                adjust_recorded: None,
+            })
         };
         let set_channel = |row: usize, volume: Option<f64>, pan: Option<f64>| {
             let mut c = Command::set_channel(channel(row)?);
@@ -276,14 +294,31 @@ impl KnobId {
             KnobId::MixPan(t) => set_track(t, None, Some(bipolar), None),
             // In 64ths, as the file keeps it and FL's knob sets it (12% merged is 8, a typed 1% is 1).
             KnobId::MixSep(t) => set_track(t, None, None, Some((bipolar * 64.0).round() / 64.0)),
-            KnobId::SlotMix(t, k) => Some(Command::SetSlot { track: track(t)?, slot: k.min(9), enabled: None, mix: Some(f64::from(v)), name: None, color: None, sidechain: None, auto_bypass: None, threaded: None }),
+            KnobId::SlotMix(t, k) => Some(Command::SetSlot {
+                track: track(t)?,
+                slot: k.min(9),
+                enabled: None,
+                mix: Some(f64::from(v)),
+                name: None,
+                color: None,
+                sidechain: None,
+                auto_bypass: None,
+                threaded: None,
+            }),
             KnobId::Send(a, b) => Some(Command::SetSend { from: track(a)?, to: track(b)?, level: Some(f64::from(v)) }),
             KnobId::ChanVol(row) => set_channel(row, Some(f64::from(v)), None),
             KnobId::ChanPan(row) => set_channel(row, None, Some(bipolar)),
             KnobId::Eq(t, b, f) => {
-                let stored = if f == 0 { ((v * 2.0 - 1.0) * 1800.0).round() as i32 } else { (v * 65536.0).round() as i32 };
+                let stored =
+                    if f == 0 { ((v * 2.0 - 1.0) * 1800.0).round() as i32 } else { (v * 65536.0).round() as i32 };
                 let field = |k: u8| (f.min(2) == k).then_some(stored);
-                Some(Command::SetEq { track: track(t)?, band: b.min(2), gain: field(0), frequency: field(1), width: field(2) })
+                Some(Command::SetEq {
+                    track: track(t)?,
+                    band: b.min(2),
+                    gain: field(0),
+                    frequency: field(1),
+                    width: field(2),
+                })
             }
             KnobId::AutoLfo(row, k) => {
                 let mut l = s.clip_lfo(row)?.clone();
@@ -318,7 +353,17 @@ impl KnobId {
             KnobId::Member(t, k, member, wet) => {
                 let container = crate::edit::container::place_id(s, t, k)?.0;
                 let level = Some(f64::from(v));
-                Some(Command::SetMember { container, member, wet: level.filter(|_| wet), dry: level.filter(|_| !wet), name: None, color: None, icon: None, auto_bypass: None, threaded: None })
+                Some(Command::SetMember {
+                    container,
+                    member,
+                    wet: level.filter(|_| wet),
+                    dry: level.filter(|_| !wet),
+                    name: None,
+                    color: None,
+                    icon: None,
+                    auto_bypass: None,
+                    threaded: None,
+                })
             }
             KnobId::Strum(_) | KnobId::Arp(_) | KnobId::PianoDlg(_) | KnobId::NoteProp(_) => None,
         }
@@ -331,22 +376,34 @@ impl crate::session::Session {
     /// which are the interface's.
     pub fn knob(&self, id: KnobId) -> Option<f32> {
         Some(match id {
-            KnobId::MixVol(t) => self.project.mixer.iter().find(|m| m.index == t).and_then(|m| m.volume).unwrap_or(0.8) as f32,
+            KnobId::MixVol(t) => {
+                self.project.mixer.iter().find(|m| m.index == t).and_then(|m| m.volume).unwrap_or(0.8) as f32
+            }
             KnobId::MixPan(t) => {
                 let pan = self.project.mixer.iter().find(|m| m.index == t).and_then(|m| m.pan).unwrap_or(0.0);
                 (0.5 + pan as f32 / 2.0).clamp(0.0, 1.0)
             }
             KnobId::MixSep(t) => {
-                let sep = self.project.mixer.iter().find(|m| m.index == t).and_then(|m| m.stereo_separation).unwrap_or(0.0);
+                let sep =
+                    self.project.mixer.iter().find(|m| m.index == t).and_then(|m| m.stereo_separation).unwrap_or(0.0);
                 (0.5 + sep as f32 / 2.0).clamp(0.0, 1.0)
             }
-            KnobId::SlotMix(t, k) => self.project.mixer.iter().find(|m| m.index == t).map_or(1.0, |m| m.slot_mix[usize::from(k).min(9)] as f32),
+            KnobId::SlotMix(t, k) => self
+                .project
+                .mixer
+                .iter()
+                .find(|m| m.index == t)
+                .map_or(1.0, |m| m.slot_mix[usize::from(k).min(9)] as f32),
             KnobId::Send(a, b) => crate::edit::mixer::send(self, a, b).unwrap_or(0.8) as f32,
             KnobId::ChanVol(i) => self.project.channels.get(i).map_or(0.8, |c| c.volume as f32).clamp(0.0, 1.0),
-            KnobId::ChanPan(i) => self.project.channels.get(i).map_or(0.5, |c| 0.5 + c.pan as f32 / 2.0).clamp(0.0, 1.0),
+            KnobId::ChanPan(i) => {
+                self.project.channels.get(i).map_or(0.5, |c| 0.5 + c.pan as f32 / 2.0).clamp(0.0, 1.0)
+            }
             // Main swing is project data, 0..=128 (spec: flp/events/project-info.md, event 11).
             KnobId::Swing => f32::from(self.project.swing.unwrap_or(0).min(128)) / 128.0,
-            KnobId::MasterVol => f32::from(self.project.main_volume.unwrap_or(model::Project::MAIN_VOLUME_DEFAULT).min(16000)) / 16000.0,
+            KnobId::MasterVol => {
+                f32::from(self.project.main_volume.unwrap_or(model::Project::MAIN_VOLUME_DEFAULT).min(16000)) / 16000.0
+            }
             KnobId::MasterPitch => (0.5 + f32::from(self.project.main_pitch.unwrap_or(0)) / 2400.0).clamp(0.0, 1.0),
             KnobId::Eq(t, b, f) => {
                 let (b, f) = (usize::from(b.min(2)), usize::from(f.min(2)));
@@ -355,7 +412,9 @@ impl crate::session::Session {
             }
             KnobId::Strum(_) | KnobId::Arp(_) | KnobId::PianoDlg(_) | KnobId::NoteProp(_) => return None,
             KnobId::AutoLfo(row, k) => k.pos(self.clip_lfo(row).unwrap_or(&model::clip_lfo::ClipLfo::default())),
-            KnobId::MidiOut(row, k) => k.pos(&crate::lemon_midi_out::row_settings(&self.project, row).unwrap_or_default()),
+            KnobId::MidiOut(row, k) => {
+                k.pos(&crate::lemon_midi_out::row_settings(&self.project, row).unwrap_or_default())
+            }
             KnobId::Member(t, k, id, wet) => crate::edit::container::level(self, t, k, id, wet).unwrap_or(0.0),
         })
     }

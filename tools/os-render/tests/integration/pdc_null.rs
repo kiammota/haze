@@ -53,7 +53,9 @@ fn render(flp: &Path, rate: u32) -> (Vec<f32>, usize) {
     let mut limiters = 0;
     for (t, m) in project.mixer.iter().enumerate() {
         for (s, slot) in m.slots.iter().enumerate() {
-            let Some((p, flags)) = slot.as_ref().filter(|p| p.name == "Fruity Limiter").and_then(|p| limiter_state(&p.state)) else {
+            let Some((p, flags)) =
+                slot.as_ref().filter(|p| p.name == "Fruity Limiter").and_then(|p| limiter_state(&p.state))
+            else {
                 continue;
             };
             e.set_effect(t, s, Arc::new(Mutex::new(Limiter(Dynamics::new(f64::from(rate), p, flags)))));
@@ -87,7 +89,11 @@ fn exports_with_look_ahead_limiters_show_no_delay() {
             let mut d = 0.0f32;
             for f in 0..fl.frames() as i64 {
                 let g = f + lag;
-                let (l, r) = if (0..frames as i64).contains(&g) { (ours[2 * g as usize], ours[2 * g as usize + 1]) } else { (0.0, 0.0) };
+                let (l, r) = if (0..frames as i64).contains(&g) {
+                    (ours[2 * g as usize], ours[2 * g as usize + 1])
+                } else {
+                    (0.0, 0.0)
+                };
                 d = d.max((l - fl.left[f as usize]).abs()).max((r - fl.right[f as usize]).abs());
             }
             d

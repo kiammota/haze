@@ -41,7 +41,18 @@ impl Default for ClipLfo {
     fn default() -> Self {
         let mut one = AutoPoint::new(0.0, 1.0);
         one.flag = 0;
-        ClipLfo { switch: 0, amount: 64, mode: 0, speed: 45819, tension: 0, skew: 0, pulse_width: 0, phase: 0, flags: 1, envelope: vec![one] }
+        ClipLfo {
+            switch: 0,
+            amount: 64,
+            mode: 0,
+            speed: 45819,
+            tension: 0,
+            skew: 0,
+            pulse_width: 0,
+            phase: 0,
+            flags: 1,
+            envelope: vec![one],
+        }
     }
 }
 
@@ -322,7 +333,10 @@ mod tests {
     fn a_range_of_point_two_to_point_eight() {
         let (pan, vol) = (2560.0 / 6400.0 - 1.0, 10240.0 / 12800.0);
         let (min, range) = range(pan, vol);
-        assert_eq!((min, range), (2560.0f32 * (1.0 / 12800.0), 10240.0f32 * (1.0 / 12800.0) - 2560.0f32 * (1.0 / 12800.0)));
+        assert_eq!(
+            (min, range),
+            (2560.0f32 * (1.0 / 12800.0), 10240.0f32 * (1.0 / 12800.0) - 2560.0f32 * (1.0 / 12800.0))
+        );
         let out = ClipOut::new(&ClipLfo::default(), pan, vol, 96);
         assert_eq!(out.out(0.0, 1, 1.0), min);
         assert_eq!(out.out(0.5, 1, 1.0), min + 0.5 * range);
@@ -373,7 +387,12 @@ mod tests {
             let w = Wave::new(&ClipLfo { tension: t, ..on() });
             let plain = Wave::new(&on());
             // The ends stay, within the singles the bend is worked out in.
-            assert!((w.at(0) - 1.0).abs() < 1e-4 && (w.at(1 << 31) + 1.0).abs() < 1e-4, "{t}: {} {}", w.at(0), w.at(1 << 31));
+            assert!(
+                (w.at(0) - 1.0).abs() < 1e-4 && (w.at(1 << 31) + 1.0).abs() < 1e-4,
+                "{t}: {} {}",
+                w.at(0),
+                w.at(1 << 31)
+            );
             // Bent towards one side: positive tension leaves |x| larger, negative smaller, on the slopes.
             let (a, b) = (w.at(1 << 29).abs(), plain.at(1 << 29).abs());
             assert!(if t > 0 { a > b } else { a < b }, "{t}: {a} {b}");

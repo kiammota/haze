@@ -50,4 +50,3 @@ pub fn set_clock_at(t: Instant) {
 pub fn advance(ms: u64) {
     CLOCK.with(|c| c.set(Some(c.get().unwrap_or_else(Instant::now) + Duration::from_millis(ms))));
 }
-

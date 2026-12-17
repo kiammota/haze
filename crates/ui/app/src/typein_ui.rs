@@ -15,7 +15,9 @@ use crate::typein::*;
 /// A member's parameter as the hosted instance's (`Target::Param`), while its effect is loaded.
 fn resolved(s: &State, t: Target) -> Option<Target> {
     match t {
-        Target::MemberParam(m, k, id, i) => Some(Target::Param(crate::container::member_key(&s.session, crate::container::place_key(m, k), id)?, i)),
+        Target::MemberParam(m, k, id, i) => {
+            Some(Target::Param(crate::container::member_key(&s.session, crate::container::place_key(m, k), id)?, i))
+        }
         t => Some(t),
     }
 }
@@ -39,8 +41,15 @@ pub fn target_name(s: &State, t: Target) -> String {
         }
         Target::Knob(k) => knob_label(s, k),
         Target::Fader(m) => format!("{} - Volume", crate::mixer::name(&s.session, m)),
-        Target::Param(key, index) => crate::params_ui::param_name(s, key, index).unwrap_or_else(|| format!("Parameter {}", index + 1)),
-        Target::Latency(m, input, u) => format!("{} - {} latency ({})", crate::mixer::name(&s.session, m), if input { "Input" } else { "Track" }, u.name()),
+        Target::Param(key, index) => {
+            crate::params_ui::param_name(s, key, index).unwrap_or_else(|| format!("Parameter {}", index + 1))
+        }
+        Target::Latency(m, input, u) => format!(
+            "{} - {} latency ({})",
+            crate::mixer::name(&s.session, m),
+            if input { "Input" } else { "Track" },
+            u.name()
+        ),
         Target::RackTrack(_) => "Target mixer track".into(),
         Target::RackLed(_) => "Channel on / off".into(),
         Target::Tempo => "Tempo".into(),
@@ -63,7 +72,9 @@ pub fn get(s: &State, t: Target) -> Option<f64> {
         Target::Knob(k) => Some(f64::from(s.knob(k))),
         Target::Fader(m) => Some(crate::mixer::track(&s.session, m)?.volume.unwrap_or(0.8)),
         Target::Param(key, index) => crate::params_ui::param_value(s, key, index),
-        Target::Latency(m, input, _) => crate::mixer::track(&s.session, m).map(|t| f64::from(if input { t.latency_in } else { t.latency_out })),
+        Target::Latency(m, input, _) => {
+            crate::mixer::track(&s.session, m).map(|t| f64::from(if input { t.latency_in } else { t.latency_out }))
+        }
         Target::RackTrack(r) => s.session.project.channels.get(r).map(|c| f64::from(c.mixer_track)),
         Target::RackLed(r) => s.session.project.channels.get(r).map(|c| if c.enabled { 1.0 } else { 0.0 }),
         Target::Tempo => Some(s.tempo()),
@@ -101,7 +112,9 @@ fn set(s: &mut State, t: Target, v: f64) {
             }
         }
         // `v` is in the box's unit.
-        Target::Latency(m, input, u) => crate::mixer::set_latency(s, m, input, (v * u.ms(s.tempo())).clamp(-LATENCY_MAX_MS, LATENCY_MAX_MS) as f32),
+        Target::Latency(m, input, u) => {
+            crate::mixer::set_latency(s, m, input, (v * u.ms(s.tempo())).clamp(-LATENCY_MAX_MS, LATENCY_MAX_MS) as f32)
+        }
         // One undo step, as the box's own menu commands; none with Undo knob tweaks off, as the box's drag.
         Target::RackTrack(r) => {
             let track = v.round().clamp(0.0, f64::from(crate::mixer::max_insert(&s.session.project))) as u16;
@@ -169,7 +182,13 @@ pub fn at_position(s: &State, t: Target, p: f64) -> f64 {
     match t {
         Target::RackTrack(_) => (p * f64::from(crate::mixer::max_insert(&s.session.project))).round(),
         Target::Tempo => TEMPO_MIN + p * (TEMPO_MAX - TEMPO_MIN),
-        _ => if p >= 0.5 { 1.0 } else { 0.0 },
+        _ => {
+            if p >= 0.5 {
+                1.0
+            } else {
+                0.0
+            }
+        }
     }
 }
 
@@ -223,7 +242,11 @@ pub fn parse(t: Target, norm: bool, text: &str) -> Option<f64> {
     }
     match u {
         Unit::Pan | Unit::Sep => {
-            let (zero, negative) = if u == Unit::Pan { (&["centered", "centred", "center", "centre"][..], "left") } else { (&["original"][..], "separated") };
+            let (zero, negative) = if u == Unit::Pan {
+                (&["centered", "centred", "center", "centre"][..], "left")
+            } else {
+                (&["original"][..], "separated")
+            };
             let mut words = text.split_whitespace();
             let first = words.next()?;
             if zero.iter().any(|z| first.eq_ignore_ascii_case(z)) {
@@ -254,8 +277,16 @@ pub fn parse(t: Target, norm: bool, text: &str) -> Option<f64> {
             if text.eq_ignore_ascii_case("master") || text.eq_ignore_ascii_case("m") {
                 return Some(0.0);
             }
-            let prefixed = |p: &str| text.len() >= p.len() && text.is_char_boundary(p.len()) && text[..p.len()].eq_ignore_ascii_case(p);
-            let t = if prefixed("insert") { &text[6..] } else if prefixed("bus") { &text[3..] } else { text };
+            let prefixed = |p: &str| {
+                text.len() >= p.len() && text.is_char_boundary(p.len()) && text[..p.len()].eq_ignore_ascii_case(p)
+            };
+            let t = if prefixed("insert") {
+                &text[6..]
+            } else if prefixed("bus") {
+                &text[3..]
+            } else {
+                text
+            };
             match number(t)? {
                 (_, true) => None,
                 (v, false) => Some(v.round().max(0.0)),

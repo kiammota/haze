@@ -17,7 +17,12 @@ use crate::dialog::{spans, Kind, Then};
 use crate::zipped::*;
 
 /// Starts `job` on a thread of its own, behind the panel.
-fn run(app: &mut App, title: &'static str, file: &Path, job: impl FnOnce(&AtomicU64, &AtomicU64) -> Result<Done, String> + Send + 'static) {
+fn run(
+    app: &mut App,
+    title: &'static str,
+    file: &Path,
+    job: impl FnOnce(&AtomicU64, &AtomicU64) -> Result<Done, String> + Send + 'static,
+) {
     let (tx, rx) = channel();
     let (done, total) = (Arc::new(AtomicU64::new(0)), Arc::new(AtomicU64::new(0)));
     let (d, t) = (done.clone(), total.clone());
@@ -40,14 +45,19 @@ pub fn import(app: &mut App, zip: PathBuf) {
     }
     let fallback = crate::user_dir::theme_dir().map(|d| d.join(UNZIP_DIR));
     let z = zip.clone();
-    run(app, "Unzipping project", &zip, move |done, total| unzip(&z, fallback.as_deref(), done, total).map(Done::Unzipped));
+    run(app, "Unzipping project", &zip, move |done, total| {
+        unzip(&z, fallback.as_deref(), done, total).map(Done::Unzipped)
+    });
 }
 
 /// FILE > Export zipped project...: a Save dialog for the .zip, in the project's folder, named after it.
 pub fn export_dialog(app: &mut App) {
     use crate::filedlg::{FileDlg, Mode};
     let path = app.state.session.path.clone();
-    let stem = path.as_deref().and_then(Path::file_stem).map_or_else(|| "Untitled".to_string(), |s| s.to_string_lossy().into_owned());
+    let stem = path
+        .as_deref()
+        .and_then(Path::file_stem)
+        .map_or_else(|| "Untitled".to_string(), |s| s.to_string_lossy().into_owned());
     let dlg = FileDlg::new(Mode::Save, "Export zipped project", "zipped project", Then::ExportZip)
         .filter("Zip file", &["zip"])
         .start(path.as_deref().and_then(Path::parent))
@@ -169,14 +179,17 @@ mod tests {
         std::fs::write(d.join("one/Kick.wav"), &wav).unwrap();
         std::fs::write(d.join("two/Kick.wav"), &wav[..wav.len() - 2]).unwrap();
         let mut app = App::new(None);
-        app.state.session.project = crate::locked::Locked::new(crate::projects::default_project(&crate::settings_file::store()));
-        let rows: Vec<usize> = (0..4).map(|_| crate::projects::add_channel(app.state.session.project.get_mut())).collect();
+        app.state.session.project =
+            crate::locked::Locked::new(crate::projects::default_project(&crate::settings_file::store()));
+        let rows: Vec<usize> =
+            (0..4).map(|_| crate::projects::add_channel(app.state.session.project.get_mut())).collect();
         let one = d.join("one/Kick.wav").to_string_lossy().into_owned();
         let two = d.join("two/Kick.wav").to_string_lossy().into_owned();
         app.state.session.project.get_mut().channels[rows[0]].sample_path = Some(one.clone());
         app.state.session.project.get_mut().channels[rows[1]].sample_path = Some(two.clone());
         app.state.session.project.get_mut().channels[rows[2]].sample_path = Some(one.clone());
-        app.state.session.project.get_mut().channels[rows[3]].sample_path = Some(d.join("Gone.wav").to_string_lossy().into_owned());
+        app.state.session.project.get_mut().channels[rows[3]].sample_path =
+            Some(d.join("Gone.wav").to_string_lossy().into_owned());
         app.state.session.file = None;
         app.save_to(d.join("Song.flp"));
         let before = app.state.session.project.clone();
@@ -195,7 +208,12 @@ mod tests {
         std::fs::remove_dir_all(d.join("two")).unwrap();
         let project = unzip(&zip, None, &done, &total).unwrap();
         app.open(project);
-        let resolved = |row: usize| crate::plugins::resolve_sample(&crate::settings_file::store(), app.state.session.project.channels[row].sample_path.as_deref().unwrap());
+        let resolved = |row: usize| {
+            crate::plugins::resolve_sample(
+                &crate::settings_file::store(),
+                app.state.session.project.channels[row].sample_path.as_deref().unwrap(),
+            )
+        };
         let unzipped = d.join("out").join("Song");
         assert_eq!(resolved(rows[0]), unzipped.join("Kick.wav").to_string_lossy());
         assert_eq!(resolved(rows[1]), unzipped.join("Kick_2.wav").to_string_lossy());

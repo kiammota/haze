@@ -299,7 +299,9 @@ impl Pool {
             taken: AtomicBool::new(false),
             stop: AtomicBool::new(false),
             batch: UnsafeCell::new(Batch { graph: std::ptr::null(), ctx: std::ptr::null(), call: nothing }),
-            sleepers: (0..workers).map(|_| Sleeper { asleep: AtomicBool::new(false), thread: OnceLock::new() }).collect(),
+            sleepers: (0..workers)
+                .map(|_| Sleeper { asleep: AtomicBool::new(false), thread: OnceLock::new() })
+                .collect(),
             panic: Mutex::new(None),
             spin: SPIN,
         });
@@ -516,7 +518,12 @@ mod tests {
         let task = std::path::Path::new("/proc/self/task").join(id.lock().unwrap().as_str());
         let sleeps = || {
             let text = std::fs::read_to_string(task.join("status")).unwrap();
-            text.lines().find_map(|l| l.strip_prefix("voluntary_ctxt_switches:")).unwrap().trim().parse::<u64>().unwrap()
+            text.lines()
+                .find_map(|l| l.strip_prefix("voluntary_ctxt_switches:"))
+                .unwrap()
+                .trim()
+                .parse::<u64>()
+                .unwrap()
         };
         let before = std::sync::Mutex::new(None);
         pool.run(&g, &|j, _| {
@@ -539,7 +546,8 @@ mod tests {
     fn jobs_run_once_after_their_predecessors() {
         let pool = Pool::new(3, None);
         let n = 200;
-        let mut edges: Vec<(u32, u32)> = (1..n as u32).flat_map(|b| [(b / 2, b), (b / 3, b)]).filter(|e| e.0 < e.1).collect();
+        let mut edges: Vec<(u32, u32)> =
+            (1..n as u32).flat_map(|b| [(b / 2, b), (b / 3, b)]).filter(|e| e.0 < e.1).collect();
         let mut g = Graph::default();
         g.set(n, &mut edges.clone());
         assert!(g.wide());
@@ -549,7 +557,11 @@ mod tests {
             let lanes = AtomicUsize::new(0);
             assert!(pool.run(&g, &|j, lane| {
                 lanes.fetch_or(1 << lane, Ordering::Relaxed);
-                assert_eq!(stamp[j].swap(clock.fetch_add(1, Ordering::SeqCst), Ordering::SeqCst), 0, "job {j} ran twice");
+                assert_eq!(
+                    stamp[j].swap(clock.fetch_add(1, Ordering::SeqCst), Ordering::SeqCst),
+                    0,
+                    "job {j} ran twice"
+                );
             }));
             for &(a, b) in &edges {
                 let (a, b) = (stamp[a as usize].load(Ordering::SeqCst), stamp[b as usize].load(Ordering::SeqCst));
@@ -580,7 +592,11 @@ mod tests {
             let clock = AtomicUsize::new(1);
             assert!(pool.run(&g, &|j, lane| {
                 lane_of[j].store(lane, Ordering::SeqCst);
-                assert_eq!(stamp[j].swap(clock.fetch_add(1, Ordering::SeqCst), Ordering::SeqCst), 0, "job {j} ran twice");
+                assert_eq!(
+                    stamp[j].swap(clock.fetch_add(1, Ordering::SeqCst), Ordering::SeqCst),
+                    0,
+                    "job {j} ran twice"
+                );
             }));
             for j in (0..n).filter(|j| j % 3 == 1) {
                 assert_eq!(lane_of[j].load(Ordering::SeqCst), 0, "pinned job {j}");

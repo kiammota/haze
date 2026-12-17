@@ -75,7 +75,9 @@ pub const STATE_FIELD: &str = "sytrus-state";
 /// A plugin state (the host's state blob: its length, then nih-plug's JSON) holding the Sytrus state `fl` as it is.
 pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
     let field = serde_json::to_string(&StateBytes(fl.to_vec())).unwrap_or_default();
-    let json = serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "params": {}, "fields": { STATE_FIELD: field } }).to_string();
+    let json =
+        serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "params": {}, "fields": { STATE_FIELD: field } })
+            .to_string();
     let mut blob = (json.len() as u64).to_le_bytes().to_vec();
     blob.extend_from_slice(json.as_bytes());
     blob
@@ -118,8 +120,10 @@ impl Default for CitrusParams {
             edit: Mutex::new(None),
             previews: Mutex::new(Vec::new()),
             playing: [AtomicU64::new(0), AtomicU64::new(0)],
-            mod_x: FloatParam::new("Mod A", 0.0, FloatRange::Linear { min: -1.0, max: 1.0 }).with_poly_modulation_id(MOD_X_POLY),
-            mod_y: FloatParam::new("Mod B", 0.0, FloatRange::Linear { min: -1.0, max: 1.0 }).with_poly_modulation_id(MOD_Y_POLY),
+            mod_x: FloatParam::new("Mod A", 0.0, FloatRange::Linear { min: -1.0, max: 1.0 })
+                .with_poly_modulation_id(MOD_X_POLY),
+            mod_y: FloatParam::new("Mod B", 0.0, FloatRange::Linear { min: -1.0, max: 1.0 })
+                .with_poly_modulation_id(MOD_Y_POLY),
         }
     }
 }
@@ -278,7 +282,8 @@ impl CitrusPlugin {
             for (note, on) in q.drain(..) {
                 if on {
                     let velocity = 100.0 / 128.0;
-                    let id = self.engine.note_on(NoteOn { levels: self.levels(note, velocity), velocity, release: 0.5 });
+                    let id =
+                        self.engine.note_on(NoteOn { levels: self.levels(note, velocity), velocity, release: 0.5 });
                     self.held.push(Held { note, channel: PREVIEW, voice_id: None, id, tune: 0.0 });
                 } else if let Some(i) = self.held.iter().position(|h| h.note == note && h.channel == PREVIEW) {
                     let h = self.held.remove(i);
@@ -318,8 +323,11 @@ impl Plugin for CitrusPlugin {
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
 
-    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] =
-        &[AudioIOLayout { main_input_channels: None, main_output_channels: NonZeroU32::new(2), ..AudioIOLayout::const_default() }];
+    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[AudioIOLayout {
+        main_input_channels: None,
+        main_output_channels: NonZeroU32::new(2),
+        ..AudioIOLayout::const_default()
+    }];
     const MIDI_INPUT: MidiConfig = MidiConfig::MidiCCs;
     const SAMPLE_ACCURATE_AUTOMATION: bool = false;
 
@@ -330,7 +338,12 @@ impl Plugin for CitrusPlugin {
         self.params.clone()
     }
 
-    fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, _ctx: &mut impl InitContext<Self>) -> bool {
+    fn initialize(
+        &mut self,
+        _layout: &AudioIOLayout,
+        config: &BufferConfig,
+        _ctx: &mut impl InitContext<Self>,
+    ) -> bool {
         self.engine.set_rate(config.sample_rate.round() as u32);
         self.engine.set_offline(config.process_mode == ProcessMode::Offline);
         // nih-plug initializes the plugin again after the host loads a state: the editor reads it again too.
@@ -351,7 +364,12 @@ impl Plugin for CitrusPlugin {
         self.show_playing();
     }
 
-    fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
+    fn process(
+        &mut self,
+        buffer: &mut Buffer,
+        _aux: &mut AuxiliaryBuffers,
+        ctx: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
         self.pick_up_state();
         self.pick_up_edits();
         if let Some(bpm) = ctx.transport().tempo {
@@ -407,7 +425,8 @@ impl Plugin for CitrusPlugin {
                 // Portamento and slide notes (spec: audio/channel-voices.md): the host's tuning of a key's notes, the
                 // one its id names or else every note of the key, ringing ones too.
                 NoteEvent::PolyTuning { note, voice_id, channel, tuning, .. } => {
-                    let named = voice_id.is_some_and(|v| self.held.iter().chain(&self.ringing).any(|h| h.voice_id == Some(v)));
+                    let named =
+                        voice_id.is_some_and(|v| self.held.iter().chain(&self.ringing).any(|h| h.voice_id == Some(v)));
                     let bend = self.bend;
                     for h in self.held.iter_mut().chain(self.ringing.iter_mut()) {
                         let hit = if named { h.voice_id == voice_id } else { h.note == note && h.channel == channel };
@@ -419,7 +438,8 @@ impl Plugin for CitrusPlugin {
                 }
                 // A note's own pan (a note expression): the note its id names, or else every note of the key.
                 NoteEvent::PolyPan { note, voice_id, channel, pan, .. } => {
-                    let named = voice_id.is_some_and(|v| self.held.iter().chain(&self.ringing).any(|h| h.voice_id == Some(v)));
+                    let named =
+                        voice_id.is_some_and(|v| self.held.iter().chain(&self.ringing).any(|h| h.voice_id == Some(v)));
                     for h in self.held.iter().chain(&self.ringing) {
                         if if named { h.voice_id == voice_id } else { h.note == note && h.channel == channel } {
                             self.engine.note_pan(h.id, pan);
@@ -439,7 +459,9 @@ impl Plugin for CitrusPlugin {
                     }
                 }
                 // The channel's volume and pan from Haze (spec: plugins/host-link.md "Channel levels").
-                NoteEvent::MidiSysEx { message: ChannelLevels(volume, pan), .. } => self.engine.set_channel(volume, pan),
+                NoteEvent::MidiSysEx { message: ChannelLevels(volume, pan), .. } => {
+                    self.engine.set_channel(volume, pan)
+                }
                 NoteEvent::MidiPitchBend { value, .. } => {
                     // ±2 semitones, as the other Lemon instruments.
                     self.bend = (value * 2.0 - 1.0) * 200.0;
@@ -469,7 +491,8 @@ impl ClapPlugin for CitrusPlugin {
     const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's six-operator synthesizer");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::Instrument, ClapFeature::Synthesizer, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] =
+        &[ClapFeature::Instrument, ClapFeature::Synthesizer, ClapFeature::Stereo];
 }
 
 impl Vst3Plugin for CitrusPlugin {
@@ -501,8 +524,11 @@ mod tests {
     /// A note's mods are the per-note modulation right after its note-on, at the same time and for its voice.
     #[test]
     fn a_note_starts_with_its_mods() {
-        let m = |timing, voice_id, poly_modulation_id, normalized_offset| {
-            NoteEvent::PolyModulation { timing, voice_id, poly_modulation_id, normalized_offset }
+        let m = |timing, voice_id, poly_modulation_id, normalized_offset| NoteEvent::PolyModulation {
+            timing,
+            voice_id,
+            poly_modulation_id,
+            normalized_offset,
         };
         let rest = [
             m(5, 7, MOD_X_POLY, 0.25),

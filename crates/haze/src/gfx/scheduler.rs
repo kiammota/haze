@@ -50,11 +50,7 @@ impl AnimationScheduler {
 
     /// Returns the effective pacing interval combining monitor refresh with the animation cap.
     pub fn pace(&self, monitor_interval: Duration, anim_cap: Duration) -> Duration {
-        if self.active {
-            monitor_interval.max(anim_cap)
-        } else {
-            monitor_interval
-        }
+        if self.active { monitor_interval.max(anim_cap) } else { monitor_interval }
     }
 }
 
@@ -94,8 +90,8 @@ impl FrameScheduler {
             Some(m) => {
                 let hz = m as f32 / 1000.0;
                 // Target ~96% of one refresh period so OS timer wake jitter lands before VSync.
-                let interval = Duration::from_secs_f64(960.0 / f64::from(m))
-                    .clamp(MIN_REFRESH_INTERVAL, MAX_REFRESH_INTERVAL);
+                let interval =
+                    Duration::from_secs_f64(960.0 / f64::from(m)).clamp(MIN_REFRESH_INTERVAL, MAX_REFRESH_INTERVAL);
                 (hz, interval)
             }
             None => (60.0, DEFAULT_FRAME_INTERVAL),
@@ -104,11 +100,7 @@ impl FrameScheduler {
         self.refresh_hz = hz;
         self.refresh_interval = interval;
         // Scale minimum plugin-window breathing gap down smoothly on 240+ Hz displays.
-        self.idle_gap = if hz >= 200.0 {
-            Duration::from_millis(2)
-        } else {
-            DEFAULT_IDLE_GAP
-        };
+        self.idle_gap = if hz >= 200.0 { Duration::from_millis(2) } else { DEFAULT_IDLE_GAP };
         changed
     }
 
@@ -177,11 +169,7 @@ impl FrameScheduler {
             let paced = self.animations.pace(self.refresh_interval, anim_cap);
             (self.last_frame_start + paced).max(self.last_presented + self.idle_gap)
         };
-        if now >= next {
-            FrameDecision::RenderNow
-        } else {
-            FrameDecision::WaitUntil(next)
-        }
+        if now >= next { FrameDecision::RenderNow } else { FrameDecision::WaitUntil(next) }
     }
 }
 
@@ -205,7 +193,7 @@ mod tests {
         ] {
             s.set_refresh_rate_millihertz(Some(mhz));
             assert!((s.refresh_hz() - expected_hz).abs() < 0.01);
-            let target_ms = 960.0 / expected_hz;
+            let target_ms = 1000.0 / f64::from(expected_hz);
             let actual_ms = s.refresh_interval().as_secs_f64() * 1000.0;
             assert!((actual_ms - target_ms).abs() < 0.05, "hz={expected_hz} actual={actual_ms}");
         }
@@ -219,10 +207,7 @@ mod tests {
 
         s.mark_pending(true);
         assert!(matches!(s.decide(t0, Duration::ZERO, false), FrameDecision::WaitUntil(_)));
-        assert_eq!(
-            s.decide(t0 + Duration::from_millis(5), Duration::ZERO, false),
-            FrameDecision::RenderNow
-        );
+        assert_eq!(s.decide(t0 + Duration::from_millis(5), Duration::ZERO, false), FrameDecision::RenderNow);
     }
 
     #[test]

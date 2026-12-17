@@ -35,7 +35,8 @@ const HEAD_Y: f32 = 16.0;
 const CAPTION_DY: f32 = 26.0;
 
 /// Columns: (left, right, heading).
-const COLUMNS: [(f32, f32, &str); 4] = [(248.0, 322.0, "INPUT"), (328.0, 446.0, "ROOM"), (452.0, 570.0, "DECAY"), (576.0, 656.0, "MIX")];
+const COLUMNS: [(f32, f32, &str); 4] =
+    [(248.0, 322.0, "INPUT"), (328.0, 446.0, "ROOM"), (452.0, 570.0, "DECAY"), (576.0, 656.0, "MIX")];
 /// Two controls side by side sit this far either side of their card's centre.
 const PAIR: f32 = 26.0;
 
@@ -246,7 +247,11 @@ fn picture(ui: &mut Ui, look: &Look, hint: &str) {
         let s = if right.is_empty() { left.to_string() } else { format!("{left}  ({right})") };
         let tw = ui.c.text_width(SMALL, &s).min(PICTURE.w - 12.0);
         let lh = ui.c.line_height(SMALL);
-        ui.c.fill_rrect(Rect::new(PICTURE.x + 3.0, PICTURE.y + 3.0, tw + 10.0, lh + 4.0), 4.0, Color::rgb(0x1a1a1a).with_alpha(150));
+        ui.c.fill_rrect(
+            Rect::new(PICTURE.x + 3.0, PICTURE.y + 3.0, tw + 10.0, lh + 4.0),
+            4.0,
+            Color::rgb(0x1a1a1a).with_alpha(150),
+        );
         ui.c.text_clip(SMALL, PICTURE.x + 8.0, PICTURE.y + 5.0, PICTURE.w - 12.0, brand::TEXT, &s);
     }
     ui.hit(PICTURE, Target::Room);

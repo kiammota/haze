@@ -75,7 +75,14 @@ pub fn modify_fd(token: Token, flags: u32) -> bool {
 pub fn add_timer(period: Duration, call: impl FnMut() + 'static) -> Token {
     let t = token();
     let period = period.max(Duration::from_millis(1));
-    LOOP.with(|l| l.borrow_mut().timers.push(Timer { token: t, period, due: Instant::now() + period, call: Rc::new(RefCell::new(call)) }));
+    LOOP.with(|l| {
+        l.borrow_mut().timers.push(Timer {
+            token: t,
+            period,
+            due: Instant::now() + period,
+            call: Rc::new(RefCell::new(call)),
+        })
+    });
     t
 }
 

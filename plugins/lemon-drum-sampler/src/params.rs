@@ -51,7 +51,9 @@ unsafe impl Params for DrumParams {
         if let Some(bytes) = serialized.get(STATE_FIELD).and_then(|s| from_hex(s.trim_matches('"'))) {
             self.set_raw(bytes);
         }
-        if let (Some(p), Ok(mut sp)) = (serialized.get(PATHS_FIELD).and_then(|s| serde_json::from_str::<Vec<String>>(s).ok()), self.paths.write()) {
+        if let (Some(p), Ok(mut sp)) =
+            (serialized.get(PATHS_FIELD).and_then(|s| serde_json::from_str::<Vec<String>>(s).ok()), self.paths.write())
+        {
             *sp = p;
         }
     }
@@ -98,7 +100,8 @@ pub fn default_state() -> Vec<u8> {
 /// state `fl` (a new instance's when empty) and the files to open for its layers.
 pub fn plugin_state_from_fl(fl: &[u8], paths: &[String]) -> Vec<u8> {
     let b = if fl.is_empty() { default_state() } else { fl.to_vec() };
-    let paths = serde_json::to_string(&serde_json::to_string(paths).unwrap_or_else(|_| "[]".into())).unwrap_or_default();
+    let paths =
+        serde_json::to_string(&serde_json::to_string(paths).unwrap_or_else(|_| "[]".into())).unwrap_or_default();
     let state = format!(
         "{{\"version\":\"{}\",\"params\":{{}},\"fields\":{{\"{STATE_FIELD}\":\"\\\"{}\\\"\",\"{PATHS_FIELD}\":{paths}}}}}",
         env!("CARGO_PKG_VERSION"),
@@ -118,7 +121,9 @@ pub fn fl_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
 
 /// The stored sample paths of a saved state, one per layer in state order.
 pub fn stored_paths(fl: &[u8]) -> Vec<String> {
-    State::parse(fl).map(|s| s.pads().into_iter().flat_map(|p| p.layers.into_iter().map(|l| l.path)).collect()).unwrap_or_default()
+    State::parse(fl)
+        .map(|s| s.pads().into_iter().flat_map(|p| p.layers.into_iter().map(|l| l.path)).collect())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -133,7 +138,12 @@ mod tests {
         assert_eq!(fl_from_plugin_state(&blob), Some(st.clone()));
         let json = std::str::from_utf8(&blob[8..]).unwrap();
         let v: serde_json::Value = serde_json::from_str(json).unwrap();
-        let fields: BTreeMap<String, String> = v["fields"].as_object().unwrap().iter().map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string())).collect();
+        let fields: BTreeMap<String, String> = v["fields"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string()))
+            .collect();
         let p = DrumParams::default();
         p.deserialize_fields(&fields);
         assert_eq!(p.raw_copy(), st);

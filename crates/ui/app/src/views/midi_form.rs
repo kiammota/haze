@@ -68,7 +68,8 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &MidiForm) {
         combo(ui, f, b, 1, "The instrument the new channels play", &mut boxes);
         y += 28.0;
     }
-    let lamps: Vec<(u8, &str, &'static str)> = (0..6u8).filter_map(|k| f.lamp(k).map(|(text, hint)| (k, text, hint))).collect();
+    let lamps: Vec<(u8, &str, &'static str)> =
+        (0..6u8).filter_map(|k| f.lamp(k).map(|(text, hint)| (k, text, hint))).collect();
     let col_x = [g.x + 12.0, g.x + 12.0 + (g.w / 2.0).round()];
     for (i, (k, text, hint)) in lamps.into_iter().enumerate() {
         check(ui, col_x[i / 3], y + (i % 3) as f32 * 26.0, text, f.o.check(k, f.piano), true, FHit::Check(k), hint);

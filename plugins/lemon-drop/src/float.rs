@@ -23,14 +23,16 @@ use theme::Palette;
 use ui::{Canvas, Rect};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
-    AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC,
-    DeleteObject, GetMonitorInfoW, HBITMAP, HDC, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromRect, MonitorFromWindow,
-    ScreenToClient, SelectObject,
+    AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION, CreateCompatibleDC,
+    CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetMonitorInfoW, HBITMAP, HDC, MONITOR_DEFAULTTONEAREST,
+    MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromRect, MonitorFromWindow, ScreenToClient, SelectObject,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use crate::editor::{Logic, MenuReq, SeeThrough, TIMER_MS};
@@ -251,7 +253,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             }
             WM_MOUSEMOVE => {
                 if !f.tracking {
-                    let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
+                    let mut tme = TRACKMOUSEEVENT {
+                        cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                        dwFlags: TME_LEAVE,
+                        hwndTrack: hwnd,
+                        dwHoverTime: 0,
+                    };
                     TrackMouseEvent(&mut tme);
                     f.tracking = true;
                 }
@@ -345,7 +352,17 @@ impl Float {
                 // SAFETY: our window.
                 let r = unsafe { on_screen(device(want, self.scale), self.hwnd) };
                 let size = (r.right - r.left, r.bottom - r.top);
-                unsafe { SetWindowPos(self.hwnd, std::ptr::null_mut(), r.left, r.top, size.0, size.1, SWP_NOZORDER | SWP_NOACTIVATE) };
+                unsafe {
+                    SetWindowPos(
+                        self.hwnd,
+                        std::ptr::null_mut(),
+                        r.left,
+                        r.top,
+                        size.0,
+                        size.1,
+                        SWP_NOZORDER | SWP_NOACTIVATE,
+                    )
+                };
                 self.set_size(size);
             }
         }
@@ -417,10 +434,25 @@ impl Float {
         unsafe {
             let out = std::slice::from_raw_parts_mut(self.bits, n);
             self.logic.paint_see_through(&mut self.canvas, area, &mut self.buffers, out);
-            let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
+            let blend = BLENDFUNCTION {
+                BlendOp: AC_SRC_OVER as u8,
+                BlendFlags: 0,
+                SourceConstantAlpha: 255,
+                AlphaFormat: AC_SRC_ALPHA as u8,
+            };
             let size = SIZE { cx: w, cy: h };
             let from = POINT { x: 0, y: 0 };
-            UpdateLayeredWindow(self.hwnd, std::ptr::null_mut(), std::ptr::null(), &size, self.dc, &from, 0, &blend, ULW_ALPHA);
+            UpdateLayeredWindow(
+                self.hwnd,
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                &size,
+                self.dc,
+                &from,
+                0,
+                &blend,
+                ULW_ALPHA,
+            );
         }
     }
 
@@ -430,7 +462,15 @@ impl Float {
         match self.drag {
             Some(Drag::Move { from, at }) => unsafe {
                 // SAFETY: our window.
-                SetWindowPos(self.hwnd, std::ptr::null_mut(), at.left + p.x - from.x, at.top + p.y - from.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                SetWindowPos(
+                    self.hwnd,
+                    std::ptr::null_mut(),
+                    at.left + p.x - from.x,
+                    at.top + p.y - from.y,
+                    0,
+                    0,
+                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                );
             },
             Some(Drag::Size { from, at }) => {
                 let min = (MIN_SIDE * self.scale).round() as i32;

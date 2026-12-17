@@ -43,7 +43,9 @@ pub fn read(project: &mut Project, d: &[u8]) {
         else {
             break;
         };
-        if let Some(clip) = project.arrangements.get_mut(usize::from(a)).and_then(|a| a.clips.iter_mut().find(|c| c.id() == i)) {
+        if let Some(clip) =
+            project.arrangements.get_mut(usize::from(a)).and_then(|a| a.clips.iter_mut().find(|c| c.id() == i))
+        {
             clip.set_pitch_semitones(i32::from(s as i8));
             clip.set_fine_cents(i32::from(c as i8));
             clip.set_clip_pan(f32::from(p as i8) / 100.0);
@@ -90,7 +92,8 @@ pub fn sync(ses: &crate::session::Session) {
     let want = rows_with_reversed(&ses.project);
     let stopped = !ses.transport.playing();
     for (&row, h) in &ses.plugins.hosted {
-        let sampler = ses.project.channels.get(row).is_some_and(|c| c.kind.is_sampler()) && h.name == crate::plugins::LEMON_SAMPLER;
+        let sampler = ses.project.channels.get(row).is_some_and(|c| c.kind.is_sampler())
+            && h.name == crate::plugins::LEMON_SAMPLER;
         let need = want.contains(&row);
         if !sampler || !(need || stopped) {
             continue;

@@ -14,7 +14,10 @@ use crate::clip_colors::*;
 
 /// The rule of the applied `.flstheme` `fl`.
 pub fn of(fl: &FlTheme) -> ClipColors {
-    ClipColors { note_colors: fl.override_clips, list: fl.note_colors.iter().map(|c| Rgb::new(c.r, c.g, c.b)).collect() }
+    ClipColors {
+        note_colors: fl.override_clips,
+        list: fl.note_colors.iter().map(|c| Rgb::new(c.r, c.g, c.b)).collect(),
+    }
 }
 
 #[cfg(test)]
@@ -107,7 +110,10 @@ mod tests {
             }
             // The clip shows its channel's colour.
             let ch = app.state.session.project.channels.last().expect("channel").index;
-            assert_eq!(crate::playlist::clip_tint(&app.state.session, ClipSource::Channel(ch)), Some(*auto.last().expect("one")));
+            assert_eq!(
+                crate::playlist::clip_tint(&app.state.session, ClipSource::Channel(ch)),
+                Some(*auto.last().expect("one"))
+            );
         }
     }
 
@@ -141,16 +147,32 @@ mod tests {
         let mut app = app_with(Some(theme(false, &[])));
         let (audio, auto) = new_channels(&mut app, 2);
         let before: Vec<Option<Rgb>> = app.state.session.project.channels.iter().map(|c| c.color).collect();
-        let tints: Vec<Option<Rgb>> =
-            app.state.session.project.channels.iter().map(|c| crate::playlist::clip_tint(&app.state.session, ClipSource::Channel(c.index))).collect();
+        let tints: Vec<Option<Rgb>> = app
+            .state
+            .session
+            .project
+            .channels
+            .iter()
+            .map(|c| crate::playlist::clip_tint(&app.state.session, ClipSource::Channel(c.index)))
+            .collect();
         for on in [true, false, true] {
             let text = app.state.fl_text.take().expect("theme");
             app.state.fl_text = Some(theme::fl::set_key(&text, "OverrideClips", if on { "1" } else { "0" }));
             app.tick();
             assert_eq!(app.state.session.clip_colors.note_colors, on, "followed");
-            assert_eq!(app.state.session.project.channels.iter().map(|c| c.color).collect::<Vec<_>>(), before, "channels, setting {on}");
-            let now: Vec<Option<Rgb>> =
-                app.state.session.project.channels.iter().map(|c| crate::playlist::clip_tint(&app.state.session, ClipSource::Channel(c.index))).collect();
+            assert_eq!(
+                app.state.session.project.channels.iter().map(|c| c.color).collect::<Vec<_>>(),
+                before,
+                "channels, setting {on}"
+            );
+            let now: Vec<Option<Rgb>> = app
+                .state
+                .session
+                .project
+                .channels
+                .iter()
+                .map(|c| crate::playlist::clip_tint(&app.state.session, ClipSource::Channel(c.index)))
+                .collect();
             assert_eq!(now, tints, "clips, setting {on}");
         }
         // A clip made now follows it: on, a green.
@@ -202,7 +224,12 @@ mod tests {
             let d = Color::rgb(hex);
             let s = stored([f32::from(d.r), f32::from(d.g), f32::from(d.b)]);
             let back = drawn(s);
-            assert!((i32::from(back.r) - i32::from(d.r)).abs() <= 1 && (i32::from(back.g) - i32::from(d.g)).abs() <= 1 && (i32::from(back.b) - i32::from(d.b)).abs() <= 1, "{hex:06x}: {back:?}");
+            assert!(
+                (i32::from(back.r) - i32::from(d.r)).abs() <= 1
+                    && (i32::from(back.g) - i32::from(d.g)).abs() <= 1
+                    && (i32::from(back.b) - i32::from(d.b)).abs() <= 1,
+                "{hex:06x}: {back:?}"
+            );
             let (lo, hi) = (s.r.min(s.g).min(s.b), s.r.max(s.g).max(s.b));
             assert!((0x60..=0x70).contains(&lo) && (0x78..=0x88).contains(&hi), "{hex:06x} stored as {s:?}");
         }
@@ -213,7 +240,8 @@ mod tests {
     fn clip_channels_on_take_the_themes_note_colours() {
         // COLORREF: red in the low byte (ui/flstheme.md §2).
         let notes = [0x20_40_e0, 0x30_c0_50, 0xa0_60_10, 0x80_80_80];
-        let list: Vec<Rgb> = notes.iter().map(|&v| Rgb::new((v & 0xff) as u8, (v >> 8 & 0xff) as u8, (v >> 16) as u8)).collect();
+        let list: Vec<Rgb> =
+            notes.iter().map(|&v| Rgb::new((v & 0xff) as u8, (v >> 8 & 0xff) as u8, (v >> 16) as u8)).collect();
         let mut app = app_with(Some(theme(true, &notes)));
         assert_eq!(app.clip_colors().list, list);
         let (audio, auto) = new_channels(&mut app, 8);

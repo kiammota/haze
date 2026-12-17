@@ -35,7 +35,8 @@ const LABEL: Font = Font::new(10);
 const SMALL: Font = Font::new(9);
 
 /// The bands' colours (FL's, measured from its band tabs): LOW, MID, HIGH, MASTER.
-pub const BAND_COLORS: [Color; BANDS] = [Color::rgb(0xbf5b56), Color::rgb(0xc09354), Color::rgb(0xb8c354), Color::rgb(0x80c354)];
+pub const BAND_COLORS: [Color; BANDS] =
+    [Color::rgb(0xbf5b56), Color::rgb(0xc09354), Color::rgb(0xb8c354), Color::rgb(0x80c354)];
 pub const BAND_NAMES: [&str; BANDS] = ["LOW", "MID", "HIGH", "MASTER"];
 
 /// The layout's grid: every card 6 px from the editor's edges and from its neighbours.
@@ -197,7 +198,8 @@ impl Ui<'_> {
         self.hits.push(Hit { r, t });
     }
     fn hot(&self, r: Rect, t: &Target) -> bool {
-        self.st.pressed.as_ref() == Some(t) || (self.st.pressed.is_none() && self.st.mouse.is_some_and(|(x, y)| r.contains(x, y)))
+        self.st.pressed.as_ref() == Some(t)
+            || (self.st.pressed.is_none() && self.st.mouse.is_some_and(|(x, y)| r.contains(x, y)))
     }
     fn state(&self, r: Rect, t: &Target) -> Look {
         Look { hover: self.hot(r, t), pressed: self.st.pressed.as_ref() == Some(t), on: false, disabled: false }
@@ -320,7 +322,13 @@ fn tab(ui: &mut Ui, r: Rect, t: Target, label: &str, sel: bool, ink: Option<Colo
     } else if hot {
         ui.c.fill_rrect(pill, 5.0, Color::rgb(0x333333));
     }
-    let col = if sel { ACCENT } else if hot { TEXT } else { ink.unwrap_or(DIM) };
+    let col = if sel {
+        ACCENT
+    } else if hot {
+        TEXT
+    } else {
+        ink.unwrap_or(DIM)
+    };
     ui.c.text_center(SMALL.bold(), r, col, label);
     ui.hit(r, t);
 }
@@ -440,7 +448,8 @@ fn curve_view(ui: &mut Ui) {
     // The map, sampled every pixel.
     let n = inner.w.round().max(1.0) as usize;
     let xs: Vec<f64> = (0..=n).map(|i| i as f64 / n as f64).collect();
-    let line: Vec<(f32, f32)> = xs.iter().zip(map::levels(&m, &xs)).map(|(&x, y)| (place_to_x(x), level_to_y(y))).collect();
+    let line: Vec<(f32, f32)> =
+        xs.iter().zip(map::levels(&m, &xs)).map(|(&x, y)| (place_to_x(x), level_to_y(y))).collect();
     let mut area = line.clone();
     area.push((inner.right(), inner.bottom()));
     area.push((inner.x, inner.bottom()));
@@ -570,7 +579,13 @@ fn monitor(ui: &mut Ui, r: Rect) {
         area.push((x_of(first), r.bottom()));
         ui.c.fill_polygon(&area, BAND_COLORS[b].with_alpha(70));
     }
-    let gains: Vec<usize> = if ui.st.show[2] { (0..BANDS).collect() } else if ui.st.show[1] { vec![b] } else { vec![] };
+    let gains: Vec<usize> = if ui.st.show[2] {
+        (0..BANDS).collect()
+    } else if ui.st.show[1] {
+        vec![b]
+    } else {
+        vec![]
+    };
     for g in gains {
         if n < 2 {
             break;
@@ -583,7 +598,16 @@ fn monitor(ui: &mut Ui, r: Rect) {
 
 /// The bands: LOW, MID and HIGH over the frequency axis, each with its gain now, the crossover edges to drag.
 fn bands_view(ui: &mut Ui, r: Rect) {
-    const AXIS: [(f32, &str); 8] = [(50.0, "50"), (100.0, "100"), (200.0, "200"), (500.0, "500"), (1000.0, "1k"), (2000.0, "2k"), (5000.0, "5k"), (10000.0, "10k")];
+    const AXIS: [(f32, &str); 8] = [
+        (50.0, "50"),
+        (100.0, "100"),
+        (200.0, "200"),
+        (500.0, "500"),
+        (1000.0, "1k"),
+        (2000.0, "2k"),
+        (5000.0, "5k"),
+        (10000.0, "10k"),
+    ];
     for (f, _) in AXIS {
         let x = hz_to_x(f).round();
         ui.c.fill_rect(Rect::new(x, DISPLAY.y + 1.0, 1.0, DISPLAY.h - 2.0), plug::GRID);
@@ -599,7 +623,13 @@ fn bands_view(ui: &mut Ui, r: Rect) {
         }
         let band_r = edges(x0, x1, DISPLAY.y + 1.0, DISPLAY.bottom() - 1.0);
         let mode = ui.m.st.params[band(b, B_MODE)];
-        let a = if mode == MODE_MUTED { 14 } else if b == shown { 60 } else { 34 };
+        let a = if mode == MODE_MUTED {
+            14
+        } else if b == shown {
+            60
+        } else {
+            34
+        };
         ui.c.fill_rect(band_r, BAND_COLORS[b].with_alpha(a));
         // The gain now: from 0 dB down.
         let gy = db_y(to_db(latest[b][1]));
@@ -656,7 +686,11 @@ fn band_tabs(ui: &mut Ui) {
         let mode = ui.m.st.params[band(b, B_MODE)];
         let silent = mode == MODE_MUTED || (mode == MODE_OFF && b != MID && b != MASTER);
         tab(ui, r, Target::BandTab(b), BAND_NAMES[b], shown == b, silent.then_some(OFF));
-        ui.c.fill_rrect(Rect::new(r.x + 4.0, r.y + 6.0, 3.0, r.h - 12.0), 1.5, BAND_COLORS[b].with_alpha(if silent { 90 } else { 255 }));
+        ui.c.fill_rrect(
+            Rect::new(r.x + 4.0, r.y + 6.0, 3.0, r.h - 12.0),
+            1.5,
+            BAND_COLORS[b].with_alpha(if silent { 90 } else { 255 }),
+        );
     }
     panel(ui, SOLO_CARD);
     let w = 14.0 + 3.0 + ui.c.text_width(SMALL, "SOLO");

@@ -35,7 +35,13 @@ pub fn follow(app: &mut crate::app::App, row: usize) {
 pub fn menu(app: &crate::app::App, row: usize, m: M, x: f32, y: f32) -> crate::playlist::Popup {
     use crate::playlist::{Cmd, Mark, PItem, Popup};
     if mp::draggable(m) && !mp::list_on_right(m) {
-        return Popup { x, y, items: vec![PItem::new("Reset", Cmd::Misc(row, m, mp::default_of(m)))], sub: None, scroll: [0; 2] };
+        return Popup {
+            x,
+            y,
+            items: vec![PItem::new("Reset", Cmd::Misc(row, m, mp::default_of(m)))],
+            sub: None,
+            scroll: [0; 2],
+        };
     }
     let cur = app.state.session.project.channels.get(row).map_or(mp::default_of(m), |ch| get(&ch.misc, m));
     let items = mp::list_entries(m)
@@ -59,10 +65,13 @@ mod tests {
         for m in [M::LevelPan, M::TimeGate, M::VolMid, M::Fine] {
             let menu = menu(&app, 0, m, 0.0, 0.0);
             assert_eq!(menu.items.len(), 1, "{m:?}");
-            assert_eq!((menu.items[0].label.as_ref(), &menu.items[0].cmd), ("Reset", &Cmd::Misc(0, m, mp::default_of(m))), "{m:?}");
+            assert_eq!(
+                (menu.items[0].label.as_ref(), &menu.items[0].cmd),
+                ("Reset", &Cmd::Misc(0, m, mp::default_of(m))),
+                "{m:?}"
+            );
         }
         assert!(menu(&app, 0, M::PolyMax, 0.0, 0.0).items.len() > 1, "a number box's list");
         assert!(menu(&app, 0, M::ArpChord, 0.0, 0.0).items.len() > 1, "the chord list");
     }
-
 }

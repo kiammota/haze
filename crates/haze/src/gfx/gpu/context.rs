@@ -98,17 +98,12 @@ impl GpuContext {
                 backends = vec![forced];
             }
         }
-        let adapter_filter = std::env::var("HAZE_GPU_ADAPTER")
-            .ok()
-            .map(|s| s.trim().to_ascii_lowercase())
-            .filter(|s| !s.is_empty());
+        let adapter_filter =
+            std::env::var("HAZE_GPU_ADAPTER").ok().map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty());
 
         let mut errors = Vec::new();
         for backend in backends {
-            let desc = wgpu::InstanceDescriptor {
-                backends: wgpu::Backends::from(backend),
-                ..Default::default()
-            };
+            let desc = wgpu::InstanceDescriptor { backends: wgpu::Backends::from(backend), ..Default::default() };
             let instance = wgpu::Instance::new(&desc);
             let surface = match instance.create_surface(Arc::clone(&window)) {
                 Ok(s) => s,
@@ -123,9 +118,7 @@ impl GpuContext {
                 .into_iter()
                 .filter(|a| a.is_surface_supported(&surface))
                 .filter(|a| {
-                    adapter_filter.as_deref().map_or(true, |f| {
-                        a.get_info().name.to_ascii_lowercase().contains(f)
-                    })
+                    adapter_filter.as_deref().map_or(true, |f| a.get_info().name.to_ascii_lowercase().contains(f))
                 })
                 .collect();
 
@@ -164,17 +157,7 @@ impl GpuContext {
                 driver_info: info.driver_info,
             };
 
-            return Ok((
-                Self {
-                    instance,
-                    adapter,
-                    device,
-                    queue,
-                    backend: info.backend,
-                    diagnostics,
-                },
-                surface,
-            ));
+            return Ok((Self { instance, adapter, device, queue, backend: info.backend, diagnostics }, surface));
         }
 
         Err(format!("No wgpu backend initialized: {}", errors.join(" | ")))

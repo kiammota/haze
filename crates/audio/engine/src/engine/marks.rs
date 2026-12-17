@@ -70,13 +70,16 @@ impl Marks {
         }
         // The section playback was in: from the last marker before this tick.
         if let Some(&(from, _)) = self.list.iter().rev().find(|m| m.0 < tick) {
-            let closes = self.list.iter().any(|m| m.0 == tick) || (tick == end && !self.list.iter().any(|m| m.0 > from && m.0 < end));
+            let closes = self.list.iter().any(|m| m.0 == tick)
+                || (tick == end && !self.list.iter().any(|m| m.0 > from && m.0 < end));
             if closes && from < end && self.has(from, TimeMarker::MARKER_LOOP) {
                 return Some(Act::Jump(from));
             }
         }
         if self.has(tick, TimeMarker::SKIP) {
-            if let Some(to) = self.next_after(tick).map(|t| if t >= end { self.end_target(end) } else { t }).filter(|&t| t != tick) {
+            if let Some(to) =
+                self.next_after(tick).map(|t| if t >= end { self.end_target(end) } else { t }).filter(|&t| t != tick)
+            {
                 return Some(Act::Jump(to));
             }
         }
@@ -105,7 +108,8 @@ impl Marks {
         let (mut from, mut at) = (start, start);
         loop {
             // The next skip after `at` (the tick a span starts on does not act).
-            let Some(k) = self.list.iter().find(|m| m.0 > at && m.0 < end && m.1 == TimeMarker::SKIP).map(|m| m.0) else {
+            let Some(k) = self.list.iter().find(|m| m.0 > at && m.0 < end && m.1 == TimeMarker::SKIP).map(|m| m.0)
+            else {
                 spans.push((from, end));
                 return spans;
             };
@@ -181,7 +185,11 @@ mod tests {
         assert_eq!(m.live(1536, END), None);
         assert_eq!(m.pause_ahead(700), Some(768));
         assert_eq!(m.pause_ahead(768), None);
-        assert_eq!(marks(&[(700, TimeMarker::PLAIN), (768, TimeMarker::PAUSE)]).pause_ahead(600), None, "another marker comes first");
+        assert_eq!(
+            marks(&[(700, TimeMarker::PLAIN), (768, TimeMarker::PAUSE)]).pause_ahead(600),
+            None,
+            "another marker comes first"
+        );
     }
 
     /// spec: audio/song-structure.md "Time markers": a render jumps at skips, ends at a skip whose goal is at or past

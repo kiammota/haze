@@ -71,7 +71,11 @@ mod tests {
         set_field(&mut fl, op::osc(1) + op::COARSE + 1, 7);
         assert!(a.state.session.plugins.set_state(row, &op::plugin_state_from_fl(&fl)));
         a.save_to(path.clone());
-        assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved") && !m.contains("not stored")), "{:?}", a.state.message);
+        assert!(
+            a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved") && !m.contains("not stored")),
+            "{:?}",
+            a.state.message
+        );
 
         let file = flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
         let saved = flp::project::load(&file).unwrap();
@@ -154,7 +158,10 @@ mod tests {
         a.sync_osc3();
         assert!(a.state.session.hosted_rows.contains(&row), "{:?}", a.state.message);
         // The plugin opens the file itself: placeholders resolved.
-        assert_eq!(a.state.session.plugins.osc3_sample(row, true), Some(crate::plugins::resolve_sample(&crate::settings_file::store(), &square)));
+        assert_eq!(
+            a.state.session.plugins.osc3_sample(row, true),
+            Some(crate::plugins::resolve_sample(&crate::settings_file::store(), &square))
+        );
         assert_eq!(a.state.session.plugins.osc3_file_state(row), Some(fl.clone()));
         // It sounds: the square at 880 Hz (key 69), one period per cycle.
         let inst = instance(&a.state.session.plugins, row);
@@ -189,7 +196,10 @@ mod tests {
         b.state.session.plugins.available = crate::plugins::builtin();
         b.open(path.clone());
         b.sync_osc3();
-        assert_eq!(b.state.session.plugins.osc3_sample(row, true), Some(crate::plugins::resolve_sample(&crate::settings_file::store(), &saw)));
+        assert_eq!(
+            b.state.session.plugins.osc3_sample(row, true),
+            Some(crate::plugins::resolve_sample(&crate::settings_file::store(), &saw))
+        );
         drop(b);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -204,9 +214,17 @@ mod tests {
         a.state.session.plugins.available = crate::plugins::builtin();
         a.state.plugdb.rebuild(&a.state.session.plugins);
         let index = a.state.session.plugins.index_of(LEMON_TRIO).unwrap();
-        let pick = |a: &App, target| crate::plugin_menu::items(&a.state, target, true).into_iter().find(|it| it.label == LEMON_TRIO).map(|it| it.cmd);
+        let pick = |a: &App, target| {
+            crate::plugin_menu::items(&a.state, target, true)
+                .into_iter()
+                .find(|it| it.label == LEMON_TRIO)
+                .map(|it| it.cmd)
+        };
         let n = a.state.session.project.channels.len();
-        assert!(crate::rack::add_one_items(&a.state).iter().any(|it| it.label == LEMON_TRIO), "Add one lists Lemon Trio");
+        assert!(
+            crate::rack::add_one_items(&a.state).iter().any(|it| it.label == LEMON_TRIO),
+            "Add one lists Lemon Trio"
+        );
         let cmd = pick(&a, Target::Gen(None)).expect("the generator menu lists Lemon Trio");
         crate::playlist::run(&mut a, cmd);
         assert_eq!(a.state.session.project.channels.len(), n + 1);
@@ -239,13 +257,20 @@ mod tests {
         a.state.plugdb.rebuild(&a.state.session.plugins);
         let index = a.state.session.plugins.index_of(LEMON_TRIO).unwrap();
         let (n, before) = (a.state.session.project.channels.len(), a.state.session.project.channels[2].clone());
-        let cmd = crate::plugin_menu::items(&a.state, Target::Replace(2), true).into_iter().find(|it| it.label == LEMON_TRIO).map(|it| it.cmd).unwrap();
+        let cmd = crate::plugin_menu::items(&a.state, Target::Replace(2), true)
+            .into_iter()
+            .find(|it| it.label == LEMON_TRIO)
+            .map(|it| it.cmd)
+            .unwrap();
         crate::playlist::run(&mut a, cmd);
         let after = &a.state.session.project.channels[2];
         assert_eq!(a.state.session.project.channels.len(), n, "no channel added");
         assert!(is_osc3(after));
         assert_eq!(after.name.as_deref(), Some(LEMON_TRIO));
-        assert_eq!((after.index, after.mixer_track, after.volume, after.pan), (before.index, before.mixer_track, before.volume, before.pan));
+        assert_eq!(
+            (after.index, after.mixer_track, after.volume, after.pan),
+            (before.index, before.mixer_track, before.volume, before.pan)
+        );
         assert_eq!(after.sample_path, None, "the new instance starts without a sample");
         assert_eq!(a.state.session.pending_plugin, Some((2, index)));
         assert!(!a.state.session.hosted_rows.contains(&2), "the old instance is gone");
@@ -260,7 +285,10 @@ mod tests {
         let (mut files, mut channels, mut older) = (0, 0, 0);
         let out = std::env::temp_dir().join(format!("openstudio-osc3-corpus-{}.flp", std::process::id()));
         for path in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
-            let Some(project) = std::fs::read(path).ok().and_then(|b| flp::FlpFile::parse(&b).ok()).and_then(|f| flp::project::load(&f).ok())
+            let Some(project) = std::fs::read(path)
+                .ok()
+                .and_then(|b| flp::FlpFile::parse(&b).ok())
+                .and_then(|f| flp::project::load(&f).ok())
             else {
                 continue;
             };
@@ -278,7 +306,11 @@ mod tests {
                 if st.len() < op::STATE_LEN {
                     // An older version's state (projects older than FL 21): its fields kept, the channel's records
                     // and filter added, the rest the defaults, at the current version.
-                    assert_eq!((hosted.len(), op::field(&hosted, 0)), (op::STATE_LEN, op::STATE_VERSION), "{path}: channel {r}");
+                    assert_eq!(
+                        (hosted.len(), op::field(&hosted, 0)),
+                        (op::STATE_LEN, op::STATE_VERSION),
+                        "{path}: channel {r}"
+                    );
                     assert_eq!(hosted[4..st.len()], st[4..], "{path}: channel {r}");
                     assert_eq!(hosted, channel_voicing(&project.channels[r], &st), "{path}: channel {r}");
                     older += 1;
@@ -290,7 +322,11 @@ mod tests {
             }
             let before = a.state.session.project.clone();
             a.save_to(out.clone());
-            assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{path}: {:?}", a.state.message);
+            assert!(
+                a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")),
+                "{path}: {:?}",
+                a.state.message
+            );
             let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&out).unwrap()).unwrap()).unwrap();
             for &r in &rows {
                 let (mut x, mut y) = (back.channels[r].clone(), before.channels[r].clone());

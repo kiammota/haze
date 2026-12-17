@@ -48,18 +48,18 @@ impl BufferManager {
         });
 
         let rect_capacity = 2048;
-        let rect_buffer = Self::alloc_instance_buffer(device, "haze-rect-instances", rect_capacity, std::mem::size_of::<RectInstance>());
+        let rect_buffer = Self::alloc_instance_buffer(
+            device,
+            "haze-rect-instances",
+            rect_capacity,
+            std::mem::size_of::<RectInstance>(),
+        );
 
         let tex_capacity = 512;
-        let tex_buffer = Self::alloc_instance_buffer(device, "haze-tex-instances", tex_capacity, std::mem::size_of::<TexInstance>());
+        let tex_buffer =
+            Self::alloc_instance_buffer(device, "haze-tex-instances", tex_capacity, std::mem::size_of::<TexInstance>());
 
-        Self {
-            globals_buffer,
-            rect_buffer,
-            rect_capacity,
-            tex_buffer,
-            tex_capacity,
-        }
+        Self { globals_buffer, rect_buffer, rect_capacity, tex_buffer, tex_capacity }
     }
 
     fn alloc_instance_buffer(device: &wgpu::Device, label: &str, count: usize, elem_size: usize) -> wgpu::Buffer {
@@ -72,10 +72,7 @@ impl BufferManager {
     }
 
     pub fn write_globals(&self, queue: &wgpu::Queue, width: f32, height: f32) {
-        let u = GlobalsUniform {
-            viewport: [width, height],
-            _pad: [0.0, 0.0],
-        };
+        let u = GlobalsUniform { viewport: [width, height], _pad: [0.0, 0.0] };
         queue.write_buffer(&self.globals_buffer, 0, bytemuck::bytes_of(&u));
     }
 

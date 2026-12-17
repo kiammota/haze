@@ -81,7 +81,22 @@ fn the_editor_opens_in_the_hosts_window() {
     let mut p = plugin(&m);
     p.activate(48000);
     let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
-    let parent = unsafe { CreateWindowExW(0, class.as_ptr(), std::ptr::null(), WS_POPUP, 0, 0, 300, 200, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null()) };
+    let parent = unsafe {
+        CreateWindowExW(
+            0,
+            class.as_ptr(),
+            std::ptr::null(),
+            WS_POPUP,
+            0,
+            0,
+            300,
+            200,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null(),
+        )
+    };
     assert!(!parent.is_null());
     let size = p.open_editor(parent.cast(), 1.0).expect("editor");
     assert_eq!(size, (200, 100));
@@ -134,7 +149,10 @@ fn a_helper_that_cannot_load_its_plugin_says_why() {
 #[test]
 #[ignore]
 fn a_32_bit_plugin_runs() {
-    let (Some(helper), Some(file)) = (std::env::var_os("OS_VST2_BRIDGE32"), std::env::var_os("OS_VST2_PLUGIN32")) else { return };
+    let (Some(helper), Some(file)) = (std::env::var_os("OS_VST2_BRIDGE32"), std::env::var_os("OS_VST2_PLUGIN32"))
+    else {
+        return;
+    };
     let m = Module::load_bridged(Path::new(&file), Path::new(&helper)).expect("load");
     let d = m.plugins()[0].clone();
     eprintln!("{} by {} ({:?}, version {})", d.name, d.vendor, d.kind, d.version);
@@ -151,4 +169,3 @@ fn a_32_bit_plugin_runs() {
     eprintln!("peak {peak}, {} parameters, state {} bytes", p.param_count(), p.save_state().map_or(0, |s| s.len()));
     assert!(peak > 0.0, "the note sounded");
 }
-

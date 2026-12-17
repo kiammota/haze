@@ -95,7 +95,11 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let pad = at(PAD.x, PAD.y, PAD.w, PAD.h);
     ui.hit(pad, Action::Tapper(TapAct::Pad), "Tap me, or press any key on your MIDI keyboard");
     let k = tap.flash.clamp(0.0, 1.0);
-    let (lit, ink) = if lemon { (t.brand_lit(brand::MAIN), lk::ink_on_lit(ui.t)) } else { (t.s(0xbdbdbd), t.s(0xbdbdbd).shade(-0.35)) };
+    let (lit, ink) = if lemon {
+        (t.brand_lit(brand::MAIN), lk::ink_on_lit(ui.t))
+    } else {
+        (t.s(0xbdbdbd), t.s(0xbdbdbd).shade(-0.35))
+    };
     if lemon {
         // Flat rounded square, lemon while lit.
         let face = t.s(0x282b2c).mix(lit, k);
@@ -137,7 +141,15 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let held = crate::tapper::nudging();
     let hov_l = ui.hit(left, Action::Tapper(TapAct::Nudge(-1)), "Nudge tempo to align time (Left / pitch bend)");
     let hov_r = ui.hit(right, Action::Tapper(TapAct::Nudge(1)), "Nudge tempo to align time (Right / pitch bend)");
-    let text = |hov: bool, on: bool| if on { t.pill } else if hov { t.tx(0xe2e6e8) } else { t.tx(0xb4b9bc) };
+    let text = |hov: bool, on: bool| {
+        if on {
+            t.pill
+        } else if hov {
+            t.tx(0xe2e6e8)
+        } else {
+            t.tx(0xb4b9bc)
+        }
+    };
     if lemon {
         for (r, on) in [(left, held < 0), (right, held > 0)] {
             ui.c.fill_rrect(r, lk::r_btn(t), if on { t.s(0x2c3032) } else { t.s(0x232628) });
@@ -146,8 +158,14 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     } else {
         let (top, bot) = (left.y, left.bottom());
         let face = |on: bool| if on { t.s(0x2a2e30) } else { t.s(0x1e2122) };
-        ui.c.fill_polygon(&[(left.x, top), (left.right(), top), (left.right(), bot), (left.x + 7.0, bot)], face(held < 0));
-        ui.c.fill_polygon(&[(right.x, top), (right.right(), top), (right.right() - 7.0, bot), (right.x, bot)], face(held > 0));
+        ui.c.fill_polygon(
+            &[(left.x, top), (left.right(), top), (left.right(), bot), (left.x + 7.0, bot)],
+            face(held < 0),
+        );
+        ui.c.fill_polygon(
+            &[(right.x, top), (right.right(), top), (right.right() - 7.0, bot), (right.x, bot)],
+            face(held > 0),
+        );
         ui.c.fill_rect(Rect::new(left.right(), top, 1.0, bot - top), line);
     }
     let nf = Font::new(15);
@@ -168,7 +186,10 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     if lemon {
         ui.c.stroke_rrect(now, lk::r_btn(t), 1.0, t.s(0x34383a));
     } else {
-        ui.c.fill_polygon(&[(now.x, now.y), (now.right(), now.y), (now.right(), now.bottom()), (now.x + 6.0, now.bottom())], t.s(0x1e2122));
+        ui.c.fill_polygon(
+            &[(now.x, now.y), (now.right(), now.y), (now.right(), now.bottom()), (now.x + 6.0, now.bottom())],
+            t.s(0x1e2122),
+        );
     }
     label(ui, lf, now.cx() + 2.0, now.cy(), true, dim, "now");
     if !lemon {
@@ -180,7 +201,11 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
 
     // Apply tempo (§5).
     let ay = y0 + 261.0;
-    let hov = ui.hit(at(30.0, 252.0, 88.0, 18.0), Action::Tapper(TapAct::Apply), "Apply tempo: tapped tempos set the project tempo");
+    let hov = ui.hit(
+        at(30.0, 252.0, 88.0, 18.0),
+        Action::Tapper(TapAct::Apply),
+        "Apply tempo: tapped tempos set the project tempo",
+    );
     led(ui, x0 + 40.0, ay, set.apply, hov, false);
     label(ui, lf, x0 + 50.0, ay, false, if hov { t.tx(0xffffff) } else { t.text }, "Apply tempo");
 

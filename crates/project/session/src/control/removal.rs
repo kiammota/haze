@@ -13,7 +13,10 @@
 //! A track's plugins come back from the states kept by their ids (`control::host::follow_plan`).
 // spec: roadmap/control-plane.md "Undo is made from inverses, not snapshots"
 
-use model::{target, Automation, Clip, ClipSource, ControlPoint, ControllerLink, InitControl, MixerTrack, Note, Pattern, Project, TrackLink};
+use model::{
+    target, Automation, Clip, ClipSource, ControlPoint, ControllerLink, InitControl, MixerTrack, Note, Pattern,
+    Project, TrackLink,
+};
 
 use super::command::{channel_row, pattern_place, track_number, Error, Thing};
 
@@ -115,9 +118,14 @@ impl Removed {
                 let pattern = p.patterns[pattern_place(p, id)?].clone();
                 let n = pattern.number;
                 let old: std::collections::BTreeSet<u16> = p.patterns.iter().map(|q| q.number).collect();
-                let kept: std::collections::BTreeSet<u16> = old.iter().filter(|&&m| m != n).map(|&m| if m > n { m - 1 } else { m }).collect();
+                let kept: std::collections::BTreeSet<u16> =
+                    old.iter().filter(|&&m| m != n).map(|&m| if m > n { m - 1 } else { m }).collect();
                 let fillers = old.difference(&kept).copied().collect();
-                let clips = p.arrangements.iter().map(|a| (a.id.0, take(&a.clips, |c| c.source == ClipSource::Pattern(n)))).collect();
+                let clips = p
+                    .arrangements
+                    .iter()
+                    .map(|a| (a.id.0, take(&a.clips, |c| c.source == ClipSource::Pattern(n))))
+                    .collect();
                 Ok(Removed::Pattern(Box::new(PatternGone { pattern, shown: s.pattern(), fillers, clips })))
             }
             Thing::Track(id) => {
@@ -146,7 +154,9 @@ impl Removed {
             Removed::Channel(_) => Vec::new(),
             Removed::Pattern(g) => g.fillers.iter().filter_map(|&n| p.pattern(n).map(|q| q.id.0)).collect(),
             // The track before the hidden last one.
-            Removed::Track(_) => p.mixer.iter().find(|m| usize::from(m.index) + 2 == p.mixer.len()).map(|m| m.id.0).into_iter().collect(),
+            Removed::Track(_) => {
+                p.mixer.iter().find(|m| usize::from(m.index) + 2 == p.mixer.len()).map(|m| m.id.0).into_iter().collect()
+            }
         }
     }
 
@@ -162,7 +172,9 @@ impl Removed {
                 super::command::rescale_pattern(&mut g.pattern, from, to);
                 g.clips.iter_mut().flat_map(|(_, v)| v.iter_mut()).for_each(|(_, c)| c.rescale(from, to));
             }
-            Removed::Track(g) => g.controls.iter_mut().flat_map(|(_, v)| v.iter_mut()).for_each(|(_, c)| c.rescale(from, to)),
+            Removed::Track(g) => {
+                g.controls.iter_mut().flat_map(|(_, v)| v.iter_mut()).for_each(|(_, c)| c.rescale(from, to))
+            }
         }
     }
 
@@ -186,7 +198,12 @@ fn channel(p: &Project, row: usize) -> ChannelGone {
         .filter(|o| o.id.0 != channel.id.0)
         .flat_map(|o| o.layer_children.iter().enumerate().filter(|&(_, &k)| k == c).map(|(i, _)| (o.id.0, i)))
         .collect();
-    let notes = p.patterns.iter().map(|q| (q.id.0, take(&q.notes, |n| n.channel == c))).filter(|(_, v)| !v.is_empty()).collect();
+    let notes = p
+        .patterns
+        .iter()
+        .map(|q| (q.id.0, take(&q.notes, |n| n.channel == c)))
+        .filter(|(_, v)| !v.is_empty())
+        .collect();
     let controls = p
         .patterns
         .iter()
@@ -199,7 +216,9 @@ fn channel(p: &Project, row: usize) -> ChannelGone {
         .iter()
         .enumerate()
         .filter(|(_, a)| a.channel != c)
-        .flat_map(|(ai, a)| a.targets.iter().enumerate().filter(|&(_, &t)| on_channel(t, c)).map(move |(ti, &t)| (ai, ti, t)))
+        .flat_map(|(ai, a)| {
+            a.targets.iter().enumerate().filter(|&(_, &t)| on_channel(t, c)).map(move |(ti, &t)| (ai, ti, t))
+        })
         .collect();
     let clips = p
         .arrangements
@@ -210,7 +229,9 @@ fn channel(p: &Project, row: usize) -> ChannelGone {
     let links = p
         .arrangements
         .iter()
-        .flat_map(|a| a.tracks.iter().enumerate().filter(|(_, t)| t.link.channel == Some(c)).map(|(i, t)| (a.id.0, i, t.link)))
+        .flat_map(|a| {
+            a.tracks.iter().enumerate().filter(|(_, t)| t.link.channel == Some(c)).map(|(i, t)| (a.id.0, i, t.link))
+        })
         .collect();
     let init = take(&p.init_controls, |x| (x.target >> 16) as u16 == c);
     let controller_links = take(&p.controller_links, |l| {
@@ -221,7 +242,19 @@ fn channel(p: &Project, row: usize) -> ChannelGone {
 }
 
 fn put_channel(s: &mut crate::session::Session, g: ChannelGone) {
-    let ChannelGone { row, channel, layer, notes, controls, automations, targets, clips, links, init, controller_links } = g;
+    let ChannelGone {
+        row,
+        channel,
+        layer,
+        notes,
+        controls,
+        automations,
+        targets,
+        clips,
+        links,
+        init,
+        controller_links,
+    } = g;
     let id = channel.id;
     // The rows from its own down, and every index after them, move one down again.
     super::command::put_channel_back(s, row, channel.clone());
@@ -306,23 +339,39 @@ fn on_track(t: u32, n: u16) -> bool {
 fn track(p: &Project, n: u16) -> TrackGone {
     let track = p.mixer.iter().find(|m| m.index == n).cloned().unwrap_or_else(|| MixerTrack::new(n));
     let others = || p.mixer.iter().filter(move |m| m.index != n);
-    let routes = others().flat_map(|m| m.routes.iter().enumerate().filter(|&(_, &r)| r == n).map(|(i, _)| (m.id.0, i))).collect();
-    let sends = others().flat_map(|m| m.send_levels.iter().enumerate().filter(|&(_, &(d, _))| d == n).map(|(i, &(_, v))| (m.id.0, i, v))).collect();
+    let routes = others()
+        .flat_map(|m| m.routes.iter().enumerate().filter(|&(_, &r)| r == n).map(|(i, _)| (m.id.0, i)))
+        .collect();
+    let sends = others()
+        .flat_map(|m| {
+            m.send_levels.iter().enumerate().filter(|&(_, &(d, _))| d == n).map(|(i, &(_, v))| (m.id.0, i, v))
+        })
+        .collect();
     let channels = p.channels.iter().filter(|c| c.mixer_track == n).map(|c| c.id.0).collect();
     let links = p
         .arrangements
         .iter()
-        .flat_map(|a| a.tracks.iter().enumerate().filter(|(_, t)| t.link.mixer == Some(n)).map(|(i, t)| (a.id.0, i, t.link)))
+        .flat_map(|a| {
+            a.tracks.iter().enumerate().filter(|(_, t)| t.link.mixer == Some(n)).map(|(i, t)| (a.id.0, i, t.link))
+        })
         .collect();
     let targets = p
         .automations
         .iter()
         .enumerate()
-        .flat_map(|(ai, a)| a.targets.iter().enumerate().filter(|&(_, &t)| on_track(t, n)).map(move |(ti, &t)| (ai, ti, t)))
+        .flat_map(|(ai, a)| {
+            a.targets.iter().enumerate().filter(|&(_, &t)| on_track(t, n)).map(move |(ti, &t)| (ai, ti, t))
+        })
         .collect();
-    let controls = p.patterns.iter().map(|q| (q.id.0, take(&q.controls, |c| on_track(c.kind, n)))).filter(|(_, v)| !v.is_empty()).collect();
+    let controls = p
+        .patterns
+        .iter()
+        .map(|q| (q.id.0, take(&q.controls, |c| on_track(c.kind, n))))
+        .filter(|(_, v)| !v.is_empty())
+        .collect();
     let init = take(&p.init_controls, |c| on_track(c.target, n));
-    let controller_links = take(&p.controller_links, |l| on_track(l.target(), n) || l.source_slot().is_some_and(|(t, _)| t == n));
+    let controller_links =
+        take(&p.controller_links, |l| on_track(l.target(), n) || l.source_slot().is_some_and(|(t, _)| t == n));
     TrackGone { track, routes, sends, channels, links, targets, controls, init, controller_links }
 }
 
@@ -401,7 +450,10 @@ pub fn delete_again(s: &mut crate::session::Session, thing: Thing, made: Vec<u32
         Thing::Track(id) => {
             Command::DeleteTrack { track: id }.run_change(s)?;
             let len = s.project.mixer.len();
-            if let (Some(m), Some(id)) = (s.project.get_mut().mixer.iter_mut().find(|m| usize::from(m.index) + 2 == len && m.id.is_none()), made.first()) {
+            if let (Some(m), Some(id)) = (
+                s.project.get_mut().mixer.iter_mut().find(|m| usize::from(m.index) + 2 == len && m.id.is_none()),
+                made.first(),
+            ) {
                 m.id = model::Id(*id);
             }
             Ok(())

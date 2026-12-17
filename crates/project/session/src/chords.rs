@@ -147,7 +147,10 @@ mod tests {
     /// The spec's spot checks: entries 1, 7, 10 and 72, the scales' first, the labels and a chord wider than an octave.
     #[test]
     fn entries_and_classes() {
-        assert_eq!([entry(1), entry(7), entry(10), entry(72)].map(|e| e.unwrap().intervals), [&[4, 3][..], &[4, 4], &[4, 3, 2], &[3, 2, 2, 3]]);
+        assert_eq!(
+            [entry(1), entry(7), entry(10), entry(72)].map(|e| e.unwrap().intervals),
+            [&[4, 3][..], &[4, 4], &[4, 3, 2], &[3, 2, 2, 3]]
+        );
         assert_eq!((label(1), label(FIRST_SCALE), label(88), label(50)), ("Major", "Major", "Locrian", "Maj9#11"));
         assert!(entry(0).is_none() && entry(89).is_none());
         let major = classes(FIRST_SCALE, 0);

@@ -39,8 +39,10 @@ const BAND: f32 = 55.0;
 const ITEM_H: f32 = 20.0;
 
 /// The hints the spec does not give (Haze's).
-const INFO_HINTS: [&str; 4] = ["The project's title", "The project's author", "A web link for the project", "The project's genre"];
-const TIME_HINTS: [&str; 3] = ["Timebase (PPQ): click to choose", "Numerator: click to choose", "Denominator: click to choose"];
+const INFO_HINTS: [&str; 4] =
+    ["The project's title", "The project's author", "A web link for the project", "The project's genre"];
+const TIME_HINTS: [&str; 3] =
+    ["Timebase (PPQ): click to choose", "Numerator: click to choose", "Denominator: click to choose"];
 
 /// The Information group's top (from the form's top) and height.
 fn info_place(f: &SaveForm) -> (f32, f32) {
@@ -132,7 +134,10 @@ fn bottom(ui: &mut Ui, r: Rect, f: &SaveForm) {
     let by = r.bottom() - 12.0 - BTN_H;
     check(ui, r.x + 16.0, by + BTN_H / 2.0, sf::CHECKS[2], f.dont_show, true, FHit::Check(2), sf::CHECK_HINTS[2]);
     let width = |ui: &mut Ui, s: &str| (ui.c.text_width(font, s) + 28.0).max(BTN_W).round();
-    let mut parts = vec![("Cancel", DHit::Cancel, false, "Close without saving (Esc)"), (f.main(), DHit::Form(FHit::Main), true, sf::MAIN_HINT)];
+    let mut parts = vec![
+        ("Cancel", DHit::Cancel, false, "Close without saving (Esc)"),
+        (f.main(), DHit::Form(FHit::Main), true, sf::MAIN_HINT),
+    ];
     if !f.new {
         parts.push((sf::SKIP, DHit::Form(FHit::Skip), false, sf::SKIP_HINT));
     }
@@ -171,7 +176,10 @@ fn fit_tail(ui: &mut Ui, font: Font, text: &str, w: f32) -> String {
         return text.to_string();
     }
     let chars: Vec<char> = text.chars().collect();
-    (1..chars.len()).map(|i| format!("...{}", chars[i..].iter().collect::<String>())).find(|s| ui.c.text_width(font, s) <= w).unwrap_or_default()
+    (1..chars.len())
+        .map(|i| format!("...{}", chars[i..].iter().collect::<String>()))
+        .find(|s| ui.c.text_width(font, s) <= w)
+        .unwrap_or_default()
 }
 
 /// Combo `k`'s open list under its box `b` (above it when the window has no room below), the chosen entry marked. A
@@ -182,7 +190,11 @@ fn list(ui: &mut Ui, s: &State, f: &SaveForm, k: u8, b: Rect) {
     let (items, now) = f.list_items(k);
     let h = items.len() as f32 * ITEM_H + 6.0;
     let below = Rect::new(b.x, b.bottom() + 2.0, b.w.max(64.0), h);
-    let p = if below.bottom() > s.screen.1 - 4.0 { Rect::new(below.x, (b.y - 2.0 - h).max(0.0), below.w, h) } else { below };
+    let p = if below.bottom() > s.screen.1 - 4.0 {
+        Rect::new(below.x, (b.y - 2.0 - h).max(0.0), below.w, h)
+    } else {
+        below
+    };
     let lemon = lemon(ui);
     if lemon {
         lk::popup(ui.c, t, p);

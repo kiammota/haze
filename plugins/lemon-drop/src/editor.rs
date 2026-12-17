@@ -54,9 +54,13 @@ impl Editor for DropEditor {
         let (params, shared) = (self.params.clone(), self.shared.clone());
         match parent {
             #[cfg(windows)]
-            ParentWindowHandle::Win32Hwnd(hwnd) => Box::new(win32::open(hwnd, scale, params, shared, context, self.hwnd.clone())),
+            ParentWindowHandle::Win32Hwnd(hwnd) => {
+                Box::new(win32::open(hwnd, scale, params, shared, context, self.hwnd.clone()))
+            }
             #[cfg(target_os = "linux")]
-            ParentWindowHandle::X11Window(window) => Box::new(gui::open(window, scale, params, shared, context, &self.slot)),
+            ParentWindowHandle::X11Window(window) => {
+                Box::new(gui::open(window, scale, params, shared, context, &self.slot))
+            }
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(v) => {
                 let scale = plugkit::gui::backing_scale(v as usize);
@@ -172,7 +176,10 @@ pub struct SeeThrough {
 pub fn see_through(over_black: &[u32], over_white: &[u32], out: &mut [u32]) {
     let ch = |v: u32, s: u32| (v >> s) & 0xff;
     for ((o, &b), &w) in out.iter_mut().zip(over_black).zip(over_white) {
-        let through = (ch(w, 16).saturating_sub(ch(b, 16)) + ch(w, 8).saturating_sub(ch(b, 8)) + ch(w, 0).saturating_sub(ch(b, 0))) / 3;
+        let through = (ch(w, 16).saturating_sub(ch(b, 16))
+            + ch(w, 8).saturating_sub(ch(b, 8))
+            + ch(w, 0).saturating_sub(ch(b, 0)))
+            / 3;
         let a = 255 - through;
         *o = (a << 24) | (ch(b, 16).min(a) << 16) | (ch(b, 8).min(a) << 8) | ch(b, 0).min(a);
     }
@@ -254,7 +261,8 @@ impl Logic {
 
     /// Before an edit: the state as it stands, when another display edited it or it was replaced since.
     fn sync(&mut self) {
-        let stale = self.params.edits.load(Ordering::Acquire) != self.edits || self.params.state_version.load(Ordering::Acquire) != self.version;
+        let stale = self.params.edits.load(Ordering::Acquire) != self.edits
+            || self.params.state_version.load(Ordering::Acquire) != self.version;
         if stale && self.drag.is_none() {
             self.reload();
         }
@@ -489,7 +497,10 @@ impl Logic {
                 m.head("Mode", Cmd::None);
                 m.add(MenuItem::item("Auto").mark(Mark::Radio(self.st.auto_mode)), Cmd::Mode(None));
                 for mode in Mode::ALL {
-                    m.add(MenuItem::item(mode.name()).mark(Mark::Radio(!self.st.auto_mode && self.st.mode == mode)), Cmd::Mode(Some(mode)));
+                    m.add(
+                        MenuItem::item(mode.name()).mark(Mark::Radio(!self.st.auto_mode && self.st.mode == mode)),
+                        Cmd::Mode(Some(mode)),
+                    );
                 }
                 m
             }
@@ -595,7 +606,9 @@ impl Logic {
     pub fn paint_see_through(&mut self, c: &mut ui::Canvas, area: ui::Rect, buffers: &mut SeeThrough, out: &mut [u32]) {
         let held = self.held();
         let solid = self.st.solid;
-        for (back, buf) in [(ui::Color::rgb(0x000000), &mut buffers.over_black), (ui::Color::rgb(0xffffff), &mut buffers.over_white)] {
+        for (back, buf) in
+            [(ui::Color::rgb(0x000000), &mut buffers.over_black), (ui::Color::rgb(0xffffff), &mut buffers.over_white)]
+        {
             c.clear(back);
             if solid {
                 // All but invisible, so the whole window takes the mouse (a fully clear pixel lets clicks through).
@@ -635,7 +648,9 @@ mod win32 {
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        ReleaseCapture, SetCapture, SetFocus, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
     use super::{Act, Btn, Logic, Mods};
@@ -930,7 +945,14 @@ mod win32 {
                     }
                     1
                 }
-                Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes | Cmd::Edited => 0,
+                Cmd::Changed
+                | Cmd::Note
+                | Cmd::Automate
+                | Cmd::Audio
+                | Cmd::Resizable
+                | Cmd::SetSize
+                | Cmd::Notes
+                | Cmd::Edited => 0,
             }
         }
 
@@ -983,7 +1005,14 @@ mod gui {
     /// Owns the editor thread; dropping it closes the editor.
     pub struct Handle(#[allow(dead_code)] Option<px::EditorThread>);
 
-    pub fn open(parent: px::Parent, scale: f32, params: Arc<DropParams>, shared: Arc<Shared>, _ctx: Arc<dyn GuiContext>, slot: &px::Slot) -> Handle {
+    pub fn open(
+        parent: px::Parent,
+        scale: f32,
+        params: Arc<DropParams>,
+        shared: Arc<Shared>,
+        _ctx: Arc<dyn GuiContext>,
+        slot: &px::Slot,
+    ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let size = ((view::W as f32 * scale).round() as u32, (view::H as f32 * scale).round() as u32);
         let wake = slot.clone();
@@ -1282,7 +1311,8 @@ mod tests {
         l.st.mode = Mode::Oscilloscope;
         l.st.title.clear();
         l.commit();
-        let (mut c, area, mut buffers) = (ui::Canvas::new(200, 100, 1.0).unwrap(), ui::Rect::new(0.0, 0.0, 200.0, 100.0), SeeThrough::default());
+        let (mut c, area, mut buffers) =
+            (ui::Canvas::new(200, 100, 1.0).unwrap(), ui::Rect::new(0.0, 0.0, 200.0, 100.0), SeeThrough::default());
         let mut frame = vec![0u32; 200 * 100];
         l.st.solid = false;
         l.paint_see_through(&mut c, area, &mut buffers, &mut frame);
@@ -1319,7 +1349,8 @@ mod tests {
             return;
         };
         let dir = std::path::PathBuf::from(dir);
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/project/session/factory-presets/Lemon Drop");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../crates/project/session/factory-presets/Lemon Drop");
         let mut walk = vec![root.clone()];
         let rate = 44100.0f32;
         while let Some(d) = walk.pop() {
@@ -1342,7 +1373,10 @@ mod tests {
                             let t = (block * 1323 + i) as f32 / rate;
                             let s = |f: f32| (2.0 * std::f32::consts::PI * f * t).sin();
                             match mode {
-                                Mode::Vectorscope => (0.4 * s(220.0) + 0.1 * s(330.0), 0.4 * (2.0 * std::f32::consts::PI * 220.0 * t).cos()),
+                                Mode::Vectorscope => (
+                                    0.4 * s(220.0) + 0.1 * s(330.0),
+                                    0.4 * (2.0 * std::f32::consts::PI * 220.0 * t).cos(),
+                                ),
                                 Mode::Spectrum => {
                                     let n = ((block * 1323 + i) as f32 * 12.9898).sin() * 43758.547;
                                     let noise = (n - n.floor() - 0.5) * 0.2;
@@ -1350,7 +1384,9 @@ mod tests {
                                     (v, v)
                                 }
                                 Mode::Meter => (0.45 * s(220.0), 0.3 * s(220.0)),
-                                Mode::Oscilloscope => (0.35 * s(220.0) + 0.12 * s(660.0), 0.35 * s(220.0) + 0.12 * s(660.0)),
+                                Mode::Oscilloscope => {
+                                    (0.35 * s(220.0) + 0.12 * s(660.0), 0.35 * s(220.0) + 0.12 * s(660.0))
+                                }
                             }
                         })
                         .unzip();
@@ -1381,15 +1417,19 @@ mod tests {
                 2 => (0.6 * s(220.0), 0.6 * (2.0 * std::f32::consts::PI * 220.0 * t).cos()),
                 _ => {
                     let f = 20.0 * 1000f32.powf((t / 3.0).min(1.0));
-                    let ph = 2.0 * std::f32::consts::PI * 20.0 * 3.0 / 1000f32.ln() * (1000f32.powf((t / 3.0).min(1.0)) - 1.0);
+                    let ph = 2.0 * std::f32::consts::PI * 20.0 * 3.0 / 1000f32.ln()
+                        * (1000f32.powf((t / 3.0).min(1.0)) - 1.0);
                     let _ = f;
                     (0.5 * ph.sin(), 0.5 * ph.sin())
                 }
             }
         };
-        for (name, mode, k) in
-            [("scope", Mode::Oscilloscope, 0), ("spectrum", Mode::Spectrum, 3), ("meter", Mode::Meter, 1), ("vector", Mode::Vectorscope, 2)]
-        {
+        for (name, mode, k) in [
+            ("scope", Mode::Oscilloscope, 0),
+            ("spectrum", Mode::Spectrum, 3),
+            ("meter", Mode::Meter, 1),
+            ("vector", Mode::Vectorscope, 2),
+        ] {
             let mut l = logic();
             l.st.mode = mode;
             l.commit();

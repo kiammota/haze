@@ -24,7 +24,11 @@ pub fn available(name: &str, format: Format, kind: Kind, log: &Log) -> crate::pl
     let desc = Descriptor {
         format,
         // `native` lists a native plugin by its folder name.
-        id: if format == Format::Native { name.into() } else { format!("probe.{}", name.to_lowercase().replace(' ', "-")) },
+        id: if format == Format::Native {
+            name.into()
+        } else {
+            format!("probe.{}", name.to_lowercase().replace(' ', "-"))
+        },
         name: name.into(),
         vendor: "Probe".into(),
         version: "1".into(),

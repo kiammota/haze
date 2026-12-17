@@ -29,11 +29,7 @@ pub enum RendererKind {
 
 /// Returns the compiled-in default renderer kind.
 pub const fn compiled_renderer() -> RendererKind {
-    if cfg!(feature = "gpu") {
-        RendererKind::Gpu
-    } else {
-        RendererKind::CpuSoftbuffer
-    }
+    if cfg!(feature = "gpu") { RendererKind::Gpu } else { RendererKind::CpuSoftbuffer }
 }
 
 /// Unified graphics backend owned by the Haze shell.
@@ -68,13 +64,7 @@ impl GraphicsBackend {
     /// Records completed frame timing into telemetry and scheduler state.
     pub fn finish_frame(&mut self, paint: Duration, present: Duration, now: Instant) {
         self.scheduler.end_frame(now);
-        self.metrics.record_frame(
-            paint,
-            present,
-            now,
-            self.damage.rect_count(),
-            self.damage.total_pixels(),
-        );
+        self.metrics.record_frame(paint, present, now, self.damage.rect_count(), self.damage.total_pixels());
     }
 
     /// Returns a lightweight telemetry snapshot without allocating.

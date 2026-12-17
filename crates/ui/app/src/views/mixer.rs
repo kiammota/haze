@@ -70,7 +70,8 @@ pub struct Docks {
 pub fn docks(s: &State) -> Docks {
     let mut d = Docks { parts: Default::default(), widths: [0.0; 3], w: strip_w(s) };
     for n in 1..=mx::inserts(&s.session) {
-        let (dock, sep) = mx::track(&s.session, n).map_or((model::DOCK_MIDDLE, false), |m| (m.dock.min(model::DOCK_RIGHT), m.separator));
+        let (dock, sep) = mx::track(&s.session, n)
+            .map_or((model::DOCK_MIDDLE, false), |m| (m.dock.min(model::DOCK_RIGHT), m.separator));
         let p = usize::from(dock);
         let gap = sep && !d.parts[p].is_empty();
         if gap {
@@ -185,8 +186,22 @@ const HANDLE_0DB: f32 = 618.0; // handle centre at 0 dB (value 0.8)
 
 /// dB marks of the level scale and their measured y positions (number centres).
 const SCALE: [(&str, f32); 17] = [
-    ("3", 181.0), ("0", 241.0), ("3", 301.0), ("6", 360.0), ("9", 419.0), ("12", 479.0), ("15", 535.0), ("18", 588.0),
-    ("21", 639.0), ("24", 686.0), ("27", 728.0), ("30", 766.0), ("33", 799.0), ("36", 826.0), ("39", 848.0), ("42", 866.0),
+    ("3", 181.0),
+    ("0", 241.0),
+    ("3", 301.0),
+    ("6", 360.0),
+    ("9", 419.0),
+    ("12", 479.0),
+    ("15", 535.0),
+    ("18", 588.0),
+    ("21", 639.0),
+    ("24", 686.0),
+    ("27", 728.0),
+    ("30", 766.0),
+    ("33", 799.0),
+    ("36", 826.0),
+    ("39", 848.0),
+    ("42", 866.0),
     ("45", 880.0),
 ];
 
@@ -266,14 +281,21 @@ fn eq_freq_pos(hz: f32) -> f32 {
     (t.ln() / 101f32.ln()).clamp(0.0, 1.0)
 }
 
-
 pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let panel_w = 221.0;
     window_body(ui, r);
     let outer = r;
     let inner = super::float_frame(ui, s, Win::Mixer, r);
     let r = inner.unwrap_or(r);
-    let client = super::window_frame_ex(ui, Win::Mixer, Rect::new(r.x, r.y, r.w - panel_w, r.h), "", 0.0, false, inner.is_some());
+    let client = super::window_frame_ex(
+        ui,
+        Win::Mixer,
+        Rect::new(r.x, r.y, r.w - panel_w, r.h),
+        "",
+        0.0,
+        false,
+        inner.is_some(),
+    );
     title_tools(ui, s, r);
     if r.h < 2.0 * TITLE_H {
         // Collapsed to the title bar: only the slot panel's title with the window buttons.
@@ -423,14 +445,19 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
 /// and swinging (crate::cable). Sockets on strips scrolled out of view still hold their cable's end.
 fn cables(ui: &mut Ui, s: &State, strips: Rect, docks: &Docks, bottom: f32) {
     let area = docks.area(strips);
-    let socket_x = |n: u16| docks.x(n, strips, s.mixer_scroll).unwrap_or(area.x) + 22.0 + if n == 0 { 0.0 } else { inset(docks.w) };
+    let socket_x = |n: u16| {
+        docks.x(n, strips, s.mixer_scroll).unwrap_or(area.x) + 22.0 + if n == 0 { 0.0 } else { inset(docks.w) }
+    };
     // Only the middle strips scroll: what is on the others is not clipped to the scrolling part.
     let fixed = |n: u16| !docks.scrolls(n);
     // Each cable is plugged in under the middle of its ⬇ and its knob, which are drawn again over the cables' ends.
     let (ay, ky) = (bottom - 38.0, bottom - 40.0);
     let cur = s.selected_mixer;
     let from = (socket_x(cur), ay);
-    let sends: Vec<(u16, f64)> = (0..=mx::inserts(&s.session)).filter(|&n| n != cur).filter_map(|n| Some((n, mx::send(&s.session, cur, n)?))).collect();
+    let sends: Vec<(u16, f64)> = (0..=mx::inserts(&s.session))
+        .filter(|&n| n != cur)
+        .filter_map(|n| Some((n, mx::send(&s.session, cur, n)?)))
+        .collect();
     let mut cables = s.cables.borrow_mut();
     cables.begin(cur);
     for &(n, level) in &sends {
@@ -479,7 +506,11 @@ fn title_tools(ui: &mut Ui, s: &State, r: Rect) {
     let b = Rect::new(r.x + 61.0 - 9.0, y - 9.0, 18.0, 18.0);
     let hov = ui.hit(b, Action::Mix(MHit::Waveforms), "View waveforms (Alt+W)");
     let on = s.mixer.waveforms;
-    let ink = if on { ui.t.tx(0xffffff) } else { ui.hover_ink(hov, b, dim(ui.t.tx(0xc4ccd0)).mix(ui.t.tx(0xc4ccd0), 0.5), ui.t.tx(0xffffff)) };
+    let ink = if on {
+        ui.t.tx(0xffffff)
+    } else {
+        ui.hover_ink(hov, b, dim(ui.t.tx(0xc4ccd0)).mix(ui.t.tx(0xc4ccd0), 0.5), ui.t.tx(0xffffff))
+    };
     icons::draw(ui.c, Icon::Plug, b.inset(1.0), ink);
     let (ix, px) = if super::lemon(ui) { (10.0, 16.0) } else { (0.0, 0.0) };
     let extra = Rect::new(r.x + 76.0, y - 9.0, 16.0, 18.0);
@@ -488,7 +519,11 @@ fn title_tools(ui: &mut Ui, s: &State, r: Rect) {
     // Bow-tie (stereo) in blue, layout square in orange, then "+" and the view combo.
     let mut g = Glyph::new();
     let cx = r.x + 85.0;
-    g.polygon(&[(cx - 8.0, y - 6.0), (cx - 1.0, y), (cx - 8.0, y + 6.0)]).polygon(&[(cx + 8.0, y - 6.0), (cx + 1.0, y), (cx + 8.0, y + 6.0)]);
+    g.polygon(&[(cx - 8.0, y - 6.0), (cx - 1.0, y), (cx - 8.0, y + 6.0)]).polygon(&[
+        (cx + 8.0, y - 6.0),
+        (cx + 1.0, y),
+        (cx + 8.0, y + 6.0),
+    ]);
     g.rect(cx - 8.5, y - 6.0, 1.5, 12.0);
     let blue = Color::rgb(0x5fb6f0);
     let ink = ui.hover_ink(hov, extra, if s.mixer.extra { blue } else { dim(blue) }, ui.t.tx(0xffffff));
@@ -538,7 +573,13 @@ fn wave(ui: &mut Ui, s: &State, n: u16, r: Rect) {
             break;
         }
         let peak = p[0].max(p[1]);
-        let c = if peak >= 1.0 { ui.t.meter_clip } else if peak >= 0.5 { ui.t.h(0xeec757) } else { ui.t.a(0xa0db40) };
+        let c = if peak >= 1.0 {
+            ui.t.meter_clip
+        } else if peak >= 0.5 {
+            ui.t.h(0xeec757)
+        } else {
+            ui.t.a(0xa0db40)
+        };
         let (l, rr) = (p[0].min(1.0) * half, p[1].min(1.0) * half);
         if l >= 0.25 {
             ui.c.fill_rect(Rect::new(mid - l, y, l, 1.0), c);
@@ -549,7 +590,17 @@ fn wave(ui: &mut Ui, s: &State, n: u16, r: Rect) {
     }
 }
 
-fn meter_bar(ui: &mut Ui, x: f32, w: f32, bottom: f32, db: f32, hold: f32, cfg: &meters::Settings, hold_h: f32, ys: &dyn Fn(f32) -> f32) {
+fn meter_bar(
+    ui: &mut Ui,
+    x: f32,
+    w: f32,
+    bottom: f32,
+    db: f32,
+    hold: f32,
+    cfg: &meters::Settings,
+    hold_h: f32,
+    ys: &dyn Fn(f32) -> f32,
+) {
     use meters::k;
     let t = ui.t;
     let full_top = ys(12.0);
@@ -635,16 +686,27 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f32, f: &Fra
         ui.c.fill_rrect(Rect::new(card.x + 1.5, card.y + 1.0, card.w - 3.0, card.h - 4.0), lk::r_panel(t), body);
     } else {
         ui.c.fill_rect(Rect::new(left, ly.y(HEAD_Y1) + 1.0, w, bottom - ly.y(HEAD_Y1) - 1.0), body);
-        ui.c.fill_rect(Rect::new(left + w - 1.0, ly.y(HEAD_Y1) + 1.0, 1.0, bottom - ly.y(HEAD_Y1) - 1.0), ui.t.s(0x1c1f21));
+        ui.c.fill_rect(
+            Rect::new(left + w - 1.0, ly.y(HEAD_Y1) + 1.0, 1.0, bottom - ly.y(HEAD_Y1) - 1.0),
+            ui.t.s(0x1c1f21),
+        );
     }
     // View ▸ Lines between tracks: a light dividing line.
     if mx::view_opts::lines() {
-        ui.c.fill_rect(Rect::new(left + w - 1.0, ly.y(HEAD_Y1) + 1.0, 1.0, bottom - ly.y(HEAD_Y1) - 1.0), ui.t.s(0x41474a));
+        ui.c.fill_rect(
+            Rect::new(left + w - 1.0, ly.y(HEAD_Y1) + 1.0, 1.0, bottom - ly.y(HEAD_Y1) - 1.0),
+            ui.t.s(0x41474a),
+        );
     }
     // The whole strip selects (Ctrl adds, Shift renames); controls register on top of it (spec: ui/mixer.md §2).
     // Only its part inside the strips area (a middle strip scrolled part way out) takes the pointer.
     let view = ui.c.clip_rect();
-    ui.hit_in(view, Rect::new(left, ly.y(HEAD_Y0), w, bottom - ly.y(HEAD_Y0)), Action::Mix(MHit::Strip(n)), mx::name(&s.session, n));
+    ui.hit_in(
+        view,
+        Rect::new(left, ly.y(HEAD_Y0), w, bottom - ly.y(HEAD_Y0)),
+        Action::Mix(MHit::Strip(n)),
+        mx::name(&s.session, n),
+    );
     let hov = ui.hovering(Rect::new(left, ly.y(HEAD_Y0), w, ly.y(PANEL_Y1) - ly.y(HEAD_Y0)));
 
     // Header number (insert strips only; the master's "M" sits in the fixed header band).
@@ -678,13 +740,23 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f32, f: &Fra
     }
 
     if selected {
-        ui.c.fill_rect(Rect::new(left, ly.y(HEAD_Y1) + 1.0, 1.0, bottom - ly.y(HEAD_Y1) - 1.0), t.accent.with_alpha(95));
-        ui.c.fill_rect(Rect::new(left + w - 1.0, ly.y(HEAD_Y1) + 1.0, 1.0, bottom - ly.y(HEAD_Y1) - 1.0), t.accent.with_alpha(95));
+        ui.c.fill_rect(
+            Rect::new(left, ly.y(HEAD_Y1) + 1.0, 1.0, bottom - ly.y(HEAD_Y1) - 1.0),
+            t.accent.with_alpha(95),
+        );
+        ui.c.fill_rect(
+            Rect::new(left + w - 1.0, ly.y(HEAD_Y1) + 1.0, 1.0, bottom - ly.y(HEAD_Y1) - 1.0),
+            t.accent.with_alpha(95),
+        );
     }
 
     // Dark head panel (name, LED, pan, dB readout) softly tinted with the channel colour.
     let head_panel_bg = tint.map_or(ui.t.s(0x1d1f21), |c| ui.t.s(0x1d1f21).mix(c, mx::view_opts::body_tint() * 0.55));
-    ui.c.fill_rrect(Rect::new(left + 1.0, ly.y(PANEL_Y0), w - 2.0, ly.y(PANEL_Y1) - ly.y(PANEL_Y0) + 16.0), 9.0, head_panel_bg);
+    ui.c.fill_rrect(
+        Rect::new(left + 1.0, ly.y(PANEL_Y0), w - 2.0, ly.y(PANEL_Y1) - ly.y(PANEL_Y0) + 16.0),
+        9.0,
+        head_panel_bg,
+    );
     ui.c.fill_rect(Rect::new(left + 1.0, ly.y(PANEL_Y0), w - 2.0, 12.0), head_panel_bg);
 
     // Meter slot with its tick marks; the selected strip gets a green frame. An "alt" layout shortens it by the
@@ -722,21 +794,38 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f32, f: &Fra
         }
     }
     if selected {
-        ui.c.stroke_rrect(Rect::new(meter.x - 1.0, meter.y - 2.0, meter.w + 2.0, meter.h + 4.0), if lemon { lk::r_btn(t) } else { 1.0 }, 2.0, t.accent);
+        ui.c.stroke_rrect(
+            Rect::new(meter.x - 1.0, meter.y - 2.0, meter.w + 2.0, meter.h + 4.0),
+            if lemon { lk::r_btn(t) } else { 1.0 },
+            2.0,
+            t.accent,
+        );
     } else if also {
         // The other selected strips (Ctrl+click, Shift+click, Select ▸ ...) get a thinner, dimmer frame, so every
         // strip a command will act on shows, not only the current one (issue #490).
-        ui.c.stroke_rrect(Rect::new(meter.x - 0.5, meter.y - 1.5, meter.w + 1.0, meter.h + 3.0), if lemon { lk::r_btn(t) } else { 1.0 }, 1.0, t.accent.with_alpha(150));
+        ui.c.stroke_rrect(
+            Rect::new(meter.x - 0.5, meter.y - 1.5, meter.w + 1.0, meter.h + 3.0),
+            if lemon { lk::r_btn(t) } else { 1.0 },
+            1.0,
+            t.accent.with_alpha(150),
+        );
     }
 
     // Name, rotated, reading upward from the bottom of the meter.
-    let name = track.and_then(|m| m.name.clone()).unwrap_or_else(|| if n == 0 { "Master".into() } else { format!("Bus {n}") });
-    let name_c = track
-        .and_then(|m| m.color)
-        .map(super::rgb)
-        .map_or(if selected { ui.t.tx(0xaab2b7) } else if also { ui.t.tx(0xe4e8ea) } else { ui.t.s(0x7f868a) }, |c| {
+    let name =
+        track.and_then(|m| m.name.clone()).unwrap_or_else(|| if n == 0 { "Master".into() } else { format!("Bus {n}") });
+    let name_c = track.and_then(|m| m.color).map(super::rgb).map_or(
+        if selected {
+            ui.t.tx(0xaab2b7)
+        } else if also {
+            ui.t.tx(0xe4e8ea)
+        } else {
+            ui.t.s(0x7f868a)
+        },
+        |c| {
             if also { c.mix(ui.t.tx(0xffffff), 0.5) } else { c.mix(ui.t.s(0x7f868a), 0.4) }
-        });
+        },
+    );
     // Change icon... (Haze's design): the icon at the bottom of the name's column, the name above it.
     let icon = crate::playlist::window_icon(&s.session.project, crate::playlist::TRACK_ICON_KEY + usize::from(n));
     if names_under {
@@ -806,13 +895,31 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f32, f: &Fra
         let mut g = Glyph::new();
         g.polygon(&[(sx - 5.0, sep_y - 1.5), (sx, sep_y - 6.0), (sx + 5.0, sep_y - 1.5)]);
         g.polygon(&[(sx - 5.0, sep_y + 1.5), (sx, sep_y + 6.0), (sx + 5.0, sep_y + 1.5)]);
-        ui.c.glyph(if pol { ui.t.h(0xf3b234) } else if hp { ui.t.tx(0xffffff) } else { ui.t.tx(0xb7c3ca) }, &g);
+        ui.c.glyph(
+            if pol {
+                ui.t.h(0xf3b234)
+            } else if hp {
+                ui.t.tx(0xffffff)
+            } else {
+                ui.t.tx(0xb7c3ca)
+            },
+            &g,
+        );
         let wr = Rect::new(sx - 8.0, swap_y - 8.0, 16.0, 16.0);
         let hw = ui.hit(wr, Action::Mix(MHit::Swap(n)), "Swap left & right channels");
         let mut g = Glyph::new();
         g.polygon(&[(sx - 1.0, swap_y - 6.0), (sx - 7.0, swap_y), (sx - 1.0, swap_y + 6.0)]);
         g.polygon(&[(sx + 1.5, swap_y - 6.0), (sx + 7.5, swap_y), (sx + 1.5, swap_y + 6.0)]);
-        ui.c.glyph(if swp { Color::rgb(0x5fb6f0) } else if hw { ui.t.tx(0xffffff) } else { ui.t.tx(0xb7c3ca) }, &g);
+        ui.c.glyph(
+            if swp {
+                Color::rgb(0x5fb6f0)
+            } else if hw {
+                ui.t.tx(0xffffff)
+            } else {
+                ui.t.tx(0xb7c3ca)
+            },
+            &g,
+        );
         ui.c.fill_rect(Rect::new(sx - 0.5, swap_y - 6.0, 1.0, 12.0), ui.t.s(0x5a6266));
         let sep = KnobId::MixSep(n);
         ui.hit(Rect::new(sx - 9.0, ring_y - 9.0, 18.0, 18.0), Action::Knob(sep), s.knob_text(sep));
@@ -840,7 +947,11 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f32, f: &Fra
             ui.c.fill_rect(Rect::new(mx - 1.0, hy, 2.0, track_y1 - hy), ui.t.a(0x8ec63a));
         }
     }
-    let hov = ui.hit(Rect::new(mx - 11.0, ly.y(TRACK_Y0) - 5.0, 22.0, track_y1 - ly.y(TRACK_Y0) + 10.0), Action::Fader(n), mx::level_text("Volume", f64::from(v)));
+    let hov = ui.hit(
+        Rect::new(mx - 11.0, ly.y(TRACK_Y0) - 5.0, 22.0, track_y1 - ly.y(TRACK_Y0) + 10.0),
+        Action::Fader(n),
+        mx::level_text("Volume", f64::from(v)),
+    );
     fader_handle(ui, mx, hy, selected, hov);
 
     // Input pin: not available yet, greyed out. The latency clock under it sets the track latency (right click); the
@@ -859,11 +970,20 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f32, f: &Fra
     let lat = track.map_or(0.0, |m| m.latency_out);
     let clock = Rect::new(sx - 8.0, by - 125.0, 16.0, 16.0);
     let hov = ui.hit(clock, Action::Mix(MHit::Latency(n)), format!("Track latency  {}", mx::latency_text(lat)));
-    let clk = ui.hover_ink(hov, clock, if master || lat != 0.0 { ui.t.h(0xf09a28) } else { ui.t.tx(0xc4d4e0) }, ui.t.tx(0xffffff));
+    let clk = ui.hover_ink(
+        hov,
+        clock,
+        if master || lat != 0.0 { ui.t.h(0xf09a28) } else { ui.t.tx(0xc4d4e0) },
+        ui.t.tx(0xffffff),
+    );
     let mut g = Glyph::new();
     g.ring(sx, by - 117.0, 6.0, 1.6).rect(sx - 0.7, by - 121.0, 1.4, 4.5).rect(sx - 0.7, by - 117.7, 3.5, 1.4);
     ui.c.glyph(clk, &g);
-    let hint = if armed { format!("Record to: {}", crate::track_rec_ui::armed_file(s, n)) } else { "Arm disk recording".into() };
+    let hint = if armed {
+        format!("Record to: {}", crate::track_rec_ui::armed_file(s, n))
+    } else {
+        "Arm disk recording".into()
+    };
     let arm = Rect::new(sx - 7.0, by - 107.0, 14.0, 14.0);
     let hov = ui.hit(arm, Action::Mix(MHit::Arm(n)), hint);
     if armed {
@@ -888,7 +1008,11 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f32, f: &Fra
         ui.hit(Rect::new(kx - 13.0, ky - 13.0, 26.0, 26.0), Action::Knob(id), s.knob_text(id));
         send_knob(ui, s, n, kx, ky, level);
         let ur = Rect::new(kx - 6.0, by - 61.0, 12.0, 8.0);
-        let hov = ui.hit(ur, Action::Mix(MHit::Unroute(n)), format!("Remove the send from {cur_name} to {}", mx::name(&s.session, n)));
+        let hov = ui.hit(
+            ur,
+            Action::Mix(MHit::Unroute(n)),
+            format!("Remove the send from {cur_name} to {}", mx::name(&s.session, n)),
+        );
         let ink = ui.hover_ink(hov, ur, t.accent, ui.t.tx(0xffffff));
         ui.c.fill_polygon(&[(kx - 4.0, by - 55.0), (kx, by - 59.0), (kx + 4.0, by - 55.0)], ink);
     } else if !(master && cur == 0) {
@@ -907,7 +1031,15 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f32, f: &Fra
 
 /// The current track's green ⬇ (centred on `ay`): where its cables leave.
 fn down_arrow(ui: &mut Ui, kx: f32, ay: f32) {
-    let a = [(kx - 3.0, ay - 6.0), (kx + 3.0, ay - 6.0), (kx + 3.0, ay - 1.0), (kx + 7.0, ay - 1.0), (kx, ay + 6.0), (kx - 7.0, ay - 1.0), (kx - 3.0, ay - 1.0)];
+    let a = [
+        (kx - 3.0, ay - 6.0),
+        (kx + 3.0, ay - 6.0),
+        (kx + 3.0, ay - 1.0),
+        (kx + 7.0, ay - 1.0),
+        (kx, ay + 6.0),
+        (kx - 7.0, ay - 1.0),
+        (kx - 3.0, ay - 1.0),
+    ];
     ui.c.fill_polygon(&a, ui.t.accent);
 }
 
@@ -953,8 +1085,22 @@ fn fader_marks(ui: &mut Ui, mx: f32, track_y1: f32, ly: &Ly, show_labels: bool) 
         ui.c.fill_rect(Rect::new(mx - 3.5 - len, y, len, 1.0), col);
         ui.c.fill_rect(Rect::new(mx + 3.5, y, len, 1.0), col);
         if show_labels && matches!(db as i32, 0 | -6 | -12 | -24) {
-            let lbl = if is_zero { "0" } else { match db as i32 { -6 => "-6", -12 => "-12", _ => "-24" } };
-            ui.c.text_right(Font::new(9), mx - 12.5, y - 4.5, if is_zero { ui.t.s(0xbec6ca) } else { ui.t.s(0x6e767b) }, lbl);
+            let lbl = if is_zero {
+                "0"
+            } else {
+                match db as i32 {
+                    -6 => "-6",
+                    -12 => "-12",
+                    _ => "-24",
+                }
+            };
+            ui.c.text_right(
+                Font::new(9),
+                mx - 12.5,
+                y - 4.5,
+                if is_zero { ui.t.s(0xbec6ca) } else { ui.t.s(0x6e767b) },
+                lbl,
+            );
         }
     }
 }
@@ -1015,7 +1161,13 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
     // Grey while no input is chosen, orange once one is.
     let ink = ui.hover_ink(hov, icon, if io.0 >= 0 { ui.t.h(0xf09a28) } else { ui.t.s(0x5a6266) }, ui.t.tx(0xffffff));
     let mut g = Glyph::new();
-    g.polygon(&[(r.x + 7.0, r.y + 32.0), (r.x + 13.0, r.y + 32.0), (r.x + 18.0, r.y + 37.5), (r.x + 13.0, r.y + 43.0), (r.x + 7.0, r.y + 43.0)]);
+    g.polygon(&[
+        (r.x + 7.0, r.y + 32.0),
+        (r.x + 13.0, r.y + 32.0),
+        (r.x + 18.0, r.y + 37.5),
+        (r.x + 13.0, r.y + 43.0),
+        (r.x + 7.0, r.y + 43.0),
+    ]);
     ui.c.glyph(ink, &g);
     let label = mx::REC_SOURCES.get(usize::from(io.1)).map_or("", |s| s.1);
     let lf = Font::new(9).bold();
@@ -1033,8 +1185,14 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
     let lat = mx::track(&s.session, n).map_or(0.0, |m| m.latency_in);
     let hov = ui.hit(clock, Action::Mix(MHit::InLatency), format!("Input latency  {}", mx::latency_text(lat)));
     let mut g = Glyph::new();
-    g.ring(r.x + 202.0, r.y + 39.5, 8.5, 1.8).rect(r.x + 201.2, r.y + 34.0, 1.6, 6.5).rect(r.x + 201.2, r.y + 38.9, 5.0, 1.6);
-    let ink = ui.hover_ink(hov, clock, if lat != 0.0 { ui.t.h(0xf09a28) } else { ui.t.tx(0xd4dade) }, ui.t.tx(0xffffff));
+    g.ring(r.x + 202.0, r.y + 39.5, 8.5, 1.8).rect(r.x + 201.2, r.y + 34.0, 1.6, 6.5).rect(
+        r.x + 201.2,
+        r.y + 38.9,
+        5.0,
+        1.6,
+    );
+    let ink =
+        ui.hover_ink(hov, clock, if lat != 0.0 { ui.t.h(0xf09a28) } else { ui.t.tx(0xd4dade) }, ui.t.tx(0xffffff));
     ui.c.glyph(ink, &g);
 
     // Ten effect slots.
@@ -1050,10 +1208,25 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         // The row lights by fading and its arrow brightens; an empty slot's arrow turns to point down, a filled slot's
         // name shifts a little from Polished up (spec: ui/animations.md §4.6).
         let lit = ui.hover_fade(crate::motion::key(("slot", n, k)), hov, row, crate::motion::SLOT_HOVER);
-        let arrow = ui.hover_fade(crate::motion::key(("slot arrow", n, k)), ha, Rect::new(row.x, row.y, 19.0, row.h), crate::motion::SLOT_HOVER);
-        let turn = ui.hover_linear(crate::motion::key(("slot turn", n, k)), hov && plugin.is_none(), Rect::new(row.x, row.y, 19.0, row.h), crate::motion::BUTTON_HOVER);
+        let arrow = ui.hover_fade(
+            crate::motion::key(("slot arrow", n, k)),
+            ha,
+            Rect::new(row.x, row.y, 19.0, row.h),
+            crate::motion::SLOT_HOVER,
+        );
+        let turn = ui.hover_linear(
+            crate::motion::key(("slot turn", n, k)),
+            hov && plugin.is_none(),
+            Rect::new(row.x, row.y, 19.0, row.h),
+            crate::motion::BUTTON_HOVER,
+        );
         let shift = if crate::anim::level() >= crate::anim::Level::Polished {
-            2.0 * ui.hover_fade(crate::motion::key(("slot name", n, k)), hov && plugin.is_some(), row, crate::motion::NAME_SHIFT)
+            2.0 * ui.hover_fade(
+                crate::motion::key(("slot name", n, k)),
+                hov && plugin.is_some(),
+                row,
+                crate::motion::NAME_SHIFT,
+            )
         } else {
             0.0
         };
@@ -1089,7 +1262,11 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         // Lemon centres the name's capitals on the row, level with the chevron, knob and LED: the baseline sits half a
         // cap height (the face's is about 0.72 of its size) under the middle, measured on the face drawn (the italic
         // one has its own ascent). Classic keeps FL's place.
-        let ty = if super::lemon(ui) { (row.cy() + 0.36 * f32::from(fs) - ui.c.ascent(f)).round() } else { row.y + 4.0 * kp };
+        let ty = if super::lemon(ui) {
+            (row.cy() + 0.36 * f32::from(fs) - ui.c.ascent(f)).round()
+        } else {
+            row.y + 4.0 * kp
+        };
         // Change icon... (Haze's design): the icon before the name.
         let icon = crate::playlist::window_icon(&s.session.project, crate::plugins::fx_key(n, k));
         if let Some(ic) = icon {
@@ -1100,9 +1277,21 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         ui.c.text_clip(f, row.x + 19.0 + lead + shift, ty, 140.0 - lead, ink, &name);
         let mix = KnobId::SlotMix(n, k);
         ui.hit(Rect::new(row.right() - 46.0, row.y, 26.0, row.h), Action::Knob(mix), s.knob_text(mix));
-        mixer_knob(ui, row.right() - 33.0, row.cy(), 10.5 * q, 12.0 * q, s.knob_at(mix, row.right() - 33.0, row.cy(), 13.0 * q), Some(false));
+        mixer_knob(
+            ui,
+            row.right() - 33.0,
+            row.cy(),
+            10.5 * q,
+            12.0 * q,
+            s.knob_at(mix, row.right() - 33.0, row.cy(), 13.0 * q),
+            Some(false),
+        );
         ui.c.stroke_circle(row.right() - 33.0, row.cy(), 11.8 * q, 1.5, ui.t.s(0x55595c));
-        ui.hit(Rect::new(row.right() - 18.0, row.y, 18.0, row.h), Action::Mix(MHit::SlotLed(k)), "Mute / solo  (ctrl)0..9");
+        ui.hit(
+            Rect::new(row.right() - 18.0, row.y, 18.0, row.h),
+            Action::Mix(MHit::SlotLed(k)),
+            "Mute / solo  (ctrl)0..9",
+        );
         led(ui, row.right() - 10.0, row.cy(), track.is_none_or(|m| m.slot_on[i]));
     }
     let sep = r.y + 61.0 + 330.0 * kp;
@@ -1208,7 +1397,11 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
     g.rect(r.x + 141.0, ly + 21.0, 8.0, 1.4);
     let ay = ly + 40.0;
     g.line(r.x + 137.0, ay, r.x + 149.0, ay, 1.2);
-    g.polygon(&[(r.x + 135.0, ay), (r.x + 139.0, ay - 3.0), (r.x + 139.0, ay + 3.0)]).polygon(&[(r.x + 151.0, ay), (r.x + 147.0, ay - 3.0), (r.x + 147.0, ay + 3.0)]);
+    g.polygon(&[(r.x + 135.0, ay), (r.x + 139.0, ay - 3.0), (r.x + 139.0, ay + 3.0)]).polygon(&[
+        (r.x + 151.0, ay),
+        (r.x + 147.0, ay - 3.0),
+        (r.x + 147.0, ay + 3.0),
+    ]);
     if knobs {
         ui.c.glyph(ui.t.tx(0x8c969c), &g);
     }
@@ -1218,16 +1411,32 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
     ui.c.fill_rect(Rect::new(r.x, b - 66.0, r.w, 1.0), ui.t.s(0x1f2224));
     ui.c.fill_rect(Rect::new(r.x, b - 33.0, r.w, 1.0), ui.t.s(0x1f2224));
     let lat = mx::track(&s.session, n).map_or(0.0, |m| m.latency_out);
-    let hov = ui.hit(Rect::new(r.x + 3.0, b - 60.0, r.w - 6.0, 22.0), Action::Mix(MHit::OutLatency), format!("Track latency  {}", mx::latency_text(lat)));
+    let hov = ui.hit(
+        Rect::new(r.x + 3.0, b - 60.0, r.w - 6.0, 22.0),
+        Action::Mix(MHit::OutLatency),
+        format!("Track latency  {}", mx::latency_text(lat)),
+    );
     let mut g = Glyph::new();
     g.ring(r.x + 14.0, b - 48.5, 8.0, 1.5).rect(r.x + 13.3, b - 53.0, 1.4, 5.0).rect(r.x + 13.3, b - 49.2, 4.0, 1.4);
     ui.c.glyph(if lat != 0.0 { ui.t.h(0xf09a28) } else { ui.t.tx(0xc4ccd0) }, &g);
-    ui.c.text(Font::new(17), r.x + 30.0, b - 59.0, if hov { ui.t.tx(0xffffff) } else { ui.t.tx(0xd4dade) }, &mx::latency_text(lat));
+    ui.c.text(
+        Font::new(17),
+        r.x + 30.0,
+        b - 59.0,
+        if hov { ui.t.tx(0xffffff) } else { ui.t.tx(0xd4dade) },
+        &mx::latency_text(lat),
+    );
     chevron(ui, r.right() - 11.0, b - 48.5, true, if hov { ui.t.tx(0xffffff) } else { ui.t.tx(0x8c969c) });
     let mut g = Glyph::new();
     g.ring(r.x + 13.0, b - 16.0, 8.0, 1.6);
     g.erase(true).rect(r.x + 13.0, b - 26.0, 10.0, 20.0);
-    g.erase(false).polygon(&[(r.x + 11.0, b - 20.5), (r.x + 16.0, b - 20.5), (r.x + 21.0, b - 16.0), (r.x + 16.0, b - 11.5), (r.x + 11.0, b - 11.5)]);
+    g.erase(false).polygon(&[
+        (r.x + 11.0, b - 20.5),
+        (r.x + 16.0, b - 20.5),
+        (r.x + 21.0, b - 16.0),
+        (r.x + 16.0, b - 11.5),
+        (r.x + 11.0, b - 11.5),
+    ]);
     ui.c.glyph(ui.t.tx(0xc4ccd0), &g);
     let out = Rect::new(r.x + 26.0, b - 28.0, 189.0, 24.0);
     let hov = ui.hit(out, Action::Mix(MHit::Output), "Audio output target");

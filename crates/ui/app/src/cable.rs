@@ -46,7 +46,15 @@ pub struct Param {
     pub hint: &'static str,
 }
 
-const fn p(name: &'static str, default: f32, min: f32, max: f32, decimals: usize, unit: &'static str, hint: &'static str) -> Param {
+const fn p(
+    name: &'static str,
+    default: f32,
+    min: f32,
+    max: f32,
+    decimals: usize,
+    unit: &'static str,
+    hint: &'static str,
+) -> Param {
     Param { name, default, min, max, decimals, unit, hint }
 }
 
@@ -76,7 +84,15 @@ pub const PARAMS: [Param; 11] = [
     p("Iterations", 16.0, 1.0, 60.0, 0, "", "Constraint passes per substep (more = less stretchy)"),
     p("Point spacing", 3.0, 3.0, 30.0, 0, "px", "Length between a cable's points (smaller = smoother, more work)"),
     p("Max speed", 878.0, 100.0, 10000.0, 0, "px/s", "Fastest a point may move"),
-    p("Switch tug", 4.0, 0.0, 600.0, 0, "px", "On a track change or a jump, how much of the move the cable feels as a yank (the rest moves it along)"),
+    p(
+        "Switch tug",
+        4.0,
+        0.0,
+        600.0,
+        0,
+        "px",
+        "On a track change or a jump, how much of the move the cable feels as a yank (the rest moves it along)",
+    ),
     p("Switch kick", 0.0, 0.0, 3000.0, 0, "px/s", "On a track change, a sideways shove against the move"),
     p("Switch lift", 43.0, 0.0, 3000.0, 0, "px/s", "On a track change, an upward pop"),
 ];
@@ -440,7 +456,8 @@ fn settled(tu: &Tuning, d: Pt) -> Vec<Pt> {
     let len = arc_len(&rest);
     let n = ((len / tu.v[k::SPACING]).round() as usize + 1).clamp(MIN_POINTS, MAX_POINTS);
     let p = resample(&rest, n);
-    let mut r = Rope { key: 0, master: false, color: Color::rgb(0), seg: len / (n - 1) as f32, q: p.clone(), p, seen: true };
+    let mut r =
+        Rope { key: 0, master: false, color: Color::rgb(0), seg: len / (n - 1) as f32, q: p.clone(), p, seen: true };
     let mut still = 0;
     for _ in 0..SETTLE_MAX {
         still = if substep(&mut r, tu) < REST { still + 1 } else { 0 };
@@ -591,7 +608,6 @@ mod tests {
         assert!(settle(&mut c) < 15.0);
     }
 
-
     fn crossings(pts: &[Pt]) -> usize {
         let cross = |a: Pt, b: Pt, c: Pt, d: Pt| {
             let o = |p: Pt, q: Pt, r: Pt| (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0);
@@ -610,7 +626,12 @@ mod tests {
             for f in 0..90 {
                 c.advance(1.0 / 60.0);
                 for r in &c.ropes {
-                    assert_eq!(crossings(&r.p), 0, "cable {} crosses itself {f} frames after the switch to {cur}", r.key);
+                    assert_eq!(
+                        crossings(&r.p),
+                        0,
+                        "cable {} crosses itself {f} frames after the switch to {cur}",
+                        r.key
+                    );
                 }
             }
         }

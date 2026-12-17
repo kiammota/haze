@@ -184,18 +184,30 @@ pub fn advanced(s: &crate::session::Session) -> bool {
 pub fn unit_steps(s: &crate::session::Session, notes: &[Note], ch: u16, unit: Option<LoopUnit>) -> Option<u32> {
     let ps = per_step(s);
     let u = unit?.steps(s).max(1);
-    let used = notes.iter().filter(|n| n.channel == ch && !n.muted()).map(|n| (n.position + n.length.max(ps) - 1) / ps + 1).max()?;
+    let used = notes
+        .iter()
+        .filter(|n| n.channel == ch && !n.muted())
+        .map(|n| (n.position + n.length.max(ps) - 1) / ps + 1)
+        .max()?;
     Some(used.div_ceil(u) * u)
 }
 
 /// The rows that loop: those with a loop point under Advanced looping, else those with a loop length.
 pub fn loop_rows(s: &crate::session::Session) -> Vec<usize> {
-    if advanced(s) { loop_units(s).into_keys().chain(loop_lens(s).into_keys()).collect::<BTreeSet<usize>>().into_iter().collect() } else { loop_lens(s).into_keys().collect() }
+    if advanced(s) {
+        loop_units(s).into_keys().chain(loop_lens(s).into_keys()).collect::<BTreeSet<usize>>().into_iter().collect()
+    } else {
+        loop_lens(s).into_keys().collect()
+    }
 }
 
 /// What row `r`'s loop box shows: the loop length, or under Advanced looping its loop point ("···" for none).
 pub fn loop_box_text(s: &crate::session::Session, r: usize) -> String {
-    if advanced(s) { loop_unit_of(s, r).map_or("···", |u| u.name()).to_string() } else { loop_box_len(s, r).to_string() }
+    if advanced(s) {
+        loop_unit_of(s, r).map_or("···", |u| u.name()).to_string()
+    } else {
+        loop_box_len(s, r).to_string()
+    }
 }
 
 /// The value a loop box's wheel and drag start from: the loop length, or under Advanced looping the loop point's place
@@ -245,7 +257,10 @@ pub fn ch_index(s: &crate::session::Session, r: usize) -> Option<u16> {
 /// The current pattern's notes of row `r`.
 pub fn row_notes(s: &crate::session::Session, r: usize) -> Vec<Note> {
     let Some(ch) = ch_index(s, r) else { return Vec::new() };
-    s.project.pattern(s.pattern()).map(|p| p.notes.iter().filter(|n| n.channel == ch).copied().collect()).unwrap_or_default()
+    s.project
+        .pattern(s.pattern())
+        .map(|p| p.notes.iter().filter(|n| n.channel == ch).copied().collect())
+        .unwrap_or_default()
 }
 
 /// Replace row `r`'s notes in the current pattern.
@@ -331,7 +346,11 @@ pub fn row_steps(s: &crate::session::Session, r: usize, len: u32) -> Vec<bool> {
 }
 
 pub fn channel_name(s: &crate::session::Session, r: usize) -> String {
-    s.project.channels.get(r).map(|c| c.name.clone().unwrap_or_else(|| format!("Channel {}", c.index + 1))).unwrap_or_default()
+    s.project
+        .channels
+        .get(r)
+        .map(|c| c.name.clone().unwrap_or_else(|| format!("Channel {}", c.index + 1)))
+        .unwrap_or_default()
 }
 
 /// "<name> #k" with the lowest free k >= 2 (§18 Clone).
@@ -399,7 +418,9 @@ pub const SAMPLER_DECLICK: &str = "Click removal";
 /// Row `row`'s Lemon Sampler takes the channel's declick mode, which it plays in the engine's place (spec:
 /// plugins/lemon-sampler.md §7).
 pub fn sync_declick(s: &mut crate::session::Session, row: usize) {
-    let Some(mode) = s.project.channels.get(row).filter(|c| c.kind.is_sampler()).map(|c| c.sound.declick) else { return };
+    let Some(mode) = s.project.channels.get(row).filter(|c| c.kind.is_sampler()).map(|c| c.sound.declick) else {
+        return;
+    };
     s.plugins.set_param_named(row, SAMPLER_DECLICK, f64::from(mode));
     s.params.reread(row);
 }
@@ -417,7 +438,8 @@ pub fn random_color_of(salt: u64) -> model::Rgb {
 
 /// Channel `r` is the only unlocked channel on.
 pub fn solo_of(s: &crate::session::Session, r: usize) -> bool {
-    s.project.channels.get(r).is_some_and(|c| c.enabled) && s.project.channels.iter().enumerate().all(|(i, c)| i == r || c.rack.locked || !c.enabled)
+    s.project.channels.get(r).is_some_and(|c| c.enabled)
+        && s.project.channels.iter().enumerate().all(|(i, c)| i == r || c.rack.locked || !c.enabled)
 }
 
 /// Zips `rows` and unzips the others; the project is written only when that changes something.
@@ -448,12 +470,15 @@ pub fn toggle_lock(s: &mut crate::session::Session, r: usize) {
 /// Channels with no notes in any pattern that no playlist clip uses (Select unused channels,
 /// spec: ui/unused-channels.md §1).
 pub fn unused(s: &crate::session::Session) -> BTreeSet<usize> {
-    let used_clip = |i: u16| s.project.arrangements.iter().any(|a| a.clips.iter().any(|c| c.source == ClipSource::Channel(i)));
+    let used_clip =
+        |i: u16| s.project.arrangements.iter().any(|a| a.clips.iter().any(|c| c.source == ClipSource::Channel(i)));
     s.project
         .channels
         .iter()
         .enumerate()
-        .filter(|(_, c)| !s.project.patterns.iter().any(|p| p.notes.iter().any(|n| n.channel == c.index)) && !used_clip(c.index))
+        .filter(|(_, c)| {
+            !s.project.patterns.iter().any(|p| p.notes.iter().any(|n| n.channel == c.index)) && !used_clip(c.index)
+        })
         .map(|(r, _)| r)
         .collect()
 }
@@ -505,7 +530,8 @@ pub fn remap_in(s: &mut crate::session::Session, map: &[Option<usize>]) {
 /// `remap_ui`'s part in the session: the samples queued for loading and the plugin host's requests follow their rows.
 pub fn remap_session(s: &mut crate::session::Session, map: &[Option<usize>]) {
     let m = |r: usize| map.get(r).copied().flatten();
-    s.sample_loads = std::mem::take(&mut s.sample_loads).into_iter().filter_map(|(r, p)| m(r).map(|r| (r, p))).collect();
+    s.sample_loads =
+        std::mem::take(&mut s.sample_loads).into_iter().filter_map(|(r, p)| m(r).map(|r| (r, p))).collect();
     s.hosted_rows = s.hosted_rows.iter().filter_map(|&r| m(r)).collect();
     s.pending_open = s.pending_open.and_then(m);
     s.pending_plugin = s.pending_plugin.and_then(|(r, i)| m(r).map(|r| (r, i)));
@@ -645,7 +671,10 @@ pub fn loop_type_change(s: &mut crate::session::Session, t: u8) -> LoopChange {
 
 /// Bar for every row without a value (Loop all channels: FL writes one for each channel).
 fn bar_for_all(s: &crate::session::Session) -> Vec<(u16, Option<u32>)> {
-    (0..s.project.channels.len()).filter(|&r| loop_value(s, r).is_none()).filter_map(|r| Some((ch_index(s, r)?, Some(model::Pattern::LOOP_BAR)))).collect()
+    (0..s.project.channels.len())
+        .filter(|&r| loop_value(s, r).is_none())
+        .filter_map(|r| Some((ch_index(s, r)?, Some(model::Pattern::LOOP_BAR))))
+        .collect()
 }
 
 /// The loop icon (§15): loop mode on or off in the shown pattern, its type written while it is on.
@@ -696,7 +725,13 @@ pub fn play_project_in(s: &crate::session::Session) -> Project {
 pub fn expand_loops(p: &mut Project, s: &crate::session::Session, rows: Option<&[usize]>) {
     let ps = per_step(s);
     let ends: Vec<u32> = p.patterns.iter().map(|pat| p.pattern_length(pat.number)).collect();
-    let chans: Vec<u16> = p.channels.iter().enumerate().filter(|(r, _)| rows.is_none_or(|rs| rs.contains(r))).map(|(_, c)| c.index).collect();
+    let chans: Vec<u16> = p
+        .channels
+        .iter()
+        .enumerate()
+        .filter(|(r, _)| rows.is_none_or(|rs| rs.contains(r)))
+        .map(|(_, c)| c.index)
+        .collect();
     for (pat, &end) in p.patterns.iter_mut().zip(&ends) {
         let Some(code) = pat.loop_mode else { continue };
         let advanced = loop_type_of(code) == 2;
@@ -712,7 +747,9 @@ pub fn expand_loops(p: &mut Project, s: &crate::session::Session, rows: Option<&
             pat.notes.retain(|n| n.channel != ch);
             let mut off = 0;
             while off < end {
-                pat.notes.extend(src.iter().filter(|n| n.position + off < end).map(|n| Note { position: n.position + off, ..*n }));
+                pat.notes.extend(
+                    src.iter().filter(|n| n.position + off < end).map(|n| Note { position: n.position + off, ..*n }),
+                );
                 off += span;
             }
             pat.notes.sort_by_key(|n| (n.position, n.channel));
@@ -829,10 +866,17 @@ pub fn cuts_itself(m: &model::ChannelMisc) -> bool {
 /// Reorder / remove channels in the project: `map[old row] = new row`. Every reference follows (notes, control
 /// points, automation clips and their targets, playlist clips, layer children); indices become positions.
 pub fn remap_project(p: &mut Project, map: &[Option<usize>]) {
-    let idx: BTreeMap<u16, u16> =
-        p.channels.iter().enumerate().filter_map(|(pos, c)| map.get(pos).copied().flatten().map(|n| (c.index, n as u16))).collect();
-    let mut chans: Vec<(usize, model::Channel)> =
-        std::mem::take(&mut p.channels).into_iter().enumerate().filter_map(|(pos, c)| map.get(pos).copied().flatten().map(|n| (n, c))).collect();
+    let idx: BTreeMap<u16, u16> = p
+        .channels
+        .iter()
+        .enumerate()
+        .filter_map(|(pos, c)| map.get(pos).copied().flatten().map(|n| (c.index, n as u16)))
+        .collect();
+    let mut chans: Vec<(usize, model::Channel)> = std::mem::take(&mut p.channels)
+        .into_iter()
+        .enumerate()
+        .filter_map(|(pos, c)| map.get(pos).copied().flatten().map(|n| (n, c)))
+        .collect();
     chans.sort_by_key(|(n, _)| *n);
     p.channels = chans
         .into_iter()
@@ -846,7 +890,11 @@ pub fn remap_project(p: &mut Project, map: &[Option<usize>]) {
         pat.notes.retain_mut(|n| idx.get(&n.channel).map(|&m| n.channel = m).is_some());
         // Points of no channel (the tempo's, channel 0x4000) stay as they are.
         pat.controls.retain_mut(|c| {
-            c.channel() >= 0x4000 || idx.get(&c.channel()).map(|&m| *c = model::ControlPoint::new(c.position, m, c.param(), c.value)).is_some()
+            c.channel() >= 0x4000
+                || idx
+                    .get(&c.channel())
+                    .map(|&m| *c = model::ControlPoint::new(c.position, m, c.param(), c.value))
+                    .is_some()
         });
     }
     p.automations.retain_mut(|a| {
@@ -945,7 +993,13 @@ pub fn groups(p: &model::Project) -> Vec<Group> {
         .filter(|&(i, _)| i != u)
         .map(|(i, name)| Group {
             name: name.clone(),
-            members: p.channels.iter().enumerate().filter(|(_, c)| c.rack.group == Some(i as u32)).map(|(r, _)| r).collect(),
+            members: p
+                .channels
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| c.rack.group == Some(i as u32))
+                .map(|(r, _)| r)
+                .collect(),
         })
         .collect()
 }
@@ -1027,9 +1081,3 @@ fn sync_project(ses: &mut crate::session::Session) -> bool {
     }
     false
 }
-
-
-
-
-
-

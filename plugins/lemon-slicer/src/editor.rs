@@ -67,7 +67,9 @@ impl Editor for SlicerEditor {
                 Box::new(win32::open(hwnd, scale, self.params.clone(), self.shared.clone(), context, self.hwnd.clone()))
             }
             #[cfg(target_os = "linux")]
-            ParentWindowHandle::X11Window(window) => Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), context, &self.slot)),
+            ParentWindowHandle::X11Window(window) => {
+                Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), context, &self.slot))
+            }
             // macOS hosts set no scale (sizes are points): the editor paints at its window's backing scale.
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
@@ -230,7 +232,21 @@ impl Logic {
 
     pub fn new(params: Arc<SlicerParams>, shared: Arc<Shared>, ctx: Option<Arc<dyn GuiContext>>) -> Self {
         let vals = Vals::new(&*params, params.live.clone(), ctx);
-        Logic { vals, params, shared, view: ViewState::default(), hits: Vec::new(), drag: None, hint: String::new(), copied: None, hosted: false, made: std::cell::Cell::new(0), told: 0, playing: None, peaks: (u64::MAX, Vec::new()) }
+        Logic {
+            vals,
+            params,
+            shared,
+            view: ViewState::default(),
+            hits: Vec::new(),
+            drag: None,
+            hint: String::new(),
+            copied: None,
+            hosted: false,
+            made: std::cell::Cell::new(0),
+            told: 0,
+            playing: None,
+            peaks: (u64::MAX, Vec::new()),
+        }
     }
 
     pub fn dragging(&self) -> bool {
@@ -266,25 +282,40 @@ impl Logic {
         let st = self.state();
         match t {
             Some(Target::Knob(id)) => format!("{}: {}", Self::name(id), self.vals.text(id)),
-            Some(Target::Switch(id)) => format!("{}\t{}", Self::name(id), if self.vals.norm(id) > 0.5 { "on" } else { "off" }),
+            Some(Target::Switch(id)) => {
+                format!("{}\t{}", Self::name(id), if self.vals.norm(id) > 0.5 { "on" } else { "off" })
+            }
             Some(Target::Bpm) => format!("Loop tempo: {:.3} BPM", st.bpm()),
             Some(Target::Beats) => format!("Loop length: {:.2} beats", st.beats()),
             Some(Target::Load) => "Load a loop".into(),
             Some(Target::Slicing) => format!("Slicing\t{} slices", st.slices.len()),
             Some(Target::Dump) => {
-                if self.hosted { "Dump to piano roll".into() } else { "Dump to piano roll\tin Haze".into() }
+                if self.hosted {
+                    "Dump to piano roll".into()
+                } else {
+                    "Dump to piano roll\tin Haze".into()
+                }
             }
             Some(Target::Well) => {
                 let i = self.view.mouse.map_or(0, |(x, _)| slice_at(&st, view::frame_at(x, self.frames())));
                 match st.slices.get(i) {
-                    Some(s) => format!("Slice {}{}\t{}", i + 1, if s.name.is_empty() { String::new() } else { format!(": {}", s.name()) }, view::key_name(st.key_of(i))),
+                    Some(s) => format!(
+                        "Slice {}{}\t{}",
+                        i + 1,
+                        if s.name.is_empty() { String::new() } else { format!(": {}", s.name()) },
+                        view::key_name(st.key_of(i))
+                    ),
                     None => "No slices".into(),
                 }
             }
             Some(Target::Key) => {
                 let i = self.chosen(&st);
                 match st.slices.get(i) {
-                    Some(s) => format!("Slice key: {}{}", view::key_name(st.key_of(i)), if s.root < 0 { " (default)" } else { "" }),
+                    Some(s) => format!(
+                        "Slice key: {}{}",
+                        view::key_name(st.key_of(i)),
+                        if s.root < 0 { " (default)" } else { "" }
+                    ),
                     None => String::new(),
                 }
             }
@@ -332,12 +363,18 @@ impl Logic {
                 let on = self.vals.norm(id) > 0.5;
                 self.vals.edit(id, if on { 0.0 } else { 1.0 });
             }
-            (Target::Knob(id) | Target::Switch(id), Btn::Right) => acts.push(Act::Menu(MenuReq::Param(id.clone()), x, y)),
+            (Target::Knob(id) | Target::Switch(id), Btn::Right) => {
+                acts.push(Act::Menu(MenuReq::Param(id.clone()), x, y))
+            }
             (Target::Bpm, Btn::Left | Btn::Right) if has => acts.push(Act::TypeIn(BPM_ID.into(), x, y)),
             (Target::Beats, Btn::Left | Btn::Right) if has => acts.push(Act::TypeIn(BEATS_ID.into(), x, y)),
             (Target::Load, Btn::Left) => acts.push(Act::OpenDialog),
-            (Target::Slicing, Btn::Left | Btn::Right) if has => acts.push(Act::Menu(MenuReq::Slicing, view::SLICE.x, view::SLICE.bottom())),
-            (Target::Dump, Btn::Left | Btn::Right) => acts.push(Act::Menu(MenuReq::Dump, view::DUMP.x, view::DUMP.bottom())),
+            (Target::Slicing, Btn::Left | Btn::Right) if has => {
+                acts.push(Act::Menu(MenuReq::Slicing, view::SLICE.x, view::SLICE.bottom()))
+            }
+            (Target::Dump, Btn::Left | Btn::Right) => {
+                acts.push(Act::Menu(MenuReq::Dump, view::DUMP.x, view::DUMP.bottom()))
+            }
             (Target::Well, Btn::Left) if has => {
                 let st = self.state();
                 let i = slice_at(&st, view::frame_at(x, self.frames()));
@@ -348,7 +385,9 @@ impl Logic {
                     self.play(key);
                 }
             }
-            (Target::Key, Btn::Left | Btn::Right) if !self.state().slices.is_empty() => acts.push(Act::Menu(MenuReq::Key, view::KEY_BOX.x, view::KEY_BOX.bottom())),
+            (Target::Key, Btn::Left | Btn::Right) if !self.state().slices.is_empty() => {
+                acts.push(Act::Menu(MenuReq::Key, view::KEY_BOX.x, view::KEY_BOX.bottom()))
+            }
             (Target::Rev, Btn::Left) => {
                 let mut st = self.state();
                 let i = self.chosen(&st);
@@ -468,7 +507,9 @@ impl Logic {
                 m.head("Slicing", Cmd::None);
                 m.add(MenuItem::item("Use sample built-in slicing").enabled(has_cues), Cmd::Slice(Slicing::BuiltIn));
                 m.sep(Cmd::None);
-                for (i, name) in ["Dull auto-slicing", "Medium auto-slicing", "Sharp auto-slicing"].into_iter().enumerate() {
+                for (i, name) in
+                    ["Dull auto-slicing", "Medium auto-slicing", "Sharp auto-slicing"].into_iter().enumerate()
+                {
                     m.add(MenuItem::item(name), Cmd::Slice(Slicing::Auto(i)));
                 }
                 m.sep(Cmd::None);
@@ -491,7 +532,10 @@ impl Logic {
                 let i = self.chosen(&st);
                 let root = st.slices.get(i).map_or(-1, |s| s.root);
                 m.head("Slice key", Cmd::None);
-                m.add(MenuItem::item(&format!("Default ({})", view::key_name(60 + i as i32))).mark(Mark::Radio(root < 0)), Cmd::Root(-1));
+                m.add(
+                    MenuItem::item(&format!("Default ({})", view::key_name(60 + i as i32))).mark(Mark::Radio(root < 0)),
+                    Cmd::Root(-1),
+                );
                 m.sep(Cmd::None);
                 for oct in 0..=10 {
                     let mut sub = MenuDef::new(MenuStyle::Context);
@@ -521,7 +565,9 @@ impl Logic {
                 }
             }
             Cmd::TypeIn(id) => return vec![Act::TypeIn(id, x, y)],
-            Cmd::Automate(id) => return NAMES.iter().position(|(i, _)| *i == id).map(Act::Automate).into_iter().collect(),
+            Cmd::Automate(id) => {
+                return NAMES.iter().position(|(i, _)| *i == id).map(Act::Automate).into_iter().collect();
+            }
             Cmd::Slice(s) => self.slice(s),
             Cmd::Dump(original) => return self.dump(original).map(Act::Notes).into_iter().collect(),
             Cmd::Root(k) => {
@@ -543,7 +589,8 @@ impl Logic {
         let frames = s.frames();
         st.slices = match how {
             Slicing::BuiltIn => {
-                let info = std::fs::read(crate::sample_file(&self.params)).map(|b| slicing::wav_info(&b)).unwrap_or_default();
+                let info =
+                    std::fs::read(crate::sample_file(&self.params)).map(|b| slicing::wav_info(&b)).unwrap_or_default();
                 let b = slicing::builtin(&info, frames);
                 if b.is_empty() {
                     return;
@@ -552,7 +599,8 @@ impl Logic {
             }
             Slicing::Auto(i) => slicing::auto(&s.left, &s.right, s.rate, slicing::AUTO_DB[i.min(2)]),
             Slicing::Beats(n) => {
-                let beats = if st.beats() > 0.0 { st.beats() } else { f64::from(slicing::guess_tempo(frames, s.rate).0) };
+                let beats =
+                    if st.beats() > 0.0 { st.beats() } else { f64::from(slicing::guess_tempo(frames, s.rate).0) };
                 slicing::by_beats(frames, beats, n)
             }
             Slicing::None => {
@@ -679,7 +727,9 @@ mod win32 {
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OPENFILENAMEW};
     use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
     use super::{Act, Btn, Logic, Mods};
@@ -732,7 +782,14 @@ mod win32 {
         Mods { ctrl, shift, alt }
     }
 
-    pub fn open(parent: *mut c_void, scale: f32, params: Arc<SlicerParams>, shared: Arc<Shared>, ctx: Arc<dyn GuiContext>, slot: Arc<AtomicIsize>) -> Handle {
+    pub fn open(
+        parent: *mut c_void,
+        scale: f32,
+        params: Arc<SlicerParams>,
+        shared: Arc<Shared>,
+        ctx: Arc<dyn GuiContext>,
+        slot: Arc<AtomicIsize>,
+    ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let px = |v: u32| (v as f32 * scale).round() as u32;
         let size = (px(view::W), px(view::H));
@@ -829,7 +886,12 @@ mod win32 {
                 }
                 WM_MOUSEMOVE => {
                     if !w.tracking {
-                        let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
+                        let mut tme = TRACKMOUSEEVENT {
+                            cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                            dwFlags: TME_LEAVE,
+                            hwndTrack: hwnd,
+                            dwHoverTime: 0,
+                        };
                         TrackMouseEvent(&mut tme);
                         w.tracking = true;
                     }
@@ -987,7 +1049,14 @@ mod win32 {
                     }
                     1
                 }
-                Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes | Cmd::Edited => 0,
+                Cmd::Changed
+                | Cmd::Note
+                | Cmd::Automate
+                | Cmd::Audio
+                | Cmd::Resizable
+                | Cmd::SetSize
+                | Cmd::Notes
+                | Cmd::Edited => 0,
             }
         }
 
@@ -1009,7 +1078,9 @@ mod win32 {
             return None;
         }
         let mut file = vec![0u16; 1024];
-        let filter: Vec<u16> = "Audio files\0*.wav;*.flac;*.ogg;*.wv;*.aif;*.aiff;*.mp3;*.m4a\0All files\0*.*\0\0".encode_utf16().collect();
+        let filter: Vec<u16> = "Audio files\0*.wav;*.flac;*.ogg;*.wv;*.aif;*.aiff;*.mp3;*.m4a\0All files\0*.*\0\0"
+            .encode_utf16()
+            .collect();
         let title = pw::wide("Loop to slice");
         unsafe {
             let mut ofn: OPENFILENAMEW = std::mem::zeroed();
@@ -1074,7 +1145,14 @@ mod gui {
         }
     }
 
-    pub fn open(parent: px::Parent, scale: f32, params: Arc<SlicerParams>, shared: Arc<Shared>, ctx: Arc<dyn GuiContext>, slot: &px::Slot) -> Handle {
+    pub fn open(
+        parent: px::Parent,
+        scale: f32,
+        params: Arc<SlicerParams>,
+        shared: Arc<Shared>,
+        ctx: Arc<dyn GuiContext>,
+        slot: &px::Slot,
+    ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let size = ((view::W as f32 * scale).round() as u32, (view::H as f32 * scale).round() as u32);
         let sh = shared.clone();
@@ -1084,7 +1162,18 @@ mod gui {
         let thread = px::spawn(parent, size, slot, move |win| {
             let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
             let logic = Logic::new(params, shared, Some(ctx));
-            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
+            let ed = Ed {
+                win,
+                canvas,
+                buf: Vec::new(),
+                scale,
+                size,
+                logic,
+                palette: plugkit::palette(),
+                last_hint: String::new(),
+                dirty: true,
+                link: peer,
+            };
             ed.run();
         });
         if thread.is_none() {
@@ -1268,7 +1357,17 @@ mod tests {
         for (id, _) in NAMES {
             assert!(l.hits.iter().any(|h| matches!(&h.t, Target::Knob(i) | Target::Switch(i) if i == id)), "{id}");
         }
-        for t in [Target::Load, Target::Slicing, Target::Dump, Target::Well, Target::Key, Target::Rev, Target::Bpm, Target::Beats, Target::Logo] {
+        for t in [
+            Target::Load,
+            Target::Slicing,
+            Target::Dump,
+            Target::Well,
+            Target::Key,
+            Target::Rev,
+            Target::Bpm,
+            Target::Beats,
+            Target::Logo,
+        ] {
             centre(&l, &t);
         }
     }
@@ -1295,7 +1394,10 @@ mod tests {
         l.down(x, y, Btn::Left, Mods::default(), false);
         assert!(l.params.values().to_end);
         assert_eq!(l.hint, "Play to end\ton");
-        assert_eq!(l.pick(&MenuReq::Param("toend".into()), Cmd::Automate("toend".into()), 0.0, 0.0), vec![Act::Automate(4)]);
+        assert_eq!(
+            l.pick(&MenuReq::Param("toend".into()), Cmd::Automate("toend".into()), 0.0, 0.0),
+            vec![Act::Automate(4)]
+        );
     }
 
     #[test]

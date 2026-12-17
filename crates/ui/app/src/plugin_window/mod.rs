@@ -77,7 +77,15 @@ pub type Unpinned = Box<dyn std::any::Any>;
 /// user did in them. The interface keeps it in `EditorHost::frames`. Each platform supplies what it has; the rest
 /// answers as if nothing happened.
 pub trait Frames {
-    fn open(&self, owner: isize, info: ChannelInfo, editor: (f32, f32), scale: f32, pos: (i32, i32), detached: bool) -> Result<FrameWindow, String>;
+    fn open(
+        &self,
+        owner: isize,
+        info: ChannelInfo,
+        editor: (f32, f32),
+        scale: f32,
+        pos: (i32, i32),
+        detached: bool,
+    ) -> Result<FrameWindow, String>;
     /// Where a new frame goes, and a detached one opening for the first time.
     fn default_position(&self, owner: isize, scale: f32) -> (i32, i32);
     fn first_position(&self, owner: isize, scale: f32, _with_main: bool) -> (i32, i32) {
@@ -142,7 +150,15 @@ pub trait Frames {
 pub struct NoFrames;
 
 impl Frames for NoFrames {
-    fn open(&self, _owner: isize, _info: ChannelInfo, _editor: (f32, f32), _scale: f32, _pos: (i32, i32), _detached: bool) -> Result<FrameWindow, String> {
+    fn open(
+        &self,
+        _owner: isize,
+        _info: ChannelInfo,
+        _editor: (f32, f32),
+        _scale: f32,
+        _pos: (i32, i32),
+        _detached: bool,
+    ) -> Result<FrameWindow, String> {
         Err("no window system for plugin windows".into())
     }
     fn default_position(&self, _owner: isize, _scale: f32) -> (i32, i32) {
@@ -472,7 +488,6 @@ impl State {
         }
     }
 
-
     pub fn knob_value(&self, k: Knob) -> f32 {
         let i = &self.info;
         match k {
@@ -488,7 +503,9 @@ impl State {
         let e = match k {
             Knob::Pan => FrameEvent::Pan(f64::from(v.clamp(0.0, 1.0)) * 2.0 - 1.0),
             Knob::Vol => FrameEvent::Volume(f64::from(v.clamp(0.0, 1.0))),
-            Knob::Pitch => FrameEvent::PitchCents(((v.clamp(0.0, 1.0) - 0.5) * 2.0 * self.info.range.max(1) as f32 * 100.0).round() as i32),
+            Knob::Pitch => FrameEvent::PitchCents(
+                ((v.clamp(0.0, 1.0) - 0.5) * 2.0 * self.info.range.max(1) as f32 * 100.0).round() as i32,
+            ),
             Knob::Range => FrameEvent::PitchRange((v.round() as i32).clamp(1, RANGE_MAX)),
             Knob::Track => FrameEvent::Track((v.round() as i32).clamp(0, i32::from(self.info.max_track)) as u16),
         };
@@ -526,7 +543,11 @@ impl State {
     /// The size of what the editor area shows: the Misc page's own while that tab is open (the frame fits it, as a
     /// tab change in FL does), the plugin's editor otherwise.
     pub fn shown(&self) -> (f32, f32) {
-        if self.misc && self.info.misc.is_some() { (crate::misc_page::PAGE_W, crate::misc_page::PAGE_H) } else { self.editor }
+        if self.misc && self.info.misc.is_some() {
+            (crate::misc_page::PAGE_W, crate::misc_page::PAGE_H)
+        } else {
+            self.editor
+        }
     }
     /// The frame's edges and its maximize button resize the editor: a resizable plugin, its editor showing.
     pub fn resizable(&self) -> bool {
@@ -563,7 +584,10 @@ pub enum Part {
     Off(&'static str),
     Caption,
     /// A resizable editor's frame edge: the right one, the bottom one, or the corner where they meet.
-    Edge { right: bool, bottom: bool },
+    Edge {
+        right: bool,
+        bottom: bool,
+    },
 }
 
 impl State {
@@ -717,7 +741,12 @@ pub fn paint(c: &mut Canvas, st: &State) {
     c.begin_frame(None);
     c.clear(c_frame());
     // 1 px outline around the window, a lighter line under its top edge.
-    for r in [Rect::new(0.0, 0.0, w, 1.0), Rect::new(0.0, h - 1.0, w, 1.0), Rect::new(0.0, 0.0, 1.0, h), Rect::new(w - 1.0, 0.0, 1.0, h)] {
+    for r in [
+        Rect::new(0.0, 0.0, w, 1.0),
+        Rect::new(0.0, h - 1.0, w, 1.0),
+        Rect::new(0.0, 0.0, 1.0, h),
+        Rect::new(w - 1.0, 0.0, 1.0, h),
+    ] {
         c.fill_rect(r, c_outline());
     }
     c.fill_rect(Rect::new(1.0, 1.0, w - 2.0, 1.0), c_top_light());
@@ -750,7 +779,13 @@ pub fn title_bar(c: &mut Canvas, st: &State, w: f32) {
     } else if st.strip {
         c.stroke_rrect(Rect::new(g.x + 1.0, g.y + 1.0, g.w - 2.0, g.h - 2.0), 3.5, 2.0, c_gear_on());
     }
-    let gear = if st.strip && lemon { ui::kit::lemon::ink_on_lemon() } else if st.strip { c_gear_on() } else { c_icon() };
+    let gear = if st.strip && lemon {
+        ui::kit::lemon::ink_on_lemon()
+    } else if st.strip {
+        c_gear_on()
+    } else {
+        c_icon()
+    };
     icon_at(c, &tb::SETTINGS_FILLED, g.cx(), g.cy(), 18.4, gear);
     let p = presets_rect(st);
     let f = title_font();
@@ -770,7 +805,13 @@ pub fn title_bar(c: &mut Canvas, st: &State, w: f32) {
     c.text_clip(f, tx, ty, troom, c_grey(), &target);
     let tw = c.text_width(f, &target).min(troom);
     let off = st.off_hint.map(crate::app::off_text).or_else(|| st.box_hint.map(|k| st.box_text(k)));
-    let hint = if let Some(o) = &off { o } else if st.misc { &st.misc_ui.hint } else { &st.hint };
+    let hint = if let Some(o) = &off {
+        o
+    } else if st.misc {
+        &st.misc_ui.hint
+    } else {
+        &st.hint
+    };
     if !hint.is_empty() {
         let hx = tx + tw + 14.0;
         let hf = Font::new(12);
@@ -824,7 +865,11 @@ pub fn strip(c: &mut Canvas, st: &State, w: f32) {
     value_box(c, at(range_box(dx)), &st.info.range.to_string());
     for (k, x, cap) in [(Knob::Pan, 383.0, "PAN"), (Knob::Vol, 417.0, "VOL"), (Knob::Pitch, 455.0, "PITCH")] {
         // Indicator dots: pan teal, volume green, pitch red.
-        let dot = theme::current().a(match k { Knob::Pan => 0x43aebd, Knob::Vol => 0x47f49a, _ => 0xbb465f });
+        let dot = theme::current().a(match k {
+            Knob::Pan => 0x43aebd,
+            Knob::Vol => 0x47f49a,
+            _ => 0xbb465f,
+        });
         knob(c, x + dx, 43.0 + dy, st.knob_value(k), k != Knob::Vol, dot);
         caption(c, if k == Knob::Pitch { x + dx - 3.0 } else { x + dx }, cap);
     }
@@ -835,7 +880,10 @@ pub fn strip(c: &mut Canvas, st: &State, w: f32) {
     caption(c, if lemon { track_rect(dx).cx() } else { 537.0 + dx }, "TRACK");
     // Greyed out (`strip_off`): from ON on in an effect's window.
     if !st.channel() {
-        c.fill_rect(Rect::span(334.0 + dx, 561.0 + dx, TITLE_H + 2.0, TITLE_H + STRIP_H - 1.0), c_strip().with_alpha(crate::app::OFF_VEIL));
+        c.fill_rect(
+            Rect::span(334.0 + dx, 561.0 + dx, TITLE_H + 2.0, TITLE_H + STRIP_H - 1.0),
+            c_strip().with_alpha(crate::app::OFF_VEIL),
+        );
     }
 }
 
@@ -855,8 +903,18 @@ pub fn knob(c: &mut Canvas, cx: f32, cy: f32, v: f32, bipolar: bool, dot: Color)
     c.fill_circle(cx, cy, r + 4.0, theme::current().s(0x191c1f));
     c.fill_circle(cx, cy, r + 3.0, theme::current().s(0x23262a));
     c.fill_circle(cx, cy, r + 1.5, theme::current().s(0x191c1f));
-    c.fill_rect_gradient(Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r), theme::current().s(0x4e5154), theme::current().s(0x14171a), r);
-    c.fill_rect_gradient(Rect::new(cx - r + 1.6, cy - r + 1.2, 2.0 * r - 3.2, 2.0 * r - 3.2), theme::current().s(0x2a2d30), theme::current().s(0x1a1d20), r - 1.6);
+    c.fill_rect_gradient(
+        Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r),
+        theme::current().s(0x4e5154),
+        theme::current().s(0x14171a),
+        r,
+    );
+    c.fill_rect_gradient(
+        Rect::new(cx - r + 1.6, cy - r + 1.2, 2.0 * r - 3.2, 2.0 * r - 3.2),
+        theme::current().s(0x2a2d30),
+        theme::current().s(0x1a1d20),
+        r - 1.6,
+    );
     let half = 175.0 * PI / 180.0;
     let ang = |v: f32| -half + 2.0 * half * v.clamp(0.0, 1.0);
     let (a, from) = (ang(v), if bipolar { 0.0 } else { ang(0.0) });
@@ -895,7 +953,10 @@ pub fn subtract(rect: [i32; 4], cut: [i32; 4]) -> Vec<[i32; 4]> {
     if cl >= cr || ct >= cb {
         return vec![rect];
     }
-    [[l, t, cl, b], [cr, t, r, b], [cl, t, cr, ct], [cl, cb, cr, b]].into_iter().filter(|q| q[0] < q[2] && q[1] < q[3]).collect()
+    [[l, t, cl, b], [cr, t, r, b], [cl, t, cr, ct], [cl, cb, cr, b]]
+        .into_iter()
+        .filter(|q| q[0] < q[2] && q[1] < q[3])
+        .collect()
 }
 
 /// The parts of window rect `me` inside `work` and outside every cover (a docked frame's clip, off Windows).
@@ -1069,7 +1130,14 @@ impl State {
             Some(Part::Edge { right, bottom }) => {
                 self.maxed = None;
                 let editor = self.editor;
-                self.sizing = Some(Sizing { right, bottom, x, y, editor, asked: (editor.0.round() as u32, editor.1.round() as u32) });
+                self.sizing = Some(Sizing {
+                    right,
+                    bottom,
+                    x,
+                    y,
+                    editor,
+                    asked: (editor.0.round() as u32, editor.1.round() as u32),
+                });
                 Reply::Capture
             }
             _ => Reply::Repaint,
@@ -1394,7 +1462,19 @@ mod tests {
     use super::*;
 
     fn state(strip: bool, target: &str) -> State {
-        let info = ChannelInfo { name: "Keys".into(), target: target.into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 0, max_track: 125, misc: Some(Default::default()), icon: None };
+        let info = ChannelInfo {
+            name: "Keys".into(),
+            target: target.into(),
+            enabled: true,
+            volume: 0.78,
+            pan: 0.0,
+            pitch_cents: 0,
+            range: 2,
+            track: 0,
+            max_track: 125,
+            misc: Some(Default::default()),
+            icon: None,
+        };
         State { strip, ..State::new(info, (480.0, 270.0), false) }
     }
 
@@ -1671,7 +1751,11 @@ mod tests {
         let mut st = state(true, "Bus 1");
         let (w, _) = st.size();
         let dx = w - STRIP_RIGHT;
-        for (k, x, reset) in [(Knob::Pan, 383.0, FrameEvent::Pan(0.0)), (Knob::Vol, 417.0, FrameEvent::Volume(0.78125)), (Knob::Pitch, 455.0, FrameEvent::PitchCents(0))] {
+        for (k, x, reset) in [
+            (Knob::Pan, 383.0, FrameEvent::Pan(0.0)),
+            (Knob::Vol, 417.0, FrameEvent::Volume(0.78125)),
+            (Knob::Pitch, 455.0, FrameEvent::PitchCents(0)),
+        ] {
             st.events.clear();
             st.right_down(x + dx, 47.0, &screen);
             assert_eq!(st.events, [FrameEvent::KnobMenu(k, (x + dx) as i32, 47)]);
@@ -1691,7 +1775,8 @@ mod tests {
         let (w, h) = st.size();
         let vals = st.info.misc.unwrap();
         let mut knobs: Vec<(mp::M, f32, f32)> = Vec::new();
-        for (x, y) in (0..w as i32).step_by(2).flat_map(|x| (0..h as i32).step_by(2).map(move |y| (x as f32, y as f32))) {
+        for (x, y) in (0..w as i32).step_by(2).flat_map(|x| (0..h as i32).step_by(2).map(move |y| (x as f32, y as f32)))
+        {
             if let Some(h @ Hit::Value(m)) = misc_hit(&st, x, y)
                 && mp::draggable(m)
                 && !mp::list_on_right(m)
@@ -1721,7 +1806,10 @@ mod tests {
         st.editor = (crate::misc_page::PAGE_W, crate::misc_page::PAGE_H);
         let (w, h) = st.size();
         let find = |st: &State, k: u8| {
-            (0..w as i32).flat_map(|x| (0..h as i32).map(move |y| (x as f32, y as f32))).find(|&(x, y)| misc_hit(st, x, y) == Some(Hit::Key(k))).unwrap()
+            (0..w as i32)
+                .flat_map(|x| (0..h as i32).map(move |y| (x as f32, y as f32)))
+                .find(|&(x, y)| misc_hit(st, x, y) == Some(Hit::Key(k)))
+                .unwrap()
         };
         let (c, cs) = (find(&st, 60), find(&st, 61));
         let screen = |_: f32, _: f32| (0, 0);
@@ -1729,7 +1817,11 @@ mod tests {
         assert_eq!(st.motion(c.0, c.1, false), Reply::None, "the held key keeps sounding");
         assert_eq!(st.motion(cs.0, cs.1, false), Reply::Repaint);
         st.release();
-        let notes: Vec<(u8, bool)> = st.events.iter().filter_map(|e| if let FrameEvent::Note(k, _, on) = e { Some((*k, *on)) } else { None }).collect();
+        let notes: Vec<(u8, bool)> = st
+            .events
+            .iter()
+            .filter_map(|e| if let FrameEvent::Note(k, _, on) = e { Some((*k, *on)) } else { None })
+            .collect();
         assert_eq!(notes, [(60, true), (60, false), (61, true), (61, false)]);
         assert_eq!(st.misc_ui.held, None);
     }

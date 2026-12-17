@@ -76,7 +76,6 @@ pub fn hsl(h: f32, s: f32, l: f32) -> [f32; 3] {
 }
 
 impl ClipColors {
-
     /// The colour for random `seed`.
     pub fn pick(&self, seed: u64) -> Rgb {
         let x = hash(seed);
@@ -137,5 +136,4 @@ mod tests {
         }
         text
     }
-
 }

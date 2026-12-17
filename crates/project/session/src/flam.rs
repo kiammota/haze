@@ -61,7 +61,11 @@ impl Settings {
 
     /// The signed offset in ticks (§2): milliseconds at the project's tempo, or steps.
     pub fn offset(&self, ppq: u32, bpm: f64) -> i64 {
-        let ticks = if self.absolute { self.value() * 100.0 * bpm * f64::from(ppq) / 60000.0 } else { self.value() * f64::from(ppq) / 4.0 };
+        let ticks = if self.absolute {
+            self.value() * 100.0 * bpm * f64::from(ppq) / 60000.0
+        } else {
+            self.value() * f64::from(ppq) / 4.0
+        };
         ticks.round() as i64
     }
 
@@ -137,7 +141,13 @@ mod tests {
 
     /// The FL test project (PPQ 96, 130 BPM), in its list order.
     fn proj() -> Vec<Note> {
-        vec![note(0, 96, 60, 100), note(96, 48, 64, 80), note(192, 96, 67, 110), note(384, 192, 72, 60), note(384, 96, 64, 127)]
+        vec![
+            note(0, 96, 60, 100),
+            note(96, 48, 64, 80),
+            note(192, 96, 67, 110),
+            note(384, 192, 72, 60),
+            note(384, 96, 64, 127),
+        ]
     }
 
     /// start:length:key:velocity:group, sorted as the spec's tables.
@@ -164,20 +174,43 @@ mod tests {
             notches(&mut s, n);
             s.offset(96, 130.0)
         };
-        assert_eq!([d(0, true), d(-4, true), d(-8, true), d(4, true), d(8, true), d(16, true)], [-7, -14, -21, 0, 7, 21]);
+        assert_eq!(
+            [d(0, true), d(-4, true), d(-8, true), d(4, true), d(8, true), d(16, true)],
+            [-7, -14, -21, 0, 7, 21]
+        );
         assert_eq!([d(0, false), d(-8, false), d(8, false), d(6, false), d(16, false)], [-8, -24, 8, 4, 24]);
     }
 
     #[test]
     fn reset_before_and_after_match_fl() {
-        assert_eq!(run(|_| {}), "0:7:60:66:1 7:96:60:100:1 96:7:64:53:2 103:48:64:80:2 192:7:67:73:3 199:96:67:110:3 384:7:64:84:5 384:7:72:39:4 391:96:64:127:5 391:192:72:60:4");
-        assert_eq!(run(|s| s.before = true), "0:96:60:100:1 89:7:64:53:2 96:48:64:80:2 185:7:67:73:3 192:96:67:110:3 377:7:64:84:5 377:7:72:39:4 384:96:64:127:5 384:192:72:60:4");
-        assert_eq!(run(|s| notches(s, 8)), "0:96:60:100:1 7:96:60:66:1 96:48:64:80:2 103:48:64:53:2 192:96:67:110:3 199:96:67:73:3 384:96:64:127:5 384:192:72:60:4 391:96:64:84:5 391:192:72:39:4");
-        assert_eq!(run(|s| (s.before, s.time) = (true, 0.5 + 1.0 / 6.0)), "0:96:60:66:1 0:96:60:100:1 89:48:64:80:2 96:48:64:53:2 185:96:67:110:3 192:96:67:73:3 377:96:64:127:5 377:192:72:60:4 384:96:64:84:5 384:192:72:39:4");
-        assert_eq!(run(|s| notches(s, 4)), "0:96:60:100:1 96:48:64:80:2 192:96:67:110:3 384:96:64:127:5 384:192:72:60:4", "time 0: grouped, no flams");
+        assert_eq!(
+            run(|_| {}),
+            "0:7:60:66:1 7:96:60:100:1 96:7:64:53:2 103:48:64:80:2 192:7:67:73:3 199:96:67:110:3 384:7:64:84:5 384:7:72:39:4 391:96:64:127:5 391:192:72:60:4"
+        );
+        assert_eq!(
+            run(|s| s.before = true),
+            "0:96:60:100:1 89:7:64:53:2 96:48:64:80:2 185:7:67:73:3 192:96:67:110:3 377:7:64:84:5 377:7:72:39:4 384:96:64:127:5 384:192:72:60:4"
+        );
+        assert_eq!(
+            run(|s| notches(s, 8)),
+            "0:96:60:100:1 7:96:60:66:1 96:48:64:80:2 103:48:64:53:2 192:96:67:110:3 199:96:67:73:3 384:96:64:127:5 384:192:72:60:4 391:96:64:84:5 391:192:72:39:4"
+        );
+        assert_eq!(
+            run(|s| (s.before, s.time) = (true, 0.5 + 1.0 / 6.0)),
+            "0:96:60:66:1 0:96:60:100:1 89:48:64:80:2 96:48:64:53:2 185:96:67:110:3 192:96:67:73:3 377:96:64:127:5 377:192:72:60:4 384:96:64:84:5 384:192:72:39:4"
+        );
+        assert_eq!(
+            run(|s| notches(s, 4)),
+            "0:96:60:100:1 96:48:64:80:2 192:96:67:110:3 384:96:64:127:5 384:192:72:60:4",
+            "time 0: grouped, no flams"
+        );
         let plain = flam(proj(), &Settings { group: false, ..Settings::default() }, -7, &[]);
         let grouped = flam(proj(), &Settings::default(), -7, &[]);
-        assert_eq!(plain, grouped.into_iter().map(|n| Note { unk14: 0, ..n }).collect::<Vec<_>>(), "Group notes off: as Reset, every group 0");
+        assert_eq!(
+            plain,
+            grouped.into_iter().map(|n| Note { unk14: 0, ..n }).collect::<Vec<_>>(),
+            "Group notes off: as Reset, every group 0"
+        );
     }
 
     #[test]
@@ -189,7 +222,10 @@ mod tests {
             out.iter().filter(|n| n.length == 7).map(|n| (n.key, n.velocity)).collect::<Vec<_>>()
         };
         assert_eq!(vels(|s| s.vel -= 11.0 * VEL_NOTCH), [(60, 32), (64, 25), (67, 35), (72, 19), (64, 40)]);
-        assert_eq!(vels(|s| s.vel = (s.vel + 11.0 * VEL_NOTCH).min(1.0)), [(60, 100), (64, 80), (67, 110), (72, 60), (64, 127)]);
+        assert_eq!(
+            vels(|s| s.vel = (s.vel + 11.0 * VEL_NOTCH).min(1.0)),
+            [(60, 100), (64, 80), (67, 110), (72, 60), (64, 127)]
+        );
         assert_eq!(vels(|s| s.vel = 0.0).iter().map(|v| v.1).max(), Some(0));
     }
 
@@ -197,8 +233,14 @@ mod tests {
     fn edges_and_presets_match_fl() {
         let edge = vec![note(3, 96, 60, 100), note(96, 48, 64, 80), note(100, 20, 67, 90)];
         let before = Settings { before: true, ..Settings::default() };
-        assert_eq!(show(&flam(edge.clone(), &before, -7, &[])), "0:3:60:66:1 3:96:60:100:1 89:7:64:53:2 93:7:67:59:3 96:48:64:80:2 100:20:67:90:3");
-        assert_eq!(show(&flam(edge, &before, 7, &[])), "0:96:60:100:1 3:96:60:66:1 89:48:64:80:2 93:20:67:90:3 96:48:64:53:2 100:20:67:59:3");
+        assert_eq!(
+            show(&flam(edge.clone(), &before, -7, &[])),
+            "0:3:60:66:1 3:96:60:100:1 89:7:64:53:2 93:7:67:59:3 96:48:64:80:2 100:20:67:90:3"
+        );
+        assert_eq!(
+            show(&flam(edge, &before, 7, &[])),
+            "0:96:60:100:1 3:96:60:66:1 89:48:64:80:2 93:20:67:90:3 96:48:64:53:2 100:20:67:59:3"
+        );
         let p = |pr: Preset| {
             let mut s = Settings::default();
             s.preset(pr);
@@ -206,8 +248,14 @@ mod tests {
         };
         assert_eq!(p(Preset::Flam), run(|_| {}));
         assert_eq!(p(Preset::EarlyFlam), run(|s| s.before = true));
-        assert_eq!(p(Preset::DoubleStroke), "0:96:60:100:1 24:96:60:66:1 96:48:64:80:2 120:48:64:53:2 192:96:67:110:3 216:96:67:73:3 384:96:64:127:5 384:192:72:60:4 408:96:64:84:5 408:192:72:39:4");
-        assert_eq!(p(Preset::EarlyDoubleStroke), "0:96:60:100:1 72:24:64:53:2 96:48:64:80:2 168:24:67:73:3 192:96:67:110:3 360:24:64:84:5 360:24:72:39:4 384:96:64:127:5 384:192:72:60:4");
+        assert_eq!(
+            p(Preset::DoubleStroke),
+            "0:96:60:100:1 24:96:60:66:1 96:48:64:80:2 120:48:64:53:2 192:96:67:110:3 216:96:67:73:3 384:96:64:127:5 384:192:72:60:4 408:96:64:84:5 408:192:72:39:4"
+        );
+        assert_eq!(
+            p(Preset::EarlyDoubleStroke),
+            "0:96:60:100:1 72:24:64:53:2 96:48:64:80:2 168:24:67:73:3 192:96:67:110:3 360:24:64:84:5 360:24:72:39:4 384:96:64:127:5 384:192:72:60:4"
+        );
     }
 
     #[test]

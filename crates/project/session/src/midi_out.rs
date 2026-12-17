@@ -55,7 +55,15 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Config {
-        Config { sync: Vec::new(), ports: Vec::new(), kind: SyncKind::Clock, offset_ms: 0, ports_off: Vec::new(), ppq: 96, tempo: 120.0 }
+        Config {
+            sync: Vec::new(),
+            ports: Vec::new(),
+            kind: SyncKind::Clock,
+            offset_ms: 0,
+            ports_off: Vec::new(),
+            ppq: 96,
+            tempo: 120.0,
+        }
     }
 }
 
@@ -274,7 +282,9 @@ fn run(rx: Receiver<Cmd>, watch: Watch) {
                 }
                 SyncKind::Mtc(fps, code) => {
                     let quarter = 1.0 / (fps * 4.0);
-                    while later(r.line.at + Duration::from_secs_f64(r.next as f64 * quarter)) <= now + Duration::from_millis(1) {
+                    while later(r.line.at + Duration::from_secs_f64(r.next as f64 * quarter))
+                        <= now + Duration::from_millis(1)
+                    {
                         let at = later(r.line.at + Duration::from_secs_f64(r.next as f64 * quarter));
                         // The 8 pieces carry the time at the first piece's frame.
                         let secs = r.secs + (r.next - u64::from(r.piece)) as f64 * quarter;

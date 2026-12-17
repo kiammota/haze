@@ -173,7 +173,9 @@ impl IContextMenu for ContextMenu {
         let tag = unsafe { (*item).tag };
         let gone = {
             let mut entries = self.entries.borrow_mut();
-            let Some(i) = entries.iter().position(|e| e.tag == tag && e.target_ptr() == target) else { return kResultFalse };
+            let Some(i) = entries.iter().position(|e| e.tag == tag && e.target_ptr() == target) else {
+                return kResultFalse;
+            };
             entries.remove(i)
         };
         // Released outside the borrow: the target's release is the plug-in's code.
@@ -244,7 +246,12 @@ fn rows(entries: &[Entry]) -> Vec<host::MenuItem> {
             let row = if e.flags & IS_SEPARATOR != 0 {
                 MenuItem::Separator
             } else {
-                MenuItem::Entry { label: from_utf16(&e.name), pick: i, enabled: e.flags & IS_DISABLED == 0, checked: e.flags & IS_CHECKED != 0 }
+                MenuItem::Entry {
+                    label: from_utf16(&e.name),
+                    pick: i,
+                    enabled: e.flags & IS_DISABLED == 0,
+                    checked: e.flags & IS_CHECKED != 0,
+                }
             };
             open.last_mut().unwrap().1.push(row);
         }

@@ -96,11 +96,27 @@ mod tests {
         let m = menu(&app.state, app.automation_target(&crate::app::Action::Tempo), 0.0, 0.0);
         let l = labels(&m);
         let col = l.iter().position(|x| x == "|").expect("a second column");
-        for left in ["Create automation clip", "MIDI learn...", "Copy value", "Paste value", "Enter value...", "Set..."] {
+        for left in ["Create automation clip", "MIDI learn...", "Copy value", "Paste value", "Enter value...", "Set..."]
+        {
             assert!(l[..col].iter().any(|x| x == left), "{left} in {l:?}");
         }
         let right: Vec<&str> = l[col + 1..].iter().map(String::as_str).filter(|x| !x.is_empty()).collect();
-        assert_eq!(right, ["Tap tempo", "80 BPM", "90 BPM", "100 BPM", "110 BPM", "120 BPM", "130 BPM", "140 BPM", "150 BPM", "160 BPM", "Half speed"]);
+        assert_eq!(
+            right,
+            [
+                "Tap tempo",
+                "80 BPM",
+                "90 BPM",
+                "100 BPM",
+                "110 BPM",
+                "120 BPM",
+                "130 BPM",
+                "140 BPM",
+                "150 BPM",
+                "160 BPM",
+                "Half speed"
+            ]
+        );
         assert_eq!(item(&m, "Tap tempo").key, "Ctrl+F5");
         assert!(!item(&m, "Paste value").enabled, "nothing copied yet");
     }
@@ -140,7 +156,10 @@ mod tests {
         use crate::typein_ui::{accept, caption, parse, text};
         let mut app = App::new(None);
         app.state.set_tempo(160.0);
-        assert_eq!((caption(&app.state, Target::Tempo), text(&app.state, Target::Tempo, false)), ("Tempo (BPM)".to_string(), "160".to_string()));
+        assert_eq!(
+            (caption(&app.state, Target::Tempo), text(&app.state, Target::Tempo, false)),
+            ("Tempo (BPM)".to_string(), "160".to_string())
+        );
         assert_eq!(parse(Target::Tempo, false, "97.5"), Some(97.5));
         assert_eq!(parse(Target::Tempo, false, "128 bpm"), Some(128.0));
         assert_eq!(parse(Target::Tempo, false, "999"), Some(522.0));
@@ -158,7 +177,12 @@ mod tests {
         let mut app = App::new(None);
         app.state.set_tempo(10.0);
         let m = menu(&app.state, None, 0.0, 0.0);
-        let set: Vec<(String, Mark)> = item(&m, "Set...").children.iter().filter(|i| !i.label.is_empty()).map(|i| (i.label.to_string(), i.mark)).collect();
+        let set: Vec<(String, Mark)> = item(&m, "Set...")
+            .children
+            .iter()
+            .filter(|i| !i.label.is_empty())
+            .map(|i| (i.label.to_string(), i.mark))
+            .collect();
         assert_eq!(set[0].0, "Default (130.000 BPM)");
         assert_eq!((set[1].0.as_str(), set[1].1), ("Minimum (10.000 BPM)", Mark::Radio(true)));
         assert_eq!(set[3].0, "50% (266.000 BPM)");
@@ -181,7 +205,11 @@ mod tests {
         pl_run(&mut app, Cmd::Tempo(TCmd::HalfSpeed));
         assert!(half_speed());
         assert_eq!(item(&menu(&app.state, None, 0.0, 0.0), "Half speed").mark, Mark::Check(true));
-        assert_eq!((app.state.tempo(), app.state.session.history.at()), (tempo, steps), "the tempo stays; no undo step");
+        assert_eq!(
+            (app.state.tempo(), app.state.session.history.at()),
+            (tempo, steps),
+            "the tempo stays; no undo step"
+        );
         pl_run(&mut app, Cmd::Tempo(TCmd::HalfSpeed));
         assert!(!half_speed());
     }

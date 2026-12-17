@@ -150,7 +150,10 @@ fn audio_load() {
     let mut timers: Vec<(String, Arc<AtomicU64>)> = Vec::new();
     for (row, i) in inst.into_iter().filter(|_| skip != "inst") {
         let ns = Arc::new(AtomicU64::new(0));
-        timers.push((format!("inst {row} {}", project.channels.get(row).and_then(|c| c.name.as_deref()).unwrap_or("")), ns.clone()));
+        timers.push((
+            format!("inst {row} {}", project.channels.get(row).and_then(|c| c.name.as_deref()).unwrap_or("")),
+            ns.clone(),
+        ));
         e.set_instrument(row, Arc::new(Mutex::new(TimedInst(i, ns))));
     }
     for (t, s, f) in fx.into_iter().filter(|_| skip != "fx") {
@@ -202,10 +205,20 @@ fn audio_load() {
         let v = ns.load(Ordering::Relaxed);
         if name.starts_with("inst") { ti += v } else { tf += v }
     }
-    eprintln!("instruments {:.2} s, effects {:.2} s, engine {:.2} s", ti as f64 * 1e-9, tf as f64 * 1e-9, total.as_secs_f64() - (ti + tf) as f64 * 1e-9);
+    eprintln!(
+        "instruments {:.2} s, effects {:.2} s, engine {:.2} s",
+        ti as f64 * 1e-9,
+        tf as f64 * 1e-9,
+        total.as_secs_f64() - (ti + tf) as f64 * 1e-9
+    );
     timers.sort_by_key(|(_, ns)| std::cmp::Reverse(ns.load(Ordering::Relaxed)));
     for (name, ns) in timers.iter().take(25) {
         eprintln!("  {:>7.3} s  {name}", ns.load(Ordering::Relaxed) as f64 * 1e-9);
     }
-    eprintln!("{secs:.1} s of song in {:.2} s: average {:.1} %, worst second {:.1} % (last peak {peak:.2})", total.as_secs_f64(), total.as_secs_f64() / secs * 100.0, worst);
+    eprintln!(
+        "{secs:.1} s of song in {:.2} s: average {:.1} %, worst second {:.1} % (last peak {peak:.2})",
+        total.as_secs_f64(),
+        total.as_secs_f64() / secs * 100.0,
+        worst
+    );
 }

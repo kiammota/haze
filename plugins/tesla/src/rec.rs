@@ -51,7 +51,15 @@ impl Recorder {
 
     /// Goes through a block of input (`l`, `r`), calling `keep(i)` for every frame to record, in order. The For limit
     /// does not stop it: the take keeps its last frames (`Shared::drain`).
-    pub fn block(&mut self, when: u8, playing: bool, rate: u32, l: &[f32], r: &[f32], mut keep: impl FnMut(usize)) -> Block {
+    pub fn block(
+        &mut self,
+        when: u8,
+        playing: bool,
+        rate: u32,
+        l: &[f32],
+        r: &[f32],
+        mut keep: impl FnMut(usize),
+    ) -> Block {
         let hold = (HOLD_SECONDS * rate as f64) as usize;
         let mut out = Block::default();
         for i in 0..l.len().min(r.len()) {
@@ -100,7 +108,11 @@ unsafe impl Send for Ring {}
 impl Ring {
     pub fn new(frames: usize) -> Ring {
         let n = frames.next_power_of_two().max(2);
-        Ring { buf: (0..n).map(|_| std::cell::UnsafeCell::new([0.0; 2])).collect(), head: AtomicUsize::new(0), tail: AtomicUsize::new(0) }
+        Ring {
+            buf: (0..n).map(|_| std::cell::UnsafeCell::new([0.0; 2])).collect(),
+            head: AtomicUsize::new(0),
+            tail: AtomicUsize::new(0),
+        }
     }
 
     pub fn capacity(&self) -> usize {

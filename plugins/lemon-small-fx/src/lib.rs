@@ -75,7 +75,16 @@ pub enum Control {
     Choice { id: &'static str, x: f32, top: f32, names: &'static [&'static str] },
     /// A vertical fader over `top..bot` at `x`, its fill in `col` from the bottom (from the middle when `bipolar`),
     /// `label` over it and ticks at `marks` (normalised).
-    Fader { id: &'static str, x: f32, top: f32, bot: f32, label: &'static str, col: Color, bipolar: bool, marks: &'static [f32] },
+    Fader {
+        id: &'static str,
+        x: f32,
+        top: f32,
+        bot: f32,
+        label: &'static str,
+        col: Color,
+        bipolar: bool,
+        marks: &'static [f32],
+    },
     /// A button centred at (`cx`, `cy`) that shows the value's envelope shape; a click steps to the next value.
     Shape { id: &'static str, cx: f32, cy: f32 },
     /// A tile (Lemon Chorus's grid): its own card over `x0..x1`, `y0..y1`, a small dial at the left, the caption in a
@@ -84,7 +93,15 @@ pub enum Control {
     /// A line of text kept in the saved state, not a parameter (Lemon Formula Controller's formula): a field over
     /// `x0..x1`, `y0..y1` showing the text, a status line under it. `show` reads the text and the status from the saved
     /// state, `edit` gives the saved state with a typed text. A click opens the type-in box on it.
-    Text { id: &'static str, x0: f32, y0: f32, x1: f32, y1: f32, show: fn(&[u8]) -> (String, String), edit: fn(&[u8], &str) -> Vec<u8> },
+    Text {
+        id: &'static str,
+        x0: f32,
+        y0: f32,
+        x1: f32,
+        y1: f32,
+        show: fn(&[u8]) -> (String, String),
+        edit: fn(&[u8], &str) -> Vec<u8>,
+    },
 }
 
 impl Control {
@@ -267,8 +284,11 @@ impl<K: Kind> Plugin for SmallFx<K> {
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
 
-    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] =
-        &[AudioIOLayout { main_input_channels: NonZeroU32::new(2), main_output_channels: NonZeroU32::new(2), ..AudioIOLayout::const_default() }];
+    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[AudioIOLayout {
+        main_input_channels: NonZeroU32::new(2),
+        main_output_channels: NonZeroU32::new(2),
+        ..AudioIOLayout::const_default()
+    }];
     const SAMPLE_ACCURATE_AUTOMATION: bool = false;
 
     type SysExMessage = ();
@@ -283,7 +303,12 @@ impl<K: Kind> Plugin for SmallFx<K> {
         Some(Box::new(editor::FxEditor::new(K::SPEC, self.params.clone(), self.shared.clone())))
     }
 
-    fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, _ctx: &mut impl InitContext<Self>) -> bool {
+    fn initialize(
+        &mut self,
+        _layout: &AudioIOLayout,
+        config: &BufferConfig,
+        _ctx: &mut impl InitContext<Self>,
+    ) -> bool {
         let rate = config.sample_rate.round() as u32;
         self.shared.rate.store(rate, Ordering::Relaxed);
         self.raw_seen = u64::MAX;
@@ -305,7 +330,12 @@ impl<K: Kind> Plugin for SmallFx<K> {
         }
     }
 
-    fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, _ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
+    fn process(
+        &mut self,
+        buffer: &mut Buffer,
+        _aux: &mut AuxiliaryBuffers,
+        _ctx: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
         let s = self.settings();
         let Some(dsp) = &mut self.dsp else { return ProcessStatus::Normal };
         dsp.set(&s[..K::SPEC.settings.len()]);
@@ -410,7 +440,15 @@ mod tests {
     /// over the hint well; the displays as far inside their cards on every side.
     #[test]
     fn the_older_pages_cards_are_6_px_apart_and_8_from_the_edges() {
-        let older = [soft_clipper::SPEC, fast_distortion::SPEC, balance::SPEC, stereo_enhancer::SPEC, transient_processor::SPEC, chorus::SPEC, stereo_shaper::SPEC];
+        let older = [
+            soft_clipper::SPEC,
+            fast_distortion::SPEC,
+            balance::SPEC,
+            stereo_enhancer::SPEC,
+            transient_processor::SPEC,
+            chorus::SPEC,
+            stereo_shaper::SPEC,
+        ];
         for s in older {
             let mut cards: Vec<Rect> = s.cards.iter().map(|k| Rect::span(k.x0, k.x1, k.y0, k.y1)).collect();
             cards.extend(s.controls.iter().filter_map(|c| match *c {
@@ -429,7 +467,12 @@ mod tests {
             assert_eq!(s.hint.map_or(s.size.1 as f32, |h| h.y), foot + 8.0, "{}", s.name);
             if let Some(d) = &s.display {
                 let k = cards.iter().find(|k| k.x <= d.r.x && d.r.right() <= k.right()).unwrap();
-                assert_eq!([d.r.x - k.x, k.right() - d.r.right(), d.r.y - k.y, k.bottom() - d.r.bottom()], [8.0; 4], "{}", s.name);
+                assert_eq!(
+                    [d.r.x - k.x, k.right() - d.r.right(), d.r.y - k.y, k.bottom() - d.r.bottom()],
+                    [8.0; 4],
+                    "{}",
+                    s.name
+                );
             }
         }
     }
@@ -457,7 +500,8 @@ mod tests {
     /// plugins/factory-presets.md).
     #[test]
     fn factory_presets_list_every_parameter_and_hold_fls_states() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/project/session/factory-presets");
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/project/session/factory-presets");
         // Every preset of a plugin, as `[category/]name`.
         let all = |spec: &Spec| -> Vec<String> {
             let mut names = Vec::new();
@@ -484,7 +528,11 @@ mod tests {
             let mut v: Vec<Option<i32>> = vec![None; spec.settings.len()];
             for l in lines.filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
                 let (name, steps) = l.split_once(" = ").unwrap();
-                let k = spec.settings.iter().position(|s| s.name == name).unwrap_or_else(|| panic!("{}: {name}", spec.name));
+                let k = spec
+                    .settings
+                    .iter()
+                    .position(|s| s.name == name)
+                    .unwrap_or_else(|| panic!("{}: {name}", spec.name));
                 let (min, max) = spec.settings[k].range;
                 let steps: i32 = steps.parse().unwrap();
                 assert!((0..=max - min).contains(&steps), "{} {preset}: {name} = {steps}", spec.name);
@@ -492,7 +540,15 @@ mod tests {
             }
             v.into_iter().map(|x| x.expect("every parameter listed")).collect()
         };
-        for spec in [soft_clipper::SPEC, fast_distortion::SPEC, stereo_enhancer::SPEC, transient_processor::SPEC, chorus::SPEC, stereo_shaper::SPEC, filter::SPEC] {
+        for spec in [
+            soft_clipper::SPEC,
+            fast_distortion::SPEC,
+            stereo_enhancer::SPEC,
+            transient_processor::SPEC,
+            chorus::SPEC,
+            stereo_shaper::SPEC,
+            filter::SPEC,
+        ] {
             for name in all(spec) {
                 read(spec, &name);
             }

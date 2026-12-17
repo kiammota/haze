@@ -127,7 +127,9 @@ mod tests {
         let tri = |p: f32| pan_split_law(1.0, p, PanLaw::Triangular);
         let c = std::f32::consts::FRAC_1_SQRT_2;
         assert_eq!(tri(0.0), pan_split(1.0, 0.0), "the same centre");
-        for (p, l, r) in [(-1.0, 1.0, 0.0), (-0.5, 1.0, 0.4999), (-0.25, 1.0, 0.7499), (0.25, 0.75, 1.0), (0.5, 0.5001, 1.0)] {
+        for (p, l, r) in
+            [(-1.0, 1.0, 0.0), (-0.5, 1.0, 0.4999), (-0.25, 1.0, 0.7499), (0.25, 0.75, 1.0), (0.5, 0.5001, 1.0)]
+        {
             let (gl, gr) = tri(p);
             assert!((gl / c - l).abs() < 2e-4 && (gr / c - r).abs() < 2e-4, "{p}: {} {}", gl / c, gr / c);
         }
@@ -135,7 +137,10 @@ mod tests {
         for p in [-1.0, -0.3, 0.0, 0.7, 1.0] {
             assert_eq!(pan_split_law(0.8, p, PanLaw::Circular), pan_split(0.8, p));
         }
-        assert_eq!((PanLaw::from_event(None), PanLaw::from_event(Some(0)), PanLaw::from_event(Some(2))), (PanLaw::Circular, PanLaw::Circular, PanLaw::Triangular));
+        assert_eq!(
+            (PanLaw::from_event(None), PanLaw::from_event(Some(0)), PanLaw::from_event(Some(2))),
+            (PanLaw::Circular, PanLaw::Circular, PanLaw::Triangular)
+        );
     }
 
     /// An audio clip at the default channel volume, centred, plays at unity.

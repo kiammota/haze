@@ -420,7 +420,8 @@ fn biquad(rate: f64, f: f64, q: f64, low: bool) -> (f64, f64, f64, f64, f64) {
     let (s, c) = w.sin_cos();
     let alpha = s / (2.0 * q);
     let a0 = 1.0 + alpha;
-    let (b0, b1, b2) = if low { ((1.0 - c) / 2.0, 1.0 - c, (1.0 - c) / 2.0) } else { ((1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0) };
+    let (b0, b1, b2) =
+        if low { ((1.0 - c) / 2.0, 1.0 - c, (1.0 - c) / 2.0) } else { ((1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0) };
     (b0 / a0, b1 / a0, b2 / a0, -2.0 * c / a0, (1.0 - alpha) / a0)
 }
 

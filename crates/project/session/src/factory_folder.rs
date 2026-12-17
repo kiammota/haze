@@ -16,7 +16,6 @@
 
 use std::path::PathBuf;
 
-
 /// The setting's key in `settings.txt`.
 pub const KEY: &str = "factory_folder";
 /// The File page's group.

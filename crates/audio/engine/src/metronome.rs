@@ -76,7 +76,12 @@ pub struct Switch {
 impl Default for Switch {
     /// Off, Tick, 0 dB (spec §3), into the master track.
     fn default() -> Switch {
-        Switch { on: AtomicBool::new(false), sound: AtomicU8::new(1), volume: AtomicI8::new(0), track: AtomicU16::new(0) }
+        Switch {
+            on: AtomicBool::new(false),
+            sound: AtomicU8::new(1),
+            volume: AtomicI8::new(0),
+            track: AtomicU16::new(0),
+        }
     }
 }
 
@@ -206,11 +211,7 @@ pub fn render_at(sound: Sound, accent: bool, rate: u32, db: i8) -> Vec<f32> {
 fn limit(v: f32) -> f32 {
     const KNEE: f32 = 0.8;
     let a = v.abs();
-    if a <= KNEE {
-        v
-    } else {
-        v.signum() * (KNEE + (1.0 - KNEE) * ((a - KNEE) / (1.0 - KNEE)).tanh())
-    }
+    if a <= KNEE { v } else { v.signum() * (KNEE + (1.0 - KNEE) * ((a - KNEE) / (1.0 - KNEE)).tanh()) }
 }
 
 /// One engine's metronome: the shared switch, the clicks rendered at the engine's rate, and the click sounding.
@@ -256,7 +257,10 @@ impl Metronome {
         if on && tick % ppq == 0 {
             let (sound, db) = (self.switch.sound(), self.switch.volume());
             if self.clicks.as_ref().is_none_or(|(k, _)| *k != (sound, db)) {
-                self.clicks = Some(((sound, db), [render_at(sound, false, self.rate, db), render_at(sound, true, self.rate, db)]));
+                self.clicks = Some((
+                    (sound, db),
+                    [render_at(sound, false, self.rate, db), render_at(sound, true, self.rate, db)],
+                ));
             }
             let accent = (tick / ppq) % u64::from(numerator.max(1)) == 0;
             self.playing = Some((accent, 0));
@@ -303,7 +307,8 @@ impl TapClicks {
     /// A click at `db` from the next sample `mix` adds.
     pub fn start(&mut self, accent: bool, db: i8) {
         if self.clicks.as_ref().is_none_or(|(v, _)| *v != db) {
-            self.clicks = Some((db, [render_at(Sound::Tick, false, self.rate, db), render_at(Sound::Tick, true, self.rate, db)]));
+            self.clicks =
+                Some((db, [render_at(Sound::Tick, false, self.rate, db), render_at(Sound::Tick, true, self.rate, db)]));
         }
         self.playing = Some((accent, 0));
     }
@@ -457,7 +462,10 @@ mod tests {
             c.start(false, db);
             let mut out = vec![0.0; 2000];
             c.mix(&mut out);
-            assert_eq!(out.iter().step_by(2).copied().collect::<Vec<_>>()[..600], render_at(Sound::Tick, false, 48000, db)[..600]);
+            assert_eq!(
+                out.iter().step_by(2).copied().collect::<Vec<_>>()[..600],
+                render_at(Sound::Tick, false, 48000, db)[..600]
+            );
         }
     }
 

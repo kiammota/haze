@@ -23,7 +23,17 @@ use crate::piano_dlg::{self as dlg, Act, KB_W, KEY_W, Knob, Tool};
 use crate::views::piano::{TOP_KEY, is_black, key_name};
 
 /// Each dialog's size, by `Tool::index`; Limit's with both sections open.
-const SIZES: [(f32, f32); Tool::COUNT] = [(198.0, 241.0), (162.0, 160.0), (172.0, 277.0), (432.0, 295.0), (172.0, 245.0), (212.0, 323.0), (281.0, 309.0), (281.0, 296.0), (281.0, 439.0)];
+const SIZES: [(f32, f32); Tool::COUNT] = [
+    (198.0, 241.0),
+    (162.0, 160.0),
+    (172.0, 277.0),
+    (432.0, 295.0),
+    (172.0, 245.0),
+    (212.0, 323.0),
+    (281.0, 309.0),
+    (281.0, 296.0),
+    (281.0, 439.0),
+];
 
 /// The panel heights under Limit's two section headers (piano-limit.md §1): a collapsed section's comes off the window.
 const PANELS: [f32; 2] = [67.0, 110.0];
@@ -98,7 +108,10 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
 
     // Reset, Accept.
     let lf = Font::new(15);
-    for (r, act, name, hint) in [(at(7.0, h - 35.0, 60.0, 28.0), Act::Reset, "Reset", "Reset every control"), (at(w - 67.0, h - 35.0, 60.0, 28.0), Act::Accept, "Accept", "Accept the change")] {
+    for (r, act, name, hint) in [
+        (at(7.0, h - 35.0, 60.0, 28.0), Act::Reset, "Reset", "Reset every control"),
+        (at(w - 67.0, h - 35.0, 60.0, 28.0), Act::Accept, "Accept", "Accept the change"),
+    ] {
         let hov = ui.hit(r, Action::PianoDlg(act), hint);
         super::button_face(ui, r, if hov { Look::Hover } else { Look::Off });
         label(ui, lf, r.cx(), r.cy(), 0, if hov { t.tx(0xffffff) } else { t.text }, name);
@@ -107,12 +120,38 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
 
 /// A round switch with its label right of it (`x`, `cy`: the switch's centre, window-relative).
 #[allow(clippy::too_many_arguments)]
-fn switch(ui: &mut Ui, s: &State, x0: f32, y0: f32, x: f32, cy: f32, act: Act, name: &str, hint: &'static str, f: Font, off: bool) {
+fn switch(
+    ui: &mut Ui,
+    s: &State,
+    x0: f32,
+    y0: f32,
+    x: f32,
+    cy: f32,
+    act: Act,
+    name: &str,
+    hint: &'static str,
+    f: Font,
+    off: bool,
+) {
     let t = ui.t;
     let w = ui.c.text_width(f, name) + 22.0;
     let hov = !off && ui.hit(Rect::new(x0 + x - 9.0, y0 + cy - 9.0, w, 18.0), Action::PianoDlg(act), hint);
     led(ui, x0 + x, y0 + cy, s.piano_dlg.on(act), hov, off);
-    label(ui, f, x0 + x + 11.0, y0 + cy, -1, if off { t.text_faint } else if hov { t.tx(0xffffff) } else { t.text }, name);
+    label(
+        ui,
+        f,
+        x0 + x + 11.0,
+        y0 + cy,
+        -1,
+        if off {
+            t.text_faint
+        } else if hov {
+            t.tx(0xffffff)
+        } else {
+            t.text
+        },
+        name,
+    );
 }
 
 /// A knob with its hint (`cx`, `cy` window-relative).
@@ -159,8 +198,27 @@ fn flip(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
     // Preserve start times: right-aligned, its switch after the label.
     let (f, off) = (Font::new(13), !set.horizontal);
     let w = ui.c.text_width(f, "Preserve start times");
-    let hov = !off && ui.hit(Rect::new(x0 + 117.0 - w, y0 + 52.0, w + 19.0, 18.0), Action::PianoDlg(Act::Preserve), "Keep the spacing of the note starts");
-    label(ui, f, x0 + 117.0, y0 + 61.0, 1, if off { t.text_faint } else if hov { t.tx(0xffffff) } else { t.text }, "Preserve start times");
+    let hov = !off
+        && ui.hit(
+            Rect::new(x0 + 117.0 - w, y0 + 52.0, w + 19.0, 18.0),
+            Action::PianoDlg(Act::Preserve),
+            "Keep the spacing of the note starts",
+        );
+    label(
+        ui,
+        f,
+        x0 + 117.0,
+        y0 + 61.0,
+        1,
+        if off {
+            t.text_faint
+        } else if hov {
+            t.tx(0xffffff)
+        } else {
+            t.text
+        },
+        "Preserve start times",
+    );
     led(ui, x0 + 126.0, y0 + 61.0, set.preserve, hov, off);
 }
 
@@ -171,13 +229,18 @@ fn levels(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
     let lemon = super::lemon(ui);
     let orange = if lemon { t.accent } else { t.h(0xf0a030) };
     // (centre x, track top and bottom, its value, its name)
-    for (cx, top, bottom, k, name) in [(38.0, 57.0, 157.0, Knob::Center, "Center"), (87.0, 57.0, 213.0, Knob::Mult, "Multiply"), (134.0, 57.0, 213.0, Knob::Offset, "Offset")] {
+    for (cx, top, bottom, k, name) in [
+        (38.0, 57.0, 157.0, Knob::Center, "Center"),
+        (87.0, 57.0, 213.0, Knob::Mult, "Multiply"),
+        (134.0, 57.0, 213.0, Knob::Offset, "Offset"),
+    ] {
         let (cx, top, bottom) = (x0 + cx, y0 + top, y0 + bottom);
         label(ui, lf, cx, y0 + 40.0, 0, t.text, name);
         let travel = k.travel().unwrap_or(72.0);
         let zero = y0 + ZERO_Y;
         // Marks every 9 px of the travel, on both sides of the track; the zero mark longer.
-        let (lo, hi) = if k == Knob::Center { (zero - travel, zero) } else { (zero - travel / 2.0, zero + travel / 2.0) };
+        let (lo, hi) =
+            if k == Knob::Center { (zero - travel, zero) } else { (zero - travel / 2.0, zero + travel / 2.0) };
         let mut y = lo;
         while y <= hi + 0.5 {
             let len = if (y - zero).abs() < 0.5 { 18.0 } else { 14.0 };
@@ -228,8 +291,32 @@ fn claw(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
     ui.c.fill_rect(Rect::new(x0 + 95.0, y0 + 103.0, 2.0, 4.0), mark);
     knob(ui, s, x0, y0, 96.0, 124.0, Knob::ClawTime, true);
     // FL's switch names are narrower than our 15 px: a size down keeps them inside the panel.
-    switch(ui, s, x0, y0, 21.0, 164.0, Act::Stretch, "Stretch to compensate", "Stretch the rest of each period over the cut", Font::new(14), false);
-    switch(ui, s, x0, y0, 22.0, 186.0, Act::Short, "Remove short notes", "Remove notes left shorter than a 24th of a beat", Font::new(12), false);
+    switch(
+        ui,
+        s,
+        x0,
+        y0,
+        21.0,
+        164.0,
+        Act::Stretch,
+        "Stretch to compensate",
+        "Stretch the rest of each period over the cut",
+        Font::new(14),
+        false,
+    );
+    switch(
+        ui,
+        s,
+        x0,
+        y0,
+        22.0,
+        186.0,
+        Act::Short,
+        "Remove short notes",
+        "Remove notes left shorter than a 24th of a beat",
+        Font::new(12),
+        false,
+    );
 }
 
 /// LFO (piano-lfo.md §1): the Start and End panels of Value, Range and Speed knobs (End's grey while its switch is off,
@@ -252,8 +339,23 @@ fn lfo(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
         }
     }
     label(ui, lf, x0 + 15.0, y0 + 40.0, -1, t.text, "Start");
-    switch(ui, s, x0, y0, 121.0, 40.0, Act::LfoEnd, "End", "End: the values reached at the end of the pattern", lf, false);
-    let columns = [(70.0, [Knob::LfoValue, Knob::LfoRange, Knob::LfoSpeed], false), (159.0, [Knob::LfoEndValue, Knob::LfoEndRange, Knob::LfoEndSpeed], off)];
+    switch(
+        ui,
+        s,
+        x0,
+        y0,
+        121.0,
+        40.0,
+        Act::LfoEnd,
+        "End",
+        "End: the values reached at the end of the pattern",
+        lf,
+        false,
+    );
+    let columns = [
+        (70.0, [Knob::LfoValue, Knob::LfoRange, Knob::LfoSpeed], false),
+        (159.0, [Knob::LfoEndValue, Knob::LfoEndRange, Knob::LfoEndSpeed], off),
+    ];
     for (cx, knobs, dim) in columns {
         for (cy, k, name) in [(72.0, knobs[0], "Value"), (120.0, knobs[1], "Range"), (165.0, knobs[2], "Speed")] {
             let ink = if dim { t.text_faint } else { t.text };
@@ -264,8 +366,27 @@ fn lfo(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
         }
     }
     // log, small, under End's Speed, its name left of it.
-    let hov = !off && ui.hit(Rect::new(x0 + 120.0, y0 + 176.0, 30.0, 12.0), Action::PianoDlg(Act::LfoLog), "log: End's speed reached along an exponential curve");
-    label(ui, Font::new(12), x0 + 137.0, y0 + 182.0, 1, if off { t.text_faint } else if hov { t.tx(0xffffff) } else { t.text }, "log");
+    let hov = !off
+        && ui.hit(
+            Rect::new(x0 + 120.0, y0 + 176.0, 30.0, 12.0),
+            Action::PianoDlg(Act::LfoLog),
+            "log: End's speed reached along an exponential curve",
+        );
+    label(
+        ui,
+        Font::new(12),
+        x0 + 137.0,
+        y0 + 182.0,
+        1,
+        if off {
+            t.text_faint
+        } else if hov {
+            t.tx(0xffffff)
+        } else {
+            t.text
+        },
+        "log",
+    );
     led_r(ui, x0 + 144.0, y0 + 182.0, 5.0, set.log, hov, off);
 
     // The shape box: the wave's picture and ▸, a menu.
@@ -342,18 +463,36 @@ fn score_box(ui: &mut Ui, x0: f32, y0: f32, title: &str, name_x: f32, name: &str
 #[allow(clippy::too_many_arguments)]
 fn level_knobs(ui: &mut Ui, s: &State, x0: f32, y0: f32, cy: f32, knob: fn(u8) -> Knob, bipolar: bool, dim: bool) {
     let t = ui.t;
-    for (i, (&cx, &(name, _))) in [68.0, 103.0, 137.0, 175.0, 211.0, 249.0].iter().zip(crate::quantize::LEVELS.iter()).enumerate() {
+    for (i, (&cx, &(name, _))) in
+        [68.0, 103.0, 137.0, 175.0, 211.0, 249.0].iter().zip(crate::quantize::LEVELS.iter()).enumerate()
+    {
         let id = KnobId::PianoDlg(knob(i as u8));
         let (cx, cy) = (x0 + cx, y0 + cy);
         if !dim {
             ui.hit(Rect::new(cx - 15.0, cy - 15.0, 30.0, 30.0), Action::Knob(id), s.knob_text(id));
         }
         if dim {
-            kit::knob(ui.c, t, cx, cy, 13.0, s.knob_at(id, cx, cy, 16.0), bipolar, kit::KnobLook::Ring, kit::State::hover(false).with_disabled(true));
+            kit::knob(
+                ui.c,
+                t,
+                cx,
+                cy,
+                13.0,
+                s.knob_at(id, cx, cy, 16.0),
+                bipolar,
+                kit::KnobLook::Ring,
+                kit::State::hover(false).with_disabled(true),
+            );
         } else {
             super::knob(ui, cx, cy, 13.0, s.knob_at(id, cx, cy, 16.0), bipolar, t.text, t.text_dim);
         }
-        ui.c.stroke_circle(cx, cy, 14.5, 1.5, if dim { t.text_faint } else { t.h(super::arpeggiate::LEVEL_COLOURS[i]) });
+        ui.c.stroke_circle(
+            cx,
+            cy,
+            14.5,
+            1.5,
+            if dim { t.text_faint } else { t.h(super::arpeggiate::LEVEL_COLOURS[i]) },
+        );
         label(ui, Font::new(9), cx, cy + 23.0, 0, if dim { t.text_faint } else { t.text_dim }, name);
     }
 }
@@ -398,8 +537,32 @@ fn chop(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
 
     label(ui, lf, x0 + 16.0, y0 + 160.0, -1, t.text, "Levels");
     level_knobs(ui, s, x0, y0, 160.0, Knob::ChopLevel, false, false);
-    switch(ui, s, x0, y0, 21.0, 214.0, Act::Absolute, "Absolute pattern", "Repeat the pattern from the song's start (off: from each note's start)", lf, false);
-    switch(ui, s, x0, y0, 23.0, 238.0, Act::Group, "Group notes", "Group the pieces of each note", Font::new(13), false);
+    switch(
+        ui,
+        s,
+        x0,
+        y0,
+        21.0,
+        214.0,
+        Act::Absolute,
+        "Absolute pattern",
+        "Repeat the pattern from the song's start (off: from each note's start)",
+        lf,
+        false,
+    );
+    switch(
+        ui,
+        s,
+        x0,
+        y0,
+        23.0,
+        238.0,
+        Act::Group,
+        "Group notes",
+        "Group the pieces of each note",
+        Font::new(13),
+        false,
+    );
 }
 
 /// Randomize (piano-randomize.md §1): the Pattern section (Octave, Range, Key / scale, Length, Variation, Population,
@@ -435,14 +598,62 @@ fn rand(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
     lfo_knob(ui, s, x0 + 93.0, y0 + 187.0, 14.0, Knob::RandPopulation, false, kit::KnobLook::Ring, p_off);
     label(ui, lf, x0 + 193.0, y0 + 187.0, 1, ink(p_off), "Stack");
     spin(ui, s, x0 + 211.0, y0 + 187.0, Knob::RandStack, set.stack, p_off);
-    switch(ui, s, x0, y0, 21.0, 230.0, Act::Porta, "Random portamento", "Random portamento: some new notes get their portamento switch", sf, p_off);
-    switch(ui, s, x0, y0, 21.0, 248.0, Act::Glue, "Glue same notes", "Glue same notes: touching notes of one key become one", sf, p_off);
+    switch(
+        ui,
+        s,
+        x0,
+        y0,
+        21.0,
+        230.0,
+        Act::Porta,
+        "Random portamento",
+        "Random portamento: some new notes get their portamento switch",
+        sf,
+        p_off,
+    );
+    switch(
+        ui,
+        s,
+        x0,
+        y0,
+        21.0,
+        248.0,
+        Act::Glue,
+        "Glue same notes",
+        "Glue same notes: touching notes of one key become one",
+        sf,
+        p_off,
+    );
     seeds(ui, x0, y0, 240.0, false, set.pattern_seed, p_off);
 
     label(ui, lf, x0 + 16.0, y0 + 322.0, -1, ink(l_off), "Levels");
     level_knobs(ui, s, x0, y0, 322.0, Knob::RandLevel, true, l_off);
-    switch(ui, s, x0, y0, 21.0, 362.0, Act::ResetBefore, "Reset before processing", "Reset before processing: start from a new note's levels", sf, l_off);
-    switch(ui, s, x0, y0, 21.0, 381.0, Act::Bipolar, "Bipolar", "Bipolar: move the levels both ways (off: one way, the knob's)", sf, l_off);
+    switch(
+        ui,
+        s,
+        x0,
+        y0,
+        21.0,
+        362.0,
+        Act::ResetBefore,
+        "Reset before processing",
+        "Reset before processing: start from a new note's levels",
+        sf,
+        l_off,
+    );
+    switch(
+        ui,
+        s,
+        x0,
+        y0,
+        21.0,
+        381.0,
+        Act::Bipolar,
+        "Bipolar",
+        "Bipolar: move the levels both ways (off: one way, the knob's)",
+        sf,
+        l_off,
+    );
     seeds(ui, x0, y0, 371.0, true, set.levels_seed, l_off);
 }
 
@@ -482,7 +693,13 @@ fn spin(ui: &mut Ui, s: &State, cx: f32, cy: f32, k: Knob, value: u8, dim: bool)
         ui.c.fill_rect(r, line);
         ui.c.fill_rect(r.inset(1.0), face);
     }
-    let ink = if dim { t.text_faint } else if hov { t.tx(0xffffff) } else { t.text };
+    let ink = if dim {
+        t.text_faint
+    } else if hov {
+        t.tx(0xffffff)
+    } else {
+        t.text
+    };
     label(ui, Font::new(15), r.x + 8.0, r.cy(), 0, ink, &value.to_string());
     kit::chevron(ui.c, r.right() - 5.0, r.cy() - 3.5, 2.5, Dir::Up, ink);
     kit::chevron(ui.c, r.right() - 5.0, r.cy() + 3.5, 2.5, Dir::Down, ink);
@@ -498,7 +715,13 @@ fn seeds(ui: &mut Ui, x0: f32, y0: f32, cy: f32, levels: bool, seed: u32, dim: b
         let hint = format!("{} seed (now {seed})", if up { "Next" } else { "Previous" });
         let hov = !dim && ui.hit(r, Action::PianoDlg(Act::Seed { levels, up }), hint);
         super::button_face(ui, r, if hov { Look::Hover } else { Look::Off });
-        let ink = if dim { t.text_faint } else if hov { t.tx(0xffffff) } else { t.glyph };
+        let ink = if dim {
+            t.text_faint
+        } else if hov {
+            t.tx(0xffffff)
+        } else {
+            t.glyph
+        };
         kit::chevron(ui.c, r.cx(), r.cy(), 4.0, if up { Dir::Right } else { Dir::Left }, ink);
     }
 }
@@ -509,7 +732,17 @@ fn lfo_knob(ui: &mut Ui, s: &State, cx: f32, cy: f32, r: f32, k: Knob, bipolar: 
     let id = KnobId::PianoDlg(k);
     let area = Rect::new(cx - r - 2.0, cy - r - 2.0, 2.0 * r + 4.0, 2.0 * r + 4.0);
     let hov = !dim && ui.hit(area, Action::Knob(id), s.knob_text(id));
-    kit::knob(ui.c, ui.t, cx, cy, r, s.knob_at(id, cx, cy, r + 2.0), bipolar, look, kit::State::hover(hov).with_disabled(dim));
+    kit::knob(
+        ui.c,
+        ui.t,
+        cx,
+        cy,
+        r,
+        s.knob_at(id, cx, cy, r + 2.0),
+        bipolar,
+        look,
+        kit::State::hover(hov).with_disabled(dim),
+    );
 }
 
 /// One cycle of `shape` drawn into `r`.
@@ -517,7 +750,9 @@ fn wave(ui: &mut Ui, r: Rect, shape: crate::lfo::Shape, ink: ui::Color) {
     let pts: Vec<(f32, f32)> = match shape {
         crate::lfo::Shape::Square => vec![(0.0, 0.0), (0.0, 1.0), (0.5, 1.0), (0.5, -1.0), (1.0, -1.0), (1.0, 0.0)],
         crate::lfo::Shape::Triangle => vec![(0.0, 0.0), (0.25, 1.0), (0.75, -1.0), (1.0, 0.0)],
-        crate::lfo::Shape::Sine => (0..=24).map(|i| i as f32 / 24.0).map(|f| (f, (std::f32::consts::TAU * f).sin())).collect(),
+        crate::lfo::Shape::Sine => {
+            (0..=24).map(|i| i as f32 / 24.0).map(|f| (f, (std::f32::consts::TAU * f).sin())).collect()
+        }
     };
     let pts: Vec<(f32, f32)> = pts.into_iter().map(|(f, y)| (r.x + f * r.w, r.cy() - y * r.h / 2.0)).collect();
     ui.c.polyline(&pts, 1.5, ink);
@@ -590,7 +825,14 @@ fn limit(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
         label(ui, lf, x0 + 71.0, y0 + y1 + 38.0, 1, t.text, "Key / scale");
         label(ui, lf, x0 + 71.0, y0 + y1 + 70.0, 1, t.text, "Snap");
         for (x, y, w, act, text, hint) in [
-            (78.0, 27.0, 34.0, Act::KeyMenu, crate::limit::KEYS[usize::from(set.key % 12)], "Key: the scale's first note"),
+            (
+                78.0,
+                27.0,
+                34.0,
+                Act::KeyMenu,
+                crate::limit::KEYS[usize::from(set.key % 12)],
+                "Key: the scale's first note",
+            ),
             (114.0, 27.0, 120.0, Act::ScaleMenu, set.scale_name(), "Scale: the notes move to its keys"),
             (78.0, 59.0, 74.0, Act::SnapMenu, set.snap.name(), "Snap: where a note halfway between two keys goes"),
         ] {
@@ -609,11 +851,27 @@ fn limit(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
     if d.collapsed[1] {
         return;
     }
-    switch(ui, s, x0, y0, 22.0, y2 + 34.0, Act::Wrap, "Wrap to top / bottom", "Wrap: keys above the range go to its bottom, keys below to its top", lf, false);
+    switch(
+        ui,
+        s,
+        x0,
+        y0,
+        22.0,
+        y2 + 34.0,
+        Act::Wrap,
+        "Wrap to top / bottom",
+        "Wrap: keys above the range go to its bottom, keys below to its top",
+        lf,
+        false,
+    );
     keyboard(ui, s, x0 + KB_X, y0 + y2);
     let strip = Rect::new(x0 + KB_X, y0 + y2 + STRIP_DY, KB_W, 18.0);
     ui.hit(strip, Action::PianoDlg(Act::Ruler), "Range: click or drag, the nearer end follows");
-    ui.hit(Rect::new(strip.x, strip.bottom(), KB_W, KEYS_DY - STRIP_DY - 18.0 + WHITE_H), Action::PianoDlg(Act::Keys), "Transpose: click or drag, the key becomes C5");
+    ui.hit(
+        Rect::new(strip.x, strip.bottom(), KB_W, KEYS_DY - STRIP_DY - 18.0 + WHITE_H),
+        Action::PianoDlg(Act::Keys),
+        "Transpose: click or drag, the key becomes C5",
+    );
     let bar = Rect::new(strip.x, y0 + y2 + BAR_DY, KB_W, 17.0);
     let hov = ui.hit(bar, Action::PianoDlg(Act::Scroll), "Scroll the keyboard");
     let handle = kb_handle(s);
@@ -647,8 +905,19 @@ fn section(ui: &mut Ui, s: &State, x0: f32, y0: f32, y: f32, i: u8, name: &str) 
     ui.c.glyph(t.s(0x1e2023), &g);
     label(ui, f, head.x + 5.0, head.cy(), -1, t.text, &text);
     let arrow = Rect::new(head.right() - 20.0, head.y, 20.0, head.h);
-    let hov = ui.hit(arrow, Action::PianoDlg(Act::Collapse(i)), if shut { "Show this section" } else { "Hide this section (it still applies)" });
-    kit::chevron(ui.c, arrow.cx(), arrow.cy(), 4.5, if shut { Dir::Down } else { Dir::Up }, if hov { t.tx(0xffffff) } else { t.text_dim });
+    let hov = ui.hit(
+        arrow,
+        Action::PianoDlg(Act::Collapse(i)),
+        if shut { "Show this section" } else { "Hide this section (it still applies)" },
+    );
+    kit::chevron(
+        ui.c,
+        arrow.cx(),
+        arrow.cy(),
+        4.5,
+        if shut { Dir::Down } else { Dir::Up },
+        if hov { t.tx(0xffffff) } else { t.text_dim },
+    );
 }
 
 /// Limit's keyboard, its left edge at screen `x`, its section's header top at `y`: the name strip and the keys, light
@@ -673,7 +942,8 @@ fn keyboard(ui: &mut Ui, s: &State, x: f32, y: f32) {
     ui.c.fill_rect(Rect::new(c0 + gx, strip_y, gw, 18.0), green_ink(green));
     // White keys, then the black keys over them.
     let first = (d.kb_scroll / KEY_W).floor() as i32;
-    let keys: Vec<i32> = (first..first + (KB_W / KEY_W) as i32 + 2).map(white_key).filter(|&k| (0..=TOP_KEY).contains(&k)).collect();
+    let keys: Vec<i32> =
+        (first..first + (KB_W / KEY_W) as i32 + 2).map(white_key).filter(|&k| (0..=TOP_KEY).contains(&k)).collect();
     for &k in &keys {
         let r = Rect::new(c0 + dlg::white_x(k), keys_y, KEY_W, WHITE_H);
         if k == green {

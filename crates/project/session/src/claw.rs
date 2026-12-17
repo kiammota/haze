@@ -99,7 +99,14 @@ pub fn claw(notes: Vec<Note>, set: &Settings, ppq: u32) -> Vec<Note> {
     let kept = |x: f64| {
         let q = (x / p).floor();
         let r = x - q * p;
-        q * c + if r <= a { r } else if r <= a + w { a } else { r - w }
+        q * c
+            + if r <= a {
+                r
+            } else if r <= a + w {
+                a
+            } else {
+                r - w
+            }
     };
     let in_trash = |x: f64| {
         let r = x - (x / p).floor() * p;
@@ -185,10 +192,20 @@ mod tests {
 
     #[test]
     fn trash_every_matches_fl() {
-        let each = |beat: &str| (0..4).map(|b| beat.split(' ').map(|t| {
-            let v: Vec<u32> = t.split(':').map(|x| x.parse().unwrap()).collect();
-            format!("{}:{}:{}", v[0] + 96 * b, v[1], v[2] + 4 * b)
-        }).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join(" ");
+        let each = |beat: &str| {
+            (0..4)
+                .map(|b| {
+                    beat.split(' ')
+                        .map(|t| {
+                            let v: Vec<u32> = t.split(':').map(|x| x.parse().unwrap()).collect();
+                            format!("{}:{}:{}", v[0] + 96 * b, v[1], v[2] + 4 * b)
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
         let gone = |keys: &[u16], len: u32| {
             let kept: Vec<u16> = (60..76).filter(|k| !keys.contains(k)).collect();
             kept.iter().enumerate().map(|(i, k)| format!("{}:{len}:{k}", i as u32 * len)).collect::<Vec<_>>().join(" ")
@@ -202,12 +219,16 @@ mod tests {
         assert_eq!(run(steps(), |s| s.trash = trash("1/2")), each("0:48:62 48:48:63"));
         assert_eq!(run(steps(), |s| s.trash = trash("2/2")), each("0:48:60 48:48:61"));
         assert_eq!(run(steps(), |s| s.trash = trash("(none)")), show(&steps()));
-        let keys = |r: &str| r.split(' ').map(|t| t.rsplit(':').next().unwrap().parse::<u16>().unwrap()).collect::<Vec<_>>();
+        let keys =
+            |r: &str| r.split(' ').map(|t| t.rsplit(':').next().unwrap().parse::<u16>().unwrap()).collect::<Vec<_>>();
         let missing = |r: &str| (60..76).filter(|k| !keys(r).contains(k)).collect::<Vec<_>>();
         assert_eq!(missing(&run(steps(), |s| s.period = 1)), [66, 67, 74, 75]);
         assert_eq!(missing(&run(steps(), |s| s.period = 2)), [72, 73, 74, 75]);
         assert_eq!(run(steps(), |s| s.stretch = false), gone(&[63, 67, 71, 75], 24));
-        assert!(run(steps(), |s| (s.trash, s.stretch) = (trash("2/4"), false)).starts_with("0:24:60 24:24:62 48:24:63 72:24:64 "));
+        assert!(
+            run(steps(), |s| (s.trash, s.stretch) = (trash("2/4"), false))
+                .starts_with("0:24:60 24:24:62 48:24:63 72:24:64 ")
+        );
     }
 
     #[test]
@@ -221,28 +242,46 @@ mod tests {
             run(shorts(), |_| {}),
             "0:32:48 5:32:49 11:32:50 16:32:51 21:32:52 27:32:53 32:32:54 37:32:55 43:32:56 48:32:57 53:32:58 59:32:59 64:32:60 69:27:61 75:21:62 80:16:63 85:11:64 91:5:65 96:5:67 96:11:68 96:16:69 96:21:70 96:27:71"
         );
-        assert!(run(shorts(), |s| s.stretch = false).ends_with("48:24:60 52:20:61 56:16:62 60:12:63 64:8:64 68:4:65 72:4:67 72:8:68 72:12:69 72:16:70 72:20:71"));
+        assert!(run(shorts(), |s| s.stretch = false).ends_with(
+            "48:24:60 52:20:61 56:16:62 60:12:63 64:8:64 68:4:65 72:4:67 72:8:68 72:12:69 72:16:70 72:20:71"
+        ));
         let half = run(shorts(), |s| s.trash = trash("1/2"));
-        assert!(half.starts_with("0:8:55 0:16:56 0:24:57 0:32:58 0:40:59 0:48:60 8:48:61 ") && half.ends_with(" 88:8:71"), "{half}");
+        assert!(
+            half.starts_with("0:8:55 0:16:56 0:24:57 0:32:58 0:40:59 0:48:60 8:48:61 ") && half.ends_with(" 88:8:71"),
+            "{half}"
+        );
     }
 
     #[test]
     fn short_notes_match_fl() {
-        let tiny = || parse("69:24:60 70:24:61 71:24:62 75:22:63 74:24:64 73:26:65 200:1:66 210:2:67 220:3:68 270:1:69");
+        let tiny =
+            || parse("69:24:60 70:24:61 71:24:62 75:22:63 74:24:64 73:26:65 200:1:66 210:2:67 220:3:68 270:1:69");
         assert_eq!(run(tiny(), |_| {}), "92:4:60 96:4:65 229:4:68");
-        assert_eq!(run(tiny(), |s| s.short = false), "92:4:60 93:4:61 95:4:62 96:4:63 96:4:64 96:4:65 203:4:66 216:4:67 229:4:68");
+        assert_eq!(
+            run(tiny(), |s| s.short = false),
+            "92:4:60 93:4:61 95:4:62 96:4:63 96:4:64 96:4:65 203:4:66 216:4:67 229:4:68"
+        );
         assert_eq!(run(tiny(), |s| s.stretch = false), "");
-        assert_eq!(run(tiny(), |s| (s.stretch, s.short) = (false, false)), "69:4:60 70:4:61 71:4:62 72:4:63 72:4:64 72:4:65 152:4:66 162:4:67 172:4:68");
+        assert_eq!(
+            run(tiny(), |s| (s.stretch, s.short) = (false, false)),
+            "69:4:60 70:4:61 71:4:62 72:4:63 72:4:64 72:4:65 152:4:66 162:4:67 172:4:68"
+        );
         let two = "69:24:60 70:24:61 71:24:62 73:26:65 74:24:64 75:22:63";
         assert_eq!(run(tiny(), |s| (s.period, s.stretch) = (1, false)), two);
-        assert_eq!(run(tiny(), |s| (s.period, s.stretch, s.short) = (1, false, false)), format!("{two} 152:4:66 162:4:67 172:4:68 222:4:69"));
+        assert_eq!(
+            run(tiny(), |s| (s.period, s.stretch, s.short) = (1, false, false)),
+            format!("{two} 152:4:66 162:4:67 172:4:68 222:4:69")
+        );
     }
 
     #[test]
     fn rounding_matches_fl() {
         let odd = || parse("33:3:60 35:3:61 37:3:62 39:3:63 41:1:64 43:5:65");
         assert_eq!(run(odd(), |s| s.trash = trash("1/3")), "2:4:60 4:5:61 8:4:62 10:5:63 16:8:65");
-        assert_eq!(run(odd(), |s| (s.trash, s.time) = (trash("1/3"), 0.5 + 10.0 * TIME_NOTCH)), "2:7:60 7:6:61 11:7:62 16:6:63 24:9:65");
+        assert_eq!(
+            run(odd(), |s| (s.trash, s.time) = (trash("1/3"), 0.5 + 10.0 * TIME_NOTCH)),
+            "2:7:60 7:6:61 11:7:62 16:6:63 24:9:65"
+        );
         assert_eq!(
             run(odd(), |s| (s.trash, s.time, s.short) = (trash("1/3"), 0.5 + 10.0 * TIME_NOTCH, false)),
             "2:7:60 7:6:61 11:7:62 16:6:63 20:4:64 24:9:65"
@@ -264,14 +303,22 @@ mod tests {
         assert_eq!(beats(-20), "0:9 9:15 24:26 50:46");
         assert!(run(steps(), |s| notches(s, 10)).starts_with("0:43:60 43:31:61 74:22:62 96:43:64 "));
         assert!(run(steps(), |s| notches(s, -10)).starts_with("0:22:60 22:31:61 53:43:62 "));
-        assert!(run(steps(), |s| {
-            s.stretch = false;
-            notches(s, 10);
-        })
-        .starts_with("0:33:60 33:26:61 59:21:62 80:16:64 96:33:65 129:26:66 155:21:68 176:16:69 192:33:70 "));
-        assert!(run(steps(), |s| (s.period, s.trash, s.time) = (1, trash("1/3"), 0.5 - 6.0 * TIME_NOTCH)).starts_with("0:9:62 9:30:63 39:33:64 72:36:65 108:40:66 148:44:67 192:9:70 "));
-        assert!(run(steps(), |s| (s.period, s.trash, s.time, s.stretch) = (2, trash("2/4"), 0.5 + 12.0 * TIME_NOTCH, false))
-            .starts_with("0:40:60 40:37:61 77:34:62 111:31:63 142:30:68 172:27:69 199:25:70 224:24:71 "));
+        assert!(
+            run(steps(), |s| {
+                s.stretch = false;
+                notches(s, 10);
+            })
+            .starts_with("0:33:60 33:26:61 59:21:62 80:16:64 96:33:65 129:26:66 155:21:68 176:16:69 192:33:70 ")
+        );
+        assert!(
+            run(steps(), |s| (s.period, s.trash, s.time) = (1, trash("1/3"), 0.5 - 6.0 * TIME_NOTCH))
+                .starts_with("0:9:62 9:30:63 39:33:64 72:36:65 108:40:66 148:44:67 192:9:70 ")
+        );
+        assert!(
+            run(steps(), |s| (s.period, s.trash, s.time, s.stretch) =
+                (2, trash("2/4"), 0.5 + 12.0 * TIME_NOTCH, false))
+            .starts_with("0:40:60 40:37:61 77:34:62 111:31:63 142:30:68 172:27:69 199:25:70 224:24:71 ")
+        );
         // 64 one-step notes over 16 beats.
         let runs = || (0..64).map(|i| note(i * 24, 24, 36 + (i % 48) as u16)).collect::<Vec<_>>();
         let starts = |n: i32| {
@@ -307,6 +354,10 @@ mod tests {
     fn steps_without_length() {
         let s = Settings::default();
         let out = claw(vec![note(10, 0, 60), note(80, 0, 61)], &s, 96);
-        assert_eq!(out.iter().map(|n| (n.position, n.length)).collect::<Vec<_>>(), [(13, 0)], "the one in the trashed quarter goes");
+        assert_eq!(
+            out.iter().map(|n| (n.position, n.length)).collect::<Vec<_>>(),
+            [(13, 0)],
+            "the one in the trashed quarter goes"
+        );
     }
 }

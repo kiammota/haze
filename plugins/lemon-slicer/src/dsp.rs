@@ -129,7 +129,15 @@ impl Engine {
             self.ended.push((v.key, v.id));
         }
         self.clock += 1;
-        self.voices.push(Voice { key, id, slice: usize::from(slice), pos: 0.0, gain: velocity.clamp(0.0, 1.0), release: None, age: self.clock });
+        self.voices.push(Voice {
+            key,
+            id,
+            slice: usize::from(slice),
+            pos: 0.0,
+            gain: velocity.clamp(0.0, 1.0),
+            release: None,
+            age: self.clock,
+        });
     }
 
     /// The note ends: its voices fade out.
@@ -192,7 +200,11 @@ impl Engine {
                     *n -= 1;
                 }
                 // Reversed: from the slice's last frame back to its first.
-                let x = if span.reversed { (end as f64 - 1.0 - v.pos).max(span.start as f64) } else { span.start as f64 + v.pos };
+                let x = if span.reversed {
+                    (end as f64 - 1.0 - v.pos).max(span.start as f64)
+                } else {
+                    span.start as f64 + v.pos
+                };
                 let k = x.floor() as usize;
                 let f = (x - k as f64) as f32;
                 let at = |ch: &[f32], j: usize| ch.get(j.min(end.saturating_sub(1))).copied().unwrap_or(0.0);
@@ -206,7 +218,10 @@ impl Engine {
         }
         let ended = &mut self.ended;
         self.voices.retain(|v| {
-            let len = kit.spans.get(v.slice).map_or(0.0, |sp| ((if b.to_end { frames } else { sp.next }).saturating_sub(sp.start)) as f64);
+            let len = kit
+                .spans
+                .get(v.slice)
+                .map_or(0.0, |sp| ((if b.to_end { frames } else { sp.next }).saturating_sub(sp.start)) as f64);
             let done = v.pos >= len - 1.0 || v.release.is_some_and(|(n, _)| n == 0);
             if done {
                 ended.push((v.key, v.id));
@@ -268,7 +283,10 @@ mod tests {
         let mut e = Engine::new(1000.0);
         e.note_on(Some(&k), 60, 1.0, None);
         let out = play(&mut e, &k, 4, &Block { cents: 1200.0, ..plain() });
-        assert!((out[1] - 0.002).abs() < 1e-6 && (out[2] - 0.004).abs() < 1e-6, "an octave up reads two frames a sample");
+        assert!(
+            (out[1] - 0.002).abs() < 1e-6 && (out[2] - 0.004).abs() < 1e-6,
+            "an octave up reads two frames a sample"
+        );
     }
 
     #[test]

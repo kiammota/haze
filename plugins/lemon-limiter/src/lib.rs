@@ -151,7 +151,11 @@ impl Plugin for LemonLimiter {
             names: PortNames { aux_inputs: &["Sidechain"], ..PortNames::const_default() },
             ..AudioIOLayout::const_default()
         },
-        AudioIOLayout { main_input_channels: NonZeroU32::new(2), main_output_channels: NonZeroU32::new(2), ..AudioIOLayout::const_default() },
+        AudioIOLayout {
+            main_input_channels: NonZeroU32::new(2),
+            main_output_channels: NonZeroU32::new(2),
+            ..AudioIOLayout::const_default()
+        },
     ];
     const SAMPLE_ACCURATE_AUTOMATION: bool = false;
 
@@ -182,7 +186,12 @@ impl Plugin for LemonLimiter {
         self.dsp.reset();
     }
 
-    fn process(&mut self, buffer: &mut Buffer, aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
+    fn process(
+        &mut self,
+        buffer: &mut Buffer,
+        aux: &mut AuxiliaryBuffers,
+        ctx: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
         self.read_raw();
         let p = self.values();
         self.dsp.set_params(&p);
@@ -220,7 +229,13 @@ impl ClapPlugin for LemonLimiter {
     const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's limiter, compressor and noise gate");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Limiter, ClapFeature::Compressor, ClapFeature::Gate, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] = &[
+        ClapFeature::AudioEffect,
+        ClapFeature::Limiter,
+        ClapFeature::Compressor,
+        ClapFeature::Gate,
+        ClapFeature::Stereo,
+    ];
 }
 
 impl Vst3Plugin for LemonLimiter {

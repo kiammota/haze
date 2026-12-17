@@ -52,7 +52,8 @@ pub struct Shared {
 
 /// Every font open in this process, by file: the players that name the same file share one copy of it (a project
 /// with many channels on one large font would otherwise hold it many times over). Kept while some player uses it.
-static FONTS: Mutex<std::collections::BTreeMap<String, std::sync::Weak<Font>>> = Mutex::new(std::collections::BTreeMap::new());
+static FONTS: Mutex<std::collections::BTreeMap<String, std::sync::Weak<Font>>> =
+    Mutex::new(std::collections::BTreeMap::new());
 
 /// Font file `file`, the copy already open when there is one. The lock is held while it opens, so two players opening
 /// the same file at once read it once.
@@ -190,7 +191,12 @@ pub struct LemonSoundfont {
 
 impl Default for LemonSoundfont {
     fn default() -> Self {
-        LemonSoundfont { params: Arc::new(FontParams::default()), shared: Arc::new(Shared::default()), engine: dsp::Engine::new(44100.0), patch_seen: u64::MAX }
+        LemonSoundfont {
+            params: Arc::new(FontParams::default()),
+            shared: Arc::new(Shared::default()),
+            engine: dsp::Engine::new(44100.0),
+            patch_seen: u64::MAX,
+        }
     }
 }
 
@@ -237,7 +243,12 @@ impl Plugin for LemonSoundfont {
         Some(Box::new(editor::FontEditor::new(self.params.clone(), self.shared.clone())))
     }
 
-    fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, _ctx: &mut impl InitContext<Self>) -> bool {
+    fn initialize(
+        &mut self,
+        _layout: &AudioIOLayout,
+        config: &BufferConfig,
+        _ctx: &mut impl InitContext<Self>,
+    ) -> bool {
         self.engine.set_rate(config.sample_rate);
         // A restored state names its font: open it now (initialize may block).
         self.shared.rebuild(&self.params);
@@ -249,7 +260,12 @@ impl Plugin for LemonSoundfont {
         self.engine.reset();
     }
 
-    fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
+    fn process(
+        &mut self,
+        buffer: &mut Buffer,
+        _aux: &mut AuxiliaryBuffers,
+        ctx: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
         self.take_patch();
         if let Ok(mut q) = self.shared.previews.try_lock() {
             for (key, vel, on) in q.drain(..) {
@@ -280,11 +296,15 @@ impl Plugin for LemonSoundfont {
             match ev {
                 NoteEvent::NoteOn { note, velocity, voice_id, .. } => self.engine.note_on(note, velocity, voice_id),
                 NoteEvent::NoteOff { note, voice_id, .. } => self.engine.note_off(note, voice_id),
-                NoteEvent::PolyTuning { note, voice_id, tuning, .. } => self.engine.set_tuning(note, voice_id, f64::from(tuning)),
+                NoteEvent::PolyTuning { note, voice_id, tuning, .. } => {
+                    self.engine.set_tuning(note, voice_id, f64::from(tuning))
+                }
                 NoteEvent::MidiPitchBend { value, .. } => self.engine.controls.bend = value * 2.0 - 1.0,
                 NoteEvent::MidiChannelPressure { pressure, .. } => self.engine.controls.pressure = pressure,
                 NoteEvent::MidiCC { cc: 120 | 123, .. } | NoteEvent::Choke { .. } => self.engine.all_off(),
-                NoteEvent::MidiCC { cc, value, .. } if (cc as usize) < 128 && !matches!(cc, 7 | 10 | 11) => self.engine.controls.cc[cc as usize] = value,
+                NoteEvent::MidiCC { cc, value, .. } if (cc as usize) < 128 && !matches!(cc, 7 | 10 | 11) => {
+                    self.engine.controls.cc[cc as usize] = value
+                }
                 _ => {}
             }
             ended.extend(self.engine.take_ended());

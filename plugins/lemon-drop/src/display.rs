@@ -313,7 +313,10 @@ fn cubic(p: &[f32], i: usize, t: f32) -> f32 {
     let g = |k: isize| p[k.clamp(0, p.len() as isize - 1) as usize];
     let i = i as isize;
     let (p0, p1, p2, p3) = (g(i - 1), g(i), g(i + 1), g(i + 2));
-    0.5 * (2.0 * p1 + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t * t * t)
+    0.5 * (2.0 * p1
+        + (-p0 + p2) * t
+        + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t
+        + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t * t * t)
 }
 
 // ---- Spectrum
@@ -522,7 +525,8 @@ fn table_place(t: &[(f32, f32)], db: f32) -> f32 {
 
 pub fn meter_place(db: f32, scale: i32) -> f32 {
     let s = scale.clamp(0, 256) as f32 / 128.0;
-    let (a, b, f) = if s <= 1.0 { (&SCALE_0[..], &SCALE_128[..], s) } else { (&SCALE_128[..], &SCALE_256[..], s - 1.0) };
+    let (a, b, f) =
+        if s <= 1.0 { (&SCALE_0[..], &SCALE_128[..], s) } else { (&SCALE_128[..], &SCALE_256[..], s - 1.0) };
     let p = table_place(a, db) * (1.0 - f) + table_place(b, db) * f;
     p.clamp(-0.5, METER_FLOOR)
 }

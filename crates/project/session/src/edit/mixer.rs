@@ -29,7 +29,10 @@ pub fn track_mut(s: &mut crate::session::Session, n: u16) -> Option<&mut MixerTr
 
 /// "Master", "Bus 3", or the track's own name.
 pub fn name(s: &crate::session::Session, n: u16) -> String {
-    track(s, n).and_then(|m| m.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| if n == 0 { "Master".into() } else { format!("Bus {n}") })
+    track(s, n)
+        .and_then(|m| m.name.clone())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| if n == 0 { "Master".into() } else { format!("Bus {n}") })
 }
 
 /// A fader's value (unity when the track has none stored).
@@ -64,7 +67,11 @@ pub fn slot_color(s: &crate::session::Session, t: u16, slot: u8) -> Option<Rgb> 
 /// Automation and controllers follow mixer places that moved (`track` and `slot` as `target::moved` takes them; spec:
 /// audio/automation.md "Targets follow moves"): the project's targets (`Project::follow_mixer_places`), the event
 /// editor's, and the remote control links (`remote::follow`). A link whose place went goes.
-pub fn follow_places(s: &mut crate::session::Session, track: &dyn Fn(u16) -> Option<u16>, slot: &dyn Fn(u16, u8) -> Option<(u16, u8)>) {
+pub fn follow_places(
+    s: &mut crate::session::Session,
+    track: &dyn Fn(u16) -> Option<u16>,
+    slot: &dyn Fn(u16, u8) -> Option<(u16, u8)>,
+) {
     let view = crate::session::View::places(&s.project, track, slot);
     s.touched.views.push(view);
     s.project.get_mut().follow_mixer_places(track, slot);
@@ -90,7 +97,11 @@ pub fn slot_label(s: &crate::session::Session, t: u16, k: u8) -> Option<String> 
 /// Names slot `k` of track `t` (`None`: its plugin's name again).
 pub fn set_slot_label(s: &mut crate::session::Session, t: u16, k: u8, name: Option<String>) {
     s.project.write_if(|p| {
-        p.mixer.iter_mut().find(|m| m.index == t).and_then(|m| m.slot_names.get_mut(usize::from(k))).is_some_and(|v| std::mem::replace(v, name) != *v)
+        p.mixer
+            .iter_mut()
+            .find(|m| m.index == t)
+            .and_then(|m| m.slot_names.get_mut(usize::from(k)))
+            .is_some_and(|v| std::mem::replace(v, name) != *v)
     });
 }
 
@@ -107,7 +118,20 @@ pub fn swap_slots(s: &mut crate::session::Session, t: u16, a: u8, b: u8) {
         m.slot_colors.swap(x, y);
         m.slot_icons.swap(x, y);
     }
-    let swap = move |u: u16, k: u8| Some((u, if u != t { k } else if k == a { b } else if k == b { a } else { k }));
+    let swap = move |u: u16, k: u8| {
+        Some((
+            u,
+            if u != t {
+                k
+            } else if k == a {
+                b
+            } else if k == b {
+                a
+            } else {
+                k
+            },
+        ))
+    };
     follow_places(s, &Some, &swap);
     s.fx_requests.push(FxReq::Remap(vec![((t, a), (t, b)), ((t, b), (t, a))]));
     changed(s);
@@ -116,13 +140,19 @@ pub fn swap_slots(s: &mut crate::session::Session, t: u16, a: u8, b: u8) {
 /// Colours slot `k` of track `t` (`None`: none).
 pub fn set_slot_color(s: &mut crate::session::Session, t: u16, k: u8, color: Option<Rgb>) {
     s.project.write_if(|p| {
-        p.mixer.iter_mut().find(|m| m.index == t).and_then(|m| m.slot_colors.get_mut(usize::from(k))).is_some_and(|v| std::mem::replace(v, color) != *v)
+        p.mixer
+            .iter_mut()
+            .find(|m| m.index == t)
+            .and_then(|m| m.slot_colors.get_mut(usize::from(k)))
+            .is_some_and(|v| std::mem::replace(v, color) != *v)
     });
 }
 
 /// Whether slot `k` of track `t` holds Tesla (a project's Edison slots too; a name typed for the slot doesn't count).
 pub fn is_tesla(s: &crate::session::Session, t: u16, k: u8) -> bool {
-    track(s, t).and_then(|m| m.slots.get(usize::from(k))?.as_ref()).is_some_and(|p| crate::project_plugins::slot_title(p) == crate::plugins::TESLA)
+    track(s, t)
+        .and_then(|m| m.slots.get(usize::from(k))?.as_ref())
+        .is_some_and(|p| crate::project_plugins::slot_title(p) == crate::plugins::TESLA)
 }
 
 /// Track `t`'s first Tesla slot.
@@ -133,7 +163,12 @@ pub fn first_tesla(s: &crate::session::Session, t: u16) -> Option<u8> {
 
 /// Every Tesla in the mixer, as (track, slot).
 pub fn teslas(s: &crate::session::Session) -> Vec<(u16, u8)> {
-    s.project.mixer.iter().flat_map(|m| (0..m.slots.len() as u8).map(move |k| (m.index, k))).filter(|&(t, k)| is_tesla(s, t, k)).collect()
+    s.project
+        .mixer
+        .iter()
+        .flat_map(|m| (0..m.slots.len() as u8).map(move |k| (m.index, k)))
+        .filter(|&(t, k)| is_tesla(s, t, k))
+        .collect()
 }
 
 /// Slot `k`'s settings as a new plugin finds them: on, fully wet, default CPU settings, no name, colour or icon of its
@@ -186,7 +221,10 @@ pub fn auto_bypass_switch(s: &crate::session::Session) -> Option<bool> {
     let mut members = Vec::new();
     crate::container::each_member_cpu_of(&s.project, |c| members.push(c.smart_disable));
     let p = &s.project;
-    let slots = p.mixer.iter().flat_map(|m| m.slot_cpu.iter().zip(&m.slots).filter(|(_, p)| p.is_some()).map(|(c, _)| c.smart_disable));
+    let slots = p
+        .mixer
+        .iter()
+        .flat_map(|m| m.slot_cpu.iter().zip(&m.slots).filter(|(_, p)| p.is_some()).map(|(c, _)| c.smart_disable));
     let channels = p.channels.iter().filter(|c| c.kind == model::ChannelKind::Plugin).map(|c| c.misc.cpu.smart_disable);
     let all: Vec<bool> = slots.chain(channels).chain(members).collect();
     (!all.is_empty()).then(|| all.iter().any(|&on| !on))
@@ -269,7 +307,9 @@ pub fn trim_list(s: &crate::session::Session, non_empty: bool) -> Vec<u16> {
         let fed: Vec<u16> = gone
             .iter()
             .copied()
-            .filter(|&t| s.project.mixer.iter().any(|m| !gone.contains(&m.index) && m.index != t && m.routes.contains(&t)))
+            .filter(|&t| {
+                s.project.mixer.iter().any(|m| !gone.contains(&m.index) && m.index != t && m.routes.contains(&t))
+            })
             .collect();
         if fed.is_empty() {
             break;
@@ -457,7 +497,9 @@ pub fn reset_track(s: &mut crate::session::Session, n: u16) {
 
 /// Puts the saved state in `path` on track `n` (`named`: with its name and colour); the track's old effects go.
 pub fn open_state(s: &mut crate::session::Session, n: u16, path: &std::path::Path, named: bool) -> Option<String> {
-    let Some(st) = crate::mixer_state::load(path) else { return Some(format!("Couldn't read the mixer track state {}", path.display())) };
+    let Some(st) = crate::mixer_state::load(path) else {
+        return Some(format!("Couldn't read the mixer track state {}", path.display()));
+    };
     for k in 0..10u8 {
         if track(s, n).is_some_and(|m| m.slots[usize::from(k)].is_some()) {
             clear_slot(s, n, k);
@@ -473,7 +515,13 @@ pub fn open_state(s: &mut crate::session::Session, n: u16, path: &std::path::Pat
 
 /// The tracks routed into track `n`, in track order: its inputs, numbered from 1 (spec: audio/sidechain.md "Settings").
 pub fn inputs(s: &crate::session::Session, n: u16) -> Vec<u16> {
-    let mut ins: Vec<u16> = s.project.mixer.iter().filter(|m| m.index != 0 && m.index != n && m.routes.contains(&n)).map(|m| m.index).collect();
+    let mut ins: Vec<u16> = s
+        .project
+        .mixer
+        .iter()
+        .filter(|m| m.index != 0 && m.index != n && m.routes.contains(&n))
+        .map(|m| m.index)
+        .collect();
     ins.sort_unstable();
     ins
 }
@@ -482,16 +530,34 @@ pub fn inputs(s: &crate::session::Session, n: u16) -> Vec<u16> {
 #[derive(Debug, Clone, PartialEq)]
 pub enum FxReq {
     /// `state`: the instance starts from it (a Tesla set up for recording), else from its defaults.
-    Create { track: u16, slot: u8, index: usize, state: Option<Vec<u8>> },
-    Toggle { track: u16, slot: u8 },
-    Show { track: u16, slot: u8 },
-    Delete { track: u16, slot: u8 },
+    Create {
+        track: u16,
+        slot: u8,
+        index: usize,
+        state: Option<Vec<u8>>,
+    },
+    Toggle {
+        track: u16,
+        slot: u8,
+    },
+    Show {
+        track: u16,
+        slot: u8,
+    },
+    Delete {
+        track: u16,
+        slot: u8,
+    },
     /// Slots moved inside a track or tracks moved: `map[(t, s)] = (t2, s2)`; unlisted instances are dropped.
     Remap(Vec<((u16, u8), (u16, u8))>),
 }
 
 /// Where remote control link target `l` goes as mixer places move (`follow_places`); `None`: its place went.
-pub fn moved_link(l: crate::typein::Target, track: &dyn Fn(u16) -> Option<u16>, slot: &dyn Fn(u16, u8) -> Option<(u16, u8)>) -> Option<crate::typein::Target> {
+pub fn moved_link(
+    l: crate::typein::Target,
+    track: &dyn Fn(u16) -> Option<u16>,
+    slot: &dyn Fn(u16, u8) -> Option<(u16, u8)>,
+) -> Option<crate::typein::Target> {
     use crate::typein::Target as T;
     Some(match l {
         T::Knob(KnobId::MixPan(t)) => T::Knob(KnobId::MixPan(track(t)?)),
@@ -533,7 +599,8 @@ pub fn input_choices(d: Option<&crate::device::InputSource>) -> (Vec<(i32, Strin
     let Some(d) = d.filter(|d| !d.names.is_empty()) else { return (Vec::new(), Vec::new()) };
     let n = d.names.len();
     let name = |c: usize| d.names[c].clone();
-    let pairs: Vec<(i32, String)> = (0..n / 2).map(|k| (k as i32, format!("{} - {}", name(2 * k), name(2 * k + 1)))).collect();
+    let pairs: Vec<(i32, String)> =
+        (0..n / 2).map(|k| (k as i32, format!("{} - {}", name(2 * k), name(2 * k + 1)))).collect();
     let p = pairs.len() as i32;
     (pairs, (0..n).map(|c| (p + c as i32, name(c))).collect())
 }
@@ -589,19 +656,21 @@ pub fn fx_requests_in(ses: &mut crate::session::Session) -> FxDone {
         }
         ses.touched.repaint = true;
         match r {
-            FxReq::Create { track, slot, index, state } => match ses.plugins.create_effect(track, slot, index, state.as_deref()) {
-                Ok(_) => {
-                    ses.plugins.added(&ses.settings, crate::plugins::fx_key(track, slot));
-                    relink = true;
-                    out.windows.push((track, slot, false));
-                }
-                Err(e) => {
-                    if let Some(m) = track_mut(ses, track) {
-                        m.slots[usize::from(slot)] = None;
+            FxReq::Create { track, slot, index, state } => {
+                match ses.plugins.create_effect(track, slot, index, state.as_deref()) {
+                    Ok(_) => {
+                        ses.plugins.added(&ses.settings, crate::plugins::fx_key(track, slot));
+                        relink = true;
+                        out.windows.push((track, slot, false));
                     }
-                    ses.touched.views.push(crate::session::View::Message(format!("Effect: {e}")));
+                    Err(e) => {
+                        if let Some(m) = track_mut(ses, track) {
+                            m.slots[usize::from(slot)] = None;
+                        }
+                        ses.touched.views.push(crate::session::View::Message(format!("Effect: {e}")));
+                    }
                 }
-            },
+            }
             FxReq::Toggle { track, slot } => out.windows.push((track, slot, true)),
             FxReq::Show { track, slot } => out.windows.push((track, slot, false)),
             FxReq::Delete { track, slot } => {
@@ -638,7 +707,3 @@ pub struct FxDone {
     pub windows: Vec<(u16, u8, bool)>,
     pub trying: Option<usize>,
 }
-
-
-
-

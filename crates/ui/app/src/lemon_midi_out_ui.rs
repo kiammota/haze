@@ -26,7 +26,18 @@ impl crate::app::App {
         use crate::control::command::Command;
         let s = &mut self.state;
         crate::mixer::track_ids(s);
-        let c = Command::AddChannel { name: None, plugin: Some(LEMON_MIDI_OUT.into()), sample: None, track: None, kind: None, color: None, target: None, points: Vec::new(), children: Vec::new(), state: None };
+        let c = Command::AddChannel {
+            name: None,
+            plugin: Some(LEMON_MIDI_OUT.into()),
+            sample: None,
+            track: None,
+            kind: None,
+            color: None,
+            target: None,
+            points: Vec::new(),
+            children: Vec::new(),
+            state: None,
+        };
         let id = match crate::control_ui::command(s, crate::history::ADD_CHANNEL, None, vec![c]) {
             Ok(r) => r.first().and_then(|v| v["channel"].as_u64())? as u32,
             Err(e) => return Some(e),
@@ -42,7 +53,13 @@ impl crate::app::App {
     /// TOOLS ▸ Set up for MIDI export: the question first (spec: ui/menus.md "Prepare for MIDI export").
     pub fn ask_midi_export(&mut self) {
         use crate::dialog::{spans, Answer, Kind, Msg, Then};
-        self.show_msg(Msg::new(Kind::Question, "Confirm", spans(&[PREP_CONFIRM]), &[Answer::Ok, Answer::Cancel], Then::MidiExportConfirm));
+        self.show_msg(Msg::new(
+            Kind::Question,
+            "Confirm",
+            spans(&[PREP_CONFIRM]),
+            &[Answer::Ok, Answer::Cancel],
+            Then::MidiExportConfirm,
+        ));
     }
 
     /// Ok to the question (spec §6.6): every sampler and instrument plugin channel becomes a MIDI Out channel, MIDI
@@ -50,7 +67,16 @@ impl crate::app::App {
     /// group of its own (§4); names, places and notes stay. One undo step: the channels take new ids, so their old
     /// instruments, kept by the old ones (`Plugins::keep`), come back with an undo (`control::host`).
     pub fn prepare_midi_export(&mut self) -> String {
-        let rows: Vec<usize> = self.state.session.project.channels.iter().enumerate().filter(|(_, c)| matches!(c.kind, ChannelKind::Sampler | ChannelKind::Plugin)).map(|(r, _)| r).collect();
+        let rows: Vec<usize> = self
+            .state
+            .session
+            .project
+            .channels
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| matches!(c.kind, ChannelKind::Sampler | ChannelKind::Plugin))
+            .map(|(r, _)| r)
+            .collect();
         if rows.is_empty() {
             return "No channels to set up for MIDI export".into();
         }
@@ -59,7 +85,10 @@ impl crate::app::App {
         crate::mixer::track_ids(s);
         let groups = cut_groups(&rows.iter().map(|&r| s.session.project.channels[r].misc.cut).collect::<Vec<_>>());
         let ids: Vec<u32> = rows.iter().map(|&r| s.session.project.channels[r].id.0).collect();
-        let first = ids.iter().map(|&channel| Command::ReplaceInstrument { channel, plugin: Some(LEMON_MIDI_OUT.into()) }).collect();
+        let first = ids
+            .iter()
+            .map(|&channel| Command::ReplaceInstrument { channel, plugin: Some(LEMON_MIDI_OUT.into()) })
+            .collect();
         // The replaced channels' new ids, in order: each a MIDI channel of its own and a cut group of its own.
         let then = |_: &crate::app::State, r: &[serde_json::Value]| {
             r.iter()
@@ -71,7 +100,16 @@ impl crate::app::App {
                     if let Command::SetChannel { cut: c, cut_by: b, .. } = &mut cut {
                         (*c, *b) = (Some(groups[i]), Some(groups[i]));
                     }
-                    let out = Command::SetMidiOut { channel, midi_channel: Some((i % 16) as u8), port: None, patch: None, bank: None, bank2: None, send_levels: None, map_color: None };
+                    let out = Command::SetMidiOut {
+                        channel,
+                        midi_channel: Some((i % 16) as u8),
+                        port: None,
+                        patch: None,
+                        bank: None,
+                        bank2: None,
+                        send_levels: None,
+                        map_color: None,
+                    };
                     [out, cut]
                 })
                 .collect()
@@ -82,7 +120,11 @@ impl crate::app::App {
         self.sync_midi_outs();
         self.open_channel_window(rows[0]);
         let n = rows.len();
-        format!("Set up for MIDI export: {n} channel{} now play{} Lemon MIDI Out", if n == 1 { "" } else { "s" }, if n == 1 { "s" } else { "" })
+        format!(
+            "Set up for MIDI export: {n} channel{} now play{} Lemon MIDI Out",
+            if n == 1 { "" } else { "s" },
+            if n == 1 { "s" } else { "" }
+        )
     }
 }
 
@@ -113,7 +155,10 @@ mod tests {
         let row = a.state.session.project.channels.len() - 1;
         let ch = &a.state.session.project.channels[row];
         assert!(is_midi_out(ch));
-        assert_eq!((ch.name.as_deref(), ch.plugin.as_deref(), ch.mixer_track, ch.color), (Some(LEMON_MIDI_OUT), Some(FILE_NAME), 0, Some(COLOR)));
+        assert_eq!(
+            (ch.name.as_deref(), ch.plugin.as_deref(), ch.mixer_track, ch.color),
+            (Some(LEMON_MIDI_OUT), Some(FILE_NAME), 0, Some(COLOR))
+        );
         assert_eq!(ch.plugin_state.as_deref(), Some(default_state().as_slice()));
         assert_eq!(crate::project_plugins::plugin_title(ch).as_deref(), Some("Lemon MIDI Out"));
         assert!(a.state.shown(crate::app::Win::Plugin) && a.state.plugin_channel == row, "its window opens");
@@ -139,7 +184,10 @@ mod tests {
         assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
         let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
         let ch = &saved.channels[row];
-        assert_eq!((ch.kind, ch.plugin.as_deref(), ch.plugin_state.as_deref()), (ChannelKind::Plugin, Some(FILE_NAME), Some(state.as_slice())));
+        assert_eq!(
+            (ch.kind, ch.plugin.as_deref(), ch.plugin_state.as_deref()),
+            (ChannelKind::Plugin, Some(FILE_NAME), Some(state.as_slice()))
+        );
 
         // Reopened: played again, not looked for as an installed plugin; saved again unchanged.
         let mut b = App::new(None);
@@ -147,7 +195,11 @@ mod tests {
         b.open(path.clone());
         b.sync_native();
         b.sync_midi_outs();
-        assert!(b.state.session.plugins.midi_outs.contains_key(&row) && !b.state.session.hosted_rows.contains(&row), "{:?}", b.state.message);
+        assert!(
+            b.state.session.plugins.midi_outs.contains_key(&row) && !b.state.session.hosted_rows.contains(&row),
+            "{:?}",
+            b.state.message
+        );
         assert_eq!(row_settings(&b.state.session.project, row), Some(want));
         b.save_to(path.clone());
         let again = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
@@ -169,12 +221,19 @@ mod tests {
         for _ in 0..4 {
             a.plugin_tick();
         }
-        assert!(a.state.session.hosted_rows.contains(&0) && a.state.session.hosted_rows.contains(&trio), "{:?}", a.state.session.hosted_rows);
+        assert!(
+            a.state.session.hosted_rows.contains(&0) && a.state.session.hosted_rows.contains(&trio),
+            "{:?}",
+            a.state.session.hosted_rows
+        );
         let before = a.state.session.project.channels.clone();
 
         a.ask_midi_export();
         let Some(crate::dialog::Body::Msg(m)) = a.state.dialogs.last().map(|d| &d.body) else { panic!("the question") };
-        assert_eq!((m.title.as_str(), m.text[0].0.as_str(), &m.then), ("Confirm", PREP_CONFIRM, &crate::dialog::Then::MidiExportConfirm));
+        assert_eq!(
+            (m.title.as_str(), m.text[0].0.as_str(), &m.then),
+            ("Confirm", PREP_CONFIRM, &crate::dialog::Then::MidiExportConfirm)
+        );
         a.state.dialogs.clear();
 
         let msg = a.prepare_midi_export();
@@ -192,7 +251,10 @@ mod tests {
         assert!(!a.state.session.hosted_rows.iter().any(|&r| r <= trio), "the instruments went");
         assert_eq!(a.state.session.plugins.midi_outs.len(), 6);
         assert!(a.state.shown(crate::app::Win::Plugin) && a.state.plugin_channel == 0);
-        assert_eq!(a.state.session.history.entries(&crate::settings_file::store()).last().map(|e| e.1), Some(PREP_LABEL));
+        assert_eq!(
+            a.state.session.history.entries(&crate::settings_file::store()).last().map(|e| e.1),
+            Some(PREP_LABEL)
+        );
 
         a.undo_key(false);
         for _ in 0..4 {
@@ -201,7 +263,11 @@ mod tests {
         for (i, ch) in a.state.session.project.channels.iter().enumerate() {
             assert_eq!(ch, &before[i], "row {i} back");
         }
-        assert!(a.state.session.hosted_rows.contains(&0) && a.state.session.hosted_rows.contains(&trio), "the instruments back: {:?}", a.state.session.hosted_rows);
+        assert!(
+            a.state.session.hosted_rows.contains(&0) && a.state.session.hosted_rows.contains(&trio),
+            "the instruments back: {:?}",
+            a.state.session.hosted_rows
+        );
         assert!(a.state.session.plugins.midi_outs.is_empty());
     }
 
@@ -213,14 +279,19 @@ mod tests {
         let _ = std::fs::create_dir_all(&dir);
         let (first, second) = (dir.join("a.flp"), dir.join("b.flp"));
         let mut a = app();
-        a.state.session.project.get_mut().patterns[0].notes.push(model::Note { length: 48, key: 60, ..model::Note::step(2, 0) });
+        a.state.session.project.get_mut().patterns[0].notes.push(model::Note {
+            length: 48,
+            key: 60,
+            ..model::Note::step(2, 0)
+        });
         a.save_to(first.clone());
         let mut b = App::new(None);
         b.state.session.plugins.available = crate::plugins::builtin();
         b.open(first.clone());
         assert!(b.state.session.project.channels.iter().all(|c| c.rack.origin.is_some()));
         b.prepare_midi_export();
-        let states: Vec<Option<Vec<u8>>> = b.state.session.project.channels.iter().map(|c| c.plugin_state.clone()).collect();
+        let states: Vec<Option<Vec<u8>>> =
+            b.state.session.project.channels.iter().map(|c| c.plugin_state.clone()).collect();
         b.save_to(second.clone());
         assert!(b.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", b.state.message);
         let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&second).unwrap()).unwrap()).unwrap();

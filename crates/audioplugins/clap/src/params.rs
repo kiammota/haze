@@ -12,7 +12,9 @@
 use std::ptr;
 
 use clap_sys::events::{clap_event_header, clap_event_param_value, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE};
-use clap_sys::ext::params::{clap_param_info, clap_plugin_params, CLAP_PARAM_IS_STEPPED, CLAP_PARAM_RESCAN_ALL, CLAP_PARAM_RESCAN_INFO};
+use clap_sys::ext::params::{
+    clap_param_info, clap_plugin_params, CLAP_PARAM_IS_STEPPED, CLAP_PARAM_RESCAN_ALL, CLAP_PARAM_RESCAN_INFO,
+};
 use clap_sys::plugin::clap_plugin;
 
 use crate::Plugin;
@@ -151,7 +153,8 @@ mod tests {
 
     #[test]
     fn a_range_is_found_by_id_at_its_first_place() {
-        let ranges: Vec<Range> = vec![(900, 0.0, 1.0, false), (7, 0.0, 2.0, false), (u32::MAX, 0.0, 1.0, false), (7, 0.0, 3.0, true)];
+        let ranges: Vec<Range> =
+            vec![(900, 0.0, 1.0, false), (7, 0.0, 2.0, false), (u32::MAX, 0.0, 1.0, false), (7, 0.0, 3.0, true)];
         let by = by_id(&ranges);
         assert_eq!(place(&by, 900), Some(0));
         assert_eq!(place(&by, 7), Some(1));

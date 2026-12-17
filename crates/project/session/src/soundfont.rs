@@ -71,7 +71,11 @@ pub fn plugin_state(st: &crate::settings_file::SettingsStore, fl: &[u8]) -> Vec<
     #[cfg(feature = "stock-soundfont")]
     {
         let stored = lemon_soundfont::params::stored_path(fl);
-        let path = if stored.is_empty() { String::new() } else { crate::plugins::resolve_sample(st, &lemon_soundfont::resolve(&stored)) };
+        let path = if stored.is_empty() {
+            String::new()
+        } else {
+            crate::plugins::resolve_sample(st, &lemon_soundfont::resolve(&stored))
+        };
         lemon_soundfont::params::plugin_state_from_fl(fl, &path)
     }
     #[cfg(not(feature = "stock-soundfont"))]
@@ -90,13 +94,16 @@ pub fn general_midi_states(font: &std::path::Path, wants: &[(u16, u8)]) -> Resul
     {
         let path = font.to_string_lossy();
         if path.chars().count() > 255 || path.chars().any(|c| c as u32 > 255) {
-            return Err(format!("{LEMON_SOUNDFONT} can't keep this file's path; move it to a folder with a shorter or plainer name"));
+            return Err(format!(
+                "{LEMON_SOUNDFONT} can't keep this file's path; move it to a folder with a shorter or plainer name"
+            ));
         }
         let ids = lemon_soundfont::sf2::preset_ids(font)?;
         wants
             .iter()
             .map(|&(bank, program)| {
-                let (bank, program) = lemon_soundfont::sf2::general_midi_preset(&ids, bank, u16::from(program)).ok_or("the SoundFont has no presets")?;
+                let (bank, program) = lemon_soundfont::sf2::general_midi_preset(&ids, bank, u16::from(program))
+                    .ok_or("the SoundFont has no presets")?;
                 let mut st = lemon_soundfont::state::State::default();
                 st.set_path(&path);
                 st.set_program(bank, program);

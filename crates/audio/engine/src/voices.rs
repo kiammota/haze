@@ -74,11 +74,7 @@ impl VoiceLedger {
     }
 
     fn release_left(&self) -> f64 {
-        if self.reports {
-            MAX_TAIL_SECONDS
-        } else {
-            self.tail
-        }
+        if self.reports { MAX_TAIL_SECONDS } else { self.tail }
     }
 
     /// A note off: the held voices of `key` ring out.
@@ -123,7 +119,10 @@ impl VoiceLedger {
         let by_id = (id >= 0).then(|| self.voices.iter().position(|v| v.id == id)).flatten();
         let at = by_id.or_else(|| {
             let key = u8::try_from(key).ok()?;
-            self.voices.iter().position(|v| v.key == key && v.left.is_some()).or_else(|| self.voices.iter().position(|v| v.key == key))
+            self.voices
+                .iter()
+                .position(|v| v.key == key && v.left.is_some())
+                .or_else(|| self.voices.iter().position(|v| v.key == key))
         });
         if let Some(i) = at {
             self.voices.remove(i);

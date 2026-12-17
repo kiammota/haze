@@ -134,7 +134,14 @@ pub fn split_by_channel(s: &mut crate::session::Session, cur: u16) {
     for (j, (ch, name)) in (1..).zip(rest) {
         // Control points stay with the original (only notes are divided).
         let notes = orig.notes.iter().filter(|n| n.channel == *ch).copied().collect();
-        *pat_mut(s, cur + j) = Pattern { number: cur + j, name: Some(name.clone()), notes, controls: Vec::new(), id: model::Id::NONE, ..orig.clone() };
+        *pat_mut(s, cur + j) = Pattern {
+            number: cur + j,
+            name: Some(name.clone()),
+            notes,
+            controls: Vec::new(),
+            id: model::Id::NONE,
+            ..orig.clone()
+        };
     }
     if let Some(a) = s.project.get_mut().arrangement_mut() {
         // Clips are drawn in record order: the new ones go just before their original, which stays on top.
@@ -158,7 +165,15 @@ pub fn set_signature(s: &mut crate::session::Session, n: u16, sig: Option<(u8, u
     let markers = &mut pat_mut(s, n).markers;
     markers.retain(|m| !(m.kind == TimeMarker::SIGNATURE && m.position == 0));
     if let Some((num, den)) = sig {
-        markers.insert(0, TimeMarker { kind: TimeMarker::SIGNATURE, numerator: num, denominator: den, ..TimeMarker::new(0, &format!("{num}/{den}")) });
+        markers.insert(
+            0,
+            TimeMarker {
+                kind: TimeMarker::SIGNATURE,
+                numerator: num,
+                denominator: den,
+                ..TimeMarker::new(0, &format!("{num}/{den}"))
+            },
+        );
     }
     crate::edit::playlist::refit_pattern_clips(s, n, old);
 }
@@ -194,5 +209,3 @@ pub fn random_color(seed: u64) -> Rgb {
     let u = |v: f32| ((v + m) * 255.0).round().clamp(0.0, 255.0) as u8;
     Rgb::new(u(r), u(g), u(b))
 }
-
-

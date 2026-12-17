@@ -99,7 +99,8 @@ pub fn work_y(s: &State) -> f32 {
 /// Display scale of the main window's top band (the toolbar rows, `WORK_Y` tall in its own px for two rows) for a
 /// window at scale `main`: General ▸ Display ▸ Toolbars scaling (Main = `main`). Spec: ui/ui-scaling.md §1.
 pub fn toolbar_scale(main: f32) -> f32 {
-    let pct = crate::prefs::choice(&crate::prefs::TOOLBARS_SCALING).strip_suffix('%').and_then(|p| p.parse::<f32>().ok());
+    let pct =
+        crate::prefs::choice(&crate::prefs::TOOLBARS_SCALING).strip_suffix('%').and_then(|p| p.parse::<f32>().ok());
     pct.map_or(main, |p| p / 100.0)
 }
 
@@ -228,7 +229,8 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
         ui.c.push_clip(a);
         // Transparent windows: one that isn't the active one shows what is behind it (spec: ui/animations.md §4.9). A
         // maximized one has nothing behind it to show.
-        let inactive = i + 1 != s.z.len() && !s.is_max(win) && crate::prefs::index(&crate::prefs::TRANSPARENT_WINDOWS) == 1;
+        let inactive =
+            i + 1 != s.z.len() && !s.is_max(win) && crate::prefs::index(&crate::prefs::TRANSPARENT_WINDOWS) == 1;
         let opacity = s.motion.borrow_mut().window_opacity(win, None, inactive, a);
         let behind = (opacity < 1.0 && ui.c.visible(a)).then(|| ui.c.begin_layer(a, false));
         match win {
@@ -269,7 +271,9 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
         // At Toolbars scaling (spec: ui/ui-scaling.md §1): the band works in its own px, `k` of the window's each, so
         // it is `w / k` of them wide; what doesn't fit is left out (`toolbar::room`).
         let scale = toolbar_scale(ui.c.scale) * responsive_scale(s);
-        ui.part(Seg::Toolbar, Rect::new(0.0, 0.0, w, band_h(s)), |ui| ui.scaled(scale, |ui, k| toolbar::paint(ui, s, f, w / k)));
+        ui.part(Seg::Toolbar, Rect::new(0.0, 0.0, w, band_h(s)), |ui| {
+            ui.scaled(scale, |ui, k| toolbar::paint(ui, s, f, w / k))
+        });
     }
     // The floating hint bar, over every window (spec: ui/toolbar-menu.md §4).
     if s.toolbar.hint_bar {
@@ -448,7 +452,14 @@ pub fn window_frame_ex(ui: &mut Ui, win: Win, r: Rect, title: &str, title_x: f32
         ui.c.fill_rect(Rect::new(r.x, r.y + 22.0, r.w, 1.0), t.splitter_dark);
     }
     // The title stops short of the window buttons (a narrow window cuts it).
-    ui.c.text_clip(ui::Font::new(17), r.x + title_x, r.y + 1.0, (title_room(r, buttons) - title_x).max(0.0), t.text, title);
+    ui.c.text_clip(
+        ui::Font::new(17),
+        r.x + title_x,
+        r.y + 1.0,
+        (title_room(r, buttons) - title_x).max(0.0),
+        t.text,
+        title,
+    );
     ui.hit(bar, Action::WinDrag(win), "Drag to move");
     // Minimize / maximize / close glyphs at the right (1862, 1881, 1901 at full width).
     if buttons {
@@ -602,7 +613,13 @@ pub fn tool_button(ui: &mut Ui, r: Rect, icon: Icon, on: bool, action: Action, h
     }
     let hov = ui.hit(r, action.clone(), hint);
     let down = ui.down(r, &action);
-    let look = if on { Look::On } else if down { Look::Hot } else { Look::Off };
+    let look = if on {
+        Look::On
+    } else if down {
+        Look::Hot
+    } else {
+        Look::Off
+    };
     lit_button(ui, r, icon, look, Look::Hover, hov && !on && !down);
 }
 
@@ -633,7 +650,9 @@ pub fn sunken(ui: &mut Ui, r: Rect, fill: Color) {
 
 /// A ring knob (toolbar style): arc from the minimum; bipolar knobs pass `center = true`.
 pub fn knob(ui: &mut Ui, cx: f32, cy: f32, r: f32, value: f32, center: bool, _c: Color, _track: Color) {
-    hover_look(ui, Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r), |c, t, st| kit::knob(c, t, cx, cy, r, value, center, kit::KnobLook::Ring, st));
+    hover_look(ui, Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r), |c, t, st| {
+        kit::knob(c, t, cx, cy, r, value, center, kit::KnobLook::Ring, st)
+    });
 }
 
 /// A control in `area` drawn as `draw` says, its hover look coming and going over its look at rest (spec:
@@ -656,7 +675,9 @@ pub fn hover_look(ui: &mut Ui, area: Rect, draw: impl Fn(&mut ui::Canvas, &theme
 
 /// A dark glossy ball knob (mixer, rack, slots) with a pointer.
 pub fn ball_knob(ui: &mut Ui, cx: f32, cy: f32, r: f32, value: f32) {
-    hover_look(ui, Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r), |c, t, st| kit::knob(c, t, cx, cy, r, value, false, kit::KnobLook::Ball, st));
+    hover_look(ui, Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r), |c, t, st| {
+        kit::knob(c, t, cx, cy, r, value, false, kit::KnobLook::Ball, st)
+    });
 }
 
 /// A round LED (spec §7: grey ring, green ball with a bright core when lit).
@@ -680,7 +701,11 @@ pub fn remember_check(ui: &mut Ui, x: f32, cy: f32, on: bool, action: Action) {
     let t = ui.t;
     let f = ui::Font::new(13);
     let w = remember_width(ui);
-    let hov = ui.hit(Rect::new(x, cy - 10.0, w, 20.0), action, "Ok with this ticked turns this message off (Manage messages)");
+    let hov = ui.hit(
+        Rect::new(x, cy - 10.0, w, 20.0),
+        action,
+        "Ok with this ticked turns this message off (Manage messages)",
+    );
     let b = Rect::new(x, (cy - 6.5).round(), 13.0, 13.0);
     ui.c.fill_rrect(b, 2.0, t.s(0x141516));
     ui.c.stroke_rrect(b, 2.0, 1.0, if hov { t.glyph_dim } else { t.text_dim });

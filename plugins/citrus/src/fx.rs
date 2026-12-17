@@ -102,7 +102,8 @@ impl Decimator {
             return n;
         }
         let out = n >> (from - to);
-        let quiet = bus.iter().all(|c| c[..n].iter().all(|x| x.abs() <= 1e-6)) && self.stages[to..from].iter().all(Stage::quiet);
+        let quiet = bus.iter().all(|c| c[..n].iter().all(|x| x.abs() <= 1e-6))
+            && self.stages[to..from].iter().all(Stage::quiet);
         if quiet {
             return out;
         }
@@ -119,18 +120,14 @@ impl Decimator {
 // Chorus
 
 const T: [f32; 20] = [
-    0.967, 1.039, 1.021, 0.1013, 0.977, 1.033, 0.997, 0.971, 1.061, 0.947, 1.031, 0.1009, 1.063, 0.953, 0.991, 1.049, 0.983, 1.051, 1.019,
-    1.069,
+    0.967, 1.039, 1.021, 0.1013, 0.977, 1.033, 0.997, 0.971, 1.061, 0.947, 1.031, 0.1009, 1.063, 0.953, 0.991, 1.049,
+    0.983, 1.051, 1.019, 1.069,
 ];
 
 /// A single rounded toward zero.
 fn tz(x: f64) -> f32 {
     let y = x as f32;
-    if f64::from(y).abs() > x.abs() {
-        if y > 0.0 { y.next_down() } else { y.next_up() }
-    } else {
-        y
-    }
+    if f64::from(y).abs() > x.abs() { if y > 0.0 { y.next_down() } else { y.next_up() } } else { y }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -163,7 +160,9 @@ impl Chorus {
         let [delay, spread, cross, volume] = [19, 20, 21, 22].map(|i| st.s[i] as f32 / 128.0);
         let c = |x: f32, top: f64| s((f64::from(x) * ln(11.0)).exp() - 1.0) * s(top / 10.0);
         let dp = c(depth, 1092.5);
-        let pace = 2147483648.0 / (f64::from(s((f64::from(s(1.0 - f64::from(speed))) * ln(101.0)).exp() - 1.0)) * 75000.0 + 50000.0) * 500.0;
+        let pace = 2147483648.0
+            / (f64::from(s((f64::from(s(1.0 - f64::from(speed))) * ln(101.0)).exp() - 1.0)) * 75000.0 + 50000.0)
+            * 500.0;
         let dl = c(delay, 4410.0);
         let sp = s(f64::from(s((f64::from(spread) * ln(1001.0)).exp() - 1.0)) / 1000.0);
         let mix = |own: f64, shared: f64| own * f64::from(sp) + shared * f64::from(s(1.0 - f64::from(sp)));
@@ -181,7 +180,8 @@ impl Chorus {
             let gain = if second { [other, 1.0] } else { [1.0, other] };
             total = s(f64::from(total) + f64::from(gain[0].abs()) + f64::from(gain[1].abs()));
             let mut sweep = dp * weight + 10.0;
-            let inc = round(mix(pace * f64::from(vary) / f64::from(sweep), pace / f64::from(dp + 10.0)) * f64::from(k)) as i64 as u32;
+            let inc = round(mix(pace * f64::from(vary) / f64::from(sweep), pace / f64::from(dp + 10.0)) * f64::from(k))
+                as i64 as u32;
             let mut centre = s(mix(f64::from(dl * weight * vary), f64::from(dl)));
             let start = round(f64::from(weight * sp) * 2.1474836e9 / 256.0) as i64 as u32;
             sweep /= k;
@@ -265,8 +265,10 @@ impl DelayLine {
         let dl = &st.delays[k];
         let tr = f64::from(dl.time) * f64::from(rate);
         let d = if dl.synced { round(tr * 0.3125 / f64::from(tempo)) } else { round(tr / 384.0) }.max(1) as usize;
-        let units = s(f64::from(s((f64::from(s(f64::from(dl.stereo.abs()) * (1.0 / 512.0))) * ln(1001.0)).exp() - 1.0)) * 50.0);
-        let off = round(f64::from(s(f64::from(s(f64::from(units) * f64::from(rate as f32))) / 100000.0))).max(0) as usize;
+        let units =
+            s(f64::from(s((f64::from(s(f64::from(dl.stereo.abs()) * (1.0 / 512.0))) * ln(1001.0)).exp() - 1.0)) * 50.0);
+        let off =
+            round(f64::from(s(f64::from(s(f64::from(units) * f64::from(rate as f32))) / 100000.0))).max(0) as usize;
         let offset = if dl.stereo > 0 { [0, off] } else { [off, 0] };
         let fb = f64::from(s(f64::from(dl.feedback) * (1.0 / 128.0)));
         let gain = if dl.level == 0 {
@@ -403,11 +405,18 @@ impl Plate {
             s((t - 1.0) / (t + 1.0))
         };
         let pr = f64::from(k[2]) * f64::from(rate);
-        let predelay = if st.reverb.tempo { round(pr * 0.3125 / f64::from(tempo)) } else { round(pr / 384.0) }.max(1) as usize;
+        let predelay =
+            if st.reverb.tempo { round(pr * 0.3125 / f64::from(tempo)) } else { round(pr / 384.0) }.max(1) as usize;
         let geom = Geometry::new(k[3], ir);
         let len = |i: usize| geom.lengths[i] as i32;
         let d = s(f64::from(k[4]) * 0.01);
-        let diff = |n: i32, spread: f64| if d == 0.0 { 0.0 } else { s((LN001 * f64::from(s(f64::from(n) * f64::from(q * 0.5))) / (f64::from(d) * spread)).exp()) };
+        let diff = |n: i32, spread: f64| {
+            if d == 0.0 {
+                0.0
+            } else {
+                s((LN001 * f64::from(s(f64::from(n) * f64::from(q * 0.5))) / (f64::from(d) * spread)).exp())
+            }
+        };
         let lp = (len(5) + len(7) + len(9) + len(11)) as f32;
         let tl = s(f64::from(k[5]) * f64::from(rate) / 10.0);
         let decay = quarter(lp, tl);
@@ -552,7 +561,14 @@ impl Section {
         let rate = host_rate << e;
         let eq = (st.eq.mode != 0).then(|| {
             let b = st.eq.bands;
-            (st.eq.mode, TrackEq::typed([0, 1, 2].map(|k| [b[k][0], b[k][1], b[k][2]]), [0, 1, 2].map(|k| b[k][3].clamp(0, 2) as usize), rate))
+            (
+                st.eq.mode,
+                TrackEq::typed(
+                    [0, 1, 2].map(|k| [b[k][0], b[k][1], b[k][2]]),
+                    [0, 1, 2].map(|k| b[k][3].clamp(0, 2) as usize),
+                    rate,
+                ),
+            )
         });
         let chorus = Chorus::new(st, rate);
         let reverb_on = st.reverb.on;

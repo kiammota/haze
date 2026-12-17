@@ -30,12 +30,14 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{define_class, msg_send, AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{
-    NSBackingStoreType, NSCursor, NSCursorFrameResizeDirections, NSCursorFrameResizePosition, NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSPanel, NSResponder, NSScreen, NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow,
-    NSWindowCollectionBehavior, NSWindowStyleMask,
+    NSBackingStoreType, NSCursor, NSCursorFrameResizeDirections, NSCursorFrameResizePosition, NSEvent, NSEventMask,
+    NSEventModifierFlags, NSEventType, NSPanel, NSResponder, NSScreen, NSTrackingArea, NSTrackingAreaOptions, NSView,
+    NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask,
 };
 use objc2_core_foundation::{CFRetained, CGFloat, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{
-    CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider, CGImage, CGImageAlphaInfo, CGImageByteOrderInfo, CGImageComponentInfo, CGImagePixelFormatInfo, CGMutablePath,
+    CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider, CGImage, CGImageAlphaInfo,
+    CGImageByteOrderInfo, CGImageComponentInfo, CGImagePixelFormatInfo, CGMutablePath,
 };
 use objc2_foundation::{NSComparisonResult, NSPoint, NSRect, NSSize};
 use objc2_quartz_core::{CAShapeLayer, CATransaction};
@@ -328,8 +330,9 @@ impl FramePanel {
     /// A hidden detached frame's panel at `rect` (AppKit screen coordinates).
     fn new(mtm: MainThreadMarker, rect: NSRect) -> Retained<FramePanel> {
         let this = mtm.alloc::<FramePanel>().set_ivars(());
-        let p: Retained<FramePanel> =
-            unsafe { msg_send![super(this), initWithContentRect: rect, styleMask: NSWindowStyleMask::Borderless, backing: NSBackingStoreType::Buffered, defer: false] };
+        let p: Retained<FramePanel> = unsafe {
+            msg_send![super(this), initWithContentRect: rect, styleMask: NSWindowStyleMask::Borderless, backing: NSBackingStoreType::Buffered, defer: false]
+        };
         unsafe { p.setReleasedWhenClosed(false) };
         // Above the main window while Haze is active, hidden while another application is.
         p.setFloatingPanel(true);
@@ -377,7 +380,14 @@ fn rect(x: f64, y: f64, w: f64, h: f64) -> NSRect {
 impl FrameWindow {
     /// A hidden frame for an editor of `editor` logical px (points) at screen position `pos` (screen px, top-left): a
     /// view in `owner` (the main window's view; docked) or a panel of its own (`detached`). `raise` shows it.
-    pub fn new(owner: isize, info: ChannelInfo, editor: (f32, f32), scale: f32, pos: (i32, i32), detached: bool) -> Result<FrameWindow, String> {
+    pub fn new(
+        owner: isize,
+        info: ChannelInfo,
+        editor: (f32, f32),
+        scale: f32,
+        pos: (i32, i32),
+        detached: bool,
+    ) -> Result<FrameWindow, String> {
         let mtm = MainThreadMarker::new().ok_or("plugin windows open on the main thread")?;
         install_monitor(mtm);
         let owner_view = unsafe { view_of(owner) }.map(|v| v.retain());
@@ -393,11 +403,24 @@ impl FrameWindow {
         let f = Rc::new_cyclic(|me: &Weak<Frame>| {
             let view = FrameView::new(mtm, me.clone(), rect(0.0, 0.0, f64::from(w), f64::from(h)));
             view.setWantsLayer(true);
-            let area = NSView::initWithFrame(NSView::alloc(mtm), rect(f64::from(BORDER), f64::from(ay), f64::from(editor.0), f64::from(editor.1)));
+            let area = NSView::initWithFrame(
+                NSView::alloc(mtm),
+                rect(f64::from(BORDER), f64::from(ay), f64::from(editor.0), f64::from(editor.1)),
+            );
             view.addSubview(&area);
             // Hover over the frame (hints, the Misc page), whether or not its window has the keyboard.
-            let opts = NSTrackingAreaOptions::MouseMoved | NSTrackingAreaOptions::ActiveAlways | NSTrackingAreaOptions::InVisibleRect;
-            let track = unsafe { NSTrackingArea::initWithRect_options_owner_userInfo(NSTrackingArea::alloc(), NSRect::ZERO, opts, Some(track_owner(&view)), None) };
+            let opts = NSTrackingAreaOptions::MouseMoved
+                | NSTrackingAreaOptions::ActiveAlways
+                | NSTrackingAreaOptions::InVisibleRect;
+            let track = unsafe {
+                NSTrackingArea::initWithRect_options_owner_userInfo(
+                    NSTrackingArea::alloc(),
+                    NSRect::ZERO,
+                    opts,
+                    Some(track_owner(&view)),
+                    None,
+                )
+            };
             view.addTrackingArea(&track);
             view.setHidden(true);
             Frame {
@@ -619,7 +642,11 @@ impl Drop for FrameWindow {
         FRAMES.with(|fr| fr.borrow_mut().retain(|w| w.upgrade().is_some_and(|g| !Rc::ptr_eq(&g, f))));
         // An editor that held the main window's keyboard gives it back to the main window's view (the typing keyboard).
         let window = f.view.window();
-        let held = window.as_ref().and_then(|w| w.firstResponder()).and_then(|r| r.downcast::<NSView>().ok()).is_some_and(|v| v.isDescendantOf(&f.view));
+        let held = window
+            .as_ref()
+            .and_then(|w| w.firstResponder())
+            .and_then(|r| r.downcast::<NSView>().ok())
+            .is_some_and(|v| v.isDescendantOf(&f.view));
         f.view.removeFromSuperview();
         if let Some(p) = f.panel.borrow_mut().take() {
             p.setContentView(None);
@@ -640,7 +667,11 @@ pub fn stack(parent: isize, hwnds: &[isize]) {
 
 /// Orders `owner`'s subviews as `hwnds` (bottom to top; others below them) and lifts their layers above the app's.
 fn order(owner: &NSView, hwnds: &[isize]) {
-    unsafe extern "C-unwind" fn by_order(a: NonNull<NSView>, b: NonNull<NSView>, ctx: *mut c_void) -> NSComparisonResult {
+    unsafe extern "C-unwind" fn by_order(
+        a: NonNull<NSView>,
+        b: NonNull<NSView>,
+        ctx: *mut c_void,
+    ) -> NSComparisonResult {
         let order = unsafe { &*(ctx as *const Vec<isize>) };
         let at = |v: NonNull<NSView>| order.iter().position(|&h| h == v.as_ptr() as isize).map_or(-1, |i| i as isize);
         match at(a).cmp(&at(b)) {
@@ -649,7 +680,8 @@ fn order(owner: &NSView, hwnds: &[isize]) {
             std::cmp::Ordering::Greater => NSComparisonResult::Descending,
         }
     }
-    let now: Vec<isize> = owner.subviews().iter().map(|v| Retained::as_ptr(&v) as isize).filter(|h| hwnds.contains(h)).collect();
+    let now: Vec<isize> =
+        owner.subviews().iter().map(|v| Retained::as_ptr(&v) as isize).filter(|h| hwnds.contains(h)).collect();
     if now != hwnds {
         let want = hwnds.to_vec();
         unsafe { owner.sortSubviewsUsingFunction_context(by_order, &want as *const Vec<isize> as *mut c_void) };
@@ -670,8 +702,14 @@ impl Frame {
     /// The docked frames of the same main window, bottom to top.
     fn siblings(&self) -> Vec<isize> {
         let Some(o) = &self.owner else { return Vec::new() };
-        let frames: Vec<isize> = FRAMES.with(|fr| fr.borrow().iter().filter_map(Weak::upgrade).map(|f| Retained::as_ptr(&f.view) as isize).collect());
-        o.subviews().iter().map(|v| Retained::as_ptr(&v) as isize).filter(|h| frames.contains(h) || *h == Retained::as_ptr(&self.view) as isize).collect()
+        let frames: Vec<isize> = FRAMES.with(|fr| {
+            fr.borrow().iter().filter_map(Weak::upgrade).map(|f| Retained::as_ptr(&f.view) as isize).collect()
+        });
+        o.subviews()
+            .iter()
+            .map(|v| Retained::as_ptr(&v) as isize)
+            .filter(|h| frames.contains(h) || *h == Retained::as_ptr(&self.view) as isize)
+            .collect()
     }
 
     /// A docked frame goes in front of the other docked frames at once (the app restacks on its tick).
@@ -776,7 +814,14 @@ impl Frame {
 
     /// Whether frame point `p` (points) is shown (docked frames are clipped).
     fn shows(&self, p: NSPoint) -> bool {
-        self.shown.borrow().as_ref().is_none_or(|rs| rs.iter().any(|r| p.x >= r.origin.x && p.y >= r.origin.y && p.x < r.origin.x + r.size.width && p.y < r.origin.y + r.size.height))
+        self.shown.borrow().as_ref().is_none_or(|rs| {
+            rs.iter().any(|r| {
+                p.x >= r.origin.x
+                    && p.y >= r.origin.y
+                    && p.x < r.origin.x + r.size.width
+                    && p.y < r.origin.y + r.size.height
+            })
+        })
     }
 
     /// No clip (detached).
@@ -829,12 +874,25 @@ impl Frame {
             Some(rs) => {
                 let local: Vec<NSRect> = rs
                     .iter()
-                    .map(|r| rect(f64::from(r[0] - me[0]) / k, f64::from(r[1] - me[1]) / k, f64::from(r[2] - r[0]) / k, f64::from(r[3] - r[1]) / k))
+                    .map(|r| {
+                        rect(
+                            f64::from(r[0] - me[0]) / k,
+                            f64::from(r[1] - me[1]) / k,
+                            f64::from(r[2] - r[0]) / k,
+                            f64::from(r[3] - r[1]) / k,
+                        )
+                    })
                     .collect();
                 let path = CGMutablePath::new();
                 // The mask takes the flipped view's coordinates (y down), as AppKit draws its layer.
                 for r in &local {
-                    unsafe { CGMutablePath::add_rect(Some(&path), std::ptr::null(), CGRect::new(CGPoint::new(r.origin.x, r.origin.y), CGSize::new(r.size.width, r.size.height))) };
+                    unsafe {
+                        CGMutablePath::add_rect(
+                            Some(&path),
+                            std::ptr::null(),
+                            CGRect::new(CGPoint::new(r.origin.x, r.origin.y), CGSize::new(r.size.width, r.size.height)),
+                        )
+                    };
                 }
                 let mask = CAShapeLayer::new();
                 mask.setFrame(layer.bounds());
@@ -1011,8 +1069,27 @@ fn image(xrgb: Vec<u32>, w: usize, h: usize) -> Option<CFRetained<CGImage>> {
     let provider = unsafe { CGDataProvider::with_data(std::ptr::null_mut(), data, len, Some(release)) }?;
     let space = CGColorSpace::new_device_rgb()?;
     // 32-bit little-endian XRGB, as the canvas copies it out (and softbuffer shows the main window).
-    let info = CGBitmapInfo(CGImageAlphaInfo::NoneSkipFirst.0 | CGImageComponentInfo::Integer.0 | CGImageByteOrderInfo::Order32Little.0 | CGImagePixelFormatInfo::Packed.0);
-    unsafe { CGImage::new(w, h, 8, 32, w * 4, Some(&space), info, Some(&provider), std::ptr::null(), false, CGColorRenderingIntent::RenderingIntentDefault) }
+    let info = CGBitmapInfo(
+        CGImageAlphaInfo::NoneSkipFirst.0
+            | CGImageComponentInfo::Integer.0
+            | CGImageByteOrderInfo::Order32Little.0
+            | CGImagePixelFormatInfo::Packed.0,
+    );
+    unsafe {
+        CGImage::new(
+            w,
+            h,
+            8,
+            32,
+            w * 4,
+            Some(&space),
+            info,
+            Some(&provider),
+            std::ptr::null(),
+            false,
+            CGColorRenderingIntent::RenderingIntentDefault,
+        )
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1033,7 +1110,11 @@ fn frame_at(window: &NSWindow, p: NSPoint) -> Option<Rc<Frame>> {
 fn keys_in_frame(window: &NSWindow) -> bool {
     let Some(v) = window.firstResponder().and_then(|r| r.downcast::<NSView>().ok()) else {
         // The panel itself (no view has the keyboard): still a frame's.
-        return FRAMES.with(|fr| fr.borrow().iter().filter_map(Weak::upgrade).any(|f| f.panel.borrow().as_ref().is_some_and(|p| std::ptr::eq(Retained::as_ptr(p).cast::<NSWindow>(), window))));
+        return FRAMES.with(|fr| {
+            fr.borrow().iter().filter_map(Weak::upgrade).any(|f| {
+                f.panel.borrow().as_ref().is_some_and(|p| std::ptr::eq(Retained::as_ptr(p).cast::<NSWindow>(), window))
+            })
+        });
     };
     FRAMES.with(|fr| fr.borrow().iter().filter_map(Weak::upgrade).any(|f| v.isDescendantOf(&f.view)))
 }
@@ -1071,7 +1152,11 @@ fn install_monitor(_mtm: MainThreadMarker) {
     if MONITOR.with(|m| m.replace(true)) {
         return;
     }
-    let mask = NSEventMask::KeyDown | NSEventMask::KeyUp | NSEventMask::LeftMouseDown | NSEventMask::RightMouseDown | NSEventMask::OtherMouseDown;
+    let mask = NSEventMask::KeyDown
+        | NSEventMask::KeyUp
+        | NSEventMask::LeftMouseDown
+        | NSEventMask::RightMouseDown
+        | NSEventMask::OtherMouseDown;
     let block = RcBlock::new(|e: NonNull<NSEvent>| -> *mut NSEvent {
         // With the editors' keyboard focus off (`editor_keys`), a key meant for an editor is taken away from it.
         if monitor(unsafe { e.as_ref() }) && !super::editor_keys() {
@@ -1189,7 +1274,11 @@ thread_local! {
 /// Queues a mouse event on the lifted popup for the app: where it is in the main window, then the button.
 fn lift_input(view: &LiftView, e: &NSEvent, then: Option<LiftInput>) {
     let p = view.convertPoint_fromView(e.locationInWindow(), None);
-    let Some(at) = LIFT.with(|l| l.borrow().as_ref().map(|l| LiftInput::Move(l.origin.0 + (p.x * l.scale).round() as i32, l.origin.1 + (p.y * l.scale).round() as i32))) else {
+    let Some(at) = LIFT.with(|l| {
+        l.borrow().as_ref().map(|l| {
+            LiftInput::Move(l.origin.0 + (p.x * l.scale).round() as i32, l.origin.1 + (p.y * l.scale).round() as i32)
+        })
+    }) else {
         return;
     };
     LIFT_INPUT.with(|q| q.borrow_mut().extend(Some(at).into_iter().chain(then)));
@@ -1212,15 +1301,32 @@ pub fn lift_show(main: isize, _frame: isize, origin: (i32, i32), size: (i32, i32
         let mut l = l.borrow_mut();
         if l.is_none() {
             let style = NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel;
-            let panel = NSPanel::initWithContentRect_styleMask_backing_defer(NSPanel::alloc(mtm), rect(at.x, at.y - h, w, h), style, NSBackingStoreType::Buffered, false);
+            let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
+                NSPanel::alloc(mtm),
+                rect(at.x, at.y - h, w, h),
+                style,
+                NSBackingStoreType::Buffered,
+                false,
+            );
             unsafe { panel.setReleasedWhenClosed(false) };
             panel.setLevel(LIFT_LEVEL);
             panel.setHidesOnDeactivate(true);
             panel.setHasShadow(false);
-            let view: Retained<LiftView> = unsafe { msg_send![super(mtm.alloc::<LiftView>().set_ivars(())), initWithFrame: rect(0.0, 0.0, w, h)] };
+            let view: Retained<LiftView> =
+                unsafe { msg_send![super(mtm.alloc::<LiftView>().set_ivars(())), initWithFrame: rect(0.0, 0.0, w, h)] };
             view.setWantsLayer(true);
-            let opts = NSTrackingAreaOptions::MouseMoved | NSTrackingAreaOptions::ActiveAlways | NSTrackingAreaOptions::InVisibleRect;
-            let track = unsafe { NSTrackingArea::initWithRect_options_owner_userInfo(NSTrackingArea::alloc(), NSRect::ZERO, opts, Some(track_owner(&view)), None) };
+            let opts = NSTrackingAreaOptions::MouseMoved
+                | NSTrackingAreaOptions::ActiveAlways
+                | NSTrackingAreaOptions::InVisibleRect;
+            let track = unsafe {
+                NSTrackingArea::initWithRect_options_owner_userInfo(
+                    NSTrackingArea::alloc(),
+                    NSRect::ZERO,
+                    opts,
+                    Some(track_owner(&view)),
+                    None,
+                )
+            };
             view.addTrackingArea(&track);
             panel.setContentView(Some(&view));
             *l = Some(Lift { panel, view, origin, scale: k, image: None });
@@ -1258,7 +1364,19 @@ mod tests {
     /// Off the main thread (where tests run) there are no plugin windows, and asking says so.
     #[test]
     fn frames_need_the_main_thread() {
-        let info = ChannelInfo { name: "Keys".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+        let info = ChannelInfo {
+            name: "Keys".into(),
+            target: "Bus 1".into(),
+            enabled: true,
+            volume: 0.78,
+            pan: 0.0,
+            pitch_cents: 0,
+            range: 2,
+            track: 1,
+            max_track: 125,
+            misc: None,
+            icon: None,
+        };
         if MainThreadMarker::new().is_none() {
             assert!(FrameWindow::new(0, info, (480.0, 270.0), 2.0, (0, 0), false).is_err());
             assert_eq!(screen_to_main(10, 10), None);

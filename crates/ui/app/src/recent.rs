@@ -20,7 +20,8 @@ pub const KEEP: usize = 50;
 /// How many FILE lists, each with its key; More ▸ has the others.
 pub const SHOWN: usize = 10;
 /// The keys of FILE's rows as the menu writes them: Alt+1 .. Alt+9, then Alt+0.
-pub const KEYS: [&str; SHOWN] = ["Alt+1", "Alt+2", "Alt+3", "Alt+4", "Alt+5", "Alt+6", "Alt+7", "Alt+8", "Alt+9", "Alt+0"];
+pub const KEYS: [&str; SHOWN] =
+    ["Alt+1", "Alt+2", "Alt+3", "Alt+4", "Alt+5", "Alt+6", "Alt+7", "Alt+8", "Alt+9", "Alt+0"];
 /// FILE's heading over the rows.
 pub const HEADING: &str = "Recent projects";
 /// The ▸ row with the older ones.
@@ -38,7 +39,9 @@ pub fn list() -> Vec<PathBuf> {
 
 /// Keeps `paths` as the list: one write of the settings file.
 pub fn restore(paths: &[PathBuf]) {
-    let pairs: Vec<(String, String)> = (0..KEEP).map(|n| (key(n), paths.get(n).map_or_else(String::new, |p| p.to_string_lossy().into_owned()))).collect();
+    let pairs: Vec<(String, String)> = (0..KEEP)
+        .map(|n| (key(n), paths.get(n).map_or_else(String::new, |p| p.to_string_lossy().into_owned())))
+        .collect();
     crate::settings_file::write_all(&pairs);
 }
 
@@ -91,7 +94,11 @@ impl App {
         let Some(path) = list().into_iter().nth(n) else { return };
         if !path.is_file() {
             remove(&path);
-            let text = crate::dialog::spans(&["Haze cannot find ", &path.to_string_lossy(), ".\n\nIt was taken off the recent projects."]);
+            let text = crate::dialog::spans(&[
+                "Haze cannot find ",
+                &path.to_string_lossy(),
+                ".\n\nIt was taken off the recent projects.",
+            ]);
             return self.tell(crate::dialog::Kind::Error, "Project not found", text);
         }
         self.ask_discard("opening another project", crate::dialog::Next::Open(path));
@@ -131,7 +138,10 @@ mod tests {
         remove(&list()[0].clone());
         assert_eq!(list().len(), KEEP - 1);
         assert_eq!(label(&p(3)), "song 3.flp");
-        assert_eq!((alt_digit("1"), alt_digit("9"), alt_digit("0"), alt_digit("a"), alt_digit("12")), (Some(0), Some(8), Some(9), None, None));
+        assert_eq!(
+            (alt_digit("1"), alt_digit("9"), alt_digit("0"), alt_digit("a"), alt_digit("12")),
+            (Some(0), Some(8), Some(9), None, None)
+        );
         assert_eq!(KEYS.map(|k| alt_digit(&k[4..]).unwrap()), std::array::from_fn(|i| i));
     }
 
@@ -183,14 +193,19 @@ mod tests {
         let mut app = App::new(None);
         app.state.menu_open = Some(0);
         app.paint(&mut c, None);
-        let row = |app: &App, a: Action| app.hits.iter().rev().find(|h| h.action == a).map(|h| (h.rect, h.hint.to_string()));
-        assert!(!app.hits.iter().any(|h| matches!(h.action, Action::MenuItem(0, i) if i >= RECENT_PICK)), "an empty list shows nothing");
+        let row =
+            |app: &App, a: Action| app.hits.iter().rev().find(|h| h.action == a).map(|h| (h.rect, h.hint.to_string()));
+        assert!(
+            !app.hits.iter().any(|h| matches!(h.action, Action::MenuItem(0, i) if i >= RECENT_PICK)),
+            "an empty list shows nothing"
+        );
         let exit_before = row(&app, Action::MenuItem(0, FILE_EXIT)).expect("Exit").0;
         for n in 0..12 {
             add(&std::env::temp_dir().join(format!("r{n}.flp")));
         }
         app.paint(&mut c, None);
-        let rows: Vec<_> = (0..SHOWN).map(|n| row(&app, Action::MenuItem(0, RECENT_PICK + n)).expect("ten rows")).collect();
+        let rows: Vec<_> =
+            (0..SHOWN).map(|n| row(&app, Action::MenuItem(0, RECENT_PICK + n)).expect("ten rows")).collect();
         assert!(row(&app, Action::MenuItem(0, RECENT_PICK + SHOWN)).is_none(), "the eleventh is in More");
         assert_eq!(rows[0].1, list()[0].to_string_lossy(), "the hint is the full path");
         let midi = row(&app, Action::MenuItem(0, FILE_EXPORT_MIDI)).expect("Export MIDI").0;
@@ -212,7 +227,10 @@ mod tests {
         assert_eq!((bar.rows[at].kind, bar.rows[at - 1].label.as_str()), (Kind::Head, menus::EXPORT_ZIP_LABEL));
         let first = &bar.rows[at + 1];
         assert_eq!((first.label.as_str(), first.shortcut, first.pick), ("r11.flp", "Alt+1", Some((0, RECENT_PICK))));
-        assert_eq!((bar.rows[at + 10].shortcut, bar.rows[at + 11].label.as_str(), bar.rows[at + 11].enabled), ("Alt+0", MORE, false));
+        assert_eq!(
+            (bar.rows[at + 10].shortcut, bar.rows[at + 11].label.as_str(), bar.rows[at + 11].enabled),
+            ("Alt+0", MORE, false)
+        );
         assert_eq!(bar.rows[at + 12].kind, Kind::Sep);
         assert_eq!(menus::pick(0, RECENT_PICK + 3), Action::MenuItem(0, RECENT_PICK + 3));
     }

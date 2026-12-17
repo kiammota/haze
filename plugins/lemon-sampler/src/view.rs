@@ -260,7 +260,14 @@ pub struct Wave<'a> {
 impl<'a> Wave<'a> {
     /// A sample in memory.
     pub fn of(s: &'a Sample) -> Wave<'a> {
-        Wave { frames: s.frames(), rate: s.rate, stereo: None, on_disk: false, near: Frames::all(s), whole: Frames::all(s) }
+        Wave {
+            frames: s.frames(),
+            rate: s.rate,
+            stereo: None,
+            on_disk: false,
+            near: Frames::all(s),
+            whole: Frames::all(s),
+        }
     }
 
     fn stereo(&self) -> bool {
@@ -323,7 +330,15 @@ impl Ui<'_> {
 /// Paints the editor. `hosted` = the host's strip row carries the page tabs and the hint line (host link, spec
 /// `plugins/host-link.md`): the plugin leaves that row out. Otherwise it draws its own tabs and `hint` (parameter name and
 /// value under the mouse) in the strip's free space.
-pub fn paint(c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewState, sv: &SampleView, hint: &str, hosted: bool) -> Vec<Hit> {
+pub fn paint(
+    c: &mut Canvas,
+    t: &Palette,
+    m: &dyn Model,
+    st: &ViewState,
+    sv: &SampleView,
+    hint: &str,
+    hosted: bool,
+) -> Vec<Hit> {
     let mut ui = Ui { c, t, m, st, hits: Vec::new() };
     ui.c.begin_frame(None);
     ui.c.clear(plug::BG);
@@ -415,7 +430,13 @@ fn list(ui: &mut Ui, id: &str, x0: f32, x1: f32, y0: f32, y1: f32) {
         // px): they are drawn whole, condensed, in the box of the spec (§2.2), with the kit's inset and colours.
         inst::list_box(ui.c, ui.t, r, "", st);
         let lh = ui.c.line_height(f);
-        let col = if st.disabled { plug::FAINT } else if st.hover { Color::rgb(0xffffff) } else { brand::TEXT };
+        let col = if st.disabled {
+            plug::FAINT
+        } else if st.hover {
+            Color::rgb(0xffffff)
+        } else {
+            brand::TEXT
+        };
         ui.c.text(f, r.x + 7.0, (r.cy() - lh / 2.0).round(), col, &s);
     }
     ui.hit(r, target);
@@ -474,7 +495,15 @@ fn tab_strip(ui: &mut Ui) {
         rr(x0, x0 + 42.0, 26.0, 71.0)
     };
     let hover = (0..2u8).find(|&i| ui.state(cell(i), &Target::Tab(i)).hover);
-    lemon::page_strip(ui.c, rr(4.0, 563.0, 25.0, 71.0), 2, ui.st.tab, hover, &|i| 5.0 + 43.0 * f32::from(i), &mut |c, i, x, yy, col| page_icon(c, i, x, yy, col));
+    lemon::page_strip(
+        ui.c,
+        rr(4.0, 563.0, 25.0, 71.0),
+        2,
+        ui.st.tab,
+        hover,
+        &|i| 5.0 + 43.0 * f32::from(i),
+        &mut |c, i, x, yy, col| page_icon(c, i, x, yy, col),
+    );
     for i in 0..2u8 {
         ui.hit(cell(i), Target::Tab(i));
     }
@@ -497,7 +526,11 @@ fn sample_tab(ui: &mut Ui, sv: &SampleView) {
     let ty = (y(96.0) - lh / 2.0).round();
     // A name longer than its 150 px ends in an ellipsis, the extension kept ("Kick_Hard_Ro….wav").
     let ext_w = ui.c.text_width(LABEL, ext);
-    let (stem, ext) = if ext_w <= 50.0 { (elide(ui.c, LABEL, stem, 150.0 - ext_w), ext) } else { (elide(ui.c, LABEL, file, 150.0), "") };
+    let (stem, ext) = if ext_w <= 50.0 {
+        (elide(ui.c, LABEL, stem, 150.0 - ext_w), ext)
+    } else {
+        (elide(ui.c, LABEL, file, 150.0), "")
+    };
     let w = ui.c.text_width(LABEL, &stem).min(150.0);
     let (name_col, ext_col) = (brand::TEXT, Color::rgb(0x8c8c8c));
     ui.c.text_clip(LABEL, 46.0, ty, 150.0, name_col, &stem);
@@ -564,7 +597,20 @@ fn sample_tab(ui: &mut Ui, sv: &SampleView) {
         } else if st.hover {
             ui.c.fill_rrect(face, 6.0, Color::rgb(0x3d3d3d));
         }
-        icon(ui.c, ic, x, y(172.0), 16.0, if on { brand::COLORED_DARK } else if st.hover { brand::TEXT } else { plug::DIM });
+        icon(
+            ui.c,
+            ic,
+            x,
+            y(172.0),
+            16.0,
+            if on {
+                brand::COLORED_DARK
+            } else if st.hover {
+                brand::TEXT
+            } else {
+                plug::DIM
+            },
+        );
         ui.hit(r, target);
     }
     // A panel title like the others.
@@ -689,7 +735,11 @@ fn waveform(ui: &mut Ui, sv: &SampleView) {
     {
         let (a, b) = thumb_span(ui.st, ov);
         let st = ui.state(ov, &Target::Overview(ov));
-        ui.c.fill_rrect(Rect::new(a, ov.y + 2.0, b - a, ov.h - 4.0), 5.0, if st.hover || st.pressed { Color::rgb(0x474747) } else { Color::rgb(0x3d3d3d) });
+        ui.c.fill_rrect(
+            Rect::new(a, ov.y + 2.0, b - a, ov.h - 4.0),
+            5.0,
+            if st.hover || st.pressed { Color::rgb(0x474747) } else { Color::rgb(0x3d3d3d) },
+        );
     }
     ui.hit(ov, Target::Overview(ov));
     ui.hit(area, Target::Wave(area));
@@ -703,7 +753,8 @@ fn waveform(ui: &mut Ui, sv: &SampleView) {
     let looped = ui.on("loop_use") && (ui.m.norm("loop_start") > 0.0 || ui.m.norm("loop_end") < 1.0);
     if looped {
         // The loop region behind the wave.
-        let (a, b) = (fx(f64::from(ui.m.norm("loop_start")) * n as f64), fx(f64::from(ui.m.norm("loop_end")) * n as f64));
+        let (a, b) =
+            (fx(f64::from(ui.m.norm("loop_start")) * n as f64), fx(f64::from(ui.m.norm("loop_end")) * n as f64));
         let r = Rect::new(a.max(area.x), area.y, (b.min(area.right()) - a.max(area.x)).max(0.0), area.h);
         ui.c.fill_rect(r, brand::MAIN.with_alpha(12));
     }
@@ -740,7 +791,11 @@ fn waveform(ui: &mut Ui, sv: &SampleView) {
             let col = if st.hover || st.pressed { brand::HIGHLIGHT } else { brand::MAIN };
             ui.c.push_clip(area);
             ui.c.fill_rect(Rect::new(x, area.y, 1.0, area.h), col);
-            let tri = if i == 0 { [(x + 1.0, area.y), (x + 8.0, area.y), (x + 1.0, area.y + 7.0)] } else { [(x, area.y), (x - 7.0, area.y), (x, area.y + 7.0)] };
+            let tri = if i == 0 {
+                [(x + 1.0, area.y), (x + 8.0, area.y), (x + 1.0, area.y + 7.0)]
+            } else {
+                [(x, area.y), (x - 7.0, area.y), (x, area.y + 7.0)]
+            };
             ui.c.fill_polygon(&tri, col);
             ui.c.pop_clip();
             ui.hit(hr, target);
@@ -775,7 +830,18 @@ enum Side {
 /// device-pixel column of the line takes the colour of the frames it shows; silence keeps `col` (spec:
 /// ui/settings-choices.md "Display: Colorful waveforms (2026-10-16)").
 #[allow(clippy::too_many_arguments)]
-fn wave_line(c: &mut Canvas, fr: &Frames, side: Side, n: usize, area: Rect, (v0, vl): (f64, f64), amp: f32, col: Color, width: f32, tones: Option<(&Tones, &Waves)>) {
+fn wave_line(
+    c: &mut Canvas,
+    fr: &Frames,
+    side: Side,
+    n: usize,
+    area: Rect,
+    (v0, vl): (f64, f64),
+    amp: f32,
+    col: Color,
+    width: f32,
+    tones: Option<(&Tones, &Waves)>,
+) {
     if n == 0 || vl <= 0.0 || fr.left.is_empty() {
         return;
     }
@@ -843,7 +909,15 @@ pub fn spectrogram(s: &Sample, v0: f64, vl: f64, w: usize, h: usize) -> Vec<u32>
 /// [`spectrogram`] of a sample of `n` frames at `rate` whose frames `mid` gives: the mid of [`SPECTRUM_N`] frames from
 /// `start` (silence outside the sample). A sample that plays from disk reads them from its file.
 #[allow(clippy::too_many_arguments)]
-pub fn spectrogram_by(n: usize, rate: u32, v0: f64, vl: f64, w: usize, h: usize, mut mid: impl FnMut(i64, &mut [f32])) -> Vec<u32> {
+pub fn spectrogram_by(
+    n: usize,
+    rate: u32,
+    v0: f64,
+    vl: f64,
+    w: usize,
+    h: usize,
+    mut mid: impl FnMut(i64, &mut [f32]),
+) -> Vec<u32> {
     const N: usize = SPECTRUM_N;
     let mut out = vec![0u32; w * h];
     if n == 0 || w == 0 || h == 0 {
@@ -877,7 +951,13 @@ pub fn spectrogram_by(n: usize, rate: u32, v0: f64, vl: f64, w: usize, h: usize,
 }
 
 fn heat(k: f32) -> u32 {
-    let stops = [(0.0, (0x1b, 0x1d, 0x1e)), (0.35, (0x1a, 0x2c, 0x5a)), (0.6, (0x8a, 0x32, 0x6a)), (0.8, (0xf0, 0x8a, 0x30)), (1.0, (0xff, 0xf4, 0xd0))];
+    let stops = [
+        (0.0, (0x1b, 0x1d, 0x1e)),
+        (0.35, (0x1a, 0x2c, 0x5a)),
+        (0.6, (0x8a, 0x32, 0x6a)),
+        (0.8, (0xf0, 0x8a, 0x30)),
+        (1.0, (0xff, 0xf4, 0xd0)),
+    ];
     for w in stops.windows(2) {
         let ((a, ca), (b, cb)) = (w[0], w[1]);
         if k <= b {
@@ -956,7 +1036,13 @@ fn envelope_tab(ui: &mut Ui) {
         ui.hits.last_mut().map(|h| h.r.w += lw + 4.0);
         let mr = Rect::new(277.0, y(117.0), 14.0, 16.0);
         let st = ui.state(mr, &Target::EnvMenu);
-        let col = if st.disabled { plug::OFF } else if st.hover { brand::MAIN } else { plug::DIM };
+        let col = if st.disabled {
+            plug::OFF
+        } else if st.hover {
+            brand::MAIN
+        } else {
+            plug::DIM
+        };
         let mut g = ui::Glyph::new();
         let (ax, ay) = (284.0, y(126.0));
         g.polygon(&[(ax - 2.5, ay - 4.5), (ax + 3.0, ay), (ax - 2.5, ay + 4.5)]);
@@ -965,7 +1051,14 @@ fn envelope_tab(ui: &mut Ui) {
         let g = env_rect();
         inst::graph_bg(ui.c, g);
         env_graph(ui, g, p, t.a(line));
-        for (k, x, cap) in [("delay", 33.0, "DELAY"), ("att", 67.0, "ATT"), ("hold", 101.0, "HOLD"), ("dec", 135.0, "DEC"), ("sus", 169.0, "SUS"), ("rel", 203.0, "REL")] {
+        for (k, x, cap) in [
+            ("delay", 33.0, "DELAY"),
+            ("att", 67.0, "ATT"),
+            ("hold", 101.0, "HOLD"),
+            ("dec", 135.0, "DEC"),
+            ("sus", 169.0, "SUS"),
+            ("rel", 203.0, "REL"),
+        ] {
             knob(ui, &id(k), x, 243.0, MID, arc, false, cap);
         }
         if sub >= 2 {
@@ -997,7 +1090,12 @@ fn envelope_tab(ui: &mut Ui) {
     let lg = rr(311.0, 442.0, 140.0, 222.0);
     inst::graph_bg(ui.c, lg);
     lfo_graph(ui, lg, p, t.a(line));
-    for (k, x, cap) in [("lfo_delay", 326.0, "DELAY"), ("lfo_att", 359.0, "ATT"), ("lfo_amt", 393.0, "AMT"), ("lfo_speed", 427.0, "SPEED")] {
+    for (k, x, cap) in [
+        ("lfo_delay", 326.0, "DELAY"),
+        ("lfo_att", 359.0, "ATT"),
+        ("lfo_amt", 393.0, "AMT"),
+        ("lfo_speed", 427.0, "SPEED"),
+    ] {
         knob(ui, &id(k), x, 241.0, MID, arc, k == "lfo_amt", cap);
     }
     label(ui, 336.0, 292.0, "Tempo");
@@ -1021,12 +1119,21 @@ fn envelope_tab(ui: &mut Ui) {
 fn lfo_icon(c: &mut Canvas, shape: usize, cx: f32, cy: f32, col: Color) {
     // One period of each wave (measured sizes: sine and triangle 13 x 11 px, pulse 11 x 9 px).
     let pts: Vec<(f32, f32)> = match shape {
-        0 => (0..=24).map(|i| {
-            let u = i as f32 / 24.0;
-            (cx - 6.0 + 12.0 * u, cy - 4.6 * (TAU * u).sin())
-        }).collect(),
+        0 => (0..=24)
+            .map(|i| {
+                let u = i as f32 / 24.0;
+                (cx - 6.0 + 12.0 * u, cy - 4.6 * (TAU * u).sin())
+            })
+            .collect(),
         1 => vec![(cx - 8.0, cy), (cx - 5.0, cy - 4.6), (cx + 1.0, cy + 4.6), (cx + 4.0, cy)],
-        _ => vec![(cx - 4.5, cy + 4.0), (cx - 4.5, cy - 3.5), (cx, cy - 3.5), (cx, cy + 3.5), (cx + 4.5, cy + 3.5), (cx + 4.5, cy - 4.0)],
+        _ => vec![
+            (cx - 4.5, cy + 4.0),
+            (cx - 4.5, cy - 3.5),
+            (cx, cy - 3.5),
+            (cx, cy + 3.5),
+            (cx + 4.5, cy + 3.5),
+            (cx + 4.5, cy - 4.0),
+        ],
     };
     c.polyline(&pts, 1.4, col);
 }
@@ -1103,7 +1210,9 @@ fn env_graph(ui: &mut Ui, g: Rect, p: &str, col: Color) {
     curve(xs, xe, su, 0.0, -tk(tension("rel_t")), &mut pts);
     ui.c.push_clip(g);
     ui.c.polyline(&pts, 1.8, col);
-    for (i, (x, yy)) in [(xd, lvl(0.0)), (xa, lvl(1.0)), (xh, lvl(1.0)), (xs, lvl(su)), (xe, lvl(0.0))].into_iter().enumerate() {
+    for (i, (x, yy)) in
+        [(xd, lvl(0.0)), (xa, lvl(1.0)), (xh, lvl(1.0)), (xs, lvl(su)), (xe, lvl(0.0))].into_iter().enumerate()
+    {
         let target = Target::EnvPoint(i as u8);
         let hr = Rect::new(x - 5.0, yy - 5.0, 10.0, 10.0);
         let st = ui.state(hr, &target);
@@ -1140,7 +1249,13 @@ fn lfo_graph(ui: &mut Ui, g: Rect, p: &str, col: Color) {
     let pts: Vec<(f32, f32)> = (0..=g.w as usize)
         .map(|i| {
             let x = i as f32;
-            let env = if x < xd { 0.0 } else if xa > 0.0 { ((x - xd) / xa).min(1.0) } else { 1.0 };
+            let env = if x < xd {
+                0.0
+            } else if xa > 0.0 {
+                ((x - xd) / xa).min(1.0)
+            } else {
+                1.0
+            };
             let ph = (x / g.w * cycles).fract();
             let w = match shape {
                 0 => (2.0 * PI * ph).sin(),
@@ -1216,11 +1331,7 @@ pub fn keyboard_max_scroll(hand: bool) -> f32 {
 
 /// Scroll of the keyboard in its current mode (the multi-touch keyboard follows the normal one, scaled).
 pub fn scroll_px(st: &ViewState) -> f32 {
-    if st.hand {
-        (st.key_scroll * 7.0 * HAND_WHITE / OCTAVE_W).min(keyboard_max_scroll(true))
-    } else {
-        st.key_scroll
-    }
+    if st.hand { (st.key_scroll * 7.0 * HAND_WHITE / OCTAVE_W).min(keyboard_max_scroll(true)) } else { st.key_scroll }
 }
 
 /// Rows of the keyboard (editor y): ruler top, keys top, black bottom, keys bottom, scroll top, scroll bottom.
@@ -1270,7 +1381,11 @@ fn root_panel(ui: &mut Ui) {
         None => (ui.m.plain("zone_lo") as i32, ui.m.plain("zone_hi") as i32),
     };
     let zone = lo > 0 || hi < KEY_MAX;
-    let title = if zone { format!("Root note: {} / zone: {} to {}", note_name(root), note_name(lo), note_name(hi)) } else { format!("Root note: {}", note_name(root)) };
+    let title = if zone {
+        format!("Root note: {} / zone: {} to {}", note_name(root), note_name(lo), note_name(hi))
+    } else {
+        format!("Root note: {}", note_name(root))
+    };
     let pr = panel(ui, 11.0, 556.0, 317.0, 453.0, 0.0, "");
     let tw = ui.c.text_width(LABEL, &title);
     inst::panel_tab(ui.c, t, pr, (tw + 16.0).max(98.0), &title);
@@ -1350,7 +1465,10 @@ fn keyboard(ui: &mut Ui, root: i32, lo: i32, hi: i32, zone: bool) {
         ui.c.fill_rect_gradient(r, a, b, 0.0);
         if k == root {
             // The root's column runs through the ruler.
-            ui.c.fill_rect(Rect::new(r.x, lt, r.w, kt - lt), if out(k) { dim(accent(t, 0x77a9e6)) } else { accent(t, 0x77a9e6) });
+            ui.c.fill_rect(
+                Rect::new(r.x, lt, r.w, kt - lt),
+                if out(k) { dim(accent(t, 0x77a9e6)) } else { accent(t, 0x77a9e6) },
+            );
         }
         ui.key_hit(Rect::new(r.x, kt, r.w, kb - kt), area, k);
     }
@@ -1404,7 +1522,13 @@ fn keyboard(ui: &mut Ui, root: i32, lo: i32, hi: i32, zone: bool) {
         if x + 20.0 < KEYS_X || x > KEYS_X + KEYS_W {
             continue;
         }
-        let col = if k == root { accent(t, 0x225cc3) } else if out(k) { t.s(0x6a6e74) } else { t.s(0x6a6e74) };
+        let col = if k == root {
+            accent(t, 0x225cc3)
+        } else if out(k) {
+            t.s(0x6a6e74)
+        } else {
+            t.s(0x6a6e74)
+        };
         ui.c.text(f, x.round() + 2.0, ty, col, &note_name(k));
     }
     if zone {
@@ -1424,7 +1548,11 @@ fn keyboard(ui: &mut Ui, root: i32, lo: i32, hi: i32, zone: bool) {
     let tx = track.x + (track.w - tw) * (ui.st.key_scroll / keyboard_max_scroll(false).max(1.0));
     let target = Target::KeyScroll(track);
     let st = ui.state(sb, &target);
-    ui.c.fill_rrect(Rect::new(tx, sb.cy() - 1.5, tw, 3.0), 1.5, if st.hover || st.pressed { t.s(0x161718) } else { t.s(0x252628) });
+    ui.c.fill_rrect(
+        Rect::new(tx, sb.cy() - 1.5, tw, 3.0),
+        1.5,
+        if st.hover || st.pressed { t.s(0x161718) } else { t.s(0x252628) },
+    );
     for (x, dir) in [(19.0, -1i8), (549.0, 1)] {
         let r = Rect::new(x - 7.0, sb.y, 14.0, sb.h);
         let st = ui.state(r, &Target::KeyArrow(dir));
@@ -1497,7 +1625,12 @@ fn hand_keyboard(ui: &mut Ui, root: i32) {
             (t.s(0x1a1b1c), t.s(0x2f3031))
         };
         ui.c.fill_rect(r, edge);
-        ui.c.fill_rect_gradient(Rect::new(r.x + 2.0, r.y, r.w - 4.0, r.h - 4.0), face.mix(Color::rgb(0x505152), 0.15), face, 0.0);
+        ui.c.fill_rect_gradient(
+            Rect::new(r.x + 2.0, r.y, r.w - 4.0, r.h - 4.0),
+            face.mix(Color::rgb(0x505152), 0.15),
+            face,
+            0.0,
+        );
         ui.c.fill_rect(Rect::new(r.x + 2.0, r.bottom() - 4.0, r.w - 4.0, 1.0), t.s(0x3c3d3e));
         ui.key_hit(r, area, k);
     }
@@ -1641,7 +1774,11 @@ pub fn hint(t: &Target, m: &dyn Model, st: &ViewState, sv: &SampleView, x: f32, 
                 let f = v0 + f64::from((x - area.x) / area.w) * vl;
                 let (cy, amp) = if st.multichannel {
                     let half = area.h / 2.0;
-                    if yy < area.y + half { (area.y + half / 2.0, half / 2.0) } else { (area.y + half * 1.5, half / 2.0) }
+                    if yy < area.y + half {
+                        (area.y + half / 2.0, half / 2.0)
+                    } else {
+                        (area.y + half * 1.5, half / 2.0)
+                    }
                 } else {
                     (area.cy(), area.h / 2.0)
                 };
@@ -1658,7 +1795,12 @@ pub fn hint(t: &Target, m: &dyn Model, st: &ViewState, sv: &SampleView, x: f32, 
                 let kind = if sv.bits & 0x100 != 0 { "float" } else { "int" };
                 let sides = if s.stereo() { "stereo" } else { "mono" };
                 let place = if s.on_disk { "on disk" } else { "in RAM" };
-                format!("{}Hz, {}Bit {kind} {sides}, {}, {place}", s.rate, sv.bits & 0xff, time_ms(s.frames as f64, s.rate))
+                format!(
+                    "{}Hz, {}Bit {kind} {sides}, {}, {place}",
+                    s.rate,
+                    sv.bits & 0xff,
+                    time_ms(s.frames as f64, s.rate)
+                )
             }
             None => String::new(),
         },

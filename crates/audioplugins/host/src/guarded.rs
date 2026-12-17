@@ -13,7 +13,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use crate::guard::{self, Module};
-use crate::{Attention, Descriptor, HostedEffect, Instrument, Menu, Meter, NoteOut, ParamEvent, ParamInfo, Plugin, SharedPlugin};
+use crate::{
+    Attention, Descriptor, HostedEffect, Instrument, Menu, Meter, NoteOut, ParamEvent, ParamInfo, Plugin, SharedPlugin,
+};
 use engine::{ChannelLevels, ChannelVoicing, TransportInfo};
 
 /// A plugin instance of any format, called through the crash guard. Once its code crashed (this instance, or another
@@ -38,7 +40,14 @@ pub struct Guarded<P: Plugin> {
 /// Shares `plugin`, code of `module`, as a guarded instance (format crates' `Library::create`).
 pub fn share<P: Plugin + 'static>(plugin: P, module: Arc<Module>) -> SharedPlugin {
     let attention = plugin.attention();
-    Arc::new(Mutex::new(Guarded { inner: ManuallyDrop::new(plugin), module, state: RefCell::new(None), meter: Arc::default(), attention, wrapped: false }))
+    Arc::new(Mutex::new(Guarded {
+        inner: ManuallyDrop::new(plugin),
+        module,
+        state: RefCell::new(None),
+        meter: Arc::default(),
+        attention,
+        wrapped: false,
+    }))
 }
 
 impl<P: Plugin> Guarded<P> {
@@ -453,7 +462,10 @@ mod tests {
             path: Default::default(),
         };
         let (crash, dropped) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
-        let p = share(Crashy { desc, crash: crash.clone(), dropped: dropped.clone(), attention: Arc::default() }, Arc::new(Module::default()));
+        let p = share(
+            Crashy { desc, crash: crash.clone(), dropped: dropped.clone(), attention: Arc::default() },
+            Arc::new(Module::default()),
+        );
         (p, crash, dropped)
     }
 

@@ -20,11 +20,41 @@ use crate::{Card, Control, Kind, Mark, Setting, SmallFx, Sound, Spec};
 /// The settings in the original's order (spec §5).
 pub const SETTINGS: [Setting; dsp::PARAMS] = [
     Setting { id: "pan", name: "Pan", range: dsp::RANGES[dsp::PAN], start: dsp::DEFAULTS[dsp::PAN], magnet: Some(0) },
-    Setting { id: "volume", name: "Volume", range: dsp::RANGES[dsp::VOLUME], start: dsp::DEFAULTS[dsp::VOLUME], magnet: Some(256) },
-    Setting { id: "separation", name: "Stereo separation", range: dsp::RANGES[dsp::SEPARATION], start: dsp::DEFAULTS[dsp::SEPARATION], magnet: Some(0) },
-    Setting { id: "phase", name: "Phase offset", range: dsp::RANGES[dsp::PHASE], start: dsp::DEFAULTS[dsp::PHASE], magnet: Some(0) },
-    Setting { id: "placement", name: "Phase offset placement", range: dsp::RANGES[dsp::PLACEMENT], start: dsp::DEFAULTS[dsp::PLACEMENT], magnet: None },
-    Setting { id: "invert", name: "Inversion", range: dsp::RANGES[dsp::INVERT], start: dsp::DEFAULTS[dsp::INVERT], magnet: None },
+    Setting {
+        id: "volume",
+        name: "Volume",
+        range: dsp::RANGES[dsp::VOLUME],
+        start: dsp::DEFAULTS[dsp::VOLUME],
+        magnet: Some(256),
+    },
+    Setting {
+        id: "separation",
+        name: "Stereo separation",
+        range: dsp::RANGES[dsp::SEPARATION],
+        start: dsp::DEFAULTS[dsp::SEPARATION],
+        magnet: Some(0),
+    },
+    Setting {
+        id: "phase",
+        name: "Phase offset",
+        range: dsp::RANGES[dsp::PHASE],
+        start: dsp::DEFAULTS[dsp::PHASE],
+        magnet: Some(0),
+    },
+    Setting {
+        id: "placement",
+        name: "Phase offset placement",
+        range: dsp::RANGES[dsp::PLACEMENT],
+        start: dsp::DEFAULTS[dsp::PLACEMENT],
+        magnet: None,
+    },
+    Setting {
+        id: "invert",
+        name: "Inversion",
+        range: dsp::RANGES[dsp::INVERT],
+        start: dsp::DEFAULTS[dsp::INVERT],
+        magnet: None,
+    },
 ];
 
 /// Editor layout (spec §2), as the original's: the separation, the phase offset between its placement and the
@@ -82,7 +112,11 @@ fn text(k: usize, v: i32) -> String {
         dsp::VOLUME => db_text(dsp::volume_gain(v)),
         dsp::SEPARATION => match v {
             0 => "None".into(),
-            v => format!("{:.1}% {}", f64::from(v.unsigned_abs()) / 128.0 * 100.0, if v < 0 { "separated" } else { "merged" }),
+            v => format!(
+                "{:.1}% {}",
+                f64::from(v.unsigned_abs()) / 128.0 * 100.0,
+                if v < 0 { "separated" } else { "merged" }
+            ),
         },
         dsp::PHASE => match v {
             0 => "Off".into(),
@@ -162,7 +196,8 @@ impl Kind for StereoEnhancerKind {
     const SPEC: &'static Spec = SPEC;
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-stereo-enhancer";
     const CLAP_DESCRIPTION: &'static str = "Haze's stereo enhancer";
-    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Utility, ClapFeature::Mixing, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] =
+        &[ClapFeature::AudioEffect, ClapFeature::Utility, ClapFeature::Mixing, ClapFeature::Stereo];
     const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_StEnh";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Spatial];
 }

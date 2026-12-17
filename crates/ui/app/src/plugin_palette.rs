@@ -38,9 +38,11 @@ pub enum Kind {
     Effects,
 }
 
-pub const KINDS: [(Kind, &str); 3] = [(Kind::All, "All"), (Kind::Instruments, "Instruments"), (Kind::Effects, "Effects")];
+pub const KINDS: [(Kind, &str); 3] =
+    [(Kind::All, "All"), (Kind::Instruments, "Instruments"), (Kind::Effects, "Effects")];
 /// The display modes as the palette's pills name them (§6.2).
-pub const VIEWS: [(MenuView, &str); 3] = [(MenuView::Categories, "Type"), (MenuView::Simple, "A-Z"), (MenuView::Vendor, "Vendor")];
+pub const VIEWS: [(MenuView, &str); 3] =
+    [(MenuView::Categories, "Type"), (MenuView::Simple, "A-Z"), (MenuView::Vendor, "Vendor")];
 
 /// The palette's controls (`Action::Palette`).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -82,7 +84,17 @@ pub struct PaletteUi {
 
 impl Default for PaletteUi {
     fn default() -> Self {
-        PaletteUi { pos: (0.0, 0.0), target: Target::All, track: None, query: String::new(), query_cursor: 0, query_anchor: None, kind: Kind::All, sel: 0, scroll: 0.0 }
+        PaletteUi {
+            pos: (0.0, 0.0),
+            target: Target::All,
+            track: None,
+            query: String::new(),
+            query_cursor: 0,
+            query_anchor: None,
+            kind: Kind::All,
+            sel: 0,
+            scroll: 0.0,
+        }
     }
 }
 
@@ -293,7 +305,11 @@ fn height(work_h: f32) -> f32 {
 
 /// Whether the palette has the keyboard: it is the window in front (§6.1).
 pub fn has_keys(s: &State) -> bool {
-    s.z.last() == Some(&Win::PluginPalette) && !s.no_focus && s.menu_open.is_none() && s.playlist.popup.is_none() && !s.settings.open
+    s.z.last() == Some(&Win::PluginPalette)
+        && !s.no_focus
+        && s.menu_open.is_none()
+        && s.playlist.popup.is_none()
+        && !s.settings.open
 }
 
 /// Whether the palette is shown.
@@ -305,7 +321,10 @@ pub fn is_open(s: &State) -> bool {
 /// What picking the listed plugin `label` runs.
 #[cfg(test)]
 pub fn cmd_of(s: &State, label: &str) -> Option<Cmd> {
-    rows(s).iter().find(|r| matches!(**r, Row::Plugin { effect, at } if entry(s, effect, at).is_some_and(|e| e.label == label))).and_then(|r| pick_cmd(s, r))
+    rows(s)
+        .iter()
+        .find(|r| matches!(**r, Row::Plugin { effect, at } if entry(s, effect, at).is_some_and(|e| e.label == label)))
+        .and_then(|r| pick_cmd(s, r))
 }
 
 /// The first plugin row at or after `from` going `dir` (1 or -1), else `from` itself.
@@ -524,7 +543,9 @@ impl App {
             Key::Named(NamedKey::PageDown) => p.sel = (0..page).fold(p.sel, |i, _| step(&rows, i, 1)),
             Key::Named(NamedKey::PageUp) => p.sel = (0..page).fold(p.sel, |i, _| step(&rows, i, -1)),
             Key::Named(NamedKey::Home) if !ctrl => p.sel = first(&rows),
-            Key::Named(NamedKey::End) if !ctrl => p.sel = rows.iter().rposition(|r| matches!(r, Row::Plugin { .. })).unwrap_or(p.sel),
+            Key::Named(NamedKey::End) if !ctrl => {
+                p.sel = rows.iter().rposition(|r| matches!(r, Row::Plugin { .. })).unwrap_or(p.sel)
+            }
             // Tab: the next kind, with both kinds listed.
             Key::Named(NamedKey::Tab) if mixed(p) => {
                 let at = KINDS.iter().position(|k| k.0 == p.kind).unwrap_or(0);
@@ -583,10 +604,13 @@ mod tests {
     }
 
     fn labels(app: &App) -> Vec<String> {
-        rows(&app.state).iter().filter_map(|r| match *r {
-            Row::Plugin { effect, at } => entry(&app.state, effect, at).map(|e| e.label.clone()),
-            _ => None,
-        }).collect()
+        rows(&app.state)
+            .iter()
+            .filter_map(|r| match *r {
+                Row::Plugin { effect, at } => entry(&app.state, effect, at).map(|e| e.label.clone()),
+                _ => None,
+            })
+            .collect()
     }
 
     /// F8 opens the palette with the keyboard in its search; typing filters both kinds, ranked by where the text is
@@ -659,7 +683,11 @@ mod tests {
         assert_eq!(crate::edit::mixer::slot_name(&app.state.session, 1, 3).as_deref(), Some("Space Reverb"));
         assert_eq!(app.state.palette.target, Target::Fx(None));
         app.key(&Key::Named(NamedKey::Enter), false, false);
-        assert_eq!(crate::edit::mixer::slot_name(&app.state.session, 1, 0).as_deref(), Some("Space Reverb"), "the first empty slot");
+        assert_eq!(
+            crate::edit::mixer::slot_name(&app.state.session, 1, 0).as_deref(),
+            Some("Space Reverb"),
+            "the first empty slot"
+        );
         assert!(!is_open(&app.state));
     }
 
@@ -675,7 +703,10 @@ mod tests {
         app.palette_act(PalAct::Kind(Kind::Instruments));
         app.open_plugin_palette(Target::Fx(None), (0.0, 0.0), None);
         assert!(!mixed(&app.state.palette));
-        assert!(rows(&app.state).iter().all(|r| !matches!(r, Row::Plugin { effect: false, .. })), "the kind pills do not apply");
+        assert!(
+            rows(&app.state).iter().all(|r| !matches!(r, Row::Plugin { effect: false, .. })),
+            "the kind pills do not apply"
+        );
         assert_eq!(title(&app.state.palette), "Add effect");
     }
 

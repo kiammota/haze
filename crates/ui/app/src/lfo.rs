@@ -112,7 +112,14 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { start: Knobs::default(), end: Knobs::default(), end_on: false, log: false, shape: Shape::Sine, phase: 0.0 }
+        Settings {
+            start: Knobs::default(),
+            end: Knobs::default(),
+            end_on: false,
+            log: false,
+            shape: Shape::Sine,
+            phase: 0.0,
+        }
     }
 }
 
@@ -244,7 +251,11 @@ mod tests {
     fn knobs(value: i32, range: i32, speed: i32) -> Knobs {
         // The knobs stop at their ends, as `piano_dlg::Ui::set` does.
         let (d, at) = (Knobs::default(), |pos: f32, n: i32, notch: f32| (pos + n as f32 * notch).clamp(0.0, 1.0));
-        Knobs { value: at(d.value, value, VALUE_NOTCH), range: range_of(at(range_pos(d.range), range, RANGE_NOTCH)), speed: speed_of(at(speed_pos(d.speed), speed, SPEED_NOTCH)) }
+        Knobs {
+            value: at(d.value, value, VALUE_NOTCH),
+            range: range_of(at(range_pos(d.range), range, RANGE_NOTCH)),
+            speed: speed_of(at(speed_pos(d.speed), speed, SPEED_NOTCH)),
+        }
     }
 
     #[test]
@@ -256,19 +267,43 @@ mod tests {
         assert_eq!(velocities(&tri), of("64 72 80 88 96 88 80 72 64 56 48 40 32 40 48 56 64 72 80 88 96 88 80 72"));
         let sq = velocities(&Settings { shape: Shape::Square, ..d });
         assert_eq!(sq[..17], [[96; 8].as_slice(), &[32; 9]].concat(), "the note at 384 stays low: the phase sum");
-        assert_eq!(velocities(&Settings { start: knobs(10, 0, 0), ..d }), of("84 96 107 114 116 114 107 96 84 72 61 54 52 54 61 72 84 96 107 114 116 114 107 96"));
-        assert_eq!(velocities(&Settings { start: knobs(0, -16, 0), ..d }), of("64 52 41 34 32 34 41 52 64 76 87 94 96 94 87 76 64 52 41 34 32 34 41 52"));
+        assert_eq!(
+            velocities(&Settings { start: knobs(10, 0, 0), ..d }),
+            of("84 96 107 114 116 114 107 96 84 72 61 54 52 54 61 72 84 96 107 114 116 114 107 96")
+        );
+        assert_eq!(
+            velocities(&Settings { start: knobs(0, -16, 0), ..d }),
+            of("64 52 41 34 32 34 41 52 64 76 87 94 96 94 87 76 64 52 41 34 32 34 41 52")
+        );
         assert_eq!(velocities(&Settings { start: knobs(0, 0, 8), ..d })[..8], of("64 87 96 87 64 41 32 41"));
-        assert_eq!(velocities(&Settings { start: knobs(0, 0, -3), ..d }), of("64 74 82 89 94 96 95 91 85 77 68 58 49 41 36 32 32 35 40 48 57 66 76 84"));
-        assert_eq!(velocities(&Settings { phase: phase_of(phase_pos(0.0) + 16.0 * PHASE_NOTCH), ..d })[..9], of("96 94 87 76 64 52 41 34 32"));
+        assert_eq!(
+            velocities(&Settings { start: knobs(0, 0, -3), ..d }),
+            of("64 74 82 89 94 96 95 91 85 77 68 58 49 41 36 32 32 35 40 48 57 66 76 84")
+        );
+        assert_eq!(
+            velocities(&Settings { phase: phase_of(phase_pos(0.0) + 16.0 * PHASE_NOTCH), ..d })[..9],
+            of("96 94 87 76 64 52 41 34 32")
+        );
         let end = |e: Knobs, log: bool| Settings { end: e, end_on: true, log, ..d };
         // The note at 192 is an exact 61.5: FL gave 62, halves to even give 61 (§3's open question).
-        assert_eq!(velocities(&end(knobs(-10, 0, 0), false)), of("64 76 86 93 95 92 85 74 61 49 38 31 28 30 37 47 59 71 81 88 90 87 80 69"));
-        assert_eq!(velocities(&end(knobs(0, 0, 8), false)), of("64 76 87 94 96 93 85 74 61 48 38 33 33 39 50 63 77 89 95 95 89 77 62 48"));
-        assert_eq!(velocities(&end(knobs(0, 0, 8), true)), of("64 76 87 94 96 93 85 73 60 47 37 32 34 41 53 68 81 92 96 93 84 69 54 40"));
+        assert_eq!(
+            velocities(&end(knobs(-10, 0, 0), false)),
+            of("64 76 86 93 95 92 85 74 61 49 38 31 28 30 37 47 59 71 81 88 90 87 80 69")
+        );
+        assert_eq!(
+            velocities(&end(knobs(0, 0, 8), false)),
+            of("64 76 87 94 96 93 85 74 61 48 38 33 33 39 50 63 77 89 95 95 89 77 62 48")
+        );
+        assert_eq!(
+            velocities(&end(knobs(0, 0, 8), true)),
+            of("64 76 87 94 96 93 85 73 60 47 37 32 34 41 53 68 81 92 96 93 84 69 54 40")
+        );
         // End's knobs turned from Start's values, which switching End on copied.
         let ramp = Settings { start: knobs(32, -8, 0), end: knobs(32 - 32, -8 - 8, 0), end_on: true, ..d };
-        assert_eq!(velocities(&ramp), of("128 127 125 124 122 121 120 120 120 121 122 122 122 121 119 116 112 108 104 100 98 97 98 101"));
+        assert_eq!(
+            velocities(&ramp),
+            of("128 127 125 124 122 121 120 120 120 121 122 122 122 121 119 116 112 108 104 100 98 97 98 101")
+        );
         let sq16 = velocities(&Settings { shape: Shape::Square, start: knobs(0, 0, 16), ..d });
         assert_eq!(sq16[..12], of("96 96 32 32 32 96 96 32 32 96 96 32"), "the note at 96 low: the phase sum");
     }
@@ -279,13 +314,21 @@ mod tests {
         let at = |ps: &[u32]| ps.iter().map(|&p| note(p, 60)).collect::<Vec<_>>();
         // OFFS and SPARSE (two-bar patterns): the time counts from the pattern's start (§3).
         assert_eq!(vels(&lfo(at(&[96, 120, 144, 168, 192]), Lane::Velocity, &d, 96, 0, 768), 5), [96, 94, 87, 76, 64]);
-        assert_eq!(vels(&lfo(at(&[0, 10, 50, 100, 101, 250, 383, 700]), Lane::Velocity, &d, 96, 0, 768), 8), [64, 69, 87, 96, 96, 38, 63, 35]);
-        let first9 = |lane: Lane, set: &Settings| lfo(run(), lane, set, 96, 0, 1536).iter().take(9).map(|n| lane.get(n)).collect::<Vec<_>>();
+        assert_eq!(
+            vels(&lfo(at(&[0, 10, 50, 100, 101, 250, 383, 700]), Lane::Velocity, &d, 96, 0, 768), 8),
+            [64, 69, 87, 96, 96, 38, 63, 35]
+        );
+        let first9 = |lane: Lane, set: &Settings| {
+            lfo(run(), lane, set, 96, 0, 1536).iter().take(9).map(|n| lane.get(n)).collect::<Vec<_>>()
+        };
         assert_eq!(first9(Lane::Pan, &d), [64, 76, 87, 94, 96, 94, 87, 76, 64]);
         assert_eq!(first9(Lane::FinePitch, &d), [120, 143, 162, 175, 180, 175, 162, 143, 120]);
         assert_eq!(first9(Lane::Cutoff, &d), [128, 152, 173, 187, 192, 187, 173, 152, 128]);
         assert_eq!(first9(Lane::Repeat, &d), [7, 8, 9, 10, 10, 10, 9, 8, 7]);
-        assert_eq!(first9(Lane::Release, &Settings { start: knobs(0, 8, 0), ..d }), [64, 88, 109, 123, 128, 123, 109, 88, 64]);
+        assert_eq!(
+            first9(Lane::Release, &Settings { start: knobs(0, 8, 0), ..d }),
+            [64, 88, 109, 123, 128, 123, 109, 88, 64]
+        );
         // A selection (§2): the time from its first note, End at its span less one tick.
         let sel: Vec<Note> = (0..8).map(|i| note(480 + 24 * i, 72)).collect();
         assert_eq!(lfo(sel, Lane::Velocity, &d, 96, 480, 191)[0].velocity, 64, "the start of the wave");
@@ -300,14 +343,21 @@ mod tests {
         let pitch = points(&d, Lane::ChanPitch, 96, 1536);
         assert_eq!(pitch[..6].iter().map(|p| p.1).collect::<Vec<_>>(), [0, 39, 79, 118, 157, 196]);
         let sq = points(&Settings { shape: Shape::Square, ..d }, Lane::ChanPan, 96, 1536);
-        assert_eq!(sq.iter().map(|p| p.0).take(4).collect::<Vec<_>>(), [0, 192, 385, 577], "the phase sum moves the edges");
+        assert_eq!(
+            sq.iter().map(|p| p.0).take(4).collect::<Vec<_>>(),
+            [0, 192, 385, 577],
+            "the phase sum moves the edges"
+        );
         assert_eq!(sq.len(), 8);
     }
 
     #[test]
     fn hints() {
         let speed = |n: i32| knobs(0, 0, n).speed_text(96);
-        let got: Vec<String> = [1, 3, 5, 8, 10, 12, 15, 16, 20, 24, 28, 34, 40, 41, -1, -2, -6, -8, -9, -14, -18, -19, -24, -36, -40, -41].map(speed).to_vec();
+        let got: Vec<String> =
+            [1, 3, 5, 8, 10, 12, 15, 16, 20, 24, 28, 34, 40, 41, -1, -2, -6, -8, -9, -14, -18, -19, -24, -36, -40, -41]
+                .map(speed)
+                .to_vec();
         let want = "14:16 12:08 10:09 8:00 6:17 5:16 4:08 4:00 2:20 2:00 1:10 0:20 0:12 0:12 17:11 19:00 26:22 32:00 34:21 53:19 76:02 83:00 128:00 362:01 512:00 512:00";
         assert_eq!(got.join(" "), want);
         assert_eq!(knobs(1, 0, 0).value_text(), "52%");

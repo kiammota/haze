@@ -310,7 +310,14 @@ impl Vocoder {
 
     /// Vocodes one block: `modulator` and `carrier` are (left, right) pairs of equal length; the result goes to `out`.
     pub fn process(&mut self, modulator: (&[f32], &[f32]), carrier: (&[f32], &[f32]), out: (&mut [f32], &mut [f32])) {
-        let n = out.0.len().min(out.1.len()).min(modulator.0.len()).min(modulator.1.len()).min(carrier.0.len()).min(carrier.1.len());
+        let n = out
+            .0
+            .len()
+            .min(out.1.len())
+            .min(modulator.0.len())
+            .min(modulator.1.len())
+            .min(carrier.0.len())
+            .min(carrier.1.len());
         let order = self.order;
         let (hold, ka, kr, kw, kg, rms) = (self.hold, self.ka, self.kr, self.kw, self.kg, self.p.rms);
         for i in 0..n {
@@ -433,8 +440,10 @@ pub const LR_BYTE: usize = 0;
 
 /// A new instance's ints (FL 2026's; the inputs Haze's: the modulator from the slot's own audio, the carrier
 /// from its first sidechain input).
-pub const DEFAULTS: [i32; INTS] =
-    [1000, 150, 12800, 55000, 0, 28000, 0, 55000, 1666, 1115, 0, 3500, 0, 0, 349, 100, 2000, 0, 250, 128, 0, 2, 0, 47, 0, 0, 1];
+pub const DEFAULTS: [i32; INTS] = [
+    1000, 150, 12800, 55000, 0, 28000, 0, 55000, 1666, 1115, 0, 3500, 0, 0, 349, 100, 2000, 0, 250, 128, 0, 2, 0, 47,
+    0, 0, 1,
+];
 /// A new instance's switch bytes: L/R off, MIN TIMES on, contour to MOD and NOISE and from consonants on, THREADED on.
 pub const DEFAULT_SWITCHES: [u8; SWITCHES] = [0, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0];
 /// The default band distribution's levels (singles stored as doubles).
@@ -446,7 +455,21 @@ pub fn default_span() -> (f64, f64) {
 /// one latched note (60).
 pub fn default_state() -> Vec<u8> {
     let (lo, hi) = default_span();
-    let levels = [(0.5, 0.5), (0.5, 0.5), (0.5, 0.5), (0.0, 0.0), (0.0, 0.0), (0.5, 0.5), (0.5, 0.5), (0.5, 0.5), (lo, hi), (0.5, 0.5), (0.5, 0.5), (0.0, 0.0), (0.0, 1.0)];
+    let levels = [
+        (0.5, 0.5),
+        (0.5, 0.5),
+        (0.5, 0.5),
+        (0.0, 0.0),
+        (0.0, 0.0),
+        (0.5, 0.5),
+        (0.5, 0.5),
+        (0.5, 0.5),
+        (lo, hi),
+        (0.5, 0.5),
+        (0.5, 0.5),
+        (0.0, 0.0),
+        (0.0, 1.0),
+    ];
     let mut b = HEADER.to_le_bytes().to_vec();
     for (y0, y1) in levels {
         for v in [3i32, 3, 2] {
@@ -620,7 +643,12 @@ impl Routing {
     /// Picks the modulator and the carrier from the slot's own audio and its one sidechain input (`side`; silence when
     /// it has none): an input number above 0 takes the sidechain, 0 the own audio, -1 nothing. When both name inputs
     /// the host can only feed one: the modulator then takes the own audio (spec plugins/lemon-vocoder.md §1).
-    pub fn pick<'a>(&self, own: (&'a [f32], &'a [f32]), side: (&'a [f32], &'a [f32]), silent: &'a [f32]) -> ((&'a [f32], &'a [f32]), (&'a [f32], &'a [f32])) {
+    pub fn pick<'a>(
+        &self,
+        own: (&'a [f32], &'a [f32]),
+        side: (&'a [f32], &'a [f32]),
+        silent: &'a [f32],
+    ) -> ((&'a [f32], &'a [f32]), (&'a [f32], &'a [f32])) {
         if self.lr {
             return ((own.0, own.0), (own.1, own.1));
         }
@@ -651,7 +679,14 @@ pub struct VocoderFx {
 
 impl VocoderFx {
     pub fn new(rate: u32, s: &Settings) -> VocoderFx {
-        VocoderFx { v: Vocoder::new(rate, s.params()), routing: s.routing(), own: Default::default(), side: Default::default(), out: Default::default(), silent: Vec::new() }
+        VocoderFx {
+            v: Vocoder::new(rate, s.params()),
+            routing: s.routing(),
+            own: Default::default(),
+            side: Default::default(),
+            out: Default::default(),
+            silent: Vec::new(),
+        }
     }
 
     pub fn from_state(state: &[u8], rate: u32) -> Option<VocoderFx> {
@@ -660,7 +695,13 @@ impl VocoderFx {
 
     fn run(&mut self, buf: &mut [f32], key: Option<&[f32]>) {
         let n = buf.len() / 2;
-        for v in self.own.iter_mut().chain(self.side.iter_mut()).chain(self.out.iter_mut()).chain(std::iter::once(&mut self.silent)) {
+        for v in self
+            .own
+            .iter_mut()
+            .chain(self.side.iter_mut())
+            .chain(self.out.iter_mut())
+            .chain(std::iter::once(&mut self.silent))
+        {
             v.clear();
             v.resize(n, 0.0);
         }
@@ -820,13 +861,20 @@ mod tests {
         assert_eq!(Settings::from_state(&b), Some(Settings::default()));
         let close = |a: f64, b: f64, tol: f64| (a - b).abs() <= tol;
         assert!(close(wet(1000), 1.0, 1e-12) && close(wet(2000), 8.0, 1e-9) && close(wet(320), 0.14, 0.005));
-        assert!(close(cutoff_hz(55000), 5785.0, 1.0) && close(cutoff_hz(28000), 503.0, 0.5) && close(cutoff_hz(10240), 101.0, 0.5));
+        assert!(
+            close(cutoff_hz(55000), 5785.0, 1.0)
+                && close(cutoff_hz(28000), 503.0, 0.5)
+                && close(cutoff_hz(10240), 101.0, 0.5)
+        );
         assert!(close(cutoff_hz(65536), 15000.0, 1.0) && close(cutoff_hz(0), 40.0, 1e-9));
         assert!(close(time_ms(1666, 250.0), 0.91, 0.005) && close(time_ms(1115, 1000.0), 2.0, 0.005));
         assert!(close(time_ms(3500, 2000.0), 31.24, 0.05) && close(time_ms(10000, 2000.0), 2000.0, 1e-9));
         assert!(close(width(349), 0.75, 0.005) && close(width(165), 0.30, 0.005) && close(width(1000), 4.0, 1e-9));
         assert!(close(curve_power(400), 1.32, 0.005) && close(mouth(640), 0.39, 0.005));
-        assert!(close(distribution_hz(default_span().0), 85.0, 1.0) && close(distribution_hz(default_span().1), 19900.0, 150.0));
+        assert!(
+            close(distribution_hz(default_span().0), 85.0, 1.0)
+                && close(distribution_hz(default_span().1), 19900.0, 150.0)
+        );
         let p = Settings::default().params();
         assert_eq!((p.bands, p.order, p.rms), (47, 2, false));
         assert!(p.car_level == 0.0 && (p.mod_level - 1.0).abs() < 1e-6);
@@ -884,7 +932,14 @@ mod tests {
         let out = play(&s, &pad, Some(&voice));
         assert!(band_energy(&out[n / 2..], 1000.0) > 1e-5, "the voice opens the pad's 1 kHz bands");
         // Carrier from the sidechain, modulator the own audio (Haze's default).
-        let d = Settings { v: { let mut v = s.v; (v[MOD_INPUT], v[CAR_INPUT]) = (0, 1); v }, ..s };
+        let d = Settings {
+            v: {
+                let mut v = s.v;
+                (v[MOD_INPUT], v[CAR_INPUT]) = (0, 1);
+                v
+            },
+            ..s
+        };
         assert_eq!(VocoderFx::new(44100, &d).key_input(), 1);
         let out2 = play(&d, &voice, Some(&pad));
         assert!((band_energy(&out2[n / 2..], 1000.0) / band_energy(&out[n / 2..], 1000.0) - 1.0).abs() < 1e-6);

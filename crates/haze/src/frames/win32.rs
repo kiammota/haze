@@ -16,12 +16,15 @@ use std::sync::{Mutex, Once};
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
-    BeginPaint, ClientToScreen, CombineRgn, CreateRectRgn, DeleteObject, EndPaint, GetWindowRgn, InvalidateRect, RedrawWindow, ScreenToClient, SetWindowRgn, NULLREGION, RDW_ALLCHILDREN, RDW_INVALIDATE,
-    RDW_UPDATENOW, RGN_AND, RGN_COPY, RGN_DIFF, SetDIBitsToDevice, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, PAINTSTRUCT,
+    BeginPaint, ClientToScreen, CombineRgn, CreateRectRgn, DeleteObject, EndPaint, GetWindowRgn, InvalidateRect,
+    RedrawWindow, ScreenToClient, SetWindowRgn, NULLREGION, RDW_ALLCHILDREN, RDW_INVALIDATE, RDW_UPDATENOW, RGN_AND,
+    RGN_COPY, RGN_DIFF, SetDIBitsToDevice, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, PAINTSTRUCT,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetActiveWindow, GetFocus, GetKeyState, ReleaseCapture, SetCapture, SetFocus, VK_CONTROL, VK_MENU};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    GetActiveWindow, GetFocus, GetKeyState, ReleaseCapture, SetCapture, SetFocus, VK_CONTROL, VK_MENU,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use super::*;
@@ -76,7 +79,12 @@ unsafe extern "system" fn key_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT
                     }
                     let down = |vk: u16| GetKeyState(i32::from(vk)) < 0;
                     if let Ok(mut k) = KEYS.lock() {
-                        k.push(KeyMsg { code: crate::winit_keys::scancode(sc), pressed: !up, ctrl: down(VK_CONTROL), alt: down(VK_MENU) });
+                        k.push(KeyMsg {
+                            code: crate::winit_keys::scancode(sc),
+                            pressed: !up,
+                            ctrl: down(VK_CONTROL),
+                            alt: down(VK_MENU),
+                        });
                     }
                 }
                 if in_frame && !super::editor_keys() {
@@ -164,7 +172,14 @@ const AREA_CLASS: &str = "OpenStudioPluginArea";
 impl FrameWindow {
     /// A hidden frame for an editor of `editor` logical px at screen position `pos` (physical px): a child of `owner`
     /// (docked) or a top-level window owned by it (`detached`).
-    pub fn new(owner: isize, info: ChannelInfo, editor: (f32, f32), scale: f32, pos: (i32, i32), detached: bool) -> Result<FrameWindow, String> {
+    pub fn new(
+        owner: isize,
+        info: ChannelInfo,
+        editor: (f32, f32),
+        scale: f32,
+        pos: (i32, i32),
+        detached: bool,
+    ) -> Result<FrameWindow, String> {
         install_key_hook();
         // Without a main window (tests) there is nothing to dock into.
         let detached = detached || owner == 0;
@@ -191,7 +206,15 @@ impl FrameWindow {
                 RegisterClassW(&wc); // fails harmlessly once registered
             }
             let canvas = Canvas::new(px(w) as u32, px(h) as u32, scale)?;
-            let win = Box::new(Win { hwnd: std::ptr::null_mut(), area: std::ptr::null_mut(), canvas, buf: Vec::new(), scale, state: state.clone(), held: None });
+            let win = Box::new(Win {
+                hwnd: std::ptr::null_mut(),
+                area: std::ptr::null_mut(),
+                canvas,
+                buf: Vec::new(),
+                scale,
+                state: state.clone(),
+                held: None,
+            });
             let title = wide(&state.borrow().info.name);
             let mut p = POINT { x: pos.0, y: pos.1 };
             if !detached {
@@ -321,7 +344,15 @@ impl FrameWindow {
             let me = parent_rect(self.hwnd);
             let p = to(me);
             if p != (me[0], me[1]) {
-                SetWindowPos(self.hwnd, std::ptr::null_mut(), p.0, p.1, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                SetWindowPos(
+                    self.hwnd,
+                    std::ptr::null_mut(),
+                    p.0,
+                    p.1,
+                    0,
+                    0,
+                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                );
                 expose();
             }
         }
@@ -474,7 +505,6 @@ fn frame_style(detached: bool) -> u32 {
     if detached { WS_POPUP | WS_CLIPCHILDREN } else { WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN }
 }
 
-
 /// Puts `parent`'s docked windows `hwnds` (bottom to top) in that native order when they are not already.
 pub fn stack(parent: isize, hwnds: &[isize]) {
     if hwnds.len() < 2 {
@@ -593,7 +623,15 @@ unsafe fn layout(hwnd: HWND) {
             expose();
         }
         SetWindowPos(hwnd, std::ptr::null_mut(), 0, 0, px(fw), px(fh), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
-        SetWindowPos(w.area, std::ptr::null_mut(), px(BORDER), px(ay), px(ed.0), px(ed.1), SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(
+            w.area,
+            std::ptr::null_mut(),
+            px(BORDER),
+            px(ay),
+            px(ed.0),
+            px(ed.1),
+            SWP_NOZORDER | SWP_NOACTIVATE,
+        );
         ShowWindow(w.area, if tab_plugin { SW_SHOW } else { SW_HIDE });
     }
     w.canvas.resize(px(fw) as u32, px(fh) as u32, w.scale);
@@ -687,7 +725,20 @@ unsafe extern "system" fn frame_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
                     biCompression: BI_RGB,
                     ..std::mem::zeroed()
                 };
-                SetDIBitsToDevice(hdc, 0, 0, cw, ch, 0, 0, 0, ch, w.buf.as_ptr() as *const c_void, &bmi, DIB_RGB_COLORS);
+                SetDIBitsToDevice(
+                    hdc,
+                    0,
+                    0,
+                    cw,
+                    ch,
+                    0,
+                    0,
+                    0,
+                    ch,
+                    w.buf.as_ptr() as *const c_void,
+                    &bmi,
+                    DIB_RGB_COLORS,
+                );
                 EndPaint(hwnd, &ps);
                 0
             }
@@ -751,14 +802,27 @@ unsafe extern "system" fn frame_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
                         ScreenToClient(GetParent(hwnd), &mut p);
                     }
                     let to = kept(hwnd, w, docked, (p.x, p.y));
-                    SetWindowPos(hwnd, std::ptr::null_mut(), to.0, to.1, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                    SetWindowPos(
+                        hwnd,
+                        std::ptr::null_mut(),
+                        to.0,
+                        to.1,
+                        0,
+                        0,
+                        SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                    );
                     if docked {
                         // Paint what the move uncovered (the main window, other docked plugin windows and their
                         // editors) before the next move. Left to ordinary WM_PAINTs, which wait behind the mouse
                         // moves, the windows below lag behind and show trails of this one while it is dragged.
                         apply_clip(hwnd, &w.state);
                         expose();
-                        RedrawWindow(GetParent(hwnd), std::ptr::null(), std::ptr::null_mut(), RDW_UPDATENOW | RDW_ALLCHILDREN);
+                        RedrawWindow(
+                            GetParent(hwnd),
+                            std::ptr::null(),
+                            std::ptr::null_mut(),
+                            RDW_UPDATENOW | RDW_ALLCHILDREN,
+                        );
                     }
                     return 0;
                 }
@@ -1003,7 +1067,14 @@ fn screens() -> Vec<[i32; 4]> {
         1
     }
     let mut out: Vec<[i32; 4]> = Vec::new();
-    unsafe { EnumDisplayMonitors(std::ptr::null_mut(), std::ptr::null(), Some(each), &mut out as *mut Vec<[i32; 4]> as LPARAM) };
+    unsafe {
+        EnumDisplayMonitors(
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            Some(each),
+            &mut out as *mut Vec<[i32; 4]> as LPARAM,
+        )
+    };
     out
 }
 
@@ -1020,7 +1091,10 @@ pub fn default_position(owner: isize, scale: f32) -> (i32, i32) {
 /// plugins with the main window"; spec: ui/settings-choices.md "Miscellaneous: naming, detached plugins and
 /// startup").
 pub fn first_position(owner: isize, scale: f32, with_main: bool) -> (i32, i32) {
-    use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY};
+    use windows_sys::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+        MONITOR_DEFAULTTOPRIMARY,
+    };
     let p = default_position(owner, scale);
     let work = |m| unsafe {
         let mut mi: MONITORINFO = std::mem::zeroed();
@@ -1028,7 +1102,11 @@ pub fn first_position(owner: isize, scale: f32, with_main: bool) -> (i32, i32) {
         (GetMonitorInfoW(m, &mut mi) != 0).then(|| [mi.rcWork.left, mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom])
     };
     let (from, to) = unsafe {
-        let to = if with_main { MonitorFromWindow(owner as HWND, MONITOR_DEFAULTTOPRIMARY) } else { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY) };
+        let to = if with_main {
+            MonitorFromWindow(owner as HWND, MONITOR_DEFAULTTOPRIMARY)
+        } else {
+            MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY)
+        };
         (work(MonitorFromPoint(POINT { x: p.0, y: p.1 }, MONITOR_DEFAULTTONEAREST)), work(to))
     };
     let keep = ((200.0 * scale).round() as i32, (100.0 * scale).round() as i32);
@@ -1084,12 +1162,26 @@ unsafe extern "system" fn lift_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                         biCompression: BI_RGB,
                         ..std::mem::zeroed()
                     };
-                    SetDIBitsToDevice(hdc, 0, 0, w as u32, h as u32, 0, 0, 0, h as u32, l.buf.as_ptr() as *const c_void, &bmi, DIB_RGB_COLORS);
+                    SetDIBitsToDevice(
+                        hdc,
+                        0,
+                        0,
+                        w as u32,
+                        h as u32,
+                        0,
+                        0,
+                        0,
+                        h as u32,
+                        l.buf.as_ptr() as *const c_void,
+                        &bmi,
+                        DIB_RGB_COLORS,
+                    );
                 }
                 EndPaint(hwnd, &ps);
                 0
             }
-            WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONDOWN | WM_RBUTTONUP | WM_MBUTTONDOWN | WM_MBUTTONUP => {
+            WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONDOWN | WM_RBUTTONUP | WM_MBUTTONDOWN
+            | WM_MBUTTONUP => {
                 let x = (lp & 0xffff) as u16 as i16 as i32 + l.origin.0;
                 let y = ((lp >> 16) & 0xffff) as u16 as i16 as i32 + l.origin.1;
                 let main = l.main;
@@ -1130,7 +1222,13 @@ pub fn lift_show(main: isize, frame: isize, origin: (i32, i32), size: (i32, i32)
                 lpszClassName: class.as_ptr(),
             };
             RegisterClassW(&wc);
-            *g = Some(LiftPtr(Box::new(Lift { hwnd: std::ptr::null_mut(), main: main as HWND, origin, size, buf: Vec::new() })));
+            *g = Some(LiftPtr(Box::new(Lift {
+                hwnd: std::ptr::null_mut(),
+                main: main as HWND,
+                origin,
+                size,
+                buf: Vec::new(),
+            })));
             drop(g);
             let hwnd = CreateWindowExW(
                 WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
@@ -1186,14 +1284,41 @@ mod tests {
     fn docked_windows_expose_the_main_window() {
         let class = wide("STATIC");
         let owner = unsafe {
-            CreateWindowExW(0, class.as_ptr(), std::ptr::null(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, 0, 0, 900, 700, std::ptr::null_mut(), std::ptr::null_mut(), GetModuleHandleW(std::ptr::null()), std::ptr::null())
+            CreateWindowExW(
+                0,
+                class.as_ptr(),
+                std::ptr::null(),
+                WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+                0,
+                0,
+                900,
+                700,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                GetModuleHandleW(std::ptr::null()),
+                std::ptr::null(),
+            )
         };
         assert!(!owner.is_null());
-        let info = ChannelInfo { name: "Keys".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+        let info = ChannelInfo {
+            name: "Keys".into(),
+            target: "Bus 1".into(),
+            enabled: true,
+            volume: 0.78,
+            pan: 0.0,
+            pitch_cents: 0,
+            range: 2,
+            track: 1,
+            max_track: 125,
+            misc: None,
+            icon: None,
+        };
         let docked = || {
             let mut r: RECT = unsafe { std::mem::zeroed() };
             unsafe { GetWindowRect(owner, &mut r) };
-            let f = FrameWindow::new(owner as isize, info.clone(), (480.0, 270.0), 1.0, (r.left + 20, r.top + 20), false).unwrap();
+            let f =
+                FrameWindow::new(owner as isize, info.clone(), (480.0, 270.0), 1.0, (r.left + 20, r.top + 20), false)
+                    .unwrap();
             f.raise();
             assert!(!f.detached());
             f
@@ -1249,15 +1374,42 @@ mod tests {
     fn docked_windows_keep_their_part() {
         let class = wide("STATIC");
         let owner = unsafe {
-            CreateWindowExW(0, class.as_ptr(), std::ptr::null(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, 0, 0, 900, 700, std::ptr::null_mut(), std::ptr::null_mut(), GetModuleHandleW(std::ptr::null()), std::ptr::null())
+            CreateWindowExW(
+                0,
+                class.as_ptr(),
+                std::ptr::null(),
+                WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+                0,
+                0,
+                900,
+                700,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                GetModuleHandleW(std::ptr::null()),
+                std::ptr::null(),
+            )
         };
         assert!(!owner.is_null());
-        let info = ChannelInfo { name: "Keys".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+        let info = ChannelInfo {
+            name: "Keys".into(),
+            target: "Bus 1".into(),
+            enabled: true,
+            volume: 0.78,
+            pan: 0.0,
+            pitch_cents: 0,
+            range: 2,
+            track: 1,
+            max_track: 125,
+            misc: None,
+            icon: None,
+        };
         let mut r: RECT = unsafe { std::mem::zeroed() };
         unsafe { GetWindowRect(owner, &mut r) };
         let f = FrameWindow::new(owner as isize, info, (480.0, 270.0), 1.0, (r.left + 20, r.top + 20), false).unwrap();
         f.raise();
-        let at = |x: i32, y: i32| unsafe { SetWindowPos(f.hwnd, std::ptr::null_mut(), x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
+        let at = |x: i32, y: i32| unsafe {
+            SetWindowPos(f.hwnd, std::ptr::null_mut(), x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)
+        };
         let me = || unsafe { parent_rect(f.hwnd) };
         let w = me()[2] - me()[0];
         let work = [100, 50, 800, 600];
@@ -1295,13 +1447,39 @@ mod tests {
     fn resizable_windows_maximize() {
         let class = wide("STATIC");
         let owner = unsafe {
-            CreateWindowExW(0, class.as_ptr(), std::ptr::null(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, 0, 0, 1300, 900, std::ptr::null_mut(), std::ptr::null_mut(), GetModuleHandleW(std::ptr::null()), std::ptr::null())
+            CreateWindowExW(
+                0,
+                class.as_ptr(),
+                std::ptr::null(),
+                WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+                0,
+                0,
+                1300,
+                900,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                GetModuleHandleW(std::ptr::null()),
+                std::ptr::null(),
+            )
         };
         assert!(!owner.is_null());
-        let info = ChannelInfo { name: "Tesla".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+        let info = ChannelInfo {
+            name: "Tesla".into(),
+            target: "Bus 1".into(),
+            enabled: true,
+            volume: 0.78,
+            pan: 0.0,
+            pitch_cents: 0,
+            range: 2,
+            track: 1,
+            max_track: 125,
+            misc: None,
+            icon: None,
+        };
         let mut r: RECT = unsafe { std::mem::zeroed() };
         unsafe { GetWindowRect(owner, &mut r) };
-        let f = FrameWindow::new(owner as isize, info, (480.0, 270.0), 1.0, (r.left + 300, r.top + 200), false).unwrap();
+        let f =
+            FrameWindow::new(owner as isize, info, (480.0, 270.0), 1.0, (r.left + 300, r.top + 200), false).unwrap();
         f.raise();
         let me = || unsafe { parent_rect(f.hwnd) };
         // A double-click is a press and a release, then the system's double-click message and a release.
@@ -1313,7 +1491,12 @@ mod tests {
                 unsafe { SendMessageW(f.hwnd, WM_LBUTTONUP, 0, at) };
             }
         };
-        let resizes = || f.take_events().into_iter().filter_map(|e| if let FrameEvent::Resize(w, h) = e { Some((w, h)) } else { None }).collect::<Vec<_>>();
+        let resizes = || {
+            f.take_events()
+                .into_iter()
+                .filter_map(|e| if let FrameEvent::Resize(w, h) = e { Some((w, h)) } else { None })
+                .collect::<Vec<_>>()
+        };
         // The plugin takes the size it is asked for (the app does this through the host link).
         let follow = |want: &[(u32, u32)]| {
             let &(w, h) = want.last().unwrap();
@@ -1367,14 +1550,22 @@ mod tests {
         let (w, _) = f.state.borrow().size();
         click(w - 35.0, 15.0, false);
         let mon = unsafe {
-            use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+            use windows_sys::Win32::Graphics::Gdi::{
+                GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+            };
             let mut mi: MONITORINFO = std::mem::zeroed();
             mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
             GetMonitorInfoW(MonitorFromWindow(f.hwnd, MONITOR_DEFAULTTONEAREST), &mut mi);
             mi.rcWork
         };
         let asked = resizes();
-        assert_eq!(asked, vec![((mon.right - mon.left) as u32 - 2 * BORDER as u32, ((mon.bottom - mon.top) as f32 - ay - BORDER) as u32)]);
+        assert_eq!(
+            asked,
+            vec![(
+                (mon.right - mon.left) as u32 - 2 * BORDER as u32,
+                ((mon.bottom - mon.top) as f32 - ay - BORDER) as u32
+            )]
+        );
         follow(&asked);
         let mut r: RECT = unsafe { std::mem::zeroed() };
         unsafe { GetWindowRect(f.hwnd, &mut r) };
@@ -1386,4 +1577,3 @@ mod tests {
         unsafe { DestroyWindow(owner) };
     }
 }
-

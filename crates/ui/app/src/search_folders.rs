@@ -48,7 +48,10 @@ pub fn shown_rows(s: &State) -> usize {
 
 /// The filled rows: the folder as its cell shows it and its Browser name ("" when it has none).
 pub fn rows(s: &State) -> Vec<(String, String)> {
-    s.browser_folders.iter().map(|f| (f.display().to_string(), s.browser_names.get(f).cloned().unwrap_or_default())).collect()
+    s.browser_folders
+        .iter()
+        .map(|f| (f.display().to_string(), s.browser_names.get(f).cloned().unwrap_or_default()))
+        .collect()
 }
 
 /// Cell `col` of row `row` as stored.
@@ -141,7 +144,8 @@ impl App {
     pub fn search_folder_pick(&mut self, row: usize) {
         use crate::filedlg::{FileDlg, Mode};
         commit(&mut self.state);
-        let title = if row < self.state.browser_folders.len() { "Replace a browser folder" } else { "Add a browser folder" };
+        let title =
+            if row < self.state.browser_folders.len() { "Replace a browser folder" } else { "Add a browser folder" };
         let start = self.state.browser_folders.get(row).filter(|p| p.is_dir()).cloned();
         let dlg = FileDlg::new(Mode::Folder, title, "browser", crate::dialog::Then::BrowserFolder(row));
         self.file_dialog(dlg.start(start.as_deref()));
@@ -295,15 +299,24 @@ mod tests {
         let mut app = App::new(None);
         app.drop_file(dirs[0].clone());
         app.drop_file(dirs[1].clone());
-        assert_eq!(rows(&app.state), [(dirs[0].display().to_string(), String::new()), (dirs[1].display().to_string(), String::new())]);
+        assert_eq!(
+            rows(&app.state),
+            [(dirs[0].display().to_string(), String::new()), (dirs[1].display().to_string(), String::new())]
+        );
         assert_eq!(shown_rows(&app.state), MIN_ROWS);
         file_page(&mut app, &mut c);
         for i in 0..MIN_ROWS {
-            assert!(app.hits.iter().any(|h| h.action == Action::Settings(SAct::FolderPick(i))), "row {i} has its folder button");
+            assert!(
+                app.hits.iter().any(|h| h.action == Action::Settings(SAct::FolderPick(i))),
+                "row {i} has its folder button"
+            );
         }
         for col in [Col::Folder, Col::Name] {
             assert!(app.hits.iter().any(|h| h.action == Action::Settings(SAct::FolderCell(1, col))));
-            assert!(!app.hits.iter().any(|h| h.action == Action::Settings(SAct::FolderCell(2, col))), "an empty row has no cells");
+            assert!(
+                !app.hits.iter().any(|h| h.action == Action::Settings(SAct::FolderCell(2, col))),
+                "an empty row has no cells"
+            );
         }
         // The group is not greyed out any more; External tools still is.
         assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder("Browser extra search folders")));
@@ -324,7 +337,10 @@ mod tests {
         s.browser_open.extend([one.clone(), format!("{one}/Snares"), two.clone(), format!("{two}/Snares")]);
         remove(s, 0);
         assert!(!s.browser_open.contains(&one) && !s.browser_open.contains(&format!("{one}/Snares")));
-        assert!(s.browser_open.contains(&two) && s.browser_open.contains(&format!("{two}/Snares")), "the sibling stays open");
+        assert!(
+            s.browser_open.contains(&two) && s.browser_open.contains(&format!("{two}/Snares")),
+            "the sibling stays open"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -434,11 +450,17 @@ mod tests {
     #[test]
     fn the_folder_file_keeps_names_and_reads_old_files() {
         let old = "C:\\Samples\\Kits\r\n\r\n  D:\\Loops  \r\n";
-        assert_eq!(parse_file(old), [(PathBuf::from("C:\\Samples\\Kits"), String::new()), (PathBuf::from("D:\\Loops"), String::new())]);
+        assert_eq!(
+            parse_file(old),
+            [(PathBuf::from("C:\\Samples\\Kits"), String::new()), (PathBuf::from("D:\\Loops"), String::new())]
+        );
         let folders = vec![PathBuf::from("C:\\Samples\\Kits"), PathBuf::from("/home/me/Loops")];
         let names = std::collections::BTreeMap::from([(folders[1].clone(), "My loops".to_string())]);
         let text = file_text(&folders, &names);
         assert_eq!(text, "C:\\Samples\\Kits\r\n/home/me/Loops\tMy loops\r\n");
-        assert_eq!(parse_file(&text), [(folders[0].clone(), String::new()), (folders[1].clone(), "My loops".to_string())]);
+        assert_eq!(
+            parse_file(&text),
+            [(folders[0].clone(), String::new()), (folders[1].clone(), "My loops".to_string())]
+        );
     }
 }

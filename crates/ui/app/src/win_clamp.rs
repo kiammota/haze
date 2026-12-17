@@ -88,7 +88,8 @@ fn covered(r: [i32; 4], screens: &[[i32; 4]]) -> bool {
     xs.sort_unstable();
     xs.dedup();
     xs.windows(2).all(|c| {
-        let mut ys: Vec<(i32, i32)> = screens.iter().filter(|s| s[0] <= c[0] && s[2] >= c[1]).map(|s| (s[1], s[3])).collect();
+        let mut ys: Vec<(i32, i32)> =
+            screens.iter().filter(|s| s[0] <= c[0] && s[2] >= c[1]).map(|s| (s[1], s[3])).collect();
         ys.sort_unstable();
         let mut y = r[1];
         for (t, b) in ys {
@@ -245,12 +246,19 @@ mod tests {
     #[test]
     fn inside_moves_and_keeps_the_size() {
         let r = Rect::new(-300.0, 200.0, 500.0, 400.0);
-        assert_eq!(inside(r, WORK, (0.0, 0.0)), Rect::new(WORK.x, 200.0, 500.0, 400.0), "off the left: at the left edge");
+        assert_eq!(
+            inside(r, WORK, (0.0, 0.0)),
+            Rect::new(WORK.x, 200.0, 500.0, 400.0),
+            "off the left: at the left edge"
+        );
         let r = Rect::new(1700.0, 900.0, 500.0, 400.0);
         assert_eq!(inside(r, WORK, (0.0, 0.0)), Rect::new(WORK.right() - 500.0, WORK.bottom() - 400.0, 500.0, 400.0));
         let big = Rect::new(100.0, 100.0, 3000.0, 2000.0);
         assert_eq!(inside(big, WORK, (520.0, 220.0)), WORK, "too big: as big as the workspace");
-        assert_eq!(inside(Rect::new(0.0, 0.0, 600.0, 300.0), Rect::new(10.0, 20.0, 400.0, 200.0), (520.0, 220.0)), Rect::new(10.0, 20.0, 520.0, 220.0));
+        assert_eq!(
+            inside(Rect::new(0.0, 0.0, 600.0, 300.0), Rect::new(10.0, 20.0, 400.0, 200.0), (520.0, 220.0)),
+            Rect::new(10.0, 20.0, 520.0, 220.0)
+        );
         assert_eq!(inside_px([-100, 50, 400, 450], [0, 100, 1000, 800]), (0, 100));
     }
 
@@ -296,7 +304,8 @@ mod tests {
         app
     }
 
-    const WINDOWS: [Win; 7] = [Win::Playlist, Win::PianoRoll, Win::Mixer, Win::ChannelRack, Win::Plugin, Win::Perf, Win::Tapper];
+    const WINDOWS: [Win; 7] =
+        [Win::Playlist, Win::PianoRoll, Win::Mixer, Win::ChannelRack, Win::Plugin, Win::Perf, Win::Tapper];
 
     /// The pixels (centres) of `w`'s title bar within `area`: those its move hits cover, whatever is on top.
     fn bar_points(app: &App, w: Win, area: Rect) -> Vec<(f32, f32)> {
@@ -319,14 +328,17 @@ mod tests {
 
     /// A point of `w`'s title bar within `area` that starts a move (the top hit there).
     fn grip(app: &App, w: Win, area: Rect) -> Option<(f32, f32)> {
-        bar_points(app, w, area).into_iter().find(|&(x, y)| app.top_hit(x, y).is_some_and(|h| h.action == Action::WinDrag(w)))
+        bar_points(app, w, area)
+            .into_iter()
+            .find(|&(x, y)| app.top_hit(x, y).is_some_and(|h| h.action == Action::WinDrag(w)))
     }
 
     /// Brings `w` to the front, then drags its title bar by (`dx`, `dy`) from a point of it within `area`.
     fn drag(app: &mut App, c: &mut Canvas, w: Win, area: Rect, d: (f32, f32)) {
         app.state.raise(w);
         app.paint(c, None);
-        let (x, y) = grip(app, w, area).unwrap_or_else(|| panic!("{w:?}: no part of the title bar in {area:?} moves it"));
+        let (x, y) =
+            grip(app, w, area).unwrap_or_else(|| panic!("{w:?}: no part of the title bar in {area:?} moves it"));
         app.mouse_move(x, y);
         app.mouse_down();
         app.mouse_move(x + d.0 / 2.0, y + d.1 / 2.0);
@@ -372,7 +384,10 @@ mod tests {
         let all = Rect::new(0.0, 0.0, 1920.0, 1080.0);
         // What may take a press on a title bar instead of the move: its controls (buttons, menus, tools, knobs, boxes:
         // all small) and the frame's resize edges.
-        let control = |a: &Action, r: Rect| matches!(a, Action::WinResize(..) | Action::RackResize(_)) || (*a != Action::Swallow && r.w <= 100.0 && r.h <= 32.0);
+        let control = |a: &Action, r: Rect| {
+            matches!(a, Action::WinResize(..) | Action::RackResize(_))
+                || (*a != Action::Swallow && r.w <= 100.0 && r.h <= 32.0)
+        };
         for w in WINDOWS {
             let work = app.state.work_rect();
             for (out, strip, back) in [
@@ -386,7 +401,10 @@ mod tests {
                 assert!(!points.is_empty(), "{w:?}: no title bar in {strip:?}");
                 for (x, y) in points {
                     let h = app.top_hit(x, y).map(|h| (h.action.clone(), h.rect));
-                    assert!(h.as_ref().is_some_and(|(a, r)| *a == Action::WinDrag(w) || control(a, *r)), "{w:?} at ({x}, {y}): {h:?}");
+                    assert!(
+                        h.as_ref().is_some_and(|(a, r)| *a == Action::WinDrag(w) || control(a, *r)),
+                        "{w:?} at ({x}, {y}): {h:?}"
+                    );
                 }
                 let before = rect(&app, w);
                 drag(&mut app, &mut c, w, strip, back);
@@ -412,14 +430,19 @@ mod tests {
         app.state.wins[1].rect = Rect::new(150.0, 90.0, 1900.0, 700.0);
         app.state.wins[2].rect = Rect::new(600.0, 200.0, 700.0, 400.0);
         let before: Vec<Rect> = WINDOWS.iter().map(|&w| rect(&app, w)).collect();
-        let i = (0..60).find(|&i| item_at(VIEW, i).is_some_and(|it| it.label == INTO_WORKSPACE_LABEL)).expect("VIEW > Into workspace");
+        let i = (0..60)
+            .find(|&i| item_at(VIEW, i).is_some_and(|it| it.label == INTO_WORKSPACE_LABEL))
+            .expect("VIEW > Into workspace");
         assert!(works(VIEW, item_at(VIEW, i).unwrap()), "not greyed out");
         app.menu_item(VIEW, i);
         app.paint(&mut c, None);
         let work = app.state.work_rect();
         for (w, b) in WINDOWS.iter().zip(before) {
             let r = rect(&app, *w);
-            assert!(r.x >= work.x && r.right() <= work.right() && r.y >= work.y && r.bottom() <= work.bottom(), "{w:?} {r:?} in {work:?}");
+            assert!(
+                r.x >= work.x && r.right() <= work.right() && r.y >= work.y && r.bottom() <= work.bottom(),
+                "{w:?} {r:?} in {work:?}"
+            );
             if *w == Win::Mixer {
                 assert_eq!((r.x, r.w, r.y, r.h), (work.x, work.w, b.y, b.h), "too wide: as wide as the workspace");
             } else {
@@ -434,8 +457,14 @@ mod tests {
         app.paint(&mut small, None);
         app.menu_item(VIEW, i);
         let (work, r) = (app.state.work_rect(), rect(&app, Win::ChannelRack));
-        assert!(r.x >= work.x && r.right() <= work.right() && r.y >= work.y && r.bottom() <= work.bottom(), "{r:?} in {work:?}");
-        assert!(r.w > work.w - crate::views::rack::STEP_W && r.h > work.h - crate::views::rack::ROW_H, "{r:?} fills {work:?}");
+        assert!(
+            r.x >= work.x && r.right() <= work.right() && r.y >= work.y && r.bottom() <= work.bottom(),
+            "{r:?} in {work:?}"
+        );
+        assert!(
+            r.w > work.w - crate::views::rack::STEP_W && r.h > work.h - crate::views::rack::ROW_H,
+            "{r:?} fills {work:?}"
+        );
         assert_eq!(app.state.rack_size, crate::views::rack::snap_size(&app.state, r.w, r.h));
     }
 

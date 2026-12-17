@@ -30,8 +30,20 @@ pub const WET_ONLY: usize = 11;
 
 /// The knobs' ranges (spec "Settings"). A stored value outside its range acts as the end it passes (the knob's
 /// position is kept within 0..1).
-pub const RANGES: [(i32, i32); PARAMS] =
-    [(0, 1024), (0, 5000), (0, 1024), (0, 5000), (0, 5000), (0, 5000), (0, 1024), (0, 1024), (0, 1024), (0, 100), (0, 5000), (0, 1024)];
+pub const RANGES: [(i32, i32); PARAMS] = [
+    (0, 1024),
+    (0, 5000),
+    (0, 1024),
+    (0, 5000),
+    (0, 5000),
+    (0, 5000),
+    (0, 1024),
+    (0, 1024),
+    (0, 1024),
+    (0, 100),
+    (0, 5000),
+    (0, 1024),
+];
 
 /// What a new Fruity Chorus holds (spec "Settings", the Default column). FL's "Default" preset differs in LFO 1's wave
 /// only (0 instead of 23: the same shape).
@@ -486,8 +498,14 @@ mod tests {
         let bits = |x: &[f32], i: usize| x[i].to_bits();
         let at = [0, 1, 2, 3, 100, 500, 1000, 1999, 2500, 2999];
         let (l, r) = run(DEFAULTS);
-        let want_l = [0x0, 0x3c8f4cdf, 0x3d0f1f06, 0x3d563c08, 0xbeabd6d8, 0xbd3dbd4e, 0x3e9eed91, 0x3e38b7de, 0x3db8df10, 0xbd736430];
-        let want_r = [0xbeb33333, 0xbdbf9eac, 0x3e26c7bb, 0xbe8fb700, 0x3dbf9eac, 0xbe6dc020, 0xbe4b70db, 0xbe4c49ac, 0x3eddf864, 0x3e2152f2];
+        let want_l = [
+            0x0, 0x3c8f4cdf, 0x3d0f1f06, 0x3d563c08, 0xbeabd6d8, 0xbd3dbd4e, 0x3e9eed91, 0x3e38b7de, 0x3db8df10,
+            0xbd736430,
+        ];
+        let want_r = [
+            0xbeb33333, 0xbdbf9eac, 0x3e26c7bb, 0xbe8fb700, 0x3dbf9eac, 0xbe6dc020, 0xbe4b70db, 0xbe4c49ac, 0x3eddf864,
+            0x3e2152f2,
+        ];
         for (k, &i) in at.iter().enumerate() {
             assert_eq!((bits(&l, i), bits(&r, i)), (want_l[k], want_r[k]), "Default, sample {i}");
         }

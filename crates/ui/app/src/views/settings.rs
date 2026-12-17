@@ -362,7 +362,8 @@ pub const SHOW_ASIO_PANEL: &str = "Show ASIO panel";
 const PANEL_WAITS: &str = "Show ASIO panel: the ASIO driver's own settings, while one is open";
 /// The Audio page's line under Show ASIO panel on Windows while no ASIO driver is installed (the page is filled again
 /// each time Settings opens, so a driver installed meanwhile is listed then).
-pub const NO_ASIO_DRIVER: &str = "No ASIO driver is installed. For lower latency, install one (ASIO4ALL is free), then reopen Settings.";
+pub const NO_ASIO_DRIVER: &str =
+    "No ASIO driver is installed. For lower latency, install one (ASIO4ALL is free), then reopen Settings.";
 
 /// Project ▸ Time settings (spec: ui/settings-choices.md "Project"): the timebase, the "Set as" mode (event 35; the
 /// combo has no label beside it), and the bar (events 17, 18) as a time signature (Numerator / Denominator, FL's
@@ -390,7 +391,11 @@ pub const LIVE_NUMBERS: [(&str, u16, u16); 2] = [(BEATS_PER_BAR, 1, 32), (STEPS_
 /// The range of the working value box labelled `label` (`LIVE_NUMBERS`, and the value boxes declared in
 /// `crate::prefs`).
 pub fn number_range(label: &str) -> Option<(u16, u16)> {
-    LIVE_NUMBERS.iter().find(|n| n.0 == label).map(|n| (n.1, n.2)).or_else(|| crate::prefs::find_number(label).map(|n| (n.min, n.max)))
+    LIVE_NUMBERS
+        .iter()
+        .find(|n| n.0 == label)
+        .map(|n| (n.1, n.2))
+        .or_else(|| crate::prefs::find_number(label).map(|n| (n.min, n.max)))
 }
 
 /// The Denominator box's text for `steps` per beat: 16 / steps (spec: flp/engine-events.md "Project"); steps that make
@@ -443,7 +448,16 @@ pub const ABOUT: usize = 10;
 pub const TABLE_ROWS: usize = 18;
 pub const TABLE_ROW_H: f32 = 17.0;
 /// Table columns: x from the table's left edge, width.
-const COLS: [(f32, f32); 8] = [(0.0, 20.0), (20.0, 38.0), (58.0, 152.0), (210.0, 50.0), (260.0, 68.0), (328.0, 112.0), (440.0, 66.0), (506.0, 80.0)];
+const COLS: [(f32, f32); 8] = [
+    (0.0, 20.0),
+    (20.0, 38.0),
+    (58.0, 152.0),
+    (210.0, 50.0),
+    (260.0, 68.0),
+    (328.0, 112.0),
+    (440.0, 66.0),
+    (506.0, 80.0),
+];
 
 pub const W: f32 = 668.0;
 const LABEL: Font = Font::new(13);
@@ -464,7 +478,9 @@ pub fn rect(s: &State) -> Rect {
     let h = 900.0_f32.min(sh - 20.0).max(200.0);
     let y = 70.0_f32.min(sh - h - 10.0).max(0.0);
     let (x, y) = match s.settings.at {
-        Some((x, y)) => (x.min(sw - KEEP_ON_SCREEN).max(KEEP_ON_SCREEN - W).round(), y.min(sh - CAPTION_H).max(0.0).round()),
+        Some((x, y)) => {
+            (x.min(sw - KEEP_ON_SCREEN).max(KEEP_ON_SCREEN - W).round(), y.min(sh - CAPTION_H).max(0.0).round())
+        }
         None => (((sw - W) / 2.0).max(0.0).round(), y),
     };
     Rect::new(x, y, W, h)
@@ -1031,7 +1047,13 @@ fn row_h(r: &Row) -> f32 {
         Row::Buttons(..) => 36.0,
         Row::Slider(..) | Row::Ppi => 28.0,
         Row::List(c, _, n) => (if c.iter().any(|c| !c.0.is_empty()) { 18.0 } else { 0.0 }) + 17.0 * *n as f32 + 10.0,
-        Row::Text(_, dim) => if *dim { 16.0 } else { 20.0 },
+        Row::Text(_, dim) => {
+            if *dim {
+                16.0
+            } else {
+                20.0
+            }
+        }
         Row::Big(_) => 28.0,
         Row::Tiles(_, t, _) => t.len().div_ceil(TILES_PER_ROW) as f32 * TILE_PITCH_Y + 4.0,
         Row::ThemeKnobs => 140.0,
@@ -1043,7 +1065,13 @@ fn row_h(r: &Row) -> f32 {
         Row::SearchFolders(n) => 18.0 + SF_ROW_H * *n as f32 + 10.0,
         Row::Prefer(_) => 27.0,
         Row::Table => 4.0 + 18.0 + TABLE_ROW_H * TABLE_ROWS as f32 + 4.0 + 34.0,
-        Row::Edit(f, _) => if f.multiline() { COMMENT_LINE_H * COMMENT_LINES as f32 + 12.0 } else { 28.0 },
+        Row::Edit(f, _) => {
+            if f.multiline() {
+                COMMENT_LINE_H * COMMENT_LINES as f32 + 12.0
+            } else {
+                28.0
+            }
+        }
         Row::InfoFooter(lines) => (lines.len() as f32 * FOOTER_LINE_H + 8.0).max(36.0),
         Row::DataFolder => super::data_folder::FOLDER_ROW_H,
         Row::FactoryFolder => super::factory_folder::ROW_H,
@@ -1213,12 +1241,18 @@ fn name_panel(ui: &mut Ui, s: &State, e: &crate::theme_library::NameEdit, win: R
         };
         crate::line_edit::draw(ui, style, inner, y, &e.text.text, e.text.caret, e.text.resolved_anchor(), true, None);
     } else {
-        ui.c.text_clip(Font::new(13), field.x, field.y + 4.0, field.w, t.text_dim, "The file goes from your themes folder.");
+        ui.c.text_clip(
+            Font::new(13),
+            field.x,
+            field.y + 4.0,
+            field.w,
+            t.text_dim,
+            "The file goes from your themes folder.",
+        );
     }
-    for (b, act, label, hint) in [
-        (ok, SAct::NameOk, e.target.ok(), "Enter"),
-        (cancel, SAct::NameCancel, "Cancel", "Esc"),
-    ] {
+    for (b, act, label, hint) in
+        [(ok, SAct::NameOk, e.target.ok(), "Enter"), (cancel, SAct::NameCancel, "Cancel", "Esc")]
+    {
         let hov = ui.hit(b, Action::Settings(act), hint);
         if lemon {
             lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x161819), lk::face(t.s(0x2a2d2f), kit::State::hover(hov)));
@@ -1612,7 +1646,11 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             let Some(sl) = crate::prefs::find_slider(label) else { return };
             let v = f32::from(crate::prefs::slider(sl)) / f32::from(sl.max.max(1));
             let tr = Rect::new(x0, cy - 2.0, 150.0, 4.0);
-            let hov = ui.hit(Rect::span(tr.x - 9.0, tr.right() + 9.0, cy - 9.0, cy + 9.0), Action::Settings(SAct::Slider(label, tr.x, tr.w)), "");
+            let hov = ui.hit(
+                Rect::span(tr.x - 9.0, tr.right() + 9.0, cy - 9.0, cy + 9.0),
+                Action::Settings(SAct::Slider(label, tr.x, tr.w)),
+                "",
+            );
             slider_track(ui, tr, cy, v);
             ui.c.text(f, tr.right() + 12.0, ty, if hov { t.glyph } else { t.text }, label);
         }
@@ -1671,9 +1709,10 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                     TileList::Themes if i < theme::Design::ALL.len() => {
                         (SAct::Preset(i), "Use this skin's own colours, on either skin (right-click to duplicate)")
                     }
-                    TileList::Themes if i >= s.settings.user_from => {
-                        (SAct::Preset(i), "Use your theme (right-click to rename, duplicate, delete or show it in its folder)")
-                    }
+                    TileList::Themes if i >= s.settings.user_from => (
+                        SAct::Preset(i),
+                        "Use your theme (right-click to rename, duplicate, delete or show it in its folder)",
+                    ),
                     TileList::Themes => (SAct::Preset(i), "Use this theme's colours (right-click to duplicate)"),
                 };
                 let hov = ui.hit(b, Action::Settings(act), hint);
@@ -1699,7 +1738,13 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 }
                 let nr = Rect::new(inner.x, pr.bottom(), inner.w, inner.h - pr.h);
                 let name_bg = if t.style.borderless {
-                    if i == *sel { t.s(0x26292d) } else if hov { t.s(0x222528) } else { t.s(0x1d1e1f) }
+                    if i == *sel {
+                        t.s(0x26292d)
+                    } else if hov {
+                        t.s(0x222528)
+                    } else {
+                        t.s(0x1d1e1f)
+                    }
                 } else {
                     t.s(0x1d1e1f)
                 };
@@ -1716,7 +1761,11 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
         // The applied theme's text is hard to read on some of its surfaces (`crate::theme_library::readability`).
         Row::ThemeWarn => {
             let b = Rect::new(x0, y + 4.0, 80.0, 28.0);
-            let hov = ui.hit(b, Action::Settings(SAct::Button(FIX_TEXT)), "Change the text colour so it reads on every surface");
+            let hov = ui.hit(
+                b,
+                Action::Settings(SAct::Button(FIX_TEXT)),
+                "Change the text colour so it reads on every surface",
+            );
             if super::lemon(ui) {
                 let face = lk::face(t.s(0x2a2d2f), kit::State::hover(hov));
                 if t.style.borderless {
@@ -1733,8 +1782,20 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             let warn = Color::rgb(0xffb020);
             let (cx, cy) = (b.right() + 20.0, cy);
             ui.c.fill_circle(cx, cy, 8.0, warn);
-            ui.c.text_center(Font::new(13).bold(), Rect::new(cx - 8.0, cy - 8.0, 16.0, 16.0), Color::rgb(0x1a1a1a), "!");
-            ui.c.text_clip(f, cx + 14.0, ty, g.right() - 12.0 - (cx + 14.0), t.text, "Text is hard to read on some surfaces with these colours.");
+            ui.c.text_center(
+                Font::new(13).bold(),
+                Rect::new(cx - 8.0, cy - 8.0, 16.0, 16.0),
+                Color::rgb(0x1a1a1a),
+                "!",
+            );
+            ui.c.text_clip(
+                f,
+                cx + 14.0,
+                ty,
+                g.right() - 12.0 - (cx + 14.0),
+                t.text,
+                "Text is hard to read on some surfaces with these colours.",
+            );
         }
         // The applied theme's values and colours, edited live (spec: ui/theme-presets.md §C, `crate::theme_adjust`).
         Row::ThemeKnobs => {
@@ -1748,7 +1809,17 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 let held = ui.held(&act);
                 let hint = format!("{} (drag or scroll; middle click: the theme's own value)", k.text(v));
                 let hov = ui.hit(Rect::new(cx - 28.0, y + 4.0, 56.0, 58.0), act, hint);
-                kit::knob(ui.c, t, cx, y + 24.0, 14.0, k.pos(v), true, kit::KnobLook::Ring, kit::State::hover(hov || held));
+                kit::knob(
+                    ui.c,
+                    t,
+                    cx,
+                    y + 24.0,
+                    14.0,
+                    k.pos(v),
+                    true,
+                    kit::KnobLook::Ring,
+                    kit::State::hover(hov || held),
+                );
                 ui.c.text_center(Font::new(13), Rect::new(cx - 30.0, y + 42.0, 60.0, 18.0), t.text, k.label);
             }
             let open = s.settings.picker.as_ref().map(|p| p.swatch);
@@ -1758,8 +1829,16 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 let cr = Rect::new(cx - 16.0, cy - 16.0, 32.0, 32.0);
                 let hint = format!("{k} colour: click to pick");
                 let hov = if i == adj::STEPS {
-                    let l = ui.hit(Rect::new(cr.x, cr.y, 16.0, 32.0), Action::Settings(SAct::Swatch(i as u8, 0)), format!("{k} colour (even groups): click to pick"));
-                    let r = ui.hit(Rect::new(cx, cr.y, 16.0, 32.0), Action::Settings(SAct::Swatch(i as u8, 1)), format!("{k} colour (odd groups): click to pick"));
+                    let l = ui.hit(
+                        Rect::new(cr.x, cr.y, 16.0, 32.0),
+                        Action::Settings(SAct::Swatch(i as u8, 0)),
+                        format!("{k} colour (even groups): click to pick"),
+                    );
+                    let r = ui.hit(
+                        Rect::new(cx, cr.y, 16.0, 32.0),
+                        Action::Settings(SAct::Swatch(i as u8, 1)),
+                        format!("{k} colour (odd groups): click to pick"),
+                    );
                     l || r
                 } else {
                     ui.hit(cr, Action::Settings(SAct::Swatch(i as u8, 0)), hint)
@@ -1842,8 +1921,10 @@ const ASIO_LOGO_H: f32 = 40.0;
 #[cfg(windows)]
 pub fn asio_logo() -> Option<&'static (usize, usize, Vec<u32>)> {
     static LOGO: std::sync::OnceLock<Option<(usize, usize, Vec<u32>)>> = std::sync::OnceLock::new();
-    LOGO.get_or_init(|| ui::Canvas::decode_png(include_bytes!("../../asiosdk/logo/ASIO-compatible-logo-Steinberg-TM-BW.png")))
-        .as_ref()
+    LOGO.get_or_init(|| {
+        ui::Canvas::decode_png(include_bytes!("../../asiosdk/logo/ASIO-compatible-logo-Steinberg-TM-BW.png"))
+    })
+    .as_ref()
 }
 
 /// Builds without ASIO show no logo.
@@ -1870,7 +1951,13 @@ fn info_box(ui: &mut Ui, s: &State, field: InfoField, b: Rect) {
         (true, true) => "Enter starts a new line; a click elsewhere accepts, Esc cancels",
     };
     let hov = ui.hit(b, Action::Settings(SAct::Info(field)), hint);
-    let well = if edit.is_some() { t.s(0x141516) } else if hov { t.s(0x1d1f21) } else { t.s(0x191b1c) };
+    let well = if edit.is_some() {
+        t.s(0x141516)
+    } else if hov {
+        t.s(0x1d1f21)
+    } else {
+        t.s(0x191b1c)
+    };
     kit::sunken(ui.c, t, b, well);
     let shown = field.get(&s.session.project.info).as_deref().unwrap_or("");
     let (text, caret, all) = match edit {
@@ -1998,12 +2085,26 @@ fn search_folders(ui: &mut Ui, s: &State, b: Rect) {
         crate::icons::draw(ui.c, crate::icons::Icon::Folder, icon, if hov { t.glyph } else { t.text_dim });
         let Some((path, name)) = filled.get(i) else { continue };
         let cells = [
-            (Col::Folder, Rect::span(rr.x + SF_FOLDER_X, rr.x + SF_NAME_X - 6.0, rr.y, rr.bottom()), path, "The folder: click, type another one or empty it (removes it from the browser), Enter"),
-            (Col::Name, Rect::span(rr.x + SF_NAME_X, rr.right(), rr.y, rr.bottom()), name, "Its name in the browser (empty: the folder's name): click, type, Enter"),
+            (
+                Col::Folder,
+                Rect::span(rr.x + SF_FOLDER_X, rr.x + SF_NAME_X - 6.0, rr.y, rr.bottom()),
+                path,
+                "The folder: click, type another one or empty it (removes it from the browser), Enter",
+            ),
+            (
+                Col::Name,
+                Rect::span(rr.x + SF_NAME_X, rr.right(), rr.y, rr.bottom()),
+                name,
+                "Its name in the browser (empty: the folder's name): click, type, Enter",
+            ),
         ];
         for (col, cr, text, hint) in cells {
             let typing = edit.filter(|e| e.row == i && e.col == col).map(|e| &e.text);
-            let hov = ui.hit(cr, Action::Settings(SAct::FolderCell(i, col)), if typing.is_some() { "Enter accepts, Esc cancels" } else { hint });
+            let hov = ui.hit(
+                cr,
+                Action::Settings(SAct::FolderCell(i, col)),
+                if typing.is_some() { "Enter accepts, Esc cancels" } else { hint },
+            );
             cell_text(ui, cr, text, typing, hov);
         }
     }
@@ -2056,9 +2157,19 @@ fn folders(ui: &mut Ui, list: &[(String, &'static str, bool, bool)], b: Rect) {
         let right = if *added { rr.right() - 26.0 } else { rr.right() - 8.0 };
         let tag_w = ui.c.text_width(f, tag);
         let hr = Rect::span(rr.x, right - tag_w - 8.0, rr.y, rr.bottom());
-        let hov = ui.hit(hr, Action::Settings(SAct::Plug(Plug::Folder(i))), if *on { "Searched: click to skip this folder" } else { "Skipped: click to search this folder" });
+        let hov = ui.hit(
+            hr,
+            Action::Settings(SAct::Plug(Plug::Folder(i))),
+            if *on { "Searched: click to skip this folder" } else { "Skipped: click to search this folder" },
+        );
         led(ui, rr.x + 12.0, rr.cy(), *on, hov);
-        let col = if !*on { t.text_dim } else if hov { t.glyph } else { t.text };
+        let col = if !*on {
+            t.text_dim
+        } else if hov {
+            t.glyph
+        } else {
+            t.text
+        };
         ui.c.text_clip(f, rr.x + 26.0, ty, hr.right() - rr.x - 30.0, col, path);
         ui.c.text_right(f, right, ty, t.text_dim, tag);
         if *added {
@@ -2079,7 +2190,11 @@ fn prefer(ui: &mut Ui, cur: Prefer, x0: f32, y: f32, ty: f32) {
     for p in [Prefer::Vst3, Prefer::Clap, Prefer::Vst2] {
         let b = Rect::new(x, y + 3.0, 54.0, 21.0);
         let on = p == cur;
-        let hov = ui.hit(b, Action::Settings(SAct::Plug(Plug::Prefer(p))), "Listed when a plugin is found in several formats");
+        let hov = ui.hit(
+            b,
+            Action::Settings(SAct::Plug(Plug::Prefer(p))),
+            "Listed when a plugin is found in several formats",
+        );
         let ink = if lemon {
             if on {
                 lk::lit_in(ui.c, ui.t, b, lk::r_btn(t), hov);
@@ -2118,9 +2233,17 @@ fn table(ui: &mut Ui, s: &State, area: Rect) {
     for (col, &(cx, cw)) in Col::ALL.iter().zip(&COLS) {
         let hr = Rect::new(x0 + cx, hy, cw, 18.0);
         let hov = ui.hit(hr, Action::Settings(SAct::Plug(Plug::Sort(*col))), "Sort by this column");
-        let tw = ui.c.text(f, hr.x + 4.0, (hr.cy() - lh / 2.0).round(), if hov { t.glyph } else { t.text_dim }, col.title());
+        let tw =
+            ui.c.text(f, hr.x + 4.0, (hr.cy() - lh / 2.0).round(), if hov { t.glyph } else { t.text_dim }, col.title());
         if d.sort.0 == *col {
-            kit::chevron(ui.c, hr.x + 4.0 + tw + 6.0, hr.cy(), 3.0, if d.sort.1 { Dir::Up } else { Dir::Down }, t.text_dim);
+            kit::chevron(
+                ui.c,
+                hr.x + 4.0 + tw + 6.0,
+                hr.cy(),
+                3.0,
+                if d.sort.1 { Dir::Up } else { Dir::Down },
+                t.text_dim,
+            );
         }
     }
     ui.c.fill_rect(Rect::new(b.x + 1.0, hy + 18.0, b.w - 2.0, 1.0), t.s(0x161819));
@@ -2148,20 +2271,43 @@ fn table(ui: &mut Ui, s: &State, area: Rect) {
         let ty = (rr.cy() - lh / 2.0).round();
         if row.toggles {
             let sr = Rect::new(x0 + COLS[0].0, rr.y, COLS[0].1, rr.h);
-            let hov = ui.hit(sr, Action::Settings(SAct::Plug(Plug::Star(vi))), if row.favorite { "Favourite: listed first in the plugin menus" } else { "Star: list it first in the plugin menus" });
+            let hov = ui.hit(
+                sr,
+                Action::Settings(SAct::Plug(Plug::Star(vi))),
+                if row.favorite {
+                    "Favourite: listed first in the plugin menus"
+                } else {
+                    "Star: list it first in the plugin menus"
+                },
+            );
             let ir = Rect::new(sr.cx() - 6.5, sr.cy() - 6.5, 13.0, 13.0);
             if row.favorite {
-                ui.c.icon(&STAR_ON, ir, if super::lemon(ui) { t.brand_lit(theme::design::lemon::MAIN) } else { t.h(0xfdc13d) });
+                ui.c.icon(
+                    &STAR_ON,
+                    ir,
+                    if super::lemon(ui) { t.brand_lit(theme::design::lemon::MAIN) } else { t.h(0xfdc13d) },
+                );
             } else {
                 ui.c.icon(&ui::tabler::STAR, ir, if hov { t.glyph } else { t.s(0x58595a) });
             }
             let shr = Rect::new(x0 + COLS[1].0, rr.y, COLS[1].1, rr.h);
-            let hov = ui.hit(shr, Action::Settings(SAct::Plug(Plug::Show(vi))), if row.shown { "Listed in the plugin menus: click to hide" } else { "Hidden from the plugin menus: click to list" });
+            let hov = ui.hit(
+                shr,
+                Action::Settings(SAct::Plug(Plug::Show(vi))),
+                if row.shown {
+                    "Listed in the plugin menus: click to hide"
+                } else {
+                    "Hidden from the plugin menus: click to list"
+                },
+            );
             led(ui, shr.cx(), shr.cy(), row.shown, hov);
         }
         let col = if row.dim || !row.shown { t.text_dim } else { t.text };
         // A plugin this program cannot load is listed dimmed, not as an error.
-        let failed = !row.toggles && !row.status.is_empty() && row.status != "ok" && row.status != db::Status::Unsupported.text();
+        let failed = !row.toggles
+            && !row.status.is_empty()
+            && row.status != "ok"
+            && row.status != db::Status::Unsupported.text();
         let cells: [(&str, Color); 6] = [
             (&row.name, col),
             (row.format, col),
@@ -2178,7 +2324,15 @@ fn table(ui: &mut Ui, s: &State, area: Rect) {
     }
     if scroll {
         let track = Rect::new(b.right() - 10.0, ry0 + 2.0, 7.0, TABLE_ROW_H * TABLE_ROWS as f32 - 4.0);
-        super::scrollbar(ui, track, true, d.top as f32 * TABLE_ROW_H, TABLE_ROW_H * TABLE_ROWS as f32, n as f32 * TABLE_ROW_H, crate::app::Scroll::PlugTable);
+        super::scrollbar(
+            ui,
+            track,
+            true,
+            d.top as f32 * TABLE_ROW_H,
+            TABLE_ROW_H * TABLE_ROWS as f32,
+            n as f32 * TABLE_ROW_H,
+            crate::app::Scroll::PlugTable,
+        );
     }
     // Count and Find box.
     let fy = b.bottom() + 6.0;
@@ -2186,8 +2340,18 @@ fn table(ui: &mut Ui, s: &State, area: Rect) {
     let count = if n == all { format!("{n} plugins") } else { format!("{n} of {all} plugins") };
     ui.c.text(f, b.x + 4.0, (fy + 11.0 - lh / 2.0).round(), t.text_dim, &count);
     let fr = Rect::new(b.right() - 220.0, fy, 220.0, 22.0);
-    let hov = ui.hit(fr, Action::Settings(SAct::Plug(Plug::Find)), "Find: type to keep the plugins whose name, vendor or file contain the text (Esc clears)");
-    let well = if d.finding { t.s(0x141516) } else if hov { t.s(0x1d1f21) } else { t.s(0x191b1c) };
+    let hov = ui.hit(
+        fr,
+        Action::Settings(SAct::Plug(Plug::Find)),
+        "Find: type to keep the plugins whose name, vendor or file contain the text (Esc clears)",
+    );
+    let well = if d.finding {
+        t.s(0x141516)
+    } else if hov {
+        t.s(0x1d1f21)
+    } else {
+        t.s(0x191b1c)
+    };
     kit::sunken(ui.c, t, fr, well);
     ui.c.icon(&ui::tabler::SEARCH, Rect::new(fr.x + 5.0, fr.cy() - 6.5, 13.0, 13.0), t.text_dim);
     let tx = fr.x + 23.0;
@@ -2207,7 +2371,17 @@ fn table(ui: &mut Ui, s: &State, area: Rect) {
             caret_inset_y: 2.0,
         };
         let clip = Rect::new(tx, fr.y + 2.0, (fr.w - 30.0).max(0.0), fr.h - 4.0);
-        crate::line_edit::draw(ui, style, clip, ty, &d.find, s.plugdb_find_cursor, s.plugdb_find_anchor, d.finding, None);
+        crate::line_edit::draw(
+            ui,
+            style,
+            clip,
+            ty,
+            &d.find,
+            s.plugdb_find_cursor,
+            s.plugdb_find_anchor,
+            d.finding,
+            None,
+        );
     }
 }
 

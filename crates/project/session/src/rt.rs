@@ -174,8 +174,13 @@ fn cap_rttime() {
 
 fn rtkit(tid: i32) -> Result<(), String> {
     let conn = zbus::blocking::Connection::system().map_err(|e| format!("no system bus: {e}"))?;
-    let p = zbus::blocking::Proxy::new(&conn, "org.freedesktop.RealtimeKit1", "/org/freedesktop/RealtimeKit1", "org.freedesktop.RealtimeKit1")
-        .map_err(|e| e.to_string())?;
+    let p = zbus::blocking::Proxy::new(
+        &conn,
+        "org.freedesktop.RealtimeKit1",
+        "/org/freedesktop/RealtimeKit1",
+        "org.freedesktop.RealtimeKit1",
+    )
+    .map_err(|e| e.to_string())?;
     let max: i32 = p.get_property("MaxRealtimePriority").unwrap_or(PRIORITY);
     let prio = PRIORITY.min(max).max(1) as u32;
     p.call::<_, _, ()>("MakeThreadRealtime", &(tid as u64, prio)).map_err(|e| format!("rtkit: {e}"))
@@ -251,7 +256,8 @@ fn after_refusal(calm_for: Duration, why: &str) -> Duration {
 /// audio at normal priority for the rest of the session. One refused (`promote` failed) is asked for again the same way.
 fn watch() {
     let normal = libc::sched_param { sched_priority: 0 };
-    let fresh = |tid: i32| Watched { tid, waits: 0, cpu: 0, rt: false, calm_since: None, calm_for: CALM_FIRST, refused: false };
+    let fresh =
+        |tid: i32| Watched { tid, waits: 0, cpu: 0, rt: false, calm_since: None, calm_for: CALM_FIRST, refused: false };
     let mut seen: [Watched; 64] = [fresh(0); 64];
     loop {
         std::thread::sleep(WATCH_EVERY);
@@ -272,7 +278,10 @@ fn watch() {
                 (w.rt, w.calm_since, w.refused) = (true, None, false);
                 if run >= WATCH_LIMIT_NS {
                     demote(t, &normal);
-                    crate::dropout_log::write(&format!("a real-time thread ran {} ms without waiting: normal priority", run / 1_000_000));
+                    crate::dropout_log::write(&format!(
+                        "a real-time thread ran {} ms without waiting: normal priority",
+                        run / 1_000_000
+                    ));
                     (w.rt, w.calm_since) = (false, Some(now));
                 }
                 continue;
@@ -295,7 +304,10 @@ fn watch() {
                         (w.rt, w.calm_since, w.refused) = (true, None, false);
                     }
                     Ok(()) => {
-                        crate::dropout_log::write(&format!("a real-time thread calm for {} s: real-time priority again", w.calm_for.as_secs()));
+                        crate::dropout_log::write(&format!(
+                            "a real-time thread calm for {} s: real-time priority again",
+                            w.calm_for.as_secs()
+                        ));
                         (w.rt, w.calm_since, w.calm_for) = (true, None, (w.calm_for * 2).min(CALM_MAX));
                     }
                     Err(e) => (w.calm_since, w.calm_for) = (Some(now), after_refusal(w.calm_for, &e)),
@@ -387,7 +399,10 @@ mod tests {
     /// Busy rtkit is asked again at the same pace; a machine without it less and less.
     #[test]
     fn asking_again_after_a_refusal() {
-        assert_eq!(after_refusal(CALM_FIRST, "rtkit: org.freedesktop.DBus.Error.AccessDenied: Device or resource busy"), CALM_FIRST);
+        assert_eq!(
+            after_refusal(CALM_FIRST, "rtkit: org.freedesktop.DBus.Error.AccessDenied: Device or resource busy"),
+            CALM_FIRST
+        );
         assert_eq!(after_refusal(CALM_FIRST, "no system bus: x"), CALM_FIRST * 2);
         assert_eq!(after_refusal(CALM_MAX, "no system bus: x"), CALM_MAX);
     }
@@ -502,7 +517,11 @@ mod tests {
         stop.store(true, Ordering::Relaxed);
         load.into_iter().for_each(|t| t.join().unwrap());
         for (name, (m, n, w)) in [("normal", normal), ("real-time", realtime)] {
-            println!("{name:>9}: {m} of {n} blocks late ({:.1} %), worst {:.1} ms late", 100.0 * f64::from(m) / f64::from(n), w.as_secs_f64() * 1000.0);
+            println!(
+                "{name:>9}: {m} of {n} blocks late ({:.1} %), worst {:.1} ms late",
+                100.0 * f64::from(m) / f64::from(n),
+                w.as_secs_f64() * 1000.0
+            );
         }
         assert!(realtime.0 <= normal.0, "real-time misses no more: {realtime:?} vs {normal:?}");
     }

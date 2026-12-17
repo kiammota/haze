@@ -16,8 +16,20 @@ use crate::{view, Card, Control, Display, Kind, Mark, Setting, SmallFx, Sound, S
 
 /// The settings in the original's order (spec §5).
 pub const SETTINGS: [Setting; dsp::PARAMS] = [
-    Setting { id: "threshold", name: "Threshold", range: dsp::RANGES[dsp::THRESHOLD], start: dsp::DEFAULTS[dsp::THRESHOLD], magnet: None },
-    Setting { id: "post", name: "Post gain", range: dsp::RANGES[dsp::POST], start: dsp::DEFAULTS[dsp::POST], magnet: Some(128) },
+    Setting {
+        id: "threshold",
+        name: "Threshold",
+        range: dsp::RANGES[dsp::THRESHOLD],
+        start: dsp::DEFAULTS[dsp::THRESHOLD],
+        magnet: None,
+    },
+    Setting {
+        id: "post",
+        name: "Post gain",
+        range: dsp::RANGES[dsp::POST],
+        start: dsp::DEFAULTS[dsp::POST],
+        magnet: Some(128),
+    },
 ];
 
 /// Editor layout (spec §2), as the original's: the two knobs over the wordmark at the left, the curve at the right. The
@@ -105,7 +117,8 @@ impl Kind for SoftClipperKind {
     const SPEC: &'static Spec = SPEC;
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-soft-clipper";
     const CLAP_DESCRIPTION: &'static str = "Haze's soft clipper";
-    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Distortion, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] =
+        &[ClapFeature::AudioEffect, ClapFeature::Distortion, ClapFeature::Stereo];
     const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Clipr";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Distortion];
 }

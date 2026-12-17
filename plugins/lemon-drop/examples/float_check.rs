@@ -40,8 +40,8 @@ mod check {
     use objc2::runtime::{AnyObject, Bool, Imp, Sel};
     use objc2::{msg_send, sel, ClassType, MainThreadMarker, MainThreadOnly};
     use objc2_app_kit::{
-        NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSColor, NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSScreen, NSView, NSWindow,
-        NSWindowCollectionBehavior, NSWindowStyleMask,
+        NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSColor, NSEvent, NSEventMask,
+        NSEventModifierFlags, NSEventType, NSScreen, NSView, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask,
     };
     use objc2_core_foundation::{CFData, CGPoint};
     use objc2_core_graphics::{CGDataProvider, CGEvent, CGEventType, CGImage, CGMouseButton, CGScrollEventUnit};
@@ -82,9 +82,19 @@ mod check {
         let class = NSApplication::class();
         // SAFETY: same signature as the method replaced.
         unsafe {
-            class.instance_method(sel!(isActive)).unwrap().set_implementation(std::mem::transmute::<extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool, Imp>(fake_is_active));
+            class
+                .instance_method(sel!(isActive))
+                .unwrap()
+                .set_implementation(std::mem::transmute::<extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool, Imp>(
+                    fake_is_active,
+                ));
             let layer = objc2_quartz_core::CALayer::class();
-            let real = layer.instance_method(sel!(setContents:)).unwrap().set_implementation(std::mem::transmute::<extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject), Imp>(counting_set_contents));
+            let real = layer.instance_method(sel!(setContents:)).unwrap().set_implementation(std::mem::transmute::<
+                extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject),
+                Imp,
+            >(
+                counting_set_contents
+            ));
             *REAL_SET_CONTENTS.lock().unwrap() = Some(real);
         }
     }
@@ -118,7 +128,8 @@ mod check {
                 let len = s.l.len();
                 for _ in 0..441 {
                     let t = n as f32 / 44100.0;
-                    let v = 0.45 * (t * 220.0 * std::f32::consts::TAU).sin() + 0.15 * (t * 1760.0 * std::f32::consts::TAU).sin();
+                    let v = 0.45 * (t * 220.0 * std::f32::consts::TAU).sin()
+                        + 0.15 * (t * 1760.0 * std::f32::consts::TAU).sin();
                     let p = s.pos;
                     s.l[p] = v;
                     s.r[p] = 0.45 * (t * 220.0 * std::f32::consts::TAU).cos();
@@ -171,12 +182,19 @@ mod check {
             // SAFETY: a static run loop mode.
             let mode = unsafe { NSDefaultRunLoopMode };
             loop {
-                let more = objc2::rc::autoreleasepool(|_| match self.app.nextEventMatchingMask_untilDate_inMode_dequeue(NSEventMask::Any, Some(&until), mode, true) {
-                    Some(e) => {
-                        self.app.sendEvent(&e);
-                        true
+                let more = objc2::rc::autoreleasepool(|_| {
+                    match self.app.nextEventMatchingMask_untilDate_inMode_dequeue(
+                        NSEventMask::Any,
+                        Some(&until),
+                        mode,
+                        true,
+                    ) {
+                        Some(e) => {
+                            self.app.sendEvent(&e);
+                            true
+                        }
+                        None => false,
                     }
-                    None => false,
                 });
                 if !more {
                     break;
@@ -194,11 +212,19 @@ mod check {
         /// The floating window: the app's one non-opaque panel on the screen (one closed may be alive until its last
         /// reference goes).
         fn float(&self) -> Option<Retained<NSWindow>> {
-            self.app.windows().iter().find(|w| w.isVisible() && !w.isOpaque() && w.styleMask().contains(NSWindowStyleMask::NonactivatingPanel))
+            self.app.windows().iter().find(|w| {
+                w.isVisible() && !w.isOpaque() && w.styleMask().contains(NSWindowStyleMask::NonactivatingPanel)
+            })
         }
 
         fn floats(&self) -> usize {
-            self.app.windows().iter().filter(|w| w.isVisible() && !w.isOpaque() && w.styleMask().contains(NSWindowStyleMask::NonactivatingPanel)).count()
+            self.app
+                .windows()
+                .iter()
+                .filter(|w| {
+                    w.isVisible() && !w.isOpaque() && w.styleMask().contains(NSWindowStyleMask::NonactivatingPanel)
+                })
+                .count()
         }
 
         /// An open popup menu: a panel of ours at the popup level.
@@ -207,7 +233,15 @@ mod check {
         }
 
         /// A mouse event at screen point (`x`, `y`; points from the main screen's top left) for `w`.
-        fn mouse(&self, w: &NSWindow, ty: NSEventType, x: f64, y: f64, flags: NSEventModifierFlags, clicks: isize) -> Retained<NSEvent> {
+        fn mouse(
+            &self,
+            w: &NSWindow,
+            ty: NSEventType,
+            x: f64,
+            y: f64,
+            flags: NSEventModifierFlags,
+            clicks: isize,
+        ) -> Retained<NSEvent> {
             let f = w.frame();
             let p = NSPoint::new(x - f.origin.x, height(self.mtm) - y - f.origin.y);
             NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(ty, p, flags, 0.0, w.windowNumber(), None, 0, clicks, 1.0).unwrap()
@@ -241,10 +275,17 @@ mod check {
             let st = self.params.current().1;
             let r = view::layout(&st).into_iter().find(|(k, _)| *k == c).unwrap().1;
             let f = w.frame();
-            let (x, y) = (f.origin.x + f64::from(r.cx()), height(self.mtm) - f.origin.y - f.size.height + f64::from(r.cy()));
-            self.app.postEvent_atStart(&self.mouse(w, NSEventType::LeftMouseDown, x, y, NSEventModifierFlags::empty(), clicks), false);
+            let (x, y) =
+                (f.origin.x + f64::from(r.cx()), height(self.mtm) - f.origin.y - f.size.height + f64::from(r.cy()));
+            self.app.postEvent_atStart(
+                &self.mouse(w, NSEventType::LeftMouseDown, x, y, NSEventModifierFlags::empty(), clicks),
+                false,
+            );
             self.pump(60);
-            self.app.postEvent_atStart(&self.mouse(w, NSEventType::LeftMouseUp, x, y, NSEventModifierFlags::empty(), clicks), false);
+            self.app.postEvent_atStart(
+                &self.mouse(w, NSEventType::LeftMouseUp, x, y, NSEventModifierFlags::empty(), clicks),
+                false,
+            );
             self.pump(80);
         }
 
@@ -255,7 +296,10 @@ mod check {
             let f = w.frame();
             let cg = CGEvent::new_scroll_wheel_event2(None, CGScrollEventUnit::Line, 1, notches, 0, 0).unwrap();
             // A CG event from no window has its place in the window as its place on the screen.
-            CGEvent::set_location(Some(&cg), CGPoint::new(f64::from(r.cx()), height(self.mtm) - (f.size.height - f64::from(r.cy()))));
+            CGEvent::set_location(
+                Some(&cg),
+                CGPoint::new(f64::from(r.cx()), height(self.mtm) - (f.size.height - f64::from(r.cy()))),
+            );
             let e = NSEvent::eventWithCGEvent(&cg).unwrap();
             // SAFETY: the view handles it.
             let _: () = unsafe { msg_send![view, scrollWheel: &*e] };
@@ -338,7 +382,12 @@ mod check {
             }
             let path = self.dir.join(format!("{name}.png"));
             let region = format!("-R{},{},{},{}", r[0], r[1], r[2] - r[0], r[3] - r[1]);
-            let ok = std::process::Command::new("screencapture").arg("-x").arg(region).arg(&path).status().is_ok_and(|s| s.success());
+            let ok = std::process::Command::new("screencapture")
+                .arg("-x")
+                .arg(region)
+                .arg(&path)
+                .status()
+                .is_ok_and(|s| s.success());
             if !ok {
                 return None;
             }
@@ -380,9 +429,20 @@ mod check {
     /// A plain window of a colour on the screen, behind the display: what it should show through.
     fn backdrop(mtm: MainThreadMarker, r: Rect4) -> Retained<NSWindow> {
         let h = height(mtm);
-        let rect = NSRect::new(NSPoint::new(f64::from(r[0]), h - f64::from(r[3])), NSSize::new(f64::from(r[2] - r[0]), f64::from(r[3] - r[1])));
+        let rect = NSRect::new(
+            NSPoint::new(f64::from(r[0]), h - f64::from(r[3])),
+            NSSize::new(f64::from(r[2] - r[0]), f64::from(r[3] - r[1])),
+        );
         // SAFETY: a plain window, kept by the caller until the end.
-        let w = unsafe { NSWindow::initWithContentRect_styleMask_backing_defer(NSWindow::alloc(mtm), rect, NSWindowStyleMask::Borderless, NSBackingStoreType::Buffered, false) };
+        let w = unsafe {
+            NSWindow::initWithContentRect_styleMask_backing_defer(
+                NSWindow::alloc(mtm),
+                rect,
+                NSWindowStyleMask::Borderless,
+                NSBackingStoreType::Buffered,
+                false,
+            )
+        };
         // SAFETY: as above.
         unsafe { w.setReleasedWhenClosed(false) };
         w.setBackgroundColor(Some(&NSColor::colorWithSRGBRed_green_blue_alpha(1.0, 0.0, 1.0, 1.0)));
@@ -401,11 +461,22 @@ mod check {
         install_hooks();
 
         // The host's window, with the editor in it.
-        let frame = NSRect::new(NSPoint::new(40.0, 120.0), NSSize::new(f64::from(lemon_drop::view::W), f64::from(lemon_drop::view::H)));
+        let frame = NSRect::new(
+            NSPoint::new(40.0, 120.0),
+            NSSize::new(f64::from(lemon_drop::view::W), f64::from(lemon_drop::view::H)),
+        );
         // As Haze's main window is (winit's `with_decorations(false)`): it draws its own title bar.
         let style = NSWindowStyleMask::Borderless | NSWindowStyleMask::Resizable | NSWindowStyleMask::Miniaturizable;
         // SAFETY: a plain window, kept until the end.
-        let host = unsafe { NSWindow::initWithContentRect_styleMask_backing_defer(NSWindow::alloc(mtm), frame, style, NSBackingStoreType::Buffered, false) };
+        let host = unsafe {
+            NSWindow::initWithContentRect_styleMask_backing_defer(
+                NSWindow::alloc(mtm),
+                frame,
+                style,
+                NSBackingStoreType::Buffered,
+                false,
+            )
+        };
         // SAFETY: as above.
         unsafe { host.setReleasedWhenClosed(false) };
         host.setTitle(&NSString::from_str("Lemon Drop float check (test window)"));
@@ -438,14 +509,18 @@ mod check {
         r.check(true, "the editor's tick opens the floating window");
         r.pump(300);
         r.check(r.floats() == 1, "exactly one floating window after more ticks");
-        r.check(rect4(mtm, float.frame()) == [520, 180, 821, 305], &format!("at the state's rectangle: {:?}", rect4(mtm, float.frame())));
+        r.check(
+            rect4(mtm, float.frame()) == [520, 180, 821, 305],
+            &format!("at the state's rectangle: {:?}", rect4(mtm, float.frame())),
+        );
         r.check(!float.isOpaque() && !float.hasShadow(), "clear and shadowless");
         r.check(float.isVisible(), "shown while the host is active");
         r.check(float.level() == 3, &format!("owned: floats above the host's windows (level {})", float.level()));
         r.check(!float.ignoresMouseEvents(), "Solid: takes the mouse");
         r.check(!float.canBecomeKeyWindow() && !float.canBecomeMainWindow(), "never takes the keyboard or activates");
         r.check(shared.viewers.load(Ordering::Relaxed) == 2, "two viewers feed the scope: the editor and the window");
-        let editor_layer = content.subviews().firstObject().and_then(|v| v.layer()).map_or(0, |l| Retained::as_ptr(&l) as usize);
+        let editor_layer =
+            content.subviews().firstObject().and_then(|v| v.layer()).map_or(0, |l| Retained::as_ptr(&l) as usize);
         let float_view = float.contentView().unwrap();
         let float_layer = float_view.layer().map_or(0, |l| Retained::as_ptr(&l) as usize);
 
@@ -467,13 +542,19 @@ mod check {
         r.pump(400);
         if let Some(composed) = r.shoot_screen(area, "over_backdrop_no_background") {
             let (rr, gg, bb, _) = px(&composed, 0.12, 0.2);
-            r.check(rr > 200 && gg < 60 && bb > 200, &format!("Background off: the backdrop shows through the display ({rr},{gg},{bb})"));
+            r.check(
+                rr > 200 && gg < 60 && bb > 200,
+                &format!("Background off: the backdrop shows through the display ({rr},{gg},{bb})"),
+            );
         }
         let alone = r.shoot(&float, "no_background_window").expect("a window picture");
         let opaque: usize = alone.data().chunks_exact(4).filter(|p| p[3] > 128).count();
         let clear: usize = alone.data().chunks_exact(4).filter(|p| p[3] < 8).count();
         let total = alone.data().len() / 4;
-        r.check(opaque > 50 && opaque < total / 2, &format!("Background off: the picture still paints ({opaque} of {total} px)"));
+        r.check(
+            opaque > 50 && opaque < total / 2,
+            &format!("Background off: the picture still paints ({opaque} of {total} px)"),
+        );
         r.check(clear > total / 2, &format!("Background off: most of the window is clear ({clear} of {total} px)"));
         let later = {
             r.pump(120);
@@ -484,7 +565,10 @@ mod check {
         r.pump(200);
         if let Some(composed) = r.shoot_screen(area, "over_backdrop_with_background") {
             let (rr, gg, bb, _) = px(&composed, 0.5, 0.5);
-            r.check((rr, gg, bb) != (255, 0, 255), &format!("Background on: the glass over the backdrop ({rr},{gg},{bb})"));
+            r.check(
+                (rr, gg, bb) != (255, 0, 255),
+                &format!("Background on: the glass over the backdrop ({rr},{gg},{bb})"),
+            );
         }
 
         println!("== Frame rate");
@@ -492,7 +576,10 @@ mod check {
         r.pump(2000);
         let secs = t0.elapsed().as_secs_f32();
         let (ffps, efps) = ((frames_of(float_layer) - f0) as f32 / secs, (frames_of(editor_layer) - e0) as f32 / secs);
-        println!("       floating window {ffps:.1} frames/s, editor {efps:.1} frames/s, {:.0} % of a core", (cpu() - c0) / secs * 100.0);
+        println!(
+            "       floating window {ffps:.1} frames/s, editor {efps:.1} frames/s, {:.0} % of a core",
+            (cpu() - c0) / secs * 100.0
+        );
         r.check(ffps > 40.0, &format!("the floating display animates smoothly ({ffps:.0} frames/s)"));
         r.check(efps > 20.0, &format!("the editor animates ({efps:.0} frames/s)"));
 
@@ -510,7 +597,10 @@ mod check {
         let secs = t0.elapsed().as_secs_f32();
         let moves = i as f32 / secs;
         let efps = (frames_of(editor_layer) - e0) as f32 / secs;
-        println!("       editor under {moves:.0} mouse moves/s: {efps:.1} frames/s, {:.0} % of a core", (cpu() - c0) / secs * 100.0);
+        println!(
+            "       editor under {moves:.0} mouse moves/s: {efps:.1} frames/s, {:.0} % of a core",
+            (cpu() - c0) / secs * 100.0
+        );
         r.check(efps > 20.0, &format!("the editor keeps animating with the mouse over it ({efps:.0} frames/s)"));
         r.check(efps < 90.0, &format!("the mouse does not make it draw more than its tick ({efps:.0} frames/s)"));
 
@@ -538,11 +628,17 @@ mod check {
             r.pump(16);
         }
         r.pump(60);
-        r.check(rect4(mtm, float.frame()) == [580, 220, 881, 345], &format!("a drag on the body moves it: {:?}", rect4(mtm, float.frame())));
+        r.check(
+            rect4(mtm, float.frame()) == [580, 220, 881, 345],
+            &format!("a drag on the body moves it: {:?}", rect4(mtm, float.frame())),
+        );
         r.check(params.current().1.window == [520, 180, 821, 305], "the state keeps the old rectangle until the drop");
         r.post(&float, NSEventType::LeftMouseUp, cx + 60.0, cy + 40.0);
         r.pump(100);
-        r.check(params.current().1.window == [580, 220, 881, 345], &format!("the drop stores it: {:?}", params.current().1.window));
+        r.check(
+            params.current().1.window == [580, 220, 881, 345],
+            &format!("the drop stores it: {:?}", params.current().1.window),
+        );
         r.check(rect4(mtm, float.frame()) == [580, 220, 881, 345], "the window stays where it was dropped");
 
         let (gx, gy) = (881.0 - 5.0, 345.0 - 5.0);
@@ -554,18 +650,30 @@ mod check {
             r.pump(16);
         }
         r.pump(100);
-        r.check(rect4(mtm, float.frame()) == [580, 220, 981, 405], &format!("a drag on the lower right corner sizes it: {:?}", rect4(mtm, float.frame())));
+        r.check(
+            rect4(mtm, float.frame()) == [580, 220, 981, 405],
+            &format!("a drag on the lower right corner sizes it: {:?}", rect4(mtm, float.frame())),
+        );
         let big = r.shoot(&float, "sized").expect("a window picture");
-        r.check(big.width() == 802 && big.height() == 370, &format!("the picture follows at the window's size: {} x {}", big.width(), big.height()));
+        r.check(
+            big.width() == 802 && big.height() == 370,
+            &format!("the picture follows at the window's size: {} x {}", big.width(), big.height()),
+        );
         // Too small: held at the least size, from the same top left.
         r.post(&float, NSEventType::LeftMouseDragged, gx - 1000.0, gy - 1000.0);
         r.pump(100);
-        r.check(rect4(mtm, float.frame()) == [580, 220, 604, 244], &format!("it stops at 24 points a side: {:?}", rect4(mtm, float.frame())));
+        r.check(
+            rect4(mtm, float.frame()) == [580, 220, 604, 244],
+            &format!("it stops at 24 points a side: {:?}", rect4(mtm, float.frame())),
+        );
         r.post(&float, NSEventType::LeftMouseDragged, gx + 100.0, gy + 60.0);
         r.pump(60);
         r.post(&float, NSEventType::LeftMouseUp, gx + 100.0, gy + 60.0);
         r.pump(100);
-        r.check(params.current().1.window == [580, 220, 981, 405], &format!("the new size goes into the state: {:?}", params.current().1.window));
+        r.check(
+            params.current().1.window == [580, 220, 981, 405],
+            &format!("the new size goes into the state: {:?}", params.current().1.window),
+        );
         r.pump(80);
         let edited_elsewhere = {
             let (v, mut st) = params.current();
@@ -573,12 +681,18 @@ mod check {
             params.edited(v, &st)
         };
         r.pump(80);
-        r.check(edited_elsewhere && params.current().1.window == [580, 220, 981, 405] && params.current().1.gain == 7, "another display's edit keeps the rectangle, and the other way round");
+        r.check(
+            edited_elsewhere && params.current().1.window == [580, 220, 981, 405] && params.current().1.gain == 7,
+            "another display's edit keeps the rectangle, and the other way round",
+        );
 
         // The rectangle from outside: a preset or a project moves the window.
         r.edit(|s| s.window = [520, 180, 821, 305]);
         r.pump(150);
-        r.check(rect4(mtm, float.frame()) == [520, 180, 821, 305], "a rectangle changed from outside moves and sizes the window");
+        r.check(
+            rect4(mtm, float.frame()) == [520, 180, 821, 305],
+            "a rectangle changed from outside moves and sizes the window",
+        );
 
         println!("== Menu and hold");
         let (cx, cy) = (670.0, 240.0);
@@ -634,7 +748,10 @@ mod check {
         r.pump(100);
         r.post(&float, NSEventType::LeftMouseUp, cx + 50.0, cy + 50.0);
         r.pump(100);
-        r.check(r.popup().is_none() && rect4(mtm, float.frame()) == at, "a click on the window closes its menu without moving it");
+        r.check(
+            r.popup().is_none() && rect4(mtm, float.frame()) == at,
+            "a click on the window closes its menu without moving it",
+        );
 
         // A middle click holds the picture.
         r.middle(cx, cy, true);
@@ -675,7 +792,10 @@ mod check {
         ACTIVE.store(false, Ordering::Relaxed);
         r.pump(120);
         r.check(float.isVisible(), "Keep in front: stays while another application is active");
-        r.check(float.collectionBehavior().contains(NSWindowCollectionBehavior::CanJoinAllSpaces), "Keep in front: on every Space");
+        r.check(
+            float.collectionBehavior().contains(NSWindowCollectionBehavior::CanJoinAllSpaces),
+            "Keep in front: on every Space",
+        );
         r.edit(|s| s.keep_in_front = false);
         r.pump(120);
         r.check(!float.isVisible(), "Keep in front off while inactive: gone at once");
@@ -727,7 +847,10 @@ mod check {
         // At the display's left end (a system dialog can sit in the middle of the screen, above everything).
         let (ax, ay) = (540.0, height(mtm) - 240.0);
         let hit = NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(NSPoint::new(ax, ay), 0, mtm);
-        r.check(hit != float.windowNumber(), &format!("Solid off: the window server's window at the point is another ({hit})"));
+        r.check(
+            hit != float.windowNumber(),
+            &format!("Solid off: the window server's window at the point is another ({hit})"),
+        );
         r.edit(|s| s.solid = true);
         r.pump(120);
         r.check(!float.ignoresMouseEvents(), "Solid on: takes the mouse again");
@@ -741,7 +864,13 @@ mod check {
             r.pump(20);
         }
         println!("       hit test settled after {:?}", t0.elapsed());
-        r.check(hit == float.windowNumber(), &format!("Solid on: the window server's window at the point is the display ({hit}, the display is {})", float.windowNumber()));
+        r.check(
+            hit == float.windowNumber(),
+            &format!(
+                "Solid on: the window server's window at the point is the display ({hit}, the display is {})",
+                float.windowNumber()
+            ),
+        );
         // With nothing painted: the fill's alpha of 1 still takes the mouse.
         r.edit(|s| {
             s.background = false;
@@ -749,8 +878,12 @@ mod check {
             s.mode = Mode::Meter;
         });
         r.pump(200);
-        let hit = NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(NSPoint::new(525.0, height(mtm) - 185.0), 0, mtm);
-        r.check(hit == float.windowNumber(), &format!("Solid on, Background off: a corner painted with nothing still takes the mouse ({hit})"));
+        let hit =
+            NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(NSPoint::new(525.0, height(mtm) - 185.0), 0, mtm);
+        r.check(
+            hit == float.windowNumber(),
+            &format!("Solid on, Background off: a corner painted with nothing still takes the mouse ({hit})"),
+        );
         r.edit(|s| {
             s.background = true;
             s.mode = Mode::Oscilloscope;
@@ -762,7 +895,10 @@ mod check {
             s.mini_window = [40, 60, 87, 107];
         });
         r.pump(150);
-        r.check(rect4(mtm, float.frame()) == [40, 60, 87, 107], &format!("Mini view: its own rectangle: {:?}", rect4(mtm, float.frame())));
+        r.check(
+            rect4(mtm, float.frame()) == [40, 60, 87, 107],
+            &format!("Mini view: its own rectangle: {:?}", rect4(mtm, float.frame())),
+        );
         r.shoot(&float, "mini");
         r.edit(|s| s.mini = false);
         r.pump(150);
@@ -772,7 +908,10 @@ mod check {
         let f = float.frame();
         let vis = NSScreen::mainScreen(mtm).unwrap().visibleFrame();
         let (mx, my) = (vis.origin.x + (vis.size.width - 301.0) / 2.0, vis.origin.y + (vis.size.height - 125.0) / 2.0);
-        r.check((f.origin.x - mx).abs() < 1.5 && (f.origin.y - my).abs() < 1.5 && f.size.width == 301.0, &format!("a rectangle on no screen shows in the middle of the screen: {:?}", rect4(mtm, f)));
+        r.check(
+            (f.origin.x - mx).abs() < 1.5 && (f.origin.y - my).abs() < 1.5 && f.size.width == 301.0,
+            &format!("a rectangle on no screen shows in the middle of the screen: {:?}", rect4(mtm, f)),
+        );
         r.check(params.current().1.window == [9000, 9000, 9301, 9125], "the state keeps it until it is moved");
         r.edit(|s| s.window = [520, 180, 821, 305]);
         r.pump(150);
@@ -780,9 +919,17 @@ mod check {
         println!("== Presets over the desktop");
         back.orderFrontRegardless();
         float.orderFrontRegardless();
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/project/session/factory-presets/Lemon Drop/Themes");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../crates/project/session/factory-presets/Lemon Drop/Themes");
         let keep = params.current().1;
-        for name in ["Scope over desktop", "Spectrum over desktop", "Vectorscope over desktop", "Meter over desktop", "Acrylic oscilloscope", "Frosted glass"] {
+        for name in [
+            "Scope over desktop",
+            "Spectrum over desktop",
+            "Vectorscope over desktop",
+            "Meter over desktop",
+            "Acrylic oscilloscope",
+            "Frosted glass",
+        ] {
             let b = std::fs::read(root.join(format!("{name}.ospreset"))).unwrap();
             let blob = b.splitn(3, |&c| c == b'\n').nth(2).unwrap();
             let mut st = State::from_bytes(&lemon_drop::fl_from_plugin_state(blob).unwrap()).unwrap();
@@ -794,7 +941,10 @@ mod check {
             st.on_desktop = false;
             params.set_state(st.to_bytes());
             r.pump(700);
-            r.check(rect4(mtm, float.frame()) == [520, 180, 821, 305], &format!("preset {name}: the state replaced from outside is shown"));
+            r.check(
+                rect4(mtm, float.frame()) == [520, 180, 821, 305],
+                &format!("preset {name}: the state replaced from outside is shown"),
+            );
             let f = name.replace(' ', "_");
             r.shoot_screen(area, &format!("preset_{f}"));
         }
@@ -806,17 +956,28 @@ mod check {
         r.edit(|s| s.window = [520, 180, 821, 305]);
         r.pump(100);
         let float = r.float().unwrap();
-        for (mode, name) in [(Mode::Oscilloscope, "oscilloscope"), (Mode::Spectrum, "spectrum"), (Mode::Meter, "meter"), (Mode::Vectorscope, "vectorscope")] {
+        for (mode, name) in [
+            (Mode::Oscilloscope, "oscilloscope"),
+            (Mode::Spectrum, "spectrum"),
+            (Mode::Meter, "meter"),
+            (Mode::Vectorscope, "vectorscope"),
+        ] {
             r.click_ctl(&host, Ctl::Tab(mode), 1);
             r.pump(500);
             r.check(params.current().1.mode == mode, &format!("the {name} tab edits the state"));
-            let (editor_pic, float_pic) = (r.shoot_view(&editor_view, &format!("editor_{name}")), r.shoot(&float, &format!("float_{name}")));
+            let (editor_pic, float_pic) =
+                (r.shoot_view(&editor_view, &format!("editor_{name}")), r.shoot(&float, &format!("float_{name}")));
             r.check(float_pic.is_some() && editor_pic.is_some(), &format!("{name}: both displays draw"));
         }
         // With Background off, by the editor's own toggle, seen by the floating window.
         r.click_ctl(&host, Ctl::Background, 1);
         r.check(!params.current().1.background, "the Background toggle edits the state");
-        for (mode, name) in [(Mode::Oscilloscope, "oscilloscope"), (Mode::Spectrum, "spectrum"), (Mode::Meter, "meter"), (Mode::Vectorscope, "vectorscope")] {
+        for (mode, name) in [
+            (Mode::Oscilloscope, "oscilloscope"),
+            (Mode::Spectrum, "spectrum"),
+            (Mode::Meter, "meter"),
+            (Mode::Vectorscope, "vectorscope"),
+        ] {
             r.click_ctl(&host, Ctl::Tab(mode), 1);
             r.pump(500);
             r.shoot(&float, &format!("float_clear_{name}"));
@@ -847,24 +1008,36 @@ mod check {
         r.pump(40);
         r.key(36, "\r");
         r.pump(200);
-        r.check(params.current().1.meter_mode != was && r.popup().is_none(), &format!("picking in it edits the state ({was} to {})", params.current().1.meter_mode));
+        r.check(
+            params.current().1.meter_mode != was && r.popup().is_none(),
+            &format!("picking in it edits the state ({was} to {})", params.current().1.meter_mode),
+        );
         // The title, typed into the box.
         r.click_ctl(&host, Ctl::Tab(Mode::Oscilloscope), 1);
         r.click_ctl(&host, Ctl::Title, 1);
         r.pump(150);
         r.check(r.popup().is_some(), "the title opens the type-in box");
         r.type_text("Float check");
-        r.check(params.current().1.title == b"Float check" && r.popup().is_none(), &format!("typing a title edits the state: {:?}", String::from_utf8_lossy(&params.current().1.title)));
+        r.check(
+            params.current().1.title == b"Float check" && r.popup().is_none(),
+            &format!("typing a title edits the state: {:?}", String::from_utf8_lossy(&params.current().1.title)),
+        );
         r.pump(200);
         r.shoot(&float, "float_titled");
         // The wheel, and a double click back to the default.
         let fade = params.current().1.gain;
         r.wheel_ctl(&host, &editor_view, Ctl::Gain, 2);
-        r.check(params.current().1.gain != fade, &format!("the wheel on a knob edits the state ({fade} to {})", params.current().1.gain));
+        r.check(
+            params.current().1.gain != fade,
+            &format!("the wheel on a knob edits the state ({fade} to {})", params.current().1.gain),
+        );
         // (A single press would hold the real cursor for a knob drag, so knob drags are not run here: `Logic`'s tests
         // cover them, and every Lemon editor shares the held cursor.)
         r.click_ctl(&host, Ctl::Gain, 2);
-        r.check(params.current().1.gain == view::value(&State::new_default(), Ctl::Gain, 0), &format!("a double click resets it ({})", params.current().1.gain));
+        r.check(
+            params.current().1.gain == view::value(&State::new_default(), Ctl::Gain, 0),
+            &format!("a double click resets it ({})", params.current().1.gain),
+        );
         // The right button on the display: the editor's menu of the same display.
         r.pump(100);
         let d = view::DISPLAY;
@@ -880,9 +1053,11 @@ mod check {
         // The editor's Hold freezes its own picture, not the floating one's.
         r.click_ctl(&host, Ctl::Hold, 1);
         r.pump(150);
-        let (ea, fa) = (r.shoot_view(&editor_view, "editor_held_a").unwrap(), r.shoot(&float, "float_not_held_a").unwrap());
+        let (ea, fa) =
+            (r.shoot_view(&editor_view, "editor_held_a").unwrap(), r.shoot(&float, "float_not_held_a").unwrap());
         r.pump(200);
-        let (eb, fb) = (r.shoot_view(&editor_view, "editor_held_b").unwrap(), r.shoot(&float, "float_not_held_b").unwrap());
+        let (eb, fb) =
+            (r.shoot_view(&editor_view, "editor_held_b").unwrap(), r.shoot(&float, "float_not_held_b").unwrap());
         r.check(!differs(&ea, &eb), "Hold freezes the editor's display");
         r.check(differs(&fa, &fb), "and not the floating window's: each holds its own");
         r.click_ctl(&host, Ctl::Hold, 1);
@@ -925,7 +1100,11 @@ mod check {
         let (f0, t0, c0) = (frames_of(float_layer), Instant::now(), cpu());
         r.pump(2000);
         let secs = t0.elapsed().as_secs_f32();
-        println!("       floating window alone: {:.1} frames/s, {:.0} % of a core", (frames_of(float_layer) - f0) as f32 / secs, (cpu() - c0) / secs * 100.0);
+        println!(
+            "       floating window alone: {:.1} frames/s, {:.0} % of a core",
+            (frames_of(float_layer) - f0) as f32 / secs,
+            (cpu() - c0) / secs * 100.0
+        );
         r.check(frames_of(float_layer) > f0 + 40, "it keeps animating without the editor");
         r.edit(|s| s.keep_in_front = true);
         r.pump(100);
@@ -938,7 +1117,11 @@ mod check {
         let (f0, t0, c0) = (frames_of(float_layer), Instant::now(), cpu());
         r.pump(2000);
         let secs = t0.elapsed().as_secs_f32();
-        println!("       floating window, no signal: {:.1} frames/s, {:.0} % of a core", (frames_of(float_layer) - f0) as f32 / secs, (cpu() - c0) / secs * 100.0);
+        println!(
+            "       floating window, no signal: {:.1} frames/s, {:.0} % of a core",
+            (frames_of(float_layer) - f0) as f32 / secs,
+            (cpu() - c0) / secs * 100.0
+        );
 
         // The plugin goes.
         let t = Instant::now();

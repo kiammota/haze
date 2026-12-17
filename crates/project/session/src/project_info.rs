@@ -20,7 +20,6 @@ use std::time::{Duration, Instant};
 
 use model::{Project, WorkTime};
 
-
 /// The time spent working on the project this session. The spec has the time spent count on while the project is open
 /// but does not say what FL counts (spec: flp/events/project-info.md, event 237 and "Open questions"); Haze's
 /// rule: it counts while a project is open and Haze's main window is the foreground window. The project keeps
@@ -118,7 +117,8 @@ pub struct Counts {
 }
 
 pub fn counts(p: &Project) -> Counts {
-    let slots = p.mixer.iter().flat_map(|m| m.slots.iter()).filter(|s| s.as_ref().is_some_and(|s| !s.name.is_empty())).count();
+    let slots =
+        p.mixer.iter().flat_map(|m| m.slots.iter()).filter(|s| s.as_ref().is_some_and(|s| !s.name.is_empty())).count();
     let clips = p.arrangement().map_or(&[][..], |a| &a.clips[..]);
     let mut tracks: Vec<u16> = clips.iter().map(|c| c.track).collect();
     tracks.sort_unstable();
@@ -261,7 +261,8 @@ mod tests {
             Pattern { notes: vec![Note::step(0, 0), Note::step(0, 24)], ..Default::default() },
             Pattern { notes: vec![Note::step(1, 0)], ..Default::default() },
         ];
-        let want = Counts { plugins: 3, channels: 3, mixer_tracks: 2, arrangements: 2, pl_tracks: 2, pl_clips: 3, notes: 3 };
+        let want =
+            Counts { plugins: 3, channels: 3, mixer_tracks: 2, arrangements: 2, pl_tracks: 2, pl_clips: 3, notes: 3 };
         assert_eq!(counts(&p), want);
         // The playlist counts follow the current arrangement.
         p.current_arrangement = Some(1);
@@ -284,7 +285,8 @@ mod tests {
         assert_eq!(mixer_tracks(&p), 1, "a channel on the master counts the master; routes to the master do not");
         // A named track holding an effect, which nothing routes to: not counted.
         p.mixer[2].name = Some("Bus".into());
-        p.mixer[2].slots[0] = Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Limiter".into(), state: Vec::new() });
+        p.mixer[2].slots[0] =
+            Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Limiter".into(), state: Vec::new() });
         assert_eq!(mixer_tracks(&p), 1);
         // A send: insert 1 routes to insert 3 too, so 3 counts, but not 1 for its own routes.
         p.mixer[1].routes = vec![0, 3];
@@ -318,5 +320,4 @@ mod tests {
         c.restart(t + s(107));
         assert_eq!(c.elapsed(t + s(200)), Duration::ZERO);
     }
-
 }

@@ -7,7 +7,6 @@
 
 use std::time::Duration;
 
-
 /// The handle's centre runs from `X0` (position 0) to `X0 + W` (the end of the range) (§1).
 pub const X0: f32 = 395.0;
 pub const W: f32 = 170.0;

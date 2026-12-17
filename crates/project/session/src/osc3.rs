@@ -131,7 +131,13 @@ pub fn follow_sample_in(s: &mut crate::session::Session, row: usize, wait: bool)
     s.project.write_if(|p| follow_sample(st, p, plugins, row, wait))
 }
 
-pub fn follow_sample(st: &crate::settings_file::SettingsStore, proj: &mut Project, plugins: &Plugins, row: usize, wait: bool) -> bool {
+pub fn follow_sample(
+    st: &crate::settings_file::SettingsStore,
+    proj: &mut Project,
+    plugins: &Plugins,
+    row: usize,
+    wait: bool,
+) -> bool {
     if !proj.channels.get(row).is_some_and(is_osc3) {
         return false;
     }
@@ -245,5 +251,4 @@ mod tests {
         // An instance whose plugin is not the built-in gives no file state.
         assert_eq!(pl.osc3_file_state(99), None);
     }
-
 }

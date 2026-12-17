@@ -141,13 +141,14 @@ mod tests {
         let clip = app.state.session.project.arrangement().unwrap().clips.last().unwrap().clone();
         assert_eq!(clip.position, 96);
         assert!(!clip.muted, "a take of one pass is not muted, Blend off or not");
-        assert!(app
-            .state
-            .session
-            .history
-            .entries(&crate::settings_file::store())
-            .iter()
-            .any(|e| e.1 == crate::one_click::RECORDED));
+        assert!(
+            app.state
+                .session
+                .history
+                .entries(&crate::settings_file::store())
+                .iter()
+                .any(|e| e.1 == crate::one_click::RECORDED)
+        );
         assert_eq!(app.arm_tracks(&[1], false), None);
         assert!(!app.state.session.project.mixer.iter().any(|m| m.armed));
         let _ = std::fs::remove_file(&path);
@@ -333,7 +334,8 @@ mod tests {
             })
             .collect();
         clips.sort();
-        let files = p.channels[ch0..].iter().map(|c| std::path::PathBuf::from(c.sample_path.clone().unwrap())).collect();
+        let files =
+            p.channels[ch0..].iter().map(|c| std::path::PathBuf::from(c.sample_path.clone().unwrap())).collect();
         (clips, files)
     }
 

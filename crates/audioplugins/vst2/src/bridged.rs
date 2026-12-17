@@ -25,7 +25,8 @@ use vst2_bridge::ipc::{wait_any, Channel, Pump};
 use vst2_bridge::proto::{self, call, has, Chan, Fields, Header};
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
 use windows_sys::Win32::System::Threading::{
-    CreateEventW, CreateProcessW, GetCurrentProcessId, GetCurrentThreadId, SetEvent, TerminateProcess, WaitForSingleObject, CREATE_NO_WINDOW, PROCESS_INFORMATION, STARTUPINFOW,
+    CreateEventW, CreateProcessW, GetCurrentProcessId, GetCurrentThreadId, SetEvent, TerminateProcess,
+    WaitForSingleObject, CREATE_NO_WINDOW, PROCESS_INFORMATION, STARTUPINFOW,
 };
 
 use crate::abi::{host_op, op, Effect, MidiEvent, Rect, TimeInfo, MAGIC};
@@ -82,7 +83,8 @@ fn carried() -> Option<PathBuf> {
     #[cfg(lemon_bridge32)]
     {
         const BYTES: &[u8] = include_bytes!(env!("LEMON_BRIDGE32_FILE"));
-        let hash = BYTES.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3));
+        let hash =
+            BYTES.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3));
         let path = std::env::temp_dir().join(format!("Haze-bridge32-{hash:016x}.exe"));
         if std::fs::metadata(&path).is_ok_and(|m| m.len() == BYTES.len() as u64) {
             return Some(path);
@@ -146,7 +148,14 @@ impl Link {
 
     /// Sends request `req` on channel `c` and returns the reply, serving the plugin's calls back meanwhile. `None`
     /// when the helper has gone (or this thread is already waiting on `c`).
-    fn call(&self, c: Chan, req: Header, payload: &[u8], timeout: Duration, reply_payload: bool) -> Option<(Header, Vec<u8>)> {
+    fn call(
+        &self,
+        c: Chan,
+        req: Header,
+        payload: &[u8],
+        timeout: Duration,
+        reply_payload: bool,
+    ) -> Option<(Header, Vec<u8>)> {
         if self.dead.load(Ordering::Acquire) {
             return None;
         }
@@ -159,7 +168,9 @@ impl Link {
         self.owners[i].store(me, Ordering::Release);
         let pump = if c == Chan::Audio { Pump::None } else { Pump::Sent };
         let ch = &self.chans[i];
-        let r = ch.call_with(req, payload, self.process, pump, Some(timeout), reply_payload, &mut |h, p| self.serve_callback(h, p));
+        let r = ch.call_with(req, payload, self.process, pump, Some(timeout), reply_payload, &mut |h, p| {
+            self.serve_callback(h, p)
+        });
         self.owners[i].store(0, Ordering::Release);
         match r {
             Ok(x) => Some(x),
@@ -209,7 +220,10 @@ impl Link {
                     }
                 }
                 host_op::PROCESS_EVENTS => {
-                    let mut midi: Vec<MidiEvent> = payload.chunks_exact(proto::MIDI_EVENT_SIZE).map(|c| std::ptr::read_unaligned(c.as_ptr() as *const MidiEvent)).collect();
+                    let mut midi: Vec<MidiEvent> = payload
+                        .chunks_exact(proto::MIDI_EVENT_SIZE)
+                        .map(|c| std::ptr::read_unaligned(c.as_ptr() as *const MidiEvent))
+                        .collect();
                     let mut list: Vec<isize> = vec![midi.len() as isize, 0];
                     list.extend(midi.iter_mut().map(|m| m as *mut MidiEvent as isize));
                     r.ret = host::callback(e, opc, index, value, list.as_mut_ptr().cast(), opt) as i64;
@@ -239,7 +253,11 @@ impl Link {
 
     /// The channel for a call from this thread.
     fn chan(&self) -> Chan {
-        if unsafe { GetCurrentThreadId() } == self.audio_thread.load(Ordering::Acquire) { Chan::Audio } else { Chan::Control }
+        if unsafe { GetCurrentThreadId() } == self.audio_thread.load(Ordering::Acquire) {
+            Chan::Audio
+        } else {
+            Chan::Control
+        }
     }
 }
 
@@ -296,7 +314,8 @@ pub fn create(helper: &Path, plugin: &Path) -> Result<*mut Effect, String> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let pid = unsafe { GetCurrentProcessId() };
     let base = proto::base_name(pid, NEXT.fetch_add(1, Ordering::Relaxed));
-    let chans = Chan::ALL.iter().map(|&c| Channel::create(&proto::chan_name(&base, c))).collect::<Result<Vec<_>, _>>()?;
+    let chans =
+        Chan::ALL.iter().map(|&c| Channel::create(&proto::chan_name(&base, c))).collect::<Result<Vec<_>, _>>()?;
     let stop = unsafe { CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()) };
     let cmd = format!("\"{}\" {base} {pid} \"{}\"", helper.display(), plugin.display());
     let mut cmd_w: Vec<u16> = cmd.encode_utf16().chain(std::iter::once(0)).collect();
@@ -304,10 +323,27 @@ pub fn create(helper: &Path, plugin: &Path) -> Result<*mut Effect, String> {
     si.cb = std::mem::size_of::<STARTUPINFOW>() as u32;
     let mut pi: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
     let app = wide(helper.as_os_str());
-    let ok = unsafe { CreateProcessW(app.as_ptr(), cmd_w.as_mut_ptr(), std::ptr::null(), std::ptr::null(), 0, CREATE_NO_WINDOW, std::ptr::null(), std::ptr::null(), &si, &mut pi) };
+    let ok = unsafe {
+        CreateProcessW(
+            app.as_ptr(),
+            cmd_w.as_mut_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            0,
+            CREATE_NO_WINDOW,
+            std::ptr::null(),
+            std::ptr::null(),
+            &si,
+            &mut pi,
+        )
+    };
     if ok == 0 {
         unsafe { CloseHandle(stop) };
-        return Err(format!("cannot start the 32-bit bridge ({}): error {}", helper.display(), std::io::Error::last_os_error()));
+        return Err(format!(
+            "cannot start the 32-bit bridge ({}): error {}",
+            helper.display(),
+            std::io::Error::last_os_error()
+        ));
     }
     unsafe { CloseHandle(pi.hThread) };
     let name = plugin.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
@@ -340,7 +376,13 @@ pub fn create(helper: &Path, plugin: &Path) -> Result<*mut Effect, String> {
     effect.set_parameter = Some(p_set);
     effect.get_parameter = Some(p_get);
     set_fields(&mut effect, &r.fields);
-    let p = Box::into_raw(Box::new(Proxy { effect, link: link.clone(), callbacks: None, rect: Rect::default(), chunk: Vec::new() }));
+    let p = Box::into_raw(Box::new(Proxy {
+        effect,
+        link: link.clone(),
+        callbacks: None,
+        rect: Rect::default(),
+        chunk: Vec::new(),
+    }));
     unsafe { (*p).effect.effect_internal = p as *mut c_void };
     link.effect.store(p as *mut Effect, Ordering::Release);
     // The plugin's calls from outside the host's calls: served on a thread of the stand-in's own.
@@ -357,7 +399,14 @@ pub fn create(helper: &Path, plugin: &Path) -> Result<*mut Effect, String> {
     Ok(p as *mut Effect)
 }
 
-unsafe extern "C" fn p_control(e: *mut Effect, opcode: i32, index: i32, value: isize, ptr: *mut c_void, opt: f32) -> isize {
+unsafe extern "C" fn p_control(
+    e: *mut Effect,
+    opcode: i32,
+    index: i32,
+    value: isize,
+    ptr: *mut c_void,
+    opt: f32,
+) -> isize {
     let px = proxy(e);
     let r = unsafe { dispatch(px, opcode, index, value, ptr, opt) };
     if opcode == op::CLOSE {
@@ -422,7 +471,8 @@ unsafe fn dispatch(px: &mut Proxy, opcode: i32, index: i32, value: isize, ptr: *
             }
         } else if opcode == op::GET_CHUNK && !ptr.is_null() {
             px.chunk = out;
-            *(ptr as *mut *mut c_void) = if px.chunk.is_empty() { std::ptr::null_mut() } else { px.chunk.as_mut_ptr().cast() };
+            *(ptr as *mut *mut c_void) =
+                if px.chunk.is_empty() { std::ptr::null_mut() } else { px.chunk.as_mut_ptr().cast() };
             return px.chunk.len() as isize;
         }
     }
@@ -539,6 +589,11 @@ unsafe extern "C" fn p_get(e: *mut Effect, index: i32) -> f32 {
             v.unwrap_or(0.0)
         }
         // The helper has gone, or this thread is inside a call on that channel: the last values read.
-        None => link.params.lock().ok().and_then(|p| usize::try_from(index).ok().and_then(|i| p.values.get(i).copied())).unwrap_or(0.0),
+        None => link
+            .params
+            .lock()
+            .ok()
+            .and_then(|p| usize::try_from(index).ok().and_then(|i| p.values.get(i).copied()))
+            .unwrap_or(0.0),
     }
 }

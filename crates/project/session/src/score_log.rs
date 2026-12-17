@@ -57,7 +57,8 @@ impl Log {
     /// their time after it at `ticks_per_second`, as long as they were held (one still held: until now).
     pub fn notes(&self, minutes: u32, now: Instant, ticks_per_second: f64) -> Vec<Note> {
         let since = Duration::from_secs(u64::from(minutes) * 60);
-        let recent: Vec<&Logged> = self.notes.iter().filter(|n| now.saturating_duration_since(n.down) <= since).collect();
+        let recent: Vec<&Logged> =
+            self.notes.iter().filter(|n| now.saturating_duration_since(n.down) <= since).collect();
         let Some(first) = recent.iter().map(|n| n.down).min() else { return Vec::new() };
         let ticks = |d: Duration| (d.as_secs_f64() * ticks_per_second).round() as u32;
         recent

@@ -123,7 +123,10 @@ impl Cpu {
     fn parse(&mut self, t: &str) {
         for line in t.lines() {
             match line.trim().split_once('=') {
-                Some(("refresh", v)) => self.refresh = Refresh::ALL.into_iter().find(|r| r.label().eq_ignore_ascii_case(v.trim())).unwrap_or_default(),
+                Some(("refresh", v)) => {
+                    self.refresh =
+                        Refresh::ALL.into_iter().find(|r| r.label().eq_ignore_ascii_case(v.trim())).unwrap_or_default()
+                }
                 Some(("view", v)) => self.fps_view = v.trim() == "fps",
                 Some(("misc", v)) => self.misc = v.trim() == "1",
                 _ => {}
@@ -132,7 +135,12 @@ impl Cpu {
     }
 
     fn text(&self) -> String {
-        format!("refresh={}\nview={}\nmisc={}\n", self.refresh.label(), if self.fps_view { "fps" } else { "voices" }, u8::from(self.misc))
+        format!(
+            "refresh={}\nview={}\nmisc={}\n",
+            self.refresh.label(),
+            if self.fps_view { "fps" } else { "voices" },
+            u8::from(self.misc)
+        )
     }
 
     /// Keeps the panel's settings for the next start.
@@ -188,7 +196,16 @@ impl Cpu {
         self.read(load, voices, fps, memory_mb(), dropouts, heard, misc)
     }
 
-    fn read(&mut self, load: Option<f32>, voices: usize, fps: u32, mem_mb: Option<u64>, dropouts: u64, heard: u64, misc: Option<Misc>) -> bool {
+    fn read(
+        &mut self,
+        load: Option<f32>,
+        voices: usize,
+        fps: u32,
+        mem_mb: Option<u64>,
+        dropouts: u64,
+        heard: u64,
+        misc: Option<Misc>,
+    ) -> bool {
         let load = load.map_or(0, |l| (l * 100.0).round().clamp(0.0, 999.0) as u32);
         // An idle graph stays the same when another zero comes in.
         let moved = load != 0 || self.history.iter().any(|&h| h != 0);
@@ -223,14 +240,19 @@ impl Cpu {
             }
         };
         let mem = r.mem_mb.map_or(String::new(), |m| format!(", {m} MB of memory in use"));
-        let misc = r.misc.map_or(String::new(), |m| format!(", {} handles, {} threads, {} fonts", m.handles, m.threads, m.fonts));
+        let misc = r
+            .misc
+            .map_or(String::new(), |m| format!(", {} handles, {} threads, {} fonts", m.handles, m.threads, m.fonts));
         let drop = match r.dropouts {
             0 => "no dropouts".to_string(),
             1 => "1 dropout".to_string(),
             n => format!("{n} dropouts"),
         };
         let drop = if r.heard > 0 { format!("{drop}, {} heard", r.heard) } else { drop };
-        format!("Audio load {}%, {shown}{mem}{misc}, {drop} (double-click: plugin performance; right-click: options)", r.load)
+        format!(
+            "Audio load {}%, {shown}{mem}{misc}, {drop} (double-click: plugin performance; right-click: options)",
+            r.load
+        )
     }
 }
 
@@ -247,7 +269,9 @@ fn misc_now() -> Misc {
 #[cfg(windows)]
 fn handles_threads() -> (u32, u32) {
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
-    use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+    };
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetCurrentProcessId, GetProcessHandleCount};
     // SAFETY: queries on our own process; the snapshot handle is closed before returning.
     unsafe {
@@ -301,7 +325,8 @@ fn task_info() -> Option<libc::proc_taskinfo> {
     // SAFETY: a plain query on our own process into a struct of the size we pass.
     unsafe {
         let mut t: libc::proc_taskinfo = std::mem::zeroed();
-        let got = libc::proc_pidinfo(std::process::id() as libc::c_int, libc::PROC_PIDTASKINFO, 0, (&raw mut t).cast(), size);
+        let got =
+            libc::proc_pidinfo(std::process::id() as libc::c_int, libc::PROC_PIDTASKINFO, 0, (&raw mut t).cast(), size);
         (got == size).then_some(t)
     }
 }
@@ -363,7 +388,9 @@ mod tests {
         assert_eq!(c.history.len(), HISTORY);
         assert!(c.read(None, 0, 0, Some(100), 1, 0, None), "a dropout shows");
         assert!(c.hint().contains("1 dropout") && c.hint().contains("100 MB") && c.hint().contains("0 voices"));
-        assert!(memory_mb().is_some_and(|m| m > 0) || cfg!(not(any(windows, target_os = "linux", target_os = "macos"))));
+        assert!(
+            memory_mb().is_some_and(|m| m > 0) || cfg!(not(any(windows, target_os = "linux", target_os = "macos")))
+        );
     }
 
     /// The mark is for a plugin that arrived late.

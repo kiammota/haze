@@ -15,9 +15,8 @@ use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use std::sync::Arc;
 
 const QUEUE_CAPACITY: usize = 32;
-const AUDIO_EXTENSIONS: &[&str] = &[
-    "wav", "wave", "flac", "mp3", "ogg", "oga", "opus", "wv", "aif", "aiff", "aifc", "m4a", "mp4", "aac",
-];
+const AUDIO_EXTENSIONS: &[&str] =
+    &["wav", "wave", "flac", "mp3", "ogg", "oga", "opus", "wv", "aif", "aiff", "aifc", "m4a", "mp4", "aac"];
 
 /// Destination captured at the moment the operating-system drag is released. Later mouse movement cannot redirect an
 /// import that is still being decoded.
@@ -108,9 +107,8 @@ impl Imports {
                         };
                         (result, wave)
                     }));
-                    let (result, wave) = imported.unwrap_or_else(|_| {
-                        (Err("The audio decoder failed unexpectedly".into()), None)
-                    });
+                    let (result, wave) =
+                        imported.unwrap_or_else(|_| (Err("The audio decoder failed unexpectedly".into()), None));
                     let done = Completed {
                         path: job.path,
                         target: job.target,
@@ -211,16 +209,18 @@ pub(crate) fn classify(path: &Path) -> Kind {
     }
 
     let mut head = [0u8; 16];
-    let read = std::fs::File::open(path).map(|mut file| {
-        let mut count = 0;
-        while count < head.len() {
-            match file.read(&mut head[count..]) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => count += n,
+    let read = std::fs::File::open(path)
+        .map(|mut file| {
+            let mut count = 0;
+            while count < head.len() {
+                match file.read(&mut head[count..]) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => count += n,
+                }
             }
-        }
-        count
-    }).unwrap_or(0);
+            count
+        })
+        .unwrap_or(0);
     let b = &head[..read];
 
     if is_audio_header(b) {
@@ -238,9 +238,7 @@ pub(crate) fn classify(path: &Path) -> Kind {
 }
 
 fn is_audio_header(b: &[u8]) -> bool {
-    (b.len() >= 12
-        && (&b[..4] == b"RIFF" || &b[..4] == b"RF64" || &b[..4] == b"BW64")
-        && &b[8..12] == b"WAVE")
+    (b.len() >= 12 && (&b[..4] == b"RIFF" || &b[..4] == b"RF64" || &b[..4] == b"BW64") && &b[8..12] == b"WAVE")
         || (b.len() >= 12 && &b[..4] == b"FORM" && (&b[8..12] == b"AIFF" || &b[8..12] == b"AIFC"))
         || b.starts_with(b"fLaC")
         || b.starts_with(b"OggS")
@@ -303,9 +301,8 @@ pub(crate) fn validate_audio(path: &Path) -> Result<Arc<engine::Sample>, String>
             Err(error) => {
                 // A file copied into place while being dropped can be temporarily incomplete. Retry once only when
                 // the metadata proves that the file changed during the failed decode; preserve genuine decoder errors.
-                let changed = std::fs::metadata(path)
-                    .ok()
-                    .is_some_and(|after| (after.len(), after.modified().ok()) != stamp);
+                let changed =
+                    std::fs::metadata(path).ok().is_some_and(|after| (after.len(), after.modified().ok()) != stamp);
                 if changed && attempt == 0 {
                     continue;
                 }

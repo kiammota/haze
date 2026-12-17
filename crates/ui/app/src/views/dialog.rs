@@ -80,14 +80,24 @@ pub(super) fn frame(ui: &mut Ui, r: Rect, title: &str) {
     if lemon {
         ui.c.fill_rrect(r.outset(4.0), lk::r_panel(t) + 4.0, Color::rgb(0).with_alpha(60));
         lk::outlined(ui.c, r, lk::r_panel(t), t.s(BORDER), t.s(FRAME));
-        ui.c.fill_rect(Rect::new(r.x + lk::r_panel(t), r.y + CAP_H, r.w - 2.0 * lk::r_panel(t), 1.0), lk::hairline(t.s(FRAME)));
+        ui.c.fill_rect(
+            Rect::new(r.x + lk::r_panel(t), r.y + CAP_H, r.w - 2.0 * lk::r_panel(t), 1.0),
+            lk::hairline(t.s(FRAME)),
+        );
     } else {
         ui.c.fill_rect(r, t.s(BORDER));
         ui.c.fill_rect(r.inset(1.0), t.s(FRAME));
     }
     let f = Font::new(13);
     let lh = ui.c.line_height(f);
-    ui.c.text_clip(f, r.x + if lemon { 11.0 } else { 7.0 }, (r.y + 1.0 + (CAP_H - lh) / 2.0).round(), r.w - 40.0, t.text, title);
+    ui.c.text_clip(
+        f,
+        r.x + if lemon { 11.0 } else { 7.0 },
+        (r.y + 1.0 + (CAP_H - lh) / 2.0).round(),
+        r.w - 40.0,
+        t.text,
+        title,
+    );
     hit(ui, Rect::new(r.x, r.y, r.w - 30.0, CAP_H), DHit::Caption, "Drag to move");
     let x = Rect::new(r.right() - 26.0, r.y + 3.0, 21.0, 21.0);
     let hov = super::close_button(ui, x, x, Action::Dlg(DHit::Close), "Close (Esc)");
@@ -115,7 +125,8 @@ fn msg_box(ui: &mut Ui, s: &State, m: &Modal, msg: &Msg) {
     let lines = wrap(ui, font, &msg.text, MAX_W - TEXT_X - TEXT_R);
     let text_w = lines.iter().map(|l| line_width(ui, font, l)).fold(0.0, f32::max);
     let bf = Font::new(13);
-    let widths: Vec<f32> = (0..msg.buttons.len()).map(|i| (ui.c.text_width(bf, msg.label(i)) + 28.0).max(BTN_W).round()).collect();
+    let widths: Vec<f32> =
+        (0..msg.buttons.len()).map(|i| (ui.c.text_width(bf, msg.label(i)) + 28.0).max(BTN_W).round()).collect();
     let buttons_w = widths.iter().sum::<f32>() + 6.0 * widths.len().saturating_sub(1) as f32;
     // Remember my choice sits left of the buttons (spec: ui/settings-choices.md "Hints and warnings: Manage messages
     // and Project data size warning (2026-10-16)").
@@ -208,7 +219,11 @@ fn line_width(ui: &mut Ui, font: Font, line: &[(String, bool)]) -> f32 {
 fn icon(ui: &mut Ui, kind: Kind, cx: f32, cy: f32) {
     let t = ui.t;
     let (glyph, back, k) = if lemon(ui) {
-        let tile_c = if kind == Kind::Error { t.record.mix(Color::rgb(0x161616), 0.78) } else { t.brand_lit(brand::COLORED_DARK) };
+        let tile_c = if kind == Kind::Error {
+            t.record.mix(Color::rgb(0x161616), 0.78)
+        } else {
+            t.brand_lit(brand::COLORED_DARK)
+        };
         ui.c.fill_rrect(Rect::new(cx - 28.0, cy - 28.0, 56.0, 56.0), lk::r_btn(t) + 4.0, tile_c);
         (if kind == Kind::Error { t.record } else { t.brand_lit(brand::MAIN) }, tile_c, 0.72)
     } else {
@@ -260,11 +275,27 @@ pub(super) fn button(ui: &mut Ui, b: Rect, label: &str, main: bool, hov: bool, d
         ui.c.fill_rrect(b, 10.0, t.s(0x181b1c));
         let inner = b.inset(1.0);
         if main {
-            let (top, bottom) = if down { (t.s(0x202425), t.s(0x232728)) } else if hov { (t.s(0x2f3334), t.s(0x26292a)) } else { (t.s(0x2a2e2f), t.s(0x232728)) };
+            let (top, bottom) = if down {
+                (t.s(0x202425), t.s(0x232728))
+            } else if hov {
+                (t.s(0x2f3334), t.s(0x26292a))
+            } else {
+                (t.s(0x2a2e2f), t.s(0x232728))
+            };
             ui.c.fill_rect_gradient(inner, top, bottom, 9.0);
             ui.c.fill_rect(Rect::new(inner.x + 8.0, inner.y, inner.w - 16.0, 1.0), t.s(0x343839));
         } else {
-            ui.c.fill_rrect(inner, 9.0, t.s(if down { 0x1a1d1e } else if hov { 0x232627 } else { 0x1d2021 }));
+            ui.c.fill_rrect(
+                inner,
+                9.0,
+                t.s(if down {
+                    0x1a1d1e
+                } else if hov {
+                    0x232627
+                } else {
+                    0x1d2021
+                }),
+            );
         }
         if hov { t.glyph } else { t.text }
     };
@@ -305,7 +336,12 @@ fn sig_box(ui: &mut Ui, s: &State, m: &Modal, f: &SigForm) {
         let cy = r.y + if den { 75.0 } else { 49.0 };
         ui.c.text(font, r.x + 12.0, (cy - lh / 2.0).round(), t.text, label);
         let b = Rect::new(r.right() - 12.0 - box_w, (cy - 10.0).round(), box_w, 20.0);
-        let hov = hit(ui, b, DHit::SigValue(den), if den { "Denominator: click to choose" } else { "Numerator: click to choose" });
+        let hov = hit(
+            ui,
+            b,
+            DHit::SigValue(den),
+            if den { "Denominator: click to choose" } else { "Numerator: click to choose" },
+        );
         kit::combo(ui.c, t, b, &value.to_string(), font, kit::State::new(hov, open == Some(den), false));
     }
     let bw = (ui.c.text_width(font, "Accept") + 28.0).max(BTN_W).round();
@@ -334,7 +370,12 @@ fn markers_box(ui: &mut Ui, s: &State, m: &Modal, f: &crate::perform::MarkerForm
         let cy = r.y + if spacing { 75.0 } else { 49.0 };
         ui.c.text(font, r.x + 12.0, (cy - lh / 2.0).round(), t.text, label);
         let b = Rect::new(r.right() - 12.0 - box_w, (cy - 10.0).round(), box_w, 20.0);
-        let hov = hit(ui, b, DHit::MarkerValue(spacing), if spacing { "Spacing in bars: click to choose" } else { "Marker count: click to choose" });
+        let hov = hit(
+            ui,
+            b,
+            DHit::MarkerValue(spacing),
+            if spacing { "Spacing in bars: click to choose" } else { "Marker count: click to choose" },
+        );
         kit::combo(ui.c, t, b, &value.to_string(), font, kit::State::new(hov, open, false));
     }
     let bw = (ui.c.text_width(font, "Accept") + 28.0).max(BTN_W).round();
@@ -369,7 +410,8 @@ fn layout(r: Rect, f: &FileDlg) -> Layout {
     let new_folder = (f.mode != Mode::Open).then(|| Rect::new(panel.right() - 34.0, ty, 26.0, 26.0));
     let path = Rect::span(up.right() + 6.0, new_folder.map_or(panel.right() - 8.0, |n| n.x - 4.0), ty, ty + 26.0);
     let name_y = panel.bottom() - 34.0;
-    let combo = (f.mode != Mode::Folder && !f.filters.is_empty()).then(|| Rect::new(panel.right() - 238.0, name_y, 230.0, 26.0));
+    let combo = (f.mode != Mode::Folder && !f.filters.is_empty())
+        .then(|| Rect::new(panel.right() - 238.0, name_y, 230.0, 26.0));
     let name = Rect::span(panel.x + 84.0, combo.map_or(panel.right() - 8.0, |c| c.x - 8.0), name_y, name_y + 26.0);
     let (y0, y1) = (ty + 34.0, name_y - 8.0);
     let places = Rect::span(panel.x + 8.0, panel.x + 158.0, y0, y1);
@@ -391,7 +433,14 @@ fn file_box(ui: &mut Ui, s: &State, m: &Modal, f: &FileDlg) {
     if let Some(n) = l.new_folder {
         tool(ui, n, Icon::FolderPlus, DHit::NewFolder, "New folder", true);
     }
-    field(ui, l.path, &f.path, f.focus == Focus::Path, DHit::PathField, "The folder shown: type a path and press Enter to go there");
+    field(
+        ui,
+        l.path,
+        &f.path,
+        f.focus == Focus::Path,
+        DHit::PathField,
+        "The folder shown: type a path and press Enter to go there",
+    );
     places(ui, f, l.places);
     list(ui, f, l.list);
     let font = Font::new(13);
@@ -552,9 +601,24 @@ pub(super) fn tool(ui: &mut Ui, r: Rect, icon: Icon, h: DHit, hint: &'static str
         lk::outlined(ui.c, r, lk::r_btn(t), t.s(0x161819), lk::face(t.s(0x2a2d2f), st));
     } else {
         ui.c.fill_rect(r, t.s(WELL_LINE));
-        ui.c.fill_rect(r.inset(1.0), t.s(if down { 0x1a1d1e } else if hov { 0x2c3133 } else { 0x23272a }));
+        ui.c.fill_rect(
+            r.inset(1.0),
+            t.s(if down {
+                0x1a1d1e
+            } else if hov {
+                0x2c3133
+            } else {
+                0x23272a
+            }),
+        );
     }
-    let col = if !on { t.text_faint.with_alpha(110) } else if hov { t.glyph } else { t.text };
+    let col = if !on {
+        t.text_faint.with_alpha(110)
+    } else if hov {
+        t.glyph
+    } else {
+        t.text
+    };
     icons::draw(ui.c, icon, r.inset(6.0), col);
 }
 
@@ -602,7 +666,11 @@ fn row_bg(ui: &mut Ui, row: Rect, sel: bool, hov: bool) {
     let t = ui.t;
     if lemon(ui) {
         if sel {
-            ui.c.fill_rrect(Rect::new(row.x + 3.0, row.y + 1.0, row.w - 6.0, row.h - 2.0), 4.0, t.brand_sel(brand::COLORED_DARK));
+            ui.c.fill_rrect(
+                Rect::new(row.x + 3.0, row.y + 1.0, row.w - 6.0, row.h - 2.0),
+                4.0,
+                t.brand_sel(brand::COLORED_DARK),
+            );
         } else if hov {
             ui.c.fill_rrect(Rect::new(row.x + 3.0, row.y + 1.0, row.w - 6.0, row.h - 2.0), 4.0, t.s(0x262a2c));
         }
@@ -656,7 +724,13 @@ fn places(ui: &mut Ui, f: &FileDlg, r: Rect) {
             PlaceKind::Drive => &tabler::BOX,
         };
         let ink = row_ink(ui, sel, hov);
-        let ic = if sel && lemon(ui) { t.brand_sel(brand::MAIN) } else if sel || hov { t.glyph } else { t.text_dim };
+        let ic = if sel && lemon(ui) {
+            t.brand_sel(brand::MAIN)
+        } else if sel || hov {
+            t.glyph
+        } else {
+            t.text_dim
+        };
         ui.c.icon(shape, Rect::new(row.x + 8.0, row.y + 3.0, 16.0, 16.0), ic);
         ui.c.text_clip(font, row.x + 30.0, (row.cy() - lh / 2.0).round(), row.w - 36.0, ink, &p.label);
         y += 22.0;
@@ -666,7 +740,8 @@ fn places(ui: &mut Ui, f: &FileDlg, r: Rect) {
 
 /// The icon a file row shows.
 fn file_icon(name: &str) -> Icon {
-    let ext = std::path::Path::new(name).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    let ext =
+        std::path::Path::new(name).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
     match ext.as_str() {
         "flp" | "lemon" => Icon::FileProject,
         "wav" | "mp3" | "flac" | "ogg" | "aif" | "aiff" | "m4a" => Icon::FileAudio,
@@ -701,7 +776,11 @@ fn list(ui: &mut Ui, f: &FileDlg, r: Rect) {
         ui.c.fill_rect(head, t.s(0x23272a));
     }
     ui.c.fill_rect(Rect::new(head.x, head.bottom() - 1.0, head.w, 1.0), t.s(WELL_LINE));
-    for (by, label, x0, x1, right) in [(SortBy::Name, "Name", head.x, x_size, false), (SortBy::Size, "Size", x_size, x_mod, true), (SortBy::Modified, "Modified", x_mod, head.right(), false)] {
+    for (by, label, x0, x1, right) in [
+        (SortBy::Name, "Name", head.x, x_size, false),
+        (SortBy::Size, "Size", x_size, x_mod, true),
+        (SortBy::Modified, "Modified", x_mod, head.right(), false),
+    ] {
         let hr = Rect::span(x0, x1, head.y, head.bottom() - 1.0);
         let hov = hit(ui, hr, DHit::Header(by), "Sort by this column (again: the other way round)");
         let col = if hov { t.glyph } else { t.text_dim };
@@ -711,7 +790,14 @@ fn list(ui: &mut Ui, f: &FileDlg, r: Rect) {
         ui.c.text(font, tx, ty, col, label);
         if f.sort == by {
             let cx = if right { tx - 8.0 } else { tx + tw + 8.0 };
-            kit::chevron(ui.c, cx, hr.cy(), 3.0, if f.reversed { kit::Dir::Up } else { kit::Dir::Down }, if lemon { t.brand_lit(brand::MAIN) } else { t.text_dim });
+            kit::chevron(
+                ui.c,
+                cx,
+                hr.cy(),
+                3.0,
+                if f.reversed { kit::Dir::Up } else { kit::Dir::Down },
+                if lemon { t.brand_lit(brand::MAIN) } else { t.text_dim },
+            );
         }
         if by != SortBy::Name {
             ui.c.fill_rect(Rect::new(x0, hr.y + 4.0, 1.0, hr.h - 8.0), t.s(WELL_LINE));
@@ -728,7 +814,11 @@ fn list(ui: &mut Ui, f: &FileDlg, r: Rect) {
         let sel = f.sel == Some(i);
         row_bg(ui, row, sel, hov);
         let ink = row_ink(ui, sel, hov);
-        let (ic, icol) = if e.dir { (Icon::Folder, if lemon { t.brand_lit(brand::MAIN) } else { t.browser_folder }) } else { (file_icon(&e.name), if sel || hov { t.glyph } else { t.text_dim }) };
+        let (ic, icol) = if e.dir {
+            (Icon::Folder, if lemon { t.brand_lit(brand::MAIN) } else { t.browser_folder })
+        } else {
+            (file_icon(&e.name), if sel || hov { t.glyph } else { t.text_dim })
+        };
         icons::draw(ui.c, ic, Rect::new(row.x + 8.0, row.y + 2.0, 16.0, 16.0), icol);
         let ty = (row.cy() - lh / 2.0).round();
         ui.c.text_clip(font, row.x + 30.0, ty, x_size - row.x - 36.0, ink, &e.name);
@@ -738,7 +828,14 @@ fn list(ui: &mut Ui, f: &FileDlg, r: Rect) {
             ui.c.text(font, x_mod - 8.0 - sw, ty, if sel { ink } else { t.text_dim }, &size);
         }
         if let Some(m) = e.modified {
-            ui.c.text_clip(font, x_mod + 6.0, ty, body.right() - x_mod - 8.0, if sel { ink } else { t.text_dim }, &fd::time_text(m));
+            ui.c.text_clip(
+                font,
+                x_mod + 6.0,
+                ty,
+                body.right() - x_mod - 8.0,
+                if sel { ink } else { t.text_dim },
+                &fd::time_text(m),
+            );
         }
     }
     if f.entries.is_empty() {
@@ -747,7 +844,14 @@ fn list(ui: &mut Ui, f: &FileDlg, r: Rect) {
             None if f.mode == Mode::Folder => "No folders here".to_string(),
             None => "Nothing to list here".to_string(),
         };
-        ui.c.text_clip(font, body.x + 12.0, body.y + 10.0, body.w - 24.0, if f.error.is_some() { t.h(0xff9e00) } else { t.text_dim }, &note);
+        ui.c.text_clip(
+            font,
+            body.x + 12.0,
+            body.y + 10.0,
+            body.w - 24.0,
+            if f.error.is_some() { t.h(0xff9e00) } else { t.text_dim },
+            &note,
+        );
     }
     ui.c.pop_clip();
     if bar {

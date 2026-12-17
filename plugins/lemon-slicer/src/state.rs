@@ -80,7 +80,8 @@ const fn default_tail() -> [u8; 381] {
     }
     // Five envelope records of 68 bytes from offset 17: the volume one (second) differs from the others.
     let rec: [u32; 17] = [0, 0, 100, 20000, 20000, 30000, 50, 20000, 0, 100, 20000, 0, 0x80b6, 0, 0, 0, 0];
-    let vol: [u32; 17] = [4, 0xffff_ffff, 100, 100, 100, 100, 128, 6500, 0, 100, 20000, 0, 0x80b6, 0, 0, 0, 0xffff_ff9b];
+    let vol: [u32; 17] =
+        [4, 0xffff_ffff, 100, 100, 100, 100, 128, 6500, 0, 100, 20000, 0, 0x80b6, 0, 0, 0, 0xffff_ff9b];
     let mut r = 0;
     while r < 5 {
         let vals = if r == 1 { vol } else { rec };

@@ -16,7 +16,8 @@ use super::*;
 
 /// Text events: 8-bit text in files up to FL 11, UTF-16 later (spec: flp/coverage.md, flp/engine-events.md
 /// "Events"). Event 199, the version, is 8-bit in every file.
-const TEXT_IDS: [u8; 19] = [192, 193, 194, 195, 196, 197, 198, 200, 201, 202, 203, 204, 205, 206, 207, 230, 231, 239, 241];
+const TEXT_IDS: [u8; 19] =
+    [192, 193, 194, 195, 196, 197, 198, 200, 201, 202, 203, 204, 205, 206, 207, 230, 231, 239, 241];
 
 /// Events that end the channel section in a file without channel end events: the playlist, the global events after
 /// it and the mixer (spec: flp/engine-events.md "A channel": the last block runs to the first event of the playlist
@@ -62,7 +63,12 @@ const PLUGIN_PARAM: u16 = 0x8000;
 
 /// The version a file says it was saved by, as (major, minor); (26, 0) when it does not say.
 fn saved_by(events: &[Event]) -> (u32, u32) {
-    let text = events.iter().find(|e| e.id == id::VERSION).and_then(Event::data).map(|d| decode_text(d, TextEnc::Ansi)).unwrap_or_default();
+    let text = events
+        .iter()
+        .find(|e| e.id == id::VERSION)
+        .and_then(Event::data)
+        .map(|d| decode_text(d, TextEnc::Ansi))
+        .unwrap_or_default();
     let mut parts = text.split('.').map(|p| p.trim_matches(char::from(0)).trim().parse::<u32>().ok());
     match (parts.next().flatten(), parts.next().flatten()) {
         (Some(major), minor) => (major, minor.unwrap_or(0)),
@@ -187,11 +193,17 @@ fn channel_blocks(ev: &mut Vec<Event>, version: (u32, u32)) -> Dots {
                 // the current default (as FL 26's resaves of the older files have it).
                 id::COLOR if !has_flag => {
                     let old_default = int(x) == OLD_CHANNEL_COLOR;
-                    out.push(if old_default { Event::new(id::COLOR, Value::U32(CHANNEL_COLOR_DEFAULT)) } else { x.clone() });
+                    out.push(if old_default {
+                        Event::new(id::COLOR, Value::U32(CHANNEL_COLOR_DEFAULT))
+                    } else {
+                        x.clone()
+                    });
                     out.push(Event::new(id::CH_COLOR_FLAG, Value::U8(u8::from(!old_default))));
                 }
                 CH_TARGET_OLD if has_target => {}
-                CH_TARGET_OLD => out.push(Event::new(id::CH_TARGET, Value::U16(i16::from(int(x) as u8 as i8).max(0) as u16))),
+                CH_TARGET_OLD => {
+                    out.push(Event::new(id::CH_TARGET, Value::U16(i16::from(int(x) as u8 as i8).max(0) as u16)))
+                }
                 id::CH_SAMPLE_SETTINGS if version < (24, 2) => {
                     let mut x = x.clone();
                     if let Some(d) = x.data().filter(|d| d.len() >= 100) {
@@ -276,7 +288,8 @@ fn add_dot_notes(ev: &mut Vec<Event>, dots: Dots, ppq: u16) {
         let at = found.map(|i| if ev.get(i + 1).is_some_and(|e| e.id == id::PAT_CONTROLS) { i + 2 } else { i + 1 });
         match at {
             Some(k) if ev.get(k).is_some_and(|e| e.id == id::PAT_NOTES) => {
-                let mut all: Vec<[u8; NOTE_LEN]> = ev[k].data().unwrap_or(&[]).chunks_exact(NOTE_LEN).map(|c| c.try_into().expect("a note")).collect();
+                let mut all: Vec<[u8; NOTE_LEN]> =
+                    ev[k].data().unwrap_or(&[]).chunks_exact(NOTE_LEN).map(|c| c.try_into().expect("a note")).collect();
                 all.extend(notes);
                 all.sort_by_key(|r| u32::from_le_bytes(r[0..4].try_into().expect("four bytes")));
                 set_data(&mut ev[k], all.concat());
@@ -286,11 +299,22 @@ fn add_dot_notes(ev: &mut Vec<Event>, dots: Dots, ppq: u16) {
                 // Before the first note block of a later pattern, else behind the last one, else before the links and
                 // the channels.
                 let later = (0..prelude).find(|&i| ev[i].id == id::PAT_START && int(&ev[i]) as u16 > pattern);
-                let behind = (0..prelude).rev().find(|&i| matches!(ev[i].id, id::PAT_START | id::PAT_CONTROLS | id::PAT_NOTES | id::LOOP_CHANNEL | id::LOOP_STEPS));
-                let k = later
-                    .or(behind.map(|i| i + 1))
-                    .unwrap_or_else(|| (0..prelude).find(|&i| matches!(ev[i].id, 226 | id::AUTO_LINK)).unwrap_or(prelude));
-                ev.splice(k..k, [Event::new(id::PAT_START, Value::U16(pattern)), Event::new(id::PAT_NOTES, Value::var(notes.concat()))]);
+                let behind = (0..prelude).rev().find(|&i| {
+                    matches!(
+                        ev[i].id,
+                        id::PAT_START | id::PAT_CONTROLS | id::PAT_NOTES | id::LOOP_CHANNEL | id::LOOP_STEPS
+                    )
+                });
+                let k = later.or(behind.map(|i| i + 1)).unwrap_or_else(|| {
+                    (0..prelude).find(|&i| matches!(ev[i].id, 226 | id::AUTO_LINK)).unwrap_or(prelude)
+                });
+                ev.splice(
+                    k..k,
+                    [
+                        Event::new(id::PAT_START, Value::U16(pattern)),
+                        Event::new(id::PAT_NOTES, Value::var(notes.concat())),
+                    ],
+                );
             }
         }
     }
@@ -298,7 +322,8 @@ fn add_dot_notes(ev: &mut Vec<Event>, dots: Dots, ppq: u16) {
 
 /// 3x Osc's channel settings that became its own parameters in FL 21: filter cutoff (2), resonance (3), the pitch
 /// envelope's amount (0x1408) and one more envelope field (0x120B) (spec: flp/layouts.md "Older files").
-const THREE_OSC: [(u16, u16); 4] = [(2, PLUGIN_PARAM + 110), (3, PLUGIN_PARAM + 111), (0x1408, PLUGIN_PARAM + 99), (0x120B, PLUGIN_PARAM + 68)];
+const THREE_OSC: [(u16, u16); 4] =
+    [(2, PLUGIN_PARAM + 110), (3, PLUGIN_PARAM + 111), (0x1408, PLUGIN_PARAM + 99), (0x120B, PLUGIN_PARAM + 68)];
 
 /// Automation links and control points on those settings of a 3x Osc channel, rewritten to its parameters as FL 26
 /// does when it opens a file older than FL 21. Runs after [`channel_blocks`] (each block ends with 51) and on UTF-16
@@ -427,16 +452,24 @@ fn playlist(ev: &mut Vec<Event>, version: (u32, u32)) {
     // Each arrangement gets its tracks up to 500.
     let starts: Vec<usize> = ev.iter().enumerate().filter(|(_, e)| e.id == id::ARR_START).map(|(i, _)| i).collect();
     for &s in starts.iter().rev() {
-        let end = (s + 1..ev.len()).find(|&k| ev[k].id == id::ARR_START || ARRANGEMENT_END.contains(&ev[k].id)).unwrap_or(ev.len());
+        let end = (s + 1..ev.len())
+            .find(|&k| ev[k].id == id::ARR_START || ARRANGEMENT_END.contains(&ev[k].id))
+            .unwrap_or(ev.len());
         let last = (s..end).rev().find(|&k| ev[k].id == id::PL_TRACK);
         // A record too short for its number counts as track 0, as `load` reads it.
-        let have = last.and_then(|k| ev[k].data()?.get(0..4)).map_or(0, |d| u32::from_le_bytes([d[0], d[1], d[2], d[3]]));
+        let have =
+            last.and_then(|k| ev[k].data()?.get(0..4)).map_or(0, |d| u32::from_le_bytes([d[0], d[1], d[2], d[3]]));
         let mut at = last.map_or(end, |k| k + 1);
         while ev.get(at).is_some_and(|e| matches!(e.id, id::PL_COLOR_FLAG | id::PL_NAME)) && at < end {
             at += 1;
         }
         let more: Vec<Event> = (have + 1..=PLAYLIST_TRACKS)
-            .flat_map(|n| [Event::new(id::PL_TRACK, Value::var(track_record(&PlaylistTrack::new(n)))), Event::new(id::PL_COLOR_FLAG, Value::U8(0))])
+            .flat_map(|n| {
+                [
+                    Event::new(id::PL_TRACK, Value::var(track_record(&PlaylistTrack::new(n)))),
+                    Event::new(id::PL_COLOR_FLAG, Value::U8(0)),
+                ]
+            })
             .collect();
         ev.splice(at..at, more);
     }
@@ -491,7 +524,9 @@ fn mixer(ev: &mut Vec<Event>, version: (u32, u32)) {
             let mut data = ev[pi].data().unwrap_or(&[]).to_vec();
             for (t, &f) in flags.iter().enumerate() {
                 let next = flags.get(t + 1).copied().unwrap_or(ev.len());
-                let Some(routes) = (f..next).find(|&k| ev[k].id == id::MX_ROUTES).and_then(|k| ev[k].data()) else { continue };
+                let Some(routes) = (f..next).find(|&k| ev[k].id == id::MX_ROUTES).and_then(|k| ev[k].data()) else {
+                    continue;
+                };
                 let loc = OLD_BASE + t as u16 * 64;
                 for d in 100..=103usize {
                     let on = routes.get(d).is_some_and(|&b| b != 0);
@@ -655,7 +690,9 @@ fn mixer(ev: &mut Vec<Event>, version: (u32, u32)) {
     if grow {
         let flags: Vec<usize> = ev.iter().enumerate().filter(|(_, e)| e.id == id::MX_FLAGS).map(|(i, _)| i).collect();
         let at = header_start(ev, flags[count - 1]);
-        let blocks: Vec<Event> = (last..(MIXER - 1) as u16).flat_map(|t| track_block_events(&MixerTrack::new(t), false, TextEnc::Utf16)).collect();
+        let blocks: Vec<Event> = (last..(MIXER - 1) as u16)
+            .flat_map(|t| track_block_events(&MixerTrack::new(t), false, TextEnc::Utf16))
+            .collect();
         ev.splice(at..at, blocks);
         if let Some(pi) = ev.iter().position(|e| e.id == id::MX_PARAMS) {
             let mut data = ev[pi].data().unwrap_or(&[]).to_vec();
@@ -714,9 +751,14 @@ mod tests {
             }
             let _ = channel_blocks(&mut ev, v);
             let enc = TextEnc::Utf16;
-            let starts: Vec<usize> = ev.iter().enumerate().filter(|(_, e)| e.id == id::CH_START).map(|(k, _)| k).collect();
+            let starts: Vec<usize> =
+                ev.iter().enumerate().filter(|(_, e)| e.id == id::CH_START).map(|(k, _)| k).collect();
             let ends: Vec<usize> = ev.iter().enumerate().filter(|(_, e)| e.id == id::CH_END).map(|(k, _)| k).collect();
-            starts.iter().zip(&ends).map(|(&a, &b)| scan_channel(&ev, a, b).name.and_then(|i| ev[i].data().map(|d| decode_text(d, enc)))).collect::<Vec<_>>()
+            starts
+                .iter()
+                .zip(&ends)
+                .map(|(&a, &b)| scan_channel(&ev, a, b).name.and_then(|i| ev[i].data().map(|d| decode_text(d, enc))))
+                .collect::<Vec<_>>()
         };
         assert_eq!(names("11.0.3"), [Some("Bass".to_string()), Some("Lead".to_string())]);
         assert_eq!(names("12.0.0")[0].is_none(), false, "a later file keeps its 203");
@@ -757,7 +799,11 @@ mod tests {
         assert!(is_legacy(&old));
         let beta = [Event::new(id::VERSION, ansi("24.2.99.4123")), Event::new(id::CH_START, Value::U16(0))];
         assert!(is_legacy(&beta));
-        let current = [Event::new(id::VERSION, ansi("24.2.99.4123")), Event::new(id::CH_START, Value::U16(0)), Event::new(id::CH_END, Value::U8(0))];
+        let current = [
+            Event::new(id::VERSION, ansi("24.2.99.4123")),
+            Event::new(id::CH_START, Value::U16(0)),
+            Event::new(id::CH_END, Value::U8(0)),
+        ];
         assert!(!is_legacy(&current));
         assert_eq!(saved_by(&[]), (26, 0));
     }
@@ -792,7 +838,11 @@ mod tests {
     /// An on dot becomes a note of length 0 on key 60 at its step, in a pattern block before the channels.
     #[test]
     fn dots_become_notes() {
-        let mut ev = vec![Event::new(id::VERSION, ansi("12.3")), Event::new(id::CH_START, Value::U16(0)), Event::new(id::CH_END, Value::U8(0))];
+        let mut ev = vec![
+            Event::new(id::VERSION, ansi("12.3")),
+            Event::new(id::CH_START, Value::U16(0)),
+            Event::new(id::CH_END, Value::U8(0)),
+        ];
         let mut dots = Dots::new();
         dots.insert((2, 0, 4), (true, Some(80), Some(96)));
         dots.insert((2, 0, 5), (false, Some(80), None));
@@ -840,7 +890,8 @@ mod tests {
         };
         let mut ev: Vec<Event> = (0..3).flat_map(track).collect();
         // Track 1's volume, its send level to track 2 (kind 0x1F, id 64 + 2) and the last track's volume.
-        let params = [rec(0x1F00, 0x2040, 12800), rec(0x1F00 + 64 + 2, 0x2040, 6400), rec(0x1F00, 0x2080, 12800)].concat();
+        let params =
+            [rec(0x1F00, 0x2040, 12800), rec(0x1F00 + 64 + 2, 0x2040, 6400), rec(0x1F00, 0x2080, 12800)].concat();
         ev.push(Event::new(id::MX_PARAMS, Value::var(params)));
         mixer(&mut ev, (11, 0));
         // 103 first; each track: 42, 236, ten slot markers, 235.
@@ -873,7 +924,10 @@ mod tests {
         let version = |t: &str| ev(id::VERSION, Value::var(format!("{t}\0").into_bytes()));
         let closed = [version("20.7.1.1773"), ev(id::CH_START, Value::U16(0)), ev(id::CH_END, Value::U8(0))];
         assert!(!is_legacy(&closed));
-        assert!(is_legacy(&[version("11.1.1"), ev(id::CH_START, Value::U16(0)), ev(id::CH_END, Value::U8(0))]), "8-bit text goes by the version");
+        assert!(
+            is_legacy(&[version("11.1.1"), ev(id::CH_START, Value::U16(0)), ev(id::CH_END, Value::U8(0))]),
+            "8-bit text goes by the version"
+        );
         let open = [version("26.1.7.5653"), ev(id::CH_START, Value::U16(0))];
         assert!(is_legacy(&open), "blocks not closed");
         assert!(is_legacy(&[version("24.1.1.4285")]), "an older version with no channels");
@@ -899,7 +953,10 @@ mod tests {
         ev.push(Event::new(id::MX_PARAMS, Value::var(rec(0x1F00, 0x2040, 6400))));
         let header = Header { raw: [0u16, 1, 96].iter().flat_map(|v| v.to_le_bytes()).collect() };
         let mut file = FlpFile {
-            chunks: vec![Chunk { tag: Tag::HEADER, body: ChunkBody::Header(header) }, Chunk { tag: Tag::DATA, body: ChunkBody::Events(ev) }],
+            chunks: vec![
+                Chunk { tag: Tag::HEADER, body: ChunkBody::Header(header) },
+                Chunk { tag: Tag::DATA, body: ChunkBody::Events(ev) },
+            ],
             trailing: Vec::new(),
         };
         let original = file.clone();

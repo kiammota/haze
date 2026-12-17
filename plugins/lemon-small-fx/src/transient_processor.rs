@@ -19,10 +19,34 @@ use crate::{Card, Control, Kind, Mark, Setting, SmallFx, Sound, Spec};
 
 /// The settings in the original's order (spec §5).
 pub const SETTINGS: [Setting; dsp::PARAMS] = [
-    Setting { id: "attack", name: "Attack", range: dsp::RANGES[dsp::ATTACK], start: dsp::DEFAULTS[dsp::ATTACK], magnet: Some(80) },
-    Setting { id: "drive", name: "Drive", range: dsp::RANGES[dsp::DRIVE], start: dsp::DEFAULTS[dsp::DRIVE], magnet: Some(16) },
-    Setting { id: "release", name: "Release", range: dsp::RANGES[dsp::RELEASE], start: dsp::DEFAULTS[dsp::RELEASE], magnet: Some(80) },
-    Setting { id: "gain", name: "Gain", range: dsp::RANGES[dsp::GAIN], start: dsp::DEFAULTS[dsp::GAIN], magnet: Some(80) },
+    Setting {
+        id: "attack",
+        name: "Attack",
+        range: dsp::RANGES[dsp::ATTACK],
+        start: dsp::DEFAULTS[dsp::ATTACK],
+        magnet: Some(80),
+    },
+    Setting {
+        id: "drive",
+        name: "Drive",
+        range: dsp::RANGES[dsp::DRIVE],
+        start: dsp::DEFAULTS[dsp::DRIVE],
+        magnet: Some(16),
+    },
+    Setting {
+        id: "release",
+        name: "Release",
+        range: dsp::RANGES[dsp::RELEASE],
+        start: dsp::DEFAULTS[dsp::RELEASE],
+        magnet: Some(80),
+    },
+    Setting {
+        id: "gain",
+        name: "Gain",
+        range: dsp::RANGES[dsp::GAIN],
+        start: dsp::DEFAULTS[dsp::GAIN],
+        magnet: Some(80),
+    },
     Setting {
         id: "attack_shape",
         name: "Attack shape",
@@ -37,8 +61,20 @@ pub const SETTINGS: [Setting; dsp::PARAMS] = [
         start: dsp::DEFAULTS[dsp::RELEASE_SHAPE],
         magnet: None,
     },
-    Setting { id: "split", name: "Split frequency", range: dsp::RANGES[dsp::SPLIT], start: dsp::DEFAULTS[dsp::SPLIT], magnet: None },
-    Setting { id: "balance", name: "Split balance", range: dsp::RANGES[dsp::BALANCE], start: dsp::DEFAULTS[dsp::BALANCE], magnet: Some(80) },
+    Setting {
+        id: "split",
+        name: "Split frequency",
+        range: dsp::RANGES[dsp::SPLIT],
+        start: dsp::DEFAULTS[dsp::SPLIT],
+        magnet: None,
+    },
+    Setting {
+        id: "balance",
+        name: "Split balance",
+        range: dsp::RANGES[dsp::BALANCE],
+        start: dsp::DEFAULTS[dsp::BALANCE],
+        magnet: Some(80),
+    },
     Setting { id: "on", name: "Processing", range: dsp::RANGES[dsp::ON], start: dsp::DEFAULTS[dsp::ON], magnet: None },
 ];
 
@@ -188,7 +224,8 @@ impl Kind for TransientProcessorKind {
     const SPEC: &'static Spec = SPEC;
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-transient-processor";
     const CLAP_DESCRIPTION: &'static str = "Haze's transient processor";
-    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::TransientShaper, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] =
+        &[ClapFeature::AudioEffect, ClapFeature::TransientShaper, ClapFeature::Stereo];
     const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_TrPro";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Dynamics];
 }
@@ -238,7 +275,8 @@ mod tests {
         let v = [160, 38, 160, 80, 2, 2, 0, 80, 1]; // FL's "Max transients"
         let mut s = sound(44100, &v);
         let mut e = TransientProcessor::with_settings(44100, &settings(&v));
-        let input: Vec<f32> = (0..4096).map(|i| if i % 700 < 30 { ((i as f32) * 0.7).sin() * 0.8 } else { 0.0 }).collect();
+        let input: Vec<f32> =
+            (0..4096).map(|i| if i % 700 < 30 { ((i as f32) * 0.7).sin() * 0.8 } else { 0.0 }).collect();
         let (mut l, mut r) = (input.clone(), input.clone());
         s.process(&mut l, &mut r);
         let (mut el, mut er) = (input.clone(), input.clone());

@@ -118,8 +118,8 @@ pub struct PatternUi {
 
 /// Palette for the colour tab and "Change color..." (OS swatches, §4).
 pub const SWATCHES: [u32; 20] = [
-    0x925755, 0xa65d3f, 0xa8813f, 0x9a9a45, 0x6f9446, 0x45946a, 0x3f9493, 0x4679a2, 0x4b4977, 0x6d4f91,
-    0x905887, 0x764955, 0x5f6f75, 0xc06060, 0xd08850, 0xd0c060, 0x80c070, 0x60b0c0, 0x7090e0, 0xb080d0,
+    0x925755, 0xa65d3f, 0xa8813f, 0x9a9a45, 0x6f9446, 0x45946a, 0x3f9493, 0x4679a2, 0x4b4977, 0x6d4f91, 0x905887,
+    0x764955, 0x5f6f75, 0xc06060, 0xd08850, 0xd0c060, 0x80c070, 0x60b0c0, 0x7090e0, 0xb080d0,
 ];
 
 // ---------------------------------------------------------------------------------------------------------
@@ -128,7 +128,11 @@ pub const SWATCHES: [u32; 20] = [
 /// source (a new pattern, empty until notes are added).
 pub fn listed(s: &State) -> Vec<u16> {
     let mut v: Vec<u16> = s.session.project.patterns.iter().filter(|p| used(p)).map(|p| p.number).collect();
-    v.extend(crate::edit::playlist::clips(&s.session).iter().filter_map(|c| if let ClipSource::Pattern(n) = c.source { Some(n) } else { None }));
+    v.extend(
+        crate::edit::playlist::clips(&s.session)
+            .iter()
+            .filter_map(|c| if let ClipSource::Pattern(n) = c.source { Some(n) } else { None }),
+    );
     if let Some(ClipSource::Pattern(n)) = s.playlist.source {
         v.push(n);
     }
@@ -158,7 +162,17 @@ pub fn open_name_box(s: &mut State, target: BoxTarget, at: (f32, f32)) {
         BoxTarget::Rack(b) => crate::rack::box_text(s, b),
     };
     let len = crate::line_edit::char_len(&text);
-    s.pat_ui.name_box = Some(NameBox { target, text, fresh: true, cursor: len, anchor: (len > 0).then_some(0), at, suggestions: false, palette: false, created: false });
+    s.pat_ui.name_box = Some(NameBox {
+        target,
+        text,
+        fresh: true,
+        cursor: len,
+        anchor: (len > 0).then_some(0),
+        at,
+        suggestions: false,
+        palette: false,
+        created: false,
+    });
 }
 
 /// Where a box opened from a menu / key goes: the mouse over its colour tab (§4).
@@ -255,7 +269,12 @@ fn run_now(s: &mut State, cmd: Cmd, at: (f32, f32)) -> Option<String> {
         Cmd::RandomColor => {
             let seed = crate::clip_colors::clock();
             pattern_ids(s);
-            let c = set_pattern(s, cur, None, crate::control::command::color_text(Some(random_color(seed ^ u64::from(cur)))));
+            let c = set_pattern(
+                s,
+                cur,
+                None,
+                crate::control::command::color_text(Some(random_color(seed ^ u64::from(cur)))),
+            );
             return apply(s, "Pattern color", vec![c]);
         }
         Cmd::Transpose => open_name_box(s, BoxTarget::Transpose(cur), at),
@@ -274,7 +293,10 @@ fn run_now(s: &mut State, cmd: Cmd, at: (f32, f32)) -> Option<String> {
             let c = match pat_id(s, cur) {
                 Some(pattern) => vec![Command::ClonePattern { pattern }],
                 // An empty number: its copy is an empty pattern with the clone's name.
-                None => vec![Command::ShiftPatterns { from: cur + 1, by: 1 }, Command::AddPattern { name: Some(clone_name(&s.session, cur)), color: None, number: Some(cur + 1) }],
+                None => vec![
+                    Command::ShiftPatterns { from: cur + 1, by: 1 },
+                    Command::AddPattern { name: Some(clone_name(&s.session, cur)), color: None, number: Some(cur + 1) },
+                ],
             };
             if let Some(e) = apply(s, "Clone pattern", c) {
                 return Some(e);
@@ -303,11 +325,7 @@ pub fn open_confirm(s: &mut State) {
 
 /// The Manage messages entry of the delete confirmation showing: the channels' or the pattern's.
 fn confirming(s: &State) -> &'static crate::messages::Message {
-    if s.rack.pending_delete.is_some() {
-        &crate::messages::DELETE_CHANNEL
-    } else {
-        &crate::messages::DELETE_PATTERN
-    }
+    if s.rack.pending_delete.is_some() { &crate::messages::DELETE_CHANNEL } else { &crate::messages::DELETE_PATTERN }
 }
 
 /// PATTERNS > Split by channel (spec: ui/split-by-channel.md §2). Channels with notes in the current pattern, in rack
@@ -399,7 +417,11 @@ fn accept_pattern(s: &mut State, n: u16) {
         }
         _ => {
             if let (Ok(v), Some(pattern)) = (b.text.trim().trim_start_matches('+').parse::<i32>(), pat_id(s, n)) {
-                if let Some(e) = apply(s, "Transpose", vec![Command::TransposePattern { pattern, semitones: v, channels: Vec::new() }]) {
+                if let Some(e) = apply(
+                    s,
+                    "Transpose",
+                    vec![Command::TransposePattern { pattern, semitones: v, channels: Vec::new() }],
+                ) {
                     s.message = Some(e);
                 }
             }
@@ -437,7 +459,11 @@ fn accept_now(s: &mut State) {
 
 /// A suggestion picked: rename and close at once (§4).
 pub fn suggest(s: &mut State, col: usize, row: usize) {
-    let word = if col == 0 { s.pat_ui.recent.get(row).cloned() } else { WORDS.get(col - 1).and_then(|c| c.get(row)).map(|w| w.to_string()) };
+    let word = if col == 0 {
+        s.pat_ui.recent.get(row).cloned()
+    } else {
+        WORDS.get(col - 1).and_then(|c| c.get(row)).map(|w| w.to_string())
+    };
     if let (Some(w), Some(b)) = (word, s.pat_ui.name_box.as_mut()) {
         b.text = w;
         accept(s);
@@ -547,12 +573,16 @@ mod tests {
             Pattern { number: 3, notes: vec![Note::step(1, 0)], ..Pattern::default() },
             Pattern { number: 5, name: Some("Lead".into()), ..Pattern::default() },
         ];
-        crate::edit::playlist::arr_mut(&mut s.session).clips = vec![Clip::new(0, 384, 0, ClipSource::Pattern(1)), Clip::new(0, 384, 1, ClipSource::Pattern(3))];
+        crate::edit::playlist::arr_mut(&mut s.session).clips =
+            vec![Clip::new(0, 384, 0, ClipSource::Pattern(1)), Clip::new(0, 384, 1, ClipSource::Pattern(3))];
         app
     }
 
     fn clip_pats(s: &State) -> Vec<u16> {
-        crate::edit::playlist::clips(&s.session).iter().filter_map(|c| if let ClipSource::Pattern(n) = c.source { Some(n) } else { None }).collect()
+        crate::edit::playlist::clips(&s.session)
+            .iter()
+            .filter_map(|c| if let ClipSource::Pattern(n) = c.source { Some(n) } else { None })
+            .collect()
     }
 
     /// Patterns are the project's, not one arrangement's: moving or deleting one renumbers the clips of every
@@ -563,9 +593,12 @@ mod tests {
         let s = &mut app.state;
         let mut other = s.session.project.arrangement().cloned().expect("an arrangement");
         other.number += 1;
-        other.clips = vec![Clip::new(0, 384, 0, ClipSource::Pattern(2)), Clip::new(384, 384, 0, ClipSource::Pattern(3))];
+        other.clips =
+            vec![Clip::new(0, 384, 0, ClipSource::Pattern(2)), Clip::new(384, 384, 0, ClipSource::Pattern(3))];
         s.session.project.get_mut().arrangements.push(other);
-        let others = |s: &State| -> Vec<ClipSource> { s.session.project.arrangements[1].clips.iter().map(|c| c.source).collect() };
+        let others = |s: &State| -> Vec<ClipSource> {
+            s.session.project.arrangements[1].clips.iter().map(|c| c.source).collect()
+        };
         s.set_pattern(2);
         run(s, Cmd::MoveUp, (0.0, 0.0));
         assert_eq!(others(s), vec![ClipSource::Pattern(1), ClipSource::Pattern(3)], "pattern 2 moved to 1");
@@ -603,7 +636,7 @@ mod tests {
         s.pat_ui.name_box = None;
         assert_eq!(listed(s), vec![1, 2, 3, 5]);
         run(s, Cmd::Rename, (0.0, 0.0));
-        key(s, &crate::keys::Key::Character("Probe".into()), false);
+        key(s, &crate::keys::Key::Character("Probe".into()), false, false, false);
         accept(s);
         assert_eq!(listed(s), vec![1, 2, 3, 4, 5]);
         assert_eq!(name_of(&s.session, 4), "Probe");
@@ -651,7 +684,10 @@ mod tests {
         assert_eq!(clip_pats(s), vec![1, 4]);
         // Move down swaps with the next number.
         run(s, Cmd::MoveDown, (0.0, 0.0));
-        assert_eq!((s.pattern(), name_of(&s.session, 3), name_of(&s.session, 2)), (3, "Kick #3".into(), "Kick #2".into()));
+        assert_eq!(
+            (s.pattern(), name_of(&s.session, 3), name_of(&s.session, 2)),
+            (3, "Kick #3".into(), "Kick #2".into())
+        );
         // Deleting a pattern removes its clips.
         s.set_pattern(1);
         delete_current(s);
@@ -673,7 +709,7 @@ mod tests {
         assert!(s.pat_ui.confirm && !s.pat_ui.remember);
         hit(s, Hit::ConfirmRemember);
         assert!(s.pat_ui.remember);
-        key(s, &Key::Named(NamedKey::Escape), false);
+        key(s, &Key::Named(NamedKey::Escape), false, false, false);
         assert_eq!((listed(s), on(&DELETE_PATTERN), s.pat_ui.confirm), (vec![1, 2, 3, 5], true, false), "Cancel");
         run(s, Cmd::Delete, (0.0, 0.0));
         assert!(s.pat_ui.confirm && !s.pat_ui.remember, "Remember my choice is off again");
@@ -698,7 +734,7 @@ mod tests {
         assert_eq!(s.session.project.patterns.len(), 4);
         // The footer "+" = find first empty, which lists the pattern once it is named.
         run(s, Cmd::FindFirst, (0.0, 0.0));
-        key(s, &crate::keys::Key::Character("Bass".into()), false);
+        key(s, &crate::keys::Key::Character("Bass".into()), false, false, false);
         accept(s);
         assert_eq!(crate::views::playlist::pick_items(s).len(), before.len() + 1);
     }
@@ -710,8 +746,8 @@ mod tests {
         s.set_pattern(1);
         let k0 = s.session.project.pattern(1).unwrap().notes[0].key;
         run(s, Cmd::Transpose, (0.0, 0.0));
-        key(s, &crate::keys::Key::Character("-".into()), false);
-        key(s, &crate::keys::Key::Character("3".into()), false);
+        key(s, &crate::keys::Key::Character("-".into()), false, false, false);
+        key(s, &crate::keys::Key::Character("3".into()), false, false, false);
         accept(s);
         assert_eq!(s.session.project.pattern(1).unwrap().notes[0].key, k0 - 3);
         run(s, Cmd::Rename, (0.0, 0.0));

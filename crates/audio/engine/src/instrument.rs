@@ -237,7 +237,13 @@ pub struct ChannelVoicing {
 impl Default for ChannelVoicing {
     /// A new channel's: its records, the filter open.
     fn default() -> Self {
-        ChannelVoicing { records: dsp::articulator::Record::new_channel_records(), cutoff: 256, resonance: 0, filter_type: 0, ppq: 96 }
+        ChannelVoicing {
+            records: dsp::articulator::Record::new_channel_records(),
+            cutoff: 256,
+            resonance: 0,
+            filter_type: 0,
+            ppq: 96,
+        }
     }
 }
 
@@ -272,7 +278,13 @@ impl ChannelVoicing {
                 release_tension: e.release_tension,
             }
         });
-        ChannelVoicing { records, cutoff: ch.sound.cutoff, resonance: ch.sound.resonance, filter_type: ch.sound.filter_type, ppq }
+        ChannelVoicing {
+            records,
+            cutoff: ch.sound.cutoff,
+            resonance: ch.sound.resonance,
+            filter_type: ch.sound.filter_type,
+            ppq,
+        }
     }
 }
 
@@ -295,7 +307,13 @@ pub struct NoteLevels {
 impl NoteLevels {
     /// The levels of a note's pan, mod X and mod Y bytes.
     pub fn of_bytes(pan: u8, mod_x: u8, mod_y: u8) -> NoteLevels {
-        NoteLevels { pan: (f32::from(pan) - 64.0) / 64.0, mod_x: (f32::from(mod_x) - 128.0) / 128.0, mod_y: (f32::from(mod_y) - 128.0) / 128.0, channel: 0, reverse: false }
+        NoteLevels {
+            pan: (f32::from(pan) - 64.0) / 64.0,
+            mod_x: (f32::from(mod_x) - 128.0) / 128.0,
+            mod_y: (f32::from(mod_y) - 128.0) / 128.0,
+            channel: 0,
+            reverse: false,
+        }
     }
 }
 

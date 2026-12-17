@@ -28,10 +28,7 @@ pub struct PresentationController {
 
 impl PresentationController {
     pub fn new() -> Self {
-        Self {
-            kind: BackendKind::Softbuffer,
-            monitor: None,
-        }
+        Self { kind: BackendKind::Softbuffer, monitor: None }
     }
 
     pub fn backend_kind(&self) -> BackendKind {
@@ -106,11 +103,14 @@ impl PresentationController {
                 let merged = tracker.merge(rects.iter().map(|r| canvas.device_rect(*r)));
                 for &px in merged {
                     canvas.copy_region_to_xrgb_at(&mut buf, stride, px, off);
-                    let inside_moved = resources.moved_areas.iter().any(|a| {
-                        a.0 <= px.0 && a.1 <= px.1 && px.0 + px.2 <= a.0 + a.2 && px.1 + px.3 <= a.1 + a.3
-                    });
+                    let inside_moved = resources
+                        .moved_areas
+                        .iter()
+                        .any(|a| a.0 <= px.0 && a.1 <= px.1 && px.0 + px.2 <= a.0 + a.2 && px.1 + px.3 <= a.1 + a.3);
                     if !inside_moved {
-                        if let (Some(width), Some(height)) = (NonZeroU32::new(px.2 as u32), NonZeroU32::new(px.3 as u32)) {
+                        if let (Some(width), Some(height)) =
+                            (NonZeroU32::new(px.2 as u32), NonZeroU32::new(px.3 as u32))
+                        {
                             resources.present_rects.push(softbuffer::Rect {
                                 x: (px.0 + off.0) as u32,
                                 y: (px.1 + off.1) as u32,

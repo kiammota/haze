@@ -146,7 +146,9 @@ pub fn record(s: &mut crate::session::Session, stop: u32) -> usize {
         .live
         .iter()
         .filter(|(_, l)| !l.armed)
-        .map(|(&t, l)| (t, cut_at(s, l, stop).into_iter().filter(|c| c.position >= z && c.length > 0).collect::<Vec<_>>()))
+        .map(|(&t, l)| {
+            (t, cut_at(s, l, stop).into_iter().filter(|c| c.position >= z && c.length > 0).collect::<Vec<_>>())
+        })
         .filter(|(_, v)| !v.is_empty())
         .collect();
     if takes.is_empty() {

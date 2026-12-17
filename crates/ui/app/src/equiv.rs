@@ -131,7 +131,9 @@ fn project_hash(p: &model::Project) -> u64 {
     out.push_str(&text[from..]);
     // The fields step 5 added for what `.lemon` keeps, as `project_part` leaves them: out of the text, as before them.
     let ten = ["None"; 10].join(", ");
-    let out = out.replace(&format!(", slot_names: [{ten}], slot_colors: [{ten}], slot_icons: [{ten}], lemon_icon: None"), "").replace(", lemon_icon: None", "");
+    let out = out
+        .replace(&format!(", slot_names: [{ten}], slot_colors: [{ten}], slot_icons: [{ten}], lemon_icon: None"), "")
+        .replace(", lemon_icon: None", "");
     // Step 5 renamed a pattern's `loop_off` (cleared above) to `loop_mode`: the text keeps the name it was recorded with.
     let out = out.replace(", loop_mode: None, ", ", loop_off: None, ");
     let mut h = Fnv::new();
@@ -184,11 +186,14 @@ impl Fp {
             ("history", history),
             // Whether the engine holds the project as it is: 0 nothing sent yet, 1 in step, 2 behind. Not the copy
             // itself: what it was last handed while playing starts or pauses follows the audio thread's timing.
-            ("engine", match app.state.session.transport.sent_for_tests() {
-                None => 0,
-                Some(p) if p == crate::rack::play_project(s) => 1,
-                Some(_) => 2,
-            }),
+            (
+                "engine",
+                match app.state.session.transport.sent_for_tests() {
+                    None => 0,
+                    Some(p) if p == crate::rack::play_project(s) => 1,
+                    Some(_) => 2,
+                },
+            ),
             ("unsaved", u64::from(app.unsaved())),
         ])
     }
@@ -268,7 +273,12 @@ impl Input {
                 app.mouse_move(*x, *y);
                 // `OS_EQUIV_SHOW=1`: what each move lands on, to read a shrunk trace.
                 if std::env::var("OS_EQUIV_SHOW").is_ok() {
-                    let on = app.hits.iter().rev().find(|h| h.rect.contains(*x, *y)).map(|h| format!("{:?} ({})", h.action, h.hint));
+                    let on = app
+                        .hits
+                        .iter()
+                        .rev()
+                        .find(|h| h.rect.contains(*x, *y))
+                        .map(|h| format!("{:?} ({})", h.action, h.hint));
                     eprintln!("  at {x} {y}: {}", on.unwrap_or_else(|| "nothing".into()));
                 }
             }
@@ -389,7 +399,10 @@ impl Rig {
     fn open(project: &Path, work: &Path) -> Rig {
         // The app writes settings, backups and recent files under the home folder: never the user's own.
         let home = std::env::var("HOME").unwrap_or_default();
-        assert!(Path::new(&home).starts_with(traces_dir()) || std::env::var("OS_EQUIV_HOME_OK").is_ok(), "HOME must be a folder under OS_EQUIV_DIR, not {home}");
+        assert!(
+            Path::new(&home).starts_with(traces_dir()) || std::env::var("OS_EQUIV_HOME_OK").is_ok(),
+            "HOME must be a folder under OS_EQUIV_DIR, not {home}"
+        );
         crate::transport::headless();
         crate::anim::set_clock_at(epoch());
         let _ = std::fs::create_dir_all(work);
@@ -400,7 +413,16 @@ impl Rig {
         app.state.session.plugins.available = crate::plugins::builtin();
         app.state.session.plugins.effects = crate::plugins::builtin_effects();
         app.open(copy);
-        let mut rig = Rig { app, canvas: ui::Canvas::new(FRAME.0, FRAME.1, 1.0).expect("a canvas"), step: 0, used: Default::default(), edits: Default::default(), aimed: None, seen: Default::default(), id_fault: None };
+        let mut rig = Rig {
+            app,
+            canvas: ui::Canvas::new(FRAME.0, FRAME.1, 1.0).expect("a canvas"),
+            step: 0,
+            used: Default::default(),
+            edits: Default::default(),
+            aimed: None,
+            seen: Default::default(),
+            id_fault: None,
+        };
         rig.settle();
         // Mixer effects are hosted a few ticks after loading.
         for _ in 0..20 {
@@ -472,7 +494,8 @@ impl Rig {
             let s = &self.app.state.session;
             let steps: Vec<&str> = s.history.entries(&crate::settings_file::store()).into_iter().map(|e| e.1).collect();
             let ids = format!("next id {}\nundo steps {steps:?}", s.control.ids.next());
-            let _ = std::fs::write(dir.join(format!("{n}.txt")), format!("{:#?}\n{}\n{ids}", s.project, side(&self.app)));
+            let _ =
+                std::fs::write(dir.join(format!("{n}.txt")), format!("{:#?}\n{}\n{ids}", s.project, side(&self.app)));
         }
         if self.id_fault.is_none() {
             self.id_fault = ids_fault(&self.app.state.session.project).map(|f| format!("step {}: {f}", self.step));
@@ -494,9 +517,14 @@ impl Rig {
             .filter(|h| h.rect.w >= 1.0 && h.rect.h >= 1.0)
             // Only what a click there reaches: a control under a dialog, a menu or another window is covered (a
             // click lands on what covers it), and aiming at it would leave the dialog's own buttons rarely tried.
-            .filter(|h| self.app.top_hit(h.rect.x + h.rect.w / 2.0, h.rect.y + h.rect.h / 2.0).is_some_and(|t| t.action == h.action))
+            .filter(|h| {
+                self.app
+                    .top_hit(h.rect.x + h.rect.w / 2.0, h.rect.y + h.rect.h / 2.0)
+                    .is_some_and(|t| t.action == h.action)
+            })
             .map(|h| {
-                let valued = crate::knobs::Control::of(&h.action).is_some() || self.app.automation_target(&h.action).is_some();
+                let valued =
+                    crate::knobs::Control::of(&h.action).is_some() || self.app.automation_target(&h.action).is_some();
                 (h.rect.x + h.rect.w / 2.0, h.rect.y + h.rect.h / 2.0, kind(&h.action), valued)
             })
             .filter(|&(x, y, ..)| (0.0..w).contains(&x) && (0.0..h).contains(&y))
@@ -528,14 +556,18 @@ impl Rig {
             return vec![Input::Key("Escape".into(), false, false)];
         }
         let mut at = rng.next() % total;
-        let Some((x, y, k, valued)) = targets.iter().find(|t| {
-            let w = weight(&t.2, t.3);
-            if at < w {
-                return true;
-            }
-            at -= w;
-            false
-        }).cloned() else {
+        let Some((x, y, k, valued)) = targets
+            .iter()
+            .find(|t| {
+                let w = weight(&t.2, t.3);
+                if at < w {
+                    return true;
+                }
+                at -= w;
+                false
+            })
+            .cloned()
+        else {
             self.aimed = None;
             return vec![Input::Key("Escape".into(), false, false)];
         };
@@ -561,7 +593,10 @@ impl Rig {
                 v.extend([Input::Up, none]);
                 v
             }
-            73..85 => vec![Input::Move(x, y), Input::Wheel(if rng.chance(50) { 1.0 } else { -1.0 }, rng.chance(20), rng.chance(30))],
+            73..85 => vec![
+                Input::Move(x, y),
+                Input::Wheel(if rng.chance(50) { 1.0 } else { -1.0 }, rng.chance(20), rng.chance(30)),
+            ],
             _ => {
                 let k = if rng.chance(40) {
                     NAMED[rng.below(NAMED.len())].0.to_string()
@@ -625,7 +660,11 @@ impl Rig {
         }
         self.after_step(self.app.state.session.transport.generation_for_tests());
         // The project's part only: what `side` holds is compared there (the end only: what undo leaves, as FL does).
-        if let Some(d) = difference(&canonical(&project_part(opened)), &canonical(&project_part(&self.app.state.session.project)), false) {
+        if let Some(d) = difference(
+            &canonical(&project_part(opened)),
+            &canonical(&project_part(&self.app.state.session.project)),
+            false,
+        ) {
             bad.push(format!("undo-to-start({undone}:{d})"));
         }
         // Redo as many steps as were done at the end: steps the trace itself undid stay undone.
@@ -636,13 +675,21 @@ impl Rig {
             self.tick();
         }
         self.after_step(self.app.state.session.transport.generation_for_tests());
-        if let Some(d) = difference(&canonical(&project_part(&last)), &canonical(&project_part(&self.app.state.session.project)), false) {
+        if let Some(d) = difference(
+            &canonical(&project_part(&last)),
+            &canonical(&project_part(&self.app.state.session.project)),
+            false,
+        ) {
             bad.push(format!("redo-to-end({d})"));
         }
         let now_side = side(&self.app);
         if now_side != last_side {
             let (a, b) = (leaves(&last_side), leaves(&now_side));
-            let d = a.iter().zip(&b).find(|(x, y)| x != y).map_or("length".into(), |(x, y)| format!("{}:{}->{}", x.0, short(&x.1), short(&y.1)));
+            let d = a
+                .iter()
+                .zip(&b)
+                .find(|(x, y)| x != y)
+                .map_or("length".into(), |(x, y)| format!("{}:{}->{}", x.0, short(&x.1), short(&y.1)));
             bad.push(format!("redo-to-end(side:{d})"));
         }
         // A saved copy opens as the same project, and the interface's part of it (tempo, current pattern, rack state)
@@ -662,14 +709,23 @@ impl Rig {
                 let (a, b) = (side(&self.app), side(&again));
                 if a != b {
                     let (a, b) = (leaves(&a), leaves(&b));
-                    let d = a.iter().zip(&b).find(|(x, y)| x != y).map_or("length".into(), |(x, y)| format!("{}:{}->{}", x.0, short(&x.1), short(&y.1)));
+                    let d = a
+                        .iter()
+                        .zip(&b)
+                        .find(|(x, y)| x != y)
+                        .map_or("length".into(), |(x, y)| format!("{}:{}->{}", x.0, short(&x.1), short(&y.1)));
                     bad.push(format!("roundtrip(side:{d})"));
                 }
                 // Saving what was opened again writes the same project: nothing drifts from save to save.
                 let second = work.join("roundtrip2.flp");
                 match again.save_copy_with(second.clone(), &mut |_| {}) {
                     Some(Ok(())) => {
-                        let model = |p: &Path| std::fs::read(p).ok().and_then(|b| flp::FlpFile::parse(&b).ok()).and_then(|f| flp::project::load(&f).ok());
+                        let model = |p: &Path| {
+                            std::fs::read(p)
+                                .ok()
+                                .and_then(|b| flp::FlpFile::parse(&b).ok())
+                                .and_then(|f| flp::project::load(&f).ok())
+                        };
                         match (model(&copy), model(&second)) {
                             (Some(x), Some(y)) => {
                                 if let Some(d) = difference(&x, &y, false) {
@@ -794,7 +850,9 @@ fn leaves(text: &str) -> Vec<(String, String)> {
         let (key, rest) = match index {
             Some(i) => (format!("{parent}[{i}]"), l),
             None => match l.split_once(": ") {
-                Some((k, r)) if !k.contains(' ') || k.starts_with('"') => (if parent.is_empty() { k.to_string() } else { format!("{parent}.{k}") }, r),
+                Some((k, r)) if !k.contains(' ') || k.starts_with('"') => {
+                    (if parent.is_empty() { k.to_string() } else { format!("{parent}.{k}") }, r)
+                }
                 _ => (parent.clone(), l),
             },
         };
@@ -840,7 +898,9 @@ fn engine_findings(diff: &[String]) -> Vec<String> {
 }
 
 fn differences(a: &impl fmt::Debug, b: &impl fmt::Debug, rounding: bool) -> Vec<String> {
-    let kept = |l: Vec<(String, String)>| -> Vec<(String, String)> { l.into_iter().filter(|(k, _)| !(k.ends_with(".id") || k.contains(".id["))).collect() };
+    let kept = |l: Vec<(String, String)>| -> Vec<(String, String)> {
+        l.into_iter().filter(|(k, _)| !(k.ends_with(".id") || k.contains(".id["))).collect()
+    };
     let (a, b) = (kept(leaves(&format!("{a:#?}"))), kept(leaves(&format!("{b:#?}"))));
     let same = |x: &str, y: &str| {
         x == y || (rounding && matches!((x.parse::<f64>(), y.parse::<f64>()), (Ok(p), Ok(q)) if (p - q).abs() <= 1e-4))
@@ -852,7 +912,9 @@ fn differences(a: &impl fmt::Debug, b: &impl fmt::Debug, rounding: bool) -> Vec<
         .filter(|(k, v)| !bm.get(k.as_str()).is_some_and(|w| same(v, w)))
         .map(|(k, v)| format!("{k}:{}->{}", short(v), bm.get(k.as_str()).map_or("absent".into(), |w| short(w))))
         .collect();
-    diff.extend(b.iter().filter(|(k, _)| !am.contains_key(k.as_str())).map(|(k, v)| format!("{k}:absent->{}", short(v))));
+    diff.extend(
+        b.iter().filter(|(k, _)| !am.contains_key(k.as_str())).map(|(k, v)| format!("{k}:absent->{}", short(v))),
+    );
     diff
 }
 
@@ -876,7 +938,11 @@ impl Trace {
             let line: Vec<String> = inputs.iter().map(ToString::to_string).collect();
             let _ = writeln!(t, "{}\t{fp}", line.join("; "));
         }
-        let _ = writeln!(t, "invariants {}", if self.invariants.is_empty() { "ok".into() } else { self.invariants.join(" ") });
+        let _ = writeln!(
+            t,
+            "invariants {}",
+            if self.invariants.is_empty() { "ok".into() } else { self.invariants.join(" ") }
+        );
         t
     }
 
@@ -960,7 +1026,13 @@ fn record(root: &Path, project: &str, seed: u64, steps: usize) -> Trace {
         out.push((inputs, fp));
     }
     let invariants = rig.invariants(&opened_project, &work);
-    let kinds: String = rig.seen.iter().map(|(k, n)| format!("{k}\t{n}\t{}\t{}\n", rig.used.get(k).copied().unwrap_or(0), u8::from(rig.edits.contains(k)))).collect();
+    let kinds: String = rig
+        .seen
+        .iter()
+        .map(|(k, n)| {
+            format!("{k}\t{n}\t{}\t{}\n", rig.used.get(k).copied().unwrap_or(0), u8::from(rig.edits.contains(k)))
+        })
+        .collect();
     let _ = std::fs::write(traces_dir().join(format!("{}.kinds", trace_name(project, seed))), kinds);
     Trace { project: project.into(), seed, opened, steps: out, invariants }
 }
@@ -989,7 +1061,11 @@ fn replay(root: &Path, t: &Trace) -> Option<String> {
 
 /// What the invariants report on purpose (`equiv_accepted.txt`): (normalized prefix, why).
 fn accepted() -> Vec<(&'static str, &'static str)> {
-    include_str!("equiv_accepted.txt").lines().filter(|l| !l.starts_with('#') && !l.is_empty()).filter_map(|l| l.split_once('\t')).collect()
+    include_str!("equiv_accepted.txt")
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+        .filter_map(|l| l.split_once('\t'))
+        .collect()
 }
 
 /// A finding as the accepted list names it: list indices as `[]`, the undo count after the kind left out.
@@ -1024,9 +1100,18 @@ fn unaccepted(inv: &[String]) -> Vec<&String> {
 #[test]
 fn engine_findings_are_one_per_field_and_matched_one_by_one() {
     let diff: Vec<String> =
-        ["work_time[0].spent:0.5->0.0", "info.url:None->absent", "info.genre:x->y", "tempo:120->121"].map(String::from).into();
+        ["work_time[0].spent:0.5->0.0", "info.url:None->absent", "info.genre:x->y", "tempo:120->121"]
+            .map(String::from)
+            .into();
     let found = engine_findings(&diff);
-    assert_eq!(found, ["engine-behind(work_time[0].spent:0.5->0.0(+0))", "engine-behind(info.url:None->absent(+1))", "engine-behind(tempo:120->121(+0))"]);
+    assert_eq!(
+        found,
+        [
+            "engine-behind(work_time[0].spent:0.5->0.0(+0))",
+            "engine-behind(info.url:None->absent(+1))",
+            "engine-behind(tempo:120->121(+0))"
+        ]
+    );
     let list = ["engine-behind(info.", "engine-behind(work_time"];
     let open: Vec<&String> = found.iter().filter(|f| !list.iter().any(|a| normalized(f).starts_with(a))).collect();
     assert_eq!(open, [&found[2]], "with the info and the work time accepted, the tempo is still found");
@@ -1034,9 +1119,15 @@ fn engine_findings_are_one_per_field_and_matched_one_by_one() {
 
 #[test]
 fn findings_are_matched_against_the_accepted_list() {
-    assert_eq!(normalized("undo-to-start(25:mixer[6].enabled:true->false(+1))"), "undo-to-start(mixer[].enabled:true->false(+1))");
+    assert_eq!(
+        normalized("undo-to-start(25:mixer[6].enabled:true->false(+1))"),
+        "undo-to-start(mixer[].enabled:true->false(+1))"
+    );
     assert_eq!(normalized("roundtrip(mixer[0].slots[4][0].name:x)"), "roundtrip(mixer[].slots[][].name:x)");
-    let inv = ["undo-to-start(3:mixer[2].enabled:true->false(+0))".to_string(), "roundtrip(mixer[1].eq[0][1]:1->2(+0))".to_string()];
+    let inv = [
+        "undo-to-start(3:mixer[2].enabled:true->false(+0))".to_string(),
+        "roundtrip(mixer[1].eq[0][1]:1->2(+0))".to_string(),
+    ];
     assert_eq!(unaccepted(&inv), [&inv[1]]);
 }
 
@@ -1061,7 +1152,12 @@ fn equiv_record() {
 #[ignore = "the equivalence harness: replays recorded traces (see the module's doc)"]
 fn equiv_replay() {
     let (root, _) = corpus();
-    let mut names: Vec<PathBuf> = std::fs::read_dir(traces_dir()).expect("traces").flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "trace")).collect();
+    let mut names: Vec<PathBuf> = std::fs::read_dir(traces_dir())
+        .expect("traces")
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "trace"))
+        .collect();
     names.sort();
     let mut failed = 0;
     let _ = root;
@@ -1139,7 +1235,16 @@ fn isolated(name: &str, job: &str) -> String {
     let Ok(out) = out else { return "did not start".into() };
     let err = String::from_utf8_lossy(&out.stderr);
     err.lines().find_map(|l| l.strip_prefix("EQUIV-RESULT ")).map_or_else(
-        || format!("no result ({})", err.lines().filter(|l| l.contains("panicked") || l.contains("error")).take(2).collect::<Vec<_>>().join(" / ")),
+        || {
+            format!(
+                "no result ({})",
+                err.lines()
+                    .filter(|l| l.contains("panicked") || l.contains("error"))
+                    .take(2)
+                    .collect::<Vec<_>>()
+                    .join(" / ")
+            )
+        },
         String::from,
     )
 }
@@ -1174,14 +1279,19 @@ fn equiv_one() {
         ["record", project, seed, steps] => {
             let (seed, steps) = (seed.parse().expect("seed"), steps.parse().expect("steps"));
             let t = record(&root, project, seed, steps);
-            std::fs::write(traces_dir().join(format!("{}.trace", trace_name(project, seed))), t.write()).expect("write trace");
+            std::fs::write(traces_dir().join(format!("{}.trace", trace_name(project, seed))), t.write())
+                .expect("write trace");
             let new = unaccepted(&t.invariants);
             format!("{} steps, findings {new:?} ({} accepted)", t.steps.len(), t.invariants.len() - new.len())
         }
         ["check", project, seed, kind, path] => {
-            let steps: Option<Vec<Vec<Input>>> =
-                std::fs::read_to_string(path).expect("read").lines().map(|l| l.split("; ").map(Input::parse).collect()).collect();
-            fails_here(&root, project, seed.parse().expect("a seed"), &steps.expect("a candidate"), kind).map_or_else(|| "holds".into(), |f| format!("fails: {f}"))
+            let steps: Option<Vec<Vec<Input>>> = std::fs::read_to_string(path)
+                .expect("read")
+                .lines()
+                .map(|l| l.split("; ").map(Input::parse).collect())
+                .collect();
+            fails_here(&root, project, seed.parse().expect("a seed"), &steps.expect("a candidate"), kind)
+                .map_or_else(|| "holds".into(), |f| format!("fails: {f}"))
         }
         ["replay", path] => {
             let t = Trace::read(&std::fs::read_to_string(path).expect("read")).expect("a trace");
@@ -1197,7 +1307,8 @@ fn equiv_one() {
 /// a recording runs (settings and process-wide switches one candidate changes must not reach the next).
 fn fails(_root: &Path, project: &str, seed: u64, steps: &[Vec<Input>], kind: &str) -> Option<String> {
     let file = traces_dir().join("shrink-candidate.txt");
-    let text: String = steps.iter().map(|s| s.iter().map(ToString::to_string).collect::<Vec<_>>().join("; ") + "\n").collect();
+    let text: String =
+        steps.iter().map(|s| s.iter().map(ToString::to_string).collect::<Vec<_>>().join("; ") + "\n").collect();
     std::fs::write(&file, text).expect("write the candidate");
     let r = isolated("shrink", &format!("check\t{project}\t{seed}\t{kind}\t{}", file.display()));
     r.strip_prefix("fails: ").map(String::from)
@@ -1234,7 +1345,9 @@ fn equiv_shrink() {
     let mut steps: Vec<Vec<Input>> = t.steps.into_iter().map(|(i, _)| i).collect();
     // The shortest failing prefix first: the steps after it play no part.
     let (mut lo, mut hi) = (0, steps.len());
-    let Some(mut why) = fails(&root, &t.project, t.seed, &steps, &kind) else { panic!("the whole trace does not break {kind}") };
+    let Some(mut why) = fails(&root, &t.project, t.seed, &steps, &kind) else {
+        panic!("the whole trace does not break {kind}")
+    };
     while lo + 1 < hi {
         let mid = (lo + hi) / 2;
         match fails(&root, &t.project, t.seed, &steps[..mid], &kind) {
@@ -1291,7 +1404,12 @@ fn equiv_show() {
         rig.run(inputs);
         rig.undo_start(&mut start);
         let s = &rig.app.state;
-        eprintln!("  undo: {:?} ({} steps), message: {:?}", s.session.history.newest_done(), s.session.history.done(), s.message);
+        eprintln!(
+            "  undo: {:?} ({} steps), message: {:?}",
+            s.session.history.newest_done(),
+            s.session.history.done(),
+            s.message
+        );
         for d in differences(&before, &s.session.project, false).iter().take(8) {
             eprintln!("  changed: {d}");
         }
@@ -1299,8 +1417,14 @@ fn equiv_show() {
         let now = rig.app.state.session.transport.sent_for_tests();
         if now != sent {
             match (&sent, &now) {
-                (Some(a), Some(b)) => eprintln!("  playback: {}", difference(a, b, false).unwrap_or_else(|| "the same project again".into())),
-                _ => eprintln!("  playback: {}", if now.is_some() { "handed the project" } else { "plays a project of its own" }),
+                (Some(a), Some(b)) => eprintln!(
+                    "  playback: {}",
+                    difference(a, b, false).unwrap_or_else(|| "the same project again".into())
+                ),
+                _ => eprintln!(
+                    "  playback: {}",
+                    if now.is_some() { "handed the project" } else { "plays a project of its own" }
+                ),
             }
         }
     }
@@ -1318,7 +1442,9 @@ fn equiv_show() {
         match rig.app.save_copy_with(copy.clone(), &mut |p| written = p.clone()) {
             Some(Ok(())) => {
                 let again = open_app(&copy);
-                for d in differences(&canonical(&written), &canonical(&again.state.session.project), true).iter().take(60) {
+                for d in
+                    differences(&canonical(&written), &canonical(&again.state.session.project), true).iter().take(60)
+                {
                     eprintln!("saved and opened: {d}");
                 }
                 let (a, b) = (leaves(&side(&rig.app)), leaves(&side(&again)));
@@ -1362,7 +1488,9 @@ fn equiv_coverage() {
         let rows: Vec<_> = all.iter().filter(|(_, a)| pick(a)).collect();
         eprintln!("\n{title}: {}", rows.len());
         for (k, (seen, used, edited, traces)) in rows {
-            eprintln!("  {k}: shown in {seen} frames of {traces} recordings, aimed at {used} times, changed in {edited}");
+            eprintln!(
+                "  {k}: shown in {seen} frames of {traces} recordings, aimed at {used} times, changed in {edited}"
+            );
         }
     }
 }

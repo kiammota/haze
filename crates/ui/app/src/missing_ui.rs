@@ -18,7 +18,8 @@ use crate::missing::*;
 /// its data folder and that folder's Samples folder, then the folders picked in the missing files box (`picked`).
 pub fn search_folders(s: &State, picked: &[PathBuf]) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
-    let project = s.session.path.as_deref().and_then(|p| p.parent()).filter(|d| !d.as_os_str().is_empty()).map(PathBuf::from);
+    let project =
+        s.session.path.as_deref().and_then(|p| p.parent()).filter(|d| !d.as_os_str().is_empty()).map(PathBuf::from);
     let data = crate::data_folder_ui::folder(s);
     let samples = data.as_ref().map(|d| d.join(crate::data_folder::SAMPLES_DIR));
     for d in project.into_iter().chain(data).chain(samples).chain(picked.iter().cloned()) {
@@ -47,7 +48,8 @@ pub fn apply(app: &App) {
 /// The channels whose sample is not found (sampler and audio clip channels, and a 3x Osc's custom shape): row and the
 /// path the project stores.
 pub fn missing_samples(s: &State) -> Vec<(usize, String)> {
-    s.session.project
+    s.session
+        .project
         .channels
         .iter()
         .enumerate()
@@ -73,14 +75,16 @@ pub fn loaded(app: &mut App) {
 pub fn pick_folder(app: &mut App) {
     use crate::filedlg::{FileDlg, Mode};
     let start = app.state.session.path.as_deref().and_then(Path::parent).filter(|d| d.is_dir()).map(PathBuf::from);
-    let dlg = FileDlg::new(Mode::Folder, "Find missing samples", "missing samples", Then::SampleFolder).start(start.as_deref());
+    let dlg = FileDlg::new(Mode::Folder, "Find missing samples", "missing samples", Then::SampleFolder)
+        .start(start.as_deref());
     app.file_dialog(dlg);
 }
 
 /// Looks for the missing samples by name in `folder` and its subfolders, on a thread of its own (`tick` takes the
 /// result).
 pub fn search(app: &mut App, folder: PathBuf) {
-    let wanted: HashSet<String> = missing_samples(&app.state).iter().map(|(_, p)| file_name(p).to_lowercase()).collect();
+    let wanted: HashSet<String> =
+        missing_samples(&app.state).iter().map(|(_, p)| file_name(p).to_lowercase()).collect();
     if wanted.is_empty() {
         return;
     }
@@ -145,7 +149,13 @@ fn relink(app: &mut App, before: &[(usize, String)]) -> usize {
 /// The search's progress panel: the folder searched and the time so far.
 pub fn paint(c: &mut ui::Canvas, t: &theme::Palette, s: &Search) {
     let secs = s.started.elapsed().as_secs();
-    crate::loading_ui::panel(c, t, "Looking for missing samples", &format!("{}   {secs} s", s.folder.display()), (secs as f32 / SEARCH_TIME.as_secs_f32()).min(1.0));
+    crate::loading_ui::panel(
+        c,
+        t,
+        "Looking for missing samples",
+        &format!("{}   {secs} s", s.folder.display()),
+        (secs as f32 / SEARCH_TIME.as_secs_f32()).min(1.0),
+    );
 }
 
 #[cfg(test)]
@@ -215,11 +225,14 @@ pub mod tests {
         let wav = wav(4410);
         std::fs::write(dir.join("Here.wav"), &wav).unwrap();
         let mut app = App::new(None);
-        app.state.session.project = crate::locked::Locked::new(crate::projects::default_project(&crate::settings_file::store()));
+        app.state.session.project =
+            crate::locked::Locked::new(crate::projects::default_project(&crate::settings_file::store()));
         let a = crate::projects::add_channel(app.state.session.project.get_mut());
         let b = crate::projects::add_channel(app.state.session.project.get_mut());
-        app.state.session.project.get_mut().channels[a].sample_path = Some(r"C:\Users\someone\AppData\Local\Temp\Image-Line\x\Here.wav".into());
-        app.state.session.project.get_mut().channels[b].sample_path = Some(r"C:\Users\someone\Downloads\Gone.wav".into());
+        app.state.session.project.get_mut().channels[a].sample_path =
+            Some(r"C:\Users\someone\AppData\Local\Temp\Image-Line\x\Here.wav".into());
+        app.state.session.project.get_mut().channels[b].sample_path =
+            Some(r"C:\Users\someone\Downloads\Gone.wav".into());
         app.state.session.file = None;
         app.save_to(dir.join("Song.flp"));
         app.state.session.plugins = crate::plugins::Plugins::default();
@@ -227,7 +240,13 @@ pub mod tests {
         app.open(dir.join("Song.flp"));
         let missing = missing_samples(&app.state);
         assert_eq!(missing.iter().map(|(r, _)| *r).collect::<Vec<_>>(), vec![b], "only the sample that is nowhere");
-        assert_eq!(crate::plugins::resolve_sample(&crate::settings_file::store(), app.state.session.project.channels[a].sample_path.as_deref().unwrap()), dir.join("Here.wav").to_string_lossy());
+        assert_eq!(
+            crate::plugins::resolve_sample(
+                &crate::settings_file::store(),
+                app.state.session.project.channels[a].sample_path.as_deref().unwrap()
+            ),
+            dir.join("Here.wav").to_string_lossy()
+        );
         let t0 = Instant::now();
         while app.loading() && t0.elapsed() < Duration::from_secs(20) {
             app.plugin_tick();
@@ -235,7 +254,12 @@ pub mod tests {
         }
         assert!(!app.unsaved(), "finding a sample by name changes nothing");
         // The box lists Gone.wav; Find samples... in a folder that has it relinks the channel.
-        assert!(app.state.dialogs.last().is_some_and(|d| matches!(&d.body, crate::dialog::Body::Msg(m) if m.plain().contains("Gone.wav"))));
+        assert!(
+            app.state
+                .dialogs
+                .last()
+                .is_some_and(|d| matches!(&d.body, crate::dialog::Body::Msg(m) if m.plain().contains("Gone.wav")))
+        );
         app.state.dialogs.clear();
         std::fs::create_dir_all(dir.join("elsewhere/deep")).unwrap();
         std::fs::write(dir.join("elsewhere/deep/Gone.wav"), &wav).unwrap();
@@ -246,7 +270,10 @@ pub mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         assert!(missing_samples(&app.state).is_empty(), "{:?}", app.state.message);
-        assert_eq!(app.state.session.project.channels[b].sample_path.as_deref(), Some(dir.join("elsewhere").join("deep").join("Gone.wav").to_string_lossy().as_ref()));
+        assert_eq!(
+            app.state.session.project.channels[b].sample_path.as_deref(),
+            Some(dir.join("elsewhere").join("deep").join("Gone.wav").to_string_lossy().as_ref())
+        );
         assert!(app.unsaved(), "a relinked sample is a change to save");
         engine::sample::set_search_folders(Vec::new());
         let _ = std::fs::remove_dir_all(&dir);
@@ -256,7 +283,9 @@ pub mod tests {
 /// The box: what is missing, that the project keeps it, and Find samples... when samples are missing.
 pub fn missing_box(samples: &[String], plugins: &[String]) -> Msg {
     let count = |v: &[String]| v.iter().collect::<HashSet<_>>().len();
-    let mut parts: Vec<String> = vec!["Some files this project uses were not found. The project keeps them: saving it does not remove them.\n".into()];
+    let mut parts: Vec<String> = vec![
+        "Some files this project uses were not found. The project keeps them: saving it does not remove them.\n".into(),
+    ];
     if !samples.is_empty() {
         parts.push(format!("\nSamples ({}): ", count(samples)));
         parts.push(listed(samples.to_vec()));
@@ -266,12 +295,16 @@ pub fn missing_box(samples: &[String], plugins: &[String]) -> Msg {
         parts.push(listed(plugins.to_vec()));
     }
     if !samples.is_empty() {
-        parts.push("\n\nFind samples... looks for the missing samples by name in a folder you choose and its subfolders.".into());
+        parts.push(
+            "\n\nFind samples... looks for the missing samples by name in a folder you choose and its subfolders."
+                .into(),
+        );
     }
     let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
     let text = spans(&parts);
     if samples.is_empty() {
         return Msg::new(Kind::Warning, "Missing project files", text, &[Answer::Ok], Then::MissingFiles);
     }
-    Msg::new(Kind::Warning, "Missing project files", text, &[Answer::Yes, Answer::Ok], Then::MissingFiles).labelled(&["Find samples...", "OK"])
+    Msg::new(Kind::Warning, "Missing project files", text, &[Answer::Yes, Answer::Ok], Then::MissingFiles)
+        .labelled(&["Find samples...", "OK"])
 }

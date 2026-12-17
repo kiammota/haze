@@ -143,7 +143,16 @@ impl DlgKnob for Knob {
     /// Position after Reset; Center's is on the velocity lane.
     fn default_pos(self) -> f32 {
         let (f, l, c) = (flam::Settings::default(), levels::Settings::default(), claw::Settings::default());
-        Ui::pos_of(self, &f, &l, &c, &lfo::Settings::default(), &quantize::Settings::default(), &chop::Settings::default(), &randomize::Settings::default())
+        Ui::pos_of(
+            self,
+            &f,
+            &l,
+            &c,
+            &lfo::Settings::default(),
+            &quantize::Settings::default(),
+            &chop::Settings::default(),
+            &randomize::Settings::default(),
+        )
     }
 }
 
@@ -186,7 +195,10 @@ pub enum Act {
     Glue,
     ResetBefore,
     Bipolar,
-    Seed { levels: bool, up: bool },
+    Seed {
+        levels: bool,
+        up: bool,
+    },
     /// A press on Limit's keys (the green key follows), its name strip (the nearer range end follows) or its scroll
     /// bar's handle.
     Keys,
@@ -271,7 +283,16 @@ fn pct(v: f32) -> i64 {
 
 impl Ui {
     #[allow(clippy::too_many_arguments)]
-    fn pos_of(k: Knob, f: &flam::Settings, l: &levels::Settings, c: &claw::Settings, o: &lfo::Settings, q: &quantize::Settings, ch: &chop::Settings, r: &randomize::Settings) -> f32 {
+    fn pos_of(
+        k: Knob,
+        f: &flam::Settings,
+        l: &levels::Settings,
+        c: &claw::Settings,
+        o: &lfo::Settings,
+        q: &quantize::Settings,
+        ch: &chop::Settings,
+        r: &randomize::Settings,
+    ) -> f32 {
         match k {
             Knob::FlamTime => f.time,
             Knob::FlamVel => f.vel,
@@ -372,7 +393,9 @@ impl Ui {
             Knob::RandLength => r.length_text(),
             Knob::RandVariation => r.variation_text(),
             Knob::RandPopulation => r.population_text(),
-            Knob::RandLevel(i) => format!("{}: {}", quantize::LEVELS[usize::from(i.min(5))].1, r.amount_text(usize::from(i))),
+            Knob::RandLevel(i) => {
+                format!("{}: {}", quantize::LEVELS[usize::from(i.min(5))].1, r.amount_text(usize::from(i)))
+            }
         }
     }
 
@@ -441,7 +464,13 @@ pub fn open(s: &mut State, tool: Tool) {
         Tool::Quantize => (d.quant, d.quant_tpl) = (d.kept_quant, d.kept_quant_tpl.clone()),
         Tool::Chop => (d.chop, d.chop_pat) = (d.kept_chop, d.kept_chop_pat.clone()),
         // The seeds go on from where they are (piano-randomize.md §2).
-        Tool::Randomize => d.rand = randomize::Settings { pattern_seed: d.rand.pattern_seed, levels_seed: d.rand.levels_seed, ..d.kept_rand },
+        Tool::Randomize => {
+            d.rand = randomize::Settings {
+                pattern_seed: d.rand.pattern_seed,
+                levels_seed: d.rand.levels_seed,
+                ..d.kept_rand
+            }
+        }
     }
     preview(s);
 }
@@ -473,7 +502,11 @@ fn events_run(s: &mut State, step: Option<&'static str>) -> bool {
         Tool::Levels => {
             let set = s.piano_dlg.levels;
             let (a, b) = sel.unwrap_or((0, u32::MAX));
-            let new = pts.iter().filter(|p| (a..b).contains(&p.0)).map(|&(t, v)| (t, value(range, levels::level(level(range, v), &set).clamp(0.0, 1.0)))).collect();
+            let new = pts
+                .iter()
+                .filter(|p| (a..b).contains(&p.0))
+                .map(|&(t, v)| (t, value(range, levels::level(level(range, v), &set).clamp(0.0, 1.0))))
+                .collect();
             ((a, b), new)
         }
         Tool::Lfo => {
@@ -694,7 +727,16 @@ pub fn preview(s: &mut State) {
             (now, now_ctl) = (piano::notes(&s.session).to_vec(), piano::controls(&s.session).to_vec());
         }
         let base_sel = s.piano.selection(s.pattern(), Some(ch));
-        let se = Session { pattern: s.pattern(), channel: ch, base: now, base_sel, base_ctl: now_ctl, last: Vec::new(), last_ctl: Vec::new(), shown: false };
+        let se = Session {
+            pattern: s.pattern(),
+            channel: ch,
+            base: now,
+            base_sel,
+            base_ctl: now_ctl,
+            last: Vec::new(),
+            last_ctl: Vec::new(),
+            shown: false,
+        };
         s.piano_dlg.session = Some(se);
     }
     restore(s);
@@ -714,7 +756,8 @@ fn restore(s: &mut State) -> bool {
     if se.shown && (p.notes != se.last || p.controls != se.last_ctl) {
         return false;
     }
-    let (base, base_ctl, sel, ch, number) = (se.base.clone(), se.base_ctl.clone(), se.base_sel.clone(), se.channel, se.pattern);
+    let (base, base_ctl, sel, ch, number) =
+        (se.base.clone(), se.base_ctl.clone(), se.base_sel.clone(), se.channel, se.pattern);
     crate::edit::notes::put_pattern(&mut s.session, number, base, base_ctl);
     if sel.is_empty() {
         s.piano.clear_selection();
@@ -780,7 +823,12 @@ pub fn act(s: &mut State, a: Act) {
         Act::Reset => match d.tool {
             Tool::Flam => d.flam = flam::Settings::default(),
             Tool::Flip => d.flip = flip::Settings::default(),
-            Tool::Levels if d.on_events => d.levels = levels::Settings { center: if model::target::bipolar(s.events.target) { 0.5 } else { 0.0 }, ..levels::Settings::reset(lane) },
+            Tool::Levels if d.on_events => {
+                d.levels = levels::Settings {
+                    center: if model::target::bipolar(s.events.target) { 0.5 } else { 0.0 },
+                    ..levels::Settings::reset(lane)
+                }
+            }
             Tool::Levels => d.levels = levels::Settings::reset(lane),
             Tool::Limit => {
                 d.limit = limit::Settings { range: span, ..limit::Settings::default() };
@@ -832,13 +880,18 @@ pub fn key_scale(d: &Ui) -> (u8, usize) {
 
 /// Limit's Key ▸ menu (piano-limit.md §1), also Randomize's (piano-randomize.md §1), `key` ticked.
 pub fn key_menu(key: u8) -> Vec<PItem> {
-    limit::KEYS.iter().enumerate().map(|(i, &n)| PItem::new(n, Cmd::Limit(LCmd::Key(i as u8))).mark(Mark::Radio(usize::from(key) == i))).collect()
+    limit::KEYS
+        .iter()
+        .enumerate()
+        .map(|(i, &n)| PItem::new(n, Cmd::Limit(LCmd::Key(i as u8))).mark(Mark::Radio(usize::from(key) == i)))
+        .collect()
 }
 
 /// Limit's scale ▸ menu, also Randomize's: "(none)", then the chords file in two columns with its headings and
 /// separators (§1), `scale` ticked.
 pub fn scale_menu(scale: usize) -> Vec<PItem> {
-    let pick = |k: usize, label: &'static str| PItem::new(label, Cmd::Limit(LCmd::Scale(k))).mark(Mark::Radio(scale == k));
+    let pick =
+        |k: usize, label: &'static str| PItem::new(label, Cmd::Limit(LCmd::Scale(k))).mark(Mark::Radio(scale == k));
     let mut items = vec![pick(0, "(none)"), PItem::head("Chords")];
     for k in 1..=chords::ENTRIES.len() {
         if chords::SEPARATED.contains(&k) {
@@ -857,7 +910,10 @@ pub fn scale_menu(scale: usize) -> Vec<PItem> {
 
 /// Limit's Snap ▸ menu.
 pub fn snap_menu(set: &limit::Settings) -> Vec<PItem> {
-    limit::Snap::ALL.iter().map(|&m| PItem::new(m.name(), Cmd::Limit(LCmd::Snap(m))).mark(Mark::Radio(set.snap == m))).collect()
+    limit::Snap::ALL
+        .iter()
+        .map(|&m| PItem::new(m.name(), Cmd::Limit(LCmd::Snap(m))).mark(Mark::Radio(set.snap == m)))
+        .collect()
 }
 
 /// A pick from Limit's menus, or Randomize's Key and scale: it previews at once.
@@ -910,7 +966,11 @@ pub fn set_end(s: &mut State, high: bool, k: i32) {
 
 /// Claw machine's Period ▸ menu (piano-claw.md §1).
 pub fn period_menu(set: &claw::Settings) -> Vec<PItem> {
-    claw::PERIODS.iter().enumerate().map(|(i, &(_, name))| PItem::new(name, Cmd::Claw(CCmd::Period(i))).mark(Mark::Radio(set.period == i))).collect()
+    claw::PERIODS
+        .iter()
+        .enumerate()
+        .map(|(i, &(_, name))| PItem::new(name, Cmd::Claw(CCmd::Period(i))).mark(Mark::Radio(set.period == i)))
+        .collect()
 }
 
 /// Claw machine's Trash every ▸ menu, its groups apart.
@@ -991,7 +1051,11 @@ mod tests {
     #[test]
     fn knob_positions_round_trip() {
         let mut d = Ui::default();
-        assert_eq!([Knob::FlamTime, Knob::FlamVel, Knob::Center, Knob::Mult, Knob::Offset, Knob::Tension, Knob::ClawTime].map(|k| d.get(k)), [1.0 / 3.0, 85.0 / 128.0, 0.0, 0.75, 0.5, 0.5, 0.5]);
+        assert_eq!(
+            [Knob::FlamTime, Knob::FlamVel, Knob::Center, Knob::Mult, Knob::Offset, Knob::Tension, Knob::ClawTime]
+                .map(|k| d.get(k)),
+            [1.0 / 3.0, 85.0 / 128.0, 0.0, 0.75, 0.5, 0.5, 0.5]
+        );
         d.set(Knob::Mult, 0.75 - 5.0 / 64.0);
         assert_eq!(d.levels.mult, 0.6875);
         assert_eq!(d.text(Knob::Mult, 96), "Multiplier: 69%");
@@ -1001,7 +1065,13 @@ mod tests {
         assert_eq!(d.levels.tension, 0.15625);
         assert_eq!(d.text(Knob::Center, 96), "Center: 0%");
         assert_eq!(Knob::Center.default_pos(), 0.0);
-        assert!(d.on(Act::Horizontal) && d.on(Act::Preserve) && !d.on(Act::Vertical) && d.on(Act::Absolute) && d.on(Act::Group));
+        assert!(
+            d.on(Act::Horizontal)
+                && d.on(Act::Preserve)
+                && !d.on(Act::Vertical)
+                && d.on(Act::Absolute)
+                && d.on(Act::Group)
+        );
         assert!(d.on(Act::Stretch) && d.on(Act::Short));
         d.set(Knob::ClawTime, 0.5 - 16.0 / 64.0);
         assert_eq!(d.text(Knob::ClawTime, 96), "Time distribution: -50%");

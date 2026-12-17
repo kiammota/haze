@@ -53,7 +53,8 @@ impl Conn {
         stream.set_write_timeout(Some(TIMEOUT))?;
         let mut c = Conn { sock: BufReader::new(stream), version: protocol::MAX_VERSION, seq: 0 };
         let cookie = pulseaudio::cookie_path_from_env().and_then(|p| std::fs::read(p).ok()).unwrap_or_default();
-        let auth = protocol::AuthParams { version: protocol::MAX_VERSION, supports_shm: false, supports_memfd: false, cookie };
+        let auth =
+            protocol::AuthParams { version: protocol::MAX_VERSION, supports_shm: false, supports_memfd: false, cookie };
         let reply: protocol::AuthReply = c.ask(Command::Auth(auth))?;
         c.version = c.version.min(reply.version);
         let mut props = protocol::Props::new();
@@ -93,7 +94,13 @@ fn try_heal() -> Result<Vec<String>, Box<dyn std::error::Error>> {
         if !lost(&profile.to_string_lossy(), has_sink, has_source) {
             continue;
         }
-        let set = |p: CString| Command::SetCardProfile(protocol::SetCardProfileParams { card_index: Some(card.index), card_name: None, profile_name: p });
+        let set = |p: CString| {
+            Command::SetCardProfile(protocol::SetCardProfileParams {
+                card_index: Some(card.index),
+                card_name: None,
+                profile_name: p,
+            })
+        };
         c.act(set(c"off".into()))?;
         c.act(set(profile))?;
         healed.push(card.name.to_string_lossy().into_owned());

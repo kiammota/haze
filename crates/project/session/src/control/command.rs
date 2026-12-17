@@ -11,21 +11,31 @@
 use model::{ChannelKind, Clip, ClipSource, Id, MixerTrack, Note, Pattern, Project, Rgb, TrackLink};
 use serde::{Deserialize, Serialize};
 
-
 /// A command (see the module). Read from JSON by its `op` (`{"op": "set_tempo", "bpm": 128}`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
     // ----- The project
     /// The song's tempo, 10..=522 BPM.
-    SetTempo { bpm: f64 },
+    SetTempo {
+        bpm: f64,
+    },
     /// Main swing, 0..=1.
-    SetSwing { swing: f64 },
+    SetSwing {
+        swing: f64,
+    },
     /// The main volume as its knob has it, 0..=1 (0.8 = unity), and the main pitch in cents (-1200..=1200).
-    SetMainVolume { volume: f64 },
-    SetMainPitch { cents: i16 },
+    SetMainVolume {
+        volume: f64,
+    },
+    SetMainPitch {
+        cents: i16,
+    },
     /// The bar as a time signature: `numerator` / `denominator` (2, 4, 8 or 16).
-    SetTimeSignature { numerator: u16, denominator: u16 },
+    SetTimeSignature {
+        numerator: u16,
+        denominator: u16,
+    },
     /// The Song info: each field given is set (empty text clears it).
     SetInfo {
         #[serde(default)]
@@ -118,11 +128,18 @@ pub enum Command {
     },
     /// Automatic crossfades on or off: on, the audio clips that overlap on a track crossfade there; off, the crossfades
     /// they made go (spec: audio/audio-clips.md "Automatic crossfades").
-    SetAutoCrossfades { on: bool },
+    SetAutoCrossfades {
+        on: bool,
+    },
     /// The channel goes, with its notes, its clips and its automation (as the rack's Delete does).
-    DeleteChannel { channel: u32 },
+    DeleteChannel {
+        channel: u32,
+    },
     /// The channel moves to rack row `row` (0 = top).
-    MoveChannel { channel: u32, row: usize },
+    MoveChannel {
+        channel: u32,
+        row: usize,
+    },
     /// The channel's instrument replaced by generator `plugin` (none: Lemon Sampler), as the rack's Replace does: the
     /// channel keeps its row, notes, mixer track, levels and Misc settings, takes the plugin's name and a new instance
     /// from its defaults, and a new id (the result names it), so an undo brings the old instrument back by the old one.
@@ -209,7 +226,10 @@ pub enum Command {
         shown: Option<u32>,
     },
     /// A sample file into a sampler channel (empty: none).
-    LoadSample { channel: u32, path: String },
+    LoadSample {
+        channel: u32,
+        path: String,
+    },
     /// Control `target`'s song start value (an automation target, as `add_channel` takes one) at `value` (0..=1, as the
     /// control's knob), or (no value) none. A control whose stored units aren't known (a plugin parameter) has none.
     SetStartValue {
@@ -218,7 +238,10 @@ pub enum Command {
         value: Option<f64>,
     },
     /// Values of the channel's Misc tab, by name (`level_pan`, `arp_dir`, `echo_feed`...), each clamped to its range.
-    SetMisc { channel: u32, values: std::collections::BTreeMap<String, f32> },
+    SetMisc {
+        channel: u32,
+        values: std::collections::BTreeMap<String, f32>,
+    },
 
     // ----- The mixer
     /// A new insert track at number `at` (later ones move right), else after the last one in use. The result names
@@ -228,12 +251,19 @@ pub enum Command {
         at: Option<u16>,
     },
     /// The track goes (as its menu's Delete does): later tracks move left, channels on it go to the master.
-    DeleteTrack { track: u32 },
+    DeleteTrack {
+        track: u32,
+    },
     /// The tracks go and the mixer gets shorter (Trim unused tracks): the others close up in order, channels and sends
     /// follow them.
-    RemoveTracks { tracks: Vec<u32> },
+    RemoveTracks {
+        tracks: Vec<u32>,
+    },
     /// The track moves to insert number `to` (1 = the first insert), the ones between moving over by one.
-    MoveTrack { track: u32, to: u16 },
+    MoveTrack {
+        track: u32,
+        to: u16,
+    },
     /// The saved mixer track state in file `path` onto the track, its old effects going; `named`: with the state's
     /// name and colour.
     LoadTrackState {
@@ -300,9 +330,13 @@ pub enum Command {
         adjust_recorded: Option<bool>,
     },
     /// The track back to a new track's settings, routed to the master; its name, colour, levels... go, its effects stay.
-    ResetTrack { track: u32 },
+    ResetTrack {
+        track: u32,
+    },
     /// Auto-bypass when silent, for every plugin: the mixer slots', the plugin channels' and the containers' members'.
-    SetAutoBypass { on: bool },
+    SetAutoBypass {
+        on: bool,
+    },
     /// Track `from` sends to `to` at `level` 0..=1 (0.8 = unity, 0 = a sidechain only); no level: the route goes.
     SetSend {
         from: u32,
@@ -331,9 +365,16 @@ pub enum Command {
         plugin: String,
     },
     /// The effect in the track's slot `slot` goes, with the name and colour given to the slot.
-    RemoveEffect { track: u32, slot: u8 },
+    RemoveEffect {
+        track: u32,
+        slot: u8,
+    },
     /// The effect in the track's slot `slot` and the one in slot `to` change places (Move up / down).
-    MoveEffect { track: u32, slot: u8, to: u8 },
+    MoveEffect {
+        track: u32,
+        slot: u8,
+        to: u8,
+    },
     /// The slot's light, mix level 0..=1, the name it shows (empty: the plugin's) and its colour (`#rrggbb`, empty:
     /// none).
     SetSlot {
@@ -378,13 +419,21 @@ pub enum Command {
     },
     /// The patterns numbered `from` and up move by `by` (1: a gap opens at `from`, as Insert one; -1: they close the
     /// gap at `from` - 1, which must hold no pattern), their clips with them.
-    ShiftPatterns { from: u16, by: i8 },
+    ShiftPatterns {
+        from: u16,
+        by: i8,
+    },
     /// Pattern number `from` takes number `to` and the one there `from` (Move up / down), with their clips: by number,
     /// as a pattern number can have clips before the project holds a pattern for it.
-    MovePattern { from: u16, to: u16 },
+    MovePattern {
+        from: u16,
+        to: u16,
+    },
     /// A copy of the pattern right after it, named "<name> #k"; later patterns move up a number. The result names
     /// the copy's id.
-    ClonePattern { pattern: u32 },
+    ClonePattern {
+        pattern: u32,
+    },
     /// Every note of the pattern moves by `semitones`; with `channels`, only those channels' notes.
     TransposePattern {
         pattern: u32,
@@ -394,15 +443,26 @@ pub enum Command {
     },
     /// The pattern keeps the first channel's notes (in rack order) and takes its name; each other channel with notes
     /// gets a pattern of its own right after it, and the original's clips get one clip per new pattern under them.
-    SplitPattern { pattern: u32 },
+    SplitPattern {
+        pattern: u32,
+    },
     /// The time signature at the pattern's start (`numerator` / `denominator`), or none (`numerator` 0); its clips
     /// that kept their natural length follow.
-    SetPatternSignature { pattern: u32, numerator: u8, denominator: u8 },
+    SetPatternSignature {
+        pattern: u32,
+        numerator: u8,
+        denominator: u8,
+    },
     /// The pattern's time markers (its time signatures over its length) become `markers`, put in position order; its
     /// clips that kept their natural length follow.
-    SetPatternMarkers { pattern: u32, markers: Vec<MarkerIn> },
+    SetPatternMarkers {
+        pattern: u32,
+        markers: Vec<MarkerIn>,
+    },
     /// The pattern goes, with its clips; later patterns move down a number.
-    DeletePattern { pattern: u32 },
+    DeletePattern {
+        pattern: u32,
+    },
     /// Each setting given is set: name, colour, length in ticks (0 = Auto).
     SetPattern {
         pattern: u32,
@@ -421,10 +481,16 @@ pub enum Command {
         notes: Vec<NoteIn>,
     },
     /// `notes` are added to the pattern.
-    AddNotes { pattern: u32, notes: Vec<NoteIn> },
+    AddNotes {
+        pattern: u32,
+        notes: Vec<NoteIn>,
+    },
     /// The pattern's control events (a channel's volume, pan and pitch over the pattern, the event editor's) become
     /// `controls`, in this order; one named by its id keeps it.
-    SetControls { pattern: u32, controls: Vec<ControlIn> },
+    SetControls {
+        pattern: u32,
+        controls: Vec<ControlIn>,
+    },
     /// The pattern's step sequencer loops (spec: ui/channel-rack.md §15): `mode` 0 off, 1 Loop step channels, 2 Loop all
     /// channels, 3 Advanced looping; each of `loops` sets a channel's loop value as the file keeps it (a length in steps,
     /// a loop point's code, Bar), `null` for none.
@@ -461,7 +527,9 @@ pub enum Command {
         channel: Option<u32>,
     },
     /// The clip goes.
-    DeleteClip { clip: u32 },
+    DeleteClip {
+        clip: u32,
+    },
     /// Each setting given is set: position, playlist track, length, muted.
     SetClip {
         clip: u32,
@@ -507,10 +575,16 @@ pub enum Command {
     },
     /// The points of the automation clip on channel `channel` (an id) become `points`, in beat order; a point named by
     /// its id keeps its values for what is not given. A clip keeps two points at least.
-    SetPoints { channel: u32, points: Vec<PointIn> },
+    SetPoints {
+        channel: u32,
+        points: Vec<PointIn>,
+    },
     /// The automation clip on channel `channel` (an id) drives `targets` (automation target ids, in order; empty: none),
     /// its Target links (spec: ui/automation-targets.md §3).
-    SetTargets { channel: u32, targets: Vec<u32> },
+    SetTargets {
+        channel: u32,
+        targets: Vec<u32>,
+    },
     /// A new arrangement after the others, a copy of arrangement `copy` when given, else empty; named `name`, else
     /// "Arrangement N" (a copy: "<name> #2"). The result names its id.
     AddArrangement {
@@ -520,17 +594,28 @@ pub enum Command {
         copy: Option<u32>,
     },
     /// The arrangement goes (a project keeps one); shown, the one before it is shown.
-    DeleteArrangement { arrangement: u32 },
+    DeleteArrangement {
+        arrangement: u32,
+    },
     /// The arrangement's name.
-    SetArrangement { arrangement: u32, name: String },
+    SetArrangement {
+        arrangement: u32,
+        name: String,
+    },
     /// The shown arrangement's clips become `clips`, in this order (the order they are drawn in): a clip named by the id
     /// of one the playlist holds keeps it, and its values for what is not given; the others are new.
-    SetClips { clips: Vec<ClipIn> },
+    SetClips {
+        clips: Vec<ClipIn>,
+    },
     /// The shown arrangement's markers become `markers` (put in position order), a marker named by its id kept as
     /// `set_clips` keeps clips.
-    SetMarkers { markers: Vec<MarkerIn> },
+    SetMarkers {
+        markers: Vec<MarkerIn>,
+    },
     /// A time marker in the playlist (spec: ui/playlist.md §7a). The result names its id.
-    AddMarker { marker: MarkerIn },
+    AddMarker {
+        marker: MarkerIn,
+    },
     /// Each setting given is set on the marker.
     SetMarker {
         marker: u32,
@@ -549,18 +634,32 @@ pub enum Command {
         denominator: Option<u8>,
     },
     /// The marker goes.
-    DeleteMarker { marker: u32 },
+    DeleteMarker {
+        marker: u32,
+    },
     /// Move content right (else left): the marker's section trades places with the next (previous) one, with the clips
     /// that start in them and the markers at their starts.
-    MoveContent { marker: u32, right: bool },
+    MoveContent {
+        marker: u32,
+        right: bool,
+    },
     /// Playlist tracks `track` and `with` (1-based) change places, with their clips.
-    SwapPlaylistTracks { track: u16, with: u16 },
+    SwapPlaylistTracks {
+        track: u16,
+        with: u16,
+    },
     /// An empty playlist track at `at` (1-based); the ones from there move down (the last track's clips stay on it).
-    InsertPlaylistTrack { at: u16 },
+    InsertPlaylistTrack {
+        at: u16,
+    },
     /// Playlist track `track` goes with its clips; the ones below move up and an empty one comes in last.
-    DeletePlaylistTrack { track: u16 },
+    DeletePlaylistTrack {
+        track: u16,
+    },
     /// Playlist track `track` back to a new track's settings (its clips stay).
-    ResetPlaylistTrack { track: u16 },
+    ResetPlaylistTrack {
+        track: u16,
+    },
 
     // ----- Controls in channel and container windows
     /// The LFO of the automation clip on `channel`, as stored: on, add (else it multiplies), amount 0..=128, speed
@@ -635,11 +734,20 @@ pub enum Command {
     },
     /// Wrap in container on the channel's instrument: it becomes the first member of a container on the channel, which
     /// takes a new id (the result names it).
-    WrapInstrument { channel: u32 },
+    WrapInstrument {
+        channel: u32,
+    },
     /// Member `member` of the container to place `to` (0 = first) of its list.
-    MoveMember { container: u32, member: u32, to: usize },
+    MoveMember {
+        container: u32,
+        member: u32,
+        to: usize,
+    },
     /// Member `member` goes from the container.
-    RemoveMember { container: u32, member: u32 },
+    RemoveMember {
+        container: u32,
+        member: u32,
+    },
     /// Plugin `plugin` (its identity, else its name; an instrument with `instrument`, in a channel's container only)
     /// at the end of the container, from its defaults: an effect wet only, an instrument at the container's instrument
     /// levels. The result names its member id.
@@ -672,7 +780,10 @@ pub enum Command {
     /// The whole state of the running instance playing channel or slot `owner`, in the plugin's own form (what it
     /// saves and loads, as a preset holds it): a sample sent to it, a state from a file. The instance takes it on the
     /// app's next tick; the undo gives it back the state it had. The project's copy follows at save.
-    SetPluginState { owner: u32, state: Vec<u8> },
+    SetPluginState {
+        owner: u32,
+        state: Vec<u8>,
+    },
 
     /// Puts back what a command took (its undo); not offered to clients.
     #[serde(skip)]
@@ -725,7 +836,11 @@ pub struct NoteIn {
 }
 
 /// The container named by `container`'s place, its members, and member `member`'s index in them.
-fn member_at(s: &crate::session::Session, container: u32, member: u32) -> Result<(u16, u8, Vec<crate::container::Member>, usize), Error> {
+fn member_at(
+    s: &crate::session::Session,
+    container: u32,
+    member: u32,
+) -> Result<(u16, u8, Vec<crate::container::Member>, usize), Error> {
     let (t, k) = crate::edit::container::id_place(s, container).ok_or_else(|| format!("no container {container}"))?;
     let list = crate::edit::container::members(s, t, k).ok_or_else(|| format!("no container {container}"))?;
     let i = list.iter().position(|m| m.id == member).ok_or_else(|| format!("the container has no member {member}"))?;
@@ -958,7 +1073,14 @@ pub struct PointIn {
 impl PointIn {
     /// Point `p` with everything it has.
     pub fn of(p: &model::AutoPoint) -> PointIn {
-        PointIn { beat: p.beat, value: p.value, tension: Some(p.tension), mode: Some(p.mode.byte()), flag: Some(p.flag), id: (p.id.0 != 0).then_some(p.id.0) }
+        PointIn {
+            beat: p.beat,
+            value: p.value,
+            tension: Some(p.tension),
+            mode: Some(p.mode.byte()),
+            flag: Some(p.flag),
+            id: (p.id.0 != 0).then_some(p.id.0),
+        }
     }
 }
 
@@ -1350,7 +1472,10 @@ fn track_place_muted(p: &Project, id: u32) -> Result<usize, Error> {
 
 fn track_place(p: &Project, id: u32) -> Result<usize, Error> {
     let hidden = p.mixer.len().saturating_sub(1) as u16;
-    p.mixer.iter().position(|m| m.id.0 == id && (m.index < hidden || p.mixer.len() < 2)).ok_or_else(|| format!("no mixer track {id}"))
+    p.mixer
+        .iter()
+        .position(|m| m.id.0 == id && (m.index < hidden || p.mixer.len() < 2))
+        .ok_or_else(|| format!("no mixer track {id}"))
 }
 
 pub fn pattern_place(p: &Project, id: u32) -> Result<usize, Error> {
@@ -1358,7 +1483,9 @@ pub fn pattern_place(p: &Project, id: u32) -> Result<usize, Error> {
 }
 
 fn clip_place(p: &Project, id: u32) -> Result<usize, Error> {
-    p.arrangement().and_then(|a| a.clips.iter().position(|c| c.id.0 == id)).ok_or_else(|| format!("no clip {id} in the playlist"))
+    p.arrangement()
+        .and_then(|a| a.clips.iter().position(|c| c.id.0 == id))
+        .ok_or_else(|| format!("no clip {id} in the playlist"))
 }
 
 /// The channel or slot plugin with id `owner`: its `Plugins::hosted` key.
@@ -1385,7 +1512,8 @@ pub fn owner_key(s: &crate::session::Session, owner: u32) -> Option<usize> {
 /// container's effect, its `member_owner` (0 while its container's slot has no id yet).
 pub fn key_owner(s: &crate::session::Session, key: usize) -> Option<u32> {
     let p = &s.project;
-    let slot_id = |t: u16, k: u8| p.mixer.iter().find(|m| m.index == t)?.slots.get(usize::from(k))?.as_ref().map(|s| s.id.0);
+    let slot_id =
+        |t: u16, k: u8| p.mixer.iter().find(|m| m.index == t)?.slots.get(usize::from(k))?.as_ref().map(|s| s.id.0);
     if key >= crate::plugins::MEMBER_KEY {
         let &(t, k, id) = s.plugin_members.get(&key)?;
         return match crate::edit::container::place_id(s, t, k)?.0 {
@@ -1408,7 +1536,8 @@ const MEMBER_SLOT: u32 = (1 << 24) - 1;
 /// The owner id of member `id` of the container whose slot plugin's (or channel's) id is `slot` (`None`: an id with no
 /// room).
 pub fn member_owner(slot: u32, id: u32) -> Option<u32> {
-    (slot != 0 && slot <= MEMBER_SLOT && (1..=model::target::MEMBER_IDS).contains(&id)).then_some(MEMBER_OWNER | id << 24 | slot)
+    (slot != 0 && slot <= MEMBER_SLOT && (1..=model::target::MEMBER_IDS).contains(&id))
+        .then_some(MEMBER_OWNER | id << 24 | slot)
 }
 
 /// `#rrggbb` (empty: `None`, the default colour).
@@ -1430,22 +1559,14 @@ fn text(t: &str) -> Option<String> {
 }
 
 fn unit(name: &str, v: f64, lo: f64, hi: f64) -> Result<f64, Error> {
-    if v.is_finite() && (lo..=hi).contains(&v) {
-        Ok(v)
-    } else {
-        Err(format!("{name} must be {lo}..={hi}, not {v}"))
-    }
+    if v.is_finite() && (lo..=hi).contains(&v) { Ok(v) } else { Err(format!("{name} must be {lo}..={hi}, not {v}")) }
 }
 
 /// The latest tick a position or length may reach (about 87 000 bars at 96 ticks a quarter): sums stay in range.
 const MAX_TICK: u32 = 1 << 30;
 
 fn ticks(name: &str, v: u32) -> Result<u32, Error> {
-    if v <= MAX_TICK {
-        Ok(v)
-    } else {
-        Err(format!("{name} {v} is past the last tick ({MAX_TICK})"))
-    }
+    if v <= MAX_TICK { Ok(v) } else { Err(format!("{name} {v} is past the last tick ({MAX_TICK})")) }
 }
 
 fn id_result(key: &str, id: Id) -> serde_json::Value {
@@ -1454,7 +1575,11 @@ fn id_result(key: &str, id: Id) -> serde_json::Value {
 
 /// `notes` with their ids: one of `held` (the pattern's before the command) given once is kept, any other note gets a new
 /// one (`Control::fresh_note`); and the result naming them in the order given.
-fn with_ids(s: &mut crate::session::Session, mut notes: Vec<model::Note>, held: &std::collections::HashSet<u32>) -> (Vec<model::Note>, serde_json::Value) {
+fn with_ids(
+    s: &mut crate::session::Session,
+    mut notes: Vec<model::Note>,
+    held: &std::collections::HashSet<u32>,
+) -> (Vec<model::Note>, serde_json::Value) {
     let mut kept = std::collections::HashSet::new();
     for n in &mut notes {
         if !(held.contains(&n.id.0) && kept.insert(n.id.0)) {
@@ -1509,7 +1634,13 @@ impl Command {
             Command::SetSlot { .. } => "Effect slot",
             Command::AddPattern { .. } => "Add pattern",
             Command::CopyPattern { .. } => "Make unique",
-            Command::ShiftPatterns { by, .. } => if *by > 0 { "Insert pattern" } else { "Delete pattern" },
+            Command::ShiftPatterns { by, .. } => {
+                if *by > 0 {
+                    "Insert pattern"
+                } else {
+                    "Delete pattern"
+                }
+            }
             Command::MovePattern { .. } => "Move pattern",
             Command::ClonePattern { .. } => "Clone pattern",
             Command::TransposePattern { .. } => "Transpose",
@@ -1527,7 +1658,9 @@ impl Command {
             Command::DeleteClip { .. } => "Delete clip",
             Command::SetClip { .. } => "Edit clip",
             Command::SetPlaylistTrack { .. } => "Playlist track",
-            Command::AddMarker { .. } | Command::SetMarker { .. } | Command::DeleteMarker { .. } => crate::edit::playlist::ARRANGER_EDIT,
+            Command::AddMarker { .. } | Command::SetMarker { .. } | Command::DeleteMarker { .. } => {
+                crate::edit::playlist::ARRANGER_EDIT
+            }
             Command::SetClips { .. } | Command::SetMarkers { .. } => crate::edit::playlist::ARRANGER_EDIT,
             Command::AddArrangement { .. } => "Add arrangement",
             Command::SetPoints { .. } => crate::edit::playlist::ARRANGER_EDIT,
@@ -1535,7 +1668,10 @@ impl Command {
             Command::DeleteArrangement { .. } => "Delete arrangement",
             Command::SetArrangement { .. } => "Arrangement name",
             Command::MoveContent { .. } => crate::edit::playlist::ARRANGER_EDIT,
-            Command::SwapPlaylistTracks { .. } | Command::InsertPlaylistTrack { .. } | Command::DeletePlaylistTrack { .. } | Command::ResetPlaylistTrack { .. } => crate::edit::playlist::ARRANGER_EDIT,
+            Command::SwapPlaylistTracks { .. }
+            | Command::InsertPlaylistTrack { .. }
+            | Command::DeletePlaylistTrack { .. }
+            | Command::ResetPlaylistTrack { .. } => crate::edit::playlist::ARRANGER_EDIT,
             Command::SetClipLfo { .. } => "Automation clip LFO",
             Command::SetMidiOut { .. } => "MIDI Out setting",
             Command::SetMember { .. } => crate::container::LEVEL,
@@ -1627,12 +1763,31 @@ impl Command {
 
     /// A `SetProject` that sets nothing yet.
     pub fn set_project() -> Command {
-        Command::SetProject { beats: None, steps: None, signature: None, panning_law: None, play_truncated: None, pdc: None, performance: None, data_folder_use: None, data_folder: None }
+        Command::SetProject {
+            beats: None,
+            steps: None,
+            signature: None,
+            panning_law: None,
+            play_truncated: None,
+            pdc: None,
+            performance: None,
+            data_folder_use: None,
+            data_folder: None,
+        }
     }
 
     /// A command that adds a thing: its undo takes it away, so applying it always changes the project.
     pub fn adds(&self) -> bool {
-        matches!(self, Command::AddChannel { .. } | Command::CloneChannel { .. } | Command::LoadChannelState { .. } | Command::AddTrack { .. } | Command::AddPattern { .. } | Command::CopyPattern { .. } | Command::AddClip { .. })
+        matches!(
+            self,
+            Command::AddChannel { .. }
+                | Command::CloneChannel { .. }
+                | Command::LoadChannelState { .. }
+                | Command::AddTrack { .. }
+                | Command::AddPattern { .. }
+                | Command::CopyPattern { .. }
+                | Command::AddClip { .. }
+        )
     }
 
     /// The command that would put back what this one is about to change, as it is now: the undo of a change made in
@@ -1652,19 +1807,57 @@ impl Command {
             | Command::SetTimeSignature { .. }
             | Command::SetInfo { .. }
             | Command::SetProject { .. } => Taken::Settings(Box::new(Settings::of(s))),
-            Command::SetChannel { channel, .. } | Command::LoadSample { channel, .. } | Command::SetMisc { channel, .. } => Taken::Channel(Box::new(p.channels[channel_row(p, *channel)?].clone())),
+            Command::SetChannel { channel, .. }
+            | Command::LoadSample { channel, .. }
+            | Command::SetMisc { channel, .. } => {
+                Taken::Channel(Box::new(p.channels[channel_row(p, *channel)?].clone()))
+            }
             Command::SetStartValue { target, .. } => Taken::Start(*target, crate::init::placed(s, *target)),
-            Command::SetTrack { track, name: None, color: None, volume: None, pan: None, stereo: None, enabled: Some(_), polarity: None, swap: None, effects_enabled: None, separator: None, dock: None, threaded: None, latency_in: None, latency_out: None, audio_in: None, audio_out: None, rec_source: None, monitor: None, armed: None, mute_lock: None, delay_output: None, adjust_recorded: None } => {
-                Taken::Track(Box::new(p.mixer[track_place_muted(p, *track)?].clone()))
-            }
-            Command::SetTrack { track, .. } | Command::ResetTrack { track } | Command::SetEq { track, .. } | Command::SetSlot { track, .. } | Command::AddEffect { track, .. } | Command::RemoveEffect { track, .. } => {
-                Taken::Track(Box::new(p.mixer[track_place(p, *track)?].clone()))
-            }
+            Command::SetTrack {
+                track,
+                name: None,
+                color: None,
+                volume: None,
+                pan: None,
+                stereo: None,
+                enabled: Some(_),
+                polarity: None,
+                swap: None,
+                effects_enabled: None,
+                separator: None,
+                dock: None,
+                threaded: None,
+                latency_in: None,
+                latency_out: None,
+                audio_in: None,
+                audio_out: None,
+                rec_source: None,
+                monitor: None,
+                armed: None,
+                mute_lock: None,
+                delay_output: None,
+                adjust_recorded: None,
+            } => Taken::Track(Box::new(p.mixer[track_place_muted(p, *track)?].clone())),
+            Command::SetTrack { track, .. }
+            | Command::ResetTrack { track }
+            | Command::SetEq { track, .. }
+            | Command::SetSlot { track, .. }
+            | Command::AddEffect { track, .. }
+            | Command::RemoveEffect { track, .. } => Taken::Track(Box::new(p.mixer[track_place(p, *track)?].clone())),
             Command::SetSend { from, .. } => Taken::Track(Box::new(p.mixer[track_place(p, *from)?].clone())),
-            Command::ShiftPatterns { .. } | Command::MovePattern { .. } | Command::ClonePattern { .. } | Command::SplitPattern { .. } | Command::SetPatternSignature { .. } | Command::SetPatternMarkers { .. } => {
-                Taken::Project(Box::new(Side::of(s)))
-            }
-            Command::SetPattern { pattern, .. } | Command::SetNotes { pattern, .. } | Command::AddNotes { pattern, .. } | Command::SetStep { pattern, .. } | Command::SetLoops { pattern, .. } | Command::SetControls { pattern, .. } | Command::TransposePattern { pattern, .. } => {
+            Command::ShiftPatterns { .. }
+            | Command::MovePattern { .. }
+            | Command::ClonePattern { .. }
+            | Command::SplitPattern { .. }
+            | Command::SetPatternSignature { .. }
+            | Command::SetPatternMarkers { .. } => Taken::Project(Box::new(Side::of(s))),
+            Command::SetPattern { pattern, .. }
+            | Command::SetNotes { pattern, .. }
+            | Command::AddNotes { pattern, .. }
+            | Command::SetStep { pattern, .. }
+            | Command::SetLoops { pattern, .. }
+            | Command::SetControls { pattern, .. }
+            | Command::TransposePattern { pattern, .. } => {
                 Taken::Pattern(Box::new(p.patterns[pattern_place(p, *pattern)?].clone()))
             }
             Command::AddClip { .. }
@@ -1686,14 +1879,19 @@ impl Command {
                 None => Taken::Project(Box::new(Side::of(s))),
             },
             // A slot moved takes the automation and remote control links on it along (`edit::mixer::follow_places`).
-            Command::SetAutoBypass { .. } | Command::RemoveTracks { .. } | Command::MoveTrack { .. } | Command::MoveEffect { .. } => Taken::Project(Box::new(Side::of(s))),
+            Command::SetAutoBypass { .. }
+            | Command::RemoveTracks { .. }
+            | Command::MoveTrack { .. }
+            | Command::MoveEffect { .. } => Taken::Project(Box::new(Side::of(s))),
             // A channel and a clip, and maybe a mixer track's routing.
             Command::AddAudioClip { .. } => Taken::Project(Box::new(Side::of(s))),
             // Every arrangement's clips.
             Command::SetAutoCrossfades { .. } => Taken::Project(Box::new(Side::of(s))),
             // The arrangements' list, and which one is shown.
             Command::AddArrangement { .. } | Command::DeleteArrangement { .. } => Taken::Project(Box::new(Side::of(s))),
-            Command::SetArrangement { arrangement, .. } => Taken::Arrangement(Box::new(arrangement_of(p, *arrangement)?.clone())),
+            Command::SetArrangement { arrangement, .. } => {
+                Taken::Arrangement(Box::new(arrangement_of(p, *arrangement)?.clone()))
+            }
             Command::SetPoints { channel, .. } => Taken::Points(*channel, auto_of(p, *channel)?.points.clone()),
             Command::SetTargets { channel, .. } => {
                 auto_of(p, *channel)?;
@@ -1703,37 +1901,58 @@ impl Command {
             Command::WrapEffects { .. } | Command::WrapInstrument { .. } => Taken::Project(Box::new(Side::of(s))),
             Command::LoadTrackState { track, .. } => Taken::Track(Box::new(p.mixer[track_place(p, *track)?].clone())),
             Command::SetClipLfo { channel, .. } => Taken::Lfo(*channel, Box::new(clip_lfo(p, *channel)?.clone())),
-            Command::SetMidiOut { channel, .. } => Taken::Channel(Box::new(p.channels[channel_row(p, *channel)?].clone())),
+            Command::SetMidiOut { channel, .. } => {
+                Taken::Channel(Box::new(p.channels[channel_row(p, *channel)?].clone()))
+            }
             Command::SetMember { container, .. }
             | Command::MoveMember { container, .. }
             | Command::RemoveMember { container, .. }
             | Command::AddMember { container, .. }
-            | Command::ReplaceMember { container, .. } => match crate::edit::container::id_place(s, *container).ok_or_else(|| format!("no container {container}"))? {
+            | Command::ReplaceMember { container, .. } => match crate::edit::container::id_place(s, *container)
+                .ok_or_else(|| format!("no container {container}"))?
+            {
                 (row, crate::container::CHANNEL) => Taken::Channel(Box::new(p.channels[usize::from(row)].clone())),
-                (t, _) => Taken::Track(Box::new(p.mixer.iter().find(|m| m.index == t).ok_or("the container's track is gone")?.clone())),
+                (t, _) => Taken::Track(Box::new(
+                    p.mixer.iter().find(|m| m.index == t).ok_or("the container's track is gone")?.clone(),
+                )),
             },
-            Command::SetParam { owner, param, from, .. } => {
-                Taken::Param(*owner, *param, from.ok_or("the parameter's value before is not known (the app fills it in)")?)
-            }
+            Command::SetParam { owner, param, from, .. } => Taken::Param(
+                *owner,
+                *param,
+                from.ok_or("the parameter's value before is not known (the app fills it in)")?,
+            ),
             Command::SetPluginState { .. } => return Err("a plugin state's undo is taken by `apply`".into()),
             Command::MoveChannel { channel, .. } => Taken::Row(*channel, channel_row(p, *channel)?),
             // The id it has after is known once it is replaced (`apply`).
-            Command::ReplaceInstrument { channel, .. } => Taken::Swap(Box::new(p.channels[channel_row(p, *channel)?].clone()), *channel),
+            Command::ReplaceInstrument { channel, .. } => {
+                Taken::Swap(Box::new(p.channels[channel_row(p, *channel)?].clone()), *channel)
+            }
             Command::SetGroups { .. } => groups(p),
             // What an add made is known once it is made (`apply`); this is not used.
-            Command::AddChannel { .. } | Command::CloneChannel { .. } | Command::LoadChannelState { .. } | Command::AddTrack { .. } | Command::AddPattern { .. } | Command::CopyPattern { .. } => Taken::Gone(Thing::Channel(0)),
-            Command::DeleteChannel { channel } => Taken::Removed(Box::new(super::removal::Removed::of(s, Thing::Channel(*channel))?)),
-            Command::DeletePattern { pattern } => Taken::Removed(Box::new(super::removal::Removed::of(s, Thing::Pattern(*pattern))?)),
-            Command::DeleteTrack { track } => Taken::Removed(Box::new(super::removal::Removed::of(s, Thing::Track(*track))?)),
+            Command::AddChannel { .. }
+            | Command::CloneChannel { .. }
+            | Command::LoadChannelState { .. }
+            | Command::AddTrack { .. }
+            | Command::AddPattern { .. }
+            | Command::CopyPattern { .. } => Taken::Gone(Thing::Channel(0)),
+            Command::DeleteChannel { channel } => {
+                Taken::Removed(Box::new(super::removal::Removed::of(s, Thing::Channel(*channel))?))
+            }
+            Command::DeletePattern { pattern } => {
+                Taken::Removed(Box::new(super::removal::Removed::of(s, Thing::Pattern(*pattern))?))
+            }
+            Command::DeleteTrack { track } => {
+                Taken::Removed(Box::new(super::removal::Removed::of(s, Thing::Track(*track))?))
+            }
             Command::Put(t) => match &**t {
                 Taken::Settings(_) => Taken::Settings(Box::new(Settings::of(s))),
                 Taken::Channel(c) => Taken::Channel(Box::new(p.channels[channel_row(p, c.id.0)?].clone())),
                 Taken::Track(m) => Taken::Track(Box::new(p.mixer[track_place_muted(p, m.id.0)?].clone())),
                 Taken::Pattern(q) => Taken::Pattern(Box::new(p.patterns[pattern_place(p, q.id.0)?].clone())),
                 Taken::Lfo(id, _) => Taken::Lfo(*id, Box::new(clip_lfo(p, *id)?.clone())),
-                Taken::Arrangement(a) => {
-                    Taken::Arrangement(Box::new(p.arrangements.iter().find(|x| x.id.0 == a.id.0).cloned().ok_or("the arrangement is gone")?))
-                }
+                Taken::Arrangement(a) => Taken::Arrangement(Box::new(
+                    p.arrangements.iter().find(|x| x.id.0 == a.id.0).cloned().ok_or("the arrangement is gone")?,
+                )),
                 // The value now is the one this puts back's other side: the value the parameter was set to.
                 Taken::Param(..) => return Err("a parameter's undo is taken by `apply`".into()),
                 Taken::Plugin(..) => return Err("a plugin state's undo is taken by `apply`".into()),
@@ -1751,7 +1970,9 @@ impl Command {
                 // The other way: the links back onto what they were on.
                 Taken::Links(pairs) => Taken::Links(pairs.iter().map(|&(a, b)| (b, a)).collect()),
                 // A channel with an automation clip comes back with it, as a deleted one does.
-                Taken::Gone(Thing::Channel(id)) if channel_row(p, *id).is_ok_and(|r| p.automation(p.channels[r].index).is_some()) => {
+                Taken::Gone(Thing::Channel(id))
+                    if channel_row(p, *id).is_ok_and(|r| p.automation(p.channels[r].index).is_some()) =>
+                {
                     Taken::Removed(Box::new(super::removal::Removed::of(s, Thing::Channel(*id))?))
                 }
                 Taken::Gone(thing) => Taken::Back(Box::new(match *thing {
@@ -1838,7 +2059,9 @@ impl Command {
     /// check that a press changed something, `history::settle`). Others are as they are.
     pub fn now(&self, s: &crate::session::Session) -> Command {
         match self {
-            Command::Put(t) if !matches!(**t, Taken::Param(..) | Taken::Plugin(..)) => self.take(s).map_or_else(|_| self.clone(), |t| Command::Put(Box::new(t))),
+            Command::Put(t) if !matches!(**t, Taken::Param(..) | Taken::Plugin(..)) => {
+                self.take(s).map_or_else(|_| self.clone(), |t| Command::Put(Box::new(t)))
+            }
             _ => self.clone(),
         }
     }
@@ -1863,20 +2086,27 @@ impl Command {
             },
             // Its other side is the state the instance has, which the app fills in as it puts this one in.
             Command::SetPluginState { owner, state } => {
-                let name = PluginSide::name_of(s, *owner).ok_or_else(|| format!("no channel or slot plugin {owner}"))?;
+                let name =
+                    PluginSide::name_of(s, *owner).ok_or_else(|| format!("no channel or slot plugin {owner}"))?;
                 if state.is_empty() || !owner_key(s, *owner).is_some_and(|k| s.plugins.hosted.contains_key(&k)) {
                     return Err(format!("plugin {owner} is not running, or the state is empty"));
                 }
-                let fill = s.control.put_state(*owner, PluginSide { state: state.clone(), preset: None, name: name.clone(), fill: 0 });
+                let fill = s
+                    .control
+                    .put_state(*owner, PluginSide { state: state.clone(), preset: None, name: name.clone(), fill: 0 });
                 Taken::Plugin(*owner, Box::new(PluginSide { state: Vec::new(), preset: None, name, fill }))
             }
             _ => self.take(s)?,
         };
         // What an add makes, and the key of its id in the result.
         let added = match &self {
-            Command::AddChannel { .. } | Command::CloneChannel { .. } | Command::LoadChannelState { .. } => Some((Thing::Channel as fn(u32) -> Thing, "channel")),
+            Command::AddChannel { .. } | Command::CloneChannel { .. } | Command::LoadChannelState { .. } => {
+                Some((Thing::Channel as fn(u32) -> Thing, "channel"))
+            }
             Command::AddTrack { .. } => Some((Thing::Track as fn(u32) -> Thing, "track")),
-            Command::AddPattern { .. } | Command::CopyPattern { .. } => Some((Thing::Pattern as fn(u32) -> Thing, "pattern")),
+            Command::AddPattern { .. } | Command::CopyPattern { .. } => {
+                Some((Thing::Pattern as fn(u32) -> Thing, "pattern"))
+            }
             _ => None,
         };
         let replace = matches!(self, Command::ReplaceInstrument { .. });
@@ -1884,8 +2114,9 @@ impl Command {
         let on = matches!(self, Command::AddTrack { .. } | Command::DeleteTrack { .. }).then(|| lights(&s.project));
         // The remote control links on rack rows follow a command that moves rows (an undo puts them back as
         // `Taken::Links`, not by following the rows again).
-        let rows_before = matches!(self, Command::MoveChannel { .. } | Command::DeleteChannel { .. } | Command::CloneChannel { .. })
-            .then(|| s.project.channels.iter().map(|c| c.id.0).collect::<Vec<u32>>());
+        let rows_before =
+            matches!(self, Command::MoveChannel { .. } | Command::DeleteChannel { .. } | Command::CloneChannel { .. })
+                .then(|| s.project.channels.iter().map(|c| c.id.0).collect::<Vec<u32>>());
         let result = match self.change(s) {
             Ok(r) => r,
             // A command checks what it is given as it goes, so a late check (one of several settings) finds the earlier
@@ -1899,7 +2130,8 @@ impl Command {
             }
         };
         if let Some(before) = rows_before {
-            let now: std::collections::HashMap<u32, usize> = s.project.channels.iter().enumerate().map(|(r, c)| (c.id.0, r)).collect();
+            let now: std::collections::HashMap<u32, usize> =
+                s.project.channels.iter().enumerate().map(|(r, c)| (c.id.0, r)).collect();
             let map: Vec<Option<usize>> = before.iter().map(|id| now.get(id).copied()).collect();
             if map.iter().enumerate().any(|(r, &m)| m != Some(r)) {
                 crate::edit::rack::follow_links(s, &map);
@@ -1911,7 +2143,9 @@ impl Command {
             Some((thing, key)) => Taken::Gone(thing(result[key].as_u64().ok_or("an add names no id")? as u32)),
             None => match taken {
                 // A replaced channel's new id, from the result.
-                Taken::Swap(c, _) if replace => Taken::Swap(c, result["channel"].as_u64().ok_or("a replace names no id")? as u32),
+                Taken::Swap(c, _) if replace => {
+                    Taken::Swap(c, result["channel"].as_u64().ok_or("a replace names no id")? as u32)
+                }
                 t => t,
             },
         };
@@ -1959,14 +2193,30 @@ impl Command {
             }
             Command::SetInfo { title, author, genre, comments, url } => {
                 let i = &mut s.project.get_mut().info;
-                for (field, v) in [(&mut i.title, title), (&mut i.author, author), (&mut i.genre, genre), (&mut i.comments, comments), (&mut i.url, url)] {
+                for (field, v) in [
+                    (&mut i.title, title),
+                    (&mut i.author, author),
+                    (&mut i.genre, genre),
+                    (&mut i.comments, comments),
+                    (&mut i.url, url),
+                ] {
                     if let Some(v) = v {
                         *field = text(&v);
                     }
                 }
                 none
             }
-            Command::SetProject { beats, steps, signature, panning_law, play_truncated, pdc, performance, data_folder_use, data_folder } => {
+            Command::SetProject {
+                beats,
+                steps,
+                signature,
+                panning_law,
+                play_truncated,
+                pdc,
+                performance,
+                data_folder_use,
+                data_folder,
+            } => {
                 let (b0, s0) = s.project.bar();
                 let check = |name: &str, v: Option<u16>, now: u16, max: u16| match v {
                     Some(v) if v != now && !(1..=max).contains(&v) => Err(format!("{name} must be 1..={max}, not {v}")),
@@ -2017,7 +2267,18 @@ impl Command {
                 none
             }
 
-            Command::AddChannel { name, plugin, sample, track, kind: Some(kind), color, target, points, children, state } => {
+            Command::AddChannel {
+                name,
+                plugin,
+                sample,
+                track,
+                kind: Some(kind),
+                color,
+                target,
+                points,
+                children,
+                state,
+            } => {
                 if plugin.is_some() || state.is_some() || (sample.is_some() && kind != "audio_clip") {
                     return Err("a channel of a kind has no plugin, nor a sample unless an audio clip's".into());
                 }
@@ -2031,9 +2292,20 @@ impl Command {
                     "layer" => (ChannelKind::Layer, 1.0, 0.0),
                     k => return Err(format!("no channel kind {k}")),
                 };
-                let layer_children = children.iter().map(|&c| channel_row(&s.project, c).map(|r| s.project.channels[r].index)).collect::<Result<Vec<u16>, _>>()?;
+                let layer_children = children
+                    .iter()
+                    .map(|&c| channel_row(&s.project, c).map(|r| s.project.channels[r].index))
+                    .collect::<Result<Vec<u16>, _>>()?;
                 let auto = if kind == ChannelKind::Automation {
-                    let mut pts = points.iter().map(|q| model::AutoPoint { tension: q.tension.unwrap_or(0.0), mode: q.mode.map_or(model::AutoMode::Single, model::AutoMode::from_byte), flag: q.flag.unwrap_or(0), ..model::AutoPoint::new(q.beat, q.value) }).collect::<Vec<_>>();
+                    let mut pts = points
+                        .iter()
+                        .map(|q| model::AutoPoint {
+                            tension: q.tension.unwrap_or(0.0),
+                            mode: q.mode.map_or(model::AutoMode::Single, model::AutoMode::from_byte),
+                            flag: q.flag.unwrap_or(0),
+                            ..model::AutoPoint::new(q.beat, q.value)
+                        })
+                        .collect::<Vec<_>>();
                     pts.sort_by(|a, b| a.beat.total_cmp(&b.beat));
                     let beats = pts.last().map_or(4.0, |p| p.beat);
                     let first = pts.first().map_or(0.5, |p| p.value);
@@ -2066,7 +2338,14 @@ impl Command {
                     envelopes: Default::default(),
                     rack: Default::default(),
                     misc: Default::default(),
-                    sound: if kind == ChannelKind::AudioClip && sample.as_deref().is_some_and(|p| !p.is_empty()) { model::ChannelSound { sampler_flags: Some(model::ChannelSound::AUDIO_CLIP_FLAGS), ..Default::default() } } else { Default::default() },
+                    sound: if kind == ChannelKind::AudioClip && sample.as_deref().is_some_and(|p| !p.is_empty()) {
+                        model::ChannelSound {
+                            sampler_flags: Some(model::ChannelSound::AUDIO_CLIP_FLAGS),
+                            ..Default::default()
+                        }
+                    } else {
+                        Default::default()
+                    },
                     lemon_icon: None,
                 };
                 s.project.get_mut().channels.push(ch);
@@ -2090,7 +2369,8 @@ impl Command {
                     return Err(format!("playlist tracks are 1..={}", crate::edit::playlist::TRACKS));
                 }
                 let mixer = mixer.map(|m| track_number(&s.project, m)).transpose()?;
-                let i = crate::edit::playlist::add_audio_clip_on(s, &path, track - 1, position, mixer, None).ok_or_else(|| format!("{path} can't be read as audio"))?;
+                let i = crate::edit::playlist::add_audio_clip_on(s, &path, track - 1, position, mixer, None)
+                    .ok_or_else(|| format!("{path} can't be read as audio"))?;
                 s.control.settle(s.project.get_mut());
                 let c = crate::edit::playlist::clips(s)[i];
                 let ch = match c.source {
@@ -2156,7 +2436,8 @@ impl Command {
                 if n < 2 {
                     return Err("a project keeps at least one channel".into());
                 }
-                let map: Vec<Option<usize>> = (0..n).map(|r| (r != row).then(|| if r < row { r } else { r - 1 })).collect();
+                let map: Vec<Option<usize>> =
+                    (0..n).map(|r| (r != row).then(|| if r < row { r } else { r - 1 })).collect();
                 crate::edit::rack::remap_in(s, &map);
                 none
             }
@@ -2222,7 +2503,29 @@ impl Command {
                 crate::edit::rack::remap_in(s, &map);
                 none
             }
-            Command::SetChannel { channel, name, color, volume, pan, pitch, enabled, track, declick, swing, truncate_swing, cut, cut_by, locked, stretch, zipped, auto_bypass, threaded, pitch_range, sample_path, outputs } => {
+            Command::SetChannel {
+                channel,
+                name,
+                color,
+                volume,
+                pan,
+                pitch,
+                enabled,
+                track,
+                declick,
+                swing,
+                truncate_swing,
+                cut,
+                cut_by,
+                locked,
+                stretch,
+                zipped,
+                auto_bypass,
+                threaded,
+                pitch_range,
+                sample_path,
+                outputs,
+            } => {
                 let track = track.map(|t| track_number(&s.project, t)).transpose()?;
                 if pitch_range.is_some_and(|r| !(1..=48).contains(&r)) {
                     return Err("pitch_range is 1..=48".into());
@@ -2358,7 +2661,31 @@ impl Command {
                 crate::edit::mixer::delete_track_in(s, n);
                 none
             }
-            Command::SetTrack { track, name, color, volume, pan, stereo, enabled, polarity, swap, effects_enabled, separator, dock, threaded, latency_in, latency_out, audio_in, audio_out, rec_source, monitor, armed, mute_lock, delay_output, adjust_recorded } => {
+            Command::SetTrack {
+                track,
+                name,
+                color,
+                volume,
+                pan,
+                stereo,
+                enabled,
+                polarity,
+                swap,
+                effects_enabled,
+                separator,
+                dock,
+                threaded,
+                latency_in,
+                latency_out,
+                audio_in,
+                audio_out,
+                rec_source,
+                monitor,
+                armed,
+                mute_lock,
+                delay_output,
+                adjust_recorded,
+            } => {
                 let monitor = match monitor.as_deref() {
                     None => None,
                     Some("off") => Some(model::MONITOR_OFF),
@@ -2386,8 +2713,28 @@ impl Command {
                 let max = crate::typein::LATENCY_MAX_MS;
                 let latency_in = latency_in.map(|v| unit("latency_in", v, -max, max)).transpose()?;
                 let latency_out = latency_out.map(|v| unit("latency_out", v, -max, max)).transpose()?;
-                let mute_only = name.is_none() && color.is_none() && volume.is_none() && pan.is_none() && stereo.is_none() && polarity.is_none() && swap.is_none() && effects_enabled.is_none() && separator.is_none() && dock.is_none() && threaded.is_none() && latency_in.is_none() && latency_out.is_none() && audio_in.is_none() && audio_out.is_none() && rec_source.is_none() && monitor.is_none() && armed.is_none() && delay_output.is_none() && adjust_recorded.is_none();
-                let place = if mute_only { track_place_muted(&s.project, track)? } else { track_place(&s.project, track)? };
+                let mute_only = name.is_none()
+                    && color.is_none()
+                    && volume.is_none()
+                    && pan.is_none()
+                    && stereo.is_none()
+                    && polarity.is_none()
+                    && swap.is_none()
+                    && effects_enabled.is_none()
+                    && separator.is_none()
+                    && dock.is_none()
+                    && threaded.is_none()
+                    && latency_in.is_none()
+                    && latency_out.is_none()
+                    && audio_in.is_none()
+                    && audio_out.is_none()
+                    && rec_source.is_none()
+                    && monitor.is_none()
+                    && armed.is_none()
+                    && delay_output.is_none()
+                    && adjust_recorded.is_none();
+                let place =
+                    if mute_only { track_place_muted(&s.project, track)? } else { track_place(&s.project, track)? };
                 let m = &mut s.project.get_mut().mixer[place];
                 if let Some(n) = name {
                     m.name = text(&n);
@@ -2477,7 +2824,15 @@ impl Command {
                 // One place at a time, as Move left / right do.
                 while n != to {
                     let o = if to > n { n + 1 } else { n - 1 };
-                    let m = move |t: u16| if t == n { o } else if t == o { n } else { t };
+                    let m = move |t: u16| {
+                        if t == n {
+                            o
+                        } else if t == o {
+                            n
+                        } else {
+                            t
+                        }
+                    };
                     crate::edit::mixer::renumber(s, &m, n.min(o), n.max(o) + 1);
                     n = o;
                 }
@@ -2485,7 +2840,10 @@ impl Command {
             }
             Command::SetStartValue { target, value } => {
                 let e = match value {
-                    Some(v) => Some(model::InitControl::from_unit(target, unit("value", v, 0.0, 1.0)?).ok_or("that control has no start value")?),
+                    Some(v) => Some(
+                        model::InitControl::from_unit(target, unit("value", v, 0.0, 1.0)?)
+                            .ok_or("that control has no start value")?,
+                    ),
                     None => None,
                 };
                 crate::init::put(s, target, e);
@@ -2493,7 +2851,10 @@ impl Command {
             }
             Command::SetMisc { channel, values } => {
                 let row = channel_row(&s.project, channel)?;
-                let ms = values.keys().map(|k| crate::misc::M::of_key(k).ok_or_else(|| format!("no Misc value {k}"))).collect::<Result<Vec<_>, _>>()?;
+                let ms = values
+                    .keys()
+                    .map(|k| crate::misc::M::of_key(k).ok_or_else(|| format!("no Misc value {k}")))
+                    .collect::<Result<Vec<_>, _>>()?;
                 let misc = &mut s.project.get_mut().channels[row].misc;
                 for (&m, v) in ms.iter().zip(values.values()) {
                     crate::misc::put(misc, m, *v);
@@ -2503,7 +2864,8 @@ impl Command {
             }
             Command::LoadChannelState { path, name } => {
                 let path = std::path::PathBuf::from(path);
-                let mut ch = crate::edit::rack::read_channel_state(&path).map_err(|e| format!("couldn't read the channel state {}: {e}", path.display()))?;
+                let mut ch = crate::edit::rack::read_channel_state(&path)
+                    .map_err(|e| format!("couldn't read the channel state {}: {e}", path.display()))?;
                 ch.id = model::Id::NONE;
                 if let Some(n) = name {
                     ch.name = text(&n);
@@ -2567,7 +2929,9 @@ impl Command {
                 if band > 2 {
                     return Err("bands are 0, 1 and 2".into());
                 }
-                for (name, v, lo, hi) in [("gain", gain, -1800, 1800), ("frequency", frequency, 0, 65536), ("width", width, 0, 65536)] {
+                for (name, v, lo, hi) in
+                    [("gain", gain, -1800, 1800), ("frequency", frequency, 0, 65536), ("width", width, 0, 65536)]
+                {
                     if v.is_some_and(|v| !(lo..=hi).contains(&v)) {
                         return Err(format!("{name} must be {lo}..={hi}"));
                     }
@@ -2594,7 +2958,11 @@ impl Command {
                 m.slots[k] = Some(crate::plugins::new_slot(&plugin));
                 // A container plays its members from the next tick (`sync_containers`): nothing to host.
                 if container {
-                    m.slots[k] = Some(model::SlotPlugin { id: Id::NONE, name: plugin.clone(), state: crate::container::encode(&[]) });
+                    m.slots[k] = Some(model::SlotPlugin {
+                        id: Id::NONE,
+                        name: plugin.clone(),
+                        state: crate::container::encode(&[]),
+                    });
                 }
                 crate::edit::mixer::reset_slot(m, k);
                 s.control.settle(s.project.get_mut());
@@ -2648,7 +3016,13 @@ impl Command {
                 }
                 if let Some(port) = sidechain {
                     let t = m.index;
-                    if !crate::project_plugins::set_slot_sidechain(s.project.get_mut(), &s.plugins, t, slot, port as usize) {
+                    if !crate::project_plugins::set_slot_sidechain(
+                        s.project.get_mut(),
+                        &s.plugins,
+                        t,
+                        slot,
+                        port as usize,
+                    ) {
                         return Err("This effect has no sidechain input".into());
                     }
                 }
@@ -2677,7 +3051,15 @@ impl Command {
                 if !(1..=crate::edit::patterns::MAX).contains(&to) || !(1..=crate::edit::patterns::MAX).contains(&n) {
                     return Err(format!("patterns are 1..={}", crate::edit::patterns::MAX));
                 }
-                crate::edit::patterns::renumber_in(s, |m| Some(if m == n { to } else if m == to { n } else { m }));
+                crate::edit::patterns::renumber_in(s, |m| {
+                    Some(if m == n {
+                        to
+                    } else if m == to {
+                        n
+                    } else {
+                        m
+                    })
+                });
                 none
             }
             Command::ClonePattern { pattern } => {
@@ -2698,7 +3080,10 @@ impl Command {
             }
             Command::TransposePattern { pattern, semitones, channels } => {
                 let n = s.project.patterns[pattern_place(&s.project, pattern)?].number;
-                let only = channels.iter().map(|&c| channel_row(&s.project, c).map(|r| s.project.channels[r].index)).collect::<Result<Vec<u16>, _>>()?;
+                let only = channels
+                    .iter()
+                    .map(|&c| channel_row(&s.project, c).map(|r| s.project.channels[r].index))
+                    .collect::<Result<Vec<u16>, _>>()?;
                 crate::edit::patterns::transpose(s, n, semitones, &only);
                 none
             }
@@ -2751,7 +3136,9 @@ impl Command {
             Command::AddPattern { name, color, number } => {
                 let color = color.map(|c| parse_color(&c)).transpose()?;
                 let n = match number {
-                    Some(n) if !(1..=crate::edit::patterns::MAX).contains(&n) => return Err(format!("patterns are 1..={}", crate::edit::patterns::MAX)),
+                    Some(n) if !(1..=crate::edit::patterns::MAX).contains(&n) => {
+                        return Err(format!("patterns are 1..={}", crate::edit::patterns::MAX));
+                    }
                     Some(n) if s.project.pattern(n).is_some() => return Err(format!("pattern {n} is there already")),
                     Some(n) => n,
                     None => s.project.patterns.iter().map(|p| p.number).max().unwrap_or(0) + 1,
@@ -2766,7 +3153,15 @@ impl Command {
             }
             Command::DeletePattern { pattern } => {
                 let n = s.project.patterns[pattern_place(&s.project, pattern)?].number;
-                crate::edit::patterns::renumber_in(s, |m| if m == n { None } else if m > n { Some(m - 1) } else { Some(m) });
+                crate::edit::patterns::renumber_in(s, |m| {
+                    if m == n {
+                        None
+                    } else if m > n {
+                        Some(m - 1)
+                    } else {
+                        Some(m)
+                    }
+                });
                 none
             }
             Command::SetPattern { pattern, name, color, length } => {
@@ -2788,8 +3183,10 @@ impl Command {
             Command::SetNotes { pattern, channel, notes } => {
                 let place = pattern_place(&s.project, pattern)?;
                 let notes = notes_of(&s.project, &notes, &s.project.patterns[place].notes)?;
-                let only = channel.map(|c| channel_row(&s.project, c).map(|r| s.project.channels[r].index)).transpose()?;
-                let held: std::collections::HashSet<u32> = s.project.patterns[place].notes.iter().map(|n| n.id.0).filter(|&i| i != 0).collect();
+                let only =
+                    channel.map(|c| channel_row(&s.project, c).map(|r| s.project.channels[r].index)).transpose()?;
+                let held: std::collections::HashSet<u32> =
+                    s.project.patterns[place].notes.iter().map(|n| n.id.0).filter(|&i| i != 0).collect();
                 let (notes, ids) = with_ids(s, notes, &held);
                 let p = &mut s.project.get_mut().patterns[place];
                 p.notes.retain(|n| only.is_some_and(|c| n.channel != c));
@@ -2805,7 +3202,10 @@ impl Command {
                 if shown.is_some_and(|g| g >= n) || channels.iter().any(|c| c.group.is_some_and(|g| g >= n)) {
                     return Err(format!("a group is 0..{n}"));
                 }
-                let rows = channels.iter().map(|c| channel_row(&s.project, c.channel).map(|r| (r, c.group))).collect::<Result<Vec<_>, _>>()?;
+                let rows = channels
+                    .iter()
+                    .map(|c| channel_row(&s.project, c.channel).map(|r| (r, c.group)))
+                    .collect::<Result<Vec<_>, _>>()?;
                 let p = s.project.get_mut();
                 p.groups = groups;
                 for (r, g) in rows {
@@ -2816,14 +3216,17 @@ impl Command {
             }
             Command::SetControls { pattern, controls } => {
                 let place = pattern_place(&s.project, pattern)?;
-                let held: std::collections::HashSet<u32> = s.project.patterns[place].controls.iter().map(|c| c.id.0).filter(|&i| i != 0).collect();
+                let held: std::collections::HashSet<u32> =
+                    s.project.patterns[place].controls.iter().map(|c| c.id.0).filter(|&i| i != 0).collect();
                 let mut seen = std::collections::HashSet::new();
                 let mut list = Vec::with_capacity(controls.len());
                 for c in &controls {
                     ticks("position", c.position)?;
                     let kind = match (c.kind, c.channel, c.param) {
                         (Some(k), None, None) => k,
-                        (None, Some(ch), Some(param)) => u32::from(s.project.channels[channel_row(&s.project, ch)?].index) << 16 | u32::from(param),
+                        (None, Some(ch), Some(param)) => {
+                            u32::from(s.project.channels[channel_row(&s.project, ch)?].index) << 16 | u32::from(param)
+                        }
                         _ => return Err("a control names its channel and param, or its kind".into()),
                     };
                     let id = c.id.filter(|i| held.contains(i) && seen.insert(*i)).map_or(Id::NONE, Id);
@@ -2838,7 +3241,10 @@ impl Command {
                 if mode.is_some_and(|m| m > 3) {
                     return Err("mode is 0..=3".into());
                 }
-                let loops = loops.iter().map(|l| channel_row(&s.project, l.channel).map(|r| (s.project.channels[r].index, l.value))).collect::<Result<Vec<_>, _>>()?;
+                let loops = loops
+                    .iter()
+                    .map(|l| channel_row(&s.project, l.channel).map(|r| (s.project.channels[r].index, l.value)))
+                    .collect::<Result<Vec<_>, _>>()?;
                 let p = &mut s.project.get_mut().patterns[place];
                 if let Some(m) = mode {
                     p.loop_mode = (m > 0).then_some(u32::from(m));
@@ -2928,7 +3334,21 @@ impl Command {
                 s.touched.clips = true;
                 none
             }
-            Command::SetPlaylistTrack { track, name, color, enabled, grouped, motion, press, trigger_sync, position_sync, queue, tolerant, clip_lock, link } => {
+            Command::SetPlaylistTrack {
+                track,
+                name,
+                color,
+                enabled,
+                grouped,
+                motion,
+                press,
+                trigger_sync,
+                position_sync,
+                queue,
+                tolerant,
+                clip_lock,
+                link,
+            } => {
                 let color = color.map(|c| parse_color(&c)).transpose()?;
                 let link = match link {
                     Some(LinkIn { mixer: Some(m), channel: None }) => match track_number(&s.project, m)? {
@@ -2948,7 +3368,9 @@ impl Command {
                 };
                 let lock = match clip_lock {
                     Some(LockIn { pattern: Some(n), channel: None }) => Some(Some(ClipSource::Pattern(n))),
-                    Some(LockIn { pattern: None, channel: Some(c) }) => Some(Some(ClipSource::Channel(s.project.channels[channel_row(&s.project, c)?].index))),
+                    Some(LockIn { pattern: None, channel: Some(c) }) => {
+                        Some(Some(ClipSource::Channel(s.project.channels[channel_row(&s.project, c)?].index)))
+                    }
                     Some(LockIn { pattern: None, channel: None }) => Some(None),
                     Some(_) => return Err("a lock is to a pattern or a channel".into()),
                     None => None,
@@ -2970,7 +3392,12 @@ impl Command {
                     t.grouped = v && track > 1;
                 }
                 let p = &mut t.perf;
-                for (v, f) in [(motion, &mut p.motion), (press, &mut p.press), (trigger_sync, &mut p.trigger_sync), (position_sync, &mut p.position_sync)] {
+                for (v, f) in [
+                    (motion, &mut p.motion),
+                    (press, &mut p.press),
+                    (trigger_sync, &mut p.trigger_sync),
+                    (position_sync, &mut p.position_sync),
+                ] {
                     if let Some(v) = v {
                         *f = v;
                     }
@@ -3002,7 +3429,9 @@ impl Command {
                         return Err("a point's beat is 0 and up, its value 0..=1".into());
                     }
                     let was = q.id.and_then(|i| held.iter().find(|p| p.id.0 == i)).filter(|p| seen.insert(p.id.0));
-                    let mut p = was.copied().unwrap_or(model::AutoPoint { id: Id::NONE, ..model::AutoPoint::new(q.beat, q.value) });
+                    let mut p = was
+                        .copied()
+                        .unwrap_or(model::AutoPoint { id: Id::NONE, ..model::AutoPoint::new(q.beat, q.value) });
                     (p.beat, p.value) = (q.beat, q.value);
                     if let Some(t) = q.tension {
                         p.tension = t.clamp(-1.0, 1.0);
@@ -3056,7 +3485,12 @@ impl Command {
                 if s.project.arrangements.len() < 2 {
                     return Err("The only arrangement cannot be deleted".into());
                 }
-                let i = s.project.arrangements.iter().position(|a| a.id.0 == arrangement).ok_or_else(|| format!("no arrangement {arrangement}"))?;
+                let i = s
+                    .project
+                    .arrangements
+                    .iter()
+                    .position(|a| a.id.0 == arrangement)
+                    .ok_or_else(|| format!("no arrangement {arrangement}"))?;
                 let shown = s.project.arrangement_index() == i;
                 s.project.get_mut().arrangements.remove(i);
                 if shown {
@@ -3067,7 +3501,12 @@ impl Command {
                 none
             }
             Command::SetArrangement { arrangement, name } => {
-                let i = s.project.arrangements.iter().position(|a| a.id.0 == arrangement).ok_or_else(|| format!("no arrangement {arrangement}"))?;
+                let i = s
+                    .project
+                    .arrangements
+                    .iter()
+                    .position(|a| a.id.0 == arrangement)
+                    .ok_or_else(|| format!("no arrangement {arrangement}"))?;
                 s.project.get_mut().arrangements[i].name = text(&name);
                 none
             }
@@ -3076,12 +3515,15 @@ impl Command {
                 let list = clips.iter().map(|c| c.made(&s.project, &held)).collect::<Result<Vec<_>, _>>()?;
                 // Each id once: a second clip naming one is new.
                 let mut seen = std::collections::HashSet::new();
-                let list: Vec<Clip> = list.into_iter().map(|mut c| {
-                    if !c.id.is_none() && !seen.insert(c.id.0) {
-                        c.id = Id::NONE;
-                    }
-                    c
-                }).collect();
+                let list: Vec<Clip> = list
+                    .into_iter()
+                    .map(|mut c| {
+                        if !c.id.is_none() && !seen.insert(c.id.0) {
+                            c.id = Id::NONE;
+                        }
+                        c
+                    })
+                    .collect();
                 crate::edit::playlist::arr_mut(s).clips = list;
                 s.control.settle(s.project.get_mut());
                 s.touched.clips = true;
@@ -3171,7 +3613,13 @@ impl Command {
             }
 
             Command::SetClipLfo { channel, on, add, amount, speed, tension, skew, pulse_width } => {
-                for (name, v, lo, hi) in [("amount", amount, 0, 128), ("speed", speed, 0, 65536), ("tension", tension, -128, 128), ("skew", skew, -128, 128), ("pulse_width", pulse_width, -128, 128)] {
+                for (name, v, lo, hi) in [
+                    ("amount", amount, 0, 128),
+                    ("speed", speed, 0, 65536),
+                    ("tension", tension, -128, 128),
+                    ("skew", skew, -128, 128),
+                    ("pulse_width", pulse_width, -128, 128),
+                ] {
                     if v.is_some_and(|v| !(lo..=hi).contains(&v)) {
                         return Err(format!("{name} must be {lo}..={hi}"));
                     }
@@ -3186,7 +3634,13 @@ impl Command {
                 if let Some(add) = add {
                     l.mode = u8::from(add);
                 }
-                for (field, v) in [(&mut l.amount, amount), (&mut l.speed, speed), (&mut l.tension, tension), (&mut l.skew, skew), (&mut l.pulse_width, pulse_width)] {
+                for (field, v) in [
+                    (&mut l.amount, amount),
+                    (&mut l.speed, speed),
+                    (&mut l.tension, tension),
+                    (&mut l.skew, skew),
+                    (&mut l.pulse_width, pulse_width),
+                ] {
                     if let Some(v) = v {
                         *field = v;
                     }
@@ -3195,7 +3649,8 @@ impl Command {
             }
             Command::SetMidiOut { channel, midi_channel, port, patch, bank, bank2, send_levels, map_color } => {
                 let row = channel_row(&s.project, channel)?;
-                let mut st = crate::lemon_midi_out::row_settings(&s.project, row).ok_or_else(|| format!("channel {channel} is not a MIDI Out"))?;
+                let mut st = crate::lemon_midi_out::row_settings(&s.project, row)
+                    .ok_or_else(|| format!("channel {channel} is not a MIDI Out"))?;
                 if midi_channel.is_some_and(|c| c > 15) || patch.is_some_and(|p| p > 128) {
                     return Err("the MIDI channel is 0..=15 and the patch 0..=128".into());
                 }
@@ -3212,13 +3667,20 @@ impl Command {
                 none
             }
             Command::SetMember { container, member, wet, dry, name, color, icon, auto_bypass, threaded } => {
-                let (t, k) = crate::edit::container::id_place(s, container).ok_or_else(|| format!("no container {container}"))?;
+                let (t, k) = crate::edit::container::id_place(s, container)
+                    .ok_or_else(|| format!("no container {container}"))?;
                 let wet = wet.map(|v| unit("wet", v, 0.0, 1.0)).transpose()?;
                 let dry = dry.map(|v| unit("dry", v, 0.0, 1.0)).transpose()?;
                 let color = color.map(|c| parse_color(&c)).transpose()?;
                 let icon = match icon {
                     Some(n) if n.is_empty() => Some(None),
-                    Some(n) => Some(Some(crate::icon::ICONS.iter().find(|(x, _)| *x == n).map(|(_, i)| *i).ok_or_else(|| format!("no icon {n}"))?)),
+                    Some(n) => Some(Some(
+                        crate::icon::ICONS
+                            .iter()
+                            .find(|(x, _)| *x == n)
+                            .map(|(_, i)| *i)
+                            .ok_or_else(|| format!("no icon {n}"))?,
+                    )),
                     None => None,
                 };
                 if crate::edit::container::member(s, t, k, member).is_none() {
@@ -3285,16 +3747,27 @@ impl Command {
                 none
             }
             Command::AddMember { container, plugin, instrument } => {
-                let (t, k) = crate::edit::container::id_place(s, container).ok_or_else(|| format!("no container {container}"))?;
+                let (t, k) = crate::edit::container::id_place(s, container)
+                    .ok_or_else(|| format!("no container {container}"))?;
                 if instrument && k != crate::container::CHANNEL {
                     return Err("an instrument goes in a channel's container".into());
                 }
                 let (uid, name) = plugin_named(s, &plugin, instrument)?;
                 let mut list = crate::edit::container::members(s, t, k).unwrap_or_default();
                 // The smallest free id: a removed member's goes to the next one added (its clips and links would follow it).
-                let id = crate::container::free_id(&list).ok_or_else(|| format!("A container holds at most {} effects", model::target::MEMBER_IDS))?;
+                let id = crate::container::free_id(&list)
+                    .ok_or_else(|| format!("A container holds at most {} effects", model::target::MEMBER_IDS))?;
                 let (wet, dry) = if instrument { crate::container::INSTRUMENT_LEVELS } else { (1.0, 0.0) };
-                list.push(crate::container::Member { id, instrument, uid, name, wet, dry, state: Vec::new(), ..Default::default() });
+                list.push(crate::container::Member {
+                    id,
+                    instrument,
+                    uid,
+                    name,
+                    wet,
+                    dry,
+                    state: Vec::new(),
+                    ..Default::default()
+                });
                 crate::edit::container::set_members(s, t, k, &list);
                 Ok(serde_json::json!({ "member": id }))
             }
@@ -3385,7 +3858,11 @@ fn put(s: &mut crate::session::Session, t: Taken) {
             s.touched.notes = true;
         }
         Taken::Lfo(id, l) => {
-            if let Some(a) = channel_row(&s.project, id).ok().map(|row| s.project.channels[row].index).and_then(|ch| s.project.get_mut().automation_mut(ch)) {
+            if let Some(a) = channel_row(&s.project, id)
+                .ok()
+                .map(|row| s.project.channels[row].index)
+                .and_then(|ch| s.project.get_mut().automation_mut(ch))
+            {
                 a.lfo = *l;
             }
         }
@@ -3485,7 +3962,8 @@ fn put(s: &mut crate::session::Session, t: Taken) {
         }
         Taken::WithOn(t, on) => {
             // A track that is there before and after keeps its light as it is now (`Mutes::keep`).
-            let now: std::collections::HashMap<u32, bool> = s.project.mixer.iter().map(|m| (m.id.0, m.enabled)).collect();
+            let now: std::collections::HashMap<u32, bool> =
+                s.project.mixer.iter().map(|m| (m.id.0, m.enabled)).collect();
             put(s, *t);
             for (id, on, armed) in on {
                 if let Some(m) = s.project.get_mut().mixer.iter_mut().find(|m| m.id.0 == id) {
@@ -3532,7 +4010,17 @@ pub(crate) fn put_channel_back(s: &mut crate::session::Session, row: usize, mut 
     c.index = n as u16;
     s.project.get_mut().channels.push(c);
     // The new last channel goes to its row, the ones from there one down.
-    let map: Vec<Option<usize>> = (0..=n).map(|r| Some(if r == n { row } else if r < row { r } else { r + 1 })).collect();
+    let map: Vec<Option<usize>> = (0..=n)
+        .map(|r| {
+            Some(if r == n {
+                row
+            } else if r < row {
+                r
+            } else {
+                r + 1
+            })
+        })
+        .collect();
     crate::edit::rack::remap_project(s.project.get_mut(), &map);
     crate::edit::rack::remap_session(s, &map);
     // The views follow, and the clip selection by id.
@@ -3560,7 +4048,11 @@ fn zips(p: &Project) -> Taken {
 
 /// The filter groups now (`Taken::Groups`).
 fn groups(p: &Project) -> Taken {
-    Taken::Groups(Box::new((p.groups.clone(), p.channels.iter().map(|c| (c.id.0, c.rack.group)).collect(), p.current_group)))
+    Taken::Groups(Box::new((
+        p.groups.clone(),
+        p.channels.iter().map(|c| (c.id.0, c.rack.group)).collect(),
+        p.current_group,
+    )))
 }
 
 /// Which channels' mute states are locked now (`Taken::Locks`).
@@ -3601,7 +4093,8 @@ impl Command {
 /// the selections kept where their things still are.
 fn restore(s: &mut crate::session::Session, side: Side) {
     let old: Vec<u32> = s.project.channels.iter().map(|c| c.id.0).collect();
-    let new_row: std::collections::HashMap<u32, usize> = side.project.channels.iter().enumerate().map(|(r, c)| (c.id.0, r)).collect();
+    let new_row: std::collections::HashMap<u32, usize> =
+        side.project.channels.iter().enumerate().map(|(r, c)| (c.id.0, r)).collect();
     let map: Vec<Option<usize>> = old.iter().map(|id| new_row.get(id).copied()).collect();
     let Side { project, tempo, pattern, loop_type } = side;
     let shown = s.pattern();
@@ -3682,7 +4175,8 @@ fn notes_of(p: &Project, notes: &[NoteIn], held: &[Note]) -> Result<Vec<Note>, E
                 _ => Ok(v),
             };
             let was = n.id.filter(|&i| i != 0).and_then(|i| held.iter().find(|h| h.id.0 == i));
-            let mut x = Note { id: Id(n.id.unwrap_or(0)), ..was.copied().unwrap_or_else(|| Note::step(ch, n.position)) };
+            let mut x =
+                Note { id: Id(n.id.unwrap_or(0)), ..was.copied().unwrap_or_else(|| Note::step(ch, n.position)) };
             (x.channel, x.position, x.length, x.key) = (ch, n.position, n.length, n.key);
             let keep = |v: Option<u8>, now: u8, new: u8| v.unwrap_or(if was.is_some() { now } else { new });
             x.velocity = keep(n.velocity.map(|v| v.min(128)), x.velocity, 100);

@@ -13,9 +13,7 @@ pub use crate::edit::playlist::*;
 pub use crate::icon::ICONS;
 use std::path::{Path, PathBuf};
 
-use model::{
-    target, AutoMode, AutoPoint, ChannelKind, Clip, ClipSource, PlaylistTrack, Rgb, TimeMarker,
-};
+use model::{target, AutoMode, AutoPoint, ChannelKind, Clip, ClipSource, PlaylistTrack, Rgb, TimeMarker};
 use ui::Rect;
 
 use crate::app::{App, Drag, State};
@@ -99,10 +97,14 @@ pub fn arr_commit(s: &mut State, extra: Vec<Command>) -> bool {
     let p = &s.session.project;
     let mut commands = std::mem::take(&mut s.playlist.arr_first);
     if clips_changed {
-        commands.push(Command::SetClips { clips: clips1.iter().map(|c| crate::control::command::ClipIn::of(c, p)).collect() });
+        commands.push(Command::SetClips {
+            clips: clips1.iter().map(|c| crate::control::command::ClipIn::of(c, p)).collect(),
+        });
     }
     if markers_changed {
-        commands.push(Command::SetMarkers { markers: markers1.iter().map(crate::control::command::MarkerIn::of).collect() });
+        commands.push(Command::SetMarkers {
+            markers: markers1.iter().map(crate::control::command::MarkerIn::of).collect(),
+        });
     }
     commands.extend(extra);
     {
@@ -118,7 +120,9 @@ pub fn arr_commit(s: &mut State, extra: Vec<Command>) -> bool {
 
 /// The points of automation channel `ch` (its index) as an edit or a drag of them starts (`auto_commit`).
 pub fn auto_begin(s: &mut State, ch: u16, name: &'static str) {
-    if s.session.project.automation(ch).is_some_and(|a| a.points.iter().any(|p| p.id.is_none())) || s.session.project.channels.iter().any(|c| c.id.is_none()) {
+    if s.session.project.automation(ch).is_some_and(|a| a.points.iter().any(|p| p.id.is_none()))
+        || s.session.project.channels.iter().any(|c| c.id.is_none())
+    {
         crate::control_ui::settle_ids(s);
     }
     s.playlist.auto_before = s.session.project.automation(ch).map(|a| (name, ch, a.points.clone()));
@@ -156,7 +160,10 @@ pub fn track_cmd(t: u16) -> Command {
 
 /// Every track's mute state now (a project without an arrangement yet: a new one's, every track on).
 fn tracks_on(s: &State) -> Vec<bool> {
-    s.session.project.arrangement().map_or_else(|| vec![true; usize::from(TRACKS)], |a| a.tracks.iter().map(|t| t.enabled).collect())
+    s.session
+        .project
+        .arrangement()
+        .map_or_else(|| vec![true; usize::from(TRACKS)], |a| a.tracks.iter().map(|t| t.enabled).collect())
 }
 
 /// The tracks on or off as `on` says, one step (the tracks whose state changes).
@@ -213,8 +220,17 @@ pub enum PlTool {
 }
 
 impl PlTool {
-    pub const ALL: [PlTool; 9] =
-        [PlTool::Draw, PlTool::Paint, PlTool::Delete, PlTool::Mute, PlTool::Slip, PlTool::Slice, PlTool::Select, PlTool::Zoom, PlTool::Playback];
+    pub const ALL: [PlTool; 9] = [
+        PlTool::Draw,
+        PlTool::Paint,
+        PlTool::Delete,
+        PlTool::Mute,
+        PlTool::Slip,
+        PlTool::Slice,
+        PlTool::Select,
+        PlTool::Zoom,
+        PlTool::Playback,
+    ];
 
     pub fn from_letter(c: &str) -> Option<PlTool> {
         Some(match c.to_ascii_lowercase().as_str() {
@@ -347,7 +363,11 @@ pub enum Overlay {
     Marquee(Rect),
     ZoomBox(Rect),
     /// Slice line at a tick over a span of tracks.
-    Slice { tick: u32, t0: u16, t1: u16 },
+    Slice {
+        tick: u32,
+        t0: u16,
+        t1: u16,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -688,7 +708,18 @@ pub struct PItem {
 
 impl PItem {
     pub fn new(label: impl Into<Cow<'static, str>>, cmd: Cmd) -> Self {
-        PItem { label: label.into(), key: "", cmd, mark: Mark::None, enabled: true, dim: false, head: false, sep: false, col: false, children: Vec::new() }
+        PItem {
+            label: label.into(),
+            key: "",
+            cmd,
+            mark: Mark::None,
+            enabled: true,
+            dim: false,
+            head: false,
+            sep: false,
+            col: false,
+            children: Vec::new(),
+        }
     }
     pub fn key(mut self, k: &'static str) -> Self {
         self.key = k;
@@ -980,7 +1011,6 @@ impl PlaylistState {
     }
 }
 
-
 // ---------------------------------------------------------------------------------------------------------
 // Geometry
 
@@ -1072,7 +1102,15 @@ impl PGeom {
         let ppq = u32::from(s.session.project.ppq.max(4));
         let bar_w = s.playlist_bar_w;
         let rows = std::rc::Rc::new(Rows::new(s));
-        PGeom { grid, ppt: bar_w / (ppq * 4) as f32, scroll_x: s.playlist_scroll.0, scroll_y: s.playlist_scroll.1, ppq, bar_w, rows }
+        PGeom {
+            grid,
+            ppt: bar_w / (ppq * 4) as f32,
+            scroll_x: s.playlist_scroll.0,
+            scroll_y: s.playlist_scroll.1,
+            ppq,
+            bar_w,
+            rows,
+        }
     }
 
     /// Screen x of content x `px` (pixels from the song start), exact on the 1/256 px grid. Every position the
@@ -1146,13 +1184,18 @@ fn add_every(s: &mut State, n: u32, base: &str) {
     let end = clips(&s.session).iter().map(|c| c.end()).max().unwrap_or(0);
     let (a, b) = s.playlist.range.unwrap_or((0, end));
     let step = (bar(&s.session) * n).max(1);
-    let all = (a..b).step_by(step as usize).enumerate().map(|(k, t)| TimeMarker::new(t, &format!("{base} #{}", k + 1))).collect();
+    let all = (a..b)
+        .step_by(step as usize)
+        .enumerate()
+        .map(|(k, t)| TimeMarker::new(t, &format!("{base} #{}", k + 1)))
+        .collect();
     add_markers(s, all);
 }
 
 /// Markers `all` added, one step.
 fn add_markers(s: &mut State, all: Vec<TimeMarker>) {
-    let commands = all.iter().map(|m| Command::AddMarker { marker: crate::control::command::MarkerIn::of(m) }).collect();
+    let commands =
+        all.iter().map(|m| Command::AddMarker { marker: crate::control::command::MarkerIn::of(m) }).collect();
     if let Some(e) = arr_apply(s, ARRANGER_EDIT, commands) {
         s.message = Some(e);
     }
@@ -1168,7 +1211,14 @@ fn marker_id(s: &mut State, i: usize) -> Option<u32> {
 
 /// `Command::SetMarker` on marker `i` setting nothing yet.
 fn marker_cmd(s: &mut State, i: usize) -> Option<Command> {
-    Some(Command::SetMarker { marker: marker_id(s, i)?, position: None, name: None, kind: None, numerator: None, denominator: None })
+    Some(Command::SetMarker {
+        marker: marker_id(s, i)?,
+        position: None,
+        name: None,
+        kind: None,
+        numerator: None,
+        denominator: None,
+    })
 }
 
 /// The current clip source (the current pattern unless another was picked).
@@ -1216,11 +1266,21 @@ const CATCH_PX: f32 = 7.0;
 /// `tick` within 7 px.
 fn catch(s: &State, g: &PGeom, tick: f32, skip: &[usize]) -> Option<u32> {
     let targets: Vec<u32> = match s.playlist.snap {
-        EditorSnap::Events => clips(&s.session).iter().enumerate().filter(|(i, _)| !skip.contains(i)).flat_map(|(_, c)| [c.position, c.end()]).collect(),
+        EditorSnap::Events => clips(&s.session)
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !skip.contains(i))
+            .flat_map(|(_, c)| [c.position, c.end()])
+            .collect(),
         EditorSnap::Markers => markers(&s.session).iter().map(|m| m.position).collect(),
         _ => return None,
     };
-    targets.into_iter().map(|t| (t, (t as f32 - tick).abs() * g.ppt)).filter(|&(_, px)| px <= CATCH_PX).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(t, _)| t)
+    targets
+        .into_iter()
+        .map(|t| (t, (t as f32 - tick).abs() * g.ppt))
+        .filter(|&(_, px)| px <= CATCH_PX)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(t, _)| t)
 }
 
 /// Where a click at `tick` lands (§4): the nearest unit (Cell: the start of the cell it is in), the tick under the
@@ -1340,7 +1400,8 @@ fn remove(s: &mut State, idx: Vec<usize>) {
         }
     }
     let sel = std::mem::take(&mut s.playlist.sel);
-    s.playlist.sel = sel.into_iter().filter(|i| !idx.contains(i)).map(|i| i - idx.iter().filter(|&&d| d < i).count()).collect();
+    s.playlist.sel =
+        sel.into_iter().filter(|i| !idx.contains(i)).map(|i| i - idx.iter().filter(|&&d| d < i).count()).collect();
     s.playlist.hover_clip = None;
     s.session.dirty = true;
 }
@@ -1544,9 +1605,14 @@ pub fn paste(s: &mut State) {
 /// selection's length of empty space at its start (all tracks), slicing the clips that cross it; without a time
 /// selection, one bar at the song position (§5, OS).
 pub fn insert_space(s: &mut State) -> (u32, u32) {
-    let (r0, r1) = s.playlist.range.filter(|r| r.1 > r.0).unwrap_or_else(|| (s.session.song_pos, s.session.song_pos + bar(&s.session)));
+    let (r0, r1) = s
+        .playlist
+        .range
+        .filter(|r| r.1 > r.0)
+        .unwrap_or_else(|| (s.session.song_pos, s.session.song_pos + bar(&s.session)));
     let len = r1 - r0;
-    let ids: Vec<usize> = clips(&s.session).iter().enumerate().filter(|(_, c)| c.position < r0 && c.end() > r0).map(|(i, _)| i).collect();
+    let ids: Vec<usize> =
+        clips(&s.session).iter().enumerate().filter(|(_, c)| c.position < r0 && c.end() > r0).map(|(i, _)| i).collect();
     for i in ids {
         split(&mut s.session, i, r0);
     }
@@ -1571,12 +1637,22 @@ pub fn delete_space(s: &mut State) -> bool {
     let len = r1 - r0;
     // Cut clips at both edges, drop what lies inside, move the rest.
     for t in [r0, r1] {
-        let ids: Vec<usize> = clips(&s.session).iter().enumerate().filter(|(_, c)| c.position < t && c.end() > t).map(|(i, _)| i).collect();
+        let ids: Vec<usize> = clips(&s.session)
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.position < t && c.end() > t)
+            .map(|(i, _)| i)
+            .collect();
         for i in ids {
             split(&mut s.session, i, t);
         }
     }
-    let inside: Vec<usize> = clips(&s.session).iter().enumerate().filter(|(_, c)| c.position >= r0 && c.end() <= r1).map(|(i, _)| i).collect();
+    let inside: Vec<usize> = clips(&s.session)
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.position >= r0 && c.end() <= r1)
+        .map(|(i, _)| i)
+        .collect();
     remove(s, inside);
     let arr = arr_mut(&mut s.session);
     for c in &mut arr.clips {
@@ -1611,7 +1687,13 @@ pub fn shift_tracks(s: &mut State, d: i32) {
         let commands = sel
             .iter()
             .filter_map(|&i| all.get(i))
-            .map(|c| Command::SetClip { clip: c.id.0, position: None, track: Some((i32::from(c.track) + d) as u16 + 1), length: None, muted: None })
+            .map(|c| Command::SetClip {
+                clip: c.id.0,
+                position: None,
+                track: Some((i32::from(c.track) + d) as u16 + 1),
+                length: None,
+                muted: None,
+            })
             .collect();
         if let Some(e) = arr_apply(s, ARRANGER_EDIT, commands) {
             s.message = Some(e);
@@ -1623,7 +1705,9 @@ pub fn shift_tracks(s: &mut State, d: i32) {
     if u < 0 || u >= i32::from(TRACKS) {
         return;
     }
-    if let Some(e) = arr_apply(s, ARRANGER_EDIT, vec![Command::SwapPlaylistTracks { track: t as u16 + 1, with: u as u16 + 1 }]) {
+    if let Some(e) =
+        arr_apply(s, ARRANGER_EDIT, vec![Command::SwapPlaylistTracks { track: t as u16 + 1, with: u as u16 + 1 }])
+    {
         s.message = Some(e);
     }
     s.playlist.track = u as u16;
@@ -1754,7 +1838,8 @@ pub fn make_unique_audio(s: &mut State, i: usize) -> Option<String> {
             .collect();
         vec![Command::SetClips { clips: list }]
     };
-    let r = crate::control_ui::command_then(s, "Make unique", vec![Command::CloneChannel { channel, at_end: true }], then);
+    let r =
+        crate::control_ui::command_then(s, "Make unique", vec![Command::CloneChannel { channel, at_end: true }], then);
     if let Err(e) = r {
         return Some(e);
     }
@@ -1770,7 +1855,9 @@ pub fn make_unique_audio(s: &mut State, i: usize) -> Option<String> {
 pub fn make_unique_sample(s: &mut State, i: usize) -> String {
     let Some(c) = clips(&s.session).get(i).copied() else { return "Make unique as sample: no clip".into() };
     let ClipSource::Channel(ch) = c.source else { return "Make unique as sample: not an audio clip".into() };
-    let Some(row) = s.session.project.channels.iter().position(|x| x.index == ch) else { return "Make unique as sample: the clip's channel is gone".into() };
+    let Some(row) = s.session.project.channels.iter().position(|x| x.index == ch) else {
+        return "Make unique as sample: the clip's channel is gone".into();
+    };
     // The clip alone, at the start of a playing track; a fade the automatic crossfades derived from its neighbours
     // (no handle bit) is theirs, not the clip's.
     let mut p = s.session.project.clone();
@@ -1801,8 +1888,14 @@ pub fn make_unique_sample(s: &mut State, i: usize) -> String {
     if let Err(e) = std::fs::create_dir_all(&dir) {
         return format!("Make unique as sample: {e}");
     }
-    let base: String = crate::edit::rack::channel_name(&s.session, row).chars().map(|c| if r#"<>:"/\|?*"#.contains(c) { '_' } else { c }).collect();
-    let file = (1..).map(|k| dir.join(if k == 1 { format!("{base} (unique).wav") } else { format!("{base} (unique {k}).wav") })).find(|f| !f.exists()).expect("unbounded");
+    let base: String = crate::edit::rack::channel_name(&s.session, row)
+        .chars()
+        .map(|c| if r#"<>:"/\|?*"#.contains(c) { '_' } else { c })
+        .collect();
+    let file = (1..)
+        .map(|k| dir.join(if k == 1 { format!("{base} (unique).wav") } else { format!("{base} (unique {k}).wav") }))
+        .find(|f| !f.exists())
+        .expect("unbounded");
     let written = std::fs::File::create(&file).and_then(|f| {
         let mut w = std::io::BufWriter::new(f);
         engine::wav::write_f32_stereo(&mut w, rate, &audio)
@@ -1868,7 +1961,9 @@ pub fn make_unique_sample(s: &mut State, i: usize) -> String {
 
 /// First track at or below `from` with no clips overlapping `[a, b)`.
 pub fn free_track(s: &State, from: u16, a: u32, b: u32) -> u16 {
-    (from..TRACKS).find(|&t| !clips(&s.session).iter().any(|c| c.track == t && c.position < b && c.end() > a)).unwrap_or(from)
+    (from..TRACKS)
+        .find(|&t| !clips(&s.session).iter().any(|c| c.track == t && c.position < b && c.end() > a))
+        .unwrap_or(from)
 }
 
 /// The track below the last one that has clips.
@@ -1904,10 +1999,25 @@ pub fn create_automation_over(s: &mut State, tgt: u32, name: &str, value: f64, o
         _ => automation_span(s),
     };
     let beats = f64::from(b - a) / f64::from(ppq(&s.session));
-    let points = flp::project::new_automation(index, tgt, value, beats).points.iter().map(crate::control::command::PointIn::of).collect();
+    let points = flp::project::new_automation(index, tgt, value, beats)
+        .points
+        .iter()
+        .map(crate::control::command::PointIn::of)
+        .collect();
     // Spec: ui/settings-choices.md "Light mode and clip note colours (2026-10-16)" (`clip_colors`).
     let color = crate::control::command::color_text(Some(s.session.clip_colors.new_channel(index)));
-    let first = vec![Command::AddChannel { name: Some(name), plugin: None, sample: None, track: None, kind: Some("automation".into()), color, target: Some(tgt), points, children: Vec::new(), state: None }];
+    let first = vec![Command::AddChannel {
+        name: Some(name),
+        plugin: None,
+        sample: None,
+        track: None,
+        kind: Some("automation".into()),
+        color,
+        target: Some(tgt),
+        points,
+        children: Vec::new(),
+        state: None,
+    }];
     let track = free_track(s, over.map_or_else(|| track_after_used(s), |o| o.2), a, b);
     let made = crate::control_ui::command_then(s, crate::history::CREATE_AUTOMATION, first, |s, r| {
         let id = r.first().and_then(|v| v["channel"].as_u64()).map(|id| id as u32);
@@ -1946,7 +2056,18 @@ pub fn automation_channel(s: &mut State, target: u32, name: &str, points: Vec<mo
     let index = s.session.project.channels.iter().map(|c| c.index + 1).max().unwrap_or(0);
     let color = crate::control::command::color_text(Some(s.session.clip_colors.new_channel(index)));
     let points = points.iter().map(crate::control::command::PointIn::of).collect();
-    let first = vec![Command::AddChannel { name: Some(name), plugin: None, sample: None, track: None, kind: Some("automation".into()), color, target: Some(target), points, children: Vec::new(), state: None }];
+    let first = vec![Command::AddChannel {
+        name: Some(name),
+        plugin: None,
+        sample: None,
+        track: None,
+        kind: Some("automation".into()),
+        color,
+        target: Some(target),
+        points,
+        children: Vec::new(),
+        state: None,
+    }];
     let n = s.pattern();
     let made = crate::control_ui::command_then(s, crate::events::TURN_INTO_CLIP, first, |s, r| {
         let id = r.first().and_then(|v| v["channel"].as_u64()).map(|id| id as u32);
@@ -1955,7 +2076,16 @@ pub fn automation_channel(s: &mut State, target: u32, name: &str, points: Vec<mo
         // The control's events leave the pattern: the clip drives it now.
         if let Some(p) = s.session.project.pattern(n).filter(|p| p.controls.iter().any(|c| c.kind == target)) {
             let kept = p.controls.iter().filter(|c| c.kind != target);
-            let controls = kept.map(|c| crate::control::command::ControlIn { position: c.position, value: c.value, channel: None, param: None, kind: Some(c.kind), id: (c.id.0 != 0).then_some(c.id.0) }).collect();
+            let controls = kept
+                .map(|c| crate::control::command::ControlIn {
+                    position: c.position,
+                    value: c.value,
+                    channel: None,
+                    param: None,
+                    kind: Some(c.kind),
+                    id: (c.id.0 != 0).then_some(c.id.0),
+                })
+                .collect();
             v.push(Command::SetControls { pattern: p.id.0, controls });
         }
         v
@@ -1989,7 +2119,15 @@ pub fn add_clip_channel(s: &mut State, kind: ChannelKind) -> usize {
     let name = unique_channel_name(&s.session, if audio { "Audio Clip" } else { "Automation Clip" });
     let color = (!audio).then(|| Rgb::new(0x5a, 0x74, 0x4c));
     let group = if audio { "Audio" } else { "Automation" };
-    let row = add_kind_channel(s, if audio { "Add audio clip" } else { "Add automation clip" }, if audio { "audio_clip" } else { "automation" }, name, color, Vec::new(), Some(group));
+    let row = add_kind_channel(
+        s,
+        if audio { "Add audio clip" } else { "Add automation clip" },
+        if audio { "audio_clip" } else { "automation" },
+        name,
+        color,
+        Vec::new(),
+        Some(group),
+    );
     s.selected_channel = row;
     s.rack.select_only(row);
     crate::rack::autosize(s);
@@ -2002,7 +2140,15 @@ pub fn add_clip_channel(s: &mut State, kind: ChannelKind) -> usize {
 /// A channel of kind `kind` (`Command::AddChannel`) named `name`, in filter group `group` (made when the project has
 /// none, and shown), one step `step`; the rack's selection and the clip source before it go back with its undo
 /// (`follow::RackView`). Its row.
-fn add_kind_channel(s: &mut State, step: &'static str, kind: &str, name: String, color: Option<Rgb>, children: Vec<u32>, group: Option<&str>) -> usize {
+fn add_kind_channel(
+    s: &mut State,
+    step: &'static str,
+    kind: &str,
+    name: String,
+    color: Option<Rgb>,
+    children: Vec<u32>,
+    group: Option<&str>,
+) -> usize {
     let view = crate::follow::RackView::now(s);
     let c = Command::AddChannel {
         name: Some(name),
@@ -2031,7 +2177,12 @@ fn add_kind_channel(s: &mut State, step: &'static str, kind: &str, name: String,
     if let Some(step) = s.session.history.newest_id() {
         s.rack_views.insert(step, view);
     }
-    s.session.project.channels.iter().position(|c| c.id.0 == id).unwrap_or(s.session.project.channels.len().saturating_sub(1))
+    s.session
+        .project
+        .channels
+        .iter()
+        .position(|c| c.id.0 == id)
+        .unwrap_or(s.session.project.channels.len().saturating_sub(1))
 }
 
 /// ADD > Layer (spec: ui/add-clip-channels.md §4, Haze's design): a layer channel at the end of the rack named
@@ -2040,7 +2191,8 @@ fn add_kind_channel(s: &mut State, step: &'static str, kind: &str, name: String,
 /// channel. One undo step. Returns the rack row.
 pub fn add_layer_channel(s: &mut State) -> usize {
     crate::mixer::track_ids(s);
-    let children: Vec<u32> = s.rack.sel.iter().filter_map(|&r| s.session.project.channels.get(r)).map(|c| c.id.0).collect();
+    let children: Vec<u32> =
+        s.rack.sel.iter().filter_map(|&r| s.session.project.channels.get(r)).map(|c| c.id.0).collect();
     let name = unique_channel_name(&s.session, "Layer");
     let row = add_kind_channel(s, "Add layer", "layer", name, None, children, None);
     s.selected_channel = row;
@@ -2111,13 +2263,17 @@ pub fn value_text(s: &State, ch: u16, v: f64) -> String {
     let tgt = s.session.project.automation(ch).and_then(|a| a.target()).map(target::decode);
     match tgt {
         Some(target::Target::Tempo) => format!("{:.3} BPM", auto_tempo(v)),
-        Some(target::Target::ChannelPan(_) | target::Target::MixerPan(_)) => crate::knobs::pan_text(((v - 0.5) * 2.0) as f32),
+        Some(target::Target::ChannelPan(_) | target::Target::MixerPan(_)) => {
+            crate::knobs::pan_text(((v - 0.5) * 2.0) as f32)
+        }
         Some(target::Target::ChannelPitch(_)) => format!("{:+} cents", engine::laws::auto_pitch_cents(v)),
         Some(target::Target::MixerVolume(_)) => crate::views::mixer::fader_db_text(v),
         // The rack's swing knob, mixer box and LED as they show the value (spec: flp/events/automation.md "Targets").
         Some(target::Target::MainSwing) => format!("{:.0}%", f64::from(target::swing_of(v)) / 1.28),
         Some(target::Target::MainPitch) => format!("{:+} cents", target::main_pitch_of(v)),
-        Some(target::Target::ChannelMixerTrack(_)) => crate::views::rack::insert_name(target::mixer_track_of(v, crate::mixer::max_insert(&s.session.project))),
+        Some(target::Target::ChannelMixerTrack(_)) => {
+            crate::views::rack::insert_name(target::mixer_track_of(v, crate::mixer::max_insert(&s.session.project)))
+        }
         Some(target::Target::ChannelOn(_)) => (if target::channel_on(v) { "On" } else { "Off" }).into(),
         Some(t @ (target::Target::ChannelParam(..) | target::Target::SlotParam(..))) => {
             crate::params_ui::value_text(s, t, v).unwrap_or_else(|| format!("{:.0}%", v * 100.0))
@@ -2131,7 +2287,10 @@ pub fn value_text(s: &State, ch: u16, v: f64) -> String {
 
 pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
     let snap_items = snap_items(s);
-    let tools = PlTool::ALL.iter().map(|&t| PItem::new(format!("{t:?}"), Cmd::Tool(t)).mark(Mark::Radio(s.playlist.tool == t))).collect();
+    let tools = PlTool::ALL
+        .iter()
+        .map(|&t| PItem::new(format!("{t:?}"), Cmd::Tool(t)).mark(Mark::Radio(s.playlist.tool == t)))
+        .collect();
     let items = vec![
         PItem::sub(
             "Edit",
@@ -2165,7 +2324,8 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
                 PItem::new("Pitch selected audio clips one semitone up", Cmd::PitchSelected(1)).key("8"),
                 PItem::new("Reverse selected audio clips", Cmd::ReverseSelected).key("9"),
                 PItem::sep(),
-                PItem::new("Automatic crossfades", Cmd::AutoCrossfades).mark(Mark::Check(s.session.project.auto_crossfades.unwrap_or(false))),
+                PItem::new("Automatic crossfades", Cmd::AutoCrossfades)
+                    .mark(Mark::Check(s.session.project.auto_crossfades.unwrap_or(false))),
             ],
         ),
         PItem::sub(
@@ -2193,7 +2353,10 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
         ),
         PItem::sub(
             "Group",
-            vec![PItem::new("Group", Cmd::GroupClips).key("Shift+G"), PItem::new("Ungroup", Cmd::UngroupClips).key("Alt+G")],
+            vec![
+                PItem::new("Group", Cmd::GroupClips).key("Shift+G"),
+                PItem::new("Ungroup", Cmd::UngroupClips).key("Alt+G"),
+            ],
         ),
         PItem::sub(
             "Zoom",
@@ -2214,9 +2377,11 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
         PItem::new("Prepare for performance mode", Cmd::PerfPrepare),
         PItem::new("Performance mode", Cmd::PerfToggle).key("Ctrl+P").mark(Mark::Check(crate::perform_ui::on(s))),
         PItem::new("Performance clip progress", Cmd::PerfClipProgress).mark(Mark::Check(s.playlist.perf_clip_progress)),
-        PItem::new("Performance track progress", Cmd::PerfTrackProgress).mark(Mark::Check(s.playlist.perf_track_progress)),
+        PItem::new("Performance track progress", Cmd::PerfTrackProgress)
+            .mark(Mark::Check(s.playlist.perf_track_progress)),
         PItem::new("Ctrl+click triggers +Scene", Cmd::PerfPlusScene).mark(Mark::Check(s.playlist.perf_plus_scene)),
-        PItem::new("Velocity picks sub-clips", Cmd::PerfVelocitySubclips).mark(Mark::Check(s.playlist.perf_velocity_subclips)),
+        PItem::new("Velocity picks sub-clips", Cmd::PerfVelocitySubclips)
+            .mark(Mark::Check(s.playlist.perf_velocity_subclips)),
     ];
     Popup { x, y, items, sub: None, scroll: [0; 2] }
 }
@@ -2242,7 +2407,11 @@ fn time_marker_items(s: &State) -> Vec<PItem> {
 
 /// Quantize song jumps ▸ (§7a): Off, Beats, Bars, 2, 4 or 8 bars.
 fn jump_items(s: &State) -> Vec<PItem> {
-    JUMP_UNITS.iter().enumerate().map(|(k, l)| PItem::new(*l, Cmd::JumpQuantize(k as u8)).mark(Mark::Radio(s.playlist.jump_quantize == k as u8))).collect()
+    JUMP_UNITS
+        .iter()
+        .enumerate()
+        .map(|(k, l)| PItem::new(*l, Cmd::JumpQuantize(k as u8)).mark(Mark::Radio(s.playlist.jump_quantize == k as u8)))
+        .collect()
 }
 
 const JUMP_UNITS: [&str; 6] = ["Off", "Beats", "Bars", "2 bars", "4 bars", "8 bars"];
@@ -2266,25 +2435,50 @@ pub fn jump_unit(s: &State) -> Option<u32> {
 pub fn key_items(s: &State) -> Vec<PItem> {
     let pl = &s.playlist;
     let mut items = vec![PItem::head("Root note")];
-    items.extend(model::NOTE_NAMES.iter().enumerate().map(|(k, n)| PItem::new(*n, Cmd::KeyRoot(k as u8)).mark(Mark::Radio(pl.key_root == k as u8))));
+    items.extend(
+        model::NOTE_NAMES
+            .iter()
+            .enumerate()
+            .map(|(k, n)| PItem::new(*n, Cmd::KeyRoot(k as u8)).mark(Mark::Radio(pl.key_root == k as u8))),
+    );
     items.extend([PItem::col(), PItem::head("Scale")]);
     let check = |k: i32| Mark::Check(pl.key_scale == k);
-    items.extend([PItem::new("Default", Cmd::AddKeyMarker(-1)).mark(check(-1)), PItem::new("Black notes", Cmd::AddKeyMarker(-2)).mark(check(-2)), PItem::sep()]);
-    items.extend(model::SCALES.iter().enumerate().map(|(k, (n, _))| PItem::new(*n, Cmd::AddKeyMarker(k as i32)).mark(check(k as i32))));
+    items.extend([
+        PItem::new("Default", Cmd::AddKeyMarker(-1)).mark(check(-1)),
+        PItem::new("Black notes", Cmd::AddKeyMarker(-2)).mark(check(-2)),
+        PItem::sep(),
+    ]);
+    items.extend(
+        model::SCALES
+            .iter()
+            .enumerate()
+            .map(|(k, (n, _))| PItem::new(*n, Cmd::AddKeyMarker(k as i32)).mark(check(k as i32))),
+    );
     items
 }
 
 /// Add one every ▸ (§7a): every bar, 2, 4 or 8 bars.
 fn every_items() -> Vec<PItem> {
-    [(1, "Bar"), (2, "2 bars"), (4, "4 bars"), (8, "8 bars")].into_iter().map(|(n, l)| PItem::new(l, Cmd::MarkerEvery(n))).collect()
+    [(1, "Bar"), (2, "2 bars"), (4, "4 bars"), (8, "8 bars")]
+        .into_iter()
+        .map(|(n, l)| PItem::new(l, Cmd::MarkerEvery(n)))
+        .collect()
 }
 
 /// The magnet's Snap menu and the ▸ menu's Snap submenu (§4): Main, Line, Cell, (none) to Bar, Events and Markers.
 fn snap_items(s: &State) -> Vec<PItem> {
     let now = s.playlist.snap;
     let radio = |p: EditorSnap| PItem::new(p.label(), Cmd::Snap(p)).mark(Mark::Radio(now == p));
-    let mut items = vec![radio(EditorSnap::Main), PItem::sep(), radio(EditorSnap::Grid(Snap::Line)), radio(EditorSnap::Grid(Snap::Cell)), PItem::sep()];
-    items.extend(Snap::MENU.iter().filter(|sn| !matches!(sn, Snap::Line | Snap::Cell)).map(|&sn| radio(EditorSnap::Grid(sn))));
+    let mut items = vec![
+        radio(EditorSnap::Main),
+        PItem::sep(),
+        radio(EditorSnap::Grid(Snap::Line)),
+        radio(EditorSnap::Grid(Snap::Cell)),
+        PItem::sep(),
+    ];
+    items.extend(
+        Snap::MENU.iter().filter(|sn| !matches!(sn, Snap::Line | Snap::Cell)).map(|&sn| radio(EditorSnap::Grid(sn))),
+    );
     items.extend([PItem::sep(), radio(EditorSnap::Events), radio(EditorSnap::Markers)]);
     items
 }
@@ -2318,11 +2512,16 @@ fn pick(app: &mut App, c: PickCmd, ch: u16) -> Option<String> {
     match c {
         PickCmd::Preview => {
             // The source as one clip of its own length (the fitted length, else that of a clip of it).
-            let fit = audio_fits(&s.session).and_then(|f| f.get(&ch).copied().flatten()).map(|(t, _)| t.round().max(1.0) as u32);
+            let fit = audio_fits(&s.session)
+                .and_then(|f| f.get(&ch).copied().flatten())
+                .map(|(t, _)| t.round().max(1.0) as u32);
             let len = fit.or_else(|| clips(&s.session).iter().find(|c| c.source == src).map(|c| c.length))?;
             app.preview_clip(&Clip::new(0, len, 0, src));
         }
-        PickCmd::SelectInPlaylist => s.playlist.sel = clips(&s.session).iter().enumerate().filter(|(_, c)| c.source == src).map(|(i, _)| i).collect(),
+        PickCmd::SelectInPlaylist => {
+            s.playlist.sel =
+                clips(&s.session).iter().enumerate().filter(|(_, c)| c.source == src).map(|(i, _)| i).collect()
+        }
         PickCmd::Group => crate::rack::open_box(s, crate::rack::RBox::GroupSel, at),
         PickCmd::Rename => crate::rack::open_box(s, crate::rack::RBox::Channel(row), at),
         PickCmd::ChangeColor => {
@@ -2357,7 +2556,9 @@ fn edit_sample(app: &mut App, row: usize) -> Option<String> {
     let sample = match std::fs::read(&file).map_err(|e| e.to_string()).and_then(|b| tesla::wav::read(&b)) {
         Ok(s) => s,
         Err(_) => match engine::sample::load(&file) {
-            Ok(s) => tesla::sample::Sample::from_channels(s.rate, vec![s.left, s.right], tesla::sample::Format::Float32),
+            Ok(s) => {
+                tesla::sample::Sample::from_channels(s.rate, vec![s.left, s.right], tesla::sample::Format::Float32)
+            }
             Err(e) => return Some(format!("{name} could not be read: {e}")),
         },
     };
@@ -2382,7 +2583,11 @@ pub fn reveal_source(s: &mut State, ch: u16) -> bool {
     s.playlist.picker = PickKind::Automation;
     s.playlist.sel = clips(&s.session).iter().enumerate().filter(|(_, c)| c.source == src).map(|(i, _)| i).collect();
     s.raise(crate::app::Win::Playlist);
-    let Some(first) = clips(&s.session).iter().filter(|c| c.source == src).min_by_key(|c| (c.position, c.track)).copied() else { return false };
+    let Some(first) =
+        clips(&s.session).iter().filter(|c| c.source == src).min_by_key(|c| (c.position, c.track)).copied()
+    else {
+        return false;
+    };
     s.playlist_scroll.0 = first.position as f32 / ref_bar(&s.session) as f32 * s.playlist_bar_w;
     s.playlist_scroll.1 = Rows::new(s).top(first.track);
     true
@@ -2400,7 +2605,11 @@ pub fn point_menu(s: &State, ch: u16, i: usize, x: f32, y: f32) -> Popup {
     }
     items.push(PItem::sep());
     items.push(PItem::new("Copy value", Cmd::PointCopy(ch, i)));
-    items.push(if s.value_clip.is_some() { PItem::new(paste_label(s), Cmd::PointPaste(ch, i)) } else { PItem::new("Paste value", Cmd::Nothing).off() });
+    items.push(if s.value_clip.is_some() {
+        PItem::new(paste_label(s), Cmd::PointPaste(ch, i))
+    } else {
+        PItem::new("Paste value", Cmd::Nothing).off()
+    });
     items.push(PItem::new("Enter value...", Cmd::PointValue(ch, i)));
     Popup { x, y, items, sub: None, scroll: [0; 2] }
 }
@@ -2438,9 +2647,11 @@ pub fn track_menu(s: &State, t: u16, x: f32, y: f32) -> Popup {
         PItem::new("Mute all clips", Cmd::TrackMuteClips(t, true)),
         PItem::new("Unmute all clips", Cmd::TrackMuteClips(t, false)),
         PItem::sep(),
-        PItem::new("Group with above track", Cmd::TrackGroup(t)).mark(Mark::Check(track_info(&s.session, t).is_some_and(|x| x.grouped))),
-        PItem::new("Collapse group", Cmd::GroupCollapse(t))
-            .mark(Mark::Check(group_track(&s.session, t).or(Some(t)).and_then(|g| track_info(&s.session, g)).is_some_and(|x| x.collapsed))),
+        PItem::new("Group with above track", Cmd::TrackGroup(t))
+            .mark(Mark::Check(track_info(&s.session, t).is_some_and(|x| x.grouped))),
+        PItem::new("Collapse group", Cmd::GroupCollapse(t)).mark(Mark::Check(
+            group_track(&s.session, t).or(Some(t)).and_then(|g| track_info(&s.session, g)).is_some_and(|x| x.collapsed),
+        )),
         PItem::new("Merge pattern clips", Cmd::MergeTrack(t)),
         PItem::sep(),
         PItem::new("Insert one", Cmd::TrackInsert(t)),
@@ -2484,7 +2695,13 @@ pub fn lane_menu(tick: u32, x: f32, y: f32) -> Popup {
 /// The short right-click menu of the toolbar's and the mixer's knobs and faders: "Reset" for a knob or fader,
 /// "Create automation clip" (§8) and the initial value's items (`crate::init_ui::items`) when the control can be automated,
 /// "Enter value..." when it takes one (spec: ui/type-in-value.md §8).
-pub fn knob_menu(s: &State, auto: Option<(u32, String, f64)>, typein: Option<crate::typein::Target>, x: f32, y: f32) -> Popup {
+pub fn knob_menu(
+    s: &State,
+    auto: Option<(u32, String, f64)>,
+    typein: Option<crate::typein::Target>,
+    x: f32,
+    y: f32,
+) -> Popup {
     // Reset first, as on the rack's and the mixer's knobs (spec: ui/mixer.md §6.3, ui/channel-rack.md §19).
     let reset = match typein {
         Some(crate::typein::Target::Knob(k)) => Some(crate::knobs::Control::Knob(k)),
@@ -2519,35 +2736,106 @@ pub fn knob_menu(s: &State, auto: Option<(u32, String, f64)>, typein: Option<cra
 #[derive(Debug, Clone)]
 pub enum PlDrag {
     /// `fresh` = the clip was just placed (its undo step stays even without a move).
-    Move { x0: f32, y0: f32, orig: Vec<(usize, Clip)>, fresh: bool },
-    ResizeL { x0: f32, orig: Vec<(usize, Clip)> },
-    ResizeR { x0: f32, orig: Vec<(usize, Clip)> },
-    Slip { x0: f32, i: usize, orig: Clip },
+    Move {
+        x0: f32,
+        y0: f32,
+        orig: Vec<(usize, Clip)>,
+        fresh: bool,
+    },
+    ResizeL {
+        x0: f32,
+        orig: Vec<(usize, Clip)>,
+    },
+    ResizeR {
+        x0: f32,
+        orig: Vec<(usize, Clip)>,
+    },
+    Slip {
+        x0: f32,
+        i: usize,
+        orig: Clip,
+    },
     Erase,
-    Mute { on: bool },
-    Paint { track: u16, start: u32, len: u32 },
+    Mute {
+        on: bool,
+    },
+    Paint {
+        track: u16,
+        start: u32,
+        len: u32,
+    },
     /// A box from (x0, y0): the clips it touches join `base`, or with `toggle` (Shift, the Select tool) change from how
     /// they are in `base`.
-    Marquee { x0: f32, y0: f32, base: Vec<usize>, toggle: bool },
-    Slice { y0: f32 },
+    Marquee {
+        x0: f32,
+        y0: f32,
+        base: Vec<usize>,
+        toggle: bool,
+    },
+    Slice {
+        y0: f32,
+    },
     /// Right button held on empty grid: a horizontal drag turns into a slice (§3).
-    RightPending { x0: f32, y0: f32 },
-    ZoomBox { x0: f32, y0: f32 },
+    RightPending {
+        x0: f32,
+        y0: f32,
+    },
+    ZoomBox {
+        x0: f32,
+        y0: f32,
+    },
     Playback,
     SongPos,
     /// A slot held with the mouse in performance mode (Press Hold & stop, Hold & motion).
     Perform,
-    TimeSel { t0: u32 },
-    Marker { i: usize, dt: i64, t0: u32 },
-    Point { ch: u16, clip: usize, i: usize, x0: f32, y0: f32, beat0: f64, v0: f64, lock: Option<bool> },
-    Tension { ch: u16, i: usize, y0: f32, t0: f32 },
+    TimeSel {
+        t0: u32,
+    },
+    Marker {
+        i: usize,
+        dt: i64,
+        t0: u32,
+    },
+    Point {
+        ch: u16,
+        clip: usize,
+        i: usize,
+        x0: f32,
+        y0: f32,
+        beat0: f64,
+        v0: f64,
+        lock: Option<bool>,
+    },
+    Tension {
+        ch: u16,
+        i: usize,
+        y0: f32,
+        t0: f32,
+    },
     /// An audio clip's fade-in (`out` false) or fade-out handle (§9a).
-    Fade { clip: usize, out: bool },
-    FadeTension { clip: usize, out: bool, y0: f32, t0: f32 },
+    Fade {
+        clip: usize,
+        out: bool,
+    },
+    FadeTension {
+        clip: usize,
+        out: bool,
+        y0: f32,
+        t0: f32,
+    },
     /// An audio clip's gain handle: dB from where the drag started.
-    Gain { clip: usize, y0: f32, db0: f32 },
+    Gain {
+        clip: usize,
+        y0: f32,
+        db0: f32,
+    },
     /// A crossfade's handle (§9a): later clip `b`, earlier clip `a`, `b`'s gain at the middle when the drag started.
-    Crossfade { a: usize, b: usize, y0: f32, m0: f64 },
+    Crossfade {
+        a: usize,
+        b: usize,
+        y0: f32,
+        m0: f64,
+    },
 }
 
 /// The handles an audio clip shows while the mouse is over it (§9a).
@@ -2603,7 +2891,10 @@ pub fn fade_mid(body: Rect, x0: f32, x1: f32, tension: f32, _out: bool) -> (f32,
 /// The handle of audio clip `i` under (x, y), if any (§9a).
 pub fn handle_at(s: &State, g: &PGeom, i: usize, x: f32, y: f32) -> Option<Handle> {
     let c = clips(&s.session).get(i)?;
-    if !is_audio_clip(&s.session, g, c) || c.muted || !matches!(s.playlist.tool, PlTool::Draw | PlTool::Paint | PlTool::Select) {
+    if !is_audio_clip(&s.session, g, c)
+        || c.muted
+        || !matches!(s.playlist.tool, PlTool::Draw | PlTool::Paint | PlTool::Select)
+    {
         return None;
     }
     let body = g.body(c);
@@ -2744,14 +3035,17 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
             // An automation clip opens its settings, unless the press is on one of its points (spec:
             // ui/automation-targets.md §2).
             let auto = match c.source {
-                ClipSource::Channel(ch) if s.session.project.automation(ch).is_some() && point_near(&s.session, &g, ci, x, y).is_none() => {
+                ClipSource::Channel(ch)
+                    if s.session.project.automation(ch).is_some() && point_near(&s.session, &g, ci, x, y).is_none() =>
+                {
                     s.session.project.channels.iter().position(|k| k.index == ch)
                 }
                 _ => None,
             };
             if audio.is_some() || auto.is_some() || matches!(c.source, ClipSource::Pattern(_)) {
                 let now = crate::anim::now();
-                let double = s.playlist.last_clip.is_some_and(|(i, t)| i == ci && now.duration_since(t).as_millis() < 450);
+                let double =
+                    s.playlist.last_clip.is_some_and(|(i, t)| i == ci && now.duration_since(t).as_millis() < 450);
                 s.playlist.last_clip = (!double).then_some((ci, now));
                 let opens = audio.map(|_| crate::shortcuts::clip_double_click(alt));
                 if double && opens != Some(None) {
@@ -2777,7 +3071,11 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
             }
         }
         let auto_clip = matches!(c.source, ClipSource::Channel(ch) if s.session.project.automation(ch).is_some());
-        if auto_clip && matches!(tool, PlTool::Draw | PlTool::Paint | PlTool::Select) && !app.ctrl && g.body(&c).contains(x, y) {
+        if auto_clip
+            && matches!(tool, PlTool::Draw | PlTool::Paint | PlTool::Select)
+            && !app.ctrl
+            && g.body(&c).contains(x, y)
+        {
             let ClipSource::Channel(ch) = c.source else { return };
             if let Some(i) = point_near(&s.session, &g, ci, x, y) {
                 if right {
@@ -2786,7 +3084,16 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 }
                 auto_begin(s, ch, ARRANGER_EDIT);
                 let p = s.session.project.automation(ch).map(|a| a.points[i]).unwrap_or(AutoPoint::new(0.0, 0.0));
-                app.drag = Some(Drag::Pl(PlDrag::Point { ch, clip: ci, i, x0: x, y0: y, beat0: p.beat, v0: p.value, lock: None }));
+                app.drag = Some(Drag::Pl(PlDrag::Point {
+                    ch,
+                    clip: ci,
+                    i,
+                    x0: x,
+                    y0: y,
+                    beat0: p.beat,
+                    v0: p.value,
+                    lock: None,
+                }));
                 app.hint = Cow::Owned(value_text(s, ch, p.value));
                 return;
             }
@@ -2804,7 +3111,8 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 let beat = beat_at(&s.session, &g, &c, x);
                 let v = value_at_y(g.body(&c), y);
                 if let Some(i) = add_point(&mut s.session, ch, beat, v) {
-                    app.drag = Some(Drag::Pl(PlDrag::Point { ch, clip: ci, i, x0: x, y0: y, beat0: beat, v0: v, lock: None }));
+                    app.drag =
+                        Some(Drag::Pl(PlDrag::Point { ch, clip: ci, i, x0: x, y0: y, beat0: beat, v0: v, lock: None }));
                     app.hint = Cow::Owned(value_text(s, ch, v));
                 }
                 app.invalidate();
@@ -2828,7 +3136,9 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 if s.playlist.sel.contains(&i) {
                     s.playlist.sel.retain(|j| !group.contains(j));
                 } else {
-                    s.playlist.sel.extend(group.into_iter().filter(|j| !s.playlist.sel.contains(j)).collect::<Vec<_>>());
+                    s.playlist
+                        .sel
+                        .extend(group.into_iter().filter(|j| !s.playlist.sel.contains(j)).collect::<Vec<_>>());
                 }
             }
             None => {
@@ -2967,7 +3277,8 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 set_brush(s, c);
                 // Grouped clips go along (§3a); clicking one selects its whole group.
                 let grouped = clips(&s.session)[i].group() != 0;
-                let mut group = with_groups(&s.session, if s.playlist.sel.contains(&i) { s.playlist.sel.clone() } else { vec![i] });
+                let mut group =
+                    with_groups(&s.session, if s.playlist.sel.contains(&i) { s.playlist.sel.clone() } else { vec![i] });
                 if !s.playlist.sel.contains(&i) {
                     s.playlist.sel = if grouped { group.clone() } else { Vec::new() };
                 }
@@ -2989,7 +3300,8 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                     regroup_copies(&mut s.session, first);
                     s.session.dirty = true;
                 }
-                let orig: Vec<(usize, Clip)> = group.iter().filter_map(|&j| clips(&s.session).get(j).map(|c| (j, *c))).collect();
+                let orig: Vec<(usize, Clip)> =
+                    group.iter().filter_map(|&j| clips(&s.session).get(j).map(|c| (j, *c))).collect();
                 s.playlist.stretch_base = if s.playlist.stretch && e != 0 {
                     orig.iter()
                         .filter_map(|(_, c)| match c.source {
@@ -3075,11 +3387,15 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
     // Moving, resizing or slipping clips changes only those clips and the overview's miniature; an audio clip's fade,
     // tension or gain handle only that clip (and the hint bar). A stretch-mode resize changes every clip of the
     // stretched channels: the whole window.
-    let stretching = !app.state.playlist.stretch_base.is_empty() && matches!(d, PlDrag::ResizeL { .. } | PlDrag::ResizeR { .. });
-    let handle = matches!(d, PlDrag::Fade { .. } | PlDrag::FadeTension { .. } | PlDrag::Gain { .. } | PlDrag::Crossfade { .. });
+    let stretching =
+        !app.state.playlist.stretch_base.is_empty() && matches!(d, PlDrag::ResizeL { .. } | PlDrag::ResizeR { .. });
+    let handle =
+        matches!(d, PlDrag::Fade { .. } | PlDrag::FadeTension { .. } | PlDrag::Gain { .. } | PlDrag::Crossfade { .. });
     let moved: Option<Vec<usize>> = match &d {
         _ if stretching => None,
-        PlDrag::Move { orig, .. } | PlDrag::ResizeL { orig, .. } | PlDrag::ResizeR { orig, .. } => Some(orig.iter().map(|&(i, _)| i).collect()),
+        PlDrag::Move { orig, .. } | PlDrag::ResizeL { orig, .. } | PlDrag::ResizeR { orig, .. } => {
+            Some(orig.iter().map(|&(i, _)| i).collect())
+        }
         PlDrag::Slip { i, .. } => Some(vec![*i]),
         PlDrag::Fade { clip, .. } | PlDrag::FadeTension { clip, .. } | PlDrag::Gain { clip, .. } => Some(vec![*clip]),
         PlDrag::Crossfade { a, b, .. } => Some(vec![*a, *b]),
@@ -3087,7 +3403,10 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
     };
     let rects = |s: &State, idx: &[usize]| -> Vec<Rect> {
         let g = PGeom::new(s, grid);
-        idx.iter().filter_map(|&i| clips(&s.session).get(i)).map(|c| g.clip_rect(c).outset(6.0).intersect(&grid)).collect()
+        idx.iter()
+            .filter_map(|&i| clips(&s.session).get(i))
+            .map(|c| g.clip_rect(c).outset(6.0).intersect(&grid))
+            .collect()
     };
     let before = moved.as_deref().map(|idx| rects(&app.state, idx));
     let (x, y) = app.mouse;
@@ -3168,7 +3487,8 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
                     continue;
                 }
                 let pos = pos as u32;
-                let taken = clips(&s.session).iter().any(|c| c.track == track && c.position < pos + len && c.end() > pos);
+                let taken =
+                    clips(&s.session).iter().any(|c| c.track == track && c.position < pos + len && c.end() > pos);
                 if !taken {
                     arr_mut(&mut s.session).clips.push(Clip::new(pos, len, track, src));
                     s.session.dirty = true;
@@ -3231,7 +3551,13 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
             let Some(c) = clips(&s.session).get(clip).copied() else { return };
             let body = g.body(&c);
             // Shift locks the axis that moved most first (owner, §8).
-            let lock = if shift { lock.or_else(|| ((x - x0).abs() > 3.0 || (y - y0).abs() > 3.0).then(|| (x - x0).abs() >= (y - y0).abs())) } else { None };
+            let lock = if shift {
+                lock.or_else(|| {
+                    ((x - x0).abs() > 3.0 || (y - y0).abs() > 3.0).then(|| (x - x0).abs() >= (y - y0).abs())
+                })
+            } else {
+                None
+            };
             app.drag = Some(Drag::Pl(PlDrag::Point { ch, clip, i, x0, y0, beat0, v0, lock }));
             let s = &mut app.state;
             let mut beat = beat0 + f64::from((x - x0) / g.ppt) / f64::from(g.ppq);
@@ -3258,7 +3584,11 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
             let body = g.body(&c);
             let (fx_in, fx_out) = fade_xs(&s.session, &g, &c);
             // A fade reaches at most to where the other one starts.
-            let px = if out { (body.right() - x).clamp(0.0, body.right() - fx_in) } else { (x - body.x).clamp(0.0, fx_out - body.x) };
+            let px = if out {
+                (body.right() - x).clamp(0.0, body.right() - fx_in)
+            } else {
+                (x - body.x).clamp(0.0, fx_out - body.x)
+            };
             let ms = (f64::from(px / g.ppt) * fade_ms_per_tick(&s.session)) as f32;
             let c = &mut arr_mut(&mut s.session).clips[clip];
             let on = (px >= 2.0).then_some(ms);
@@ -3432,14 +3762,18 @@ pub fn drag_end(app: &mut App, d: PlDrag, grid: Rect) {
             }
         }
         // A drag on the snapshot (stretch mode): a click that changed nothing leaves no undo step.
-        PlDrag::Move { orig, fresh: false, .. } | PlDrag::ResizeL { orig, .. } | PlDrag::ResizeR { orig, .. } if !begun => {
+        PlDrag::Move { orig, fresh: false, .. } | PlDrag::ResizeL { orig, .. } | PlDrag::ResizeR { orig, .. }
+            if !begun =>
+        {
             let same = orig.iter().all(|(i, o)| clips(&s.session).get(*i) == Some(o));
             if same && !app.shift {
                 crate::history::unrecord(&mut s.session);
             }
         }
         // A drag on the snapshot (stretch mode): a click that changed nothing leaves no undo step.
-        PlDrag::Move { orig, fresh: false, .. } | PlDrag::ResizeL { orig, .. } | PlDrag::ResizeR { orig, .. } if !begun => {
+        PlDrag::Move { orig, fresh: false, .. } | PlDrag::ResizeL { orig, .. } | PlDrag::ResizeR { orig, .. }
+            if !begun =>
+        {
             let same = orig.iter().all(|(i, o)| clips(&s.session).get(*i) == Some(o));
             if same && !app.shift {
                 crate::history::unrecord(&mut s.session);
@@ -3448,7 +3782,9 @@ pub fn drag_end(app: &mut App, d: PlDrag, grid: Rect) {
         // A moved marker went back in position order with its step (`set_markers`, above).
         PlDrag::Marker { .. } => {
             // The song position went to the marker: playback follows, as from the ruler (§7a).
-            if app.state.session.transport.playing() && (app.state.session.transport.song() || !app.state.session.transport.paused()) {
+            if app.state.session.transport.playing()
+                && (app.state.session.transport.song() || !app.state.session.transport.paused())
+            {
                 let p = app.state.session.song_pos;
                 app.play_song_from(p);
             }
@@ -3535,7 +3871,8 @@ pub fn arrangement_menu(s: &State, x: f32, y: f32) -> Popup {
         items.push(PItem::new(name, Cmd::ArrSelect(a.number)).mark(Mark::Radio(Some(a.number) == cur)));
     }
     let others: Vec<PItem> = s
-        .session.project
+        .session
+        .project
         .arrangements
         .iter()
         .filter(|a| Some(a.number) != cur)
@@ -3546,7 +3883,11 @@ pub fn arrangement_menu(s: &State, x: f32, y: f32) -> Popup {
     items.push(PItem::new("Rename...", Cmd::ArrRename));
     let delete = PItem::new("Delete", Cmd::ArrDelete);
     items.push(if s.session.project.arrangements.len() > 1 { delete } else { delete.off() });
-    items.push(if others.is_empty() { PItem::new("Merge with...", Cmd::Nothing).off() } else { PItem::sub("Merge with...", others) });
+    items.push(if others.is_empty() {
+        PItem::new("Merge with...", Cmd::Nothing).off()
+    } else {
+        PItem::sub("Merge with...", others)
+    });
     items.push(PItem::sep());
     items.push(PItem::new("Add one...", Cmd::ArrAdd));
     Popup { x, y, items, sub: None, scroll: [0; 2] }
@@ -3584,10 +3925,15 @@ pub fn press_ruler(app: &mut App, grid: Rect, right: bool) {
 
 /// The marker under x in the marker lane.
 pub fn marker_at(s: &State, g: &PGeom, x: f32) -> Option<usize> {
-    markers(&s.session).iter().enumerate().rev().find(|(_, m)| {
-        let mx = g.x_of(m.position as f32);
-        x >= mx - marker_icon(m.kind).1.max(2.0) && x <= mx + marker_w(s, m)
-    }).map(|(i, _)| i)
+    markers(&s.session)
+        .iter()
+        .enumerate()
+        .rev()
+        .find(|(_, m)| {
+            let mx = g.x_of(m.position as f32);
+            x >= mx - marker_icon(m.kind).1.max(2.0) && x <= mx + marker_w(s, m)
+        })
+        .map(|(i, _)| i)
 }
 
 /// Width of a marker tab: its action's icon and its label.
@@ -3733,23 +4079,20 @@ pub fn start_edit(s: &mut State, target: EditTarget, at: (f32, f32)) {
         EditTarget::PatternName(n) => source_name(&s.session, ClipSource::Pattern(n)),
         EditTarget::MixerName(n) => crate::edit::mixer::name(&s.session, n),
         EditTarget::SlotName(t, k) => crate::edit::mixer::slot_name(&s.session, t, k).unwrap_or_default(),
-        EditTarget::MemberName(t, k, id) => crate::edit::container::member(&s.session, t, k, id).map(|m| m.shown().to_string()).unwrap_or_default(),
+        EditTarget::MemberName(t, k, id) => {
+            crate::edit::container::member(&s.session, t, k, id).map(|m| m.shown().to_string()).unwrap_or_default()
+        }
         EditTarget::MixerInsert(_) => "2".into(),
         EditTarget::MixerGroup(_) | EditTarget::MixerSubmix(_) => String::new(),
         EditTarget::Chords => crate::chord_tool::last(),
         EditTarget::TypeIn(t, norm) => crate::typein_ui::text(s, t, norm),
-        EditTarget::Handle(i, h) => clips(&s.session).get(i).map(|c| crate::clip_handles::text(c, h)).unwrap_or_default(),
+        EditTarget::Handle(i, h) => {
+            clips(&s.session).get(i).map(|c| crate::clip_handles::text(c, h)).unwrap_or_default()
+        }
     };
     let sel = matches!(target, EditTarget::Handle(..));
     let len = crate::line_edit::char_len(&text);
-    s.playlist.edit = Some(TextEdit {
-        target,
-        text,
-        at,
-        sel,
-        cursor: len,
-        anchor: (sel && len > 0).then_some(0),
-    });
+    s.playlist.edit = Some(TextEdit { target, text, at, sel, cursor: len, anchor: (sel && len > 0).then_some(0) });
 }
 
 /// Enter in the text box.
@@ -3781,8 +4124,15 @@ pub fn commit_edit(s: &mut State) {
     match e.target {
         // Names aren't in the playlist's step (`capture`): their own steps, which drop the empty one above.
         EditTarget::ArrangementName => {
-            if let (false, Some(arrangement)) = (text.trim().is_empty(), s.session.project.arrangement().map(|a| a.id.0)) {
-                if let Err(err) = crate::control_ui::command(s, "Arrangement name", None, vec![Command::SetArrangement { arrangement, name: text.trim().to_string() }]) {
+            if let (false, Some(arrangement)) =
+                (text.trim().is_empty(), s.session.project.arrangement().map(|a| a.id.0))
+            {
+                if let Err(err) = crate::control_ui::command(
+                    s,
+                    "Arrangement name",
+                    None,
+                    vec![Command::SetArrangement { arrangement, name: text.trim().to_string() }],
+                ) {
                     s.message = Some(err);
                 }
             }
@@ -3818,7 +4168,10 @@ pub fn commit_edit(s: &mut State) {
         EditTarget::MarkerTwo(a, b) => {
             // FL's names, two spaces included: "Sec -  start", "Sec -  end" (measured).
             let base = if text.is_empty() { "Marker".to_string() } else { text };
-            add_markers(s, vec![TimeMarker::new(a, &format!("{base} -  start")), TimeMarker::new(b, &format!("{base} -  end"))]);
+            add_markers(
+                s,
+                vec![TimeMarker::new(a, &format!("{base} -  start")), TimeMarker::new(b, &format!("{base} -  end"))],
+            );
         }
         EditTarget::Handle(i, h) => crate::clip_handles::commit(s, i, h, &text),
         EditTarget::PointValue(ch, i) => {
@@ -3841,7 +4194,17 @@ pub fn commit_edit(s: &mut State) {
         EditTarget::SlotName(t, k) => {
             crate::mixer::track_ids(s);
             if let Some(m) = s.session.project.mixer.iter().find(|m| m.index == t) {
-                let c = crate::control::command::Command::SetSlot { track: m.id.0, slot: k, enabled: None, mix: None, name: Some(text), color: None, sidechain: None, auto_bypass: None, threaded: None };
+                let c = crate::control::command::Command::SetSlot {
+                    track: m.id.0,
+                    slot: k,
+                    enabled: None,
+                    mix: None,
+                    name: Some(text),
+                    color: None,
+                    sidechain: None,
+                    auto_bypass: None,
+                    threaded: None,
+                };
                 let _ = crate::control_ui::command(s, "Slot name", None, vec![c]);
             }
         }
@@ -3867,7 +4230,9 @@ pub fn commit_edit(s: &mut State) {
             }
             let c = match s.session.project.pattern(n).map(|p| p.id.0) {
                 Some(pattern) => Some(Command::SetPattern { pattern, name: Some(text), color: None, length: None }),
-                None => (!text.is_empty()).then(|| Command::AddPattern { name: Some(text), color: None, number: Some(n) }),
+                None => {
+                    (!text.is_empty()).then(|| Command::AddPattern { name: Some(text), color: None, number: Some(n) })
+                }
             };
             if let Some(Err(e)) = c.map(|c| crate::control_ui::command(s, "Pattern name", None, vec![c])) {
                 s.message = Some(e);
@@ -3900,7 +4265,9 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::Rack(c) => return crate::rack::run(app, c),
         Cmd::Tempo(c) => return crate::tempo_menu::run(app, c),
         Cmd::Mixer(c) => return crate::mixer::run(app, c),
-        Cmd::TrackMode(t, crate::track_links::Mode::NewInstrument(i)) => return crate::track_links_ui::new_instrument(app, t, i),
+        Cmd::TrackMode(t, crate::track_links::Mode::NewInstrument(i)) => {
+            return crate::track_links_ui::new_instrument(app, t, i);
+        }
         Cmd::SlotWin(t, c) => {
             let was = std::mem::replace(&mut app.state.selected_mixer, t);
             let m = run(app, *c);
@@ -4199,7 +4566,60 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
     let grid_w = grid.map_or(1400.0, |g| g.w);
     let grid_wh = grid.map_or((1400.0, 800.0), |g| (g.w, g.h));
     let msg = match cmd {
-        Cmd::Nothing | Cmd::Pick(..) | Cmd::Browser(_) | Cmd::Plugin(_) | Cmd::Project(_) | Cmd::Rack(_) | Cmd::Tempo(_) | Cmd::Mixer(_) | Cmd::SlotWin(..) | Cmd::Param(_) | Cmd::EditEvents(..) | Cmd::EditEventsWindow(..) | Cmd::Events(_) | Cmd::Preset(_) | Cmd::Misc(..) | Cmd::PluginMenu(..) | Cmd::PluginDetach(..) | Cmd::Detach(..) | Cmd::PluginCpu(..) | Cmd::ChannelState(_) | Cmd::SetIcon(..) | Cmd::Piano(_) | Cmd::Audio(_) | Cmd::Cpu(_) | Cmd::MetronomeSound(_) | Cmd::MetronomeVolume(_) | Cmd::Record(_) | Cmd::RecPrecountBars(_) | Cmd::OneClick(..) | Cmd::OneClickEditor | Cmd::Rec(_) | Cmd::ContinuousScrolling | Cmd::Pattern(_) | Cmd::ClockMode(_) | Cmd::ClockBeat(_) | Cmd::Toolbar(_) | Cmd::ToolbarPreset(_) | Cmd::ToolbarSave | Cmd::ToolbarDelete | Cmd::Arrange(_) | Cmd::Wallpaper | Cmd::BackColor(_) | Cmd::TimeSig(..) | Cmd::AddSignature | Cmd::MarkerSigAt(_) | Cmd::MarkerEveryMenu | Cmd::Bar(..) | Cmd::PanningLaw(_) | Cmd::TimeMode(_) | Cmd::Timebase(_) | Cmd::KeyMarkerMenu | Cmd::KeyRoot(_) | Cmd::PerfPrepare | Cmd::PerfMarkerPick(..) => None,
+        Cmd::Nothing
+        | Cmd::Pick(..)
+        | Cmd::Browser(_)
+        | Cmd::Plugin(_)
+        | Cmd::Project(_)
+        | Cmd::Rack(_)
+        | Cmd::Tempo(_)
+        | Cmd::Mixer(_)
+        | Cmd::SlotWin(..)
+        | Cmd::Param(_)
+        | Cmd::EditEvents(..)
+        | Cmd::EditEventsWindow(..)
+        | Cmd::Events(_)
+        | Cmd::Preset(_)
+        | Cmd::Misc(..)
+        | Cmd::PluginMenu(..)
+        | Cmd::PluginDetach(..)
+        | Cmd::Detach(..)
+        | Cmd::PluginCpu(..)
+        | Cmd::ChannelState(_)
+        | Cmd::SetIcon(..)
+        | Cmd::Piano(_)
+        | Cmd::Audio(_)
+        | Cmd::Cpu(_)
+        | Cmd::MetronomeSound(_)
+        | Cmd::MetronomeVolume(_)
+        | Cmd::Record(_)
+        | Cmd::RecPrecountBars(_)
+        | Cmd::OneClick(..)
+        | Cmd::OneClickEditor
+        | Cmd::Rec(_)
+        | Cmd::ContinuousScrolling
+        | Cmd::Pattern(_)
+        | Cmd::ClockMode(_)
+        | Cmd::ClockBeat(_)
+        | Cmd::Toolbar(_)
+        | Cmd::ToolbarPreset(_)
+        | Cmd::ToolbarSave
+        | Cmd::ToolbarDelete
+        | Cmd::Arrange(_)
+        | Cmd::Wallpaper
+        | Cmd::BackColor(_)
+        | Cmd::TimeSig(..)
+        | Cmd::AddSignature
+        | Cmd::MarkerSigAt(_)
+        | Cmd::MarkerEveryMenu
+        | Cmd::Bar(..)
+        | Cmd::PanningLaw(_)
+        | Cmd::TimeMode(_)
+        | Cmd::Timebase(_)
+        | Cmd::KeyMarkerMenu
+        | Cmd::KeyRoot(_)
+        | Cmd::PerfPrepare
+        | Cmd::PerfMarkerPick(..) => None,
         Cmd::NotYet(name) => Some(format!("{name}: not available yet")),
         Cmd::Tool(t) => {
             s.playlist.tool = t;
@@ -4240,7 +4660,8 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             arr_edit(s, ARRANGER_EDIT, |s| {
                 let idx = targets(s);
                 let arr = arr_mut(&mut s.session);
-                let min = idx.iter().filter_map(|&i| arr.clips.get(i)).map(|c| i64::from(c.position)).min().unwrap_or(0);
+                let min =
+                    idx.iter().filter_map(|&i| arr.clips.get(i)).map(|c| i64::from(c.position)).min().unwrap_or(0);
                 let dt = (i64::from(d) * u).max(-min);
                 for &i in &idx {
                     if let Some(c) = arr.clips.get_mut(i) {
@@ -4295,11 +4716,24 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             crate::snap::save(s);
             Some(format!("Snap: {}", s.playlist.snap.label()))
         }
-        Cmd::DeleteSpace => (!arr_edit(s, ARRANGER_EDIT, delete_space)).then(|| "Delete space: make a time selection first (right-drag the ruler)".into()),
-        Cmd::Consolidate | Cmd::ExportTracks | Cmd::QuantizeStarts | Cmd::PointValue(..) | Cmd::ClipPreview(_) | Cmd::TypeIn(_) | Cmd::Reset(_) | Cmd::Remote(_) | Cmd::MidiExt(_) => None,
+        Cmd::DeleteSpace => (!arr_edit(s, ARRANGER_EDIT, delete_space))
+            .then(|| "Delete space: make a time selection first (right-drag the ruler)".into()),
+        Cmd::Consolidate
+        | Cmd::ExportTracks
+        | Cmd::QuantizeStarts
+        | Cmd::PointValue(..)
+        | Cmd::ClipPreview(_)
+        | Cmd::TypeIn(_)
+        | Cmd::Reset(_)
+        | Cmd::Remote(_)
+        | Cmd::MidiExt(_) => None,
         Cmd::StretchMode => {
             s.playlist.stretch = !s.playlist.stretch;
-            Some(if s.playlist.stretch { "Stretch mode on: resizing an audio clip stretches it".into() } else { "Stretch mode off".into() })
+            Some(if s.playlist.stretch {
+                "Stretch mode on: resizing an audio clip stretches it".into()
+            } else {
+                "Stretch mode off".into()
+            })
         }
         Cmd::SelectAll => {
             s.playlist.sel = (0..clips(&s.session).len()).collect();
@@ -4321,7 +4755,8 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         }
         Cmd::SelectSource => {
             let src = source(s);
-            s.playlist.sel = clips(&s.session).iter().enumerate().filter(|(_, c)| c.source == src).map(|(i, _)| i).collect();
+            s.playlist.sel =
+                clips(&s.session).iter().enumerate().filter(|(_, c)| c.source == src).map(|(i, _)| i).collect();
             None
         }
         Cmd::SelectTime => {
@@ -4362,7 +4797,13 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::AddJumpMarker => {
             // A Marker skip at the song position and its goal one bar later, both named with one space (§7a).
             let (pos, bar) = (s.session.song_pos, bar(&s.session));
-            add_markers(s, vec![TimeMarker { kind: TimeMarker::SKIP, ..TimeMarker::new(pos, " ") }, TimeMarker::new(pos + bar, " ")]);
+            add_markers(
+                s,
+                vec![
+                    TimeMarker { kind: TimeMarker::SKIP, ..TimeMarker::new(pos, " ") },
+                    TimeMarker::new(pos + bar, " "),
+                ],
+            );
             None
         }
         Cmd::MarkerEvery(n) => {
@@ -4405,7 +4846,8 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             if !markers(&s.session).iter().any(inside) {
                 return None;
             }
-            let rows: Vec<usize> = markers(&s.session).iter().enumerate().filter(|(_, m)| inside(m)).map(|(i, _)| i).collect();
+            let rows: Vec<usize> =
+                markers(&s.session).iter().enumerate().filter(|(_, m)| inside(m)).map(|(i, _)| i).collect();
             let commands = rows
                 .into_iter()
                 .filter_map(|i| {
@@ -4413,7 +4855,14 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
                     Some(if cmd == Cmd::DeleteMarkers {
                         Command::DeleteMarker { marker }
                     } else {
-                        Command::SetMarker { marker, position: None, name: None, kind: Some(TimeMarker::MARKER_LOOP), numerator: None, denominator: None }
+                        Command::SetMarker {
+                            marker,
+                            position: None,
+                            name: None,
+                            kind: Some(TimeMarker::MARKER_LOOP),
+                            numerator: None,
+                            denominator: None,
+                        }
                     })
                 })
                 .collect();
@@ -4440,7 +4889,9 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             arr_apply(s, ARRANGER_EDIT, c.into_iter().collect())
         }
         Cmd::RenameMarker(i) => {
-            let at = grid.zip(markers(&s.session).get(i)).map_or((600.0, 200.0), |(g, m)| (PGeom::new(s, g).x_of(m.position as f32), g.y - MARKER_H));
+            let at = grid
+                .zip(markers(&s.session).get(i))
+                .map_or((600.0, 200.0), |(g, m)| (PGeom::new(s, g).x_of(m.position as f32), g.y - MARKER_H));
             start_edit(s, EditTarget::MarkerName(i), at);
             None
         }
@@ -4514,10 +4965,12 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             crate::playlist_merge::collapse_all(s, on);
             None
         }
-        Cmd::ClipUnique(i) if clips(&s.session).get(i).is_some_and(|c| source_kind(&s.session, c.source) == PickKind::Audio) => make_unique_audio(s, i),
-        Cmd::ClipUnique(i) => {
-            make_unique(s, &[i]).first().map(|n| format!("Made unique: pattern {n}"))
+        Cmd::ClipUnique(i)
+            if clips(&s.session).get(i).is_some_and(|c| source_kind(&s.session, c.source) == PickKind::Audio) =>
+        {
+            make_unique_audio(s, i)
         }
+        Cmd::ClipUnique(i) => make_unique(s, &[i]).first().map(|n| format!("Made unique: pattern {n}")),
         Cmd::ClipUniqueSample(i) => Some(make_unique_sample(s, i)),
         Cmd::ClipAutomate(i, pan) => crate::auto_targets::automate_clip(s, i, pan),
         Cmd::ClipEditSource(i) => {
@@ -4526,7 +4979,8 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
                 // The piano roll shows the pattern's first channel with notes in it (in the rack's order), not the one
                 // shown last.
                 let notes = crate::piano::notes(&s.session);
-                let first = s.session.project.channels.iter().position(|c| notes.iter().any(|nt| nt.channel == c.index));
+                let first =
+                    s.session.project.channels.iter().position(|c| notes.iter().any(|nt| nt.channel == c.index));
                 if let Some(row) = first {
                     crate::piano_tools::target(s, row);
                 }
@@ -4536,7 +4990,8 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         }
         Cmd::ClipSelectSimilar(i) => {
             if let Some(src) = clips(&s.session).get(i).map(|c| c.source) {
-                s.playlist.sel = clips(&s.session).iter().enumerate().filter(|(_, c)| c.source == src).map(|(i, _)| i).collect();
+                s.playlist.sel =
+                    clips(&s.session).iter().enumerate().filter(|(_, c)| c.source == src).map(|(i, _)| i).collect();
             }
             None
         }
@@ -4570,19 +5025,31 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             let r = match src {
                 // A pattern number the project holds no pattern for gets one.
                 ClipSource::Pattern(n) => match s.session.project.pattern(n).map(|p| p.id.0) {
-                    Some(pattern) => crate::control_ui::command(s, "Clip color", None, vec![Command::SetPattern { pattern, name: None, color, length: None }]),
-                    None => crate::control_ui::command(s, "Clip color", None, vec![Command::AddPattern { name: None, color, number: Some(n) }]),
+                    Some(pattern) => crate::control_ui::command(
+                        s,
+                        "Clip color",
+                        None,
+                        vec![Command::SetPattern { pattern, name: None, color, length: None }],
+                    ),
+                    None => crate::control_ui::command(
+                        s,
+                        "Clip color",
+                        None,
+                        vec![Command::AddPattern { name: None, color, number: Some(n) }],
+                    ),
                 },
-                ClipSource::Channel(ch) => match s.session.project.channels.iter().find(|c| c.index == ch).map(|c| c.id.0) {
-                    Some(channel) => {
-                        let mut c = Command::set_channel(channel);
-                        if let Command::SetChannel { color: col, .. } = &mut c {
-                            *col = color;
+                ClipSource::Channel(ch) => {
+                    match s.session.project.channels.iter().find(|c| c.index == ch).map(|c| c.id.0) {
+                        Some(channel) => {
+                            let mut c = Command::set_channel(channel);
+                            if let Command::SetChannel { color: col, .. } = &mut c {
+                                *col = color;
+                            }
+                            crate::control_ui::command(s, "Clip color", None, vec![c])
                         }
-                        crate::control_ui::command(s, "Clip color", None, vec![c])
+                        None => Ok(Vec::new()),
                     }
-                    None => Ok(Vec::new()),
-                },
+                }
             };
             r.err()
         }
@@ -4595,7 +5062,11 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             None
         }
         Cmd::PointPaste(ch, i) => {
-            let (Some(v), Some(beat)) = (s.value_clip, s.session.project.automation(ch).and_then(|a| a.points.get(i)).map(|p| p.beat)) else { return None };
+            let (Some(v), Some(beat)) =
+                (s.value_clip, s.session.project.automation(ch).and_then(|a| a.points.get(i)).map(|p| p.beat))
+            else {
+                return None;
+            };
             auto_edit(s, ch, |s| move_point(&mut s.session, ch, i, beat, v));
             None
         }
@@ -4668,7 +5139,13 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
                 crate::control_ui::settle_ids(s);
             }
             let arrangement = s.session.project.arrangement()?.id.0;
-            let r = crate::control_ui::command(s, "Delete arrangement", None, vec![Command::DeleteArrangement { arrangement }]).err();
+            let r = crate::control_ui::command(
+                s,
+                "Delete arrangement",
+                None,
+                vec![Command::DeleteArrangement { arrangement }],
+            )
+            .err();
             if let Some(n) = s.session.project.arrangement().map(|a| a.number) {
                 show_arrangement(s, n);
             }
@@ -4676,7 +5153,9 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         }
         Cmd::ArrDelete => Some("The only arrangement cannot be deleted".into()),
         Cmd::ArrMerge(n) => {
-            let Some(other) = s.session.project.arrangements.iter().find(|a| a.number == n).cloned() else { return None };
+            let Some(other) = s.session.project.arrangements.iter().find(|a| a.number == n).cloned() else {
+                return None;
+            };
             arr_edit(s, ARRANGER_EDIT, |s| {
                 let a = arr_mut(&mut s.session);
                 // Copies: the other arrangement keeps its clips.
@@ -4712,7 +5191,11 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         }
         Cmd::TrackMuteClips(t, on) => {
             clip_ids(s);
-            let commands = clips(&s.session).iter().filter(|c| c.track == t && c.muted != on).map(|c| Command::SetClip { clip: c.id.0, position: None, track: None, length: None, muted: Some(on) }).collect();
+            let commands = clips(&s.session)
+                .iter()
+                .filter(|c| c.track == t && c.muted != on)
+                .map(|c| Command::SetClip { clip: c.id.0, position: None, track: None, length: None, muted: Some(on) })
+                .collect();
             arr_apply(s, ARRANGER_EDIT, commands)
         }
         Cmd::CreateAutomation(tgt, name, v) => {
@@ -4727,7 +5210,9 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             crate::control_ui::command(s, crate::init::INITIALIZED, None, vec![c]).err()
         }
         Cmd::InitControl(..) => None,
-        Cmd::DeleteInit(tgt) => crate::control_ui::run(s, vec![Command::SetStartValue { target: tgt, value: None }]).err(),
+        Cmd::DeleteInit(tgt) => {
+            crate::control_ui::run(s, vec![Command::SetStartValue { target: tgt, value: None }]).err()
+        }
         Cmd::JumpQuantize(q) => {
             s.playlist.jump_quantize = q;
             None
@@ -4746,7 +5231,9 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::PerfToggle => Some(crate::perform_ui::toggle(s)),
         Cmd::PerfSet(t, which, v) => {
             let mut c = track_cmd(t);
-            if let Command::SetPlaylistTrack { press, motion, trigger_sync, position_sync, queue, tolerant, .. } = &mut c {
+            if let Command::SetPlaylistTrack { press, motion, trigger_sync, position_sync, queue, tolerant, .. } =
+                &mut c
+            {
                 match which {
                     0 => *press = Some(v),
                     1 => *motion = Some(v),
@@ -4761,16 +5248,31 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::ResetEmptyTracks => {
             let used: Vec<u16> = clips(&s.session).iter().map(|c| c.track).collect();
             let n = s.session.project.arrangement().map_or(0, |a| a.tracks.len()) as u16;
-            let commands = (0..n).filter(|t| !used.contains(t)).filter(|&t| track_info(&s.session, t).is_some_and(|x| *x != PlaylistTrack::new(x.number))).map(|t| Command::ResetPlaylistTrack { track: t + 1 }).collect();
+            let commands = (0..n)
+                .filter(|t| !used.contains(t))
+                .filter(|&t| track_info(&s.session, t).is_some_and(|x| *x != PlaylistTrack::new(x.number)))
+                .map(|t| Command::ResetPlaylistTrack { track: t + 1 })
+                .collect();
             arr_apply(s, ARRANGER_EDIT, commands)
         }
         Cmd::LockClips(on) => {
             // What the locks become, worked out on the tracks as they are, applied by `set_playlist_track`.
-            let now: Vec<Option<ClipSource>> = s.session.project.arrangement().map(|a| a.tracks.iter().map(|t| t.clip_lock).collect()).unwrap_or_default();
+            let now: Vec<Option<ClipSource>> = s
+                .session
+                .project
+                .arrangement()
+                .map(|a| a.tracks.iter().map(|t| t.clip_lock).collect())
+                .unwrap_or_default();
             let (want, m) = if on {
                 let mut one: std::collections::BTreeMap<u16, Option<ClipSource>> = std::collections::BTreeMap::new();
                 for c in clips(&s.session) {
-                    one.entry(c.track).and_modify(|e| if *e != Some(c.source) { *e = None }).or_insert(Some(c.source));
+                    one.entry(c.track)
+                        .and_modify(|e| {
+                            if *e != Some(c.source) {
+                                *e = None
+                            }
+                        })
+                        .or_insert(Some(c.source));
                 }
                 let mut want = now.clone();
                 let (mut n, mut k) = (0, 0);
@@ -4787,12 +5289,17 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
                 let m = match (n, k) {
                     (0, 0) => "No track has clips to lock to".to_string(),
                     (n, 0) => format!("Locked {n} track(s) to their clips"),
-                    (n, k) => format!("Locked {n} track(s) to their clips; {k} with clips of several sources left unlocked"),
+                    (n, k) => {
+                        format!("Locked {n} track(s) to their clips; {k} with clips of several sources left unlocked")
+                    }
                 };
                 (want, m)
             } else {
                 let n = now.iter().filter(|l| l.is_some()).count();
-                (vec![None; now.len()], if n == 0 { "No track is locked to a clip".to_string() } else { format!("Unlocked {n} track(s)") })
+                (
+                    vec![None; now.len()],
+                    if n == 0 { "No track is locked to a clip".to_string() } else { format!("Unlocked {n} track(s)") },
+                )
             };
             let p = &s.session.project;
             let commands = want
@@ -4803,15 +5310,22 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
                     let mut c = track_cmd(t as u16);
                     if let Command::SetPlaylistTrack { clip_lock, .. } = &mut c {
                         *clip_lock = Some(match w {
-                            Some(ClipSource::Pattern(n)) => crate::control::command::LockIn { pattern: Some(*n), channel: None },
-                            Some(ClipSource::Channel(i)) => crate::control::command::LockIn { pattern: None, channel: p.channels.iter().find(|c| c.index == *i).map(|c| c.id.0) },
+                            Some(ClipSource::Pattern(n)) => {
+                                crate::control::command::LockIn { pattern: Some(*n), channel: None }
+                            }
+                            Some(ClipSource::Channel(i)) => crate::control::command::LockIn {
+                                pattern: None,
+                                channel: p.channels.iter().find(|c| c.index == *i).map(|c| c.id.0),
+                            },
                             None => crate::control::command::LockIn { pattern: None, channel: None },
                         });
                     }
                     c
                 })
                 .collect();
-            if let Some(e) = arr_apply(s, if on { "Lock tracks to clips" } else { "Unlock tracks from clips" }, commands) {
+            if let Some(e) =
+                arr_apply(s, if on { "Lock tracks to clips" } else { "Unlock tracks from clips" }, commands)
+            {
                 return Some(e);
             }
             Some(m)
@@ -4863,7 +5377,8 @@ pub fn quantize_starts(s: &mut State) -> String {
         0 | 1 => p,
         u => u,
     };
-    let idx: Vec<usize> = if s.playlist.sel.is_empty() { (0..clips(&s.session).len()).collect() } else { s.playlist.sel.clone() };
+    let idx: Vec<usize> =
+        if s.playlist.sel.is_empty() { (0..clips(&s.session).len()).collect() } else { s.playlist.sel.clone() };
     let moved = idx.iter().filter(|&&i| clips(&s.session).get(i).is_some_and(|c| c.position % unit != 0)).count();
     if moved == 0 {
         return "Quick quantize: every clip already starts on the grid".into();
@@ -4916,7 +5431,12 @@ pub(crate) fn render_job(s: &State, dir: &Path, name: &str, ticks: u32, ring: bo
 }
 
 pub(crate) fn render_dir(s: &State) -> PathBuf {
-    s.session.path.as_ref().and_then(|p| p.parent()).map(|d| d.join("Rendered")).unwrap_or_else(|| std::env::temp_dir().join("Haze").join("Rendered"))
+    s.session
+        .path
+        .as_ref()
+        .and_then(|p| p.parent())
+        .map(|d| d.join("Rendered"))
+        .unwrap_or_else(|| std::env::temp_dir().join("Haze").join("Rendered"))
 }
 
 /// Tools > Export all playlist tracks (§10, OS): every track with unmuted clips on a playing track is rendered alone,
@@ -4928,8 +5448,11 @@ pub fn export_tracks(app: &mut App) -> String {
         return "Export tracks: another render is running".into();
     }
     let s = &app.state;
-    let audible: Vec<Clip> = clips(&s.session).iter().filter(|c| !c.muted && track_on(&s.session, c.track)).copied().collect();
-    let Some(end) = audible.iter().map(|c| c.end()).max() else { return "Export tracks: the arranger has no clips to play".into() };
+    let audible: Vec<Clip> =
+        clips(&s.session).iter().filter(|c| !c.muted && track_on(&s.session, c.track)).copied().collect();
+    let Some(end) = audible.iter().map(|c| c.end()).max() else {
+        return "Export tracks: the arranger has no clips to play".into();
+    };
     let mut tracks: Vec<u16> = audible.iter().map(|c| c.track).collect();
     tracks.sort_unstable();
     tracks.dedup();
@@ -4940,7 +5463,12 @@ pub fn export_tracks(app: &mut App) -> String {
             Part { tracks: vec![t], name: format!("{:02} {name}", t + 1), end, ring: false }
         })
         .collect();
-    let stem = s.session.path.as_ref().and_then(|p| p.file_stem()).map_or_else(|| "Untitled".to_string(), |n| n.to_string_lossy().into_owned());
+    let stem = s
+        .session
+        .path
+        .as_ref()
+        .and_then(|p| p.file_stem())
+        .map_or_else(|| "Untitled".to_string(), |n| n.to_string_lossy().into_owned());
     let dir = render_dir(s).join(format!("{stem} tracks"));
     if let Err(e) = std::fs::create_dir_all(&dir) {
         return format!("Export tracks: {e}");
@@ -4968,7 +5496,8 @@ fn next_track(app: &mut App) -> String {
         app.playlist_render = None;
         return m;
     };
-    let (dir, mine): (PathBuf, Vec<Clip>) = (dir.clone(), audible.iter().filter(|c| part.tracks.contains(&c.track)).copied().collect());
+    let (dir, mine): (PathBuf, Vec<Clip>) =
+        (dir.clone(), audible.iter().filter(|c| part.tracks.contains(&c.track)).copied().collect());
     let s = &app.state;
     let t = part.tracks[0];
     let job = render_job(s, &dir, &part.name, part.end, part.ring);
@@ -5199,12 +5728,16 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("m") => Cmd::StretchMode,
         Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("i") => Cmd::InvertSelection,
         Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("g") => Cmd::GroupClips,
-        Key::Character(c) if alt && !ctrl && (c.eq_ignore_ascii_case("g") || c.eq_ignore_ascii_case("u")) => Cmd::UngroupClips,
+        Key::Character(c) if alt && !ctrl && (c.eq_ignore_ascii_case("g") || c.eq_ignore_ascii_case("u")) => {
+            Cmd::UngroupClips
+        }
         Key::Named(NamedKey::End) if !ctrl && !alt => Cmd::ZoomSelection,
         // 7 / 8 pitch the selected audio clips, 9 reverses them, while the typing keyboard is off (spec:
         // ui/playlist-clip-properties.md §1).
         // By the key's place (the digit row), whatever the layout types there. Alt+7 / Alt+8 move by a cent.
-        Key::Character(_) if !ctrl && !shift && !app.typing_on() && [7, 8, 9].iter().any(|&d| app.digit_key(key, d)) => {
+        Key::Character(_)
+            if !ctrl && !shift && !app.typing_on() && [7, 8, 9].iter().any(|&d| app.digit_key(key, d)) =>
+        {
             match ([7, 8].into_iter().find(|&d| app.digit_key(key, d)), alt) {
                 (Some(7), false) => Cmd::PitchSelected(-1),
                 (Some(8), false) => Cmd::PitchSelected(1),
@@ -5351,7 +5884,17 @@ pub fn flip_plugin_cpu(s: &mut State, key: usize, smart: bool) {
         Some((t, k)) => crate::mixer::track(&s.session, t).map(|m| {
             let mut cpu = m.slot_cpu[usize::from(k)];
             flip(&mut cpu);
-            Command::SetSlot { track: m.id.0, slot: k, enabled: None, mix: None, name: None, color: None, sidechain: None, auto_bypass: Some(cpu.smart_disable), threaded: Some(cpu.threaded) }
+            Command::SetSlot {
+                track: m.id.0,
+                slot: k,
+                enabled: None,
+                mix: None,
+                name: None,
+                color: None,
+                sidechain: None,
+                auto_bypass: Some(cpu.smart_disable),
+                threaded: Some(cpu.threaded),
+            }
         }),
         None => s.session.project.channels.get(key).map(|ch| {
             let mut cpu = ch.misc.cpu;
@@ -5396,7 +5939,11 @@ pub fn fill_plugin_window_menu(s: &State, key: usize, menu: &mut Popup) {
     if let Some(&(t, k, id)) = s.session.plugin_members.get(&key) {
         let Some(list) = crate::edit::container::members(&s.session, t, k) else { return };
         let Some(i) = list.iter().position(|m| m.id == id) else { return };
-        let target = if list[i].instrument { crate::plugin_menu::Target::MemberInst(k, i) } else { crate::plugin_menu::Target::Member(k, i) };
+        let target = if list[i].instrument {
+            crate::plugin_menu::Target::MemberInst(k, i)
+        } else {
+            crate::plugin_menu::Target::Member(k, i)
+        };
         for it in menu.items.iter_mut() {
             match &*it.label {
                 "Replace" => {
@@ -5404,7 +5951,9 @@ pub fn fill_plugin_window_menu(s: &State, key: usize, menu: &mut Popup) {
                     on_track(t, &mut replace);
                     *it = PItem::sub("Replace", replace);
                 }
-                "Delete..." => set(it, Cmd::SlotWin(t, Box::new(Cmd::Mixer(MCmd::Member(k, i, crate::container::Op::Remove))))),
+                "Delete..." => {
+                    set(it, Cmd::SlotWin(t, Box::new(Cmd::Mixer(MCmd::Member(k, i, crate::container::Op::Remove)))))
+                }
                 "Rename, color and icon..." => set(it, Cmd::SlotWin(t, Box::new(Cmd::Mixer(MCmd::MemberRename(k, i))))),
                 "Change color..." => {
                     let mut colors = crate::mixer::color_items(|c| Cmd::Mixer(MCmd::MemberColor(k, i, c)));
@@ -5466,7 +6015,11 @@ pub fn icon_items(s: &crate::session::Session, key: usize) -> Vec<PItem> {
         None => window_icon(&s.project, key),
     };
     let mut v = vec![PItem::new("None", Cmd::SetIcon(key, None)).mark(Mark::Check(cur.is_none()))];
-    v.extend(ICONS.iter().enumerate().map(|(i, &(name, icon))| PItem::new(name, Cmd::SetIcon(key, Some(i))).mark(Mark::Check(cur == Some(icon)))));
+    v.extend(
+        ICONS.iter().enumerate().map(|(i, &(name, icon))| {
+            PItem::new(name, Cmd::SetIcon(key, Some(i))).mark(Mark::Check(cur == Some(icon)))
+        }),
+    );
     v
 }
 
@@ -5613,7 +6166,11 @@ pub fn pick_menu(s: &crate::session::Session, ch: u16, x: f32, y: f32) -> Popup 
     }
     // Ticked while the channel's cut and cut by are one group, as on the rack's channel menu (ui/channel-rack.md §18).
     let cuts = s.project.channel(ch).is_some_and(|c| crate::rack::cuts_itself(&c.misc));
-    items.extend([it("Chokes itself", PickCmd::CutItself).mark(Mark::Check(cuts)), PItem::sep(), it("Clone", PickCmd::Clone)]);
+    items.extend([
+        it("Chokes itself", PickCmd::CutItself).mark(Mark::Check(cuts)),
+        PItem::sep(),
+        it("Clone", PickCmd::Clone),
+    ]);
     if !audio {
         items.push(it("Clone with links", PickCmd::Clone));
     }
@@ -5628,7 +6185,12 @@ pub fn perf_items(s: &crate::session::Session, t: u16) -> Vec<PItem> {
     let p = track_info(s, t).map(|x| x.perf).unwrap_or_default();
     let list = |head: &'static str, which: u8, labels: &[&'static str], on: u8, col: bool| {
         let mut v = vec![PItem { col, ..PItem::head(head) }];
-        v.extend(labels.iter().enumerate().map(|(k, l)| PItem::new(*l, Cmd::PerfSet(t, which, k as u8)).mark(Mark::Radio(on == k as u8))));
+        v.extend(
+            labels
+                .iter()
+                .enumerate()
+                .map(|(k, l)| PItem::new(*l, Cmd::PerfSet(t, which, k as u8)).mark(Mark::Radio(on == k as u8))),
+        );
         v
     };
     let mut items = list("Press", 0, &P::PRESSES, p.press, false);
@@ -5655,7 +6217,9 @@ pub fn marker_menu(s: &crate::session::Session, i: usize, tick: u32, x: f32, y: 
         PItem::new("Move content right", Cmd::MoveContent(i, true)),
         PItem::head("Action"),
     ]);
-    items.extend(MARKER_ACTIONS.iter().map(|&(l, k)| PItem::new(l, Cmd::MarkerAction(i, k)).mark(Mark::Radio(m.kind == k))));
+    items.extend(
+        MARKER_ACTIONS.iter().map(|&(l, k)| PItem::new(l, Cmd::MarkerAction(i, k)).mark(Mark::Radio(m.kind == k))),
+    );
     Popup { x, y, items, sub: None, scroll: [0; 2] }
 }
 
@@ -5732,7 +6296,14 @@ mod tests {
         assert_eq!(std::fs::read(dir.join("Consolidated 3.wav")).unwrap(), b"three");
         let start = std::sync::Barrier::new(8);
         let mut got: Vec<PathBuf> = std::thread::scope(|t| {
-            let hs: Vec<_> = (0..8).map(|_| t.spawn(|| { start.wait(); claim_consolidated(&dir).unwrap() })).collect();
+            let hs: Vec<_> = (0..8)
+                .map(|_| {
+                    t.spawn(|| {
+                        start.wait();
+                        claim_consolidated(&dir).unwrap()
+                    })
+                })
+                .collect();
             hs.into_iter().map(|h| h.join().unwrap()).collect()
         });
         got.sort();
@@ -5758,13 +6329,24 @@ mod tests {
         s.session.project.get_mut().arrangements.push(other);
         show_arrangement(s, n);
         toggle_solo(s, 5);
-        assert!(arr_mut(&mut s.session).tracks.iter().enumerate().all(|(k, t)| t.enabled == (k == 5)), "a fresh solo of track 5");
+        assert!(
+            arr_mut(&mut s.session).tracks.iter().enumerate().all(|(k, t)| t.enabled == (k == 5)),
+            "a fresh solo of track 5"
+        );
         toggle_solo(s, 5);
-        assert!(arr_mut(&mut s.session).tracks.iter().all(|t| t.enabled), "this arrangement's own states come back, track 3 on");
+        assert!(
+            arr_mut(&mut s.session).tracks.iter().all(|t| t.enabled),
+            "this arrangement's own states come back, track 3 on"
+        );
     }
 
     fn sig(pos: u32, num: u8, den: u8) -> TimeMarker {
-        TimeMarker { kind: TimeMarker::SIGNATURE, numerator: num, denominator: den, ..TimeMarker::new(pos, &format!("{num}/{den}")) }
+        TimeMarker {
+            kind: TimeMarker::SIGNATURE,
+            numerator: num,
+            denominator: den,
+            ..TimeMarker::new(pos, &format!("{num}/{den}"))
+        }
     }
 
     fn lens(s: &State, to: u32) -> Vec<(i32, u32, u32)> {
@@ -5792,7 +6374,11 @@ mod tests {
         assert_eq!(snap_place(s, &g, 230.0, false), 288);
         assert_eq!(snap_down(s, &g, 300.0, false), 288);
         s.playlist.snap = crate::snap::EditorSnap::Grid(Snap::Step);
-        assert_eq!(snap_place(s, &g, 300.0, false), 288 + 24 * 1, "a step counted from the bar's start (12 ticks off is half a step)");
+        assert_eq!(
+            snap_place(s, &g, 300.0, false),
+            288 + 24 * 1,
+            "a step counted from the bar's start (12 ticks off is half a step)"
+        );
         // 4/4 again, a 3/4 marker at bar 3 (tick 768): its bars are 288 ticks and count on from the 3rd.
         s.session.project.get_mut().bar = None;
         add_marker(&mut s.session, sig(768, 3, 4));
@@ -5848,7 +6434,11 @@ mod tests {
         let (x, y) = empty(1);
         let n = press(&mut app, x, y);
         let c = clips(&app.state.session)[n];
-        assert_eq!((c.source, c.track, c.length, c.window), (audio, 1, 288, Some((200.0, 1584.0))), "its length and window");
+        assert_eq!(
+            (c.source, c.track, c.length, c.window),
+            (audio, 1, 288, Some((200.0, 1584.0))),
+            "its length and window"
+        );
         assert_eq!((c.fade_in(), c.fade_out(), c.gain()), (t.fade_in(), t.fade_out(), 1.3), "its fades and gain");
         assert!(!c.muted && c.group() == 0 && c.raw[19] & CLIP_SELECTED == 0, "not its mute, group or selection");
         assert_eq!(c.position, 4 * ref_bar(&app.state.session));
@@ -5871,7 +6461,11 @@ mod tests {
         let (x, y) = empty(3);
         let n = press(&mut app, x, y);
         let c = clips(&app.state.session)[n];
-        assert_eq!((c.source, c.length, c.window), (ClipSource::Pattern(1), 192, Some((96.0, 288.0))), "a pattern clip's window");
+        assert_eq!(
+            (c.source, c.length, c.window),
+            (ClipSource::Pattern(1), 192, Some((96.0, 288.0))),
+            "a pattern clip's window"
+        );
 
         // The picker: the brush's source keeps its length and window; another source is drawn whole.
         pick_source(&mut app.state, audio);
@@ -5886,7 +6480,11 @@ mod tests {
         let (x, y) = empty(5);
         let n = press(&mut app, x, y);
         let c = clips(&app.state.session)[n];
-        assert_eq!((c.length, c.window), (288, Some((200.0, 1584.0))), "the same source's pick keeps the length and window");
+        assert_eq!(
+            (c.length, c.window),
+            (288, Some((200.0, 1584.0))),
+            "the same source's pick keeps the length and window"
+        );
         assert_eq!((c.fade_in(), c.fade_out()), (None, None), "but not the fades");
 
         // A resize (its press made the clip's source current): the clip as it ends up.
@@ -5927,12 +6525,23 @@ mod tests {
         let s = &mut app.state;
         arr_mut(&mut s.session).clips.clear();
         let (p1, p2) = (ClipSource::Pattern(1), ClipSource::Pattern(2));
-        arr_mut(&mut s.session).clips.extend([Clip::new(0, 96, 0, p1), Clip::new(384, 96, 0, p1), Clip::new(0, 96, 1, p1), Clip::new(96, 96, 1, p2)]);
+        arr_mut(&mut s.session).clips.extend([
+            Clip::new(0, 96, 0, p1),
+            Clip::new(384, 96, 0, p1),
+            Clip::new(0, 96, 1, p1),
+            Clip::new(96, 96, 1, p2),
+        ]);
         s.playlist.source = Some(p2);
         let steps = s.session.history.len();
-        assert_eq!(run(&mut app, Cmd::LockClips(true)).as_deref(), Some("Locked 1 track(s) to their clips; 1 with clips of several sources left unlocked"));
+        assert_eq!(
+            run(&mut app, Cmd::LockClips(true)).as_deref(),
+            Some("Locked 1 track(s) to their clips; 1 with clips of several sources left unlocked")
+        );
         let s = &mut app.state;
-        assert_eq!((track_info(&s.session, 0).unwrap().clip_lock, track_info(&s.session, 1).unwrap().clip_lock), (Some(p1), None));
+        assert_eq!(
+            (track_info(&s.session, 0).unwrap().clip_lock, track_info(&s.session, 1).unwrap().clip_lock),
+            (Some(p1), None)
+        );
         assert_eq!((source_for(s, 0), source_for(s, 1), source_for(s, 2)), (p1, p2, p2));
         let i = place(s, 0, 768);
         assert_eq!(clips(&s.session)[i].source, p1, "Draw on a locked track places its source");
@@ -5988,19 +6597,29 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ls_edit_sample_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("Tone.wav");
-        let tone = tesla::sample::Sample::from_channels(44100, vec![vec![0.25; 4410], vec![-0.25; 4410]], tesla::sample::Format::Int16);
+        let tone = tesla::sample::Sample::from_channels(
+            44100,
+            vec![vec![0.25; 4410], vec![-0.25; 4410]],
+            tesla::sample::Format::Int16,
+        );
         std::fs::write(&file, tesla::wav::write(&tone, tesla::wav::Depth::Own)).unwrap();
         app.state.session.project.get_mut().channels[0].sample_path = Some(file.to_string_lossy().into_owned());
         let it = entry(&pick_menu(&app.state.session, ch, 0.0, 0.0), "Edit sample...").clone();
         assert!(it.enabled);
         assert_eq!(run(&mut app, it.cmd).as_deref(), Some("Tone.wav is in the audio editor"));
-        let Some(crate::mixer::FxReq::Create { track: 0, state: Some(st), .. }) = app.state.session.fx_requests.last().cloned() else {
+        let Some(crate::mixer::FxReq::Create { track: 0, state: Some(st), .. }) =
+            app.state.session.fx_requests.last().cloned()
+        else {
             panic!("{:?}", app.state.session.fx_requests)
         };
         let saved = tesla::state::from_plugin_state(&st).unwrap();
         assert_eq!((saved.sample.frames(), saved.sample.rate), (4410, 44100));
         assert_eq!(std::path::PathBuf::from(&saved.path), file);
-        assert_eq!(app.state.session.project.channels[0].sample_path.as_deref(), Some(file.to_string_lossy().as_ref()), "the channel keeps its sample");
+        assert_eq!(
+            app.state.session.project.channels[0].sample_path.as_deref(),
+            Some(file.to_string_lossy().as_ref()),
+            "the channel keeps its sample"
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -6044,7 +6663,8 @@ mod tests {
         app.state.session.plugins.effects = crate::plugins::builtin_effects();
         app.state.plugdb.rebuild(&app.state.session.plugins);
         let (t, k) = (3u16, 2u8);
-        crate::edit::mixer::track_mut(&mut app.state.session, t).unwrap().slots[usize::from(k)] = Some(crate::plugins::new_slot("Test FX"));
+        crate::edit::mixer::track_mut(&mut app.state.session, t).unwrap().slots[usize::from(k)] =
+            Some(crate::plugins::new_slot("Test FX"));
         app.state.selected_mixer = 5;
         let key = crate::plugins::fx_key(t, k);
         let mut m = plugin_window_menu(key, false, 0.0, 0.0);
@@ -6062,7 +6682,13 @@ mod tests {
         // Change color... ▸ and Random color: the slot's colour, on that slot.
         let change = entry(&m, "Change color...");
         assert!(change.enabled && change.children.len() > 1);
-        let red = change.children.iter().find(|i| i.cmd != Cmd::Nothing && i.label != change.children[0].label).unwrap().cmd.clone();
+        let red = change
+            .children
+            .iter()
+            .find(|i| i.cmd != Cmd::Nothing && i.label != change.children[0].label)
+            .unwrap()
+            .cmd
+            .clone();
         run(&mut app, red);
         let c = crate::mixer::slot_colors_of(&app.state.session.project).get(&(t, k)).copied();
         assert!(c.is_some(), "a colour on slot {k} of track {t}");
@@ -6071,20 +6697,30 @@ mod tests {
         app.state.selected_mixer = 5;
         // Replace ▸: the effects, into this slot.
         fn leaf(items: &[PItem]) -> Option<&PItem> {
-            items.iter().find_map(|i| if i.children.is_empty() { matches!(i.cmd, Cmd::SlotWin(..)).then_some(i) } else { leaf(&i.children) })
+            items.iter().find_map(|i| {
+                if i.children.is_empty() { matches!(i.cmd, Cmd::SlotWin(..)).then_some(i) } else { leaf(&i.children) }
+            })
         }
         let replace = entry(&m, "Replace");
         assert!(replace.enabled && !replace.children.is_empty());
-        let Some(Cmd::SlotWin(3, inner)) = leaf(&replace.children).map(|i| i.cmd.clone()) else { panic!("an effect to pick") };
+        let Some(Cmd::SlotWin(3, inner)) = leaf(&replace.children).map(|i| i.cmd.clone()) else {
+            panic!("an effect to pick")
+        };
         assert!(matches!(*inner, Cmd::Plugin(crate::plugin_menu::PlugCmd::Effect { slot: Some(2), .. })), "{inner:?}");
         run(&mut app, entry(&m, "Rename, color and icon...").cmd.clone());
         assert_eq!(app.state.playlist.edit.as_ref().map(|e| e.target.clone()), Some(EditTarget::SlotName(t, k)));
         app.state.playlist.edit = None;
         run(&mut app, entry(&m, "Delete...").cmd.clone());
-        assert!(crate::edit::mixer::track(&app.state.session, t).unwrap().slots[usize::from(k)].is_none(), "the slot is cleared");
+        assert!(
+            crate::edit::mixer::track(&app.state.session, t).unwrap().slots[usize::from(k)].is_none(),
+            "the slot is cleared"
+        );
         assert_eq!(app.state.selected_mixer, 5, "the selection stays");
         crate::history_ui::undo(&mut app.state);
-        assert!(crate::edit::mixer::track(&app.state.session, t).unwrap().slots[usize::from(k)].is_some(), "one undo step");
+        assert!(
+            crate::edit::mixer::track(&app.state.session, t).unwrap().slots[usize::from(k)].is_some(),
+            "one undo step"
+        );
     }
 
     /// Change icon... (Haze's design, ui/plugin-window.md "Change icon"): the picker's and the window menu's
@@ -6106,7 +6742,10 @@ mod tests {
         // The window menu shows the same choice.
         let mut w = plugin_window_menu(0, false, 0.0, 0.0);
         fill_plugin_window_menu(&app.state, 0, &mut w);
-        assert_eq!(entry(&w, "Change icon...").children.iter().find(|i| i.label == "Keys").unwrap().mark, Mark::Check(true));
+        assert_eq!(
+            entry(&w, "Change icon...").children.iter().find(|i| i.label == "Keys").unwrap().mark,
+            Mark::Check(true)
+        );
         // It belongs to the channel, not the row.
         app.state.session.project.get_mut().channels.swap(0, 1);
         assert_eq!(window_icon(&app.state.session.project, 1), Some(crate::icons::Icon::PianoRoll));
@@ -6138,12 +6777,16 @@ mod tests {
         let cpu = app.state.session.project.channels[1].misc.cpu;
         assert_eq!((cpu.threaded, cpu.smart_disable), (true, true));
         assert_eq!(entry(&menu(&app, 1), "Auto-bypass when silent").mark, Mark::Check(true));
-        assert!(crate::history::edit_label(&app.state.session, false).to_lowercase().contains("auto-bypass when silent"), "the step's name");
+        assert!(
+            crate::history::edit_label(&app.state.session, false).to_lowercase().contains("auto-bypass when silent"),
+            "the step's name"
+        );
         crate::history_ui::undo(&mut app.state);
         assert!(!app.state.session.project.channels[1].misc.cpu.smart_disable, "one undo step");
 
         let (t, k) = (3u16, 2u8);
-        crate::edit::mixer::track_mut(&mut app.state.session, t).unwrap().slots[usize::from(k)] = Some(crate::plugins::new_slot("Test FX"));
+        crate::edit::mixer::track_mut(&mut app.state.session, t).unwrap().slots[usize::from(k)] =
+            Some(crate::plugins::new_slot("Test FX"));
         let key = crate::plugins::fx_key(t, k);
         let cmd = entry(&menu(&app, key), "Allow threaded processing").cmd.clone();
         run(&mut app, cmd);

@@ -29,19 +29,23 @@ pub fn items(s: &State) -> Vec<PItem> {
     nums.dedup();
     let mut v = vec![PItem::head("Patterns")];
     v.extend(nums.into_iter().map(|n| {
-        PItem::new(crate::edit::patterns::name_of(&s.session, n), Cmd::Project(ProjCmd::Pattern(n))).mark(Mark::Radio(n == s.pattern()))
+        PItem::new(crate::edit::patterns::name_of(&s.session, n), Cmd::Project(ProjCmd::Pattern(n)))
+            .mark(Mark::Radio(n == s.pattern()))
     }));
     v.push(PItem::sep());
     v.push(PItem::new("New pattern", Cmd::Project(ProjCmd::NewPattern)));
     v.push(PItem::col());
     v.push(PItem::head("Channels"));
     // Automation clip channels are left out: they are the playlist's clips, not instruments.
-    let rows: Vec<usize> = (0..s.session.project.channels.len()).filter(|&r| s.session.project.channels[r].kind != ChannelKind::Automation).collect();
+    let rows: Vec<usize> = (0..s.session.project.channels.len())
+        .filter(|&r| s.session.project.channels[r].kind != ChannelKind::Automation)
+        .collect();
     if rows.is_empty() {
         v.push(PItem::new("(no channels)", Cmd::Nothing).off());
     }
     v.extend(rows.into_iter().map(|r| {
-        PItem::new(crate::edit::rack::channel_name(&s.session, r), Cmd::Project(ProjCmd::Channel(r))).mark(Mark::Radio(r == s.selected_channel))
+        PItem::new(crate::edit::rack::channel_name(&s.session, r), Cmd::Project(ProjCmd::Channel(r)))
+            .mark(Mark::Radio(r == s.selected_channel))
     }));
     v
 }
@@ -55,7 +59,8 @@ impl App {
     /// Opens the project picker at (x, y).
     pub fn open_project_picker(&mut self, at: (f32, f32)) {
         self.state.menu_open = None;
-        self.state.playlist.popup = Some(Popup { x: at.0, y: at.1, items: items(&self.state), sub: None, scroll: [0; 2] });
+        self.state.playlist.popup =
+            Some(Popup { x: at.0, y: at.1, items: items(&self.state), sub: None, scroll: [0; 2] });
         self.invalidate();
     }
 
@@ -105,7 +110,11 @@ mod tests {
     fn app() -> App {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
-        app.state.session.project.get_mut().patterns.push(Pattern { number: 3, name: Some("Drop".into()), ..Pattern::default() });
+        app.state.session.project.get_mut().patterns.push(Pattern {
+            number: 3,
+            name: Some("Drop".into()),
+            ..Pattern::default()
+        });
         app.state.set_pattern(1);
         app
     }
@@ -121,9 +130,13 @@ mod tests {
         let mut app = app();
         app.state.selected_channel = 2;
         let v = items(&app.state);
-        assert_eq!(labels(&v), ["Patterns", "Pattern 1", "Drop", "New pattern", "Channels", "Kick", "Clap", "Hat", "Snare", "Pluck"]);
+        assert_eq!(
+            labels(&v),
+            ["Patterns", "Pattern 1", "Drop", "New pattern", "Channels", "Kick", "Clap", "Hat", "Snare", "Pluck"]
+        );
         assert!(v[0].head && v.iter().any(|i| i.col));
-        let marked: Vec<String> = v.iter().filter(|i| i.mark == Mark::Radio(true)).map(|i| i.label.to_string()).collect();
+        let marked: Vec<String> =
+            v.iter().filter(|i| i.mark == Mark::Radio(true)).map(|i| i.label.to_string()).collect();
         assert_eq!(marked, ["Pattern 1", "Hat"]);
         app.state.session.project.get_mut().channels[4].kind = ChannelKind::Automation;
         assert!(!labels(&items(&app.state)).contains(&"Pluck".to_string()), "automation clip channels are left out");
@@ -157,7 +170,8 @@ mod tests {
         app.key(&f8, true, false);
         assert!(!is_open(&app.state), "and closes it");
 
-        let i = (0..).map_while(|i| menus::item_at(VIEW, i)).position(|it| it.label == "Clip palette").expect("VIEW entry");
+        let i =
+            (0..).map_while(|i| menus::item_at(VIEW, i)).position(|it| it.label == "Clip palette").expect("VIEW entry");
         assert!(menus::works(VIEW, menus::item_at(VIEW, i).unwrap()));
         app.menu_item(VIEW, i);
         assert!(is_open(&app.state));

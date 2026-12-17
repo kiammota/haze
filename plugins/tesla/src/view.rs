@@ -266,12 +266,22 @@ pub const TOOLS: [ToolDef; 18] = [
     ToolDef { glyph: Glyph::Reverse, hint: "Reverse / swap channels", left: true, right: true },
     ToolDef { glyph: Glyph::Gate, hint: "Trim side noise / gate noise", left: true, right: true },
     ToolDef { glyph: Glyph::FadeOut, hint: "Fade out / declick out", left: true, right: true },
-    ToolDef { glyph: Glyph::Stretch, hint: "Time stretch / pitch shift... / drum(loop) stretch...", left: true, right: true },
+    ToolDef {
+        glyph: Glyph::Stretch,
+        hint: "Time stretch / pitch shift... / drum(loop) stretch...",
+        left: true,
+        right: true,
+    },
     ToolDef { glyph: Glyph::Blur, hint: "Blur...", left: true, right: false },
     ToolDef { glyph: Glyph::Clean, hint: "Clean up (denoise)... / acquire noise profile", left: true, right: true },
     ToolDef { glyph: Glyph::Slice, hint: "Medium auto-slicing / auto-slicing", left: true, right: true },
     ToolDef { glyph: Glyph::Save, hint: "Save as... / save as 24Bit .wav...", left: true, right: true },
-    ToolDef { glyph: Glyph::Send, hint: "Send to arranger as audio clip / to selected channel", left: true, right: true },
+    ToolDef {
+        glyph: Glyph::Send,
+        hint: "Send to arranger as audio clip / to selected channel",
+        left: true,
+        right: true,
+    },
 ];
 
 /// Tesla's own glyphs.
@@ -548,7 +558,12 @@ fn toolbar(ui: &mut Ui, l: &Look, lay: &Layout) {
     ui.c.icon_stroke(&tabler::LINK, sr.inset(4.0), col, 2.0);
     let pill = Rect::new(31.0, 6.0, 120.0, 30.0);
     ui.c.fill_rrect(pill, 15.0, plug::FACE_LINE);
-    let segs = [(Tr::Loop, 31.0, 32.0, l.looping), (Tr::Play, 63.0, 31.0, l.playing), (Tr::Scrub, 94.0, 26.0, false), (Tr::Stop, 120.0, 31.0, false)];
+    let segs = [
+        (Tr::Loop, 31.0, 32.0, l.looping),
+        (Tr::Play, 63.0, 31.0, l.playing),
+        (Tr::Scrub, 94.0, 26.0, false),
+        (Tr::Stop, 120.0, 31.0, false),
+    ];
     for (i, (t, x, w, on)) in segs.into_iter().enumerate() {
         let r = Rect::new(x, pill.y, w, pill.h);
         let st = ui.state(r, Target::Transport(t), on);
@@ -559,11 +574,23 @@ fn toolbar(ui: &mut Ui, l: &Look, lay: &Layout) {
         if on {
             lemon::lit(ui.c, pill.inset(1.0), 14.0, st.hover);
         } else {
-            let fill = if st.pressed { Color::rgb(0x3a3a3a) } else if st.hover { Color::rgb(0x525252) } else { plug::FACE };
+            let fill = if st.pressed {
+                Color::rgb(0x3a3a3a)
+            } else if st.hover {
+                Color::rgb(0x525252)
+            } else {
+                plug::FACE
+            };
             ui.c.fill_rrect(pill.inset(1.0), 14.0, fill);
         }
         ui.c.pop_clip();
-        let col = if on { brand::COLORED_DARK } else if st.hover { Color::rgb(0xffffff) } else { brand::TEXT };
+        let col = if on {
+            brand::COLORED_DARK
+        } else if st.hover {
+            Color::rgb(0xffffff)
+        } else {
+            brand::TEXT
+        };
         let g = Rect::new(r.cx() - 8.0, r.cy() - 8.0, 16.0, 16.0);
         match t {
             Tr::Loop => glyph(ui.c, Glyph::Infinity, g, col),
@@ -587,7 +614,13 @@ fn toolbar(ui: &mut Ui, l: &Look, lay: &Layout) {
     let ring = if st.hover { Color::rgb(0x5a5a5a) } else { plug::FACE };
     ui.c.fill_circle(rr.cx(), rr.cy(), 15.0, plug::FACE_LINE);
     ui.c.fill_circle(rr.cx(), rr.cy(), 14.0, ring);
-    let disc = if l.capturing { RECORD } else if l.armed { Color::rgb(0xf08a30) } else { Color::rgb(0x8a3a32) };
+    let disc = if l.capturing {
+        RECORD
+    } else if l.armed {
+        Color::rgb(0xf08a30)
+    } else {
+        Color::rgb(0x8a3a32)
+    };
     ui.c.fill_circle(rr.cx(), rr.cy(), 7.5, disc);
     // Append, under the record button.
     let ar = Rect::new(154.0, 40.0, 66.0, 14.0);
@@ -608,7 +641,14 @@ fn toolbar(ui: &mut Ui, l: &Look, lay: &Layout) {
     let st = ui.state(mr, Target::Max, false);
     ui.hit(mr, Target::Max);
     lemon::field(ui.c, mr, st);
-    ui.c.text_clip(LABEL, mr.x + 6.0, mr.y + 4.0, mr.w - 16.0, brand::TEXT, state::MAX_SHORT[l.rec.max.min(11) as usize]);
+    ui.c.text_clip(
+        LABEL,
+        mr.x + 6.0,
+        mr.y + 4.0,
+        mr.w - 16.0,
+        brand::TEXT,
+        state::MAX_SHORT[l.rec.max.min(11) as usize],
+    );
     caret(ui.c, mr, plug::DIM);
 
     // The nine menus, as flat icons in three groups.
@@ -731,7 +771,13 @@ fn info_row(ui: &mut Ui, l: &Look, lay: &Layout) {
     let unit_w = ui.c.text_width(CAPTION, unit);
     let len_x = lw - unit_w - 10.0 - ui.c.text_width(CAPTION, "LENGTH");
     ui.c.text(CAPTION, len_x, cap_y, plug::FAINT, "LENGTH");
-    let len = time_text(if fmt == state::TIME_AUTO { state::TIME_MSM } else { fmt }, l.shown.frames() as f64, rate, s.tempo, 1.0);
+    let len = time_text(
+        if fmt == state::TIME_AUTO { state::TIME_MSM } else { fmt },
+        l.shown.frames() as f64,
+        rate,
+        s.tempo,
+        1.0,
+    );
     ui.c.text_right(VALUE, lw, val_y, brand::TEXT, &len);
     // Title ("RECORDING" in red while armed), and the hint where no host shows it.
     let title_x = 198.0;
@@ -759,7 +805,13 @@ pub fn grid_step(fmt: u8, rate: u32, tempo: f32, per_px: f64, px: f64) -> f64 {
     } else if fmt == state::TIME_SAMPLES {
         (0..12).flat_map(|e| [1.0, 2.0, 5.0].map(|m| m * 10f64.powi(e))).collect()
     } else {
-        [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0, 120.0, 300.0, 600.0, 1800.0, 3600.0].iter().map(|s| s * rate).collect()
+        [
+            0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0, 120.0, 300.0, 600.0,
+            1800.0, 3600.0,
+        ]
+        .iter()
+        .map(|s| s * rate)
+        .collect()
     };
     units.iter().copied().find(|&u| u >= want).unwrap_or(*units.last().unwrap())
 }
@@ -812,9 +864,19 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
                 // Over the spectrogram's bright low band the times sit on a dark backing.
                 if l.spectrum.is_some() {
                     let (tw, lh) = (ui.c.text_width(SMALL, &t), ui.c.line_height(SMALL));
-                    ui.c.fill_rrect(Rect::new(x + 1.0, lane.bottom() - 14.0, tw + 4.0, lh + 2.0), 2.0, Color::rgb(0x1a1a1a).with_alpha(190));
+                    ui.c.fill_rrect(
+                        Rect::new(x + 1.0, lane.bottom() - 14.0, tw + 4.0, lh + 2.0),
+                        2.0,
+                        Color::rgb(0x1a1a1a).with_alpha(190),
+                    );
                 }
-                ui.c.text(SMALL, x + 3.0, lane.bottom() - 13.0, if l.spectrum.is_some() { plug::DIM } else { plug::OFF }, &t);
+                ui.c.text(
+                    SMALL,
+                    x + 3.0,
+                    lane.bottom() - 13.0,
+                    if l.spectrum.is_some() { plug::DIM } else { plug::OFF },
+                    &t,
+                );
             }
         }
         g += step;
@@ -844,10 +906,15 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
                     let a = start + (x - lane.x) as f64 * per_px;
                     let b = a + per_px;
                     if b > 0.0 && (a as usize) < n {
-                        if let Some((lo, hi)) = l.shown.minmax(c, a.max(0.0) as usize, (b.ceil() as usize).max(a as usize + 1)) {
+                        if let Some((lo, hi)) =
+                            l.shown.minmax(c, a.max(0.0) as usize, (b.ceil() as usize).max(a as usize + 1))
+                        {
                             let (y0, y1) = (y_of(hi), y_of(lo));
                             // Adjacent columns: cells, so they tile at any scale (spec: ui/ui-scaling.md §4).
-                            ui.c.fill_cell(Rect::new(x, y0, 1.0, (y1 - y0).max(1.0)), col.with_alpha(((if c == 1 { 200.0 } else { 230.0 }) * dim) as u8));
+                            ui.c.fill_cell(
+                                Rect::new(x, y0, 1.0, (y1 - y0).max(1.0)),
+                                col.with_alpha(((if c == 1 { 200.0 } else { 230.0 }) * dim) as u8),
+                            );
                         }
                     }
                     x += 1.0;
@@ -882,7 +949,10 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
                 let x1 = fx((q.pos + len) as f64).round();
                 if x1 >= lane.x && x <= lane.right() {
                     ui.c.fill_rect(Rect::new(x, wr.y + 1.0, (x1 - x).max(1.0), FLAG_H - 2.0), FLAG.with_alpha(40));
-                    ui.c.fill_rect(Rect::new(x1 - 1.0, wr.y + 1.0, 1.0, wr.h - 2.0), Color::rgb(0x8a8a8a).with_alpha(110));
+                    ui.c.fill_rect(
+                        Rect::new(x1 - 1.0, wr.y + 1.0, 1.0, wr.h - 2.0),
+                        Color::rgb(0x8a8a8a).with_alpha(110),
+                    );
                     ui.c.fill_rect(Rect::new(x1 - 5.0, wr.y + 1.0, 5.0, 5.0), Color::rgb(0x9a9a9a));
                 }
             }
@@ -902,7 +972,10 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
             let (x0, x1) = (fx(a as f64).round(), fx(b as f64 + 1.0).round());
             let y = wr.bottom() - LOOP_H;
             if x1 >= lane.x && x0 <= lane.right() {
-                ui.c.fill_rect(Rect::new(x0.max(lane.x), y + 3.0, (x1.min(lane.right()) - x0.max(lane.x)).max(1.0), 4.0), LOOP.with_alpha(200));
+                ui.c.fill_rect(
+                    Rect::new(x0.max(lane.x), y + 3.0, (x1.min(lane.right()) - x0.max(lane.x)).max(1.0), 4.0),
+                    LOOP.with_alpha(200),
+                );
                 let fr = Rect::new(x0, y - 2.0, 30.0, LOOP_H + 1.0);
                 ui.c.fill_rect(Rect::new(x0, lane.y, 1.0, wr.bottom() - lane.y - 1.0), LOOP.with_alpha(120));
                 ui.c.fill_rect(Rect::new(x1 - 1.0, lane.y, 1.0, wr.bottom() - lane.y - 1.0), LOOP.with_alpha(120));
@@ -963,7 +1036,11 @@ fn scroll(ui: &mut Ui, l: &Look, lay: &Layout) {
         ui.hit(ar, Target::ScrollStep(right));
         let col = if st.hover { brand::TEXT } else { plug::DIM };
         let (cx, cy) = (ar.cx(), ar.cy());
-        let pts = if right { [(cx - 2.0, cy - 4.0), (cx + 2.0, cy), (cx - 2.0, cy + 4.0)] } else { [(cx + 2.0, cy - 4.0), (cx - 2.0, cy), (cx + 2.0, cy + 4.0)] };
+        let pts = if right {
+            [(cx - 2.0, cy - 4.0), (cx + 2.0, cy), (cx - 2.0, cy + 4.0)]
+        } else {
+            [(cx + 2.0, cy - 4.0), (cx - 2.0, cy), (cx + 2.0, cy + 4.0)]
+        };
         ui.c.polyline(&pts, 1.4, col);
     }
     let inner = lay.overview();
@@ -1060,14 +1137,17 @@ pub fn amp_parts(lay: &Layout) -> (Rect, [(AmpCtl, Rect); 6]) {
     // The faders take whatever height the knobs and the buttons leave.
     let fh = (p.h - 248.0).max(60.0);
     let fader = |cx: f32| Rect::new(p.x + cx - 15.0, p.y + 126.0, 30.0, fh);
-    (p, [
-        (AmpCtl::Pan, knob(79.0, 22.0)),
-        (AmpCtl::Law, Rect::new(p.x + 124.0, p.y + 36.0, 66.0, 21.0)),
-        (AmpCtl::Left, fader(42.0)),
-        (AmpCtl::Volume, fader(104.0)),
-        (AmpCtl::Right, fader(166.0)),
-        (AmpCtl::Sep, knob(p.h - 90.0, 18.0)),
-    ])
+    (
+        p,
+        [
+            (AmpCtl::Pan, knob(79.0, 22.0)),
+            (AmpCtl::Law, Rect::new(p.x + 124.0, p.y + 36.0, 66.0, 21.0)),
+            (AmpCtl::Left, fader(42.0)),
+            (AmpCtl::Volume, fader(104.0)),
+            (AmpCtl::Right, fader(166.0)),
+            (AmpCtl::Sep, knob(p.h - 90.0, 18.0)),
+        ],
+    )
 }
 
 /// A fader's travel inside its slot (the top = +1).
@@ -1081,12 +1161,15 @@ pub fn stretch_parts(lay: &Layout) -> (Rect, [(AmpCtl, Rect); 4]) {
     let (w, h) = (208.0, 268.0f32.min(lay.h - 8.0));
     let p = Rect::new((lay.wave.cx() - w / 2.0).round(), ((lay.h - h) / 2.0).round(), w, h);
     let knob = |cx: f32, cy: f32| Rect::new(p.x + cx - 22.0, p.y + cy - 22.0, 44.0, 44.0);
-    (p, [
-        (AmpCtl::Pitch, knob(58.0, 72.0)),
-        (AmpCtl::Time, knob(150.0, 72.0)),
-        (AmpCtl::Preserve, Rect::new(p.x + 18.0, p.y + 128.0, 172.0, 18.0)),
-        (AmpCtl::Formant, knob(104.0, 184.0)),
-    ])
+    (
+        p,
+        [
+            (AmpCtl::Pitch, knob(58.0, 72.0)),
+            (AmpCtl::Time, knob(150.0, 72.0)),
+            (AmpCtl::Preserve, Rect::new(p.x + 18.0, p.y + 128.0, 172.0, 18.0)),
+            (AmpCtl::Formant, knob(104.0, 184.0)),
+        ],
+    )
 }
 
 fn stretch_panel(ui: &mut Ui, a: &AmpUi, st: &Stretch, lay: &Layout) {
@@ -1102,13 +1185,23 @@ fn stretch_panel(ui: &mut Ui, a: &AmpUi, st: &Stretch, lay: &Layout) {
         let s = ui.state(r, t, false);
         if ctl == AmpCtl::Preserve {
             lemon::toggle(ui.c, r.x + 7.0, r.cy(), st.preserve, s);
-            ui.c.text(CAPTION, r.x + 18.0, r.y + 3.5, if s.hover { brand::TEXT } else { plug::DIM }, "FORMANT PRESERVATION");
+            ui.c.text(
+                CAPTION,
+                r.x + 18.0,
+                r.y + 3.5,
+                if s.hover { brand::TEXT } else { plug::DIM },
+                "FORMANT PRESERVATION",
+            );
             continue;
         }
         let (v, cap, val) = match ctl {
             AmpCtl::Pitch => (st.pitch, "PITCH", format!("{:+.2} st", st.semitones())),
             AmpCtl::Time => (st.time, "TIME", format!("x{:.3}", st.ratio())),
-            _ => (st.formant, "FORMANT", if st.preserve { format!("{:+.2} st", st.formant_semitones()) } else { "with pitch".into() }),
+            _ => (
+                st.formant,
+                "FORMANT",
+                if st.preserve { format!("{:+.2} st", st.formant_semitones()) } else { "with pitch".into() },
+            ),
         };
         lemon::dial(ui.c, r.cx(), r.cy(), r.w / 2.0, 4.0, (v + 1.0) / 2.0, true, brand::MAIN, s);
         ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0), plug::DIM, cap);
@@ -1123,13 +1216,16 @@ pub fn drum_parts(lay: &Layout) -> (Rect, [(AmpCtl, Rect); 5]) {
     let (w, h) = (208.0, 268.0f32.min(lay.h - 8.0));
     let p = Rect::new((lay.wave.cx() - w / 2.0).round(), ((lay.h - h) / 2.0).round(), w, h);
     let knob = |cx: f32, cy: f32| Rect::new(p.x + cx - 22.0, p.y + cy - 22.0, 44.0, 44.0);
-    (p, [
-        (AmpCtl::Time, knob(58.0, 72.0)),
-        (AmpCtl::Slope, knob(150.0, 72.0)),
-        (AmpCtl::Filling, Rect::new(p.x + 18.0, p.y + 126.0, 172.0, 21.0)),
-        (AmpCtl::Tails, Rect::new(p.x + 18.0, p.y + 156.0, 172.0, 18.0)),
-        (AmpCtl::AutoSlice, Rect::new(p.x + 18.0, p.y + 180.0, 172.0, 18.0)),
-    ])
+    (
+        p,
+        [
+            (AmpCtl::Time, knob(58.0, 72.0)),
+            (AmpCtl::Slope, knob(150.0, 72.0)),
+            (AmpCtl::Filling, Rect::new(p.x + 18.0, p.y + 126.0, 172.0, 21.0)),
+            (AmpCtl::Tails, Rect::new(p.x + 18.0, p.y + 156.0, 172.0, 18.0)),
+            (AmpCtl::AutoSlice, Rect::new(p.x + 18.0, p.y + 180.0, 172.0, 18.0)),
+        ],
+    )
 }
 
 fn drum_panel(ui: &mut Ui, a: &AmpUi, ds: &DrumStretch, lay: &Layout) {
@@ -1177,7 +1273,11 @@ pub fn env_parts(lay: &Layout, e: &EnvDlg) -> (Rect, Vec<(AmpCtl, Rect)>) {
     let (w, h) = (208.0, 190.0f32.min(lay.h - 8.0));
     let p = Rect::new((lay.wave.cx() - w / 2.0).round(), ((lay.h - h) / 2.0).round(), w, h);
     let knob = |cx: f32| Rect::new(p.x + cx - 22.0, p.y + 50.0, 44.0, 44.0);
-    let parts = if e.tool.captions().1.is_some() { vec![(AmpCtl::EnvA, knob(58.0)), (AmpCtl::EnvB, knob(150.0))] } else { vec![(AmpCtl::EnvA, knob(104.0))] };
+    let parts = if e.tool.captions().1.is_some() {
+        vec![(AmpCtl::EnvA, knob(58.0)), (AmpCtl::EnvB, knob(150.0))]
+    } else {
+        vec![(AmpCtl::EnvA, knob(104.0))]
+    };
     (p, parts)
 }
 
@@ -1208,13 +1308,16 @@ pub fn reverb_parts(lay: &Layout) -> (Rect, [(AmpCtl, Rect); 5]) {
     let (w, h) = (208.0, 290.0f32.min(lay.h - 8.0));
     let p = Rect::new((lay.wave.cx() - w / 2.0).round(), ((lay.h - h) / 2.0).round(), w, h);
     let knob = |cx: f32, cy: f32| Rect::new(p.x + cx - 22.0, p.y + cy - 22.0, 44.0, 44.0);
-    (p, [
-        (AmpCtl::Dry, knob(58.0, 72.0)),
-        (AmpCtl::Wet, knob(150.0, 72.0)),
-        (AmpCtl::Decay, knob(104.0, 160.0)),
-        (AmpCtl::Tail, Rect::new(p.x + 18.0, p.y + 204.0, 80.0, 18.0)),
-        (AmpCtl::ClipImpulse, Rect::new(p.x + 104.0, p.y + 204.0, 92.0, 18.0)),
-    ])
+    (
+        p,
+        [
+            (AmpCtl::Dry, knob(58.0, 72.0)),
+            (AmpCtl::Wet, knob(150.0, 72.0)),
+            (AmpCtl::Decay, knob(104.0, 160.0)),
+            (AmpCtl::Tail, Rect::new(p.x + 18.0, p.y + 204.0, 80.0, 18.0)),
+            (AmpCtl::ClipImpulse, Rect::new(p.x + 104.0, p.y + 204.0, 92.0, 18.0)),
+        ],
+    )
 }
 
 fn reverb_panel(ui: &mut Ui, a: &AmpUi, r: &Reverb, lay: &Layout) {
@@ -1338,7 +1441,9 @@ fn spectral_knob(a: &AmpUi, ctl: AmpCtl) -> (f32, bool, &'static str, String) {
         AmpCtl::Mix => (bl.mix, false, "MIX", format!("{:.0}%", bl.mix * 100.0)),
         AmpCtl::Amount => (bl.amount, false, "AMOUNT", format!("{:.0} ms", bl.seconds() * 1000.0)),
         AmpCtl::Offset => ((bl.offset + 1.0) / 2.0, true, "OFFSET", format!("{:+.0}%", bl.offset * 100.0)),
-        AmpCtl::Threshold => (cl.denoise.threshold, false, "THRESHOLD", format!("+{:.1} dB", cl.denoise.threshold_db())),
+        AmpCtl::Threshold => {
+            (cl.denoise.threshold, false, "THRESHOLD", format!("+{:.1} dB", cl.denoise.threshold_db()))
+        }
         AmpCtl::Reduction => (cl.denoise.amount, false, "AMOUNT", format!("-{:.0} dB", cl.denoise.reduction_db())),
         AmpCtl::Sensitivity => (cl.sensitivity, false, "SENSITIVITY", format!("{:.0}%", cl.sensitivity * 100.0)),
         _ => (cl.level, false, "CLIP LEVEL", format!("{:.0}%", cl.clip_ratio() * 100.0)),
@@ -1392,7 +1497,8 @@ fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
         if let Some(cl) = a.clean {
             // The threshold over the profile: what stays under it is taken away.
             let up = cl.denoise.threshold_db() as f32 / 96.0;
-            let line: Vec<(f32, f32)> = back.iter().enumerate().map(|(i, v)| (bx.x + (i as f32 + 0.5) * cw, bx_y(v + up))).collect();
+            let line: Vec<(f32, f32)> =
+                back.iter().enumerate().map(|(i, v)| (bx.x + (i as f32 + 0.5) * cw, bx_y(v + up))).collect();
             ui.c.polyline(&line, 1.4, FLAG);
         }
     }
@@ -1404,8 +1510,9 @@ fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
         }
     } else {
         let smooth = a.eq.is_none_or(|e| e.smooth);
-        let pts: Vec<(f32, f32)> =
-            (0..=bx.w as usize).map(|i| (bx.x + i as f32, bx_y(spectral::curve_at(a.curve.points(), i as f64 / bx.w as f64, smooth)))).collect();
+        let pts: Vec<(f32, f32)> = (0..=bx.w as usize)
+            .map(|i| (bx.x + i as f32, bx_y(spectral::curve_at(a.curve.points(), i as f64 / bx.w as f64, smooth))))
+            .collect();
         ui.c.polyline(&pts, 1.6, FLAG);
         for q in a.curve.points() {
             let (x, y) = (bx_x(q.pos), bx_y(q.v));
@@ -1455,7 +1562,11 @@ fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
 fn panel_buttons(ui: &mut Ui, a: &AmpUi, p: Rect) {
     let by = p.bottom() - 37.0;
     let ready = a.ready(ui.st.profile);
-    let buttons = [(AmpCtl::Reset, "RESET", 8.0, 58.0), (AmpCtl::Preview, "PREVIEW", 72.0, 64.0), (AmpCtl::Accept, "ACCEPT", 140.0, 60.0)];
+    let buttons = [
+        (AmpCtl::Reset, "RESET", 8.0, 58.0),
+        (AmpCtl::Preview, "PREVIEW", 72.0, 64.0),
+        (AmpCtl::Accept, "ACCEPT", 140.0, 60.0),
+    ];
     for (ctl, label, x, w) in buttons {
         let r = Rect::new(p.x + x, by, w, 29.0);
         let col = ui.button(r, Target::Amp(ctl), ctl == AmpCtl::Preview && a.previewing, ctl == AmpCtl::Reset || ready);
@@ -1501,7 +1612,12 @@ fn amp_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
                 let v = if ctl == AmpCtl::Pan { a.amp.pan } else { a.amp.sep };
                 lemon::dial(ui.c, r.cx(), r.cy(), r.w / 2.0, 4.0, (v + 1.0) / 2.0, true, brand::MAIN, st);
                 if ctl == AmpCtl::Sep {
-                    ui.c.text_center(CAPTION, Rect::new(r.x - 30.0, r.bottom() + 4.0, r.w + 60.0, 12.0), plug::DIM, "STEREO SEP");
+                    ui.c.text_center(
+                        CAPTION,
+                        Rect::new(r.x - 30.0, r.bottom() + 4.0, r.w + 60.0, 12.0),
+                        plug::DIM,
+                        "STEREO SEP",
+                    );
                 }
             }
             AmpCtl::Law => {
@@ -1539,7 +1655,10 @@ fn amp_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
                 let hr = Rect::new(r.x + 1.0, y - 7.0, r.w - 2.0, 14.0);
                 ui.c.fill_rrect(hr, 3.0, Color::rgb(0x111111));
                 ui.c.fill_rrect(hr.inset(1.0), 2.5, if st.hover { col.shade(0.2) } else { col });
-                ui.c.fill_rect(Rect::new(hr.x + 7.0, hr.cy() - 0.5, hr.w - 14.0, 1.0), Color::rgb(0x111111).with_alpha(160));
+                ui.c.fill_rect(
+                    Rect::new(hr.x + 7.0, hr.cy() - 0.5, hr.w - 14.0, 1.0),
+                    Color::rgb(0x111111).with_alpha(160),
+                );
                 let cap = match ctl {
                     AmpCtl::Left => "LEFT",
                     AmpCtl::Right => "RIGHT",
@@ -1568,18 +1687,22 @@ pub fn glyph(c: &mut Canvas, g: Glyph, r: Rect, col: Color) {
             c.fill_rect(Rect::new(x, y + h * 0.05, w, 1.5), col);
         }
         Glyph::FadeIn => {
-            let pts: Vec<(f32, f32)> = (0..=12).map(|i| {
-                let t = i as f32 / 12.0;
-                p(t, 1.0 - (1.0 - (1.0 - t).powi(2)) * 0.9)
-            }).collect();
+            let pts: Vec<(f32, f32)> = (0..=12)
+                .map(|i| {
+                    let t = i as f32 / 12.0;
+                    p(t, 1.0 - (1.0 - (1.0 - t).powi(2)) * 0.9)
+                })
+                .collect();
             c.polyline(&pts, lw, col);
             c.line(x, y + h, x + w, y + h, 1.0, col.with_alpha(120));
         }
         Glyph::FadeOut => {
-            let pts: Vec<(f32, f32)> = (0..=12).map(|i| {
-                let t = i as f32 / 12.0;
-                p(t, 1.0 - (1.0 - t).powi(2) * 0.9)
-            }).collect();
+            let pts: Vec<(f32, f32)> = (0..=12)
+                .map(|i| {
+                    let t = i as f32 / 12.0;
+                    p(t, 1.0 - (1.0 - t).powi(2) * 0.9)
+                })
+                .collect();
             c.polyline(&pts, lw, col);
             c.line(x, y + h, x + w, y + h, 1.0, col.with_alpha(120));
         }
@@ -1615,14 +1738,18 @@ pub fn glyph(c: &mut Canvas, g: Glyph, r: Rect, col: Color) {
         Glyph::Save => c.icon_stroke(&tabler::DEVICE_FLOPPY, r, col, 1.8),
         Glyph::Send => c.icon_stroke(&tabler::PLAYLIST, r, col, 1.8),
         Glyph::Eye => {
-            let top: Vec<(f32, f32)> = (0..=10).map(|i| {
-                let t = i as f32 / 10.0;
-                p(t, 0.5 - (std::f32::consts::PI * t).sin() * 0.32)
-            }).collect();
-            let bot: Vec<(f32, f32)> = (0..=10).map(|i| {
-                let t = i as f32 / 10.0;
-                p(t, 0.5 + (std::f32::consts::PI * t).sin() * 0.32)
-            }).collect();
+            let top: Vec<(f32, f32)> = (0..=10)
+                .map(|i| {
+                    let t = i as f32 / 10.0;
+                    p(t, 0.5 - (std::f32::consts::PI * t).sin() * 0.32)
+                })
+                .collect();
+            let bot: Vec<(f32, f32)> = (0..=10)
+                .map(|i| {
+                    let t = i as f32 / 10.0;
+                    p(t, 0.5 + (std::f32::consts::PI * t).sin() * 0.32)
+                })
+                .collect();
             c.polyline(&top, lw, col);
             c.polyline(&bot, lw, col);
             c.fill_circle(r.cx(), r.cy(), w * 0.16, col);
@@ -1644,10 +1771,12 @@ pub fn glyph(c: &mut Canvas, g: Glyph, r: Rect, col: Color) {
             }
         }
         Glyph::SCurve => {
-            let pts: Vec<(f32, f32)> = (0..=12).map(|i| {
-                let t = i as f32 / 12.0;
-                p(t, 0.9 - (0.5 - 0.5 * (std::f32::consts::PI * t).cos()) * 0.8)
-            }).collect();
+            let pts: Vec<(f32, f32)> = (0..=12)
+                .map(|i| {
+                    let t = i as f32 / 12.0;
+                    p(t, 0.9 - (0.5 - 0.5 * (std::f32::consts::PI * t).cos()) * 0.8)
+                })
+                .collect();
             c.polyline(&pts, lw, col);
         }
         Glyph::Arrow => {
@@ -1670,10 +1799,12 @@ pub fn glyph(c: &mut Canvas, g: Glyph, r: Rect, col: Color) {
             c.polyline(&[p(0.75, 0.25), p(1.0, 0.5), p(0.75, 0.75)], lw, col);
         }
         Glyph::Wave => {
-            let pts: Vec<(f32, f32)> = (0..=16).map(|i| {
-                let t = i as f32 / 16.0;
-                p(t, 0.5 - (t * 4.0 * std::f32::consts::PI).sin() * 0.35 * (1.0 - t * 0.5))
-            }).collect();
+            let pts: Vec<(f32, f32)> = (0..=16)
+                .map(|i| {
+                    let t = i as f32 / 16.0;
+                    p(t, 0.5 - (t * 4.0 * std::f32::consts::PI).sin() * 0.35 * (1.0 - t * 0.5))
+                })
+                .collect();
             c.polyline(&pts, lw, col);
         }
         Glyph::Pan => {
@@ -1775,7 +1906,9 @@ pub fn hint(t: &Target, l: &HintCtx) -> String {
         Target::Amp(AmpCtl::Declick) => "Declicker (redraws clicks and pops)".into(),
         Target::Amp(AmpCtl::Sensitivity) => "Declicker sensitivity".into(),
         Target::Amp(AmpCtl::EnvA) | Target::Amp(AmpCtl::EnvB) => "Drag to change, double-click to reset".into(),
-        Target::Amp(AmpCtl::VoiceMix) | Target::Amp(AmpCtl::DeverbMix) => "Mix: drag to change, double-click to reset".into(),
+        Target::Amp(AmpCtl::VoiceMix) | Target::Amp(AmpCtl::DeverbMix) => {
+            "Mix: drag to change, double-click to reset".into()
+        }
         Target::Amp(AmpCtl::Source) => "Source: General (music, drums) or Vocal (a voice, spoken or sung)".into(),
         Target::Amp(AmpCtl::Acquire) => "Acquire noise profile from the selection (Alt+U)".into(),
         Target::Amp(AmpCtl::Reset) => "Reset".into(),

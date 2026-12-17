@@ -131,11 +131,6 @@ impl PipelineManager {
             cache: None,
         });
 
-        Self {
-            globals_layout,
-            texture_layout,
-            rect_pipeline,
-            tex_pipeline,
-        }
+        Self { globals_layout, texture_layout, rect_pipeline, tex_pipeline }
     }
 }

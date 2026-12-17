@@ -32,7 +32,12 @@ pub struct FontParams {
 
 impl Default for FontParams {
     fn default() -> Self {
-        FontParams { raw: RwLock::new(default_state()), raw_version: AtomicU64::new(0), path: RwLock::default(), mode: RwLock::new(None) }
+        FontParams {
+            raw: RwLock::new(default_state()),
+            raw_version: AtomicU64::new(0),
+            path: RwLock::default(),
+            mode: RwLock::new(None),
+        }
     }
 }
 
@@ -72,7 +77,9 @@ unsafe impl Params for FontParams {
         if let Some(bytes) = serialized.get(STATE_FIELD).and_then(|s| from_hex(s.trim_matches('"'))) {
             self.set_raw(bytes);
         }
-        if let (Some(p), Ok(mut sp)) = (serialized.get(PATH_FIELD).and_then(|s| serde_json::from_str::<String>(s).ok()), self.path.write()) {
+        if let (Some(p), Ok(mut sp)) =
+            (serialized.get(PATH_FIELD).and_then(|s| serde_json::from_str::<String>(s).ok()), self.path.write())
+        {
             *sp = p;
         }
         if let (Some(m), Ok(mut sm)) = (serialized.get(MODE_FIELD), self.mode.write()) {
@@ -100,7 +107,11 @@ impl FontParams {
     /// The mode the voices play in: the chosen one, else the one the stored state's version implies (the 32-bit
     /// player's version 2 → classic, a later version → modern).
     pub fn mode(&self) -> Mode {
-        self.mode.read().ok().and_then(|m| *m).unwrap_or_else(|| if self.state().version() <= 2 { Mode::Classic } else { Mode::Modern })
+        self.mode
+            .read()
+            .ok()
+            .and_then(|m| *m)
+            .unwrap_or_else(|| if self.state().version() <= 2 { Mode::Classic } else { Mode::Modern })
     }
 
     pub fn set_mode(&self, m: Mode) {
@@ -134,7 +145,8 @@ pub fn default_state() -> Vec<u8> {
 /// state `fl` (a new instance's when empty) and the font file to open for it.
 pub fn plugin_state_from_fl(fl: &[u8], path: &str) -> Vec<u8> {
     let b = if fl.is_empty() { default_state() } else { fl.to_vec() };
-    let path = serde_json::to_string(&serde_json::to_string(path).unwrap_or_else(|_| "\"\"".into())).unwrap_or_default();
+    let path =
+        serde_json::to_string(&serde_json::to_string(path).unwrap_or_else(|_| "\"\"".into())).unwrap_or_default();
     let state = format!(
         "{{\"version\":\"{}\",\"params\":{{}},\"fields\":{{\"{STATE_FIELD}\":\"\\\"{}\\\"\",\"{PATH_FIELD}\":{path},\"{MODE_FIELD}\":\"\\\"\\\"\"}}}}",
         env!("CARGO_PKG_VERSION"),
@@ -170,7 +182,12 @@ mod tests {
         assert_eq!(fl_from_plugin_state(&blob), Some(st.clone()));
         let json = std::str::from_utf8(&blob[8..]).unwrap();
         let v: serde_json::Value = serde_json::from_str(json).unwrap();
-        let fields: BTreeMap<String, String> = v["fields"].as_object().unwrap().iter().map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string())).collect();
+        let fields: BTreeMap<String, String> = v["fields"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string()))
+            .collect();
         let p = FontParams::default();
         p.deserialize_fields(&fields);
         assert_eq!(p.raw_copy(), st);

@@ -255,7 +255,14 @@ impl Filter {
     /// blocks before an export complete that glide).
     pub fn with_settings(sample_rate: u32, s: &Settings) -> Filter {
         let target = coefficients(&s.v);
-        Filter { applied: *s, target, coef: target.map(|cur| Glide { cur }), x2: s.x2(), ch: [Channel::default(); 2], dc: dc_coefficient(sample_rate) }
+        Filter {
+            applied: *s,
+            target,
+            coef: target.map(|cur| Glide { cur }),
+            x2: s.x2(),
+            ch: [Channel::default(); 2],
+            dc: dc_coefficient(sample_rate),
+        }
     }
 
     pub fn from_state(state: &[u8], sample_rate: u32) -> Option<Filter> {
@@ -407,7 +414,8 @@ mod tests {
         let s = Settings { v: [480, 900, 700, 300, 200, 0], center: false };
         let [f, q, gl, gb, gh] = coefficients(&s.v);
         let mut fx = Filter::with_settings(44100, &s);
-        let input: Vec<f32> = (0..300).map(|i| ((i * 37 % 101) as f32 / 50.0 - 1.0) * if i % 7 == 0 { 1.0 } else { 0.3 }).collect();
+        let input: Vec<f32> =
+            (0..300).map(|i| ((i * 37 % 101) as f32 / 50.0 - 1.0) * if i % 7 == 0 { 1.0 } else { 0.3 }).collect();
         let mut l = input.clone();
         let mut r: Vec<f32> = input.iter().map(|x| -x * 0.5).collect();
         let r0 = r.clone();
@@ -504,11 +512,17 @@ mod tests {
     /// The editor's response curve against sines through the filter.
     #[test]
     fn the_response_matches_sines_through_the_filter() {
-        for v in [[480, 1024, 1024, 0, 0, 0], [544, 0, 0, 1024, 464, 1], [700, 600, 300, 900, 1024, 0], [160, 1024, 864, 0, 0, 0]] {
+        for v in [
+            [480, 1024, 1024, 0, 0, 0],
+            [544, 0, 0, 1024, 464, 1],
+            [700, 600, 300, 900, 1024, 0],
+            [160, 1024, 864, 0, 0, 0],
+        ] {
             for hz in [100.0, 1000.0, 3000.0] {
                 let mut fx = Filter::with_settings(44100, &Settings { v, center: false });
                 let n = 44100;
-                let mut l: Vec<f32> = (0..n).map(|i| (2.0 * std::f64::consts::PI * hz * i as f64 / 44100.0).sin() as f32).collect();
+                let mut l: Vec<f32> =
+                    (0..n).map(|i| (2.0 * std::f64::consts::PI * hz * i as f64 / 44100.0).sin() as f32).collect();
                 let mut r = vec![0.0f32; n];
                 fx.process(&mut l, &mut r);
                 let peak = l[n / 2..].iter().fold(0f32, |m, x| m.max(x.abs()));

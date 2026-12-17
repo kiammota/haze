@@ -62,7 +62,13 @@ pub const MIXER_TRACK_IO: &str = "Mixer track audio input / output";
 #[derive(Debug, Clone, PartialEq)]
 pub enum Snap {
     /// Pattern `number`'s notes, control points and length (the piano roll, the step sequencer).
-    Pattern { number: u16, notes: Vec<Note>, controls: Vec<ControlPoint>, length: Option<u32>, loops: (Vec<(u16, u32)>, Option<u32>) },
+    Pattern {
+        number: u16,
+        notes: Vec<Note>,
+        controls: Vec<ControlPoint>,
+        length: Option<u32>,
+        loops: (Vec<(u16, u32)>, Option<u32>),
+    },
     /// The playlist (`playlist::capture`).
     Playlist(Box<crate::edit::playlist::Snapshot>),
     /// Several of these in one step, put back last first ("Create automation clip": the playlist and the initial
@@ -212,7 +218,10 @@ impl History {
     /// ends, so the next drag or run of notches is a step of its own, as in FL (spec: ui/undo-steps.md). The tempo
     /// tapper's taps, a plugin's own values, a controller's and a client's gesture run on.
     pub fn end_gesture_run(&mut self) {
-        if matches!(self.run, Some(Run::Wheel(_) | Run::Bar | Run::Channel(..) | Run::Steps | Run::Loop(_) | Run::Graph)) {
+        if matches!(
+            self.run,
+            Some(Run::Wheel(_) | Run::Bar | Run::Channel(..) | Run::Steps | Run::Loop(_) | Run::Graph)
+        ) {
             self.run = None;
         }
     }
@@ -268,7 +277,8 @@ impl History {
     /// The list as the browser's History folder shows it: (entry, name), oldest first from "Last reset", or newest
     /// first with Show recent changes at the top.
     pub fn entries(&self, st: &crate::settings_file::SettingsStore) -> Vec<(usize, &str)> {
-        let mut v: Vec<(usize, &str)> = std::iter::once(LAST_RESET).chain(self.steps.iter().map(|st| &*st.name)).enumerate().collect();
+        let mut v: Vec<(usize, &str)> =
+            std::iter::once(LAST_RESET).chain(self.steps.iter().map(|st| &*st.name)).enumerate().collect();
         if st.check(&prefs::RECENT_CHANGES_TOP) {
             v.reverse();
         }
@@ -410,22 +420,51 @@ fn pattern_to_commands(s: &mut crate::session::Session, i: usize) {
     }
     let after = p.clone();
     let mut commands = Vec::new();
-    let same_controls = after.controls.len() == controls.len() && after.controls.iter().zip(controls).all(|(a, b)| a == b && a.id.0 == b.id.0);
+    let same_controls = after.controls.len() == controls.len()
+        && after.controls.iter().zip(controls).all(|(a, b)| a == b && a.id.0 == b.id.0);
     if !same_controls {
-        let list = after.controls.iter().map(|c| crate::control::command::ControlIn { position: c.position, value: c.value, channel: None, param: None, kind: Some(c.kind), id: (c.id.0 != 0).then_some(c.id.0) }).collect();
+        let list = after
+            .controls
+            .iter()
+            .map(|c| crate::control::command::ControlIn {
+                position: c.position,
+                value: c.value,
+                channel: None,
+                param: None,
+                kind: Some(c.kind),
+                id: (c.id.0 != 0).then_some(c.id.0),
+            })
+            .collect();
         commands.push(Command::SetControls { pattern: after.id.0, controls: list });
     }
     if (after.loops.clone(), after.loop_mode) != *loops {
         let value = |ch: u16| after.loops.iter().find(|l| l.0 == ch).map(|l| l.1);
-        let list = loop_channels.iter().map(|&ch| crate::control::command::LoopIn { channel: ids[&ch], value: value(ch) }).collect();
-        commands.push(Command::SetLoops { pattern: after.id.0, mode: Some(after.loop_mode.map_or(0, |m| m as u8)), loops: list });
+        let list = loop_channels
+            .iter()
+            .map(|&ch| crate::control::command::LoopIn { channel: ids[&ch], value: value(ch) })
+            .collect();
+        commands.push(Command::SetLoops {
+            pattern: after.id.0,
+            mode: Some(after.loop_mode.map_or(0, |m| m as u8)),
+            loops: list,
+        });
     }
-    let same_notes = after.notes.len() == notes.len() && after.notes.iter().zip(notes).all(|(a, b)| a == b && a.id.0 == b.id.0);
+    let same_notes =
+        after.notes.len() == notes.len() && after.notes.iter().zip(notes).all(|(a, b)| a == b && a.id.0 == b.id.0);
     if !same_notes {
-        commands.push(Command::SetNotes { pattern: after.id.0, channel: None, notes: after.notes.iter().map(|n| NoteIn::of(n, ids[&n.channel])).collect() });
+        commands.push(Command::SetNotes {
+            pattern: after.id.0,
+            channel: None,
+            notes: after.notes.iter().map(|n| NoteIn::of(n, ids[&n.channel])).collect(),
+        });
     }
     if after.length != *length {
-        commands.push(Command::SetPattern { pattern: after.id.0, name: None, color: None, length: Some(after.length.unwrap_or(0)) });
+        commands.push(Command::SetPattern {
+            pattern: after.id.0,
+            name: None,
+            color: None,
+            length: Some(after.length.unwrap_or(0)),
+        });
     }
     if commands.is_empty() {
         return;
@@ -535,7 +574,11 @@ pub fn lower(name: &str) -> String {
 pub fn edit_label(s: &crate::session::Session, redo_entry: bool) -> String {
     let h = &s.history;
     let redo_it = redo_entry || h.ctrl_z_redoes(&s.settings);
-    let (verb, step) = if redo_it { ("Redo", h.steps.get(h.done)) } else { ("Undo", h.done.checked_sub(1).and_then(|i| h.steps.get(i))) };
+    let (verb, step) = if redo_it {
+        ("Redo", h.steps.get(h.done))
+    } else {
+        ("Undo", h.done.checked_sub(1).and_then(|i| h.steps.get(i)))
+    };
     match step {
         Some(st) => format!("{verb} {}", lower(&st.name)),
         None => verb.into(),
@@ -665,7 +708,6 @@ impl Snap {
 #[cfg(test)]
 mod tests {
     use super::*;
-
 
     fn entry(label: &str, shortcut: &'static str, enabled: bool) -> (String, &'static str, bool) {
         (label.into(), shortcut, enabled)

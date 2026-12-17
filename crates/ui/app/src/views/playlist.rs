@@ -64,8 +64,17 @@ const HEAD_X_OFF: f32 = PICK_W + 2.0;
 const HEAD_W: f32 = 122.0;
 const HEAD_GAP: f32 = 8.0;
 const TITLE_TOOLS_W: f32 = 290.0;
-const TOOL_ICONS: [Icon; 9] =
-    [Icon::Pencil, Icon::Brush, Icon::Delete, Icon::Mute, Icon::Slip, Icon::Slice, Icon::Select, Icon::Zoom, Icon::Speaker];
+const TOOL_ICONS: [Icon; 9] = [
+    Icon::Pencil,
+    Icon::Brush,
+    Icon::Delete,
+    Icon::Mute,
+    Icon::Slip,
+    Icon::Slice,
+    Icon::Select,
+    Icon::Zoom,
+    Icon::Speaker,
+];
 /// Picker item pitch (§1): the measured 30 px rows; taller items show a title strip of this height over their
 /// preview.
 const PICK_ROW: f32 = pl::PICK_ROW;
@@ -134,9 +143,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     // its last clip, at least 100 bars; 500 tracks.
     let last = pl::clips(&s.session).iter().map(|c| c.end() as f32 / proj_bar).fold(0.0, f32::max);
     let bars = (last.ceil() + 16.0).max(100.0) * proj_bar / bar_t;
-    let (hbar, vbar) = bar_sizes();
-    let over = Rect::new(grid_x, client.y + 1.0, grid_w, hbar);
-    debug_assert_eq!(over, overview_rect(s, grid));
+    let (_, vbar) = bar_sizes();
+    // Use the shared geometry helper so painting and hit-testing use identical coordinates.
+    // Recomputing this from `client.y + 1.0` can differ by one f32 ULP from `grid.y - 41.0`.
+    let over = overview_rect(s, grid);
     super::scrollbar(ui, over, false, sx, grid_w, bars * bar_w, crate::app::Scroll::PlaylistX);
     // High visibility: two lighter edges at the top and bottom of the track, around the thumb (spec:
     // ui/settings-choices.md "Display: PPI ruler, Force refreshes, Thick lines, High visibility").
@@ -261,7 +271,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let heads = Rect::new(head_x, grid_y, head_w, grid.h);
     debug_assert!({
         let p = scroll_parts(s, grid);
-        p.ruler == ruler && p.heads == heads && p.lane == has_markers.then(|| Rect::new(grid_x, lane_y, grid_w, MARKER_H))
+        p.ruler == ruler
+            && p.heads == heads
+            && p.lane == has_markers.then(|| Rect::new(grid_x, lane_y, grid_w, MARKER_H))
     });
     ui.c.push_clip(heads);
     for &row in &visible {
@@ -370,7 +382,11 @@ fn picker(ui: &mut Ui, s: &State, p: Rect) {
     let tab_bar = Rect::new(p.x, p.y + 1.0, p.w - 6.0, 38.0);
     ui.c.fill_rect(Rect::new(tab_bar.x, tab_bar.bottom() - 1.0, tab_bar.w, 1.0), t.grid_gap.with_alpha(160));
     let tab_w = (tab_bar.w / 3.0).floor();
-    for (i, (kind, hint)) in [(PickKind::Pattern, "Patterns"), (PickKind::Audio, "Audio clips"), (PickKind::Automation, "Automation clips")].into_iter().enumerate() {
+    for (i, (kind, hint)) in
+        [(PickKind::Pattern, "Patterns"), (PickKind::Audio, "Audio clips"), (PickKind::Automation, "Automation clips")]
+            .into_iter()
+            .enumerate()
+    {
         let icon = kind_icon(kind);
         let b = Rect::new(tab_bar.x + tab_w * i as f32 + 4.0, tab_bar.y + 5.0, tab_w - 8.0, 28.0);
         let hov = ui.hit(b, Action::PlPickTab(kind), hint);
@@ -381,7 +397,18 @@ fn picker(ui: &mut Ui, s: &State, p: Rect) {
         } else if hov {
             ui.c.fill_rrect(b, 3.0, t.button_hi.with_alpha(70));
         }
-        icons::draw(ui.c, icon, Rect::new(b.cx() - 9.0, b.cy() - 9.0, 18.0, 18.0), if on { t.glyph } else if hov { t.text } else { t.text_faint });
+        icons::draw(
+            ui.c,
+            icon,
+            Rect::new(b.cx() - 9.0, b.cy() - 9.0, 18.0, 18.0),
+            if on {
+                t.glyph
+            } else if hov {
+                t.text
+            } else {
+                t.text_faint
+            },
+        );
     }
     let items: Vec<ClipSource> = pick_items(s);
     let cur = pl::source(s);
@@ -413,7 +440,11 @@ fn picker(ui: &mut Ui, s: &State, p: Rect) {
         // A taller item: the name in a title strip, its contents previewed under it (FL's resized picker).
         let tall = pitch > PICK_ROW;
         let title = if tall { Rect::new(row.x, row.y, row.w, PICK_TITLE) } else { row };
-        let body = if tall { Rect::span(row.x + 3.0, row.right() - 3.0, title.bottom(), row.bottom() - 3.0) } else { row.inset(3.0) };
+        let body = if tall {
+            Rect::span(row.x + 3.0, row.right() - 3.0, title.bottom(), row.bottom() - 3.0)
+        } else {
+            row.inset(3.0)
+        };
         let hov = ui.hit_in(list, row, Action::PlPick(src), "Select clip source (right-click for its menu)");
         let filled = pick_used(s, src);
         let k = if hov { 0.05 } else { 0.0 };
@@ -453,7 +484,12 @@ fn picker(ui: &mut Ui, s: &State, p: Rect) {
             ui.c.stroke_rrect(row.inset(0.5), if lemon { lk::r_btn(ui.t) } else { 0.0 }, 1.0, ui.t.a(0xa8e44a));
         }
         let ic = Color::rgb(if filled { TITLE_TEXT } else { 0xa6aaab });
-        icons::draw(ui.c, source_icon(s, src, pl::source_kind(&s.session, src)), Rect::new(row.x + 4.0, title.cy() - 6.0, 12.0, 12.0), ic);
+        icons::draw(
+            ui.c,
+            source_icon(s, src, pl::source_kind(&s.session, src)),
+            Rect::new(row.x + 4.0, title.cy() - 6.0, 12.0, 12.0),
+            ic,
+        );
         let nf = Font::new(14);
         let ty = title.cy() - ui.c.cap_mid(nf);
         ui.c.text_clip(nf, row.x + 20.0, ty, row.w - 23.0, ic, &pl::source_name(&s.session, src));
@@ -519,7 +555,8 @@ pub fn pick_items(s: &State) -> Vec<ClipSource> {
             if v.is_empty() { vec![ClipSource::Pattern(1)] } else { v.into_iter().map(ClipSource::Pattern).collect() }
         }
         PickKind::Audio => s
-            .session.project
+            .session
+            .project
             .channels
             .iter()
             .filter(|c| c.kind == model::ChannelKind::AudioClip)
@@ -574,7 +611,9 @@ fn preview(ui: &mut Ui, s: &State, src: ClipSource, r: Rect, tall: bool, face: C
             for i in 0..n {
                 let a = (i as f32 * per) as usize;
                 let b = (((i + 1) as f32 * per) as usize).clamp(a + 1, w.peaks.len());
-                let (lo, hi) = w.peaks[a.min(w.peaks.len() - 1)..b].iter().fold((f32::MAX, f32::MIN), |(lo, hi), &(x, y)| (lo.min(x), hi.max(y)));
+                let (lo, hi) = w.peaks[a.min(w.peaks.len() - 1)..b]
+                    .iter()
+                    .fold((f32::MAX, f32::MIN), |(lo, hi), &(x, y)| (lo.min(x), hi.max(y)));
                 let x = r.x + i as f32 + 0.5;
                 top.push((x, mid - hi.clamp(-1.0, 1.0) * amp - 0.35));
                 bottom.push((x, mid - lo.clamp(-1.0, 1.0) * amp + 0.35));
@@ -616,7 +655,10 @@ fn overview(ui: &mut Ui, s: &State, over: Rect, total_ticks: f32) {
         for c in cs {
             let col = pl::source_color(&s.session, c.source).map(rgb).unwrap_or(ui.t.clip).shade(0.2);
             let y = over.y + 3.0 + f32::from(c.track - top) / span * (over.h - 6.0);
-            ui.c.fill_rect(Rect::new(over.x + c.position as f32 * k, y, (c.length as f32 * k).max(1.0), row_h), col.with_alpha(170));
+            ui.c.fill_rect(
+                Rect::new(over.x + c.position as f32 * k, y, (c.length as f32 * k).max(1.0), row_h),
+                col.with_alpha(170),
+            );
         }
     }
     // A flag per time marker (§7a "Look"): a 5 x 5 px right triangle with its upright edge on the marker's place, in its
@@ -648,7 +690,10 @@ fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &FrameInfo) {
     ui.hit(ruler, Action::PlRuler, "Song position (right-drag: time selection)");
     ui.c.push_clip(ruler);
     if let Some((a, b)) = s.playlist.range {
-        ui.c.fill_rect(Rect::span(g.x_of(a as f32), g.x_of(b as f32), ruler.y, ruler.bottom()), t.playhead.with_alpha(60));
+        ui.c.fill_rect(
+            Rect::span(g.x_of(a as f32), g.x_of(b as f32), ruler.y, ruler.bottom()),
+            t.playhead.with_alpha(60),
+        );
     }
     // Bars count from the Start marker (§7a): "1" on its bar; before it the ruler is darker and the bars have no
     // numbers.
@@ -673,7 +718,10 @@ fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &FrameInfo) {
         if n >= 0 {
             let major = n % (every * 4) == 0;
             let tick_h = if major { 7.0 } else { 4.0 };
-            ui.c.fill_rect(Rect::new(x, ruler.bottom() - tick_h, 1.0, tick_h), t.ruler_text.with_alpha(if major { 150 } else { 90 }));
+            ui.c.fill_rect(
+                Rect::new(x, ruler.bottom() - tick_h, 1.0, tick_h),
+                t.ruler_text.with_alpha(if major { 150 } else { 90 }),
+            );
             if bar_px >= 64.0 {
                 let mut q = beat_ticks;
                 while q < len {
@@ -753,7 +801,10 @@ fn marker_glyph(ui: &mut Ui, kind: u8, x: f32, cy: f32) {
     let grey = ui.t.s(0xa8abae);
     // Points on an ellipse around (cx, cy) from angle a0 to a1 (degrees, clockwise from the right).
     let arc = |cx: f32, cy: f32, rx: f32, ry: f32, a0: f32, a1: f32, n: usize| -> Vec<(f32, f32)> {
-        (0..=n).map(|i| (a0 + (a1 - a0) * i as f32 / n as f32).to_radians()).map(|a| (cx + rx * a.cos(), cy + ry * a.sin())).collect()
+        (0..=n)
+            .map(|i| (a0 + (a1 - a0) * i as f32 / n as f32).to_radians())
+            .map(|a| (cx + rx * a.cos(), cy + ry * a.sin()))
+            .collect()
     };
     match kind {
         // A "(" 5 x 13 px.
@@ -778,7 +829,9 @@ fn marker_glyph(ui: &mut Ui, kind: u8, x: f32, cy: f32) {
             ui.c.fill_rect(Rect::new(x + 6.0, cy - 3.5, 2.0, 7.0), grey);
         }
         // A red dot, 11 x 9 px.
-        TimeMarker::PUNCH_IN | TimeMarker::PUNCH_OUT => ui.c.fill_polygon(&arc(x + 8.5, cy, 5.5, 4.5, 0.0, 360.0, 24), Color::rgb(0xf86159)),
+        TimeMarker::PUNCH_IN | TimeMarker::PUNCH_OUT => {
+            ui.c.fill_polygon(&arc(x + 8.5, cy, 5.5, 4.5, 0.0, 360.0, 24), Color::rgb(0xf86159))
+        }
         // A clock outline, 11 px.
         TimeMarker::SIGNATURE => {
             let cx = x + 8.5;
@@ -993,7 +1046,10 @@ fn clip_paint(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip) {
     let track_on = pl::track_on(&s.session, c.track);
     let dim = |col: Color| if track_on { col } else { col.mix(t.grid, 0.5) };
     // Body colour: the track's colour, else the source's (§2 "Body colour source").
-    let color = pl::track_info(&s.session, c.track).and_then(|t| t.color).or_else(|| pl::source_color(&s.session, c.source)).map(rgb);
+    let color = pl::track_info(&s.session, c.track)
+        .and_then(|t| t.color)
+        .or_else(|| pl::source_color(&s.session, c.source))
+        .map(rgb);
     let darken = |c: Color| c.mix(ui.t.s(0x000000), 0.55);
     let tint = pl::clip_tint(&s.session, c.source).map(rgb);
 
@@ -1047,7 +1103,12 @@ fn clip_paint(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip) {
     }
     if inner.w > 3.0 && !lemon {
         ui.c.fill_rect(Rect::new(inner.x + 1.0, inner.y + 1.0, inner.w - 2.0, 1.0), dim(high));
-        ui.c.fill_rect_gradient(Rect::new(inner.x + 1.0, inner.y + 2.0, inner.w - 2.0, title_h - 3.0), dim(top), dim(bottom), 0.0);
+        ui.c.fill_rect_gradient(
+            Rect::new(inner.x + 1.0, inner.y + 2.0, inner.w - 2.0, title_h - 3.0),
+            dim(top),
+            dim(bottom),
+            0.0,
+        );
     }
     // Body: a slightly darker first row and a darker last row.
     let body_r = g.body(c);
@@ -1076,7 +1137,12 @@ fn clip_paint(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip) {
             ui.c.line(ix + 7.0, iy + 1.0, ix, iy + 8.0, 1.2, ic);
         } else {
             // On whole pixels: a partial repaint draws it exactly as a full one (smooth scrolling stops between them).
-            icons::draw(ui.c, source_icon(s, c.source, kind), Rect::new((ix - 0.5).round(), iy.round(), 10.0, 10.0), ic);
+            icons::draw(
+                ui.c,
+                source_icon(s, c.source, kind),
+                Rect::new((ix - 0.5).round(), iy.round(), 10.0, 10.0),
+                ic,
+            );
         }
     }
     if r.w > 16.0 {
@@ -1203,7 +1269,16 @@ fn pattern_notes(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, n: u16, body: Body
 /// the clip's fades and gain, filled as one anti-aliased shape (§2, §9a). With `colours` (the colourful waveforms
 /// setting, and how the clip dims its colours) each column takes the colour of the frames behind it.
 #[allow(clippy::too_many_arguments)]
-fn waveform(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, ch: u16, body: Body, col: Color, colours: Option<(&Waves, &dyn Fn(Color) -> Color)>) {
+fn waveform(
+    ui: &mut Ui,
+    s: &State,
+    g: &PGeom,
+    c: &Clip,
+    ch: u16,
+    body: Body,
+    col: Color,
+    colours: Option<(&Waves, &dyn Fn(Color) -> Color)>,
+) {
     let Some(path) = s.session.project.channel(ch).and_then(|chan| chan.sample_path.clone()) else { return };
     let Some(w) = s.session.samples.wave(&s.session.settings, &path) else { return };
     let Some(area) = ui.c.paint_bounds() else { return };
@@ -1265,7 +1340,12 @@ fn waveform(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, ch: u16, body: Body, co
         let fb = fb.min(w.peaks.len());
         // Cap the work per column when zoomed far out.
         let stride = ((fb - fa) / 32).max(1);
-        Some(w.peaks[fa..fb].iter().step_by(stride).fold((f32::MAX, f32::MIN), |(lo, hi), &(a, b)| (lo.min(a), hi.max(b))))
+        Some(
+            w.peaks[fa..fb]
+                .iter()
+                .step_by(stride)
+                .fold((f32::MAX, f32::MIN), |(lo, hi), &(a, b)| (lo.min(a), hi.max(b))),
+        )
     };
     let n = ((x1 - body.x) / px - j0).ceil().max(0.0) as usize;
     let mut top: Vec<(f32, f32)> = Vec::with_capacity(n + 2);
@@ -1344,7 +1424,8 @@ fn fades(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, edges: Body, wav
     };
     // This clip's crossfade with an earlier clip, and whether a later clip draws this clip's fade-out in its own.
     let xf = pl::crossfade(&s.session, g, i);
-    let later = model::crossfade::partner_after(&s.session.project, pl::clips(&s.session), i).filter(|&b| pl::crossfade(&s.session, g, b).is_some());
+    let later = model::crossfade::partner_after(&s.session.project, pl::clips(&s.session), i)
+        .filter(|&b| pl::crossfade(&s.session, g, b).is_some());
     if let Some((_, t)) = c.stored_fade_in() {
         if xf.is_none() {
             curve(ui, edges.x, f64::from(fx_in), t, false);
@@ -1365,7 +1446,11 @@ fn fades(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, edges: Body, wav
     // and out (spec: ui/animations.md §4.6).
     let area = body.outset(8.0);
     // Not lasting past a change in the list: the next clip would take this one's place, handles and all.
-    let shown = s.motion.borrow_mut().hover(crate::motion::key(("clip handles", i, crate::playlist::clips(&s.session).len())), hovered, area);
+    let shown = s.motion.borrow_mut().hover(
+        crate::motion::key(("clip handles", i, crate::playlist::clips(&s.session).len())),
+        hovered,
+        area,
+    );
     if shown <= 0.0 {
         return;
     }
@@ -1379,7 +1464,16 @@ fn fades(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, edges: Body, wav
 
 /// An audio clip's handles (`fades`): `lit` says which is under the mouse.
 #[allow(clippy::too_many_arguments)]
-fn handles(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, body: Rect, xf: Option<pl::Xfade>, lit: &dyn Fn(pl::Handle) -> bool, white: Color) {
+fn handles(
+    ui: &mut Ui,
+    s: &State,
+    g: &PGeom,
+    c: &Clip,
+    body: Rect,
+    xf: Option<pl::Xfade>,
+    lit: &dyn Fn(pl::Handle) -> bool,
+    white: Color,
+) {
     let (fx_in, fx_out) = pl::fade_xs(&s.session, g, c);
     let col = |h: pl::Handle| if lit(h) { white } else { white.with_alpha(215) };
     let k = 6.0;
@@ -1388,10 +1482,12 @@ fn handles(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, body: Rect, xf: Option<p
     // The gain handle: a half disc on the body's bottom edge (a shape, not a clipped circle: clips are costly).
     let (gx, gy) = (body.cx(), body.bottom());
     let r = if lit(pl::Handle::Gain) { 5.0 } else { 4.0 };
-    let half: Vec<(f32, f32)> = (0..=8).map(|k| {
-        let a = std::f32::consts::PI * k as f32 / 8.0;
-        (gx - r * a.cos(), gy - r * a.sin())
-    }).collect();
+    let half: Vec<(f32, f32)> = (0..=8)
+        .map(|k| {
+            let a = std::f32::consts::PI * k as f32 / 8.0;
+            (gx - r * a.cos(), gy - r * a.sin())
+        })
+        .collect();
     ui.c.fill_polygon(&half, col(pl::Handle::Gain));
     // The crossfade's handle: a big filled circle at the later clip's gain in the middle, a small ring at the earlier
     // clip's (§9a); where they meet the ring shows inside the circle.
@@ -1403,8 +1499,20 @@ fn handles(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, body: Rect, xf: Option<p
         ui.c.stroke_circle(hx, ry, 2.5, 1.1, white);
     }
     for (h, on, xa, xb, out) in [
-        (pl::Handle::TensionIn, c.stored_fade_in().filter(|_| !pl::managed(&s.session, c, false)), body.x, fx_in, false),
-        (pl::Handle::TensionOut, c.stored_fade_out().filter(|_| !pl::managed(&s.session, c, true)), fx_out, body.right(), true),
+        (
+            pl::Handle::TensionIn,
+            c.stored_fade_in().filter(|_| !pl::managed(&s.session, c, false)),
+            body.x,
+            fx_in,
+            false,
+        ),
+        (
+            pl::Handle::TensionOut,
+            c.stored_fade_out().filter(|_| !pl::managed(&s.session, c, true)),
+            fx_out,
+            body.right(),
+            true,
+        ),
     ] {
         let Some((_, t)) = on else { continue };
         if xb - xa <= 10.0 {
@@ -1425,7 +1533,13 @@ fn handles(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, body: Rect, xf: Option<p
 /// fall (`x_of`: a point's beat to x; `y`: a value to y), both sides of a jump: a spike narrower than the samples is
 /// drawn whole, wherever the samples land. Sampled alone, it showed or not as they moved, and twitched while a zoom
 /// eased.
-fn with_points(mut pts: Vec<(f32, f32)>, a: &model::Automation, (x0, x1): (f32, f32), x_of: impl Fn(f64) -> f32, y: impl Fn(f64) -> f32) -> Vec<(f32, f32)> {
+fn with_points(
+    mut pts: Vec<(f32, f32)>,
+    a: &model::Automation,
+    (x0, x1): (f32, f32),
+    x_of: impl Fn(f64) -> f32,
+    y: impl Fn(f64) -> f32,
+) -> Vec<(f32, f32)> {
     // (x, order at one x: the value before a point, the point's, then a sample), as `pts` takes them.
     let mut knots: Vec<(f32, u8, f32)> = Vec::new();
     for (k, p) in a.points.iter().enumerate() {
@@ -1477,7 +1591,8 @@ fn curve(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, ch: u16, edges: 
         k += 1.0;
     }
     pts.push(point(x1));
-    let pts = with_points(pts, a, (x0 as f32, x1 as f32), |b| pl::point_x(&s.session, g, c, b), |v| pl::value_y(body, v));
+    let pts =
+        with_points(pts, a, (x0 as f32, x1 as f32), |b| pl::point_x(&s.session, g, c, b), |v| pl::value_y(body, v));
     let (x0, x1) = (pl::snap(x0), pl::snap(x1));
     let mut area = pts.clone();
     area.push((x1, body.bottom()));
@@ -1545,7 +1660,11 @@ fn paint_toolbar(ui: &mut Ui, s: &State, r: Rect) {
     sep(ui, tools_x + PlTool::ALL.len() as f32 * 20.0 + 3.0);
 
     let sb = Rect::new(tools_x + PlTool::ALL.len() as f32 * 20.0 + 9.0, ty, 18.0, 18.0);
-    let hov = ui.hit(sb, Action::PlStretch, if s.playlist.stretch { "Stretch mode: on (Shift+M)" } else { "Stretch mode: off (Shift+M)" });
+    let hov = ui.hit(
+        sb,
+        Action::PlStretch,
+        if s.playlist.stretch { "Stretch mode: on (Shift+M)" } else { "Stretch mode: off (Shift+M)" },
+    );
     let col = tool_face(ui, sb, s.playlist.stretch, hov);
     let (cx, cy) = (sb.cx(), sb.cy());
     ui.c.fill_rect(Rect::new(cx - 6.5, cy - 4.5, 1.2, 9.0), col);
@@ -1591,7 +1710,13 @@ fn paint_header_strip(ui: &mut Ui, s: &State, strip: Rect) {
         } else if hov {
             ui.c.fill_rrect(b, 2.5, t.button_hi.with_alpha(65));
         }
-        let col = if on { t.glyph } else if hov { t.text } else { t.text_faint };
+        let col = if on {
+            t.glyph
+        } else if hov {
+            t.text
+        } else {
+            t.text_faint
+        };
         icons::draw(ui.c, icon, Rect::new(b.cx() - 7.0, b.y + 2.0, 14.0, 14.0), col);
         ui.c.text_center(Font::condensed(8, 4).bold(), Rect::new(b.x, b.bottom() - 12.0, b.w, 10.0), col, label);
     }
@@ -1638,7 +1763,10 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect) {
     if !strip && bh >= 6.0 {
         ui.c.fill_rect(Rect::new(hr.x + 2.0, hr.y, hr.w - 4.0, 1.0), top.shade(0.06).with_alpha(140));
         if !joins_below {
-            ui.c.fill_rect(Rect::new(hr.x + 2.0, hr.bottom() - 1.0, hr.w - 4.0, 1.0), bottom.shade(-0.08).with_alpha(160));
+            ui.c.fill_rect(
+                Rect::new(hr.x + 2.0, hr.bottom() - 1.0, hr.w - 4.0, 1.0),
+                bottom.shade(-0.08).with_alpha(160),
+            );
         }
         if selected || colored.is_some() {
             let accent = if selected { t.glyph } else { colored.unwrap_or(t.glyph).shade(0.15) };
@@ -1656,7 +1784,9 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect) {
     // An audio or instrument track (§6c): a light disc with "A" / "I" before its name, which is drawn bright.
     let link = crate::track_links::link(&s.session, row);
     let badge = match link.kind {
-        model::TrackLink::AUDIO => Some(("A", "Audio track: its audio clips play through its mixer track (Track mode in the menu)")),
+        model::TrackLink::AUDIO => {
+            Some(("A", "Audio track: its audio clips play through its mixer track (Track mode in the menu)"))
+        }
         model::TrackLink::INSTRUMENT => Some(("I", "Instrument track: linked to a channel (Track mode in the menu)")),
         _ => None,
     };
@@ -1685,7 +1815,12 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect) {
     if has_clip_lock {
         let x = if lead { led.x - 32.0 } else { led.x - 16.0 };
         let b = Rect::new(x, led.y + 1.0, 12.0, 12.0);
-        ui.hit_in(heads, b, Action::PlHeader(row), "Locked to its clips: Draw and Paint place this source (TOOLS: Unlock all tracks)");
+        ui.hit_in(
+            heads,
+            b,
+            Action::PlHeader(row),
+            "Locked to its clips: Draw and Paint place this source (TOOLS: Unlock all tracks)",
+        );
         icons::draw(ui.c, Icon::Lock, b, text);
     }
     if lead {
@@ -1704,7 +1839,14 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect) {
         let green = t.led(0xa0dd48);
         ui.c.fill_rrect(Rect::new(cx - 5.0, cy - 2.0, 10.0, 8.0), 1.5, green);
         ui.c.polyline(
-            &[(cx - 3.0, cy - 2.0), (cx - 3.0, cy - 5.0), (cx - 1.5, cy - 7.0), (cx + 1.5, cy - 7.0), (cx + 3.0, cy - 5.0), (cx + 3.0, cy - 2.0)],
+            &[
+                (cx - 3.0, cy - 2.0),
+                (cx - 3.0, cy - 5.0),
+                (cx - 1.5, cy - 7.0),
+                (cx + 1.5, cy - 7.0),
+                (cx + 3.0, cy - 5.0),
+                (cx + 3.0, cy - 2.0),
+            ],
             1.6,
             green,
         );
@@ -1727,7 +1869,13 @@ fn tool_face(ui: &mut Ui, b: Rect, on: bool, hov: bool) -> Color {
     if on {
         ui.c.fill_rrect(b.outset(1.0), 3.0, t.glyph.with_alpha(40));
     }
-    if on { t.glyph } else if hov { t.text.shade(0.3) } else { t.text }
+    if on {
+        t.glyph
+    } else if hov {
+        t.text.shade(0.3)
+    } else {
+        t.text
+    }
 }
 
 /// The open playlist popup menu and its submenu, and the inline text box (drawn above everything).
@@ -1737,7 +1885,11 @@ pub fn paint_overlays(ui: &mut Ui, s: &State) {
         ui.scaled(super::popup_scale(ui.c.scale), |ui, k| {
             let (w, h) = ui.c.size();
             // What the menu is: its entries, where it opened (spec: ui/animations.md §4.2).
-            let key = crate::motion::key((p.x.to_bits(), p.y.to_bits(), p.items.iter().map(|it| &*it.label).collect::<Vec<_>>()));
+            let key = crate::motion::key((
+                p.x.to_bits(),
+                p.y.to_bits(),
+                p.items.iter().map(|it| &*it.label).collect::<Vec<_>>(),
+            ));
             let fx = MenuFx { s, slot: crate::motion::Slot::Popup, key, anchor: (p.x / k, p.y / k), k };
             let (_, rows) = popup_list(ui, &p.items, p.x / k, p.y / k, (w, h), p.sub, fx, p.scroll[0]);
             if let Some(i) = p.sub {
@@ -1757,21 +1909,23 @@ pub fn paint_overlays(ui: &mut Ui, s: &State) {
         let t = ui.t;
         let r = Rect::new(e.at.0, e.at.1, 150.0, 20.0);
         let hint = match e.target {
-            pl::EditTarget::MixerInsert(_) => "How many mixer tracks to insert: type a number, Enter inserts, Esc cancels",
+            pl::EditTarget::MixerInsert(_) => {
+                "How many mixer tracks to insert: type a number, Enter inserts, Esc cancels"
+            }
             pl::EditTarget::MixerGroup(_) => "Group name: type, Enter creates the group, Esc cancels",
-            pl::EditTarget::MixerSubmix(_) => "Submix name: type, Enter names the routed tracks and this one, Esc keeps their names",
-            pl::EditTarget::Chords => "Chords, one a bar (C G Am F, or I V vi IV; \"Am:\" first sets the key): Enter writes them into the piano roll, Esc cancels",
+            pl::EditTarget::MixerSubmix(_) => {
+                "Submix name: type, Enter names the routed tracks and this one, Esc keeps their names"
+            }
+            pl::EditTarget::Chords => {
+                "Chords, one a bar (C G Am F, or I V vi IV; \"Am:\" first sets the key): Enter writes them into the piano roll, Esc cancels"
+            }
             _ => "Type, Enter accepts, Esc cancels",
         };
         ui.hit(r, Action::Swallow, hint);
         ui.c.fill_rect(r, ui.t.s(0x0e1214));
         ui.c.stroke_rrect(r, 0.0, 1.0, t.glyph);
         let len = crate::line_edit::char_len(&e.text);
-        let (cursor, anchor) = if e.sel {
-            (len, (len > 0).then_some(0))
-        } else {
-            (e.cursor, e.anchor)
-        };
+        let (cursor, anchor) = if e.sel { (len, (len > 0).then_some(0)) } else { (e.cursor, e.anchor) };
         let style = crate::line_edit::Style {
             font: Font::new(14),
             text: t.text,
@@ -1790,7 +1944,15 @@ pub fn paint_overlays(ui: &mut Ui, s: &State) {
 
 // Row heights follow the display scale like FL's popup menus (spec: ui/ui-scaling.md §2).
 fn item_h(m: &ui::kit::menu::Metrics, it: &pl::PItem) -> f32 {
-    if it.col { 0.0 } else if it.sep { m.sep } else if it.head { m.head } else { m.row }
+    if it.col {
+        0.0
+    } else if it.sep {
+        m.sep
+    } else if it.head {
+        m.head
+    } else {
+        m.row
+    }
 }
 
 /// Column and y offset of each item: a new column starts at a column break or when the next item would pass
@@ -1813,7 +1975,9 @@ fn popup_layout(m: &ui::kit::menu::Metrics, items: &[pl::PItem], max_h: f32) -> 
 
 /// Whether any entry of a submenu (or of its own submenus) does something.
 fn any_enabled(items: &[pl::PItem]) -> bool {
-    items.iter().any(|c| !c.head && !c.sep && !c.col && c.enabled && (c.children.is_empty() || any_enabled(&c.children)))
+    items
+        .iter()
+        .any(|c| !c.head && !c.sep && !c.col && c.enabled && (c.children.is_empty() || any_enabled(&c.children)))
 }
 
 /// Which menu a popup list is and how it moves (`crate::motion`): opened from `anchor`, painted at `k` times the
@@ -1845,7 +2009,12 @@ pub fn menu_panel(ui: &mut Ui, r: Rect, m: &ui::kit::menu::Metrics) {
         ui::kit::popup(ui.c, t, r);
     } else {
         ui.c.fill_rect(r, t.menu_pop);
-        ui.c.stroke_rrect(Rect::new(r.x + m.line, r.y + m.line, r.w - 2.0 * m.line, r.h - 2.0 * m.line), 0.0, m.border, t.menu_pop_border);
+        ui.c.stroke_rrect(
+            Rect::new(r.x + m.line, r.y + m.line, r.w - 2.0 * m.line, r.h - 2.0 * m.line),
+            0.0,
+            m.border,
+            t.menu_pop_border,
+        );
     }
 }
 
@@ -1863,7 +2032,16 @@ pub fn menu_highlight(ui: &mut Ui, rr: Rect, lemon: bool) {
 /// screen: the ones that fit from column `scroll` on, and a scroll bar under them (spec: ui/menus.md "Menus wider than
 /// the window"). It appears and its highlight glides as `fx` says (spec: ui/animations.md §4.2).
 #[allow(clippy::too_many_arguments)]
-fn popup_list(ui: &mut Ui, items: &[pl::PItem], x: f32, y: f32, screen: (f32, f32), open: Option<usize>, fx: MenuFx, scroll: usize) -> (Rect, Vec<Rect>) {
+fn popup_list(
+    ui: &mut Ui,
+    items: &[pl::PItem],
+    x: f32,
+    y: f32,
+    screen: (f32, f32),
+    open: Option<usize>,
+    fx: MenuFx,
+    scroll: usize,
+) -> (Rect, Vec<Rect>) {
     let sub = fx.slot == crate::motion::Slot::Sub;
     let t = ui.t;
     let font = Font::new(14);
@@ -1903,7 +2081,8 @@ fn popup_list(ui: &mut Ui, items: &[pl::PItem], x: f32, y: f32, screen: (f32, f3
     ui.hit(r, Action::Swallow, "");
     // A column out of view is placed beside the shown ones.
     let at = |col: usize| r.x + m.border + (col as f32 - first as f32) * cw;
-    let row_rect = |i: usize| Rect::new(at(layout[i].0), r.y + m.border + layout[i].1, cw - 2.0 * m.border, item_h(&m, &items[i]));
+    let row_rect =
+        |i: usize| Rect::new(at(layout[i].0), r.y + m.border + layout[i].1, cw - 2.0 * m.border, item_h(&m, &items[i]));
     let action_of = |i: usize| if sub { Action::PlPopupSub(i) } else { Action::PlPopup(i) };
     let shows = |i: usize| layout[i].0 >= first && layout[i].0 < first + shown;
     // The highlight bar goes to the row under the mouse, gliding there from Polished up.
@@ -1929,7 +2108,10 @@ fn popup_list(ui: &mut Ui, items: &[pl::PItem], x: f32, y: f32, screen: (f32, f3
             continue;
         }
         if col > first && (i == 0 || layout[i - 1].0 != col) {
-            ui.c.fill_rect(Rect::new(rr.x - m.border, r.y + m.border, 1.0, r.h - 2.0 * m.border - bar_h), t.menu_pop_head);
+            ui.c.fill_rect(
+                Rect::new(rr.x - m.border, r.y + m.border, 1.0, r.h - 2.0 * m.border - bar_h),
+                t.menu_pop_head,
+            );
         }
         if it.col {
             continue;
@@ -1940,11 +2122,21 @@ fn popup_list(ui: &mut Ui, items: &[pl::PItem], x: f32, y: f32, screen: (f32, f3
         }
         if it.head {
             if lemon {
-                ui.c.fill_rrect(Rect::new(rr.x + 3.0, rr.y + 1.0, rr.w - 6.0, rr.h - 2.0), 4.0f32.min(rr.h / 2.0 - 1.0).max(0.0), t.menu_pop_head);
+                ui.c.fill_rrect(
+                    Rect::new(rr.x + 3.0, rr.y + 1.0, rr.w - 6.0, rr.h - 2.0),
+                    4.0f32.min(rr.h / 2.0 - 1.0).max(0.0),
+                    t.menu_pop_head,
+                );
             } else {
                 ui.c.fill_rect(rr, t.menu_pop_head);
             }
-            ui.c.text(Font::new(12), rr.x + 4.0, rr.y + 1.0 + (rr.h - ui::kit::menu::HEAD) / 2.0, t.menu_pop_head_text, &it.label);
+            ui.c.text(
+                Font::new(12),
+                rr.x + 4.0,
+                rr.y + 1.0 + (rr.h - ui::kit::menu::HEAD) / 2.0,
+                t.menu_pop_head_text,
+                &it.label,
+            );
             continue;
         }
         // Greyed out: a disabled entry, or a submenu with nothing available in it (it still opens, to show what is
@@ -1998,7 +2190,12 @@ fn popup_list(ui: &mut Ui, items: &[pl::PItem], x: f32, y: f32, screen: (f32, f3
     }
     if bar_h > 0.0 {
         // In whole columns.
-        let track = Rect::new(r.x + m.border + 2.0, r.bottom() - m.border - bar_h + 2.0, r.w - 2.0 * m.border - 4.0, bar_h - 4.0);
+        let track = Rect::new(
+            r.x + m.border + 2.0,
+            r.bottom() - m.border - bar_h + 2.0,
+            r.w - 2.0 * m.border - 4.0,
+            bar_h - 4.0,
+        );
         let target = if sub { crate::app::Scroll::PopupSub } else { crate::app::Scroll::Popup };
         super::scrollbar(ui, track, false, first as f32, shown as f32, cols as f32, target);
     }
@@ -2015,8 +2212,17 @@ mod tests {
     /// sampled alone, the spike showed or not as the samples moved over it, so it twitched while a zoom eased.
     #[test]
     fn narrow_automation_spikes_are_drawn_whole_at_any_zoom() {
-        let points = vec![AutoPoint::new(0.0, 0.0), AutoPoint::new(1.0, 0.0), AutoPoint::new(1.001, 1.0), AutoPoint::new(1.002, 0.0), AutoPoint::new(2.0, 0.0), AutoPoint::new(2.0, 0.5), AutoPoint::new(4.0, 0.5)];
-        let a = Automation { channel: 0, targets: vec![], points, header: vec![], tail: vec![], lfo: Default::default() };
+        let points = vec![
+            AutoPoint::new(0.0, 0.0),
+            AutoPoint::new(1.0, 0.0),
+            AutoPoint::new(1.001, 1.0),
+            AutoPoint::new(1.002, 0.0),
+            AutoPoint::new(2.0, 0.0),
+            AutoPoint::new(2.0, 0.5),
+            AutoPoint::new(4.0, 0.5),
+        ];
+        let a =
+            Automation { channel: 0, targets: vec![], points, header: vec![], tail: vec![], lfo: Default::default() };
         let y = |v: f64| 100.0 - 100.0 * v as f32;
         for step in 0..40 {
             // From about 20 to 60 px a beat, as an eased zoom passes through.

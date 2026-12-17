@@ -195,7 +195,13 @@ impl Drop for HostObject {
 // ---------------------------------------------------------------------------------------
 // Implemented methods
 
-unsafe extern "system" fn dispatcher(this: *mut HostObject, _sender: IntPtr, id: IntPtr, index: IntPtr, value: IntPtr) -> IntPtr {
+unsafe extern "system" fn dispatcher(
+    this: *mut HostObject,
+    _sender: IntPtr,
+    id: IntPtr,
+    index: IntPtr,
+    value: IntPtr,
+) -> IntPtr {
     if let Some(hook) = dispatch_hook() {
         if let Some(r) = hook(id, index, value) {
             return r;
@@ -278,7 +284,13 @@ unsafe extern "system" fn voice_kill(this: *mut HostObject, sender: IntPtr, kill
 
 /// Voice_ProcessEvent (public SDK ids): 1 GetLength, 2 GetColor, 3 GetVelocity, 4 GetRelVelocity, 5 GetRelTime (floats
 /// as their bits), 6 SetLinkVelocity.
-unsafe extern "system" fn voice_process_event(this: *mut HostObject, sender: IntPtr, id: IntPtr, _v: IntPtr, _f: IntPtr) -> IntPtr {
+unsafe extern "system" fn voice_process_event(
+    this: *mut HostObject,
+    sender: IntPtr,
+    id: IntPtr,
+    _v: IntPtr,
+    _f: IntPtr,
+) -> IntPtr {
     let bits = |x: f32| x.to_bits() as IntPtr;
     match id {
         1 => -1, // length in ticks: undefined (notes are released by the host)
@@ -298,7 +310,16 @@ pub const DEFAULT_VELOCITY: f32 = 100.0 / 128.0;
 const DEFAULT_RELEASE_VELOCITY: f32 = 0.5;
 
 /// Adds a mono or stereo source into a stereo destination, ramping from the last levels.
-unsafe fn add_wave(stereo_src: bool, src: *const f32, dst: *mut f32, len: i32, lvol: f32, rvol: f32, last_l: *mut f32, last_r: *mut f32) {
+unsafe fn add_wave(
+    stereo_src: bool,
+    src: *const f32,
+    dst: *mut f32,
+    len: i32,
+    lvol: f32,
+    rvol: f32,
+    last_l: *mut f32,
+    last_r: *mut f32,
+) {
     if src.is_null() || dst.is_null() || len <= 0 {
         return;
     }
@@ -316,10 +337,28 @@ unsafe fn add_wave(stereo_src: bool, src: *const f32, dst: *mut f32, len: i32, l
     *last_r = rvol;
 }
 
-unsafe extern "system" fn add_wave_mono(_this: *mut HostObject, src: *const f32, dst: *mut f32, len: i32, l: f32, r: f32, ll: *mut f32, lr: *mut f32) {
+unsafe extern "system" fn add_wave_mono(
+    _this: *mut HostObject,
+    src: *const f32,
+    dst: *mut f32,
+    len: i32,
+    l: f32,
+    r: f32,
+    ll: *mut f32,
+    lr: *mut f32,
+) {
     add_wave(false, src, dst, len, l, r, ll, lr);
 }
-unsafe extern "system" fn add_wave_stereo(_this: *mut HostObject, src: *const f32, dst: *mut f32, len: i32, l: f32, r: f32, ll: *mut f32, lr: *mut f32) {
+unsafe extern "system" fn add_wave_stereo(
+    _this: *mut HostObject,
+    src: *const f32,
+    dst: *mut f32,
+    len: i32,
+    l: f32,
+    r: f32,
+    ll: *mut f32,
+    lr: *mut f32,
+) {
     add_wave(true, src, dst, len, l, r, ll, lr);
 }
 
@@ -353,7 +392,12 @@ unsafe extern "system" fn compute_lr_vol_old(this: *mut HostObject, l: *mut f32,
     compute_lr_vol(this, l, r, pan as f32 / 64.0, vol);
 }
 
-unsafe extern "system" fn trigger_output_voice(_this: *mut HostObject, _p: *mut VoiceParams, _i: IntPtr, _t: IntPtr) -> IntPtr {
+unsafe extern "system" fn trigger_output_voice(
+    _this: *mut HostObject,
+    _p: *mut VoiceParams,
+    _i: IntPtr,
+    _t: IntPtr,
+) -> IntPtr {
     log_once("host TriggerOutputVoice (output voices not supported)".into());
     -1
 }
@@ -385,10 +429,12 @@ macro_rules! stubs {
         }),*];
     };
 }
-stubs!(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
-       30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59,
-       60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89,
-       90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105);
+stubs!(
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+    31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59,
+    60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88,
+    89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105
+);
 
 /// No-op for documented methods that need no action (locks, MIDI out, hints, …).
 unsafe extern "system" fn noop(_this: *mut HostObject) -> IntPtr {
@@ -443,9 +489,5 @@ pub fn take_call_log() -> Vec<String> {
 /// Exposed for diagnostics: the C string for a char pointer.
 #[allow(clippy::not_unsafe_ptr_arg_deref)] // callers pass a plugin's strings, null or terminated
 pub fn cstr(p: *const c_char) -> String {
-    if p.is_null() {
-        String::new()
-    } else {
-        unsafe { std::ffi::CStr::from_ptr(p) }.to_string_lossy().into_owned()
-    }
+    if p.is_null() { String::new() } else { unsafe { std::ffi::CStr::from_ptr(p) }.to_string_lossy().into_owned() }
 }

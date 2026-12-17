@@ -54,7 +54,9 @@ pub const STATE_FIELD: &str = "love-philter-state";
 /// A plugin state (the host's state blob: its length, then nih-plug's JSON) holding the Love Philter state `fl`.
 pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
     let field = serde_json::to_string(&StateBytes(fl.to_vec())).unwrap_or_default();
-    let json = serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "params": {}, "fields": { STATE_FIELD: field } }).to_string();
+    let json =
+        serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "params": {}, "fields": { STATE_FIELD: field } })
+            .to_string();
     let mut blob = (json.len() as u64).to_le_bytes().to_vec();
     blob.extend_from_slice(json.as_bytes());
     blob
@@ -201,8 +203,11 @@ impl Plugin for PulpFilter {
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
 
-    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] =
-        &[AudioIOLayout { main_input_channels: NonZeroU32::new(2), main_output_channels: NonZeroU32::new(2), ..AudioIOLayout::const_default() }];
+    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[AudioIOLayout {
+        main_input_channels: NonZeroU32::new(2),
+        main_output_channels: NonZeroU32::new(2),
+        ..AudioIOLayout::const_default()
+    }];
     const SAMPLE_ACCURATE_AUTOMATION: bool = false;
 
     type SysExMessage = ();
@@ -217,7 +222,12 @@ impl Plugin for PulpFilter {
         Some(Box::new(editor::PulpEditor::new(self.params.clone())))
     }
 
-    fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, _ctx: &mut impl InitContext<Self>) -> bool {
+    fn initialize(
+        &mut self,
+        _layout: &AudioIOLayout,
+        config: &BufferConfig,
+        _ctx: &mut impl InitContext<Self>,
+    ) -> bool {
         // The sample rate before the state (spec plugins/fruity-love-philter.md, "Applying a state").
         self.rate = config.sample_rate.round().max(1.0) as u32;
         self.dsp.set_rate(f64::from(self.rate));
@@ -232,7 +242,12 @@ impl Plugin for PulpFilter {
         self.dsp.flush();
     }
 
-    fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
+    fn process(
+        &mut self,
+        buffer: &mut Buffer,
+        _aux: &mut AuxiliaryBuffers,
+        ctx: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
         self.pick_up_state();
         self.pick_up_edits();
         let frames = buffer.samples();
@@ -309,7 +324,8 @@ mod tests {
     /// plugin's saved state with a Love Philter state that reads.
     #[test]
     fn factory_presets_hold_readable_states() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/project/session/factory-presets/Pulp Filter");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../crates/project/session/factory-presets/Pulp Filter");
         let (mut n, mut walk) = (0, vec![root]);
         while let Some(d) = walk.pop() {
             for e in std::fs::read_dir(&d).unwrap() {
@@ -323,7 +339,11 @@ mod tests {
                 let mut part = b.splitn(3, |&c| c == b'\n');
                 assert_eq!(part.next(), Some(&b"OSPRESET 1"[..]), "{p:?}");
                 let head = std::str::from_utf8(part.next().unwrap()).unwrap();
-                assert!(head.starts_with("plugin=Pulp Filter\tid=clap:org.lemonstudio.pulp-filter\t") && !head.contains("body="), "{p:?}");
+                assert!(
+                    head.starts_with("plugin=Pulp Filter\tid=clap:org.lemonstudio.pulp-filter\t")
+                        && !head.contains("body="),
+                    "{p:?}"
+                );
                 let fl = fl_from_plugin_state(part.next().unwrap()).unwrap_or_else(|| panic!("{p:?}"));
                 assert!(State::from_bytes(&fl).is_some(), "{p:?}");
                 n += 1;

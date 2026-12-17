@@ -33,7 +33,8 @@ pub enum Tool {
 
 impl Tool {
     /// The tools in the title bar's order.
-    pub const ALL: [Tool; 8] = [Tool::Draw, Tool::Paint, Tool::Delete, Tool::Mute, Tool::Slice, Tool::Select, Tool::Zoom, Tool::Playback];
+    pub const ALL: [Tool; 8] =
+        [Tool::Draw, Tool::Paint, Tool::Delete, Tool::Mute, Tool::Slice, Tool::Select, Tool::Zoom, Tool::Playback];
 
     pub fn from_letter(c: &str) -> Option<Tool> {
         Some(match c.to_ascii_lowercase().as_str() {
@@ -239,8 +240,13 @@ impl Geom {
     pub fn new(s: &State, grid: Rect) -> Geom {
         let ppq = u32::from(s.session.project.ppq.max(4));
         // A beat is the signature's note value: a quarter in 4/4, an eighth in 3/8.
-        let bars: Vec<(u32, u32, u32)> =
-            s.session.project.pattern_bars(s.pattern()).into_iter().map(|(start, bar, (num, _))| (start, bar, (bar / u32::from(num.max(1))).max(1))).collect();
+        let bars: Vec<(u32, u32, u32)> = s
+            .session
+            .project
+            .pattern_bars(s.pattern())
+            .into_iter()
+            .map(|(start, bar, (num, _))| (start, bar, (bar / u32::from(num.max(1))).max(1)))
+            .collect();
         Geom {
             grid,
             ppt: s.piano.px_per_beat / ppq as f32,
@@ -550,7 +556,13 @@ pub fn paint_mono(s: &mut State, i: usize) -> usize {
     let gone: Vec<usize> = notes(&s.session)
         .iter()
         .enumerate()
-        .filter(|&(j, m)| j != i && m.channel == n.channel && m.key != n.key && m.position < end && m.position + shown_len(&s.session, m) > start)
+        .filter(|&(j, m)| {
+            j != i
+                && m.channel == n.channel
+                && m.key != n.key
+                && m.position < end
+                && m.position + shown_len(&s.session, m) > start
+        })
         .map(|(j, _)| j)
         .collect();
     if gone.is_empty() {
@@ -648,7 +660,10 @@ pub fn notes_in(s: &State, g: &Geom, r: Rect) -> Vec<usize> {
     notes(&s.session)
         .iter()
         .enumerate()
-        .filter(|(_, n)| Some(n.channel) == ch && g.note_rect(n).is_some_and(|nr| nr.intersect(&r).w > 0.0 && nr.intersect(&r).h > 0.0))
+        .filter(|(_, n)| {
+            Some(n.channel) == ch
+                && g.note_rect(n).is_some_and(|nr| nr.intersect(&r).w > 0.0 && nr.intersect(&r).h > 0.0)
+        })
         .map(|(i, _)| i)
         .collect()
 }
@@ -656,7 +671,12 @@ pub fn notes_in(s: &State, g: &Geom, r: Rect) -> Vec<usize> {
 /// Select this channel's notes starting inside the time range `a..b` and remember the range (§10).
 pub fn select_range(s: &mut State, a: u32, b: u32) {
     let Some(ch) = channel(s) else { return };
-    let sel = notes(&s.session).iter().enumerate().filter(|(_, n)| n.channel == ch && n.position >= a && n.position < b).map(|(i, _)| i).collect();
+    let sel = notes(&s.session)
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| n.channel == ch && n.position >= a && n.position < b)
+        .map(|(i, _)| i)
+        .collect();
     s.piano.select(s.pattern(), ch, sel);
     s.piano.range = if b > a { Some((a, b)) } else { None };
 }
@@ -673,9 +693,10 @@ pub fn targets(s: &State) -> Vec<usize> {
 
 /// Move notes by `dt` ticks and `dk` keys; refused (false) when any would leave tick 0 / the key range.
 pub fn shift(s: &mut State, idx: &[usize], dt: i64, dk: i32) -> bool {
-    let ok = idx.iter().filter_map(|&i| notes(&s.session).get(i)).all(|n| {
-        i64::from(n.position) + dt >= 0 && (0..=TOP_KEY).contains(&(i32::from(n.key) + dk))
-    });
+    let ok = idx
+        .iter()
+        .filter_map(|&i| notes(&s.session).get(i))
+        .all(|n| i64::from(n.position) + dt >= 0 && (0..=TOP_KEY).contains(&(i32::from(n.key) + dk)));
     if !ok || idx.is_empty() {
         return false;
     }
@@ -723,8 +744,13 @@ pub fn paste_tick(s: &State, clip: &[Note]) -> u32 {
     let at = if s.piano.marker_placed { s.session.pat_pos } else { first - bar_start(&s.session, first) };
     let ch = channel(s);
     let sel = s.piano.selection(s.pattern(), ch);
-    let lands_on = |m: &Note| clip.iter().any(|n| n.key == m.key && (m.position..m.position + shown_len(&s.session, m)).contains(&(n.position - first + at)));
-    let hit = notes(&s.session).iter().enumerate().any(|(i, m)| Some(m.channel) == ch && !sel.contains(&i) && lands_on(m));
+    let lands_on = |m: &Note| {
+        clip.iter().any(|n| {
+            n.key == m.key && (m.position..m.position + shown_len(&s.session, m)).contains(&(n.position - first + at))
+        })
+    };
+    let hit =
+        notes(&s.session).iter().enumerate().any(|(i, m)| Some(m.channel) == ch && !sel.contains(&i) && lands_on(m));
     if hit { at + crate::piano_snap::unit(s).unwrap_or(1) } else { at }
 }
 
@@ -881,7 +907,9 @@ mod tests {
         c.copy_to_xrgb(&mut px);
         let (light, dark) = (row(&px, base + 4, 0), row(&px, base + 3, 0));
         assert_ne!(light, dark, "E is in D major, D# is not");
-        let pcs = |px: &[u32], tick: u32| -> u16 { (0..12).filter(|&pc| row(px, base + pc, tick) == light).fold(0, |k, pc| k | 1 << pc) };
+        let pcs = |px: &[u32], tick: u32| -> u16 {
+            (0..12).filter(|&pc| row(px, base + pc, tick) == light).fold(0, |k, pc| k | 1 << pc)
+        };
         assert_eq!(pcs(&px, 0), scale_keys(0, 2), "D major before the marker");
         assert_eq!(pcs(&px, bar), scale_keys(12, 9), "A minor pentatonic from the key marker on");
 
@@ -894,12 +922,25 @@ mod tests {
     #[test]
     fn new_notes_copy_controls_not_place_or_mute() {
         use super::*;
-        let mut from = Note { velocity: 33, pan: 10, release: 90, mod_x: 200, mod_y: 7, fine_pitch: 130, repeat: 3, group: 0x05, ..Note::step(0, 480) };
+        let mut from = Note {
+            velocity: 33,
+            pan: 10,
+            release: 90,
+            mod_x: 200,
+            mod_y: 7,
+            fine_pitch: 130,
+            repeat: 3,
+            group: 0x05,
+            ..Note::step(0, 480)
+        };
         from.group |= Note::MUTED | Note::PORTA;
         from.flags |= Note::SLIDE;
         let mut to = Note { length: 48, key: 72, ..Note::step(1, 96) };
         copy_controls(&from, &mut to);
-        assert_eq!((to.velocity, to.pan, to.release, to.mod_x, to.mod_y, to.fine_pitch, to.repeat), (33, 10, 90, 200, 7, 130, 3));
+        assert_eq!(
+            (to.velocity, to.pan, to.release, to.mod_x, to.mod_y, to.fine_pitch, to.repeat),
+            (33, 10, 90, 200, 7, 130, 3)
+        );
         assert_eq!(to.group, 0x05 | Note::PORTA, "the colour and the portamento switch come along, the mute does not");
         assert!(to.slide(), "a slide note's template makes slide notes");
         copy_controls(&Note::step(0, 0), &mut to);
@@ -1273,7 +1314,9 @@ mod tests {
             let ws = &mut app.state.wins[Win::PianoRoll.slot().expect("a window")];
             (ws.maxed, ws.rect) = (false, Rect::new(300.0, 150.0, 1000.0, 560.0));
             // C4, D4 ... F#5 (19 keys), an eighth each from the second eighth on: they end in bar 2, a 2-bar pattern.
-            let notes: Vec<Note> = (0..10u16).map(|k| Note { key: 48 + 2 * k, length: 48, ..Note::step(0, 48 * (u32::from(k) + 1)) }).collect();
+            let notes: Vec<Note> = (0..10u16)
+                .map(|k| Note { key: 48 + 2 * k, length: 48, ..Note::step(0, 48 * (u32::from(k) + 1)) })
+                .collect();
             pattern_mut(&mut app.state.session).notes = notes;
             let open = |app: &mut App| {
                 app.state.hide(Win::PianoRoll);
@@ -1290,7 +1333,11 @@ mod tests {
                 continue;
             }
             let bar = app.state.session.project.bar_ticks() as f32;
-            assert!((grid.w / g.ppt / bar - 2.5).abs() < 0.01, "2 bars + half a bar fill the grid: {}", grid.w / g.ppt / bar);
+            assert!(
+                (grid.w / g.ppt / bar - 2.5).abs() < 0.01,
+                "2 bars + half a bar fill the grid: {}",
+                grid.w / g.ppt / bar
+            );
             assert_eq!(g.scroll_x, 0.0, "from bar 1");
             assert_eq!(g.row, (grid.h / 23.0).floor(), "19 keys + 4 spare rows in {} px", grid.h);
             assert!(g.row < 22.0);
@@ -1332,7 +1379,8 @@ pub fn scale_spans(s: &State) -> Vec<(u32, u16)> {
     let pat = s.session.project.pattern(s.pattern());
     let setting = s.session.project.scale_highlight.unwrap_or_default();
     let base = setting.light_keys().unwrap_or_else(|| automatic(pat.map_or(&[][..], |p| &p.notes)));
-    let mut keys: Vec<(u32, u16)> = pat.map_or(&[][..], |p| &p.markers).iter().filter_map(|m| Some((m.position, m.light_keys()?))).collect();
+    let mut keys: Vec<(u32, u16)> =
+        pat.map_or(&[][..], |p| &p.markers).iter().filter_map(|m| Some((m.position, m.light_keys()?))).collect();
     keys.sort_by_key(|&(at, _)| at);
     let mut v = vec![(0, base)];
     for (at, k) in keys {

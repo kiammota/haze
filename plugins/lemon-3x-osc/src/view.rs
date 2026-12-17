@@ -75,8 +75,16 @@ pub fn row_y(n: usize) -> f32 {
 /// Shape button centres: (shape or `INVERT`, x, row offset): top row sine, square, rounded saw, custom; bottom row
 /// triangle, saw, noise, invert. Evenly spaced (the original's last column sits 2 px further right).
 pub const INVERT: i32 = -1;
-pub const SHAPE_BUTTONS: [(i32, f32, f32); 8] =
-    [(0, 60.0, -18.0), (2, 97.0, -18.0), (4, 134.0, -18.0), (6, 171.0, -18.0), (1, 60.0, 18.0), (3, 97.0, 18.0), (5, 134.0, 18.0), (INVERT, 171.0, 18.0)];
+pub const SHAPE_BUTTONS: [(i32, f32, f32); 8] = [
+    (0, 60.0, -18.0),
+    (2, 97.0, -18.0),
+    (4, 134.0, -18.0),
+    (6, 171.0, -18.0),
+    (1, 60.0, 18.0),
+    (3, 97.0, 18.0),
+    (5, 134.0, 18.0),
+    (INVERT, 171.0, 18.0),
+];
 
 /// Oscillator cards, centred on their rows (FL px, inclusive): all three the same, 7 px apart and 7 px below the
 /// strip, each with its captions inside.
@@ -277,7 +285,15 @@ fn tab_strip(ui: &mut Ui) {
         rr(x0, x0 + 42.0, 26.0, 71.0)
     };
     let hover = (0..PAGES).find(|&i| ui.state(cell(i), &Target::Tab(i)).hover);
-    lemon::page_strip(ui.c, rr(4.0, 563.0, 25.0, 71.0), PAGES, ui.st.tab, hover, &|i| 5.0 + 43.0 * f32::from(i), &mut |c, i, x, yy, col| page_icon(c, i, x, yy, col));
+    lemon::page_strip(
+        ui.c,
+        rr(4.0, 563.0, 25.0, 71.0),
+        PAGES,
+        ui.st.tab,
+        hover,
+        &|i| 5.0 + 43.0 * f32::from(i),
+        &mut |c, i, x, yy, col| page_icon(c, i, x, yy, col),
+    );
     for i in 0..PAGES {
         ui.hit(cell(i), Target::Tab(i));
     }
@@ -358,7 +374,13 @@ fn shape_glyph(c: &mut Canvas, shape: i32, cx: f32, cy: f32, col: Color, pips: C
             .collect(),
         1 => vec![(cx - w, cy + h * 0.2), (cx - w * 0.5, cy - h), (cx + w * 0.5, cy + h), (cx + w, cy - h * 0.2)],
         2 => vec![(cx - w, cy + h), (cx - w, cy - h), (cx, cy - h), (cx, cy + h), (cx + w, cy + h), (cx + w, cy - h)],
-        3 => vec![(cx - w, cy + h), (cx - w * 0.15, cy - h), (cx - w * 0.15, cy + h), (cx + w * 0.75, cy - h), (cx + w * 0.75, cy + h * 0.2)],
+        3 => vec![
+            (cx - w, cy + h),
+            (cx - w * 0.15, cy - h),
+            (cx - w * 0.15, cy + h),
+            (cx + w * 0.75, cy - h),
+            (cx + w * 0.75, cy + h * 0.2),
+        ],
         4 => {
             let mut p = vec![(cx - w, cy + h)];
             for i in 0..=12 {
@@ -381,7 +403,8 @@ fn shape_glyph(c: &mut Canvas, shape: i32, cx: f32, cy: f32, col: Color, pips: C
             // Custom: a jagged burst.
             let ys = [0.0, -0.3, 0.4, -0.9, 1.0, -1.0, 0.8, -0.5, 0.3, 0.0];
             let n = ys.len() - 1;
-            let pts: Vec<(f32, f32)> = ys.iter().enumerate().map(|(i, v)| (cx - w + 2.0 * w * i as f32 / n as f32, cy - h * v)).collect();
+            let pts: Vec<(f32, f32)> =
+                ys.iter().enumerate().map(|(i, v)| (cx - w + 2.0 * w * i as f32 / n as f32, cy - h * v)).collect();
             let mut poly = pts.clone();
             poly.extend(pts.iter().rev().map(|&(x, yy)| (x, 2.0 * cy - yy)));
             c.fill_polygon(&poly, col);
@@ -427,7 +450,13 @@ fn osc_page(ui: &mut Ui) {
             let st = ui.state(hr, &target);
             let sel = if s == INVERT { ui.flag(n) } else { shape == s };
             if s == INVERT {
-                let col = if sel { brand::MAIN } else if st.hover { brand::TEXT } else { Color::rgb(0x8a8a8a) };
+                let col = if sel {
+                    brand::MAIN
+                } else if st.hover {
+                    brand::TEXT
+                } else {
+                    Color::rgb(0x8a8a8a)
+                };
                 invert_glyph(ui.c, x, cyy + 2.0, col);
             } else {
                 if sel {
@@ -435,7 +464,13 @@ fn osc_page(ui: &mut Ui) {
                 } else if st.hover {
                     ui.c.fill_rrect(Rect::new(x - 16.0, cyy - 15.0, 32.0, 30.0), 8.0, Color::rgb(0x3d3d3d));
                 }
-                let (col, pips) = if sel { (brand::COLORED_DARK, brand::MAIN) } else if st.hover { (brand::TEXT, Color::rgb(0x3d3d3d)) } else { (Color::rgb(0x8a8a8a), plug::PANEL) };
+                let (col, pips) = if sel {
+                    (brand::COLORED_DARK, brand::MAIN)
+                } else if st.hover {
+                    (brand::TEXT, Color::rgb(0x3d3d3d))
+                } else {
+                    (Color::rgb(0x8a8a8a), plug::PANEL)
+                };
                 shape_glyph(ui.c, s, x, cyy, col, pips);
             }
             ui.hit(hr, target);
@@ -601,7 +636,14 @@ fn envelope_page(ui: &mut Ui) {
         let g = env_rect();
         inst::graph_bg(ui.c, g);
         env_graph(ui, g, p, t.a(line));
-        for (k, x, cap) in [("delay", 33.0, "DELAY"), ("att", 67.0, "ATT"), ("hold", 101.0, "HOLD"), ("dec", 135.0, "DEC"), ("sus", 169.0, "SUS"), ("rel", 203.0, "REL")] {
+        for (k, x, cap) in [
+            ("delay", 33.0, "DELAY"),
+            ("att", 67.0, "ATT"),
+            ("hold", 101.0, "HOLD"),
+            ("dec", 135.0, "DEC"),
+            ("sus", 169.0, "SUS"),
+            ("rel", 203.0, "REL"),
+        ] {
             dial(ui, &id(k), x, 243.0, MID, arc, false, cap);
         }
         if sub >= 2 {
@@ -632,7 +674,12 @@ fn envelope_page(ui: &mut Ui) {
     let lg = rr(311.0, 442.0, 140.0, 222.0);
     inst::graph_bg(ui.c, lg);
     lfo_graph(ui, lg, p, t.a(line));
-    for (k, x, cap) in [("lfo_delay", 326.0, "DELAY"), ("lfo_att", 359.0, "ATT"), ("lfo_amt", 393.0, "AMT"), ("lfo_speed", 427.0, "SPEED")] {
+    for (k, x, cap) in [
+        ("lfo_delay", 326.0, "DELAY"),
+        ("lfo_att", 359.0, "ATT"),
+        ("lfo_amt", 393.0, "AMT"),
+        ("lfo_speed", 427.0, "SPEED"),
+    ] {
         dial(ui, &id(k), x, 241.0, MID, arc, k == "lfo_amt", cap);
     }
     inert_switch(ui, 336.0, 380.0, 292.0, "Tempo");
@@ -667,7 +714,14 @@ fn lfo_icon(c: &mut Canvas, shape: usize, cx: f32, cy: f32, col: Color) {
             })
             .collect(),
         1 => vec![(cx - 8.0, cy), (cx - 5.0, cy - 4.6), (cx + 1.0, cy + 4.6), (cx + 4.0, cy)],
-        _ => vec![(cx - 4.5, cy + 4.0), (cx - 4.5, cy - 3.5), (cx, cy - 3.5), (cx, cy + 3.5), (cx + 4.5, cy + 3.5), (cx + 4.5, cy - 4.0)],
+        _ => vec![
+            (cx - 4.5, cy + 4.0),
+            (cx - 4.5, cy - 3.5),
+            (cx, cy - 3.5),
+            (cx, cy + 3.5),
+            (cx + 4.5, cy + 3.5),
+            (cx + 4.5, cy - 4.0),
+        ],
     };
     c.polyline(&pts, 1.4, col);
 }
@@ -741,7 +795,9 @@ fn env_graph(ui: &mut Ui, g: Rect, p: &str, col: Color) {
     curve(xs, xe, su, 0.0, -tk(tension("rel_t")), &mut pts);
     ui.c.push_clip(g);
     ui.c.polyline(&pts, 1.8, col);
-    for (i, (x, yy)) in [(xd, lvl(0.0)), (xa, lvl(1.0)), (xh, lvl(1.0)), (xs, lvl(su)), (xe, lvl(0.0))].into_iter().enumerate() {
+    for (i, (x, yy)) in
+        [(xd, lvl(0.0)), (xa, lvl(1.0)), (xh, lvl(1.0)), (xs, lvl(su)), (xe, lvl(0.0))].into_iter().enumerate()
+    {
         let target = Target::EnvPoint(i as u8);
         let hr = Rect::new(x - 5.0, yy - 5.0, 10.0, 10.0);
         let st = ui.state(hr, &target);
@@ -825,7 +881,11 @@ fn sample_page(ui: &mut Ui) {
     match &s.wave {
         Some(w) => wave_graph(ui.c, g, cy, w, brand::MAIN),
         None => {
-            let text = if s.path.is_empty() { "No sample: click to load one".to_string() } else { format!("{} could not be read", file_name(&s.path)) };
+            let text = if s.path.is_empty() {
+                "No sample: click to load one".to_string()
+            } else {
+                format!("{} could not be read", file_name(&s.path))
+            };
             ui.c.text_center(LABEL, Rect::new(g.x, g.y, g.w, g.h * 0.5), plug::DIM, &text);
         }
     }
@@ -834,7 +894,8 @@ fn sample_page(ui: &mut Ui) {
     let fy = y(427.0);
     icon(ui.c, &tb::FOLDER_OPEN, 30.0, fy, 18.0, if st.hover { brand::MAIN } else { plug::DIM });
     let lh = ui.c.line_height(LABEL);
-    let (name, col) = if s.path.is_empty() { ("Load a sample...", plug::DIM) } else { (file_name(&s.path), brand::TEXT) };
+    let (name, col) =
+        if s.path.is_empty() { ("Load a sample...", plug::DIM) } else { (file_name(&s.path), brand::TEXT) };
     ui.c.text_clip(LABEL, 46.0, (fy - lh / 2.0).round(), 380.0, col, name);
     if let Some(w) = &s.wave {
         ui.c.text_right(LABEL, 549.0, (fy - lh / 2.0).round(), plug::DIM, &format!("{} points", w.points().len()));
@@ -850,7 +911,8 @@ fn wave_graph(c: &mut Canvas, g: Rect, cy: f32, w: &dsp::Wave, col: Color) {
     let cols = g.w.max(1.0) as usize;
     let level = |v: f32| cy - a * v.clamp(-1.0, 1.0);
     if pts.len() <= cols * 2 {
-        let line: Vec<(f32, f32)> = (0..=cols).map(|i| (g.x + i as f32, level(w.at(i as f64 / cols as f64) as f32))).collect();
+        let line: Vec<(f32, f32)> =
+            (0..=cols).map(|i| (g.x + i as f32, level(w.at(i as f64 / cols as f64) as f32))).collect();
         c.polyline(&line, 1.5, col);
         return;
     }

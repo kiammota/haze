@@ -89,7 +89,10 @@ pub fn hits(p: Pick, step: u32) -> Option<(Vec<Hit>, bool)> {
     let hit = |at: i64, len: u32, vel: u32| Hit { at, key: 0, len: len.max(1), vel, slide: false };
     Some(match p {
         Pick::Perc(i) => match PERCUSSIONS.get(i)?.1 {
-            Perc::Fill(n) => ((0..FILL_STEPS).step_by(n.max(1) as usize).map(|k| hit(i64::from(k * step), step, 100)).collect(), false),
+            Perc::Fill(n) => (
+                (0..FILL_STEPS).step_by(n.max(1) as usize).map(|k| hit(i64::from(k * step), step, 100)).collect(),
+                false,
+            ),
             Perc::Flam(d) => {
                 let g = (step / d).max(1);
                 (vec![hit(0, step, 100), hit(-i64::from(g), g, FLAM_GRACE)], true)
@@ -97,7 +100,12 @@ pub fn hits(p: Pick, step: u32) -> Option<(Vec<Hit>, bool)> {
             Perc::Roll(n, dynamic) => {
                 let len = (step / n).max(1);
                 let swell = roll_swell(n);
-                ((0..n).map(|k| hit(i64::from(k * len), len, if dynamic { swell[k as usize] } else { 100 })).collect(), false)
+                (
+                    (0..n)
+                        .map(|k| hit(i64::from(k * len), len, if dynamic { swell[k as usize] } else { 100 }))
+                        .collect(),
+                    false,
+                )
             }
         },
         // The slide note on the clicked key over a plain note an octave below, both half a step long.
@@ -325,8 +333,10 @@ mod tests {
             crate::piano::pattern_mut(&mut app.state.session).notes.clear();
             let idx = stamp(&mut app.state, ch, tick, 60, Stamp { pick, only_one: false });
             assert_eq!(crate::piano::notes(&app.state.session)[idx[0]].position, tick, "the clicked note is first");
-            let mut v: Vec<(u32, u16, u32, u8, bool, bool)> =
-                crate::piano::notes(&app.state.session).iter().map(|n| (n.position, n.key, n.length, n.velocity, n.flags & Note::SLIDE != 0, n.unk14 != 0)).collect();
+            let mut v: Vec<(u32, u16, u32, u8, bool, bool)> = crate::piano::notes(&app.state.session)
+                .iter()
+                .map(|n| (n.position, n.key, n.length, n.velocity, n.flags & Note::SLIDE != 0, n.unk14 != 0))
+                .collect();
             v.sort();
             v
         };
@@ -337,9 +347,16 @@ mod tests {
         assert_eq!(drawn(perc("Fill each 1 steps"), 0).len(), 16);
         assert_eq!(drawn(perc("Flam fast"), 1152), [(1148, 60, 4, 64, false, true), (1152, 60, 24, 100, false, true)]);
         assert_eq!(drawn(perc("Flam slow"), 1152), [(1140, 60, 12, 64, false, true), (1152, 60, 24, 100, false, true)]);
-        assert_eq!(drawn(perc("Flam med"), 0), [(0, 60, 24, 100, false, true)], "no room for the grace note before the pattern");
+        assert_eq!(
+            drawn(perc("Flam med"), 0),
+            [(0, 60, 24, 100, false, true)],
+            "no room for the grace note before the pattern"
+        );
         let roll = drawn(perc("Roll med dynamic"), 1152);
-        assert_eq!(roll.iter().map(|n| (n.0, n.2, n.3)).collect::<Vec<_>>(), [(1152, 6, 32), (1158, 6, 56), (1164, 6, 81), (1170, 6, 100)]);
+        assert_eq!(
+            roll.iter().map(|n| (n.0, n.2, n.3)).collect::<Vec<_>>(),
+            [(1152, 6, 32), (1158, 6, 56), (1164, 6, 81), (1170, 6, 100)]
+        );
         let roll = drawn(perc("Roll fast relative"), 1152);
         assert_eq!((roll.len(), roll[7].0), (8, 1173));
         assert!(roll.iter().all(|n| (n.2, n.3, n.5) == (3, 100, false)));

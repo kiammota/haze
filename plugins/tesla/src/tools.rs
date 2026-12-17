@@ -47,11 +47,17 @@ const FADE_OUT: [[f32; POINTS]; 9] = [
 ];
 
 /// Declick in: gain by time from the range start, every 0.25 ms over 5 ms.
-const DECLICK_IN: [f32; 21] = [0.0, 0.0, 0.0001, 0.0042, 0.0433, 0.1534, 0.3244, 0.5076, 0.6642, 0.7811, 0.8615, 0.9141, 0.9474, 0.9682, 0.9810, 0.9889, 0.9936, 0.9965, 0.9983, 0.9994, 1.0];
+const DECLICK_IN: [f32; 21] = [
+    0.0, 0.0, 0.0001, 0.0042, 0.0433, 0.1534, 0.3244, 0.5076, 0.6642, 0.7811, 0.8615, 0.9141, 0.9474, 0.9682, 0.9810,
+    0.9889, 0.9936, 0.9965, 0.9983, 0.9994, 1.0,
+];
 const DECLICK_IN_MS: f64 = 5.0;
 
 /// Declick out: gain by time before the range's last frame, every 2 ms from 10 ms (0) to 40 ms (1).
-const DECLICK_OUT: [f32; 16] = [0.0, 0.0001, 0.0046, 0.0390, 0.1406, 0.3057, 0.4891, 0.6502, 0.7727, 0.8580, 0.9142, 0.9500, 0.9724, 0.9863, 0.9948, 1.0];
+const DECLICK_OUT: [f32; 16] = [
+    0.0, 0.0001, 0.0046, 0.0390, 0.1406, 0.3057, 0.4891, 0.6502, 0.7727, 0.8580, 0.9142, 0.9500, 0.9724, 0.9863,
+    0.9948, 1.0,
+];
 const DECLICK_OUT_MS: (f64, f64) = (10.0, 40.0);
 
 /// A cubic spline with not-a-knot ends through evenly spaced points over 0..1.
@@ -110,7 +116,10 @@ impl Spline {
         let k = ((x / h) as usize).min(n - 2);
         let (x0, x1) = (k as f64 * h, (k + 1) as f64 * h);
         let (a, b) = (x1 - x, x - x0);
-        self.m[k] * a * a * a / (6.0 * h) + self.m[k + 1] * b * b * b / (6.0 * h) + (self.y[k] / h - self.m[k] * h / 6.0) * a + (self.y[k + 1] / h - self.m[k + 1] * h / 6.0) * b
+        self.m[k] * a * a * a / (6.0 * h)
+            + self.m[k + 1] * b * b * b / (6.0 * h)
+            + (self.y[k] / h - self.m[k] * h / 6.0) * a
+            + (self.y[k + 1] / h - self.m[k + 1] * h / 6.0) * b
     }
 }
 
@@ -154,7 +163,8 @@ fn spline_of(t: &[f32]) -> Spline {
 pub fn declick_in_curve(n: usize, rate: u32) -> Vec<f32> {
     let sp = spline_of(&DECLICK_IN);
     let span = (DECLICK_IN_MS * rate as f64 / 1000.0).min((n.max(1) - 1) as f64).max(1.0);
-    let mut g: Vec<f32> = (0..n).map(|i| if i as f64 >= span { 1.0 } else { sp.at(i as f64 / span).clamp(0.0, 1.0) as f32 }).collect();
+    let mut g: Vec<f32> =
+        (0..n).map(|i| if i as f64 >= span { 1.0 } else { sp.at(i as f64 / span).clamp(0.0, 1.0) as f32 }).collect();
     // The spline may ripple between the measured points: a rising gain never dips.
     for i in 1..g.len() {
         g[i] = g[i].max(g[i - 1]);
@@ -369,7 +379,8 @@ pub fn stretch(s: &Sample, a: usize, b: usize, st: &Stretch) -> Vec<Vec<f32>> {
     let l = &s.ch[0][a..=b];
     let r = s.ch.get(1).map_or(l, |c| &c[a..=b]);
     let formant = st.preserve.then(|| 2f64.powf(f64::from(st.formant_semitones()) / 12.0));
-    let (ol, or) = dsp::stretch::whole_formant(l, r, s.rate, frames, 2f64.powf(f64::from(st.semitones()) / 12.0), formant);
+    let (ol, or) =
+        dsp::stretch::whole_formant(l, r, s.rate, frames, 2f64.powf(f64::from(st.semitones()) / 12.0), formant);
     if s.ch.len() == 1 { vec![ol] } else { vec![ol, or] }
 }
 
@@ -498,7 +509,8 @@ pub fn drum_stretch(s: &Sample, a: usize, b: usize, starts: &[usize], ds: &DrumS
         let h = (g / 2).max(1);
         let x = h.min(keep);
         let span = gap + x;
-        let hann: Vec<f32> = (0..g).map(|j| (0.5 - 0.5 * (std::f64::consts::TAU * j as f64 / g as f64).cos()) as f32).collect();
+        let hann: Vec<f32> =
+            (0..g).map(|j| (0.5 - 0.5 * (std::f64::consts::TAU * j as f64 / g as f64).cos()) as f32).collect();
         for (c, o) in out.iter_mut().enumerate() {
             let grain = &s.ch[c][a + end - g..a + end];
             let mut fill = vec![0.0f32; span + g];
@@ -742,7 +754,8 @@ pub fn default_impulse(rate: u32, channels: usize, seconds: f64) -> Vec<Vec<f32>
     let mut rng = Rng::new(0x7e51_a_c0de);
     (0..channels.max(1))
         .map(|_| {
-            let mut h: Vec<f64> = (0..n).map(|i| rng.gauss() * (-6.907_755_278_982_137 * i as f64 / n as f64).exp()).collect();
+            let mut h: Vec<f64> =
+                (0..n).map(|i| rng.gauss() * (-6.907_755_278_982_137 * i as f64 / n as f64).exp()).collect();
             let e = h.iter().map(|v| v * v).sum::<f64>().sqrt();
             if e > 0.0 {
                 h.iter_mut().for_each(|v| *v /= e);
@@ -830,7 +843,8 @@ mod tests {
         let y = convolve(&x, &h);
         assert_eq!(y.len(), 5699);
         for &i in &[0usize, 1, 699, 700, 2047, 2048, 4999, 5300, 5698] {
-            let d: f64 = (0..h.len()).filter(|&j| j <= i && i - j < x.len()).map(|j| h[j] as f64 * x[i - j] as f64).sum();
+            let d: f64 =
+                (0..h.len()).filter(|&j| j <= i && i - j < x.len()).map(|j| h[j] as f64 * x[i - j] as f64).sum();
             assert!((y[i] as f64 - d).abs() < 1e-3, "frame {i}: {} vs {d}", y[i]);
         }
         // A unit impulse gives the impulse back; short impulses are summed directly.
@@ -932,7 +946,8 @@ mod tests {
     #[test]
     #[allow(clippy::approx_constant)] // 0.70711: measured values, compared within a tolerance
     fn amp_matches_the_measured_matrices() {
-        let close = |m: [[f64; 2]; 2], w: [[f64; 2]; 2]| (0..2).all(|i| (0..2).all(|j| (m[i][j] - w[i][j]).abs() < 1e-4));
+        let close =
+            |m: [[f64; 2]; 2], w: [[f64; 2]; 2]| (0..2).all(|i| (0..2).all(|j| (m[i][j] - w[i][j]).abs() < 1e-4));
         assert!(close(Amp::default().matrix(), [[1.0, 0.0], [0.0, 1.0]]));
         // Hard left, Circular: L' = 0.7071 (L + R), R' = 0. Triangular: 0.5 (L + R).
         let hl = Amp { pan: -1.0, ..Amp::default() };
@@ -949,7 +964,12 @@ mod tests {
         let s = (5.0 - 0.69 * 4.0f64).ln() / 5f64.ln();
         assert!(close(Amp { pan: -1.0, sep: s as f32, ..Amp::default() }.matrix(), [[0.70711, 0.70711], [0.0, 0.0]]));
         // Faders: ½ = ×1, top ×4, bottom ×−4, middle 0; measured widths.
-        assert!((fader_gain(0.5) - 1.0).abs() < 1e-12 && (fader_gain(1.0) - 4.0).abs() < 1e-12 && fader_gain(0.0) == 0.0 && (fader_gain(-1.0) + 4.0).abs() < 1e-12);
+        assert!(
+            (fader_gain(0.5) - 1.0).abs() < 1e-12
+                && (fader_gain(1.0) - 4.0).abs() < 1e-12
+                && fader_gain(0.0) == 0.0
+                && (fader_gain(-1.0) + 4.0).abs() < 1e-12
+        );
         assert!((width(5.0 / 32.0) - 0.9285).abs() < 1e-4 && (width(28.0 / 32.0) - 0.2278).abs() < 1e-4);
     }
 
@@ -960,7 +980,8 @@ mod tests {
         assert_eq!((s.ch[0][0], s.ch[1][0]), (1.0, -0.5));
         center(&mut s, 0, 99);
         assert!(s.ch[0].iter().chain(&s.ch[1]).all(|&v| v.abs() < 1e-7));
-        let mut r = Sample::from_channels(44100, vec![(0..10).map(|i| i as f32).collect(), vec![9.0; 10]], Format::Float32);
+        let mut r =
+            Sample::from_channels(44100, vec![(0..10).map(|i| i as f32).collect(), vec![9.0; 10]], Format::Float32);
         reverse(&mut r, 0, 9);
         assert_eq!(r.ch[0][0], 9.0);
         swap_channels(&mut r, 0, 9);

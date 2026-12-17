@@ -146,11 +146,7 @@ pub fn is_audio_file(name: &str) -> bool {
 /// and folders by their whole name.
 pub fn disk_label(name: &str, path: &Path, dir: bool) -> String {
     let stem = || name.rsplit_once('.').map_or(name, |(a, _)| a).to_string();
-    if !dir && (is_audio_file(name) || crate::presets::is_preset_file(path)) {
-        stem()
-    } else {
-        name.to_string()
-    }
+    if !dir && (is_audio_file(name) || crate::presets::is_preset_file(path)) { stem() } else { name.to_string() }
 }
 
 /// Whether a directory entry is listed in the browser: hidden and system entries, dot files, `desktop.ini` and
@@ -202,7 +198,12 @@ pub fn build(roots: &[PathBuf]) -> Built {
                 if is_dir {
                     queue.push_back(path.clone());
                 }
-                entries.push(IEntry { label: disk_label(&name, &path, is_dir).to_lowercase(), path, dir: is_dir, root });
+                entries.push(IEntry {
+                    label: disk_label(&name, &path, is_dir).to_lowercase(),
+                    path,
+                    dir: is_dir,
+                    root,
+                });
                 if entries.len() >= MAX_ENTRIES {
                     cut = true;
                     break 'roots;

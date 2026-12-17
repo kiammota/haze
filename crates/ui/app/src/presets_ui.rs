@@ -27,7 +27,9 @@ fn own_current(app: &App, key: usize) -> Option<PathBuf> {
 /// Rows of the presets in `list`: sub-folder presets in one submenu per folder when `nested`, else "Folder/name" rows.
 fn rows(app: &App, key: usize, list: &[Preset], nested: bool) -> Vec<PItem> {
     let cur = app.state.session.plugins.presets.get(&key);
-    let row = |p: &Preset, label: String| PItem::new(label, Cmd::Preset(PCmd::Load(key, p.path.clone()))).mark(Mark::Check(cur == Some(&p.path)));
+    let row = |p: &Preset, label: String| {
+        PItem::new(label, Cmd::Preset(PCmd::Load(key, p.path.clone()))).mark(Mark::Check(cur == Some(&p.path)))
+    };
     let mut v: Vec<PItem> = Vec::new();
     let mut folders: Vec<(String, Vec<PItem>)> = Vec::new();
     for p in list {
@@ -76,18 +78,34 @@ pub fn fill_window_menu(app: &App, key: usize, menu: &mut Popup) {
     let on = |it: PItem, on: bool| if on { it } else { it.off() };
     for it in menu.items.iter_mut() {
         match &*it.label {
-            "Presets" if !it.head => *it = PItem { children: items(app, key, false), ..PItem::new("Presets", Cmd::Nothing) },
+            "Presets" if !it.head => {
+                *it = PItem { children: items(app, key, false), ..PItem::new("Presets", Cmd::Nothing) }
+            }
             "Browse presets" => *it = PItem::new("Browse presets", Cmd::Preset(PCmd::Browse(key))),
             "Save preset as..." => *it = PItem::new("Save preset as...", Cmd::Preset(PCmd::SaveAs(key))),
             // The plugin's star in the plugin manager (spec: ui/browser.md §10).
             "Add to favourites" => *it = PItem::new(it.label.clone(), Cmd::Browser(crate::browser::BCmd::Star(key))),
             "Display preset name in preset selector" => {
                 let shown = app.state.session.plugins.hosted.get(&key).map(|h| !h.hide_preset);
-                *it = on(PItem::new(it.label.clone(), Cmd::Preset(PCmd::ShowName(key, shown != Some(true)))).mark(Mark::Check(shown != Some(false))), shown.is_some());
+                *it = on(
+                    PItem::new(it.label.clone(), Cmd::Preset(PCmd::ShowName(key, shown != Some(true))))
+                        .mark(Mark::Check(shown != Some(false))),
+                    shown.is_some(),
+                );
             }
             // The spare state (spec: ui/plugin-window.md "Spare state"): Flip is greyed until a state is stored.
-            "Copy to B" => *it = on(PItem::new(it.label.clone(), Cmd::Preset(PCmd::StoreSpare(key))), app.state.session.plugins.hosted.contains_key(&key)),
-            "Swap A / B" => *it = on(PItem::new(it.label.clone(), Cmd::Preset(PCmd::FlipSpare(key))), app.state.session.plugins.hosted.get(&key).is_some_and(|h| h.spare.is_some())),
+            "Copy to B" => {
+                *it = on(
+                    PItem::new(it.label.clone(), Cmd::Preset(PCmd::StoreSpare(key))),
+                    app.state.session.plugins.hosted.contains_key(&key),
+                )
+            }
+            "Swap A / B" => {
+                *it = on(
+                    PItem::new(it.label.clone(), Cmd::Preset(PCmd::FlipSpare(key))),
+                    app.state.session.plugins.hosted.get(&key).is_some_and(|h| h.spare.is_some()),
+                )
+            }
             _ => {}
         }
     }
@@ -124,26 +142,43 @@ pub fn run(app: &mut App, c: PCmd) -> Option<String> {
         PCmd::SaveAs(key) => save_as(app, key),
         PCmd::Import(key) => {
             header(app, key)?;
-            let dlg = crate::filedlg::FileDlg::new(crate::filedlg::Mode::Open, "Import preset", "preset import", crate::dialog::Then::ImportPreset(key))
-                .filter("Presets", IMPORT_EXTS)
-                .filter("All files", &[]);
+            let dlg = crate::filedlg::FileDlg::new(
+                crate::filedlg::Mode::Open,
+                "Import preset",
+                "preset import",
+                crate::dialog::Then::ImportPreset(key),
+            )
+            .filter("Presets", IMPORT_EXTS)
+            .filter("All files", &[]);
             app.file_dialog(dlg);
             None
         }
         PCmd::Rename(key) => {
             let cur = own_current(app, key)?;
-            let dlg = crate::filedlg::FileDlg::new(crate::filedlg::Mode::Save, "Rename preset", "preset", crate::dialog::Then::RenamePreset(key, cur.clone()))
-                .filter("Haze preset", &[EXT])
-                .start(cur.parent())
-                .name(&format!("{}.{EXT}", shown_name(&cur)));
+            let dlg = crate::filedlg::FileDlg::new(
+                crate::filedlg::Mode::Save,
+                "Rename preset",
+                "preset",
+                crate::dialog::Then::RenamePreset(key, cur.clone()),
+            )
+            .filter("Haze preset", &[EXT])
+            .start(cur.parent())
+            .name(&format!("{}.{EXT}", shown_name(&cur)));
             app.file_dialog(dlg);
             None
         }
         PCmd::Delete(key) => {
             let cur = own_current(app, key)?;
             use crate::dialog::{Answer, Kind, Msg, Then};
-            let text = vec![("Delete the preset ".to_string(), false), (shown_name(&cur), true), ("?".to_string(), false)];
-            app.show_msg(Msg::new(Kind::Question, "Delete preset", text, &[Answer::Yes, Answer::No], Then::DeletePreset(key, cur)));
+            let text =
+                vec![("Delete the preset ".to_string(), false), (shown_name(&cur), true), ("?".to_string(), false)];
+            app.show_msg(Msg::new(
+                Kind::Question,
+                "Delete preset",
+                text,
+                &[Answer::Yes, Answer::No],
+                Then::DeletePreset(key, cur),
+            ));
             None
         }
         PCmd::Browse(key) => browse(app, key),
@@ -178,11 +213,17 @@ fn save_as(app: &mut App, key: usize) -> Option<String> {
     }
     let dir = dir_for(&h.plugin)?;
     let _ = std::fs::create_dir_all(&dir);
-    let start = app.state.session.plugins.presets.get(&key).map(|p| shown_name(p)).unwrap_or_else(|| "New preset".into());
-    let dlg = crate::filedlg::FileDlg::new(crate::filedlg::Mode::Save, "Save preset as", "preset", crate::dialog::Then::SavePreset(key))
-        .filter("Haze preset", &[EXT])
-        .start(Some(&dir))
-        .name(&format!("{start}.{EXT}"));
+    let start =
+        app.state.session.plugins.presets.get(&key).map(|p| shown_name(p)).unwrap_or_else(|| "New preset".into());
+    let dlg = crate::filedlg::FileDlg::new(
+        crate::filedlg::Mode::Save,
+        "Save preset as",
+        "preset",
+        crate::dialog::Then::SavePreset(key),
+    )
+    .filter("Haze preset", &[EXT])
+    .start(Some(&dir))
+    .name(&format!("{start}.{EXT}"));
     app.file_dialog(dlg);
     None
 }
@@ -190,7 +231,9 @@ fn save_as(app: &mut App, key: usize) -> Option<String> {
 /// The preset file chosen in Save preset as...: the plugin's state is written there. Returns the status message.
 pub fn save_chosen(app: &mut App, key: usize, target: PathBuf) -> Option<String> {
     let h = header(app, key)?;
-    let Some(state) = app.state.session.plugins.state(key) else { return Some(format!("{} has no state to save", h.plugin)) };
+    let Some(state) = app.state.session.plugins.state(key) else {
+        return Some(format!("{} has no state to save", h.plugin));
+    };
     let target = with_ext(target);
     Some(match save(&target, &h, &state) {
         Ok(()) => {
@@ -291,16 +334,21 @@ pub fn dropped(app: &mut App, path: &Path) -> Option<String> {
     }
     let (x, y) = app.mouse;
     let (win, mix) = match app.top_hit(x, y) {
-        Some(h) => (h.win, match h.action {
-            Action::Mix(crate::mixer::MHit::SlotName(k) | crate::mixer::MHit::SlotArrow(k)) => Some(k),
-            _ => None,
-        }),
+        Some(h) => (
+            h.win,
+            match h.action {
+                Action::Mix(crate::mixer::MHit::SlotName(k) | crate::mixer::MHit::SlotArrow(k)) => Some(k),
+                _ => None,
+            },
+        ),
         None => (None, None),
     };
     let mut slot = None;
     match win {
         Some(Win::ChannelRack) => {
-            if let Some(row) = crate::views::rack::row_at(&app.state, y).filter(|&r| app.state.session.plugins.descriptor(r).is_some()) {
+            if let Some(row) =
+                crate::views::rack::row_at(&app.state, y).filter(|&r| app.state.session.plugins.descriptor(r).is_some())
+            {
                 return load_into(app, row, path);
             }
         }
@@ -316,7 +364,9 @@ pub fn dropped(app: &mut App, path: &Path) -> Option<String> {
         _ => {}
     }
     let name = shown_name(path);
-    let Some(uid) = uid_of(path) else { return Some(format!("{name}: drop it on a plugin window, a channel or a mixer slot")) };
+    let Some(uid) = uid_of(path) else {
+        return Some(format!("{name}: drop it on a plugin window, a channel or a mixer slot"));
+    };
     let same = |d: &host::Descriptor| crate::plugins::same_uid(&d.uid(), &uid);
     if let Some(i) = app.state.session.plugins.available.iter().position(|a| same(&a.desc)) {
         crate::plugin_menu::add_generator(app, i, None);
@@ -326,10 +376,23 @@ pub fn dropped(app: &mut App, path: &Path) -> Option<String> {
     }
     if let Some(i) = app.state.session.plugins.effects.iter().position(|a| same(&a.desc)) {
         let t = app.state.selected_mixer;
-        let slot = slot.or_else(|| app.state.session.project.mixer.iter().find(|m| m.index == t).and_then(|m| m.slots.iter().position(Option::is_none)).map(|k| k as u8));
+        let slot = slot.or_else(|| {
+            app.state
+                .session
+                .project
+                .mixer
+                .iter()
+                .find(|m| m.index == t)
+                .and_then(|m| m.slots.iter().position(Option::is_none))
+                .map(|k| k as u8)
+        });
         let Some(k) = slot else { return Some("Every slot of this track is in use".into()) };
         crate::plugin_menu::add_effect(app, i, Some(k));
-        app.state.session.plugins.preset_waits.push((crate::plugins::fx_key(t, k), path.to_path_buf(), std::time::Instant::now()));
+        app.state.session.plugins.preset_waits.push((
+            crate::plugins::fx_key(t, k),
+            path.to_path_buf(),
+            std::time::Instant::now(),
+        ));
         return Some(format!("Loading {name} in a new effect"));
     }
     let plugin = std::fs::read(path).ok().and_then(|b| decode(&b).map(|(h, _)| h.plugin)).filter(|p| !p.is_empty());
@@ -386,13 +449,21 @@ mod tests {
         save(&file_for(&dir_for(&h.plugin).unwrap(), "Rim"), &h, &other).unwrap();
         let names: Vec<String> = user(&h.plugin).iter().map(|p| p.name.clone()).collect();
         assert_eq!(names, ["Default", "Rim"]);
-        assert!(run(&mut app, PCmd::Step(0, -1)).unwrap().contains("Rim") || !factory(&crate::settings_file::store(), &h.plugin).is_empty(), "back from no preset = last");
+        assert!(
+            run(&mut app, PCmd::Step(0, -1)).unwrap().contains("Rim")
+                || !factory(&crate::settings_file::store(), &h.plugin).is_empty(),
+            "back from no preset = last"
+        );
         run(&mut app, PCmd::Load(0, file_for(&dir_for(&h.plugin).unwrap(), "Rim")));
         assert_eq!(app.state.session.plugins.sampler_path(0).as_deref(), Some("C:/x/rim.wav"));
         assert_eq!(app.state.session.plugins.preset_name(0).as_deref(), Some("Rim"));
         // spec: ui/settings-choices.md "Miscellaneous: naming, detached plugins and startup": "Name channels after their sample or plugin" is
         // on by default.
-        assert_eq!(app.state.session.project.channels[0].name.as_deref(), Some("Rim"), "the ◀ ▶ arrows rename the channel");
+        assert_eq!(
+            app.state.session.project.channels[0].name.as_deref(),
+            Some("Rim"),
+            "the ◀ ▶ arrows rename the channel"
+        );
         run(&mut app, PCmd::Step(0, -1));
         assert_eq!(app.state.session.plugins.sampler_path(0).as_deref(), Some(""), "back to Default");
         let it = items(&app, 0, true);
@@ -417,7 +488,8 @@ mod tests {
         let index = app.state.session.plugins.index_of(crate::plugins::LEMON_SAMPLER).unwrap();
         app.state.session.plugins.create(key, index).unwrap();
         let h = header(&app, key).unwrap();
-        let other = crate::plugins::with_sample_path(&app.state.session.plugins.state(key).unwrap(), "C:/x/rim.wav").unwrap();
+        let other =
+            crate::plugins::with_sample_path(&app.state.session.plugins.state(key).unwrap(), "C:/x/rim.wav").unwrap();
         let rim = file_for(&dir_for(&h.plugin).unwrap(), "Rim");
         save(&rim, &h, &other).unwrap();
         let names: Vec<Option<String>> = app.state.session.project.channels.iter().map(|c| c.name.clone()).collect();
@@ -428,7 +500,11 @@ mod tests {
         let mut m = crate::playlist::plugin_window_menu(key, false, 0.0, 0.0);
         fill_window_menu(&app, key, &mut m);
         let p = m.items.iter().find(|i| i.label == "Presets" && !i.head).unwrap();
-        assert!(p.children.iter().any(|i| i.cmd == Cmd::Preset(PCmd::Load(key, rim.clone())) && i.mark == Mark::Check(true)));
+        assert!(
+            p.children
+                .iter()
+                .any(|i| i.cmd == Cmd::Preset(PCmd::Load(key, rim.clone())) && i.mark == Mark::Check(true))
+        );
         assert!(m.items.iter().any(|i| i.cmd == Cmd::Preset(PCmd::SaveAs(key))));
         assert!(popup(&app, key, 0.0, 0.0).items.iter().any(|i| i.label == "Rim"));
         let _ = std::fs::remove_dir_all(&dir);
@@ -455,19 +531,30 @@ mod tests {
         assert!(app.state.session.plugins.set_state(0, &b));
         let steps = app.state.session.history.at();
         assert_eq!(run(&mut app, PCmd::FlipSpare(0)).as_deref(), Some("Swapped A / B"));
-        assert_eq!(app.state.session.plugins.sampler_path(0).as_deref(), Some("C:/x/a.wav"), "the stored state is in use");
+        assert_eq!(
+            app.state.session.plugins.sampler_path(0).as_deref(),
+            Some("C:/x/a.wav"),
+            "the stored state is in use"
+        );
         assert_eq!(app.state.session.history.newest_done(), Some(FLIP_SPARE));
         assert_eq!(app.state.session.history.at(), steps + 1);
         run(&mut app, PCmd::FlipSpare(0));
         assert_eq!(app.state.session.plugins.sampler_path(0).as_deref(), Some("C:/x/b.wav"), "and back");
         crate::history_ui::undo(&mut app.state);
         app.host_commands();
-        assert_eq!(app.state.session.plugins.sampler_path(0).as_deref(), Some("C:/x/a.wav"), "undo puts the state in use back");
+        assert_eq!(
+            app.state.session.plugins.sampler_path(0).as_deref(),
+            Some("C:/x/a.wav"),
+            "undo puts the state in use back"
+        );
         // The mixer's slot menu fills the same entries for the slot's plugin.
         let key = crate::plugins::fx_key(app.state.selected_mixer, 0);
         let m = crate::mixer::slot_menu(&app, 0, 0.0, 0.0);
         assert!(m.items.iter().any(|i| i.cmd == Cmd::Preset(PCmd::StoreSpare(key))));
-        assert!(m.items.iter().any(|i| i.cmd == Cmd::Preset(PCmd::FlipSpare(key)) && !i.enabled), "no instance in the slot");
+        assert!(
+            m.items.iter().any(|i| i.cmd == Cmd::Preset(PCmd::FlipSpare(key)) && !i.enabled),
+            "no instance in the slot"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -500,8 +587,11 @@ mod tests {
     fn presets_box_commands() {
         let (mut app, dir, _env) = hosted_sampler("box");
         let h = header(&app, 0).unwrap();
-        let enabled = |app: &App, label: &str| popup(app, 0, 0.0, 0.0).items.iter().find(|i| i.label == label).unwrap().enabled;
-        assert!(enabled(&app, "Save preset as...") && enabled(&app, "Import preset...") && enabled(&app, "Browse presets"));
+        let enabled =
+            |app: &App, label: &str| popup(app, 0, 0.0, 0.0).items.iter().find(|i| i.label == label).unwrap().enabled;
+        assert!(
+            enabled(&app, "Save preset as...") && enabled(&app, "Import preset...") && enabled(&app, "Browse presets")
+        );
         assert!(!enabled(&app, "Rename preset...") && !enabled(&app, "Delete preset..."), "no current preset");
         let state = app.state.session.plugins.state(0).unwrap();
         let mine = file_for(&dir_for(&h.plugin).unwrap(), "Mine");
@@ -529,9 +619,15 @@ mod tests {
         app.state.show_browser = false;
         run(&mut app, PCmd::Browse(0));
         assert!(app.state.show_browser);
-        assert_eq!(app.state.browser_sel.as_deref(), Some(format!("{}/Lemon Sampler", crate::views::browser::presets_key()).as_str()));
+        assert_eq!(
+            app.state.browser_sel.as_deref(),
+            Some(format!("{}/Lemon Sampler", crate::views::browser::presets_key()).as_str())
+        );
         let rows = crate::views::browser::rows(&app.state);
-        assert!(rows.iter().any(|r| r.label == "Snare" && matches!(&r.item, crate::views::browser::Item::Preset(p) if Path::new(p) == copy)));
+        assert!(
+            rows.iter().any(|r| r.label == "Snare"
+                && matches!(&r.item, crate::views::browser::Item::Preset(p) if Path::new(p) == copy))
+        );
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(elsewhere.parent().unwrap());
     }
@@ -556,7 +652,8 @@ mod tests {
         pl.create(fx, index).unwrap();
         app.state.session.plugins = pl;
         app.state.session.project.get_mut().channels[0].name = Some("808 Snare".into());
-        crate::mixer::track_mut(&mut app.state.session, 1).unwrap().slots[0] = Some(crate::plugins::new_slot("Fruity Delay 3"));
+        crate::mixer::track_mut(&mut app.state.session, 1).unwrap().slots[0] =
+            Some(crate::plugins::new_slot("Fruity Delay 3"));
         let (h, state) = (header(&app, 0).unwrap(), app.state.session.plugins.state(0).unwrap());
         let preset = |name: &str| {
             let p = file_for(&dir, name);
@@ -603,7 +700,11 @@ mod tests {
         let (mut app, dir, _env) = hosted_sampler("param-load");
         let h = header(&app, 0).unwrap();
         let infos = app.state.session.plugins.param_infos(0);
-        let knob = infos.iter().find(|i| !i.read_only && !i.hidden && !i.bypass && i.steps == 0 && i.max > i.min).expect("a knob").clone();
+        let knob = infos
+            .iter()
+            .find(|i| !i.read_only && !i.hidden && !i.bypass && i.steps == 0 && i.max > i.min)
+            .expect("a knob")
+            .clone();
         let mid = knob.min + (knob.max - knob.min) * 0.25;
         let p = dir.join("Quarter.ospreset");
         std::fs::write(&p, encode_params(&h, &[(knob.name.clone(), mid), ("No such knob".into(), 1.0)])).unwrap();

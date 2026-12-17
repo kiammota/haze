@@ -650,7 +650,17 @@ impl Reverb {
                 rp.left -= 1;
                 let a = rp.left as f32 / RAMP as f32;
                 let c = &self.c;
-                let to = [c.dry, c.early[0], c.early[1], c.early[2], c.early[3], c.reverb[0], c.reverb[1], c.reverb[2], c.reverb[3]];
+                let to = [
+                    c.dry,
+                    c.early[0],
+                    c.early[1],
+                    c.early[2],
+                    c.early[3],
+                    c.reverb[0],
+                    c.reverb[1],
+                    c.reverb[2],
+                    c.reverb[3],
+                ];
                 let v: [f32; 9] = std::array::from_fn(|i| rp.from[i] * a + to[i] * (1.0 - a));
                 if rp.left == 0 {
                     self.ramp = None;
@@ -751,7 +761,11 @@ mod tests {
 
     #[test]
     fn states_of_every_version_load() {
-        let s = Settings { knobs: [33, 21, 27, 90, 100, 45, 31, 150, 298, 0, 128, 128, 90, 700, 20], tempo_sync: true, mid_side: true };
+        let s = Settings {
+            knobs: [33, 21, 27, 90, 100, 45, 31, 150, 298, 0, 128, 128, 90, 700, 20],
+            tempo_sync: true,
+            mid_side: true,
+        };
         let b = s.to_state();
         assert_eq!(b.len(), STATE_LEN);
         assert_eq!(Settings::from_state(&b), Some(s));
@@ -812,7 +826,18 @@ mod tests {
     #[test]
     fn the_output_does_not_depend_on_this_samples_input() {
         let mut a = Reverb::new(44100, Settings::default(), 120.0);
-        let mut b = Reverb::new(44100, Settings { knobs: { let mut k = DEFAULTS; k[DRY] = 0; k }, ..Settings::default() }, 120.0);
+        let mut b = Reverb::new(
+            44100,
+            Settings {
+                knobs: {
+                    let mut k = DEFAULTS;
+                    k[DRY] = 0;
+                    k
+                },
+                ..Settings::default()
+            },
+            120.0,
+        );
         let _ = &mut a;
         let mut l = vec![1.0f32];
         let mut r = vec![0.5f32];

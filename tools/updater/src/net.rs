@@ -20,12 +20,14 @@ impl Net {
         // The one crypto provider built in; an error only means one is installed already.
         let _ = rustls::crypto::ring::default_provider().install_default();
         let found = rustls_native_certs::load_native_certs();
-        let certs: Vec<Certificate<'static>> = found.certs.iter().map(|c| Certificate::from_der(c.as_ref()).to_owned()).collect();
+        let certs: Vec<Certificate<'static>> =
+            found.certs.iter().map(|c| Certificate::from_der(c.as_ref()).to_owned()).collect();
         if certs.is_empty() {
             let why = found.errors.first().map(|e| format!(": {e}")).unwrap_or_default();
             return Err(format!("no certificates in the system's certificate store{why}"));
         }
-        let tls = TlsConfig::builder().provider(TlsProvider::Rustls).root_certs(RootCerts::new_with_certs(&certs)).build();
+        let tls =
+            TlsConfig::builder().provider(TlsProvider::Rustls).root_certs(RootCerts::new_with_certs(&certs)).build();
         let config = ureq::Agent::config_builder()
             .tls_config(tls)
             .user_agent(format!("lemonstudio-updater/{}", env!("CARGO_PKG_VERSION")))
@@ -39,7 +41,9 @@ impl Net {
     /// The body at `url` (redirects followed); None when there is nothing there (404).
     pub fn get(&self, url: &str) -> Result<Option<Vec<u8>>, String> {
         match self.agent.get(url).call() {
-            Ok(mut r) => r.body_mut().with_config().limit(16 << 20).read_to_vec().map(Some).map_err(|e| format!("{url}: {e}")),
+            Ok(mut r) => {
+                r.body_mut().with_config().limit(16 << 20).read_to_vec().map(Some).map_err(|e| format!("{url}: {e}"))
+            }
             Err(ureq::Error::StatusCode(404)) => Ok(None),
             Err(e) => Err(format!("{url}: {e}")),
         }
@@ -47,7 +51,14 @@ impl Net {
 
     /// Downloads `url` to `to`, which must then be `size` bytes with this SHA-256 (lowercase hex); `progress` hears
     /// (bytes so far, size) now and then. A file that does not match is deleted.
-    pub fn download(&self, url: &str, to: &Path, size: u64, sha256: &str, mut progress: impl FnMut(u64, u64)) -> Result<(), String> {
+    pub fn download(
+        &self,
+        url: &str,
+        to: &Path,
+        size: u64,
+        sha256: &str,
+        mut progress: impl FnMut(u64, u64),
+    ) -> Result<(), String> {
         let r = self.agent.get(url).call().map_err(|e| format!("{url}: {e}"))?;
         let mut body = r.into_body().into_reader();
         let mut file = std::fs::File::create(to).map_err(|e| format!("{}: {e}", to.display()))?;
@@ -75,10 +86,16 @@ impl Net {
         };
         let result = result
             .and_then(|()| file.sync_all().map_err(|e| format!("{}: {e}", to.display())))
-            .and_then(|()| if done == size { Ok(()) } else { Err(format!("{url}: {done} bytes, the manifest says {size}")) })
+            .and_then(
+                |()| if done == size { Ok(()) } else { Err(format!("{url}: {done} bytes, the manifest says {size}")) },
+            )
             .and_then(|()| {
                 let got = hex(&hash.finalize());
-                if got.eq_ignore_ascii_case(sha256) { Ok(()) } else { Err(format!("{url}: SHA-256 {got} does not match the manifest's")) }
+                if got.eq_ignore_ascii_case(sha256) {
+                    Ok(())
+                } else {
+                    Err(format!("{url}: SHA-256 {got} does not match the manifest's"))
+                }
             });
         drop(file);
         if result.is_err() {

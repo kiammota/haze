@@ -170,7 +170,13 @@ pub fn parse(text: &str) -> Saved {
 }
 
 pub fn text(s: &Saved) -> String {
-    format!("global={}\nlast={}\npiano={}\nplaylist={}\n", s.global.now.label(), s.global.last.label(), s.piano.label(), s.playlist.label())
+    format!(
+        "global={}\nlast={}\npiano={}\nplaylist={}\n",
+        s.global.now.label(),
+        s.global.last.label(),
+        s.piano.label(),
+        s.playlist.label()
+    )
 }
 
 /// The saved settings (tests: the defaults).
@@ -237,16 +243,28 @@ mod tests {
         assert_eq!(parse(&t), s);
         // Junk keeps the defaults; the playlist keeps Events and Markers too.
         let p = parse("global=Whole\nlast=(none)\npiano=1/3 step\nplaylist=Events\nother=1\njunk\n");
-        assert_eq!(p, Saved { piano: EditorSnap::Grid(Snap::ThirdStep), playlist: EditorSnap::Events, ..Saved::default() });
+        assert_eq!(
+            p,
+            Saved { piano: EditorSnap::Grid(Snap::ThirdStep), playlist: EditorSnap::Events, ..Saved::default() }
+        );
     }
 
     #[test]
     fn menu_matches_the_spec() {
         let mut app = crate::app::App::new(None);
         let s = &mut app.state;
-        let labels = |p: &Popup| p.items.iter().map(|i| if i.sep { "-".to_string() } else { i.label.to_string() }).collect::<Vec<_>>().join(",");
+        let labels = |p: &Popup| {
+            p.items
+                .iter()
+                .map(|i| if i.sep { "-".to_string() } else { i.label.to_string() })
+                .collect::<Vec<_>>()
+                .join(",")
+        };
         let m = menu(s, 765.0, 72.0);
-        assert_eq!(labels(&m), "Line,Cell,-,(none),1/6 step,1/4 step,1/3 step,1/2 step,Step,1/6 beat,1/4 beat,1/3 beat,1/2 beat,Beat,Bar");
+        assert_eq!(
+            labels(&m),
+            "Line,Cell,-,(none),1/6 step,1/4 step,1/3 step,1/2 step,Step,1/6 beat,1/4 beat,1/3 beat,1/2 beat,Beat,Bar"
+        );
         assert_eq!(m.items[0].mark, Mark::Radio(true));
         assert_eq!(set(s, Snap::Bar), "Main snap: Bar");
         let m = menu(s, 0.0, 0.0);

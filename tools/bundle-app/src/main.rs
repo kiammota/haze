@@ -33,7 +33,11 @@ struct Identity {
 
 fn identity(channel: Option<&str>) -> Identity {
     if channel == Some("nightly") {
-        Identity { name: "Haze Nightly", identifier: "io.github.itsalphaneon.lemonstudio.nightly", icon: "lemonstudio-nightly" }
+        Identity {
+            name: "Haze Nightly",
+            identifier: "io.github.itsalphaneon.lemonstudio.nightly",
+            icon: "lemonstudio-nightly",
+        }
     } else {
         Identity { name: "Haze", identifier: "io.github.itsalphaneon.lemonstudio", icon: "lemonstudio" }
     }
@@ -71,7 +75,8 @@ fn main() {
     std::fs::write(contents.join("PkgInfo"), "APPL????").expect("PkgInfo");
     let assets = root.join("crates/ui/app/assets");
     std::fs::copy(assets.join(format!("{}.car", id.icon)), resources.join("Assets.car")).expect("copy the icon");
-    std::fs::copy(assets.join(format!("{}.icns", id.icon)), resources.join(format!("{EXE}.icns"))).expect("copy the icon");
+    std::fs::copy(assets.join(format!("{}.icns", id.icon)), resources.join(format!("{EXE}.icns")))
+        .expect("copy the icon");
     run(Command::new("codesign").args(["--force", "--sign", "-"]).arg(&app), "codesign");
     println!("{}", app.display());
 
@@ -95,7 +100,10 @@ fn run(cmd: &mut Command, what: &str) {
 /// The bundle's (short version, build version): `CFBundleShortVersionString` takes three numbers at most, so a
 /// nightly's `2026.11.7.1` is `2026.11.7` there and whole as `CFBundleVersion`.
 fn versions() -> (String, String) {
-    let full = std::env::var("LEMON_VERSION").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| env!("CARGO_PKG_VERSION").into());
+    let full = std::env::var("LEMON_VERSION")
+        .ok()
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").into());
     let short = full.split(['-', '+']).next().unwrap_or("").split('.').take(3).collect::<Vec<_>>().join(".");
     (short, full)
 }
@@ -165,12 +173,20 @@ mod tests {
     #[test]
     fn a_nightly_is_an_app_of_its_own() {
         let plist = info_plist(&identity(Some("nightly")));
-        assert!(plist.contains("<string>Haze Nightly</string>") && plist.contains("<string>io.github.itsalphaneon.lemonstudio.nightly</string>"), "{plist}");
+        assert!(
+            plist.contains("<string>Haze Nightly</string>")
+                && plist.contains("<string>io.github.itsalphaneon.lemonstudio.nightly</string>"),
+            "{plist}"
+        );
         for channel in [None, Some("stable")] {
             let id = identity(channel);
             let plist = info_plist(&id);
             assert_eq!(id.icon, "lemonstudio");
-            assert!(plist.contains("<string>Haze</string>") && plist.contains("<string>io.github.itsalphaneon.lemonstudio</string>"), "{plist}");
+            assert!(
+                plist.contains("<string>Haze</string>")
+                    && plist.contains("<string>io.github.itsalphaneon.lemonstudio</string>"),
+                "{plist}"
+            );
         }
         // Both name the icon in the catalog as macos-icon.sh compiles it.
         let nightly = info_plist(&identity(Some("nightly")));

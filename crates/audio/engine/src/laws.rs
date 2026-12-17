@@ -75,11 +75,7 @@ pub fn mixer_pan(p: f64) -> [[f64; 2]; 2] {
     let own = (loud_mid + side) / 2.0;
     let cross = (loud_mid - side) / 2.0;
     let quiet = SQRT_2 * t.cos();
-    if p <= 0.0 {
-        [[own, cross], [0.0, quiet]]
-    } else {
-        [[quiet, 0.0], [cross, own]]
-    }
+    if p <= 0.0 { [[own, cross], [0.0, quiet]] } else { [[quiet, 0.0], [cross, own]] }
 }
 
 /// Playback rate for a note key (60 = original speed) plus channel pitch in cents.
@@ -155,7 +151,9 @@ mod tests {
     #[test]
     fn channel_pan_triangular() {
         let centre = channel_pan(0.0).0;
-        for (p, l, r) in [(-1.0, 1.0, 0.0), (-0.5, 1.0, 0.4999), (-0.25, 1.0, 0.7499), (0.25, 0.75, 1.0), (0.5, 0.5001, 1.0)] {
+        for (p, l, r) in
+            [(-1.0, 1.0, 0.0), (-0.5, 1.0, 0.4999), (-0.25, 1.0, 0.7499), (0.25, 0.75, 1.0), (0.5, 0.5001, 1.0)]
+        {
             let (gl, gr) = channel_pan_law(p, PanLaw::Triangular);
             assert!(close(gl / centre, l, 2e-4) && close(gr / centre, r, 2e-4), "{p}: {} {}", gl / centre, gr / centre);
         }

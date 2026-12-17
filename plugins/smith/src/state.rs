@@ -100,8 +100,9 @@ fn map_default(a: usize) -> f64 {
 
 /// The default int fields.
 pub const DEFAULT_INTS: [i32; INTS] = [
-    160, 0, 0, 256, 256, 100, 4000, 2000, -500, 300, 1, 0, 1, 128, 128, 128, 64, 128, 128, 0, 512, 768, 8, 128, -32, 64, 64, 144, -260, 64, 2, 75, 40, 0, 40,
-    100, 15, 40, 2, 55, 0, 0, 0, 8950, 33145, 49305, 17500, 17500, 17500, 0, 0, -1, 14,
+    160, 0, 0, 256, 256, 100, 4000, 2000, -500, 300, 1, 0, 1, 128, 128, 128, 64, 128, 128, 0, 512, 768, 8, 128, -32,
+    64, 64, 144, -260, 64, 2, 75, 40, 0, 40, 100, 15, 40, 2, 55, 0, 0, 0, 8950, 33145, 49305, 17500, 17500, 17500, 0,
+    0, -1, 14,
 ];
 
 fn point(dist: f64, level: f64, tension: f64) -> Point {
@@ -150,7 +151,14 @@ pub struct Articulator {
 impl Articulator {
     pub fn default_of(a: usize) -> Articulator {
         let l = map_default(a);
-        Articulator { base: 0.0, env_amount: 1.0, lfo_amount: 1.0, env: default_env(), lfo: default_lfo(), maps: std::array::from_fn(|_| flat_map(l)) }
+        Articulator {
+            base: 0.0,
+            env_amount: 1.0,
+            lfo_amount: 1.0,
+            env: default_env(),
+            lfo: default_lfo(),
+            maps: std::array::from_fn(|_| flat_map(l)),
+        }
     }
 }
 
@@ -372,7 +380,8 @@ impl State {
             4 => 231,
             _ => 232,
         };
-        let switch = |n: usize| -> Option<u8> { if 220 + n < run_end { d.get(220 + n - shift).copied() } else { None } };
+        let switch =
+            |n: usize| -> Option<u8> { if 220 + n < run_end { d.get(220 + n - shift).copied() } else { None } };
         let def = State::default();
         st.smooth = switch(0).map_or(def.smooth, |v| v != 0);
         st.key_pitch = switch(1).unwrap_or(def.key_pitch);
@@ -479,7 +488,12 @@ impl State {
         for &v in &self.combs {
             int(&mut w, v);
         }
-        w.extend_from_slice(&[u8::from(self.alt_decay), u8::from(self.auto_loudness), u8::from(self.natural_weight), 0]);
+        w.extend_from_slice(&[
+            u8::from(self.alt_decay),
+            u8::from(self.auto_loudness),
+            u8::from(self.natural_weight),
+            0,
+        ]);
         int(&mut w, self.unknown_252);
         w.extend_from_slice(&[u8::from(self.delay_tempo), u8::from(self.delay_on), self.unknown_258]);
         for &v in &self.eq_types {

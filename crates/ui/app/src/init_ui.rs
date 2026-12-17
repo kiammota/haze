@@ -22,8 +22,13 @@ pub fn items(s: &State, control: Option<(u32, f64)>) -> [PItem; 2] {
         return [PItem::new(INIT_LABEL, Cmd::Nothing).off(), PItem::new(DELETE_LABEL, Cmd::Nothing).off()];
     };
     let on = listed(&s.session, t);
-    let init = if InitControl::from_unit(t, v).is_some() { PItem::new(INIT_LABEL, Cmd::InitControl(t, v)) } else { PItem::not_yet(INIT_LABEL) };
-    let delete = if on { PItem::new(DELETE_LABEL, Cmd::DeleteInit(t)) } else { PItem::new(DELETE_LABEL, Cmd::Nothing).off() };
+    let init = if InitControl::from_unit(t, v).is_some() {
+        PItem::new(INIT_LABEL, Cmd::InitControl(t, v))
+    } else {
+        PItem::not_yet(INIT_LABEL)
+    };
+    let delete =
+        if on { PItem::new(DELETE_LABEL, Cmd::DeleteInit(t)) } else { PItem::new(DELETE_LABEL, Cmd::Nothing).off() };
     [init.mark(Mark::Check(on)), delete]
 }
 
@@ -69,7 +74,9 @@ pub fn name(s: &State, t: u32) -> String {
         Target::MixerVolume(m) => format!("{} - Volume", mix(m)),
         Target::MixerPan(m) => format!("{} - Pan", mix(m)),
         Target::MixerSeparation(m) => format!("{} - Stereo separation", mix(m)),
-        Target::MixerEq(m, b, k) => format!("{} - EQ band {} {}", mix(m), b + 1, ["gain", "frequency", "width"][usize::from(k).min(2)]),
+        Target::MixerEq(m, b, k) => {
+            format!("{} - EQ band {} {}", mix(m), b + 1, ["gain", "frequency", "width"][usize::from(k).min(2)])
+        }
         // As the original names the clips on a send knob and a slot's mix knob: "Delay - To Master", "Fruity delay
         // bank (Delay) - Mix level", an empty slot "Slot 2 (Insert 17) - Mix level" (measured 2026-11-21).
         Target::MixerSend(m, d) => format!("{} - To {}", mix(m), mix(d)),
@@ -127,7 +134,10 @@ mod tests {
         let mut a = app();
         let vol = target::channel(0, target::CHANNEL_VOLUME);
         let (init, delete) = pair(&rack_menu(&a));
-        assert_eq!((init.enabled, init.mark, &init.cmd), (true, Mark::Check(false), &Cmd::InitControl(vol, 10000.0 / 12800.0)));
+        assert_eq!(
+            (init.enabled, init.mark, &init.cmd),
+            (true, Mark::Check(false), &Cmd::InitControl(vol, 10000.0 / 12800.0))
+        );
         assert!(!delete.enabled);
         pl::run(&mut a, init.cmd);
         assert_eq!(a.state.session.project.init_controls, vec![rec(vol, 10000)]);
@@ -183,7 +193,11 @@ mod tests {
         pl::run(&mut a, Cmd::DeleteInit(vol));
         assert!(a.state.session.project.init_controls.is_empty());
         assert_eq!(a.state.session.history.len(), 2, "no step");
-        assert_eq!(crate::history_ui::undo(&mut a.state).as_deref(), Some(INITIALIZED), "undo goes back past the delete");
+        assert_eq!(
+            crate::history_ui::undo(&mut a.state).as_deref(),
+            Some(INITIALIZED),
+            "undo goes back past the delete"
+        );
         assert_eq!(a.state.session.project.init_controls, vec![rec(vol, 6400)]);
     }
 
@@ -201,17 +215,35 @@ mod tests {
         // The clip's channel: the only selected one, in the "Automation" group with the filter on it, as the original's
         // rack shows after every Create automation clip.
         let row = a.state.session.project.channels.len() - 1;
-        let g = crate::edit::rack::groups(&a.state.session.project).iter().position(|g| g.name == "Automation").expect("the group");
-        assert_eq!((a.state.selected_channel, crate::edit::rack::filter(&a.state.session.project)), (row, crate::edit::rack::Filter::Group(g)));
-        assert!(crate::edit::rack::groups(&a.state.session.project)[g].members.contains(&row) && a.state.rack.sel.iter().eq([&row]));
+        let g = crate::edit::rack::groups(&a.state.session.project)
+            .iter()
+            .position(|g| g.name == "Automation")
+            .expect("the group");
+        assert_eq!(
+            (a.state.selected_channel, crate::edit::rack::filter(&a.state.session.project)),
+            (row, crate::edit::rack::Filter::Group(g))
+        );
+        assert!(
+            crate::edit::rack::groups(&a.state.session.project)[g].members.contains(&row)
+                && a.state.rack.sel.iter().eq([&row])
+        );
         let channels = a.state.session.project.channels.len();
         assert_eq!(crate::history_ui::undo(&mut a.state).as_deref(), Some(history::CREATE_AUTOMATION));
         assert!(a.state.session.project.init_controls.is_empty() && pl::clips(&a.state.session).is_empty());
         assert_eq!(a.state.session.project.channels.len(), channels - 1, "the clip's channel goes with the undo");
-        assert!(crate::edit::rack::groups(&a.state.session.project).iter().all(|g| g.name != "Automation") && crate::edit::rack::filter(&a.state.session.project) == crate::edit::rack::Filter::All);
+        assert!(
+            crate::edit::rack::groups(&a.state.session.project).iter().all(|g| g.name != "Automation")
+                && crate::edit::rack::filter(&a.state.session.project) == crate::edit::rack::Filter::All
+        );
         assert_eq!(crate::history_ui::redo(&mut a.state).as_deref(), Some(history::CREATE_AUTOMATION));
-        assert_eq!((a.state.session.project.channels.len(), crate::edit::rack::filter(&a.state.session.project)), (channels, crate::edit::rack::Filter::Group(g)));
-        assert_eq!((a.state.session.project.init_controls.clone(), pl::clips(&a.state.session).len()), (vec![rec(vol, 10000)], 1));
+        assert_eq!(
+            (a.state.session.project.channels.len(), crate::edit::rack::filter(&a.state.session.project)),
+            (channels, crate::edit::rack::Filter::Group(g))
+        );
+        assert_eq!(
+            (a.state.session.project.init_controls.clone(), pl::clips(&a.state.session).len()),
+            (vec![rec(vol, 10000)], 1)
+        );
         // A second clip on the moved knob: its new value replaces the old one; undo brings that back.
         a.state.session.project.get_mut().channels[0].volume = 0.5;
         pl::run(&mut a, Cmd::CreateAutomation(vol, "Kick - Channel volume".into(), 0.5));
@@ -224,9 +256,15 @@ mod tests {
         prefs::set_check(&prefs::INIT_CONTROLS, false);
         let (t, name, v) = a.automation_target(&Action::Tempo).unwrap();
         pl::run(&mut a, Cmd::CreateAutomation(t, name, v));
-        assert_eq!((a.state.session.project.init_controls.clone(), pl::clips(&a.state.session).len()), (vec![rec(vol, 6400)], 3));
+        assert_eq!(
+            (a.state.session.project.init_controls.clone(), pl::clips(&a.state.session).len()),
+            (vec![rec(vol, 6400)], 3)
+        );
         assert_eq!(crate::history_ui::undo(&mut a.state).as_deref(), Some(history::CREATE_AUTOMATION));
-        assert_eq!((a.state.session.project.init_controls.clone(), pl::clips(&a.state.session).len()), (vec![rec(vol, 6400)], 2));
+        assert_eq!(
+            (a.state.session.project.init_controls.clone(), pl::clips(&a.state.session).len()),
+            (vec![rec(vol, 6400)], 2)
+        );
         prefs::set_check(&prefs::INIT_CONTROLS, true);
     }
 
@@ -234,7 +272,8 @@ mod tests {
     fn song_app() -> App {
         let mut a = app();
         pl::arr_mut(&mut a.state.session).clips.push(Clip::new(0, 4 * 384, 0, ClipSource::Pattern(1)));
-        a.state.session.project.get_mut().init_controls = vec![rec(target::channel(0, target::CHANNEL_VOLUME), 6400), rec(target::TEMPO, 140_000)];
+        a.state.session.project.get_mut().init_controls =
+            vec![rec(target::channel(0, target::CHANNEL_VOLUME), 6400), rec(target::TEMPO, 140_000)];
         a
     }
 
@@ -291,7 +330,12 @@ mod tests {
         assert_eq!(controls(&a), INIT);
         assert_eq!(a.state.session.history.len(), 0, "no undo step");
         // An entry for a control the project doesn't have, or whose units aren't known, is left alone.
-        a.state.session.project.get_mut().init_controls.extend([rec(target::channel(40, target::CHANNEL_VOLUME), 0), rec(target::channel_param(0, 2), 5)]);
+        a.state
+            .session
+            .project
+            .get_mut()
+            .init_controls
+            .extend([rec(target::channel(40, target::CHANNEL_VOLUME), 0), rec(target::channel_param(0, 2), 5)]);
         moved(&mut a);
         a.set_song_pos(0, false);
         assert_eq!(controls(&a), INIT);
@@ -371,9 +415,16 @@ mod tests {
         ];
         let list = rows(&a.state);
         let at = list.iter().position(|r| r.key == folder).expect("the folder");
-        assert_eq!(list[at - 1].label, crate::views::browser::REMOTE_CONTROL, "after Remote control (spec: ui/browser.md)");
+        assert_eq!(
+            list[at - 1].label,
+            crate::views::browser::REMOTE_CONTROL,
+            "after Remote control (spec: ui/browser.md)"
+        );
         let inside = format!("{folder}/");
         let names: Vec<&str> = list.iter().filter(|r| r.key.starts_with(&inside)).map(|r| r.label.as_str()).collect();
-        assert_eq!(names, ["Clap - Channel volume", "Bus 1 - Volume", "Tempo", "Slot 1 (Bus 2) - Mix level", "Kick - Parameter 4"]);
+        assert_eq!(
+            names,
+            ["Clap - Channel volume", "Bus 1 - Volume", "Tempo", "Slot 1 (Bus 2) - Mix level", "Kick - Parameter 4"]
+        );
     }
 }

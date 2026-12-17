@@ -40,7 +40,13 @@ pub struct Watchdog {
 
 impl Watchdog {
     pub fn new(late: Duration) -> Arc<Watchdog> {
-        Arc::new(Watchdog { base: Instant::now(), late, due: AtomicU64::new(NONE), held: AtomicBool::new(false), thread: OnceLock::new() })
+        Arc::new(Watchdog {
+            base: Instant::now(),
+            late,
+            due: AtomicU64::new(NONE),
+            held: AtomicBool::new(false),
+            thread: OnceLock::new(),
+        })
     }
 
     /// Starts the watchdog thread; `wake` wakes the event loop from any thread.
@@ -121,7 +127,11 @@ mod tests {
             std::thread::sleep(Duration::from_millis(2));
         }
         assert_eq!(WAKES.load(Ordering::Acquire), 1, "a missed tick wakes the app");
-        assert!(stopped.elapsed() >= Duration::from_millis(410), "not before the tick was late: {:?}", stopped.elapsed());
+        assert!(
+            stopped.elapsed() >= Duration::from_millis(410),
+            "not before the tick was late: {:?}",
+            stopped.elapsed()
+        );
         assert!(dog.take(), "the wake says the loop is held up");
         assert!(!dog.take(), "once per wake");
         // Held up: the next tick is woken at its due time, without `late`.

@@ -49,7 +49,15 @@ fn capture(hwnd: isize, path: &std::path::Path) {
         let dc = GetDC(std::ptr::null_mut());
         let mem = CreateCompatibleDC(dc);
         let mut bmi: BITMAPINFO = std::mem::zeroed();
-        bmi.bmiHeader = BITMAPINFOHEADER { biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB, ..std::mem::zeroed() };
+        bmi.bmiHeader = BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: w,
+            biHeight: -h,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB,
+            ..std::mem::zeroed()
+        };
         let mut bits: *mut c_void = std::ptr::null_mut();
         let bmp = CreateDIBSection(dc, &bmi, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
         let old = SelectObject(mem, bmp);
@@ -85,11 +93,29 @@ fn plugin_editors_follow_the_scale() {
         GetWindowRect(h as HWND, &mut r);
         (r.right - r.left, r.bottom - r.top)
     };
-    let mut pl = { let mut p = Plugins::default(); p.available = builtin(); p.scale = 1.5; p.set_rate(48000); p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.available = builtin();
+        p.scale = 1.5;
+        p.set_rate(48000);
+        p
+    };
     let mut host = native_host();
     let index = pl.index_of(LEMON_SAMPLER).expect("built-in Lemon Sampler");
     pl.create_with(0, index, None).unwrap();
-    let info = ChannelInfo { name: LEMON_SAMPLER.into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo {
+        name: LEMON_SAMPLER.into(),
+        target: "Bus 1".into(),
+        enabled: true,
+        volume: 0.78,
+        pan: 0.0,
+        pitch_cents: 0,
+        range: 2,
+        track: 1,
+        max_track: 125,
+        misc: None,
+        icon: None,
+    };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 200);
     let w = host.editors[&0].window.as_ref().unwrap();
@@ -119,10 +145,27 @@ fn plugin_window_shots() {
     let dir = std::path::PathBuf::from(dir);
     let lib = clap::Library::load(std::path::Path::new(&clap)).expect("load clap");
     let desc = lib.plugins[0].clone();
-    let mut pl = { let mut p = Plugins::default(); p.available = vec![Available { lib, desc }]; p.scale = 1.0; p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.available = vec![Available { lib, desc }];
+        p.scale = 1.0;
+        p
+    };
     let mut host = native_host();
     pl.create(0, 0).unwrap();
-    let info = ChannelInfo { name: "Lemon Sampler".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo {
+        name: "Lemon Sampler".into(),
+        target: "Bus 1".into(),
+        enabled: true,
+        volume: 0.78,
+        pan: 0.0,
+        pitch_cents: 0,
+        range: 2,
+        track: 1,
+        max_track: 125,
+        misc: None,
+        icon: None,
+    };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 400);
     let hwnd = host.editors[&0].window.as_ref().unwrap().hwnd();
@@ -147,12 +190,30 @@ fn plugin_window_shots() {
 fn eq_window_shots() {
     let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
     let dir = std::path::PathBuf::from(dir);
-    let mut pl = { let mut p = Plugins::default(); p.effects = builtin_effects(); p.scale = 1.0; p.set_rate(48000); p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.effects = builtin_effects();
+        p.scale = 1.0;
+        p.set_rate(48000);
+        p
+    };
     let mut host = native_host();
     let index = pl.effect_index(LEMON_EQ).expect("built-in EQ");
     pl.create_effect(1, 0, index, None).unwrap();
     let key = fx_key(1, 0);
-    let info = ChannelInfo { name: LEMON_EQ.into(), target: "Bus 1".into(), enabled: true, volume: 0.8, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo {
+        name: LEMON_EQ.into(),
+        target: "Bus 1".into(),
+        enabled: true,
+        volume: 0.8,
+        pan: 0.0,
+        pitch_cents: 0,
+        range: 2,
+        track: 1,
+        max_track: 125,
+        misc: None,
+        icon: None,
+    };
     host.open_window(&mut pl, key, info).unwrap();
     pump(&mut host, &mut pl, 400);
     let frame = host.editors[&key].window.as_ref().unwrap().hwnd();
@@ -176,11 +237,29 @@ fn eq_window_shots() {
 fn osc3_window_redraws() {
     let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
     let dir = std::path::PathBuf::from(dir);
-    let mut pl = { let mut p = Plugins::default(); p.available = builtin(); p.scale = 1.0; p.set_rate(48000); p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.available = builtin();
+        p.scale = 1.0;
+        p.set_rate(48000);
+        p
+    };
     let mut host = native_host();
     let index = pl.index_of(app::osc3::LEMON_TRIO).expect("built-in Lemon Trio");
     pl.create_with(0, index, None).unwrap();
-    let info = ChannelInfo { name: app::osc3::LEMON_TRIO.into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo {
+        name: app::osc3::LEMON_TRIO.into(),
+        target: "Bus 1".into(),
+        enabled: true,
+        volume: 0.78,
+        pan: 0.0,
+        pitch_cents: 0,
+        range: 2,
+        track: 1,
+        max_track: 125,
+        misc: None,
+        icon: None,
+    };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 400);
     let frame = host.editors[&0].window.as_ref().unwrap().hwnd();
@@ -200,10 +279,20 @@ fn osc3_window_redraws() {
             String::new()
         }
     }
-    let hits = lemon_3x_osc::view::paint(&mut c, &theme::design::palette(theme::Design::Lemon, None), &Mid, &Default::default(), "", true);
+    let hits = lemon_3x_osc::view::paint(
+        &mut c,
+        &theme::design::palette(theme::Design::Lemon, None),
+        &Mid,
+        &Default::default(),
+        "",
+        true,
+    );
     let t = lemon_3x_osc::view::Target::Knob("o2_coarse".into());
     let r = hits.iter().rev().find(|h| h.t == t).expect("coarse knob").r;
-    let (cx, cy) = ((r.cx() - lemon_3x_osc::view::CROP_X as f32) as i32, (r.cy() - lemon_3x_osc::view::HOSTED_CROP_Y as f32) as i32);
+    let (cx, cy) = (
+        (r.cx() - lemon_3x_osc::view::CROP_X as f32) as i32,
+        (r.cy() - lemon_3x_osc::view::HOSTED_CROP_Y as f32) as i32,
+    );
     let mut er: RECT = unsafe { std::mem::zeroed() };
     unsafe { GetWindowRect(editor as HWND, &mut er) };
     let state = |pl: &Plugins| pl.hosted[&0].plugin.lock().unwrap().save_state().unwrap();
@@ -230,11 +319,29 @@ fn osc3_window_redraws() {
 fn citrus_window_edits() {
     let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
     let dir = std::path::PathBuf::from(dir);
-    let mut pl = { let mut p = Plugins::default(); p.available = builtin(); p.scale = 1.0; p.set_rate(48000); p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.available = builtin();
+        p.scale = 1.0;
+        p.set_rate(48000);
+        p
+    };
     let mut host = native_host();
     let index = pl.index_of(app::citrus::CITRUS).expect("built-in Citrus");
     pl.create_with(0, index, None).unwrap();
-    let info = ChannelInfo { name: app::citrus::CITRUS.into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo {
+        name: app::citrus::CITRUS.into(),
+        target: "Bus 1".into(),
+        enabled: true,
+        volume: 0.78,
+        pan: 0.0,
+        pitch_cents: 0,
+        range: 2,
+        track: 1,
+        max_track: 125,
+        misc: None,
+        icon: None,
+    };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 400);
     let frame = host.editors[&0].window.as_ref().unwrap().hwnd();
@@ -257,7 +364,8 @@ fn citrus_window_edits() {
     unsafe { SendMessageW(editor as HWND, WM_RBUTTONUP, 0, ((cx as isize) | ((cy as isize) << 16)) as isize) };
     pump(&mut host, &mut pl, 300);
     capture(frame, &b);
-    let st = citrus::state::State::from_bytes(&pl.sytrus_file_state(0).expect("a Sytrus state")).expect("an edited state");
+    let st =
+        citrus::state::State::from_bytes(&pl.sytrus_file_state(0).expect("a Sytrus state")).expect("an edited state");
     assert_eq!(st.soften, 12, "three wheel notches of 4");
     assert_eq!(st.cell_off[citrus::state::COL_OUT], 1, "the output cell turned off");
     assert_ne!(std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap(), "the editor redrew");
@@ -272,11 +380,29 @@ fn citrus_window_edits() {
 fn smith_window_edits() {
     let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
     let dir = std::path::PathBuf::from(dir);
-    let mut pl = { let mut p = Plugins::default(); p.available = builtin(); p.scale = 1.0; p.set_rate(48000); p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.available = builtin();
+        p.scale = 1.0;
+        p.set_rate(48000);
+        p
+    };
     let mut host = native_host();
     let index = pl.index_of(app::smith::SMITH).expect("built-in Smith");
     pl.create_with(0, index, None).unwrap();
-    let info = ChannelInfo { name: app::smith::SMITH.into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo {
+        name: app::smith::SMITH.into(),
+        target: "Bus 1".into(),
+        enabled: true,
+        volume: 0.78,
+        pan: 0.0,
+        pitch_cents: 0,
+        range: 2,
+        track: 1,
+        max_track: 125,
+        misc: None,
+        icon: None,
+    };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 400);
     let frame = host.editors[&0].window.as_ref().unwrap().hwnd();
@@ -315,10 +441,27 @@ fn plugin_editor_stress() {
     unsafe { std::env::set_var("LEMONSAMPLER_NO_MODAL", "1") };
     let lib = clap::Library::load(std::path::Path::new(&clap)).expect("load clap");
     let desc = lib.plugins[0].clone();
-    let mut pl = { let mut p = Plugins::default(); p.available = vec![Available { lib, desc }]; p.scale = 1.0; p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.available = vec![Available { lib, desc }];
+        p.scale = 1.0;
+        p
+    };
     let mut host = native_host();
     pl.create(0, 0).unwrap();
-    let info = ChannelInfo { name: "Lemon Sampler".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo {
+        name: "Lemon Sampler".into(),
+        target: "Bus 1".into(),
+        enabled: true,
+        volume: 0.78,
+        pan: 0.0,
+        pitch_cents: 0,
+        range: 2,
+        track: 1,
+        max_track: 125,
+        misc: None,
+        icon: None,
+    };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 300);
     let frame = host.editors[&0].window.as_ref().unwrap().hwnd();
@@ -332,7 +475,9 @@ fn plugin_editor_stress() {
         (seed % n as u64) as i32
     };
     let state = |pl: &Plugins| pl.hosted[&0].plugin.lock().unwrap().save_state().unwrap();
-    let send = |msg: u32, wp: usize, x: i32, y: i32| unsafe { SendMessageW(editor as HWND, msg, wp, (x | (y << 16)) as isize) };
+    let send = |msg: u32, wp: usize, x: i32, y: i32| unsafe {
+        SendMessageW(editor as HWND, msg, wp, (x | (y << 16)) as isize)
+    };
     // Probe on the sample page: the "Normalize" radio must change the plugin state, twice (on, off).
     let probe = |host: &mut app::editor_host::EditorHost, pl: &mut Plugins| -> bool {
         host.editors.get_mut(&0).unwrap().link.as_mut().unwrap().set_page(0);
@@ -403,27 +548,51 @@ fn plugin_editor_stress() {
 #[ignore]
 fn plugin_knob_drag_holds_the_cursor() {
     use windows_sys::Win32::Foundation::POINT;
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT,
+    };
     let Some(clap) = std::env::var_os("OS_CLAP") else { return };
     let lib = clap::Library::load(std::path::Path::new(&clap)).expect("load clap");
     let desc = lib.plugins[0].clone();
-    let mut pl = { let mut p = Plugins::default(); p.available = vec![Available { lib, desc }]; p.scale = 1.0; p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.available = vec![Available { lib, desc }];
+        p.scale = 1.0;
+        p
+    };
     let mut host = native_host();
     pl.create(0, 0).unwrap();
-    let info = ChannelInfo { name: "Lemon Sampler".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo {
+        name: "Lemon Sampler".into(),
+        target: "Bus 1".into(),
+        enabled: true,
+        volume: 0.78,
+        pan: 0.0,
+        pitch_cents: 0,
+        range: 2,
+        track: 1,
+        max_track: 125,
+        misc: None,
+        icon: None,
+    };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 300);
     let frame = host.editors[&0].window.as_ref().unwrap().hwnd();
     let editor = unsafe { GetWindow(GetWindow(frame as HWND, GW_CHILD), GW_CHILD) };
     unsafe { SetForegroundWindow(frame as HWND) };
     pump(&mut host, &mut pl, 200);
-    let state = |pl: &Plugins| String::from_utf8_lossy(&pl.hosted[&0].plugin.lock().unwrap().save_state().unwrap()).to_string();
+    let state =
+        |pl: &Plugins| String::from_utf8_lossy(&pl.hosted[&0].plugin.lock().unwrap().save_state().unwrap()).to_string();
     let offset = |s: &str| -> f32 {
         let i = s.find("\"start_offset\"").expect("start_offset in state");
         let rest = &s[i + 14..];
         let rest = &rest[rest.find(':').map_or(0, |j| j + 1)..];
         let rest = &rest[rest.find(':').map_or(0, |j| j + 1)..];
-        let num: String = rest.chars().skip_while(|c| !(c.is_ascii_digit() || *c == '-')).take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | 'e')).collect();
+        let num: String = rest
+            .chars()
+            .skip_while(|c| !(c.is_ascii_digit() || *c == '-'))
+            .take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | 'e'))
+            .collect();
         num.parse().unwrap_or(-1.0)
     };
     let before = offset(&state(&pl));
@@ -431,7 +600,10 @@ fn plugin_knob_drag_holds_the_cursor() {
     let mut p = POINT { x: 41, y: 214 };
     unsafe { ClientToScreen(editor, &mut p) };
     let input = |flags: u32, dx: i32, dy: i32| unsafe {
-        let i = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } };
+        let i = INPUT {
+            r#type: INPUT_MOUSE,
+            Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+        };
         SendInput(1, &i, std::mem::size_of::<INPUT>() as i32);
     };
     let cursor = || unsafe {
@@ -463,7 +635,9 @@ fn plugin_knob_drag_holds_the_cursor() {
     input(MOUSEEVENTF_LEFTUP, 0, 0);
     pump(&mut host, &mut pl, 80);
     let after = cursor();
-    println!("offset {before} -> {during}, worst cursor drift {worst} px, cursor hidden while dragging: {hidden}, 40 moves in {took:?}");
+    println!(
+        "offset {before} -> {during}, worst cursor drift {worst} px, cursor hidden while dragging: {hidden}, 40 moves in {took:?}"
+    );
     assert!(during > before + 0.01, "the knob did not follow the drag ({before} -> {during})");
     assert!(worst <= 3, "the cursor was not held in place (drift {worst} px)");
     assert!(hidden, "the cursor should be hidden while dragging a knob");
@@ -478,19 +652,44 @@ fn plugin_knob_drag_holds_the_cursor() {
 #[ignore]
 fn plugin_knob_edit_changes_the_sound() {
     use windows_sys::Win32::Foundation::POINT;
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT,
+    };
     let Some(clap) = std::env::var_os("OS_CLAP") else { return };
     let lib = clap::Library::load(std::path::Path::new(&clap)).expect("load clap");
     let desc = lib.plugins[0].clone();
-    let mut pl = { let mut p = Plugins::default(); p.available = vec![Available { lib, desc }]; p.scale = 1.0; p.set_rate(48000); p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.available = vec![Available { lib, desc }];
+        p.scale = 1.0;
+        p.set_rate(48000);
+        p
+    };
     let mut host = native_host();
     pl.create(0, 0).unwrap();
-    let info = ChannelInfo { name: "Lemon Sampler".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo {
+        name: "Lemon Sampler".into(),
+        target: "Bus 1".into(),
+        enabled: true,
+        volume: 0.78,
+        pan: 0.0,
+        pitch_cents: 0,
+        range: 2,
+        track: 1,
+        max_track: 125,
+        misc: None,
+        icon: None,
+    };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 300);
     // A bright 2 s saw so a low-pass is audible.
     let wav = std::env::temp_dir().join(format!("os-app-knob-sound-{}.wav", std::process::id()));
-    let tone: Vec<f32> = (0..88200).flat_map(|i| { let v = ((i as f32 / 44100.0 * 220.0).fract() * 2.0 - 1.0) * 0.4; [v, v] }).collect();
+    let tone: Vec<f32> = (0..88200)
+        .flat_map(|i| {
+            let v = ((i as f32 / 44100.0 * 220.0).fract() * 2.0 - 1.0) * 0.4;
+            [v, v]
+        })
+        .collect();
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &tone).unwrap();
     // The persisted field is a JSON string holding JSON: forward slashes keep it free of escapes.
     let path = format!("\"\\\"{}\\\"\"", wav.to_string_lossy().replace('\\', "/"));
@@ -532,7 +731,10 @@ fn plugin_knob_edit_changes_the_sound() {
     let mut p = POINT { x: 488, y: 96 };
     unsafe { ClientToScreen(editor, &mut p) };
     let input = |flags: u32, dx: i32, dy: i32| unsafe {
-        let i = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } };
+        let i = INPUT {
+            r#type: INPUT_MOUSE,
+            Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+        };
         SendInput(1, &i, std::mem::size_of::<INPUT>() as i32);
     };
     unsafe { SetCursorPos(p.x, p.y) };
@@ -562,19 +764,43 @@ fn plugin_knob_edit_changes_the_sound() {
 #[ignore]
 fn app_hears_plugin_knob_edits() {
     use windows_sys::Win32::Foundation::POINT;
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT,
+    };
     let Some(clap) = std::env::var_os("OS_CLAP") else { return };
     let lib = clap::Library::load(std::path::Path::new(&clap)).expect("load clap");
     let desc = lib.plugins[0].clone();
-    let mut pl = { let mut p = Plugins::default(); p.available = vec![Available { lib, desc }]; p.scale = 1.0; p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.available = vec![Available { lib, desc }];
+        p.scale = 1.0;
+        p
+    };
     let mut host = native_host();
     pl.create(0, 0).unwrap();
-    let info = ChannelInfo { name: "Lemon Sampler".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo {
+        name: "Lemon Sampler".into(),
+        target: "Bus 1".into(),
+        enabled: true,
+        volume: 0.78,
+        pan: 0.0,
+        pitch_cents: 0,
+        range: 2,
+        track: 1,
+        max_track: 125,
+        misc: None,
+        icon: None,
+    };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 300);
     // A bright 2 s saw so a low-pass is audible.
     let wav = std::env::temp_dir().join(format!("os-app-app-knob-sound-{}.wav", std::process::id()));
-    let tone: Vec<f32> = (0..88200).flat_map(|i| { let v = ((i as f32 / 44100.0 * 220.0).fract() * 2.0 - 1.0) * 0.4; [v, v] }).collect();
+    let tone: Vec<f32> = (0..88200)
+        .flat_map(|i| {
+            let v = ((i as f32 / 44100.0 * 220.0).fract() * 2.0 - 1.0) * 0.4;
+            [v, v]
+        })
+        .collect();
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &tone).unwrap();
     // The persisted field is a JSON string holding JSON: forward slashes keep it free of escapes.
     let path = format!("\"\\\"{}\\\"\"", wav.to_string_lossy().replace('\\', "/"));
@@ -619,7 +845,10 @@ fn app_hears_plugin_knob_edits() {
     let mut p = POINT { x: 488, y: 96 };
     unsafe { ClientToScreen(editor, &mut p) };
     let input = |flags: u32, dx: i32, dy: i32| unsafe {
-        let i = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } };
+        let i = INPUT {
+            r#type: INPUT_MOUSE,
+            Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+        };
         SendInput(1, &i, std::mem::size_of::<INPUT>() as i32);
     };
     unsafe { SetCursorPos(p.x, p.y) };
@@ -653,10 +882,27 @@ fn keys_in_a_plugin_window_reach_the_app() {
     let lib = load_file(std::path::Path::new(&file), format).expect("load");
     let desc = lib.plugins()[0].clone();
     let name = desc.name.clone();
-    let mut pl = { let mut p = Plugins::default(); p.available = vec![Available { lib, desc }]; p.scale = 1.0; p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.available = vec![Available { lib, desc }];
+        p.scale = 1.0;
+        p
+    };
     let mut host = native_host();
     pl.create(0, 0).unwrap();
-    let info = ChannelInfo { name, target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo {
+        name,
+        target: "Bus 1".into(),
+        enabled: true,
+        volume: 0.78,
+        pan: 0.0,
+        pitch_cents: 0,
+        range: 2,
+        track: 1,
+        max_track: 125,
+        misc: None,
+        icon: None,
+    };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 300);
     let frame = host.editors[&0].window.as_ref().unwrap().hwnd();
@@ -667,7 +913,13 @@ fn keys_in_a_plugin_window_reach_the_app() {
         SendMessageW(editor, WM_LBUTTONDOWN, 1, (300 | (60 << 16)) as isize);
         SendMessageW(editor, WM_LBUTTONUP, 0, (300 | (60 << 16)) as isize);
     }
-    eprintln!("focus {:?} editor {:?} frame {:?} foreground {:?}", unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetFocus() }, editor, frame, unsafe { GetForegroundWindow() });
+    eprintln!(
+        "focus {:?} editor {:?} frame {:?} foreground {:?}",
+        unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetFocus() },
+        editor,
+        frame,
+        unsafe { GetForegroundWindow() }
+    );
     host.frames.take_keys();
     let q = 0x10isize; // scancode of Q
     // Real key input (the hook sees what the system queue delivers; posted messages bypass it), only while our
@@ -694,10 +946,14 @@ fn keys_in_a_plugin_window_reach_the_app() {
 #[ignore]
 fn vst2_editor_scales() {
     use windows_sys::Win32::Foundation::POINT;
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT,
+    };
     let Some(file) = std::env::var_os("OS_VST2") else { return };
     let dir = std::env::var_os("OS_SHOT_DIR").map(std::path::PathBuf::from);
-    let drag = std::env::var("OS_VST2_DRAG").ok().and_then(|s| s.split_once(',').and_then(|(x, y)| Some((x.trim().parse::<i32>().ok()?, y.trim().parse::<i32>().ok()?))));
+    let drag = std::env::var("OS_VST2_DRAG").ok().and_then(|s| {
+        s.split_once(',').and_then(|(x, y)| Some((x.trim().parse::<i32>().ok()?, y.trim().parse::<i32>().ok()?)))
+    });
     // Per-monitor DPI awareness, as winit gives the app: plugins see the monitor's own DPI, as they do there.
     #[link(name = "user32")]
     unsafe extern "system" {
@@ -710,10 +966,28 @@ fn vst2_editor_scales() {
     let lib = load_file(std::path::Path::new(&file), host::Format::Vst2).expect("load");
     let desc = lib.plugins()[0].clone();
     let name = desc.name.clone();
-    let mut pl = { let mut p = Plugins::default(); p.available = vec![Available { lib, desc }]; p.scale = monitor; p.set_rate(48000); p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.available = vec![Available { lib, desc }];
+        p.scale = monitor;
+        p.set_rate(48000);
+        p
+    };
     let mut host = native_host();
     pl.create(0, 0).unwrap();
-    let info = ChannelInfo { name: name.clone(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo {
+        name: name.clone(),
+        target: "Bus 1".into(),
+        enabled: true,
+        volume: 0.78,
+        pan: 0.0,
+        pitch_cents: 0,
+        range: 2,
+        track: 1,
+        max_track: 125,
+        misc: None,
+        icon: None,
+    };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 500);
     let size = |h: HWND| unsafe {
@@ -744,7 +1018,10 @@ fn vst2_editor_scales() {
     }
     pump(&mut host, &mut pl, 200);
     let input = |flags: u32, dx: i32, dy: i32| unsafe {
-        let i = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } };
+        let i = INPUT {
+            r#type: INPUT_MOUSE,
+            Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+        };
         SendInput(1, &i, std::mem::size_of::<INPUT>() as i32);
     };
     let _ = pl.hosted[&0].plugin.lock().unwrap().take_param_events();
@@ -759,7 +1036,11 @@ fn vst2_editor_scales() {
     input(MOUSEEVENTF_LEFTUP, 0, 0);
     pump(&mut host, &mut pl, 200);
     let edits = pl.hosted[&0].plugin.lock().unwrap().take_param_events();
-    println!("{name}: opened at the monitor's {monitor} as {ew} x {eh}; a drag at ({x}, {y}) gave {} edits, starting {:?}", edits.len(), &edits[..edits.len().min(3)]);
+    println!(
+        "{name}: opened at the monitor's {monitor} as {ew} x {eh}; a drag at ({x}, {y}) gave {} edits, starting {:?}",
+        edits.len(),
+        &edits[..edits.len().min(3)]
+    );
     shot(&host, &pl, "monitor");
     if drag.is_some() {
         assert!(!edits.is_empty(), "the drag reached no parameter");
@@ -772,7 +1053,10 @@ fn vst2_editor_scales() {
         let (e, a) = (size(editor), size(area));
         let reported = pl.hosted[&0].plugin.lock().unwrap().editor_size();
         let b = *base.get_or_insert(e);
-        println!("{name} at {k}: editor window {e:?} ({:.2} x its size at 1), editor area {a:?}, reported {reported:?}", e.0 as f32 / b.0 as f32);
+        println!(
+            "{name} at {k}: editor window {e:?} ({:.2} x its size at 1), editor area {a:?}, reported {reported:?}",
+            e.0 as f32 / b.0 as f32
+        );
         shot(&host, &pl, &format!("{}", (k * 100.0) as u32));
         assert_eq!(a, e, "at {k} the editor area fits the editor's window");
     }
@@ -787,15 +1071,30 @@ fn fixture_mp3() -> String {
 #[test]
 fn swing_reaches_hosted_sampler() {
     let wav = std::env::temp_dir().join(format!("os-swing-click-{}.wav", std::process::id()));
-    let click: Vec<f32> = (0..48000).flat_map(|i| { let v = if i < 200 { 0.8 } else { 0.0 }; [v, v] }).collect();
+    let click: Vec<f32> = (0..48000)
+        .flat_map(|i| {
+            let v = if i < 200 { 0.8 } else { 0.0 };
+            [v, v]
+        })
+        .collect();
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &click).unwrap();
     let onsets = |swing: u8| -> Vec<usize> {
-        let mut pl = { let mut p = Plugins::default(); p.available = builtin(); p.scale = 1.0; p.set_rate(48000); p };
+        let mut pl = {
+            let mut p = Plugins::default();
+            p.available = builtin();
+            p.scale = 1.0;
+            p.set_rate(48000);
+            p
+        };
         let mut host = native_host();
         let index = pl.index_of(LEMON_SAMPLER).unwrap();
         let mut p = app::projects::test_project();
         p.channels.truncate(1);
-        p.patterns = vec![model::Pattern { number: 1, notes: vec![model::Note::step(0, 0), model::Note::step(0, 24)], ..Default::default() }];
+        p.patterns = vec![model::Pattern {
+            number: 1,
+            notes: vec![model::Note::step(0, 0), model::Note::step(0, 24)],
+            ..Default::default()
+        }];
         p.swing = Some(swing);
         pl.create_with(0, index, Some(&sampler_state(&app::settings_file::store(), &p.channels[0]))).unwrap();
         assert!(pl.load_sample(0, &wav.to_string_lossy()));
@@ -838,7 +1137,13 @@ fn swing_reaches_hosted_sampler() {
 /// touching its other settings.
 #[test]
 fn builtin_lemon_sampler_takes_a_sample() {
-    let mut pl = { let mut p = Plugins::default(); p.available = builtin(); p.scale = 1.0; p.set_rate(48000); p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.available = builtin();
+        p.scale = 1.0;
+        p.set_rate(48000);
+        p
+    };
     let mut host = native_host();
     let index = pl.index_of(LEMON_SAMPLER).expect("built-in Lemon Sampler");
     let mut ch = app::projects::test_project().channels.remove(0);
@@ -871,7 +1176,13 @@ fn builtin_lemon_sampler_takes_a_sample() {
 #[test]
 fn builtin_synths_follow_the_hosts_tuning() {
     for name in [app::osc3::LEMON_TRIO, app::citrus::CITRUS] {
-        let mut pl = { let mut p = Plugins::default(); p.available = builtin(); p.scale = 1.0; p.set_rate(48000); p };
+        let mut pl = {
+            let mut p = Plugins::default();
+            p.available = builtin();
+            p.scale = 1.0;
+            p.set_rate(48000);
+            p
+        };
         let mut host = native_host();
         let index = pl.index_of(name).unwrap();
         pl.create_with(0, index, None).unwrap();
@@ -907,13 +1218,20 @@ fn builtin_synths_follow_the_hosts_tuning() {
 // spec: audio/note-rules.md "Portamento", audio/channel-voices.md
 #[test]
 fn lemon_trio_glides_on_a_mono_portamento_channel() {
-    let mut pl = { let mut p = Plugins::default(); p.available = builtin(); p.scale = 1.0; p.set_rate(48000); p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.available = builtin();
+        p.scale = 1.0;
+        p.set_rate(48000);
+        p
+    };
     let mut host = native_host();
     pl.create_with(0, pl.index_of(app::osc3::LEMON_TRIO).unwrap(), None).unwrap();
     let inst = pl.hosted[&0].plugin.clone() as SharedInstrument;
     let misc = model::ChannelMisc { mono: true, porta: true, slide: 1.0, ..Default::default() };
     let mut ch = app::projects::test_project().channels.remove(0);
-    (ch.kind, ch.plugin, ch.misc, ch.sample_path) = (model::ChannelKind::Plugin, Some(app::osc3::FILE_NAME.into()), misc, None);
+    (ch.kind, ch.plugin, ch.misc, ch.sample_path) =
+        (model::ChannelKind::Plugin, Some(app::osc3::FILE_NAME.into()), misc, None);
     let project = model::Project { ppq: 96, tempo: Some(130.0), channels: vec![ch], ..Default::default() };
     let mut slib = engine::SampleLibrary::default();
     let mut e = engine::Engine::new(&project, &mut slib, 48000, engine::PlayMode::Pattern(1));
@@ -936,7 +1254,8 @@ fn lemon_trio_glides_on_a_mono_portamento_channel() {
         w.windows(2).filter(|p| p[0] <= 0.0 && p[1] > 0.0).count() as f32 / (to - from)
     };
     let glide_s = (engine::laws::glide_ticks(1.0, 96) + 1) as f32 * 60.0 / (130.0 * 96.0);
-    let (before, mid, after) = (rate(0.5, 0.95), rate(1.0 + glide_s * 0.4, 1.0 + glide_s * 0.6), rate(1.0 + glide_s + 0.05, 2.0));
+    let (before, mid, after) =
+        (rate(0.5, 0.95), rate(1.0 + glide_s * 0.4, 1.0 + glide_s * 0.6), rate(1.0 + glide_s + 0.05, 2.0));
     assert!(before > 50.0, "sounds: {before}");
     assert!((after / before - 2.0).abs() < 0.05, "glides to the octave: {before} -> {after}");
     assert!(mid / before > 1.15 && mid / before < 1.85, "between the keys mid-glide: {before} -> {mid}");
@@ -947,7 +1266,13 @@ fn lemon_trio_glides_on_a_mono_portamento_channel() {
 /// counts reach `Plugins::voices` through the instances' meters, without locking them.
 #[test]
 fn hosted_instrument_voices_follow_the_plugins() {
-    let mut pl = { let mut p = Plugins::default(); p.available = builtin(); p.scale = 1.0; p.set_rate(48000); p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.available = builtin();
+        p.scale = 1.0;
+        p.set_rate(48000);
+        p
+    };
     let mut host = native_host();
     let sampler = pl.index_of(LEMON_SAMPLER).unwrap();
     pl.create_with(0, sampler, None).unwrap();
@@ -1000,7 +1325,13 @@ fn hosted_instrument_voices_follow_the_plugins() {
 /// in Stretch, twice as long with the pitch moved by PITCH alone.
 #[test]
 fn builtin_lemon_sampler_takes_the_stretch_settings() {
-    let mut pl = { let mut p = Plugins::default(); p.available = builtin(); p.scale = 1.0; p.set_rate(48000); p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.available = builtin();
+        p.scale = 1.0;
+        p.set_rate(48000);
+        p
+    };
     let mut host = native_host();
     let index = pl.index_of(LEMON_SAMPLER).expect("built-in Lemon Sampler");
     let wav = std::env::temp_dir().join(format!("os-app-sampler-stretch-{}.wav", std::process::id()));
@@ -1037,11 +1368,15 @@ fn builtin_lemon_sampler_takes_the_stretch_settings() {
         }
     }
     let mid = &out[24000..72000];
-    let ups: Vec<usize> = mid.windows(2).enumerate().filter(|(_, w)| w[0] < 0.0 && w[1] >= 0.0).map(|(i, _)| i).collect();
+    let ups: Vec<usize> =
+        mid.windows(2).enumerate().filter(|(_, w)| w[0] < 0.0 && w[1] >= 0.0).map(|(i, _)| i).collect();
     let hz = (ups.len() - 1) as f64 * 48000.0 / (ups[ups.len() - 1] - ups[0]) as f64;
     assert!((hz - 440.0 * 2f64.powf(0.25)).abs() < 4.0, "{hz} Hz");
     let late = &out[80000..92000];
-    assert!(late.iter().map(|v| v * v).sum::<f32>() / late.len() as f32 > 0.0025, "still playing after the sample's own length");
+    assert!(
+        late.iter().map(|v| v * v).sum::<f32>() / late.len() as f32 > 0.0025,
+        "still playing after the sample's own length"
+    );
     // A stretch time set from the playlist: 4 beats = 16 steps, the multiplier back at 1.
     let mut sound = ch.sound;
     sound.set_stretch_time(4.0);
@@ -1060,7 +1395,13 @@ fn builtin_lemon_sampler_takes_the_stretch_settings() {
 fn builtin_lemon_sampler_takes_the_sample_settings() {
     use lemon_sampler::params::fx_from_text;
     use model::SampleFx;
-    let mut pl = { let mut p = Plugins::default(); p.available = builtin(); p.scale = 1.0; p.set_rate(48000); p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.available = builtin();
+        p.scale = 1.0;
+        p.set_rate(48000);
+        p
+    };
     let mut host = native_host();
     let index = pl.index_of(LEMON_SAMPLER).expect("built-in Lemon Sampler");
     let saved = |pl: &Plugins, row| {
@@ -1080,13 +1421,22 @@ fn builtin_lemon_sampler_takes_the_sample_settings() {
         ..SampleFx::default()
     };
     ch.sound.fx = fx;
-    (ch.sound.cutoff, ch.sound.resonance, ch.sound.filter_type, ch.sound.declick, ch.sound.sampler_flags) = (128, 64, 3, 2, Some(2));
+    (ch.sound.cutoff, ch.sound.resonance, ch.sound.filter_type, ch.sound.declick, ch.sound.sampler_flags) =
+        (128, 64, 3, 2, Some(2));
     pl.create_with(0, index, Some(&sampler_state(&app::settings_file::store(), &ch))).unwrap();
     let v = saved(&pl, 0);
     let p = &v["params"];
-    assert_eq!((&p["fx_reverse"], &p["fx_swap"], &p["fx_normalize"]), (&serde_json::json!({"bool": true}), &serde_json::json!({"bool": true}), &serde_json::json!({"bool": true})));
-    assert_eq!((&p["fx_clip"], &p["fx_fade_stereo"]), (&serde_json::json!({"bool": false}), &serde_json::json!({"bool": false})));
-    assert!((f(&p["fx_boost"]) - 0.5).abs() < 1e-6 && (f(&p["fx_sdelay"]) + 0.5).abs() < 1e-6 && f(&p["fx_trim"]) == 1.0);
+    assert_eq!(
+        (&p["fx_reverse"], &p["fx_swap"], &p["fx_normalize"]),
+        (&serde_json::json!({"bool": true}), &serde_json::json!({"bool": true}), &serde_json::json!({"bool": true}))
+    );
+    assert_eq!(
+        (&p["fx_clip"], &p["fx_fade_stereo"]),
+        (&serde_json::json!({"bool": false}), &serde_json::json!({"bool": false}))
+    );
+    assert!(
+        (f(&p["fx_boost"]) - 0.5).abs() < 1e-6 && (f(&p["fx_sdelay"]) + 0.5).abs() < 1e-6 && f(&p["fx_trim"]) == 1.0
+    );
     assert!((f(&p["fx_start"]) - 0.25).abs() < 1e-9 && f(&p["fx_length"]) == 1.0);
     assert!((f(&p["f_cut"]) - 0.5).abs() < 1e-9 && (f(&p["f_res"]) - 0.25).abs() < 1e-9);
     assert_eq!((&p["f_type"], &p["declick"]), (&serde_json::json!({"i32": 3}), &serde_json::json!({"i32": 2})));
@@ -1139,7 +1489,13 @@ fn lemon_sampler_root_page_edits_give_the_channel_settings() {
 /// none: a note plays nothing.
 #[test]
 fn lemon_sampler_state_without_a_sample_plays_nothing() {
-    let mut pl = { let mut p = Plugins::default(); p.available = builtin(); p.scale = 1.0; p.set_rate(48000); p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.available = builtin();
+        p.scale = 1.0;
+        p.set_rate(48000);
+        p
+    };
     let mut host = native_host();
     let index = pl.index_of(LEMON_SAMPLER).expect("built-in Lemon Sampler");
     let wav = std::env::temp_dir().join(format!("os-app-sampler-cleared-{}.wav", std::process::id()));
@@ -1171,14 +1527,23 @@ fn lemon_sampler_state_without_a_sample_plays_nothing() {
 /// inverse of `stretch_params`): what the app does with the editor's edits (spec: ui/playlist.md §9c).
 #[test]
 fn lemon_sampler_stretch_parameters_give_the_channel_settings() {
-    let mut pl = { let mut p = Plugins::default(); p.available = builtin(); p.scale = 1.0; p.set_rate(48000); p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.available = builtin();
+        p.scale = 1.0;
+        p.set_rate(48000);
+        p
+    };
     let mut host = native_host();
     let index = pl.index_of(LEMON_SAMPLER).expect("built-in Lemon Sampler");
     let mut ch = app::projects::test_project().channels.remove(0);
     let read = |pl: &Plugins| {
         let p = pl.hosted[&0].plugin.lock().unwrap();
         let mut st = [0u32; 4];
-        let n = (0..p.param_count()).filter_map(|i| p.param_info(i)).filter(|i| stretch_param(&i.name, p.param_value(i.id).unwrap(), &mut st)).count();
+        let n = (0..p.param_count())
+            .filter_map(|i| p.param_info(i))
+            .filter(|i| stretch_param(&i.name, p.param_value(i.id).unwrap(), &mut st))
+            .count();
         assert_eq!(n, 4, "the four stretch parameters by name");
         st
     };
@@ -1202,7 +1567,13 @@ fn lemon_sampler_stretch_parameters_give_the_channel_settings() {
 #[cfg(feature = "stock-parametric-eq-2")]
 fn builtin_parametric_eq_takes_and_gives_the_file_state() {
     use lemon_parametric_eq_2::params::{default_state, field, plugin_state_from_fl, set_field};
-    let mut pl = { let mut p = Plugins::default(); p.effects = builtin_effects(); p.scale = 1.0; p.set_rate(48000); p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.effects = builtin_effects();
+        p.scale = 1.0;
+        p.set_rate(48000);
+        p
+    };
     let mut host = native_host();
     let index = pl.effect_index(LEMON_EQ).expect("built-in EQ");
     // Band 4 (default frequency: the middle of the scale) at +12 dB.
@@ -1219,7 +1590,9 @@ fn builtin_parametric_eq_takes_and_gives_the_file_state() {
     let mut f = fx.lock().unwrap();
     let mut peak = 0.0f32;
     for block in 0..40 {
-        let mut l: Vec<f32> = (0..480).map(|i| (0.1 * (std::f64::consts::TAU * hz * f64::from(block * 480 + i) / 48000.0).sin()) as f32).collect();
+        let mut l: Vec<f32> = (0..480)
+            .map(|i| (0.1 * (std::f64::consts::TAU * hz * f64::from(block * 480 + i) / 48000.0).sin()) as f32)
+            .collect();
         let mut r = l.clone();
         f.process_fx(48000, &mut l, &mut r);
         if block > 20 {
@@ -1239,7 +1612,13 @@ fn builtin_parametric_eq_takes_and_gives_the_file_state() {
 /// (per-note modulation of the start offset) and a choke ends it at once.
 #[test]
 fn lemon_sampler_starts_late_and_chokes() {
-    let mut pl = { let mut p = Plugins::default(); p.available = builtin(); p.scale = 1.0; p.set_rate(48000); p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.available = builtin();
+        p.scale = 1.0;
+        p.set_rate(48000);
+        p
+    };
     let mut host = native_host();
     let index = pl.index_of(LEMON_SAMPLER).unwrap();
     pl.create_with(0, index, None).unwrap();
@@ -1278,10 +1657,28 @@ fn lemon_sampler_starts_late_and_chokes() {
 #[ignore]
 fn drop_on_plugin_window_loads_the_sample() {
     use windows_sys::Win32::Foundation::RECT;
-    let mut pl = { let mut p = Plugins::default(); p.available = builtin(); p.scale = 1.0; p.set_rate(48000); p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.available = builtin();
+        p.scale = 1.0;
+        p.set_rate(48000);
+        p
+    };
     let mut host = native_host();
     pl.create(0, pl.index_of(LEMON_SAMPLER).unwrap()).unwrap();
-    let info = ChannelInfo { name: "Lemon Sampler".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo {
+        name: "Lemon Sampler".into(),
+        target: "Bus 1".into(),
+        enabled: true,
+        volume: 0.78,
+        pan: 0.0,
+        pitch_cents: 0,
+        range: 2,
+        track: 1,
+        max_track: 125,
+        misc: None,
+        icon: None,
+    };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 300);
     let frame = host.editors[&0].window.as_ref().unwrap().hwnd();
@@ -1321,10 +1718,16 @@ fn vst3_plugins_host_like_clap_ones() {
         let lib = load(p).unwrap();
         Available { desc: lib.plugins()[0].clone(), lib }
     };
-    let mut pl = { let mut p = Plugins::default(); p.available = vec![
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.available = vec![
             available(&clap, |p| clap::Library::load(p).map(|l| l as Arc<dyn Library>)),
             available(&vst3, |p| vst3::Module::load(p).map(|l| l as Arc<dyn Library>)),
-        ]; p.scale = 1.0; p.set_rate(48000); p };
+        ];
+        p.scale = 1.0;
+        p.set_rate(48000);
+        p
+    };
     assert_eq!(pl.index_of("Lemon Sampler"), Some(0), "a name finds the first");
     pl.create(0, 1).unwrap();
     let d = pl.descriptor(0).unwrap();
@@ -1333,7 +1736,10 @@ fn vst3_plugins_host_like_clap_ones() {
     let wav = std::env::temp_dir().join(format!("os-app-vst3-{}.wav", std::process::id()));
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.5; 9600]).unwrap();
     // A VST3 instance takes a bare component state too (here Lemon Sampler's JSON with the sample).
-    let json = format!("{{\"version\":\"0.0.1\",\"params\":{{}},\"fields\":{{\"sample-path\":{}}}}}", json_text(&json_text(&wav.to_string_lossy())));
+    let json = format!(
+        "{{\"version\":\"0.0.1\",\"params\":{{}},\"fields\":{{\"sample-path\":{}}}}}",
+        json_text(&json_text(&wav.to_string_lossy()))
+    );
     assert!(pl.set_state(0, json.as_bytes()), "the sample reaches the VST3 instance");
     let state = pl.state(0).unwrap();
     assert!(vst3::fl_state::FlState::parse(&state).is_some(), "state bytes are in FL Studio's wrapper layout");
@@ -1369,21 +1775,30 @@ fn vst3_plugins_save_and_reopen() {
     let row = app::projects::add_plugin_channel(a.state.session.project.get_mut(), "Lemon Sampler");
     a.state.session.plugins.create(row, 0).unwrap();
     a.state.session.hosted_rows.push(row);
-    let json = format!("{{\"version\":\"0.0.1\",\"params\":{{}},\"fields\":{{\"sample-path\":{}}}}}", json_text(&json_text(&wav.to_string_lossy())));
+    let json = format!(
+        "{{\"version\":\"0.0.1\",\"params\":{{}},\"fields\":{{\"sample-path\":{}}}}}",
+        json_text(&json_text(&wav.to_string_lossy()))
+    );
     assert!(a.state.session.plugins.set_state(row, json.as_bytes()));
-    a.state.session.project.get_mut().mixer[3].slots[2] = Some(model::SlotPlugin { id: model::Id::NONE, name: "Lemon Parametric EQ".into(), state: Vec::new() });
+    a.state.session.project.get_mut().mixer[3].slots[2] =
+        Some(model::SlotPlugin { id: model::Id::NONE, name: "Lemon Parametric EQ".into(), state: Vec::new() });
     a.state.session.plugins.create_effect(3, 2, 0, None).unwrap();
     // An edit of the effect, through the hosting layer, flushed into its processor.
     {
         let mut fx = a.state.session.plugins.hosted[&fx_key(3, 2)].plugin.lock().unwrap();
-        let id = (0..fx.param_count()).filter_map(|i| fx.param_info(i)).find(|p| !p.read_only && !p.hidden && p.automatable).unwrap().id;
+        let id = (0..fx.param_count())
+            .filter_map(|i| fx.param_info(i))
+            .find(|p| !p.read_only && !p.hidden && p.automatable)
+            .unwrap()
+            .id;
         assert!(fx.set_param(id, 0.3));
         assert!(fx.activate(48000));
         fx.idle();
         std::thread::sleep(Duration::from_millis(60));
         fx.idle();
     }
-    let (ch_state, fx_state) = (a.state.session.plugins.state(row).unwrap(), a.state.session.plugins.state(fx_key(3, 2)).unwrap());
+    let (ch_state, fx_state) =
+        (a.state.session.plugins.state(row).unwrap(), a.state.session.plugins.state(fx_key(3, 2)).unwrap());
     let fl = |b: &[u8]| vst3::fl_state::FlState::parse(b).is_some();
     assert!(fl(&ch_state) && fl(&fx_state), "saved in FL Studio's wrapper layout");
     a.save_to(path.clone());
@@ -1392,7 +1807,10 @@ fn vst3_plugins_save_and_reopen() {
     // The file names each class by its id.
     let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
     let r = app::project_plugins::wrapped_channel(&saved.channels[row]).unwrap();
-    assert_eq!((r.format.as_str(), r.id.as_str(), r.name.as_str()), ("vst3", a.state.session.plugins.available[0].desc.id.as_str(), "Lemon Sampler"));
+    assert_eq!(
+        (r.format.as_str(), r.id.as_str(), r.name.as_str()),
+        ("vst3", a.state.session.plugins.available[0].desc.id.as_str(), "Lemon Sampler")
+    );
     assert_eq!(r.state, ch_state);
     let s = app::project_plugins::wrapped_slot(saved.mixer[3].slots[2].as_ref().unwrap()).unwrap();
     assert_eq!((s.format.as_str(), s.id.as_str()), ("vst3", a.state.session.plugins.effects[0].desc.id.as_str()));
@@ -1427,7 +1845,12 @@ fn vst3_window_shots() {
         let lib = vst3::Module::load(&path).unwrap();
         let a = Available { desc: lib.plugins()[0].clone(), lib };
         let name = a.desc.name.clone();
-        let mut pl = { let mut p = Plugins::default(); p.scale = 1.0; p.set_rate(48000); p };
+        let mut pl = {
+            let mut p = Plugins::default();
+            p.scale = 1.0;
+            p.set_rate(48000);
+            p
+        };
         let mut host = native_host();
         let key = if effect {
             pl.effects = vec![a];
@@ -1438,10 +1861,32 @@ fn vst3_window_shots() {
             pl.create(0, 0).unwrap();
             0
         };
-        let info = ChannelInfo { name: name.clone(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+        let info = ChannelInfo {
+            name: name.clone(),
+            target: "Bus 1".into(),
+            enabled: true,
+            volume: 0.78,
+            pan: 0.0,
+            pitch_cents: 0,
+            range: 2,
+            track: 1,
+            max_track: 125,
+            misc: None,
+            icon: None,
+        };
         host.open_window(&mut pl, key, info).unwrap();
         let frame = host.editors[&key].window.as_ref().unwrap().hwnd();
-        unsafe { SetWindowPos(frame as HWND, std::ptr::null_mut(), -20000, -20000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
+        unsafe {
+            SetWindowPos(
+                frame as HWND,
+                std::ptr::null_mut(),
+                -20000,
+                -20000,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            )
+        };
         pump(&mut host, &mut pl, 400);
         let editor = unsafe { GetWindow(GetWindow(frame as HWND, GW_CHILD), GW_CHILD) };
         assert!(!editor.is_null(), "{name}: the editor is a child of the frame");
@@ -1467,15 +1912,43 @@ fn native_window_shots() {
         let Some(dll) = native::find_plugin(&fl, name) else { continue };
         let lib = native::NativeLibrary::load(&dll).unwrap() as Arc<dyn Library>;
         let a = Available { desc: lib.plugins()[0].clone(), lib };
-        let mut pl = { let mut p = Plugins::default(); p.scale = 1.0; p.set_rate(48000); p.effects = vec![a]; p };
+        let mut pl = {
+            let mut p = Plugins::default();
+            p.scale = 1.0;
+            p.set_rate(48000);
+            p.effects = vec![a];
+            p
+        };
         let mut host = native_host();
         pl.create_effect(1, 0, 0, None).unwrap();
         let key = fx_key(1, 0);
-        let info = ChannelInfo { name: name.into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+        let info = ChannelInfo {
+            name: name.into(),
+            target: "Bus 1".into(),
+            enabled: true,
+            volume: 0.78,
+            pan: 0.0,
+            pitch_cents: 0,
+            range: 2,
+            track: 1,
+            max_track: 125,
+            misc: None,
+            icon: None,
+        };
         for round in 0..2 {
             host.open_window(&mut pl, key, info.clone()).unwrap();
             let frame = host.editors[&key].window.as_ref().unwrap().hwnd();
-            unsafe { SetWindowPos(frame as HWND, std::ptr::null_mut(), -20000, -20000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
+            unsafe {
+                SetWindowPos(
+                    frame as HWND,
+                    std::ptr::null_mut(),
+                    -20000,
+                    -20000,
+                    0,
+                    0,
+                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                )
+            };
             pump(&mut host, &mut pl, 300);
             let area = host.editors[&key].window.as_ref().unwrap().area() as HWND;
             let editor = unsafe { GetWindow(area, GW_CHILD) };
@@ -1483,7 +1956,11 @@ fn native_window_shots() {
             let (mut ra, mut re): (RECT, RECT) = unsafe { (std::mem::zeroed(), std::mem::zeroed()) };
             unsafe { GetWindowRect(area, &mut ra) };
             unsafe { GetWindowRect(editor, &mut re) };
-            assert_eq!((ra.right - ra.left, ra.bottom - ra.top), (re.right - re.left, re.bottom - re.top), "{name}: the frame fits the editor");
+            assert_eq!(
+                (ra.right - ra.left, ra.bottom - ra.top),
+                (re.right - re.left, re.bottom - re.top),
+                "{name}: the frame fits the editor"
+            );
             assert_eq!((ra.left, ra.top), (re.left, re.top), "{name}: the editor sits at the area's corner");
             if let Some(dir) = &dir {
                 let out = dir.join(format!("native_{}_{round}.bmp", name.replace(' ', "_")));
@@ -1511,7 +1988,13 @@ fn native_effect_lifecycle() {
     let dll = native::find_plugin(&fl, &name).expect("plugin installed");
     let lib = native::NativeLibrary::load(&dll).unwrap() as Arc<dyn Library>;
     let a = Available { desc: lib.plugins()[0].clone(), lib };
-    let mut pl = { let mut p = Plugins::default(); p.scale = 1.0; p.set_rate(48000); p.effects = vec![a]; p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.scale = 1.0;
+        p.set_rate(48000);
+        p.effects = vec![a];
+        p
+    };
     let mut host = native_host();
     let key = fx_key(1, 0);
     eprintln!("STEP create");
@@ -1539,11 +2022,33 @@ fn native_effect_lifecycle() {
         })
     };
     eprintln!("STEP window");
-    let info = ChannelInfo { name: name.clone(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo {
+        name: name.clone(),
+        target: "Bus 1".into(),
+        enabled: true,
+        volume: 0.78,
+        pan: 0.0,
+        pitch_cents: 0,
+        range: 2,
+        track: 1,
+        max_track: 125,
+        misc: None,
+        icon: None,
+    };
     match host.open_window(&mut pl, key, info) {
         Ok(()) => {
             let frame = host.editors[&key].window.as_ref().unwrap().hwnd();
-            unsafe { SetWindowPos(frame as HWND, std::ptr::null_mut(), -20000, -20000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
+            unsafe {
+                SetWindowPos(
+                    frame as HWND,
+                    std::ptr::null_mut(),
+                    -20000,
+                    -20000,
+                    0,
+                    0,
+                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                )
+            };
             pump(&mut host, &mut pl, 700);
         }
         Err(e) => eprintln!("STEP no window: {e}"),
@@ -1574,7 +2079,17 @@ fn native_plugins_of_an_opened_project() {
     native::set_enabled(true);
     let mut app = app::app::App::new(None);
     app.state.session.plugins = Plugins::scan();
-    eprintln!("STEP {} native plugins listed", app.state.session.plugins.available.iter().chain(&app.state.session.plugins.effects).filter(|a| a.desc.format == host::Format::Native).count());
+    eprintln!(
+        "STEP {} native plugins listed",
+        app.state
+            .session
+            .plugins
+            .available
+            .iter()
+            .chain(&app.state.session.plugins.effects)
+            .filter(|a| a.desc.format == host::Format::Native)
+            .count()
+    );
     app.open(flp);
     eprintln!("STEP opened: {:?}", app.state.message);
     // The app's order: the built-in Lemon plugins take their channels and slots first.
@@ -1585,8 +2100,17 @@ fn native_plugins_of_an_opened_project() {
     }
     eprintln!("STEP {:?}", app.state.message);
     let proj = app.state.session.project.clone();
-    let mut keys: Vec<(usize, String)> = proj.channels.iter().enumerate().filter_map(|(r, c)| Some((r, format!("channel {r} {}", c.plugin.clone()?)))).collect();
-    keys.extend(proj.mixer.iter().flat_map(|m| m.slots.iter().enumerate().filter_map(move |(k, s)| Some((fx_key(m.index, k as u8), format!("track {} slot {k} {}", m.index, s.as_ref()?.name))))));
+    let mut keys: Vec<(usize, String)> = proj
+        .channels
+        .iter()
+        .enumerate()
+        .filter_map(|(r, c)| Some((r, format!("channel {r} {}", c.plugin.clone()?))))
+        .collect();
+    keys.extend(proj.mixer.iter().flat_map(|m| {
+        m.slots.iter().enumerate().filter_map(move |(k, s)| {
+            Some((fx_key(m.index, k as u8), format!("track {} slot {k} {}", m.index, s.as_ref()?.name)))
+        })
+    }));
     for (key, label) in &keys {
         let what = match app.state.session.plugins.hosted.get(key) {
             Some(h) if h.keep_file_state => "hosted, keeps the file's state",
@@ -1638,7 +2162,14 @@ fn native_generator_from_the_rack_menu_plays_in_an_export() {
     a.state.session.plugins = Plugins::scan();
     a.state.plugdb.rebuild(&a.state.session.plugins);
     use app::plugin_menu::PlugCmd;
-    let fx = a.state.session.plugins.effects.iter().position(|e| e.desc.format == host::Format::Native).expect("a native effect");
+    let fx = a
+        .state
+        .session
+        .plugins
+        .effects
+        .iter()
+        .position(|e| e.desc.format == host::Format::Native)
+        .expect("a native effect");
     let fx_menu = app::plugin_menu::items(&a.state, app::plugin_menu::Target::Fx(Some(0)), true);
     let fx_cmd = app::playlist::Cmd::Plugin(PlugCmd::Effect { index: fx, slot: Some(0) });
     assert!(fx_menu.iter().any(|it| it.cmd == fx_cmd), "the slot's list has it");
@@ -1660,9 +2191,15 @@ fn native_generator_from_the_rack_menu_plays_in_an_export() {
     eprintln!("MESSAGE {:?}", a.state.message);
     // One C5 at velocity 100, a beat long, on the new channel.
     let channel = a.state.session.project.channels[row].index;
-    a.state.session.project.get_mut().patterns[0].notes = vec![model::Note { length: 96, key: 60, ..model::Note::step(channel, 0) }];
+    a.state.session.project.get_mut().patterns[0].notes =
+        vec![model::Note { length: 96, key: 60, ..model::Note::step(channel, 0) }];
     let path = std::env::temp_dir().join(format!("openstudio-native-gen-{}.wav", std::process::id()));
-    a.state.session.transport.export(&a.state.session.project, engine::PlayMode::Pattern(1), 48000, app::export::Job::wav(&path));
+    a.state.session.transport.export(
+        &a.state.session.project,
+        engine::PlayMode::Pattern(1),
+        48000,
+        app::export::Job::wav(&path),
+    );
     let t0 = std::time::Instant::now();
     let secs = loop {
         match a.state.session.transport.export_status() {
@@ -1703,7 +2240,13 @@ fn native_generator_lifecycle() {
     let dll = native::find_plugin(&fl, &name).expect("plugin installed");
     let lib = native::NativeLibrary::load(&dll).unwrap() as Arc<dyn Library>;
     let a = Available { desc: lib.plugins()[0].clone(), lib };
-    let mut pl = { let mut p = Plugins::default(); p.scale = 1.0; p.set_rate(48000); p.available = vec![a]; p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.scale = 1.0;
+        p.set_rate(48000);
+        p.available = vec![a];
+        p
+    };
     let mut host = native_host();
     eprintln!("STEP create");
     if let Err(e) = pl.create(0, 0) {
@@ -1738,11 +2281,33 @@ fn native_generator_lifecycle() {
         (held, tail, finite)
     });
     eprintln!("STEP window");
-    let info = ChannelInfo { name: name.clone(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo {
+        name: name.clone(),
+        target: "Bus 1".into(),
+        enabled: true,
+        volume: 0.78,
+        pan: 0.0,
+        pitch_cents: 0,
+        range: 2,
+        track: 1,
+        max_track: 125,
+        misc: None,
+        icon: None,
+    };
     match host.open_window(&mut pl, 0, info) {
         Ok(()) => {
             let frame = host.editors[&0].window.as_ref().unwrap().hwnd();
-            unsafe { SetWindowPos(frame as HWND, std::ptr::null_mut(), -20000, -20000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
+            unsafe {
+                SetWindowPos(
+                    frame as HWND,
+                    std::ptr::null_mut(),
+                    -20000,
+                    -20000,
+                    0,
+                    0,
+                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                )
+            };
             pump(&mut host, &mut pl, 700);
         }
         Err(e) => eprintln!("STEP no window: {e}"),
@@ -1785,7 +2350,9 @@ fn native_plugins_listed_when_opted_in() {
         baseline.effects.iter().all(|a| a.desc.format != host::Format::Native),
         "native effects must not appear without the opt-in"
     );
-    let native = |l: &[Available]| l.iter().filter(|a| a.desc.format == host::Format::Native).map(|a| a.desc.name.clone()).collect::<Vec<_>>();
+    let native = |l: &[Available]| {
+        l.iter().filter(|a| a.desc.format == host::Format::Native).map(|a| a.desc.name.clone()).collect::<Vec<_>>()
+    };
     assert!(native(&opted.available).iter().any(|n| n == "3x Osc"), "native generators should be listed when opted in");
     assert!(native(&baseline.available).is_empty(), "native generators must not appear without the opt-in");
 }
@@ -1861,7 +2428,12 @@ fn removed_plugins_are_destroyed_on_the_ui_thread() {
     let gone = Arc::new(Mutex::new(None));
     let desc = builtin()[0].desc.clone();
     let plugin: SharedPlugin = Arc::new(Mutex::new(Tracked(desc, gone.clone())));
-    let mut pl = { let mut p = Plugins::default(); p.scale = 1.0; p.set_rate(48000); p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.scale = 1.0;
+        p.set_rate(48000);
+        p
+    };
     let mut host = native_host();
     pl.hosted.insert(3, Hosted::new(plugin));
     let engine = pl.instruments();
@@ -1931,7 +2503,12 @@ fn a_crashed_plugin_is_stopped_and_reported_once() {
     let mut desc = builtin_effects()[0].desc.clone();
     desc.name = "Faulty".into();
     let plugin = host::share(Faulty(desc, fault.clone()), Arc::new(host::guard::Module::default()));
-    let mut pl = { let mut p = Plugins::default(); p.scale = 1.0; p.set_rate(48000); p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.scale = 1.0;
+        p.set_rate(48000);
+        p
+    };
     let mut host = native_host();
     let key = fx_key(1, 0);
     pl.hosted.insert(key, Hosted::new(plugin));
@@ -1941,8 +2518,17 @@ fn a_crashed_plugin_is_stopped_and_reported_once() {
     // The engine's thread runs into the crash.
     let engine = fx.clone();
     std::thread::spawn(move || engine.lock().unwrap().process_fx(48000, &mut [0.5; 8], &mut [0.5; 8])).join().unwrap();
-    let told: Vec<String> = host.idle(&mut pl, |_| None).into_iter().filter_map(|r| if let Request::Stopped(k, t) = r { Some(format!("{k}: {t}")) } else { None }).collect();
-    assert_eq!(told, [format!("{key}: Faulty stopped after a memory error: its slot passes the sound through. Save your project and restart Haze to use it again")]);
+    let told: Vec<String> = host
+        .idle(&mut pl, |_| None)
+        .into_iter()
+        .filter_map(|r| if let Request::Stopped(k, t) = r { Some(format!("{k}: {t}")) } else { None })
+        .collect();
+    assert_eq!(
+        told,
+        [format!(
+            "{key}: Faulty stopped after a memory error: its slot passes the sound through. Save your project and restart Haze to use it again"
+        )]
+    );
     assert!(!host.idle(&mut pl, |_| None).iter().any(|r| matches!(r, Request::Stopped(..))), "told once");
     let (mut l, mut r) = ([0.5f32; 8], [0.5f32; 8]);
     fx.lock().unwrap().process_fx(48000, &mut l, &mut r);
@@ -1966,7 +2552,13 @@ fn effect_churn() {
             Available { lib, desc }
         })
         .collect();
-    let mut pl = { let mut p = Plugins::default(); p.effects = effects; p.scale = 1.0; p.set_rate(48000); p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.effects = effects;
+        p.scale = 1.0;
+        p.set_rate(48000);
+        p
+    };
     let mut host = native_host();
     let project = app::projects::test_project();
     let transport = app::transport::Transport::new(None);
@@ -1976,7 +2568,19 @@ fn effect_churn() {
         for i in 0..pl.effects.len() {
             pl.create_effect(1, i as u8, i, None).unwrap();
             let name = pl.effects[i].desc.name.clone();
-            let info = ChannelInfo { name, target: "Bus 1".into(), enabled: true, volume: 0.8, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+            let info = ChannelInfo {
+                name,
+                target: "Bus 1".into(),
+                enabled: true,
+                volume: 0.8,
+                pan: 0.0,
+                pitch_cents: 0,
+                range: 2,
+                track: 1,
+                max_track: 125,
+                misc: None,
+                icon: None,
+            };
             host.open_window(&mut pl, fx_key(1, i as u8), info).unwrap();
             transport.set_effects(pl.effects());
             pump(&mut host, &mut pl, 400);
@@ -1999,8 +2603,17 @@ fn effect_churn() {
 #[test]
 fn new_plugins_take_the_detach_check() {
     use app::prefs::{check, DETACHED_WITH_MAIN, DETACH_NEW, LIMIT_EDITORS, TYPING_PRIORITY_OFF};
-    assert_eq!((check(&DETACH_NEW), check(&DETACHED_WITH_MAIN), check(&TYPING_PRIORITY_OFF), check(&LIMIT_EDITORS)), (false, false, false, true));
-    let mut pl = { let mut p = Plugins::default(); p.effects = builtin_effects(); p.scale = 1.0; p.set_rate(48000); p };
+    assert_eq!(
+        (check(&DETACH_NEW), check(&DETACHED_WITH_MAIN), check(&TYPING_PRIORITY_OFF), check(&LIMIT_EDITORS)),
+        (false, false, false, true)
+    );
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.effects = builtin_effects();
+        p.scale = 1.0;
+        p.set_rate(48000);
+        p
+    };
     let mut host = native_host();
     let index = pl.effect_index(LEMON_EQ).expect("built-in EQ");
     pl.create_effect(1, 0, index, None).unwrap();
@@ -2023,7 +2636,11 @@ fn the_earliest_editor_closes_past_the_limit() {
     assert_eq!(MAX_EDITORS, 25);
     // Key 24 opened earliest.
     let open: Vec<(usize, u64)> = (0..25).map(|i| (i, 50 - i as u64)).collect();
-    assert_eq!(app::editor_host::earliest_over(open[..24].iter().copied(), MAX_EDITORS), None, "24 open: the 25th opens beside them");
+    assert_eq!(
+        app::editor_host::earliest_over(open[..24].iter().copied(), MAX_EDITORS),
+        None,
+        "24 open: the 25th opens beside them"
+    );
     assert_eq!(app::editor_host::earliest_over(open.iter().copied(), MAX_EDITORS), Some(24));
     assert_eq!(app::editor_host::earliest_over(std::iter::empty(), MAX_EDITORS), None);
 }
@@ -2035,16 +2652,36 @@ fn the_earliest_editor_closes_past_the_limit() {
 #[test]
 #[ignore]
 fn editor_limit_and_reopen_place() {
-    let mut pl = { let mut p = Plugins::default(); p.effects = builtin_effects(); p.scale = 1.0; p.set_rate(48000); p };
+    let mut pl = {
+        let mut p = Plugins::default();
+        p.effects = builtin_effects();
+        p.scale = 1.0;
+        p.set_rate(48000);
+        p
+    };
     let mut host = native_host();
     let index = pl.effect_index(LEMON_EQ).expect("built-in EQ");
-    let info = |t: u16| ChannelInfo { name: LEMON_EQ.into(), target: format!("Bus {t}"), enabled: true, volume: 0.8, pan: 0.0, pitch_cents: 0, range: 2, track: t, max_track: 125, misc: None, icon: None };
+    let info = |t: u16| ChannelInfo {
+        name: LEMON_EQ.into(),
+        target: format!("Bus {t}"),
+        enabled: true,
+        volume: 0.8,
+        pan: 0.0,
+        pitch_cents: 0,
+        range: 2,
+        track: t,
+        max_track: 125,
+        misc: None,
+        icon: None,
+    };
     let keys: Vec<usize> = (0..26u16).map(|i| fx_key(1 + i / 8, (i % 8) as u8)).collect();
     for &k in &keys {
         let (t, s) = fx_of(k).unwrap();
         pl.create_effect(t, s, index, None).unwrap();
     }
-    let open = |host: &app::editor_host::EditorHost, pl: &Plugins| host.editors.values().filter(|e| e.window.is_some()).count();
+    let open = |host: &app::editor_host::EditorHost, pl: &Plugins| {
+        host.editors.values().filter(|e| e.window.is_some()).count()
+    };
     // Without a main window every frame is detached.
     host.open_window(&mut pl, keys[0], info(1)).unwrap();
     let hwnd = host.window_of(keys[0]).unwrap().0;

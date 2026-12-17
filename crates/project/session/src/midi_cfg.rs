@@ -7,7 +7,6 @@
 //! checks, combos and channel boxes are declared in `crate::prefs`.
 // spec: ui/midi-settings.md §9
 
-
 /// An input device's options (Settings > MIDI ▸ Input).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InCfg {
@@ -109,7 +108,6 @@ impl Switch {
         }
     }
 
-
     pub fn on(self, st: &crate::settings_file::SettingsStore) -> bool {
         st.flag(self.key(), self != Switch::MasterSync)
     }
@@ -145,7 +143,8 @@ impl Curve {
     }
 
     fn parse(v: &str) -> Option<Curve> {
-        let mut f = v.split(',').map(|s| s.trim().parse::<f32>().ok().filter(|x| x.is_finite()).map(|x| x.clamp(0.0, 1.0)));
+        let mut f =
+            v.split(',').map(|s| s.trim().parse::<f32>().ok().filter(|x| x.is_finite()).map(|x| x.clamp(0.0, 1.0)));
         Some(Curve { lo: f.next()??, hi: f.next()??, mid: f.next()?? })
     }
 }

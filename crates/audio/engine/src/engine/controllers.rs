@@ -107,7 +107,12 @@ impl Engine {
                         Target::SlotParam(t, s, k) => (Dest::Slot(usize::from(t), usize::from(s)), k),
                         _ => continue,
                     };
-                    self.params.events.push(ParamEvent { dest, offset: 0, index: u32::from(index), value: n as f64 / 1_073_741_824.0 });
+                    self.params.events.push(ParamEvent {
+                        dest,
+                        offset: 0,
+                        index: u32::from(index),
+                        value: n as f64 / 1_073_741_824.0,
+                    });
                 }
             } else {
                 self.auto_value(link.target, n, len);
@@ -131,7 +136,8 @@ mod tests {
     /// the links given; nothing plays.
     fn project(settings: Settings, links: Vec<ControllerLink>) -> Project {
         let mut mixer: Vec<MixerTrack> = (0..4).map(MixerTrack::new).collect();
-        mixer[1].slots[0] = Some(SlotPlugin { id: Id::NONE, name: "Fruity Peak Controller".into(), state: settings.to_state() });
+        mixer[1].slots[0] =
+            Some(SlotPlugin { id: Id::NONE, name: "Fruity Peak Controller".into(), state: settings.to_state() });
         Project { ppq: 96, tempo: Some(130.0), mixer, controller_links: links, ..Project::default() }
     }
 
@@ -150,7 +156,12 @@ mod tests {
         let s = Settings { base: 32768, amount: 0, ..Settings::default() };
         let mut inverted = pc_link(1, mixer(3, MIXER_VOLUME));
         inverted.formula = Some("1-Input*0.5".into());
-        let links = vec![pc_link(1, mixer(2, MIXER_VOLUME)), inverted, ControllerLink::new(0x7000 + 64 + 5, 1, mixer(0, MIXER_VOLUME)), pc_link(1, 0x7000_1FF0)];
+        let links = vec![
+            pc_link(1, mixer(2, MIXER_VOLUME)),
+            inverted,
+            ControllerLink::new(0x7000 + 64 + 5, 1, mixer(0, MIXER_VOLUME)),
+            pc_link(1, 0x7000_1FF0),
+        ];
         let p = project(s, links);
         let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 44100, PlayMode::Song);
         e.set_looping(true);
@@ -221,7 +232,8 @@ mod tests {
             e.run_controllers(212);
             vols.push(vol(&e, 2));
         }
-        let want = |ticks: f64| (16000.0 * (0.5 - decay_per_tick(66) * ticks).max(0.0) * amount_factor(179)).round() as i32;
+        let want =
+            |ticks: f64| (16000.0 * (0.5 - decay_per_tick(66) * ticks).max(0.0) * amount_factor(179)).round() as i32;
         assert_eq!(vols, (0..6).map(|k| want(k as f64)).collect::<Vec<_>>());
     }
 
@@ -234,7 +246,8 @@ mod tests {
         let with = |formula: &str| {
             let mut p = project(Settings::default(), vec![pc_link(0, mixer(2, MIXER_VOLUME))]);
             let s = Fc { formula: formula.into(), ..Fc::default() };
-            p.mixer[1].slots[0] = Some(SlotPlugin { id: Id::NONE, name: "Fruity Formula Controller".into(), state: s.to_state() });
+            p.mixer[1].slots[0] =
+                Some(SlotPlugin { id: Id::NONE, name: "Fruity Formula Controller".into(), state: s.to_state() });
             p
         };
         let mut e = Engine::new(&with("SongTime/48"), &mut SampleLibrary::new(None), 44100, PlayMode::Song);
@@ -257,11 +270,14 @@ mod tests {
     /// A smoothing link starts at its first value and moves to a new one gradually.
     #[test]
     fn smoothing_glides() {
-        let mut l = super::links(&project(Settings::default(), vec![{
-            let mut c = pc_link(1, mixer(2, MIXER_VOLUME));
-            c.bytes[12] |= 2;
-            c
-        }]))
+        let mut l = super::links(&project(
+            Settings::default(),
+            vec![{
+                let mut c = pc_link(1, mixer(2, MIXER_VOLUME));
+                c.bytes[12] |= 2;
+                c
+            }],
+        ))
         .remove(0);
         let first = l.value(0.0);
         assert_eq!(first, 0);

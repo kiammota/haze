@@ -94,7 +94,10 @@ impl App {
         } else {
             if !s.touch.placed {
                 let (w, h) = crate::views::touch::SIZE;
-                s.touch.pos = (((s.screen.0 - w) / 2.0).max(0.0).round(), ((s.screen.1 - h) / 2.0).max(crate::views::work_y(s)).round());
+                s.touch.pos = (
+                    ((s.screen.0 - w) / 2.0).max(0.0).round(),
+                    ((s.screen.1 - h) / 2.0).max(crate::views::work_y(s)).round(),
+                );
                 s.touch.placed = true;
             }
             s.raise(Win::Touch);
@@ -138,7 +141,12 @@ impl App {
         if let Some(k) = key.filter(|_| row < self.state.session.project.channels.len()) {
             self.locked_hint(crate::rack::NoteSrc::Touch, row);
             self.sync_live();
-            self.state.session.live(crate::session::Live::NoteOn { row, key: u16::from(k), velocity: VELOCITY, midi: 0 });
+            self.state.session.live(crate::session::Live::NoteOn {
+                row,
+                key: u16::from(k),
+                velocity: VELOCITY,
+                midi: 0,
+            });
             self.state.touch.held = Some((k, row));
             self.step_edit_down(crate::step_edit::Src::Touch(k), u16::from(k), VELOCITY);
         }
@@ -174,7 +182,10 @@ mod tests {
     /// Pads: G#4 at the bottom left, up a semitone to the right and a row up; octave steps stop inside 0..=127.
     #[test]
     fn layout_and_octaves() {
-        assert_eq!((pad_note(PAD_ROOT, 0, 0), pad_note(PAD_ROOT, 3, 0), pad_note(PAD_ROOT, 0, 1), pad_note(PAD_ROOT, 3, 3)), (56, 59, 60, 71));
+        assert_eq!(
+            (pad_note(PAD_ROOT, 0, 0), pad_note(PAD_ROOT, 3, 0), pad_note(PAD_ROOT, 0, 1), pad_note(PAD_ROOT, 3, 3)),
+            (56, 59, 60, 71)
+        );
         let mut t = TouchUi::default();
         assert_eq!(t.range(), (56, 16));
         assert!(t.shift(-1) && t.shift(-1) && t.shift(-1) && t.shift(-1));
@@ -202,7 +213,10 @@ mod tests {
         app.mouse_down();
         app.mouse_up();
         assert!(app.state.shown(Win::Touch) && app.state.in_front(Win::Touch));
-        let i = (0..).map_while(|i| menus::item_at(VIEW, i)).position(|it| it.label == "Touch controller").expect("VIEW entry");
+        let i = (0..)
+            .map_while(|i| menus::item_at(VIEW, i))
+            .position(|it| it.label == "Touch controller")
+            .expect("VIEW entry");
         assert!(menus::works(VIEW, menus::item_at(VIEW, i).unwrap()));
         app.paint(&mut c, None);
 
@@ -224,7 +238,8 @@ mod tests {
         app.mouse_up();
         app.paint(&mut c, None);
         assert!(!app.state.touch.pads);
-        let (c4, cs4) = (hit_rect(&app, &Action::Touch(TouchAct::Note(48))), hit_rect(&app, &Action::Touch(TouchAct::Note(49))));
+        let (c4, cs4) =
+            (hit_rect(&app, &Action::Touch(TouchAct::Note(48))), hit_rect(&app, &Action::Touch(TouchAct::Note(49))));
         app.mouse_move(cs4.cx(), cs4.cy());
         app.mouse_down();
         assert_eq!(app.state.touch.held.map(|h| h.0), Some(49));

@@ -96,7 +96,8 @@ const PATTERNS: [(u16, &str, Rgb); 12] = [
 ];
 
 /// Song sections: marker name and first bar.
-const SECTIONS: [(&str, u32); 7] = [("Intro", 0), ("Verse", 8), ("Build", 16), ("Drop", 20), ("Break", 36), ("Drop 2", 44), ("Outro", 60)];
+const SECTIONS: [(&str, u32); 7] =
+    [("Intro", 0), ("Verse", 8), ("Build", 16), ("Drop", 20), ("Break", 36), ("Drop 2", 44), ("Outro", 60)];
 
 /// Playlist tracks, top to bottom: name, colour, and the bars (start, length) each source plays.
 fn tracks() -> Vec<(&'static str, Rgb, ClipSource, Vec<(u32, u32)>)> {
@@ -165,7 +166,13 @@ fn project(samples: &Path) -> Project {
 
     let mut patterns: Vec<Pattern> = PATTERNS
         .iter()
-        .map(|&(number, name, color)| Pattern { number, name: Some(name.into()), color: Some(color), length: Some(4 * BAR), ..Default::default() })
+        .map(|&(number, name, color)| Pattern {
+            number,
+            name: Some(name.into()),
+            color: Some(color),
+            length: Some(4 * BAR),
+            ..Default::default()
+        })
         .collect();
     let notes = pattern_notes();
     for (p, n) in patterns.iter_mut().zip(notes) {
@@ -256,15 +263,26 @@ fn pattern_notes() -> Vec<Vec<Note>> {
         .flat_map(|b| (0..4).filter(move |&q| !(b == 3 && q == 3)).map(move |q| step(KICK, b, q * 4, 110)))
         .chain([step(KICK, 3, 13, 90), step(KICK, 3, 14, 110)])
         .collect();
-    let clap: Vec<Note> = bars.clone().flat_map(|b| [step(CLAP, b, 4, 105), step(CLAP, b, 12, 110)]).chain([step(CLAP, 3, 15, 70)]).collect();
+    let clap: Vec<Note> = bars
+        .clone()
+        .flat_map(|b| [step(CLAP, b, 4, 105), step(CLAP, b, 12, 110)])
+        .chain([step(CLAP, 3, 15, 70)])
+        .collect();
     // 16th hats, accented on the beat and ghosted between, with the offbeats left to the open hat.
     let hats: Vec<Note> = bars
         .clone()
-        .flat_map(|b| (0..16).filter(|s| s % 4 != 2).map(move |s| step(HAT, b, s, if s % 4 == 0 { 100 } else { 64 + (s * 7 % 5) as u8 * 6 })))
+        .flat_map(|b| {
+            (0..16)
+                .filter(|s| s % 4 != 2)
+                .map(move |s| step(HAT, b, s, if s % 4 == 0 { 100 } else { 64 + (s * 7 % 5) as u8 * 6 }))
+        })
         .collect();
     let open: Vec<Note> = bars.clone().flat_map(|b| (0..4).map(move |q| step(OPEN_HAT, b, q * 4 + 2, 95))).collect();
     let perc_steps: [&[u32]; 4] = [&[3, 7, 10], &[3, 6, 11, 14], &[3, 7, 10], &[2, 5, 9, 11, 14]];
-    let perc: Vec<Note> = bars.clone().flat_map(|b| perc_steps[b as usize].iter().map(move |&s| step(PERC, b, s, 80 + (s % 3) as u8 * 15))).collect();
+    let perc: Vec<Note> = bars
+        .clone()
+        .flat_map(|b| perc_steps[b as usize].iter().map(move |&s| step(PERC, b, s, 80 + (s % 3) as u8 * 15)))
+        .collect();
     // The build: quarters, 8ths, 16ths, then 32nds, getting louder.
     let roll: Vec<Note> = bars
         .clone()
@@ -290,10 +308,16 @@ fn pattern_notes() -> Vec<Vec<Note>> {
     let chords: Vec<Note> = bars
         .clone()
         .flat_map(|b| {
-            let hits: &[(u32, u32, u8)] =
-                if b == 3 { &[(0, 132, 116), (144, 84, 92), (240, 40, 80), (288, 84, 100)] } else { &[(0, 132, 116), (144, 132, 94), (288, 84, 102)] };
+            let hits: &[(u32, u32, u8)] = if b == 3 {
+                &[(0, 132, 116), (144, 84, 92), (240, 40, 80), (288, 84, 100)]
+            } else {
+                &[(0, 132, 116), (144, 132, 94), (288, 84, 102)]
+            };
             hits.iter().flat_map(move |&(pos, len, vel)| {
-                CHORDS[b as usize].iter().enumerate().map(move |(k, &key)| note(CHORD, b * BAR + pos, len, key, vel - 6 * k as u8))
+                CHORDS[b as usize]
+                    .iter()
+                    .enumerate()
+                    .map(move |(k, &key)| note(CHORD, b * BAR + pos, len, key, vel - 6 * k as u8))
             })
         })
         .collect();
@@ -334,7 +358,9 @@ fn pattern_notes() -> Vec<Vec<Note>> {
             let [a, c, e] = CHORDS[b as usize];
             let tones = [a + 12, c + 12, e + 12, a + 24];
             let order = [0, 1, 2, 3, 2, 1, 2, 3];
-            (0..16).map(move |s| note(ARP, b * BAR + s * STEP, STEP - 4, tones[order[s as usize % 8]], if s % 4 == 0 { 108 } else { 78 }))
+            (0..16).map(move |s| {
+                note(ARP, b * BAR + s * STEP, STEP - 4, tones[order[s as usize % 8]], if s % 4 == 0 { 108 } else { 78 })
+            })
         })
         .collect();
     let pad: Vec<Note> = bars
@@ -349,7 +375,9 @@ fn pattern_notes() -> Vec<Vec<Note>> {
         let r = ROOTS[b as usize];
         let third = if b == 0 { 3 } else { 4 };
         [0, 2].into_iter().flat_map(move |half| {
-            [r, r + third, r + 7].into_iter().map(move |key| note(PIANO, b * BAR + half * BEAT, 2 * BEAT - 8, key, if half == 0 { 92 } else { 76 }))
+            [r, r + third, r + 7]
+                .into_iter()
+                .map(move |key| note(PIANO, b * BAR + half * BEAT, 2 * BEAT - 8, key, if half == 0 { 92 } else { 76 }))
         })
     });
     let right = hook.iter().map(|&(s, l, key, vel)| note(PIANO, s * STEP, l * STEP - 4, key - 12, vel - 10));
@@ -362,14 +390,17 @@ fn write_samples(dir: &Path) {
     let bar_s = 4.0 * 60.0 / TEMPO;
     let mut noise = Noise(0x2545_F491);
     // A sine falling from 150 to 45 Hz (the phase is the integral of 45 + 105 e^(-30 t)).
-    let kick = render(0.45, |t, _| (TAU * (45.0 * t + 105.0 / 30.0 * (1.0 - (-t * 30.0).exp()))).sin() * (-t * 7.0).exp());
+    let kick =
+        render(0.45, |t, _| (TAU * (45.0 * t + 105.0 / 30.0 * (1.0 - (-t * 30.0).exp()))).sin() * (-t * 7.0).exp());
     let clap = render(0.3, |t, _| {
-        let burst = [0.0, 0.011, 0.022].iter().map(|&o| if t >= o { (-(t - o) * 140.0).exp() } else { 0.0 }).sum::<f64>();
+        let burst =
+            [0.0, 0.011, 0.022].iter().map(|&o| if t >= o { (-(t - o) * 140.0).exp() } else { 0.0 }).sum::<f64>();
         noise.high() * (burst * 0.6 + (-t * 22.0).exp() * 0.4)
     });
     let hat = render(0.08, |t, _| noise.high() * (-t * 60.0).exp());
     let open_hat = render(0.4, |t, _| noise.high() * (-t * 9.0).exp());
-    let perc = render(0.15, |t, _| (TAU * 620.0 * t).sin() * (-t * 28.0).exp() + noise.white() * 0.2 * (-t * 60.0).exp());
+    let perc =
+        render(0.15, |t, _| (TAU * 620.0 * t).sin() * (-t * 28.0).exp() + noise.white() * 0.2 * (-t * 60.0).exp());
     // An "ah" sung on A, C and E, chopped on the 16th grid.
     let gates = [1u8, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0];
     let pitches = [220.0, 261.63, 329.63, 261.63];
@@ -382,7 +413,12 @@ fn write_samples(dir: &Path) {
         let local = t - k as f64 * s16;
         let env = (local / 0.005).min(1.0) * (-local * 9.0).exp();
         let f0 = pitches[(k / 8) % 4] * (1.0 + 0.006 * (TAU * 5.5 * t).sin());
-        let formant = |f: f64| [(800.0, 1.0), (1150.0, 0.5), (2900.0, 0.25)].iter().map(|&(c, a)| a * (-((f - c) / 180.0).powi(2)).exp()).sum::<f64>();
+        let formant = |f: f64| {
+            [(800.0, 1.0), (1150.0, 0.5), (2900.0, 0.25)]
+                .iter()
+                .map(|&(c, a)| a * (-((f - c) / 180.0).powi(2)).exp())
+                .sum::<f64>()
+        };
         let voice = (1..=24).map(|h| formant(f0 * f64::from(h)) * (TAU * f0 * f64::from(h) * t).sin()).sum::<f64>();
         voice * env * 0.6
     });

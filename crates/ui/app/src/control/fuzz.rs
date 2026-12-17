@@ -75,19 +75,33 @@ fn command(r: &mut Rng, a: &App) -> Value {
         3 => json!({"op": "set_main_pitch", "cents": r.below(2401) as i64 - 1200}),
         4 => json!({"op": "set_time_signature", "numerator": 1 + r.below(16), "denominator": 2u32 << r.below(4)}),
         5 => json!({"op": "set_info", "title": format!("T{}", r.below(100)), "author": "Fuzz"}),
-        6 => json!({"op": "set_channel", "channel": r.id(&ch), "name": format!("C{}", r.below(100)), "color": r.color(), "volume": r.unit(), "pan": r.unit() * 2.0 - 1.0, "pitch": r.below(201) as i64 - 100, "enabled": r.chance(0.5), "track": r.id(&tr), "declick": r.below(6), "swing": r.unit(), "truncate_swing": r.chance(0.5), "cut": r.below(3), "cut_by": r.below(3), "locked": r.chance(0.5)}),
-        7 => json!({"op": "set_track", "track": r.id(&tr), "name": format!("M{}", r.below(100)), "color": r.color(), "volume": r.unit(), "pan": r.unit() * 2.0 - 1.0, "stereo": r.unit() * 2.0 - 1.0, "enabled": r.chance(0.5), "polarity": r.chance(0.5), "swap": r.chance(0.5), "effects_enabled": r.chance(0.5)}),
+        6 => {
+            json!({"op": "set_channel", "channel": r.id(&ch), "name": format!("C{}", r.below(100)), "color": r.color(), "volume": r.unit(), "pan": r.unit() * 2.0 - 1.0, "pitch": r.below(201) as i64 - 100, "enabled": r.chance(0.5), "track": r.id(&tr), "declick": r.below(6), "swing": r.unit(), "truncate_swing": r.chance(0.5), "cut": r.below(3), "cut_by": r.below(3), "locked": r.chance(0.5)})
+        }
+        7 => {
+            json!({"op": "set_track", "track": r.id(&tr), "name": format!("M{}", r.below(100)), "color": r.color(), "volume": r.unit(), "pan": r.unit() * 2.0 - 1.0, "stereo": r.unit() * 2.0 - 1.0, "enabled": r.chance(0.5), "polarity": r.chance(0.5), "swap": r.chance(0.5), "effects_enabled": r.chance(0.5)})
+        }
         8 => json!({"op": "set_send", "from": r.id(&tr), "to": r.id(&tr), "level": r.unit()}),
-        9 => json!({"op": "set_eq", "track": r.id(&tr), "band": r.below(3), "gain": r.below(3601) as i64 - 1800, "frequency": r.below(65536)}),
-        10 => json!({"op": "set_pattern", "pattern": r.id(&pa), "name": format!("P{}", r.below(100)), "color": r.color(), "length": r.below(4) * 384}),
+        9 => {
+            json!({"op": "set_eq", "track": r.id(&tr), "band": r.below(3), "gain": r.below(3601) as i64 - 1800, "frequency": r.below(65536)})
+        }
+        10 => {
+            json!({"op": "set_pattern", "pattern": r.id(&pa), "name": format!("P{}", r.below(100)), "color": r.color(), "length": r.below(4) * 384})
+        }
         11 => {
             let c = r.id(&ch);
             json!({"op": "set_notes", "pattern": r.id(&pa), "channel": c, "notes": (0..r.below(4)).map(|_| { let mut n = note(r, &ch); n["channel"] = json!(c); n }).collect::<Vec<_>>()})
         }
-        12 => json!({"op": "add_notes", "pattern": r.id(&pa), "notes": (0..1 + r.below(3)).map(|_| note(r, &ch)).collect::<Vec<_>>()}),
-        13 => json!({"op": "set_playlist_track", "track": r.below(8), "name": format!("L{}", r.below(100)), "color": r.color(), "enabled": r.chance(0.5)}),
+        12 => {
+            json!({"op": "add_notes", "pattern": r.id(&pa), "notes": (0..1 + r.below(3)).map(|_| note(r, &ch)).collect::<Vec<_>>()})
+        }
+        13 => {
+            json!({"op": "set_playlist_track", "track": r.below(8), "name": format!("L{}", r.below(100)), "color": r.color(), "enabled": r.chance(0.5)})
+        }
         // Linked to an insert (not the master), or not linked.
-        55 => json!({"op": "set_playlist_track", "track": 1 + r.below(8), "link": if r.chance(0.5) && tr.len() > 1 { json!({"mixer": r.id(&tr[1..])}) } else { json!({}) }}),
+        55 => {
+            json!({"op": "set_playlist_track", "track": 1 + r.below(8), "link": if r.chance(0.5) && tr.len() > 1 { json!({"mixer": r.id(&tr[1..])}) } else { json!({}) }})
+        }
         14 => json!({"op": "move_channel", "channel": r.id(&ch), "row": r.below(ch.len() + 1)}),
         15 => json!({"op": "delete_channel", "channel": r.id(&ch)}),
         16 => json!({"op": "add_channel", "name": format!("N{}", r.below(100)), "track": r.id(&tr)}),
@@ -96,13 +110,25 @@ fn command(r: &mut Rng, a: &App) -> Value {
         19 => json!({"op": "add_pattern", "name": format!("A{}", r.below(100)), "color": r.color()}),
         20 => json!({"op": "delete_pattern", "pattern": r.id(&pa)}),
         21 => json!({"op": "add_clip", "track": r.below(8), "position": r.below(16) * 96, "pattern": r.id(&pa)}),
-        22 => json!({"op": "set_clip", "clip": r.id(&clips), "position": r.below(16) * 96, "track": r.below(8), "length": 1 + r.below(384), "muted": r.chance(0.5)}),
+        22 => {
+            json!({"op": "set_clip", "clip": r.id(&clips), "position": r.below(16) * 96, "track": r.below(8), "length": 1 + r.below(384), "muted": r.chance(0.5)})
+        }
         23 => json!({"op": "delete_clip", "clip": r.id(&clips)}),
-        24 => json!({"op": "set_slot", "track": r.id(&tr), "slot": r.below(10), "enabled": r.chance(0.5), "mix": r.unit()}),
-        25 => json!({"op": "set_clip_lfo", "channel": r.id(&ch), "on": r.chance(0.5), "amount": r.below(129), "speed": r.below(65537), "tension": r.below(257) as i64 - 128}),
-        26 => json!({"op": "set_midi_out", "channel": r.id(&ch), "midi_channel": r.below(16), "patch": r.below(129), "bank": r.below(129) as i64 - 1, "send_levels": r.chance(0.5)}),
-        27 => json!({"op": "set_project", "beats": 1 + r.below(32), "steps": 1 + r.below(16), "signature": r.chance(0.5), "panning_law": if r.chance(0.5) { "circular" } else { "triangular" }, "play_truncated": r.chance(0.5), "pdc": r.chance(0.5)}),
-        28 => json!({"op": "set_track", "track": r.id(&tr), "separator": r.chance(0.5), "dock": (["left", "middle", "right"][r.below(3)]), "threaded": r.chance(0.5), "latency_in": r.unit() * 20.0, "latency_out": -r.unit() * 20.0, "audio_in": r.below(3) as i32 - 1, "audio_out": r.below(3) as i32 - 1, "rec_source": r.below(6), "monitor": (["off", "armed", "on"][r.below(3)]), "armed": r.chance(0.5)}),
+        24 => {
+            json!({"op": "set_slot", "track": r.id(&tr), "slot": r.below(10), "enabled": r.chance(0.5), "mix": r.unit()})
+        }
+        25 => {
+            json!({"op": "set_clip_lfo", "channel": r.id(&ch), "on": r.chance(0.5), "amount": r.below(129), "speed": r.below(65537), "tension": r.below(257) as i64 - 128})
+        }
+        26 => {
+            json!({"op": "set_midi_out", "channel": r.id(&ch), "midi_channel": r.below(16), "patch": r.below(129), "bank": r.below(129) as i64 - 1, "send_levels": r.chance(0.5)})
+        }
+        27 => {
+            json!({"op": "set_project", "beats": 1 + r.below(32), "steps": 1 + r.below(16), "signature": r.chance(0.5), "panning_law": if r.chance(0.5) { "circular" } else { "triangular" }, "play_truncated": r.chance(0.5), "pdc": r.chance(0.5)})
+        }
+        28 => {
+            json!({"op": "set_track", "track": r.id(&tr), "separator": r.chance(0.5), "dock": (["left", "middle", "right"][r.below(3)]), "threaded": r.chance(0.5), "latency_in": r.unit() * 20.0, "latency_out": -r.unit() * 20.0, "audio_in": r.below(3) as i32 - 1, "audio_out": r.below(3) as i32 - 1, "rec_source": r.below(6), "monitor": (["off", "armed", "on"][r.below(3)]), "armed": r.chance(0.5)})
+        }
         29 => json!({"op": "reset_track", "track": r.id(&tr)}),
         30 => json!({"op": "set_auto_bypass", "on": r.chance(0.5)}),
         31 => json!({"op": "move_track", "track": r.id(&tr), "to": 1 + r.below(8)}),
@@ -111,30 +137,52 @@ fn command(r: &mut Rng, a: &App) -> Value {
         35 => json!({"op": "shift_patterns", "from": 1 + r.below(6), "by": if r.chance(0.5) { 1 } else { -1 }}),
         36 => json!({"op": "move_pattern", "from": 1 + r.below(8), "to": 1 + r.below(8)}),
         37 => json!({"op": "clone_pattern", "pattern": r.id(&pa)}),
-        38 => json!({"op": "transpose_pattern", "pattern": r.id(&pa), "semitones": r.below(25) as i64 - 12, "channels": if r.chance(0.5) { vec![r.id(&ch)] } else { Vec::new() }}),
+        38 => {
+            json!({"op": "transpose_pattern", "pattern": r.id(&pa), "semitones": r.below(25) as i64 - 12, "channels": if r.chance(0.5) { vec![r.id(&ch)] } else { Vec::new() }})
+        }
         39 => json!({"op": "split_pattern", "pattern": r.id(&pa)}),
         40 => json!({"op": "set_pattern_signature", "pattern": r.id(&pa), "numerator": r.below(8), "denominator": 4}),
-        57 => json!({"op": "set_misc", "channel": r.id(&ch), "values": {"arp_dir": r.below(6) as f64, "echo_feed": r.unit(), "time_gate": r.unit()}}),
-        58 => json!({"op": "set_start_value", "target": 0x4000_0001u32 + [0, 1, 4][r.below(3)], "value": (if r.chance(0.3) { Value::Null } else { json!(r.unit()) })}),
-        56 => json!({"op": "set_pattern_markers", "pattern": r.id(&pa), "markers": [{"position": r.below(4) * 96, "kind": 8, "numerator": 1 + r.below(8), "denominator": 4}]}),
+        57 => {
+            json!({"op": "set_misc", "channel": r.id(&ch), "values": {"arp_dir": r.below(6) as f64, "echo_feed": r.unit(), "time_gate": r.unit()}})
+        }
+        58 => {
+            json!({"op": "set_start_value", "target": 0x4000_0001u32 + [0, 1, 4][r.below(3)], "value": (if r.chance(0.3) { Value::Null } else { json!(r.unit()) })})
+        }
+        56 => {
+            json!({"op": "set_pattern_markers", "pattern": r.id(&pa), "markers": [{"position": r.below(4) * 96, "kind": 8, "numerator": 1 + r.below(8), "denominator": 4}]})
+        }
         41 => json!({"op": "clone_channel", "channel": r.id(&ch)}),
-        43 => json!({"op": "set_loops", "pattern": r.id(&pa), "mode": r.below(4), "loops": [{"channel": r.id(&ch), "value": if r.chance(0.5) { Some(1 + r.below(16)) } else { None }}]}),
-        44 => json!({"op": "set_groups", "groups": ["A", "Unsorted"], "channels": [{"channel": r.id(&ch), "group": if r.chance(0.5) { Some(r.below(2)) } else { None }}], "shown": if r.chance(0.5) { Some(r.below(2)) } else { None }}),
+        43 => {
+            json!({"op": "set_loops", "pattern": r.id(&pa), "mode": r.below(4), "loops": [{"channel": r.id(&ch), "value": if r.chance(0.5) { Some(1 + r.below(16)) } else { None }}]})
+        }
+        44 => {
+            json!({"op": "set_groups", "groups": ["A", "Unsorted"], "channels": [{"channel": r.id(&ch), "group": if r.chance(0.5) { Some(r.below(2)) } else { None }}], "shown": if r.chance(0.5) { Some(r.below(2)) } else { None }})
+        }
         53 => json!({"op": "add_arrangement", "name": format!("A{}", r.below(9))}),
         // In position order, as the playlist keeps clips (a list out of order keeps its order, which a file sorts).
         51 => {
             let p = r.below(16) * 96;
             json!({"op": "set_clips", "clips": [{"id": r.id(&clips), "track": 1 + r.below(8), "position": p, "length": 1 + r.below(384)}, {"track": 1 + r.below(8), "position": p + 96 * (1 + r.below(8)), "length": 96, "pattern": 1 + r.below(4)}]})
         }
-        52 => json!({"op": "set_markers", "markers": [{"position": r.below(8) * 384, "name": "A"}, {"position": r.below(8) * 384, "kind": r.below(6)}]}),
-        50 => json!({"op": "add_marker", "marker": {"position": r.below(8) * 384, "name": format!("M{}", r.below(9)), "kind": r.below(6)}}),
+        52 => {
+            json!({"op": "set_markers", "markers": [{"position": r.below(8) * 384, "name": "A"}, {"position": r.below(8) * 384, "kind": r.below(6)}]})
+        }
+        50 => {
+            json!({"op": "add_marker", "marker": {"position": r.below(8) * 384, "name": format!("M{}", r.below(9)), "kind": r.below(6)}})
+        }
         46 => json!({"op": "swap_playlist_tracks", "track": 1 + r.below(8), "with": 1 + r.below(8)}),
         47 => json!({"op": "insert_playlist_track", "at": 1 + r.below(8)}),
         48 => json!({"op": "delete_playlist_track", "track": 1 + r.below(8)}),
         49 => json!({"op": "reset_playlist_track", "track": 1 + r.below(8)}),
-        45 => json!({"op": "replace_instrument", "channel": r.id(&ch), "plugin": if r.chance(0.5) { Some("MIDI Out") } else { None }}),
-        42 => json!({"op": "set_step", "pattern": r.id(&pa), "channel": r.id(&ch), "step": r.below(32), "on": r.chance(0.5), "mute": r.chance(0.5)}),
-        34 => json!({"op": "set_slot", "track": r.id(&tr), "slot": r.below(10), "name": format!("S{}", r.below(9)), "color": r.color()}),
+        45 => {
+            json!({"op": "replace_instrument", "channel": r.id(&ch), "plugin": if r.chance(0.5) { Some("MIDI Out") } else { None }})
+        }
+        42 => {
+            json!({"op": "set_step", "pattern": r.id(&pa), "channel": r.id(&ch), "step": r.below(32), "on": r.chance(0.5), "mute": r.chance(0.5)})
+        }
+        34 => {
+            json!({"op": "set_slot", "track": r.id(&tr), "slot": r.below(10), "name": format!("S{}", r.below(9)), "color": r.color()})
+        }
         _ => json!({"op": "load_sample", "channel": r.id(&ch), "path": "/no/such/folder/snare.wav"}),
     }
 }
@@ -145,7 +193,11 @@ fn same<T: std::fmt::Debug + PartialEq>(a: &T, b: &T, what: &str) {
         let (x, y) = (format!("{a:?}"), format!("{b:?}"));
         let i = x.bytes().zip(y.bytes()).take_while(|(p, q)| p == q).count();
         let from = x[..i].char_indices().rev().nth(300).map_or(0, |c| c.0);
-        panic!("{what}: differs at\n  now: ...{}\n  was: ...{}", &x[from..(i + 200).min(x.len())], &y[from..(i + 200).min(y.len())]);
+        panic!(
+            "{what}: differs at\n  now: ...{}\n  was: ...{}",
+            &x[from..(i + 200).min(x.len())],
+            &y[from..(i + 200).min(y.len())]
+        );
     }
 }
 
@@ -156,7 +208,9 @@ fn as_saved(q: &Value) -> Value {
         q[key].as_array().into_iter().flatten().filter_map(|t| Some((t["id"].as_u64()?, t[by].clone()))).collect()
     };
     let (tracks, patterns, channels) = (map("mixer", "number"), map("patterns", "number"), map("channels", "row"));
-    let named = |m: &std::collections::HashMap<u64, Value>, v: &Value| v.as_u64().and_then(|id| m.get(&id).cloned()).unwrap_or(Value::Null);
+    let named = |m: &std::collections::HashMap<u64, Value>, v: &Value| {
+        v.as_u64().and_then(|id| m.get(&id).cloned()).unwrap_or(Value::Null)
+    };
     let mut q = q.clone();
     let o = q.as_object_mut().unwrap();
     o.remove("selected_channel");
@@ -200,7 +254,9 @@ fn close(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Number(x), Value::Number(y)) => (x.as_f64().unwrap() - y.as_f64().unwrap()).abs() <= 0.02,
         (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| close(p, q)),
-        (Value::Object(x), Value::Object(y)) => x.len() == y.len() && x.iter().all(|(k, p)| y.get(k).is_some_and(|q| close(p, q))),
+        (Value::Object(x), Value::Object(y)) => {
+            x.len() == y.len() && x.iter().all(|(k, p)| y.get(k).is_some_and(|q| close(p, q)))
+        }
         _ => a == b,
     }
 }
@@ -208,8 +264,12 @@ fn close(a: &Value, b: &Value) -> bool {
 /// Where `a` and `b` first differ past `close`, as a path and the two values.
 fn far(a: &Value, b: &Value, at: &str) -> Option<String> {
     match (a, b) {
-        (Value::Array(x), Value::Array(y)) if x.len() == y.len() => x.iter().zip(y).enumerate().find_map(|(i, (p, q))| far(p, q, &format!("{at}[{i}]"))),
-        (Value::Object(x), Value::Object(y)) if x.len() == y.len() && x.keys().all(|k| y.contains_key(k)) => x.iter().find_map(|(k, p)| far(p, &y[k], &format!("{at}.{k}"))),
+        (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
+            x.iter().zip(y).enumerate().find_map(|(i, (p, q))| far(p, q, &format!("{at}[{i}]")))
+        }
+        (Value::Object(x), Value::Object(y)) if x.len() == y.len() && x.keys().all(|k| y.contains_key(k)) => {
+            x.iter().find_map(|(k, p)| far(p, &y[k], &format!("{at}.{k}")))
+        }
         _ => (!close(a, b)).then(|| format!("{at}: {a} / {b}")),
     }
 }
@@ -223,7 +283,13 @@ fn sends_land(a: &App, what: &str) {
         .unwrap()
         .iter()
         .filter(|m| m["sends"].as_array().unwrap().iter().any(|d| d["to"].is_null()))
-        .map(|m| format!("track {}: routes {:?}", m["number"], p.mixer.iter().find(|t| u64::from(t.id.0) == m["id"].as_u64().unwrap()).map(|t| &t.routes)))
+        .map(|m| {
+            format!(
+                "track {}: routes {:?}",
+                m["number"],
+                p.mixer.iter().find(|t| u64::from(t.id.0) == m["id"].as_u64().unwrap()).map(|t| &t.routes)
+            )
+        })
         .collect();
     let numbers: Vec<u16> = p.mixer.iter().map(|m| m.index).collect();
     assert!(lost.is_empty(), "{what}: a send to no track: {lost:?} (the mixer's numbers {numbers:?})");
@@ -238,7 +304,8 @@ fn fuzz(seed: u64, lists: usize) {
     for k in 0..lists {
         let list: Vec<Value> = (0..1 + r.below(4)).map(|_| command(&mut r, &a)).collect();
         let what = format!("seed {seed}, list {k}: {}", Value::Array(list.clone()));
-        let cmds: Vec<Command> = list.iter().map(|c| serde_json::from_value(c.clone()).unwrap_or_else(|e| panic!("{what}: {e}"))).collect();
+        let cmds: Vec<Command> =
+            list.iter().map(|c| serde_json::from_value(c.clone()).unwrap_or_else(|e| panic!("{what}: {e}"))).collect();
         let back: Vec<Command> = serde_json::from_value(serde_json::to_value(&cmds).unwrap()).unwrap();
         assert_eq!(back, cmds, "{what}: the JSON form reads back");
         let (before, steps) = (reading(&a), a.state.session.history.at());
@@ -290,7 +357,10 @@ fn fuzz(seed: u64, lists: usize) {
         c.tick();
     }
     let _ = std::fs::remove_dir_all(&dir);
-    let (saved, reopened) = (as_saved(&crate::control::query_ui::project(&a.state)), as_saved(&crate::control::query_ui::project(&c.state)));
+    let (saved, reopened) = (
+        as_saved(&crate::control::query_ui::project(&a.state)),
+        as_saved(&crate::control::query_ui::project(&c.state)),
+    );
     if let Some(d) = far(&reopened, &saved, "") {
         panic!("seed {seed}: saved and opened again (reopened / saved): {}", &d[..d.len().min(1500)]);
     }
@@ -302,4 +372,3 @@ fn commands_fuzzed() {
         fuzz(seed, 90); // under the history's 100 steps
     }
 }
-

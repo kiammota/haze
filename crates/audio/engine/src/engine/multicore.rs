@@ -22,7 +22,10 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use super::{instrument_job, mix_track, pdc, render_voice, render_voice_into, InstClip, InstCx, InstLane, InstTuning, Lane, MixTrack, Voice};
+use super::{
+    instrument_job, mix_track, pdc, render_voice, render_voice_into, InstClip, InstCx, InstLane, InstTuning, Lane,
+    MixTrack, Voice,
+};
 use crate::parallel::{Graph, Pool};
 use crate::TransportInfo;
 
@@ -331,12 +334,16 @@ impl Multicore {
 
     /// The pool, while the mixer is to use it.
     fn mixer_pool(&self) -> Option<Arc<Pool>> {
-        self.pool.clone().filter(|p| p.workers() > 0 && (!self.follow || (crate::parallel::mixer_on() && self.wanted())))
+        self.pool
+            .clone()
+            .filter(|p| p.workers() > 0 && (!self.follow || (crate::parallel::mixer_on() && self.wanted())))
     }
 
     /// The pool, while the generators are to use it.
     fn generator_pool(&self) -> Option<Arc<Pool>> {
-        self.pool.clone().filter(|p| p.workers() > 0 && (!self.follow || (crate::parallel::generators_on() && self.wanted())))
+        self.pool
+            .clone()
+            .filter(|p| p.workers() > 0 && (!self.follow || (crate::parallel::generators_on() && self.wanted())))
     }
 
     /// An engine taking over from `old` goes on from the gains its channels' instruments ended on.
@@ -369,7 +376,8 @@ impl Multicore {
         }
         // A poisoned instance (it panicked while held) stays silent.
         self.gen_jobs.clear();
-        self.gen_jobs.extend((0..nc).filter(|&c| cx.channels[c].instrument.0.as_ref().is_some_and(|i| !i.is_poisoned())));
+        self.gen_jobs
+            .extend((0..nc).filter(|&c| cx.channels[c].instrument.0.as_ref().is_some_and(|i| !i.is_poisoned())));
         let voices = p.voices.as_ref().map_or(0, |v| v.0.len());
         let pool = self.generator_pool().filter(|_| self.gen_jobs.len() + voices.min(2) > 1);
         if let Some(pool) = pool {
@@ -415,13 +423,26 @@ impl Multicore {
         }
         let scratch = &mut self.lanes[0];
         for &c in &self.gen_jobs {
-            let lane = InstLane { c, fines: &mut tuning[c], owed: &mut owed[c], pad: pads.get_mut(c), until: &mut *until, out: &mut self.inst_out[c] };
+            let lane = InstLane {
+                c,
+                fines: &mut tuning[c],
+                owed: &mut owed[c],
+                pad: pads.get_mut(c),
+                until: &mut *until,
+                out: &mut self.inst_out[c],
+            };
             instrument_job(cx, lane, scratch);
         }
     }
 
     /// The generators on the pool. `Err` gives the parts back untouched when the pool is busy.
-    fn generators_on<'a>(&mut self, pool: &Pool, cx: &InstCx, mut p: GenParts<'a>, chunk: usize) -> Result<(), GenParts<'a>> {
+    fn generators_on<'a>(
+        &mut self,
+        pool: &Pool,
+        cx: &InstCx,
+        mut p: GenParts<'a>,
+        chunk: usize,
+    ) -> Result<(), GenParts<'a>> {
         let deadline = p.until.unwrap_or_else(|| Instant::now() + cx.wait);
         let (voices, w) = match p.voices.as_mut() {
             Some((v, w)) => ((v.as_mut_ptr(), v.len()), *w),
@@ -536,7 +557,9 @@ impl Multicore {
             sig.push(m.routes.len() as u32);
             sig.extend(m.routes.iter().map(|r| r.dest as u32));
             sig.push(m.effects.len() as u32);
-            sig.extend(m.effects.iter().flat_map(|f| [f.key.map_or(none, |k| k as u32), f.main.map_or(none, |k| k as u32)]));
+            sig.extend(
+                m.effects.iter().flat_map(|f| [f.key.map_or(none, |k| k as u32), f.main.map_or(none, |k| k as u32)]),
+            );
         }
         if *sig == self.sig {
             return;
@@ -687,7 +710,11 @@ impl<'a> Shapes<'a> {
     /// # Safety
     /// Only channel `c`'s turn touches them, and one iterator at a time.
     pub unsafe fn of_channel(self, c: usize) -> impl Iterator<Item = &'a mut InstClip> {
-        self.channels.iter().enumerate().filter(move |&(_, &ch)| ch == c).map(move |(i, _)| unsafe { &mut *self.ptr.add(i) })
+        self.channels
+            .iter()
+            .enumerate()
+            .filter(move |&(_, &ch)| ch == c)
+            .map(move |(i, _)| unsafe { &mut *self.ptr.add(i) })
     }
 }
 
@@ -872,7 +899,9 @@ pub(super) mod tests {
     fn effect(k: u32) -> SlotPlugin {
         use effects::*;
         match k % 9 {
-            0 => slot("Fruity Reeverb 2", reverb::Settings { knobs: reverb::DEFAULTS, ..Default::default() }.to_state()),
+            0 => {
+                slot("Fruity Reeverb 2", reverb::Settings { knobs: reverb::DEFAULTS, ..Default::default() }.to_state())
+            }
             1 => slot("Fruity Delay 3", delay::Settings { v: delay::DEFAULTS }.to_state()),
             2 => slot("Fruity Chorus", chorus::Settings { v: chorus::DEFAULTS }.to_state()),
             3 => slot("Fruity Filter", filter::Settings { v: filter::DEFAULTS, ..Default::default() }.to_state()),
@@ -997,7 +1026,12 @@ pub(super) mod tests {
         for c in 0..channels {
             for _ in 0..3 {
                 let pos = rng.below(2 * 96);
-                notes.push(Note { length: 24 + rng.below(96), key: 48 + rng.below(24) as u16, velocity: 60 + rng.below(60) as u8, ..Note::step(c, pos) });
+                notes.push(Note {
+                    length: 24 + rng.below(96),
+                    key: 48 + rng.below(24) as u16,
+                    velocity: 60 + rng.below(60) as u8,
+                    ..Note::step(c, pos)
+                });
             }
         }
         Project {
@@ -1036,7 +1070,10 @@ pub(super) mod tests {
         e.render_ticks(TICKS, &mut out);
         assert_eq!(e.multicore.ran, if on { TICKS as u64 } else { 0 }, "mixer ticks on the pool");
         // The generators of a tick with nothing playing stay on the rendering thread.
-        assert!(if on { e.multicore.gen_ran > TICKS as u64 / 2 } else { e.multicore.gen_ran == 0 }, "generator ticks on the pool");
+        assert!(
+            if on { e.multicore.gen_ran > TICKS as u64 / 2 } else { e.multicore.gen_ran == 0 },
+            "generator ticks on the pool"
+        );
         (out, e.take_track_audio())
     }
 
@@ -1333,6 +1370,9 @@ pub(super) mod tests {
                 });
             }
         });
-        assert_eq!(clips.iter().map(|c| c.sent).collect::<Vec<_>>(), vec![Some(1.0), Some(3.0), Some(3.0), Some(6.0), Some(6.0)]);
+        assert_eq!(
+            clips.iter().map(|c| c.sent).collect::<Vec<_>>(),
+            vec![Some(1.0), Some(3.0), Some(3.0), Some(6.0), Some(6.0)]
+        );
     }
 }

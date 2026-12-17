@@ -140,7 +140,11 @@ impl Fft {
     fn new(n: usize) -> Fft {
         debug_assert!(n.is_power_of_two());
         let a = |k: usize| -2.0 * std::f64::consts::PI * k as f64 / n as f64;
-        Fft { n, cos: (0..n / 2).map(|k| a(k).cos() as f32).collect(), sin: (0..n / 2).map(|k| a(k).sin() as f32).collect() }
+        Fft {
+            n,
+            cos: (0..n / 2).map(|k| a(k).cos() as f32).collect(),
+            sin: (0..n / 2).map(|k| a(k).sin() as f32).collect(),
+        }
     }
 
     fn run(&self, re: &mut [f32], im: &mut [f32]) {

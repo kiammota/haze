@@ -29,8 +29,16 @@ pub const POSITION: usize = 7;
 
 /// The settings' ranges (spec "Settings"; stored values are used as they are). The difference output's range is the
 /// editor's (FL lists the routes of the track; 126 is the most a track can have).
-pub const RANGES: [(i32, i32); PARAMS] =
-    [(-25600, 25600), (-25600, 25600), (-25600, 25600), (-25600, 25600), (-4096, 4096), (-4096, 4096), (0, 126), (-1, 1)];
+pub const RANGES: [(i32, i32); PARAMS] = [
+    (-25600, 25600),
+    (-25600, 25600),
+    (-25600, 25600),
+    (-25600, 25600),
+    (-4096, 4096),
+    (-4096, 4096),
+    (0, 126),
+    (-1, 1),
+];
 
 /// FL's "Default" preset (what a new Stereo Shaper holds): the levels at 100 %, nothing else, the effects "post".
 pub const DEFAULTS: [i32; PARAMS] = [0, 12800, 12800, 0, 0, 0, 0, 1];
@@ -83,11 +91,7 @@ pub fn level_gain(v: i32) -> f32 {
         return 0.0;
     }
     let g = (((f64::from(x.abs() * (3f64.ln() as f32))).exp() - 1.0) * 0.5) as f32;
-    if x < 0.0 {
-        -g
-    } else {
-        g
-    }
+    if x < 0.0 { -g } else { g }
 }
 
 /// The gains' targets `[L, R, RL, LR]`.
@@ -321,8 +325,14 @@ impl StereoShaper {
         self.block(left.iter_mut().zip(right.iter_mut()), n, None);
     }
 
-    fn block<'a>(&mut self, frames: impl Iterator<Item = (&'a mut f32, &'a mut f32)>, n: usize, mut diff: Option<&mut [f32]>) {
-        let [mut l_, mut r_, mut rl_, mut lr_] = [0, 1, 2, 3].map(|k| self.gains[k].block(self.target[k], n, self.limit));
+    fn block<'a>(
+        &mut self,
+        frames: impl Iterator<Item = (&'a mut f32, &'a mut f32)>,
+        n: usize,
+        mut diff: Option<&mut [f32]>,
+    ) {
+        let [mut l_, mut r_, mut rl_, mut lr_] =
+            [0, 1, 2, 3].map(|k| self.gains[k].block(self.target[k], n, self.limit));
         // With no gain moving and no cross level, the cross terms are left out (which keeps a -0).
         let straight = [l_, r_, rl_, lr_].iter().all(|r| r.is_flat()) && rl_.first() == 0.0 && lr_.first() == 0.0;
         let pre = self.pre();
@@ -333,7 +343,8 @@ impl StereoShaper {
                 self.effects(&mut x);
             }
             let (gl, gr, grl, glr) = (l_.next(), r_.next(), rl_.next(), lr_.next());
-            let mut y = if straight { [gl * x[0], gr * x[1]] } else { [gl * x[0] + grl * x[1], gr * x[1] + glr * x[0]] };
+            let mut y =
+                if straight { [gl * x[0], gr * x[1]] } else { [gl * x[0] + grl * x[1], gr * x[1] + glr * x[0]] };
             if !pre {
                 self.effects(&mut y);
             }
@@ -529,7 +540,10 @@ mod tests {
         assert_eq!(e.delay(), 4);
         let mut buf = frames(&[0.0; 8], &[1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
         Effect::process(&mut e, &mut buf);
-        assert_eq!(buf.iter().skip(1).step_by(2).copied().collect::<Vec<_>>(), [0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]);
+        assert_eq!(
+            buf.iter().skip(1).step_by(2).copied().collect::<Vec<_>>(),
+            [0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]
+        );
         // Setting the delay empties the line, also to the same length.
         let mut buf = frames(&[0.0; 4], &[1.0; 4]);
         Effect::process(&mut e, &mut buf);

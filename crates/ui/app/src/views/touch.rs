@@ -41,7 +41,13 @@ fn button(ui: &mut Ui, r: Rect, a: Action, hint: &'static str, face: Result<&str
     let down = ui.down(r, &a);
     let t = ui.t;
     kit::button(ui.c, t, r, kit::State::new(hov, down, on));
-    let ink = if on && super::lemon(ui) { lk::ink_on_lit(t) } else if hov { t.tx(0xffffff) } else { t.text };
+    let ink = if on && super::lemon(ui) {
+        lk::ink_on_lit(t)
+    } else if hov {
+        t.tx(0xffffff)
+    } else {
+        t.text
+    };
     match face {
         Ok(text) => label(ui, Font::new(14), r.cx(), r.cy(), true, ink, text),
         Err(icon) => icons::draw(ui.c, icon, Rect::new(r.cx() - 7.0, r.cy() - 7.0, 14.0, 14.0), ink),
@@ -72,8 +78,22 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     icons::draw(ui.c, Icon::Close, close.outset(1.0), if hov { t.tx(0xffffff) } else { t.glyph });
 
     // The octave bar: ◀ range ▶.
-    button(ui, at(8.0, 34.0, 32.0, 24.0), Action::Touch(TouchAct::Octave(-1)), "Octave down", Err(Icon::ArrowLeft), false);
-    button(ui, at(380.0, 34.0, 32.0, 24.0), Action::Touch(TouchAct::Octave(1)), "Octave up", Err(Icon::ArrowRight), false);
+    button(
+        ui,
+        at(8.0, 34.0, 32.0, 24.0),
+        Action::Touch(TouchAct::Octave(-1)),
+        "Octave down",
+        Err(Icon::ArrowLeft),
+        false,
+    );
+    button(
+        ui,
+        at(380.0, 34.0, 32.0, 24.0),
+        Action::Touch(TouchAct::Octave(1)),
+        "Octave up",
+        Err(Icon::ArrowRight),
+        false,
+    );
     let (low, n) = tc.range();
     let name = |k: u8| crate::note_names::note_name(&s.session.settings, i32::from(k));
     let range = format!("{} \u{2013} {}", name(low), name(low + n - 1));
@@ -88,7 +108,12 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         for row in 0..PADS {
             for col in 0..PADS {
                 let k = pad_note(tc.pad_root, col, row);
-                let r = Rect::new(area.x + f32::from(col) * (w + GAP), area.bottom() - h - f32::from(row) * (h + GAP), w, h);
+                let r = Rect::new(
+                    area.x + f32::from(col) * (w + GAP),
+                    area.bottom() - h - f32::from(row) * (h + GAP),
+                    w,
+                    h,
+                );
                 ui.hit(r, Action::Touch(TouchAct::Note(k)), format!("Touch controller: {}", name(k)));
                 let on = held == Some(k);
                 // Violet at the bottom to cyan at the top, as FL's pads (Lemon: the brand colour when held).
@@ -108,7 +133,13 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         for (i, &k) in whites.iter().enumerate() {
             let r = Rect::new(area.x + i as f32 * w, area.y, w, area.h);
             ui.hit(r, Action::Touch(TouchAct::Note(k)), format!("Touch controller: {}", name(k)));
-            let face = if held == Some(k) { lit } else if k % 12 == 0 { t.tx(0xb9bfc4) } else { t.tx(0xd3d8dc) };
+            let face = if held == Some(k) {
+                lit
+            } else if k % 12 == 0 {
+                t.tx(0xb9bfc4)
+            } else {
+                t.tx(0xd3d8dc)
+            };
             ui.c.fill_rect(r.inset(0.5), face);
             ui.c.fill_rect(Rect::new(r.right() - 1.0, r.y, 1.0, r.h), line);
             label(ui, Font::new(13), r.cx(), r.bottom() - 12.0, true, t.s(0x4b5155), &name(k));

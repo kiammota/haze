@@ -64,18 +64,38 @@ impl Editor for FxEditor {
         let scale = f32::from_bits(self.scale.load(Ordering::Relaxed));
         match parent {
             #[cfg(windows)]
-            ParentWindowHandle::Win32Hwnd(hwnd) => {
-                Box::new(win32::open(hwnd, scale, self.spec, self.params.clone(), self.shared.clone(), context, self.hwnd.clone()))
-            }
+            ParentWindowHandle::Win32Hwnd(hwnd) => Box::new(win32::open(
+                hwnd,
+                scale,
+                self.spec,
+                self.params.clone(),
+                self.shared.clone(),
+                context,
+                self.hwnd.clone(),
+            )),
             #[cfg(target_os = "linux")]
-            ParentWindowHandle::X11Window(window) => {
-                Box::new(gui::open(window, scale, self.spec, self.params.clone(), self.shared.clone(), context, &self.slot))
-            }
+            ParentWindowHandle::X11Window(window) => Box::new(gui::open(
+                window,
+                scale,
+                self.spec,
+                self.params.clone(),
+                self.shared.clone(),
+                context,
+                &self.slot,
+            )),
             // macOS hosts set no scale (sizes are points): the editor paints at its window's backing scale.
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
                 let scale = plugkit::gui::backing_scale(view as usize);
-                Box::new(gui::open(view as usize, scale, self.spec, self.params.clone(), self.shared.clone(), context, &self.slot))
+                Box::new(gui::open(
+                    view as usize,
+                    scale,
+                    self.spec,
+                    self.params.clone(),
+                    self.shared.clone(),
+                    context,
+                    &self.slot,
+                ))
             }
             // Elsewhere no editor opens yet.
             _ => {
@@ -211,9 +231,27 @@ impl Logic {
         true
     }
 
-    pub fn new(spec: &'static Spec, params: Arc<FxParams>, shared: Arc<Shared>, ctx: Option<Arc<dyn GuiContext>>) -> Self {
+    pub fn new(
+        spec: &'static Spec,
+        params: Arc<FxParams>,
+        shared: Arc<Shared>,
+        ctx: Option<Arc<dyn GuiContext>>,
+    ) -> Self {
         let vals = Vals::new(&*params, params.live.clone(), ctx);
-        Logic { spec, vals, params, shared, view: ViewState::default(), hits: Vec::new(), drag: None, hint: String::new(), copied: None, hosted: false, made: std::cell::Cell::new(0), told: 0 }
+        Logic {
+            spec,
+            vals,
+            params,
+            shared,
+            view: ViewState::default(),
+            hits: Vec::new(),
+            drag: None,
+            hint: String::new(),
+            copied: None,
+            hosted: false,
+            made: std::cell::Cell::new(0),
+            told: 0,
+        }
     }
 
     pub fn dragging(&self) -> bool {
@@ -341,7 +379,9 @@ impl Logic {
 
     /// Wheel: one step per notch (1/128 of the range for the settings with many steps).
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, m: Mods) -> Vec<Act> {
-        let Some((t, _)) = self.hit(x, y).filter(|(t, _)| !matches!(t, Target::Logo | Target::Text(_))) else { return vec![] };
+        let Some((t, _)) = self.hit(x, y).filter(|(t, _)| !matches!(t, Target::Logo | Target::Text(_))) else {
+            return vec![];
+        };
         let id = t.id().to_string();
         let (lo, hi) = self.range(&id);
         let steps = (hi - lo) as f32;
@@ -430,7 +470,8 @@ impl Logic {
         let Some(picked) = (self.spec.parse)(k, text) else { return };
         let shown = (self.spec.text)(k, picked);
         let cur = self.vals.plain(id).round() as i32;
-        let v = [cur, self.spec.settings[k].start].into_iter().find(|&v| (self.spec.text)(k, v) == shown).unwrap_or(picked);
+        let v =
+            [cur, self.spec.settings[k].start].into_iter().find(|&v| (self.spec.text)(k, v) == shown).unwrap_or(picked);
         if v != cur {
             self.vals.edit_plain(id, v as f32);
         }
@@ -468,7 +509,9 @@ mod win32 {
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
     use super::{Act, Btn, Logic, Mods};
@@ -624,7 +667,12 @@ mod win32 {
                 }
                 WM_MOUSEMOVE => {
                     if !w.tracking {
-                        let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
+                        let mut tme = TRACKMOUSEEVENT {
+                            cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                            dwFlags: TME_LEAVE,
+                            hwndTrack: hwnd,
+                            dwHoverTime: 0,
+                        };
                         TrackMouseEvent(&mut tme);
                         w.tracking = true;
                     }
@@ -768,7 +816,14 @@ mod win32 {
                     }
                     1
                 }
-                Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes | Cmd::Edited => 0,
+                Cmd::Changed
+                | Cmd::Note
+                | Cmd::Automate
+                | Cmd::Audio
+                | Cmd::Resizable
+                | Cmd::SetSize
+                | Cmd::Notes
+                | Cmd::Edited => 0,
             }
         }
 
@@ -849,7 +904,18 @@ mod gui {
         let thread = px::spawn(parent, size, slot, move |win| {
             let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
             let logic = Logic::new(spec, params, shared, Some(ctx));
-            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
+            let ed = Ed {
+                win,
+                canvas,
+                buf: Vec::new(),
+                scale,
+                size,
+                logic,
+                palette: plugkit::palette(),
+                last_hint: String::new(),
+                dirty: true,
+                link: peer,
+            };
             ed.run();
         });
         if thread.is_none() {
@@ -979,7 +1045,10 @@ mod gui {
 mod tests {
     use super::*;
     use crate::tests::SPECS;
-    use crate::{balance, chorus, fast_distortion, filter, flanger, formula_controller, peak_controller, phaser, soft_clipper, stereo_enhancer, stereo_shaper, transient_processor, Control};
+    use crate::{
+        balance, chorus, fast_distortion, filter, flanger, formula_controller, peak_controller, phaser, soft_clipper,
+        stereo_enhancer, stereo_shaper, transient_processor, Control,
+    };
 
     fn logic(spec: &'static Spec) -> Logic {
         let mut l = Logic::new(spec, Arc::new(FxParams::new(spec)), Arc::new(Shared::default()), None);
@@ -1006,16 +1075,26 @@ mod tests {
                 assert!(l.hits.iter().any(|h| h.t.id() == s.id), "{} {}", spec.name, s.id);
             }
             for (i, a) in l.hits.iter().enumerate() {
-                assert!(a.r.x >= 0.0 && a.r.y >= 0.0 && a.r.x + a.r.w <= w && a.r.y + a.r.h <= h, "{} {:?}", spec.name, a.t);
+                assert!(
+                    a.r.x >= 0.0 && a.r.y >= 0.0 && a.r.x + a.r.w <= w && a.r.y + a.r.h <= h,
+                    "{} {:?}",
+                    spec.name,
+                    a.t
+                );
                 for b in &l.hits[i + 1..] {
-                    let apart = a.r.x + a.r.w <= b.r.x || b.r.x + b.r.w <= a.r.x || a.r.y + a.r.h <= b.r.y || b.r.y + b.r.h <= a.r.y;
+                    let apart = a.r.x + a.r.w <= b.r.x
+                        || b.r.x + b.r.w <= a.r.x
+                        || a.r.y + a.r.h <= b.r.y
+                        || b.r.y + b.r.h <= a.r.y;
                     assert!(apart, "{}: {:?} overlaps {:?}", spec.name, a.t, b.t);
                 }
             }
             // Controls sit inside a card (a tile is its own); the display too. Cards, the hint well and the wordmark
             // stay apart.
             let cards: Vec<ui::Rect> = spec.cards.iter().map(|k| ui::Rect::span(k.x0, k.x1, k.y0, k.y1)).collect();
-            let within = |r: ui::Rect, k: &ui::Rect| r.x >= k.x && r.right() <= k.right() && r.y >= k.y && r.bottom() <= k.bottom();
+            let within = |r: ui::Rect, k: &ui::Rect| {
+                r.x >= k.x && r.right() <= k.right() && r.y >= k.y && r.bottom() <= k.bottom()
+            };
             for c in spec.controls {
                 if matches!(c, Control::Tile { .. }) {
                     continue;
@@ -1032,7 +1111,8 @@ mod tests {
             boxes.extend(spec.hint);
             for (i, a) in boxes.iter().enumerate() {
                 assert!(a.x >= 0.0 && a.y >= 0.0 && a.right() <= w && a.bottom() <= h, "{} {a:?}", spec.name);
-                let apart = |b: &ui::Rect| a.right() <= b.x || b.right() <= a.x || a.bottom() <= b.y || b.bottom() <= a.y;
+                let apart =
+                    |b: &ui::Rect| a.right() <= b.x || b.right() <= a.x || a.bottom() <= b.y || b.bottom() <= a.y;
                 assert!(boxes[i + 1..].iter().all(apart), "{}: {a:?} overlaps", spec.name);
                 assert!(Some(*a) == spec.hint || apart(&logo), "{}: {a:?} under the wordmark", spec.name);
             }
@@ -1153,9 +1233,15 @@ mod tests {
         assert_eq!(l.vals.plain("threshold"), 100.0);
         l.typed("threshold", "-6");
         assert_eq!(l.vals.plain("threshold"), 64.0);
-        assert_eq!(l.pick(&MenuReq::Param("post".into()), Cmd::Automate("post".into()), 0.0, 0.0), vec![Act::Automate(1)]);
+        assert_eq!(
+            l.pick(&MenuReq::Param("post".into()), Cmd::Automate("post".into()), 0.0, 0.0),
+            vec![Act::Automate(1)]
+        );
         let (x, y) = centre(&l, &Target::Logo);
-        assert!(matches!(l.down(x, y, Btn::Left, Mods::default(), false).last(), Some(Act::Menu(MenuReq::About, _, _))));
+        assert!(matches!(
+            l.down(x, y, Btn::Left, Mods::default(), false).last(),
+            Some(Act::Menu(MenuReq::About, _, _))
+        ));
         assert_eq!(l.hint, "Lemon Soft Clipper");
         assert!(l.wheel(x, y, 1.0, Mods::default()).is_empty());
         let about = l.menu(&MenuReq::About);
@@ -1225,7 +1311,9 @@ mod tests {
             let inside = |px: &[u32]| -> Vec<u32> {
                 let w = spec.size.0 as usize;
                 let (x0, y0) = (d.r.x as usize + 6, d.r.y as usize + 6);
-                (y0..(d.r.bottom() as usize - 6)).flat_map(|y| px[y * w + x0..y * w + d.r.right() as usize - 6].to_vec()).collect()
+                (y0..(d.r.bottom() as usize - 6))
+                    .flat_map(|y| px[y * w + x0..y * w + d.r.right() as usize - 6].to_vec())
+                    .collect()
             };
             let (px, _) = pixels(&mut l, 1.0);
             let mut drawn = |values: &[i32]| {
@@ -1248,7 +1336,8 @@ mod tests {
         let spec = soft_clipper::SPEC;
         let k = spec.index("threshold").unwrap();
         let (lo, hi) = spec.settings[k].range;
-        let v = (lo..=hi).find(|&v| v != spec.settings[k].start && (spec.parse)(k, &(spec.text)(k, v)) != Some(v)).unwrap();
+        let v =
+            (lo..=hi).find(|&v| v != spec.settings[k].start && (spec.parse)(k, &(spec.text)(k, v)) != Some(v)).unwrap();
         let mut l = logic(spec);
         l.vals.edit_plain("threshold", v as f32);
         let t = l.vals.text("threshold");
@@ -1302,7 +1391,14 @@ mod tests {
     /// plugins/lemon-filter.md §2).
     #[test]
     fn the_newer_pages_wordmarks_end_6_px_from_the_right_edge() {
-        let specs = [filter::SPEC, flanger::SPEC, phaser::SPEC, peak_controller::SPEC, formula_controller::SPEC, crate::vocoder::SPEC];
+        let specs = [
+            filter::SPEC,
+            flanger::SPEC,
+            phaser::SPEC,
+            peak_controller::SPEC,
+            formula_controller::SPEC,
+            crate::vocoder::SPEC,
+        ];
         for spec in specs {
             let mut l = logic(spec);
             let (px, w) = pixels(&mut l, 1.0);
@@ -1351,22 +1447,110 @@ mod tests {
         };
         let settings: [(&Spec, &str, &[(&str, i32)]); 13] = [
             (soft_clipper::SPEC, "soft_clipper", &[("threshold", 64), ("post", 150)]),
-            (fast_distortion::SPEC, "fast_distortion", &[("pre", 192), ("threshold", 3), ("type", 1), ("mix", 100), ("post", 110)]),
+            (
+                fast_distortion::SPEC,
+                "fast_distortion",
+                &[("pre", 192), ("threshold", 3), ("type", 1), ("mix", 100), ("post", 110)],
+            ),
             (balance::SPEC, "balance", &[("balance", -70), ("volume", 220)]),
-            (stereo_enhancer::SPEC, "stereo_enhancer", &[("separation", -54), ("phase", -248), ("pan", -18), ("invert", 1)]),
+            (
+                stereo_enhancer::SPEC,
+                "stereo_enhancer",
+                &[("separation", -54), ("phase", -248), ("pan", -18), ("invert", 1)],
+            ),
             (
                 transient_processor::SPEC,
                 "transient_processor",
-                &[("attack", 160), ("drive", 38), ("release", 120), ("attack_shape", 2), ("split", 30), ("balance", 50), ("on", 0)],
+                &[
+                    ("attack", 160),
+                    ("drive", 38),
+                    ("release", 120),
+                    ("attack_shape", 2),
+                    ("split", 30),
+                    ("balance", 50),
+                    ("on", 0),
+                ],
             ),
-            (chorus::SPEC, "chorus", &[("delay", 40), ("depth", 4375), ("stereo", 149), ("speed1", 3229), ("wave1", 587), ("wave3", 1024), ("cross", 65), ("cutoff", 4531), ("wet", 491)]),
-            (stereo_shaper::SPEC, "stereo_shaper", &[("rl", 8076), ("left", 8076), ("right", -8076), ("lr", 8076), ("delay", 1408), ("phase", -2496), ("position", 0)]),
-            (filter::SPEC, "filter", &[("cutoff", 544), ("resonance", 900), ("low", 0), ("band", 1024), ("high", 464), ("x2", 1)]),
-            (flanger::SPEC, "flanger", &[("delay", 300), ("depth", 4200), ("rate", 900), ("shape", 512), ("feed", 70), ("invert_feed", 0), ("damp", 1500), ("cross", 0)]),
-            (phaser::SPEC, "phaser", &[("sweep", 4000), ("range", 1024), ("stages", 15), ("feedback", 850), ("dry_wet", 0), ("gain", 2500)]),
-            (peak_controller::SPEC, "peak_controller", &[("base", 13568), ("amount", -120), ("decay", 30), ("lfo_amount", 200), ("speed", 13000), ("shape", 3), ("ramp", 1)]),
+            (
+                chorus::SPEC,
+                "chorus",
+                &[
+                    ("delay", 40),
+                    ("depth", 4375),
+                    ("stereo", 149),
+                    ("speed1", 3229),
+                    ("wave1", 587),
+                    ("wave3", 1024),
+                    ("cross", 65),
+                    ("cutoff", 4531),
+                    ("wet", 491),
+                ],
+            ),
+            (
+                stereo_shaper::SPEC,
+                "stereo_shaper",
+                &[
+                    ("rl", 8076),
+                    ("left", 8076),
+                    ("right", -8076),
+                    ("lr", 8076),
+                    ("delay", 1408),
+                    ("phase", -2496),
+                    ("position", 0),
+                ],
+            ),
+            (
+                filter::SPEC,
+                "filter",
+                &[("cutoff", 544), ("resonance", 900), ("low", 0), ("band", 1024), ("high", 464), ("x2", 1)],
+            ),
+            (
+                flanger::SPEC,
+                "flanger",
+                &[
+                    ("delay", 300),
+                    ("depth", 4200),
+                    ("rate", 900),
+                    ("shape", 512),
+                    ("feed", 70),
+                    ("invert_feed", 0),
+                    ("damp", 1500),
+                    ("cross", 0),
+                ],
+            ),
+            (
+                phaser::SPEC,
+                "phaser",
+                &[("sweep", 4000), ("range", 1024), ("stages", 15), ("feedback", 850), ("dry_wet", 0), ("gain", 2500)],
+            ),
+            (
+                peak_controller::SPEC,
+                "peak_controller",
+                &[
+                    ("base", 13568),
+                    ("amount", -120),
+                    ("decay", 30),
+                    ("lfo_amount", 200),
+                    ("speed", 13000),
+                    ("shape", 3),
+                    ("ramp", 1),
+                ],
+            ),
             (formula_controller::SPEC, "formula_controller", &[("a", 46592), ("b", 65536), ("c", 32768)]),
-            (crate::vocoder::SPEC, "vocoder", &[("car", 8000), ("noise", 6400), ("mod_input", 1), ("car_input", 0), ("rms", 1), ("order", 4), ("bands", 16), ("lr", 1)]),
+            (
+                crate::vocoder::SPEC,
+                "vocoder",
+                &[
+                    ("car", 8000),
+                    ("noise", 6400),
+                    ("mod_input", 1),
+                    ("car_input", 0),
+                    ("rms", 1),
+                    ("order", 4),
+                    ("bands", 16),
+                    ("lr", 1),
+                ],
+            ),
         ];
         for (spec, name, values) in settings {
             let mut l = logic(spec);

@@ -47,7 +47,8 @@ mod tests {
     const LICENCE: &str = "GPL-3.0-or-later";
 
     /// The line a file that holds others' work adds after the header's lines.
-    const SHARED_NOTE: &str = "It also holds others' work, which keeps its authors' copyright and licence, named below.";
+    const SHARED_NOTE: &str =
+        "It also holds others' work, which keeps its authors' copyright and licence, named below.";
 
     /// The folders of third-party sources kept unchanged (paths from the repository root), which keep their own headers.
     const VENDORED: [&str; 1] = [
@@ -192,16 +193,24 @@ mod tests {
         assert!(!files.is_empty(), "no source files under {}", root.display());
         let rel = |path: &Path| path.strip_prefix(&root).unwrap_or(path).to_string_lossy().replace('\\', "/");
         for (path, _) in SHARED {
-            assert!(files.iter().any(|(p, _)| rel(p) == path), "{path}, listed as holding others' work, is not a source file");
+            assert!(
+                files.iter().any(|(p, _)| rel(p) == path),
+                "{path}, listed as holding others' work, is not a source file"
+            );
         }
         for dir in VENDORED {
-            assert!(files.iter().any(|(p, _)| rel(p).starts_with(dir)), "{dir}, listed as third-party sources, holds none");
+            assert!(
+                files.iter().any(|(p, _)| rel(p).starts_with(dir)),
+                "{dir}, listed as third-party sources, holds none"
+            );
         }
         files.retain(|(p, _)| !VENDORED.iter().any(|dir| rel(p).starts_with(dir)));
 
         let mut missing: Vec<String> = files
             .iter()
-            .filter(|(path, style)| !std::fs::read_to_string(path).is_ok_and(|text| has_header(&text, *style, &lines_for(&rel(path)))))
+            .filter(|(path, style)| {
+                !std::fs::read_to_string(path).is_ok_and(|text| has_header(&text, *style, &lines_for(&rel(path))))
+            })
             .map(|(path, _)| rel(path))
             .collect();
         missing.sort();
@@ -232,7 +241,11 @@ mod tests {
         assert!(has_header(&format!("{slash}\n\n//! Docs.\n").replace('\n', "\r\n"), Style::Slash, &own));
         assert!(has_header(&format!("{slash}\n"), Style::Slash, &own), "a file that is only the header");
         assert!(has_header(&format!("{}\n\nint x;\n", header(Style::Block, &whole).join("\n")), Style::Block, &own));
-        assert!(has_header(&format!("#!/bin/sh\n{}\n\necho\n", header(Style::Hash, &whole).join("\n")), Style::Hash, &own));
+        assert!(has_header(
+            &format!("#!/bin/sh\n{}\n\necho\n", header(Style::Hash, &whole).join("\n")),
+            Style::Hash,
+            &own
+        ));
 
         assert!(!has_header("//! Docs.\n", Style::Slash, &own));
         assert!(!has_header(&format!("{}\n\n", header(Style::Hash, &whole).join("\n")), Style::Slash, &own));
@@ -248,7 +261,11 @@ mod tests {
         let check = |style: Style, holders: &[&str]| {
             has_header(&format!("{}\n\n", header(style, &with_holders(holders, &own)).join("\n")), style, &own)
         };
-        let several = ["Copyright (C) 2026 ItsAlphaNeon", "Copyright (C) 2026-2027 someone_else", "Copyright (C) 2026, 2028-2029 Third Person"];
+        let several = [
+            "Copyright (C) 2026 ItsAlphaNeon",
+            "Copyright (C) 2026-2027 someone_else",
+            "Copyright (C) 2026, 2028-2029 Third Person",
+        ];
         assert!(check(Style::Slash, &several));
         assert!(check(Style::Block, &several));
         assert!(check(Style::Hash, &several));
@@ -256,12 +273,23 @@ mod tests {
         assert!(check(Style::Slash, &["Copyright (C) 2026 Some Name <some@example.com>"]));
 
         assert!(!check(Style::Slash, &[]), "no copyright line");
-        for bad in ["Copyright (C) ItsAlphaNeon", "Copyright (C) 2026", "Copyright (C) 2026 ", "Copyright 2026 ItsAlphaNeon", "Copyright (C) 26 ItsAlphaNeon", "Copyright (C) 2026-27 ItsAlphaNeon", "Copyright (C) 2026,2027 ItsAlphaNeon"] {
+        for bad in [
+            "Copyright (C) ItsAlphaNeon",
+            "Copyright (C) 2026",
+            "Copyright (C) 2026 ",
+            "Copyright 2026 ItsAlphaNeon",
+            "Copyright (C) 26 ItsAlphaNeon",
+            "Copyright (C) 2026-27 ItsAlphaNeon",
+            "Copyright (C) 2026,2027 ItsAlphaNeon",
+        ] {
             assert!(!is_copyright(bad), "{bad:?}");
             assert!(!check(Style::Slash, &[bad]), "{bad:?}");
             assert!(!check(Style::Slash, &["Copyright (C) 2026 ItsAlphaNeon", bad]), "{bad:?} after a good line");
         }
-        let after = format!("{}\n// Copyright (C) 2026 someone_else\n\n", header(Style::Slash, &with_holders(&["Copyright (C) 2026 ItsAlphaNeon"], &own)).join("\n"));
+        let after = format!(
+            "{}\n// Copyright (C) 2026 someone_else\n\n",
+            header(Style::Slash, &with_holders(&["Copyright (C) 2026 ItsAlphaNeon"], &own)).join("\n")
+        );
         assert!(!has_header(&after, Style::Slash, &own), "a copyright line after the header");
     }
 
@@ -277,7 +305,14 @@ mod tests {
         assert!(has_header(&text, Style::Slash, &shared));
         let own = lines_for("crates/ui/app/src/lib.rs");
         assert!(!has_header(&text, Style::Slash, &own));
-        assert!(!has_header(&format!("{}\n\n", header(Style::Slash, &with_holders(&holders, &own)).join("\n")), Style::Slash, &shared));
-        assert!(!has_header(&text, Style::Slash, &lines_for("crates/audioplugins/vst2/src/abi.rs")), "another licence expression");
+        assert!(!has_header(
+            &format!("{}\n\n", header(Style::Slash, &with_holders(&holders, &own)).join("\n")),
+            Style::Slash,
+            &shared
+        ));
+        assert!(
+            !has_header(&text, Style::Slash, &lines_for("crates/audioplugins/vst2/src/abi.rs")),
+            "another licence expression"
+        );
     }
 }

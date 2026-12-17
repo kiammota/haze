@@ -77,7 +77,13 @@ struct Live {
 /// mod Y as the filter offsets.
 pub fn note_levels(key: u8, velocity: f32, own: NoteLevels) -> LevelParams {
     let vel = velocity.clamp(0.0, 1.0) * 128.0;
-    LevelParams { pan: own.pan, vol: dsp::level::curve(vel * 0.01), pitch: (f32::from(key) - 60.0) * 100.0, fcut: own.mod_x, fres: own.mod_y }
+    LevelParams {
+        pan: own.pan,
+        vol: dsp::level::curve(vel * 0.01),
+        pitch: (f32::from(key) - 60.0) * 100.0,
+        fcut: own.mod_x,
+        fres: own.mod_y,
+    }
 }
 
 /// A hosted FL native plugin. One type covers both roles: the engine calls `process_fx` when it
@@ -276,14 +282,23 @@ impl NativePlugin {
                 let init = note_levels(key, velocity, own);
                 // The channel's envelopes and LFOs take the voice's first tick at once; a plugin that renders voice by
                 // voice gets the channel filter (spec: "Voices").
-                let (channel, nominal, filter) = (self.channel, self.art_spt(), self.voice_render.then_some(self.rate.max(1)));
+                let (channel, nominal, filter) =
+                    (self.channel, self.art_spt(), self.voice_render.then_some(self.rate.max(1)));
                 let shape = self.shaping.as_mut().map(|s| s.start(&init, &channel, filter, nominal));
                 let mut fin = self.final_levels(init, 0.0);
                 if let Some(s) = &shape {
                     fin = s.levels(fin);
                 }
                 if let Some(voice) = self.plugin.trigger(init, fin, velocity, tag) {
-                    self.voices.push(Live { key, voice, released: None, tune: 0.0, shape, ending: false, ran_out: false });
+                    self.voices.push(Live {
+                        key,
+                        voice,
+                        released: None,
+                        tune: 0.0,
+                        shape,
+                        ending: false,
+                        ran_out: false,
+                    });
                 }
             }
             Ev::Off(key) => {

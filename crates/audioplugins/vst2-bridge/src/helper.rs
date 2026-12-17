@@ -69,7 +69,13 @@ fn fields_of(e: *mut Effect) -> Fields {
     unsafe {
         let e = &*e;
         let mut h = 0;
-        for (b, bit) in [(e.control.is_some(), has::CONTROL), (e.process.is_some(), has::PROCESS), (e.process_float.is_some(), has::PROCESS_FLOAT), (e.set_parameter.is_some(), has::SET_PARAM), (e.get_parameter.is_some(), has::GET_PARAM)] {
+        for (b, bit) in [
+            (e.control.is_some(), has::CONTROL),
+            (e.process.is_some(), has::PROCESS),
+            (e.process_float.is_some(), has::PROCESS_FLOAT),
+            (e.set_parameter.is_some(), has::SET_PARAM),
+            (e.get_parameter.is_some(), has::GET_PARAM),
+        ] {
             if b {
                 h |= bit;
             }
@@ -101,7 +107,9 @@ pub fn main() -> i32 {
     let (base, pid, path) = (&args[1], args[2].parse::<u32>().unwrap_or(0), &args[3]);
     // The plugin's editor sits in the host's window: the same DPI handling as the host.
     unsafe {
-        windows_sys::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(windows_sys::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        windows_sys::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(
+            windows_sys::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+        );
     }
     let host = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
     let mut chans = Vec::new();
@@ -321,7 +329,14 @@ unsafe fn process(e: *mut Effect, req: &Header, payload: &[u8]) -> Vec<u8> {
 }
 
 /// The host callback the plugin gets: each call goes to the host and its answer comes back.
-pub unsafe extern "C" fn callback(effect: *mut Effect, opcode: i32, index: i32, value: isize, ptr: *mut c_void, opt: f32) -> isize {
+pub unsafe extern "C" fn callback(
+    effect: *mut Effect,
+    opcode: i32,
+    index: i32,
+    value: isize,
+    ptr: *mut c_void,
+    opt: f32,
+) -> isize {
     let _ = effect;
     let Some(h) = HELPER.get() else {
         return if opcode == host_op::VERSION { 2400 } else { 0 };

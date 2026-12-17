@@ -8,14 +8,17 @@
 // spec: plugins/vst3-hosting.md
 
 use super::*;
-use host::Library as _;
+use ::host::Library as _;
 
 /// `<target>/bundled/<name>.vst3` of this test's own build folder, or of the usual ones.
 fn bundle(name: &str) -> Option<PathBuf> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     // target*/debug/deps/x.exe -> target*
     let own = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.parent()?.parent()?.to_path_buf()));
-    own.into_iter().chain(["target-dev", "target"].map(|t| root.join(t))).map(|t| t.join("bundled").join(format!("{name}.vst3"))).find(|p| p.exists())
+    own.into_iter()
+        .chain(["target-dev", "target"].map(|t| root.join(t)))
+        .map(|t| t.join("bundled").join(format!("{name}.vst3")))
+        .find(|p| p.exists())
 }
 
 fn module(name: &str) -> Option<Arc<Module>> {
@@ -26,7 +29,7 @@ fn module(name: &str) -> Option<Arc<Module>> {
     Some(Module::load(&p).expect("load"))
 }
 
-fn sampler() -> Option<(Arc<Module>, host::SharedPlugin)> {
+fn sampler() -> Option<(Arc<Module>, ::host::SharedPlugin)> {
     let m = module("Lemon Sampler")?;
     let p = m.clone().create(&m.plugins()[0].id).expect("create");
     Some((m, p))
@@ -42,7 +45,12 @@ fn sampler_state(wav: &Path, params: &str) -> Vec<u8> {
 fn tone(name: &str, frames: usize) -> PathBuf {
     // One file per process: test runs side by side must not write each other's.
     let wav = std::env::temp_dir().join(format!("{}-{name}", std::process::id()));
-    let t: Vec<f32> = (0..frames).flat_map(|i| { let v = (i as f32 * 0.05).sin() * 0.5; [v, v] }).collect();
+    let t: Vec<f32> = (0..frames)
+        .flat_map(|i| {
+            let v = (i as f32 * 0.05).sin() * 0.5;
+            [v, v]
+        })
+        .collect();
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &t).unwrap();
     wav
 }
@@ -54,7 +62,8 @@ fn peak(v: &[f32]) -> f32 {
 #[test]
 fn fuid_strings_follow_the_documented_layout() {
     let id = IID { data: *b"OpenStudioSamplr" };
-    let other = IID { data: [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0xA0, 0xB1, 0xC2, 0xD3, 0xE4, 0xF5, 0x06, 0x17] };
+    let other =
+        IID { data: [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0xA0, 0xB1, 0xC2, 0xD3, 0xE4, 0xF5, 0x06, 0x17] };
     if cfg!(windows) {
         // In memory (COM GUID layout) Data1 / Data2 / Data3 are little-endian numbers.
         assert_eq!(fuid_string(&id), "6E65704F74536475696F53616D706C72");
@@ -76,7 +85,13 @@ fn finds_bundles_and_single_file_modules() {
     std::fs::write(d.join("notes.txt"), b"").unwrap();
     let found = find_bundles(&[d.clone()]);
     assert_eq!(found, vec![d.join("A.vst3"), d.join("Vendor").join("Sub").join("B.vst3")]);
-    let module = if cfg!(windows) { "A.vst3" } else if cfg!(target_os = "macos") { "A" } else { "A.so" };
+    let module = if cfg!(windows) {
+        "A.vst3"
+    } else if cfg!(target_os = "macos") {
+        "A"
+    } else {
+        "A.so"
+    };
     assert_eq!(module_file(&found[0]), d.join("A.vst3").join("Contents").join(BUNDLE_ARCH).join(module));
     assert_eq!(module_file(&found[1]), found[1]);
     assert!(Module::load(&found[0]).is_err(), "an empty bundle is not a plug-in");
@@ -162,7 +177,7 @@ fn parameters_through_the_hosting_layer() {
     let Some((_m, shared)) = sampler() else { return };
     let mut p = shared.lock().unwrap();
     assert!(p.param_count() > 20);
-    let infos: Vec<host::ParamInfo> = (0..p.param_count()).filter_map(|i| p.param_info(i)).collect();
+    let infos: Vec<::host::ParamInfo> = (0..p.param_count()).filter_map(|i| p.param_info(i)).collect();
     assert_eq!(infos.len(), p.param_count());
     let start = infos.iter().find(|i| i.name == "Sample start offset").expect("start offset parameter");
     assert!(start.automatable && start.steps == 0 && !start.read_only);
@@ -197,7 +212,12 @@ fn component_handler_reports_gestures() {
     }
     assert_eq!(
         *shared.events.lock().unwrap(),
-        vec![host::ParamEvent::Begin(7), host::ParamEvent::Value(7, 0.5), host::ParamEvent::Value(7, 0.75), host::ParamEvent::End(7)]
+        vec![
+            ::host::ParamEvent::Begin(7),
+            ::host::ParamEvent::Value(7, 0.5),
+            ::host::ParamEvent::Value(7, 0.75),
+            ::host::ParamEvent::End(7)
+        ]
     );
     assert_eq!(*shared.to_processor.lock().unwrap(), vec![(7, 0.75)], "the processor gets the newest value once");
     assert_eq!(shared.restart.load(Ordering::Acquire), LATENCY_CHANGED);
@@ -257,7 +277,7 @@ fn hosts_an_effect() {
     let mut p = shared.lock().unwrap();
     assert!(p.activate(48000));
     let src: Vec<f32> = (0..2048).map(|i| (i as f32 * 0.02).sin() * 0.25).collect();
-    let run = |p: &mut dyn host::Plugin| {
+    let run = |p: &mut dyn ::host::Plugin| {
         let (mut l, mut r) = (src.clone(), src.clone());
         for _ in 0..4 {
             l.copy_from_slice(&src);
@@ -268,7 +288,8 @@ fn hosts_an_effect() {
     };
     let flat = run(&mut *p);
     assert!((flat - 0.25).abs() < 0.03, "passes the input through (peak {flat})");
-    let main = (0..p.param_count()).filter_map(|i| p.param_info(i)).find(|i| i.name == "Main level").expect("main level");
+    let main =
+        (0..p.param_count()).filter_map(|i| p.param_info(i)).find(|i| i.name == "Main level").expect("main level");
     assert!(p.set_param(main.id, 1.0));
     let loud = run(&mut *p);
     assert!(loud > flat * 4.0, "+18 dB main level (peak {loud} vs {flat})");
@@ -280,12 +301,14 @@ fn hosts_an_effect() {
 #[test]
 fn automation_is_sample_accurate() {
     use engine::HostedEffect;
-    use host::Plugin as _;
+    use ::host::Plugin as _;
     use vst3_sys::vst::{IParamValueQueue, IParameterChanges};
     let Some(m) = module("Lemon Parametric EQ") else { return };
     let mut p = Plugin::new(&m, &m.plugins()[0].id).unwrap();
     assert!(p.activate(48000));
-    let index = (0..p.param_count()).find(|&i| p.param_info(i).is_some_and(|i| i.name == "Main level")).expect("main level") as u32;
+    let index = (0..p.param_count())
+        .find(|&i| p.param_info(i).is_some_and(|i| i.name == "Main level"))
+        .expect("main level") as u32;
     let id = p.param_info(index as usize).unwrap().id;
     let src = vec![0.25f32; 2048];
     let (mut l, mut r) = (src.clone(), src.clone());
@@ -333,14 +356,30 @@ fn engine_plays_a_pattern() {
     }
     let ch = model::Channel {
         id: model::Id::NONE,
-        index: 0, kind: model::ChannelKind::Plugin, name: None, plugin: Some("Lemon Sampler".into()), plugin_state: None, color: None,
-        enabled: true, volume: 0.78125, pan: 0.0, pitch_cents: 0, mixer_track: 0, sample_path: None,
-        layer_children: vec![], envelopes: Default::default(), rack: Default::default(), misc: Default::default(), sound: Default::default(),
+        index: 0,
+        kind: model::ChannelKind::Plugin,
+        name: None,
+        plugin: Some("Lemon Sampler".into()),
+        plugin_state: None,
+        color: None,
+        enabled: true,
+        volume: 0.78125,
+        pan: 0.0,
+        pitch_cents: 0,
+        mixer_track: 0,
+        sample_path: None,
+        layer_children: vec![],
+        envelopes: Default::default(),
+        rack: Default::default(),
+        misc: Default::default(),
+        sound: Default::default(),
         lemon_icon: None,
     };
     let note = model::Note { length: 24, ..model::Note::step(0, 0) };
     let project = model::Project {
-        ppq: 96, tempo: Some(130.0), channels: vec![ch],
+        ppq: 96,
+        tempo: Some(130.0),
+        channels: vec![ch],
         patterns: vec![model::Pattern { number: 1, notes: vec![note], ..Default::default() }],
         ..Default::default()
     };
@@ -359,7 +398,12 @@ fn mono_portamento_glides_through_the_tuning_expression() {
     let Some((_m, shared)) = sampler() else { return };
     // 4 s of a 441 Hz sine at 48 kHz.
     let wav = std::env::temp_dir().join(format!("os-vst3-porta-{}.wav", std::process::id()));
-    let sine: Vec<f32> = (0..48000 * 4).flat_map(|i| { let v = (i as f32 / 48000.0 * 441.0 * std::f32::consts::TAU).sin() * 0.5; [v, v] }).collect();
+    let sine: Vec<f32> = (0..48000 * 4)
+        .flat_map(|i| {
+            let v = (i as f32 / 48000.0 * 441.0 * std::f32::consts::TAU).sin() * 0.5;
+            [v, v]
+        })
+        .collect();
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &sine).unwrap();
     {
         let mut p = shared.lock().unwrap();
@@ -369,9 +413,23 @@ fn mono_portamento_glides_through_the_tuning_expression() {
     let misc = model::ChannelMisc { mono: true, porta: true, slide: 1.0, ..Default::default() };
     let ch = model::Channel {
         id: model::Id::NONE,
-        index: 0, kind: model::ChannelKind::Plugin, name: None, plugin: Some("Lemon Sampler".into()), plugin_state: None, color: None,
-        enabled: true, volume: 0.78125, pan: 0.0, pitch_cents: 0, mixer_track: 0, sample_path: None,
-        layer_children: vec![], envelopes: Default::default(), rack: Default::default(), misc, sound: Default::default(),
+        index: 0,
+        kind: model::ChannelKind::Plugin,
+        name: None,
+        plugin: Some("Lemon Sampler".into()),
+        plugin_state: None,
+        color: None,
+        enabled: true,
+        volume: 0.78125,
+        pan: 0.0,
+        pitch_cents: 0,
+        mixer_track: 0,
+        sample_path: None,
+        layer_children: vec![],
+        envelopes: Default::default(),
+        rack: Default::default(),
+        misc,
+        sound: Default::default(),
         lemon_icon: None,
     };
     let project = model::Project { ppq: 96, tempo: Some(130.0), channels: vec![ch], ..Default::default() };
@@ -393,11 +451,15 @@ fn mono_portamento_glides_through_the_tuning_expression() {
         out.extend(buf.chunks_exact(2).map(|f| f[0]));
     }
     let window = |from_s: f32, to_s: f32| &out[(from_s * 48000.0) as usize..(to_s * 48000.0) as usize];
-    let crossings = |w: &[f32]| w.windows(2).filter(|p| p[0] <= 0.0 && p[1] > 0.0).count() as f32 / (w.len() as f32 / 48000.0);
+    let crossings =
+        |w: &[f32]| w.windows(2).filter(|p| p[0] <= 0.0 && p[1] > 0.0).count() as f32 / (w.len() as f32 / 48000.0);
     // One step per tick, n + 1 ticks at 130 BPM and 96 PPQ.
     let glide_s = (engine::laws::glide_ticks(1.0, 96) + 1) as f32 * 60.0 / (130.0 * 96.0);
-    let (before, mid, after) =
-        (crossings(window(0.5, 0.95)), crossings(window(1.0 + glide_s * 0.4, 1.0 + glide_s * 0.6)), crossings(window(1.0 + glide_s + 0.05, 2.0)));
+    let (before, mid, after) = (
+        crossings(window(0.5, 0.95)),
+        crossings(window(1.0 + glide_s * 0.4, 1.0 + glide_s * 0.6)),
+        crossings(window(1.0 + glide_s + 0.05, 2.0)),
+    );
     eprintln!("before {before:.1} Hz, mid-glide {mid:.1} Hz, after {after:.1} Hz (glide {glide_s:.3} s)");
     assert!((before - 441.0).abs() < 4.0, "first note in tune: {before}");
     assert!((after - 882.0).abs() < 8.0, "glides to the octave: {after}");
@@ -441,7 +503,14 @@ fn hosts_a_plugin_from_env() {
             p.process_fx(48000, &mut l, &mut r);
         }
         let state = p.save_state();
-        eprintln!("  params {}, latency {}, editor {}, state {:?} bytes, peak {}", p.param_count(), p.latency(), p.has_editor(), state.as_ref().map(Vec::len), peak(&l));
+        eprintln!(
+            "  params {}, latency {}, editor {}, state {:?} bytes, peak {}",
+            p.param_count(),
+            p.latency(),
+            p.has_editor(),
+            state.as_ref().map(Vec::len),
+            peak(&l)
+        );
         if let Some(s) = state {
             assert!(p.load_state(&s));
         }
@@ -453,11 +522,12 @@ mod separate {
     use super::*;
     use crate::mock::{self, Probe, EXTRA, GAIN, MODE, PEAK};
     use engine::{HostedEffect, Instrument};
-    use host::ParamEvent::{Begin, End, Value};
-    use host::Plugin as _;
+    use ::host::ParamEvent::{Begin, End, Value};
+    use ::host::Plugin as _;
 
     fn test_module(probe: &Arc<Probe>) -> Arc<Module> {
-        unsafe { Module::from_factory(Path::new("Test Gain.vst3"), mock::Factory::create(probe), None) }.expect("module")
+        unsafe { Module::from_factory(Path::new("Test Gain.vst3"), mock::Factory::create(probe), None) }
+            .expect("module")
     }
 
     fn instance(probe: &Arc<Probe>) -> (Arc<Module>, Plugin) {
@@ -502,7 +572,10 @@ mod separate {
         // Parameters are the controller's.
         assert_eq!(p.param_count(), 3);
         let g = p.param_info(0).unwrap();
-        assert_eq!((g.id, g.name.as_str(), g.unit.as_str(), g.min, g.max, g.default), (GAIN, "Gain", "dB", -24.0, 24.0, 0.5));
+        assert_eq!(
+            (g.id, g.name.as_str(), g.unit.as_str(), g.min, g.max, g.default),
+            (GAIN, "Gain", "dB", -24.0, 24.0, 0.5)
+        );
         assert!(g.automatable && !g.enumerated && !g.read_only);
         let mode = p.param_info(1).unwrap();
         assert!(mode.enumerated && mode.steps == 2);
@@ -592,14 +665,21 @@ mod separate {
         probe.controller().user_edit(MODE, 0.0);
         assert!(p.load_state(&saved));
         assert_eq!(probe.logged("comp.set_state"), ["comp.set_state 0.25"]);
-        assert_eq!(probe.logged("ctrl.set_component_state").last().map(String::as_str), Some("ctrl.set_component_state 0.25"));
+        assert_eq!(
+            probe.logged("ctrl.set_component_state").last().map(String::as_str),
+            Some("ctrl.set_component_state 0.25")
+        );
         assert_eq!(probe.logged("ctrl.set_state"), ["ctrl.set_state 1"]);
         assert_eq!((probe.controller().value(GAIN), probe.controller().value(MODE)), (0.25, 1.0));
         let (mut l, mut r) = ones(32);
         p.process_fx(48000, &mut l, &mut r);
         assert_eq!(l[0], 0.5);
         // Another class's preset is refused; bare component bytes are accepted.
-        let preset = preset::Preset { class_id: p.desc().id.clone(), component: st.component, controller: st.controller.unwrap() };
+        let preset = preset::Preset {
+            class_id: p.desc().id.clone(),
+            component: st.component,
+            controller: st.controller.unwrap(),
+        };
         let other = preset::Preset { class_id: "0".repeat(32), ..preset };
         assert!(!p.load_state(&other.to_bytes()));
         assert!(p.load_state(&0.5f64.to_le_bytes()));
@@ -616,8 +696,12 @@ mod separate {
         let saved = p.save_state().unwrap();
         assert!(p.load_state(&saved));
         let log = probe.log.lock().unwrap().clone();
-        let at = |s: &str| log.iter().rposition(|l| l.starts_with(s)).unwrap_or_else(|| panic!("{s} missing in {log:?}"));
-        assert!(at("comp.setup_processing") < at("comp.set_active 1") && at("comp.set_active 1") < at("comp.set_state"), "{log:?}");
+        let at =
+            |s: &str| log.iter().rposition(|l| l.starts_with(s)).unwrap_or_else(|| panic!("{s} missing in {log:?}"));
+        assert!(
+            at("comp.setup_processing") < at("comp.set_active 1") && at("comp.set_active 1") < at("comp.set_state"),
+            "{log:?}"
+        );
         p.idle();
         assert_eq!(probe.logged("comp.set_active"), ["comp.set_active 1"], "same latency: nothing to restart");
         probe.latency.store(32, Ordering::Release);
@@ -752,14 +836,16 @@ mod separate {
         assert!(p.activate(48000));
         // As when blocks delivered two notes on 60 (the mock takes no notes).
         let on = |key| Note { time: 0, kind: NoteKind::On, key, velocity: 1.0, ch: 0 };
-        let ids: Vec<i32> = (0..2).map(|_| unsafe { p.note_ids.event(on(60)).unwrap().event.note_on.note_id }).collect();
+        let ids: Vec<i32> =
+            (0..2).map(|_| unsafe { p.note_ids.event(on(60)).unwrap().event.note_on.note_id }).collect();
         p.ledger.start(60, -1);
         p.ledger.start(60, -1);
         Instrument::reset(&mut p);
         Instrument::reset(&mut p);
         assert_eq!(p.queue.iter().filter(|n| n.kind == NoteKind::Off && n.key == 60).count(), 2);
         let queue = std::mem::take(&mut p.queue);
-        let sent: Vec<i32> = queue.into_iter().map(|n| unsafe { p.note_ids.event(n).unwrap().event.note_off.note_id }).collect();
+        let sent: Vec<i32> =
+            queue.into_iter().map(|n| unsafe { p.note_ids.event(n).unwrap().event.note_off.note_id }).collect();
         assert_eq!(sent, ids);
     }
 
@@ -768,7 +854,7 @@ mod separate {
     mod menus {
         use super::*;
         use crate::mock::MenuTarget;
-        use host::{Menu, MenuItem};
+        use ::host::{Menu, MenuItem};
         use vst3_sys::base::{kInvalidArgument, kResultFalse, IUnknown};
         use vst3_sys::vst::{IContextMenu, IContextMenuItem, IContextMenuTarget};
 
@@ -798,7 +884,13 @@ mod separate {
             t.map_or(std::ptr::null_mut(), |t| t.as_ptr() as *mut c_void)
         }
 
-        fn add(menu: &VstPtr<dyn IContextMenu>, name: &str, tag: i32, flags: i32, t: Option<&VstPtr<dyn IContextMenuTarget>>) {
+        fn add(
+            menu: &VstPtr<dyn IContextMenu>,
+            name: &str,
+            tag: i32,
+            flags: i32,
+            t: Option<&VstPtr<dyn IContextMenuTarget>>,
+        ) {
             assert_eq!(unsafe { menu.add_item(&mut item(name, tag, flags), ptr(t)) }, kResultOk);
         }
 
@@ -840,12 +932,15 @@ mod separate {
             let menu = ctrl.context_menu(Some(GAIN));
             assert_eq!(refs(&menu), 1, "the plug-in's reference only");
             let e = entries(&menu);
-            assert_eq!(e.iter().map(|e| (e.0.as_str(), e.1, e.2)).collect::<Vec<_>>(), [("", 0, SEPARATOR), ("Create automation clip", 1, 0)]);
+            assert_eq!(
+                e.iter().map(|e| (e.0.as_str(), e.1, e.2)).collect::<Vec<_>>(),
+                [("", 0, SEPARATOR), ("Create automation clip", 1, 0)]
+            );
             assert!(!e[1].3.is_null() && e[0].3 == e[1].3, "the host's own target");
             // The plug-in shows the host entries in a menu of its own: a pick calls their target.
             let target = unsafe { VstPtr::<dyn IContextMenuTarget>::shared(e[1].3 as *mut *mut _) }.unwrap();
             assert_eq!(refs(&target), 3, "the menu's two entries and the pointer just taken");
-            let attention = host::Plugin::attention(&p).unwrap();
+            let attention = ::host::Plugin::attention(&p).unwrap();
             let before = attention.count();
             assert_eq!(unsafe { target.execute_menu_item(e[1].1) }, kResultOk);
             assert_eq!(unsafe { target.execute_menu_item(99) }, kResultFalse);
@@ -1077,7 +1172,20 @@ mod window {
             RegisterClassW(&wc);
             let title = wide("os-vst3 test");
             let style = WS_POPUP | WS_CLIPCHILDREN;
-            let hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, class.as_ptr(), title.as_ptr(), style, -20000, -20000, 1200, 900, std::ptr::null_mut(), std::ptr::null_mut(), wc.hInstance, std::ptr::null());
+            let hwnd = CreateWindowExW(
+                WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                class.as_ptr(),
+                title.as_ptr(),
+                style,
+                -20000,
+                -20000,
+                1200,
+                900,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                wc.hInstance,
+                std::ptr::null(),
+            );
             assert!(!hwnd.is_null());
             if show {
                 ShowWindow(hwnd, SW_SHOWNOACTIVATE);
@@ -1086,7 +1194,7 @@ mod window {
         }
     }
 
-    fn pump(p: &mut dyn host::Plugin, ms: u64) {
+    fn pump(p: &mut dyn ::host::Plugin, ms: u64) {
         let end = Instant::now() + Duration::from_millis(ms);
         while Instant::now() < end {
             unsafe {
@@ -1107,7 +1215,15 @@ mod window {
             let dc = GetDC(std::ptr::null_mut());
             let mem = CreateCompatibleDC(dc);
             let mut bmi: BITMAPINFO = std::mem::zeroed();
-            bmi.bmiHeader = BITMAPINFOHEADER { biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB, ..std::mem::zeroed() };
+            bmi.bmiHeader = BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: w,
+                biHeight: -h,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB,
+                ..std::mem::zeroed()
+            };
             let mut bits: *mut c_void = std::ptr::null_mut();
             let bmp = CreateDIBSection(dc, &bmi, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
             let old = SelectObject(mem, bmp);
@@ -1174,7 +1290,17 @@ mod window {
             assert!(p.activate(48000));
             let hwnd = host_window(true);
             let (w, h) = p.open_editor(hwnd as *mut c_void, 1.0).expect("editor");
-            unsafe { SetWindowPos(hwnd, std::ptr::null_mut(), 0, 0, w as i32, h as i32, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE) };
+            unsafe {
+                SetWindowPos(
+                    hwnd,
+                    std::ptr::null_mut(),
+                    0,
+                    0,
+                    w as i32,
+                    h as i32,
+                    SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+                )
+            };
             pump(&mut *p, 600);
             let mut rc: RECT = unsafe { std::mem::zeroed() };
             unsafe { GetClientRect(hwnd, &mut rc) };
@@ -1185,7 +1311,12 @@ mod window {
             let colours: std::collections::HashSet<[u8; 3]> = px.chunks_exact(4).map(|c| [c[0], c[1], c[2]]).collect();
             eprintln!("{name}: editor {w} x {h}, client {} x {}, {} colours", rc.right, rc.bottom, colours.len());
             if let Some(dir) = std::env::var_os("OS_SHOT_DIR") {
-                write_bmp(&Path::new(&dir).join(format!("vst3-{}.bmp", name.replace(' ', "-"))), w as i32, h as i32, &px);
+                write_bmp(
+                    &Path::new(&dir).join(format!("vst3-{}.bmp", name.replace(' ', "-"))),
+                    w as i32,
+                    h as i32,
+                    &px,
+                );
             }
             assert!(colours.len() > 20, "{name} paints its editor ({} colours)", colours.len());
             p.close_editor();
@@ -1219,7 +1350,11 @@ fn notes_among_output_events() {
         type_: NOTE_ON_EVENT,
         event: EventData { note_on: NoteOnEvent { channel: 3, pitch, tuning: 0.0, velocity, length: 0, note_id: -1 } },
     };
-    let off = Event { type_: NOTE_OFF_EVENT, event: EventData { note_off: NoteOffEvent { channel: 3, pitch: 60, velocity: 0.0, note_id: -1, tuning: 0.0 } }, ..on(9, 0, 0.0) };
+    let off = Event {
+        type_: NOTE_OFF_EVENT,
+        event: EventData { note_off: NoteOffEvent { channel: 3, pitch: 60, velocity: 0.0, note_id: -1, tuning: 0.0 } },
+        ..on(9, 0, 0.0)
+    };
     let other = Event { type_: 4, ..on(5, 61, 1.0) };
     let list = EventList::create();
     for e in [on(2, 60, 0.5), other, on(6, 64, 0.0), off] {
@@ -1236,7 +1371,10 @@ fn notes_among_output_events() {
 #[test]
 fn note_offs_carry_their_note_ons_id() {
     let mut ids = NoteIds::new();
-    let mut ev = |kind, key, ch| ids.event(Note { time: 0, kind, key, velocity: if kind == NoteKind::Tune { 2.0 } else { 1.0 }, ch }).expect("event");
+    let mut ev = |kind, key, ch| {
+        ids.event(Note { time: 0, kind, key, velocity: if kind == NoteKind::Tune { 2.0 } else { 1.0 }, ch })
+            .expect("event")
+    };
     let on_id = |e: Event| unsafe { e.event.note_on.note_id };
     let off = |e: Event| unsafe { (e.event.note_off.note_id, e.event.note_off.channel) };
     let a = on_id(ev(NoteKind::On, 60, 2));
@@ -1264,7 +1402,13 @@ fn note_ids_past_the_per_key_store() {
     }
     assert_eq!(ids.held(50), HELD_PER_KEY);
     let mut offs: Vec<i32> = (0..HELD_PER_KEY + 1)
-        .map(|_| unsafe { ids.event(Note { time: 0, kind: NoteKind::Off, key: 50, velocity: 0.0, ch: 0 }).unwrap().event.note_off.note_id })
+        .map(|_| unsafe {
+            ids.event(Note { time: 0, kind: NoteKind::Off, key: 50, velocity: 0.0, ch: 0 })
+                .unwrap()
+                .event
+                .note_off
+                .note_id
+        })
         .collect();
     assert_eq!(offs.pop(), Some(-1));
     assert_eq!(offs, ons[1..]);

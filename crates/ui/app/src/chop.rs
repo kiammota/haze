@@ -63,7 +63,21 @@ pub struct ChopPattern(pub Pattern);
 impl Default for ChopPattern {
     /// FL's Default chopping pattern: four one-step C5 notes, a beat.
     fn default() -> Self {
-        let rows = (0..4).map(|i| Row { pos: 24 * i, len: 24, key: 60, colour: 0, slide: false, fine: 120, rel: 64, pan: 64, vel: 100, mod_x: 128, mod_y: 128 }).collect();
+        let rows = (0..4)
+            .map(|i| Row {
+                pos: 24 * i,
+                len: 24,
+                key: 60,
+                colour: 0,
+                slide: false,
+                fine: 120,
+                rel: 64,
+                pan: 64,
+                vel: 100,
+                mod_x: 128,
+                mod_y: 128,
+            })
+            .collect();
         ChopPattern(Pattern { name: "Default".into(), path: None, ppq: 96, rows })
     }
 }
@@ -178,7 +192,10 @@ pub fn chop(notes: Vec<Note>, pat: &Pattern, set: &Settings, ppq: u32, used: &[u
 
 /// §5: each level moved the knob's share toward the row's, as Quantize moves them.
 fn weigh(n: &mut Note, r: &Row, knobs: &[f32; 6]) {
-    for (i, v) in [&mut n.pan, &mut n.velocity, &mut n.release, &mut n.mod_x, &mut n.mod_y, &mut n.fine_pitch].into_iter().enumerate() {
+    for (i, v) in [&mut n.pan, &mut n.velocity, &mut n.release, &mut n.mod_x, &mut n.mod_y, &mut n.fine_pitch]
+        .into_iter()
+        .enumerate()
+    {
         *v = crate::quantize::level(*v, r.level(i), i, knobs[i]);
     }
 }
@@ -199,7 +216,10 @@ mod tests {
     fn pat(rows: &[(u32, u32, i32, u8, bool)]) -> Pattern {
         let mut p = ChopPattern::default().0;
         let base = p.rows[0];
-        p.rows = rows.iter().map(|&(pos, len, off, colour, slide)| Row { pos, len, key: (60 + off) as u16, colour, slide, ..base }).collect();
+        p.rows = rows
+            .iter()
+            .map(|&(pos, len, off, colour, slide)| Row { pos, len, key: (60 + off) as u16, colour, slide, ..base })
+            .collect();
         p
     }
 
@@ -210,7 +230,8 @@ mod tests {
     }
 
     /// The notes FL's batches start from (spec §7).
-    const CN: [(u32, u32, u16); 6] = [(0, 96, 60), (96, 48, 62), (192, 96, 64), (288, 24, 65), (384, 192, 67), (600, 30, 69)];
+    const CN: [(u32, u32, u16); 6] =
+        [(0, 96, 60), (96, 48, 62), (192, 96, 64), (288, 24, 65), (384, 192, 67), (600, 30, 69)];
     const ODD: [(u32, u32, u16); 5] = [(10, 100, 60), (130, 50, 62), (250, 7, 64), (300, 60, 65), (400, 200, 67)];
 
     fn steps(from: u32, to: u32, len: u32, key: u16) -> Vec<(u32, u32, u16)> {
@@ -242,20 +263,62 @@ mod tests {
         let t = notes(&[(50, 90, 60), (70, 30, 62), (150, 50, 64), (300, 100, 65), (10, 180, 67)]);
         let d = ChopPattern::default().0;
         let fl = [
-            (10, 14, 67), (24, 24, 67), (48, 24, 67), (50, 22, 60), (70, 2, 62), (72, 24, 60), (72, 24, 62), (72, 24, 67), (96, 24, 60), (96, 4, 62),
-            (96, 24, 67), (120, 20, 60), (120, 24, 67), (144, 24, 67), (150, 18, 64), (168, 24, 64), (168, 22, 67), (192, 8, 64), (300, 12, 65),
-            (312, 24, 65), (336, 24, 65), (360, 24, 65), (384, 16, 65),
+            (10, 14, 67),
+            (24, 24, 67),
+            (48, 24, 67),
+            (50, 22, 60),
+            (70, 2, 62),
+            (72, 24, 60),
+            (72, 24, 62),
+            (72, 24, 67),
+            (96, 24, 60),
+            (96, 4, 62),
+            (96, 24, 67),
+            (120, 20, 60),
+            (120, 24, 67),
+            (144, 24, 67),
+            (150, 18, 64),
+            (168, 24, 64),
+            (168, 22, 67),
+            (192, 8, 64),
+            (300, 12, 65),
+            (312, 24, 65),
+            (336, 24, 65),
+            (360, 24, 65),
+            (384, 16, 65),
         ];
         assert_eq!(run(t.clone(), &d, |_| {}), fl);
         let fl = [
-            (10, 24, 67), (34, 24, 67), (50, 24, 60), (58, 24, 67), (70, 24, 62), (74, 24, 60), (82, 24, 67), (94, 6, 62), (98, 24, 60), (106, 24, 67),
-            (122, 18, 60), (130, 24, 67), (150, 24, 64), (154, 24, 67), (174, 24, 64), (178, 12, 67), (198, 2, 64), (300, 24, 65), (324, 24, 65),
-            (348, 24, 65), (372, 24, 65), (396, 4, 65),
+            (10, 24, 67),
+            (34, 24, 67),
+            (50, 24, 60),
+            (58, 24, 67),
+            (70, 24, 62),
+            (74, 24, 60),
+            (82, 24, 67),
+            (94, 6, 62),
+            (98, 24, 60),
+            (106, 24, 67),
+            (122, 18, 60),
+            (130, 24, 67),
+            (150, 24, 64),
+            (154, 24, 67),
+            (174, 24, 64),
+            (178, 12, 67),
+            (198, 2, 64),
+            (300, 24, 65),
+            (324, 24, 65),
+            (348, 24, 65),
+            (372, 24, 65),
+            (396, 4, 65),
         ];
         assert_eq!(run(t, &d, |s| s.absolute = false), fl);
         // At PPQ 192 the PPQ 96 pattern is twice as long.
         let hi: Vec<(u32, u32, u16)> = CN.iter().map(|&(p, l, k)| (2 * p, 2 * l, k)).collect();
-        let got: Vec<_> = chop(notes(&hi), &d, &Settings::default(), 192, &[]).iter().map(|n| (n.position, n.length, n.key)).collect();
+        let got: Vec<_> = chop(notes(&hi), &d, &Settings::default(), 192, &[])
+            .iter()
+            .map(|n| (n.position, n.length, n.key))
+            .collect();
         let mut fl = steps(0, 192, 48, 60);
         fl.extend(steps(192, 288, 48, 62));
         fl.extend(steps(384, 576, 48, 64));
@@ -269,20 +332,72 @@ mod tests {
     #[test]
     fn markers_and_tied_rows_match_fl() {
         let part = pat(&[(0, 96, 0, MARKER, false), (0, 48, 0, TIED, false), (48, 24, 4, 0, false)]);
-        let fl = [(0, 96, 60), (48, 24, 64), (96, 48, 62), (192, 96, 64), (240, 24, 68), (288, 24, 65), (384, 192, 67), (432, 24, 71), (528, 24, 71), (600, 30, 69), (624, 6, 73)];
+        let fl = [
+            (0, 96, 60),
+            (48, 24, 64),
+            (96, 48, 62),
+            (192, 96, 64),
+            (240, 24, 68),
+            (288, 24, 65),
+            (384, 192, 67),
+            (432, 24, 71),
+            (528, 24, 71),
+            (600, 30, 69),
+            (624, 6, 73),
+        ];
         assert_eq!(run(notes(&CN), &part, |_| {}), fl);
         let mid = pat(&[(0, 96, 0, MARKER, false), (24, 24, 0, TIED, false)]);
-        assert_eq!(run(notes(&CN), &mid, |_| {}), [(24, 72, 60), (120, 24, 62), (216, 72, 64), (408, 168, 67), (600, 30, 69)]);
+        assert_eq!(
+            run(notes(&CN), &mid, |_| {}),
+            [(24, 72, 60), (120, 24, 62), (216, 72, 64), (408, 168, 67), (600, 30, 69)]
+        );
         let pair = pat(&[(0, 48, 0, TIED, false), (48, 48, 0, TIED, false)]);
-        let fl = [(0, 96, 60), (48, 48, 60), (96, 48, 62), (192, 96, 64), (240, 48, 64), (288, 24, 65), (384, 192, 67), (432, 144, 67), (600, 30, 69), (624, 6, 69)];
+        let fl = [
+            (0, 96, 60),
+            (48, 48, 60),
+            (96, 48, 62),
+            (192, 96, 64),
+            (240, 48, 64),
+            (288, 24, 65),
+            (384, 192, 67),
+            (432, 144, 67),
+            (600, 30, 69),
+            (624, 6, 69),
+        ];
         assert_eq!(run(notes(&CN), &pair, |_| {}), fl);
         // §3: a row placed past the yellow length still counts from its own repetition, and the laying stops at the
         // first row that starts at or after the note's end, so it can leave a tail bare.
         let beyond = pat(&[(0, 48, 0, MARKER, false), (0, 24, 0, 0, false), (60, 24, 4, 0, false)]);
-        let fl = [(0, 24, 60), (48, 24, 60), (60, 24, 64), (96, 24, 62), (192, 24, 64), (240, 24, 64), (252, 24, 68), (288, 24, 65), (384, 24, 67), (432, 24, 67), (444, 24, 71), (480, 24, 67), (492, 24, 71), (528, 24, 67), (540, 24, 71)];
+        let fl = [
+            (0, 24, 60),
+            (48, 24, 60),
+            (60, 24, 64),
+            (96, 24, 62),
+            (192, 24, 64),
+            (240, 24, 64),
+            (252, 24, 68),
+            (288, 24, 65),
+            (384, 24, 67),
+            (432, 24, 67),
+            (444, 24, 71),
+            (480, 24, 67),
+            (492, 24, 71),
+            (528, 24, 67),
+            (540, 24, 71),
+        ];
         assert_eq!(run(notes(&CN), &beyond, |_| {}), fl);
         let far = pat(&[(0, 48, 0, MARKER, false), (0, 24, 0, 0, false), (100, 24, 4, 0, false)]);
-        let fl = [(0, 24, 60), (96, 24, 62), (192, 24, 64), (288, 24, 65), (384, 24, 67), (432, 24, 67), (480, 24, 67), (484, 24, 71), (532, 24, 71)];
+        let fl = [
+            (0, 24, 60),
+            (96, 24, 62),
+            (192, 24, 64),
+            (288, 24, 65),
+            (384, 24, 67),
+            (432, 24, 67),
+            (480, 24, 67),
+            (484, 24, 71),
+            (532, 24, 71),
+        ];
         assert_eq!(run(notes(&CN), &far, |_| {}), fl);
         let long = pat(&[(0, 48, 0, MARKER, false), (0, 24, 0, 0, false), (24, 60, 4, 0, false)]);
         assert_eq!(&run(notes(&CN), &long, |_| {})[..4], &[(0, 24, 60), (24, 60, 64), (48, 24, 60), (72, 24, 64)]);
@@ -300,7 +415,16 @@ mod tests {
     #[test]
     fn keys_stay_on_the_keyboard() {
         let p = pat(&[(0, 24, 7, 0, false), (24, 24, -5, 0, false), (48, 24, 0, 0, false)]);
-        let fl = [(0, 24, 131), (24, 24, 122), (48, 24, 127), (72, 24, 131), (96, 24, 0), (120, 24, 2), (144, 24, 9), (168, 24, 0)];
+        let fl = [
+            (0, 24, 131),
+            (24, 24, 122),
+            (48, 24, 127),
+            (72, 24, 131),
+            (96, 24, 0),
+            (120, 24, 2),
+            (144, 24, 9),
+            (168, 24, 0),
+        ];
         assert_eq!(run(notes(&[(0, 96, 127), (96, 96, 2)]), &p, |_| {}), fl);
     }
 
@@ -310,11 +434,50 @@ mod tests {
         let p = pat(&[(0, 50, 0, 0, false), (50, 50, 7, 0, false)]);
         let quarter = |s: &mut Settings| s.time_mul = 1;
         let fl = [
-            (0, 12, 60), (12, 12, 67), (25, 12, 60), (37, 12, 67), (50, 12, 60), (62, 12, 67), (75, 12, 60), (87, 9, 67), (96, 3, 69), (100, 12, 62),
-            (112, 12, 69), (125, 12, 62), (137, 7, 69), (192, 7, 71), (200, 12, 64), (212, 12, 71), (225, 12, 64), (237, 12, 71), (250, 12, 64),
-            (262, 12, 71), (275, 12, 64), (287, 1, 71), (288, 11, 72), (300, 12, 65), (384, 3, 67), (387, 12, 74), (400, 12, 67), (412, 12, 74),
-            (425, 12, 67), (437, 12, 74), (450, 12, 67), (462, 12, 74), (475, 12, 67), (487, 12, 74), (500, 12, 67), (512, 12, 74), (525, 12, 67),
-            (537, 12, 74), (550, 12, 67), (562, 12, 74), (575, 1, 67), (600, 12, 69), (612, 12, 76), (625, 5, 69),
+            (0, 12, 60),
+            (12, 12, 67),
+            (25, 12, 60),
+            (37, 12, 67),
+            (50, 12, 60),
+            (62, 12, 67),
+            (75, 12, 60),
+            (87, 9, 67),
+            (96, 3, 69),
+            (100, 12, 62),
+            (112, 12, 69),
+            (125, 12, 62),
+            (137, 7, 69),
+            (192, 7, 71),
+            (200, 12, 64),
+            (212, 12, 71),
+            (225, 12, 64),
+            (237, 12, 71),
+            (250, 12, 64),
+            (262, 12, 71),
+            (275, 12, 64),
+            (287, 1, 71),
+            (288, 11, 72),
+            (300, 12, 65),
+            (384, 3, 67),
+            (387, 12, 74),
+            (400, 12, 67),
+            (412, 12, 74),
+            (425, 12, 67),
+            (437, 12, 74),
+            (450, 12, 67),
+            (462, 12, 74),
+            (475, 12, 67),
+            (487, 12, 74),
+            (500, 12, 67),
+            (512, 12, 74),
+            (525, 12, 67),
+            (537, 12, 74),
+            (550, 12, 67),
+            (562, 12, 74),
+            (575, 1, 67),
+            (600, 12, 69),
+            (612, 12, 76),
+            (625, 5, 69),
         ];
         assert_eq!(run(notes(&CN), &p, quarter), fl);
         let got = run(notes(&CN), &p, |s| {
@@ -333,9 +496,21 @@ mod tests {
     #[test]
     fn levels_match_fl() {
         let mut p = pat(&[(0, 24, 0, 0, false), (24, 24, 0, 0, false)]);
-        (p.rows[0].vel, p.rows[0].pan, p.rows[0].rel, p.rows[0].mod_x, p.rows[0].mod_y, p.rows[0].fine) = (20, 0, 0, 0, 255, 0);
-        (p.rows[1].vel, p.rows[1].pan, p.rows[1].rel, p.rows[1].mod_x, p.rows[1].mod_y, p.rows[1].fine) = (127, 128, 128, 255, 0, 240);
-        let src = Note { length: 48, key: 60, velocity: 80, pan: 80, release: 50, mod_x: 100, mod_y: 150, fine_pitch: 100, ..Note::step(0, 0) };
+        (p.rows[0].vel, p.rows[0].pan, p.rows[0].rel, p.rows[0].mod_x, p.rows[0].mod_y, p.rows[0].fine) =
+            (20, 0, 0, 0, 255, 0);
+        (p.rows[1].vel, p.rows[1].pan, p.rows[1].rel, p.rows[1].mod_x, p.rows[1].mod_y, p.rows[1].fine) =
+            (127, 128, 128, 255, 0, 240);
+        let src = Note {
+            length: 48,
+            key: 60,
+            velocity: 80,
+            pan: 80,
+            release: 50,
+            mod_x: 100,
+            mod_y: 150,
+            fine_pitch: 100,
+            ..Note::step(0, 0)
+        };
         let fl = [
             (1.0, [(16, 16, 0, 0, 255, 0), (128, 101, 114, 227, 22, 220)]),
             (29.0 / 32.0, [(22, 22, 0, 0, 255, 0), (128, 99, 108, 215, 34, 208)]),
@@ -344,7 +519,10 @@ mod tests {
         ];
         for (k, want) in fl {
             let set = Settings { levels: [k; 6], ..Settings::default() };
-            let got: Vec<_> = chop(vec![src], &p, &set, 96, &[]).iter().map(|n| (n.pan, n.velocity, n.release, n.mod_x, n.mod_y, n.fine_pitch)).collect();
+            let got: Vec<_> = chop(vec![src], &p, &set, 96, &[])
+                .iter()
+                .map(|n| (n.pan, n.velocity, n.release, n.mod_x, n.mod_y, n.fine_pitch))
+                .collect();
             assert_eq!(got, want, "knobs at {k}");
         }
     }
@@ -363,10 +541,22 @@ mod tests {
         let firsts = |v: Vec<(u32, u16, u16)>| v.into_iter().filter(|n| n.0 % 96 == 0).collect::<Vec<_>>();
         let d = ChopPattern::default().0;
         let gr = [(0, 48, 60, 0), (96, 48, 62, 1), (192, 48, 64, 0), (288, 48, 65, 2), (384, 48, 67, 1)];
-        assert_eq!(firsts(run(&gr, true, &[1, 2], &d)), [(0, 60, 3), (96, 62, 1), (192, 64, 4), (288, 65, 2), (384, 67, 1)]);
-        assert_eq!(firsts(run(&gr, false, &[1, 2], &d)), [(0, 60, 0), (96, 62, 1), (192, 64, 0), (288, 65, 2), (384, 67, 1)]);
-        assert_eq!(firsts(run(&[(96, 48, 60, 0), (0, 48, 64, 0), (192, 48, 62, 0)], true, &[], &d)), [(0, 64, 2), (96, 60, 1), (192, 62, 3)]);
-        assert_eq!(firsts(run(&[(192, 48, 64, 1), (0, 48, 60, 2), (96, 48, 62, 0)], true, &[1, 2], &d)), [(0, 60, 2), (96, 62, 3), (192, 64, 1)]);
+        assert_eq!(
+            firsts(run(&gr, true, &[1, 2], &d)),
+            [(0, 60, 3), (96, 62, 1), (192, 64, 4), (288, 65, 2), (384, 67, 1)]
+        );
+        assert_eq!(
+            firsts(run(&gr, false, &[1, 2], &d)),
+            [(0, 60, 0), (96, 62, 1), (192, 64, 0), (288, 65, 2), (384, 67, 1)]
+        );
+        assert_eq!(
+            firsts(run(&[(96, 48, 60, 0), (0, 48, 64, 0), (192, 48, 62, 0)], true, &[], &d)),
+            [(0, 64, 2), (96, 60, 1), (192, 62, 3)]
+        );
+        assert_eq!(
+            firsts(run(&[(192, 48, 64, 1), (0, 48, 60, 2), (96, 48, 62, 0)], true, &[1, 2], &d)),
+            [(0, 60, 2), (96, 62, 3), (192, 64, 1)]
+        );
         let mid = pat(&[(0, 96, 0, MARKER, false), (24, 24, 0, TIED, false)]);
         let cn: Vec<_> = CN.iter().map(|&(p, l, k)| (p, l, k, 0)).collect();
         assert_eq!(run(&cn, true, &[], &mid), [(24, 60, 1), (120, 62, 2), (216, 64, 3), (408, 67, 5), (600, 69, 6)]);

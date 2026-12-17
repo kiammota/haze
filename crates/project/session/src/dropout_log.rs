@@ -88,7 +88,8 @@ impl Hold {
 fn thread_cpu() -> Option<Duration> {
     let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
     // SAFETY: clock_gettime fills the struct given.
-    (unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) } == 0).then(|| Duration::new(t.tv_sec as u64, t.tv_nsec as u32))
+    (unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) } == 0)
+        .then(|| Duration::new(t.tv_sec as u64, t.tv_nsec as u32))
 }
 
 #[cfg(not(unix))]
@@ -115,7 +116,14 @@ pub fn held(plugin: &str, what: &str, hold: Hold) {
 }
 
 /// `held`'s line, unless a hold under `HELD_MIN`, or one was written less than a second before `now`.
-fn held_line(last: &mut Option<Instant>, now: Instant, plugin: &str, what: &str, held: Duration, ran: Option<Duration>) -> Option<String> {
+fn held_line(
+    last: &mut Option<Instant>,
+    now: Instant,
+    plugin: &str,
+    what: &str,
+    held: Duration,
+    ran: Option<Duration>,
+) -> Option<String> {
     if held < HELD_MIN || last.is_some_and(|t| now.duration_since(t) < Duration::from_secs(1)) {
         return None;
     }
@@ -129,11 +137,20 @@ fn held_line(last: &mut Option<Instant>, now: Instant, plugin: &str, what: &str,
 
 /// The local time, `YYYY-MM-DD HH:MM:SS`.
 fn now() -> String {
-    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) as libc::time_t;
+    let t =
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) as libc::time_t;
     // SAFETY: localtime_r fills the struct given.
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     unsafe { libc::localtime_r(&t, &mut tm) };
-    format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec)
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+        tm.tm_year + 1900,
+        tm.tm_mon + 1,
+        tm.tm_mday,
+        tm.tm_hour,
+        tm.tm_min,
+        tm.tm_sec
+    )
 }
 
 /// Dropouts by kind, as the transport counts them.
@@ -167,8 +184,18 @@ pub struct Watch {
 impl Watch {
     /// The transport's counts now (`now`) and the real-time state of the audio threads (`rt`: feeder, callback; `None`
     /// when unknown): a line when something new happened and a second has passed since the last.
-    pub fn check(&mut self, now: Drops, demoted: usize, rt: (Option<bool>, Option<bool>), context: &str) -> Option<String> {
-        let new = Drops { empty: now.empty.saturating_sub(self.seen.empty), plugin: now.plugin.saturating_sub(self.seen.plugin), device: now.device.saturating_sub(self.seen.device) };
+    pub fn check(
+        &mut self,
+        now: Drops,
+        demoted: usize,
+        rt: (Option<bool>, Option<bool>),
+        context: &str,
+    ) -> Option<String> {
+        let new = Drops {
+            empty: now.empty.saturating_sub(self.seen.empty),
+            plugin: now.plugin.saturating_sub(self.seen.plugin),
+            device: now.device.saturating_sub(self.seen.device),
+        };
         let demotions = demoted.saturating_sub(self.demoted);
         if new.total() == 0 && demotions == 0 {
             return None;
@@ -186,7 +213,13 @@ impl Watch {
         };
         let mut line = String::new();
         if new.total() > 0 {
-            line = format!("dropouts +{} ({} empty blocks: the feeder was late; {} plugins late; {} device underruns)", new.total(), new.empty, new.plugin, new.device);
+            line = format!(
+                "dropouts +{} ({} empty blocks: the feeder was late; {} plugins late; {} device underruns)",
+                new.total(),
+                new.empty,
+                new.plugin,
+                new.device
+            );
         }
         if demotions > 0 {
             if !line.is_empty() {
@@ -207,11 +240,24 @@ mod tests {
         let mut w = Watch::default();
         assert_eq!(w.check(Drops::default(), 0, (Some(true), Some(true)), "x"), None, "nothing new");
         let l = w.check(Drops { empty: 3, plugin: 1, device: 0 }, 0, (Some(true), Some(false)), "buffer 256").unwrap();
-        assert!(l.starts_with("dropouts +4 (3 empty blocks") && l.contains("feeder real-time, device callback normal priority; buffer 256"), "{l}");
-        assert_eq!(w.check(Drops { empty: 5, plugin: 1, device: 0 }, 0, (Some(true), Some(true)), "x"), None, "within the second");
+        assert!(
+            l.starts_with("dropouts +4 (3 empty blocks")
+                && l.contains("feeder real-time, device callback normal priority; buffer 256"),
+            "{l}"
+        );
+        assert_eq!(
+            w.check(Drops { empty: 5, plugin: 1, device: 0 }, 0, (Some(true), Some(true)), "x"),
+            None,
+            "within the second"
+        );
         w.last = None;
         let l = w.check(Drops { empty: 5, plugin: 1, device: 2 }, 1, (Some(false), None), "x").unwrap();
-        assert!(l.starts_with("dropouts +4 (2 empty") && l.contains("1 audio threads taken back") && l.contains("device callback not running"), "{l}");
+        assert!(
+            l.starts_with("dropouts +4 (2 empty")
+                && l.contains("1 audio threads taken back")
+                && l.contains("device callback not running"),
+            "{l}"
+        );
     }
 
     #[test]
@@ -223,7 +269,11 @@ mod tests {
             held_line(&mut last, t0, "Zest", "the UI's tick", Duration::from_micros(4250), ran).as_deref(),
             Some("Zest: held 4.2 ms by the UI's tick, running 0.3 ms of it")
         );
-        assert_eq!(held_line(&mut last, t0 + Duration::from_millis(500), "Zest", "x", Duration::from_millis(9), ran), None, "within the second");
+        assert_eq!(
+            held_line(&mut last, t0 + Duration::from_millis(500), "Zest", "x", Duration::from_millis(9), ran),
+            None,
+            "within the second"
+        );
         let l = held_line(&mut last, t0 + Duration::from_secs(1), "Zest", "x", Duration::from_millis(9), None);
         assert_eq!(l.as_deref(), Some("Zest: held 9.0 ms by x"), "no running time where the system gives none");
     }

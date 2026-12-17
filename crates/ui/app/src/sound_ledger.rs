@@ -160,8 +160,13 @@ fn host_inst(plugins: &mut crate::plugins::Plugins, row: usize, name: &str) {
 }
 
 fn host_fx(p: &mut Project, plugins: &mut crate::plugins::Plugins, track: u16, slot: u8, name: &str) {
-    let idx = plugins.effects.iter().position(|a| a.desc.name == name).unwrap_or_else(|| panic!("missing stock effect {name}"));
-    p.mixer[usize::from(track)].slots[usize::from(slot)] = Some(SlotPlugin { id: Default::default(), name: name.into(), state: Vec::new() });
+    let idx = plugins
+        .effects
+        .iter()
+        .position(|a| a.desc.name == name)
+        .unwrap_or_else(|| panic!("missing stock effect {name}"));
+    p.mixer[usize::from(track)].slots[usize::from(slot)] =
+        Some(SlotPlugin { id: Default::default(), name: name.into(), state: Vec::new() });
     plugins.create_effect(track, slot, idx, None).unwrap_or_else(|e| panic!("host fx {name}: {e}"));
 }
 
@@ -174,12 +179,8 @@ fn scenario_trio_chord() -> (Project, crate::plugins::Plugins) {
     let mut p = base_project();
     let mut plugins = setup_plugins();
     p.channels.push(plugin_channel(0, crate::osc3::LEMON_TRIO, 1, 0.0));
-    p.patterns[0].notes = vec![
-        note(0, 48, 0, 144, 100),
-        note(0, 60, 0, 144, 96),
-        note(0, 64, 24, 120, 92),
-        note(0, 67, 48, 96, 88),
-    ];
+    p.patterns[0].notes =
+        vec![note(0, 48, 0, 144, 100), note(0, 60, 0, 144, 96), note(0, 64, 24, 120, 92), note(0, 67, 48, 96, 88)];
     host_inst(&mut plugins, 0, crate::osc3::LEMON_TRIO);
     (p, plugins)
 }
@@ -188,11 +189,7 @@ fn scenario_citrus_fx_chain() -> (Project, crate::plugins::Plugins) {
     let mut p = base_project();
     let mut plugins = setup_plugins();
     p.channels.push(plugin_channel(0, crate::citrus::CITRUS, 1, 0.0));
-    p.patterns[0].notes = vec![
-        note(0, 60, 0, 96, 105),
-        note(0, 67, 48, 96, 95),
-        note(0, 72, 96, 96, 90),
-    ];
+    p.patterns[0].notes = vec![note(0, 60, 0, 96, 105), note(0, 67, 48, 96, 95), note(0, 72, 96, 96, 90)];
     host_inst(&mut plugins, 0, crate::citrus::CITRUS);
     host_fx(&mut p, &mut plugins, 1, 0, crate::plugins::LEMON_EQ);
     host_fx(&mut p, &mut plugins, 1, 1, "Lemon Reverb");
@@ -210,10 +207,7 @@ fn scenario_sends_and_panning() -> (Project, crate::plugins::Plugins) {
     p.channels.push(plugin_channel(1, crate::osc3::LEMON_TRIO, 2, 1.0));
     add_send(&mut p, 1, 3, 0.6);
     add_send(&mut p, 2, 3, 0.6);
-    p.patterns[0].notes = vec![
-        note(0, 60, 0, 96, 100),
-        note(1, 67, 48, 96, 100),
-    ];
+    p.patterns[0].notes = vec![note(0, 60, 0, 96, 100), note(1, 67, 48, 96, 100)];
     host_inst(&mut plugins, 0, crate::osc3::LEMON_TRIO);
     host_inst(&mut plugins, 1, crate::osc3::LEMON_TRIO);
     host_fx(&mut p, &mut plugins, 3, 0, "Lemon Reverb");
@@ -222,9 +216,30 @@ fn scenario_sends_and_panning() -> (Project, crate::plugins::Plugins) {
 
 /// Golden sound ledger (recorded 2026-11-27 on main). Update only with an explicit dated reason.
 const LEDGER: &[Entry] = &[
-    Entry { name: "trio_chord", rms_l_db: -13.091, rms_r_db: -13.091, peak_l_db: -3.408, peak_r_db: -3.408, hf_ratio_db: -27.370 },
-    Entry { name: "citrus_fx_chain", rms_l_db: -6.123, rms_r_db: -5.262, peak_l_db: -0.230, peak_r_db: -0.220, hf_ratio_db: -28.433 },
-    Entry { name: "sends_and_panning", rms_l_db: -11.985, rms_r_db: -15.088, peak_l_db: -5.433, peak_r_db: -5.271, hf_ratio_db: -24.729 },
+    Entry {
+        name: "trio_chord",
+        rms_l_db: -13.091,
+        rms_r_db: -13.091,
+        peak_l_db: -3.408,
+        peak_r_db: -3.408,
+        hf_ratio_db: -27.370,
+    },
+    Entry {
+        name: "citrus_fx_chain",
+        rms_l_db: -6.123,
+        rms_r_db: -5.262,
+        peak_l_db: -0.230,
+        peak_r_db: -0.220,
+        hf_ratio_db: -28.433,
+    },
+    Entry {
+        name: "sends_and_panning",
+        rms_l_db: -11.985,
+        rms_r_db: -15.088,
+        peak_l_db: -5.433,
+        peak_r_db: -5.271,
+        hf_ratio_db: -24.729,
+    },
 ];
 
 fn check_entry(entry: &Entry, m: Metrics) {
@@ -282,11 +297,7 @@ fn sound_ledger_multicore_matches_single_core_bit_for_bit() {
         p.channels.push(plugin_channel(2, crate::osc3::LEMON_TRIO, 3, 0.0));
         add_send(&mut p, 1, 4, 0.5);
         add_send(&mut p, 2, 4, 0.5);
-        p.patterns[0].notes = vec![
-            note(0, 48, 0, 144, 100),
-            note(1, 64, 24, 120, 96),
-            note(2, 67, 48, 96, 92),
-        ];
+        p.patterns[0].notes = vec![note(0, 48, 0, 144, 100), note(1, 64, 24, 120, 96), note(2, 67, 48, 96, 92)];
         host_inst(&mut plugins, 0, crate::osc3::LEMON_TRIO);
         host_inst(&mut plugins, 1, crate::citrus::CITRUS);
         host_inst(&mut plugins, 2, crate::osc3::LEMON_TRIO);

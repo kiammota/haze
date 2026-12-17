@@ -491,7 +491,9 @@ mod tests {
         let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
         let mut a = app();
         a.state.z = vec![crate::app::Win::Mixer];
-        let set = |a: &mut App, t: u16, v: f64| crate::edit::mixer::track_mut(&mut a.state.session, t).unwrap().volume = Some(v);
+        let set = |a: &mut App, t: u16, v: f64| {
+            crate::edit::mixer::track_mut(&mut a.state.session, t).unwrap().volume = Some(v)
+        };
         let vol = |a: &App, t: u16| volume(&a.state.session, t);
         for (t, v) in [(3, 0.5), (4, 0.7), (5, 0.6)] {
             set(&mut a, t, v);
@@ -536,7 +538,11 @@ mod tests {
     /// Routes `src` to `dst` in a step of its own.
     fn route_one(a: &mut App, src: u16, dst: u16) {
         track_ids(&mut a.state);
-        let c = Command::SetSend { from: id_of(&a.state, src).unwrap(), to: id_of(&a.state, dst).unwrap(), level: Some(0.8) };
+        let c = Command::SetSend {
+            from: id_of(&a.state, src).unwrap(),
+            to: id_of(&a.state, dst).unwrap(),
+            level: Some(0.8),
+        };
         assert_eq!(apply(&mut a.state, ROUTING, vec![c]), None);
     }
 
@@ -639,7 +645,10 @@ mod tests {
         assert!(!sub.enabled, "greyed on the master");
         select_all(&mut a, &[0, 5]);
         let e = entry(&a, 5);
-        assert!(!e.children.iter().find(|i| i.label == "Create submix...").unwrap().enabled, "no source but the master");
+        assert!(
+            !e.children.iter().find(|i| i.label == "Create submix...").unwrap().enabled,
+            "no source but the master"
+        );
     }
 
     /// spec: ui/mixer-selection.md §4: a locked track's LED is a padlock, green while the track is on, grey muted.
@@ -651,7 +660,13 @@ mod tests {
         let mut shot = |a: &mut App| {
             a.invalidate();
             a.paint(&mut c, None);
-            let r = a.hits.iter().rev().find(|h| h.action == crate::app::Action::Mix(MHit::Led(7))).map(|h| h.rect).unwrap();
+            let r = a
+                .hits
+                .iter()
+                .rev()
+                .find(|h| h.action == crate::app::Action::Mix(MHit::Led(7)))
+                .map(|h| h.rect)
+                .unwrap();
             let px: Vec<_> = (r.y as u32..r.bottom() as u32)
                 .flat_map(|y| (r.x as u32..r.right() as u32).map(move |x| (x, y)))
                 .filter_map(|(x, y)| c.pixmap.pixel(x, y).map(|p| (p.red(), p.green(), p.blue())))

@@ -136,7 +136,9 @@ pub fn paint(spec: &Spec, c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewS
                 let min = spec.index(id).map_or(0, |k| spec.settings[k].range.0);
                 choices(&mut ui, id, x, top, min, names);
             }
-            Control::Fader { id, x, top, bot, label, col, bipolar, marks } => fader(&mut ui, id, x, top, bot, label, col, bipolar, marks),
+            Control::Fader { id, x, top, bot, label, col, bipolar, marks } => {
+                fader(&mut ui, id, x, top, bot, label, col, bipolar, marks)
+            }
             Control::Shape { id, cx, cy } => {
                 let range = spec.index(id).map_or((0, 1), |k| spec.settings[k].range);
                 shape(&mut ui, id, cx, cy, range);
@@ -229,7 +231,13 @@ fn choices(ui: &mut Ui, id: &str, x: f32, top: f32, min: i32, names: &[&str]) {
         let r = Rect::span(x - 2.0, (x + 20.0 + w).ceil(), y, y + 15.0);
         let st = ui.state(r, &target);
         lemon::toggle(ui.c, x + 6.0, y + 7.5, chosen == v, st);
-        let ink = if chosen == v { brand::MAIN } else if st.hover { brand::TEXT } else { plug::DIM };
+        let ink = if chosen == v {
+            brand::MAIN
+        } else if st.hover {
+            brand::TEXT
+        } else {
+            plug::DIM
+        };
         ui.c.text(LABEL, x + 17.0, (y + 7.5 - lh / 2.0).round(), ink, name);
         ui.hit(r, target);
     }

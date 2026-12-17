@@ -17,11 +17,29 @@ use crate::{view, Card, Control, Display, Kind, Mark, Setting, SmallFx, Sound, S
 
 /// The settings in the original's order (spec §5).
 pub const SETTINGS: [Setting; dsp::PARAMS] = [
-    Setting { id: "pre", name: "Pre amp", range: dsp::RANGES[dsp::PRE], start: dsp::DEFAULTS[dsp::PRE], magnet: Some(128) },
-    Setting { id: "threshold", name: "Threshold", range: dsp::RANGES[dsp::THRESHOLD], start: dsp::DEFAULTS[dsp::THRESHOLD], magnet: None },
+    Setting {
+        id: "pre",
+        name: "Pre amp",
+        range: dsp::RANGES[dsp::PRE],
+        start: dsp::DEFAULTS[dsp::PRE],
+        magnet: Some(128),
+    },
+    Setting {
+        id: "threshold",
+        name: "Threshold",
+        range: dsp::RANGES[dsp::THRESHOLD],
+        start: dsp::DEFAULTS[dsp::THRESHOLD],
+        magnet: None,
+    },
     Setting { id: "type", name: "Type", range: dsp::RANGES[dsp::TYPE], start: dsp::DEFAULTS[dsp::TYPE], magnet: None },
     Setting { id: "mix", name: "Mix", range: dsp::RANGES[dsp::MIX], start: dsp::DEFAULTS[dsp::MIX], magnet: None },
-    Setting { id: "post", name: "Post gain", range: dsp::RANGES[dsp::POST], start: dsp::DEFAULTS[dsp::POST], magnet: None },
+    Setting {
+        id: "post",
+        name: "Post gain",
+        range: dsp::RANGES[dsp::POST],
+        start: dsp::DEFAULTS[dsp::POST],
+        magnet: None,
+    },
 ];
 
 /// Editor layout (spec §2), as the original's: the knobs and the type switch in a row over the wordmark, the curve at
@@ -132,7 +150,8 @@ impl Kind for FastDistortionKind {
     const SPEC: &'static Spec = SPEC;
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-fast-distortion";
     const CLAP_DESCRIPTION: &'static str = "Haze's fast distortion";
-    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Distortion, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] =
+        &[ClapFeature::AudioEffect, ClapFeature::Distortion, ClapFeature::Stereo];
     const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_FDist";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Distortion];
 }

@@ -61,10 +61,7 @@ pub const fn range_kind(id: u8) -> Kind {
 
 /// The kind of an event ID: the exceptions table first, then the range rule.
 pub fn kind_of(id: u8) -> Kind {
-    SIZE_EXCEPTIONS
-        .iter()
-        .find(|&&(x, _)| x == id)
-        .map_or_else(|| range_kind(id), |&(_, k)| k)
+    SIZE_EXCEPTIONS.iter().find(|&&(x, _)| x == id).map_or_else(|| range_kind(id), |&(_, k)| k)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,10 +90,7 @@ impl Value {
 
     /// A new variable-length value (minimal prefix on write).
     pub fn var(data: impl Into<Vec<u8>>) -> Self {
-        Value::Var {
-            data: data.into(),
-            prefix: None,
-        }
+        Value::Var { data: data.into(), prefix: None }
     }
 }
 
@@ -232,13 +226,7 @@ pub struct EventReader<'a> {
 impl<'a> EventReader<'a> {
     /// `base` is the absolute file offset of `payload[0]`, used in offsets and errors.
     pub fn new(payload: &'a [u8], base: usize) -> Self {
-        EventReader {
-            buf: payload,
-            pos: 0,
-            base,
-            done: false,
-            ranges: false,
-        }
+        EventReader { buf: payload, pos: 0, base, done: false, ranges: false }
     }
 
     /// Reads sizes by the ID ranges alone (Haze's `LMex` events: the size exceptions are the original's).
@@ -253,45 +241,33 @@ impl<'a> EventReader<'a> {
         let id = self.buf[start];
         let rest = &self.buf[start + 1..];
         let kind = if self.ranges { range_kind(id) } else { kind_of(id) };
-        let (value, used) = match kind.fixed_size() {
-            Some(n) => {
-                let Some(b) = rest.get(..n) else {
-                    return Err(ReadError::EventOverrun {
-                        offset,
-                        id,
-                        needed: n as u64,
-                        available: rest.len(),
-                    });
-                };
-                let v = match kind {
-                    Kind::U8 => Value::U8(b[0]),
-                    Kind::U16 => Value::U16(u16::from_le_bytes([b[0], b[1]])),
-                    _ => Value::U32(u32::from_le_bytes([b[0], b[1], b[2], b[3]])),
-                };
-                (v, n)
-            }
-            None => {
-                let (len, plen) = read_varint(rest).map_err(|e| match e {
-                    VarintError::Truncated => ReadError::PrefixTruncated { offset, id },
-                    VarintError::Overflow => ReadError::PrefixOverflow { offset, id },
-                })?;
-                let after = &rest[plen..];
-                let data = usize::try_from(len)
-                    .ok()
-                    .and_then(|n| after.get(..n))
-                    .ok_or(ReadError::EventOverrun {
-                        offset,
-                        id,
-                        needed: len,
-                        available: after.len(),
+        let (value, used) =
+            match kind.fixed_size() {
+                Some(n) => {
+                    let Some(b) = rest.get(..n) else {
+                        return Err(ReadError::EventOverrun { offset, id, needed: n as u64, available: rest.len() });
+                    };
+                    let v = match kind {
+                        Kind::U8 => Value::U8(b[0]),
+                        Kind::U16 => Value::U16(u16::from_le_bytes([b[0], b[1]])),
+                        _ => Value::U32(u32::from_le_bytes([b[0], b[1], b[2], b[3]])),
+                    };
+                    (v, n)
+                }
+                None => {
+                    let (len, plen) = read_varint(rest).map_err(|e| match e {
+                        VarintError::Truncated => ReadError::PrefixTruncated { offset, id },
+                        VarintError::Overflow => ReadError::PrefixOverflow { offset, id },
                     })?;
-                let v = Value::Var {
-                    data: data.to_vec(),
-                    prefix: Some(rest[..plen].to_vec()),
-                };
-                (v, plen + data.len())
-            }
-        };
+                    let after = &rest[plen..];
+                    let data = usize::try_from(len)
+                        .ok()
+                        .and_then(|n| after.get(..n))
+                        .ok_or(ReadError::EventOverrun { offset, id, needed: len, available: after.len() })?;
+                    let v = Value::Var { data: data.to_vec(), prefix: Some(rest[..plen].to_vec()) };
+                    (v, plen + data.len())
+                }
+            };
         self.pos = start + 1 + used;
         Ok((offset, Event { id, value }))
     }

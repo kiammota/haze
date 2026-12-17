@@ -62,7 +62,6 @@ pub struct List {
 /// automation clip moving a parameter does on every tick).
 const REREAD_EVERY: std::time::Duration = std::time::Duration::from_millis(250);
 
-
 impl ParamUi {
     /// The host set parameter `id` of instance `key` to `v` (an undo, the value box, Paste): what the plugin's window
     /// moves it from next.
@@ -97,7 +96,6 @@ impl ParamUi {
         self.visible(key).next().is_some()
     }
 
-
     /// The instance behind `key`, if it is still hosted.
     pub fn plugin(&self, key: usize) -> Option<Arc<Mutex<dyn host::Plugin>>> {
         self.lists.get(&key)?.plugin.upgrade()
@@ -123,7 +121,10 @@ pub enum PCmd {
 pub fn key_of(s: &crate::session::Session, t: Target) -> Option<(usize, usize)> {
     if let Some((track, slot, k)) = crate::edit::container::target_place(s, t) {
         let (id, item) = target::member_of(k).filter(|m| m.1 < target::MEMBER_WET)?;
-        return Some((crate::edit::container::member_key(s, crate::container::place_key(track, slot), id)?, usize::from(item)));
+        return Some((
+            crate::edit::container::member_key(s, crate::container::place_key(track, slot), id)?,
+            usize::from(item),
+        ));
     }
     match t {
         Target::ChannelParam(ch, k) => Some((s.project.channels.iter().position(|c| c.index == ch)?, usize::from(k))),
@@ -138,7 +139,12 @@ pub fn target_of(s: &crate::session::Session, key: usize, index: usize) -> Optio
     let k = u16::try_from(index).ok().filter(|&k| k < 0x8000)?;
     if key >= MEMBER_KEY {
         let &(track, slot, id) = s.plugin_members.get(&key)?;
-        return crate::edit::container::item_target(s, track, slot, target::member_item(id, k).filter(|_| k < target::MEMBER_WET)?);
+        return crate::edit::container::item_target(
+            s,
+            track,
+            slot,
+            target::member_item(id, k).filter(|_| k < target::MEMBER_WET)?,
+        );
     }
     Some(match fx_of(key) {
         Some((track, slot)) => target::slot_param(track, slot, k),
@@ -159,7 +165,9 @@ pub fn link_target(s: &crate::session::Session, key: usize, index: usize) -> cra
 /// or for an effect inside a container "<effect> in <container> - <track>".
 pub fn owner_name(s: &crate::session::Session, key: usize) -> String {
     if let Some(&(track, slot, id)) = s.plugin_members.get(&key) {
-        let name = crate::edit::container::members(s, track, slot).and_then(|l| l.into_iter().find(|m| m.id == id)).map_or_else(|| "Effect".into(), |m| m.shown().to_string());
+        let name = crate::edit::container::members(s, track, slot)
+            .and_then(|l| l.into_iter().find(|m| m.id == id))
+            .map_or_else(|| "Effect".into(), |m| m.shown().to_string());
         if slot == crate::container::CHANNEL {
             return format!("{name} in Container - {}", crate::edit::container::place_name(s, track, slot));
         }
@@ -173,14 +181,19 @@ pub fn owner_name(s: &crate::session::Session, key: usize) -> String {
         }
         None => {
             let ch = s.project.channels.get(key);
-            ch.and_then(|c| c.name.clone().or_else(|| c.plugin.clone())).unwrap_or_else(|| format!("Channel {}", key + 1))
+            ch.and_then(|c| c.name.clone().or_else(|| c.plugin.clone()))
+                .unwrap_or_else(|| format!("Channel {}", key + 1))
         }
     }
 }
 
 /// The automation clip channel that drives target `t`: the first in rack order whose clip is linked to it.
 pub fn driving_clip(s: &crate::session::Session, t: u32) -> Option<u16> {
-    s.project.channels.iter().map(|c| c.index).find(|&ch| s.project.automation(ch).is_some_and(|a| a.targets.contains(&t)))
+    s.project
+        .channels
+        .iter()
+        .map(|c| c.index)
+        .find(|&ch| s.project.automation(ch).is_some_and(|a| a.targets.contains(&t)))
 }
 
 /// Stepped parameters with up to this many steps list every value under "Set..." (a Haze choice).
@@ -226,7 +239,9 @@ pub fn params_in(ses: &mut crate::session::Session) -> Tick {
         // Only an instance with something new is locked, and never waited for: one the audio thread is rendering
         // is read again next tick (its events stay queued).
         let editor = ses.plugins.editors_open.contains(&key);
-        let Some(look) = h.due(ui.lists.get(&key).map_or(crate::plugins::Look::never(), |l| l.seen), editor) else { continue };
+        let Some(look) = h.due(ui.lists.get(&key).map_or(crate::plugins::Look::never(), |l| l.seen), editor) else {
+            continue;
+        };
         // A plugin's parameters can take a few ms to read (`lock_for_tick`).
         let Some(mut p) = crate::plugins::lock_for_tick(&h.plugin, h.meter.as_deref()) else { continue };
         // The dropout log is Linux only; elsewhere the hold is only timed.
@@ -240,13 +255,22 @@ pub fn params_in(ses: &mut crate::session::Session) -> Tick {
         if stale {
             let params: Vec<Entry> = (0..count)
                 .map(|i| match p.param_info(i) {
-                    Some(info) => Entry { id: info.id, name: info.name, hidden: info.hidden, default: info.default, steps: info.steps },
+                    Some(info) => Entry {
+                        id: info.id,
+                        name: info.name,
+                        hidden: info.hidden,
+                        default: info.default,
+                        steps: info.steps,
+                    },
                     None => Entry { id: u32::MAX, name: String::new(), hidden: true, default: 0.0, steps: 0 },
                 })
                 .collect();
             let values = read_values(&*p, &params);
             let now = std::time::Instant::now();
-            ui.lists.insert(key, List { plugin: weak, params, seen: look, values, open: BTreeMap::new(), read_at: now, reread: false });
+            ui.lists.insert(
+                key,
+                List { plugin: weak, params, seen: look, values, open: BTreeMap::new(), read_at: now, reread: false },
+            );
         }
         let events = p.take_param_events();
         if let Some(l) = ui.lists.get_mut(&key) {
@@ -281,7 +305,8 @@ pub fn params_in(ses: &mut crate::session::Session) -> Tick {
                     }
                 }
             }
-            let changed: Vec<(u32, f64)> = changed.into_iter().filter(|(_, (from, now))| from != now).map(|(id, (from, _))| (id, from)).collect();
+            let changed: Vec<(u32, f64)> =
+                changed.into_iter().filter(|(_, (from, now))| from != now).map(|(id, (from, _))| (id, from)).collect();
             if !changed.is_empty() && !owner.is_none() {
                 steps.push((owner.0, changed, loose));
             }

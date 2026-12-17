@@ -18,7 +18,12 @@ pub fn run(s: &mut State, commands: Vec<Command>) -> Result<(Vec<serde_json::Val
 /// The one entry point: applies `commands` as one transaction (see `run`) and records it as one step of the undo
 /// history, named `name` (else the single command's name), after the client for a client's changes.
 #[cfg(test)]
-pub fn apply(s: &mut State, by: &By, name: Option<&str>, commands: Vec<Command>) -> Result<Vec<serde_json::Value>, String> {
+pub fn apply(
+    s: &mut State,
+    by: &By,
+    name: Option<&str>,
+    commands: Vec<Command>,
+) -> Result<Vec<serde_json::Value>, String> {
     crate::follow::around(s, |s| apply_in(&mut s.session, by, name, commands))
 }
 
@@ -45,7 +50,12 @@ pub fn edit<R>(s: &mut State, name: &'static str, region: command::Region, f: im
 /// they changed nothing. With `run`, the edit joins the step of that run just before it (wheel notches on a value box,
 /// the tempo tapper's taps): the first change records the step, the others go into it. An error when the list can't
 /// be applied (nothing changed then).
-pub fn command(s: &mut State, name: &'static str, run: Option<crate::history::Run>, commands: Vec<Command>) -> Result<Vec<serde_json::Value>, String> {
+pub fn command(
+    s: &mut State,
+    name: &'static str,
+    run: Option<crate::history::Run>,
+    commands: Vec<Command>,
+) -> Result<Vec<serde_json::Value>, String> {
     if run.is_some_and(|r| s.session.history.joins(r)) {
         let (results, _) = crate::follow::around(s, |s| run_in(&mut s.session, commands))?;
         s.session.dirty = true;
@@ -53,7 +63,8 @@ pub fn command(s: &mut State, name: &'static str, run: Option<crate::history::Ru
     }
     s.session.link_moves.clear();
     crate::history::settle(&mut s.session);
-    let taken = |s: &State, commands: &[Command]| commands.iter().map(|c| c.undo_now(&s.session).ok()).collect::<Vec<_>>();
+    let taken =
+        |s: &State, commands: &[Command]| commands.iter().map(|c| c.undo_now(&s.session).ok()).collect::<Vec<_>>();
     let before = taken(s, &commands);
     // An add, or a plugin state (its undo is the instance's, read later): a step whatever the project says.
     let adds = commands.iter().any(|c| c.adds() || matches!(c, Command::SetPluginState { .. }));
@@ -71,7 +82,12 @@ pub fn command(s: &mut State, name: &'static str, run: Option<crate::history::Ru
 
 /// `command` in two parts: `first`, then the commands `then` makes from first's results (the ids of what it added),
 /// as one undo step named `name`. An error takes both back.
-pub fn command_then(s: &mut State, name: &'static str, first: Vec<Command>, then: impl FnOnce(&State, &[serde_json::Value]) -> Vec<Command>) -> Result<Vec<serde_json::Value>, String> {
+pub fn command_then(
+    s: &mut State,
+    name: &'static str,
+    first: Vec<Command>,
+    then: impl FnOnce(&State, &[serde_json::Value]) -> Vec<Command>,
+) -> Result<Vec<serde_json::Value>, String> {
     s.session.link_moves.clear();
     crate::history::settle(&mut s.session);
     let (mut results, mut undo) = crate::follow::around(s, |s| run_in(&mut s.session, first))?;
@@ -101,7 +117,12 @@ pub fn settle_ids(s: &mut State) {
 
 /// `command` for a knob-like control (a mute light, a typed fader value): applied without a step while Undo knob tweaks
 /// is off.
-pub fn knob_command(s: &mut State, name: &'static str, run: Option<crate::history::Run>, commands: Vec<Command>) -> Result<Vec<serde_json::Value>, String> {
+pub fn knob_command(
+    s: &mut State,
+    name: &'static str,
+    run: Option<crate::history::Run>,
+    commands: Vec<Command>,
+) -> Result<Vec<serde_json::Value>, String> {
     if crate::prefs::check(&crate::prefs::UNDO_KNOB_TWEAKS) {
         return command(s, name, run, commands);
     }
@@ -115,7 +136,12 @@ pub fn knob_command(s: &mut State, name: &'static str, run: Option<crate::histor
 }
 
 /// `edit` for an edit that needs the app (a mixer menu command hosting or dropping plugins).
-pub fn edit_app<R>(app: &mut crate::app::App, name: &'static str, region: command::Region, f: impl FnOnce(&mut crate::app::App) -> R) -> R {
+pub fn edit_app<R>(
+    app: &mut crate::app::App,
+    name: &'static str,
+    region: command::Region,
+    f: impl FnOnce(&mut crate::app::App) -> R,
+) -> R {
     app.state.session.link_moves.clear();
     crate::history::settle(&mut app.state.session);
     let before = command::Taken::of(&app.state.session, region);
@@ -169,7 +195,12 @@ pub fn dry_run(s: &mut State, commands: Vec<Command>) -> Result<Vec<query::Chang
 
 /// A proposal: `commands` checked by a dry run and kept for `accept` or `discard`. Returns its number and changes.
 #[cfg(test)]
-pub fn propose(s: &mut State, by: &By, name: &str, commands: Vec<Command>) -> Result<(u64, Vec<query::Change>), String> {
+pub fn propose(
+    s: &mut State,
+    by: &By,
+    name: &str,
+    commands: Vec<Command>,
+) -> Result<(u64, Vec<query::Change>), String> {
     let selected = s.selected_channel;
     crate::follow::around(s, |s| propose_in(&mut s.session, by, name, commands, selected))
 }

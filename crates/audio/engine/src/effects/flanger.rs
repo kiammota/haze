@@ -33,8 +33,20 @@ pub const CROSS: usize = 11;
 
 /// The knobs' ranges (spec "Settings"). A stored value outside its range acts as the end it passes (the position is
 /// kept within 0..1).
-pub const RANGES: [(i32, i32); PARAMS] =
-    [(0, 1024), (0, 5000), (0, 5000), (0, 360), (0, 5000), (0, 1024), (0, 100), (0, 1024), (0, 1024), (0, 5000), (0, 5000), (0, 5000)];
+pub const RANGES: [(i32, i32); PARAMS] = [
+    (0, 1024),
+    (0, 5000),
+    (0, 5000),
+    (0, 360),
+    (0, 5000),
+    (0, 1024),
+    (0, 100),
+    (0, 1024),
+    (0, 1024),
+    (0, 5000),
+    (0, 5000),
+    (0, 5000),
+];
 
 /// What a new Fruity Flanger holds (spec "Settings", the Default column).
 pub const DEFAULTS: [i32; PARAMS] = [0, 2000, 2000, 118, 0, 0, 23, 1024, 1024, 3500, 3000, 2500];

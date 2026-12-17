@@ -17,7 +17,9 @@ use lemon_soundfont::sf2::Font;
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     if a.len() < 8 {
-        eprintln!("usage: sf_render FONT BANK PROG classic|modern OUT.wav SECONDS KEY:START:LEN:VEL[,...] [control=value ...]");
+        eprintln!(
+            "usage: sf_render FONT BANK PROG classic|modern OUT.wav SECONDS KEY:START:LEN:VEL[,...] [control=value ...]"
+        );
         std::process::exit(2);
     }
     let font = Arc::new(Font::open(std::path::Path::new(&a[1])).expect("font"));

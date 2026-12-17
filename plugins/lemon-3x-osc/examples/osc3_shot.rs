@@ -39,7 +39,11 @@ fn main() {
                     0.6 * u.sin() + 0.25 * (3.0 * u).sin() + 0.1 * (7.0 * u).cos()
                 })
                 .collect();
-            l.shared.set_custom(lemon_3x_osc::dsp::Wave::new(&pts).map(Arc::new), "C:/Samples/Single cycle/Bright 01.wav", &l.params);
+            l.shared.set_custom(
+                lemon_3x_osc::dsp::Wave::new(&pts).map(Arc::new),
+                "C:/Samples/Single cycle/Bright 01.wav",
+                &l.params,
+            );
             l.sync_sample();
         }
         Some("nosample") => l.view.tab = 2,
@@ -57,7 +61,8 @@ fn main() {
     }
     let theme = plugkit::palette();
     // `OS_SHOT_SCALE=3` renders at that display scale (the picker's high-resolution tiles).
-    let k: f32 = std::env::var("OS_SHOT_SCALE").ok().and_then(|v| v.parse().ok()).filter(|k: &f32| *k > 0.0).unwrap_or(1.0);
+    let k: f32 =
+        std::env::var("OS_SHOT_SCALE").ok().and_then(|v| v.parse().ok()).filter(|k: &f32| *k > 0.0).unwrap_or(1.0);
     let s = |v: u32| (v as f32 * k).round() as u32;
     let mut c = ui::Canvas::new(s(view::W), s(view::H), k).unwrap();
     let paint = |l: &mut Logic, c: &mut ui::Canvas| {
@@ -65,7 +70,9 @@ fn main() {
         l.hits = view::paint(c, &theme, &l.vals, &l.view, &hint, false);
     };
     paint(&mut l, &mut c);
-    if let Some((x, y)) = arg(3).and_then(|m| m.split_once(',')).and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?))) {
+    if let Some((x, y)) =
+        arg(3).and_then(|m| m.split_once(',')).and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)))
+    {
         l.moved(x, y, Mods::default());
         if std::env::var_os("OS_PRESS").is_some() {
             l.down(x, y, Btn::Left, Mods::default(), false);
@@ -82,7 +89,11 @@ fn main() {
     }
     let mut buf = vec![0u32; (s(view::W) * s(view::H)) as usize];
     c.copy_to_xrgb(&mut buf);
-    let (ox, oy, w, h) = if arg(4) == Some("crop") { (view::CROP_X, view::CROP_Y, view::EDITOR_W, view::EDITOR_H) } else { (0, 0, view::W, view::H) };
+    let (ox, oy, w, h) = if arg(4) == Some("crop") {
+        (view::CROP_X, view::CROP_Y, view::EDITOR_W, view::EDITOR_H)
+    } else {
+        (0, 0, view::W, view::H)
+    };
     let (ox, oy, w, h) = (s(ox), s(oy), s(w), s(h));
     let mut pm = tiny_skia::Pixmap::new(w, h).unwrap();
     for (i, px) in pm.pixels_mut().iter_mut().enumerate() {

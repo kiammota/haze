@@ -43,7 +43,10 @@ fn channel() -> model::Channel {
         mixer_track: 0,
         sample_path: None,
         layer_children: vec![],
-        envelopes: Default::default(), rack: Default::default(), misc: Default::default(), sound: Default::default(),
+        envelopes: Default::default(),
+        rack: Default::default(),
+        misc: Default::default(),
+        sound: Default::default(),
         lemon_icon: None,
     }
 }

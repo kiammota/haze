@@ -77,7 +77,11 @@ impl Shared {
     /// Opens sample file `path` for the state as it is (a restored state's sample); `path` stays named when it cannot
     /// be read, and the slicer plays silence. The error names the path (once) and why.
     pub fn open(&self, path: &str, params: &SlicerParams) -> Result<(), String> {
-        let s = if path.is_empty() { Ok(None) } else { engine::sample::load_shared(Path::new(path)).map(Some).map_err(|e| e.to_string()) };
+        let s = if path.is_empty() {
+            Ok(None)
+        } else {
+            engine::sample::load_shared(Path::new(path)).map(Some).map_err(|e| e.to_string())
+        };
         if let Ok(mut l) = self.loaded_path.lock() {
             *l = path.to_string();
         }
@@ -157,7 +161,13 @@ pub struct LemonSlicer {
 
 impl Default for LemonSlicer {
     fn default() -> Self {
-        LemonSlicer { params: Arc::new(SlicerParams::default()), shared: Arc::new(Shared::default()), engine: dsp::Engine::new(44100.0), kit: None, kit_seen: u64::MAX }
+        LemonSlicer {
+            params: Arc::new(SlicerParams::default()),
+            shared: Arc::new(Shared::default()),
+            engine: dsp::Engine::new(44100.0),
+            kit: None,
+            kit_seen: u64::MAX,
+        }
     }
 }
 
@@ -175,7 +185,13 @@ impl LemonSlicer {
 
     fn block(&self) -> dsp::Block {
         let v = self.params.values();
-        dsp::Block { cents: f64::from(v.pitch), attack_ms: f64::from(v.attack), decay_ms: f64::from(v.decay), declick: v.declick, to_end: v.to_end }
+        dsp::Block {
+            cents: f64::from(v.pitch),
+            attack_ms: f64::from(v.attack),
+            decay_ms: f64::from(v.decay),
+            declick: v.declick,
+            to_end: v.to_end,
+        }
     }
 }
 
@@ -206,7 +222,12 @@ impl Plugin for LemonSlicer {
         Some(Box::new(editor::SlicerEditor::new(self.params.clone(), self.shared.clone())))
     }
 
-    fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, _ctx: &mut impl InitContext<Self>) -> bool {
+    fn initialize(
+        &mut self,
+        _layout: &AudioIOLayout,
+        config: &BufferConfig,
+        _ctx: &mut impl InitContext<Self>,
+    ) -> bool {
         self.engine.set_rate(config.sample_rate);
         // A restored state names its sample: open it now (initialize may block); the slices may have changed too.
         let path = sample_file(&self.params);
@@ -225,7 +246,12 @@ impl Plugin for LemonSlicer {
         self.engine.reset();
     }
 
-    fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
+    fn process(
+        &mut self,
+        buffer: &mut Buffer,
+        _aux: &mut AuxiliaryBuffers,
+        ctx: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
         if let Some(t) = ctx.transport().tempo {
             self.shared.tempo.store(t.to_bits(), Ordering::Relaxed);
         }
@@ -258,7 +284,9 @@ impl Plugin for LemonSlicer {
                 at = t;
             }
             match ev {
-                NoteEvent::NoteOn { note, velocity, voice_id, .. } => self.engine.note_on(kit.as_deref(), note, velocity, voice_id),
+                NoteEvent::NoteOn { note, velocity, voice_id, .. } => {
+                    self.engine.note_on(kit.as_deref(), note, velocity, voice_id)
+                }
                 NoteEvent::NoteOff { note, voice_id, .. } => self.engine.note_off(note, voice_id, &blk),
                 NoteEvent::Choke { .. } | NoteEvent::MidiCC { cc: 120 | 123, .. } => self.engine.all_off(),
                 _ => {}

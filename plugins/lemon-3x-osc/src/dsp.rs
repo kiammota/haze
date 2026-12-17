@@ -165,7 +165,10 @@ impl Default for Block {
 impl Block {
     /// No filter: cutoff 256, resonance 0 and nothing modulating them (spec §2.7).
     pub fn filter_off(&self) -> bool {
-        self.cutoff >= 256.0 && self.resonance <= 0.0 && !self.targets[T_CUT].modulates() && !self.targets[T_RES].modulates()
+        self.cutoff >= 256.0
+            && self.resonance <= 0.0
+            && !self.targets[T_CUT].modulates()
+            && !self.targets[T_RES].modulates()
     }
 }
 
@@ -227,11 +230,7 @@ fn prim1(shape: u8, u: f64) -> f64 {
         SAW => u * u - u,
         ROUNDED_SAW => {
             let p = |u: f64| u - 2.0 * RS_TAU * (1.0 - (-u / RS_TAU).exp());
-            if u < RS_DROP {
-                p(u)
-            } else {
-                p(RS_DROP) - (u - RS_DROP)
-            }
+            if u < RS_DROP { p(u) } else { p(RS_DROP) - (u - RS_DROP) }
         }
         _ => 0.0,
     }
@@ -966,7 +965,8 @@ mod tests {
         let (l, r) = render(&solo(NOISE), 60, 100.0 / 128.0, 44100, None);
         let rms = (l.iter().map(|x| f64::from(*x / 0.70711).powi(2)).sum::<f64>() / l.len() as f64).sqrt();
         assert!((rms - 0.5774).abs() < 0.01, "{rms}");
-        let corr: f64 = l.iter().zip(&r).map(|(a, b)| f64::from(*a) * f64::from(*b)).sum::<f64>() / (l.len() as f64 * 0.5 * 0.333);
+        let corr: f64 =
+            l.iter().zip(&r).map(|(a, b)| f64::from(*a) * f64::from(*b)).sum::<f64>() / (l.len() as f64 * 0.5 * 0.333);
         assert!(corr.abs() < 0.05);
     }
 
@@ -976,7 +976,9 @@ mod tests {
         for sh in [SINE, TRIANGLE, SQUARE, SAW, ROUNDED_SAW] {
             for &(u, dt) in &[(0.1, 0.01), (0.49, 0.03), (0.98, 0.05), (0.8, 0.07)] {
                 let steps = 2000;
-                let num: f64 = (0..steps).map(|i| wave(sh, (u + dt * (i as f64 + 0.5) / steps as f64).fract())).sum::<f64>() / steps as f64;
+                let num: f64 =
+                    (0..steps).map(|i| wave(sh, (u + dt * (i as f64 + 0.5) / steps as f64).fract())).sum::<f64>()
+                        / steps as f64;
                 assert!((boxed(sh, u, dt) - num).abs() < 2e-3, "shape {sh} at {u}: {} vs {num}", boxed(sh, u, dt));
             }
         }
@@ -1119,7 +1121,16 @@ mod tests {
     #[test]
     fn volume_envelope_shapes_the_voice_and_ends_it() {
         let mut b = solo(SQUARE);
-        let rec = model::Envelope { enabled: true, delay: 100, attack: 2000, hold: 100, decay: 12000, sustain: 0, release: 20000, ..Default::default() };
+        let rec = model::Envelope {
+            enabled: true,
+            delay: 100,
+            attack: 2000,
+            hold: 100,
+            decay: 12000,
+            sustain: 0,
+            release: 20000,
+            ..Default::default()
+        };
         b.targets[T_VOL].env = envelope::Params::new(&rec);
         let (l, _) = render(&b, 60, 100.0 / 128.0, 44100, None);
         let at = |ms: f64| l[(ms * 44.1) as usize].abs() / 0.70711;
@@ -1138,7 +1149,17 @@ mod tests {
     #[test]
     fn pitch_envelope_and_lfo_move_the_pitch() {
         let mut b = solo(SINE);
-        let rec = model::Envelope { enabled: true, delay: 100, attack: 100, hold: 100, decay: 100, sustain: 128, release: 100, amount: 1200, ..Default::default() };
+        let rec = model::Envelope {
+            enabled: true,
+            delay: 100,
+            attack: 100,
+            hold: 100,
+            decay: 100,
+            sustain: 128,
+            release: 100,
+            amount: 1200,
+            ..Default::default()
+        };
         b.targets[T_PITCH].env = envelope::Params::new(&rec);
         let (l, _) = render(&b, 60, 0.78, 22050, None);
         assert!((freq(&l[4410..]) - 1046.5).abs() < 0.5, "{}", freq(&l[4410..]));

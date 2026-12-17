@@ -35,7 +35,8 @@ mod tests {
     /// The middle of half a second of a sine at `hz` (amplitude 0.5, 44.1 kHz), as a drawn column sees it.
     fn sine_tone(hz: f32) -> Tone {
         let rate = 44100;
-        let s: Vec<f32> = (0..rate as usize / 2).map(|i| (2.0 * PI * hz * i as f32 / rate as f32).sin() * 0.5).collect();
+        let s: Vec<f32> =
+            (0..rate as usize / 2).map(|i| (2.0 * PI * hz * i as f32 / rate as f32).sin() * 0.5).collect();
         Tones::analyse(&s, rate).span(4096.0, 16384.0)
     }
 
@@ -79,7 +80,8 @@ mod tests {
     /// A theme's own Waves gradient replaces the stock one.
     #[test]
     fn a_themes_gradient_is_used() {
-        let palette = Palette { waves: vec![(0.0, Color::rgb(0x000000)), (1.0, Color::rgb(0x0000ff))], ..Palette::default() };
+        let palette =
+            Palette { waves: vec![(0.0, Color::rgb(0x000000)), (1.0, Color::rgb(0x0000ff))], ..Palette::default() };
         set_choice(&COLORFUL_WAVEFORMS, 1);
         let w = current(&palette);
         assert_eq!(w.colour(Some(50.0), None), Some(Color::rgb(0x000000)));

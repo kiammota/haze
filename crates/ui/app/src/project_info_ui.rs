@@ -59,7 +59,10 @@ pub fn footer(s: &State, now: Instant) -> Vec<String> {
     lines.push(spent_text(spent_days(s, now)));
     let c = counts(p);
     lines.push(format!("Plugins: {}, Channels: {}, Mixer Tracks: {}", c.plugins, c.channels, c.mixer_tracks));
-    lines.push(format!("Arrangements: {}, PL tracks: {}, PL clips: {}, Notes: {}", c.arrangements, c.pl_tracks, c.pl_clips, c.notes));
+    lines.push(format!(
+        "Arrangements: {}, PL tracks: {}, PL clips: {}, Notes: {}",
+        c.arrangements, c.pl_tracks, c.pl_clips, c.notes
+    ));
     lines
 }
 
@@ -81,7 +84,12 @@ pub fn paint_song_info(ui: &mut Ui, s: &State) {
     let (big, small) = (Font::new(22).bold(), Font::new(14));
     let inner = r.inset(12.0);
     let i = &s.session.project.info;
-    let head = [i.author.as_deref(), i.title.as_deref()].into_iter().flatten().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" - ");
+    let head = [i.author.as_deref(), i.title.as_deref()]
+        .into_iter()
+        .flatten()
+        .filter(|t| !t.is_empty())
+        .collect::<Vec<_>>()
+        .join(" - ");
     let genre = i.genre.as_deref().unwrap_or("");
     let (big_h, lh) = (ui.c.line_height(big), ui.c.line_height(small));
     let gw = ui.c.text_width(small, genre).min(inner.w / 2.0);
@@ -136,7 +144,11 @@ impl App {
             Key::Named(NamedKey::Escape) => s.settings.info_edit = None,
             Key::Named(NamedKey::Enter) if e.field.multiline() => e.text.insert("\n"),
             Key::Named(NamedKey::Enter) => accept_info(s),
-            Key::Named(k @ (NamedKey::Home | NamedKey::End | NamedKey::ArrowUp | NamedKey::ArrowDown)) if e.field.multiline() => line_key(&mut e.text, *k),
+            Key::Named(k @ (NamedKey::Home | NamedKey::End | NamedKey::ArrowUp | NamedKey::ArrowDown))
+                if e.field.multiline() =>
+            {
+                line_key(&mut e.text, *k)
+            }
             _ => {
                 e.text.key_shift(key, ctrl, alt, self.shift);
             }
@@ -254,7 +266,9 @@ pub fn accept_info(s: &mut State) {
 /// whose text changed (an emptied box clears its field; a file's empty field stays while its box stays empty).
 pub fn set_info(s: &mut State, fields: &[(InfoField, &str)]) {
     let info = &s.session.project.info;
-    let changed = |f: InfoField| fields.iter().find(|(g, t)| *g == f && f.get(info).as_deref().unwrap_or("") != *t).map(|(_, t)| t.to_string());
+    let changed = |f: InfoField| {
+        fields.iter().find(|(g, t)| *g == f && f.get(info).as_deref().unwrap_or("") != *t).map(|(_, t)| t.to_string())
+    };
     let c = crate::control::command::Command::SetInfo {
         title: changed(InfoField::Title),
         author: changed(InfoField::Author),
@@ -401,7 +415,13 @@ mod tests {
         let mut app = app();
         let click = |app: &mut App, c: &mut ui::Canvas, a: Action| {
             app.paint(c, None);
-            let r = app.hits.iter().rev().find(|h| h.action == a).map(|h| h.rect).unwrap_or_else(|| panic!("no hit for {a:?}"));
+            let r = app
+                .hits
+                .iter()
+                .rev()
+                .find(|h| h.action == a)
+                .map(|h| h.rect)
+                .unwrap_or_else(|| panic!("no hit for {a:?}"));
             app.mouse_move(r.cx(), r.cy());
             app.mouse_down();
             app.mouse_up();
@@ -438,7 +458,10 @@ mod tests {
         app.save_to(path.clone());
         assert!(!app.unsaved(), "{:?}", app.state.message);
         app.open(path.clone());
-        assert_eq!((app.state.session.project.info.title.as_deref(), app.state.session.project.info.comments.as_deref()), (Some("Saved song"), Some("one")));
+        assert_eq!(
+            (app.state.session.project.info.title.as_deref(), app.state.session.project.info.comments.as_deref()),
+            (Some("Saved song"), Some("one"))
+        );
         // In the opened file: changed, added and cleared.
         edit(&mut app, InfoField::Title, "Renamed");
         edit(&mut app, InfoField::Url, "https://example.org");
@@ -447,7 +470,10 @@ mod tests {
         app.open(path.clone());
         let _ = std::fs::remove_file(&path);
         let i = &app.state.session.project.info;
-        assert_eq!((i.title.as_deref(), i.url.as_deref(), i.comments.as_deref()), (Some("Renamed"), Some("https://example.org"), None));
+        assert_eq!(
+            (i.title.as_deref(), i.url.as_deref(), i.comments.as_deref()),
+            (Some("Renamed"), Some("https://example.org"), None)
+        );
     }
 
     /// While a box has the keyboard, keys do not reach shortcuts or the typing keyboard: F5 does not toggle the
@@ -472,7 +498,18 @@ mod tests {
 
     /// Picks the row labelled `label` of the open popup.
     fn pick(app: &mut App, label: &str) {
-        let cmd = app.state.playlist.popup.as_ref().expect("menu").items.iter().find(|i| i.label == label).expect("row").cmd.clone();
+        let cmd = app
+            .state
+            .playlist
+            .popup
+            .as_ref()
+            .expect("menu")
+            .items
+            .iter()
+            .find(|i| i.label == label)
+            .expect("row")
+            .cmd
+            .clone();
         crate::playlist::run(app, cmd);
     }
 
@@ -489,7 +526,8 @@ mod tests {
         let labels: Vec<&str> = p.items.iter().map(|i| i.label.as_ref()).collect();
         assert_eq!(labels.len(), 57);
         assert_eq!((labels[0], labels[1], labels[13], labels[56]), ("(none)", "Acid House", "D&B", "Tropical House"));
-        let marked: Vec<&str> = p.items.iter().filter(|i| i.mark == Mark::Radio(true)).map(|i| i.label.as_ref()).collect();
+        let marked: Vec<&str> =
+            p.items.iter().filter(|i| i.mark == Mark::Radio(true)).map(|i| i.label.as_ref()).collect();
         assert_eq!(marked, ["House"]);
         pick(&mut app, "Lo-Fi");
         assert!(app.state.playlist.popup.is_none());
@@ -521,11 +559,22 @@ mod tests {
             app.mouse_up();
         };
         app.paint(&mut c, None);
-        let r = app.hits.iter().rev().find(|h| h.action == Action::Settings(SAct::Info(InfoField::Genre))).expect("Genre box").rect;
+        let r = app
+            .hits
+            .iter()
+            .rev()
+            .find(|h| h.action == Action::Settings(SAct::Info(InfoField::Genre)))
+            .expect("Genre box")
+            .rect;
         click_at(&mut app, r);
         typed(&mut app, "x");
         app.paint(&mut c, None);
-        let h = app.hits.iter().rev().find(|h| matches!(h.action, Action::Settings(SAct::Genres(..)))).expect("genre button");
+        let h = app
+            .hits
+            .iter()
+            .rev()
+            .find(|h| matches!(h.action, Action::Settings(SAct::Genres(..))))
+            .expect("genre button");
         assert_eq!(h.hint, "MP3 music genres");
         let r = h.rect;
         click_at(&mut app, r);
@@ -567,13 +616,23 @@ mod tests {
         assert!(lines[0].starts_with("This project was started on ") && !lines[0].contains("last saved"), "{lines:?}");
         assert_eq!(lines[1], "Less than a minute was spent working on it.");
         app.state.session.project.get_mut().saved_by = "24.1.1.4285\0".into();
-        app.state.session.project.get_mut().work_time = Some(WorkTime { started: 42_146.675_951_990_74, spent: 6.122_916_666_7 });
+        app.state.session.project.get_mut().work_time =
+            Some(WorkTime { started: 42_146.675_951_990_74, spent: 6.122_916_666_7 });
         let lines = footer(&app.state, Instant::now());
         assert_eq!(lines[0], "This project was started on 5/22/2015 4:13 PM, last saved in 24.1.1.4285");
         assert_eq!(lines[1], "Total time spent on it:  146 hours 57 minutes.");
         let c = counts(&app.state.session.project);
-        assert_eq!(lines[2], format!("Plugins: {}, Channels: {}, Mixer Tracks: {}", c.plugins, c.channels, c.mixer_tracks));
-        assert_eq!(lines[3], format!("Arrangements: {}, PL tracks: {}, PL clips: {}, Notes: {}", c.arrangements, c.pl_tracks, c.pl_clips, c.notes));
+        assert_eq!(
+            lines[2],
+            format!("Plugins: {}, Channels: {}, Mixer Tracks: {}", c.plugins, c.channels, c.mixer_tracks)
+        );
+        assert_eq!(
+            lines[3],
+            format!(
+                "Arrangements: {}, PL tracks: {}, PL clips: {}, Notes: {}",
+                c.arrangements, c.pl_tracks, c.pl_clips, c.notes
+            )
+        );
     }
 
     /// The Song info box stays 5 s from the first tick after opening, then fades out over half a second and goes; a
@@ -625,13 +684,17 @@ mod tests {
         app.save_to(path.clone());
         assert!(!app.unsaved(), "{:?}", app.state.message);
         let bytes = std::fs::read(&path).expect("saved");
-        let saved = flp::project::load(&flp::FlpFile::parse(&bytes).expect("parse")).expect("load").work_time.expect("237");
+        let saved =
+            flp::project::load(&flp::FlpFile::parse(&bytes).expect("parse")).expect("load").work_time.expect("237");
         assert_eq!(saved.started, 42_146.5);
         assert!((saved.spent - (1.0 + 10.0 * WorkTime::MINUTE)).abs() < WorkTime::MINUTE / 2.0, "{saved:?}");
         app.open(path.clone());
         let _ = std::fs::remove_file(&path);
         assert_eq!(app.state.session.project.work_time, Some(saved));
-        assert!(spent_days(&app.state, Instant::now()) - saved.spent < WorkTime::MINUTE / 2.0, "the clock starts again");
+        assert!(
+            spent_days(&app.state, Instant::now()) - saved.spent < WorkTime::MINUTE / 2.0,
+            "the clock starts again"
+        );
     }
 
     /// Reset working time is live: the time spent goes to zero at once and the start stays; the project has unsaved
@@ -657,8 +720,20 @@ mod tests {
         let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
         let mut app = self::app();
         app.paint(&mut c, None);
-        let b = app.hits.iter().rev().find(|h| h.action == Action::Settings(SAct::Button(settings::RESET_WORK_TIME))).expect("button").rect;
-        let url = app.hits.iter().rev().find(|h| h.action == Action::Settings(SAct::Info(InfoField::Url))).expect("Web link box").rect;
+        let b = app
+            .hits
+            .iter()
+            .rev()
+            .find(|h| h.action == Action::Settings(SAct::Button(settings::RESET_WORK_TIME)))
+            .expect("button")
+            .rect;
+        let url = app
+            .hits
+            .iter()
+            .rev()
+            .find(|h| h.action == Action::Settings(SAct::Info(InfoField::Url)))
+            .expect("Web link box")
+            .rect;
         assert_eq!((b.w, b.right()), (150.0, url.right()));
         assert!(b.y > url.bottom() + 16.0 * 2.0);
         assert!(!app.hits.iter().any(|h| h.rect == b && matches!(h.action, Action::Placeholder(_))), "not greyed out");
@@ -686,7 +761,10 @@ mod tests {
         let path = std::env::temp_dir().join(format!("lemonstudio-showinfo-{}.flp", std::process::id()));
         app.save_to(path.clone());
         let bytes = std::fs::read(&path).expect("saved");
-        assert_eq!(flp::project::load(&flp::FlpFile::parse(&bytes).expect("parse")).expect("load").show_info, Some(true));
+        assert_eq!(
+            flp::project::load(&flp::FlpFile::parse(&bytes).expect("parse")).expect("load").show_info,
+            Some(true)
+        );
         app.open(path.clone());
         assert!(app.state.credits.song_box);
         if let Ok(mut c) = ui::Canvas::new(1920, 1040, 1.0) {

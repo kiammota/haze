@@ -15,7 +15,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
 use nih_plug::prelude::*;
-use engine::effects::reverb::{Settings, DEFAULTS, LOWPASS_OFF, LOW_CUT_OFF, MID_SIDE_BYTE, PARAMS, RANGES, STATE_LEN, TEMPO_BYTE, VERSION};
+use engine::effects::reverb::{
+    Settings, DEFAULTS, LOWPASS_OFF, LOW_CUT_OFF, MID_SIDE_BYTE, PARAMS, RANGES, STATE_LEN, TEMPO_BYTE, VERSION,
+};
 use plugkit::live::LiveEdits;
 
 /// How a knob's value reads (spec §3).
@@ -191,9 +193,18 @@ impl Default for ReverbParams {
             })
             .collect();
         let shown = tempo_shown.clone();
-        let tempo = BoolParam::new(TEMPO_NAME, false).with_callback(Arc::new(move |b| shown.store(b, Ordering::Relaxed)));
+        let tempo =
+            BoolParam::new(TEMPO_NAME, false).with_callback(Arc::new(move |b| shown.store(b, Ordering::Relaxed)));
         let mid_side = BoolParam::new(MID_SIDE_NAME, false);
-        ReverbParams { p, tempo, mid_side, tempo_shown, raw: RwLock::new(default_state()), raw_version: AtomicU64::new(0), live: Arc::default() }
+        ReverbParams {
+            p,
+            tempo,
+            mid_side,
+            tempo_shown,
+            raw: RwLock::new(default_state()),
+            raw_version: AtomicU64::new(0),
+            live: Arc::default(),
+        }
     }
 }
 
@@ -202,7 +213,8 @@ pub const STATE_FIELD: &str = "state";
 
 unsafe impl Params for ReverbParams {
     fn param_map(&self) -> Vec<(String, ParamPtr, String)> {
-        let mut m: Vec<_> = self.p.iter().zip(&DEFS).map(|(p, d)| (d.id.to_string(), p.as_ptr(), String::new())).collect();
+        let mut m: Vec<_> =
+            self.p.iter().zip(&DEFS).map(|(p, d)| (d.id.to_string(), p.as_ptr(), String::new())).collect();
         m.push((TEMPO_ID.to_string(), self.tempo.as_ptr(), String::new()));
         m.push((MID_SIDE_ID.to_string(), self.mid_side.as_ptr(), String::new()));
         m
@@ -328,7 +340,8 @@ pub fn values_of(fl: &[u8]) -> Vec<i32> {
 /// The plugin's own saved state (nih-plug JSON with the u64 length prefix of its CLAP state) for a slot's saved state.
 pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
     let b = normalized(fl.to_vec());
-    let mut params: Vec<String> = values_of(&b).iter().zip(&DEFS).map(|(v, d)| format!("\"{}\":{{\"i32\":{v}}}", d.id)).collect();
+    let mut params: Vec<String> =
+        values_of(&b).iter().zip(&DEFS).map(|(v, d)| format!("\"{}\":{{\"i32\":{v}}}", d.id)).collect();
     params.push(format!("\"{TEMPO_ID}\":{{\"bool\":{}}}", b[TEMPO_BYTE] != 0));
     params.push(format!("\"{MID_SIDE_ID}\":{{\"bool\":{}}}", b[MID_SIDE_BYTE] != 0));
     let state = format!(
@@ -354,7 +367,9 @@ pub fn fl_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
             vals[k] = x as i32;
         }
     }
-    let flag = |id: &str, at: usize| params.get(id).and_then(|p| p.get("bool")).and_then(|x| x.as_bool()).unwrap_or(raw[at] != 0);
+    let flag = |id: &str, at: usize| {
+        params.get(id).and_then(|p| p.get("bool")).and_then(|x| x.as_bool()).unwrap_or(raw[at] != 0)
+    };
     Some(to_fl(&vals, flag(TEMPO_ID, TEMPO_BYTE), flag(MID_SIDE_ID, MID_SIDE_BYTE), &raw))
 }
 
@@ -474,8 +489,12 @@ mod tests {
         assert_eq!(fl_from_plugin_state(&blob).expect("parses"), fl);
         let p = ReverbParams::default();
         let json: serde_json::Value = serde_json::from_slice(&blob[8..]).unwrap();
-        let fields: BTreeMap<String, String> =
-            json["fields"].as_object().unwrap().iter().map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string())).collect();
+        let fields: BTreeMap<String, String> = json["fields"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string()))
+            .collect();
         p.deserialize_fields(&fields);
         assert_eq!(*p.raw.read().unwrap(), fl);
         // The out-of-range decay plays as stored while the knob shows its bottom.

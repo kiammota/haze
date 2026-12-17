@@ -75,7 +75,8 @@ impl App {
             Action::BrowserMenu => {
                 let (x, y) = view::menu_at(s);
                 let open = s.playlist.popup.as_ref().is_some_and(|p| p.x == x && p.y == y);
-                s.playlist.popup = if open { None } else { Some(Popup { x, y, items: options_menu(s), sub: None, scroll: [0; 2] }) };
+                s.playlist.popup =
+                    if open { None } else { Some(Popup { x, y, items: options_menu(s), sub: None, scroll: [0; 2] }) };
             }
             Action::BrowserSearch => {
                 let x = self.mouse.0;
@@ -84,7 +85,8 @@ impl App {
                 let now = crate::anim::now();
                 let ch = search_hit_char(s, x);
                 let double = s.browser_search_focus
-                    && s.browser_search_click.is_some_and(|(t, prev)| prev == ch && now.duration_since(t).as_millis() < 400);
+                    && s.browser_search_click
+                        .is_some_and(|(t, prev)| prev == ch && now.duration_since(t).as_millis() < 400);
                 s.browser_search_click = if double { None } else { Some((now, ch)) };
                 s.browser_search_focus = true;
                 if double && !s.browser_search.is_empty() {
@@ -94,7 +96,8 @@ impl App {
                     self.drag = None;
                 } else {
                     let anchor = if shift {
-                        s.browser_search_anchor.unwrap_or(s.browser_search_cursor.min(search_char_len(&s.browser_search)))
+                        s.browser_search_anchor
+                            .unwrap_or(s.browser_search_cursor.min(search_char_len(&s.browser_search)))
                     } else {
                         ch
                     };
@@ -151,7 +154,8 @@ impl App {
                 let s = &mut self.state;
                 s.browser_scroll = s.browser_scroll.min(view::max_scroll(s));
                 if !matches!(row.item, Item::None | Item::File(_) | Item::History(_)) {
-                    self.drag = Some(Drag::Browser { item: row.item, label: row.label, m0: self.mouse, started: false });
+                    self.drag =
+                        Some(Drag::Browser { item: row.item, label: row.label, m0: self.mouse, started: false });
                 }
             }
             _ => return false,
@@ -164,14 +168,20 @@ impl App {
     pub(crate) fn preview_sample(&mut self, path: &str) {
         let mut p = crate::projects::preview_project(&self.state.session.settings, path);
         p.tempo = Some(self.state.tempo());
-        crate::preview_track::route(&mut p, &self.state.session.project, crate::prefs::number(&crate::prefs::BROWSER_PREVIEW_TRACK));
+        crate::preview_track::route(
+            &mut p,
+            &self.state.session.project,
+            crate::prefs::number(&crate::prefs::BROWSER_PREVIEW_TRACK),
+        );
         let limit = (!view::opt(&self.state, view::OPT_PREVIEW)).then_some(PREVIEW_LIMIT);
         self.state.session.transport.preview_for(p, limit);
         // The waveform panel's cursor follows it (§7b) for the file's length, at most the cut-off.
         let file = crate::plugins::resolve_sample(&self.state.session.settings, path);
-        let file_secs = engine::sample::length(std::path::Path::new(&file)).map_or(0.0, |(n, rate)| n as f32 / rate.max(1) as f32);
+        let file_secs =
+            engine::sample::length(std::path::Path::new(&file)).map_or(0.0, |(n, rate)| n as f32 / rate.max(1) as f32);
         let secs = limit.map_or(file_secs, |l| file_secs.min(l.as_secs_f32()));
-        self.state.browser_play = (secs > 0.0).then(|| Play { path: path.to_string(), since: crate::anim::now(), secs, file_secs });
+        self.state.browser_play =
+            (secs > 0.0).then(|| Play { path: path.to_string(), since: crate::anim::now(), secs, file_secs });
         self.invalidate();
     }
 
@@ -278,7 +288,8 @@ impl App {
         let s = &mut self.state;
         let path = match &row.item {
             Item::Generator(i) | Item::Effect(i) => {
-                let list = if matches!(row.item, Item::Generator(_)) { &s.plugdb.lists.gens } else { &s.plugdb.lists.fx };
+                let list =
+                    if matches!(row.item, Item::Generator(_)) { &s.plugdb.lists.gens } else { &s.plugdb.lists.fx };
                 let e = list.iter().find(|e| e.index == *i)?;
                 let (uid, name) = (e.uid.clone(), e.label.clone());
                 return Some(self.star_plugin(&uid, &name));
@@ -295,7 +306,11 @@ impl App {
         };
         save_favs(&s.browser_favs);
         s.browser_scroll = s.browser_scroll.min(view::max_scroll(s));
-        Some(if on { format!("{} added to the favorites", row.label) } else { format!("{} removed from the favorites", row.label) })
+        Some(if on {
+            format!("{} added to the favorites", row.label)
+        } else {
+            format!("{} removed from the favorites", row.label)
+        })
     }
 
     /// Keeps the folder index up to date (spec §11): read again when the indexed folders change, at once with "Re-index
@@ -304,7 +319,10 @@ impl App {
         let s = &mut self.state;
         if s.browser_index.poll() {
             if s.browser_index.cut() {
-                s.message = Some(format!("Browser index: the folders hold more than {} entries; a search finds the first ones", crate::browser_index::MAX_ENTRIES));
+                s.message = Some(format!(
+                    "Browser index: the folders hold more than {} entries; a search finds the first ones",
+                    crate::browser_index::MAX_ENTRIES
+                ));
             }
             if !s.browser_search.is_empty() {
                 s.browser_scroll = s.browser_scroll.min(view::max_scroll(s));
@@ -368,7 +386,9 @@ impl App {
             // node of its tab opened and selected.
             Jump::Installed | Jump::DbEffects | Jump::Presets => {
                 let (tab, key) = match j {
-                    Jump::Installed => (view::PLUGIN_TAB, format!("{}:Plugin library/{}", view::PLUGIN_TAB, view::INSTALLED)),
+                    Jump::Installed => {
+                        (view::PLUGIN_TAB, format!("{}:Plugin library/{}", view::PLUGIN_TAB, view::INSTALLED))
+                    }
                     Jump::DbEffects => (view::PLUGIN_TAB, format!("{}:Plugin library/Effects", view::PLUGIN_TAB)),
                     _ => (0, view::presets_key()),
                 };
@@ -481,7 +501,8 @@ impl App {
             return true;
         }
         let over = self.over_browser();
-        if let Key::Named(k @ (NamedKey::ArrowUp | NamedKey::ArrowDown | NamedKey::ArrowLeft | NamedKey::ArrowRight)) = key
+        if let Key::Named(k @ (NamedKey::ArrowUp | NamedKey::ArrowDown | NamedKey::ArrowLeft | NamedKey::ArrowRight)) =
+            key
             && over
             && !ctrl
             && !alt
@@ -512,7 +533,8 @@ impl App {
         let s = &mut self.state;
         // "Type to filter": letters typed over the browser start a search.
         if let Key::Character(c) = key {
-            if (!ctrl || alt) && !c.chars().any(char::is_control) && view::opt(s, view::OPT_TYPE) && self.over_browser() {
+            if (!ctrl || alt) && !c.chars().any(char::is_control) && view::opt(s, view::OPT_TYPE) && self.over_browser()
+            {
                 let s = &mut self.state;
                 s.browser_search_focus = true;
                 let len = search_char_len(&s.browser_search);
@@ -597,20 +619,24 @@ impl App {
             return match key {
                 Key::Named(
                     NamedKey::Backspace
-                        | NamedKey::Delete
-                        | NamedKey::ArrowLeft
-                        | NamedKey::ArrowRight
-                        | NamedKey::ArrowUp
-                        | NamedKey::ArrowDown
-                        | NamedKey::Home
-                        | NamedKey::End,
+                    | NamedKey::Delete
+                    | NamedKey::ArrowLeft
+                    | NamedKey::ArrowRight
+                    | NamedKey::ArrowUp
+                    | NamedKey::ArrowDown
+                    | NamedKey::Home
+                    | NamedKey::End,
                 ) => !alt,
                 Key::Named(NamedKey::Space) => !ctrl && !alt,
                 Key::Character(c) => (!ctrl || alt) && !c.chars().any(char::is_control),
                 _ => false,
             };
         }
-        matches!(key, Key::Named(NamedKey::ArrowUp | NamedKey::ArrowDown)) && !ctrl && !alt && !self.shift && self.over_browser()
+        matches!(key, Key::Named(NamedKey::ArrowUp | NamedKey::ArrowDown))
+            && !ctrl
+            && !alt
+            && !self.shift
+            && self.over_browser()
     }
 
     /// Dragging inside the search box updates the selection from `anchor` to the pointer's character offset.
@@ -712,7 +738,8 @@ impl App {
             return *secs;
         }
         let file = crate::plugins::resolve_sample(&self.state.session.settings, path);
-        let secs = engine::sample::length(std::path::Path::new(&file)).map_or(0.0, |(n, rate)| n as f32 / rate.max(1) as f32);
+        let secs =
+            engine::sample::length(std::path::Path::new(&file)).map_or(0.0, |(n, rate)| n as f32 / rate.max(1) as f32);
         *cache = Some((path.to_string(), secs));
         secs
     }
@@ -870,11 +897,14 @@ impl App {
                     if matches!(kind, ChannelKind::AudioClip | ChannelKind::Automation) {
                         pl::snapshot(&mut s.session);
                         s.playlist.source = Some(ClipSource::Channel(index));
-                        s.playlist.picker = if kind == ChannelKind::AudioClip { PickKind::Audio } else { PickKind::Automation };
+                        s.playlist.picker =
+                            if kind == ChannelKind::AudioClip { PickKind::Audio } else { PickKind::Automation };
                         let i = pl::place(s, track, tick);
                         s.playlist.sel = vec![i];
                     } else {
-                        s.message = Some("Only audio and automation channels go on the arranger; drop a pattern instead".into());
+                        s.message = Some(
+                            "Only audio and automation channels go on the arranger; drop a pattern instead".into(),
+                        );
                     }
                 } else if matches!(win, Some(Win::PianoRoll | Win::ChannelRack)) {
                     s.selected_channel = c;
@@ -889,7 +919,8 @@ impl App {
                     let first = s.session.samples.wave(&s.session.settings, &path).is_some();
                     // All of them one undo step.
                     let mut files = vec![(path.as_str(), track)];
-                    files.extend(more.iter().enumerate().map(|(k, p)| (p.as_str(), track.saturating_add(k as u16 + 1))));
+                    files
+                        .extend(more.iter().enumerate().map(|(k, p)| (p.as_str(), track.saturating_add(k as u16 + 1))));
                     pl::add_audio_clips(s, &files, tick);
                     s.message = Some(match first {
                         true if more.is_empty() => format!("Added audio clip {name}"),
@@ -919,7 +950,9 @@ impl App {
             Item::Effect(i) => {
                 if win == Some(Win::Mixer) {
                     let slot = match self.top_hit(x, y).map(|h| &h.action) {
-                        Some(Action::Mix(crate::mixer::MHit::SlotName(k) | crate::mixer::MHit::SlotArrow(k))) => Some(*k),
+                        Some(Action::Mix(crate::mixer::MHit::SlotName(k) | crate::mixer::MHit::SlotArrow(k))) => {
+                            Some(*k)
+                        }
                         _ => None,
                     };
                     if let Some(m) = crate::plugin_menu::add_effect(self, i, slot) {
@@ -940,7 +973,9 @@ impl App {
                 let shift = self.shift;
                 let msg = if win == Some(Win::Mixer) {
                     let slot = match self.top_hit(x, y).map(|h| &h.action) {
-                        Some(Action::Mix(crate::mixer::MHit::SlotName(k) | crate::mixer::MHit::SlotArrow(k))) => Some(*k),
+                        Some(Action::Mix(crate::mixer::MHit::SlotName(k) | crate::mixer::MHit::SlotArrow(k))) => {
+                            Some(*k)
+                        }
                         _ => None,
                     };
                     self.drop_container_on_slot(slot, shift)
@@ -1118,7 +1153,11 @@ pub fn load_opts() -> std::collections::HashSet<&'static str> {
 
 /// `browser.txt` with `key=` set to `v`, its other lines kept.
 fn with_value(text: &str, key: &str, v: &str) -> String {
-    let mut out: String = text.lines().filter(|l| l.split_once('=').is_none_or(|(k, _)| k.trim() != key)).map(|l| format!("{l}\n")).collect();
+    let mut out: String = text
+        .lines()
+        .filter(|l| l.split_once('=').is_none_or(|(k, _)| k.trim() != key))
+        .map(|l| format!("{l}\n"))
+        .collect();
     out.push_str(&format!("{key}={v}\n"));
     out
 }
@@ -1369,14 +1408,27 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
         Item::Sample(_) => {
             let send = r("Send to selected channel", RowCmd::Send);
             let sampler = s.session.project.channels.get(s.selected_channel).is_some_and(|c| c.kind.is_sampler());
-            items.extend([r("Preview", RowCmd::Preview), if sampler { send } else { send.off() }, r("Add to instrument rack", RowCmd::NewChannel)]);
+            items.extend([
+                r("Preview", RowCmd::Preview),
+                if sampler { send } else { send.off() },
+                r("Add to instrument rack", RowCmd::NewChannel),
+            ]);
         }
-        Item::Generator(index) => items.push(PItem::new("Add to instrument rack", Cmd::Plugin(crate::plugin_menu::PlugCmd::Generator { index, after: None }))),
-        Item::Effect(index) => items.push(PItem::new("Add to selected mixer track", Cmd::Plugin(crate::plugin_menu::PlugCmd::Effect { index, slot: None }))),
+        Item::Generator(index) => items.push(PItem::new(
+            "Add to instrument rack",
+            Cmd::Plugin(crate::plugin_menu::PlugCmd::Generator { index, after: None }),
+        )),
+        Item::Effect(index) => items.push(PItem::new(
+            "Add to selected mixer track",
+            Cmd::Plugin(crate::plugin_menu::PlugCmd::Effect { index, slot: None }),
+        )),
         Item::History(_) => items.push(r("Go to this step", RowCmd::Activate)),
         // Into the selected channel's plugin (spec: plugins/presets.md "Browser").
         Item::Preset(ref p) if crate::channel_states::is_state_file(std::path::Path::new(p)) => {
-            items.push(PItem::new("Add to channel rack", Cmd::ChannelState(crate::channel_states::CsCmd::Add(p.into()))));
+            items.push(PItem::new(
+                "Add to channel rack",
+                Cmd::ChannelState(crate::channel_states::CsCmd::Add(p.into())),
+            ));
         }
         Item::Preset(ref p) => {
             let key = s.selected_channel;
@@ -1388,7 +1440,11 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
     }
     if let Some(path) = &row.path {
         sep(&mut items);
-        items.push(if row.open.is_some() { r(FILE_MANAGER[0], RowCmd::OpenFolder) } else { r(FILE_MANAGER[1], RowCmd::ShowInFolder) });
+        items.push(if row.open.is_some() {
+            r(FILE_MANAGER[0], RowCmd::OpenFolder)
+        } else {
+            r(FILE_MANAGER[1], RowCmd::ShowInFolder)
+        });
         if s.browser_folders.contains(path) && row.key == view::disk_key(path) {
             items.extend([r("Rename...", RowCmd::Rename), r("Remove from browser", RowCmd::Remove)]);
         }
@@ -1461,7 +1517,10 @@ pub fn options_menu(s: &crate::app::State) -> Vec<PItem> {
         dead("Auto contrast text", view::OPT_CONTRAST),
         PItem::sub(
             "Show icons and text on tabs",
-            [("Auto", 0u8), ("Icons", 1), ("Text", 2)].into_iter().map(|(l, k)| b(l, BCmd::Tabs(k)).mark(Mark::Radio(view::tabs_mode(s) == k))).collect(),
+            [("Auto", 0u8), ("Icons", 1), ("Text", 2)]
+                .into_iter()
+                .map(|(l, k)| b(l, BCmd::Tabs(k)).mark(Mark::Radio(view::tabs_mode(s) == k)))
+                .collect(),
         ),
         t("Full sample preview", view::OPT_PREVIEW),
         crate::browser_pick::sort_menu(s),
@@ -1527,7 +1586,10 @@ pub fn reveal(s: &mut crate::app::State) {
 /// Index of the next row after the selection (wrapping) for which `ok` holds.
 fn step(s: &crate::app::State, rows: &[view::Row], dir: isize, ok: impl Fn(&view::Row) -> bool) -> Option<usize> {
     let n = rows.len() as isize;
-    let cur = rows.iter().position(|r| Some(&r.key) == s.browser_sel.as_ref()).map_or(if dir > 0 { -1 } else { n }, |i| i as isize);
+    let cur = rows
+        .iter()
+        .position(|r| Some(&r.key) == s.browser_sel.as_ref())
+        .map_or(if dir > 0 { -1 } else { n }, |i| i as isize);
     (1..=n).map(|k| (cur + dir * k).rem_euclid(n.max(1)) as usize).find(|&i| ok(&rows[i]))
 }
 
@@ -1571,7 +1633,12 @@ fn send_sample(s: &mut crate::app::State, path: &str, label: &str) -> Option<Str
     let path = crate::data_folder_ui::adopt(s, path);
     crate::mixer::track_ids(s);
     let channel = s.session.project.channels[row].id.0;
-    if let Err(e) = crate::control_ui::command(s, crate::history::LOAD_SAMPLE, None, vec![crate::control::command::Command::LoadSample { channel, path }]) {
+    if let Err(e) = crate::control_ui::command(
+        s,
+        crate::history::LOAD_SAMPLE,
+        None,
+        vec![crate::control::command::Command::LoadSample { channel, path }],
+    ) {
         return Some(e);
     }
     Some(format!("Sent {label} to the selected channel"))
@@ -1584,7 +1651,13 @@ pub const DROP_PREVIEW_MAX_W: f32 = 160.0;
 
 /// Unified geometry for the playlist drop placement preview, shared by internal Browser drags
 /// and external OS file drops. When `len_ticks` is `None` (before decoding), uses `DROP_PREVIEW_MAX_W`.
-pub fn playlist_drop_rect_geom(g: &pl::PGeom, grid: Rect, track: u16, tick: u32, len_ticks: Option<u32>) -> Option<Rect> {
+pub fn playlist_drop_rect_geom(
+    g: &pl::PGeom,
+    grid: Rect,
+    track: u16,
+    tick: u32,
+    len_ticks: Option<u32>,
+) -> Option<Rect> {
     if track >= pl::TRACKS {
         return None;
     }
@@ -1643,7 +1716,14 @@ mod tests {
             app.hits.iter().find(|h| h.action == Action::BrowserTab(1)).map(|h| h.rect.w).unwrap()
         };
         let marks = |app: &App| -> Vec<Mark> {
-            options_menu(&app.state).into_iter().find(|i| i.label == "Show icons and text on tabs").unwrap().children.iter().map(|i| i.mark).collect()
+            options_menu(&app.state)
+                .into_iter()
+                .find(|i| i.label == "Show icons and text on tabs")
+                .unwrap()
+                .children
+                .iter()
+                .map(|i| i.mark)
+                .collect()
         };
         assert_eq!(marks(&app), [Mark::Radio(true), Mark::Radio(false), Mark::Radio(false)]);
         assert_eq!(tab_w(&mut app, &mut c), 36.0, "Auto at the default width: icons");
@@ -1735,11 +1815,16 @@ mod tests {
         assert_eq!(fav(&right(&mut app, &mut c, |r| r.key == view::disk_key(&dir))), None, "a folder is no favorite");
         // Lemon Sampler in the Plugin database: its star.
         app.state.browser_tab = view::PLUGIN_TAB;
-        app.state.browser_open.extend(["2:Plugin library/Generators".into(), "2:Plugin library/Generators/Sampler".into()]);
+        app.state
+            .browser_open
+            .extend(["2:Plugin library/Generators".into(), "2:Plugin library/Generators/Sampler".into()]);
         assert_eq!(fav(&right(&mut app, &mut c, |r| r.item == Item::Generator(0))), Some(Mark::Check(false)));
         app.browser_cmd(BCmd::Row(RowCmd::Favorite));
         let uid = app.state.session.plugins.available[0].desc.uid();
-        assert!(app.state.plugdb.prefs.is_favorite(&uid) && app.state.plugdb.lists.gens.iter().any(|e| e.index == 0 && e.favorite));
+        assert!(
+            app.state.plugdb.prefs.is_favorite(&uid)
+                && app.state.plugdb.lists.gens.iter().any(|e| e.index == 0 && e.favorite)
+        );
         // The Favorites tab: the plugin, then the file, each starred; the file row shows its info.
         app.act(Action::BrowserTab(view::FAV_TAB));
         assert_eq!(labels(&app), [crate::plugins::LEMON_SAMPLER, "Kick 01"]);
@@ -1807,7 +1892,10 @@ mod tests {
         assert_eq!(labels(&app), ["Qzx Kick", "Qzx Snare"]);
         // The cross right of the field clears the search.
         app.paint(&mut c, None);
-        assert!(!app.hits.iter().any(|h| h.action == Action::BrowserSearch && h.rect.w < 30.0), "the magnifier gave way");
+        assert!(
+            !app.hits.iter().any(|h| h.action == Action::BrowserSearch && h.rect.w < 30.0),
+            "the magnifier gave way"
+        );
         app.act(Action::BrowserClear);
         assert!(app.state.browser_search.is_empty());
         app.paint(&mut c, None);
@@ -1827,11 +1915,14 @@ mod tests {
         app.state.browser_open.insert(view::disk_key(&dir));
         app.paint(&mut c, None);
         let grid = app.pl_grid().expect("the playlist on screen");
-        let key = |app: &App, label: &str| view::rows(&app.state).into_iter().find(|r| r.label == label).expect(label).key;
+        let key =
+            |app: &App, label: &str| view::rows(&app.state).into_iter().find(|r| r.label == label).expect(label).key;
         app.state.browser_sel = Some(key(&app, "A"));
         app.state.browser_pick.more = vec![key(&app, "B"), key(&app, "C")];
         app.mouse = (grid.x + 60.0, grid.y + 30.0);
-        let count = |app: &App| (crate::edit::playlist::clips(&app.state.session).len(), app.state.session.project.channels.len());
+        let count = |app: &App| {
+            (crate::edit::playlist::clips(&app.state.session).len(), app.state.session.project.channels.len())
+        };
         let (before, steps) = (count(&app), app.state.session.history.done());
         let a = dir.join("A.wav").to_string_lossy().into_owned();
         app.browser_drop(Item::Sample(a), true);
@@ -1861,7 +1952,10 @@ mod tests {
         app.shift = true;
         app.browser_act(&Action::BrowserRow(at(&app, "Snare")));
         app.shift = false;
-        assert!(app.state.browser_play.as_ref().is_some_and(|p| p.path.ends_with("Snare.wav")), "Shift sounds the sample");
+        assert!(
+            app.state.browser_play.as_ref().is_some_and(|p| p.path.ends_with("Snare.wav")),
+            "Shift sounds the sample"
+        );
         assert_eq!(app.state.browser_sel, Some(key(&app, "Snare")));
         assert!(app.state.browser_pick.more.contains(&key(&app, "Kicks")), "Shift selects from the last clicked row");
         assert!(app.state.browser_pick.more.contains(&key(&app, "Kick")));
@@ -1879,7 +1973,10 @@ mod tests {
         app.state.show_browser = true;
         app.state.browser_folders.push(dir.clone());
         app.state.browser_open.insert(view::disk_key(&dir));
-        let row = view::rows(&app.state).into_iter().find(|r| crate::browser_pick::openable(r).is_some()).expect("the MIDI row");
+        let row = view::rows(&app.state)
+            .into_iter()
+            .find(|r| crate::browser_pick::openable(r).is_some())
+            .expect("the MIDI row");
         app.state.browser_sel = Some(row.key);
         app.mouse = (10.0, crate::views::work_y(&app.state) + 40.0);
         assert!(app.over_browser());
@@ -1904,7 +2001,15 @@ mod tests {
     fn browser_shots() {
         let Some(out) = std::env::var_os("OS_SHOT_DIR").map(std::path::PathBuf::from) else { return };
         let Ok(mut c) = Canvas::new(1280, 900, 1.0) else { return };
-        let dir = folder("browser_shots", &["Drums/Kicks/Big Kick.wav", "Drums/Kicks/Kick Tail.wav", "Drums/Snares/Kick Snare Combo.wav", "readme.txt"]);
+        let dir = folder(
+            "browser_shots",
+            &[
+                "Drums/Kicks/Big Kick.wav",
+                "Drums/Kicks/Kick Tail.wav",
+                "Drums/Snares/Kick Snare Combo.wav",
+                "readme.txt",
+            ],
+        );
         let mut app = App::new(None);
         app.state.session.plugins = crate::plugins::Plugins::builtins();
         app.state.plugdb.rebuild(&app.state.session.plugins);
@@ -1915,12 +2020,21 @@ mod tests {
         };
         app.state.browser_tab = view::PLUGIN_TAB;
         let root = "2:Plugin library";
-        app.state.browser_open.extend([format!("{root}/Effects"), format!("{root}/Effects/Dynamics"), format!("{root}/{}", view::INSTALLED), format!("{root}/{}/Generators", view::INSTALLED), format!("{root}/{}/Generators/{}", view::INSTALLED, view::BUILT_IN)]);
+        app.state.browser_open.extend([
+            format!("{root}/Effects"),
+            format!("{root}/Effects/Dynamics"),
+            format!("{root}/{}", view::INSTALLED),
+            format!("{root}/{}/Generators", view::INSTALLED),
+            format!("{root}/{}/Generators/{}", view::INSTALLED, view::BUILT_IN),
+        ]);
         let star = view::rows(&app.state).iter().position(|r| r.depth == 3).unwrap();
         app.state.browser_sel = Some(view::rows(&app.state)[star].key.clone());
         app.browser_cmd(BCmd::Row(RowCmd::Favorite));
         shot(&mut app, "plugin_database");
-        app.state.browser_favs.push(Fav { path: dir.join("Drums/Kicks/Big Kick.wav").to_string_lossy().into_owned(), label: "Big Kick".into() });
+        app.state.browser_favs.push(Fav {
+            path: dir.join("Drums/Kicks/Big Kick.wav").to_string_lossy().into_owned(),
+            label: "Big Kick".into(),
+        });
         app.act(Action::BrowserTab(view::FAV_TAB));
         shot(&mut app, "favorites");
         app.act(Action::BrowserTab(0));
@@ -1940,27 +2054,44 @@ mod tests {
         app.state.plugdb.rebuild(&app.state.session.plugins);
         app.state.browser_tab = view::PLUGIN_TAB;
         let root = "2:Plugin library";
-        app.state.browser_open.extend([format!("{root}/Generators"), format!("{root}/{}", view::INSTALLED), format!("{root}/{}/Generators", view::INSTALLED)]);
+        app.state.browser_open.extend([
+            format!("{root}/Generators"),
+            format!("{root}/{}", view::INSTALLED),
+            format!("{root}/{}/Generators", view::INSTALLED),
+        ]);
         let rows = view::rows(&app.state);
         let at = |depth: u8| rows.iter().filter(|r| r.depth == depth).map(|r| r.label.as_str()).collect::<Vec<_>>();
         assert_eq!(at(1), ["Generators", "Effects", view::INSTALLED]);
         assert!(at(2).starts_with(&["Sampler", "Synth"]), "{:?}", at(2));
         // The container after the categories (spec: plugins/patcher/README.md §3.3 "Shift+drop").
-        assert!(rows.iter().any(|r| r.depth == 2 && r.item == view::Item::Container && r.label == crate::container::CONTAINER));
+        assert!(
+            rows.iter()
+                .any(|r| r.depth == 2 && r.item == view::Item::Container && r.label == crate::container::CONTAINER)
+        );
         assert!(at(3).contains(&view::BUILT_IN));
         app.state.browser_open.insert(format!("{root}/{}/Generators/{}", view::INSTALLED, view::BUILT_IN));
-        let built_in: Vec<String> = view::rows(&app.state).into_iter().filter(|r| r.depth == 4).map(|r| r.label).collect();
+        let built_in: Vec<String> =
+            view::rows(&app.state).into_iter().filter(|r| r.depth == 4).map(|r| r.label).collect();
         assert!(built_in.iter().any(|l| l == crate::plugins::LEMON_SAMPLER), "{built_in:?}");
         // An empty mixer slot's plugin palette: its Plugin library button opens the Effects section.
         app.state.browser_tab = 0;
         app.open_plugin_palette(crate::plugin_menu::Target::Fx(Some(0)), (0.0, 0.0), None);
         app.palette_act(crate::plugin_palette::PalAct::Library);
         let fx = format!("{root}/Effects");
-        assert!(app.state.browser_tab == view::PLUGIN_TAB && app.state.browser_open.contains(&fx) && app.state.browser_sel.as_ref() == Some(&fx));
+        assert!(
+            app.state.browser_tab == view::PLUGIN_TAB
+                && app.state.browser_open.contains(&fx)
+                && app.state.browser_sel.as_ref() == Some(&fx)
+        );
         // The options menu: Expand folders and the indexing options work; tags stay greyed out.
         let opts = options_menu(&app.state);
         let on = |l: &str| opts.iter().find(|i| i.label == l).unwrap().enabled;
-        assert!(on("Expand folders") && on("Enable indexing") && on("Re-index changed folders on startup") && on("Configure extra folders"));
+        assert!(
+            on("Expand folders")
+                && on("Enable indexing")
+                && on("Re-index changed folders on startup")
+                && on("Configure extra folders")
+        );
         assert!(!on("Load plugin tags"));
         app.browser_cmd(BCmd::Configure);
         assert!(app.state.settings.open);
@@ -1980,7 +2111,10 @@ mod tests {
     #[test]
     fn kept_options() {
         assert_eq!(parse_opts("width=300\n"), view::DEFAULT_OPTS.iter().copied().collect());
-        assert_eq!(parse_opts("options=top, expand,nonsense\n"), [view::OPT_TOP, view::OPT_EXPAND].into_iter().collect());
+        assert_eq!(
+            parse_opts("options=top, expand,nonsense\n"),
+            [view::OPT_TOP, view::OPT_EXPAND].into_iter().collect()
+        );
         assert!(parse_opts("options=\n").is_empty());
         let text = with_value("width=300\noptions=top\n", "options", "expand");
         assert_eq!(text, "width=300\noptions=expand\n");
@@ -1990,7 +2124,10 @@ mod tests {
     /// `browser_favorites.txt` (spec §10): path and label per line; a line without a label shows the file's name.
     #[test]
     fn kept_favorites() {
-        let favs = vec![Fav { path: "C:\\Kits\\Kick.wav".into(), label: "Kick".into() }, Fav { path: "/x/y.fxp".into(), label: "y".into() }];
+        let favs = vec![
+            Fav { path: "C:\\Kits\\Kick.wav".into(), label: "Kick".into() },
+            Fav { path: "/x/y.fxp".into(), label: "y".into() },
+        ];
         assert_eq!(parse_favs(&favs_text(&favs)), favs);
         assert_eq!(parse_favs("C:\\Kits\\Snare.wav\n\n")[0].label, "Snare.wav");
     }
@@ -2045,7 +2182,14 @@ mod tests {
         app.shift = true;
         assert!(app.browser_key(&Key::Named(NamedKey::ArrowLeft), true, false));
         app.shift = false;
-        assert_eq!(search_selection(&app.state.browser_search, app.state.browser_search_cursor, app.state.browser_search_anchor), Some((6, 10)));
+        assert_eq!(
+            search_selection(
+                &app.state.browser_search,
+                app.state.browser_search_cursor,
+                app.state.browser_search_anchor
+            ),
+            Some((6, 10))
+        );
         assert!(app.browser_key(&Key::Character("c".into()), true, false));
         assert_eq!(crate::text_clipboard::get().as_deref(), Some("beta"));
         assert!(app.browser_key(&Key::Character("g".into()), false, false));
@@ -2053,7 +2197,14 @@ mod tests {
 
         // Ctrl+A selects all, Ctrl+X cuts it, Ctrl+V pastes it back.
         assert!(app.browser_key(&Key::Character("a".into()), true, false));
-        assert_eq!(search_selection(&app.state.browser_search, app.state.browser_search_cursor, app.state.browser_search_anchor), Some((0, 7)));
+        assert_eq!(
+            search_selection(
+                &app.state.browser_search,
+                app.state.browser_search_cursor,
+                app.state.browser_search_anchor
+            ),
+            Some((0, 7))
+        );
         assert!(app.browser_key(&Key::Character("x".into()), true, false));
         assert_eq!(app.state.browser_search, "");
         assert_eq!(crate::text_clipboard::get().as_deref(), Some("alpha g"));
@@ -2063,7 +2214,14 @@ mod tests {
         // Shift+Home / Shift+End selection.
         app.shift = true;
         assert!(app.browser_key(&Key::Named(NamedKey::Home), false, false));
-        assert_eq!(search_selection(&app.state.browser_search, app.state.browser_search_cursor, app.state.browser_search_anchor), Some((0, 7)));
+        assert_eq!(
+            search_selection(
+                &app.state.browser_search,
+                app.state.browser_search_cursor,
+                app.state.browser_search_anchor
+            ),
+            Some((0, 7))
+        );
         app.shift = false;
         assert!(app.browser_key(&Key::Named(NamedKey::Delete), false, false));
         assert_eq!(app.state.browser_search, "");

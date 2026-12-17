@@ -340,7 +340,8 @@ impl App {
             if v1 == v0 {
                 continue;
             }
-            let target = self.smooth.list.iter().find(|e| e.axis == a).map_or(f64::from(v1), |e| e.target + f64::from(v1 - v0));
+            let target =
+                self.smooth.list.iter().find(|e| e.axis == a).map_or(f64::from(v1), |e| e.target + f64::from(v1 - v0));
             // As far as the axis can go.
             self.axis_set(a, target as f32);
             let target = f64::from(self.axis_get(a));
@@ -450,8 +451,10 @@ mod tests {
     use ui::Canvas;
 
     /// What a 48 px notch at 128 showed, one value per frame (repeats dropped): the spec's measured sequence.
-    const NOTCH_48: [f64; 22] =
-        [2.0, 5.0, 8.0, 12.0, 16.0, 20.0, 23.0, 26.0, 29.0, 32.0, 34.0, 36.0, 38.0, 39.0, 41.0, 42.0, 43.0, 44.0, 45.0, 46.0, 47.0, 48.0];
+    const NOTCH_48: [f64; 22] = [
+        2.0, 5.0, 8.0, 12.0, 16.0, 20.0, 23.0, 26.0, 29.0, 32.0, 34.0, 36.0, 38.0, 39.0, 41.0, 42.0, 43.0, 44.0, 45.0,
+        46.0, 47.0, 48.0,
+    ];
 
     /// The playlist alone, painted, the mouse over its grid.
     fn playlist_app(c: &mut Canvas) -> App {
@@ -602,9 +605,16 @@ mod tests {
             app.ease_step(10.0);
             frames += 1;
             let (t, px) = under_mouse(app, w);
-            assert!((t - t0).abs() * px <= 1.0, "{w:?}, frame {frames}: the time under the mouse moved {} px", (t - t0).abs() * px);
+            assert!(
+                (t - t0).abs() * px <= 1.0,
+                "{w:?}, frame {frames}: the time under the mouse moved {} px",
+                (t - t0).abs() * px
+            );
             let z = app.time_view(w).0;
-            assert!((z - last) * (end - z0) >= 0.0, "{w:?}, frame {frames}: the zoom goes on from {last} to {z}, toward {end}");
+            assert!(
+                (z - last) * (end - z0) >= 0.0,
+                "{w:?}, frame {frames}: the zoom goes on from {last} to {z}, toward {end}"
+            );
             last = z;
             assert!(frames < 200, "{w:?}: the zoom's ease ends");
         }

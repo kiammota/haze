@@ -42,7 +42,8 @@ impl Surface {
     pub fn map_l(&self, l: f32) -> f32 {
         let (t, c) = self.tc();
         let a = t.abs();
-        let l1 = if t < 0.0 { l * (1.0 - 0.403 * a) - 0.186 * a } else { l + (1.0 - l) * 0.888 * t + 0.099 * t * (1.0 - t) };
+        let l1 =
+            if t < 0.0 { l * (1.0 - 0.403 * a) - 0.186 * a } else { l + (1.0 - l) * 0.888 * t + 0.099 * t * (1.0 - t) };
         let k = if c >= 0.0 { (0.941 * c).exp() } else { (1.52 * c.max(-0.5)).exp() };
         let pivot = 0.490 - 0.134 * t;
         ((l1 - pivot) * k + pivot).clamp(0.0, 1.0)
@@ -202,7 +203,8 @@ pub fn set_key(text: &str, key: &str, value: &str) -> String {
     let mut found = false;
     for line in &mut lines {
         let bom = if line.starts_with('\u{feff}') { "\u{feff}" } else { "" };
-        if line.trim_start_matches('\u{feff}').split_once('=').is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case(key)) {
+        if line.trim_start_matches('\u{feff}').split_once('=').is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case(key))
+        {
             *line = format!("{bom}{key}={value}");
             found = true;
         }
@@ -219,7 +221,9 @@ pub fn set_key(text: &str, key: &str, value: &str) -> String {
 pub fn remove_key(text: &str, key: &str) -> String {
     let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
     text.split(nl)
-        .filter(|l| !l.trim_start_matches('\u{feff}').split_once('=').is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case(key)))
+        .filter(|l| {
+            !l.trim_start_matches('\u{feff}').split_once('=').is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case(key))
+        })
         .collect::<Vec<_>>()
         .join(nl)
 }
@@ -257,6 +261,7 @@ pub(crate) enum Role {
     Accent,
     Highlight,
     Text,
+    #[allow(dead_code)]
     Mute,
     StepEven,
     StepOdd,
@@ -267,17 +272,50 @@ pub(crate) enum Role {
 pub(crate) fn role(name: &str) -> Role {
     match name {
         "accent" | "accent_dim" | "playhead" | "velocity" | "velocity_dot" => Role::Accent,
-        "on_top" | "on_bottom" | "on_glyph" | "pill" | "pill_text" | "add_hover" | "browser_tab_outline" | "browser_search"
-        | "key_lit" | "key_lit_left" | "key_lit_edge" | "key_black_lit" | "key_black_lit_left" => Role::Highlight,
+        "on_top"
+        | "on_bottom"
+        | "on_glyph"
+        | "pill"
+        | "pill_text"
+        | "add_hover"
+        | "browser_tab_outline"
+        | "browser_search"
+        | "key_lit"
+        | "key_lit_left"
+        | "key_lit_edge"
+        | "key_black_lit"
+        | "key_black_lit_left" => Role::Highlight,
         "menu_text" | "glyph" | "glyph_dim" | "text" | "text_dim" | "text_faint" | "ruler_text" | "slot_text"
-        | "slot_text_used" | "name_text" | "menu_drop_text" | "menu_drop_disabled" | "menu_pop_text" | "menu_pop_shortcut"
-        | "menu_pop_dim" | "menu_pop_head_text" | "browser_folder" | "version_text" => Role::Text,
+        | "slot_text_used" | "name_text" | "menu_drop_text" | "menu_drop_disabled" | "menu_pop_text"
+        | "menu_pop_shortcut" | "menu_pop_dim" | "menu_pop_head_text" | "browser_folder" | "version_text" => Role::Text,
         "step_a" | "step_dim_a" => Role::StepEven,
         "step_b" | "step_dim_b" => Role::StepOdd,
-        "record" | "meter_low" | "meter_high" | "meter_clip" | "cat_project" | "cat_recent" | "cat_plugin_db"
-        | "cat_plugin_presets" | "cat_channel_presets" | "cat_mixer_presets" | "clip" | "note_top" | "note_bottom" | "note_rim"
-        | "note_text" | "note_sel_top" | "note_sel_bottom" | "note_sel_rim" | "note_sel_text" | "key_white" | "key_white_left"
-        | "key_black" | "key_black_left" | "key_c" | "key_label" | "step_on" => Role::Fixed,
+        "record"
+        | "meter_low"
+        | "meter_high"
+        | "meter_clip"
+        | "cat_project"
+        | "cat_recent"
+        | "cat_plugin_db"
+        | "cat_plugin_presets"
+        | "cat_channel_presets"
+        | "cat_mixer_presets"
+        | "clip"
+        | "note_top"
+        | "note_bottom"
+        | "note_rim"
+        | "note_text"
+        | "note_sel_top"
+        | "note_sel_bottom"
+        | "note_sel_rim"
+        | "note_sel_text"
+        | "key_white"
+        | "key_white_left"
+        | "key_black"
+        | "key_black_left"
+        | "key_c"
+        | "key_label"
+        | "step_on" => Role::Fixed,
         _ => Role::Surface,
     }
 }
@@ -289,7 +327,13 @@ pub fn rekey(c: Color, from: Color, to: Color) -> Color {
     let (ht, st, lt) = to.hsl();
     let s2 = if sf > 0.02 { s * st / sf } else { st };
     // Lightness: keep the token's relative position between black / the key / white.
-    let l2 = if l <= lf { if lf > 0.0 { l / lf * lt } else { lt } } else if lf < 1.0 { lt + (l - lf) / (1.0 - lf) * (1.0 - lt) } else { lt };
+    let l2 = if l <= lf {
+        if lf > 0.0 { l / lf * lt } else { lt }
+    } else if lf < 1.0 {
+        lt + (l - lf) / (1.0 - lf) * (1.0 - lt)
+    } else {
+        lt
+    };
     let h2 = if sf > 0.02 { h + (ht - hf) } else { ht };
     Color::from_hsl_pub(h2, s2.clamp(0.0, 1.0), l2.clamp(0.0, 1.0), c.a)
 }
@@ -414,12 +458,24 @@ pub fn palette(th: &FlTheme) -> Palette {
     let panel_th = if own_identity { panel_dark } else { own(panel_dark) };
     let step = |c: Color, from: Option<Color>, to: Option<Color>| match (from, to) {
         (Some(f), Some(t)) => shift(c, f.mix(panel_dark, 0.4), t.mix(panel_th, 0.4)),
-        _ => if own_identity { c } else { own(c) },
+        _ => {
+            if own_identity {
+                c
+            } else {
+                own(c)
+            }
+        }
     };
     for name in Palette::NAMES {
         let c = base.get(name).expect("token");
         let v = match role(name) {
-            Role::Surface => if identity { c } else { surf(c) },
+            Role::Surface => {
+                if identity {
+                    c
+                } else {
+                    surf(c)
+                }
+            }
             Role::Accent => key(c, dark.selected, th.selected),
             Role::Highlight => key(c, dark.highlight, th.highlight),
             Role::Text => key(c, dark.text_color, th.text_color),
@@ -454,11 +510,20 @@ pub(crate) fn finish(out: &mut Palette, th: &FlTheme, note_from: Color, guard: b
     // Readability guard: text-like tokens keep a minimum lightness gap from the surface they sit on
     // (signal colours like category names were measured on a dark list and vanish on light themes).
     let pairs: [(&str, Color); 14] = [
-        ("cat_project", out.browser_list), ("cat_recent", out.browser_list), ("cat_plugin_db", out.browser_list),
-        ("cat_plugin_presets", out.browser_list), ("cat_channel_presets", out.browser_list),
-        ("cat_mixer_presets", out.browser_list), ("browser_folder", out.browser_list), ("text", out.window_title),
-        ("text_dim", out.window_title), ("glyph", out.toolbar), ("menu_text", out.menu_panel),
-        ("name_text", out.name_button), ("ruler_text", out.ruler), ("slot_text_used", out.slot),
+        ("cat_project", out.browser_list),
+        ("cat_recent", out.browser_list),
+        ("cat_plugin_db", out.browser_list),
+        ("cat_plugin_presets", out.browser_list),
+        ("cat_channel_presets", out.browser_list),
+        ("cat_mixer_presets", out.browser_list),
+        ("browser_folder", out.browser_list),
+        ("text", out.window_title),
+        ("text_dim", out.window_title),
+        ("glyph", out.toolbar),
+        ("menu_text", out.menu_panel),
+        ("name_text", out.name_button),
+        ("ruler_text", out.ruler),
+        ("slot_text_used", out.slot),
     ];
     for (name, bg) in pairs.into_iter().filter(|_| guard) {
         let slot = out.get_mut(name).expect("token");
@@ -495,7 +560,14 @@ pub(crate) fn finish(out: &mut Palette, th: &FlTheme, note_from: Color, guard: b
     out.wallpaper = wallpaper(th);
     if let Some(n) = th.note_colors.first() {
         let from = note_from;
-        for slot in [&mut out.note_top, &mut out.note_bottom, &mut out.note_rim, &mut out.note_text, &mut out.velocity, &mut out.velocity_dot] {
+        for slot in [
+            &mut out.note_top,
+            &mut out.note_bottom,
+            &mut out.note_rim,
+            &mut out.note_text,
+            &mut out.velocity,
+            &mut out.velocity_dot,
+        ] {
             *slot = rekey(*slot, from, *n);
         }
     }
@@ -537,21 +609,27 @@ mod tests {
         assert_eq!(colour_value("Selected", Color::rgb(0xa8e44a)), 0xa8e44a);
         assert_eq!(colour_value("Highlight", Color::rgb(0xfb9244)), 0x4492fb);
         assert_eq!(colour_value("textcolor", Color::rgb(0x123456)), 0x123456);
-        let th = FlTheme::parse(&set_key(text, "Highlight", &colour_value("Highlight", Color::rgb(0x102030)).to_string()));
+        let th =
+            FlTheme::parse(&set_key(text, "Highlight", &colour_value("Highlight", Color::rgb(0x102030)).to_string()));
         assert_eq!(th.highlight, Some(Color::rgb(0x102030)));
     }
 
     #[test]
     fn waves_gradient_is_read() {
-        let th = FlTheme::parse("WaveClr0=4661375
+        let th = FlTheme::parse(
+            "WaveClr0=4661375
 WaveSpc0=0
 WaveClr1=-7249815
 WaveSpc1=1
 WaveClr2=255
 WaveSpc2=0.5
 WaveClr3=65280
-");
-        assert_eq!(th.waves, vec![(0.0, Color::rgb(0x7f2047)), (0.5, Color::rgb(0xff0000)), (1.0, Color::rgb(0x696091))]);
+",
+        );
+        assert_eq!(
+            th.waves,
+            vec![(0.0, Color::rgb(0x7f2047)), (0.5, Color::rgb(0xff0000)), (1.0, Color::rgb(0x696091))]
+        );
         assert_eq!(palette(&th).waves, th.waves);
         assert!(FlTheme::dark().waves.is_empty());
     }
@@ -631,7 +709,11 @@ WaveClr3=65280
         assert_eq!(lines("PLGridContrast=200\nPRGridContrast=900\n"), (2.0, 2.0));
         assert_eq!(lines("PLGridContrast=-20\n"), (0.0, 1.0));
         let strong = p("PLGridContrast=200\nPLGridCustom=1\nPLGridback=-13884384\n");
-        assert_eq!((strong.grid_gap, strong.grid_bar), (strong.grid.shade(-0.25), strong.grid.shade(-0.6)), "the tokens stay");
+        assert_eq!(
+            (strong.grid_gap, strong.grid_bar),
+            (strong.grid.shade(-0.25), strong.grid.shade(-0.6)),
+            "the tokens stay"
+        );
         assert_eq!(strong.pl_line(strong.grid_bar), strong.grid.mix(strong.grid_bar, 2.0));
         assert_eq!(p("PLGridContrast=0\n").pl_line(base.grid_bar), base.grid_bar.with_alpha(0));
         assert_eq!(p("PRGridContrast=50\n").pr_line(base.pr_bar), base.pr_bar.with_alpha(128));
@@ -646,7 +728,11 @@ WaveClr3=65280
         let pic = |text: &str| palette(&FlTheme::parse(text)).wallpaper;
         assert_eq!(pic("BackPicFilename= C:\\Pictures\\wall.jpg \n"), Some("C:\\Pictures\\wall.jpg".to_string()));
         for mode in ["0", "2", "3"] {
-            assert_eq!(pic(&format!("BackMode={mode}\nBackPicFilename=wall.png\n")), Some("wall.png".to_string()), "BackMode={mode}");
+            assert_eq!(
+                pic(&format!("BackMode={mode}\nBackPicFilename=wall.png\n")),
+                Some("wall.png".to_string()),
+                "BackMode={mode}"
+            );
         }
         assert_eq!(pic("BackMode=1\nBackColor=255\nBackPicFilename=wall.png\n"), None);
         assert_eq!(pic("BackMode=2\nBackPicFilename=\n"), None);
@@ -657,7 +743,9 @@ WaveClr3=65280
 
     #[test]
     fn night_gold_imports() {
-        let t = FlTheme::parse("\u{feff}Hue=-18\r\nSaturation=6\r\nLightness=-57\r\nContrast=40\r\nSelected=-4546441\r\nPLGridCustom=1\r\nPLGridback=-13884384\r\nUnknownKey=1\r\n");
+        let t = FlTheme::parse(
+            "\u{feff}Hue=-18\r\nSaturation=6\r\nLightness=-57\r\nContrast=40\r\nSelected=-4546441\r\nPLGridCustom=1\r\nPLGridback=-13884384\r\nUnknownKey=1\r\n",
+        );
         assert_eq!(t.selected, Some(Color::rgb(0xbaa077)));
         let p = palette(&t);
         assert_eq!(p.grid, Color::rgb(0x20242c));

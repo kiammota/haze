@@ -68,8 +68,15 @@ pub fn items(_: &State) -> Vec<PItem> {
 /// The saved custom layout: the three windows and the rack's rect.
 fn saved() -> Option<([WinState; 3], Rect)> {
     let text = crate::prefs::text(KEY)?;
-    let parts: Vec<Vec<f32>> = text.split(';').map(|p| p.split_whitespace().filter_map(|v| v.parse().ok()).collect()).collect();
-    let win = |v: &Vec<f32>| (v.len() == 6).then(|| WinState { rect: Rect::new(v[0], v[1], v[2], v[3]), maxed: v[4] != 0.0, mini: v[5] != 0.0 });
+    let parts: Vec<Vec<f32>> =
+        text.split(';').map(|p| p.split_whitespace().filter_map(|v| v.parse().ok()).collect()).collect();
+    let win = |v: &Vec<f32>| {
+        (v.len() == 6).then(|| WinState {
+            rect: Rect::new(v[0], v[1], v[2], v[3]),
+            maxed: v[4] != 0.0,
+            mini: v[5] != 0.0,
+        })
+    };
     match parts.as_slice() {
         [a, b, c, r] if r.len() == 4 => Some(([win(a)?, win(b)?, win(c)?], Rect::new(r[0], r[1], r[2], r[3]))),
         _ => None,
@@ -91,8 +98,16 @@ impl App {
                 let w = s.work_rect();
                 let top = (w.h * 0.55).round();
                 let left = (w.w * 0.6).round();
-                let float = |x: f32, y: f32, ww: f32, hh: f32| WinState { rect: Rect::new(x, y, ww, hh), maxed: false, mini: false };
-                s.wins = [float(w.x, w.y, w.w, top), float(w.x + left, w.y + top, w.w - left, w.h - top), float(w.x, w.y + top, left, w.h - top)];
+                let float = |x: f32, y: f32, ww: f32, hh: f32| WinState {
+                    rect: Rect::new(x, y, ww, hh),
+                    maxed: false,
+                    mini: false,
+                };
+                s.wins = [
+                    float(w.x, w.y, w.w, top),
+                    float(w.x + left, w.y + top, w.w - left, w.h - top),
+                    float(w.x, w.y + top, left, w.h - top),
+                ];
                 s.rack_pos = RACK_POS;
             }
             Layout::Custom => {
@@ -104,7 +119,17 @@ impl App {
                 self.move_into_workspace();
             }
             Layout::SaveCustom => {
-                let win = |w: &WinState| format!("{} {} {} {} {} {}", w.rect.x, w.rect.y, w.rect.w, w.rect.h, u8::from(w.maxed), u8::from(w.mini));
+                let win = |w: &WinState| {
+                    format!(
+                        "{} {} {} {} {} {}",
+                        w.rect.x,
+                        w.rect.y,
+                        w.rect.w,
+                        w.rect.h,
+                        u8::from(w.maxed),
+                        u8::from(w.mini)
+                    )
+                };
                 let mut parts: Vec<String> = s.wins.iter().map(win).collect();
                 parts.push(format!("{} {} {} {}", s.rack_pos.0, s.rack_pos.1, s.rack_size.0, s.rack_size.1));
                 crate::prefs::set_text(KEY, &parts.join(";"));
@@ -136,7 +161,11 @@ impl App {
             let first = usize::from(s.shown(Win::Plugin));
             let k = s.session.plugins.scale;
             let (ox, oy) = self.canvas_off;
-            let rows: Vec<usize> = s.z.iter().filter_map(|w| if let Win::Hosted(r) = *w { Some(r) } else { None }).filter(|&r| r < crate::plugins::FX_KEY).collect();
+            let rows: Vec<usize> =
+                s.z.iter()
+                    .filter_map(|w| if let Win::Hosted(r) = *w { Some(r) } else { None })
+                    .filter(|&r| r < crate::plugins::FX_KEY)
+                    .collect();
             for (i, r) in rows.into_iter().enumerate() {
                 let d = (first + i) as f32 * crate::app::TITLE_H;
                 s.editor_host.move_docked(r, ((x + d) * k).round() as i32 + ox, ((y + d) * k).round() as i32 + oy);
@@ -188,7 +217,12 @@ mod tests {
         let home = channel_home(&app.state);
         app.state.plugin_pos = (900.0, 700.0);
         app.state.plugin_moved = true;
-        let at = crate::views::menus::MENUS[crate::views::menus::VIEW].cols.iter().flat_map(|(_, items)| items.iter()).position(|it| it.label == crate::views::menus::ALIGN_LABEL).unwrap();
+        let at = crate::views::menus::MENUS[crate::views::menus::VIEW]
+            .cols
+            .iter()
+            .flat_map(|(_, items)| items.iter())
+            .position(|it| it.label == crate::views::menus::ALIGN_LABEL)
+            .unwrap();
         app.menu_item(crate::views::menus::VIEW, at);
         assert_eq!(app.state.plugin_pos, home);
         assert!(!app.state.plugin_moved && app.state.shown(Win::Plugin));

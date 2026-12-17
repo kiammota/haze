@@ -16,8 +16,20 @@ use crate::{view, Card, Control, Display, Kind, Mark, Setting, SmallFx, Sound, S
 
 /// The settings in the original's order (spec §5).
 pub const SETTINGS: [Setting; dsp::PARAMS] = [
-    Setting { id: "balance", name: "Balance", range: dsp::RANGES[dsp::BALANCE], start: dsp::DEFAULTS[dsp::BALANCE], magnet: Some(0) },
-    Setting { id: "volume", name: "Volume", range: dsp::RANGES[dsp::VOLUME], start: dsp::DEFAULTS[dsp::VOLUME], magnet: Some(256) },
+    Setting {
+        id: "balance",
+        name: "Balance",
+        range: dsp::RANGES[dsp::BALANCE],
+        start: dsp::DEFAULTS[dsp::BALANCE],
+        magnet: Some(0),
+    },
+    Setting {
+        id: "volume",
+        name: "Volume",
+        range: dsp::RANGES[dsp::VOLUME],
+        start: dsp::DEFAULTS[dsp::VOLUME],
+        magnet: Some(256),
+    },
 ];
 
 /// Editor layout (spec §2), as the original's: the balance knob, the levels between, the volume knob; the value texts
@@ -131,7 +143,8 @@ impl Kind for BalanceKind {
     const SPEC: &'static Spec = SPEC;
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-balance";
     const CLAP_DESCRIPTION: &'static str = "Haze's balance";
-    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Utility, ClapFeature::Mixing, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] =
+        &[ClapFeature::AudioEffect, ClapFeature::Utility, ClapFeature::Mixing, ClapFeature::Stereo];
     const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Balnc";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Spatial];
 }

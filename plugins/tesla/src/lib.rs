@@ -41,10 +41,16 @@ use state::Saved;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Cmd {
     /// Play `from..=to` (frames of the sample), starting at `at`.
-    Play { from: usize, to: usize, at: f64 },
+    Play {
+        from: usize,
+        to: usize,
+        at: f64,
+    },
     Pause,
     /// Stop, back to `at`.
-    Stop { at: f64 },
+    Stop {
+        at: f64,
+    },
     /// Scrub towards a position (frames), or end scrubbing.
     Scrub(Option<f64>),
 }
@@ -326,7 +332,11 @@ pub struct TeslaParams {
 
 impl Default for TeslaParams {
     fn default() -> Self {
-        TeslaParams { play: BoolParam::new("Play / pause", false), record: BoolParam::new("Record", false), shared: Arc::new(Shared::default()) }
+        TeslaParams {
+            play: BoolParam::new("Play / pause", false),
+            record: BoolParam::new("Record", false),
+            shared: Arc::new(Shared::default()),
+        }
     }
 }
 
@@ -493,8 +503,11 @@ impl Plugin for Tesla {
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
 
-    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] =
-        &[AudioIOLayout { main_input_channels: NonZeroU32::new(2), main_output_channels: NonZeroU32::new(2), ..AudioIOLayout::const_default() }];
+    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[AudioIOLayout {
+        main_input_channels: NonZeroU32::new(2),
+        main_output_channels: NonZeroU32::new(2),
+        ..AudioIOLayout::const_default()
+    }];
     const SAMPLE_ACCURATE_AUTOMATION: bool = false;
 
     type SysExMessage = ();
@@ -509,11 +522,17 @@ impl Plugin for Tesla {
         Some(Box::new(editor::TeslaEditor::new(self.params.clone())))
     }
 
-    fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, _ctx: &mut impl InitContext<Self>) -> bool {
+    fn initialize(
+        &mut self,
+        _layout: &AudioIOLayout,
+        config: &BufferConfig,
+        _ctx: &mut impl InitContext<Self>,
+    ) -> bool {
         self.shared().host_rate.store(config.sample_rate.round() as u32, Ordering::Relaxed);
         if !self.drain_started {
             let weak = Arc::downgrade(self.shared());
-            self.drain_started = std::thread::Builder::new().name("tesla-take".into()).spawn(move || drain_loop(weak)).is_ok();
+            self.drain_started =
+                std::thread::Builder::new().name("tesla-take".into()).spawn(move || drain_loop(weak)).is_ok();
         }
         true
     }
@@ -522,7 +541,12 @@ impl Plugin for Tesla {
         self.player.scrub = None;
     }
 
-    fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
+    fn process(
+        &mut self,
+        buffer: &mut Buffer,
+        _aux: &mut AuxiliaryBuffers,
+        ctx: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
         let s = self.params.shared.clone();
         let host_rate = s.host_rate.load(Ordering::Relaxed).max(1);
         let p = &mut self.player;
@@ -560,7 +584,8 @@ impl Plugin for Tesla {
                     let n = p.frames();
                     if n > 0 {
                         let sel = s.doc.try_lock().ok().and_then(|d| d.sel);
-                        let (from, to) = if s.ignore_own_sel.load(Ordering::Relaxed) { None } else { sel }.unwrap_or((0, n - 1));
+                        let (from, to) =
+                            if s.ignore_own_sel.load(Ordering::Relaxed) { None } else { sel }.unwrap_or((0, n - 1));
                         let mut host = t.pos_samples().unwrap_or(0).max(0);
                         if !s.ignore_host_sel.load(Ordering::Relaxed) {
                             if let Some((a, _)) = t.loop_range_samples() {
@@ -662,7 +687,8 @@ impl ClapPlugin for Tesla {
     const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's audio editor and recorder");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Utility, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] =
+        &[ClapFeature::AudioEffect, ClapFeature::Utility, ClapFeature::Stereo];
 }
 
 impl Vst3Plugin for Tesla {
@@ -717,7 +743,9 @@ mod tests {
     fn a_take_joins_the_document_when_disarmed() {
         let sh = Shared::default();
         sh.host_rate.store(1000, Ordering::Relaxed);
-        sh.with_doc(|d| d.load(Sample::from_channels(1000, vec![vec![0.5; 10], vec![0.5; 10]], Format::Float32), "a.wav"));
+        sh.with_doc(|d| {
+            d.load(Sample::from_channels(1000, vec![vec![0.5; 10], vec![0.5; 10]], Format::Float32), "a.wav")
+        });
         sh.armed.store(true, Ordering::Relaxed);
         for _ in 0..5 {
             sh.ring.push([0.25, -0.25]);
@@ -776,7 +804,9 @@ mod tests {
     #[test]
     fn envelopes_are_heard_while_playing() {
         let sh = Shared::default();
-        sh.with_doc(|d| d.load(Sample::from_channels(1000, vec![vec![0.5; 101], vec![0.5; 101]], Format::Float32), "a.wav"));
+        sh.with_doc(|d| {
+            d.load(Sample::from_channels(1000, vec![vec![0.5; 101], vec![0.5; 101]], Format::Float32), "a.wav")
+        });
         let mut p = Player::default();
         p.sync(&sh);
         let smp = p.sample.clone().unwrap();

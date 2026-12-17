@@ -92,7 +92,12 @@ impl NoteType {
 impl App {
     /// A press just started a drag of `kind`'s sort: with the check on, it is held from now.
     pub fn hold_start(&mut self, kind: Kind) {
-        self.hold = prefs::check(&prefs::CLICK_AND_HOLD).then(|| Hold { at: crate::anim::now(), from: self.mouse, kind, periods: 0 });
+        self.hold = prefs::check(&prefs::CLICK_AND_HOLD).then(|| Hold {
+            at: crate::anim::now(),
+            from: self.mouse,
+            kind,
+            periods: 0,
+        });
     }
 
     /// The mouse moved to (`x`, `y`): further than [`SLOP`] from the press, the hold ends and the drag goes on as one.
@@ -282,7 +287,8 @@ mod tests {
         let shot = |c: &Canvas, r: Rect| -> Vec<u32> {
             let mut px = vec![0u32; 1920 * 1080];
             c.copy_to_xrgb(&mut px);
-            let (x0, x1, y0, y1) = (r.right() as usize - 10, r.right() as usize - 1, r.y as usize + 1, r.bottom() as usize - 1);
+            let (x0, x1, y0, y1) =
+                (r.right() as usize - 10, r.right() as usize - 1, r.y as usize + 1, r.bottom() as usize - 1);
             (y0..y1).flat_map(|y| px[y * 1920 + x0..y * 1920 + x1].to_vec()).collect()
         };
         let (slide, porta) = (notes(&app)[0], n);
@@ -332,7 +338,10 @@ mod tests {
         assert_eq!((ns[1].position, ns[1].key), (orig.position + unit, orig.key), "one snap step later");
         assert_eq!(Note { position: orig.position, ..ns[1] }, orig, "a copy of it");
         assert_eq!(app.state.session.history.len(), steps + 1, "one step");
-        assert_eq!(app.state.session.history.entries(&crate::settings_file::store()).last().map(|e| e.1), Some("Piano roll clone note"));
+        assert_eq!(
+            app.state.session.history.entries(&crate::settings_file::store()).last().map(|e| e.1),
+            Some("Piano roll clone note")
+        );
         undo(&mut app);
         assert_eq!(notes(&app), vec![orig], "one undo step");
         // A move after the pick-up: a semitone up and three steps later than the copy's start.
@@ -376,9 +385,16 @@ mod tests {
         app.mouse_move(x + 4.0 * step, y + 2.0 * g.row);
         app.mouse_up();
         app.shift = false;
-        assert_eq!(notes(&app), vec![a, Note { position: a.position + 4 * unit, ..a }], "a copy, on the original's key");
+        assert_eq!(
+            notes(&app),
+            vec![a, Note { position: a.position + 4 * unit, ..a }],
+            "a copy, on the original's key"
+        );
         assert_eq!(app.state.session.history.len(), steps + 1, "one step");
-        assert_eq!(app.state.session.history.entries(&crate::settings_file::store()).last().map(|e| e.1), Some("Piano roll clone note"));
+        assert_eq!(
+            app.state.session.history.entries(&crate::settings_file::store()).last().map(|e| e.1),
+            Some("Piano roll clone note")
+        );
         undo(&mut app);
         assert_eq!(notes(&app), vec![a], "one undo step");
         // Two notes selected: both are copied, and the copies are the selection.
@@ -508,9 +524,16 @@ mod tests {
         let cs = pl::clips(&app.state.session).to_vec();
         assert_eq!(cs.len(), 2, "a copy");
         assert_eq!(cs[0], orig, "the original stays");
-        assert_eq!((cs[1].position, cs[1].track, cs[1].source), (orig.position + unit, orig.track, orig.source), "one snap step later");
+        assert_eq!(
+            (cs[1].position, cs[1].track, cs[1].source),
+            (orig.position + unit, orig.track, orig.source),
+            "one snap step later"
+        );
         assert_eq!(app.state.session.history.len(), steps + 1, "one step");
-        assert_eq!(app.state.session.history.entries(&crate::settings_file::store()).last().map(|e| e.1), Some("Arranger clone clip"));
+        assert_eq!(
+            app.state.session.history.entries(&crate::settings_file::store()).last().map(|e| e.1),
+            Some("Arranger clone clip")
+        );
         undo(&mut app);
         assert_eq!(pl::clips(&app.state.session).to_vec(), vec![orig], "one undo step");
         // Empty grid: the usual new clip, and nothing more while held.

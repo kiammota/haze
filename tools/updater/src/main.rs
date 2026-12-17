@@ -119,7 +119,9 @@ fn check(opts: &Opts, to: Option<PathBuf>) -> Result<(), String> {
         return Ok(());
     };
     let Some(to) = to else {
-        emit(json!({ "status": "available", "version": m.version, "notes": m.notes, "page": m.page, "size": asset.size }));
+        emit(
+            json!({ "status": "available", "version": m.version, "notes": m.notes, "page": m.page, "size": asset.size }),
+        );
         return Ok(());
     };
     let path = stage(&net, &m, asset, &to)?;
@@ -159,7 +161,8 @@ fn stage(net: &net::Net, m: &manifest::Manifest, asset: &manifest::Asset, to: &P
 
 /// macOS: the `.app` inside `zip`, unpacked into `dir` with `ditto` (as the Finder does: links and signature kept).
 fn unzip_app(zip: &Path, dir: &Path) -> Result<PathBuf, String> {
-    let ok = std::process::Command::new("ditto").args(["-x", "-k"]).arg(zip).arg(dir).status().is_ok_and(|s| s.success());
+    let ok =
+        std::process::Command::new("ditto").args(["-x", "-k"]).arg(zip).arg(dir).status().is_ok_and(|s| s.success());
     if !ok {
         return Err(format!("could not unpack {}", zip.display()));
     }

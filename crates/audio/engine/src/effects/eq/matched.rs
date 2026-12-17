@@ -46,7 +46,13 @@ fn last_step(den1: f64, den2: f64, num1: f64, num2: f64, scale: f64) -> Coefs {
     let r = 1.0 / (r0((v * v) + den2) + v);
     let t = r0((w * w) + num2) + w;
     let rb = r * scale;
-    Coefs { b0: rb * t, b1: rb * (1.0 - r0(num1)), b2: -(rb * (num2 / t)), a1: r * (1.0 - r0(den1)), a2: -(r * (r * den2)) }
+    Coefs {
+        b0: rb * t,
+        b1: rb * (1.0 - r0(num1)),
+        b2: -(rb * (num2 / t)),
+        a1: r * (1.0 - r0(den1)),
+        a2: -(r * (r * den2)),
+    }
 }
 
 /// The poles of the band pass and the notch, by impulse invariance: `(a1, a2)`.
@@ -225,7 +231,8 @@ fn shelf(w: f64, q: f64, g: f64, low: bool) -> Coefs {
         gp = gg * gg;
     }
     // The prototype's squared magnitude at the frequency `sqrt(u)`.
-    let h = |n: f64, d: f64, u: f64| (((((n - u) * (n - u)) * q2) + (n * u)) * gp) / ((((d - u) * (d - u)) * q2) + (d * u));
+    let h =
+        |n: f64, d: f64, u: f64| (((((n - u) * (n - u)) * q2) + (n * u)) * gp) / ((((d - u) * (d - u)) * q2) + (d * u));
     let hn = h(n2, d2, 1.0);
     let scale = if low { gg } else { 1.0 };
 
@@ -290,7 +297,8 @@ fn shelf(w: f64, q: f64, g: f64, low: bool) -> Coefs {
     } else {
         // Only the first turning point below it: its value with a level tangent, the value at the Nyquist frequency,
         // and `S` from an interpolation of its own.
-        let (nr, dr, sg) = if low { (ghi * rg, rg / glo, gg - 1.0) } else { ((rho / g2) / glo, (rho / g2) * ghi, 1.0 - gg) };
+        let (nr, dr, sg) =
+            if low { (ghi * rg, rg / glo, gg - 1.0) } else { ((rho / g2) / glo, (rho / g2) * ghi, 1.0 - gg) };
         let h_a = h(nr, dr, rho * rho);
         let h_r = h(nr, dr, 1.0);
         let sr = (rho * HALFPI).sin();
@@ -324,21 +332,44 @@ mod tests {
     #[allow(clippy::approx_constant)]
     fn pass_filters_match_their_prototypes() {
         // Prototype: P(f) = w^4 / ((w^2 - f^2)^2 + f^2 w^2 / Q^2).
-        let proto_lp = |w: f64, q: f64, f: f64| 10.0 * (w.powi(4) / ((w * w - f * f).powi(2) + f * f * w * w / (q * q))).log10();
-        let proto_hp = |w: f64, q: f64, f: f64| 10.0 * (f.powi(4) / ((w * w - f * f).powi(2) + f * f * w * w / (q * q))).log10();
-        for &(w, q) in &[(0.05, 0.7071), (0.3, 0.7071), (0.6, 0.5), (0.8, 2.0), (0.9, 0.7071), (0.95, 5.0), (0.2, 3.0)] {
+        let proto_lp =
+            |w: f64, q: f64, f: f64| 10.0 * (w.powi(4) / ((w * w - f * f).powi(2) + f * f * w * w / (q * q))).log10();
+        let proto_hp =
+            |w: f64, q: f64, f: f64| 10.0 * (f.powi(4) / ((w * w - f * f).powi(2) + f * f * w * w / (q * q))).log10();
+        for &(w, q) in &[(0.05, 0.7071), (0.3, 0.7071), (0.6, 0.5), (0.8, 2.0), (0.9, 0.7071), (0.95, 5.0), (0.2, 3.0)]
+        {
             let lp = low_pass(w, q);
             let hp = high_pass(w, q);
             // The low pass: 0 Hz and the Nyquist frequency fitted exactly. The high pass fits its denominator to the
             // peak (or the Nyquist frequency) and keeps a fixed numerator: close at the Nyquist frequency.
             assert!(db(&lp, 1e-6).abs() < 1e-6, "lp dc {w} {q}");
-            assert!((db(&lp, 1.0) - proto_lp(w, q, 1.0)).abs() < 1e-6, "lp nyquist {w} {q}: {} {}", db(&lp, 1.0), proto_lp(w, q, 1.0));
-            assert!((db(&hp, 1.0) - proto_hp(w, q, 1.0)).abs() < 1.0, "hp nyquist {w} {q}: {} {}", db(&hp, 1.0), proto_hp(w, q, 1.0));
+            assert!(
+                (db(&lp, 1.0) - proto_lp(w, q, 1.0)).abs() < 1e-6,
+                "lp nyquist {w} {q}: {} {}",
+                db(&lp, 1.0),
+                proto_lp(w, q, 1.0)
+            );
+            assert!(
+                (db(&hp, 1.0) - proto_hp(w, q, 1.0)).abs() < 1.0,
+                "hp nyquist {w} {q}: {} {}",
+                db(&hp, 1.0),
+                proto_hp(w, q, 1.0)
+            );
             // Close to the prototype over the band, the cutoff included (the high pass's fixed numerator leaves it
             // further off below a resonance right at the top).
             for f in [w * 0.25, w * 0.5, w, (w * 1.3).min(0.99)] {
-                assert!((db(&lp, f) - proto_lp(w, q, f)).abs() < 1.0, "lp {w} {q} at {f}: {} {}", db(&lp, f), proto_lp(w, q, f));
-                assert!((db(&hp, f) - proto_hp(w, q, f)).abs() < 1.5, "hp {w} {q} at {f}: {} {}", db(&hp, f), proto_hp(w, q, f));
+                assert!(
+                    (db(&lp, f) - proto_lp(w, q, f)).abs() < 1.0,
+                    "lp {w} {q} at {f}: {} {}",
+                    db(&lp, f),
+                    proto_lp(w, q, f)
+                );
+                assert!(
+                    (db(&hp, f) - proto_hp(w, q, f)).abs() < 1.5,
+                    "hp {w} {q} at {f}: {} {}",
+                    db(&hp, f),
+                    proto_hp(w, q, f)
+                );
             }
         }
     }

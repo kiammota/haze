@@ -71,7 +71,8 @@ impl Shaping {
     pub fn start(&mut self, init: &LevelParams, channel: &ChannelLevels, filter: Option<u32>, nominal: f64) -> Shape {
         self.shared.note();
         let art = Articulators::start(&self.voicing.records, &self.timing);
-        let mut shape = Shape { art, parts: Parts::NONE, filter: filter.map(|rate| Filter::new(self.voicing.filter_type, rate)) };
+        let mut shape =
+            Shape { art, parts: Parts::NONE, filter: filter.map(|rate| Filter::new(self.voicing.filter_type, rate)) };
         self.step(&mut shape, init, channel, nominal);
         shape
     }
@@ -209,14 +210,24 @@ mod tests {
         let (i, c) = (init(), ChannelLevels::default());
         let mut sh = Shaping::new(v, 120.0);
         let mut s = sh.start(&i, &c, Some(44100), 100.0);
-        let mut buf: Vec<f32> = (0..400).flat_map(|k| { let x = if k % 2 == 0 { 0.5 } else { -0.5 }; [x, x] }).collect();
+        let mut buf: Vec<f32> = (0..400)
+            .flat_map(|k| {
+                let x = if k % 2 == 0 { 0.5 } else { -0.5 };
+                [x, x]
+            })
+            .collect();
         s.filter(&mut buf);
         assert!(buf[700].abs() < 0.05, "Nyquist is gone: {}", buf[700]);
         // The note's own mod X and the channel's offset open it again (0.25 + (64 / 256 + 0.5) = 1).
         let open = ChannelLevels { mod_x: 0.5, ..c };
         let note = LevelParams { fcut: 0.25, ..i };
         let mut s = sh.start(&note, &open, Some(44100), 100.0);
-        let mut buf: Vec<f32> = (0..400).flat_map(|k| { let x = if k % 2 == 0 { 0.5 } else { -0.5 }; [x, x] }).collect();
+        let mut buf: Vec<f32> = (0..400)
+            .flat_map(|k| {
+                let x = if k % 2 == 0 { 0.5 } else { -0.5 };
+                [x, x]
+            })
+            .collect();
         let before = buf.clone();
         s.filter(&mut buf);
         assert_eq!(buf, before);

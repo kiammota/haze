@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-
 //! The session: the open project and what goes with it (its history, the command layer, where it is saved, what
 //! playback still has to be told), apart from the interface's state. It lives inside `app::State` for now; the edits
 //! take it alone, and it moves to a crate of its own later (specs `roadmap/control-plane.md`, part 2, steps 6 and 9).
@@ -169,16 +168,28 @@ pub enum View {
 impl View {
     /// `Places` for mixer places moved by `track` and `slot` (as `model::target::moved` takes them), over the
     /// project's tracks.
-    pub fn places(p: &model::Project, track: &dyn Fn(u16) -> Option<u16>, slot: &dyn Fn(u16, u8) -> Option<(u16, u8)>) -> View {
+    pub fn places(
+        p: &model::Project,
+        track: &dyn Fn(u16) -> Option<u16>,
+        slot: &dyn Fn(u16, u8) -> Option<(u16, u8)>,
+    ) -> View {
         let n = p.mixer.len() as u16 + 1;
         let tracks = (0..n).map(track).collect();
-        let slots = (0..n).flat_map(|t| (0..10u8).map(move |k| (t, k))).map(|(t, k)| ((t, k), slot(t, k))).filter(|&(at, to)| to != Some(at)).collect();
+        let slots = (0..n)
+            .flat_map(|t| (0..10u8).map(move |k| (t, k)))
+            .map(|(t, k)| ((t, k), slot(t, k)))
+            .filter(|&(at, to)| to != Some(at))
+            .collect();
         View::Places { tracks, slots }
     }
 }
 
 impl Session {
-    pub fn new(project: model::Project, mut transport: crate::transport::Transport, settings: crate::settings_file::SettingsStore) -> Self {
+    pub fn new(
+        project: model::Project,
+        mut transport: crate::transport::Transport,
+        settings: crate::settings_file::SettingsStore,
+    ) -> Self {
         transport.set_settings(settings.clone());
         crate::metronome::switch().set_track(settings.number(&crate::prefs::METRONOME_TRACK));
         Session {
@@ -285,11 +296,23 @@ impl Session {
 pub enum Live {
     /// A note starts: `key` sounds at `velocity`, on MIDI channel `midi` (0..15) for a hosted instrument (MIDI channel
     /// through, spec: ui/channel-rack.md §18).
-    NoteOn { row: usize, key: u16, velocity: u8, midi: u8 },
-    NoteOff { row: usize, key: u16 },
+    NoteOn {
+        row: usize,
+        key: u16,
+        velocity: u8,
+        midi: u8,
+    },
+    NoteOff {
+        row: usize,
+        key: u16,
+    },
     /// A controller message (not a note) where a live note would go: a hosted instrument gets it as it is, another
     /// channel bends by pitch bend over ±`bend_cents` (spec: ui/midi-settings.md §4).
-    Midi { row: usize, bytes: [u8; 3], bend_cents: f64 },
+    Midi {
+        row: usize,
+        bytes: [u8; 3],
+        bend_cents: f64,
+    },
 }
 
 impl Session {

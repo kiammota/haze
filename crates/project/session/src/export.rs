@@ -9,7 +9,6 @@
 
 use std::path::{Path, PathBuf};
 
-
 /// The formats, in the form's order.
 pub const FORMATS: [&str; 4] = ["WAV", "FLAC", "MP3", "OGG"];
 pub const EXTENSIONS: [&str; 4] = ["wav", "flac", "mp3", "ogg"];
@@ -306,7 +305,11 @@ impl Job {
 
     /// Mixer track `t`'s name as a file name takes it (the characters one cannot hold as `_`).
     fn track_name(&self, t: usize) -> String {
-        let name = self.track_names.get(t).cloned().unwrap_or_else(|| if t == 0 { "Master".into() } else { format!("Bus {t}") });
+        let name = self
+            .track_names
+            .get(t)
+            .cloned()
+            .unwrap_or_else(|| if t == 0 { "Master".into() } else { format!("Bus {t}") });
         name.chars().map(|c| if r#"<>:"/\|?*"#.contains(c) { '_' } else { c }).collect()
     }
 
@@ -334,8 +337,14 @@ pub fn write(job: &Job, rate: u32, mix: Vec<f32>, tracks: Vec<Vec<f32>>, song: u
     let mix = shape(o, mix, song, rate, out_rate);
     let scale = f64::from(out_rate) / f64::from(rate);
     let meta = Meta {
-        markers: job.markers.iter().map(|m| Marker { frame: (m.frame as f64 * scale).round() as u64, name: m.name.clone() }).collect(),
-        loop_frames: job.loop_frames.map(|(a, b)| ((a as f64 * scale).round() as u64, (b as f64 * scale).round() as u64)),
+        markers: job
+            .markers
+            .iter()
+            .map(|m| Marker { frame: (m.frame as f64 * scale).round() as u64, name: m.name.clone() })
+            .collect(),
+        loop_frames: job
+            .loop_frames
+            .map(|(a, b)| ((a as f64 * scale).round() as u64, (b as f64 * scale).round() as u64)),
         tempo: job.tempo,
     };
     for f in o.ticked() {
@@ -677,7 +686,8 @@ fn flac_bytes(audio: &[f32], ch: u16, rate: u32, bits: u32, level: u8, dither: b
     config.stereo_coding.use_rightside = level >= 1;
     let config = config.into_verified().map_err(|e| format!("FLAC settings: {e:?}"))?;
     let source = flacenc::source::MemSource::from_samples(&samples, usize::from(ch), bits as usize, rate as usize);
-    let stream = flacenc::encode_with_fixed_block_size(&config, source, config.block_size).map_err(|e| format!("FLAC: {e:?}"))?;
+    let stream = flacenc::encode_with_fixed_block_size(&config, source, config.block_size)
+        .map_err(|e| format!("FLAC: {e:?}"))?;
     let mut sink = flacenc::bitsink::ByteSink::new();
     stream.write(&mut sink).map_err(|e| format!("FLAC: {e:?}"))?;
     let mut bytes = sink.as_slice().to_vec();
@@ -750,7 +760,8 @@ fn ogg_bytes(audio: &[f32], ch: u16, rate: u32, kbps: u32) -> Result<Vec<u8>, St
     use std::num::{NonZeroU32, NonZeroU8};
     use vorbis_rs::{VorbisBitrateManagementStrategy, VorbisEncoderBuilder};
     let e = |e: vorbis_rs::VorbisError| format!("OGG: {e}");
-    let (Some(r), Some(c), Some(br)) = (NonZeroU32::new(rate), NonZeroU8::new(ch as u8), NonZeroU32::new(kbps * 1000)) else {
+    let (Some(r), Some(c), Some(br)) = (NonZeroU32::new(rate), NonZeroU8::new(ch as u8), NonZeroU32::new(kbps * 1000))
+    else {
         return Err("OGG: no rate".into());
     };
     let mut b = VorbisEncoderBuilder::new_with_serial(r, c, Vec::new(), 0x4C45_4D4E);
@@ -758,7 +769,8 @@ fn ogg_bytes(audio: &[f32], ch: u16, rate: u32, kbps: u32) -> Result<Vec<u8>, St
     let mut enc = b.build().map_err(e)?;
     let chans = usize::from(ch);
     for block in audio.chunks(4096 * chans) {
-        let planar: Vec<Vec<f32>> = (0..chans).map(|c| block.iter().skip(c).step_by(chans).copied().collect()).collect();
+        let planar: Vec<Vec<f32>> =
+            (0..chans).map(|c| block.iter().skip(c).step_by(chans).copied().collect()).collect();
         enc.encode_audio_block(&planar).map_err(e)?;
     }
     enc.finish().map_err(e)
@@ -769,11 +781,12 @@ mod tests {
     use super::*;
 
     fn tone(frames: usize, rate: u32, hz: f32) -> Vec<f32> {
-        (0..frames).flat_map(|i| {
-            let v = (i as f32 * hz * std::f32::consts::TAU / rate as f32).sin() * 0.5;
-            [v, v]
-        })
-        .collect()
+        (0..frames)
+            .flat_map(|i| {
+                let v = (i as f32 * hz * std::f32::consts::TAU / rate as f32).sin() * 0.5;
+                [v, v]
+            })
+            .collect()
     }
 
     #[test]
@@ -838,7 +851,8 @@ mod tests {
         assert!(lame > info);
         // The delay and padding: 12 bits each, 21 bytes after "LAME".
         let d = &on[lame + 21..lame + 24];
-        let (delay, padding) = ((u32::from(d[0]) << 4) | (u32::from(d[1]) >> 4), ((u32::from(d[1]) & 15) << 8) | u32::from(d[2]));
+        let (delay, padding) =
+            ((u32::from(d[0]) << 4) | (u32::from(d[1]) >> 4), ((u32::from(d[1]) & 15) << 8) | u32::from(d[2]));
         assert!((500..=2000).contains(&delay) && padding < 2304, "delay {delay}, padding {padding}");
         assert!(find(&off, b"Info").is_none() && find(&off, b"Xing").is_none());
         assert!(on.len() > off.len(), "one frame more");
@@ -905,7 +919,11 @@ mod tests {
         job.name = "Song".into();
         job.tracks = vec![1, 2];
         let files = write(&job, 44100, mix, tracks, 4410).expect("render");
-        assert_eq!(files, [dir.join("Song - 01 Drums.wav"), dir.join("Song - 02 Bass_Sub.wav")], "the silent track too");
+        assert_eq!(
+            files,
+            [dir.join("Song - 01 Drums.wav"), dir.join("Song - 02 Bass_Sub.wav")],
+            "the silent track too"
+        );
         assert!(!dir.join("Song.wav").exists() && !dir.join("Song stems").exists(), "no mix, no stems folder");
         let _ = std::fs::remove_dir_all(&dir);
     }

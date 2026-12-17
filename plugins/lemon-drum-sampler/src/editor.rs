@@ -54,9 +54,13 @@ impl Editor for DrumEditor {
         let _ = &context;
         match parent {
             #[cfg(windows)]
-            ParentWindowHandle::Win32Hwnd(hwnd) => Box::new(win32::open(hwnd, scale, self.params.clone(), self.shared.clone(), self.hwnd.clone())),
+            ParentWindowHandle::Win32Hwnd(hwnd) => {
+                Box::new(win32::open(hwnd, scale, self.params.clone(), self.shared.clone(), self.hwnd.clone()))
+            }
             #[cfg(target_os = "linux")]
-            ParentWindowHandle::X11Window(window) => Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), &self.slot)),
+            ParentWindowHandle::X11Window(window) => {
+                Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), &self.slot))
+            }
             // macOS hosts set no scale (sizes are points): the editor paints at its window's backing scale.
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
@@ -168,7 +172,18 @@ impl Logic {
     }
 
     pub fn new(params: Arc<DrumParams>, shared: Arc<Shared>) -> Self {
-        Logic { params, shared, view: ViewState::default(), hits: Vec::new(), drag: None, hint: String::new(), hosted: false, made: std::cell::Cell::new(0), told: 0, lit: vec![0; state::PADS] }
+        Logic {
+            params,
+            shared,
+            view: ViewState::default(),
+            hits: Vec::new(),
+            drag: None,
+            hint: String::new(),
+            hosted: false,
+            made: std::cell::Cell::new(0),
+            told: 0,
+            lit: vec![0; state::PADS],
+        }
     }
 
     pub fn dragging(&self) -> bool {
@@ -232,7 +247,14 @@ impl Logic {
                 Some(p) => {
                     let name = if p.name.is_empty() { String::new() } else { format!(": {}", p.name) };
                     let layers = p.sounding().count();
-                    format!("Pad {}{}{name}\t{}, {} layer{}", if *n >= 16 { "B" } else { "A" }, n % 16 + 1, view::key_name(p.key), layers, if layers == 1 { "" } else { "s" })
+                    format!(
+                        "Pad {}{}{name}\t{}, {} layer{}",
+                        if *n >= 16 { "B" } else { "A" },
+                        n % 16 + 1,
+                        view::key_name(p.key),
+                        layers,
+                        if layers == 1 { "" } else { "s" }
+                    )
                 }
                 None => String::new(),
             },
@@ -459,7 +481,8 @@ impl Logic {
         let st = self.state();
         self.view.bank = self.view.bank.min(1);
         self.clamp_layer();
-        let loaded: Vec<bool> = st.pads().iter().enumerate().map(|(i, p)| p.sounding().any(|(j, _)| self.shared.loaded(i, j))).collect();
+        let loaded: Vec<bool> =
+            st.pads().iter().enumerate().map(|(i, p)| p.sounding().any(|(j, _)| self.shared.loaded(i, j))).collect();
         let lit: Vec<bool> = self.lit.iter().map(|&l| l > 0).collect();
         let hint = if self.hosted { String::new() } else { self.hint.clone() };
         let layer_loaded = self.shared.loaded(self.view.pad, self.view.layer);
@@ -497,7 +520,8 @@ pub fn parse_value(f: Field, s: &str) -> Option<i32> {
 /// Whether a typed text reads as `shown`: the same words, or their number without the unit ("31" for "31%").
 fn reads_as(typed: &str, shown: &str) -> bool {
     let (t, s) = (typed.trim().to_lowercase(), shown.trim().to_lowercase());
-    !t.is_empty() && s.strip_prefix(t.as_str()).is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit() || c == '.'))
+    !t.is_empty()
+        && s.strip_prefix(t.as_str()).is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit() || c == '.'))
 }
 
 /// A key name ("C5" = 60, "F#3", "Db4") as a key number.
@@ -541,7 +565,9 @@ mod win32 {
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OPENFILENAMEW};
     use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
+    };
     use windows_sys::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, DragQueryPoint, HDROP};
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -587,7 +613,13 @@ mod win32 {
         Mods { ctrl, shift, alt }
     }
 
-    pub fn open(parent: *mut c_void, scale: f32, params: Arc<DrumParams>, shared: Arc<Shared>, slot: Arc<AtomicIsize>) -> Handle {
+    pub fn open(
+        parent: *mut c_void,
+        scale: f32,
+        params: Arc<DrumParams>,
+        shared: Arc<Shared>,
+        slot: Arc<AtomicIsize>,
+    ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let px = |v: u32| (v as f32 * scale).round() as u32;
         let size = (px(view::W), px(view::H));
@@ -685,7 +717,12 @@ mod win32 {
                 }
                 WM_MOUSEMOVE => {
                     if !w.tracking {
-                        let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
+                        let mut tme = TRACKMOUSEEVENT {
+                            cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                            dwFlags: TME_LEAVE,
+                            hwndTrack: hwnd,
+                            dwHoverTime: 0,
+                        };
                         TrackMouseEvent(&mut tme);
                         w.tracking = true;
                     }
@@ -871,7 +908,9 @@ mod win32 {
             return None;
         }
         let mut file = vec![0u16; 1024];
-        let filter: Vec<u16> = "Audio files\0*.wav;*.flac;*.ogg;*.wv;*.aif;*.aiff;*.mp3;*.m4a\0All files\0*.*\0\0".encode_utf16().collect();
+        let filter: Vec<u16> = "Audio files\0*.wav;*.flac;*.ogg;*.wv;*.aif;*.aiff;*.mp3;*.m4a\0All files\0*.*\0\0"
+            .encode_utf16()
+            .collect();
         let title = pw::wide("Sample for the pad");
         unsafe {
             let mut ofn: OPENFILENAMEW = std::mem::zeroed();
@@ -935,7 +974,13 @@ mod gui {
         }
     }
 
-    pub fn open(parent: px::Parent, scale: f32, params: Arc<DrumParams>, shared: Arc<Shared>, slot: &px::Slot) -> Handle {
+    pub fn open(
+        parent: px::Parent,
+        scale: f32,
+        params: Arc<DrumParams>,
+        shared: Arc<Shared>,
+        slot: &px::Slot,
+    ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let size = ((view::W as f32 * scale).round() as u32, (view::H as f32 * scale).round() as u32);
         let sh = shared.clone();
@@ -945,7 +990,18 @@ mod gui {
         let thread = px::spawn(parent, size, slot, move |win| {
             let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
             let logic = Logic::new(params, shared);
-            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
+            let ed = Ed {
+                win,
+                canvas,
+                buf: Vec::new(),
+                scale,
+                size,
+                logic,
+                palette: plugkit::palette(),
+                last_hint: String::new(),
+                dirty: true,
+                link: peer,
+            };
             ed.run();
         });
         if thread.is_none() {
@@ -1226,7 +1282,9 @@ mod tests {
     }
 
     fn area(px: &[u32], r: ui::Rect) -> Vec<u32> {
-        (r.y as usize..r.bottom() as usize).flat_map(|y| (r.x as usize..r.right() as usize).map(move |x| px[y * view::W as usize + x])).collect()
+        (r.y as usize..r.bottom() as usize)
+            .flat_map(|y| (r.x as usize..r.right() as usize).map(move |x| px[y * view::W as usize + x]))
+            .collect()
     }
 
     /// Not hosted, the hint sits in the head right of the banks: the pads and their colour bars stay clear.
@@ -1237,7 +1295,8 @@ mod tests {
         st.set_pad(0, state::PAD_COLOR, 0x00a19145);
         l.shared.set_state(&l.params, &st);
         let bare = pixels(&mut l);
-        l.hint = "Pad A1: Kick_Hard_Room_Long_Tail_Version_Two.wav, 1 layer\tleft click plays, right click: Clear pad".into();
+        l.hint = "Pad A1: Kick_Hard_Room_Long_Tail_Version_Two.wav, 1 layer\tleft click plays, right click: Clear pad"
+            .into();
         let with = pixels(&mut l);
         assert_eq!(area(&bare, view::GRID), area(&with, view::GRID));
         assert_ne!(area(&bare, view::HINT), area(&with, view::HINT));

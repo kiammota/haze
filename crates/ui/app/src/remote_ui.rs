@@ -26,10 +26,12 @@ pub fn label(s: &State, l: &Link) -> String {
         Target::RackTrack(r) | Target::RackLed(r) => format!("{} - {name}", channel(r)),
         Target::Knob(KnobId::Send(a, _)) => format!("{} - {name}", crate::edit::mixer::name(&s.session, a)),
         Target::Param(key, index) => crate::params_ui::clip_name(s, key, index),
-        Target::MemberParam(m, k, id, index) => match crate::edit::container::member_key(&s.session, crate::container::place_key(m, k), id) {
-            Some(key) => crate::params_ui::clip_name(s, key, index),
-            None => format!("{} - {name}", crate::edit::container::place_name(&s.session, m, k)),
-        },
+        Target::MemberParam(m, k, id, index) => {
+            match crate::edit::container::member_key(&s.session, crate::container::place_key(m, k), id) {
+                Some(key) => crate::params_ui::clip_name(s, key, index),
+                None => format!("{} - {name}", crate::edit::container::place_name(&s.session, m, k)),
+            }
+        }
         _ => name,
     };
     let omni = if l.omni { ", omni" } else { "" };
@@ -80,7 +82,8 @@ impl App {
             return true;
         }
         self.remote.sync(&self.state.session.settings);
-        let hit: Vec<usize> = (0..self.remote.links.len()).filter(|&i| self.remote.links[i].hears(port, ch, cc)).collect();
+        let hit: Vec<usize> =
+            (0..self.remote.links.len()).filter(|&i| self.remote.links[i].hears(port, ch, cc)).collect();
         if hit.is_empty() && self.state.multilink.on {
             if let Some(t) = self.state.multilink.queue.pop_front() {
                 let mut l = Link::new(ch, cc, t);
@@ -88,7 +91,11 @@ impl App {
                 add(&self.state.session.settings, l, true);
                 self.remote.sync(&self.state.session.settings);
                 let name = crate::typein_ui::caption(&self.state, t);
-                self.state.message = Some(format!("Linked channel {}, controller {cc} to {}", ch + 1, name.trim_start_matches("Value for ")));
+                self.state.message = Some(format!(
+                    "Linked channel {}, controller {cc} to {}",
+                    ch + 1,
+                    name.trim_start_matches("Value for ")
+                ));
                 if self.state.multilink.queue.is_empty() {
                     self.state.multilink.on = false;
                 }
@@ -117,7 +124,11 @@ impl App {
             Mode::Stay => x,
             Mode::Latch if !pressed => return,
             Mode::Latch => {
-                if now >= 0.5 { 0.0 } else { 1.0 }
+                if now >= 0.5 {
+                    0.0
+                } else {
+                    1.0
+                }
             }
             Mode::Inc if !pressed => return,
             Mode::Inc => {
@@ -192,7 +203,9 @@ impl App {
             }
             // An effect inside a container: its instance while it is loaded.
             Target::MemberParam(m, k, id, index) => {
-                if let Some(key) = crate::edit::container::member_key(&self.state.session, crate::container::place_key(m, k), id) {
+                if let Some(key) =
+                    crate::edit::container::member_key(&self.state.session, crate::container::place_key(m, k), id)
+                {
                     crate::params_ui::set_param_value(&mut self.state, key, index, f64::from(v));
                     self.record_plugin_param(key, index, f64::from(v));
                 }
@@ -228,9 +241,16 @@ impl App {
             RCmd::Link(t) => {
                 let (w, h) = crate::views::remote_box::SIZE;
                 // The Internal controller group makes it taller while the project has automation clips.
-                let h = if crate::auto_targets::clips(&self.state).is_empty() { h } else { h + crate::views::remote_box::INTERNAL_H };
+                let h = if crate::auto_targets::clips(&self.state).is_empty() {
+                    h
+                } else {
+                    h + crate::views::remote_box::INTERNAL_H
+                };
                 let (sw, sh) = self.state.screen;
-                let at = ((self.mouse.0 - 20.0).clamp(0.0, (sw - w).max(0.0)), (self.mouse.1 - 20.0).clamp(0.0, (sh - h).max(0.0)));
+                let at = (
+                    (self.mouse.0 - 20.0).clamp(0.0, (sw - w).max(0.0)),
+                    (self.mouse.1 - 20.0).clamp(0.0, (sh - h).max(0.0)),
+                );
                 self.state.link_box = Some(LinkBox::new(&self.state.session.settings, t, at));
                 self.state.message = Some("Just move your MIDI controller".into());
             }
@@ -247,9 +267,13 @@ impl App {
                 }
                 let (w, h) = crate::views::remote_box::SIZE;
                 let (sw, sh) = self.state.screen;
-                let at = ((self.mouse.0 - 20.0).clamp(0.0, (sw - w).max(0.0)), (self.mouse.1 - 20.0).clamp(0.0, (sh - h).max(0.0)));
+                let at = (
+                    (self.mouse.0 - 20.0).clamp(0.0, (sw - w).max(0.0)),
+                    (self.mouse.1 - 20.0).clamp(0.0, (sh - h).max(0.0)),
+                );
                 // An effect inside a container links by its place and id (`params::link_target`).
-                let targets = params.into_iter().map(|i| crate::params::link_target(&self.state.session, key, i)).collect();
+                let targets =
+                    params.into_iter().map(|i| crate::params::link_target(&self.state.session, key, i)).collect();
                 self.state.link_box = Some(LinkBox::group(targets, at));
                 self.state.message = Some("Move the MIDI controller for the first parameter".into());
             }
@@ -260,7 +284,10 @@ impl App {
                 }
                 let (w, h) = crate::views::remote_box::SIZE;
                 let (sw, sh) = self.state.screen;
-                let at = ((self.mouse.0 - 20.0).clamp(0.0, (sw - w).max(0.0)), (self.mouse.1 - 20.0).clamp(0.0, (sh - h).max(0.0)));
+                let at = (
+                    (self.mouse.0 - 20.0).clamp(0.0, (sw - w).max(0.0)),
+                    (self.mouse.1 - 20.0).clamp(0.0, (sh - h).max(0.0)),
+                );
                 self.state.link_box = Some(LinkBox::group(targets, at));
                 self.state.message = Some("Move the MIDI controller for the track's volume".into());
             }
@@ -298,7 +325,12 @@ impl App {
             Some(l) => {
                 add(&self.state.session.settings, l, b.conflicts);
                 let name = crate::typein_ui::caption(&self.state, b.target);
-                self.state.message = Some(format!("Linked channel {}, controller {} to {}", l.ch + 1, l.cc, name.trim_start_matches("Value for ")));
+                self.state.message = Some(format!(
+                    "Linked channel {}, controller {} to {}",
+                    l.ch + 1,
+                    l.cc,
+                    name.trim_start_matches("Value for ")
+                ));
             }
             None => self.state.message = Some("No controller: nothing linked".into()),
         }
@@ -350,7 +382,9 @@ impl App {
             RAct::Port => b.port = step(b.port, 255),
             RAct::Ctrl => b.cc = step(b.cc, 127),
             RAct::Channel => b.ch = (i32::from(b.ch) + steps).clamp(0, 15) as u8,
-            RAct::Time => b.time = (i32::from(b.time) + steps * 10).clamp(i32::from(SMOOTH_MIN), i32::from(SMOOTH_MAX)) as u16,
+            RAct::Time => {
+                b.time = (i32::from(b.time) + steps * 10).clamp(i32::from(SMOOTH_MIN), i32::from(SMOOTH_MAX)) as u16
+            }
             _ => return,
         }
         self.invalidate();
@@ -385,10 +419,12 @@ impl App {
 pub fn group_name(s: &State, b: &LinkBox) -> String {
     match b.target {
         Target::Param(key, _) => crate::params::owner_name(&s.session, key),
-        Target::MemberParam(m, k, id, _) => match crate::edit::container::member_key(&s.session, crate::container::place_key(m, k), id) {
-            Some(key) => crate::params::owner_name(&s.session, key),
-            None => crate::edit::container::place_name(&s.session, m, k),
-        },
+        Target::MemberParam(m, k, id, _) => {
+            match crate::edit::container::member_key(&s.session, crate::container::place_key(m, k), id) {
+                Some(key) => crate::params::owner_name(&s.session, key),
+                None => crate::edit::container::place_name(&s.session, m, k),
+            }
+        }
         Target::Fader(t) => crate::edit::mixer::name(&s.session, t),
         t => crate::typein_ui::caption(s, t).trim_start_matches("Value for ").to_string(),
     }
@@ -413,17 +449,33 @@ mod tests {
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         set_links(&crate::settings_file::store(), &[]);
         add(&crate::settings_file::store(), Link::new(0, 7, Target::Knob(KnobId::ChanVol(1))), true);
-        add(&crate::settings_file::store(), Link { omni: true, ..Link::new(1, 10, Target::Knob(KnobId::ChanPan(0))) }, true);
+        add(
+            &crate::settings_file::store(),
+            Link { omni: true, ..Link::new(1, 10, Target::Knob(KnobId::ChanPan(0))) },
+            true,
+        );
         add(&crate::settings_file::store(), Link::new(15, 74, Target::Fader(2)), true);
         let at = (0..40).find(|&i| item_at(VIEW, i).is_some_and(|it| it.label == "Remote control")).unwrap();
         assert!(works(VIEW, item_at(VIEW, at).unwrap()));
         app.state.show_browser = false;
         app.menu_item(VIEW, at);
         let key = section_key(REMOTE_CONTROL).unwrap();
-        assert!(app.state.show_browser && app.state.browser_open.contains(&key) && app.state.browser_sel.as_ref() == Some(&key));
-        let listed: Vec<String> = rows(&app.state).into_iter().filter(|r| r.key.starts_with(&format!("{key}/"))).map(|r| r.label).collect();
+        assert!(
+            app.state.show_browser
+                && app.state.browser_open.contains(&key)
+                && app.state.browser_sel.as_ref() == Some(&key)
+        );
+        let listed: Vec<String> =
+            rows(&app.state).into_iter().filter(|r| r.key.starts_with(&format!("{key}/"))).map(|r| r.label).collect();
         let bus2 = crate::edit::mixer::name(&app.state.session, 2);
-        assert_eq!(listed, ["Clap - Channel volume: channel 1, ctrl 7".to_string(), "Channel panning: channel 2, ctrl 10, omni".into(), format!("{bus2} - Volume: channel 16, ctrl 74")]);
+        assert_eq!(
+            listed,
+            [
+                "Clap - Channel volume: channel 1, ctrl 7".to_string(),
+                "Channel panning: channel 2, ctrl 10, omni".into(),
+                format!("{bus2} - Volume: channel 16, ctrl 74")
+            ]
+        );
         set_links(&crate::settings_file::store(), &[]);
     }
 
@@ -448,7 +500,11 @@ mod tests {
         let mut want = vec![Target::Fader(1), Target::Knob(KnobId::MixPan(1)), Target::Knob(KnobId::MixSep(1))];
         want.extend((0..3).flat_map(|b| (0..3).map(move |f| Target::Knob(KnobId::Eq(1, b, f)))));
         want.extend([Target::Knob(KnobId::Send(1, 0)), Target::Knob(KnobId::Send(1, 2))]);
-        want.extend((0..10u8).filter(|&k| crate::edit::mixer::slot_name(&app.state.session, 1, k).is_some()).map(|k| Target::Knob(KnobId::SlotMix(1, k))));
+        want.extend(
+            (0..10u8)
+                .filter(|&k| crate::edit::mixer::slot_name(&app.state.session, 1, k).is_some())
+                .map(|k| Target::Knob(KnobId::SlotMix(1, k))),
+        );
         assert_eq!((b.target, &b.all), (Target::Fader(1), &want));
         // The controller moved: every control linked, controllers 20 and on.
         app.remote_cc("Test", 0, 20, 64);
@@ -456,7 +512,11 @@ mod tests {
         let made = links(&crate::settings_file::store());
         assert_eq!(made.iter().map(|l| l.target).collect::<Vec<_>>(), want);
         assert_eq!(made.iter().map(|l| l.cc).collect::<Vec<_>>(), (20..20 + want.len() as u8).collect::<Vec<_>>());
-        assert!(app.state.message.as_deref().is_some_and(|m| m.contains(&crate::edit::mixer::name(&app.state.session, 1))), "{:?}", app.state.message);
+        assert!(
+            app.state.message.as_deref().is_some_and(|m| m.contains(&crate::edit::mixer::name(&app.state.session, 1))),
+            "{:?}",
+            app.state.message
+        );
         // The volume follows its controller, one undo step as a knob's moves are.
         let before = crate::edit::mixer::track(&app.state.session, 1).and_then(|t| t.volume);
         assert!(app.remote_cc("Test", 0, 20, 127));
@@ -465,5 +525,4 @@ mod tests {
         assert_eq!(crate::edit::mixer::track(&app.state.session, 1).and_then(|t| t.volume), before);
         set_links(&crate::settings_file::store(), &[]);
     }
-
 }

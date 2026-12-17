@@ -254,7 +254,11 @@ impl Curve {
         self.coef = (0..n).map(|i| if i == 0 { ([0.0; 3], true) } else { self.coefficients(i) }).collect();
         self.weights = self.offset_weights();
         self.has_steps = !self.loop_empty
-            && self.points.iter().enumerate().any(|(i, p)| p.step != 0 && (self.sustain < 0 || i as i32 <= self.sustain));
+            && self
+                .points
+                .iter()
+                .enumerate()
+                .any(|(i, p)| p.step != 0 && (self.sustain < 0 || i as i32 <= self.sustain));
     }
 
     fn coefficients(&self, i: usize) -> ([f32; 3], bool) {
@@ -483,7 +487,8 @@ impl Curve {
             }
             10 => {
                 let x2 = x * x;
-                x + ((((3.0 * x2 - (2.0 * x2) * x) + (x2 * (x - 1.0)) * c0d) + ((x * (x - 1.0)) * (x - 1.0)) * c1d) - x) * c2d
+                x + ((((3.0 * x2 - (2.0 * x2) * x) + (x2 * (x - 1.0)) * c0d) + ((x * (x - 1.0)) * (x - 1.0)) * c1d) - x)
+                    * c2d
             }
             11 => {
                 let u = if t < 0.0 { x } else { 1.0 - x };
@@ -573,14 +578,7 @@ impl Walk {
     /// A walk with the scales attack 1, decay 1, sustain offset 0, release 1 whatever the curve stores (Love Philter's
     /// patterns).
     pub fn unscaled(c: &Curve, step: f64, centre: f64) -> Walk {
-        let mut w = Walk {
-            step,
-            centre,
-            limit: true,
-            scales: [1.0, 1.0, 0.0, 1.0],
-            step_pos: -1,
-            ..Walk::default()
-        };
+        let mut w = Walk { step, centre, limit: true, scales: [1.0, 1.0, 0.0, 1.0], step_pos: -1, ..Walk::default() };
         w.reset(c, 0.0);
         w
     }
@@ -738,7 +736,11 @@ impl Walk {
                 self.p *= self.r;
             }
         }
-        self.out = if self.by == 0.0 { self.from } else { s(f64::from(self.from) + f64::from(c.progress(self.i, self.p) * self.by)) };
+        self.out = if self.by == 0.0 {
+            self.from
+        } else {
+            s(f64::from(self.from) + f64::from(c.progress(self.i, self.p) * self.by))
+        };
     }
 
     /// Note-off (Sytrus).
@@ -835,7 +837,9 @@ const TWO32: f64 = 4_294_967_296.0;
 impl LfoShape {
     pub fn new(c: &Curve, step: f64) -> LfoShape {
         let [speed, tension, skew, pw, offset] = c.lfo;
-        let st = s(f64::from(s(((f64::from(tension.unsigned_abs() as f32) * (1.0 / 128.0)) * 21f64.ln()).exp() - 1.0)) * 0.05);
+        let st =
+            s(f64::from(s(((f64::from(tension.unsigned_abs() as f32) * (1.0 / 128.0)) * 21f64.ln()).exp() - 1.0))
+                * 0.05);
         let a = s((f64::from(st) * 999_999_984_306_749_440f64.ln()).exp() - 1.0);
         let e = Expo::new(if tension < 0 { -a } else { a });
         let pwf = pw as f32 * (1.0 / 128.0);
@@ -1000,7 +1004,10 @@ pub fn map_at(c: &Curve, x: f64, centre: f64) -> f32 {
     if c.is_flat() {
         return s(c.level(0, 0.0, centre, true));
     }
-    if c.points.len() == 2 && matches!(c.points[1].mode, 0 | 1 | 7 | 8 | 9 | 11 | 12) && c.points[1].tension.to_bits() == 0 {
+    if c.points.len() == 2
+        && matches!(c.points[1].mode, 0 | 1 | 7 | 8 | 9 | 11 | 12)
+        && c.points[1].tension.to_bits() == 0
+    {
         let t0 = s(c.level(0, 0.0, centre, true));
         let t1 = s(c.level(1, 0.0, centre, true));
         let x = x.clamp(0.0, 1.0);
@@ -1016,7 +1023,8 @@ mod tests {
 
     fn env(points: &[(f32, f32, u8, f32)], decay: i32, sustain: i32) -> Curve {
         let mut c = Curve::default_of(ENVELOPE);
-        c.points = points.iter().map(|&(dist, level, mode, tension)| Point { dist, level, tension, mode, step: 0 }).collect();
+        c.points =
+            points.iter().map(|&(dist, level, mode, tension)| Point { dist, level, tension, mode, step: 0 }).collect();
         (c.enabled, c.decay, c.sustain) = (true, decay, sustain);
         c.keep_sytrus();
         c

@@ -17,8 +17,18 @@ type CFIndex = isize;
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
     fn CFRelease(cf: CFTypeRef);
-    fn CFURLCreateFromFileSystemRepresentation(alloc: CFTypeRef, buffer: *const u8, len: CFIndex, is_directory: u8) -> CFTypeRef;
-    fn CFURLGetFileSystemRepresentation(url: CFTypeRef, resolve_against_base: u8, buffer: *mut u8, max_len: CFIndex) -> u8;
+    fn CFURLCreateFromFileSystemRepresentation(
+        alloc: CFTypeRef,
+        buffer: *const u8,
+        len: CFIndex,
+        is_directory: u8,
+    ) -> CFTypeRef;
+    fn CFURLGetFileSystemRepresentation(
+        url: CFTypeRef,
+        resolve_against_base: u8,
+        buffer: *mut u8,
+        max_len: CFIndex,
+    ) -> u8;
     fn CFBundleCreate(alloc: CFTypeRef, url: CFTypeRef) -> CFTypeRef;
     fn CFBundleCopyExecutableURL(bundle: CFTypeRef) -> CFTypeRef;
 }
@@ -34,7 +44,8 @@ impl Bundle {
         }
         let bytes = path.as_os_str().as_bytes();
         unsafe {
-            let url = CFURLCreateFromFileSystemRepresentation(std::ptr::null(), bytes.as_ptr(), bytes.len() as CFIndex, 1);
+            let url =
+                CFURLCreateFromFileSystemRepresentation(std::ptr::null(), bytes.as_ptr(), bytes.len() as CFIndex, 1);
             if url.is_null() {
                 return None;
             }
@@ -84,7 +95,8 @@ pub fn module_file(path: &Path) -> PathBuf {
 }
 
 #[cfg(test)]
-mod tests { // This code is a part of L e m o n S t u d i o.
+mod tests {
+    // This code is a part of L e m o n S t u d i o.
     use super::*;
 
     /// A bundle's executable comes from its `Info.plist`; without one, the bundle's name in `Contents/MacOS`.

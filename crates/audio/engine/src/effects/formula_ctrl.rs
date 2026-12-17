@@ -75,7 +75,13 @@ impl Settings {
     /// The comments' text.
     pub fn comments(&self) -> String {
         let n = usize::from(self.tail.first().copied().unwrap_or(0));
-        let units: Vec<u16> = self.tail.get(1..1 + 2 * n).unwrap_or(&[]).chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        let units: Vec<u16> = self
+            .tail
+            .get(1..1 + 2 * n)
+            .unwrap_or(&[])
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
         String::from_utf16_lossy(&units)
     }
 
@@ -144,7 +150,16 @@ impl Core {
             Err(_) => return None,
         };
         let (time_ms, date) = clock_now();
-        let v = Vars { a: self.s.knob(0), b: self.s.knob(1), c: self.s.knob(2), song_time: beats, tempo, time_ms, date, ..Vars::default() };
+        let v = Vars {
+            a: self.s.knob(0),
+            b: self.s.knob(1),
+            c: self.s.knob(2),
+            song_time: beats,
+            tempo,
+            time_ms,
+            date,
+            ..Vars::default()
+        };
         Some(f.value(&v, &mut self.rng))
     }
 
@@ -233,7 +248,17 @@ mod tests {
         let s = Settings { knobs: [16384, 0, 0], formula: "a+SongTime/48".into(), ..Settings::default() };
         let mut fc = FormulaController::from_state(&s.to_state()).unwrap();
         assert_eq!(fc.control(0), Some(0.25));
-        let t = TransportInfo { playing: true, tempo: 120.0, frame: 0, beats: 0.0, bar_start: 0.0, bar: 0, numerator: 4, denominator: 4, looping: None };
+        let t = TransportInfo {
+            playing: true,
+            tempo: 120.0,
+            frame: 0,
+            beats: 0.0,
+            bar_start: 0.0,
+            bar: 0,
+            numerator: 4,
+            denominator: 4,
+            looping: None,
+        };
         fc.transport(&t, (95, 96));
         fc.process(&mut [0.0; 8]);
         assert_eq!(fc.control(0), Some(0.25 + 1.0 / 48.0));

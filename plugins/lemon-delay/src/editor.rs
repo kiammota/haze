@@ -65,7 +65,9 @@ impl Editor for DelayEditor {
                 Box::new(win32::open(hwnd, scale, self.params.clone(), self.shared.clone(), context, self.hwnd.clone()))
             }
             #[cfg(target_os = "linux")]
-            ParentWindowHandle::X11Window(window) => Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), context, &self.slot)),
+            ParentWindowHandle::X11Window(window) => {
+                Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), context, &self.slot))
+            }
             // macOS hosts set no scale (sizes are points): the editor paints at its window's backing scale.
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
@@ -197,7 +199,18 @@ pub struct Logic {
 impl Logic {
     pub fn new(params: Arc<DelayParams>, shared: Arc<Shared>, ctx: Option<Arc<dyn GuiContext>>) -> Self {
         let vals = Vals::new(&*params, params.live.clone(), ctx);
-        let mut l = Logic { vals, params, shared, view: ViewState::default(), hits: Vec::new(), drag: None, hint: String::new(), copied: None, hosted: false, notch: None };
+        let mut l = Logic {
+            vals,
+            params,
+            shared,
+            view: ViewState::default(),
+            hits: Vec::new(),
+            drag: None,
+            hint: String::new(),
+            copied: None,
+            hosted: false,
+            notch: None,
+        };
         l.sync_shown();
         l
     }
@@ -266,8 +279,12 @@ impl Logic {
             (_, Btn::Middle) => self.reset(&id),
             (_, Btn::Right) => acts.push(Act::Menu(MenuReq::Param(id), x, y)),
             (Target::Knob(_), Btn::Left) => acts = self.begin_drag(&id, KNOB_PX, false, t.clone()),
-            (Target::Fader(_), Btn::Left) => acts = self.begin_drag(&id, view::FADER_BOT - view::FADER_TOP, false, t.clone()),
-            (Target::Slider(_), Btn::Left) => acts = self.begin_drag(&id, view::SLIDER_X1 - view::SLIDER_X0, true, t.clone()),
+            (Target::Fader(_), Btn::Left) => {
+                acts = self.begin_drag(&id, view::FADER_BOT - view::FADER_TOP, false, t.clone())
+            }
+            (Target::Slider(_), Btn::Left) => {
+                acts = self.begin_drag(&id, view::SLIDER_X1 - view::SLIDER_X0, true, t.clone())
+            }
             (Target::Switch(_), Btn::Left) => {
                 let on = self.vals.plain(&id) > 0.5;
                 self.edit(&id, if on { 0.0 } else { 1.0 });
@@ -336,7 +353,9 @@ impl Logic {
         for _ in 0..n.abs() as u32 {
             let next = (plain + n.signum() * step).clamp(lo as f32, hi as f32);
             plain = match (params::index(&id), m.shift) {
-                (Some(k), false) => params::snap_step(k, plain.round() as i32, next.round() as i32, n > 0.0, sync) as f32,
+                (Some(k), false) => {
+                    params::snap_step(k, plain.round() as i32, next.round() as i32, n > 0.0, sync) as f32
+                }
                 _ => next,
             };
         }
@@ -435,7 +454,9 @@ mod win32 {
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
     use super::{Act, Btn, Logic, Mods};
@@ -486,7 +507,14 @@ mod win32 {
         Mods { ctrl, shift, alt }
     }
 
-    pub fn open(parent: *mut c_void, scale: f32, params: Arc<DelayParams>, shared: Arc<Shared>, ctx: Arc<dyn GuiContext>, slot: Arc<AtomicIsize>) -> Handle {
+    pub fn open(
+        parent: *mut c_void,
+        scale: f32,
+        params: Arc<DelayParams>,
+        shared: Arc<Shared>,
+        ctx: Arc<dyn GuiContext>,
+        slot: Arc<AtomicIsize>,
+    ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let px = |v: u32| (v as f32 * scale).round() as u32;
         let size = (px(view::W), px(view::H));
@@ -582,7 +610,12 @@ mod win32 {
                 }
                 WM_MOUSEMOVE => {
                     if !w.tracking {
-                        let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
+                        let mut tme = TRACKMOUSEEVENT {
+                            cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                            dwFlags: TME_LEAVE,
+                            hwndTrack: hwnd,
+                            dwHoverTime: 0,
+                        };
                         TrackMouseEvent(&mut tme);
                         w.tracking = true;
                     }
@@ -723,7 +756,14 @@ mod win32 {
                     }
                     1
                 }
-                Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes | Cmd::Edited => 0,
+                Cmd::Changed
+                | Cmd::Note
+                | Cmd::Automate
+                | Cmd::Audio
+                | Cmd::Resizable
+                | Cmd::SetSize
+                | Cmd::Notes
+                | Cmd::Edited => 0,
             }
         }
 
@@ -786,7 +826,14 @@ mod gui {
         }
     }
 
-    pub fn open(parent: px::Parent, scale: f32, params: Arc<DelayParams>, shared: Arc<Shared>, ctx: Arc<dyn GuiContext>, slot: &px::Slot) -> Handle {
+    pub fn open(
+        parent: px::Parent,
+        scale: f32,
+        params: Arc<DelayParams>,
+        shared: Arc<Shared>,
+        ctx: Arc<dyn GuiContext>,
+        slot: &px::Slot,
+    ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let size = ((view::W as f32 * scale).round() as u32, (view::H as f32 * scale).round() as u32);
         let sh = shared.clone();
@@ -797,7 +844,18 @@ mod gui {
         let thread = px::spawn(parent, size, slot, move |win| {
             let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
             let logic = Logic::new(params, shared, Some(ctx));
-            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
+            let ed = Ed {
+                win,
+                canvas,
+                buf: Vec::new(),
+                scale,
+                size,
+                logic,
+                palette: plugkit::palette(),
+                last_hint: String::new(),
+                dirty: true,
+                link: peer,
+            };
             ed.run();
         });
         if thread.is_none() {
@@ -949,9 +1007,16 @@ mod tests {
         }
         assert_eq!(ids().count(), PARAMS);
         for (i, a) in l.hits.iter().enumerate() {
-            assert!(a.r.x >= 0.0 && a.r.y >= 0.0 && a.r.x + a.r.w <= view::W as f32 && a.r.y + a.r.h <= view::H as f32, "{:?}", a.t);
+            assert!(
+                a.r.x >= 0.0 && a.r.y >= 0.0 && a.r.x + a.r.w <= view::W as f32 && a.r.y + a.r.h <= view::H as f32,
+                "{:?}",
+                a.t
+            );
             for b in &l.hits[i + 1..] {
-                let apart = a.r.x + a.r.w <= b.r.x || b.r.x + b.r.w <= a.r.x || a.r.y + a.r.h <= b.r.y || b.r.y + b.r.h <= a.r.y;
+                let apart = a.r.x + a.r.w <= b.r.x
+                    || b.r.x + b.r.w <= a.r.x
+                    || a.r.y + a.r.h <= b.r.y
+                    || b.r.y + b.r.h <= a.r.y;
                 assert!(apart, "{:?} overlaps {:?}", a.t, b.t);
             }
         }
@@ -1050,10 +1115,19 @@ mod tests {
         l.vals.edit_plain("bits", 100.0);
         l.pick(&MenuReq::Param("bits".into()), Cmd::Reset("bits".into()), 0.0, 0.0);
         assert_eq!(l.vals.plain("bits"), 6000.0);
-        assert_eq!(l.pick(&MenuReq::Param("dry".into()), Cmd::Automate("dry".into()), 0.0, 0.0), vec![Act::Automate(25)]);
-        assert!(matches!(l.pick(&MenuReq::Param("dry".into()), Cmd::About, 1.0, 2.0).last(), Some(Act::Menu(MenuReq::About, _, _))));
+        assert_eq!(
+            l.pick(&MenuReq::Param("dry".into()), Cmd::Automate("dry".into()), 0.0, 0.0),
+            vec![Act::Automate(25)]
+        );
+        assert!(matches!(
+            l.pick(&MenuReq::Param("dry".into()), Cmd::About, 1.0, 2.0).last(),
+            Some(Act::Menu(MenuReq::About, _, _))
+        ));
         let (x, y) = centre(&l, &Target::Logo);
-        assert!(matches!(l.down(x, y, Btn::Left, Mods::default(), false).last(), Some(Act::Menu(MenuReq::About, _, _))));
+        assert!(matches!(
+            l.down(x, y, Btn::Left, Mods::default(), false).last(),
+            Some(Act::Menu(MenuReq::About, _, _))
+        ));
         assert_eq!(l.hint, "Lemon Delay");
         assert!(l.wheel(x, y, 1.0, Mods::default()).is_empty());
     }
@@ -1143,7 +1217,18 @@ mod tests {
         l.hint = "Time: 4:0".into();
         save(&mut l, "delay_default", 1.0);
         save(&mut l, "delay_default_x2", 2.0);
-        for (id, v) in [("type", 2), ("sync", 1), ("time", 191), ("mtime", 2000), ("mcut", 1500), ("dtype", 1), ("drive", 4000), ("knee", 3000), ("sym", 4500), ("filter", 2)] {
+        for (id, v) in [
+            ("type", 2),
+            ("sync", 1),
+            ("time", 191),
+            ("mtime", 2000),
+            ("mcut", 1500),
+            ("dtype", 1),
+            ("drive", 4000),
+            ("knee", 3000),
+            ("sym", 4500),
+            ("filter", 2),
+        ] {
             l.vals.edit_plain(id, v as f32);
         }
         save(&mut l, "delay_ping_pong", 1.0);

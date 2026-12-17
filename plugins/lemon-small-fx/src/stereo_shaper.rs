@@ -21,15 +21,8 @@ use crate::params::{leading_number, nearest_rising};
 use crate::{Card, Control, Kind, Mark, Setting, SmallFx, Sound, Spec};
 
 /// The engine's settings the plugin has, in order: all but the difference output.
-pub const FIELDS: [usize; 7] = [
-    dsp::RIGHT_INTO_LEFT,
-    dsp::LEFT,
-    dsp::RIGHT,
-    dsp::LEFT_INTO_RIGHT,
-    dsp::DELAY,
-    dsp::PHASE,
-    dsp::POSITION,
-];
+pub const FIELDS: [usize; 7] =
+    [dsp::RIGHT_INTO_LEFT, dsp::LEFT, dsp::RIGHT, dsp::LEFT_INTO_RIGHT, dsp::DELAY, dsp::PHASE, dsp::POSITION];
 
 const fn setting(id: &'static str, name: &'static str, k: usize, magnet: Option<i32>) -> Setting {
     Setting { id, name, range: dsp::RANGES[k], start: dsp::DEFAULTS[k], magnet }
@@ -211,7 +204,8 @@ impl Kind for StereoShaperKind {
     const SPEC: &'static Spec = SPEC;
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-stereo-shaper";
     const CLAP_DESCRIPTION: &'static str = "Haze's stereo shaper";
-    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Utility, ClapFeature::Mixing, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] =
+        &[ClapFeature::AudioEffect, ClapFeature::Utility, ClapFeature::Mixing, ClapFeature::Stereo];
     const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_StShp";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Spatial];
 }
@@ -270,7 +264,10 @@ mod tests {
         let (mut l, mut r) = (vec![0.0f32; 16], vec![0.0f32; 16]);
         r[0] = 1.0;
         s.process(&mut l, &mut r);
-        assert_eq!(r.iter().position(|&x| x != 0.0), Some(dsp::delay_samples(100, engine::effects::stereo_enhancer::rate_factor(96000))));
+        assert_eq!(
+            r.iter().position(|&x| x != 0.0),
+            Some(dsp::delay_samples(100, engine::effects::stereo_enhancer::rate_factor(96000)))
+        );
         // A reset empties the line.
         let (mut l, mut r) = (vec![0.0f32; 4], vec![1.0f32; 4]);
         s.process(&mut l, &mut r);

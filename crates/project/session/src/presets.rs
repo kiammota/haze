@@ -63,7 +63,8 @@ pub fn root() -> Option<PathBuf> {
 
 /// A plugin name as a folder name: characters Windows does not allow become `_`, trailing dots / spaces go.
 pub fn folder_name(plugin: &str) -> String {
-    let s: String = plugin.chars().map(|c| if "\\/:*?\"<>|".contains(c) || (c as u32) < 0x20 { '_' } else { c }).collect();
+    let s: String =
+        plugin.chars().map(|c| if "\\/:*?\"<>|".contains(c) || (c as u32) < 0x20 { '_' } else { c }).collect();
     let s = s.trim_end_matches(['.', ' ']).trim().to_string();
     if s.is_empty() { "_".into() } else { s }
 }
@@ -194,7 +195,9 @@ fn factory_bytes_in(files: &[(&str, &'static [u8])], path: &Path) -> Option<&'st
 /// A preset file's bytes, from the disk or from the factory presets.
 pub fn read(path: &Path) -> Result<Vec<u8>, String> {
     if is_factory(path) {
-        return factory_bytes_in(FACTORY, path).map(<[u8]>::to_vec).ok_or_else(|| format!("{} is not a factory preset", shown_name(path)));
+        return factory_bytes_in(FACTORY, path)
+            .map(<[u8]>::to_vec)
+            .ok_or_else(|| format!("{} is not a factory preset", shown_name(path)));
     }
     std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))
 }
@@ -288,10 +291,13 @@ pub fn save_body(path: &Path, h: &Header, body: &Body) -> std::io::Result<()> {
     if let Some(d) = path.parent() {
         std::fs::create_dir_all(d)?;
     }
-    std::fs::write(path, match body {
-        Body::State(s) => encode(h, s),
-        Body::Params(p) => encode_params(h, p),
-    })
+    std::fs::write(
+        path,
+        match body {
+            Body::State(s) => encode(h, s),
+            Body::Params(p) => encode_params(h, p),
+        },
+    )
 }
 
 /// Reads a preset (from the disk or the factory presets); an error text when the file is unreadable, not a preset,
@@ -365,7 +371,10 @@ pub fn uid_of(path: &Path) -> Option<String> {
     let bytes = read(path).ok()?;
     match ext.as_str() {
         #[cfg(feature = "vst3")]
-        "vstpreset" => Some(crate::plugins::canonical_uid(&format!("vst3:{}", vst3::preset::Preset::parse(&bytes)?.class_id)).into_owned()),
+        "vstpreset" => Some(
+            crate::plugins::canonical_uid(&format!("vst3:{}", vst3::preset::Preset::parse(&bytes)?.class_id))
+                .into_owned(),
+        ),
         #[cfg(feature = "vst2")]
         "fxp" | "fxb" => Some(format!("vst2:{}", vst2::id_text(vst2::fxp::parse(&bytes)?.unique_id))),
         _ => decode(&bytes).map(|(h, _)| crate::plugins::canonical_uid(&h.id).into_owned()).filter(|id| !id.is_empty()),
@@ -407,7 +416,6 @@ pub fn shown_name(path: &Path) -> String {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-
 
 /// Preset commands (title-bar Presets box, ◀ ▶, window menu).
 #[derive(Debug, Clone, PartialEq)]
@@ -451,7 +459,12 @@ fn side(ses: &crate::session::Session, key: usize) -> Option<crate::control::com
         None => ses.project.channels.get(key)?.name.clone(),
         Some((t, k)) => crate::edit::mixer::slot_label(ses, t, k),
     };
-    Some(crate::control::command::PluginSide { state: ses.plugins.state(key)?, preset: ses.plugins.presets.get(&key).cloned(), name, fill: 0 })
+    Some(crate::control::command::PluginSide {
+        state: ses.plugins.state(key)?,
+        preset: ses.plugins.presets.get(&key).cloned(),
+        name,
+        fill: 0,
+    })
 }
 
 /// What an edit in a Lemon plugin's own window changed, as the window last knew the instance's state
@@ -491,7 +504,8 @@ pub fn load_with(ses: &mut crate::session::Session, key: usize, path: &Path, ste
     let first = match crate::smith::fst_state(path, &d.name).or_else(|| crate::citrus::fst_state(path)) {
         // An FL preset file (Citrus's and Smith's lists of an FL install's presets) holds the original's state.
         Some(state) => state.map(|s| (shown_name(path), Body::State(s))),
-        None => read_any(path, &d).and_then(|v| v.into_iter().next().ok_or_else(|| format!("{} holds no preset", shown_name(path)))),
+        None => read_any(path, &d)
+            .and_then(|v| v.into_iter().next().ok_or_else(|| format!("{} holds no preset", shown_name(path)))),
     };
     let before = if step { side(ses, key) } else { None };
     Some(match first {
@@ -606,7 +620,12 @@ mod tests {
 
     #[test]
     fn preset_files_round_trip() {
-        let h = Header { plugin: "Lemon Sampler".into(), id: "org.lemonstudio.lemon-sampler".into(), format: "clap".into(), body: String::new() };
+        let h = Header {
+            plugin: "Lemon Sampler".into(),
+            id: "org.lemonstudio.lemon-sampler".into(),
+            format: "clap".into(),
+            body: String::new(),
+        };
         let state = b"\x05\0\0\0\0\0\0\0{\"a\"}\n\x00binary";
         let b = encode(&h, state);
         let (h2, s2) = decode(&b).unwrap();
@@ -628,7 +647,12 @@ mod tests {
         use crate::plugins::{canonical_uid, same_uid};
         let dir = tmp("legacy_ids");
         let p = dir.join("Old.ospreset");
-        let old = Header { plugin: "Lemon Sampler".into(), id: "clap:org.openstudio.open-sampler".into(), format: "clap".into(), body: String::new() };
+        let old = Header {
+            plugin: "Lemon Sampler".into(),
+            id: "clap:org.openstudio.open-sampler".into(),
+            format: "clap".into(),
+            body: String::new(),
+        };
         let state = b"payload";
         save(&p, &old, state).unwrap();
         assert_eq!(state_of(load(&p, "clap:org.lemonstudio.lemon-sampler")), state);
@@ -652,7 +676,8 @@ mod tests {
     // spec: plugins/presets.md "File format": a parameter list instead of the state.
     #[test]
     fn parameter_list_presets() {
-        let h = Header { plugin: "Lemon Reverb".into(), id: "clap:x".into(), format: "clap".into(), body: String::new() };
+        let h =
+            Header { plugin: "Lemon Reverb".into(), id: "clap:x".into(), format: "clap".into(), body: String::new() };
         let params = vec![("Decay time".to_string(), 25.0), ("Wet = level".to_string(), -0.5)];
         let b = encode_params(&h, &params);
         assert!(std::str::from_utf8(&b).unwrap().ends_with("body=params\nDecay time = 25\nWet = level = -0.5\n"));
@@ -698,7 +723,13 @@ mod tests {
     // spec: plugins/presets.md "Factory presets"
     #[test]
     fn factory_presets_are_listed_and_read_by_path() {
-        static FILES: &[(&str, &[u8])] = &[("Lemon Reverb/Room.ospreset", b"r"), ("Lemon Reverb/Halls/Big.ospreset", b"b"), ("Lemon Reverb/Halls/Air.ospreset", b"a"), ("Lemon Trio/Bass.ospreset", b"t"), ("Lemon Reverb/a/b/c.ospreset", b"deep")];
+        static FILES: &[(&str, &[u8])] = &[
+            ("Lemon Reverb/Room.ospreset", b"r"),
+            ("Lemon Reverb/Halls/Big.ospreset", b"b"),
+            ("Lemon Reverb/Halls/Air.ospreset", b"a"),
+            ("Lemon Trio/Bass.ospreset", b"t"),
+            ("Lemon Reverb/a/b/c.ospreset", b"deep"),
+        ];
         let l = factory_in(FILES, "Lemon Reverb");
         let names: Vec<&str> = l.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, ["Room", "Halls/Air", "Halls/Big"], "deeper folders are left out");
@@ -744,7 +775,10 @@ mod tests {
                     continue;
                 };
                 for (name, v) in list {
-                    let i = infos.iter().find(|i| i.name == name).unwrap_or_else(|| panic!("{}/{}: no parameter {name}", d.name, p.name));
+                    let i = infos
+                        .iter()
+                        .find(|i| i.name == name)
+                        .unwrap_or_else(|| panic!("{}/{}: no parameter {name}", d.name, p.name));
                     let (lo, hi) = (i.min.min(i.max), i.max.max(i.min));
                     assert!(v >= lo - 1e-9 && v <= hi + 1e-9, "{}/{}: {name} = {v} outside {lo}..{hi}", d.name, p.name);
                 }
@@ -770,7 +804,8 @@ mod tests {
             path: PathBuf::new(),
         };
         let vst3 = desc("Vee", "0123456789ABCDEF0123456789ABCDEF", host::Format::Vst3);
-        let bytes = vst3::preset::Preset { class_id: vst3.id.clone(), component: b"comp".to_vec(), controller: vec![] }.to_bytes();
+        let bytes = vst3::preset::Preset { class_id: vst3.id.clone(), component: b"comp".to_vec(), controller: vec![] }
+            .to_bytes();
         let p = dir.join("Shiny.vstpreset");
         std::fs::write(&p, &bytes).unwrap();
         assert_eq!(read_any(&p, &vst3).unwrap(), [("Shiny".to_string(), Body::State(bytes.clone()))]);
@@ -831,5 +866,4 @@ mod tests {
 
     /// Held by the tests that point `OPENSTUDIO_PRESETS` (process-wide) at their own folder.
     static PRESETS_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
 }

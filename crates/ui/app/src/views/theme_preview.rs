@@ -66,7 +66,10 @@ fn layout(c: &mut Canvas, p: &Palette, r: Rect) {
     let cpu = Rect::new(tb.right() - 30.0, by, 26.0, 7.0);
     c.fill_rrect(cpu, rad, p.sunken_dark);
     for i in 0..5 {
-        c.fill_rect(Rect::new(cpu.x + 3.0 + i as f32 * 4.0, cpu.y + 2.0 + (i % 3) as f32, 2.0, 5.0 - (i % 3) as f32), p.meter_low);
+        c.fill_rect(
+            Rect::new(cpu.x + 3.0 + i as f32 * 4.0, cpu.y + 2.0 + (i % 3) as f32, 2.0, 5.0 - (i % 3) as f32),
+            p.meter_low,
+        );
     }
 
     // Browser: tab strip, category rows with their colours, folders, one highlighted row.
@@ -75,7 +78,14 @@ fn layout(c: &mut Canvas, p: &Palette, r: Rect) {
     c.fill_rect(Rect::new(br.x, br.y, br.w, 5.0), p.browser_tabs);
     c.fill_rect(Rect::new(br.x + 3.0, br.y + 1.0, 12.0, 4.0), p.browser_title);
     c.fill_rect(Rect::new(br.right() - 1.0, br.y, 1.0, br.h), p.splitter_dark);
-    let cats = [p.cat_project, p.cat_recent, p.cat_plugin_db, p.cat_plugin_presets, p.cat_channel_presets, p.cat_mixer_presets];
+    let cats = [
+        p.cat_project,
+        p.cat_recent,
+        p.cat_plugin_db,
+        p.cat_plugin_presets,
+        p.cat_channel_presets,
+        p.cat_mixer_presets,
+    ];
     for i in 0..9 {
         let y = br.y + 8.0 + i as f32 * 7.0;
         if y + 5.0 > br.bottom() {
@@ -111,10 +121,14 @@ fn layout(c: &mut Canvas, p: &Palette, r: Rect) {
         c.fill_rect(Rect::new(grid.x, y + row_h - 1.0, grid.w, 1.0), p.pl_line(p.grid_gap));
     }
     for b in 1..8 {
-        c.fill_rect(Rect::new(grid.x + b as f32 * bar_w, grid.y, 1.0, grid.h), p.pl_line(if b % 4 == 0 { p.grid_bar } else { p.grid_gap }));
+        c.fill_rect(
+            Rect::new(grid.x + b as f32 * bar_w, grid.y, 1.0, grid.h),
+            p.pl_line(if b % 4 == 0 { p.grid_bar } else { p.grid_gap }),
+        );
     }
     for (row, from, len) in [(0, 0.0, 4.0), (1, 2.0, 2.0), (1, 4.0, 3.0), (2, 1.0, 6.0), (3, 4.0, 4.0)] {
-        let clip = Rect::new(grid.x + from * bar_w + 0.5, grid.y + row as f32 * row_h + 0.5, len * bar_w - 1.0, row_h - 2.0);
+        let clip =
+            Rect::new(grid.x + from * bar_w + 0.5, grid.y + row as f32 * row_h + 0.5, len * bar_w - 1.0, row_h - 2.0);
         c.fill_rrect(clip, rad_small, p.clip.shade(-0.25));
         c.fill_rrect(Rect::new(clip.x, clip.y, clip.w, 2.5), rad_small, p.clip.shade(0.3));
         c.fill_rect(Rect::new(clip.x + 1.0, clip.y + 3.5, clip.w - 2.0, clip.h - 4.5), p.clip);
@@ -131,11 +145,21 @@ fn layout(c: &mut Canvas, p: &Palette, r: Rect) {
             break;
         }
         c.fill_rrect(Rect::new(rk.x + 4.0, y, 9.0, 6.0), rad_small, p.rack_row_box);
-        c.fill_rrect(Rect::new(rk.x + 15.0, y, 20.0, 6.0), rad_small, if i == 0 { p.name_button_sel } else { p.name_button });
+        c.fill_rrect(
+            Rect::new(rk.x + 15.0, y, 20.0, 6.0),
+            rad_small,
+            if i == 0 { p.name_button_sel } else { p.name_button },
+        );
         bar(c, rk.x + 17.0, y + 2.5, 12.0, p.name_text);
         for st in 0..16 {
             let on = row & (1 << (15 - st)) != 0;
-            let face = if on { p.step_on } else if (st / 4) % 2 == 1 { p.step_b } else { p.step_a };
+            let face = if on {
+                p.step_on
+            } else if (st / 4) % 2 == 1 {
+                p.step_b
+            } else {
+                p.step_a
+            };
             c.fill_rrect(Rect::new(rk.x + 38.0 + st as f32 * 4.0, y, 3.2, 6.0), rad_small * 0.6, face);
         }
     }

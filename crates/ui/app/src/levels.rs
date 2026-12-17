@@ -133,11 +133,20 @@ mod tests {
     fn tension_matches_fl() {
         assert_eq!(vel(|s| s.tension = n(5)), [0, 24, 46, 65, 81, 95, 108, 110, 118, 128]);
         assert_eq!(vel17(|s| s.tension = n(1)), [0, 9, 18, 26, 35, 43, 51, 59, 67, 75, 83, 91, 99, 106, 113, 121, 128]);
-        assert_eq!(vel17(|s| s.tension = 0.5), [0, 26, 46, 63, 76, 87, 96, 103, 109, 113, 117, 120, 122, 124, 126, 127, 128]);
-        assert_eq!(vel17(|s| s.tension = 1.0), [0, 45, 74, 93, 105, 113, 119, 122, 124, 125, 126, 127, 127, 128, 128, 128, 128]);
+        assert_eq!(
+            vel17(|s| s.tension = 0.5),
+            [0, 26, 46, 63, 76, 87, 96, 103, 109, 113, 117, 120, 122, 124, 126, 127, 128]
+        );
+        assert_eq!(
+            vel17(|s| s.tension = 1.0),
+            [0, 45, 74, 93, 105, 113, 119, 122, 124, 125, 126, 127, 127, 128, 128, 128, 128]
+        );
         assert_eq!(vel17(|s| s.tension = -0.5), [0, 1, 2, 4, 6, 8, 11, 15, 19, 25, 32, 41, 52, 65, 82, 102, 128]);
         assert_eq!(vel17(|s| s.tension = -1.0), [0, 0, 0, 0, 1, 1, 2, 3, 4, 6, 9, 15, 23, 35, 54, 83, 128]);
-        assert_eq!(vel17(|s| (s.tension, s.center, s.mult) = (0.5, 0.5, 1.0 - 2.0 * n(5))), [20, 21, 22, 24, 27, 31, 38, 48, 64, 80, 90, 97, 101, 104, 106, 107, 108]);
+        assert_eq!(
+            vel17(|s| (s.tension, s.center, s.mult) = (0.5, 0.5, 1.0 - 2.0 * n(5))),
+            [20, 21, 22, 24, 27, 31, 38, 48, 64, 80, 90, 97, 101, 104, 106, 107, 108]
+        );
         assert_eq!(vel17(|s| (s.tension, s.offset) = (0.5, n(5)))[..9], [20, 46, 66, 83, 96, 107, 116, 123, 128]);
     }
 
@@ -145,12 +154,27 @@ mod tests {
     fn pan_lane_and_other_scales() {
         let pan = Settings::reset(Lane::Pan);
         assert_eq!(pan.center, 0.5);
-        assert_eq!(out(Lane::Pan, &VELS, Settings { mult: 1.0 - 2.0 * n(5), ..pan }), [20, 31, 42, 53, 64, 75, 86, 89, 97, 108]);
-        assert_eq!(out(Lane::Pan, &VELS, Settings { center: 1.0, mult: 1.0 - 2.0 * n(5), ..pan }), [40, 51, 62, 73, 84, 95, 106, 109, 117, 128]);
+        assert_eq!(
+            out(Lane::Pan, &VELS, Settings { mult: 1.0 - 2.0 * n(5), ..pan }),
+            [20, 31, 42, 53, 64, 75, 86, 89, 97, 108]
+        );
+        assert_eq!(
+            out(Lane::Pan, &VELS, Settings { center: 1.0, mult: 1.0 - 2.0 * n(5), ..pan }),
+            [40, 51, 62, 73, 84, 95, 106, 109, 117, 128]
+        );
         // Each property on its own full scale (§4): cutoff 0..255 of 256, fine pitch of 240, repeat of 14.
-        assert_eq!(out(Lane::Cutoff, &[0, 128, 255], Settings { mult: 2.0, ..Settings::reset(Lane::Cutoff) }), [0, 128, 255]);
-        assert_eq!(out(Lane::FinePitch, &[0, 120, 240], Settings { mult: 0.5, ..Settings::reset(Lane::FinePitch) }), [0, 60, 120]);
-        assert_eq!(out(Lane::Repeat, &[0, 7, 14], Settings { offset: 0.5, ..Settings::reset(Lane::Repeat) }), [7, 14, 14]);
+        assert_eq!(
+            out(Lane::Cutoff, &[0, 128, 255], Settings { mult: 2.0, ..Settings::reset(Lane::Cutoff) }),
+            [0, 128, 255]
+        );
+        assert_eq!(
+            out(Lane::FinePitch, &[0, 120, 240], Settings { mult: 0.5, ..Settings::reset(Lane::FinePitch) }),
+            [0, 60, 120]
+        );
+        assert_eq!(
+            out(Lane::Repeat, &[0, 7, 14], Settings { offset: 0.5, ..Settings::reset(Lane::Repeat) }),
+            [7, 14, 14]
+        );
         assert_eq!(Settings::reset(Lane::Release).center, 0.0);
         let chan = vec![Note::step(0, 0)];
         assert_eq!(scale(chan.clone(), Lane::ChanVolume, &Settings { mult: 0.0, ..Settings::default() }), chan);

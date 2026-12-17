@@ -42,7 +42,19 @@ pub(super) fn check(ui: &mut Ui, x: f32, cy: f32, text: &str, on: bool, enabled:
         kit::tick(ui.c, b, if enabled { t.glyph } else { t.text_faint });
     }
     let lh = ui.c.line_height(f);
-    ui.c.text(f, x + 20.0, (cy - lh / 2.0).round(), if !enabled { t.text_faint } else if hov { t.glyph } else { t.text }, text);
+    ui.c.text(
+        f,
+        x + 20.0,
+        (cy - lh / 2.0).round(),
+        if !enabled {
+            t.text_faint
+        } else if hov {
+            t.glyph
+        } else {
+            t.text
+        },
+        text,
+    );
 }
 
 /// A text field that cannot be typed in now: its text, greyed.
@@ -79,7 +91,14 @@ fn rename(ui: &mut Ui, s: &State, m: &Modal, f: &Rename) {
     panel(ui, Rect::new(r.x + 5.0, r.y + 28.0, r.w - 10.0, r.h - 28.0 - 55.0));
     let (x, w) = (r.x + 16.0, r.w - 32.0);
     label(ui, x, r.y + 38.0, Rename::FIELDS[0], true);
-    field(ui, Rect::new(x, r.y + 56.0, w, 24.0), &f.name, f.focus == 0, DHit::Form(FHit::Field(0)), "The project's new name");
+    field(
+        ui,
+        Rect::new(x, r.y + 56.0, w, 24.0),
+        &f.name,
+        f.focus == 0,
+        DHit::Form(FHit::Field(0)),
+        "The project's new name",
+    );
     check(ui, x, r.y + 100.0, Rename::CHECKS[0], f.rename_folder, true, FHit::Check(0), "Rename the data folder too");
     let fr = Rect::new(x + 20.0, r.y + 114.0, w - 20.0, 24.0);
     if f.folder_editable() {
@@ -87,6 +106,15 @@ fn rename(ui: &mut Ui, s: &State, m: &Modal, f: &Rename) {
     } else {
         field_off(ui, fr, if f.rename_folder { f.folder_name() } else { &f.folder.text });
     }
-    check(ui, x + 20.0, r.y + 152.0, Rename::CHECKS[1], f.use_name, f.rename_folder, FHit::Check(1), "Name the data folder as the project");
+    check(
+        ui,
+        x + 20.0,
+        r.y + 152.0,
+        Rename::CHECKS[1],
+        f.use_name,
+        f.rename_folder,
+        FHit::Check(1),
+        "Name the data folder as the project",
+    );
     buttons(ui, r, Rename::MAIN, "Rename the project (Enter)");
 }

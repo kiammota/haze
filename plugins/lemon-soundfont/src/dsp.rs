@@ -275,7 +275,13 @@ impl Lfo {
         }
         self.phase = (self.phase + self.step * n).fract();
         let p = self.phase;
-        if p < 0.25 { 4.0 * p } else if p < 0.75 { 2.0 - 4.0 * p } else { 4.0 * p - 4.0 }
+        if p < 0.25 {
+            4.0 * p
+        } else if p < 0.75 {
+            2.0 - 4.0 * p
+        } else {
+            4.0 * p - 4.0
+        }
     }
 }
 
@@ -286,7 +292,15 @@ fn q_for_peak(db: f64) -> f64 {
 }
 
 /// Ratio of the classic filter's −3 dB point to its SoundFont cutoff, by cutoff (cents).
-const CLASSIC_F3: [(f32, f32); 7] = [(5000.0, 1.30), (6000.0, 1.27), (7000.0, 1.27), (8000.0, 1.298), (9000.0, 1.298), (10000.0, 1.385), (11000.0, 1.545)];
+const CLASSIC_F3: [(f32, f32); 7] = [
+    (5000.0, 1.30),
+    (6000.0, 1.27),
+    (7000.0, 1.27),
+    (8000.0, 1.298),
+    (9000.0, 1.298),
+    (10000.0, 1.385),
+    (11000.0, 1.545),
+];
 
 fn lerp(t: &[(f32, f32)], x: f32) -> f32 {
     if x <= t[0].0 {
@@ -498,7 +512,18 @@ const BLOCK: u32 = 16;
 
 impl Voice {
     #[allow(clippy::too_many_arguments)]
-    fn new(font: &Font, spec: &VoiceSpec, key: u8, vel: f32, id: Option<i32>, rate: f64, mode: Mode, ov: &Overrides, c: &Controls, age: u64) -> Voice {
+    fn new(
+        font: &Font,
+        spec: &VoiceSpec,
+        key: u8,
+        vel: f32,
+        id: Option<i32>,
+        rate: f64,
+        mode: Mode,
+        ov: &Overrides,
+        c: &Controls,
+        age: u64,
+    ) -> Voice {
         let velb = vel * 128.0;
         let m = modulate(spec, key, f64::from(velb), c, mode);
         let gv = |op: usize| f64::from(spec.gens[op]) + m[op];
@@ -515,8 +540,17 @@ impl Voice {
             loop_mode = 0;
         }
         let keynum = if spec.gens[g::KEYNUM] >= 0 { spec.gens[g::KEYNUM] } else { i32::from(key) };
-        let root = if spec.gens[g::ROOT_KEY] >= 0 { spec.gens[g::ROOT_KEY] } else if sh.root <= 127 { i32::from(sh.root) } else { 60 };
-        let tuning = gv(g::SCALE_TUNING) * f64::from(keynum - root) + 100.0 * gv(g::COARSE_TUNE) + gv(g::FINE_TUNE) + f64::from(sh.correction);
+        let root = if spec.gens[g::ROOT_KEY] >= 0 {
+            spec.gens[g::ROOT_KEY]
+        } else if sh.root <= 127 {
+            i32::from(sh.root)
+        } else {
+            60
+        };
+        let tuning = gv(g::SCALE_TUNING) * f64::from(keynum - root)
+            + 100.0 * gv(g::COARSE_TUNE)
+            + gv(g::FINE_TUNE)
+            + f64::from(sh.correction);
         let inc = f64::from(sh.rate.max(1)) / rate;
 
         let t = |tc: f64| timecents_to_secs(tc.round() as i32) * rate;
@@ -525,7 +559,8 @@ impl Voice {
         // The player's controls: attack in ms; decay, release and LFO delay in 4 ms units.
         let ms = |v: i32, unit: f64| f64::from(v.max(0)) * unit / 1000.0 * rate;
         let attack = ov.attack.map_or_else(|| t(gv(g::VOLENV_ATTACK)), |a| ms(a, 1.0)).max(mode.min_attack() * r441);
-        let decay = ov.decay.map_or_else(|| t(key_scale(g::VOLENV_DECAY, g::KEY_TO_VOLENV_DECAY)), |d| ms(d, 4.0)).max(1.0);
+        let decay =
+            ov.decay.map_or_else(|| t(key_scale(g::VOLENV_DECAY, g::KEY_TO_VOLENV_DECAY)), |d| ms(d, 4.0)).max(1.0);
         let release = ov.release.map_or_else(|| t(gv(g::VOLENV_RELEASE)), |r| ms(r, 4.0)).max(1.0);
         let sustain = match ov.sustain {
             Some(s) => f64::from(mode.sustain_control(s)),
@@ -613,7 +648,8 @@ impl Voice {
             Mode::Classic => fc >= 12000.0,
             Mode::Modern => fc >= 13500.0 && q <= 0.0,
         };
-        v.filter.on = v.cut.is_some_and(|c| c != CutoffSetting::Open) || !open || v.mod_lfo_fc != 0.0 || v.menv_fc != 0.0;
+        v.filter.on =
+            v.cut.is_some_and(|c| c != CutoffSetting::Open) || !open || v.mod_lfo_fc != 0.0 || v.menv_fc != 0.0;
         v
     }
 
@@ -690,7 +726,12 @@ impl Voice {
         let menv = self.menv.advance(n);
         let ml = self.mod_lfo.advance(n);
         let vl = self.vib_lfo.advance(n);
-        let cents = self.tuning + tuning + f64::from(c.bend * c.bend_range) * 100.0 + menv * self.menv_pitch + ml * self.mod_lfo_pitch + vl * self.vib_lfo_pitch;
+        let cents = self.tuning
+            + tuning
+            + f64::from(c.bend * c.bend_range) * 100.0
+            + menv * self.menv_pitch
+            + ml * self.mod_lfo_pitch
+            + vl * self.vib_lfo_pitch;
         self.factor = 2f64.powf(cents / 1200.0);
         self.amp = if self.mod_lfo_vol != 0.0 { 10f64.powf(-(ml * self.mod_lfo_vol) / 200.0) } else { 1.0 };
         if self.filter.on {
@@ -752,7 +793,11 @@ impl Voice {
                 while self.pos >= self.loop_end as f64 {
                     self.pos -= len;
                 }
-            } else if self.pos >= self.end as f64 + KAISER_HALF.max(1.0) + if self.mode == Mode::Classic && step > 1.0 { HANN_HALF } else { 0.0 } {
+            } else if self.pos
+                >= self.end as f64
+                    + KAISER_HALF.max(1.0)
+                    + if self.mode == Mode::Classic && step > 1.0 { HANN_HALF } else { 0.0 }
+            {
                 return false;
             }
         }
@@ -879,14 +924,26 @@ impl Engine {
         for s in &specs {
             if self.voices.len() >= MAX_VOICES {
                 // Steal the oldest, released ones first.
-                let i = (0..self.voices.len()).min_by_key(|&i| (!self.voices[i].released, self.voices[i].age)).unwrap_or(0);
+                let i =
+                    (0..self.voices.len()).min_by_key(|&i| (!self.voices[i].released, self.voices[i].age)).unwrap_or(0);
                 let v = self.voices.remove(i);
                 if !self.voices.iter().any(|o| o.id == v.id && o.key == v.key) {
                     self.ended.push((v.key, v.id));
                 }
             }
             self.age += 1;
-            let v = Voice::new(&patch.font, s, key, vel, id, self.rate, self.mode, &self.overrides, &self.controls, self.age);
+            let v = Voice::new(
+                &patch.font,
+                s,
+                key,
+                vel,
+                id,
+                self.rate,
+                self.mode,
+                &self.overrides,
+                &self.controls,
+                self.age,
+            );
             self.voices.push(v);
         }
     }
@@ -911,7 +968,8 @@ impl Engine {
     }
 
     pub fn note_off(&mut self, key: u8, id: Option<i32>) {
-        for v in self.voices.iter_mut().filter(|v| if id.is_some() { v.id == id } else { v.key == key && !v.released }) {
+        for v in self.voices.iter_mut().filter(|v| if id.is_some() { v.id == id } else { v.key == key && !v.released })
+        {
             v.release();
         }
     }
@@ -1017,11 +1075,24 @@ mod tests {
     /// sample, across a loop's wrap and at its ends.
     #[test]
     fn classic_pitch_up_kernel_matches_the_direct_sum() {
-        let data: Vec<i16> = (0..3000).map(|i| ((i as f64 * 0.37).sin() * 12000.0 + (i as f64 * 0.011).cos() * 9000.0) as i16).collect();
+        let data: Vec<i16> =
+            (0..3000).map(|i| ((i as f64 * 0.37).sin() * 12000.0 + (i as f64 * 0.011).cos() * 9000.0) as i16).collect();
         let font = Arc::new(Font::parse(&font_bytes(&data, 44100, (500, 2500), &[(54, 1)], 0)).unwrap());
         let s = font.voices(0, 60, 100);
-        let mut v = Voice::new(&font, &s[0], 60, 100.0 / 128.0, None, 44100.0, Mode::Classic, &Overrides::default(), &Controls::default(), 1);
-        for &(pos, step) in &[(1000.3, 1.7), (2480.75, 2.3), (2499.0, 1.01), (10.5, 3.9), (1500.0, 1.25), (2520.2, 5.0)] {
+        let mut v = Voice::new(
+            &font,
+            &s[0],
+            60,
+            100.0 / 128.0,
+            None,
+            44100.0,
+            Mode::Classic,
+            &Overrides::default(),
+            &Controls::default(),
+            1,
+        );
+        for &(pos, step) in &[(1000.3, 1.7), (2480.75, 2.3), (2499.0, 1.01), (10.5, 3.9), (1500.0, 1.25), (2520.2, 5.0)]
+        {
             v.pos = pos;
             let got = v.interpolate(step);
             let c = 1.0 / step;

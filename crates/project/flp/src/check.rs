@@ -44,8 +44,7 @@ pub fn check_alignment(file: &FlpFile) -> Vec<AlignmentIssue> {
         let mut run_start = 0;
         let mut run_len = 0;
         for (at, e) in chunk.events_at(chunk_at) {
-            let text_like =
-                e.id == 0 && matches!(e.value, Value::U8(v) if (0x20..=0x7e).contains(&v));
+            let text_like = e.id == 0 && matches!(e.value, Value::U8(v) if (0x20..=0x7e).contains(&v));
             if text_like {
                 if run_len == 0 {
                     run_start = at;

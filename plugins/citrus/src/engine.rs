@@ -180,11 +180,20 @@ impl Citrus {
         self.step_free = seconds * 2.0;
         self.svf = SvfTables::new(s(44100.0 / rate));
         self.section = Some(Section::new(st, self.host_rate, self.v, self.tempo as f32));
-        let ctx_step = |flags: u8| if flags & crate::curve::SYNCED != 0 { seconds * self.tempo / 60.0 } else { seconds * 2.0 };
+        let ctx_step =
+            |flags: u8| if flags & crate::curve::SYNCED != 0 { seconds * self.tempo / 60.0 } else { seconds * 2.0 };
         self.global_lfo = st
             .modules
             .iter()
-            .map(|m| m.arts.iter().map(|a| (a.lfo.enabled && a.lfo.flags & GLOBAL != 0).then(|| LfoShape::new(&a.lfo, ctx_step(a.lfo.flags)).start)).collect())
+            .map(|m| {
+                m.arts
+                    .iter()
+                    .map(|a| {
+                        (a.lfo.enabled && a.lfo.flags & GLOBAL != 0)
+                            .then(|| LfoShape::new(&a.lfo, ctx_step(a.lfo.flags)).start)
+                    })
+                    .collect()
+            })
             .collect();
     }
 
@@ -219,7 +228,12 @@ impl Citrus {
         let shared = st.switch(0) != 0 && (o > 1 || st.s[12] != 0);
         let own = (n.levels.vol, n.levels.pan);
         let (vol, pan) = final_levels(own, self.channel);
-        let note = Note { levels: Levels { vol, pan, ..n.levels }, velocity: n.velocity, release: n.release, previous: self.previous };
+        let note = Note {
+            levels: Levels { vol, pan, ..n.levels },
+            velocity: n.velocity,
+            release: n.release,
+            previous: self.previous,
+        };
         let mut random = Random(self.random.0);
         let mut voices = Vec::with_capacity(unis.len());
         for (j, u) in unis.into_iter().enumerate() {
@@ -349,7 +363,8 @@ impl Citrus {
         if !p.has_steps {
             return;
         }
-        let mut keys: Vec<f32> = self.notes.iter().flat_map(|n| n.voices.iter()).filter(|v| !v.released).map(|v| v.key).collect();
+        let mut keys: Vec<f32> =
+            self.notes.iter().flat_map(|n| n.voices.iter()).filter(|v| !v.released).map(|v| v.key).collect();
         keys.sort_by(f32::total_cmp);
         keys.dedup();
         if p.st.switch(3) != 0 {
@@ -424,7 +439,11 @@ impl Citrus {
             for (m, module) in p.st.modules.iter().enumerate() {
                 for (a, art) in module.arts.iter().enumerate() {
                     if let Some(c) = self.global_lfo[m][a].as_mut() {
-                        let step = if art.lfo.flags & crate::curve::SYNCED != 0 { seconds * self.tempo / 60.0 } else { seconds * 2.0 };
+                        let step = if art.lfo.flags & crate::curve::SYNCED != 0 {
+                            seconds * self.tempo / 60.0
+                        } else {
+                            seconds * 2.0
+                        };
                         let dphi = LfoShape::new(&art.lfo, step).dphi;
                         *c = c.wrapping_add(round(vn as f64 / self.big_b as f64 * dphi as f64) as u32);
                     }
@@ -436,7 +455,9 @@ impl Citrus {
 
 /// What the effects section is built from: the chorus, the send target, the delays, the reverb, the equaliser and the
 /// DC removal.
-fn fx_settings(st: &State) -> ([i32; 8], [crate::state::Delay; 3], crate::state::ReverbSettings, crate::state::EqSettings, u8) {
+fn fx_settings(
+    st: &State,
+) -> ([i32; 8], [crate::state::Delay; 3], crate::state::ReverbSettings, crate::state::EqSettings, u8) {
     let mut s = [0; 8];
     s[..7].copy_from_slice(&st.s[16..23]);
     s[7] = st.s[24];
@@ -524,7 +545,9 @@ mod tests {
         c.note_mod(a, 0, 0.25);
         c.note_mod(a, 1, -0.5);
         c.set_channel(0.5, 0.0);
-        let mods = |c: &Citrus, i: usize| c.notes[i].voices.iter().map(|v| (v.levels.mod_x, v.levels.mod_y)).collect::<Vec<_>>();
+        let mods = |c: &Citrus, i: usize| {
+            c.notes[i].voices.iter().map(|v| (v.levels.mod_x, v.levels.mod_y)).collect::<Vec<_>>()
+        };
         assert!(!mods(&c, 0).is_empty() && mods(&c, 0).iter().all(|&m| m == (0.25, -0.5)), "{:?}", mods(&c, 0));
         assert!(mods(&c, 1).iter().all(|&m| m == (0.0, 0.0)), "{:?}", mods(&c, 1));
     }

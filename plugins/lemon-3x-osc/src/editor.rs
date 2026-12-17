@@ -64,7 +64,9 @@ impl Editor for Osc3Editor {
                 Box::new(win32::open(hwnd, scale, self.params.clone(), self.shared.clone(), context, self.hwnd.clone()))
             }
             #[cfg(target_os = "linux")]
-            ParentWindowHandle::X11Window(window) => Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), context, &self.slot)),
+            ParentWindowHandle::X11Window(window) => {
+                Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), context, &self.slot))
+            }
             // macOS hosts set no scale (sizes are points): the editor paints at its window's backing scale.
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
@@ -215,7 +217,19 @@ impl Logic {
 
     pub fn new(params: Arc<Osc3Params>, shared: Arc<Shared>, ctx: Option<Arc<dyn GuiContext>>) -> Self {
         let vals = Vals::new(&*params, params.live.clone(), ctx);
-        let mut l = Logic { vals, params, shared, view: ViewState::default(), hits: Vec::new(), drag: None, hint: String::new(), copied: None, hosted: false, made: std::cell::Cell::new(0), told: 0 };
+        let mut l = Logic {
+            vals,
+            params,
+            shared,
+            view: ViewState::default(),
+            hits: Vec::new(),
+            drag: None,
+            hint: String::new(),
+            copied: None,
+            hosted: false,
+            made: std::cell::Cell::new(0),
+            told: 0,
+        };
         l.sync_sample();
         l
     }
@@ -224,7 +238,8 @@ impl Logic {
     pub fn sync_sample(&mut self) {
         let v = self.shared.custom_version.load(Ordering::Acquire);
         if v != self.view.sample.version {
-            self.view.sample = view::SampleView { path: self.shared.loaded_path(), wave: self.shared.wave(), version: v };
+            self.view.sample =
+                view::SampleView { path: self.shared.loaded_path(), wave: self.shared.wave(), version: v };
         }
     }
 
@@ -289,7 +304,9 @@ impl Logic {
                 self.view.pressed = Some(t.clone());
                 acts.push(Act::Lock);
             }
-            (Target::Knob(id) | Target::Toggle(id) | Target::Set(id, _), Btn::Right) => acts.push(Act::Menu(MenuReq::Param(id.clone()), x, y)),
+            (Target::Knob(id) | Target::Toggle(id) | Target::Set(id, _), Btn::Right) => {
+                acts.push(Act::Menu(MenuReq::Param(id.clone()), x, y))
+            }
             (Target::List(id), Btn::Left | Btn::Right) => acts.push(Act::Menu(MenuReq::List(id.clone()), x, y)),
             (Target::Toggle(id), Btn::Left) => {
                 let on = self.vals.plain(id) > 0.5;
@@ -489,7 +506,8 @@ fn type_in_tie(vals: &Vals, id: &str, typed: &str, n: f32) -> f32 {
 /// Whether a typed text reads as `shown`: the same words, or their number without the unit ("31" for "31%").
 fn reads_as(typed: &str, shown: &str) -> bool {
     let (t, s) = (typed.trim().to_lowercase(), shown.trim().to_lowercase());
-    !t.is_empty() && s.strip_prefix(t.as_str()).is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit() || c == '.'))
+    !t.is_empty()
+        && s.strip_prefix(t.as_str()).is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit() || c == '.'))
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -510,7 +528,9 @@ mod win32 {
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OPENFILENAMEW};
     use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
     use super::{Act, Btn, Logic, Mods};
@@ -565,7 +585,14 @@ mod win32 {
         Mods { ctrl, shift, alt }
     }
 
-    pub fn open(parent: *mut c_void, scale: f32, params: Arc<Osc3Params>, shared: Arc<Shared>, ctx: Arc<dyn GuiContext>, slot: Arc<AtomicIsize>) -> Handle {
+    pub fn open(
+        parent: *mut c_void,
+        scale: f32,
+        params: Arc<Osc3Params>,
+        shared: Arc<Shared>,
+        ctx: Arc<dyn GuiContext>,
+        slot: Arc<AtomicIsize>,
+    ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let px = |v: u32| (v as f32 * scale).round() as u32;
         let full = (px(view::W), px(view::H));
@@ -664,7 +691,12 @@ mod win32 {
                 }
                 WM_MOUSEMOVE => {
                     if !w.tracking {
-                        let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
+                        let mut tme = TRACKMOUSEEVENT {
+                            cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                            dwFlags: TME_LEAVE,
+                            hwndTrack: hwnd,
+                            dwHoverTime: 0,
+                        };
                         TrackMouseEvent(&mut tme);
                         w.tracking = true;
                     }
@@ -763,7 +795,12 @@ mod win32 {
             self.logic.sync_sample();
             let sig = self.logic.vals.signature();
             let rv = self.params.raw_version.load(Ordering::Acquire);
-            if dirty || sig != self.last_sig || rv != self.last_raw || self.logic.view != self.last_view || self.logic.hint != self.last_hint {
+            if dirty
+                || sig != self.last_sig
+                || rv != self.last_raw
+                || self.logic.view != self.last_view
+                || self.logic.hint != self.last_hint
+            {
                 self.invalidate();
             }
             if self.logic.hint != self.last_hint {
@@ -828,7 +865,15 @@ mod win32 {
                         let (cw, ch) = self.content();
                         let px = |v: u32| (v as f32 * self.scale).round() as i32;
                         unsafe {
-                            SetWindowPos(self.hwnd, std::ptr::null_mut(), 0, 0, px(cw), px(ch), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+                            SetWindowPos(
+                                self.hwnd,
+                                std::ptr::null_mut(),
+                                0,
+                                0,
+                                px(cw),
+                                px(ch),
+                                SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+                            );
                         }
                         self.invalidate();
                     }
@@ -857,19 +902,34 @@ mod win32 {
                     }
                     1
                 }
-                Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes | Cmd::Edited => 0,
+                Cmd::Changed
+                | Cmd::Note
+                | Cmd::Automate
+                | Cmd::Audio
+                | Cmd::Resizable
+                | Cmd::SetSize
+                | Cmd::Notes
+                | Cmd::Edited => 0,
             }
         }
 
         fn paint(&mut self) {
             let (hdc, ps) = pw::begin_paint(self.hwnd);
             let hint = if self.logic.hosted { String::new() } else { self.logic.hint.clone() };
-            self.logic.hits = view::paint(&mut self.canvas, &self.palette, &self.logic.vals, &self.logic.view, &hint, self.logic.hosted);
+            self.logic.hits = view::paint(
+                &mut self.canvas,
+                &self.palette,
+                &self.logic.vals,
+                &self.logic.view,
+                &hint,
+                self.logic.hosted,
+            );
             self.last_sig = self.logic.vals.signature();
             self.last_raw = self.params.raw_version.load(Ordering::Acquire);
             self.last_view = self.logic.view.clone();
             // Show the editor area: the painted frame minus the original's border (and the strip row when hosted).
-            let (ox, oy) = ((view::CROP_X as f32 * self.scale).round() as u32, (self.crop_y() as f32 * self.scale).round() as u32);
+            let (ox, oy) =
+                ((view::CROP_X as f32 * self.scale).round() as u32, (self.crop_y() as f32 * self.scale).round() as u32);
             let (cw, ch) = self.content();
             let w = ((cw as f32 * self.scale).round() as u32).min(self.size.0 - ox);
             let h = ((ch as f32 * self.scale).round() as u32).min(self.size.1 - oy);
@@ -892,7 +952,9 @@ mod win32 {
             return None;
         }
         let mut file = vec![0u16; 1024];
-        let filter: Vec<u16> = "Audio files\0*.wav;*.flac;*.ogg;*.wv;*.aif;*.aiff;*.mp3;*.m4a\0All files\0*.*\0\0".encode_utf16().collect();
+        let filter: Vec<u16> = "Audio files\0*.wav;*.flac;*.ogg;*.wv;*.aif;*.aiff;*.mp3;*.m4a\0All files\0*.*\0\0"
+            .encode_utf16()
+            .collect();
         let title = pw::wide("Sample for the custom shape");
         unsafe {
             let mut ofn: OPENFILENAMEW = std::mem::zeroed();
@@ -951,13 +1013,21 @@ mod gui {
         last_page: usize,
     }
 
-    pub fn open(parent: px::Parent, scale: f32, params: Arc<Osc3Params>, shared: Arc<Shared>, ctx: Arc<dyn GuiContext>, slot: &px::Slot) -> Option<px::EditorThread> {
+    pub fn open(
+        parent: px::Parent,
+        scale: f32,
+        params: Arc<Osc3Params>,
+        shared: Arc<Shared>,
+        ctx: Arc<dyn GuiContext>,
+        slot: &px::Slot,
+    ) -> Option<px::EditorThread> {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let px = move |v: u32| (v as f32 * scale).round() as u32;
         // Three pages (oscillators, envelopes, sample); joined, the editor is what lies below the strip row.
         let wake = slot.clone();
         let pages = vec![PageIcon::Plugin, PageIcon::Envelope, PageIcon::Sample];
-        let link = Peer::register(parent as u64, pages, (view::EDITOR_W, view::HOSTED_EDITOR_H), move || px::notify(&wake));
+        let link =
+            Peer::register(parent as u64, pages, (view::EDITOR_W, view::HOSTED_EDITOR_H), move || px::notify(&wake));
         let peer = link.clone();
         let thread = px::spawn(parent, (px(view::EDITOR_W), px(view::EDITOR_H)), slot, move |win| {
             let full = (px(view::W), px(view::H));
@@ -1081,7 +1151,12 @@ mod gui {
             self.logic.sync_sample();
             let sig = self.logic.vals.signature();
             let rv = self.params.raw_version.load(Ordering::Acquire);
-            if dirty || sig != self.last_sig || rv != self.last_raw || self.logic.view != self.last_view || self.logic.hint != self.last_hint {
+            if dirty
+                || sig != self.last_sig
+                || rv != self.last_raw
+                || self.logic.view != self.last_view
+                || self.logic.hint != self.last_hint
+            {
                 self.dirty = true;
             }
             if self.logic.hint != self.last_hint {
@@ -1157,12 +1232,20 @@ mod gui {
         fn paint(&mut self) {
             self.dirty = false;
             let hint = if self.logic.hosted { String::new() } else { self.logic.hint.clone() };
-            self.logic.hits = view::paint(&mut self.canvas, &self.palette, &self.logic.vals, &self.logic.view, &hint, self.logic.hosted);
+            self.logic.hits = view::paint(
+                &mut self.canvas,
+                &self.palette,
+                &self.logic.vals,
+                &self.logic.view,
+                &hint,
+                self.logic.hosted,
+            );
             self.last_sig = self.logic.vals.signature();
             self.last_raw = self.params.raw_version.load(Ordering::Acquire);
             self.last_view = self.logic.view.clone();
             // Show the editor area: the painted frame minus the original's border (and the strip row when hosted).
-            let (ox, oy) = ((view::CROP_X as f32 * self.scale).round() as u32, (self.crop_y() as f32 * self.scale).round() as u32);
+            let (ox, oy) =
+                ((view::CROP_X as f32 * self.scale).round() as u32, (self.crop_y() as f32 * self.scale).round() as u32);
             let (cw, ch) = self.content();
             let w = ((cw as f32 * self.scale).round() as u32).min(self.size.0 - ox);
             let h = ((ch as f32 * self.scale).round() as u32).min(self.size.1 - oy);
@@ -1265,7 +1348,11 @@ mod tests {
         let req = MenuReq::Param("o2_coarse".into());
         let entry = |l: &Logic| {
             let m = l.menu(&req);
-            let i = m.items.iter().position(|it| matches!(it, MenuItem::Item { label, .. } if label == "Create automation clip")).unwrap();
+            let i = m
+                .items
+                .iter()
+                .position(|it| matches!(it, MenuItem::Item { label, .. } if label == "Create automation clip"))
+                .unwrap();
             (matches!(&m.items[i], MenuItem::Item { enabled: true, .. }), m.cmds[i].clone())
         };
         assert!(!entry(&l).0);
@@ -1450,7 +1537,12 @@ mod tests {
         c.copy_to_xrgb(&mut px);
         let g = view::sample_graph();
         let main = theme::design::lemon::MAIN;
-        let near = |p: u32| [(p >> 16) as u8, (p >> 8) as u8, p as u8].iter().zip([main.r, main.g, main.b]).all(|(a, b)| a.abs_diff(b) <= 80);
+        let near = |p: u32| {
+            [(p >> 16) as u8, (p >> 8) as u8, p as u8]
+                .iter()
+                .zip([main.r, main.g, main.b])
+                .all(|(a, b)| a.abs_diff(b) <= 80)
+        };
         let lit = (g.y as usize..(g.y + g.h) as usize)
             .flat_map(|yy| (g.x as usize..(g.x + g.w) as usize).map(move |xx| (xx, yy)))
             .filter(|&(xx, yy)| near(px[yy * view::W as usize + xx]))
@@ -1526,7 +1618,8 @@ mod tests {
             assert!(!l.hits.iter().any(|h| h.r.contains(cx, cy)), "({cx}, {cy}) has a hit");
         }
         for label in [240.0, 336.0, 394.0] {
-            let ink = (0..30).filter(|i| at(label + *i as f32, view::y(292.0)) != at(label - 2.0, view::y(292.0))).count();
+            let ink =
+                (0..30).filter(|i| at(label + *i as f32, view::y(292.0)) != at(label - 2.0, view::y(292.0))).count();
             assert!(ink > 3, "label at {label}");
         }
     }

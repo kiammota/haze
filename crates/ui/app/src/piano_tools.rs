@@ -17,7 +17,10 @@ use crate::playlist::{Cmd, Mark, PItem, Popup};
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum NCmd {
     /// Move starts (and lengths unless `starts_only`) `strength` percent of the way to the snap grid.
-    Quantize { strength: u8, starts_only: bool },
+    Quantize {
+        strength: u8,
+        starts_only: bool,
+    },
     Legato,
     /// Cut notes into snap-unit pieces from their own starts (Ctrl+U, spec: ui/piano-keys.md §4 rule 6; one-tick pieces
     /// without a unit, ui/piano-snap.md §6).
@@ -166,7 +169,9 @@ pub fn scale_items(s: &State) -> Vec<PItem> {
     let h = s.session.project.scale_highlight.unwrap_or_default();
     let mut items = vec![PItem::head("Root note")];
     let root = |k: u8| Mark::Radio(h.is_scale() && h.label_root() == k);
-    items.extend(model::NOTE_NAMES.iter().enumerate().map(|(k, n)| item(n, NCmd::ScaleRoot(k as u8)).mark(root(k as u8))));
+    items.extend(
+        model::NOTE_NAMES.iter().enumerate().map(|(k, n)| item(n, NCmd::ScaleRoot(k as u8)).mark(root(k as u8))),
+    );
     items.extend([PItem::col(), PItem::head("Scale")]);
     // Snap to scale's switches head the Scale column (spec: ui/piano-scale-snap.md §1).
     let m = s.piano.scale_snap;
@@ -188,7 +193,9 @@ pub fn scale_items(s: &State) -> Vec<PItem> {
         item("Automatic", NCmd::Scale(H::AUTOMATIC)).mark(check(H::AUTOMATIC)),
         PItem::sep(),
     ]);
-    items.extend(model::SCALES.iter().enumerate().map(|(k, (n, _))| item(n, NCmd::Scale(k as i32)).mark(check(k as i32))));
+    items.extend(
+        model::SCALES.iter().enumerate().map(|(k, (n, _))| item(n, NCmd::Scale(k as i32)).mark(check(k as i32))),
+    );
     items
 }
 
@@ -200,7 +207,10 @@ pub fn scale_menu(app: &mut App, cmd: NCmd, was: Option<&Popup>) {
         s.piano.scale_root = r % 12;
         let h = s.session.project.scale_highlight.unwrap_or_default();
         if h.is_scale() {
-            crate::edit::notes::put_scale_highlight(&mut s.session, model::ScaleHighlight { root: i32::from(r % 12), ..h });
+            crate::edit::notes::put_scale_highlight(
+                &mut s.session,
+                model::ScaleHighlight { root: i32::from(r % 12), ..h },
+            );
             s.session.dirty = true;
         }
     }
@@ -232,7 +242,9 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
     let is = |c: &str, l: &str| c.eq_ignore_ascii_case(l);
     let cmd = match key {
         Key::Character(c) if ctrl && is(c, "q") => NCmd::Quantize { strength: 100, starts_only: false },
-        Key::Character(c) if shift && !ctrl && !alt && is(c, "q") => NCmd::Quantize { strength: 100, starts_only: true },
+        Key::Character(c) if shift && !ctrl && !alt && is(c, "q") => {
+            NCmd::Quantize { strength: 100, starts_only: true }
+        }
         Key::Character(c) if ctrl && !alt && is(c, "l") => NCmd::Legato,
         Key::Character(c) if ctrl && !alt && is(c, "u") => NCmd::QuickChop,
         Key::Character(c) if ctrl && !alt && is(c, "g") => NCmd::Glue,
@@ -277,7 +289,9 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
             return true;
         }
         // Selection keys (spec: ui/piano-keys.md §4 rules 11, 12, 14).
-        Key::Character(c) if shift && !ctrl && !alt && matches!(c.to_ascii_lowercase().as_str(), "i" | "r" | "m" | "c") => {
+        Key::Character(c)
+            if shift && !ctrl && !alt && matches!(c.to_ascii_lowercase().as_str(), "i" | "r" | "m" | "c") =>
+        {
             return pick(app, &c.to_ascii_lowercase());
         }
         Key::Named(NamedKey::Enter) if ctrl && !alt && !shift => {
@@ -291,7 +305,13 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         Key::Character(c) if ctrl && !alt && !shift && is(c, "k") => return cycle_channel(app, 1, false),
         Key::Character(c) if shift && !ctrl && !alt && is(c, "k") => return cycle_channel(app, 1, false),
         Key::Character(c) if shift && !ctrl && !alt && is(c, "h") => return cycle_channel(app, 1, true),
-        Key::Character(c) if !ctrl && !alt && !shift && !app.typing_on() && matches!(c.to_ascii_lowercase().as_str(), "g" | "k" | "h" | "j") => {
+        Key::Character(c)
+            if !ctrl
+                && !alt
+                && !shift
+                && !app.typing_on()
+                && matches!(c.to_ascii_lowercase().as_str(), "g" | "k" | "h" | "j") =>
+        {
             let l = c.to_ascii_lowercase();
             let dir = if l == "g" || l == "h" { -1 } else { 1 };
             return cycle_channel(app, dir, l == "h" || l == "j");
@@ -358,7 +378,12 @@ pub fn span_to_range(s: &mut State) {
     let sel = s.piano.selection(s.pattern(), piano::channel(s));
     let all = piano::notes(&s.session);
     let picked: Vec<&Note> = sel.iter().filter_map(|&i| all.get(i)).collect();
-    let (Some(a), Some(b)) = (picked.iter().map(|n| n.position).min(), picked.iter().map(|n| n.position + piano::shown_len(&s.session, n)).max()) else { return };
+    let (Some(a), Some(b)) = (
+        picked.iter().map(|n| n.position).min(),
+        picked.iter().map(|n| n.position + piano::shown_len(&s.session, n)).max(),
+    ) else {
+        return;
+    };
     s.piano.range = Some((a, b));
     s.session.pat_pos = a;
 }
@@ -457,12 +482,15 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
     // Quick quantize, Discard lengths and Quick chop use the piano roll's snap (spec: ui/piano-snap.md §6,
     // ui/global-snap.md §3).
     let unit = crate::piano_snap::unit(s);
-    let done = |changed: bool, what: &str| if changed { format!("Piano roll: {what}") } else { format!("Piano roll: {what}: nothing to change") };
+    let done = |changed: bool, what: &str| {
+        if changed { format!("Piano roll: {what}") } else { format!("Piano roll: {what}: nothing to change") }
+    };
     let msg = match cmd {
         NCmd::Quantize { strength, starts_only } => {
             let k = f32::from(strength.min(100)) / 100.0;
             // Without a unit ((none), Events, Markers) nothing changes.
-            let ch = unit.is_some_and(|u| apply(s, |_, ns| ns.into_iter().map(|n| quantize(n, u, k, starts_only)).collect()));
+            let ch = unit
+                .is_some_and(|u| apply(s, |_, ns| ns.into_iter().map(|n| quantize(n, u, k, starts_only)).collect()));
             done(ch, if starts_only { "quantized start times" } else { "quantized" })
         }
         NCmd::Legato => {
@@ -471,11 +499,21 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
         }
         NCmd::QuickChop => done(apply(s, |_, ns| chop_from_start(ns, unit.unwrap_or(1))), "chopped"),
         NCmd::Mute(on) => {
-            let f = |ns: Vec<Note>| ns.into_iter().map(|mut n| { n.set_muted(on); n }).collect();
+            let f = |ns: Vec<Note>| {
+                ns.into_iter()
+                    .map(|mut n| {
+                        n.set_muted(on);
+                        n
+                    })
+                    .collect()
+            };
             done(apply(s, |_, ns| f(ns)), if on { "muted" } else { "unmuted" })
         }
         NCmd::Glue => done(apply(s, |_, ns| glue(ns)), "glued"),
-        NCmd::DiscardLengths => done(apply(s, |_, ns| ns.into_iter().map(|n| Note { length: unit.unwrap_or(0), ..n }).collect()), "discarded lengths"),
+        NCmd::DiscardLengths => done(
+            apply(s, |_, ns| ns.into_iter().map(|n| Note { length: unit.unwrap_or(0), ..n }).collect()),
+            "discarded lengths",
+        ),
         NCmd::Duplicate => {
             duplicate(s);
             return None;
@@ -516,7 +554,11 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
             format!("Scale highlighting: {}", scale_name(mode, root))
         }
         NCmd::AddMarker => {
-            let tick = if app.state.session.transport.playing() && !app.state.session.transport.song() { app.state.session.transport.tick() as u32 } else { app.state.session.pat_pos };
+            let tick = if app.state.session.transport.playing() && !app.state.session.transport.song() {
+                app.state.session.transport.tick() as u32
+            } else {
+                app.state.session.pat_pos
+            };
             return Some(add_marker(&mut app.state, tick));
         }
         NCmd::Snap(p) => return Some(crate::piano_snap::set(s, p)),
@@ -752,7 +794,9 @@ pub fn glue(mut notes: Vec<Note>) -> Vec<Note> {
     notes.sort_by_key(|n| (n.key, n.position));
     let mut out: Vec<Note> = Vec::new();
     for n in notes {
-        if let Some(last) = out.last_mut().filter(|l| l.key == n.key && l.length > 0 && n.position <= l.position + l.length) {
+        if let Some(last) =
+            out.last_mut().filter(|l| l.key == n.key && l.length > 0 && n.position <= l.position + l.length)
+        {
             let end = (last.position + last.length).max(n.position + n.length);
             last.length = end - last.position;
             continue;
@@ -811,15 +855,20 @@ mod tests {
             let items = scale_items(&app.state);
             let on = |it: &&PItem| matches!(it.mark, Mark::Radio(true));
             let col = items.iter().position(|i| i.col).unwrap();
-            (items[..col].iter().filter(on).map(|i| i.label.to_string()).collect(), items[col..].iter().filter(on).map(|i| i.label.to_string()).collect())
+            (
+                items[..col].iter().filter(on).map(|i| i.label.to_string()).collect(),
+                items[col..].iter().filter(on).map(|i| i.label.to_string()).collect(),
+            )
         };
         assert_eq!(radios(&app), (vec![], vec!["Black notes".to_string()]), "a new project: Black notes, no root");
         let view = tools_menu(&app.state, 0.0, 0.0).items;
         let hl = view.iter().find(|i| i.label == "Note grid highlights").unwrap();
         assert_eq!((hl.key, hl.mark), ("Alt+B", Mark::Check(true)));
-        assert!(view.iter().any(
-            |i| i.label == "Scale highlighting" && i.children.len() == 1 + 12 + 2 + 3 + 4 + model::SCALES.len()
-        ));
+        assert!(
+            view.iter().any(
+                |i| i.label == "Scale highlighting" && i.children.len() == 1 + 12 + 2 + 3 + 4 + model::SCALES.len()
+            )
+        );
         // Snap to scale's switches head the Scale column (spec: ui/piano-scale-snap.md §1).
         let items = scale_items(&app.state);
         let col = items.iter().position(|i| i.col).unwrap();
@@ -834,7 +883,8 @@ mod tests {
         assert_eq!(items[col + 3].children[0].cmd, Cmd::Piano(NCmd::ScaleSnapDevices));
 
         // A root while Black notes is checked is kept for the next scale; the menu stays where it was.
-        app.state.playlist.popup = Some(Popup { x: 40.0, y: 50.0, items: scale_items(&app.state), sub: None, scroll: [0; 2] });
+        app.state.playlist.popup =
+            Some(Popup { x: 40.0, y: 50.0, items: scale_items(&app.state), sub: None, scroll: [0; 2] });
         menu_run(&mut app, Cmd::Piano(NCmd::ScaleRoot(2)));
         let p = app.state.playlist.popup.as_ref().expect("a root keeps the menu open");
         assert_eq!((p.x, p.y), (40.0, 50.0));
@@ -899,10 +949,17 @@ mod tests {
     #[test]
     fn legato_chop_glue() {
         let l = legato(vec![note(0, 10, 60), note(0, 10, 64), note(48, 10, 62), note(96, 5, 60)], 384);
-        assert_eq!(spans(&l), vec![(0, 48, 60), (0, 48, 64), (48, 48, 62), (96, 288, 60)], "the last note: to the pattern's end");
+        assert_eq!(
+            spans(&l),
+            vec![(0, 48, 60), (0, 48, 64), (48, 48, 62), (96, 288, 60)],
+            "the last note: to the pattern's end"
+        );
         // Ctrl+U counts from each note's start (FL 26: F5 581+30 -> 581+24, 605+6; D6 520+72 -> three of 24).
         let c = chop_from_start(vec![note(581, 30, 65), note(520, 72, 74), note(0, 24, 62), note(48, 0, 60)], 24);
-        assert_eq!(spans(&c), vec![(581, 24, 65), (605, 6, 65), (520, 24, 74), (544, 24, 74), (568, 24, 74), (0, 24, 62), (48, 0, 60)]);
+        assert_eq!(
+            spans(&c),
+            vec![(581, 24, 65), (605, 6, 65), (520, 24, 74), (544, 24, 74), (568, 24, 74), (0, 24, 62), (48, 0, 60)]
+        );
         let g = glue(vec![note(24, 24, 60), note(0, 24, 60), note(60, 10, 60), note(48, 10, 62)]);
         assert_eq!(spans(&g), vec![(0, 48, 60), (60, 10, 60), (48, 10, 62)]);
     }

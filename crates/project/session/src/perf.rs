@@ -278,7 +278,15 @@ mod tests {
     use std::time::Duration;
 
     fn src(key: usize, name: &str, m: &Arc<Meter>, synth: bool) -> Source {
-        Source { key, name: name.into(), patch: None, place: format!("Channel {key}"), synth, stopped: false, meter: Some(m.clone()) }
+        Source {
+            key,
+            name: name.into(),
+            patch: None,
+            place: format!("Channel {key}"),
+            synth,
+            stopped: false,
+            meter: Some(m.clone()),
+        }
     }
 
     #[test]
@@ -286,7 +294,9 @@ mod tests {
         let (a, b) = (Arc::new(Meter::default()), Arc::new(Meter::default()));
         let t0 = Instant::now();
         let mut p = Perf::default();
-        let list = |a: &Arc<Meter>, b: &Arc<Meter>| vec![src(0, "Lemon Sampler", a, true), src(1 << 24, "Lemon Parametric EQ", b, false)];
+        let list = |a: &Arc<Meter>, b: &Arc<Meter>| {
+            vec![src(0, "Lemon Sampler", a, true), src(1 << 24, "Lemon Parametric EQ", b, false)]
+        };
         p.read(t0, list(&a, &b));
         assert!(p.rows.iter().all(|r| r.time == 0.0), "no time over the first reading");
         // 5 ms and 1 ms of processing over half a second: 10 000 and 2 000 µs per second.

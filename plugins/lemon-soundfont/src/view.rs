@@ -206,7 +206,9 @@ pub fn paint(c: &mut Canvas, t: &Palette, st: &ViewState, look: &Look, hint: &st
     envelope(&mut ui, look);
     titled(&mut ui, LFO, "LFO");
     let y = LFO.y + 54.0;
-    for (i, (ctl, cap)) in [(Control::LfoDelay, "DEL"), (Control::LfoAmount, "AMT"), (Control::LfoSpeed, "SPD")].into_iter().enumerate() {
+    for (i, (ctl, cap)) in
+        [(Control::LfoDelay, "DEL"), (Control::LfoAmount, "AMT"), (Control::LfoSpeed, "SPD")].into_iter().enumerate()
+    {
         knob(&mut ui, LFO.x + 45.0 + 66.0 * i as f32, y, ctl, cap, look);
     }
     titled(&mut ui, MISC, "MISC");
@@ -315,7 +317,11 @@ fn effect_card(ui: &mut Ui, r: Rect, title: &str, fx: usize, level: Control, loo
 
 fn envelope(ui: &mut Ui, look: &Look) {
     titled(ui, ENVELOPE, "ENVELOPE");
-    for (i, (ctl, cap)) in [(Control::Attack, "A"), (Control::Decay, "D"), (Control::Sustain, "S"), (Control::Release, "R")].into_iter().enumerate() {
+    for (i, (ctl, cap)) in
+        [(Control::Attack, "A"), (Control::Decay, "D"), (Control::Sustain, "S"), (Control::Release, "R")]
+            .into_iter()
+            .enumerate()
+    {
         let x = SLIDER_X[i];
         let t = Target::Value(ctl);
         let hr = edges(x - 14.0, x + 14.0, SLIDER_TOP - 8.0, SLIDER_BOTTOM + 8.0);
@@ -335,7 +341,10 @@ fn envelope(ui: &mut Ui, look: &Look) {
         }
         let handle = Rect::new(x - 10.0, y - 6.0, 20.0, 12.0);
         let ink = lemon::plug_button(ui.c, handle, 3.0, kst);
-        ui.c.fill_rect(Rect::new(handle.x + 4.0, handle.cy() - 0.5, handle.w - 8.0, 1.0), if v.is_some() { brand::MAIN } else { ink });
+        ui.c.fill_rect(
+            Rect::new(handle.x + 4.0, handle.cy() - 0.5, handle.w - 8.0, 1.0),
+            if v.is_some() { brand::MAIN } else { ink },
+        );
         inst::caption(ui.c, ui.t, x, SLIDER_BOTTOM + 14.0, cap, v.is_none());
         ui.hit(hr, t);
     }
@@ -353,7 +362,15 @@ fn strip(ui: &mut Ui, look: &Look, hint: &str) {
         ui.hit(r, t);
     }
     if hint.is_empty() {
-        lemon::wordmark(ui.c, LOGO.right(), LOGO.y + 2.0, false, "SOUNDFONT", Font::condensed(18, 0).bold(), Font::new(8).bold());
+        lemon::wordmark(
+            ui.c,
+            LOGO.right(),
+            LOGO.y + 2.0,
+            false,
+            "SOUNDFONT",
+            Font::condensed(18, 0).bold(),
+            Font::new(8).bold(),
+        );
     } else {
         let (left, right) = hint.split_once('\t').unwrap_or((hint, ""));
         let s = if right.is_empty() { left.to_string() } else { format!("{left}  ({right})") };

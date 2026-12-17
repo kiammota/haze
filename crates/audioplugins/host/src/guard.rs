@@ -135,7 +135,12 @@ pub fn call<R, F: FnOnce() -> R>(module: &Module, f: F) -> Result<R, u32> {
 pub fn catch<R, F: FnOnce() -> R>(f: F) -> Result<R, u32> {
     #[cfg(plugin_guard)]
     {
-        let mut slot = Slot::<R, F> { f: Some(f), r: None, #[cfg(unix)] panic: None };
+        let mut slot = Slot::<R, F> {
+            f: Some(f),
+            r: None,
+            #[cfg(unix)]
+            panic: None,
+        };
         let mut fault = Fault { code: 0, message: [0; 256] };
         // SAFETY: the trampoline gets the slot it was instantiated for, alive for the whole call.
         let done = unsafe { os_host_guarded_call(trampoline::<R, F>, (&raw mut slot).cast(), &mut fault) } != 0;
@@ -616,7 +621,20 @@ mod tests {
         unsafe {
             let wc = WNDCLASSW { lpfnWndProc: Some(faulty), lpszClassName: class, ..std::mem::zeroed() };
             RegisterClassW(&wc);
-            let h = CreateWindowExW(0, class, class, WS_OVERLAPPED, 0, 0, 10, 10, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null());
+            let h = CreateWindowExW(
+                0,
+                class,
+                class,
+                WS_OVERLAPPED,
+                0,
+                0,
+                10,
+                10,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null(),
+            );
             assert!(!h.is_null());
             let m: &'static Arc<Module> = Box::leak(Box::new(Arc::new(Module::default())));
             let proc: unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT = faulty;

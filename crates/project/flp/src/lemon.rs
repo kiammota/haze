@@ -153,7 +153,8 @@ mod tests {
         assert_eq!(back.header().and_then(|h| h.ppq()), Some(96), "the FLP chunks read as before");
         let mut again = back.clone();
         to_lemon(&mut again, &[saved_by("Haze 0.2")]).unwrap();
-        let ids: Vec<(u8, Vec<u8>)> = events(&again).unwrap().iter().map(|e| (e.id, e.data().unwrap().to_vec())).collect();
+        let ids: Vec<(u8, Vec<u8>)> =
+            events(&again).unwrap().iter().map(|e| (e.id, e.data().unwrap().to_vec())).collect();
         assert_eq!(ids, vec![(230, vec![1, 2, 3]), (SAVED_BY, b"Haze 0.2".to_vec())]);
         assert_eq!(again.chunks.iter().filter(|c| c.tag == EXTRA).count(), 1);
         to_flp(&mut again);

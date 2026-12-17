@@ -94,7 +94,11 @@ mod tests {
 
     #[test]
     fn presets_round_trip() {
-        let p = Preset { class_id: "0123456789ABCDEF0123456789ABCDEF".into(), component: b"{\"a\":1}".to_vec(), controller: vec![] };
+        let p = Preset {
+            class_id: "0123456789ABCDEF0123456789ABCDEF".into(),
+            component: b"{\"a\":1}".to_vec(),
+            controller: vec![],
+        };
         let b = p.to_bytes();
         assert_eq!(&b[..4], b"VST3");
         assert_eq!(&b[8..40], b"0123456789ABCDEF0123456789ABCDEF");

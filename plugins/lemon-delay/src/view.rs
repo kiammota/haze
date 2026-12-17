@@ -110,7 +110,9 @@ impl Target {
     /// The setting's id ("" for the wordmark).
     pub fn id(&self) -> &str {
         match self {
-            Target::Knob(id) | Target::Fader(id) | Target::Slider(id) | Target::Switch(id) | Target::Choice(id, _) => id,
+            Target::Knob(id) | Target::Fader(id) | Target::Slider(id) | Target::Switch(id) | Target::Choice(id, _) => {
+                id
+            }
             Target::Logo => "",
         }
     }
@@ -268,7 +270,13 @@ fn switch(ui: &mut Ui, id: &str, x: f32, cy: f32, label: &str, disabled: bool) {
     st.on = on;
     lemon::toggle(ui.c, x + 6.0, cy, on, st);
     let lh = ui.c.line_height(LABEL);
-    let ink = if disabled { plug::OFF } else if st.hover { brand::TEXT } else { plug::DIM };
+    let ink = if disabled {
+        plug::OFF
+    } else if st.hover {
+        brand::TEXT
+    } else {
+        plug::DIM
+    };
     ui.c.text(LABEL, x + 18.0, (cy - lh / 2.0).round(), ink, label);
     ui.hit(hr, target);
 }

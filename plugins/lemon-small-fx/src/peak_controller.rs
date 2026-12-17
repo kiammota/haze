@@ -92,7 +92,12 @@ const CONTROLS: [Control; 12] = [
     knob("lfo_tension", LFO_X0, 2.0, "TENSION", true),
     knob("speed", LFO_X0, 3.0, "SPEED", false),
     knob("phase", LFO_X0, 4.0, "PHASE", false),
-    Control::Choice { id: "shape", x: SHAPE_X, top: MID - 40.0, names: &["SINE", "TRIANGLE", "SQUARE", "SAW", "RANDOM"] },
+    Control::Choice {
+        id: "shape",
+        x: SHAPE_X,
+        top: MID - 40.0,
+        names: &["SINE", "TRIANGLE", "SQUARE", "SAW", "RANDOM"],
+    },
     Control::Choice { id: "ramp", x: RAMP_X0 + 13.0, top: MID - 16.0, names: &["OFF", "ON"] },
     Control::Choice { id: "mute", x: MUTE_X0 + 13.0, top: MID - 16.0, names: &["OFF", "ON"] },
 ];
@@ -182,7 +187,10 @@ fn parse(k: usize, s: &str) -> Option<i32> {
         LFO_AMOUNT => Some(nearest_rising(range, leading_number(&low)?, |v| dsp::lfo_factor(v) * 100.0)),
         TENSION | LFO_TENSION | DECAY => nearest(range, leading_number(&low)?, |v| Some(f64::from(v) / 128.0 * 100.0)),
         SPEED => Some(nearest_rising(range, leading_number(&low)?, beats)),
-        SHAPE => dsp::SHAPES.iter().position(|n| n.to_ascii_lowercase().starts_with(&low) && !low.is_empty()).map(|i| i as i32),
+        SHAPE => dsp::SHAPES
+            .iter()
+            .position(|n| n.to_ascii_lowercase().starts_with(&low) && !low.is_empty())
+            .map(|i| i as i32),
         _ => match low.as_str() {
             "on" | "1" => Some(1),
             "off" | "0" => Some(0),
@@ -226,7 +234,20 @@ mod tests {
     fn the_state_is_the_originals() {
         let b = default_state(SPEC);
         assert_eq!(b, Settings::default().to_state());
-        let s = Settings { base: 12800, amount: -256, tension: 128, decay: 30, lfo_base: 12800, lfo_amount: 256, lfo_tension: -128, speed: 13000, shape: 3, phase: 12800, mute: true, ramp: true };
+        let s = Settings {
+            base: 12800,
+            amount: -256,
+            tension: 128,
+            decay: 30,
+            lfo_base: 12800,
+            lfo_amount: 256,
+            lfo_tension: -128,
+            speed: 13000,
+            shape: 3,
+            phase: 12800,
+            mute: true,
+            ramp: true,
+        };
         let fl = s.to_state();
         let v = values_of(SPEC, &fl);
         assert_eq!(settings(&v), s);

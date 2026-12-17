@@ -53,9 +53,13 @@ impl Editor for FontEditor {
         let _ = &context;
         match parent {
             #[cfg(windows)]
-            ParentWindowHandle::Win32Hwnd(hwnd) => Box::new(win32::open(hwnd, scale, self.params.clone(), self.shared.clone(), self.hwnd.clone())),
+            ParentWindowHandle::Win32Hwnd(hwnd) => {
+                Box::new(win32::open(hwnd, scale, self.params.clone(), self.shared.clone(), self.hwnd.clone()))
+            }
             #[cfg(target_os = "linux")]
-            ParentWindowHandle::X11Window(window) => Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), &self.slot)),
+            ParentWindowHandle::X11Window(window) => {
+                Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), &self.slot))
+            }
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
                 let scale = plugkit::gui::backing_scale(view as usize);
@@ -170,7 +174,18 @@ impl Logic {
     }
 
     pub fn new(params: Arc<FontParams>, shared: Arc<Shared>) -> Self {
-        Logic { params, shared, view: ViewState::default(), hits: Vec::new(), drag: None, patch_drag: None, hint: String::new(), hosted: false, made: std::cell::Cell::new(0), told: 0 }
+        Logic {
+            params,
+            shared,
+            view: ViewState::default(),
+            hits: Vec::new(),
+            drag: None,
+            patch_drag: None,
+            hint: String::new(),
+            hosted: false,
+            made: std::cell::Cell::new(0),
+            told: 0,
+        }
     }
 
     pub fn dragging(&self) -> bool {
@@ -260,16 +275,28 @@ impl Logic {
             Some(Target::Prev) => "Previous preset".into(),
             Some(Target::Next) => "Next preset".into(),
             Some(Target::Value(c @ (Control::ReverbLevel | Control::ChorusLevel))) if mode == Mode::Classic => {
-                format!("{}: {}	Classic plays no built-in effects", view::name(*c), view::text(*c, st.control(*c), mode))
+                format!(
+                    "{}: {}	Classic plays no built-in effects",
+                    view::name(*c),
+                    view::text(*c, st.control(*c), mode)
+                )
             }
             Some(Target::Value(c)) => format!("{}: {}", view::name(*c), view::text(*c, st.control(*c), mode)),
             Some(Target::Send(fx)) => {
                 let tr = st.send(*fx);
                 let what = if *fx == 0 { "Reverb" } else { "Chorus" };
-                if tr < 0 { format!("{what} send: none") } else { format!("{what} send: mixer track {tr}	kept in the project, not played") }
+                if tr < 0 {
+                    format!("{what} send: none")
+                } else {
+                    format!("{what} send: mixer track {tr}	kept in the project, not played")
+                }
             }
             Some(Target::BuiltIn(fx)) => {
-                let s = format!("{} built-in: {}", if *fx == 0 { "Reverb" } else { "Chorus" }, if st.built_in(*fx) { "on" } else { "off" });
+                let s = format!(
+                    "{} built-in: {}",
+                    if *fx == 0 { "Reverb" } else { "Chorus" },
+                    if st.built_in(*fx) { "on" } else { "off" }
+                );
                 if mode == Mode::Classic { format!("{s}	Classic plays no built-in effects") } else { s }
             }
             Some(Target::Mode(m)) => Self::mode_hint(*m).into(),
@@ -284,7 +311,9 @@ impl Logic {
         let mut acts = vec![Act::Repaint];
         match (&t, btn) {
             (Target::Open, Btn::Left) => acts.push(Act::OpenDialog),
-            (Target::Name, Btn::Left | Btn::Right) if self.preset_count() > 0 => acts.push(Act::Menu(MenuReq::Presets, x, y)),
+            (Target::Name, Btn::Left | Btn::Right) if self.preset_count() > 0 => {
+                acts.push(Act::Menu(MenuReq::Presets, x, y))
+            }
             (Target::Prev, Btn::Left) => self.step_preset(-1),
             (Target::Next, Btn::Left) => self.step_preset(1),
             (Target::Patch, Btn::Left) => {
@@ -449,7 +478,11 @@ impl Logic {
             self.set_raw(c, c.off());
             return;
         }
-        let num: String = t.chars().skip_while(|ch| !(ch.is_ascii_digit() || *ch == '-')).take_while(|ch| ch.is_ascii_digit() || *ch == '-' || *ch == '.').collect();
+        let num: String = t
+            .chars()
+            .skip_while(|ch| !(ch.is_ascii_digit() || *ch == '-'))
+            .take_while(|ch| ch.is_ascii_digit() || *ch == '-' || *ch == '.')
+            .collect();
         if let Ok(v) = num.parse::<f64>() {
             let (lo, hi) = c.range();
             self.set_raw(c, (v.round() as i32).clamp(lo, hi));
@@ -470,10 +503,20 @@ impl Logic {
     pub fn paint(&mut self, c: &mut ui::Canvas, palette: &theme::Palette) {
         let st = self.state();
         let font = self.shared.current_font();
-        let preset = self.shared.current_preset().and_then(|i| font.as_ref()?.presets.get(i)).map(|p| (p.bank, p.program, p.name.clone()));
+        let preset = self
+            .shared
+            .current_preset()
+            .and_then(|i| font.as_ref()?.presets.get(i))
+            .map(|p| (p.bank, p.program, p.name.clone()));
         let error = self.shared.error.lock().map(|e| e.clone()).unwrap_or_default();
         let hint = if self.hosted { String::new() } else { self.hint.clone() };
-        let look = view::Look { state: &st, mode: self.params.mode(), font: font.map(|f| f.name.clone()), preset, error: &error };
+        let look = view::Look {
+            state: &st,
+            mode: self.params.mode(),
+            font: font.map(|f| f.name.clone()),
+            preset,
+            error: &error,
+        };
         self.hits = view::paint(c, palette, &self.view, &look, &hint);
     }
 }
@@ -492,7 +535,9 @@ mod win32 {
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OPENFILENAMEW};
     use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
+    };
     use windows_sys::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, HDROP};
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -537,7 +582,13 @@ mod win32 {
         Mods { ctrl, shift, alt }
     }
 
-    pub fn open(parent: *mut c_void, scale: f32, params: Arc<FontParams>, shared: Arc<Shared>, slot: Arc<AtomicIsize>) -> Handle {
+    pub fn open(
+        parent: *mut c_void,
+        scale: f32,
+        params: Arc<FontParams>,
+        shared: Arc<Shared>,
+        slot: Arc<AtomicIsize>,
+    ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let px = |v: u32| (v as f32 * scale).round() as u32;
         let size = (px(view::W), px(view::H));
@@ -635,7 +686,12 @@ mod win32 {
                 }
                 WM_MOUSEMOVE => {
                     if !w.tracking {
-                        let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
+                        let mut tme = TRACKMOUSEEVENT {
+                            cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                            dwFlags: TME_LEAVE,
+                            hwndTrack: hwnd,
+                            dwHoverTime: 0,
+                        };
                         TrackMouseEvent(&mut tme);
                         w.tracking = true;
                     }
@@ -878,7 +934,13 @@ mod gui {
         }
     }
 
-    pub fn open(parent: px::Parent, scale: f32, params: Arc<FontParams>, shared: Arc<Shared>, slot: &px::Slot) -> Handle {
+    pub fn open(
+        parent: px::Parent,
+        scale: f32,
+        params: Arc<FontParams>,
+        shared: Arc<Shared>,
+        slot: &px::Slot,
+    ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let size = ((view::W as f32 * scale).round() as u32, (view::H as f32 * scale).round() as u32);
         let sh = shared.clone();
@@ -888,7 +950,18 @@ mod gui {
         let thread = px::spawn(parent, size, slot, move |win| {
             let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
             let logic = Logic::new(params, shared);
-            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
+            let ed = Ed {
+                win,
+                canvas,
+                buf: Vec::new(),
+                scale,
+                size,
+                logic,
+                palette: plugkit::palette(),
+                last_hint: String::new(),
+                dirty: true,
+                link: peer,
+            };
             ed.run();
         });
         if thread.is_none() {
@@ -1020,7 +1093,9 @@ mod gui {
         if plugkit::no_modal() {
             return None;
         }
-        let path = win.dialog(move || rfd::FileDialog::new().set_title("Open a SoundFont").add_filter("SoundFonts", &["sf2"]).pick_file());
+        let path = win.dialog(move || {
+            rfd::FileDialog::new().set_title("Open a SoundFont").add_filter("SoundFonts", &["sf2"]).pick_file()
+        });
         path.flatten().map(|p| p.to_string_lossy().into_owned())
     }
 }
@@ -1102,7 +1177,19 @@ mod tests {
         let mut l = logic();
         let font = std::env::var("OS_SF2").map(std::path::PathBuf::from).unwrap_or_else(|_| {
             let p = std::env::temp_dir().join(format!("lemon-sf-ed-{}-shot.sf2", std::process::id()));
-            std::fs::write(&p, crate::sf2::tests::named_font_bytes(&[8000; 400], 44100, (0, 0), &[], 4, "Lemon Demo Kit", "Soft Strings")).unwrap();
+            std::fs::write(
+                &p,
+                crate::sf2::tests::named_font_bytes(
+                    &[8000; 400],
+                    44100,
+                    (0, 0),
+                    &[],
+                    4,
+                    "Lemon Demo Kit",
+                    "Soft Strings",
+                ),
+            )
+            .unwrap();
             p
         });
         l.load(&font.to_string_lossy());
@@ -1115,7 +1202,8 @@ mod tests {
         paint(&mut l);
         l.view.mouse = Some(centre(&l, &Target::Value(Control::Cutoff)));
         // `OS_SHOT_SCALE` sets the display scale (2 when unset).
-        let k: f32 = std::env::var("OS_SHOT_SCALE").ok().and_then(|v| v.parse().ok()).filter(|k: &f32| *k > 0.0).unwrap_or(2.0);
+        let k: f32 =
+            std::env::var("OS_SHOT_SCALE").ok().and_then(|v| v.parse().ok()).filter(|k: &f32| *k > 0.0).unwrap_or(2.0);
         let mut c = ui::Canvas::new((view::W as f32 * k) as u32, (view::H as f32 * k) as u32, k).unwrap();
         l.paint(&mut c, &plugkit::palette());
         c.pixmap.save_png(std::path::Path::new(&dir).join("lemon_soundfont.png")).unwrap();

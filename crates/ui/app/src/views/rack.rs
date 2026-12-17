@@ -52,7 +52,14 @@ pub fn cols(s: &State) -> Cols {
     let mix_off = if s.rack.show_mixer { 0.0 } else { rk::MIX_W };
     let name_w = (rk::NAME_W * s.rack.name_pct as f32 / 100.0).round();
     let dx = name_w - rk::FL_NAME_W - mix_off;
-    Cols { name_x: 108.0 - mix_off, name_w, dx, slot_x: 200.0 + dx, step_x: 217.0 + dx, loop_w: if rk::loop_boxes(s) { rk::LOOP_W } else { 0.0 } }
+    Cols {
+        name_x: 108.0 - mix_off,
+        name_w,
+        dx,
+        slot_x: 200.0 + dx,
+        step_x: 217.0 + dx,
+        loop_w: if rk::loop_boxes(s) { rk::LOOP_W } else { 0.0 },
+    }
 }
 
 /// Width of a window showing one step (§5: W = 259 + 16·(n − 1) in the default layout).
@@ -168,10 +175,13 @@ pub fn row_at(s: &State, y: f32) -> Option<usize> {
     if y < inner.y || y >= inner.bottom() {
         return None;
     }
-    layout(s).into_iter().find(|p| {
-        let band = row_y(s, p) - (ROW_H - 22.0) / 2.0;
-        y >= band && y < band + p.pitch()
-    }).map(|p| p.row)
+    layout(s)
+        .into_iter()
+        .find(|p| {
+            let band = row_y(s, p) - (ROW_H - 22.0) / 2.0;
+            y >= band && y < band + p.pitch()
+        })
+        .map(|p| p.row)
 }
 
 /// The name button of row `r` when it is shown.
@@ -198,7 +208,14 @@ fn sx(s: &State) -> f32 {
 
 /// Name width that fits the longest channel name (Options > Channel button width > Size to fit).
 pub fn fit_name_w(s: &State) -> f32 {
-    let longest = s.session.project.channels.iter().map(|c| c.name.as_deref().unwrap_or("Channel 00").chars().count()).max().unwrap_or(8);
+    let longest = s
+        .session
+        .project
+        .channels
+        .iter()
+        .map(|c| c.name.as_deref().unwrap_or("Channel 00").chars().count())
+        .max()
+        .unwrap_or(8);
     (longest as f32 * 7.5 + 14.0).max(40.0)
 }
 
@@ -228,7 +245,10 @@ pub fn step_columns(s: &State, a: f64, b: f64) -> Vec<Rect> {
     let inner = panel(win);
     let x0 = win.x + cols(s).step_x - sx(s);
     let bottom = win.bottom() - 22.0;
-    [ka, kb].into_iter().map(|k| Rect::new(x0 + STEP_W * k as f32 - 2.0, inner.y, STEP_W + 1.0, bottom - inner.y)).collect()
+    [ka, kb]
+        .into_iter()
+        .map(|k| Rect::new(x0 + STEP_W * k as f32 - 2.0, inner.y, STEP_W + 1.0, bottom - inner.y))
+        .collect()
 }
 
 /// The bars area of the graph editor (above its tab row).
@@ -317,7 +337,11 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
         if p.zipped {
             // A zipped row: a 7 px bar in the name column (§17).
             let zr = Rect::new(nb.x, ry + 1.0, nb.w, 7.0);
-            ui.hit(Rect::new(zr.x, zr.y - 2.0, zr.w, rk::ZIP_H), Action::ChannelSelect(i), "Collapsed channel - Alt+U expands all");
+            ui.hit(
+                Rect::new(zr.x, zr.y - 2.0, zr.w, rk::ZIP_H),
+                Action::ChannelSelect(i),
+                "Collapsed channel - Alt+U expands all",
+            );
             let col = ch.color.map(rgb).unwrap_or(t.name_button);
             ui.c.fill_rrect(zr, 2.0, if focused { col.shade(0.2) } else { col });
             if selected {
@@ -334,14 +358,26 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
             rack_led(ui, x + 17.5, ry + 12.5, ch.enabled);
         }
         // Pan and volume knobs (§11).
-        ui.hit(Rect::new(x + 27.0, ry + 5.0, 15.0, 16.0), Action::Knob(KnobId::ChanPan(i)), s.knob_text(KnobId::ChanPan(i)));
+        ui.hit(
+            Rect::new(x + 27.0, ry + 5.0, 15.0, 16.0),
+            Action::Knob(KnobId::ChanPan(i)),
+            s.knob_text(KnobId::ChanPan(i)),
+        );
         row_knob(ui, x + 34.5, ry + 13.0, s.knob_at(KnobId::ChanPan(i), x + 34.5, ry + 13.0, 8.5));
-        ui.hit(Rect::new(x + 44.0, ry + 5.0, 15.0, 16.0), Action::Knob(KnobId::ChanVol(i)), s.knob_text(KnobId::ChanVol(i)));
+        ui.hit(
+            Rect::new(x + 44.0, ry + 5.0, 15.0, 16.0),
+            Action::Knob(KnobId::ChanVol(i)),
+            s.knob_text(KnobId::ChanVol(i)),
+        );
         row_knob(ui, x + 51.5, ry + 13.0, s.knob_at(KnobId::ChanVol(i), x + 51.5, ry + 13.0, 8.5));
         // Mixer track box (§12).
         if s.rack.show_mixer {
             let mb = Rect::span(x + 66.0, x + 99.0, ry + 1.0, ry + 25.0);
-            let mhov = ui.hit(mb, Action::RackMixer(i), format!("Target mixer track: {}  (double-click)", insert_name(ch.mixer_track)));
+            let mhov = ui.hit(
+                mb,
+                Action::RackMixer(i),
+                format!("Target mixer track: {}  (double-click)", insert_name(ch.mixer_track)),
+            );
             let face = match (s.rack.colorful, ch.color) {
                 (true, Some(col)) => rgb(col).mix(t.rack_row_box, 0.5),
                 _ => t.rack_row_box,
@@ -353,7 +389,8 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
                 ui.c.fill_rect_gradient(mb.inset(1.0), face.shade(-0.04), face, 2.5);
             }
             // Brighter under High visibility (the Lemon look's brightest text colour, also on hover).
-            let num_c = if mhov && !(hv && lemon) { t.glyph } else { crate::high_visibility::rack_number(t, lemon, hv) };
+            let num_c =
+                if mhov && !(hv && lemon) { t.glyph } else { crate::high_visibility::rack_number(t, lemon, hv) };
             let label = if ch.mixer_track == 0 { "M".to_string() } else { ch.mixer_track.to_string() };
             let nf = super::light(19.0);
             let lh = ui.c.line_height(nf);
@@ -361,7 +398,11 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
             spin_mark(ui, x + 94.0, ry + 13.0, t.text_dim.shade(-0.1));
         }
         // Name button (§13): the channel colour fills the face.
-        let nhov = ui.hit(nb, Action::ChannelSelect(i), "Click: plugin window, Shift+click: rename, right-click: channel menu");
+        let nhov = ui.hit(
+            nb,
+            Action::ChannelSelect(i),
+            "Click: plugin window, Shift+click: rename, right-click: channel menu",
+        );
         let base = ch.color.map_or(t.name_button, |col| rgb(col).mix(t.name_button, NAME_MIX));
         let face = if focused { base.shade(0.18).mix(t.name_button_sel, 0.5) } else { base };
         let face = if nhov { face.shade(0.06) } else { face };
@@ -373,7 +414,12 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
         } else {
             ui.c.fill_rrect(nb, 3.0, t.rack_control_border.shade(0.08));
             ui.c.fill_rect(Rect::new(nb.x + 1.0, nb.y + 1.0, nb.w - 2.0, 1.0), face.shade(0.12));
-            ui.c.fill_rect_gradient(Rect::new(nb.x + 1.0, nb.y + 2.0, nb.w - 2.0, nb.h - 4.0), face.shade(0.03), face.shade(-0.04), 1.5);
+            ui.c.fill_rect_gradient(
+                Rect::new(nb.x + 1.0, nb.y + 2.0, nb.w - 2.0, nb.h - 4.0),
+                face.shade(0.03),
+                face.shade(-0.04),
+                1.5,
+            );
             let col = if ch.color.is_some() { name_c.shade(0.2) } else { name_c };
             if focused { col.shade(0.25) } else { col }
         };
@@ -442,15 +488,26 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
         if s.rack_roll_view || !plain_steps(notes, ch.index) {
             let block = Rect::span(step_x0 - 2.0, steps_right + 2.0, ry - 2.0, ry + 28.0);
             // Show complete piano roll preview unticked: the preview follows the steps, showing the visible bars' notes.
-            let grid = (!s.rack.opts.contains(rk::COMPLETE_PREVIEW)).then(|| (step_x0 - sx, STEP_W / per_step.max(1) as f32));
+            let grid =
+                (!s.rack.opts.contains(rk::COMPLETE_PREVIEW)).then(|| (step_x0 - sx, STEP_W / per_step.max(1) as f32));
             mini_roll(ui, block, notes, ch.index, per_step, &bars, focused, grid);
-            ui.hit(block.intersect(&rows_clip), Action::RackRoll(i), "Piano roll preview - click to open the Piano roll");
+            ui.hit(
+                block.intersect(&rows_clip),
+                Action::RackRoll(i),
+                "Piano roll preview - click to open the Piano roll",
+            );
             // Show a mute button on the piano roll preview (§17, on by default): the LED's switch at the preview's left
             // end (Haze's design: a speaker, struck through while the channel is muted).
             if s.rack.opts.contains(rk::PREVIEW_MUTE) {
                 let mb = Rect::new(block.x + 4.0, block.cy() - 7.0, 14.0, 14.0);
                 let hov = ui.hit(mb.intersect(&rows_clip), Action::ChannelEnable(i), "Mute / solo  (shift/ctrl+)0..9");
-                let col = if hov { ui.t.tx(0xffffff) } else if ch.enabled { t.glyph } else { t.glyph.shade(-0.3) };
+                let col = if hov {
+                    ui.t.tx(0xffffff)
+                } else if ch.enabled {
+                    t.glyph
+                } else {
+                    t.glyph.shade(-0.3)
+                };
                 ui.c.icon(if ch.enabled { &ui::tabler::VOLUME } else { &ui::tabler::VOLUME_OFF }, mb, col);
             }
         } else {
@@ -459,8 +516,20 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
             for k in first_step..(first_step + steps_shown + 1) {
                 let sr = Rect::new(step_x0 + STEP_W * k as f32 - sx, ry + 4.0, 13.0, 19.0);
                 let on = rk::step_on(notes, ch.index, k, per_step);
-                let hov = ui.hit(sr.intersect(&step_area), Action::Step(i, k), "Step - click or drag to paint (left / right)");
-                step_button(ui, sr, (k / group) % 2 == 1, on, k >= row_len, hov, on && cur_step.is_some_and(|c| c % len.max(1) == k));
+                let hov = ui.hit(
+                    sr.intersect(&step_area),
+                    Action::Step(i, k),
+                    "Step - click or drag to paint (left / right)",
+                );
+                step_button(
+                    ui,
+                    sr,
+                    (k / group) % 2 == 1,
+                    on,
+                    k >= row_len,
+                    hov,
+                    on && cur_step.is_some_and(|c| c % len.max(1) == k),
+                );
             }
             ui.c.pop_clip();
         }
@@ -475,7 +544,13 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
                 ui.c.fill_rrect(lb, 3.0, t.rack_control_border);
                 ui.c.fill_rect_gradient(lb.inset(1.0), t.rack_row_box.shade(-0.04), t.rack_row_box, 2.5);
             }
-            let tc = if !has { t.text_dim.shade(-0.3) } else if lhov { t.glyph } else { t.text_dim.shade(0.08) };
+            let tc = if !has {
+                t.text_dim.shade(-0.3)
+            } else if lhov {
+                t.glyph
+            } else {
+                t.text_dim.shade(0.08)
+            };
             // Advanced looping's words ("Beat") take a smaller font to fit.
             let txt = rk::loop_box_text(&s.session, i);
             let font = if rk::advanced(&s.session) { Font::new(10) } else { Font::new(13) };
@@ -506,27 +581,31 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
     super::scrollbar(ui, track, false, sx, view, total_steps as f32 * STEP_W, Scroll::RackX);
     // Redraw the bar in the rack's own look: flat track, thin dark thumb, end chevrons (Classic only).
     if !lemon {
-    ui.c.fill_rect(track, t.scrollbar);
-    ui.c.fill_rect(Rect::new(track.x, track.y, 1.0, track.h), ui.t.s(0x181c1e));
-    ui.c.fill_rect(Rect::new(track.right() - 1.0, track.y, 1.0, track.h), ui.t.s(0x181c1e));
-    let total_px = total_steps as f32 * STEP_W;
-    let tlen = (view / total_px * track.w).clamp(16.0f32.min(track.w), track.w.max(0.0));
-    let max = (total_px - view).max(0.0);
-    let off = if max > 0.0 { sx / max * (track.w - tlen) } else { 0.0 };
-    // Light thumb and chevrons under High visibility (`ui::kit::scroll_thumb`, `scroll_arrow`).
-    let thumb_c = if hv { ui::kit::scroll_thumb(t, ui::kit::State::NORMAL, true) } else { ui.t.s(0x14181a) };
-    ui.c.fill_rect(Rect::new(track.x + off + 6.0, track.y + 2.0, (tlen - 12.0).max(8.0), 3.0), thumb_c);
-    let chev = ui::kit::scroll_arrow(t, ui::kit::State::NORMAL, hv).unwrap_or(ui.t.s(0x3c4042));
-    let cy = track.cy();
-    ui.c.polyline(&[(track.x, cy - 3.0), (track.x - 3.0, cy), (track.x, cy + 3.0)], 1.3, chev);
-    ui.c.polyline(&[(x + w - 23.0, cy - 3.0), (x + w - 20.0, cy), (x + w - 23.0, cy + 3.0)], 1.3, chev);
+        ui.c.fill_rect(track, t.scrollbar);
+        ui.c.fill_rect(Rect::new(track.x, track.y, 1.0, track.h), ui.t.s(0x181c1e));
+        ui.c.fill_rect(Rect::new(track.right() - 1.0, track.y, 1.0, track.h), ui.t.s(0x181c1e));
+        let total_px = total_steps as f32 * STEP_W;
+        let tlen = (view / total_px * track.w).clamp(16.0f32.min(track.w), track.w.max(0.0));
+        let max = (total_px - view).max(0.0);
+        let off = if max > 0.0 { sx / max * (track.w - tlen) } else { 0.0 };
+        // Light thumb and chevrons under High visibility (`ui::kit::scroll_thumb`, `scroll_arrow`).
+        let thumb_c = if hv { ui::kit::scroll_thumb(t, ui::kit::State::NORMAL, true) } else { ui.t.s(0x14181a) };
+        ui.c.fill_rect(Rect::new(track.x + off + 6.0, track.y + 2.0, (tlen - 12.0).max(8.0), 3.0), thumb_c);
+        let chev = ui::kit::scroll_arrow(t, ui::kit::State::NORMAL, hv).unwrap_or(ui.t.s(0x3c4042));
+        let cy = track.cy();
+        ui.c.polyline(&[(track.x, cy - 3.0), (track.x - 3.0, cy), (track.x, cy + 3.0)], 1.3, chev);
+        ui.c.polyline(&[(x + w - 23.0, cy - 3.0), (x + w - 20.0, cy), (x + w - 23.0, cy + 3.0)], 1.3, chev);
     }
 
     // Resize zones: right edge, bottom edge, corner (§5).
     let (r, b) = (win.right(), win.bottom());
     ui.hit(Rect::span(r - 3.0, r + 4.0, y + 29.0, b - 8.0), Action::RackResize(EDGE_RIGHT), "Drag to resize");
     ui.hit(Rect::span(x, r - 8.0, b - 3.0, b + 4.0), Action::RackResize(EDGE_BOTTOM), "Drag to resize");
-    ui.hit(Rect::span(r - 10.0, r + 4.0, b - 10.0, b + 4.0), Action::RackResize(EDGE_RIGHT | EDGE_BOTTOM), "Drag to resize");
+    ui.hit(
+        Rect::span(r - 10.0, r + 4.0, b - 10.0, b + 4.0),
+        Action::RackResize(EDGE_RIGHT | EDGE_BOTTOM),
+        "Drag to resize",
+    );
 
     graph_editor(ui, s, sx, first_step, steps_shown);
 }
@@ -537,7 +616,10 @@ fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInfo) {
     let lemon = super::lemon(ui);
     let (x, y, r) = (win.x, win.y, win.right());
     let ohov = ui.hit(Rect::new(x + 8.0, y + 6.0, 16.0, 17.0), Action::RackOptions, "Channel options");
-    ui.c.fill_polygon(&[(x + 14.0, y + 10.5), (x + 18.5, y + 14.0), (x + 14.0, y + 17.5)], if ohov { ui.t.tx(0xffffff) } else { ui.t.tx(0xc2c8cc) });
+    ui.c.fill_polygon(
+        &[(x + 14.0, y + 10.5), (x + 18.5, y + 14.0), (x + 14.0, y + 17.5)],
+        if ohov { ui.t.tx(0xffffff) } else { ui.t.tx(0xc2c8cc) },
+    );
     // Loop starter: not available yet, greyed out.
     let sw = Rect::new(x + 34.0, y + 6.0, 16.0, 16.0);
     ui.off(sw, "Loop starter");
@@ -568,13 +650,22 @@ fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInfo) {
     let dots = Rect::new(x + 200.0 + c.dx, y + 5.0, 10.0, 20.0);
     let dhov = ui.hit(dots, Action::RackDots, "Drag to resize channel buttons");
     for k in 0..4 {
-        ui.c.fill_rect(Rect::new(x + 204.0 + c.dx, y + 8.0 + 4.0 * k as f32, 2.0, 2.0), if dhov { ui.t.tx(0xa0a4a6) } else { ui.t.s(0x4c4b47) });
+        ui.c.fill_rect(
+            Rect::new(x + 204.0 + c.dx, y + 8.0 + 4.0 * k as f32, 2.0, 2.0),
+            if dhov { ui.t.tx(0xa0a4a6) } else { ui.t.s(0x4c4b47) },
+        );
     }
     // Speaker: play / pause the pattern; orange while the pattern plays (§7).
     let spk = Rect::new(x + 213.0 + c.dx, y + 5.0, 19.0, 19.0);
     let shov = ui.hit(spk, Action::RackSpeaker, "Play / pause pattern");
     let pat_playing = f.playing && !f.paused && !f.song;
-    let sc = if pat_playing { ui.t.h(0xffa53a) } else if shov { ui.t.tx(0xffffff) } else { t.glyph };
+    let sc = if pat_playing {
+        ui.t.h(0xffa53a)
+    } else if shov {
+        ui.t.tx(0xffffff)
+    } else {
+        t.glyph
+    };
     icons::draw(ui.c, Icon::Speaker, Rect::new(x + 215.0 + c.dx, y + 7.0, 15.0, 15.0), sc);
     ui.c.push_clip(Rect::span(x + 236.0 + c.dx, r - 165.0, y, y + 29.0));
     // The window's name; "Instruments" where the full one does not fit before the swing knob.
@@ -624,12 +715,26 @@ fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInfo) {
         } else if lhov {
             ui.c.fill_rrect(lr, lk::r_btn(t), t.button_hi);
         }
-        ui.c.icon(&ui::tabler::REPEAT, lr.inset(2.5), if rk::loop_mode(&s.session) { lk::ink_on_lit(ui.t) } else { t.glyph });
+        ui.c.icon(
+            &ui::tabler::REPEAT,
+            lr.inset(2.5),
+            if rk::loop_mode(&s.session) { lk::ink_on_lit(ui.t) } else { t.glyph },
+        );
     } else {
         if rk::loop_mode(&s.session) || lhov {
             ui.c.stroke_rrect(lr, 3.0, 1.0, if rk::loop_mode(&s.session) { green } else { t.glyph.shade(-0.3) });
         }
-        ui.c.icon(&ui::tabler::REPEAT, lr.inset(2.5), if rk::loop_mode(&s.session) { green } else if lhov { ui.t.tx(0xffffff) } else { t.glyph });
+        ui.c.icon(
+            &ui::tabler::REPEAT,
+            lr.inset(2.5),
+            if rk::loop_mode(&s.session) {
+                green
+            } else if lhov {
+                ui.t.tx(0xffffff)
+            } else {
+                t.glyph
+            },
+        );
     }
     // Graph editor (§7, §14): blue outline when on.
     let gx = r - 58.0;
@@ -647,7 +752,13 @@ fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInfo) {
         if s.rack.graph_open || ghov {
             ui.c.stroke_rrect(gr, 3.0, 1.0, if s.rack.graph_open { blue } else { t.glyph.shade(-0.3) });
         }
-        if s.rack.graph_open { blue } else if ghov { ui.t.tx(0xffffff) } else { t.glyph }
+        if s.rack.graph_open {
+            blue
+        } else if ghov {
+            ui.t.tx(0xffffff)
+        } else {
+            t.glyph
+        }
     };
     for (i, hgt) in [5.0, 9.0, 6.0, 11.0, 4.0].into_iter().enumerate() {
         ui.c.fill_rect(Rect::new(gx - 7.0 + 3.0 * i as f32, y + 20.0 - hgt, 2.0, hgt), gc);
@@ -773,7 +884,13 @@ fn graph_editor(ui: &mut Ui, s: &State, sx: f32, first: u32, shown: u32) {
     for (i, tb) in Tab::ALL.into_iter().enumerate() {
         let r = Rect::new(tr.x + i as f32 * tw, tr.y, tw, tr.h);
         let hov = ui.hit(r, Action::RackGraphTab(i), tb.label());
-        let c = if tb == tab { ui.t.a(tb.color()) } else if hov { t.glyph } else { t.text_dim };
+        let c = if tb == tab {
+            ui.t.a(tb.color())
+        } else if hov {
+            t.glyph
+        } else {
+            t.text_dim
+        };
         ui.c.push_clip(r);
         ui.c.text_center(Font::new(12), r, c, tb.label());
         ui.c.pop_clip();
@@ -785,7 +902,16 @@ fn graph_editor(ui: &mut Ui, s: &State, sx: f32, first: u32, shown: u32) {
 /// Show complete piano roll preview unticked (§17), the x of tick 0 and the pixels per tick of the steps, so the
 /// preview shows the notes of the bars in view, under their steps.
 #[allow(clippy::too_many_arguments)]
-fn mini_roll(ui: &mut Ui, block: Rect, notes: &[model::Note], ch: u16, per_step: u32, bars: &[(u32, u32)], focused: bool, grid: Option<(f32, f32)>) {
+fn mini_roll(
+    ui: &mut Ui,
+    block: Rect,
+    notes: &[model::Note],
+    ch: u16,
+    per_step: u32,
+    bars: &[(u32, u32)],
+    focused: bool,
+    grid: Option<(f32, f32)>,
+) {
     // (separator, fill) for odd and even bars.
     let shades = if focused {
         [(ui.t.s(0x040709), ui.t.s(0x111416)), (ui.t.s(0x000002), ui.t.s(0x0a0d0f))]
@@ -877,7 +1003,13 @@ fn add_button(ui: &mut Ui, x: f32, w: f32, bottom: f32) {
     ui.c.fill_rect(Rect::new(cx - 1.0, cy - 4.5, 2.0, 9.0), c);
     if hov && !lemon {
         let (l, r) = (x + 3.0, x + w - 1.0);
-        let pts = [(l, bottom - 24.0), (r, bottom - 24.0), (r - 8.0, bottom - 6.0), (l + 7.0, bottom - 6.0), (l, bottom - 24.0)];
+        let pts = [
+            (l, bottom - 24.0),
+            (r, bottom - 24.0),
+            (r - 8.0, bottom - 6.0),
+            (l + 7.0, bottom - 6.0),
+            (l, bottom - 24.0),
+        ];
         ui.c.polyline(&pts, 2.0, t.add_hover);
     }
 }
@@ -903,7 +1035,13 @@ pub fn paint_fill(ui: &mut Ui, s: &State) {
     let hov = super::close_button(ui, close, close, Action::RackFill(FillHit::Close), "Close");
     icons::draw(ui.c, Icon::Close, close.inset(1.5), if hov { ui.t.tx(0xffffff) } else { t.glyph });
     // Preview row: the channel.
-    let name = s.session.project.channels.get(fd.row).map(|c| c.name.clone().unwrap_or_else(|| format!("Channel {}", c.index + 1))).unwrap_or_default();
+    let name = s
+        .session
+        .project
+        .channels
+        .get(fd.row)
+        .map(|c| c.name.clone().unwrap_or_else(|| format!("Channel {}", c.index + 1)))
+        .unwrap_or_default();
     ui.c.text(font, r.x + 12.0, r.y + 34.0, t.text_dim, "Preview");
     ui.c.fill_polygon(&[(r.x + 70.0, r.y + 38.0), (r.x + 75.0, r.y + 42.0), (r.x + 70.0, r.y + 46.0)], t.glyph);
     ui.c.text_clip(font, r.x + 82.0, r.y + 34.0, r.w - 94.0, t.text, &name);

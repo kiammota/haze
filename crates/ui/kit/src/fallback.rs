@@ -53,7 +53,12 @@ const KNOWN: &[&str] = &[
 ];
 /// Windows draws with GDI, which falls back by itself; the outline engine runs there only in tests.
 #[cfg(windows)]
-const KNOWN: &[&str] = &["C:\\Windows\\Fonts\\segoeui.ttf", "C:\\Windows\\Fonts\\msyh.ttc", "C:\\Windows\\Fonts\\malgun.ttf", "C:\\Windows\\Fonts\\seguisym.ttf"];
+const KNOWN: &[&str] = &[
+    "C:\\Windows\\Fonts\\segoeui.ttf",
+    "C:\\Windows\\Fonts\\msyh.ttc",
+    "C:\\Windows\\Fonts\\malgun.ttf",
+    "C:\\Windows\\Fonts\\seguisym.ttf",
+];
 
 /// Files read so far (`None`: unreadable), shared by every engine in the process.
 type Files = HashMap<PathBuf, Option<&'static [u8]>>;

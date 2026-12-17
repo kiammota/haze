@@ -77,7 +77,9 @@ impl Saved {
             return None;
         }
         match data[4] {
-            KIND_PARAMS | KIND_PARAMS_5 => Some(Saved::Params { program: None, values: floats(HEADER + 4, len_at(HEADER)?)? }),
+            KIND_PARAMS | KIND_PARAMS_5 => {
+                Some(Saved::Params { program: None, values: floats(HEADER + 4, len_at(HEADER)?)? })
+            }
             KIND_CHUNK | KIND_CHUNK_13 => {
                 let size = len_at(9)?;
                 let body = data.get(HEADER..HEADER.checked_add(size)?)?;
@@ -101,7 +103,10 @@ mod tests {
     fn chunks_read_back_with_the_header_fl_studio_writes() {
         let s = Saved::Chunk(b"#zip#\0data".to_vec());
         let b = s.to_bytes();
-        assert_eq!(&b[..21], &[0xF7, 0xFF, 0xFF, 0xFF, 12, 0xFE, 0xFF, 0xFF, 0xFF, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(
+            &b[..21],
+            &[0xF7, 0xFF, 0xFF, 0xFF, 12, 0xFE, 0xFF, 0xFF, 0xFF, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        );
         assert_eq!(&b[21..], b"#zip#\0data");
         assert_eq!(Saved::parse(&b, true), Some(s.clone()));
         // A plugin without chunks does not take another plugin's chunk as its parameters.
@@ -118,7 +123,8 @@ mod tests {
     fn parameter_lists_are_written_as_fl_studio_writes_them() {
         let s = Saved::Params { program: Some(3), values: vec![1.0, 0.8, 0.3] };
         let b = s.to_bytes();
-        let mut want = vec![0xF7, 0xFF, 0xFF, 0xFF, 4, 0xFE, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0];
+        let mut want =
+            vec![0xF7, 0xFF, 0xFF, 0xFF, 4, 0xFE, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0];
         [1.0f32, 0.8, 0.3].iter().for_each(|v| want.extend(v.to_le_bytes()));
         assert_eq!(b, want);
         // Read back by plugins with or without chunks; the program is not kept.

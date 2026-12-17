@@ -8,7 +8,7 @@
 use super::mock::{self, probe, GAIN_ID, SYNTH_ID};
 use super::*;
 use engine::{HostedEffect as _, Instrument as _};
-use host::{Library as _, ParamEvent, Plugin as _};
+use ::host::{Library as _, ParamEvent, Plugin as _};
 
 fn module(main: Main, name: &str) -> Arc<Module> {
     unsafe { Module::from_main(Path::new(&format!("/plugins/{name}")), main, None) }.expect("module")
@@ -39,8 +39,11 @@ fn a_plugin_file_lists_its_plugin_and_hands_the_describing_instance_on() {
     let m = module(mock::gain_main, "Mock Gain.dll");
     let d = &m.plugins()[0];
     assert_eq!(m.plugins().len(), 1);
-    assert_eq!((d.id.as_str(), d.name.as_str(), d.vendor.as_str(), d.version.as_str()), ("4D6B476E", "Mock Gain", "Mock Audio", "1.2.3"));
-    assert_eq!((d.format, d.kind), (host::Format::Vst2, host::Kind::Effect));
+    assert_eq!(
+        (d.id.as_str(), d.name.as_str(), d.vendor.as_str(), d.version.as_str()),
+        ("4D6B476E", "Mock Gain", "Mock Audio", "1.2.3")
+    );
+    assert_eq!((d.format, d.kind), (::host::Format::Vst2, ::host::Kind::Effect));
     assert_eq!(d.features, ["Fx"]);
     assert_eq!(d.uid(), "vst2:4D6B476E");
     // The instance that described it waits for the first instance asked for; later ones are new.
@@ -63,7 +66,10 @@ fn a_shell_lists_its_plugins_and_creates_each_by_id() {
     let list: Vec<_> = m.plugins().iter().map(|d| (d.id.clone(), d.name.clone(), d.kind)).collect();
     assert_eq!(
         list,
-        [(id_text(GAIN_ID), "Shell Gain".to_string(), host::Kind::Effect), (id_text(SYNTH_ID), "Shell Synth".to_string(), host::Kind::Instrument)]
+        [
+            (id_text(GAIN_ID), "Shell Gain".to_string(), ::host::Kind::Effect),
+            (id_text(SYNTH_ID), "Shell Synth".to_string(), ::host::Kind::Instrument)
+        ]
     );
     assert_eq!(probe(|p| p.live), 0, "a shell keeps no instance");
     clear();
@@ -80,7 +86,7 @@ fn activation_sets_the_plugin_up_then_resumes_it_and_teardown_reverses_it() {
     clear();
     assert!(p.activate(48000));
     assert_eq!(probe(|p| p.log.clone()), ["rate 48000", "block 4096", "resume 1"]);
-    assert_eq!(host::Plugin::latency(&p), 64, "the latency a resumed plugin reports");
+    assert_eq!(::host::Plugin::latency(&p), 64, "the latency a resumed plugin reports");
     let (mut l, mut r) = (vec![0.5; 64], vec![0.5; 64]);
     p.process_fx(48000, &mut l, &mut r);
     p.process_fx(48000, &mut l, &mut r);
@@ -118,7 +124,8 @@ fn effects_process_their_input_and_host_edits_are_not_reported_as_the_plugins() 
     p.activate(48000);
     assert!(p.set_param(0, 0.25));
     assert!(!p.set_param(9, 0.5));
-    let (mut l, mut r): (Vec<f32>, Vec<f32>) = ((0..100).map(|i| i as f32).collect(), (0..100).map(|i| -(i as f32)).collect());
+    let (mut l, mut r): (Vec<f32>, Vec<f32>) =
+        ((0..100).map(|i| i as f32).collect(), (0..100).map(|i| -(i as f32)).collect());
     p.process_fx(48000, &mut l, &mut r);
     assert_eq!(l[10], 5.0);
     assert_eq!(r[10], -5.0);
@@ -138,7 +145,10 @@ fn notes_go_on_their_midi_channel() {
     p.note_off(0, 60);
     p.note_off(0, 62);
     p.process(48000, &mut l, &mut r);
-    assert_eq!(probe(|p| p.midi.iter().map(|m| (m.1, m.2)).collect::<Vec<_>>()), [(0x93, 60), (0x90, 62), (0x83, 60), (0x80, 62)]);
+    assert_eq!(
+        probe(|p| p.midi.iter().map(|m| (m.1, m.2)).collect::<Vec<_>>()),
+        [(0x93, 60), (0x90, 62), (0x83, 60), (0x80, 62)]
+    );
 }
 
 #[test]
@@ -149,7 +159,10 @@ fn notes_reach_the_plugin_at_their_frames() {
     let (mut l, mut r) = (vec![0.0; 64], vec![0.0; 64]);
     p.process(48000, &mut l, &mut r);
     assert_eq!(probe(|p| p.midi.clone()), [(10, 0x90, 60, 127)]);
-    assert!(l[..10].iter().all(|v| *v == 0.0) && l[10..].iter().all(|v| *v == 0.5), "the note sounds from its frame on");
+    assert!(
+        l[..10].iter().all(|v| *v == 0.0) && l[10..].iter().all(|v| *v == 0.5),
+        "the note sounds from its frame on"
+    );
     assert_eq!(r, l);
     assert_eq!(p.voices(), 1);
     assert!(p.active());
@@ -178,7 +191,10 @@ fn glides_are_pitch_bend() {
     p.note_on(12, 64, 1.0);
     let (mut l, mut r) = (vec![0.0; 16], vec![0.0; 16]);
     p.process(48000, &mut l, &mut r);
-    assert_eq!(probe(|p| p.midi.clone()), [(0, 0x90, 60, 127), (4, 0xE0, 0, 0x60), (8, 0xE0, 0, 0), (12, 0xE0, 0, 0x40), (12, 0x90, 64, 127)]);
+    assert_eq!(
+        probe(|p| p.midi.clone()),
+        [(0, 0x90, 60, 127), (4, 0xE0, 0, 0x60), (8, 0xE0, 0, 0), (12, 0xE0, 0, 0x40), (12, 0x90, 64, 127)]
+    );
     p.tune(0, 64, 2.0);
     p.process(48000, &mut l, &mut r);
     p.reset();
@@ -251,7 +267,14 @@ fn the_transport_reaches_the_plugin() {
     p.transport(&song);
     p.process(48000, &mut l, &mut r);
     let (flags, tempo, ppq, frames) = probe(|p| p.times[1]);
-    let want = PLAYING | TRANSPORT_CHANGED | TEMPO_VALID | PPQ_POS_VALID | BARS_VALID | TIME_SIG_VALID | CYCLE_ACTIVE | CYCLE_POS_VALID;
+    let want = PLAYING
+        | TRANSPORT_CHANGED
+        | TEMPO_VALID
+        | PPQ_POS_VALID
+        | BARS_VALID
+        | TIME_SIG_VALID
+        | CYCLE_ACTIVE
+        | CYCLE_POS_VALID;
     assert_eq!(flags, want);
     assert_eq!((tempo, ppq, frames), (140.0, 4.0, 96000.0));
     let t = p.inst.shared.time();
@@ -278,8 +301,17 @@ fn the_first_block_after_a_stop_or_an_export_reports_a_transport_change() {
     use abi::time::*;
     let (_m, mut p) = synth();
     p.activate(48000);
-    let song =
-        engine::TransportInfo { playing: true, tempo: 120.0, frame: 0, beats: 0.0, bar_start: 0.0, bar: 0, numerator: 4, denominator: 4, looping: None };
+    let song = engine::TransportInfo {
+        playing: true,
+        tempo: 120.0,
+        frame: 0,
+        beats: 0.0,
+        bar_start: 0.0,
+        bar: 0,
+        numerator: 4,
+        denominator: 4,
+        looping: None,
+    };
     let (mut l, mut r) = (vec![0.0; 64], vec![0.0; 64]);
     let mut block = |p: &mut Plugin, song: Option<&engine::TransportInfo>| {
         if let Some(s) = song {
@@ -294,7 +326,11 @@ fn the_first_block_after_a_stop_or_an_export_reports_a_transport_change() {
     assert_eq!(block(&mut p, Some(&song)), PLAYING, "nothing changed");
     p.reset();
     p.set_offline(false);
-    assert_eq!(p.inst.shared.time().flags & (PLAYING | TRANSPORT_CHANGED), 0, "stopped at once, for plugins that read it in between");
+    assert_eq!(
+        p.inst.shared.time().flags & (PLAYING | TRANSPORT_CHANGED),
+        0,
+        "stopped at once, for plugins that read it in between"
+    );
     // The live Play after it.
     assert_eq!(block(&mut p, Some(&song)), PLAYING | TRANSPORT_CHANGED);
     assert_eq!(block(&mut p, Some(&song)), PLAYING);
@@ -368,7 +404,7 @@ fn a_state_reaches_a_resumed_plugin_and_its_new_latency_is_taken() {
     clear();
     q.idle();
     assert_eq!(logged("resume"), ["resume 0", "resume 1"]);
-    assert_eq!(host::Plugin::latency(&q), 96);
+    assert_eq!(::host::Plugin::latency(&q), 96);
 }
 
 #[test]
@@ -376,9 +412,16 @@ fn parameters_describe_themselves() {
     let (_m, p) = gain();
     assert_eq!(p.param_count(), 2);
     let g = p.param_info(0).unwrap();
-    assert_eq!((g.id, g.name.as_str(), g.unit.as_str(), g.default, g.steps, g.group.as_str()), (0, "Gain", "dB", 0.5, 0, ""));
+    assert_eq!(
+        (g.id, g.name.as_str(), g.unit.as_str(), g.default, g.steps, g.group.as_str()),
+        (0, "Gain", "dB", 0.5, 0, "")
+    );
     let mode = p.param_info(1).unwrap();
-    assert_eq!((mode.name.as_str(), mode.steps, mode.group.as_str()), ("Mode", 1, "Main"), "a switch, from its properties");
+    assert_eq!(
+        (mode.name.as_str(), mode.steps, mode.group.as_str()),
+        ("Mode", 1, "Main"),
+        "a switch, from its properties"
+    );
     assert!(p.param_info(2).is_none());
     assert_eq!(p.param_text(0, 0.5).as_deref(), Some("1.00 dB"));
     assert_eq!(p.param_text(0, 0.9), None, "only the current value has a text");
@@ -430,7 +473,7 @@ fn a_change_of_outputs_and_latency_is_taken_on_idle() {
     clear();
     p.idle();
     assert_eq!(probe(|p| p.log.clone()), ["resume 0", "rate 48000", "block 4096", "resume 1"]);
-    assert_eq!((p.outs, host::Plugin::latency(&p)), (1, 128));
+    assert_eq!((p.outs, ::host::Plugin::latency(&p)), (1, 128));
     let (mut l, mut r) = (vec![0.5; 32], vec![0.25; 32]);
     p.process_fx(48000, &mut l, &mut r);
     // One output, heard on both sides.
@@ -449,13 +492,24 @@ fn the_host_answers_what_plugins_ask() {
     unsafe { mock::ask(e, abi::host_op::VENDOR_NAME, buf.as_mut_ptr().cast()) };
     assert_eq!(text(&buf), "Haze");
     assert_eq!(unsafe { mock::ask(e, abi::host_op::VERSION, std::ptr::null_mut()) }, 2400);
-    assert_eq!(unsafe { mock::ask(e, abi::host_op::GET_BLOCK_SIZE, std::ptr::null_mut()) }, 1024, "the usual default before activation");
+    assert_eq!(
+        unsafe { mock::ask(e, abi::host_op::GET_BLOCK_SIZE, std::ptr::null_mut()) },
+        1024,
+        "the usual default before activation"
+    );
     if !cfg!(target_os = "macos") {
         let dir = unsafe { mock::ask(e, abi::host_op::DIRECTORY, std::ptr::null_mut()) } as *const std::ffi::c_char;
         assert_eq!(unsafe { std::ffi::CStr::from_ptr(dir) }.to_str().unwrap(), "/plugins");
     }
-    assert_eq!(unsafe { host::callback(std::ptr::null_mut(), abi::host_op::VERSION, 0, 0, std::ptr::null_mut(), 0.0) }, 2400);
-    assert_eq!(unsafe { host::callback(std::ptr::null_mut(), abi::host_op::GET_TIME, 0, 0, std::ptr::null_mut(), 0.0) }, 0, "nothing to answer from");
+    assert_eq!(
+        unsafe { host::callback(std::ptr::null_mut(), abi::host_op::VERSION, 0, 0, std::ptr::null_mut(), 0.0) },
+        2400
+    );
+    assert_eq!(
+        unsafe { host::callback(std::ptr::null_mut(), abi::host_op::GET_TIME, 0, 0, std::ptr::null_mut(), 0.0) },
+        0,
+        "nothing to answer from"
+    );
 }
 
 #[test]
@@ -475,11 +529,11 @@ fn versions_and_kinds() {
     }
     assert_eq!(id_text(abi::fourcc(*b"4FTP")), "34465450");
     assert_eq!(id_text(-1), "FFFFFFFF");
-    assert_eq!(kind_of(flags::INSTRUMENT, category::UNKNOWN, 2), host::Kind::Instrument);
-    assert_eq!(kind_of(0, category::INSTRUMENT, 2), host::Kind::Instrument);
-    assert_eq!(kind_of(0, category::METERING, 0), host::Kind::Other, "nothing to hear");
-    assert_eq!(kind_of(0, category::OFFLINE, 2), host::Kind::Other);
-    assert_eq!(features_of(host::Kind::Effect, category::DELAY_OR_ECHO), ["Fx", "Reverb"]);
+    assert_eq!(kind_of(flags::INSTRUMENT, category::UNKNOWN, 2), ::host::Kind::Instrument);
+    assert_eq!(kind_of(0, category::INSTRUMENT, 2), ::host::Kind::Instrument);
+    assert_eq!(kind_of(0, category::METERING, 0), ::host::Kind::Other, "nothing to hear");
+    assert_eq!(kind_of(0, category::OFFLINE, 2), ::host::Kind::Other);
+    assert_eq!(features_of(::host::Kind::Effect, category::DELAY_OR_ECHO), ["Fx", "Reverb"]);
 }
 
 /// `OS_VST2_PLUGIN=<plugin file>`: lists it, creates its first plugin, plays a block and saves / restores its state.
@@ -500,7 +554,7 @@ fn hosts_a_plugin_from_env() {
         p.note_off(0, 60);
     }
     p.process(48000, &mut l, &mut r);
-    eprintln!("{} parameters, latency {}, editor {}", p.param_count(), host::Plugin::latency(&p), p.has_editor());
+    eprintln!("{} parameters, latency {}, editor {}", p.param_count(), ::host::Plugin::latency(&p), p.has_editor());
     if let Some(s) = p.save_state() {
         eprintln!("state: {} bytes", s.len());
         assert!(p.load_state(&s));

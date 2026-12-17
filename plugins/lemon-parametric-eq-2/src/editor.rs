@@ -19,7 +19,10 @@ use plugkit::vals::Vals;
 use plugkit::MenuDef;
 use ui::kit::menu::{Mark, MenuItem, MenuStyle};
 
-use crate::params::{self, byte, flag, freq_id, level_id, order_id, set_byte, set_flag, type_id, width_id, EqParams, Opt, MAIN_ID, ORDER_NAMES, TYPE_NAMES};
+use crate::params::{
+    self, byte, flag, freq_id, level_id, order_id, set_byte, set_flag, type_id, width_id, EqParams, Opt, MAIN_ID,
+    ORDER_NAMES, TYPE_NAMES,
+};
 use crate::view::{self, Hit, Target, ViewState, MAIN_FADER};
 use crate::Shared;
 
@@ -65,7 +68,9 @@ impl Editor for EqEditor {
                 Box::new(win32::open(hwnd, scale, self.params.clone(), self.shared.clone(), context, self.hwnd.clone()))
             }
             #[cfg(target_os = "linux")]
-            ParentWindowHandle::X11Window(window) => Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), context, &self.slot)),
+            ParentWindowHandle::X11Window(window) => {
+                Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), context, &self.slot))
+            }
             // macOS hosts set no scale (sizes are points): the editor paints at its window's backing scale.
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
@@ -112,7 +117,20 @@ const STEP_PX: f32 = 16.0;
 const FINE: f32 = 0.25;
 
 /// Note names in the Key menu's order and their semitone above C.
-const KEY_NAMES: [(&str, i32); 12] = [("A", 9), ("A#", 10), ("B", 11), ("C", 0), ("C#", 1), ("D", 2), ("D#", 3), ("E", 4), ("F", 5), ("F#", 6), ("G", 7), ("G#", 8)];
+const KEY_NAMES: [(&str, i32); 12] = [
+    ("A", 9),
+    ("A#", 10),
+    ("B", 11),
+    ("C", 0),
+    ("C#", 1),
+    ("D", 2),
+    ("D#", 3),
+    ("E", 4),
+    ("F", 5),
+    ("F#", 6),
+    ("G", 7),
+    ("G#", 8),
+];
 
 /// Frequency of a note (`semitone` above C, scientific octave; A4 = 440 Hz).
 pub fn note_hz(semitone: i32, octave: i32) -> f64 {
@@ -293,7 +311,20 @@ impl Logic {
 
     pub fn new(params: Arc<EqParams>, shared: Arc<Shared>, ctx: Option<Arc<dyn GuiContext>>) -> Self {
         let vals = Vals::new(&*params, params.live.clone(), ctx);
-        Logic { vals, params, shared, view: ViewState::default(), hits: Vec::new(), drag: None, hint: String::new(), copied: None, hosted: false, made: std::cell::Cell::new(0), told: 0, notch: None }
+        Logic {
+            vals,
+            params,
+            shared,
+            view: ViewState::default(),
+            hits: Vec::new(),
+            drag: None,
+            hint: String::new(),
+            copied: None,
+            hosted: false,
+            made: std::cell::Cell::new(0),
+            told: 0,
+            notch: None,
+        }
     }
 
     pub fn dragging(&self) -> bool {
@@ -335,13 +366,23 @@ impl Logic {
     fn hint_for(&self, t: Option<Target>, x: f32, y: f32) -> String {
         let extra = self.params.extra_copy();
         match t {
-            Some(Target::Token(k) | Target::Fader(k) | Target::Freq(k) | Target::Bw(k) | Target::Switch(k)) if k < BANDS => {
+            Some(Target::Token(k) | Target::Fader(k) | Target::Freq(k) | Target::Bw(k) | Target::Switch(k))
+                if k < BANDS =>
+            {
                 let h = self.band_hint(k);
-                if t == Some(Target::Switch(k)) { format!("Mute / solo\t{}", h.split('\t').nth(1).unwrap_or("")) } else { h }
+                if t == Some(Target::Switch(k)) {
+                    format!("Mute / solo\t{}", h.split('\t').nth(1).unwrap_or(""))
+                } else {
+                    h
+                }
             }
             Some(Target::Fader(_)) => format!("Main level: {}", params::db_text(f64::from(self.vals.plain(MAIN_ID)))),
             Some(Target::TypeTab(k) | Target::OrderMark(k)) => {
-                format!("Band {} order: {}", k + 1, ORDER_NAMES[(self.vals.plain(&order_id(k)).round() as i32 + 3).clamp(0, 6) as usize])
+                format!(
+                    "Band {} order: {}",
+                    k + 1,
+                    ORDER_NAMES[(self.vals.plain(&order_id(k)).round() as i32 + 3).clamp(0, 6) as usize]
+                )
             }
             Some(Target::Graph) => format!("{}Hz {:.1}dB", eq::freq_hz(view::n_of(x)).round(), view::db_of(y)),
             Some(Target::Options) => "Options".into(),
@@ -350,7 +391,13 @@ impl Logic {
             Some(Target::Tokens) => "View band tokens".into(),
             Some(Target::Phones) => "Band solo on shift".into(),
             Some(Target::Monitor(m)) => format!("Monitor: {}", ["off", "input", "output"][usize::from(m.min(2))]),
-            Some(Target::Store) => if self.shared.lock_spare.load(Ordering::Relaxed) { "Copy to B (locked)".into() } else { "Copy to B".into() },
+            Some(Target::Store) => {
+                if self.shared.lock_spare.load(Ordering::Relaxed) {
+                    "Copy to B (locked)".into()
+                } else {
+                    "Copy to B".into()
+                }
+            }
             Some(Target::Flip) => "Swap A / B".into(),
             _ => {
                 let _ = extra;
@@ -475,10 +522,14 @@ impl Logic {
                 lock(self, Drag::Steps { id: order_id(k), acc: 0.0 }, &[order_id(k)]);
                 acts.push(Act::Lock);
             }
-            (Target::Fader(k), Btn::Middle) => self.reset_param(&if k == MAIN_FADER { MAIN_ID.to_string() } else { level_id(k) }),
+            (Target::Fader(k), Btn::Middle) => {
+                self.reset_param(&if k == MAIN_FADER { MAIN_ID.to_string() } else { level_id(k) })
+            }
             (Target::Freq(k), Btn::Middle) => self.reset_param(&freq_id(k)),
             (Target::Bw(k), Btn::Middle) => self.reset_param(&width_id(k)),
-            (Target::Fader(k), Btn::Right) => acts.push(Act::Menu(MenuReq::Param(if k == MAIN_FADER { MAIN_ID.into() } else { level_id(k) }), x, y)),
+            (Target::Fader(k), Btn::Right) => {
+                acts.push(Act::Menu(MenuReq::Param(if k == MAIN_FADER { MAIN_ID.into() } else { level_id(k) }), x, y))
+            }
             (Target::Freq(k), Btn::Right) => acts.push(Act::Menu(MenuReq::Param(freq_id(k)), x, y)),
             (Target::Bw(k), Btn::Right) => acts.push(Act::Menu(MenuReq::Param(width_id(k)), x, y)),
             (Target::TypeTab(k), Btn::Right) => acts.push(Act::Menu(MenuReq::Param(type_id(k)), x, y)),
@@ -600,7 +651,9 @@ impl Logic {
         };
         match t {
             Target::Token(k) | Target::Bw(k) if k < BANDS => step(self, &width_id(k), 0.05),
-            Target::Fader(k) => step(self, &if k == MAIN_FADER { MAIN_ID.to_string() } else { level_id(k) }, 0.5 / 36.0),
+            Target::Fader(k) => {
+                step(self, &if k == MAIN_FADER { MAIN_ID.to_string() } else { level_id(k) }, 0.5 / 36.0)
+            }
             Target::Freq(k) => step(self, &freq_id(k), 1.0 / 128.0),
             // One step per notch (spec §7); fractions of a notch add up until they make one.
             Target::TypeTab(k) | Target::OrderMark(k) => {
@@ -666,31 +719,73 @@ impl Logic {
                 // Greyed out: nothing reads the minimum phase mod speed (parameter smoothing) or the heatmap's enhanced
                 // frequency and high precision yet. The linear phase mod speed is LIN's crossfade time; phase rotation
                 // draws the bands' phase on the graph (view::Phase).
-                m.submenu("Minimum phase mod speed", greyed(opt_menu(&extra, Opt::MinPhaseSpeed, &["Off", "Medium", "Smooth"], 0)), Cmd::None);
+                m.submenu(
+                    "Minimum phase mod speed",
+                    greyed(opt_menu(&extra, Opt::MinPhaseSpeed, &["Off", "Medium", "Smooth"], 0)),
+                    Cmd::None,
+                );
                 let mut lin = MenuDef::new(MenuStyle::Context);
                 for (i, n) in ["Normal", "Fast", "Faster", "Ultra"].iter().enumerate() {
-                    radio(&mut lin, n, byte(&extra, params::LIN_SPEED_BYTE) == i as u8, Cmd::Byte(params::LIN_SPEED_BYTE, i as u8));
+                    radio(
+                        &mut lin,
+                        n,
+                        byte(&extra, params::LIN_SPEED_BYTE) == i as u8,
+                        Cmd::Byte(params::LIN_SPEED_BYTE, i as u8),
+                    );
                 }
                 m.submenu("Linear phase mod speed", lin, Cmd::None);
                 m.head("Visualization", Cmd::None);
-                check(&mut m, "Phase rotation", flag(&extra, params::F_PHASE_ROTATION), Cmd::Flag(params::F_PHASE_ROTATION));
-                m.submenu("Monitor input", opt_menu(&extra, Opt::MonitorInput, &["Mid", "Side", "Left", "Right"], 1), Cmd::None);
+                check(
+                    &mut m,
+                    "Phase rotation",
+                    flag(&extra, params::F_PHASE_ROTATION),
+                    Cmd::Flag(params::F_PHASE_ROTATION),
+                );
+                m.submenu(
+                    "Monitor input",
+                    opt_menu(&extra, Opt::MonitorInput, &["Mid", "Side", "Left", "Right"], 1),
+                    Cmd::None,
+                );
                 m.head("Histogram", Cmd::None);
                 check(&mut m, "Enabled", flag(&extra, params::F_HISTOGRAM), Cmd::Flag(params::F_HISTOGRAM));
                 m.submenu("Range", opt_menu(&extra, Opt::Range, &["-60dB", "-90dB", "-120dB"], 1), Cmd::None);
-                m.submenu("Pivot slope", opt_menu(&extra, Opt::PivotSlope, &["0 dB/oct", "1.5 dB/oct", "3 dB/oct", "4.5 dB/oct", "6 dB/oct"], 0), Cmd::None);
-                m.submenu("Frequency precision", opt_menu(&extra, Opt::FreqPrecision, &["Low", "Medium", "High", "Highest"], 0), Cmd::None);
-                m.submenu("Time smoothing", opt_menu(&extra, Opt::TimeSmoothing, &["Fastest", "Fast", "Medium", "Slow", "Slowest"], 0), Cmd::None);
+                m.submenu(
+                    "Pivot slope",
+                    opt_menu(
+                        &extra,
+                        Opt::PivotSlope,
+                        &["0 dB/oct", "1.5 dB/oct", "3 dB/oct", "4.5 dB/oct", "6 dB/oct"],
+                        0,
+                    ),
+                    Cmd::None,
+                );
+                m.submenu(
+                    "Frequency precision",
+                    opt_menu(&extra, Opt::FreqPrecision, &["Low", "Medium", "High", "Highest"], 0),
+                    Cmd::None,
+                );
+                m.submenu(
+                    "Time smoothing",
+                    opt_menu(&extra, Opt::TimeSmoothing, &["Fastest", "Fast", "Medium", "Slow", "Slowest"], 0),
+                    Cmd::None,
+                );
                 check(&mut m, "Average mode", flag(&extra, params::F_AVERAGE), Cmd::Flag(params::F_AVERAGE));
                 m.head("Heatmap", Cmd::None);
                 check(&mut m, "Enabled", flag(&extra, params::F_HEATMAP), Cmd::Flag(params::F_HEATMAP));
                 check_off(&mut m, "Enhanced frequency", byte(&extra, params::ENHANCED_OFF_BYTE) == 0);
                 check_off(&mut m, "High precision", byte(&extra, params::HEAT_PRECISION_BYTE) != 0);
-                m.submenu("Heatmap position", opt_menu(&extra, Opt::HeatmapPosition, &["Top", "Bottom", "Full"], 0), Cmd::None);
+                m.submenu(
+                    "Heatmap position",
+                    opt_menu(&extra, Opt::HeatmapPosition, &["Top", "Bottom", "Full"], 0),
+                    Cmd::None,
+                );
                 m.sep(Cmd::None);
                 let mut about = MenuDef::new(MenuStyle::Context);
                 about.add(MenuItem::item("Lemon Parametric EQ").enabled(false), Cmd::None);
-                about.add(MenuItem::item(&format!("Haze {} - GPLv3", env!("CARGO_PKG_VERSION"))).enabled(false), Cmd::None);
+                about.add(
+                    MenuItem::item(&format!("Haze {} - GPLv3", env!("CARGO_PKG_VERSION"))).enabled(false),
+                    Cmd::None,
+                );
                 about.add(MenuItem::item("Filters after the RBJ Audio EQ Cookbook").enabled(false), Cmd::None);
                 m.submenu("About", about, Cmd::None);
             }
@@ -790,7 +885,9 @@ mod win32 {
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
     use super::{Act, Btn, Logic, Mods};
@@ -848,7 +945,14 @@ mod win32 {
         Mods { ctrl, shift, alt }
     }
 
-    pub fn open(parent: *mut c_void, scale: f32, params: Arc<EqParams>, shared: Arc<Shared>, ctx: Arc<dyn GuiContext>, slot: Arc<AtomicIsize>) -> Handle {
+    pub fn open(
+        parent: *mut c_void,
+        scale: f32,
+        params: Arc<EqParams>,
+        shared: Arc<Shared>,
+        ctx: Arc<dyn GuiContext>,
+        slot: Arc<AtomicIsize>,
+    ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let size = ((view::W as f32 * scale).round() as u32, (view::H as f32 * scale).round() as u32);
         unsafe {
@@ -949,7 +1053,12 @@ mod win32 {
                 }
                 WM_MOUSEMOVE => {
                     if !w.tracking {
-                        let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
+                        let mut tme = TRACKMOUSEEVENT {
+                            cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                            dwFlags: TME_LEAVE,
+                            hwndTrack: hwnd,
+                            dwHoverTime: 0,
+                        };
                         TrackMouseEvent(&mut tme);
                         w.tracking = true;
                     }
@@ -1027,7 +1136,8 @@ mod win32 {
         /// Analyzer settings, or `None` when nothing is monitored.
         fn analyzer_look(&self) -> Option<ALook> {
             let b = self.params.extra_copy();
-            let on = params::byte(&b, params::MONITOR_BYTE) != 0 && (params::flag(&b, params::F_HISTOGRAM) || params::flag(&b, params::F_HEATMAP));
+            let on = params::byte(&b, params::MONITOR_BYTE) != 0
+                && (params::flag(&b, params::F_HISTOGRAM) || params::flag(&b, params::F_HEATMAP));
             on.then(|| ALook {
                 precision: params::opt(&b, Opt::FreqPrecision).clamp(0, 3) as usize,
                 slope: params::opt(&b, Opt::PivotSlope).clamp(0, 4) as usize,
@@ -1042,7 +1152,13 @@ mod win32 {
             let mut dirty = self.logic.vals.expire();
             if let Some(look) = self.analyzer_look() {
                 let n = Analyzer::size_for(&look);
-                let fresh = self.shared.scope.lock().ok().filter(|s| s.written != self.scope_seen).map(|s| (s.written, s.latest(n)));
+                let fresh = self
+                    .shared
+                    .scope
+                    .lock()
+                    .ok()
+                    .filter(|s| s.written != self.scope_seen)
+                    .map(|s| (s.written, s.latest(n)));
                 if let Some((written, samples)) = fresh {
                     self.scope_seen = written;
                     let rate = self.shared.rate.load(Ordering::Relaxed) as f32;
@@ -1055,7 +1171,12 @@ mod win32 {
             }
             let sig = self.logic.vals.signature();
             let ev = self.params.extra_version.load(Ordering::Acquire);
-            if dirty || sig != self.last_sig || ev != self.last_extra || self.logic.view != self.last_view || self.logic.hint != self.last_hint {
+            if dirty
+                || sig != self.last_sig
+                || ev != self.last_extra
+                || self.logic.view != self.last_view
+                || self.logic.hint != self.last_hint
+            {
                 self.invalidate();
             }
             if self.logic.hint != self.last_hint {
@@ -1122,7 +1243,14 @@ mod win32 {
                     }
                     1
                 }
-                Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes | Cmd::Edited => 0,
+                Cmd::Changed
+                | Cmd::Note
+                | Cmd::Automate
+                | Cmd::Audio
+                | Cmd::Resizable
+                | Cmd::SetSize
+                | Cmd::Notes
+                | Cmd::Edited => 0,
             }
         }
 
@@ -1130,8 +1258,15 @@ mod win32 {
             let (hdc, ps) = pw::begin_paint(self.hwnd);
             let extra = self.params.extra_copy();
             let histogram = params::flag(&extra, params::F_HISTOGRAM) || params::flag(&extra, params::F_HEATMAP);
-            let spectrum = (histogram && params::byte(&extra, params::MONITOR_BYTE) != 0 && !self.analyzer.cols.is_empty()).then_some(self.analyzer.cols.as_slice());
-            let look = Look { s: self.logic.shown(), extra: &extra, spectrum, rate: f64::from(self.shared.rate.load(Ordering::Relaxed)) };
+            let spectrum =
+                (histogram && params::byte(&extra, params::MONITOR_BYTE) != 0 && !self.analyzer.cols.is_empty())
+                    .then_some(self.analyzer.cols.as_slice());
+            let look = Look {
+                s: self.logic.shown(),
+                extra: &extra,
+                spectrum,
+                rate: f64::from(self.shared.rate.load(Ordering::Relaxed)),
+            };
             self.logic.hits = view::paint(&mut self.canvas, &look, &self.logic.view);
             self.last_sig = self.logic.vals.signature();
             self.last_extra = self.params.extra_version.load(Ordering::Acquire);
@@ -1200,7 +1335,14 @@ mod gui {
         }
     }
 
-    pub fn open(parent: px::Parent, scale: f32, params: Arc<EqParams>, shared: Arc<Shared>, ctx: Arc<dyn GuiContext>, slot: &px::Slot) -> Handle {
+    pub fn open(
+        parent: px::Parent,
+        scale: f32,
+        params: Arc<EqParams>,
+        shared: Arc<Shared>,
+        ctx: Arc<dyn GuiContext>,
+        slot: &px::Slot,
+    ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let size = ((view::W as f32 * scale).round() as u32, (view::H as f32 * scale).round() as u32);
         let sh = shared.clone();
@@ -1301,7 +1443,8 @@ mod gui {
         /// Analyzer settings, or `None` when nothing is monitored.
         fn analyzer_look(&self) -> Option<ALook> {
             let b = self.params.extra_copy();
-            let on = params::byte(&b, params::MONITOR_BYTE) != 0 && (params::flag(&b, params::F_HISTOGRAM) || params::flag(&b, params::F_HEATMAP));
+            let on = params::byte(&b, params::MONITOR_BYTE) != 0
+                && (params::flag(&b, params::F_HISTOGRAM) || params::flag(&b, params::F_HEATMAP));
             on.then(|| ALook {
                 precision: params::opt(&b, Opt::FreqPrecision).clamp(0, 3) as usize,
                 slope: params::opt(&b, Opt::PivotSlope).clamp(0, 4) as usize,
@@ -1316,7 +1459,13 @@ mod gui {
             let mut dirty = self.logic.vals.expire();
             if let Some(look) = self.analyzer_look() {
                 let n = Analyzer::size_for(&look);
-                let fresh = self.shared.scope.lock().ok().filter(|s| s.written != self.scope_seen).map(|s| (s.written, s.latest(n)));
+                let fresh = self
+                    .shared
+                    .scope
+                    .lock()
+                    .ok()
+                    .filter(|s| s.written != self.scope_seen)
+                    .map(|s| (s.written, s.latest(n)));
                 if let Some((written, samples)) = fresh {
                     self.scope_seen = written;
                     let rate = self.shared.rate.load(Ordering::Relaxed) as f32;
@@ -1329,7 +1478,12 @@ mod gui {
             }
             let sig = self.logic.vals.signature();
             let ev = self.params.extra_version.load(Ordering::Acquire);
-            if dirty || sig != self.last_sig || ev != self.last_extra || self.logic.view != self.last_view || self.logic.hint != self.last_hint {
+            if dirty
+                || sig != self.last_sig
+                || ev != self.last_extra
+                || self.logic.view != self.last_view
+                || self.logic.hint != self.last_hint
+            {
                 self.dirty = true;
             }
             if self.logic.hint != self.last_hint {
@@ -1379,8 +1533,15 @@ mod gui {
             self.dirty = false;
             let extra = self.params.extra_copy();
             let histogram = params::flag(&extra, params::F_HISTOGRAM) || params::flag(&extra, params::F_HEATMAP);
-            let spectrum = (histogram && params::byte(&extra, params::MONITOR_BYTE) != 0 && !self.analyzer.cols.is_empty()).then_some(self.analyzer.cols.as_slice());
-            let look = Look { s: self.logic.shown(), extra: &extra, spectrum, rate: f64::from(self.shared.rate.load(Ordering::Relaxed)) };
+            let spectrum =
+                (histogram && params::byte(&extra, params::MONITOR_BYTE) != 0 && !self.analyzer.cols.is_empty())
+                    .then_some(self.analyzer.cols.as_slice());
+            let look = Look {
+                s: self.logic.shown(),
+                extra: &extra,
+                spectrum,
+                rate: f64::from(self.shared.rate.load(Ordering::Relaxed)),
+            };
             self.logic.hits = view::paint(&mut self.canvas, &look, &self.logic.view);
             self.last_sig = self.logic.vals.signature();
             self.last_extra = self.params.extra_version.load(Ordering::Acquire);
@@ -1437,7 +1598,11 @@ mod tests {
         let req = MenuReq::Param(freq_id(0));
         let entry = |l: &Logic| {
             let m = l.menu(&req);
-            let i = m.items.iter().position(|it| matches!(it, MenuItem::Item { label, .. } if label == "Create automation clip")).unwrap();
+            let i = m
+                .items
+                .iter()
+                .position(|it| matches!(it, MenuItem::Item { label, .. } if label == "Create automation clip"))
+                .unwrap();
             (matches!(&m.items[i], MenuItem::Item { enabled: true, .. }), m.cmds[i].clone())
         };
         assert!(!entry(&l).0, "another host: disabled");
@@ -1493,7 +1658,10 @@ mod tests {
     /// Whether the first entry labelled `label` in `m` or its submenus can be picked.
     fn clickable(m: &MenuDef<Cmd>, label: &str) -> bool {
         let it = m.items.iter().chain(m.subs.iter().flat_map(|(_, s)| s.items.iter()));
-        it.clone().find(|it| matches!(it, MenuItem::Item { label: l, .. } if l == label)).unwrap_or_else(|| panic!("no {label}")).clickable()
+        it.clone()
+            .find(|it| matches!(it, MenuItem::Item { label: l, .. } if l == label))
+            .unwrap_or_else(|| panic!("no {label}"))
+            .clickable()
     }
 
     /// LIN and HQ switch the processing (spec: plugins/lemon-parametric-eq-2.md §4, §5; plugins/fruity-parametric-eq-2.md
@@ -1523,7 +1691,9 @@ mod tests {
         assert_eq!(opts(&l).mode(), eq::Mode::HqLegacy);
         // HQ+ from the menu; the toggle switches bit 0 and keeps the mode.
         let (x, y) = centre(&l, Target::Hq);
-        assert!(l.down(x, y, Btn::Right, Mods::default(), false).iter().any(|a| matches!(a, Act::Menu(MenuReq::Hq, ..))));
+        assert!(
+            l.down(x, y, Btn::Right, Mods::default(), false).iter().any(|a| matches!(a, Act::Menu(MenuReq::Hq, ..)))
+        );
         l.pick(&MenuReq::Hq, Cmd::Hq(3), 0.0, 0.0);
         assert_eq!((hq(&l), opts(&l).mode()), (3, eq::Mode::HqPlus));
         l.down(x, y, Btn::Left, Mods::default(), false);

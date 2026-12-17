@@ -249,10 +249,12 @@ impl Canvas {
 
     /// Bounding box of every rect drawing goes to (x0 >= x1 when there is none).
     fn clip_bounds(&self) -> (i32, i32, i32, i32) {
-        (0..self.clip_count()).map(|i| self.clip_at(i)).filter(|c| c.0 < c.2 && c.1 < c.3).fold(
-            (i32::MAX, i32::MAX, i32::MIN, i32::MIN),
-            |b, c| (b.0.min(c.0), b.1.min(c.1), b.2.max(c.2), b.3.max(c.3)),
-        )
+        (0..self.clip_count())
+            .map(|i| self.clip_at(i))
+            .filter(|c| c.0 < c.2 && c.1 < c.3)
+            .fold((i32::MAX, i32::MAX, i32::MIN, i32::MIN), |b, c| {
+                (b.0.min(c.0), b.1.min(c.1), b.2.max(c.2), b.3.max(c.3))
+            })
     }
 
     /// Whether the device rect `[x0, x1) x [y0, y1)` reaches any rect drawing goes to.
@@ -346,7 +348,13 @@ impl Canvas {
         }
     }
 
-    fn blend_in(&mut self, (cx0, cy0, cx1, cy1): (i32, i32, i32, i32), p: &Placed, top: Color, grad: Option<(Color, f32, f32)>) {
+    fn blend_in(
+        &mut self,
+        (cx0, cy0, cx1, cy1): (i32, i32, i32, i32),
+        p: &Placed,
+        top: Color,
+        grad: Option<(Color, f32, f32)>,
+    ) {
         let cov = &*p.cov;
         let (x0, x1) = (p.x0.max(cx0), (p.x0 + cov.w).min(cx1));
         let (y0, y1) = (p.y0.max(cy0), (p.y0 + cov.h).min(cy1));
@@ -359,7 +367,9 @@ impl Canvas {
         let data = self.pixmap.data_mut();
         for y in y0..y1 {
             let c = match grad {
-                Some((bottom, g0, g1)) => top.mix(bottom, ((y as f32 + 0.5 - g0) / (g1 - g0).max(1e-3)).clamp(0.0, 1.0)),
+                Some((bottom, g0, g1)) => {
+                    top.mix(bottom, ((y as f32 + 0.5 - g0) / (g1 - g0).max(1e-3)).clamp(0.0, 1.0))
+                }
                 None => top,
             };
             if c.a == 0 {
@@ -521,7 +531,11 @@ impl Canvas {
     /// The frame's damage region (`begin_region`) in logical pixels: disjoint rects; empty = the whole canvas.
     pub fn region(&self) -> Vec<Rect> {
         let k = self.scale;
-        self.region.iter().filter(|r| r.0 < r.2 && r.1 < r.3).map(|r| Rect::new(r.0 as f32 / k, r.1 as f32 / k, (r.2 - r.0) as f32 / k, (r.3 - r.1) as f32 / k)).collect()
+        self.region
+            .iter()
+            .filter(|r| r.0 < r.2 && r.1 < r.3)
+            .map(|r| Rect::new(r.0 as f32 / k, r.1 as f32 / k, (r.2 - r.0) as f32 / k, (r.3 - r.1) as f32 / k))
+            .collect()
     }
 
     /// Promise that `r` will be painted over opaquely before the frame ends; until `set_cover(None)`, rect fills
@@ -531,7 +545,12 @@ impl Canvas {
         self.cover = r.map(|r| {
             // The same rounding as a clip to `r`, which the covering paint is drawn through.
             let k = self.scale;
-            ((r.x * k).round() as i32, (r.y * k).round() as i32, (r.right() * k).round() as i32, (r.bottom() * k).round() as i32)
+            (
+                (r.x * k).round() as i32,
+                (r.y * k).round() as i32,
+                (r.right() * k).round() as i32,
+                (r.bottom() * k).round() as i32,
+            )
         });
     }
 
@@ -551,7 +570,8 @@ impl Canvas {
     pub fn paint_bounds(&self) -> Option<Rect> {
         let (x0, y0, x1, y1) = self.clip_bounds();
         let k = self.scale;
-        (x0 < x1 && y0 < y1).then(|| Rect::new(x0 as f32 / k, y0 as f32 / k, (x1 - x0) as f32 / k, (y1 - y0) as f32 / k))
+        (x0 < x1 && y0 < y1)
+            .then(|| Rect::new(x0 as f32 / k, y0 as f32 / k, (x1 - x0) as f32 / k, (y1 - y0) as f32 / k))
     }
 
     pub fn clear(&mut self, c: Color) {
@@ -602,7 +622,14 @@ impl Canvas {
         }
     }
 
-    fn fill_px_in(&mut self, (cx0, cy0, cx1, cy1): (i32, i32, i32, i32), (rx0, rx1): (i32, i32), (ry0, ry1): (i32, i32), top: Color, bottom: Color) {
+    fn fill_px_in(
+        &mut self,
+        (cx0, cy0, cx1, cy1): (i32, i32, i32, i32),
+        (rx0, rx1): (i32, i32),
+        (ry0, ry1): (i32, i32),
+        top: Color,
+        bottom: Color,
+    ) {
         let (x0, x1) = (rx0.max(cx0), rx1.min(cx1));
         let (y0, y1) = (ry0.max(cy0), ry1.min(cy1));
         if x0 >= x1 || y0 >= y1 {
@@ -618,7 +645,8 @@ impl Canvas {
             let cover = self.cover.take();
             let (mx0, mx1) = (vx0.max(x0), vx1.min(x1));
             let (my0, my1) = (vy0.max(y0), vy1.min(y1));
-            for (bx0, by0, bx1, by1) in [(x0, y0, x1, my0), (x0, my1, x1, y1), (x0, my0, mx0, my1), (mx1, my0, x1, my1)] {
+            for (bx0, by0, bx1, by1) in [(x0, y0, x1, my0), (x0, my1, x1, y1), (x0, my0, mx0, my1), (mx1, my0, x1, my1)]
+            {
                 if bx0 < bx1 && by0 < by1 {
                     self.fill_px_in((bx0, by0, bx1, by1), (rx0, rx1), (ry0, ry1), top, bottom);
                 }
@@ -659,7 +687,16 @@ impl Canvas {
 
     /// `fill_px_in` on bytes (an unaligned pixmap, not expected in practice).
     #[allow(clippy::too_many_arguments)]
-    fn fill_bytes(data: &mut [u8], pw: usize, (x0, x1): (usize, usize), (y0, y1): (i32, i32), ry0: i32, span: f32, top: Color, bottom: Color) {
+    fn fill_bytes(
+        data: &mut [u8],
+        pw: usize,
+        (x0, x1): (usize, usize),
+        (y0, y1): (i32, i32),
+        ry0: i32,
+        span: f32,
+        top: Color,
+        bottom: Color,
+    ) {
         for y in y0..y1 {
             let c = if top == bottom { top } else { top.mix(bottom, (y - ry0) as f32 / span) };
             let (sa, inv) = (u32::from(c.a), 255 - u32::from(c.a));
@@ -700,7 +737,8 @@ impl Canvas {
                 let nx = (x as f32 + 0.5 - mx) / hw;
                 let t = nx * nx + ny * ny;
                 let i = (y as usize * pw + x as usize) * 4;
-                let l = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * t).round().clamp(0.0, 255.0) as u8;
+                let l =
+                    |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * t).round().clamp(0.0, 255.0) as u8;
                 data[i] = l(center.r, edge.r);
                 data[i + 1] = l(center.g, edge.g);
                 data[i + 2] = l(center.b, edge.b);
@@ -864,12 +902,7 @@ impl Canvas {
         if self.outside(path.bounds(), width + 1.0) {
             return;
         }
-        let s = Stroke {
-            width,
-            line_cap: LineCap::Round,
-            line_join: LineJoin::Round,
-            ..Stroke::default()
-        };
+        let s = Stroke { width, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Stroke::default() };
         if let Some(cov) = self.coverage(path, Some(&s)) {
             self.blend(&cov, c, None);
         }
@@ -897,7 +930,13 @@ impl Canvas {
         let (w, h) = self.text.extent(f, k, s);
         for i in 0..self.clip_count() {
             let clip = self.clip_at(i);
-            if clip.0 >= clip.2 || clip.1 >= clip.3 || xi > clip.2 || yi > clip.3 || xi + w + 8 < clip.0 || yi + h + 4 < clip.1 {
+            if clip.0 >= clip.2
+                || clip.1 >= clip.3
+                || xi > clip.2
+                || yi > clip.3
+                || xi + w + 8 < clip.0
+                || yi + h + 4 < clip.1
+            {
                 continue;
             }
             // Glyphs overhang their cell (italics, descenders, ClearType fringes): mark generously.
@@ -969,7 +1008,13 @@ impl Canvas {
         let (w, h) = self.text.extent(f, k, s);
         for i in 0..self.clip_count() {
             let clip = self.clip_at(i);
-            if clip.0 >= clip.2 || clip.1 >= clip.3 || xi > clip.2 || xi + h + 4 < clip.0 || yi + 4 < clip.1 || yi - w - 4 > clip.3 {
+            if clip.0 >= clip.2
+                || clip.1 >= clip.3
+                || xi > clip.2
+                || xi + h + 4 < clip.0
+                || yi + 4 < clip.1
+                || yi - w - 4 > clip.3
+            {
                 continue;
             }
             self.mark((xi - h).max(clip.0), (yi - w - h).max(clip.1), (xi + 2 * h).min(clip.2), (yi + h).min(clip.3));
@@ -1162,7 +1207,8 @@ impl Canvas {
                     }
                 }
                 let ch = |a: f32| a.round().clamp(0.0, 255.0) as u8;
-                pixels[y as usize * pw + x as usize] = PremultipliedColorU8::from_rgba(ch(acc[0]), ch(acc[1]), ch(acc[2]), 255).expect("opaque");
+                pixels[y as usize * pw + x as usize] =
+                    PremultipliedColorU8::from_rgba(ch(acc[0]), ch(acc[1]), ch(acc[2]), 255).expect("opaque");
             }
         }
     }
@@ -1174,7 +1220,13 @@ impl Canvas {
 
     /// Copy a device-pixel region into a larger `0x00RRGGBB` buffer (row length `out_stride`),
     /// with the canvas placed at `(ox, oy)` in it (the main window's border surrounds the canvas).
-    pub fn copy_region_to_xrgb_at(&self, out: &mut [u32], out_stride: usize, (x, y, w, h): (usize, usize, usize, usize), (ox, oy): (usize, usize)) {
+    pub fn copy_region_to_xrgb_at(
+        &self,
+        out: &mut [u32],
+        out_stride: usize,
+        (x, y, w, h): (usize, usize, usize, usize),
+        (ox, oy): (usize, usize),
+    ) {
         let stride = self.pixmap.width() as usize;
         let data = self.pixmap.data();
         // SAFETY: a u32 view of whole RGBA pixels; an unaligned head (not expected) takes the per-byte path.
@@ -1188,7 +1240,9 @@ impl Canvas {
                     *o = ((v & 0xff) << 16) | (v & 0xff00) | ((v >> 16) & 0xff);
                 }
             } else {
-                for (o, p) in dst.iter_mut().zip(data[(row * stride + x) * 4..(row * stride + x + w) * 4].as_chunks::<4>().0) {
+                for (o, p) in
+                    dst.iter_mut().zip(data[(row * stride + x) * 4..(row * stride + x + w) * 4].as_chunks::<4>().0)
+                {
                     *o = (u32::from(p[0]) << 16) | (u32::from(p[1]) << 8) | u32::from(p[2]);
                 }
             }
@@ -1214,7 +1268,11 @@ impl Canvas {
             let (cx0, cy0, cx1, cy1) = self.clip_bounds();
             let (x0, y0) = ((x as i32).max(cx0), (y as i32).max(cy0));
             let (x1, y1) = (((x + w) as i32).min(cx1), ((y + h) as i32).min(cy1));
-            (x, y, w, h) = if x0 < x1 && y0 < y1 { (x0 as usize, y0 as usize, (x1 - x0) as usize, (y1 - y0) as usize) } else { (0, 0, 0, 0) };
+            (x, y, w, h) = if x0 < x1 && y0 < y1 {
+                (x0 as usize, y0 as usize, (x1 - x0) as usize, (y1 - y0) as usize)
+            } else {
+                (0, 0, 0, 0)
+            };
         }
         let pw = self.pixmap.width() as usize;
         let mut px = Vec::with_capacity(w * h);
@@ -1253,8 +1311,13 @@ impl Canvas {
                     let new = *d;
                     let al = lerp(old.alpha(), new.alpha());
                     let ch = |o: u8, n: u8| lerp(o, n).min(al);
-                    *d = PremultipliedColorU8::from_rgba(ch(old.red(), new.red()), ch(old.green(), new.green()), ch(old.blue(), new.blue()), al)
-                        .unwrap_or(new);
+                    *d = PremultipliedColorU8::from_rgba(
+                        ch(old.red(), new.red()),
+                        ch(old.green(), new.green()),
+                        ch(old.blue(), new.blue()),
+                        al,
+                    )
+                    .unwrap_or(new);
                 }
             }
         }
@@ -1280,7 +1343,17 @@ impl Canvas {
     /// about the logical point (`px`, `py`), moved by (`dx`, `dy`), at `alpha`, filtered. Clipped like any drawing.
     /// Returns the logical bounds it can reach (for damage).
     #[allow(clippy::too_many_arguments)]
-    pub fn sprite(&mut self, s: &Sprite, px: f32, py: f32, angle: f32, zoom: f32, dx: f32, dy: f32, alpha: f32) -> Rect {
+    pub fn sprite(
+        &mut self,
+        s: &Sprite,
+        px: f32,
+        py: f32,
+        angle: f32,
+        zoom: f32,
+        dx: f32,
+        dy: f32,
+        alpha: f32,
+    ) -> Rect {
         let k = self.scale;
         // Device transform: sprite pixels -> canvas pixels.
         let (sx, sy) = (s.x * k, s.y * k);
@@ -1307,7 +1380,11 @@ impl Canvas {
         }
         // Drawn into a picture of the reachable box first, then blended through the clips.
         let Some(mut tmp) = Pixmap::new((bx1 - bx0) as u32, (by1 - by0) as u32) else { return bounds };
-        let paint = tiny_skia::PixmapPaint { opacity: alpha.min(1.0), blend_mode: tiny_skia::BlendMode::SourceOver, quality: tiny_skia::FilterQuality::Bilinear };
+        let paint = tiny_skia::PixmapPaint {
+            opacity: alpha.min(1.0),
+            blend_mode: tiny_skia::BlendMode::SourceOver,
+            quality: tiny_skia::FilterQuality::Bilinear,
+        };
         tmp.draw_pixmap(0, 0, s.pm.as_ref(), &paint, t.post_translate(-bx0 as f32, -by0 as f32), None);
         let tw = tmp.width() as usize;
         for i in 0..self.clip_count() {
@@ -1332,8 +1409,13 @@ impl Canvas {
                     let inv = 255 - sa;
                     let ch = |sv: u8, dv: u8| (u32::from(sv) + (u32::from(dv) * inv + 127) / 255).min(255) as u8;
                     let a = ch(s.alpha(), d.alpha());
-                    *d = PremultipliedColorU8::from_rgba(ch(s.red(), d.red()).min(a), ch(s.green(), d.green()).min(a), ch(s.blue(), d.blue()).min(a), a)
-                        .unwrap_or(*d);
+                    *d = PremultipliedColorU8::from_rgba(
+                        ch(s.red(), d.red()).min(a),
+                        ch(s.green(), d.green()).min(a),
+                        ch(s.blue(), d.blue()).min(a),
+                        a,
+                    )
+                    .unwrap_or(*d);
                 }
             }
         }
@@ -1405,7 +1487,12 @@ fn blend_row(row: &mut [u32], c: Color) {
     let div = |x: u32| (x * 0x8081) >> 23;
     for p in row {
         let [r, g, b, a] = p.to_ne_bytes();
-        *p = u32::from_ne_bytes([div(pr + u32::from(r) * inv) as u8, div(pg + u32::from(g) * inv) as u8, div(pb + u32::from(b) * inv) as u8, div(255 * sa + u32::from(a) * inv) as u8]);
+        *p = u32::from_ne_bytes([
+            div(pr + u32::from(r) * inv) as u8,
+            div(pg + u32::from(g) * inv) as u8,
+            div(pb + u32::from(b) * inv) as u8,
+            div(255 * sa + u32::from(a) * inv) as u8,
+        ]);
     }
 }
 
@@ -1473,7 +1560,10 @@ fn blend_cov_row(row: &mut [[u8; 4]], cov: &[u8], c: Color) {
                 let p = ch.as_mut_ptr().cast::<__m128i>();
                 let d = _mm_loadu_si128(p);
                 let mix = |d16: __m128i, a: __m128i| {
-                    let x = _mm_add_epi16(_mm_add_epi16(_mm_mullo_epi16(src, a), _mm_mullo_epi16(d16, _mm_sub_epi16(full, a))), half);
+                    let x = _mm_add_epi16(
+                        _mm_add_epi16(_mm_mullo_epi16(src, a), _mm_mullo_epi16(d16, _mm_sub_epi16(full, a))),
+                        half,
+                    );
                     _mm_srli_epi16(_mm_mulhi_epu16(x, magic), 7)
                 };
                 let lo = mix(_mm_unpacklo_epi8(d, zero), alo);
@@ -1532,7 +1622,14 @@ pub fn inner_rect(r: Rect, scale: f32) -> Rect {
 /// Move the pixels of the device area `(x0, y0, x1, y1)` of an image (`stride` pixels a row) by `dx`, `dy`, except
 /// those in the `keep` areas, as [`Canvas::shift`] does; also for a window buffer holding the same picture, so it
 /// can follow the canvas.
-pub fn shift_pixels<T: Copy>(data: &mut [T], stride: usize, (x0, y0, x1, y1): (i32, i32, i32, i32), dx: i32, dy: i32, keep: &[(i32, i32, i32, i32)]) {
+pub fn shift_pixels<T: Copy>(
+    data: &mut [T],
+    stride: usize,
+    (x0, y0, x1, y1): (i32, i32, i32, i32),
+    dx: i32,
+    dy: i32,
+    keep: &[(i32, i32, i32, i32)],
+) {
     // The destination pixels that have a source inside the area.
     let (dx0, dx1) = (x0.max(x0 + dx), x1.min(x1 + dx));
     let (dy0, dy1) = (y0.max(y0 + dy), y1.min(y1 + dy));
@@ -1544,7 +1641,8 @@ pub fn shift_pixels<T: Copy>(data: &mut [T], stride: usize, (x0, y0, x1, y1): (i
         .map(|k| (k.0.max(x0), k.1.max(y0), k.2.min(x1), k.3.min(y1)))
         .filter(|k| k.0 < k.2 && k.1 < k.3)
         .map(|k| {
-            let rows = (k.1..k.3).flat_map(|y| &data[y as usize * stride + k.0 as usize..y as usize * stride + k.2 as usize]);
+            let rows =
+                (k.1..k.3).flat_map(|y| &data[y as usize * stride + k.0 as usize..y as usize * stride + k.2 as usize]);
             (k, rows.copied().collect::<Vec<T>>())
         })
         .collect();
@@ -1621,11 +1719,7 @@ fn taps(d: f32, f: f32, n: usize) -> Vec<(usize, f32)> {
         let s = (d * f - 0.5).clamp(0.0, last - 1.0);
         let i = s.floor() as usize;
         let t = s - i as f32;
-        if t <= 1e-4 || i + 1 >= n {
-            vec![(i.min(n - 1), 1.0)]
-        } else {
-            vec![(i, 1.0 - t), (i + 1, t)]
-        }
+        if t <= 1e-4 || i + 1 >= n { vec![(i.min(n - 1), 1.0)] } else { vec![(i, 1.0 - t), (i + 1, t)] }
     }
 }
 
@@ -1709,7 +1803,9 @@ mod tests {
     #[test]
     fn sprites_are_taken_and_turned() {
         let Ok(mut c) = Canvas::new(20, 10, 1.0) else { return };
-        let px = |c: &Canvas, x: usize, y: usize| -> [u8; 4] { c.pixmap.data()[(y * 20 + x) * 4..][..4].try_into().unwrap() };
+        let px = |c: &Canvas, x: usize, y: usize| -> [u8; 4] {
+            c.pixmap.data()[(y * 20 + x) * 4..][..4].try_into().unwrap()
+        };
         c.fill_rect(Rect::new(0.0, 0.0, 20.0, 10.0), Color::rgb(0x102030));
         let l = c.begin_layer(Rect::new(4.0, 2.0, 8.0, 4.0), true);
         assert_eq!(px(&c, 5, 3), [0, 0, 0, 0], "cleared");
@@ -1751,7 +1847,11 @@ mod tests {
         c.fill_rect(Rect::new(1.0, 1.0, 4.0, 1.0), Color::rgb(0xff0000));
         c.unscale(old);
         assert_eq!((c.scale, c.clip_rect()), (1.0, Rect::new(0.0, 0.0, 6.0, 10.0)));
-        assert_eq!([px(&c, 2, 2), px(&c, 5, 3), px(&c, 6, 2), px(&c, 1, 2), px(&c, 2, 4)], [255, 255, 0, 0, 0], "device 2..6 x 2..4, cut at 6");
+        assert_eq!(
+            [px(&c, 2, 2), px(&c, 5, 3), px(&c, 6, 2), px(&c, 1, 2), px(&c, 2, 4)],
+            [255, 255, 0, 0, 0],
+            "device 2..6 x 2..4, cut at 6"
+        );
     }
 
     /// `shift` moves the pixels of its area by whole device pixels in any direction (overlapping copies included),
@@ -1794,7 +1894,14 @@ mod tests {
                 c.copy_region_to_xrgb_at(&mut buf, bw, (0, 0, w as usize, h as usize), off);
                 c.shift(r, dx, dy, keep);
                 let at = |k: &(i32, i32, i32, i32)| (k.0 + 2, k.1 + 1, k.2 + 2, k.3 + 1);
-                shift_pixels(&mut buf, bw, (x0 + 2, y0 + 1, x1 + 2, y1 + 1), dx, dy, &kept.iter().map(at).collect::<Vec<_>>());
+                shift_pixels(
+                    &mut buf,
+                    bw,
+                    (x0 + 2, y0 + 1, x1 + 2, y1 + 1),
+                    dx,
+                    dy,
+                    &kept.iter().map(at).collect::<Vec<_>>(),
+                );
                 let mut fresh = vec![0u32; bw * (h as usize + 2)];
                 c.copy_region_to_xrgb_at(&mut fresh, bw, (0, 0, w as usize, h as usize), off);
                 assert!(buf == fresh, "scale {scale} shift ({dx}, {dy}): the buffer follows the canvas");
@@ -1837,7 +1944,13 @@ mod tests {
             for n in 0..14 {
                 let c = Color { r: next(), g: next(), b: next(), a };
                 // Coverage with zeros, full and partial values.
-                let cov: Vec<u8> = (0..n).map(|i| match i % 5 { 0 => 0, 1 => 255, _ => next() }).collect();
+                let cov: Vec<u8> = (0..n)
+                    .map(|i| match i % 5 {
+                        0 => 0,
+                        1 => 255,
+                        _ => next(),
+                    })
+                    .collect();
                 let row: Vec<[u8; 4]> = (0..n).map(|_| [next(), next(), next(), 255]).collect();
                 let mut got = row.clone();
                 blend_cov_row(&mut got, &cov, c);
@@ -1980,7 +2093,9 @@ mod tests {
                 blend_row(&mut got, c);
                 for (g, d) in got.iter().zip(&row) {
                     let d = d.to_ne_bytes();
-                    let mix = |s: u8, d: u8| ((u32::from(s) * u32::from(a) + u32::from(d) * (255 - u32::from(a))) / 255) as u8;
+                    let mix = |s: u8, d: u8| {
+                        ((u32::from(s) * u32::from(a) + u32::from(d) * (255 - u32::from(a))) / 255) as u8
+                    };
                     assert_eq!(g.to_ne_bytes(), [mix(c.r, d[0]), mix(c.g, d[1]), mix(c.b, d[2]), 255], "alpha {a}");
                 }
             }
@@ -2015,7 +2130,11 @@ mod tests {
         // Two overlapping damage rects: an alpha fill blends once where they overlap, nothing outside them.
         let Ok(mut c) = Canvas::new(30, 10, 1.0) else { return };
         c.fill_rect(Rect::new(0.0, 0.0, 30.0, 10.0), Color::rgb(0x000000));
-        c.begin_region(&[Rect::new(2.0, 0.0, 10.0, 10.0), Rect::new(8.0, 0.0, 10.0, 10.0), Rect::new(25.0, 0.0, 2.0, 10.0)]);
+        c.begin_region(&[
+            Rect::new(2.0, 0.0, 10.0, 10.0),
+            Rect::new(8.0, 0.0, 10.0, 10.0),
+            Rect::new(25.0, 0.0, 2.0, 10.0),
+        ]);
         c.fill_rect(Rect::new(0.0, 0.0, 30.0, 10.0), Color::rgb(0xffffff).with_alpha(128));
         let row: Vec<u8> = c.pixmap.pixels()[..30].iter().map(|p| p.red()).collect();
         for (x, &v) in row.iter().enumerate() {
@@ -2037,11 +2156,17 @@ mod tests {
         let area: f32 = reg.iter().map(|r| r.w * r.h).sum();
         assert!(area < 91.0 * 10.0 + 13.0 * 90.0 + 16.0 + 1.0, "{reg:?}");
         c.fill_rect(Rect::new(0.0, 0.0, 120.0, 100.0), Color::rgb(0xffffff).with_alpha(128));
-        let k = |r: Rect, x: usize, y: usize| r.x.floor() as usize <= x && x < r.right().ceil() as usize && r.y as usize <= y && y < r.bottom() as usize;
+        let k = |r: Rect, x: usize, y: usize| {
+            r.x.floor() as usize <= x && x < r.right().ceil() as usize && r.y as usize <= y && y < r.bottom() as usize
+        };
         for y in 0..100 {
             for x in 0..120 {
                 let inside = k(strip, x, y) || k(bar, x, y) || ((40..44).contains(&x) && (60..64).contains(&y));
-                assert_eq!(c.pixmap.pixel(x as u32, y as u32).unwrap().red(), if inside { 128 } else { 0 }, "pixel {x},{y}");
+                assert_eq!(
+                    c.pixmap.pixel(x as u32, y as u32).unwrap().red(),
+                    if inside { 128 } else { 0 },
+                    "pixel {x},{y}"
+                );
             }
         }
     }

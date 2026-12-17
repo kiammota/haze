@@ -49,7 +49,13 @@ impl FxParams {
                     .with_string_to_value(Arc::new(move |t| parse(k, t)))
             })
             .collect();
-        FxParams { spec, p, raw: RwLock::new(default_state(spec)), raw_version: AtomicU64::new(0), live: Arc::default() }
+        FxParams {
+            spec,
+            p,
+            raw: RwLock::new(default_state(spec)),
+            raw_version: AtomicU64::new(0),
+            live: Arc::default(),
+        }
     }
 
     /// Setting `k`'s value for the sound (an editor edit the host has not confirmed yet wins).
@@ -146,7 +152,13 @@ pub fn int_of(spec: &Spec, k: usize) -> usize {
 /// those the description leaves out.
 pub fn ints(spec: &Spec) -> usize {
     let bytes = spec.fields.iter().filter(|&&i| byte_of(i).is_some()).count();
-    spec.fields.iter().filter(|&&i| byte_of(i).is_none()).map(|&i| i + 1).max().unwrap_or(0).max(spec.settings.len() - bytes)
+    spec.fields
+        .iter()
+        .filter(|&&i| byte_of(i).is_none())
+        .map(|&i| i + 1)
+        .max()
+        .unwrap_or(0)
+        .max(spec.settings.len() - bytes)
 }
 
 /// Where the settings' ints start in `b`: after the version and the head, or where the description finds them
@@ -224,7 +236,8 @@ pub fn default_state(spec: &Spec) -> Vec<u8> {
     if let Some(blank) = spec.blank {
         return blank();
     }
-    let start = |i: usize| (0..spec.settings.len()).find(|&k| int_of(spec, k) == i).map_or(0, |k| spec.settings[k].start);
+    let start =
+        |i: usize| (0..spec.settings.len()).find(|&k| int_of(spec, k) == i).map_or(0, |k| spec.settings[k].start);
     let starts = (0..ints(spec)).flat_map(|i| start(i).to_le_bytes());
     spec.version.iter().flat_map(|v| v.to_le_bytes()).chain(starts).chain(spec.tail.iter().copied()).collect()
 }
@@ -385,7 +398,10 @@ pub fn fl_from_plugin_state(spec: &Spec, blob: &[u8]) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{balance, chorus, fast_distortion, flanger, phaser, soft_clipper, stereo_enhancer, stereo_shaper, transient_processor};
+    use crate::{
+        balance, chorus, fast_distortion, flanger, phaser, soft_clipper, stereo_enhancer, stereo_shaper,
+        transient_processor,
+    };
 
     #[test]
     fn a_new_instance_starts_on_the_originals_default_and_its_state_reads_back() {
@@ -404,7 +420,10 @@ mod tests {
         assert_eq!(default_state(soft_clipper::SPEC), engine::effects::soft_clipper::Settings::default().to_state());
         assert_eq!(default_state(fast_distortion::SPEC), engine::effects::fast_dist::Settings::default().to_state());
         assert_eq!(default_state(balance::SPEC), engine::effects::balance::Settings::default().to_state());
-        assert_eq!(default_state(stereo_enhancer::SPEC), engine::effects::stereo_enhancer::Settings::default().to_state());
+        assert_eq!(
+            default_state(stereo_enhancer::SPEC),
+            engine::effects::stereo_enhancer::Settings::default().to_state()
+        );
         assert_eq!(
             default_state(transient_processor::SPEC),
             engine::effects::transient_processor::Settings::default().to_state()
@@ -485,8 +504,12 @@ mod tests {
         assert_eq!(fl_from_plugin_state(spec, &blob).expect("parses"), fl);
         let p = FxParams::new(spec);
         let json: serde_json::Value = serde_json::from_slice(&blob[8..]).unwrap();
-        let fields: BTreeMap<String, String> =
-            json["fields"].as_object().unwrap().iter().map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string())).collect();
+        let fields: BTreeMap<String, String> = json["fields"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string()))
+            .collect();
         p.deserialize_fields(&fields);
         assert_eq!(*p.raw.read().unwrap(), fl);
         let mut vals = values_of(spec, &fl);

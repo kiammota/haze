@@ -46,7 +46,8 @@ impl Filter {
     }
 
     fn matches(&self, name: &str) -> bool {
-        self.exts.is_empty() || Path::new(name).extension().is_some_and(|e| self.exts.iter().any(|x| e.eq_ignore_ascii_case(x)))
+        self.exts.is_empty()
+            || Path::new(name).extension().is_some_and(|e| self.exts.iter().any(|x| e.eq_ignore_ascii_case(x)))
     }
 }
 
@@ -201,8 +202,17 @@ impl FileDlg {
         if self.mode != Mode::Folder && !self.filters.is_empty() {
             self.filters.push(Filter::new("All files", &[]));
         }
-        let last = LAST.lock().ok().and_then(|l| l.iter().find(|(p, _)| *p == self.purpose).map(|(_, d)| d.clone())).filter(|d| d.is_dir());
-        let dir = self.start.clone().or(last).or_else(home).unwrap_or_else(|| PathBuf::from(if cfg!(windows) { "C:\\" } else { "/" }));
+        let last = LAST
+            .lock()
+            .ok()
+            .and_then(|l| l.iter().find(|(p, _)| *p == self.purpose).map(|(_, d)| d.clone()))
+            .filter(|d| d.is_dir());
+        let dir = self
+            .start
+            .clone()
+            .or(last)
+            .or_else(home)
+            .unwrap_or_else(|| PathBuf::from(if cfg!(windows) { "C:\\" } else { "/" }));
         self.places = places(self.start.as_deref());
         self.show(dir);
         self
@@ -302,7 +312,12 @@ impl FileDlg {
                     if !dir && (self.mode == Mode::Folder || filter.as_ref().is_some_and(|f| !f.matches(&name))) {
                         continue;
                     }
-                    self.entries.push(Entry { name, dir, size: if dir { 0 } else { md.len() }, modified: md.modified().ok() });
+                    self.entries.push(Entry {
+                        name,
+                        dir,
+                        size: if dir { 0 } else { md.len() },
+                        modified: md.modified().ok(),
+                    });
                 }
             }
         }
@@ -506,7 +521,12 @@ impl FileDlg {
 
     /// New folder: "New folder", "New folder 2", ... in the folder shown, then selected.
     pub fn new_folder(&mut self) {
-        let Some(name) = (1..1000).map(|k| if k == 1 { "New folder".to_string() } else { format!("New folder {k}") }).find(|n| !self.dir.join(n).exists()) else { return };
+        let Some(name) = (1..1000)
+            .map(|k| if k == 1 { "New folder".to_string() } else { format!("New folder {k}") })
+            .find(|n| !self.dir.join(n).exists())
+        else {
+            return;
+        };
         match std::fs::create_dir(self.dir.join(&name)) {
             Ok(()) => {
                 self.reread();
@@ -543,12 +563,21 @@ impl FileDlg {
         let dirs = self.entries.iter().filter(|e| e.dir).count();
         let files = self.entries.len() - dirs;
         let n = |k: usize, one: &str, many: &str| format!("{k} {}", if k == 1 { one } else { many });
-        if self.mode == Mode::Folder { n(dirs, "folder", "folders") } else { format!("{}, {}", n(dirs, "folder", "folders"), n(files, "file", "files")) }
+        if self.mode == Mode::Folder {
+            n(dirs, "folder", "folders")
+        } else {
+            format!("{}, {}", n(dirs, "folder", "folders"), n(files, "file", "files"))
+        }
     }
 
     /// The place that holds the folder shown (the deepest one).
     pub fn place_now(&self) -> Option<usize> {
-        self.places.iter().enumerate().filter(|(_, p)| self.dir.starts_with(&p.path)).max_by_key(|(_, p)| p.path.components().count()).map(|(i, _)| i)
+        self.places
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| self.dir.starts_with(&p.path))
+            .max_by_key(|(_, p)| p.path.components().count())
+            .map(|(i, _)| i)
     }
 }
 
@@ -592,7 +621,9 @@ pub fn clean(p: &Path) -> PathBuf {
 /// "~" at the start of a typed path is the home folder.
 fn expand(typed: &str) -> PathBuf {
     match typed.strip_prefix('~') {
-        Some(rest) if rest.is_empty() || rest.starts_with(['/', '\\']) => home().map_or_else(|| PathBuf::from(typed), |h| h.join(rest.trim_start_matches(['/', '\\']))),
+        Some(rest) if rest.is_empty() || rest.starts_with(['/', '\\']) => {
+            home().map_or_else(|| PathBuf::from(typed), |h| h.join(rest.trim_start_matches(['/', '\\'])))
+        }
         _ => PathBuf::from(typed),
     }
 }
@@ -646,10 +677,15 @@ fn places(start: Option<&Path>) -> Vec<Place> {
 #[cfg(windows)]
 fn user_dirs(_home: Option<&Path>) -> Vec<(PlaceKind, &'static str, PathBuf)> {
     use windows_sys::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music};
-    [(PlaceKind::Desktop, "Desktop", FOLDERID_Desktop), (PlaceKind::Documents, "Documents", FOLDERID_Documents), (PlaceKind::Downloads, "Downloads", FOLDERID_Downloads), (PlaceKind::Music, "Music", FOLDERID_Music)]
-        .into_iter()
-        .filter_map(|(k, l, id)| known_folder(&id).map(|p| (k, l, p)))
-        .collect()
+    [
+        (PlaceKind::Desktop, "Desktop", FOLDERID_Desktop),
+        (PlaceKind::Documents, "Documents", FOLDERID_Documents),
+        (PlaceKind::Downloads, "Downloads", FOLDERID_Downloads),
+        (PlaceKind::Music, "Music", FOLDERID_Music),
+    ]
+    .into_iter()
+    .filter_map(|(k, l, id)| known_folder(&id).map(|p| (k, l, p)))
+    .collect()
 }
 
 /// A Windows known folder (it may be moved, e.g. into OneDrive).
@@ -687,22 +723,39 @@ fn user_dirs(home: Option<&Path>) -> Vec<(PlaceKind, &'static str, PathBuf)> {
             })
         })
     };
-    [(PlaceKind::Desktop, "Desktop", "XDG_DESKTOP_DIR"), (PlaceKind::Documents, "Documents", "XDG_DOCUMENTS_DIR"), (PlaceKind::Downloads, "Downloads", "XDG_DOWNLOAD_DIR"), (PlaceKind::Music, "Music", "XDG_MUSIC_DIR")]
-        .into_iter()
-        .map(|(k, l, key)| (k, l, named(key).filter(|p| p != home).unwrap_or_else(|| home.join(l))))
-        .collect()
+    [
+        (PlaceKind::Desktop, "Desktop", "XDG_DESKTOP_DIR"),
+        (PlaceKind::Documents, "Documents", "XDG_DOCUMENTS_DIR"),
+        (PlaceKind::Downloads, "Downloads", "XDG_DOWNLOAD_DIR"),
+        (PlaceKind::Music, "Music", "XDG_MUSIC_DIR"),
+    ]
+    .into_iter()
+    .map(|(k, l, key)| (k, l, named(key).filter(|p| p != home).unwrap_or_else(|| home.join(l))))
+    .collect()
 }
 
 #[cfg(target_os = "macos")]
 fn user_dirs(home: Option<&Path>) -> Vec<(PlaceKind, &'static str, PathBuf)> {
     let Some(home) = home else { return Vec::new() };
-    [(PlaceKind::Desktop, "Desktop"), (PlaceKind::Documents, "Documents"), (PlaceKind::Downloads, "Downloads"), (PlaceKind::Music, "Music")].into_iter().map(|(k, l)| (k, l, home.join(l))).collect()
+    [
+        (PlaceKind::Desktop, "Desktop"),
+        (PlaceKind::Documents, "Documents"),
+        (PlaceKind::Downloads, "Downloads"),
+        (PlaceKind::Music, "Music"),
+    ]
+    .into_iter()
+    .map(|(k, l)| (k, l, home.join(l)))
+    .collect()
 }
 
 /// Windows: every drive letter in use.
 #[cfg(windows)]
 fn drives() -> Vec<(String, PathBuf)> {
-    (b'A'..=b'Z').map(|c| PathBuf::from(format!("{}:\\", c as char))).filter(|p| p.is_dir()).map(|p| (p.display().to_string(), p)).collect()
+    (b'A'..=b'Z')
+        .map(|c| PathBuf::from(format!("{}:\\", c as char)))
+        .filter(|p| p.is_dir())
+        .map(|p| (p.display().to_string(), p))
+        .collect()
 }
 
 /// Linux: the file system and what is mounted under /media/<user>, /run/media/<user> and /mnt.
@@ -720,14 +773,23 @@ fn drives() -> Vec<(String, PathBuf)> {
 #[cfg(target_os = "macos")]
 fn drives() -> Vec<(String, PathBuf)> {
     let mut v = vec![("Computer".to_string(), PathBuf::from("/"))];
-    v.extend(sub_dirs(Path::new("/Volumes")).into_iter().filter(|(_, p)| std::fs::canonicalize(p).ok().as_deref() != Some(Path::new("/"))));
+    v.extend(
+        sub_dirs(Path::new("/Volumes"))
+            .into_iter()
+            .filter(|(_, p)| std::fs::canonicalize(p).ok().as_deref() != Some(Path::new("/"))),
+    );
     v
 }
 
 #[cfg(unix)]
 fn sub_dirs(root: &Path) -> Vec<(String, PathBuf)> {
     let Ok(rd) = std::fs::read_dir(root) else { return Vec::new() };
-    let mut v: Vec<_> = rd.flatten().filter(|e| e.path().is_dir()).map(|e| (e.file_name().to_string_lossy().into_owned(), e.path())).filter(|(n, _)| !n.starts_with('.')).collect();
+    let mut v: Vec<_> = rd
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
+        .filter(|(n, _)| !n.starts_with('.'))
+        .collect();
     v.sort();
     v
 }
@@ -751,7 +813,10 @@ mod tests {
         std::fs::write(d.join("b.flp"), b"x").unwrap();
         std::fs::write(d.join("A.flp"), b"xyz").unwrap();
         std::fs::write(d.join("notes.txt"), b"").unwrap();
-        let f = FileDlg::new(Mode::Open, "Open", "test-list", Then::Nothing).filter("Haze project", &["flp"]).start(Some(&d)).opened();
+        let f = FileDlg::new(Mode::Open, "Open", "test-list", Then::Nothing)
+            .filter("Haze project", &["flp"])
+            .start(Some(&d))
+            .opened();
         let names: Vec<_> = f.entries.iter().map(|e| e.name.as_str()).collect();
         assert_eq!(names, ["beats", "A.flp", "b.flp"]);
         assert_eq!(f.filters.last().unwrap().name, "All files");
@@ -772,7 +837,11 @@ mod tests {
         let d = tmp("save");
         std::fs::write(d.join("song.flp"), b"x").unwrap();
         std::fs::create_dir(d.join("sub")).unwrap();
-        let mut f = FileDlg::new(Mode::Save, "Save", "test-save", Then::Nothing).filter("Haze project", &["flp"]).start(Some(&d)).name("Untitled.flp").opened();
+        let mut f = FileDlg::new(Mode::Save, "Save", "test-save", Then::Nothing)
+            .filter("Haze project", &["flp"])
+            .start(Some(&d))
+            .name("Untitled.flp")
+            .opened();
         assert!(f.name.all, "the name starts selected");
         f.name.insert("tune");
         assert_eq!(f.name.text, "tune");
@@ -828,7 +897,10 @@ mod tests {
         std::fs::create_dir(d.join("kit")).unwrap();
         std::fs::write(d.join("kit").join("kick.wav"), b"x").unwrap();
         std::fs::write(d.join("a.wav"), b"x").unwrap();
-        let mut f = FileDlg::new(Mode::Open, "Open", "test-rows", Then::Nothing).filter("Audio", &["wav"]).start(Some(&d)).opened();
+        let mut f = FileDlg::new(Mode::Open, "Open", "test-rows", Then::Nothing)
+            .filter("Audio", &["wav"])
+            .start(Some(&d))
+            .opened();
         assert_eq!(f.click_row(1), Outcome::Stay);
         assert_eq!(f.name.text, "a.wav", "a file's name fills the field");
         assert_eq!(f.click_row(0), Outcome::Stay);

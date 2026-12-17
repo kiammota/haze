@@ -36,7 +36,15 @@ fn looks(s: &State) -> Looks<'_> {
     let editor_keys = editor_keys();
     #[cfg(not(any(windows, target_os = "macos")))]
     let editor_keys = true;
-    Looks { waveforms: s.mixer.waveforms, extra: s.mixer.extra, wave_preview: &s.rack.wave_preview, through_off: &s.rack.through_off, performance, note_lock: s.rack.note_lock, editor_keys }
+    Looks {
+        waveforms: s.mixer.waveforms,
+        extra: s.mixer.extra,
+        wave_preview: &s.rack.wave_preview,
+        through_off: &s.rack.through_off,
+        performance,
+        note_lock: s.rack.note_lock,
+        editor_keys,
+    }
 }
 
 /// The bytes [`events`] would write: a change to them is an unsaved change, as an edit of the project is. Set keyboard
@@ -80,7 +88,9 @@ pub fn apply(s: &mut State, file: &FlpFile) {
         for _ in 0..r.u32().unwrap_or(0) {
             let (Some(src), Some(row)) = (r.u8(), r.u16()) else { break };
             let row = usize::from(row);
-            if let Some(lock) = s.rack.note_lock.get_mut(usize::from(src)).filter(|_| row < s.session.project.channels.len()) {
+            if let Some(lock) =
+                s.rack.note_lock.get_mut(usize::from(src)).filter(|_| row < s.session.project.channels.len())
+            {
                 *lock = Some(row);
             }
         }
@@ -136,7 +146,10 @@ mod tests {
     fn no_interface_looks_as_a_new_one() {
         let a = crate::app::App::new(None);
         let (l, n) = (looks(&a.state), Looks::none());
-        assert_eq!((l.waveforms, l.extra, l.performance, l.note_lock), (n.waveforms, n.extra, n.performance, n.note_lock));
+        assert_eq!(
+            (l.waveforms, l.extra, l.performance, l.note_lock),
+            (n.waveforms, n.extra, n.performance, n.note_lock)
+        );
         assert_eq!((l.wave_preview, l.through_off), (n.wave_preview, n.through_off));
     }
     /// An app with every kind of state set: icons on the second channel, mixer track 2 and its slot 1; slot 1's name
@@ -171,7 +184,14 @@ mod tests {
         assert!(!app.unsaved());
         let file = flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
         let ids: Vec<u8> = lemon::events(&file).unwrap().iter().map(|e| e.id).collect();
-        let mut want = vec![lemon::SAVED_BY, lemon::ICONS, lemon::SLOT_NAMES, lemon::SLOT_COLORS, lemon::PERFORMANCE, lemon::MIXER];
+        let mut want = vec![
+            lemon::SAVED_BY,
+            lemon::ICONS,
+            lemon::SLOT_NAMES,
+            lemon::SLOT_COLORS,
+            lemon::PERFORMANCE,
+            lemon::MIXER,
+        ];
         want.extend([lemon::SCALING, lemon::CHANNEL_CHECKS]);
         #[cfg(any(windows, target_os = "macos"))]
         want.push(lemon::KEY_FOCUS);
@@ -189,7 +209,10 @@ mod tests {
         assert_eq!(crate::mixer::slot_names_of(&s.session.project).get(&(2, 1)).map(String::as_str), Some("Crunch ✓"));
         assert_eq!(crate::mixer::slot_colors_of(&s.session.project).get(&(2, 0)), Some(&model::Rgb::new(10, 200, 30)));
         let pl = &s.playlist;
-        assert_eq!((pl.perf_clip_progress, pl.perf_track_progress, pl.perf_plus_scene, pl.perf_velocity_subclips), (false, true, true, false));
+        assert_eq!(
+            (pl.perf_clip_progress, pl.perf_track_progress, pl.perf_plus_scene, pl.perf_velocity_subclips),
+            (false, true, true, false)
+        );
         crate::edit::playlist::put_icon(&mut back.state.session, IconOwner::Track(2), None);
         assert!(back.unsaved(), "an icon taken off is an unsaved change");
         // Saved again, what was taken off stays off (the events are replaced, not kept from the opened file).
@@ -250,9 +273,15 @@ mod tests {
         let ids: Vec<u32> = s.session.project.channels.iter().map(|c| c.id.0).collect();
         assert_eq!(s.rack.wave_preview.iter().copied().collect::<Vec<_>>(), [ids[1]]);
         assert_eq!(s.rack.through_off.iter().copied().collect::<Vec<_>>(), [ids[2]]);
-        let locks: Vec<_> = s.session.project.arrangements[0].tracks.iter().enumerate().filter_map(|(t, tr)| Some((t, tr.clip_lock?))).collect();
+        let locks: Vec<_> = s.session.project.arrangements[0]
+            .tracks
+            .iter()
+            .enumerate()
+            .filter_map(|(t, tr)| Some((t, tr.clip_lock?)))
+            .collect();
         assert_eq!(locks, [(3, model::ClipSource::Pattern(1)), (4, model::ClipSource::Channel(0))]);
-        let scales: Vec<(usize, f32)> = back.state.session.plugins.editor_scales.iter().map(|(&k, &v)| (k, v)).collect();
+        let scales: Vec<(usize, f32)> =
+            back.state.session.plugins.editor_scales.iter().map(|(&k, &v)| (k, v)).collect();
         assert_eq!(scales, [(0, 1.5), (crate::plugins::fx_key(3, 2), 1.25)]);
         back.state.session.plugins.editor_scales.remove(&0);
         assert!(back.unsaved(), "a Scaling ▸ change is an unsaved change");
@@ -266,7 +295,11 @@ mod tests {
         back.open(flp_path);
         let s = &back.state;
         assert!(!s.session.project.pdc_off && !s.mixer.waveforms && s.mixer.extra);
-        assert!(s.rack.wave_preview.is_empty() && s.rack.through_off.is_empty() && back.state.session.plugins.editor_scales.is_empty());
+        assert!(
+            s.rack.wave_preview.is_empty()
+                && s.rack.through_off.is_empty()
+                && back.state.session.plugins.editor_scales.is_empty()
+        );
         assert!(s.session.project.arrangements.iter().flat_map(|a| &a.tracks).all(|t| t.clip_lock.is_none()));
         #[cfg(any(windows, target_os = "macos"))]
         assert!(editor_keys());
@@ -355,8 +388,15 @@ mod tests {
         let mut back = App::new(None);
         back.open(lemon_path);
         let s = &back.state;
-        assert_eq!(crate::playlist::icons(&s.session.project).get(&IconOwner::Channel(s.session.project.channels[1].id.0)), Some(&Icon::Mic));
-        assert_eq!(crate::playlist::icons(&s.session.project).get(&IconOwner::Track(2)), None, "event 193 holds the choice, not event 95");
+        assert_eq!(
+            crate::playlist::icons(&s.session.project).get(&IconOwner::Channel(s.session.project.channels[1].id.0)),
+            Some(&Icon::Mic)
+        );
+        assert_eq!(
+            crate::playlist::icons(&s.session.project).get(&IconOwner::Track(2)),
+            None,
+            "event 193 holds the choice, not event 95"
+        );
         assert_eq!(crate::playlist::icons(&s.session.project).len(), 2);
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -375,9 +415,16 @@ mod tests {
         let mut back = App::new(None);
         back.open(path);
         let s = &back.state;
-        assert!(crate::playlist::icons(&s.session.project).is_empty() && crate::mixer::slot_names_of(&s.session.project).is_empty() && crate::mixer::slot_colors_of(&s.session.project).is_empty());
+        assert!(
+            crate::playlist::icons(&s.session.project).is_empty()
+                && crate::mixer::slot_names_of(&s.session.project).is_empty()
+                && crate::mixer::slot_colors_of(&s.session.project).is_empty()
+        );
         let fresh = crate::playlist::PlaylistState::default();
-        assert_eq!((s.playlist.perf_clip_progress, s.playlist.perf_velocity_subclips), (fresh.perf_clip_progress, fresh.perf_velocity_subclips));
+        assert_eq!(
+            (s.playlist.perf_clip_progress, s.playlist.perf_velocity_subclips),
+            (fresh.perf_clip_progress, fresh.perf_velocity_subclips)
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -441,7 +488,10 @@ mod tests {
         lemon::to_lemon(&mut f, &[Event::new(lemon::SLOT_COLORS, Value::var(b))]).unwrap();
         apply(&mut s.state, &f);
         assert_eq!(crate::mixer::slot_colors_of(&s.state.session.project).len(), 1);
-        assert_eq!(crate::mixer::slot_colors_of(&s.state.session.project).get(&(2, 0)), Some(&model::Rgb::new(10, 200, 30)));
+        assert_eq!(
+            crate::mixer::slot_colors_of(&s.state.session.project).get(&(2, 0)),
+            Some(&model::Rgb::new(10, 200, 30))
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 }

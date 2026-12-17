@@ -36,10 +36,7 @@ use stream::MemStream;
 /// `OPENSTUDIO_NATIVE` environment variable (`1`/`true`/`on`). The app also has a settings
 /// toggle (shown only with `settings_shown`); it sets this so the whole process agrees.
 pub fn enabled() -> bool {
-    matches!(
-        std::env::var("OPENSTUDIO_NATIVE").as_deref(),
-        Ok("1") | Ok("true") | Ok("on") | Ok("yes")
-    )
+    matches!(std::env::var("OPENSTUDIO_NATIVE").as_deref(), Ok("1") | Ok("true") | Ok("on") | Ok("yes"))
 }
 
 /// Whether the app's settings show the native host toggles at all, via the `OPENSTUDIO_NATIVE_SETTINGS` environment
@@ -64,7 +61,8 @@ pub fn set_enabled(on: bool) {
 /// would take them (spec: plugins/fruity-abi.md "Opened projects"): only while the native host is on. Set by a
 /// second, hidden settings toggle or `OPENSTUDIO_NATIVE_FIRST`; session only, like the host toggle.
 pub fn prefer_native() -> bool {
-    enabled() && matches!(std::env::var("OPENSTUDIO_NATIVE_FIRST").as_deref(), Ok("1") | Ok("true") | Ok("on") | Ok("yes"))
+    enabled()
+        && matches!(std::env::var("OPENSTUDIO_NATIVE_FIRST").as_deref(), Ok("1") | Ok("true") | Ok("on") | Ok("yes"))
 }
 
 /// The stored choice behind `prefer_native`, whether or not the host is on.
@@ -298,7 +296,10 @@ impl Plugin {
     pub fn shared_methods(&self) -> Vec<&'static str> {
         let table = self.vt() as *const abi::PluginVtbl as *const *const ();
         let slot = |i: usize| unsafe { *table.add(i) };
-        (0..METHOD_NAMES.len()).filter(|&i| (0..METHOD_NAMES.len()).any(|j| j != i && slot(j) == slot(i))).map(|i| METHOD_NAMES[i]).collect()
+        (0..METHOD_NAMES.len())
+            .filter(|&i| (0..METHOD_NAMES.len()).any(|j| j != i && slot(j) == slot(i)))
+            .map(|i| METHOD_NAMES[i])
+            .collect()
     }
 
     /// The name of plugin method `f` (its place in the method table), for messages.
@@ -360,7 +361,8 @@ impl Plugin {
 
     /// Current value of a parameter (plugin-specific integer scale).
     pub fn param_value(&mut self, index: i32) -> i32 {
-        self.call(self.vt().process_param as *const (), [index as IntPtr, 0, abi::rec::GET_VALUE as IntPtr, 0, 0]).map_or(0, |v| v as i32)
+        self.call(self.vt().process_param as *const (), [index as IntPtr, 0, abi::rec::GET_VALUE as IntPtr, 0, 0])
+            .map_or(0, |v| v as i32)
     }
 
     /// Moves parameter `index` to `midi` (0..2^30, which the plugin maps to its control's range):
@@ -395,7 +397,13 @@ impl Plugin {
     /// `velocity` (0..1) is what the plugin is told when it asks for the note's velocity. `tag` names the voice in the
     /// plugin's requests (`take_voice_requests`). `None` when the plugin started no voice (it answers -1, e.g. a sample
     /// player without a sample) or is stopped.
-    pub fn trigger(&mut self, init: abi::LevelParams, fin: abi::LevelParams, velocity: f32, tag: IntPtr) -> Option<Voice> {
+    pub fn trigger(
+        &mut self,
+        init: abi::LevelParams,
+        fin: abi::LevelParams,
+        velocity: f32,
+        tag: IntPtr,
+    ) -> Option<Voice> {
         self.host.voices().velocity.push((tag, velocity));
         let params = Box::into_raw(Box::new(VoiceParams { init, fin }));
         match self.locked(|p| p.call(p.vt().trigger_voice as *const (), [params as IntPtr, tag, 0, 0, 0])) {
@@ -524,9 +532,26 @@ const NO_VOICE: IntPtr = -1;
 
 /// The plugin methods in method-table order.
 const METHOD_NAMES: [&str; 20] = [
-    "DestroyObject", "Dispatcher", "Idle", "SaveRestoreState", "GetName", "ProcessEvent", "ProcessParam", "Eff_Render",
-    "Gen_Render", "TriggerVoice", "Voice_Release", "Voice_Kill", "Voice_ProcessEvent", "Voice_Render", "NewTick",
-    "MIDITick", "MIDIIn", "MsgIn", "OutputVoice_ProcessEvent", "OutputVoice_Kill",
+    "DestroyObject",
+    "Dispatcher",
+    "Idle",
+    "SaveRestoreState",
+    "GetName",
+    "ProcessEvent",
+    "ProcessParam",
+    "Eff_Render",
+    "Gen_Render",
+    "TriggerVoice",
+    "Voice_Release",
+    "Voice_Kill",
+    "Voice_ProcessEvent",
+    "Voice_Render",
+    "NewTick",
+    "MIDITick",
+    "MIDIIn",
+    "MsgIn",
+    "OutputVoice_ProcessEvent",
+    "OutputVoice_Kill",
 ];
 
 /// A voice a generator plays. The plugin keeps the address of its levels and reads the final ones while the voice
@@ -578,7 +603,12 @@ pub const DEFAULT_BLOCK: usize = adapter::MAX_BLOCK;
 
 /// Loads one plugin DLL and wraps it as a shared, activated `host::Plugin`. `is_generator`
 /// selects the descriptor kind (instrument vs insert effect).
-pub fn load_plugin(dll: &Path, fl_dir: &Path, rate: u32, is_generator: bool) -> Result<::host::SharedPlugin, NativeError> {
+pub fn load_plugin(
+    dll: &Path,
+    fl_dir: &Path,
+    rate: u32,
+    is_generator: bool,
+) -> Result<::host::SharedPlugin, NativeError> {
     use ::host::{Descriptor, Format, Kind, Plugin as _};
     let plugin = Plugin::load(dll, fl_dir, rate, DEFAULT_BLOCK)?;
     let name = dll.parent().and_then(|p| p.file_name()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
@@ -603,7 +633,11 @@ pub fn load_effect(dll: &Path, fl_dir: &Path, rate: u32) -> Result<engine::instr
 }
 
 /// Loads a generator plugin as a shared engine instrument (experimental; level not yet correct).
-pub fn load_instrument(dll: &Path, fl_dir: &Path, rate: u32) -> Result<engine::instrument::SharedInstrument, NativeError> {
+pub fn load_instrument(
+    dll: &Path,
+    fl_dir: &Path,
+    rate: u32,
+) -> Result<engine::instrument::SharedInstrument, NativeError> {
     Ok(load_plugin(dll, fl_dir, rate, true)? as engine::instrument::SharedInstrument)
 }
 
@@ -636,7 +670,8 @@ mod tests {
         let rate = 44_100;
         let fx = load_effect(&dll, &fl, rate).expect("load Fruity Balance");
         // A 1 kHz sine through default Balance should come back finite and roughly unchanged.
-        let mut l: Vec<f32> = (0..1024).map(|s| (std::f32::consts::TAU * 1000.0 * s as f32 / rate as f32).sin() * 0.5).collect();
+        let mut l: Vec<f32> =
+            (0..1024).map(|s| (std::f32::consts::TAU * 1000.0 * s as f32 / rate as f32).sin() * 0.5).collect();
         let mut r = l.clone();
         let before = l.clone();
         fx.lock().unwrap().process_fx(rate, &mut l, &mut r);
@@ -666,7 +701,8 @@ mod tests {
             assert!(pl.save_state().is_some(), "effect should report its state");
         }
         let rate = 44_100u32;
-        let mut l: Vec<f32> = (0..1024).map(|s| (std::f32::consts::TAU * 1000.0 * s as f32 / rate as f32).sin() * 0.5).collect();
+        let mut l: Vec<f32> =
+            (0..1024).map(|s| (std::f32::consts::TAU * 1000.0 * s as f32 / rate as f32).sin() * 0.5).collect();
         let mut r = l.clone();
         (p as engine::SharedEffect).lock().unwrap().process_fx(rate, &mut l, &mut r);
         assert!(l.iter().all(|s| s.is_finite()));
@@ -808,7 +844,11 @@ mod tests {
         );
         assert!((run[20].0 - plain[20].0).abs() < 0.05 * plain[20].0, "held at full level");
         assert!(run[48 + 30].0 > 0.05 * plain[20].0, "the release goes on after the note off");
-        assert!(last(&run) >= 48 + release - 2 && last(&run) <= 48 + release + 4, "the voice ends after the release: {}", last(&run));
+        assert!(
+            last(&run) >= 48 + release - 2 && last(&run) <= 48 + release + 4,
+            "the voice ends after the release: {}",
+            last(&run)
+        );
 
         let mut lfo = ChannelVoicing::default();
         let vol = &mut lfo.records[Record::VOLUME];

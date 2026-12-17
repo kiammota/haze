@@ -26,14 +26,16 @@ use crate::settings_file::{get, write};
 use crate::views;
 
 /// The Playlist, Mixer and Piano roll (`State::wins`) and their keys.
-const WINS: [(Win, &str); 3] = [(Win::Playlist, "window_playlist"), (Win::Mixer, "window_mixer"), (Win::PianoRoll, "window_piano_roll")];
+const WINS: [(Win, &str); 3] =
+    [(Win::Playlist, "window_playlist"), (Win::Mixer, "window_mixer"), (Win::PianoRoll, "window_piano_roll")];
 const RACK: &str = "window_channel_rack";
 const PERF: &str = "window_plugin_performance";
 const TAPPER: &str = "window_tempo_tapper";
 const TOUCH: &str = "window_touch_controller";
 const MAIN: &str = "window_main";
 /// The windows Options ▸ Detached can take out of the main window, and their keys.
-const DETACHABLE: [(Win, &str); 2] = [(Win::Mixer, "window_mixer_detached"), (Win::ChannelRack, "window_channel_rack_detached")];
+const DETACHABLE: [(Win, &str); 2] =
+    [(Win::Mixer, "window_mixer_detached"), (Win::ChannelRack, "window_channel_rack_detached")];
 
 /// How tall a strip of the main window's top must be on a screen at the start, in `MainWin` units (`on_screens`).
 pub const MAIN_BAR_H: i32 = 32;
@@ -49,7 +51,8 @@ pub struct MainWin {
 
 /// `key`'s value as `N` comma-separated finite numbers; `None` when it is not set or is anything else.
 fn numbers<const N: usize>(key: &str) -> Option<[f32; N]> {
-    let v: Vec<f32> = get(key)?.split(',').map(|n| n.trim().parse().ok().filter(|n: &f32| n.is_finite())).collect::<Option<_>>()?;
+    let v: Vec<f32> =
+        get(key)?.split(',').map(|n| n.trim().parse().ok().filter(|n: &f32| n.is_finite())).collect::<Option<_>>()?;
     v.try_into().ok()
 }
 
@@ -91,7 +94,11 @@ pub fn restore(s: &mut State) {
         }
     }
     // Placed: they open there, not centred.
-    for (key, pos, placed) in [(PERF, &mut s.perf.pos, &mut s.perf.placed), (TAPPER, &mut s.tapper.pos, &mut s.tapper.placed), (TOUCH, &mut s.touch.pos, &mut s.touch.placed)] {
+    for (key, pos, placed) in [
+        (PERF, &mut s.perf.pos, &mut s.perf.placed),
+        (TAPPER, &mut s.tapper.pos, &mut s.tapper.placed),
+        (TOUCH, &mut s.touch.pos, &mut s.touch.placed),
+    ] {
         if let Some([x, y]) = numbers(key) {
             *pos = (x, y);
             *placed = true;
@@ -113,7 +120,11 @@ pub fn save(s: &State) {
         let f = s.detached_frames.iter().find(|d| d.0 == w).map_or([0; 4], |d| d.1);
         keep(key, &[switch(s.is_detached(w)), f[0] as f32, f[1] as f32, f[2] as f32, f[3] as f32]);
     }
-    for (key, pos, placed) in [(PERF, s.perf.pos, s.perf.placed), (TAPPER, s.tapper.pos, s.tapper.placed), (TOUCH, s.touch.pos, s.touch.placed)] {
+    for (key, pos, placed) in [
+        (PERF, s.perf.pos, s.perf.placed),
+        (TAPPER, s.tapper.pos, s.tapper.placed),
+        (TOUCH, s.touch.pos, s.touch.placed),
+    ] {
         if placed {
             keep(key, &[pos.0, pos.1]);
         }
@@ -123,7 +134,11 @@ pub fn save(s: &State) {
 /// The main window as the last run left it, `None` when not kept.
 pub fn main_win() -> Option<MainWin> {
     let [x, y, w, h, max] = numbers(MAIN)?;
-    (w >= 1.0 && h >= 1.0).then(|| MainWin { pos: (x.round() as i32, y.round() as i32), size: (w.round() as u32, h.round() as u32), max: max == 1.0 })
+    (w >= 1.0 && h >= 1.0).then(|| MainWin {
+        pos: (x.round() as i32, y.round() as i32),
+        size: (w.round() as u32, h.round() as u32),
+        max: max == 1.0,
+    })
 }
 
 /// Keeps the main window's frame for the next start.
@@ -144,7 +159,8 @@ pub fn on_screens(m: MainWin, screens: &[[i32; 4]]) -> MainWin {
         return m;
     }
     let on = screens.iter().find(|s| (s[0]..s[2]).contains(&to.0) && (s[1]..s[3]).contains(&to.1));
-    let size = on.map_or(m.size, |s| (m.size.0.min((s[2] - s[0]).max(1) as u32), m.size.1.min((s[3] - s[1]).max(1) as u32)));
+    let size =
+        on.map_or(m.size, |s| (m.size.0.min((s[2] - s[0]).max(1) as u32), m.size.1.min((s[3] - s[1]).max(1) as u32)));
     MainWin { pos: to, size, ..m }
 }
 
@@ -175,10 +191,17 @@ mod tests {
         restore(&mut next.state);
         let (a, b) = (&app.state, &next.state);
         for i in 0..3 {
-            assert_eq!((b.wins[i].rect, b.wins[i].maxed, b.wins[i].mini), (a.wins[i].rect, a.wins[i].maxed, a.wins[i].mini), "window {i}");
+            assert_eq!(
+                (b.wins[i].rect, b.wins[i].maxed, b.wins[i].mini),
+                (a.wins[i].rect, a.wins[i].maxed, a.wins[i].mini),
+                "window {i}"
+            );
         }
         assert_eq!((b.rack_pos, b.rack_size), ((820.0, 330.0), (900.0, 400.0)));
-        assert_eq!((b.perf.pos, b.perf.placed, b.tapper.pos, b.tapper.placed), ((500.0, 300.0), true, (700.0, 420.0), true));
+        assert_eq!(
+            (b.perf.pos, b.perf.placed, b.tapper.pos, b.tapper.placed),
+            ((500.0, 300.0), true, (700.0, 420.0), true)
+        );
         assert!(!b.touch.placed, "never opened: still centred the first time");
     }
 

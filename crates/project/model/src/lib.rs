@@ -57,7 +57,11 @@ impl Rgb {
     /// shows as it will come back.
     pub const fn for_channel(self) -> Rgb {
         const MIN: u8 = 0x14;
-        Rgb { r: if self.r < MIN { MIN } else { self.r }, g: if self.g < MIN { MIN } else { self.g }, b: if self.b < MIN { MIN } else { self.b } }
+        Rgb {
+            r: if self.r < MIN { MIN } else { self.r },
+            g: if self.g < MIN { MIN } else { self.g },
+            b: if self.b < MIN { MIN } else { self.b },
+        }
     }
 }
 
@@ -191,7 +195,10 @@ impl ControllerLink {
     /// The controller's mixer track and slot, when it sits in a mixer slot (FL 24.2 places).
     pub fn source_slot(&self) -> Option<(u16, u8)> {
         let s = self.source();
-        (0x7000..0x7000 + 128 * 64).contains(&s).then(|| ((s - 0x7000) / 64, ((s - 0x7000) % 64) as u8)).filter(|&(_, k)| k < 10)
+        (0x7000..0x7000 + 128 * 64)
+            .contains(&s)
+            .then(|| ((s - 0x7000) / 64, ((s - 0x7000) % 64) as u8))
+            .filter(|&(_, k)| k < 10)
     }
 
     /// The driven target, as an automation target id ([`target`]).
@@ -235,7 +242,11 @@ impl InitControl {
     /// A record read from event 216's bytes.
     pub fn from_bytes(b: &[u8; Self::LEN]) -> InitControl {
         let word = |o: usize| [b[o], b[o + 1], b[o + 2], b[o + 3]];
-        InitControl { head: u32::from_le_bytes(word(0)), target: u32::from_le_bytes(word(4)), value: i32::from_le_bytes(word(8)) }
+        InitControl {
+            head: u32::from_le_bytes(word(0)),
+            target: u32::from_le_bytes(word(4)),
+            value: i32::from_le_bytes(word(8)),
+        }
     }
 
     /// The record's 12 bytes.
@@ -562,7 +573,8 @@ impl Project {
         if let Some(l) = p.and_then(|p| p.length).filter(|&l| l > 0) {
             return l;
         }
-        let last = p.and_then(|p| p.notes.iter().map(|n| n.position.saturating_add(n.length.max(1))).max()).unwrap_or(0);
+        let last =
+            p.and_then(|p| p.notes.iter().map(|n| n.position.saturating_add(n.length.max(1))).max()).unwrap_or(0);
         self.pattern_bar_end(number, last)
     }
 
@@ -601,7 +613,8 @@ impl Project {
             // Only channel parameters (0 volume, 1 pan, 4 pitch, 7 switch, 8 mixer track) hold a channel; other targets
             // stay as read.
             p.controls.retain_mut(|x| {
-                !matches!(x.param(), 0 | 1 | 4 | 7 | 8) || m(x.channel()).map(|c| *x = ControlPoint::new(x.position, c, x.param(), x.value)).is_some()
+                !matches!(x.param(), 0 | 1 | 4 | 7 | 8)
+                    || m(x.channel()).map(|c| *x = ControlPoint::new(x.position, c, x.param(), x.value)).is_some()
             });
             p.loops.retain_mut(|l| m(l.0).map(|c| l.0 = c).is_some());
         }
@@ -1198,7 +1211,17 @@ impl Echo {
 
 impl Default for Echo {
     fn default() -> Self {
-        Echo { feed: 0.0, time: Echo::TIME_DEFAULT, pan: 0.0, mod_x: 0.0, mod_y: 0.0, pitch: 0.0, echoes: 4, ping_pong: false, fat: false }
+        Echo {
+            feed: 0.0,
+            time: Echo::TIME_DEFAULT,
+            pan: 0.0,
+            mod_x: 0.0,
+            mod_y: 0.0,
+            pitch: 0.0,
+            echoes: 4,
+            ping_pong: false,
+            fat: false,
+        }
     }
 }
 
@@ -1488,7 +1511,8 @@ impl Note {
 
     /// A step-sequencer step with default parameters.
     pub fn step(channel: u16, position: u32) -> Self {
-        Note { id: Id::NONE,
+        Note {
+            id: Id::NONE,
             position,
             length: 0,
             channel,
@@ -1865,7 +1889,17 @@ impl Clip {
             raw[24..28].copy_from_slice(&(-1.0f32).to_le_bytes());
             raw[28..32].copy_from_slice(&(-1.0f32).to_le_bytes());
         }
-        Clip { id: Id::NONE, position, length, track, source, muted: false, window: None, raw, props: ClipProps::default() }
+        Clip {
+            id: Id::NONE,
+            position,
+            length,
+            track,
+            source,
+            muted: false,
+            window: None,
+            raw,
+            props: ClipProps::default(),
+        }
     }
 
     pub fn end(&self) -> u32 {
@@ -2062,11 +2096,7 @@ pub fn fade_curve(x: f64, tension: f64) -> f64 {
         return s;
     }
     let q = 1.0 + tension.abs();
-    if tension > 0.0 {
-        (q - q.powf(1.0 - s)) / (q - 1.0)
-    } else {
-        (q.powf(s) - 1.0) / (q - 1.0)
-    }
+    if tension > 0.0 { (q - q.powf(1.0 - s)) / (q - 1.0) } else { (q.powf(s) - 1.0) / (q - 1.0) }
 }
 
 /// A time marker (spec: flp/events/playlist.md "Time markers").
@@ -2253,7 +2283,18 @@ impl TimeMarker {
     pub const KEY: u8 = 12;
 
     pub fn new(position: u32, name: &str) -> Self {
-        TimeMarker { id: Id::NONE, position, kind: Self::PLAIN, name: name.into(), numerator: 4, denominator: 4, scale: 0, root: 0, flag: 0, scale_index: 0 }
+        TimeMarker {
+            id: Id::NONE,
+            position,
+            kind: Self::PLAIN,
+            name: name.into(),
+            numerator: 4,
+            denominator: 4,
+            scale: 0,
+            root: 0,
+            flag: 0,
+            scale_index: 0,
+        }
     }
 
     /// The key marker Add key marker ▸ adds (spec: ui/playlist.md §7a): `scale` is a place in [`SCALES`], −1 for
@@ -2315,7 +2356,8 @@ pub struct PlaylistTrack {
 impl PlaylistTrack {
     /// Track `number` as a new project has it: unnamed, default colour, on, not grouped, not linked.
     pub fn new(number: u32) -> Self {
-        PlaylistTrack { id: Id::NONE,
+        PlaylistTrack {
+            id: Id::NONE,
             number,
             name: None,
             color: None,
@@ -2389,7 +2431,11 @@ impl Project {
     /// one, `None` for one that went): the automation clips', recorded pattern events', initial values' and controller
     /// links', and a controller's own place in a slot. A target whose place went goes (its clip stays), and so does a
     /// controller link whose controller went.
-    pub fn follow_mixer_places(&mut self, track: &dyn Fn(u16) -> Option<u16>, slot: &dyn Fn(u16, u8) -> Option<(u16, u8)>) {
+    pub fn follow_mixer_places(
+        &mut self,
+        track: &dyn Fn(u16) -> Option<u16>,
+        slot: &dyn Fn(u16, u8) -> Option<(u16, u8)>,
+    ) {
         let moved = |t: &mut u32| target::moved(*t, track, slot).map(|n| *t = n).is_some();
         for a in &mut self.automations {
             a.targets.retain_mut(moved);
@@ -2448,7 +2494,8 @@ impl Default for PerfSettings {
 }
 
 impl PerfSettings {
-    pub const MOTIONS: [&str; 7] = ["Stay", "One shot", "March & wrap", "March & stay", "March & stop", "Random", "Exclusive random"];
+    pub const MOTIONS: [&str; 7] =
+        ["Stay", "One shot", "March & wrap", "March & stay", "March & stop", "Random", "Exclusive random"];
     pub const PRESSES: [&str; 4] = ["Retrigger", "Hold & stop", "Hold & motion", "Latch"];
     pub const SYNCS: [&str; 7] = ["Off", "1/4 beat", "1/2 beat", "1 beat", "2 beats", "4 beats", "Auto"];
     pub const ONE_SHOT: u8 = 1;
@@ -2574,7 +2621,10 @@ impl AutoMode {
     /// Modes whose curve the tension bends (byte 23 = 2 for these).
     pub fn has_tension(self) -> bool {
         use AutoMode::*;
-        matches!(self, Single | Double | Single2 | Double2 | Single3 | Double3 | HalfSine | Stairs | SmoothStairs | Pulse | Wave)
+        matches!(
+            self,
+            Single | Double | Single2 | Double2 | Single3 | Double3 | HalfSine | Stairs | SmoothStairs | Pulse | Wave
+        )
     }
 
     /// Menu order (spec: ui/playlist.md §8).
@@ -2714,7 +2764,11 @@ pub mod target {
     /// The control point value for normalized `level` of a parameter whose range is `min..max` (`plugin_point_level`).
     pub fn plugin_point_value(min: f64, max: f64, level: f64) -> i32 {
         let level = level.clamp(0.0, 1.0);
-        if whole_range(min, max) { (min + level * (max - min)).round() as i32 } else { (level * 65536.0).round() as i32 }
+        if whole_range(min, max) {
+            (min + level * (max - min)).round() as i32
+        } else {
+            (level * 65536.0).round() as i32
+        }
     }
 
     /// The stored values a control point of `t` holds for automation levels 0 and 1, in the setting's own unit (spec:
@@ -2862,9 +2916,8 @@ pub mod target {
                 CHANNEL_PITCH => Target::ChannelPitch(hi),
                 CHANNEL_ON => Target::ChannelOn(hi),
                 CHANNEL_MIXER_TRACK => Target::ChannelMixerTrack(hi),
-                CHANNEL_CUTOFF | CHANNEL_RESONANCE | CHANNEL_PAN_OFFSET | CHANNEL_VOLUME_MULT | CHANNEL_MOD_X | CHANNEL_MOD_Y => {
-                    Target::ChannelLevel(hi, lo)
-                }
+                CHANNEL_CUTOFF | CHANNEL_RESONANCE | CHANNEL_PAN_OFFSET | CHANNEL_VOLUME_MULT | CHANNEL_MOD_X
+                | CHANNEL_MOD_Y => Target::ChannelLevel(hi, lo),
                 _ => Target::Other(t),
             };
         }
@@ -2874,13 +2927,19 @@ pub mod target {
     /// Target `t` after mixer places moved: `track` gives a track's new index (its own settings: volume, pan, stereo
     /// separation, equaliser, sends, and a send's destination), `slot` a slot's new track and slot (its switch, mix
     /// level and plugin parameters). `None` from either: the place is gone, and so is the target. Other targets stay.
-    pub fn moved(t: u32, track: &dyn Fn(u16) -> Option<u16>, slot: &dyn Fn(u16, u8) -> Option<(u16, u8)>) -> Option<u32> {
+    pub fn moved(
+        t: u32,
+        track: &dyn Fn(u16) -> Option<u16>,
+        slot: &dyn Fn(u16, u8) -> Option<(u16, u8)>,
+    ) -> Option<u32> {
         let place = |track: u16| u32::from(0x7000 + track * 64) << 16;
         Some(match decode(t) {
             Target::SlotParam(tr, k, p) => slot(tr, k).map(|(tr, k)| slot_param(tr, k, p))?,
             Target::SlotOn(tr, k) => slot(tr, k).map(|(tr, k)| self::slot(tr, k, SLOT_ON))?,
             Target::SlotMix(tr, k) => slot(tr, k).map(|(tr, k)| self::slot(tr, k, SLOT_MIX))?,
-            Target::MixerVolume(tr) | Target::MixerPan(tr) | Target::MixerSeparation(tr) | Target::MixerEq(tr, ..) => place(track(tr)?) | (t & 0xFFFF),
+            Target::MixerVolume(tr) | Target::MixerPan(tr) | Target::MixerSeparation(tr) | Target::MixerEq(tr, ..) => {
+                place(track(tr)?) | (t & 0xFFFF)
+            }
             // Both forms of a send keep theirs: 0x2000 + d, or 0x1F00 + 64 + d.
             Target::MixerSend(tr, d) => {
                 let d = track(d)?;
@@ -2934,7 +2993,11 @@ pub mod target {
             let m = |t: u32| moved(t, &track, &slot);
             assert_eq!(m(slot_param(3, 2, 40)), Some(slot_param(4, 7, 40)));
             assert_eq!(m(self::slot(3, 2, SLOT_MIX)), Some(self::slot(4, 7, SLOT_MIX)));
-            assert_eq!(m(self::slot(3, 0, SLOT_ON)), Some(self::slot(5, 0, SLOT_ON)), "slot 0 is a slot, not the track");
+            assert_eq!(
+                m(self::slot(3, 0, SLOT_ON)),
+                Some(self::slot(5, 0, SLOT_ON)),
+                "slot 0 is a slot, not the track"
+            );
             assert_eq!(m(self::slot(5, 9, SLOT_ON)), Some(self::slot(3, 9, SLOT_ON)));
             assert_eq!(m(mixer(3, MIXER_VOLUME)), Some(mixer(5, MIXER_VOLUME)));
             assert_eq!(m(mixer(5, EQ_FREQ + 1)), Some(mixer(3, EQ_FREQ + 1)));
@@ -2967,7 +3030,10 @@ pub mod target {
             assert_eq!(member_item(2, MEMBER_ITEMS), None);
             assert_eq!(member_of(2 * 2048 + 7), Some((2, 7)));
             assert_eq!(member_of(2047), None);
-            assert_eq!(decode(slot_param(3, 1, member_item(15, MEMBER_WET).unwrap())), Target::SlotParam(3, 1, 15 * 2048 + MEMBER_WET));
+            assert_eq!(
+                decode(slot_param(3, 1, member_item(15, MEMBER_WET).unwrap())),
+                Target::SlotParam(3, 1, 15 * 2048 + MEMBER_WET)
+            );
             // The mixer track's own controls are not slot parameters.
             assert_eq!(decode(mixer(1, MIXER_VOLUME)), Target::MixerVolume(1));
             assert_eq!(decode(channel(3, CHANNEL_PAN)), Target::ChannelPan(3));
@@ -3026,7 +3092,9 @@ pub mod target {
                 assert_eq!(swing_of(v), swing, "{v}");
             }
             // The mixer track: v × 500 as a 32-bit float, half up, at most the last insert.
-            for (v, track) in [(0.001, 1), (0.0029, 1), (0.0031, 2), (0.004, 2), (0.005, 2), (0.0051, 3), (0.01, 5), (0.0, 0)] {
+            for (v, track) in
+                [(0.001, 1), (0.0029, 1), (0.0031, 2), (0.004, 2), (0.005, 2), (0.0051, 3), (0.01, 5), (0.0, 0)]
+            {
                 assert_eq!(mixer_track_of(v, 125), track, "{v}");
             }
             assert_eq!(mixer_track_of(0.05, 16), 16, "0.05 and more: the last insert of a 16-insert project");
@@ -3071,11 +3139,21 @@ pub mod target {
             // The channel rack's controls in their own units (spec: flp/engine-events.md "Channel rack records"): the main
             // swing 0..128 as event 11 keeps it (swing 64 → 64), the mixer box's track number (Insert 2 → 2), the LED's
             // 1 = on.
-            assert_eq!(InitControl::from_unit(InitControl::MAIN_SWING, 0.5), Some(InitControl { head: 0, target: InitControl::MAIN_SWING, value: 64 }));
+            assert_eq!(
+                InitControl::from_unit(InitControl::MAIN_SWING, 0.5),
+                Some(InitControl { head: 0, target: InitControl::MAIN_SWING, value: 64 })
+            );
             assert_eq!(InitControl::from_unit(channel(1, CHANNEL_MIXER_TRACK), 0.004).map(|c| c.value), Some(2));
             assert_eq!(InitControl::from_unit(channel(1, CHANNEL_ON), 1.0).map(|c| c.value), Some(1));
             assert_eq!(InitControl::from_unit(channel(1, CHANNEL_ON), 0.4999).map(|c| c.value), Some(0));
-            for (t, stored) in [(MAIN_SWING, 64), (MAIN_SWING, 128), (channel(1, CHANNEL_MIXER_TRACK), 2), (channel(1, CHANNEL_MIXER_TRACK), 125), (channel(1, CHANNEL_ON), 1), (channel(1, CHANNEL_ON), 0)] {
+            for (t, stored) in [
+                (MAIN_SWING, 64),
+                (MAIN_SWING, 128),
+                (channel(1, CHANNEL_MIXER_TRACK), 2),
+                (channel(1, CHANNEL_MIXER_TRACK), 125),
+                (channel(1, CHANNEL_ON), 1),
+                (channel(1, CHANNEL_ON), 0),
+            ] {
                 let c = InitControl { head: 0, target: t, value: stored };
                 assert_eq!(InitControl::from_unit(t, c.unit().unwrap()), Some(c), "{t:#010x} {stored}");
             }
@@ -3229,7 +3307,11 @@ mod scale_tests {
         assert_eq!(h(-3, 0).light_keys(), None, "Automatic depends on the notes");
         assert_eq!(h(0, 2).light_keys(), Some(scale_keys(0, 2)));
         assert_eq!(h(99, 4).light_keys(), Some(scale_keys(0, 0)), "an unknown mode shades as Black notes");
-        assert_eq!((h(0, 2).label_root(), h(-2, 5).label_root(), h(-3, 5).label_root()), (2, 0, 0), "labels on a scale's root, else C");
+        assert_eq!(
+            (h(0, 2).label_root(), h(-2, 5).label_root(), h(-3, 5).label_root()),
+            (2, 0, 0),
+            "labels on a scale's root, else C"
+        );
         let d = h(9, 5);
         assert_eq!(d.to_bytes(), [9, 0, 0, 0, 5, 0, 0, 0]);
         assert_eq!(ScaleHighlight::from_bytes(&[0xfd, 0xff, 0xff, 0xff, 0, 0, 0, 0]), Some(h(-3, 0)));

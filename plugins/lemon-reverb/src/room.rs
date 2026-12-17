@@ -360,7 +360,11 @@ mod tests {
         assert_eq!(px.len(), 160 * 160);
         // The corner pixel is the tint; something reaches near-white; the glow brightens the tint near the prism.
         let ch = |p: u32, s: u32| ((p >> s) & 0xff) as i32;
-        assert!([(16, 88), (8, 79), (0, 79)].iter().all(|&(s, want)| (ch(px[0], s) - want).abs() <= 1), "{:06x}", px[0]);
+        assert!(
+            [(16, 88), (8, 79), (0, 79)].iter().all(|&(s, want)| (ch(px[0], s) - want).abs() <= 1),
+            "{:06x}",
+            px[0]
+        );
         assert!(px.iter().any(|p| (p >> 16) & 0xff > 220));
         let dry = render(&Look { glow: 0.0, ..l }, 0.3, 160);
         let lit = |v: &[u32]| v.iter().map(|p| (p >> 16) & 0xff).sum::<u32>();

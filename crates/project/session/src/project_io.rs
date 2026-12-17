@@ -24,7 +24,8 @@ pub fn store_samplers(ses: &mut Session) {
             if let Some(p) = ses.plugins.sampler_path(row) {
                 // A placeholder path that still names the same file is kept as the project wrote it.
                 let ch = &mut ses.project.get_mut().channels[row];
-                if ch.sample_path.as_deref().is_some_and(|old| crate::plugins::resolve_sample(&ses.settings, old) == p) {
+                if ch.sample_path.as_deref().is_some_and(|old| crate::plugins::resolve_sample(&ses.settings, old) == p)
+                {
                     continue;
                 }
                 // An empty path: the sample was taken out (spec: flp/events/channels.md "Loop points (event 251)").
@@ -45,7 +46,16 @@ pub fn store_builtin_states(ses: &mut Session) {
     use crate::plugins::{EDISON_FILE_NAME, EQ_FILE_NAME, LOVE_PHILTER_FILE_NAME, MAXIMUS_FILE_NAME};
     for key in ses.plugins.hosted.keys().copied().filter(|&k| k >= crate::plugins::FX_KEY).collect::<Vec<_>>() {
         let Some((t, k)) = crate::plugins::fx_of(key) else { continue };
-        let Some(slot) = ses.project.get_mut().mixer.iter_mut().find(|m| m.index == t).and_then(|m| m.slots[usize::from(k)].as_mut()) else { continue };
+        let Some(slot) = ses
+            .project
+            .get_mut()
+            .mixer
+            .iter_mut()
+            .find(|m| m.index == t)
+            .and_then(|m| m.slots[usize::from(k)].as_mut())
+        else {
+            continue;
+        };
         let st = match slot.name.as_str() {
             EQ_FILE_NAME => ses.plugins.eq_file_state(key),
             EDISON_FILE_NAME => ses.plugins.edison_file_state(key),
@@ -68,7 +78,13 @@ pub fn store_builtin_states(ses: &mut Session) {
 /// Writes the project to `target`; `before` is the project before the interface stored its part, `extra` Lemon
 /// Studio's own events (`lemon_state::events`) and `edit` the interface's change to the copy written. Returns the size
 /// written, or why not, and what the status bar says.
-pub fn write_in(ses: &mut Session, target: &Path, before: model::Project, extra: Vec<flp::Event>, edit: &mut dyn FnMut(&mut model::Project)) -> (Result<u64, String>, String) {
+pub fn write_in(
+    ses: &mut Session,
+    target: &Path,
+    before: model::Project,
+    extra: Vec<flp::Event>,
+    edit: &mut dyn FnMut(&mut model::Project),
+) -> (Result<u64, String>, String) {
     store_builtin_states(ses);
     let tempo = ses.tempo();
     ses.project.write_if(|p| p.tempo.replace(tempo) != Some(tempo));
@@ -83,7 +99,9 @@ pub fn write_in(ses: &mut Session, target: &Path, before: model::Project, extra:
     }
     // A file Haze made before the project had a playlist has no arrangement block (FL's files always have
     // one): build it again from the model, which holds everything that file stored.
-    let lacks_playlist = ses.file.as_ref().and_then(|f| flp::project::load(f).ok()).is_some_and(|p| p.arrangements.is_empty()) && !ses.project.arrangements.is_empty();
+    let lacks_playlist =
+        ses.file.as_ref().and_then(|f| flp::project::load(f).ok()).is_some_and(|p| p.arrangements.is_empty())
+            && !ses.project.arrangements.is_empty();
     // A project that was not opened from a file gets a new FLP built from the model.
     let mut file = if ses.file.is_none() || lacks_playlist {
         // The new file's blocks are the model's channels and mixer tracks in order.
@@ -180,7 +198,12 @@ pub fn open_in(ses: &mut Session, file: flp::FlpFile, mut project: model::Projec
     ses.project.get_mut().work_time.get_or_insert_with(crate::project_info::work_time_now);
     ses.file = Some(file);
     ses.path = Some(path);
-    ses.control.event(&crate::control::By::User, "opened", ses.path.as_ref().map_or(String::new(), |p| p.display().to_string()), Vec::new());
+    ses.control.event(
+        &crate::control::By::User,
+        "opened",
+        ses.path.as_ref().map_or(String::new(), |p| p.display().to_string()),
+        Vec::new(),
+    );
     // Live notes use the new project.
     ses.dirty = true;
     // Ids for what the file holds, before Haze's own state (which names channels by position) is applied.
@@ -197,10 +220,15 @@ pub fn start_loading(ses: &mut Session) {
 /// before version 24.2 is converted to the current one (spec: flp/layouts.md "Converting to the newer layout"); one the
 /// conversion cannot handle is refused with the version it was saved by (the second part of the error).
 pub fn read(path: &Path) -> Result<(flp::FlpFile, model::Project, bool), (String, Option<String>)> {
-    let mut f = std::fs::read(path).map_err(|e| e.to_string()).and_then(|b| flp::FlpFile::parse(&b).map_err(|e| e.to_string())).map_err(|e| (e, None))?;
+    let mut f = std::fs::read(path)
+        .map_err(|e| e.to_string())
+        .and_then(|b| flp::FlpFile::parse(&b).map_err(|e| e.to_string()))
+        .map_err(|e| (e, None))?;
     match flp::project::upgrade(&mut f).and_then(|converted| Ok((flp::project::load(&f)?, converted))) {
         Ok((p, converted)) => Ok((f, p, converted)),
-        Err(flp::project::ProjectError::LegacyLayout(v)) => Err((flp::project::ProjectError::LegacyLayout(v.clone()).to_string(), Some(v))),
+        Err(flp::project::ProjectError::LegacyLayout(v)) => {
+            Err((flp::project::ProjectError::LegacyLayout(v.clone()).to_string(), Some(v)))
+        }
         Err(e) => Err((e.to_string(), None)),
     }
 }
@@ -341,7 +369,11 @@ pub fn unsaved(ses: &Session, looks: &crate::lemon_state::Looks) -> bool {
 /// Makes the file written to `target` a `.lemon` file (Haze's chunks around the FLP's, saved by this version,
 /// with `extra`: Haze's own state, `crate::lemon_state`), or a plain FLP for a target named `.flp`, which has no
 /// place for `extra` (spec: flp/lemon-format.md).
-pub fn lemon_or_flp(file: &mut flp::FlpFile, target: &std::path::Path, mut extra: Vec<flp::Event>) -> Result<(), String> {
+pub fn lemon_or_flp(
+    file: &mut flp::FlpFile,
+    target: &std::path::Path,
+    mut extra: Vec<flp::Event>,
+) -> Result<(), String> {
     if crate::project_files::is_flp(target) {
         flp::lemon::to_flp(file);
         return Ok(());
@@ -358,4 +390,3 @@ pub fn settle_origins(p: &mut Project) {
         m.origin = Some(i as u16);
     }
 }
-

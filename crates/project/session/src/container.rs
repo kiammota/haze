@@ -208,11 +208,7 @@ pub fn level_text(name: &str, wet: bool, v: f32) -> String {
 
 /// The `Plugins::containers` key of the container at place (`t`, `k`): its slot's `fx_key`, or its channel's row.
 pub fn place_key(t: u16, k: u8) -> usize {
-    if k == CHANNEL {
-        usize::from(t)
-    } else {
-        fx_key(t, k)
-    }
+    if k == CHANNEL { usize::from(t) } else { fx_key(t, k) }
 }
 
 /// The place of the container under `Plugins::containers` key `key` (`place_key`'s other way).
@@ -332,7 +328,12 @@ pub fn each_member_cpu_of(p: &Project, mut f: impl FnMut(&model::PluginCpu)) {
 }
 
 pub fn each_member_cpu(p: &mut Project, mut f: impl FnMut(&mut model::PluginCpu)) {
-    let slots = p.mixer.iter_mut().flat_map(|m| m.slots.iter_mut().flatten()).filter(|s| s.name == CONTAINER).map(|s| &mut s.state);
+    let slots = p
+        .mixer
+        .iter_mut()
+        .flat_map(|m| m.slots.iter_mut().flatten())
+        .filter(|s| s.name == CONTAINER)
+        .map(|s| &mut s.state);
     let channels = p.channels.iter_mut().filter(|c| is_container_channel(c)).filter_map(|c| c.plugin_state.as_mut());
     for b in slots.chain(channels) {
         let Some(mut list) = decode(b) else { continue };
@@ -347,11 +348,7 @@ pub fn each_member_cpu(p: &mut Project, mut f: impl FnMut(&mut model::PluginCpu)
 /// What an edit of the container at place (`t`, `k`) changes, for its undo step: its track, or its channel.
 pub fn region(t: u16, k: u8) -> crate::control::command::Region {
     use crate::control::command::Region;
-    if k == CHANNEL {
-        Region::Channel(usize::from(t))
-    } else {
-        Region::Track(t)
-    }
+    if k == CHANNEL { Region::Channel(usize::from(t)) } else { Region::Track(t) }
 }
 
 /// The smallest id no member of `list` has, up to the targets' limit (`None`: the container is full).
@@ -377,7 +374,9 @@ pub fn store_members(proj: &mut Project, plugins: &Plugins) {
         let Some(mut list) = decode(p) else { continue };
         let mut changed = false;
         for m in &mut list {
-            let Some(at) = live.shape.iter().position(|s| (s.0, s.1.as_str()) == (m.id, m.uid.as_str())) else { continue };
+            let Some(at) = live.shape.iter().position(|s| (s.0, s.1.as_str()) == (m.id, m.uid.as_str())) else {
+                continue;
+            };
             let Some(h) = live.keys[at].and_then(|k| plugins.hosted.get(&k)) else { continue };
             if let Some(state) = h.plugin.lock().ok().and_then(|p| p.save_state()).filter(|st| *st != m.state) {
                 m.state = state;
@@ -454,7 +453,10 @@ pub fn stuck_text(n: usize) -> String {
 /// plain slot without a plugin instance (`engine::effects::from_slot`, Fruity Stereo Shaper) are not found here, as
 /// a container's members are plugin instances.
 fn member_of(n: &flp::patcher::Node, effects: &[crate::plugins::Available]) -> Member {
-    use crate::plugins::{recreation_of, recreation_state_from_fl, EDISON_FILE_NAME, EQ_FILE_NAME, LEMON_EQ, LOVE_PHILTER_FILE_NAME, MAXIMUS_FILE_NAME, PRESS, PULP_FILTER, TESLA};
+    use crate::plugins::{
+        recreation_of, recreation_state_from_fl, EDISON_FILE_NAME, EQ_FILE_NAME, LEMON_EQ, LOVE_PHILTER_FILE_NAME,
+        MAXIMUS_FILE_NAME, PRESS, PULP_FILTER, TESLA,
+    };
     use crate::project_plugins::{find, find_native, native_first, switched_format};
     let (fl, file) = (n.state.as_slice(), n.plugin.as_str());
     let found = |i: usize, state: Vec<u8>| (effects[i].desc.uid(), effects[i].desc.name.clone(), state);
@@ -485,7 +487,8 @@ fn member_of(n: &flp::patcher::Node, effects: &[crate::plugins::Available]) -> M
                 found(i, if other.is_none() { r.state } else { Vec::new() })
             }
             None => {
-                let format = host::Format::parse(&r.format).map_or_else(|| r.format.to_ascii_lowercase(), |f| f.as_str().to_string());
+                let format = host::Format::parse(&r.format)
+                    .map_or_else(|| r.format.to_ascii_lowercase(), |f| f.as_str().to_string());
                 (format!("{format}:{}", r.id), r.name, r.state)
             }
         }
@@ -497,7 +500,8 @@ fn member_of(n: &flp::patcher::Node, effects: &[crate::plugins::Available]) -> M
     };
     // The node's own name in the map, when the user gave it one (spec: plugins/patcher/state.md §3).
     let own = n.name.trim();
-    let label = (!own.is_empty() && own != name && own != n.plugin && !own.eq_ignore_ascii_case(&n.display)).then(|| own.to_string());
+    let label = (!own.is_empty() && own != name && own != n.plugin && !own.eq_ignore_ascii_case(&n.display))
+        .then(|| own.to_string());
     Member { uid, name, wet: 1.0, dry: 0.0, state, label, ..Member::default() }
 }
 
@@ -516,11 +520,19 @@ pub fn open_patchers(s: &mut crate::session::Session, effects: &[crate::plugins:
         .project
         .mixer
         .iter()
-        .flat_map(|m| m.slots.iter().enumerate().filter(|(_, p)| p.as_ref().is_some_and(|p| p.name == PATCHER)).map(move |(k, _)| (m.index, k as u8)))
+        .flat_map(|m| {
+            m.slots
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| p.as_ref().is_some_and(|p| p.name == PATCHER))
+                .map(move |(k, _)| (m.index, k as u8))
+        })
         .collect();
     for (t, k) in places {
         let place = format!("{}, slot {}", crate::edit::mixer::name(s, t), k + 1);
-        let Some(slot) = crate::edit::mixer::track_mut(s, t).and_then(|m| m.slots[usize::from(k)].as_mut()) else { continue };
+        let Some(slot) = crate::edit::mixer::track_mut(s, t).and_then(|m| m.slots[usize::from(k)].as_mut()) else {
+            continue;
+        };
         let Some(patch) = patcher::parse(&slot.state) else {
             left.push(format!("{place} (a state Haze does not read)"));
             continue;
@@ -536,7 +548,8 @@ pub fn open_patchers(s: &mut crate::session::Session, effects: &[crate::plugins:
                 continue;
             }
         };
-        let list: Vec<Member> = order.iter().zip(1..).map(|(&i, id)| Member { id, ..member_of(&patch.nodes[i], effects) }).collect();
+        let list: Vec<Member> =
+            order.iter().zip(1..).map(|(&i, id)| Member { id, ..member_of(&patch.nodes[i], effects) }).collect();
         slot.name = CONTAINER.into();
         slot.state = encode(&list);
         opened.push(place);
@@ -549,10 +562,18 @@ pub fn open_patchers(s: &mut crate::session::Session, effects: &[crate::plugins:
     }
     let mut parts = Vec::new();
     if !opened.is_empty() {
-        parts.push(format!("{} opened as {}", opened.join(", "), if opened.len() == 1 { "a container" } else { "containers" }));
+        parts.push(format!(
+            "{} opened as {}",
+            opened.join(", "),
+            if opened.len() == 1 { "a container" } else { "containers" }
+        ));
     }
     if !left.is_empty() {
-        parts.push(format!("{}: {}", if left.len() == 1 { "left as it was" } else { "left as they were" }, left.join(", ")));
+        parts.push(format!(
+            "{}: {}",
+            if left.len() == 1 { "left as it was" } else { "left as they were" },
+            left.join(", ")
+        ));
     }
     (!parts.is_empty()).then(|| format!("Patcher: {}", parts.join("; ")))
 }
@@ -590,7 +611,15 @@ pub fn sync_containers_in(ses: &mut crate::session::Session) -> Option<String> {
         }
         let live = ses.plugins.containers.remove(&key).unwrap();
         channels |= live.channel;
-        let to = want.iter().find(|w| w.1 == live.id && !live.id.is_none() && !ses.plugins.containers.contains_key(&w.0) && (w.0 < FX_KEY) == live.channel).map(|w| w.0);
+        let to = want
+            .iter()
+            .find(|w| {
+                w.1 == live.id
+                    && !live.id.is_none()
+                    && !ses.plugins.containers.contains_key(&w.0)
+                    && (w.0 < FX_KEY) == live.channel
+            })
+            .map(|w| w.0);
         match to {
             Some(to) => {
                 ses.plugins.containers.insert(to, live);
@@ -672,7 +701,8 @@ pub fn sync_containers_in(ses: &mut crate::session::Session) -> Option<String> {
                 Some(if m.instrument {
                     chain::Member::instrument(m.id, plugin as engine::SharedInstrument, m.wet, m.dry)
                 } else {
-                    chain::Member::new(m.id, plugin as engine::SharedEffect, m.wet, m.dry).with_smart(m.cpu.smart_disable)
+                    chain::Member::new(m.id, plugin as engine::SharedEffect, m.wet, m.dry)
+                        .with_smart(m.cpu.smart_disable)
                 })
             })
             .collect();
@@ -681,7 +711,8 @@ pub fn sync_containers_in(ses: &mut crate::session::Session) -> Option<String> {
         channels |= channel;
         changed = true;
     }
-    let note = (!missing.is_empty()).then(|| format!("Container: not found, left out of the chain: {}", missing.join(", ")));
+    let note =
+        (!missing.is_empty()).then(|| format!("Container: not found, left out of the chain: {}", missing.join(", ")));
     if channels {
         ses.transport.set_instruments(ses.plugins.instruments());
     }
@@ -708,7 +739,9 @@ impl Moved {
     pub fn named(&self, tg: u32) -> Option<(&Move, u16)> {
         match target::decode(tg) {
             Auto::SlotParam(t, k, i) => Some((self.moves.iter().find(|m| m.from == (t, k) && k != CHANNEL)?, i)),
-            Auto::ChannelParam(ch, i) if ch == self.index => Some((self.moves.iter().find(|m| m.from.1 == CHANNEL)?, i)),
+            Auto::ChannelParam(ch, i) if ch == self.index => {
+                Some((self.moves.iter().find(|m| m.from.1 == CHANNEL)?, i))
+            }
             _ => None,
         }
     }
@@ -745,8 +778,12 @@ impl Moved {
                 let Ids::Plugin(id) = m.ids else { return None };
                 (i < usize::from(MEMBER_WET)).then_some(T::MemberParam(t, k, id, i))
             }
-            T::MemberParam(mt, mk, old, i) => Some(T::MemberParam(t, k, new_id(self.moves.iter().find(|m| m.from == (mt, mk))?, old)?, i)),
-            T::Member(mt, mk, old, wet) => Some(T::Member(t, k, new_id(self.moves.iter().find(|m| m.from == (mt, mk))?, old)?, wet)),
+            T::MemberParam(mt, mk, old, i) => {
+                Some(T::MemberParam(t, k, new_id(self.moves.iter().find(|m| m.from == (mt, mk))?, old)?, i))
+            }
+            T::Member(mt, mk, old, wet) => {
+                Some(T::Member(t, k, new_id(self.moves.iter().find(|m| m.from == (mt, mk))?, old)?, wet))
+            }
             _ => None,
         }
     }

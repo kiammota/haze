@@ -135,7 +135,9 @@ pub fn open(s: &mut State, target: u32, name: &str, value: f64, range: Option<(f
 fn open_in(e: &mut EventsUi, target: u32, name: &str, value: f64, range: Option<(f64, f64)>) -> bool {
     use model::target;
     let range = match range {
-        Some((min, max)) => (f64::from(target::plugin_point_value(min, max, 0.0)), f64::from(target::plugin_point_value(min, max, 1.0))),
+        Some((min, max)) => {
+            (f64::from(target::plugin_point_value(min, max, 0.0)), f64::from(target::plugin_point_value(min, max, 1.0)))
+        }
         None => match target::point_range(target::decode(target)) {
             Some(r) => r,
             None => return false,
@@ -372,7 +374,8 @@ pub fn select_all(s: &mut State) {
 pub fn copy(s: &mut State) -> bool {
     let range = s.events.range;
     let (a, b) = s.events.sel.unwrap_or_else(|| whole(s));
-    let events: Vec<(u32, f64)> = points(s).into_iter().filter(|p| (a..b).contains(&p.0)).map(|(t, v)| (t - a, level(range, v))).collect();
+    let events: Vec<(u32, f64)> =
+        points(s).into_iter().filter(|p| (a..b).contains(&p.0)).map(|(t, v)| (t - a, level(range, v))).collect();
     if events.is_empty() {
         return false;
     }
@@ -426,7 +429,12 @@ pub fn clip_points(points: &[(u32, i32)], range: (f64, f64), ppq: u32, start: f6
     for &(t, v) in points {
         line.push((beat(t), level(range, v)));
     }
-    line.dedup_by(|b, a| a.0 == b.0 && { a.1 = b.1; true });
+    line.dedup_by(|b, a| {
+        a.0 == b.0 && {
+            a.1 = b.1;
+            true
+        }
+    });
     let keep = simplify(&line, tol);
     let mut out: Vec<AutoPoint> = keep.iter().map(|&i| AutoPoint::new(line[i].0, line[i].1)).collect();
     if let Some(p) = out.first_mut() {
@@ -489,7 +497,9 @@ pub fn unit(s: &State, alt: bool) -> u32 {
         return 1;
     }
     let ppq = u32::from(s.session.project.ppq.max(4));
-    crate::piano_snap::unit_of(crate::snap::EditorSnap::Main, s.global_snap.now, ppq, s.events.px_per_beat).unwrap_or(1).max(1)
+    crate::piano_snap::unit_of(crate::snap::EditorSnap::Main, s.global_snap.now, ppq, s.events.px_per_beat)
+        .unwrap_or(1)
+        .max(1)
 }
 
 /// `tick` on the snap.
@@ -534,7 +544,8 @@ pub fn menu(s: &State, x: f32, y: f32) -> Popup {
         PItem::new("Zoom out", Cmd::Events(EvCmd::ZoomOut)).key("PgDn"),
         on_sel(PItem::new("Zoom on selection", Cmd::Events(EvCmd::ZoomSelection)).key("Shift+5")),
         PItem::sep(),
-        PItem::new("Relocate events", Cmd::Events(EvCmd::Relocate)).mark(crate::playlist::Mark::Check(s.events.relocate)),
+        PItem::new("Relocate events", Cmd::Events(EvCmd::Relocate))
+            .mark(crate::playlist::Mark::Check(s.events.relocate)),
     ];
     Popup { x, y, items, sub: None, scroll: [0; 2] }
 }
@@ -553,7 +564,10 @@ impl App {
         }
         if !s.events.placed {
             let (w, h) = crate::views::events::SIZE;
-            s.events.pos = (((s.screen.0 - w) / 2.0).max(0.0).round(), ((s.screen.1 - h) / 2.0).max(crate::views::work_y(s)).round());
+            s.events.pos = (
+                ((s.screen.0 - w) / 2.0).max(0.0).round(),
+                ((s.screen.1 - h) / 2.0).max(crate::views::work_y(s)).round(),
+            );
             s.events.placed = true;
         }
         s.raise(Win::Events);
@@ -565,13 +579,26 @@ impl App {
     /// second editor window on the control, in front, 30 px right of and below the editor showing, which keeps its
     /// control and goes behind. With no editor showing, this is Edit automation. A second window already open gives
     /// way: there are two at most.
-    pub fn edit_events_window(&mut self, target: u32, name: &str, value: f64, range: Option<(f64, f64)>) -> Option<String> {
+    pub fn edit_events_window(
+        &mut self,
+        target: u32,
+        name: &str,
+        value: f64,
+        range: Option<(f64, f64)>,
+    ) -> Option<String> {
         if !self.state.shown(Win::Events) {
             return self.edit_events(target, name, value, range);
         }
         let s = &mut self.state;
         let first = &s.events;
-        let mut e = EventsUi { pos: (first.pos.0 + 30.0, first.pos.1 + 30.0), placed: true, tool: first.tool, px_per_beat: first.px_per_beat, relocate: first.relocate, ..EventsUi::default() };
+        let mut e = EventsUi {
+            pos: (first.pos.0 + 30.0, first.pos.1 + 30.0),
+            placed: true,
+            tool: first.tool,
+            px_per_beat: first.px_per_beat,
+            relocate: first.relocate,
+            ..EventsUi::default()
+        };
         if !open_in(&mut e, target, name, value, range) {
             return None;
         }
@@ -810,7 +837,10 @@ impl App {
         let i = tool.index();
         if !s.piano_dlg.placed[i] {
             let (w, h) = crate::views::piano_dlg::size(&s.piano_dlg, tool);
-            s.piano_dlg.pos[i] = (((s.screen.0 - w) / 2.0).max(0.0).round(), ((s.screen.1 - h) / 2.0).max(crate::views::work_y(s)).round());
+            s.piano_dlg.pos[i] = (
+                ((s.screen.0 - w) / 2.0).max(0.0).round(),
+                ((s.screen.1 - h) / 2.0).max(crate::views::work_y(s)).round(),
+            );
             s.piano_dlg.placed[i] = true;
         }
         crate::piano_dlg::open_events(s, tool);
@@ -932,7 +962,10 @@ mod tests {
         s.events.sel = Some((192, 200));
         piano::set_control(&mut s.session, 0, 0, 200, 1);
         assert!(paste(s));
-        assert_eq!(points(s).iter().filter(|p| p.0 >= 192).copied().collect::<Vec<_>>(), vec![(192, 3200), (216, 6400)]);
+        assert_eq!(
+            points(s).iter().filter(|p| p.0 >= 192).copied().collect::<Vec<_>>(),
+            vec![(192, 3200), (216, 6400)]
+        );
         assert_eq!(s.events.sel, Some((192, 240)));
         s.events.sel = None;
         assert_eq!(delete(s), 6, "every event without a selection");
@@ -1058,7 +1091,10 @@ mod tests {
         let Some(Drag::Events(st)) = app.drag.take() else { panic!() };
         app.events_release(st);
         assert!((app.state.events.scroll - from).abs() < 1.0);
-        assert!((crate::views::events::x_of(&app.state, 8.0 * ppq) - (g.x + g.w)).abs() < 1.0, "the stretch fills the graph");
+        assert!(
+            (crate::views::events::x_of(&app.state, 8.0 * ppq) - (g.x + g.w)).abs() < 1.0,
+            "the stretch fills the graph"
+        );
         assert_eq!(app.state.events.sel, Some((0, 10)));
         // A right click: out.
         let px = app.state.events.px_per_beat;
@@ -1094,7 +1130,11 @@ mod tests {
         assert_eq!(points(s), vec![(0, 3200), (24, 3200)], "the later events move back");
         s.events.sel = Some((24, 30));
         assert!(paste(s));
-        assert_eq!(points(s), vec![(0, 3200), (24, 3200), (48, 3200), (72, 3200)], "pasted in, the event at 24 moved on");
+        assert_eq!(
+            points(s),
+            vec![(0, 3200), (24, 3200), (48, 3200), (72, 3200)],
+            "pasted in, the event at 24 moved on"
+        );
         assert_eq!(s.events.sel, Some((24, 72)));
 
         let px = s.events.px_per_beat;
@@ -1105,7 +1145,10 @@ mod tests {
         assert!(zoom_selection(s));
         assert_eq!(s.events.scroll, 96.0);
         let g = crate::views::events::graph(s);
-        assert!((crate::views::events::x_of(s, f64::from(end)) - (g.x + g.w)).abs() < 0.01, "the selection fills the graph");
+        assert!(
+            (crate::views::events::x_of(s, f64::from(end)) - (g.x + g.w)).abs() < 0.01,
+            "the selection fills the graph"
+        );
 
         // The keys.
         s.events.sel = Some((0, 48));
@@ -1183,7 +1226,11 @@ mod tests {
         app.state.session.project = crate::locked::Locked::new(test_project());
         let item = |app: &App, k: KnobId| {
             let auto = app.automation_target(&Action::Knob(k));
-            crate::rack::knob_menu(&app.state, k, auto, 0.0, 0.0).items.into_iter().find(|i| i.label == "Edit automation in a window").expect("the entry")
+            crate::rack::knob_menu(&app.state, k, auto, 0.0, 0.0)
+                .items
+                .into_iter()
+                .find(|i| i.label == "Edit automation in a window")
+                .expect("the entry")
         };
         let target = |app: &App, k: KnobId| app.automation_target(&Action::Knob(k)).expect("automated").0;
         let (vol, pan) = (target(&app, KnobId::ChanVol(0)), target(&app, KnobId::ChanPan(0)));
@@ -1199,7 +1246,8 @@ mod tests {
         app.state.z.retain(|w| *w != Win::Events);
         app.paint(&mut d, None);
         app.state.z.push(Win::Events);
-        let px = |c: &Canvas, x: f32, y: f32| c.pixmap.pixel(x as u32, y as u32).map(|p| (p.red(), p.green(), p.blue()));
+        let px =
+            |c: &Canvas, x: f32, y: f32| c.pixmap.pixel(x as u32, y as u32).map(|p| (p.red(), p.green(), p.blue()));
         assert_ne!(px(&c, first.cx(), first.y + 4.0), px(&d, first.cx(), first.y + 4.0), "the editor is drawn");
 
         set(&mut app.state, 24, 0.75);

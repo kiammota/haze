@@ -33,7 +33,18 @@ pub fn dial_angle(value: f32, bipolar: bool) -> f32 {
 /// Dial: socket ring, dark ball lit from the top, value ring in the socket's channel in `accent` and a pointer dot.
 /// `r` = ball radius, `ring` = radius of the value ring (sample-page knobs 13 / 16, envelope knobs 11.5 / 13.5,
 /// tension knobs 8 / 10: no dot). Hover lifts the ball 1 px and thickens the ring; disabled draws no ring and a dim dot.
-pub fn dial(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, r: f32, ring: f32, value: f32, bipolar: bool, accent: Color, st: State) {
+pub fn dial(
+    c: &mut Canvas,
+    t: &Palette,
+    cx: f32,
+    cy: f32,
+    r: f32,
+    ring: f32,
+    value: f32,
+    bipolar: bool,
+    accent: Color,
+    st: State,
+) {
     if lemon::on(t) {
         // A 270° knob as big as the value ring.
         let w = (ring * 0.15).clamp(1.8, 2.6);
@@ -231,7 +242,13 @@ pub fn list_box(c: &mut Canvas, t: &Palette, r: Rect, text: &str, st: State) {
     if lemon::on(t) {
         lemon::field(c, r, st);
         let lh = c.line_height(LABEL);
-        let col = if st.disabled { plug::FAINT } else if st.hover { Color::rgb(0xffffff) } else { theme::design::lemon::TEXT };
+        let col = if st.disabled {
+            plug::FAINT
+        } else if st.hover {
+            Color::rgb(0xffffff)
+        } else {
+            theme::design::lemon::TEXT
+        };
         c.text_clip(LABEL, r.x + 7.0, (r.cy() - lh / 2.0).round(), r.w - 24.0, col, text);
         let ac = if st.hover { theme::design::lemon::MAIN } else { plug::DIM };
         super::chevron(c, r.right() - 10.0, r.cy(), 3.5, Dir::Down, ac);
@@ -239,9 +256,18 @@ pub fn list_box(c: &mut Canvas, t: &Palette, r: Rect, text: &str, st: State) {
     }
     c.fill_rect(r, t.s(0x1b1e1e));
     c.fill_rect(r.inset(1.0), if st.hover { t.s(0x34363a) } else { t.s(0x2b2c2d) });
-    c.fill_rect(Rect::new(r.x + 1.0, r.y + 2.0, r.w - 2.0, r.h - 3.0), if st.pressed { t.s(0x17181a) } else { t.s(0x1d1e1f) });
+    c.fill_rect(
+        Rect::new(r.x + 1.0, r.y + 2.0, r.w - 2.0, r.h - 3.0),
+        if st.pressed { t.s(0x17181a) } else { t.s(0x1d1e1f) },
+    );
     let lh = c.line_height(LABEL);
-    let col = if st.disabled { t.s(0x606364) } else if st.hover { t.tx(0xffffff) } else { t.tx(0xd2d8dc) };
+    let col = if st.disabled {
+        t.s(0x606364)
+    } else if st.hover {
+        t.tx(0xffffff)
+    } else {
+        t.tx(0xd2d8dc)
+    };
     c.text_clip(LABEL, r.x + 5.0, (r.cy() - lh / 2.0).round(), r.w - 20.0, col, text);
     let ac = if st.hover { t.tx(0xc8ccce) } else { t.s(0x686c6e) };
     let (x, y) = (r.right() - 9.0, r.cy());
@@ -296,7 +322,8 @@ pub fn hslider(c: &mut Canvas, t: &Palette, x0: f32, x1: f32, cy: f32, value: f3
     let track = Rect::new(x0 + 6.0, cy - 9.0, x1 - x0 - 12.0, 18.0);
     let tx = track.x + track.w * value.clamp(0.0, 1.0);
     c.fill_circle(tx, cy, 8.0, t.s(0x0f1011));
-    let (top, bot) = if st.hover || st.pressed { (t.s(0x66696c), t.s(0x24272a)) } else { (t.s(0x55585b), t.s(0x1b1d1f)) };
+    let (top, bot) =
+        if st.hover || st.pressed { (t.s(0x66696c), t.s(0x24272a)) } else { (t.s(0x55585b), t.s(0x1b1d1f)) };
     c.fill_rect_gradient(Rect::new(tx - 7.0, cy - 7.0, 14.0, 14.0), top, bot, 7.0);
     c.line(tx, cy - 6.0, tx, cy + 6.0, 1.5, t.h(0xe03030));
     track
@@ -328,19 +355,19 @@ mod tests {
         let mut c = Canvas::new(200, 120, 1.0).unwrap();
         for t in [Palette::default(), theme::design::palette(theme::Design::Lemon, None)] {
             for st in [State::NORMAL, State::hover(true), State::NORMAL.with_disabled(true)] {
-            dial(&mut c, &t, 20.0, 20.0, 11.5, 13.5, 0.31, false, t.a(0x47f49a), st);
-            dial(&mut c, &t, 50.0, 20.0, 8.0, 10.0, 0.1, true, t.a(0x47f49a), st);
-            big_dial(&mut c, 100.0, 40.0, 1.0, t.a(0x5ea733), st);
-            radio(&mut c, &t, 150.0, 20.0, true, st);
-            list_box(&mut c, &t, Rect::new(2.0, 60.0, 100.0, 20.0), "Fast LP", st);
-            ab_switch(&mut c, Rect::new(150.0, 40.0, 24.0, 26.0), true, st);
-            hslider(&mut c, &t, 10.0, 110.0, 100.0, 0.5, st);
-            panel(&mut c, &t, Rect::new(2.0, 2.0, 60.0, 40.0));
-            panel_tab(&mut c, &t, Rect::new(2.0, 2.0, 60.0, 40.0), 40.0, "Filter");
-            text_button(&mut c, Rect::new(2.0, 90.0, 40.0, 20.0), "Reset", st);
-            graph_bg(&mut c, Rect::new(60.0, 60.0, 50.0, 30.0));
-            caption(&mut c, &t, 30.0, 40.0, "AMT", st.disabled);
-            label(&mut c, &t, 120.0, 100.0, "Tempo", st.disabled);
+                dial(&mut c, &t, 20.0, 20.0, 11.5, 13.5, 0.31, false, t.a(0x47f49a), st);
+                dial(&mut c, &t, 50.0, 20.0, 8.0, 10.0, 0.1, true, t.a(0x47f49a), st);
+                big_dial(&mut c, 100.0, 40.0, 1.0, t.a(0x5ea733), st);
+                radio(&mut c, &t, 150.0, 20.0, true, st);
+                list_box(&mut c, &t, Rect::new(2.0, 60.0, 100.0, 20.0), "Fast LP", st);
+                ab_switch(&mut c, Rect::new(150.0, 40.0, 24.0, 26.0), true, st);
+                hslider(&mut c, &t, 10.0, 110.0, 100.0, 0.5, st);
+                panel(&mut c, &t, Rect::new(2.0, 2.0, 60.0, 40.0));
+                panel_tab(&mut c, &t, Rect::new(2.0, 2.0, 60.0, 40.0), 40.0, "Filter");
+                text_button(&mut c, Rect::new(2.0, 90.0, 40.0, 20.0), "Reset", st);
+                graph_bg(&mut c, Rect::new(60.0, 60.0, 50.0, 30.0));
+                caption(&mut c, &t, 30.0, 40.0, "AMT", st.disabled);
+                label(&mut c, &t, 120.0, 100.0, "Tempo", st.disabled);
             }
         }
     }
@@ -353,10 +380,15 @@ mod tests {
             let mut c = Canvas::new(300, 60, k).unwrap();
             for (x, s) in [(10.0, "ATTACK"), (10.5, "RELEASE"), (3.3, "TENSION")] {
                 let (xs, w) = caption_xs(&mut c, x, s, CAPTION_TRACK);
-                let gaps: Vec<f32> = s.chars().zip(&xs).zip(xs.iter().skip(1)).map(|((ch, a), b)| {
-                    let adv = c.text_width(CAPTION, ch.encode_utf8(&mut [0; 4]));
-                    ((b - a - adv) * k).round()
-                }).collect();
+                let gaps: Vec<f32> = s
+                    .chars()
+                    .zip(&xs)
+                    .zip(xs.iter().skip(1))
+                    .map(|((ch, a), b)| {
+                        let adv = c.text_width(CAPTION, ch.encode_utf8(&mut [0; 4]));
+                        ((b - a - adv) * k).round()
+                    })
+                    .collect();
                 let want = (CAPTION_TRACK * k).round();
                 assert!(gaps.iter().all(|&g| g == want), "{s} at {k}: device gaps {gaps:?}, want {want}");
                 for a in &xs {

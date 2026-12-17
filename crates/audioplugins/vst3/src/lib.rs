@@ -24,12 +24,16 @@ use std::time::Instant;
 pub use ::host::{set_waker, wake, Descriptor};
 
 use host::{from_utf16, null_shared, null_static, Com, EventList, Frame, Handler, HostApp, ParamChanges, Shared, Stream};
-use vst3_sys::base::{kResultOk, kResultTrue, IPluginBase, IPluginFactory, IPluginFactory2, IPluginFactory3, PClassInfo, PClassInfo2, PClassInfoW, PFactoryInfo};
+use vst3_sys::base::{
+    kResultOk, kResultTrue, IPluginBase, IPluginFactory, IPluginFactory2, IPluginFactory3, PClassInfo, PClassInfo2,
+    PClassInfoW, PFactoryInfo,
+};
 use vst3_sys::gui::{IPlugView, IPlugViewContentScaleSupport, ViewRect};
 use vst3_sys::utils::SharedVstPtr;
 use vst3_sys::vst::{
-    AudioBusBuffers, BusInfo, Event, EventData, IAudioProcessor, IComponent, IConnectionPoint, IEditController, IMidiMapping, INoteExpressionController,
-    IUnitInfo, NoteExpressionTypeInfo, NoteExpressionValueEvent, NoteOffEvent, NoteOnEvent, ParameterInfo, ProcessContext, ProcessData, ProcessSetup, UnitInfo,
+    AudioBusBuffers, BusInfo, Event, EventData, IAudioProcessor, IComponent, IConnectionPoint, IEditController,
+    IMidiMapping, INoteExpressionController, IUnitInfo, NoteExpressionTypeInfo, NoteExpressionValueEvent, NoteOffEvent,
+    NoteOnEvent, ParameterInfo, ProcessContext, ProcessData, ProcessSetup, UnitInfo,
 };
 use vst3_sys::{c_void, ComInterface, VstPtr, IID};
 
@@ -146,7 +150,13 @@ const PLATFORM_TYPE: &std::ffi::CStr = if cfg!(windows) {
 pub const BUNDLE_ARCH: &str = if cfg!(target_os = "macos") {
     "MacOS"
 } else if cfg!(windows) {
-    if cfg!(target_arch = "aarch64") { "arm64-win" } else if cfg!(target_arch = "x86") { "x86-win" } else { "x86_64-win" }
+    if cfg!(target_arch = "aarch64") {
+        "arm64-win"
+    } else if cfg!(target_arch = "x86") {
+        "x86-win"
+    } else {
+        "x86_64-win"
+    }
 } else if cfg!(target_arch = "aarch64") {
     "aarch64-linux"
 } else if cfg!(target_arch = "x86") {
@@ -255,18 +265,32 @@ impl Module {
 
     /// The module of a factory (`GetPluginFactory`'s result, whose reference it takes over) and its audio classes.
     /// `lib` is the loaded module file, unloaded after the factory is released.
-    pub(crate) unsafe fn from_factory(path: &Path, factory: *mut c_void, lib: Option<libloading::Library>) -> Result<Arc<Module>, String> {
+    pub(crate) unsafe fn from_factory(
+        path: &Path,
+        factory: *mut c_void,
+        lib: Option<libloading::Library>,
+    ) -> Result<Arc<Module>, String> {
         let file = module_file(path);
         unsafe {
             let code = if factory.is_null() { 0 } else { *(factory as *const usize) };
             let factory = owned::<dyn IPluginFactory>(factory);
-            let mut m = Module { path: path.to_path_buf(), plugins: Vec::new(), classes: Vec::new(), factory: None, host: HostApp::create(), lib, code, url: String::new() };
+            let mut m = Module {
+                path: path.to_path_buf(),
+                plugins: Vec::new(),
+                classes: Vec::new(),
+                factory: None,
+                host: HostApp::create(),
+                lib,
+                code,
+                url: String::new(),
+            };
             let Some(factory) = factory else { return Err(format!("{}: no plug-in factory", file.display())) };
             if let Some(f3) = factory.cast::<dyn IPluginFactory3>() {
                 f3.set_host_context(m.host.raw());
             }
             let mut finfo: PFactoryInfo = std::mem::zeroed();
-            let fvendor = if factory.get_factory_info(&mut finfo) == kResultOk { c_arr(&finfo.vendor) } else { String::new() };
+            let fvendor =
+                if factory.get_factory_info(&mut finfo) == kResultOk { c_arr(&finfo.vendor) } else { String::new() };
             m.url = c_arr(&finfo.url);
             let f2 = factory.cast::<dyn IPluginFactory2>();
             let f3 = factory.cast::<dyn IPluginFactory3>();
@@ -275,7 +299,8 @@ impl Module {
                 if factory.get_class_info(i, &mut ci) != kResultOk || c_arr(&ci.category) != "Audio Module Class" {
                     continue;
                 }
-                let (mut name, mut vendor, mut version, mut subcats) = (c_arr(&ci.name), fvendor.clone(), String::new(), String::new());
+                let (mut name, mut vendor, mut version, mut subcats) =
+                    (c_arr(&ci.name), fvendor.clone(), String::new(), String::new());
                 if let Some(f2) = &f2 {
                     let mut c2: PClassInfo2 = std::mem::zeroed();
                     if f2.get_class_info2(i, &mut c2) == kResultOk {
@@ -434,7 +459,8 @@ impl ::host::Library for Module {
     fn create(self: Arc<Self>, id: &str) -> Result<::host::SharedPlugin, String> {
         let guard = ::host::guard::module_of(self.code as *const c_void);
         let name = self.plugins.iter().find(|d| d.id.eq_ignore_ascii_case(id)).map_or(id, |d| d.name.as_str());
-        let plugin = ::host::guard::call(&guard, || Plugin::with_guard(&self, id, guard.clone())).map_err(|c| ::host::guard::stopped_text(name, c))??;
+        let plugin = ::host::guard::call(&guard, || Plugin::with_guard(&self, id, guard.clone()))
+            .map_err(|c| ::host::guard::stopped_text(name, c))??;
         Ok(::host::share(plugin, guard))
     }
 }
@@ -562,12 +588,18 @@ impl Plugin {
     /// [`Plugin::new`] for an instance called under `guard` ([`Module::create`]): its editor's run loop callbacks run
     /// under the same guard (Linux).
     fn with_guard(module: &Arc<Module>, id: &str, guard: Arc<::host::guard::Module>) -> Result<Plugin, String> {
-        let i = module.plugins.iter().position(|d| d.id.eq_ignore_ascii_case(id)).ok_or_else(|| format!("no plug-in {id} in {}", module.path.display()))?;
+        let i = module
+            .plugins
+            .iter()
+            .position(|d| d.id.eq_ignore_ascii_case(id))
+            .ok_or_else(|| format!("no plug-in {id} in {}", module.path.display()))?;
         let desc = module.plugins[i].clone();
         let cid = module.classes[i];
         let host = module.host.raw();
         unsafe {
-            let component = module.create::<dyn IComponent>(&cid).ok_or_else(|| format!("{}: could not create the component", desc.name))?;
+            let component = module
+                .create::<dyn IComponent>(&cid)
+                .ok_or_else(|| format!("{}: could not create the component", desc.name))?;
             if component.initialize(host) != kResultOk {
                 return Err(format!("{}: the component did not initialise", desc.name));
             }
@@ -580,7 +612,11 @@ impl Plugin {
                 Some(c) => (Some(c), false),
                 None => {
                     let mut ccid: IID = std::mem::zeroed();
-                    let c = if component.get_controller_class_id(&mut ccid) == kResultOk { module.create::<dyn IEditController>(&ccid) } else { None };
+                    let c = if component.get_controller_class_id(&mut ccid) == kResultOk {
+                        module.create::<dyn IEditController>(&ccid)
+                    } else {
+                        None
+                    };
                     match c {
                         Some(c) if c.initialize(host) == kResultOk => (Some(c), true),
                         _ => (None, false),
@@ -652,7 +688,9 @@ impl Plugin {
             };
             if let Some(c) = &p.controller {
                 if separate {
-                    if let (Some(a), Some(b)) = (p.component.cast::<dyn IConnectionPoint>(), c.cast::<dyn IConnectionPoint>()) {
+                    if let (Some(a), Some(b)) =
+                        (p.component.cast::<dyn IConnectionPoint>(), c.cast::<dyn IConnectionPoint>())
+                    {
                         a.connect(shared_of(&b));
                         b.connect(shared_of(&a));
                         p.points = Some((a, b));
@@ -700,7 +738,12 @@ impl Plugin {
                     }
                 }
             }
-            let r = self.processor.set_bus_arrangements(arr_in.as_mut_ptr(), n_in as i32, arr_out.as_mut_ptr(), n_out as i32);
+            let r = self.processor.set_bus_arrangements(
+                arr_in.as_mut_ptr(),
+                n_in as i32,
+                arr_out.as_mut_ptr(),
+                n_out as i32,
+            );
             if debug() && r != kResultOk {
                 eprintln!("[os-vst3] {} keeps its own bus arrangement", self.desc.name);
             }
@@ -720,7 +763,11 @@ impl Plugin {
                 (0..n)
                     .map(|b| {
                         let mut info: BusInfo = std::mem::zeroed();
-                        if c.get_bus_info(AUDIO, dir, b as i32, &mut info) == kResultOk { info.channel_count.clamp(0, 64) as usize } else { 2 }
+                        if c.get_bus_info(AUDIO, dir, b as i32, &mut info) == kResultOk {
+                            info.channel_count.clamp(0, 64) as usize
+                        } else {
+                            2
+                        }
                     })
                     .collect()
             };
@@ -729,8 +776,16 @@ impl Plugin {
             self.out_names = (1..n_out)
                 .map(|b| {
                     let mut info: BusInfo = std::mem::zeroed();
-                    let name = if c.get_bus_info(AUDIO, OUTPUT, b as i32, &mut info) == kResultOk { from_utf16(&info.name) } else { String::new() };
-                    if name.trim().is_empty() { format!("Output {}", b + 1) } else { name.trim().to_string() }
+                    let name = if c.get_bus_info(AUDIO, OUTPUT, b as i32, &mut info) == kResultOk {
+                        from_utf16(&info.name)
+                    } else {
+                        String::new()
+                    };
+                    if name.trim().is_empty() {
+                        format!("Output {}", b + 1)
+                    } else {
+                        name.trim().to_string()
+                    }
                 })
                 .collect();
         }
@@ -829,7 +884,12 @@ impl Plugin {
             return true;
         }
         self.deactivate();
-        let setup = ProcessSetup { process_mode: 0, symbolic_sample_size: 0, max_samples_per_block: self.max_frames as i32, sample_rate: f64::from(rate) };
+        let setup = ProcessSetup {
+            process_mode: 0,
+            symbolic_sample_size: 0,
+            max_samples_per_block: self.max_frames as i32,
+            sample_rate: f64::from(rate),
+        };
         unsafe {
             if self.processor.setup_processing(&setup) != kResultOk {
                 if debug() {
@@ -859,7 +919,10 @@ impl Plugin {
             ..ProcessContext::default()
         };
         if debug() {
-            eprintln!("[os-vst3] {} active at {rate} Hz (latency {}, ins {:?}, outs {:?})", self.desc.name, self.latency, self.ins, self.outs);
+            eprintln!(
+                "[os-vst3] {} active at {rate} Hz (latency {}, ins {:?}, outs {:?})",
+                self.desc.name, self.latency, self.ins, self.outs
+            );
         }
         true
     }
@@ -1046,7 +1109,8 @@ impl Plugin {
         self.editor_scale = if cfg!(target_os = "macos") && scale > 0.0 { scale } else { 1.0 };
         let c = self.controller.as_ref().ok_or("no edit controller")?;
         unsafe {
-            let view = owned::<dyn IPlugView>(c.create_view(c"editor".as_ptr())).ok_or("the plug-in could not create its editor")?;
+            let view = owned::<dyn IPlugView>(c.create_view(c"editor".as_ptr()))
+                .ok_or("the plug-in could not create its editor")?;
             if view.is_platform_type_supported(PLATFORM_TYPE.as_ptr()) != kResultTrue {
                 return Err("the editor cannot be shown in a window".into());
             }
@@ -1113,7 +1177,8 @@ impl Plugin {
                 // A single-component plug-in's controller is the same object: its state is the component's.
                 if self.separate {
                     let s = Stream::create(Vec::new());
-                    st.controller = Some(if c.get_state(s.shared()) == kResultOk { s.get().bytes() } else { Vec::new() });
+                    st.controller =
+                        Some(if c.get_state(s.shared()) == kResultOk { s.get().bytes() } else { Vec::new() });
                 }
                 st.params = (0..c.get_parameter_count().max(0))
                     .filter_map(|i| {
@@ -1135,7 +1200,11 @@ impl Plugin {
                 _ => return false,
             }
         } else if let Some(st) = fl_state::FlState::parse(data) {
-            preset::Preset { class_id: self.desc.id.clone(), component: st.component, controller: st.controller.unwrap_or_default() }
+            preset::Preset {
+                class_id: self.desc.id.clone(),
+                component: st.component,
+                controller: st.controller.unwrap_or_default(),
+            }
         } else {
             preset::Preset { class_id: self.desc.id.clone(), component: data.to_vec(), controller: Vec::new() }
         };
@@ -1196,7 +1265,13 @@ impl Plugin {
 
     /// Processes up to `max_frames` frames: queued notes inside them, waiting parameter changes, the given audio, and
     /// `key` in the first auxiliary input bus.
-    fn process_chunk(&mut self, left: &mut [f32], right: &mut [f32], input: Option<(&mut [f32], &mut [f32])>, key: Option<(&[f32], &[f32])>) {
+    fn process_chunk(
+        &mut self,
+        left: &mut [f32],
+        right: &mut [f32],
+        input: Option<(&mut [f32], &mut [f32])>,
+        key: Option<(&[f32], &[f32])>,
+    ) {
         let n = left.len();
         let max = self.max_frames as usize;
         // Notes of this chunk; later ones move on.
@@ -1260,7 +1335,11 @@ impl Plugin {
                 self.ptrs.push(p as *mut c_void);
             }
             // SAFETY: `ptrs` has room for every channel, so it never reallocates while these point into it.
-            self.bus_in.push(AudioBusBuffers { num_channels: ch as i32, silence_flags: 0, buffers: unsafe { self.ptrs.as_mut_ptr().add(start) } });
+            self.bus_in.push(AudioBusBuffers {
+                num_channels: ch as i32,
+                silence_flags: 0,
+                buffers: unsafe { self.ptrs.as_mut_ptr().add(start) },
+            });
         }
         let (ol, or) = (left.as_mut_ptr(), right.as_mut_ptr());
         for (b, &ch) in self.outs.iter().enumerate() {
@@ -1277,7 +1356,11 @@ impl Plugin {
                 k += 1;
                 self.ptrs.push(p as *mut c_void);
             }
-            self.bus_out.push(AudioBusBuffers { num_channels: ch as i32, silence_flags: 0, buffers: unsafe { self.ptrs.as_mut_ptr().add(start) } });
+            self.bus_out.push(AudioBusBuffers {
+                num_channels: ch as i32,
+                silence_flags: 0,
+                buffers: unsafe { self.ptrs.as_mut_ptr().add(start) },
+            });
         }
         let mut data = ProcessData {
             process_mode: 0,
@@ -1305,7 +1388,8 @@ impl Plugin {
         // Sound on an extra output bus counts too (a drum's own output).
         let first_extra = self.ins.iter().sum::<usize>() + self.outs.first().copied().unwrap_or(0);
         let extra_channels = self.outs.iter().skip(1).sum::<usize>();
-        let extra = (first_extra..first_extra + extra_channels).any(|c| self.scratch[c * max..c * max + n].iter().any(|v| v.abs() > 1e-5));
+        let extra = (first_extra..first_extra + extra_channels)
+            .any(|c| self.scratch[c * max..c * max + n].iter().any(|v| v.abs() > 1e-5));
         let loud = extra || left.iter().chain(right.iter()).any(|v| v.abs() > 1e-5);
         self.sounding = self.tail == INFINITE_TAIL || loud;
         self.steady += n as i64;
@@ -1374,7 +1458,14 @@ impl NoteIds {
                     self.held[key][c] = (id, n.ch & 15);
                     self.count[key] += 1;
                 }
-                let on = NoteOnEvent { channel: i16::from(n.ch & 15), pitch: i16::from(n.key), tuning: 0.0, velocity: n.velocity, length: 0, note_id: id };
+                let on = NoteOnEvent {
+                    channel: i16::from(n.ch & 15),
+                    pitch: i16::from(n.key),
+                    tuning: 0.0,
+                    velocity: n.velocity,
+                    length: 0,
+                    note_id: id,
+                };
                 (NOTE_ON_EVENT, EventData { note_on: on })
             }
             NoteKind::Off => {
@@ -1386,7 +1477,18 @@ impl NoteIds {
                 } else {
                     (-1, self.chs[key])
                 };
-                (NOTE_OFF_EVENT, EventData { note_off: NoteOffEvent { channel: i16::from(ch), pitch: i16::from(n.key), velocity: 0.0, note_id: id, tuning: 0.0 } })
+                (
+                    NOTE_OFF_EVENT,
+                    EventData {
+                        note_off: NoteOffEvent {
+                            channel: i16::from(ch),
+                            pitch: i16::from(n.key),
+                            velocity: 0.0,
+                            note_id: id,
+                            tuning: 0.0,
+                        },
+                    },
+                )
             }
             NoteKind::Tune => {
                 let id = self.ids[key];
@@ -1395,7 +1497,12 @@ impl NoteIds {
                 }
                 // Normalized tuning: 0.5 = none, plain semitones = 240 * (v - 0.5).
                 let value = (f64::from(n.velocity) / 240.0 + 0.5).clamp(0.0, 1.0);
-                (NOTE_EXPRESSION_VALUE_EVENT, EventData { note_expression_value: NoteExpressionValueEvent { type_id: TUNING_TYPE_ID, note_id: id, value } })
+                (
+                    NOTE_EXPRESSION_VALUE_EVENT,
+                    EventData {
+                        note_expression_value: NoteExpressionValueEvent { type_id: TUNING_TYPE_ID, note_id: id, value },
+                    },
+                )
             }
         };
         Some(Event { bus_index: 0, sample_offset: n.time as i32, ppq_position: 0.0, flags: 0, type_, event })
@@ -1421,7 +1528,13 @@ fn notes_of(events: &[Event]) -> impl Iterator<Item = ::host::NoteOut> + '_ {
             }
             _ => return None,
         };
-        Some(::host::NoteOut { offset, key: key.clamp(0, 127) as u8, channel: channel.clamp(0, 15) as u8, velocity, on })
+        Some(::host::NoteOut {
+            offset,
+            key: key.clamp(0, 127) as u8,
+            channel: channel.clamp(0, 15) as u8,
+            velocity,
+            on,
+        })
     })
 }
 
@@ -1489,7 +1602,11 @@ impl ::host::Plugin for Plugin {
     }
 
     fn latency(&self) -> u32 {
-        if self.rate == 0 { 0 } else { self.latency }
+        if self.rate == 0 {
+            0
+        } else {
+            self.latency
+        }
     }
 
     fn param_count(&self) -> usize {

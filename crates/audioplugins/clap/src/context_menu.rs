@@ -12,8 +12,8 @@ use std::ffi::{c_void, CStr};
 use std::sync::atomic::Ordering;
 
 use clap_sys::ext::context_menu::{
-    clap_context_menu_builder, clap_context_menu_entry, clap_context_menu_target, clap_host_context_menu, CLAP_CONTEXT_MENU_ITEM_ENTRY,
-    CLAP_CONTEXT_MENU_ITEM_SEPARATOR, CLAP_CONTEXT_MENU_TARGET_KIND_PARAM,
+    clap_context_menu_builder, clap_context_menu_entry, clap_context_menu_target, clap_host_context_menu,
+    CLAP_CONTEXT_MENU_ITEM_ENTRY, CLAP_CONTEXT_MENU_ITEM_SEPARATOR, CLAP_CONTEXT_MENU_TARGET_KIND_PARAM,
 };
 use clap_sys::host::clap_host;
 use clap_sys::id::clap_id;
@@ -24,8 +24,12 @@ use crate::Plugin;
 const CREATE_AUTOMATION: clap_id = 1;
 static CREATE_AUTOMATION_LABEL: &CStr = c"Create automation clip";
 
-pub(crate) static HOST_CONTEXT_MENU: clap_host_context_menu =
-    clap_host_context_menu { populate: Some(populate), perform: Some(perform), can_popup: Some(can_popup), popup: Some(popup) };
+pub(crate) static HOST_CONTEXT_MENU: clap_host_context_menu = clap_host_context_menu {
+    populate: Some(populate),
+    perform: Some(perform),
+    can_popup: Some(can_popup),
+    popup: Some(popup),
+};
 
 unsafe fn param_target(target: *const clap_context_menu_target) -> Option<clap_id> {
     if target.is_null() {
@@ -35,19 +39,31 @@ unsafe fn param_target(target: *const clap_context_menu_target) -> Option<clap_i
     (t.kind == CLAP_CONTEXT_MENU_TARGET_KIND_PARAM).then_some(t.id)
 }
 
-unsafe extern "C" fn populate(_host: *const clap_host, target: *const clap_context_menu_target, builder: *const clap_context_menu_builder) -> bool {
+unsafe extern "C" fn populate(
+    _host: *const clap_host,
+    target: *const clap_context_menu_target,
+    builder: *const clap_context_menu_builder,
+) -> bool {
     if builder.is_null() || unsafe { param_target(target) }.is_none() {
         return true;
     }
     let Some(add) = (unsafe { (*builder).add_item }) else { return false };
-    let entry = clap_context_menu_entry { label: CREATE_AUTOMATION_LABEL.as_ptr(), is_enabled: true, action_id: CREATE_AUTOMATION };
+    let entry = clap_context_menu_entry {
+        label: CREATE_AUTOMATION_LABEL.as_ptr(),
+        is_enabled: true,
+        action_id: CREATE_AUTOMATION,
+    };
     unsafe {
         add(builder, CLAP_CONTEXT_MENU_ITEM_SEPARATOR, std::ptr::null());
         add(builder, CLAP_CONTEXT_MENU_ITEM_ENTRY, &entry as *const clap_context_menu_entry as *const c_void)
     }
 }
 
-unsafe extern "C" fn perform(host: *const clap_host, target: *const clap_context_menu_target, action_id: clap_id) -> bool {
+unsafe extern "C" fn perform(
+    host: *const clap_host,
+    target: *const clap_context_menu_target,
+    action_id: clap_id,
+) -> bool {
     let Some(id) = (unsafe { param_target(target) }).filter(|_| action_id == CREATE_AUTOMATION) else { return false };
     let Some(data) = (unsafe { crate::host_data(host) }) else { return false };
     if let Ok(mut q) = data.automate.lock() {
@@ -62,7 +78,13 @@ unsafe extern "C" fn can_popup(_host: *const clap_host) -> bool {
     false
 }
 
-unsafe extern "C" fn popup(_host: *const clap_host, _target: *const clap_context_menu_target, _screen: i32, _x: i32, _y: i32) -> bool {
+unsafe extern "C" fn popup(
+    _host: *const clap_host,
+    _target: *const clap_context_menu_target,
+    _screen: i32,
+    _x: i32,
+    _y: i32,
+) -> bool {
     false
 }
 
@@ -83,7 +105,11 @@ mod tests {
     unsafe extern "C" fn add_item(b: *const clap_context_menu_builder, kind: u32, data: *const c_void) -> bool {
         let out = unsafe { &mut *((*b).ctx as *mut Vec<String>) };
         out.push(match kind {
-            CLAP_CONTEXT_MENU_ITEM_ENTRY => unsafe { CStr::from_ptr((*(data as *const clap_context_menu_entry)).label) }.to_string_lossy().into_owned(),
+            CLAP_CONTEXT_MENU_ITEM_ENTRY => {
+                unsafe { CStr::from_ptr((*(data as *const clap_context_menu_entry)).label) }
+                    .to_string_lossy()
+                    .into_owned()
+            }
             _ => "-".into(),
         });
         true
@@ -94,13 +120,19 @@ mod tests {
     #[test]
     fn parameter_menus_offer_create_automation_clip() {
         let entry = &lemon_parametric_eq_2::LINKED_CLAP_ENTRY as *const _ as *const c_void;
-        let lib = unsafe { crate::Library::from_entry(entry, std::path::Path::new("Lemon Parametric EQ.clap")) }.expect("linked EQ");
+        let lib = unsafe { crate::Library::from_entry(entry, std::path::Path::new("Lemon Parametric EQ.clap")) }
+            .expect("linked EQ");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         let host: *const clap_host = &*p._host;
-        let ext = unsafe { (*host).get_extension.unwrap()(host, CLAP_EXT_CONTEXT_MENU.as_ptr()) } as *const clap_host_context_menu;
+        let ext = unsafe { (*host).get_extension.unwrap()(host, CLAP_EXT_CONTEXT_MENU.as_ptr()) }
+            as *const clap_host_context_menu;
         assert!(!ext.is_null());
         let mut labels: Vec<String> = Vec::new();
-        let builder = clap_context_menu_builder { ctx: &mut labels as *mut Vec<String> as *mut c_void, add_item: Some(add_item), supports: None };
+        let builder = clap_context_menu_builder {
+            ctx: &mut labels as *mut Vec<String> as *mut c_void,
+            add_item: Some(add_item),
+            supports: None,
+        };
         let param = clap_context_menu_target { kind: CLAP_CONTEXT_MENU_TARGET_KIND_PARAM, id: 77 };
         let global = clap_context_menu_target { kind: 0, id: 0 };
         let attention = host::Plugin::attention(&p).expect("a CLAP instance has a count");

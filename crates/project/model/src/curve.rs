@@ -172,7 +172,11 @@ impl Segment {
         let v = match self.mode {
             Single => single(x),
             Double => {
-                if x < 0.5 { single(2.0 * x) / 2.0 } else { 1.0 - single(2.0 * (1.0 - x)) / 2.0 }
+                if x < 0.5 {
+                    single(2.0 * x) / 2.0
+                } else {
+                    1.0 - single(2.0 * (1.0 - x)) / 2.0
+                }
             }
             Hold => 0.0,
             Stairs => f64::from(round(x * c0 - c2) as f32) * c1,
@@ -199,7 +203,11 @@ impl Segment {
             }
             Single2 => curve2(x),
             Double2 => {
-                if x < 0.5 { curve2(2.0 * x) / 2.0 } else { 1.0 - curve2(2.0 * (1.0 - x)) / 2.0 }
+                if x < 0.5 {
+                    curve2(2.0 * x) / 2.0
+                } else {
+                    1.0 - curve2(2.0 * (1.0 - x)) / 2.0
+                }
             }
             HalfSine => {
                 let a = x * f64::from(std::f64::consts::FRAC_PI_2 as f32);
@@ -212,7 +220,11 @@ impl Segment {
             }
             Single3 => curve3(x) - c2,
             Double3 => {
-                if x < 0.5 { curve3(2.0 * x) - c2 } else { (1.0 - curve3(2.0 * (1.0 - x))) + c2 }
+                if x < 0.5 {
+                    curve3(2.0 * x) - c2
+                } else {
+                    (1.0 - curve3(2.0 * (1.0 - x))) + c2
+                }
             }
             Other(_) => 0.0,
         };
@@ -368,7 +380,11 @@ mod tests {
         assert_eq!((pu.progress(0.2), pu.progress(0.7)), (0.0, 1.0));
         // Wave at full negative tension: half a sine cycle from the bottom to the top.
         let wa = seg(Wave, -1.0);
-        assert!(wa.progress(0.0).abs() < 1e-6 && (wa.progress(0.5) - 0.5).abs() < 1e-6 && (wa.progress(1.0) - 1.0).abs() < 1e-6);
+        assert!(
+            wa.progress(0.0).abs() < 1e-6
+                && (wa.progress(0.5) - 0.5).abs() < 1e-6
+                && (wa.progress(1.0) - 1.0).abs() < 1e-6
+        );
         // Single curve 2 at tension 1, halfway: 0.5 + (0.5 - 0.5^6).
         assert!((seg(Single2, 1.0).progress(0.5) - (1.0 - 0.015625)).abs() < 1e-6);
         // Half sine, positive full tension: sin(pi/4) halfway.
@@ -377,7 +393,12 @@ mod tests {
         let sn = seg(Stairs, -1.0);
         assert_eq!((sn.progress(0.0), sn.progress(0.3), sn.progress(0.9)), (0.0, 0.5, 0.5));
         // Smooth between smooth points rising evenly is a straight line; the first segment leaves flat.
-        let pts = [pt(0.0, 0.0, Smooth, 0.0), pt(1.0, 1.0 / 3.0, Smooth, 0.0), pt(2.0, 2.0 / 3.0, Smooth, 0.0), pt(3.0, 1.0, Smooth, 0.0)];
+        let pts = [
+            pt(0.0, 0.0, Smooth, 0.0),
+            pt(1.0, 1.0 / 3.0, Smooth, 0.0),
+            pt(2.0, 2.0 / 3.0, Smooth, 0.0),
+            pt(3.0, 1.0, Smooth, 0.0),
+        ];
         for x in [0.1, 0.5, 0.8] {
             assert!((Segment::new(&pts, 2).progress(x) - x as f32).abs() < 1e-5);
         }
@@ -389,7 +410,12 @@ mod tests {
     #[test]
     fn the_walk_steps_through_the_points() {
         use AutoMode::*;
-        let pts = [pt(1.0, 0.0, Single, 0.0), pt(3.0, 1.0, Single, 0.0), pt(3.0, 0.25, Hold, 0.0), pt(4.0, 0.25, Single, 0.0)];
+        let pts = [
+            pt(1.0, 0.0, Single, 0.0),
+            pt(3.0, 1.0, Single, 0.0),
+            pt(3.0, 0.25, Hold, 0.0),
+            pt(4.0, 0.25, Single, 0.0),
+        ];
         let mut w = Walk::new(&pts).unwrap();
         let at = |w: &mut Walk, beats: f64| {
             w.step(&pts, beats);
@@ -407,7 +433,8 @@ mod tests {
     #[test]
     fn a_stair_on_a_tick_has_happened_on_that_tick() {
         use AutoMode::*;
-        let pts = [pt(0.0, 0.0, Single, 0.0), pt(1.0, 0.0, Single, 0.0), pt(1.0, 1.0, Hold, 0.0), pt(2.0, 1.0, Single, 0.0)];
+        let pts =
+            [pt(0.0, 0.0, Single, 0.0), pt(1.0, 0.0, Single, 0.0), pt(1.0, 1.0, Hold, 0.0), pt(2.0, 1.0, Single, 0.0)];
         let mut w = Walk::new(&pts).unwrap();
         let b = tick_step(96);
         let mut v = Vec::new();

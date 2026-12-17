@@ -77,7 +77,10 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     boxed(ui, at(6.0, 28.0, 288.0, 28.0));
     label(ui, lf, x0 + 14.0, y0 + 42.0, -1, t.text_dim, "Pattern");
     label(ui, lf, x0 + 68.0, y0 + 42.0, -1, t.text, &s.arp.pattern.name);
-    for (r, act, hint) in [(at(240.0, 31.0, 31.0, 22.0), Act::Folder, "Load a pattern file"), (at(273.0, 31.0, 19.0, 22.0), Act::Menu(Menu::Pattern), "Pick a pattern")] {
+    for (r, act, hint) in [
+        (at(240.0, 31.0, 31.0, 22.0), Act::Folder, "Load a pattern file"),
+        (at(273.0, 31.0, 19.0, 22.0), Act::Menu(Menu::Pattern), "Pick a pattern"),
+    ] {
         let hov = ui.hit(r, Action::Arp(act), hint);
         super::button_face(ui, r, if hov { Look::Hover } else { Look::Off });
         let ink = if hov { t.tx(0xffffff) } else { t.glyph };
@@ -96,7 +99,9 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         let hov = !off && ui.hit(r, Action::Arp(Act::Menu(m)), hint);
         kit::combo(ui.c, t, r, text, Font::new(13), kit::State::new(hov, false, false).with_disabled(off));
     };
-    let side = |ui: &mut Ui, x: f32, y: f32, s: &str, off: bool| label(ui, lf, x0 + x, y0 + y, 1, if off { t.text_faint } else { t.text }, s);
+    let side = |ui: &mut Ui, x: f32, y: f32, s: &str, off: bool| {
+        label(ui, lf, x0 + x, y0 + y, 1, if off { t.text_faint } else { t.text }, s)
+    };
     side(ui, 68.0, 103.0, "Pattern", false);
     menu(ui, 103.0, set.order.name(), Menu::Order, "Pattern direction: Normal, Flip or Alternate", false);
     side(ui, 51.0, 134.0, "Range", false);
@@ -104,7 +109,14 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let id = KnobId::Arp(Knob::Range);
     let hov = ui.hit(range, Action::Knob(id), s.knob_text(id));
     kit::combo(ui.c, t, range, &set.range_text(), Font::new(13), kit::State::new(hov, false, false));
-    menu(ui, 134.0, set.range_order.name(), Menu::RangeOrder, "Range direction: Normal, Flip or Alternate", set.range == 1);
+    menu(
+        ui,
+        134.0,
+        set.range_order.name(),
+        Menu::RangeOrder,
+        "Range direction: Normal, Flip or Alternate",
+        set.range == 1,
+    );
     side(ui, 51.0, 165.0, "Sync", false);
     menu(ui, 165.0, set.sync.name(), Menu::Sync, "Where the pattern restarts: Time, Block or Chord", false);
 
@@ -139,7 +151,10 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     label(ui, Font::new(13), x0 + 29.0, y0 + 272.0, -1, if hov { t.tx(0xffffff) } else { t.text }, "Group notes");
 
     // Reset, Accept.
-    for (r, act, name, hint) in [(at(6.0, 295.0, 59.0, 28.0), Act::Reset, "Reset", "Reset every control"), (at(235.0, 295.0, 59.0, 28.0), Act::Accept, "Accept", "Accept the arpeggio")] {
+    for (r, act, name, hint) in [
+        (at(6.0, 295.0, 59.0, 28.0), Act::Reset, "Reset", "Reset every control"),
+        (at(235.0, 295.0, 59.0, 28.0), Act::Accept, "Accept", "Accept the arpeggio"),
+    ] {
         let hov = ui.hit(r, Action::Arp(act), hint);
         super::button_face(ui, r, if hov { Look::Hover } else { Look::Off });
         label(ui, lf, r.cx(), r.cy(), 0, if hov { t.tx(0xffffff) } else { t.text }, name);

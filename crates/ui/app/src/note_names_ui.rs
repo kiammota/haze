@@ -29,10 +29,20 @@ mod tests {
     /// The settings choose the names; the defaults are English with sharps.
     #[test]
     fn follows_the_settings() {
-        assert_eq!((note_name(&crate::settings_file::store(), 60), note_name(&crate::settings_file::store(), 61), key_hint(&crate::settings_file::store(), 60)), ("C5".to_string(), "C#5".to_string(), "C5 / 60".to_string()));
+        assert_eq!(
+            (
+                note_name(&crate::settings_file::store(), 60),
+                note_name(&crate::settings_file::store(), 61),
+                key_hint(&crate::settings_file::store(), 60)
+            ),
+            ("C5".to_string(), "C#5".to_string(), "C5 / 60".to_string())
+        );
         prefs::set_choice(&prefs::NOTE_NAMES, 2);
         prefs::set_choice(&prefs::BLACK_NOTES, 1);
-        assert_eq!((note_name(&crate::settings_file::store(), 70), key_hint(&crate::settings_file::store(), 61)), ("S♭5".to_string(), "R♭5 / 61".to_string()));
+        assert_eq!(
+            (note_name(&crate::settings_file::store(), 70), key_hint(&crate::settings_file::store(), 61)),
+            ("S♭5".to_string(), "R♭5 / 61".to_string())
+        );
         prefs::set_choice(&prefs::NOTE_NAMES, 0);
         prefs::set_choice(&prefs::BLACK_NOTES, 0);
     }
@@ -48,7 +58,10 @@ mod tests {
         let keys = app.hits.iter().rev().find(|h| h.action == Action::PianoKeys).map(|h| h.rect).expect("the keyboard");
         let g = crate::piano::Geom::new(&app.state, app.piano_grid.expect("the grid"));
         // A black key in view: its row's middle.
-        let key = (0..=g.key_at(keys.y + 4.0)).rev().find(|&k| matches!(k.rem_euclid(12), 1 | 3 | 6 | 8 | 10) && g.y_of(k) >= keys.y).expect("a black key");
+        let key = (0..=g.key_at(keys.y + 4.0))
+            .rev()
+            .find(|&k| matches!(k.rem_euclid(12), 1 | 3 | 6 | 8 | 10) && g.y_of(k) >= keys.y)
+            .expect("a black key");
         let y = g.y_of(key) + g.row / 2.0;
         app.mouse_move(keys.cx(), y);
         assert_eq!(app.hint, name_in(key, 0, false) + " / " + &key.to_string());

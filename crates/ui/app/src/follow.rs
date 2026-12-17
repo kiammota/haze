@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-
 //! The interface's views follow the session: after a command or an undo, what the session says it changed
 //! (`session::Touched`) brings the selections and windows back in line with the project, and what an undo step puts
 //! back in the interface is kept here, filed under the step (specs `roadmap/control-plane.md`, part 2, step 6).
@@ -22,7 +21,12 @@ pub struct RackView {
 
 impl RackView {
     pub fn now(s: &State) -> RackView {
-        RackView { sel: s.rack.sel.clone(), selected: s.selected_channel, source: s.playlist.source, picker: s.playlist.picker }
+        RackView {
+            sel: s.rack.sel.clone(),
+            selected: s.selected_channel,
+            source: s.playlist.source,
+            picker: s.playlist.picker,
+        }
     }
 
     pub fn put(self, s: &mut State) {
@@ -39,7 +43,10 @@ pub struct Before {
 
 pub fn before(s: &State) -> Before {
     let clips = crate::edit::playlist::clips(&s.session);
-    Before { clips: s.playlist.sel.iter().filter_map(|&i| clips.get(i).map(|c| c.id.0)).collect(), rack: RackView::now(s) }
+    Before {
+        clips: s.playlist.sel.iter().filter_map(|&i| clips.get(i).map(|c| c.id.0)).collect(),
+        rack: RackView::now(s),
+    }
 }
 
 /// The views brought in line with what the session changed since `b`; whether the window has to be drawn again.
@@ -89,7 +96,9 @@ fn view(s: &mut State, v: crate::session::View) {
                 Some((t, k)) => slot(t, k).map(|(t, k)| session::plugins::fx_key(t, k)),
                 None => Some(key),
             });
-            s.multilink.queue.retain_mut(|l| session::edit::mixer::moved_link(*l, &track, &slot).map(|n| *l = n).is_some());
+            s.multilink
+                .queue
+                .retain_mut(|l| session::edit::mixer::moved_link(*l, &track, &slot).map(|n| *l = n).is_some());
             // The container window follows its slot, and the palette the track a container's pick goes to; a place that
             // goes closes them.
             let (t, k) = s.container.at;
@@ -113,7 +122,10 @@ fn view(s: &mut State, v: crate::session::View) {
         View::Rows(map) => {
             crate::rack::remap_view(s, &map);
             let m = |r: usize| map.get(r).copied().flatten();
-            crate::params_ui::remap(&mut s.tweaks, |key| if key >= session::plugins::FX_KEY { Some(key) } else { m(key) });
+            crate::params_ui::remap(
+                &mut s.tweaks,
+                |key| if key >= session::plugins::FX_KEY { Some(key) } else { m(key) },
+            );
             s.multilink.queue.retain_mut(|l| session::edit::rack::moved_link(*l, &m).map(|n| *l = n).is_some());
         }
         View::RackAutosize => crate::rack::autosize(s),
@@ -139,7 +151,9 @@ fn view(s: &mut State, v: crate::session::View) {
         View::PatternsMoved(map) => {
             // The playlist's Draw source and its clip brush follow their pattern; a pattern that goes takes them.
             let follow = |c: model::ClipSource| match c {
-                model::ClipSource::Pattern(n) => map.get(usize::from(n)).copied().unwrap_or(Some(n)).map(model::ClipSource::Pattern),
+                model::ClipSource::Pattern(n) => {
+                    map.get(usize::from(n)).copied().unwrap_or(Some(n)).map(model::ClipSource::Pattern)
+                }
                 c => Some(c),
             };
             s.playlist.source = s.playlist.source.and_then(follow);

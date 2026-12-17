@@ -276,7 +276,18 @@ fn value_box(ui: &mut Ui, r: Rect, t: Target, caption: &str, text: &str, enabled
     let mut st = ui.state(r, &t);
     st.disabled = !enabled;
     lemon::field(ui.c, r, st);
-    ui.c.text_center(SMALL.bold(), r, if !enabled { plug::OFF } else if st.hover { brand::TEXT } else { brand::MAIN }, text);
+    ui.c.text_center(
+        SMALL.bold(),
+        r,
+        if !enabled {
+            plug::OFF
+        } else if st.hover {
+            brand::TEXT
+        } else {
+            brand::MAIN
+        },
+        text,
+    );
     ui.hit(r, t);
 }
 
@@ -338,7 +349,11 @@ fn well(ui: &mut Ui, look: &Look, hint: &str) {
         let tw = ui.c.text_width(SMALL, &s).min(WAVE.w - 12.0);
         let lh = ui.c.line_height(SMALL);
         let y = WAVE.bottom() - lh - 5.0;
-        ui.c.fill_rrect(Rect::new(WAVE.x + 1.0, y - 2.0, tw + 10.0, lh + 4.0), 4.0, Color::rgb(0x1a1a1a).with_alpha(170));
+        ui.c.fill_rrect(
+            Rect::new(WAVE.x + 1.0, y - 2.0, tw + 10.0, lh + 4.0),
+            4.0,
+            Color::rgb(0x1a1a1a).with_alpha(170),
+        );
         ui.c.text_clip(SMALL, WAVE.x + 6.0, y, WAVE.w - 12.0, brand::TEXT, &s);
     }
     ui.hit(WAVE, Target::Well);
@@ -353,16 +368,30 @@ fn slice_card(ui: &mut Ui, look: &Look) {
     titled(ui, SLICE_CARD, &title);
     let slice = st.slices.get(chosen);
     lemon::field(ui.c, NAME, Kst { disabled: slice.is_none(), ..Kst::NORMAL });
-    let name = slice.map(|s| s.name()).filter(|s| !s.is_empty()).unwrap_or_else(|| if slice.is_some() { "(no name)".into() } else { String::new() });
+    let name = slice
+        .map(|s| s.name())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| if slice.is_some() { "(no name)".into() } else { String::new() });
     // A long name ends in "…" inside the field.
     let name = elide(ui.c, LABEL, &name, NAME.w - 12.0);
-    ui.c.text_center(LABEL, NAME,if slice.is_some_and(|s| !s.name.is_empty()) { brand::TEXT } else { plug::FAINT }, &name);
+    ui.c.text_center(
+        LABEL,
+        NAME,
+        if slice.is_some_and(|s| !s.name.is_empty()) { brand::TEXT } else { plug::FAINT },
+        &name,
+    );
     // The key box: the key it plays on, lemon when set apart from its own.
     let mut kst = ui.state(KEY_BOX, &Target::Key);
     kst.disabled = slice.is_none();
     lemon::field(ui.c, KEY_BOX, kst);
     if let Some(s) = slice {
-        let col = if s.root >= 0 { brand::MAIN } else if kst.hover { brand::TEXT } else { plug::DIM };
+        let col = if s.root >= 0 {
+            brand::MAIN
+        } else if kst.hover {
+            brand::TEXT
+        } else {
+            plug::DIM
+        };
         ui.c.text_center(SMALL.bold(), KEY_BOX, col, &key_name(st.key_of(chosen)));
     }
     inst::caption(ui.c, ui.t, KEY_BOX.cx(), CAPTION_Y, "KEY", slice.is_none());
@@ -436,7 +465,10 @@ mod tests {
     /// Two paints differ only inside `r` (logical px, give or take one).
     fn same_outside(a: &(usize, Vec<u32>), b: &(usize, Vec<u32>), r: Rect, k: f32) -> bool {
         let r = r.outset(1.0);
-        a.1.iter().zip(&b.1).enumerate().all(|(i, (p, q))| p == q || r.contains((i % a.0) as f32 / k, (i / a.0) as f32 / k))
+        a.1.iter()
+            .zip(&b.1)
+            .enumerate()
+            .all(|(i, (p, q))| p == q || r.contains((i % a.0) as f32 / k, (i / a.0) as f32 / k))
     }
 
     const LONG_PATH: &str = "C:/Users/Someone/Documents/Image-Line/Data/Patches/Packs/Loops/A folder with a long name/Breakbeat loop at 174 BPM (master).wav";
@@ -450,7 +482,10 @@ mod tests {
         let mut c = Canvas::new(W, H, 1.0).unwrap();
         let msg = unread(&mut c, LONG_PATH);
         assert!(c.text_width(LABEL, &msg) <= WAVE.w - 24.0, "{msg}");
-        assert!(msg.starts_with("C:/Users/") && msg.ends_with("…/Breakbeat loop at 174 BPM (master).wav could not be read"), "{msg}");
+        assert!(
+            msg.starts_with("C:/Users/") && msg.ends_with("…/Breakbeat loop at 174 BPM (master).wav could not be read"),
+            "{msg}"
+        );
     }
 
     /// A long slice name ends in "…" inside its field.
@@ -458,14 +493,20 @@ mod tests {
     fn a_long_slice_name_stays_in_its_field() {
         let named = |name: &str| {
             let mut st = State::default();
-            st.slices = vec![crate::state::Slice { name: name.as_bytes().to_vec(), ..crate::state::Slice::at(0) }, crate::state::Slice::at(100)];
+            st.slices = vec![
+                crate::state::Slice { name: name.as_bytes().to_vec(), ..crate::state::Slice::at(0) },
+                crate::state::Slice::at(100),
+            ];
             pixels(&st, 0, &[], 1.0)
         };
         let long = format!("Slice 1 {}", "with a name far longer than the field can hold ".repeat(2));
         assert!(same_outside(&named(&long), &named("x"), NAME, 1.0));
         let mut c = Canvas::new(W, H, 1.0).unwrap();
         let shown = elide(&mut c, LABEL, &long, NAME.w - 12.0);
-        assert!(shown.starts_with("Slice 1 with") && shown.ends_with('…') && c.text_width(LABEL, &shown) <= NAME.w - 12.0, "{shown}");
+        assert!(
+            shown.starts_with("Slice 1 with") && shown.ends_with('…') && c.text_width(LABEL, &shown) <= NAME.w - 12.0,
+            "{shown}"
+        );
     }
 
     /// A bad file's hint fits the well: the path loses folders, the file's name and the reason stay.
@@ -475,7 +516,10 @@ mod tests {
         let why = ": unsupported feature: core (probe): no suitable format reader found";
         let s = fit_hint(&mut c, SMALL, &format!("{LONG_PATH}{why}"), WAVE.w - 12.0);
         assert!(c.text_width(SMALL, &s) <= WAVE.w - 12.0, "{s}");
-        assert!(s.starts_with("C:/Users/") && s.ends_with(&format!("…/Breakbeat loop at 174 BPM (master).wav{why}")), "{s}");
+        assert!(
+            s.starts_with("C:/Users/") && s.ends_with(&format!("…/Breakbeat loop at 174 BPM (master).wav{why}")),
+            "{s}"
+        );
         // Other hints are whole when they fit.
         assert_eq!(fit_hint(&mut c, SMALL, "Slice 2  (C#5)", WAVE.w - 12.0), "Slice 2  (C#5)");
     }

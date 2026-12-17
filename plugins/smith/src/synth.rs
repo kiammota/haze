@@ -59,7 +59,11 @@ fn exact_exp(x: f64) -> f64 {
     }
     let i = (x * std::f64::consts::LOG2_E + 0.5).floor();
     let f = x - i * std::f64::consts::LN_2;
-    let p = 1.0 + f * (1.0 + f * (1.0 / 2.0 + f * (1.0 / 6.0 + f * (1.0 / 24.0 + f * (1.0 / 120.0 + f * (1.0 / 720.0 + f * (1.0 / 5040.0 + f / 40320.0)))))));
+    let p = 1.0
+        + f * (1.0
+            + f * (1.0 / 2.0
+                + f * (1.0 / 6.0
+                    + f * (1.0 / 24.0 + f * (1.0 / 120.0 + f * (1.0 / 720.0 + f * (1.0 / 5040.0 + f / 40320.0)))))));
     p * f64::from_bits(((i as i64 + 1023) as u64) << 52)
 }
 
@@ -351,7 +355,8 @@ fn fx_state(st: &State) -> cs::State {
         serial: false,
         on: st.delay_on,
     };
-    f.reverb = cs::ReverbSettings { knobs: std::array::from_fn(|k| i[REVERB + k]), on: st.reverb_on, tempo: st.reverb_tempo };
+    f.reverb =
+        cs::ReverbSettings { knobs: std::array::from_fn(|k| i[REVERB + k]), on: st.reverb_on, tempo: st.reverb_tempo };
     let gains = [i[EQ_LEVEL], i[EQ_LEVEL + 1], i[EQ_LEVEL + 2]];
     f.eq = cs::EqSettings {
         mode: if gains.iter().any(|&g| g != 0) { 1 } else { 0 },
@@ -364,7 +369,11 @@ impl Patch {
     pub fn new(st: State) -> Patch {
         let finals = Arc::new(std::array::from_fn(|f| {
             let c = &st.finals[f];
-            if c.is_flat() { vec![map_at(c, 0.0, 0.0)] } else { map_table(c, 0.0, 1.0 / (MAX_LINE + 1) as f64, MAX_LINE + 1) }
+            if c.is_flat() {
+                vec![map_at(c, 0.0, 0.0)]
+            } else {
+                map_table(c, 0.0, 1.0 / (MAX_LINE + 1) as f64, MAX_LINE + 1)
+            }
         }));
         let lines = Arc::new(std::array::from_fn(|f| line_table(&st.finals[f], st.natural_scale)));
         let mods = (0..ARTS)
@@ -373,7 +382,8 @@ impl Patch {
                 let def = if bipolar(a) { 0.5 } else { 1.0 };
                 let table = |m: usize| {
                     let c = &st.arts[a].maps[m];
-                    (!c.points.iter().all(|p| f64::from(p.level) == def)).then(|| map_table(c, centre, 1.0 / 512.0, 512))
+                    (!c.points.iter().all(|p| f64::from(p.level) == def))
+                        .then(|| map_table(c, centre, 1.0 / 512.0, 512))
                 };
                 [table(MAP_X), table(MAP_Y)]
             })
@@ -673,7 +683,15 @@ struct Note {
 
 impl Note {
     #[allow(clippy::too_many_arguments)]
-    fn new(ctx: &Ctx, n: NoteOn, id: u64, previous: Option<f32>, knob_mods: [f64; 2], salt: u64, spare: &mut Spare) -> Note {
+    fn new(
+        ctx: &Ctx,
+        n: NoteOn,
+        id: u64,
+        previous: Option<f32>,
+        knob_mods: [f64; 2],
+        salt: u64,
+        spare: &mut Spare,
+    ) -> Note {
         let patch = ctx.patch.clone();
         let st = &patch.st;
         let key = round(f64::from(n.levels.pitch) * 0.01) as i32 + 60;
@@ -701,7 +719,8 @@ impl Note {
         // The level counts every line up to `n`, heard or not. A flat impulse map with no comb leaves the spectrum as the
         // seed stage made it. Any shape is normalised over half as many lines again, though those past `n` are not heard
         // as themselves: it reads quieter.
-        let shaped = st.combs[M_IMPULSE] != 0 || st.finals[M_IMPULSE].points.windows(2).any(|p| p[0].level != p[1].level);
+        let shaped =
+            st.combs[M_IMPULSE] != 0 || st.finals[M_IMPULSE].points.windows(2).any(|p| p[0].level != p[1].level);
         let counted = if shaped { (3usize << (r - 2)).min(MAX_LINE) } else { lines_n };
         let calc = top.max(upper).max(counted);
 
@@ -762,19 +781,30 @@ impl Note {
                 g[k] += (1.0 - g[k]) * l;
             }
             let u = f64::from(g[k]);
-            let v = if u >= 1.0 { 1.0 } else { exact_exp(-LN100 * pre * (1.0 / (pre_floor + (1.0 - pre_floor) * u) - 1.0)) as f32 };
+            let v = if u >= 1.0 {
+                1.0
+            } else {
+                exact_exp(-LN100 * pre * (1.0 / (pre_floor + (1.0 - pre_floor) * u) - 1.0)) as f32
+            };
             if k <= lines_n {
                 seed_power += f64::from(v) * f64::from(v);
             }
             let w = if weigh { 1.0 / (k as f32).sqrt() } else { 1.0 };
             if alt {
-                let c = if comb_gate(comb_decay, k) { map_gain(gains, patch.final_line(M_DECAY, k, shift)) } else { 1.0 };
+                let c =
+                    if comb_gate(comb_decay, k) { map_gain(gains, patch.final_line(M_DECAY, k, shift)) } else { 1.0 };
                 settle[k] = v * w * c;
             }
             // A comb on the impulse map silences the lines it leaves out.
-            a[k] = if comb_gate(comb_impulse, k) { v * w * map_gain(gains, patch.final_line(M_IMPULSE, k, shift)) } else { 0.0 };
+            a[k] = if comb_gate(comb_impulse, k) {
+                v * w * map_gain(gains, patch.final_line(M_IMPULSE, k, shift))
+            } else {
+                0.0
+            };
         }
-        let powers = |v: &[f32], last: usize| -> f64 { v.iter().take(last + 1).skip(1).map(|&y| f64::from(y) * f64::from(y)).sum::<f64>() * 0.5 };
+        let powers = |v: &[f32], last: usize| -> f64 {
+            v.iter().take(last + 1).skip(1).map(|&y| f64::from(y) * f64::from(y)).sum::<f64>() * 0.5
+        };
         let scale = if st.auto_loudness {
             let p = powers(&a, counted).max(if alt { powers(&settle, counted) } else { 0.0 });
             if p > 0.0 { RMS / p.sqrt() } else { 1.0 }
@@ -917,10 +947,14 @@ impl Note {
             ifft: Some(ifft),
             spec,
             ta,
-            tb: spare.tables.pop().map(|mut t| {
-                t.clear();
-                t
-            }).unwrap_or_default(),
+            tb: spare
+                .tables
+                .pop()
+                .map(|mut t| {
+                    t.clear();
+                    t
+                })
+                .unwrap_or_default(),
             sa: 1.0,
             sb: 1.0,
             sn: 1.0,
@@ -1169,19 +1203,29 @@ impl Note {
             values[a] = run.advance(&patch, a, dt, idx);
         }
         // Link timbre release to volume decay.
-        if live.link_release && !self.timbre_released && self.arts[A_VOLUME].env_on && self.arts[A_VOLUME].env.passed_decay {
+        if live.link_release
+            && !self.timbre_released
+            && self.arts[A_VOLUME].env_on
+            && self.arts[A_VOLUME].env.passed_decay
+        {
             self.timbre_released = true;
             self.take_release(ctx, credit);
         }
         // Pitch. The key and velocity maps move it four times as far as the X and Y maps, the envelope and the LFO.
         let fixed = f64::from(self.arts[A_PITCH].fixed);
         let moving = f64::from(values[A_PITCH]) - fixed;
-        let cents = f64::from(self.levels.pitch) + 100.0 * f64::from(live.ints[COARSE]) + f64::from(live.ints[FINE]) + fixed * 4800.0 + moving * 1200.0;
+        let cents = f64::from(self.levels.pitch)
+            + 100.0 * f64::from(live.ints[COARSE])
+            + f64::from(live.ints[FINE])
+            + fixed * 4800.0
+            + moving * 1200.0;
         let f0 = F60 * (cents / 1200.0).exp2() * f64::from(6 - self.r).exp2();
         self.f0 = f0;
         let len = self.plan.len as f64;
         let base = f0 * len / ctx.rate;
-        let range = ((f64::from(live.ints[U_PITCH]) * f64::from(values[A_U_PITCH].max(0.0)) / 256.0 * 11f64.ln()).exp() - 1.0) * 5.0;
+        let range =
+            ((f64::from(live.ints[U_PITCH]) * f64::from(values[A_U_PITCH].max(0.0)) / 256.0 * 11f64.ln()).exp() - 1.0)
+                * 5.0;
         let b = ctx.big_b as f64;
         for u in self.uni.iter_mut() {
             let target = (base * (u.shape * range / 1200.0).exp2()).min(len * 0.9);
@@ -1240,12 +1284,8 @@ impl Note {
         // Where the frame is: the level goes in a straight line.
         let dw = 1.0 / self.frame as f64;
         let w0 = self.frame_at as f64 * dw;
-        let (ca, dca, cb, dcb) = (
-            (self.sa * (1.0 - w0)) as f32,
-            (-self.sa * dw) as f32,
-            (self.sb * w0) as f32,
-            (self.sb * dw) as f32,
-        );
+        let (ca, dca, cb, dcb) =
+            ((self.sa * (1.0 - w0)) as f32, (-self.sa * dw) as f32, (self.sb * w0) as f32, (self.sb * dw) as f32);
         let (ta, tb) = (&self.ta[..], &self.tb[..]);
         for u in self.uni.iter_mut() {
             let (mut pos, mut inc) = (u.pos, u.inc);
@@ -1447,7 +1487,8 @@ const START_LINES_PER_SECOND: f64 = 6.25e6;
 /// What starting a note of RICH `r` takes, in lines at most.
 fn start_cost(r: i32) -> f64 {
     let r = r.clamp(6, 16);
-    let lines = if r <= 9 { (1usize << (r - 1)) - 1 } else { ((TOP_U * f64::from(r - 6).exp2()) as usize).min(MAX_TOP) };
+    let lines =
+        if r <= 9 { (1usize << (r - 1)) - 1 } else { ((TOP_U * f64::from(r - 6).exp2()) as usize).min(MAX_TOP) };
     lines.max(1024) as f64
 }
 
@@ -1588,7 +1629,17 @@ impl Smith {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn ctx<'a>(patch: &'a Arc<Patch>, svf: &'a SvfTables, rate: f64, big_b: usize, seconds: f64, tempo: f64, offline: bool, kf: f32, ramp_a: f32) -> Ctx<'a> {
+    fn ctx<'a>(
+        patch: &'a Arc<Patch>,
+        svf: &'a SvfTables,
+        rate: f64,
+        big_b: usize,
+        seconds: f64,
+        tempo: f64,
+        offline: bool,
+        kf: f32,
+        ramp_a: f32,
+    ) -> Ctx<'a> {
         Ctx { patch, rate, big_b, seconds, tempo, offline, kf, ramp_a, svf }
     }
 
@@ -1631,7 +1682,17 @@ impl Smith {
     }
 
     fn start_note(&mut self, n: NoteOn, id: u64) {
-        let ctx = Self::ctx(&self.patch, &self.svf, self.rate, self.big_b, self.seconds, self.tempo, self.offline, self.kf, self.ramp_a);
+        let ctx = Self::ctx(
+            &self.patch,
+            &self.svf,
+            self.rate,
+            self.big_b,
+            self.seconds,
+            self.tempo,
+            self.offline,
+            self.kf,
+            self.ramp_a,
+        );
         let knobs = [f64::from(self.patch.st.ints[MOD_X]), f64::from(self.patch.st.ints[MOD_Y])];
         let note = Note::new(&ctx, n, id, self.previous, knobs, self.salt, &mut self.spare);
         // A note whose lines fall apart made two tables, the second on the credit of the blocks to come.
@@ -1655,7 +1716,17 @@ impl Smith {
         for w in self.waiting.iter_mut().filter(|w| w.id == id) {
             w.released = true;
         }
-        let ctx = Self::ctx(&self.patch, &self.svf, self.rate, self.big_b, self.seconds, self.tempo, self.offline, self.kf, self.ramp_a);
+        let ctx = Self::ctx(
+            &self.patch,
+            &self.svf,
+            self.rate,
+            self.big_b,
+            self.seconds,
+            self.tempo,
+            self.offline,
+            self.kf,
+            self.ramp_a,
+        );
         let mut none = f64::INFINITY;
         let credit = if self.offline { &mut none } else { &mut self.start_credit };
         for n in self.notes.iter_mut().filter(|n| n.id == id) {
@@ -1665,7 +1736,17 @@ impl Smith {
 
     pub fn all_off(&mut self) {
         self.waiting.iter_mut().for_each(|w| w.released = true);
-        let ctx = Self::ctx(&self.patch, &self.svf, self.rate, self.big_b, self.seconds, self.tempo, self.offline, self.kf, self.ramp_a);
+        let ctx = Self::ctx(
+            &self.patch,
+            &self.svf,
+            self.rate,
+            self.big_b,
+            self.seconds,
+            self.tempo,
+            self.offline,
+            self.kf,
+            self.ramp_a,
+        );
         let mut none = f64::INFINITY;
         let credit = if self.offline { &mut none } else { &mut self.start_credit };
         for n in self.notes.iter_mut() {
@@ -1748,7 +1829,17 @@ impl Smith {
         let mut nl = std::mem::take(&mut self.nl);
         let mut nr = std::mem::take(&mut self.nr);
         {
-            let ctx = Self::ctx(&self.patch, &self.svf, self.rate, self.big_b, self.seconds, self.tempo, self.offline, self.kf, self.ramp_a);
+            let ctx = Self::ctx(
+                &self.patch,
+                &self.svf,
+                self.rate,
+                self.big_b,
+                self.seconds,
+                self.tempo,
+                self.offline,
+                self.kf,
+                self.ramp_a,
+            );
             let mut none = f64::INFINITY;
             let credit = if self.offline { &mut none } else { &mut self.start_credit };
             for note in self.notes.iter_mut() {
@@ -1804,7 +1895,11 @@ impl Smith {
                 dry[ch].clear();
                 fx[ch].clear();
             }
-            let keep = if self.patch.st.ints[CHORUS] > 0 { chorus_law(f64::from(self.patch.st.ints[CHORUS + 6].abs()) / 128.0) as f32 } else { 1.0 };
+            let keep = if self.patch.st.ints[CHORUS] > 0 {
+                chorus_law(f64::from(self.patch.st.ints[CHORUS + 6].abs()) / 128.0) as f32
+            } else {
+                1.0
+            };
             dry[0].extend(left.iter().map(|v| v * keep));
             dry[1].extend(right.iter().map(|v| v * keep));
             fx[0].extend_from_slice(left);
@@ -1826,7 +1921,10 @@ mod tests {
     use super::*;
 
     fn note(key: i32, velocity: f32) -> NoteOn {
-        NoteOn { levels: Levels { vol: 1.0, pan: 0.0, pitch: (key - 60) as f32 * 100.0, mod_x: 0.0, mod_y: 0.0 }, velocity }
+        NoteOn {
+            levels: Levels { vol: 1.0, pan: 0.0, pitch: (key - 60) as f32 * 100.0, mod_x: 0.0, mod_y: 0.0 },
+            velocity,
+        }
     }
 
     /// A chorus volume below 0 is the same crossfade as above 0, with the wet path flipped.
@@ -1957,7 +2055,17 @@ mod tests {
 
     #[test]
     fn times_match_the_table() {
-        for (x, t) in [(0.0, 0.05), (0.1, 0.405), (0.2, 0.886), (0.4, 2.424), (0.6, 5.25), (0.8, 10.45), (0.9, 14.51), (0.99, 19.4), (1.0, 20.0)] {
+        for (x, t) in [
+            (0.0, 0.05),
+            (0.1, 0.405),
+            (0.2, 0.886),
+            (0.4, 2.424),
+            (0.6, 5.25),
+            (0.8, 10.45),
+            (0.9, 14.51),
+            (0.99, 19.4),
+            (1.0, 20.0),
+        ] {
             assert!((time_of(x) - t).abs() < 0.03, "{x}: {} vs {t}", time_of(x));
         }
     }
@@ -2021,7 +2129,9 @@ mod tests {
 
     #[test]
     fn a_comb_on_the_impulse_map_silences_what_it_skips() {
-        for (comb, on) in [(1, [true, false, true, false]), (2, [true, true, false, true]), (5, [true, false, false, true])] {
+        for (comb, on) in
+            [(1, [true, false, true, false]), (2, [true, true, false, true]), (5, [true, false, false, true])]
+        {
             let mut st = flat();
             st.ints[RICH] = 6;
             st.combs[M_IMPULSE] = comb;
@@ -2156,7 +2266,12 @@ mod tests {
             &[2990, 3010, 4102, 5195],
         );
         let (start, end) = (0.01 * (1.0 - 795.0 / 2205.0) + 0.0001 * 795.0 / 2205.0, 1e-6);
-        for (got, want) in v.iter().zip([0.01 + (0.0001 - 0.01) * 785.0 / 2205.0, start + (end - start) * 10.0 / 2205.0, start + (end - start) * 0.5, end]) {
+        for (got, want) in v.iter().zip([
+            0.01 + (0.0001 - 0.01) * 785.0 / 2205.0,
+            start + (end - start) * 10.0 / 2205.0,
+            start + (end - start) * 0.5,
+            end,
+        ]) {
             assert!((got - want).abs() < 1e-4, "{v:?} {want}");
         }
     }

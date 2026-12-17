@@ -236,7 +236,8 @@ fn automation_clips(s: &State, idx: &[usize]) -> Vec<usize> {
         }
         ClipSource::Pattern(_) => false,
     };
-    let mut v: Vec<usize> = idx.iter().copied().filter(|&i| all.get(i).is_some_and(|c| is_auto(c) && !c.muted)).collect();
+    let mut v: Vec<usize> =
+        idx.iter().copied().filter(|&i| all.get(i).is_some_and(|c| is_auto(c) && !c.muted)).collect();
     v.sort_by_key(|&i| (all[i].position, all[i].track, i));
     v.dedup();
     v
@@ -293,7 +294,14 @@ fn merged_points(s: &State, group: &[usize]) -> Vec<AutoPoint> {
         }
         if out.is_empty() {
             // The merged curve starts as the first clip's does.
-            out.push(AutoPoint { beat: 0.0, value: at(from), tension: 0.0, mode: AutoMode::Single, id: model::Id::NONE, ..pts[0] });
+            out.push(AutoPoint {
+                beat: 0.0,
+                value: at(from),
+                tension: 0.0,
+                mode: AutoMode::Single,
+                id: model::Id::NONE,
+                ..pts[0]
+            });
         } else {
             out.push(AutoPoint::new(beat(a), at(from)));
         }
@@ -357,7 +365,8 @@ fn apply_automation(s: &mut State, group: &[usize], links: Links) -> Option<Stri
             Command::SetClips { clips: list },
         ]
     };
-    let made = crate::control_ui::command_then(s, ARRANGER_EDIT, vec![Command::CloneChannel { channel, at_end: true }], then);
+    let made =
+        crate::control_ui::command_then(s, ARRANGER_EDIT, vec![Command::CloneChannel { channel, at_end: true }], then);
     if let Err(e) = made {
         return Some(e);
     }
@@ -382,8 +391,14 @@ pub fn merge_automation(app: &mut crate::app::App) -> Option<String> {
         return apply_automation(&mut app.state, &group, Links::First);
     }
     let text = "The automation clips have different links. What should the merged clip do with them?";
-    let m = Msg::new(Kind::Question, "Merge automation clips", spans(&[text]), &[Answer::Yes, Answer::No, Answer::Ok, Answer::Cancel], Then::MergeAutomation(group))
-        .labelled(&["Keep first clip's links", "Merge all links", "Delete all links", "Cancel"]);
+    let m = Msg::new(
+        Kind::Question,
+        "Merge automation clips",
+        spans(&[text]),
+        &[Answer::Yes, Answer::No, Answer::Ok, Answer::Cancel],
+        Then::MergeAutomation(group),
+    )
+    .labelled(&["Keep first clip's links", "Merge all links", "Delete all links", "Cancel"]);
     app.show_msg(m);
     None
 }
@@ -435,7 +450,20 @@ pub fn clone_tracks(s: &mut State, tracks: &[u16]) -> Option<String> {
         first.push(Command::InsertPlaylistTrack { at: at + 1 });
         let mut set = crate::playlist::track_cmd(at);
         if let (
-            Command::SetPlaylistTrack { name, color, enabled, grouped, motion, press, trigger_sync, position_sync, queue, tolerant, clip_lock, .. },
+            Command::SetPlaylistTrack {
+                name,
+                color,
+                enabled,
+                grouped,
+                motion,
+                press,
+                trigger_sync,
+                position_sync,
+                queue,
+                tolerant,
+                clip_lock,
+                ..
+            },
             Some(info),
         ) = (&mut set, track_info(&s.session, t))
         {
@@ -446,11 +474,18 @@ pub fn clone_tracks(s: &mut State, tracks: &[u16]) -> Option<String> {
             // (an ungrouped track there would take the leader's members over).
             *grouped = Some(info.grouped || track_info(&s.session, t + 1).is_some_and(|n| n.grouped));
             let p = info.perf;
-            (*motion, *press, *trigger_sync, *position_sync) = (Some(p.motion), Some(p.press), Some(p.trigger_sync), Some(p.position_sync));
+            (*motion, *press, *trigger_sync, *position_sync) =
+                (Some(p.motion), Some(p.press), Some(p.trigger_sync), Some(p.position_sync));
             (*queue, *tolerant) = (Some(p.queue), Some(p.tolerant));
             *clip_lock = info.clip_lock.and_then(|src| match src {
                 ClipSource::Pattern(n) => Some(LockIn { pattern: Some(n), channel: None }),
-                ClipSource::Channel(i) => s.session.project.channels.iter().find(|c| c.index == i).map(|c| LockIn { pattern: None, channel: Some(c.id.0) }),
+                ClipSource::Channel(i) => s
+                    .session
+                    .project
+                    .channels
+                    .iter()
+                    .find(|c| c.index == i)
+                    .map(|c| LockIn { pattern: None, channel: Some(c.id.0) }),
             });
         }
         first.push(set);
@@ -579,19 +614,33 @@ mod tests {
         {
             let p = app.state.session.project.get_mut();
             let ch = p.channels[0].index;
-            p.patterns[0].controls = vec![ControlPoint::new(0, ch, ControlPoint::PAN, 100), ControlPoint::new(500, ch, ControlPoint::PAN, 200)];
+            p.patterns[0].controls = vec![
+                ControlPoint::new(0, ch, ControlPoint::PAN, 100),
+                ControlPoint::new(500, ch, ControlPoint::PAN, 200),
+            ];
             p.patterns[1].controls = vec![ControlPoint::new(48, ch, ControlPoint::VOLUME, 6400)];
             arr_mut(&mut app.state.session).clips[3].muted = true;
         }
         app.state.session.control.settle(app.state.session.project.get_mut());
-        assert_eq!(merge_selected(&mut app.state, true), Some("Merged into pattern 3".into()), "the muted pair is not alike");
+        assert_eq!(
+            merge_selected(&mut app.state, true),
+            Some("Merged into pattern 3".into()),
+            "the muted pair is not alike"
+        );
         let pat = app.state.session.project.pattern(3).expect("pattern 3");
         // Pattern 1's point at 500 is past its clip's end.
-        assert_eq!(pat.controls.iter().map(|c| (c.position, c.param(), c.value)).collect::<Vec<_>>(), [(0, ControlPoint::PAN, 100), (384 + 48, ControlPoint::VOLUME, 6400)]);
+        assert_eq!(
+            pat.controls.iter().map(|c| (c.position, c.param(), c.value)).collect::<Vec<_>>(),
+            [(0, ControlPoint::PAN, 100), (384 + 48, ControlPoint::VOLUME, 6400)]
+        );
         // The muted clip on its own is not merged.
-        app.state.playlist.sel = (0..clips(&app.state.session).len()).filter(|&i| clips(&app.state.session)[i].track == 3).collect();
+        app.state.playlist.sel =
+            (0..clips(&app.state.session).len()).filter(|&i| clips(&app.state.session)[i].track == 3).collect();
         assert_eq!(app.state.playlist.sel.len(), 2);
-        assert_eq!(merge_selected(&mut app.state, false), Some("Merge pattern clips: select two or more pattern clips".into()));
+        assert_eq!(
+            merge_selected(&mut app.state, false),
+            Some("Merge pattern clips: select two or more pattern clips".into())
+        );
     }
 
     /// Shift+Ctrl+G: the same pair laid out alike on another track becomes a clip of the merged pattern too; the lone
@@ -640,8 +689,18 @@ mod tests {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         app.state.session.control.settle(app.state.session.project.get_mut());
-        let tempo = crate::playlist::automation_channel(&mut app.state, model::target::TEMPO, "Tempo", vec![AutoPoint::new(0.0, 0.0), AutoPoint::new(4.0, 1.0)]);
-        let swing = crate::playlist::automation_channel(&mut app.state, model::target::MAIN_SWING, "Swing", vec![AutoPoint::new(0.0, 1.0), AutoPoint::new(4.0, 0.0)]);
+        let tempo = crate::playlist::automation_channel(
+            &mut app.state,
+            model::target::TEMPO,
+            "Tempo",
+            vec![AutoPoint::new(0.0, 0.0), AutoPoint::new(4.0, 1.0)],
+        );
+        let swing = crate::playlist::automation_channel(
+            &mut app.state,
+            model::target::MAIN_SWING,
+            "Swing",
+            vec![AutoPoint::new(0.0, 1.0), AutoPoint::new(4.0, 0.0)],
+        );
         app.state.session.control.settle(app.state.session.project.get_mut());
         let p = &app.state.session.project;
         let (a, b) = (p.channels[tempo].index, p.channels[swing].index);

@@ -164,11 +164,13 @@ impl Map {
         let total: f64 = self.points.iter().map(|p| p.dist.max(0.0)).sum();
         let k = if total > 0.0 && total != 1.0 { 1.0 / total } else { 1.0 };
         let mut x = 0.0;
-        self.points.iter().map(|p| {
-            x += p.dist.max(0.0) * k;
-            (x, f64::from(p.level as f32))
-        })
-        .collect()
+        self.points
+            .iter()
+            .map(|p| {
+                x += p.dist.max(0.0) * k;
+                (x, f64::from(p.level as f32))
+            })
+            .collect()
     }
 }
 
@@ -216,7 +218,15 @@ impl State {
         ext[17] = 2;
         ext[21] = 2;
         ext[25] = 2;
-        State { stored_version: VERSION, params: p, twin: p, rest, ext: Some(ext), ext15: None, maps: vec![Map::default_map(); 2 * BANDS] }
+        State {
+            stored_version: VERSION,
+            params: p,
+            twin: p,
+            rest,
+            ext: Some(ext),
+            ext15: None,
+            maps: vec![Map::default_map(); 2 * BANDS],
+        }
     }
 
     /// The version number: the upper half of a stored value of 0x10000 or more.
@@ -231,7 +241,15 @@ impl State {
         if v < 1 {
             return None;
         }
-        let mut st = State { stored_version: stored, params: [0; PARAMS], twin: [0; PARAMS], rest: Vec::new(), ext: None, ext15: None, maps: Vec::new() };
+        let mut st = State {
+            stored_version: stored,
+            params: [0; PARAMS],
+            twin: [0; PARAMS],
+            rest: Vec::new(),
+            ext: None,
+            ext15: None,
+            maps: Vec::new(),
+        };
         if v <= 2 {
             // Parameters 0..5 are the ints 1..6, no low cut (on at 32768), parameters 7..58 are the ints 7..58; the
             // display block starts at byte 468 and the maps 21 or 22 bytes after it.

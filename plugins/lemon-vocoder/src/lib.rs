@@ -82,7 +82,13 @@ impl LemonVocoder {
     }
 
     fn reserve(&mut self, n: usize) {
-        for v in self.own.iter_mut().chain(self.side.iter_mut()).chain(self.out.iter_mut()).chain(std::iter::once(&mut self.silent)) {
+        for v in self
+            .own
+            .iter_mut()
+            .chain(self.side.iter_mut())
+            .chain(self.out.iter_mut())
+            .chain(std::iter::once(&mut self.silent))
+        {
             v.clear();
             v.resize(n, 0.0);
         }
@@ -118,7 +124,12 @@ impl Plugin for LemonVocoder {
         Some(Box::new(editor::FxEditor::new(SPEC, self.params.clone(), self.shared.clone())))
     }
 
-    fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, _ctx: &mut impl InitContext<Self>) -> bool {
+    fn initialize(
+        &mut self,
+        _layout: &AudioIOLayout,
+        config: &BufferConfig,
+        _ctx: &mut impl InitContext<Self>,
+    ) -> bool {
         let rate = config.sample_rate.round() as u32;
         self.shared.rate.store(rate, Ordering::Relaxed);
         self.raw_seen = u64::MAX;
@@ -132,7 +143,12 @@ impl Plugin for LemonVocoder {
         self.dsp.reset();
     }
 
-    fn process(&mut self, buffer: &mut Buffer, aux: &mut AuxiliaryBuffers, _ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
+    fn process(
+        &mut self,
+        buffer: &mut Buffer,
+        aux: &mut AuxiliaryBuffers,
+        _ctx: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
         self.apply();
         let n = buffer.samples();
         if self.own[0].len() < n {
@@ -155,7 +171,11 @@ impl Plugin for LemonVocoder {
                 self.side[1][..n].fill(0.0);
             }
         }
-        let (m, c) = self.now.routing().pick((&self.own[0][..n], &self.own[1][..n]), (&self.side[0][..n], &self.side[1][..n]), &self.silent[..n]);
+        let (m, c) = self.now.routing().pick(
+            (&self.own[0][..n], &self.own[1][..n]),
+            (&self.side[0][..n], &self.side[1][..n]),
+            &self.silent[..n],
+        );
         let [ol, or] = &mut self.out;
         self.dsp.process(m, c, (&mut ol[..n], &mut or[..n]));
         main[0][..n].copy_from_slice(&self.out[0][..n]);

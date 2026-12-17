@@ -73,10 +73,14 @@ fn apply_quietly(s: &mut State, commands: Vec<Command>) {
 /// The commands that route track `from` to `to` only: its other routes and sends go.
 fn unroute_all(s: &State, from: u16, keep: Option<u16>) -> Vec<Command> {
     let Some(m) = track(&s.session, from) else { return Vec::new() };
-    let mut dests: Vec<u16> = m.routes.iter().copied().chain(m.send_levels.iter().map(|l| l.0)).filter(|&d| Some(d) != keep).collect();
+    let mut dests: Vec<u16> =
+        m.routes.iter().copied().chain(m.send_levels.iter().map(|l| l.0)).filter(|&d| Some(d) != keep).collect();
     dests.sort_unstable();
     dests.dedup();
-    dests.into_iter().filter_map(|d| Some(Command::SetSend { from: id_of(s, from)?, to: id_of(s, d)?, level: None })).collect()
+    dests
+        .into_iter()
+        .filter_map(|d| Some(Command::SetSend { from: id_of(s, from)?, to: id_of(s, d)?, level: None }))
+        .collect()
 }
 use crate::knobs::KnobId;
 use crate::playlist::{Cmd, EditTarget, Mark, PItem, Popup};
@@ -138,7 +142,10 @@ pub enum MCmd {
     /// Solo with the tracks routed into it too (spec: ui/mixer-track-commands.md §5).
     AltSolo(u16),
     /// The rack's selected channels to `dst`, or (`spread`) to `dst`, `dst` + 1, … (§2).
-    RouteChannels { dst: u16, spread: bool },
+    RouteChannels {
+        dst: u16,
+        spread: bool,
+    },
     /// Select ▸ (§3): the channels using the tracks, the tracks they send to, the tracks sending to them, all.
     SelectChannels(u16),
     /// Select ▸ Channels and playlist tracks routed to this track: as `SelectChannels`, and the playlist selects the
@@ -151,7 +158,9 @@ pub enum MCmd {
     SelectSources(u16),
     SelectAll,
     /// Trim unused tracks (§4): delete the inserts no channel uses (`non_empty`: also those holding effects).
-    Trim { non_empty: bool },
+    Trim {
+        non_empty: bool,
+    },
     MoveLeft(u16),
     MoveRight(u16),
     Delete(u16),
@@ -161,10 +170,18 @@ pub enum MCmd {
     /// File ▸ Render to wave file...: the Export form for the selected track(s)' outputs (`App::open_track_render`).
     RenderWave(u16),
     /// Route the selected tracks to `dst`: only = drop their other routes, side = sidechain (level 0).
-    Route { dst: u16, only: bool, side: bool },
+    Route {
+        dst: u16,
+        only: bool,
+        side: bool,
+    },
     /// Route this track to selected (only), Sidechain this track to selected (only): `src` to the other selected
     /// tracks (spec: ui/mixer-selection.md §1).
-    RouteFrom { src: u16, only: bool, side: bool },
+    RouteFrom {
+        src: u16,
+        only: bool,
+        side: bool,
+    },
     /// Create submix...: the other selected tracks routed to this one, then its name box (`selection::create_submix`).
     Submix(u16),
     /// Layout menu: pick a layout that is drawn (Wide, Wide 2, Wide 3, Wide alt; the others are greyed out).
@@ -272,7 +289,8 @@ pub enum MCmd {
     InsertState(u16, std::path::PathBuf),
 }
 
-pub const LAYOUTS: [&str; 8] = ["Compact", "Compact 2", "Compact alt", "Wide", "Wide 2", "Wide 3", "Wide alt", "Extra large"];
+pub const LAYOUTS: [&str; 8] =
+    ["Compact", "Compact 2", "Compact alt", "Wide", "Wide 2", "Wide 3", "Wide alt", "Extra large"];
 /// Index of "Wide" (the default layout).
 pub const WIDE: u8 = 3;
 /// Indices of "Wide 2" and "Wide 3": Wide's strip, wider (`views::mixer::layout_strip_w`).
@@ -368,9 +386,21 @@ pub const WAVE_LEN: usize = 600;
 
 impl Default for MixerUi {
     fn default() -> Self {
-        MixerUi { sel: Vec::new(), layout: saved_layout(), meters: Vec::new(),
-            meter_cfg: Default::default(), meter_at: None, solo: None, wheel_grab: None, waveforms: false, waves: Vec::new(), extra: true,
-            faders: FaderGroup::default(), move_grab: None, submix: None }
+        MixerUi {
+            sel: Vec::new(),
+            layout: saved_layout(),
+            meters: Vec::new(),
+            meter_cfg: Default::default(),
+            meter_at: None,
+            solo: None,
+            wheel_grab: None,
+            waveforms: false,
+            waves: Vec::new(),
+            extra: true,
+            faders: FaderGroup::default(),
+            move_grab: None,
+            submix: None,
+        }
     }
 }
 
@@ -417,17 +447,22 @@ pub fn group_fader(other: f64, level: f64, v: f64) -> f64 {
     fader_of_gain(fader_gain(other) * fader_gain(v) / fader_gain(level))
 }
 
-
 /// Every slot's name typed in Haze, by (track, slot).
 #[cfg(test)]
 pub fn slot_names_of(p: &model::Project) -> HashMap<(u16, u8), String> {
-    p.mixer.iter().flat_map(|m| m.slot_names.iter().enumerate().filter_map(move |(k, n)| Some(((m.index, k as u8), n.clone()?)))).collect()
+    p.mixer
+        .iter()
+        .flat_map(|m| m.slot_names.iter().enumerate().filter_map(move |(k, n)| Some(((m.index, k as u8), n.clone()?))))
+        .collect()
 }
 
 /// Every slot's colour, by (track, slot).
 #[cfg(test)]
 pub fn slot_colors_of(p: &model::Project) -> HashMap<(u16, u8), Rgb> {
-    p.mixer.iter().flat_map(|m| m.slot_colors.iter().enumerate().filter_map(move |(k, c)| Some(((m.index, k as u8), (*c)?)))).collect()
+    p.mixer
+        .iter()
+        .flat_map(|m| m.slot_colors.iter().enumerate().filter_map(move |(k, c)| Some(((m.index, k as u8), (*c)?))))
+        .collect()
 }
 
 /// Tesla's "For" index of 5 minutes (Edison's menu: Forever, 1, 3, 5 minutes, ...), the audio logger's length.
@@ -472,11 +507,15 @@ pub fn slot_help(app: &App, slot: u8) -> Option<String> {
     match app.state.session.plugins.hosted.get(&crate::plugins::fx_key(t, slot)) {
         Some(h) => {
             let p = h.plugin.lock().ok()?;
-            let own = crate::plugins::builtin_effects().iter().chain(&crate::plugins::builtin()).any(|a| a.desc.id == p.desc().id);
+            let own = crate::plugins::builtin_effects()
+                .iter()
+                .chain(&crate::plugins::builtin())
+                .any(|a| a.desc.id == p.desc().id);
             p.help_url().or_else(|| own.then(|| crate::help_links::plugin_page(&p.desc().name)))
         }
         None => {
-            let own = p.name == crate::container::CONTAINER || engine::effects::from_slot(&p.name, &p.state, 44100).is_some();
+            let own =
+                p.name == crate::container::CONTAINER || engine::effects::from_slot(&p.name, &p.state, 44100).is_some();
             own.then(|| crate::help_links::plugin_page(crate::plugins::slot_label(&p.name)))
         }
     }
@@ -491,7 +530,9 @@ fn scaling_menu(app: &App, slot: u8) -> PItem {
     let key = crate::plugins::fx_key(app.state.selected_mixer, slot);
     let now = app.state.session.plugins.editor_scales.get(&key).map(|k| (k * 100.0).round() as u16);
     let mut items = vec![PItem::new("Main", Cmd::Mixer(MCmd::SlotScale(slot, None))).mark(Mark::Radio(now.is_none()))];
-    items.extend(SCALES.iter().map(|&p| PItem::new(format!("{p}%"), Cmd::Mixer(MCmd::SlotScale(slot, Some(p)))).mark(Mark::Radio(now == Some(p)))));
+    items.extend(SCALES.iter().map(|&p| {
+        PItem::new(format!("{p}%"), Cmd::Mixer(MCmd::SlotScale(slot, Some(p)))).mark(Mark::Radio(now == Some(p)))
+    }));
     let it = PItem::sub("Scaling", items);
     if app.state.session.plugins.hosted.contains_key(&key) { it } else { it.off() }
 }
@@ -538,9 +579,7 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             }
             None
         }
-        MHit::Led(n) => {
-            selection::led_click(s, n, ctrl, shift, app.alt)
-        }
+        MHit::Led(n) => selection::led_click(s, n, ctrl, shift, app.alt),
         MHit::Polarity(n) => {
             select(s, n, ctrl);
             track_ids(s);
@@ -558,10 +597,14 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             let cur = s.selected_mixer;
             track_ids(s);
             let c = Command::SetSend { from: id_of(s, cur)?, to: id_of(s, dst)?, level: None };
-            apply(s, ROUTING, vec![c]).or_else(|| Some(format!("{} no longer sends to {}", name(&s.session, cur), name(&s.session, dst))))
+            apply(s, ROUTING, vec![c])
+                .or_else(|| Some(format!("{} no longer sends to {}", name(&s.session, cur), name(&s.session, dst))))
         }
         MHit::Add => Some(insert_tracks(s, None, 1).map_or_else(|e| e, |n| format!("Added {}", name(&s.session, n)))),
-        MHit::AddAfter => Some(insert_tracks(s, Some(s.selected_mixer + 1), 1).map_or_else(|e| e, |n| format!("Added {}", name(&s.session, n)))),
+        MHit::AddAfter => Some(
+            insert_tracks(s, Some(s.selected_mixer + 1), 1)
+                .map_or_else(|e| e, |n| format!("Added {}", name(&s.session, n))),
+        ),
         MHit::Options => {
             s.playlist.popup = Some(options_menu(s, at.0, at.1 + 10.0));
             None
@@ -600,7 +643,21 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             let t = s.selected_mixer;
             track_ids(s);
             let on = !track(&s.session, t)?.slot_on[usize::from(i)];
-            apply(s, SLOT, vec![Command::SetSlot { track: id_of(s, t)?, slot: i, enabled: Some(on), mix: None, name: None, color: None, sidechain: None, auto_bypass: None, threaded: None }])
+            apply(
+                s,
+                SLOT,
+                vec![Command::SetSlot {
+                    track: id_of(s, t)?,
+                    slot: i,
+                    enabled: Some(on),
+                    mix: None,
+                    name: None,
+                    color: None,
+                    sidechain: None,
+                    auto_bypass: None,
+                    threaded: None,
+                }],
+            )
         }
         MHit::Input => {
             s.playlist.popup = input_menu(s, at.0, at.1 + 10.0);
@@ -648,7 +705,8 @@ pub const REC_SOURCES: [(&str, &str); 6] = [
 ];
 
 /// The monitor modes (event 166) with their menu names.
-pub const MONITOR_MODES: [(u8, &str); 3] = [(model::MONITOR_OFF, "Off"), (model::MONITOR_ARMED, "When armed"), (model::MONITOR_ON, "On")];
+pub const MONITOR_MODES: [(u8, &str); 3] =
+    [(model::MONITOR_OFF, "Off"), (model::MONITOR_ARMED, "When armed"), (model::MONITOR_ON, "On")];
 
 /// The input menu of the current track (§1.2): `<driver> - stereo` and its pairs, `<driver> - mono` and the inputs,
 /// then "(none)". `None` when the device has no inputs.
@@ -666,7 +724,9 @@ fn output_menu(s: &State, x: f32, y: f32) -> Popup {
     if let Some(d) = d.as_ref().filter(|d| d.host == crate::device::ASIO && d.channels > 1) {
         items.push(PItem::head(format!("{} - stereo", d.name)));
     }
-    items.extend(output_choices(d.as_ref()).into_iter().map(|(v, name)| PItem::new(name, Cmd::Mixer(MCmd::Output(t, v)))));
+    items.extend(
+        output_choices(d.as_ref()).into_iter().map(|(v, name)| PItem::new(name, Cmd::Mixer(MCmd::Output(t, v)))),
+    );
     items.extend([PItem::sep(), PItem::new("(none)", Cmd::Mixer(MCmd::Output(t, -1)))]);
     Popup { x, y, items, sub: None, scroll: [0; 2] }
 }
@@ -674,10 +734,13 @@ fn output_menu(s: &State, x: f32, y: f32) -> Popup {
 /// The record-source icon's menu (§1.3): the record source, then the monitor mode, each choice marked.
 fn record_menu(s: &State, x: f32, y: f32) -> Popup {
     let t = s.selected_mixer;
-    let (source, monitor) = track(&s.session, t).map_or((model::REC_POST_EQ, model::MONITOR_ARMED), |m| (m.rec_source, m.monitor));
+    let (source, monitor) =
+        track(&s.session, t).map_or((model::REC_POST_EQ, model::MONITOR_ARMED), |m| (m.rec_source, m.monitor));
     let mut items = vec![PItem::head("Record")];
     for (k, (label, _)) in REC_SOURCES.iter().enumerate() {
-        items.push(PItem::new(*label, Cmd::Mixer(MCmd::RecSource(t, k as u8))).mark(Mark::Radio(usize::from(source) == k)));
+        items.push(
+            PItem::new(*label, Cmd::Mixer(MCmd::RecSource(t, k as u8))).mark(Mark::Radio(usize::from(source) == k)),
+        );
     }
     items.push(PItem::head("Monitor external input"));
     for (v, label) in MONITOR_MODES {
@@ -702,12 +765,18 @@ pub fn set_latency(s: &mut State, t: u16, input: bool, ms: f32) {
     if track(&s.session, t).is_none_or(|m| (if input { m.latency_in } else { m.latency_out }) == ms) {
         return;
     }
-    let c = if input { set_track!(s, t, latency_in: f64::from(ms)) } else { set_track!(s, t, latency_out: f64::from(ms)) };
+    let c =
+        if input { set_track!(s, t, latency_in: f64::from(ms)) } else { set_track!(s, t, latency_out: f64::from(ms)) };
     if let Some(e) = c.and_then(|c| apply(s, LATENCY, vec![c])) {
         s.message = Some(e);
         return;
     }
-    s.message = Some(format!("{} - {} latency: {}", name(&s.session, t), if input { "Input" } else { "Track" }, latency_text(ms)));
+    s.message = Some(format!(
+        "{} - {} latency: {}",
+        name(&s.session, t),
+        if input { "Input" } else { "Track" },
+        latency_text(ms)
+    ));
 }
 
 /// Turns track `t`'s Adjust position of recorded audio (`input`) or Delay audio output on or off: one undo step, "Track
@@ -809,7 +878,19 @@ pub fn right(app: &mut App, h: MHit) -> bool {
             track_ids(s);
             if let (Some(m), Some(id)) = (track(&s.session, t), id_of(s, t)) {
                 let only = (0..10).all(|k| m.slot_on[k] == (k == usize::from(i)));
-                let c = (0..10u8).map(|k| Command::SetSlot { track: id, slot: k, enabled: Some(only || k == i), mix: None, name: None, color: None, sidechain: None, auto_bypass: None, threaded: None }).collect();
+                let c = (0..10u8)
+                    .map(|k| Command::SetSlot {
+                        track: id,
+                        slot: k,
+                        enabled: Some(only || k == i),
+                        mix: None,
+                        name: None,
+                        color: None,
+                        sidechain: None,
+                        auto_bypass: None,
+                        threaded: None,
+                    })
+                    .collect();
                 if let Some(e) = apply(s, SLOT, c) {
                     s.message = Some(e);
                 }
@@ -911,7 +992,8 @@ pub fn solo_set(s: &mut State, tracks: &[u16], alt: bool, toggle: bool) {
     keep.push(0);
     // By track id: the solo's memory stays with its tracks when they move.
     track_ids(s);
-    let keep: Vec<u32> = keep.iter().filter_map(|&t| s.session.project.mixer.iter().find(|m| m.index == t)).map(|m| m.id.0).collect();
+    let keep: Vec<u32> =
+        keep.iter().filter_map(|&t| s.session.project.mixer.iter().find(|m| m.index == t)).map(|m| m.id.0).collect();
     let soloed = toggle && audible_ids(&s.session, &keep);
     // A solo still in effect (the last solo's set, untouched since) keeps the states saved when it started.
     let in_solo = s.mixer.solo.as_ref().is_some_and(|(k, _)| audible_ids(&s.session, k));
@@ -927,9 +1009,23 @@ pub fn solo_set(s: &mut State, tracks: &[u16], alt: bool, toggle: bool) {
         .mixer
         .iter()
         .filter(|m| !m.mute_lock)
-        .map(|m| (m.index, m.enabled, if back { before.iter().find(|b| b.0 == m.id.0).is_none_or(|b| b.1) } else { soloed || keep.contains(&m.id.0) }))
+        .map(|m| {
+            (
+                m.index,
+                m.enabled,
+                if back {
+                    before.iter().find(|b| b.0 == m.id.0).is_none_or(|b| b.1)
+                } else {
+                    soloed || keep.contains(&m.id.0)
+                },
+            )
+        })
         .collect();
-    let cmds = lights.into_iter().filter(|&(_, now, on)| now != on).filter_map(|(t, _, on)| set_track!(s, t, enabled: on)).collect();
+    let cmds = lights
+        .into_iter()
+        .filter(|&(_, now, on)| now != on)
+        .filter_map(|(t, _, on)| set_track!(s, t, enabled: on))
+        .collect();
     apply_quietly(s, cmds);
     if !soloed {
         s.mixer.solo = Some((keep, before));
@@ -1053,7 +1149,11 @@ fn select_linked(s: &mut State, n: u16, down: bool) -> Option<String> {
     let tg = targets(s, n);
     let mut found: Vec<u16> = Vec::new();
     for m in &s.session.project.mixer {
-        let hit = if down { tg.iter().any(|&t| track(&s.session, t).is_some_and(|x| x.routes.contains(&m.index))) } else { m.routes.iter().any(|r| tg.contains(r)) };
+        let hit = if down {
+            tg.iter().any(|&t| track(&s.session, t).is_some_and(|x| x.routes.contains(&m.index)))
+        } else {
+            m.routes.iter().any(|r| tg.contains(r))
+        };
         if hit && !tg.contains(&m.index) {
             found.push(m.index);
         }
@@ -1090,13 +1190,21 @@ pub fn route(s: &mut State, dst: u16, only: bool, side: bool) -> Option<String> 
             continue;
         }
         if makes_loop(&s.session, src, dst) {
-            msg = Some(format!("Can't route {} to {}: it would make a loop", name(&s.session, src), name(&s.session, dst)));
+            msg = Some(format!(
+                "Can't route {} to {}: it would make a loop",
+                name(&s.session, src),
+                name(&s.session, dst)
+            ));
             continue;
         }
         if only {
             c.extend(unroute_all(s, src, Some(dst)));
         }
-        c.push(Command::SetSend { from: id_of(s, src)?, to: id_of(s, dst)?, level: Some(if side { 0.0 } else { 0.8 }) });
+        c.push(Command::SetSend {
+            from: id_of(s, src)?,
+            to: id_of(s, dst)?,
+            level: Some(if side { 0.0 } else { 0.8 }),
+        });
     }
     apply(s, ROUTING, c).or(msg)
 }
@@ -1114,7 +1222,9 @@ pub const INSERT_MAX: u16 = 100;
 /// manual says its insert entry asks how many tracks to insert in front of the selected one; the box is Lemon
 /// Studio's (ui/mixer-track-commands.md §6).
 pub fn insert_many(s: &mut State, n: u16, text: &str) -> Option<String> {
-    let Ok(k) = text.trim().parse::<u16>() else { return Some(format!("Insert multiple: \"{}\" is not a number", text.trim())) };
+    let Ok(k) = text.trim().parse::<u16>() else {
+        return Some(format!("Insert multiple: \"{}\" is not a number", text.trim()));
+    };
     let k = k.clamp(1, INSERT_MAX);
     if let Err(e) = insert_tracks(s, Some(n), k) {
         return Some(e);
@@ -1219,7 +1329,8 @@ pub fn delete_track(s: &mut State, n: u16) -> Option<String> {
     }
     track_ids(s);
     let label = name(&s.session, n);
-    apply(s, "Delete mixer track", vec![Command::DeleteTrack { track: id_of(s, n)? }]).or_else(|| Some(format!("Deleted {label}")))
+    apply(s, "Delete mixer track", vec![Command::DeleteTrack { track: id_of(s, n)? }])
+        .or_else(|| Some(format!("Deleted {label}")))
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -1239,7 +1350,9 @@ const COLORS: [(&str, u32); 8] = [
 /// Change color... ▸: Default, then the palette.
 pub fn color_items(cmd: impl Fn(Option<Rgb>) -> Cmd) -> Vec<PItem> {
     let mut items = vec![PItem::new("Default", cmd(None))];
-    items.extend(COLORS.iter().map(|&(l, c)| PItem::new(l, cmd(Some(Rgb::new((c >> 16) as u8, (c >> 8) as u8, c as u8))))));
+    items.extend(
+        COLORS.iter().map(|&(l, c)| PItem::new(l, cmd(Some(Rgb::new((c >> 16) as u8, (c >> 8) as u8, c as u8))))),
+    );
     items
 }
 
@@ -1268,9 +1381,16 @@ fn track_items(s: &State, n: u16) -> Vec<PItem> {
         PItem::new("Random color", mx(MCmd::RandomColor(n))),
         // Greyed with one track selected, as in the original's menu (§6.1); with several it is Haze's version of
         // the channel rack's gradient (no dialog).
-        if is_selected(s, n) && selected(s).len() > 1 { PItem::new("Gradient color...", mx(MCmd::GradientColor)) } else { PItem::not_yet("Gradient color...") },
+        if is_selected(s, n) && selected(s).len() > 1 {
+            PItem::new("Gradient color...", mx(MCmd::GradientColor))
+        } else {
+            PItem::not_yet("Gradient color...")
+        },
         // Haze's design (session only, as the rack's): drawn under the track's name.
-        PItem::sub("Change icon...", crate::playlist::icon_items(&s.session, crate::playlist::TRACK_ICON_KEY + usize::from(n))),
+        PItem::sub(
+            "Change icon...",
+            crate::playlist::icon_items(&s.session, crate::playlist::TRACK_ICON_KEY + usize::from(n)),
+        ),
         // Greyed on tracks that have an audio track already (Assign) or none (Unassign), as in the original.
         {
             let tg = targets(s, n);
@@ -1300,8 +1420,13 @@ fn track_items(s: &State, n: u16) -> Vec<PItem> {
         PItem::sub(
             "Channel routing",
             vec![
-                PItem::new("Route selected channels to this track", mx(MCmd::RouteChannels { dst: n, spread: false })).key("Ctrl+L"),
-                PItem::new("Route selected channels starting from this track", mx(MCmd::RouteChannels { dst: n, spread: true })).key("Shift+Ctrl+L"),
+                PItem::new("Route selected channels to this track", mx(MCmd::RouteChannels { dst: n, spread: false }))
+                    .key("Ctrl+L"),
+                PItem::new(
+                    "Route selected channels starting from this track",
+                    mx(MCmd::RouteChannels { dst: n, spread: true }),
+                )
+                .key("Shift+Ctrl+L"),
             ],
         ),
         selection::track_routing(s, n),
@@ -1329,7 +1454,10 @@ fn track_items(s: &State, n: u16) -> Vec<PItem> {
         // Greyed in every capture of the original's menu (a track without an external output), and off.
         PItem::not_yet("Compensate for master latency").mark(Mark::Check(false)),
         PItem::head("Group"),
-        insert_only(n, PItem::new("Separator", mx(MCmd::Separator(n))).mark(Mark::Check(t.is_some_and(|m| m.separator)))),
+        insert_only(
+            n,
+            PItem::new("Separator", mx(MCmd::Separator(n))).mark(Mark::Check(t.is_some_and(|m| m.separator))),
+        ),
         insert_only(n, PItem::new("Create group...", mx(MCmd::CreateGroup(n)))),
         in_group(PItem::new("Auto color group", mx(MCmd::AutoColorGroup(n)))),
         PItem::head("Layout"),
@@ -1362,18 +1490,28 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
     let mut items = vec![
         PItem::head("Options"),
         PItem::sub("Disk recording", crate::disk_rec_menu::items(s)),
-        PItem::sub("Plugin delay compensation", vec![PItem::new("Automatic", Cmd::Mixer(MCmd::PdcAuto)).mark(Mark::Check(!s.session.project.pdc_off))]),
+        PItem::sub(
+            "Plugin delay compensation",
+            vec![PItem::new("Automatic", Cmd::Mixer(MCmd::PdcAuto)).mark(Mark::Check(!s.session.project.pdc_off))],
+        ),
         // The current track's own controls (Haze's design, ui/mixer.md §6.1; spec: ui/remote-control.md §6).
         PItem::new("Link all parameters...", Cmd::Remote(crate::remote::RCmd::LinkTrack(s.selected_mixer))),
         PItem::sub(
             "View",
-            std::iter::once(PItem::new("Waveforms", Cmd::Mixer(MCmd::ViewWaveforms)).key("Alt+W").mark(Mark::Check(s.mixer.waveforms)))
-                .chain(view_opts::items())
-                .chain(std::iter::once(PItem::new("Extra properties", Cmd::Mixer(MCmd::ViewExtra)).mark(Mark::Check(s.mixer.extra))))
-                .collect(),
+            std::iter::once(
+                PItem::new("Waveforms", Cmd::Mixer(MCmd::ViewWaveforms))
+                    .key("Alt+W")
+                    .mark(Mark::Check(s.mixer.waveforms)),
+            )
+            .chain(view_opts::items())
+            .chain(std::iter::once(
+                PItem::new("Extra properties", Cmd::Mixer(MCmd::ViewExtra)).mark(Mark::Check(s.mixer.extra)),
+            ))
+            .collect(),
         ),
         // In a native window of its own (Haze's design: ui/mixer.md §6.2).
-        PItem::new("Detached", Cmd::Detach(crate::app::Win::Mixer, !s.is_detached(crate::app::Win::Mixer))).mark(Mark::Check(s.is_detached(crate::app::Win::Mixer))),
+        PItem::new("Detached", Cmd::Detach(crate::app::Win::Mixer, !s.is_detached(crate::app::Win::Mixer)))
+            .mark(Mark::Check(s.is_detached(crate::app::Win::Mixer))),
         PItem::sep(),
         PItem::sub("Trim unused tracks", trim_items(&s.session)),
         PItem::new(AUTO_BYPASS_ALL_LABEL, Cmd::Mixer(MCmd::AutoBypassAll)),
@@ -1422,21 +1560,36 @@ pub fn slot_menu(app: &App, slot: u8, x: f32, y: f32) -> Popup {
         PItem::new("Delete...", mx(MCmd::SlotDelete(slot))),
         PItem::sep(),
         // Haze's Patcher, slice 1 (`crate::container`).
-        PItem { enabled: crate::container_ui::can_wrap(app, slot, false), ..PItem::new(crate::container::WRAP, mx(MCmd::Wrap(slot, false))) },
-        PItem { enabled: crate::container_ui::can_wrap(app, slot, true), ..PItem::new(crate::container::WRAP_ALL, mx(MCmd::Wrap(slot, true))) },
+        PItem {
+            enabled: crate::container_ui::can_wrap(app, slot, false),
+            ..PItem::new(crate::container::WRAP, mx(MCmd::Wrap(slot, false)))
+        },
+        PItem {
+            enabled: crate::container_ui::can_wrap(app, slot, true),
+            ..PItem::new(crate::container::WRAP_ALL, mx(MCmd::Wrap(slot, true)))
+        },
         PItem::head("Presets"),
         PItem::sub("Presets", vec![PItem::not_yet("(none)")]),
         PItem::not_yet("Browse presets"),
         PItem::not_yet("Save preset as..."),
-        PItem::new("Add to favourites", Cmd::Browser(crate::browser::BCmd::Star(crate::plugins::fx_key(s.selected_mixer, slot)))),
+        PItem::new(
+            "Add to favourites",
+            Cmd::Browser(crate::browser::BCmd::Star(crate::plugins::fx_key(s.selected_mixer, slot))),
+        ),
         PItem::not_yet("Display preset name in preset selector").mark(Mark::Check(true)),
         PItem::head("A/B compare"),
         PItem::not_yet("Copy to B"),
         PItem::not_yet("Swap A / B"),
         PItem::head("Parameters"),
         // As the plugin window menu's: the link box over the plugin's parameters.
-        PItem::new("Link all parameters...", Cmd::Remote(crate::remote::RCmd::LinkAll(crate::plugins::fx_key(s.selected_mixer, slot)))),
-        PItem::new("Show all parameters", Cmd::Param(crate::params::PCmd::Browse(crate::plugins::fx_key(s.selected_mixer, slot)))),
+        PItem::new(
+            "Link all parameters...",
+            Cmd::Remote(crate::remote::RCmd::LinkAll(crate::plugins::fx_key(s.selected_mixer, slot))),
+        ),
+        PItem::new(
+            "Show all parameters",
+            Cmd::Param(crate::params::PCmd::Browse(crate::plugins::fx_key(s.selected_mixer, slot))),
+        ),
         PItem::sub("Sidechain input", sidechain_items(s, slot)),
         PItem::head("CPU"),
         PItem::new("Allow threaded processing", Cmd::PluginCpu(key, false)).mark(Mark::Check(cpu.threaded)),
@@ -1451,7 +1604,10 @@ pub fn slot_menu(app: &App, slot: u8, x: f32, y: f32) -> Popup {
         PItem::sub("Change color...", color_items(|c| mx(MCmd::SlotColor(slot, c)))),
         PItem::new("Random color", mx(MCmd::SlotRandomColor(slot))),
         // Haze's design (session only): drawn before the slot's name and on its plugin window.
-        PItem::sub("Change icon...", crate::playlist::icon_items(&s.session, crate::plugins::fx_key(s.selected_mixer, slot))),
+        PItem::sub(
+            "Change icon...",
+            crate::playlist::icon_items(&s.session, crate::plugins::fx_key(s.selected_mixer, slot)),
+        ),
         PItem::sep(),
         scaling_menu(app, slot),
         PItem::new("Help", mx(MCmd::SlotHelp(slot))),
@@ -1469,12 +1625,16 @@ pub fn slot_menu(app: &App, slot: u8, x: f32, y: f32) -> Popup {
 /// Sidechain input ▸: "None" and the current track's inputs by name, the slot's choice marked.
 fn sidechain_items(s: &State, slot: u8) -> Vec<PItem> {
     let t = s.selected_mixer;
-    let now = track(&s.session, t).and_then(|m| m.slots.get(usize::from(slot))?.as_ref()).filter(|p| p.name == flp::wrapper::WRAPPER).map_or(0, |p| {
-        flp::wrapper::input_ports(&p.state).get(1).map_or(0, |&p| p.max(0) as usize)
-    });
+    let now = track(&s.session, t)
+        .and_then(|m| m.slots.get(usize::from(slot))?.as_ref())
+        .filter(|p| p.name == flp::wrapper::WRAPPER)
+        .map_or(0, |p| flp::wrapper::input_ports(&p.state).get(1).map_or(0, |&p| p.max(0) as usize));
     let mut items = vec![PItem::new("None", Cmd::Mixer(MCmd::SlotSidechain(slot, 0))).mark(Mark::Radio(now == 0))];
     for (i, n) in inputs(&s.session, t).into_iter().enumerate() {
-        items.push(PItem::new(format!("{}. {}", i + 1, name(&s.session, n)), Cmd::Mixer(MCmd::SlotSidechain(slot, i + 1))).mark(Mark::Radio(now == i + 1)));
+        items.push(
+            PItem::new(format!("{}. {}", i + 1, name(&s.session, n)), Cmd::Mixer(MCmd::SlotSidechain(slot, i + 1)))
+                .mark(Mark::Radio(now == i + 1)),
+        );
     }
     items
 }
@@ -1493,10 +1653,14 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
         let mut proj = app.state.session.project.clone();
         crate::project_plugins::store_hosted(&mut proj, &app.state.session.plugins);
         let m = proj.mixer.iter().find(|m| m.index == n)?;
-        return Some(match crate::mixer_state::save(&crate::mixer_state::TrackState::of(m), &name(&app.state.session, n)) {
-            Ok(p) => format!("Saved the mixer track state \"{}\"", p.file_stem().unwrap_or_default().to_string_lossy()),
-            Err(e) => format!("Couldn't save the mixer track state: {e}"),
-        });
+        return Some(
+            match crate::mixer_state::save(&crate::mixer_state::TrackState::of(m), &name(&app.state.session, n)) {
+                Ok(p) => {
+                    format!("Saved the mixer track state \"{}\"", p.file_stem().unwrap_or_default().to_string_lossy())
+                }
+                Err(e) => format!("Couldn't save the mixer track state: {e}"),
+            },
+        );
     }
     if let MCmd::SlotHelp(slot) = c {
         let name = slot_name(&app.state.session, app.state.selected_mixer, slot).unwrap_or_default();
@@ -1522,7 +1686,10 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
         let e = apply(&mut app.state, name, commands);
         app.invalidate();
         return e.or_else(|| match c {
-            MCmd::PdcAuto => Some(format!("Automatic plugin delay compensation {}", if app.state.session.project.pdc_off { "off" } else { "on" })),
+            MCmd::PdcAuto => Some(format!(
+                "Automatic plugin delay compensation {}",
+                if app.state.session.project.pdc_off { "off" } else { "on" }
+            )),
             _ => None,
         });
     }
@@ -1545,7 +1712,8 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
         let gone = teslas(&app.state.session);
         track_ids(&mut app.state);
         let s = &app.state;
-        let c = gone.iter().filter_map(|&(t, k)| Some(Command::RemoveEffect { track: id_of(s, t)?, slot: k })).collect();
+        let c =
+            gone.iter().filter_map(|&(t, k)| Some(Command::RemoveEffect { track: id_of(s, t)?, slot: k })).collect();
         let e = apply(&mut app.state, "Remove audio editors", c);
         app.invalidate();
         return e.or_else(|| {
@@ -1557,7 +1725,14 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
     }
     // The member edits apply their commands (`container_ui`), the containers' members as their windows left them first:
     // what the step keeps and an undo brings back.
-    if matches!(c, MCmd::Member(..) | MCmd::MemberAdd(..) | MCmd::MemberAddInst(..) | MCmd::MemberReplace(..) | MCmd::MemberReplaceInst(..)) {
+    if matches!(
+        c,
+        MCmd::Member(..)
+            | MCmd::MemberAdd(..)
+            | MCmd::MemberAddInst(..)
+            | MCmd::MemberReplace(..)
+            | MCmd::MemberReplaceInst(..)
+    ) {
         crate::container::store_members_in(&mut app.state.session);
         return run_now(app, c);
     }
@@ -1570,20 +1745,37 @@ fn commands_of(s: &State, c: &MCmd) -> Option<(&'static str, Vec<Command>)> {
     let color = |t: u16, c: Option<Rgb>| set_track!(s, t, color: color_text(c).unwrap_or_default());
     Some(match *c {
         MCmd::Color(n, col) => ("Mixer track color", each(n, &|t| color(t, col))),
-        MCmd::RandomColor(n) => ("Mixer track color", each(n, &|t| color(t, Some(crate::patterns::random_color(u64::from(t).wrapping_mul(0x9e37_79b9) ^ u64::from(rand_seed())))))),
+        MCmd::RandomColor(n) => (
+            "Mixer track color",
+            each(n, &|t| {
+                color(
+                    t,
+                    Some(crate::patterns::random_color(
+                        u64::from(t).wrapping_mul(0x9e37_79b9) ^ u64::from(rand_seed()),
+                    )),
+                )
+            }),
+        ),
         MCmd::GradientColor => {
             let mut t = selected(s);
             t.sort_unstable();
             let mut c = Vec::new();
             if let (Some(&a), Some(&b)) = (t.first(), t.last()) {
                 let (a, b) = (track(&s.session, a).and_then(|m| m.color), track(&s.session, b).and_then(|m| m.color));
-                c = crate::rack::gradient_colors(a, b, t.len()).into_iter().zip(&t).filter_map(|(c, &n)| color(n, Some(c))).collect();
+                c = crate::rack::gradient_colors(a, b, t.len())
+                    .into_iter()
+                    .zip(&t)
+                    .filter_map(|(c, &n)| color(n, Some(c)))
+                    .collect();
             }
             ("Mixer track color", c)
         }
         MCmd::AutoColorGroup(n) => {
             let col = group(&s.session, n).and_then(|g| Some((g.clone(), track(&s.session, *g.start())?.color?)));
-            ("Mixer track color", col.map(|(g, col)| g.filter_map(|t| color(t, Some(col))).collect()).unwrap_or_default())
+            (
+                "Mixer track color",
+                col.map(|(g, col)| g.filter_map(|t| color(t, Some(col))).collect()).unwrap_or_default(),
+            )
         }
         MCmd::Separator(n) => {
             let on = !track(&s.session, n).is_some_and(|m| m.separator);
@@ -1602,7 +1794,11 @@ fn commands_of(s: &State, c: &MCmd) -> Option<(&'static str, Vec<Command>)> {
             let mut c = Vec::new();
             for t in targets(s, n).into_iter().filter(|&t| t != 0) {
                 c.extend(unroute_all(s, t, None));
-                c.extend(id_of(s, t).zip(id_of(s, 0)).map(|(from, to)| Command::SetSend { from, to, level: Some(0.8) }));
+                c.extend(id_of(s, t).zip(id_of(s, 0)).map(|(from, to)| Command::SetSend {
+                    from,
+                    to,
+                    level: Some(0.8),
+                }));
             }
             (ROUTING, c)
         }
@@ -1611,26 +1807,49 @@ fn commands_of(s: &State, c: &MCmd) -> Option<(&'static str, Vec<Command>)> {
             let last = inserts(&s.session);
             let mut c = Vec::new();
             for m in s.session.project.mixer.iter().filter(|m| m.index <= last) {
-                let mut dests: Vec<u16> = m.routes.iter().copied().chain(m.send_levels.iter().map(|l| l.0)).filter(|d| tg.contains(d)).collect();
+                let mut dests: Vec<u16> = m
+                    .routes
+                    .iter()
+                    .copied()
+                    .chain(m.send_levels.iter().map(|l| l.0))
+                    .filter(|d| tg.contains(d))
+                    .collect();
                 dests.sort_unstable();
                 dests.dedup();
-                c.extend(dests.into_iter().filter_map(|d| Some(Command::SetSend { from: m.id.0, to: id_of(s, d)?, level: None })));
+                c.extend(
+                    dests
+                        .into_iter()
+                        .filter_map(|d| Some(Command::SetSend { from: m.id.0, to: id_of(s, d)?, level: None })),
+                );
             }
             (ROUTING, c)
         }
-        MCmd::SlotDelete(k) => ("Remove effect", vec![Command::RemoveEffect { track: id_of(s, s.selected_mixer)?, slot: k }]),
+        MCmd::SlotDelete(k) => {
+            ("Remove effect", vec![Command::RemoveEffect { track: id_of(s, s.selected_mixer)?, slot: k }])
+        }
         MCmd::SlotMove(k, d) => {
             let o = i32::from(k) + i32::from(d);
-            let c = (0..10).contains(&o).then(|| id_of(s, s.selected_mixer).map(|track| Command::MoveEffect { track, slot: k, to: o as u8 })).flatten();
+            let c = (0..10)
+                .contains(&o)
+                .then(|| id_of(s, s.selected_mixer).map(|track| Command::MoveEffect { track, slot: k, to: o as u8 }))
+                .flatten();
             ("Move effect", c.into_iter().collect())
         }
         MCmd::SlotColor(k, col) => ("Effect slot color", vec![slot_color_cmd(s, k, col)?]),
         MCmd::SlotRandomColor(k) => {
             let t = s.selected_mixer;
-            let col = crate::patterns::random_color((u64::from(t) << 8 | u64::from(k)).wrapping_mul(0x9e37_79b9) ^ u64::from(rand_seed()));
+            let col = crate::patterns::random_color(
+                (u64::from(t) << 8 | u64::from(k)).wrapping_mul(0x9e37_79b9) ^ u64::from(rand_seed()),
+            );
             ("Effect slot color", vec![slot_color_cmd(s, k, Some(col))?])
         }
-        MCmd::AutoBypassAll => ("Auto-bypass for all plugins", crate::edit::mixer::auto_bypass_switch(&s.session).map(|on| Command::SetAutoBypass { on }).into_iter().collect()),
+        MCmd::AutoBypassAll => (
+            "Auto-bypass for all plugins",
+            crate::edit::mixer::auto_bypass_switch(&s.session)
+                .map(|on| Command::SetAutoBypass { on })
+                .into_iter()
+                .collect(),
+        ),
         MCmd::PdcAuto => {
             let mut c = Command::set_project();
             if let Command::SetProject { pdc, .. } = &mut c {
@@ -1644,7 +1863,17 @@ fn commands_of(s: &State, c: &MCmd) -> Option<(&'static str, Vec<Command>)> {
 
 /// Slot `k` of the current track coloured `col`.
 fn slot_color_cmd(s: &State, k: u8, col: Option<Rgb>) -> Option<Command> {
-    Some(Command::SetSlot { track: id_of(s, s.selected_mixer)?, slot: k, enabled: None, mix: None, name: None, color: Some(color_text(col).unwrap_or_default()), sidechain: None, auto_bypass: None, threaded: None })
+    Some(Command::SetSlot {
+        track: id_of(s, s.selected_mixer)?,
+        slot: k,
+        enabled: None,
+        mix: None,
+        name: None,
+        color: Some(color_text(col).unwrap_or_default()),
+        sidechain: None,
+        auto_bypass: None,
+        threaded: None,
+    })
 }
 
 /// Effect `index` (in the plugin list) into slot `k` of the current track: one undo step, "Add effect". The plugin is
@@ -1790,7 +2019,12 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
         }
         // Answered in `run`.
         MCmd::SlotHelp(_) | MCmd::SlotScale(..) | MCmd::SaveState(_) => None,
-        MCmd::AddEffect(..) | MCmd::RemoveTeslasNow | MCmd::SlotDelete(_) | MCmd::SlotMove(..) | MCmd::SlotColor(..) | MCmd::SlotRandomColor(_) => None,
+        MCmd::AddEffect(..)
+        | MCmd::RemoveTeslasNow
+        | MCmd::SlotDelete(_)
+        | MCmd::SlotMove(..)
+        | MCmd::SlotColor(..)
+        | MCmd::SlotRandomColor(_) => None,
         MCmd::Color(..)
         | MCmd::RandomColor(_)
         | MCmd::GradientColor
@@ -1833,16 +2067,30 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
         MCmd::RouteChannels { dst, spread } => route_channels(s, dst, spread),
         MCmd::SelectChannels(n) => {
             let tg = targets(s, n);
-            let rows: std::collections::BTreeSet<usize> =
-                s.session.project.channels.iter().enumerate().filter(|(_, c)| tg.contains(&c.mixer_track)).map(|(i, _)| i).collect();
+            let rows: std::collections::BTreeSet<usize> = s
+                .session
+                .project
+                .channels
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| tg.contains(&c.mixer_track))
+                .map(|(i, _)| i)
+                .collect();
             let k = rows.len();
             s.rack.sel = rows;
             Some(format!("Selected {k} channel(s)"))
         }
         MCmd::SelectChannelsTracks(n) => {
             let tg = targets(s, n);
-            let rows: std::collections::BTreeSet<usize> =
-                s.session.project.channels.iter().enumerate().filter(|(_, c)| tg.contains(&c.mixer_track)).map(|(i, _)| i).collect();
+            let rows: std::collections::BTreeSet<usize> = s
+                .session
+                .project
+                .channels
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| tg.contains(&c.mixer_track))
+                .map(|(i, _)| i)
+                .collect();
             let k = rows.len();
             s.rack.sel = rows;
             let tracks = crate::track_links::tracks_routed_to(&s.session, &tg);
@@ -1862,7 +2110,8 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
         MCmd::SelectDest(n) => select_linked(s, n, true),
         MCmd::SelectSources(n) => select_linked(s, n, false),
         MCmd::SelectAll => {
-            s.mixer.sel = s.session.project.mixer.iter().map(|m| m.index).filter(|&t| t <= inserts(&s.session)).collect();
+            s.mixer.sel =
+                s.session.project.mixer.iter().map(|m| m.index).filter(|&t| t <= inserts(&s.session)).collect();
             s.mixer.faders = FaderGroup::default();
             None
         }
@@ -1873,7 +2122,9 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
         MCmd::MoveLeft(n) => move_track(s, n, -1),
         MCmd::MoveRight(n) => move_track(s, n, 1),
         MCmd::Delete(n) => delete_track(s, n),
-        MCmd::InsertOne(n) => Some(insert_tracks(s, Some(n.max(1)), 1).map_or_else(|e| e, |n| format!("Inserted {}", name(&s.session, n)))),
+        MCmd::InsertOne(n) => Some(
+            insert_tracks(s, Some(n.max(1)), 1).map_or_else(|e| e, |n| format!("Inserted {}", name(&s.session, n))),
+        ),
         MCmd::InsertMultiple(n) => {
             crate::playlist::start_edit(s, EditTarget::MixerInsert(n.max(1)), at);
             if let Some(e) = s.playlist.edit.as_mut() {
@@ -1912,7 +2163,11 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
         MCmd::AddContainer(slot) => {
             track_ids(s);
             let t = s.selected_mixer;
-            let c = id_of(s, t).map(|track| Command::AddEffect { track, slot: Some(slot), plugin: crate::container::CONTAINER.into() });
+            let c = id_of(s, t).map(|track| Command::AddEffect {
+                track,
+                slot: Some(slot),
+                plugin: crate::container::CONTAINER.into(),
+            });
             c.and_then(|c| apply(s, "Add effect", vec![c]))
         }
         // `run` makes it a step of its own.
@@ -1949,7 +2204,8 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
         MCmd::MemberRandomColor(slot, i) => {
             let t = s.selected_mixer;
             if let Some(m) = crate::edit::container::members(&s.session, t, slot).and_then(|l| l.get(i).cloned()) {
-                let seed = (u64::from(t) << 16 | u64::from(slot) << 8 | u64::from(m.id)).wrapping_mul(0x9e37_79b9) ^ u64::from(rand_seed());
+                let seed = (u64::from(t) << 16 | u64::from(slot) << 8 | u64::from(m.id)).wrapping_mul(0x9e37_79b9)
+                    ^ u64::from(rand_seed());
                 let c = crate::patterns::random_color(seed);
                 crate::container_ui::edit_own(s, t, slot, m.id, crate::container::COLOR, |m| m.color = Some(c));
             }
@@ -1973,7 +2229,17 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
         MCmd::SlotSidechain(slot, port) => {
             track_ids(s);
             let t = s.selected_mixer;
-            let c = id_of(s, t).map(|track| Command::SetSlot { track, slot, enabled: None, mix: None, name: None, color: None, sidechain: Some(port as u32), auto_bypass: None, threaded: None });
+            let c = id_of(s, t).map(|track| Command::SetSlot {
+                track,
+                slot,
+                enabled: None,
+                mix: None,
+                name: None,
+                color: None,
+                sidechain: Some(port as u32),
+                auto_bypass: None,
+                threaded: None,
+            });
             c.and_then(|c| apply(s, "Sidechain input", vec![c]))
         }
     };
@@ -2102,7 +2368,12 @@ impl App {
             }
         }
         for (track, slot, toggle) in done.windows {
-            if !(toggle && self.state.editor_host.close_if_open(&mut self.state.session.plugins, crate::plugins::fx_key(track, slot))) {
+            if !(toggle
+                && self
+                    .state
+                    .editor_host
+                    .close_if_open(&mut self.state.session.plugins, crate::plugins::fx_key(track, slot)))
+            {
                 self.open_fx(track, slot);
             }
         }
@@ -2143,7 +2414,13 @@ impl App {
         use tesla::state::{from_plugin_state, plugin_state, Saved};
         let empty = first_tesla(&self.state.session, t).and_then(|k| {
             let key = crate::plugins::fx_key(t, k);
-            let saved = self.state.session.plugins.state(key).and_then(|b| from_plugin_state(&b)).filter(|s| s.sample.is_empty())?;
+            let saved = self
+                .state
+                .session
+                .plugins
+                .state(key)
+                .and_then(|b| from_plugin_state(&b))
+                .filter(|s| s.sample.is_empty())?;
             Some((k, key, saved))
         });
         let saved = match empty {
@@ -2204,7 +2481,13 @@ impl App {
             2 => {}
             _ => {
                 let text = "You've selected an external input. Do you want to switch to External input only to avoid recording internal audio on this track?";
-                let mut m = Msg::new(Kind::Question, "External input", spans(&[text]), &[Answer::Yes, Answer::No], Then::ExtInput(t));
+                let mut m = Msg::new(
+                    Kind::Question,
+                    "External input",
+                    spans(&[text]),
+                    &[Answer::Yes, Answer::No],
+                    Then::ExtInput(t),
+                );
                 m.remember = Some((&crate::messages::EXT_INPUT, false));
                 self.show_msg(m);
             }
@@ -2291,12 +2574,21 @@ impl App {
 pub fn fx_info(p: &model::Project, key: usize) -> Option<crate::plugin_window::ChannelInfo> {
     let (t, k) = crate::plugins::fx_of(key)?;
     let m = p.mixer.iter().find(|m| m.index == t)?;
-    let name = m.slot_names.get(usize::from(k)).cloned().flatten().or_else(|| m.slots.get(usize::from(k))?.as_ref().map(crate::project_plugins::slot_title))?;
+    let name = m
+        .slot_names
+        .get(usize::from(k))
+        .cloned()
+        .flatten()
+        .or_else(|| m.slots.get(usize::from(k))?.as_ref().map(crate::project_plugins::slot_title))?;
     Some(crate::plugin_window::ChannelInfo {
         misc: None,
         icon: None,
         name,
-        target: m.name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| if t == 0 { "Master".into() } else { format!("Bus {t}") }),
+        target: m
+            .name
+            .clone()
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| if t == 0 { "Master".into() } else { format!("Bus {t}") }),
         enabled: m.slot_on[usize::from(k)],
         volume: 0.8,
         pan: 0.0,
@@ -2403,13 +2695,19 @@ mod tests {
         assert!(!track_entry(&a, 0, "Separator").0, "not on the master");
         assert!(!track_entry(&a, 3, "Auto color group").0, "no group yet");
         assert!(!track_entry(&a, 3, "Group").0, "Select ▸ Group: no group yet");
-        assert_eq!(track_entry(&a, 3, "Compensate for master latency"), (false, Cmd::NotYet("Compensate for master latency"), Mark::Check(false)));
+        assert_eq!(
+            track_entry(&a, 3, "Compensate for master latency"),
+            (false, Cmd::NotYet("Compensate for master latency"), Mark::Check(false))
+        );
         let steps = a.state.session.history.at();
         run(&mut a, MCmd::Separator(3));
         assert!(track(&a.state.session, 3).unwrap().separator);
         assert_eq!(a.state.session.history.at(), steps + 1);
         assert_eq!(track_entry(&a, 3, "Separator").2, Mark::Check(true));
-        assert_eq!((group(&a.state.session, 2), group(&a.state.session, 3), group(&a.state.session, 16)), (None, Some(3..=16), Some(3..=16)));
+        assert_eq!(
+            (group(&a.state.session, 2), group(&a.state.session, 3), group(&a.state.session, 16)),
+            (None, Some(3..=16), Some(3..=16))
+        );
         crate::history_ui::undo(&mut a.state);
         assert!(!track(&a.state.session, 3).unwrap().separator);
 
@@ -2425,7 +2723,8 @@ mod tests {
         let steps = a.state.session.history.at();
         crate::playlist::commit_edit(&mut a.state);
         assert_eq!(name(&a.state.session, 5), "Drums");
-        let seps: Vec<u16> = (1..=inserts(&a.state.session)).filter(|&t| track(&a.state.session, t).unwrap().separator).collect();
+        let seps: Vec<u16> =
+            (1..=inserts(&a.state.session)).filter(|&t| track(&a.state.session, t).unwrap().separator).collect();
         assert_eq!(seps, vec![5, 8]);
         assert_eq!(group(&a.state.session, 6), Some(5..=7));
         assert_eq!(a.state.session.history.at(), steps + 1, "one step");
@@ -2478,7 +2777,9 @@ mod tests {
             (ws.maxed, ws.rect) = (false, ui::Rect::new(100.0, 100.0, 900.0, 500.0));
             a.state.z = vec![crate::app::Win::Mixer];
             a.paint(&mut c, None);
-            let hit = |a: &App, h: MHit| a.hits.iter().rev().find(|x| x.action == crate::app::Action::Mix(h)).map(|x| x.rect).unwrap();
+            let hit = |a: &App, h: MHit| {
+                a.hits.iter().rev().find(|x| x.action == crate::app::Action::Mix(h)).map(|x| x.rect).unwrap()
+            };
             let (s1, s2, led) = (hit(&a, MHit::Strip(1)), hit(&a, MHit::Strip(2)), hit(&a, MHit::Led(1)));
             assert_eq!((s1.w, s2.x - s1.x), (d.w, d.w), "{l}");
             assert_eq!(led.x + led.w / 2.0 - s1.x, 22.0 + inset(d.w), "{l}");
@@ -2495,12 +2796,21 @@ mod tests {
             run(a, MCmd::Layout(l));
             let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return None };
             a.paint(&mut c, None);
-            let led = a.hits.iter().rev().find(|x| x.action == crate::app::Action::Mix(MHit::Led(1))).map(|x| x.rect).unwrap();
+            let led = a
+                .hits
+                .iter()
+                .rev()
+                .find(|x| x.action == crate::app::Action::Mix(MHit::Led(1)))
+                .map(|x| x.rect)
+                .unwrap();
             Some(led)
         };
         // The controls under the name row stay put (the meter shrinks instead).
         assert_eq!(led_at(&mut a, WIDE), led_at(&mut a, WIDE_ALT));
-        assert_eq!(layout_menu(&a.state, 0.0, 0.0).items.iter().find(|it| it.label == "Wide alt").unwrap().mark, Mark::Radio(true));
+        assert_eq!(
+            layout_menu(&a.state, 0.0, 0.0).items.iter().find(|it| it.label == "Wide alt").unwrap().mark,
+            Mark::Radio(true)
+        );
         run(&mut a, MCmd::Layout(WIDE));
         assert_eq!(docks(&a.state).w, STRIP_W);
     }
@@ -2511,10 +2821,16 @@ mod tests {
     fn docking_and_threading_entries() {
         use crate::views::mixer::{docks, SEP_W, STRIP_W};
         let mut a = app();
-        assert_eq!(track_entry(&a, 4, "Middle"), (true, Cmd::Mixer(MCmd::Dock(4, model::DOCK_MIDDLE)), Mark::Radio(true)));
+        assert_eq!(
+            track_entry(&a, 4, "Middle"),
+            (true, Cmd::Mixer(MCmd::Dock(4, model::DOCK_MIDDLE)), Mark::Radio(true))
+        );
         assert_eq!(track_entry(&a, 4, "Right").2, Mark::Radio(false));
         assert!(!track_entry(&a, 0, "Dock to").0, "the master stays put");
-        assert_eq!(track_entry(&a, 4, "Allow threaded processing"), (true, Cmd::Mixer(MCmd::Threaded(4)), Mark::Check(true)));
+        assert_eq!(
+            track_entry(&a, 4, "Allow threaded processing"),
+            (true, Cmd::Mixer(MCmd::Threaded(4)), Mark::Check(true))
+        );
         run(&mut a, MCmd::Dock(4, model::DOCK_RIGHT));
         run(&mut a, MCmd::Dock(2, model::DOCK_LEFT));
         run(&mut a, MCmd::Separator(7));
@@ -2535,7 +2851,9 @@ mod tests {
         (ws.maxed, ws.rect) = (false, ui::Rect::new(100.0, 100.0, 900.0, 500.0));
         a.state.z = vec![crate::app::Win::Mixer];
         a.paint(&mut c, None);
-        let at = |a: &App, n: u16| a.hits.iter().rev().find(|h| h.action == crate::app::Action::Mix(MHit::Strip(n))).map(|h| h.rect).unwrap();
+        let at = |a: &App, n: u16| {
+            a.hits.iter().rev().find(|h| h.action == crate::app::Action::Mix(MHit::Strip(n))).map(|h| h.rect).unwrap()
+        };
         let (master, left, first, right) = (at(&a, 0), at(&a, 2), at(&a, 1), at(&a, 4));
         assert_eq!(left.x, master.right(), "left-docked right after the master");
         assert_eq!(first.x, left.right() + 9.0, "then the gap and the middle strips");
@@ -2555,7 +2873,9 @@ mod tests {
         app.state.selected_mixer = 2;
         let key = crate::plugins::fx_key(2, 3);
         let m = slot_menu(&app, 3, 0.0, 0.0);
-        let cmd = |label: &str| m.items.iter().find(|i| i.label == label && !i.head).map(|i| (i.enabled, i.cmd.clone())).unwrap();
+        let cmd = |label: &str| {
+            m.items.iter().find(|i| i.label == label && !i.head).map(|i| (i.enabled, i.cmd.clone())).unwrap()
+        };
         assert_eq!(cmd("Browse presets"), (true, Cmd::Preset(crate::presets::PCmd::Browse(key))));
         assert_eq!(cmd("Save preset as..."), (true, Cmd::Preset(crate::presets::PCmd::SaveAs(key))));
         let p = m.items.iter().find(|i| i.label == "Presets" && !i.head).unwrap();
@@ -2578,7 +2898,10 @@ mod tests {
             channels: outputs,
             inputs,
             out_names: (1..=outputs).map(|c| format!("Out {c}")).collect(),
-            in_names: vec!["Mic".into(), "Guitar".into(), "In 3".into()].into_iter().take(usize::from(inputs)).collect(),
+            in_names: vec!["Mic".into(), "Guitar".into(), "In 3".into()]
+                .into_iter()
+                .take(usize::from(inputs))
+                .collect(),
             input_latency: None,
             rates: Vec::new(),
             sizes: Vec::new(),
@@ -2594,13 +2917,24 @@ mod tests {
         let (pairs, monos) = input_choices(crate::device::InputSource::of_asio(&d).as_ref());
         assert_eq!(pairs, [(0, "Mic - Guitar".to_string())]);
         assert_eq!(monos, [(1, "Mic".to_string()), (2, "Guitar".to_string()), (3, "In 3".to_string())]);
-        assert_eq!(output_choices(Some(&d)), [(0, "Out 1 - Out 2".to_string()), (1, "Out 3 - Out 4".to_string())], "a last odd output is not offered");
+        assert_eq!(
+            output_choices(Some(&d)),
+            [(0, "Out 1 - Out 2".to_string()), (1, "Out 3 - Out 4".to_string())],
+            "a last odd output is not offered"
+        );
         assert_eq!(output_choices(Some(&asio(0, 1))), [(0, "Out 1".to_string())]);
         let wasapi = crate::device::DeviceInfo { host: "WASAPI", name: "Speakers".into(), ..asio(0, 2) };
         assert_eq!(crate::device::InputSource::of_asio(&wasapi), None, "an ASIO driver's inputs only under ASIO");
         let mic = crate::device::InputSource::of_system("Microphone", 2);
-        assert_eq!(input_choices(Some(&mic)), (vec![(0, "Left - Right".to_string())], vec![(1, "Left".to_string()), (2, "Right".to_string())]), "the system's input device");
-        assert_eq!(input_choices(Some(&crate::device::InputSource::of_system("Headset", 1))), (vec![], vec![(0, "In 1".to_string())]));
+        assert_eq!(
+            input_choices(Some(&mic)),
+            (vec![(0, "Left - Right".to_string())], vec![(1, "Left".to_string()), (2, "Right".to_string())]),
+            "the system's input device"
+        );
+        assert_eq!(
+            input_choices(Some(&crate::device::InputSource::of_system("Headset", 1))),
+            (vec![], vec![(0, "In 1".to_string())])
+        );
         assert_eq!(output_choices(Some(&wasapi)), [(0, "Speakers".to_string())]);
         assert_eq!(choice_label(-1, &pairs), "(none)");
         assert_eq!(choice_label(4, &monos), "(not available)");
@@ -2688,7 +3022,8 @@ mod tests {
         use crate::dialog::{Body, DHit};
         let mut a = app();
         let menu = record_menu(&a.state, 0.0, 0.0);
-        let marked: Vec<&str> = menu.items.iter().filter(|i| i.mark == Mark::Radio(true)).map(|i| i.label.as_ref()).collect();
+        let marked: Vec<&str> =
+            menu.items.iter().filter(|i| i.mark == Mark::Radio(true)).map(|i| i.label.as_ref()).collect();
         assert_eq!(marked, ["Post EQ", "When armed"]);
         run(&mut a, MCmd::Input(1, 0));
         assert_eq!(track(&a.state.session, 1).unwrap().audio_in, 0);
@@ -2782,7 +3117,11 @@ mod tests {
         a.state.session.project.get_mut().channels[4].mixer_track = 16;
         a.select_window_track(4);
         assert_eq!(a.state.selected_mixer, 16);
-        assert!((a.state.mixer_scroll + view - 16.0 * w).abs() < 0.5, "Bus 16 at the right edge: {}", a.state.mixer_scroll);
+        assert!(
+            (a.state.mixer_scroll + view - 16.0 * w).abs() < 0.5,
+            "Bus 16 at the right edge: {}",
+            a.state.mixer_scroll
+        );
         a.select_window_track(2);
         assert_eq!((a.state.selected_mixer, a.state.mixer_scroll), (3, 2.0 * w), "Bus 3 at the left edge");
         a.select_window_track(0);
@@ -2827,11 +3166,18 @@ mod tests {
         crate::edit::mixer::set_slot_color(&mut a.state.session, 3, 0, Some(red));
         crate::edit::playlist::put_icon(&mut a.state.session, IconOwner::Track(3), Some(crate::icons::Icon::Star));
         run(&mut a, MCmd::Delete(2));
-        assert_eq!(crate::mixer::slot_colors_of(&a.state.session.project).get(&(2, 0)), Some(&red), "the colour follows its track left");
+        assert_eq!(
+            crate::mixer::slot_colors_of(&a.state.session.project).get(&(2, 0)),
+            Some(&red),
+            "the colour follows its track left"
+        );
         crate::history_ui::undo(&mut a.state);
         assert_eq!(crate::mixer::slot_colors_of(&a.state.session.project).get(&(3, 0)), Some(&red));
         assert_eq!(crate::mixer::slot_colors_of(&a.state.session.project).get(&(2, 0)), None);
-        assert_eq!(crate::playlist::icons(&a.state.session.project).get(&IconOwner::Track(3)), Some(&crate::icons::Icon::Star));
+        assert_eq!(
+            crate::playlist::icons(&a.state.session.project).get(&IconOwner::Track(3)),
+            Some(&crate::icons::Icon::Star)
+        );
         assert_eq!(crate::playlist::icons(&a.state.session.project).get(&IconOwner::Track(2)), None);
     }
 
@@ -2853,7 +3199,10 @@ mod tests {
         assert_eq!(a.state.session.project.mixer.len(), len + 1, "a fresh track fills the end");
         run(&mut a, MCmd::InsertOne(2));
         assert_eq!(name(&a.state.session, 3), "Two");
-        assert!(a.state.session.project.mixer.iter().enumerate().all(|(i, m)| usize::from(m.index) == i), "indices stay in order");
+        assert!(
+            a.state.session.project.mixer.iter().enumerate().all(|(i, m)| usize::from(m.index) == i),
+            "indices stay in order"
+        );
     }
 
     #[test]
@@ -2869,7 +3218,9 @@ mod tests {
         assert!(!track(&a.state.session, 2).unwrap().slot_on[1]);
         run(&mut a, MCmd::SlotDelete(1));
         assert_eq!(slot_name(&a.state.session, 2, 1), None);
-        assert!(a.state.session.fx_requests.iter().any(|r| matches!(r, FxReq::Create { track: 2, slot: 0, index: 0, .. })));
+        assert!(
+            a.state.session.fx_requests.iter().any(|r| matches!(r, FxReq::Create { track: 2, slot: 0, index: 0, .. }))
+        );
     }
 
     /// spec: audio/automation.md "Targets follow moves": an automation clip, a recorded pattern event, an initial value,
@@ -2888,15 +3239,23 @@ mod tests {
         crate::playlist::automation_channel(&mut a.state, target::slot_param(3, 0, 5), "FX", Vec::new());
         let p = a.state.session.project.get_mut();
         p.automations.last_mut().unwrap().targets.push(target::mixer(4, MIXER_VOLUME));
-        p.patterns[0].controls.push(model::ControlPoint { id: model::Id::NONE, position: 0, kind: target::send(4, 5), value: 0 });
+        p.patterns[0].controls.push(model::ControlPoint {
+            id: model::Id::NONE,
+            position: 0,
+            kind: target::send(4, 5),
+            value: 0,
+        });
         p.init_controls.push(model::InitControl { head: 0, target: target::slot(3, 0, SLOT_MIX), value: 1 });
         p.controller_links.push(model::ControllerLink::new(0x7000 + 3 * 64 + 1, 0, target::mixer(4, MIXER_PAN)));
-        crate::remote::set_links(&crate::settings_file::store(), &[
-            Link::new(0, 20, T::Param(crate::plugins::fx_key(3, 0), 5)),
-            Link::new(0, 21, T::Fader(4)),
-            Link::new(0, 22, T::Knob(KnobId::SlotMix(3, 1))),
-            Link::new(0, 23, T::Knob(KnobId::Send(4, 5))),
-        ]);
+        crate::remote::set_links(
+            &crate::settings_file::store(),
+            &[
+                Link::new(0, 20, T::Param(crate::plugins::fx_key(3, 0), 5)),
+                Link::new(0, 21, T::Fader(4)),
+                Link::new(0, 22, T::Knob(KnobId::SlotMix(3, 1))),
+                Link::new(0, 23, T::Knob(KnobId::Send(4, 5))),
+            ],
+        );
         a.state.session.history.reset();
         // (clip targets, pattern event, initial value, controller link's source and target, remote links' targets)
         type Places = (Vec<u32>, Vec<u32>, Vec<u32>, Vec<(u16, u32)>, Vec<T>);
@@ -2918,7 +3277,12 @@ mod tests {
                 vec![target::send(t4, t5)],
                 vec![target::slot(t3, k0, SLOT_MIX)],
                 vec![(0x7000 + t3 * 64 + u16::from(k1), target::mixer(t4, MIXER_PAN))],
-                vec![T::Param(crate::plugins::fx_key(t3, k0), 5), T::Fader(t4), T::Knob(KnobId::SlotMix(t3, k1)), T::Knob(KnobId::Send(t4, t5))],
+                vec![
+                    T::Param(crate::plugins::fx_key(t3, k0), 5),
+                    T::Fader(t4),
+                    T::Knob(KnobId::SlotMix(t3, k1)),
+                    T::Knob(KnobId::Send(t4, t5)),
+                ],
             )
         };
         let start = at(3, 4, 5, 0, 1);
@@ -2976,9 +3340,23 @@ mod tests {
         track_mut(&mut a.state.session, 2).unwrap().routes = vec![1, 0];
         track_mut(&mut a.state.session, 2).unwrap().name = Some("Kick".into());
         assert_eq!(inputs(&a.state.session, 1), [2, 3]);
-        let plugin = model::PluginRef { format: "clap".into(), name: "Comp".into(), path: "C:/Comp.clap".into(), ..Default::default() };
-        track_mut(&mut a.state.session, 1).unwrap().slots[0] = Some(model::SlotPlugin { id: model::Id::NONE, name: wrapper::WRAPPER.into(), state: wrapper::encode(None, &plugin) });
-        let labels = |a: &App| sidechain_items(&a.state, 0).iter().map(|i| (i.label.to_string(), i.mark == Mark::Radio(true))).collect::<Vec<_>>();
+        let plugin = model::PluginRef {
+            format: "clap".into(),
+            name: "Comp".into(),
+            path: "C:/Comp.clap".into(),
+            ..Default::default()
+        };
+        track_mut(&mut a.state.session, 1).unwrap().slots[0] = Some(model::SlotPlugin {
+            id: model::Id::NONE,
+            name: wrapper::WRAPPER.into(),
+            state: wrapper::encode(None, &plugin),
+        });
+        let labels = |a: &App| {
+            sidechain_items(&a.state, 0)
+                .iter()
+                .map(|i| (i.label.to_string(), i.mark == Mark::Radio(true)))
+                .collect::<Vec<_>>()
+        };
         assert_eq!(labels(&a), [("None".into(), true), ("1. Kick".into(), false), ("2. Bus 3".into(), false)]);
         assert_eq!(run(&mut a, MCmd::SlotSidechain(0, 2)), None);
         let state = |a: &App| track(&a.state.session, 1).unwrap().slots[0].as_ref().unwrap().state.clone();
@@ -2986,7 +3364,8 @@ mod tests {
         assert_eq!(wrapper::decode(&state(&a)), Some(plugin));
         assert_eq!(labels(&a)[2].1, true);
         assert_eq!(crate::effect_ports::slot_ports(&a.state.session.project, 1, 0), (0, 2));
-        track_mut(&mut a.state.session, 1).unwrap().slots[1] = Some(model::SlotPlugin { id: model::Id::NONE, name: "Fruity Limiter".into(), state: vec![] });
+        track_mut(&mut a.state.session, 1).unwrap().slots[1] =
+            Some(model::SlotPlugin { id: model::Id::NONE, name: "Fruity Limiter".into(), state: vec![] });
         assert!(run(&mut a, MCmd::SlotSidechain(1, 1)).is_some());
     }
 
@@ -3014,7 +3393,10 @@ mod tests {
             c.mixer_track = if i == 0 { 1 } else { 1 + i as u16 };
         }
         // Channels on every insert, one more sharing Insert 1.
-        let more: Vec<_> = (6..=16).chain([1]).map(|t| model::Channel { mixer_track: t, ..a.state.session.project.channels[0].clone() }).collect();
+        let more: Vec<_> = (6..=16)
+            .chain([1])
+            .map(|t| model::Channel { mixer_track: t, ..a.state.session.project.channels[0].clone() })
+            .collect();
         a.state.session.project.get_mut().channels.extend(more);
         let len = a.state.session.project.mixer.len();
         crate::rack::run(&mut a, crate::rack::RCmd::AssignFree(16));
@@ -3072,7 +3454,8 @@ mod tests {
         a.state.session.project.get_mut().channels[4].mixer_track = 9;
         track_mut(&mut a.state.session, 9).unwrap().name = Some("Nine".into());
         // 12 holds an effect, 11 feeds nothing but 9 sends to 13.
-        track_mut(&mut a.state.session, 12).unwrap().slots[0] = Some(model::SlotPlugin { id: model::Id::NONE, name: "FX".into(), state: Vec::new() });
+        track_mut(&mut a.state.session, 12).unwrap().slots[0] =
+            Some(model::SlotPlugin { id: model::Id::NONE, name: "FX".into(), state: Vec::new() });
         track_mut(&mut a.state.session, 9).unwrap().routes = vec![13];
         assert_eq!(trim_list(&a.state.session, false), vec![4, 6, 7, 8, 10, 11, 14, 15, 16]);
         assert_eq!(trim_list(&a.state.session, true), vec![4, 6, 7, 8, 10, 11, 12, 14, 15, 16]);
@@ -3099,7 +3482,8 @@ mod tests {
     fn solo_and_alt_solo() {
         let mut a = app();
         track_mut(&mut a.state.session, 5).unwrap().routes = vec![3];
-        let on = |a: &App| a.state.session.project.mixer.iter().filter(|m| m.enabled).map(|m| m.index).collect::<Vec<_>>();
+        let on =
+            |a: &App| a.state.session.project.mixer.iter().filter(|m| m.enabled).map(|m| m.index).collect::<Vec<_>>();
         run(&mut a, MCmd::Solo(3));
         assert_eq!(on(&a), vec![0, 3], "Solo mutes the track sending into 3");
         run(&mut a, MCmd::Solo(3));
@@ -3143,10 +3527,15 @@ mod tests {
         crate::prefs::set_check(&crate::prefs::RESTORE_AFTER_SOLO, true);
         let mut a = app();
         session::edit::mixer::track_mut(&mut a.state.session, 4).unwrap().enabled = false;
-        let off = |a: &App| a.state.session.project.mixer.iter().filter(|m| !m.enabled).map(|m| m.index).collect::<Vec<_>>();
+        let off =
+            |a: &App| a.state.session.project.mixer.iter().filter(|m| !m.enabled).map(|m| m.index).collect::<Vec<_>>();
         run(&mut a, MCmd::Solo(3));
         run(&mut a, MCmd::MoveLeft(3));
-        assert!(session::edit::mixer::track(&a.state.session, 2).unwrap().enabled && !session::edit::mixer::track(&a.state.session, 3).unwrap().enabled, "the soloed track moved to 2");
+        assert!(
+            session::edit::mixer::track(&a.state.session, 2).unwrap().enabled
+                && !session::edit::mixer::track(&a.state.session, 3).unwrap().enabled,
+            "the soloed track moved to 2"
+        );
         run(&mut a, MCmd::Solo(2));
         assert_eq!(off(&a), vec![4], "the states from before the solo");
     }
@@ -3196,7 +3585,12 @@ mod tests {
             let ev = ev.unwrap();
             let first = ev.iter().position(|e| e.id == 236).unwrap();
             let le = |d: &[u8], at: usize| u32::from_le_bytes(d[at..at + 4].try_into().unwrap());
-            ev[first..].iter().filter(|e| e.id == 212).filter_map(|e| e.data()).map(|d| (le(d, 0), le(d, 4), d[40])).collect::<Vec<_>>()
+            ev[first..]
+                .iter()
+                .filter(|e| e.id == 212)
+                .filter_map(|e| e.data())
+                .map(|d| (le(d, 0), le(d, 4), d[40]))
+                .collect::<Vec<_>>()
         };
         saved(&mut a);
         let mut file = FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
@@ -3236,11 +3630,14 @@ mod tests {
         use tesla::state::{from_plugin_state, plugin_state, Saved, WHEN_ON_PLAY};
         let mut a = app();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        let logger = |b: &[u8]| from_plugin_state(b).map(|s| (s.rec.when, s.rec.max, s.rec.append, s.rec.slave, s.rec.armed));
+        let logger =
+            |b: &[u8]| from_plugin_state(b).map(|s| (s.rec.when, s.rec.max, s.rec.append, s.rec.slave, s.rec.armed));
         let want = Some((WHEN_ON_PLAY, 3, true, true, true));
         assert!(track_items(&a.state, 2).iter().any(|i| i.label == "Open audio editor and record" && i.enabled));
         run(&mut a, MCmd::AudioEditorRecord(2));
-        let Some(FxReq::Create { track: 2, slot: 0, index, state: Some(st) }) = a.state.session.fx_requests.first().cloned() else {
+        let Some(FxReq::Create { track: 2, slot: 0, index, state: Some(st) }) =
+            a.state.session.fx_requests.first().cloned()
+        else {
             panic!("{:?}", a.state.session.fx_requests)
         };
         assert_eq!(logger(&st), want);
@@ -3257,8 +3654,15 @@ mod tests {
         let sample = tesla::sample::Sample::from_channels(44100, vec![vec![0.5; 100]], tesla::sample::Format::Int16);
         assert!(a.state.session.plugins.set_state(key, &plugin_state(&Saved { sample, ..Saved::default() })));
         run(&mut a, MCmd::AudioEditorRecord(2));
-        assert!(matches!(a.state.session.fx_requests.as_slice(), [FxReq::Create { track: 2, slot: 1, state: Some(_), .. }]));
-        assert_eq!(from_plugin_state(&a.state.session.plugins.state(key).unwrap()).map(|s| s.sample.frames()), Some(100), "left alone");
+        assert!(matches!(
+            a.state.session.fx_requests.as_slice(),
+            [FxReq::Create { track: 2, slot: 1, state: Some(_), .. }]
+        ));
+        assert_eq!(
+            from_plugin_state(&a.state.session.plugins.state(key).unwrap()).map(|s| s.sample.frames()),
+            Some(100),
+            "left alone"
+        );
     }
 
     /// Open audio editor adds a Tesla as one step that undo takes away, as FL's adds Edison ("insert effect plugin",
@@ -3292,7 +3696,11 @@ mod tests {
         assert_eq!(run(&mut a, MCmd::RemoveTeslas).as_deref(), Some("No audio editors in the mixer"));
         a.audio_editor(0, false);
         a.audio_editor(3, false);
-        track_mut(&mut a.state.session, 4).unwrap().slots[2] = Some(model::SlotPlugin { id: model::Id::NONE, name: crate::plugins::EDISON_FILE_NAME.into(), state: Vec::new() });
+        track_mut(&mut a.state.session, 4).unwrap().slots[2] = Some(model::SlotPlugin {
+            id: model::Id::NONE,
+            name: crate::plugins::EDISON_FILE_NAME.into(),
+            state: Vec::new(),
+        });
         a.state.session.fx_requests.clear();
         assert_eq!(run(&mut a, MCmd::RemoveTeslas), None);
         let Some(Popup { items, .. }) = a.state.playlist.popup.clone() else { panic!("no question") };
@@ -3303,7 +3711,9 @@ mod tests {
         assert!(teslas(&a.state.session).is_empty());
         assert_eq!(a.state.session.fx_requests.iter().filter(|r| matches!(r, FxReq::Delete { .. })).count(), 3);
         use crate::views::menus::{item_at, REMOVE_TESLAS_LABEL, TOOLS_MENU};
-        let i = (0..200).find(|&i| item_at(TOOLS_MENU, i).is_some_and(|it| it.label == REMOVE_TESLAS_LABEL)).expect("in TOOLS");
+        let i = (0..200)
+            .find(|&i| item_at(TOOLS_MENU, i).is_some_and(|it| it.label == REMOVE_TESLAS_LABEL))
+            .expect("in TOOLS");
         a.menu_item(TOOLS_MENU, i);
         assert_eq!(a.state.message.as_deref(), Some("No audio editors in the mixer"));
     }
@@ -3343,7 +3753,8 @@ mod tests {
     #[test]
     fn gradient_color_over_the_selected_tracks() {
         let mut a = app();
-        let entry = |a: &App, n: u16| track_items(&a.state, n).into_iter().find(|i| i.label == "Gradient color...").unwrap();
+        let entry =
+            |a: &App, n: u16| track_items(&a.state, n).into_iter().find(|i| i.label == "Gradient color...").unwrap();
         select(&mut a.state, 2, false);
         assert!(!entry(&a, 2).enabled, "one track");
         select(&mut a.state, 6, true);
@@ -3370,14 +3781,19 @@ mod tests {
         let _ = std::fs::remove_dir_all(crate::mixer_state::dir().unwrap());
         let mut a = app();
         let file = |a: &App, n: u16| track_items(&a.state, n).into_iter().find(|i| i.label == "File").unwrap();
-        let ins = |a: &App, n: u16| track_items(&a.state, n).into_iter().find(|i| i.label == "Insert from state").unwrap();
-        assert_eq!((file(&a, 2).children[0].children[0].label.as_ref(), file(&a, 2).children[0].children[0].enabled), ("(no saved states)", false));
+        let ins =
+            |a: &App, n: u16| track_items(&a.state, n).into_iter().find(|i| i.label == "Insert from state").unwrap();
+        assert_eq!(
+            (file(&a, 2).children[0].children[0].label.as_ref(), file(&a, 2).children[0].children[0].enabled),
+            ("(no saved states)", false)
+        );
         assert!(!ins(&a, 2).children[0].enabled);
         let balance = engine::effects::balance::Settings { v: [0, 128] }.to_state();
         {
             let m = track_mut(&mut a.state.session, 2).unwrap();
             (m.name, m.color, m.volume) = (Some("Lead".into()), Some(Rgb::new(10, 20, 30)), Some(0.5));
-            m.slots[1] = Some(model::SlotPlugin { id: model::Id::NONE, name: "Fruity Balance".into(), state: balance.clone() });
+            m.slots[1] =
+                Some(model::SlotPlugin { id: model::Id::NONE, name: "Fruity Balance".into(), state: balance.clone() });
             m.slot_mix[1] = 0.6;
         }
         assert_eq!(run(&mut a, MCmd::SaveState(2)).as_deref(), Some("Saved the mixer track state \"Lead\""));
@@ -3385,19 +3801,26 @@ mod tests {
         assert_eq!(file(&a, 2).children[0].children[0].cmd, Cmd::Mixer(MCmd::OpenState(2, path.clone())));
         assert_eq!(ins(&a, 5).children[0].cmd, Cmd::Mixer(MCmd::InsertState(5, path.clone())));
         // Open on track 3: its own effect goes, its name stays.
-        track_mut(&mut a.state.session, 3).unwrap().slots[0] = Some(model::SlotPlugin { id: model::Id::NONE, name: "Fruity Balance".into(), state: balance.clone() });
+        track_mut(&mut a.state.session, 3).unwrap().slots[0] =
+            Some(model::SlotPlugin { id: model::Id::NONE, name: "Fruity Balance".into(), state: balance.clone() });
         let steps = a.state.session.history.at();
         a.state.session.fx_requests.clear();
         run(&mut a, MCmd::OpenState(3, path.clone()));
         let t3 = track(&a.state.session, 3).unwrap();
-        assert_eq!((t3.name.as_deref(), t3.volume, t3.slots[0].is_none(), t3.slot_mix[1]), (None, Some(0.5), true, 0.6));
+        assert_eq!(
+            (t3.name.as_deref(), t3.volume, t3.slots[0].is_none(), t3.slot_mix[1]),
+            (None, Some(0.5), true, 0.6)
+        );
         assert_eq!(t3.slots[1].as_ref().map(|p| p.state.clone()), Some(balance.clone()));
         assert!(a.state.session.fx_requests.contains(&FxReq::Delete { track: 3, slot: 0 }));
         assert_eq!(a.state.session.history.at(), steps + 1);
         // Insert in front of track 5: a new track 5 named after the state; the old 5 is now 6.
         track_mut(&mut a.state.session, 5).unwrap().name = Some("Old five".into());
         run(&mut a, MCmd::InsertState(5, path));
-        assert_eq!((name(&a.state.session, 5), name(&a.state.session, 6)), ("Lead".to_string(), "Old five".to_string()));
+        assert_eq!(
+            (name(&a.state.session, 5), name(&a.state.session, 6)),
+            ("Lead".to_string(), "Old five".to_string())
+        );
         assert_eq!(track(&a.state.session, 5).unwrap().color, Some(Rgb::new(10, 20, 30)));
         assert_eq!(a.state.session.history.at(), steps + 2);
         crate::history_ui::undo(&mut a.state);
@@ -3421,7 +3844,10 @@ mod tests {
             _ => panic!("not the Export form"),
         };
         let f = form(&a);
-        assert_eq!((f.tracks.clone(), f.name.text.as_str(), f.o.formats), (vec![2], "Bass_ sub", [true, false, false, false]));
+        assert_eq!(
+            (f.tracks.clone(), f.name.text.as_str(), f.o.formats),
+            (vec![2], "Bass_ sub", [true, false, false, false])
+        );
         assert!(!f.check(2).1 && !f.check(3).1, "Split mixer tracks does not apply");
         let job = a.export_job(&f);
         assert_eq!((job.tracks, job.options.split), (vec![2], true));
@@ -3449,11 +3875,18 @@ mod tests {
         assert!(change.enabled && entry("Random color").enabled);
         assert_eq!(change.children[0].cmd, Cmd::Mixer(MCmd::SlotColor(0, None)));
         let red = Rgb::new(0xc8, 0x50, 0x4a);
-        assert_eq!((change.children[1].label.as_ref(), &change.children[1].cmd), ("Red", &Cmd::Mixer(MCmd::SlotColor(0, Some(red)))));
+        assert_eq!(
+            (change.children[1].label.as_ref(), &change.children[1].cmd),
+            ("Red", &Cmd::Mixer(MCmd::SlotColor(0, Some(red))))
+        );
         run(&mut a, MCmd::SlotColor(0, Some(red)));
         assert_eq!(slot_color(&a.state.session, 2, 0), Some(red));
         run(&mut a, MCmd::SlotMove(0, 1));
-        assert_eq!((slot_color(&a.state.session, 2, 0), slot_color(&a.state.session, 2, 1)), (None, Some(red)), "moves with the slot");
+        assert_eq!(
+            (slot_color(&a.state.session, 2, 0), slot_color(&a.state.session, 2, 1)),
+            (None, Some(red)),
+            "moves with the slot"
+        );
         run(&mut a, MCmd::MoveRight(2));
         assert_eq!(slot_color(&a.state.session, 3, 1), Some(red), "and with its track");
         select(&mut a.state, 3, false);
@@ -3486,13 +3919,27 @@ mod tests {
         crate::playlist::run(&mut a, star);
         let keys = pick(&slot_menu(&a, 0, 0.0, 0.0), "Keys");
         crate::playlist::run(&mut a, keys);
-        assert_eq!((icon(&a, TRACK_ICON_KEY + 2), icon(&a, crate::plugins::fx_key(2, 0))), (Some(Icon::Star), Some(Icon::PianoRoll)));
+        assert_eq!(
+            (icon(&a, TRACK_ICON_KEY + 2), icon(&a, crate::plugins::fx_key(2, 0))),
+            (Some(Icon::Star), Some(Icon::PianoRoll))
+        );
         let link = slot_menu(&a, 0, 0.0, 0.0).items.into_iter().find(|i| i.label == "Link all parameters...").unwrap();
-        assert_eq!((link.enabled, link.cmd), (true, Cmd::Remote(crate::remote::RCmd::LinkAll(crate::plugins::fx_key(2, 0)))));
+        assert_eq!(
+            (link.enabled, link.cmd),
+            (true, Cmd::Remote(crate::remote::RCmd::LinkAll(crate::plugins::fx_key(2, 0))))
+        );
         run(&mut a, MCmd::SlotMove(0, 1));
-        assert_eq!((icon(&a, crate::plugins::fx_key(2, 0)), icon(&a, crate::plugins::fx_key(2, 1))), (None, Some(Icon::PianoRoll)), "moves with the slot");
+        assert_eq!(
+            (icon(&a, crate::plugins::fx_key(2, 0)), icon(&a, crate::plugins::fx_key(2, 1))),
+            (None, Some(Icon::PianoRoll)),
+            "moves with the slot"
+        );
         run(&mut a, MCmd::MoveRight(2));
-        assert_eq!((icon(&a, TRACK_ICON_KEY + 2), icon(&a, TRACK_ICON_KEY + 3)), (None, Some(Icon::Star)), "and with its track");
+        assert_eq!(
+            (icon(&a, TRACK_ICON_KEY + 2), icon(&a, TRACK_ICON_KEY + 3)),
+            (None, Some(Icon::Star)),
+            "and with its track"
+        );
         assert_eq!(icon(&a, crate::plugins::fx_key(3, 1)), Some(Icon::PianoRoll));
         run(&mut a, MCmd::Delete(3));
         assert!(crate::playlist::icons(&a.state.session.project).is_empty(), "a deleted track takes its icons");
@@ -3511,9 +3958,17 @@ mod tests {
         let key = crate::plugins::fx_key(2, 0);
         let entry = |a: &App, label: &str| {
             let m = slot_menu(a, 0, 0.0, 0.0);
-            m.items.iter().find(|i| i.label == label && !i.head).map(|i| (i.enabled, i.mark.clone(), i.cmd.clone())).unwrap()
+            m.items
+                .iter()
+                .find(|i| i.label == label && !i.head)
+                .map(|i| (i.enabled, i.mark.clone(), i.cmd.clone()))
+                .unwrap()
         };
-        assert_eq!(entry(&a, "Auto-bypass when silent"), (true, Mark::Check(false), Cmd::PluginCpu(key, true)), "new slots start off");
+        assert_eq!(
+            entry(&a, "Auto-bypass when silent"),
+            (true, Mark::Check(false), Cmd::PluginCpu(key, true)),
+            "new slots start off"
+        );
         assert_eq!(entry(&a, "Allow threaded processing"), (true, Mark::Check(true), Cmd::PluginCpu(key, false)));
         crate::playlist::run(&mut a, Cmd::PluginCpu(key, true));
         assert_eq!(entry(&a, "Auto-bypass when silent").1, Mark::Check(true));
@@ -3524,15 +3979,23 @@ mod tests {
         crate::playlist::run(&mut a, Cmd::PluginCpu(key, false));
         assert_eq!(entry(&a, "Allow threaded processing").1, Mark::Check(false));
         // Options > Switch auto-bypass for all plugins: the slots and the plugin channels.
-        let find = |m: Popup| m.items.iter().find(|i| i.label == AUTO_BYPASS_ALL_LABEL).map(|i| (i.enabled, i.cmd.clone())).unwrap();
+        let find = |m: Popup| {
+            m.items.iter().find(|i| i.label == AUTO_BYPASS_ALL_LABEL).map(|i| (i.enabled, i.cmd.clone())).unwrap()
+        };
         assert_eq!(find(options_menu(&a.state, 0.0, 0.0)), (true, Cmd::Mixer(MCmd::AutoBypassAll)));
         a.state.session.project.get_mut().channels[0].kind = model::ChannelKind::Plugin;
         crate::playlist::run(&mut a, Cmd::PluginCpu(key, true));
         run(&mut a, MCmd::AutoBypassAll);
-        assert!(smart(&a, 0) && smart(&a, 1) && a.state.session.project.channels[0].misc.cpu.smart_disable, "one off: all on");
+        assert!(
+            smart(&a, 0) && smart(&a, 1) && a.state.session.project.channels[0].misc.cpu.smart_disable,
+            "one off: all on"
+        );
         assert!(!track(&a.state.session, 2).unwrap().slot_cpu[2].smart_disable, "an empty slot stays as it is");
         run(&mut a, MCmd::AutoBypassAll);
-        assert!(!smart(&a, 0) && !smart(&a, 1) && !a.state.session.project.channels[0].misc.cpu.smart_disable, "all on: all off");
+        assert!(
+            !smart(&a, 0) && !smart(&a, 1) && !a.state.session.project.channels[0].misc.cpu.smart_disable,
+            "all on: all off"
+        );
         crate::history_ui::undo(&mut a.state);
         assert!(smart(&a, 0) && smart(&a, 1), "one undo step");
         // The instrument rack's options menu runs the same command.
@@ -3554,7 +4017,11 @@ mod tests {
         let auto = |a: &App| {
             let m = options_menu(&a.state, 0.0, 0.0);
             let pdc = m.items.iter().find(|i| i.label == "Plugin delay compensation").unwrap();
-            pdc.children.iter().find(|i| i.label == "Automatic").map(|i| (i.enabled, i.mark.clone(), i.cmd.clone())).unwrap()
+            pdc.children
+                .iter()
+                .find(|i| i.label == "Automatic")
+                .map(|i| (i.enabled, i.mark.clone(), i.cmd.clone()))
+                .unwrap()
         };
         assert_eq!(auto(&a), (true, Mark::Check(true), Cmd::Mixer(MCmd::PdcAuto)));
         assert_eq!(run(&mut a, MCmd::PdcAuto).as_deref(), Some("Automatic plugin delay compensation off"));
@@ -3577,7 +4044,10 @@ mod tests {
             v.children.iter().map(|i| (i.label.to_string(), i.enabled, i.mark.clone())).collect::<Vec<_>>()
         };
         let (v, first) = (view(&a), ("Waveforms".into(), true, Mark::Check(false)));
-        assert_eq!((v[0].clone(), v.last().cloned()), (first, Some(("Extra properties".into(), true, Mark::Check(true)))));
+        assert_eq!(
+            (v[0].clone(), v.last().cloned()),
+            (first, Some(("Extra properties".into(), true, Mark::Check(true))))
+        );
         run(&mut a, MCmd::ViewExtra);
         assert!(!a.state.mixer.extra);
         assert!(key(&mut a, &Key::Character("w".into()), false, true), "Alt+W");
@@ -3604,13 +4074,32 @@ mod tests {
         a.state.session.plugins.effects = vec![crate::plugin_db::fake("Test FX", host::Kind::Effect)];
         select(&mut a.state, 2, false);
         run(&mut a, MCmd::AddEffect(0, 0));
-        track_mut(&mut a.state.session, 2).unwrap().slots[1] = Some(model::SlotPlugin { id: model::Id::NONE, name: "Fruity Balance".into(), state: engine::effects::balance::Settings { v: [0, 128] }.to_state() });
-        let help = slot_menu(&a, 0, 0.0, 0.0).items.iter().find(|i| i.label == "Help").map(|i| (i.enabled, i.cmd.clone())).unwrap();
+        track_mut(&mut a.state.session, 2).unwrap().slots[1] = Some(model::SlotPlugin {
+            id: model::Id::NONE,
+            name: "Fruity Balance".into(),
+            state: engine::effects::balance::Settings { v: [0, 128] }.to_state(),
+        });
+        let help = slot_menu(&a, 0, 0.0, 0.0)
+            .items
+            .iter()
+            .find(|i| i.label == "Help")
+            .map(|i| (i.enabled, i.cmd.clone()))
+            .unwrap();
         assert_eq!(help, (true, Cmd::Mixer(MCmd::SlotHelp(0))));
         assert_eq!(run(&mut a, MCmd::SlotHelp(0)).as_deref(), Some("Test FX has no help page"));
-        assert_eq!(run(&mut a, MCmd::SlotHelp(1)), Some(format!("Opening {}", crate::help_links::plugin_page("Lemon Balance"))));
-        track_mut(&mut a.state.session, 2).unwrap().slots[1] = Some(model::SlotPlugin { id: model::Id::NONE, name: crate::container::CONTAINER.into(), state: crate::container::encode(&[]) });
-        assert_eq!(run(&mut a, MCmd::SlotHelp(1)), Some(format!("Opening {}", crate::help_links::plugin_page(crate::container::CONTAINER))));
+        assert_eq!(
+            run(&mut a, MCmd::SlotHelp(1)),
+            Some(format!("Opening {}", crate::help_links::plugin_page("Lemon Balance")))
+        );
+        track_mut(&mut a.state.session, 2).unwrap().slots[1] = Some(model::SlotPlugin {
+            id: model::Id::NONE,
+            name: crate::container::CONTAINER.into(),
+            state: crate::container::encode(&[]),
+        });
+        assert_eq!(
+            run(&mut a, MCmd::SlotHelp(1)),
+            Some(format!("Opening {}", crate::help_links::plugin_page(crate::container::CONTAINER)))
+        );
     }
 
     /// FL's measured group drags, in the percentages its hint shows (spec: ui/mixer.md §4): `kept` levels, the pressed
@@ -3633,7 +4122,10 @@ mod tests {
             // Pressed at -INF and moved up: the others go to the top, and one at -INF stays.
             (&[94.0, 79.0, 65.0, 0.0], 0.0, 14.0, &[125, 125, 125, 0]),
         ] {
-            let got: Vec<i64> = kept.iter().map(|&k| (group_fader(k * 0.008, level * 0.008, to * 0.008) * 125.0).round() as i64).collect();
+            let got: Vec<i64> = kept
+                .iter()
+                .map(|&k| (group_fader(k * 0.008, level * 0.008, to * 0.008) * 125.0).round() as i64)
+                .collect();
             let near = got.iter().zip(want).all(|(g, w)| (g - w).abs() <= 1 && (*w > 0 || *g == 0));
             assert!(near, "{kept:?} with the pressed one from {level} to {to}: {got:?}, FL {want:?}");
         }

@@ -23,7 +23,13 @@ pub enum Mark {
 /// One row of a menu.
 #[derive(Debug, Clone, PartialEq)]
 pub enum MenuItem {
-    Item { label: String, shortcut: String, mark: Mark, sub: bool, enabled: bool },
+    Item {
+        label: String,
+        shortcut: String,
+        mark: Mark,
+        sub: bool,
+        enabled: bool,
+    },
     /// Section header (not clickable).
     Head(String),
     Sep,
@@ -40,25 +46,33 @@ impl MenuItem {
     }
     pub fn shortcut(self, s: &str) -> MenuItem {
         match self {
-            MenuItem::Item { label, mark, sub, enabled, .. } => MenuItem::Item { label, shortcut: s.into(), mark, sub, enabled },
+            MenuItem::Item { label, mark, sub, enabled, .. } => {
+                MenuItem::Item { label, shortcut: s.into(), mark, sub, enabled }
+            }
             o => o,
         }
     }
     pub fn mark(self, m: Mark) -> MenuItem {
         match self {
-            MenuItem::Item { label, shortcut, sub, enabled, .. } => MenuItem::Item { label, shortcut, mark: m, sub, enabled },
+            MenuItem::Item { label, shortcut, sub, enabled, .. } => {
+                MenuItem::Item { label, shortcut, mark: m, sub, enabled }
+            }
             o => o,
         }
     }
     pub fn sub(self) -> MenuItem {
         match self {
-            MenuItem::Item { label, shortcut, mark, enabled, .. } => MenuItem::Item { label, shortcut, mark, sub: true, enabled },
+            MenuItem::Item { label, shortcut, mark, enabled, .. } => {
+                MenuItem::Item { label, shortcut, mark, sub: true, enabled }
+            }
             o => o,
         }
     }
     pub fn enabled(self, on: bool) -> MenuItem {
         match self {
-            MenuItem::Item { label, shortcut, mark, sub, .. } => MenuItem::Item { label, shortcut, mark, sub, enabled: on },
+            MenuItem::Item { label, shortcut, mark, sub, .. } => {
+                MenuItem::Item { label, shortcut, mark, sub, enabled: on }
+            }
             o => o,
         }
     }
@@ -102,7 +116,14 @@ pub fn metrics(scale: f32) -> Metrics {
     let k = if scale > 0.0 { scale } else { 1.0 };
     let em = (12.0 * k).round();
     let gap = (3.0 * k).floor();
-    Metrics { row: (em + 7.0) / k, head: (em + 4.0) / k, sep: (2.0 * gap + 1.0) / k, sep_line: gap / k, line: 1.0 / k, border: 2.0 / k }
+    Metrics {
+        row: (em + 7.0) / k,
+        head: (em + 4.0) / k,
+        sep: (2.0 * gap + 1.0) / k,
+        sep_line: gap / k,
+        line: 1.0 / k,
+        border: 2.0 / k,
+    }
 }
 
 fn font(style: MenuStyle) -> Font {
@@ -133,7 +154,11 @@ pub struct MenuLayout {
 impl MenuLayout {
     /// The clickable item under a point (menu-local).
     pub fn item_at(&self, items: &[MenuItem], x: f32, y: f32) -> Option<usize> {
-        self.rows.iter().enumerate().find(|(i, r)| r.contains(x, y) && matches!(items[*i], MenuItem::Item { .. })).map(|(i, _)| i)
+        self.rows
+            .iter()
+            .enumerate()
+            .find(|(i, r)| r.contains(x, y) && matches!(items[*i], MenuItem::Item { .. }))
+            .map(|(i, _)| i)
     }
 }
 
@@ -180,14 +205,42 @@ pub fn layout(c: &mut Canvas, items: &[MenuItem], style: MenuStyle) -> MenuLayou
 
 /// Paints a menu at (`ox`, `oy`) (the layout's origin). `hover` = row under the mouse, `current` = lit row of a list
 /// menu (the chosen entry) shown when nothing is hovered.
-pub fn paint(c: &mut Canvas, t: &Palette, items: &[MenuItem], l: &MenuLayout, style: MenuStyle, ox: f32, oy: f32, hover: Option<usize>, current: Option<usize>) {
+pub fn paint(
+    c: &mut Canvas,
+    t: &Palette,
+    items: &[MenuItem],
+    l: &MenuLayout,
+    style: MenuStyle,
+    ox: f32,
+    oy: f32,
+    hover: Option<usize>,
+    current: Option<usize>,
+) {
     let r = Rect::new(ox, oy, l.w, l.h);
     let f = font(style);
     let m = metrics(c.scale);
     let lh = c.line_height(f);
     let (body, border, hi, text, dim, head, head_text, sc) = match style {
-        MenuStyle::Context => (t.menu_pop, t.menu_pop_border, t.menu_pop_hi, t.menu_pop_text, t.menu_pop_dim, t.menu_pop_head, t.menu_pop_head_text, t.menu_pop_shortcut),
-        MenuStyle::List => (t.s(0x1d1e1f), t.s(0x101112), t.s(0x89949b), t.tx(0xc5ccd0), t.s(0x6a6e70), t.s(0x303131), t.s(0x7e8486), t.s(0x9ea4a3)),
+        MenuStyle::Context => (
+            t.menu_pop,
+            t.menu_pop_border,
+            t.menu_pop_hi,
+            t.menu_pop_text,
+            t.menu_pop_dim,
+            t.menu_pop_head,
+            t.menu_pop_head_text,
+            t.menu_pop_shortcut,
+        ),
+        MenuStyle::List => (
+            t.s(0x1d1e1f),
+            t.s(0x101112),
+            t.s(0x89949b),
+            t.tx(0xc5ccd0),
+            t.s(0x6a6e70),
+            t.s(0x303131),
+            t.s(0x7e8486),
+            t.s(0x9ea4a3),
+        ),
     };
     c.fill_rect(r, border);
     c.fill_rect(r.inset(m.border), body);
@@ -228,7 +281,9 @@ pub fn paint(c: &mut Canvas, t: &Palette, items: &[MenuItem], l: &MenuLayout, st
                 };
                 let (mx, my) = (rr.x + 10.0, rr.cy());
                 match mark {
-                    Mark::Check(true) => tick(c, Rect::new(mx - 6.0, my - 6.0, 12.0, 12.0), if *enabled { text } else { dim }),
+                    Mark::Check(true) => {
+                        tick(c, Rect::new(mx - 6.0, my - 6.0, 12.0, 12.0), if *enabled { text } else { dim })
+                    }
                     Mark::Check(false) => tick(c, Rect::new(mx - 6.0, my - 6.0, 12.0, 12.0), text.with_alpha(40)),
                     Mark::Radio(true) => c.fill_circle(mx, my, 3.0, text),
                     Mark::Radio(false) => c.stroke_circle(mx, my, 3.5, 1.0, dim),
@@ -238,7 +293,13 @@ pub fn paint(c: &mut Canvas, t: &Palette, items: &[MenuItem], l: &MenuLayout, st
                 c.text_clip(f, rr.x + lead, (rr.cy() - lh / 2.0).round(), rr.w - lead - 6.0, col, label);
                 let right = rr.right() - if *sub { 16.0 } else { 8.0 };
                 if !shortcut.is_empty() {
-                    c.text_right(f.italic(), right, (rr.cy() - lh / 2.0).round() + 1.0, if *enabled { sc } else { dim }, shortcut);
+                    c.text_right(
+                        f.italic(),
+                        right,
+                        (rr.cy() - lh / 2.0).round() + 1.0,
+                        if *enabled { sc } else { dim },
+                        shortcut,
+                    );
                 }
                 if *sub {
                     super::chevron(c, rr.right() - 9.0, my, 3.5, Dir::Right, if *enabled { text } else { dim });
@@ -277,7 +338,10 @@ mod tests {
         // 150 %: rows 25, headers 22, border 2 device px (spec: ui/ui-scaling.md §2).
         let mut c = Canvas::new(600, 450, 1.5).unwrap();
         let l = layout(&mut c, &items, MenuStyle::List);
-        assert_eq!(((l.h * 1.5).round(), (l.rows[1].h * 1.5).round(), (l.rows[0].h * 1.5).round()), (2.0 * 25.0 + 22.0 + 4.0, 25.0, 22.0));
+        assert_eq!(
+            ((l.h * 1.5).round(), (l.rows[1].h * 1.5).round(), (l.rows[0].h * 1.5).round()),
+            (2.0 * 25.0 + 22.0 + 4.0, 25.0, 22.0)
+        );
         assert_eq!(l.item_at(&items, l.rows[2].cx(), l.rows[2].cy()), Some(2));
         assert_eq!(l.item_at(&items, l.rows[0].cx(), l.rows[0].cy()), None);
         let t = Palette::default();

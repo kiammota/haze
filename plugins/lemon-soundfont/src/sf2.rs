@@ -71,9 +71,20 @@ pub mod g {
 pub fn default_gens() -> [i32; g::COUNT] {
     let mut d = [0i32; g::COUNT];
     d[g::FILTER_FC] = 13500;
-    for i in [g::MODLFO_DELAY, g::VIBLFO_DELAY, g::MODENV_DELAY, g::MODENV_ATTACK, g::MODENV_HOLD, g::MODENV_DECAY, g::MODENV_RELEASE,
-        g::VOLENV_DELAY, g::VOLENV_ATTACK, g::VOLENV_HOLD, g::VOLENV_DECAY, g::VOLENV_RELEASE]
-    {
+    for i in [
+        g::MODLFO_DELAY,
+        g::VIBLFO_DELAY,
+        g::MODENV_DELAY,
+        g::MODENV_ATTACK,
+        g::MODENV_HOLD,
+        g::MODENV_DECAY,
+        g::MODENV_RELEASE,
+        g::VOLENV_DELAY,
+        g::VOLENV_ATTACK,
+        g::VOLENV_HOLD,
+        g::VOLENV_DECAY,
+        g::VOLENV_RELEASE,
+    ] {
         d[i] = -12000;
     }
     d[g::KEY_RANGE] = 127 << 8;
@@ -95,17 +106,26 @@ fn clamp_gen(op: usize, v: i32) -> i32 {
     let (lo, hi) = match op {
         g::FILTER_FC => (1500, 13500),
         g::FILTER_Q => (0, 960),
-        g::MODLFO_TO_PITCH | g::VIBLFO_TO_PITCH | g::MODENV_TO_PITCH | g::MODLFO_TO_FC | g::MODENV_TO_FC => (-12000, 12000),
+        g::MODLFO_TO_PITCH | g::VIBLFO_TO_PITCH | g::MODENV_TO_PITCH | g::MODLFO_TO_FC | g::MODENV_TO_FC => {
+            (-12000, 12000)
+        }
         g::MODLFO_TO_VOL => (-960, 960),
         g::CHORUS | g::REVERB => (0, 1000),
         g::PAN => (-500, 500),
         g::MODLFO_DELAY | g::VIBLFO_DELAY | g::MODENV_DELAY | g::VOLENV_DELAY => (-12000, 5000),
         g::MODLFO_FREQ | g::VIBLFO_FREQ => (-16000, 4500),
-        g::MODENV_ATTACK | g::VOLENV_ATTACK | g::MODENV_DECAY | g::VOLENV_DECAY | g::MODENV_RELEASE | g::VOLENV_RELEASE => (-12000, 8000),
+        g::MODENV_ATTACK
+        | g::VOLENV_ATTACK
+        | g::MODENV_DECAY
+        | g::VOLENV_DECAY
+        | g::MODENV_RELEASE
+        | g::VOLENV_RELEASE => (-12000, 8000),
         g::MODENV_HOLD | g::VOLENV_HOLD => (-12000, 5000),
         g::MODENV_SUSTAIN => (0, 1000),
         g::VOLENV_SUSTAIN => (0, 1440),
-        g::KEY_TO_MODENV_HOLD | g::KEY_TO_MODENV_DECAY | g::KEY_TO_VOLENV_HOLD | g::KEY_TO_VOLENV_DECAY => (-1200, 1200),
+        g::KEY_TO_MODENV_HOLD | g::KEY_TO_MODENV_DECAY | g::KEY_TO_VOLENV_HOLD | g::KEY_TO_VOLENV_DECAY => {
+            (-1200, 1200)
+        }
         g::ATTENUATION => (0, 1440),
         g::COARSE_TUNE => (-120, 120),
         g::FINE_TUNE => (-99, 99),
@@ -278,12 +298,14 @@ pub fn preset_ids(path: &Path) -> Result<Vec<(u16, u16)>, String> {
             if &h[8..12] == b"pdta" {
                 let mut body = vec![0u8; (size - 4) as usize];
                 f.read_exact(&mut body).map_err(|_| not_sf2())?;
-                let phdr = chunks(&body).into_iter().find(|(id, _)| *id == b"phdr").map(|(_, b)| b).ok_or("missing phdr")?;
+                let phdr =
+                    chunks(&body).into_iter().find(|(id, _)| *id == b"phdr").map(|(_, b)| b).ok_or("missing phdr")?;
                 if phdr.len() % 38 != 0 || phdr.len() < 38 {
                     return Err("bad phdr chunk".into());
                 }
                 // The last header is the terminal one (EOP), not a preset.
-                let mut ids: Vec<(u16, u16)> = phdr.chunks_exact(38).rev().skip(1).map(|p| (u16_at(p, 22), u16_at(p, 20))).collect();
+                let mut ids: Vec<(u16, u16)> =
+                    phdr.chunks_exact(38).rev().skip(1).map(|p| (u16_at(p, 22), u16_at(p, 20))).collect();
                 ids.sort_unstable();
                 return Ok(ids);
             }
@@ -301,7 +323,13 @@ pub fn general_midi_preset(ids: &[(u16, u16)], bank: u16, program: u16) -> Optio
     let has = |b: u16, p: u16| ids.contains(&(b, p)).then_some((b, p));
     let first = |f: &dyn Fn(&(u16, u16)) -> bool| ids.iter().copied().filter(|x| f(x)).min();
     has(bank, program)
-        .or_else(|| if bank == 128 { has(128, 0).or_else(|| first(&|x| x.0 == 128)) } else { has(0, program).or_else(|| first(&|x| x.0 < 128 && x.1 == program)) })
+        .or_else(|| {
+            if bank == 128 {
+                has(128, 0).or_else(|| first(&|x| x.0 == 128))
+            } else {
+                has(0, program).or_else(|| first(&|x| x.0 < 128 && x.1 == program))
+            }
+        })
         .or_else(|| ids.iter().copied().min())
 }
 
@@ -338,34 +366,46 @@ impl Font {
             }
         }
         let get = |name: &[u8], size: usize| -> Result<&[u8], String> {
-            let c = pdta.iter().find(|(i, _)| *i == name).map(|(_, b)| *b).ok_or_else(|| format!("missing {}", String::from_utf8_lossy(name)))?;
+            let c = pdta
+                .iter()
+                .find(|(i, _)| *i == name)
+                .map(|(_, b)| *b)
+                .ok_or_else(|| format!("missing {}", String::from_utf8_lossy(name)))?;
             if c.len() % size != 0 || c.len() < size {
                 return Err(format!("bad {} chunk", String::from_utf8_lossy(name)));
             }
             Ok(c)
         };
         let (phdr, pbag, pmod, pgen) = (get(b"phdr", 38)?, get(b"pbag", 4)?, get(b"pmod", 10)?, get(b"pgen", 4)?);
-        let (inst, ibag, imod, igen, shdr) = (get(b"inst", 22)?, get(b"ibag", 4)?, get(b"imod", 10)?, get(b"igen", 4)?, get(b"shdr", 46)?);
+        let (inst, ibag, imod, igen, shdr) =
+            (get(b"inst", 22)?, get(b"ibag", 4)?, get(b"imod", 10)?, get(b"igen", 4)?, get(b"shdr", 46)?);
         font.data = Arc::new(smpl.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect());
 
-        let zones = |bag: &[u8], gv: &[u8], md: &[u8], first: usize, last: usize, link: usize| -> Vec<(Option<usize>, Zone)> {
-            let nbag = bag.len() / 4;
-            let mut out = Vec::new();
-            for z in first..last.min(nbag.saturating_sub(1)) {
-                let (g0, m0) = (u16_at(bag, z * 4) as usize, u16_at(bag, z * 4 + 2) as usize);
-                let (g1, m1) = (u16_at(bag, z * 4 + 4) as usize, u16_at(bag, z * 4 + 6) as usize);
-                let mut zone = Zone::default();
-                for i in g0..g1.min(gv.len() / 4) {
-                    zone.gens.push((u16_at(gv, i * 4), u16_at(gv, i * 4 + 2) as i16));
+        let zones =
+            |bag: &[u8], gv: &[u8], md: &[u8], first: usize, last: usize, link: usize| -> Vec<(Option<usize>, Zone)> {
+                let nbag = bag.len() / 4;
+                let mut out = Vec::new();
+                for z in first..last.min(nbag.saturating_sub(1)) {
+                    let (g0, m0) = (u16_at(bag, z * 4) as usize, u16_at(bag, z * 4 + 2) as usize);
+                    let (g1, m1) = (u16_at(bag, z * 4 + 4) as usize, u16_at(bag, z * 4 + 6) as usize);
+                    let mut zone = Zone::default();
+                    for i in g0..g1.min(gv.len() / 4) {
+                        zone.gens.push((u16_at(gv, i * 4), u16_at(gv, i * 4 + 2) as i16));
+                    }
+                    for i in m0..m1.min(md.len() / 10) {
+                        let o = i * 10;
+                        zone.mods.push(Modulator {
+                            src: u16_at(md, o),
+                            dest: u16_at(md, o + 2),
+                            amount: u16_at(md, o + 4) as i16,
+                            amt_src: u16_at(md, o + 6),
+                            transform: u16_at(md, o + 8),
+                        });
+                    }
+                    out.push((zone.link(link), zone));
                 }
-                for i in m0..m1.min(md.len() / 10) {
-                    let o = i * 10;
-                    zone.mods.push(Modulator { src: u16_at(md, o), dest: u16_at(md, o + 2), amount: u16_at(md, o + 4) as i16, amt_src: u16_at(md, o + 6), transform: u16_at(md, o + 8) });
-                }
-                out.push((zone.link(link), zone));
-            }
-            out
-        };
+                out
+            };
         let split = |zs: Vec<(Option<usize>, Zone)>| -> (Option<Zone>, Vec<Zone>) {
             let mut global = None;
             let mut local = Vec::new();
@@ -391,7 +431,13 @@ impl Font {
             let o = i * 38;
             let (first, last) = (u16_at(phdr, o + 24) as usize, u16_at(phdr, o + 38 + 24) as usize);
             let (global, zones) = split(zones(pbag, pgen, pmod, first, last, g::INSTRUMENT));
-            font.presets.push(Preset { name: name20(&phdr[o..o + 20]), program: u16_at(phdr, o + 20), bank: u16_at(phdr, o + 22), global, zones });
+            font.presets.push(Preset {
+                name: name20(&phdr[o..o + 20]),
+                program: u16_at(phdr, o + 20),
+                bank: u16_at(phdr, o + 22),
+                global,
+                zones,
+            });
         }
         font.presets.sort_by_key(|p| (p.bank, p.program));
         let ns = shdr.len() / 46;
@@ -450,7 +496,12 @@ impl Font {
                 for z in preset.global.iter().chain(std::iter::once(pz)) {
                     for &(op, v) in &z.gens {
                         let op = op as usize;
-                        if op < g::COUNT && !instrument_only(op) && op != g::KEY_RANGE && op != g::VEL_RANGE && op != g::INSTRUMENT {
+                        if op < g::COUNT
+                            && !instrument_only(op)
+                            && op != g::KEY_RANGE
+                            && op != g::VEL_RANGE
+                            && op != g::INSTRUMENT
+                        {
                             offs[op] = i32::from(v);
                         }
                     }
@@ -516,7 +567,15 @@ pub(crate) mod tests {
     }
 
     /// [`font_bytes`] with the font's and the preset's names.
-    pub(crate) fn named_font_bytes(data: &[i16], rate: u32, loop_: (u32, u32), igens: &[(u16, i16)], prog: u16, font: &str, preset: &str) -> Vec<u8> {
+    pub(crate) fn named_font_bytes(
+        data: &[i16],
+        rate: u32,
+        loop_: (u32, u32),
+        igens: &[(u16, i16)],
+        prog: u16,
+        font: &str,
+        preset: &str,
+    ) -> Vec<u8> {
         fn ck(id: &[u8], body: &[u8]) -> Vec<u8> {
             let mut v = id.to_vec();
             v.extend((body.len() as u32).to_le_bytes());
@@ -577,8 +636,18 @@ pub(crate) mod tests {
         let sdta = list(b"sdta", ck(b"smpl", &smpl));
         let pdta = list(
             b"pdta",
-            [ck(b"phdr", &phdr), ck(b"pbag", &pbag), ck(b"pmod", &modt), ck(b"pgen", &pgen), ck(b"inst", &inst), ck(b"ibag", &ibag), ck(b"imod", &modt), ck(b"igen", &igen), ck(b"shdr", &shdr)]
-                .concat(),
+            [
+                ck(b"phdr", &phdr),
+                ck(b"pbag", &pbag),
+                ck(b"pmod", &modt),
+                ck(b"pgen", &pgen),
+                ck(b"inst", &inst),
+                ck(b"ibag", &ibag),
+                ck(b"imod", &modt),
+                ck(b"igen", &igen),
+                ck(b"shdr", &shdr),
+            ]
+            .concat(),
         );
         let mut body = b"sfbk".to_vec();
         body.extend(info);
@@ -589,7 +658,8 @@ pub(crate) mod tests {
 
     #[test]
     fn a_font_resolves_its_zones() {
-        let f = Font::parse(&font_bytes(&[0, 1000, 2000, 1000], 22050, (1, 3), &[(54, 1), (38, -1200), (17, 250)], 5)).unwrap();
+        let f = Font::parse(&font_bytes(&[0, 1000, 2000, 1000], 22050, (1, 3), &[(54, 1), (38, -1200), (17, 250)], 5))
+            .unwrap();
         assert_eq!(f.presets.len(), 1);
         assert_eq!((f.presets[0].bank, f.presets[0].program), (0, 5));
         assert_eq!(f.samples[0].rate, 22050);

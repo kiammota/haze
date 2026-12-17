@@ -19,18 +19,43 @@ use std::time::{Duration, Instant};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Msg {
     /// Key, velocity 1..=127.
-    On { ch: u8, key: u8, vel: u8 },
+    On {
+        ch: u8,
+        key: u8,
+        vel: u8,
+    },
     /// Key, release velocity (64 when the device sends none: a note on with velocity 0).
-    Off { ch: u8, key: u8, vel: u8 },
+    Off {
+        ch: u8,
+        key: u8,
+        vel: u8,
+    },
     /// Controller number, value.
-    Cc { ch: u8, n: u8, v: u8 },
+    Cc {
+        ch: u8,
+        n: u8,
+        v: u8,
+    },
     /// Pitch bend 0..=16383, 8192 = centre.
-    Bend { ch: u8, v: u16 },
+    Bend {
+        ch: u8,
+        v: u16,
+    },
     /// Channel pressure.
-    Pressure { ch: u8, v: u8 },
+    Pressure {
+        ch: u8,
+        v: u8,
+    },
     /// Key pressure.
-    Poly { ch: u8, key: u8, v: u8 },
-    Program { ch: u8, p: u8 },
+    Poly {
+        ch: u8,
+        key: u8,
+        v: u8,
+    },
+    Program {
+        ch: u8,
+        p: u8,
+    },
     Start,
     Continue,
     Stop,
@@ -162,7 +187,8 @@ impl ExtClock {
             0xfb => c.running = true,
             0xfc => c.running = false,
             0xf2 => {
-                let v = u64::from(bytes.get(1).map_or(0, |b| b & 0x7f)) | u64::from(bytes.get(2).map_or(0, |b| b & 0x7f)) << 7;
+                let v = u64::from(bytes.get(1).map_or(0, |b| b & 0x7f))
+                    | u64::from(bytes.get(2).map_or(0, |b| b & 0x7f)) << 7;
                 c.count = v * 6;
             }
             _ => {}
@@ -177,7 +203,11 @@ impl ExtClock {
             let span = c.times.back().zip(c.times.front()).map_or(0.0, |(b, a)| b.duration_since(*a).as_secs_f64());
             60.0 / (span / (c.times.len() - 1) as f64 * CLOCKS_PER_BEAT as f64)
         });
-        ExtStatus { on: c.device.is_some(), beat: (c.running && fresh).then_some(c.count / CLOCKS_PER_BEAT as u64 + 1), tempo: tempo.filter(|t| t.is_finite()) }
+        ExtStatus {
+            on: c.device.is_some(),
+            beat: (c.running && fresh).then_some(c.count / CLOCKS_PER_BEAT as u64 + 1),
+            tempo: tempo.filter(|t| t.is_finite()),
+        }
     }
 
     fn choose(&self, dev: Option<String>) {
@@ -264,7 +294,16 @@ impl MidiIn {
     pub fn none() -> MidiIn {
         fn nothing() {}
         let (tx, rx) = channel();
-        MidiIn { tx, rx, wake: nothing, inputs: Vec::new(), outputs: Vec::new(), conns: Vec::new(), clock: Arc::default(), changed: Arc::default() }
+        MidiIn {
+            tx,
+            rx,
+            wake: nothing,
+            inputs: Vec::new(),
+            outputs: Vec::new(),
+            conns: Vec::new(),
+            clock: Arc::default(),
+            changed: Arc::default(),
+        }
     }
 
     /// Tests: message `msg` arrives from device `dev`.
@@ -364,7 +403,11 @@ mod tests {
         assert_eq!(parse(&[0xd2, 99]), Some(Msg::Pressure { ch: 2, v: 99 }));
         assert_eq!(parse(&[0xc0, 5]), Some(Msg::Program { ch: 0, p: 5 }));
         assert_eq!(parse(&[0xf2, 0x10, 0x01]), Some(Msg::Spp(144)));
-        assert!(own("Haze:Haze 131:0") && !own("Haze test:out 130:0") && !own("Launchkey MK4 61:Launchkey MK4 61 MIDI In 24:0"));
+        assert!(
+            own("Haze:Haze 131:0")
+                && !own("Haze test:out 130:0")
+                && !own("Launchkey MK4 61:Launchkey MK4 61 MIDI In 24:0")
+        );
         assert_eq!(parse(&[0xfa]), Some(Msg::Start));
         assert_eq!(parse(&[0xf8]), None, "the clock is not a message here");
         assert_eq!(Msg::Bend { ch: 4, v: 8192 }.bytes(), Some([0xe0, 0, 64]), "sent on channel 1");
@@ -408,7 +451,8 @@ mod tests {
     #[cfg(feature = "midi-io")]
     #[test]
     #[ignore]
-    fn midi_loopback() { // This code is a part of L e m o n S t u d i o.
+    fn midi_loopback() {
+        // This code is a part of L e m o n S t u d i o.
         use std::sync::atomic::{AtomicUsize, Ordering};
         static WAKES: AtomicUsize = AtomicUsize::new(0);
         fn wake() {
@@ -426,7 +470,14 @@ mod tests {
         std::thread::sleep(Duration::from_millis(200));
         conn.close();
         let got: Vec<Msg> = midi.poll().into_iter().map(|e| e.msg).collect();
-        assert_eq!(got, vec![Msg::On { ch: 0, key: 60, vel: 100 }, Msg::Cc { ch: 0, n: 1, v: 64 }, Msg::Off { ch: 0, key: 60, vel: 0 }]);
+        assert_eq!(
+            got,
+            vec![
+                Msg::On { ch: 0, key: 60, vel: 100 },
+                Msg::Cc { ch: 0, n: 1, v: 64 },
+                Msg::Off { ch: 0, key: 60, vel: 0 }
+            ]
+        );
         assert!(WAKES.load(Ordering::Relaxed) >= 3, "each message wakes the UI");
     }
 }

@@ -50,10 +50,7 @@ impl GpuRenderer {
         let globals_bind_group = ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("haze-globals-bg"),
             layout: &pipelines.globals_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: buffers.globals_buffer.as_entire_binding(),
-            }],
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffers.globals_buffer.as_entire_binding() }],
         });
 
         Self {
@@ -119,9 +116,10 @@ impl GpuRenderer {
         self.buffers.upload_rects(&self.ctx.device, &self.ctx.queue, &self.rects);
         self.buffers.upload_tex(&self.ctx.device, &self.ctx.queue, &self.tex_quads);
 
-        let mut encoder = self.ctx.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("haze-frame-encoder"),
-        });
+        let mut encoder = self
+            .ctx
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("haze-frame-encoder") });
 
         let mut draw_calls = 0u32;
         {
@@ -130,10 +128,7 @@ impl GpuRenderer {
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &view,
                     resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(clear),
-                        store: wgpu::StoreOp::Store,
-                    },
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(clear), store: wgpu::StoreOp::Store },
                 })],
                 depth_stencil_attachment: None,
                 timestamp_writes: None,
@@ -144,7 +139,12 @@ impl GpuRenderer {
             for batch in &self.batches {
                 match batch {
                     DrawBatch::Rects { scissor: [x, y, sw, sh], range } => {
-                        pass.set_scissor_rect((*x).min(w), (*y).min(h), (*sw).min(w.saturating_sub(*x)), (*sh).min(h.saturating_sub(*y)));
+                        pass.set_scissor_rect(
+                            (*x).min(w),
+                            (*y).min(h),
+                            (*sw).min(w.saturating_sub(*x)),
+                            (*sh).min(h.saturating_sub(*y)),
+                        );
                         pass.set_pipeline(&self.pipelines.rect_pipeline);
                         pass.set_vertex_buffer(0, self.buffers.rect_buffer.slice(..));
                         pass.draw(0..6, range.clone());
@@ -152,7 +152,12 @@ impl GpuRenderer {
                     }
                     DrawBatch::Tex { scissor: [x, y, sw, sh], texture_id, range } => {
                         if let Some(tex) = self.textures.get(*texture_id) {
-                            pass.set_scissor_rect((*x).min(w), (*y).min(h), (*sw).min(w.saturating_sub(*x)), (*sh).min(h.saturating_sub(*y)));
+                            pass.set_scissor_rect(
+                                (*x).min(w),
+                                (*y).min(h),
+                                (*sw).min(w.saturating_sub(*x)),
+                                (*sh).min(h.saturating_sub(*y)),
+                            );
                             pass.set_pipeline(&self.pipelines.tex_pipeline);
                             pass.set_bind_group(1, &tex.bind_group, &[]);
                             pass.set_vertex_buffer(0, self.buffers.tex_buffer.slice(..));
@@ -178,8 +183,6 @@ impl GpuRenderer {
     }
 
     pub fn estimated_vram_bytes(&self) -> usize {
-        self.surface.estimated_bytes()
-            + self.buffers.estimated_bytes()
-            + self.textures.estimated_bytes()
+        self.surface.estimated_bytes() + self.buffers.estimated_bytes() + self.textures.estimated_bytes()
     }
 }

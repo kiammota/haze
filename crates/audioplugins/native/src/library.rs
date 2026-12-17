@@ -39,7 +39,8 @@ impl NativeLibrary {
             .map(|s| s.to_string_lossy().into_owned())
             .ok_or_else(|| format!("{}: cannot read plugin folder name", dll.display()))?;
         // .../{kind}/<Name>/<Name>_x64.dll
-        let kind_dir = dll.parent().and_then(|p| p.parent()).and_then(|p| p.file_name()).map(|s| s.to_string_lossy().into_owned());
+        let kind_dir =
+            dll.parent().and_then(|p| p.parent()).and_then(|p| p.file_name()).map(|s| s.to_string_lossy().into_owned());
         let is_generator = kind_dir.as_deref() == Some("Generators");
         let kind = if is_generator { Kind::Instrument } else { Kind::Effect };
         // fl_dir = .../<Name>/.. /{kind}/.. /Fruity/.. /Plugins/..
@@ -72,14 +73,11 @@ impl host::Library for NativeLibrary {
     }
 
     fn create(self: Arc<Self>, id: &str) -> Result<SharedPlugin, String> {
-        let desc = self
-            .plugins
-            .iter()
-            .find(|d| d.id == id)
-            .cloned()
-            .ok_or_else(|| format!("no native plugin {id}"))?;
+        let desc = self.plugins.iter().find(|d| d.id == id).cloned().ok_or_else(|| format!("no native plugin {id}"))?;
         let load = || Plugin::load(&self.dll, &self.fl_dir, LOAD_RATE, MAX_BLOCK);
-        let plugin = host::guard::catch(load).map_err(|c| host::guard::stopped_text(&desc.name, c))?.map_err(|e| e.to_string())?;
+        let plugin = host::guard::catch(load)
+            .map_err(|c| host::guard::stopped_text(&desc.name, c))?
+            .map_err(|e| e.to_string())?;
         let guard = host::guard::module_named(&self.dll);
         Ok(host::share(NativePlugin::new(plugin, desc), guard))
     }

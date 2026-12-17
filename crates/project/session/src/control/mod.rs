@@ -347,7 +347,10 @@ pub fn settle_in(s: &mut crate::session::Session) {
 
 /// `run` on the session: what the views are to follow is reported (`Session::touched`); a list that fails reports
 /// nothing.
-pub fn run_in(s: &mut crate::session::Session, commands: Vec<Command>) -> Result<(Vec<serde_json::Value>, Vec<Command>), String> {
+pub fn run_in(
+    s: &mut crate::session::Session,
+    commands: Vec<Command>,
+) -> Result<(Vec<serde_json::Value>, Vec<Command>), String> {
     s.control.settle(s.project.get_mut());
     let queues = Queues::of(s);
     let mut undo = Vec::with_capacity(commands.len());
@@ -359,7 +362,8 @@ pub fn run_in(s: &mut crate::session::Session, commands: Vec<Command>) -> Result
             Ok(done) => {
                 // The remote control links the command moved with what they drive (`remote::follow`) go back after
                 // it is undone.
-                let links: Vec<_> = std::mem::take(&mut s.link_moves).into_iter().map(|(from, to)| (to, from)).collect();
+                let links: Vec<_> =
+                    std::mem::take(&mut s.link_moves).into_iter().map(|(from, to)| (to, from)).collect();
                 if !links.is_empty() {
                     undo.push(Command::Put(Box::new(command::Taken::Links(links))));
                 }
@@ -400,12 +404,19 @@ pub fn take_back_in(s: &mut crate::session::Session, undo: Vec<Command>) -> Vec<
 }
 
 /// `apply` on the session.
-pub fn apply_in(s: &mut crate::session::Session, by: &By, name: Option<&str>, commands: Vec<Command>) -> Result<Vec<serde_json::Value>, String> {
+pub fn apply_in(
+    s: &mut crate::session::Session,
+    by: &By,
+    name: Option<&str>,
+    commands: Vec<Command>,
+) -> Result<Vec<serde_json::Value>, String> {
     if commands.is_empty() {
         return Ok(Vec::new());
     }
     let ops: Vec<&'static str> = commands.iter().map(op).collect();
-    let step = name.map(str::to_string).unwrap_or_else(|| if commands.len() == 1 { commands[0].name().to_string() } else { "Edit".into() });
+    let step = name
+        .map(str::to_string)
+        .unwrap_or_else(|| if commands.len() == 1 { commands[0].name().to_string() } else { "Edit".into() });
     let (results, undo) = run_in(s, commands)?;
     commit(s, by, step, undo, ops);
     Ok(results)
@@ -465,7 +476,12 @@ pub fn begin_in(s: &mut crate::session::Session, name: Option<&str>) -> u64 {
 /// Applies `commands` in gesture `n` (`begin_in`): they join the gesture's step while it is the newest, keeping what
 /// each region was before the gesture; after any other step (or an undo) they make a new step that the gesture goes on
 /// in.
-pub fn apply_run_in(s: &mut crate::session::Session, by: &By, n: u64, commands: Vec<Command>) -> Result<Vec<serde_json::Value>, String> {
+pub fn apply_run_in(
+    s: &mut crate::session::Session,
+    by: &By,
+    n: u64,
+    commands: Vec<Command>,
+) -> Result<Vec<serde_json::Value>, String> {
     let name = s.control.gestures.get(&n).ok_or_else(|| format!("no gesture {n}"))?.clone();
     if commands.is_empty() {
         return Ok(Vec::new());
@@ -524,7 +540,14 @@ fn region_key(c: &Command) -> Option<(u8, u32, u32)> {
         Taken::Groups(_) => (13, 0, 0),
         Taken::TracksOn(_) => (9, 0, 0),
         Taken::Row(id, _) => (8, *id, 0),
-        Taken::Project(_) | Taken::Links(_) | Taken::Gone(_) | Taken::Back(_) | Taken::Removed(_) | Taken::Deleted(..) | Taken::WithOn(..) | Taken::Swap(..) => return None,
+        Taken::Project(_)
+        | Taken::Links(_)
+        | Taken::Gone(_)
+        | Taken::Back(_)
+        | Taken::Removed(_)
+        | Taken::Deleted(..)
+        | Taken::WithOn(..)
+        | Taken::Swap(..) => return None,
     })
 }
 
@@ -555,7 +578,9 @@ pub fn param_edit(s: &mut crate::session::Session, owner: u32, before: &[(u32, f
     if run && s.history.joins(r) {
         crate::history::extend_newest(s, |cmds| {
             for b in before {
-                let has = cmds.iter().any(|c| matches!(c, Command::Put(t) if matches!(**t, command::Taken::Param(_, p, _) if p == b.0)));
+                let has = cmds
+                    .iter()
+                    .any(|c| matches!(c, Command::Put(t) if matches!(**t, command::Taken::Param(_, p, _) if p == b.0)));
                 if !has {
                     cmds.push(put(b));
                 }
@@ -563,7 +588,11 @@ pub fn param_edit(s: &mut crate::session::Session, owner: u32, before: &[(u32, f
         });
         return;
     }
-    crate::history::record(s, command::PLUGIN_PARAMETER, crate::history::Snap::Commands(before.iter().map(put).collect()));
+    crate::history::record(
+        s,
+        command::PLUGIN_PARAMETER,
+        crate::history::Snap::Commands(before.iter().map(put).collect()),
+    );
     crate::history::done_with(s);
     if run {
         s.history.set_run(r);
@@ -579,7 +608,11 @@ pub fn state_edit(s: &mut crate::session::Session, key: usize, name: &'static st
         s.control.settle(s.project.get_mut());
     }
     let Some(owner) = command::key_owner(s, key).filter(|&o| o != 0) else { return };
-    crate::history::record(s, name, crate::history::Snap::Commands(vec![Command::Put(Box::new(command::Taken::Plugin(owner, Box::new(before))))]));
+    crate::history::record(
+        s,
+        name,
+        crate::history::Snap::Commands(vec![Command::Put(Box::new(command::Taken::Plugin(owner, Box::new(before))))]),
+    );
     crate::history::done_with(s);
 }
 
@@ -590,8 +623,13 @@ pub fn edit_press(s: &mut crate::session::Session, name: &'static str, region: c
 }
 
 /// `edit_press` for an edit of several regions (a drag on the fader of a selected track moves them all): one step.
-pub fn edit_press_all(s: &mut crate::session::Session, name: &'static str, regions: impl IntoIterator<Item = command::Region>) {
-    let before: Vec<Command> = regions.into_iter().filter_map(|r| command::Taken::of(s, r)).map(|t| Command::Put(Box::new(t))).collect();
+pub fn edit_press_all(
+    s: &mut crate::session::Session,
+    name: &'static str,
+    regions: impl IntoIterator<Item = command::Region>,
+) {
+    let before: Vec<Command> =
+        regions.into_iter().filter_map(|r| command::Taken::of(s, r)).map(|t| Command::Put(Box::new(t))).collect();
     if !before.is_empty() {
         crate::history::record(s, name, crate::history::Snap::Commands(before));
     }
@@ -656,7 +694,11 @@ impl Queues {
 
 /// `dry_run` on the session; `selected` is the channel the interface has selected (`query::project_in`). The views are
 /// told nothing.
-pub fn dry_run_in(s: &mut crate::session::Session, commands: Vec<Command>, selected: usize) -> Result<Vec<query::Change>, String> {
+pub fn dry_run_in(
+    s: &mut crate::session::Session,
+    commands: Vec<Command>,
+    selected: usize,
+) -> Result<Vec<query::Change>, String> {
     let queues = Queues::of(s);
     let before = query::project_in(s, selected);
     let (_, undo) = run_in(s, commands)?;
@@ -667,7 +709,13 @@ pub fn dry_run_in(s: &mut crate::session::Session, commands: Vec<Command>, selec
 }
 
 /// `propose` on the session.
-pub fn propose_in(s: &mut crate::session::Session, by: &By, name: &str, commands: Vec<Command>, selected: usize) -> Result<(u64, Vec<query::Change>), String> {
+pub fn propose_in(
+    s: &mut crate::session::Session,
+    by: &By,
+    name: &str,
+    commands: Vec<Command>,
+    selected: usize,
+) -> Result<(u64, Vec<query::Change>), String> {
     let changes = dry_run_in(s, commands.clone(), selected)?;
     let c = &mut s.control;
     c.proposal_seq += 1;
@@ -714,13 +762,26 @@ pub fn require_level(level: Level, need: Level, by: &By) -> Result<(), String> {
 }
 
 /// Applies `commands` only when `level` allows `Level::Edit`.
-pub fn apply_checked_in(s: &mut crate::session::Session, by: &By, level: Level, name: Option<&str>, commands: Vec<Command>) -> Result<Vec<serde_json::Value>, String> {
+pub fn apply_checked_in(
+    s: &mut crate::session::Session,
+    by: &By,
+    level: Level,
+    name: Option<&str>,
+    commands: Vec<Command>,
+) -> Result<Vec<serde_json::Value>, String> {
     require_level(level, Level::Edit, by)?;
     apply_in(s, by, name, commands)
 }
 
 /// Proposes `commands` only when `level` allows `Level::Propose`.
-pub fn propose_checked_in(s: &mut crate::session::Session, by: &By, level: Level, name: &str, commands: Vec<Command>, selected: usize) -> Result<(u64, Vec<query::Change>), String> {
+pub fn propose_checked_in(
+    s: &mut crate::session::Session,
+    by: &By,
+    level: Level,
+    name: &str,
+    commands: Vec<Command>,
+    selected: usize,
+) -> Result<(u64, Vec<query::Change>), String> {
     require_level(level, Level::Propose, by)?;
     propose_in(s, by, name, commands, selected)
 }
@@ -884,7 +945,11 @@ mod permission_and_describe_tests {
     #[test]
     fn core_permission_gate_blocks_insufficient_levels() {
         let st = crate::settings_file::SettingsStore::memory();
-        let mut s = crate::session::Session::new(crate::projects::default_project(&st), crate::transport::Transport::new(None), st);
+        let mut s = crate::session::Session::new(
+            crate::projects::default_project(&st),
+            crate::transport::Transport::new(None),
+            st,
+        );
         let by = By::Client("assistant".into());
         let cmd = vec![Command::SetTempo { bpm: 140.0 }];
         assert!(apply_checked_in(&mut s, &by, Level::Read, None, cmd.clone()).is_err());

@@ -28,7 +28,11 @@ use crate::stream::{Feed, Played};
 /// Time stretch to `ratio` × the length, the pitch moved by the factor `shift` (spec §5.6: Signalsmith Stretch).
 /// `s` played backwards (a reversed audio clip's voices read it; spec: ui/audio-clip-pitch-reverse.md).
 pub fn reversed(s: &Sample) -> Sample {
-    Sample { rate: s.rate, left: s.left.iter().rev().copied().collect(), right: s.right.iter().rev().copied().collect() }
+    Sample {
+        rate: s.rate,
+        left: s.left.iter().rev().copied().collect(),
+        right: s.right.iter().rev().copied().collect(),
+    }
 }
 
 pub fn stretch(s: &Sample, ratio: f64, shift: f64) -> Sample {
@@ -140,7 +144,14 @@ pub struct Declick {
 }
 
 pub fn declick(mode: i32) -> Declick {
-    let d = |open_ms, close_ms, tension, bleed| Declick { open_ms, step_removal: false, close_ms, sweep: false, tension, bleed };
+    let d = |open_ms, close_ms, tension, bleed| Declick {
+        open_ms,
+        step_removal: false,
+        close_ms,
+        sweep: false,
+        tension,
+        bleed,
+    };
     match mode {
         1 => Declick { step_removal: true, sweep: true, ..d(4.0, 10.0, 0.0, false) },
         2 => Declick { step_removal: true, ..d(4.0, 20.0, 0.0, true) },
@@ -179,11 +190,7 @@ fn fade_gain(j: u32, n: u32, tension: f32) -> f32 {
         return g;
     }
     let (k4, k8) = (1.0 / tension.abs(), (tension.abs() + 1.0).ln());
-    if tension > 0.0 {
-        1.0 - (((1.0 - g) * k8).exp() - 1.0) * k4
-    } else {
-        ((g * k8).exp() - 1.0) * k4
-    }
+    if tension > 0.0 { 1.0 - (((1.0 - g) * k8).exp() - 1.0) * k4 } else { ((g * k8).exp() - 1.0) * k4 }
 }
 
 /// The closing of a voice: its declick mode's fade (or sweep), `n` samples long, from the sample it starts on.
@@ -202,7 +209,9 @@ struct Close {
 impl Close {
     fn new(d: &Declick, rate: f64) -> Close {
         let n = fade_len(d.close_ms, rate);
-        let sweep = d.sweep.then(|| (22050f64.ln() / (2f64.ln() * f64::from(n)) * 2f64.ln(), n.min(((rate * 0.001).round() as u32).max(1))));
+        let sweep = d.sweep.then(|| {
+            (22050f64.ln() / (2f64.ln() * f64::from(n)) * 2f64.ln(), n.min(((rate * 0.001).round() as u32).max(1)))
+        });
         Close { i: 0, n, tension: d.tension, sweep, lp: [0.0; 2] }
     }
 
@@ -226,7 +235,8 @@ impl Close {
                 let w = if i < self.n - m {
                     1.0
                 } else {
-                    (((f64::from(i + 1 - (self.n - m)) * (1.0 / f64::from(m + 1)) * std::f64::consts::PI).cos() + 1.0) * 0.5) as f32
+                    (((f64::from(i + 1 - (self.n - m)) * (1.0 / f64::from(m + 1)) * std::f64::consts::PI).cos() + 1.0)
+                        * 0.5) as f32
                 };
                 self.lp[0] += c * (l - self.lp[0]);
                 self.lp[1] += c * (r - self.lp[1]);
@@ -272,11 +282,7 @@ fn glide_step(gain: f32, target: f32, n: u32, limit: f32) -> f32 {
         return step;
     }
     let step = limit.copysign(step);
-    if (gain + step * n).abs() < TINY {
-        -gain / n
-    } else {
-        step
-    }
+    if (gain + step * n).abs() < TINY { -gain / n } else { step }
 }
 
 /// One side's gain through a tick, by sums in single precision as FL builds it (spec: audio/sampler.md "Gains"): the
@@ -734,11 +740,7 @@ impl Engine {
         let spt = self.time.samples_per_tick(f64::from(self.rate));
         self.nominal = (spt.round_ties_even() as u32).max(1);
         self.left = if self.time.host_ticks && self.call > 0 {
-            if self.call <= self.nominal + 1 {
-                self.call
-            } else {
-                self.nominal
-            }
+            if self.call <= self.nominal + 1 { self.call } else { self.nominal }
         } else {
             self.clock += spt;
             let end = self.clock.round_ties_even().max(0.0) as u64;
@@ -1075,7 +1077,8 @@ impl Engine {
         if src.is_none() {
             self.end_all();
         }
-        let rev = self.reversed.clone().filter(|r| src.as_ref().is_some_and(|s| s.frames() == r.frames())).map(Src::Ram);
+        let rev =
+            self.reversed.clone().filter(|r| src.as_ref().is_some_and(|s| s.frames() == r.frames())).map(Src::Ram);
         let mut f = 0;
         while f < len {
             if self.left == 0 {
@@ -1274,7 +1277,15 @@ fn voice_lp(v: &Voice, cx: &Cx) -> (f64, Option<f64>) {
 
 /// Plays the next `out_l.len()` samples of the voice's current tick, starting the tick when it has not yet. False once
 /// the voice is over.
-fn render_voice(v: &mut Voice, mut rt: Option<&mut Rt>, src: &Src, b: &Block, cx: &Cx, out_l: &mut [f32], out_r: &mut [f32]) -> bool {
+fn render_voice(
+    v: &mut Voice,
+    mut rt: Option<&mut Rt>,
+    src: &Src,
+    b: &Block,
+    cx: &Cx,
+    out_l: &mut [f32],
+    out_r: &mut [f32],
+) -> bool {
     if v.serial != cx.serial {
         start_tick(v, rt.as_deref_mut(), src, b, cx, cx.left);
         v.serial = cx.serial;
@@ -1452,7 +1463,14 @@ struct Filter {
 
 impl Default for Filter {
     fn default() -> Self {
-        Filter { on: false, c: None, fast: [(0.0, 0.0); 2], bq: Default::default(), sv: Default::default(), coef: Coef::Fast { step: 0.0, r: 0.0 } }
+        Filter {
+            on: false,
+            c: None,
+            fast: [(0.0, 0.0); 2],
+            bq: Default::default(),
+            sv: Default::default(),
+            coef: Coef::Fast { step: 0.0, r: 0.0 },
+        }
     }
 }
 
@@ -1467,7 +1485,8 @@ impl Filter {
                 let lnq = (0.625 * 51f64.ln()) as f32;
                 let w = ((curve(f64::from(x), ln51) * f64::from(0.0596f32) + 0.02) * f64::from(k)) as f32;
                 let w = w.max((0.02 * f64::from(k)) as f32).min(3.0);
-                let q = if y > 0.0 { (curve(f64::from(y.min(1.0)), lnq) * f64::from(0.4f32) + 0.1) as f32 } else { 0.1 };
+                let q =
+                    if y > 0.0 { (curve(f64::from(y.min(1.0)), lnq) * f64::from(0.4f32) + 0.1) as f32 } else { 0.1 };
                 let (sn, cs) = (f64::from(w).sin() as f32, f64::from(w).cos() as f32);
                 let alpha = sn / (2.0 * q);
                 let nn = 1.0 / (f64::from(alpha) + 1.0);
@@ -1493,14 +1512,11 @@ impl Filter {
                     }
                 };
                 self.coef = Coef::Biquad { b, twice: kind == 5 };
-                if kind == 5 {
-                    (1.0 - f64::from(q) * (3.2 - f64::from(w)) * 0.046875) as f32
-                } else {
-                    1.0
-                }
+                if kind == 5 { (1.0 - f64::from(q) * (3.2 - f64::from(w)) * 0.046875) as f32 } else { 1.0 }
             }
             6 | 7 => {
-                let f = if x > 0.0 { (((f64::from(x) * 26f64.ln()).exp() - 1.0) as f32 * 0.04 * k).min(1.0) } else { 0.0 };
+                let f =
+                    if x > 0.0 { (((f64::from(x) * 26f64.ln()).exp() - 1.0) as f32 * 0.04 * k).min(1.0) } else { 0.0 };
                 let yd = f64::from(y);
                 let d = if y <= 0.0 {
                     1.0
@@ -1521,7 +1537,11 @@ impl Filter {
                 } else {
                     1.0
                 };
-                let r = if y > 0.0 { 1.0 - f64::from((curve(1.0 - 0.625 * f64::from(y.min(1.0)), ln601) * f64::from(INV600)) as f32) } else { 0.0 };
+                let r = if y > 0.0 {
+                    1.0 - f64::from((curve(1.0 - 0.625 * f64::from(y.min(1.0)), ln601) * f64::from(INV600)) as f32)
+                } else {
+                    0.0
+                };
                 self.on |= target != 1.0 || r != 0.0;
                 // The voice's first tick sets c; afterwards it glides by a limited step per sample.
                 let step = match self.c {
@@ -1600,7 +1620,8 @@ fn round_small(v: f64) -> f64 {
 #[inline]
 fn biquad(m: &mut Biquad, b: &[f32; 5], x: f32) -> f32 {
     let d = |v: f32| f64::from(v);
-    let y = (d(x) * d(b[0]) + (((d(m.x2) * d(b[2]) + d(m.x1) * d(b[1])) - d(m.y1) * d(b[3])) - d(m.y2) * d(b[4]))) as f32;
+    let y =
+        (d(x) * d(b[0]) + (((d(m.x2) * d(b[2]) + d(m.x1) * d(b[1])) - d(m.y1) * d(b[3])) - d(m.y2) * d(b[4]))) as f32;
     (m.x2, m.x1, m.y2, m.y1) = (m.x1, x, m.y1, y);
     y
 }
@@ -1879,7 +1900,8 @@ mod tests {
 
     /// Frequency from the rising zero crossings.
     fn hz(x: &[f32]) -> f64 {
-        let ups: Vec<usize> = x.windows(2).enumerate().filter(|(_, w)| w[0] < 0.0 && w[1] >= 0.0).map(|(i, _)| i).collect();
+        let ups: Vec<usize> =
+            x.windows(2).enumerate().filter(|(_, w)| w[0] < 0.0 && w[1] >= 0.0).map(|(i, _)| i).collect();
         (ups.len() - 1) as f64 * 48000.0 / (ups[ups.len() - 1] - ups[0]) as f64
     }
 
@@ -1923,7 +1945,8 @@ mod tests {
     // it is, its stretcher never started (here a 44.1 kHz sample at 48 kHz: rate conversion alone).
     #[test]
     fn a_realtime_voice_with_nothing_to_stretch_plays_the_sample_as_it_is() {
-        let x: Vec<f32> = (0..30000).map(|i| ((i * 7919 % 2003) as f32 / 2003.0 - 0.5) * (-(i as f32) / 9000.0).exp()).collect();
+        let x: Vec<f32> =
+            (0..30000).map(|i| ((i * 7919 % 2003) as f32 / 2003.0 - 0.5) * (-(i as f32) / 9000.0).exp()).collect();
         let s = Arc::new(Sample { rate: 44100, left: x.clone(), right: x });
         let mut plain = Engine::new(48000.0);
         plain.sample = Some(s.clone());
@@ -1982,7 +2005,8 @@ mod tests {
         let x: Vec<f32> = (0..24000)
             .map(|i| {
                 let t = i as f64 / 48000.0;
-                ((2.0 * PI * (50.0 * t + 110.0 / 30.0 * (1.0 - (-30.0 * t).exp()))).sin() * (-12.0 * t).exp() * 0.9) as f32
+                ((2.0 * PI * (50.0 * t + 110.0 / 30.0 * (1.0 - (-30.0 * t).exp()))).sin() * (-12.0 * t).exp() * 0.9)
+                    as f32
             })
             .collect();
         let s = Sample { rate: 48000, left: x.clone(), right: x };

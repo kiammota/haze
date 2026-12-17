@@ -41,7 +41,6 @@ pub fn chord_name(k: i32) -> String {
     }
 }
 
-
 /// Whether value `m` reaches the sound today: the level adjustments; polyphony, slide, porta / mono, swing and cut
 /// groups (the engine's note rules); root note, fine tuning and main pitch (the channel's pitch); "Add to key" when
 /// `v.sampler`. The others (gate, shift, full porta, tracking, arpeggiator, echo delay) are drawn greyed out.
@@ -97,10 +96,14 @@ const ARP_DIR_NAMES: [&str; 6] = ["off", "up", "down", "up and down (bounce)", "
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Kind {
     /// FL x / y centre, ball radius, ring radius, dot colour.
-    Knob { bipolar: bool },
+    Knob {
+        bipolar: bool,
+    },
     Radio,
     /// A number box; `dash` = 0 shows `---`.
-    Spin { dash: bool },
+    Spin {
+        dash: bool,
+    },
     List,
     Slider,
     Other,
@@ -111,10 +114,17 @@ fn kind(m: M) -> Kind {
         M::LevelPan | M::LevelVol | M::LevelModX | M::LevelModY => Kind::Knob { bipolar: true },
         M::VolPan | M::VolModX | M::VolModY | M::KeyPan | M::KeyModX | M::KeyModY => Kind::Knob { bipolar: true },
         M::EchoPan | M::EchoModX | M::EchoModY | M::EchoPitch => Kind::Knob { bipolar: true },
-        M::PolySlide | M::TimeGate | M::TimeShift | M::TimeSwing | M::ArpTime | M::ArpGate | M::EchoFeed | M::EchoTime => {
-            Kind::Knob { bipolar: false }
+        M::PolySlide
+        | M::TimeGate
+        | M::TimeShift
+        | M::TimeSwing
+        | M::ArpTime
+        | M::ArpGate
+        | M::EchoFeed
+        | M::EchoTime => Kind::Knob { bipolar: false },
+        M::Porta | M::Mono | M::FullPorta | M::ArpSlide | M::PingPong | M::FatMode | M::MainPitch | M::AddKey => {
+            Kind::Radio
         }
-        M::Porta | M::Mono | M::FullPorta | M::ArpSlide | M::PingPong | M::FatMode | M::MainPitch | M::AddKey => Kind::Radio,
         M::PolyMax | M::Cut | M::CutBy | M::ArpRepeat => Kind::Spin { dash: true },
         M::ArpRange | M::Echoes => Kind::Spin { dash: false },
         M::ArpChord => Kind::List,
@@ -291,7 +301,15 @@ pub struct MiscUi {
 
 impl Default for MiscUi {
     fn default() -> Self {
-        MiscUi { track_key: true, kb_scroll: 96.0 - 3.0 * OCTAVE, drag: None, bar_drag: None, hover: None, held: None, hint: String::new() }
+        MiscUi {
+            track_key: true,
+            kb_scroll: 96.0 - 3.0 * OCTAVE,
+            drag: None,
+            bar_drag: None,
+            hover: None,
+            held: None,
+            hint: String::new(),
+        }
     }
 }
 
@@ -444,7 +462,9 @@ pub fn list_entries(m: M) -> Vec<(String, f32)> {
             let (lo, hi) = range_of(m);
             let dash = matches!(kind(m), Kind::Spin { dash: true });
             let top = hi.min(if m == M::PolyMax { 32.0 } else { 16.0 });
-            (lo as i32..=top as i32).map(|i| (if dash && i == 0 { "---".to_string() } else { i.to_string() }, i as f32)).collect()
+            (lo as i32..=top as i32)
+                .map(|i| (if dash && i == 0 { "---".to_string() } else { i.to_string() }, i as f32))
+                .collect()
         }
     }
 }
@@ -591,7 +611,15 @@ pub fn paint(c: &mut Canvas, t: &Palette, ax: f32, ay: f32, v: &MiscVals, ui: &M
     }
     inst::label(c, t, 279.0 + dx(), 350.0 + dy(), "Fine tune", false);
     let (fx0, fx1, fcy) = FINE_SLIDER;
-    inst::hslider(c, t, fx0 + dx(), fx1 + dx(), fcy + dy(), (v.get(M::Fine) + 100.0) / 200.0, state_of(ui, v, Hit::Value(M::Fine)));
+    inst::hslider(
+        c,
+        t,
+        fx0 + dx(),
+        fx1 + dx(),
+        fcy + dy(),
+        (v.get(M::Fine) + 100.0) / 200.0,
+        state_of(ui, v, Hit::Value(M::Fine)),
+    );
     let (hx, hy) = p(TOUCH.0, TOUCH.1);
     let st = state_of(ui, v, Hit::Touch);
     // The Lemon design boxes the hand like Lemon Sampler's multi-touch button.
@@ -633,7 +661,13 @@ fn headers(c: &mut Canvas, t: &Palette, v: &MiscVals, ui: &MiscUi) {
         if on {
             c.fill_rect(rect(x0, x1, 80.0, 97.0), t.s(0x1b1d1e));
         }
-        let col = if on { t.a(0xffa830) } else if st.hover { t.tx(0xffffff) } else { t.tx(0xd2d8dc) };
+        let col = if on {
+            t.a(0xffa830)
+        } else if st.hover {
+            t.tx(0xffffff)
+        } else {
+            t.tx(0xd2d8dc)
+        };
         c.text(inst::LABEL, x, ty, col, s);
     }
     c.text(tf, 497.0 + dx(), ty, title_col, "Tracking");
@@ -699,8 +733,23 @@ fn spin_box(c: &mut Canvas, t: &Palette, r: Rect, text: Option<&str>, st: KS) {
         let mut g = Glyph::new();
         g.polygon(&[(ax - 2.5, cy - 2.0), (ax + 2.5, cy - 2.0), (ax, cy - 5.0)]);
         g.polygon(&[(ax - 2.5, cy + 2.0), (ax + 2.5, cy + 2.0), (ax, cy + 5.0)]);
-        c.glyph(if st.disabled { plug::OFF } else if st.hover { brand::MAIN } else { plug::DIM }, &g);
-        let ink = if st.disabled { plug::FAINT } else if st.hover { Color::rgb(0xffffff) } else { brand::TEXT };
+        c.glyph(
+            if st.disabled {
+                plug::OFF
+            } else if st.hover {
+                brand::MAIN
+            } else {
+                plug::DIM
+            },
+            &g,
+        );
+        let ink = if st.disabled {
+            plug::FAINT
+        } else if st.hover {
+            Color::rgb(0xffffff)
+        } else {
+            brand::TEXT
+        };
         match text {
             None => c.fill_rect(Rect::new((r.x + r.w / 2.0 - 7.0).round(), cy.round(), 8.0, 1.0), ink),
             Some(s) => {
@@ -749,7 +798,16 @@ fn dark_button(c: &mut Canvas, t: &Palette, r: Rect, s: &str, st: KS) {
 }
 
 /// The kit slider with an optional fill colour from the left end to the thumb, and the thumb line in that colour.
-fn slider_track(c: &mut Canvas, t: &Palette, x0: f32, x1: f32, cy: f32, value: f32, st: KS, fill: Option<Color>) -> Rect {
+fn slider_track(
+    c: &mut Canvas,
+    t: &Palette,
+    x0: f32,
+    x1: f32,
+    cy: f32,
+    value: f32,
+    st: KS,
+    fill: Option<Color>,
+) -> Rect {
     let track = inst::hslider(c, t, x0, x1, cy, value, st);
     if let Some(col) = fill {
         let tx = track.x + track.w * value.clamp(0.0, 1.0);
@@ -820,7 +878,11 @@ fn keyboard(c: &mut Canvas, t: &Palette, root: u8, ui: &MiscUi) {
     c.fill_rect(bar, t.s(0x1b1d1e));
     let (tx, tw) = thumb(ui);
     let lit = ui.bar_drag.is_some() || ui.hover == Some(Hit::ScrollBar);
-    c.fill_rrect(Rect::new(tx + dx(), bar.y + 4.0, tw, bar.h - 8.0), 2.0, if lit { t.s(0x3c3e40) } else { t.s(0x313334) });
+    c.fill_rrect(
+        Rect::new(tx + dx(), bar.y + 4.0, tw, bar.h - 8.0),
+        2.0,
+        if lit { t.s(0x3c3e40) } else { t.s(0x313334) },
+    );
     c.pop_clip();
 }
 
@@ -1043,7 +1105,10 @@ mod tests {
         // The arpeggiator's values as the file stores them (spec: audio/channel-misc.md "Settings").
         assert_eq!(value_text(M::ArpDir, 3.0), "up and down (bounce)");
         assert_eq!(value_text(M::ArpDir, 4.0), "up and down (sticky)");
-        assert_eq!((value_text(M::ArpChord, -1.0), value_text(M::ArpChord, 0.0), value_text(M::ArpChord, 1.0)), ("Held notes".into(), "Note alone".into(), "Major".into()));
+        assert_eq!(
+            (value_text(M::ArpChord, -1.0), value_text(M::ArpChord, 0.0), value_text(M::ArpChord, 1.0)),
+            ("Held notes".into(), "Note alone".into(), "Major".into())
+        );
         let chords = list_entries(M::ArpChord);
         assert_eq!((chords.len(), chords[0].1, chords[chords.len() - 1].1), (90, -1.0, 88.0));
         assert_eq!((value_text(M::ArpRepeat, 1.0), list_entries(M::ArpRepeat).len()), ("1".into(), 6));

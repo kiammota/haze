@@ -97,7 +97,6 @@ pub enum CloseAll {
     Plugins,
 }
 
-
 /// Resize edge bits for `Action::WinResize`.
 pub const EDGE_L: u8 = 1;
 pub const EDGE_R: u8 = 2;
@@ -700,7 +699,8 @@ struct Part {
     area: Rect,
 }
 
-impl Ui<'_> { // This code is a part of L e m o n S t u d i o.
+impl Ui<'_> {
+    // This code is a part of L e m o n S t u d i o.
     /// Paint one part of the frame, or, when it has painted before and `area` (where it paints now) and where it
     /// drew last time both miss the clip, keep last paint's hits for it instead.
     pub fn part(&mut self, seg: Seg, area: Rect, paint: impl FnOnce(&mut Self)) {
@@ -720,7 +720,14 @@ impl Ui<'_> { // This code is a part of L e m o n S t u d i o.
                     let p = &self.keep.parts[i];
                     (p.hits.clone(), p.bars.clone(), p.live.clone(), p.area)
                 };
-                let dummy = || Hit { rect: Rect::default(), action: Action::Swallow, hint: Cow::Borrowed(""), win: None, menu: 0, reveal: None };
+                let dummy = || Hit {
+                    rect: Rect::default(),
+                    action: Action::Swallow,
+                    hint: Cow::Borrowed(""),
+                    win: None,
+                    menu: 0,
+                    reveal: None,
+                };
                 let prev = &mut self.keep.prev;
                 self.hits.extend(hits.map(|k| std::mem::replace(&mut prev[k], dummy())));
                 self.bars.extend_from_slice(&self.keep.prev_bars[bars]);
@@ -739,7 +746,13 @@ impl Ui<'_> { // This code is a part of L e m o n S t u d i o.
                 }
             }
         };
-        self.keep.next.push(Part { seg, hits: h0..self.hits.len(), bars: b0..self.bars.len(), live: l0..self.live.len(), area });
+        self.keep.next.push(Part {
+            seg,
+            hits: h0..self.hits.len(),
+            bars: b0..self.bars.len(),
+            live: l0..self.live.len(),
+            area,
+        });
     }
 
     /// Register a region whose look follows playback (repainted while playing, see `Live`).
@@ -894,7 +907,14 @@ impl Ui<'_> {
     /// A control that is drawn but does nothing yet: its hit only explains that (hint and click message), so it never
     /// lights up, toggles or acts. Draw the control greyed out: `kit::State::disabled`, `menu_pop_dim` text, or `veil`.
     pub fn off(&mut self, rect: Rect, name: &'static str) {
-        self.hits.push(Hit { rect, action: Action::Placeholder(name), hint: Cow::Owned(off_text(name)), win: self.win, menu: 0, reveal: None });
+        self.hits.push(Hit {
+            rect,
+            action: Action::Placeholder(name),
+            hint: Cow::Owned(off_text(name)),
+            win: self.win,
+            menu: 0,
+            reveal: None,
+        });
     }
 
     /// Greys out what was just drawn in `rect` (a disabled control without a disabled look of its own): a veil of the
@@ -942,129 +962,296 @@ pub enum Drag {
     /// Settings > MIDI: a handle of the mapping curve window (0 start, 1 middle, 2 end).
     MidiCurve(u8),
     /// Settings > MIDI: a Port or offset box, a step per 8 px up or down (`steps` taken so far).
-    MidiBox { part: crate::views::midi_page::MAct, y0: f32, steps: i32 },
+    MidiBox {
+        part: crate::views::midi_page::MAct,
+        y0: f32,
+        steps: i32,
+    },
     /// A value box of the Remote control settings box: a step per 8 px up or down (`steps` taken so far).
-    LinkBox { part: crate::remote::RAct, y0: f32, steps: i32 },
+    LinkBox {
+        part: crate::remote::RAct,
+        y0: f32,
+        steps: i32,
+    },
     /// A Touch controller pad or key held: the note follows the mouse (spec: ui/touch-controller.md §2).
     Touch,
     /// A stroke in the event editor (spec: ui/event-editor.md §3).
     Events(crate::events::Stroke),
     /// Vertical drag on the pattern name box steps the number (spec: ui/pattern-menu.md §1).
-    PatternBox { y0: f32, p0: u16 },
+    PatternBox {
+        y0: f32,
+        p0: u16,
+    },
     /// Move a floating window (offset of the mouse from its top-left).
-    Window { win: Win, dx: f32, dy: f32 },
+    Window {
+        win: Win,
+        dx: f32,
+        dy: f32,
+    },
     /// The toolbar editor: a panel, a palette tile, the logo or a row carried (spec: ui/toolbar-menu.md §8).
     Bar(crate::toolbar::BarDrag),
     /// Resize a Playlist / Mixer / Piano roll window (`r0` = its rect when the drag began).
-    WinResize { win: Win, edges: u8, m0: (f32, f32), r0: Rect },
+    WinResize {
+        win: Win,
+        edges: u8,
+        m0: (f32, f32),
+        r0: Rect,
+    },
     /// Resize the channel rack from its right / bottom edges.
-    RackResize { edges: u8, m0: (f32, f32), s0: (f32, f32) },
+    RackResize {
+        edges: u8,
+        m0: (f32, f32),
+        s0: (f32, f32),
+    },
     /// Change a channel's mixer track (spec: ui/channel-rack.md §5).
-    RackMixer { ch: usize, y0: f32, v0: u16 },
+    RackMixer {
+        ch: usize,
+        y0: f32,
+        v0: u16,
+    },
     /// A mixer fader: `track` follows the mouse from `v0`. `others` are the other selected tracks, which move with it, with
     /// their kept levels, `level` being `track`'s (spec: ui/mixer.md §4). `rate`: a quarter with Ctrl; `same`: Shift,
     /// the others take `track`'s value.
-    Fader { track: u16, y0: f32, v0: f64, level: f64, others: Vec<(u16, f64)>, rate: f64, same: bool, detent: bool },
+    Fader {
+        track: u16,
+        y0: f32,
+        v0: f64,
+        level: f64,
+        others: Vec<(u16, f64)>,
+        rate: f64,
+        same: bool,
+        detent: bool,
+    },
     /// A press on a track's equaliser graph `g`: band `band` follows the cursor.
-    EqGraph { track: u16, band: u8, g: Rect },
+    EqGraph {
+        track: u16,
+        band: u8,
+        g: Rect,
+    },
     /// The Limit dialog's keys held (either button): the key under the mouse becomes the green key; its name strip held:
     /// range end `high` (else the low one) follows; its scroll bar's handle held `dx` px right of its left edge (spec:
     /// ui/piano-limit.md §1, §5).
     LimitKeys,
-    LimitEnd { high: bool },
-    LimitScroll { dx: f32 },
+    LimitEnd {
+        high: bool,
+    },
+    LimitScroll {
+        dx: f32,
+    },
     /// A plain press on a mixer strip, held: the strip under the cursor is selected as it slides across, to preview
     /// tracks one after another.
     MixSelect,
     /// Ctrl+Shift+press on a mixer strip, held: every strip from `from` to the one under the cursor joins the selection,
     /// which keeps the tracks selected before (spec: ui/mixer.md §2).
-    MixSweep { from: u16 },
+    MixSweep {
+        from: u16,
+    },
     /// The mixer slot menu's "Save preset as..." dragged out of the menu: a copy of slot `slot` of track `track` goes
     /// where it is released (spec: ui/mixer-selection.md §2, `crate::mixer::slot_drag`).
-    SlotCopy { track: u16, slot: u8 },
-    Tempo { y0: f32, t0: f64, step: f64 },
+    SlotCopy {
+        track: u16,
+        slot: u8,
+    },
+    Tempo {
+        y0: f32,
+        t0: f64,
+        step: f64,
+    },
     /// The song position slider's handle (`dx` = grab offset from its centre), or the button held on its track (the
     /// next step is due at `next`) (spec: ui/song-position-slider.md §3).
-    SongPos { dx: f32 },
-    SongPosHold { next: std::time::Instant },
+    SongPos {
+        dx: f32,
+    },
+    SongPosHold {
+        next: std::time::Instant,
+    },
     /// The piano roll's grid / event panel splitter: `dy` = grab offset from the band's top, `top` = the grid's top,
     /// `h` = the height the grid and the panel share.
-    PianoSplit { dy: f32, top: f32, h: f32 },
+    PianoSplit {
+        dy: f32,
+        top: f32,
+        h: f32,
+    },
     /// The browser's splitter: `dx` = grab offset from the browser's right edge (spec: ui/browser.md §9).
-    BrowserSplit { dx: f32 },
+    BrowserSplit {
+        dx: f32,
+    },
     /// Dragging inside the browser search field to select text from `anchor` (char index).
-    BrowserSearchSelect { anchor: usize },
+    BrowserSearchSelect {
+        anchor: usize,
+    },
     /// Monitor debug panel slider.
     MonParam(usize),
     /// Cable physics debug panel slider.
     CableParam(usize),
     /// Piano roll: move notes (originals by index), resize their ends, erase, draw velocities.
-    NoteMove { x0: f32, y0: f32, orig: Vec<(usize, Note)> },
-    NoteResize { x0: f32, orig: Vec<(usize, Note)> },
+    NoteMove {
+        x0: f32,
+        y0: f32,
+        orig: Vec<(usize, Note)>,
+    },
+    NoteResize {
+        x0: f32,
+        orig: Vec<(usize, Note)>,
+    },
     NoteErase,
     /// Mute tool swipe: every note touched gets `on` (the first note's new state, §9).
-    NoteMute { on: bool },
+    NoteMute {
+        on: bool,
+    },
     /// Paint tool: notes back to back on `key` from `start`, `len` apart (§9).
-    NotePaint { key: i32, start: u32, len: u32 },
+    NotePaint {
+        key: i32,
+        start: u32,
+        len: u32,
+    },
     /// Select tool marquee from (x0, y0); `base` = selection kept (Ctrl adds).
-    Marquee { x0: f32, y0: f32, base: Vec<usize> },
+    Marquee {
+        x0: f32,
+        y0: f32,
+        base: Vec<usize>,
+    },
     /// Slice tool line, Zoom tool box, Playback scrub.
     Slice,
-    ZoomBox { x0: f32, y0: f32 },
-    Scrub { tick: f32 },
+    ZoomBox {
+        x0: f32,
+        y0: f32,
+    },
+    Scrub {
+        tick: f32,
+    },
     /// Ruler: move the play-start marker; right-drag a time selection from `t0`.
     Marker,
     /// Ruler in SONG mode over a pattern the playlist plays: the song position follows (see `piano_song_seek`).
     SongRuler,
-    TimeSel { t0: u32 },
+    TimeSel {
+        t0: u32,
+    },
     /// Painting the event panel (note property or channel control points).
-    Velocity { last_x: f32, last_y: f32 },
+    Velocity {
+        last_x: f32,
+        last_y: f32,
+    },
     /// Right-drag in a channel lane deletes its points (a Haze choice, spec §7b).
-    ControlErase { last_x: f32 },
-    Knob { id: crate::knobs::KnobId, y0: f32, v0: f32 },
+    ControlErase {
+        last_x: f32,
+    },
+    Knob {
+        id: crate::knobs::KnobId,
+        y0: f32,
+        v0: f32,
+    },
     /// Left button held on the piano keyboard: each key entered is auditioned (§8).
-    PianoKeys { key: i32 },
+    PianoKeys {
+        key: i32,
+    },
     /// Scroll axes from a start mouse position: value = start + (mouse - m0) × ratio per axis
     /// (ratio < 0 grabs the content, as with the middle button).
-    Scroll { m0: (f32, f32), axes: Vec<(Scroll, bool, f32, f32)> },
+    Scroll {
+        m0: (f32, f32),
+        axes: Vec<(Scroll, bool, f32, f32)>,
+    },
     /// Ctrl+middle-drag in the piano roll: vertical movement zooms the key rows around `y0` (up = taller rows,
     /// spec: ui/piano-roll.md §3a).
-    PianoRowZoom { y0: f32, row0: f32 },
+    PianoRowZoom {
+        y0: f32,
+        row0: f32,
+    },
     /// Right-drag on a horizontal scroll bar: horizontal mouse movement scrolls the bar, vertical movement
     /// zooms its axis around the view centre (up = zoom in).
-    BarZoom { t: Scroll, m0: (f32, f32), p0: f32, ratio: f32, z0: f32, center: f32, view: f32 },
+    BarZoom {
+        t: Scroll,
+        m0: (f32, f32),
+        p0: f32,
+        ratio: f32,
+        z0: f32,
+        center: f32,
+        view: f32,
+    },
     /// Left-drag on an end of the Playlist's or Piano roll's horizontal thumb (spec: ui/scroll-bars.md §4): the end
     /// follows the mouse while the other end stays on the same time, so the view zooms. `fixed` = the other end and `units` = the
     /// whole bar, both in content pixels at zoom 1; `grab` = where the mouse held the end, relative to it.
-    BarEdge { t: Scroll, right: bool, fixed: f32, units: f32, grab: f32 },
+    BarEdge {
+        t: Scroll,
+        right: bool,
+        fixed: f32,
+        units: f32,
+        grab: f32,
+    },
     /// Right-drag on a vertical scroll bar: vertical movement scrolls (as in FL), horizontal movement resizes the
     /// rows around the view centre where the bar has rows (right = taller). `last` = mouse at the previous move,
     /// `row` = unrounded row height so slow drags still add up (None: the bar only scrolls). Spec: ui/scroll-bars.md.
-    BarRows { t: Scroll, last: (f32, f32), row: Option<f32> },
+    BarRows {
+        t: Scroll,
+        last: (f32, f32),
+        row: Option<f32>,
+    },
     /// A playlist drag (spec: ui/playlist.md).
     Pl(crate::playlist::PlDrag),
     /// A browser item pressed (`started` once it moved far enough), spec: ui/browser.md §3.
-    Browser { item: views::browser::Item, label: String, m0: (f32, f32), started: bool },
+    Browser {
+        item: views::browser::Item,
+        label: String,
+        m0: (f32, f32),
+        started: bool,
+    },
     /// Channel rack (spec: ui/channel-rack.md): step painting along the start row (§9), slot range select (§8),
     /// name width (§7), pattern length (§7), a row's loop length (§15), graph editor values (§14).
-    RackPaint { row: usize, on: bool, last: u32 },
-    RackSel { from: usize },
-    RackDots { x0: f32, p0: u32 },
-    RackLen { y0: f32, v0: u32 },
-    RackLoopLen { row: usize, y0: f32, v0: i32 },
+    RackPaint {
+        row: usize,
+        on: bool,
+        last: u32,
+    },
+    RackSel {
+        from: usize,
+    },
+    RackDots {
+        x0: f32,
+        p0: u32,
+    },
+    RackLen {
+        y0: f32,
+        v0: u32,
+    },
+    RackLoopLen {
+        row: usize,
+        y0: f32,
+        v0: i32,
+    },
     RackGraph,
     /// A dialog's caption (offset of the mouse from its top-left), the file list's scroll bar (`ratio` = list pixels
     /// per pixel moved), spec: ui/dialogs.md.
-    Dialog { dx: f32, dy: f32 },
-    DialogBar { y0: f32, s0: f32, ratio: f32 },
+    Dialog {
+        dx: f32,
+        dy: f32,
+    },
+    DialogBar {
+        y0: f32,
+        s0: f32,
+        ratio: f32,
+    },
     /// The settings window's title bar (offset of the mouse from the window's top-left; issue #481).
-    Settings { dx: f32, dy: f32 },
+    Settings {
+        dx: f32,
+        dy: f32,
+    },
     /// A slider declared in `crate::prefs` follows the mouse along its track (`w` wide from `x`).
-    PrefSlider { label: &'static str, x: f32, w: f32 },
+    PrefSlider {
+        label: &'static str,
+        x: f32,
+        w: f32,
+    },
     /// General ▸ Display's PPI ruler, pressed at `x0` while it showed `n0` (`crate::ppi::dragged`).
-    Ppi { x0: f32, n0: u16 },
+    Ppi {
+        x0: f32,
+        n0: u16,
+    },
     /// Theme ▸ Adjustments knob `i`, pressed at height `y0` at position `p0` (`crate::theme_adjust`).
-    ThemeKnob { i: usize, y0: f32, p0: f32 },
+    ThemeKnob {
+        i: usize,
+        y0: f32,
+        p0: f32,
+    },
     /// The colour picker's saturation / brightness square and hue strip (their rects).
     PickSv(Rect),
     PickHue(Rect),
@@ -1315,7 +1502,12 @@ impl State {
     /// what closed is known while the canvas still shows it.
     pub fn note_closed_menus(&mut self) {
         let popup = self.playlist.popup.as_ref();
-        let closed = [popup.is_none(), popup.is_none_or(|p| p.sub.is_none()), self.menu_open.is_none(), !self.shown(Win::PluginPalette)];
+        let closed = [
+            popup.is_none(),
+            popup.is_none_or(|p| p.sub.is_none()),
+            self.menu_open.is_none(),
+            !self.shown(Win::PluginPalette),
+        ];
         self.motion.get_mut().menus_closed(closed);
     }
 
@@ -1351,7 +1543,10 @@ impl State {
         match w {
             Win::ChannelRack => {
                 let (_, (aw, ah)) = self.rack_area();
-                (views::rack::min_w(self) + (aw - self.rack_size.0).max(0.0), views::rack::MIN_H + (ah - self.rack_size.1).max(0.0))
+                (
+                    views::rack::min_w(self) + (aw - self.rack_size.0).max(0.0),
+                    views::rack::MIN_H + (ah - self.rack_size.1).max(0.0),
+                )
             }
             w => w.min_size(),
         }
@@ -1619,7 +1814,9 @@ pub fn play_in(ses: &mut crate::session::Session, sel: Option<(u32, u32)>, bars:
     let song = ses.song_mode();
     let audio_starting = ses.audio_rec.as_ref().is_some_and(|r| !r.ending());
     if song && !audio_starting && ses.project.arrangement().is_none_or(|a| a.clips.is_empty()) {
-        ses.touched.views.push(crate::session::View::Message("The arranger is empty: nothing to play as a song".into()));
+        ses.touched
+            .views
+            .push(crate::session::View::Message("The arranger is empty: nothing to play as a song".into()));
         ses.touched.repaint = true;
         return;
     }
@@ -1685,7 +1882,10 @@ impl App {
                 menu_open: None,
                 menu_sub: None,
                 lane_menu: false,
-                settings: views::settings::SettingsUi { native: session::native::settings_shown(), ..Default::default() },
+                settings: views::settings::SettingsUi {
+                    native: session::native::settings_shown(),
+                    ..Default::default()
+                },
                 fl_text: saved_fl_text(),
                 theme_base: saved_fl_text(),
                 playlist_scroll: (0.0, 0.0),
@@ -1883,7 +2083,9 @@ impl App {
             return;
         }
         let playing = self.state.session.transport.playing();
-        let context = |a: &App| format!("{} ({})", a.title(), crate::audio_cfg::AudioCfg::current().text().replace('\n', " ").trim());
+        let context = |a: &App| {
+            format!("{} ({})", a.title(), crate::audio_cfg::AudioCfg::current().text().replace('\n', " ").trim())
+        };
         if playing && !self.audio_playing {
             crate::dropout_log::write(&format!("play: {}", context(self)));
         }
@@ -1897,9 +2099,10 @@ impl App {
 
     pub fn title(&self) -> String {
         let s = &self.state;
-        let name = s.session.project.info.title.clone().filter(|t| !t.is_empty()).or_else(|| {
-            s.session.path.as_ref().and_then(|p| p.file_stem()).map(|n| n.to_string_lossy().into_owned())
-        });
+        let name =
+            s.session.project.info.title.clone().filter(|t| !t.is_empty()).or_else(|| {
+                s.session.path.as_ref().and_then(|p| p.file_stem()).map(|n| n.to_string_lossy().into_owned())
+            });
         match name {
             Some(n) => format!("[{n}]"),
             None => "[untitled]".into(),
@@ -1926,12 +2129,17 @@ impl App {
         };
         if let Some(v) = legacy {
             let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-            let saved = if v.trim().is_empty() { "an older version".to_string() } else { format!("version {}", v.trim()) };
+            let saved =
+                if v.trim().is_empty() { "an older version".to_string() } else { format!("version {}", v.trim()) };
             let rest = format!(
                 ".\n\nIt was saved by {saved}, in an older file layout that Haze could not convert.\n\nOpen the project in \
                  version 24.2 or later, save it again, then open the new copy here."
             );
-            self.tell(crate::dialog::Kind::Info, "Project not supported", crate::dialog::spans(&["Haze cannot open ", &name, &rest]));
+            self.tell(
+                crate::dialog::Kind::Info,
+                "Project not supported",
+                crate::dialog::spans(&["Haze cannot open ", &name, &rest]),
+            );
         }
         match result {
             Ok((file, project)) => {
@@ -1951,7 +2159,11 @@ impl App {
                     // Saved by a version that has features this one does not: those parts do not play.
                     let unknown = crate::lemon_state::unknown_features(&f);
                     if !unknown.is_empty() {
-                        self.state.message = Some(format!("{}. This version doesn't play: {}", self.state.message.take().unwrap_or_default(), unknown.join(", ")));
+                        self.state.message = Some(format!(
+                            "{}. This version doesn't play: {}",
+                            self.state.message.take().unwrap_or_default(),
+                            unknown.join(", ")
+                        ));
                     }
                     self.state.session.file = Some(f);
                 }
@@ -1981,7 +2193,9 @@ impl App {
     /// Saves the project to its file, or asks where (a project without one, or one opened from an FLP, which is never
     /// saved over: spec flp/lemon-format.md "Opening and saving"); then `next`, once it is saved.
     fn save_then(&mut self, next: Option<crate::dialog::Next>) {
-        let Some(path) = self.state.session.path.clone().filter(|p| !crate::project_files::is_flp(p)) else { return self.save_dialog(next) };
+        let Some(path) = self.state.session.path.clone().filter(|p| !crate::project_files::is_flp(p)) else {
+            return self.save_dialog(next);
+        };
         self.save_to(path);
         if let Some(n) = next {
             self.go_on_if_saved(n);
@@ -2002,7 +2216,11 @@ impl App {
         use crate::filedlg::{FileDlg, Mode};
         use crate::project_files::{as_lemon, EXT};
         let path = self.state.session.path.clone();
-        let name = path.as_deref().map(as_lemon).and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_else(|| format!("Untitled.{EXT}"));
+        let name = path
+            .as_deref()
+            .map(as_lemon)
+            .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .unwrap_or_else(|| format!("Untitled.{EXT}"));
         let dlg = FileDlg::new(Mode::Save, "Save project as", "project", crate::dialog::Then::SaveProject(next))
             .filter("Haze project", &[EXT])
             .start(path.as_deref().and_then(|p| p.parent()))
@@ -2046,7 +2264,9 @@ impl App {
     pub fn export_tick(&mut self) {
         match crate::export::poll(&mut self.state.session) {
             crate::export::Polled::Idle => {}
-            crate::export::Polled::Running => self.damage_rect(crate::loading_ui::panel_rect(self.state.screen).outset(4.0)),
+            crate::export::Polled::Running => {
+                self.damage_rect(crate::loading_ui::panel_rect(self.state.screen).outset(4.0))
+            }
             crate::export::Polled::Done(name, r) => {
                 if let Some(p) = self.state.session.pattern_render.take() {
                     return self.pattern_render_done(p, r);
@@ -2095,7 +2315,12 @@ impl App {
 
     /// The interface's part of a save (`project_io::write_in`) or, with `copy`, of a copy (`project_io::copy_in`): what
     /// it stores into the project and the file (the playlist's view, its own state, the time spent, the data folder).
-    fn write_with(&mut self, target: &std::path::Path, edit: &mut dyn FnMut(&mut model::Project), copy: bool) -> (Result<u64, String>, String) {
+    fn write_with(
+        &mut self,
+        target: &std::path::Path,
+        edit: &mut dyn FnMut(&mut model::Project),
+        copy: bool,
+    ) -> (Result<u64, String>, String) {
         let kept = copy.then(|| crate::project_io::Kept::of(&self.state.session));
         // A file saved over is kept as an "overwritten on" backup (spec: ui/settings-choices.md "Backup files").
         crate::backup::keep_overwritten(target, crate::data_folder::backup_folder(&self.state.session, Some(target)));
@@ -2132,7 +2357,11 @@ impl App {
     }
 
     /// `save_copy`, with `edit` changing what is written (`write_project`).
-    pub fn save_copy_with(&mut self, target: PathBuf, edit: &mut dyn FnMut(&mut model::Project)) -> Option<Result<(), String>> {
+    pub fn save_copy_with(
+        &mut self,
+        target: PathBuf,
+        edit: &mut dyn FnMut(&mut model::Project),
+    ) -> Option<Result<(), String>> {
         if self.state.session.loading.is_some() || self.state.session.export.is_some() {
             return None;
         }
@@ -2144,7 +2373,11 @@ impl App {
     pub fn mark_saved(&mut self) {
         // New things get their ids before the copy, so ids alone are no unsaved change.
         crate::control::settle_in(&mut self.state.session);
-        self.state.session.saved = (self.state.session.project.clone(), self.state.tempo(), crate::lemon_state_ui::saved_form(&self.state, &self.state.session.plugins));
+        self.state.session.saved = (
+            self.state.session.project.clone(),
+            self.state.tempo(),
+            crate::lemon_state_ui::saved_form(&self.state, &self.state.session.plugins),
+        );
         self.state.session.plugin_edited = false;
     }
 
@@ -2194,12 +2427,19 @@ impl App {
         if !self.unsaved() || quiet {
             return self.go_on(next);
         }
-        let name = self.state.session.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
+        let name =
+            self.state.session.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
         let text = match &name {
             Some(n) => spans(&["Save the changes to ", n, &format!(" before {doing}?")]),
             None => spans(&[&format!("Save the changes to the new project before {doing}?")]),
         };
-        self.show_msg(Msg::new(Kind::Question, "Confirm", text, &[Answer::Yes, Answer::No, Answer::Cancel], Then::Discard(next)));
+        self.show_msg(Msg::new(
+            Kind::Question,
+            "Confirm",
+            text,
+            &[Answer::Yes, Answer::No, Answer::Cancel],
+            Then::Discard(next),
+        ));
     }
 
     /// The work that waited for unsaved changes goes on.
@@ -2315,7 +2555,9 @@ impl App {
                     crate::zipped_ui::export(self, p);
                 }
             }
-            Then::ExportReplace => self.export_replace(reply == crate::dialog::Reply::Button(crate::dialog::Answer::Yes)),
+            Then::ExportReplace => {
+                self.export_replace(reply == crate::dialog::Reply::Button(crate::dialog::Answer::Yes))
+            }
             Then::GroupExport => {
                 if let Some(p) = file {
                     self.state.message = Some(crate::group_export::export(self, p));
@@ -2432,7 +2674,8 @@ impl App {
             }
             Then::PerfMarkers(count, spacing) => {
                 if reply == Reply::Button(Answer::Ok) {
-                    let m = crate::perform_ui::prepare_with(&mut self.state, crate::perform::MarkerForm { count, spacing });
+                    let m =
+                        crate::perform_ui::prepare_with(&mut self.state, crate::perform::MarkerForm { count, spacing });
                     self.state.message = Some(m);
                 }
             }
@@ -2444,7 +2687,11 @@ impl App {
             }
             Then::Proposal(n) => {
                 let s = &mut self.state;
-                let r = if reply == Reply::Button(Answer::Yes) { crate::control_ui::accept(s, n).map(|_| ()) } else { crate::control::discard(&mut s.session, n) };
+                let r = if reply == Reply::Button(Answer::Yes) {
+                    crate::control_ui::accept(s, n).map(|_| ())
+                } else {
+                    crate::control::discard(&mut s.session, n)
+                };
                 if let Err(e) = r {
                     s.message = Some(e);
                 }
@@ -2542,9 +2789,14 @@ impl App {
     /// FILE > Open: the open dialog, starting in the project's folder.
     fn open_dialog(&mut self) {
         let start = self.state.session.path.as_ref().and_then(|p| p.parent().map(std::path::Path::to_path_buf));
-        let dlg = crate::filedlg::FileDlg::new(crate::filedlg::Mode::Open, "Open project", "project", crate::dialog::Then::OpenProject)
-            .filter("Haze project", &["lemon", "flp", "zip"])
-            .start(start.as_deref());
+        let dlg = crate::filedlg::FileDlg::new(
+            crate::filedlg::Mode::Open,
+            "Open project",
+            "project",
+            crate::dialog::Then::OpenProject,
+        )
+        .filter("Haze project", &["lemon", "flp", "zip"])
+        .start(start.as_deref());
         self.file_dialog(dlg);
     }
 
@@ -2554,12 +2806,15 @@ impl App {
         let Some(path) = self.state.session.path.clone() else { return self.save(true) };
         let stem = path.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let (base, n) = match stem.rsplit_once('_') {
-            Some((b, d)) if !b.is_empty() && !d.is_empty() && d.chars().all(|c| c.is_ascii_digit()) => (b.to_string(), d.parse::<u32>().unwrap_or(1)),
+            Some((b, d)) if !b.is_empty() && !d.is_empty() && d.chars().all(|c| c.is_ascii_digit()) => {
+                (b.to_string(), d.parse::<u32>().unwrap_or(1))
+            }
             _ => (stem.clone(), 1),
         };
         let dir = path.parent().map(PathBuf::from).unwrap_or_default();
         let ext = crate::project_files::EXT;
-        let target = (n + 1..).map(|k| dir.join(format!("{base}_{k}.{ext}"))).find(|p| !p.exists()).expect("a free name");
+        let target =
+            (n + 1..).map(|k| dir.join(format!("{base}_{k}.{ext}"))).find(|p| !p.exists()).expect("a free name");
         self.save_to(target);
     }
 
@@ -2611,7 +2866,10 @@ impl App {
     /// A project is loading or an export is rendering: the window shows the progress and takes no input (spec:
     /// ui/project-loading.md §2).
     pub fn loading(&self) -> bool {
-        self.state.session.loading.is_some() || self.state.session.export.is_some() || self.state.session.missing.search.is_some() || self.state.session.zipping.is_some()
+        self.state.session.loading.is_some()
+            || self.state.session.export.is_some()
+            || self.state.session.missing.search.is_some()
+            || self.state.session.zipping.is_some()
     }
 
     /// The opened project's loading, for the startup splash: its progress (0..=1) and step, while it loads.
@@ -2684,7 +2942,8 @@ impl App {
             self.invalidate();
         }
         #[cfg(plugin_windows)]
-        if let Some(row) = self.state.session.pending_open.take().filter(|r| self.state.session.hosted_rows.contains(r)) {
+        if let Some(row) = self.state.session.pending_open.take().filter(|r| self.state.session.hosted_rows.contains(r))
+        {
             if let Some(info) = channel_info(&self.state.session.project, row) {
                 match self.state.editor_host.open_window(&mut self.state.session.plugins, row, info) {
                     Ok(()) => {
@@ -2709,8 +2968,15 @@ impl App {
                 if row >= crate::plugins::MEMBER_KEY {
                     return members.get(&row).cloned();
                 }
-                let info = if row >= crate::plugins::FX_KEY { crate::mixer::fx_info(project, row) } else { channel_info(project, row) };
-                info.map(|i| crate::plugin_window::ChannelInfo { icon: crate::playlist::window_icon(project, row), ..i })
+                let info = if row >= crate::plugins::FX_KEY {
+                    crate::mixer::fx_info(project, row)
+                } else {
+                    channel_info(project, row)
+                };
+                info.map(|i| crate::plugin_window::ChannelInfo {
+                    icon: crate::playlist::window_icon(project, row),
+                    ..i
+                })
             })
         };
         // No plugin windows here, so no requests.
@@ -2723,8 +2989,11 @@ impl App {
         // audio/track-io.md §1 "Signal": monitoring works while stopped).
         // The system's input device opens with the output only while a track with an input chosen hears it or is
         // armed, so the microphone is not held (and shown in use) the rest of the time.
-        crate::device::want_inputs(self.state.session.project.mixer.iter().any(|m| m.audio_in >= 0 && (m.monitored() || m.armed)));
-        let monitoring = self.state.session.project.mixer.iter().any(|m| m.monitored()) && crate::device::input_source().is_some();
+        crate::device::want_inputs(
+            self.state.session.project.mixer.iter().any(|m| m.audio_in >= 0 && (m.monitored() || m.armed)),
+        );
+        let monitoring =
+            self.state.session.project.mixer.iter().any(|m| m.monitored()) && crate::device::input_source().is_some();
         let listen = self.state.editor_host.editor_open() || monitoring;
         if listen {
             self.sync_live();
@@ -2736,7 +3005,8 @@ impl App {
             let code = k.code;
             if code != KeyCode::Unidentified {
                 // Space keeps playing / stopping the song (the typing keyboard does not use it).
-                if !self.typing_key(code, k.pressed, k.ctrl, k.alt) && k.pressed && code == crate::keys::KeyCode::Space {
+                if !self.typing_key(code, k.pressed, k.ctrl, k.alt) && k.pressed && code == crate::keys::KeyCode::Space
+                {
                     self.key(&crate::keys::Key::Named(crate::keys::NamedKey::Space), k.ctrl, k.alt);
                 }
             }
@@ -2746,7 +3016,13 @@ impl App {
         if !self.typing_held.is_empty() || !self.perf_typed.is_empty() {
             if let Some(map) = self.state.editor_host.frames.keys_down() {
                 let frames = &self.state.editor_host.frames;
-                let down: Vec<crate::keys::KeyCode> = self.typing_held.iter().map(|h| h.0).chain(self.perf_typed.iter().map(|h| h.0)).filter(|&c| frames.in_keymap(&map, c)).collect();
+                let down: Vec<crate::keys::KeyCode> = self
+                    .typing_held
+                    .iter()
+                    .map(|h| h.0)
+                    .chain(self.perf_typed.iter().map(|h| h.0))
+                    .filter(|&c| frames.in_keymap(&map, c))
+                    .collect();
                 self.release_keys_up(|code| down.contains(&code));
             }
         }
@@ -2771,7 +3047,9 @@ impl App {
                     }
                     // A native Wayland main window (Linux): the popups cannot be lifted above a plugin window there.
                     #[cfg(not(windows))]
-                    Request::Menu(..) | Request::Presets(..) | Request::MiscMenu(..) | Request::KnobMenu(..) if self.state.session.plugins.owner == 0 => {
+                    Request::Menu(..) | Request::Presets(..) | Request::MiscMenu(..) | Request::KnobMenu(..)
+                        if self.state.session.plugins.owner == 0 =>
+                    {
                         self.state.message = Some(off_text(PLUGIN_POPUPS));
                         self.invalidate();
                         continue;
@@ -2805,7 +3083,14 @@ impl App {
                         // mixer's slot menu has its own Replace ▸).
                         if row < self.state.session.project.channels.len() {
                             if let Some(i) = menu.items.iter_mut().find(|i| i.label == "Replace") {
-                                *i = crate::playlist::PItem::sub("Replace", crate::plugin_menu::items(&self.state, crate::plugin_menu::Target::Replace(row), true));
+                                *i = crate::playlist::PItem::sub(
+                                    "Replace",
+                                    crate::plugin_menu::items(
+                                        &self.state,
+                                        crate::plugin_menu::Target::Replace(row),
+                                        true,
+                                    ),
+                                );
                             }
                             // Outputs ▸: where a multi-output plugin's extra outputs play (spec: audio/multi-output.md).
                             if let Some(outs) = crate::rack::outputs_menu(self, row) {
@@ -2850,7 +3135,9 @@ impl App {
                         let (lx, ly) = self.screen_to_canvas(x, y);
                         self.state.playlist.popup = Some(match c {
                             // The channel's volume and pan: the rack's knob menu (spec: ui/channel-rack.md §19).
-                            crate::knobs::Control::Knob(k) => crate::rack::knob_menu(&self.state, k, self.automation_target(&Action::Knob(k)), lx, ly),
+                            crate::knobs::Control::Knob(k) => {
+                                crate::rack::knob_menu(&self.state, k, self.automation_target(&Action::Knob(k)), lx, ly)
+                            }
                             c => crate::knobs::reset_menu(c, lx, ly),
                         });
                         self.popup_lift = detached.then_some(row);
@@ -2859,12 +3146,12 @@ impl App {
                     }
                     // The channel's controls in a plugin window's strip or card: undo steps, a drag or a run of wheel
                     // notches of one knob one step (`control::run_edit`).
-                    Request::ToggleOn(row) => {
-                        crate::rack::toggle_on(&mut self.state, row)
-                    }
+                    Request::ToggleOn(row) => crate::rack::toggle_on(&mut self.state, row),
                     Request::Volume(row, v) => self.channel_control(row, ChannelControl::Volume, |c| c.volume = v),
                     Request::Pan(row, v) => self.channel_control(row, ChannelControl::Pan, |c| c.pan = v),
-                    Request::PitchCents(row, v) => self.channel_control(row, ChannelControl::Pitch, |c| c.pitch_cents = v),
+                    Request::PitchCents(row, v) => {
+                        self.channel_control(row, ChannelControl::Pitch, |c| c.pitch_cents = v)
+                    }
                     Request::PitchRange(row, r) => {
                         crate::mixer::track_ids(&mut self.state);
                         if let Some(id) = self.state.session.project.channels.get(row).map(|c| c.id.0) {
@@ -2872,7 +3159,9 @@ impl App {
                             if let crate::control::command::Command::SetChannel { pitch_range, .. } = &mut c {
                                 *pitch_range = Some(r.clamp(1, 48) as u8);
                             }
-                            if let Err(e) = crate::control_ui::command(&mut self.state, "Channel pitch range", None, vec![c]) {
+                            if let Err(e) =
+                                crate::control_ui::command(&mut self.state, "Channel pitch range", None, vec![c])
+                            {
                                 self.state.message = Some(e);
                             }
                         }
@@ -2893,7 +3182,12 @@ impl App {
                         // The plugin's own keyboard plays on the live stream, like the typing keyboard.
                         if on {
                             self.sync_live();
-                            self.state.session.live(crate::session::Live::NoteOn { row, key: u16::from(key), velocity: vel, midi: 0 });
+                            self.state.session.live(crate::session::Live::NoteOn {
+                                row,
+                                key: u16::from(key),
+                                velocity: vel,
+                                midi: 0,
+                            });
                         } else {
                             self.state.session.live(crate::session::Live::NoteOff { row, key: u16::from(key) });
                         }
@@ -3021,7 +3315,10 @@ impl App {
     /// main window, which the detached window covers).
     #[cfg(plugin_windows)]
     pub fn sync_lift(&mut self, canvas: &Canvas) {
-        let lifted = self.popup_lift.filter(|_| self.state.playlist.popup.is_some()).and_then(|r| self.state.editor_host.window_of(r));
+        let lifted = self
+            .popup_lift
+            .filter(|_| self.state.playlist.popup.is_some())
+            .and_then(|r| self.state.editor_host.window_of(r));
         let bounds = self.overlays.iter().copied().reduce(|a, b| a.union(&b));
         match (lifted, bounds) {
             (Some((frame, true)), Some(b)) => {
@@ -3035,7 +3332,13 @@ impl App {
                     }
                 }
                 let origin = (x as i32 + self.canvas_off.0, y as i32 + self.canvas_off.1);
-                self.state.editor_host.frames.lift_show(self.state.session.plugins.owner, frame, origin, (w as i32, h as i32), buf);
+                self.state.editor_host.frames.lift_show(
+                    self.state.session.plugins.owner,
+                    frame,
+                    origin,
+                    (w as i32, h as i32),
+                    buf,
+                );
             }
             _ => {
                 self.popup_lift = None;
@@ -3057,11 +3360,19 @@ impl App {
         }
         let k = self.state.session.plugins.scale;
         let (ox, oy) = self.canvas_off;
-        let px = |r: Rect| [(r.x * k).floor() as i32 + ox, (r.y * k).floor() as i32 + oy, (r.right() * k).ceil() as i32 + ox, (r.bottom() * k).ceil() as i32 + oy];
+        let px = |r: Rect| {
+            [
+                (r.x * k).floor() as i32 + ox,
+                (r.y * k).floor() as i32 + oy,
+                (r.right() * k).ceil() as i32 + ox,
+                (r.bottom() * k).ceil() as i32 + oy,
+            ]
+        };
         let work = px(self.state.work_rect());
         let over: Vec<[i32; 4]> = self.overlays.iter().map(|&r| px(r.outset(2.0))).collect();
         let z = self.state.z.clone();
-        let stacked: Vec<usize> = z.iter().filter_map(|w| if let Win::Hosted(r) = w { Some(*r) } else { None }).collect();
+        let stacked: Vec<usize> =
+            z.iter().filter_map(|w| if let Win::Hosted(r) = w { Some(*r) } else { None }).collect();
         self.state.editor_host.stack(&self.state.session.plugins, &stacked);
         let docked_at = z.iter().rposition(|&w| self.state.is_max(w));
         for (i, &w) in z.iter().enumerate() {
@@ -3101,8 +3412,10 @@ impl App {
             return false;
         }
         self.state.viewport = viewport;
-        if viewport.logical_size.0.is_finite() && viewport.logical_size.1.is_finite()
-            && viewport.logical_size.0 > 0.0 && viewport.logical_size.1 > 0.0
+        if viewport.logical_size.0.is_finite()
+            && viewport.logical_size.1.is_finite()
+            && viewport.logical_size.0 > 0.0
+            && viewport.logical_size.1 > 0.0
         {
             self.state.screen = viewport.logical_size;
         }
@@ -3244,7 +3557,9 @@ impl App {
             let stale: Vec<Rect> = self
                 .scroll_moves(d)
                 .into_iter()
-                .flat_map(|(r, sx, sy)| v.iter().map(move |o| moved_by(o.intersect(&r), sx, sy).outset(1.0).intersect(&r)))
+                .flat_map(|(r, sx, sy)| {
+                    v.iter().map(move |o| moved_by(o.intersect(&r), sx, sy).outset(1.0).intersect(&r))
+                })
                 .collect();
             for r in stale {
                 self.damage_rect(r);
@@ -3273,14 +3588,13 @@ impl App {
     /// What is drawn over the playlist: the drawn windows above it and the toolbar.
     fn playlist_covers(&self) -> Vec<Cover> {
         let s = &self.state;
-        let mut v: Vec<_> = s
-            .z
-            .iter()
-            .skip_while(|&&w| w != Win::Playlist)
-            .skip(1)
-            .filter(|&&w| matches!(w, Win::Mixer | Win::PianoRoll) || crate::floating::placed(w).is_some())
-            .map(|&w| Cover { bounds: self.win_bounds(w).outset(1.0), win: Some(w), solid: self.win_solid(w) })
-            .collect();
+        let mut v: Vec<_> =
+            s.z.iter()
+                .skip_while(|&&w| w != Win::Playlist)
+                .skip(1)
+                .filter(|&&w| matches!(w, Win::Mixer | Win::PianoRoll) || crate::floating::placed(w).is_some())
+                .map(|&w| Cover { bounds: self.win_bounds(w).outset(1.0), win: Some(w), solid: self.win_solid(w) })
+                .collect();
         if !s.toolbar.hidden {
             v.push(Cover { bounds: Rect::new(0.0, 0.0, s.screen.0, views::work_y(s) + 1.0), win: None, solid: None });
         }
@@ -3355,7 +3669,9 @@ impl App {
         let mut covers: Vec<(Rect, Option<Rect>)> = now
             .iter()
             .map(|c| match (c.win, c.solid) {
-                (Some(w), Some(solid)) if self.pl_covers.contains(c) => (views::paint_area(&self.state, w), Some(solid)),
+                (Some(w), Some(solid)) if self.pl_covers.contains(c) => {
+                    (views::paint_area(&self.state, w), Some(solid))
+                }
                 _ => (c.bounds, None),
             })
             .collect();
@@ -3373,7 +3689,8 @@ impl App {
                 paint.push(c.intersect(&r));
                 paint.push(moved_by(c, sx, sy).intersect(&r));
             }
-            let keep: Vec<Rect> = covers.iter().filter_map(|c| c.1).map(|s| s.intersect(&r)).filter(|k| !k.is_empty()).collect();
+            let keep: Vec<Rect> =
+                covers.iter().filter_map(|c| c.1).map(|s| s.intersect(&r)).filter(|k| !k.is_empty()).collect();
             self.shifts.push(Moved { area: r, dx: (sx * k) as i32, dy: (sy * k) as i32, keep: keep.clone() });
             let (sx, sy) = (sx as f32, sy as f32);
             // The strips scrolled into view (damage reaches out to whole device pixels, past the moved area's rounded edge).
@@ -3412,7 +3729,10 @@ impl App {
         use crate::cpu::{CpuCmd, Refresh};
         use crate::playlist::{Cmd, Mark, PItem, Popup};
         let c = &self.state.cpu;
-        let refresh = Refresh::ALL.iter().map(|&r| PItem::new(r.label(), Cmd::Cpu(CpuCmd::Refresh(r))).mark(Mark::Radio(c.refresh == r))).collect();
+        let refresh = Refresh::ALL
+            .iter()
+            .map(|&r| PItem::new(r.label(), Cmd::Cpu(CpuCmd::Refresh(r))).mark(Mark::Radio(c.refresh == r)))
+            .collect();
         let items = vec![
             PItem::sub("Refresh", refresh),
             PItem::sep(),
@@ -3420,7 +3740,8 @@ impl App {
             PItem::new("View FPS", Cmd::Cpu(CpuCmd::Fps(true))).mark(Mark::Radio(c.fps_view)),
             PItem::new("Misc", Cmd::Cpu(CpuCmd::Misc)).mark(Mark::Check(c.misc)),
             PItem::sep(),
-            PItem::new("Plugin performance monitor", Cmd::Cpu(CpuCmd::Monitor)).mark(Mark::Check(self.state.shown(Win::Perf))),
+            PItem::new("Plugin performance monitor", Cmd::Cpu(CpuCmd::Monitor))
+                .mark(Mark::Check(self.state.shown(Win::Perf))),
             PItem::new("Audio settings", Cmd::Cpu(CpuCmd::AudioSettings)),
         ];
         self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] });
@@ -3434,13 +3755,21 @@ impl App {
         use engine::metronome::Sound;
         let now = crate::metronome::sound();
         let mut items = vec![PItem::head("Metronome sound")];
-        items.extend(Sound::ALL.iter().map(|&s| PItem::new(s.label(), Cmd::MetronomeSound(s)).mark(Mark::Radio(s == now))));
+        items.extend(
+            Sound::ALL.iter().map(|&s| PItem::new(s.label(), Cmd::MetronomeSound(s)).mark(Mark::Radio(s == now))),
+        );
         let db = crate::metronome::volume();
         items.push(PItem::head("Metronome volume"));
         for v in engine::metronome::VOLUMES {
-            items.push(PItem::new(engine::metronome::volume_label(v), Cmd::MetronomeVolume(v)).mark(Mark::Radio(v == db)));
+            items.push(
+                PItem::new(engine::metronome::volume_label(v), Cmd::MetronomeVolume(v)).mark(Mark::Radio(v == db)),
+            );
         }
-        let bars = if Opt::Precount.on(&self.state.session.settings) { crate::record::precount_bars(&self.state.session.settings) } else { 0 };
+        let bars = if Opt::Precount.on(&self.state.session.settings) {
+            crate::record::precount_bars(&self.state.session.settings)
+        } else {
+            0
+        };
         items.push(PItem::head("Count-in"));
         for (label, n) in [("Off", 0), ("1 bar", 1), ("2 bars", 2)] {
             items.push(PItem::new(label, Cmd::Rec(RecCmd::Precount(n))).mark(Mark::Radio(bars == n)));
@@ -3458,7 +3787,10 @@ impl App {
     /// The auto-scrolling button's right-click menu (spec: ui/auto-scrolling.md §2).
     fn autoscroll_menu(&mut self, x: f32, y: f32) {
         use crate::playlist::{Cmd, Mark, PItem, Popup};
-        let items = vec![PItem::new("Continuous scrolling", Cmd::ContinuousScrolling).mark(Mark::Check(crate::autoscroll::continuous()))];
+        let items = vec![
+            PItem::new("Continuous scrolling", Cmd::ContinuousScrolling)
+                .mark(Mark::Check(crate::autoscroll::continuous())),
+        ];
         self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] });
     }
 
@@ -3481,12 +3813,23 @@ impl App {
     fn auto_scroll(&mut self) {
         let set = crate::autoscroll::get();
         let now = &self.shown;
-        if !set.on || !now.playing || now.paused || matches!(self.drag, Some(Drag::Scroll { .. } | Drag::BarZoom { .. } | Drag::BarEdge { .. } | Drag::BarRows { .. })) {
+        if !set.on
+            || !now.playing
+            || now.paused
+            || matches!(
+                self.drag,
+                Some(Drag::Scroll { .. } | Drag::BarZoom { .. } | Drag::BarEdge { .. } | Drag::BarRows { .. })
+            )
+        {
             return;
         }
         let tick = now.tick as f32;
         let ppq = f32::from(self.state.session.project.ppq.max(4));
-        let pattern_tick = if now.song { piano::pattern_tick_in_song(&self.state.session, now.tick).map(|t| t as f32) } else { Some(tick) };
+        let pattern_tick = if now.song {
+            piano::pattern_tick_in_song(&self.state.session, now.tick).map(|t| t as f32)
+        } else {
+            Some(tick)
+        };
         if now.song
             && let Some(g) = self.pl_grid.filter(|_| self.state.shown(Win::Playlist))
         {
@@ -3531,7 +3874,8 @@ impl App {
         if !s.perf.placed {
             let w = s.work_rect();
             let (pw, ph) = views::perf::SIZE;
-            s.perf.pos = ((w.x + (w.w - pw) / 2.0).max(0.0).round(), (w.y + (w.h - ph) / 2.0).max(views::work_y(s)).round());
+            s.perf.pos =
+                ((w.x + (w.w - pw) / 2.0).max(0.0).round(), (w.y + (w.h - ph) / 2.0).max(views::work_y(s)).round());
             s.perf.placed = true;
         }
         if !s.shown(Win::Perf) {
@@ -3569,7 +3913,13 @@ impl App {
             CloseAll::Unfocused if !self.state.no_focus => self.state.z.last().copied(),
             _ => None,
         };
-        let closing: Vec<Win> = self.state.z.iter().copied().filter(|&w| Some(w) != keep && (what != CloseAll::Plugins || plugin(w))).collect();
+        let closing: Vec<Win> = self
+            .state
+            .z
+            .iter()
+            .copied()
+            .filter(|&w| Some(w) != keep && (what != CloseAll::Plugins || plugin(w)))
+            .collect();
         // each as its × closes it: the monitor resets, a piano roll tool dialog puts the notes back
         for w in closing {
             self.act(Action::CloseWin(w));
@@ -3585,17 +3935,33 @@ impl App {
     /// Every hosted instance for the monitor, rack rows then mixer slots.
     pub fn perf_sources(&self) -> Vec<crate::perf::Source> {
         let p = &self.state.session.project;
-        self.state.session.plugins
+        self.state
+            .session
+            .plugins
             .hosted
             .iter()
             .map(|(&key, h)| {
                 let (synth, place) = match crate::plugins::fx_of(key) {
                     None if key >= crate::plugins::MEMBER_KEY => (false, self.member_place(key).unwrap_or_default()),
-                    None => (true, p.channels.get(key).map_or_else(|| format!("Channel {}", key + 1), |c| c.name.clone().unwrap_or_else(|| format!("Channel {}", c.index + 1)))),
+                    None => (
+                        true,
+                        p.channels.get(key).map_or_else(
+                            || format!("Channel {}", key + 1),
+                            |c| c.name.clone().unwrap_or_else(|| format!("Channel {}", c.index + 1)),
+                        ),
+                    ),
                     Some((0, slot)) => (false, format!("Master, slot {}", slot + 1)),
                     Some((track, slot)) => (false, format!("Bus {track}, slot {}", slot + 1)),
                 };
-                crate::perf::Source { key, name: h.name.clone(), patch: self.state.session.plugins.preset_name(key), place, synth, stopped: h.stopped(), meter: h.meter.clone() }
+                crate::perf::Source {
+                    key,
+                    name: h.name.clone(),
+                    patch: self.state.session.plugins.preset_name(key),
+                    place,
+                    synth,
+                    stopped: h.stopped(),
+                    meter: h.meter.clone(),
+                }
             })
             .collect()
     }
@@ -3684,7 +4050,8 @@ impl App {
         if !s.shown(Win::Strum) {
             if !s.strum.placed {
                 let (w, h) = views::strum::SIZE;
-                s.strum.pos = (((s.screen.0 - w) / 2.0).max(0.0).round(), ((s.screen.1 - h) / 2.0).max(views::work_y(s)).round());
+                s.strum.pos =
+                    (((s.screen.0 - w) / 2.0).max(0.0).round(), ((s.screen.1 - h) / 2.0).max(views::work_y(s)).round());
                 s.strum.placed = true;
             }
             crate::strum::open(s);
@@ -3747,7 +4114,8 @@ impl App {
         if !s.shown(Win::Arp) {
             if !s.arp.placed {
                 let (w, h) = views::arpeggiate::SIZE;
-                s.arp.pos = (((s.screen.0 - w) / 2.0).max(0.0).round(), ((s.screen.1 - h) / 2.0).max(views::work_y(s)).round());
+                s.arp.pos =
+                    (((s.screen.0 - w) / 2.0).max(0.0).round(), ((s.screen.1 - h) / 2.0).max(views::work_y(s)).round());
                 s.arp.placed = true;
             }
             crate::arpeggiate::open(s);
@@ -3765,10 +4133,21 @@ impl App {
                 s.hide(Win::Arp);
             }
             Act::Folder => {
-                let dir = s.arp.pattern.path.as_ref().and_then(|p| p.parent().map(std::path::Path::to_path_buf)).unwrap_or_else(arp::folder);
-                let dlg = crate::filedlg::FileDlg::new(crate::filedlg::Mode::Open, "Load arpeggiator pattern", "arpeggiator", crate::dialog::Then::ArpPattern)
-                    .filter("Score", &["fsc"])
-                    .start(Some(&dir));
+                let dir = s
+                    .arp
+                    .pattern
+                    .path
+                    .as_ref()
+                    .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
+                    .unwrap_or_else(arp::folder);
+                let dlg = crate::filedlg::FileDlg::new(
+                    crate::filedlg::Mode::Open,
+                    "Load arpeggiator pattern",
+                    "arpeggiator",
+                    crate::dialog::Then::ArpPattern,
+                )
+                .filter("Score", &["fsc"])
+                .start(Some(&dir));
                 self.file_dialog(dlg);
             }
             Act::Menu(m) => {
@@ -3826,7 +4205,8 @@ impl App {
             let i = tool.index();
             if !s.piano_dlg.placed[i] {
                 let (w, h) = views::piano_dlg::size(&s.piano_dlg, tool);
-                s.piano_dlg.pos[i] = (((s.screen.0 - w) / 2.0).max(0.0).round(), ((s.screen.1 - h) / 2.0).max(views::work_y(s)).round());
+                s.piano_dlg.pos[i] =
+                    (((s.screen.0 - w) / 2.0).max(0.0).round(), ((s.screen.1 - h) / 2.0).max(views::work_y(s)).round());
                 s.piano_dlg.placed[i] = true;
                 if tool == crate::piano_dlg::Tool::Limit {
                     s.piano_dlg.kb_scroll = crate::piano_dlg::KB_HOME;
@@ -3846,7 +4226,15 @@ impl App {
                 s.message = Some(dlg::accept(s));
                 s.hide(Win::PianoDlg);
             }
-            Act::Options | Act::KeyMenu | Act::ScaleMenu | Act::SnapMenu | Act::PeriodMenu | Act::TrashMenu | Act::ShapeMenu | Act::TemplateMenu | Act::DurMenu => {
+            Act::Options
+            | Act::KeyMenu
+            | Act::ScaleMenu
+            | Act::SnapMenu
+            | Act::PeriodMenu
+            | Act::TrashMenu
+            | Act::ShapeMenu
+            | Act::TemplateMenu
+            | Act::DurMenu => {
                 let (x, y) = self.mouse;
                 let items = match a {
                     Act::KeyMenu => dlg::key_menu(dlg::key_scale(&s.piano_dlg).0),
@@ -3855,8 +4243,12 @@ impl App {
                     Act::PeriodMenu => dlg::period_menu(&s.piano_dlg.claw),
                     Act::TrashMenu => dlg::trash_menu(&s.piano_dlg.claw),
                     Act::ShapeMenu => dlg::shape_menu(&s.piano_dlg.lfo),
-                    Act::TemplateMenu if s.piano_dlg.tool == dlg::Tool::Chop => crate::chop::pattern_menu(&s.piano_dlg.chop_pat.0, &crate::chop::folder()),
-                    Act::TemplateMenu => crate::quantize::template_menu(&s.piano_dlg.quant_tpl.0, &crate::quantize::folder()),
+                    Act::TemplateMenu if s.piano_dlg.tool == dlg::Tool::Chop => {
+                        crate::chop::pattern_menu(&s.piano_dlg.chop_pat.0, &crate::chop::folder())
+                    }
+                    Act::TemplateMenu => {
+                        crate::quantize::template_menu(&s.piano_dlg.quant_tpl.0, &crate::quantize::folder())
+                    }
                     Act::DurMenu => crate::quantize::mode_menu(&s.piano_dlg.quant),
                     _ => dlg::options_menu(),
                 };
@@ -3864,10 +4256,20 @@ impl App {
             }
             Act::TemplateFolder => {
                 let chop = s.piano_dlg.tool == dlg::Tool::Chop;
-                let (cur, home) = if chop { (&s.piano_dlg.chop_pat.0, crate::chop::folder()) } else { (&s.piano_dlg.quant_tpl.0, crate::quantize::folder()) };
+                let (cur, home) = if chop {
+                    (&s.piano_dlg.chop_pat.0, crate::chop::folder())
+                } else {
+                    (&s.piano_dlg.quant_tpl.0, crate::quantize::folder())
+                };
                 let dir = cur.path.as_ref().and_then(|p| p.parent().map(std::path::Path::to_path_buf)).unwrap_or(home);
-                let (title, key, then) = if chop { ("Load chopping pattern", "chopper", crate::dialog::Then::ChopPattern) } else { ("Load quantize template", "quantizer", crate::dialog::Then::QuantTemplate) };
-                let dlg = crate::filedlg::FileDlg::new(crate::filedlg::Mode::Open, title, key, then).filter("Score", &["fsc"]).start(Some(&dir));
+                let (title, key, then) = if chop {
+                    ("Load chopping pattern", "chopper", crate::dialog::Then::ChopPattern)
+                } else {
+                    ("Load quantize template", "quantizer", crate::dialog::Then::QuantTemplate)
+                };
+                let dlg = crate::filedlg::FileDlg::new(crate::filedlg::Mode::Open, title, key, then)
+                    .filter("Score", &["fsc"])
+                    .start(Some(&dir));
                 self.file_dialog(dlg);
             }
             Act::Keys => {
@@ -3884,7 +4286,8 @@ impl App {
             // A press beside the handle brings its middle under the mouse first.
             Act::Scroll => {
                 let h = views::piano_dlg::kb_handle(s);
-                let dx = if h.outset(2.0).contains(self.mouse.0, self.mouse.1) { self.mouse.0 - h.x } else { h.w / 2.0 };
+                let dx =
+                    if h.outset(2.0).contains(self.mouse.0, self.mouse.1) { self.mouse.0 - h.x } else { h.w / 2.0 };
                 self.limit_scroll_handle(self.mouse.0 - dx);
                 self.drag = Some(Drag::LimitScroll { dx });
             }
@@ -3919,7 +4322,8 @@ impl App {
         } else {
             if !s.tapper.placed {
                 let (w, h) = views::tapper::SIZE;
-                s.tapper.pos = (((s.screen.0 - w) / 2.0).max(0.0).round(), ((s.screen.1 - h) / 2.0).max(views::work_y(s)).round());
+                s.tapper.pos =
+                    (((s.screen.0 - w) / 2.0).max(0.0).round(), ((s.screen.1 - h) / 2.0).max(views::work_y(s)).round());
                 s.tapper.placed = true;
             }
             s.raise(Win::Tapper);
@@ -3993,7 +4397,8 @@ impl App {
     pub fn set_tempo(&mut self, bpm: f64) -> f64 {
         let t = bpm.clamp(10.0, 522.0);
         if self.state.tempo() != t {
-            let _ = crate::control_ui::run(&mut self.state, vec![crate::control::command::Command::SetTempo { bpm: t }]);
+            let _ =
+                crate::control_ui::run(&mut self.state, vec![crate::control::command::Command::SetTempo { bpm: t }]);
             self.state.session.dirty = true;
             self.damage_band(TEMPO_RECT);
         }
@@ -4082,7 +4487,8 @@ impl App {
         }
         if now.tick != old.tick {
             self.damage_live(Live::Clock);
-            let (pl, piano, rack) = (self.state.shown(Win::Playlist), self.state.shown(Win::PianoRoll), self.state.shown(Win::ChannelRack));
+            let (pl, piano, rack) =
+                (self.state.shown(Win::Playlist), self.state.shown(Win::PianoRoll), self.state.shown(Win::ChannelRack));
             if now.song && pl {
                 if let Some(g) = self.pl_grid {
                     let pg = crate::playlist::PGeom::new(&self.state, g);
@@ -4099,8 +4505,10 @@ impl App {
                 if let Some(g) = self.piano_geom() {
                     let grid = g.grid;
                     // In song mode the piano roll's playhead is where its pattern plays, while a clip of it does.
-                    let at = |t: f64| if now.song { piano::pattern_tick_in_song(&self.state.session, t) } else { Some(t) };
-                    let xs: Vec<f32> = [at(old.tick), at(now.tick)].into_iter().flatten().map(|t| g.x_of(t as f32)).collect();
+                    let at =
+                        |t: f64| if now.song { piano::pattern_tick_in_song(&self.state.session, t) } else { Some(t) };
+                    let xs: Vec<f32> =
+                        [at(old.tick), at(now.tick)].into_iter().flatten().map(|t| g.x_of(t as f32)).collect();
                     for &x in &xs {
                         self.damage_rect(Rect::new(x - 2.0, grid.y, 5.0, grid.h));
                     }
@@ -4310,7 +4718,10 @@ impl App {
         self.sync_loop_range();
         #[cfg(all(plugin_windows, not(windows)))]
         self.lift_input();
-        if events.contains(crate::ui_events::UiEvent::MasterMeter) || self.state.monitor.active() || self.state.session.transport.has_master_signal() {
+        if events.contains(crate::ui_events::UiEvent::MasterMeter)
+            || self.state.monitor.active()
+            || self.state.session.transport.has_master_signal()
+        {
             let (tp, rate) = (&self.state.session.transport, self.state.session.transport.sample_rate());
             if self.state.monitor.update(std::time::Instant::now(), rate, || tp.take_peaks(), |b| tp.tap(b)) {
                 self.monitor_dirty = true;
@@ -4324,7 +4735,10 @@ impl App {
         self.follow_device();
         // Options ▸ Focus selected channel on playback and Auto switch display filter (spec: ui/channel-rack.md §17).
         let playing = self.state.session.transport.playing();
-        if crate::piano_tools::locate_tick(&mut self.state) | crate::rack::focus_tick(&mut self.state, playing) | crate::rack::filter_tick(&mut self.state) {
+        if crate::piano_tools::locate_tick(&mut self.state)
+            | crate::rack::focus_tick(&mut self.state, playing)
+            | crate::rack::filter_tick(&mut self.state)
+        {
             self.invalidate();
         }
         self.record_tick();
@@ -4372,7 +4786,8 @@ impl App {
                     self.hint = Cow::Owned(self.state.cpu.hint());
                     self.damage_band(HINT_RECT);
                 }
-                if self.state.settings.open && self.state.settings.tab == views::settings::AUDIO && self.audio_status() {
+                if self.state.settings.open && self.state.settings.tab == views::settings::AUDIO && self.audio_status()
+                {
                     self.invalidate();
                 }
             }
@@ -4387,7 +4802,10 @@ impl App {
             self.damage_rect(views::tapper::pad_rect(&self.state));
         }
         // Mixer meters (spec: ui/mixer.md §9): driven by Mixer/Playback events or active decay.
-        if events.contains(crate::ui_events::UiEvent::Mixer) || self.state.session.transport.playing() || self.state.mixer.meters.iter().any(|m| m.active()) {
+        if events.contains(crate::ui_events::UiEvent::Mixer)
+            || self.state.session.transport.playing()
+            || self.state.mixer.meters.iter().any(|m| m.active())
+        {
             let peaks = self.state.session.transport.take_track_peaks();
             if crate::mixer::feed_meters(&mut self.state, &peaks) && self.state.shown(Win::Mixer) {
                 self.damage_live(Live::Meter);
@@ -4683,7 +5101,10 @@ impl App {
         // The CPU panel's View FPS counts painted frames.
         self.state.cpu.frame();
         // A playlist scroll's moves (`take_damage`) go first; the damage they left is painted with the rest.
-        debug_assert!(damage.is_none() || self.scrolled.is_none(), "take_damage resolves a scroll before a partial paint");
+        debug_assert!(
+            damage.is_none() || self.scrolled.is_none(),
+            "take_damage resolves a scroll before a partial paint"
+        );
         self.moved.clear();
         if damage.is_some() && self.px_scale == canvas.scale {
             for m in std::mem::take(&mut self.shifts) {
@@ -4909,21 +5330,19 @@ impl App {
         let next = if over_rack {
             None
         } else {
-            self.pl_grid
-                .filter(|grid| grid.contains(self.mouse.0, self.mouse.1))
-                .and_then(|grid| {
-                    let g = crate::playlist::PGeom::new(&self.state, grid);
-                    let track = g.track_at(self.mouse.1);
-                    if track >= crate::playlist::TRACKS {
-                        return None;
-                    }
-                    let tick = crate::playlist::snap_place(&self.state, &g, g.tick_at(self.mouse.0), self.alt);
-                    let name = path
-                        .file_name()
-                        .map(|n| n.to_string_lossy().into_owned())
-                        .unwrap_or_else(|| path.to_string_lossy().into_owned());
-                    Some(crate::file_drop::Preview { name, track, tick })
-                })
+            self.pl_grid.filter(|grid| grid.contains(self.mouse.0, self.mouse.1)).and_then(|grid| {
+                let g = crate::playlist::PGeom::new(&self.state, grid);
+                let track = g.track_at(self.mouse.1);
+                if track >= crate::playlist::TRACKS {
+                    return None;
+                }
+                let tick = crate::playlist::snap_place(&self.state, &g, g.tick_at(self.mouse.0), self.alt);
+                let name = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| path.to_string_lossy().into_owned());
+                Some(crate::file_drop::Preview { name, track, tick })
+            })
         };
         if self.external_drop_preview != next {
             self.external_drop_preview = next;
@@ -5095,15 +5514,18 @@ impl App {
         match completed.target {
             crate::file_drop::Target::Playlist { track_id, fallback_track, ppq, tick } => {
                 let track = match track_id {
-                    Some(id) => self.state.session.project.arrangement()
+                    Some(id) => self
+                        .state
+                        .session
+                        .project
+                        .arrangement()
                         .and_then(|a| a.tracks.iter().position(|t| t.id.0 == id))
                         .and_then(|i| u16::try_from(i).ok()),
                     None => Some(fallback_track),
                 };
                 let Some(track) = track else {
-                    self.state.message = Some(
-                        "The Playlist track receiving this file was removed before the import finished".into(),
-                    );
+                    self.state.message =
+                        Some("The Playlist track receiving this file was removed before the import finished".into());
                     self.invalidate();
                     return;
                 };
@@ -5121,17 +5543,11 @@ impl App {
             }
             crate::file_drop::Target::Rack { channel } => {
                 let row = channel.and_then(|id| {
-                    self.state
-                        .session
-                        .project
-                        .channels
-                        .iter()
-                        .position(|c| c.id.0 == id && c.kind.is_sampler())
+                    self.state.session.project.channels.iter().position(|c| c.id.0 == id && c.kind.is_sampler())
                 });
                 if channel.is_some() && row.is_none() {
-                    self.state.message = Some(
-                        "The target sampler was removed or changed before the audio import finished".into(),
-                    );
+                    self.state.message =
+                        Some("The target sampler was removed or changed before the audio import finished".into());
                     self.invalidate();
                 } else {
                     self.sample_to_channel(path, row);
@@ -5163,10 +5579,27 @@ impl App {
         crate::mixer::track_ids(s);
         use crate::control::command::Command;
         let r = match row.and_then(|r| s.session.project.channels.get(r).map(|c| (r, c.id.0))) {
-            Some((r, channel)) => crate::control_ui::command(s, crate::history::LOAD_SAMPLE, None, vec![Command::LoadSample { channel, path }]).map(|_| r),
+            Some((r, channel)) => crate::control_ui::command(
+                s,
+                crate::history::LOAD_SAMPLE,
+                None,
+                vec![Command::LoadSample { channel, path }],
+            )
+            .map(|_| r),
             // A new channel named after the file; undone, it goes.
             None => {
-                let c = Command::AddChannel { name: stem.clone(), plugin: None, sample: Some(path), track: None, kind: None, color: None, target: None, points: Vec::new(), children: Vec::new(), state: None };
+                let c = Command::AddChannel {
+                    name: stem.clone(),
+                    plugin: None,
+                    sample: Some(path),
+                    track: None,
+                    kind: None,
+                    color: None,
+                    target: None,
+                    points: Vec::new(),
+                    children: Vec::new(),
+                    state: None,
+                };
                 crate::control_ui::command(s, crate::history::LOAD_SAMPLE, None, vec![c]).map(|r| {
                     let id = r.first().and_then(|v| v["channel"].as_u64()).unwrap_or(0) as u32;
                     s.session.project.channels.iter().position(|c| c.id.0 == id).unwrap_or(0)
@@ -5194,7 +5627,8 @@ impl App {
     pub fn sample_to_slicer(&mut self, path: String) {
         #[cfg(feature = "stock-slicer")]
         {
-            let stem = std::path::Path::new(&path).file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let stem =
+                std::path::Path::new(&path).file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let path = crate::data_folder_ui::adopt(&mut self.state, &path);
             let st = match lemon_slicer::file_state(&path, lemon_slicer::state::State::default()) {
                 Ok((st, _)) => st,
@@ -5204,14 +5638,24 @@ impl App {
                 }
             };
             let n = st.slices.len();
-            crate::control_ui::edit_app(self, crate::history::ADD_CHANNEL, crate::control::command::Region::Project, |app| {
-                let s = &mut app.state;
-                let row = crate::projects::add_plugin_channel_in(&mut s.session, crate::slicer::LEMON_SLICER, stem.clone(), st.to_bytes());
-                s.selected_channel = row;
-                s.rack.select_only(row);
-                crate::rack::autosize(s);
-                s.session.dirty = true;
-            });
+            crate::control_ui::edit_app(
+                self,
+                crate::history::ADD_CHANNEL,
+                crate::control::command::Region::Project,
+                |app| {
+                    let s = &mut app.state;
+                    let row = crate::projects::add_plugin_channel_in(
+                        &mut s.session,
+                        crate::slicer::LEMON_SLICER,
+                        stem.clone(),
+                        st.to_bytes(),
+                    );
+                    s.selected_channel = row;
+                    s.rack.select_only(row);
+                    crate::rack::autosize(s);
+                    s.session.dirty = true;
+                },
+            );
             self.state.message = Some(format!("{stem} loaded in {} ({n} slices)", crate::slicer::LEMON_SLICER));
             self.sync_slicer();
             self.invalidate();
@@ -5233,7 +5677,8 @@ impl App {
         match to {
             hostlink::AudioTo::Channel => {
                 let s = &self.state;
-                let row = Some(s.selected_channel).filter(|&r| s.session.project.channels.get(r).is_some_and(|c| c.kind.is_sampler()));
+                let row = Some(s.selected_channel)
+                    .filter(|&r| s.session.project.channels.get(r).is_some_and(|c| c.kind.is_sampler()));
                 return self.sample_to_channel(path, row);
             }
             hostlink::AudioTo::Slicer => return self.sample_to_slicer(path),
@@ -5246,7 +5691,8 @@ impl App {
         let tempo = p.tick_tempo(s.tempo().max(1.0));
         let len = (secs * tempo / 60.0 * f64::from(p.ppq.max(1))).ceil() as u32;
         let track = crate::edit::playlist::free_track(&s.session, 0, start, start + len.max(1));
-        let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name =
+            std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         s.message = Some(match crate::playlist::add_audio_clip(s, &path, track, start) {
             Some(_) => format!("Added audio clip {name}"),
             None => format!("Could not read {name} as audio"),
@@ -5374,7 +5820,8 @@ impl App {
                 crate::control_ui::settle_ids(&mut self.state);
                 let owner = self.state.session.project.channels[row].id.0;
                 let c = crate::control::command::Command::SetPluginState { owner, state };
-                match crate::control_ui::command(&mut self.state, crate::control::command::PLUGIN_STATE, None, vec![c]) {
+                match crate::control_ui::command(&mut self.state, crate::control::command::PLUGIN_STATE, None, vec![c])
+                {
                     Ok(_) => {
                         self.state.session.plugin_edited = true;
                         format!("{stem} loaded in {} ({n} slices)", crate::slicer::LEMON_SLICER)
@@ -5401,17 +5848,19 @@ impl App {
         let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let fl = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("flstheme"));
         let loaded = if fl {
-            std::fs::read(path).map(|b| String::from_utf8_lossy(&b).into_owned()).map_err(|e| e.to_string()).map(|text| {
-                // A picture named relative to the theme file stays found once the theme is kept elsewhere
-                // (`wallpaper::absolute_names`).
-                let dir = std::path::absolute(path).ok().and_then(|p| p.parent().map(std::path::Path::to_path_buf));
-                let text = match dir {
-                    Some(d) => crate::wallpaper::absolute_names(&text, &d),
-                    None => text,
-                };
-                let t = skin_theme(self.design(), &name, Some(&text));
-                (t, Some(text))
-            })
+            std::fs::read(path).map(|b| String::from_utf8_lossy(&b).into_owned()).map_err(|e| e.to_string()).map(
+                |text| {
+                    // A picture named relative to the theme file stays found once the theme is kept elsewhere
+                    // (`wallpaper::absolute_names`).
+                    let dir = std::path::absolute(path).ok().and_then(|p| p.parent().map(std::path::Path::to_path_buf));
+                    let text = match dir {
+                        Some(d) => crate::wallpaper::absolute_names(&text, &d),
+                        None => text,
+                    };
+                    let t = skin_theme(self.design(), &name, Some(&text));
+                    (t, Some(text))
+                },
+            )
         } else {
             theme_from_file(path).map(|t| (t, None))
         };
@@ -5430,7 +5879,10 @@ impl App {
                     save_design(Design::Citrus);
                 }
                 // Kept as the text taken in: its picture names made absolute.
-                if remember && fl && let (Some(d), Some(text)) = (paths::user_dir(), &self.state.fl_text) {
+                if remember
+                    && fl
+                    && let (Some(d), Some(text)) = (paths::user_dir(), &self.state.fl_text)
+                {
                     let _ = std::fs::create_dir_all(&d);
                     let keep = d.join("current.flstheme");
                     if keep.as_path() != path {
@@ -5438,7 +5890,8 @@ impl App {
                     }
                 }
                 self.sync_preset();
-                self.state.message = Some(if to_citrus { format!("Theme: {name} (Citrus skin)") } else { format!("Theme: {name}") });
+                self.state.message =
+                    Some(if to_citrus { format!("Theme: {name} (Citrus skin)") } else { format!("Theme: {name}") });
             }
             Err(e) => self.state.message = Some(format!("Could not load theme {name}: {e}")),
         }
@@ -5505,7 +5958,9 @@ impl App {
             (None, None) if design == Design::Lemon || self.theme.colors == theme::Palette::default() => own,
             (None, None) => usize::MAX,
             (None, Some(_)) => own,
-            (Some(th), _) => themes.iter().position(|t| t.same_colours(th)).or(th.is_stock().then_some(own)).unwrap_or(usize::MAX),
+            (Some(th), _) => {
+                themes.iter().position(|t| t.same_colours(th)).or(th.is_stock().then_some(own)).unwrap_or(usize::MAX)
+            }
         };
         st.skin = own;
         if st.open {
@@ -5552,7 +6007,8 @@ impl App {
         };
         st.devices = devices;
         st.asio_drivers = drivers;
-        let (inputs, default_input) = if cfg.asio_driver().is_some() { (Vec::new(), None) } else { crate::audio_cfg::input_devices(&cfg) };
+        let (inputs, default_input) =
+            if cfg.asio_driver().is_some() { (Vec::new(), None) } else { crate::audio_cfg::input_devices(&cfg) };
         st.input = match &cfg.input {
             Some(d) if inputs.contains(d) => d.clone(),
             Some(d) => format!("{d} (not found: default device)"),
@@ -5579,7 +6035,9 @@ impl App {
             // An ASIO driver's blocks are its buffer (spec: audio/devices.md, "Status lines"), as are those of a device in
             // exclusive mode (audio/wasapi-low-latency.md 4.6).
             Some(o) if o.host == ASIO || o.host == WASAPI_EXCLUSIVE => {
-                let blocks = o.fixed.map_or(String::new(), |b| format!(", blocks of {}", views::settings::buffer_text(b, o.rate)));
+                let blocks = o
+                    .fixed
+                    .map_or(String::new(), |b| format!(", blocks of {}", views::settings::buffer_text(b, o.rate)));
                 format!("Status: {} open at {} Hz{blocks} ({})", o.name, o.rate, o.host)
             }
             Some(o) => {
@@ -5588,7 +6046,8 @@ impl App {
                     0 => String::new(),
                     b => format!(", blocks of {}", views::settings::buffer_text(b, rate)),
                 };
-                let buffer = o.fixed.map_or(String::new(), |b| format!(", buffer {}", views::settings::buffer_text(b, rate)));
+                let buffer =
+                    o.fixed.map_or(String::new(), |b| format!(", buffer {}", views::settings::buffer_text(b, rate)));
                 format!("Status: {} open at {rate} Hz{block}{buffer} ({})", o.name, o.host)
             }
             None => {
@@ -5605,10 +6064,14 @@ impl App {
         };
         let second = match tp.underruns() {
             0 => "No dropouts so far.".to_string(),
-            n => format!("Dropouts so far: {n} (device blocks the engine could not fill in time; a longer buffer helps)"),
+            n => {
+                format!("Dropouts so far: {n} (device blocks the engine could not fill in time; a longer buffer helps)")
+            }
         };
         let st = &mut self.state.settings;
-        let changed = st.status[0] != first || st.status[1] != second || (&st.driver, st.asio_open, &st.instead) != (&driver, asio_open, &instead);
+        let changed = st.status[0] != first
+            || st.status[1] != second
+            || (&st.driver, st.asio_open, &st.instead) != (&driver, asio_open, &instead);
         st.status = [first, second];
         (st.driver, st.asio_open, st.instead) = (driver, asio_open, instead);
         changed
@@ -5618,7 +6081,9 @@ impl App {
     fn audio_menu(&mut self, label: &str, x: f32, y: f32) {
         use crate::audio_cfg::{Set, BUFFERS, RATES, SMALLEST};
         use crate::playlist::{Cmd, Mark, PItem, Popup};
-        use views::settings::{ANIMATIONS, BUFFER_LENGTH, INPUT_DEVICE, MODE, MODE_EXCLUSIVE, MODE_SHARED, OUTPUT_DEVICE, SAMPLE_RATE};
+        use views::settings::{
+            ANIMATIONS, BUFFER_LENGTH, INPUT_DEVICE, MODE, MODE_EXCLUSIVE, MODE_SHARED, OUTPUT_DEVICE, SAMPLE_RATE,
+        };
         let st = &self.state.settings;
         let cfg = &st.audio;
         let rate = st.rate.unwrap_or(44100);
@@ -5626,7 +6091,10 @@ impl App {
             // Project ▸ Time settings (spec: ui/settings-choices.md "Project"): the timebase, FL's list.
             views::settings::TIMEBASE => {
                 let now = self.state.session.project.ppq;
-                views::settings::TIMEBASES.iter().map(|&v| PItem::new(v.to_string(), Cmd::Timebase(v)).mark(Mark::Radio(v == now))).collect()
+                views::settings::TIMEBASES
+                    .iter()
+                    .map(|&v| PItem::new(v.to_string(), Cmd::Timebase(v)).mark(Mark::Radio(v == now)))
+                    .collect()
             }
             // The "Set as" mode (event 35), in FL's order.
             views::settings::SET_AS => {
@@ -5639,7 +6107,10 @@ impl App {
             // Project ▸ Advanced ▸ Panning law (event 23), FL's two choices.
             views::settings::PANNING_LAW => {
                 let now = self.state.session.project.panning_law.unwrap_or(0);
-                views::settings::PANNING_LAWS.iter().map(|&(name, v)| PItem::new(name, Cmd::PanningLaw(v)).mark(Mark::Radio(v == now))).collect()
+                views::settings::PANNING_LAWS
+                    .iter()
+                    .map(|&(name, v)| PItem::new(name, Cmd::PanningLaw(v)).mark(Mark::Radio(v == now)))
+                    .collect()
             }
             // One of the time signature's two numbers: a numerator is the beats per bar (the steps per beat stay), a
             // denominator d makes 16 / d steps per beat (events 17, 18).
@@ -5663,16 +6134,32 @@ impl App {
                 cfg!(windows)
                     .then(|| PItem::head("Windows devices"))
                     .into_iter()
-                    .chain(std::iter::once(PItem::new("Default device", Cmd::Audio(Set::Device(None))).mark(Mark::Radio(cfg.device.is_none()))))
-                    .chain(st.devices.iter().map(|d| PItem::new(d.clone(), Cmd::Audio(Set::Device(Some(d.clone())))).mark(on(d, false))))
+                    .chain(std::iter::once(
+                        PItem::new("Default device", Cmd::Audio(Set::Device(None)))
+                            .mark(Mark::Radio(cfg.device.is_none())),
+                    ))
+                    .chain(
+                        st.devices.iter().map(|d| {
+                            PItem::new(d.clone(), Cmd::Audio(Set::Device(Some(d.clone())))).mark(on(d, false))
+                        }),
+                    )
                     .chain((!st.asio_drivers.is_empty()).then(|| PItem::head("ASIO® devices")))
-                    .chain(st.asio_drivers.iter().map(|d| PItem::new(d.clone(), Cmd::Audio(Set::Asio(d.clone()))).mark(on(d, true))))
+                    .chain(
+                        st.asio_drivers
+                            .iter()
+                            .map(|d| PItem::new(d.clone(), Cmd::Audio(Set::Asio(d.clone()))).mark(on(d, true))),
+                    )
                     .collect()
             }
             // The system's default input (followed when it changes), then each input device.
-            INPUT_DEVICE => std::iter::once(PItem::new("Default device", Cmd::Audio(Set::Input(None))).mark(Mark::Radio(cfg.input.is_none())))
-                .chain(st.inputs.iter().map(|d| PItem::new(d.clone(), Cmd::Audio(Set::Input(Some(d.clone())))).mark(Mark::Radio(cfg.input.as_ref() == Some(d)))))
-                .collect(),
+            INPUT_DEVICE => std::iter::once(
+                PItem::new("Default device", Cmd::Audio(Set::Input(None))).mark(Mark::Radio(cfg.input.is_none())),
+            )
+            .chain(st.inputs.iter().map(|d| {
+                PItem::new(d.clone(), Cmd::Audio(Set::Input(Some(d.clone()))))
+                    .mark(Mark::Radio(cfg.input.as_ref() == Some(d)))
+            }))
+            .collect(),
             // Windows devices: shared or exclusive mode (spec: audio/wasapi-low-latency.md 4.2). Linux: the sound server,
             // or an ALSA device directly.
             MODE => [
@@ -5681,20 +6168,27 @@ impl App {
             ]
             .into_iter()
             // Linux: as a client of the JACK server (spec: audio/linux-output.md "JACK").
-            .chain(cfg!(target_os = "linux").then(|| PItem::new(views::settings::MODE_JACK, Cmd::Audio(Set::Jack)).mark(Mark::Radio(cfg.jack))))
+            .chain(
+                cfg!(target_os = "linux")
+                    .then(|| PItem::new(views::settings::MODE_JACK, Cmd::Audio(Set::Jack)).mark(Mark::Radio(cfg.jack))),
+            )
             .collect(),
             // Under an ASIO driver: the driver's own, then what it takes, once it has opened (spec: audio/devices.md,
             // "Sample rate and buffer length under ASIO"). In exclusive mode: the rates the device runs at itself
             // (audio/wasapi-low-latency.md 4.4).
             SAMPLE_RATE => {
-                let exclusive_rates = st.periods.as_ref().map(|p| p.exclusive_rates.clone()).filter(|r| cfg.exclusive() && !r.is_empty());
+                let exclusive_rates =
+                    st.periods.as_ref().map(|p| p.exclusive_rates.clone()).filter(|r| cfg.exclusive() && !r.is_empty());
                 let (own, rates) = match (cfg.asio_driver(), &st.driver) {
                     (Some(_), Some(d)) => (format!("Driver ({rate})"), d.rates.clone()),
                     (Some(_), None) => (format!("Driver ({rate})"), RATES.to_vec()),
                     (None, _) => ("Device rate".to_string(), exclusive_rates.unwrap_or_else(|| RATES.to_vec())),
                 };
                 std::iter::once(PItem::new(own, Cmd::Audio(Set::Rate(None))).mark(Mark::Radio(cfg.rate.is_none())))
-                    .chain(rates.into_iter().map(|r| PItem::new(format!("{r} Hz"), Cmd::Audio(Set::Rate(Some(r)))).mark(Mark::Radio(cfg.rate == Some(r)))))
+                    .chain(rates.into_iter().map(|r| {
+                        PItem::new(format!("{r} Hz"), Cmd::Audio(Set::Rate(Some(r))))
+                            .mark(Mark::Radio(cfg.rate == Some(r)))
+                    }))
                     .collect()
             }
             // A Windows device: its own period, in exclusive mode its smallest, then the lengths that change something
@@ -5711,7 +6205,10 @@ impl App {
                     (None, _, Some(p)) => {
                         let x = cfg.exclusive();
                         if x {
-                            let item = PItem::new(format!("Smallest ({})", text(p.exclusive_frames(rate).1)), Cmd::Audio(Set::Buffer(Some(SMALLEST))));
+                            let item = PItem::new(
+                                format!("Smallest ({})", text(p.exclusive_frames(rate).1)),
+                                Cmd::Audio(Set::Buffer(Some(SMALLEST))),
+                            );
                             smallest = Some(item.mark(Mark::Radio(cfg.buffer == Some(SMALLEST))));
                         }
                         (format!("Device ({})", text(p.own(x, rate))), p.sizes(x, rate))
@@ -5721,13 +6218,19 @@ impl App {
                 std::iter::once(PItem::new(own, Cmd::Audio(Set::Buffer(None))).mark(Mark::Radio(cfg.buffer.is_none())))
                     .chain(smallest)
                     .chain(sizes.into_iter().map(|b| {
-                        PItem::new(views::settings::buffer_text(b, rate), Cmd::Audio(Set::Buffer(Some(b)))).mark(Mark::Radio(cfg.buffer == Some(b)))
+                        PItem::new(views::settings::buffer_text(b, rate), Cmd::Audio(Set::Buffer(Some(b))))
+                            .mark(Mark::Radio(cfg.buffer == Some(b)))
                     }))
                     .collect()
             }
             ANIMATIONS => {
                 let now = crate::anim::level();
-                crate::anim::Level::MENU.into_iter().map(|l| PItem::new(l.name(), Cmd::Mixer(crate::mixer::MCmd::Animations(l))).mark(Mark::Radio(l == now))).collect()
+                crate::anim::Level::MENU
+                    .into_iter()
+                    .map(|l| {
+                        PItem::new(l.name(), Cmd::Mixer(crate::mixer::MCmd::Animations(l))).mark(Mark::Radio(l == now))
+                    })
+                    .collect()
             }
             _ => return,
         };
@@ -5761,9 +6264,14 @@ impl App {
     /// Theme import (spec: ui/flstheme.md): pick a .flstheme, starting in FL's theme folder when installed.
     fn theme_dialog(&mut self) {
         let fl = paths::default_fl_dir().join("Artwork").join("Themes");
-        let dlg = crate::filedlg::FileDlg::new(crate::filedlg::Mode::Open, "Load theme", "theme", crate::dialog::Then::LoadTheme)
-            .filter("Theme", &["flstheme", "txt"])
-            .start(Some(&fl));
+        let dlg = crate::filedlg::FileDlg::new(
+            crate::filedlg::Mode::Open,
+            "Load theme",
+            "theme",
+            crate::dialog::Then::LoadTheme,
+        )
+        .filter("Theme", &["flstheme", "txt"])
+        .start(Some(&fl));
         self.file_dialog(dlg);
     }
 
@@ -5779,7 +6287,12 @@ impl App {
 
     /// The bar set to `bar` and, when given, shown as a time `signature` or a division: one undo step, "Time
     /// signature", or part of the step of run `run` (a value box's wheel notches).
-    fn bar_edit(&mut self, bar: (u16, u16), signature: Option<bool>, run: Option<crate::history::Run>) -> Result<(), String> {
+    fn bar_edit(
+        &mut self,
+        bar: (u16, u16),
+        signature: Option<bool>,
+        run: Option<crate::history::Run>,
+    ) -> Result<(), String> {
         let c = crate::control::command::Command::SetProject {
             beats: Some(bar.0.max(1)),
             steps: Some(bar.1.max(1)),
@@ -5825,7 +6338,8 @@ impl App {
             // past them comes back in range (spec: ui/settings-choices.md "Mixer: Browser preview track").
             let track = n == &crate::prefs::BROWSER_PREVIEW_TRACK || n == &crate::prefs::METRONOME_TRACK;
             let max = if track { n.max.min(crate::edit::mixer::inserts(&self.state.session)) } else { n.max };
-            let v = (i32::from(crate::prefs::number(n)) + delta).clamp(i32::from(n.min), i32::from(max.max(n.min))) as u16;
+            let v =
+                (i32::from(crate::prefs::number(n)) + delta).clamp(i32::from(n.min), i32::from(max.max(n.min))) as u16;
             crate::prefs::set_number(n, v);
             if n == &crate::prefs::METRONOME_TRACK {
                 // The playing engines hear it from their next tick.
@@ -5888,7 +6402,17 @@ impl App {
     /// notes"): switched for the project, and playback follows at once. Off when the file does not say.
     fn toggle_play_truncated(&mut self) {
         let on = !self.state.session.project.play_truncated;
-        let c = crate::control::command::Command::SetProject { beats: None, steps: None, signature: None, panning_law: None, play_truncated: Some(on), pdc: None , performance: None, data_folder_use: None, data_folder: None };
+        let c = crate::control::command::Command::SetProject {
+            beats: None,
+            steps: None,
+            signature: None,
+            panning_law: None,
+            play_truncated: Some(on),
+            pdc: None,
+            performance: None,
+            data_folder_use: None,
+            data_folder: None,
+        };
         let _ = crate::control_ui::command(&mut self.state, "Play truncated notes in clips", None, vec![c]);
         self.state.message = Some(format!("Play truncated notes in clips: {}", if on { "on" } else { "off" }));
     }
@@ -5900,7 +6424,12 @@ impl App {
     fn toggle_auto_crossfades(&mut self) {
         let on = !self.state.session.project.auto_crossfades.unwrap_or(false);
         // The whole project: switching sets the clips' crossfades.
-        if let Err(e) = crate::control_ui::command(&mut self.state, "Automatic crossfades", None, vec![crate::control::command::Command::SetAutoCrossfades { on }]) {
+        if let Err(e) = crate::control_ui::command(
+            &mut self.state,
+            "Automatic crossfades",
+            None,
+            vec![crate::control::command::Command::SetAutoCrossfades { on }],
+        ) {
             self.state.message = Some(e);
         }
         self.state.message = Some(format!("Automatic crossfades: {}", if on { "on" } else { "off" }));
@@ -5909,7 +6438,10 @@ impl App {
     pub fn settings_act(&mut self, a: views::settings::SAct) {
         use views::settings::SAct;
         // A click anywhere but the colour picker and the colour circles closes the picker.
-        if !matches!(a, SAct::Swatch(..) | SAct::PickBody | SAct::PickPart(_) | SAct::PickSv | SAct::PickHue | SAct::PickRevert) {
+        if !matches!(
+            a,
+            SAct::Swatch(..) | SAct::PickBody | SAct::PickPart(_) | SAct::PickSv | SAct::PickHue | SAct::PickRevert
+        ) {
             self.picker_close();
         }
         // A click off the name panel cancels it.
@@ -5934,11 +6466,22 @@ impl App {
             // Theme ▸ Adjustments (spec: ui/theme-presets.md §C).
             SAct::ThemeKnob(i) => return self.theme_knob_press(usize::from(i)),
             SAct::Swatch(i, part) => {
-                let r = self.hits.iter().rev().find(|h| h.action == Action::Settings(SAct::Swatch(i, part))).map(|h| h.rect);
+                let r = self
+                    .hits
+                    .iter()
+                    .rev()
+                    .find(|h| h.action == Action::Settings(SAct::Swatch(i, part)))
+                    .map(|h| h.rect);
                 let (i, part) = (usize::from(i), usize::from(part));
                 let at = r.map_or((self.mouse.0, self.mouse.1, 0.0), |r| {
                     // Steps is two half circles, each its own hit.
-                    let cx = if i != crate::theme_adjust::STEPS { r.cx() } else if part == 0 { r.right() } else { r.x };
+                    let cx = if i != crate::theme_adjust::STEPS {
+                        r.cx()
+                    } else if part == 0 {
+                        r.right()
+                    } else {
+                        r.x
+                    };
                     (cx, r.cy(), r.h / 2.0)
                 });
                 return self.picker_open(i, part, at);
@@ -5963,7 +6506,9 @@ impl App {
             // The program settings declared in `crate::prefs`.
             SAct::Combo(views::settings::DEFAULT_TEMPLATE, x, y) => return self.template_menu(x, y),
             SAct::Combo(crate::data_folder::COMBO, x, y) => return self.data_folder_menu(x, y),
-            SAct::Combo(label, x, y) if crate::prefs::find_combo(label).is_some() => return self.pref_menu(label, x, y),
+            SAct::Combo(label, x, y) if crate::prefs::find_combo(label).is_some() => {
+                return self.pref_menu(label, x, y);
+            }
             SAct::Combo(label, x, y) => return self.audio_menu(label, x, y),
             SAct::Slider(label, x, w) => return self.pref_slider_press(label, x, w),
             SAct::Midi(m) => return self.midi_page_act(m),
@@ -5988,7 +6533,11 @@ impl App {
                 let on = !session::native::enabled();
                 session::native::set_enabled(on);
                 self.start_scan(crate::plugin_db::Mode::Changed);
-                self.state.message = Some(if on { "Experimental native plugin host on: looking for native plugins".into() } else { "Experimental native plugin host off".into() });
+                self.state.message = Some(if on {
+                    "Experimental native plugin host on: looking for native plugins".into()
+                } else {
+                    "Experimental native plugin host off".into()
+                });
                 // The hidden preference applies again (or stops applying) with the host.
                 if session::native::prefer_native_set() {
                     self.swap_builtin_overrides();
@@ -6001,9 +6550,13 @@ impl App {
                 let n = self.swap_builtin_overrides();
                 self.state.message = Some(match (on, n) {
                     (true, 0) => "Opened projects play their own native plugins, not the Lemon recreations".into(),
-                    (true, n) => format!("Opened projects play their own native plugins: {n} channels / slots switched from the Lemon recreations"),
+                    (true, n) => format!(
+                        "Opened projects play their own native plugins: {n} channels / slots switched from the Lemon recreations"
+                    ),
                     (false, 0) => "Lemon recreations play their projects' plugins again".into(),
-                    (false, n) => format!("Lemon recreations play their projects' plugins again: {n} channels / slots switched back"),
+                    (false, n) => format!(
+                        "Lemon recreations play their projects' plugins again: {n} channels / slots switched back"
+                    ),
                 });
             }
             // The plugin manager (spec: ui/plugin-manager.md §2).
@@ -6096,17 +6649,28 @@ impl App {
         use model::target;
         let s = &self.state;
         let chan = |row: usize| s.session.project.channels.get(row);
-        let chan_name = |row: usize| chan(row).and_then(|c| c.name.clone()).unwrap_or_else(|| format!("Channel {}", row + 1));
+        let chan_name =
+            |row: usize| chan(row).and_then(|c| c.name.clone()).unwrap_or_else(|| format!("Channel {}", row + 1));
         let mix_name = |t: u16| {
-            s.session.project.mixer.iter().find(|m| m.index == t).and_then(|m| m.name.clone()).unwrap_or_else(|| if t == 0 { "Master".into() } else { format!("Bus {t}") })
+            s.session
+                .project
+                .mixer
+                .iter()
+                .find(|m| m.index == t)
+                .and_then(|m| m.name.clone())
+                .unwrap_or_else(|| if t == 0 { "Master".into() } else { format!("Bus {t}") })
         };
         Some(match *a {
-            Action::Knob(crate::knobs::KnobId::ChanVol(row)) => {
-                (target::channel(chan(row)?.index, target::CHANNEL_VOLUME), format!("{} - Channel volume", chan_name(row)), chan(row)?.volume)
-            }
-            Action::Knob(crate::knobs::KnobId::ChanPan(row)) => {
-                (target::channel(chan(row)?.index, target::CHANNEL_PAN), format!("{} - Channel panning", chan_name(row)), 0.5 + chan(row)?.pan / 2.0)
-            }
+            Action::Knob(crate::knobs::KnobId::ChanVol(row)) => (
+                target::channel(chan(row)?.index, target::CHANNEL_VOLUME),
+                format!("{} - Channel volume", chan_name(row)),
+                chan(row)?.volume,
+            ),
+            Action::Knob(crate::knobs::KnobId::ChanPan(row)) => (
+                target::channel(chan(row)?.index, target::CHANNEL_PAN),
+                format!("{} - Channel panning", chan_name(row)),
+                0.5 + chan(row)?.pan / 2.0,
+            ),
             Action::Knob(crate::knobs::KnobId::MixPan(t)) => {
                 let pan = s.session.project.mixer.iter().find(|m| m.index == t).and_then(|m| m.pan).unwrap_or(0.0);
                 (target::mixer(t, target::MIXER_PAN), format!("{} - Pan", mix_name(t)), 0.5 + pan / 2.0)
@@ -6115,7 +6679,11 @@ impl App {
             // their clips ("Delay - Stereo separation", "Delay - To Master", "Fruity delay bank (Delay) - Mix level",
             // an empty slot's "Slot 2 (Insert 17) - Mix level": `init::name`); a new clip stores the knob's level (spec:
             // flp/events/automation.md "Targets", measured 2026-11-21).
-            Action::Knob(k @ (crate::knobs::KnobId::MixSep(t) | crate::knobs::KnobId::Send(t, _) | crate::knobs::KnobId::SlotMix(t, _))) => {
+            Action::Knob(
+                k @ (crate::knobs::KnobId::MixSep(t)
+                | crate::knobs::KnobId::Send(t, _)
+                | crate::knobs::KnobId::SlotMix(t, _)),
+            ) => {
                 crate::mixer::track(&s.session, t)?;
                 let tgt = match k {
                     crate::knobs::KnobId::Send(_, d) => target::send(t, d),
@@ -6126,7 +6694,9 @@ impl App {
             }
             // The toolbar's master pitch knob, "Master pitch" at its level (0 cents = 0.5). The main volume knob has no
             // automation in the original (its menu is Reset, Copy value, Paste value, Type in value...).
-            Action::Knob(k @ crate::knobs::KnobId::MasterPitch) => (target::MAIN_PITCH, "Master pitch".into(), f64::from(s.knob(k))),
+            Action::Knob(k @ crate::knobs::KnobId::MasterPitch) => {
+                (target::MAIN_PITCH, "Master pitch".into(), f64::from(s.knob(k)))
+            }
             Action::Fader(t) => {
                 let v = s.session.project.mixer.iter().find(|m| m.index == t).and_then(|m| m.volume).unwrap_or(0.8);
                 (target::mixer(t, target::MIXER_VOLUME), format!("{} - Volume", mix_name(t)), v)
@@ -6135,15 +6705,19 @@ impl App {
             // The channel rack's swing knob, mixer box and LED, named as the original names their clips (spec:
             // ui/channel-rack.md §19, measured 2026-11-02); a new clip stores the knob's level, the track over 500
             // (Insert 2 → 0.004) and 1 for a channel that is on.
-            Action::Knob(crate::knobs::KnobId::Swing) => (target::MAIN_SWING, "Main swing".into(), f64::from(s.knob(crate::knobs::KnobId::Swing))),
+            Action::Knob(crate::knobs::KnobId::Swing) => {
+                (target::MAIN_SWING, "Main swing".into(), f64::from(s.knob(crate::knobs::KnobId::Swing)))
+            }
             Action::RackMixer(row) => (
                 target::channel(chan(row)?.index, target::CHANNEL_MIXER_TRACK),
                 format!("{} - Target mixer track", chan_name(row)),
                 target::mixer_track_level(chan(row)?.mixer_track),
             ),
-            Action::ChannelEnable(row) => {
-                (target::channel(chan(row)?.index, target::CHANNEL_ON), format!("{} - Mute / solo", chan_name(row)), if chan(row)?.enabled { 1.0 } else { 0.0 })
-            }
+            Action::ChannelEnable(row) => (
+                target::channel(chan(row)?.index, target::CHANNEL_ON),
+                format!("{} - Mute / solo", chan_name(row)),
+                if chan(row)?.enabled { 1.0 } else { 0.0 },
+            ),
             Action::Knob(k @ crate::knobs::KnobId::Eq(t, b, f)) => {
                 s.session.project.mixer.iter().find(|m| m.index == t)?;
                 let param = [target::EQ_GAIN, target::EQ_FREQ, target::EQ_WIDTH][usize::from(f.min(2))] + b.min(2);
@@ -6296,7 +6870,8 @@ impl App {
                     self.damage_piano();
                 }
                 Drag::ZoomBox { x0, y0 } => {
-                    self.state.piano.overlay = Some(Overlay::ZoomBox(Rect::span(x0.min(x), x0.max(x), y0.min(y), y0.max(y))));
+                    self.state.piano.overlay =
+                        Some(Overlay::ZoomBox(Rect::span(x0.min(x), x0.max(x), y0.min(y), y0.max(y))));
                     self.damage_piano();
                 }
                 Drag::Marker => {
@@ -6396,7 +6971,9 @@ impl App {
                 }
                 Drag::RackMixer { ch, y0, v0 } => {
                     // One insert per 10 px, up = higher (spec: ui/channel-rack.md §12).
-                    let v = (i32::from(v0) + ((y0 - y) / crate::rack::MIXER_DRAG).round() as i32).clamp(0, i32::from(crate::mixer::max_insert(&self.state.session.project))) as u16;
+                    let v = (i32::from(v0) + ((y0 - y) / crate::rack::MIXER_DRAG).round() as i32)
+                        .clamp(0, i32::from(crate::mixer::max_insert(&self.state.session.project)))
+                        as u16;
                     if self.state.session.project.channels.get(ch).is_some_and(|c| c.mixer_track != v) {
                         self.channel_control(ch, ChannelControl::Track, |c| c.mixer_track = v);
                         self.state.session.dirty = true;
@@ -6423,7 +7000,9 @@ impl App {
                 Drag::RackSel { from } => {
                     if let Some(r) = views::rack::row_at(&self.state, y) {
                         let shown = crate::edit::rack::shown(&self.state.session);
-                        if let (Some(a), Some(b)) = (shown.iter().position(|&x| x == from), shown.iter().position(|&x| x == r)) {
+                        if let (Some(a), Some(b)) =
+                            (shown.iter().position(|&x| x == from), shown.iter().position(|&x| x == r))
+                        {
                             self.state.rack.sel = shown[a.min(b)..=a.max(b)].iter().copied().collect();
                         }
                     }
@@ -6431,19 +7010,33 @@ impl App {
                 }
                 Drag::RackDots { x0, p0 } => {
                     let w = p0 as f32 / 100.0 * crate::rack::NAME_W + (x - x0);
-                    let pct = (w / crate::rack::NAME_W * 100.0).round().clamp(crate::rack::NAME_PCT_MIN as f32, crate::rack::NAME_PCT_MAX as f32) as u32;
+                    let pct = (w / crate::rack::NAME_W * 100.0)
+                        .round()
+                        .clamp(crate::rack::NAME_PCT_MIN as f32, crate::rack::NAME_PCT_MAX as f32)
+                        as u32;
                     crate::rack::relayout(&mut self.state, |s| s.rack.name_pct = pct);
                     self.hint = Cow::Owned(format!("Channel button width: {pct}%"));
                     self.invalidate();
                 }
                 Drag::RackLen { y0, v0 } => {
-                    let v = (v0 as i32 + ((y0 - y) / crate::rack::LEN_DRAG).round() as i32).clamp(0, crate::edit::rack::max_steps(&self.state.session) as i32) as u32;
+                    let v = (v0 as i32 + ((y0 - y) / crate::rack::LEN_DRAG).round() as i32)
+                        .clamp(0, crate::edit::rack::max_steps(&self.state.session) as i32)
+                        as u32;
                     crate::rack::set_length(&mut self.state, (v > 0).then_some(v));
-                    self.hint = Cow::Owned(if v == 0 { "Pattern length: Auto".into() } else { format!("Pattern length: {v} steps") });
+                    self.hint = Cow::Owned(if v == 0 {
+                        "Pattern length: Auto".into()
+                    } else {
+                        format!("Pattern length: {v} steps")
+                    });
                     self.invalidate();
                 }
                 Drag::RackLoopLen { row, y0, v0 } => {
-                    let hint = crate::rack::loop_box(&mut self.state, row, v0 + ((y0 - y) / crate::rack::LEN_DRAG).round() as i32, true);
+                    let hint = crate::rack::loop_box(
+                        &mut self.state,
+                        row,
+                        v0 + ((y0 - y) / crate::rack::LEN_DRAG).round() as i32,
+                        true,
+                    );
                     self.hint = Cow::Owned(hint);
                     self.invalidate();
                 }
@@ -6486,11 +7079,13 @@ impl App {
                     }
                 }
                 Drag::Fader { track, y0, v0, level, others, rate, same, detent } => {
-                    let per_px = rate * views::mixer::FADER_PER_PX / f64::from(views::mixer::scale(self.state.win_rect(Win::Mixer)));
+                    let per_px = rate * views::mixer::FADER_PER_PX
+                        / f64::from(views::mixer::scale(self.state.win_rect(Win::Mixer)));
                     let raw = (v0 - f64::from(y - y0) * per_px).clamp(0.0, 1.0);
                     let mut latched = detent;
                     let v = views::mixer::fader_detent(raw, &mut latched);
-                    self.drag = Some(Drag::Fader { track, y0, v0, level, others: others.clone(), rate, same, detent: latched });
+                    self.drag =
+                        Some(Drag::Fader { track, y0, v0, level, others: others.clone(), rate, same, detent: latched });
                     if let Some(t) = crate::edit::mixer::track_mut(&mut self.state.session, track) {
                         t.volume = Some(v);
                         self.state.session.dirty = true;
@@ -6614,7 +7209,10 @@ impl App {
         }
         if let (Some(Action::PianoKeys), Some(g)) = (&hover, self.piano_geom()) {
             // The key under the cursor: "C5 / 60" (spec: ui/settings-choices.md "Note names and Black notes").
-            hint = Cow::Owned(crate::note_names::key_hint(&self.state.session.settings, g.key_at(y).clamp(0, crate::piano::TOP_KEY)));
+            hint = Cow::Owned(crate::note_names::key_hint(
+                &self.state.session.settings,
+                g.key_at(y).clamp(0, crate::piano::TOP_KEY),
+            ));
         }
         if let (Some(Action::Mix(crate::mixer::MHit::EqGraph)), Some(g)) = (&hover, rect) {
             hint = Cow::Owned(crate::mixer::eq_graph_hint(&self.state, g, x));
@@ -6640,7 +7238,8 @@ impl App {
                 // Automation clips show their points while hovered, audio clips their fade and gain handles (§9a).
                 let auto = hit.filter(|&i| {
                     let c = &crate::edit::playlist::clips(&s.session)[i];
-                    matches!(c.source, model::ClipSource::Channel(ch) if s.session.project.automation(ch).is_some()) || crate::playlist::is_audio_clip(&s.session, &pg, c)
+                    matches!(c.source, model::ClipSource::Channel(ch) if s.session.project.automation(ch).is_some())
+                        || crate::playlist::is_audio_clip(&s.session, &pg, c)
                 });
                 let handle = hit.and_then(|i| crate::playlist::handle_at(s, &pg, i, x, y));
                 if auto != self.state.playlist.hover_clip || handle != self.state.playlist.hover_handle {
@@ -6655,20 +7254,32 @@ impl App {
                     self.state.playlist.hover_handle = handle;
                 }
                 if let (Some(i), Some(h)) = (hit, handle) {
-                    hint = Cow::Owned(crate::playlist::handle_hint(&crate::edit::playlist::clips(&self.state.session)[i], h));
+                    hint = Cow::Owned(crate::playlist::handle_hint(
+                        &crate::edit::playlist::clips(&self.state.session)[i],
+                        h,
+                    ));
                 } else if let Some(i) = hit {
                     let r = pg.clip_rect(&crate::edit::playlist::clips(&self.state.session)[i]);
                     let z = crate::playlist::EDGE.min(r.w / 4.0);
-                    let tool_resizes = matches!(self.state.playlist.tool, crate::playlist::PlTool::Draw | crate::playlist::PlTool::Paint);
+                    let tool_resizes = matches!(
+                        self.state.playlist.tool,
+                        crate::playlist::PlTool::Draw | crate::playlist::PlTool::Paint
+                    );
                     resize |= tool_resizes && (x <= r.x + z || x >= r.right() - z);
                     if hint.is_empty() || hint == "Arranger" {
-                        hint = Cow::Owned(crate::edit::playlist::source_name(&self.state.session, crate::edit::playlist::clips(&self.state.session)[i].source));
+                        hint = Cow::Owned(crate::edit::playlist::source_name(
+                            &self.state.session,
+                            crate::edit::playlist::clips(&self.state.session)[i].source,
+                        ));
                     }
                 }
             }
         } else if let Some(i) = self.state.playlist.hover_clip.take() {
             self.state.playlist.hover_handle = None;
-            let r = self.pl_grid.zip(crate::edit::playlist::clips(&self.state.session).get(i)).map(|(g, c)| crate::playlist::PGeom::new(&self.state, g).clip_rect(c));
+            let r = self
+                .pl_grid
+                .zip(crate::edit::playlist::clips(&self.state.session).get(i))
+                .map(|(g, c)| crate::playlist::PGeom::new(&self.state, g).clip_rect(c));
             match r {
                 Some(r) => self.damage_rect(r.outset(6.0)),
                 None => self.invalidate(),
@@ -6720,13 +7331,29 @@ impl App {
                     | SAct::Button(_)
                     | SAct::Preset(_)
                     | SAct::FolderPick(_)
-                    | SAct::Plug(Plug::Folder(_) | Plug::Remove(_) | Plug::Prefer(_) | Plug::Sort(_) | Plug::Star(_) | Plug::Show(_))
+                    | SAct::Plug(
+                        Plug::Folder(_)
+                            | Plug::Remove(_)
+                            | Plug::Prefer(_)
+                            | Plug::Sort(_)
+                            | Plug::Star(_)
+                            | Plug::Show(_)
+                    )
             ),
             // A filled effect slot's name opens its window; an empty one's opens the effect menu.
-            Action::Mix(MHit::SlotName(i)) => crate::edit::mixer::slot_name(&self.state.session, self.state.selected_mixer, *i).is_some(),
+            Action::Mix(MHit::SlotName(i)) => {
+                crate::edit::mixer::slot_name(&self.state.session, self.state.selected_mixer, *i).is_some()
+            }
             Action::Mix(h) => matches!(
                 h,
-                MHit::Led(_) | MHit::Polarity(_) | MHit::Swap(_) | MHit::Route(_) | MHit::Unroute(_) | MHit::Add | MHit::AddAfter | MHit::SlotLed(_)
+                MHit::Led(_)
+                    | MHit::Polarity(_)
+                    | MHit::Swap(_)
+                    | MHit::Route(_)
+                    | MHit::Unroute(_)
+                    | MHit::Add
+                    | MHit::AddAfter
+                    | MHit::SlotLed(_)
             ),
             Action::Dlg(h) => matches!(
                 h,
@@ -6744,10 +7371,23 @@ impl App {
                     | DHit::ShortcutChoice(_)
                     | DHit::ResetAll
                     | DHit::Apply
-                    | DHit::Form(FHit::Check(_) | FHit::Main | FHit::Skip | FHit::Auto | FHit::Folder | FHit::Item(_) | FHit::Fold)
+                    | DHit::Form(
+                        FHit::Check(_)
+                            | FHit::Main
+                            | FHit::Skip
+                            | FHit::Auto
+                            | FHit::Folder
+                            | FHit::Item(_)
+                            | FHit::Fold
+                    )
             ),
-            Action::Perf(p) => matches!(p, crate::perf::PerfAct::Sort(_) | crate::perf::PerfAct::ResetOnTransport | crate::perf::PerfAct::Freeze),
-            Action::Palette(p) => !matches!(p, crate::plugin_palette::PalAct::Search | crate::plugin_palette::PalAct::List),
+            Action::Perf(p) => matches!(
+                p,
+                crate::perf::PerfAct::Sort(_) | crate::perf::PerfAct::ResetOnTransport | crate::perf::PerfAct::Freeze
+            ),
+            Action::Palette(p) => {
+                !matches!(p, crate::plugin_palette::PalAct::Search | crate::plugin_palette::PalAct::List)
+            }
             Action::Tapper(t) => *t == crate::tapper::TapAct::Apply,
             Action::Touch(t) => !matches!(t, crate::touch::TouchAct::Note(_)),
             Action::Events(a) => matches!(a, crate::events::EvAct::Tool(_)),
@@ -6755,7 +7395,16 @@ impl App {
             Action::TypeIn(t) => !matches!(t, crate::typein::TiAct::Field),
             Action::Pat(h) => {
                 use crate::patterns::Hit;
-                matches!(h, Hit::Accept | Hit::Cancel | Hit::Suggest(..) | Hit::Swatch(_) | Hit::ConfirmOk | Hit::ConfirmCancel | Hit::ConfirmRemember)
+                matches!(
+                    h,
+                    Hit::Accept
+                        | Hit::Cancel
+                        | Hit::Suggest(..)
+                        | Hit::Swatch(_)
+                        | Hit::ConfirmOk
+                        | Hit::ConfirmCancel
+                        | Hit::ConfirmRemember
+                )
             }
             Action::RackFill(h) => !matches!(h, crate::rack::FillHit::Inside),
             Action::Bar(h) => matches!(h, crate::toolbar::BarHit::Rows(_) | crate::toolbar::BarHit::Done),
@@ -6876,17 +7525,25 @@ impl App {
         }
         // Playlist popup menus close on any click outside them (their scroll bars are in them); a click elsewhere
         // accepts an open text box.
-        if self.state.playlist.popup.is_some() && !matches!(action, Some(Action::PlPopup(_) | Action::PlPopupSub(_) | Action::Scrollbar(Scroll::Popup | Scroll::PopupSub))) {
+        if self.state.playlist.popup.is_some()
+            && !matches!(
+                action,
+                Some(Action::PlPopup(_) | Action::PlPopupSub(_) | Action::Scrollbar(Scroll::Popup | Scroll::PopupSub))
+            )
+        {
             self.state.playlist.popup = None;
             // A dropdown's submenu: the click goes on to the dropdown (below), but one on the submenu's own ▸ entry only
             // closes it.
             match self.state.menu_sub.take() {
-                Some(i) if self.state.menu_open.is_some() && !matches!(action, Some(Action::MenuSub(_, j)) if j == i) => {}
+                Some(i)
+                    if self.state.menu_open.is_some() && !matches!(action, Some(Action::MenuSub(_, j)) if j == i) => {}
                 _ => return,
             }
         }
         // The pattern name box / delete confirmation are modal: a click outside accepts the box.
-        if (self.state.pat_ui.name_box.is_some() || self.state.pat_ui.confirm) && !matches!(action, Some(Action::Pat(_))) {
+        if (self.state.pat_ui.name_box.is_some() || self.state.pat_ui.confirm)
+            && !matches!(action, Some(Action::Pat(_)))
+        {
             if self.state.pat_ui.name_box.is_some() {
                 crate::patterns::accept(&mut self.state);
             }
@@ -6900,11 +7557,23 @@ impl App {
             crate::playlist::commit_edit(&mut self.state);
         }
         // A click anywhere but the Info box being edited accepts it (spec: ui/settings.md "Info").
-        if self.state.settings.info_edit.as_ref().is_some_and(|e| action != Some(Action::Settings(views::settings::SAct::Info(e.field)))) {
+        if self
+            .state
+            .settings
+            .info_edit
+            .as_ref()
+            .is_some_and(|e| action != Some(Action::Settings(views::settings::SAct::Info(e.field))))
+        {
             crate::project_info_ui::accept_info(&mut self.state);
         }
         // The same for a cell of File ▸ Browser extra search folders.
-        if self.state.settings.folder_edit.as_ref().is_some_and(|e| action != Some(Action::Settings(views::settings::SAct::FolderCell(e.row, e.col)))) {
+        if self
+            .state
+            .settings
+            .folder_edit
+            .as_ref()
+            .is_some_and(|e| action != Some(Action::Settings(views::settings::SAct::FolderCell(e.row, e.col))))
+        {
             crate::search_folders::commit(&mut self.state);
         }
         // Clicking anywhere but the search field leaves it (spec: ui/browser.md §5).
@@ -6923,7 +7592,17 @@ impl App {
         // Any click outside an open menu closes it. VIEW's window entries are window toggles: one clicked in the menu
         // closes the menu and toggles its window. Its open submenu takes its own clicks.
         if self.state.menu_open.is_some()
-            && !matches!(action, Some(Action::MenuItem(..) | Action::MenuSub(..) | Action::Menu(_) | Action::PlPopup(_) | Action::PlPopupSub(_) | Action::Scrollbar(Scroll::Popup | Scroll::PopupSub)))
+            && !matches!(
+                action,
+                Some(
+                    Action::MenuItem(..)
+                        | Action::MenuSub(..)
+                        | Action::Menu(_)
+                        | Action::PlPopup(_)
+                        | Action::PlPopupSub(_)
+                        | Action::Scrollbar(Scroll::Popup | Scroll::PopupSub)
+                )
+            )
         {
             self.state.menu_open = None;
             if !(matches!(action, Some(Action::ToggleWin(_))) && self.overlays.iter().any(|r| r.contains(x, y))) {
@@ -6988,10 +7667,14 @@ impl App {
                 _ => Cursor::NeswResize,
             };
         }
-        if matches!((&self.drag, &self.hover), (Some(Drag::PianoSplit { .. }), _) | (None, Some(Action::PianoSplitter))) {
+        if matches!((&self.drag, &self.hover), (Some(Drag::PianoSplit { .. }), _) | (None, Some(Action::PianoSplitter)))
+        {
             return Cursor::NsResize;
         }
-        if matches!((&self.drag, &self.hover), (Some(Drag::BrowserSplit { .. }), _) | (None, Some(Action::BrowserSplitter))) {
+        if matches!(
+            (&self.drag, &self.hover),
+            (Some(Drag::BrowserSplit { .. }), _) | (None, Some(Action::BrowserSplitter))
+        ) {
             return Cursor::EwResize;
         }
         let edges = match (&self.drag, &self.hover) {
@@ -7034,7 +7717,9 @@ impl App {
             Scroll::Settings => s.settings.scroll,
             Scroll::PlugTable => s.plugdb.top as f32 * views::settings::TABLE_ROW_H,
             Scroll::Palette => s.palette.scroll,
-            Scroll::Popup | Scroll::PopupSub => s.playlist.popup.as_ref().map_or(0.0, |p| p.scroll[usize::from(t == Scroll::PopupSub)] as f32),
+            Scroll::Popup | Scroll::PopupSub => {
+                s.playlist.popup.as_ref().map_or(0.0, |p| p.scroll[usize::from(t == Scroll::PopupSub)] as f32)
+            }
         }
     }
 
@@ -7047,7 +7732,9 @@ impl App {
         match t {
             Scroll::PianoX => s.piano.scroll_x = v / (s.piano.px_per_beat / f32::from(s.session.project.ppq.max(4))),
             Scroll::PianoY => s.piano.scroll_y = v.round(),
-            Scroll::PitchY => s.piano.pitch_center = piano::clamp_pitch_center((piano::PITCH_RANGE as f32 - 241.0 - v).round() as i32),
+            Scroll::PitchY => {
+                s.piano.pitch_center = piano::clamp_pitch_center((piano::PITCH_RANGE as f32 - 241.0 - v).round() as i32)
+            }
             Scroll::PlaylistX => s.playlist_scroll.0 = v,
             Scroll::PlaylistY => s.playlist_scroll.1 = v,
             Scroll::MixerX => s.mixer_scroll = v,
@@ -7194,7 +7881,10 @@ impl App {
             Some(Action::PlaylistArea) => &[Scroll::PlaylistX, Scroll::PlaylistY],
             _ => return,
         };
-        let axes = targets.iter().map(|&t| (t, matches!(t, Scroll::PianoY | Scroll::PlaylistY), self.scroll_get(t), -1.0)).collect();
+        let axes = targets
+            .iter()
+            .map(|&t| (t, matches!(t, Scroll::PianoY | Scroll::PlaylistY), self.scroll_get(t), -1.0))
+            .collect();
         self.drag = Some(Drag::Scroll { m0: (x, y), axes });
     }
 
@@ -7241,7 +7931,10 @@ impl App {
                 return self.invalidate();
             }
             Some(Action::PatternAdd) => {
-                let at = views::band_rect(&self.state, Rect::new(crate::patterns::PLUS_BOX_AT.0, crate::patterns::PLUS_BOX_AT.1, 0.0, 0.0));
+                let at = views::band_rect(
+                    &self.state,
+                    Rect::new(crate::patterns::PLUS_BOX_AT.0, crate::patterns::PLUS_BOX_AT.1, 0.0, 0.0),
+                );
                 crate::patterns::run(&mut self.state, crate::patterns::Cmd::FindNext, (at.x, at.y));
                 return self.invalidate();
             }
@@ -7262,7 +7955,9 @@ impl App {
                 return self.invalidate();
             }
             // The Limit dialog's keys take the right button too (spec: ui/piano-limit.md §1).
-            Some(Action::PianoDlg(crate::piano_dlg::Act::Keys)) => return self.piano_dlg_act(crate::piano_dlg::Act::Keys),
+            Some(Action::PianoDlg(crate::piano_dlg::Act::Keys)) => {
+                return self.piano_dlg_act(crate::piano_dlg::Act::Keys);
+            }
             // The event editor's right button draws a line (spec: ui/event-editor.md §3).
             Some(Action::Events(crate::events::EvAct::Graph)) => return self.events_press(true, false),
             Some(Action::PianoTarget) => {
@@ -7293,7 +7988,9 @@ impl App {
                 return self.invalidate();
             }
             // The Toolbars menu: on the hint panel and on bare toolbar background (spec: ui/toolbar-menu.md §1).
-            Some(Action::DragWindow | Action::Bar(crate::toolbar::BarHit::Item(..) | crate::toolbar::BarHit::Grip(_))) => {
+            Some(
+                Action::DragWindow | Action::Bar(crate::toolbar::BarHit::Item(..) | crate::toolbar::BarHit::Grip(_)),
+            ) => {
                 self.state.bar.user = crate::toolbar::user_presets();
                 self.state.playlist.popup = Some(views::menus::hint_popup(&self.state, x, y));
                 return self.invalidate();
@@ -7429,7 +8126,11 @@ impl App {
         let s = &self.state;
         let Some(g) = self.piano_geom().filter(|_| s.piano.ghosts) else { return false };
         let ch = piano::channel(s);
-        let ghost = piano::notes(&s.session).iter().rev().filter(|n| Some(n.channel) != ch).find(|n| g.note_rect(n).is_some_and(|r| r.contains(x, y)));
+        let ghost = piano::notes(&s.session)
+            .iter()
+            .rev()
+            .filter(|n| Some(n.channel) != ch)
+            .find(|n| g.note_rect(n).is_some_and(|r| r.contains(x, y)));
         let Some(row) = ghost.and_then(|n| s.session.project.channels.iter().position(|c| c.index == n.channel)) else {
             self.ghost_right = None;
             return false;
@@ -7547,7 +8248,16 @@ impl App {
         if had_overlay {
             self.damage_piano();
         }
-        if matches!(self.drag, Some(Drag::NoteMove { .. } | Drag::NoteResize { .. } | Drag::NoteErase | Drag::NoteMute { .. } | Drag::NotePaint { .. })) {
+        if matches!(
+            self.drag,
+            Some(
+                Drag::NoteMove { .. }
+                    | Drag::NoteResize { .. }
+                    | Drag::NoteErase
+                    | Drag::NoteMute { .. }
+                    | Drag::NotePaint { .. }
+            )
+        ) {
             piano::finish_edit(&mut self.state);
             self.state.session.dirty = true;
             self.damage_piano();
@@ -7664,7 +8374,8 @@ impl App {
         if let Some((row, k, _)) = self.mouse_note.take() {
             self.state.session.live(crate::session::Live::NoteOff { row, key: k });
         }
-        let row = piano::channel(&self.state).and_then(|ch| self.state.session.project.channels.iter().position(|c| c.index == ch));
+        let row = piano::channel(&self.state)
+            .and_then(|ch| self.state.session.project.channels.iter().position(|c| c.index == ch));
         if let (Some(k), true, Some(row)) = (key, play, row) {
             let k = k.clamp(0, crate::piano::TOP_KEY) as u16;
             self.sync_live();
@@ -7749,7 +8460,9 @@ impl App {
                 continue;
             }
             let pos = pos as u32;
-            let taken = piano::notes(&self.state.session).iter().any(|n| n.channel == ch && i32::from(n.key) == key && n.position == pos);
+            let taken = piano::notes(&self.state.session)
+                .iter()
+                .any(|n| n.channel == ch && i32::from(n.key) == key && n.position == pos);
             if !taken {
                 let i = piano::add_note(&mut self.state, ch, pos, key);
                 piano::pattern_mut(&mut self.state.session).notes[i].length = len;
@@ -7786,7 +8499,8 @@ impl App {
             }
             keep
         });
-        let new: Vec<(usize, u16, u8)> = want.into_iter().filter(|&(r, k, _)| !self.scrub_notes.iter().any(|n| (n.0, n.1) == (r, k))).collect();
+        let new: Vec<(usize, u16, u8)> =
+            want.into_iter().filter(|&(r, k, _)| !self.scrub_notes.iter().any(|n| (n.0, n.1) == (r, k))).collect();
         if !new.is_empty() {
             self.sync_live();
         }
@@ -7880,7 +8594,8 @@ impl App {
             loop {
                 if t != t0 || (t0 == t1 && press) {
                     let px = g.x_of(t as f32);
-                    let at = if (x - last_x).abs() < 0.5 { 1.0 } else { ((px - last_x) / (x - last_x)).clamp(0.0, 1.0) };
+                    let at =
+                        if (x - last_x).abs() < 0.5 { 1.0 } else { ((px - last_x) / (x - last_x)).clamp(0.0, 1.0) };
                     let y_at = last_y + (y - last_y) * at;
                     piano::set_control(&mut self.state.session, ch, param, t, lane.control_at(panel, y_at, center));
                 }
@@ -7904,7 +8619,11 @@ impl App {
         let hit: Vec<usize> = cand
             .iter()
             .copied()
-            .filter(|&i| piano::notes(&self.state.session).get(i).is_some_and(|n| Some(n.position) == anchor || (n.position as f32 >= ta && n.position as f32 <= tb)))
+            .filter(|&i| {
+                piano::notes(&self.state.session)
+                    .get(i)
+                    .is_some_and(|n| Some(n.position) == anchor || (n.position as f32 >= ta && n.position as f32 <= tb))
+            })
             .collect();
         let p = piano::pattern_mut(&mut self.state.session);
         let mut span: Option<(f32, f32)> = None;
@@ -7949,7 +8668,9 @@ impl App {
         if let Some(w) = self.eased(|app| app.wheel_act(dx, dy, shift, ctrl)) {
             self.damage = before;
             let s = &self.state;
-            if w == Win::Playlist && (s.playlist_bar_w, s.playlist.row_h, s.playlist.pick_scroll) == (view.1, view.2, view.3) {
+            if w == Win::Playlist
+                && (s.playlist_bar_w, s.playlist.row_h, s.playlist.pick_scroll) == (view.1, view.2, view.3)
+            {
                 self.playlist_scrolled(view.0);
             } else {
                 self.damage_win(w);
@@ -8034,7 +8755,10 @@ impl App {
         };
         // The menu under the cursor; else the popup, else the dropdown (a submenu only under the cursor).
         let under = self.hits.iter().rev().find(|h| h.menu > 0 && h.rect.contains(x, y)).map(|h| h.menu);
-        let Some(menu) = under.or_else(|| self.hits.iter().map(|h| h.menu).filter(|&m| m > 0 && m != MENU_SUB).max()) else { return true };
+        let Some(menu) = under.or_else(|| self.hits.iter().map(|h| h.menu).filter(|&m| m > 0 && m != MENU_SUB).max())
+        else {
+            return true;
+        };
         // The list's scroll, when it is wider than the window.
         let list = bar
             .or(match menu {
@@ -8050,7 +8774,8 @@ impl App {
             }
             return true;
         }
-        let rows: Vec<(Rect, Option<usize>, &Action)> = self.hits.iter().filter(|h| h.menu == menu).map(|h| (h.rect, h.reveal, &h.action)).collect();
+        let rows: Vec<(Rect, Option<usize>, &Action)> =
+            self.hits.iter().filter(|h| h.menu == menu).map(|h| (h.rect, h.reveal, &h.action)).collect();
         let n = rows.len();
         let mut at = rows.iter().position(|(r, ..)| r.contains(x, y));
         for _ in 0..notches.abs() as usize {
@@ -8089,9 +8814,13 @@ impl App {
             return None;
         }
         // The Limit dialog's keyboard: a white key a notch, up toward the high keys (spec: ui/piano-limit.md §5).
-        if let Some(Action::PianoDlg(crate::piano_dlg::Act::Keys | crate::piano_dlg::Act::Ruler | crate::piano_dlg::Act::Scroll)) = area {
+        if let Some(Action::PianoDlg(
+            crate::piano_dlg::Act::Keys | crate::piano_dlg::Act::Ruler | crate::piano_dlg::Act::Scroll,
+        )) = area
+        {
             let d = &mut self.state.piano_dlg;
-            d.kb_scroll = (d.kb_scroll + (dy + dx) * crate::piano_dlg::KEY_W).round().clamp(0.0, crate::piano_dlg::kb_max());
+            d.kb_scroll =
+                (d.kb_scroll + (dy + dx) * crate::piano_dlg::KEY_W).round().clamp(0.0, crate::piano_dlg::kb_max());
             self.invalidate();
             return None;
         }
@@ -8100,7 +8829,15 @@ impl App {
             self.events_wheel(dy + dx, ctrl);
             return None;
         }
-        if matches!(area, Some(Action::Settings(views::settings::SAct::Plug(views::settings::Plug::Table | views::settings::Plug::Row(_) | views::settings::Plug::Star(_) | views::settings::Plug::Show(_)))) | Some(Action::Scrollbar(Scroll::PlugTable))) {
+        if matches!(
+            area,
+            Some(Action::Settings(views::settings::SAct::Plug(
+                views::settings::Plug::Table
+                    | views::settings::Plug::Row(_)
+                    | views::settings::Plug::Star(_)
+                    | views::settings::Plug::Show(_)
+            ))) | Some(Action::Scrollbar(Scroll::PlugTable))
+        ) {
             let n = self.state.plugdb.rows.len();
             let top = self.state.plugdb.top as f32 - (dy + dx) * 3.0;
             self.state.plugdb.top = (top.max(0.0) as usize).min(n.saturating_sub(views::settings::TABLE_ROWS));
@@ -8165,7 +8902,13 @@ impl App {
             self.state.settings.scroll = (self.state.settings.scroll - (dy + dx) * 63.0).min(max).max(0.0);
             return None;
         }
-        if matches!(area, Some(Action::Palette(crate::plugin_palette::PalAct::List | crate::plugin_palette::PalAct::Row(_)) | Action::Scrollbar(Scroll::Palette))) {
+        if matches!(
+            area,
+            Some(
+                Action::Palette(crate::plugin_palette::PalAct::List | crate::plugin_palette::PalAct::Row(_))
+                    | Action::Scrollbar(Scroll::Palette)
+            )
+        ) {
             self.palette_wheel(dy + dx);
             return Some(Win::PluginPalette);
         }
@@ -8195,7 +8938,10 @@ impl App {
             return None;
         }
         if matches!(area, Some(Action::PlPick(_) | Action::PlPickList)) {
-            self.scroll_set(Scroll::PlPick, self.scroll_get(Scroll::PlPick) - (dy + dx) * self.state.playlist.pick_row());
+            self.scroll_set(
+                Scroll::PlPick,
+                self.scroll_get(Scroll::PlPick) - (dy + dx) * self.state.playlist.pick_row(),
+            );
             return Some(Win::Playlist);
         }
         if matches!(area, Some(Action::PatternNext)) {
@@ -8266,7 +9012,17 @@ impl App {
         if shift && dy + dx != 0.0 {
             use crate::mixer::MHit;
             let track = match area {
-                Some(Action::Fader(t) | Action::Mix(MHit::Strip(t) | MHit::Led(t) | MHit::Polarity(t) | MHit::Swap(t) | MHit::Arm(t) | MHit::Latency(t))) => Some(t),
+                Some(
+                    Action::Fader(t)
+                    | Action::Mix(
+                        MHit::Strip(t)
+                        | MHit::Led(t)
+                        | MHit::Polarity(t)
+                        | MHit::Swap(t)
+                        | MHit::Arm(t)
+                        | MHit::Latency(t),
+                    ),
+                ) => Some(t),
                 _ => None,
             };
             if let Some(t) = track {
@@ -8337,7 +9093,8 @@ impl App {
                 return None;
             }
             Some(Action::RackLen) => {
-                let v = (crate::edit::rack::len_value(&self.state.session) as i32 + d).clamp(0, crate::edit::rack::max_steps(&self.state.session) as i32) as u32;
+                let v = (crate::edit::rack::len_value(&self.state.session) as i32 + d)
+                    .clamp(0, crate::edit::rack::max_steps(&self.state.session) as i32) as u32;
                 crate::rack::set_length(&mut self.state, (v > 0).then_some(v));
                 return None;
             }
@@ -8365,7 +9122,14 @@ impl App {
         let zoom_from = self.zoom_from(crate::smooth::TimeZoom::Playlist);
         let pl_area = matches!(
             area,
-            Some(Action::PlaylistArea | Action::PlRuler | Action::PlMarkers | Action::PlHeader(_) | Action::PlLed(_) | Action::PlGroupArrow(_))
+            Some(
+                Action::PlaylistArea
+                    | Action::PlRuler
+                    | Action::PlMarkers
+                    | Action::PlHeader(_)
+                    | Action::PlLed(_)
+                    | Action::PlGroupArrow(_)
+            )
         );
         let s = &mut self.state;
         let (dx, dy) = if shift { (dy, dx) } else { (dx, dy) };
@@ -8462,7 +9226,10 @@ impl App {
         }
         // A held key repeats only the piano roll's moving and copying keys and the browser's Up / Down; every other key
         // acts on its first press (switches would flicker on and off; spec: ui/piano-keys.md §4 rule 1).
-        if self.repeat && !(self.piano_keys() && crate::piano_tools::repeats(key, ctrl, alt, self.shift)) && !self.browser_repeats(key, ctrl, alt) {
+        if self.repeat
+            && !(self.piano_keys() && crate::piano_tools::repeats(key, ctrl, alt, self.shift))
+            && !self.browser_repeats(key, ctrl, alt)
+        {
             return;
         }
         // Shift+Alt+G: Enable groups (spec: ui/enable-groups.md §1), everywhere the main window has the keyboard.
@@ -8516,7 +9283,13 @@ impl App {
         }
         // The event editor's keys while it is in front (spec: ui/event-editor.md §4).
         let s = &self.state;
-        if s.z.last() == Some(&Win::Events) && s.menu_open.is_none() && !s.settings.open && s.playlist.edit.is_none() && s.playlist.popup.is_none() && self.events_key(key, ctrl, alt) {
+        if s.z.last() == Some(&Win::Events)
+            && s.menu_open.is_none()
+            && !s.settings.open
+            && s.playlist.edit.is_none()
+            && s.playlist.popup.is_none()
+            && self.events_key(key, ctrl, alt)
+        {
             return self.invalidate();
         }
         // The channel rack's keys while it is in front (spec: ui/channel-rack.md §20).
@@ -8532,7 +9305,13 @@ impl App {
         }
         // The mixer's keys while it is in front (spec: ui/mixer.md §2).
         let s = &self.state;
-        if s.z.last() == Some(&Win::Mixer) && s.menu_open.is_none() && !s.settings.open && s.playlist.edit.is_none() && s.playlist.popup.is_none() && crate::mixer::key(self, key, ctrl, alt) {
+        if s.z.last() == Some(&Win::Mixer)
+            && s.menu_open.is_none()
+            && !s.settings.open
+            && s.playlist.edit.is_none()
+            && s.playlist.popup.is_none()
+            && crate::mixer::key(self, key, ctrl, alt)
+        {
             return;
         }
         // The playlist's editing keys when it is in front (spec: ui/playlist.md §5).
@@ -8547,16 +9326,25 @@ impl App {
         }
         // The piano roll's editing and tool keys (spec: ui/piano-roll.md §11, ui/piano-keys.md).
         let s = &self.state;
-        if s.shown(Win::PianoRoll) && s.menu_open.is_none() && !s.settings.open && s.playlist.edit.is_none() && crate::piano_tools::key(self, key, ctrl, alt) {
+        if s.shown(Win::PianoRoll)
+            && s.menu_open.is_none()
+            && !s.settings.open
+            && s.playlist.edit.is_none()
+            && crate::piano_tools::key(self, key, ctrl, alt)
+        {
             return;
         }
         match key {
             // Space starts and stops (rewinding); Ctrl+Space starts and pauses, like the Play button (FL's manual,
             // keyboard shortcuts: "Start/Stop Playback", "Start/Pause Playback").
             Key::Named(NamedKey::Space) if ctrl => self.act(Action::Play),
-            Key::Named(NamedKey::Space) => self.act(if self.state.session.transport.playing() { Action::Stop } else { Action::Play }),
+            Key::Named(NamedKey::Space) => {
+                self.act(if self.state.session.transport.playing() { Action::Stop } else { Action::Play })
+            }
             // L flips the PAT / SONG switch, as in FL (the typing keyboard, when on, takes L first).
-            Key::Character(c) if !ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("l") => self.act(Action::PatSong(!self.state.song_mode())),
+            Key::Character(c) if !ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("l") => {
+                self.act(Action::PatSong(!self.state.song_mode()))
+            }
             // spec: ui/tempo-tapper.md §1
             Key::Named(NamedKey::F5) if ctrl => self.act(Action::ToggleWin(Win::Tapper)),
             Key::Named(NamedKey::F7) if alt && !ctrl => self.act(Action::ToggleWin(Win::Touch)),
@@ -8581,7 +9369,9 @@ impl App {
             } else {
                 CloseAll::All
             }),
-            Key::Named(NamedKey::Escape) if self.state.settings.open && self.state.settings.picker.is_some() => self.picker_close(),
+            Key::Named(NamedKey::Escape) if self.state.settings.open && self.state.settings.picker.is_some() => {
+                self.picker_close()
+            }
             Key::Named(NamedKey::Escape) if self.state.settings.open => self.state.settings.open = false,
             Key::Named(NamedKey::Escape) => {
                 self.state.menu_open = None;
@@ -8594,26 +9384,43 @@ impl App {
             Key::Character(c) if ctrl && c.eq_ignore_ascii_case("a") && self.state.shown(Win::PianoRoll) => {
                 let s = &mut self.state;
                 if let Some(ch) = piano::channel(s) {
-                    let all = piano::notes(&s.session).iter().enumerate().filter(|(_, n)| n.channel == ch).map(|(i, _)| i).collect();
+                    let all = piano::notes(&s.session)
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, n)| n.channel == ch)
+                        .map(|(i, _)| i)
+                        .collect();
                     s.piano.select(s.pattern(), ch, all);
                     s.piano.range = Some((0, piano::pattern_end(&s.session)));
                 }
             }
             Key::Character(c) if ctrl && c.eq_ignore_ascii_case("t") => self.toggle_typing(),
             Key::Character(c) if ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("m") => self.toggle_metronome(),
-            Key::Character(c) if ctrl && !alt && self.shift && c.eq_ignore_ascii_case("m") => self.act(Action::MenuItem(0, views::menus::FILE_EXPORT_MIDI)),
+            Key::Character(c) if ctrl && !alt && self.shift && c.eq_ignore_ascii_case("m") => {
+                self.act(Action::MenuItem(0, views::menus::FILE_EXPORT_MIDI))
+            }
             // The record options (spec: ui/recording.md §3); a focused playlist or the piano roll took Ctrl+B / Ctrl+P
             // before this.
-            Key::Character(c) if ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("i") => self.toggle_record_option(crate::record::Opt::Wait),
-            Key::Character(c) if ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("p") => self.toggle_record_option(crate::record::Opt::Precount),
-            Key::Character(c) if ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("b") => self.toggle_record_option(crate::record::Opt::Blend),
+            Key::Character(c) if ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("i") => {
+                self.toggle_record_option(crate::record::Opt::Wait)
+            }
+            Key::Character(c) if ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("p") => {
+                self.toggle_record_option(crate::record::Opt::Precount)
+            }
+            Key::Character(c) if ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("b") => {
+                self.toggle_record_option(crate::record::Opt::Blend)
+            }
             Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("e") => self.toggle_step_edit(),
             // Record (spec: ui/recording.md §2): R, when the typing keyboard has not taken it as a note.
-            Key::Character(c) if !ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("r") => self.act(Action::Record),
+            Key::Character(c) if !ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("r") => {
+                self.act(Action::Record)
+            }
             // Piano-roll tools and selection editing (spec: ui/piano-roll.md §9). Letters switch tools; with Shift too,
             // which the typing keyboard leaves alone (Shift+C and Shift+D were taken above; spec: ui/piano-keys.md §4
             // rule 16).
-            Key::Character(c) if !ctrl && !alt && self.state.shown(Win::PianoRoll) && Tool::from_letter(c).is_some() => {
+            Key::Character(c)
+                if !ctrl && !alt && self.state.shown(Win::PianoRoll) && Tool::from_letter(c).is_some() =>
+            {
                 if let Some(t) = Tool::from_letter(c) {
                     self.act(Action::PianoTool(t));
                 }
@@ -8647,18 +9454,34 @@ impl App {
             }
             // FILE shortcuts (views/menus.rs). Shift picks another command: Shift+Ctrl+S = Save as; the other Shift
             // variants have none, so they do nothing (not Open, Export or a new file).
-            Key::Character(c) if ctrl && !self.shift && c.eq_ignore_ascii_case("o") => self.act(Action::MenuItem(0, views::menus::FILE_OPEN)),
-            Key::Character(c) if ctrl && !self.shift && c.eq_ignore_ascii_case("s") => self.act(Action::MenuItem(0, views::menus::FILE_SAVE)),
-            Key::Character(c) if ctrl && self.shift && c.eq_ignore_ascii_case("s") => self.act(Action::MenuItem(0, views::menus::FILE_SAVE_AS)),
+            Key::Character(c) if ctrl && !self.shift && c.eq_ignore_ascii_case("o") => {
+                self.act(Action::MenuItem(0, views::menus::FILE_OPEN))
+            }
+            Key::Character(c) if ctrl && !self.shift && c.eq_ignore_ascii_case("s") => {
+                self.act(Action::MenuItem(0, views::menus::FILE_SAVE))
+            }
+            Key::Character(c) if ctrl && self.shift && c.eq_ignore_ascii_case("s") => {
+                self.act(Action::MenuItem(0, views::menus::FILE_SAVE_AS))
+            }
             // VIEW ▸ Arrange windows ▸ Realign (spec: ui/menu-submenus.md §2).
-            Key::Character(c) if ctrl && self.shift && !alt && c.eq_ignore_ascii_case("h") => self.arrange(crate::arrange::Layout::Realign),
+            Key::Character(c) if ctrl && self.shift && !alt && c.eq_ignore_ascii_case("h") => {
+                self.arrange(crate::arrange::Layout::Realign)
+            }
             // TOOLS > Stop sound (Ctrl+H, views/menus.rs).
             Key::Character(c) if ctrl && !self.shift && !alt && c.eq_ignore_ascii_case("h") => self.stop_sound(),
-            Key::Character(c) if ctrl && !self.shift && c.eq_ignore_ascii_case("r") => self.act(Action::MenuItem(0, views::menus::FILE_EXPORT)),
-            Key::Character(c) if ctrl && self.shift && !alt && c.eq_ignore_ascii_case("r") => self.act(Action::MenuItem(0, views::menus::FILE_EXPORT_MP3)),
-            Key::Character(c) if ctrl && !self.shift && c.eq_ignore_ascii_case("n") => self.act(Action::MenuItem(0, views::menus::FILE_SAVE_VERSION)),
+            Key::Character(c) if ctrl && !self.shift && c.eq_ignore_ascii_case("r") => {
+                self.act(Action::MenuItem(0, views::menus::FILE_EXPORT))
+            }
+            Key::Character(c) if ctrl && self.shift && !alt && c.eq_ignore_ascii_case("r") => {
+                self.act(Action::MenuItem(0, views::menus::FILE_EXPORT_MP3))
+            }
+            Key::Character(c) if ctrl && !self.shift && c.eq_ignore_ascii_case("n") => {
+                self.act(Action::MenuItem(0, views::menus::FILE_SAVE_VERSION))
+            }
             // TOOLS > Browser find... (spec: ui/browser-commands.md §3).
-            Key::Character(c) if ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("f") => self.browser_jump(crate::browser::Jump::Find),
+            Key::Character(c) if ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("f") => {
+                self.browser_jump(crate::browser::Jump::Find)
+            }
             _ => {}
         }
     }
@@ -8701,7 +9524,8 @@ impl App {
     /// the character it types on a US layout.
     pub fn shift_digit(&self, key: &crate::keys::Key, d: u8) -> bool {
         use crate::keys::{Key, KeyCode::*};
-        const ROW: [crate::keys::KeyCode; 10] = [Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9];
+        const ROW: [crate::keys::KeyCode; 10] =
+            [Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9];
         const US: [&str; 10] = [")", "!", "@", "#", "$", "%", "^", "&", "*", "("];
         let d = usize::from(d.min(9));
         match self.code {
@@ -8714,7 +9538,8 @@ impl App {
     /// row, Alt held); the typed character where the place is not known.
     pub fn digit_key(&self, key: &crate::keys::Key, d: u8) -> bool {
         use crate::keys::{Key, KeyCode::*};
-        const ROW: [crate::keys::KeyCode; 10] = [Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9];
+        const ROW: [crate::keys::KeyCode; 10] =
+            [Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9];
         let d = usize::from(d.min(9));
         match self.code {
             Some(code) => code == ROW[d],
@@ -8752,7 +9577,16 @@ impl App {
     /// skips the normal shortcut handling. Spec: ui/typing-keyboard.md.
     pub fn typing_key(&mut self, code: KeyCode, pressed: bool, ctrl: bool, alt: bool) -> bool {
         // A playlist text box (track / marker name, point value) takes the letters.
-        if pressed && (self.modal_open() || self.state.playlist.edit.is_some() || self.state.plugdb.finding || self.state.pat_ui.name_box.is_some() || self.state.pat_ui.confirm || self.browser_takes_typing() || self.state.perf.finding || crate::plugin_palette::has_keys(&self.state)) {
+        if pressed
+            && (self.modal_open()
+                || self.state.playlist.edit.is_some()
+                || self.state.plugdb.finding
+                || self.state.pat_ui.name_box.is_some()
+                || self.state.pat_ui.confirm
+                || self.browser_takes_typing()
+                || self.state.perf.finding
+                || crate::plugin_palette::has_keys(&self.state))
+        {
             return false;
         }
         // So does a box of the settings window's Info page, and a browser folder cell.
@@ -8860,7 +9694,13 @@ impl App {
     /// have: on Linux the release of a key let go of over a docked plugin editor goes to the editor (issue #274).
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn release_keys_up(&mut self, down: impl Fn(KeyCode) -> bool) {
-        let up: Vec<KeyCode> = self.typing_held.iter().map(|h| h.0).chain(self.perf_typed.iter().map(|h| h.0)).filter(|&c| !down(c)).collect();
+        let up: Vec<KeyCode> = self
+            .typing_held
+            .iter()
+            .map(|h| h.0)
+            .chain(self.perf_typed.iter().map(|h| h.0))
+            .filter(|&c| !down(c))
+            .collect();
         for code in up {
             self.typing_key(code, false, false, false);
         }
@@ -8869,8 +9709,15 @@ impl App {
     /// Held typing-keyboard keys and MIDI notes light on the piano roll's keyboard (§4).
     pub fn typing_lit_changed(&mut self) {
         let channels = &self.state.session.project.channels;
-        let midi = self.state.session.midi_play.lit().chain(self.state.touch.held.map(|(key, row)| (row, u16::from(key))));
-        self.state.piano.typed = self.typing_held.iter().map(|&(_, row, key)| (row, key)).chain(midi).filter_map(|(row, key)| Some((channels.get(row)?.index, i32::from(key)))).collect();
+        let midi =
+            self.state.session.midi_play.lit().chain(self.state.touch.held.map(|(key, row)| (row, u16::from(key))));
+        self.state.piano.typed = self
+            .typing_held
+            .iter()
+            .map(|&(_, row, key)| (row, key))
+            .chain(midi)
+            .filter_map(|(row, key)| Some((channels.get(row)?.index, i32::from(key))))
+            .collect();
         // Show detected MIDI chords near the status bar (spec: ui/toolbar-menu.md §8): the held keys' chord.
         let keys: Vec<i32> = self.state.piano.typed.iter().map(|&(_, k)| k).collect();
         let chord = crate::chord_stamp::name_of_keys(&keys);
@@ -8951,7 +9798,10 @@ impl App {
         let tool = self.state.piano.tool;
         // Ctrl in the Draw and Paint tools selects without switching tools (issue #315): a Ctrl+drag draws the Select
         // tool's marquee, and a Ctrl+click on a note selects that note only (spec: ui/piano-keys.md "Selecting").
-        if self.ctrl && matches!(tool, Tool::Draw | Tool::Paint) && matches!(a, Action::PianoGrid | Action::PianoNote(_)) {
+        if self.ctrl
+            && matches!(tool, Tool::Draw | Tool::Paint)
+            && matches!(a, Action::PianoGrid | Action::PianoNote(_))
+        {
             let s = &mut self.state;
             let base = if let Action::PianoNote(i) = *a { vec![i] } else { Vec::new() };
             s.piano.select(s.pattern(), ch, base.clone());
@@ -9010,7 +9860,8 @@ impl App {
                 }
                 Tool::Slice => {
                     self.drag = Some(Drag::Slice);
-                    self.state.piano.overlay = Some(Overlay::Slice(crate::piano_snap::place(&self.state, &g, g.tick_at(x), self.alt)));
+                    self.state.piano.overlay =
+                        Some(Overlay::Slice(crate::piano_snap::place(&self.state, &g, g.tick_at(x), self.alt)));
                     self.damage_piano();
                     return;
                 }
@@ -9114,8 +9965,10 @@ impl App {
                 }
                 let notes = piano::notes(&s.session);
                 // The clicked note first: it is the one auditioned while dragging.
-                let orig: Vec<(usize, Note)> =
-                    std::iter::once(i).chain(idx.into_iter().filter(|&j| j != i)).filter_map(|j| notes.get(j).map(|&m| (j, m))).collect();
+                let orig: Vec<(usize, Note)> = std::iter::once(i)
+                    .chain(idx.into_iter().filter(|&j| j != i))
+                    .filter_map(|j| notes.get(j).map(|&m| (j, m)))
+                    .collect();
                 s.piano.last_len = n.length.max(g.step);
                 s.piano.last_controls = Some(n);
                 let nr = g.note_rect(&n).unwrap_or_default();
@@ -9200,7 +10053,12 @@ impl App {
                 self.state.message = pl::run(self, pl::Cmd::StretchMode);
             }
             Action::PlArrangement => {
-                let r = self.top_hit(self.mouse.0, self.mouse.1).map(|h| h.rect).unwrap_or(Rect::new(self.mouse.0, self.mouse.1, 1.0, 20.0));
+                let r = self.top_hit(self.mouse.0, self.mouse.1).map(|h| h.rect).unwrap_or(Rect::new(
+                    self.mouse.0,
+                    self.mouse.1,
+                    1.0,
+                    20.0,
+                ));
                 self.state.playlist.arr_anchor = (r.x - 4.0, r.y);
                 self.state.playlist.popup = Some(pl::arrangement_menu(&self.state, r.x, r.bottom() + 2.0));
             }
@@ -9211,7 +10069,9 @@ impl App {
                     let (x, y) = self.mouse;
                     match src {
                         // Right-click on a pattern: the PATTERNS commands for it (spec: ui/pattern-menu.md §3).
-                        model::ClipSource::Pattern(_) => self.state.playlist.popup = Some(views::menus::pattern_popup(x, y)),
+                        model::ClipSource::Pattern(_) => {
+                            self.state.playlist.popup = Some(views::menus::pattern_popup(x, y))
+                        }
                         // On an audio or automation clip: its channel's menu, the channel selected in the rack (spec:
                         // ui/playlist.md §10a).
                         model::ClipSource::Channel(ch) => {
@@ -9239,7 +10099,14 @@ impl App {
                 }
             }
             Action::PlPopupSub(i) => {
-                let item = self.state.playlist.popup.as_ref().and_then(|p| p.sub.and_then(|s| p.items.get(s))).and_then(|it| it.children.get(i)).cloned();
+                let item = self
+                    .state
+                    .playlist
+                    .popup
+                    .as_ref()
+                    .and_then(|p| p.sub.and_then(|s| p.items.get(s)))
+                    .and_then(|it| it.children.get(i))
+                    .cloned();
                 match item.filter(|it| !it.head && !it.sep) {
                     Some(item) if item.enabled => {
                         if let Some(m) = pl::run(self, item.cmd) {
@@ -9253,7 +10120,10 @@ impl App {
             _ => return false,
         }
         // A pick in a dropdown's submenu closes the dropdown with it.
-        if matches!(a, Action::PlPopup(_) | Action::PlPopupSub(_)) && self.state.playlist.popup.is_none() && self.state.menu_sub.take().is_some() {
+        if matches!(a, Action::PlPopup(_) | Action::PlPopupSub(_))
+            && self.state.playlist.popup.is_none()
+            && self.state.menu_sub.take().is_some()
+        {
             self.state.menu_open = None;
         }
         self.invalidate();
@@ -9319,7 +10189,14 @@ impl App {
         }
         let s = &mut self.state;
         match a {
-            Action::PianoGrid | Action::PianoNote(_) | Action::PianoVelocity | Action::PianoKeys | Action::PianoRuler | Action::PianoSplitter | Action::Scrollbar(_) | Action::ScrollStep(..) => {}
+            Action::PianoGrid
+            | Action::PianoNote(_)
+            | Action::PianoVelocity
+            | Action::PianoKeys
+            | Action::PianoRuler
+            | Action::PianoSplitter
+            | Action::Scrollbar(_)
+            | Action::ScrollStep(..) => {}
             Action::PianoTool(t) => {
                 s.piano.tool = t;
                 s.piano.overlay = None;
@@ -9440,7 +10317,11 @@ impl App {
                 // One undo step for the drag (none when it doesn't change the tempo, or with Undo knob tweaks off: FL's
                 // "Knob tweak (tempo)", spec: ui/undo-steps.md).
                 if crate::prefs::check(&crate::prefs::UNDO_KNOB_TWEAKS) {
-                    crate::control::edit_press(&mut s.session, crate::control::command::TEMPO, crate::control::command::Region::Settings);
+                    crate::control::edit_press(
+                        &mut s.session,
+                        crate::control::command::TEMPO,
+                        crate::control::command::Region::Settings,
+                    );
                 }
                 self.drag = Some(Drag::Tempo { y0: self.mouse.1, t0: s.tempo(), step });
             }
@@ -9452,7 +10333,12 @@ impl App {
             }
             Action::GlobalSnap => {
                 // Its top-left at the combo's bottom-left (spec: ui/global-snap.md §2).
-                let b = self.hits.iter().rev().find(|h| h.action == Action::GlobalSnap).map_or(Rect::new(self.mouse.0, self.mouse.1, 0.0, 0.0), |h| h.rect);
+                let b = self
+                    .hits
+                    .iter()
+                    .rev()
+                    .find(|h| h.action == Action::GlobalSnap)
+                    .map_or(Rect::new(self.mouse.0, self.mouse.1, 0.0, 0.0), |h| h.rect);
                 s.playlist.popup = Some(crate::snap::menu(s, b.x, b.bottom()));
             }
             Action::GlobalSnapToggle => s.message = Some(crate::snap::toggle(s)),
@@ -9495,7 +10381,10 @@ impl App {
             }
             Action::PatternNext => self.drag = Some(Drag::PatternBox { y0: self.mouse.1, p0: s.pattern().max(1) }),
             Action::PatternAdd => {
-                let at = views::band_rect(s, Rect::new(crate::patterns::PLUS_BOX_AT.0, crate::patterns::PLUS_BOX_AT.1, 0.0, 0.0));
+                let at = views::band_rect(
+                    s,
+                    Rect::new(crate::patterns::PLUS_BOX_AT.0, crate::patterns::PLUS_BOX_AT.1, 0.0, 0.0),
+                );
                 crate::patterns::run(s, crate::patterns::Cmd::FindFirst, (at.x, at.y));
             }
             Action::Pat(h) => crate::patterns::hit(s, h),
@@ -9509,8 +10398,13 @@ impl App {
             }
             Action::Mix(crate::mixer::MHit::EqGraph) => {
                 if let Some(g) = self.top_hit(self.mouse.0, self.mouse.1).map(|h| h.rect) {
-                    let (track, band) = (self.state.selected_mixer, crate::mixer::eq_band_at(&self.state, g, self.mouse.0));
-                    crate::control::edit_press(&mut self.state.session, "Mixer track equalizer", crate::control::command::Region::Track(track));
+                    let (track, band) =
+                        (self.state.selected_mixer, crate::mixer::eq_band_at(&self.state, g, self.mouse.0));
+                    crate::control::edit_press(
+                        &mut self.state.session,
+                        "Mixer track equalizer",
+                        crate::control::command::Region::Track(track),
+                    );
                     self.drag = Some(Drag::EqGraph { track, band, g });
                     crate::mixer::eq_graph_drag(&mut self.state, track, band, g, self.mouse);
                     self.damage_eq();
@@ -9561,7 +10455,11 @@ impl App {
                 // tweaks off: a fader is a knob here).
                 if crate::prefs::check(&crate::prefs::UNDO_KNOB_TWEAKS) {
                     let tracks = std::iter::once(t).chain(others.iter().map(|o| o.0));
-                    crate::control::edit_press_all(&mut s.session, crate::history::MIXER_VOLUME, tracks.map(crate::control::command::Region::Track));
+                    crate::control::edit_press_all(
+                        &mut s.session,
+                        crate::history::MIXER_VOLUME,
+                        tracks.map(crate::control::command::Region::Track),
+                    );
                 }
                 let detent = (v0 - views::mixer::FADER_DETENT_POS).abs() <= views::mixer::FADER_DETENT_ENTER;
                 self.drag = Some(Drag::Fader { track: t, y0: self.mouse.1, v0, level, others, rate, same, detent });
@@ -9640,12 +10538,22 @@ impl App {
             }
             Action::PianoTarget => {
                 // Top-left 4 px left of the name, 11 px below the title text's centre (spec: ui/piano-target-channel.md §2).
-                let b = self.hits.iter().rev().find(|h| h.action == Action::PianoTarget).map_or(Rect::new(self.mouse.0, self.mouse.1, 0.0, 0.0), |h| h.rect);
+                let b = self
+                    .hits
+                    .iter()
+                    .rev()
+                    .find(|h| h.action == Action::PianoTarget)
+                    .map_or(Rect::new(self.mouse.0, self.mouse.1, 0.0, 0.0), |h| h.rect);
                 s.playlist.popup = Some(crate::piano_tools::target_menu(s, b.x + 2.0 - 4.0, b.cy() + 11.0));
             }
             Action::PianoSnapMenu => {
                 // Top-left 11 px left of and below the button's centre (spec: ui/piano-snap.md §1).
-                let b = self.hits.iter().rev().find(|h| h.action == Action::PianoSnapMenu).map_or(Rect::new(self.mouse.0, self.mouse.1, 0.0, 0.0), |h| h.rect);
+                let b = self
+                    .hits
+                    .iter()
+                    .rev()
+                    .find(|h| h.action == Action::PianoSnapMenu)
+                    .map_or(Rect::new(self.mouse.0, self.mouse.1, 0.0, 0.0), |h| h.rect);
                 s.playlist.popup = Some(crate::piano_snap::snap_menu(s, b.cx() - 11.0, b.cy() + 11.0));
             }
             Action::PitchStep(dir) => {
@@ -9777,7 +10685,17 @@ impl App {
                 self.invalidate();
             }
             Action::CloseWin(w) => s.hide(w),
-            Action::BrowserRow(_) | Action::BrowserTab(_) | Action::BrowserList | Action::BrowserCollapse | Action::BrowserReread | Action::BrowserMenu | Action::BrowserSearch | Action::BrowserClear | Action::BrowserSplitter | Action::BrowserWave | Action::BrowserWavePlay => {}
+            Action::BrowserRow(_)
+            | Action::BrowserTab(_)
+            | Action::BrowserList
+            | Action::BrowserCollapse
+            | Action::BrowserReread
+            | Action::BrowserMenu
+            | Action::BrowserSearch
+            | Action::BrowserClear
+            | Action::BrowserSplitter
+            | Action::BrowserWave
+            | Action::BrowserWavePlay => {}
             Action::TypeIn(t) => crate::typein_ui::click(s, t),
             Action::PlaylistArea | Action::MixerArea | Action::RackArea | Action::Swallow => {}
             Action::PlTool(_)
@@ -10003,7 +10921,8 @@ impl App {
             Action::RackGraph => self.state.rack.graph_open = !self.state.rack.graph_open,
             Action::RackLoopBox(i) => {
                 self.state.session.history.end_run_of(crate::history::Run::Loop(i));
-                self.drag = Some(Drag::RackLoopLen { row: i, y0: mouse.1, v0: rk::loop_box_value(&self.state.session, i) });
+                self.drag =
+                    Some(Drag::RackLoopLen { row: i, y0: mouse.1, v0: rk::loop_box_value(&self.state.session, i) });
             }
             Action::RackGraphArea => {
                 crate::rack::graph_step(&mut self.state);
@@ -10028,7 +10947,9 @@ impl App {
             Action::ChannelSelect(i) => rk::channel_menu(s, i, x, y),
             Action::ChannelEnable(i) => rk::led_menu(s, i, self.automation_target(a), x, y),
             Action::RackMixer(i) => rk::mixer_menu(s, i, self.automation_target(a), x, y),
-            Action::Knob(k @ (KnobId::ChanVol(_) | KnobId::ChanPan(_) | KnobId::Swing)) => rk::knob_menu(s, k, self.automation_target(a), x, y),
+            Action::Knob(k @ (KnobId::ChanVol(_) | KnobId::ChanPan(_) | KnobId::Swing)) => {
+                rk::knob_menu(s, k, self.automation_target(a), x, y)
+            }
             Action::RackFilter => rk::filter_edit_menu(&s.session, x, y),
             Action::RackLen => rk::length_menu(&s.session, x, y),
             Action::RackLoop => rk::loop_menu(s, x, y),
@@ -10134,7 +11055,9 @@ impl App {
                 self.want_close = true;
                 return;
             }
-            (PATTERNS, i) if i >= PATTERN_PICK => return crate::patterns::select(&mut self.state, (i - PATTERN_PICK) as u16),
+            (PATTERNS, i) if i >= PATTERN_PICK => {
+                return crate::patterns::select(&mut self.state, (i - PATTERN_PICK) as u16);
+            }
             (0, i) if i >= RECENT_PICK => return self.open_recent(i - RECENT_PICK),
             _ => {}
         }
@@ -10167,7 +11090,9 @@ impl App {
             }
             MenuCmd::Rescan => self.start_scan(crate::plugin_db::Mode::Changed),
             // The plugin menus' display mode, as their own radios set it (spec: ui/plugin-menu.md §2-3).
-            MenuCmd::View(v) => self.state.message = crate::plugin_menu::run(self, crate::plugin_menu::PlugCmd::View(v)),
+            MenuCmd::View(v) => {
+                self.state.message = crate::plugin_menu::run(self, crate::plugin_menu::PlugCmd::View(v))
+            }
             MenuCmd::Web(url) => self.open_web(url),
             MenuCmd::SaveMidiClip => self.save_midi_clipboard(),
             MenuCmd::SaveAudioClip => self.save_audio_clipboard(),
@@ -10277,9 +11202,15 @@ impl App {
     /// of the row as the popups' submenus do (kept on screen); the dropdown stays open under it.
     fn open_menu_sub(&mut self, menu: usize, i: usize) {
         let Some(fill) = views::menus::sub_at(menu, i) else { return };
-        let at = self.hits.iter().rev().find(|h| h.action == Action::MenuSub(menu, i)).map_or(Rect::new(self.mouse.0, self.mouse.1, 0.0, 0.0), |h| h.rect);
+        let at = self
+            .hits
+            .iter()
+            .rev()
+            .find(|h| h.action == Action::MenuSub(menu, i))
+            .map_or(Rect::new(self.mouse.0, self.mouse.1, 0.0, 0.0), |h| h.rect);
         let items = fill(&self.state);
-        self.state.playlist.popup = Some(crate::playlist::Popup { x: at.right(), y: at.y - 2.0, items, sub: None, scroll: [0; 2] });
+        self.state.playlist.popup =
+            Some(crate::playlist::Popup { x: at.right(), y: at.y - 2.0, items, sub: None, scroll: [0; 2] });
         self.state.menu_sub = Some(i);
     }
 }
@@ -10416,10 +11347,15 @@ impl App {
         };
         let _ = std::fs::create_dir_all(&dir);
         let start = self.state.bar.user_current().map_or_else(|| "My toolbar".to_string(), |p| p.name.clone());
-        let dlg = FileDlg::new(Mode::Save, "Save toolbar preset as", "toolbar preset", crate::dialog::Then::SaveToolbarPreset)
-            .filter("Haze toolbar preset", &[EXT])
-            .start(Some(&dir))
-            .name(&format!("{start}.{EXT}"));
+        let dlg = FileDlg::new(
+            Mode::Save,
+            "Save toolbar preset as",
+            "toolbar preset",
+            crate::dialog::Then::SaveToolbarPreset,
+        )
+        .filter("Haze toolbar preset", &[EXT])
+        .start(Some(&dir))
+        .name(&format!("{start}.{EXT}"));
         self.file_dialog(dlg);
     }
 
@@ -10441,7 +11377,13 @@ impl App {
         }
         let Some(p) = self.state.bar.user_current().cloned() else { return };
         let text = vec![("Delete the toolbar preset ".to_string(), false), (p.name, true), ("?".to_string(), false)];
-        self.show_msg(Msg::new(Kind::Question, "Delete preset", text, &[Answer::Yes, Answer::No], Then::DeleteToolbarPreset(p.path)));
+        self.show_msg(Msg::new(
+            Kind::Question,
+            "Delete preset",
+            text,
+            &[Answer::Yes, Answer::No],
+            Then::DeleteToolbarPreset(p.path),
+        ));
     }
 
     /// The delete question answered Yes: the preset's file goes. The layout stays on the toolbar.
@@ -10463,7 +11405,16 @@ pub fn lift_windows(s: &mut State, dy: f32) {
     for w in &mut s.wins {
         lift(&mut w.rect.y);
     }
-    for pos in [&mut s.rack_pos, &mut s.plugin_pos, &mut s.perf.pos, &mut s.tapper.pos, &mut s.touch.pos, &mut s.strum.pos, &mut s.arp.pos, &mut s.events.pos] {
+    for pos in [
+        &mut s.rack_pos,
+        &mut s.plugin_pos,
+        &mut s.perf.pos,
+        &mut s.tapper.pos,
+        &mut s.touch.pos,
+        &mut s.strum.pos,
+        &mut s.arp.pos,
+        &mut s.events.pos,
+    ] {
         lift(&mut pos.1);
     }
     for pos in &mut s.piano_dlg.pos {
@@ -10516,13 +11467,44 @@ fn typing_semitone(code: KeyCode) -> Option<i32> {
     use KeyCode::*;
     Some(match code {
         // Lower tier: white keys on the bottom row, black keys on the row above.
-        KeyZ => 0, KeyS => 1, KeyX => 2, KeyD => 3, KeyC => 4, KeyV => 5, KeyG => 6, KeyB => 7,
-        KeyH => 8, KeyN => 9, KeyJ => 10, KeyM => 11, Comma => 12, KeyL => 13, Period => 14,
-        Semicolon => 15, Slash => 16,
+        KeyZ => 0,
+        KeyS => 1,
+        KeyX => 2,
+        KeyD => 3,
+        KeyC => 4,
+        KeyV => 5,
+        KeyG => 6,
+        KeyB => 7,
+        KeyH => 8,
+        KeyN => 9,
+        KeyJ => 10,
+        KeyM => 11,
+        Comma => 12,
+        KeyL => 13,
+        Period => 14,
+        Semicolon => 15,
+        Slash => 16,
         // Upper tier, one octave up.
-        KeyQ => 12, Digit2 => 13, KeyW => 14, Digit3 => 15, KeyE => 16, KeyR => 17, Digit5 => 18,
-        KeyT => 19, Digit6 => 20, KeyY => 21, Digit7 => 22, KeyU => 23, KeyI => 24, Digit9 => 25,
-        KeyO => 26, Digit0 => 27, KeyP => 28, BracketLeft => 29, Equal => 30, BracketRight => 31,
+        KeyQ => 12,
+        Digit2 => 13,
+        KeyW => 14,
+        Digit3 => 15,
+        KeyE => 16,
+        KeyR => 17,
+        Digit5 => 18,
+        KeyT => 19,
+        Digit6 => 20,
+        KeyY => 21,
+        Digit7 => 22,
+        KeyU => 23,
+        KeyI => 24,
+        Digit9 => 25,
+        KeyO => 26,
+        Digit0 => 27,
+        KeyP => 28,
+        BracketLeft => 29,
+        Equal => 30,
+        BracketRight => 31,
         _ => return None,
     })
 }
@@ -10749,7 +11731,8 @@ mod tests {
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
         let mut fl = lemon_parametric_eq_2::params::default_state();
         lemon_parametric_eq_2::params::set_field(&mut fl, 1, -600);
-        a.state.session.project.get_mut().mixer[2].slots[1] = Some(model::SlotPlugin { id: model::Id::NONE, name: EQ_FILE_NAME.into(), state: fl.clone() });
+        a.state.session.project.get_mut().mixer[2].slots[1] =
+            Some(model::SlotPlugin { id: model::Id::NONE, name: EQ_FILE_NAME.into(), state: fl.clone() });
         a.sync_effects();
         assert!(a.state.session.plugins.hosted.contains_key(&fx_key(2, 1)));
         assert_eq!(crate::edit::mixer::slot_name(&a.state.session, 2, 1).as_deref(), Some(LEMON_EQ));
@@ -10778,13 +11761,18 @@ mod tests {
             ..Default::default()
         };
         let fl = tesla::state::to_edison(&saved);
-        a.state.session.project.get_mut().mixer[0].slots[3] = Some(model::SlotPlugin { id: model::Id::NONE, name: EDISON_FILE_NAME.into(), state: fl });
+        a.state.session.project.get_mut().mixer[0].slots[3] =
+            Some(model::SlotPlugin { id: model::Id::NONE, name: EDISON_FILE_NAME.into(), state: fl });
         a.sync_effects();
         let key = fx_key(0, 3);
         assert!(a.state.session.plugins.hosted.contains_key(&key));
         assert_eq!(crate::edit::mixer::slot_name(&a.state.session, 0, 3).as_deref(), Some(TESLA));
-        let back = tesla::state::from_edison(&a.state.session.plugins.edison_file_state(key).expect("an Edison state")).unwrap();
-        assert_eq!((back.sample.frames(), back.sample.channels(), back.path.as_str(), back.rec.armed), (4410, 2, "take.wav", true));
+        let back = tesla::state::from_edison(&a.state.session.plugins.edison_file_state(key).expect("an Edison state"))
+            .unwrap();
+        assert_eq!(
+            (back.sample.frames(), back.sample.channels(), back.path.as_str(), back.rec.armed),
+            (4410, 2, "take.wav", true)
+        );
         a.store_builtin_states();
         let slot = a.state.session.project.mixer[0].slots[3].clone().unwrap();
         assert_eq!(slot.name, EDISON_FILE_NAME);
@@ -10808,32 +11796,20 @@ mod tests {
         let mut st = State::new_default();
         st.globals[MASTER] = 77;
         let fl = st.to_bytes();
-        a.state.session.project.get_mut().mixer[1].slots[2] = Some(model::SlotPlugin {
-            id: model::Id::NONE,
-            name: LOVE_PHILTER_FILE_NAME.into(),
-            state: fl.clone(),
-        });
+        a.state.session.project.get_mut().mixer[1].slots[2] =
+            Some(model::SlotPlugin { id: model::Id::NONE, name: LOVE_PHILTER_FILE_NAME.into(), state: fl.clone() });
         a.sync_effects();
         let key = fx_key(1, 2);
         assert!(a.state.session.plugins.hosted.contains_key(&key));
-        assert_eq!(
-            crate::edit::mixer::slot_name(&a.state.session, 1, 2).as_deref(),
-            Some(PULP_FILTER)
-        );
+        assert_eq!(crate::edit::mixer::slot_name(&a.state.session, 1, 2).as_deref(), Some(PULP_FILTER));
         assert_eq!(a.state.session.plugins.love_philter_file_state(key), Some(fl.clone()));
         a.store_builtin_states();
         let slot = a.state.session.project.mixer[1].slots[2].clone().unwrap();
-        assert_eq!(
-            (slot.name.as_str(), slot.state),
-            (LOVE_PHILTER_FILE_NAME, fl)
-        );
+        assert_eq!((slot.name.as_str(), slot.state), (LOVE_PHILTER_FILE_NAME, fl));
         let before = a.state.session.plugins.hosted.len();
         a.sync_effects();
         assert_eq!(a.state.session.plugins.hosted.len(), before);
-        assert_eq!(
-            crate::plugins::new_slot(PULP_FILTER).name,
-            LOVE_PHILTER_FILE_NAME
-        );
+        assert_eq!(crate::plugins::new_slot(PULP_FILTER).name, LOVE_PHILTER_FILE_NAME);
     }
 
     /// A project's Maximus slots are opened as Press with their state, show Press's name and keep the file's Maximus,
@@ -10850,7 +11826,8 @@ mod tests {
         let mut st = State::new_default();
         st.params[P_LMH_MIX] = 500;
         let fl = st.to_bytes();
-        a.state.session.project.get_mut().mixer[1].slots[3] = Some(model::SlotPlugin { id: model::Id::NONE, name: MAXIMUS_FILE_NAME.into(), state: fl.clone() });
+        a.state.session.project.get_mut().mixer[1].slots[3] =
+            Some(model::SlotPlugin { id: model::Id::NONE, name: MAXIMUS_FILE_NAME.into(), state: fl.clone() });
         a.sync_effects();
         let key = fx_key(1, 3);
         assert!(a.state.session.plugins.hosted.contains_key(&key));
@@ -10862,8 +11839,14 @@ mod tests {
         assert_eq!(crate::plugins::new_slot(PRESS).name, MAXIMUS_FILE_NAME);
         // A factory preset (a state preset) gives the slot its Maximus state, saved back under the file's name
         // (spec: plugins/factory-presets.md "Press (Maximus) and Pulp Filter").
-        let p = crate::presets::factory(&crate::settings_file::store(), PRESS).into_iter().find(|p| p.name == "Mastering/Max loudness").expect("the preset");
-        let Ok((_, crate::presets::Body::State(blob))) = crate::presets::load(&p.path, "clap:org.lemonstudio.press") else { panic!("a state preset") };
+        let p = crate::presets::factory(&crate::settings_file::store(), PRESS)
+            .into_iter()
+            .find(|p| p.name == "Mastering/Max loudness")
+            .expect("the preset");
+        let Ok((_, crate::presets::Body::State(blob))) = crate::presets::load(&p.path, "clap:org.lemonstudio.press")
+        else {
+            panic!("a state preset")
+        };
         assert!(a.state.session.plugins.set_state(key, &blob));
         let max = press::fl_from_plugin_state(&blob).unwrap();
         assert_eq!(a.state.session.plugins.maximus_file_state(key), Some(max.clone()));
@@ -10885,7 +11868,8 @@ mod tests {
         a.reset_hosted();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
         let first = State::new_default().to_bytes();
-        a.state.session.project.get_mut().mixer[1].slots[3] = Some(model::SlotPlugin { id: model::Id::NONE, name: MAXIMUS_FILE_NAME.into(), state: first.clone() });
+        a.state.session.project.get_mut().mixer[1].slots[3] =
+            Some(model::SlotPlugin { id: model::Id::NONE, name: MAXIMUS_FILE_NAME.into(), state: first.clone() });
         a.sync_effects();
         a.follow_ids(false, false);
         let key = fx_key(1, 3);
@@ -10910,7 +11894,11 @@ mod tests {
         known(&mut a);
         crate::history_ui::undo(&mut a.state);
         a.host_commands();
-        assert_eq!(a.state.session.plugins.maximus_file_state(key), Some(first.clone()), "undone to the state before the edit");
+        assert_eq!(
+            a.state.session.plugins.maximus_file_state(key),
+            Some(first.clone()),
+            "undone to the state before the edit"
+        );
         crate::history_ui::redo(&mut a.state);
         a.host_commands();
         assert_eq!(a.state.session.plugins.maximus_file_state(key), Some(st.to_bytes()));
@@ -10938,7 +11926,11 @@ mod tests {
         let mut chorus = lemon_small_fx::params::default_state(lemon_small_fx::chorus::SPEC);
         let d = lemon_small_fx::params::field(&chorus, 1);
         lemon_small_fx::params::set_field(&mut chorus, 1, d + 1);
-        let cases = [(1u16, 0u8, "Fruity Reeverb 2", "Lemon Reverb", reverb), (2, 1, "Fruity Balance", "Lemon Balance", balance), (3, 2, "Fruity Chorus", "Lemon Chorus", chorus)];
+        let cases = [
+            (1u16, 0u8, "Fruity Reeverb 2", "Lemon Reverb", reverb),
+            (2, 1, "Fruity Balance", "Lemon Balance", balance),
+            (3, 2, "Fruity Chorus", "Lemon Chorus", chorus),
+        ];
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(test_project());
         a.state.session.file = None;
@@ -10946,7 +11938,8 @@ mod tests {
         a.reset_hosted();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
         for (t, k, file, _, fl) in &cases {
-            a.state.session.project.get_mut().mixer[usize::from(*t)].slots[usize::from(*k)] = Some(model::SlotPlugin { id: model::Id::NONE, name: (*file).into(), state: fl.clone() });
+            a.state.session.project.get_mut().mixer[usize::from(*t)].slots[usize::from(*k)] =
+                Some(model::SlotPlugin { id: model::Id::NONE, name: (*file).into(), state: fl.clone() });
         }
         let shaper = model::SlotPlugin { id: model::Id::NONE, name: "Fruity Stereo Shaper".into(), state: Vec::new() };
         a.state.session.project.get_mut().mixer[4].slots[0] = Some(shaper.clone());
@@ -10955,7 +11948,11 @@ mod tests {
             let key = fx_key(*t, *k);
             assert_eq!(a.state.session.plugins.descriptor(key).map(|d| d.name), Some(lemon.to_string()), "{file}");
             assert_eq!(crate::edit::mixer::slot_name(&a.state.session, *t, *k).as_deref(), Some(*lemon));
-            assert_eq!(a.state.session.plugins.recreation_file_state(key, file).as_ref(), Some(fl), "{file}: the state as it was opened");
+            assert_eq!(
+                a.state.session.plugins.recreation_file_state(key, file).as_ref(),
+                Some(fl),
+                "{file}: the state as it was opened"
+            );
         }
         assert!(!a.state.session.plugins.hosted.contains_key(&fx_key(4, 0)), "Stereo Shaper: the engine's");
         let path = std::env::temp_dir().join(format!("lemon-fl-recreations-{}.flp", std::process::id()));
@@ -10988,10 +11985,14 @@ mod tests {
         a.state.session.path = None;
         a.reset_hosted();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        a.state.session.project.get_mut().mixer[2].slots[3] = Some(model::SlotPlugin { id: model::Id::NONE, name: "Wave Candy".into(), state: fl.clone() });
+        a.state.session.project.get_mut().mixer[2].slots[3] =
+            Some(model::SlotPlugin { id: model::Id::NONE, name: "Wave Candy".into(), state: fl.clone() });
         a.sync_effects();
         let key = fx_key(2, 3);
-        assert_eq!(a.state.session.plugins.descriptor(key).map(|d| d.name), Some(crate::plugins::LEMON_DROP.to_string()));
+        assert_eq!(
+            a.state.session.plugins.descriptor(key).map(|d| d.name),
+            Some(crate::plugins::LEMON_DROP.to_string())
+        );
         assert_eq!(crate::edit::mixer::slot_name(&a.state.session, 2, 3).as_deref(), Some(crate::plugins::LEMON_DROP));
         assert_eq!(a.state.session.plugins.recreation_file_state(key, "Wave Candy").as_ref(), Some(&fl));
         let path = std::env::temp_dir().join(format!("lemon-wave-candy-{}.flp", std::process::id()));
@@ -11013,7 +12014,8 @@ mod tests {
         lemon_small_fx::params::set_field(&mut flanger, 1, 700);
         let mut phaser = lemon_small_fx::params::default_state(lemon_small_fx::phaser::SPEC);
         lemon_small_fx::params::set_field(&mut phaser, 6, 15);
-        let cases = [(1u16, 0u8, "Fruity Flanger", "Lemon Flanger", flanger), (2, 1, "Fruity Phaser", "Lemon Phaser", phaser)];
+        let cases =
+            [(1u16, 0u8, "Fruity Flanger", "Lemon Flanger", flanger), (2, 1, "Fruity Phaser", "Lemon Phaser", phaser)];
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(test_project());
         a.state.session.file = None;
@@ -11021,14 +12023,19 @@ mod tests {
         a.reset_hosted();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
         for (t, k, file, _, fl) in &cases {
-            a.state.session.project.get_mut().mixer[usize::from(*t)].slots[usize::from(*k)] = Some(model::SlotPlugin { id: model::Id::NONE, name: (*file).into(), state: fl.clone() });
+            a.state.session.project.get_mut().mixer[usize::from(*t)].slots[usize::from(*k)] =
+                Some(model::SlotPlugin { id: model::Id::NONE, name: (*file).into(), state: fl.clone() });
         }
         a.sync_effects();
         for (t, k, file, lemon, fl) in &cases {
             let key = fx_key(*t, *k);
             assert_eq!(a.state.session.plugins.descriptor(key).map(|d| d.name), Some(lemon.to_string()), "{file}");
             assert_eq!(crate::edit::mixer::slot_name(&a.state.session, *t, *k).as_deref(), Some(*lemon));
-            assert_eq!(a.state.session.plugins.recreation_file_state(key, file).as_ref(), Some(fl), "{file}: the state as it was opened");
+            assert_eq!(
+                a.state.session.plugins.recreation_file_state(key, file).as_ref(),
+                Some(fl),
+                "{file}: the state as it was opened"
+            );
         }
         let path = std::env::temp_dir().join(format!("lemon-fl-modulation-{}.flp", std::process::id()));
         a.save_to(path.clone());
@@ -11055,13 +12062,21 @@ mod tests {
         a.state.session.path = None;
         a.reset_hosted();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        a.state.session.project.get_mut().mixer[1].slots[0] = Some(model::SlotPlugin { id: model::Id::NONE, name: "Fruity Peak Controller".into(), state: fl.clone() });
-        let link = model::ControllerLink { formula: Some("1-Input".into()), ..model::ControllerLink::new(0x7000 + 64, 1, 0x40_0000) };
+        a.state.session.project.get_mut().mixer[1].slots[0] =
+            Some(model::SlotPlugin { id: model::Id::NONE, name: "Fruity Peak Controller".into(), state: fl.clone() });
+        let link = model::ControllerLink {
+            formula: Some("1-Input".into()),
+            ..model::ControllerLink::new(0x7000 + 64, 1, 0x40_0000)
+        };
         a.state.session.project.get_mut().controller_links = vec![link.clone()];
         a.sync_effects();
         let key = fx_key(1, 0);
         assert_eq!(a.state.session.plugins.descriptor(key).map(|d| d.name), Some(LEMON_PEAK_CONTROLLER.to_string()));
-        assert_eq!(a.state.session.plugins.recreation_file_state(key, "Fruity Peak Controller").as_ref(), Some(&fl), "the state as it was opened");
+        assert_eq!(
+            a.state.session.plugins.recreation_file_state(key, "Fruity Peak Controller").as_ref(),
+            Some(&fl),
+            "the state as it was opened"
+        );
         let path = std::env::temp_dir().join(format!("lemon-fl-peak-controller-{}.flp", std::process::id()));
         a.save_to(path.clone());
         assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
@@ -11093,12 +12108,21 @@ mod tests {
         a.state.session.path = None;
         a.reset_hosted();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        a.state.session.project.get_mut().mixer[1].slots[0] = Some(model::SlotPlugin { id: model::Id::NONE, name: VOCODEX_FILE_NAME.into(), state: fl.clone() });
-        assert_eq!(crate::effect_ports::slot_ports(&a.state.session.project, 1, 0), (0, 2), "the sidechain bus takes the carrier's input");
+        a.state.session.project.get_mut().mixer[1].slots[0] =
+            Some(model::SlotPlugin { id: model::Id::NONE, name: VOCODEX_FILE_NAME.into(), state: fl.clone() });
+        assert_eq!(
+            crate::effect_ports::slot_ports(&a.state.session.project, 1, 0),
+            (0, 2),
+            "the sidechain bus takes the carrier's input"
+        );
         a.sync_effects();
         let key = fx_key(1, 0);
         assert_eq!(a.state.session.plugins.descriptor(key).map(|d| d.name), Some(LEMON_VOCODER.to_string()));
-        assert_eq!(a.state.session.plugins.recreation_file_state(key, VOCODEX_FILE_NAME).as_ref(), Some(&fl), "the state as it was opened");
+        assert_eq!(
+            a.state.session.plugins.recreation_file_state(key, VOCODEX_FILE_NAME).as_ref(),
+            Some(&fl),
+            "the state as it was opened"
+        );
         let path = std::env::temp_dir().join(format!("lemon-vocodex-{}.flp", std::process::id()));
         a.save_to(path.clone());
         assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
@@ -11126,13 +12150,21 @@ mod tests {
         a.state.session.path = None;
         a.reset_hosted();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        a.state.session.project.get_mut().mixer[1].slots[0] = Some(model::SlotPlugin { id: model::Id::NONE, name: "Fruity Formula Controller".into(), state: fl.clone() });
+        a.state.session.project.get_mut().mixer[1].slots[0] = Some(model::SlotPlugin {
+            id: model::Id::NONE,
+            name: "Fruity Formula Controller".into(),
+            state: fl.clone(),
+        });
         let link = model::ControllerLink::new(0x7000 + 64, 0, 0x40_0000);
         a.state.session.project.get_mut().controller_links = vec![link.clone()];
         a.sync_effects();
         let key = fx_key(1, 0);
         assert_eq!(a.state.session.plugins.descriptor(key).map(|d| d.name), Some(LEMON_FORMULA_CONTROLLER.to_string()));
-        assert_eq!(a.state.session.plugins.recreation_file_state(key, "Fruity Formula Controller").as_ref(), Some(&fl), "the state as it was opened");
+        assert_eq!(
+            a.state.session.plugins.recreation_file_state(key, "Fruity Formula Controller").as_ref(),
+            Some(&fl),
+            "the state as it was opened"
+        );
         let path = std::env::temp_dir().join(format!("lemon-fl-formula-controller-{}.flp", std::process::id()));
         a.save_to(path.clone());
         assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
@@ -11157,7 +12189,13 @@ mod tests {
         let first = a.state.session.project.mixer[0].slots.iter().position(Option::is_none).unwrap() as u8;
         a.audio_editor(0, false);
         assert_eq!(slot_name(&a.state.session, 0, first).as_deref(), Some(TESLA));
-        assert!(a.state.session.fx_requests.iter().any(|r| matches!(r, FxReq::Create { track: 0, slot, .. } if *slot == first)));
+        assert!(
+            a.state
+                .session
+                .fx_requests
+                .iter()
+                .any(|r| matches!(r, FxReq::Create { track: 0, slot, .. } if *slot == first))
+        );
         a.state.session.fx_requests.clear();
         a.audio_editor(0, false);
         assert_eq!(a.state.session.fx_requests, vec![FxReq::Show { track: 0, slot: first }]);
@@ -11203,11 +12241,17 @@ mod tests {
         let p = default_project(&crate::settings_file::store());
         assert_eq!(p.channels.len(), 1);
         let c = &p.channels[0];
-        assert_eq!((c.kind, c.name.as_deref(), c.sample_path.as_deref(), c.mixer_track), (ChannelKind::Sampler, Some("Lemon Sampler"), None, 1));
+        assert_eq!(
+            (c.kind, c.name.as_deref(), c.sample_path.as_deref(), c.mixer_track),
+            (ChannelKind::Sampler, Some("Lemon Sampler"), None, 1)
+        );
         // Its starting Lemon Sampler state names no sample and carries the channel's envelope records.
         let st = crate::plugins::sampler_state(&crate::settings_file::store(), c);
         let json = String::from_utf8_lossy(&st[8..]).to_string();
-        assert!(json.contains("\"envvol_on\":{\"bool\":false}") && json.contains("\"sample-path\":\"\\\"\\\"\""), "{json}");
+        assert!(
+            json.contains("\"envvol_on\":{\"bool\":false}") && json.contains("\"sample-path\":\"\\\"\\\"\""),
+            "{json}"
+        );
     }
 
     /// The whole window at one scale, for looking at text: `OS_TEXT_SHOT=<file.png> OS_TEXT_SHOT_SCALE=1.25`.
@@ -11233,15 +12277,20 @@ mod tests {
             app.state.monitor.debug = true;
             let mut seed = 12345u32;
             let mut phase = 0.0f32;
-            app.state.monitor.update(std::time::Instant::now(), 48000, || (0.5, 0.42), |b| {
-                for v in b.iter_mut() {
-                    seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-                    let noise = (seed >> 8) as f32 / 8388608.0 - 1.0;
-                    phase += 0.05;
-                    *v = 0.25 * phase.sin() + 0.1 * (phase * 7.3).sin() + 0.05 * noise;
-                }
-                9 + mode as u64
-            });
+            app.state.monitor.update(
+                std::time::Instant::now(),
+                48000,
+                || (0.5, 0.42),
+                |b| {
+                    for v in b.iter_mut() {
+                        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                        let noise = (seed >> 8) as f32 / 8388608.0 - 1.0;
+                        phase += 0.05;
+                        *v = 0.25 * phase.sin() + 0.1 * (phase * 7.3).sin() + 0.05 * noise;
+                    }
+                    9 + mode as u64
+                },
+            );
             app.invalidate();
             frame(&mut app, &mut c, None);
             let path = std::path::Path::new(&out).join(format!("{mode:?}.png"));
@@ -11272,7 +12321,9 @@ mod tests {
                 px[dy * w + d0..dy * w + d1].iter().map(|p| p.green()).collect()
             };
             // Analyzer: 84 full-height columns from x 881; peak bars: 75 px from x 969 at y 5 and 16 (body rows).
-            for (what, y, x0, x1) in [("analyzer", 30.0, 881.0, 965.0), ("peak L", 9.0, 969.0, 1043.0), ("peak R", 20.0, 969.0, 1043.0)] {
+            for (what, y, x0, x1) in
+                [("analyzer", 30.0, 881.0, 965.0), ("peak L", 9.0, 969.0, 1043.0), ("peak R", 20.0, 969.0, 1043.0)]
+            {
                 let got = row(y, x0, x1);
                 assert!(got.iter().all(|&g| g > 0x80), "{what} at {scale}: gaps in {got:?}");
             }
@@ -11296,13 +12347,22 @@ mod tests {
         app.state.session.path = None;
         app.state.set_tempo(111.0);
         app.state.session.project.get_mut().patterns[0].notes.push(Note::step(2, 48));
-        app.state.session.project.get_mut().patterns.push(Pattern { number: 2, name: Some("Two".into()), notes: vec![Note::step(0, 0)], ..Pattern::default() });
+        app.state.session.project.get_mut().patterns.push(Pattern {
+            number: 2,
+            name: Some("Two".into()),
+            notes: vec![Note::step(0, 0)],
+            ..Pattern::default()
+        });
         // A changed mixer is kept: the save gives the new file a playlist, which the mixer is stored after.
         app.state.session.project.get_mut().mixer[3].name = Some("Drums".into());
         app.state.session.project.get_mut().mixer[3].volume = Some(0.5);
         let path = std::env::temp_dir().join(format!("openstudio-new-{}.flp", std::process::id()));
         app.save_to(path.clone());
-        assert!(app.state.message.as_deref().is_some_and(|m| m.starts_with("Saved") && !m.contains("not stored")), "{:?}", app.state.message);
+        assert!(
+            app.state.message.as_deref().is_some_and(|m| m.starts_with("Saved") && !m.contains("not stored")),
+            "{:?}",
+            app.state.message
+        );
         let file = flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
         if let Some(keep) = std::env::var_os("OS_KEEP_FLP") {
             let _ = std::fs::copy(&path, keep); // for checking the file in FL by hand
@@ -11349,14 +12409,27 @@ mod tests {
                 _ => None,
             })
         };
-        assert_eq!((shown(&app, NUMERATOR).as_deref(), shown(&app, DENOMINATOR).as_deref()), (Some("4"), Some("4")), "4/4 when the file has none");
+        assert_eq!(
+            (shown(&app, NUMERATOR).as_deref(), shown(&app, DENOMINATOR).as_deref()),
+            (Some("4"), Some("4")),
+            "4/4 when the file has none"
+        );
         let pick = |app: &mut App, c: &mut Canvas, label: &str, choice: &str, count: usize| {
-            let r = app.hits.iter().rev().find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == label)).map(|h| h.rect).unwrap_or_else(|| panic!("{label} works"));
+            let r = app
+                .hits
+                .iter()
+                .rev()
+                .find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == label))
+                .map(|h| h.rect)
+                .unwrap_or_else(|| panic!("{label} works"));
             click(app, c, r);
             let p = app.state.playlist.popup.as_ref().unwrap_or_else(|| panic!("{label} opens a menu"));
             assert_eq!(p.items.len(), count, "{label}");
             let now = shown(app, label).unwrap();
-            assert!(p.items.iter().all(|it| it.mark == Mark::Radio(it.label == now)), "{label}: the current value is marked");
+            assert!(
+                p.items.iter().all(|it| it.mark == Mark::Radio(it.label == now)),
+                "{label}: the current value is marked"
+            );
             let i = p.items.iter().position(|it| it.label == choice).unwrap_or_else(|| panic!("{choice} offered"));
             let r = hit_rect(app, &Action::PlPopup(i));
             click(app, c, r);
@@ -11367,7 +12440,10 @@ mod tests {
         assert!(app.unsaved(), "a change to the project");
         // Patterns are whole bars of the signature: 288 ticks in 3/4.
         assert_eq!(crate::edit::notes::pattern_length(&app.state.session, app.state.pattern()), 576);
-        assert_eq!(crate::edit::playlist::source_len(&app.state.session, model::ClipSource::Pattern(app.state.pattern())), 576);
+        assert_eq!(
+            crate::edit::playlist::source_len(&app.state.session, model::ClipSource::Pattern(app.state.pattern())),
+            576
+        );
         pick(&mut app, &mut c, DENOMINATOR, "8", 4);
         assert_eq!(app.state.session.project.bar, Some((3, 2)), "an eighth is two sixteenths");
         assert_eq!((shown(&app, NUMERATOR).as_deref(), shown(&app, DENOMINATOR).as_deref()), (Some("3"), Some("8")));
@@ -11379,10 +12455,12 @@ mod tests {
         click(&mut app, &mut c, r);
         assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(TRUNCATED_CHECK)), "it works");
         let r = hit_rect(&app, &Action::Settings(SAct::Check(TRUNCATED_CHECK)));
-        let on = |app: &App| views::settings::page(PROJECT, &app.state).into_iter().flat_map(|g| g.rows).find_map(|r| match r {
-            views::settings::Row::Check(k, v) if k == TRUNCATED_CHECK => Some(v),
-            _ => None,
-        });
+        let on = |app: &App| {
+            views::settings::page(PROJECT, &app.state).into_iter().flat_map(|g| g.rows).find_map(|r| match r {
+                views::settings::Row::Check(k, v) if k == TRUNCATED_CHECK => Some(v),
+                _ => None,
+            })
+        };
         assert_eq!((app.state.session.project.play_truncated, on(&app)), (true, Some(true)));
         for want in [false, true] {
             click(&mut app, &mut c, r);
@@ -11395,7 +12473,10 @@ mod tests {
         assert!(!app.unsaved());
         let mut opened = App::new(None);
         opened.open(path.clone());
-        assert_eq!((opened.state.session.project.bar, opened.state.session.project.play_truncated), (Some((3, 2)), true));
+        assert_eq!(
+            (opened.state.session.project.bar, opened.state.session.project.play_truncated),
+            (Some((3, 2)), true)
+        );
         // Changed in the opened project and saved over it (the file's events patched), then opened again.
         crate::playlist::run(&mut opened, crate::playlist::Cmd::Bar(7, 1));
         opened.settings_act(SAct::Check(TRUNCATED_CHECK));
@@ -11404,7 +12485,10 @@ mod tests {
         let mut again = App::new(None);
         again.open(path.clone());
         let _ = std::fs::remove_file(&path);
-        assert_eq!((again.state.session.project.bar, again.state.session.project.play_truncated), (Some((7, 1)), false));
+        assert_eq!(
+            (again.state.session.project.bar, again.state.session.project.play_truncated),
+            (Some((7, 1)), false)
+        );
         assert_eq!(again.state.session.project.signature(), Some((7, 16)));
     }
 
@@ -11440,7 +12524,12 @@ mod tests {
         let ws = u32::from(ws.r) << 16 | u32::from(ws.g) << 8 | u32::from(ws.b);
         assert!(plain.iter().any(|&p| p != ws), "the logo and the version line on the plain workspace");
         app.load_theme_file_ex(&file, false);
-        let kept = app.state.fl_text.as_deref().and_then(|t| theme::fl::get_key(t, "BackPicFilename")).map(std::path::PathBuf::from);
+        let kept = app
+            .state
+            .fl_text
+            .as_deref()
+            .and_then(|t| theme::fl::get_key(t, "BackPicFilename"))
+            .map(std::path::PathBuf::from);
         assert_eq!(kept, Some(dir.join("pics").join("wall.png")), "made absolute against the theme file's folder");
         let pic = work(&mut app, &mut c);
         let off = pic.iter().filter(|&&p| p != 0x7a3c91).count();
@@ -11487,7 +12576,8 @@ mod tests {
         // An imported theme with Lightmode=0 (a BOM, CRLF lines) draws as with Light mode on; a click on the page
         // rewrites only its own key.
         let file = dir.join("Night.flstheme");
-        let night = "\u{feff}Hue=-18\r\nSaturation=6\r\nLightness=-57\r\nContrast=40\r\nLightmode=0\r\nSelected=-4546441\r\n";
+        let night =
+            "\u{feff}Hue=-18\r\nSaturation=6\r\nLightness=-57\r\nContrast=40\r\nLightmode=0\r\nSelected=-4546441\r\n";
         std::fs::write(&file, night).unwrap();
         app.load_theme_file_ex(&file, false);
         let lit = night.replace("Lightmode=0", "Lightmode=1");
@@ -11625,7 +12715,10 @@ mod tests {
         app.state.playlist.popup = None;
         // Duplicate, rename, delete.
         app.theme_cmd(ThemeCmd::Duplicate(0));
-        assert_eq!(std::fs::read_to_string(themes.join("Lemon copy.flstheme")).ok().as_deref(), Some(app.state.settings.themes[0].1.as_str()));
+        assert_eq!(
+            std::fs::read_to_string(themes.join("Lemon copy.flstheme")).ok().as_deref(),
+            Some(app.state.settings.themes[0].1.as_str())
+        );
         let mine = app.state.settings.themes.iter().position(|(n, _)| n == "Mine").unwrap();
         app.theme_cmd(ThemeCmd::Rename(mine));
         assert_eq!(name(&app).as_deref(), Some("Mine"));
@@ -11633,7 +12726,10 @@ mod tests {
         app.key(&Key::Named(NamedKey::Enter), false, false);
         assert!(app.state.settings.name_edit.is_some(), "a clash with another of the user's themes is refused");
         app.key(&Key::Named(NamedKey::Escape), false, false);
-        assert!(app.state.settings.name_edit.is_none() && app.state.settings.open, "Esc closes the panel, not the window");
+        assert!(
+            app.state.settings.name_edit.is_none() && app.state.settings.open,
+            "Esc closes the panel, not the window"
+        );
         app.theme_cmd(ThemeCmd::Rename(mine));
         app.state.settings.name_edit.as_mut().unwrap().text.set("Ours");
         app.key(&Key::Named(NamedKey::Enter), false, false);
@@ -11714,7 +12810,11 @@ mod tests {
         app.settings_act(SAct::Preset(3));
         assert!(app.state.settings.unreadable.is_none());
         // Text the grey of the surfaces (with no Text adjustment moving it).
-        let faint = theme::fl::set_key(theme::fl::DARK_TEXT, "TextColor", &theme::fl::colour_value("TextColor", theme::Color::rgb(0x2a2e30)).to_string());
+        let faint = theme::fl::set_key(
+            theme::fl::DARK_TEXT,
+            "TextColor",
+            &theme::fl::colour_value("TextColor", theme::Color::rgb(0x2a2e30)).to_string(),
+        );
         app.theme_edit(faint.clone());
         assert!(app.state.settings.unreadable.is_some());
         frame(&mut app, &mut c, None);
@@ -11758,7 +12858,11 @@ mod tests {
         assert_eq!(app.theme.colors, theme::design::palette(app.design(), Some(&app.state.fl_theme())), "live");
         assert_eq!(app.state.settings.preset, 2, "the tile it came from stays framed");
         app.mouse_up();
-        assert_eq!(std::fs::read_to_string(dir.join("current.flstheme")).unwrap(), app.state.fl_text.clone().unwrap(), "kept");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("current.flstheme")).unwrap(),
+            app.state.fl_text.clone().unwrap(),
+            "kept"
+        );
         // The wheel steps Hue by 5 degrees; a middle click restores the theme's value.
         frame(&mut app, &mut c, None);
         let hue = hit_rect(&app, &Action::Settings(SAct::ThemeKnob(0)));
@@ -11814,11 +12918,25 @@ mod tests {
         app.open_settings(GENERAL);
         frame(&mut app, &mut c, None);
         assert_eq!(crate::anim::level(), Level::Playful, "the default");
-        for (choice, want, swing) in [("Subtle", Level::Subtle, false), ("Off", Level::Off, false), ("Polished", Level::Polished, true), ("Playful", Level::Playful, true)] {
-            let r = app.hits.iter().rev().find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == ANIMATIONS)).map(|h| h.rect).expect("Animations works");
+        for (choice, want, swing) in [
+            ("Subtle", Level::Subtle, false),
+            ("Off", Level::Off, false),
+            ("Polished", Level::Polished, true),
+            ("Playful", Level::Playful, true),
+        ] {
+            let r = app
+                .hits
+                .iter()
+                .rev()
+                .find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == ANIMATIONS))
+                .map(|h| h.rect)
+                .expect("Animations works");
             click(&mut app, &mut c, r);
             let p = app.state.playlist.popup.as_ref().expect("a menu");
-            assert_eq!(p.items.iter().map(|it| &*it.label).collect::<Vec<&str>>(), ["Playful", "Polished", "Subtle", "Off"]);
+            assert_eq!(
+                p.items.iter().map(|it| &*it.label).collect::<Vec<&str>>(),
+                ["Playful", "Polished", "Subtle", "Off"]
+            );
             let now = crate::anim::level().name();
             assert!(p.items.iter().all(|it| it.mark == Mark::Radio(it.label == now)), "{now} is marked");
             let i = p.items.iter().position(|it| it.label == choice).unwrap();
@@ -11838,7 +12956,13 @@ mod tests {
     /// Picks `choice` from the menu of the live Project combo `label` (it must offer `count` choices).
     fn project_pick(app: &mut App, c: &mut Canvas, label: &str, choice: &str, count: usize) {
         use crate::views::settings::SAct;
-        let r = app.hits.iter().rev().find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == label)).map(|h| h.rect).unwrap_or_else(|| panic!("{label} works"));
+        let r = app
+            .hits
+            .iter()
+            .rev()
+            .find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == label))
+            .map(|h| h.rect)
+            .unwrap_or_else(|| panic!("{label} works"));
         click(app, c, r);
         let p = app.state.playlist.popup.as_ref().unwrap_or_else(|| panic!("{label} opens a menu"));
         assert_eq!(p.items.len(), count, "{label}");
@@ -11855,7 +12979,10 @@ mod tests {
     #[test]
     fn project_settings_set_as_time_division() {
         use crate::playlist::Mark;
-        use crate::views::settings::{Row, SAct, BEATS_PER_BAR, DENOMINATOR, NUMERATOR, PROJECT, SET_AS, SET_AS_DIVISION, SET_AS_SIGNATURE, STEPS_PER_BEAT};
+        use crate::views::settings::{
+            Row, SAct, BEATS_PER_BAR, DENOMINATOR, NUMERATOR, PROJECT, SET_AS, SET_AS_DIVISION, SET_AS_SIGNATURE,
+            STEPS_PER_BEAT,
+        };
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
@@ -11863,31 +12990,71 @@ mod tests {
         app.mark_saved();
         app.open_settings(PROJECT);
         frame(&mut app, &mut c, None);
-        let combo = |app: &App, label: &str| project_rows(app).into_iter().find_map(|r| match r {
-            Row::Combo(v, _, l) if l == label => Some(v),
-            _ => None,
-        });
-        let value = |app: &App, label: &str| project_rows(app).into_iter().find_map(|r| match r {
-            Row::Value(v, l) if l == label => Some(v),
-            _ => None,
-        });
-        let shown = |app: &App| (combo(app, SET_AS), combo(app, NUMERATOR), combo(app, DENOMINATOR), value(app, BEATS_PER_BAR), value(app, STEPS_PER_BEAT));
+        let combo = |app: &App, label: &str| {
+            project_rows(app).into_iter().find_map(|r| match r {
+                Row::Combo(v, _, l) if l == label => Some(v),
+                _ => None,
+            })
+        };
+        let value = |app: &App, label: &str| {
+            project_rows(app).into_iter().find_map(|r| match r {
+                Row::Value(v, l) if l == label => Some(v),
+                _ => None,
+            })
+        };
+        let shown = |app: &App| {
+            (
+                combo(app, SET_AS),
+                combo(app, NUMERATOR),
+                combo(app, DENOMINATOR),
+                value(app, BEATS_PER_BAR),
+                value(app, STEPS_PER_BEAT),
+            )
+        };
         let some = |v: &str| Some(v.to_string());
-        assert_eq!(shown(&app), (some(SET_AS_SIGNATURE), some("4"), some("4"), None, None), "a file without event 35 is a time signature");
+        assert_eq!(
+            shown(&app),
+            (some(SET_AS_SIGNATURE), some("4"), some("4"), None, None),
+            "a file without event 35 is a time signature"
+        );
         // The menu: FL's two choices, the current one marked.
-        let r = app.hits.iter().rev().find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == SET_AS)).map(|h| h.rect).expect("Set as works");
+        let r = app
+            .hits
+            .iter()
+            .rev()
+            .find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == SET_AS))
+            .map(|h| h.rect)
+            .expect("Set as works");
         click(&mut app, &mut c, r);
-        let items: Vec<_> = app.state.playlist.popup.as_ref().expect("a menu").items.iter().map(|it| (it.label.to_string(), it.mark.clone())).collect();
-        assert_eq!(items, vec![(SET_AS_DIVISION.to_string(), Mark::Radio(false)), (SET_AS_SIGNATURE.to_string(), Mark::Radio(true))]);
+        let items: Vec<_> = app
+            .state
+            .playlist
+            .popup
+            .as_ref()
+            .expect("a menu")
+            .items
+            .iter()
+            .map(|it| (it.label.to_string(), it.mark.clone()))
+            .collect();
+        assert_eq!(
+            items,
+            vec![(SET_AS_DIVISION.to_string(), Mark::Radio(false)), (SET_AS_SIGNATURE.to_string(), Mark::Radio(true))]
+        );
         app.state.playlist.popup = None;
         frame(&mut app, &mut c, None);
         // 3/8 as a time signature, then time division: 4 and 4 at first.
         project_pick(&mut app, &mut c, NUMERATOR, "3", 16);
         project_pick(&mut app, &mut c, DENOMINATOR, "8", 4);
         project_pick(&mut app, &mut c, SET_AS, SET_AS_DIVISION, 2);
-        assert_eq!((app.state.session.project.bar, app.state.session.project.bar_as_signature), (Some((4, 4)), Some(false)));
+        assert_eq!(
+            (app.state.session.project.bar, app.state.session.project.bar_as_signature),
+            (Some((4, 4)), Some(false))
+        );
         assert_eq!(shown(&app), (some(SET_AS_DIVISION), None, None, some("4"), some("4")));
-        assert!(!app.hits.iter().any(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == NUMERATOR)), "no combos");
+        assert!(
+            !app.hits.iter().any(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == NUMERATOR)),
+            "no combos"
+        );
         // The wheel: up adds one, down takes one, inside the box's range.
         let wheel = |app: &mut App, c: &mut Canvas, label: &'static str, dy: f32, times: usize| {
             let r = hit_rect(app, &Action::Settings(SAct::Number(label)));
@@ -11914,7 +13081,10 @@ mod tests {
         assert_eq!(app.state.session.project.bar, Some((5, 3)));
         // Each mode comes back with its own bar; none is converted.
         project_pick(&mut app, &mut c, SET_AS, SET_AS_SIGNATURE, 2);
-        assert_eq!((app.state.session.project.bar, app.state.session.project.bar_as_signature), (Some((3, 2)), Some(true)));
+        assert_eq!(
+            (app.state.session.project.bar, app.state.session.project.bar_as_signature),
+            (Some((3, 2)), Some(true))
+        );
         assert_eq!(shown(&app), (some(SET_AS_SIGNATURE), some("3"), some("8"), None, None));
         project_pick(&mut app, &mut c, SET_AS, SET_AS_DIVISION, 2);
         assert_eq!(app.state.session.project.bar, Some((5, 3)));
@@ -11925,7 +13095,10 @@ mod tests {
         let mut opened = App::new(None);
         opened.open(path.clone());
         let _ = std::fs::remove_file(&path);
-        assert_eq!((opened.state.session.project.bar, opened.state.session.project.bar_as_signature), (Some((5, 3)), Some(false)));
+        assert_eq!(
+            (opened.state.session.project.bar, opened.state.session.project.bar_as_signature),
+            (Some((5, 3)), Some(false))
+        );
         opened.open_settings(PROJECT);
         assert_eq!(shown(&opened), (some(SET_AS_DIVISION), None, None, some("5"), some("3")));
         // A time-signature file whose steps per beat make no signature still shows (and plays) its bar.
@@ -11966,10 +13139,19 @@ mod tests {
         let before = app.state.session.project.clone();
         app.open_settings(PROJECT);
         frame(&mut app, &mut c, None);
-        let r = app.hits.iter().rev().find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == TIMEBASE)).map(|h| h.rect).expect("Timebase works");
+        let r = app
+            .hits
+            .iter()
+            .rev()
+            .find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == TIMEBASE))
+            .map(|h| h.rect)
+            .expect("Timebase works");
         click(&mut app, &mut c, r);
         let items = &app.state.playlist.popup.as_ref().expect("a menu").items;
-        assert_eq!(items.iter().map(|it| it.label.to_string()).collect::<Vec<_>>(), TIMEBASES.iter().map(u16::to_string).collect::<Vec<_>>());
+        assert_eq!(
+            items.iter().map(|it| it.label.to_string()).collect::<Vec<_>>(),
+            TIMEBASES.iter().map(u16::to_string).collect::<Vec<_>>()
+        );
         assert!(items.iter().all(|it| it.mark == Mark::Radio(it.label == "96")));
         assert_eq!(TIMEBASES, &[24, 48, 72, 96, 120, 144, 168, 192, 384, 768, 960]);
         app.state.playlist.popup = None;
@@ -11995,7 +13177,10 @@ mod tests {
         assert_eq!(app.state.session.project.patterns[0].notes[0].position, 24);
         crate::history_ui::redo(&mut app.state);
         crate::history_ui::redo(&mut app.state);
-        assert_eq!((app.state.session.project.ppq, app.state.session.project.patterns[0].notes[0].position), (192, 144));
+        assert_eq!(
+            (app.state.session.project.ppq, app.state.session.project.patterns[0].notes[0].position),
+            (192, 144)
+        );
         assert!(std::mem::take(&mut app.state.session.retimed), "playback stops");
         // Back to 96: the same project as before (every tick was doubled, none rounded).
         project_pick(&mut app, &mut c, TIMEBASE, "96", 11);
@@ -12118,24 +13303,36 @@ mod tests {
         use crate::views::settings::{SAct, AUDIO};
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         assert_eq!((prefs::check(&TRUNCATED), prefs::check(&RESET)), (true, false), "the defaults");
-        assert_eq!(Starts::from_prefs(&crate::settings_file::store()), Starts { truncated: true, reset: false, count_in: 0 });
+        assert_eq!(
+            Starts::from_prefs(&crate::settings_file::store()),
+            Starts { truncated: true, reset: false, count_in: 0 }
+        );
         let mut app = App::new(None);
         app.open_settings(AUDIO);
         frame(&mut app, &mut c, None);
-        for (check, said) in [(&TRUNCATED, "Play truncated notes on transport: off"), (&RESET, "Reset plugins on transport: on")] {
+        for (check, said) in
+            [(&TRUNCATED, "Play truncated notes on transport: off"), (&RESET, "Reset plugins on transport: on")]
+        {
             assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(check.label)), "{} works", check.label);
             let r = hit_rect(&app, &Action::Settings(SAct::Check(check.label)));
             click(&mut app, &mut c, r);
             assert_eq!(app.state.message.as_deref(), Some(said));
         }
         assert_eq!((prefs::check(&TRUNCATED), prefs::check(&RESET)), (false, true));
-        assert_eq!(Starts::from_prefs(&crate::settings_file::store()), Starts { truncated: false, reset: true, count_in: 0 }, "the next start goes by them");
+        assert_eq!(
+            Starts::from_prefs(&crate::settings_file::store()),
+            Starts { truncated: false, reset: true, count_in: 0 },
+            "the next start goes by them"
+        );
         // And back.
         for check in [&TRUNCATED, &RESET] {
             let r = hit_rect(&app, &Action::Settings(SAct::Check(check.label)));
             click(&mut app, &mut c, r);
         }
-        assert_eq!(Starts::from_prefs(&crate::settings_file::store()), Starts { truncated: true, reset: false, count_in: 0 });
+        assert_eq!(
+            Starts::from_prefs(&crate::settings_file::store()),
+            Starts { truncated: true, reset: false, count_in: 0 }
+        );
     }
 
     // spec: ui/settings-choices.md "Miscellaneous: seven more checks, Default template and Startup project"
@@ -12154,7 +13351,9 @@ mod tests {
         let above = ["Display", "Language", "Input", "Undo history", "Hints and warnings", "System", "Updates"];
         app.state.settings.folded.extend(above);
         frame(&mut app, &mut c, None);
-        for (check, said) in [(&ALT, "Alternate meter scale: on"), (&AT_POS, "Create automation clips at the playback position: off")] {
+        for (check, said) in
+            [(&ALT, "Alternate meter scale: on"), (&AT_POS, "Create automation clips at the playback position: off")]
+        {
             assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(check.label)), "{} works", check.label);
             let r = hit_rect(&app, &Action::Settings(SAct::Check(check.label)));
             click(&mut app, &mut c, r);
@@ -12170,8 +13369,17 @@ mod tests {
             let r = hit_rect(app, &Action::Mix(MHit::Scale));
             app.mouse_move(r.cx(), r.bottom() - crate::meters::frac(-45.0, floor, false) * r.h);
             frame(app, c, None);
-            let h = app.hits.iter().rev().find(|h| h.action == Action::Mix(MHit::Scale)).map(|h| h.hint.to_string()).unwrap();
-            h.split_whitespace().nth(1).and_then(|v| v.trim_end_matches("dB").parse().ok()).unwrap_or_else(|| panic!("{h}"))
+            let h = app
+                .hits
+                .iter()
+                .rev()
+                .find(|h| h.action == Action::Mix(MHit::Scale))
+                .map(|h| h.hint.to_string())
+                .unwrap();
+            h.split_whitespace()
+                .nth(1)
+                .and_then(|v| v.trim_end_matches("dB").parse().ok())
+                .unwrap_or_else(|| panic!("{h}"))
         };
         assert!((read(&mut app, &mut c) + 30.0).abs() < 0.05, "alternate");
         prefs::set_check(&ALT, false);
@@ -12213,7 +13421,14 @@ mod tests {
         }
         let bar = s.session.project.bar_ticks();
         // The clip just made (the playlist keeps clips in position order): the selected one.
-        let last = |s: &State| s.playlist.sel.first().and_then(|&i| pl::clips(&s.session).get(i)).map(|c| (c.position / bar, c.end() / bar, c.track)).unwrap();
+        let last = |s: &State| {
+            s.playlist
+                .sel
+                .first()
+                .and_then(|&i| pl::clips(&s.session).get(i))
+                .map(|c| (c.position / bar, c.end() / bar, c.track))
+                .unwrap()
+        };
         s.session.song_pos = 4 * bar;
         pl::create_automation(s, 0, "Auto", 0.5);
         assert_eq!(last(s), (4, 5, 0), "on, at bar 5");
@@ -12225,7 +13440,9 @@ mod tests {
         pl::create_automation(s, 0, "Auto", 0.5);
         assert_eq!(last(s), (1, 5, 2), "on, at bar 2");
         // A muted clip ending at bar 11 does not count; from bar 7 the song has ended: one pattern length.
-        pl::arr_mut(&mut s.session).clips.push(model::Clip { muted: true, ..model::Clip::new(0, 10 * bar, 6, model::ClipSource::Pattern(1)) });
+        pl::arr_mut(&mut s.session)
+            .clips
+            .push(model::Clip { muted: true, ..model::Clip::new(0, 10 * bar, 6, model::ClipSource::Pattern(1)) });
         s.session.song_pos = 6 * bar;
         pl::create_automation(s, 0, "Auto", 0.5);
         assert_eq!(last(s), (6, 7, 7));
@@ -12252,7 +13469,10 @@ mod tests {
         let above = ["Display", "Language", "Input", "Undo history", "Hints and warnings", "System", "Updates"];
         app.state.settings.folded.extend(above);
         frame(&mut app, &mut c, None);
-        for (check, said) in [(&CHANNELS, "Name channels after their sample or plugin: off"), (&SLOTS, "Name effect slots after their plugin: on")] {
+        for (check, said) in [
+            (&CHANNELS, "Name channels after their sample or plugin: off"),
+            (&SLOTS, "Name effect slots after their plugin: on"),
+        ] {
             assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(check.label)), "{} works", check.label);
             let r = hit_rect(&app, &Action::Settings(SAct::Check(check.label)));
             click(&mut app, &mut c, r);
@@ -12280,7 +13500,9 @@ mod tests {
         };
         let (kick6, kick12) = (wav("Grv Kick 06"), wav("Grv Kick 12"));
         let mut app = App::new(None);
-        let r = (0..app.state.session.project.channels.len()).find(|&r| app.state.session.project.channels[r].kind.is_sampler()).unwrap();
+        let r = (0..app.state.session.project.channels.len())
+            .find(|&r| app.state.session.project.channels[r].kind.is_sampler())
+            .unwrap();
         let y = views::rack::name_rect(&app.state, r).unwrap().cy();
         // The browser lists the folder's two samples; row `r` is the selected channel.
         app.state.browser_folders.push(dir.clone());
@@ -12329,7 +13551,9 @@ mod tests {
         let mut app = App::new(None);
         app.state.browser_folders.push(dir.clone());
         app.state.browser_open.insert(crate::views::browser::disk_key(&dir));
-        let r = (0..app.state.session.project.channels.len()).find(|&r| app.state.session.project.channels[r].kind.is_sampler()).unwrap();
+        let r = (0..app.state.session.project.channels.len())
+            .find(|&r| app.state.session.project.channels[r].kind.is_sampler())
+            .unwrap();
         app.state.selected_channel = r;
         let before = app.state.session.project.channels[r].sample_path.clone();
         frame(&mut app, &mut c, None);
@@ -12362,10 +13586,29 @@ mod tests {
         let r = hit_rect(&app, &Action::Settings(SAct::Group("Advanced")));
         click(&mut app, &mut c, r);
         assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(PANNING_LAW)), "not greyed");
-        let r = app.hits.iter().rev().find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == PANNING_LAW)).map(|h| h.rect).expect("Panning law works");
+        let r = app
+            .hits
+            .iter()
+            .rev()
+            .find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == PANNING_LAW))
+            .map(|h| h.rect)
+            .expect("Panning law works");
         click(&mut app, &mut c, r);
-        let items: Vec<_> = app.state.playlist.popup.as_ref().expect("a menu").items.iter().map(|it| (it.label.to_string(), it.mark.clone())).collect();
-        assert_eq!(items, vec![("Circular".to_string(), Mark::Radio(true)), ("Triangular".to_string(), Mark::Radio(false))], "a project without event 23");
+        let items: Vec<_> = app
+            .state
+            .playlist
+            .popup
+            .as_ref()
+            .expect("a menu")
+            .items
+            .iter()
+            .map(|it| (it.label.to_string(), it.mark.clone()))
+            .collect();
+        assert_eq!(
+            items,
+            vec![("Circular".to_string(), Mark::Radio(true)), ("Triangular".to_string(), Mark::Radio(false))],
+            "a project without event 23"
+        );
         app.state.playlist.popup = None;
         frame(&mut app, &mut c, None);
         app.state.session.dirty = false;
@@ -12373,10 +13616,12 @@ mod tests {
         assert_eq!(app.state.session.project.panning_law, Some(2));
         assert_eq!(app.state.message.as_deref(), Some("Panning law: Triangular"));
         assert!(app.state.session.dirty && app.unsaved(), "playback and the title follow");
-        let shown = |app: &App| project_rows(app).into_iter().find_map(|r| match r {
-            views::settings::Row::Combo(v, _, l) if l == PANNING_LAW => Some(v),
-            _ => None,
-        });
+        let shown = |app: &App| {
+            project_rows(app).into_iter().find_map(|r| match r {
+                views::settings::Row::Combo(v, _, l) if l == PANNING_LAW => Some(v),
+                _ => None,
+            })
+        };
         assert_eq!(shown(&app).as_deref(), Some("Triangular"));
         // Saved and opened again; back to Circular in the opened project (23 = 0, patched), saved over it.
         let path = std::env::temp_dir().join(format!("lemon-project-panning-{}.flp", std::process::id()));
@@ -12465,20 +13710,31 @@ mod tests {
         for _ in 0..3 {
             app.settings_number(views::settings::BEATS_PER_BAR, 1);
         }
-        assert_eq!((app.state.session.project.bar(), app.state.session.history.at()), ((6, 4), at + 1), "wheel notches in a row: one step");
+        assert_eq!(
+            (app.state.session.project.bar(), app.state.session.history.at()),
+            ((6, 4), at + 1),
+            "wheel notches in a row: one step"
+        );
         crate::history_ui::undo(&mut app.state);
         assert_eq!(app.state.session.project.bar(), (3, 4));
         let signature = app.state.session.project.bar_is_signature();
         app.set_time_mode(!signature);
         assert_eq!(crate::history_ui::undo(&mut app.state).as_deref(), Some(TIME_SIGNATURE));
-        assert_eq!((app.state.session.project.bar_is_signature(), app.state.session.project.bar()), (signature, (3, 4)));
+        assert_eq!(
+            (app.state.session.project.bar_is_signature(), app.state.session.project.bar()),
+            (signature, (3, 4))
+        );
         // The Project page's switches.
         let before = app.state.session.project.clone();
         app.set_panning_law(2);
         app.toggle_play_truncated();
         app.toggle_auto_crossfades();
         let p = &app.state.session.project;
-        assert!(p.panning_law == Some(2) && p.play_truncated != before.play_truncated && p.auto_crossfades != before.auto_crossfades);
+        assert!(
+            p.panning_law == Some(2)
+                && p.play_truncated != before.play_truncated
+                && p.auto_crossfades != before.auto_crossfades
+        );
         for name in ["Automatic crossfades", "Play truncated notes in clips", "Panning law"] {
             assert_eq!(crate::history_ui::undo(&mut app.state).as_deref(), Some(name));
         }
@@ -12597,7 +13853,10 @@ mod tests {
         let hint = app.hits.iter().find(|h| h.action == Action::Knob(KnobId::Eq(1, 1, 0))).map(|h| h.hint.to_string());
         assert_eq!(hint.as_deref(), Some("EQ band 2 (peaking) level: 9.0dB"));
         let (target, name, v) = app.automation_target(&Action::Knob(KnobId::Eq(1, 1, 0))).unwrap();
-        assert_eq!((target, name.as_str()), (model::target::mixer(1, model::target::EQ_GAIN + 1), "Bus 1 - EQ band 2 (peaking) level"));
+        assert_eq!(
+            (target, name.as_str()),
+            (model::target::mixer(1, model::target::EQ_GAIN + 1), "Bus 1 - EQ band 2 (peaking) level")
+        );
         assert!((v - 0.75).abs() < 1e-6);
         // Band 3's frequency knob, when the panel is tall enough to show it.
         if app.hits.iter().any(|h| h.action == Action::Knob(KnobId::Eq(1, 2, 1))) {
@@ -12705,7 +13964,10 @@ mod tests {
             app.wheel(0.0, 1.0, false, false);
             assert!((app.state.knob(id) - (before + id.notch()).min(1.0)).abs() < 1e-4, "wheel {id:?}");
         }
-        assert!(app.state.session.project.mixer.iter().find(|m| m.index == 1).unwrap().pan.unwrap() > 0.0, "mixer pan written to the model");
+        assert!(
+            app.state.session.project.mixer.iter().find(|m| m.index == 1).unwrap().pan.unwrap() > 0.0,
+            "mixer pan written to the model"
+        );
     }
 
     /// Alt+click as a press on the knob drawn in the mixer (the tests in `history.rs` act on the knob directly): pan and
@@ -12718,7 +13980,8 @@ mod tests {
         app.state.wins.iter_mut().for_each(|w| w.maxed = false);
         app.state.z = vec![Win::Mixer];
         frame(&mut app, &mut c, None);
-        for (id, text) in [(KnobId::MixPan(1), "Panning: Centered"), (KnobId::MixSep(1), "Stereo separation: Original")] {
+        for (id, text) in [(KnobId::MixPan(1), "Panning: Centered"), (KnobId::MixSep(1), "Stereo separation: Original")]
+        {
             app.state.set_knob(id, 0.25);
             let r = hit_rect(&app, &Action::Knob(id));
             app.mouse_move(r.cx(), r.cy());
@@ -12777,7 +14040,9 @@ mod tests {
         frame(&mut app, &mut c, None);
         let value = |app: &App, c: Control| match c {
             Control::Knob(id) => app.state.knob(id),
-            Control::Fader(t) => crate::edit::mixer::track(&app.state.session, t).and_then(|m| m.volume).unwrap_or(0.8) as f32,
+            Control::Fader(t) => {
+                crate::edit::mixer::track(&app.state.session, t).and_then(|m| m.volume).unwrap_or(0.8) as f32
+            }
             _ => unreachable!(),
         };
         let default = |c: Control| match c {
@@ -12789,7 +14054,9 @@ mod tests {
             let v = if default(c) < 0.5 { 0.875 } else { 0.125 };
             match c {
                 Control::Knob(id) => app.state.set_knob(id, v),
-                Control::Fader(t) => crate::edit::mixer::track_mut(&mut app.state.session, t).unwrap().volume = Some(f64::from(v)),
+                Control::Fader(t) => {
+                    crate::edit::mixer::track_mut(&mut app.state.session, t).unwrap().volume = Some(f64::from(v))
+                }
                 _ => unreachable!(),
             }
             assert!((value(app, c) - default(c)).abs() > 0.1, "{c:?} moved");
@@ -12801,9 +14068,11 @@ mod tests {
             .iter()
             .filter_map(|h| Some((Control::of(&h.action)?, h.rect.cx(), h.rect.cy())))
             .filter(|&(c, x, y)| app.top_hit(x, y).and_then(|h| Control::of(&h.action)) == Some(c))
-            .filter(|&(c, ..)| !seen.contains(&c) && {
-                seen.push(c);
-                true
+            .filter(|&(c, ..)| {
+                !seen.contains(&c) && {
+                    seen.push(c);
+                    true
+                }
             })
             .collect();
         for want in [
@@ -12869,7 +14138,8 @@ mod tests {
     fn plugin_menu_says_detach_or_attach() {
         for (detached, label) in [(false, "Detach"), (true, "Attach")] {
             let m = crate::playlist::plugin_window_menu(0, detached, 0.0, 0.0);
-            let it = m.items.iter().find(|i| i.cmd == crate::playlist::Cmd::PluginDetach(0, !detached)).expect("the entry");
+            let it =
+                m.items.iter().find(|i| i.cmd == crate::playlist::Cmd::PluginDetach(0, !detached)).expect("the entry");
             assert_eq!(it.label, label);
             assert_eq!(it.mark, crate::playlist::Mark::None, "no check mark");
         }
@@ -12905,7 +14175,12 @@ mod tests {
         assert_eq!(app.state.menu_open, Some(0), "the menu opens on the press");
         app.mouse_up();
         frame(&mut app, &mut c, None);
-        let item = app.hits.iter().find(|h| matches!(h.action, Action::MenuItem(0, _))).map(|h| (h.action.clone(), h.rect)).unwrap();
+        let item = app
+            .hits
+            .iter()
+            .find(|h| matches!(h.action, Action::MenuItem(0, _)))
+            .map(|h| (h.action.clone(), h.rect))
+            .unwrap();
         app.mouse_move(item.1.cx(), item.1.cy());
         app.mouse_down();
         assert_eq!(app.state.menu_open, Some(0), "the entry's press keeps the menu");
@@ -12934,13 +14209,31 @@ mod tests {
         frame(&mut app, &mut a, Some(old.union(&new).union(&col.outset(10.0))));
 
         frame(&mut app, &mut b, None);
-        let diffs: Vec<usize> = a.pixmap.data().iter().zip(b.pixmap.data()).enumerate().filter(|(_, (x, y))| x.abs_diff(**y) > 3).map(|(i, _)| i / 4).collect();
+        let diffs: Vec<usize> = a
+            .pixmap
+            .data()
+            .iter()
+            .zip(b.pixmap.data())
+            .enumerate()
+            .filter(|(_, (x, y))| x.abs_diff(**y) > 3)
+            .map(|(i, _)| i / 4)
+            .collect();
         let w = 1920;
-        let bbox = diffs.iter().fold((usize::MAX, usize::MAX, 0, 0), |m, &i| (m.0.min(i % w), m.1.min(i / w), m.2.max(i % w), m.3.max(i / w)));
+        let bbox = diffs.iter().fold((usize::MAX, usize::MAX, 0, 0), |m, &i| {
+            (m.0.min(i % w), m.1.min(i / w), m.2.max(i % w), m.3.max(i / w))
+        });
         if !diffs.is_empty() {
             dump(&a, &b);
         }
-        assert!(diffs.is_empty(), "{} differing pixels in x {}..{} y {}..{}", diffs.len(), bbox.0, bbox.2, bbox.1, bbox.3);
+        assert!(
+            diffs.is_empty(),
+            "{} differing pixels in x {}..{} y {}..{}",
+            diffs.len(),
+            bbox.0,
+            bbox.2,
+            bbox.1,
+            bbox.3
+        );
     }
 
     /// While playing, only what playback moves is repainted (clock, playheads, the rack's playing step, sounding
@@ -12951,18 +14244,33 @@ mod tests {
         let mut b = Canvas::new(1920, 1080, 1.0).unwrap();
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
-        app.state.session.project.get_mut().patterns[0].notes = (0..16).step_by(2).map(|k| Note::step(0, k * 24)).collect();
+        app.state.session.project.get_mut().patterns[0].notes =
+            (0..16).step_by(2).map(|k| Note::step(0, k * 24)).collect();
         app.state.session.project.get_mut().patterns[0].notes.extend((0..16).step_by(4).map(|k| Note::step(1, k * 24)));
         crate::playlist::place(&mut app.state, 0, 0);
         crate::playlist::place(&mut app.state, 1, 384);
-        let play = |tick: f64, song: bool, sounding: Vec<(u16, u16)>| Shown { playing: true, paused: false, tick, song, sounding, tempo: None };
+        let play = |tick: f64, song: bool, sounding: Vec<(u16, u16)>| Shown {
+            playing: true,
+            paused: false,
+            tick,
+            song,
+            sounding,
+            tempo: None,
+        };
         // Floating windows side by side, so every playback region is on screen.
-        for (w, r) in [(Win::Playlist, Rect::new(220.0, 90.0, 1000.0, 480.0)), (Win::PianoRoll, Rect::new(220.0, 90.0, 1000.0, 480.0)), (Win::Mixer, Rect::new(230.0, 590.0, 1500.0, 480.0))] {
+        for (w, r) in [
+            (Win::Playlist, Rect::new(220.0, 90.0, 1000.0, 480.0)),
+            (Win::PianoRoll, Rect::new(220.0, 90.0, 1000.0, 480.0)),
+            (Win::Mixer, Rect::new(230.0, 590.0, 1500.0, 480.0)),
+        ] {
             let ws = &mut app.state.wins[w.slot().unwrap()];
             ws.maxed = false;
             ws.rect = r;
         }
-        for (z, song) in [(vec![Win::Playlist, Win::Mixer, Win::ChannelRack], true), (vec![Win::Mixer, Win::PianoRoll, Win::ChannelRack], false)] {
+        for (z, song) in [
+            (vec![Win::Playlist, Win::Mixer, Win::ChannelRack], true),
+            (vec![Win::Mixer, Win::PianoRoll, Win::ChannelRack], false),
+        ] {
             app.state.z = z;
             app.state.rack_pos = (1240.0, 100.0);
             frame(&mut app, &mut a, None);
@@ -12973,7 +14281,13 @@ mod tests {
             assert_eq!(d, Some(None), "starting repaints the whole frame");
             frame_damage(&mut app, &mut a, d);
             for (i, tick) in [5.0, 23.0, 25.0, 50.0, 120.0, 383.0, 390.0, 700.0, 10.0].into_iter().enumerate() {
-                let sounding = if i % 3 == 0 { vec![(0, 60)] } else if i % 3 == 1 { vec![(0, 60), (1, 60)] } else { Vec::new() };
+                let sounding = if i % 3 == 0 {
+                    vec![(0, 60)]
+                } else if i % 3 == 1 {
+                    vec![(0, 60), (1, 60)]
+                } else {
+                    Vec::new()
+                };
                 app.show_playback(play(tick, song, sounding));
                 // Meters move too.
                 app.state.mixer.meters.resize(18, Default::default());
@@ -13008,11 +14322,15 @@ mod tests {
         // Rounded (Lemon) windows: their corners are not part of what scrolling keeps (spec: ui/lemon-design.md §3).
         app.theme = design_theme(design, false);
         app.state.session.project = crate::locked::Locked::new(test_project());
-        app.state.session.project.get_mut().patterns[0].notes = (0..16).step_by(2).map(|k| Note::step(0, k * 24)).collect();
+        app.state.session.project.get_mut().patterns[0].notes =
+            (0..16).step_by(2).map(|k| Note::step(0, k * 24)).collect();
         for (track, tick) in [(0, 0), (1, 384), (2, 768), (0, 1536)] {
             crate::playlist::place(&mut app.state, track, tick);
         }
-        for (w, r) in [(Win::Playlist, Rect::new(220.0, 90.0, 1000.0, 480.0)), (Win::PianoRoll, Rect::new(300.0, 300.0, 900.0, 450.0))] {
+        for (w, r) in [
+            (Win::Playlist, Rect::new(220.0, 90.0, 1000.0, 480.0)),
+            (Win::PianoRoll, Rect::new(300.0, 300.0, 900.0, 450.0)),
+        ] {
             let ws = &mut app.state.wins[w.slot().unwrap()];
             ws.maxed = false;
             ws.rect = r;
@@ -13040,7 +14358,10 @@ mod tests {
         frame(&mut app, &mut a, None);
         let _ = app.take_damage();
         let pg = crate::playlist::PGeom::new(&app.state, g);
-        let auto = *crate::edit::playlist::clips(&app.state.session).iter().find(|c| c.source == model::ClipSource::Channel(ch)).unwrap();
+        let auto = *crate::edit::playlist::clips(&app.state.session)
+            .iter()
+            .find(|c| c.source == model::ClipSource::Channel(ch))
+            .unwrap();
         let ar = pg.clip_rect(&auto);
         app.mouse_move(ar.x + 20.0, ar.bottom() - 10.0);
         assert!(app.state.playlist.hover_clip.is_some(), "the automation clip is hovered");
@@ -13118,7 +14439,12 @@ mod tests {
             check(&mut app, &mut a, &mut b, "clip drag");
         }
         let moved = crate::edit::playlist::clips(&app.state.session)[0];
-        assert!(moved.position > 0 && moved.track == 2, "the clip was dragged: {} on track {}", moved.position, moved.track);
+        assert!(
+            moved.position > 0 && moved.track == 2,
+            "the clip was dragged: {} on track {}",
+            moved.position,
+            moved.track
+        );
         app.mouse_up();
         frame(&mut app, &mut a, None);
         let _ = app.take_damage();
@@ -13202,7 +14528,8 @@ mod tests {
         let mut app = App::new(None);
         app.theme = design_theme(design, false);
         app.state.session.project = crate::locked::Locked::new(test_project());
-        app.state.session.project.get_mut().patterns[0].notes = (0..32).map(|i| Note { length: 30, key: 60 + (i % 7) as u16, ..Note::step(0, i * 24) }).collect();
+        app.state.session.project.get_mut().patterns[0].notes =
+            (0..32).map(|i| Note { length: 30, key: 60 + (i % 7) as u16, ..Note::step(0, i * 24) }).collect();
         let bar = 4 * u32::from(app.state.session.project.ppq);
         for t in 0..14u16 {
             for k in 0..8u32 {
@@ -13243,7 +14570,13 @@ mod tests {
         let what_at = |what: &str| format!("{what} at {scale}");
         // Paint what is pending; `moves`: pixels were moved (else the window repainted); `small`: under a quarter of the
         // playlist painted. Then the result must equal a full repaint.
-        let check = |app: &mut App, a: &mut Canvas, b: &mut Canvas, what: &str, moves: Option<bool>, small: bool| -> Vec<Rect> {
+        let check = |app: &mut App,
+                     a: &mut Canvas,
+                     b: &mut Canvas,
+                     what: &str,
+                     moves: Option<bool>,
+                     small: bool|
+         -> Vec<Rect> {
             let what = what_at(what);
             let d = app.take_damage();
             let Some(Some(_)) = &d else { panic!("{what}: repaints regions, not the frame") };
@@ -13330,7 +14663,8 @@ mod tests {
         // Song playback: the playhead moves between steps.
         let pg = pl::PGeom::new(&app.state, g);
         let tick = f64::from(pg.tick_at(g.x + 400.0));
-        let shown = |tick: f64| Shown { playing: true, paused: false, tick, song: true, sounding: Vec::new(), tempo: None };
+        let shown =
+            |tick: f64| Shown { playing: true, paused: false, tick, song: true, sounding: Vec::new(), tempo: None };
         app.show_playback(shown(tick));
         full(&mut app, &mut a);
         // The playhead's damage before a step was taken where it was drawn; its pixels move with the step.
@@ -13388,15 +14722,27 @@ mod tests {
         app.state.z = vec![Win::Playlist, Win::PianoRoll, Win::ChannelRack];
         app.state.rack_pos = (g.right() - 380.0, g.y + 120.0);
         full(&mut app, &mut a);
-        assert_eq!(app.top_hit(over_grid.0, over_grid.1).map(|h| h.action.clone()), Some(Action::PlaylistArea), "the mouse is over the grid");
+        assert_eq!(
+            app.top_hit(over_grid.0, over_grid.1).map(|h| h.action.clone()),
+            Some(Action::PlaylistArea),
+            "the mouse is over the grid"
+        );
         // They did not change: the insides of their frames keep their pixels (their edges and what they uncover paint).
         let insides = [views::rack::rect(&app.state).inset(3.0), app.state.win_rect(Win::PianoRoll).inset(3.0)];
-        for (what, dx, dy) in [("covered: down", 0.0, -1.0), ("covered: right", -2.0, 0.0), ("covered: up", 0.0, 2.0), ("covered: left", 1.0, 0.0)] {
+        for (what, dx, dy) in [
+            ("covered: down", 0.0, -1.0),
+            ("covered: right", -2.0, 0.0),
+            ("covered: up", 0.0, 2.0),
+            ("covered: left", 1.0, 0.0),
+        ] {
             app.wheel(dx, dy, false, false);
             let region = check(&mut app, &mut a, &mut b, what, Some(true), false);
             for inside in insides {
                 let painted: f32 = region.iter().map(|r| r.intersect(&inside)).map(|r| r.w * r.h).sum();
-                assert!(painted < inside.w * inside.h / 10.0, "{what} at {scale}: painted {painted} px² inside {inside:?}: {region:?}");
+                assert!(
+                    painted < inside.w * inside.h / 10.0,
+                    "{what} at {scale}: painted {painted} px² inside {inside:?}: {region:?}"
+                );
             }
         }
         // (The press raises the playlist; put the windows back over it.)
@@ -13465,8 +14811,17 @@ mod tests {
         let width = a.pixmap.width() as usize;
         let clear = a.pixmap.data().chunks_exact(4).filter(|p| p[3] != 255).count();
         assert_eq!(clear, 0, "{what}: pixels that aren't opaque");
-        let diffs = a.pixmap.data().iter().zip(b.pixmap.data()).enumerate().filter(|(_, (x, y))| x.abs_diff(**y) > 3).map(|(i, _)| i / 4);
-        let (n, bbox) = diffs.fold((0, (usize::MAX, usize::MAX, 0, 0)), |(n, m), i| (n + 1, (m.0.min(i % width), m.1.min(i / width), m.2.max(i % width), m.3.max(i / width))));
+        let diffs = a
+            .pixmap
+            .data()
+            .iter()
+            .zip(b.pixmap.data())
+            .enumerate()
+            .filter(|(_, (x, y))| x.abs_diff(**y) > 3)
+            .map(|(i, _)| i / 4);
+        let (n, bbox) = diffs.fold((0, (usize::MAX, usize::MAX, 0, 0)), |(n, m), i| {
+            (n + 1, (m.0.min(i % width), m.1.min(i / width), m.2.max(i % width), m.3.max(i / width)))
+        });
         if n > 0 {
             dump(a, b);
         }
@@ -13481,7 +14836,11 @@ mod tests {
     fn popup_menus_appear_by_time() {
         use crate::playlist::{Cmd, PItem, Popup};
         let size = (1280, 800);
-        let (Ok(mut c), Ok(mut whole), Ok(mut want)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else { return };
+        let (Ok(mut c), Ok(mut whole), Ok(mut want)) =
+            (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0))
+        else {
+            return;
+        };
         // At Playful its captions go on entering (`captions_enter_and_the_menu_behind_goes_see_through`).
         crate::anim::set_level(crate::anim::Level::Polished);
         let mut app = App::new(None);
@@ -13495,8 +14854,13 @@ mod tests {
         let d = app.take_damage();
         frame_damage(&mut app, &mut c, d);
         let area = hit_rect(&app, &Action::PlPopup(0)).union(&hit_rect(&app, &Action::PlPopup(7)));
-        let px = |c: &Canvas, x: f32, y: f32| c.pixmap.pixel(x as u32, y as u32).map(|p| (p.red(), p.green(), p.blue()));
-        assert_eq!(px(&c, area.cx(), area.cy()), before.pixel(area.cx() as u32, area.cy() as u32).map(|p| (p.red(), p.green(), p.blue())), "not there at first");
+        let px =
+            |c: &Canvas, x: f32, y: f32| c.pixmap.pixel(x as u32, y as u32).map(|p| (p.red(), p.green(), p.blue()));
+        assert_eq!(
+            px(&c, area.cx(), area.cy()),
+            before.pixel(area.cx() as u32, area.cy() as u32).map(|p| (p.red(), p.green(), p.blue())),
+            "not there at first"
+        );
         assert!(app.animating(), "it appears frame by frame");
         let mut frames = 0;
         while app.animating() {
@@ -13528,7 +14892,9 @@ mod tests {
         // A row is lit when its right end (no text there) isn't as it is with the mouse away.
         let open = want.pixmap.clone();
         let rgb = |p: Option<tiny_skia::PremultipliedColorU8>| p.map(|p| (p.red(), p.green(), p.blue()));
-        let lit = |c: &Canvas, r: Rect| px(c, r.right() - 6.0, r.cy()) != rgb(open.pixel((r.right() - 6.0) as u32, r.cy() as u32));
+        let lit = |c: &Canvas, r: Rect| {
+            px(c, r.right() - 6.0, r.cy()) != rgb(open.pixel((r.right() - 6.0) as u32, r.cy() as u32))
+        };
         assert!(lit(&c, a) && !lit(&c, b), "it sets off from the first row");
         for _ in 0..12 {
             crate::anim::advance(16);
@@ -13541,7 +14907,13 @@ mod tests {
         crate::anim::set_level(crate::anim::Level::Off);
         app.state.playlist.popup = None;
         app.tick();
-        app.state.playlist.popup = Some(Popup { x: 420.0, y: 320.0, items: (0..3).map(|i| PItem::new(format!("Other {i}"), Cmd::Nothing)).collect(), sub: None, scroll: [0; 2] });
+        app.state.playlist.popup = Some(Popup {
+            x: 420.0,
+            y: 320.0,
+            items: (0..3).map(|i| PItem::new(format!("Other {i}"), Cmd::Nothing)).collect(),
+            sub: None,
+            scroll: [0; 2],
+        });
         app.invalidate();
         let d = app.take_damage();
         frame_damage(&mut app, &mut c, d);
@@ -13558,7 +14930,9 @@ mod tests {
     fn the_drag_tag_swings_and_settles() {
         use crate::views::browser::{rows, Item};
         let size = (1600, 900);
-        let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else { return };
+        let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else {
+            return;
+        };
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
         app.state.session.plugins.effects = vec![crate::plugin_db::fake("A long effect name", host::Kind::Effect)];
@@ -13610,7 +14984,9 @@ mod tests {
         use crate::views::browser::{rows, Item};
         use crate::keys::{Key, NamedKey};
         let size = (1600, 900);
-        let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else { return };
+        let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else {
+            return;
+        };
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
         app.state.session.file = None;
@@ -13767,7 +15143,8 @@ mod tests {
         assert_eq!(app.scroll_get(Scroll::PianoX), 0.0);
         frame(&mut app, &mut c, None);
         // Right-drag the horizontal bar: sideways scrolls, upward zooms in; vertical scroll stays.
-        let (x1, y1, z1) = (app.scroll_get(Scroll::PianoX), app.scroll_get(Scroll::PianoY), app.state.piano.px_per_beat);
+        let (x1, y1, z1) =
+            (app.scroll_get(Scroll::PianoX), app.scroll_get(Scroll::PianoY), app.state.piano.px_per_beat);
         app.mouse_move(h.track.x + 5.0, h.track.cy());
         app.mouse_down_right();
         app.mouse_move(h.track.x + 105.0, h.track.cy());
@@ -13875,7 +15252,10 @@ mod tests {
         app.mouse_move(x, area.y + area.h * 0.4);
         app.mouse_up();
         assert_ne!(vel(&app), before);
-        assert_eq!((app.state.session.history.done(), app.state.session.history.newest_done()), (steps + 1, Some("Graph editor change velocity")));
+        assert_eq!(
+            (app.state.session.history.done(), app.state.session.history.newest_done()),
+            (steps + 1, Some("Graph editor change velocity"))
+        );
         assert!(crate::history_ui::undo(&mut app.state).is_some());
         assert_eq!(vel(&app), before, "one step takes the whole drag back");
         app.state.set_pattern(n + 1);
@@ -13884,7 +15264,11 @@ mod tests {
         app.mouse_move(x, area.y + area.h * 0.5);
         app.mouse_down();
         app.mouse_up();
-        assert_eq!((app.state.session.history.done(), vel(&app)), (steps, before), "a press in a pattern without steps changes nothing");
+        assert_eq!(
+            (app.state.session.history.done(), vel(&app)),
+            (steps, before),
+            "a press in a pattern without steps changes nothing"
+        );
     }
 
     fn hit_rect(app: &App, a: &Action) -> Rect {
@@ -13901,7 +15285,9 @@ mod tests {
         use crate::playlist::{self as pl, PItem, Popup};
         use crate::keys::{Key, NamedKey};
         let size = (1280, 800);
-        let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else { return };
+        let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else {
+            return;
+        };
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
         app.state.session.file = None;
@@ -13912,7 +15298,13 @@ mod tests {
         app.mouse_move(5.0, 700.0);
         crate::anim::set_clock(true);
         // Paints until nothing moves, showing each frame to `each`; how many frames that took.
-        fn settle(app: &mut App, c: &mut Canvas, whole: &mut Canvas, what: &str, mut each: impl FnMut(&Canvas)) -> usize {
+        fn settle(
+            app: &mut App,
+            c: &mut Canvas,
+            whole: &mut Canvas,
+            what: &str,
+            mut each: impl FnMut(&Canvas),
+        ) -> usize {
             let d = app.take_damage();
             frame_damage(app, c, d);
             each(c);
@@ -13935,8 +15327,12 @@ mod tests {
             app.state.playlist.popup = Some(Popup { x: 400.0, y: 300.0, items, sub: None, scroll: [0; 2] });
             app.invalidate();
         };
-        let sum = |p: Option<tiny_skia::PremultipliedColorU8>| p.map_or(0, |p| i32::from(p.red()) + i32::from(p.green()) + i32::from(p.blue()));
-        for (level, row_frames, esc_frames, pal_open, pal_close) in [(Level::Playful, 33..=38, 3..=6, 12..=17, 6..=9), (Level::Off, 0..=0, 0..=0, 0..=0, 0..=0)] {
+        let sum = |p: Option<tiny_skia::PremultipliedColorU8>| {
+            p.map_or(0, |p| i32::from(p.red()) + i32::from(p.green()) + i32::from(p.blue()))
+        };
+        for (level, row_frames, esc_frames, pal_open, pal_close) in
+            [(Level::Playful, 33..=38, 3..=6, 12..=17, 6..=9), (Level::Off, 0..=0, 0..=0, 0..=0, 0..=0)]
+        {
             crate::anim::set_level(level);
             app.invalidate();
             settle(&mut app, &mut c, &mut whole, "before", |_| {});
@@ -13944,7 +15340,10 @@ mod tests {
             // Pixels of `r` not as they are in `b` (the hint line changes with the mouse, elsewhere).
             fn differs(c: &Canvas, b: &tiny_skia::Pixmap, r: Rect) -> usize {
                 let (x0, y0, x1, y1) = (r.x as u32, r.y as u32, r.right() as u32, r.bottom() as u32);
-                (y0..y1).flat_map(|y| (x0..x1).map(move |x| (x, y))).filter(|&(x, y)| c.pixmap.pixel(x, y) != b.pixel(x, y)).count()
+                (y0..y1)
+                    .flat_map(|y| (x0..x1).map(move |x| (x, y)))
+                    .filter(|&(x, y)| c.pixmap.pixel(x, y) != b.pixel(x, y))
+                    .count()
             }
 
             // Choosing a row.
@@ -14017,7 +15416,11 @@ mod tests {
         use crate::knobs::KnobId;
         use crate::prefs::{set_slider, SMOOTHING};
         let size = (1600, 900);
-        let (Ok(mut c), Ok(mut whole), Ok(mut want)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else { return };
+        let (Ok(mut c), Ok(mut whole), Ok(mut want)) =
+            (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0))
+        else {
+            return;
+        };
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
         app.state.session.file = None;
@@ -14031,9 +15434,20 @@ mod tests {
         let fader = hit_rect(&app, &Action::Fader(1));
         crate::anim::set_clock(true);
         fn pixels(c: &Canvas, r: Rect) -> Vec<u8> {
-            (r.y as u32..r.bottom() as u32).flat_map(|y| (r.x as u32..r.right() as u32).map(move |x| (x, y))).filter_map(|(x, y)| c.pixmap.pixel(x, y)).flat_map(|p| [p.red(), p.green(), p.blue()]).collect()
+            (r.y as u32..r.bottom() as u32)
+                .flat_map(|y| (r.x as u32..r.right() as u32).map(move |x| (x, y)))
+                .filter_map(|(x, y)| c.pixmap.pixel(x, y))
+                .flat_map(|p| [p.red(), p.green(), p.blue()])
+                .collect()
         }
-        let mut jump = |app: &mut App, c: &mut Canvas, level: Level, smoothing: u16, r: Rect, set: &dyn Fn(&mut App, bool), hi: bool, what: &str| {
+        let mut jump = |app: &mut App,
+                        c: &mut Canvas,
+                        level: Level,
+                        smoothing: u16,
+                        r: Rect,
+                        set: &dyn Fn(&mut App, bool),
+                        hi: bool,
+                        what: &str| {
             crate::anim::set_level(level);
             set_slider(&SMOOTHING, smoothing);
             set(app, !hi);
@@ -14087,7 +15501,10 @@ mod tests {
         set_pan(&mut app, true);
         assert_eq!(app.state.knob(pan), 1.0, "the value doesn't wait");
         let (frames, between) = jump(&mut app, &mut c, Level::Polished, 128, knob, set_pan, true, "a knob's glide");
-        assert!((12..=20).contains(&frames) && between > 3, "about 46 ms a time constant: {frames} frames, {between} between");
+        assert!(
+            (12..=20).contains(&frames) && between > 3,
+            "about 46 ms a time constant: {frames} frames, {between} between"
+        );
         let (frames, between) = jump(&mut app, &mut c, Level::Playful, 128, fader, set_fader, true, "a fader's glide");
         assert!((12..=22).contains(&frames) && between > 3, "the fader too: {frames} frames, {between} between");
         // Dragging, it keeps close.
@@ -14112,7 +15529,9 @@ mod tests {
         use crate::mixer::MHit;
         use crate::views::browser::{rows, Item};
         let size = (1600, 900);
-        let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else { return };
+        let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else {
+            return;
+        };
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
         app.state.session.file = None;
@@ -14128,7 +15547,13 @@ mod tests {
         let grid = app.pl_grid().expect("grid");
         crate::anim::set_clock(true);
         crate::anim::set_level(Level::Polished);
-        fn settle(app: &mut App, c: &mut Canvas, whole: &mut Canvas, what: &str, mut each: impl FnMut(&Canvas)) -> usize {
+        fn settle(
+            app: &mut App,
+            c: &mut Canvas,
+            whole: &mut Canvas,
+            what: &str,
+            mut each: impl FnMut(&Canvas),
+        ) -> usize {
             let d = app.take_damage();
             frame_damage(app, c, d);
             let mut frames = 0;
@@ -14159,7 +15584,9 @@ mod tests {
         let (spot_x, spot_y) = (target.1.x as u32 + 2, target.1.cy() as u32);
         let before = c.pixmap.pixel(spot_x, spot_y);
         let mut seen = 0;
-        let frames = settle(&mut app, &mut c, &mut whole, "the preview fading in", |c| seen += usize::from(c.pixmap.pixel(spot_x, spot_y) != before));
+        let frames = settle(&mut app, &mut c, &mut whole, "the preview fading in", |c| {
+            seen += usize::from(c.pixmap.pixel(spot_x, spot_y) != before)
+        });
         assert!(frames >= 7, "it fades in: {frames} frames");
         assert!(seen > 3, "the preview shows: {seen}");
         let on = c.pixmap.pixel(spot_x, spot_y);
@@ -14181,7 +15608,8 @@ mod tests {
         app.state.z = vec![Win::Mixer];
         app.invalidate();
         settle(&mut app, &mut c, &mut whole, "the mixer", |_| {});
-        let (name, arrow) = (hit_rect(&app, &Action::Mix(MHit::SlotName(2))), hit_rect(&app, &Action::Mix(MHit::SlotArrow(2))));
+        let (name, arrow) =
+            (hit_rect(&app, &Action::Mix(MHit::SlotName(2))), hit_rect(&app, &Action::Mix(MHit::SlotArrow(2))));
         app.drag = Some(Drag::Browser { item: Item::Effect(0), label: "Effect".into(), m0: (0.0, 0.0), started: true });
         app.mouse_move(name.cx(), name.cy());
         assert_eq!(app.state.drop_on, Some((Win::Mixer, arrow.union(&name))), "the slot under the mouse");
@@ -14199,7 +15627,9 @@ mod tests {
         use crate::anim::Level;
         use crate::mixer::MHit;
         let size = (1600, 900);
-        let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else { return };
+        let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else {
+            return;
+        };
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
         app.state.session.file = None;
@@ -14210,7 +15640,13 @@ mod tests {
         frame(&mut app, &mut c, None);
         let button = hit_rect(&app, &Action::Metronome);
         let arrow = hit_rect(&app, &Action::Mix(MHit::SlotArrow(0)));
-        let arrow_ink = |c: &Canvas| (0..arrow.w as u32).flat_map(|x| (0..arrow.h as u32).map(move |y| (x, y))).filter_map(|(x, y)| c.pixmap.pixel(arrow.x as u32 + x, arrow.y as u32 + y)).map(|p| (p.red(), p.green(), p.blue())).collect::<Vec<_>>();
+        let arrow_ink = |c: &Canvas| {
+            (0..arrow.w as u32)
+                .flat_map(|x| (0..arrow.h as u32).map(move |y| (x, y)))
+                .filter_map(|(x, y)| c.pixmap.pixel(arrow.x as u32 + x, arrow.y as u32 + y))
+                .map(|p| (p.red(), p.green(), p.blue()))
+                .collect::<Vec<_>>()
+        };
         crate::anim::set_clock(true);
         // Goes to (`x`, `y`) and paints until nothing moves; how many frames that took.
         let mut go = |app: &mut App, c: &mut Canvas, x: f32, y: f32, what: &str| {
@@ -14268,7 +15704,11 @@ mod tests {
     fn a_dropdown_settles_on_what_no_motion_paints() {
         use crate::anim::Level;
         let size = (1280, 800);
-        let (Ok(mut c), Ok(mut whole), Ok(mut still)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else { return };
+        let (Ok(mut c), Ok(mut whole), Ok(mut still)) =
+            (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0))
+        else {
+            return;
+        };
         let mut app = App::new(None);
         app.mouse_move(1200.0, 790.0);
         frame(&mut app, &mut c, None);
@@ -14279,10 +15719,19 @@ mod tests {
             app.invalidate();
             let d = app.take_damage();
             frame_damage(&mut app, &mut c, d);
-            let row = app.hits.iter().find(|h| matches!(h.action, Action::MenuItem(0, _)) && h.rect.h > 0.0).map(|h| h.rect).expect("a row");
+            let row = app
+                .hits
+                .iter()
+                .find(|h| matches!(h.action, Action::MenuItem(0, _)) && h.rect.h > 0.0)
+                .map(|h| h.rect)
+                .expect("a row");
             app.mouse_move(row.cx(), row.cy());
             let mut frames = 0;
-            while { let d = app.take_damage(); frame_damage(&mut app, &mut c, d); app.state.motion.borrow().moving() } {
+            while {
+                let d = app.take_damage();
+                frame_damage(&mut app, &mut c, d);
+                app.state.motion.borrow().moving()
+            } {
                 crate::anim::advance(16);
                 app.tick();
                 let d = app.take_damage();
@@ -14302,7 +15751,11 @@ mod tests {
             let d = app.take_damage();
             frame_damage(&mut app, &mut c, d);
             app.mouse_move(1200.0, 790.0);
-            while { let d = app.take_damage(); frame_damage(&mut app, &mut c, d); app.state.motion.borrow().moving() } {
+            while {
+                let d = app.take_damage();
+                frame_damage(&mut app, &mut c, d);
+                app.state.motion.borrow().moving()
+            } {
                 crate::anim::advance(16);
                 app.tick();
             }
@@ -14320,7 +15773,11 @@ mod tests {
         use crate::motion::Slot;
         use crate::playlist::{Cmd, PItem, Popup};
         let size = (1280, 800);
-        let (Ok(mut c), Ok(mut whole), Ok(mut want)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else { return };
+        let (Ok(mut c), Ok(mut whole), Ok(mut want)) =
+            (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0))
+        else {
+            return;
+        };
         let mut app = App::new(None);
         app.mouse_move(5.0, 790.0);
         frame(&mut app, &mut c, None);
@@ -14405,7 +15862,9 @@ mod tests {
         use crate::anim::Level;
         use crate::prefs::TRANSPARENT_WINDOWS;
         let size = (1600, 900);
-        let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else { return };
+        let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else {
+            return;
+        };
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
         app.state.session.file = None;
@@ -14439,7 +15898,10 @@ mod tests {
         // A spot of the mixer that the palette doesn't cover.
         let mixer = app.state.win_rect(Win::Mixer);
         let spot = (mixer.x as u32 + 40, mixer.y as u32 + 8);
-        assert!(!crate::views::plugin_palette::rect(&app.state).contains(spot.0 as f32, spot.1 as f32), "the mixer shows");
+        assert!(
+            !crate::views::plugin_palette::rect(&app.state).contains(spot.0 as f32, spot.1 as f32),
+            "the mixer shows"
+        );
         let opaque = c.pixmap.pixel(spot.0, spot.1);
         crate::prefs::set_choice(&TRANSPARENT_WINDOWS, 1);
         app.invalidate();
@@ -14520,7 +15982,11 @@ mod tests {
         app.mouse_move(src.cx() + 30.0, src.cy());
         let (x, y) = (grid.x + 200.0, grid.y + 40.0);
         let top = (y + TAG_PIN.1).round() as u32 - 1;
-        let above = |c: &Canvas| (x as u32 - 60..x as u32 + 60).map(|x| c.pixmap.pixel(x, top).map(|p| (p.red(), p.green(), p.blue()))).collect::<Vec<_>>();
+        let above = |c: &Canvas| {
+            (x as u32 - 60..x as u32 + 60)
+                .map(|x| c.pixmap.pixel(x, top).map(|p| (p.red(), p.green(), p.blue())))
+                .collect::<Vec<_>>()
+        };
         app.mouse_move(x, y);
         frame(&mut app, &mut c, None);
         assert!(app.state.browser_drag.is_some(), "dragging");
@@ -14539,7 +16005,9 @@ mod tests {
         use crate::views::browser::{rows, Item};
         use crate::keys::{Key, NamedKey};
         let size = (1600, 900);
-        let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else { return };
+        let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else {
+            return;
+        };
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
         app.state.session.file = None;
@@ -14595,7 +16063,10 @@ mod tests {
             frames += 1;
             assert!(frames < 100, "it ends");
         }
-        assert!(scroll(&mut app, &mut c, &mut whole, "the scroll after the fall"), "with nothing over the frame, pixels move");
+        assert!(
+            scroll(&mut app, &mut c, &mut whole, "the scroll after the fall"),
+            "with nothing over the frame, pixels move"
+        );
         crate::anim::set_clock(false);
     }
 
@@ -14604,7 +16075,9 @@ mod tests {
     #[test]
     fn a_paint_before_the_tick_keeps_what_moves() {
         let size = (1600, 900);
-        let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else { return };
+        let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else {
+            return;
+        };
         let mut app = App::new(None);
         frame(&mut app, &mut c, None);
         let button = hit_rect(&app, &Action::Metronome);
@@ -14644,7 +16117,11 @@ mod tests {
         use crate::plugin_menu::Target;
         use crate::plugin_palette::{Kind, PalAct};
         let size = (1280, 800);
-        let (Ok(mut c), Ok(mut whole), Ok(mut want)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else { return };
+        let (Ok(mut c), Ok(mut whole), Ok(mut want)) =
+            (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0))
+        else {
+            return;
+        };
         let mut app = App::new(None);
         for name in ["Alpha Synth", "Beta Synth"] {
             app.state.session.plugins.available.push(db::fake(name, host::Kind::Instrument));
@@ -14678,7 +16155,9 @@ mod tests {
         assert!(!app.state.motion.borrow().list_moving(), "opening isn't a new arrangement");
         let pos = |app: &App, effect: bool| {
             let rows = crate::plugin_palette::rows(&app.state);
-            rows.iter().position(|r| matches!(r, crate::plugin_palette::Row::Plugin { effect: e, .. } if *e == effect)).expect("a row")
+            rows.iter()
+                .position(|r| matches!(r, crate::plugin_palette::Row::Plugin { effect: e, .. } if *e == effect))
+                .expect("a row")
         };
         // Effects only: an effect row moves up from where it is, and takes clicks at its new place at once.
         let was = hit_rect(&app, &Action::Palette(PalAct::Row(pos(&app, true))));
@@ -14780,7 +16259,10 @@ mod tests {
         app.state.raise(Win::Tapper);
         app.open_settings(0);
         app.close_requested();
-        assert!(!app.state.settings.open && app.state.z.contains(&Win::Tapper) && !app.want_exit, "only the settings window closed");
+        assert!(
+            !app.state.settings.open && app.state.z.contains(&Win::Tapper) && !app.want_exit,
+            "only the settings window closed"
+        );
         app.close_requested();
         assert!(!app.state.z.contains(&Win::Tapper) && !app.want_exit, "then the tapper");
         assert_eq!(app.state.z.last(), Some(&Win::Mixer));
@@ -14812,16 +16294,27 @@ mod tests {
         let r = hit_rect(&app, &Action::Settings(SAct::Check("Soft takeover")));
         click(&mut app, &mut c, r);
         assert_eq!(app.state.message.as_deref(), Some("Soft takeover: on"));
-        assert!(app.hits.iter().any(|h| h.action == Action::Settings(SAct::Body) && h.hint == "Haze has no MIDI scripts"));
+        assert!(
+            app.hits.iter().any(|h| h.action == Action::Settings(SAct::Body) && h.hint == "Haze has no MIDI scripts")
+        );
         assert!(app.hits.iter().any(|h| h.action == Action::Settings(SAct::Number("Performance mode MIDI channel"))));
         let r = hit_rect(&app, &Action::Settings(SAct::Tab(PROJECT)));
         click(&mut app, &mut c, r);
-        assert!(app.hits.iter().any(|h| matches!(h.action, Action::Settings(SAct::Combo("Ask for data folder", ..)))), "Ask for data folder works");
-        assert!(app.hits.iter().any(|h| matches!(h.action, Action::Settings(SAct::Combo("Timebase (PPQ)", ..)))), "the PPQ combo works");
+        assert!(
+            app.hits.iter().any(|h| matches!(h.action, Action::Settings(SAct::Combo("Ask for data folder", ..)))),
+            "Ask for data folder works"
+        );
+        assert!(
+            app.hits.iter().any(|h| matches!(h.action, Action::Settings(SAct::Combo("Timebase (PPQ)", ..)))),
+            "the PPQ combo works"
+        );
         let adv = Action::Settings(SAct::Group("Advanced"));
         let r = hit_rect(&app, &adv);
         click(&mut app, &mut c, r);
-        assert!(app.hits.iter().any(|h| h.action == Action::Placeholder("Fast fade for choke groups")), "Advanced unfolded");
+        assert!(
+            app.hits.iter().any(|h| h.action == Action::Placeholder("Fast fade for choke groups")),
+            "Advanced unfolded"
+        );
         // The native host toggle shows only with `OPENSTUDIO_NATIVE_SETTINGS` (`SettingsUi::native`); the
         // real-native-plugins toggle only while the native host is on too (off in tests).
         let shown = |app: &App, k| app.hits.iter().any(|h| h.action == Action::Settings(SAct::Check(k)));
@@ -14965,7 +16458,10 @@ mod tests {
             named(&mut app, NamedKey::Enter);
             assert_eq!(app.state.dialogs.len(), 1, "Tab went round to Yes");
             let f = top_file(&app);
-            assert_eq!((f.mode, f.name.text.as_str(), f.name.all), (crate::filedlg::Mode::Save, "Untitled.lemon", true));
+            assert_eq!(
+                (f.mode, f.name.text.as_str(), f.name.all),
+                (crate::filedlg::Mode::Save, "Untitled.lemon", true)
+            );
             frame(&mut app, &mut c, None);
             let target = dir.join(format!("Tune {design:?}"));
             typed(&mut app, &target.display().to_string());
@@ -14982,7 +16478,10 @@ mod tests {
             assert_eq!(top_file(&app).dir, dir, "the dialog starts in the project's folder");
             named(&mut app, NamedKey::Enter);
             assert_eq!(app.state.dialogs.len(), 2);
-            assert_eq!(app.top_message().unwrap().1, format!("Tune {design:?}.lemon already exists.\nDo you want to replace it?"));
+            assert_eq!(
+                app.top_message().unwrap().1,
+                format!("Tune {design:?}.lemon already exists.\nDo you want to replace it?")
+            );
             frame(&mut app, &mut c, None);
             named(&mut app, NamedKey::Enter);
             assert_eq!(app.state.dialogs.len(), 1, "No goes back to the dialog");
@@ -15069,7 +16568,11 @@ mod tests {
             let r = hit_rect(&app, &Action::Dlg(DHit::Accept));
             click(&mut app, &mut c, r);
             assert!(!app.modal_open());
-            assert!(app.state.message.as_deref().is_some_and(|m| m.starts_with("Could not open")), "{:?}", app.state.message);
+            assert!(
+                app.state.message.as_deref().is_some_and(|m| m.starts_with("Could not open")),
+                "{:?}",
+                app.state.message
+            );
             // Esc cancels.
             app.menu_item(0, FILE_OPEN);
             named(&mut app, NamedKey::Escape);
@@ -15092,7 +16595,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("Drums")).unwrap();
         std::fs::create_dir_all(dir.join("Vocals")).unwrap();
-        for (n, len) in [("Club mix.flp", 48_213), ("Demo.flp", 9_120), ("Night drive.flp", 131_072), ("Sketch 3.flp", 2_048)] {
+        for (n, len) in
+            [("Club mix.flp", 48_213), ("Demo.flp", 9_120), ("Night drive.flp", 131_072), ("Sketch 3.flp", 2_048)]
+        {
             std::fs::write(dir.join(n), vec![0u8; len]).unwrap();
         }
         for design in [Design::Citrus, Design::Lemon] {
@@ -15101,10 +16606,38 @@ mod tests {
             app.set_design(design, false);
             app.state.session.path = Some(dir.join("Demo.flp"));
             for (kind, title, text, buttons, tag) in [
-                (Kind::Question, "Confirm", spans(&["Save the changes to ", "Demo.flp", " before closing?"]), &[Answer::Yes, Answer::No, Answer::Cancel][..], "question"),
-                (Kind::Warning, "Confirm save as", spans(&["", "Demo.flp", " already exists.\nDo you want to replace it?"]), &[Answer::Yes, Answer::No][..], "warning"),
-                (Kind::Error, "Error", spans(&["The file doesn't exist or has been moved."]), &[Answer::Ok][..], "error"),
-                (Kind::Info, "Project not supported", spans(&["Haze cannot open ", "Old.flp", ".\n\nIt was saved by version 12.3, in an older file layout that Haze could not convert."]), &[Answer::Ok][..], "info"),
+                (
+                    Kind::Question,
+                    "Confirm",
+                    spans(&["Save the changes to ", "Demo.flp", " before closing?"]),
+                    &[Answer::Yes, Answer::No, Answer::Cancel][..],
+                    "question",
+                ),
+                (
+                    Kind::Warning,
+                    "Confirm save as",
+                    spans(&["", "Demo.flp", " already exists.\nDo you want to replace it?"]),
+                    &[Answer::Yes, Answer::No][..],
+                    "warning",
+                ),
+                (
+                    Kind::Error,
+                    "Error",
+                    spans(&["The file doesn't exist or has been moved."]),
+                    &[Answer::Ok][..],
+                    "error",
+                ),
+                (
+                    Kind::Info,
+                    "Project not supported",
+                    spans(&[
+                        "Haze cannot open ",
+                        "Old.flp",
+                        ".\n\nIt was saved by version 12.3, in an older file layout that Haze could not convert.",
+                    ]),
+                    &[Answer::Ok][..],
+                    "info",
+                ),
             ] {
                 let mut m = Msg::new(kind, title, text, buttons, Then::Nothing);
                 // As in the app, the replace question starts on No.
@@ -15124,7 +16657,15 @@ mod tests {
             frame(&mut app, &mut c, None);
             c.pixmap.save_png(out.join(format!("dialog_{name}_save.png"))).unwrap();
             app.state.dialogs.clear();
-            app.file_dialog(crate::filedlg::FileDlg::new(crate::filedlg::Mode::Folder, "Add a plugin folder", "plugins", Then::PluginFolder).start(Some(&dir)));
+            app.file_dialog(
+                crate::filedlg::FileDlg::new(
+                    crate::filedlg::Mode::Folder,
+                    "Add a plugin folder",
+                    "plugins",
+                    Then::PluginFolder,
+                )
+                .start(Some(&dir)),
+            );
             frame(&mut app, &mut c, None);
             c.pixmap.save_png(out.join(format!("dialog_{name}_folder.png"))).unwrap();
             app.state.dialogs.clear();
@@ -15140,7 +16681,12 @@ mod tests {
     fn held_keys_name_their_chord() {
         let mut app = App::new(None);
         app.state.toggles.push("typing");
-        let entry = |app: &App| crate::views::menus::toolbar_items(&app.state).into_iter().find(|i| i.label.starts_with("Show detected MIDI chords")).unwrap();
+        let entry = |app: &App| {
+            crate::views::menus::toolbar_items(&app.state)
+                .into_iter()
+                .find(|i| i.label.starts_with("Show detected MIDI chords"))
+                .unwrap()
+        };
         assert_eq!((entry(&app).enabled, entry(&app).mark), (true, crate::playlist::Mark::Check(false)));
         app.toolbar_switch(crate::views::toolbar::Switch::Chords);
         assert_eq!(entry(&app).mark, crate::playlist::Mark::Check(true));
@@ -15174,7 +16720,11 @@ mod tests {
         ];
         app.state.playlist.popup = Some(Popup { x: 300.0, y: 200.0, items, sub: None, scroll: [0; 2] });
         frame(&mut app, &mut c, None);
-        let (a, b, cc) = (hit_rect(&app, &Action::PlPopup(0)), hit_rect(&app, &Action::PlPopup(4)), hit_rect(&app, &Action::PlPopup(6)));
+        let (a, b, cc) = (
+            hit_rect(&app, &Action::PlPopup(0)),
+            hit_rect(&app, &Action::PlPopup(4)),
+            hit_rect(&app, &Action::PlPopup(6)),
+        );
         let lit = |app: &App| app.top_hit(app.mouse.0, app.mouse.1).map(|h| h.action.clone());
         // From off the menu: down lights the first row, three quarters across; the shell is asked to move the cursor.
         app.mouse_move(10.0, 10.0);
@@ -15204,7 +16754,12 @@ mod tests {
         // A menu bar dropdown.
         app.state.menu_open = Some(views::menus::TOOLS_MENU);
         frame(&mut app, &mut c, None);
-        let first = app.hits.iter().find(|h| h.menu == MENU_DROPDOWN).map(|h| (h.rect, h.action.clone())).expect("dropdown rows");
+        let first = app
+            .hits
+            .iter()
+            .find(|h| h.menu == MENU_DROPDOWN)
+            .map(|h| (h.rect, h.action.clone()))
+            .expect("dropdown rows");
         app.mouse_move(10.0, 10.0);
         app.wheel(0.0, -1.0, false, false);
         assert_eq!((app.mouse.1, lit(&app)), (first.0.cy(), Some(first.1)));
@@ -15236,7 +16791,10 @@ mod tests {
             let rows = app.hits.iter().filter(|h| h.rect.h > 0.0);
             rows.filter_map(|h| match h.action {
                 Action::PlPopup(i) => {
-                    assert!(h.rect.x >= 0.0 && h.rect.right() <= 800.0 && h.rect.bottom() <= 600.0, "row {i} in the window");
+                    assert!(
+                        h.rect.x >= 0.0 && h.rect.right() <= 800.0 && h.rect.bottom() <= 600.0,
+                        "row {i} in the window"
+                    );
                     Some(i)
                 }
                 _ => None,
@@ -15293,16 +16851,21 @@ mod tests {
         app.wheel(0.0, -1.0, true, false);
         assert_eq!(app.state.playlist.popup.as_ref().map(|p| (p.sub, p.scroll)), Some((None, [1, 0])));
         // A menu that fits is drawn as before.
-        app.state.playlist.popup = Some(Popup { x: 300.0, y: 200.0, items: vec![PItem::new("A", Cmd::Nothing)], sub: None, scroll: [0; 2] });
+        app.state.playlist.popup =
+            Some(Popup { x: 300.0, y: 200.0, items: vec![PItem::new("A", Cmd::Nothing)], sub: None, scroll: [0; 2] });
         frame(&mut app, &mut c, None);
         assert!(app.bar(Scroll::Popup).is_none());
         // A wide submenu scrolls on its own: the wheel steps on into its next column, and over its bar scrolls it.
         let inner = (0..300).map(|i| PItem::new(format!("Inner {i}"), Cmd::Nothing)).collect();
-        app.state.playlist.popup = Some(Popup { x: 0.0, y: 0.0, items: vec![PItem::sub("Big", inner)], sub: Some(0), scroll: [0; 2] });
+        app.state.playlist.popup =
+            Some(Popup { x: 0.0, y: 0.0, items: vec![PItem::sub("Big", inner)], sub: Some(0), scroll: [0; 2] });
         frame(&mut app, &mut c, None);
         assert!(app.bar(Scroll::Popup).is_none());
         let track = app.bar(Scroll::PopupSub).expect("the submenu's own bar").track;
-        let k = (0..300).rev().find(|&i| app.hits.iter().any(|h| h.action == Action::PlPopupSub(i) && h.rect.h > 0.0)).unwrap();
+        let k = (0..300)
+            .rev()
+            .find(|&i| app.hits.iter().any(|h| h.action == Action::PlPopupSub(i) && h.rect.h > 0.0))
+            .unwrap();
         let r = hit_rect(&app, &Action::PlPopupSub(k));
         app.mouse_move(r.cx(), r.cy());
         app.wheel(0.0, -1.0, false, false);
@@ -15324,7 +16887,11 @@ mod tests {
         let mut app = App::new(None);
         app.state.session.plugins = crate::plugins::Plugins::builtins();
         for i in 0..300 {
-            app.state.session.plugins.available.push(crate::plugin_db::fake(&format!("Test Synth {i}"), host::Kind::Instrument));
+            app.state
+                .session
+                .plugins
+                .available
+                .push(crate::plugin_db::fake(&format!("Test Synth {i}"), host::Kind::Instrument));
             app.state.session.plugins.effects.push(crate::plugin_db::fake(&format!("Test FX {i}"), host::Kind::Effect));
         }
         app.state.plugdb.rebuild(&app.state.session.plugins);
@@ -15332,7 +16899,10 @@ mod tests {
         app.key(&Key::Named(NamedKey::F8), false, false);
         frame(&mut app, &mut c, None);
         let win = pal::rect(&app.state);
-        assert!(win.w == pal::W && win.h <= pal::H && win.x >= 0.0 && win.right() <= 1366.0 && win.bottom() <= 768.0, "{win:?}");
+        assert!(
+            win.w == pal::W && win.h <= pal::H && win.x >= 0.0 && win.right() <= 1366.0 && win.bottom() <= 768.0,
+            "{win:?}"
+        );
         let bar = app.bar(Scroll::Palette).expect("the list scrolls");
         assert!(bar.max > 0.0 && bar.track.x > win.x && bar.track.right() < win.right());
         click(&mut app, &mut c, Rect::new(bar.track.x, bar.track.bottom() - 3.0, bar.track.w, 1.0));
@@ -15352,10 +16922,19 @@ mod tests {
         let mut app = App::new(None);
         let ch = pl::create_automation(&mut app.state, 0, "Auto", 0.25);
         let s = &mut app.state;
-        let labels = |s: &State| pl::point_menu(s, ch, 1, 0.0, 0.0).items.iter().map(|it| (it.label.to_string(), it.enabled)).collect::<Vec<_>>();
+        let labels = |s: &State| {
+            pl::point_menu(s, ch, 1, 0.0, 0.0)
+                .items
+                .iter()
+                .map(|it| (it.label.to_string(), it.enabled))
+                .collect::<Vec<_>>()
+        };
         let l = labels(s);
         let at = l.iter().position(|(n, _)| n == "Copy value").expect("Copy value");
-        assert_eq!(l[at..], [("Copy value".into(), true), ("Paste value".into(), false), ("Enter value...".into(), true)]);
+        assert_eq!(
+            l[at..],
+            [("Copy value".into(), true), ("Paste value".into(), false), ("Enter value...".into(), true)]
+        );
         // Copy a point, paste onto the main volume knob; its menu names the value.
         pl::run(&mut app, Cmd::PointCopy(ch, 1));
         assert_eq!(app.state.value_clip, Some(0.25));
@@ -15393,13 +16972,27 @@ mod tests {
         app.mouse_move(r.cx(), r.cy());
         app.mouse_down_right();
         frame(&mut app, &mut c, None);
-        let i = app.state.playlist.popup.as_ref().expect("the panel's menu").items.iter().position(|it| it.label == "Audio settings").unwrap();
+        let i = app
+            .state
+            .playlist
+            .popup
+            .as_ref()
+            .expect("the panel's menu")
+            .items
+            .iter()
+            .position(|it| it.label == "Audio settings")
+            .unwrap();
         let item = hit_rect(&app, &Action::PlPopup(i));
         click(&mut app, &mut c, item);
         assert!(app.state.settings.open && app.state.settings.tab == AUDIO);
         assert!(!app.state.settings.status[0].is_empty());
         let combo = |app: &App, label: &str| {
-            app.hits.iter().rev().find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == label)).map(|h| h.rect).unwrap_or_else(|| panic!("{label} works"))
+            app.hits
+                .iter()
+                .rev()
+                .find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == label))
+                .map(|h| h.rect)
+                .unwrap_or_else(|| panic!("{label} works"))
         };
         let devices = if cfg!(windows) { "Windows devices" } else { "Default device" };
         // The buffer lengths start with the device's own ("Device default", or its period where Windows says it).
@@ -15422,7 +17015,16 @@ mod tests {
         let r = combo(&app, BUFFER_LENGTH);
         click(&mut app, &mut c, r);
         // (Windows shared mode offers only lengths that change something: here, longer than the buffer it grants.)
-        let i = app.state.playlist.popup.as_ref().unwrap().items.iter().position(|it| it.label.starts_with("2048 frames")).expect("2048 offered");
+        let i = app
+            .state
+            .playlist
+            .popup
+            .as_ref()
+            .unwrap()
+            .items
+            .iter()
+            .position(|it| it.label.starts_with("2048 frames"))
+            .expect("2048 offered");
         let r = hit_rect(&app, &Action::PlPopup(i));
         click(&mut app, &mut c, r);
         assert!(app.state.playlist.popup.is_none());
@@ -15445,14 +17047,17 @@ mod tests {
         assert_eq!((r.x, r.y), (580.0, 4.0));
         click(&mut app, &mut c, r);
         assert_eq!(crate::metronome::on(), !was);
-        let opt = (0..60).find(|&i| views::menus::item_at(views::menus::OPTIONS_MENU, i).is_some_and(|it| it.label == "Metronome")).unwrap();
+        let opt = (0..60)
+            .find(|&i| views::menus::item_at(views::menus::OPTIONS_MENU, i).is_some_and(|it| it.label == "Metronome"))
+            .unwrap();
         app.menu_item(views::menus::OPTIONS_MENU, opt);
         assert_eq!(crate::metronome::on(), was);
         // The sound menu: a header, then the sounds; picking one keeps the switch.
         app.mouse_move(r.cx(), r.cy());
         app.mouse_down_right();
         frame(&mut app, &mut c, None);
-        let labels: Vec<String> = app.state.playlist.popup.as_ref().unwrap().items.iter().map(|it| it.label.to_string()).collect();
+        let labels: Vec<String> =
+            app.state.playlist.popup.as_ref().unwrap().items.iter().map(|it| it.label.to_string()).collect();
         let volumes = ["Metronome volume", "-12 dB", "-6 dB", "0 dB", "+3 dB", "+6 dB", "+9 dB", "+12 dB"];
         let sounds = ["Metronome sound", "Hi-hat", "Tick", "Beep", "Cowbell", "Pulse"];
         assert_eq!(labels, [&sounds[..], &volumes[..], &["Count-in", "Off", "1 bar", "2 bars"][..]].concat());
@@ -15463,7 +17068,18 @@ mod tests {
         assert_eq!((crate::metronome::sound(), crate::metronome::on()), (Sound::Cowbell, was));
         crate::metronome::set_sound(before);
         // The volume (spec §2): 0 dB marked at first; a pick keeps the switch and the sound and says so.
-        let marked = |app: &App| app.state.playlist.popup.as_ref().unwrap().items.iter().filter(|it| it.mark == crate::playlist::Mark::Radio(true)).map(|it| it.label.to_string()).collect::<Vec<_>>();
+        let marked = |app: &App| {
+            app.state
+                .playlist
+                .popup
+                .as_ref()
+                .unwrap()
+                .items
+                .iter()
+                .filter(|it| it.mark == crate::playlist::Mark::Radio(true))
+                .map(|it| it.label.to_string())
+                .collect::<Vec<_>>()
+        };
         app.mouse_move(r.cx(), r.cy());
         app.mouse_down_right();
         frame(&mut app, &mut c, None);
@@ -15492,13 +17108,18 @@ mod tests {
         assert_eq!((r.x, r.y), (613.0, 45.0));
         click(&mut app, &mut c, r);
         assert!(crate::autoscroll::on());
-        let opt = (0..60).find(|&i| views::menus::item_at(views::menus::OPTIONS_MENU, i).is_some_and(|it| it.label == "Auto scrolling")).unwrap();
+        let opt = (0..60)
+            .find(|&i| {
+                views::menus::item_at(views::menus::OPTIONS_MENU, i).is_some_and(|it| it.label == "Auto scrolling")
+            })
+            .unwrap();
         app.menu_item(views::menus::OPTIONS_MENU, opt);
         assert!(!crate::autoscroll::on());
         app.mouse_move(r.cx(), r.cy());
         app.mouse_down_right();
         frame(&mut app, &mut c, None);
-        let labels: Vec<String> = app.state.playlist.popup.as_ref().unwrap().items.iter().map(|it| it.label.to_string()).collect();
+        let labels: Vec<String> =
+            app.state.playlist.popup.as_ref().unwrap().items.iter().map(|it| it.label.to_string()).collect();
         assert_eq!(labels, ["Continuous scrolling"]);
         let item = hit_rect(&app, &Action::PlPopup(0));
         click(&mut app, &mut c, item);
@@ -15521,7 +17142,14 @@ mod tests {
             ws.maxed = false;
             ws.rect = Rect::new(220.0, 90.0, 1000.0, 480.0);
         }
-        let play = |tick: f64, song: bool| Shown { playing: true, paused: false, tick, song, sounding: Vec::new(), tempo: None };
+        let play = |tick: f64, song: bool| Shown {
+            playing: true,
+            paused: false,
+            tick,
+            song,
+            sounding: Vec::new(),
+            tempo: None,
+        };
         crate::autoscroll::toggle();
 
         // Song mode, playlist in front.
@@ -15580,7 +17208,11 @@ mod tests {
         let tick = f64::from(g.w) * 0.9 / f64::from(app.state.piano.px_per_beat) * ppq;
         app.show_playback(play(0.0, false));
         app.show_playback(play(tick, false));
-        assert!((app.scroll_get(Scroll::PianoX) - g.w * 0.275).abs() <= 0.5, "piano roll paged: {}", app.scroll_get(Scroll::PianoX));
+        assert!(
+            (app.scroll_get(Scroll::PianoX) - g.w * 0.275).abs() <= 0.5,
+            "piano roll paged: {}",
+            app.scroll_get(Scroll::PianoX)
+        );
         let d = app.take_damage();
         frame_damage(&mut app, &mut a, d);
         frame(&mut app, &mut b, None);
@@ -15599,7 +17231,14 @@ mod tests {
         let c = crate::playlist::place(&mut app.state, 0, 2 * bar);
         crate::edit::playlist::arr_mut(&mut app.state.session).clips[c].length = 8 * bar;
         let n = app.state.pattern();
-        app.state.session.project.get_mut().patterns.iter_mut().filter(|p| p.number == n).for_each(|p| p.length = Some(8 * bar));
+        app.state
+            .session
+            .project
+            .get_mut()
+            .patterns
+            .iter_mut()
+            .filter(|p| p.number == n)
+            .for_each(|p| p.length = Some(8 * bar));
         let ws = &mut app.state.wins[Win::PianoRoll.slot().unwrap()];
         ws.maxed = false;
         ws.rect = Rect::new(220.0, 90.0, 1000.0, 480.0);
@@ -15609,7 +17248,8 @@ mod tests {
         let g = app.piano_grid.expect("piano roll shown");
         let ppq = f64::from(app.state.session.project.ppq.max(4));
         let per_px = ppq / f64::from(app.state.piano.px_per_beat);
-        let play = |tick: f64| Shown { playing: true, paused: false, tick, song: true, sounding: Vec::new(), tempo: None };
+        let play =
+            |tick: f64| Shown { playing: true, paused: false, tick, song: true, sounding: Vec::new(), tempo: None };
         app.show_playback(play(0.0));
         // In the clip: the pattern position, 0.9 of the width in, is held at a third.
         let p = f64::from(g.w) * 0.9 * per_px;
@@ -15641,7 +17281,8 @@ mod tests {
         app.mouse_move(r.cx(), r.cy());
         app.mouse_down_right();
         frame(&mut app, &mut c, None);
-        let labels: Vec<String> = app.state.playlist.popup.as_ref().unwrap().items.iter().map(|it| it.label.to_string()).collect();
+        let labels: Vec<String> =
+            app.state.playlist.popup.as_ref().unwrap().items.iter().map(|it| it.label.to_string()).collect();
         for l in ["Refresh", "View voice count", "View FPS", "Misc", "Plugin performance monitor", "Audio settings"] {
             assert!(labels.iter().any(|x| x == l), "{l} in {labels:?}");
         }
@@ -15661,12 +17302,18 @@ mod tests {
         assert!(m.threads > 0 && m.fonts > 0, "{m:?}");
         #[cfg(windows)]
         assert!(m.handles > 0);
-        assert!(app.state.cpu.hint().contains("4 voices") && app.state.cpu.hint().contains(" threads"), "{}", app.state.cpu.hint());
+        assert!(
+            app.state.cpu.hint().contains("4 voices") && app.state.cpu.hint().contains(" threads"),
+            "{}",
+            app.state.cpu.hint()
+        );
         frame(&mut app, &mut c, None);
         app.cpu_cmd(CpuCmd::Misc);
         app.cpu_cmd(CpuCmd::Refresh(Refresh::Slow));
         assert!(app.state.cpu.update(t0, None, 0, 0, 0));
-        assert!(!app.state.cpu.due(t0 + Duration::from_millis(500)) && app.state.cpu.due(t0 + Duration::from_millis(1000)));
+        assert!(
+            !app.state.cpu.due(t0 + Duration::from_millis(500)) && app.state.cpu.due(t0 + Duration::from_millis(1000))
+        );
         // Double click: the monitor, with a row for each hosted instance.
         app.state.session.plugins = crate::plugins::Plugins::default();
         app.state.session.plugins.available = crate::plugins::builtin();
@@ -15734,11 +17381,16 @@ mod tests {
         let item = hit_rect(&app, &Action::ToggleWin(Win::Tapper));
         click(&mut app, &mut c, item);
         assert!(app.state.shown(Win::Tapper) && app.state.in_front(Win::Tapper));
-        assert_eq!(views::tapper::rect(&app.state), Rect::new(882.0, 393.0, 156.0, 294.0), "156 x 294, centred over the main window");
+        assert_eq!(
+            views::tapper::rect(&app.state),
+            Rect::new(882.0, 393.0, 156.0, 294.0),
+            "156 x 294, centred over the main window"
+        );
         let row = bar_model(&app.state)[VIEW].rows.iter().find(|r| r.label == "Tap tempo").cloned().unwrap();
         assert_eq!((row.enabled, row.mark, row.shortcut), (true, Mark::Check(true), "Ctrl+F5"));
         // The hints; the controls that do nothing yet only say so.
-        let hint = |app: &App, a: &Action| app.hits.iter().rev().find(|h| &h.action == a).map(|h| h.hint.to_string()).unwrap();
+        let hint =
+            |app: &App, a: &Action| app.hits.iter().rev().find(|h| &h.action == a).map(|h| h.hint.to_string()).unwrap();
         assert_eq!(hint(&app, &Action::Tapper(TapAct::Pad)), "Tap me, or press any key on your MIDI keyboard");
         assert_eq!(hint(&app, &Action::Tapper(TapAct::Nudge(-1))), "Nudge tempo to align time (Left / pitch bend)");
         assert_eq!(hint(&app, &Action::Tapper(TapAct::Nudge(1))), "Nudge tempo to align time (Right / pitch bend)");
@@ -15835,7 +17487,10 @@ mod tests {
         assert_eq!(row.mark, Mark::Check(false));
         // The toolbar's kick drum button (the 8th window button) opens and closes it too.
         let b = hit_rect(&app, &Action::ToggleWin(Win::Tapper));
-        assert_eq!((b.x, hint(&app, &Action::ToggleWin(Win::Tapper)).as_str()), (973.0 + 33.0 * 7.0, "Tap tempo (Ctrl+F5)"));
+        assert_eq!(
+            (b.x, hint(&app, &Action::ToggleWin(Win::Tapper)).as_str()),
+            (973.0 + 33.0 * 7.0, "Tap tempo (Ctrl+F5)")
+        );
         click(&mut app, &mut c, b);
         assert!(app.state.shown(Win::Tapper) && app.state.in_front(Win::Tapper));
         click(&mut app, &mut c, b);
@@ -15928,7 +17583,11 @@ mod tests {
         use std::time::{Duration, Instant};
         let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
         let driver = var("LEMON_ASIO").unwrap_or_else(|| "ASIO4ALL v2".into());
-        let buffers: Vec<u32> = var("LEMON_ASIO_BUFFERS").unwrap_or_else(|| "64,128,256".into()).split(',').filter_map(|b| b.trim().parse().ok()).collect();
+        let buffers: Vec<u32> = var("LEMON_ASIO_BUFFERS")
+            .unwrap_or_else(|| "64,128,256".into())
+            .split(',')
+            .filter_map(|b| b.trim().parse().ok())
+            .collect();
         let seconds: u64 = var("LEMON_SECONDS").and_then(|s| s.parse().ok()).unwrap_or(30);
         let runs: usize = var("LEMON_RUNS").and_then(|s| s.parse().ok()).unwrap_or(1);
         let Some(song) = var("LEMON_SONG") else { return eprintln!("LEMON_SONG names no song") };
@@ -15979,18 +17638,36 @@ mod tests {
         }
         let (tempo, ppq) = (app.state.session.project.tempo.unwrap_or(140.0), app.state.session.project.ppq.max(1));
         eprintln!("{song}: {tempo} BPM, PPQ {ppq}, {} hosted rows", app.state.session.hosted_rows.len());
-        eprintln!("driver | block | rate | tick | ahead min / mean / max (frames) | mean ms | driver latency | longest gap ms | load | dropouts");
+        eprintln!(
+            "driver | block | rate | tick | ahead min / mean / max (frames) | mean ms | driver latency | longest gap ms | load | dropouts"
+        );
         for &b in &buffers {
             for _ in 0..runs {
-                AudioCfg { asio: true, device: Some(driver.clone()), rate: None, buffer: Some(b), exclusive: false, input: None, jack: false }.apply();
+                AudioCfg {
+                    asio: true,
+                    device: Some(driver.clone()),
+                    rate: None,
+                    buffer: Some(b),
+                    exclusive: false,
+                    input: None,
+                    jack: false,
+                }
+                .apply();
                 app.state.session.transport.reopen();
                 let t0 = Instant::now();
                 let info = loop {
                     run(&mut app, 50);
                     // The stream before the reopen may still be the one open for a moment: wait for the new length (a
                     // driver that refuses it runs at its own).
-                    let settled = |i: &crate::device::DeviceInfo| i.fixed == Some(b) || t0.elapsed() > Duration::from_secs(3);
-                    if let Some(i) = app.state.session.transport.opened().filter(|i| i.host == crate::device::ASIO && i.name == driver && settled(i)) {
+                    let settled =
+                        |i: &crate::device::DeviceInfo| i.fixed == Some(b) || t0.elapsed() > Duration::from_secs(3);
+                    if let Some(i) = app
+                        .state
+                        .session
+                        .transport
+                        .opened()
+                        .filter(|i| i.host == crate::device::ASIO && i.name == driver && settled(i))
+                    {
                         break Some(i);
                     }
                     if t0.elapsed() > Duration::from_secs(15) {
@@ -16001,10 +17678,15 @@ mod tests {
                 let Some(info) = info else { continue };
                 app.act(Action::Play);
                 run(&mut app, 2000);
-                eprintln!("{} instruments and {} effects hosted", app.state.session.hosted_rows.len(), app.state.session.plugins.hosted.len() - app.state.session.hosted_rows.len());
+                eprintln!(
+                    "{} instruments and {} effects hosted",
+                    app.state.session.hosted_rows.len(),
+                    app.state.session.plugins.hosted.len() - app.state.session.hosted_rows.len()
+                );
                 let _ = app.state.session.transport.take_ahead();
                 let u0 = app.state.session.transport.underruns();
-                let (mut min, mut max, mut sum, mut blocks, mut gap, mut load) = (u64::MAX, 0u64, 0.0f64, 0u64, 0u64, 0.0f32);
+                let (mut min, mut max, mut sum, mut blocks, mut gap, mut load) =
+                    (u64::MAX, 0u64, 0.0f64, 0u64, 0u64, 0.0f32);
                 for _ in 0..seconds {
                     // An edit: the engine is rebuilt and swapped in at the position playing (LEMON_EDITS=0: none).
                     if var("LEMON_EDITS").is_none_or(|v| v != "0") {
@@ -16073,7 +17755,18 @@ mod tests {
         let du = app.state.session.transport.underruns() - u0;
         eprintln!("long live: {du} dropouts");
         assert!(du < 5, "long live run: {du} dropouts");
-        let keys = [KeyCode::KeyZ, KeyCode::KeyX, KeyCode::KeyC, KeyCode::KeyV, KeyCode::KeyB, KeyCode::KeyN, KeyCode::KeyM, KeyCode::KeyQ, KeyCode::KeyW, KeyCode::KeyE];
+        let keys = [
+            KeyCode::KeyZ,
+            KeyCode::KeyX,
+            KeyCode::KeyC,
+            KeyCode::KeyV,
+            KeyCode::KeyB,
+            KeyCode::KeyN,
+            KeyCode::KeyM,
+            KeyCode::KeyQ,
+            KeyCode::KeyW,
+            KeyCode::KeyE,
+        ];
         let phase = |app: &mut App, name: &str| {
             let u0 = app.state.session.transport.underruns();
             for round in 0..30 {
@@ -16097,7 +17790,13 @@ mod tests {
         let (du, v) = phase(&mut app, "live");
         assert!(du < 5 && v == 0, "live notes: {du} dropouts, {v} voices");
         // A pattern of the synth playing, with live notes on top, then Stop.
-        app.state.session.project.get_mut().patterns[0].notes = (0..16).map(|i| model::Note { length: 24, key: 48 + (i % 5) as u16 * 3, ..model::Note::step(app.state.session.project.channels[row].index, i * 24) }).collect();
+        app.state.session.project.get_mut().patterns[0].notes = (0..16)
+            .map(|i| model::Note {
+                length: 24,
+                key: 48 + (i % 5) as u16 * 3,
+                ..model::Note::step(app.state.session.project.channels[row].index, i * 24)
+            })
+            .collect();
         app.act(Action::Play);
         run(&mut app, 300);
         let (du, _) = phase(&mut app, "playing");
@@ -16248,7 +17947,7 @@ mod tests {
         app.state.z = vec![Win::Playlist];
         frame(&mut app, &mut c, None);
         let g = app.pl_grid.expect("playlist shown");
-        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../os-engine/tests/data");
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../audio/engine/tests/data");
         for name in ["sine_aac_itunes.m4a", "sine_alac.m4a"] {
             let channels = app.state.session.project.channels.len();
             app.mouse_move(g.x + 40.0, g.y + 10.0);
@@ -16270,16 +17969,8 @@ mod tests {
         app.state.z = vec![Win::Playlist];
         frame(&mut app, &mut c, None);
         let grid = app.pl_grid.expect("Playlist grid");
-        let path = std::env::temp_dir().join(format!(
-            "haze-external-drop-preview-{}.wav",
-            std::process::id()
-        ));
-        engine::wav::write_f32_stereo(
-            &mut std::fs::File::create(&path).unwrap(),
-            48000,
-            &[0.25; 9600],
-        )
-        .unwrap();
+        let path = std::env::temp_dir().join(format!("haze-external-drop-preview-{}.wav", std::process::id()));
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 48000, &[0.25; 9600]).unwrap();
 
         let (x, y) = (grid.x + 83.0, grid.y + app.state.playlist.row_h * 2.25);
         app.hover_file(path.clone());
@@ -16287,10 +17978,7 @@ mod tests {
         let preview = app.external_drop_preview.clone().expect("audio drag should show a Playlist ghost");
         let geom = crate::playlist::PGeom::new(&app.state, grid);
         assert_eq!(preview.track, geom.track_at(y));
-        assert_eq!(
-            preview.tick,
-            crate::playlist::snap_place(&app.state, &geom, geom.tick_at(x), app.alt)
-        );
+        assert_eq!(preview.tick, crate::playlist::snap_place(&app.state, &geom, geom.tick_at(x), app.alt));
 
         app.drop_file(path.clone());
         let clip = crate::playlist::clips(&app.state.session).last().expect("drop should create an audio clip");
@@ -16346,12 +18034,19 @@ mod tests {
         let bytes = std::fs::read(&out).expect("file written");
         let _ = std::fs::remove_file(&out);
         let _ = std::fs::remove_file(&wav);
-        let left: Vec<f32> = bytes[44..].chunks_exact(8).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+        let left: Vec<f32> =
+            bytes[44..].chunks_exact(8).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
         // Every quarter second: the sample's level while it plays, silence after it.
         let wrong: Vec<(f32, f32, f32)> = (0..left.len())
             .step_by(12000)
             .filter_map(|f| {
-                let want = if f < n - 100 { level(f) } else if f > n + 100 { 0.0 } else { return None };
+                let want = if f < n - 100 {
+                    level(f)
+                } else if f > n + 100 {
+                    0.0
+                } else {
+                    return None;
+                };
                 ((left[f] - want).abs() > 0.01).then_some((f as f32 / 48000.0, left[f], want))
             })
             .collect();
@@ -16385,14 +18080,23 @@ mod tests {
             let row = a.state.session.project.channels.len() - 1;
             a.plugin_tick();
             assert!(a.state.session.hosted_rows.contains(&row), "Lemon Sampler hosts the audio clip channel");
-            let st = crate::plugins::with_params(&a.state.session.plugins.state(row).unwrap(), &[("keep_disk", json!({ "bool": keep }))]).unwrap();
+            let st = crate::plugins::with_params(
+                &a.state.session.plugins.state(row).unwrap(),
+                &[("keep_disk", json!({ "bool": keep }))],
+            )
+            .unwrap();
             assert!(a.state.session.plugins.set_state(row, &st));
             if keep {
                 assert!(lemon_sampler::stream::open_files() > 0, "the sample plays from disk");
             }
             a.state.session.transport.set_instruments(a.state.session.plugins.instruments());
             let first = *crate::edit::playlist::arr_mut(&mut a.state.session).clips.last().unwrap();
-            let second = model::Clip { position: first.position + first.length, length: first.length / 2, window: Some((10_000.0, 20_000.0)), ..first };
+            let second = model::Clip {
+                position: first.position + first.length,
+                length: first.length / 2,
+                window: Some((10_000.0, 20_000.0)),
+                ..first
+            };
             crate::edit::playlist::arr_mut(&mut a.state.session).clips.push(second);
             let p = crate::rack::play_project(&a.state);
             let out = std::env::temp_dir().join(format!("os-app-keep-on-disk-{}-{keep}.wav", std::process::id()));
@@ -16419,10 +18123,14 @@ mod tests {
         let (ram, disk) = (export(false), export(true));
         let _ = std::fs::remove_file(&wav);
         assert_eq!(ram.len(), disk.len());
-        let frames = |b: &[u8]| b[44..].chunks_exact(4).map(|v| f32::from_le_bytes([v[0], v[1], v[2], v[3]])).collect::<Vec<f32>>();
+        let frames = |b: &[u8]| {
+            b[44..].chunks_exact(4).map(|v| f32::from_le_bytes([v[0], v[1], v[2], v[3]])).collect::<Vec<f32>>()
+        };
         let (a, b) = (frames(&ram), frames(&disk));
         // Sound all the way through both clips (30 seconds).
-        assert!(a.len() >= 2 * 29 * 48000 && a[..2 * 29 * 48000].chunks(2 * 4800).all(|c| c.iter().any(|v| v.abs() > 0.05)));
+        assert!(
+            a.len() >= 2 * 29 * 48000 && a[..2 * 29 * 48000].chunks(2 * 4800).all(|c| c.iter().any(|v| v.abs() > 0.05))
+        );
         let first = a.iter().zip(&b).position(|(x, y)| x.to_bits() != y.to_bits());
         assert_eq!(first, None, "{:?}", first.map(|i| (i / 2, a[i], b[i])));
     }
@@ -16439,7 +18147,8 @@ mod tests {
         a.state.session.plugins.available = crate::plugins::builtin();
         a.state.session.plugins.set_rate(48000);
         let wav = std::env::temp_dir().join(format!("os-app-crossfade-{}.wav", std::process::id()));
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.25; 2 * 96000]).unwrap();
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.25; 2 * 96000])
+            .unwrap();
         crate::playlist::add_audio_clip(&mut a.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
         let row = a.state.session.project.channels.len() - 1;
         a.plugin_tick();
@@ -16469,13 +18178,15 @@ mod tests {
         let bytes = std::fs::read(&out).expect("file written");
         let _ = std::fs::remove_file(&out);
         let _ = std::fs::remove_file(&wav);
-        let left: Vec<f32> = bytes[44..].chunks_exact(8).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+        let left: Vec<f32> =
+            bytes[44..].chunks_exact(8).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
         let at = |t: u32| engine::Clock::frame_of_tick(48000, p.ppq, f64::from(a.state.tempo()), u64::from(t)) as usize;
         let level = left[at(first.length / 4)];
         assert!(level > 0.1, "the first clip sounds: {level}");
         // From the first clip's start to the second's end.
         let end = at(second.position + second.length);
-        let (worst, f) = (0..end).map(|f| ((left[f] - level).abs(), f)).fold((0.0f32, 0), |m, x| if x.0 > m.0 { x } else { m });
+        let (worst, f) =
+            (0..end).map(|f| ((left[f] - level).abs(), f)).fold((0.0f32, 0), |m, x| if x.0 > m.0 { x } else { m });
         assert!(worst < 1e-3 * level, "flat: off by {worst} at frame {f} of {end} (level {level})");
     }
 
@@ -16514,7 +18225,9 @@ mod tests {
         a.state.session.plugins = crate::plugins::Plugins::default();
         a.state.session.plugins.available = crate::plugins::builtin();
         a.sync_samplers(None);
-        let row = (0..a.state.session.project.channels.len()).find(|&r| a.state.session.project.channels[r].kind.is_sampler()).expect("a sampler channel");
+        let row = (0..a.state.session.project.channels.len())
+            .find(|&r| a.state.session.project.channels[r].kind.is_sampler())
+            .expect("a sampler channel");
         assert!(a.state.session.hosted_rows.contains(&row));
         let untouched = a.state.session.project.channels[row].clone();
         let edits = [
@@ -16551,12 +18264,17 @@ mod tests {
         assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
         let ch = &a.state.session.project.channels[row];
         let vol = &ch.envelopes[model::Envelope::VOLUME];
-        assert!(vol.enabled && vol.attack == 32768 && vol.flags & 1 == 1 && vol.lfo_amount == -64 && vol.lfo_shape == 2);
+        assert!(
+            vol.enabled && vol.attack == 32768 && vol.flags & 1 == 1 && vol.lfo_amount == -64 && vol.lfo_shape == 2
+        );
         // The pitch record's amount is in cents (±2400).
         assert_eq!(ch.envelopes[model::Envelope::PITCH].amount, 600);
         assert_eq!(ch.envelopes[model::Envelope::PAN].flags & 0x20, 0x20, "global LFO");
         // FL's new channel's flags (Load regions, Use loop points), loop points off, Keep on disk and Resample on.
-        assert_eq!((ch.sound.cutoff, ch.sound.filter_type, ch.sound.declick, ch.sound.sampler_flags), (64, 3, 2, Some(0x103)));
+        assert_eq!(
+            (ch.sound.cutoff, ch.sound.filter_type, ch.sound.declick, ch.sound.sampler_flags),
+            (64, 3, 2, Some(0x103))
+        );
         assert_eq!(ch.sound.start_offset(), 0.125);
         let m = ch.misc;
         assert_eq!((m.root, m.fine, m.main_pitch, m.add_key, m.key_range), (48, -20, false, true, [37, 60]));
@@ -16564,7 +18282,10 @@ mod tests {
         assert_eq!((fx.flags, fx.boost, fx.stereo_delay, fx.start()), (model::SampleFx::REVERSE, 128, 1024, 0.25));
         // Everything not edited is as it was.
         assert_eq!(ch.envelopes[model::Envelope::PAN].attack, untouched.envelopes[model::Envelope::PAN].attack);
-        assert_eq!((fx.fade_in, fx.pogo, fx.length_bits), (untouched.sound.fx.fade_in, untouched.sound.fx.pogo, untouched.sound.fx.length_bits));
+        assert_eq!(
+            (fx.fade_in, fx.pogo, fx.length_bits),
+            (untouched.sound.fx.fade_in, untouched.sound.fx.pogo, untouched.sound.fx.length_bits)
+        );
         assert_eq!(ch.sound.resonance, untouched.sound.resonance);
 
         // Reopened: the file holds them, and the new Lemon Sampler starts with them.
@@ -16582,13 +18303,18 @@ mod tests {
         let reopened = &b.state.session.project.channels[row];
         assert_eq!((reopened.envelopes, reopened.sound), (saved.envelopes, saved.sound));
         let (m, n) = (reopened.misc, saved.misc);
-        assert_eq!((m.root, m.fine, m.main_pitch, m.add_key, m.key_range), (n.root, n.fine, n.main_pitch, n.add_key, n.key_range));
+        assert_eq!(
+            (m.root, m.fine, m.main_pitch, m.add_key, m.key_range),
+            (n.root, n.fine, n.main_pitch, n.add_key, n.key_range)
+        );
         let st = b.state.session.plugins.state(row).expect("Lemon Sampler hosted again");
         let v: serde_json::Value = serde_json::from_slice(&st[8..]).unwrap();
         for (id, want) in &edits {
             let got = &v["params"][*id];
             match (got.get("f32"), want.get("f32")) {
-                (Some(g), Some(w)) => assert!((g.as_f64().unwrap() - w.as_f64().unwrap()).abs() < 1e-6, "{id}: {got} != {want}"),
+                (Some(g), Some(w)) => {
+                    assert!((g.as_f64().unwrap() - w.as_f64().unwrap()).abs() < 1e-6, "{id}: {got} != {want}")
+                }
                 _ => assert_eq!(got, want, "{id}"),
             }
         }
@@ -16603,11 +18329,14 @@ mod tests {
         let index = pl.index_of(crate::plugins::LEMON_SAMPLER).unwrap();
         let mut ch = test_project().channels.remove(0);
         let vol = &mut ch.envelopes[model::Envelope::VOLUME];
-        (vol.enabled, vol.attack, vol.sustain, vol.lfo_amount, vol.lfo_shape, vol.flags) = (true, 50, 77, -3, 1, 0x20 | 4 | 2);
+        (vol.enabled, vol.attack, vol.sustain, vol.lfo_amount, vol.lfo_shape, vol.flags) =
+            (true, 50, 77, -3, 1, 0x20 | 4 | 2);
         (ch.envelopes[model::Envelope::PITCH].amount, ch.envelopes[model::Envelope::PITCH].lfo_amount) = (1201, -7);
-        (ch.sound.cutoff, ch.sound.resonance, ch.sound.filter_type, ch.sound.declick, ch.sound.sampler_flags) = (300, 64, 5, 6, Some(0x10b));
+        (ch.sound.cutoff, ch.sound.resonance, ch.sound.filter_type, ch.sound.declick, ch.sound.sampler_flags) =
+            (300, 64, 5, 6, Some(0x10b));
         (ch.sound.start_offset_bits, ch.sound.loop_points) = (0.3f64.to_bits(), Some([12, 34]));
-        (ch.misc.root, ch.misc.fine, ch.misc.main_pitch, ch.misc.add_key, ch.misc.key_range) = (48, -35, false, true, [37, 300]);
+        (ch.misc.root, ch.misc.fine, ch.misc.main_pitch, ch.misc.add_key, ch.misc.key_range) =
+            (48, -35, false, true, [37, 300]);
         ch.sound.fx = model::SampleFx {
             flags: model::SampleFx::SWAP,
             boost: 77,
@@ -16641,7 +18370,8 @@ mod tests {
         };
         for (points, want) in [([-1, i64::MAX], (0.0, 1.0)), ([500, 1500], (0.25, 0.75))] {
             ch.sound.loop_points = Some(points);
-            pl.create_with(0, index, Some(&crate::plugins::sampler_state(&crate::settings_file::store(), &ch))).unwrap();
+            pl.create_with(0, index, Some(&crate::plugins::sampler_state(&crate::settings_file::store(), &ch)))
+                .unwrap();
             assert_eq!(knobs(&pl), want);
             let mut back = ch.clone();
             crate::plugins::store_sampler(&crate::settings_file::store(), &mut back, &pl.state(0).unwrap());
@@ -16671,7 +18401,9 @@ mod tests {
         for c in app.state.session.project.get_mut().channels.iter_mut().filter(|c| c.kind.is_sampler()) {
             c.sample_path = Some(wav.clone());
         }
-        let rows: Vec<usize> = (0..app.state.session.project.channels.len()).filter(|&r| app.state.session.project.channels[r].kind.is_sampler()).collect();
+        let rows: Vec<usize> = (0..app.state.session.project.channels.len())
+            .filter(|&r| app.state.session.project.channels[r].kind.is_sampler())
+            .collect();
         assert!(rows.len() > 1);
         app.save_to(flp.clone());
         app.state.session.plugins = crate::plugins::Plugins::default();
@@ -16860,7 +18592,11 @@ mod tests {
         assert!(app.unsaved());
         fake::answer(Some(lemon.clone()));
         app.act(Action::MenuItem(0, views::menus::FILE_SAVE));
-        assert_eq!(app.state.session.path.as_deref(), Some(lemon.as_path()), "the project now lives in the .lemon file");
+        assert_eq!(
+            app.state.session.path.as_deref(),
+            Some(lemon.as_path()),
+            "the project now lives in the .lemon file"
+        );
         assert!(!app.unsaved());
         assert_eq!(std::fs::read(&flp).unwrap(), before, "the FLP is still not written");
         let file = flp::FlpFile::parse(&std::fs::read(&lemon).unwrap()).unwrap();
@@ -16875,7 +18611,6 @@ mod tests {
         assert_eq!((back.state.tempo(), back.state.session.path.as_deref()), (125.0, Some(lemon.as_path())));
         let _ = std::fs::remove_dir_all(&dir);
     }
-
 
     /// A piano roll with one note of `velocity` under the mouse, the button up.
     fn piano_with_note(velocity: u8) -> (App, Canvas) {
@@ -17371,7 +19106,10 @@ mod tests {
         assert_eq!(std::fs::read(&song).unwrap(), before, "the old file is left as it was");
 
         let export_form = |app: &App| {
-            matches!(app.state.dialogs.last().map(|d| &d.body), Some(crate::dialog::Body::Project(crate::project_forms::Form::Export(_))))
+            matches!(
+                app.state.dialogs.last().map(|d| &d.body),
+                Some(crate::dialog::Body::Project(crate::project_forms::Form::Export(_)))
+            )
         };
         let escape = |app: &mut App| app.key(&Key::Named(crate::keys::NamedKey::Escape), false, false);
         for k in ["O", "N"] {
@@ -17478,13 +19216,17 @@ mod tests {
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
-        app.state.session.plugins.effects = vec![crate::plugin_db::fake("FX A", host::Kind::Effect), crate::plugin_db::fake("FX B", host::Kind::Effect)];
+        app.state.session.plugins.effects = vec![
+            crate::plugin_db::fake("FX A", host::Kind::Effect),
+            crate::plugin_db::fake("FX B", host::Kind::Effect),
+        ];
         app.state.z = vec![Win::Mixer];
         run(&mut app, MCmd::AddEffect(0, 0));
         run(&mut app, MCmd::AddEffect(3, 1));
         frame(&mut app, &mut c, None);
         let t = app.state.selected_mixer;
-        let slots = |app: &App| (0..10).map(|k| slot_name(&app.state.session, t, k).unwrap_or_default()).collect::<Vec<_>>();
+        let slots =
+            |app: &App| (0..10).map(|k| slot_name(&app.state.session, t, k).unwrap_or_default()).collect::<Vec<_>>();
         let at = |app: &App, k: u8| hit_rect(app, &Action::Mix(MHit::SlotName(k)));
         let r = at(&app, 0);
         app.mouse_move(r.cx(), r.cy());
@@ -17651,10 +19393,15 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("os_browser_menu_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(dir.join("Snare 01.wav")).unwrap(), 44100, &[0.0; 8]).unwrap();
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(dir.join("Snare 01.wav")).unwrap(), 44100, &[0.0; 8])
+            .unwrap();
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
-        app.state.session.project.get_mut().patterns.push(model::Pattern { number: 2, name: Some("Verse".into()), ..Default::default() });
+        app.state.session.project.get_mut().patterns.push(model::Pattern {
+            number: 2,
+            name: Some("Verse".into()),
+            ..Default::default()
+        });
         app.state.z = vec![Win::Playlist];
         app.state.browser_folders.push(dir.clone());
         app.state.browser_open.insert(disk_key(&dir));
@@ -17665,7 +19412,11 @@ mod tests {
             let r = hit_rect(app, &Action::BrowserRow(i));
             app.mouse_move(r.cx(), r.cy());
             app.mouse_down_right();
-            assert_eq!(app.state.browser_sel.as_ref(), Some(&rows(&app.state)[i].key), "the right click selects the row");
+            assert_eq!(
+                app.state.browser_sel.as_ref(),
+                Some(&rows(&app.state)[i].key),
+                "the right click selects the row"
+            );
             app.state.playlist.popup.as_ref().expect("a menu").items.iter().map(|i| i.label.to_string()).collect()
         }
         // A sample in a dropped folder: preview, send, a new channel, its folder; the structure commands last.
@@ -17797,11 +19548,18 @@ mod tests {
         let i = row(&app, "Tone");
         app.act(Action::BrowserRow(i));
         frame(&mut app, &mut c, None);
-        assert!(app.state.browser_play.as_ref().is_some_and(|p| (p.file_secs - 1.0).abs() < 1e-3 && (p.secs - 1.0).abs() < 1e-3));
+        assert!(
+            app.state
+                .browser_play
+                .as_ref()
+                .is_some_and(|p| (p.file_secs - 1.0).abs() < 1e-3 && (p.secs - 1.0).abs() < 1e-3)
+        );
         let wave = hit_rect(&app, &Action::BrowserWave);
         // Inside a 1 px border: the list's width less 2, 99 px tall, 5 px above the footer (y 1053).
         assert_eq!((wave.x, wave.h, wave.bottom()), (14.0, 99.0, 1048.0));
-        let px = |c: &Canvas, x: f32, y: f32| c.pixmap.pixel(x as u32, y as u32).map(|p| u32::from_be_bytes([0, p.red(), p.green(), p.blue()]));
+        let px = |c: &Canvas, x: f32, y: f32| {
+            c.pixmap.pixel(x as u32, y as u32).map(|p| u32::from_be_bytes([0, p.red(), p.green(), p.blue()]))
+        };
         assert_eq!(px(&c, wave.x - 1.0, wave.cy()), Some(0x0b1419), "the border");
         assert_eq!(px(&c, wave.x + 5.0, wave.y + 5.0), Some(0x261c21), "a file with a loop tints the panel");
         assert_eq!(px(&c, wave.x + wave.w / 2.0, wave.y + 30.0), Some(0xed1313), "the loop starts half way");
@@ -17847,7 +19605,9 @@ mod tests {
         frame(&mut app, &mut c, None);
         let r0 = app.hits.iter().find(|h| h.action == Action::BrowserRow(0)).unwrap().rect;
         let r1 = app.hits.iter().find(|h| h.action == Action::BrowserRow(1)).unwrap().rect;
-        let px = |c: &Canvas, x: f32, y: f32| c.pixmap.pixel(x as u32, y as u32).map(|p| u32::from_be_bytes([0, p.red(), p.green(), p.blue()]));
+        let px = |c: &Canvas, x: f32, y: f32| {
+            c.pixmap.pixel(x as u32, y as u32).map(|p| u32::from_be_bytes([0, p.red(), p.green(), p.blue()]))
+        };
         app.act(Action::BrowserRow(0));
         frame(&mut app, &mut c, None);
         let arrow_col = px(&c, 6.0, r0.cy());
@@ -17906,13 +19666,18 @@ mod tests {
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
-        app.state.session.project.get_mut().patterns.push(model::Pattern { number: 2, name: Some("Kick + Clap".into()), ..Default::default() });
+        app.state.session.project.get_mut().patterns.push(model::Pattern {
+            number: 2,
+            name: Some("Kick + Clap".into()),
+            ..Default::default()
+        });
         app.state.z = vec![Win::Playlist];
         frame(&mut app, &mut c, None);
         // The ▸ opens the menu; its items follow the screenshot.
         let r0 = hit_rect(&app, &Action::BrowserMenu);
         click(&mut app, &mut c, r0);
-        let labels: Vec<String> = app.state.playlist.popup.as_ref().expect("menu").items.iter().map(|i| i.label.to_string()).collect();
+        let labels: Vec<String> =
+            app.state.playlist.popup.as_ref().expect("menu").items.iter().map(|i| i.label.to_string()).collect();
         assert_eq!(labels[0], "Search");
         assert!(labels.iter().any(|l| l == "Rescan plugins (fast)"));
         // Toggle "Show parent folders in search results".
@@ -17968,7 +19733,11 @@ mod tests {
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let mut app = App::new(None);
         frame(&mut app, &mut c, None);
-        let order = |app: &App| (0..app.state.session.project.channels.len()).map(|r| crate::edit::rack::channel_name(&app.state.session, r)).collect::<Vec<_>>();
+        let order = |app: &App| {
+            (0..app.state.session.project.channels.len())
+                .map(|r| crate::edit::rack::channel_name(&app.state.session, r))
+                .collect::<Vec<_>>()
+        };
         let b = order(&app);
         assert!(b.len() >= 5);
         let rows = |ix: [usize; 5]| ix.map(|i| b[i].clone());
@@ -18010,7 +19779,11 @@ mod tests {
         click(&mut app, &mut a, Rect::new(rack.right() + 50.0, rack.y + 100.0, 2.0, 2.0));
         assert_eq!(app.state.z.last(), Some(&Win::Playlist));
         let over = (rack.right() - 60.0, rack.y + 100.0); // inside both windows
-        assert_eq!(app.top_hit(over.0, over.1).and_then(|h| h.win), Some(Win::Playlist), "the playlist covers the rack there");
+        assert_eq!(
+            app.top_hit(over.0, over.1).and_then(|h| h.win),
+            Some(Win::Playlist),
+            "the playlist covers the rack there"
+        );
         app.act(Action::ToggleWin(Win::ChannelRack));
         frame(&mut app, &mut a, None);
         assert_eq!(app.state.z.last(), Some(&Win::ChannelRack));
@@ -18038,18 +19811,26 @@ mod tests {
             let d = app.take_damage();
             frame_damage(app, c, d);
         };
-        step(&mut app, &mut a, &|ap| { ap.mouse_move(mb.cx(), mb.cy()); });
+        step(&mut app, &mut a, &|ap| {
+            ap.mouse_move(mb.cx(), mb.cy());
+        });
         step(&mut app, &mut a, &|ap| ap.mouse_down());
-        step(&mut app, &mut a, &|ap| { ap.mouse_move(mb.cx(), mb.cy() - 20.0); });
+        step(&mut app, &mut a, &|ap| {
+            ap.mouse_move(mb.cx(), mb.cy() - 20.0);
+        });
         assert_eq!(app.state.session.project.channels[0].mixer_track, t0 + 2, "10 px per insert (§12)");
         step(&mut app, &mut a, &|ap| ap.mouse_up());
 
         // Resize from the corner: wider shows more steps, taller more room.
         let r = views::rack::rect(&app.state);
-        step(&mut app, &mut a, &|ap| { ap.mouse_move(r.right() - 2.0, r.bottom() - 2.0); });
+        step(&mut app, &mut a, &|ap| {
+            ap.mouse_move(r.right() - 2.0, r.bottom() - 2.0);
+        });
         assert_eq!(app.cursor(), Cursor::NwseResize);
         step(&mut app, &mut a, &|ap| ap.mouse_down());
-        step(&mut app, &mut a, &|ap| { ap.mouse_move(r.right() + 318.0, r.bottom() + 58.0); });
+        step(&mut app, &mut a, &|ap| {
+            ap.mouse_move(r.right() + 318.0, r.bottom() + 58.0);
+        });
         step(&mut app, &mut a, &|ap| ap.mouse_up());
         assert_eq!(app.state.rack_size, (views::rack::DEFAULT_SIZE.0 + 320.0, 306.0));
         assert_eq!(views::rack::visible_steps(&app.state), 36);
@@ -18105,7 +19886,11 @@ mod tests {
             frame(&mut app, &mut a, None);
         }
         assert_eq!(app.state.session.project.channels.len(), n + 6);
-        assert_eq!(app.state.session.project.channels.last().unwrap().mixer_track, 11, "after the highest insert in use (5)");
+        assert_eq!(
+            app.state.session.project.channels.last().unwrap().mixer_track,
+            11,
+            "after the highest insert in use (5)"
+        );
         // Auto resize (minimum height, §7) grows the rack with its rows; with it off the rows overflow into a scroll bar.
         assert!(app.bar(Scroll::RackY).is_none_or(|b| b.max == 0.0), "auto resize fits the rows");
         app.state.rack.auto_resize = crate::rack::AutoResize::Off;
@@ -18143,9 +19928,13 @@ mod tests {
         // Move by the title bar.
         let bar = hit_rect(&app, &Action::WinDrag(Win::Mixer));
         let (bx, by) = (bar.cx(), bar.cy());
-        step(&mut app, &mut a, &|ap| { ap.mouse_move(bx, by); });
+        step(&mut app, &mut a, &|ap| {
+            ap.mouse_move(bx, by);
+        });
         step(&mut app, &mut a, &|ap| ap.mouse_down());
-        step(&mut app, &mut a, &|ap| { ap.mouse_move(bx - 100.0, by - 50.0); });
+        step(&mut app, &mut a, &|ap| {
+            ap.mouse_move(bx - 100.0, by - 50.0);
+        });
         step(&mut app, &mut a, &|ap| ap.mouse_up());
         let r1 = app.state.win_rect(Win::Mixer);
         assert_eq!((r1.x, r1.y, r1.w, r1.h), (r0.x - 100.0, r0.y - 50.0, r0.w, r0.h));
@@ -18154,7 +19943,9 @@ mod tests {
         for want_max in [true, false] {
             let bar = hit_rect(&app, &Action::WinDrag(Win::Mixer));
             let (bx, by) = (bar.x + 150.0, bar.cy());
-            step(&mut app, &mut a, &|ap| { ap.mouse_move(bx, by); });
+            step(&mut app, &mut a, &|ap| {
+                ap.mouse_move(bx, by);
+            });
             for _ in 0..2 {
                 step(&mut app, &mut a, &|ap| ap.mouse_down());
                 step(&mut app, &mut a, &|ap| ap.mouse_up());
@@ -18166,13 +19957,19 @@ mod tests {
         // Resize from the bottom-right corner: bigger, then clamped to the minimum size.
         let corner = hit_rect(&app, &Action::WinResize(Win::Mixer, EDGE_R | EDGE_B));
         let (cx, cy) = (corner.cx(), corner.cy());
-        step(&mut app, &mut a, &|ap| { ap.mouse_move(cx, cy); });
+        step(&mut app, &mut a, &|ap| {
+            ap.mouse_move(cx, cy);
+        });
         assert_eq!(app.cursor(), Cursor::NwseResize);
         step(&mut app, &mut a, &|ap| ap.mouse_down());
-        step(&mut app, &mut a, &|ap| { ap.mouse_move(cx - 40.0, cy + 30.0); });
+        step(&mut app, &mut a, &|ap| {
+            ap.mouse_move(cx - 40.0, cy + 30.0);
+        });
         let r2 = app.state.win_rect(Win::Mixer);
         assert_eq!((r2.w, r2.h), (r1.w - 40.0, r1.h + 30.0));
-        step(&mut app, &mut a, &|ap| { ap.mouse_move(cx - 3000.0, cy - 3000.0); });
+        step(&mut app, &mut a, &|ap| {
+            ap.mouse_move(cx - 3000.0, cy - 3000.0);
+        });
         let r3 = app.state.win_rect(Win::Mixer);
         assert_eq!((r3.x, r3.y, r3.w, r3.h), (r1.x, r1.y, Win::Mixer.min_size().0, Win::Mixer.min_size().1));
         step(&mut app, &mut a, &|ap| ap.mouse_up());
@@ -18182,9 +19979,13 @@ mod tests {
         // Top-left resize keeps the opposite corner fixed.
         frame(&mut app, &mut a, None);
         let tl = hit_rect(&app, &Action::WinResize(Win::Mixer, EDGE_L | EDGE_T));
-        step(&mut app, &mut a, &|ap| { ap.mouse_move(tl.cx(), tl.cy()); });
+        step(&mut app, &mut a, &|ap| {
+            ap.mouse_move(tl.cx(), tl.cy());
+        });
         step(&mut app, &mut a, &|ap| ap.mouse_down());
-        step(&mut app, &mut a, &|ap| { ap.mouse_move(tl.cx() - 60.0, tl.cy() - 40.0); });
+        step(&mut app, &mut a, &|ap| {
+            ap.mouse_move(tl.cx() - 60.0, tl.cy() - 40.0);
+        });
         step(&mut app, &mut a, &|ap| ap.mouse_up());
         let r4 = app.state.win_rect(Win::Mixer);
         assert_eq!((r4.right(), r4.bottom()), (r3.right(), r3.bottom()));
@@ -18194,7 +19995,10 @@ mod tests {
         app.act(Action::MinWin(Win::Mixer));
         frame(&mut app, &mut a, None);
         assert_eq!(app.state.win_rect(Win::Mixer).h, TITLE_H);
-        assert!(app.hits.iter().all(|h| !matches!(h.action, Action::WinResize(Win::Mixer, _))), "no resize edges when collapsed");
+        assert!(
+            app.hits.iter().all(|h| !matches!(h.action, Action::WinResize(Win::Mixer, _))),
+            "no resize edges when collapsed"
+        );
         app.act(Action::MinWin(Win::Mixer));
         assert_eq!(app.state.win_rect(Win::Mixer), r4);
         app.act(Action::MaxWin(Win::Mixer));
@@ -18208,13 +20012,19 @@ mod tests {
         // before the release.
         frame(&mut app, &mut a, None);
         let close = hit_rect(&app, &Action::CloseWin(Win::Mixer));
-        step(&mut app, &mut a, &|ap| { ap.mouse_move(close.cx(), close.cy()); });
+        step(&mut app, &mut a, &|ap| {
+            ap.mouse_move(close.cx(), close.cy());
+        });
         step(&mut app, &mut a, &|ap| ap.mouse_down());
         assert!(app.state.shown(Win::Mixer), "the press does not close");
-        step(&mut app, &mut a, &|ap| { ap.mouse_move(close.cx() - 200.0, close.cy() + 200.0); });
+        step(&mut app, &mut a, &|ap| {
+            ap.mouse_move(close.cx() - 200.0, close.cy() + 200.0);
+        });
         step(&mut app, &mut a, &|ap| ap.mouse_up());
         assert!(app.state.shown(Win::Mixer), "released off the button: nothing");
-        step(&mut app, &mut a, &|ap| { ap.mouse_move(close.cx(), close.cy()); });
+        step(&mut app, &mut a, &|ap| {
+            ap.mouse_move(close.cx(), close.cy());
+        });
         step(&mut app, &mut a, &|ap| ap.mouse_down());
         step(&mut app, &mut a, &|ap| ap.mouse_up());
         assert!(!app.state.shown(Win::Mixer), "released over the button: closed");
@@ -18312,7 +20122,11 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         assert_eq!(app.state.session.transport.state(), T::Playing);
-        assert!(app.state.session.transport.song() && app.state.session.transport.tick() > 10.0, "song tick {}", app.state.session.transport.tick());
+        assert!(
+            app.state.session.transport.song() && app.state.session.transport.tick() > 10.0,
+            "song tick {}",
+            app.state.session.transport.tick()
+        );
         // Pause holds the tick in place; Play resumes from it (no restart).
         app.act(Action::Play);
         step();
@@ -18322,7 +20136,11 @@ mod tests {
         assert_eq!(app.state.session.transport.tick(), held, "paused tick holds");
         app.act(Action::Play);
         step();
-        assert!(app.state.session.transport.tick() > held, "resumed from {held}: {}", app.state.session.transport.tick());
+        assert!(
+            app.state.session.transport.tick() > held,
+            "resumed from {held}: {}",
+            app.state.session.transport.tick()
+        );
         // Switching to PAT restarts in pattern mode, which loops inside one bar.
         app.act(Action::PatSong(false));
         step();
@@ -18389,7 +20207,12 @@ mod tests {
         let ch = piano::channel(&app.state).unwrap();
         let p = piano::pattern_mut(&mut app.state.session);
         p.notes.retain(|n| n.channel != ch);
-        p.notes.extend([96, 192].map(|pos| model::Note { length: 48, key: 60, velocity: 64, ..model::Note::step(ch, pos) }));
+        p.notes.extend([96, 192].map(|pos| model::Note {
+            length: 48,
+            key: 60,
+            velocity: 64,
+            ..model::Note::step(ch, pos)
+        }));
         frame(&mut app, &mut c, None);
         let (g, panel) = (app.piano_geom().unwrap(), app.piano_panel.unwrap());
         let vel = |app: &App| -> Vec<u8> {
@@ -18429,7 +20252,11 @@ mod tests {
         let mut whole = Clip::new(384, 384, 0, ClipSource::Pattern(1));
         whole.window = Some((0.0, 384.0));
         pl::arr_mut(&mut app.state.session).clips = vec![whole, cut];
-        assert_eq!(piano::song_tick_of(&app.state.session, 96, 0), Some(480), "before both clips: the first that shows it");
+        assert_eq!(
+            piano::song_tick_of(&app.state.session, 96, 0),
+            Some(480),
+            "before both clips: the first that shows it"
+        );
         assert_eq!(piano::song_tick_of(&app.state.session, 96, 1000), Some(480), "only the first clip shows tick 96");
         assert_eq!(piano::song_tick_of(&app.state.session, 240, 1600), Some(1584), "the clip under the position");
         assert_eq!(piano::song_tick_of(&app.state.session, 240, 800), Some(1584), "the next clip after the position");
@@ -18486,7 +20313,10 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(16));
             app.tick();
         }
-        assert!(!app.state.session.transport.sounding().is_empty() || app.state.session.transport.peaks().0 > 0.0, "playing notes");
+        assert!(
+            !app.state.session.transport.sounding().is_empty() || app.state.session.transport.peaks().0 > 0.0,
+            "playing notes"
+        );
         // Right-drag across all rows to erase.
         frame(&mut app, &mut c, None);
         let g = app.piano_geom().unwrap();
@@ -18507,7 +20337,11 @@ mod tests {
             frame(&mut app, &mut c, None);
         }
         let ch = piano::channel(&app.state);
-        assert!(piano::notes(&app.state.session).iter().all(|n| Some(n.channel) != ch), "{:?}", piano::notes(&app.state.session));
+        assert!(
+            piano::notes(&app.state.session).iter().all(|n| Some(n.channel) != ch),
+            "{:?}",
+            piano::notes(&app.state.session)
+        );
         let mut loud = 0;
         for i in 0..150 {
             std::thread::sleep(std::time::Duration::from_millis(16));
@@ -18617,7 +20451,11 @@ mod tests {
         }
         app.mouse_up();
         frame(&mut app, &mut c, None);
-        let pts: Vec<(u32, i32)> = piano::controls(&app.state.session).iter().filter(|p| p.channel() == ch).map(|p| (p.position, p.value)).collect();
+        let pts: Vec<(u32, i32)> = piano::controls(&app.state.session)
+            .iter()
+            .filter(|p| p.channel() == ch)
+            .map(|p| (p.position, p.value))
+            .collect();
         let at: Vec<u32> = pts.iter().map(|p| p.0).collect();
         assert_eq!(at, vec![24, 48, 72, 96], "{pts:?}");
         assert!(pts.windows(2).all(|w| w[0].1 < w[1].1), "values rise with the cursor: {pts:?}");
@@ -18636,7 +20474,8 @@ mod tests {
         app.mouse_down_right();
         app.mouse_move(g.x_of(72.0) + 1.0, y0);
         app.mouse_up();
-        let left: Vec<(u16, u32)> = piano::controls(&app.state.session).iter().map(|p| (p.param(), p.position)).collect();
+        let left: Vec<(u16, u32)> =
+            piano::controls(&app.state.session).iter().map(|p| (p.param(), p.position)).collect();
         assert_eq!(left.len(), 3, "{left:?}");
         assert!(left.contains(&(model::ControlPoint::PAN, 48)), "pan point kept: {left:?}");
         assert!(piano::undo(&mut app.state));
@@ -18683,7 +20522,10 @@ mod tests {
         app.mouse_move(g.x_of(48.0) + 1.0, panel.y + panel.h / 2.0);
         app.mouse_down();
         app.mouse_up();
-        let v = piano::controls(&app.state.session).iter().find(|p| p.param() == model::ControlPoint::PITCH).map(|p| p.value);
+        let v = piano::controls(&app.state.session)
+            .iter()
+            .find(|p| p.param() == model::ControlPoint::PITCH)
+            .map(|p| p.value);
         assert!(v.is_some_and(|v| (v - 1365).abs() <= 2), "{v:?}");
     }
 
@@ -18739,7 +20581,12 @@ mod tests {
         app.state.piano.tool = Tool::Draw;
 
         app.state.selected_channel = 4;
-        crate::playlist::arr_mut(&mut app.state.session).clips.push(model::Clip::new(0, 384, 0, model::ClipSource::Pattern(1)));
+        crate::playlist::arr_mut(&mut app.state.session).clips.push(model::Clip::new(
+            0,
+            384,
+            0,
+            model::ClipSource::Pattern(1),
+        ));
         crate::playlist::run(&mut app, crate::playlist::Cmd::ClipEditSource(0));
         assert_eq!(app.state.selected_channel, 1, "the pattern's first channel with notes");
     }
@@ -18755,7 +20602,9 @@ mod tests {
         app.state.piano.scroll_x = 0.0;
         frame(&mut app, &mut c, None);
         let ch = piano::channel(&app.state);
-        let mine = |app: &App| -> Vec<Note> { piano::notes(&app.state.session).iter().filter(|n| Some(n.channel) == ch).copied().collect() };
+        let mine = |app: &App| -> Vec<Note> {
+            piano::notes(&app.state.session).iter().filter(|n| Some(n.channel) == ch).copied().collect()
+        };
         let g = app.piano_geom().unwrap();
         let row = |k: i32| g.y_of(k) + 8.0;
         let click = |app: &mut App, c: &mut Canvas, x: f32, y: f32| {
@@ -18777,7 +20626,10 @@ mod tests {
             app.mouse_down();
             for i in 1..=20 {
                 let k = i as f32 / 20.0;
-                app.mouse_move(g.x_of(0.0) + 1.0 + (g.x_of(120.0) - g.x_of(0.0) - 1.0) * k, row(62) + (row(58) - row(62)) * k);
+                app.mouse_move(
+                    g.x_of(0.0) + 1.0 + (g.x_of(120.0) - g.x_of(0.0) - 1.0) * k,
+                    row(62) + (row(58) - row(62)) * k,
+                );
             }
             app.mouse_up();
             app.ctrl = false;
@@ -18810,7 +20662,9 @@ mod tests {
         app.state.selected_channel = 0;
         frame(&mut app, &mut c, None);
         let ch = piano::channel(&app.state);
-        let mine = |app: &App| -> Vec<Note> { piano::notes(&app.state.session).iter().filter(|n| Some(n.channel) == ch).copied().collect() };
+        let mine = |app: &App| -> Vec<Note> {
+            piano::notes(&app.state.session).iter().filter(|n| Some(n.channel) == ch).copied().collect()
+        };
         let g = app.piano_geom().unwrap();
         let row = |k: i32| g.y_of(k) + 8.0;
         let click = |app: &mut App, c: &mut Canvas, x: f32, y: f32| {
@@ -18821,7 +20675,11 @@ mod tests {
         };
         let swipe = |app: &mut App, c: &mut Canvas, (x0, y0): (f32, f32), (x1, y1): (f32, f32), right: bool| {
             app.mouse_move(x0, y0);
-            if right { app.mouse_down_right() } else { app.mouse_down() }
+            if right {
+                app.mouse_down_right()
+            } else {
+                app.mouse_down()
+            }
             for i in 1..=20 {
                 let k = i as f32 / 20.0;
                 app.mouse_move(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k);
@@ -18880,7 +20738,8 @@ mod tests {
         // Slice: a line at tick 24 cuts the D5 note at 0 (48 long) in two.
         app.key(&Key::Character("c".into()), false, false);
         swipe(&mut app, &mut c, (g.x_of(24.0), row(70)), (g.x_of(24.0), row(55)), false);
-        let d5: Vec<(u32, u32)> = mine(&app).iter().filter(|n| n.key == 62).map(|n| (n.position, n.length)).take(2).collect();
+        let d5: Vec<(u32, u32)> =
+            mine(&app).iter().filter(|n| n.key == 62).map(|n| (n.position, n.length)).take(2).collect();
         assert_eq!(d5, vec![(0, 24), (24, 24)]);
 
         // Delete: swipe across the D5 row removes every note touched.
@@ -18923,7 +20782,11 @@ mod tests {
         let notes = piano::notes(&app.state.session);
         assert!(!sel.is_empty() && sel.iter().all(|&i| notes[i].position < 96));
         app.key(&Key::Character("a".into()), true, false);
-        assert_eq!(app.state.piano.range, Some((0, piano::pattern_end(&app.state.session))), "Ctrl+A: the whole pattern");
+        assert_eq!(
+            app.state.piano.range,
+            Some((0, piano::pattern_end(&app.state.session))),
+            "Ctrl+A: the whole pattern"
+        );
     }
 
     /// Ctrl+B with a time selection (spec: ui/piano-roll.md §9, §10): the copies move by the range's length, keeping
@@ -18935,7 +20798,8 @@ mod tests {
         let ch = piano::channel(&app.state).expect("a channel");
         piano::pattern_mut(&mut app.state.session).notes = vec![Note { length: 24, ..Note::step(ch, 48) }];
         let starts = |app: &App| {
-            let mut v: Vec<u32> = piano::notes(&app.state.session).iter().filter(|n| n.channel == ch).map(|n| n.position).collect();
+            let mut v: Vec<u32> =
+                piano::notes(&app.state.session).iter().filter(|n| n.channel == ch).map(|n| n.position).collect();
             v.sort_unstable();
             v
         };
@@ -18970,8 +20834,18 @@ mod tests {
         const ALT: u8 = 4;
 
         /// A C5 E5 G5 chord at 0, two touching C6, two overlapping D6, an off-grid F5, D5 and C5 (pos, len, key).
-        const PLAIN: [(u32, u32, u16); 10] =
-            [(0, 96, 60), (0, 96, 64), (0, 96, 67), (384, 48, 72), (432, 48, 72), (480, 72, 74), (520, 72, 74), (581, 30, 65), (672, 24, 62), (800, 48, 60)];
+        const PLAIN: [(u32, u32, u16); 10] = [
+            (0, 96, 60),
+            (0, 96, 64),
+            (0, 96, 67),
+            (384, 48, 72),
+            (432, 48, 72),
+            (480, 72, 74),
+            (520, 72, 74),
+            (581, 30, 65),
+            (672, 24, 62),
+            (800, 48, 60),
+        ];
 
         /// The piano roll alone with the project on channel 0, Line snap (24 ticks), the typing keyboard off and the mouse
         /// over the grid; painted once, as the arrows need the grid. None where no canvas can be made.
@@ -18982,7 +20856,8 @@ mod tests {
             app.state.z = vec![Win::PianoRoll];
             app.state.selected_channel = 0;
             app.state.piano.snap = crate::snap::EditorSnap::Grid(crate::playlist::Snap::Line);
-            piano::pattern_mut(&mut app.state.session).notes = PLAIN.iter().map(|&(p, l, k)| Note { length: l, key: k, ..Note::step(0, p) }).collect();
+            piano::pattern_mut(&mut app.state.session).notes =
+                PLAIN.iter().map(|&(p, l, k)| Note { length: l, key: k, ..Note::step(0, p) }).collect();
             if app.typing_on() {
                 app.toggle_typing();
             }
@@ -19049,25 +20924,39 @@ mod tests {
 
         /// Channel 0's notes as (pos, len, key), sorted.
         fn spans(app: &App) -> Vec<(u32, u32, u16)> {
-            let mut v: Vec<(u32, u32, u16)> = piano::notes(&app.state.session).iter().filter(|n| n.channel == 0).map(|n| (n.position, n.length, n.key)).collect();
+            let mut v: Vec<(u32, u32, u16)> = piano::notes(&app.state.session)
+                .iter()
+                .filter(|n| n.channel == 0)
+                .map(|n| (n.position, n.length, n.key))
+                .collect();
             v.sort_unstable();
             v
         }
 
         fn select(app: &mut App, pos: u32, key: u16) {
-            let i = piano::notes(&app.state.session).iter().position(|n| n.position == pos && n.key == key).expect("the note");
+            let i = piano::notes(&app.state.session)
+                .iter()
+                .position(|n| n.position == pos && n.key == key)
+                .expect("the note");
             app.state.piano.select(app.state.pattern(), 0, vec![i]);
         }
 
         fn selected(app: &App) -> Vec<(u32, u16)> {
             let all = piano::notes(&app.state.session);
-            let mut v: Vec<(u32, u16)> = app.state.piano.selection(app.state.pattern(), Some(0)).iter().map(|&i| (all[i].position, all[i].key)).collect();
+            let mut v: Vec<(u32, u16)> = app
+                .state
+                .piano
+                .selection(app.state.pattern(), Some(0))
+                .iter()
+                .map(|&i| (all[i].position, all[i].key))
+                .collect();
             v.sort_unstable();
             v
         }
 
         fn moved(dt: i64, dk: i32) -> Vec<(u32, u32, u16)> {
-            let mut v: Vec<(u32, u32, u16)> = PLAIN.iter().map(|&(p, l, k)| ((i64::from(p) + dt) as u32, l, (i32::from(k) + dk) as u16)).collect();
+            let mut v: Vec<(u32, u32, u16)> =
+                PLAIN.iter().map(|&(p, l, k)| ((i64::from(p) + dt) as u32, l, (i32::from(k) + dk) as u16)).collect();
             v.sort_unstable();
             v
         }
@@ -19413,7 +21302,11 @@ mod tests {
         frame(&mut app, &mut c, None);
         open(&mut app, &mut c, Action::Knob(KnobId::MasterVol), false);
         typ(&mut app, "-6");
-        assert!(app.state.knob_text(KnobId::MasterVol).contains("-6.0dB"), "{}", app.state.knob_text(KnobId::MasterVol));
+        assert!(
+            app.state.knob_text(KnobId::MasterVol).contains("-6.0dB"),
+            "{}",
+            app.state.knob_text(KnobId::MasterVol)
+        );
         // A mixer fader: dB through the fader law, clamped to its top.
         frame(&mut app, &mut c, None);
         let e = open(&mut app, &mut c, Action::Fader(1), true);
@@ -19435,7 +21328,11 @@ mod tests {
         frame(&mut app, &mut c, None);
         open(&mut app, &mut c, Action::Knob(KnobId::MixSep(2)), true);
         typ(&mut app, "50");
-        assert!(app.state.knob_text(KnobId::MixSep(2)).ends_with("50% merged"), "{}", app.state.knob_text(KnobId::MixSep(2)));
+        assert!(
+            app.state.knob_text(KnobId::MixSep(2)).ends_with("50% merged"),
+            "{}",
+            app.state.knob_text(KnobId::MixSep(2))
+        );
     }
 
     /// Create automation clip on an effect slot's mix knob, a stereo separation knob, a send knob and the master pitch
@@ -19450,7 +21347,8 @@ mod tests {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
         app.state.session.project.get_mut().mixer[3].name = Some("Delay".into());
-        app.state.session.project.get_mut().mixer[3].slots[0] = Some(model::SlotPlugin { id: model::Id::NONE, name: "Test Delay".into(), state: Vec::new() });
+        app.state.session.project.get_mut().mixer[3].slots[0] =
+            Some(model::SlotPlugin { id: model::Id::NONE, name: "Test Delay".into(), state: Vec::new() });
         app.state.session.project.get_mut().mixer[3].slot_mix[0] = 0.75;
         app.state.session.project.get_mut().mixer[3].stereo_separation = Some(-0.5);
         app.state.session.project.get_mut().mixer[3].routes.push(5);
@@ -19472,7 +21370,10 @@ mod tests {
             assert_eq!((auto.0, auto.1.as_str()), (tgt, name), "{k:?}");
             assert!((auto.2 - v).abs() < 1e-6, "{k:?}: {}", auto.2);
             let made = pl::create_automation(&mut app.state, tgt, &auto.1, auto.2);
-            assert_eq!(app.state.session.project.channels.iter().find(|c| c.index == made).and_then(|c| c.name.as_deref()), Some(name));
+            assert_eq!(
+                app.state.session.project.channels.iter().find(|c| c.index == made).and_then(|c| c.name.as_deref()),
+                Some(name)
+            );
             let clip = app.state.session.project.automation(made).unwrap();
             assert_eq!(clip.target(), Some(tgt));
             assert!((clip.points[0].value - v).abs() < 1e-6);
@@ -19487,7 +21388,9 @@ mod tests {
         app.mouse_up();
         let menu = app.state.playlist.popup.clone().expect("knob menu");
         let item = menu.items.iter().find(|i| i.label == "Create automation clip").expect("Create automation clip");
-        assert!(matches!(&item.cmd, Cmd::CreateAutomation(t, n, _) if *t == target::slot(3, 0, target::SLOT_MIX) && n == "Test Delay (Delay) - Mix level"));
+        assert!(
+            matches!(&item.cmd, Cmd::CreateAutomation(t, n, _) if *t == target::slot(3, 0, target::SLOT_MIX) && n == "Test Delay (Delay) - Mix level")
+        );
     }
 
     #[test]
@@ -19515,7 +21418,20 @@ mod tests {
         let labels: Vec<&str> = menu.items.iter().map(|i| i.label.as_ref()).collect();
         assert_eq!(
             labels,
-            ["Current pattern", "Kick", "Clap", "Hat", "Unsorted", "Kick", "Clap", "Hat", "Snare", "Pluck", "", "Auto locate"]
+            [
+                "Current pattern",
+                "Kick",
+                "Clap",
+                "Hat",
+                "Unsorted",
+                "Kick",
+                "Clap",
+                "Hat",
+                "Snare",
+                "Pluck",
+                "",
+                "Auto locate"
+            ]
         );
         let ticked: Vec<bool> = menu.items.iter().map(|i| i.mark == Mark::Check(true)).collect();
         assert_eq!(ticked, [false, true, true, true, false, true, true, true, false, false, false, false]);
@@ -19530,7 +21446,11 @@ mod tests {
         assert!(app.state.playlist.popup.is_none());
 
         // A filter group gets its own section, before Unsorted.
-        crate::edit::rack::set_groups(&mut app.state.session, &[crate::rack::Group { name: "Drums".into(), members: [0, 3].into_iter().collect() }], None);
+        crate::edit::rack::set_groups(
+            &mut app.state.session,
+            &[crate::rack::Group { name: "Drums".into(), members: [0, 3].into_iter().collect() }],
+            None,
+        );
         let menu = crate::piano_tools::target_menu(&app.state, 0.0, 0.0);
         let labels: Vec<&str> = menu.items.iter().map(|i| i.label.as_ref()).collect();
         assert_eq!(labels[4..], ["Drums", "Kick", "Snare", "Unsorted", "Clap", "Hat", "Pluck", "", "Auto locate"]);
@@ -19576,7 +21496,8 @@ mod tests {
         app.state.browser_tab = 2;
         app.state.browser_open.insert("2:Plugin library/Effects".into());
         frame(&mut app, &mut c, None);
-        let hint = |app: &App, a: Action| app.hits.iter().rev().find(|h| h.action == a).map(|h| h.hint.to_string()).unwrap();
+        let hint =
+            |app: &App, a: Action| app.hits.iter().rev().find(|h| h.action == a).map(|h| h.hint.to_string()).unwrap();
         assert_eq!(hint(&app, Action::BrowserReread), "Reread structure (Ctrl+R)");
         assert_eq!(hint(&app, Action::BrowserCollapse), "Collapse structure (Ctrl+Up)");
         let r = hit_rect(&app, &Action::BrowserReread);
@@ -19607,7 +21528,11 @@ mod tests {
         let row = |k: i32| g.y_of(k) + 8.0;
         let x_of = |app: &App, t: f32| app.piano_geom().unwrap().x_of(t);
         let mine = |app: &App| -> Vec<(u32, u32, u16)> {
-            piano::notes(&app.state.session).iter().filter(|n| n.channel == ch).map(|n| (n.position, n.length, n.key)).collect()
+            piano::notes(&app.state.session)
+                .iter()
+                .filter(|n| n.channel == ch)
+                .map(|n| (n.position, n.length, n.key))
+                .collect()
         };
         let put = |app: &mut App, notes: &[(u32, u32, u16)]| {
             let p = piano::pattern_mut(&mut app.state.session);
@@ -19648,7 +21573,9 @@ mod tests {
             at
         };
         let pick = |app: &mut App, p: EditorSnap| crate::playlist::run(app, Cmd::Piano(NCmd::Snap(p)));
-        let hint = |app: &App| app.hits.iter().rev().find(|h| h.action == Action::PianoSnapMenu).map(|h| h.hint.to_string()).unwrap();
+        let hint = |app: &App| {
+            app.hits.iter().rev().find(|h| h.action == Action::PianoSnapMenu).map(|h| h.hint.to_string()).unwrap()
+        };
         let key = |app: &mut App, k: &str, ctrl: bool, shift: bool| {
             app.shift = shift;
             app.key(&Key::Character(k.into()), ctrl, false);
@@ -19740,7 +21667,11 @@ mod tests {
 
         // Shift+arrows, Discard lengths and Quick chop use the unit; without one a tick, length 0, one-tick pieces.
         // Quick quantize keeps the global snap (Line) (§6).
-        for (p, moved, discarded) in [(EditorSnap::Grid(Snap::None), 101, 0), (EditorSnap::Main, 124, 24), (EditorSnap::Grid(Snap::Beat), 196, 96)] {
+        for (p, moved, discarded) in [
+            (EditorSnap::Grid(Snap::None), 101, 0),
+            (EditorSnap::Main, 124, 24),
+            (EditorSnap::Grid(Snap::Beat), 196, 96),
+        ] {
             pick(&mut app, p);
             put(&mut app, &[(100, 96, 60)]);
             nudge(&mut app);
@@ -19804,9 +21735,16 @@ mod tests {
         let ch = piano::channel(&app.state).unwrap();
         piano::pattern_mut(&mut app.state.session).notes.retain(|n| n.channel != ch);
         frame(&mut app, &mut c, None);
-        let hint = |app: &App, a: Action| app.hits.iter().rev().find(|h| h.action == a).map(|h| h.hint.to_string()).unwrap();
+        let hint =
+            |app: &App, a: Action| app.hits.iter().rev().find(|h| h.action == a).map(|h| h.hint.to_string()).unwrap();
         let now = |app: &App| app.state.global_snap.now;
-        let mine = |app: &App| -> Vec<(u32, u32)> { piano::notes(&app.state.session).iter().filter(|n| n.channel == ch).map(|n| (n.position, n.length)).collect() };
+        let mine = |app: &App| -> Vec<(u32, u32)> {
+            piano::notes(&app.state.session)
+                .iter()
+                .filter(|n| n.channel == ch)
+                .map(|n| (n.position, n.length))
+                .collect()
+        };
         let put = |app: &mut App, pos: u32, length: u32| {
             let p = piano::pattern_mut(&mut app.state.session);
             p.notes.retain(|n| n.channel != ch);
@@ -19909,7 +21847,13 @@ mod tests {
         let m = pl::snap_menu(&app.state, 0.0, 0.0);
         assert_eq!((m.items[0].label.as_ref(), m.items[0].mark), ("Main", Mark::Radio(true)));
         let n = m.items.len();
-        assert_eq!(m.items[n - 2..].iter().map(|i| (i.label.as_ref(), i.enabled, i.cmd.clone())).collect::<Vec<_>>(), [("Events", true, pl::Cmd::Snap(EditorSnap::Events)), ("Markers", true, pl::Cmd::Snap(EditorSnap::Markers))]);
+        assert_eq!(
+            m.items[n - 2..].iter().map(|i| (i.label.as_ref(), i.enabled, i.cmd.clone())).collect::<Vec<_>>(),
+            [
+                ("Events", true, pl::Cmd::Snap(EditorSnap::Events)),
+                ("Markers", true, pl::Cmd::Snap(EditorSnap::Markers))
+            ]
+        );
         // Markers: a click within 7 px of a time marker lands on it (FL: 6.4 px did, 7.6 px did not), farther off on
         // the tick under the pointer; Events: on a clip's start or end the same way. The song position on the ruler
         // follows Markers too.
@@ -19919,7 +21863,11 @@ mod tests {
         let at = |app: &App, px: f32| pl::snap_place(&app.state, &g, g.tick_at(g.x_of(1000.0) + px), false);
         assert_eq!((at(&app, 4.0), at(&app, -5.0)), (1000, 1000));
         assert_eq!(at(&app, 8.0), g.tick_at(g.x_of(1000.0) + 8.0) as u32, "farther off: no snapping");
-        assert_eq!(pl::snap_place(&app.state, &g, 1000.0 + 3.0 / g.ppt, true), (1000.0 + 3.0 / g.ppt) as u32, "Alt: no snapping");
+        assert_eq!(
+            pl::snap_place(&app.state, &g, 1000.0 + 3.0 / g.ppt, true),
+            (1000.0 + 3.0 / g.ppt) as u32,
+            "Alt: no snapping"
+        );
         assert_eq!(pl::grid_snap(&app.state), Snap::None);
         app.state.playlist.snap = EditorSnap::Events;
         assert_eq!(at(&app, 3.0), g.tick_at(g.x_of(1000.0) + 3.0) as u32, "markers are not events");
@@ -19940,7 +21888,10 @@ mod tests {
         app.state.session.pat_pos = 0;
         app.state.playlist.reset();
         app.state.session.song_pos = 0;
-        assert_eq!((now(&app), app.state.piano.snap, app.state.playlist.snap), (Snap::Beat, EditorSnap::Main, EditorSnap::Grid(Snap::Cell)));
+        assert_eq!(
+            (now(&app), app.state.piano.snap, app.state.playlist.snap),
+            (Snap::Beat, EditorSnap::Main, EditorSnap::Grid(Snap::Cell))
+        );
     }
 
     /// Piano-roll shortcuts (spec: ui/piano-roll.md §3a, §10a, §11): edits, tool menus, ghosts, markers, channel
@@ -19958,7 +21909,11 @@ mod tests {
         frame(&mut app, &mut c, None);
         let ch = piano::channel(&app.state).unwrap();
         let mine = |app: &App| -> Vec<(u32, u32, u16)> {
-            piano::notes(&app.state.session).iter().filter(|n| n.channel == ch).map(|n| (n.position, n.length, n.key)).collect()
+            piano::notes(&app.state.session)
+                .iter()
+                .filter(|n| n.channel == ch)
+                .map(|n| (n.position, n.length, n.key))
+                .collect()
         };
         let put = |app: &mut App, notes: &[(u32, u32, u16)]| {
             let p = piano::pattern_mut(&mut app.state.session);
@@ -20019,13 +21974,18 @@ mod tests {
             use crate::piano_dlg::{Act as DAct, Knob as DKnob, LCmd, Tool};
             put(&mut app, &[(0, 96, 60), (96, 48, 62)]);
             let before = mine(&app);
-            let (grid, end) = (crate::piano_snap::unit(&app.state).unwrap_or(1), piano::pattern_end(&app.state.session));
+            let (grid, end) =
+                (crate::piano_snap::unit(&app.state).unwrap_or(1), piano::pattern_end(&app.state.session));
             key(&mut app, "r", false, true, false);
             assert!(app.state.shown(Win::PianoDlg) && app.state.piano_dlg.tool == Tool::Randomize);
             let first = mine(&app);
             assert!(first.iter().all(|&(p, _, k)| p % grid == 0 && (48..84).contains(&k)), "{first:?}");
             assert_eq!(first.iter().map(|n| n.1).sum::<u32>(), end, "the steps tile the pattern");
-            assert_eq!(app.state.piano.selection(app.state.pattern(), Some(ch)).len(), first.len(), "the new notes are selected");
+            assert_eq!(
+                app.state.piano.selection(app.state.pattern(), Some(ch)).len(),
+                first.len(),
+                "the new notes are selected"
+            );
             frame(&mut app, &mut c, None);
             let k = hit_rect(&app, &Action::Knob(KnobId::PianoDlg(DKnob::RandOctave)));
             app.mouse_move(k.cx(), k.cy());
@@ -20039,7 +21999,11 @@ mod tests {
             assert_eq!(mine(&app), up, "‹ undoes ›");
             app.act(Action::PianoDlg(DAct::ScaleMenu));
             let pop = app.state.playlist.popup.take().expect("the scale box opens its menu");
-            assert_eq!(pop.items.iter().filter(|i| matches!(i.cmd, Cmd::Limit(LCmd::Scale(_)))).count(), 89, "(none) and 88 entries");
+            assert_eq!(
+                pop.items.iter().filter(|i| matches!(i.cmd, Cmd::Limit(LCmd::Scale(_)))).count(),
+                89,
+                "(none) and 88 entries"
+            );
             crate::playlist::run(&mut app, Cmd::Limit(LCmd::Scale(crate::chords::FIRST_SCALE)));
             assert!(mine(&app).iter().all(|n| [0, 2, 4, 5, 7, 9, 11].contains(&(n.2 % 12))), "on C major");
             frame(&mut app, &mut c, None);
@@ -20049,7 +22013,10 @@ mod tests {
             assert_eq!(app.hint.as_ref(), "Velocity: +100%");
             app.act(Action::PianoDlg(DAct::RandPattern));
             assert_eq!(mine(&app), before, "Pattern off: the notes stay");
-            assert!(piano::notes(&app.state.session).iter().any(|n| n.channel == ch && n.velocity != 100), "VEL moved them");
+            assert!(
+                piano::notes(&app.state.session).iter().any(|n| n.channel == ch && n.velocity != 100),
+                "VEL moved them"
+            );
             app.act(Action::PianoDlg(DAct::RandPattern));
             frame(&mut app, &mut c, None);
             app.act(Action::PianoDlg(DAct::Accept));
@@ -20058,7 +22025,11 @@ mod tests {
             assert!(piano::undo(&mut app.state));
             assert_eq!(mine(&app), before, "one undo step");
             key(&mut app, "r", false, true, false);
-            assert_eq!((app.state.piano_dlg.rand.octave, app.state.piano_dlg.rand.scale), (5, crate::chords::FIRST_SCALE), "kept");
+            assert_eq!(
+                (app.state.piano_dlg.rand.octave, app.state.piano_dlg.rand.scale),
+                (5, crate::chords::FIRST_SCALE),
+                "kept"
+            );
             assert_eq!(mine(&app), kept, "the same seed and settings, the same notes");
             app.act(Action::CloseWin(Win::PianoDlg));
             assert_eq!(mine(&app), before, "× puts the notes back");
@@ -20174,13 +22145,24 @@ mod tests {
             assert!(app.state.shown(Win::PianoDlg) && app.state.piano_dlg.tool == Tool::Flam);
             let d = app.state.piano_dlg.flam.offset(ppq, app.state.tempo()).unsigned_abs() as u32;
             assert!(d > 0);
-            assert_eq!(mine(&app), vec![(0, d, 60), (d, 96, 60), (96, d, 64), (96 + d, 48, 64)], "leading flams, previewed");
+            assert_eq!(
+                mine(&app),
+                vec![(0, d, 60), (d, 96, 60), (96, d, 64), (96 + d, 48, 64)],
+                "leading flams, previewed"
+            );
             app.act(Action::PianoDlg(DAct::Options));
             let pop = app.state.playlist.popup.take().expect("Options opens the presets");
-            assert_eq!(pop.items.iter().map(|i| i.label.as_ref()).collect::<Vec<_>>(), ["Flam", "Early flam", "Double stroke", "Early double stroke"]);
+            assert_eq!(
+                pop.items.iter().map(|i| i.label.as_ref()).collect::<Vec<_>>(),
+                ["Flam", "Early flam", "Double stroke", "Early double stroke"]
+            );
             crate::playlist::run(&mut app, Cmd::FlamPreset(Preset::DoubleStroke));
             let st = ppq / 4;
-            assert_eq!(mine(&app), vec![(0, 96, 60), (st, 96, 60), (96, 48, 64), (96 + st, 48, 64)], "a copy a step later");
+            assert_eq!(
+                mine(&app),
+                vec![(0, 96, 60), (st, 96, 60), (96, 48, 64), (96 + st, 48, 64)],
+                "a copy a step later"
+            );
             // Alt+Y: the flam goes back, the window shows Flip.
             key(&mut app, "y", false, true, false);
             assert_eq!(app.state.piano_dlg.tool, Tool::Flip);
@@ -20202,7 +22184,13 @@ mod tests {
                 app.wheel(0.0, -1.0, false, false);
             }
             assert_eq!(app.hint.as_ref(), "Multiplier: 69%");
-            let vels = |app: &App| piano::notes(&app.state.session).iter().filter(|n| n.channel == ch).map(|n| n.velocity).collect::<Vec<_>>();
+            let vels = |app: &App| {
+                piano::notes(&app.state.session)
+                    .iter()
+                    .filter(|n| n.channel == ch)
+                    .map(|n| n.velocity)
+                    .collect::<Vec<_>>()
+            };
             assert_eq!(vels(&app), vec![69, 69], "FL: 100 × 68.75 % = 69");
             click(&mut app, Action::PianoDlg(DAct::Accept));
             assert!(!app.state.shown(Win::PianoDlg));
@@ -20240,13 +22228,22 @@ mod tests {
             frame(&mut app, &mut c, None);
             app.act(Action::PianoDlg(DAct::ScaleMenu));
             let pop = app.state.playlist.popup.take().expect("the scale box opens the chords file");
-            assert_eq!(pop.items.iter().filter(|i| matches!(i.cmd, Cmd::Limit(LCmd::Scale(_)))).count(), 89, "(none) and 88 entries");
+            assert_eq!(
+                pop.items.iter().filter(|i| matches!(i.cmd, Cmd::Limit(LCmd::Scale(_)))).count(),
+                89,
+                "(none) and 88 entries"
+            );
             crate::playlist::run(&mut app, Cmd::Limit(LCmd::Scale(crate::chords::FIRST_SCALE)));
-            assert_eq!(keys(&app), vec![62, 64, 67, 61], "C major, ties up; B folds down an octave and stops at the range");
+            assert_eq!(
+                keys(&app),
+                vec![62, 64, 67, 61],
+                "C major, ties up; B folds down an octave and stops at the range"
+            );
             // A press on A4 makes it the green key: +3.
             frame(&mut app, &mut c, None);
             let (win, kb) = (views::piano_dlg::rect(&app.state), hit_rect(&app, &Action::PianoDlg(DAct::Keys)));
-            let at = |app: &App, k: i32| win.x + 8.0 + crate::piano_dlg::white_x(k) - app.state.piano_dlg.kb_scroll + 6.0;
+            let at =
+                |app: &App, k: i32| win.x + 8.0 + crate::piano_dlg::white_x(k) - app.state.piano_dlg.kb_scroll + 6.0;
             assert_eq!(views::piano_dlg::kb_key(&app.state, at(&app, 57), kb.bottom() - 4.0, false), 57);
             let x = at(&app, 57);
             press(&mut app, x, kb.bottom() - 4.0);
@@ -20279,7 +22276,11 @@ mod tests {
             assert_eq!(keys(&app), vec![61, 63, 66, 70], "one undo step");
             key(&mut app, "k", false, true, false);
             let d = &app.state.piano_dlg;
-            assert_eq!((d.limit.scale, d.limit.range, d.collapsed), (crate::chords::FIRST_SCALE, Some((60, 70)), [true, false]), "kept");
+            assert_eq!(
+                (d.limit.scale, d.limit.range, d.collapsed),
+                (crate::chords::FIRST_SCALE, Some((60, 70)), [true, false]),
+                "kept"
+            );
             assert_eq!(keys(&app), vec![62, 64, 67, 60]);
             app.act(Action::CloseWin(Win::PianoDlg));
             assert_eq!(keys(&app), vec![61, 63, 66, 70], "× puts the notes back");
@@ -20311,7 +22312,11 @@ mod tests {
             app.state.piano.select(app.state.pattern(), ch, first4);
             key(&mut app, "w", false, true, false);
             assert!(app.state.shown(Win::PianoDlg) && app.state.piano_dlg.tool == Tool::Claw);
-            assert_eq!(keys(&app), vec![60, 61, 62, 64, 65, 66, 67], "the first beat's last quarter trashed, the selection alone");
+            assert_eq!(
+                keys(&app),
+                vec![60, 61, 62, 64, 65, 66, 67],
+                "the first beat's last quarter trashed, the selection alone"
+            );
             assert!(mine(&app).iter().any(|n| *n == (4 * st, st, 64)), "the notes after it stay");
             frame(&mut app, &mut c, None);
             app.act(Action::PianoDlg(DAct::TrashMenu));
@@ -20330,7 +22335,11 @@ mod tests {
             frame(&mut app, &mut c, None);
             click(&mut app, Action::PianoDlg(DAct::Accept));
             assert!(!app.state.shown(Win::PianoDlg));
-            assert_eq!(app.state.piano.selection(app.state.pattern(), Some(ch)).len(), 4, "the selection holds the result");
+            assert_eq!(
+                app.state.piano.selection(app.state.pattern(), Some(ch)).len(),
+                4,
+                "the selection holds the result"
+            );
             assert!(piano::undo(&mut app.state));
             assert_eq!(mine(&app), steps, "one undo step");
             key(&mut app, "w", false, true, false);
@@ -20354,8 +22363,20 @@ mod tests {
                 app.mouse_down();
                 app.mouse_up();
             };
-            let vels = |app: &App| piano::notes(&app.state.session).iter().filter(|n| n.channel == ch).map(|n| n.velocity).collect::<Vec<_>>();
-            let vol = |app: &App| piano::controls(&app.state.session).iter().filter(|c| c.channel() == ch && c.param() == ControlPoint::VOLUME).map(|c| (c.position, c.value)).collect::<Vec<_>>();
+            let vels = |app: &App| {
+                piano::notes(&app.state.session)
+                    .iter()
+                    .filter(|n| n.channel == ch)
+                    .map(|n| n.velocity)
+                    .collect::<Vec<_>>()
+            };
+            let vol = |app: &App| {
+                piano::controls(&app.state.session)
+                    .iter()
+                    .filter(|c| c.channel() == ch && c.param() == ControlPoint::VOLUME)
+                    .map(|c| (c.position, c.value))
+                    .collect::<Vec<_>>()
+            };
             let st = u32::from(app.state.session.project.ppq) / 4;
             put(&mut app, &(0..16).map(|i| (i * st, st, 60)).collect::<Vec<_>>());
             app.state.piano.lane = piano::Lane::Velocity;
@@ -20369,7 +22390,10 @@ mod tests {
             app.wheel(0.0, 1.0, false, false);
             assert_eq!(app.hint.as_ref(), "52%");
             click(&mut app, Action::PianoDlg(DAct::LfoEnd));
-            assert!(app.state.piano_dlg.lfo.end_on && app.state.piano_dlg.lfo.end == app.state.piano_dlg.lfo.start, "End takes Start's values");
+            assert!(
+                app.state.piano_dlg.lfo.end_on && app.state.piano_dlg.lfo.end == app.state.piano_dlg.lfo.start,
+                "End takes Start's values"
+            );
             frame(&mut app, &mut c, None);
             app.act(Action::PianoDlg(DAct::ShapeMenu));
             let pop = app.state.playlist.popup.take().expect("the shape box opens its menu");
@@ -20388,7 +22412,10 @@ mod tests {
             assert_eq!(vels(&app), before, "the notes stay");
             let pts = vol(&app);
             assert_eq!(pts.first(), Some(&(0, 9800)), "the settings kept: the square from 76.5 %");
-            assert!(pts.iter().all(|p| p.1 == 9800 || p.1 == 3400) && pts.windows(2).all(|w| w[0].1 != w[1].1), "its edges alone");
+            assert!(
+                pts.iter().all(|p| p.1 == 9800 || p.1 == 3400) && pts.windows(2).all(|w| w[0].1 != w[1].1),
+                "its edges alone"
+            );
             frame(&mut app, &mut c, None);
             click(&mut app, Action::PianoDlg(DAct::Accept));
             assert_eq!(vol(&app), pts);
@@ -20414,7 +22441,13 @@ mod tests {
                 app.mouse_down();
                 app.mouse_up();
             };
-            let mine = |app: &App| piano::notes(&app.state.session).iter().filter(|n| n.channel == ch).map(|n| (n.position, n.length)).collect::<Vec<_>>();
+            let mine = |app: &App| {
+                piano::notes(&app.state.session)
+                    .iter()
+                    .filter(|n| n.channel == ch)
+                    .map(|n| (n.position, n.length))
+                    .collect::<Vec<_>>()
+            };
             assert_eq!(app.state.session.project.ppq, 96);
             put(&mut app, &[(5, 20, 60), (30, 30, 62), (50, 10, 64), (70, 40, 65)]);
             let before = mine(&app);
@@ -20431,10 +22464,17 @@ mod tests {
             let pop = app.state.playlist.popup.take().expect("the duration box opens its menu");
             assert_eq!(pop.items.iter().filter(|i| matches!(i.cmd, Cmd::Quant(QCmd::Mode(_)))).count(), 4);
             crate::playlist::run(&mut app, Cmd::Quant(QCmd::Mode(Mode::LeaveDuration)));
-            assert_eq!(mine(&app).iter().map(|n| n.1).collect::<Vec<_>>(), [20, 30, 10, 40], "Leave duration keeps the lengths");
+            assert_eq!(
+                mine(&app).iter().map(|n| n.1).collect::<Vec<_>>(),
+                [20, 30, 10, 40],
+                "Leave duration keeps the lengths"
+            );
             app.act(Action::PianoDlg(DAct::TemplateMenu));
             let pop = app.state.playlist.popup.take().expect("the ▸ opens the template menu");
-            assert!(pop.items.iter().any(|i| i.label == "Default" && i.mark == crate::playlist::Mark::Radio(true)), "Default ticked");
+            assert!(
+                pop.items.iter().any(|i| i.label == "Default" && i.mark == crate::playlist::Mark::Radio(true)),
+                "Default ticked"
+            );
             assert!(matches!(pop.items.last().map(|i| &i.cmd), Some(Cmd::Quant(QCmd::Snap(7)))), "the Snap grids last");
             crate::playlist::run(&mut app, Cmd::Quant(QCmd::Snap(1)));
             assert_eq!(app.state.piano_dlg.quant_tpl.0.name, "Beat");
@@ -20444,7 +22484,11 @@ mod tests {
             assert!(piano::undo(&mut app.state));
             assert_eq!(mine(&app), before, "one undo step");
             key(&mut app, "q", false, true, false);
-            assert_eq!((app.state.piano_dlg.quant.mode, app.state.piano_dlg.quant_tpl.0.name.as_str()), (Mode::LeaveDuration, "Beat"), "kept");
+            assert_eq!(
+                (app.state.piano_dlg.quant.mode, app.state.piano_dlg.quant_tpl.0.name.as_str()),
+                (Mode::LeaveDuration, "Beat"),
+                "kept"
+            );
             assert_ne!(mine(&app), before);
             app.act(Action::CloseWin(Win::PianoDlg));
             assert_eq!(mine(&app), before, "× puts the notes back");
@@ -20456,12 +22500,22 @@ mod tests {
         // opening and × puts the notes back.
         {
             use crate::piano_dlg::{Act as DAct, Knob as DKnob, Tool};
-            let mine = |app: &App| piano::notes(&app.state.session).iter().filter(|n| n.channel == ch).map(|n| (n.position, n.length, n.unk14)).collect::<Vec<_>>();
+            let mine = |app: &App| {
+                piano::notes(&app.state.session)
+                    .iter()
+                    .filter(|n| n.channel == ch)
+                    .map(|n| (n.position, n.length, n.unk14))
+                    .collect::<Vec<_>>()
+            };
             put(&mut app, &[(0, 96, 60), (96, 48, 62)]);
             let before = mine(&app);
             key(&mut app, "u", false, true, false);
             assert!(app.state.shown(Win::PianoDlg) && app.state.piano_dlg.tool == Tool::Chop);
-            assert_eq!(mine(&app), [(0, 24, 1), (24, 24, 1), (48, 24, 1), (72, 24, 1), (96, 24, 2), (120, 24, 2)], "Default, grouped by note");
+            assert_eq!(
+                mine(&app),
+                [(0, 24, 1), (24, 24, 1), (48, 24, 1), (72, 24, 1), (96, 24, 2), (120, 24, 2)],
+                "Default, grouped by note"
+            );
             frame(&mut app, &mut c, None);
             let k = hit_rect(&app, &Action::Knob(KnobId::PianoDlg(DKnob::ChopTimeMul)));
             app.mouse_move(k.cx(), k.cy());
@@ -20471,8 +22525,15 @@ mod tests {
             frame(&mut app, &mut c, None);
             app.act(Action::PianoDlg(DAct::TemplateMenu));
             let pop = app.state.playlist.popup.take().expect("the ▸ opens the pattern menu");
-            assert!(pop.items.iter().any(|i| i.label == "Default" && i.mark == crate::playlist::Mark::Radio(true)), "Default ticked");
-            assert!(pop.items.iter().all(|i| i.sep || i.head || i.col || matches!(i.cmd, Cmd::ChopPattern(_)) || !i.children.is_empty()));
+            assert!(
+                pop.items.iter().any(|i| i.label == "Default" && i.mark == crate::playlist::Mark::Radio(true)),
+                "Default ticked"
+            );
+            assert!(pop.items.iter().all(|i| i.sep
+                || i.head
+                || i.col
+                || matches!(i.cmd, Cmd::ChopPattern(_))
+                || !i.children.is_empty()));
             crate::playlist::run(&mut app, Cmd::ChopPattern(None));
             app.act(Action::PianoDlg(DAct::Group));
             assert_eq!(mine(&app), [(0, 48, 0), (48, 48, 0), (96, 48, 0)], "Group notes off");
@@ -20495,7 +22556,16 @@ mod tests {
         {
             use crate::piano_dlg::Act as DAct;
             let pat = app.state.pattern();
-            let notes_of = |app: &App, n: u16| app.state.session.project.patterns.iter().find(|p| p.number == n).map(|p| p.notes.clone()).unwrap_or_default();
+            let notes_of = |app: &App, n: u16| {
+                app.state
+                    .session
+                    .project
+                    .patterns
+                    .iter()
+                    .find(|p| p.number == n)
+                    .map(|p| p.notes.clone())
+                    .unwrap_or_default()
+            };
             put(&mut app, &[(0, 96, 60), (96, 48, 62)]);
             let before = notes_of(&app, pat);
             for close in [Action::CloseWin(Win::PianoDlg), Action::PianoDlg(DAct::Accept)] {
@@ -20522,7 +22592,9 @@ mod tests {
         app.mouse_move(r.cx(), r.cy());
         app.mouse_down();
         app.mouse_up();
-        assert!(app.state.playlist.popup.take().is_some_and(|p| p.items.iter().any(|i| i.cmd == Cmd::Piano(NCmd::Glue))));
+        assert!(
+            app.state.playlist.popup.take().is_some_and(|p| p.items.iter().any(|i| i.cmd == Cmd::Piano(NCmd::Glue)))
+        );
 
         // Alt+V hides and shows the ghost channels.
         assert!(app.state.piano.ghosts);
@@ -20636,11 +22708,15 @@ mod tests {
             frame_damage(app, c, d);
         }
         // Add a note (click), drag it up and right, release; resize it; draw a velocity; erase it.
-        step(&mut app, &mut a, |ap| { ap.mouse_move(500.0, 500.0); });
+        step(&mut app, &mut a, |ap| {
+            ap.mouse_move(500.0, 500.0);
+        });
         step(&mut app, &mut a, |ap| ap.mouse_down());
         let key0 = piano::notes(&app.state.session)[0].key;
         for (x, y) in [(530.0, 490.0), (600.0, 450.0), (650.0, 430.0)] {
-            step(&mut app, &mut a, move |ap| { ap.mouse_move(x, y); });
+            step(&mut app, &mut a, move |ap| {
+                ap.mouse_move(x, y);
+            });
         }
         // The dragged note's key is lit on the keyboard while held.
         assert_eq!(app.state.piano.held, Some(i32::from(key0) + 4));
@@ -20654,7 +22730,10 @@ mod tests {
             let i = (y * 1920 + x) * 4;
             (0..4).any(|c| a.pixmap.data()[i + c].abs_diff(b.pixmap.data()[i + c]) > 3)
         };
-        let bad = (keys.y as usize..keys.bottom() as usize).flat_map(|y| (keys.x as usize..keys.right() as usize).map(move |x| (x, y))).filter(|&(x, y)| differs(x, y)).count();
+        let bad = (keys.y as usize..keys.bottom() as usize)
+            .flat_map(|y| (keys.x as usize..keys.right() as usize).map(move |x| (x, y)))
+            .filter(|&(x, y)| differs(x, y))
+            .count();
         assert_eq!(bad, 0, "keyboard while dragging a note (lit key)");
         step(&mut app, &mut a, |ap| ap.mouse_up());
         assert_eq!(app.state.piano.held, None);
@@ -20662,19 +22741,29 @@ mod tests {
         let n = piano::notes(&app.state.session)[0];
         assert!(n.position > 0 && n.key == key0 + 4, "note moved right and 4 keys up: {n:?}");
         let r = app.piano_geom().unwrap().note_rect(&n).unwrap();
-        step(&mut app, &mut a, |ap| { ap.mouse_move(r.right() - 1.0, r.cy()); });
+        step(&mut app, &mut a, |ap| {
+            ap.mouse_move(r.right() - 1.0, r.cy());
+        });
         step(&mut app, &mut a, |ap| ap.mouse_down());
-        step(&mut app, &mut a, |ap| { ap.mouse_move(r.right() + 60.0, r.cy()); });
+        step(&mut app, &mut a, |ap| {
+            ap.mouse_move(r.right() + 60.0, r.cy());
+        });
         step(&mut app, &mut a, |ap| ap.mouse_up());
         assert!(piano::notes(&app.state.session)[0].length > n.length, "note resized");
         let panel = app.piano_panel.unwrap();
-        step(&mut app, &mut a, |ap| { ap.mouse_move(r.x + 1.0, panel.y + 20.0); });
+        step(&mut app, &mut a, |ap| {
+            ap.mouse_move(r.x + 1.0, panel.y + 20.0);
+        });
         step(&mut app, &mut a, |ap| ap.mouse_down());
-        step(&mut app, &mut a, |ap| { ap.mouse_move(r.x + 1.0, panel.bottom() - 40.0); });
+        step(&mut app, &mut a, |ap| {
+            ap.mouse_move(r.x + 1.0, panel.bottom() - 40.0);
+        });
         step(&mut app, &mut a, |ap| ap.mouse_up());
         frame(&mut app, &mut b, None);
         assert_same(&a, &b, "after move/resize/velocity");
-        step(&mut app, &mut a, |ap| { ap.mouse_move(r.x + 4.0, r.cy()); });
+        step(&mut app, &mut a, |ap| {
+            ap.mouse_move(r.x + 4.0, r.cy());
+        });
         step(&mut app, &mut a, |ap| ap.mouse_down_right());
         step(&mut app, &mut a, |ap| ap.mouse_up());
         assert!(piano::notes(&app.state.session).is_empty(), "right-click erased the note");
@@ -20683,12 +22772,16 @@ mod tests {
         // Hold the left button on the keyboard and slide down: each key entered is held (lit).
         let g = app.piano_geom().unwrap();
         let kx = g.grid.x - 30.0;
-        step(&mut app, &mut a, |ap| { ap.mouse_move(kx, g.y_of(72) + 8.0); });
+        step(&mut app, &mut a, |ap| {
+            ap.mouse_move(kx, g.y_of(72) + 8.0);
+        });
         step(&mut app, &mut a, |ap| ap.mouse_down());
         assert_eq!(app.state.piano.held, Some(72));
         assert_eq!(app.mouse_note.map(|n| n.1), Some(72));
         for key in [71, 70, 69] {
-            step(&mut app, &mut a, |ap| { ap.mouse_move(kx, g.y_of(key) + 8.0); });
+            step(&mut app, &mut a, |ap| {
+                ap.mouse_move(kx, g.y_of(key) + 8.0);
+            });
             assert_eq!(app.state.piano.held, Some(key));
             assert_eq!(app.mouse_note.map(|n| i32::from(n.1)), Some(key), "only the key under the mouse sounds");
         }
@@ -20744,7 +22837,11 @@ mod tests {
 
     fn ruler_press(app: &mut App, c: &mut Canvas, x0: f32, x1: f32, y: f32, right: bool) {
         app.mouse_move(x0, y);
-        if right { app.mouse_down_right() } else { app.mouse_down() }
+        if right {
+            app.mouse_down_right()
+        } else {
+            app.mouse_down()
+        }
         app.mouse_move(x1, y);
         app.mouse_up();
         frame(app, c, None);
@@ -20762,9 +22859,17 @@ mod tests {
         assert!(!app.state.song_mode(), "a time selection keeps PAT");
         // The project's initial values follow the move (spec: ui/settings-choices.md "Advanced: Initialize controls
         // automatically").
-        app.state.session.project.get_mut().init_controls = vec![model::InitControl { head: 0, target: model::target::TEMPO, value: 140_000 }];
+        app.state.session.project.get_mut().init_controls =
+            vec![model::InitControl { head: 0, target: model::target::TEMPO, value: 140_000 }];
         app.state.set_tempo(90.0);
-        ruler_press(&mut app, &mut c, g.x_of(4.0 * bar as f32) + 1.0, g.x_of(4.0 * bar as f32) + 1.0, ruler.cy(), false);
+        ruler_press(
+            &mut app,
+            &mut c,
+            g.x_of(4.0 * bar as f32) + 1.0,
+            g.x_of(4.0 * bar as f32) + 1.0,
+            ruler.cy(),
+            false,
+        );
         assert!(app.state.song_mode(), "a click on the ruler switches to SONG");
         assert_eq!(app.state.session.song_pos, 4 * bar);
         assert!(!app.state.session.transport.playing(), "and does not start playback");
@@ -20870,7 +22975,12 @@ mod tests {
         set_choice(&COLORFUL_WAVEFORMS, 2);
         let multiband = shot(&mut app, &mut c);
         assert_eq!(multiband.len(), off.len());
-        assert!(orange(&multiband) > orange(&off) + 200, "orange-red: {} before, {} after", orange(&off), orange(&multiband));
+        assert!(
+            orange(&multiband) > orange(&off) + 200,
+            "orange-red: {} before, {} after",
+            orange(&off),
+            orange(&multiband)
+        );
         // The same shape: only the waveform's own pixels (a band through the middle, at this level) change colour.
         let changed = off.iter().zip(&multiband).filter(|(a, b)| a != b).count();
         assert!(changed > 200 && changed < off.len() / 2, "{changed} of {} pixels", off.len());
@@ -20896,7 +23006,8 @@ mod tests {
         app.state.playlist.reset();
         app.state.session.song_pos = 0;
         let wav = std::env::temp_dir().join(format!("os-app-fit-{}.wav", std::process::id()));
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &vec![0.25; 2 * 282240]).unwrap();
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &vec![0.25; 2 * 282240])
+            .unwrap();
         pl::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
         let row = app.state.session.project.channels.len() - 1;
         let src = ClipSource::Channel(app.state.session.project.channels[row].index);
@@ -20908,11 +23019,18 @@ mod tests {
             app.state.session.project.get_mut().channels[row].pitch_cents = pitch;
             app.state.set_tempo(tempo);
             pl::fit_audio(&mut app.state.session);
-            let got: Vec<u32> = pl::clips(&app.state.session).iter().filter(|c| c.source == src).map(|c| c.length).collect();
+            let got: Vec<u32> =
+                pl::clips(&app.state.session).iter().filter(|c| c.source == src).map(|c| c.length).collect();
             assert_eq!(got, want, "{what}");
             // An untrimmed clip shows the whole sample.
-            if let Some(whole) = pl::clips(&app.state.session).iter().find(|c| c.source == src && c.window.is_none()).copied() {
-                assert!((pl::window(&app.state.session, &whole).1 - 6400.0).abs() < 6.0, "{what}: {:?}", pl::window(&app.state.session, &whole));
+            if let Some(whole) =
+                pl::clips(&app.state.session).iter().find(|c| c.source == src && c.window.is_none()).copied()
+            {
+                assert!(
+                    (pl::window(&app.state.session, &whole).1 - 6400.0).abs() < 6.0,
+                    "{what}: {:?}",
+                    pl::window(&app.state.session, &whole)
+                );
             }
         };
         let t = |units: f32| units.to_bits();
@@ -20920,9 +23038,23 @@ mod tests {
         check(&mut app, [0, 0, 2540, 0], 0, 130.0, [1587, 794, 794], "Resample, MUL 119.25 %");
         check(&mut app, [0, 0, 2540, 0], 10, 130.0, [1578, 789, 789], "and the channel pitch +10 cents");
         check(&mut app, [0, 100, 2540, 5], 0, 130.0, [1587, 794, 794], "Auto, PITCH +100: the length stays");
-        check(&mut app, [t(2662.0), 0, 2540, (-1i32) as u32], 10, 130.0, [1587, 794, 793], "Stretch: TIME, no channel pitch");
+        check(
+            &mut app,
+            [t(2662.0), 0, 2540, (-1i32) as u32],
+            10,
+            130.0,
+            [1587, 794, 793],
+            "Stretch: TIME, no channel pitch",
+        );
         check(&mut app, [t(488.0), 0, 0, 0], 0, 130.0, [244, 122, 122], "Resample, TIME 0:10:04");
-        check(&mut app, [t(2662.0), 0, 0, (-1i32) as u32], 0, 130.0, [1331, 666, 665], "Stretch, TIME 2662: a point on half a tick rounds up");
+        check(
+            &mut app,
+            [t(2662.0), 0, 0, (-1i32) as u32],
+            0,
+            130.0,
+            [1331, 666, 665],
+            "Stretch, TIME 2662: a point on half a tick rounds up",
+        );
         check(&mut app, [0; 4], 0, 522.0, [5345, 2673, 2673], "the tempo without a TIME");
         check(&mut app, [t(2662.0), 0, 0, (-1i32) as u32], 0, 522.0, [1331, 666, 665], "the tempo with a TIME");
         // A clip resized in the playlist keeps its new end (it gets a trim end), refitted alike.
@@ -20938,7 +23070,8 @@ mod tests {
         }
         app.mark_saved();
         app.tick();
-        let got: Vec<u32> = pl::clips(&app.state.session).iter().filter(|c| c.source == src).map(|c| c.length).collect();
+        let got: Vec<u32> =
+            pl::clips(&app.state.session).iter().filter(|c| c.source == src).map(|c| c.length).collect();
         assert_eq!(got, [2000, 1331, 1331], "fitted by the tick");
         assert!(!app.unsaved(), "a fit is not an edit");
         app.state.session.project.get_mut().channels[row].sound.stretch = [0; 4];
@@ -20960,7 +23093,8 @@ mod tests {
         app.state.playlist.reset();
         app.state.session.song_pos = 0;
         let wav = std::env::temp_dir().join(format!("os-app-fit-bar-{}.wav", std::process::id()));
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &vec![0.25; 2 * 176400]).unwrap();
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &vec![0.25; 2 * 176400])
+            .unwrap();
         app.state.session.project.get_mut().bar = Some((3, 2));
         pl::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
         let row = app.state.session.project.channels.len() - 1;
@@ -20985,7 +23119,15 @@ mod tests {
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let (mut app, _, _, _) = ruler_app(&mut c);
         app.state.session.project.get_mut().bar = Some((3, 2));
-        pl::add_marker(&mut app.state.session, model::TimeMarker { kind: model::TimeMarker::SIGNATURE, numerator: 5, denominator: 4, ..model::TimeMarker::new(1000, "5/4") });
+        pl::add_marker(
+            &mut app.state.session,
+            model::TimeMarker {
+                kind: model::TimeMarker::SIGNATURE,
+                numerator: 5,
+                denominator: 4,
+                ..model::TimeMarker::new(1000, "5/4")
+            },
+        );
         frame(&mut app, &mut c, None);
         app.state.playlist_scroll.0 = 700.0;
         frame(&mut app, &mut c, None);
@@ -21021,9 +23163,11 @@ mod tests {
         app.state.session.transport.set_instruments(app.state.session.plugins.instruments());
         let ppq = u32::from(app.state.session.project.ppq);
         let ch = app.state.session.project.channels[row].index;
-        app.state.session.project.get_mut().patterns[0].notes = vec![model::Note { length: ppq, ..model::Note::step(ch, 0) }];
+        app.state.session.project.get_mut().patterns[0].notes =
+            vec![model::Note { length: ppq, ..model::Note::step(ch, 0) }];
         crate::playlist::arr_mut(&mut app.state.session).clips = vec![Clip::new(0, 4 * ppq, 0, ClipSource::Pattern(1))];
-        app.state.session.path = Some(std::env::temp_dir().join(format!("os-plugin-render-{}.flp", std::process::id())));
+        app.state.session.path =
+            Some(std::env::temp_dir().join(format!("os-plugin-render-{}.flp", std::process::id())));
         (app, ppq)
     }
 
@@ -21035,7 +23179,12 @@ mod tests {
         let loud = |s: &engine::sample::Sample| s.left.iter().any(|v| v.abs() > 0.01);
         let (mut app, ppq) = plugin_clip_app();
         // The old render: an engine with no hosted instruments leaves the plugin channel silent.
-        let mut bare = engine::Engine::new(&crate::rack::play_project(&app.state), &mut engine::SampleLibrary::default(), 44100, PlayMode::Song);
+        let mut bare = engine::Engine::new(
+            &crate::rack::play_project(&app.state),
+            &mut engine::SampleLibrary::default(),
+            44100,
+            PlayMode::Song,
+        );
         assert!(bare.render_all(512).iter().all(|v| v.abs() < 1e-6), "a bare engine is silent for a plugin channel");
         pl::run(&mut app, pl::Cmd::ExportTracks).unwrap();
         let m = finish_playlist_render(&mut app);
@@ -21083,10 +23232,14 @@ mod tests {
         app.state.playlist.snap = crate::snap::EditorSnap::Grid(pl::Snap::Step);
         let step = ppq / 4;
         let a = pl::arr_mut(&mut app.state.session);
-        a.clips = vec![Clip::new(step + 5, bar, 0, ClipSource::Pattern(1)), Clip::new(2 * bar - 3, bar, 2, ClipSource::Pattern(1))];
+        a.clips = vec![
+            Clip::new(step + 5, bar, 0, ClipSource::Pattern(1)),
+            Clip::new(2 * bar - 3, bar, 2, ClipSource::Pattern(1)),
+        ];
         // Each channel plays a note so the tracks make sound.
         let ch = app.state.session.project.channels[0].index;
-        app.state.session.project.get_mut().patterns[0].notes = vec![model::Note { length: ppq, ..model::Note::step(ch, 0) }];
+        app.state.session.project.get_mut().patterns[0].notes =
+            vec![model::Note { length: ppq, ..model::Note::step(ch, 0) }];
         let m = pl::run(&mut app, pl::Cmd::QuantizeStarts).unwrap();
         assert!(m.contains("moved 2"), "{m}");
         let starts: Vec<u32> = pl::clips(&app.state.session).iter().map(|c| c.position).collect();
@@ -21101,10 +23254,17 @@ mod tests {
         assert!(m.starts_with("Exported 2 tracks"), "{m}");
         let read = |name: &str| engine::sample::load(&dir.join(name)).expect(name);
         let (t1, t3) = (read("01 Track 1.wav"), read("03 Track 3.wav"));
-        assert!(t1.frames() >= engine::laws::tick_to_frame(f64::from(3 * bar - 3), 96, app.state.tempo(), 44100) as usize);
-        let loud = |s: &engine::sample::Sample, a: usize, b: usize| s.left[a..b.min(s.frames())].iter().any(|v| v.abs() > 0.01);
+        assert!(
+            t1.frames() >= engine::laws::tick_to_frame(f64::from(3 * bar - 3), 96, app.state.tempo(), 44100) as usize
+        );
+        let loud = |s: &engine::sample::Sample, a: usize, b: usize| {
+            s.left[a..b.min(s.frames())].iter().any(|v| v.abs() > 0.01)
+        };
         let f = |t: u32| engine::laws::tick_to_frame(f64::from(t), 96, app.state.tempo(), 44100) as usize;
-        assert!(loud(&t1, f(step), f(step + ppq)) && !loud(&t3, f(step), f(step + ppq)), "track 1's clip only in its file");
+        assert!(
+            loud(&t1, f(step), f(step + ppq)) && !loud(&t3, f(step), f(step + ppq)),
+            "track 1's clip only in its file"
+        );
         assert!(loud(&t3, f(2 * bar), f(2 * bar + ppq)), "track 3's clip in its file");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -21134,7 +23294,12 @@ mod tests {
         app.state.playlist.edit.as_mut().unwrap().text = "Verse".into();
         pl::commit_edit(&mut app.state);
         assert_eq!(pl::arrangement_name(&app.state.session), "Verse");
-        app.state.session.project.get_mut().arrangement_mut().unwrap().clips.push(Clip::new(bar, bar, 1, ClipSource::Pattern(1)));
+        app.state.session.project.get_mut().arrangement_mut().unwrap().clips.push(Clip::new(
+            bar,
+            bar,
+            1,
+            ClipSource::Pattern(1),
+        ));
         // Clone it, then merge the first arrangement's clips into the clone.
         pl::run(&mut app, pl::Cmd::ArrClone);
         pl::commit_edit(&mut app.state);
@@ -21143,7 +23308,10 @@ mod tests {
         assert_eq!(pl::clips(&app.state.session).len(), 2, "its own clip and the merged one");
         // Delete the clone: the one before it shows.
         pl::run(&mut app, pl::Cmd::ArrDelete);
-        assert_eq!((app.state.session.project.arrangements.len(), app.state.session.project.arrangement().unwrap().number), (2, added));
+        assert_eq!(
+            (app.state.session.project.arrangements.len(), app.state.session.project.arrangement().unwrap().number),
+            (2, added)
+        );
         // Saved and read back with "Verse" shown.
         let path = std::env::temp_dir().join(format!("os-app-arrangements-{}.flp", std::process::id()));
         app.save_to(path.clone());
@@ -21160,7 +23328,11 @@ mod tests {
         app2.save_to(path.clone());
         let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
         let names: Vec<_> = back.arrangements.iter().map(|a| a.name.clone().unwrap_or_default()).collect();
-        assert_eq!(names, vec!["Verse".to_string(), "Arrangement 2".to_string()], "removed and added in an existing file");
+        assert_eq!(
+            names,
+            vec!["Verse".to_string(), "Arrangement 2".to_string()],
+            "removed and added in an existing file"
+        );
         assert!(back.arrangements[0].clips.iter().any(|c| c.position == bar), "the kept arrangement keeps its clips");
         let _ = std::fs::remove_file(&path);
     }
@@ -21181,7 +23353,11 @@ mod tests {
         let g = pl::PGeom::new(&app.state, app.pl_grid().unwrap());
         let body = g.body(&pl::clips(&app.state.session)[ci]);
         // How bright the gain handle's spot is.
-        let spot = |c: &Canvas| c.pixmap.pixel(body.cx() as u32, (body.bottom() - 1.5) as u32).map_or(0, |p| u32::from(p.red()) + u32::from(p.green()) + u32::from(p.blue()));
+        let spot = |c: &Canvas| {
+            c.pixmap
+                .pixel(body.cx() as u32, (body.bottom() - 1.5) as u32)
+                .map_or(0, |p| u32::from(p.red()) + u32::from(p.green()) + u32::from(p.blue()))
+        };
         let off = spot(&c);
         crate::anim::set_clock(true);
         let mut fade = |app: &mut App, c: &mut Canvas, (x, y): (f32, f32), what: &str| {
@@ -21309,7 +23485,13 @@ mod tests {
         let (fout, _) = pl::clips(&app.state.session)[ci].fade_out().expect("a fade-out");
         assert!((f64::from(fout) - ms(62.0)).abs() < 2.0, "fade-out {fout} ms");
         // Tension: the fade-in's ring dragged up 10 px.
-        let (mx, my) = pl::fade_mid(body, body.x, pl::fade_xs(&app.state.session, &g, &pl::clips(&app.state.session)[ci]).0, 0.0, false);
+        let (mx, my) = pl::fade_mid(
+            body,
+            body.x,
+            pl::fade_xs(&app.state.session, &g, &pl::clips(&app.state.session)[ci]).0,
+            0.0,
+            false,
+        );
         app.mouse_move(mx, my);
         assert_eq!(app.state.playlist.hover_handle, Some(pl::Handle::TensionIn));
         drag(&mut app, &mut c, (mx, my), (mx, my - 10.0));
@@ -21375,7 +23557,11 @@ mod tests {
         assert_eq!(get(&app, sb).position, 288);
         assert_eq!(xf(&app), (Some(ms(128, 130.0, 96)), Some(ms(128, 130.0, 96))));
         crate::history_ui::undo(&mut app.state);
-        assert_eq!((get(&app, sb).position, xf(&app)), (192, (Some(ms(224, 130.0, 96)), Some(ms(224, 130.0, 96)))), "undone with the move");
+        assert_eq!(
+            (get(&app, sb).position, xf(&app)),
+            (192, (Some(ms(224, 130.0, 96)), Some(ms(224, 130.0, 96)))),
+            "undone with the move"
+        );
         crate::history_ui::redo(&mut app.state);
         assert_eq!((get(&app, sb).position, xf(&app)), (288, (Some(ms(128, 130.0, 96)), Some(ms(128, 130.0, 96)))));
         crate::history_ui::undo(&mut app.state);
@@ -21422,7 +23608,11 @@ mod tests {
         assert_eq!((get(&app, sa).raw[56] & 3, get(&app, sb).raw[56] & 3), (0, 0), "still the crossfade's");
         assert!(app.hint.contains("Crossfade tension: +2.45"), "{}", app.hint);
         app.tick();
-        assert_eq!((get(&app, sb).fade_in_tension(), get(&app, sa).fade_out_tension()), (t, -t), "as the overlaps make them");
+        assert_eq!(
+            (get(&app, sb).fade_in_tension(), get(&app, sa).fade_out_tension()),
+            (t, -t),
+            "as the overlaps make them"
+        );
         crate::history_ui::undo(&mut app.state);
         assert_eq!((get(&app, sb).fade_in_tension(), get(&app, sa).fade_out_tension()), (0.0, 0.0), "one step");
         crate::history_ui::redo(&mut app.state);
@@ -21441,7 +23631,9 @@ mod tests {
         // Saved and opened again: worked out on opening, nothing changes; saved again, the same bytes.
         let flp = std::env::temp_dir().join(format!("os-app-crossfades-{}.flp", std::process::id()));
         app.save_to(flp.clone());
-        let bytes = |p: &Project| p.arrangements.iter().flat_map(|a| a.clips.iter().map(|c| c.raw[36..57].to_vec())).collect::<Vec<_>>();
+        let bytes = |p: &Project| {
+            p.arrangements.iter().flat_map(|a| a.clips.iter().map(|c| c.raw[36..57].to_vec())).collect::<Vec<_>>()
+        };
         let mut opened = App::new(None);
         opened.open(flp.clone());
         let read = bytes(&opened.state.session.project);
@@ -21525,7 +23717,12 @@ mod tests {
         let (mut app, _, g, bar) = ruler_app(&mut c);
         pl::arr_mut(&mut app.state.session).clips.clear();
         for (t, track) in [(0, 0), (2 * bar, 0), (0, 1), (2 * bar, 1), (4 * bar, 2)] {
-            pl::arr_mut(&mut app.state.session).clips.push(model::Clip::new(t, bar, track, model::ClipSource::Pattern(1)));
+            pl::arr_mut(&mut app.state.session).clips.push(model::Clip::new(
+                t,
+                bar,
+                track,
+                model::ClipSource::Pattern(1),
+            ));
         }
         frame(&mut app, &mut c, None);
         let at = |t: f32, track: u16| (g.x_of(t * bar as f32) + 4.0, g.y_of(track) + 30.0);
@@ -21570,7 +23767,14 @@ mod tests {
             frame(app, c, None);
         };
         let sel = |app: &App| {
-            let mut v: Vec<(u32, u16)> = app.state.playlist.sel.iter().map(|&i| pl::clips(&app.state.session)[i]).map(|c| (c.position / bar, c.track)).collect();
+            let mut v: Vec<(u32, u16)> = app
+                .state
+                .playlist
+                .sel
+                .iter()
+                .map(|&i| pl::clips(&app.state.session)[i])
+                .map(|c| (c.position / bar, c.track))
+                .collect();
             v.sort_unstable();
             v
         };
@@ -21637,7 +23841,12 @@ mod tests {
         let i = pl::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 1, 0).expect("audio clip added");
         let rows = app.state.session.project.channels.len();
         let model::ClipSource::Channel(ch) = pl::clips(&app.state.session)[i].source else { panic!("an audio clip") };
-        assert!(pl::clip_menu(&app.state.session, i, 0.0, 0.0).items.iter().any(|it| it.cmd == pl::Cmd::ClipUniqueSample(i)));
+        assert!(
+            pl::clip_menu(&app.state.session, i, 0.0, 0.0)
+                .items
+                .iter()
+                .any(|it| it.cmd == pl::Cmd::ClipUniqueSample(i))
+        );
 
         pl::run(&mut app, pl::Cmd::ClipUnique(i));
         assert_eq!(app.state.session.project.channels.len(), rows + 1);
@@ -21683,7 +23892,12 @@ mod tests {
         engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.5; 96000]).unwrap();
         crate::playlist::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 1, 0).expect("audio clip added");
         let row = app.state.session.project.channels.len() - 1;
-        app.state.session.project.get_mut().arrangements[0].clips.push(model::Clip::new(0, bar, 2, model::ClipSource::Pattern(1)));
+        app.state.session.project.get_mut().arrangements[0].clips.push(model::Clip::new(
+            0,
+            bar,
+            2,
+            model::ClipSource::Pattern(1),
+        ));
         frame(&mut app, &mut c, None);
         let _ = ruler;
         let tap = |app: &mut App, c: &mut Canvas, track: u16| {
@@ -21773,7 +23987,9 @@ mod tests {
         fn shows(&self, x: f32, y: f32) -> u32 {
             let px = |c: &Canvas| c.pixmap.pixel(x as u32, y as u32).expect("in the canvas");
             let (a, b) = (px(&self.c), px(&self.gone));
-            u32::from(a.red().abs_diff(b.red())) + u32::from(a.green().abs_diff(b.green())) + u32::from(a.blue().abs_diff(b.blue()))
+            u32::from(a.red().abs_diff(b.red()))
+                + u32::from(a.green().abs_diff(b.green()))
+                + u32::from(a.blue().abs_diff(b.blue()))
         }
 
         /// The playlist's grid as `c` shows it (the rest of the window tells of other things, such as what was edited).
@@ -21823,7 +24039,9 @@ mod tests {
         b.app.add_clip_channel(ChannelKind::AudioClip);
         b.app.add_clip_channel(ChannelKind::Automation);
         b.app.state.z = vec![Win::Playlist];
-        let channel = |b: &ClipBench, kind| b.app.state.session.project.channels.iter().rfind(|c| c.kind == kind).expect("channel").index;
+        let channel = |b: &ClipBench, kind| {
+            b.app.state.session.project.channels.iter().rfind(|c| c.kind == kind).expect("channel").index
+        };
         let sources = [
             ClipSource::Pattern(1),
             ClipSource::Channel(channel(&b, ChannelKind::AudioClip)),
@@ -21844,11 +24062,16 @@ mod tests {
             b.app.mouse_down_right();
             b.app.mouse_up();
             assert!(pl::clips(&b.app.state.session).is_empty(), "{src:?} was deleted");
-            let seen = b.frames("the ripple", |b| [b.shows(x, y), b.shows(r.x, y), b.shows(r.x - 4.0, y), b.shows(r.x - 6.0, y)]);
+            let seen = b.frames("the ripple", |b| {
+                [b.shows(x, y), b.shows(r.x, y), b.shows(r.x - 4.0, y), b.shows(r.x - 6.0, y)]
+            });
             let all = format!("{src:?}: {seen:?}");
             assert!((43..=46).contains(&seen.len()), "about 700 ms: {all}");
             assert!(seen[0][0] > 30 && seen[0][1] > seen[0][0], "a fill under a brighter outline at once: {all}");
-            assert!(seen.windows(2).all(|w| w[1][0] <= w[0][0]) && seen[14][0] == 0, "the fill goes in about 210 ms: {all}");
+            assert!(
+                seen.windows(2).all(|w| w[1][0] <= w[0][0]) && seen[14][0] == 0,
+                "the fill goes in about 210 ms: {all}"
+            );
             assert!(seen[0][2] == 0 && seen[18..30].iter().all(|f| f[2] > 0), "the outline grows out: {all}");
             assert!(seen.iter().all(|f| f[3] == 0), "no further than 4 px or so: {all}");
             b.assert_gone("nothing is left of the ripple");
@@ -22055,7 +24278,12 @@ mod tests {
         let to = b.g.clip_rect(&crate::edit::playlist::clips(&b.app.state.session)[0]);
         let seen = b.frames("the long glide", |b| b.left_of(r0.x, to.right() + 1.0, y));
         b.app.mouse_up();
-        assert!(seen[0] > r0.right() && seen[0] < to.x - to.w, "the first frame is between the two: {seen:?} of {} to {}", r0.x, to.x);
+        assert!(
+            seen[0] > r0.right() && seen[0] < to.x - to.w,
+            "the first frame is between the two: {seen:?} of {} to {}",
+            r0.x,
+            to.x
+        );
         crate::anim::set_clock(false);
     }
 
@@ -22103,7 +24331,9 @@ mod tests {
         b.app.drag = Some(Drag::Pl(PlDrag::ResizeR { x0: r0.right(), orig: vec![(0, start)] }));
         b.app.mouse_move(r0.right() + w, y);
         assert_eq!(pl::clips(&b.app.state.session)[0].length, 2 * b.bar, "the clip is that long at once");
-        let seen = b.frames("the right edge", |b| (b.left_of(r0.x - 2.0, r0.right() + w + 2.0, y), b.right_of(r0.x - 2.0, r0.right() + w + 2.0, y)));
+        let seen = b.frames("the right edge", |b| {
+            (b.left_of(r0.x - 2.0, r0.right() + w + 2.0, y), b.right_of(r0.x - 2.0, r0.right() + w + 2.0, y))
+        });
         b.app.mouse_up();
         assert!(seen.iter().all(|e| e.0 == r0.x), "the left edge stays: {seen:?}");
         assert!(seen[0].1 > r0.right() && seen[0].1 < r0.right() + w, "the right edge is on its way: {seen:?}");
@@ -22114,7 +24344,9 @@ mod tests {
         b.app.drag = Some(Drag::Pl(PlDrag::ResizeL { x0: r0.x, orig: vec![(0, start)] }));
         b.app.mouse_move(r0.x + w / 2.0, y);
         assert_eq!(pl::clips(&b.app.state.session)[0].position, b.bar + b.bar / 2, "the clip starts there at once");
-        let seen = b.frames("the left edge", |b| (b.left_of(r0.x - 2.0, r0.right() + 2.0, y), b.right_of(r0.x - 2.0, r0.right() + 2.0, y)));
+        let seen = b.frames("the left edge", |b| {
+            (b.left_of(r0.x - 2.0, r0.right() + 2.0, y), b.right_of(r0.x - 2.0, r0.right() + 2.0, y))
+        });
         b.app.mouse_up();
         assert!(seen.iter().all(|e| e.1 == r0.right()), "the right edge stays: {seen:?}");
         assert!(seen[0].0 > r0.x && seen[0].0 < r0.x + w / 2.0, "the left edge is on its way: {seen:?}");
@@ -22132,13 +24364,29 @@ mod tests {
         let px = |ticks: f32| ticks * b.g.ppt;
         let c = Clip { window: Some((192.0, 576.0)), ..Clip::new(b.bar, 384, 3, ClipSource::Pattern(1)) };
         let drawn = pl::with_edges(&s.session, &b.g, &c, px(-96.0), 0.0);
-        assert_eq!((drawn.position, drawn.length, drawn.window), (b.bar - 96, 480, Some((96.0, 576.0))), "the left edge out");
+        assert_eq!(
+            (drawn.position, drawn.length, drawn.window),
+            (b.bar - 96, 480, Some((96.0, 576.0))),
+            "the left edge out"
+        );
         let drawn = pl::with_edges(&s.session, &b.g, &c, px(96.0), 0.0);
-        assert_eq!((drawn.position, drawn.length, drawn.window), (b.bar + 96, 288, Some((288.0, 576.0))), "the left edge in");
+        assert_eq!(
+            (drawn.position, drawn.length, drawn.window),
+            (b.bar + 96, 288, Some((288.0, 576.0))),
+            "the left edge in"
+        );
         let drawn = pl::with_edges(&s.session, &b.g, &c, 0.0, px(96.0));
-        assert_eq!((drawn.position, drawn.length, drawn.window), (b.bar, 480, Some((192.0, 672.0))), "the right edge out");
+        assert_eq!(
+            (drawn.position, drawn.length, drawn.window),
+            (b.bar, 480, Some((192.0, 672.0))),
+            "the right edge out"
+        );
         let drawn = pl::with_edges(&s.session, &b.g, &c, px(-384.0), 0.0);
-        assert_eq!((drawn.position, drawn.window.map(|w| w.0)), (b.bar - 384, Some(0.0)), "no further than the source's start");
+        assert_eq!(
+            (drawn.position, drawn.window.map(|w| w.0)),
+            (b.bar - 384, Some(0.0)),
+            "no further than the source's start"
+        );
     }
 
     /// Double-clicking a clip flashes the clips sharing its source: up to a 60 % white tint and back over 400 ms,
@@ -22155,7 +24403,9 @@ mod tests {
         frame(&mut app, &mut c, None);
         let spot = |track: u16| (g.x_of(bar as f32 * 1.5) as u32, (g.y_of(track) + 30.0) as u32);
         let (twin, other) = (spot(4), spot(5));
-        let lum = |c: &Canvas, (x, y): (u32, u32)| c.pixmap.pixel(x, y).map_or(0, |p| u32::from(p.red()) + u32::from(p.green()) + u32::from(p.blue()));
+        let lum = |c: &Canvas, (x, y): (u32, u32)| {
+            c.pixmap.pixel(x, y).map_or(0, |p| u32::from(p.red()) + u32::from(p.green()) + u32::from(p.blue()))
+        };
         let (twin0, other0) = (lum(&c, twin), lum(&c, other));
         crate::anim::set_clock(true);
         let mut flash = |app: &mut App, c: &mut Canvas| {
@@ -22185,14 +24435,20 @@ mod tests {
         assert!((24..=28).contains(&seen.len()), "about 400 ms: {twins:?}");
         let peak = twins.iter().position(|&v| v == *twins.iter().max().unwrap()).unwrap();
         assert!(twins[peak] > twin0 + 150 && (5..=8).contains(&peak), "it lights quickly: {twins:?}");
-        assert!(twins[peak..].windows(2).all(|w| w[1] <= w[0]) && *twins.last().unwrap() == twin0, "and fades back: {twins:?}");
+        assert!(
+            twins[peak..].windows(2).all(|w| w[1] <= w[0]) && *twins.last().unwrap() == twin0,
+            "and fades back: {twins:?}"
+        );
         assert!(seen.iter().all(|s| s.1 == other0), "another pattern's clip does not flash");
         // At Off it is a still tint for 400 ms.
         crate::anim::set_level(crate::anim::Level::Off);
         let seen = flash(&mut app, &mut c);
         let twins: Vec<u32> = seen.iter().map(|s| s.0).collect();
         assert!((24..=28).contains(&seen.len()) && twins[0] > twin0 + 150, "{twins:?}");
-        assert!(twins[..twins.len() - 1].iter().all(|&v| v == twins[0]) && *twins.last().unwrap() == twin0, "{twins:?}");
+        assert!(
+            twins[..twins.len() - 1].iter().all(|&v| v == twins[0]) && *twins.last().unwrap() == twin0,
+            "{twins:?}"
+        );
         crate::anim::set_level(crate::anim::Level::Playful);
         crate::anim::set_clock(false);
     }
@@ -22209,7 +24465,10 @@ mod tests {
         assert_eq!(app.state.pattern(), 2);
         assert_eq!(crate::playlist::source(&app.state), ClipSource::Pattern(2));
         crate::playlist::place(&mut app.state, 0, 0);
-        assert_eq!(crate::edit::playlist::clips(&app.state.session).last().map(|c| c.source), Some(ClipSource::Pattern(2)));
+        assert_eq!(
+            crate::edit::playlist::clips(&app.state.session).last().map(|c| c.source),
+            Some(ClipSource::Pattern(2))
+        );
     }
 
     /// Double-click on audio clips follows General ▸ Input ▸ Manage shortcuts: the row whose modifier is held wins,
@@ -22263,7 +24522,11 @@ mod tests {
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let (mut app, ruler, g, bar) = ruler_app(&mut c);
         let ch = app.state.session.project.channels[0].index;
-        app.state.session.project.get_mut().patterns = vec![Pattern { number: 1, notes: vec![Note { length: 24, key: 60, ..Note::step(ch, 0) }], ..Pattern::default() }];
+        app.state.session.project.get_mut().patterns = vec![Pattern {
+            number: 1,
+            notes: vec![Note { length: 24, key: 60, ..Note::step(ch, 0) }],
+            ..Pattern::default()
+        }];
         app.state.session.project.get_mut().arrangements = vec![model::Arrangement {
             number: 1,
             clips: vec![model::Clip::new(0, 8 * bar, 0, model::ClipSource::Pattern(1))],
@@ -22272,9 +24535,19 @@ mod tests {
         app.act(Action::Play);
         std::thread::sleep(std::time::Duration::from_millis(300));
         assert!(app.state.session.transport.playing() && !app.state.session.transport.song());
-        ruler_press(&mut app, &mut c, g.x_of(4.0 * bar as f32) + 1.0, g.x_of(4.0 * bar as f32) + 1.0, ruler.cy(), false);
+        ruler_press(
+            &mut app,
+            &mut c,
+            g.x_of(4.0 * bar as f32) + 1.0,
+            g.x_of(4.0 * bar as f32) + 1.0,
+            ruler.cy(),
+            false,
+        );
         std::thread::sleep(std::time::Duration::from_millis(300));
-        assert!(app.state.song_mode() && app.state.session.transport.playing() && app.state.session.transport.song(), "the song plays");
+        assert!(
+            app.state.song_mode() && app.state.session.transport.playing() && app.state.session.transport.song(),
+            "the song plays"
+        );
         let tick = app.state.session.transport.tick();
         assert!(tick >= f64::from(4 * bar) && tick < f64::from(5 * bar), "from the clicked bar: {tick}");
         app.act(Action::Stop);
@@ -22303,7 +24576,11 @@ mod tests {
         let at = |t: u32, track: u16| (g.x_of(t as f32) + 10.0, g.y_of(track) + 30.0);
         let drag = |app: &mut App, c: &mut Canvas, (x0, y0): (f32, f32), (x1, y1): (f32, f32), right: bool| {
             app.mouse_move(x0, y0);
-            if right { app.mouse_down_right() } else { app.mouse_down() }
+            if right {
+                app.mouse_down_right()
+            } else {
+                app.mouse_down()
+            }
             for i in 1..=10 {
                 let k = i as f32 / 10.0;
                 app.mouse_move(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k);
@@ -22312,7 +24589,9 @@ mod tests {
             frame(app, c, None);
         };
         let tap = |app: &mut App, c: &mut Canvas, p: (f32, f32), right: bool| drag(app, c, p, p, right);
-        let on_track = |app: &App, t: u16| -> Vec<model::Clip> { pl::clips(&app.state.session).iter().filter(|c| c.track == t).copied().collect() };
+        let on_track = |app: &App, t: u16| -> Vec<model::Clip> {
+            pl::clips(&app.state.session).iter().filter(|c| c.track == t).copied().collect()
+        };
 
         // Draw: a click places the current pattern (one bar when empty).
         tap(&mut app, &mut c, at(0, 0), false);
@@ -22487,7 +24766,9 @@ mod tests {
             app.mouse_up();
             frame(app, c, None);
         };
-        let pos = |app: &App, t: u16| pl::clips(&app.state.session).iter().find(|c| c.track == t).map(|c| (c.position, c.group())).unwrap();
+        let pos = |app: &App, t: u16| {
+            pl::clips(&app.state.session).iter().find(|c| c.track == t).map(|c| (c.position, c.group())).unwrap()
+        };
         // Clips on tracks 0 and 1 grouped; a loose clip on track 2.
         for t in 0..3 {
             drag(&mut app, &mut c, at(t as u32 * bar, t), at(t as u32 * bar, t));
@@ -22524,7 +24805,12 @@ mod tests {
         app.key(&Key::Character("G".into()), false, true);
         app.shift = false;
         assert!(crate::enable_groups::on());
-        let opt = (0..60).find(|&i| views::menus::item_at(views::menus::OPTIONS_MENU, i).is_some_and(|it| it.label == "Grouped clips move together")).unwrap();
+        let opt = (0..60)
+            .find(|&i| {
+                views::menus::item_at(views::menus::OPTIONS_MENU, i)
+                    .is_some_and(|it| it.label == "Grouped clips move together")
+            })
+            .unwrap();
         app.menu_item(views::menus::OPTIONS_MENU, opt);
         assert!(!crate::enable_groups::on());
         app.menu_item(views::menus::OPTIONS_MENU, opt);
@@ -22542,9 +24828,12 @@ mod tests {
         use crate::keys::{Key, NamedKey};
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let mut app = App::new(None);
-        let all = vec![Win::Playlist, Win::Mixer, Win::Plugin, Win::ChannelRack, Win::Perf, Win::Tapper, Win::PianoRoll];
+        let all =
+            vec![Win::Playlist, Win::Mixer, Win::Plugin, Win::ChannelRack, Win::Perf, Win::Tapper, Win::PianoRoll];
         let f12 = Key::Named(NamedKey::F12);
-        let view = |label: &str| (0..60).find(|&i| views::menus::item_at(views::menus::VIEW, i).is_some_and(|it| it.label == label)).unwrap();
+        let view = |label: &str| {
+            (0..60).find(|&i| views::menus::item_at(views::menus::VIEW, i).is_some_and(|it| it.label == label)).unwrap()
+        };
         for label in ["Close all windows", "Close all plugin windows", "Close all unfocused windows"] {
             let it = views::menus::item_at(views::menus::VIEW, view(label)).unwrap();
             assert!(views::menus::works(views::menus::VIEW, it), "{label} is not greyed out");
@@ -22562,7 +24851,11 @@ mod tests {
         // Alt+F12: only the channel settings window (and hosted plugin windows).
         app.state.z = all.clone();
         app.key(&f12, false, true);
-        assert_eq!(app.state.z, vec![Win::Playlist, Win::Mixer, Win::ChannelRack, Win::Perf, Win::Tapper, Win::PianoRoll], "the Tempo tapper stays too");
+        assert_eq!(
+            app.state.z,
+            vec![Win::Playlist, Win::Mixer, Win::ChannelRack, Win::Perf, Win::Tapper, Win::PianoRoll],
+            "the Tempo tapper stays too"
+        );
         app.state.z = all.clone();
         app.menu_item(views::menus::VIEW, view("Close all plugin windows"));
         assert!(!app.state.shown(Win::Plugin) && app.state.z.len() == all.len() - 1);
@@ -22608,8 +24901,11 @@ mod tests {
         use crate::song_pos_ui::handle_x;
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let mut app = App::new(None);
-        app.state.session.project.get_mut().arrangements =
-            vec![model::Arrangement { number: 1, clips: vec![model::Clip::new(0, 3168, 0, model::ClipSource::Pattern(1))], ..Default::default() }];
+        app.state.session.project.get_mut().arrangements = vec![model::Arrangement {
+            number: 1,
+            clips: vec![model::Clip::new(0, 3168, 0, model::ClipSource::Pattern(1))],
+            ..Default::default()
+        }];
         app.state.set_song_mode(true);
         app.state.session.song_pos = 0;
         frame(&mut app, &mut c, None);
@@ -22706,7 +25002,8 @@ mod tests {
             frame(app, c, None);
         };
         let on_track = |app: &App, t: u16| -> Vec<model::Clip> {
-            let mut v: Vec<model::Clip> = pl::clips(&app.state.session).iter().filter(|c| c.track == t).copied().collect();
+            let mut v: Vec<model::Clip> =
+                pl::clips(&app.state.session).iter().filter(|c| c.track == t).copied().collect();
             v.sort_by_key(|c| c.position);
             v
         };
@@ -22721,7 +25018,17 @@ mod tests {
         }
         app.shift = false;
         let grid_of = crate::snap::EditorSnap::Grid;
-        assert_eq!(seen, vec![grid_of(Snap::Line), grid_of(Snap::Cell), grid_of(Snap::Beat), grid_of(Snap::Bar), grid_of(Snap::None), grid_of(Snap::Line)]);
+        assert_eq!(
+            seen,
+            vec![
+                grid_of(Snap::Line),
+                grid_of(Snap::Cell),
+                grid_of(Snap::Beat),
+                grid_of(Snap::Bar),
+                grid_of(Snap::None),
+                grid_of(Snap::Line)
+            ]
+        );
         app.state.playlist.snap = grid_of(Snap::Cell);
 
         // Two clips, grouped with Shift+G: they select and move as one.
@@ -22736,12 +25043,20 @@ mod tests {
         assert!(groups[0] != 0 && groups[0] == groups[1], "{groups:?}");
         app.key(&Key::Character("d".into()), true, false);
         drag(&mut app, &mut c, at(0, 0), (g.x_of(2.0 * bar as f32) + 10.0, g.y_of(0) + 30.0));
-        assert_eq!((on_track(&app, 0)[0].position, on_track(&app, 1)[0].position), (2 * bar, 3 * bar), "the group moved together");
+        assert_eq!(
+            (on_track(&app, 0)[0].position, on_track(&app, 1)[0].position),
+            (2 * bar, 3 * bar),
+            "the group moved together"
+        );
         assert_eq!(app.state.playlist.sel.len(), 2, "clicking a grouped clip selects its group");
         // A duplicate is a group of its own; the copy keeps the shape.
         app.key(&Key::Character("b".into()), true, false);
         let (orig, copy) = (on_track(&app, 0)[0], on_track(&app, 0)[1]);
-        assert_eq!((orig.group(), copy.group(), on_track(&app, 1)[1].group()), (1, 2, 2), "the copy takes the lowest free number");
+        assert_eq!(
+            (orig.group(), copy.group(), on_track(&app, 1)[1].group()),
+            (1, 2, 2),
+            "the copy takes the lowest free number"
+        );
         // The group survives saving.
         let path = std::env::temp_dir().join(format!("openstudio-pl-groups-{}.flp", std::process::id()));
         app.save_to(path.clone());
@@ -22759,7 +25074,9 @@ mod tests {
         assert!(app.state.playlist.sel.is_empty(), "ungrouping deselects the clips, as in FL");
         // A new group takes the lowest number no clip uses: group 2 left, group 1 free again.
         app.key(&Key::Character("a".into()), true, false);
-        let loose: Vec<usize> = (0..pl::clips(&app.state.session).len()).filter(|&i| pl::clips(&app.state.session)[i].group() == 0).collect();
+        let loose: Vec<usize> = (0..pl::clips(&app.state.session).len())
+            .filter(|&i| pl::clips(&app.state.session)[i].group() == 0)
+            .collect();
         app.state.playlist.sel = loose;
         app.shift = true;
         app.key(&Key::Character("G".into()), false, false);
@@ -22771,11 +25088,20 @@ mod tests {
         app.key(&Key::Character("d".into()), true, false);
 
         // End zooms on the selection (all clips when none is selected).
-        app.state.playlist.sel = vec![pl::clips(&app.state.session).iter().position(|c| c.track == 0 && c.position == 2 * bar).unwrap()];
+        app.state.playlist.sel =
+            vec![pl::clips(&app.state.session).iter().position(|c| c.track == 0 && c.position == 2 * bar).unwrap()];
         app.key(&Key::Named(NamedKey::End), false, false);
-        assert!((app.state.playlist_bar_w - 600.0f32.min(grid.w)).abs() < 0.01, "one bar fills the view: {}", app.state.playlist_bar_w);
+        assert!(
+            (app.state.playlist_bar_w - 600.0f32.min(grid.w)).abs() < 0.01,
+            "one bar fills the view: {}",
+            app.state.playlist_bar_w
+        );
         assert!((app.state.playlist_scroll.0 - 2.0 * app.state.playlist_bar_w).abs() < 0.01);
-        assert_eq!(app.state.playlist.row_h, pl::ROW_MAX, "one selected track fills the view's height (up to the maximum)");
+        assert_eq!(
+            app.state.playlist.row_h,
+            pl::ROW_MAX,
+            "one selected track fills the view's height (up to the maximum)"
+        );
         app.state.playlist.row_h = pl::ROW_H;
         app.state.playlist_bar_w = crate::views::playlist::BAR_W;
         app.state.playlist_scroll = (0.0, 0.0);
@@ -22785,7 +25111,12 @@ mod tests {
         // Right-Shift+drag across clips from empty grid (Draw tool) slices them; no clip is placed. The left Shift
         // does not start a slice (FL places a clip there).
         let g = pl::PGeom::new(&app.state, grid);
-        app.state.session.project.get_mut().arrangements[0].clips.push(model::Clip::new(0, 2 * bar, 4, model::ClipSource::Pattern(1)));
+        app.state.session.project.get_mut().arrangements[0].clips.push(model::Clip::new(
+            0,
+            2 * bar,
+            4,
+            model::ClipSource::Pattern(1),
+        ));
         let n = pl::clips(&app.state.session).len();
         app.shift = true;
         app.mouse_move(g.x_of(bar as f32), g.y_of(3) + 30.0);
@@ -22802,7 +25133,10 @@ mod tests {
         app.shift = false;
         app.rshift = false;
         assert_eq!(pl::clips(&app.state.session).len(), n + 1);
-        assert_eq!(on_track(&app, 4).iter().map(|c| (c.position, c.length)).collect::<Vec<_>>(), vec![(0, bar), (bar, bar)]);
+        assert_eq!(
+            on_track(&app, 4).iter().map(|c| (c.position, c.length)).collect::<Vec<_>>(),
+            vec![(0, bar), (bar, bar)]
+        );
 
         // Alt+wheel (headers, ruler or grid) changes the track height by 6 px a notch, 16..280 px; Ctrl+wheel over the
         // headers and the plain wheel over the ruler zoom time.
@@ -22841,7 +25175,10 @@ mod tests {
         app.mouse_move(header.cx(), header.cy());
         app.wheel(0.0, 1.0, false, true);
         app.ease_to_end();
-        assert!(app.state.playlist_bar_w > w0 && app.state.playlist.row_h == pl::ROW_H, "Ctrl+wheel over the headers zooms time");
+        assert!(
+            app.state.playlist_bar_w > w0 && app.state.playlist.row_h == pl::ROW_H,
+            "Ctrl+wheel over the headers zooms time"
+        );
         app.state.playlist_bar_w = w0;
         app.state.playlist_scroll = (0.0, 0.0);
         frame(&mut app, &mut c, None);
@@ -22854,7 +25191,11 @@ mod tests {
         let w1 = app.state.playlist_bar_w;
         app.wheel(0.0, 1.0, false, false);
         app.alt = false;
-        assert_eq!((app.state.playlist_bar_w, app.state.playlist.row_h), (w1, pl::ROW_H + 6.0), "Alt+wheel over the ruler: track height");
+        assert_eq!(
+            (app.state.playlist_bar_w, app.state.playlist.row_h),
+            (w1, pl::ROW_H + 6.0),
+            "Alt+wheel over the ruler: track height"
+        );
         app.state.playlist.row_h = pl::ROW_H;
         app.state.playlist_bar_w = w0;
         app.state.playlist_scroll = (0.0, 0.0);
@@ -22869,11 +25210,17 @@ mod tests {
 
         // Ctrl+P and Ctrl+Shift+P switch performance mode (spec: ui/performance-mode.md §1).
         app.key(&Key::Character("p".into()), true, false);
-        assert_eq!((app.state.message.as_deref(), app.state.session.project.performance), (Some("Performance mode: on"), Some(true)));
+        assert_eq!(
+            (app.state.message.as_deref(), app.state.session.project.performance),
+            (Some("Performance mode: on"), Some(true))
+        );
         app.shift = true;
         app.key(&Key::Character("P".into()), true, false);
         app.shift = false;
-        assert_eq!((app.state.message.as_deref(), app.state.session.project.performance), (Some("Performance mode: off"), Some(false)));
+        assert_eq!(
+            (app.state.message.as_deref(), app.state.session.project.performance),
+            (Some("Performance mode: off"), Some(false))
+        );
 
         // The track height, time zoom and scroll are saved with the project and come back when it opens.
         app.state.playlist.row_h = 60.0;
@@ -22884,7 +25231,10 @@ mod tests {
         let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
         let v = back.playlist_view.expect("view saved");
         assert_eq!((v.row_px(), v.height(), v.scroll_y()), (60, 22, 24));
-        assert!((v.ticks_per_px() - f64::from(bar) / 90.0).abs() < 1e-9 && (v.left() - 180.0 * f64::from(bar) / 90.0).abs() < 1e-6);
+        assert!(
+            (v.ticks_per_px() - f64::from(bar) / 90.0).abs() < 1e-9
+                && (v.left() - 180.0 * f64::from(bar) / 90.0).abs() < 1e-6
+        );
         app.state.playlist.row_h = pl::ROW_H;
         app.state.playlist_bar_w = w0;
         app.state.playlist_scroll = (0.0, 0.0);
@@ -22935,8 +25285,14 @@ mod tests {
         // Headers still take clicks inside the grid's rows.
         let g = pl::PGeom::new(&app.state, grid);
         let head = hit_rect(&app, &Action::PlHeader(2));
-        assert!(head.y >= grid.y && app.top_hit(head.cx(), g.y_of(2) + 20.0).is_some_and(|h| h.action == Action::PlHeader(2)));
-        assert!(app.top_hit(head.cx(), grid.y + 2.0).is_some_and(|h| h.action == Action::PlHeader(1)), "the partly shown row");
+        assert!(
+            head.y >= grid.y
+                && app.top_hit(head.cx(), g.y_of(2) + 20.0).is_some_and(|h| h.action == Action::PlHeader(2))
+        );
+        assert!(
+            app.top_hit(head.cx(), grid.y + 2.0).is_some_and(|h| h.action == Action::PlHeader(1)),
+            "the partly shown row"
+        );
         assert!(!app.state.playlist.stretch);
         let r = hit_rect(&app, &Action::PlStretch);
         click(&mut app, &mut c, r);
@@ -22971,7 +25327,8 @@ mod tests {
         app.state.playlist.reset();
         app.state.session.song_pos = 0;
         app.state.z = vec![Win::Playlist];
-        app.state.session.project.get_mut().patterns[0].notes = (0..16).map(|i| Note { length: 24, key: 60 + (i % 5) as u16 * 2, ..Note::step(0, i * 48) }).collect();
+        app.state.session.project.get_mut().patterns[0].notes =
+            (0..16).map(|i| Note { length: 24, key: 60 + (i % 5) as u16 * 2, ..Note::step(0, i * 48) }).collect();
         let bar = 4 * u32::from(app.state.session.project.ppq);
         {
             let a = pl::arr_mut(&mut app.state.session);
@@ -22991,7 +25348,8 @@ mod tests {
         pl::add_point(&mut app.state.session, ch, 11.0, 0.1);
         app.state.playlist.range = None;
         frame(&mut app, &mut c, None);
-        app.state.playlist.hover_clip = pl::clips(&app.state.session).iter().position(|c| c.source == model::ClipSource::Channel(ch));
+        app.state.playlist.hover_clip =
+            pl::clips(&app.state.session).iter().position(|c| c.source == model::ClipSource::Channel(ch));
         let mut popup = pl::options_menu(&app.state, 220.0, 105.0);
         popup.sub = Some(0);
         app.state.playlist.popup = Some(popup);
@@ -23009,18 +25367,33 @@ mod tests {
         // designs. The audio clip's waveform is made up.
         app.state.playlist.row_h = pl::ROW_H;
         app.add_clip_channel(ChannelKind::AudioClip);
-        let audio = app.state.session.project.get_mut().channels.iter_mut().rfind(|c| c.kind == ChannelKind::AudioClip).unwrap();
+        let audio = app
+            .state
+            .session
+            .project
+            .get_mut()
+            .channels
+            .iter_mut()
+            .rfind(|c| c.kind == ChannelKind::AudioClip)
+            .unwrap();
         audio.sample_path = Some("shot.wav".into());
-        let peaks = (0..400).map(|i| (i as f32 / 9.0).sin().abs() * (1.0 - i as f32 / 400.0)).map(|a| (-a, a)).collect();
+        let peaks =
+            (0..400).map(|i| (i as f32 / 9.0).sin().abs() * (1.0 - i as f32 / 400.0)).map(|a| (-a, a)).collect();
         let wave = pl::Wave { rate: 44100, frames: 400 * 64, per: 64, peaks };
         app.state.session.samples.waves.borrow_mut().insert("shot.wav".into(), Some(std::rc::Rc::new(wave)));
         for design in [Design::Citrus, Design::Lemon] {
             app.set_design(design, false);
-            for (kind, list) in [(pl::PickKind::Pattern, "patterns"), (pl::PickKind::Audio, "audio"), (pl::PickKind::Automation, "automation")] {
+            for (kind, list) in [
+                (pl::PickKind::Pattern, "patterns"),
+                (pl::PickKind::Audio, "audio"),
+                (pl::PickKind::Automation, "automation"),
+            ] {
                 app.state.playlist.picker = kind;
                 app.state.playlist.pick_rows[kind as usize] = 90.0;
                 frame(&mut app, &mut c, None);
-                c.pixmap.save_png(dir.join(format!("pl_pick_{list}_{}.png", format!("{design:?}").to_lowercase()))).unwrap();
+                c.pixmap
+                    .save_png(dir.join(format!("pl_pick_{list}_{}.png", format!("{design:?}").to_lowercase())))
+                    .unwrap();
             }
         }
     }
@@ -23037,7 +25410,8 @@ mod tests {
         app.state.session.project = crate::locked::Locked::new(test_project());
         app.state.z = vec![Win::PianoRoll];
         app.state.selected_channel = 0;
-        app.state.session.project.get_mut().patterns[0].notes = (0..16).map(|i| Note { length: 24, key: 60 + (i % 5) as u16 * 2, ..Note::step(0, i * 48) }).collect();
+        app.state.session.project.get_mut().patterns[0].notes =
+            (0..16).map(|i| Note { length: 24, key: 60 + (i % 5) as u16 * 2, ..Note::step(0, i * 48) }).collect();
         app.state.session.project.get_mut().patterns[0].notes.push(Note { length: 96, key: 55, ..Note::step(1, 96) });
         crate::piano_tools::add_marker(&mut app.state, 384);
         frame(&mut app, &mut c, None);
@@ -23117,14 +25491,19 @@ mod tests {
         app.state.session.project.get_mut().mixer[6].swap = true;
         app.state.session.project.get_mut().mixer[2].enabled = false;
         app.state.session.project.get_mut().mixer[3].name = Some("Drums".into());
-        app.state.session.project.get_mut().mixer[3].slots[0] = Some(model::SlotPlugin { id: model::Id::NONE, name: "Test Delay".into(), state: Vec::new() });
+        app.state.session.project.get_mut().mixer[3].slots[0] =
+            Some(model::SlotPlugin { id: model::Id::NONE, name: "Test Delay".into(), state: Vec::new() });
         app.state.session.project.get_mut().mixer[3].slot_on[1] = false;
         mx::select(&mut app.state, 6, true);
         mx::select(&mut app.state, 3, true);
         app.state.mixer.meters = (0..18)
             .map(|i| {
                 let db = [crate::meters::to_db(0.12 * i as f32), crate::meters::to_db(0.1 * i as f32)];
-                crate::meters::Meter { db, hold: db.map(|d| if d > crate::meters::SILENT { d + 3.0 } else { d }), held: [0.0; 2] }
+                crate::meters::Meter {
+                    db,
+                    hold: db.map(|d| if d > crate::meters::SILENT { d + 3.0 } else { d }),
+                    held: [0.0; 2],
+                }
             })
             .collect();
         frame(&mut app, &mut c, None);
@@ -23169,11 +25548,19 @@ mod tests {
         };
         app.key(&f8, false, false);
         assert!(pal::is_open(&app.state) && app.state.playlist.popup.is_none(), "F8 opens the palette, not a menu");
-        let heads: Vec<Row> = pal::rows(&app.state).into_iter().filter(|r| matches!(r, Row::Head { major: true, .. })).collect();
-        assert_eq!(heads, [Row::Head { label: "Instruments".into(), major: true }, Row::Head { label: "Effects".into(), major: true }]);
+        let heads: Vec<Row> =
+            pal::rows(&app.state).into_iter().filter(|r| matches!(r, Row::Head { major: true, .. })).collect();
+        assert_eq!(
+            heads,
+            [
+                Row::Head { label: "Instruments".into(), major: true },
+                Row::Head { label: "Effects".into(), major: true }
+            ]
+        );
         // An effect: the selected track's first empty slot.
         crate::mixer::select(&mut app.state, 2, false);
-        app.state.session.project.get_mut().mixer[2].slots[0] = Some(model::SlotPlugin { id: model::Id::NONE, name: "Taken".into(), state: Vec::new() });
+        app.state.session.project.get_mut().mixer[2].slots[0] =
+            Some(model::SlotPlugin { id: model::Id::NONE, name: "Taken".into(), state: Vec::new() });
         pick(&mut app, &mut c, "Test FX");
         assert!(!pal::is_open(&app.state), "a pick closes it");
         assert_eq!(crate::edit::mixer::slot_name(&app.state.session, 2, 1).as_deref(), Some("Test FX"));
@@ -23191,7 +25578,10 @@ mod tests {
         pick(&mut app, &mut c, crate::osc3::LEMON_TRIO);
         assert_eq!(app.state.session.project.channels.len(), n + 1);
         assert_eq!(app.state.selected_channel, n);
-        assert_eq!(app.state.session.pending_plugin, Some((n, app.state.session.plugins.index_of(crate::osc3::LEMON_TRIO).unwrap())));
+        assert_eq!(
+            app.state.session.pending_plugin,
+            Some((n, app.state.session.plugins.index_of(crate::osc3::LEMON_TRIO).unwrap()))
+        );
         // An empty mixer slot's palette: effects only, into that slot.
         app.open_plugin_palette(crate::plugin_menu::Target::Fx(Some(4)), (100.0, 100.0), None);
         assert_eq!(pal::title(&app.state.palette), "Add effect");
@@ -23216,14 +25606,23 @@ mod tests {
         app.mark_saved();
         assert!(app.state.session.hosted_rows.contains(&1), "Lemon Sampler plays the sampler channels");
         app.state.rack.sel = [1, 3].into();
-        let entry = views::menus::MENUS[TOOLS_MENU].cols.iter().flat_map(|(_, items)| items.iter()).position(|it| it.label == DECLICK_LABEL).unwrap();
+        let entry = views::menus::MENUS[TOOLS_MENU]
+            .cols
+            .iter()
+            .flat_map(|(_, items)| items.iter())
+            .position(|it| it.label == DECLICK_LABEL)
+            .unwrap();
         frame(&mut app, &mut c, None);
         let tools = hit_rect(&app, &Action::Menu(TOOLS_MENU));
         click(&mut app, &mut c, tools);
         let row = hit_rect(&app, &Action::MenuSub(TOOLS_MENU, entry));
         click(&mut app, &mut c, row);
         let p = app.state.playlist.popup.clone().expect("the submenu opens");
-        assert_eq!((app.state.menu_open, app.state.menu_sub), (Some(TOOLS_MENU), Some(entry)), "over the open dropdown");
+        assert_eq!(
+            (app.state.menu_open, app.state.menu_sub),
+            (Some(TOOLS_MENU), Some(entry)),
+            "over the open dropdown"
+        );
         assert_eq!((p.x, p.y), (row.right(), row.y - 2.0), "right of its row");
         assert_eq!(p.items, crate::rack::declick_items(&app.state));
         // The entry again closes the submenu only; a click elsewhere closes both.
@@ -23237,7 +25636,10 @@ mod tests {
         click(&mut app, &mut c, tools);
         click(&mut app, &mut c, row);
         let item = hit_rect(&app, &Action::PlPopup(3));
-        assert!(app.top_hit(item.cx(), item.cy()).is_some_and(|h| h.action == Action::PlPopup(3)), "the submenu is over the dropdown");
+        assert!(
+            app.top_hit(item.cx(), item.cy()).is_some_and(|h| h.action == Action::PlPopup(3)),
+            "the submenu is over the dropdown"
+        );
         app.state.session.dirty = false;
         click(&mut app, &mut c, item);
         assert!(app.state.playlist.popup.is_none() && app.state.menu_open.is_none(), "a pick closes both");
@@ -23248,7 +25650,11 @@ mod tests {
         app.plugin_tick();
         let mut ch = app.state.session.project.channels[1].clone();
         ch.sound.declick = 0;
-        crate::plugins::store_sampler(&crate::settings_file::store(), &mut ch, &app.state.session.plugins.state(1).unwrap());
+        crate::plugins::store_sampler(
+            &crate::settings_file::store(),
+            &mut ch,
+            &app.state.session.plugins.state(1).unwrap(),
+        );
         assert_eq!(ch.sound.declick, 3);
         // Without a selection the modes are greyed out and change nothing.
         app.state.rack.sel.clear();
@@ -23280,12 +25686,26 @@ mod tests {
         app.state.session.plugins.effects = crate::plugins::builtin_effects();
         app.sync_samplers(None);
         app.state.session.plugins.create_effect(1, 0, 0, None).expect("an effect in a mixer slot");
-        assert!(app.state.session.plugins.hosted.len() >= 2 && app.state.editor_host.editors.values().all(|e| !e.detached));
+        assert!(
+            app.state.session.plugins.hosted.len() >= 2 && app.state.editor_host.editors.values().all(|e| !e.detached)
+        );
         let items = submenu(TOOLS_MENU, EDITORS_LABEL).unwrap()(&app.state);
         let rack = crate::rack::options_menu(&app.state, 0.0, 0.0);
-        assert_eq!(rack.items.iter().find(|i| i.label == EDITORS_LABEL).map(|i| &i.children), Some(&items), "the rack's is the same");
+        assert_eq!(
+            rack.items.iter().find(|i| i.label == EDITORS_LABEL).map(|i| &i.children),
+            Some(&items),
+            "the rack's is the same"
+        );
         crate::playlist::run(&mut app, items[1].cmd.clone());
-        assert!(app.state.session.plugins.hosted.keys().all(|k| app.state.editor_host.editors.get(k).is_some_and(|e| e.detached)), "Detached");
+        assert!(
+            app.state.session.plugins.hosted.keys().all(|k| app
+                .state
+                .editor_host
+                .editors
+                .get(k)
+                .is_some_and(|e| e.detached)),
+            "Detached"
+        );
         crate::playlist::run(&mut app, items[0].cmd.clone());
         assert!(app.state.editor_host.editors.values().all(|e| !e.detached), "Attached");
     }
@@ -23305,7 +25725,12 @@ mod tests {
         app.state.plugdb.rebuild(&app.state.session.plugins);
         crate::mixer::select(&mut app.state, 2, false);
         let index = app.state.session.plugins.effects.len() - 1;
-        let entry = views::menus::MENUS[ADD_MENU].cols.iter().flat_map(|(_, items)| items.iter()).position(|it| it.label == "Effect").unwrap();
+        let entry = views::menus::MENUS[ADD_MENU]
+            .cols
+            .iter()
+            .flat_map(|(_, items)| items.iter())
+            .position(|it| it.label == "Effect")
+            .unwrap();
         let pick = |app: &mut App, c: &mut Canvas| {
             frame(app, c, None);
             let add = hit_rect(app, &Action::Menu(ADD_MENU));
@@ -23315,11 +25740,16 @@ mod tests {
             let p = app.state.playlist.popup.clone().expect("the effect menu opens");
             assert!(!p.items.iter().any(|i| i.label == "Generators"), "effects only");
             assert!(p.items.iter().any(|i| i.label == "Manage plugins..."));
-            let i = p.items.iter().position(|i| i.cmd == Cmd::Plugin(PlugCmd::Effect { index, slot: None })).expect("Test FX is listed");
+            let i = p
+                .items
+                .iter()
+                .position(|i| i.cmd == Cmd::Plugin(PlugCmd::Effect { index, slot: None }))
+                .expect("Test FX is listed");
             let item = hit_rect(app, &Action::PlPopup(i));
             click(app, c, item);
         };
-        app.state.session.project.get_mut().mixer[2].slots[0] = Some(model::SlotPlugin { id: model::Id::NONE, name: "Taken".into(), state: Vec::new() });
+        app.state.session.project.get_mut().mixer[2].slots[0] =
+            Some(model::SlotPlugin { id: model::Id::NONE, name: "Taken".into(), state: Vec::new() });
         pick(&mut app, &mut c);
         assert_eq!(crate::edit::mixer::slot_name(&app.state.session, 2, 1).as_deref(), Some("Test FX"));
         assert!(app.state.menu_open.is_none() && app.state.playlist.popup.is_none());
@@ -23345,8 +25775,11 @@ mod tests {
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
-        let index = |m: usize, label: &str| MENUS[m].cols.iter().flat_map(|(_, items)| items.iter()).position(|it| it.label == label).unwrap();
-        let (gens, pats, fx) = (section_key("Generators").unwrap(), section_key("Patterns").unwrap(), section_key("Effects").unwrap());
+        let index = |m: usize, label: &str| {
+            MENUS[m].cols.iter().flat_map(|(_, items)| items.iter()).position(|it| it.label == label).unwrap()
+        };
+        let (gens, pats, fx) =
+            (section_key("Generators").unwrap(), section_key("Patterns").unwrap(), section_key("Effects").unwrap());
         let s = &mut app.state;
         s.show_browser = false;
         s.browser_tab = 0;
@@ -23357,10 +25790,25 @@ mod tests {
         let s = &app.state;
         assert!(s.show_browser && s.browser_tab == PROJECT_TAB && s.browser_search.is_empty());
         assert_eq!(s.browser_sel.as_ref(), Some(&pats));
-        assert!(s.browser_open.contains(&project_root()) && s.browser_open.contains(&pats) && !s.browser_open.contains(&gens));
+        assert!(
+            s.browser_open.contains(&project_root())
+                && s.browser_open.contains(&pats)
+                && !s.browser_open.contains(&gens)
+        );
         app.menu_item(VIEW, index(VIEW, "Effects in use"));
-        let open: Vec<(String, Option<bool>)> = rows(&app.state).into_iter().filter(|r| r.depth == 1).map(|r| (r.label, r.open)).collect();
-        assert_eq!(open, [("History".into(), Some(false)), ("Patterns".into(), Some(false)), ("Effects".into(), Some(true)), ("Generators".into(), Some(false)), ("Remote control".into(), Some(false)), ("Samples".into(), Some(false))]);
+        let open: Vec<(String, Option<bool>)> =
+            rows(&app.state).into_iter().filter(|r| r.depth == 1).map(|r| (r.label, r.open)).collect();
+        assert_eq!(
+            open,
+            [
+                ("History".into(), Some(false)),
+                ("Patterns".into(), Some(false)),
+                ("Effects".into(), Some(true)),
+                ("Generators".into(), Some(false)),
+                ("Remote control".into(), Some(false)),
+                ("Samples".into(), Some(false))
+            ]
+        );
         assert_eq!(app.state.browser_sel.as_ref(), Some(&fx));
         app.menu_item(VIEW, index(VIEW, "Instruments in use"));
         assert_eq!(app.state.browser_sel.as_ref(), Some(&gens));
@@ -23370,7 +25818,12 @@ mod tests {
         app.state.show_browser = false;
         app.menu_item(VIEW, index(VIEW, "Plugin library"));
         let s = &app.state;
-        assert!(s.show_browser && s.browser_tab == PLUGIN_TAB && s.browser_open.contains(&db_fx) && s.browser_open.contains(&gens));
+        assert!(
+            s.show_browser
+                && s.browser_tab == PLUGIN_TAB
+                && s.browser_open.contains(&db_fx)
+                && s.browser_open.contains(&gens)
+        );
         app.state.browser_tab = 0;
         app.menu_item(ADD_MENU, index(ADD_MENU, "Browse plugin library"));
         assert_eq!(app.state.browser_tab, PLUGIN_TAB);
@@ -23412,7 +25865,12 @@ mod tests {
         app.menu_item(ADD_MENU, index(ADD_MENU, "Browse all installed plugins"));
         let installed = format!("{PLUGIN_TAB}:Plugin library/Installed");
         let s = &app.state;
-        assert!(s.show_browser && s.browser_tab == PLUGIN_TAB && s.browser_open.contains(&installed) && s.browser_sel.as_ref() == Some(&installed));
+        assert!(
+            s.show_browser
+                && s.browser_tab == PLUGIN_TAB
+                && s.browser_open.contains(&installed)
+                && s.browser_sel.as_ref() == Some(&installed)
+        );
         app.menu_item(ADD_MENU, index(ADD_MENU, "Browse presets"));
         let presets = crate::views::browser::presets_key();
         let s = &app.state;
@@ -23430,7 +25888,11 @@ mod tests {
         use crate::keys::Key;
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
-        app.state.session.project.get_mut().patterns.push(model::Pattern { number: 2, name: Some("Drums".into()), ..Default::default() });
+        app.state.session.project.get_mut().patterns.push(model::Pattern {
+            number: 2,
+            name: Some("Drums".into()),
+            ..Default::default()
+        });
         app.state.set_pattern(2);
         let (pats, fx) = (section_key("Patterns").unwrap(), section_key("Effects").unwrap());
         let reset = |app: &mut App| {
@@ -23443,12 +25905,21 @@ mod tests {
             s.browser_open.remove(&project_root());
             s.browser_open.insert(fx.clone());
         };
-        let entry = MENUS[PATTERNS].cols.iter().flat_map(|(_, items)| items.iter()).position(|it| it.label == "Open in project browser").unwrap();
+        let entry = MENUS[PATTERNS]
+            .cols
+            .iter()
+            .flat_map(|(_, items)| items.iter())
+            .position(|it| it.label == "Open in project browser")
+            .unwrap();
         assert!(works(PATTERNS, item_at(PATTERNS, entry).unwrap()));
         let check = |app: &App, want: &str| {
             let s = &app.state;
             assert!(s.show_browser && s.browser_tab == PROJECT_TAB && s.browser_search.is_empty());
-            assert!(s.browser_open.contains(&project_root()) && s.browser_open.contains(&pats) && s.browser_open.contains(&fx));
+            assert!(
+                s.browser_open.contains(&project_root())
+                    && s.browser_open.contains(&pats)
+                    && s.browser_open.contains(&fx)
+            );
             assert_eq!(s.browser_sel.as_deref(), Some(want));
         };
         let drums = |app: &App| rows(&app.state).into_iter().find(|r| r.item == Item::Pattern(2)).map(|r| r.key);
@@ -23494,7 +25965,8 @@ mod tests {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
         frame(&mut app, &mut c, None);
-        let hint = |app: &App, a: &Action| app.hits.iter().rev().find(|h| &h.action == a).map(|h| h.hint.to_string()).unwrap();
+        let hint =
+            |app: &App, a: &Action| app.hits.iter().rev().find(|h| &h.action == a).map(|h| h.hint.to_string()).unwrap();
         for (a, h) in [
             (Action::Util(Util::Undo), "Undo / Undo history (Ctrl+Z)"),
             (Action::Util(Util::Help), "Help index / About..."),
@@ -23554,7 +26026,13 @@ mod tests {
             let b = hit_rect(&app, &Action::ToggleWin(w));
             for _ in 0..2 {
                 right(&mut app, &mut c, b, (b.cx(), b.cy()));
-                assert!(app.state.shown(w) && app.state.in_front(w) && app.state.wins[slot].maxed && !app.state.wins[slot].mini, "{w:?}");
+                assert!(
+                    app.state.shown(w)
+                        && app.state.in_front(w)
+                        && app.state.wins[slot].maxed
+                        && !app.state.wins[slot].mini,
+                    "{w:?}"
+                );
             }
         }
         // Browser: the plugin picker, the browser itself left as it is.
@@ -23596,7 +26074,10 @@ mod tests {
         pick(&mut app, &mut c, "SMPTE 29.97 fps (drop)");
         assert_eq!(app.state.clock.mode, Mode::Smpte(3));
         assert_eq!(dots(&app), ["SMPTE 29.97 fps (drop)", "Step"]);
-        assert_eq!(app.hits.iter().find(|h| h.action == Action::Clock).unwrap().hint, "Song position (minute:second:frame)");
+        assert_eq!(
+            app.hits.iter().find(|h| h.action == Action::Clock).unwrap().hint,
+            "Song position (minute:second:frame)"
+        );
         // A left click from SMPTE: Bar; then M:S:CS and back.
         click(&mut app, &mut c, clock);
         assert_eq!(app.state.clock.mode, Mode::Bar);
@@ -23624,7 +26105,10 @@ mod tests {
         }
         app.act(Action::Clock);
         let next = App::new(None);
-        assert_eq!(next.state.toolbar, Opts { separators: false, flat: true, hint_bar: true, hidden: false, chords: false });
+        assert_eq!(
+            next.state.toolbar,
+            Opts { separators: false, flat: true, hint_bar: true, hidden: false, chords: false }
+        );
         assert_eq!(next.state.clock.mode, crate::clock::Mode::Msc);
     }
 
@@ -23643,11 +26127,21 @@ mod tests {
             app.state.menu_open = Some(menu);
             frame(&mut app, &mut c, None);
             for it in m.cols.iter().flat_map(|(_, items)| items.iter()).filter(|it| matches!(it.kind, Kind::Item)) {
-                let Some(h) = app.hits.iter().rev().find(|h| h.hint == it.label || h.action == Action::Placeholder(it.label)) else { continue };
+                let Some(h) =
+                    app.hits.iter().rev().find(|h| h.hint == it.label || h.action == Action::Placeholder(it.label))
+                else {
+                    continue;
+                };
                 let label = c.text_width(f, &label_now(&app.state, menu, it));
                 let key = if it.shortcut.is_empty() { 0.0 } else { c.text_width(f.italic(), shortcut_now(it)) + 4.0 };
                 let end = h.rect.right() - if it.sub { 13.0 } else { 8.0 } - key;
-                assert!(h.rect.x + 20.0 + label <= end, "{}: {:?} ends at {} past {end}", m.title, it.label, h.rect.x + 20.0 + label);
+                assert!(
+                    h.rect.x + 20.0 + label <= end,
+                    "{}: {:?} ends at {} past {end}",
+                    m.title,
+                    it.label,
+                    h.rect.x + 20.0 + label
+                );
             }
         }
     }
@@ -23666,12 +26160,16 @@ mod tests {
             frame(app, c, None);
             let pb = hit_rect(app, &Action::PatternNext);
             let (x0, y0) = (pb.x as u32 + 4, pb.y as u32 + 6);
-            (x0..x0 + 12).flat_map(|x| (y0..pb.bottom() as u32 - 6).map(move |y| (x, y))).map(|(x, y)| c.pixmap.pixel(x, y).unwrap()).collect::<Vec<_>>()
+            (x0..x0 + 12)
+                .flat_map(|x| (y0..pb.bottom() as u32 - 6).map(move |y| (x, y)))
+                .map(|(x, y)| c.pixmap.pixel(x, y).unwrap())
+                .collect::<Vec<_>>()
         };
         let empty = left(&mut app, &mut c, "");
         assert_eq!(left(&mut app, &mut c, "P1"), empty, "a short name is right-aligned");
         // The first letter shows: names differing only there draw differently.
-        let (a, b) = (left(&mut app, &mut c, "Lemon Sampler and more"), left(&mut app, &mut c, "Wemon Sampler and more"));
+        let (a, b) =
+            (left(&mut app, &mut c, "Lemon Sampler and more"), left(&mut app, &mut c, "Wemon Sampler and more"));
         assert!(a != empty && a != b, "a long name shows its start");
     }
 
@@ -23691,13 +26189,20 @@ mod tests {
             let r = hit_rect(app, &a);
             app.mouse_move(r.cx(), r.cy());
             let v0 = read(app);
-            turns.iter().map(|&d| {
-                app.wheel(0.0, d, false, false);
-                read(app) - v0
-            }).collect::<Vec<f32>>()
+            turns
+                .iter()
+                .map(|&d| {
+                    app.wheel(0.0, d, false, false);
+                    read(app) - v0
+                })
+                .collect::<Vec<f32>>()
         };
         let steps = |one: f32| [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 2.0, 1.0].map(|n| n * one).to_vec();
-        assert_eq!(seen(&mut app, Action::PatternNext, &|a| f32::from(a.state.pattern())), steps(1.0), "pattern picker");
+        assert_eq!(
+            seen(&mut app, Action::PatternNext, &|a| f32::from(a.state.pattern())),
+            steps(1.0),
+            "pattern picker"
+        );
         let track = |a: &App| f32::from(a.state.session.project.channels[0].mixer_track);
         assert_eq!(seen(&mut app, Action::RackMixer(0), &track), steps(1.0), "mixer track box");
         let id = crate::knobs::KnobId::MasterVol;
@@ -23757,7 +26262,10 @@ mod tests {
             app.mouse_move(r.cx(), r.bottom() - 4.0);
             frame(app, c, None);
             let y0 = (r.y + 5.0 + c.line_height(ui::Font::new(14))) as u32;
-            (r.x as u32 + 7..r.x as u32 + 300).flat_map(|x| (y0 + 3..y0 + 12).map(move |y| (x, y))).map(|(x, y)| c.pixmap.pixel(x, y).unwrap()).collect::<Vec<_>>()
+            (r.x as u32 + 7..r.x as u32 + 300)
+                .flat_map(|x| (y0 + 3..y0 + 12).map(move |y| (x, y)))
+                .map(|(x, y)| c.pixmap.pixel(x, y).unwrap())
+                .collect::<Vec<_>>()
         };
         let empty = second(&mut app, &mut c, "Short");
         let long = "Click: plugin window, Shift+click: rename, right-click: channel menu, drag: move the channel to another row";
@@ -23778,7 +26286,12 @@ mod tests {
         crate::edit::patterns::pat_mut(&mut app.state.session, 1).notes.clear();
         let set_to = |app: &App| -> Vec<u32> {
             let items = crate::rack::length_menu(&app.state.session, 0.0, 0.0).items;
-            items.into_iter().filter_map(|it| if let crate::playlist::Cmd::Rack(RCmd::SetLen(Some(v))) = it.cmd { Some(v) } else { None }).collect()
+            items
+                .into_iter()
+                .filter_map(
+                    |it| if let crate::playlist::Cmd::Rack(RCmd::SetLen(Some(v))) = it.cmd { Some(v) } else { None },
+                )
+                .collect()
         };
         // 4/4 and no marker: one 16-step bar, beats of 4.
         let s = &app.state;
@@ -23826,7 +26339,10 @@ mod tests {
         let b = hit_rect(&app, &Action::RackRoll(1));
         // Clear of the preview's mute button at its left end.
         let shade = |q: f32| at(&c, b.x + b.w * q, b.y + 15.0);
-        assert!(shade(0.1) == shade(0.45) && shade(0.45) != shade(0.55) && shade(0.55) == shade(0.95), "two bars over the width");
+        assert!(
+            shade(0.1) == shade(0.45) && shade(0.45) != shade(0.55) && shade(0.55) == shade(0.95),
+            "two bars over the width"
+        );
     }
 
     /// The rack's preview options (spec: ui/channel-rack.md §17): Show a mute button on the piano roll preview puts the
@@ -23840,7 +26356,9 @@ mod tests {
         let ch = app.state.session.project.channels[1].index;
         let ps = crate::edit::rack::per_step(&app.state.session);
         let n = app.state.pattern().max(1);
-        crate::edit::patterns::pat_mut(&mut app.state.session, n).notes.push(model::Note { length: ps, ..model::Note::step(ch, 12 * ps) });
+        crate::edit::patterns::pat_mut(&mut app.state.session, n)
+            .notes
+            .push(model::Note { length: ps, ..model::Note::step(ch, 12 * ps) });
         app.state.raise(Win::ChannelRack);
         frame(&mut app, &mut c, None);
         let roll = hit_rect(&app, &Action::RackRoll(1));
@@ -23859,7 +26377,9 @@ mod tests {
         let x = |k: u32| (hit_rect(&app, &Action::Step(0, k)).x + 6.0) as u32;
         let (x10, x12) = (x(10), x(12));
         app.state.rack_roll_view = true;
-        let column = |c: &Canvas, x: u32| (roll.y as u32 + 2..roll.bottom() as u32 - 2).map(|y| c.pixmap.pixel(x, y).unwrap()).collect::<Vec<_>>();
+        let column = |c: &Canvas, x: u32| {
+            (roll.y as u32 + 2..roll.bottom() as u32 - 2).map(|y| c.pixmap.pixel(x, y).unwrap()).collect::<Vec<_>>()
+        };
         let both = |app: &mut App, c: &mut Canvas| {
             frame(app, c, None);
             (column(c, x10), column(c, x12))
@@ -23886,7 +26406,10 @@ mod tests {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
         frame(&mut app, &mut c, None);
-        assert_eq!(app.state.toolbar, Opts { separators: true, flat: false, hint_bar: false, hidden: false, chords: false });
+        assert_eq!(
+            app.state.toolbar,
+            Opts { separators: true, flat: false, hint_bar: false, hidden: false, chords: false }
+        );
         // The menu, from the hint panel and from bare background.
         let open = |app: &mut App, c: &mut Canvas, (x, y): (f32, f32)| {
             app.mouse_move(x, y);
@@ -23918,9 +26441,13 @@ mod tests {
         // The factory presets (no user ones here), the classic layout's checked.
         let presets: Vec<_> = items.iter().skip_while(|i| i.label != "Presets").skip(1).collect();
         assert!(presets.len() == crate::toolbar::PRESETS.len() && presets.iter().all(|i| i.enabled));
-        assert_eq!(presets.iter().filter(|i| i.mark == Mark::Radio(true)).map(|i| i.label.as_ref()).collect::<Vec<&str>>(), ["Classic"]);
+        assert_eq!(
+            presets.iter().filter(|i| i.mark == Mark::Radio(true)).map(|i| i.label.as_ref()).collect::<Vec<&str>>(),
+            ["Classic"]
+        );
         // VIEW > Toolbars ▸ is the same menu.
-        let entry = MENUS[VIEW].cols.iter().flat_map(|(_, items)| items.iter()).position(|it| it.label == "Toolbars").unwrap();
+        let entry =
+            MENUS[VIEW].cols.iter().flat_map(|(_, items)| items.iter()).position(|it| it.label == "Toolbars").unwrap();
         assert!(works(VIEW, item_at(VIEW, entry).unwrap()));
         assert_eq!(submenu(VIEW, "Toolbars").unwrap()(&app.state), items);
         let pick = |app: &mut App, c: &mut Canvas, label: &str| {
@@ -23947,7 +26474,10 @@ mod tests {
         app.damage = Damage::None;
         app.damage_band(CPU_RECT);
         let (d, b) = (app.take_damage(), band(&app.state, 1920.0));
-        assert!(matches!(&d, Some(Some(v)) if v.iter().any(|r| r.contains(b.x, b.y) && r.contains(b.right() - 1.0, b.bottom() - 1.0))), "{d:?}");
+        assert!(
+            matches!(&d, Some(Some(v)) if v.iter().any(|r| r.contains(b.x, b.y) && r.contains(b.right() - 1.0, b.bottom() - 1.0))),
+            "{d:?}"
+        );
         frame_damage(&mut app, &mut c, d);
         assert_eq!((column(&c, 595), column(&c, 990)), (s1, s2));
         pick(&mut app, &mut c, "Separators");
@@ -23967,7 +26497,9 @@ mod tests {
         assert!(p.red() < 0x20 && p.green() < 0x20 && p.blue() < 0x20, "{p:?}");
         app.damage = Damage::None;
         app.damage_band(HINT_RECT);
-        assert!(matches!(app.take_damage(), Some(Some(v)) if v.iter().any(|r| r.contains(hb.x, hb.y) && r.contains(hb.right() - 1.0, hb.bottom() - 1.0))));
+        assert!(
+            matches!(app.take_damage(), Some(Some(v)) if v.iter().any(|r| r.contains(hb.x, hb.y) && r.contains(hb.right() - 1.0, hb.bottom() - 1.0)))
+        );
         pick(&mut app, &mut c, "Status bar");
         assert!(!app.state.toolbar.hint_bar);
         // Hide (Ctrl+F11): no toolbar; the browser and the workspace from the top, the floating playlist up with them.
@@ -24005,7 +26537,16 @@ mod tests {
         app.mouse_down_right();
         app.mouse_up();
         frame(app, c, None);
-        let i = app.state.playlist.popup.as_ref().expect("the Toolbars menu").items.iter().position(|it| it.label == label).unwrap_or_else(|| panic!("{label}"));
+        let i = app
+            .state
+            .playlist
+            .popup
+            .as_ref()
+            .expect("the Toolbars menu")
+            .items
+            .iter()
+            .position(|it| it.label == label)
+            .unwrap_or_else(|| panic!("{label}"));
         click(app, c, hit_rect(app, &Action::PlPopup(i)));
     }
 
@@ -24031,7 +26572,12 @@ mod tests {
         app.state.session.project = crate::locked::Locked::new(test_project());
         app.mouse_move(1300.0, 600.0);
         frame(&mut app, &mut c, None);
-        let block = |c: &Canvas, x0: u32| (0..40).flat_map(|y| (0..192).map(move |x| (x, y))).map(|(x, y)| c.pixmap.pixel(x0 + x, y).unwrap()).collect::<Vec<_>>();
+        let block = |c: &Canvas, x0: u32| {
+            (0..40)
+                .flat_map(|y| (0..192).map(move |x| (x, y)))
+                .map(|(x, y)| c.pixmap.pixel(x0 + x, y).unwrap())
+                .collect::<Vec<_>>()
+        };
         let home = block(&c, 315);
         let (play, tempo) = (hit_rect(&app, &Action::Play), hit_rect(&app, &Action::Tempo));
         let digits = app.state.tempo_digits.get();
@@ -24050,7 +26596,12 @@ mod tests {
         let panel = views::band_rect(&app.state, HINT_RECT);
         assert_eq!(panel, Rect { x: HINT_RECT.x + 128.0, ..HINT_RECT });
         let damage = app.take_damage().flatten().expect("rects");
-        assert!(damage.iter().any(|r| r.contains(panel.x, panel.y) && r.contains(panel.right() - 1.0, panel.bottom() - 1.0)), "{damage:?}");
+        assert!(
+            damage
+                .iter()
+                .any(|r| r.contains(panel.x, panel.y) && r.contains(panel.right() - 1.0, panel.bottom() - 1.0)),
+            "{damage:?}"
+        );
     }
 
     /// The toolbar editor (spec: ui/toolbar-menu.md §8): Toolbars ▸ Edit puts grips and the palette up; a panel dragged
@@ -24075,7 +26626,10 @@ mod tests {
         // A panel's controls give way to the panel itself: no Play hit, the hint panel one thing to drag.
         assert!(!app.hits.iter().any(|h| h.action == Action::Play));
         let hint = hit_rect(&app, &Action::Bar(BarHit::Item(0, 0)));
-        assert_eq!(app.top_hit(hint.cx(), hint.cy()).map(|h| h.hint.to_string()).as_deref(), Some("Hint panel - drag to move it, onto the palette to take it off"));
+        assert_eq!(
+            app.top_hit(hint.cx(), hint.cy()).map(|h| h.hint.to_string()).as_deref(),
+            Some("Hint panel - drag to move it, onto the palette to take it off")
+        );
         // Dragged onto the palette: off the toolbar, which keeps the layout in settings.txt.
         drag_to(&mut app, &mut c, (hint.cx(), hint.cy()), (600.0, pal.y + 40.0));
         assert!(!app.state.bar.layout.has(Panel::Hint));
@@ -24094,7 +26648,10 @@ mod tests {
         let r = hit_rect(&app, &Action::Bar(BarHit::Rows(1)));
         click(&mut app, &mut c, r);
         assert_eq!(app.state.bar.layout.rows.len(), 1);
-        assert_eq!((views::band_h(&app.state), app.state.work_rect().y, app.state.win_rect(Win::Playlist).y), (42.0, 42.0, 259.0));
+        assert_eq!(
+            (views::band_h(&app.state), app.state.work_rect().y, app.state.win_rect(Win::Playlist).y),
+            (42.0, 42.0, 259.0)
+        );
         assert_eq!(views::palette_rect(&app.state).map(|p| p.y), Some(42.0));
         // Done: the controls answer again; the layout is the one the next start loads.
         let r = hit_rect(&app, &Action::Bar(BarHit::Done));
@@ -24155,7 +26712,12 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).ok().and_then(|t| Layout::parse(&t)), Some(mine.clone()));
         assert_eq!(app.state.bar.name(), "Mine");
         let items = views::menus::toolbar_items(&app.state);
-        let user: Vec<_> = items.iter().skip_while(|i| i.label != "User presets").skip(1).map(|i| (i.label.to_string(), i.mark)).collect();
+        let user: Vec<_> = items
+            .iter()
+            .skip_while(|i| i.label != "User presets")
+            .skip(1)
+            .map(|i| (i.label.to_string(), i.mark))
+            .collect();
         assert_eq!(user, [("Mine".to_string(), Mark::Radio(true))]);
         assert!(items.iter().filter(|i| i.mark == Mark::Radio(true)).count() == 1);
         // Classic, then Mine again from its menu entry.
@@ -24163,7 +26725,10 @@ mod tests {
         assert_eq!((app.state.bar.layout.clone(), views::band_h(&app.state)), (Layout::classic(), 83.0));
         let r = hit_rect(&app, &Action::Bar(BarHit::Presets));
         click(&mut app, &mut c, r);
-        assert!(!app.state.playlist.popup.as_ref().unwrap().items.iter().any(|i| i.label == "Delete preset" && i.enabled), "a factory preset stays");
+        assert!(
+            !app.state.playlist.popup.as_ref().unwrap().items.iter().any(|i| i.label == "Delete preset" && i.enabled),
+            "a factory preset stays"
+        );
         app.state.playlist.popup = None;
         editor_pick(&mut app, &mut c, "Mine");
         assert_eq!(app.state.bar.layout, mine);
@@ -24263,23 +26828,42 @@ mod tests {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
         // A file's groups: Drums, then Unsorted.
-        crate::edit::rack::set_groups(&mut app.state.session, &[Group { name: "Drums".into(), members: [0, 3].into_iter().collect() }], Some(1));
+        crate::edit::rack::set_groups(
+            &mut app.state.session,
+            &[Group { name: "Drums".into(), members: [0, 3].into_iter().collect() }],
+            Some(1),
+        );
         app.state.rack.select_only(1);
         app.state.selected_channel = 1;
         let before = (app.state.playlist.source, app.state.playlist.picker);
         let clips = pl::clips(&app.state.session).len();
-        let names = |app: &App| crate::rack::groups(&app.state.session.project).iter().map(|g| g.name.clone()).collect::<Vec<_>>();
+        let names = |app: &App| {
+            crate::rack::groups(&app.state.session.project).iter().map(|g| g.name.clone()).collect::<Vec<_>>()
+        };
         // Audio clip.
         app.menu_item(ADD_MENU, entry("Audio clip"));
         let s = &app.state;
         let ch = s.session.project.channels.last().unwrap();
-        assert_eq!((s.session.project.channels.len(), ch.index, ch.kind, ch.name.as_deref()), (6, 5, ChannelKind::AudioClip, Some("Audio Clip")));
+        assert_eq!(
+            (s.session.project.channels.len(), ch.index, ch.kind, ch.name.as_deref()),
+            (6, 5, ChannelKind::AudioClip, Some("Audio Clip"))
+        );
         assert_eq!((ch.mixer_track, ch.sample_path.as_deref(), ch.sound), (0, None, Default::default()));
         assert_eq!((s.rack.sel.iter().copied().collect::<Vec<_>>(), s.selected_channel), (vec![5], 5));
-        assert_eq!((names(&app), crate::rack::unsorted_at(&app.state.session.project), crate::rack::filter(&app.state.session.project)), (vec!["Drums".into(), "Audio".into()], Some(2), Filter::Group(1)));
+        assert_eq!(
+            (
+                names(&app),
+                crate::rack::unsorted_at(&app.state.session.project),
+                crate::rack::filter(&app.state.session.project)
+            ),
+            (vec!["Drums".into(), "Audio".into()], Some(2), Filter::Group(1))
+        );
         let s = &app.state;
         assert_eq!(crate::rack::groups(&s.session.project)[1].members.iter().copied().collect::<Vec<_>>(), [5]);
-        assert_eq!((s.playlist.source, s.playlist.picker, pl::clips(&s.session).len()), (Some(ClipSource::Channel(5)), PickKind::Audio, clips));
+        assert_eq!(
+            (s.playlist.source, s.playlist.picker, pl::clips(&s.session).len()),
+            (Some(ClipSource::Channel(5)), PickKind::Audio, clips)
+        );
         assert_eq!(s.session.pending_open, Some(5), "its settings (Lemon Sampler's window) open");
         assert!(app.unsaved());
         // Automation clip.
@@ -24287,20 +26871,36 @@ mod tests {
         app.menu_item(ADD_MENU, entry("Automation clip"));
         let s = &app.state;
         let ch = s.session.project.channels.last().unwrap();
-        assert_eq!((ch.index, ch.kind, ch.name.as_deref(), ch.mixer_track), (6, ChannelKind::Automation, Some("Automation Clip"), 0));
+        assert_eq!(
+            (ch.index, ch.kind, ch.name.as_deref(), ch.mixer_track),
+            (6, ChannelKind::Automation, Some("Automation Clip"), 0)
+        );
         let a = s.session.project.automation(6).expect("its points").clone();
         let pts: Vec<_> = a.points.iter().map(|p| (p.beat, p.value, p.tension, p.mode)).collect();
         assert_eq!(pts, [(0.0, 0.5, 0.0, AutoMode::Single), (4.0, 0.5, 0.0, AutoMode::Single)]);
         assert!(a.targets.is_empty() && a.lfo.mode == 1);
-        assert_eq!((names(&app), crate::rack::unsorted_at(&app.state.session.project), crate::rack::filter(&app.state.session.project)), (vec!["Drums".into(), "Audio".into(), "Automation".into()], Some(3), Filter::Group(2)));
+        assert_eq!(
+            (
+                names(&app),
+                crate::rack::unsorted_at(&app.state.session.project),
+                crate::rack::filter(&app.state.session.project)
+            ),
+            (vec!["Drums".into(), "Audio".into(), "Automation".into()], Some(3), Filter::Group(2))
+        );
         let s = &app.state;
-        assert!(s.shown(Win::Plugin) && s.plugin_channel == 6 && s.session.pending_open.is_none(), "its channel window opens");
+        assert!(
+            s.shown(Win::Plugin) && s.plugin_channel == 6 && s.session.pending_open.is_none(),
+            "its channel window opens"
+        );
         assert_eq!((s.playlist.source, s.playlist.picker), (Some(ClipSource::Channel(6)), PickKind::Automation));
         // Another audio clip: a unique name, the same group.
         app.menu_item(ADD_MENU, entry("Audio clip"));
         let s = &app.state;
         assert_eq!(s.session.project.channels[7].name.as_deref(), Some("Audio Clip #2"));
-        assert_eq!((crate::rack::groups(&s.session.project).len(), crate::rack::filter(&s.session.project)), (3, Filter::Group(1)));
+        assert_eq!(
+            (crate::rack::groups(&s.session.project).len(), crate::rack::filter(&s.session.project)),
+            (3, Filter::Group(1))
+        );
         assert_eq!(crate::rack::groups(&s.session.project)[1].members.iter().copied().collect::<Vec<_>>(), [5, 7]);
         // Saved as FL stores them: types 4 and 5, the groups before Unsorted, the automation's points and no link.
         let path = std::env::temp_dir().join(format!("os_add_clips_{}.flp", std::process::id()));
@@ -24308,25 +26908,56 @@ mod tests {
         let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
         let _ = std::fs::remove_file(&path);
         assert_eq!(back.groups, ["Drums", "Audio", "Automation", model::UNSORTED_GROUP]);
-        let kinds: Vec<_> = back.channels[5..].iter().map(|c| (c.kind, c.name.clone().unwrap_or_default(), c.rack.group)).collect();
-        assert_eq!(kinds, [(ChannelKind::AudioClip, "Audio Clip".into(), Some(1)), (ChannelKind::Automation, "Automation Clip".into(), Some(2)), (ChannelKind::AudioClip, "Audio Clip #2".into(), Some(1))]);
+        let kinds: Vec<_> =
+            back.channels[5..].iter().map(|c| (c.kind, c.name.clone().unwrap_or_default(), c.rack.group)).collect();
+        assert_eq!(
+            kinds,
+            [
+                (ChannelKind::AudioClip, "Audio Clip".into(), Some(1)),
+                (ChannelKind::Automation, "Automation Clip".into(), Some(2)),
+                (ChannelKind::AudioClip, "Audio Clip #2".into(), Some(1))
+            ]
+        );
         assert_eq!(back.current_group, Some(1));
         let a2 = back.automation(6).expect("saved points");
         assert_eq!((&a2.points, &a2.targets, a2.lfo.mode), (&a.points, &Vec::new(), 1));
         // Undo (Ctrl+Z), one step each: the channel goes, the groups, filter, selection and clip source come back.
         let undo = |app: &mut App| crate::playlist::run(app, crate::playlist::Cmd::Undo);
         assert_eq!(undo(&mut app).as_deref(), Some("Undo: add audio clip"));
-        assert_eq!((app.state.session.project.channels.len(), crate::rack::groups(&app.state.session.project)[1].members.len()), (7, 1));
+        assert_eq!(
+            (
+                app.state.session.project.channels.len(),
+                crate::rack::groups(&app.state.session.project)[1].members.len()
+            ),
+            (7, 1)
+        );
         assert_eq!(undo(&mut app).as_deref(), Some("Undo: add automation clip"));
         let s = &app.state;
         assert_eq!((s.session.project.channels.len(), s.session.project.automation(6).is_none()), (6, true));
-        assert_eq!((names(&app), crate::rack::filter(&app.state.session.project), app.state.selected_channel), (vec!["Drums".into(), "Audio".into()], Filter::Group(1), 5));
+        assert_eq!(
+            (names(&app), crate::rack::filter(&app.state.session.project), app.state.selected_channel),
+            (vec!["Drums".into(), "Audio".into()], Filter::Group(1), 5)
+        );
         undo(&mut app);
         let s = &app.state;
         assert_eq!(s.session.project.channels.len(), 5);
-        assert_eq!((names(&app), crate::rack::unsorted_at(&app.state.session.project), crate::rack::filter(&app.state.session.project)), (vec!["Drums".into()], Some(1), Filter::All));
+        assert_eq!(
+            (
+                names(&app),
+                crate::rack::unsorted_at(&app.state.session.project),
+                crate::rack::filter(&app.state.session.project)
+            ),
+            (vec!["Drums".into()], Some(1), Filter::All)
+        );
         let s = &app.state;
-        assert_eq!((s.rack.sel.iter().copied().collect::<Vec<_>>(), s.selected_channel, (s.playlist.source, s.playlist.picker)), (vec![1], 1, before));
+        assert_eq!(
+            (
+                s.rack.sel.iter().copied().collect::<Vec<_>>(),
+                s.selected_channel,
+                (s.playlist.source, s.playlist.picker)
+            ),
+            (vec![1], 1, before)
+        );
     }
 
     /// ADD > Layer (spec: ui/add-clip-channels.md §4): a layer channel last in the rack whose children are the selected
@@ -24345,13 +26976,19 @@ mod tests {
         app.menu_item(ADD_MENU, entry("Layer"));
         let s = &app.state;
         let ch = s.session.project.channels.last().unwrap();
-        assert_eq!((s.session.project.channels.len(), ch.kind, ch.name.as_deref(), ch.volume), (n + 1, ChannelKind::Layer, Some("Layer"), 1.0));
+        assert_eq!(
+            (s.session.project.channels.len(), ch.kind, ch.name.as_deref(), ch.volume),
+            (n + 1, ChannelKind::Layer, Some("Layer"), 1.0)
+        );
         assert_eq!(ch.layer_children, wanted);
         assert_eq!((s.selected_channel, s.rack.sel.iter().copied().collect::<Vec<_>>()), (n, vec![n]));
         // A second one is named apart; with nothing else selected it has the first layer as its only child.
         app.menu_item(ADD_MENU, entry("Layer"));
         let ch = app.state.session.project.channels.last().unwrap();
-        assert_eq!((ch.name.as_deref(), ch.layer_children.clone()), (Some("Layer #2"), vec![app.state.session.project.channels[n].index]));
+        assert_eq!(
+            (ch.name.as_deref(), ch.layer_children.clone()),
+            (Some("Layer #2"), vec![app.state.session.project.channels[n].index])
+        );
         // The writer keeps it a layer with its children.
         let back = flp::project::load(&flp::project::create(&app.state.session.project).unwrap()).unwrap();
         let saved = back.channels.iter().find(|c| c.name.as_deref() == Some("Layer")).unwrap();
@@ -24393,12 +27030,18 @@ mod tests {
         app.state.session.project.get_mut().patterns = vec![p1.clone(), p2, p3];
         let mut cut = Clip::new(1536, 192, 2, ClipSource::Pattern(1));
         cut.window = Some((96.0, 288.0));
-        let clips = vec![Clip::new(192, 384, 0, ClipSource::Pattern(1)), Clip::new(768, 384, 1, ClipSource::Pattern(2)), cut];
+        let clips =
+            vec![Clip::new(192, 384, 0, ClipSource::Pattern(1)), Clip::new(768, 384, 1, ClipSource::Pattern(2)), cut];
         pl::arr_mut(&mut app.state.session).clips = clips.clone();
         app.state.playlist.sel = vec![1];
         let before = (app.state.session.project.patterns.clone(), clips.clone());
         app.state.set_pattern(1);
-        let entry = MENUS[PATTERNS].cols.iter().flat_map(|(_, items)| items.iter()).position(|it| it.label == "Split by instrument").unwrap();
+        let entry = MENUS[PATTERNS]
+            .cols
+            .iter()
+            .flat_map(|(_, items)| items.iter())
+            .position(|it| it.label == "Split by instrument")
+            .unwrap();
         assert!(works(PATTERNS, item_at(PATTERNS, entry).unwrap()));
         let popup = pattern_popup(0.0, 0.0);
         let it = popup.items.iter().find(|i| i.label == "Split by instrument").unwrap();
@@ -24406,7 +27049,12 @@ mod tests {
         app.menu_item(PATTERNS, entry);
         let s = &app.state;
         let pat = |n: u16| s.session.project.pattern(n).unwrap();
-        let summary = |n: u16| (pat(n).name.clone().unwrap_or_default(), pat(n).notes.iter().map(|x| (x.channel, x.position)).collect::<Vec<_>>());
+        let summary = |n: u16| {
+            (
+                pat(n).name.clone().unwrap_or_default(),
+                pat(n).notes.iter().map(|x| (x.channel, x.position)).collect::<Vec<_>>(),
+            )
+        };
         assert_eq!(summary(1), ("Kick".into(), vec![(0, 24), (0, 72)]));
         assert_eq!(summary(2), ("Snare".into(), vec![(3, 48)]));
         assert_eq!(summary(3), ("Clap".into(), vec![(1, 0), (1, 96)]));
@@ -24414,7 +27062,11 @@ mod tests {
         assert_eq!(pat(5).notes.len(), 2);
         for n in 2..=3 {
             let p = pat(n);
-            assert_eq!((p.color, &p.markers, &p.loops, p.length, p.controls.is_empty()), (color, &p1.markers, &p1.loops, None, true), "pattern {n}");
+            assert_eq!(
+                (p.color, &p.markers, &p.loops, p.length, p.controls.is_empty()),
+                (color, &p1.markers, &p1.loops, None, true),
+                "pattern {n}"
+            );
         }
         assert_eq!((pat(1).color, &pat(1).controls, &pat(1).markers), (color, &p1.controls, &p1.markers));
         assert_eq!(s.pattern(), 1, "the first stays current");
@@ -24435,7 +27087,14 @@ mod tests {
         let n = app.state.session.history.at();
         app.pattern_cmd(PCmd::SplitByChannel);
         let s = &app.state;
-        assert_eq!((s.session.project.patterns.len(), s.session.project.pattern(3).unwrap().name.as_deref(), pl::clips(&s.session).len()), (3, Some("Hat"), 3));
+        assert_eq!(
+            (
+                s.session.project.patterns.len(),
+                s.session.project.pattern(3).unwrap().name.as_deref(),
+                pl::clips(&s.session).len()
+            ),
+            (3, Some("Hat"), 3)
+        );
         assert_eq!(s.session.history.at(), n + 1);
         app.state.set_pattern(7);
         app.pattern_cmd(PCmd::SplitByChannel);
@@ -24468,7 +27127,10 @@ mod tests {
         app.state.session.plugins.available = crate::plugins::builtin();
         app.sync_samplers(None);
         app.mark_saved();
-        assert!(app.state.session.hosted_rows.contains(&a) && app.state.session.hosted_rows.contains(&b), "Lemon Sampler plays the audio clips");
+        assert!(
+            app.state.session.hosted_rows.contains(&a) && app.state.session.hosted_rows.contains(&b),
+            "Lemon Sampler plays the audio clips"
+        );
         let sampler = |app: &App, row: usize| {
             let p = app.state.session.plugins.hosted[&row].plugin.lock().unwrap();
             let mut st = [0u32; 4];
@@ -24477,36 +27139,61 @@ mod tests {
             }
             st[3] as i32
         };
-        let methods = |app: &App| app.state.session.project.channels.iter().map(|ch| ch.sound.stretch_mode()).collect::<Vec<_>>();
+        let methods =
+            |app: &App| app.state.session.project.channels.iter().map(|ch| ch.sound.stretch_mode()).collect::<Vec<_>>();
         // The submenu: the methods as audio/time-stretch.md names them, the second column from Auto.
-        let labels: Vec<String> = crate::rack::stretch_items(true).iter().map(|i| if i.col { "|".into() } else { i.label.to_string() }).collect();
+        let labels: Vec<String> = crate::rack::stretch_items(true)
+            .iter()
+            .map(|i| if i.col { "|".into() } else { i.label.to_string() })
+            .collect();
         let want = "Realtime Resample Stretch Stretch Pro Elastique e3 generic e3 mono Special Slice stretch Slice map | Auto Legacy e2 generic e2 transient e2 mono e2 speech";
         assert_eq!(labels.join(" "), want);
         let items = crate::rack::stretch_items(true);
         assert!(items.iter().all(|i| i.mark == Mark::None && (i.head || i.col || i.enabled)), "commands, no marks");
-        let stored: Vec<i32> = items.iter().filter_map(|i| match i.cmd {
-            Cmd::Rack(crate::rack::RCmd::StretchClips(true, m)) => Some(m),
-            _ => None,
-        }).collect();
+        let stored: Vec<i32> = items
+            .iter()
+            .filter_map(|i| match i.cmd {
+                Cmd::Rack(crate::rack::RCmd::StretchClips(true, m)) => Some(m),
+                _ => None,
+            })
+            .collect();
         assert_eq!(stored, [0, -1, -2, 1, 2, 3, 4, 5, 6, 7, 8, 9], "event 215 int 27");
         // TOOLS > Switch all audio clip channels to > Stretch Pro asks first.
-        let entry = MENUS[TOOLS_MENU].cols.iter().flat_map(|(_, items)| items.iter()).position(|it| it.label == CLIPS_ALL_LABEL).unwrap();
+        let entry = MENUS[TOOLS_MENU]
+            .cols
+            .iter()
+            .flat_map(|(_, items)| items.iter())
+            .position(|it| it.label == CLIPS_ALL_LABEL)
+            .unwrap();
         let pick = |app: &mut App, c: &mut Canvas, label: &str| {
             frame(app, c, None);
             let tools = hit_rect(app, &Action::Menu(TOOLS_MENU));
             click(app, c, tools);
             let row = hit_rect(app, &Action::MenuSub(TOOLS_MENU, entry));
             click(app, c, row);
-            let i = app.state.playlist.popup.as_ref().expect("the submenu").items.iter().position(|it| it.label == label).unwrap();
+            let i = app
+                .state
+                .playlist
+                .popup
+                .as_ref()
+                .expect("the submenu")
+                .items
+                .iter()
+                .position(|it| it.label == label)
+                .unwrap();
             let item = hit_rect(app, &Action::PlPopup(i));
             click(app, c, item);
         };
         pick(&mut app, &mut c, "Stretch Pro");
-        let text = "All audio clip channels will be set to stretch pro mode. Some channels may need manual time adjustment.";
+        let text =
+            "All audio clip channels will be set to stretch pro mode. Some channels may need manual time adjustment.";
         assert_eq!(app.top_message(), Some(("Confirm".into(), text.into())));
         assert!(app.state.menu_open.is_none() && app.state.playlist.popup.is_none());
         let crate::dialog::Body::Msg(m) = &app.state.dialogs.last().unwrap().body else { panic!("a message box") };
-        assert_eq!((m.kind, &m.buttons[..]), (crate::dialog::Kind::Warning, &[crate::dialog::Answer::Ok, crate::dialog::Answer::Cancel][..]));
+        assert_eq!(
+            (m.kind, &m.buttons[..]),
+            (crate::dialog::Kind::Warning, &[crate::dialog::Answer::Ok, crate::dialog::Answer::Cancel][..])
+        );
         // Cancel changes nothing.
         let cancel = hit_rect(&app, &Action::Dlg(DHit::Button(1)));
         click(&mut app, &mut c, cancel);
@@ -24521,7 +27208,11 @@ mod tests {
         assert_eq!(methods(&app), [0, 0, 0, 0, 0, sm::STRETCH_PRO, sm::STRETCH_PRO]);
         assert_eq!(app.state.session.project.channels[a].sound.stretch[..3], kept);
         assert!(app.unsaved() && app.state.session.dirty, "a change to the project, played at once");
-        assert_eq!((sampler(&app, a), sampler(&app, b), sampler(&app, 0)), (sm::STRETCH_PRO, sm::STRETCH_PRO, 0), "Lemon Sampler follows");
+        assert_eq!(
+            (sampler(&app, a), sampler(&app, b), sampler(&app, 0)),
+            (sm::STRETCH_PRO, sm::STRETCH_PRO, 0),
+            "Lemon Sampler follows"
+        );
         // The rack's options menu: Switch selected... > e2 speech, on the selected audio clip channel only (Enter = Ok).
         app.state.rack.sel = [0, b].into();
         let rack = crate::rack::options_menu(&app.state, 0.0, 0.0);
@@ -24551,7 +27242,8 @@ mod tests {
         let path = std::env::temp_dir().join(format!("os-app-switch-{}.flp", std::process::id()));
         app.save_to(path.clone());
         let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
-        let clips: Vec<[u32; 4]> = back.channels.iter().filter(|c| c.kind == ChannelKind::AudioClip).map(|c| c.sound.stretch).collect();
+        let clips: Vec<[u32; 4]> =
+            back.channels.iter().filter(|c| c.kind == ChannelKind::AudioClip).map(|c| c.sound.stretch).collect();
         assert_eq!(clips, [[kept[0], kept[1], kept[2], sm::STRETCH_PRO as u32], [0, 0, 0, sm::E2_SPEECH as u32]]);
         let _ = (std::fs::remove_file(&path), std::fs::remove_file(&wav));
     }
@@ -24576,7 +27268,12 @@ mod tests {
         app.state.set_pattern(1);
         app.state.session.project.get_mut().patterns[0].markers = vec![TimeMarker::new(192, "Mid")];
         app.mark_saved();
-        let entry = MENUS[PATTERNS].cols.iter().flat_map(|(_, items)| items.iter()).position(|it| it.label == "Set time signature...").unwrap();
+        let entry = MENUS[PATTERNS]
+            .cols
+            .iter()
+            .flat_map(|(_, items)| items.iter())
+            .position(|it| it.label == "Set time signature...")
+            .unwrap();
         assert!(works(PATTERNS, item_at(PATTERNS, entry).unwrap()));
         let popup = views::menus::pattern_popup(0.0, 0.0);
         let item = popup.items.iter().find(|i| i.label == "Set time signature...").expect("in the pattern menu");
@@ -24585,7 +27282,17 @@ mod tests {
             Some(Body::TimeSig(f)) => Some(*f),
             _ => None,
         };
-        let start = |app: &App| app.state.session.project.pattern(1).unwrap().markers.iter().find(|m| m.position == 0 && m.kind == TimeMarker::SIGNATURE).cloned();
+        let start = |app: &App| {
+            app.state
+                .session
+                .project
+                .pattern(1)
+                .unwrap()
+                .markers
+                .iter()
+                .find(|m| m.position == 0 && m.kind == TimeMarker::SIGNATURE)
+                .cloned()
+        };
         // The dialog, at 4/4.
         app.menu_item(PATTERNS, entry);
         assert_eq!(form(&app), Some(SigForm { pattern: 1, num: 4, den: 4, song: None }));
@@ -24598,10 +27305,14 @@ mod tests {
         assert_eq!((p.x, p.y), (num_box.x, num_box.bottom() + 1.0), "under the box");
         let labels: Vec<String> = p.items.iter().map(|i| i.label.to_string()).collect();
         assert_eq!(labels, (1..=16).map(|n: u8| n.to_string()).collect::<Vec<_>>());
-        let marked: Vec<String> = p.items.iter().filter(|i| i.mark == Mark::Radio(true)).map(|i| i.label.to_string()).collect();
+        let marked: Vec<String> =
+            p.items.iter().filter(|i| i.mark == Mark::Radio(true)).map(|i| i.label.to_string()).collect();
         assert_eq!(marked, ["4"]);
         let three = hit_rect(&app, &Action::PlPopup(2));
-        assert!(app.top_hit(three.cx(), three.cy()).is_some_and(|h| h.action == Action::PlPopup(2)), "the list is over the dialog");
+        assert!(
+            app.top_hit(three.cx(), three.cy()).is_some_and(|h| h.action == Action::PlPopup(2)),
+            "the list is over the dialog"
+        );
         click(&mut app, &mut c, three);
         assert!(app.state.playlist.popup.is_none() && form_open(&app.state));
         assert_eq!(form(&app).map(|f| (f.num, f.den)), Some((3, 4)));
@@ -24628,7 +27339,8 @@ mod tests {
         let accept = hit_rect(&app, &Action::Dlg(DHit::Accept));
         click(&mut app, &mut c, accept);
         assert!(!app.modal_open());
-        let want = TimeMarker { kind: TimeMarker::SIGNATURE, numerator: 3, denominator: 8, ..TimeMarker::new(0, "3/8") };
+        let want =
+            TimeMarker { kind: TimeMarker::SIGNATURE, numerator: 3, denominator: 8, ..TimeMarker::new(0, "3/8") };
         assert_eq!(app.state.session.project.pattern(1).unwrap().markers, [want.clone(), TimeMarker::new(192, "Mid")]);
         assert!(app.unsaved() && app.state.session.dirty);
         assert_eq!(crate::views::playlist::marker_label(&want), "3/8", "shown once in the marker lanes");
@@ -24688,9 +27400,15 @@ mod tests {
         app.state.session.project = crate::locked::Locked::new(test_project());
         app.state.set_pattern(1);
         let note = |end: u32| Note { length: 100, ..Note::step(0, end - 100) };
-        let sig = |pos: u32, num: u8, den: u8| TimeMarker { kind: TimeMarker::SIGNATURE, numerator: num, denominator: den, ..TimeMarker::new(pos, &format!("{num}/{den}")) };
+        let sig = |pos: u32, num: u8, den: u8| TimeMarker {
+            kind: TimeMarker::SIGNATURE,
+            numerator: num,
+            denominator: den,
+            ..TimeMarker::new(pos, &format!("{num}/{den}"))
+        };
         let len = |app: &App| {
-            let (playlist, piano) = (pl::source_len(&app.state.session, ClipSource::Pattern(1)), pattern_length(&app.state.session, 1));
+            let (playlist, piano) =
+                (pl::source_len(&app.state.session, ClipSource::Pattern(1)), pattern_length(&app.state.session, 1));
             assert_eq!(playlist, piano, "the playlist and the piano roll agree");
             playlist
         };
@@ -24726,7 +27444,10 @@ mod tests {
         set(&mut app, (4, 4), vec![], vec![sig(192, 3, 4)], 300);
         let g = Geom::new(&app.state, Rect::new(0.0, 0.0, 800.0, 400.0));
         assert_eq!(g.bar_lines(1000.0), [(0, 1), (192, 2), (480, 3), (768, 4)]);
-        assert_eq!([96, 192, 288, 384, 480].map(|t| g.line_at(t)), [(false, true), (true, true), (false, true), (false, true), (true, true)]);
+        assert_eq!(
+            [96, 192, 288, 384, 480].map(|t| g.line_at(t)),
+            [(false, true), (true, true), (false, true), (false, true), (true, true)]
+        );
         // Set time signature... 3/8 on a 4/4 pattern with clips: natural length (in both arrangements), resized and cut
         // by hand, and another pattern's.
         set(&mut app, (4, 4), vec![], vec![], 300);
@@ -24738,7 +27459,15 @@ mod tests {
         let mut second = app.state.session.project.arrangements[0].clone();
         second.clips = vec![natural];
         app.state.session.project.get_mut().arrangements.push(second);
-        let lengths = |app: &App| app.state.session.project.arrangements.iter().map(|a| a.clips.iter().map(|c| c.length).collect::<Vec<_>>()).collect::<Vec<_>>();
+        let lengths = |app: &App| {
+            app.state
+                .session
+                .project
+                .arrangements
+                .iter()
+                .map(|a| a.clips.iter().map(|c| c.length).collect::<Vec<_>>())
+                .collect::<Vec<_>>()
+        };
         assert_eq!(len(&app), 384);
         pl::run(&mut app, Cmd::Pattern(crate::patterns::Cmd::TimeSignature));
         app.sig_pick(false, 3);
@@ -24816,12 +27545,18 @@ mod tests {
         use crate::keys::{Key, NamedKey};
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
-        app.state.session.project.get_mut().arrangements = vec![Arrangement { clips: (0..5).map(|i| Clip::new(384 * i, 384, 0, ClipSource::Pattern(1))).collect(), ..Default::default() }];
+        app.state.session.project.get_mut().arrangements = vec![Arrangement {
+            clips: (0..5).map(|i| Clip::new(384 * i, 384, 0, ClipSource::Pattern(1))).collect(),
+            ..Default::default()
+        }];
         pl::arr_mut(&mut app.state.session);
-        let marks = |app: &App| pl::markers(&app.state.session).iter().map(|m| (m.position, m.kind, m.name.clone())).collect::<Vec<_>>();
+        let marks = |app: &App| {
+            pl::markers(&app.state.session).iter().map(|m| (m.position, m.kind, m.name.clone())).collect::<Vec<_>>()
+        };
         let mk = |p: u32, k: u8, n: &str| (p, k, n.to_string());
         let set = |app: &mut App, list: &[(u32, u8, &str)]| {
-            pl::arr_mut(&mut app.state.session).markers = list.iter().map(|&(p, k, n)| M { kind: k, ..M::new(p, n) }).collect();
+            pl::arr_mut(&mut app.state.session).markers =
+                list.iter().map(|&(p, k, n)| M { kind: k, ..M::new(p, n) }).collect();
         };
 
         // The ▸ menu's submenu in FL's order; Add two... is greyed without a time selection, as in FL.
@@ -24911,8 +27646,35 @@ mod tests {
         // The marker menu: the row's items at the clicked tick, the header, then the actions with the marker's own.
         let m = pl::marker_menu(&app.state.session, 0, 400, 0.0, 0.0);
         let labels: Vec<&str> = m.items.iter().map(|it| &*it.label).collect();
-        assert_eq!(labels[..10], ["Add marker...", "Add time signature...", "Place loop", "A at 2:01:00", "Delete", "Rename...", "", "Move content left", "Move content right", "Action"]);
-        assert_eq!(labels[10..], ["None", "Start", "Loop", "Marker loop", "Marker skip", "Marker pause", "Time signature", "Start recording", "Stop recording"]);
+        assert_eq!(
+            labels[..10],
+            [
+                "Add marker...",
+                "Add time signature...",
+                "Place loop",
+                "A at 2:01:00",
+                "Delete",
+                "Rename...",
+                "",
+                "Move content left",
+                "Move content right",
+                "Action"
+            ]
+        );
+        assert_eq!(
+            labels[10..],
+            [
+                "None",
+                "Start",
+                "Loop",
+                "Marker loop",
+                "Marker skip",
+                "Marker pause",
+                "Time signature",
+                "Start recording",
+                "Stop recording"
+            ]
+        );
         assert!(m.items[3].head && m.items[2].cmd == Cmd::PlaceLoopAt(400));
         assert_eq!(m.items[10..].iter().filter(|it| it.mark == Mark::Radio(true)).count(), 1);
         assert_eq!(m.items[10].mark, Mark::Radio(true), "A is a plain marker");
@@ -24976,8 +27738,20 @@ mod tests {
 
         // Every kind's tab paints, with the Start marker's darker pre-roll.
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
-        let kinds = [M::PLAIN, M::MARKER_LOOP, M::SKIP, M::PAUSE, M::LOOP, M::START, M::SIGNATURE, M::PUNCH_IN, M::PUNCH_OUT, M::KEY];
-        pl::arr_mut(&mut app.state.session).markers = kinds.iter().enumerate().map(|(i, &k)| M { kind: k, ..M::new(192 * i as u32, "Name") }).collect();
+        let kinds = [
+            M::PLAIN,
+            M::MARKER_LOOP,
+            M::SKIP,
+            M::PAUSE,
+            M::LOOP,
+            M::START,
+            M::SIGNATURE,
+            M::PUNCH_IN,
+            M::PUNCH_OUT,
+            M::KEY,
+        ];
+        pl::arr_mut(&mut app.state.session).markers =
+            kinds.iter().enumerate().map(|(i, &k)| M { kind: k, ..M::new(192 * i as u32, "Name") }).collect();
         frame(&mut app, &mut c, None);
     }
 
@@ -25020,7 +27794,10 @@ mod tests {
         assert!(app.state.playlist.popup.is_none());
         assert_eq!(app.state.session.history.len(), steps + 1);
         let m = pl::markers(&app.state.session)[0].clone();
-        assert_eq!((m.position, m.kind, m.name.as_str(), m.root, m.flag, m.scale_index, m.scale), (1536, M::KEY, "D Major (Ionian)", 2, 0, 0, 0x94A));
+        assert_eq!(
+            (m.position, m.kind, m.name.as_str(), m.root, m.flag, m.scale_index, m.scale),
+            (1536, M::KEY, "D Major (Ionian)", 2, 0, 0, 0x94A)
+        );
         assert_eq!(pl::key_items(&app.state)[18].mark, Mark::Check(true), "the scale added is checked");
         // FL's saves, each marker's events 46, 45, 168 and 101.
         let ev = |root: u8, k: i32| {
@@ -25069,14 +27846,21 @@ mod tests {
         crate::dialog::fake::answer(Some(dir.clone()));
         let r = hit_rect(&app, &Action::Settings(SAct::Button("Add folder...")));
         click(&mut app, &mut c, r);
-        assert!(app.state.plugdb.prefs.folders.iter().any(|f| std::path::Path::new(&f.path) == dir), "the folder is kept");
+        assert!(
+            app.state.plugdb.prefs.folders.iter().any(|f| std::path::Path::new(&f.path) == dir),
+            "the folder is kept"
+        );
         assert!(app.sweep.is_some(), "adding a folder scans");
         finish(&mut app);
         frame(&mut app, &mut c, None);
         let row = app.state.plugdb.rows.iter().find(|r| r.file == "Broken.clap").expect("the failed file has a row");
         assert_eq!(row.status, "error");
         assert!(!row.toggles);
-        assert!(app.state.message.as_deref().is_some_and(|m| m.contains("1 file with errors")), "{:?}", app.state.message);
+        assert!(
+            app.state.message.as_deref().is_some_and(|m| m.contains("1 file with errors")),
+            "{:?}",
+            app.state.message
+        );
         // Star, then hide, an effect (one no scan found: as if listed before the scan).
         app.state.session.plugins.effects.push(crate::plugin_db::fake("Test FX", host::Kind::Effect));
         app.state.plugdb.rebuild(&app.state.session.plugins);
@@ -25111,7 +27895,10 @@ mod tests {
         click(&mut app, &mut c, r);
         assert!(app.state.plugdb.prefs.folders.iter().all(|f| !f.on));
         finish(&mut app);
-        assert!(!app.state.plugdb.cache.files.iter().any(|f| f.path.ends_with("Broken.clap")), "a skipped folder's files drop out");
+        assert!(
+            !app.state.plugdb.cache.files.iter().any(|f| f.path.ends_with("Broken.clap")),
+            "a skipped folder's files drop out"
+        );
         frame(&mut app, &mut c, None);
         let r = hit_rect(&app, &Action::Settings(SAct::Plug(Plug::Remove(k))));
         click(&mut app, &mut c, r);
@@ -25156,7 +27943,8 @@ mod tests {
         let rate = crate::transport::Transport::device_rate().unwrap_or(48000);
         a.state.plugdb.rebuild(&a.state.session.plugins);
         // Only the added folders are scanned: the standard ones hold the user's own plugins.
-        a.state.plugdb.prefs.standard_off = crate::plugin_db::search_dirs(&a.state.plugdb.prefs).iter().map(|d| d.path.display().to_string()).collect();
+        a.state.plugdb.prefs.standard_off =
+            crate::plugin_db::search_dirs(&a.state.plugdb.prefs).iter().map(|d| d.path.display().to_string()).collect();
         a.open_settings(PLUGINS);
         frame(&mut a, &mut c, None);
         let finish = |a: &mut App| {
@@ -25177,15 +27965,20 @@ mod tests {
         let r = hit_rect(&a, &Action::Settings(SAct::Plug(Plug::Prefer(crate::plugin_db::Prefer::Vst2))));
         click(&mut a, &mut c, r);
         assert_eq!(a.state.plugdb.prefs.prefer, crate::plugin_db::Prefer::Vst2);
-        let vst2: Vec<&crate::plugin_db::TableRow> = a.state.plugdb.all_rows.iter().filter(|r| r.format == "VST2" || r.file.ends_with("-vst.dll")).collect();
+        let vst2: Vec<&crate::plugin_db::TableRow> =
+            a.state.plugdb.all_rows.iter().filter(|r| r.format == "VST2" || r.file.ends_with("-vst.dll")).collect();
         for r in &vst2 {
             println!("  {:22} {:5} {:10} {:8} {:30} {}", r.name, r.format, r.kind, r.status, r.file, r.note);
         }
-        let ok = |name: &str| vst2.iter().any(|r| r.name.replace(' ', "") == name && r.format == "VST2" && r.status == "ok");
+        let ok =
+            |name: &str| vst2.iter().any(|r| r.name.replace(' ', "") == name && r.format == "VST2" && r.status == "ok");
         assert!(ok("Kars") && ok("3BandEQ"), "Kars and 3BandEQ listed as VST2");
         if dir32.is_some() {
             let unsupported = crate::plugin_db::Status::Unsupported.text();
-            assert!(vst2.iter().any(|r| r.status == unsupported && r.note.contains("32-bit")), "32-bit plugins listed as not supported, with the reason");
+            assert!(
+                vst2.iter().any(|r| r.status == unsupported && r.note.contains("32-bit")),
+                "32-bit plugins listed as not supported, with the reason"
+            );
             assert!(!vst2.iter().any(|r| r.status == "error" && r.note.contains("32-bit")), "and not as errors");
         }
         if let Some(d) = &shots {
@@ -25203,7 +27996,8 @@ mod tests {
         a.state.settings.open = false;
 
         // Kars from the rack's Add one ▸ menu: with VST2 preferred, its one entry is the VST2 copy.
-        let add = crate::rack::add_one_items(&a.state).into_iter().find(|it| it.label == "Kars").expect("Add one lists Kars");
+        let add =
+            crate::rack::add_one_items(&a.state).into_iter().find(|it| it.label == "Kars").expect("Add one lists Kars");
         let row = a.state.session.project.channels.len();
         pl::run(&mut a, add.cmd);
         for _ in 0..200 {
@@ -25218,7 +28012,14 @@ mod tests {
         // 3BandEQ in the first slot of Kars' insert, from the slot's menu.
         let track = a.state.session.project.channels[row].mixer_track;
         crate::mixer::select(&mut a.state, track, false);
-        let eq = a.state.session.plugins.effects.iter().position(|e| e.desc.format == Format::Vst2 && e.desc.name.replace(' ', "") == "3BandEQ").expect("3BandEQ");
+        let eq = a
+            .state
+            .session
+            .plugins
+            .effects
+            .iter()
+            .position(|e| e.desc.format == Format::Vst2 && e.desc.name.replace(' ', "") == "3BandEQ")
+            .expect("3BandEQ");
         let menu = crate::plugin_menu::items(&a.state, crate::plugin_menu::Target::Fx(Some(0)), true);
         let cmd = Cmd::Plugin(PlugCmd::Effect { index: eq, slot: Some(0) });
         assert!(menu.iter().any(|it| it.cmd == cmd), "the slot's list has the VST2 copy");
@@ -25231,17 +28032,27 @@ mod tests {
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        assert_eq!(a.state.session.plugins.descriptor(key).map(|d| d.format), Some(Format::Vst2), "the EQ is hosted: {:?}", a.state.message);
+        assert_eq!(
+            a.state.session.plugins.descriptor(key).map(|d| d.format),
+            Some(Format::Vst2),
+            "the EQ is hosted: {:?}",
+            a.state.message
+        );
         // Eight C5 notes, a beat each, on the pattern placed at the song's start.
         let ch = a.state.session.project.channels[row].index;
         let ppq = u32::from(a.state.session.project.ppq);
-        a.state.session.project.get_mut().patterns[0].notes = (0..8).map(|i| model::Note { length: ppq, key: 60, ..model::Note::step(ch, i * ppq) }).collect();
+        a.state.session.project.get_mut().patterns[0].notes =
+            (0..8).map(|i| model::Note { length: ppq, key: 60, ..model::Note::step(ch, i * ppq) }).collect();
         a.state.playlist.reset();
         a.state.session.song_pos = 0;
         pl::arr_mut(&mut a.state.session).clips.push(model::Clip::new(0, 8 * ppq, 0, model::ClipSource::Pattern(1)));
         // The EQ's master gain automated from its lowest to its highest over the eight beats.
         a.params_tick();
-        let master = a.state.session.params.lists[&key].params.iter().position(|p| p.name == "Master").expect("a Master parameter");
+        let master = a.state.session.params.lists[&key]
+            .params
+            .iter()
+            .position(|p| p.name == "Master")
+            .expect("a Master parameter");
         println!("automate: {:?}", a.params_automate(key, master));
         let auto = a.state.session.project.channels.last().unwrap().index;
         {
@@ -25253,7 +28064,12 @@ mod tests {
         let tempo = f64::from(a.state.tempo());
         let export = |a: &mut App, tag: &str| -> Vec<f32> {
             let path = std::env::temp_dir().join(format!("lemon-vst2-{tag}-{}.wav", std::process::id()));
-            a.state.session.transport.export(&a.state.session.project, engine::PlayMode::Song, rate, crate::export::Job::wav(&path));
+            a.state.session.transport.export(
+                &a.state.session.project,
+                engine::PlayMode::Song,
+                rate,
+                crate::export::Job::wav(&path),
+            );
             let t0 = std::time::Instant::now();
             let _secs = loop {
                 match a.state.session.transport.export_status() {
@@ -25275,17 +28091,25 @@ mod tests {
                     let w = &left[s..(s + beat as usize).min(left.len())];
                     let peak = w.iter().fold(0.0f32, |m, v| m.max(v.abs()));
                     let from = s.saturating_sub(512);
-                    let onset = left[from..].iter().position(|v| v.abs() > 0.5 * peak).map_or(i64::MAX, |k| (from + k) as i64 - s as i64);
+                    let onset = left[from..]
+                        .iter()
+                        .position(|v| v.abs() > 0.5 * peak)
+                        .map_or(i64::MAX, |k| (from + k) as i64 - s as i64);
                     let x = &w[2400..2400 + 4096];
                     let corr = |lag: usize| x.iter().zip(&x[lag..]).map(|(p, q)| p * q).sum::<f32>();
                     let best = (80..480).map(corr).fold(f32::MIN, f32::max);
-                    let lag = (80..480).find(|&l| corr(l) > 0.9 * best && corr(l) >= corr(l - 1) && corr(l) >= corr(l + 1)).unwrap_or(0);
+                    let lag = (80..480)
+                        .find(|&l| corr(l) > 0.9 * best && corr(l) >= corr(l - 1) && corr(l) >= corr(l + 1))
+                        .unwrap_or(0);
                     (onset, peak, f64::from(rate) / lag.max(1) as f64)
                 })
                 .collect()
         };
         let check = |label: &str, n: &[(i64, f32, f64)]| {
-            println!("{label}: {:?}", n.iter().map(|(o, p, f)| format!("{o:+} fr, {p:.3}, {f:.0} Hz")).collect::<Vec<_>>());
+            println!(
+                "{label}: {:?}",
+                n.iter().map(|(o, p, f)| format!("{o:+} fr, {p:.3}, {f:.0} Hz")).collect::<Vec<_>>()
+            );
             for (i, &(onset, peak, hz)) in n.iter().enumerate() {
                 assert!(onset.abs() <= 64, "{label}: note {i} starts {onset} frames from its beat");
                 assert!((hz / 261.63).log2().abs() < 1.0 / 12.0, "{label}: note {i} at {hz:.0} Hz, not C5");
@@ -25334,7 +28158,8 @@ mod tests {
             println!("Kars {} set to {v} ({:?})", info.name, p.param_text(info.id, v));
             (info.id, v)
         };
-        let (ch_state, fx_state) = (a.state.session.plugins.state(row).unwrap(), a.state.session.plugins.state(key).unwrap());
+        let (ch_state, fx_state) =
+            (a.state.session.plugins.state(row).unwrap(), a.state.session.plugins.state(key).unwrap());
         a.save_to(path.clone());
         if let Some(keep) = std::env::var_os("OS_VST2_KEEP") {
             std::fs::copy(&path, &keep).unwrap();
@@ -25342,14 +28167,22 @@ mod tests {
         assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
         let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
         let r = crate::project_plugins::wrapped_channel(&saved.channels[row]).expect("a wrapped channel");
-        assert_eq!((r.format.as_str(), r.id.as_str(), r.name.as_str()), ("vst2", a.state.session.plugins.descriptor(row).unwrap().id.as_str(), "Kars"));
+        assert_eq!(
+            (r.format.as_str(), r.id.as_str(), r.name.as_str()),
+            ("vst2", a.state.session.plugins.descriptor(row).unwrap().id.as_str(), "Kars")
+        );
         assert_eq!(r.state, ch_state);
         let slot = saved.mixer.iter().find(|m| m.index == track).and_then(|m| m.slots[0].as_ref());
         let s = slot.and_then(crate::project_plugins::wrapped_slot).expect("a wrapped slot");
         assert_eq!((s.format.as_str(), s.state == fx_state), ("vst2", true));
         let target = a.state.session.project.automations.last().unwrap().target();
         assert!(saved.automations.iter().any(|x| x.target() == target), "the clip is saved");
-        println!("saved: Kars state {} bytes ({:?}...), 3BandEQ state {} bytes", ch_state.len(), &ch_state[..ch_state.len().min(25)], fx_state.len());
+        println!(
+            "saved: Kars state {} bytes ({:?}...), 3BandEQ state {} bytes",
+            ch_state.len(),
+            &ch_state[..ch_state.len().min(25)],
+            fx_state.len()
+        );
 
         // Reopened: found as VST2 again, with the saved state, and sounding the same.
         let lists = |keep: &dyn Fn(Format) -> bool| {
@@ -25380,13 +28213,29 @@ mod tests {
         v.sync_wrapped();
         let _ = std::fs::remove_file(&path);
         for k in [row, key] {
-            assert!(v.state.session.plugins.descriptor(k).is_some_and(|d| d.format != Format::Vst2), "{k} played by a copy: {:?}", v.state.message);
+            assert!(
+                v.state.session.plugins.descriptor(k).is_some_and(|d| d.format != Format::Vst2),
+                "{k} played by a copy: {:?}",
+                v.state.message
+            );
         }
         let msg = v.state.message.clone().unwrap_or_default();
-        assert!(msg.contains("from its default settings") && msg.contains("Kars (VST2 as") && msg.contains("3 Band EQ (VST2 as"), "{msg}");
+        assert!(
+            msg.contains("from its default settings")
+                && msg.contains("Kars (VST2 as")
+                && msg.contains("3 Band EQ (VST2 as"),
+            "{msg}"
+        );
         let fresh = {
             let mut f = lists(&|f| f != Format::Vst2);
-            let i = v.state.session.plugins.available.iter().position(|x| Some(&x.desc) == v.state.session.plugins.descriptor(row).as_ref()).unwrap();
+            let i = v
+                .state
+                .session
+                .plugins
+                .available
+                .iter()
+                .position(|x| Some(&x.desc) == v.state.session.plugins.descriptor(row).as_ref())
+                .unwrap();
             f.create_with(row, i, None).unwrap();
             f.state(row)
         };
@@ -25394,7 +28243,9 @@ mod tests {
         // Saved untouched: the copies leave both wrappers as the file had them, so the VST2 plugins and their settings
         // stay in the project (spec: flp/events/plugins.md §4).
         let path2 = std::env::temp_dir().join(format!("lemon-vst2-copies-{}.flp", std::process::id()));
-        let reread = |p: &std::path::Path| flp::project::load(&flp::FlpFile::parse(&std::fs::read(p).unwrap()).unwrap()).unwrap();
+        let reread = |p: &std::path::Path| {
+            flp::project::load(&flp::FlpFile::parse(&std::fs::read(p).unwrap()).unwrap()).unwrap()
+        };
         let wrappers = |p: &model::Project| {
             let slot = p.mixer.iter().find(|m| m.index == track).and_then(|m| m.slots[0].clone());
             ((p.channels[row].plugin.clone(), p.channels[row].plugin_state.clone()), slot)
@@ -25406,7 +28257,10 @@ mod tests {
         // Master, so both copies still keep the VST2 plugins.
         v.tick();
         let n = notes(&export(&mut v, "substituted"));
-        println!("substituted: {:?}", n.iter().map(|(o, p, f)| format!("{o:+} fr, {p:.3}, {f:.0} Hz")).collect::<Vec<_>>());
+        println!(
+            "substituted: {:?}",
+            n.iter().map(|(o, p, f)| format!("{o:+} fr, {p:.3}, {f:.0} Hz")).collect::<Vec<_>>()
+        );
         v.params_tick();
         v.save_to(path2.clone());
         assert!(wrappers(&reread(&path2)) == wrappers(&saved), "played and automated copies keep the VST2 plugins");
@@ -25417,7 +28271,10 @@ mod tests {
         let id = v.state.session.params.lists[&row].params[last].id;
         let x = v.state.session.plugins.hosted[&row].plugin.lock().unwrap().param_value(id).unwrap();
         v.state.value_clip = Some(if x > 0.5 { 0.25 } else { 0.75 });
-        assert_eq!(crate::playlist::run(&mut v, crate::playlist::Cmd::Param(crate::params::PCmd::Paste(row, last))), None);
+        assert_eq!(
+            crate::playlist::run(&mut v, crate::playlist::Cmd::Param(crate::params::PCmd::Paste(row, last))),
+            None
+        );
         v.state.session.plugins.hosted[&row].plugin.lock().unwrap().idle();
         let kars = v.state.session.plugins.state(row).unwrap();
         assert_ne!(Some(&kars), fresh.as_ref(), "Kars' copy changed");
@@ -25441,7 +28298,11 @@ mod tests {
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let note = |ch: u16, key: u16, at: u32, len: u32| Note { key, length: len, ..Note::step(ch, at) };
         let keys = |app: &App, ch: u16| {
-            let mut v: Vec<(u16, u32)> = piano::notes(&app.state.session).iter().filter(|n| n.channel == ch).map(|n| (n.key, n.position)).collect();
+            let mut v: Vec<(u16, u32)> = piano::notes(&app.state.session)
+                .iter()
+                .filter(|n| n.channel == ch)
+                .map(|n| (n.key, n.position))
+                .collect();
             v.sort_unstable();
             v
         };
@@ -25525,10 +28386,19 @@ mod tests {
         use crate::views::settings::{page, Row, AUDIO, TABS};
         let app = App::new(None);
         let logo = |r: &Row| matches!(r, Row::AsioLogo);
-        let shows = |tab| page(tab, &app.state).iter().flat_map(|g| &g.rows).any(|r| logo(r) || matches!(r, Row::Pair(_, b) if logo(b)));
+        let shows = |tab| {
+            page(tab, &app.state)
+                .iter()
+                .flat_map(|g| &g.rows)
+                .any(|r| logo(r) || matches!(r, Row::Pair(_, b) if logo(b)))
+        };
         assert_eq!(shows(AUDIO), cfg!(windows), "Audio");
         assert_eq!(shows(TABS.len() - 1), cfg!(windows), "About");
-        assert_eq!(crate::views::settings::asio_logo().map(|l| (l.0, l.1)), cfg!(windows).then_some((474, 443)), "the logo decodes");
+        assert_eq!(
+            crate::views::settings::asio_logo().map(|l| (l.0, l.1)),
+            cfg!(windows).then_some((474, 443)),
+            "the logo decodes"
+        );
     }
 
     /// Windows devices have a Mode combo (spec: audio/wasapi-low-latency.md 4.2): in exclusive mode a line says other
@@ -25543,8 +28413,15 @@ mod tests {
         let mut app = App::new(None);
         app.open_settings(AUDIO);
         let rows = |app: &App| page(AUDIO, &app.state).into_iter().flat_map(|g| g.rows).collect::<Vec<_>>();
-        let mode = |app: &App| rows(app).iter().find_map(|r| match r { Row::Combo(v, _, l) if *l == MODE => Some(v.clone()), _ => None });
-        let alone = |app: &App| rows(app).iter().any(|r| matches!(r, Row::Text(t, _) if t.starts_with("Other programs can't play on")));
+        let mode = |app: &App| {
+            rows(app).iter().find_map(|r| match r {
+                Row::Combo(v, _, l) if *l == MODE => Some(v.clone()),
+                _ => None,
+            })
+        };
+        let alone = |app: &App| {
+            rows(app).iter().any(|r| matches!(r, Row::Text(t, _) if t.starts_with("Other programs can't play on")))
+        };
         let has_mode = cfg!(windows) || cfg!(target_os = "linux");
         assert_eq!((mode(&app), alone(&app)), (has_mode.then(|| "Shared".to_string()), false));
         if cfg!(target_os = "linux") {
@@ -25555,20 +28432,39 @@ mod tests {
             return;
         }
         // Exclusive, on this PC's Realtek endpoint as measured (only the page's copy of the settings: nothing opens).
-        let realtek = Periods { rate: 48000, shared: Some((480, 480, 480, 480)), shared_buffer: 1056, exclusive: (100_000, 30_000), exclusive_rates: vec![] };
+        let realtek = Periods {
+            rate: 48000,
+            shared: Some((480, 480, 480, 480)),
+            shared_buffer: 1056,
+            exclusive: (100_000, 30_000),
+            exclusive_rates: vec![],
+        };
         app.state.settings.audio = AudioCfg::default().with(Set::Mode(true));
         app.state.settings.periods = Some(realtek);
         app.state.settings.rate = Some(48000);
         assert_eq!((mode(&app).as_deref(), alone(&app)), (Some("Exclusive"), true));
         app.invalidate();
         frame(&mut app, &mut c, None);
-        let combo = |app: &App, label: &str| app.hits.iter().rev().find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == label)).map(|h| h.rect);
+        let combo = |app: &App, label: &str| {
+            app.hits
+                .iter()
+                .rev()
+                .find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == label))
+                .map(|h| h.rect)
+        };
         let r = combo(&app, BUFFER_LENGTH).expect("buffer length");
         click(&mut app, &mut c, r);
-        let labels: Vec<String> = app.state.playlist.popup.take().expect("a menu").items.iter().map(|i| i.label.to_string()).collect();
-        assert_eq!(labels[..3], ["Device (480 frames (10.0 ms))", "Smallest (144 frames (3.0 ms))", "256 frames (5.3 ms)"]);
+        let labels: Vec<String> =
+            app.state.playlist.popup.take().expect("a menu").items.iter().map(|i| i.label.to_string()).collect();
+        assert_eq!(
+            labels[..3],
+            ["Device (480 frames (10.0 ms))", "Smallest (144 frames (3.0 ms))", "256 frames (5.3 ms)"]
+        );
         app.state.settings.audio.buffer = Some(SMALLEST);
-        let buffer = rows(&app).iter().find_map(|r| match r { Row::Combo(v, _, l) if *l == BUFFER_LENGTH => Some(v.clone()), _ => None });
+        let buffer = rows(&app).iter().find_map(|r| match r {
+            Row::Combo(v, _, l) if *l == BUFFER_LENGTH => Some(v.clone()),
+            _ => None,
+        });
         assert_eq!(buffer.as_deref(), Some("Smallest (144 frames (3.0 ms))"));
         // Under an ASIO driver: shown greyed, no menu.
         app.state.settings.audio = AudioCfg::default().with(Set::Mode(true)).with(Set::Asio("Some ASIO".into()));
@@ -25583,7 +28479,12 @@ mod tests {
     fn no_asio_driver_says_to_install_one() {
         use crate::views::settings::{page, Row, AUDIO, NO_ASIO_DRIVER};
         let mut app = App::new(None);
-        let says = |app: &App| page(AUDIO, &app.state).iter().flat_map(|g| &g.rows).any(|r| matches!(r, Row::Text(t, _) if t == NO_ASIO_DRIVER));
+        let says = |app: &App| {
+            page(AUDIO, &app.state)
+                .iter()
+                .flat_map(|g| &g.rows)
+                .any(|r| matches!(r, Row::Text(t, _) if t == NO_ASIO_DRIVER))
+        };
         app.state.settings.asio_drivers = Vec::new();
         assert_eq!(says(&app), cfg!(windows), "none installed");
         app.state.settings.asio_drivers = vec!["ASIO4ALL v2".into()];
@@ -25612,12 +28513,22 @@ mod tests {
         app.invalidate();
         frame(&mut app, &mut c, None);
         c.pixmap.save_png(out.join("01_audio_asio.png")).unwrap();
-        let r = app.hits.iter().find(|h| matches!(h.action, Action::Settings(SAct::Combo(OUTPUT_DEVICE, ..)))).map(|h| h.rect).unwrap();
+        let r = app
+            .hits
+            .iter()
+            .find(|h| matches!(h.action, Action::Settings(SAct::Combo(OUTPUT_DEVICE, ..))))
+            .map(|h| h.rect)
+            .unwrap();
         click(&mut app, &mut c, r);
         c.pixmap.save_png(out.join("02_output_device_menu.png")).unwrap();
         app.state.playlist.popup = None;
         frame(&mut app, &mut c, None);
-        let r = app.hits.iter().find(|h| matches!(h.action, Action::Settings(SAct::Combo(BUFFER_LENGTH, ..)))).map(|h| h.rect).unwrap();
+        let r = app
+            .hits
+            .iter()
+            .find(|h| matches!(h.action, Action::Settings(SAct::Combo(BUFFER_LENGTH, ..))))
+            .map(|h| h.rect)
+            .unwrap();
         click(&mut app, &mut c, r);
         c.pixmap.save_png(out.join("03_buffer_length_menu.png")).unwrap();
         app.state.playlist.popup = None;
@@ -25632,7 +28543,13 @@ mod tests {
         frame(&mut app, &mut c, None);
         c.pixmap.save_png(out.join("05_audio_no_asio_driver.png")).unwrap();
         // The default Windows device: the Mode menu, then exclusive mode's page and buffer lengths.
-        let combo = |app: &App, label: &str| app.hits.iter().find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == label)).map(|h| h.rect).unwrap();
+        let combo = |app: &App, label: &str| {
+            app.hits
+                .iter()
+                .find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == label))
+                .map(|h| h.rect)
+                .unwrap()
+        };
         let r = combo(&app, MODE);
         click(&mut app, &mut c, r);
         c.pixmap.save_png(out.join("06_mode_menu.png")).unwrap();
@@ -25674,11 +28591,15 @@ mod tests {
         app.open_settings(MIDI);
         frame(&mut app, &mut c, None);
         c.pixmap.save_png(out.join("01_midi_page.png")).unwrap();
-        if let Some(r) = app.hits.iter().find(|h| matches!(h.action, Action::Settings(SAct::Midi(MAct::Input(0))))).map(|h| h.rect) {
+        if let Some(r) =
+            app.hits.iter().find(|h| matches!(h.action, Action::Settings(SAct::Midi(MAct::Input(0))))).map(|h| h.rect)
+        {
             click(&mut app, &mut c, r);
             c.pixmap.save_png(out.join("02_input_selected.png")).unwrap();
         }
-        if let Some(r) = app.hits.iter().find(|h| matches!(h.action, Action::Settings(SAct::Midi(MAct::Curve(_))))).map(|h| h.rect) {
+        if let Some(r) =
+            app.hits.iter().find(|h| matches!(h.action, Action::Settings(SAct::Midi(MAct::Curve(_))))).map(|h| h.rect)
+        {
             click(&mut app, &mut c, r);
             c.pixmap.save_png(out.join("03_curve.png")).unwrap();
         }
@@ -25709,7 +28630,8 @@ mod tests {
         app.state.set_pattern(1);
         // Kick on every beat, a clap on 2 and 4; two clips of the pattern.
         let note = |ch: u16, at: u32| Note { length: 48, ..Note::step(ch, at) };
-        app.state.session.project.get_mut().patterns[0].notes = vec![note(0, 0), note(1, 96), note(0, 192), note(1, 288), note(0, 384), note(1, 480)];
+        app.state.session.project.get_mut().patterns[0].notes =
+            vec![note(0, 0), note(1, 96), note(0, 192), note(1, 288), note(0, 384), note(1, 480)];
         crate::edit::playlist::arr_mut(&mut app.state.session).clips = vec![
             model::Clip::new(0, 768, 0, model::ClipSource::Pattern(1)),
             model::Clip::new(1536, 768, 2, model::ClipSource::Pattern(1)),
@@ -25719,7 +28641,9 @@ mod tests {
             frame(app, c, None);
             c.pixmap.save_png(out.join(format!("{name}.png"))).unwrap();
         };
-        let entry = |m: usize, label: &str| MENUS[m].cols.iter().flat_map(|(_, items)| items.iter()).position(|it| it.label == label).unwrap();
+        let entry = |m: usize, label: &str| {
+            MENUS[m].cols.iter().flat_map(|(_, items)| items.iter()).position(|it| it.label == label).unwrap()
+        };
         save(&mut app, &mut c, "01_default");
         // The Toolbars menu on the hint panel.
         app.mouse_move(200.0, 20.0);
@@ -25793,7 +28717,12 @@ mod tests {
         // The channel rack with pattern 1 in 3/8 (ui/channel-rack.md §23): lit to its length, grouped by the project's
         // beat; its mini roll over the pattern's bars; then the same in a 6/8 project.
         app.state.set_pattern(1);
-        let sig = model::TimeMarker { kind: model::TimeMarker::SIGNATURE, numerator: 3, denominator: 8, ..model::TimeMarker::new(0, "3/8") };
+        let sig = model::TimeMarker {
+            kind: model::TimeMarker::SIGNATURE,
+            numerator: 3,
+            denominator: 8,
+            ..model::TimeMarker::new(0, "3/8")
+        };
         app.state.session.project.get_mut().patterns[0].markers = vec![sig];
         app.state.session.project.get_mut().patterns[0].length = None;
         crate::rack::run(&mut app, crate::rack::RCmd::SetFilter(crate::rack::Filter::All));
@@ -25817,16 +28746,45 @@ mod tests {
         pl::add_point(&mut app.state.session, auto, 2.0, 0.9);
         let labels = |p: &pl::Popup| p.items.iter().filter(|i| !i.sep).map(|i| i.label.to_string()).collect::<Vec<_>>();
         let menu = pl::pick_menu(&app.state.session, auto, 0.0, 0.0);
-        let want = ["Select in arranger", "Group selected...", "Rename, color and icon...", "Change color...", "Random color", "Change icon...", "Chokes itself", "Clone", "Clone with links", "Delete..."];
+        let want = [
+            "Select in arranger",
+            "Group selected...",
+            "Rename, color and icon...",
+            "Change color...",
+            "Random color",
+            "Change icon...",
+            "Chokes itself",
+            "Clone",
+            "Clone with links",
+            "Delete...",
+        ];
         assert_eq!(labels(&menu), want);
         app.state.session.project.get_mut().channels[0].kind = ChannelKind::AudioClip;
         let audio = app.state.session.project.channels[0].index;
-        let want = ["Preview", "Select in arranger", "Group selected...", "Rename, color and icon...", "Change color...", "Random color", "Change icon...", "Load sample...", "Edit sample...", "Chokes itself", "Clone", "Delete..."];
+        let want = [
+            "Preview",
+            "Select in arranger",
+            "Group selected...",
+            "Rename, color and icon...",
+            "Change color...",
+            "Random color",
+            "Change icon...",
+            "Load sample...",
+            "Edit sample...",
+            "Chokes itself",
+            "Clone",
+            "Delete...",
+        ];
         assert_eq!(labels(&pl::pick_menu(&app.state.session, audio, 0.0, 0.0)), want);
         // Select in playlist: every clip of the source.
         app.state.playlist.sel.clear();
         pl::run(&mut app, Cmd::Pick(PickCmd::SelectInPlaylist, auto));
-        let of_auto: Vec<usize> = pl::clips(&app.state.session).iter().enumerate().filter(|(_, c)| c.source == model::ClipSource::Channel(auto)).map(|(i, _)| i).collect();
+        let of_auto: Vec<usize> = pl::clips(&app.state.session)
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.source == model::ClipSource::Channel(auto))
+            .map(|(i, _)| i)
+            .collect();
         assert!(!of_auto.is_empty());
         assert_eq!(app.state.playlist.sel, of_auto);
         // Clone: a channel "<name> #2" whose clip has the same curve and targets.
@@ -25834,8 +28792,17 @@ mod tests {
         let name = app.state.session.project.channel(auto).and_then(|c| c.name.clone()).unwrap();
         pl::run(&mut app, Cmd::Pick(PickCmd::Clone, auto));
         assert_eq!(app.state.session.project.channels.len(), n + 1);
-        let copy = app.state.session.project.channels.iter().find(|c| c.name.as_deref() == Some(&format!("{name} #2"))).expect("the clone").index;
-        let (a, b) = (app.state.session.project.automation(auto).unwrap(), app.state.session.project.automation(copy).unwrap());
+        let copy = app
+            .state
+            .session
+            .project
+            .channels
+            .iter()
+            .find(|c| c.name.as_deref() == Some(&format!("{name} #2")))
+            .expect("the clone")
+            .index;
+        let (a, b) =
+            (app.state.session.project.automation(auto).unwrap(), app.state.session.project.automation(copy).unwrap());
         assert_eq!((&a.points, &a.targets), (&b.points, &b.targets));
         // Delete asks first.
         pl::run(&mut app, Cmd::Pick(PickCmd::Delete, copy));
@@ -25855,7 +28822,11 @@ mod tests {
         app.state.plugin_moved = true;
         app.state.plugin_pos = (beside.0 + 120.0, beside.1 + 40.0);
         app.open_channel_window(row);
-        assert_eq!(app.state.plugin_pos, (beside.0 + 120.0, beside.1 + 40.0), "the channel window reopens where it was moved");
+        assert_eq!(
+            app.state.plugin_pos,
+            (beside.0 + 120.0, beside.1 + 40.0),
+            "the channel window reopens where it was moved"
+        );
     }
 
     /// A typed note whose key is up ends though its release never came (issue #274: on Linux a key let go of over a
@@ -25914,7 +28885,11 @@ mod detach_tests {
         let r = app.state.float_rect(Win::Mixer);
         let entry = |app: &App| {
             let m = crate::mixer::options_menu(&app.state, 0.0, 0.0);
-            m.items.iter().find(|i| i.label == "Detached").map(|i| (i.enabled, i.mark.clone(), i.cmd.clone())).expect("the entry")
+            m.items
+                .iter()
+                .find(|i| i.label == "Detached")
+                .map(|i| (i.enabled, i.mark.clone(), i.cmd.clone()))
+                .expect("the entry")
         };
         let (enabled, mark, cmd) = entry(&app);
         assert_eq!((enabled, mark), (true, crate::playlist::Mark::Check(false)));
@@ -25927,7 +28902,10 @@ mod detach_tests {
         assert!(!app.state.is_max(Win::Mixer), "it floats in its own window");
         assert_eq!(app.state.z.last(), Some(&Win::Mixer), "brought to the front");
         let (_, mark, cmd) = entry(&app);
-        assert_eq!((mark, cmd.clone()), (crate::playlist::Mark::Check(true), crate::playlist::Cmd::Detach(Win::Mixer, false)));
+        assert_eq!(
+            (mark, cmd.clone()),
+            (crate::playlist::Mark::Check(true), crate::playlist::Cmd::Detach(Win::Mixer, false))
+        );
         crate::playlist::run(&mut app, cmd);
         assert!(!app.state.is_detached(Win::Mixer) && app.detached_windows().is_empty());
         assert_eq!(app.state.win_rect(Win::Mixer), r, "back where it was");
@@ -25940,7 +28918,14 @@ mod detach_tests {
         app.state.raise(Win::Mixer);
         app.set_detached(Win::Mixer, true);
         app.mouse_move(640.0, 480.0);
-        app.hits.push(Hit { rect: Rect::new(1.0, 2.0, 3.0, 4.0), action: Action::Swallow, hint: "".into(), win: None, menu: 0, reveal: None });
+        app.hits.push(Hit {
+            rect: Rect::new(1.0, 2.0, 3.0, 4.0),
+            action: Action::Swallow,
+            hint: "".into(),
+            win: None,
+            menu: 0,
+            reveal: None,
+        });
         let n = app.hits.len();
         app.on_surface(Win::Mixer, |a| {
             a.mouse_move(10.0, 10.0);
@@ -26061,7 +29046,8 @@ mod detach_tests {
         let sc = screen(&app, Win::ChannelRack);
         let title = hit_of(&sc.hits, &Action::WinDrag(Win::ChannelRack)).expect("the title bar");
         assert!(title.x < 40.0 && title.y < 30.0, "{title:?}");
-        let corner = hit_of(&sc.hits, &Action::RackResize(views::rack::EDGE_RIGHT | views::rack::EDGE_BOTTOM)).expect("the corner");
+        let corner = hit_of(&sc.hits, &Action::RackResize(views::rack::EDGE_RIGHT | views::rack::EDGE_BOTTOM))
+            .expect("the corner");
         app.on_surface(Win::ChannelRack, |a| {
             a.mouse_move(corner.cx(), corner.cy());
             a.mouse_down();
@@ -26073,7 +29059,11 @@ mod detach_tests {
         assert!(!app.hits.iter().any(|h| h.win == Some(Win::ChannelRack)), "out of the main window");
 
         app.set_detached_size(Win::ChannelRack, (w + 96.0, h + 40.0));
-        assert_eq!(app.state.detached_size(Win::ChannelRack), Some((w + 96.0, h + 40.0)), "the rack takes its window's size");
+        assert_eq!(
+            app.state.detached_size(Win::ChannelRack),
+            Some((w + 96.0, h + 40.0)),
+            "the rack takes its window's size"
+        );
         app.set_detached(Win::ChannelRack, false);
         assert_eq!(app.state.rack_pos, pos);
     }
@@ -26153,14 +29143,18 @@ mod detach_tests {
         let synth = app.state.session.plugins.available.len() - 1;
         app.state.plugdb.rebuild(&app.state.session.plugins);
         app.state.browser_tab = 2;
-        app.state.browser_open.extend(["2:Plugin library/Generators".into(), "2:Plugin library/Generators/Other".into()]);
+        app.state
+            .browser_open
+            .extend(["2:Plugin library/Generators".into(), "2:Plugin library/Generators/Other".into()]);
         app.state.raise(Win::ChannelRack);
         app.set_detached(Win::ChannelRack, true);
         let Some(_) = main_paint(&mut app) else { return };
         let (w, h) = app.state.detached_size(Win::ChannelRack).unwrap();
         let mut c = Canvas::new(w as u32, h as u32, 1.0).unwrap();
         app.paint_detached(Win::ChannelRack, &mut c);
-        let Some(i) = rows(&app.state).iter().position(|r| r.item == Item::Generator(synth)) else { panic!("generator row") };
+        let Some(i) = rows(&app.state).iter().position(|r| r.item == Item::Generator(synth)) else {
+            panic!("generator row")
+        };
         let src = hit_of(&app.hits, &Action::BrowserRow(i)).expect("the browser row");
         let n = app.state.session.project.channels.len();
         let drag = |app: &mut App, back: bool| {
@@ -26198,7 +29192,8 @@ mod detach_tests {
             a.mouse_down_right();
         });
         assert!(app.cursor_locked(), "held");
-        let probe = |a: &App| format!("{:?}", (a.scroll_get(bar.target), a.zoom_get(bar.target), a.rows_get(bar.target)));
+        let probe =
+            |a: &App| format!("{:?}", (a.scroll_get(bar.target), a.zoom_get(bar.target), a.rows_get(bar.target)));
         let before = probe(&app);
         for k in 1..=10 {
             let d = k as f32 * 8.0;

@@ -161,7 +161,11 @@ mod tests {
         assert_eq!(a.poll(t0 + 400 * MS, true, false, true), Some(Step::Close { pause: true }), "300 ms away");
         assert!(a.closed());
         assert_eq!(a.poll(t0 + 2000 * MS, true, false, false), None, "closed while away");
-        assert_eq!(a.poll(t0 + 3000 * MS, true, true, false), Some(Step::Open { resume: true }), "back: goes on playing");
+        assert_eq!(
+            a.poll(t0 + 3000 * MS, true, true, false),
+            Some(Step::Open { resume: true }),
+            "back: goes on playing"
+        );
         assert!(!a.closed());
         assert_eq!(a.poll(t0 + 3100 * MS, true, true, true), None);
     }

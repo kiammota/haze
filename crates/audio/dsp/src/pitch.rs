@@ -29,9 +29,8 @@ pub fn yin(x: &[f32], rate: u32) -> Option<f64> {
     if 20.0 * rms.max(1e-12).log10() < QUIET_DB {
         return None;
     }
-    let d: Vec<f64> = (0..w)
-        .map(|tau| (0..w).map(|j| (f64::from(x[j]) - f64::from(x[j + tau])).powi(2)).sum())
-        .collect();
+    let d: Vec<f64> =
+        (0..w).map(|tau| (0..w).map(|j| (f64::from(x[j]) - f64::from(x[j + tau])).powi(2)).sum()).collect();
     // Cumulative mean normalized difference.
     let mut cm = vec![1.0f64; w];
     let mut sum = 0.0;

@@ -192,7 +192,16 @@ pub struct Engine {
 
 impl Engine {
     pub fn new(rate: f32) -> Self {
-        Engine { rate: rate.max(1.0), kit: None, voices: Vec::new(), blocks: Vec::new(), turn: Vec::new(), live: Vec::new(), next_id: 0, ended: Vec::new() }
+        Engine {
+            rate: rate.max(1.0),
+            kit: None,
+            voices: Vec::new(),
+            blocks: Vec::new(),
+            turn: Vec::new(),
+            live: Vec::new(),
+            next_id: 0,
+            ended: Vec::new(),
+        }
     }
 
     pub fn set_rate(&mut self, rate: f32) {
@@ -228,7 +237,8 @@ impl Engine {
                         }
                     }
                 }
-                self.blocks[i] = p.layers.iter().map(|l| Block { cents: p.cents + l.cents, ..Block::default() }).collect();
+                self.blocks[i] =
+                    p.layers.iter().map(|l| Block { cents: p.cents + l.cents, ..Block::default() }).collect();
             }
         }
         self.kit = kit;
@@ -384,7 +394,10 @@ mod tests {
         // Soft 0–63, hard 64–127: 63 is in neither (the high end is not held), 127 and 128 in the hard one.
         let k = kit();
         let at = |v| layers_for(&k.pads[0], v);
-        assert_eq!((at(0), at(62), at(63), at(64), at(127), at(128)), (vec![0], vec![0], vec![], vec![1], vec![1], vec![1]));
+        assert_eq!(
+            (at(0), at(62), at(63), at(64), at(127), at(128)),
+            (vec![0], vec![0], vec![], vec![1], vec![1], vec![1])
+        );
     }
 
     #[test]

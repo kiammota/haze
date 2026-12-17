@@ -345,7 +345,8 @@ mod tests {
             envelopes: Default::default(),
             rack: Default::default(),
             plugin_state: None,
-            misc: Default::default(), sound: Default::default(),
+            misc: Default::default(),
+            sound: Default::default(),
             lemon_icon: None,
         }
     }
@@ -366,7 +367,10 @@ mod tests {
             tempo: Some(120.0),
             channels: vec![channel(0, ChannelKind::Plugin), channel(1, ChannelKind::Automation)],
             automations: vec![auto],
-            arrangements: vec![model::Arrangement { clips: vec![Clip::new(0, 4 * 96, 0, ClipSource::Channel(1))], ..Default::default() }],
+            arrangements: vec![model::Arrangement {
+                clips: vec![Clip::new(0, 4 * 96, 0, ClipSource::Channel(1))],
+                ..Default::default()
+            }],
             mixer: (0..3).map(model::MixerTrack::new).collect(),
             ..Project::default()
         }
@@ -441,9 +445,17 @@ mod tests {
         let mut p = project(param(2, 12));
         p.automations[0].targets.extend([param(5, 3), param(2, MEMBER_WET)]);
         let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Song);
-        let (events, ticks, quiet) = (Arc::new(Mutex::new(Probe::default())), Arc::new(Mutex::new(Probe { ticks: true, ..Probe::default() })), Arc::new(Mutex::new(Probe::default())));
+        let (events, ticks, quiet) = (
+            Arc::new(Mutex::new(Probe::default())),
+            Arc::new(Mutex::new(Probe { ticks: true, ..Probe::default() })),
+            Arc::new(Mutex::new(Probe::default())),
+        );
         let member = |id: u32, fx: &Arc<Mutex<Probe>>| crate::chain::Member::new(id, fx.clone(), 1.0, 0.0);
-        let chain = Arc::new(Mutex::new(crate::chain::Chain::new(vec![member(5, &ticks), member(7, &quiet), member(2, &events)])));
+        let chain = Arc::new(Mutex::new(crate::chain::Chain::new(vec![
+            member(5, &ticks),
+            member(7, &quiet),
+            member(2, &events),
+        ])));
         e.set_effect(1, 3, chain.clone());
         run(&mut e, 24000, 1000);
         let seen = events.lock().unwrap().seen.clone();

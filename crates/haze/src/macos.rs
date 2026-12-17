@@ -52,7 +52,11 @@ pub fn answer_quit(quit: bool) {
 
 /// `-applicationShouldTerminate:` for winit's application delegate: the answer waits (`NSTerminateLater`) for the app,
 /// which asks about unsaved changes first (winit would let AppKit end the process at once).
-extern "C-unwind" fn should_terminate(_this: &AnyObject, _cmd: Sel, _app: &NSApplication) -> NSApplicationTerminateReply {
+extern "C-unwind" fn should_terminate(
+    _this: &AnyObject,
+    _cmd: Sel,
+    _app: &NSApplication,
+) -> NSApplicationTerminateReply {
     QUIT.store(true, Ordering::Release);
     crate::wake_ui();
     NSApplicationTerminateReply::TerminateLater
@@ -85,11 +89,15 @@ pub fn hook_app() {
     // SAFETY: each adds a method winit's delegate class does not implement, with the matching signature and type
     // encoding (NSUInteger (self, _cmd, sender); void (self, _cmd, application, urls)).
     unsafe {
-        let imp = std::mem::transmute::<extern "C-unwind" fn(&AnyObject, Sel, &NSApplication) -> NSApplicationTerminateReply, unsafe extern "C-unwind" fn()>(
-            should_terminate,
-        );
+        let imp = std::mem::transmute::<
+            extern "C-unwind" fn(&AnyObject, Sel, &NSApplication) -> NSApplicationTerminateReply,
+            unsafe extern "C-unwind" fn(),
+        >(should_terminate);
         objc2::ffi::class_addMethod(class, sel!(applicationShouldTerminate:), imp, c"Q@:@".as_ptr());
-        let imp = std::mem::transmute::<extern "C-unwind" fn(&AnyObject, Sel, &NSApplication, &NSArray<NSURL>), unsafe extern "C-unwind" fn()>(open_urls);
+        let imp = std::mem::transmute::<
+            extern "C-unwind" fn(&AnyObject, Sel, &NSApplication, &NSArray<NSURL>),
+            unsafe extern "C-unwind" fn(),
+        >(open_urls);
         objc2::ffi::class_addMethod(class, sel!(application:openURLs:), imp, c"v@:@@".as_ptr());
     }
     // AppKit notes what a delegate answers to when it is set: set again, it sees the new methods.
@@ -140,7 +148,10 @@ pub fn is_maximized(window: &Window) -> bool {
     let Some(win) = ns_window(window) else { return false };
     let (f, Some(w)) = (win.frame(), work_area(&win)) else { return false };
     let near = |a: f64, b: f64| (a - b).abs() < 1.0;
-    near(f.origin.x, w.origin.x) && near(f.origin.y, w.origin.y) && near(f.size.width, w.size.width) && near(f.size.height, w.size.height)
+    near(f.origin.x, w.origin.x)
+        && near(f.origin.y, w.origin.y)
+        && near(f.size.width, w.size.width)
+        && near(f.size.height, w.size.height)
 }
 
 /// Fills the screen's work area with the window, or gives it its restored frame back (for a window that started
@@ -158,9 +169,13 @@ pub fn set_maximized(window: &Window, on: bool) {
         RESTORE.take().unwrap_or_else(|| {
             let k = window.scale_factor();
             let size = window.inner_size();
-            let (w, h) = ((f64::from(size.width) / k).min(work.size.width), (f64::from(size.height) / k).min(work.size.height));
+            let (w, h) =
+                ((f64::from(size.width) / k).min(work.size.width), (f64::from(size.height) / k).min(work.size.height));
             let (w, h) = if (w, h) == (work.size.width, work.size.height) { (w * 0.9, h * 0.85) } else { (w, h) };
-            NSRect::new(NSPoint::new(work.origin.x + (work.size.width - w) / 2.0, work.origin.y + (work.size.height - h) / 2.0), NSSize::new(w, h))
+            NSRect::new(
+                NSPoint::new(work.origin.x + (work.size.width - w) / 2.0, work.origin.y + (work.size.height - h) / 2.0),
+                NSSize::new(w, h),
+            )
         })
     };
     win.setFrame_display(frame, true);

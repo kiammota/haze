@@ -46,7 +46,13 @@ pub struct LemonDelay {
 
 impl Default for LemonDelay {
     fn default() -> Self {
-        LemonDelay { params: Arc::new(DelayParams::default()), shared: Arc::new(Shared::default()), dsp: None, raw: params::default_state(), raw_seen: u64::MAX }
+        LemonDelay {
+            params: Arc::new(DelayParams::default()),
+            shared: Arc::new(Shared::default()),
+            dsp: None,
+            raw: params::default_state(),
+            raw_seen: u64::MAX,
+        }
     }
 }
 
@@ -76,8 +82,11 @@ impl Plugin for LemonDelay {
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
 
-    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] =
-        &[AudioIOLayout { main_input_channels: NonZeroU32::new(2), main_output_channels: NonZeroU32::new(2), ..AudioIOLayout::const_default() }];
+    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[AudioIOLayout {
+        main_input_channels: NonZeroU32::new(2),
+        main_output_channels: NonZeroU32::new(2),
+        ..AudioIOLayout::const_default()
+    }];
     const SAMPLE_ACCURATE_AUTOMATION: bool = false;
 
     type SysExMessage = ();
@@ -92,7 +101,12 @@ impl Plugin for LemonDelay {
         Some(Box::new(editor::DelayEditor::new(self.params.clone(), self.shared.clone())))
     }
 
-    fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, _ctx: &mut impl InitContext<Self>) -> bool {
+    fn initialize(
+        &mut self,
+        _layout: &AudioIOLayout,
+        config: &BufferConfig,
+        _ctx: &mut impl InitContext<Self>,
+    ) -> bool {
         self.shared.rate.store(config.sample_rate as u32, Ordering::Relaxed);
         self.raw_seen = u64::MAX;
         let s = self.settings();
@@ -113,7 +127,12 @@ impl Plugin for LemonDelay {
         }
     }
 
-    fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
+    fn process(
+        &mut self,
+        buffer: &mut Buffer,
+        _aux: &mut AuxiliaryBuffers,
+        ctx: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
         let s = self.settings();
         let Some(dsp) = &mut self.dsp else { return ProcessStatus::Normal };
         dsp.set(&s);

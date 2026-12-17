@@ -56,7 +56,9 @@ pub fn build(op: &OpBlock, smooth: bool) -> Table {
     }
     // 2. Tension.
     if tension != 0 {
-        let k = s(f64::from(s(((f64::from(tension.unsigned_abs() as f32 * (1.0 / 128.0))) * 21f64.ln()).exp() - 1.0)) * 0.05);
+        let k =
+            s(f64::from(s(((f64::from(tension.unsigned_abs() as f32 * (1.0 / 128.0))) * 21f64.ln()).exp() - 1.0))
+                * 0.05);
         let v = s((f64::from(k) * 1e18f64.ln()).exp() - 1.0);
         let e = Expo::new(if tension < 0 { -v } else { v });
         for x in t[..N].iter_mut() {
@@ -73,7 +75,9 @@ pub fn build(op: &OpBlock, smooth: bool) -> Table {
     // 4. Pre-filter: the spectrum is kept with its bins from `cut` up set to 0.
     let mut spec = forward(&t[..N]);
     let pf = prefilter as f32 * (1.0 / 128.0);
-    let cut = round(f64::from(s(f64::from(s((f64::from(s(f64::from(pf) * 0.35 + 0.65)) * 1e10f64.ln()).exp() - 1.0)) * 1.6384e-06)));
+    let cut = round(f64::from(s(
+        f64::from(s((f64::from(s(f64::from(pf) * 0.35 + 0.65)) * 1e10f64.ln()).exp() - 1.0)) * 1.6384e-06
+    )));
     let cut = cut.max(0) as usize;
     for b in spec.iter_mut().skip(cut) {
         *b = (0.0, 0.0);
@@ -165,11 +169,7 @@ fn shapes(op: &OpBlock, t: &mut [f32]) {
             }
             let d = if y >= a0 {
                 let d = 1.0 - (y - a0) * k0;
-                if a4 != 0.0 {
-                    if y >= 1.0 { -a4 + d * (1.0 - a4) } else { a4 + d * (1.0 - a4) }
-                } else {
-                    d
-                }
+                if a4 != 0.0 { if y >= 1.0 { -a4 + d * (1.0 - a4) } else { a4 + d * (1.0 - a4) } } else { d }
             } else {
                 (y / a0) * 2.0 - 1.0
             };
@@ -445,9 +445,15 @@ mod tests {
         let fresh = band_limited(&table.clone(), 440.0, 48000, false, false).unwrap();
         assert_eq!(*a, *fresh);
         // Live, a detuned unison shares one copy of a semitone's limits; a render tells them apart.
-        let (u, v) = (band_limited(&table, 441.0, 48000, false, true).unwrap(), band_limited(&table, 449.0, 48000, false, true).unwrap());
+        let (u, v) = (
+            band_limited(&table, 441.0, 48000, false, true).unwrap(),
+            band_limited(&table, 449.0, 48000, false, true).unwrap(),
+        );
         assert!(Arc::ptr_eq(&u, &v));
-        let (u, v) = (band_limited(&table, 441.0, 48000, false, false).unwrap(), band_limited(&table, 449.0, 48000, false, false).unwrap());
+        let (u, v) = (
+            band_limited(&table, 441.0, 48000, false, false).unwrap(),
+            band_limited(&table, 449.0, 48000, false, false).unwrap(),
+        );
         assert!(!Arc::ptr_eq(&u, &v));
         // It keeps no more than its limit.
         for k in 0..2 * KEPT {

@@ -151,7 +151,8 @@ impl Sw {
         let has = |font: &FontRef<'static>| font.charmap().map(c) != 0;
         let mut found = self.fallbacks.iter().position(|(_, fd)| has(&fd.font));
         if found.is_none()
-            && let Some(src) = fallback::find(c, |src| FontRef::from_index(src.0, src.1 as usize).is_some_and(|f| has(&f)))
+            && let Some(src) =
+                fallback::find(c, |src| FontRef::from_index(src.0, src.1 as usize).is_some_and(|f| has(&f)))
         {
             let id = (src.0.as_ptr() as usize, src.1);
             found = self.fallbacks.iter().position(|(k, _)| *k == id);
@@ -292,7 +293,18 @@ impl Sw {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn draw(&mut self, pix: &mut Pixmap, clip: ClipPx, f: Font, scale: f32, x: i32, y: i32, c: Color, s: &str, vertical: bool) {
+    pub fn draw(
+        &mut self,
+        pix: &mut Pixmap,
+        clip: ClipPx,
+        f: Font,
+        scale: f32,
+        x: i32,
+        y: i32,
+        c: Color,
+        s: &str,
+        vertical: bool,
+    ) {
         let asc = self.metrics(f, scale).1;
         let pw = pix.width() as i32;
         let col = [c.r, c.g, c.b].map(|v| u32::from(self.to_lin[usize::from(v)]));

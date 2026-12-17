@@ -15,7 +15,6 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
-
 /// The most names the box lists per kind before "and N more".
 const LISTED: usize = 8;
 /// A search stops after this long, or after this many folders, with what it found by then.

@@ -37,7 +37,9 @@ fn run() -> Result<(), String> {
     while let Some(a) = args.next() {
         let mut value = |name: &str| args.next().ok_or(format!("{name} needs a value"));
         match a.as_str() {
-            "--pattern" => mode = PlayMode::Pattern(value("--pattern")?.parse().map_err(|e| format!("--pattern: {e}"))?),
+            "--pattern" => {
+                mode = PlayMode::Pattern(value("--pattern")?.parse().map_err(|e| format!("--pattern: {e}"))?)
+            }
             "--rate" => rate = value("--rate")?.parse().map_err(|e| format!("--rate: {e}"))?,
             "--factory" => factory = Some(PathBuf::from(value("--factory")?)),
             "--threads" => threads = value("--threads")?.parse().map_err(|e| format!("--threads: {e}"))?,
@@ -45,7 +47,9 @@ fn run() -> Result<(), String> {
         }
     }
     let [input, output] = positional.as_slice() else {
-        return Err("usage: os-render <project.flp> <out.wav> [--pattern N] [--rate HZ] [--factory DIR] [--threads N]".into());
+        return Err(
+            "usage: os-render <project.flp> <out.wav> [--pattern N] [--rate HZ] [--factory DIR] [--threads N]".into()
+        );
     };
 
     let bytes = std::fs::read(input).map_err(|e| format!("{input}: {e}"))?;

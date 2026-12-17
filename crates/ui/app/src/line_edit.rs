@@ -186,9 +186,7 @@ pub fn handle_key(
         Key::Named(NamedKey::ArrowLeft) if !alt => {
             let to = if ctrl {
                 prev_word(s, *cursor)
-            } else if !shift
-                && let Some((lo, _)) = selection(s, *cursor, *anchor)
-            {
+            } else if !shift && let Some((lo, _)) = selection(s, *cursor, *anchor) {
                 lo
             } else {
                 cursor.saturating_sub(1)
@@ -198,9 +196,7 @@ pub fn handle_key(
         Key::Named(NamedKey::ArrowRight) if !alt => {
             let to = if ctrl {
                 next_word(s, *cursor)
-            } else if !shift
-                && let Some((_, hi)) = selection(s, *cursor, *anchor)
-            {
+            } else if !shift && let Some((_, hi)) = selection(s, *cursor, *anchor) {
                 hi
             } else {
                 (*cursor + 1).min(len)

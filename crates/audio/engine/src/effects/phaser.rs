@@ -29,7 +29,8 @@ pub const DRY_WET: usize = 7;
 pub const GAIN: usize = 8;
 
 /// The knobs' ranges (spec "Settings").
-pub const RANGES: [(i32, i32); PARAMS] = [(0, 5000), (0, 1000), (0, 1000), (0, 1024), (0, 1024), (0, 22), (0, 1000), (0, 1024), (0, 5000)];
+pub const RANGES: [(i32, i32); PARAMS] =
+    [(0, 5000), (0, 1000), (0, 1000), (0, 1024), (0, 1024), (0, 22), (0, 1000), (0, 1024), (0, 5000)];
 
 /// What a new Fruity Phaser holds (spec "Settings", the Default column).
 pub const DEFAULTS: [i32; PARAMS] = [2500, 100, 800, 0, 512, 7, 400, 512, 4000];
@@ -204,7 +205,8 @@ pub struct Phaser {
 impl Phaser {
     /// A new instance started as at a render: the filters empty, the LFO as after [`IDLE`] frames from phase 0.
     pub fn with_settings(rate: u32, s: &Settings) -> Phaser {
-        let mut p = Phaser { applied: s.v, rate, w: Working::new(&s.v, rate), phase: [0; 2], chain: [Chain::default(); 2] };
+        let mut p =
+            Phaser { applied: s.v, rate, w: Working::new(&s.v, rate), phase: [0; 2], chain: [Chain::default(); 2] };
         p.start(IDLE);
         p
     }

@@ -101,7 +101,14 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         led(ui, r.x + 10.0, r.y + 8.0, on, hov, false);
         label(ui, lf, r.x + 20.0, r.y + 8.0, -1, if hov { t.tx(0xffffff) } else { t.text }, name);
     };
-    section(ui, at(8.0, 30.0, 146.0, 184.0), set.start, Act::Start, "Start", "Start: strum the note starts and velocities");
+    section(
+        ui,
+        at(8.0, 30.0, 146.0, 184.0),
+        set.start,
+        Act::Start,
+        "Start",
+        "Start: strum the note starts and velocities",
+    );
     section(ui, at(160.0, 30.0, 146.0, 92.0), set.end, Act::End, "End", "End: strum the note ends");
 
     // Knobs (§1): strengths orange, tensions green on FL; greyed with their section.
@@ -117,7 +124,9 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         }
     };
     let (soff, eoff) = (!set.start, !set.end);
-    let head = |ui: &mut Ui, x: f32, txt: &str, off: bool| label(ui, small, x0 + x, y0 + 57.0, 0, if off { t.text_faint } else { t.text_dim }, txt);
+    let head = |ui: &mut Ui, x: f32, txt: &str, off: bool| {
+        label(ui, small, x0 + x, y0 + 57.0, 0, if off { t.text_faint } else { t.text_dim }, txt)
+    };
     head(ui, 81.0, "STRENGTH", soff);
     head(ui, 121.0, "TENSION", soff);
     head(ui, 233.0, "STRENGTH", eoff);
@@ -137,15 +146,68 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let check = |ui: &mut Ui, x: f32, cy: f32, on: bool, act: Act, name: &str, hint: &'static str, off: bool| {
         let hov = !off && ui.hit(at(x - 9.0, cy - 9.0, 130.0, 18.0), Action::Strum(act), hint);
         led(ui, x0 + x, y0 + cy, on, hov, off);
-        label(ui, lf, x0 + x + 11.0, y0 + cy, -1, if off { t.text_faint } else if hov { t.tx(0xffffff) } else { t.text }, name);
+        label(
+            ui,
+            lf,
+            x0 + x + 11.0,
+            y0 + cy,
+            -1,
+            if off {
+                t.text_faint
+            } else if hov {
+                t.tx(0xffffff)
+            } else {
+                t.text
+            },
+            name,
+        );
     };
-    check(ui, 21.0, 174.0, set.preserve_end, Act::PreserveEnd, "Preserve end", "Preserve end: keep the note ends where they are", soff);
-    check(ui, 21.0, 193.0, set.ahead, Act::Ahead, "Trigger ahead", "Trigger ahead: the strum ends on the chord's start", soff);
-    check(ui, 173.0, 142.0, set.chop, Act::Chop, "Chop chords", "Chop chords: notes still held where others start are cut there", false);
-    check(ui, 173.0, 162.0, set.alternate, Act::Alternate, "Alternate direction", "Alternate direction: every second chord strums the other way", false);
+    check(
+        ui,
+        21.0,
+        174.0,
+        set.preserve_end,
+        Act::PreserveEnd,
+        "Preserve end",
+        "Preserve end: keep the note ends where they are",
+        soff,
+    );
+    check(
+        ui,
+        21.0,
+        193.0,
+        set.ahead,
+        Act::Ahead,
+        "Trigger ahead",
+        "Trigger ahead: the strum ends on the chord's start",
+        soff,
+    );
+    check(
+        ui,
+        173.0,
+        142.0,
+        set.chop,
+        Act::Chop,
+        "Chop chords",
+        "Chop chords: notes still held where others start are cut there",
+        false,
+    );
+    check(
+        ui,
+        173.0,
+        162.0,
+        set.alternate,
+        Act::Alternate,
+        "Alternate direction",
+        "Alternate direction: every second chord strums the other way",
+        false,
+    );
 
     // Reset, Accept.
-    for (r, act, name, hint) in [(at(160.0, 180.0, 58.0, 33.0), Act::Reset, "Reset", "Reset every control"), (at(247.0, 180.0, 58.0, 33.0), Act::Accept, "Accept", "Accept the strum")] {
+    for (r, act, name, hint) in [
+        (at(160.0, 180.0, 58.0, 33.0), Act::Reset, "Reset", "Reset every control"),
+        (at(247.0, 180.0, 58.0, 33.0), Act::Accept, "Accept", "Accept the strum"),
+    ] {
         let hov = ui.hit(r, Action::Strum(act), hint);
         super::button_face(ui, r, if hov { Look::Hover } else { Look::Off });
         label(ui, lf, r.cx(), r.cy(), 0, if hov { t.tx(0xffffff) } else { t.text }, name);

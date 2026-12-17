@@ -18,7 +18,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 
-
 /// Where a zip is unzipped when its own folder cannot be written to (a read-only drive, say): this folder in the user
 /// folder.
 pub const UNZIP_DIR: &str = "Unzipped projects";
@@ -73,7 +72,8 @@ fn unzip_with_limits(
     max_entries: usize,
     max_bytes: u64,
 ) -> Result<PathBuf, String> {
-    let mut a = zip::ZipArchive::new(io::BufReader::new(File::open(zip).map_err(|e| e.to_string())?)).map_err(|e| e.to_string())?;
+    let mut a = zip::ZipArchive::new(io::BufReader::new(File::open(zip).map_err(|e| e.to_string())?))
+        .map_err(|e| e.to_string())?;
     if a.len() > max_entries {
         return Err(format!("the zip holds too many files (more than {max_entries})"));
     }
@@ -86,7 +86,8 @@ fn unzip_with_limits(
         }
         if let Some(rel) = f.enclosed_name() {
             let size = f.size();
-            declared_total = declared_total.checked_add(size).ok_or_else(|| "the zip is too large to unzip".to_string())?;
+            declared_total =
+                declared_total.checked_add(size).ok_or_else(|| "the zip is too large to unzip".to_string())?;
             if declared_total > max_bytes {
                 return Err("the zip is too large to unzip".to_string());
             }
@@ -239,7 +240,8 @@ impl Pack {
             let name = match self.files.iter().find(|(f, _)| *f == real) {
                 Some((_, n)) => n.clone(),
                 None => {
-                    let n = self.free_name(&real.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()));
+                    let n = self
+                        .free_name(&real.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()));
                     self.files.push((real, n.clone()));
                     n
                 }
@@ -253,7 +255,9 @@ impl Pack {
 
     /// `name`, else `<stem>_2.<ext>` and on, so no two files in the zip share a name (case does not count).
     fn free_name(&self, name: &str) -> String {
-        let taken = |n: &str| n.eq_ignore_ascii_case(&self.project) || self.files.iter().any(|(_, f)| f.eq_ignore_ascii_case(n));
+        let taken = |n: &str| {
+            n.eq_ignore_ascii_case(&self.project) || self.files.iter().any(|(_, f)| f.eq_ignore_ascii_case(n))
+        };
         if !taken(name) {
             return name.to_string();
         }
@@ -333,7 +337,10 @@ mod tests {
     fn unzips_beside_the_zip() {
         let d = temp("unzip");
         let zip = d.join("Song pack.zip");
-        make_zip(&zip, &[("old/Backup.flp", b"b"), ("Song.flp", b"song"), ("Kick.wav", b"kick"), ("../evil.txt", b"x")]);
+        make_zip(
+            &zip,
+            &[("old/Backup.flp", b"b"), ("Song.flp", b"song"), ("Kick.wav", b"kick"), ("../evil.txt", b"x")],
+        );
         let (done, total) = (AtomicU64::new(0), AtomicU64::new(0));
         let project = unzip(&zip, None, &done, &total).unwrap();
         assert_eq!(project, d.join("Song pack").join("Song.flp"));

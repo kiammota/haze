@@ -109,7 +109,8 @@ fn replace_file(staged: &Path, target: &Path) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755)).map_err(|e| format!("{}: {e}", new.display()))?;
+        std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755))
+            .map_err(|e| format!("{}: {e}", new.display()))?;
     }
     #[cfg(windows)]
     {
@@ -220,7 +221,8 @@ mod tests {
         replace(&staged, &target).unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), b"new");
         // Only the program is left (the staged copy is the caller's to delete).
-        let mut left: Vec<String> = std::fs::read_dir(&d).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        let mut left: Vec<String> =
+            std::fs::read_dir(&d).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
         left.sort();
         assert_eq!(left, ["Haze.exe", "staged.bin"]);
         std::fs::remove_dir_all(&d).unwrap();

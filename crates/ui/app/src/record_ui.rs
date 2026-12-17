@@ -44,7 +44,10 @@ impl App {
     /// Arms; while stopped this starts playback when "Recording starts playback" is on.
     fn arm(&mut self) {
         self.state.session.rec.armed = true;
-        if !self.state.session.transport.playing() && !self.state.session.rec.waiting && Opt::StartsPlayback.on(&self.state.session.settings) {
+        if !self.state.session.transport.playing()
+            && !self.state.session.rec.waiting
+            && Opt::StartsPlayback.on(&self.state.session.settings)
+        {
             self.play_from_stop();
         }
         self.invalidate();
@@ -53,7 +56,9 @@ impl App {
     /// The question popup, under the Record button.
     fn record_question(&mut self) {
         use crate::playlist::{Cmd, PItem, Popup};
-        let arm = |label: &'static str, notes: bool, automation: bool| PItem::new(label, Cmd::Rec(RecCmd::Arm { notes, automation }));
+        let arm = |label: &'static str, notes: bool, automation: bool| {
+            PItem::new(label, Cmd::Rec(RecCmd::Arm { notes, automation }))
+        };
         let audio = crate::one_click_ui::inputs(false);
         let items = vec![
             PItem::head("What would you like to record?"),
@@ -66,7 +71,11 @@ impl App {
             PItem::sep(),
             PItem::new("Don't ask again", Cmd::Rec(RecCmd::AskOff)),
         ];
-        let (x, y) = self.hits.iter().find(|h| h.action == crate::app::Action::Record).map_or((486.0, 35.0), |h| (h.rect.x, h.rect.bottom() + 2.0));
+        let (x, y) = self
+            .hits
+            .iter()
+            .find(|h| h.action == crate::app::Action::Record)
+            .map_or((486.0, 35.0), |h| (h.rect.x, h.rect.bottom() + 2.0));
         self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] });
     }
 
@@ -93,7 +102,11 @@ impl App {
                 if bars > 0 {
                     set_precount_bars(&self.state.session.settings, bars);
                 }
-                Some(if bars > 0 { format!("Count-in: {bars} bar{}", if bars == 1 { "" } else { "s" }) } else { "Count-in off".into() })
+                Some(if bars > 0 {
+                    format!("Count-in: {bars} bar{}", if bars == 1 { "" } else { "s" })
+                } else {
+                    "Count-in off".into()
+                })
             }
             RecCmd::Dump(minutes) => self.dump_score_log(minutes, None),
             RecCmd::DumpAs(minutes, replace) => self.dump_score_log(minutes, Some(replace)),
@@ -140,7 +153,11 @@ impl App {
         // The pattern (made when it is not there yet), then its notes: the kept ones and the log's after them.
         use crate::control::command::{Command, NoteIn};
         crate::mixer::track_ids(s);
-        let first = if s.session.project.pattern(pattern).is_none() { vec![Command::AddPattern { name: None, color: None, number: Some(pattern) }] } else { Vec::new() };
+        let first = if s.session.project.pattern(pattern).is_none() {
+            vec![Command::AddPattern { name: None, color: None, number: Some(pattern) }]
+        } else {
+            Vec::new()
+        };
         let r = crate::control_ui::command_then(s, crate::score_log::DUMPED, first, |s, _| {
             let p = &s.session.project;
             let Some(pat) = p.pattern(pattern) else { return Vec::new() };
@@ -166,7 +183,13 @@ impl App {
     /// playlist's in SONG mode; one with no length does not count.
     pub fn selection_loop(&self) -> Option<(u32, u32)> {
         let s = &self.state;
-        let r = if s.song_mode() { s.playlist.range } else if s.shown(crate::app::Win::PianoRoll) { s.piano.range } else { None };
+        let r = if s.song_mode() {
+            s.playlist.range
+        } else if s.shown(crate::app::Win::PianoRoll) {
+            s.piano.range
+        } else {
+            None
+        };
         r.filter(|r| r.1 > r.0)
     }
 
@@ -177,7 +200,9 @@ impl App {
         let r = &mut self.state.session.rec;
         if r.waiting {
             r.waiting = false;
-        } else if Opt::Wait.on(&self.state.session.settings) && (r.armed || !Opt::WaitArmed.on(&self.state.session.settings)) {
+        } else if Opt::Wait.on(&self.state.session.settings)
+            && (r.armed || !Opt::WaitArmed.on(&self.state.session.settings))
+        {
             r.waiting = true;
         } else {
             self.play_counted_if_armed();
@@ -187,7 +212,11 @@ impl App {
 
     /// Play, with Recording precount's count-in when armed.
     pub fn play_counted_if_armed(&mut self) {
-        let bars = if self.state.session.rec.armed && Opt::Precount.on(&self.state.session.settings) { precount_bars(&self.state.session.settings) } else { 0 };
+        let bars = if self.state.session.rec.armed && Opt::Precount.on(&self.state.session.settings) {
+            precount_bars(&self.state.session.settings)
+        } else {
+            0
+        };
         self.start_playback_counted(bars);
         if bars > 0 && self.state.session.transport.playing() {
             let p = &self.state.session.project;
@@ -208,7 +237,9 @@ impl App {
     /// Start on input: the first input that counts starts playback from the start (spec §3). `what` is what the input
     /// is (notes, automation); with Respect recording filter, the filter must record it.
     fn start_on_input(&mut self, what: Opt) {
-        if self.state.session.rec.waiting && (!Opt::WaitFilter.on(&self.state.session.settings) || what.on(&self.state.session.settings)) {
+        if self.state.session.rec.waiting
+            && (!Opt::WaitFilter.on(&self.state.session.settings) || what.on(&self.state.session.settings))
+        {
             self.state.session.rec.waiting = false;
             self.start_playback();
             self.invalidate();
@@ -220,8 +251,10 @@ impl App {
         use crate::playlist::{Cmd, Mark, PItem, Popup};
         let items = match o {
             Opt::Wait => vec![
-                PItem::new("Respect recording filter", Cmd::Record(Opt::WaitFilter)).mark(Mark::Check(Opt::WaitFilter.on(&self.state.session.settings))),
-                PItem::new("Only when recording", Cmd::Record(Opt::WaitArmed)).mark(Mark::Check(Opt::WaitArmed.on(&self.state.session.settings))),
+                PItem::new("Respect recording filter", Cmd::Record(Opt::WaitFilter))
+                    .mark(Mark::Check(Opt::WaitFilter.on(&self.state.session.settings))),
+                PItem::new("Only when recording", Cmd::Record(Opt::WaitArmed))
+                    .mark(Mark::Check(Opt::WaitArmed.on(&self.state.session.settings))),
             ],
             Opt::Precount => {
                 let bars = precount_bars(&self.state.session.settings);
@@ -255,7 +288,9 @@ impl App {
     /// The right-click menu (spec §2 Right-click menu).
     pub fn record_menu(&mut self, x: f32, y: f32) {
         use crate::playlist::{Cmd, Mark, PItem, Popup};
-        let it = |label: &'static str, o: Opt| PItem::new(label, Cmd::Record(o)).mark(Mark::Check(o.on(&self.state.session.settings)));
+        let it = |label: &'static str, o: Opt| {
+            PItem::new(label, Cmd::Record(o)).mark(Mark::Check(o.on(&self.state.session.settings)))
+        };
         let items = vec![
             PItem::head("Recording filter"),
             it("Notes", Opt::Notes),
@@ -277,7 +312,11 @@ impl App {
     /// Nothing is recorded during a count-in (spec §3).
     fn rec_live(&self, what: Opt) -> bool {
         let r = &self.state.session.rec;
-        r.armed && r.count.is_none() && what.on(&self.state.session.settings) && self.state.session.transport.playing() && !self.state.session.transport.paused()
+        r.armed
+            && r.count.is_none()
+            && what.on(&self.state.session.settings)
+            && self.state.session.transport.playing()
+            && !self.state.session.transport.paused()
     }
 
     /// A knob moved (`record_control`).
@@ -322,7 +361,13 @@ impl App {
     pub fn record_down_with(&mut self, src: Src, key: u16, velocity: u8, extra: Extra) {
         let target = extra.channel.or_else(|| crate::piano::channel(&self.state));
         if let Some(channel) = target {
-            self.state.session.rec.log.down(src, key, velocity, channel, extra.at.unwrap_or_else(std::time::Instant::now));
+            self.state.session.rec.log.down(
+                src,
+                key,
+                velocity,
+                channel,
+                extra.at.unwrap_or_else(std::time::Instant::now),
+            );
         }
         self.start_on_input(Opt::Notes);
         if !self.rec_live(Opt::Notes) {
@@ -373,7 +418,9 @@ impl App {
         self.state.session.rec.count = None;
         self.act(crate::app::Action::Stop);
         let mut undone = 0;
-        while since.is_some_and(|k| self.state.session.history.done() > k) && self.state.session.history.newest_done() == Some(RECORDED) {
+        while since.is_some_and(|k| self.state.session.history.done() > k)
+            && self.state.session.history.newest_done() == Some(RECORDED)
+        {
             crate::history_ui::undo(&mut self.state);
             undone += 1;
         }
@@ -417,9 +464,15 @@ fn point_of(s: &State, a: &crate::app::Action) -> Option<(u32, i32)> {
             (target::channel(s.session.project.channels.get(row)?.index, param), r(f64::from(s.knob(id)) * 12800.0))
         }
         Action::Fader(t) => (target::mixer(t, target::MIXER_VOLUME), r(track(t)?.volume.unwrap_or(0.8) * 16000.0)),
-        Action::Knob(KnobId::MixPan(t)) => (target::mixer(t, target::MIXER_PAN), r(track(t)?.pan.unwrap_or(0.0) * 6400.0)),
-        Action::Knob(KnobId::MixSep(t)) => (target::mixer(t, target::MIXER_SEPARATION), r(track(t)?.stereo_separation.unwrap_or(0.0) * 64.0)),
-        Action::Knob(KnobId::SlotMix(t, k)) => (target::slot(t, k.min(9), target::SLOT_MIX), r(track(t)?.slot_mix[usize::from(k.min(9))] * 12800.0)),
+        Action::Knob(KnobId::MixPan(t)) => {
+            (target::mixer(t, target::MIXER_PAN), r(track(t)?.pan.unwrap_or(0.0) * 6400.0))
+        }
+        Action::Knob(KnobId::MixSep(t)) => {
+            (target::mixer(t, target::MIXER_SEPARATION), r(track(t)?.stereo_separation.unwrap_or(0.0) * 64.0))
+        }
+        Action::Knob(KnobId::SlotMix(t, k)) => {
+            (target::slot(t, k.min(9), target::SLOT_MIX), r(track(t)?.slot_mix[usize::from(k.min(9))] * 12800.0))
+        }
         Action::Knob(KnobId::Eq(t, b, f)) => {
             let (b, f) = (b.min(2), f.min(2));
             let id = [target::EQ_GAIN, target::EQ_FREQ, target::EQ_WIDTH][usize::from(f)] + b;
@@ -465,8 +518,12 @@ mod tests {
 
     /// Pattern 1's notes as (position, length, channel).
     fn notes(app: &App) -> Vec<(u32, u32, u16)> {
-        let mut v: Vec<_> =
-            app.state.session.project.pattern(1).map_or(vec![], |p| p.notes.iter().map(|n| (n.position, n.length, n.channel)).collect());
+        let mut v: Vec<_> = app
+            .state
+            .session
+            .project
+            .pattern(1)
+            .map_or(vec![], |p| p.notes.iter().map(|n| (n.position, n.length, n.channel)).collect());
         v.sort_unstable();
         v
     }
@@ -512,7 +569,10 @@ mod tests {
         app.empty_project();
         app.record_tick();
         assert!(!app.state.session.rec.recording() && app.state.session.rec.armed);
-        assert!(app.state.session.project.patterns.iter().all(|p| p.notes.is_empty()), "the held note was not written into the new project");
+        assert!(
+            app.state.session.project.patterns.iter().all(|p| p.notes.is_empty()),
+            "the held note was not written into the new project"
+        );
         assert_eq!(app.state.session.perform, crate::perform::Perform::default());
         assert_eq!((app.state.selected_channel, app.state.selected_mixer), (0, 1));
         assert!(app.state.mixer.solo.is_none());
@@ -526,7 +586,9 @@ mod tests {
         use crate::midi_in::Msg;
         let mut app = app();
         app.toggle_record();
-        let groups = |app: &App| -> Vec<u8> { app.state.session.project.pattern(1).map_or(vec![], |p| p.notes.iter().map(|n| n.group & 0x0F).collect()) };
+        let groups = |app: &App| -> Vec<u8> {
+            app.state.session.project.pattern(1).map_or(vec![], |p| p.notes.iter().map(|n| n.group & 0x0F).collect())
+        };
         app.state.session.transport.pretend_at(0.0, false);
         app.record_tick();
         app.midi_notes(vec![Msg::On { ch: 4, key: 60, vel: 100 }]);
@@ -552,8 +614,9 @@ mod tests {
     /// clip", issue 192).
     #[test]
     fn takes_the_clip_just_before_in_song_mode() {
-        let clips =
-            |app: &App| -> Vec<(u16, u32, u32)> { crate::playlist::clips(&app.state.session).iter().map(|c| (c.track, c.position, c.length)).collect() };
+        let clips = |app: &App| -> Vec<(u16, u32, u32)> {
+            crate::playlist::clips(&app.state.session).iter().map(|c| (c.track, c.position, c.length)).collect()
+        };
         let take = |other: bool, at: f64| {
             let mut app = app();
             crate::playlist::arr_mut(&mut app.state.session).clips.clear();
@@ -642,7 +705,11 @@ mod tests {
 
     /// Pattern 1's control points as (position, channel, param, value).
     fn controls(app: &App) -> Vec<(u32, u16, u16, i32)> {
-        app.state.session.project.pattern(1).map_or(vec![], |p| p.controls.iter().map(|c| (c.position, c.channel(), c.param(), c.value)).collect())
+        app.state
+            .session
+            .project
+            .pattern(1)
+            .map_or(vec![], |p| p.controls.iter().map(|c| (c.position, c.channel(), c.param(), c.value)).collect())
     }
 
     /// A channel volume knob dragged while recording becomes the pattern's control points at the playback position;
@@ -670,7 +737,9 @@ mod tests {
         app.mouse_up();
         let end = (app.state.knob(KnobId::ChanVol(1)) * 12800.0).round() as i32;
         assert!(end < mid);
-        let vol = |app: &App| controls(app).into_iter().filter(|c| c.2 == ControlPoint::VOLUME).map(|c| (c.0, c.3)).collect::<Vec<_>>();
+        let vol = |app: &App| {
+            controls(app).into_iter().filter(|c| c.2 == ControlPoint::VOLUME).map(|c| (c.0, c.3)).collect::<Vec<_>>()
+        };
         assert_eq!(vol(&app), [(48, mid), (96, end), (200, 2000)], "the point at 70 is replaced, the one at 200 stays");
         assert!(controls(&app).iter().all(|c| c.1 == ch));
 
@@ -713,7 +782,8 @@ mod tests {
         app.record_param(target::slot_param(1, 2, 1), (0.0, 1.0), 0.25);
         app.record_knob(KnobId::Swing);
         let points = |app: &App| {
-            let p = app.state.session.project.pattern(app.state.pattern()).map(|p| p.controls.clone()).unwrap_or_default();
+            let p =
+                app.state.session.project.pattern(app.state.pattern()).map(|p| p.controls.clone()).unwrap_or_default();
             p.into_iter().map(|c| (c.position, c.kind, c.value)).collect::<Vec<_>>()
         };
         assert_eq!(
@@ -770,11 +840,25 @@ mod tests {
         ctrl(&mut app, "i");
         ctrl(&mut app, "p");
         ctrl(&mut app, "b");
-        assert_eq!((Opt::Wait.on(&crate::settings_file::store()), Opt::Precount.on(&crate::settings_file::store()), Opt::Blend.on(&crate::settings_file::store())), (true, false, true));
+        assert_eq!(
+            (
+                Opt::Wait.on(&crate::settings_file::store()),
+                Opt::Precount.on(&crate::settings_file::store()),
+                Opt::Blend.on(&crate::settings_file::store())
+            ),
+            (true, false, true)
+        );
         app.state.z.retain(|&w| w != crate::app::Win::Playlist && w != crate::app::Win::PianoRoll);
         ctrl(&mut app, "p");
         ctrl(&mut app, "b");
-        assert_eq!((Opt::Wait.on(&crate::settings_file::store()), Opt::Precount.on(&crate::settings_file::store()), Opt::Blend.on(&crate::settings_file::store())), (true, true, false));
+        assert_eq!(
+            (
+                Opt::Wait.on(&crate::settings_file::store()),
+                Opt::Precount.on(&crate::settings_file::store()),
+                Opt::Blend.on(&crate::settings_file::store())
+            ),
+            (true, true, false)
+        );
     }
 
     /// A session with no interface records a take: notes held from a source, written into the current pattern on
@@ -782,7 +866,11 @@ mod tests {
     #[test]
     fn a_session_records_without_the_interface() {
         crate::settings_file::set_flag("rec_ask", false);
-        let mut ses = crate::session::Session::new(crate::projects::test_project(), crate::transport::Transport::new(None), crate::settings_file::store());
+        let mut ses = crate::session::Session::new(
+            crate::projects::test_project(),
+            crate::transport::Transport::new(None),
+            crate::settings_file::store(),
+        );
         ses.set_pattern(1);
         ses.project.get_mut().patterns.iter_mut().for_each(|p| p.notes.clear());
         ses.rec.armed = true;
@@ -796,7 +884,11 @@ mod tests {
         up_in(&mut ses, Src::Midi(60), None, None);
         ses.transport.stop();
         tick_in(&mut ses, None);
-        let notes: Vec<(u32, u32, u16)> = ses.project.pattern(1).map(|p| p.notes.iter().map(|n| (n.position, n.length, n.key)).collect()).unwrap_or_default();
+        let notes: Vec<(u32, u32, u16)> = ses
+            .project
+            .pattern(1)
+            .map(|p| p.notes.iter().map(|n| (n.position, n.length, n.key)).collect())
+            .unwrap_or_default();
         assert_eq!(notes, [(24, 72, 60)]);
         assert_eq!(ses.history.done(), done + 1);
         assert_eq!(ses.history.newest_done(), Some(RECORDED));
@@ -839,7 +931,11 @@ mod tests {
         assert!(items[5].enabled && items[5].cmd == Cmd::OneClickEditor);
         app.state.playlist.popup = None;
         crate::playlist::run(&mut app, Cmd::Rec(RecCmd::Arm { notes: true, automation: false }));
-        assert!(app.state.session.rec.armed && Opt::Notes.on(&crate::settings_file::store()) && !Opt::Automation.on(&crate::settings_file::store()));
+        assert!(
+            app.state.session.rec.armed
+                && Opt::Notes.on(&crate::settings_file::store())
+                && !Opt::Automation.on(&crate::settings_file::store())
+        );
         app.toggle_record();
         assert!(!app.state.session.rec.armed && app.state.playlist.popup.is_none(), "disarming never asks");
         crate::playlist::run(&mut app, Cmd::Rec(RecCmd::AskOff));
@@ -868,7 +964,13 @@ mod tests {
                 "Note end time"
             ]
         );
-        assert!(Opt::Notes.on(&crate::settings_file::store()) && Opt::Automation.on(&crate::settings_file::store()) && Opt::QuantizeStart.on(&crate::settings_file::store()) && Opt::QuantizeEnd.on(&crate::settings_file::store()) && !Opt::DisarmOnStop.on(&crate::settings_file::store()));
+        assert!(
+            Opt::Notes.on(&crate::settings_file::store())
+                && Opt::Automation.on(&crate::settings_file::store())
+                && Opt::QuantizeStart.on(&crate::settings_file::store())
+                && Opt::QuantizeEnd.on(&crate::settings_file::store())
+                && !Opt::DisarmOnStop.on(&crate::settings_file::store())
+        );
         crate::playlist::run(&mut app, Cmd::Record(Opt::DisarmOnStop));
         assert!(Opt::DisarmOnStop.on(&crate::settings_file::store()));
         app.state.playlist.popup = None;
@@ -895,8 +997,14 @@ mod tests {
         key(&mut app, KeyCode::KeyX, false, 205.0, false);
         stop(&mut app);
         assert_eq!(notes(&app), [(24, 72, 0), (192, 24, 0)]);
-        assert!(!app.state.session.rec.recording() && app.state.session.rec.armed, "a stop ends the take and keeps Record armed");
-        assert_eq!(app.state.session.history.entries(&crate::settings_file::store()).last().map(|e| e.1), Some(RECORDED));
+        assert!(
+            !app.state.session.rec.recording() && app.state.session.rec.armed,
+            "a stop ends the take and keeps Record armed"
+        );
+        assert_eq!(
+            app.state.session.history.entries(&crate::settings_file::store()).last().map(|e| e.1),
+            Some(RECORDED)
+        );
 
         // Another take from 170 to 260: the note starting at 192 goes, the one at 24 (before the take) stays.
         let steps = app.state.session.history.len();
@@ -949,7 +1057,12 @@ mod tests {
         let b = f64::from(bar);
         // Another pattern's clip on track 1 from bar 2.
         let other = app.state.pattern() + 1;
-        crate::playlist::arr_mut(&mut app.state.session).clips.push(model::Clip::new(bar, bar, 0, ClipSource::Pattern(other)));
+        crate::playlist::arr_mut(&mut app.state.session).clips.push(model::Clip::new(
+            bar,
+            bar,
+            0,
+            ClipSource::Pattern(other),
+        ));
         app.toggle_record();
         key(&mut app, KeyCode::KeyZ, true, 48.0, true);
         key(&mut app, KeyCode::KeyZ, false, 96.0, true);
@@ -957,9 +1070,16 @@ mod tests {
         key(&mut app, KeyCode::KeyX, false, b + 72.0, true);
         stop(&mut app);
         let clips = crate::playlist::clips(&app.state.session);
-        let take = clips.iter().find(|c| c.source == ClipSource::Pattern(app.state.pattern())).expect("the take's clip");
+        let take =
+            clips.iter().find(|c| c.source == ClipSource::Pattern(app.state.pattern())).expect("the take's clip");
         assert_eq!((take.position, take.length), (0, 2 * bar));
-        assert!(!clips.iter().any(|o| o.track == take.track && o.position < take.end() && o.end() > take.position && o.source != take.source), "{clips:?}");
+        assert!(
+            !clips.iter().any(|o| o.track == take.track
+                && o.position < take.end()
+                && o.end() > take.position
+                && o.source != take.source),
+            "{clips:?}"
+        );
         assert_eq!(notes(&app), [(48, 48, 0), (bar + 48, 24, 0)]);
     }
 
@@ -1048,7 +1168,10 @@ mod tests {
         assert_eq!(msg.as_deref(), Some("Captured 2 notes into the pattern"));
         let t = |s: f64| (s * tps).round() as u32;
         assert_eq!(notes(&app), [(0, t(0.3), 0), (t(0.7), t(0.3), 0)]);
-        assert_eq!(app.state.session.history.entries(&crate::settings_file::store()).last().map(|e| e.1), Some(crate::score_log::DUMPED));
+        assert_eq!(
+            app.state.session.history.entries(&crate::settings_file::store()).last().map(|e| e.1),
+            Some(crate::score_log::DUMPED)
+        );
         // A full pattern: asks first.
         crate::playlist::run(&mut app, Cmd::Rec(RecCmd::Dump(2)));
         let Some(Popup { items, .. }) = app.state.playlist.popup.clone() else { panic!("no question") };
@@ -1109,7 +1232,11 @@ mod tests {
         assert!(app.state.session.rec.waiting, "Notes are off in the filter");
         Opt::Notes.toggle(&crate::settings_file::store());
         assert!(app.typing_key(KeyCode::KeyZ, true, false, false));
-        assert!(!app.state.session.rec.waiting && app.state.session.transport.playing() && app.state.session.transport.tick() == 0.0);
+        assert!(
+            !app.state.session.rec.waiting
+                && app.state.session.transport.playing()
+                && app.state.session.transport.tick() == 0.0
+        );
         assert!(app.state.session.rec.recording(), "the note that started playback is recorded");
         key(&mut app, KeyCode::KeyZ, false, 48.0, false);
         stop(&mut app);
@@ -1197,7 +1324,9 @@ mod tests {
         assert_eq!(app.cancel_recording(), "Recording canceled: 2 takes undone");
         app.record_tick();
         assert_eq!(notes(&app), [(24, 72, 0)]);
-        assert!(!app.state.session.transport.playing() && !app.state.session.rec.recording() && app.state.session.rec.armed);
+        assert!(
+            !app.state.session.transport.playing() && !app.state.session.rec.recording() && app.state.session.rec.armed
+        );
         assert_eq!(app.state.session.history.newest_done(), Some(RECORDED), "the earlier take is still in the history");
     }
 

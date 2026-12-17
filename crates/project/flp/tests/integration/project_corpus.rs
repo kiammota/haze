@@ -157,7 +157,19 @@ fn playlist_edits_survive() {
     use model::{AutoPoint, ChannelKind, Clip, ClipSource, TimeMarker};
     let Some(paths) = corpus() else { return };
     let strip = |v: &[Clip]| {
-        let mut v: Vec<_> = v.iter().map(|c| (c.position, c.length, c.track, c.source, c.muted, c.window.map(|(a, b)| ((a * 1000.0) as i64, (b * 1000.0) as i64)))).collect();
+        let mut v: Vec<_> = v
+            .iter()
+            .map(|c| {
+                (
+                    c.position,
+                    c.length,
+                    c.track,
+                    c.source,
+                    c.muted,
+                    c.window.map(|(a, b)| ((a * 1000.0) as i64, (b * 1000.0) as i64)),
+                )
+            })
+            .collect();
         v.sort_by_key(|c| (c.0, c.2, c.1));
         v
     };
@@ -167,7 +179,9 @@ fn playlist_edits_survive() {
         let mut file = FlpFile::parse(&bytes).unwrap();
         let Ok(mut project) = load(&file) else { continue };
         // FL 24.2 and 25 files too: their clip records are 80 bytes (spec: flp/layouts.md).
-        if !matches!(project.saved_by.split('.').next(), Some("24" | "25" | "26")) || project.arrangements.first().is_none_or(|a| a.clips.len() < 3) {
+        if !matches!(project.saved_by.split('.').next(), Some("24" | "25" | "26"))
+            || project.arrangements.first().is_none_or(|a| a.clips.len() < 3)
+        {
             continue;
         }
         let arr = &mut project.arrangements[0];
@@ -295,7 +309,8 @@ fn new_pattern_blocks_are_added() {
         }
         let max = original.patterns.iter().map(|p| p.number).max().unwrap_or(0);
         // A gap (a pattern number that has no blocks) in the middle when there is one, then two past the end.
-        let mut numbers: Vec<u16> = (1..max).filter(|n| original.patterns.iter().all(|p| p.number != *n)).take(1).collect();
+        let mut numbers: Vec<u16> =
+            (1..max).filter(|n| original.patterns.iter().all(|p| p.number != *n)).take(1).collect();
         numbers.extend([max + 1, max + 2]);
         let mut project = original.clone();
         for (k, &n) in numbers.iter().enumerate() {
@@ -312,10 +327,19 @@ fn new_pattern_blocks_are_added() {
         let file2 = FlpFile::parse(&file.to_bytes().unwrap()).unwrap();
         let reread = load(&file2).unwrap_or_else(|e| panic!("{path}: reload: {e}"));
         for p in &original.patterns {
-            assert_eq!(reread.patterns.iter().find(|q| q.number == p.number), Some(p), "{path}: pattern {} unchanged", p.number);
+            assert_eq!(
+                reread.patterns.iter().find(|q| q.number == p.number),
+                Some(p),
+                "{path}: pattern {} unchanged",
+                p.number
+            );
         }
         for want in project.patterns.iter().filter(|p| numbers.contains(&p.number)) {
-            let got = reread.patterns.iter().find(|q| q.number == want.number).unwrap_or_else(|| panic!("{path}: pattern {} lost", want.number));
+            let got = reread
+                .patterns
+                .iter()
+                .find(|q| q.number == want.number)
+                .unwrap_or_else(|| panic!("{path}: pattern {} lost", want.number));
             let mut sorted = want.notes.clone();
             sorted.sort_by_key(|n| n.position);
             assert_eq!(got.notes, sorted, "{path}: notes of {}", want.number);
@@ -428,7 +452,10 @@ fn project_info_edits_survive() {
                 _ => None,
             })
             .unwrap();
-        let at: Vec<usize> = [194u8, 206, 207, 167, 202, 195, 197, 237].iter().filter_map(|&id| ev.iter().position(|e| e.id == id)).collect();
+        let at: Vec<usize> = [194u8, 206, 207, 167, 202, 195, 197, 237]
+            .iter()
+            .filter_map(|&id| ev.iter().position(|e| e.id == id))
+            .collect();
         at.windows(2).all(|w| w[0] < w[1])
     };
     let mut checked = 0;
@@ -623,10 +650,17 @@ fn slot_edits_survive() {
         let mut file = FlpFile::parse(&bytes).unwrap();
         let Ok(project) = load(&file) else { continue };
         // A track with a plugin and an empty slot, and a second track with an empty slot.
-        let Some(t) = project.mixer.iter().position(|m| m.slots.iter().any(Option::is_some) && m.slots.iter().any(Option::is_none)) else {
+        let Some(t) = project
+            .mixer
+            .iter()
+            .position(|m| m.slots.iter().any(Option::is_some) && m.slots.iter().any(Option::is_none))
+        else {
             continue;
         };
-        let Some(u) = project.mixer.iter().position(|m| m.index != project.mixer[t].index && m.slots[9].is_none()) else { continue };
+        let Some(u) = project.mixer.iter().position(|m| m.index != project.mixer[t].index && m.slots[9].is_none())
+        else {
+            continue;
+        };
         let from = project.mixer[t].slots.iter().position(Option::is_some).unwrap();
         let to = project.mixer[t].slots.iter().position(Option::is_none).unwrap();
 
@@ -653,7 +687,8 @@ fn slot_edits_survive() {
         let cpu = std::mem::take(&mut edited.mixer[t].slot_cpu[from]);
         edited.mixer[u].slots[9] = Some(p);
         edited.mixer[u].slot_cpu[9] = cpu;
-        edited.mixer[t].slots[to] = Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Parametric EQ 2".into(), state: vec![1, 2, 3, 4] });
+        edited.mixer[t].slots[to] =
+            Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Parametric EQ 2".into(), state: vec![1, 2, 3, 4] });
         edited.mixer[t].slot_cpu[to] = Default::default();
         if let Some(k) = (0..10).find(|&k| k != to && edited.mixer[u].slots[k].is_some() && k != 9) {
             edited.mixer[u].slots[k] = None;
@@ -737,7 +772,9 @@ fn renumbered_mixer_tracks_survive() {
         }
         // An insert with effects, and another insert to swap it with.
         let Some(a) = (1..n - 1).find(|&t| project.mixer[t].slots.iter().any(Option::is_some)) else { continue };
-        let b = (1..n - 1).rfind(|&t| t != a && project.mixer[t].slots.iter().any(Option::is_some)).unwrap_or(if a + 1 < n - 1 { a + 1 } else { a - 1 });
+        let b = (1..n - 1)
+            .rfind(|&t| t != a && project.mixer[t].slots.iter().any(Option::is_some))
+            .unwrap_or(if a + 1 < n - 1 { a + 1 } else { a - 1 });
         if b == 0 {
             continue;
         }
@@ -746,7 +783,9 @@ fn renumbered_mixer_tracks_survive() {
         let expect = |new_of: &dyn Fn(u32) -> Option<u32>| {
             let mut v: Vec<_> = original
                 .iter()
-                .filter_map(|((t, k), d)| Some(((if *t == 501 || *t as usize >= n - 1 { *t } else { new_of(*t)? }, *k), d.clone())))
+                .filter_map(|((t, k), d)| {
+                    Some(((if *t == 501 || *t as usize >= n - 1 { *t } else { new_of(*t)? }, *k), d.clone()))
+                })
                 .collect();
             v.sort();
             v
@@ -756,15 +795,31 @@ fn renumbered_mixer_tracks_survive() {
         let renumber = |mixer: &mut Vec<MixerTrack>, new_of: &dyn Fn(usize) -> Option<usize>| {
             for (i, m) in mixer.iter_mut().enumerate() {
                 m.index = i as u16;
-                m.routes = m.routes.iter().filter_map(|&r| new_of(r.into()).map(|r| r as u16)).filter(|&r| r != m.index).collect();
+                m.routes = m
+                    .routes
+                    .iter()
+                    .filter_map(|&r| new_of(r.into()).map(|r| r as u16))
+                    .filter(|&r| r != m.index)
+                    .collect();
                 m.routes.sort_unstable();
-                m.send_levels = m.send_levels.iter().filter_map(|&(d, v)| new_of(d.into()).map(|d| (d as u16, v))).collect();
+                m.send_levels =
+                    m.send_levels.iter().filter_map(|&(d, v)| new_of(d.into()).map(|d| (d as u16, v))).collect();
                 m.send_levels.sort_by_key(|s| s.0);
             }
         };
         // Track EQ is not written by `apply` yet: it stays with the file's track positions.
-        let no_eq = |mixer: &[MixerTrack]| mixer.iter().map(|m| MixerTrack { eq: model::EQ_DEFAULT, ..m.clone() }).collect::<Vec<_>>();
-        let swap = |t: usize| Some(if t == a { b } else if t == b { a } else { t });
+        let no_eq = |mixer: &[MixerTrack]| {
+            mixer.iter().map(|m| MixerTrack { eq: model::EQ_DEFAULT, ..m.clone() }).collect::<Vec<_>>()
+        };
+        let swap = |t: usize| {
+            Some(if t == a {
+                b
+            } else if t == b {
+                a
+            } else {
+                t
+            })
+        };
 
         // Moved: a and b swap places.
         let mut moved = project.clone();
@@ -776,7 +831,17 @@ fn renumbered_mixer_tracks_survive() {
         let back = load(&file).unwrap();
         assert_eq!(no_eq(&back.mixer), no_eq(&moved.mixer), "{path}");
         let (a32, b32) = (a as u32, b as u32);
-        assert_eq!(slot_records(&file), expect(&|t| Some(if t == a32 { b32 } else if t == b32 { a32 } else { t })), "{path}: moved");
+        assert_eq!(
+            slot_records(&file),
+            expect(&|t| Some(if t == a32 {
+                b32
+            } else if t == b32 {
+                a32
+            } else {
+                t
+            })),
+            "{path}: moved"
+        );
         // Moved back from the saved file: the original records.
         let mut back_again = back.clone();
         back_again.mixer.swap(a, b);
@@ -867,9 +932,14 @@ fn every_controller_link_is_read() {
             .iter()
             .enumerate()
             .filter(|(_, e)| e.id == 227)
-            .filter_map(|(i, e)| e.data().filter(|d| d.len() == 20 && d[1] & 0x80 != 0).map(|d| (d.to_vec(), ev.get(i + 1).is_some_and(|n| n.id == 230))))
+            .filter_map(|(i, e)| {
+                e.data()
+                    .filter(|d| d.len() == 20 && d[1] & 0x80 != 0)
+                    .map(|d| (d.to_vec(), ev.get(i + 1).is_some_and(|n| n.id == 230)))
+            })
             .collect();
-        let got: Vec<(Vec<u8>, bool)> = project.controller_links.iter().map(|c| (c.bytes.to_vec(), c.formula.is_some())).collect();
+        let got: Vec<(Vec<u8>, bool)> =
+            project.controller_links.iter().map(|c| (c.bytes.to_vec(), c.formula.is_some())).collect();
         assert_eq!(got, want, "{path}");
         if want.is_empty() {
             continue;

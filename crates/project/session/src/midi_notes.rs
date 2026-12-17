@@ -139,7 +139,9 @@ pub fn events_in(s: &mut Session, evs: Vec<Ev>, to: To) -> Vec<Then> {
     }
     for ev in evs {
         match ev.msg {
-            Msg::Start | Msg::Continue | Msg::Stop | Msg::Spp(_) => then.push(Then::Transport { dev: ev.dev, msg: ev.msg }),
+            Msg::Start | Msg::Continue | Msg::Stop | Msg::Spp(_) => {
+                then.push(Then::Transport { dev: ev.dev, msg: ev.msg })
+            }
             Msg::On { ch, key, vel } => note_on(s, ch, key, vel, to, ev.at, &mut then),
             Msg::Off { ch, key, vel } => note_off(s, ch, key, vel, ev.at, &mut then),
             Msg::Cc { n: 64, v, .. } if s.settings.check(&prefs::FOOT_PEDAL) => pedal(s, v >= 64, ev.at, &mut then),
@@ -265,7 +267,18 @@ fn note_on(s: &mut Session, ch: u8, key: u8, vel: u8, to: To, at: Instant, then:
 /// Starts a note, on MIDI channel `midi` for a hosted plugin; a key the pedal still holds ends its earlier note first
 /// (spec §3).
 #[allow(clippy::too_many_arguments)]
-fn start(s: &mut Session, src: Src, key: u8, row: usize, play: u16, vel: u8, extra: Extra, midi: u8, at: Instant, then: &mut Vec<Then>) {
+fn start(
+    s: &mut Session,
+    src: Src,
+    key: u8,
+    row: usize,
+    play: u16,
+    vel: u8,
+    extra: Extra,
+    midi: u8,
+    at: Instant,
+    then: &mut Vec<Then>,
+) {
     while let Some(i) = s.midi_play.held.iter().position(|h| h.src == src) {
         let h = s.midi_play.held.remove(i);
         end(s, h, h.up.unwrap_or(64), at, then);
@@ -310,7 +323,8 @@ fn pedal(s: &mut Session, down: bool, at: Instant, then: &mut Vec<Then>) {
     if down {
         return;
     }
-    let (ended, kept): (Vec<Held>, Vec<Held>) = std::mem::take(&mut s.midi_play.held).into_iter().partition(|h| h.up.is_some());
+    let (ended, kept): (Vec<Held>, Vec<Held>) =
+        std::mem::take(&mut s.midi_play.held).into_iter().partition(|h| h.up.is_some());
     s.midi_play.held = kept;
     for h in ended {
         end(s, h, h.up.unwrap_or(64), at, then);

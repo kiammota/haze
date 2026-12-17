@@ -257,7 +257,13 @@ fn try_in_child(program: &Path, dll: &Path) -> Option<Verdict> {
 #[cfg(not(windows))]
 fn run_plain(program: &Path, args: &[&std::ffi::OsStr], timeout: Duration) -> Option<Option<u32>> {
     use std::process::{Command, Stdio};
-    let mut child = Command::new(program).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()?;
+    let mut child = Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
     let start = std::time::Instant::now();
     loop {
         match child.try_wait() {
@@ -289,8 +295,8 @@ mod win {
     };
     use windows_sys::Win32::System::StationsAndDesktops::{CloseDesktop, CreateDesktopW};
     use windows_sys::Win32::System::Threading::{
-        CreateProcessW, GetCurrentProcess, GetCurrentProcessId, GetExitCodeProcess, TerminateProcess, WaitForSingleObject,
-        CREATE_NO_WINDOW, PROCESS_INFORMATION, STARTUPINFOW,
+        CreateProcessW, GetCurrentProcess, GetCurrentProcessId, GetExitCodeProcess, TerminateProcess,
+        WaitForSingleObject, CREATE_NO_WINDOW, PROCESS_INFORMATION, STARTUPINFOW,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         EnumChildWindows, EnumWindows, GetClassNameW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
@@ -317,7 +323,8 @@ mod win {
         }
         let mut line = wide(&line);
         unsafe {
-            let desk = CreateDesktopW(name.as_ptr(), std::ptr::null(), std::ptr::null(), 0, GENERIC_ALL, std::ptr::null());
+            let desk =
+                CreateDesktopW(name.as_ptr(), std::ptr::null(), std::ptr::null(), 0, GENERIC_ALL, std::ptr::null());
             if desk.is_null() {
                 return None;
             }
@@ -361,11 +368,13 @@ mod win {
     /// box (it would wait for a click nobody can give), with the box's text as the reason.
     pub fn quiet(out: Option<PathBuf>) {
         unsafe { SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX) };
-        std::thread::spawn(move || loop {
-            std::thread::sleep(Duration::from_millis(50));
-            if let Some(text) = message_box() {
-                super::report(out.as_deref(), &format!("shows \"{text}\""));
-                unsafe { TerminateProcess(GetCurrentProcess(), 2) };
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(Duration::from_millis(50));
+                if let Some(text) = message_box() {
+                    super::report(out.as_deref(), &format!("shows \"{text}\""));
+                    unsafe { TerminateProcess(GetCurrentProcess(), 2) };
+                }
             }
         });
     }
@@ -425,7 +434,11 @@ mod tests {
         let stamp = stamp(&dll).unwrap();
         let mut c = Checks::load(Some(file.clone()));
         assert_eq!(c.known(&dll), None);
-        c.known.push(Known { dll: dll.clone(), stamp, verdict: Verdict::Fails("plugin error while saving its state".into()) });
+        c.known.push(Known {
+            dll: dll.clone(),
+            stamp,
+            verdict: Verdict::Fails("plugin error while saving its state".into()),
+        });
         c.save();
         let again = Checks::load(Some(file));
         assert_eq!(again.known(&dll), Some(Verdict::Fails("plugin error while saving its state".into())));
@@ -443,7 +456,9 @@ mod tests {
     #[test]
     #[ignore]
     fn checks_in_a_hidden_child() {
-        let (Some(program), Some(names)) = (std::env::var_os("OS_NATIVE_CHECK_PROGRAM"), std::env::var("OS_NATIVE_CHECK").ok()) else {
+        let (Some(program), Some(names)) =
+            (std::env::var_os("OS_NATIVE_CHECK_PROGRAM"), std::env::var("OS_NATIVE_CHECK").ok())
+        else {
             return;
         };
         let dlls: Vec<PathBuf> = if names == "all" {
@@ -464,7 +479,8 @@ mod tests {
     fn a_load_error_becomes_a_short_reason() {
         let e = crate::NativeError::Crashed(PathBuf::from(r"C:\x\Y_x64.dll"), "plugin error".into()).to_string();
         assert_eq!(reason_of(&e), "plugin error");
-        let e = crate::NativeError::Crashed(PathBuf::from(r"C:\x\Y_x64.dll"), "plugin error: No file: x".into()).to_string();
+        let e = crate::NativeError::Crashed(PathBuf::from(r"C:\x\Y_x64.dll"), "plugin error: No file: x".into())
+            .to_string();
         assert_eq!(reason_of(&e), "plugin error: No file: x");
         assert_eq!(reason_of(r"C:\x\Y_x64.dll: GetProcAddress failed"), "GetProcAddress failed");
     }

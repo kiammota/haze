@@ -256,7 +256,16 @@ impl FilterRun {
 
     /// Runs one stretch in place. `kf` = `single(k44)`, `ramp_a` the articulators' glide limit, `svf` the tables.
     #[allow(clippy::too_many_arguments)]
-    pub fn run(&mut self, x: &mut [f32], inp: Inputs, kf: f32, ramp_a: f32, svf: &SvfTables, shaper: Option<&Shaper>, shaper_on: bool) {
+    pub fn run(
+        &mut self,
+        x: &mut [f32],
+        inp: Inputs,
+        kf: f32,
+        ramp_a: f32,
+        svf: &SvfTables,
+        shaper: Option<&Shaper>,
+        shaper_on: bool,
+    ) {
         let n = x.len();
         // 1. Volume.
         let vr = self.volume.ramp(inp.volume, n, ramp_a);
@@ -337,11 +346,7 @@ impl FilterRun {
                 let table = if over { &svf.half } else { &svf.full };
                 let lv = |hv: i32, art: f32| -> f32 {
                     let v = curve(hv as f32 * (1.0 / 128.0)) * art;
-                    if nst > 1 {
-                        if v > 0.0 { s(f64::from(v).powf(1.0 / sn)) } else { 0.0 }
-                    } else {
-                        v
-                    }
+                    if nst > 1 { if v > 0.0 { s(f64::from(v).powf(1.0 / sn)) } else { 0.0 } } else { v }
                 };
                 let mixes = [lv(self.header[4], inp.low), lv(self.header[5], inp.band), lv(self.header[6], inp.high)];
                 let mut mr = [Ramp { start: 0.0, step: 0.0, end: 0.0 }; 3];
@@ -361,7 +366,8 @@ impl FilterRun {
                         stage.q.value = qt;
                     }
                     let fr = stage.f.ramp(ft, n, limit);
-                    let mut qr = if k == 0 { stage.q.ramp(qt, n, limit) } else { Ramp { start: 1.0, step: 0.0, end: 1.0 } };
+                    let mut qr =
+                        if k == 0 { stage.q.ramp(qt, n, limit) } else { Ramp { start: 1.0, step: 0.0, end: 1.0 } };
                     if self.track {
                         let top = fr.start.max(fr.end);
                         qr.start = if k == 0 { (qr.start * kf) / top } else { kf / top };
@@ -369,7 +375,12 @@ impl FilterRun {
                     let moving = fr.step != 0.0 || qr.step != 0.0;
                     let (mut f, mut qq) = (fr.start, qr.start);
                     let (mut low, mut band) = (stage.m[0], stage.m[1]);
-                    let mut lane = [mr[0].start, mr[0].start + mr[0].step, mr[0].start + 2.0 * mr[0].step, mr[0].start + 0.75 * (4.0 * mr[0].step)];
+                    let mut lane = [
+                        mr[0].start,
+                        mr[0].start + mr[0].step,
+                        mr[0].start + 2.0 * mr[0].step,
+                        mr[0].start + 0.75 * (4.0 * mr[0].step),
+                    ];
                     let s4 = 4.0 * mr[0].step;
                     let vec = 16 * (n / 16);
                     let (mut gl, mut gb, mut gh) = (mr[0].start, mr[1].start, mr[2].start);
@@ -457,7 +468,15 @@ impl FilterRun {
                         _ => e(c, 1501.0, f64::from(0.000_399_93f32)).min(1.0001),
                     }
                 };
-                let res3 = || roots(if r <= 0.0 { 0.1 } else if r >= 1.0 { 50.0 } else { e(r, 2001.0, f64::from(0.02495f32)) + 0.1 });
+                let res3 = || {
+                    roots(if r <= 0.0 {
+                        0.1
+                    } else if r >= 1.0 {
+                        50.0
+                    } else {
+                        e(r, 2001.0, f64::from(0.02495f32)) + 0.1
+                    })
+                };
                 let rm = match kind {
                     3 | 6 | 7 => res3(),
                     4 | 5 => {

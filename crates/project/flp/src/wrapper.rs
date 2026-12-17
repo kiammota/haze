@@ -162,10 +162,9 @@ pub fn decode(data: &[u8]) -> Option<PluginRef> {
 /// A wrapper state for plugin `p`. With a `base` wrapper state (the one the file held), only the identity and state
 /// records are replaced and every other record keeps its bytes and place; without one, a new state is built.
 pub fn encode(base: Option<&[u8]>, p: &PluginRef) -> Vec<u8> {
-    let mut r = base.and_then(Records::parse).unwrap_or_else(|| Records {
-        kind: NEW_TYPE,
-        records: vec![(rec::INFO, vec![0; 16])],
-    });
+    let mut r = base
+        .and_then(Records::parse)
+        .unwrap_or_else(|| Records { kind: NEW_TYPE, records: vec![(rec::INFO, vec![0; 16])] });
     if p.format == "vst3" {
         if let Some(g) = unhex(&p.id).filter(|g| g.len() == 16) {
             r.set(rec::GUID, g);
@@ -369,7 +368,12 @@ mod tests {
         assert_eq!(r.get(rec::GUID), None);
         assert_eq!(decode(&b), Some(p.clone()));
         // The same channel saved as a VST3 plugin: no VST2 records left.
-        let v3 = PluginRef { format: "vst3".into(), id: "000102030405060708090A0B0C0D0E0F".into(), path: "C:\\VST3\\TruePianos.vst3".into(), ..p };
+        let v3 = PluginRef {
+            format: "vst3".into(),
+            id: "000102030405060708090A0B0C0D0E0F".into(),
+            path: "C:\\VST3\\TruePianos.vst3".into(),
+            ..p
+        };
         let r = Records::parse(&encode(Some(&b), &v3)).unwrap();
         assert_eq!((r.get(rec::FOURCC), r.get(rec::VST_VERSION)), (None, None));
         assert_eq!(decode(&r.to_bytes()).unwrap().format, "vst3");
@@ -410,7 +414,10 @@ mod tests {
             kind: 12,
             records: vec![
                 (rec::IO, [2u32.to_le_bytes(), 1u32.to_le_bytes(), [0; 4], [0; 4]].concat()),
-                (rec::INPUTS, [[0; 4], 1u32.to_le_bytes(), [0; 4], 1i32.to_le_bytes(), 0u32.to_le_bytes(), [0; 4]].concat()),
+                (
+                    rec::INPUTS,
+                    [[0; 4], 1u32.to_le_bytes(), [0; 4], 1i32.to_le_bytes(), 0u32.to_le_bytes(), [0; 4]].concat(),
+                ),
                 (rec::OUTPUTS, [[0; 4], 1u32.to_le_bytes(), [0; 4]].concat()),
                 (rec::NAME, b"Synth".to_vec()),
             ],

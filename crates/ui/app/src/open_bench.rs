@@ -55,7 +55,11 @@ fn open_load() {
         quiet = if app.loading() { 0 } else { quiet + 1 };
         std::thread::sleep(Duration::from_millis(5));
     }
-    eprintln!("settled in {:.1} s: {ticks} ticks, {slow} slow, worst {:.0} ms", t0.elapsed().as_secs_f64(), worst.as_secs_f64() * 1000.0);
+    eprintln!(
+        "settled in {:.1} s: {ticks} ticks, {slow} slow, worst {:.0} ms",
+        t0.elapsed().as_secs_f64(),
+        worst.as_secs_f64() * 1000.0
+    );
     eprintln!("{}", app.state.message.clone().unwrap_or_default());
     for d in &app.state.dialogs {
         if let crate::dialog::Body::Msg(m) = &d.body {
@@ -75,5 +79,10 @@ fn open_load() {
         worst = worst.max(t.elapsed());
         std::thread::sleep(Duration::from_millis(5));
     }
-    eprintln!("zipped in {:.1} s, worst {:.0} ms: {}", t0.elapsed().as_secs_f64(), worst.as_secs_f64() * 1000.0, app.state.message.clone().unwrap_or_default());
+    eprintln!(
+        "zipped in {:.1} s, worst {:.0} ms: {}",
+        t0.elapsed().as_secs_f64(),
+        worst.as_secs_f64() * 1000.0,
+        app.state.message.clone().unwrap_or_default()
+    );
 }

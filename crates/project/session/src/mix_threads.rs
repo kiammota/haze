@@ -36,7 +36,9 @@ pub fn apply(st: &crate::settings_file::SettingsStore) {
 /// The machine's physical cores, when the system says.
 #[cfg(windows)]
 pub fn physical_cores() -> Option<usize> {
-    use windows_sys::Win32::System::SystemInformation::{GetLogicalProcessorInformation, RelationProcessorCore, SYSTEM_LOGICAL_PROCESSOR_INFORMATION};
+    use windows_sys::Win32::System::SystemInformation::{
+        GetLogicalProcessorInformation, RelationProcessorCore, SYSTEM_LOGICAL_PROCESSOR_INFORMATION,
+    };
     let mut len = 0u32;
     // SAFETY: the first call only reports the length the list needs; the second fills a buffer of that length.
     unsafe {
@@ -60,7 +62,9 @@ pub fn physical_cores() -> Option<usize> {
     let mut n: libc::c_int = 0;
     let mut size = std::mem::size_of::<libc::c_int>();
     // SAFETY: reads one int into `n`.
-    let ok = unsafe { libc::sysctlbyname(c"hw.physicalcpu".as_ptr(), (&raw mut n).cast(), &mut size, std::ptr::null_mut(), 0) } == 0;
+    let ok = unsafe {
+        libc::sysctlbyname(c"hw.physicalcpu".as_ptr(), (&raw mut n).cast(), &mut size, std::ptr::null_mut(), 0)
+    } == 0;
     (ok && n > 0).then_some(n as usize)
 }
 
@@ -82,4 +86,3 @@ pub fn physical_cores() -> Option<usize> {
     }
     (!cores.is_empty()).then_some(cores.len())
 }
-

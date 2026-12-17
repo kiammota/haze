@@ -68,7 +68,9 @@ impl Editor for SamplerEditor {
                 Box::new(win32::open(hwnd, scale, self.params.clone(), self.shared.clone(), context, self.hwnd.clone()))
             }
             #[cfg(target_os = "linux")]
-            ParentWindowHandle::X11Window(window) => Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), context, &self.slot)),
+            ParentWindowHandle::X11Window(window) => {
+                Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), context, &self.slot))
+            }
             // macOS hosts set no scale (sizes are points): the editor paints at its window's backing scale.
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
@@ -222,16 +224,13 @@ pub fn knob_px(id: &str) -> f32 {
 
 /// Fine (Ctrl) slow-down of a knob.
 pub fn fine_factor(id: &str) -> f32 {
-    if id == "ts_mul" {
-        0.01
-    } else {
-        0.25
-    }
+    if id == "ts_mul" { 0.01 } else { 0.25 }
 }
 
 /// Envelope time knobs (the ones with the Set ▸ steps submenu).
 fn is_time_knob(id: &str) -> bool {
-    id.starts_with("env") && ["_delay", "_att", "_hold", "_dec", "_rel", "_lfo_delay", "_lfo_att"].iter().any(|s| id.ends_with(s))
+    id.starts_with("env")
+        && ["_delay", "_att", "_hold", "_dec", "_rel", "_lfo_delay", "_lfo_att"].iter().any(|s| id.ends_with(s))
 }
 
 /// Knob position of an envelope time knob for `secs` seconds (inverse of the envelope time law).
@@ -246,7 +245,11 @@ pub fn time_knob_norm(secs: f64, falling: bool) -> f32 {
 /// Parses a typed value into a knob position (spec §2.2 "Type in value").
 pub fn parse_value(vals: &Vals, id: &str, text: &str) -> Option<f32> {
     let t = text.trim();
-    let num: String = t.chars().skip_while(|c| !(c.is_ascii_digit() || *c == '-' || *c == '+' || *c == '.')).take_while(|c| c.is_ascii_digit() || matches!(c, '-' | '+' | '.')).collect();
+    let num: String = t
+        .chars()
+        .skip_while(|c| !(c.is_ascii_digit() || *c == '-' || *c == '+' || *c == '.'))
+        .take_while(|c| c.is_ascii_digit() || matches!(c, '-' | '+' | '.'))
+        .collect();
     let n: f32 = num.parse().ok()?;
     let lower = t.to_ascii_lowercase();
     let suffix = id.split_once('_').map_or(id, |(a, b)| if a.starts_with("env") { b } else { id });
@@ -292,7 +295,8 @@ pub fn type_in_tie(vals: &Vals, id: &str, typed: &str, n: f32) -> f32 {
 /// Whether a typed text reads as `shown`: the same words, or their number without the unit ("31" for "31%").
 fn reads_as(typed: &str, shown: &str) -> bool {
     let (t, s) = (typed.trim().to_lowercase(), shown.trim().to_lowercase());
-    !t.is_empty() && s.strip_prefix(t.as_str()).is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit() || c == '.'))
+    !t.is_empty()
+        && s.strip_prefix(t.as_str()).is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit() || c == '.'))
 }
 
 /// "C5" / "c#4" -> key (C5 = 60).
@@ -427,16 +431,41 @@ pub enum Btn {
 
 #[derive(Clone, Debug)]
 enum Drag {
-    Knob { id: String },
-    Slider { id: String, track: Rect },
-    KeyScroll { x0: f32, s0: f32, ratio: f32 },
+    Knob {
+        id: String,
+    },
+    Slider {
+        id: String,
+        track: Rect,
+    },
+    KeyScroll {
+        x0: f32,
+        s0: f32,
+        ratio: f32,
+    },
     Keys,
     /// The sample sounding at its root note while the waveform is held (`held`).
     Wave,
-    Ruler { from: i32 },
-    Overview { track: Rect, grab: f64 },
-    Loop { which: u8, both: bool, x0: f32, s0: f32, e0: f32 },
-    EnvPoint { i: u8, x0: f32, y0: f32, v: [f32; 3] },
+    Ruler {
+        from: i32,
+    },
+    Overview {
+        track: Rect,
+        grab: f64,
+    },
+    Loop {
+        which: u8,
+        both: bool,
+        x0: f32,
+        s0: f32,
+        e0: f32,
+    },
+    EnvPoint {
+        i: u8,
+        x0: f32,
+        y0: f32,
+        v: [f32; 3],
+    },
 }
 
 pub struct Logic {
@@ -644,7 +673,8 @@ impl Logic {
             }
             Target::Set(id, plain) => self.edit_plain(&id, plain),
             Target::List(id) => {
-                let r = self.hits.iter().rev().find(|h| h.t == Target::List(id.clone())).map(|h| h.r).unwrap_or_default();
+                let r =
+                    self.hits.iter().rev().find(|h| h.t == Target::List(id.clone())).map(|h| h.r).unwrap_or_default();
                 return vec![Act::Menu(MenuReq::List(id), r.x, r.bottom())];
             }
             Target::ReverbAb => {
@@ -1012,7 +1042,8 @@ impl Logic {
                 let cur = self.vals.plain(id) as i32;
                 if id == "ts_mode" {
                     // Two columns with headers (spec §2.2).
-                    let layout: [(&str, &[i32]); 3] = [("Realtime", &[0, 1, 2]), ("Elastique", &[3, 4]), ("Special", &[5, 6])];
+                    let layout: [(&str, &[i32]); 3] =
+                        [("Realtime", &[0, 1, 2]), ("Elastique", &[3, 4]), ("Special", &[5, 6])];
                     for (h, idx) in layout {
                         m.head(h);
                         for &i in idx {
@@ -1053,7 +1084,10 @@ impl Logic {
                 m.add(MenuItem::item("Locate file").enabled(has_path), Cmd::Locate);
                 // Audio on the clipboard: Windows and macOS so far.
                 let clip = cfg!(any(windows, target_os = "macos"));
-                m.add(MenuItem::item("Copy audio to clipboard").shortcut("Ctrl+C").enabled(has && clip), Cmd::CopyAudio);
+                m.add(
+                    MenuItem::item("Copy audio to clipboard").shortcut("Ctrl+C").enabled(has && clip),
+                    Cmd::CopyAudio,
+                );
                 m.add(MenuItem::item("Paste audio from clipboard").shortcut("Ctrl+V").enabled(clip), Cmd::PasteAudio);
                 m.sep();
                 m.add(MenuItem::item("Edit in audio editor").shortcut("Ctrl+E").enabled(false), Cmd::None);
@@ -1064,7 +1098,10 @@ impl Logic {
                 m.add(MenuItem::item("Get properties").enabled(has), Cmd::Properties);
                 m.sep();
                 m.add(MenuItem::item("Spectrum view").mark(Mark::Check(self.view.spectrum)), Cmd::Spectrum);
-                m.add(MenuItem::item("Multichannel waveform view").mark(Mark::Check(self.view.multichannel)), Cmd::Multichannel);
+                m.add(
+                    MenuItem::item("Multichannel waveform view").mark(Mark::Check(self.view.multichannel)),
+                    Cmd::Multichannel,
+                );
                 m
             }
             MenuReq::EnvPresets => {
@@ -1100,7 +1137,8 @@ impl Logic {
             m.add(MenuItem::item("Project tempo").enabled(has), Cmd::Time(-1));
             m.sep();
             // In steps (a quarter beat; spec §2.2).
-            for (l, s) in [("1 beat", 4), ("2 beats", 8), ("1 bar", 16), ("2 bars", 32), ("3 bars", 48), ("4 bars", 64)] {
+            for (l, s) in [("1 beat", 4), ("2 beats", 8), ("1 bar", 16), ("2 bars", 32), ("3 bars", 48), ("4 bars", 64)]
+            {
                 m.add(MenuItem::item(l).mark(Mark::Radio(on(s))), Cmd::Time(s));
             }
             m.add(MenuItem::Column, Cmd::None);
@@ -1116,7 +1154,13 @@ impl Logic {
         }
         // Automation and remote control belong to the host: shown; "Create automation clip" goes to Haze (host link).
         m.head("Automation");
-        for l in ["Edit automation", "Edit automation in a window", "Edit automation in piano roll", "Set as song start value", "Remove start value"] {
+        for l in [
+            "Edit automation",
+            "Edit automation in a window",
+            "Edit automation in piano roll",
+            "Set as song start value",
+            "Remove start value",
+        ] {
             m.add(MenuItem::item(l).enabled(false), Cmd::None);
         }
         m.sep();
@@ -1208,7 +1252,11 @@ impl Logic {
         }
         let frames = self.params.frames.load(Ordering::Relaxed) as f32;
         let typed = if matches!(id, "loop_start" | "loop_end") {
-            text.trim().split_whitespace().next().and_then(|n| n.parse::<f32>().ok()).map(|n| (n / frames.max(1.0)).clamp(0.0, 1.0))
+            text.trim()
+                .split_whitespace()
+                .next()
+                .and_then(|n| n.parse::<f32>().ok())
+                .map(|n| (n / frames.max(1.0)).clamp(0.0, 1.0))
         } else {
             parse_value(&self.vals, id, text)
         };
@@ -1274,7 +1322,10 @@ fn env_point_ids(p: &str, i: u8) -> Vec<String> {
 
 /// Recently loaded samples (newest first), `sampler-history.txt` in the user folder.
 pub fn history() -> Vec<String> {
-    history_file().and_then(|p| std::fs::read_to_string(p).ok()).map(|t| t.lines().filter(|l| !l.is_empty()).map(str::to_string).collect()).unwrap_or_default()
+    history_file()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .map(|t| t.lines().filter(|l| !l.is_empty()).map(str::to_string).collect())
+        .unwrap_or_default()
 }
 
 fn history_file() -> Option<PathBuf> {
@@ -1364,22 +1415,42 @@ impl Shown {
             Shown::None => None,
             Shown::Ram(s) => Some(Wave::of(s)),
             Shown::Disk { played, summary, near } => {
-                let whole = summary.as_ref().map_or(Frames::NONE, |s| Frames { left: &s.left, right: &s.right, first: 0, step: s.step });
-                let near = near.as_ref().map_or(whole, |n| Frames { left: &n.left, right: &n.right, first: n.first, step: 1 });
+                let whole = summary.as_ref().map_or(Frames::NONE, |s| Frames {
+                    left: &s.left,
+                    right: &s.right,
+                    first: 0,
+                    step: s.step,
+                });
+                let near =
+                    near.as_ref().map_or(whole, |n| Frames { left: &n.left, right: &n.right, first: n.first, step: 1 });
                 let stereo = summary.as_ref().map_or(played.disk().layout().channels > 1, |s| s.stereo);
-                Some(Wave { frames: played.frames(), rate: played.rate(), stereo: Some(stereo), on_disk: true, near, whole })
+                Some(Wave {
+                    frames: played.frames(),
+                    rate: played.rate(),
+                    stereo: Some(stereo),
+                    on_disk: true,
+                    near,
+                    whole,
+                })
             }
         }
     }
 
     /// The spectrum picture of the visible range (a sample on disk: read from its file).
-    pub fn spectrum<'c>(&self, cache: &'c mut SpectrumCache, version: u64, st: &ViewState) -> Option<(usize, usize, &'c [u32])> {
+    pub fn spectrum<'c>(
+        &self,
+        cache: &'c mut SpectrumCache,
+        version: u64,
+        st: &ViewState,
+    ) -> Option<(usize, usize, &'c [u32])> {
         match self {
             Shown::None => None,
             Shown::Ram(s) => Some(cache.get(version, st, s)),
             Shown::Disk { played, .. } => {
                 let (n, rate) = (played.frames(), played.rate());
-                Some(cache.get_with(version, st, n, |v0, vl, w, h| view::spectrogram_by(n, rate, v0, vl, w, h, |start, mid| disk_mid(played, start, mid))))
+                Some(cache.get_with(version, st, n, |v0, vl, w, h| {
+                    view::spectrogram_by(n, rate, v0, vl, w, h, |start, mid| disk_mid(played, start, mid))
+                }))
             }
         }
     }
@@ -1458,7 +1529,13 @@ impl SpectrumCache {
     }
 
     /// The picture of a sample of `n` frames, `make` drawing frames `v0 .. v0 + vl` at `w` x `h` when the view moved.
-    pub fn get_with(&mut self, version: u64, st: &ViewState, n: usize, make: impl FnOnce(f64, f64, usize, usize) -> Vec<u32>) -> (usize, usize, &[u32]) {
+    pub fn get_with(
+        &mut self,
+        version: u64,
+        st: &ViewState,
+        n: usize,
+        make: impl FnOnce(f64, f64, usize, usize) -> Vec<u32>,
+    ) -> (usize, usize, &[u32]) {
         let key = (version, st.wave_start.to_bits(), st.wave_len.to_bits());
         if self.key != Some(key) {
             let area = view::wave_area();
@@ -1505,10 +1582,13 @@ mod win32 {
     use ui::Canvas;
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::{
-        BeginPaint, ClientToScreen, CreateFontW, DeleteObject, EndPaint, GetMonitorInfoW, InvalidateRect, MonitorFromPoint, SetDIBitsToDevice, UpdateWindow, BITMAPINFO,
-        BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, MONITORINFO, MONITOR_DEFAULTTONEAREST, PAINTSTRUCT,
+        BeginPaint, ClientToScreen, CreateFontW, DeleteObject, EndPaint, GetMonitorInfoW, InvalidateRect,
+        MonitorFromPoint, SetDIBitsToDevice, UpdateWindow, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
+        MONITORINFO, MONITOR_DEFAULTTONEAREST, PAINTSTRUCT,
     };
-    use windows_sys::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData};
+    use windows_sys::Win32::System::DataExchange::{
+        CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData,
+    };
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE};
     use windows_sys::Win32::System::Ole::CF_WAVE;
@@ -1516,7 +1596,10 @@ mod win32 {
     use windows_sys::Win32::UI::Controls::Dialogs::{
         GetOpenFileNameW, GetSaveFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OPENFILENAMEW,
     };
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetCapture, GetKeyState, ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_MENU, VK_RETURN, VK_SHIFT, VK_UP};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        GetCapture, GetKeyState, ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
+        VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_MENU, VK_RETURN, VK_SHIFT, VK_UP,
+    };
     use windows_sys::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, ShellExecuteW, HDROP};
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -1602,7 +1685,14 @@ mod win32 {
         class
     }
 
-    pub fn open(parent: *mut c_void, scale: f32, params: Arc<SamplerParams>, shared: Arc<Shared>, ctx: Arc<dyn GuiContext>, slot: Arc<AtomicIsize>) -> Handle {
+    pub fn open(
+        parent: *mut c_void,
+        scale: f32,
+        params: Arc<SamplerParams>,
+        shared: Arc<Shared>,
+        ctx: Arc<dyn GuiContext>,
+        slot: Arc<AtomicIsize>,
+    ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let size = ((view::EDITOR_W as f32 * scale).round() as u32, (view::EDITOR_H as f32 * scale).round() as u32);
         let full = ((view::W as f32 * scale).round() as u32, (view::H as f32 * scale).round() as u32);
@@ -1717,7 +1807,12 @@ mod win32 {
                 }
                 WM_MOUSEMOVE => {
                     if !w.tracking {
-                        let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
+                        let mut tme = TRACKMOUSEEVENT {
+                            cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                            dwFlags: TME_LEAVE,
+                            hwndTrack: hwnd,
+                            dwHoverTime: 0,
+                        };
                         TrackMouseEvent(&mut tme);
                         w.tracking = true;
                     }
@@ -1826,7 +1921,10 @@ mod win32 {
 
         /// Screen position of a painted-frame point.
         fn screen(&self, x: f32, y: f32) -> (i32, i32) {
-            let mut p = POINT { x: ((x - view::CROP_X as f32) * self.scale) as i32, y: ((y - self.crop_y() as f32) * self.scale) as i32 };
+            let mut p = POINT {
+                x: ((x - view::CROP_X as f32) * self.scale) as i32,
+                y: ((y - self.crop_y() as f32) * self.scale) as i32,
+            };
             unsafe { ClientToScreen(self.hwnd, &mut p) };
             (p.x, p.y)
         }
@@ -1855,7 +1953,13 @@ mod win32 {
             let sig = self.logic.vals.signature();
             let ver = self.shared.version();
             let waves = theme::waves::generation() != self.last_waves;
-            if dirty || waves || sig != self.last_sig || ver != self.last_ver || self.logic.view != self.last_view || self.logic.hint != self.last_hint {
+            if dirty
+                || waves
+                || sig != self.last_sig
+                || ver != self.last_ver
+                || self.logic.view != self.last_view
+                || self.logic.hint != self.last_hint
+            {
                 self.invalidate();
             }
             if self.logic.hint != self.last_hint {
@@ -1931,13 +2035,15 @@ mod win32 {
                     }
                     Act::Automate(id) => {
                         // The host makes the clip (spec: plugins/host-link.md); the index is the parameter's list position.
-                        let i = nih_plug::params::Params::param_map(&*self.params).iter().position(|(p, _, _)| *p == id);
+                        let i =
+                            nih_plug::params::Params::param_map(&*self.params).iter().position(|(p, _, _)| *p == id);
                         if let Some(i) = i {
                             hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Automate, i as isize);
                         }
                     }
                     Act::Note(k, v, on) => {
-                        let ans = hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Note, hostlink::pack_note(k, v, on));
+                        let ans =
+                            hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Note, hostlink::pack_note(k, v, on));
                         if ans != 1 {
                             if let Ok(mut q) = self.shared.previews.lock() {
                                 q.push((k, f32::from(v) / 127.0, on));
@@ -1968,7 +2074,8 @@ mod win32 {
                     Act::SaveAs => {
                         let s = self.shared.whole();
                         if let (Some(s), Some(path)) = (s, file_dialog(self.hwnd, true)) {
-                            let path = if path.to_ascii_lowercase().ends_with(".wav") { path } else { format!("{path}.wav") };
+                            let path =
+                                if path.to_ascii_lowercase().ends_with(".wav") { path } else { format!("{path}.wav") };
                             self.logic.hint = match std::fs::write(&path, super::wav_bytes(&s, true)) {
                                 Ok(()) => format!("Saved {path}"),
                                 Err(e) => format!("Could not save: {e}"),
@@ -1982,7 +2089,16 @@ mod win32 {
                             let args = wide(&format!("/select,\"{p}\""));
                             let exe = wide("explorer.exe");
                             let op = wide("open");
-                            unsafe { ShellExecuteW(self.hwnd, op.as_ptr(), exe.as_ptr(), args.as_ptr(), std::ptr::null(), SW_SHOWNORMAL) };
+                            unsafe {
+                                ShellExecuteW(
+                                    self.hwnd,
+                                    op.as_ptr(),
+                                    exe.as_ptr(),
+                                    args.as_ptr(),
+                                    std::ptr::null(),
+                                    SW_SHOWNORMAL,
+                                )
+                            };
                         }
                     }
                     Act::CopyAudio => {
@@ -2031,7 +2147,15 @@ mod win32 {
                         let (cw, ch) = self.content();
                         let px = |v: u32| (v as f32 * self.scale).round() as i32;
                         unsafe {
-                            SetWindowPos(self.hwnd, std::ptr::null_mut(), 0, 0, px(cw), px(ch), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+                            SetWindowPos(
+                                self.hwnd,
+                                std::ptr::null_mut(),
+                                0,
+                                0,
+                                px(cw),
+                                px(ch),
+                                SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+                            );
                         }
                         self.invalidate();
                     }
@@ -2059,7 +2183,14 @@ mod win32 {
                     }
                     1
                 }
-                Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes | Cmd::Edited => 0,
+                Cmd::Changed
+                | Cmd::Note
+                | Cmd::Automate
+                | Cmd::Audio
+                | Cmd::Resizable
+                | Cmd::SetSize
+                | Cmd::Notes
+                | Cmd::Edited => 0,
             }
         }
 
@@ -2071,20 +2202,41 @@ mod win32 {
                 let shown = Shown::of(&self.shared, &self.logic.view, Some(&mut self.near));
                 let bits = (self.shared.bits.load(Ordering::Relaxed) & 0x1ff) as u16;
                 let ver = self.shared.version();
-                let spectrum = if self.logic.view.spectrum { shown.spectrum(&mut self.spectrum, ver, &self.logic.view) } else { None };
+                let spectrum = if self.logic.view.spectrum {
+                    shown.spectrum(&mut self.spectrum, ver, &self.logic.view)
+                } else {
+                    None
+                };
                 // Colourful waveforms, as the host has them.
                 self.last_waves = theme::waves::generation();
                 let waves = theme::waves::current();
                 let tones = if waves.on() { shown.tones(&mut self.tones, ver) } else { None };
-                let sv = SampleView { sample: shown.wave(), path: &path, bits, spectrum, tones: tones.map(|t| (t, &*waves)) };
+                let sv = SampleView {
+                    sample: shown.wave(),
+                    path: &path,
+                    bits,
+                    spectrum,
+                    tones: tones.map(|t| (t, &*waves)),
+                };
                 let hint = if self.logic.hosted { String::new() } else { self.logic.hint.clone() };
-                let hits = view::paint(&mut self.canvas, &self.palette, &self.logic.vals, &self.logic.view, &sv, &hint, self.logic.hosted);
+                let hits = view::paint(
+                    &mut self.canvas,
+                    &self.palette,
+                    &self.logic.vals,
+                    &self.logic.view,
+                    &sv,
+                    &hint,
+                    self.logic.hosted,
+                );
                 self.logic.hits = hits;
                 self.last_sig = self.logic.vals.signature();
                 self.last_view = self.logic.view.clone();
                 self.last_ver = ver;
                 // Show the editor area: the painted frame minus FL's border.
-                let (ox, oy) = ((view::CROP_X as f32 * self.scale).round() as usize, (self.crop_y() as f32 * self.scale).round() as usize);
+                let (ox, oy) = (
+                    (view::CROP_X as f32 * self.scale).round() as usize,
+                    (self.crop_y() as f32 * self.scale).round() as usize,
+                );
                 let (cw, ch) = self.content();
                 let (w, h) = ((cw as f32 * self.scale).round() as u32, (ch as f32 * self.scale).round() as u32);
                 let (w, h) = (w.min(self.size.0 - ox as u32), h.min(self.size.1 - oy as u32));
@@ -2105,7 +2257,20 @@ mod win32 {
                     biCompression: BI_RGB,
                     ..std::mem::zeroed()
                 };
-                SetDIBitsToDevice(hdc, 0, 0, w, h, 0, 0, 0, h, self.crop.as_ptr() as *const c_void, &bmi, DIB_RGB_COLORS);
+                SetDIBitsToDevice(
+                    hdc,
+                    0,
+                    0,
+                    w,
+                    h,
+                    0,
+                    0,
+                    0,
+                    h,
+                    self.crop.as_ptr() as *const c_void,
+                    &bmi,
+                    DIB_RGB_COLORS,
+                );
                 EndPaint(self.hwnd, &ps);
             }
         }
@@ -2142,7 +2307,17 @@ mod win32 {
                 if !p.is_null() {
                     let pop = &mut *p;
                     pop.canvas.begin_frame(None);
-                    kmenu::paint(&mut pop.canvas, &pop.palette, &pop.items, &pop.layout, pop.style, 0.0, 0.0, pop.hover, pop.current);
+                    kmenu::paint(
+                        &mut pop.canvas,
+                        &pop.palette,
+                        &pop.items,
+                        &pop.layout,
+                        pop.style,
+                        0.0,
+                        0.0,
+                        pop.hover,
+                        pop.current,
+                    );
                     let (w, h) = ((pop.layout.w * pop.scale).ceil() as u32, (pop.layout.h * pop.scale).ceil() as u32);
                     pop.buf.resize((w * h) as usize, 0);
                     pop.canvas.copy_to_xrgb(&mut pop.buf);
@@ -2156,7 +2331,20 @@ mod win32 {
                         biCompression: BI_RGB,
                         ..std::mem::zeroed()
                     };
-                    SetDIBitsToDevice(hdc, 0, 0, w, h, 0, 0, 0, h, pop.buf.as_ptr() as *const c_void, &bmi, DIB_RGB_COLORS);
+                    SetDIBitsToDevice(
+                        hdc,
+                        0,
+                        0,
+                        w,
+                        h,
+                        0,
+                        0,
+                        0,
+                        h,
+                        pop.buf.as_ptr() as *const c_void,
+                        &bmi,
+                        DIB_RGB_COLORS,
+                    );
                 }
                 EndPaint(hwnd, &ps);
                 return 0;
@@ -2196,7 +2384,15 @@ mod win32 {
         std::env::var_os("LEMONSAMPLER_NO_MODAL").is_some()
     }
 
-    fn popup_at(owner: HWND, x: i32, y: i32, def: &MenuDef, pal: &Palette, scale: f32, parent: Option<Opener>) -> PopRes {
+    fn popup_at(
+        owner: HWND,
+        x: i32,
+        y: i32,
+        def: &MenuDef,
+        pal: &Palette,
+        scale: f32,
+        parent: Option<Opener>,
+    ) -> PopRes {
         if no_modal() {
             return PopRes::Cancel;
         }
@@ -2324,7 +2520,8 @@ mod win32 {
                         }
                         let n = def.items.len();
                         if vk == VK_DOWN || vk == VK_UP {
-                            let mut i = (*pop).hover.or((*pop).current).map_or(if vk == VK_DOWN { n - 1 } else { 0 }, |i| i);
+                            let mut i =
+                                (*pop).hover.or((*pop).current).map_or(if vk == VK_DOWN { n - 1 } else { 0 }, |i| i);
                             for _ in 0..n {
                                 i = if vk == VK_DOWN { (i + 1) % n } else { (i + n - 1) % n };
                                 if def.items[i].clickable() {
@@ -2426,9 +2623,13 @@ mod win32 {
             return None;
         }
         let mut file = vec![0u16; 1024];
-        let filter: Vec<u16> = if save { "WAV files\0*.wav\0\0" } else { "Audio files\0*.wav;*.flac;*.ogg;*.wv;*.aif;*.aiff;*.mp3;*.m4a\0All files\0*.*\0\0" }
-            .encode_utf16()
-            .collect();
+        let filter: Vec<u16> = if save {
+            "WAV files\0*.wav\0\0"
+        } else {
+            "Audio files\0*.wav;*.flac;*.ogg;*.wv;*.aif;*.aiff;*.mp3;*.m4a\0All files\0*.*\0\0"
+        }
+        .encode_utf16()
+        .collect();
         let title = wide(if save { "Save sample as" } else { "Open sample" });
         unsafe {
             let mut ofn: OPENFILENAMEW = std::mem::zeroed();
@@ -2536,12 +2737,24 @@ mod gui {
         last_page: usize,
     }
 
-    pub fn open(parent: px::Parent, scale: f32, params: Arc<SamplerParams>, shared: Arc<Shared>, ctx: Arc<dyn GuiContext>, slot: &px::Slot) -> Option<px::EditorThread> {
+    pub fn open(
+        parent: px::Parent,
+        scale: f32,
+        params: Arc<SamplerParams>,
+        shared: Arc<Shared>,
+        ctx: Arc<dyn GuiContext>,
+        slot: &px::Slot,
+    ) -> Option<px::EditorThread> {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let px = move |v: u32| (v as f32 * scale).round() as u32;
         // Two pages (sample, envelopes); joined, the editor is what lies below the strip row.
         let wake = slot.clone();
-        let link = Peer::register(parent as u64, vec![PageIcon::Sample, PageIcon::Envelope], (view::EDITOR_W, view::HOSTED_EDITOR_H), move || px::notify(&wake));
+        let link = Peer::register(
+            parent as u64,
+            vec![PageIcon::Sample, PageIcon::Envelope],
+            (view::EDITOR_W, view::HOSTED_EDITOR_H),
+            move || px::notify(&wake),
+        );
         let peer = link.clone();
         let thread = px::spawn(parent, (px(view::EDITOR_W), px(view::EDITOR_H)), slot, move |win| {
             let full = (px(view::W), px(view::H));
@@ -2669,7 +2882,10 @@ mod gui {
 
         /// Screen position of a painted-frame point.
         fn screen(&self, x: f32, y: f32) -> (i32, i32) {
-            self.win.to_root(((x - view::CROP_X as f32) * self.scale) as i32, ((y - self.crop_y() as f32) * self.scale) as i32)
+            self.win.to_root(
+                ((x - view::CROP_X as f32) * self.scale) as i32,
+                ((y - self.crop_y() as f32) * self.scale) as i32,
+            )
         }
 
         /// Timer / parameter change: expire confirmed overlay values, refresh the lit keys, keep the processed sample
@@ -2683,7 +2899,13 @@ mod gui {
             let sig = self.logic.vals.signature();
             let ver = self.shared.version();
             let waves = theme::waves::generation() != self.last_waves;
-            if dirty || waves || sig != self.last_sig || ver != self.last_ver || self.logic.view != self.last_view || self.logic.hint != self.last_hint {
+            if dirty
+                || waves
+                || sig != self.last_sig
+                || ver != self.last_ver
+                || self.logic.view != self.last_view
+                || self.logic.hint != self.last_hint
+            {
                 self.dirty = true;
             }
             if self.logic.hint != self.last_hint {
@@ -2723,7 +2945,11 @@ mod gui {
         /// Hover moves repaint only when the look under the mouse could change.
         fn act_hover(&mut self, acts: Vec<Act>) {
             let only_repaint = acts.iter().all(|a| *a == Act::Repaint);
-            if only_repaint && !self.logic.dragging() && self.hover_target() == self.last_hover() && self.logic.hint == self.last_hint {
+            if only_repaint
+                && !self.logic.dragging()
+                && self.hover_target() == self.last_hover()
+                && self.logic.hint == self.last_hint
+            {
                 return;
             }
             self.act(acts);
@@ -2763,7 +2989,8 @@ mod gui {
                     }
                     Act::Automate(id) => {
                         // The host makes the clip (spec: plugins/host-link.md); the index is the parameter's list position.
-                        let i = nih_plug::params::Params::param_map(&*self.params).iter().position(|(p, _, _)| *p == id);
+                        let i =
+                            nih_plug::params::Params::param_map(&*self.params).iter().position(|(p, _, _)| *p == id);
                         if let Some(i) = i {
                             self.link.to_host(Cmd::Automate, i as isize);
                         }
@@ -2800,7 +3027,8 @@ mod gui {
                     Act::SaveAs => {
                         let s = self.shared.whole();
                         if let (Some(s), Some(path)) = (s, file_dialog(&self.win, true)) {
-                            let path = if path.to_ascii_lowercase().ends_with(".wav") { path } else { format!("{path}.wav") };
+                            let path =
+                                if path.to_ascii_lowercase().ends_with(".wav") { path } else { format!("{path}.wav") };
                             self.logic.hint = match std::fs::write(&path, super::wav_bytes(&s, true)) {
                                 Ok(()) => format!("Saved {path}"),
                                 Err(e) => format!("Could not save: {e}"),
@@ -2863,19 +3091,32 @@ mod gui {
             let shown = Shown::of(&self.shared, &self.logic.view, Some(&mut self.near));
             let bits = (self.shared.bits.load(Ordering::Relaxed) & 0x1ff) as u16;
             let ver = self.shared.version();
-            let spectrum = if self.logic.view.spectrum { shown.spectrum(&mut self.spectrum, ver, &self.logic.view) } else { None };
+            let spectrum =
+                if self.logic.view.spectrum { shown.spectrum(&mut self.spectrum, ver, &self.logic.view) } else { None };
             // Colourful waveforms, as the host has them.
             self.last_waves = theme::waves::generation();
             let waves = theme::waves::current();
             let tones = if waves.on() { shown.tones(&mut self.tones, ver) } else { None };
-            let sv = SampleView { sample: shown.wave(), path: &path, bits, spectrum, tones: tones.map(|t| (t, &*waves)) };
+            let sv =
+                SampleView { sample: shown.wave(), path: &path, bits, spectrum, tones: tones.map(|t| (t, &*waves)) };
             let hint = if self.logic.hosted { String::new() } else { self.logic.hint.clone() };
-            self.logic.hits = view::paint(&mut self.canvas, &self.palette, &self.logic.vals, &self.logic.view, &sv, &hint, self.logic.hosted);
+            self.logic.hits = view::paint(
+                &mut self.canvas,
+                &self.palette,
+                &self.logic.vals,
+                &self.logic.view,
+                &sv,
+                &hint,
+                self.logic.hosted,
+            );
             self.last_sig = self.logic.vals.signature();
             self.last_view = self.logic.view.clone();
             self.last_ver = ver;
             // Show the editor area: the painted frame minus FL's border.
-            let (ox, oy) = ((view::CROP_X as f32 * self.scale).round() as usize, (self.crop_y() as f32 * self.scale).round() as usize);
+            let (ox, oy) = (
+                (view::CROP_X as f32 * self.scale).round() as usize,
+                (self.crop_y() as f32 * self.scale).round() as usize,
+            );
             let (cw, ch) = self.content();
             let (w, h) = ((cw as f32 * self.scale).round() as u32, (ch as f32 * self.scale).round() as u32);
             let (w, h) = (w.min(self.size.0 - ox as u32), h.min(self.size.1 - oy as u32));
@@ -2901,7 +3142,9 @@ mod gui {
             if save {
                 d.set_title("Save sample as").add_filter("WAV files", &["wav"]).save_file()
             } else {
-                d.set_title("Open sample").add_filter("Audio files", &["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4a"]).pick_file()
+                d.set_title("Open sample")
+                    .add_filter("Audio files", &["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4a"])
+                    .pick_file()
             }
         });
         path.flatten().map(|p| p.to_string_lossy().into_owned())
@@ -2935,7 +3178,8 @@ mod tests {
         use theme::waves::{Mode, Waves};
         let l = logic(0);
         let rate = 44100u32;
-        let sine: Vec<f32> = (0..rate).map(|i| (std::f32::consts::TAU * 100.0 * i as f32 / rate as f32).sin() * 0.8).collect();
+        let sine: Vec<f32> =
+            (0..rate).map(|i| (std::f32::consts::TAU * 100.0 * i as f32 / rate as f32).sin() * 0.8).collect();
         let s = engine::Sample { rate, left: sine.clone(), right: sine };
         let tones = dsp::tone::Tones::analyse_stereo(&s.left, &s.right, s.rate);
         let waves = Waves::new(Mode::Multiband, &[]);
@@ -2950,11 +3194,14 @@ mod tests {
         let red = |px: &[u32], r: ui::Rect| {
             let (x0, y0) = (r.x.ceil() as u32, r.y.ceil() as u32);
             let (x1, y1) = (r.right().floor() as u32, r.bottom().floor() as u32);
-            (y0..y1).flat_map(|y| (x0..x1).map(move |x| (x, y))).filter(|&(x, y)| {
-                let v = px[(y * view::W + x) as usize];
-                let (r, g, b) = ((v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff);
-                r > g + 40 && r > b + 60
-            }).count()
+            (y0..y1)
+                .flat_map(|y| (x0..x1).map(move |x| (x, y)))
+                .filter(|&(x, y)| {
+                    let v = px[(y * view::W + x) as usize];
+                    let (r, g, b) = ((v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff);
+                    r > g + 40 && r > b + 60
+                })
+                .count()
         };
         let (plain, colour) = (draw(None), draw(Some((&tones, &waves))));
         for (what, area) in [("waveform", view::wave_area()), ("overview", view::overview_track())] {
@@ -3039,7 +3286,8 @@ mod tests {
     fn picking_a_realtime_method_sets_time_to_the_sample() {
         let shared = Arc::new(Shared::default());
         // 6.4 s at 130 BPM: 2662.4 / 192 beats, stored as 2662.
-        *shared.raw.lock().unwrap() = Some(Arc::new(engine::Sample { rate: 1000, left: vec![0.0; 6400], right: vec![0.0; 6400] }));
+        *shared.raw.lock().unwrap() =
+            Some(Arc::new(engine::Sample { rate: 1000, left: vec![0.0; 6400], right: vec![0.0; 6400] }));
         shared.set_tempo(130.0);
         let mut l = Logic::new(Arc::new(SamplerParams::default()), shared, None);
         paint(&mut l);
@@ -3089,7 +3337,8 @@ mod tests {
     fn menus_and_typed_values() {
         let mut l = logic(1);
         let m = l.menu(&MenuReq::Knob("envpitch_att".into()));
-        let set = m.items.iter().position(|i| matches!(i, MenuItem::Item { label, .. } if label == "Set")).expect("Set row");
+        let set =
+            m.items.iter().position(|i| matches!(i, MenuItem::Item { label, .. } if label == "Set")).expect("Set row");
         assert_eq!(m.sub(set).map(|s| s.items.len()), Some(9));
         let before = l.vals.norm("envpitch_att");
         l.pick(&MenuReq::Knob("envpitch_att".into()), Cmd::Steps(4), 0.0, 0.0);
@@ -3155,7 +3404,11 @@ mod tests {
     #[test]
     fn a_double_click_on_the_fine_slider_does_not_reset_it() {
         let mut l = logic(1);
-        let (t, r) = l.hits.iter().find_map(|h| matches!(h.t, Target::Slider(..)).then(|| (h.t.clone(), h.r))).expect("fine slider");
+        let (t, r) = l
+            .hits
+            .iter()
+            .find_map(|h| matches!(h.t, Target::Slider(..)).then(|| (h.t.clone(), h.r)))
+            .expect("fine slider");
         let Target::Slider(_, track) = t else { unreachable!() };
         let x = track.x + track.w * 0.75;
         l.down(x, r.cy(), Btn::Left, Mods::default(), false);

@@ -670,7 +670,8 @@ mod tests {
         assert!((op.levels[1] - 0.5).abs() < 0.02, "a saw's second harmonic is half the first: {}", op.levels[1]);
         let after = crate::wave::build(&op, false).t;
         let n = crate::wave::N;
-        let rms = (before[..n].iter().zip(&after[..n]).map(|(a, b)| f64::from(a - b).powi(2)).sum::<f64>() / n as f64).sqrt();
+        let rms =
+            (before[..n].iter().zip(&after[..n]).map(|(a, b)| f64::from(a - b).powi(2)).sum::<f64>() / n as f64).sqrt();
         assert!(rms < 0.02, "rms difference {rms}");
         transpose_up(&mut op);
         assert_eq!((op.levels[0], op.levels[1]), (0.0, 1.0));
@@ -731,7 +732,8 @@ mod tests {
         assert_eq!(level_text(1.0), "1");
         assert_eq!(level_text(0.0), "0");
         let cases = [("0.25", Some(0.25)), ("50", Some(0.5)), ("1.7", Some(0.017)), ("150", Some(1.0))];
-        for (t, v) in cases.into_iter().chain([("0.5%", Some(0.005)), ("-3", Some(0.0)), ("abc", None), ("1,5", None)]) {
+        for (t, v) in cases.into_iter().chain([("0.5%", Some(0.005)), ("-3", Some(0.0)), ("abc", None), ("1,5", None)])
+        {
             assert_eq!(parse_level(t), v, "{t}");
         }
     }

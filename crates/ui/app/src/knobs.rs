@@ -21,10 +21,8 @@ pub use crate::knob_id::KnobId;
 pub use crate::knob_id::LfoKnob;
 use crate::knob_id::eq_pos;
 
-
 /// The equaliser's band names as its hints give them (spec: ui/mixer.md §8).
 const EQ_BANDS: [&str; 3] = ["EQ band 1 (low shelf)", "EQ band 2 (peaking)", "EQ band 3 (high shelf)"];
-
 
 /// How a knob behaves under the mouse and what it resets to: the interface's side of `KnobId`.
 pub trait KnobUi {
@@ -177,7 +175,11 @@ impl State {
             KnobId::ChanVol(row) if self.is_clip_row(row) => 1.0,
             KnobId::ChanPan(row) if self.is_clip_row(row) => 0.0,
             // An instrument member's levels as Add starts them: wet and dry (a layer).
-            KnobId::Member(t, k, member, false) if crate::edit::container::is_instrument(&self.session, t, k, member) => 1.0,
+            KnobId::Member(t, k, member, false)
+                if crate::edit::container::is_instrument(&self.session, t, k, member) =>
+            {
+                1.0
+            }
             _ => id.default_value(),
         }
     }
@@ -225,7 +227,9 @@ impl State {
             KnobId::PianoDlg(k) => self.piano_dlg.text(k, u32::from(self.session.project.ppq.max(4))),
             KnobId::NoteProp(k) => crate::note_props::knob_text(self, k),
             KnobId::AutoLfo(row, k) => k.text(self.clip_lfo(row).unwrap_or(&model::clip_lfo::ClipLfo::default())),
-            KnobId::MidiOut(row, k) => k.text(&crate::lemon_midi_out::row_settings(&self.session.project, row).unwrap_or_default()),
+            KnobId::MidiOut(row, k) => {
+                k.text(&crate::lemon_midi_out::row_settings(&self.session.project, row).unwrap_or_default())
+            }
             _ => self.knob_text_at(id, self.knob(id)).unwrap_or_default(),
         }
     }
@@ -253,7 +257,9 @@ impl State {
             KnobId::ChanVol(row) if self.is_clip_row(row) => format!("Maximum: {:.0}%", n * 100.0),
             KnobId::ChanPan(_) => format!("Channel panning: {}", pan_text(bipolar)),
             KnobId::MixSep(_) => crate::mixer::sep_text(f64::from(bipolar)),
-            KnobId::Send(_, b) => crate::mixer::level_text(&format!("To {}", crate::edit::mixer::name(&self.session, b)), f64::from(n)),
+            KnobId::Send(_, b) => {
+                crate::mixer::level_text(&format!("To {}", crate::edit::mixer::name(&self.session, b)), f64::from(n))
+            }
             KnobId::SlotMix(..) => format!("Mix level: {:.0}%", n * 100.0),
             // spec: ui/channel-rack.md §11: "Channel volume: 78%  -5.2dB  0.55".
             KnobId::ChanVol(_) => {
@@ -264,7 +270,9 @@ impl State {
             KnobId::Swing => format!("Main swing: {:.0}%", n * 100.0),
             // "Lemon Limiter wet: 60%".
             KnobId::Member(t, k, id, wet) => {
-                let name = crate::edit::container::members(&self.session, t, k).and_then(|l| l.into_iter().find(|m| m.id == id)).map_or_else(|| "Effect".into(), |m| m.shown().to_string());
+                let name = crate::edit::container::members(&self.session, t, k)
+                    .and_then(|l| l.into_iter().find(|m| m.id == id))
+                    .map_or_else(|| "Effect".into(), |m| m.shown().to_string());
                 crate::container::level_text(&name, wet, n)
             }
             // "EQ band 1 (low shelf) level: 0.0dB", "... freq: 90Hz", "... width: 0.27" (spec: ui/mixer.md §8).
@@ -390,7 +398,8 @@ mod tests {
         s.set_knob(KnobId::MixPan(1), 0.75);
         assert_eq!(s.knob_text(KnobId::MixPan(1)), "Panning: 50% right");
         assert_eq!(s.knob_text(KnobId::Swing), "Main swing: 0%");
-        s.session.project.get_mut().channels = vec![model::Channel { volume: 0.78, ..crate::projects::test_project().channels[0].clone() }];
+        s.session.project.get_mut().channels =
+            vec![model::Channel { volume: 0.78, ..crate::projects::test_project().channels[0].clone() }];
         assert_eq!(s.knob_text(KnobId::ChanVol(0)), "Channel volume: 78%  -5.2dB  0.55");
     }
 
@@ -404,9 +413,21 @@ mod tests {
         assert_eq!(Control::of(&Action::Knob(KnobId::Swing)), Some(Control::Knob(KnobId::Swing)));
         assert_eq!(Control::of(&Action::Fader(2)), Some(Control::Fader(2)));
         assert_eq!(Control::of(&Action::Settings(SAct::ThemeKnob(3))), Some(Control::Theme(3)));
-        assert_eq!(Control::of(&Action::Settings(SAct::Slider("Smoothing", 0.0, 9.0))), Some(Control::Slider("Smoothing")));
+        assert_eq!(
+            Control::of(&Action::Settings(SAct::Slider("Smoothing", 0.0, 9.0))),
+            Some(Control::Slider("Smoothing"))
+        );
         assert_eq!(Control::of(&Action::Tempo), None, "the tempo is a value box");
-        for id in [KnobId::MasterVol, KnobId::MasterPitch, KnobId::ChanVol(0), KnobId::ChanPan(0), KnobId::Swing, KnobId::MixPan(1), KnobId::MixSep(1), KnobId::SlotMix(1, 0)] {
+        for id in [
+            KnobId::MasterVol,
+            KnobId::MasterPitch,
+            KnobId::ChanVol(0),
+            KnobId::ChanPan(0),
+            KnobId::Swing,
+            KnobId::MixPan(1),
+            KnobId::MixSep(1),
+            KnobId::SlotMix(1, 0),
+        ] {
             app.state.set_knob(id, if id.default_value() < 0.5 { 0.875 } else { 0.125 });
             app.reset_control(Control::Knob(id));
             assert_eq!(app.state.knob(id), id.default_value(), "{id:?}");

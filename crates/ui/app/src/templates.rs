@@ -70,7 +70,8 @@ pub fn scan(root: &Path) -> Vec<Category> {
     folders(root)
         .into_iter()
         .filter_map(|cat| {
-            let templates: Vec<String> = folders(&root.join(&cat)).into_iter().filter(|t| file_in(root, &cat, t).is_file()).collect();
+            let templates: Vec<String> =
+                folders(&root.join(&cat)).into_iter().filter(|t| file_in(root, &cat, t).is_file()).collect();
             (!templates.is_empty()).then_some(Category { name: cat, templates })
         })
         .collect()
@@ -229,7 +230,8 @@ mod tests {
 
     /// The FILE menu's first item as painted.
     fn file_new_label() -> String {
-        crate::views::menus::label_of(0, crate::views::menus::item_at(0, crate::views::menus::FILE_NEW).unwrap()).into_owned()
+        crate::views::menus::label_of(0, crate::views::menus::item_at(0, crate::views::menus::FILE_NEW).unwrap())
+            .into_owned()
     }
 
     /// The tree: "Empty" first, then a submenu per category holding its templates; folders that hold no `<name>.flp`
@@ -254,7 +256,10 @@ mod tests {
         assert_eq!(labels, ["Empty", "Minimal", "Utility"]);
         assert_eq!((p.items[0].mark, p.items[1].children.len()), (Mark::Radio(true), 1));
         let pick = p.items[1].children[0].clone();
-        assert_eq!((pick.label.as_ref(), &pick.cmd), ("Basic with limiter", &Cmd::Template("Minimal/Basic with limiter".into())));
+        assert_eq!(
+            (pick.label.as_ref(), &pick.cmd),
+            ("Basic with limiter", &Cmd::Template("Minimal/Basic with limiter".into()))
+        );
         let msg = crate::playlist::run(&mut app, pick.cmd);
         assert_eq!(msg.as_deref(), Some("Default template: Basic with limiter"));
         assert_eq!(name(), "Basic with limiter");
@@ -267,7 +272,9 @@ mod tests {
             app.state.playlist.popup = None;
             app.state.settings.folded.extend(["Display", "Language", "Input", "Undo history", "Hints and warnings"]);
             app.paint(&mut c, None);
-            let h = app.hits.iter().rev().find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == settings::DEFAULT_TEMPLATE));
+            let h = app.hits.iter().rev().find(
+                |h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == settings::DEFAULT_TEMPLATE),
+            );
             assert!(h.is_some(), "the combo works");
             let page = settings::page(settings::GENERAL, &app.state);
             let shown = page.iter().flat_map(|g| &g.rows).find_map(|r| match r {
@@ -309,7 +316,10 @@ mod tests {
         std::fs::remove_dir_all(dir.join("Minimal")).unwrap();
         assert_eq!(name(), "Empty");
         app.menu_item(0, crate::views::menus::FILE_NEW);
-        assert_eq!((app.state.tempo(), app.state.session.project.channels.len(), app.state.session.file.is_none()), (130.0, 1, true));
+        assert_eq!(
+            (app.state.tempo(), app.state.session.project.channels.len(), app.state.session.file.is_none()),
+            (130.0, 1, true)
+        );
         assert_eq!(app.state.message.as_deref(), Some("New project"));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -331,7 +341,11 @@ mod tests {
         prefs::set_choice(&prefs::STARTUP_PROJECT, 0);
         let mut a = App::new(None);
         a.startup_project();
-        assert_eq!((a.state.tempo(), a.state.session.project.channels.len(), a.state.session.file.is_none()), (130.0, 5, true), "App::new's project, untouched");
+        assert_eq!(
+            (a.state.tempo(), a.state.session.project.channels.len(), a.state.session.file.is_none()),
+            (130.0, 5, true),
+            "App::new's project, untouched"
+        );
         // Last used project: the file last saved; a backup copy does not count.
         prefs::set_choice(&prefs::STARTUP_PROJECT, 2);
         let song = dir.join("Last.flp");
@@ -342,7 +356,10 @@ mod tests {
         assert_eq!(last_project(), Some(std::path::absolute(&song).unwrap()), "a copy is not the last used project");
         let mut a = App::new(None);
         a.startup_project();
-        assert_eq!((a.state.tempo(), a.state.session.path.as_deref()), (111.0, Some(std::path::absolute(&song).unwrap().as_path())));
+        assert_eq!(
+            (a.state.tempo(), a.state.session.path.as_deref()),
+            (111.0, Some(std::path::absolute(&song).unwrap().as_path()))
+        );
         // Opening another file makes it the last used project.
         let other = dir.join("Other.flp");
         std::fs::copy(&song, &other).unwrap();

@@ -11,7 +11,9 @@ use std::ptr;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use clap_sys::entry::clap_plugin_entry;
-use clap_sys::ext::audio_ports::{clap_audio_port_info, clap_plugin_audio_ports, CLAP_AUDIO_PORT_IS_MAIN, CLAP_EXT_AUDIO_PORTS, CLAP_PORT_MONO};
+use clap_sys::ext::audio_ports::{
+    clap_audio_port_info, clap_plugin_audio_ports, CLAP_AUDIO_PORT_IS_MAIN, CLAP_EXT_AUDIO_PORTS, CLAP_PORT_MONO,
+};
 use clap_sys::factory::plugin_factory::{clap_plugin_factory, CLAP_PLUGIN_FACTORY_ID};
 use clap_sys::host::clap_host;
 use clap_sys::id::CLAP_INVALID_ID;
@@ -48,7 +50,12 @@ unsafe extern "C" fn port_count(_: *const clap_plugin, _is_input: bool) -> u32 {
     1
 }
 
-unsafe extern "C" fn port_get(_: *const clap_plugin, index: u32, is_input: bool, info: *mut clap_audio_port_info) -> bool {
+unsafe extern "C" fn port_get(
+    _: *const clap_plugin,
+    index: u32,
+    is_input: bool,
+    info: *mut clap_audio_port_info,
+) -> bool {
     if index != 0 {
         return false;
     }
@@ -112,7 +119,11 @@ unsafe extern "C" fn descriptor(_: *const clap_plugin_factory, _: u32) -> *const
     &DESC.0
 }
 
-unsafe extern "C" fn create(_: *const clap_plugin_factory, _host: *const clap_host, _id: *const c_char) -> *const clap_plugin {
+unsafe extern "C" fn create(
+    _: *const clap_plugin_factory,
+    _host: *const clap_host,
+    _id: *const c_char,
+) -> *const clap_plugin {
     Box::into_raw(Box::new(clap_plugin {
         desc: &DESC.0,
         plugin_data: ptr::null_mut(),
@@ -129,8 +140,11 @@ unsafe extern "C" fn create(_: *const clap_plugin_factory, _host: *const clap_ho
     }))
 }
 
-static FACTORY: clap_plugin_factory =
-    clap_plugin_factory { get_plugin_count: Some(count), get_plugin_descriptor: Some(descriptor), create_plugin: Some(create) };
+static FACTORY: clap_plugin_factory = clap_plugin_factory {
+    get_plugin_count: Some(count),
+    get_plugin_descriptor: Some(descriptor),
+    create_plugin: Some(create),
+};
 
 unsafe extern "C" fn init(_: *const c_char) -> bool {
     true
@@ -146,4 +160,9 @@ unsafe extern "C" fn get_factory(id: *const c_char) -> *const c_void {
     }
 }
 
-pub static ENTRY: clap_plugin_entry = clap_plugin_entry { clap_version: CLAP_VERSION, init: Some(init), deinit: Some(deinit), get_factory: Some(get_factory) };
+pub static ENTRY: clap_plugin_entry = clap_plugin_entry {
+    clap_version: CLAP_VERSION,
+    init: Some(init),
+    deinit: Some(deinit),
+    get_factory: Some(get_factory),
+};

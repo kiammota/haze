@@ -73,7 +73,13 @@ fn look(host: &app::editor_host::EditorHost) -> Option<Look> {
 
 /// The window's picture (no shadow), with `screencapture`.
 fn shoot(window: isize, path: &Path) -> bool {
-    std::process::Command::new("screencapture").arg("-x").arg("-o").arg(format!("-l{window}")).arg(path).status().is_ok_and(|s| s.success())
+    std::process::Command::new("screencapture")
+        .arg("-x")
+        .arg("-o")
+        .arg(format!("-l{window}"))
+        .arg(path)
+        .status()
+        .is_ok_and(|s| s.success())
 }
 
 pub fn run(args: &[String]) -> i32 {
@@ -84,7 +90,10 @@ pub fn run(args: &[String]) -> i32 {
     let dir = PathBuf::from(dir);
     let _ = std::fs::create_dir_all(&dir);
     let mut builder = EventLoop::<()>::with_user_event();
-    builder.with_activation_policy(ActivationPolicy::Accessory).with_activate_ignoring_other_apps(false).with_default_menu(false);
+    builder
+        .with_activation_policy(ActivationPolicy::Accessory)
+        .with_activate_ignoring_other_apps(false)
+        .with_default_menu(false);
     let mut el = builder.build().expect("event loop");
     let mut failed = false;
     for file in files.iter().map(PathBuf::from) {
@@ -121,7 +130,19 @@ pub fn run(args: &[String]) -> i32 {
             println!("{name}: no editor");
             continue;
         }
-        let info = ChannelInfo { name: name.clone(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+        let info = ChannelInfo {
+            name: name.clone(),
+            target: "Bus 1".into(),
+            enabled: true,
+            volume: 0.78,
+            pan: 0.0,
+            pitch_cents: 0,
+            range: 2,
+            track: 1,
+            max_track: 125,
+            misc: None,
+            icon: None,
+        };
         if let Err(e) = host.open_window(&mut pl, 0, info) {
             println!("{name}: the window did not open: {e}");
             failed = true;
@@ -142,7 +163,9 @@ pub fn run(args: &[String]) -> i32 {
                 break;
             };
             // The editor's view fills the area: its size, and at the area's origin (not left where a smaller area had it).
-            let fits = l.editor.is_some_and(|(x, y, w, h)| x.abs() < 0.5 && y.abs() < 0.5 && (w - l.area.0).abs() < 0.5 && (h - l.area.1).abs() < 0.5);
+            let fits = l.editor.is_some_and(|(x, y, w, h)| {
+                x.abs() < 0.5 && y.abs() < 0.5 && (w - l.area.0).abs() < 0.5 && (h - l.area.1).abs() < 0.5
+            });
             failed |= !fits;
             let shot = dir.join(format!("{stem}_{tag}.png"));
             let pictured = l.window.is_some_and(|n| shoot(n, &shot));

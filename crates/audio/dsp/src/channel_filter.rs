@@ -144,7 +144,8 @@ impl Filter {
         let ln51 = 51f64.ln() as f32;
         let w = ((e(x, ln51) * f64::from(0.0596f32) + 0.02) * k) as f32;
         let w = w.max((0.02 * k) as f32).min(3.0);
-        let q = if y > 0.0 { (e(y.min(1.0), (0.625 * 51f64.ln()) as f32) * f64::from(0.4f32) + 0.1) as f32 } else { 0.1 };
+        let q =
+            if y > 0.0 { (e(y.min(1.0), (0.625 * 51f64.ln()) as f32) * f64::from(0.4f32) + 0.1) as f32 } else { 0.1 };
         let sn = f64::from(w).sin() as f32;
         let cs = f64::from(f64::from(w).cos() as f32);
         let alpha = sn / (2.0 * q);

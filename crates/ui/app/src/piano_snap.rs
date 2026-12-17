@@ -60,7 +60,11 @@ fn targets(s: &State, skip: &[usize]) -> Vec<u32> {
                 .flat_map(|(_, n)| [n.position, n.position + piano::shown_len(&s.session, n)])
                 .collect()
         }
-        EditorSnap::Markers => s.session.project.pattern(s.pattern()).map_or(Vec::new(), |p| p.markers.iter().map(|m| m.position).collect()),
+        EditorSnap::Markers => s
+            .session
+            .project
+            .pattern(s.pattern())
+            .map_or(Vec::new(), |p| p.markers.iter().map(|m| m.position).collect()),
         _ => Vec::new(),
     }
 }
@@ -118,8 +122,16 @@ pub fn cell(s: &State, tick: f32) -> u32 {
 pub fn snap_menu(s: &State, x: f32, y: f32) -> Popup {
     let now = s.piano.snap;
     let radio = |p: EditorSnap| PItem::new(p.label(), Cmd::Piano(NCmd::Snap(p))).mark(Mark::Radio(now == p));
-    let mut items = vec![radio(EditorSnap::Main), PItem::sep(), radio(EditorSnap::Grid(Snap::Line)), radio(EditorSnap::Grid(Snap::Cell)), PItem::sep()];
-    items.extend(Snap::MENU.iter().filter(|sn| !matches!(sn, Snap::Line | Snap::Cell)).map(|&sn| radio(EditorSnap::Grid(sn))));
+    let mut items = vec![
+        radio(EditorSnap::Main),
+        PItem::sep(),
+        radio(EditorSnap::Grid(Snap::Line)),
+        radio(EditorSnap::Grid(Snap::Cell)),
+        PItem::sep(),
+    ];
+    items.extend(
+        Snap::MENU.iter().filter(|sn| !matches!(sn, Snap::Line | Snap::Cell)).map(|&sn| radio(EditorSnap::Grid(sn))),
+    );
     items.extend([PItem::sep(), radio(EditorSnap::Events), radio(EditorSnap::Markers)]);
     Popup { x, y, items, sub: None, scroll: [0; 2] }
 }
@@ -127,7 +139,12 @@ pub fn snap_menu(s: &State, x: f32, y: f32) -> Popup {
 /// The right-click menu (§7): the length of the next notes drawn.
 pub fn lengths_menu(x: f32, y: f32) -> Popup {
     let mut items = vec![PItem::head("Stock note lengths")];
-    items.extend(Snap::MENU.iter().filter(|sn| !matches!(sn, Snap::Line | Snap::Cell | Snap::None)).map(|&sn| PItem::new(sn.label(), Cmd::Piano(NCmd::StockLength(sn)))));
+    items.extend(
+        Snap::MENU
+            .iter()
+            .filter(|sn| !matches!(sn, Snap::Line | Snap::Cell | Snap::None))
+            .map(|&sn| PItem::new(sn.label(), Cmd::Piano(NCmd::StockLength(sn)))),
+    );
     Popup { x, y, items, sub: None, scroll: [0; 2] }
 }
 
@@ -187,12 +204,21 @@ mod tests {
     fn menus_match_the_spec() {
         let app = crate::app::App::new(None);
         let s = &app.state;
-        let labels = |p: &Popup| p.items.iter().map(|i| if i.sep { "-".to_string() } else { i.label.to_string() }).collect::<Vec<_>>().join(",");
+        let labels = |p: &Popup| {
+            p.items
+                .iter()
+                .map(|i| if i.sep { "-".to_string() } else { i.label.to_string() })
+                .collect::<Vec<_>>()
+                .join(",")
+        };
         assert_eq!(
             labels(&snap_menu(s, 0.0, 0.0)),
             "Main,-,Line,Cell,-,(none),1/6 step,1/4 step,1/3 step,1/2 step,Step,1/6 beat,1/4 beat,1/3 beat,1/2 beat,Beat,Bar,-,Events,Markers"
         );
         let l = labels(&lengths_menu(0.0, 0.0));
-        assert_eq!(l, "Stock note lengths,1/6 step,1/4 step,1/3 step,1/2 step,Step,1/6 beat,1/4 beat,1/3 beat,1/2 beat,Beat,Bar");
+        assert_eq!(
+            l,
+            "Stock note lengths,1/6 step,1/4 step,1/3 step,1/2 step,Step,1/6 beat,1/4 beat,1/3 beat,1/2 beat,Beat,Bar"
+        );
     }
 }

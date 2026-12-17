@@ -53,21 +53,27 @@ pub fn show_level(s: &mut State, t: u16, k: u8, id: u32, wet: bool, v: f32) {
 pub fn knob_menu(s: &State, id: KnobId, x: f32, y: f32) -> Option<Popup> {
     let KnobId::Member(t, k, m, wet) = id else { return None };
     let mut items = vec![PItem::new("Reset", Cmd::Reset(crate::knobs::Control::Knob(id)))];
-    items.extend(crate::params_ui::level_items(s, level_automation(&s.session, t, k, m, wet), crate::typein::Target::Member(t, k, m, wet)));
+    items.extend(crate::params_ui::level_items(
+        s,
+        level_automation(&s.session, t, k, m, wet),
+        crate::typein::Target::Member(t, k, m, wet),
+    ));
     Some(Popup { x, y, items, sub: None, scroll: [0; 2] })
 }
 
 /// Whether slot `slot` of the current track can be wrapped: a hosted effect, or (for Wrap all) a container.
 pub fn can_wrap(app: &App, slot: u8, all: bool) -> bool {
     let t = app.state.selected_mixer;
-    app.state.session.plugins.hosted.contains_key(&fx_key(t, slot)) || (all && members(&app.state.session, t, slot).is_some())
+    app.state.session.plugins.hosted.contains_key(&fx_key(t, slot))
+        || (all && members(&app.state.session, t, slot).is_some())
 }
 
 /// Whether rack row `row`'s instrument can be wrapped: a plugin channel whose plugin is hosted (not a sampler, whose
 /// sample is the channel's).
 pub fn can_wrap_channel(s: &State, row: usize) -> bool {
     let ch = s.session.project.channels.get(row);
-    ch.is_some_and(|c| c.kind == model::ChannelKind::Plugin && !is_container_channel(c)) && s.session.hosted_rows.contains(&row)
+    ch.is_some_and(|c| c.kind == model::ChannelKind::Plugin && !is_container_channel(c))
+        && s.session.hosted_rows.contains(&row)
 }
 
 /// Sets the wet (`wet`) or dry level of member `id` of the container in slot `k` of track `t` to `v` (0..1): one undo
@@ -90,7 +96,17 @@ fn container_id(s: &mut State, t: u16, k: u8) -> Option<u32> {
 /// `Command::SetMember` on member `member` of the container at place (`t`, `k`) setting nothing yet.
 fn member_cmd(s: &mut State, t: u16, k: u8, member: u32) -> Option<crate::control::command::Command> {
     let container = container_id(s, t, k)?;
-    Some(crate::control::command::Command::SetMember { container, member, wet: None, dry: None, name: None, color: None, icon: None, auto_bypass: None, threaded: None })
+    Some(crate::control::command::Command::SetMember {
+        container,
+        member,
+        wet: None,
+        dry: None,
+        name: None,
+        color: None,
+        icon: None,
+        auto_bypass: None,
+        threaded: None,
+    })
 }
 
 /// `member_cmd` setting the wet (`wet`) or dry level to `v`.
@@ -104,8 +120,18 @@ fn level_cmd(s: &mut State, t: u16, k: u8, id: u32, wet: bool, v: f32) -> Option
 
 /// A container edit: command `c` as one undo step `name` (`run`: a controller's run joins it; `knob`: none while Undo
 /// knob tweaks is off). The chain follows on the next tick, keeping its instances (`App::sync_containers`).
-fn member_edit(s: &mut State, name: &'static str, run: Option<crate::history::Run>, knob: bool, c: crate::control::command::Command) -> Option<String> {
-    let r = if knob { crate::control_ui::knob_command(s, name, run, vec![c]) } else { crate::control_ui::command(s, name, run, vec![c]) };
+fn member_edit(
+    s: &mut State,
+    name: &'static str,
+    run: Option<crate::history::Run>,
+    knob: bool,
+    c: crate::control::command::Command,
+) -> Option<String> {
+    let r = if knob {
+        crate::control_ui::knob_command(s, name, run, vec![c])
+    } else {
+        crate::control_ui::command(s, name, run, vec![c])
+    };
     r.err()
 }
 
@@ -137,7 +163,12 @@ pub fn edit_own(s: &mut State, t: u16, k: u8, id: u32, name: &'static str, f: im
             *color = Some(crate::control::command::color_text(m.color).unwrap_or_default());
         }
         if m.icon != was.icon {
-            *icon = Some(crate::icon::ICONS.iter().find(|(_, i)| Some(*i) == m.icon).map_or(String::new(), |(n, _)| n.to_string()));
+            *icon = Some(
+                crate::icon::ICONS
+                    .iter()
+                    .find(|(_, i)| Some(*i) == m.icon)
+                    .map_or(String::new(), |(n, _)| n.to_string()),
+            );
         }
         if m.cpu.smart_disable != was.cpu.smart_disable {
             *auto_bypass = Some(m.cpu.smart_disable);
@@ -242,7 +273,13 @@ impl App {
         if instrument && slot != CHANNEL {
             return None;
         }
-        let plugin = if instrument { self.state.session.plugins.available.get(index)? } else { self.state.session.plugins.effects.get(index)? }.desc.uid();
+        let plugin = if instrument {
+            self.state.session.plugins.available.get(index)?
+        } else {
+            self.state.session.plugins.effects.get(index)?
+        }
+        .desc
+        .uid();
         let s = &mut self.state;
         let container = container_id(s, t, slot)?;
         let name = if instrument { ADD_INSTRUMENT } else { ADD };
@@ -256,11 +293,23 @@ impl App {
     pub fn replace_member(&mut self, slot: u8, i: usize, index: usize, instrument: bool) -> Option<String> {
         let t = self.state.selected_mixer;
         let list = members(&self.state.session, t, slot)?;
-        let plugin = if instrument { self.state.session.plugins.available.get(index)? } else { self.state.session.plugins.effects.get(index)? }.desc.uid();
+        let plugin = if instrument {
+            self.state.session.plugins.available.get(index)?
+        } else {
+            self.state.session.plugins.effects.get(index)?
+        }
+        .desc
+        .uid();
         let member = list.get(i)?.id;
         let s = &mut self.state;
         let container = container_id(s, t, slot)?;
-        member_edit(s, REPLACE, None, false, crate::control::command::Command::ReplaceMember { container, member, plugin, instrument })
+        member_edit(
+            s,
+            REPLACE,
+            None,
+            false,
+            crate::control::command::Command::ReplaceMember { container, member, plugin, instrument },
+        )
     }
 
     /// The channel menu's Wrap in container (the original's Patcherize on a channel; spec: plugins/patcher/
@@ -292,11 +341,16 @@ impl App {
     /// the slots is a plain drop, as there is no plugin to wrap.
     pub fn drop_container_on_slot(&mut self, slot: Option<u8>, shift: bool) -> Option<String> {
         let t = self.state.selected_mixer;
-        let filled = |k: u8| crate::mixer::track(&self.state.session, t).is_some_and(|m| m.slots[usize::from(k)].is_some());
+        let filled =
+            |k: u8| crate::mixer::track(&self.state.session, t).is_some_and(|m| m.slots[usize::from(k)].is_some());
         if let Some(k) = slot.filter(|&k| shift && filled(k)) {
             return crate::mixer::run(self, crate::mixer::MCmd::Wrap(k, false));
         }
-        let free = || crate::mixer::track(&self.state.session, t).and_then(|m| m.slots.iter().position(Option::is_none)).map(|k| k as u8);
+        let free = || {
+            crate::mixer::track(&self.state.session, t)
+                .and_then(|m| m.slots.iter().position(Option::is_none))
+                .map(|k| k as u8)
+        };
         match slot.or_else(free) {
             Some(k) => crate::mixer::run(self, crate::mixer::MCmd::AddContainer(k)),
             None => Some("Every slot of this track is in use".into()),
@@ -314,7 +368,18 @@ impl App {
         }
         let s = &mut self.state;
         crate::mixer::track_ids(s);
-        let c = crate::control::command::Command::AddChannel { name: None, plugin: Some(CONTAINER.into()), sample: None, track: None, kind: None, color: None, target: None, points: Vec::new(), children: Vec::new(), state: None };
+        let c = crate::control::command::Command::AddChannel {
+            name: None,
+            plugin: Some(CONTAINER.into()),
+            sample: None,
+            track: None,
+            kind: None,
+            color: None,
+            target: None,
+            points: Vec::new(),
+            children: Vec::new(),
+            state: None,
+        };
         let id = match crate::control_ui::command(s, crate::history::ADD_CHANNEL, None, vec![c]) {
             Ok(r) => r.first().and_then(|v| v["channel"].as_u64())? as u32,
             Err(e) => return Some(e),
@@ -435,7 +500,14 @@ impl App {
                 let Some(h) = self.state.session.plugins.hosted.get(key) else { continue };
                 let m = list.iter().find(|m| m.id == *id);
                 let name = m.map_or(h.name.as_str(), Member::shown);
-                v.insert(*key, crate::plugin_window::ChannelInfo { name: format!("{name} ({})", info.name), icon: m.and_then(|m| m.icon), ..info.clone() });
+                v.insert(
+                    *key,
+                    crate::plugin_window::ChannelInfo {
+                        name: format!("{name} ({})", info.name),
+                        icon: m.and_then(|m| m.icon),
+                        ..info.clone()
+                    },
+                );
             }
         }
         v
@@ -503,14 +575,18 @@ mod tests {
 
     /// The first leaf of `items` (and their submenus) labelled `label`.
     fn leaf(items: &[PItem], label: &str) -> Option<Cmd> {
-        items.iter().find_map(|i| if i.children.is_empty() { (i.label == label).then(|| i.cmd.clone()) } else { leaf(&i.children, label) })
+        items.iter().find_map(|i| {
+            if i.children.is_empty() { (i.label == label).then(|| i.cmd.clone()) } else { leaf(&i.children, label) }
+        })
     }
 
     /// The original's Patcher state built by hand (spec: plugins/patcher/state.md §1 to §5): `nodes` as (plugin, the
     /// node's own name, its state), node k with id 1002 + 3k, its audio input 1003 + 3k and output 1004 + 3k; Audio
     /// input 1000 and Audio output 1001; then `links` as (to, from, level).
     fn patcher_state(nodes: &[(&str, &str, &[u8])], links: &[(u32, u32, f32)]) -> Vec<u8> {
-        let chunk = |id: u32, body: &[u8]| -> Vec<u8> { [&id.to_le_bytes()[..], &(body.len() as u64).to_le_bytes(), body].concat() };
+        let chunk = |id: u32, body: &[u8]| -> Vec<u8> {
+            [&id.to_le_bytes()[..], &(body.len() as u64).to_le_bytes(), body].concat()
+        };
         let utf16 = |s: &str| -> Vec<u8> { s.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect() };
         let words = |w: &[u32]| -> Vec<u8> { w.iter().flat_map(|x| x.to_le_bytes()).collect() };
         let mut b = 4u32.to_le_bytes().to_vec();
@@ -528,7 +604,10 @@ mod tests {
             b.extend(chunk(0, &g));
         }
         for (id, name) in [(1000, "Audio input"), (1001, "Audio output")] {
-            b.extend(chunk(0, &[chunk(1400, &words(&[id, 0, 0, 7, 2, 0, 0])), chunk(1402, &utf16(name)), chunk(1401, &[])].concat()));
+            b.extend(chunk(
+                0,
+                &[chunk(1400, &words(&[id, 0, 0, 7, 2, 0, 0])), chunk(1402, &utf16(name)), chunk(1401, &[])].concat(),
+            ));
         }
         for &(to, from, level) in links {
             let d = [words(&[to, 0, from, 0]), level.to_le_bytes().to_vec(), words(&[2, 0, 0])].concat();
@@ -552,9 +631,13 @@ mod tests {
         a.reset_hosted();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
         a.state.plugdb.rebuild(&a.state.session.plugins);
-        let find = |a: &App, n: &str| a.state.session.plugins.effects.iter().position(|e| e.desc.name.contains(n)).unwrap();
+        let find =
+            |a: &App, n: &str| a.state.session.plugins.effects.iter().position(|e| e.desc.name.contains(n)).unwrap();
         let (lim, del) = (find(&a, "Limiter"), find(&a, "Delay"));
-        let names = (a.state.session.plugins.effects[lim].desc.name.clone(), a.state.session.plugins.effects[del].desc.name.clone());
+        let names = (
+            a.state.session.plugins.effects[lim].desc.name.clone(),
+            a.state.session.plugins.effects[del].desc.name.clone(),
+        );
         crate::mixer::select(&mut a.state, 2, false);
         run(&mut a, MCmd::AddEffect(0, lim));
         run(&mut a, MCmd::AddEffect(1, del));
@@ -578,7 +661,10 @@ mod tests {
         let before = keys(&a);
         assert_eq!(label(1, &members(&a.state.session, 2, 0).unwrap()[1]), format!("2. {second} (wet 100%, dry 0%)"));
         let ops = &menu_of(&mut a, 1);
-        assert_eq!(ops.iter().map(|i| i.label.as_ref()).collect::<Vec<_>>(), ["Open editor", "Wet: 100%", "Dry: 0%", "Move up", "Move down", "Remove"]);
+        assert_eq!(
+            ops.iter().map(|i| i.label.as_ref()).collect::<Vec<_>>(),
+            ["Open editor", "Wet: 100%", "Dry: 0%", "Move up", "Move down", "Remove"]
+        );
         assert!(ops[3].enabled && !ops[4].enabled, "the last one moves up only");
         // Move up.
         crate::playlist::run(&mut a, ops[3].cmd.clone());
@@ -610,7 +696,9 @@ mod tests {
         assert_eq!(names(&a, 0), [second, first.clone(), first]);
         assert_eq!(members(&a.state.session, 2, 0).unwrap()[2].id, 3);
         // The smallest free id: a removed member's comes back to the next one added.
-        let with = |ids: &[u32]| -> Vec<Member> { ids.iter().map(|&id| Member { id, ..members(&a.state.session, 2, 0).unwrap()[0].clone() }).collect() };
+        let with = |ids: &[u32]| -> Vec<Member> {
+            ids.iter().map(|&id| Member { id, ..members(&a.state.session, 2, 0).unwrap()[0].clone() }).collect()
+        };
         assert_eq!(free_id(&with(&[2, 3])), Some(1));
         assert_eq!(free_id(&with(&[1, 2, 4])), Some(3));
         assert_eq!(free_id(&with(&(1..=MEMBER_IDS).collect::<Vec<_>>())), None, "at most 15");
@@ -621,7 +709,10 @@ mod tests {
         // A save stores the members' states.
         let mut proj = a.state.session.project.clone();
         crate::project_plugins::store_hosted(&mut proj, &a.state.session.plugins);
-        let saved = proj.mixer.iter().find(|m| m.index == 2).unwrap().slots[0].as_ref().map(|p| decode(&p.state).unwrap()).unwrap();
+        let saved = proj.mixer.iter().find(|m| m.index == 2).unwrap().slots[0]
+            .as_ref()
+            .map(|p| decode(&p.state).unwrap())
+            .unwrap();
         assert!(saved.iter().all(|m| !m.state.is_empty()));
         // Every member window has a title.
         #[cfg(plugin_windows)]
@@ -654,25 +745,42 @@ mod tests {
         let tgt = target::slot_param(2, 0, target::member_item(2, 0).unwrap());
         assert_eq!(crate::params::target_of(&a.state.session, key, 0), Some(tgt));
         assert_eq!(crate::params::key_of(&a.state.session, target::decode(tgt)), Some((key, 0)));
-        assert_eq!(crate::params::target_of(&a.state.session, key, usize::from(MEMBER_WET)), None, "past the parameters' room");
+        assert_eq!(
+            crate::params::target_of(&a.state.session, key, usize::from(MEMBER_WET)),
+            None,
+            "past the parameters' room"
+        );
         let pname = crate::params_ui::param_name(&a.state, key, 0).unwrap();
 
         // Show all parameters: the member's node under Effects, after its container.
         assert_eq!(a.browse_params(key), None);
-        let node = format!("1:Current project/Effects/{second} in {}", crate::params::effect_label(&a.state.session, 2, 0).unwrap());
+        let node = format!(
+            "1:Current project/Effects/{second} in {}",
+            crate::params::effect_label(&a.state.session, 2, 0).unwrap()
+        );
         assert_eq!(a.state.browser_sel.as_deref(), Some(node.as_str()));
         let row = rows(&a.state).iter().position(|r| r.item == Item::Param(key, 0)).expect("the parameter row");
         assert!(a.params_browser_right(row, 0.0, 0.0));
         let menu = a.state.playlist.popup.take().unwrap();
         let Cmd::CreateAutomation(t, name, _) = cmd_of(&menu.items, "Create automation clip") else { panic!() };
         assert_eq!(t, tgt);
-        assert_eq!(name, format!("{second} in {} - {} - {pname}", crate::plugins::slot_label(&crate::mixer::slot_name(&a.state.session, 2, 0).unwrap()), crate::mixer::name(&a.state.session, 2)));
+        assert_eq!(
+            name,
+            format!(
+                "{second} in {} - {} - {pname}",
+                crate::plugins::slot_label(&crate::mixer::slot_name(&a.state.session, 2, 0).unwrap()),
+                crate::mixer::name(&a.state.session, 2)
+            )
+        );
         let link = T::MemberParam(2, 0, 2, 0);
         assert_eq!(cmd_of(&menu.items, "MIDI learn..."), Cmd::Remote(RCmd::Link(link)));
         assert_eq!(cmd_of(&menu.items, "Enter value..."), Cmd::TypeIn(link));
         assert_eq!(crate::typein_ui::get(&a.state, link), crate::params_ui::param_value(&a.state, key, 0));
         crate::playlist::run(&mut a, Cmd::CreateAutomation(t, name.clone(), 0.5));
-        assert_eq!(crate::params::driving_clip(&a.state.session, tgt), Some(a.state.session.project.channels.last().unwrap().index));
+        assert_eq!(
+            crate::params::driving_clip(&a.state.session, tgt),
+            Some(a.state.session.project.channels.last().unwrap().index)
+        );
         assert_eq!(crate::init_ui::name(&a.state, tgt), name, "the clip's name, from its target");
         // Moved to the front of the list: the same member, the same target.
         crate::playlist::run(&mut a, Cmd::Mixer(MCmd::Member(0, 1, Op::Up)));
@@ -684,11 +792,17 @@ mod tests {
         // A controller on the parameter, kept by place and id.
         crate::remote::set_links(&crate::settings_file::store(), &[]);
         crate::remote::add(&crate::settings_file::store(), Link::new(0, 20, link), true);
-        assert_eq!(crate::remote::links(&crate::settings_file::store()).iter().map(|l| l.target).collect::<Vec<_>>(), [link]);
+        assert_eq!(
+            crate::remote::links(&crate::settings_file::store()).iter().map(|l| l.target).collect::<Vec<_>>(),
+            [link]
+        );
         assert!(a.remote_cc("Test", 0, 20, 127));
         a.state.session.plugins.hosted[&key].plugin.lock().unwrap().idle();
         assert!((crate::params_ui::param_value(&a.state, key, 0).unwrap() - 1.0).abs() < 1e-6);
-        assert!(crate::remote_ui::label(&a.state, &crate::remote::links(&crate::settings_file::store())[0]).starts_with(&format!("{second} in ")));
+        assert!(
+            crate::remote_ui::label(&a.state, &crate::remote::links(&crate::settings_file::store())[0])
+                .starts_with(&format!("{second} in "))
+        );
 
         // The levels: the parameter menu, a clip named as the value box names them, a controller.
         let ops = menu_of(&mut a, 0);
@@ -700,7 +814,11 @@ mod tests {
         assert_eq!(cmd_of(&wet.children, "MIDI learn..."), Cmd::Remote(RCmd::Link(T::Member(2, 0, 2, true))));
         assert_eq!(crate::init_ui::name(&a.state, level), caption);
         assert_eq!(level_of(&a.state.session, target::decode(level)), Some((2, 0, 2, true)));
-        assert_eq!(crate::params::key_of(&a.state.session, target::decode(level)), None, "not a parameter of the effect");
+        assert_eq!(
+            crate::params::key_of(&a.state.session, target::decode(level)),
+            None,
+            "not a parameter of the effect"
+        );
         crate::remote::add(&crate::settings_file::store(), Link::new(0, 21, T::Member(2, 0, 2, false)), true);
         a.state.session.history.reset();
         assert!(a.remote_cc("Test", 0, 21, 64));
@@ -743,7 +861,9 @@ mod tests {
         let want = 1.0 - 256.0 / 1024.0;
         assert!((members(&a.state.session, 2, 0).unwrap()[1].wet - want).abs() < 1e-5);
         assert_eq!(a.state.session.history.len(), 1, "one step for the drag");
-        assert!((a.state.session.plugins.containers[&fx_key(2, 0)].fx.lock().unwrap().members[1].wet - want).abs() < 1e-5);
+        assert!(
+            (a.state.session.plugins.containers[&fx_key(2, 0)].fx.lock().unwrap().members[1].wet - want).abs() < 1e-5
+        );
         assert!((a.state.knob(wet) - want).abs() < 1e-5);
         assert_eq!(crate::history_ui::undo(&mut a.state).as_deref(), Some(LEVEL));
         tick(&mut a);
@@ -761,7 +881,14 @@ mod tests {
         let menu = a.state.playlist.popup.take().unwrap().items;
         assert_eq!(menu[0].label, "Reset");
         assert_eq!(cmd_of(&menu, "Enter value..."), Cmd::TypeIn(T::Member(2, 0, 2, false)));
-        assert_eq!(cmd_of(&menu, "Create automation clip"), Cmd::CreateAutomation(level_target(&a.state.session, 2, 0, 2, false).unwrap(), level_name(&a.state.session, 2, 0, 2, false), 0.0));
+        assert_eq!(
+            cmd_of(&menu, "Create automation clip"),
+            Cmd::CreateAutomation(
+                level_target(&a.state.session, 2, 0, 2, false).unwrap(),
+                level_name(&a.state.session, 2, 0, 2, false),
+                0.0
+            )
+        );
         a.state.set_knob(dry, 0.4);
         a.state.session.history.reset();
         crate::playlist::run(&mut a, menu[0].cmd.clone());
@@ -769,16 +896,30 @@ mod tests {
         assert_eq!(a.state.session.history.newest_done(), Some(LEVEL));
         assert!(a.container_right(&Action::Container(CAct::Open(0))));
         let ops = a.state.playlist.popup.take().unwrap().items;
-        assert_eq!(ops.iter().map(|i| i.label.as_ref()).collect::<Vec<_>>(), ["Open editor", "Wet: 100%", "Dry: 0%", "Move up", "Move down", "Remove"]);
-        assert_eq!(ops[4].cmd, Cmd::SlotWin(2, Box::new(Cmd::Mixer(MCmd::Member(0, 0, Op::Down)))), "on the container's track");
+        assert_eq!(
+            ops.iter().map(|i| i.label.as_ref()).collect::<Vec<_>>(),
+            ["Open editor", "Wet: 100%", "Dry: 0%", "Move up", "Move down", "Remove"]
+        );
+        assert_eq!(
+            ops[4].cmd,
+            Cmd::SlotWin(2, Box::new(Cmd::Mixer(MCmd::Member(0, 0, Op::Down)))),
+            "on the container's track"
+        );
 
         // Painted: the knobs, the menu buttons and Add effect are in the window.
         if let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) {
             a.state.raise(Win::Container);
             a.paint(&mut c, None);
             let win = crate::views::container::rect(&a.state);
-            for act in [Action::Knob(wet), Action::Knob(dry), Action::Container(CAct::Menu(1)), Action::Container(CAct::Open(0)), Action::Container(CAct::Add)] {
-                let r = a.hits.iter().rev().find(|h| h.action == act).unwrap_or_else(|| panic!("no hit for {act:?}")).rect;
+            for act in [
+                Action::Knob(wet),
+                Action::Knob(dry),
+                Action::Container(CAct::Menu(1)),
+                Action::Container(CAct::Open(0)),
+                Action::Container(CAct::Add),
+            ] {
+                let r =
+                    a.hits.iter().rev().find(|h| h.action == act).unwrap_or_else(|| panic!("no hit for {act:?}")).rect;
                 assert!(win.contains(r.cx(), r.cy()), "{act:?} in the window");
             }
         }
@@ -823,7 +964,13 @@ mod tests {
         a.state.session.plugins = crate::plugins::Plugins::default();
         a.state.session.plugins.available = crate::plugins::builtin();
         a.plugin_tick();
-        let item = |a: &App| crate::rack::channel_menu(&a.state, 0, 0.0, 0.0).items.into_iter().find(|i| i.label == WRAP).expect("Wrap in container");
+        let item = |a: &App| {
+            crate::rack::channel_menu(&a.state, 0, 0.0, 0.0)
+                .items
+                .into_iter()
+                .find(|i| i.label == WRAP)
+                .expect("Wrap in container")
+        };
         assert!(!item(&a).enabled, "a sampler channel's sample is the channel's");
         let mut a = trio_channel();
         let before = a.state.session.project.channels[0].clone();
@@ -834,20 +981,40 @@ mod tests {
         assert_eq!(a.state.session.history.newest_done(), Some(WRAP));
         let ch = &a.state.session.project.channels[0];
         assert!(is_container_channel(ch));
-        assert_eq!((&ch.name, ch.mixer_track, ch.volume), (&before.name, before.mixer_track, before.volume), "the channel stays");
+        assert_eq!(
+            (&ch.name, ch.mixer_track, ch.volume),
+            (&before.name, before.mixer_track, before.volume),
+            "the channel stays"
+        );
         let list = members(&a.state.session, 0, CHANNEL).unwrap();
         assert_eq!(list.len(), 1);
         let m = &list[0];
         assert_eq!((m.id, m.instrument, m.name.as_str(), m.wet, m.dry), (1, true, crate::osc3::LEMON_TRIO, 1.0, 1.0));
         assert!(!m.state.is_empty(), "with its state");
-        assert!(!a.state.session.hosted_rows.contains(&0) && !a.state.session.plugins.hosted.contains_key(&0), "no instance under the row");
+        assert!(
+            !a.state.session.hosted_rows.contains(&0) && !a.state.session.plugins.hosted.contains_key(&0),
+            "no instance under the row"
+        );
         assert!(a.state.shown(Win::Container) && a.state.container.at == (0, CHANNEL));
-        assert_eq!(title(&a.state.session, 0, CHANNEL), Some(format!("Container ({})", place_name(&a.state.session, 0, CHANNEL))));
-        assert!(!crate::rack::channel_menu(&a.state, 0, 0.0, 0.0).items.iter().any(|i| i.label == WRAP && i.enabled), "not twice");
+        assert_eq!(
+            title(&a.state.session, 0, CHANNEL),
+            Some(format!("Container ({})", place_name(&a.state.session, 0, CHANNEL)))
+        );
+        assert!(
+            !crate::rack::channel_menu(&a.state, 0, 0.0, 0.0).items.iter().any(|i| i.label == WRAP && i.enabled),
+            "not twice"
+        );
         // The chain plays the channel's notes.
         let live = &a.state.session.plugins.containers[&0];
         assert!(live.channel && live.keys[0].is_some_and(|k| k >= MEMBER_KEY));
-        assert!(a.state.session.plugins.instruments().iter().any(|(r, i)| *r == 0 && Arc::ptr_eq(i, &(live.fx.clone() as engine::SharedInstrument))));
+        assert!(
+            a.state
+                .session
+                .plugins
+                .instruments()
+                .iter()
+                .any(|(r, i)| *r == 0 && Arc::ptr_eq(i, &(live.fx.clone() as engine::SharedInstrument)))
+        );
         assert!(a.state.session.plugins.effects().is_empty(), "not a slot's");
         {
             let mut c = live.fx.lock().unwrap();
@@ -873,7 +1040,9 @@ mod tests {
         assert_eq!(crate::history_ui::redo(&mut a.state).as_deref(), Some(WRAP));
         ticks(&mut a);
         assert_eq!(a.state.session.project.channels[0], wrapped);
-        assert!(a.state.session.plugins.containers.contains_key(&0) && !a.state.session.plugins.hosted.contains_key(&0));
+        assert!(
+            a.state.session.plugins.containers.contains_key(&0) && !a.state.session.plugins.hosted.contains_key(&0)
+        );
 
         // Add ▸: instruments and effects; an instrument at wet and dry 100 % (a layer), an effect wet only.
         a.open_channel_window(0);
@@ -882,7 +1051,8 @@ mod tests {
         let heads = crate::plugin_palette::rows(&a.state);
         let head = |label: &str| heads.contains(&crate::plugin_palette::Row::Head { label: label.into(), major: true });
         assert!(head("Instruments") && head("Effects"));
-        let lim = a.state.session.plugins.effects.iter().find(|e| e.desc.name.contains("Limiter")).unwrap().desc.name.clone();
+        let lim =
+            a.state.session.plugins.effects.iter().find(|e| e.desc.name.contains("Limiter")).unwrap().desc.name.clone();
         let inst = crate::plugin_palette::cmd_of(&a.state, crate::osc3::LEMON_TRIO).expect("the instruments to pick");
         assert!(matches!(&inst, Cmd::SlotWin(0, c) if matches!(**c, Cmd::Mixer(MCmd::MemberAddInst(CHANNEL, _)))));
         let fx = crate::plugin_palette::cmd_of(&a.state, &lim).expect("the effects to pick");
@@ -892,7 +1062,10 @@ mod tests {
         crate::playlist::run(&mut a, fx);
         ticks(&mut a);
         let list = members(&a.state.session, 0, CHANNEL).unwrap();
-        assert_eq!(list.iter().map(|m| (m.id, m.instrument, m.wet, m.dry)).collect::<Vec<_>>(), [(1, true, 1.0, 1.0), (2, true, 1.0, 1.0), (3, false, 1.0, 0.0)]);
+        assert_eq!(
+            list.iter().map(|m| (m.id, m.instrument, m.wet, m.dry)).collect::<Vec<_>>(),
+            [(1, true, 1.0, 1.0), (2, true, 1.0, 1.0), (3, false, 1.0, 0.0)]
+        );
         let live = &a.state.session.plugins.containers[&0];
         assert_eq!(live.fx.lock().unwrap().members.len(), 3);
         assert!(matches!(live.fx.lock().unwrap().members[1].node, chain::Node::Inst(_)));
@@ -913,7 +1086,11 @@ mod tests {
         crate::typein_ui::accept(&mut a.state, T::Member(0, CHANNEL, 2, false), false, "25");
         assert_eq!(a.state.session.history.newest_done(), Some(LEVEL));
         ticks(&mut a);
-        assert_eq!(a.state.session.plugins.containers[&0].fx.lock().unwrap().members[1].dry, 0.25, "the chain plays the level");
+        assert_eq!(
+            a.state.session.plugins.containers[&0].fx.lock().unwrap().members[1].dry,
+            0.25,
+            "the chain plays the level"
+        );
         // Undo steps of its own edits go by the channel's id.
         let owner = crate::control::command::member_owner(a.state.session.project.channels[0].id.0, 1).unwrap();
         assert_eq!(crate::control::command::key_owner(&a.state.session, key), Some(owner));
@@ -924,7 +1101,9 @@ mod tests {
         crate::playlist::fill_plugin_window_menu(&a.state, key, &mut m);
         let replace = m.items.iter().find(|i| i.label == "Replace").unwrap();
         let pick = leaf(&replace.children, crate::osc3::LEMON_TRIO).expect("instruments");
-        assert!(matches!(&pick, Cmd::SlotWin(0, c) if matches!(**c, Cmd::Mixer(MCmd::MemberReplaceInst(CHANNEL, 0, _)))));
+        assert!(
+            matches!(&pick, Cmd::SlotWin(0, c) if matches!(**c, Cmd::Mixer(MCmd::MemberReplaceInst(CHANNEL, 0, _))))
+        );
 
         // Saved and opened again.
         let d = std::env::temp_dir().join(format!("lemon-container-{}", std::process::id()));
@@ -964,11 +1143,20 @@ mod tests {
         let mix = target::slot(2, 1, target::SLOT_MIX);
         crate::playlist::run(&mut a, Cmd::CreateAutomation(mix, "Mix".into(), 0.5));
         let p = a.state.session.project.get_mut();
-        p.patterns[0].controls.push(model::ControlPoint { id: model::Id::NONE, position: 0, kind: target::slot_param(2, 1, 3), value: 9 });
+        p.patterns[0].controls.push(model::ControlPoint {
+            id: model::Id::NONE,
+            position: 0,
+            kind: target::slot_param(2, 1, 3),
+            value: 9,
+        });
         p.controller_links.push(model::ControllerLink::new(0x7000 + 3 * 64, 0, target::slot_param(2, 0, 1)));
         p.init_controls.push(model::InitControl { head: 0, target: target::slot_param(2, 0, 2), value: 7 });
         p.init_controls.push(model::InitControl { head: 0, target: target::slot_param(2, 1, 2046), value: 1 });
-        let links = [Link::new(0, 20, T::Param(del, 0)), Link::new(0, 21, T::Param(lim, 5)), Link::new(0, 22, T::Knob(KnobId::SlotMix(2, 1)))];
+        let links = [
+            Link::new(0, 20, T::Param(del, 0)),
+            Link::new(0, 21, T::Param(lim, 5)),
+            Link::new(0, 22, T::Knob(KnobId::SlotMix(2, 1))),
+        ];
         crate::remote::set_links(&crate::settings_file::store(), &links);
         let before = a.state.session.project.clone();
         let targets = |a: &App| {
@@ -985,7 +1173,10 @@ mod tests {
 
         // Wrap all on slot 1: the limiter is member 1, the delay member 2.
         let msg = crate::playlist::run(&mut a, Cmd::Mixer(MCmd::Wrap(0, true)));
-        assert!(msg.as_deref().is_some_and(|m| m.ends_with("1 automation target past parameter 2046 left as it was")), "{msg:?}");
+        assert!(
+            msg.as_deref().is_some_and(|m| m.ends_with("1 automation target past parameter 2046 left as it was")),
+            "{msg:?}"
+        );
         tick(&mut a);
         a.params_tick();
         let item = |id: u32, i: u16| target::slot_param(2, 0, target::member_item(id, i).unwrap());
@@ -1012,7 +1203,10 @@ mod tests {
         assert_eq!(crate::history_ui::undo(&mut a.state).as_deref(), Some(WRAP_ALL));
         tick(&mut a);
         assert_eq!(targets(&a), was);
-        assert_eq!((&a.state.session.project.automations, &a.state.session.project.patterns), (&before.automations, &before.patterns));
+        assert_eq!(
+            (&a.state.session.project.automations, &a.state.session.project.patterns),
+            (&before.automations, &before.patterns)
+        );
         assert_eq!(crate::history_ui::redo(&mut a.state).as_deref(), Some(WRAP_ALL));
         tick(&mut a);
         assert_eq!(targets(&a), moved);
@@ -1046,10 +1240,16 @@ mod tests {
         let volume = target::channel(index, target::CHANNEL_VOLUME);
         crate::playlist::run(&mut a, Cmd::CreateAutomation(param, "Param".into(), 0.5));
         crate::playlist::run(&mut a, Cmd::CreateAutomation(volume, "Volume".into(), 0.5));
-        crate::remote::set_links(&crate::settings_file::store(), &[Link::new(0, 30, T::Param(0, 3)), Link::new(0, 31, T::Knob(KnobId::ChanVol(0)))]);
-        let clips = |a: &App| a.state.session.project.automations.iter().flat_map(|x| x.targets.clone()).collect::<Vec<_>>();
-        let links = || crate::remote::links(&crate::settings_file::store()).iter().map(|l| l.target).collect::<Vec<_>>();
-        let wrap = crate::rack::channel_menu(&a.state, 0, 0.0, 0.0).items.into_iter().find(|i| i.label == WRAP).unwrap().cmd;
+        crate::remote::set_links(
+            &crate::settings_file::store(),
+            &[Link::new(0, 30, T::Param(0, 3)), Link::new(0, 31, T::Knob(KnobId::ChanVol(0)))],
+        );
+        let clips =
+            |a: &App| a.state.session.project.automations.iter().flat_map(|x| x.targets.clone()).collect::<Vec<_>>();
+        let links =
+            || crate::remote::links(&crate::settings_file::store()).iter().map(|l| l.target).collect::<Vec<_>>();
+        let wrap =
+            crate::rack::channel_menu(&a.state, 0, 0.0, 0.0).items.into_iter().find(|i| i.label == WRAP).unwrap().cmd;
         crate::playlist::run(&mut a, wrap);
         ticks(&mut a);
         a.params_tick();
@@ -1084,10 +1284,17 @@ mod tests {
         crate::playlist::run(&mut a, Cmd::Mixer(MCmd::Wrap(1, true)));
         tick(&mut a);
         let list = members(&a.state.session, 2, 1).unwrap();
-        assert_eq!((list[0].label.as_deref(), list[0].color, list[0].cpu.smart_disable), (Some("Glue"), Some(red), true), "the emptied slot's go with its effect");
+        assert_eq!(
+            (list[0].label.as_deref(), list[0].color, list[0].cpu.smart_disable),
+            (Some("Glue"), Some(red), true),
+            "the emptied slot's go with its effect"
+        );
         assert_eq!((list[1].label.as_deref(), list[1].cpu.smart_disable), (None, false));
         assert_eq!((list[0].shown(), list[1].shown()), ("Glue", second.as_str()));
-        assert!(a.state.session.plugins.containers[&fx_key(2, 1)].fx.lock().unwrap().members[0].smart, "the chain plays the switch");
+        assert!(
+            a.state.session.plugins.containers[&fx_key(2, 1)].fx.lock().unwrap().members[0].smart,
+            "the chain plays the switch"
+        );
         let key = a.state.session.plugins.containers[&fx_key(2, 1)].keys[1].unwrap();
         crate::mixer::select(&mut a.state, 1, false);
         let menu = |a: &App| {
@@ -1095,9 +1302,18 @@ mod tests {
             fill_plugin_window_menu(&a.state, key, &mut m);
             m.items
         };
-        let entry = |items: &[PItem], label: &str| items.iter().find(|i| i.label == label && !i.head).unwrap_or_else(|| panic!("{label}")).clone();
+        let entry = |items: &[PItem], label: &str| {
+            items.iter().find(|i| i.label == label && !i.head).unwrap_or_else(|| panic!("{label}")).clone()
+        };
         let items = menu(&a);
-        for label in ["Rename, color and icon...", "Change color...", "Random color", "Change icon...", "Allow threaded processing", "Auto-bypass when silent"] {
+        for label in [
+            "Rename, color and icon...",
+            "Change color...",
+            "Random color",
+            "Change icon...",
+            "Allow threaded processing",
+            "Auto-bypass when silent",
+        ] {
             assert!(entry(&items, label).enabled, "{label} works");
         }
 
@@ -1121,7 +1337,10 @@ mod tests {
         // Change color... ▸ and Random color, Change icon... ▸: one step each.
         let colors = entry(&menu(&a), "Change color...");
         crate::playlist::run(&mut a, colors.children[1].cmd.clone());
-        assert_eq!((members(&a.state.session, 2, 1).unwrap()[1].color, a.state.session.history.newest_done()), (Some(red), Some(COLOR)));
+        assert_eq!(
+            (members(&a.state.session, 2, 1).unwrap()[1].color, a.state.session.history.newest_done()),
+            (Some(red), Some(COLOR))
+        );
         let random = entry(&menu(&a), "Random color").cmd;
         crate::playlist::run(&mut a, random);
         assert!(members(&a.state.session, 2, 1).unwrap()[1].color.is_some());
@@ -1129,8 +1348,14 @@ mod tests {
         let (name, icon) = crate::playlist::ICONS[2];
         let pick = icons.children.iter().find(|i| i.label == name).unwrap().cmd.clone();
         crate::playlist::run(&mut a, pick);
-        assert_eq!((members(&a.state.session, 2, 1).unwrap()[1].icon, a.state.session.history.newest_done()), (Some(icon), Some(ICON)));
-        assert_eq!(entry(&menu(&a), "Change icon...").children.iter().find(|i| i.label == name).unwrap().mark, crate::playlist::Mark::Check(true));
+        assert_eq!(
+            (members(&a.state.session, 2, 1).unwrap()[1].icon, a.state.session.history.newest_done()),
+            (Some(icon), Some(ICON))
+        );
+        assert_eq!(
+            entry(&menu(&a), "Change icon...").children.iter().find(|i| i.label == name).unwrap().mark,
+            crate::playlist::Mark::Check(true)
+        );
         crate::history_ui::undo(&mut a.state);
         assert_eq!(members(&a.state.session, 2, 1).unwrap()[1].icon, None);
         crate::history_ui::redo(&mut a.state);
@@ -1142,7 +1367,10 @@ mod tests {
         crate::playlist::run(&mut a, smart.cmd);
         crate::playlist::run(&mut a, Cmd::PluginCpu(key, false));
         tick(&mut a);
-        assert_eq!(members(&a.state.session, 2, 1).unwrap()[1].cpu, model::PluginCpu { threaded: false, smart_disable: true });
+        assert_eq!(
+            members(&a.state.session, 2, 1).unwrap()[1].cpu,
+            model::PluginCpu { threaded: false, smart_disable: true }
+        );
         assert!(a.state.session.plugins.containers[&fx_key(2, 1)].fx.lock().unwrap().members[1].smart);
         assert_eq!(a.state.session.plugins.containers[&fx_key(2, 1)].keys, keys);
         assert_eq!(entry(&menu(&a), "Allow threaded processing").mark, crate::playlist::Mark::Check(false));
@@ -1184,7 +1412,10 @@ mod tests {
         tick(&mut back);
         let opened = members(&back.state.session, 2, 1).unwrap();
         assert_eq!(opened, saved);
-        assert_eq!((opened[1].label.as_deref(), opened[1].icon, opened[1].cpu.smart_disable), (Some("Echo"), Some(icon), true));
+        assert_eq!(
+            (opened[1].label.as_deref(), opened[1].icon, opened[1].cpu.smart_disable),
+            (Some("Echo"), Some(icon), true)
+        );
         let _ = std::fs::remove_dir_all(&d);
 
         // A version 3 state: the members' defaults.
@@ -1206,14 +1437,24 @@ mod tests {
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.reset_hosted();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        let effect = |a: &App, n: &str| a.state.session.plugins.effects.iter().position(|e| e.desc.name == n).unwrap_or_else(|| panic!("{n}"));
+        let effect = |a: &App, n: &str| {
+            a.state.session.plugins.effects.iter().position(|e| e.desc.name == n).unwrap_or_else(|| panic!("{n}"))
+        };
         let (lim, delay) = (effect(&a, "Lemon Limiter"), effect(&a, "Lemon Delay"));
-        let wrapped = flp::wrapper::encode(None, &crate::project_plugins::plugin_ref(&a.state.session.plugins.effects[delay].desc, vec![9, 9]));
+        let wrapped = flp::wrapper::encode(
+            None,
+            &crate::project_plugins::plugin_ref(&a.state.session.plugins.effects[delay].desc, vec![9, 9]),
+        );
         let fl_lim = [7u8; 169];
-        let nodes: [(&str, &str, &[u8]); 3] = [("Fruity Limiter", "Compressor", &fl_lim), ("Fruity Squeeze", "Fruity Squeeze", &[5, 5]), (flp::wrapper::WRAPPER, "Echo", &wrapped)];
+        let nodes: [(&str, &str, &[u8]); 3] = [
+            ("Fruity Limiter", "Compressor", &fl_lim),
+            ("Fruity Squeeze", "Fruity Squeeze", &[5, 5]),
+            (flp::wrapper::WRAPPER, "Echo", &wrapped),
+        ];
         let serial = patcher_state(&nodes, &chain_links(3, 1.0));
         let leveled = patcher_state(&nodes[..1], &chain_links(1, 0.5));
-        let patcher = |state: &[u8]| Some(SlotPlugin { id: Id::NONE, name: flp::patcher::PATCHER.into(), state: state.to_vec() });
+        let patcher =
+            |state: &[u8]| Some(SlotPlugin { id: Id::NONE, name: flp::patcher::PATCHER.into(), state: state.to_vec() });
         let t = crate::mixer::track_mut(&mut a.state.session, 2).unwrap();
         (t.slots[0], t.slots[1]) = (patcher(&serial), patcher(&leveled));
         a.state.session.project.get_mut().channels[0].plugin = Some(flp::patcher::PATCHER.into());
@@ -1221,15 +1462,28 @@ mod tests {
         let effects = a.state.session.plugins.effects.clone();
         let msg = open_patchers(&mut a.state.session, &effects).expect("a hint");
         let bus = crate::mixer::name(&a.state.session, 2);
-        assert_eq!(msg, format!("Patcher: {bus}, slot 1 opened as a container; left as they were: {bus}, slot 2 (link levels other than 1.0), Keys (an instrument patch)"));
+        assert_eq!(
+            msg,
+            format!(
+                "Patcher: {bus}, slot 1 opened as a container; left as they were: {bus}, slot 2 (link levels other than 1.0), Keys (an instrument patch)"
+            )
+        );
         let list = members(&a.state.session, 2, 0).expect("a container");
         let uid = |i: usize| a.state.session.plugins.effects[i].desc.uid();
         let shown: Vec<_> = list.iter().map(|m| (m.id, m.uid.clone(), m.wet, m.dry, m.label.clone())).collect();
         assert_eq!(
             shown,
-            [(1, uid(lim), 1.0, 0.0, Some("Compressor".into())), (2, "native:Fruity Squeeze".into(), 1.0, 0.0, None), (3, uid(delay), 1.0, 0.0, Some("Echo".into()))]
+            [
+                (1, uid(lim), 1.0, 0.0, Some("Compressor".into())),
+                (2, "native:Fruity Squeeze".into(), 1.0, 0.0, None),
+                (3, uid(delay), 1.0, 0.0, Some("Echo".into()))
+            ]
         );
-        assert_eq!(list[0].state, crate::plugins::recreation_state_from_fl("Lemon Limiter", &fl_lim).unwrap(), "the recreation's reader");
+        assert_eq!(
+            list[0].state,
+            crate::plugins::recreation_state_from_fl("Lemon Limiter", &fl_lim).unwrap(),
+            "the recreation's reader"
+        );
         assert_eq!((list[1].name.as_str(), list[1].state.as_slice()), ("Fruity Squeeze", &[5, 5][..]), "kept");
         assert_eq!(list[2].state, [9, 9], "the wrapped plugin's own state");
         let t = crate::mixer::track(&a.state.session, 2).unwrap();
@@ -1241,7 +1495,11 @@ mod tests {
         let live = &a.state.session.plugins.containers[&fx_key(2, 0)];
         assert_eq!(live.keys.iter().map(Option::is_some).collect::<Vec<_>>(), [true, false, true]);
         let hint = a.state.message.clone().unwrap();
-        assert!(hint.starts_with("Patcher: ") && hint.ends_with("Container: not found, left out of the chain: Fruity Squeeze"), "{hint}");
+        assert!(
+            hint.starts_with("Patcher: ")
+                && hint.ends_with("Container: not found, left out of the chain: Fruity Squeeze"),
+            "{hint}"
+        );
 
         // Audio input straight to Audio output (an unlinked surface beside it) is an empty container; 16 effects are
         // more than a container holds.
@@ -1282,18 +1540,33 @@ mod tests {
         assert!(t.slots[0].is_none(), "the other slot is emptied");
         assert_eq!(t.slots[1].as_ref().map(|p| p.name.as_str()), Some(CONTAINER));
         assert_eq!((t.slot_mix[1], t.slot_on[1]), (1.0, true));
-        assert_eq!(crate::mixer::slot_names_of(&a.state.session.project).get(&(2, 1)).map(String::as_str), Some("Echo"));
+        assert_eq!(
+            crate::mixer::slot_names_of(&a.state.session.project).get(&(2, 1)).map(String::as_str),
+            Some("Echo")
+        );
         assert!(crate::mixer::slot_colors_of(&a.state.session.project).is_empty());
         let list = members(&a.state.session, 2, 1).unwrap();
         assert_eq!(names(&a, 1), [first.clone(), second.clone()]);
         assert_eq!((list[0].id, list[1].id), (1, 2));
         assert_eq!((list[0].wet, list[0].dry), (1.0, 0.0));
         assert!((list[1].wet - 0.5).abs() < 1e-6 && (list[1].dry - 0.5).abs() < 1e-6);
-        assert!(!a.state.session.plugins.hosted.contains_key(&fx_key(2, 0)) && !a.state.session.plugins.hosted.contains_key(&fx_key(2, 1)));
+        assert!(
+            !a.state.session.plugins.hosted.contains_key(&fx_key(2, 0))
+                && !a.state.session.plugins.hosted.contains_key(&fx_key(2, 1))
+        );
         let live = &a.state.session.plugins.containers[&fx_key(2, 1)];
         assert_eq!(live.fx.lock().unwrap().members.len(), 2);
-        assert!(live.keys.iter().all(|k| k.is_some_and(|k| k >= MEMBER_KEY && a.state.session.plugins.hosted.contains_key(&k))), "members hosted under their own keys");
-        assert_eq!(a.state.session.plugins.effects().iter().filter(|e| (e.0, e.1) == (2, 1)).count(), 1, "the chain plays the slot");
+        assert!(
+            live.keys
+                .iter()
+                .all(|k| k.is_some_and(|k| k >= MEMBER_KEY && a.state.session.plugins.hosted.contains_key(&k))),
+            "members hosted under their own keys"
+        );
+        assert_eq!(
+            a.state.session.plugins.effects().iter().filter(|e| (e.0, e.1) == (2, 1)).count(),
+            1,
+            "the chain plays the slot"
+        );
         assert_eq!(a.state.session.plugins.effects().len(), 1, "the members are not slots");
         // The slot menu lists the members.
         let menu = crate::mixer::slot_menu(&a, 1, 0.0, 0.0);
@@ -1307,7 +1580,10 @@ mod tests {
         assert!(t.slots[0].is_some() && t.slots[1].as_ref().is_some_and(|p| p.name != CONTAINER));
         assert_eq!(t.slot_mix[1], 0.5);
         assert!(a.state.session.plugins.containers.is_empty());
-        assert!(a.state.session.plugins.hosted.contains_key(&fx_key(2, 0)) && a.state.session.plugins.hosted.contains_key(&fx_key(2, 1)));
+        assert!(
+            a.state.session.plugins.hosted.contains_key(&fx_key(2, 0))
+                && a.state.session.plugins.hosted.contains_key(&fx_key(2, 1))
+        );
         assert!(a.state.session.plugins.hosted.range(MEMBER_KEY..).next().is_none());
 
         // Wrap in container: that slot only.
@@ -1317,7 +1593,10 @@ mod tests {
         assert_eq!(t.slots[0].as_ref().map(|p| p.name.as_str()), Some(CONTAINER));
         assert!(t.slots[1].as_ref().is_some_and(|p| p.name != CONTAINER));
         assert_eq!(members(&a.state.session, 2, 0).map(|m| m.len()), Some(1));
-        assert!(a.state.session.plugins.hosted.contains_key(&fx_key(2, 1)) && a.state.session.plugins.containers.contains_key(&fx_key(2, 0)));
+        assert!(
+            a.state.session.plugins.hosted.contains_key(&fx_key(2, 1))
+                && a.state.session.plugins.containers.contains_key(&fx_key(2, 0))
+        );
         // Wrap all then takes the container's member and the other effect.
         crate::playlist::run(&mut a, Cmd::Mixer(MCmd::Wrap(0, true)));
         tick(&mut a);
@@ -1338,10 +1617,16 @@ mod tests {
         let keys = a.state.session.plugins.containers[&fx_key(2, 0)].keys.clone();
         let ops = &menu_of(&mut a, 1);
         let (wet, dry) = (Target::Member(2, 0, 2, true), Target::Member(2, 0, 2, false));
-        assert_eq!((ops[1].label.as_ref(), cmd_of(&ops[1].children, "Enter value...")), ("Wet: 100%", Cmd::TypeIn(wet)));
+        assert_eq!(
+            (ops[1].label.as_ref(), cmd_of(&ops[1].children, "Enter value...")),
+            ("Wet: 100%", Cmd::TypeIn(wet))
+        );
         assert_eq!((ops[2].label.as_ref(), cmd_of(&ops[2].children, "Enter value...")), ("Dry: 0%", Cmd::TypeIn(dry)));
         assert_eq!(text(&a.state, wet, false), "100%");
-        assert_eq!(crate::typein_ui::caption(&a.state, dry), format!("Value for {} - {second} dry", crate::mixer::name(&a.state.session, 2)));
+        assert_eq!(
+            crate::typein_ui::caption(&a.state, dry),
+            format!("Value for {} - {second} dry", crate::mixer::name(&a.state.session, 2))
+        );
         accept(&mut a.state, wet, false, "60");
         accept(&mut a.state, dry, false, "40%");
         tick(&mut a);
@@ -1350,7 +1635,10 @@ mod tests {
         let live = &a.state.session.plugins.containers[&fx_key(2, 0)];
         assert_eq!(live.keys, keys, "the instances are kept");
         let c = live.fx.lock().unwrap();
-        assert!((c.members[1].wet - 0.6).abs() < 1e-6 && (c.members[1].dry - 0.4).abs() < 1e-6, "the chain plays the levels");
+        assert!(
+            (c.members[1].wet - 0.6).abs() < 1e-6 && (c.members[1].dry - 0.4).abs() < 1e-6,
+            "the chain plays the levels"
+        );
         drop(c);
         assert_eq!(crate::history_ui::undo(&mut a.state).as_deref(), Some(LEVEL));
         tick(&mut a);
@@ -1372,7 +1660,10 @@ mod tests {
         let key = a.state.session.plugins.containers[&fx_key(2, 0)].keys[1].unwrap();
         let mut m = crate::playlist::plugin_window_menu(key, false, 0.0, 0.0);
         crate::playlist::fill_plugin_window_menu(&a.state, key, &mut m);
-        assert!(!m.items.iter().any(|i| i.col || i.label == "Piano roll" || i.label == "Route to free mixer track"), "a slot's set");
+        assert!(
+            !m.items.iter().any(|i| i.col || i.label == "Piano roll" || i.label == "Route to free mixer track"),
+            "a slot's set"
+        );
         let replace = m.items.iter().find(|i| i.label == "Replace").unwrap();
         let lim = replace.children.iter().find(|i| i.label == first).expect("the effects to pick").cmd.clone();
         assert!(matches!(&lim, Cmd::SlotWin(2, c) if matches!(**c, Cmd::Mixer(MCmd::MemberReplace(0, 1, _)))));
@@ -1435,7 +1726,12 @@ mod tests {
         // A preset: the state and the preset shown before it come back on the member (its window's Presets box names
         // the preset); no name is touched.
         let shown = std::path::PathBuf::from("C:/x/Before.fst");
-        let side = PluginSide { state: a.state.session.plugins.state(key).unwrap(), preset: Some(shown.clone()), name: None, fill: 0 };
+        let side = PluginSide {
+            state: a.state.session.plugins.state(key).unwrap(),
+            preset: Some(shown.clone()),
+            name: None,
+            fill: 0,
+        };
         let names = crate::mixer::slot_names_of(&a.state.session.project).clone();
         crate::control::state_edit(&mut a.state.session, key, PLUGIN_PRESET, side);
         assert_eq!(a.state.session.history.newest_done(), Some(PLUGIN_PRESET));
@@ -1464,7 +1760,10 @@ mod tests {
         let t = crate::mixer::track(&a.state.session, 2).unwrap();
         assert_eq!((t.slot_mix[1], t.slot_mix[0]), (0.5, 1.0));
         assert_eq!(members(&a.state.session, 2, 1).map(|l| (l[0].wet, l[0].dry)), Some((1.0, 0.0)));
-        assert!(members(&a.state.session, 2, 0).is_some_and(|l| (l[0].wet - 0.5).abs() < 1e-6 && (l[0].dry - 0.5).abs() < 1e-6));
+        assert!(
+            members(&a.state.session, 2, 0)
+                .is_some_and(|l| (l[0].wet - 0.5).abs() < 1e-6 && (l[0].dry - 0.5).abs() < 1e-6)
+        );
     }
 
     /// The container dropped on a slot with Shift wraps its effect, the same one undo step as the slot menu's Wrap in
@@ -1477,7 +1776,11 @@ mod tests {
         tick(&mut a);
         assert_eq!(a.state.session.history.newest_done(), Some(WRAP));
         assert_eq!(names(&a, 0), [first.clone()]);
-        assert_eq!(crate::mixer::slot_name(&a.state.session, 2, 1).as_deref(), Some(second.as_str()), "the next slot stays as it is");
+        assert_eq!(
+            crate::mixer::slot_name(&a.state.session, 2, 1).as_deref(),
+            Some(second.as_str()),
+            "the next slot stays as it is"
+        );
         assert_eq!(crate::history_ui::undo(&mut a.state).as_deref(), Some(WRAP));
         tick(&mut a);
         assert!(members(&a.state.session, 2, 0).is_none());
@@ -1488,7 +1791,10 @@ mod tests {
         tick(&mut a);
         assert_eq!(a.state.session.history.newest_done(), Some("Add effect"));
         assert_eq!(members(&a.state.session, 2, 1), Some(vec![]));
-        assert!(a.state.session.plugins.containers.contains_key(&fx_key(2, 1)) && !a.state.session.plugins.hosted.contains_key(&fx_key(2, 1)));
+        assert!(
+            a.state.session.plugins.containers.contains_key(&fx_key(2, 1))
+                && !a.state.session.plugins.hosted.contains_key(&fx_key(2, 1))
+        );
         assert_eq!(crate::history_ui::undo(&mut a.state).as_deref(), Some("Add effect"));
         tick(&mut a);
         assert_eq!(crate::mixer::slot_name(&a.state.session, 2, 1).as_deref(), Some(second.as_str()));
@@ -1514,7 +1820,10 @@ mod tests {
         ticks(&mut a);
         assert_eq!(a.state.session.history.newest_done(), Some(crate::history::ADD_CHANNEL));
         assert_eq!(a.state.session.project.channels.len(), rows + 1);
-        assert!(is_container_channel(&a.state.session.project.channels[rows]) && members(&a.state.session, rows as u16, CHANNEL) == Some(vec![]));
+        assert!(
+            is_container_channel(&a.state.session.project.channels[rows])
+                && members(&a.state.session, rows as u16, CHANNEL) == Some(vec![])
+        );
         assert_eq!(a.state.selected_channel, rows);
         assert_eq!(crate::history_ui::undo(&mut a.state).as_deref(), Some(crate::history::ADD_CHANNEL));
         assert_eq!(a.state.session.project.channels.len(), rows);
@@ -1530,13 +1839,29 @@ mod tests_moved {
     #[test]
     fn the_list_is_kept() {
         let m = vec![
-            Member { id: 3, instrument: true, uid: "clap:a".into(), name: "A".into(), wet: 1.0, dry: 0.0, state: vec![1, 2, 3],
+            Member {
+                id: 3,
+                instrument: true,
+                uid: "clap:a".into(),
+                name: "A".into(),
+                wet: 1.0,
+                dry: 0.0,
+                state: vec![1, 2, 3],
                 cpu: model::PluginCpu { threaded: false, smart_disable: true },
                 label: Some("Lead".into()),
                 color: Some(model::Rgb::new(1, 2, 3)),
                 icon: Some(crate::icon::ICONS[0].1),
             },
-            Member { id: 1, instrument: false, uid: "vst3:b".into(), name: "B".into(), wet: 0.25, dry: 0.75, state: vec![], ..Member::default() },
+            Member {
+                id: 1,
+                instrument: false,
+                uid: "vst3:b".into(),
+                name: "B".into(),
+                wet: 0.25,
+                dry: 0.75,
+                state: vec![],
+                ..Member::default()
+            },
         ];
         assert_eq!(decode(&encode(&m)), Some(m.clone()));
         assert_eq!(decode(&encode(&[])), Some(vec![]));
@@ -1550,7 +1875,19 @@ mod tests_moved {
         v1.extend(0.5f32.to_le_bytes());
         v1.extend(0.5f32.to_le_bytes());
         v1.extend(0u32.to_le_bytes());
-        assert_eq!(decode(&v1), Some(vec![Member { id: 1, instrument: false, uid: "clap:a".into(), name: "A".into(), wet: 0.5, dry: 0.5, state: vec![], ..Member::default() }]));
+        assert_eq!(
+            decode(&v1),
+            Some(vec![Member {
+                id: 1,
+                instrument: false,
+                uid: "clap:a".into(),
+                name: "A".into(),
+                wet: 0.5,
+                dry: 0.5,
+                state: vec![],
+                ..Member::default()
+            }])
+        );
         assert_eq!(decode(b"LCNT"), None);
         assert_eq!(decode(&[0; 16]), None);
         assert_eq!(levels(1.0, true), (1.0, 0.0));
@@ -1566,14 +1903,18 @@ mod tests_moved {
 
     /// The first leaf of `items` (and their submenus) labelled `label`.
     fn leaf(items: &[PItem], label: &str) -> Option<Cmd> {
-        items.iter().find_map(|i| if i.children.is_empty() { (i.label == label).then(|| i.cmd.clone()) } else { leaf(&i.children, label) })
+        items.iter().find_map(|i| {
+            if i.children.is_empty() { (i.label == label).then(|| i.cmd.clone()) } else { leaf(&i.children, label) }
+        })
     }
 
     /// The original's Patcher state built by hand (spec: plugins/patcher/state.md §1 to §5): `nodes` as (plugin, the
     /// node's own name, its state), node k with id 1002 + 3k, its audio input 1003 + 3k and output 1004 + 3k; Audio
     /// input 1000 and Audio output 1001; then `links` as (to, from, level).
     fn patcher_state(nodes: &[(&str, &str, &[u8])], links: &[(u32, u32, f32)]) -> Vec<u8> {
-        let chunk = |id: u32, body: &[u8]| -> Vec<u8> { [&id.to_le_bytes()[..], &(body.len() as u64).to_le_bytes(), body].concat() };
+        let chunk = |id: u32, body: &[u8]| -> Vec<u8> {
+            [&id.to_le_bytes()[..], &(body.len() as u64).to_le_bytes(), body].concat()
+        };
         let utf16 = |s: &str| -> Vec<u8> { s.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect() };
         let words = |w: &[u32]| -> Vec<u8> { w.iter().flat_map(|x| x.to_le_bytes()).collect() };
         let mut b = 4u32.to_le_bytes().to_vec();
@@ -1591,7 +1932,10 @@ mod tests_moved {
             b.extend(chunk(0, &g));
         }
         for (id, name) in [(1000, "Audio input"), (1001, "Audio output")] {
-            b.extend(chunk(0, &[chunk(1400, &words(&[id, 0, 0, 7, 2, 0, 0])), chunk(1402, &utf16(name)), chunk(1401, &[])].concat()));
+            b.extend(chunk(
+                0,
+                &[chunk(1400, &words(&[id, 0, 0, 7, 2, 0, 0])), chunk(1402, &utf16(name)), chunk(1401, &[])].concat(),
+            ));
         }
         for &(to, from, level) in links {
             let d = [words(&[to, 0, from, 0]), level.to_le_bytes().to_vec(), words(&[2, 0, 0])].concat();

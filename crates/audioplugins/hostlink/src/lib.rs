@@ -247,7 +247,9 @@ mod win {
     use std::sync::OnceLock;
 
     use windows_sys::Win32::Foundation::{HWND, LPARAM, WPARAM};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetParent, GetWindow, RegisterWindowMessageW, SendMessageTimeoutW, GW_CHILD, SMTO_ABORTIFHUNG};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetParent, GetWindow, RegisterWindowMessageW, SendMessageTimeoutW, GW_CHILD, SMTO_ABORTIFHUNG,
+    };
 
     use super::*;
 
@@ -270,7 +272,9 @@ mod win {
 
     fn send(hwnd: isize, cmd: Cmd, arg: isize) -> Option<isize> {
         let mut out = 0usize;
-        let ok = unsafe { SendMessageTimeoutW(hwnd as HWND, message(), cmd as WPARAM, arg as LPARAM, SMTO_ABORTIFHUNG, 250, &mut out) };
+        let ok = unsafe {
+            SendMessageTimeoutW(hwnd as HWND, message(), cmd as WPARAM, arg as LPARAM, SMTO_ABORTIFHUNG, 250, &mut out)
+        };
         (ok != 0).then_some(out as isize)
     }
 
@@ -282,7 +286,17 @@ mod win {
             return 0;
         }
         let mut out = 0usize;
-        let ok = unsafe { SendMessageTimeoutW(parent as HWND, message(), cmd as WPARAM, arg as LPARAM, SMTO_ABORTIFHUNG, 100, &mut out) };
+        let ok = unsafe {
+            SendMessageTimeoutW(
+                parent as HWND,
+                message(),
+                cmd as WPARAM,
+                arg as LPARAM,
+                SMTO_ABORTIFHUNG,
+                100,
+                &mut out,
+            )
+        };
         if ok != 0 { out as isize } else { 0 }
     }
 
@@ -295,7 +309,9 @@ mod win {
                 return None;
             }
             let n = send(editor, Cmd::PageCount, 0)?.clamp(0, 8) as usize;
-            let pages = (0..n).map(|i| PageIcon::from_id(send(editor, Cmd::PageIcon, i as isize).unwrap_or(0) as u32)).collect();
+            let pages = (0..n)
+                .map(|i| PageIcon::from_id(send(editor, Cmd::PageIcon, i as isize).unwrap_or(0) as u32))
+                .collect();
             let page = send(editor, Cmd::GetPage, 0).unwrap_or(0).max(0) as usize;
             Some(Link { editor, pages, page })
         }
@@ -373,7 +389,12 @@ mod local {
 
     impl Peer {
         /// A peer for an editor in host window `parent`, registered at once (until dropped by `unregister`).
-        pub fn register(parent: u64, pages: Vec<PageIcon>, hosted_size: (u32, u32), wake: impl Fn() + Send + Sync + 'static) -> Arc<Peer> {
+        pub fn register(
+            parent: u64,
+            pages: Vec<PageIcon>,
+            hosted_size: (u32, u32),
+            wake: impl Fn() + Send + Sync + 'static,
+        ) -> Arc<Peer> {
             let peer = Arc::new(Peer {
                 parent,
                 pages,

@@ -22,11 +22,7 @@ fn on(v: f32) -> bool {
 }
 
 fn flag(b: bool) -> f32 {
-    if b {
-        1.0
-    } else {
-        0.0
-    }
+    if b { 1.0 } else { 0.0 }
 }
 
 fn whole(v: f32) -> u32 {

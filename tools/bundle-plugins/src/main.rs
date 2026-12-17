@@ -17,11 +17,40 @@ use std::process::Command;
 use std::time::SystemTime;
 
 /// (cargo package, library file stem, display name).
-const PLUGINS: &[(&str, &str, &str)] =
-    &[("lemon-sampler", "lemon_sampler", "Lemon Sampler"), ("lemon-parametric-eq-2", "lemon_parametric_eq_2", "Lemon Parametric EQ"), ("lemon-3x-osc", "lemon_3x_osc", "Lemon Trio"), ("lemon-limiter", "lemon_limiter", "Lemon Limiter"), ("lemon-reverb", "lemon_reverb", "Lemon Reverb"), ("lemon-delay", "lemon_delay", "Lemon Delay"), ("lemon-soft-clipper", "lemon_soft_clipper", "Lemon Soft Clipper"), ("lemon-fast-distortion", "lemon_fast_distortion", "Lemon Fast Distortion"), ("lemon-balance", "lemon_balance", "Lemon Balance"), ("lemon-stereo-enhancer", "lemon_stereo_enhancer", "Lemon Stereo Enhancer"), ("lemon-transient-processor", "lemon_transient_processor", "Lemon Transient Processor"), ("lemon-chorus", "lemon_chorus", "Lemon Chorus"), ("lemon-stereo-shaper", "lemon_stereo_shaper", "Lemon Stereo Shaper"), ("lemon-filter", "lemon_filter", "Lemon Filter"), ("citrus", "citrus", "Citrus"), ("smith", "smith", "Smith"), ("tesla", "tesla", "Tesla"), ("pulp-filter", "pulp_filter", "Pulp Filter"), ("press", "press", "Press"), ("lemon-flanger", "lemon_flanger", "Lemon Flanger"), ("lemon-phaser", "lemon_phaser", "Lemon Phaser"), ("lemon-peak-controller", "lemon_peak_controller", "Lemon Peak Controller"), ("lemon-formula-controller", "lemon_formula_controller", "Lemon Formula Controller"), ("lemon-slicer", "lemon_slicer", "Lemon Slicer"), ("lemon-vocoder", "lemon_vocoder", "Lemon Vocoder"), ("lemon-drum-sampler", "lemon_drum_sampler", "Lemon Drum Sampler"), ("lemon-drop", "lemon_drop", "Lemon Drop"), ("lemon-soundfont", "lemon_soundfont", "Lemon SoundFont Player")];
+const PLUGINS: &[(&str, &str, &str)] = &[
+    ("lemon-sampler", "lemon_sampler", "Lemon Sampler"),
+    ("lemon-parametric-eq-2", "lemon_parametric_eq_2", "Lemon Parametric EQ"),
+    ("lemon-3x-osc", "lemon_3x_osc", "Lemon Trio"),
+    ("lemon-limiter", "lemon_limiter", "Lemon Limiter"),
+    ("lemon-reverb", "lemon_reverb", "Lemon Reverb"),
+    ("lemon-delay", "lemon_delay", "Lemon Delay"),
+    ("lemon-soft-clipper", "lemon_soft_clipper", "Lemon Soft Clipper"),
+    ("lemon-fast-distortion", "lemon_fast_distortion", "Lemon Fast Distortion"),
+    ("lemon-balance", "lemon_balance", "Lemon Balance"),
+    ("lemon-stereo-enhancer", "lemon_stereo_enhancer", "Lemon Stereo Enhancer"),
+    ("lemon-transient-processor", "lemon_transient_processor", "Lemon Transient Processor"),
+    ("lemon-chorus", "lemon_chorus", "Lemon Chorus"),
+    ("lemon-stereo-shaper", "lemon_stereo_shaper", "Lemon Stereo Shaper"),
+    ("lemon-filter", "lemon_filter", "Lemon Filter"),
+    ("citrus", "citrus", "Citrus"),
+    ("smith", "smith", "Smith"),
+    ("tesla", "tesla", "Tesla"),
+    ("pulp-filter", "pulp_filter", "Pulp Filter"),
+    ("press", "press", "Press"),
+    ("lemon-flanger", "lemon_flanger", "Lemon Flanger"),
+    ("lemon-phaser", "lemon_phaser", "Lemon Phaser"),
+    ("lemon-peak-controller", "lemon_peak_controller", "Lemon Peak Controller"),
+    ("lemon-formula-controller", "lemon_formula_controller", "Lemon Formula Controller"),
+    ("lemon-slicer", "lemon_slicer", "Lemon Slicer"),
+    ("lemon-vocoder", "lemon_vocoder", "Lemon Vocoder"),
+    ("lemon-drum-sampler", "lemon_drum_sampler", "Lemon Drum Sampler"),
+    ("lemon-drop", "lemon_drop", "Lemon Drop"),
+    ("lemon-soundfont", "lemon_soundfont", "Lemon SoundFont Player"),
+];
 /// The plugins' earlier display names: an install removes bundles left under them (same plugin ids, so a DAW would
 /// list each plugin twice).
-const OLD_NAMES: &[&str] = &["Lemon Parametric EQ 2", "Lemon 3x Osc", "Open Sampler", "Open Parametric EQ 2", "Open 3x Osc"];
+const OLD_NAMES: &[&str] =
+    &["Lemon Parametric EQ 2", "Lemon 3x Osc", "Open Sampler", "Open Parametric EQ 2", "Open 3x Osc"];
 
 fn copy_dir(src: &Path, dst: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dst)?;
@@ -75,7 +104,8 @@ fn main() {
                     let _ = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
                 }
             }
-            let copies = [(&vst3, vst3_dir.join(format!("{name}.vst3"))), (&clap, clap_dir.join(format!("{name}.clap")))];
+            let copies =
+                [(&vst3, vst3_dir.join(format!("{name}.vst3"))), (&clap, clap_dir.join(format!("{name}.clap")))];
             if copies.iter().all(|(from, to)| same_build(&module(from, name), &module(to, name))) {
                 println!("{name} is installed and up to date");
                 continue;
@@ -160,8 +190,10 @@ fn mac_bundle(lib: &Path, bundle: &Path, pkg: &str, name: &str) {
     std::fs::copy(lib, arch.join(bundle_module(name))).expect("copy module");
     let format = bundle.extension().and_then(|e| e.to_str()).unwrap_or_default();
     std::fs::write(contents.join("PkgInfo"), "BNDL????").expect("PkgInfo");
-    std::fs::write(contents.join("Info.plist"), info_plist(&format!("org.lemonstudio.{pkg}.{format}"), name)).expect("Info.plist");
-    let signed = Command::new("codesign").args(["--force", "--sign", "-"]).arg(bundle).status().is_ok_and(|s| s.success());
+    std::fs::write(contents.join("Info.plist"), info_plist(&format!("org.lemonstudio.{pkg}.{format}"), name))
+        .expect("Info.plist");
+    let signed =
+        Command::new("codesign").args(["--force", "--sign", "-"]).arg(bundle).status().is_ok_and(|s| s.success());
     assert!(signed, "could not sign {}", bundle.display());
 }
 
@@ -204,10 +236,12 @@ fn info_plist(id: &str, name: &str) -> String {
 /// The per-user VST3 and CLAP folders.
 fn install_dirs() -> (PathBuf, PathBuf) {
     if cfg!(windows) {
-        let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").expect("LOCALAPPDATA")).join("Programs").join("Common");
+        let local =
+            PathBuf::from(std::env::var_os("LOCALAPPDATA").expect("LOCALAPPDATA")).join("Programs").join("Common");
         (local.join("VST3"), local.join("CLAP"))
     } else if cfg!(target_os = "macos") {
-        let plugins = PathBuf::from(std::env::var_os("HOME").expect("HOME")).join("Library").join("Audio").join("Plug-Ins");
+        let plugins =
+            PathBuf::from(std::env::var_os("HOME").expect("HOME")).join("Library").join("Audio").join("Plug-Ins");
         (plugins.join("VST3"), plugins.join("CLAP"))
     } else {
         let home = PathBuf::from(std::env::var_os("HOME").expect("HOME"));

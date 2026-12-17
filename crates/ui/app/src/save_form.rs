@@ -12,10 +12,11 @@
 
 use std::path::{Path, PathBuf};
 
-use model::DataFolder;
 use crate::keys::{Key, NamedKey};
 
 use crate::app::{App, State};
+#[cfg(test)]
+use model::DataFolder;
 use crate::data_folder as df;
 use crate::dialog::{spans, Answer, Body, Field, Kind, Next, Reply, Then};
 use crate::prefs;
@@ -30,7 +31,8 @@ pub const NAME: &str = "Name";
 pub const LOCATION: &str = "Location";
 pub const AUTO: &str = "Auto";
 /// The checks, by their places (`FHit::Check`): Create new project folder, Copy used samples, Don't show.
-pub const CHECKS: [&str; 3] = ["Create new project folder", "Copy used samples to the project folder", "Don't show this in the future"];
+pub const CHECKS: [&str; 3] =
+    ["Create new project folder", "Copy used samples to the project folder", "Don't show this in the future"];
 /// What to do with the files created for the project, and the words after the combo.
 pub const FILES: [&str; 3] = ["Move", "Copy", "Don't move or copy"];
 pub const FILES_TEXT: &str = "files created for this project to the folder";
@@ -39,7 +41,8 @@ pub const INFO: &str = "Information...";
 pub const INFO_FIELDS: [&str; 4] = ["Title", "Author", "Web link", "Genre"];
 pub const TIME: &str = "Time settings";
 /// The time settings' boxes, by their places after the Move combo (`FHit::Combo(1..=3)`): the Project page's.
-pub const TIME_LABELS: [&str; 3] = [crate::views::settings::TIMEBASE, crate::views::settings::NUMERATOR, crate::views::settings::DENOMINATOR];
+pub const TIME_LABELS: [&str; 3] =
+    [crate::views::settings::TIMEBASE, crate::views::settings::NUMERATOR, crate::views::settings::DENOMINATOR];
 pub const SKIP: &str = "Skip";
 pub const SAVE: &str = "Save";
 pub const CREATE: &str = "Create";
@@ -50,7 +53,11 @@ pub const PICK_TITLE: &str = "Select or create a project folder";
 pub const NAME_HINT: &str = "Set the project name";
 pub const AUTO_HINT: &str = "Set to default project root folder";
 pub const FOLDER_HINT: &str = "Select a project folder...";
-pub const CHECK_HINTS: [&str; 3] = ["Select to create a new project folder", "Copy used samples into the project folder", "Don't show this window when starting a new project"];
+pub const CHECK_HINTS: [&str; 3] = [
+    "Select to create a new project folder",
+    "Copy used samples into the project folder",
+    "Don't show this window when starting a new project",
+];
 pub const FILES_HINT: &str = "Choose what to do with created project files";
 pub const SKIP_HINT: &str = "Skip to regular file browser";
 pub const MAIN_HINT: &str = "Create the new project";
@@ -94,7 +101,12 @@ thread_local! {
 
 /// The first `Project_N` (N from 1) that names nothing in `root`, as a folder or as a project file.
 pub fn free_name(root: &Path) -> String {
-    let taken = |n: &str| !root.as_os_str().is_empty() && (root.join(n).exists() || root.join(format!("{n}.flp")).exists() || root.join(format!("{n}.{}", crate::project_files::EXT)).exists());
+    let taken = |n: &str| {
+        !root.as_os_str().is_empty()
+            && (root.join(n).exists()
+                || root.join(format!("{n}.flp")).exists()
+                || root.join(format!("{n}.{}", crate::project_files::EXT)).exists())
+    };
     (1u32..).map(|n| format!("Project_{n}")).find(|n| !taken(n)).expect("a free name")
 }
 
@@ -362,7 +374,8 @@ impl App {
     fn form_root_pick(&mut self) {
         use crate::filedlg::{FileDlg, Mode};
         let start = top(self).map(|f| f.root.clone()).filter(|d| d.is_dir());
-        let dlg = FileDlg::new(Mode::Folder, PICK_TITLE, "project folder", Then::DataFolder(df::DThen::FormRoot)).start(start.as_deref());
+        let dlg = FileDlg::new(Mode::Folder, PICK_TITLE, "project folder", Then::DataFolder(df::DThen::FormRoot))
+            .start(start.as_deref());
         self.file_dialog(dlg);
     }
 
@@ -398,12 +411,20 @@ impl App {
         prefs::set_text(FILES_KEY, FILES[usize::from(f.files).min(FILES.len() - 1)]);
         let dir = f.folder();
         if let Err(e) = std::fs::create_dir_all(&dir) {
-            self.tell(Kind::Error, f.title(), spans(&["", &dir.display().to_string(), &format!(" could not be made: {e}")]));
+            self.tell(
+                Kind::Error,
+                f.title(),
+                spans(&["", &dir.display().to_string(), &format!(" could not be made: {e}")]),
+            );
             return self.dialog_done(Then::SaveProject(f.next), Reply::File(None));
         }
         // One undo step when the text changed.
         use crate::views::settings::InfoField;
-        let fields: Vec<_> = [InfoField::Title, InfoField::Author, InfoField::Url, InfoField::Genre].into_iter().zip(&f.info).map(|(k, field)| (k, field.text.trim())).collect();
+        let fields: Vec<_> = [InfoField::Title, InfoField::Author, InfoField::Url, InfoField::Genre]
+            .into_iter()
+            .zip(&f.info)
+            .map(|(k, field)| (k, field.text.trim()))
+            .collect();
         crate::project_info_ui::set_info(&mut self.state, &fields);
         if f.new {
             self.set_timebase(f.ppq);
@@ -457,10 +478,21 @@ mod tests {
     /// Which of Ask for data folder's choices bring which form up (spec §7 table).
     #[test]
     fn the_ask_setting_decides() {
-        let table = [(true, true, true), (true, true, false), (false, true, false), (true, false, false), (false, false, false)];
+        let table = [
+            (true, true, true),
+            (true, true, false),
+            (false, true, false),
+            (true, false, false),
+            (false, false, false),
+        ];
         for (i, want) in table.into_iter().enumerate() {
             prefs::set_choice(&prefs::ASK_DATA_FOLDER, i);
-            assert_eq!((asks_on_save(), asks_on_new(), asks_on_startup()), want, "{}", prefs::ASK_DATA_FOLDER.choices[i]);
+            assert_eq!(
+                (asks_on_save(), asks_on_new(), asks_on_startup()),
+                want,
+                "{}",
+                prefs::ASK_DATA_FOLDER.choices[i]
+            );
         }
         prefs::set_choice(&prefs::ASK_DATA_FOLDER, 3);
     }
@@ -481,7 +513,10 @@ mod tests {
         app.state.session.project.get_mut().channels[0].sample_path = Some(kick.to_string_lossy().into_owned());
         app.act(Action::MenuItem(0, crate::views::menus::FILE_SAVE));
         let f = form(&app).expect("the Save as form").clone();
-        assert_eq!((f.title(), f.name.text.as_str(), f.name.all, f.new_folder, f.copy, f.files), (SAVE_TITLE, "Project_1", true, true, false, 0));
+        assert_eq!(
+            (f.title(), f.name.text.as_str(), f.name.all, f.new_folder, f.copy, f.files),
+            (SAVE_TITLE, "Project_1", true, true, false, 0)
+        );
         assert_eq!(f.location(), format!("{}{}", root.join("Project_1").display(), std::path::MAIN_SEPARATOR));
         // Unticked, the root itself; ticked again.
         click(&mut app, FHit::Check(0));
@@ -496,8 +531,14 @@ mod tests {
         assert_eq!(app.state.session.path, Some(file.clone()));
         assert!(file.is_file() && copy.is_file());
         let opened = App::new(Some(file.clone()));
-        assert_eq!(opened.state.session.project.channels[0].sample_path.as_deref(), Some(copy.to_string_lossy().as_ref()));
-        assert_eq!(opened.state.session.project.data_folder, Some(DataFolder { choice: DataFolder::NONE, folder: df::folder_text(&folder) }));
+        assert_eq!(
+            opened.state.session.project.channels[0].sample_path.as_deref(),
+            Some(copy.to_string_lossy().as_ref())
+        );
+        assert_eq!(
+            opened.state.session.project.data_folder,
+            Some(DataFolder { choice: DataFolder::NONE, folder: df::folder_text(&folder) })
+        );
         // A new project: the form remembers the root and Copy, and offers the next free name.
         let mut other = App::new(None);
         other.act(Action::MenuItem(0, crate::views::menus::FILE_SAVE_AS));
@@ -554,7 +595,10 @@ mod tests {
         assert!(app.state.dialogs.is_empty());
         assert_eq!(app.state.session.path, Some(root.join("Song.lemon")), "into the root");
         let info = &app.state.session.project.info;
-        assert_eq!((info.title.as_deref(), info.author.as_deref(), info.url.as_deref(), info.genre.as_deref()), (Some("My song"), Some("Me"), None, Some("Lo-fi")));
+        assert_eq!(
+            (info.title.as_deref(), info.author.as_deref(), info.url.as_deref(), info.genre.as_deref()),
+            (Some("My song"), Some("Me"), None, Some("Lo-fi"))
+        );
         done(&dir);
     }
 
@@ -600,7 +644,10 @@ mod tests {
         let mut app = App::new(None);
         app.act(Action::MenuItem(0, crate::views::menus::FILE_NEW));
         let f = form(&app).expect("the New project form").clone();
-        assert_eq!((f.title(), f.main(), f.ppq, f.num, f.den), (NEW_TITLE, CREATE, app.state.session.project.ppq, 4, 4));
+        assert_eq!(
+            (f.title(), f.main(), f.ppq, f.num, f.den),
+            (NEW_TITLE, CREATE, app.state.session.project.ppq, 4, 4)
+        );
         click(&mut app, FHit::Skip);
         assert!(form(&app).is_some(), "no Skip");
         app.dialog_click(DHit::Cancel);
@@ -655,7 +702,9 @@ mod tests {
         let mut app = App::new(None);
         app.open_save_form(None);
         app.paint(&mut c, None);
-        let hint = |app: &App, h: FHit| app.hits.iter().rev().find(|x| x.action == Action::Dlg(DHit::Form(h))).map(|x| x.hint.to_string());
+        let hint = |app: &App, h: FHit| {
+            app.hits.iter().rev().find(|x| x.action == Action::Dlg(DHit::Form(h))).map(|x| x.hint.to_string())
+        };
         assert_eq!(hint(&app, FHit::Field(0)).as_deref(), Some(NAME_HINT));
         assert_eq!(hint(&app, FHit::Auto).as_deref(), Some(AUTO_HINT));
         assert_eq!(hint(&app, FHit::Folder).as_deref(), Some(FOLDER_HINT));

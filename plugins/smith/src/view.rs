@@ -103,7 +103,8 @@ pub const TARGET_NAMES: [&str; TARGETS] = [
     "Timbre decay EQ",
     "Timbre release EQ",
 ];
-pub const PART_NAMES: [&str; 6] = ["Envelope", "LFO", "Keyboard mapping", "Velocity mapping", "Modulation X mapping", "Modulation Y mapping"];
+pub const PART_NAMES: [&str; 6] =
+    ["Envelope", "LFO", "Keyboard mapping", "Velocity mapping", "Modulation X mapping", "Modulation Y mapping"];
 
 /// The name part `p` of target `t` goes by.
 pub fn part_name(t: usize, p: usize) -> &'static str {
@@ -243,7 +244,8 @@ impl Ui<'_, '_> {
         self.hits.push(Hit { r, t });
     }
     fn hot(&self, r: Rect, t: &Target) -> bool {
-        self.st.pressed.as_ref() == Some(t) || (self.st.pressed.is_none() && self.st.mouse.is_some_and(|(x, y)| r.contains(x, y)))
+        self.st.pressed.as_ref() == Some(t)
+            || (self.st.pressed.is_none() && self.st.mouse.is_some_and(|(x, y)| r.contains(x, y)))
     }
     fn state(&self, r: Rect, t: &Target) -> Look {
         Look { hover: self.hot(r, t), pressed: self.st.pressed.as_ref() == Some(t), on: false, disabled: false }
@@ -379,7 +381,11 @@ fn lamp_in(ui: &mut Ui, font: Font, f: Field, cx: f32, cy: f32, label: &str, on_
     let on = ctl::get(ui.m.st, f) != 0;
     let t = Target::Switch(f);
     let reach = if label.is_empty() { 0.0 } else { w + 2.0 };
-    let hr = if on_left { Rect::new(cx - 7.0 - reach, cy - 7.0, 14.0 + reach, 14.0) } else { Rect::new(cx - 7.0, cy - 7.0, 14.0 + reach, 14.0) };
+    let hr = if on_left {
+        Rect::new(cx - 7.0 - reach, cy - 7.0, 14.0 + reach, 14.0)
+    } else {
+        Rect::new(cx - 7.0, cy - 7.0, 14.0 + reach, 14.0)
+    };
     let st = ui.state(hr, &t);
     lemon::toggle(ui.c, cx, cy, on, st);
     let col = if on { TEXT } else { DIM };
@@ -539,10 +545,24 @@ fn timbre(ui: &mut Ui) {
     let end = ui.title(11.0, ROW_TITLE, "TIMBRE");
     // A bell: Ogun's mark for the harmonics' ring.
     let (bx, by) = ((end + 8.0).max(56.0), ROW_TITLE);
-    ui.c.polyline(&[(bx - 5.0, by + 4.0), (bx - 3.0, by + 1.0), (bx - 2.0, by - 4.0), (bx + 2.0, by - 4.0), (bx + 3.0, by + 1.0), (bx + 5.0, by + 4.0), (bx - 5.0, by + 4.0)], 1.2, FAINT);
+    ui.c.polyline(
+        &[
+            (bx - 5.0, by + 4.0),
+            (bx - 3.0, by + 1.0),
+            (bx - 2.0, by - 4.0),
+            (bx + 2.0, by - 4.0),
+            (bx + 3.0, by + 1.0),
+            (bx + 5.0, by + 4.0),
+            (bx - 5.0, by + 4.0),
+        ],
+        1.2,
+        FAINT,
+    );
     lamp(ui, Field::Flag(Flag::Declick), 148.0, 106.5, "DECLICK", true, 36.0);
     lamp(ui, Field::Flag(Flag::AltDecay), 169.5, 106.5, "ALT DECAY", false, 46.0);
-    for (x, f, l) in [(22.0, RICH, "RICH"), (49.0, PRE, "PRE"), (76.0, DEC, "DEC"), (103.0, REL, "REL"), (130.0, FULL, "FULL")] {
+    for (x, f, l) in
+        [(22.0, RICH, "RICH"), (49.0, PRE, "PRE"), (76.0, DEC, "DEC"), (103.0, REL, "REL"), (130.0, FULL, "FULL")]
+    {
         fader(ui, Field::Int(f), x, SOUND_TOP, SOUND_BOT, SOUND_FADER);
         caption(ui, x, ROW_CAPTION, 25.0, l);
     }
@@ -639,7 +659,12 @@ fn editor_card(ui: &mut Ui) {
         st.on = v != 0;
         let ink = lemon::plug_button(ui.c, COMB_BOX, 5.0, st);
         ui.c.icon(&tb::PIANO, Rect::new(COMB_BOX.x + 3.0, COMB_BOX.cy() - 6.0, 12.0, 12.0), ink);
-        ui.c.text_center(SMALL.bold(), Rect::new(COMB_BOX.x + 15.0, COMB_BOX.y, COMB_BOX.w - 16.0, COMB_BOX.h), ink, &ctl::text(f, v));
+        ui.c.text_center(
+            SMALL.bold(),
+            Rect::new(COMB_BOX.x + 15.0, COMB_BOX.y, COMB_BOX.w - 16.0, COMB_BOX.h),
+            ink,
+            &ctl::text(f, v),
+        );
         ui.hit(COMB_BOX, tg);
     }
     let c = curve_of(ui.m.st, id);
@@ -685,7 +710,8 @@ fn scroll_bar(ui: &mut Ui, x0: f32) {
 }
 
 pub const TOOL_X: [f32; 4] = [353.5, 378.0, 402.0, 425.5];
-pub const TOOL_NAMES: [&str; 4] = ["Freeze editing / hide points", "Step editing", "Snap to grid", "Slide succeeding points / regions"];
+pub const TOOL_NAMES: [&str; 4] =
+    ["Freeze editing / hide points", "Step editing", "Snap to grid", "Slide succeeding points / regions"];
 
 fn tools(ui: &mut Ui, options_x: f32) {
     let r = Rect::new(options_x - 7.0, TOOLS_Y - 7.5, 14.0, 15.0);
@@ -777,7 +803,8 @@ fn graph_ground(ui: &mut Ui, id: CurveId, span: f64) {
     let inner = curve_inner();
     if let CurveId::Final(_) = id {
         let rich = ui.m.st.ints[RICH];
-        let t = if ui.m.st.natural_scale { (rich - 1) as f32 / 15.0 } else { ((1u32 << (rich - 1)) - 1) as f32 / 32767.0 };
+        let t =
+            if ui.m.st.natural_scale { (rich - 1) as f32 / 15.0 } else { ((1u32 << (rich - 1)) - 1) as f32 / 32767.0 };
         let x = (inner.x + inner.w * t.clamp(0.0, 1.0)).round();
         ui.c.fill_rect(edges(x, r.right() - 1.0, r.y + 1.0, r.bottom() - 1.0), Color::rgb(0xffffff).with_alpha(9));
     }
@@ -1034,7 +1061,19 @@ fn delay(ui: &mut Ui) {
             lemon::dial_disc(ui.c, 194.5, y, 6.0, st);
             ui.c.fill_circle(194.5, y, 2.0, ACCENT);
         }
-        ui.left(SMALL, 206.0, y, if sel { ACCENT } else if st.hover { TEXT } else { DIM }, l);
+        ui.left(
+            SMALL,
+            206.0,
+            y,
+            if sel {
+                ACCENT
+            } else if st.hover {
+                TEXT
+            } else {
+                DIM
+            },
+            l,
+        );
         ui.hit(r, t);
     }
     for (k, l) in ["FB", "TM", "SO", "VL"].into_iter().enumerate() {
@@ -1049,7 +1088,9 @@ fn reverb(ui: &mut Ui) {
     lamp(ui, Field::Flag(Flag::ReverbOn), 495.0, FX_TITLE, "ON", true, 14.0);
     lamp(ui, Field::Flag(Flag::ReverbTempo), 513.0, FX_TITLE, "TEMPO", false, 31.0);
     stacked_box(ui, 346.0, 373.0, Field::Int(base + 7), "COL");
-    for (k, (i, l)) in [(0, "LC"), (1, "HC"), (2, "PD"), (3, "RS"), (4, "DF"), (5, "DE"), (6, "HD"), (8, "VL")].into_iter().enumerate() {
+    for (k, (i, l)) in
+        [(0, "LC"), (1, "HC"), (2, "PD"), (3, "RS"), (4, "DF"), (5, "DE"), (6, "HD"), (8, "VL")].into_iter().enumerate()
+    {
         fx_fader(ui, base + i, 389.0 + 22.0 * k as f32, l);
     }
 }
@@ -1102,7 +1143,11 @@ fn keyboard(ui: &mut Ui) {
             };
             // The whites' tops lie under the label band, which is part of each key's hit area.
             let shown = if black { r } else { edges(r.x, r.right(), BAND_Y1, r.bottom()) };
-            ui.c.fill_rrect(Rect::new(shown.x + 0.5, shown.y, shown.w - 1.0, shown.h), if black { 2.5 } else { 3.0 }, fill);
+            ui.c.fill_rrect(
+                Rect::new(shown.x + 0.5, shown.y, shown.w - 1.0, shown.h),
+                if black { 2.5 } else { 3.0 },
+                fill,
+            );
             ui.hit(r, Target::Key(k));
         }
     }

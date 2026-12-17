@@ -74,7 +74,10 @@ impl App {
         let pos = crate::song_pos_ui::stored(s);
         let at = if s.song_mode() {
             let Some(t) = crate::edit::notes::pattern_tick_in_song(&s.session, f64::from(pos)) else {
-                let m = format!("Step edit: {} does not play at the song position", crate::edit::patterns::name_of(&s.session, s.pattern()));
+                let m = format!(
+                    "Step edit: {} does not play at the song position",
+                    crate::edit::patterns::name_of(&s.session, s.pattern())
+                );
                 return self.say(m);
             };
             t as u32
@@ -133,7 +136,10 @@ mod tests {
         app.state.set_song_mode(false);
         app.state.selected_channel = 0;
         app.state.session.project.get_mut().patterns.iter_mut().for_each(|p| p.notes.clear());
-        assert!(app.typing_on() && !on(&crate::settings_file::store()), "the typing keyboard is on and step edit off at start");
+        assert!(
+            app.typing_on() && !on(&crate::settings_file::store()),
+            "the typing keyboard is on and step edit off at start"
+        );
         ctrl_e(&mut app);
         assert!(on(&crate::settings_file::store()));
         app
@@ -322,7 +328,10 @@ mod tests {
         assert_eq!((app.state.session.pat_pos, selected(&app)), (st, vec![0, 1, 2, 3]));
         let h = &app.state.session.history;
         assert_eq!(h.at(), at + 1, "one undo step");
-        assert_eq!(h.entries(&crate::settings_file::store()).into_iter().find(|e| e.0 == h.at()).map(|e| e.1), Some("Step edit"));
+        assert_eq!(
+            h.entries(&crate::settings_file::store()).into_iter().find(|e| e.0 == h.at()).map(|e| e.1),
+            Some("Step edit")
+        );
         app.key(&Key::Character("z".into()), true, false);
         assert!(notes(&app).is_empty(), "one undo removes the chord");
         assert_eq!(app.state.session.history.at(), at);
@@ -337,7 +346,8 @@ mod tests_moved {
     /// The chord is written on the last release only, with every key pressed since the first (spec "Entering notes").
     #[test]
     fn the_last_release_gives_the_chord() {
-        let (a, b, m) = (crate::step_edit_ui::typing(KeyCode::KeyZ), crate::step_edit_ui::typing(KeyCode::KeyC), Src::Midi(67));
+        let (a, b, m) =
+            (crate::step_edit_ui::typing(KeyCode::KeyZ), crate::step_edit_ui::typing(KeyCode::KeyC), Src::Midi(67));
         let mut c = Chord::default();
         c.down(a, 48, 100);
         c.down(b, 52, 100);
@@ -350,5 +360,4 @@ mod tests_moved {
         c.clear();
         assert_eq!(c.up(a), None, "cleared: nothing is written");
     }
-
 }

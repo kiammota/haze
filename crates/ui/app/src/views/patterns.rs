@@ -85,19 +85,27 @@ pub fn paint(ui: &mut Ui, s: &State) {
         ui.hit(r, Action::Pat(Hit::Inside), "");
         let named = matches!(b.target, BoxTarget::Name(_));
         // The colour tab: patterns and channels (spec: ui/channel-rack.md §13).
-        let tabbed = named || matches!(b.target, BoxTarget::Rack(crate::rack::RBox::Channel(_) | crate::rack::RBox::ColorSel));
-        let field = Rect::new(r.x + 4.0, r.y + 4.0, r.w - if !tabbed { 8.0 } else if lemon { 34.0 } else { 30.0 }, 22.0);
+        let tabbed =
+            named || matches!(b.target, BoxTarget::Rack(crate::rack::RBox::Channel(_) | crate::rack::RBox::ColorSel));
+        let field = Rect::new(
+            r.x + 4.0,
+            r.y + 4.0,
+            r.w - if !tabbed {
+                8.0
+            } else if lemon {
+                34.0
+            } else {
+                30.0
+            },
+            22.0,
+        );
         if lemon {
             ui.c.fill_rrect(field, 4.0, t.tempo_box);
         } else {
             ui.c.fill_rect(field, t.tempo_box);
         }
         let len = crate::line_edit::char_len(&b.text);
-        let (cursor, anchor) = if b.fresh {
-            (len, (len > 0).then_some(0))
-        } else {
-            (b.cursor, b.anchor)
-        };
+        let (cursor, anchor) = if b.fresh { (len, (len > 0).then_some(0)) } else { (b.cursor, b.anchor) };
         let style = crate::line_edit::Style {
             font,
             text: t.glyph,
@@ -136,8 +144,12 @@ pub fn paint(ui: &mut Ui, s: &State) {
         ui.c.text_clip(Font::new(12), x + 44.0, row + 2.0, r.right() - x - 74.0, t.glyph_dim, &caption);
         let tab_col = match b.target {
             BoxTarget::Name(n) => Some(s.session.project.pattern(n).and_then(|p| p.color)),
-            BoxTarget::Rack(crate::rack::RBox::Channel(r)) => Some(s.session.project.channels.get(r).and_then(|c| c.color)),
-            BoxTarget::Rack(crate::rack::RBox::ColorSel) => Some(s.rack.sel.first().and_then(|&r| s.session.project.channels.get(r)).and_then(|c| c.color)),
+            BoxTarget::Rack(crate::rack::RBox::Channel(r)) => {
+                Some(s.session.project.channels.get(r).and_then(|c| c.color))
+            }
+            BoxTarget::Rack(crate::rack::RBox::ColorSel) => {
+                Some(s.rack.sel.first().and_then(|&r| s.session.project.channels.get(r)).and_then(|c| c.color))
+            }
             _ => None,
         };
         if let Some(col) = tab_col {
@@ -196,7 +208,9 @@ pub fn paint(ui: &mut Ui, s: &State) {
         // spec: ui/channel-rack.md §18 (channels), ui/pattern-menu.md (patterns)
         let msg = match &s.rack.pending_delete {
             // spec: ui/unused-channels.md §4
-            Some(rows) if s.rack.purging => format!("{} unused audio clip channel(s) are about to be deleted.", rows.len()),
+            Some(rows) if s.rack.purging => {
+                format!("{} unused audio clip channel(s) are about to be deleted.", rows.len())
+            }
             Some(rows) if rows.len() == 1 => "The selected channel is about to be deleted.".to_string(),
             Some(rows) => format!("The {} selected channels are about to be deleted.", rows.len()),
             None => format!("{} is about to be deleted.", pt::name_of(&s.session, s.pattern().max(1))),

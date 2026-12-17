@@ -18,7 +18,10 @@ pub use ui::{Canvas, Color, Font, Rect};
 #[cfg(windows)]
 mod win32;
 #[cfg(windows)]
-pub use win32::{default_position, first_position, focus_main, lift_hide, lift_show, stack, take_exposed, take_keys, take_link, FrameWindow as NativeFrame};
+pub use win32::{
+    default_position, first_position, focus_main, lift_hide, lift_show, stack, take_exposed, take_keys, take_link,
+    FrameWindow as NativeFrame,
+};
 
 #[cfg(target_os = "linux")]
 mod x11;
@@ -26,14 +29,18 @@ mod x11;
 mod hyprland;
 #[cfg(target_os = "linux")]
 pub use x11::{
-    busy, default_position, exposed, focus_main, in_keymap, keys_down, lift_hide, lift_show, main_focused, paint_dirty, pointer, pointer_in_docked, pump, screen_to_main,
-    set_transient, stack, take_exposed, take_lift_input, unpinned, FrameWindow as NativeFrame,
+    busy, default_position, exposed, focus_main, in_keymap, keys_down, lift_hide, lift_show, main_focused, paint_dirty,
+    pointer, pointer_in_docked, pump, screen_to_main, set_transient, stack, take_exposed, take_lift_input, unpinned,
+    FrameWindow as NativeFrame,
 };
 
 #[cfg(target_os = "macos")]
 mod cocoa;
 #[cfg(target_os = "macos")]
-pub use cocoa::{default_position, lift_hide, lift_show, pointer, row_window_at, screen_to_main, stack, take_exposed, take_keys, take_lift_input, FrameWindow as NativeFrame};
+pub use cocoa::{
+    default_position, lift_hide, lift_show, pointer, row_window_at, screen_to_main, stack, take_exposed, take_keys,
+    take_lift_input, FrameWindow as NativeFrame,
+};
 
 /// Where a detached window opening for the first time goes: where a new window opens. Only Windows places it by
 /// monitor (Settings "Open detached plugins with the main window"; spec: ui/settings-choices.md "Miscellaneous:
@@ -48,7 +55,15 @@ pub fn first_position(owner: isize, scale: f32, _with_main: bool) -> (i32, i32) 
 pub struct NativeFrames;
 
 impl Frames for NativeFrames {
-    fn open(&self, owner: isize, info: ChannelInfo, editor: (f32, f32), scale: f32, pos: (i32, i32), detached: bool) -> Result<FrameWindow, String> {
+    fn open(
+        &self,
+        owner: isize,
+        info: ChannelInfo,
+        editor: (f32, f32),
+        scale: f32,
+        pos: (i32, i32),
+        detached: bool,
+    ) -> Result<FrameWindow, String> {
         Ok(Box::new(NativeFrame::new(owner, info, editor, scale, pos, detached)?))
     }
     fn default_position(&self, owner: isize, scale: f32) -> (i32, i32) {
@@ -205,7 +220,18 @@ impl Frame for NativeFrame {
 }
 
 // The Windows window tests use the default build's parts (VST hosting, FL Studio's native plugins, the stock synths).
-#[cfg(all(test, windows, feature = "plugin-windows", feature = "vst3", feature = "vst2", feature = "fl-native", feature = "stock-trio", feature = "stock-citrus", feature = "stock-smith", feature = "stock-parametric-eq-2"))]
+#[cfg(all(
+    test,
+    windows,
+    feature = "plugin-windows",
+    feature = "vst3",
+    feature = "vst2",
+    feature = "fl-native",
+    feature = "stock-trio",
+    feature = "stock-citrus",
+    feature = "stock-smith",
+    feature = "stock-parametric-eq-2"
+))]
 mod win_tests;
 
 #[cfg(test)]

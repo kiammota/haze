@@ -146,7 +146,8 @@ pub enum Place {
 
 /// Where the backup named for local time `t` goes, its folder made.
 pub fn place(ses: &crate::session::Session, t: NaiveDateTime) -> Result<Place, String> {
-    let dir = crate::data_folder::backup_folder(ses, ses.path.as_deref()).ok_or_else(|| "no user folder".to_string())?;
+    let dir =
+        crate::data_folder::backup_folder(ses, ses.path.as_deref()).ok_or_else(|| "no user folder".to_string())?;
     let name = project_name(ses.path.as_deref());
     let target = dir.join(file_name(&name, "autosaved", t));
     if target.exists() {
@@ -205,7 +206,9 @@ mod tests {
     }
 
     fn names(dir: &Path) -> Vec<String> {
-        let mut v: Vec<String> = std::fs::read_dir(dir).map(|r| r.flatten().filter_map(|e| e.file_name().into_string().ok()).collect()).unwrap_or_default();
+        let mut v: Vec<String> = std::fs::read_dir(dir)
+            .map(|r| r.flatten().filter_map(|e| e.file_name().into_string().ok()).collect())
+            .unwrap_or_default();
         v.sort();
         v
     }
@@ -213,12 +216,21 @@ mod tests {
     #[test]
     fn names_follow_fl() {
         assert_eq!(file_name("gs7", "autosaved", at(10, 15, 0, 13)), "gs7 (autosaved on 10-15-2026 at 0h13).lemon");
-        assert_eq!(file_name("untitled", "overwritten", at(3, 4, 18, 5)), "untitled (overwritten on 3-4-2026 at 18h05).lemon");
+        assert_eq!(
+            file_name("untitled", "overwritten", at(3, 4, 18, 5)),
+            "untitled (overwritten on 3-4-2026 at 18h05).lemon"
+        );
         assert_eq!(project_name(None), "untitled");
         assert_eq!(project_name(Some(Path::new("/music/My song.flp"))), "My song");
         assert_eq!(autosaved_at("gs7 (autosaved on 10-15-2026 at 0h13).lemon", "gs7"), Some((2026, 10, 15, 0, 13)));
-        assert_eq!(autosaved_at("gs7 (autosaved on 10-15-2026 at 0h13).flp", "gs7"), Some((2026, 10, 15, 0, 13)), "an older backup");
-        for other in ["gs7 (overwritten on 10-15-2026 at 0h13).flp", "gs70 (autosaved on 10-15-2026 at 0h13).flp", "gs7.flp"] {
+        assert_eq!(
+            autosaved_at("gs7 (autosaved on 10-15-2026 at 0h13).flp", "gs7"),
+            Some((2026, 10, 15, 0, 13)),
+            "an older backup"
+        );
+        for other in
+            ["gs7 (overwritten on 10-15-2026 at 0h13).flp", "gs70 (autosaved on 10-15-2026 at 0h13).flp", "gs7.flp"]
+        {
             assert_eq!(autosaved_at(other, "gs7"), None, "{other}");
         }
         assert_eq!(interval(2), Some(Duration::from_secs(600)), "Occasionally");
@@ -247,5 +259,4 @@ mod tests {
         assert_eq!(names(&dir), want);
         let _ = std::fs::remove_dir_all(&dir);
     }
-
 }

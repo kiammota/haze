@@ -285,7 +285,13 @@ fn mp3_info_frame(b: &[u8]) -> Option<usize> {
     // The first frame header: sync, a valid version, Layer III, a valid bitrate and sample rate.
     let h = b.get(pos..pos + 4)?;
     let version = (h[1] >> 3) & 3;
-    if h[0] != 0xFF || h[1] & 0xE0 != 0xE0 || version == 1 || (h[1] >> 1) & 3 != 1 || h[2] >> 4 == 0xF || (h[2] >> 2) & 3 == 3 {
+    if h[0] != 0xFF
+        || h[1] & 0xE0 != 0xE0
+        || version == 1
+        || (h[1] >> 1) & 3 != 1
+        || h[2] >> 4 == 0xF
+        || (h[2] >> 2) & 3 == 3
+    {
         return None;
     }
     let (mpeg1, mono) = (version == 3, h[3] >> 6 == 3);
@@ -382,7 +388,10 @@ fn mp4_trim(moov: &[u8], rate: u32) -> Option<(usize, Option<usize>)> {
         let (length, start) = if v1 {
             (u64::from_be_bytes(e[..8].try_into().ok()?), i64::from_be_bytes(e[8..16].try_into().ok()?))
         } else {
-            (u64::from(u32::from_be_bytes(e[..4].try_into().ok()?)), i64::from(i32::from_be_bytes(e[4..8].try_into().ok()?)))
+            (
+                u64::from(u32::from_be_bytes(e[..4].try_into().ok()?)),
+                i64::from(i32::from_be_bytes(e[4..8].try_into().ok()?)),
+            )
         };
         if count == 1 && start >= 0 {
             return Some((frames(start as u64, media)?, (length > 0).then(|| frames(length, movie)).flatten()));
@@ -395,7 +404,8 @@ fn mp4_trim(moov: &[u8], rate: u32) -> Option<(usize, Option<usize>)> {
     let smpb = mp4_atoms(mp4_child(meta, b"ilst")?).filter(|(id, _)| *id == b"----").find_map(|(_, tag)| {
         (mp4_child(tag, b"name")?.get(4..)? == b"iTunSMPB").then(|| mp4_child(tag, b"data")?.get(8..)).flatten()
     })?;
-    let words: Vec<u64> = std::str::from_utf8(smpb).ok()?.split_whitespace().map_while(|w| u64::from_str_radix(w, 16).ok()).collect();
+    let words: Vec<u64> =
+        std::str::from_utf8(smpb).ok()?.split_whitespace().map_while(|w| u64::from_str_radix(w, 16).ok()).collect();
     Some((usize::try_from(*words.get(1)?).ok()?, usize::try_from(*words.get(3)?).ok().filter(|&n| n > 0)))
 }
 
@@ -409,16 +419,11 @@ fn decode(bytes: Vec<u8>, ext: Option<&str>) -> Result<Sample, String> {
     if let Some(ext) = ext {
         hint.with_extension(ext);
     }
-    let mut format = probe()
-        .probe(&hint, mss, FormatOptions::default(), MetadataOptions::default())
-        .map_err(|e| e.to_string())?;
+    let mut format =
+        probe().probe(&hint, mss, FormatOptions::default(), MetadataOptions::default()).map_err(|e| e.to_string())?;
     let track = format.default_track(TrackType::Audio).ok_or("no audio track")?;
     let track_id = track.id;
-    let params = track
-        .codec_params
-        .as_ref()
-        .and_then(|p| p.audio())
-        .ok_or("no audio codec parameters")?;
+    let params = track.codec_params.as_ref().and_then(|p| p.audio()).ok_or("no audio codec parameters")?;
     let mp3 = format.format_info().short_name == "mp3";
     let wavpack = format.format_info().short_name == "wavpack";
     let mut decoder = codecs()
@@ -725,7 +730,10 @@ impl SampleLibrary {
             .flatten()
             .map(|e| e.path())
             // (Image-Line's ASIO driver installs to "FL Studio ASIO": an install has the factory data.)
-            .filter(|p| p.join("Data").join("Patches").is_dir() && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("FL Studio")))
+            .filter(|p| {
+                p.join("Data").join("Patches").is_dir()
+                    && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("FL Studio"))
+            })
             .collect();
         found.sort();
         found.pop()
@@ -750,13 +758,18 @@ impl SampleLibrary {
     }
     #[cfg(not(windows))]
     fn wine_factory_dir() -> Option<PathBuf> {
-        let prefix = std::env::var_os("WINEPREFIX").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".wine")))?;
+        let prefix = std::env::var_os("WINEPREFIX")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".wine")))?;
         let mut found: Vec<PathBuf> = std::fs::read_dir(prefix.join("drive_c/Program Files/Image-Line"))
             .ok()?
             .flatten()
             .map(|e| e.path())
             // (Image-Line's ASIO driver installs to "FL Studio ASIO": an install has the factory data.)
-            .filter(|p| p.join("Data/Patches").is_dir() && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("FL Studio")))
+            .filter(|p| {
+                p.join("Data/Patches").is_dir()
+                    && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("FL Studio"))
+            })
             .collect();
         found.sort();
         found.pop()
@@ -905,7 +918,11 @@ impl SampleLibrary {
         if let Some(e) = self.reversed.iter().find(|e| Arc::ptr_eq(&e.0, raw)) {
             return e.1.clone();
         }
-        let s = Arc::new(Sample { rate: raw.rate, left: raw.left.iter().rev().copied().collect(), right: raw.right.iter().rev().copied().collect() });
+        let s = Arc::new(Sample {
+            rate: raw.rate,
+            left: raw.left.iter().rev().copied().collect(),
+            right: raw.right.iter().rev().copied().collect(),
+        });
         self.reversed.push((raw.clone(), s.clone()));
         s
     }
@@ -1023,7 +1040,8 @@ mod tests {
         std::fs::write(&mono, b).unwrap();
         assert_eq!(length(&mono), Some((661_500, 22050)), "30 s at 22.05 kHz");
         let stereo = dir.join(format!("os_engine_length_stereo_{}.wav", std::process::id()));
-        crate::wav::write_f32_stereo(&mut std::fs::File::create(&stereo).unwrap(), 96000, &vec![0.1; 2 * 96_000]).unwrap();
+        crate::wav::write_f32_stereo(&mut std::fs::File::create(&stereo).unwrap(), 96000, &vec![0.1; 2 * 96_000])
+            .unwrap();
         assert_eq!(length(&stereo), Some((96_000, 96000)), "1 s at 96 kHz");
         for p in [mono, stereo] {
             let _ = std::fs::remove_file(p);
@@ -1100,9 +1118,17 @@ mod tests {
         let none = WavTags::default();
         assert_eq!(tags(wav(&[])), Some(none), "no chunks");
         assert_eq!(tags(wav(&[smpl(72)])), Some(WavTags { unity_note: Some(72), beats: None }));
-        assert_eq!(tags(wav(&[acid(4, 64, 120.0)])), Some(WavTags { unity_note: None, beats: Some(4) }), "acid's root is not read");
+        assert_eq!(
+            tags(wav(&[acid(4, 64, 120.0)])),
+            Some(WavTags { unity_note: None, beats: Some(4) }),
+            "acid's root is not read"
+        );
         assert_eq!(tags(wav(&[smpl(67), acid(4, 60, 95.0)])), Some(WavTags { unity_note: Some(67), beats: Some(4) }));
-        assert_eq!(tags(wav(&[acid(8, 60, 120.0)])), Some(WavTags { unity_note: None, beats: Some(8) }), "the tempo is not used");
+        assert_eq!(
+            tags(wav(&[acid(8, 60, 120.0)])),
+            Some(WavTags { unity_note: None, beats: Some(8) }),
+            "the tempo is not used"
+        );
         // After `data`, and behind an odd-length chunk with its pad byte.
         let mut b = wav(&[chunk(b"LIST", b"INFOx")]);
         let extra = [smpl(48), acid(16, 0, 0.0)].concat();
@@ -1139,7 +1165,8 @@ mod tests {
     /// unknown one is kept as written.
     #[test]
     fn environment_placeholders_are_read() {
-        let (name, home) = if cfg!(windows) { ("USERPROFILE", std::env::var("USERPROFILE")) } else { ("HOME", std::env::var("HOME")) };
+        let (name, home) =
+            if cfg!(windows) { ("USERPROFILE", std::env::var("USERPROFILE")) } else { ("HOME", std::env::var("HOME")) };
         let home = home.expect("a home folder");
         assert_eq!(expand_env(&format!(r"%{name}%\Downloads\kik.wav")), format!(r"{home}\Downloads\kik.wav"));
         assert_eq!(expand_env(r"%NO_SUCH_VARIABLE_HERE%\a.wav"), r"%NO_SUCH_VARIABLE_HERE%\a.wav");
@@ -1194,12 +1221,18 @@ mod tests {
         let first = lib.get(placeholder).unwrap();
         let direct = lib.get(&asked).unwrap();
         lib.set_factory_dir(Some(two.clone()));
-        assert_eq!(lib.resolve(placeholder).and_then(|p| p.parent().map(Path::to_path_buf)), Some(two.join("Data").join("Patches").join("Packs")));
+        assert_eq!(
+            lib.resolve(placeholder).and_then(|p| p.parent().map(Path::to_path_buf)),
+            Some(two.join("Data").join("Patches").join("Packs"))
+        );
         assert!(Arc::ptr_eq(&lib.get(&asked).unwrap(), &direct), "kept");
         assert!(lib.get(placeholder).is_some());
         assert!(lib.cache.contains_key(placeholder));
         lib.set_factory_dir(None);
-        assert!(lib.get(placeholder).is_none() && lib.failures.iter().any(|(k, _)| k == placeholder), "no folder: not found");
+        assert!(
+            lib.get(placeholder).is_none() && lib.failures.iter().any(|(k, _)| k == placeholder),
+            "no folder: not found"
+        );
         drop(first);
         let _ = std::fs::remove_dir_all(&root);
     }

@@ -32,10 +32,7 @@ pub struct WorkDispatcher;
 impl WorkDispatcher {
     pub const fn target(kind: WorkKind) -> WorkTarget {
         match kind {
-            WorkKind::StateUpdate
-            | WorkKind::InputEvent
-            | WorkKind::Layout
-            | WorkKind::TextShaping => WorkTarget::Cpu,
+            WorkKind::StateUpdate | WorkKind::InputEvent | WorkKind::Layout | WorkKind::TextShaping => WorkTarget::Cpu,
             WorkKind::LayerComposite
             | WorkKind::TransformScale
             | WorkKind::OpacityBlend
@@ -76,9 +73,7 @@ impl ResourceManager {
 
     pub fn record_surface_size(&mut self, width: u32, height: u32) {
         // XRGB8888 = 4 bytes per device pixel.
-        self.surface_bytes = (width as usize)
-            .saturating_mul(height as usize)
-            .saturating_mul(4);
+        self.surface_bytes = (width as usize).saturating_mul(height as usize).saturating_mul(4);
     }
 
     pub fn surface_bytes(&self) -> usize {

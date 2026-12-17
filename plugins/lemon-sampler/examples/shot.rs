@@ -27,7 +27,8 @@ fn main() {
     let vals = Vals::new(&params);
     let hosted = mode == "hosted";
     // `OS_SHOT_SCALE=3` renders at that display scale (the picker's high-resolution tiles).
-    let k: f32 = std::env::var("OS_SHOT_SCALE").ok().and_then(|v| v.parse().ok()).filter(|k: &f32| *k > 0.0).unwrap_or(1.0);
+    let k: f32 =
+        std::env::var("OS_SHOT_SCALE").ok().and_then(|v| v.parse().ok()).filter(|k: &f32| *k > 0.0).unwrap_or(1.0);
     let s = |v: u32| (v as f32 * k).round() as u32;
     let mut c = ui::Canvas::new(s(view::W), s(view::H), k).unwrap();
     let st = ViewState { tab, sub, fx_page, mouse, spectrum, ..ViewState::default() };
@@ -39,7 +40,13 @@ fn main() {
         }
         _ => None,
     };
-    let sv = SampleView { sample: sample.as_ref().map(view::Wave::of), path, bits, spectrum: spec.as_ref().map(|(w, h, p)| (*w, *h, p.as_slice())), tones: None };
+    let sv = SampleView {
+        sample: sample.as_ref().map(view::Wave::of),
+        path,
+        bits,
+        spectrum: spec.as_ref().map(|(w, h, p)| (*w, *h, p.as_slice())),
+        tones: None,
+    };
     let theme = plugkit::palette();
     view::paint(&mut c, &theme, &vals, &st, &sv, "", hosted);
     if std::env::var_os("OS_BENCH").is_some() {

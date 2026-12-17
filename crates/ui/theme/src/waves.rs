@@ -193,7 +193,10 @@ mod tests {
         assert_eq!(w.colour(None, Some([1.0, 0.0, 0.0])), None, "silence");
         assert_eq!(Waves::new(Mode::Multiband, &[]).colour(Some(50.0), Some([0.0, 1.0, 0.0])), Some(MID));
         assert_eq!(Waves::default().colour(Some(50.0), Some([1.0, 0.0, 0.0])), None, "Off");
-        assert_eq!((Mode::from_index(0), Mode::from_index(1), Mode::from_index(2)), (Mode::Off, Mode::ColorMap, Mode::Multiband));
+        assert_eq!(
+            (Mode::from_index(0), Mode::from_index(1), Mode::from_index(2)),
+            (Mode::Off, Mode::ColorMap, Mode::Multiband)
+        );
     }
 
     /// The process-wide setting starts Off; a change counts up the generation, setting the same again does not.

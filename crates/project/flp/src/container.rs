@@ -45,9 +45,7 @@ pub struct Header {
 
 impl Header {
     fn u16_at(&self, at: usize) -> Option<u16> {
-        self.raw
-            .get(at..at + 2)
-            .map(|b| u16::from_le_bytes([b[0], b[1]]))
+        self.raw.get(at..at + 2).map(|b| u16::from_le_bytes([b[0], b[1]]))
     }
 
     pub fn format(&self) -> Option<i16> {
@@ -101,32 +99,20 @@ impl FlpFile {
             let available = bytes.len() - start;
             let len = declared as usize;
             if len > available {
-                return Err(ReadError::ChunkOverrun {
-                    offset: pos,
-                    tag,
-                    declared,
-                    available,
-                });
+                return Err(ReadError::ChunkOverrun { offset: pos, tag, declared, available });
             }
             let payload = &bytes[start..start + len];
             let body = match tag {
-                Tag::HEADER => ChunkBody::Header(Header {
-                    raw: payload.to_vec(),
-                }),
+                Tag::HEADER => ChunkBody::Header(Header { raw: payload.to_vec() }),
                 Tag::DATA => ChunkBody::Events(
-                    EventReader::new(payload, start)
-                        .map(|r| r.map(|(_, e)| e))
-                        .collect::<Result<_, _>>()?,
+                    EventReader::new(payload, start).map(|r| r.map(|(_, e)| e)).collect::<Result<_, _>>()?,
                 ),
                 _ => ChunkBody::Raw(payload.to_vec()),
             };
             chunks.push(Chunk { tag, body });
             pos = start + len;
         }
-        Ok(FlpFile {
-            chunks,
-            trailing: bytes[pos..].to_vec(),
-        })
+        Ok(FlpFile { chunks, trailing: bytes[pos..].to_vec() })
     }
 
     /// Serializes the file. For a parsed, unmodified file this reproduces the input exactly.
@@ -144,13 +130,7 @@ impl FlpFile {
                     for (index, e) in events.iter().enumerate() {
                         let expected = kind_of(e.id);
                         if e.kind() != expected {
-                            return Err(WriteError::KindMismatch {
-                                tag,
-                                index,
-                                id: e.id,
-                                expected,
-                                got: e.kind(),
-                            });
+                            return Err(WriteError::KindMismatch { tag, index, id: e.id, expected, got: e.kind() });
                         }
                         e.encode_into(&mut out);
                     }

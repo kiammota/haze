@@ -27,8 +27,13 @@ pub const DECLICK_ID: &str = "declick";
 pub const TO_END_ID: &str = "toend";
 
 /// The parameters in the host's order: (id, name).
-pub const NAMES: [(&str, &str); 5] =
-    [(PITCH_ID, "Pitch shift"), (ATTACK_ID, "Attack"), (DECAY_ID, "Decay"), (DECLICK_ID, "Declick"), (TO_END_ID, "Play to end")];
+pub const NAMES: [(&str, &str); 5] = [
+    (PITCH_ID, "Pitch shift"),
+    (ATTACK_ID, "Attack"),
+    (DECAY_ID, "Decay"),
+    (DECLICK_ID, "Declick"),
+    (TO_END_ID, "Play to end"),
+];
 
 pub const PITCH_RANGE: (i32, i32) = (-1200, 1200);
 pub const FADE_RANGE: (i32, i32) = (0, 1000);
@@ -108,7 +113,13 @@ pub const SAMPLE_FIELD: &str = "sample-path";
 
 unsafe impl Params for SlicerParams {
     fn param_map(&self) -> Vec<(String, ParamPtr, String)> {
-        let ptrs = [self.pitch.as_ptr(), self.attack.as_ptr(), self.decay.as_ptr(), self.declick.as_ptr(), self.to_end.as_ptr()];
+        let ptrs = [
+            self.pitch.as_ptr(),
+            self.attack.as_ptr(),
+            self.decay.as_ptr(),
+            self.declick.as_ptr(),
+            self.to_end.as_ptr(),
+        ];
         NAMES.iter().zip(ptrs).map(|((id, _), p)| (id.to_string(), p, String::new())).collect()
     }
 
@@ -122,7 +133,10 @@ unsafe impl Params for SlicerParams {
         if let Some(bytes) = serialized.get(STATE_FIELD).and_then(|s| from_hex(s.trim_matches('"'))) {
             self.set_raw(bytes);
         }
-        if let (Some(p), Ok(mut sp)) = (serialized.get(SAMPLE_FIELD).and_then(|s| serde_json::from_str::<String>(s).ok()), self.sample_path.write()) {
+        if let (Some(p), Ok(mut sp)) = (
+            serialized.get(SAMPLE_FIELD).and_then(|s| serde_json::from_str::<String>(s).ok()),
+            self.sample_path.write(),
+        ) {
             *sp = p;
         }
     }
@@ -132,7 +146,13 @@ impl SlicerParams {
     /// The values the sound plays (an editor edit the host has not confirmed yet wins).
     pub fn values(&self) -> Values {
         let l = &self.live;
-        Values { pitch: l.value(&self.pitch), attack: l.value(&self.attack), decay: l.value(&self.decay), declick: l.value(&self.declick), to_end: l.value(&self.to_end) }
+        Values {
+            pitch: l.value(&self.pitch),
+            attack: l.value(&self.attack),
+            decay: l.value(&self.decay),
+            declick: l.value(&self.declick),
+            to_end: l.value(&self.to_end),
+        }
     }
 
     pub fn set_raw(&self, b: Vec<u8>) {
@@ -195,7 +215,9 @@ pub fn values_of(fl: &[u8]) -> Values {
 pub fn to_fl(v: &Values, raw: &[u8]) -> Vec<u8> {
     let Some(mut st) = State::parse(raw) else { return raw.to_vec() };
     let now = values_of(raw);
-    for (at, want, had) in [(H_PITCH, v.pitch, now.pitch), (H_ATTACK, v.attack, now.attack), (H_DECAY, v.decay, now.decay)] {
+    for (at, want, had) in
+        [(H_PITCH, v.pitch, now.pitch), (H_ATTACK, v.attack, now.attack), (H_DECAY, v.decay, now.decay)]
+    {
         if want != had {
             st.set_i32(at, want);
         }
@@ -268,7 +290,10 @@ mod tests {
 
     #[test]
     fn texts_and_typed_values() {
-        assert_eq!((pitch_text(0), pitch_text(100), pitch_text(-250)), ("0 cents".into(), "+100 cents".into(), "-250 cents".into()));
+        assert_eq!(
+            (pitch_text(0), pitch_text(100), pitch_text(-250)),
+            ("0 cents".into(), "+100 cents".into(), "-250 cents".into())
+        );
         assert_eq!((fade_text(0), fade_text(15)), ("Off".into(), "15ms".into()));
         assert_eq!(parse_number("15ms", FADE_RANGE), Some(15));
         assert_eq!(parse_number("-3000", PITCH_RANGE), Some(-1200));

@@ -146,8 +146,14 @@ mod tests {
     #[test]
     fn manifest_urls() {
         let base = "https://github.com/ItsAlphaNeon/Lemon-Studio/releases/";
-        assert_eq!(url(base, STABLE).unwrap(), "https://github.com/ItsAlphaNeon/Lemon-Studio/releases/latest/download/stable.json");
-        assert_eq!(url(base, NIGHTLY).unwrap(), "https://github.com/ItsAlphaNeon/Lemon-Studio/releases/download/nightly/nightly.json");
+        assert_eq!(
+            url(base, STABLE).unwrap(),
+            "https://github.com/ItsAlphaNeon/Lemon-Studio/releases/latest/download/stable.json"
+        );
+        assert_eq!(
+            url(base, NIGHTLY).unwrap(),
+            "https://github.com/ItsAlphaNeon/Lemon-Studio/releases/download/nightly/nightly.json"
+        );
         assert!(url(base, "beta").is_err());
     }
 

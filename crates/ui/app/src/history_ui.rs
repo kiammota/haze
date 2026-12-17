@@ -14,7 +14,6 @@ use crate::prefs;
 #[allow(unused_imports)]
 use crate::history::*;
 
-
 /// Undoes the newest done step; its name, or `None` when nothing is done. The views follow.
 pub fn undo(s: &mut State) -> Option<String> {
     if s.session.history.done > 0 {
@@ -135,7 +134,10 @@ mod tests {
         let snap = Snap::pattern(&s.session, s.pattern());
         record(&mut s.session, "Piano roll add note", snap);
         raw_step(s, 0, 14, true);
-        assert_eq!(s.session.history.entries(&crate::settings_file::store()).iter().map(|e| e.1).collect::<Vec<_>>(), [LAST_RESET, STEP_SEQ_EDIT, "Piano roll add note"]);
+        assert_eq!(
+            s.session.history.entries(&crate::settings_file::store()).iter().map(|e| e.1).collect::<Vec<_>>(),
+            [LAST_RESET, STEP_SEQ_EDIT, "Piano roll add note"]
+        );
         assert_eq!(redo(s), None);
         // Three levels kept: the oldest go.
         prefs::set_number(&prefs::MAX_UNDO_LEVELS, 3);
@@ -145,7 +147,11 @@ mod tests {
             raw_step(s, 0, 20 + k, true);
         }
         assert_eq!(s.session.history.len(), 3);
-        assert!(s.session.history.entries(&crate::settings_file::store()).iter().skip(1).all(|e| e.1 == "Piano roll edit"), "{:?}", s.session.history.entries(&crate::settings_file::store()));
+        assert!(
+            s.session.history.entries(&crate::settings_file::store()).iter().skip(1).all(|e| e.1 == "Piano roll edit"),
+            "{:?}",
+            s.session.history.entries(&crate::settings_file::store())
+        );
         prefs::set_number(&prefs::MAX_UNDO_LEVELS, 2);
         trim(&mut s.session);
         assert_eq!((s.session.history.len(), s.session.history.done), (2, 2));
@@ -255,12 +261,19 @@ mod tests {
         assert_eq!(edit_menu(&app), [entry("Undo step seq edit", "Ctrl+Z", true), entry("Redo", "Ctrl+Alt+Z", false)]);
         ctrl_z(&mut app);
         assert_eq!(steps(&app), one, "the second click undone");
-        assert_eq!(edit_menu(&app), [entry("Undo step seq edit", "Ctrl+Z", true), entry("Redo step seq edit", "Ctrl+Alt+Z", true)]);
+        assert_eq!(
+            edit_menu(&app),
+            [entry("Undo step seq edit", "Ctrl+Z", true), entry("Redo step seq edit", "Ctrl+Alt+Z", true)]
+        );
         ctrl_z(&mut app);
         assert_eq!(steps(&app), start, "then the first");
         assert_eq!(edit_menu(&app), [entry("Undo", "Ctrl+Z", false), entry("Redo step seq edit", "Ctrl+Alt+Z", true)]);
         ctrl_z(&mut app);
-        assert_eq!((steps(&app), app.state.message.as_deref()), (start.clone(), Some("Nothing to undo")), "a third does nothing");
+        assert_eq!(
+            (steps(&app), app.state.message.as_deref()),
+            (start.clone(), Some("Nothing to undo")),
+            "a third does nothing"
+        );
         ctrl_alt_z(&mut app);
         assert_eq!(steps(&app), one, "Ctrl+Alt+Z redoes");
         // EDIT's Redo does what Ctrl+Alt+Z does.
@@ -425,10 +438,16 @@ mod tests {
         click_step(&mut app, 1, 1);
         ctrl_z(&mut app);
         let seq = |undone: bool, now: bool| (STEP_SEQ_EDIT.to_string(), undone, undone, now);
-        assert_eq!(history_rows(&mut app), [(LAST_RESET.into(), false, false, false), seq(false, true), seq(true, false)]);
+        assert_eq!(
+            history_rows(&mut app),
+            [(LAST_RESET.into(), false, false, false), seq(false, true), seq(true, false)]
+        );
         // Newest first: "Last reset" at the bottom.
         prefs::set_check(&prefs::RECENT_CHANGES_TOP, true);
-        assert_eq!(history_rows(&mut app), [seq(true, false), seq(false, true), (LAST_RESET.into(), false, false, false)]);
+        assert_eq!(
+            history_rows(&mut app),
+            [seq(true, false), seq(false, true), (LAST_RESET.into(), false, false, false)]
+        );
         prefs::set_check(&prefs::RECENT_CHANGES_TOP, false);
         // A new action (a knob turn) drops the undone step: nothing to redo.
         turn(&mut app, KnobId::ChanVol(0), 40.0);
@@ -444,7 +463,11 @@ mod tests {
         app.act(Action::BrowserRow(first));
         app.mouse_up();
         assert_eq!(steps(&app), start);
-        assert!(app.state.session.history.undone(1) && app.state.session.history.undone(2) && app.state.session.history.current(0));
+        assert!(
+            app.state.session.history.undone(1)
+                && app.state.session.history.undone(2)
+                && app.state.session.history.current(0)
+        );
         assert!(app.drag.is_none(), "a history entry is not dragged");
         app.act(Action::BrowserRow(last));
         app.mouse_up();
@@ -463,7 +486,11 @@ mod tests {
         app.state.browser_tab = 2;
         let open = app.state.browser_open.clone();
         ctrl_z(&mut app);
-        assert_eq!((app.state.show_browser, app.state.browser_tab, &app.state.browser_open), (false, 2, &open), "off by default");
+        assert_eq!(
+            (app.state.show_browser, app.state.browser_tab, &app.state.browser_open),
+            (false, 2, &open),
+            "off by default"
+        );
         prefs::set_check(&prefs::UNDO_HISTORY_IN_BROWSER, true);
         ctrl_z(&mut app);
         assert!(app.state.show_browser);
@@ -494,7 +521,11 @@ mod tests {
             ctrl_z(&mut app);
         }
         let now = crate::rack::row_steps(&app.state.session, 0, 5);
-        assert_eq!(now[..2], start[..2].iter().map(|b| !b).collect::<Vec<_>>()[..], "the two oldest clicks can no longer be undone");
+        assert_eq!(
+            now[..2],
+            start[..2].iter().map(|b| !b).collect::<Vec<_>>()[..],
+            "the two oldest clicks can no longer be undone"
+        );
         assert_eq!(now[2..], start[2..]);
         prefs::set_number(&prefs::MAX_UNDO_LEVELS, prefs::MAX_UNDO_LEVELS.default);
     }
@@ -576,7 +607,10 @@ mod tests {
         app.mouse_move(100.0, -700.0);
         let [a, b, c] = volumes(&app, [1, 2, 3]);
         assert_eq!((a, b), (1.0, 1.0), "at the top");
-        assert!((db(c) - db(before[2]) - (db(1.0) - db(before[1]))).abs() < 1e-6, "the lowest went on by the same dB: {c}");
+        assert!(
+            (db(c) - db(before[2]) - (db(1.0) - db(before[1]))).abs() < 1e-6,
+            "the lowest went on by the same dB: {c}"
+        );
         app.mouse_move(100.0, 1300.0);
         assert_eq!(volumes(&app, [1, 2, 3]), [0.0; 3], "the pressed one at -INF takes them all there");
         app.mouse_move(100.0, 300.0);
@@ -834,7 +868,8 @@ mod tests {
         for (t, v) in [(1, 0.2), (2, 0.3), (3, 0.4)] {
             crate::mixer::track_mut(&mut app.state.session, t).unwrap().volume = Some(v);
         }
-        let vols = |app: &App| [1, 2, 3].map(|t| crate::mixer::track(&app.state.session, t).and_then(|m| m.volume).unwrap());
+        let vols =
+            |app: &App| [1, 2, 3].map(|t| crate::mixer::track(&app.state.session, t).and_then(|m| m.volume).unwrap());
         app.state.selected_mixer = 1;
         app.state.mixer.sel = vec![1, 2];
         let steps = app.state.session.history.len();
@@ -870,7 +905,12 @@ mod tests {
     fn mixer_knob_alt_click_is_one_step() {
         let knobs: [(fn(u16) -> KnobId, &str, &str, &str); 2] = [
             (KnobId::MixPan, "Mixer track panning", "Undo mixer track panning", "Panning: Centered"),
-            (KnobId::MixSep, "Mixer track stereo separation", "Undo mixer track stereo separation", "Stereo separation: Original"),
+            (
+                KnobId::MixSep,
+                "Mixer track stereo separation",
+                "Undo mixer track stereo separation",
+                "Stereo separation: Original",
+            ),
         ];
         for (knob, name, undo_entry, default) in knobs {
             let mut app = App::new(None);
@@ -924,23 +964,40 @@ mod tests {
             app.state.set_knob(KnobId::MixPan(t), OFF);
             app.state.set_knob(KnobId::MixSep(t), OFF);
         }
-        let at = |app: &App| [1, 2, 3, 4].map(|t| [app.state.knob(KnobId::MixPan(t)), app.state.knob(KnobId::MixSep(t))]);
+        let at =
+            |app: &App| [1, 2, 3, 4].map(|t| [app.state.knob(KnobId::MixPan(t)), app.state.knob(KnobId::MixSep(t))]);
         app.state.selected_mixer = 1;
         app.state.mixer.sel = vec![1, 2, 3];
         let steps = app.state.session.history.len();
         assert_eq!(alt_click_knob(&mut app, KnobId::MixPan(2)), "Panning: Centered");
-        assert_eq!(at(&app), [[OFF, OFF], [DEFAULT, OFF], [OFF, OFF], [OFF, OFF]], "a selected track's pan, only that one");
+        assert_eq!(
+            at(&app),
+            [[OFF, OFF], [DEFAULT, OFF], [OFF, OFF], [OFF, OFF]],
+            "a selected track's pan, only that one"
+        );
         assert_eq!(app.state.session.history.len(), steps + 1);
         assert_eq!(crate::mixer::selected(&app.state), [1, 2, 3], "the selection stays");
         assert_eq!(alt_click_knob(&mut app, KnobId::MixSep(1)), "Stereo separation: Original");
-        assert_eq!(at(&app), [[OFF, DEFAULT], [DEFAULT, OFF], [OFF, OFF], [OFF, OFF]], "the current track's separation, only that one");
+        assert_eq!(
+            at(&app),
+            [[OFF, DEFAULT], [DEFAULT, OFF], [OFF, OFF], [OFF, OFF]],
+            "the current track's separation, only that one"
+        );
         assert_eq!(app.state.session.history.len(), steps + 2);
         assert_eq!(crate::mixer::selected(&app.state), [1, 2, 3], "the selection stays");
         alt_click_knob(&mut app, KnobId::MixPan(4));
-        assert_eq!(at(&app), [[OFF, DEFAULT], [DEFAULT, OFF], [OFF, OFF], [DEFAULT, OFF]], "a knob outside the selection");
+        assert_eq!(
+            at(&app),
+            [[OFF, DEFAULT], [DEFAULT, OFF], [OFF, OFF], [DEFAULT, OFF]],
+            "a knob outside the selection"
+        );
         assert_eq!(crate::mixer::selected(&app.state), [1, 2, 3], "the selection stays");
         ctrl_z(&mut app);
-        assert_eq!(at(&app), [[OFF, DEFAULT], [DEFAULT, OFF], [OFF, OFF], [OFF, OFF]], "the step undoes that knob alone");
+        assert_eq!(
+            at(&app),
+            [[OFF, DEFAULT], [DEFAULT, OFF], [OFF, OFF], [OFF, OFF]],
+            "the step undoes that knob alone"
+        );
     }
 
     /// A generator added to the rack is one step, "Add channel" (`control::edit_app`): undone, the channel goes and its
@@ -961,13 +1018,20 @@ mod tests {
         assert!(a.state.session.plugins.hosted.contains_key(&(n + 1)), "the Trio is hosted");
         assert_eq!(undo(&mut a.state).as_deref(), Some(ADD_CHANNEL));
         a.plugin_tick();
-        assert_eq!((a.state.session.project.channels.len(), a.state.selected_channel), (n + 1, n), "the Trio channel went");
+        assert_eq!(
+            (a.state.session.project.channels.len(), a.state.selected_channel),
+            (n + 1, n),
+            "the Trio channel went"
+        );
         assert!(!a.state.session.plugins.hosted.contains_key(&(n + 1)), "and its instance");
         assert_eq!(redo(&mut a.state).as_deref(), Some(ADD_CHANNEL));
         a.plugin_tick();
         assert_eq!(a.state.session.project.channels.len(), n + 2);
         assert!(a.state.session.plugins.hosted.contains_key(&(n + 1)), "its instance is back");
-        assert_eq!(a.state.session.project.channels[n + 1].plugin, Some(crate::osc3::file_name(crate::osc3::LEMON_TRIO).to_string()));
+        assert_eq!(
+            a.state.session.project.channels[n + 1].plugin,
+            Some(crate::osc3::file_name(crate::osc3::LEMON_TRIO).to_string())
+        );
         undo(&mut a.state);
         undo(&mut a.state);
         assert_eq!(a.state.session.project.channels.len(), n, "both gone");
@@ -982,13 +1046,22 @@ mod tests {
         app.state.session.project.get_mut().patterns[0].notes = vec![model::Note::step(1, 0), model::Note::step(2, 4)];
         let (chans, pats) = (app.state.session.project.channels.clone(), app.state.session.project.patterns.clone());
         crate::rack::delete_step(&mut app, &[1]);
-        let (gone_chans, gone_pats) = (app.state.session.project.channels.clone(), app.state.session.project.patterns.clone());
+        let (gone_chans, gone_pats) =
+            (app.state.session.project.channels.clone(), app.state.session.project.patterns.clone());
         assert_eq!(gone_chans.len(), chans.len() - 1);
         assert_eq!(names(&app.state), [LAST_RESET, DELETE_CHANNEL]);
         ctrl_z(&mut app);
-        assert_eq!((&app.state.session.project.channels, &app.state.session.project.patterns), (&chans, &pats), "all back");
+        assert_eq!(
+            (&app.state.session.project.channels, &app.state.session.project.patterns),
+            (&chans, &pats),
+            "all back"
+        );
         ctrl_alt_z(&mut app);
-        assert_eq!((&app.state.session.project.channels, &app.state.session.project.patterns), (&gone_chans, &gone_pats), "deleted again");
+        assert_eq!(
+            (&app.state.session.project.channels, &app.state.session.project.patterns),
+            (&gone_chans, &gone_pats),
+            "deleted again"
+        );
     }
 
     /// Settings > Project: the bar, its mode and the panning law are steps, named as the control plane's commands
@@ -1024,7 +1097,8 @@ mod tests {
     fn a_timebase_change_is_a_step() {
         let mut app = App::new(None);
         app.set_timebase(96);
-        app.state.session.project.get_mut().patterns[0].notes = vec![model::Note { length: 7, ..model::Note::step(0, 5) }];
+        app.state.session.project.get_mut().patterns[0].notes =
+            vec![model::Note { length: 7, ..model::Note::step(0, 5) }];
         let before = app.state.session.project.clone();
         app.set_timebase(24);
         app.set_timebase(24);
@@ -1096,11 +1170,19 @@ mod tests {
         assert_eq!(names(&a.state), [LAST_RESET, ADD_CHANNEL]);
         ctrl_z(&mut a);
         a.plugin_tick();
-        assert_eq!((&a.state.session.project.channels, &a.state.session.project.patterns), (&chans, &pats), "all as before");
+        assert_eq!(
+            (&a.state.session.project.channels, &a.state.session.project.patterns),
+            (&chans, &pats),
+            "all as before"
+        );
         assert_ne!(a.state.session.plugins.descriptor(1).map(|d| d.name), trio_name, "the instance goes");
         ctrl_alt_z(&mut a);
         a.plugin_tick();
-        assert_eq!((&a.state.session.project.channels, &a.state.session.project.patterns), (&more, &moved), "inserted again");
+        assert_eq!(
+            (&a.state.session.project.channels, &a.state.session.project.patterns),
+            (&more, &moved),
+            "inserted again"
+        );
         assert_eq!(a.state.session.plugins.descriptor(1).map(|d| d.name), trio_name, "with its instance");
     }
 
@@ -1127,12 +1209,18 @@ mod tests {
         for _ in 0..2 {
             ctrl_z(&mut a);
             ticks(&mut a);
-            assert_eq!((&a.state.session.project.channels[0], name(&a)), (&old, old_name.clone()), "the old instrument back");
+            assert_eq!(
+                (&a.state.session.project.channels[0], name(&a)),
+                (&old, old_name.clone()),
+                "the old instrument back"
+            );
             ctrl_alt_z(&mut a);
             ticks(&mut a);
-            assert_eq!((&a.state.session.project.channels[0], name(&a)), (&new, Some(crate::osc3::LEMON_TRIO.to_string())));
+            assert_eq!(
+                (&a.state.session.project.channels[0], name(&a)),
+                (&new, Some(crate::osc3::LEMON_TRIO.to_string()))
+            );
             assert_eq!(a.state.session.hosted_rows.iter().filter(|&&r| r == 0).count(), 1);
         }
     }
-
 }

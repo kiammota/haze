@@ -29,7 +29,8 @@ pub const SPEED_BOT: f32 = 152.0;
 /// Display layers: input peaks, output peaks, analysis & gain envelopes, level markers.
 pub const LAYERS: usize = 4;
 pub const LAYER_Y: [f32; LAYERS] = [32.0, 47.0, 60.0, 73.0];
-pub const LAYER_HINTS: [&str; LAYERS] = ["Show input peaks", "Show output peaks", "Show analysis & gain envelopes", "Show level markers"];
+pub const LAYER_HINTS: [&str; LAYERS] =
+    ["Show input peaks", "Show output peaks", "Show analysis & gain envelopes", "Show level markers"];
 
 /// The spec's mode panel: the page's own controls.
 const MODE_CARD: Rect = Rect::span(113.0, 460.0, 178.0, 297.0);
@@ -197,7 +198,11 @@ pub fn paint(c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewState, look: &
     knob(&mut ui, "g_gain", 542.0, 208.0, brand::MAIN, "GAIN");
     knob(&mut ui, "g_thres", 597.0, 208.0, brand::MAIN, "THRES");
     compare_buttons(&mut ui);
-    if st.page == 0 { limit_page(&mut ui) } else { comp_page(&mut ui, look) }
+    if st.page == 0 {
+        limit_page(&mut ui)
+    } else {
+        comp_page(&mut ui, look)
+    }
     page_tabs(&mut ui);
     ui.hits
 }
@@ -322,7 +327,13 @@ fn page_tabs(ui: &mut Ui) {
         } else if st.hover {
             ui.c.fill_rrect(cell, 4.5, Color::rgb(0x363636));
         }
-        let ink = if on { brand::COLORED_DARK } else if st.hover { brand::TEXT } else { plug::DIM };
+        let ink = if on {
+            brand::COLORED_DARK
+        } else if st.hover {
+            brand::TEXT
+        } else {
+            plug::DIM
+        };
         ui.centred(HEAD, cell.cx(), cell.cy(), ink, s);
         ui.hit(r, target);
     }
@@ -422,7 +433,10 @@ fn display(ui: &mut Ui, look: &Look) {
     ui.c.push_clip(d.inset(1.0));
     for db in [6.0f32, 0.0, -6.0, -12.0] {
         let y = level_y(10f32.powf(db / 20.0)).round();
-        ui.c.fill_rect(Rect::new(d.x + 1.0, y, d.w - 2.0, 1.0), if db == 0.0 { Color::rgb(0x2e2e2e) } else { plug::GRID });
+        ui.c.fill_rect(
+            Rect::new(d.x + 1.0, y, d.w - 2.0, 1.0),
+            if db == 0.0 { Color::rgb(0x2e2e2e) } else { plug::GRID },
+        );
     }
     wordmark(ui.c, d.right() - 12.0, d.y + 17.0);
     let [show_in, show_out, show_env, show_marks] = ui.st.layers;

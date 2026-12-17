@@ -16,7 +16,8 @@ mod imp {
     use std::sync::atomic::{AtomicU32, Ordering};
 
     use windows_sys::Win32::System::Threading::{
-        DeleteCriticalSection, EnterCriticalSection, GetCurrentThreadId, InitializeCriticalSection, LeaveCriticalSection, CRITICAL_SECTION,
+        DeleteCriticalSection, EnterCriticalSection, GetCurrentThreadId, InitializeCriticalSection,
+        LeaveCriticalSection, CRITICAL_SECTION,
     };
 
     pub struct PluginLock {

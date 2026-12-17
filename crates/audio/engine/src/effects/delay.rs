@@ -73,8 +73,10 @@ pub const RANGES: [(i32, i32); PARAMS] = [
 ];
 
 /// A new instance without a state.
-pub const DEFAULTS: [i32; PARAMS] =
-    [6000, 0, 0, 0, 80, 3000, 500, 6000, 3000, 0, 0, 0, 3000, 0, 3000, 0, 3000, 3000, 0, 0, 0, 60000, 6000, 6000, 0, 6000];
+pub const DEFAULTS: [i32; PARAMS] = [
+    6000, 0, 0, 0, 80, 3000, 500, 6000, 3000, 0, 0, 0, 3000, 0, 3000, 0, 3000, 3000, 0, 0, 0, 60000, 6000, 6000, 0,
+    6000,
+];
 
 /// Delay types.
 pub const MONO: i32 = 0;
@@ -95,7 +97,10 @@ pub const STATE_LEN: usize = 108;
 /// The settings that move to a new value in steps (the others take effect at once).
 const SMOOTHED: [bool; PARAMS] = {
     let mut s = [false; PARAMS];
-    let list = [INPUT, SPREAD, MOD_CUTOFF, DIFF_LEVEL, FEEDBACK, CUTOFF, RESONANCE, DRIVE, HARDNESS, SYMMETRY, RATE_RED, BITS, WET, TONE, DRY];
+    let list = [
+        INPUT, SPREAD, MOD_CUTOFF, DIFF_LEVEL, FEEDBACK, CUTOFF, RESONANCE, DRIVE, HARDNESS, SYMMETRY, RATE_RED, BITS,
+        WET, TONE, DRY,
+    ];
     let mut i = 0;
     while i < list.len() {
         s[list[i]] = true;
@@ -370,7 +375,15 @@ pub struct Distortion {
 
 impl Default for Distortion {
     fn default() -> Self {
-        let mut d = Distortion { thr: 0.0, hardness: 0.0, symmetry: 0.0, gain: 1.0, ceiling: 1.0, pos: Side::default(), neg: Side::default() };
+        let mut d = Distortion {
+            thr: 0.0,
+            hardness: 0.0,
+            symmetry: 0.0,
+            gain: 1.0,
+            ceiling: 1.0,
+            pos: Side::default(),
+            neg: Side::default(),
+        };
         d.design();
         d
     }
@@ -382,7 +395,8 @@ impl Distortion {
         let x = x * 0.95;
         self.thr = x * -30.0;
         self.design();
-        let poly = (((((x * 2.9843) * x) * x) * x - ((x * 7.5177) * x) * x) + (x * 6.8819) * x - (x * 3.1787) * x) + 1.0;
+        let poly =
+            (((((x * 2.9843) * x) * x) * x - ((x * 7.5177) * x) * x) + (x * 6.8819) * x - (x * 3.1787) * x) + 1.0;
         self.gain = (1.0 / f64::from(poly)).powf(f64::from(0.707f32)) as f32;
         self.ceiling = pow10_20(self.thr) * self.gain;
     }
@@ -1109,7 +1123,10 @@ impl Delay {
                     let sh = self.shape(s, f);
                     y[s] = self.tone[s].run(sh);
                 }
-                ((self.crossed * y[1] + self.straight * y[0]) * self.wet + self.dry * il, (self.crossed * y[0] + self.straight * y[1]) * self.wet + self.dry * ir)
+                (
+                    (self.crossed * y[1] + self.straight * y[0]) * self.wet + self.dry * il,
+                    (self.crossed * y[0] + self.straight * y[1]) * self.wet + self.dry * ir,
+                )
             }
         };
         self.advance_fade();
@@ -1360,7 +1377,19 @@ mod tests {
     #[test]
     fn every_type_stays_finite_at_extreme_settings() {
         for kind in 0..4 {
-            let s = with(&[(TYPE, kind), (TIME, 2), (FEEDBACK, 6000), (RESONANCE, 6000), (DRIVE, 6000), (RATE_RED, 0), (BITS, 0), (MOD_TIME, 6000), (MOD_RATE, 6000), (DIFF_LEVEL, 6000), (TONE, 3000)]);
+            let s = with(&[
+                (TYPE, kind),
+                (TIME, 2),
+                (FEEDBACK, 6000),
+                (RESONANCE, 6000),
+                (DRIVE, 6000),
+                (RATE_RED, 0),
+                (BITS, 0),
+                (MOD_TIME, 6000),
+                (MOD_RATE, 6000),
+                (DIFF_LEVEL, 6000),
+                (TONE, 3000),
+            ]);
             let mut d = started(&s, 120.0);
             let mut l: Vec<f32> = (0..20000).map(|i| ((i as f32) * 0.05).sin()).collect();
             let mut r = l.clone();

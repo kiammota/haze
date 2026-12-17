@@ -206,7 +206,16 @@ pub fn paint(c: &mut Canvas, look: &Look, vs: &ViewState) -> Vec<Hit> {
             c.text(small, r.x + 3.0, r.y - 1.0, label, &format!("C{i}"));
         }
     }
-    let ranges = [(20.0, 40.0, ""), (40.0, 80.0, "SUB"), (80.0, 250.0, "BASS"), (250.0, 500.0, "LOW MID"), (500.0, 2000.0, "MID"), (2000.0, 4000.0, "HIGH MID"), (4000.0, 6000.0, "PRS"), (6000.0, 20000.0, "TREBLE")];
+    let ranges = [
+        (20.0, 40.0, ""),
+        (40.0, 80.0, "SUB"),
+        (80.0, 250.0, "BASS"),
+        (250.0, 500.0, "LOW MID"),
+        (500.0, 2000.0, "MID"),
+        (2000.0, 4000.0, "HIGH MID"),
+        (4000.0, 6000.0, "PRS"),
+        (6000.0, 20000.0, "TREBLE"),
+    ];
     for (a, b, name) in ranges {
         let (x0, x1) = (fx(a), if b >= 20000.0 { PLOT_X1 + 1.0 } else { fx(b) });
         let r = Rect::new(x0, 20.0, (x1 - x0 - 1.0).max(0.0), 10.0);
@@ -350,7 +359,13 @@ pub fn paint(c: &mut Canvas, look: &Look, vs: &ViewState) -> Vec<Hit> {
             }
             let (x, y) = token_pos(s, k);
             let lit = !has_level(b.kind) || b.db.abs() > 0.005;
-            let alpha = if !s.audible(k) { 0.35 } else if lit { 1.0 } else { 0.62 };
+            let alpha = if !s.audible(k) {
+                0.35
+            } else if lit {
+                1.0
+            } else {
+                0.62
+            };
             let big = vs.active == Some(k);
             keq::token(c, x, y, k, band_color(k), alpha, big);
             hits.push(Hit { r: Rect::new(x - 10.0, y - 10.0, 20.0, 20.0), t: Target::Token(k) });
@@ -401,7 +416,11 @@ pub fn paint(c: &mut Canvas, look: &Look, vs: &ViewState) -> Vec<Hit> {
         let sw = Rect::new(x, 294.0, 13.0, 5.0);
         let sst = st(vs, sw.outset(2.0), Target::Switch(k));
         let swc = if s.audible(k) { col } else { Color::rgb(0x3d3d3d) };
-        c.fill_rrect(Rect::new(x, 293.0, 13.0, 6.0), 3.0, if sst.hover { swc.mix(Color::rgb(0xffffff), 0.25) } else { swc });
+        c.fill_rrect(
+            Rect::new(x, 293.0, 13.0, 6.0),
+            3.0,
+            if sst.hover { swc.mix(Color::rgb(0xffffff), 0.25) } else { swc },
+        );
         hits.push(Hit { r: sw.outset(2.0), t: Target::Switch(k) });
         // Knobs.
         let cx = x + 6.5;
@@ -496,9 +515,21 @@ fn heat(v: f32) -> Color {
 fn type_icon(c: &mut Canvas, kind: i32, cx: f32, cy: f32, col: Color) {
     let w = 1.3;
     match kind {
-        eq::LOW_PASS => c.polyline(&[(cx - 4.5, cy - 2.0), (cx - 0.5, cy - 2.0), (cx + 2.0, cy - 0.5), (cx + 3.5, cy + 3.5)], w, col),
-        eq::HIGH_PASS => c.polyline(&[(cx - 3.5, cy + 3.5), (cx - 2.0, cy - 0.5), (cx + 0.5, cy - 2.0), (cx + 4.5, cy - 2.0)], w, col),
-        eq::BAND_PASS => c.polyline(&[(cx - 4.5, cy + 3.5), (cx - 2.5, cy - 1.0), (cx, cy - 2.5), (cx + 2.5, cy - 1.0), (cx + 4.5, cy + 3.5)], w, col),
+        eq::LOW_PASS => c.polyline(
+            &[(cx - 4.5, cy - 2.0), (cx - 0.5, cy - 2.0), (cx + 2.0, cy - 0.5), (cx + 3.5, cy + 3.5)],
+            w,
+            col,
+        ),
+        eq::HIGH_PASS => c.polyline(
+            &[(cx - 3.5, cy + 3.5), (cx - 2.0, cy - 0.5), (cx + 0.5, cy - 2.0), (cx + 4.5, cy - 2.0)],
+            w,
+            col,
+        ),
+        eq::BAND_PASS => c.polyline(
+            &[(cx - 4.5, cy + 3.5), (cx - 2.5, cy - 1.0), (cx, cy - 2.5), (cx + 2.5, cy - 1.0), (cx + 4.5, cy + 3.5)],
+            w,
+            col,
+        ),
         eq::BAND_STOP => {
             c.polyline(&[(cx - 4.0, cy - 3.5), (cx, cy + 0.5), (cx + 4.0, cy - 3.5)], w, col);
             c.line(cx, cy + 0.5, cx, cy + 4.0, w, col);
@@ -542,7 +573,12 @@ fn order_mark(c: &mut Canvas, order: i32, cx: f32, cy: f32, col: Color, kind: i3
         if steep {
             // A ring on whole pixels around a 1 px hole (a smaller outline fills in).
             let (l, t) = ((x - 1.5).round(), (y - 1.5).round());
-            for r in [Rect::new(l, t, 3.0, 1.0), Rect::new(l, t + 2.0, 3.0, 1.0), Rect::new(l, t + 1.0, 1.0, 1.0), Rect::new(l + 2.0, t + 1.0, 1.0, 1.0)] {
+            for r in [
+                Rect::new(l, t, 3.0, 1.0),
+                Rect::new(l, t + 2.0, 3.0, 1.0),
+                Rect::new(l, t + 1.0, 1.0, 1.0),
+                Rect::new(l + 2.0, t + 1.0, 1.0, 1.0),
+            ] {
                 c.fill_rect(r, col);
             }
         } else {
@@ -579,7 +615,10 @@ mod tests {
     fn the_token_readout_stays_inside_the_plot() {
         for (x, y) in [(7.0, 33.0), (506.0, 33.0), (7.0, 279.0), (506.0, 279.0), (256.0, 156.0), (300.0, 250.0)] {
             let r = readout_chip(x, y);
-            assert!(r.x >= PLOT.x && r.right() <= PLOT.right() && r.y >= PLOT.y && r.bottom() <= PLOT.bottom(), "({x}, {y}): {r:?}");
+            assert!(
+                r.x >= PLOT.x && r.right() <= PLOT.right() && r.y >= PLOT.y && r.bottom() <= PLOT.bottom(),
+                "({x}, {y}): {r:?}"
+            );
             assert!(r.bottom() <= y - 12.0 || r.y >= y + 12.0, "({x}, {y}): {r:?}");
         }
     }
@@ -594,7 +633,13 @@ mod tests {
         for hz in [20.0, 100.0, 1000.0, 10000.0, 19000.0] {
             assert!(flat.deg(hz).abs() < 1e-6, "{hz}: {}", flat.deg(hz));
         }
-        s.bands[3] = eq::Band { db: 0.0, freq: eq::freq_pos(1000.0), width: eq::default_width(eq::LOW_PASS), kind: eq::LOW_PASS, order: 0 };
+        s.bands[3] = eq::Band {
+            db: 0.0,
+            freq: eq::freq_pos(1000.0),
+            width: eq::default_width(eq::LOW_PASS),
+            kind: eq::LOW_PASS,
+            order: 0,
+        };
         let lp = Phase::of(&s, &extra, 44100.0);
         assert!(lp.deg(20.0).abs() < 5.0, "{}", lp.deg(20.0));
         assert!((-135.0..-45.0).contains(&lp.deg(1000.0)), "{}", lp.deg(1000.0));
@@ -633,7 +678,9 @@ mod tests {
             c.copy_to_xrgb(&mut px);
             let ink = |x: usize, y: usize| px[y * w + x] & 0xff < 0x80;
             let found = (1..h - 1).flat_map(|y| (1..w - 1).map(move |x| (x, y)));
-            let n = found.filter(|&(x, y)| !ink(x, y) && ink(x - 1, y) && ink(x + 1, y) && ink(x, y - 1) && ink(x, y + 1)).count();
+            let n = found
+                .filter(|&(x, y)| !ink(x, y) && ink(x - 1, y) && ink(x + 1, y) && ink(x, y - 1) && ink(x, y + 1))
+                .count();
             assert_eq!(n, holes, "order {order}");
         }
     }

@@ -94,11 +94,17 @@ mod tests {
         let fl = Palette::default();
         assert_eq!((record_dot(&fl, false), record_dot(&fl, true)), (fl.record, Color::rgb(0xdce7e8)));
         assert_eq!((rack_name(&fl, false, false), rack_name(&fl, false, true)), (fl.name_text, Color::rgb(0xededde)));
-        assert_eq!((rack_number(&fl, false, false), rack_number(&fl, false, true)), (fl.text_dim.shade(0.08), Color::rgb(0xb2a9b6)));
+        assert_eq!(
+            (rack_number(&fl, false, false), rack_number(&fl, false, true)),
+            (fl.text_dim.shade(0.08), Color::rgb(0xb2a9b6))
+        );
         let normal = ui::kit::State::NORMAL;
         assert_eq!(ui::kit::scroll_thumb(&fl, normal, true), Color::rgb(0xb9bfc3));
         assert_eq!(ui::kit::scroll_arrow(&fl, normal, true), Some(Color::rgb(0xadb3b7)));
-        assert_eq!((ui::kit::scroll_thumb(&fl, normal, false), ui::kit::scroll_arrow(&fl, normal, false)), (fl.overview, None));
+        assert_eq!(
+            (ui::kit::scroll_thumb(&fl, normal, false), ui::kit::scroll_arrow(&fl, normal, false)),
+            (fl.overview, None)
+        );
 
         let lemon = theme::design::palette(Design::Lemon, None);
         assert_eq!(rack_name(&lemon, true, false), lemon.name_text);

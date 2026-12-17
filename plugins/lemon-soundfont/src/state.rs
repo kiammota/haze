@@ -36,8 +36,17 @@ pub enum Control {
 
 impl Control {
     pub const ALL: [Control; 11] = [
-        Control::ReverbLevel, Control::ChorusLevel, Control::Mod, Control::Attack, Control::Decay, Control::Sustain, Control::Release,
-        Control::LfoDelay, Control::LfoAmount, Control::LfoSpeed, Control::Cutoff,
+        Control::ReverbLevel,
+        Control::ChorusLevel,
+        Control::Mod,
+        Control::Attack,
+        Control::Decay,
+        Control::Sustain,
+        Control::Release,
+        Control::LfoDelay,
+        Control::LfoAmount,
+        Control::LfoSpeed,
+        Control::Cutoff,
     ];
 
     fn offset(self) -> usize {
@@ -275,7 +284,10 @@ mod tests {
         raw.extend([0xFF; 8]);
         raw.push(3);
         raw.extend(b"a.b");
-        raw.extend([0xFF, 0xFF, 0xFF, 0xFF, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 1, 1, 0xFF, 0xFF, 0xFF, 0xFF, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0]);
+        raw.extend([
+            0xFF, 0xFF, 0xFF, 0xFF, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 1, 1, 0xFF, 0xFF, 0xFF, 0xFF, 1, 0, 0, 0, 0, 0, 0,
+            0, 1, 1, 1, 0, 0, 0, 0,
+        ]);
         let v6 = State::parse(&raw).unwrap();
         assert_eq!(v6.path(), "a.b");
         assert_eq!(v6.preset_in(&font), Some(0));

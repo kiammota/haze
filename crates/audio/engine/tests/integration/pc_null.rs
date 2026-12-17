@@ -104,7 +104,9 @@ fn parse(path: &Path) -> Result<Case, String> {
             "state" => case.state = hex(value)?,
             "output" => case.output = num(value)? as usize,
             "smooth" => case.smooth = num(value)? != 0.0,
-            "formula" => case.formula = Some(Formula::parse(value).ok_or_else(|| format!("formula: cannot read {value}"))?),
+            "formula" => {
+                case.formula = Some(Formula::parse(value).ok_or_else(|| format!("formula: cannot read {value}"))?)
+            }
             "dry" => case.dry = dir.join(value),
             "gain" => case.gain = num(value)?,
             "fl" => case.fl = dir.join(value),
@@ -175,9 +177,26 @@ fn run(case: &Case) -> Result<(f64, usize), String> {
             compared += 1;
         }
         buf.clear();
-        buf.extend((at..at + len).flat_map(|i| [(f64::from(dry.left[i]) * case.gain) as f32, (f64::from(dry.right[i]) * case.gain) as f32]));
+        buf.extend(
+            (at..at + len).flat_map(|i| {
+                [(f64::from(dry.left[i]) * case.gain) as f32, (f64::from(dry.right[i]) * case.gain) as f32]
+            }),
+        );
         let beats = tick as f64 / f64::from(case.ppq);
-        fx.transport(&TransportInfo { playing: true, tempo: case.bpm, frame: at as u64, beats, bar_start: 0.0, bar: 0, numerator: 4, denominator: 4, looping: None }, (tick as u64, case.ppq));
+        fx.transport(
+            &TransportInfo {
+                playing: true,
+                tempo: case.bpm,
+                frame: at as u64,
+                beats,
+                bar_start: 0.0,
+                bar: 0,
+                numerator: 4,
+                denominator: 4,
+                looping: None,
+            },
+            (tick as u64, case.ppq),
+        );
         fx.process(&mut buf);
         at += len;
         tick += 1;

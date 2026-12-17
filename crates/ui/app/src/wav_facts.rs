@@ -206,11 +206,27 @@ mod tests {
         adtl.extend(chunk(b"ltxt", &ltxt));
         let mut acid = vec![0u8; 24];
         acid[12..16].copy_from_slice(&8u32.to_le_bytes());
-        let data = wav(&[fmt(1, 16), chunk(b"odd ", &[1, 2, 3]), chunk(b"smpl", &smpl), chunk(b"cue ", &cue), chunk(b"LIST", &adtl), chunk(b"acid", &acid), chunk(b"data", &[0; 8])]);
+        let data = wav(&[
+            fmt(1, 16),
+            chunk(b"odd ", &[1, 2, 3]),
+            chunk(b"smpl", &smpl),
+            chunk(b"cue ", &cue),
+            chunk(b"LIST", &adtl),
+            chunk(b"acid", &acid),
+            chunk(b"data", &[0; 8]),
+        ]);
         let f = of(std::io::Cursor::new(data)).unwrap();
         assert_eq!(
             f,
-            WavFacts { pcm_bits: Some(16), sample_loop: Some((100, 999)), cues: vec![10, 500], beats: Some(8), rate: 44_100, channels: Some(1), regions: vec![(500, 300)] }
+            WavFacts {
+                pcm_bits: Some(16),
+                sample_loop: Some((100, 999)),
+                cues: vec![10, 500],
+                beats: Some(8),
+                rate: 44_100,
+                channels: Some(1),
+                regions: vec![(500, 300)]
+            }
         );
         // Float and compressed data have no PCM bit depth; a one-shot's beats don't count.
         acid[0] = 1;

@@ -23,7 +23,8 @@ mod tests {
     fn wav() -> std::path::PathBuf {
         let path = std::env::temp_dir().join(format!("os-preview-track-{}.wav", std::process::id()));
         if !path.exists() {
-            let audio: Vec<f32> = (0..48_000).map(|i| ((i / 2) as f32 * 440.0 * std::f32::consts::TAU / 48_000.0).sin() * 0.5).collect();
+            let audio: Vec<f32> =
+                (0..48_000).map(|i| ((i / 2) as f32 * 440.0 * std::f32::consts::TAU / 48_000.0).sin() * 0.5).collect();
             engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 48_000, &audio).unwrap();
         }
         path
@@ -54,7 +55,10 @@ mod tests {
         assert_eq!(p.mixer, open.mixer, "the open project's mixer");
         assert_eq!(p.panning_law, Some(2));
         assert_eq!(p.channels.iter().map(|c| c.mixer_track).collect::<Vec<_>>(), vec![5]);
-        assert_eq!((p.channels[0].sample_path.clone(), p.patterns.clone()), (before.channels[0].sample_path.clone(), before.patterns.clone()));
+        assert_eq!(
+            (p.channels[0].sample_path.clone(), p.patterns.clone()),
+            (before.channels[0].sample_path.clone(), before.patterns.clone())
+        );
         let inserts = open.mixer.len() as u16 - 2;
         route(&mut p, &open, inserts);
         assert_eq!(p.channels[0].mixer_track, inserts, "the last insert");

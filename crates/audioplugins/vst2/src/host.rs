@@ -160,7 +160,14 @@ unsafe fn write_text(ptr: *mut c_void, s: &str, cap: usize) {
 ///
 /// # Safety
 /// Called by plugins only, with the arguments each op-code documents.
-pub unsafe extern "C" fn callback(effect: *mut Effect, opcode: i32, index: i32, value: isize, ptr: *mut c_void, opt: f32) -> isize {
+pub unsafe extern "C" fn callback(
+    effect: *mut Effect,
+    opcode: i32,
+    index: i32,
+    value: isize,
+    ptr: *mut c_void,
+    opt: f32,
+) -> isize {
     let shared = unsafe { shared_of(effect) };
     let Some(s) = shared else {
         // Nothing to answer from yet: only what does not depend on an instance.

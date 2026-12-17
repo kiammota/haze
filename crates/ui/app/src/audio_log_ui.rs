@@ -15,7 +15,8 @@ pub fn items(s: &State) -> Vec<PItem> {
     let now = minutes(&s.session.settings);
     let mut items = vec![PItem::head("Keep the last")];
     items.extend(MINUTES.iter().map(|&m| {
-        PItem::new(format!("{m} minute{}", if m == 1 { "" } else { "s" }), Cmd::Rec(RecCmd::AudioLog(m))).mark(Mark::Radio(m == now))
+        PItem::new(format!("{m} minute{}", if m == 1 { "" } else { "s" }), Cmd::Rec(RecCmd::AudioLog(m)))
+            .mark(Mark::Radio(m == now))
     }));
     items
 }
@@ -26,7 +27,14 @@ impl App {
         let on = !enabled(&self.state.session.settings);
         crate::settings_file::set_flag(ON, on);
         self.audio_log.tick(&self.state.session.settings);
-        self.state.message = Some(if on { format!("Retro audio capture on: keeps the last {} minute(s) of what plays", minutes(&self.state.session.settings)) } else { "Retro audio capture off".into() });
+        self.state.message = Some(if on {
+            format!(
+                "Retro audio capture on: keeps the last {} minute(s) of what plays",
+                minutes(&self.state.session.settings)
+            )
+        } else {
+            "Retro audio capture off".into()
+        });
     }
 
     pub fn set_audio_log_minutes(&mut self, m: u32) -> String {
@@ -44,11 +52,16 @@ impl App {
         if l.is_empty() {
             return "The audio logger has heard nothing yet".into();
         }
-        let sample = tesla::sample::Sample::from_channels(self.audio_log.rate.max(1), vec![l, r], tesla::sample::Format::Float32);
+        let sample = tesla::sample::Sample::from_channels(
+            self.audio_log.rate.max(1),
+            vec![l, r],
+            tesla::sample::Format::Float32,
+        );
         let dir = crate::track_rec::folder(&self.state.session);
         let name = format!("Audio log_{}.wav", chrono::Local::now().format("%Y-%m-%d %H-%M-%S"));
         let path = dir.join(name);
-        let wrote = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&path, tesla::wav::write(&sample, tesla::wav::Depth::Own)));
+        let wrote = std::fs::create_dir_all(&dir)
+            .and_then(|_| std::fs::write(&path, tesla::wav::write(&sample, tesla::wav::Depth::Own)));
         match wrote {
             Ok(()) => self.take_to_editor(&path),
             Err(e) => format!("{} could not be written: {e}", path.display()),
@@ -75,7 +88,8 @@ mod tests {
         app.audio_log.keep(&tone, 48000, 5);
         let msg = app.dump_audio_log();
         assert!(msg.starts_with("Recorded Audio log_") && msg.ends_with(" into the audio editor"), "{msg}");
-        let Some(FxReq::Create { track: 0, state: Some(st), .. }) = app.state.session.fx_requests.last().cloned() else {
+        let Some(FxReq::Create { track: 0, state: Some(st), .. }) = app.state.session.fx_requests.last().cloned()
+        else {
             panic!("{:?}", app.state.session.fx_requests)
         };
         let saved = tesla::state::from_plugin_state(&st).unwrap();

@@ -459,7 +459,11 @@ impl Motion {
             let Some(o) = self.menus[i].take() else { continue };
             if !quiet {
                 let shrink = if anim::level() >= Level::Polished { PALETTE_CLOSE_ZOOM } else { 1.0 };
-                let fade = if i == Slot::Palette as usize { Fade::Close(PALETTE_CLOSE, shrink) } else { Fade::Close(MENU_CLOSE, 1.0) };
+                let fade = if i == Slot::Palette as usize {
+                    Fade::Close(PALETTE_CLOSE, shrink)
+                } else {
+                    Fade::Close(MENU_CLOSE, 1.0)
+                };
                 self.takes.push(Take { r: o.rect, win: o.win, fade, noted: now });
             }
         }
@@ -512,7 +516,8 @@ impl Motion {
             return;
         }
         let now = anim::now();
-        let (here, rest): (Vec<Take>, Vec<Take>) = std::mem::take(&mut self.takes).into_iter().partition(|t| t.win == win);
+        let (here, rest): (Vec<Take>, Vec<Take>) =
+            std::mem::take(&mut self.takes).into_iter().partition(|t| t.win == win);
         self.takes = rest;
         for t in here {
             let l = c.begin_layer(t.r, false);
@@ -553,7 +558,9 @@ impl Motion {
     /// A new arrangement sets the rows off from where they are drawn; a scroll doesn't, nor one while it opens.
     pub fn palette_list(&mut self, rows: &[Row], tops: &[f32], scroll: f32, view: f32) {
         let now = anim::now();
-        let opening = self.menus[Slot::Palette as usize].as_ref().is_none_or(|o| since(now, o.at) < anim::level().dur(PALETTE_OPEN).as_secs_f64());
+        let opening = self.menus[Slot::Palette as usize]
+            .as_ref()
+            .is_none_or(|o| since(now, o.at) < anim::level().dur(PALETTE_OPEN).as_secs_f64());
         let list = &mut self.list;
         if list.at.is_some_and(|(at, len)| now >= at + len) {
             list.at = None;
@@ -570,10 +577,15 @@ impl Motion {
             list.gone.clear();
         } else {
             let u = list.progress(now).unwrap_or(0.0);
-            let was: HashMap<u64, f32> = list.rows.iter().zip(&list.tops).map(|(r, top)| {
-                let k = row_key(r);
-                (k, top - list.scroll + list.off(k, u))
-            }).collect();
+            let was: HashMap<u64, f32> = list
+                .rows
+                .iter()
+                .zip(&list.tops)
+                .map(|(r, top)| {
+                    let k = row_key(r);
+                    (k, top - list.scroll + list.off(k, u))
+                })
+                .collect();
             let mut moves = HashMap::new();
             for (r, top) in rows.iter().zip(tops) {
                 let k = row_key(r);
@@ -588,10 +600,15 @@ impl Motion {
                 }
             }
             let stays: std::collections::HashSet<u64> = rows.iter().map(row_key).collect();
-            list.gone = list.rows.iter().filter(|r| !stays.contains(&row_key(r))).filter_map(|r| {
-                let y = was.get(&row_key(r)).copied()?;
-                (y + r.height() > 0.0 && y < view).then(|| (r.clone(), y))
-            }).collect();
+            list.gone = list
+                .rows
+                .iter()
+                .filter(|r| !stays.contains(&row_key(r)))
+                .filter_map(|r| {
+                    let y = was.get(&row_key(r)).copied()?;
+                    (y + r.height() > 0.0 && y < view).then(|| (r.clone(), y))
+                })
+                .collect();
             list.moves = moves;
             list.at = Some((now, anim::level().dur(LIST_MOVE)));
         }
@@ -635,7 +652,15 @@ impl Motion {
     /// `menu_end` draws faded, slid and scaled (spec: ui/animations.md §4.2): Subtle fades it in, Polished slides it
     /// from the anchor too, Playful also grows it from 97 %. A submenu slides out sideways from its row. The plugin
     /// palette (§4.3) fades in, and from Polished up grows from 96 %. At Off it is there at once.
-    pub fn menu_begin(&mut self, c: &mut Canvas, slot: Slot, key: u64, r: Rect, anchor: (f32, f32), k: f32) -> MenuDraw {
+    pub fn menu_begin(
+        &mut self,
+        c: &mut Canvas,
+        slot: Slot,
+        key: u64,
+        r: Rect,
+        anchor: (f32, f32),
+        k: f32,
+    ) -> MenuDraw {
         let now = anim::now();
         let i = slot as usize;
         let rect = {
@@ -767,7 +792,12 @@ impl Motion {
         let g = match &mut self.glides[i] {
             Some(g) if g.key == key => g,
             g => {
-                *g = Some(Glide { key, rect: [to.x, to.y, to.w, to.h].map(|v| Spring::at(f64::from(v))), to, last: now });
+                *g = Some(Glide {
+                    key,
+                    rect: [to.x, to.y, to.w, to.h].map(|v| Spring::at(f64::from(v))),
+                    to,
+                    last: now,
+                });
                 return Some(to);
             }
         };
@@ -867,7 +897,12 @@ impl Motion {
 
     /// As `hover_timed`, going at an even pace: for what is shaped by its own curve.
     pub fn hover_linear(&mut self, key: u64, on: bool, area: Rect, times: (f64, f64)) -> f32 {
-        self.hover_step(key, on, area, |v, dt| if on { (v + dt / times.0).min(1.0) } else { (v - dt / times.1).max(0.0) }) as f32
+        self.hover_step(
+            key,
+            on,
+            area,
+            |v, dt| if on { (v + dt / times.0).min(1.0) } else { (v - dt / times.1).max(0.0) },
+        ) as f32
     }
 
     /// A knob's ring, as `hover`: it goes most of the way at once and takes its time over the rest.
@@ -1098,13 +1133,21 @@ mod tests {
         let mut m = Motion::default();
         let r = Rect::new(20.0, 20.0, 100.0, 80.0);
         let d = m.menu_begin(&mut c, Slot::Popup, 1, r, (20.0, 20.0), 1.0);
-        assert!(d.layer.is_some() && d.alpha == 0.0 && d.zoom == MENU_ZOOM && d.dy == -MENU_SLIDE, "it starts small, clear and higher up");
+        assert!(
+            d.layer.is_some() && d.alpha == 0.0 && d.zoom == MENU_ZOOM && d.dy == -MENU_SLIDE,
+            "it starts small, clear and higher up"
+        );
         Motion::menu_end(&mut c, d);
         assert!(m.moving());
         anim::advance(60);
         m.begin_frame(None);
         let d = m.menu_begin(&mut c, Slot::Popup, 1, r, (20.0, 20.0), 1.0);
-        assert!(d.alpha > 0.8 && d.alpha < 1.0 && d.dy < 0.0 && d.dy > -1.0, "eased: most of the way at half time ({}, {})", d.alpha, d.dy);
+        assert!(
+            d.alpha > 0.8 && d.alpha < 1.0 && d.dy < 0.0 && d.dy > -1.0,
+            "eased: most of the way at half time ({}, {})",
+            d.alpha,
+            d.dy
+        );
         Motion::menu_end(&mut c, d);
         anim::advance(61);
         m.begin_frame(None);
@@ -1145,7 +1188,10 @@ mod tests {
             m.begin_frame(None);
             ys.push(m.glide(Slot::Popup, 1, Some(b), area).unwrap().y);
         }
-        assert!(ys[0] > 10.0 && ys[0] < 70.0 && ys.windows(2).all(|w| w[1] >= w[0]) && ys.iter().all(|&y| y <= 70.0), "no overshoot: {ys:?}");
+        assert!(
+            ys[0] > 10.0 && ys[0] < 70.0 && ys.windows(2).all(|w| w[1] >= w[0]) && ys.iter().all(|&y| y <= 70.0),
+            "no overshoot: {ys:?}"
+        );
         assert!(ys[3] > 66.0, "about there in 60 ms: {ys:?}");
         assert_eq!(*ys.last().unwrap(), 70.0);
         assert!(!m.moving());

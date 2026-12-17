@@ -68,7 +68,8 @@ fn apply_knob(s: &mut State, name: &'static str, commands: Vec<Command>) {
 fn set_on(s: &mut State, rows: impl IntoIterator<Item = (usize, bool)>) {
     crate::mixer::track_ids(s);
     let p = &s.session.project;
-    let changes: Vec<(usize, bool)> = rows.into_iter().filter(|&(r, on)| p.channels.get(r).is_some_and(|c| c.enabled != on)).collect();
+    let changes: Vec<(usize, bool)> =
+        rows.into_iter().filter(|&(r, on)| p.channels.get(r).is_some_and(|c| c.enabled != on)).collect();
     let commands: Vec<Command> = changes.into_iter().filter_map(|(r, on)| set_channel!(s, r, enabled: on)).collect();
     if !commands.is_empty() {
         apply_knob(s, MUTE_SOLO, commands);
@@ -78,7 +79,11 @@ fn set_on(s: &mut State, rows: impl IntoIterator<Item = (usize, bool)>) {
 /// Rows `rows` take colours `colors`, one step.
 fn set_colors(s: &mut State, rows: &[usize], colors: impl IntoIterator<Item = Option<Rgb>>) -> Option<String> {
     crate::mixer::track_ids(s);
-    let commands: Vec<Command> = rows.iter().zip(colors).filter_map(|(&r, c)| set_channel!(s, r, color: color_text(c).unwrap_or_default())).collect();
+    let commands: Vec<Command> = rows
+        .iter()
+        .zip(colors)
+        .filter_map(|(&r, c)| set_channel!(s, r, color: color_text(c).unwrap_or_default()))
+        .collect();
     apply(s, COLOR, commands)
 }
 
@@ -93,7 +98,13 @@ fn shown_id(s: &mut State) -> Option<u32> {
 /// The commands `make` builds for the shown pattern (given its id) as one step named `name` (with `run`, joining that
 /// run's step; `quiet`, none: the length box). A pattern number the project holds no pattern for gets one first, in
 /// the same step.
-fn on_pattern(s: &mut State, name: &'static str, run: Option<crate::history::Run>, quiet: bool, make: impl FnOnce(&State, u32) -> Vec<Command>) -> Option<String> {
+fn on_pattern(
+    s: &mut State,
+    name: &'static str,
+    run: Option<crate::history::Run>,
+    quiet: bool,
+    make: impl FnOnce(&State, u32) -> Vec<Command>,
+) -> Option<String> {
     crate::mixer::track_ids(s);
     let n = s.pattern().max(1);
     let id_of = |r: &[serde_json::Value]| r.first().and_then(|v| v["pattern"].as_u64()).map(|id| id as u32);
@@ -112,7 +123,10 @@ fn on_pattern(s: &mut State, name: &'static str, run: Option<crate::history::Run
             None => Ok(()),
         }),
         (None, false) => {
-            let r = crate::control_ui::command_then(s, name, add, |s, r| id_of(r).map(|id| make(s, id)).unwrap_or_default()).map(drop);
+            let r = crate::control_ui::command_then(s, name, add, |s, r| {
+                id_of(r).map(|id| make(s, id)).unwrap_or_default()
+            })
+            .map(drop);
             if let (Ok(()), Some(run)) = (&r, run) {
                 s.session.history.set_run(run);
             }
@@ -134,8 +148,13 @@ fn set_loops(s: &mut State, name: &'static str, run: Option<crate::history::Run>
     crate::mixer::track_ids(s);
     let dirty = s.session.dirty;
     let make = |s: &State, pattern| {
-        let ids: std::collections::HashMap<u16, u32> = s.session.project.channels.iter().map(|ch| (ch.index, ch.id.0)).collect();
-        let loops = c.loops.iter().filter_map(|&(ch, value)| Some(crate::control::command::LoopIn { channel: *ids.get(&ch)?, value })).collect();
+        let ids: std::collections::HashMap<u16, u32> =
+            s.session.project.channels.iter().map(|ch| (ch.index, ch.id.0)).collect();
+        let loops = c
+            .loops
+            .iter()
+            .filter_map(|&(ch, value)| Some(crate::control::command::LoopIn { channel: *ids.get(&ch)?, value }))
+            .collect();
         vec![Command::SetLoops { pattern, mode: c.mode, loops }]
     };
     if let Some(e) = on_pattern(s, name, run, false, make) {
@@ -169,7 +188,11 @@ fn set_rows_notes(s: &mut State, rows: Vec<(usize, Vec<Note>)>) -> Option<String
     }
     let e = on_pattern(s, crate::history::STEP_SEQ_EDIT, None, false, |_, pattern| {
         rows.into_iter()
-            .map(|(channel, notes)| Command::SetNotes { pattern, channel: Some(channel), notes: notes.iter().map(|n| crate::control::command::NoteIn::of(n, channel)).collect() })
+            .map(|(channel, notes)| Command::SetNotes {
+                pattern,
+                channel: Some(channel),
+                notes: notes.iter().map(|n| crate::control::command::NoteIn::of(n, channel)).collect(),
+            })
             .collect()
     });
     if let Some(e) = &e {
@@ -183,7 +206,8 @@ fn set_rows_notes(s: &mut State, rows: Vec<(usize, Vec<Note>)>) -> Option<String
 pub fn set_length(s: &mut State, steps: Option<u32>) {
     let (ps, max) = (per_step(&s.session), max_steps(&s.session));
     let len = steps.filter(|&v| v > 0).map_or(0, |v| v.min(max) * ps);
-    let set = move |_: &State, pattern| vec![Command::SetPattern { pattern, name: None, color: None, length: Some(len) }];
+    let set =
+        move |_: &State, pattern| vec![Command::SetPattern { pattern, name: None, color: None, length: Some(len) }];
     if let Some(e) = on_pattern(s, "", None, true, set) {
         s.message = Some(e);
     }
@@ -198,14 +222,20 @@ pub fn grow_for_step(s: &mut State, k: u32) {
     }
     let (ps, max) = (per_step(&s.session), max_steps(&s.session));
     let len = s.session.project.pattern_bar_end(s.pattern(), (k + 1) * ps).div_ceil(ps).min(max) * ps;
-    let set = move |_: &State, pattern| vec![Command::SetPattern { pattern, name: None, color: None, length: Some(len) }];
+    let set =
+        move |_: &State, pattern| vec![Command::SetPattern { pattern, name: None, color: None, length: Some(len) }];
     if let Some(e) = on_pattern(s, crate::history::STEP_SEQ_EDIT, Some(crate::history::Run::Steps), false, set) {
         s.message = Some(e);
     }
 }
 
 /// Rows `rows` with `f` making each one's command (`set_channel!`), one step named `name`.
-fn set_rows(s: &mut State, name: &'static str, rows: &[usize], f: impl Fn(&State, usize) -> Option<Command>) -> Option<String> {
+fn set_rows(
+    s: &mut State,
+    name: &'static str,
+    rows: &[usize],
+    f: impl Fn(&State, usize) -> Option<Command>,
+) -> Option<String> {
     crate::mixer::track_ids(s);
     let commands: Vec<Command> = rows.iter().filter_map(|&r| f(s, r)).collect();
     apply(s, name, commands)
@@ -258,7 +288,8 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Tab; 9] = [Tab::Note, Tab::Vel, Tab::Rel, Tab::Fine, Tab::Pan, Tab::X, Tab::Y, Tab::Shift, Tab::Rep];
+    pub const ALL: [Tab; 9] =
+        [Tab::Note, Tab::Vel, Tab::Rel, Tab::Fine, Tab::Pan, Tab::X, Tab::Y, Tab::Shift, Tab::Rep];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -498,7 +529,8 @@ impl RackUi {
 
     /// Back to the defaults for a new or opened project (view options stay).
     pub fn reset(&mut self) {
-        let keep = (self.name_pct, self.show_mixer, self.colorful, self.align_left, self.auto_resize, self.opts.clone());
+        let keep =
+            (self.name_pct, self.show_mixer, self.colorful, self.align_left, self.auto_resize, self.opts.clone());
         *self = RackUi::default();
         (self.name_pct, self.show_mixer, self.colorful, self.align_left, self.auto_resize, self.opts) = keep;
     }
@@ -609,7 +641,8 @@ fn groups_edit(s: &mut State, f: impl FnOnce(&mut Project)) {
     if p.groups == now.groups && p.current_group == now.current_group && members(&p) == members(now) {
         return;
     }
-    let channels = p.channels.iter().map(|c| crate::control::command::GroupIn { channel: c.id.0, group: c.rack.group }).collect();
+    let channels =
+        p.channels.iter().map(|c| crate::control::command::GroupIn { channel: c.id.0, group: c.rack.group }).collect();
     let c = Command::SetGroups { groups: p.groups, channels, shown: p.current_group };
     let dirty = s.session.dirty;
     if let Err(e) = crate::control_ui::run(s, vec![c]) {
@@ -635,7 +668,8 @@ pub fn join_group_cmd(s: &State, r: usize, name: &str) -> Option<Command> {
     if p.groups == now.groups && p.current_group == now.current_group && members(&p) == members(now) {
         return None;
     }
-    let channels = p.channels.iter().map(|c| crate::control::command::GroupIn { channel: c.id.0, group: c.rack.group }).collect();
+    let channels =
+        p.channels.iter().map(|c| crate::control::command::GroupIn { channel: c.id.0, group: c.rack.group }).collect();
     Some(Command::SetGroups { groups: p.groups, channels, shown: p.current_group })
 }
 
@@ -653,7 +687,15 @@ pub fn show_filter(s: &mut State, f: Filter) {
 /// The rows in `rows` zipped and the others unzipped (no undo step, an unsaved change: `ui/undo-steps.md`).
 pub fn zip_rows(s: &mut State, rows: &BTreeSet<usize>) {
     crate::mixer::track_ids(s);
-    let changes: Vec<(usize, bool)> = s.session.project.channels.iter().enumerate().filter(|(r, c)| c.rack.zipped != rows.contains(r)).map(|(r, _)| (r, rows.contains(&r))).collect();
+    let changes: Vec<(usize, bool)> = s
+        .session
+        .project
+        .channels
+        .iter()
+        .enumerate()
+        .filter(|(r, c)| c.rack.zipped != rows.contains(r))
+        .map(|(r, _)| (r, rows.contains(&r)))
+        .collect();
     let commands: Vec<Command> = changes.into_iter().filter_map(|(r, on)| set_channel!(s, r, zipped: on)).collect();
     if !commands.is_empty() {
         if let Err(e) = crate::control_ui::run(s, commands) {
@@ -700,7 +742,8 @@ pub const PREVIEW_MUTE: &str = "Show a mute button on the piano roll preview";
 pub const AUTO_FILTER: &str = "Auto switch display filter";
 
 /// The rack menus' check options that work; the other ones are shown greyed with their default ticks.
-const LIVE_OPTS: [&str; 6] = [ALWAYS_ADVANCED, FOCUS_ON_PLAY, MUTE_REMOVED, COMPLETE_PREVIEW, PREVIEW_MUTE, AUTO_FILTER];
+const LIVE_OPTS: [&str; 6] =
+    [ALWAYS_ADVANCED, FOCUS_ON_PLAY, MUTE_REMOVED, COMPLETE_PREVIEW, PREVIEW_MUTE, AUTO_FILTER];
 
 /// Every tick: with Auto switch display filter ticked, a channel newly made the selected one (from the piano roll, a
 /// plugin window, the playlist...) that the display filter hides switches the filter to its group, else to Unsorted
@@ -715,7 +758,11 @@ pub fn filter_tick(s: &mut State) -> bool {
     if !s.rack.opts.contains(AUTO_FILTER) || r >= s.session.project.channels.len() || in_filter(&s.session, r) {
         return false;
     }
-    let f = s.session.project.channels[r].rack.group.and_then(|i| rack_group(&s.session.project, i)).map_or(Filter::Unsorted, Filter::Group);
+    let f = s.session.project.channels[r]
+        .rack
+        .group
+        .and_then(|i| rack_group(&s.session.project, i))
+        .map_or(Filter::Unsorted, Filter::Group);
     show_filter(s, f);
     autosize(s);
     true
@@ -746,7 +793,13 @@ pub fn scroll_to_row(s: &mut State, r: usize) -> bool {
     let top = if i == 0 { 0.0 } else { band };
     let bottom = if i + 1 == rows.len() { content_h(s) } else { band + rows[i].pitch() };
     let now = s.rack_scroll;
-    let to = if top < now { top } else if bottom > now + view_h { (bottom - view_h).min(top) } else { now };
+    let to = if top < now {
+        top
+    } else if bottom > now + view_h {
+        (bottom - view_h).min(top)
+    } else {
+        now
+    };
     s.rack_scroll = to.max(0.0);
     to != now
 }
@@ -803,7 +856,9 @@ pub fn set_step(s: &mut State, r: usize, k: u32, on: bool) {
 
 /// Toggle step `k` of row `r`; returns its new state (§9).
 pub fn toggle_step(s: &mut State, r: usize, k: u32) -> bool {
-    let on = !ch_index(&s.session, r).is_some_and(|ch| s.session.project.pattern(s.pattern()).is_some_and(|p| step_on(&p.notes, ch, k, per_step(&s.session))));
+    let on = !ch_index(&s.session, r).is_some_and(|ch| {
+        s.session.project.pattern(s.pattern()).is_some_and(|p| step_on(&p.notes, ch, k, per_step(&s.session)))
+    });
     set_step(s, r, k, on);
     on
 }
@@ -835,7 +890,8 @@ pub fn gradient(s: &mut State) -> Option<String> {
     if rows.len() < 2 {
         return None;
     }
-    let (a, b) = (s.session.project.channels[rows[0]].color, s.session.project.channels[*rows.last().expect("len >= 2")].color);
+    let (a, b) =
+        (s.session.project.channels[rows[0]].color, s.session.project.channels[*rows.last().expect("len >= 2")].color);
     let colors = gradient_colors(a, b, rows.len());
     set_colors(s, &rows, colors.into_iter().map(|c| Some(c.for_channel())))
 }
@@ -890,7 +946,11 @@ fn solo_now(s: &mut State, r: usize) -> Vec<bool> {
     if !soloed_now && !in_solo {
         s.rack.pre_solo = Some(s.session.project.channels.iter().map(|c| c.enabled).collect());
     }
-    let back = if soloed_now { s.rack.pre_solo.take().filter(|_| in_solo && crate::prefs::check(&crate::prefs::RESTORE_AFTER_SOLO)) } else { None };
+    let back = if soloed_now {
+        s.rack.pre_solo.take().filter(|_| in_solo && crate::prefs::check(&crate::prefs::RESTORE_AFTER_SOLO))
+    } else {
+        None
+    };
     let on = s
         .session
         .project
@@ -929,7 +989,9 @@ impl App {
         // Per rack row: the channel has notes or steps in the new pattern.
         let s = &self.state;
         let used: Vec<bool> = match s.session.project.pattern(now) {
-            Some(p) => s.session.project.channels.iter().map(|c| p.notes.iter().any(|n| n.channel == c.index)).collect(),
+            Some(p) => {
+                s.session.project.channels.iter().map(|c| p.notes.iter().any(|n| n.channel == c.index)).collect()
+            }
             None => vec![false; s.session.project.channels.len()],
         };
         if crate::prefs::check(&crate::prefs::AUTO_ZIP_EMPTY) {
@@ -1068,7 +1130,10 @@ pub fn remap_view(s: &mut State, map: &[Option<usize>]) {
     use crate::plugin_menu::Target as Pick;
     match s.palette.target {
         Pick::Gen(Some(r)) | Pick::Replace(r) => match m(r) {
-            Some(n) => s.palette.target = if matches!(s.palette.target, Pick::Replace(_)) { Pick::Replace(n) } else { Pick::Gen(Some(n)) },
+            Some(n) => {
+                s.palette.target =
+                    if matches!(s.palette.target, Pick::Replace(_)) { Pick::Replace(n) } else { Pick::Gen(Some(n)) }
+            }
             None => s.hide(Win::PluginPalette),
         },
         _ => {}
@@ -1090,7 +1155,11 @@ pub fn clone_rows(app: &mut App, rows: &[usize]) {
     let s = &mut app.state;
     crate::mixer::track_ids(s);
     let rows: BTreeSet<usize> = rows.iter().copied().filter(|&r| r < s.session.project.channels.len()).collect();
-    let commands: Vec<Command> = rows.iter().filter_map(|&r| ch_id(s, r)).map(|channel| Command::CloneChannel { channel, at_end: false }).collect();
+    let commands: Vec<Command> = rows
+        .iter()
+        .filter_map(|&r| ch_id(s, r))
+        .map(|channel| Command::CloneChannel { channel, at_end: false })
+        .collect();
     if commands.is_empty() {
         return;
     }
@@ -1102,12 +1171,17 @@ pub fn clone_rows(app: &mut App, rows: &[usize]) {
         }
     };
     let ids: Vec<u32> = made.iter().filter_map(|v| v["channel"].as_u64()).map(|id| id as u32).collect();
-    let new_rows: Vec<usize> = s.session.project.channels.iter().enumerate().filter(|(_, c)| ids.contains(&c.id.0)).map(|(r, _)| r).collect();
+    let new_rows: Vec<usize> =
+        s.session.project.channels.iter().enumerate().filter(|(_, c)| ids.contains(&c.id.0)).map(|(r, _)| r).collect();
     s.rack.sel = new_rows.iter().copied().collect();
     if let Some(&last) = new_rows.last() {
         s.selected_channel = last;
     }
-    s.message = Some(if new_rows.len() == 1 { format!("Cloned as {}", channel_name(&s.session, new_rows[0])) } else { format!("Cloned {} channels", new_rows.len()) });
+    s.message = Some(if new_rows.len() == 1 {
+        format!("Cloned as {}", channel_name(&s.session, new_rows[0]))
+    } else {
+        format!("Cloned {} channels", new_rows.len())
+    });
 }
 
 /// Ask before deleting rows (§18: "The selected channel is about to be deleted.").
@@ -1133,7 +1207,10 @@ pub fn ask_delete(s: &mut State, rows: Vec<usize>) {
 /// Purge unused audio clips: the unused audio-clip channels go, after the delete confirmation; one undo step
 /// (`delete_rows`; spec: ui/unused-channels.md §4).
 pub fn ask_purge(s: &mut State) -> Option<String> {
-    let rows: Vec<usize> = unused(&s.session).into_iter().filter(|&r| s.session.project.channels[r].kind == ChannelKind::AudioClip).collect();
+    let rows: Vec<usize> = unused(&s.session)
+        .into_iter()
+        .filter(|&r| s.session.project.channels[r].kind == ChannelKind::AudioClip)
+        .collect();
     if rows.is_empty() {
         return Some("No unused audio clips".into());
     }
@@ -1147,7 +1224,8 @@ pub fn ask_purge(s: &mut State) -> Option<String> {
 pub fn delete_step(app: &mut App, rows: &[usize]) {
     let s = &mut app.state;
     crate::mixer::track_ids(s);
-    let commands: Vec<Command> = rows.iter().filter_map(|&r| ch_id(s, r)).map(|channel| Command::DeleteChannel { channel }).collect();
+    let commands: Vec<Command> =
+        rows.iter().filter_map(|&r| ch_id(s, r)).map(|channel| Command::DeleteChannel { channel }).collect();
     if let Some(e) = apply(s, crate::history::DELETE_CHANNEL, commands) {
         s.message = Some(e);
         return;
@@ -1156,7 +1234,8 @@ pub fn delete_step(app: &mut App, rows: &[usize]) {
     let r = first.min(s.session.project.channels.len().saturating_sub(1));
     s.rack.select_only(r);
     s.selected_channel = r;
-    s.message = Some(if rows.len() == 1 { "Deleted the channel".into() } else { format!("Deleted {} channels", rows.len()) });
+    s.message =
+        Some(if rows.len() == 1 { "Deleted the channel".into() } else { format!("Deleted {} channels", rows.len()) });
 }
 
 /// The rows in a new order (`order`: the old rows top to bottom, each once) by `Command::MoveChannel`, one step named
@@ -1246,7 +1325,9 @@ pub fn sort(app: &mut App, by: SortBy) -> Option<String> {
     let mut order: Vec<usize> = (0..s.session.project.channels.len()).collect();
     let ch = |r: usize| &s.session.project.channels[r];
     match by {
-        SortBy::Color => order.sort_by_key(|&r| ch(r).color.map_or(u32::MAX, |c| u32::from(c.r) << 16 | u32::from(c.g) << 8 | u32::from(c.b))),
+        SortBy::Color => order.sort_by_key(|&r| {
+            ch(r).color.map_or(u32::MAX, |c| u32::from(c.r) << 16 | u32::from(c.g) << 8 | u32::from(c.b))
+        }),
         SortBy::Name => order.sort_by_key(|&r| channel_name(&s.session, r).to_lowercase()),
         SortBy::Track => order.sort_by_key(|&r| ch(r).mixer_track),
         SortBy::Type => order.sort_by_key(|&r| match ch(r).kind {
@@ -1280,7 +1361,9 @@ pub fn box_text(s: &State, b: RBox) -> String {
 
 pub fn box_caption(s: &State, b: RBox) -> String {
     match b {
-        RBox::Channel(r) => format!("Channel #{} name", s.session.project.channels.get(r).map_or(r + 1, |c| usize::from(c.index) + 1)),
+        RBox::Channel(r) => {
+            format!("Channel #{} name", s.session.project.channels.get(r).map_or(r + 1, |c| usize::from(c.index) + 1))
+        }
         RBox::GroupSel | RBox::NewGroup | RBox::RenameGroup(_) => "Filter group name".into(),
         RBox::Transpose => "Semitones".into(),
         RBox::SwingMix => "Swing mix (%)".into(),
@@ -1490,9 +1573,13 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
     let none = r.sel.is_empty();
     let off = |i: PItem, cond: bool| if cond { i.off() } else { i };
     let widths = [100, 200, 300, 400];
-    let mut width: Vec<PItem> = widths.iter().map(|&w| it(format!("{w}%"), RCmd::NameWidth(w)).mark(Mark::Radio(r.name_pct == w))).collect();
+    let mut width: Vec<PItem> =
+        widths.iter().map(|&w| it(format!("{w}%"), RCmd::NameWidth(w)).mark(Mark::Radio(r.name_pct == w))).collect();
     let custom = !widths.contains(&r.name_pct);
-    width.push(it(if custom { format!("Custom ({}%)", r.name_pct) } else { "Custom".into() }, RCmd::NameWidthBox).mark(Mark::Radio(custom)));
+    width.push(
+        it(if custom { format!("Custom ({}%)", r.name_pct) } else { "Custom".into() }, RCmd::NameWidthBox)
+            .mark(Mark::Radio(custom)),
+    );
     width.push(PItem::sep());
     width.push(it("Size to fit", RCmd::SizeToFit));
     let items = vec![
@@ -1509,22 +1596,38 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
         off(it("Move selected down", RCmd::MoveSel(1)).key("Alt+Down"), none),
         PItem::sub(
             "Sort by",
-            vec![it("Color", RCmd::Sort(SortBy::Color)), it("Name", RCmd::Sort(SortBy::Name)), it("Track number", RCmd::Sort(SortBy::Track)), it("Type", RCmd::Sort(SortBy::Type))],
+            vec![
+                it("Color", RCmd::Sort(SortBy::Color)),
+                it("Name", RCmd::Sort(SortBy::Name)),
+                it("Track number", RCmd::Sort(SortBy::Track)),
+                it("Type", RCmd::Sort(SortBy::Type)),
+            ],
         ),
         PItem::sep(),
         off(it("Group selected...", RCmd::GroupSel).key("Alt+G"), none),
         PItem::sub(
             "Color selected",
-            vec![it("Gradient...", RCmd::ColorGradient).key("Shift+Alt+C"), it("Random", RCmd::ColorRandom).key("Ctrl+Alt+C"), off(it("All...", RCmd::ColorAll), none)],
+            vec![
+                it("Gradient...", RCmd::ColorGradient).key("Shift+Alt+C"),
+                it("Random", RCmd::ColorRandom).key("Ctrl+Alt+C"),
+                off(it("All...", RCmd::ColorAll), none),
+            ],
         ),
         off(it("Mute selected", RCmd::MuteSel(true)), none),
         off(it("Unmute selected", RCmd::MuteSel(false)), none),
         off(it("Transpose selected...", RCmd::TransposeSel), none),
         PItem::sub(
             "Set swing mix for selected",
-            [0u8, 25, 50, 75, 100].into_iter().map(|p| off(it(format!("{p}%"), RCmd::SwingSel(Some(p))), none)).chain([off(it("Custom...", RCmd::SwingSel(None)), none)]).collect(),
+            [0u8, 25, 50, 75, 100]
+                .into_iter()
+                .map(|p| off(it(format!("{p}%"), RCmd::SwingSel(Some(p))), none))
+                .chain([off(it("Custom...", RCmd::SwingSel(None)), none)])
+                .collect(),
         ),
-        PItem::sub("Set truncate swing notes for selected", vec![off(it("Turn on", RCmd::TruncSel(true)), none), off(it("Turn off", RCmd::TruncSel(false)), none)]),
+        PItem::sub(
+            "Set truncate swing notes for selected",
+            vec![off(it("Turn on", RCmd::TruncSel(true)), none), off(it("Turn off", RCmd::TruncSel(false)), none)],
+        ),
         burn_sel(s),
         off(it("Assign selected to free mixer track(s)", RCmd::AssignFreeSel).key("Ctrl+L"), none),
         off(it("Select mixer tracks for the selected channels", RCmd::SelectMixerTracks), none),
@@ -1537,14 +1640,20 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
         PItem::head("Options"),
         PItem::sub(
             "Group arranger tracks created by Loop starter",
-            vec![PItem::not_yet("Don't group tracks"), PItem::not_yet("Group tracks"), PItem::not_yet("Always create a track for the pattern clip")],
+            vec![
+                PItem::not_yet("Don't group tracks"),
+                PItem::not_yet("Group tracks"),
+                PItem::not_yet("Always create a track for the pattern clip"),
+            ],
         ),
         PItem::sub(
             "Auto resize",
             vec![
                 it("Off", RCmd::AutoResize(AutoResize::Off)).mark(Mark::Radio(r.auto_resize == AutoResize::Off)),
-                it("Minimum height", RCmd::AutoResize(AutoResize::Min)).mark(Mark::Radio(r.auto_resize == AutoResize::Min)),
-                it("Maximum height", RCmd::AutoResize(AutoResize::Max)).mark(Mark::Radio(r.auto_resize == AutoResize::Max)),
+                it("Minimum height", RCmd::AutoResize(AutoResize::Min))
+                    .mark(Mark::Radio(r.auto_resize == AutoResize::Min)),
+                it("Maximum height", RCmd::AutoResize(AutoResize::Max))
+                    .mark(Mark::Radio(r.auto_resize == AutoResize::Max)),
                 PItem::sep(),
                 it("Resize now", RCmd::ResizeNow),
             ],
@@ -1553,7 +1662,10 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
         PItem::sub("Channel button width", width),
         PItem::sub(
             "Channel name alignment",
-            vec![it("Left", RCmd::AlignLeft(true)).mark(Mark::Radio(r.align_left)), it("Center", RCmd::AlignLeft(false)).mark(Mark::Radio(!r.align_left))],
+            vec![
+                it("Left", RCmd::AlignLeft(true)).mark(Mark::Radio(r.align_left)),
+                it("Center", RCmd::AlignLeft(false)).mark(Mark::Radio(!r.align_left)),
+            ],
         ),
         it("Colorful channel controls", RCmd::Colorful).mark(Mark::Check(r.colorful)),
         opt(s, "Focus selected channel on playback"),
@@ -1597,7 +1709,9 @@ pub fn declick_items(s: &State) -> Vec<PItem> {
 /// Switch all plugin editors to ▸ (§17 "Switch", also TOOLS; spec: ui/plugin-window.md "Docking"); greyed out where
 /// plugin editors have no windows of their own.
 pub fn editor_items() -> Vec<PItem> {
-    let item = |label: &'static str, on: bool| if cfg!(plugin_windows) { it(label, RCmd::DetachAll(on)) } else { it(label, RCmd::DetachAll(on)).off() };
+    let item = |label: &'static str, on: bool| {
+        if cfg!(plugin_windows) { it(label, RCmd::DetachAll(on)) } else { it(label, RCmd::DetachAll(on)).off() }
+    };
     vec![item("Attached", false), item("Detached", true)]
 }
 
@@ -1637,14 +1751,23 @@ pub fn stretch_items(all: bool) -> Vec<PItem> {
 fn ask_stretch(app: &mut App, all: bool, method: i32, sel: &[usize]) {
     use crate::dialog::{spans, Answer, Kind, Msg, Then};
     let chans = &app.state.session.project.channels;
-    let rows: Vec<usize> = (0..chans.len()).filter(|&r| chans[r].kind == ChannelKind::AudioClip && (all || sel.contains(&r))).collect();
+    let rows: Vec<usize> =
+        (0..chans.len()).filter(|&r| chans[r].kind == ChannelKind::AudioClip && (all || sel.contains(&r))).collect();
     if rows.is_empty() {
         return;
     }
     let name = lemon_sampler::params::STRETCH[lemon_sampler::params::stretch_index(method) as usize].to_lowercase();
     let which = if all { "All" } else { "Selected" };
-    let text = format!("{which} audio clip channels will be set to {name} mode. Some channels may need manual time adjustment.");
-    app.show_msg(Msg::new(Kind::Warning, "Confirm", spans(&[&text]), &[Answer::Ok, Answer::Cancel], Then::StretchClips(rows, method)));
+    let text = format!(
+        "{which} audio clip channels will be set to {name} mode. Some channels may need manual time adjustment."
+    );
+    app.show_msg(Msg::new(
+        Kind::Warning,
+        "Confirm",
+        spans(&[&text]),
+        &[Answer::Ok, Answer::Cancel],
+        Then::StretchClips(rows, method),
+    ));
 }
 
 /// Rows `rows` take stretch method `method`, their TIME, PITCH and MUL kept: the channel's sound settings, which the
@@ -1693,8 +1816,13 @@ pub fn channel_menu(s: &State, r: usize, x: f32, y: f32) -> Popup {
         it("Random color", RCmd::RandomColor(r)),
         PItem::sub("Change icon...", crate::playlist::icon_items(&s.session, r)),
         PItem::sep(),
-        if sampler { it("Load sample...", RCmd::LoadSample(r)) } else { PItem::new("Load sample...", Cmd::Nothing).off() },
-        it("Chokes itself", RCmd::CutItself(r)).mark(Mark::Check(s.session.project.channels.get(r).is_some_and(|c| cuts_itself(&c.misc)))),
+        if sampler {
+            it("Load sample...", RCmd::LoadSample(r))
+        } else {
+            PItem::new("Load sample...", Cmd::Nothing).off()
+        },
+        it("Chokes itself", RCmd::CutItself(r))
+            .mark(Mark::Check(s.session.project.channels.get(r).is_some_and(|c| cuts_itself(&c.misc)))),
         wave_item(s, r),
         PItem::sep(),
         PItem::sub("Insert", crate::plugin_menu::items(s, crate::plugin_menu::Target::Gen(Some(r)), true)),
@@ -1798,7 +1926,12 @@ fn burn_sel(s: &State) -> PItem {
 /// The Automation / Remote control / Value groups shared by knob and LED menus (§19). `other` is the mixer box, the
 /// LED or the tempo display (`crate::tempo_menu`) when `knob` is `None`: its Value group works on it (Haze's
 /// design).
-pub(crate) fn value_groups(s: &State, knob: Option<KnobId>, other: Option<crate::typein::Target>, auto: Option<(u32, String, f64)>) -> Vec<PItem> {
+pub(crate) fn value_groups(
+    s: &State,
+    knob: Option<KnobId>,
+    other: Option<crate::typein::Target>,
+    auto: Option<(u32, String, f64)>,
+) -> Vec<PItem> {
     // spec: ui/settings-choices.md "Advanced: Initialize controls automatically". Every control here has a target
     // (`App::automation_target`), the swing knob, the mixer box and the LED included (measured 2026-11-02, §19).
     let control = auto.as_ref().map(|a| (a.0, a.2));
@@ -1807,8 +1940,12 @@ pub(crate) fn value_groups(s: &State, knob: Option<KnobId>, other: Option<crate:
     // piano roll has no lane for the main swing, a channel's mixer track or its switch, so it stays greyed on the swing
     // knob, the mixer box and the LED.
     let piano = match knob {
-        Some(KnobId::ChanVol(r)) => Some(it("Edit automation in piano roll", RCmd::EventsInPiano(r, crate::piano::Lane::ChanVolume))),
-        Some(KnobId::ChanPan(r)) => Some(it("Edit automation in piano roll", RCmd::EventsInPiano(r, crate::piano::Lane::ChanPan))),
+        Some(KnobId::ChanVol(r)) => {
+            Some(it("Edit automation in piano roll", RCmd::EventsInPiano(r, crate::piano::Lane::ChanVolume)))
+        }
+        Some(KnobId::ChanPan(r)) => {
+            Some(it("Edit automation in piano roll", RCmd::EventsInPiano(r, crate::piano::Lane::ChanPan)))
+        }
         _ => None,
     };
     let mut v = vec![
@@ -1888,13 +2025,22 @@ fn box_set_items(s: &State, t: crate::typein::Target) -> Vec<PItem> {
         it(label, RCmd::SetBox(t, v)).mark(Mark::Radio(now == Some(v)))
     };
     let default = match t {
-        Target::RackTrack(r) => f64::from(s.session.project.channels.get(r).map_or(0, |c| (c.index + 1).min(crate::mixer::max_insert(&s.session.project)))),
+        Target::RackTrack(r) => f64::from(
+            s.session
+                .project
+                .channels
+                .get(r)
+                .map_or(0, |c| (c.index + 1).min(crate::mixer::max_insert(&s.session.project))),
+        ),
         Target::Tempo => crate::typein_ui::TEMPO_DEFAULT,
         _ => 1.0,
     };
     let mut v = vec![item("Default", default), PItem::sep()];
     match t {
-        Target::RackTrack(_) | Target::Tempo => v.extend([("Minimum", 0.0), ("25%", 0.25), ("50%", 0.5), ("75%", 0.75), ("Maximum", 1.0)].map(|(name, p)| item(name, at_position(s, t, p)))),
+        Target::RackTrack(_) | Target::Tempo => v.extend(
+            [("Minimum", 0.0), ("25%", 0.25), ("50%", 0.5), ("75%", 0.75), ("Maximum", 1.0)]
+                .map(|(name, p)| item(name, at_position(s, t, p))),
+        ),
         _ => v.extend([item("Off", 0.0), item("On", 1.0)]),
     }
     v
@@ -1909,9 +2055,14 @@ fn set_items(s: &State, k: KnobId) -> Vec<PItem> {
         let t = s.knob_text_at(k, v)?;
         Some(t.find(": ").map_or(t.clone(), |i| t[i + 2..].to_string()))
     };
-    let item = |name: &str, v: f32| it(at(v).map_or_else(|| name.to_string(), |t| format!("{name} ({t})")), RCmd::SetValue(k, v)).mark(Mark::Radio((now - v).abs() < 1e-6));
+    let item = |name: &str, v: f32| {
+        it(at(v).map_or_else(|| name.to_string(), |t| format!("{name} ({t})")), RCmd::SetValue(k, v))
+            .mark(Mark::Radio((now - v).abs() < 1e-6))
+    };
     let mut v = vec![item("Default", s.knob_default(k)), PItem::sep()];
-    v.extend([("Minimum", 0.0), ("25%", 0.25), ("50%", 0.5), ("75%", 0.75), ("Maximum", 1.0)].map(|(name, x)| item(name, x)));
+    v.extend(
+        [("Minimum", 0.0), ("25%", 0.25), ("50%", 0.5), ("75%", 0.75), ("Maximum", 1.0)].map(|(name, x)| item(name, x)),
+    );
     v
 }
 
@@ -1946,7 +2097,8 @@ pub fn led_menu(s: &State, r: usize, auto: Option<(u32, String, f64)>, x: f32, y
 pub fn loop_menu(s: &State, x: f32, y: f32) -> Popup {
     let t = loop_type(&s.session);
     let on = loop_mode(&s.session);
-    let burn = |label: &'static str, all: bool| if on { it(label, RCmd::Burn(all)) } else { it(label, RCmd::Burn(all)).off() };
+    let burn =
+        |label: &'static str, all: bool| if on { it(label, RCmd::Burn(all)) } else { it(label, RCmd::Burn(all)).off() };
     let items = vec![
         PItem::head("Loop type"),
         it("Loop step channels", RCmd::LoopType(0)).mark(Mark::Radio(t == 0)),
@@ -2020,10 +2172,23 @@ fn run_now(app: &mut App, c: RCmd) -> Option<String> {
         RCmd::Sort(by) => return sort(app, by),
         RCmd::LoadSample(r) => {
             // Starts in the folder of the channel's sample, when it has one.
-            let dir = app.state.session.project.channels.get(r).and_then(|c| c.sample_path.as_deref()).map(|p| crate::plugins::resolve_sample(&app.state.session.settings, p)).map(std::path::PathBuf::from);
-            let dlg = crate::filedlg::FileDlg::new(crate::filedlg::Mode::Open, "Load sample", "audio", crate::dialog::Then::RackSample(r))
-                .filter("Audio", &["wav", "mp3", "flac", "ogg", "aif", "aiff", "m4a"])
-                .start(dir.as_deref().and_then(std::path::Path::parent));
+            let dir = app
+                .state
+                .session
+                .project
+                .channels
+                .get(r)
+                .and_then(|c| c.sample_path.as_deref())
+                .map(|p| crate::plugins::resolve_sample(&app.state.session.settings, p))
+                .map(std::path::PathBuf::from);
+            let dlg = crate::filedlg::FileDlg::new(
+                crate::filedlg::Mode::Open,
+                "Load sample",
+                "audio",
+                crate::dialog::Then::RackSample(r),
+            )
+            .filter("Audio", &["wav", "mp3", "flac", "ogg", "aif", "aiff", "m4a"])
+            .start(dir.as_deref().and_then(std::path::Path::parent));
             app.file_dialog(dlg);
         }
         RCmd::PianoRoll(r) => {
@@ -2044,7 +2209,8 @@ fn run_now(app: &mut App, c: RCmd) -> Option<String> {
         RCmd::DeclickSel(mode) => return set_declick(app, &sel, mode),
         RCmd::ReceiveFrom(r, src) => lock_notes(app, &[src], Some(r)),
         RCmd::Unlock(r) => {
-            let held: Vec<NoteSrc> = NoteSrc::ALL.into_iter().filter(|&src| app.state.rack.note_lock[src as usize] == Some(r)).collect();
+            let held: Vec<NoteSrc> =
+                NoteSrc::ALL.into_iter().filter(|&src| app.state.rack.note_lock[src as usize] == Some(r)).collect();
             lock_notes(app, &held, None);
         }
         RCmd::StretchClips(all, method) => ask_stretch(app, all, method, &sel),
@@ -2235,9 +2401,13 @@ fn run_now(app: &mut App, c: RCmd) -> Option<String> {
             open_box(s, RBox::Transpose, crate::patterns::box_at_mouse(mouse));
             None
         }
-        RCmd::SwingSel(Some(p)) => swing_selected(s, f32::from(p) / 100.0).or_else(|| Some(format!("Swing mix {p}% for {} channel(s)", sel.len()))),
-        RCmd::TruncSel(on) => set_rows(s, SETTINGS, &sel, |s, r| set_channel!(s, r, truncate_swing: on))
-            .or_else(|| Some(format!("Truncate swing notes {} for {} channel(s)", if on { "on" } else { "off" }, sel.len()))),
+        RCmd::SwingSel(Some(p)) => swing_selected(s, f32::from(p) / 100.0)
+            .or_else(|| Some(format!("Swing mix {p}% for {} channel(s)", sel.len()))),
+        RCmd::TruncSel(on) => {
+            set_rows(s, SETTINGS, &sel, |s, r| set_channel!(s, r, truncate_swing: on)).or_else(|| {
+                Some(format!("Truncate swing notes {} for {} channel(s)", if on { "on" } else { "off" }, sel.len()))
+            })
+        }
         RCmd::CutItself(r) => {
             let group = cut_itself_group(&s.session, r);
             group.and_then(|g| set_rows(s, SETTINGS, &[r], |s, r| set_channel!(s, r, cut: g, cut_by: g)))
@@ -2264,7 +2434,8 @@ fn run_now(app: &mut App, c: RCmd) -> Option<String> {
             None
         }
         RCmd::ZipSel => {
-            let rows: BTreeSet<usize> = zipped_rows(&s.session.project).into_iter().chain(sel.iter().copied()).collect();
+            let rows: BTreeSet<usize> =
+                zipped_rows(&s.session.project).into_iter().chain(sel.iter().copied()).collect();
             zip_rows(s, &rows);
             autosize(s);
             None
@@ -2358,7 +2529,10 @@ fn run_now(app: &mut App, c: RCmd) -> Option<String> {
 pub fn open_fill(s: &mut State, r: usize) {
     let len = pattern_steps(&s.session).min(64);
     let steps = row_steps(&s.session, r, len);
-    let at = (((s.screen.0 - crate::views::rack::FILL_W) / 2.0).round(), ((s.screen.1 - crate::views::rack::FILL_H) / 2.0).round().max(90.0));
+    let at = (
+        ((s.screen.0 - crate::views::rack::FILL_W) / 2.0).round(),
+        ((s.screen.1 - crate::views::rack::FILL_H) / 2.0).round().max(90.0),
+    );
     s.rack.fill = Some(FillDlg { row: r, kind: FillType::Manual, len, amount: 4, rotate: 0, steps, at });
 }
 
@@ -2369,7 +2543,9 @@ pub fn open_fill(s: &mut State, r: usize) {
 /// stretches on its next tick. A hint counts the channels. No undo step: the lengths are worked out, not edited
 /// (ui/playlist.md §9c).
 fn restretch_all(app: &mut App) -> Option<String> {
-    let rows: Vec<usize> = (0..app.state.session.project.channels.len()).filter(|&r| tempo_fitted(&app.state.session.project.channels[r])).collect();
+    let rows: Vec<usize> = (0..app.state.session.project.channels.len())
+        .filter(|&r| tempo_fitted(&app.state.session.project.channels[r]))
+        .collect();
     if crate::edit::playlist::fit_all(&mut app.state.session) {
         app.damage_win(Win::Playlist);
     }
@@ -2405,7 +2581,8 @@ pub fn play_project(s: &State) -> Project {
 /// Loop button > Burn: write the loops into the current pattern's notes and drop the loop lengths.
 fn burn(s: &mut State, all: bool) -> Option<String> {
     let looping = loop_rows(&s.session);
-    let rows: Vec<usize> = if all { looping } else { s.rack.sel.iter().copied().filter(|r| looping.contains(r)).collect() };
+    let rows: Vec<usize> =
+        if all { looping } else { s.rack.sel.iter().copied().filter(|r| looping.contains(r)).collect() };
     let mut p = s.session.project.clone();
     expand_loops(&mut p, &s.session, Some(&rows));
     let burnt = p.pattern(s.pattern()).map(|q| q.notes.clone()).unwrap_or_default();
@@ -2415,15 +2592,28 @@ fn burn(s: &mut State, all: bool) -> Option<String> {
         .iter()
         .filter_map(|&r| {
             let ch = s.session.project.channels.get(r)?;
-            Some((ch.id.0, burnt.iter().filter(|n| n.channel == ch.index).copied().collect(), loop_put(&s.session, r, None)))
+            Some((
+                ch.id.0,
+                burnt.iter().filter(|n| n.channel == ch.index).copied().collect(),
+                loop_put(&s.session, r, None),
+            ))
         })
         .collect();
     on_pattern(s, "Burn loops", None, false, |_, pattern| {
         let mut c: Vec<Command> = parts
             .iter()
-            .map(|(channel, notes, _)| Command::SetNotes { pattern, channel: Some(*channel), notes: notes.iter().map(|n| crate::control::command::NoteIn::of(n, *channel)).collect() })
+            .map(|(channel, notes, _)| Command::SetNotes {
+                pattern,
+                channel: Some(*channel),
+                notes: notes.iter().map(|n| crate::control::command::NoteIn::of(n, *channel)).collect(),
+            })
             .collect();
-        let loops: Vec<crate::control::command::LoopIn> = parts.iter().filter_map(|(channel, _, l)| l.map(|(_, value)| crate::control::command::LoopIn { channel: *channel, value })).collect();
+        let loops: Vec<crate::control::command::LoopIn> = parts
+            .iter()
+            .filter_map(|(channel, _, l)| {
+                l.map(|(_, value)| crate::control::command::LoopIn { channel: *channel, value })
+            })
+            .collect();
         if !loops.is_empty() {
             c.push(Command::SetLoops { pattern, mode: None, loops });
         }
@@ -2464,7 +2654,10 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         Key::Named(NamedKey::ArrowDown) if alt => RCmd::MoveSel(1),
         Key::Named(k @ (NamedKey::ArrowUp | NamedKey::ArrowDown)) if !ctrl => {
             let rows = shown(&s.session);
-            let cur = rows.iter().position(|&r| Some(&r) == s.rack.sel.iter().next()).or_else(|| rows.iter().position(|&r| r == focus));
+            let cur = rows
+                .iter()
+                .position(|&r| Some(&r) == s.rack.sel.iter().next())
+                .or_else(|| rows.iter().position(|&r| r == focus));
             let next = match (cur, k) {
                 (Some(i), NamedKey::ArrowUp) => i.saturating_sub(1),
                 (Some(i), _) => (i + 1).min(rows.len().saturating_sub(1)),
@@ -2477,7 +2670,9 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
             app.invalidate();
             return true;
         }
-        Key::Named(k @ (NamedKey::ArrowLeft | NamedKey::ArrowRight)) if ctrl && shift => RCmd::Rotate(focus, if *k == NamedKey::ArrowLeft { -1 } else { 1 }),
+        Key::Named(k @ (NamedKey::ArrowLeft | NamedKey::ArrowRight)) if ctrl && shift => {
+            RCmd::Rotate(focus, if *k == NamedKey::ArrowLeft { -1 } else { 1 })
+        }
         Key::Named(k @ (NamedKey::PageUp | NamedKey::PageDown)) => {
             let mut all = vec![Filter::All];
             all.extend((0..groups(&s.session.project).len()).map(Filter::Group));
@@ -2512,7 +2707,9 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         }
         // (shift / ctrl +) 0..9: mute / solo channels 1..10 when the typing keyboard does not take the digits (§10); it
         // takes the plain ones only, so Ctrl + a digit solos with it on too.
-        Key::Character(c) if !alt && (ctrl || !app.typing_on()) && c.len() == 1 && c.chars().all(|d| d.is_ascii_digit()) => {
+        Key::Character(c)
+            if !alt && (ctrl || !app.typing_on()) && c.len() == 1 && c.chars().all(|d| d.is_ascii_digit()) =>
+        {
             let d = c.parse::<usize>().unwrap_or(0);
             let r = if d == 0 { 9 } else { d - 1 };
             let s = &mut app.state;
@@ -2583,7 +2780,10 @@ pub fn fill_hit(s: &mut State, h: FillHit) {
             let n = f.len.max(1) as i32;
             if f.kind == FillType::Manual {
                 let k = d.rem_euclid(n) as usize;
-                { let n = f.steps.len(); f.steps.rotate_right(k.min(n)); }
+                {
+                    let n = f.steps.len();
+                    f.steps.rotate_right(k.min(n));
+                }
             } else {
                 f.rotate = (f.rotate as i32 + d).rem_euclid(n) as u32;
             }
@@ -2636,13 +2836,24 @@ pub fn graph_set(s: &mut State, k: u32, v: f32) -> Option<String> {
     let ps = per_step(&s.session);
     let tab = s.rack.graph_tab;
     let mut notes = row_notes(&s.session, r);
-    let idx = notes.iter().enumerate().filter(|(_, x)| x.channel == ch && x.position / ps <= k).max_by_key(|(_, x)| x.position).map(|(i, _)| i)?;
+    let idx = notes
+        .iter()
+        .enumerate()
+        .filter(|(_, x)| x.channel == ch && x.position / ps <= k)
+        .max_by_key(|(_, x)| x.position)
+        .map(|(i, _)| i)?;
     tab.set(&mut notes[idx], v, ps);
     let text = tab.text(&notes[idx], ps);
     crate::mixer::track_ids(s);
     let channel = ch_id(s, r)?;
     let name = if tab == Tab::Vel { "Graph editor change velocity" } else { "Graph editor change" };
-    let set = move |_: &State, pattern| vec![Command::SetNotes { pattern, channel: Some(channel), notes: notes.iter().map(|n| crate::control::command::NoteIn::of(n, channel)).collect() }];
+    let set = move |_: &State, pattern| {
+        vec![Command::SetNotes {
+            pattern,
+            channel: Some(channel),
+            notes: notes.iter().map(|n| crate::control::command::NoteIn::of(n, channel)).collect(),
+        }]
+    };
     if let Some(e) = on_pattern(s, name, Some(crate::history::Run::Graph), false, set) {
         s.message = Some(e);
     }
@@ -2656,7 +2867,11 @@ pub fn graph_set(s: &mut State, k: u32, v: f32) -> Option<String> {
 pub fn filter_menu(s: &crate::session::Session, x: f32, y: f32) -> Popup {
     let f = filter(&s.project);
     let mut items = vec![it("All", RCmd::SetFilter(Filter::All)).mark(Mark::Radio(f == Filter::All))];
-    items.extend(groups(&s.project).iter().enumerate().map(|(i, g)| it(g.name.clone(), RCmd::SetFilter(Filter::Group(i))).mark(Mark::Radio(f == Filter::Group(i)))));
+    items.extend(
+        groups(&s.project).iter().enumerate().map(|(i, g)| {
+            it(g.name.clone(), RCmd::SetFilter(Filter::Group(i))).mark(Mark::Radio(f == Filter::Group(i)))
+        }),
+    );
     items.push(it("Unsorted", RCmd::SetFilter(Filter::Unsorted)).mark(Mark::Radio(f == Filter::Unsorted)));
     Popup { x, y, items, sub: None, scroll: [0; 2] }
 }
@@ -2666,7 +2881,17 @@ pub fn filter_edit_menu(s: &crate::session::Session, x: f32, y: f32) -> Popup {
     let group = matches!(filter(&s.project), Filter::Group(_));
     let del = it("Delete filter group", RCmd::DeleteGroup);
     let ren = it("Rename filter group", RCmd::RenameGroup);
-    Popup { x, y, items: vec![it("Add filter group", RCmd::AddGroup), if group { del } else { del.off() }, if group { ren } else { ren.off() }], sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items: vec![
+            it("Add filter group", RCmd::AddGroup),
+            if group { del } else { del.off() },
+            if group { ren } else { ren.off() },
+        ],
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 /// Pattern length box right click (§7).
@@ -2706,7 +2931,10 @@ pub fn outputs_menu(app: &App, r: usize) -> Option<PItem> {
         let mut picks = vec![PItem::new("None", Cmd::Rack(RCmd::Output(r, k, 0))).mark(Mark::Radio(port == 0))];
         for t in own.saturating_add(1)..=last {
             let p = usize::from(t - own);
-            picks.push(PItem::new(format!("{t}. {}", session::edit::mixer::name(s, t)), Cmd::Rack(RCmd::Output(r, k, p))).mark(Mark::Radio(port == p)));
+            picks.push(
+                PItem::new(format!("{t}. {}", session::edit::mixer::name(s, t)), Cmd::Rack(RCmd::Output(r, k, p)))
+                    .mark(Mark::Radio(port == p)),
+            );
         }
         // A port the saved state names past the last track plays nowhere; it stays as saved.
         items.push(PItem::sub(format!("{}. {name}", k + 2), picks));
@@ -2810,7 +3038,9 @@ mod tests {
         assert_eq!(a.state.session.project.current_pattern, Some(2));
         assert!(a.unsaved());
         assert_eq!(a.state.session.history.done(), steps, "no step");
-        crate::control_ui::edit(&mut a.state, "Project step", crate::control::command::Region::Project, |s| s.session.project.get_mut().main_volume = Some(50));
+        crate::control_ui::edit(&mut a.state, "Project step", crate::control::command::Region::Project, |s| {
+            s.session.project.get_mut().main_volume = Some(50)
+        });
         a.state.set_pattern(3);
         assert!(crate::history_ui::undo(&mut a.state).is_some());
         assert_eq!(a.state.pattern(), 3, "the undo left it");
@@ -2829,7 +3059,9 @@ mod tests {
         assert_eq!(a.state.session.project.song_mode, Some(!song));
         assert!(!a.unsaved());
         assert_eq!(a.state.session.history.done(), steps, "no step");
-        crate::control_ui::edit(&mut a.state, "Project step", crate::control::command::Region::Project, |s| s.session.project.get_mut().main_volume = Some(50));
+        crate::control_ui::edit(&mut a.state, "Project step", crate::control::command::Region::Project, |s| {
+            s.session.project.get_mut().main_volume = Some(50)
+        });
         a.state.set_song_mode(song);
         assert!(crate::history_ui::undo(&mut a.state).is_some());
         assert_eq!(a.state.song_mode(), song, "the undo left it");
@@ -2846,7 +3078,9 @@ mod tests {
         toggle_lock(&mut a.state.session, 0);
         assert!(is_locked(&a.state.session, 0) && !a.unsaved());
         assert_eq!(a.state.session.history.done(), steps, "no step");
-        crate::control_ui::edit(&mut a.state, "Project step", crate::control::command::Region::Project, |s| s.session.project.get_mut().main_volume = Some(50));
+        crate::control_ui::edit(&mut a.state, "Project step", crate::control::command::Region::Project, |s| {
+            s.session.project.get_mut().main_volume = Some(50)
+        });
         assert!(a.unsaved());
         toggle_lock(&mut a.state.session, 1);
         assert!(crate::history_ui::undo(&mut a.state).is_some(), "the project step undone");
@@ -2915,11 +3149,17 @@ mod tests {
         let p2 = crate::edit::patterns::pat_mut(&mut a.state.session, 2);
         p2.notes.push(model::Note::step(ch, 0));
         (p2.loops, p2.loop_mode) = (vec![(ch, 4)], None);
-        crate::control_ui::edit(&mut a.state, "Project step", crate::control::command::Region::Project, |s| s.session.project.get_mut().main_volume = Some(50));
+        crate::control_ui::edit(&mut a.state, "Project step", crate::control::command::Region::Project, |s| {
+            s.session.project.get_mut().main_volume = Some(50)
+        });
         a.state.set_pattern(2);
         assert!(crate::history_ui::undo(&mut a.state).is_some());
         assert_eq!(a.state.pattern(), 2, "the pattern shown stays");
-        assert_eq!((loop_lens(&a.state.session), loop_mode(&a.state.session)), ([(0, 4)].into(), false), "pattern 2's own loops (mode off)");
+        assert_eq!(
+            (loop_lens(&a.state.session), loop_mode(&a.state.session)),
+            ([(0, 4)].into(), false),
+            "pattern 2's own loops (mode off)"
+        );
         a.state.set_pattern(3);
         assert_eq!(a.state.session.project.pattern(1).cloned(), before, "pattern 1's loops as they were");
     }
@@ -2967,7 +3207,23 @@ mod tests {
         a.state.session.path = None;
         // A pattern with nothing in it is not saved: pattern 2 gets a note.
         let ch = a.state.session.project.channels[0].index;
-        let note = model::Note { id: model::Id::NONE, position: 0, length: 96, channel: ch, key: 60, fine_pitch: 120, release: 64, pan: 64, velocity: 100, mod_x: 128, mod_y: 128, flags: 0x4000, group: 0, unk14: 0, repeat: 0 };
+        let note = model::Note {
+            id: model::Id::NONE,
+            position: 0,
+            length: 96,
+            channel: ch,
+            key: 60,
+            fine_pitch: 120,
+            release: 64,
+            pan: 64,
+            velocity: 100,
+            mod_x: 128,
+            mod_y: 128,
+            flags: 0x4000,
+            group: 0,
+            unk14: 0,
+            repeat: 0,
+        };
         crate::edit::patterns::pat_mut(&mut a.state.session, 2).notes.push(note);
         a.state.set_pattern(2);
         put_loop(&mut a.state.session, 0, Some(8));
@@ -3010,7 +3266,10 @@ mod tests {
         let items = set(&app);
         let labels: Vec<_> = items.iter().map(|i| i.label.to_string()).collect();
         assert_eq!(labels[0], "Default (Centered)", "{labels:?}");
-        assert_eq!(&labels[2..], ["Minimum (100% left)", "25% (50% left)", "50% (Centered)", "75% (50% right)", "Maximum (100% right)"]);
+        assert_eq!(
+            &labels[2..],
+            ["Minimum (100% left)", "25% (50% left)", "50% (Centered)", "75% (50% right)", "Maximum (100% right)"]
+        );
         assert_eq!(items.iter().filter(|i| i.mark == Mark::Radio(true)).count(), 2, "Default and 50% both match");
         let Cmd::Rack(c) = items[6].cmd.clone() else { panic!("{:?}", items[6].cmd) };
         run(&mut app, c);
@@ -3029,7 +3288,9 @@ mod tests {
         use crate::typein_ui::accept;
         use crate::typein_ui::caption;
         let mut app = App::new(None);
-        let type_in = |m: Popup| m.items.iter().find(|i| i.label == "Enter value...").map(|i| (i.enabled, i.cmd.clone())).unwrap();
+        let type_in = |m: Popup| {
+            m.items.iter().find(|i| i.label == "Enter value...").map(|i| (i.enabled, i.cmd.clone())).unwrap()
+        };
         assert_eq!(type_in(mixer_menu(&app.state, 0, None, 0.0, 0.0)), (true, Cmd::TypeIn(Target::RackTrack(0))));
         assert_eq!(type_in(led_menu(&app.state, 1, None, 0.0, 0.0)), (true, Cmd::TypeIn(Target::RackLed(1))));
 
@@ -3116,7 +3377,14 @@ mod tests {
     #[test]
     fn options_burn_selected_loops() {
         let mut app = App::new(None);
-        let burn = |app: &App| options_menu(&app.state, 0.0, 0.0).items.iter().find(|i| i.label == "Burn selected loops to pattern").map(|i| (i.enabled, i.cmd.clone())).unwrap();
+        let burn = |app: &App| {
+            options_menu(&app.state, 0.0, 0.0)
+                .items
+                .iter()
+                .find(|i| i.label == "Burn selected loops to pattern")
+                .map(|i| (i.enabled, i.cmd.clone()))
+                .unwrap()
+        };
         assert_eq!(burn(&app).0, false);
         set_loop_mode(&mut app.state.session, true);
         put_loop(&mut app.state.session, 0, Some(3));
@@ -3143,7 +3411,10 @@ mod tests {
             sub.iter().map(|i| (i.label.to_string(), i.enabled, i.cmd.clone())).collect::<Vec<_>>()
         };
         let row = |new: bool| Cmd::Rack(RCmd::BurnMidi(1, new));
-        assert_eq!(burn(&app, 1), [("Current pattern".to_string(), true, row(false)), ("New pattern".to_string(), true, row(true))]);
+        assert_eq!(
+            burn(&app, 1),
+            [("Current pattern".to_string(), true, row(false)), ("New pattern".to_string(), true, row(true))]
+        );
         let knob = crate::knobs::KnobId::ChanVol(0);
         let (tgt, name, v) = app.automation_target(&crate::app::Action::Knob(knob)).unwrap();
         crate::playlist::run(&mut app, Cmd::CreateAutomation(tgt, name, v));
@@ -3169,7 +3440,9 @@ mod tests {
     #[test]
     fn live_options_tick_and_always_show_loop_boxes() {
         let mut app = App::new(None);
-        let find = |m: Popup, label: &str| m.items.iter().find(|i| i.label == label).map(|i| (i.enabled, i.mark.clone())).unwrap();
+        let find = |m: Popup, label: &str| {
+            m.items.iter().find(|i| i.label == label).map(|i| (i.enabled, i.mark.clone())).unwrap()
+        };
         for label in [FOCUS_ON_PLAY, MUTE_REMOVED, COMPLETE_PREVIEW, PREVIEW_MUTE, AUTO_FILTER] {
             let tick = app.state.rack.opts.contains(label);
             assert_eq!(find(options_menu(&app.state, 0.0, 0.0), label), (true, Mark::Check(tick)), "{label}");
@@ -3188,8 +3461,15 @@ mod tests {
         assert!(loop_boxes(&app.state) && !loop_mode(&app.state.session));
         assert_eq!(app.state.rack_size.0, w + LOOP_W, "room for the boxes");
         put_loop(&mut app.state.session, 1, Some(5));
-        assert_eq!((loop_box_len(&app.state.session, 1), loop_box_len(&app.state.session, 0)), (5, pattern_steps(&app.state.session)));
-        assert_eq!(row_len(&app.state.session, 1), pattern_steps(&app.state.session), "loop mode off: the length plays no part");
+        assert_eq!(
+            (loop_box_len(&app.state.session, 1), loop_box_len(&app.state.session, 0)),
+            (5, pattern_steps(&app.state.session))
+        );
+        assert_eq!(
+            row_len(&app.state.session, 1),
+            pattern_steps(&app.state.session),
+            "loop mode off: the length plays no part"
+        );
         run(&mut app, RCmd::Opt(ALWAYS_ADVANCED));
         assert!(!loop_boxes(&app.state));
         assert_eq!(app.state.rack_size.0, w);
@@ -3203,15 +3483,33 @@ mod tests {
         let s = &mut app.state;
         let ch = s.session.project.channels[0].index;
         let ps = per_step(&s.session);
-        let at = |s: &State| s.session.project.pattern(s.pattern()).map(|p| p.notes.iter().filter(|n| n.channel == ch && n.position / ps == 3).copied().collect::<Vec<_>>()).unwrap_or_default();
+        let at = |s: &State| {
+            s.session
+                .project
+                .pattern(s.pattern())
+                .map(|p| {
+                    p.notes.iter().filter(|n| n.channel == ch && n.position / ps == 3).copied().collect::<Vec<_>>()
+                })
+                .unwrap_or_default()
+        };
         set_step(s, 0, 3, true);
-        { let n = s.pattern().max(1); crate::edit::patterns::pat_mut(&mut s.session, n) }.notes.iter_mut().filter(|n| n.channel == ch && n.position / ps == 3).for_each(|n| n.velocity = 33);
+        {
+            let n = s.pattern().max(1);
+            crate::edit::patterns::pat_mut(&mut s.session, n)
+        }
+        .notes
+        .iter_mut()
+        .filter(|n| n.channel == ch && n.position / ps == 3)
+        .for_each(|n| n.velocity = 33);
         run(&mut app, RCmd::Opt(MUTE_REMOVED));
         let s = &mut app.state;
         set_step(s, 0, 3, false);
         let notes = at(s);
         assert!(notes.len() == 1 && notes[0].muted() && notes[0].velocity == 33, "{notes:?}");
-        assert!(!step_on(&s.session.project.pattern(s.pattern()).unwrap().notes, ch, 3, ps), "a muted note shows as off");
+        assert!(
+            !step_on(&s.session.project.pattern(s.pattern()).unwrap().notes, ch, 3, ps),
+            "a muted note shows as off"
+        );
         set_step(s, 0, 3, true);
         let notes = at(s);
         assert!(notes.len() == 1 && !notes[0].muted() && notes[0].velocity == 33, "back with its velocity: {notes:?}");
@@ -3228,7 +3526,11 @@ mod tests {
         let custom = |app: &App| {
             let m = options_menu(&app.state, 0.0, 0.0);
             let w = m.items.iter().find(|i| i.label == "Channel button width").unwrap();
-            w.children.iter().find(|i| i.label.starts_with("Custom")).map(|i| (i.label.to_string(), i.enabled, i.mark.clone())).unwrap()
+            w.children
+                .iter()
+                .find(|i| i.label.starts_with("Custom"))
+                .map(|i| (i.label.to_string(), i.enabled, i.mark.clone()))
+                .unwrap()
         };
         assert_eq!(custom(&app), ("Custom".to_string(), true, Mark::Radio(false)));
         let typed = |app: &mut App, text: &str| {
@@ -3256,7 +3558,14 @@ mod tests {
     #[test]
     fn advanced_looping_loop_points() {
         let mut app = App::new(None);
-        let item = |app: &App| loop_menu(&app.state, 0.0, 0.0).items.iter().find(|i| i.label == "Advanced looping").map(|i| (i.enabled, i.mark.clone())).unwrap();
+        let item = |app: &App| {
+            loop_menu(&app.state, 0.0, 0.0)
+                .items
+                .iter()
+                .find(|i| i.label == "Advanced looping")
+                .map(|i| (i.enabled, i.mark.clone()))
+                .unwrap()
+        };
         assert_eq!(item(&app), (true, Mark::Radio(false)));
         run(&mut app, RCmd::LoopType(2));
         assert_eq!(item(&app), (true, Mark::Radio(true)));
@@ -3271,7 +3580,11 @@ mod tests {
         p.notes.sort_by_key(|x| (x.position, x.channel));
         assert_eq!((pattern_steps(&s.session), beat_steps(&s.session), bar_steps(&s.session)), (16, 4, 16));
 
-        assert_eq!((loop_box_text(&s.session, 0), loop_box_value(&s.session, 0), row_len(&s.session, 0)), ("···".to_string(), 0, 16), "no loop point: no loop");
+        assert_eq!(
+            (loop_box_text(&s.session, 0), loop_box_value(&s.session, 0), row_len(&s.session, 0)),
+            ("···".to_string(), 0, 16),
+            "no loop point: no loop"
+        );
         assert_eq!(set_loop_box(&mut s.session, 0, 1), "Loop point: Step");
         assert_eq!(row_len(&s.session, 0), 6, "the last used step");
         set_loop_box(&mut s.session, 0, 2);
@@ -3281,10 +3594,16 @@ mod tests {
         set_loop_box(&mut s.session, 0, 2);
 
         // Playback repeats the first beat-rounded 8 steps over the pattern.
-        let steps = |p: &Project| p.pattern(n).unwrap().notes.iter().filter(|x| x.channel == ch).map(|x| x.position / ps).collect::<Vec<_>>();
+        let steps = |p: &Project| {
+            p.pattern(n).unwrap().notes.iter().filter(|x| x.channel == ch).map(|x| x.position / ps).collect::<Vec<_>>()
+        };
         assert_eq!(steps(&play_project(s)), [0, 5, 8, 13]);
         // Saved as the loop point, as FL 24.1.1 writes it.
-        assert!(s.session.project.pattern(n).unwrap().loops.contains(&(ch, model::Pattern::LOOP_BEAT)), "{:?}", s.session.project.pattern(n).unwrap().loops);
+        assert!(
+            s.session.project.pattern(n).unwrap().loops.contains(&(ch, model::Pattern::LOOP_BEAT)),
+            "{:?}",
+            s.session.project.pattern(n).unwrap().loops
+        );
         // Burned: written into the pattern, the loop point gone.
         s.rack.sel = BTreeSet::from([0]);
         run(&mut app, RCmd::Burn(false));
@@ -3300,7 +3619,14 @@ mod tests {
     fn auto_switch_display_filter() {
         let mut app = App::new(None);
         let s = &mut app.state;
-        set_groups(&mut s.session, &[Group { name: "Drums".into(), members: BTreeSet::from([0, 1]) }, Group { name: "Keys".into(), members: BTreeSet::from([2]) }], None);
+        set_groups(
+            &mut s.session,
+            &[
+                Group { name: "Drums".into(), members: BTreeSet::from([0, 1]) },
+                Group { name: "Keys".into(), members: BTreeSet::from([2]) },
+            ],
+            None,
+        );
         set_filter(&mut s.session, Filter::Group(0));
         s.selected_channel = 2;
         assert!(!filter_tick(s), "unticked");
@@ -3345,7 +3671,8 @@ mod tests {
     fn options_swing_mix_layer_and_color_for_selected() {
         let mut app = App::new(None);
         assert!(app.state.session.project.channels.len() >= 4);
-        let swing = |app: &App| app.state.session.project.channels.iter().take(4).map(|c| c.misc.swing).collect::<Vec<_>>();
+        let swing =
+            |app: &App| app.state.session.project.channels.iter().take(4).map(|c| c.misc.swing).collect::<Vec<_>>();
         let enabled = |app: &App, label: &str| {
             let m = options_menu(&app.state, 0.0, 0.0);
             let find = |items: &[PItem]| items.iter().find(|i| i.label == label).map(|i| i.enabled);
@@ -3355,14 +3682,20 @@ mod tests {
         assert_eq!(enabled(&app, "Create layer with selected channels"), Some(false));
         assert_eq!(enabled(&app, "50%"), Some(false));
         app.state.rack.sel = BTreeSet::from([0, 2]);
-        assert_eq!((enabled(&app, "Create layer with selected channels"), enabled(&app, "Custom..."), enabled(&app, "All...")), (Some(true), Some(true), Some(true)));
+        assert_eq!(
+            (enabled(&app, "Create layer with selected channels"), enabled(&app, "Custom..."), enabled(&app, "All...")),
+            (Some(true), Some(true), Some(true))
+        );
 
         assert_eq!(run(&mut app, RCmd::SwingSel(Some(50))).as_deref(), Some("Swing mix 50% for 2 channel(s)"));
         assert_eq!(swing(&app), [0.5, 1.0, 0.5, 1.0]);
         crate::history_ui::undo(&mut app.state);
         assert_eq!(swing(&app), [1.0; 4], "one undo step");
         run(&mut app, RCmd::SwingSel(None));
-        assert_eq!(app.state.pat_ui.name_box.as_ref().map(|b| (b.target, b.text.clone())), Some((crate::patterns::BoxTarget::Rack(RBox::SwingMix), "100".into())));
+        assert_eq!(
+            app.state.pat_ui.name_box.as_ref().map(|b| (b.target, b.text.clone())),
+            Some((crate::patterns::BoxTarget::Rack(RBox::SwingMix), "100".into()))
+        );
         app.state.pat_ui.name_box.as_mut().unwrap().text = "25".into();
         crate::patterns::accept(&mut app.state);
         assert_eq!(swing(&app), [0.25, 1.0, 0.25, 1.0]);
@@ -3371,11 +3704,16 @@ mod tests {
         assert!(app.state.pat_ui.name_box.as_ref().is_some_and(|b| b.palette));
         crate::patterns::set_color(&mut app.state, 3);
         let c = |r: usize| app.state.session.project.channels[r].color;
-        assert!(c(0).is_some() && c(0) == c(2) && c(1) != c(0) && app.state.pat_ui.name_box.is_none(), "both selected, the box closes");
+        assert!(
+            c(0).is_some() && c(0) == c(2) && c(1) != c(0) && app.state.pat_ui.name_box.is_none(),
+            "both selected, the box closes"
+        );
 
         // Truncate swing notes for the selection; Turn off clears it.
         assert_eq!(run(&mut app, RCmd::TruncSel(true)).as_deref(), Some("Truncate swing notes on for 2 channel(s)"));
-        let trunc = |app: &App| app.state.session.project.channels.iter().take(3).map(|c| c.misc.truncate_swing).collect::<Vec<_>>();
+        let trunc = |app: &App| {
+            app.state.session.project.channels.iter().take(3).map(|c| c.misc.truncate_swing).collect::<Vec<_>>()
+        };
         assert_eq!(trunc(&app), [true, false, true]);
         run(&mut app, RCmd::TruncSel(false));
         assert_eq!(trunc(&app), [false; 3]);
@@ -3385,11 +3723,19 @@ mod tests {
             (c.misc.cut, c.misc.cut_by) = (0, 0);
         }
         app.state.session.project.get_mut().channels[3].misc.cut_by = 1;
-        let cut = |app: &App, r: usize| (app.state.session.project.channels[r].misc.cut, app.state.session.project.channels[r].misc.cut_by);
+        let cut = |app: &App, r: usize| {
+            (app.state.session.project.channels[r].misc.cut, app.state.session.project.channels[r].misc.cut_by)
+        };
         run(&mut app, RCmd::CutItself(0));
         run(&mut app, RCmd::CutItself(1));
         assert_eq!((cut(&app, 0), cut(&app, 1)), ((2, 2), (3, 3)));
-        let ticked = |app: &App, r: usize| channel_menu(&app.state, r, 0.0, 0.0).items.iter().find(|i| i.label == "Chokes itself").map(|i| (i.enabled, i.mark));
+        let ticked = |app: &App, r: usize| {
+            channel_menu(&app.state, r, 0.0, 0.0)
+                .items
+                .iter()
+                .find(|i| i.label == "Chokes itself")
+                .map(|i| (i.enabled, i.mark))
+        };
         assert_eq!(ticked(&app, 0), Some((true, Mark::Check(true))));
         run(&mut app, RCmd::CutItself(0));
         assert_eq!(cut(&app, 0), (0, 0));
@@ -3403,7 +3749,10 @@ mod tests {
         let kids = vec![app.state.session.project.channels[0].index, app.state.session.project.channels[2].index];
         run(&mut app, RCmd::LayerSel);
         let l = app.state.session.project.channels.last().unwrap();
-        assert_eq!((app.state.session.project.channels.len(), l.kind, l.layer_children.clone()), (n + 1, model::ChannelKind::Layer, kids));
+        assert_eq!(
+            (app.state.session.project.channels.len(), l.kind, l.layer_children.clone()),
+            (n + 1, model::ChannelKind::Layer, kids)
+        );
     }
 
     /// Ctrl+C / Ctrl+X / Ctrl+V with the rack in front (§11, §20): copy takes the selected channels' steps, a row each;
@@ -3422,7 +3771,8 @@ mod tests {
         set_step(&mut app.state, 0, 0, true);
         set_step(&mut app.state, 0, 4, true);
         set_step(&mut app.state, 1, 2, true);
-        let steps = |app: &App, r: usize| row_notes(&app.state.session, r).iter().map(|n| n.position / ps).collect::<Vec<_>>();
+        let steps =
+            |app: &App, r: usize| row_notes(&app.state.session, r).iter().map(|n| n.position / ps).collect::<Vec<_>>();
         let key = |app: &mut App, k: &str| app.key(&Key::Character(k.into()), true, false);
         app.state.rack.sel = BTreeSet::from([0, 1]);
         key(&mut app, "c");
@@ -3470,7 +3820,12 @@ mod tests {
         press(&mut app, KeyCode::Digit2, "2", false);
         assert!(on(&app)[1], "typing keyboard on: 2 plays a note");
         press(&mut app, KeyCode::Digit3, "3", true);
-        assert_eq!(on(&app).iter().filter(|&&e| e).count(), 1, "typing keyboard on: Ctrl+3 solos channel 3: {:?}", on(&app));
+        assert_eq!(
+            on(&app).iter().filter(|&&e| e).count(),
+            1,
+            "typing keyboard on: Ctrl+3 solos channel 3: {:?}",
+            on(&app)
+        );
         assert!(on(&app)[2]);
     }
 
@@ -3510,7 +3865,10 @@ mod tests {
         app.state.raise(Win::PluginPalette);
         app.state.rack.select_only(2);
         move_selected(&mut app, -1);
-        assert_eq!((app.state.container.at, app.state.palette.target), ((1, crate::container::CHANNEL), crate::plugin_menu::Target::Replace(1)));
+        assert_eq!(
+            (app.state.container.at, app.state.palette.target),
+            ((1, crate::container::CHANNEL), crate::plugin_menu::Target::Replace(1))
+        );
         delete_step(&mut app, &[1]);
         assert!(!app.state.shown(Win::Container) && !app.state.shown(Win::PluginPalette), "their row went");
     }
@@ -3569,11 +3927,17 @@ mod tests {
         app.state.session.project.get_mut().patterns[0].notes = vec![model::Note::step(2, 0)];
         clone_rows(&mut app, &[2]);
         assert_eq!(app.state.session.project.channels.len(), n + 1);
-        assert_eq!(app.state.session.project.channels[3].rack.origin, app.state.session.project.channels[2].rack.origin, "a clone keeps its source block");
+        assert_eq!(
+            app.state.session.project.channels[3].rack.origin, app.state.session.project.channels[2].rack.origin,
+            "a clone keeps its source block"
+        );
         app.state.rack.select_only(2);
         move_selected(&mut app, -1);
         assert_eq!(name(&app, 1), n2);
-        assert!(app.state.session.project.patterns[0].notes.iter().any(|x| x.channel == 1), "the note moved with its channel");
+        assert!(
+            app.state.session.project.patterns[0].notes.iter().any(|x| x.channel == 1),
+            "the note moved with its channel"
+        );
         delete_step(&mut app, &[1]);
         assert_eq!(app.state.session.project.channels.len(), n);
         assert_eq!(name(&app, 1), n1);
@@ -3596,8 +3960,14 @@ mod tests {
         let idx = |app: &App, r: usize| app.state.session.project.channels[r].index;
         let (i0, i2, i3) = (idx(&app, 0), idx(&app, 2), idx(&app, 3));
         crate::edit::patterns::pat_mut(&mut app.state.session, 2).notes = vec![Note::step(i0, 0), Note::step(i2, 3)];
-        crate::edit::playlist::arr_mut(&mut app.state.session).clips.push(Clip::new(0, 384, 0, ClipSource::Channel(i3)));
-        let tools = |label: &str| (0..80).find(|&i| item_at(TOOLS_MENU, i).is_some_and(|it| it.label == label)).unwrap();
+        crate::edit::playlist::arr_mut(&mut app.state.session).clips.push(Clip::new(
+            0,
+            384,
+            0,
+            ClipSource::Channel(i3),
+        ));
+        let tools =
+            |label: &str| (0..80).find(|&i| item_at(TOOLS_MENU, i).is_some_and(|it| it.label == label)).unwrap();
         for label in ["Select unused instruments", "Remove unused audio clips"] {
             assert!(works(TOOLS_MENU, item_at(TOOLS_MENU, tools(label)).unwrap()), "{label} is not greyed out");
         }
@@ -3607,7 +3977,9 @@ mod tests {
         assert_eq!(app.state.message.as_deref(), Some("2 unused channel(s) selected"));
 
         // Purge asks first (no undo for channels yet); Cancel keeps everything.
-        let names = |app: &App| app.state.session.project.channels.iter().map(|c| c.name.clone().unwrap_or_default()).collect::<Vec<_>>();
+        let names = |app: &App| {
+            app.state.session.project.channels.iter().map(|c| c.name.clone().unwrap_or_default()).collect::<Vec<_>>()
+        };
         let before = names(&app);
         app.menu_item(TOOLS_MENU, tools("Remove unused audio clips"));
         assert_eq!(app.state.rack.pending_delete, Some(vec![4]));
@@ -3655,7 +4027,9 @@ mod tests {
             }
             app
         };
-        let ids = |app: &App| app.state.session.project.channels.iter().map(|c| c.name.clone().unwrap_or_default()).collect::<Vec<_>>();
+        let ids = |app: &App| {
+            app.state.session.project.channels.iter().map(|c| c.name.clone().unwrap_or_default()).collect::<Vec<_>>()
+        };
         let mut app = named();
         let mut want = ids(&app);
         run(&mut app, RCmd::Delete(1));
@@ -3682,7 +4056,12 @@ mod tests {
         }
         let (i2, i3) = (app.state.session.project.channels[2].index, app.state.session.project.channels[3].index);
         crate::edit::patterns::pat_mut(&mut app.state.session, 2).notes = vec![Note::step(i2, 0)];
-        crate::edit::playlist::arr_mut(&mut app.state.session).clips.push(Clip::new(0, 384, 0, ClipSource::Channel(i3)));
+        crate::edit::playlist::arr_mut(&mut app.state.session).clips.push(Clip::new(
+            0,
+            384,
+            0,
+            ClipSource::Channel(i3),
+        ));
         let before = ids(&app);
         assert_eq!(run(&mut app, RCmd::Purge).as_deref(), Some("Deleted the channel"));
         assert!(!app.state.pat_ui.confirm && !app.state.rack.purging);
@@ -3695,7 +4074,8 @@ mod tests {
     fn rack_settings_save_and_reopen() {
         let path = std::env::temp_dir().join(format!("os_rack_save_{}.flp", std::process::id()));
         let mut app = App::new(None);
-        crate::edit::patterns::pat_mut(&mut app.state.session, 1).notes = vec![model::Note::step(2, 0), model::Note::step(0, 1)];
+        crate::edit::patterns::pat_mut(&mut app.state.session, 1).notes =
+            vec![model::Note::step(2, 0), model::Note::step(0, 1)];
         app.save_to(path.clone());
         app.open(path.clone());
         let n = app.state.session.project.channels.len();
@@ -3765,7 +4145,8 @@ mod tests {
         for on in [false, true] {
             set_check(&RESTORE_AFTER_SOLO, on);
             for moved in [false, true] {
-                let what = format!("check {}, solo {}", if on { "on" } else { "off" }, if moved { "moved" } else { "kept" });
+                let what =
+                    format!("check {}, solo {}", if on { "on" } else { "off" }, if moved { "moved" } else { "kept" });
                 let (a, b, c) = (0, 1, 2);
                 let want = |i: usize| !(on && i == b);
                 let mut app = App::new(None);
@@ -3777,17 +4158,29 @@ mod tests {
                 toggle_mute(s, 4);
                 toggle_lock(&mut s.session, 4);
                 solo(s, a);
-                assert!(s.session.project.channels.iter().enumerate().all(|(i, ch)| ch.enabled == (i == a)), "rack solo, {what}");
+                assert!(
+                    s.session.project.channels.iter().enumerate().all(|(i, ch)| ch.enabled == (i == a)),
+                    "rack solo, {what}"
+                );
                 if moved {
                     solo(s, c);
-                    assert!(s.session.project.channels.iter().enumerate().all(|(i, ch)| ch.enabled == (i == c)), "rack solo moved, {what}");
+                    assert!(
+                        s.session.project.channels.iter().enumerate().all(|(i, ch)| ch.enabled == (i == c)),
+                        "rack solo moved, {what}"
+                    );
                 }
                 solo(s, if moved { c } else { a });
                 let got: Vec<bool> = s.session.project.channels.iter().map(|ch| ch.enabled).collect();
                 assert_eq!(got, (0..5).map(|i| i != 4 && want(i)).collect::<Vec<_>>(), "rack, {what}");
 
                 // Playlist tracks.
-                let tracks = |s: &mut State| crate::edit::playlist::arr_mut(&mut s.session).tracks.iter().map(|t| t.enabled).collect::<Vec<bool>>();
+                let tracks = |s: &mut State| {
+                    crate::edit::playlist::arr_mut(&mut s.session)
+                        .tracks
+                        .iter()
+                        .map(|t| t.enabled)
+                        .collect::<Vec<bool>>()
+                };
                 crate::playlist::toggle_track(s, b as u16);
                 crate::playlist::toggle_solo(s, a as u16);
                 if moved {
@@ -3802,7 +4195,10 @@ mod tests {
                 crate::mixer::solo(s, 1);
                 if moved {
                     crate::mixer::solo(s, 3);
-                    assert!(s.session.project.mixer.iter().all(|m| m.enabled == matches!(m.index, 0 | 3)), "mixer solo moved, {what}");
+                    assert!(
+                        s.session.project.mixer.iter().all(|m| m.enabled == matches!(m.index, 0 | 3)),
+                        "mixer solo moved, {what}"
+                    );
                 }
                 crate::mixer::solo(s, if moved { 3 } else { 1 });
                 assert!(s.session.project.mixer.iter().all(|m| m.enabled == (!on || m.index != 2)), "mixer, {what}");
@@ -3819,7 +4215,9 @@ mod tests {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         let s = &mut app.state;
-        let tracks = |s: &mut State| crate::edit::playlist::arr_mut(&mut s.session).tracks.iter().map(|t| t.enabled).collect::<Vec<bool>>();
+        let tracks = |s: &mut State| {
+            crate::edit::playlist::arr_mut(&mut s.session).tracks.iter().map(|t| t.enabled).collect::<Vec<bool>>()
+        };
         crate::playlist::toggle_solo(s, 0);
         crate::playlist::toggle_track(s, 2);
         let got = tracks(s);
@@ -3843,13 +4241,18 @@ mod tests {
             app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
             // Pattern 2: steps on channels 4 and 2 (indices 3 and 1); pattern 3 has none.
             let notes = vec![Note::step(3, 0), Note::step(1, 96)];
-            app.state.session.project.get_mut().patterns.push(model::Pattern { number: 2, notes, ..Default::default() });
+            app.state.session.project.get_mut().patterns.push(model::Pattern {
+                number: 2,
+                notes,
+                ..Default::default()
+            });
             app.state.session.project.get_mut().patterns.push(model::Pattern { number: 3, ..Default::default() });
             let select = |app: &mut App, r: usize| {
                 app.state.rack.select_only(r);
                 app.state.selected_channel = r;
             };
-            let selection = |app: &App| (app.state.rack.sel.iter().copied().collect::<Vec<_>>(), app.state.selected_channel);
+            let selection =
+                |app: &App| (app.state.rack.sel.iter().copied().collect::<Vec<_>>(), app.state.selected_channel);
             select(&mut app, 4);
             app.tick();
             app.state.set_pattern(2);
@@ -3880,7 +4283,11 @@ mod tests {
             app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
             // Rows: 0 Kick, 1 Clap, 2 Hat, 3 Snare, 4 Pluck.
             let pat = |number: u16, notes: Vec<Note>| model::Pattern { number, notes, ..Default::default() };
-            app.state.session.project.get_mut().patterns = vec![pat(1, vec![Note::step(0, 0), Note::step(2, 48)]), pat(2, vec![Note::step(1, 96)]), pat(3, Vec::new())];
+            app.state.session.project.get_mut().patterns = vec![
+                pat(1, vec![Note::step(0, 0), Note::step(2, 48)]),
+                pat(2, vec![Note::step(1, 96)]),
+                pat(3, Vec::new()),
+            ];
             let zips = |app: &App| zipped_rows(&app.state.session.project).into_iter().collect::<Vec<usize>>();
             set_zipped(&mut app.state.session, &[4].into());
             app.tick();
@@ -3900,7 +4307,11 @@ mod tests {
             assert_eq!(zips(&app), if on { vec![0, 1, 3, 4] } else { vec![0, 4] }, "zipped by hand, check {on}");
             // A pattern without notes (as one just made with "+") unzips every channel.
             assert_eq!(switch(&mut app, 3), if on { Vec::new() } else { vec![0, 4] }, "empty pattern, check {on}");
-            assert_eq!(switch(&mut app, 9), if on { Vec::new() } else { vec![0, 4] }, "a pattern with no data, check {on}");
+            assert_eq!(
+                switch(&mut app, 9),
+                if on { Vec::new() } else { vec![0, 4] },
+                "a pattern with no data, check {on}"
+            );
         }
         set_check(&AUTO_ZIP_EMPTY, false);
     }
@@ -3912,7 +4323,8 @@ mod tests {
         let ch = ch_index(&app.state.session, 0).expect("row 0");
         let ps = per_step(&app.state.session);
         let n = app.state.pattern();
-        crate::edit::patterns::pat_mut(&mut app.state.session, n).notes = on.iter().map(|&k| Note::step(ch, k * ps)).collect();
+        crate::edit::patterns::pat_mut(&mut app.state.session, n).notes =
+            on.iter().map(|&k| Note::step(ch, k * ps)).collect();
         app.paint(c, None);
         app
     }
@@ -3927,7 +4339,13 @@ mod tests {
     /// Presses the left or `right` button on row 0's step `k`, moves over to step `to`, and releases.
     fn press(app: &mut App, right: bool, k: u32, to: u32) {
         let at = |app: &App, k: u32| {
-            let r = app.hits.iter().rev().find(|h| h.action == crate::app::Action::Step(0, k)).map(|h| h.rect).expect("step shown");
+            let r = app
+                .hits
+                .iter()
+                .rev()
+                .find(|h| h.action == crate::app::Action::Step(0, k))
+                .map(|h| h.rect)
+                .expect("step shown");
             (r.cx(), r.cy())
         };
         let (x, y) = at(app, k);
@@ -4041,7 +4459,8 @@ mod tests {
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let k = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let frames = (44100.0 * secs) as usize;
-        let data: Vec<u8> = (0..frames).flat_map(|i| (((i as f32 * 0.0627).sin() * 8000.0) as i16).to_le_bytes()).collect();
+        let data: Vec<u8> =
+            (0..frames).flat_map(|i| (((i as f32 * 0.0627).sin() * 8000.0) as i16).to_le_bytes()).collect();
         let mut fmt = vec![1, 0, 1, 0];
         fmt.extend(44100u32.to_le_bytes());
         fmt.extend(88200u32.to_le_bytes());
@@ -4066,7 +4485,9 @@ mod tests {
 
     /// The default project's sampler row.
     fn sampler_row(app: &App) -> usize {
-        (0..app.state.session.project.channels.len()).find(|&r| app.state.session.project.channels[r].kind == model::ChannelKind::Sampler).unwrap()
+        (0..app.state.session.project.channels.len())
+            .find(|&r| app.state.session.project.channels[r].kind == model::ChannelKind::Sampler)
+            .unwrap()
     }
 
     // spec: ui/settings-choices.md "Advanced: Read sample root note and Read sample tempo information (2026-10-16)"
@@ -4102,7 +4523,8 @@ mod tests {
             let _ = std::fs::remove_file(p);
         }
         // A plain file after an `acid` one keeps Auto and its TIME.
-        let (fitted, plain) = (tagged_wav(None, "fitted", 0.5, &[acid(4, 0, 120.0)]), tagged_wav(None, "plain", 0.5, &[]));
+        let (fitted, plain) =
+            (tagged_wav(None, "fitted", 0.5, &[acid(4, 0, 120.0)]), tagged_wav(None, "plain", 0.5, &[]));
         app.state.session.project.get_mut().channels[r].sound.stretch = was;
         sample_chosen(&mut app, r, fitted.clone());
         sample_chosen(&mut app, r, plain.clone());
@@ -4110,7 +4532,11 @@ mod tests {
         assert_eq!(app.state.session.history.len(), steps + 8, "a step per load, none of the read's own");
         // A file that isn't a WAV (or can't be read) has no `smpl` either.
         app.state.session.project.get_mut().channels[r].misc.root = 50;
-        read_tags(&crate::settings_file::store(), &mut app.state.session.project.get_mut().channels[r], std::path::Path::new("Z:/no such folder/loop.mp3"));
+        read_tags(
+            &crate::settings_file::store(),
+            &mut app.state.session.project.get_mut().channels[r],
+            std::path::Path::new("Z:/no such folder/loop.mp3"),
+        );
         assert_eq!(app.state.session.project.channels[r].misc.root, 60);
         for p in [fitted, plain] {
             let _ = std::fs::remove_file(p);
@@ -4258,7 +4684,8 @@ mod tests {
         let was = [0, 300, 10000, 0];
         for how in ["Load sample...", "a drop on the row", "the browser's send"] {
             let ch = &mut app.state.session.project.get_mut().channels[r];
-            (ch.sample_path, ch.name, ch.misc.root, ch.sound.stretch) = (Some("C:/old/808 Clap.wav".into()), Some("808 Clap".into()), 50, was);
+            (ch.sample_path, ch.name, ch.misc.root, ch.sound.stretch) =
+                (Some("C:/old/808 Clap.wav".into()), Some("808 Clap".into()), 50, was);
             let before = side(&app);
             let steps = app.state.session.history.len();
             let file = tagged_wav(Some(&dir), "step", 0.5, &[smpl(67), acid(4, 60, 95.0)]);
@@ -4274,7 +4701,11 @@ mod tests {
             let after = (Some(path), stem(&file), 67, auto(4.0, was));
             assert_eq!(side(&app), after, "{how}");
             assert_eq!(app.state.session.history.len(), steps + 1, "{how}: one step");
-            assert_eq!(app.state.session.history.entries(&crate::settings_file::store()).last(), Some(&(steps + 1, LOAD_SAMPLE)), "{how}");
+            assert_eq!(
+                app.state.session.history.entries(&crate::settings_file::store()).last(),
+                Some(&(steps + 1, LOAD_SAMPLE)),
+                "{how}"
+            );
             assert!(!app.state.session.history.undone(steps + 1));
             assert_eq!(ctrl_z(&mut app.state).as_deref(), Some("Undo: load channel sample(s)"));
             assert_eq!(side(&app), before, "{how}: undone");
@@ -4300,7 +4731,10 @@ mod tests {
         let file = tagged_wav(None, "new-row", 0.5, &[smpl(67), acid(4, 60, 95.0)]);
         app.sample_to_rack(file.to_string_lossy().into_owned(), crate::views::rack::rect(&app.state).bottom() + 40.0);
         assert_eq!(app.state.session.project.channels.len(), n + 1);
-        assert_eq!(app.state.session.history.entries(&crate::settings_file::store()).last().map(|e| e.1), Some(LOAD_SAMPLE));
+        assert_eq!(
+            app.state.session.history.entries(&crate::settings_file::store()).last().map(|e| e.1),
+            Some(LOAD_SAMPLE)
+        );
         let made = app.state.session.project.channels[n].clone();
         assert_eq!((made.name.clone(), made.misc.root), (stem(&file), 67));
         ctrl_z(&mut app.state);
@@ -4333,7 +4767,10 @@ mod tests {
         clone_rows(&mut app, &[r]);
         app.plugin_tick();
         assert_eq!(params(&app, r + 1), want, "the clone plays as the original");
-        assert_eq!(app.state.session.project.channels[r + 1].sound.declick, app.state.session.project.channels[r].sound.declick);
+        assert_eq!(
+            app.state.session.project.channels[r + 1].sound.declick,
+            app.state.session.project.channels[r].sound.declick
+        );
     }
 
     #[test]
@@ -4348,7 +4785,10 @@ mod tests {
         assert!(app.state.session.hosted_rows.contains(&r));
         let start = sampler_side(&app, r);
         let auto_index = i64::from(lemon_sampler::params::stretch_index(model::stretch_mode::AUTO));
-        let (plain, both) = (tagged_wav(None, "undo-plain", 0.5, &[]), tagged_wav(None, "undo-both", 0.5, &[smpl(67), acid(4, 60, 95.0)]));
+        let (plain, both) = (
+            tagged_wav(None, "undo-plain", 0.5, &[]),
+            tagged_wav(None, "undo-both", 0.5, &[smpl(67), acid(4, 60, 95.0)]),
+        );
         let (plain_s, both_s) = (plain.to_string_lossy().into_owned(), both.to_string_lossy().into_owned());
         sample_chosen(&mut app, r, plain.clone());
         app.plugin_tick();
@@ -4372,7 +4812,10 @@ mod tests {
         assert_eq!(sampler_side(&app, n), (both_s.clone(), 67, auto_index, 16));
         ctrl_z(&mut app.state);
         app.plugin_tick();
-        assert!(!app.state.session.plugins.hosted.contains_key(&n) && !app.state.session.hosted_rows.contains(&n), "the instrument goes");
+        assert!(
+            !app.state.session.plugins.hosted.contains_key(&n) && !app.state.session.hosted_rows.contains(&n),
+            "the instrument goes"
+        );
         ctrl_alt_z(&mut app.state);
         app.plugin_tick();
         assert!(app.state.session.hosted_rows.contains(&n));
@@ -4410,7 +4853,11 @@ mod tests {
         assert_eq!(wave_preview(&app.state, 0), Some("kick.wav"));
         app.state.rack.select_only(0);
         run(&mut app, RCmd::MoveSel(1));
-        assert_eq!((wave_preview(&app.state, 0), wave_preview(&app.state, 1)), (None, Some("kick.wav")), "it follows its channel");
+        assert_eq!(
+            (wave_preview(&app.state, 0), wave_preview(&app.state, 1)),
+            (None, Some("kick.wav")),
+            "it follows its channel"
+        );
         run(&mut app, RCmd::WavePreview(1));
         assert_eq!(wave_preview(&app.state, 1), None);
 
@@ -4432,13 +4879,27 @@ mod tests {
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         app.state.session.control.settle(app.state.session.project.get_mut());
         let menu = |app: &App, which: u8| match which {
-            0 => knob_menu(&app.state, KnobId::ChanVol(1), app.automation_target(&Action::Knob(KnobId::ChanVol(1))), 0.0, 0.0),
-            1 => knob_menu(&app.state, KnobId::ChanPan(1), app.automation_target(&Action::Knob(KnobId::ChanPan(1))), 0.0, 0.0),
+            0 => knob_menu(
+                &app.state,
+                KnobId::ChanVol(1),
+                app.automation_target(&Action::Knob(KnobId::ChanVol(1))),
+                0.0,
+                0.0,
+            ),
+            1 => knob_menu(
+                &app.state,
+                KnobId::ChanPan(1),
+                app.automation_target(&Action::Knob(KnobId::ChanPan(1))),
+                0.0,
+                0.0,
+            ),
             2 => knob_menu(&app.state, KnobId::Swing, app.automation_target(&Action::Knob(KnobId::Swing)), 0.0, 0.0),
             3 => mixer_menu(&app.state, 1, app.automation_target(&Action::RackMixer(1)), 0.0, 0.0),
             _ => led_menu(&app.state, 1, app.automation_target(&Action::ChannelEnable(1)), 0.0, 0.0),
         };
-        let entry = |app: &App, which: u8, label: &str| menu(app, which).items.into_iter().find(|i| i.label == label).unwrap_or_else(|| panic!("{label}"));
+        let entry = |app: &App, which: u8, label: &str| {
+            menu(app, which).items.into_iter().find(|i| i.label == label).unwrap_or_else(|| panic!("{label}"))
+        };
 
         // Edit automation in piano roll: the channel's lane, a collapsed event panel opened again.
         app.state.piano.split = app.state.piano.split.toggled();
@@ -4490,13 +4951,21 @@ mod tests {
         assert!(app.state.session.project.channels[1].enabled);
         // Linked: Remove link follows, and the links read back from the settings.
         assert!(menu(&app, 4).items.iter().any(|i| i.label == "Remove link" && i.enabled));
-        assert_eq!(crate::remote::links(&crate::settings_file::store()).iter().map(|l| l.target).collect::<Vec<_>>(), [Target::RackTrack(1), Target::RackLed(1)]);
+        assert_eq!(
+            crate::remote::links(&crate::settings_file::store()).iter().map(|l| l.target).collect::<Vec<_>>(),
+            [Target::RackTrack(1), Target::RackLed(1)]
+        );
 
         // What stays greyed whatever the state (§19 lists the reasons): 1 on the volume and panning knobs, 2 on the
         // swing knob, the mixer box and the LED (no piano roll lane for them; one kind of link).
         let greyed = |which: u8| -> Vec<String> {
             let state_bound = ["Remove start value", "Edit automation clip...", "Paste value"];
-            menu(&app, which).items.iter().filter(|i| !i.enabled && !i.label.is_empty() && !state_bound.contains(&i.label.as_ref())).map(|i| i.label.to_string()).collect()
+            menu(&app, which)
+                .items
+                .iter()
+                .filter(|i| !i.enabled && !i.label.is_empty() && !state_bound.contains(&i.label.as_ref()))
+                .map(|i| i.label.to_string())
+                .collect()
         };
         assert_eq!(greyed(0), ["Override global mapping..."]);
         assert_eq!(greyed(1), greyed(0));
@@ -4532,25 +5001,45 @@ mod tests {
                 _ => knob_menu(&app.state, KnobId::Swing, auto, 0.0, 0.0),
             }
         };
-        let entry = |app: &App, a: &Action, label: &str| menu(app, a).items.into_iter().find(|i| i.label == label).unwrap_or_else(|| panic!("{label}"));
+        let entry = |app: &App, a: &Action, label: &str| {
+            menu(app, a).items.into_iter().find(|i| i.label == label).unwrap_or_else(|| panic!("{label}"))
+        };
         let want = [
             (target::MAIN_SWING, "Main swing".to_string(), 0.5, 64, (0.0, 128.0)),
-            (target::channel(ch, target::CHANNEL_MIXER_TRACK), format!("{name} - Target mixer track"), 0.004, 2, (0.0, 500.0)),
+            (
+                target::channel(ch, target::CHANNEL_MIXER_TRACK),
+                format!("{name} - Target mixer track"),
+                0.004,
+                2,
+                (0.0, 500.0),
+            ),
             (target::channel(ch, target::CHANNEL_ON), format!("{name} - Mute / solo"), 1.0, 1, (0.0, 1.0)),
         ];
         for (a, (tgt, clip, v, stored, range)) in actions.iter().zip(want) {
-            assert_eq!(entry(&app, a, "Create automation clip").cmd, Cmd::CreateAutomation(tgt, clip.clone(), v), "{a:?}");
+            assert_eq!(
+                entry(&app, a, "Create automation clip").cmd,
+                Cmd::CreateAutomation(tgt, clip.clone(), v),
+                "{a:?}"
+            );
             assert!(!entry(&app, a, "Edit automation clip...").enabled);
             // The event editor, in the control's own units.
             let edit = entry(&app, a, "Edit automation");
             assert_eq!(edit.cmd, Cmd::EditEvents(tgt, clip.clone(), v, None));
-            assert!(matches!(entry(&app, a, "Edit automation in a window").cmd, Cmd::EditEventsWindow(t, ..) if t == tgt));
+            assert!(
+                matches!(entry(&app, a, "Edit automation in a window").cmd, Cmd::EditEventsWindow(t, ..) if t == tgt)
+            );
             pl::run(&mut app, edit.cmd);
             assert_eq!((app.state.events.target, app.state.events.range), (tgt, range));
             // The clip and, with "Initialize controls automatically" on, the start value in the control's unit.
             let made = pl::create_automation(&mut app.state, tgt, &clip, v);
-            assert_eq!(app.state.session.project.channels.iter().find(|c| c.index == made).and_then(|c| c.name.clone()), Some(clip.clone()));
-            assert_eq!(app.state.session.project.automation(made).map(|x| (x.target(), x.points[0].value)), Some((Some(tgt), v)));
+            assert_eq!(
+                app.state.session.project.channels.iter().find(|c| c.index == made).and_then(|c| c.name.clone()),
+                Some(clip.clone())
+            );
+            assert_eq!(
+                app.state.session.project.automation(made).map(|x| (x.target(), x.points[0].value)),
+                Some((Some(tgt), v))
+            );
             assert_eq!(crate::init::entry(&app.state.session, tgt).map(|c| c.value), Some(stored), "{clip}");
             assert_eq!(crate::init_ui::name(&app.state, tgt), clip);
             assert_eq!(entry(&app, a, "Edit automation clip...").cmd, Cmd::Param(crate::params::PCmd::EditClip(made)));
@@ -4579,7 +5068,10 @@ mod tests {
         app.state.session.project.get_mut().channels[row].enabled = false;
         app.state.set_song_mode(true);
         assert!(crate::init::apply(&mut app.state.session));
-        assert_eq!((app.state.session.project.channels[row].mixer_track, app.state.session.project.channels[row].enabled), (2, true));
+        assert_eq!(
+            (app.state.session.project.channels[row].mixer_track, app.state.session.project.channels[row].enabled),
+            (2, true)
+        );
         for a in &actions[1..] {
             let delete = entry(&app, a, crate::init::DELETE_LABEL);
             assert!(delete.enabled);
@@ -4592,7 +5084,8 @@ mod tests {
     /// switch.
     fn want_target(k: usize, ch: u16) -> u32 {
         use model::target;
-        [target::MAIN_SWING, target::channel(ch, target::CHANNEL_MIXER_TRACK), target::channel(ch, target::CHANNEL_ON)][k]
+        [target::MAIN_SWING, target::channel(ch, target::CHANNEL_MIXER_TRACK), target::channel(ch, target::CHANNEL_ON)]
+            [k]
     }
 
     /// Restretch all (§17, Ctrl+Alt+R; Haze's design): the audio clips get their lengths at the tempo at once,
@@ -4606,11 +5099,18 @@ mod tests {
         app.state.set_tempo(130.0);
         app.state.playlist.reset();
         app.state.session.song_pos = 0;
-        let enabled = |app: &App| options_menu(&app.state, 0.0, 0.0).items.iter().find(|i| i.label == "Restretch all").map(|i| (i.enabled, i.key));
+        let enabled = |app: &App| {
+            options_menu(&app.state, 0.0, 0.0)
+                .items
+                .iter()
+                .find(|i| i.label == "Restretch all")
+                .map(|i| (i.enabled, i.key))
+        };
         assert_eq!(enabled(&app), Some((true, "Ctrl+Alt+R")));
         assert_eq!(run(&mut app, RCmd::Restretch).as_deref(), Some("No stretched channels to restretch"));
         let wav = std::env::temp_dir().join(format!("os-rack-restretch-{}.wav", std::process::id()));
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &vec![0.25; 2 * 282240]).unwrap();
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &vec![0.25; 2 * 282240])
+            .unwrap();
         pl::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
         let src = model::ClipSource::Channel(app.state.session.project.channels.last().unwrap().index);
         let len = |app: &App| pl::clips(&app.state.session).iter().find(|c| c.source == src).map(|c| c.length);
@@ -4633,7 +5133,10 @@ mod tests {
         #[cfg(any(windows, target_os = "macos"))]
         {
             let mut app = crate::app::App::new(None);
-            assert_eq!(marks(), [("Enabled".into(), true, Mark::Radio(true)), ("Disabled".into(), true, Mark::Radio(false))]);
+            assert_eq!(
+                marks(),
+                [("Enabled".into(), true, Mark::Radio(true)), ("Disabled".into(), true, Mark::Radio(false))]
+            );
             assert_eq!(key_focus_items()[1].cmd, Cmd::Rack(RCmd::EditorKeys(false)));
             run(&mut app, RCmd::EditorKeys(false));
             assert!(!crate::plugin_window::editor_keys());
@@ -4661,7 +5164,9 @@ mod tests {
             let r = crate::views::rack::name_rect(&app.state, 0).expect("row 0 shown");
             let w = c.pixmap.width() as usize;
             let data = c.pixmap.data();
-            (r.y as usize + 2..(r.y + r.h) as usize - 2).flat_map(|y| data[(y * w + r.x as usize + 2) * 4..(y * w + (r.x + r.w) as usize - 2) * 4].to_vec()).collect()
+            (r.y as usize + 2..(r.y + r.h) as usize - 2)
+                .flat_map(|y| data[(y * w + r.x as usize + 2) * 4..(y * w + (r.x + r.w) as usize - 2) * 4].to_vec())
+                .collect()
         };
         let plain = button(&mut app);
         run(&mut app, RCmd::WavePreview(0));
@@ -4700,7 +5205,14 @@ mod tests {
         let p = app.state.session.project.get_mut();
         p.init_controls.push(model::InitControl { head: 0, target: target::channel(1, CHANNEL_VOLUME), value: 1 });
         p.controller_links.push(model::ControllerLink::new(2, 0, target::channel(1, CHANNEL_VOLUME)));
-        crate::remote::set_links(&crate::settings_file::store(), &[Link::new(0, 20, T::Knob(KnobId::ChanVol(1))), Link::new(0, 21, T::Param(1, 3)), Link::new(0, 22, T::RackLed(2))]);
+        crate::remote::set_links(
+            &crate::settings_file::store(),
+            &[
+                Link::new(0, 20, T::Knob(KnobId::ChanVol(1))),
+                Link::new(0, 21, T::Param(1, 3)),
+                Link::new(0, 22, T::RackLed(2)),
+            ],
+        );
         app.state.session.history.reset();
         type Places = (Vec<u32>, Vec<u32>, Vec<(u16, u32)>, Vec<T>);
         let places = |app: &App| -> Places {
@@ -4752,7 +5264,10 @@ mod tests {
         assert!(app.typing_key(KeyCode::KeyZ, true, false, false));
         let index = |app: &App, r: usize| app.state.session.project.channels[r].index;
         assert_eq!(app.state.piano.typed, [(index(&app, 1), 48)], "the note plays the locked channel");
-        let name = app.state.session.project.channels[1].name.clone().unwrap_or_else(|| format!("Channel {}", index(&app, 1) + 1));
+        let name = app.state.session.project.channels[1]
+            .name
+            .clone()
+            .unwrap_or_else(|| format!("Channel {}", index(&app, 1) + 1));
         assert_eq!(app.state.message.as_deref(), Some(format!("{name} (locked to computer keyboard)").as_str()));
         app.typing_key(KeyCode::KeyZ, false, false, false);
         assert!(app.state.piano.typed.is_empty());

@@ -25,7 +25,9 @@ pub enum Unit {
 /// clip's window); none when it is not an audio clip, or its file is not a WAV with regions.
 pub fn regions(s: &session::session::Session, c: &model::Clip) -> Vec<(f64, f64)> {
     let model::ClipSource::Channel(ch) = c.source else { return Vec::new() };
-    let Some(path) = crate::playlist::channel_of(s, ch).and_then(|x| x.sample_path.as_deref()).filter(|p| !p.is_empty()) else {
+    let Some(path) =
+        crate::playlist::channel_of(s, ch).and_then(|x| x.sample_path.as_deref()).filter(|p| !p.is_empty())
+    else {
         return Vec::new();
     };
     let file = session::plugins::resolve_sample(&s.settings, path);
@@ -131,7 +133,8 @@ pub fn chop(s: &mut State, idx: &[usize], unit: Unit, seed: u64) -> usize {
 /// shorter piece at either end keeps its own.
 fn shuffle(s: &mut State, pieces: &[usize], beat: u32, seed: &mut u64) {
     let arr = crate::playlist::arr_mut(&mut s.session);
-    let mut full: Vec<usize> = pieces.iter().copied().filter(|&j| arr.clips.get(j).is_some_and(|c| c.length == beat)).collect();
+    let mut full: Vec<usize> =
+        pieces.iter().copied().filter(|&j| arr.clips.get(j).is_some_and(|c| c.length == beat)).collect();
     full.sort_by_key(|&j| arr.clips[j].position);
     let mut windows: Vec<_> = full.iter().map(|&j| arr.clips[j].window).collect();
     for k in (1..windows.len()).rev() {
@@ -229,7 +232,8 @@ mod tests {
 
     /// Each clip's window by position.
     fn windows(app: &App) -> Vec<(f64, f64)> {
-        let mut v: Vec<(u32, (f64, f64))> = clips(&app.state.session).iter().map(|c| (c.position, c.window.unwrap())).collect();
+        let mut v: Vec<(u32, (f64, f64))> =
+            clips(&app.state.session).iter().map(|c| (c.position, c.window.unwrap())).collect();
         v.sort_by_key(|p| p.0);
         v.into_iter().map(|p| p.1).collect()
     }
@@ -265,10 +269,13 @@ mod tests {
 
     /// Frames (in `range`) where `a` and `b` differ.
     fn differ(a: &[f32], b: &[f32], range: std::ops::Range<usize>) -> Vec<usize> {
-        range.filter(|&f| (a.get(f * 2).copied().unwrap_or(0.0) - b.get(f * 2).copied().unwrap_or(0.0)).abs() > 2e-3).collect()
+        range
+            .filter(|&f| (a.get(f * 2).copied().unwrap_or(0.0) - b.get(f * 2).copied().unwrap_or(0.0)).abs() > 2e-3)
+            .collect()
     }
 
-    const CASES: [(bool, i32, bool); 5] = [(true, 0, false), (false, 12, false), (true, 12, false), (true, -5, true), (false, 7, true)];
+    const CASES: [(bool, i32, bool); 5] =
+        [(true, 0, false), (false, 12, false), (true, 12, false), (true, -5, true), (false, 7, true)];
 
     /// Chopped into beats, a reversed or pitched clip's pieces play the same samples as the whole clip did (spec:
     /// ui/audio-clip-pitch-reverse.md "How it plays"): each piece takes the part of the window the whole clip played
@@ -286,7 +293,12 @@ mod tests {
             // runs off the sample's end may differ: allow one frame per piece, not a wrong part of the sample.
             let off = differ(&whole, &pieces, 0..whole.len().max(pieces.len()) / 2);
             let n = clips(&app.state.session).len();
-            assert!(off.len() <= 2 * n, "reversed {rev}, {semis:+} semitones, trimmed {trimmed}: {} frames differ, from {:?}", off.len(), off.first());
+            assert!(
+                off.len() <= 2 * n,
+                "reversed {rev}, {semis:+} semitones, trimmed {trimmed}: {} frames differ, from {:?}",
+                off.len(),
+                off.first()
+            );
         }
         let _ = std::fs::remove_file(&wav);
     }
@@ -323,7 +335,11 @@ mod tests {
             }
             let slipped = render(&app);
             let d = frames(13);
-            let off = differ(&whole[..whole.len() - 2 * d], &slipped[2 * d..], frames(orig.position) + 2..frames(orig.end()) - d - 2);
+            let off = differ(
+                &whole[..whole.len() - 2 * d],
+                &slipped[2 * d..],
+                frames(orig.position) + 2..frames(orig.end()) - d - 2,
+            );
             assert!(off.len() <= 2, "{what}, slipped: {} frames differ, from {:?}", off.len(), off.first());
         }
         let _ = std::fs::remove_file(&wav);

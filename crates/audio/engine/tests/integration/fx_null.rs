@@ -84,13 +84,18 @@ fn parse(path: &Path) -> Result<Case, String> {
             "ppq" => case.ppq = num(value)? as u16,
             "preroll" => case.preroll = num(value)? as usize,
             "limit_db" => case.limit_db = num(value)?,
-            "extra" => case.extra_self = match value {
-                "self" => true,
-                "none" => false,
-                v => return Err(format!("extra: `self` or `none`, not {v}")),
-            },
+            "extra" => {
+                case.extra_self = match value {
+                    "self" => true,
+                    "none" => false,
+                    v => return Err(format!("extra: `self` or `none`, not {v}")),
+                }
+            }
             "phases" => {
-                let p: Vec<u32> = value.split(',').map(|v| v.trim().parse::<u32>().map_err(|e| format!("phases: {e}"))).collect::<Result<_, _>>()?;
+                let p: Vec<u32> = value
+                    .split(',')
+                    .map(|v| v.trim().parse::<u32>().map_err(|e| format!("phases: {e}")))
+                    .collect::<Result<_, _>>()?;
                 case.phases = Some(p.try_into().map_err(|_| "phases: three values".to_owned())?);
             }
             other => return Err(format!("unknown key {other}")),
@@ -111,7 +116,8 @@ fn effect(case: &Case, rate: u32) -> Result<Box<dyn Effect>, String> {
         }
         return Ok(Box::new(c));
     }
-    effects::from_slot(&case.plugin, &case.state, rate).ok_or_else(|| format!("no recreation of {} (or the state is too short)", case.plugin))
+    effects::from_slot(&case.plugin, &case.state, rate)
+        .ok_or_else(|| format!("no recreation of {} (or the state is too short)", case.plugin))
 }
 
 /// Runs one case; the peak difference in dB of full scale.
@@ -179,7 +185,9 @@ fn slot_effects_null_against_fl_exports() {
         };
         match run(&case) {
             // A chorus without the export's phases is only reported: its LFOs start elsewhere.
-            Ok(db) if case.plugin == "Fruity Chorus" && case.phases.is_none() => println!("{name}: {db:.1} dB (phases unknown, not judged)"),
+            Ok(db) if case.plugin == "Fruity Chorus" && case.phases.is_none() => {
+                println!("{name}: {db:.1} dB (phases unknown, not judged)")
+            }
             Ok(db) if db <= case.limit_db => println!("{name}: {db:.1} dB"),
             Ok(db) => failed.push(format!("{name}: {db:.1} dB, over {:.1}", case.limit_db)),
             Err(e) => failed.push(format!("{name}: {e}")),

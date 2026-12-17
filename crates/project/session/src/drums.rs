@@ -68,7 +68,10 @@ pub fn store(proj: &mut Project, plugins: &Plugins) {
 pub fn plugin_state(st: &crate::settings_file::SettingsStore, fl: &[u8]) -> Vec<u8> {
     #[cfg(feature = "stock-drum-sampler")]
     {
-        let paths: Vec<String> = lemon_drum_sampler::params::stored_paths(fl).iter().map(|p| crate::plugins::resolve_sample(st, p)).collect();
+        let paths: Vec<String> = lemon_drum_sampler::params::stored_paths(fl)
+            .iter()
+            .map(|p| crate::plugins::resolve_sample(st, p))
+            .collect();
         lemon_drum_sampler::params::plugin_state_from_fl(fl, &paths)
     }
     #[cfg(not(feature = "stock-drum-sampler"))]

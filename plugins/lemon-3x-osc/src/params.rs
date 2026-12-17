@@ -134,11 +134,26 @@ const RECORD_DEFAULT: [i32; 17] = [0, 0, 100, 20000, 20000, 30000, 50, 20000, 0,
 /// The 114 parameters in the original's order.
 pub fn defs() -> Vec<Def> {
     let mut v = Vec::with_capacity(COUNT);
-    let d = |id: String, name: String, min: i32, max: i32, default: i32, text: Text| Def { id, name, min, max, default, text, hidden: false };
+    let d = |id: String, name: String, min: i32, max: i32, default: i32, text: Text| Def {
+        id,
+        name,
+        min,
+        max,
+        default,
+        text,
+        hidden: false,
+    };
     for n in 0..3 {
         let o = n + 1;
         if n > 0 {
-            v.push(d(format!("o{o}_mix"), format!("Osc {o} mix level"), 0, 128, if n == 1 { 64 } else { 32 }, Text::Mix));
+            v.push(d(
+                format!("o{o}_mix"),
+                format!("Osc {o} mix level"),
+                0,
+                128,
+                if n == 1 { 64 } else { 32 },
+                Text::Mix,
+            ));
         }
         v.push(d(format!("o{o}_pan"), format!("Osc {o} panning"), -64, 64, 0, Text::Pan));
         v.push(d(format!("o{o}_shape"), format!("Osc {o} shape"), 0, 6, 0, Text::Shape));
@@ -157,7 +172,17 @@ pub fn defs() -> Vec<Def> {
         let lfo = |s: &str| format!("{target} LFO - {s}");
         let r = RECORD_DEFAULT;
         let amt = if t == T_PITCH { (-2400, 2400, Text::PitchCents) } else { (-128, 128, Text::Amount) };
-        v.push(Def { hidden: true, ..d(format!("{tid}_flags"), format!("{target} switches"), 0, 1 << 30, if t == T_VOL { 4 } else { 0 }, Text::Raw) });
+        v.push(Def {
+            hidden: true,
+            ..d(
+                format!("{tid}_flags"),
+                format!("{target} switches"),
+                0,
+                1 << 30,
+                if t == T_VOL { 4 } else { 0 },
+                Text::Raw,
+            )
+        });
         v.push(d(format!("{tid}_env"), env("Use envelope"), 0, 1, 0, Text::OnOff));
         v.push(d(format!("{tid}_delay"), env("Predelay time"), 0, 65536, r[R_DELAY], Text::Time));
         v.push(d(format!("{tid}_att"), env("Attack time"), 0, 65536, r[R_ATT], Text::Time));
@@ -173,7 +198,14 @@ pub fn defs() -> Vec<Def> {
         v.push(d(format!("{tid}_lfo_shape"), lfo("Shape"), 0, 2, 0, Text::LfoShape));
         v.push(d(format!("{tid}_att_t"), env("Attack tension"), -128, 128, 0, Text::Amount));
         v.push(d(format!("{tid}_dec_t"), env("Decay tension"), -128, 128, 0, Text::Amount));
-        v.push(d(format!("{tid}_rel_t"), env("Release tension"), -128, 128, if t == T_VOL { -101 } else { 0 }, Text::Amount));
+        v.push(d(
+            format!("{tid}_rel_t"),
+            env("Release tension"),
+            -128,
+            128,
+            if t == T_VOL { -101 } else { 0 },
+            Text::Amount,
+        ));
     }
     v.push(Def { hidden: true, ..d("x108".into(), "Spare 1".into(), 0, 65536, 0, Text::Raw) });
     v.push(Def { hidden: true, ..d("x109".into(), "Spare 2".into(), 0, 65536, 0, Text::Raw) });
@@ -229,7 +261,7 @@ pub fn parse_text(t: Text, s: &str, min: i32, max: i32) -> Option<i32> {
                 "on" | "1" | "yes" => Some(1),
                 "off" | "0" | "no" => Some(0),
                 _ => None,
-            }
+            };
         }
         Text::Pan if s.eq_ignore_ascii_case("centered") => return Some(0),
         _ => {}
@@ -286,7 +318,14 @@ impl Default for Osc3Params {
                 }
             })
             .collect();
-        Osc3Params { p, defs, raw: RwLock::new(default_state()), raw_version: AtomicU64::new(0), live: Arc::default(), sample_path: RwLock::default() }
+        Osc3Params {
+            p,
+            defs,
+            raw: RwLock::new(default_state()),
+            raw_version: AtomicU64::new(0),
+            live: Arc::default(),
+            sample_path: RwLock::default(),
+        }
     }
 }
 
@@ -311,7 +350,10 @@ unsafe impl Params for Osc3Params {
             self.set_raw(normalized(bytes));
         }
         // A state without the field (a channel's 3x Osc state) keeps the sample.
-        if let (Some(p), Ok(mut sp)) = (serialized.get(SAMPLE_FIELD).and_then(|s| serde_json::from_str::<String>(s).ok()), self.sample_path.write()) {
+        if let (Some(p), Ok(mut sp)) = (
+            serialized.get(SAMPLE_FIELD).and_then(|s| serde_json::from_str::<String>(s).ok()),
+            self.sample_path.write(),
+        ) {
             *sp = p;
         }
     }
@@ -468,7 +510,8 @@ pub fn values_of(fl: &[u8]) -> Vec<i32> {
 pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
     let b = normalized(fl.to_vec());
     let defs = defs();
-    let params: Vec<String> = values_of(&b).iter().zip(&defs).map(|(v, d)| format!("\"{}\":{{\"i32\":{v}}}", d.id)).collect();
+    let params: Vec<String> =
+        values_of(&b).iter().zip(&defs).map(|(v, d)| format!("\"{}\":{{\"i32\":{v}}}", d.id)).collect();
     let state = format!(
         "{{\"version\":\"{}\",\"params\":{{{}}},\"fields\":{{\"{STATE_FIELD}\":\"\\\"{}\\\"\"}}}}",
         env!("CARGO_PKG_VERSION"),
@@ -507,7 +550,10 @@ mod tests {
         let f: Vec<i32> = (0..24).map(|k| field(&b, k)).collect();
         assert_eq!(f, vec![14, 0, 0, 0, 0, 0, 0, 64, 0, 0, -12, 0, 0, 0, 32, 0, 0, -24, 0, 0, 0, 0, 0, 0]);
         let rec_fields = |t: usize| (0..17).map(|i| field(&b, rec(t) + i + 1)).collect::<Vec<_>>();
-        assert_eq!(rec_fields(T_PAN), vec![0, 0, 100, 20000, 20000, 30000, 50, 20000, 0, 100, 20000, 0, 32950, 0, 0, 0, 0]);
+        assert_eq!(
+            rec_fields(T_PAN),
+            vec![0, 0, 100, 20000, 20000, 30000, 50, 20000, 0, 100, 20000, 0, 32950, 0, 0, 0, 0]
+        );
         let vol = rec_fields(T_VOL);
         assert_eq!((vol[0], vol[16]), (4, -101));
         assert_eq!((109..115).map(|k| field(&b, k)).collect::<Vec<_>>(), vec![0, 0, 256, 0, 0, 0]);
@@ -595,8 +641,12 @@ mod tests {
         // The persisted field restores the stored bytes into an instance.
         let p = Osc3Params::default();
         let json: serde_json::Value = serde_json::from_slice(&blob[8..]).unwrap();
-        let fields: BTreeMap<String, String> =
-            json["fields"].as_object().unwrap().iter().map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string())).collect();
+        let fields: BTreeMap<String, String> = json["fields"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string()))
+            .collect();
         p.deserialize_fields(&fields);
         assert_eq!(*p.raw.read().unwrap(), fl);
         assert_eq!(to_fl(&values_of(&fl), &fl), fl);

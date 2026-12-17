@@ -29,7 +29,10 @@ fn find_rc() -> Option<PathBuf> {
 /// The program's version: the release workflow's `LEMON_VERSION`, else the workspace's (`crate::version`).
 fn version() -> String {
     println!("cargo:rerun-if-env-changed=LEMON_VERSION");
-    std::env::var("LEMON_VERSION").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| std::env::var("CARGO_PKG_VERSION").unwrap())
+    std::env::var("LEMON_VERSION")
+        .ok()
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| std::env::var("CARGO_PKG_VERSION").unwrap())
 }
 
 /// Whether this is a nightly build (the icon; `session::version::NIGHTLY` has its own).
@@ -46,7 +49,8 @@ fn nightly() -> bool {
 /// Windows: the resource script, the icon and the version resource (four numbers: a nightly's `YEAR.MONTH.DAY.N`
 /// fits as it is, a semantic version gets a 0 at the end). `name` is the program's (`crate::version::NAME`).
 fn resource_script(ico: &std::path::Path, version: &str, name: &str) -> String {
-    let mut n: Vec<u16> = version.split(['-', '+']).next().unwrap_or("").split('.').map(|p| p.parse().unwrap_or(0)).collect();
+    let mut n: Vec<u16> =
+        version.split(['-', '+']).next().unwrap_or("").split('.').map(|p| p.parse().unwrap_or(0)).collect();
     n.resize(4, 0);
     let nums = format!("{},{},{},{}", n[0], n[1], n[2], n[3]);
     let ico = ico.display().to_string().replace('\\', "\\\\");
@@ -107,16 +111,15 @@ fn main() {
     };
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     let out = out_dir.join("lemonstudio.res");
-    let (ico, name) = if nightly { ("../os-app/assets/lemonstudio-nightly.ico", "Haze Nightly") } else { ("../os-app/assets/lemonstudio.ico", "Haze") };
+    let (ico, name) = if nightly {
+        ("../os-app/assets/lemonstudio-nightly.ico", "Haze Nightly")
+    } else {
+        ("../os-app/assets/lemonstudio.ico", "Haze")
+    };
     let ico = std::path::absolute(ico).expect("icon path");
     let script = out_dir.join("lemonstudio.rc");
     std::fs::write(&script, resource_script(&ico, &version, name)).expect("resource script");
-    let ok = Command::new(&rc)
-        .args(["/nologo", "/fo"])
-        .arg(&out)
-        .arg(&script)
-        .status()
-        .is_ok_and(|s| s.success());
+    let ok = Command::new(&rc).args(["/nologo", "/fo"]).arg(&out).arg(&script).status().is_ok_and(|s| s.success());
     if ok {
         println!("cargo:rustc-link-arg-bins={}", out.display());
     } else {

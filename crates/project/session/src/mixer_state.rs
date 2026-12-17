@@ -113,7 +113,9 @@ impl TrackState {
             let k = s.get("slot").and_then(Value::as_u64).filter(|&k| k < 10)? as usize;
             let name = s.get("plugin").and_then(Value::as_str)?.to_owned();
             let hex = s.get("state").and_then(Value::as_str).unwrap_or("");
-            let state = (0..hex.len() / 2).map(|i| u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok()).collect::<Option<Vec<u8>>>()?;
+            let state = (0..hex.len() / 2)
+                .map(|i| u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok())
+                .collect::<Option<Vec<u8>>>()?;
             let b = |k: &str, d: bool| s.get(k).and_then(Value::as_bool).unwrap_or(d);
             let mix = s.get("mix").and_then(Value::as_f64).unwrap_or(1.0);
             let cpu = PluginCpu { threaded: b("threaded", true), smart_disable: b("auto_bypass", false) };
@@ -137,7 +139,8 @@ impl TrackState {
 /// The user folder's "Mixer states" (tests: a temporary folder of the test's own thread).
 pub fn dir() -> Option<PathBuf> {
     if cfg!(any(test, feature = "test-util")) {
-        let thread = format!("{:?}", std::thread::current().id()).chars().filter(char::is_ascii_digit).collect::<String>();
+        let thread =
+            format!("{:?}", std::thread::current().id()).chars().filter(char::is_ascii_digit).collect::<String>();
         return Some(std::env::temp_dir().join(format!("lemon-mixer-states-{}-{thread}", std::process::id())));
     }
     paths::user_dir().map(|d| d.join("Mixer states"))
@@ -164,7 +167,10 @@ pub fn save(st: &TrackState, name: &str) -> Result<PathBuf, String> {
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
     let clean: String = name.chars().map(|c| if r#"\/:*?"<>|"#.contains(c) { '_' } else { c }).collect();
     let free = |p: &Path| !p.exists();
-    let path = (1..).map(|i| d.join(if i == 1 { format!("{clean}.{EXT}") } else { format!("{clean} {i}.{EXT}") })).find(|p| free(p)).unwrap();
+    let path = (1..)
+        .map(|i| d.join(if i == 1 { format!("{clean}.{EXT}") } else { format!("{clean} {i}.{EXT}") }))
+        .find(|p| free(p))
+        .unwrap();
     std::fs::write(&path, st.to_json()).map_err(|e| e.to_string())?;
     Ok(path)
 }
@@ -182,16 +188,21 @@ mod tests {
     #[test]
     fn a_state_round_trips() {
         let mut m = MixerTrack::new(3);
-        (m.name, m.color, m.volume, m.pan, m.polarity) = (Some("Drums".into()), Some(Rgb::new(0xc8, 0x50, 0x4a)), Some(0.5), Some(-0.25), true);
+        (m.name, m.color, m.volume, m.pan, m.polarity) =
+            (Some("Drums".into()), Some(Rgb::new(0xc8, 0x50, 0x4a)), Some(0.5), Some(-0.25), true);
         m.eq[1] = [100, 2000, 30];
-        m.slots[2] = Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Limiter".into(), state: vec![0, 1, 0xfe, 0xff] });
+        m.slots[2] =
+            Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Limiter".into(), state: vec![0, 1, 0xfe, 0xff] });
         (m.slot_on[2], m.slot_mix[2], m.slot_cpu[2].smart_disable) = (false, 0.75, true);
         let st = TrackState::of(&m);
         assert_eq!(TrackState::from_json(&st.to_json()), Some(st.clone()));
         assert_eq!(TrackState::from_json("{}"), None);
         let mut other = MixerTrack::new(5);
         st.apply(&mut other, false);
-        assert_eq!((other.name, other.volume, other.slot_mix[2], other.slot_cpu[2].smart_disable), (None, Some(0.5), 0.75, true));
+        assert_eq!(
+            (other.name, other.volume, other.slot_mix[2], other.slot_cpu[2].smart_disable),
+            (None, Some(0.5), 0.75, true)
+        );
         assert_eq!(other.slots[2].as_ref().map(|p| p.state.clone()), Some(vec![0, 1, 0xfe, 0xff]));
         assert_eq!(other.index, 5, "the track keeps its place");
     }

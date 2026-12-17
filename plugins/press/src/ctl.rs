@@ -92,7 +92,13 @@ pub fn text(k: usize, v: i32) -> String {
         P_LOW_SLOPE | P_HIGH_SLOPE => if v == 0 { "12dB" } else { "24dB" }.into(),
         P_LMH_DELAY => format!("{:.2}ms", ms(k, v)),
         P_LMH_MIX => pct(v),
-        P_LOW_CUT => if v < 0 { "Off".into() } else { format!("{}Hz", low_cut_hz(v).round() as i64) },
+        P_LOW_CUT => {
+            if v < 0 {
+                "Off".into()
+            } else {
+                format!("{}Hz", low_cut_hz(v).round() as i64)
+            }
+        }
         _ => match (k - 7) % 13 {
             B_MODE => MODE_NAMES[v.clamp(0, 3) as usize].into(),
             B_PRE | B_POST | B_CEIL => gain_text(f64::from(gain(v))),
@@ -121,7 +127,13 @@ fn amount(k: usize, v: i32) -> Option<f64> {
     let f = f64::from(v);
     Some(match k {
         P_LOW_FREQ | P_HIGH_FREQ => f64::from(crossover_hz(v)),
-        P_LOW_SLOPE | P_HIGH_SLOPE => if v == 0 { 12.0 } else { 24.0 },
+        P_LOW_SLOPE | P_HIGH_SLOPE => {
+            if v == 0 {
+                12.0
+            } else {
+                24.0
+            }
+        }
         P_LMH_DELAY => ms(k, v),
         P_LMH_MIX => f.abs() / 10.0,
         P_LOW_CUT if v < 0 => return None,
@@ -159,7 +171,9 @@ pub fn parse(k: usize, s: &str, cur: i32) -> Option<i32> {
         let n: String = s.chars().take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-')).collect();
         match band_param(k) {
             Some((_, B_SEP | B_THRES)) if v == 0 => Some(0.0),
-            Some((_, B_SEP | B_THRES)) => n.parse::<f64>().ok().map(|r| if s.ends_with("separated") || s.contains("mode A") { -r } else { r }),
+            Some((_, B_SEP | B_THRES)) => {
+                n.parse::<f64>().ok().map(|r| if s.ends_with("separated") || s.contains("mode A") { -r } else { r })
+            }
             _ if amount(k, v).is_none() => None,
             _ => n.parse().ok(),
         }

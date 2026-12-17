@@ -121,26 +121,37 @@ fn app_menu(mtm: MainThreadMarker, target: &Target) -> Retained<NSMenu> {
     let menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), ns_string!("Haze"));
     menu.setAutoenablesItems(false);
     let add = |title: &NSString, action: Option<Sel>, key: &NSString, mods: NSEventModifierFlags| {
-        let item = unsafe { NSMenuItem::initWithTitle_action_keyEquivalent(NSMenuItem::alloc(mtm), title, action, key) };
+        let item =
+            unsafe { NSMenuItem::initWithTitle_action_keyEquivalent(NSMenuItem::alloc(mtm), title, action, key) };
         item.setKeyEquivalentModifierMask(mods);
         menu.addItem(&item);
         item
     };
     let cmd = NSEventModifierFlags::Command;
     // About and Settings are the menus' own entries.
-    let own = |item: Retained<NSMenuItem>, at: Option<(usize, usize)>| {
-        match at.filter(|&(m, i)| menus::item_at(m, i).is_some_and(|it| menus::works(m, it))) {
-            Some((m, i)) => {
-                unsafe { item.setTarget(Some(target)) };
-                item.setTag(m as isize * PER_MENU + i as isize);
-            }
-            None => item.setEnabled(false),
+    let own = |item: Retained<NSMenuItem>, at: Option<(usize, usize)>| match at
+        .filter(|&(m, i)| menus::item_at(m, i).is_some_and(|it| menus::works(m, it)))
+    {
+        Some((m, i)) => {
+            unsafe { item.setTarget(Some(target)) };
+            item.setTag(m as isize * PER_MENU + i as isize);
         }
+        None => item.setEnabled(false),
     };
-    own(add(ns_string!("About Haze"), Some(sel!(pick:)), ns_string!(""), cmd), Some((menus::HELP_MENU, menus::HELP_ABOUT)));
+    own(
+        add(ns_string!("About Haze"), Some(sel!(pick:)), ns_string!(""), cmd),
+        Some((menus::HELP_MENU, menus::HELP_ABOUT)),
+    );
     menu.addItem(&NSMenuItem::separatorItem(mtm));
-    let settings = menus::MENUS[menus::OPTIONS_MENU].cols.iter().flat_map(|(_, items)| items.iter()).position(|it| it.label == "General settings");
-    own(add(ns_string!("Settings…"), Some(sel!(pick:)), ns_string!(","), cmd), settings.map(|i| (menus::OPTIONS_MENU, i)));
+    let settings = menus::MENUS[menus::OPTIONS_MENU]
+        .cols
+        .iter()
+        .flat_map(|(_, items)| items.iter())
+        .position(|it| it.label == "General settings");
+    own(
+        add(ns_string!("Settings…"), Some(sel!(pick:)), ns_string!(","), cmd),
+        settings.map(|i| (menus::OPTIONS_MENU, i)),
+    );
     menu.addItem(&NSMenuItem::separatorItem(mtm));
     let services = NSMenu::initWithTitle(NSMenu::alloc(mtm), ns_string!("Services"));
     let item = add(ns_string!("Services"), None, ns_string!(""), cmd);
@@ -148,7 +159,12 @@ fn app_menu(mtm: MainThreadMarker, target: &Target) -> Retained<NSMenu> {
     app.setServicesMenu(Some(&services));
     menu.addItem(&NSMenuItem::separatorItem(mtm));
     add(ns_string!("Hide Haze"), Some(sel!(hide:)), ns_string!("h"), cmd);
-    add(ns_string!("Hide Others"), Some(sel!(hideOtherApplications:)), ns_string!("h"), cmd | NSEventModifierFlags::Option);
+    add(
+        ns_string!("Hide Others"),
+        Some(sel!(hideOtherApplications:)),
+        ns_string!("h"),
+        cmd | NSEventModifierFlags::Option,
+    );
     add(ns_string!("Show All"), Some(sel!(unhideAllApplications:)), ns_string!(""), cmd);
     menu.addItem(&NSMenuItem::separatorItem(mtm));
     add(ns_string!("Quit Haze"), Some(sel!(terminate:)), ns_string!("q"), cmd);
@@ -158,7 +174,11 @@ fn app_menu(mtm: MainThreadMarker, target: &Target) -> Retained<NSMenu> {
 /// Fills `menu` (one of the bar's) with its entries from `MODEL`.
 fn fill(target: &Target, menu: &NSMenu) {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    let Some(index) = BAR.with(|b| b.borrow().as_ref().and_then(|(menus, _)| menus.iter().position(|m| std::ptr::eq(&**m, menu)))) else { return };
+    let Some(index) =
+        BAR.with(|b| b.borrow().as_ref().and_then(|(menus, _)| menus.iter().position(|m| std::ptr::eq(&**m, menu))))
+    else {
+        return;
+    };
     let Some(model) = MODEL.with(|m| m.borrow().get(index).cloned()) else { return };
     menu.removeAllItems();
     // Section headers (macOS 14 and later) are system ones; earlier ones are greyed-out entries.
@@ -231,7 +251,9 @@ fn key_equivalent(shortcut: &str) -> Option<(String, NSEventModifierFlags)> {
         "Right" => function(0xF703)?,
         "Ins" => function(0xF727)?,
         "Del" => function(0xF728)?,
-        f if f.len() > 1 && f.starts_with('F') => function(0xF703 + f[1..].parse::<u32>().ok().filter(|n| (1..=24).contains(n))?)?,
+        f if f.len() > 1 && f.starts_with('F') => {
+            function(0xF703 + f[1..].parse::<u32>().ok().filter(|n| (1..=24).contains(n))?)?
+        }
         k if k.chars().count() == 1 => k.to_lowercase(),
         _ => return None,
     };
@@ -246,10 +268,16 @@ mod tests {
     fn shortcuts_become_key_equivalents() {
         let k = |s| key_equivalent(s).map(|(k, m)| (k.chars().map(|c| c as u32).collect::<Vec<_>>(), m));
         assert_eq!(k("Ctrl+O"), Some((vec!['o' as u32], NSEventModifierFlags::Command)));
-        assert_eq!(k("Shift+Ctrl+S"), Some((vec!['s' as u32], NSEventModifierFlags::Shift | NSEventModifierFlags::Command)));
+        assert_eq!(
+            k("Shift+Ctrl+S"),
+            Some((vec!['s' as u32], NSEventModifierFlags::Shift | NSEventModifierFlags::Command))
+        );
         assert_eq!(k("F5"), Some((vec![0xF708], NSEventModifierFlags::empty())));
         assert_eq!(k("Alt+F8"), Some((vec![0xF70B], NSEventModifierFlags::Option)));
-        assert_eq!(k("Shift+Ctrl+Up"), Some((vec![0xF700], NSEventModifierFlags::Shift | NSEventModifierFlags::Command)));
+        assert_eq!(
+            k("Shift+Ctrl+Up"),
+            Some((vec![0xF700], NSEventModifierFlags::Shift | NSEventModifierFlags::Command))
+        );
         assert_eq!(k(""), None);
         // The application menu's keys stay its own: TOOLS > Stop sound shows no shortcut.
         assert_eq!(k("Ctrl+H"), None);

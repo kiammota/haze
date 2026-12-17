@@ -14,7 +14,8 @@ fn factory_presets() {
     println!("cargo:rerun-if-changed={}", root.display());
     let mut found: Vec<(String, PathBuf)> = Vec::new();
     let files = |dir: &std::path::Path| -> Vec<PathBuf> {
-        let mut v: Vec<PathBuf> = std::fs::read_dir(dir).map(|rd| rd.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+        let mut v: Vec<PathBuf> =
+            std::fs::read_dir(dir).map(|rd| rd.flatten().map(|e| e.path()).collect()).unwrap_or_default();
         v.sort();
         v
     };

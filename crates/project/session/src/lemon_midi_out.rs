@@ -171,7 +171,8 @@ pub fn default_state() -> Vec<u8> {
         pascal(&mut b, short);
     }
     b.push(0xff);
-    for name in ["Basic controllers", "Boolean controllers", "Page 3", "Page 4", "Page 5", "Page 6", "Page 7", "Page 8"] {
+    for name in ["Basic controllers", "Boolean controllers", "Page 3", "Page 4", "Page 5", "Page 6", "Page 7", "Page 8"]
+    {
         pascal(&mut b, name);
     }
     b.extend_from_slice(&0u32.to_le_bytes());
@@ -187,22 +188,134 @@ pub fn state_with(s: &Settings) -> Vec<u8> {
 
 /// The General MIDI program names, patch 1 to 128.
 pub const GM_NAMES: [&str; 128] = [
-    "Acoustic Grand Piano", "Bright Acoustic Piano", "Electric Grand Piano", "Honky-tonk Piano", "Electric Piano 1", "Electric Piano 2", "Harpsichord", "Clavinet",
-    "Celesta", "Glockenspiel", "Music Box", "Vibraphone", "Marimba", "Xylophone", "Tubular Bells", "Dulcimer",
-    "Drawbar Organ", "Percussive Organ", "Rock Organ", "Church Organ", "Reed Organ", "Accordion", "Harmonica", "Tango Accordion",
-    "Acoustic Guitar (nylon)", "Acoustic Guitar (steel)", "Electric Guitar (jazz)", "Electric Guitar (clean)", "Electric Guitar (muted)", "Overdriven Guitar", "Distortion Guitar", "Guitar Harmonics",
-    "Acoustic Bass", "Electric Bass (finger)", "Electric Bass (pick)", "Fretless Bass", "Slap Bass 1", "Slap Bass 2", "Synth Bass 1", "Synth Bass 2",
-    "Violin", "Viola", "Cello", "Contrabass", "Tremolo Strings", "Pizzicato Strings", "Orchestral Harp", "Timpani",
-    "String Ensemble 1", "String Ensemble 2", "Synth Strings 1", "Synth Strings 2", "Choir Aahs", "Voice Oohs", "Synth Voice", "Orchestra Hit",
-    "Trumpet", "Trombone", "Tuba", "Muted Trumpet", "French Horn", "Brass Section", "Synth Brass 1", "Synth Brass 2",
-    "Soprano Sax", "Alto Sax", "Tenor Sax", "Baritone Sax", "Oboe", "English Horn", "Bassoon", "Clarinet",
-    "Piccolo", "Flute", "Recorder", "Pan Flute", "Blown Bottle", "Shakuhachi", "Whistle", "Ocarina",
-    "Lead 1 (square)", "Lead 2 (sawtooth)", "Lead 3 (calliope)", "Lead 4 (chiff)", "Lead 5 (charang)", "Lead 6 (voice)", "Lead 7 (fifths)", "Lead 8 (bass + lead)",
-    "Pad 1 (new age)", "Pad 2 (warm)", "Pad 3 (polysynth)", "Pad 4 (choir)", "Pad 5 (bowed)", "Pad 6 (metallic)", "Pad 7 (halo)", "Pad 8 (sweep)",
-    "FX 1 (rain)", "FX 2 (soundtrack)", "FX 3 (crystal)", "FX 4 (atmosphere)", "FX 5 (brightness)", "FX 6 (goblins)", "FX 7 (echoes)", "FX 8 (sci-fi)",
-    "Sitar", "Banjo", "Shamisen", "Koto", "Kalimba", "Bagpipe", "Fiddle", "Shanai",
-    "Tinkle Bell", "Agogo", "Steel Drums", "Woodblock", "Taiko Drum", "Melodic Tom", "Synth Drum", "Reverse Cymbal",
-    "Guitar Fret Noise", "Breath Noise", "Seashore", "Bird Tweet", "Telephone Ring", "Helicopter", "Applause", "Gunshot",
+    "Acoustic Grand Piano",
+    "Bright Acoustic Piano",
+    "Electric Grand Piano",
+    "Honky-tonk Piano",
+    "Electric Piano 1",
+    "Electric Piano 2",
+    "Harpsichord",
+    "Clavinet",
+    "Celesta",
+    "Glockenspiel",
+    "Music Box",
+    "Vibraphone",
+    "Marimba",
+    "Xylophone",
+    "Tubular Bells",
+    "Dulcimer",
+    "Drawbar Organ",
+    "Percussive Organ",
+    "Rock Organ",
+    "Church Organ",
+    "Reed Organ",
+    "Accordion",
+    "Harmonica",
+    "Tango Accordion",
+    "Acoustic Guitar (nylon)",
+    "Acoustic Guitar (steel)",
+    "Electric Guitar (jazz)",
+    "Electric Guitar (clean)",
+    "Electric Guitar (muted)",
+    "Overdriven Guitar",
+    "Distortion Guitar",
+    "Guitar Harmonics",
+    "Acoustic Bass",
+    "Electric Bass (finger)",
+    "Electric Bass (pick)",
+    "Fretless Bass",
+    "Slap Bass 1",
+    "Slap Bass 2",
+    "Synth Bass 1",
+    "Synth Bass 2",
+    "Violin",
+    "Viola",
+    "Cello",
+    "Contrabass",
+    "Tremolo Strings",
+    "Pizzicato Strings",
+    "Orchestral Harp",
+    "Timpani",
+    "String Ensemble 1",
+    "String Ensemble 2",
+    "Synth Strings 1",
+    "Synth Strings 2",
+    "Choir Aahs",
+    "Voice Oohs",
+    "Synth Voice",
+    "Orchestra Hit",
+    "Trumpet",
+    "Trombone",
+    "Tuba",
+    "Muted Trumpet",
+    "French Horn",
+    "Brass Section",
+    "Synth Brass 1",
+    "Synth Brass 2",
+    "Soprano Sax",
+    "Alto Sax",
+    "Tenor Sax",
+    "Baritone Sax",
+    "Oboe",
+    "English Horn",
+    "Bassoon",
+    "Clarinet",
+    "Piccolo",
+    "Flute",
+    "Recorder",
+    "Pan Flute",
+    "Blown Bottle",
+    "Shakuhachi",
+    "Whistle",
+    "Ocarina",
+    "Lead 1 (square)",
+    "Lead 2 (sawtooth)",
+    "Lead 3 (calliope)",
+    "Lead 4 (chiff)",
+    "Lead 5 (charang)",
+    "Lead 6 (voice)",
+    "Lead 7 (fifths)",
+    "Lead 8 (bass + lead)",
+    "Pad 1 (new age)",
+    "Pad 2 (warm)",
+    "Pad 3 (polysynth)",
+    "Pad 4 (choir)",
+    "Pad 5 (bowed)",
+    "Pad 6 (metallic)",
+    "Pad 7 (halo)",
+    "Pad 8 (sweep)",
+    "FX 1 (rain)",
+    "FX 2 (soundtrack)",
+    "FX 3 (crystal)",
+    "FX 4 (atmosphere)",
+    "FX 5 (brightness)",
+    "FX 6 (goblins)",
+    "FX 7 (echoes)",
+    "FX 8 (sci-fi)",
+    "Sitar",
+    "Banjo",
+    "Shamisen",
+    "Koto",
+    "Kalimba",
+    "Bagpipe",
+    "Fiddle",
+    "Shanai",
+    "Tinkle Bell",
+    "Agogo",
+    "Steel Drums",
+    "Woodblock",
+    "Taiko Drum",
+    "Melodic Tom",
+    "Synth Drum",
+    "Reverse Cymbal",
+    "Guitar Fret Noise",
+    "Breath Noise",
+    "Seashore",
+    "Bird Tweet",
+    "Telephone Ring",
+    "Helicopter",
+    "Applause",
+    "Gunshot",
 ];
 
 /// "1 Acoustic Grand Piano", or "---" for none.
@@ -422,7 +535,15 @@ pub enum MoKnob {
 }
 
 impl MoKnob {
-    pub const ALL: [MoKnob; 7] = [MoKnob::Channel, MoKnob::Port, MoKnob::Patch, MoKnob::Bank, MoKnob::Bank2, MoKnob::SendLevels, MoKnob::MapColor];
+    pub const ALL: [MoKnob; 7] = [
+        MoKnob::Channel,
+        MoKnob::Port,
+        MoKnob::Patch,
+        MoKnob::Bank,
+        MoKnob::Bank2,
+        MoKnob::SendLevels,
+        MoKnob::MapColor,
+    ];
 
     /// A check a click flips.
     pub fn switch(self) -> bool {
@@ -535,7 +656,8 @@ pub fn set_row_settings(p: &mut model::Project, row: usize, s: &Settings) -> boo
 /// Every MIDI Out channel has its instrument, with the channel's settings and levels; rows that are no longer MIDI
 /// Out channels lose theirs. Runs every tick.
 pub fn sync_midi_outs(s: &mut crate::session::Session) {
-    let rows: Vec<(usize, Live)> = s.project.channels.iter().enumerate().filter(|(_, c)| is_midi_out(c)).map(|(r, c)| (r, Live::of(c))).collect();
+    let rows: Vec<(usize, Live)> =
+        s.project.channels.iter().enumerate().filter(|(_, c)| is_midi_out(c)).map(|(r, c)| (r, Live::of(c))).collect();
     let outs = &mut s.plugins.midi_outs;
     if rows.is_empty() && outs.is_empty() {
         return;
@@ -566,7 +688,8 @@ pub fn sync_midi_outs(s: &mut crate::session::Session) {
 /// TOOLS' entry and its undo step.
 pub const PREP_LABEL: &str = "Set up for MIDI export";
 /// The question it asks (the original's words, without "(no undo)": here it is one undo step).
-pub const PREP_CONFIRM: &str = "All of the channels are about to be turned into MIDI Out channels in order to allow output to a MIDI file.";
+pub const PREP_CONFIRM: &str =
+    "All of the channels are about to be turned into MIDI Out channels in order to allow output to a MIDI file.";
 /// A MIDI Out channel's colour (spec: ui/menus.md, event 128 = 0x0073725E).
 pub const COLOR: model::Rgb = model::Rgb::new(0x5e, 0x72, 0x73);
 
@@ -587,7 +710,8 @@ pub fn make_midi_out(ch: &mut Channel, s: &Settings) {
 pub fn cut_groups(now: &[u32]) -> Vec<u32> {
     let n = now.len() as u32;
     let mut taken = std::collections::BTreeSet::new();
-    let mut out: Vec<Option<u32>> = now.iter().map(|&g| ((1..=n).contains(&g) && taken.insert(g)).then_some(g)).collect();
+    let mut out: Vec<Option<u32>> =
+        now.iter().map(|&g| ((1..=n).contains(&g) && taken.insert(g)).then_some(g)).collect();
     let mut free = (1..).filter(|g| !taken.contains(g));
     for g in out.iter_mut().filter(|g| g.is_none()) {
         *g = free.next();
@@ -599,15 +723,26 @@ pub fn cut_groups(now: &[u32]) -> Vec<u32> {
 mod tests {
     use super::*;
 
-
     /// The default state as the original writes it (spec §2): the fixed part, the first record and the end.
     #[test]
     fn default_state_layout() {
         let b = default_state();
         assert_eq!(b.len(), 967);
-        assert_eq!(&b[..32], &[7, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0]);
+        assert_eq!(
+            &b[..32],
+            &[
+                7, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0, 0,
+                0, 0, 0, 0, 0, 0, 1, 0, 1, 0
+            ]
+        );
         assert!(b[32..RECORDS].iter().all(|&x| x == 0));
-        assert_eq!(&b[RECORDS..RECORDS + 28], &[0, 1, 0, 0, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0x7f, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0, 0x10, b'M', b'o']);
+        assert_eq!(
+            &b[RECORDS..RECORDS + 28],
+            &[
+                0, 1, 0, 0, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0x7f, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0, 0x10,
+                b'M', b'o'
+            ]
+        );
         assert_eq!(&b[b.len() - 11..], b"\x06Page 8\0\0\0\0");
         assert_eq!(settings(&b), Settings::default());
     }
@@ -617,12 +752,26 @@ mod tests {
         let mut b = default_state();
         // A knob value and a record flag the editor doesn't touch.
         b[KNOBS] = 9;
-        let s = Settings { channel: 2, port: 5, patch: 126, bank: [1, 2], send_levels: false, map_color: true, unticked: RESET_PAN | RESET_PROGRAM };
+        let s = Settings {
+            channel: 2,
+            port: 5,
+            patch: 126,
+            bank: [1, 2],
+            send_levels: false,
+            map_color: true,
+            unticked: RESET_PAN | RESET_PROGRAM,
+        };
         write(&mut b, &s);
         assert_eq!(settings(&b), s);
         assert_eq!(b.len(), 967);
         assert_eq!(b[KNOBS], 9);
-        assert_eq!(&b[..32], &[7, 0, 0, 0, 2, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 1, 126, 0]);
+        assert_eq!(
+            &b[..32],
+            &[
+                7, 0, 0, 0, 2, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 1,
+                126, 0
+            ]
+        );
         assert_eq!(u32_at(&b, b.len() - 4), Some(40));
         // A state of another version is not read.
         assert_eq!(settings(&[1, 2, 3]), Settings::default());
@@ -637,9 +786,27 @@ mod tests {
     #[test]
     fn reset_bundle() {
         let v: Vec<Vec<u8>> = reset_messages(&live()).into_iter().map(|(b, n)| b[..usize::from(n)].to_vec()).collect();
-        assert_eq!(v, vec![vec![0xb0, 10, 32], vec![0xb0, 7, 100], vec![0xe0, 0, 0x40], vec![0xb0, 101, 0], vec![0xb0, 100, 0], vec![0xb0, 6, 12], vec![0xc0, 0]]);
+        assert_eq!(
+            v,
+            vec![
+                vec![0xb0, 10, 32],
+                vec![0xb0, 7, 100],
+                vec![0xe0, 0, 0x40],
+                vec![0xb0, 101, 0],
+                vec![0xb0, 100, 0],
+                vec![0xb0, 6, 12],
+                vec![0xc0, 0]
+            ]
+        );
         let mut l = live();
-        l.settings = Settings { channel: 9, patch: 34, bank: [1, -1], send_levels: false, unticked: RESET_RANGE, ..Settings::default() };
+        l.settings = Settings {
+            channel: 9,
+            patch: 34,
+            bank: [1, -1],
+            send_levels: false,
+            unticked: RESET_RANGE,
+            ..Settings::default()
+        };
         let v: Vec<Vec<u8>> = reset_messages(&l).into_iter().map(|(b, n)| b[..usize::from(n)].to_vec()).collect();
         assert_eq!(v, vec![vec![0xb9, 0, 1], vec![0xc9, 33]]);
     }
@@ -651,7 +818,17 @@ mod tests {
         l.settings.channel = 3;
         l.settings.port = 7;
         let mut i = MidiOutInstrument::new(l, q.clone());
-        let info = TransportInfo { playing: true, tempo: 120.0, frame: 0, beats: 0.0, bar_start: 0.0, bar: 0, numerator: 4, denominator: 4, looping: None };
+        let info = TransportInfo {
+            playing: true,
+            tempo: 120.0,
+            frame: 0,
+            beats: 0.0,
+            bar_start: 0.0,
+            bar: 0,
+            numerator: 4,
+            denominator: 4,
+            looping: None,
+        };
         i.transport(&info);
         let bundle: Vec<Out> = std::iter::from_fn(|| q.pop()).collect();
         assert_eq!(bundle.len(), 7);
@@ -660,7 +837,10 @@ mod tests {
         i.note_on(0, 64, 1.0);
         i.note_off(0, 60);
         let got: Vec<Out> = std::iter::from_fn(|| q.pop()).collect();
-        assert_eq!(got.iter().map(|o| o.data().to_vec()).collect::<Vec<_>>(), vec![vec![0x93, 60, 100], vec![0x93, 64, 127], vec![0x83, 60, 64]]);
+        assert_eq!(
+            got.iter().map(|o| o.data().to_vec()).collect::<Vec<_>>(),
+            vec![vec![0x93, 60, 100], vec![0x93, 64, 127], vec![0x83, 60, 64]]
+        );
         // Stop cuts the note still sounding; the next start sends the bundle again.
         i.reset();
         assert_eq!(q.pop().map(|o| o.data().to_vec()), Some(vec![0x83, 64, 64]));
@@ -680,6 +860,4 @@ mod tests {
         assert_eq!(cut_groups(&[0, 4, 15, 0, 1, 0, 19, 2]), vec![3, 4, 5, 6, 1, 7, 8, 2]);
         assert_eq!(cut_groups(&[2, 2]), vec![2, 1]);
     }
-
-
 }

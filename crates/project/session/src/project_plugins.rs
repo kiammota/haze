@@ -52,9 +52,21 @@ pub fn native_first() -> bool {
 /// Whether a channel or slot holding file id `id` is one a built-in Lemon recreation plays (3x Osc, Sytrus, Ogun, Fruity Slicer, the
 /// parametric EQ, Edison, Love Philter, Maximus, FPC, and the effects of `plugins::FL_RECREATIONS`).
 pub fn has_recreation(id: &str) -> bool {
-    [crate::osc3::FILE_NAME, crate::citrus::FILE_NAME, crate::smith::FILE_NAME, crate::slicer::FILE_NAME, crate::plugins::EQ_FILE_NAME, crate::plugins::EDISON_FILE_NAME, crate::plugins::LOVE_PHILTER_FILE_NAME, crate::plugins::MAXIMUS_FILE_NAME, crate::drums::FILE_NAME, crate::soundfont::FILE_NAME, crate::soundfont::FILE_NAME_64]
-        .iter()
-        .any(|n| id.eq_ignore_ascii_case(n))
+    [
+        crate::osc3::FILE_NAME,
+        crate::citrus::FILE_NAME,
+        crate::smith::FILE_NAME,
+        crate::slicer::FILE_NAME,
+        crate::plugins::EQ_FILE_NAME,
+        crate::plugins::EDISON_FILE_NAME,
+        crate::plugins::LOVE_PHILTER_FILE_NAME,
+        crate::plugins::MAXIMUS_FILE_NAME,
+        crate::drums::FILE_NAME,
+        crate::soundfont::FILE_NAME,
+        crate::soundfont::FILE_NAME_64,
+    ]
+    .iter()
+    .any(|n| id.eq_ignore_ascii_case(n))
         || crate::plugins::recreation_of(id).is_some()
 }
 
@@ -65,7 +77,8 @@ pub fn is_wrapped(d: &Descriptor) -> bool {
     if WRAP_BUILTINS.with(|w| w.get()) {
         return matches!(d.format, Format::Clap | Format::Vst3 | Format::Vst2);
     }
-    matches!(d.format, Format::Clap | Format::Vst3 | Format::Vst2) && (!is_builtin(d) || crate::plugins::LINKED_EFFECTS.contains(&d.name.as_str()))
+    matches!(d.format, Format::Clap | Format::Vst3 | Format::Vst2)
+        && (!is_builtin(d) || crate::plugins::LINKED_EFFECTS.contains(&d.name.as_str()))
 }
 
 /// The project-file identity of a hosted plugin with its saved state. A built-in effect with no file plugin of its own
@@ -124,7 +137,11 @@ pub fn store_hosted(proj: &mut Project, plugins: &Plugins) {
                 ch.plugin = Some(WRAPPER.into());
             }
             Some((t, k)) => {
-                let Some(slot) = proj.mixer.iter_mut().find(|m| m.index == t).and_then(|m| m.slots[usize::from(k)].as_mut()) else { continue };
+                let Some(slot) =
+                    proj.mixer.iter_mut().find(|m| m.index == t).and_then(|m| m.slots[usize::from(k)].as_mut())
+                else {
+                    continue;
+                };
                 let base = (slot.name == WRAPPER).then_some(slot.state.as_slice());
                 slot.state = wrapper::encode(base, &r);
                 slot.name = WRAPPER.into();
@@ -152,7 +169,12 @@ fn untouched_stand_in(proj: &Project, plugins: &Plugins, key: usize, d: &Descrip
     }
     let named = match fx_of(key) {
         None => proj.channels.get(key).and_then(wrapped_channel),
-        Some((t, k)) => proj.mixer.iter().find(|m| m.index == t).and_then(|m| m.slots[usize::from(k)].as_ref()).and_then(wrapped_slot),
+        Some((t, k)) => proj
+            .mixer
+            .iter()
+            .find(|m| m.index == t)
+            .and_then(|m| m.slots[usize::from(k)].as_ref())
+            .and_then(wrapped_slot),
     };
     named.is_some_and(|r| switched_format(d, &r).is_some())
 }
@@ -161,7 +183,9 @@ fn untouched_stand_in(proj: &Project, plugins: &Plugins, key: usize, d: &Descrip
 pub fn id_of_key(project: &Project, key: usize) -> Option<String> {
     match fx_of(key) {
         None => project.channels.get(key).filter(|c| c.kind == ChannelKind::Plugin).and_then(|c| c.plugin.clone()),
-        Some((t, k)) => project.mixer.iter().find(|m| m.index == t)?.slots[usize::from(k)].as_ref().map(|s| s.name.clone()),
+        Some((t, k)) => {
+            project.mixer.iter().find(|m| m.index == t)?.slots[usize::from(k)].as_ref().map(|s| s.name.clone())
+        }
     }
 }
 
@@ -179,7 +203,9 @@ pub fn store_native(proj: &mut Project, key: usize, state: Vec<u8>) {
             }
         }
         Some((t, k)) => {
-            if let Some(slot) = proj.mixer.iter_mut().find(|m| m.index == t).and_then(|m| m.slots[usize::from(k)].as_mut()) {
+            if let Some(slot) =
+                proj.mixer.iter_mut().find(|m| m.index == t).and_then(|m| m.slots[usize::from(k)].as_mut())
+            {
                 slot.state = state;
             }
         }
@@ -216,7 +242,9 @@ pub fn wrapped_slot(s: &SlotPlugin) -> Option<PluginRef> {
 /// input buses").
 pub fn set_slot_sidechain(proj: &mut Project, plugins: &Plugins, track: u16, slot: u8, port: usize) -> bool {
     let key = crate::plugins::fx_key(track, slot);
-    let Some(s) = proj.mixer.iter_mut().find(|m| m.index == track).and_then(|m| m.slots.get_mut(usize::from(slot))?.as_mut()) else {
+    let Some(s) =
+        proj.mixer.iter_mut().find(|m| m.index == track).and_then(|m| m.slots.get_mut(usize::from(slot))?.as_mut())
+    else {
         return false;
     };
     if s.name != WRAPPER {
@@ -303,7 +331,10 @@ fn name_list(mut names: Vec<String>, max: usize) -> String {
 
 /// What a channel's plugin is called on screen: a wrapped plugin's own name, else the plugin name.
 pub fn plugin_title(ch: &Channel) -> Option<String> {
-    wrapped_channel(ch).map(|r| r.name).filter(|n| !n.is_empty()).or_else(|| ch.plugin.as_deref().map(|n| crate::osc3::label(n).to_string()))
+    wrapped_channel(ch)
+        .map(|r| r.name)
+        .filter(|n| !n.is_empty())
+        .or_else(|| ch.plugin.as_deref().map(|n| crate::osc3::label(n).to_string()))
 }
 
 /// What a mixer slot shows: a wrapped plugin's own name, else the slot's label (spec: ui/mixer.md §7).
@@ -321,7 +352,12 @@ pub fn host_native(ses: &mut crate::session::Session, scanning: bool) {
     let mut added = (false, false);
     let (mut hosted, mut kept, mut missing, mut failed) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let rows: Vec<(usize, String, Option<Vec<u8>>)> = (0..ses.project.channels.len())
-        .filter(|&r| !ses.hosted_rows.contains(&r) && !ses.plugins.wrap_failed.contains(&r) && !ses.plugins.native_failed.contains(&r) && Some(r) != pending)
+        .filter(|&r| {
+            !ses.hosted_rows.contains(&r)
+                && !ses.plugins.wrap_failed.contains(&r)
+                && !ses.plugins.native_failed.contains(&r)
+                && Some(r) != pending
+        })
         .filter_map(|r| {
             let ch = &ses.project.channels[r];
             // Lemon MIDI Out plays MIDI Out channels (`lemon_midi_out`), a container's chain a container's
@@ -329,7 +365,8 @@ pub fn host_native(ses: &mut crate::session::Session, scanning: bool) {
             if crate::lemon_midi_out::is_midi_out(ch) || crate::container::is_container_channel(ch) {
                 return None;
             }
-            let name = ch.plugin.as_deref().filter(|n| ch.kind == ChannelKind::Plugin && !n.is_empty() && *n != WRAPPER)?;
+            let name =
+                ch.plugin.as_deref().filter(|n| ch.kind == ChannelKind::Plugin && !n.is_empty() && *n != WRAPPER)?;
             Some((r, name.to_string(), ch.plugin_state.clone()))
         })
         .collect();
@@ -362,14 +399,19 @@ pub fn host_native(ses: &mut crate::session::Session, scanning: bool) {
             }
         }
     }
-    let slots: Vec<(u16, u8, String, Vec<u8>)> = ses.project
+    let slots: Vec<(u16, u8, String, Vec<u8>)> = ses
+        .project
         .mixer
         .iter()
         .flat_map(|m| m.slots.iter().enumerate().filter_map(move |(k, s)| s.as_ref().map(|s| (m.index, k as u8, s))))
         // Before the states are copied: this runs every tick, and an Edison slot's can be tens of megabytes.
         .filter(|&(t, k, s)| {
             let key = fx_key(t, k);
-            !s.name.is_empty() && s.name != WRAPPER && s.name != crate::container::CONTAINER && !ses.plugins.hosted.contains_key(&key) && !ses.plugins.native_failed.contains(&key)
+            !s.name.is_empty()
+                && s.name != WRAPPER
+                && s.name != crate::container::CONTAINER
+                && !ses.plugins.hosted.contains_key(&key)
+                && !ses.plugins.native_failed.contains(&key)
         })
         .map(|(t, k, s)| (t, k, s.name.clone(), s.state.clone()))
         .collect();
@@ -475,12 +517,15 @@ pub fn sync_wrapped(ses: &mut crate::session::Session) {
             }
         }
     }
-    let slots: Vec<(u16, u8, PluginRef)> = ses.project
+    let slots: Vec<(u16, u8, PluginRef)> = ses
+        .project
         .mixer
         .iter()
         .flat_map(|m| m.slots.iter().enumerate().filter_map(move |(k, s)| Some((m.index, k as u8, s.as_ref()?))))
         // Hosted and failed slots first: decoding a slot copies its whole saved state, and this runs every tick.
-        .filter(|&(t, k, _)| !ses.plugins.hosted.contains_key(&fx_key(t, k)) && !ses.plugins.wrap_failed.contains(&fx_key(t, k)))
+        .filter(|&(t, k, _)| {
+            !ses.plugins.hosted.contains_key(&fx_key(t, k)) && !ses.plugins.wrap_failed.contains(&fx_key(t, k))
+        })
         .filter_map(|(t, k, s)| Some((t, k, wrapped_slot(s)?)))
         .collect();
     for (t, k, r) in slots {
@@ -541,22 +586,29 @@ pub fn sync_wrapped(ses: &mut crate::session::Session) {
 /// Press with their state (spec: plugins/lemon-pulp-filter.md §6, plugins/lemon-press.md §6), and the FL effects
 /// another Lemon effect recreates (`plugins::FL_RECREATIONS`: Reeverb 2, Balance, Chorus, ...) by that effect.
 pub fn sync_effects(ses: &mut crate::session::Session) {
-    use crate::plugins::{fx_key, EDISON_FILE_NAME, EQ_FILE_NAME, LEMON_EQ, LOVE_PHILTER_FILE_NAME, MAXIMUS_FILE_NAME, PRESS, PULP_FILTER, TESLA};
+    use crate::plugins::{
+        fx_key, EDISON_FILE_NAME, EQ_FILE_NAME, LEMON_EQ, LOVE_PHILTER_FILE_NAME, MAXIMUS_FILE_NAME, PRESS,
+        PULP_FILTER, TESLA,
+    };
     // The installed EQ plays these slots instead (`host_native`).
     if crate::project_plugins::native_first() {
         return;
     }
     // Runs every tick: the slots already hosted are passed over before their states are read, as an Edison slot's
     // can hold tens of megabytes of audio.
-    let todo: Vec<(u16, u8, String)> = ses.project
+    let todo: Vec<(u16, u8, String)> = ses
+        .project
         .mixer
         .iter()
         .flat_map(|m| m.slots.iter().enumerate().map(move |(k, s)| (m.index, k as u8, s)))
-        .filter(|&(t, k, _)| !ses.plugins.hosted.contains_key(&fx_key(t, k)) && !ses.plugins.fx_failed.contains(&fx_key(t, k)))
+        .filter(|&(t, k, _)| {
+            !ses.plugins.hosted.contains_key(&fx_key(t, k)) && !ses.plugins.fx_failed.contains(&fx_key(t, k))
+        })
         .filter_map(|(t, k, s)| {
             s.as_ref()
                 .filter(|s| {
-                    [EQ_FILE_NAME, EDISON_FILE_NAME, LOVE_PHILTER_FILE_NAME, MAXIMUS_FILE_NAME].contains(&s.name.as_str())
+                    [EQ_FILE_NAME, EDISON_FILE_NAME, LOVE_PHILTER_FILE_NAME, MAXIMUS_FILE_NAME]
+                        .contains(&s.name.as_str())
                         || crate::plugins::recreation_of(&s.name).is_some()
                 })
                 .map(|s| (t, k, s.name.clone()))
@@ -576,7 +628,9 @@ pub fn sync_effects(ses: &mut crate::session::Session) {
         };
         let Some(index) = ses.plugins.effect_index(name) else { continue };
         let track = ses.project.mixer.iter().find(|m| m.index == t);
-        let Some(fl) = track.and_then(|m| m.slots.get(usize::from(k))?.as_ref()).map(|s| s.state.as_slice()) else { continue };
+        let Some(fl) = track.and_then(|m| m.slots.get(usize::from(k))?.as_ref()).map(|s| s.state.as_slice()) else {
+            continue;
+        };
         let st = if file == EQ_FILE_NAME {
             crate::plugins::eq_state_from_fl(fl)
         } else if file == LOVE_PHILTER_FILE_NAME {
@@ -613,8 +667,18 @@ pub fn remap_rows_in(s: &mut crate::session::Session, m: &dyn Fn(usize) -> Optio
     // The rows hosted are the instances' rows.
     s.hosted_rows = s.plugins.hosted.range(..crate::plugins::FX_KEY).map(|(&r, _)| r).collect();
     s.plugins.sampler_failed = s.plugins.sampler_failed.iter().filter_map(|&r| m(r)).collect();
-    s.plugins.wrap_failed = s.plugins.wrap_failed.iter().filter_map(|&k| if k >= crate::plugins::FX_KEY { Some(k) } else { m(k) }).collect();
-    s.plugins.native_failed = s.plugins.native_failed.iter().filter_map(|&k| if k >= crate::plugins::FX_KEY { Some(k) } else { m(k) }).collect();
+    s.plugins.wrap_failed = s
+        .plugins
+        .wrap_failed
+        .iter()
+        .filter_map(|&k| if k >= crate::plugins::FX_KEY { Some(k) } else { m(k) })
+        .collect();
+    s.plugins.native_failed = s
+        .plugins
+        .native_failed
+        .iter()
+        .filter_map(|&k| if k >= crate::plugins::FX_KEY { Some(k) } else { m(k) })
+        .collect();
     s.transport.set_instruments(s.plugins.instruments());
     s.dirty = true;
 }
@@ -644,7 +708,6 @@ pub fn plugin_paste_in(s: &mut crate::session::Session, row: usize, index: usize
 #[cfg(test)]
 mod tests {
     use super::*;
-
 
     /// Every Lemon effect is compiled in: `FILE_MAPPED`, then `LINKED_EFFECTS` in that order, each an effect from this program.
     #[test]

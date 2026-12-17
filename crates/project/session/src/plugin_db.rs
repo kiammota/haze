@@ -463,7 +463,14 @@ impl Formats {
     const NONE: Formats = Formats { clap: false, vst3: false, vst2: false };
 }
 
-fn walk(dir: &Path, depth: u32, formats: Formats, walked: &mut HashSet<(PathBuf, Formats)>, seen: &mut HashSet<String>, out: &mut Vec<Found>) {
+fn walk(
+    dir: &Path,
+    depth: u32,
+    formats: Formats,
+    walked: &mut HashSet<(PathBuf, Formats)>,
+    seen: &mut HashSet<String>,
+    out: &mut Vec<Found>,
+) {
     // A folder reached twice (links, nested search folders) is searched once.
     let canon = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
     if depth > MAX_DEPTH || !walked.insert((canon, formats)) {
@@ -496,9 +503,22 @@ fn walk(dir: &Path, depth: u32, formats: Formats, walked: &mut HashSet<(PathBuf,
 /// A file named like a built-in Lemon plugin, or like one by an earlier name (same plugin id): the built-in copy
 /// is used (a second copy in the process would share the built-in one's editor window class).
 fn builtin_file(p: &Path) -> bool {
-    let builtin = [crate::plugins::LEMON_SAMPLER, crate::plugins::LEMON_EQ, crate::plugins::PULP_FILTER, crate::plugins::PRESS, crate::osc3::LEMON_TRIO, crate::citrus::CITRUS, crate::smith::SMITH, crate::slicer::LEMON_SLICER, crate::drums::LEMON_DRUMS, crate::soundfont::LEMON_SOUNDFONT];
+    let builtin = [
+        crate::plugins::LEMON_SAMPLER,
+        crate::plugins::LEMON_EQ,
+        crate::plugins::PULP_FILTER,
+        crate::plugins::PRESS,
+        crate::osc3::LEMON_TRIO,
+        crate::citrus::CITRUS,
+        crate::smith::SMITH,
+        crate::slicer::LEMON_SLICER,
+        crate::drums::LEMON_DRUMS,
+        crate::soundfont::LEMON_SOUNDFONT,
+    ];
     let old = crate::plugins::OLD_NAMES.map(|(old, _)| old);
-    p.file_stem().is_some_and(|s| builtin.iter().chain(&crate::plugins::LINKED_EFFECTS).chain(&old).any(|b| s.eq_ignore_ascii_case(b)))
+    p.file_stem().is_some_and(|s| {
+        builtin.iter().chain(&crate::plugins::LINKED_EFFECTS).chain(&old).any(|b| s.eq_ignore_ascii_case(b))
+    })
 }
 
 /// A file's size and modification time (§4): a bundle's module inside it (VST 3; CLAP and VST 2 on macOS), else the file
@@ -514,7 +534,8 @@ pub fn stamp(path: &Path, format: Format) -> (u64, u64) {
     };
     let file = if module.exists() { module } else { path.to_path_buf() };
     let Ok(md) = std::fs::metadata(&file) else { return (0, 0) };
-    let modified = md.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+    let modified =
+        md.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
     (if md.is_dir() { 0 } else { md.len() }, modified)
 }
 
@@ -556,14 +577,20 @@ pub fn sweep(
     scan: &(dyn Fn(&Path, Format) -> Scanned + Sync),
     progress: &(dyn Fn(usize, usize, &Path) + Sync),
 ) -> Cache {
-    let old_by: HashMap<(String, &str), &FileScan> = old.files.iter().map(|f| ((path_key(Path::new(&f.path)), f.format.as_str()), f)).collect();
+    let old_by: HashMap<(String, &str), &FileScan> =
+        old.files.iter().map(|f| ((path_key(Path::new(&f.path)), f.format.as_str()), f)).collect();
     let mut files: Vec<Option<FileScan>> = vec![None; found.len()];
     let mut todo = Vec::new();
     for (i, f) in found.iter().enumerate() {
         let (size, modified) = stamp(&f.path, f.format);
         let prev = old_by.get(&(path_key(&f.path), f.format.as_str()));
         match prev {
-            Some(p) if mode == Mode::Changed && p.size == size && p.modified == modified && !(p.status.failed() && rescan_errors) => {
+            Some(p)
+                if mode == Mode::Changed
+                    && p.size == size
+                    && p.modified == modified
+                    && !(p.status.failed() && rescan_errors) =>
+            {
                 files[i] = Some((*p).clone());
             }
             _ => todo.push((i, size, modified)),
@@ -581,7 +608,11 @@ pub fn sweep(
                     let f = &found[i];
                     progress(k + 1, total, &f.path);
                     let r = scan(&f.path, f.format);
-                    let status = if r.status == Status::Ok && !r.plugins.iter().any(Record::usable) { Status::Empty } else { r.status };
+                    let status = if r.status == Status::Ok && !r.plugins.iter().any(Record::usable) {
+                        Status::Empty
+                    } else {
+                        r.status
+                    };
                     let fs = FileScan {
                         path: f.path.to_string_lossy().into_owned(),
                         format: f.format.as_str().into(),
@@ -613,7 +644,13 @@ pub struct Report {
 
 pub fn compare(old: &Cache, new: &Cache) -> Report {
     let (a, b) = (old.uids(), new.uids());
-    Report { added: b.difference(&a).count(), gone: a.difference(&b).count(), total: b.len(), errors: new.errors(), old_errors: old.errors() }
+    Report {
+        added: b.difference(&a).count(),
+        gone: a.difference(&b).count(),
+        total: b.len(),
+        errors: new.errors(),
+        old_errors: old.errors(),
+    }
 }
 
 impl Report {
@@ -629,7 +666,11 @@ impl Report {
         if parts.is_empty() && self.errors == self.old_errors {
             return "Plugin scan: no changes".into();
         }
-        let mut m = if parts.is_empty() { format!("Plugin scan: {} plugins", self.total) } else { format!("Plugin scan: {} ({} in all)", parts.join(", "), self.total) };
+        let mut m = if parts.is_empty() {
+            format!("Plugin scan: {} plugins", self.total)
+        } else {
+            format!("Plugin scan: {} ({} in all)", parts.join(", "), self.total)
+        };
         if self.errors > 0 {
             m.push_str(&format!(", {} file{} with errors", self.errors, if self.errors == 1 { "" } else { "s" }));
         }
@@ -638,14 +679,18 @@ impl Report {
 }
 
 /// Trailing format markers left out when names are compared (§3), longest first.
-const MARKERS: [&str; 10] = [" (clap)", " (vst3)", " (vst2)", " (vst)", " (x64)", " clap", " vst3", " vst2", " vst", " x64"];
+const MARKERS: [&str; 10] =
+    [" (clap)", " (vst3)", " (vst2)", " (vst)", " (x64)", " clap", " vst3", " vst2", " vst", " x64"];
 
 /// `name` without trailing format markers (its own case).
 pub fn strip_marker(name: &str) -> &str {
     let mut s = name.trim();
     'again: loop {
         for m in MARKERS {
-            if s.len() > m.len() && s.is_char_boundary(s.len() - m.len()) && s[s.len() - m.len()..].eq_ignore_ascii_case(m) {
+            if s.len() > m.len()
+                && s.is_char_boundary(s.len() - m.len())
+                && s[s.len() - m.len()..].eq_ignore_ascii_case(m)
+            {
                 s = s[..s.len() - m.len()].trim_end();
                 continue 'again;
             }
@@ -714,7 +759,12 @@ pub fn format_label(f: Format) -> &'static str {
 }
 
 /// Generator categories, then effect categories, in table order (spec: ui/plugin-menu.md §4); "Other" last.
-const GEN_CATS: &[(&str, &[&str])] = &[("Drum", &["drum", "drum-machine"]), ("Sampler", &["sampler", "granular"]), ("Keys", &["piano"]), ("Synth", &["synthesizer", "synth"])];
+const GEN_CATS: &[(&str, &[&str])] = &[
+    ("Drum", &["drum", "drum-machine"]),
+    ("Sampler", &["sampler", "granular"]),
+    ("Keys", &["piano"]),
+    ("Synth", &["synthesizer", "synth"]),
+];
 const FX_CATS: &[(&str, &[&str])] = &[
     ("Analyzer", &["analyzer"]),
     ("Dynamics", &["dynamics", "compressor", "limiter", "expander", "gate", "transient-shaper", "de-esser"]),
@@ -726,7 +776,10 @@ const FX_CATS: &[(&str, &[&str])] = &[
     ("Reverb", &["reverb"]),
     ("Pitch", &["pitch shift", "pitch-shifter", "pitch-correction", "phase-vocoder"]),
     ("Spatial", &["spatial", "up-downmix"]),
-    ("Utility", &["tools", "utility", "mixing", "mastering", "restoration", "multi-effects", "glitch", "generator", "network"]),
+    (
+        "Utility",
+        &["tools", "utility", "mixing", "mastering", "restoration", "multi-effects", "glitch", "generator", "network"],
+    ),
 ];
 pub const OTHER: &str = "Other";
 
@@ -738,7 +791,13 @@ pub fn categories(effects: bool) -> impl Iterator<Item = &'static str> {
 /// A plugin's category (§4): the first category in table order with a matching feature string.
 pub fn category(d: &Descriptor) -> &'static str {
     match d.name.as_str() {
-        n if n == crate::plugins::LEMON_SAMPLER || n == crate::slicer::LEMON_SLICER || n == crate::drums::LEMON_DRUMS || n == crate::soundfont::LEMON_SOUNDFONT => return "Sampler",
+        n if n == crate::plugins::LEMON_SAMPLER
+            || n == crate::slicer::LEMON_SLICER
+            || n == crate::drums::LEMON_DRUMS
+            || n == crate::soundfont::LEMON_SOUNDFONT =>
+        {
+            return "Sampler";
+        }
         n if n == crate::osc3::LEMON_TRIO || n == crate::citrus::CITRUS || n == crate::smith::SMITH => return "Synth",
         n if n == crate::plugins::LEMON_EQ => return "EQ",
         _ => {}
@@ -783,13 +842,22 @@ pub fn lists(available: &[Available], effects: &[Available], prefs: &Prefs, miss
 
 fn entries(list: &[Available], prefs: &Prefs, missing: &HashSet<String>) -> Vec<Entry> {
     let into = combined_into(list, prefs, missing);
-    let shown: Vec<usize> = (0..list.len()).filter(|&i| into[i].is_none()).filter(|&i| { let u = list[i].desc.uid(); !prefs.is_hidden(&u) && !missing.contains(&u) }).collect();
+    let shown: Vec<usize> = (0..list.len())
+        .filter(|&i| into[i].is_none())
+        .filter(|&i| {
+            let u = list[i].desc.uid();
+            !prefs.is_hidden(&u) && !missing.contains(&u)
+        })
+        .collect();
     let mut v: Vec<Entry> = shown
         .iter()
         .map(|&i| {
             let d = &list[i].desc;
-            let twin = shown.iter().any(|&k| k != i && list[k].desc.format != d.format && base_name(&list[k].desc.name) == base_name(&d.name));
-            let label = if twin { format!("{} ({})", strip_marker(&d.name), format_label(d.format)) } else { d.name.clone() };
+            let twin = shown.iter().any(|&k| {
+                k != i && list[k].desc.format != d.format && base_name(&list[k].desc.name) == base_name(&d.name)
+            });
+            let label =
+                if twin { format!("{} ({})", strip_marker(&d.name), format_label(d.format)) } else { d.name.clone() };
             let builtin = crate::project_plugins::is_builtin(d);
             let vendor = if builtin {
                 BUILTIN_VENDOR.to_string()
@@ -799,7 +867,17 @@ fn entries(list: &[Available], prefs: &Prefs, missing: &HashSet<String>) -> Vec<
                 d.vendor.trim().to_string()
             };
             let uid = d.uid();
-            Entry { index: i, name: d.name.clone(), label, favorite: prefs.is_favorite(&uid), uid, vendor, format: d.format, category: category(d), builtin }
+            Entry {
+                index: i,
+                name: d.name.clone(),
+                label,
+                favorite: prefs.is_favorite(&uid),
+                uid,
+                vendor,
+                format: d.format,
+                category: category(d),
+                builtin,
+            }
         })
         .collect();
     v.sort_by_key(|e| e.label.to_lowercase());
@@ -820,7 +898,8 @@ pub enum Col {
 }
 
 impl Col {
-    pub const ALL: [Col; 8] = [Col::Star, Col::Show, Col::Name, Col::Format, Col::Type, Col::Vendor, Col::Status, Col::File];
+    pub const ALL: [Col; 8] =
+        [Col::Star, Col::Show, Col::Name, Col::Format, Col::Type, Col::Vendor, Col::Status, Col::File];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -865,7 +944,13 @@ fn file_name(path: &str) -> String {
 
 /// Every row of the plugin table: the plugins of `available` and `effects` (built-in and found), then the files that
 /// gave no plugin and the plugins of other kinds from the cache.
-pub fn table(available: &[Available], effects: &[Available], cache: &Cache, prefs: &Prefs, missing: &HashSet<String>) -> Vec<TableRow> {
+pub fn table(
+    available: &[Available],
+    effects: &[Available],
+    cache: &Cache,
+    prefs: &Prefs,
+    missing: &HashSet<String>,
+) -> Vec<TableRow> {
     let mut rows = Vec::new();
     for (list, kind) in [(available, Kind::Instrument), (effects, Kind::Effect)] {
         let into = combined_into(list, prefs, missing);
@@ -877,7 +962,9 @@ pub fn table(available: &[Available], effects: &[Available], cache: &Cache, pref
             }
             let builtin = crate::project_plugins::is_builtin(d);
             let path = d.path.to_string_lossy().into_owned();
-            let note = into[i].map(|j| format!("Listed as {} ({})", list[j].desc.name, format_label(list[j].desc.format))).unwrap_or_default();
+            let note = into[i]
+                .map(|j| format!("Listed as {} ({})", list[j].desc.name, format_label(list[j].desc.format)))
+                .unwrap_or_default();
             rows.push(TableRow {
                 name: d.name.clone(),
                 format: format_label(d.format),
@@ -1026,12 +1113,20 @@ impl Db {
     /// The Scanning group's status line (§2).
     pub fn status_line(&self) -> String {
         if let Some(p) = &self.progress {
-            return if p.total == 0 { "Looking for plugin files...".into() } else { format!("Scanning {} of {}: {}", p.done, p.total, p.file) };
+            return if p.total == 0 {
+                "Looking for plugin files...".into()
+            } else {
+                format!("Scanning {} of {}: {}", p.done, p.total, p.file)
+            };
         }
         let files = self.cache.files.len();
         let plugins = self.cache.uids().len();
         let errors = self.cache.errors();
-        let mut s = format!("{plugins} plugin{} in {files} file{}", if plugins == 1 { "" } else { "s" }, if files == 1 { "" } else { "s" });
+        let mut s = format!(
+            "{plugins} plugin{} in {files} file{}",
+            if plugins == 1 { "" } else { "s" },
+            if files == 1 { "" } else { "s" }
+        );
         if errors > 0 {
             s.push_str(&format!(", {errors} with errors"));
         }
@@ -1116,7 +1211,13 @@ mod tests {
     /// Installed bundles of the built-in Lemon plugins are not scanned: the built-in copy is used.
     #[test]
     fn installed_copies_of_built_in_plugins_are_skipped() {
-        for name in ["Lemon Sampler.clap", "Lemon Parametric EQ.vst3", "Lemon Limiter.clap", "Lemon Chorus.vst3", "lemon stereo shaper.clap"] {
+        for name in [
+            "Lemon Sampler.clap",
+            "Lemon Parametric EQ.vst3",
+            "Lemon Limiter.clap",
+            "Lemon Chorus.vst3",
+            "lemon stereo shaper.clap",
+        ] {
             assert!(builtin_file(Path::new(&format!("/Library/Audio/Plug-Ins/{name}"))), "{name}");
         }
         assert!(!builtin_file(Path::new("/Library/Audio/Plug-Ins/Surge XT.clap")));
@@ -1159,7 +1260,11 @@ mod tests {
     /// A VST2 copy of a plugin is listed after its VST3 and CLAP copies, unless VST2 is the preferred format.
     #[test]
     fn vst2_copies_rank_after_vst3_and_clap_unless_preferred() {
-        let list = vec![fx(Format::Vst2, "56657262", "Verb", "U Audio"), fx(Format::Clap, "com.u.verb", "Verb", "U Audio"), fx(Format::Vst3, "AAAA", "Verb", "U Audio")];
+        let list = vec![
+            fx(Format::Vst2, "56657262", "Verb", "U Audio"),
+            fx(Format::Clap, "com.u.verb", "Verb", "U Audio"),
+            fx(Format::Vst3, "AAAA", "Verb", "U Audio"),
+        ];
         let none = HashSet::new();
         let mut prefs = Prefs::default();
         assert_eq!(combined_into(&list, &prefs, &none), vec![Some(2), Some(2), None]);
@@ -1225,12 +1330,19 @@ mod tests {
             SearchDir { path: d.join("added").join("Vendor"), kind: DirKind::Added, on: true },
         ];
         let found = discover(&dirs, Vec::new());
-        let names: Vec<(String, Format)> = found.iter().map(|f| (f.path.strip_prefix(&d).unwrap().to_string_lossy().replace('\\', "/"), f.format)).collect();
-        let mut want = vec![("clap/OnlyClap.clap".to_string(), Format::Clap), ("added/Bundle.vst3".to_string(), Format::Vst3)];
+        let names: Vec<(String, Format)> = found
+            .iter()
+            .map(|f| (f.path.strip_prefix(&d).unwrap().to_string_lossy().replace('\\', "/"), f.format))
+            .collect();
+        let mut want =
+            vec![("clap/OnlyClap.clap".to_string(), Format::Clap), ("added/Bundle.vst3".to_string(), Format::Vst3)];
         if cfg!(target_os = "macos") {
             want.push(("added/Mac/Keys.clap".to_string(), Format::Clap));
         }
-        want.extend([("added/Vendor/Deep/Er/Fx.vst3".to_string(), Format::Vst3), ("added/Vendor/Synth.clap".to_string(), Format::Clap)]);
+        want.extend([
+            ("added/Vendor/Deep/Er/Fx.vst3".to_string(), Format::Vst3),
+            ("added/Vendor/Synth.clap".to_string(), Format::Clap),
+        ]);
         assert_eq!(names, want);
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -1261,10 +1373,15 @@ mod tests {
             SearchDir { path: d.join("vst3"), kind: DirKind::Standard(Format::Vst3), on: true },
             SearchDir { path: d.join("added"), kind: DirKind::Added, on: true },
         ];
-        let found: Vec<(String, Format)> =
-            discover(&dirs, Vec::new()).iter().map(|f| (f.path.strip_prefix(&d).unwrap().to_string_lossy().replace('\\', "/"), f.format)).collect();
-        let want: Vec<(String, Format)> =
-            if cfg!(target_os = "macos") { vec![("vst2/Synth.vst".into(), Format::Vst2), ("added/Vendor/Fx.vst".into(), Format::Vst2)] } else { vec![] };
+        let found: Vec<(String, Format)> = discover(&dirs, Vec::new())
+            .iter()
+            .map(|f| (f.path.strip_prefix(&d).unwrap().to_string_lossy().replace('\\', "/"), f.format))
+            .collect();
+        let want: Vec<(String, Format)> = if cfg!(target_os = "macos") {
+            vec![("vst2/Synth.vst".into(), Format::Vst2), ("added/Vendor/Fx.vst".into(), Format::Vst2)]
+        } else {
+            vec![]
+        };
         assert_eq!(found, want);
         // The standard VST2 folders are listed, tagged.
         let dirs = search_dirs(&Prefs::default());
@@ -1304,7 +1421,8 @@ mod tests {
         for f in ["A.clap", "B.clap", "Bad.clap"] {
             std::fs::write(d.join(f), b"plugin").unwrap();
         }
-        let found = |names: &[&str]| names.iter().map(|n| Found { path: d.join(n), format: Format::Clap }).collect::<Vec<_>>();
+        let found =
+            |names: &[&str]| names.iter().map(|n| Found { path: d.join(n), format: Format::Clap }).collect::<Vec<_>>();
         let scanned = Mutex::new(Vec::<String>::new());
         let scan = |p: &Path, _: Format| -> Scanned {
             let n = p.file_stem().unwrap().to_string_lossy().into_owned();
@@ -1312,15 +1430,33 @@ mod tests {
             if n == "Bad" {
                 return Scanned::failed(Status::Crashed, "ended with error 0xC0000005");
             }
-            Scanned::ok(vec![Record { id: format!("id.{n}"), name: n, vendor: String::new(), version: String::new(), features: vec![], kind: "effect".into() }])
+            Scanned::ok(vec![Record {
+                id: format!("id.{n}"),
+                name: n,
+                vendor: String::new(),
+                version: String::new(),
+                features: vec![],
+                kind: "effect".into(),
+            }])
         };
         let progress = |_: usize, _: usize, _: &Path| {};
         let take = || std::mem::take(&mut *scanned.lock().unwrap());
-        let first = sweep(&found(&["A.clap", "B.clap", "Bad.clap"]), &Cache::default(), Mode::Changed, false, 4, &scan, &progress);
+        let first = sweep(
+            &found(&["A.clap", "B.clap", "Bad.clap"]),
+            &Cache::default(),
+            Mode::Changed,
+            false,
+            4,
+            &scan,
+            &progress,
+        );
         let mut s = take();
         s.sort();
         assert_eq!(s, vec!["A", "B", "Bad"]);
-        assert_eq!(first.files.iter().map(|f| f.status).collect::<Vec<_>>(), vec![Status::Ok, Status::Ok, Status::Crashed]);
+        assert_eq!(
+            first.files.iter().map(|f| f.status).collect::<Vec<_>>(),
+            vec![Status::Ok, Status::Ok, Status::Crashed]
+        );
         let r = compare(&Cache::default(), &first);
         assert_eq!((r.added, r.total, r.errors), (2, 2, 1));
         assert_eq!(r.message(), "Plugin scan: 2 new plugins (2 in all), 1 file with errors");
@@ -1353,7 +1489,15 @@ mod tests {
         assert_eq!(serde_json::from_str::<Prefs>(&text).unwrap(), p);
         let c = Cache {
             version: 1,
-            files: vec![FileScan { path: "a.clap".into(), format: "clap".into(), size: 3, modified: 4, status: Status::Timeout, error: "x".into(), plugins: vec![] }],
+            files: vec![FileScan {
+                path: "a.clap".into(),
+                format: "clap".into(),
+                size: 3,
+                modified: 4,
+                status: Status::Timeout,
+                error: "x".into(),
+                plugins: vec![],
+            }],
         };
         let text = serde_json::to_string(&c).unwrap();
         assert!(text.contains("\"status\":\"timeout\""));
@@ -1379,10 +1523,24 @@ mod tests {
         p.remove_folder(&d);
         assert!(p.folders.is_empty());
 
-        let gens = vec![avail(desc(Format::Vst3, "S1", "Zeta", "B", Kind::Instrument, &["Instrument", "Synth"])), avail(desc(Format::Clap, "s2", "alpha", "A", Kind::Instrument, &[]))];
+        let gens = vec![
+            avail(desc(Format::Vst3, "S1", "Zeta", "B", Kind::Instrument, &["Instrument", "Synth"])),
+            avail(desc(Format::Clap, "s2", "alpha", "A", Kind::Instrument, &[])),
+        ];
         let mut prefs = Prefs::default();
         prefs.toggle_favorite("clap:s2");
-        let cache = Cache { version: 1, files: vec![FileScan { path: "C:/x/Broken.vst3".into(), format: "vst3".into(), size: 0, modified: 0, status: Status::Error, error: "no factory".into(), plugins: vec![] }] };
+        let cache = Cache {
+            version: 1,
+            files: vec![FileScan {
+                path: "C:/x/Broken.vst3".into(),
+                format: "vst3".into(),
+                size: 0,
+                modified: 0,
+                status: Status::Error,
+                error: "no factory".into(),
+                plugins: vec![],
+            }],
+        };
         let rows = table(&gens, &[], &cache, &prefs, &HashSet::new());
         assert_eq!(rows.len(), 3);
         let by_name = sort_filter(&rows, Col::Name, false, "");
@@ -1391,6 +1549,9 @@ mod tests {
         assert_eq!(starred[0].name, "alpha");
         let found = sort_filter(&rows, Col::Name, true, "BROK");
         assert_eq!(found.len(), 1);
-        assert_eq!((found[0].status.as_str(), found[0].note.as_str(), found[0].toggles), ("error", "no factory", false));
+        assert_eq!(
+            (found[0].status.as_str(), found[0].note.as_str(), found[0].toggles),
+            ("error", "no factory", false)
+        );
     }
 }

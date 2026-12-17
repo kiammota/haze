@@ -84,7 +84,13 @@ fn create(host: HostCallback, id: i32) -> *mut Effect {
         set_parameter: Some(set_parameter),
         get_parameter: Some(get_parameter),
         num_programs: if synth { 4 } else { 1 },
-        num_params: if gain { 2 } else if synth { 1 } else { 0 },
+        num_params: if gain {
+            2
+        } else if synth {
+            1
+        } else {
+            0
+        },
         num_inputs: if gain { 2 } else { 0 },
         num_outputs: 2,
         flags: if gain {
@@ -150,7 +156,14 @@ pub unsafe extern "C" fn broken_main(_host: HostCallback) -> *mut Effect {
     std::ptr::null_mut()
 }
 
-unsafe extern "C" fn dispatch(e: *mut Effect, opcode: i32, index: i32, value: isize, ptr: *mut c_void, opt: f32) -> isize {
+unsafe extern "C" fn dispatch(
+    e: *mut Effect,
+    opcode: i32,
+    index: i32,
+    value: isize,
+    ptr: *mut c_void,
+    opt: f32,
+) -> isize {
     let m = unsafe { mock(e) };
     let (gain, synth) = (m.id == GAIN_ID, m.id == SYNTH_ID);
     match opcode {
@@ -169,7 +182,18 @@ unsafe extern "C" fn dispatch(e: *mut Effect, opcode: i32, index: i32, value: is
                 category::CONTAINER
             };
         }
-        op::EFFECT_NAME => unsafe { write(ptr, if gain { "Mock Gain" } else if synth { "Mock Synth" } else { "Mock Shell" }) },
+        op::EFFECT_NAME => unsafe {
+            write(
+                ptr,
+                if gain {
+                    "Mock Gain"
+                } else if synth {
+                    "Mock Synth"
+                } else {
+                    "Mock Shell"
+                },
+            )
+        },
         op::VENDOR_NAME => unsafe { write(ptr, "Mock Audio") },
         op::VENDOR_VERSION => return 0x01_02_03,
         op::CONTAINER_NEXT_EFFECT_ID => {
@@ -274,7 +298,8 @@ unsafe extern "C" fn process(e: *mut Effect, inputs: *const *const f32, outputs:
         p.times.push(time);
     });
     let outs = m.effect.num_outputs as usize;
-    let out: Vec<&mut [f32]> = (0..outs).map(|c| unsafe { std::slice::from_raw_parts_mut(*outputs.add(c), n) }).collect();
+    let out: Vec<&mut [f32]> =
+        (0..outs).map(|c| unsafe { std::slice::from_raw_parts_mut(*outputs.add(c), n) }).collect();
     if m.id == GAIN_ID {
         let gain = m.params[0] * 2.0;
         for (c, o) in out.into_iter().enumerate() {

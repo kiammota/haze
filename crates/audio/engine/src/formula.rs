@@ -331,13 +331,27 @@ fn call(f: Func, x: &[f64]) -> f64 {
         Func::Trunc => a.trunc(),
         Func::Frac => a.fract(),
         Func::Sign => {
-            if a > 0.0 { 1.0 } else if a < 0.0 { -1.0 } else { 0.0 }
+            if a > 0.0 {
+                1.0
+            } else if a < 0.0 {
+                -1.0
+            } else {
+                0.0
+            }
         }
         Func::Case => {
-            if a == 1.0 { b() } else { c() }
+            if a == 1.0 {
+                b()
+            } else {
+                c()
+            }
         }
         Func::If => {
-            if truth(a) { b() } else { c() }
+            if truth(a) {
+                b()
+            } else {
+                c()
+            }
         }
         Func::IfE => bool01(a == b()),
         Func::IfG => bool01(a > b()),

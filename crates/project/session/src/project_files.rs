@@ -18,8 +18,6 @@
 #![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use std::path::{Path, PathBuf};
 
-
-
 /// The category Save as template... writes to when no category folder was picked.
 pub const USER_CATEGORY: &str = "User";
 /// The data folder's folders Delete unused files looks in: the copied samples, the recordings and the renders.
@@ -35,7 +33,9 @@ pub fn newest_backup(dirs: &[PathBuf], name: &str) -> Option<PathBuf> {
         let Ok(entries) = std::fs::read_dir(dir) else { continue };
         for e in entries.flatten() {
             let Some(file) = e.file_name().to_str().map(str::to_string) else { continue };
-            let found = crate::backup::saved_at(&file, name, "autosaved").map(|t| (t, true)).or_else(|| crate::backup::saved_at(&file, name, "overwritten").map(|t| (t, false)));
+            let found = crate::backup::saved_at(&file, name, "autosaved")
+                .map(|t| (t, true))
+                .or_else(|| crate::backup::saved_at(&file, name, "overwritten").map(|t| (t, false)));
             let Some((t, auto)) = found else { continue };
             if best.as_ref().is_none_or(|(bt, ba, _)| (t, auto) > (*bt, *ba)) {
                 best = Some((t, auto, e.path()));
@@ -104,9 +104,8 @@ pub fn unused_files(dir: &Path, used: &[PathBuf]) -> Vec<PathBuf> {
 /// Whether data folder `dir` holds a project file other than `own`: then it is not this project's alone, and Delete
 /// unused files leaves it alone.
 pub fn shared_folder(dir: &Path, own: &Path) -> bool {
-    std::fs::read_dir(dir).is_ok_and(|r| {
-        r.flatten().any(|e| is_project(&e.path()) && e.path().is_file() && !same_file(&e.path(), own))
-    })
+    std::fs::read_dir(dir)
+        .is_ok_and(|r| r.flatten().any(|e| is_project(&e.path()) && e.path().is_file() && !same_file(&e.path(), own)))
 }
 
 #[cfg(any(test, feature = "test-util"))]
@@ -123,5 +122,4 @@ mod tests {
     fn at(m: u32, d: u32, h: u32, min: u32) -> chrono::NaiveDateTime {
         chrono::NaiveDate::from_ymd_opt(2026, m, d).unwrap().and_hms_opt(h, min, 0).unwrap()
     }
-
 }

@@ -531,7 +531,15 @@ mod tests {
     /// falls to the sustain level, the release falls to 0 and ends the envelope.
     #[test]
     fn an_envelope_goes_through_its_stages() {
-        let r = on(Record { delay: 3000, attack: 2000, hold: 2000, decay: 4000, sustain: 64, release: 3000, ..Record::new_channel(0) });
+        let r = on(Record {
+            delay: 3000,
+            attack: 2000,
+            hold: 2000,
+            decay: 4000,
+            sustain: 64,
+            release: 3000,
+            ..Record::new_channel(0)
+        });
         let t = Timing::new(&r, 96, 120.0);
         assert_eq!((t.delay, t.hold), (knob_ticks(3000, 96, 120.0, false), knob_ticks(2000, 96, 120.0, false)));
         let (d, a, h) = (t.delay, knob_ticks(2000, 96, 120.0, false), t.hold);
@@ -591,7 +599,10 @@ mod tests {
         assert_eq!(table(0, 4096), 1.0);
         assert_eq!(table(0, 0), 0.0);
         assert_eq!(table(0, 1), (2.0 * PI / 16384.0).sin() as f32);
-        assert_eq!([table(1, 0), table(1, 4096), table(1, 8192), table(1, 12288), table(1, 2048)], [0.0, 1.0, 0.0, -1.0, 0.5]);
+        assert_eq!(
+            [table(1, 0), table(1, 4096), table(1, 8192), table(1, 12288), table(1, 2048)],
+            [0.0, 1.0, 0.0, -1.0, 0.5]
+        );
         assert_eq!([table(2, 8191), table(2, 8192)], [1.0, -1.0]);
         assert_eq!(table(-1, 4096), table(0, 4096));
         assert_eq!(table(100, 9000), -1.0);
@@ -656,11 +667,13 @@ mod tests {
     #[test]
     fn parts_of_a_voice() {
         let mut records = Record::new_channel_records();
-        records[Record::PAN] = on(Record { attack: 100, amount: 128, lfo_amount: 64, lfo_shape: 2, ..records[Record::PAN] });
+        records[Record::PAN] =
+            on(Record { attack: 100, amount: 128, lfo_amount: 64, lfo_shape: 2, ..records[Record::PAN] });
         records[Record::VOLUME].lfo_amount = -128;
         records[Record::VOLUME].lfo_shape = 2;
         records[Record::PITCH] = on(Record { attack: 100, amount: 1200, ..records[Record::PITCH] });
-        records[Record::MOD_X] = on(Record { attack: 100, amount: -64, lfo_amount: 32, lfo_shape: 2, ..records[Record::MOD_X] });
+        records[Record::MOD_X] =
+            on(Record { attack: 100, amount: -64, lfo_amount: 32, lfo_shape: 2, ..records[Record::MOD_X] });
         let timing = Timing::all(&records, 96, 120.0);
         let mut v = Voice::start(&records, &timing);
         v.step(&records, &timing, &[None; 5]);

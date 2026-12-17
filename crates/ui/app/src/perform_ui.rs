@@ -30,7 +30,11 @@ fn ppq(s: &State) -> u32 {
 /// every bar does. Haze: what lies before the first marker belongs to the first column.
 pub fn columns(s: &State) -> Vec<u32> {
     let Some(z) = zone(s) else { return Vec::new() };
-    let mut at: Vec<u32> = markers(&s.session).iter().filter(|m| m.kind != TimeMarker::START && m.position < z).map(|m| m.position).collect();
+    let mut at: Vec<u32> = markers(&s.session)
+        .iter()
+        .filter(|m| m.kind != TimeMarker::START && m.position < z)
+        .map(|m| m.position)
+        .collect();
     if at.is_empty() {
         at = (0..z).step_by(4 * ppq(s) as usize).collect();
     }
@@ -58,8 +62,10 @@ pub fn slot_of(s: &State, i: usize) -> Option<(u16, usize)> {
 
 /// The clips of a slot, in time order.
 fn slot_clips(s: &State, cols: &[u32], track: u16, col: usize) -> Vec<Clip> {
-    let (a, b) = (cols.get(col).copied().unwrap_or(u32::MAX), cols.get(col + 1).copied().or(zone(s)).unwrap_or(u32::MAX));
-    let mut v: Vec<Clip> = clips(&s.session).iter().filter(|c| c.track == track && c.position >= a && c.position < b).copied().collect();
+    let (a, b) =
+        (cols.get(col).copied().unwrap_or(u32::MAX), cols.get(col + 1).copied().or(zone(s)).unwrap_or(u32::MAX));
+    let mut v: Vec<Clip> =
+        clips(&s.session).iter().filter(|c| c.track == track && c.position >= a && c.position < b).copied().collect();
     v.sort_by_key(|c| c.position);
     v
 }
@@ -104,7 +110,8 @@ fn passes(s: &mut State, track: u16, col: usize, first: Clip, at: u32, skip: u32
     let used = used(s, &cols, track);
     let limit = at.saturating_add(AHEAD_BARS * 4 * ppq(s));
     let mut rng = rng(at, track);
-    let (mut out, mut t, mut col, mut clip, mut skip) = (Vec::new(), at, col, first, skip.min(first.length.saturating_sub(1)));
+    let (mut out, mut t, mut col, mut clip, mut skip) =
+        (Vec::new(), at, col, first, skip.min(first.length.saturating_sub(1)));
     loop {
         out.push(placed(s, &clip, track, t, skip));
         t += clip.length - skip;
@@ -133,7 +140,12 @@ fn next_in_slot(s: &mut State, cols: &[u32], track: u16, col: usize) -> Option<C
         return None;
     }
     let n = list.len();
-    let by_vel = s.session.perform.vel.filter(|_| s.playlist.perf_velocity_subclips).map(|v| (usize::from(v.clamp(1, 127)) - 1) * n / 127);
+    let by_vel = s
+        .session
+        .perform
+        .vel
+        .filter(|_| s.playlist.perf_velocity_subclips)
+        .map(|v| (usize::from(v.clamp(1, 127)) - 1) * n / 127);
     let turn = s.session.perform.turn.entry((track, col)).or_insert(0);
     let i = by_vel.unwrap_or(*turn % n);
     *turn = (i + 1) % n;
@@ -159,7 +171,9 @@ fn trigger_slot(s: &mut State, track: u16, col: usize, now: Option<u32>, instant
     let set = settings(s, track);
     let cols = columns(s);
     // Latch: the playing slot's press stops it.
-    if set.press == 3 && s.session.perform.live.get(&track).is_some_and(|l| l.column == col && now.is_none_or(|t| t < l.until())) {
+    if set.press == 3
+        && s.session.perform.live.get(&track).is_some_and(|l| l.column == col && now.is_none_or(|t| t < l.until()))
+    {
         stop(s, track, now, instant);
         return Some(format!("{}: stopped", crate::playlist::track_name(&s.session, track)));
     }
@@ -185,7 +199,8 @@ fn trigger_slot(s: &mut State, track: u16, col: usize, now: Option<u32>, instant
     let motion = if set.press == 2 { 0 } else { set.motion };
     let mut list = passes(s, track, col, first, at, skip, motion);
     // A queued or synced start keeps what plays until then.
-    let mut kept: Vec<Clip> = s.session.perform.live.get(&track).filter(|_| now.is_some()).map_or(Vec::new(), |l| cut_at(&s.session, l, at));
+    let mut kept: Vec<Clip> =
+        s.session.perform.live.get(&track).filter(|_| now.is_some()).map_or(Vec::new(), |l| cut_at(&s.session, l, at));
     kept.append(&mut list);
     s.session.perform.live.insert(track, Live { passes: kept, column: col, end: None, armed: now.is_none() });
     if matches!(set.press, 1 | 2) {
@@ -193,7 +208,11 @@ fn trigger_slot(s: &mut State, track: u16, col: usize, now: Option<u32>, instant
     }
     s.session.dirty = true;
     let (bar, step, _) = crate::views::toolbar::bst_ticks(f64::from(at) * 96.0 / f64::from(p));
-    Some(format!("{}: {} at {bar}:{step:02}", crate::playlist::track_name(&s.session, track), PerfSettings::PRESSES[usize::from(set.press)]))
+    Some(format!(
+        "{}: {} at {bar}:{step:02}",
+        crate::playlist::track_name(&s.session, track),
+        PerfSettings::PRESSES[usize::from(set.press)]
+    ))
 }
 
 /// The Trigger sync unit (§3, §4): the track's `sync` setting for a clip of `len` ticks, or with note 127 held the
@@ -214,7 +233,12 @@ fn sync_unit(s: &State, sync: u8, len: u32) -> Option<u32> {
 fn column_tracks(s: &State, col: usize, keep: impl Fn(u16) -> bool) -> Vec<u16> {
     let Some(z) = zone(s) else { return Vec::new() };
     let cols = columns(s);
-    let mut tracks: Vec<u16> = clips(&s.session).iter().filter(|c| c.position < z && column_of(&cols, c.position) == col).map(|c| c.track).filter(|&t| keep(t)).collect();
+    let mut tracks: Vec<u16> = clips(&s.session)
+        .iter()
+        .filter(|c| c.position < z && column_of(&cols, c.position) == col)
+        .map(|c| c.track)
+        .filter(|&t| keep(t))
+        .collect();
     tracks.sort_unstable();
     tracks.dedup();
     tracks
@@ -240,14 +264,21 @@ pub fn scene_of(s: &State, i: usize) -> Option<(Vec<(u16, usize)>, String)> {
         let mut v: Vec<&Clip> = all.iter().filter(|c| c.group() == g && c.position < z).collect();
         v.sort_by_key(|c| (c.track, c.position));
         v.dedup_by_key(|c| c.track);
-        return Some((v.iter().map(|c| (c.track, column_of(&cols, c.position))).collect(), format!("(clip group {g})")));
+        return Some((
+            v.iter().map(|c| (c.track, column_of(&cols, c.position))).collect(),
+            format!("(clip group {g})"),
+        ));
     }
-    let lead = crate::playlist::group_track(&s.session, track).or(crate::playlist::is_group_track(&s.session, track).then_some(track));
+    let lead = crate::playlist::group_track(&s.session, track)
+        .or(crate::playlist::is_group_track(&s.session, track).then_some(track));
     let Some(l) = lead else {
         return Some((column_tracks(s, col, |_| true).into_iter().map(|t| (t, col)).collect(), (col + 1).to_string()));
     };
     let tracks = column_tracks(s, col, |t| t == l || crate::playlist::group_track(&s.session, t) == Some(l));
-    Some((tracks.into_iter().map(|t| (t, col)).collect(), format!("{} ({})", col + 1, crate::playlist::track_name(&s.session, l))))
+    Some((
+        tracks.into_iter().map(|t| (t, col)).collect(),
+        format!("{} ({})", col + 1, crate::playlist::track_name(&s.session, l)),
+    ))
 }
 
 /// Ctrl+click on zone clip `i` (§3a): the scene `scene_of` names.
@@ -258,12 +289,20 @@ pub fn trigger_clip_scene(s: &mut State, i: usize, now: Option<u32>, instant: bo
 
 /// A scene (§3a): `slots` triggered together, each track by its own settings. A Scene stops the tracks not in it; a
 /// +Scene (`plus`) leaves them playing. `None` when there are none.
-fn play_scene(s: &mut State, slots: Vec<(u16, usize)>, name: &str, now: Option<u32>, instant: bool, plus: bool) -> Option<String> {
+fn play_scene(
+    s: &mut State,
+    slots: Vec<(u16, usize)>,
+    name: &str,
+    now: Option<u32>,
+    instant: bool,
+    plus: bool,
+) -> Option<String> {
     if slots.is_empty() {
         return None;
     }
     if !plus {
-        let others: Vec<u16> = s.session.perform.live.keys().copied().filter(|t| !slots.iter().any(|x| x.0 == *t)).collect();
+        let others: Vec<u16> =
+            s.session.perform.live.keys().copied().filter(|t| !slots.iter().any(|x| x.0 == *t)).collect();
         for t in others {
             stop(s, t, now, instant);
         }
@@ -294,7 +333,9 @@ pub fn progress(s: &State, tick: u32) -> Vec<(usize, f32)> {
         let Some(p) = l.pass_at(tick) else { continue };
         // The zone clip the pass is a copy of: same track and source, the launched column's first.
         let found = all.iter().enumerate().filter(|(_, c)| c.track == track && c.position < z && c.source == p.source);
-        let Some((i, c)) = found.min_by_key(|(_, c)| (column_of(&cols, c.position) != l.column, c.position)) else { continue };
+        let Some((i, c)) = found.min_by_key(|(_, c)| (column_of(&cols, c.position) != l.column, c.position)) else {
+            continue;
+        };
         let len = c.length.max(1);
         let done = len.saturating_sub(p.end() - tick);
         out.push((i, done as f32 / len as f32));
@@ -486,8 +527,13 @@ pub fn prepare_with(s: &mut State, f: MarkerForm) -> String {
     let start = count * spacing * bar + bar;
     crate::control_ui::settle_ids(s);
     let held = s.session.project.arrangement().map(|a| a.markers.clone()).unwrap_or_default();
-    let kept = held.iter().filter(|m| !(m.kind == TimeMarker::START || (m.kind == TimeMarker::PLAIN && m.position < start))).cloned();
-    let made = (0..count).map(|k| TimeMarker::new(k * spacing * bar, "")).chain([TimeMarker { kind: TimeMarker::START, ..TimeMarker::new(start, "Start") }]);
+    let kept = held
+        .iter()
+        .filter(|m| !(m.kind == TimeMarker::START || (m.kind == TimeMarker::PLAIN && m.position < start)))
+        .cloned();
+    let made = (0..count)
+        .map(|k| TimeMarker::new(k * spacing * bar, ""))
+        .chain([TimeMarker { kind: TimeMarker::START, ..TimeMarker::new(start, "Start") }]);
     let markers = kept.chain(made).map(|m| crate::control::command::MarkerIn::of(&m)).collect();
     let mut on = crate::control::command::Command::set_project();
     if let crate::control::command::Command::SetProject { performance, .. } = &mut on {
@@ -507,7 +553,13 @@ impl App {
     /// Prepare for performance mode (§1): the question first, then Marker settings, then the markers.
     pub fn ask_prepare(&mut self) {
         use crate::dialog::{spans, Answer, Kind, Msg, Then};
-        self.show_msg(Msg::new(Kind::Question, "Confirm", spans(&[CONFIRM]), &[Answer::Ok, Answer::Cancel], Then::PerfConfirm));
+        self.show_msg(Msg::new(
+            Kind::Question,
+            "Confirm",
+            spans(&[CONFIRM]),
+            &[Answer::Ok, Answer::Cancel],
+            Then::PerfConfirm,
+        ));
     }
 
     /// Ok to the question: the Marker settings dialog at its defaults.
@@ -530,7 +582,9 @@ impl App {
         let act = crate::app::Action::Dlg(crate::dialog::DHit::MarkerValue(spacing));
         let Some(r) = self.hits.iter().rev().find(|h| h.action == act).map(|h| h.rect) else { return };
         let (cur, values) = if spacing { (f.spacing, MarkerForm::SPACINGS) } else { (f.count, MarkerForm::COUNTS) };
-        let items = values.map(|v| PItem::new(v.to_string(), Cmd::PerfMarkerPick(spacing, v)).mark(Mark::Radio(v == cur))).collect();
+        let items = values
+            .map(|v| PItem::new(v.to_string(), Cmd::PerfMarkerPick(spacing, v)).mark(Mark::Radio(v == cur)))
+            .collect();
         self.state.playlist.popup = Some(Popup { x: r.x, y: r.bottom() + 1.0, items, sub: None, scroll: [0; 2] });
         self.invalidate();
     }
@@ -582,7 +636,11 @@ mod tests {
             Clip::new(3072, 1536, 0, ClipSource::Pattern(3)),
             Clip::new(3072, 1536, 1, ClipSource::Pattern(3)),
         ];
-        a.markers = vec![TimeMarker::new(0, ""), TimeMarker::new(1536, ""), TimeMarker { kind: TimeMarker::START, ..TimeMarker::new(3072, "Start") }];
+        a.markers = vec![
+            TimeMarker::new(0, ""),
+            TimeMarker::new(1536, ""),
+            TimeMarker { kind: TimeMarker::START, ..TimeMarker::new(3072, "Start") },
+        ];
         s.session.project.get_mut().performance = Some(true);
         app
     }
@@ -615,7 +673,10 @@ mod tests {
         assert_eq!(app.state.session.perform.origin, (0, 1), "the last column is the furthest");
         assert_eq!(app.state.session.perform.live[&0].column, 1);
         app.midi_notes(vec![note(124, true), note(121, true), note(120, true), note(120, true), note(122, true)]);
-        assert_eq!(app.state.session.perform, Perform { origin: (0, 0), paging: true, ..app.state.session.perform.clone() });
+        assert_eq!(
+            app.state.session.perform,
+            Perform { origin: (0, 0), paging: true, ..app.state.session.perform.clone() }
+        );
         app.midi_notes(vec![note(121, true)]);
         assert_eq!(app.state.session.perform.origin, (10, 0), "a page down");
         app.state.session.perform = Perform::default();
@@ -706,15 +767,27 @@ mod tests {
         let z = 3072;
         s.global_snap.now = crate::playlist::Snap::Beat;
         midi_note(s, 0, 100, true, Some(z + 30));
-        assert_eq!(s.session.perform.live[&0].passes.iter().find(|c| c.position > z + 30).map(|c| c.position), Some(z + 384), "the track's 4 beats");
+        assert_eq!(
+            s.session.perform.live[&0].passes.iter().find(|c| c.position > z + 30).map(|c| c.position),
+            Some(z + 384),
+            "the track's 4 beats"
+        );
         midi_note(s, 127, 100, true, None);
         assert!(s.session.perform.snap);
         midi_note(s, 1, 100, true, Some(z + 30));
         let l = &s.session.perform.live[&0];
-        assert_eq!((l.column, l.passes.iter().find(|c| c.position > z + 30).map(|c| c.position)), (1, Some(z + 96)), "a beat");
+        assert_eq!(
+            (l.column, l.passes.iter().find(|c| c.position > z + 30).map(|c| c.position)),
+            (1, Some(z + 96)),
+            "a beat"
+        );
         s.global_snap.now = crate::playlist::Snap::None;
         midi_note(s, 0, 100, true, Some(z + 30));
-        assert_eq!(s.session.perform.live[&0].passes.iter().find(|c| c.position >= z + 30).map(|c| c.position), Some(z + 30), "(none): at once");
+        assert_eq!(
+            s.session.perform.live[&0].passes.iter().find(|c| c.position >= z + 30).map(|c| c.position),
+            Some(z + 30),
+            "(none): at once"
+        );
         midi_note(s, 127, 100, false, None);
         assert!(!s.session.perform.snap);
     }
@@ -727,8 +800,16 @@ mod tests {
         let z = 3072;
         trigger(s, 0, Some(z + 128), true, false);
         assert_eq!(record(&mut s.session, z + 128 + 900), 3);
-        let on0: Vec<(u32, u32)> = clips(&s.session).iter().filter(|c| c.track == 0 && c.position >= z).map(|c| (c.position, c.length)).collect();
-        assert_eq!(on0, vec![(z, 128), (z + 128, 384), (z + 512, 384), (z + 896, 132)], "the clip there ends where the recording starts");
+        let on0: Vec<(u32, u32)> = clips(&s.session)
+            .iter()
+            .filter(|c| c.track == 0 && c.position >= z)
+            .map(|c| (c.position, c.length))
+            .collect();
+        assert_eq!(
+            on0,
+            vec![(z, 128), (z + 128, 384), (z + 512, 384), (z + 896, 132)],
+            "the clip there ends where the recording starts"
+        );
         assert_eq!(clips(&s.session).iter().filter(|c| c.track == 1).count(), 1, "track 2 is left alone");
         assert!(s.session.perform.live.is_empty());
         assert_eq!(s.session.history.newest_done(), Some(crate::record::RECORDED));
@@ -736,7 +817,11 @@ mod tests {
         // A stretch over a clip that starts in it: the clip goes.
         trigger(s, 0, Some(z), true, false);
         assert_eq!(record(&mut s.session, z + 384), 1);
-        let on0: Vec<(u32, u32)> = clips(&s.session).iter().filter(|c| c.track == 0 && c.position >= z).map(|c| (c.position, c.length)).collect();
+        let on0: Vec<(u32, u32)> = clips(&s.session)
+            .iter()
+            .filter(|c| c.track == 0 && c.position >= z)
+            .map(|c| (c.position, c.length))
+            .collect();
         assert_eq!(on0, vec![(z + 512, 384), (z + 896, 132), (z, 384)]);
     }
 
@@ -765,7 +850,10 @@ mod tests {
         arr_mut(&mut s.session).tracks[0].perf.motion = 2;
         midi_note(s, 0, 127, true, Some(z));
         let pats: Vec<ClipSource> = s.session.perform.live[&0].passes.iter().take(4).map(|c| c.source).collect();
-        assert_eq!(pats, vec![ClipSource::Pattern(1), ClipSource::Pattern(2), ClipSource::Pattern(1), ClipSource::Pattern(2)]);
+        assert_eq!(
+            pats,
+            vec![ClipSource::Pattern(1), ClipSource::Pattern(2), ClipSource::Pattern(1), ClipSource::Pattern(2)]
+        );
     }
 
     /// §3: the typing keyboard's Performance mode layout, key by key.
@@ -854,7 +942,11 @@ mod tests {
         let own = a.clips.iter().find(|c| c.track == 0 && c.position == 3072).unwrap();
         assert_eq!((own.length, own.muted, own.window), (384, false, Some((0.0, 384.0))));
         assert!(a.clips.iter().any(|c| c.track == 1 && c.position == 3072 && c.length == 1536 && !c.muted));
-        assert!(a.clips.iter().any(|c| c.track == 0 && c.position == 3456 && c.source == ClipSource::Pattern(1) && !c.muted));
+        assert!(
+            a.clips
+                .iter()
+                .any(|c| c.track == 0 && c.position == 3456 && c.source == ClipSource::Pattern(1) && !c.muted)
+        );
 
         // Alt: at once; Position sync 1 beat starts 10 ticks in.
         arr_mut(&mut s.session).tracks[0].perf.position_sync = 3;
@@ -905,7 +997,10 @@ mod tests {
         trigger(s, 0, Some(3072), false, false);
         trigger(s, 1, Some(3100), false, true);
         let l = &s.session.perform.live[&0];
-        assert_eq!((l.passes[0].source, l.passes[0].length, l.passes[1].source, l.passes[1].position), (ClipSource::Pattern(1), 384, ClipSource::Pattern(2), 3456));
+        assert_eq!(
+            (l.passes[0].source, l.passes[0].length, l.passes[1].source, l.passes[1].position),
+            (ClipSource::Pattern(1), 384, ClipSource::Pattern(2), 3456)
+        );
     }
 
     /// The ▸ menu's entries and a track's Performance settings ▸ (§1, §4); what plays goes through `play_project`.
@@ -934,7 +1029,11 @@ mod tests {
         let played = crate::rack::play_project(&app.state);
         let a = played.arrangement().unwrap();
         assert!(a.clips.iter().filter(|c| c.position < 3072).all(|c| c.muted));
-        assert!(a.clips.iter().any(|c| c.position == 3072 && c.track == 0 && c.source == ClipSource::Pattern(1) && !c.muted));
+        assert!(
+            a.clips
+                .iter()
+                .any(|c| c.position == 3072 && c.track == 0 && c.source == ClipSource::Pattern(1) && !c.muted)
+        );
         assert!(a.clips.windows(2).all(|w| w[0].position <= w[1].position), "kept in position order");
     }
 
@@ -960,7 +1059,10 @@ mod tests {
         assert!(msg.contains("bar 66"), "{msg}");
         let m = markers(&s.session);
         assert_eq!(m.len(), 17);
-        assert_eq!((m[1].position, m[15].position, m[16].kind, m[16].position), (1536, 23040, TimeMarker::START, 24960));
+        assert_eq!(
+            (m[1].position, m[15].position, m[16].kind, m[16].position),
+            (1536, 23040, TimeMarker::START, 24960)
+        );
         assert_eq!((s.session.project.performance, s.song_mode(), s.session.song_pos), (Some(true), true, 24960));
         assert_eq!(columns(s).len(), 16);
         assert_eq!(toggle(s), "Performance mode: off");
@@ -982,7 +1084,9 @@ mod tests {
         assert!(app.state.dialogs.is_empty() && markers(&app.state.session).is_empty(), "Cancel");
         crate::playlist::run(&mut app, crate::playlist::Cmd::PerfPrepare);
         app.act(crate::app::Action::Dlg(DHit::Button(0)));
-        assert!(matches!(app.state.dialogs.last().map(|m| &m.body), Some(Body::Markers(f)) if *f == MarkerForm::default()));
+        assert!(
+            matches!(app.state.dialogs.last().map(|m| &m.body), Some(Body::Markers(f)) if *f == MarkerForm::default())
+        );
         // The count's box opens its list (where a canvas can be made).
         if let Ok(mut c) = ui::Canvas::new(1280, 800, 1.0) {
             app.paint(&mut c, None);
@@ -996,7 +1100,11 @@ mod tests {
         assert!(app.state.dialogs.is_empty());
         let s = &app.state;
         assert_eq!(markers(&s.session).len(), 9);
-        assert_eq!((markers(&s.session)[1].position, markers(&s.session)[8].position), (768, 8 * 768 + 384), "2 bars apart, Start a bar after");
+        assert_eq!(
+            (markers(&s.session)[1].position, markers(&s.session)[8].position),
+            (768, 8 * 768 + 384),
+            "2 bars apart, Start a bar after"
+        );
         assert_eq!(s.message.as_deref(), Some("Prepared for performance mode: 8 columns, Start marker at bar 18"));
     }
 }

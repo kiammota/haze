@@ -78,7 +78,12 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let ty = (cy - lh / 2.0).round();
     let mut x = win.x + 16.0;
     for (act, label, on, hint) in [
-        (PerfAct::ResetOnTransport, "Reset on transport", p.reset_on_transport, "Reset on transport: Play and Stop clear the peaks"),
+        (
+            PerfAct::ResetOnTransport,
+            "Reset on transport",
+            p.reset_on_transport,
+            "Reset on transport: Play and Stop clear the peaks",
+        ),
         (PerfAct::Freeze, "Freeze", p.freeze, "Freeze: stop updating the readings"),
     ] {
         let w = ui.c.text_width(f, label);
@@ -91,7 +96,11 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let fx = win.x + 300.0;
     ui.c.text(f, fx, ty, t.text, "Find");
     let fbox = Rect::new(fx + 36.0, cy - 10.0, win.right() - 8.0 - (fx + 36.0), 20.0);
-    let hov = ui.hit(fbox, Action::Perf(PerfAct::Find), "Find: show only the plugins whose name, patch or place has this text (Esc clears)");
+    let hov = ui.hit(
+        fbox,
+        Action::Perf(PerfAct::Find),
+        "Find: show only the plugins whose name, patch or place has this text (Esc clears)",
+    );
     let well = if p.finding || hov { t.window_body.shade(-0.25) } else { t.window_body.shade(-0.18) };
     if lemon {
         lk::well(ui.c, t, fbox, well);

@@ -74,11 +74,7 @@ pub(super) fn place(u: u32, count: usize) -> usize {
 /// `max(0, 1 - |x * (count - 1) - i|)` in doubles.
 pub(super) fn crossfade_gain(position: i32, count: usize, i: usize) -> f64 {
     let x = f64::from(position as f32 * (1.0f32 / 256.0));
-    if count <= 1 {
-        x
-    } else {
-        (1.0 - (x * (count - 1) as f64 - i as f64).abs()).max(0.0)
-    }
+    if count <= 1 { x } else { (1.0 - (x * (count - 1) as f64 - i as f64).abs()).max(0.0) }
 }
 
 /// A layer channel as the engine plays it.
@@ -168,7 +164,10 @@ mod tests {
     #[test]
     fn crossfade_gains() {
         assert_eq!([crossfade_gain(64, 2, 0), crossfade_gain(64, 2, 1)], [0.75, 0.25]);
-        assert_eq!([crossfade_gain(160, 3, 0), crossfade_gain(160, 3, 1), crossfade_gain(160, 3, 2)], [0.0, 0.75, 0.25]);
+        assert_eq!(
+            [crossfade_gain(160, 3, 0), crossfade_gain(160, 3, 1), crossfade_gain(160, 3, 2)],
+            [0.0, 0.75, 0.25]
+        );
         assert_eq!(crossfade_gain(128, 1, 0), 0.5);
         // A child listed twice counts at its first place.
         let l = Layer { children: vec![4, 5, 4], random: false, in_turn: false, crossfade: Some(0), turn: 0 };

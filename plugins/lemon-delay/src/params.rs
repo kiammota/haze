@@ -272,7 +272,10 @@ pub struct DelayParams {
 
 impl Default for DelayParams {
     fn default() -> Self {
-        let shown = Arc::new(Shown { sync: AtomicBool::new(START[dsp::SYNC] != 0), filter: AtomicI32::new(START[dsp::FILTER]) });
+        let shown = Arc::new(Shown {
+            sync: AtomicBool::new(START[dsp::SYNC] != 0),
+            filter: AtomicI32::new(START[dsp::FILTER]),
+        });
         let p = DEFS
             .iter()
             .enumerate()
@@ -297,7 +300,13 @@ impl Default for DelayParams {
                 param
             })
             .collect();
-        DelayParams { p, shown, raw: RwLock::new(default_state()), raw_version: AtomicU64::new(0), live: Arc::default() }
+        DelayParams {
+            p,
+            shown,
+            raw: RwLock::new(default_state()),
+            raw_version: AtomicU64::new(0),
+            live: Arc::default(),
+        }
     }
 }
 
@@ -418,7 +427,8 @@ pub fn values_of(fl: &[u8]) -> Vec<i32> {
 /// The plugin's own saved state (nih-plug JSON with the u64 length prefix of its CLAP state) for a slot's saved state.
 pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
     let b = normalized(fl.to_vec());
-    let params: Vec<String> = values_of(&b).iter().zip(&DEFS).map(|(v, d)| format!("\"{}\":{{\"i32\":{v}}}", d.id)).collect();
+    let params: Vec<String> =
+        values_of(&b).iter().zip(&DEFS).map(|(v, d)| format!("\"{}\":{{\"i32\":{v}}}", d.id)).collect();
     let state = format!(
         "{{\"version\":\"{}\",\"params\":{{{}}},\"fields\":{{\"{STATE_FIELD}\":\"\\\"{}\\\"\"}}}}",
         env!("CARGO_PKG_VERSION"),
@@ -460,7 +470,15 @@ mod tests {
         let k = |id: &str| index(id).unwrap();
         let t = |id: &str, v: i32, sync: bool, filter: i32| value_text(k(id), v, sync, filter);
         // Time: ms with one decimal; synced, steps and ticks without padding.
-        for (v, s) in [(80, "4.6ms"), (768, "1000.0ms"), (767, "996.3ms"), (400, "166.1ms"), (3, "1.0ms"), (100, "6.7ms"), (300, "78.3ms")] {
+        for (v, s) in [
+            (80, "4.6ms"),
+            (768, "1000.0ms"),
+            (767, "996.3ms"),
+            (400, "166.1ms"),
+            (3, "1.0ms"),
+            (100, "6.7ms"),
+            (300, "78.3ms"),
+        ] {
             assert_eq!(txt("time", v), s);
         }
         for (v, s) in [(192, "4:0"), (1, "0:1"), (37, "0:37"), (49, "1:1"), (95, "1:47"), (768, "16:0")] {
@@ -526,13 +544,55 @@ mod tests {
             assert_eq!(t("cutoff", v, false, f), s, "cutoff {v} in mode {f}");
         }
         // Rate reduction, bits, modulation rate.
-        for (v, s) in [(0, "192.3 Hz"), (30000, "1447.3 Hz"), (15000, "492.7 Hz"), (45000, "3202.7 Hz"), (6000, "273.5 Hz"), (54000, "5448.4 Hz"), (59999, "44030.6 Hz"), (1, "192.3 Hz"), (3000, "228.5 Hz"), (21000, "755.7 Hz"), (36000, "2114.1 Hz"), (1500, "209.4 Hz"), (60000, "Max Hz")] {
+        for (v, s) in [
+            (0, "192.3 Hz"),
+            (30000, "1447.3 Hz"),
+            (15000, "492.7 Hz"),
+            (45000, "3202.7 Hz"),
+            (6000, "273.5 Hz"),
+            (54000, "5448.4 Hz"),
+            (59999, "44030.6 Hz"),
+            (1, "192.3 Hz"),
+            (3000, "228.5 Hz"),
+            (21000, "755.7 Hz"),
+            (36000, "2114.1 Hz"),
+            (1500, "209.4 Hz"),
+            (60000, "Max Hz"),
+        ] {
             assert_eq!(txt("srate", v), s);
         }
-        for (v, s) in [(0, "2.0 bits"), (3000, "6.1 bits"), (4500, "9.0 bits"), (1500, "3.9 bits"), (4000, "7.9 bits"), (5999, "15.8 bits"), (1, "2.0 bits"), (5000, "10.3 bits"), (2000, "4.6 bits"), (500, "2.6 bits"), (5500, "12.0 bits"), (100, "2.1 bits"), (6000, "Max bits")] {
+        for (v, s) in [
+            (0, "2.0 bits"),
+            (3000, "6.1 bits"),
+            (4500, "9.0 bits"),
+            (1500, "3.9 bits"),
+            (4000, "7.9 bits"),
+            (5999, "15.8 bits"),
+            (1, "2.0 bits"),
+            (5000, "10.3 bits"),
+            (2000, "4.6 bits"),
+            (500, "2.6 bits"),
+            (5500, "12.0 bits"),
+            (100, "2.1 bits"),
+            (6000, "Max bits"),
+        ] {
             assert_eq!(txt("bits", v), s);
         }
-        for (v, s) in [(0, "0.1Hz"), (3000, "1.1Hz"), (6000, "20.0Hz"), (1500, "0.4Hz"), (4500, "3.6Hz"), (1000, "0.3Hz"), (2000, "0.5Hz"), (5000, "6.7Hz"), (5999, "19.9Hz"), (500, "0.2Hz"), (3500, "1.6Hz"), (5500, "10.0Hz"), (200, "0.1Hz")] {
+        for (v, s) in [
+            (0, "0.1Hz"),
+            (3000, "1.1Hz"),
+            (6000, "20.0Hz"),
+            (1500, "0.4Hz"),
+            (4500, "3.6Hz"),
+            (1000, "0.3Hz"),
+            (2000, "0.5Hz"),
+            (5000, "6.7Hz"),
+            (5999, "19.9Hz"),
+            (500, "0.2Hz"),
+            (3500, "1.6Hz"),
+            (5500, "10.0Hz"),
+            (200, "0.1Hz"),
+        ] {
             assert_eq!(txt("mrate", v), s);
         }
     }
@@ -610,8 +670,12 @@ mod tests {
         assert_eq!(fl_from_plugin_state(&blob).expect("parses"), fl);
         let p = DelayParams::default();
         let json: serde_json::Value = serde_json::from_slice(&blob[8..]).unwrap();
-        let fields: BTreeMap<String, String> =
-            json["fields"].as_object().unwrap().iter().map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string())).collect();
+        let fields: BTreeMap<String, String> = json["fields"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string()))
+            .collect();
         p.deserialize_fields(&fields);
         assert_eq!(*p.raw.read().unwrap(), fl);
         let mut vals = values_of(&fl);

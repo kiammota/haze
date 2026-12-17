@@ -72,7 +72,9 @@ mod mac {
 #[cfg_attr(test, allow(dead_code))]
 mod win {
     use windows_sys::Win32::Foundation::GlobalFree;
-    use windows_sys::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData};
+    use windows_sys::Win32::System::DataExchange::{
+        CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData,
+    };
     use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE};
 
     /// The clipboard's Unicode text format (`CF_UNICODETEXT`).
@@ -151,7 +153,20 @@ mod x11 {
         let atom = |name: &[u8]| c.intern_atom(false, name).ok()?.reply().ok().map(|r| r.atom);
         let (clipboard, utf8, prop) = (atom(b"CLIPBOARD")?, atom(b"UTF8_STRING")?, atom(b"LEMON_STUDIO_PASTE")?);
         let win = c.generate_id().ok()?;
-        c.create_window(x11rb::COPY_DEPTH_FROM_PARENT, win, root, 0, 0, 1, 1, 0, WindowClass::INPUT_ONLY, x11rb::COPY_FROM_PARENT, &CreateWindowAux::new()).ok()?;
+        c.create_window(
+            x11rb::COPY_DEPTH_FROM_PARENT,
+            win,
+            root,
+            0,
+            0,
+            1,
+            1,
+            0,
+            WindowClass::INPUT_ONLY,
+            x11rb::COPY_FROM_PARENT,
+            &CreateWindowAux::new(),
+        )
+        .ok()?;
         let text = [utf8, AtomEnum::STRING.into()].into_iter().find_map(|target| ask(&c, win, clipboard, target, prop));
         let _ = c.destroy_window(win);
         let _ = c.flush();
@@ -178,7 +193,13 @@ mod x11 {
         }
         // A path is short: one reply holds it (a selection sent in parts, `INCR`, is not text here and is skipped).
         let r = c.get_property(true, win, prop, AtomEnum::ANY, 0, 1 << 20).ok()?.reply().ok()?;
-        (r.type_ == target).then(|| if target == u32::from(AtomEnum::STRING) { r.value.iter().map(|&b| char::from(b)).collect() } else { String::from_utf8_lossy(&r.value).into_owned() })
+        (r.type_ == target).then(|| {
+            if target == u32::from(AtomEnum::STRING) {
+                r.value.iter().map(|&b| char::from(b)).collect()
+            } else {
+                String::from_utf8_lossy(&r.value).into_owned()
+            }
+        })
     }
 }
 

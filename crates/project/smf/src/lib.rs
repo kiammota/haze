@@ -36,19 +36,47 @@ pub struct Event {
 /// The events Haze reads; channels are 0..=15.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
-    NoteOff { channel: u8, key: u8, velocity: u8 },
+    NoteOff {
+        channel: u8,
+        key: u8,
+        velocity: u8,
+    },
     /// A note-on as stored: velocity 0 is left to the reader to take as a note-off or not.
-    NoteOn { channel: u8, key: u8, velocity: u8 },
-    KeyPressure { channel: u8, key: u8, value: u8 },
-    Controller { channel: u8, number: u8, value: u8 },
-    Program { channel: u8, program: u8 },
-    ChannelPressure { channel: u8, value: u8 },
+    NoteOn {
+        channel: u8,
+        key: u8,
+        velocity: u8,
+    },
+    KeyPressure {
+        channel: u8,
+        key: u8,
+        value: u8,
+    },
+    Controller {
+        channel: u8,
+        number: u8,
+        value: u8,
+    },
+    Program {
+        channel: u8,
+        program: u8,
+    },
+    ChannelPressure {
+        channel: u8,
+        value: u8,
+    },
     /// -8192..=8191, 0 = centre.
-    PitchBend { channel: u8, value: i16 },
+    PitchBend {
+        channel: u8,
+        value: i16,
+    },
     /// Microseconds per quarter note.
     Tempo(u32),
     /// The denominator as a note value (4 = quarter notes), not as the stored power of two.
-    TimeSignature { numerator: u8, denominator: u8 },
+    TimeSignature {
+        numerator: u8,
+        denominator: u8,
+    },
     TrackName(String),
     Marker(String),
 }
@@ -183,9 +211,10 @@ fn read_track(b: &[u8]) -> Track {
                 let kind = match ty {
                     0x2F => break,
                     0x51 if data.len() >= 3 => Some(Kind::Tempo(u32::from_be_bytes([0, data[0], data[1], data[2]]))),
-                    0x58 if data.len() >= 2 => {
-                        Some(Kind::TimeSignature { numerator: data[0], denominator: 1u8.checked_shl(u32::from(data[1])).unwrap_or(0) })
-                    }
+                    0x58 if data.len() >= 2 => Some(Kind::TimeSignature {
+                        numerator: data[0],
+                        denominator: 1u8.checked_shl(u32::from(data[1])).unwrap_or(0),
+                    }),
                     0x03 => Some(Kind::TrackName(text(data))),
                     0x06 => Some(Kind::Marker(text(data))),
                     _ => None,
@@ -296,10 +325,18 @@ fn write_track(t: &Track) -> Vec<u8> {
             b.extend_from_slice(data);
         };
         match &e.kind {
-            Kind::NoteOff { channel, key, velocity } => b.extend_from_slice(&[0x80 | channel & 15, key & 127, velocity & 127]),
-            Kind::NoteOn { channel, key, velocity } => b.extend_from_slice(&[0x90 | channel & 15, key & 127, velocity & 127]),
-            Kind::KeyPressure { channel, key, value } => b.extend_from_slice(&[0xA0 | channel & 15, key & 127, value & 127]),
-            Kind::Controller { channel, number, value } => b.extend_from_slice(&[0xB0 | channel & 15, number & 127, value & 127]),
+            Kind::NoteOff { channel, key, velocity } => {
+                b.extend_from_slice(&[0x80 | channel & 15, key & 127, velocity & 127])
+            }
+            Kind::NoteOn { channel, key, velocity } => {
+                b.extend_from_slice(&[0x90 | channel & 15, key & 127, velocity & 127])
+            }
+            Kind::KeyPressure { channel, key, value } => {
+                b.extend_from_slice(&[0xA0 | channel & 15, key & 127, value & 127])
+            }
+            Kind::Controller { channel, number, value } => {
+                b.extend_from_slice(&[0xB0 | channel & 15, number & 127, value & 127])
+            }
             Kind::Program { channel, program } => b.extend_from_slice(&[0xC0 | channel & 15, program & 127]),
             Kind::ChannelPressure { channel, value } => b.extend_from_slice(&[0xD0 | channel & 15, value & 127]),
             Kind::PitchBend { channel, value } => {
@@ -429,7 +466,12 @@ mod tests {
 
     #[test]
     fn variable_lengths() {
-        for (v, bytes) in [(0u32, vec![0x00]), (0x7F, vec![0x7F]), (0x80, vec![0x81, 0x00]), (0x0FFF_FFFF, vec![0xFF, 0xFF, 0xFF, 0x7F])] {
+        for (v, bytes) in [
+            (0u32, vec![0x00]),
+            (0x7F, vec![0x7F]),
+            (0x80, vec![0x81, 0x00]),
+            (0x0FFF_FFFF, vec![0xFF, 0xFF, 0xFF, 0x7F]),
+        ] {
             let mut b = Vec::new();
             vlq(&mut b, v);
             assert_eq!(b, bytes);

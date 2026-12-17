@@ -69,7 +69,9 @@ pub const STATE_FIELD: &str = "ogun-state";
 /// A plugin state (the host's state blob: its length, then nih-plug's JSON) holding the Ogun state `fl` as it is.
 pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
     let field = serde_json::to_string(&StateBytes(fl.to_vec())).unwrap_or_default();
-    let json = serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "params": {}, "fields": { STATE_FIELD: field } }).to_string();
+    let json =
+        serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "params": {}, "fields": { STATE_FIELD: field } })
+            .to_string();
     let mut blob = (json.len() as u64).to_le_bytes().to_vec();
     blob.extend_from_slice(json.as_bytes());
     blob
@@ -117,8 +119,10 @@ impl Default for SmithParams {
             edit: Mutex::new(None),
             previews: Mutex::new(Vec::new()),
             playing: [AtomicU64::new(0), AtomicU64::new(0)],
-            mod_x: FloatParam::new("Mod A", 0.0, FloatRange::Linear { min: -1.0, max: 1.0 }).with_poly_modulation_id(MOD_X_POLY),
-            mod_y: FloatParam::new("Mod B", 0.0, FloatRange::Linear { min: -1.0, max: 1.0 }).with_poly_modulation_id(MOD_Y_POLY),
+            mod_x: FloatParam::new("Mod A", 0.0, FloatRange::Linear { min: -1.0, max: 1.0 })
+                .with_poly_modulation_id(MOD_X_POLY),
+            mod_y: FloatParam::new("Mod B", 0.0, FloatRange::Linear { min: -1.0, max: 1.0 })
+                .with_poly_modulation_id(MOD_Y_POLY),
         }
     }
 }
@@ -298,8 +302,11 @@ impl Plugin for SmithPlugin {
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
 
-    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] =
-        &[AudioIOLayout { main_input_channels: None, main_output_channels: NonZeroU32::new(2), ..AudioIOLayout::const_default() }];
+    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[AudioIOLayout {
+        main_input_channels: None,
+        main_output_channels: NonZeroU32::new(2),
+        ..AudioIOLayout::const_default()
+    }];
     const MIDI_INPUT: MidiConfig = MidiConfig::MidiCCs;
     const SAMPLE_ACCURATE_AUTOMATION: bool = false;
 
@@ -310,7 +317,12 @@ impl Plugin for SmithPlugin {
         self.params.clone()
     }
 
-    fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, _ctx: &mut impl InitContext<Self>) -> bool {
+    fn initialize(
+        &mut self,
+        _layout: &AudioIOLayout,
+        config: &BufferConfig,
+        _ctx: &mut impl InitContext<Self>,
+    ) -> bool {
         self.engine.set_rate(config.sample_rate.round() as u32);
         self.engine.set_offline(config.process_mode == ProcessMode::Offline);
         // nih-plug initializes the plugin again after the host loads a state: the editor reads it again too.
@@ -331,7 +343,12 @@ impl Plugin for SmithPlugin {
         self.show_playing();
     }
 
-    fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
+    fn process(
+        &mut self,
+        buffer: &mut Buffer,
+        _aux: &mut AuxiliaryBuffers,
+        ctx: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
         self.pick_up_state();
         self.pick_up_edits();
         if let Some(bpm) = ctx.transport().tempo {
@@ -386,7 +403,8 @@ impl Plugin for SmithPlugin {
                 // Portamento and slide notes: the host's tuning of a key's notes, the one its id names or else every
                 // note of the key, ringing ones too.
                 NoteEvent::PolyTuning { note, voice_id, channel, tuning, .. } => {
-                    let named = voice_id.is_some_and(|v| self.held.iter().chain(&self.ringing).any(|h| h.voice_id == Some(v)));
+                    let named =
+                        voice_id.is_some_and(|v| self.held.iter().chain(&self.ringing).any(|h| h.voice_id == Some(v)));
                     let bend = self.bend;
                     for h in self.held.iter_mut().chain(self.ringing.iter_mut()) {
                         let hit = if named { h.voice_id == voice_id } else { h.note == note && h.channel == channel };
@@ -398,7 +416,8 @@ impl Plugin for SmithPlugin {
                 }
                 // A note's own pan (a note expression): the note its id names, or else every note of the key.
                 NoteEvent::PolyPan { note, voice_id, channel, pan, .. } => {
-                    let named = voice_id.is_some_and(|v| self.held.iter().chain(&self.ringing).any(|h| h.voice_id == Some(v)));
+                    let named =
+                        voice_id.is_some_and(|v| self.held.iter().chain(&self.ringing).any(|h| h.voice_id == Some(v)));
                     for h in self.held.iter().chain(&self.ringing) {
                         if if named { h.voice_id == voice_id } else { h.note == note && h.channel == channel } {
                             self.engine.note_pan(h.id, pan);
@@ -446,7 +465,8 @@ impl ClapPlugin for SmithPlugin {
     const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's additive synthesizer");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::Instrument, ClapFeature::Synthesizer, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] =
+        &[ClapFeature::Instrument, ClapFeature::Synthesizer, ClapFeature::Stereo];
 }
 
 impl Vst3Plugin for SmithPlugin {

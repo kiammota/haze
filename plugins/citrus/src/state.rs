@@ -104,7 +104,15 @@ pub struct OpBlock {
 
 impl Default for OpBlock {
     fn default() -> Self {
-        OpBlock { ratio: 10000, offset: 0, noise: 0, levels: vec![0.0; 256], phases: vec![0.0; 256], shape: [0; 5], flags: [0; 8] }
+        OpBlock {
+            ratio: 10000,
+            offset: 0,
+            noise: 0,
+            levels: vec![0.0; 256],
+            phases: vec![0.0; 256],
+            shape: [0; 5],
+            flags: [0; 8],
+        }
     }
 }
 
@@ -130,7 +138,14 @@ pub struct FilterBlock {
 
 impl Default for FilterBlock {
     fn default() -> Self {
-        FilterBlock { oversample: false, track: false, shaper_on: false, kind: 0, shaper: Curve::default_of(MAP), bipolar: false }
+        FilterBlock {
+            oversample: false,
+            track: false,
+            shaper_on: false,
+            kind: 0,
+            shaper: Curve::default_of(MAP),
+            bipolar: false,
+        }
     }
 }
 
@@ -232,7 +247,10 @@ pub struct State {
 impl Default for State {
     fn default() -> Self {
         let modules = (0..MODULES)
-            .map(|m| Module { arts: (0..arts_of(m)).map(|a| Articulator::neutral(m, a)).collect(), ..Module::default() })
+            .map(|m| Module {
+                arts: (0..arts_of(m)).map(|a| Articulator::neutral(m, a)).collect(),
+                ..Module::default()
+            })
             .collect();
         State {
             version: 25,
@@ -301,7 +319,8 @@ impl State {
     pub fn unpack(b: &[u8]) -> Option<(i32, Vec<u8>)> {
         let stored = i32::from_le_bytes(b.get(0..4)?.try_into().ok()?);
         let version = if stored > 0xFFFF { stored >> 16 } else { stored };
-        let body = if version >= 5 { miniz_oxide::inflate::decompress_to_vec_zlib(&b[4..]).ok()? } else { b[4..].to_vec() };
+        let body =
+            if version >= 5 { miniz_oxide::inflate::decompress_to_vec_zlib(&b[4..]).ok()? } else { b[4..].to_vec() };
         Some((stored, body))
     }
 
@@ -461,7 +480,12 @@ impl State {
     pub fn to_bytes(&self, body: Option<&[u8]>) -> Vec<u8> {
         let mut w = Vec::with_capacity(64 * 1024);
         let int = |w: &mut Vec<u8>, v: i32| w.extend_from_slice(&v.to_le_bytes());
-        for v in [self.main_volume, self.master_lfo, self.main_pitch].iter().chain(&self.matrix).chain(&self.ring).chain(&self.s) {
+        for v in [self.main_volume, self.master_lfo, self.main_pitch]
+            .iter()
+            .chain(&self.matrix)
+            .chain(&self.ring)
+            .chain(&self.s)
+        {
             int(&mut w, *v);
         }
         w.extend_from_slice(&self.cell_off);
@@ -674,7 +698,12 @@ mod tests {
             }
         }
         let mut out = Vec::new();
-        walk(std::path::Path::new(r"C:\Program Files\Image-Line\FL Studio 2026\Data\Patches\Plugin presets\Generators\Sytrus"), &mut out);
+        walk(
+            std::path::Path::new(
+                r"C:\Program Files\Image-Line\FL Studio 2026\Data\Patches\Plugin presets\Generators\Sytrus",
+            ),
+            &mut out,
+        );
         out
     }
 
@@ -729,7 +758,10 @@ mod tests {
     fn the_default_patch_writes_a_state() {
         let mut st = crate::preset::default_patch();
         let (out, back) = reread(&st, None);
-        assert_eq!((back.matrix, back.modules[0].header, back.name.as_str()), (st.matrix, st.modules[0].header, "Init"));
+        assert_eq!(
+            (back.matrix, back.modules[0].header, back.name.as_str()),
+            (st.matrix, st.modules[0].header, "Init")
+        );
         assert_eq!(back.modules[0].op, st.modules[0].op);
         let (_, body) = State::unpack(&out).unwrap();
         let again = State::from_bytes(&out).unwrap();

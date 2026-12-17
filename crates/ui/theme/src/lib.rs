@@ -221,11 +221,7 @@ macro_rules! tokens {
 /// is laid over what is under it at `k` of its opacity (on the plain grid that is `grid.mix(c, k)`; 0 leaves no line),
 /// above 1 it is drawn opaque, `k` times its difference off `grid`.
 fn line_at(grid: Color, c: Color, k: f32) -> Color {
-    if k <= 1.0 {
-        c.with_alpha((f32::from(c.a) * k).round() as u8)
-    } else {
-        grid.mix(c, k).with_alpha(c.a)
-    }
+    if k <= 1.0 { c.with_alpha((f32::from(c.a) * k).round() as u8) } else { grid.mix(c, k).with_alpha(c.a) }
 }
 
 tokens! {

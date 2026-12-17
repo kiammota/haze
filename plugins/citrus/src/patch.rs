@@ -152,7 +152,10 @@ impl Patch {
                     .collect()
             })
             .collect();
-        let has_steps = st.modules.iter().any(|m| m.arts.iter().any(|a| (a.env.enabled && a.env.has_steps) || (a.lfo.enabled && a.lfo.has_steps)));
+        let has_steps = st
+            .modules
+            .iter()
+            .any(|m| m.arts.iter().any(|a| (a.env.enabled && a.env.has_steps) || (a.lfo.enabled && a.lfo.has_steps)));
         let sends = (0..9).any(|r| used[r] && g[r][COL_SEND] != 0.0);
         let lfo_amount = signed_curve128(st.master_lfo);
         Patch { st, tables, shapers, mods, g, ring, used, per_sample, lfo_amount, has_steps, sends }
@@ -178,7 +181,8 @@ mod tests {
         assert!(a.used[0] && a.used[1]);
         st.main_volume += 1;
         let b = Patch::with_tables(st.clone(), &mut kept);
-        let same = |x: &Patch, y: &Patch, o: usize| Arc::ptr_eq(x.tables[o].as_ref().unwrap(), y.tables[o].as_ref().unwrap());
+        let same =
+            |x: &Patch, y: &Patch, o: usize| Arc::ptr_eq(x.tables[o].as_ref().unwrap(), y.tables[o].as_ref().unwrap());
         assert!(same(&a, &b, 0) && same(&a, &b, 1));
         st.modules[1].op.shape[0] += 64;
         let c = Patch::with_tables(st.clone(), &mut kept);

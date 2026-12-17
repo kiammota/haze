@@ -303,13 +303,29 @@ fn pct(v: i32, d: f32) -> String {
     format!("{}%", (v as f32 / d * 100.0).round() as i32)
 }
 
-const ENV_NAMES: [&str; 8] =
-    ["Volume attack", "Volume decay", "Volume sustain", "Volume release", "Filter attack", "Filter decay", "Filter sustain", "Filter release"];
+const ENV_NAMES: [&str; 8] = [
+    "Volume attack",
+    "Volume decay",
+    "Volume sustain",
+    "Volume release",
+    "Filter attack",
+    "Filter decay",
+    "Filter sustain",
+    "Filter release",
+];
 const EQ_TARGETS: [&str; 4] = ["none", "out+effects", "out only", "effects only"];
 pub const EQ_TYPES: [&str; 3] = ["Low shelf", "Peaking", "High shelf"];
 /// An articulator's parts, as the source tabs' hints name them.
-pub const PART_NAMES: [&str; 8] =
-    ["envelope", "LFO", "keyboard mapping", "velocity mapping", "modulation X mapping", "modulation Y mapping", "random mapping", "unison mapping"];
+pub const PART_NAMES: [&str; 8] = [
+    "envelope",
+    "LFO",
+    "keyboard mapping",
+    "velocity mapping",
+    "modulation X mapping",
+    "modulation Y mapping",
+    "random mapping",
+    "unison mapping",
+];
 /// The filter types: the box's abbreviations and the hints' names (plugins/sytrus-editor.md §5).
 pub const FILTER_ABBR: [&str; 13] = ["SVF", "LP", "HP", "LP2", "BP", "BS", "HP2", "AP", "LS", "PK", "HS", "LP3", "PHS"];
 const FILTER_NAMES: [&str; 13] = [
@@ -363,7 +379,11 @@ fn stereo_ms(v: i32) -> f32 {
 
 /// A time of 1/384 s per step, or 1/192 beat (48 to a step) when tempo-based: `ms`, or `steps:ticks`.
 pub fn time_text(v: i32, tempo: bool) -> String {
-    if tempo { format!("{}:{:02}", v / 48, (v % 48) / 2) } else { format!("{}ms", (v as f32 * 1000.0 / 384.0).round() as i32) }
+    if tempo {
+        format!("{}:{:02}", v / 48, (v % 48) / 2)
+    } else {
+        format!("{}ms", (v as f32 * 1000.0 / 384.0).round() as i32)
+    }
 }
 
 /// Left / right of a signed `v / d`.
@@ -401,7 +421,9 @@ pub fn name(f: Field) -> String {
         Field::S(30) => "Oversampling factor (draft)".into(),
         Field::S(31) => "Oversampling factor (rendering)".into(),
         Field::S(15) => "Panning".into(),
-        Field::S(k @ 16..=22) => format!("Chorus {}", ["order", "depth", "speed", "delay", "spread", "cross", "volume"][k - 16]),
+        Field::S(k @ 16..=22) => {
+            format!("Chorus {}", ["order", "depth", "speed", "delay", "spread", "cross", "volume"][k - 16])
+        }
         Field::S(23) => "Send level".into(),
         Field::S(24) => "Send to effect track number".into(),
         Field::S(k) => format!("Setting {k}"),
@@ -427,7 +449,9 @@ pub fn name(f: Field) -> String {
         Field::Eq(b, 1) => format!("EQ band {} freq", b + 1),
         Field::Eq(b, 2) => format!("EQ band {} width", b + 1),
         Field::Eq(b, _) => format!("EQ band {} type", b + 1),
-        Field::Head(m, k) if m < OPERATORS => ["Starting phase", "Volume", "Pitch envelope/LFO amount"].get(k).unwrap_or(&"Setting").to_string(),
+        Field::Head(m, k) if m < OPERATORS => {
+            ["Starting phase", "Volume", "Pitch envelope/LFO amount"].get(k).unwrap_or(&"Setting").to_string()
+        }
         Field::Head(_, k) => match k {
             0 => "Filter mode",
             1 => "Cutoff envelope / LFO amount",
@@ -458,7 +482,11 @@ pub fn name(f: Field) -> String {
             "Band-limit waveform",
         ][k]
             .into(),
-        Field::Filt(_, k) => ["Oversample when required", "Alternate resonance / bandwidth / mode", "Enable waveshaper", "Filter type"][k].into(),
+        Field::Filt(_, k) => {
+            ["Oversample when required", "Alternate resonance / bandwidth / mode", "Enable waveshaper", "Filter type"]
+                [k]
+                .into()
+        }
         Field::Delay(_, k) => [
             "Delay feedback level",
             "Delay time",
@@ -486,7 +514,9 @@ pub fn name(f: Field) -> String {
             .into(),
         Field::Part(_, _, p, k) => match (p, k) {
             (_, 0) => format!("Enable {}", PART_NAMES[p]),
-            (0, 1..=4) => ["Attack time scale", "Decay time scale", "Sustain level offset", "Release time scale"][k - 1].into(),
+            (0, 1..=4) => {
+                ["Attack time scale", "Decay time scale", "Sustain level offset", "Release time scale"][k - 1].into()
+            }
             (_, 1..=4) => ["LFO speed", "LFO tension", "LFO skew", "LFO pulse width"][k - 1].into(),
             (_, 5) => "Tempo-based time".into(),
             (0, _) => "Shared / retriggered envelope".into(),
@@ -498,8 +528,12 @@ pub fn name(f: Field) -> String {
                 COL_PAN => format!("{} panning", module(r)),
                 COL_SEND => format!("{} to effects", module(r)),
                 COL_OUT => format!("{} to output", module(r)),
-                _ if r == c => format!("operator {} {} modulation feedback", r + 1, if ring { "ring" } else { "frequency" }),
-                _ if r < OPERATORS => format!("operator {} to {} {} modulation", c + 1, r + 1, if ring { "ring" } else { "frequency" }),
+                _ if r == c => {
+                    format!("operator {} {} modulation feedback", r + 1, if ring { "ring" } else { "frequency" })
+                }
+                _ if r < OPERATORS => {
+                    format!("operator {} to {} {} modulation", c + 1, r + 1, if ring { "ring" } else { "frequency" })
+                }
                 _ => format!("operator {} to {}", c + 1, module(r)),
             }
         }
@@ -526,7 +560,11 @@ pub fn text(f: Field, v: i32) -> String {
         Field::Op(_, 0) => format!("{:.4} x", v as f64 / 10000.0),
         Field::Op(_, 1) => format!("{:.2} Hz", v as f64 / 100.0),
         Field::Filt(_, 3) => FILTER_NAMES[v.clamp(0, 12) as usize].into(),
-        Field::Op(..) | Field::Filt(..) | Field::Delay(_, 5..) | Field::Reverb(9 | 10) | Field::Part(_, _, _, 0 | 5 | 6) => on_off(v),
+        Field::Op(..)
+        | Field::Filt(..)
+        | Field::Delay(_, 5..)
+        | Field::Reverb(9 | 10)
+        | Field::Part(_, _, _, 0 | 5 | 6) => on_off(v),
         Field::Delay(_, 1) => time_text(v, false),
         Field::Delay(_, 2) => format!("{:.1}ms {}", stereo_ms(v), if v < 0 { "left" } else { "right" }),
         Field::Delay(_, _) => DELAY_MODES[v.clamp(0, 2) as usize].into(),
@@ -566,7 +604,11 @@ pub fn hint(st: &State, f: Field, dragging: bool) -> String {
         Field::Eq(b, 3) => format!("{}\tEQ band {} type", text(f, v), b + 1),
         Field::EqMode => format!("{}: {}", name(f), text(f, v)),
         // Switches and lamps: their names.
-        Field::Op(_, 8..) | Field::Filt(_, 0..=2) | Field::Delay(_, 5..) | Field::Reverb(9 | 10) | Field::Part(_, _, _, 0 | 5 | 6) => name(f),
+        Field::Op(_, 8..)
+        | Field::Filt(_, 0..=2)
+        | Field::Delay(_, 5..)
+        | Field::Reverb(9 | 10)
+        | Field::Part(_, _, _, 0 | 5 | 6) => name(f),
         // The reverb's sliders show their names while hovered.
         Field::Reverb(_) if !dragging => name(f),
         // A delay's time as its tempo switch has it.
@@ -612,7 +654,9 @@ pub fn parse(f: Field, s: &str, cur: i32) -> Option<i32> {
         Field::Op(_, 1) => x * 100.0,
         Field::Delay(_, 1) | Field::Reverb(2) => x * 0.384,
         // The stereo offset's law inverted (`stereo_ms`): the side from "left" or the sign.
-        Field::Delay(_, 2) => (512.0 * (2.0 * x.abs() as f64 + 1.0).ln() / 1001f64.ln()) as f32 * if x < 0.0 { -1.0 } else { 1.0 },
+        Field::Delay(_, 2) => {
+            (512.0 * (2.0 * x.abs() as f64 + 1.0).ln() / 1001f64.ln()) as f32 * if x < 0.0 { -1.0 } else { 1.0 }
+        }
         Field::Reverb(1 | 5 | 6) => x * 10.0,
         Field::S(30 | 31) => x.max(1.0).log2(),
         Field::Eq(_, 0) => x * 100.0,
@@ -691,7 +735,16 @@ mod tests {
     #[test]
     fn named_values_type_back() {
         let filter = Field::Head(OPERATORS, 0);
-        for f in [Field::Filt(6, 3), Field::Eq(0, 3), Field::Eq(1, 3), Field::EqMode, filter, Field::Delay(0, 4), Field::Reverb(7), Field::Switch(0)] {
+        for f in [
+            Field::Filt(6, 3),
+            Field::Eq(0, 3),
+            Field::Eq(1, 3),
+            Field::EqMode,
+            filter,
+            Field::Delay(0, 4),
+            Field::Reverb(7),
+            Field::Switch(0),
+        ] {
             let (lo, hi) = range(f);
             for v in lo..=hi {
                 for cur in [lo, hi] {
@@ -699,7 +752,14 @@ mod tests {
                 }
             }
         }
-        for (f, v) in [(Field::Reverb(0), 19), (Field::Reverb(1), 221), (Field::Reverb(6), 221), (Field::S(15), 0), (Field::S(24), -1), (Field::Cell(0, COL_PAN), 0)] {
+        for (f, v) in [
+            (Field::Reverb(0), 19),
+            (Field::Reverb(1), 221),
+            (Field::Reverb(6), 221),
+            (Field::S(15), 0),
+            (Field::S(24), -1),
+            (Field::Cell(0, COL_PAN), 0),
+        ] {
             let (lo, hi) = range(f);
             assert_eq!(parse(f, &text(f, v), if v == lo { hi } else { lo }), Some(v), "{f:?}");
         }

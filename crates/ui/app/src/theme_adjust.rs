@@ -113,7 +113,11 @@ pub fn parts(text: &str, i: usize) -> Vec<Part> {
         STEPS => vec![one("StepEven", "Even", None), one("StepOdd", "Odd", None)],
         METERS => (0..6).map(|k| one(&format!("Meter{k}"), &(k + 1).to_string(), Some(STOCK_METERS[k]))).collect(),
         WAVES => {
-            let own: Vec<usize> = (0..6).filter(|k| num(text, &format!("WaveClr{k}")).is_some() && fl::get_key(text, &format!("WaveSpc{k}")).is_some()).collect();
+            let own: Vec<usize> = (0..6)
+                .filter(|k| {
+                    num(text, &format!("WaveClr{k}")).is_some() && fl::get_key(text, &format!("WaveSpc{k}")).is_some()
+                })
+                .collect();
             if own.is_empty() {
                 theme::waves::STOCK
                     .iter()
@@ -211,7 +215,9 @@ pub fn picker_rects(p: &Picker, n_parts: usize, win: Rect) -> PickerRects {
     let below = cy + r + 6.0;
     let y = if below + h <= win.bottom() - 6.0 { below } else { (cy - r - 6.0 - h).max(win.y + 6.0) }.round();
     let panel = Rect::new(x, y, PICKER_W, h);
-    let chips = (0..if n_parts > 1 { n_parts } else { 0 }).map(|k| Rect::new(x + 10.0 + k as f32 * 40.0, y + 32.0, 36.0, 20.0)).collect();
+    let chips = (0..if n_parts > 1 { n_parts } else { 0 })
+        .map(|k| Rect::new(x + 10.0 + k as f32 * 40.0, y + 32.0, 36.0, 20.0))
+        .collect();
     let by = y + 34.0 + chips_h;
     PickerRects {
         panel,
@@ -246,7 +252,8 @@ impl App {
         theme::set_current(&self.theme.colors);
         self.state.fl_text = Some(text);
         if self.state.settings.open {
-            self.state.settings.skin_previews = theme::design::Design::ALL.iter().map(|d| theme::design::palette(*d, Some(&th))).collect();
+            self.state.settings.skin_previews =
+                theme::design::Design::ALL.iter().map(|d| theme::design::palette(*d, Some(&th))).collect();
         }
         self.check_readable();
         self.invalidate();
@@ -429,7 +436,11 @@ mod tests {
         assert_eq!(FlTheme::parse(&t).selected, Some(Color::rgb(0x2d7cd0)));
         let t = set_part(dark, METERS, "Meter2", Color::rgb(0x010203));
         let meters = FlTheme::parse(&t).meters;
-        assert_eq!((meters.len(), meters[2]), (6, Color::rgb(0x010203)), "the stock meters, with the one colour changed");
+        assert_eq!(
+            (meters.len(), meters[2]),
+            (6, Color::rgb(0x010203)),
+            "the stock meters, with the one colour changed"
+        );
         // Waves: a theme without them gets the stock gradient with the one colour changed.
         let waves = parts(dark, WAVES);
         assert_eq!(waves.len(), 6);

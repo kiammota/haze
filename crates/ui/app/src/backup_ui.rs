@@ -68,7 +68,9 @@ mod tests {
     }
 
     fn names(dir: &Path) -> Vec<String> {
-        let mut v: Vec<String> = std::fs::read_dir(dir).map(|r| r.flatten().filter_map(|e| e.file_name().into_string().ok()).collect()).unwrap_or_default();
+        let mut v: Vec<String> = std::fs::read_dir(dir)
+            .map(|r| r.flatten().filter_map(|e| e.file_name().into_string().ok()).collect())
+            .unwrap_or_default();
         v.sort();
         v
     }
@@ -101,7 +103,10 @@ mod tests {
         let files = names(&dir);
         assert_eq!(files.len(), 1, "{files:?}");
         assert!(autosaved_at(&files[0], "untitled").is_some(), "{files:?}");
-        assert!(app.unsaved() && app.state.session.path.is_none() && app.state.message.as_deref() == Some("hello"), "a copy, not a save");
+        assert!(
+            app.unsaved() && app.state.session.path.is_none() && app.state.message.as_deref() == Some("hello"),
+            "a copy, not a save"
+        );
         let opened = App::new(Some(dir.join(&files[0])));
         assert_eq!(opened.state.tempo(), app.state.tempo(), "the backup holds the change");
         // Backed up already: the next interval writes nothing.
@@ -143,7 +148,10 @@ mod tests {
         }
         let auto: Vec<String> = names(&dir).into_iter().filter(|n| autosaved_at(n, "song").is_some()).collect();
         assert_eq!(auto.len(), 5);
-        assert!(!auto.contains(&file_name("song", "autosaved", at(10, 1, 12, 0))) && !auto.contains(&file_name("song", "autosaved", at(10, 1, 12, 1))));
+        assert!(
+            !auto.contains(&file_name("song", "autosaved", at(10, 1, 12, 0)))
+                && !auto.contains(&file_name("song", "autosaved", at(10, 1, 12, 1)))
+        );
         assert!(auto.contains(&file_name("song", "autosaved", at(10, 1, 12, 6))), "the newest");
         // Lowered, nothing goes until the next backup.
         prefs::set_number(&prefs::BACKUP_MAXIMUM, 2);
@@ -151,7 +159,10 @@ mod tests {
         app.state.set_tempo(1.0);
         app.write_backup(at(10, 1, 13, 0)).unwrap().unwrap();
         let auto: Vec<String> = names(&dir).into_iter().filter(|n| autosaved_at(n, "song").is_some()).collect();
-        assert_eq!(auto, [file_name("song", "autosaved", at(10, 1, 12, 6)), file_name("song", "autosaved", at(10, 1, 13, 0))]);
+        assert_eq!(
+            auto,
+            [file_name("song", "autosaved", at(10, 1, 12, 6)), file_name("song", "autosaved", at(10, 1, 13, 0))]
+        );
         prefs::set_number(&prefs::BACKUP_MAXIMUM, prefs::BACKUP_MAXIMUM.default);
         assert_eq!(app.state.session.path.as_deref(), Some(song.as_path()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -165,10 +176,19 @@ mod tests {
         app.open_settings(settings::FILE);
         app.paint(&mut c, None);
         for c in [&prefs::AUTOSAVE, &prefs::BACKUP_LOCATION] {
-            assert!(app.hits.iter().any(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == c.label)), "{}", c.label);
+            assert!(
+                app.hits.iter().any(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == c.label)),
+                "{}",
+                c.label
+            );
         }
         assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder("Maximum")));
-        let r = app.hits.iter().find(|h| h.action == Action::Settings(SAct::Number(prefs::BACKUP_MAXIMUM.label))).expect("the Maximum box").rect;
+        let r = app
+            .hits
+            .iter()
+            .find(|h| h.action == Action::Settings(SAct::Number(prefs::BACKUP_MAXIMUM.label)))
+            .expect("the Maximum box")
+            .rect;
         app.mouse_move(r.cx(), r.cy());
         app.wheel(0.0, -1.0, false, false);
         assert_eq!(prefs::number(&prefs::BACKUP_MAXIMUM), 99);

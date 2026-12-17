@@ -301,6 +301,10 @@ mod tests {
         let monitors = [[0, 0, 1920, 1080], [1920, 0, 1000, 800]];
         assert_eq!(on_screen([100, 100, 200, 100], &monitors, None), [100, 100, 200, 100], "on a monitor: left alone");
         assert_eq!(on_screen([1486, 1166, 59, 59], &monitors, None), [930, 510, 59, 59], "the first monitor");
-        assert_eq!(on_screen([5000, 5000, 200, 100], &monitors, Some([2000, 10, 50, 50])), [2320, 350, 200, 100], "the host's");
+        assert_eq!(
+            on_screen([5000, 5000, 200, 100], &monitors, Some([2000, 10, 50, 50])),
+            [2320, 350, 200, 100],
+            "the host's"
+        );
     }
 }

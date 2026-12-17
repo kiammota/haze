@@ -17,11 +17,7 @@ fn corpus_roundtrip_and_alignment() {
     };
     let list = std::fs::read_to_string(&list)
         .unwrap_or_else(|e| panic!("cannot read corpus list {}: {e}", list.to_string_lossy()));
-    let paths: Vec<&str> = list
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .collect();
+    let paths: Vec<&str> = list.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     assert!(!paths.is_empty(), "corpus list is empty");
 
     let mut failures = Vec::new();
@@ -58,15 +54,6 @@ fn corpus_roundtrip_and_alignment() {
         }
     }
 
-    assert!(
-        failures.is_empty(),
-        "{} of {} corpus files failed:\n{}",
-        failures.len(),
-        paths.len(),
-        failures.join("\n")
-    );
-    eprintln!(
-        "{} corpus files passed round-trip and alignment checks",
-        paths.len()
-    );
+    assert!(failures.is_empty(), "{} of {} corpus files failed:\n{}", failures.len(), paths.len(), failures.join("\n"));
+    eprintln!("{} corpus files passed round-trip and alignment checks", paths.len());
 }

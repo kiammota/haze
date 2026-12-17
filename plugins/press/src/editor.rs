@@ -52,7 +52,9 @@ impl Editor for PressEditor {
         let params = self.params.clone();
         match parent {
             #[cfg(windows)]
-            ParentWindowHandle::Win32Hwnd(hwnd) => Box::new(win32::open(hwnd, scale, params, context, self.hwnd.clone())),
+            ParentWindowHandle::Win32Hwnd(hwnd) => {
+                Box::new(win32::open(hwnd, scale, params, context, self.hwnd.clone()))
+            }
             #[cfg(target_os = "linux")]
             ParentWindowHandle::X11Window(window) => Box::new(gui::open(window, scale, params, context, &self.slot)),
             #[cfg(target_os = "macos")]
@@ -371,10 +373,23 @@ impl Logic {
     /// above the high one).
     fn edge_param(&self, i: usize) -> usize {
         let p = &self.st.params;
-        let swapped = p[band(LOW, B_MODE)] != MODE_OFF && p[band(HIGH, B_MODE)] != MODE_OFF && p[P_LOW_FREQ] > p[P_HIGH_FREQ];
+        let swapped =
+            p[band(LOW, B_MODE)] != MODE_OFF && p[band(HIGH, B_MODE)] != MODE_OFF && p[P_LOW_FREQ] > p[P_HIGH_FREQ];
         match (i, swapped) {
-            (0, false) | (1, true) => if p[band(LOW, B_MODE)] != MODE_OFF { P_LOW_FREQ } else { P_HIGH_FREQ },
-            _ => if p[band(HIGH, B_MODE)] != MODE_OFF { P_HIGH_FREQ } else { P_LOW_FREQ },
+            (0, false) | (1, true) => {
+                if p[band(LOW, B_MODE)] != MODE_OFF {
+                    P_LOW_FREQ
+                } else {
+                    P_HIGH_FREQ
+                }
+            }
+            _ => {
+                if p[band(HIGH, B_MODE)] != MODE_OFF {
+                    P_HIGH_FREQ
+                } else {
+                    P_LOW_FREQ
+                }
+            }
         }
     }
 
@@ -695,9 +710,12 @@ impl Logic {
                 }
             }
             TypeTarget::Point(i) => {
-                let num: String = text.trim().chars().take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+')).collect();
+                let num: String =
+                    text.trim().chars().take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+')).collect();
                 // A level that shows as the point's own leaves the point where it is.
-                let Some(db) = num.parse::<f64>().ok().filter(|d| d.is_finite() && format!("{d:.1}") != cur) else { return };
+                let Some(db) = num.parse::<f64>().ok().filter(|d| d.is_finite() && format!("{d:.1}") != cur) else {
+                    return;
+                };
                 let Some(&(x, _)) = self.st.map(self.b()).places().get(i) else { return };
                 let l = edit::level_to_scale(10f64.powf(db / 20.0));
                 self.edit_map(|m| edit::move_point(m, i, x, l));
@@ -730,7 +748,9 @@ mod win32 {
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
     use super::{Act, Btn, Logic, Mods};
@@ -772,7 +792,13 @@ mod win32 {
         Mods { ctrl, shift, alt }
     }
 
-    pub fn open(parent: *mut c_void, scale: f32, params: Arc<PressParams>, _ctx: Arc<dyn GuiContext>, slot: Arc<AtomicIsize>) -> Handle {
+    pub fn open(
+        parent: *mut c_void,
+        scale: f32,
+        params: Arc<PressParams>,
+        _ctx: Arc<dyn GuiContext>,
+        slot: Arc<AtomicIsize>,
+    ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let logic = Logic::new(params);
         let px = |v: u32| (v as f32 * scale).round() as u32;
@@ -864,7 +890,12 @@ mod win32 {
                 }
                 WM_MOUSEMOVE => {
                     if !w.tracking {
-                        let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
+                        let mut tme = TRACKMOUSEEVENT {
+                            cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                            dwFlags: TME_LEAVE,
+                            hwndTrack: hwnd,
+                            dwHoverTime: 0,
+                        };
                         TrackMouseEvent(&mut tme);
                         w.tracking = true;
                     }
@@ -1008,7 +1039,14 @@ mod win32 {
                     }
                     1
                 }
-                Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes | Cmd::Edited => 0,
+                Cmd::Changed
+                | Cmd::Note
+                | Cmd::Automate
+                | Cmd::Audio
+                | Cmd::Resizable
+                | Cmd::SetSize
+                | Cmd::Notes
+                | Cmd::Edited => 0,
             }
         }
 
@@ -1061,7 +1099,13 @@ mod gui {
     /// Owns the editor thread; dropping it closes the editor.
     pub struct Handle(#[allow(dead_code)] Option<px::EditorThread>);
 
-    pub fn open(parent: px::Parent, scale: f32, params: Arc<PressParams>, _ctx: Arc<dyn GuiContext>, slot: &px::Slot) -> Handle {
+    pub fn open(
+        parent: px::Parent,
+        scale: f32,
+        params: Arc<PressParams>,
+        _ctx: Arc<dyn GuiContext>,
+        slot: &px::Slot,
+    ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let logic = Logic::new(params);
         let size = ((view::W as f32 * scale).round() as u32, (view::H as f32 * scale).round() as u32);
@@ -1070,7 +1114,18 @@ mod gui {
         let peer = link.clone();
         let thread = px::spawn(parent, size, slot, move |win| {
             let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
-            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
+            let ed = Ed {
+                win,
+                canvas,
+                buf: Vec::new(),
+                scale,
+                size,
+                logic,
+                palette: plugkit::palette(),
+                last_hint: String::new(),
+                dirty: true,
+                link: peer,
+            };
             ed.run();
         });
         if thread.is_none() {
@@ -1386,7 +1441,10 @@ mod tests {
     fn ink(px: &impl Fn(f32, f32) -> u32, r: ui::Rect, y0: f32, y1: f32) -> Vec<f32> {
         let far = |a: u32, b: u32| (0..3).any(|i| ((a >> (8 * i)) & 0xff).abs_diff((b >> (8 * i)) & 0xff) > 48);
         let bg = px(r.x + 1.0, r.cy().floor());
-        (r.x as i32 + 1..r.right() as i32 - 1).map(|x| x as f32).filter(|&x| (y0 as i32..y1 as i32).any(|y| far(px(x, y as f32), bg))).collect()
+        (r.x as i32 + 1..r.right() as i32 - 1)
+            .map(|x| x as f32)
+            .filter(|&x| (y0 as i32..y1 as i32).any(|y| far(px(x, y as f32), bg)))
+            .collect()
     }
 
     /// The curve spinners have no menu (spec §4), so no arrow; "24dB" leaves its box room and its letters apart.
@@ -1419,14 +1477,18 @@ mod tests {
         let lh = c.line_height(small);
         let d = view::DISPLAY;
         let same = |a: &dyn Fn(f32, f32) -> u32, b: &dyn Fn(f32, f32) -> u32, x0: f32, w: f32, y0: f32| {
-            (x0 as i32..(x0 + w) as i32).all(|x| (y0 as i32..(y0 + lh) as i32).all(|y| a(x as f32, y as f32) == b(x as f32, y as f32)))
+            (x0 as i32..(x0 + w) as i32)
+                .all(|x| (y0 as i32..(y0 + lh) as i32).all(|y| a(x as f32, y as f32) == b(x as f32, y as f32)))
         };
         for db in [9.0, 0.0, -6.0, -12.0, -18.0] {
             let s = format!("{db}");
             let w = ui::kit::lemon::spaced_width(&mut c, small, &s, 1.0);
             let (x, y) = ((d.right() - 5.0 - w).round(), view::db_y(db).round() - 11.0);
             assert!(same(&empty, &full, x, w, y), "{s} under the data");
-            let gaps = ink(&empty, ui::Rect::new(x - 2.0, y, w + 4.0, lh), y, y + lh).windows(2).filter(|p| p[1] - p[0] > 1.0).count();
+            let gaps = ink(&empty, ui::Rect::new(x - 2.0, y, w + 4.0, lh), y, y + lh)
+                .windows(2)
+                .filter(|p| p[1] - p[0] > 1.0)
+                .count();
             assert!(gaps + 1 >= s.len(), "{s}: {gaps} gaps");
         }
         // The bands view: "200" the same with the low edge at 200 Hz and without it.
@@ -1436,7 +1498,10 @@ mod tests {
         l.st.params[band(LOW, B_MODE)] = MODE_OFF;
         let plain = pixels(&mut l);
         let w = ui::kit::lemon::spaced_width(&mut c, small, "200", 1.0);
-        assert!(same(&edged, &plain, view::hz_to_x(200.0).round() + 3.0, w, d.bottom() - 16.0), "the edge over \"200\"");
+        assert!(
+            same(&edged, &plain, view::hz_to_x(200.0).round() + 3.0, w, d.bottom() - 16.0),
+            "the edge over \"200\""
+        );
     }
 
     /// `PRESS_PNG=<dir> cargo test -p press -- --ignored render_editor`: the editor as PNGs.

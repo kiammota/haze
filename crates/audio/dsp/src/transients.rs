@@ -22,7 +22,8 @@ fn levels(left: &[f32], right: &[f32], rate: u32) -> (Vec<f32>, usize) {
     let db = (0..n.div_ceil(hop))
         .map(|f| {
             let (a, b) = (f * hop, ((f + 1) * hop).min(n));
-            let e: f64 = (a..b).map(|i| f64::from(left[i]).powi(2) + f64::from(right[i]).powi(2)).sum::<f64>() / (2 * (b - a)).max(1) as f64;
+            let e: f64 = (a..b).map(|i| f64::from(left[i]).powi(2) + f64::from(right[i]).powi(2)).sum::<f64>()
+                / (2 * (b - a)).max(1) as f64;
             (10.0 * (e + 1e-12).log10()) as f32
         })
         .collect();
@@ -64,7 +65,9 @@ pub fn zero_cross(starts: &mut [usize], left: &[f32], right: &[f32], rate: u32) 
     let crosses = |i: usize| i > 0 && i < n && (s(i - 1) <= 0.0) != (s(i) <= 0.0);
     for st in starts.iter_mut() {
         let at = (*st).min(n - 1);
-        if let Some(i) = (0..=reach).find_map(|d| [at + d, at.wrapping_sub(d)].into_iter().find(|&i| i <= at + reach && crosses(i))) {
+        if let Some(i) =
+            (0..=reach).find_map(|d| [at + d, at.wrapping_sub(d)].into_iter().find(|&i| i <= at + reach && crosses(i)))
+        {
             *st = i;
         }
     }

@@ -269,7 +269,13 @@ impl Equalizer {
     /// Band `k`'s settings (re)set: its coefficients anew and its countdown from the start.
     fn set_band(&mut self, k: usize) {
         let p = &self.params;
-        let stored = Stored { level: p[k], freq: p[BANDS + k], width: p[2 * BANDS + k], kind: p[3 * BANDS + k], order: p[4 * BANDS + k] };
+        let stored = Stored {
+            level: p[k],
+            freq: p[BANDS + k],
+            width: p[2 * BANDS + k],
+            kind: p[3 * BANDS + k],
+            order: p[4 * BANDS + k],
+        };
         let count = (self.band_rate() as i64) / 5;
         let b = &mut self.bands[k];
         b.stored = stored;
@@ -649,7 +655,8 @@ mod tests {
         let mut eq = Equalizer::new(44100.0, &preset(1200), opts(0, 0x01));
         eq.preroll();
         let hz = f64::from(design::freq_hz(32768));
-        let x: Vec<f32> = (0..20000).map(|i| (std::f64::consts::TAU * hz * i as f64 / 44100.0).sin() as f32 * 0.1).collect();
+        let x: Vec<f32> =
+            (0..20000).map(|i| (std::f64::consts::TAU * hz * i as f64 / 44100.0).sin() as f32 * 0.1).collect();
         let (l, _) = run(&mut eq, &x, 1000);
         let peak = l[10000..].iter().fold(0f32, |m, v| m.max(v.abs()));
         assert!((peak / 0.1 - 4.0 * 0.999862).abs() < 0.02, "{peak}");
@@ -660,7 +667,8 @@ mod tests {
     fn modes_match_their_designs_at_low_frequencies() {
         // A sine well below the Nyquist frequency: plain, HQ Legacy, HQ+ and HQ Enhanced all give the band's gain.
         let hz = 1000.0;
-        let x: Vec<f32> = (0..20000).map(|i| (std::f64::consts::TAU * hz * i as f64 / 44100.0).sin() as f32 * 0.1).collect();
+        let x: Vec<f32> =
+            (0..20000).map(|i| (std::f64::consts::TAU * hz * i as f64 / 44100.0).sin() as f32 * 0.1).collect();
         let mut p = preset(0);
         p[3] = 600;
         p[BANDS + 3] = ((hz / 20.0f64).ln() / 1000f64.ln() * 65536.0).round() as i32;
@@ -688,7 +696,13 @@ mod tests {
         let (l, _) = run(&mut eq, &x, 1500);
         // By hand: the main level in singles, then band 3 (+3 dB) and band 7's two sections, each rounded to single.
         let gain = ((-650.0f32 * 0.01 * design::db_unit()) as f64).exp() as f32;
-        let stored = |k: usize| Stored { level: p[k], freq: p[BANDS + k], width: p[2 * BANDS + k], kind: p[3 * BANDS + k], order: p[4 * BANDS + k] };
+        let stored = |k: usize| Stored {
+            level: p[k],
+            freq: p[BANDS + k],
+            width: p[2 * BANDS + k],
+            kind: p[3 * BANDS + k],
+            order: p[4 * BANDS + k],
+        };
         let mut secs: Vec<(Coefs, Section)> = Vec::new();
         for k in [2, 6] {
             for c in design::band(&stored(k), Design::Ordinary(48000.0)).as_slice() {
@@ -748,7 +762,13 @@ mod tests {
         let before = eq.bands[3].state;
         eq.set_param(BANDS + 3, 40000);
         assert_eq!(eq.bands[3].state[0][0].y1, before[0][0].y1);
-        assert_ne!(eq.bands[3].coefs, design::band(&Stored { level: 1200, freq: 32768, width: 25412, kind: PEAKING, order: 0 }, Design::Ordinary(44100.0)));
+        assert_ne!(
+            eq.bands[3].coefs,
+            design::band(
+                &Stored { level: 1200, freq: 32768, width: 25412, kind: PEAKING, order: 0 },
+                Design::Ordinary(44100.0)
+            )
+        );
         eq.set_param(4 * BANDS + 3, 2);
         assert_eq!(eq.bands[3].state[0][0].y1, 0.0);
         assert_eq!(eq.bands[3].coefs.n, 3);

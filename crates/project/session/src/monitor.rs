@@ -348,11 +348,12 @@ impl Monitor {
         self.re = vec![0.0; fft / 2];
         self.im = vec![0.0; fft / 2];
         self.power = vec![0.0; fft / 2];
-        self.twiddle = (0..fft / 2).map(|k| {
-            let a = 2.0 * PI * k as f32 / fft as f32;
-            (a.cos(), -a.sin())
-        })
-        .collect();
+        self.twiddle = (0..fft / 2)
+            .map(|k| {
+                let a = 2.0 * PI * k as f32 / fft as f32;
+                (a.cos(), -a.sin())
+            })
+            .collect();
         let bin_hz = self.rate as f32 / fft as f32;
         let tilt = self.cfg.v[k::TILT];
         self.ranges = (0..COLS)
@@ -463,15 +464,19 @@ mod tests {
     fn real_power_matches_a_full_fft() {
         for bits in [9usize, 12, 14] {
             let n = 1 << bits;
-            let x: Vec<f32> = (0..n).map(|i| ((i as f32) * 0.37).sin() * 0.6 + ((i * 7919 % 101) as f32 / 101.0 - 0.5) * 0.3).collect();
+            let x: Vec<f32> = (0..n)
+                .map(|i| ((i as f32) * 0.37).sin() * 0.6 + ((i * 7919 % 101) as f32 / 101.0 - 0.5) * 0.3)
+                .collect();
             let window: Vec<f32> = (0..n).map(|i| 0.5 - 0.5 * (2.0 * PI * i as f32 / n as f32).cos()).collect();
-            let (mut fr, mut fi): (Vec<f32>, Vec<f32>) = (x.iter().zip(&window).map(|(a, w)| a * w).collect(), vec![0.0; n]);
+            let (mut fr, mut fi): (Vec<f32>, Vec<f32>) =
+                (x.iter().zip(&window).map(|(a, w)| a * w).collect(), vec![0.0; n]);
             fft_in_place(&mut fr, &mut fi);
-            let tw: Vec<(f32, f32)> = (0..n / 2).map(|k| {
-                let a = 2.0 * PI * k as f32 / n as f32;
-                (a.cos(), -a.sin())
-            })
-            .collect();
+            let tw: Vec<(f32, f32)> = (0..n / 2)
+                .map(|k| {
+                    let a = 2.0 * PI * k as f32 / n as f32;
+                    (a.cos(), -a.sin())
+                })
+                .collect();
             let (mut re, mut im, mut p) = (vec![0.0; n / 2], vec![0.0; n / 2], vec![0.0; n / 2]);
             real_power(&x, &window, &tw, &mut re, &mut im, &mut p);
             let top = (0..n / 2).map(|k| fr[k] * fr[k] + fi[k] * fi[k]).fold(0.0f32, f32::max);
@@ -492,10 +497,15 @@ mod tests {
         let mut settled = true;
         for i in 0..40u32 {
             total += 2400;
-            let changed = m.update(t0 + Duration::from_millis(50 * u64::from(i)), 48000, || (0.0, 0.0), |b| {
-                b.fill(0.0);
-                total
-            });
+            let changed = m.update(
+                t0 + Duration::from_millis(50 * u64::from(i)),
+                48000,
+                || (0.0, 0.0),
+                |b| {
+                    b.fill(0.0);
+                    total
+                },
+            );
             if i >= 20 {
                 settled &= !changed && !m.active();
             }
@@ -516,10 +526,15 @@ mod tests {
         m.cfg.set(k::SMOOTH, 0.0);
         // Max per column: averaging spreads one tone's level over the column's bins.
         m.cfg.set(k::PEAK_MODE, 0.0);
-        let changed = m.update(Instant::now(), 48000, || (0.5, 0.5), |b| {
-            sine(1000.0, 48000, 0.5, b);
-            1
-        });
+        let changed = m.update(
+            Instant::now(),
+            48000,
+            || (0.5, 0.5),
+            |b| {
+                sine(1000.0, 48000, 0.5, b);
+                1
+            },
+        );
         assert!(changed);
         let top = (0..COLS).max_by(|&a, &b| m.bars_db[a].total_cmp(&m.bars_db[b])).unwrap();
         let f = m.column_freq(top);
@@ -532,16 +547,26 @@ mod tests {
     fn no_flicker_between_audio_blocks() {
         let mut m = Monitor::default();
         let t0 = Instant::now();
-        m.update(t0, 48000, || (0.5, 0.5), |b| {
-            sine(440.0, 48000, 0.5, b);
-            1
-        });
+        m.update(
+            t0,
+            48000,
+            || (0.5, 0.5),
+            |b| {
+                sine(440.0, 48000, 0.5, b);
+                1
+            },
+        );
         let bars = m.bars_db;
         // Next frame before a new audio block: latest block's atomic peak still holds, so no flicker.
-        m.update(t0 + Duration::from_millis(40), 48000, || (0.5, 0.5), |b| {
-            sine(440.0, 48000, 0.5, b);
-            1
-        });
+        m.update(
+            t0 + Duration::from_millis(40),
+            48000,
+            || (0.5, 0.5),
+            |b| {
+                sine(440.0, 48000, 0.5, b);
+                1
+            },
+        );
         let top = (0..COLS).max_by(|&a, &b| bars[a].total_cmp(&bars[b])).unwrap();
         assert!((m.bars_db[top] - bars[top]).abs() < 0.5, "held while signal active");
     }
@@ -550,10 +575,15 @@ mod tests {
     fn updates_immediately_without_artificial_delay() {
         let mut m = Monitor::default();
         let t0 = Instant::now();
-        assert!(m.update(t0, 48000, || (0.5, 0.5), |b| {
-            sine(440.0, 48000, 0.5, b);
-            1
-        }));
+        assert!(m.update(
+            t0,
+            48000,
+            || (0.5, 0.5),
+            |b| {
+                sine(440.0, 48000, 0.5, b);
+                1
+            }
+        ));
         assert!(m.update(t0 + Duration::from_millis(1), 48000, || (0.9, 0.9), |_| 2));
         assert!((m.meter_db[0] - db(0.9)).abs() < 0.01);
     }
@@ -562,10 +592,15 @@ mod tests {
     fn silence_clears_immediately_without_decay() {
         let mut m = Monitor::default();
         let t0 = Instant::now();
-        m.update(t0, 48000, || (0.5, 0.5), |b| {
-            sine(440.0, 48000, 0.5, b);
-            1
-        });
+        m.update(
+            t0,
+            48000,
+            || (0.5, 0.5),
+            |b| {
+                sine(440.0, 48000, 0.5, b);
+                1
+            },
+        );
         assert!(m.active());
         m.update(t0 + Duration::from_millis(1), 48000, || (0.0, 0.0), |_| 1);
         assert!(!m.active(), "clears immediately to silence");
@@ -587,10 +622,15 @@ mod tests {
     fn scope_follows_the_wave() {
         let mut m = Monitor::default();
         m.mode = Mode::Scope;
-        m.update(Instant::now(), 48000, || (0.8, 0.8), |b| {
-            sine(100.0, 48000, 0.8, b);
-            1
-        });
+        m.update(
+            Instant::now(),
+            48000,
+            || (0.8, 0.8),
+            |b| {
+                sine(100.0, 48000, 0.8, b);
+                1
+            },
+        );
         let hi = m.wave.iter().map(|w| w.1).fold(0.0, f32::max);
         let lo = m.wave.iter().map(|w| w.0).fold(0.0, f32::min);
         assert!(hi > 0.7 && lo < -0.7);

@@ -24,7 +24,8 @@ pub fn put_scale_highlight(s: &mut crate::session::Session, h: model::ScaleHighl
 /// (no window) lasts the pattern's length.
 pub fn song_spans(s: &crate::session::Session) -> Vec<(u32, u32, u32)> {
     let whole = pattern_length(s, s.pattern());
-    let track_on = |t: u16| s.project.arrangement().and_then(|a| a.tracks.get(usize::from(t))).is_none_or(|t| t.enabled);
+    let track_on =
+        |t: u16| s.project.arrangement().and_then(|a| a.tracks.get(usize::from(t))).is_none_or(|t| t.enabled);
     let mut v: Vec<(u32, u32, u32)> = crate::edit::playlist::clips(s)
         .iter()
         .filter(|c| c.source == model::ClipSource::Pattern(s.pattern()) && !c.muted && track_on(c.track))
@@ -49,7 +50,8 @@ pub fn pattern_tick_in_song(s: &crate::session::Session, t: f64) -> Option<f64> 
 /// The song tick where pattern tick `t` plays: in the clip that plays at song tick `near` if it shows `t`, else in the
 /// first clip after `near` that does, else in the first one. None when no clip of the pattern shows `t`.
 pub fn song_tick_of(s: &crate::session::Session, t: u32, near: u32) -> Option<u32> {
-    let shows: Vec<(u32, u32, u32)> = song_spans(s).into_iter().filter(|&(_, from, len)| t >= from && t < from + len).collect();
+    let shows: Vec<(u32, u32, u32)> =
+        song_spans(s).into_iter().filter(|&(_, from, len)| t >= from && t < from + len).collect();
     let place = |&(at, from, _): &(u32, u32, u32)| at + (t - from);
     shows
         .iter()
@@ -94,7 +96,12 @@ pub fn pattern_length(s: &crate::session::Session, n: u16) -> u32 {
 
 /// The current pattern, created if it has no data yet.
 /// Pattern `number`'s notes and control events become `notes` and `controls` (a dialog's preview put back).
-pub fn put_pattern(s: &mut crate::session::Session, number: u16, notes: Vec<model::Note>, controls: Vec<model::ControlPoint>) {
+pub fn put_pattern(
+    s: &mut crate::session::Session,
+    number: u16,
+    notes: Vec<model::Note>,
+    controls: Vec<model::ControlPoint>,
+) {
     if let Some(p) = s.project.get_mut().patterns.iter_mut().find(|p| p.number == number) {
         (p.notes, p.controls) = (notes, controls);
     }

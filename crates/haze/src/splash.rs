@@ -23,8 +23,8 @@ use std::sync::{Arc, Mutex};
 
 use ui::{Canvas, Color, Font};
 use tiny_skia::{
-    FillRule, FilterQuality, GradientStop, LinearGradient, Mask, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Point, PremultipliedColorU8, SpreadMode, Stroke,
-    Transform,
+    FillRule, FilterQuality, GradientStop, LinearGradient, Mask, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Point,
+    PremultipliedColorU8, SpreadMode, Stroke, Transform,
 };
 
 use app::logo;
@@ -298,7 +298,14 @@ impl Anim {
             // The gauge eases toward startup's progress (all the way once it is done), never going back.
             let to = if done { 1.0 } else { progress.clamp(0.0, 1.0) };
             self.shown += (to - self.shown).max(0.0) * (1.0 - (-dt / FOLLOW).exp());
-            return Some(Look { alpha: k, scale: lerp(0.94, 1.0, k), progress: self.shown, light, angle, caption: status(self.shown) });
+            return Some(Look {
+                alpha: k,
+                scale: lerp(0.94, 1.0, k),
+                progress: self.shown,
+                light,
+                angle,
+                caption: status(self.shown),
+            });
         };
         let d = t - t0;
         if d >= FADE_OUT.1 {
@@ -491,7 +498,9 @@ impl Painter {
         // Logo units to device px, the disc's outer edge on the disc.
         let k = DISC.2 * s * look.scale / (2.0 * R);
         let t = Transform::from_translate(cx, cy).pre_scale(k, k).pre_translate(-C.0, -C.1);
-        let fill = |px: &mut Pixmap, path: &Path, c: u32, mask: Option<&Mask>| px.fill_path(path, &solid(c), FillRule::Winding, t, mask);
+        let fill = |px: &mut Pixmap, path: &Path, c: u32, mask: Option<&Mask>| {
+            px.fill_path(path, &solid(c), FillRule::Winding, t, mask)
+        };
         // The record half: the label and what is on it seen through its cut-outs, the record, what is on that, the
         // spindle.
         let face = self.face;
@@ -541,7 +550,8 @@ impl Painter {
             // The rind's outline, as in the logo.
             fill(px, &p.rind_edge, LEMON, mask);
         }
-        let at = (((DISC.0 - DISC.2 / 2.0) * s).round() as i32, ((DISC.1 + DISC.2 / 2.0 + CAPTION_GAP) * s).round() as i32);
+        let at =
+            (((DISC.0 - DISC.2 / 2.0) * s).round() as i32, ((DISC.1 + DISC.2 / 2.0 + CAPTION_GAP) * s).round() as i32);
         px.draw_pixmap(at.0, at.1, self.caption.pixmap.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
         &self.frame.pixmap
     }
@@ -599,7 +609,9 @@ fn shadow(w: u32, h: u32, scale: f32) -> Option<Pixmap> {
 fn erfc(x: f32) -> f32 {
     let z = x.abs();
     let t = 1.0 / (1.0 + 0.327_591_1 * z);
-    let y = t * (0.254_829_6 + t * (-0.284_496_74 + t * (1.421_413_7 + t * (-1.453_152 + t * 1.061_405_4)))) * (-z * z).exp();
+    let y = t
+        * (0.254_829_6 + t * (-0.284_496_74 + t * (1.421_413_7 + t * (-1.453_152 + t * 1.061_405_4))))
+        * (-z * z).exp();
     if x >= 0.0 { y } else { 2.0 - y }
 }
 
@@ -625,7 +637,13 @@ fn mix(a: u32, b: u32, k: f32) -> u32 {
 fn record_paint(face: &Face) -> Paint<'static> {
     let stops = face.stops.iter().map(|&(at, c)| GradientStop::new(at, sk(c, 1.0))).collect();
     let mut p = Paint::default();
-    if let Some(shader) = LinearGradient::new(Point::from_xy(RECORD_FROM.0, RECORD_FROM.1), Point::from_xy(RECORD_TO.0, RECORD_TO.1), stops, SpreadMode::Pad, Transform::identity()) {
+    if let Some(shader) = LinearGradient::new(
+        Point::from_xy(RECORD_FROM.0, RECORD_FROM.1),
+        Point::from_xy(RECORD_TO.0, RECORD_TO.1),
+        stops,
+        SpreadMode::Pad,
+        Transform::identity(),
+    ) {
         p.shader = shader;
     }
     p
@@ -634,9 +652,15 @@ fn record_paint(face: &Face) -> Paint<'static> {
 /// The groove light's white: `alpha` along the middle of its wedges, nothing at their sides, turned by `turn`.
 fn light_paint(alpha: f32, turn: Transform) -> Paint<'static> {
     let h = WEDGE_R * WEDGE.to_radians().sin();
-    let stops = vec![GradientStop::new(0.0, sk(0xffffff, 0.0)), GradientStop::new(0.5, sk(0xffffff, alpha)), GradientStop::new(1.0, sk(0xffffff, 0.0))];
+    let stops = vec![
+        GradientStop::new(0.0, sk(0xffffff, 0.0)),
+        GradientStop::new(0.5, sk(0xffffff, alpha)),
+        GradientStop::new(1.0, sk(0xffffff, 0.0)),
+    ];
     let mut p = Paint::default();
-    if let Some(shader) = LinearGradient::new(Point::from_xy(C.0, C.1 - h), Point::from_xy(C.0, C.1 + h), stops, SpreadMode::Pad, turn) {
+    if let Some(shader) =
+        LinearGradient::new(Point::from_xy(C.0, C.1 - h), Point::from_xy(C.0, C.1 + h), stops, SpreadMode::Pad, turn)
+    {
         p.shader = shader;
     }
     p
@@ -654,15 +678,17 @@ mod win {
 
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, SIZE, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::{
-        CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetMonitorInfoW, MonitorFromPoint, SelectObject, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO,
-        BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION, DIB_RGB_COLORS, HBITMAP, HDC, MONITORINFO, MONITOR_DEFAULTTOPRIMARY,
+        CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetMonitorInfoW, MonitorFromPoint, SelectObject,
+        AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION, DIB_RGB_COLORS, HBITMAP, HDC,
+        MONITORINFO, MONITOR_DEFAULTTOPRIMARY,
     };
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, KillTimer, PostMessageW, PostQuitMessage, RegisterClassW, SetTimer,
-        ShowWindow, TranslateMessage, UpdateLayeredWindow, MA_NOACTIVATE, MSG, SW_SHOWNOACTIVATE, ULW_ALPHA, WM_CLOSE, WM_DESTROY, WM_MOUSEACTIVATE, WM_TIMER,
-        WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, KillTimer, PostMessageW,
+        PostQuitMessage, RegisterClassW, SetTimer, ShowWindow, TranslateMessage, UpdateLayeredWindow, MA_NOACTIVATE,
+        MSG, SW_SHOWNOACTIVATE, ULW_ALPHA, WM_CLOSE, WM_DESTROY, WM_MOUSEACTIVATE, WM_TIMER, WNDCLASSW, WS_EX_LAYERED,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
     };
 
     use super::{device, Anim, Painter, Shared};
@@ -760,7 +786,16 @@ mod win {
             };
             let mut bits = std::ptr::null_mut();
             let bitmap = CreateDIBSection(dc, &bmi, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
-            let state = State { shared: shared.clone(), anim: Anim::default(), painter, start: Instant::now(), dc, bitmap, bits: bits.cast(), size: (w, h) };
+            let state = State {
+                shared: shared.clone(),
+                anim: Anim::default(),
+                painter,
+                start: Instant::now(),
+                dc,
+                bitmap,
+                bits: bits.cast(),
+                size: (w, h),
+            };
             if dc.is_null() || bitmap.is_null() || bits.is_null() {
                 return;
             }
@@ -841,7 +876,19 @@ mod win {
             let size = SIZE { cx: st.size.0, cy: st.size.1 };
             let from = POINT { x: 0, y: 0 };
             // SAFETY: our own layered window and memory DC.
-            unsafe { UpdateLayeredWindow(hwnd, std::ptr::null_mut(), std::ptr::null(), &size, st.dc, &from, 0, &blend, ULW_ALPHA) };
+            unsafe {
+                UpdateLayeredWindow(
+                    hwnd,
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                    &size,
+                    st.dc,
+                    &from,
+                    0,
+                    &blend,
+                    ULW_ALPHA,
+                )
+            };
             false
         });
         if gone {
@@ -885,7 +932,8 @@ mod x11 {
     use x11rb::protocol::randr::ConnectionExt as _;
     use x11rb::protocol::shape::{self, ConnectionExt as _};
     use x11rb::protocol::xproto::{
-        AtomEnum, ClipOrdering, ColormapAlloc, ConnectionExt as _, CreateGCAux, CreateWindowAux, ImageFormat, ImageOrder, PropMode, VisualClass, WindowClass,
+        AtomEnum, ClipOrdering, ColormapAlloc, ConnectionExt as _, CreateGCAux, CreateWindowAux, ImageFormat,
+        ImageOrder, PropMode, VisualClass, WindowClass,
     };
     use x11rb::rust_connection::RustConnection;
     use x11rb::wrapper::ConnectionExt as _;
@@ -933,7 +981,9 @@ mod x11 {
             .find(|v| v.class == VisualClass::TRUE_COLOR)?
             .visual_id;
         // The UI scale: the X resources' `Xft.dpi` / 96, or Main GUI scaling's (spec: ui/ui-scaling.md §1).
-        let dpi = x11rb::resource_manager::new_from_default(&c).ok().and_then(|db| db.get_value::<u32>("Xft.dpi", "").ok().flatten());
+        let dpi = x11rb::resource_manager::new_from_default(&c)
+            .ok()
+            .and_then(|db| db.get_value::<u32>("Xft.dpi", "").ok().flatten());
         let scale = app::gui_scale(dpi.map_or(1.0, |d| f64::from(d) / 96.0)) as f32;
         let mut painter = Painter::new(scale)?;
         let (w, h) = device(scale);
@@ -942,7 +992,9 @@ mod x11 {
             .randr_get_monitors(root, true)
             .ok()
             .and_then(|r| r.reply().ok())
-            .and_then(|r| r.monitors.iter().find(|m| m.primary).or(r.monitors.first()).map(|m| (m.x, m.y, m.width, m.height)))
+            .and_then(|r| {
+                r.monitors.iter().find(|m| m.primary).or(r.monitors.first()).map(|m| (m.x, m.y, m.width, m.height))
+            })
             .unwrap_or((0, 0, screen.width_in_pixels, screen.height_in_pixels));
         let x = i32::from(mx) + (i32::from(mw) - w as i32) / 2;
         let y = i32::from(my) + (i32::from(mh) - h as i32) / 2;
@@ -968,8 +1020,15 @@ mod x11 {
         if let (Some(ty), Some(splash)) = (atom(b"_NET_WM_WINDOW_TYPE"), atom(b"_NET_WM_WINDOW_TYPE_SPLASH")) {
             let _ = c.change_property32(PropMode::REPLACE, win, ty, AtomEnum::ATOM, &[splash]);
         }
-        let _ = c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_NAME, AtomEnum::STRING, app::version::NAME.as_bytes());
-        let _ = c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_CLASS, AtomEnum::STRING, b"lemonstudio\0Haze\0");
+        let _ = c.change_property8(
+            PropMode::REPLACE,
+            win,
+            AtomEnum::WM_NAME,
+            AtomEnum::STRING,
+            app::version::NAME.as_bytes(),
+        );
+        let _ =
+            c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_CLASS, AtomEnum::STRING, b"lemonstudio\0Haze\0");
         // No input region: clicks go through to what is behind.
         let _ = c.shape_rectangles(shape::SO::SET, shape::SK::INPUT, ClipOrdering::UNSORTED, win, 0, 0, &[]);
         let gc = c.generate_id().ok()?;
@@ -999,7 +1058,18 @@ mod x11 {
                 o.copy_from_slice(&if lsb { [b, g, r, a] } else { [a, r, g, b] });
             }
             for (i, rows) in out.chunks(band * stride).enumerate() {
-                let _ = c.put_image(ImageFormat::Z_PIXMAP, win, gc, w as u16, (rows.len() / stride) as u16, 0, (i * band) as i16, 0, 32, rows);
+                let _ = c.put_image(
+                    ImageFormat::Z_PIXMAP,
+                    win,
+                    gc,
+                    w as u16,
+                    (rows.len() / stride) as u16,
+                    0,
+                    (i * band) as i16,
+                    0,
+                    32,
+                    rows,
+                );
             }
             if !mapped {
                 // The first frame before the window shows.
@@ -1037,12 +1107,13 @@ mod mac {
     use objc2::rc::Retained;
     use objc2::{MainThreadMarker, MainThreadOnly};
     use objc2_app_kit::{
-        NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSColor, NSScreen, NSWindow, NSWindowAnimationBehavior, NSWindowCollectionBehavior,
-        NSWindowStyleMask,
+        NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSColor, NSScreen, NSWindow,
+        NSWindowAnimationBehavior, NSWindowCollectionBehavior, NSWindowStyleMask,
     };
     use objc2_core_foundation::{kCFRunLoopDefaultMode, CFRetained, CFRunLoop};
     use objc2_core_graphics::{
-        CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider, CGImage, CGImageAlphaInfo, CGImageByteOrderInfo, CGImageComponentInfo, CGImagePixelFormatInfo,
+        CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider, CGImage, CGImageAlphaInfo,
+        CGImageByteOrderInfo, CGImageComponentInfo, CGImagePixelFormatInfo,
     };
     use objc2_foundation::{NSPoint, NSRect, NSSize};
     use objc2_quartz_core::{CALayer, CATransaction};
@@ -1067,7 +1138,12 @@ mod mac {
     }
 
     pub fn open(_shared: Arc<Shared>) -> Option<Window> {
-        let mut child = Command::new(std::env::current_exe().ok()?).arg(ARG).stdin(Stdio::piped()).stdout(Stdio::null()).spawn().ok()?;
+        let mut child = Command::new(std::env::current_exe().ok()?)
+            .arg(ARG)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .ok()?;
         let pipe = child.stdin.take();
         Some(Window { child: Mutex::new(child), pipe: Mutex::new(pipe) })
     }
@@ -1134,10 +1210,19 @@ mod mac {
         let scale = app::gui_scale(backing) as f32;
         let (w, h) = device(scale);
         let size = NSSize::new(f64::from(w) / backing, f64::from(h) / backing);
-        let at = NSPoint::new(frame.origin.x + (frame.size.width - size.width) / 2.0, frame.origin.y + (frame.size.height - size.height) / 2.0);
+        let at = NSPoint::new(
+            frame.origin.x + (frame.size.width - size.width) / 2.0,
+            frame.origin.y + (frame.size.height - size.height) / 2.0,
+        );
         // SAFETY: a new borderless window, kept until the process ends (not released when closed).
         let window: Retained<NSWindow> = unsafe {
-            NSWindow::initWithContentRect_styleMask_backing_defer(NSWindow::alloc(mtm), NSRect::new(at, size), NSWindowStyleMask::Borderless, NSBackingStoreType::Buffered, false)
+            NSWindow::initWithContentRect_styleMask_backing_defer(
+                NSWindow::alloc(mtm),
+                NSRect::new(at, size),
+                NSWindowStyleMask::Borderless,
+                NSBackingStoreType::Buffered,
+                false,
+            )
         };
         unsafe { window.setReleasedWhenClosed(false) };
         window.setOpaque(false);
@@ -1176,7 +1261,11 @@ mod mac {
             }
             // AppKit puts the frame on the screen as the run loop turns, until the next one is due.
             // SAFETY: CoreFoundation's own constant.
-            CFRunLoop::run_in_mode(unsafe { kCFRunLoopDefaultMode }, next.saturating_duration_since(Instant::now()).as_secs_f64(), false);
+            CFRunLoop::run_in_mode(
+                unsafe { kCFRunLoopDefaultMode },
+                next.saturating_duration_since(Instant::now()).as_secs_f64(),
+                false,
+            );
             std::thread::sleep(next.saturating_duration_since(Instant::now()));
         }
         Some(())
@@ -1196,8 +1285,27 @@ mod mac {
         // SAFETY: `data` holds `len` bytes until `release` frees it.
         let provider = unsafe { CGDataProvider::with_data(std::ptr::null_mut(), data, len, Some(release)) }?;
         let space = CGColorSpace::new_device_rgb()?;
-        let info = CGBitmapInfo(CGImageAlphaInfo::PremultipliedLast.0 | CGImageComponentInfo::Integer.0 | CGImageByteOrderInfo::OrderDefault.0 | CGImagePixelFormatInfo::Packed.0);
-        unsafe { CGImage::new(w, h, 8, 32, w * 4, Some(&space), info, Some(&provider), std::ptr::null(), false, CGColorRenderingIntent::RenderingIntentDefault) }
+        let info = CGBitmapInfo(
+            CGImageAlphaInfo::PremultipliedLast.0
+                | CGImageComponentInfo::Integer.0
+                | CGImageByteOrderInfo::OrderDefault.0
+                | CGImagePixelFormatInfo::Packed.0,
+        );
+        unsafe {
+            CGImage::new(
+                w,
+                h,
+                8,
+                32,
+                w * 4,
+                Some(&space),
+                info,
+                Some(&provider),
+                std::ptr::null(),
+                false,
+                CGColorRenderingIntent::RenderingIntentDefault,
+            )
+        }
     }
 }
 
@@ -1322,7 +1430,14 @@ mod tests {
     fn the_splash_draws_the_gauge_with_its_shadow() {
         for scale in [1.0, 2.0] {
             let mut p = Painter::new(scale).expect("painter");
-            let look = |progress: f32, light: f32| Look { alpha: 1.0, scale: 1.0, progress, light, angle: -30.0, caption: "Opening project · 25%".into() };
+            let look = |progress: f32, light: f32| Look {
+                alpha: 1.0,
+                scale: 1.0,
+                progress,
+                light,
+                angle: -30.0,
+                caption: "Opening project · 25%".into(),
+            };
             let (w, h) = device(scale);
             let (w, h) = (w as usize, h as usize);
             let px = p.paint(&look(0.25, 0.0)).clone();
@@ -1345,7 +1460,11 @@ mod tests {
             assert_eq!(rgba(x1, y1), (0xff, 0xe0, 0x66, 0xff), "slice 1 filled, scale {scale}");
             let empty = mix(SLICE_FILLS[3], EMPTY.0, EMPTY.1);
             let e = rgba(x4, y4);
-            assert_eq!((u32::from(e.0) << 16) | (u32::from(e.1) << 8) | u32::from(e.2), empty, "slice 4 empty, scale {scale}");
+            assert_eq!(
+                (u32::from(e.0) << 16) | (u32::from(e.1) << 8) | u32::from(e.2),
+                empty,
+                "slice 4 empty, scale {scale}"
+            );
             let full = p.paint(&look(1.0, 0.0)).clone();
             let c = full.pixel(x4 as u32, y4 as u32).unwrap().demultiply();
             assert_eq!((c.red(), c.green(), c.blue()), (0xff, 0xf1, 0xb8), "slice 4 filled at the end, scale {scale}");

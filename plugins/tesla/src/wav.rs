@@ -164,19 +164,25 @@ pub fn write_as(s: &Sample, depth: Depth, software: &str) -> Vec<u8> {
     let adtl = body(|o| {
         o.tag(b"adtl");
         for c in &cues {
-            o.chunk(b"labl", &body(|l| {
-                l.u32(c.id);
-                l.0.extend_from_slice(&zstr(&c.name));
-            }));
-            if let Some(len) = c.len {
-                o.chunk(b"ltxt", &body(|l| {
+            o.chunk(
+                b"labl",
+                &body(|l| {
                     l.u32(c.id);
-                    l.u32(len as u32);
-                    l.tag(b"beat");
-                    for _ in 0..4 {
-                        l.u16(0);
-                    }
-                }));
+                    l.0.extend_from_slice(&zstr(&c.name));
+                }),
+            );
+            if let Some(len) = c.len {
+                o.chunk(
+                    b"ltxt",
+                    &body(|l| {
+                        l.u32(c.id);
+                        l.u32(len as u32);
+                        l.tag(b"beat");
+                        for _ in 0..4 {
+                            l.u16(0);
+                        }
+                    }),
+                );
             }
         }
     });

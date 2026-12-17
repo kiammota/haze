@@ -35,7 +35,12 @@ impl crate::app::App {
         for n in notes {
             let start = (n.start * ppq).round().max(0.0) as u32;
             let end = ((n.end * ppq).round().max(0.0) as u32).max(start);
-            p.notes.push(Note { length: end - start, key: u16::from(n.key), velocity: n.velocity, ..Note::step(ch, start) });
+            p.notes.push(Note {
+                length: end - start,
+                key: u16::from(n.key),
+                velocity: n.velocity,
+                ..Note::step(ch, start)
+            });
         }
         crate::piano::finish_edit(s);
         s.session.dirty = true;
@@ -191,7 +196,11 @@ mod tests {
         assert_eq!(st.path(), dropped.to_string_lossy());
         assert!(!st.slices.is_empty() && st.slices.iter().all(|s| s.name() != "Part 2"), "sliced anew");
         assert_eq!(a.state.session.project.channels.len(), channels, "no new channel");
-        assert!(a.state.message.as_deref().is_some_and(|m| m.contains("loaded in Lemon Slicer")), "{:?}", a.state.message);
+        assert!(
+            a.state.message.as_deref().is_some_and(|m| m.contains("loaded in Lemon Slicer")),
+            "{:?}",
+            a.state.message
+        );
         assert!(a.state.session.plugin_edited, "the project counts as changed");
         // One undo step: the loop before comes back, and redo brings the dropped one again.
         assert_eq!(a.state.session.history.newest_done(), Some(crate::control::command::PLUGIN_STATE));
@@ -230,18 +239,19 @@ mod tests {
             .map(|(start, end, key)| hostlink::NoteOut { start, end, key, velocity: 100 })
             .collect();
         a.notes_from_plugin(row, &notes);
-        let got: Vec<(u16, u32, u32, u16)> = crate::piano::notes(&a.state.session).iter().map(|n| (n.channel, n.position, n.length, n.key)).collect();
+        let got: Vec<(u16, u32, u32, u16)> =
+            crate::piano::notes(&a.state.session).iter().map(|n| (n.channel, n.position, n.length, n.key)).collect();
         assert_eq!(got, [(ch, 0, 54, 60), (other, 48, 0, 60), (ch, 54, 54, 61)]);
         assert!(crate::piano::undo(&mut a.state));
         assert_eq!(crate::piano::notes(&a.state.session).len(), 2);
         // An effect's notes (Tesla's Convert to score, from a mixer slot) go to the selected channel.
         a.state.selected_channel = 0;
         a.notes_from_plugin(crate::plugins::fx_key(0, 3), &notes[..1]);
-        let mut got: Vec<(u16, u32, u16)> = crate::piano::notes(&a.state.session).iter().map(|n| (n.channel, n.position, n.key)).collect();
+        let mut got: Vec<(u16, u32, u16)> =
+            crate::piano::notes(&a.state.session).iter().map(|n| (n.channel, n.position, n.key)).collect();
         got.sort();
         let mut want = vec![(ch, 0, 60), (other, 0, 60)];
         want.sort();
         assert_eq!(got, want);
     }
-
 }

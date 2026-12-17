@@ -111,7 +111,10 @@ pub fn fst_state(path: &Path) -> Option<Result<Vec<u8>, String>> {
         Some(
             std::fs::read(path)
                 .map_err(|e| format!("{}: {e}", path.display()))
-                .and_then(|b| citrus::preset::state_from_fst(&b).ok_or_else(|| format!("{} holds no patch Citrus can read", path.display())))
+                .and_then(|b| {
+                    citrus::preset::state_from_fst(&b)
+                        .ok_or_else(|| format!("{} holds no patch Citrus can read", path.display()))
+                })
                 .map(|fl| citrus::plugin_state_from_fl(&fl)),
         )
     }
@@ -202,7 +205,10 @@ mod tests {
         let peak = l.iter().fold(0.0f32, |m, v| m.max(v.abs()));
         assert!(peak > 0.05 && peak < 1.5, "peak {peak}");
         let crossings = l[480..].windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count();
-        assert!((35..=45).contains(&crossings) || (75..=85).contains(&crossings), "{crossings} rising crossings in 4320 samples");
+        assert!(
+            (35..=45).contains(&crossings) || (75..=85).contains(&crossings),
+            "{crossings} rising crossings in 4320 samples"
+        );
         i.note_off(0, 69);
         drop(i);
         assert_eq!(pl.sytrus_file_state(99), None);

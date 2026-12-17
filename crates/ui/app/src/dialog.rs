@@ -347,11 +347,7 @@ impl Field {
     /// Resolved anchor (keeps `all` in sync if a caller flipped `self.all` directly).
     pub fn resolved_anchor(&self) -> Option<usize> {
         let len = self.len();
-        if self.all {
-            (len > 0).then_some(0)
-        } else {
-            self.anchor.map(|a| a.min(len))
-        }
+        if self.all { (len > 0).then_some(0) } else { self.anchor.map(|a| a.min(len)) }
     }
 
     fn sync_all(&mut self) {
@@ -379,7 +375,8 @@ impl Field {
             self.anchor = (self.len() > 0).then_some(0);
             self.caret = self.len();
         }
-        let outcome = crate::line_edit::handle_key(&mut self.text, &mut self.caret, &mut self.anchor, key, ctrl, alt, shift);
+        let outcome =
+            crate::line_edit::handle_key(&mut self.text, &mut self.caret, &mut self.anchor, key, ctrl, alt, shift);
         if !outcome.handled() {
             return false;
         }
@@ -889,14 +886,20 @@ mod tests {
         std::fs::create_dir_all(dir.join("Plugins")).unwrap();
         fake::live(true);
         let mut app = App::new(None);
-        app.file_dialog(FileDlg::new(Mode::Folder, "Add a plugin folder", "plugins", Then::PluginFolder).start(Some(&dir)));
+        app.file_dialog(
+            FileDlg::new(Mode::Folder, "Add a plugin folder", "plugins", Then::PluginFolder).start(Some(&dir)),
+        );
         let ch = |c: &str| Key::Character(c.into());
         // Tab to the Location box: its text starts selected.
         app.key(&Key::Named(NamedKey::Tab), false, false);
         crate::text_clipboard::set(&format!("{}\n", dir.join("Plugins").display()));
         app.key(&ch("v"), true, false);
         let f = app.top_file().expect("the file dialog");
-        assert_eq!((f.focus, f.path.text.clone()), (Focus::Path, dir.join("Plugins").display().to_string()), "the paste replaced the selection");
+        assert_eq!(
+            (f.focus, f.path.text.clone()),
+            (Focus::Path, dir.join("Plugins").display().to_string()),
+            "the paste replaced the selection"
+        );
         app.key(&Key::Named(NamedKey::Enter), false, false);
         assert_eq!(app.top_file().unwrap().dir, crate::filedlg::clean(&dir.join("Plugins")), "Enter goes there");
         // Cut and copy, back in the Location box.

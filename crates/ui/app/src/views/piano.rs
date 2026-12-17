@@ -158,7 +158,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         // Lemon (spec: ui/lemon-design.md §6): a rounded colour tile instead of the slanted tab.
         ui.c.fill_rrect(Rect::new(tab.x + 3.0, tab.y + 3.0, tab.w - 6.0, tab.h - 6.0), lk::r_btn(t), green);
     } else {
-        ui.c.fill_polygon(&[(tab.x, tab.bottom()), (tab.x + 31.0, tab.y), (tab.right(), tab.y), (tab.right(), tab.bottom())], green);
+        ui.c.fill_polygon(
+            &[(tab.x, tab.bottom()), (tab.x + 31.0, tab.y), (tab.right(), tab.y), (tab.right(), tab.bottom())],
+            green,
+        );
         ui.c.line(tab.x + 0.5, tab.bottom() - 0.5, tab.x + 31.0, tab.y + 0.5, 1.0, t.note_top.shade(0.15));
     }
     let ink = green.shade(-0.3);
@@ -205,8 +208,14 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
 
     overview(ui, s, &l, &g, notes, ch);
     // A time-signature marker shows its signature (spec: ui/pattern-time-signature.md §2).
-    let markers: Vec<(u32, String)> =
-        s.session.project.pattern(s.pattern()).map_or(&[][..], |p| &p.markers).iter().map(|m| (m.position, super::playlist::marker_label(m))).collect();
+    let markers: Vec<(u32, String)> = s
+        .session
+        .project
+        .pattern(s.pattern())
+        .map_or(&[][..], |p| &p.markers)
+        .iter()
+        .map(|m| (m.position, super::playlist::marker_label(m)))
+        .collect();
     ruler(ui, &l, &g, range, s.session.pat_pos, &markers);
     // Lit keys: the one held with the mouse and this channel's notes playing now (§4).
     let mut lit: Vec<i32> = s.piano.held.into_iter().collect();
@@ -217,7 +226,11 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     grid(ui, &l, &g, range, &piano::highlight_spans(s), s.piano.highlights);
 
     // Notes: ghosts of the other channels first (when shown, Alt+V), then this channel's (§5).
-    ui.hit(l.grid, Action::PianoGrid, "Piano roll: click to add a note, drag a note to move it or its end to resize, right-click to delete");
+    ui.hit(
+        l.grid,
+        Action::PianoGrid,
+        "Piano roll: click to add a note, drag a note to move it or its end to resize, right-click to delete",
+    );
     ui.c.push_clip(l.grid);
     let ghost = t.text_faint.with_alpha(110);
     for n in notes.iter().filter(|n| s.piano.ghosts && Some(n.channel) != ch) {
@@ -337,11 +350,20 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     }
     // Playhead: the pattern's own in pattern mode; in song mode where the song is in this pattern, while a clip of
     // it plays there.
-    let head = if !f.playing { None } else if f.song { piano::pattern_tick_in_song(&s.session, f.tick) } else { Some(f.tick) };
+    let head = if !f.playing {
+        None
+    } else if f.song {
+        piano::pattern_tick_in_song(&s.session, f.tick)
+    } else {
+        Some(f.tick)
+    };
     if let Some(tick) = head {
         let x = g.x_of(tick as f32);
         ui.c.fill_rect(Rect::new(x, l.grid.y, 1.5, l.grid.h), t.playhead);
-    } else if let Some(tick) = (!f.playing && s.song_mode()).then(|| piano::pattern_tick_in_song(&s.session, f64::from(s.session.song_pos))).flatten() {
+    } else if let Some(tick) = (!f.playing && s.song_mode())
+        .then(|| piano::pattern_tick_in_song(&s.session, f64::from(s.session.song_pos)))
+        .flatten()
+    {
         // Stopped in song mode on a place where this pattern plays: a grey line there.
         let x = g.x_of(tick as f32).round();
         ui.c.fill_rect(Rect::new(x - 1.0, l.grid.y, 3.0, l.grid.h), ui.t.s(0x38373b));
@@ -442,7 +464,12 @@ fn toolbar(ui: &mut Ui, s: &State, r: Rect, shift: f32) {
     let ox = r.x - 209.0 + shift;
     let items: [(f32, Icon, &'static str, Option<Action>); 15] = [
         (222.0, Icon::ArrowRight, "Piano roll options", None),
-        (242.0, Icon::MidiControl, "Piano roll tools: quantize, chop, glue, strum, arpeggiate, randomize...", Some(Action::PianoToolsMenu)),
+        (
+            242.0,
+            Icon::MidiControl,
+            "Piano roll tools: quantize, chop, glue, strum, arpeggiate, randomize...",
+            Some(Action::PianoToolsMenu),
+        ),
         (263.0, Icon::Magnet, "", Some(Action::PianoSnapMenu)),
         (283.0, Icon::Note, "Snap to scale (right-click: scale and options)", Some(Action::PianoScaleSnap)),
         (305.0, Icon::Blend, "Stamp: chords and scales", Some(Action::PianoStampMenu)),
@@ -453,9 +480,24 @@ fn toolbar(ui: &mut Ui, s: &State, r: Rect, shift: f32) {
         (422.0, Icon::Delete, "Delete (D): click or swipe to delete notes", Some(Action::PianoTool(Tool::Delete))),
         (442.0, Icon::Mute, "Mute (T): click or swipe to mute / unmute notes", Some(Action::PianoTool(Tool::Mute))),
         (463.0, Icon::Slice, "Slice (C): drag a line to cut notes", Some(Action::PianoTool(Tool::Slice))),
-        (485.0, Icon::Select, "Select (E): drag a box to select notes, Ctrl adds", Some(Action::PianoTool(Tool::Select))),
-        (507.0, Icon::Zoom, "Zoom (Z): drag a box to zoom, right-click zooms out / back", Some(Action::PianoTool(Tool::Zoom))),
-        (527.0, Icon::Speaker, "Playback (Y): drag to hear the notes under the line", Some(Action::PianoTool(Tool::Playback))),
+        (
+            485.0,
+            Icon::Select,
+            "Select (E): drag a box to select notes, Ctrl adds",
+            Some(Action::PianoTool(Tool::Select)),
+        ),
+        (
+            507.0,
+            Icon::Zoom,
+            "Zoom (Z): drag a box to zoom, right-click zooms out / back",
+            Some(Action::PianoTool(Tool::Zoom)),
+        ),
+        (
+            527.0,
+            Icon::Speaker,
+            "Playback (Y): drag to hear the notes under the line",
+            Some(Action::PianoTool(Tool::Playback)),
+        ),
     ];
     for (x, icon, hint, action) in items {
         let b = Rect::new(ox + x - 9.0, r.y + 2.0, 18.0, 18.0);
@@ -468,7 +510,8 @@ fn toolbar(ui: &mut Ui, s: &State, r: Rect, shift: f32) {
             || (action == Action::PianoScaleSnap && s.piano.scale_snap.notes)
             || (action == Action::PianoStampMenu && s.piano.stamp.is_some_and(|st| st.on()));
         // The magnet's hint names the current snap (spec: ui/piano-snap.md §8).
-        let hint: std::borrow::Cow<'static, str> = if action == Action::PianoSnapMenu { crate::piano_snap::hint(s).into() } else { hint.into() };
+        let hint: std::borrow::Cow<'static, str> =
+            if action == Action::PianoSnapMenu { crate::piano_snap::hint(s).into() } else { hint.into() };
         let hov = ui.hit(b, action, hint);
         let c = if super::lemon(ui) {
             // Lemon: the active tool is a lit rounded square with a dark glyph.
@@ -520,7 +563,11 @@ fn overview(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, notes: &[Note], ch: Op
 
 fn ruler(ui: &mut Ui, l: &Layout, g: &Geom, range: Option<(f32, f32)>, marker: u32, markers: &[(u32, String)]) {
     let t = ui.t;
-    ui.hit(Rect::new(l.grid.x, l.ruler.y, l.grid.w, l.ruler.h), Action::PianoRuler, "Drag: move the play start - right-drag: select a time range");
+    ui.hit(
+        Rect::new(l.grid.x, l.ruler.y, l.grid.w, l.ruler.h),
+        Action::PianoRuler,
+        "Drag: move the play start - right-drag: select a time range",
+    );
     // The content keeps to the bottom 19 px; small scroll bars make the ruler taller, the extra band plain.
     ui.c.fill_rect(Rect::new(l.ruler.x, l.ruler.y, l.ruler.w, l.ruler.h - 19.0), t.ruler);
     let rr = Rect::new(l.ruler.x, l.ruler.bottom() - 19.0, l.ruler.w, 19.0);
@@ -538,7 +585,13 @@ fn ruler(ui: &mut Ui, l: &Layout, g: &Geom, range: Option<(f32, f32)>, marker: u
     }
     // Bar numbers on the pattern's own bars (its time-signature markers, spec: ui/pattern-time-signature.md §2).
     let bar_px = g.ppt * g.bar as f32;
-    let step = if bar_px < 30.0 { 4 } else if bar_px < 60.0 { 2 } else { 1 };
+    let step = if bar_px < 30.0 {
+        4
+    } else if bar_px < 60.0 {
+        2
+    } else {
+        1
+    };
     for (tick, n) in g.bar_lines(g.scroll_x + l.grid.w / g.ppt) {
         let x = g.x_of(tick as f32);
         if (n - 1) % step != 0 || x < l.grid.x - 40.0 {
@@ -615,7 +668,13 @@ fn keyboard(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32], root: u8) {
                     ui.c.fill_rect(Rect::new(k.x + 45.0, y - half, k.w - 46.0, row - 1.0 + half), t.key_c);
                 }
                 if row >= 10.0 && root == 0 {
-                    ui.c.text_right(Font::new(12), k.right() - 4.0, y + 1.0 + (row - ROW) / 2.0, t.key_label, &key_name(key));
+                    ui.c.text_right(
+                        Font::new(12),
+                        k.right() - 4.0,
+                        y + 1.0 + (row - ROW) / 2.0,
+                        t.key_label,
+                        &key_name(key),
+                    );
                 }
                 ui.c.fill_rect(Rect::new(k.x, y + row - 1.0, k.w - 1.0, 1.0), sep);
             }
@@ -633,7 +692,11 @@ fn keyboard(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32], root: u8) {
     for key in lo..=hi {
         if is_black(key) {
             let y = g.y_of(key);
-            let (left, right) = if lit.contains(&key) { (t.key_black_lit_left, t.key_black_lit) } else { (t.key_black_left, t.key_black) };
+            let (left, right) = if lit.contains(&key) {
+                (t.key_black_lit_left, t.key_black_lit)
+            } else {
+                (t.key_black_left, t.key_black)
+            };
             if lemon {
                 // Rounded at the playing end; the left end runs under the clip.
                 ui.c.fill_rrect(Rect::new(k.x - 6.0, y, 51.0, row), 3.0f32.min(row / 2.0), right);
@@ -642,7 +705,13 @@ fn keyboard(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32], root: u8) {
             for i in 0..6 {
                 let c = left.mix(right, i as f32 / 5.0);
                 let x = k.x + if i == 0 { 0.0 } else { 10.0 + 8.0 * (i - 1) as f32 };
-                let w = if i == 0 { 10.0 } else if i == 5 { 3.0 } else { 8.0 };
+                let w = if i == 0 {
+                    10.0
+                } else if i == 5 {
+                    3.0
+                } else {
+                    8.0
+                };
                 ui.c.fill_rect(Rect::new(x, y, w, row), c);
             }
         }
@@ -756,8 +825,21 @@ fn velocity_panel(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, notes: &[Note], 
     ui.c.fill_rect(l.label, t.window_title);
     let btn = Rect::new(l.label.x, l.label.y, l.label.w, 22.0);
     let hov = ui.hit(btn, Action::PianoLaneMenu, "Event panel: choose which note property to edit");
-    ui.c.text(Font::new(16), l.label.x + 12.0, l.label.y + 2.0, if hov || s.lane_menu { ui.t.tx(0xffffff) } else { t.text }, "Control");
-    ui.c.fill_polygon(&[(l.label.x + 61.0, l.label.y + 9.0), (l.label.x + 65.0, l.label.y + 12.5), (l.label.x + 61.0, l.label.y + 16.0)], t.text_dim);
+    ui.c.text(
+        Font::new(16),
+        l.label.x + 12.0,
+        l.label.y + 2.0,
+        if hov || s.lane_menu { ui.t.tx(0xffffff) } else { t.text },
+        "Control",
+    );
+    ui.c.fill_polygon(
+        &[
+            (l.label.x + 61.0, l.label.y + 9.0),
+            (l.label.x + 65.0, l.label.y + 12.5),
+            (l.label.x + 61.0, l.label.y + 16.0),
+        ],
+        t.text_dim,
+    );
     ui.c.fill_rect(Rect::new(l.panel.x - 2.0, l.panel.y, 1.0, l.panel.h), ui.t.s(0x131718));
     ui.c.fill_rect(Rect::new(l.panel.x - 1.0, l.panel.y, 1.0, l.panel.h), ui.t.s(0x000205));
 
@@ -836,14 +918,16 @@ fn pitch_scroll(ui: &mut Ui, s: &State, l: &Layout) {
     let view = 482.0;
     let top_edge = (s.piano.pitch_center as f32 + view / 2.0).min(piano::PITCH_RANGE as f32);
     super::scrollbar(ui, track, true, piano::PITCH_RANGE as f32 - top_edge, view, total, Scroll::PitchY);
-    let arrows = if btn > 0.0 { vec![(up, 1, "Scroll the lane up"), (down, -1, "Scroll the lane down")] } else { Vec::new() };
+    let arrows =
+        if btn > 0.0 { vec![(up, 1, "Scroll the lane up"), (down, -1, "Scroll the lane down")] } else { Vec::new() };
     for (r, dir, name) in arrows {
         let hov = ui.hit(r, Action::PitchStep(dir), name);
         ui.c.fill_rect(r, if hov { t.scrollbar.shade(0.2) } else { t.scrollbar.shade(0.1) });
         let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
         let d = if dir > 0 { -2.0 } else { 2.0 };
         // Light under High visibility (`ui::kit::scroll_arrow`).
-        let col = ui::kit::scroll_arrow(t, ui::kit::State::hover(hov), crate::high_visibility::on()).unwrap_or(t.text_dim);
+        let col =
+            ui::kit::scroll_arrow(t, ui::kit::State::hover(hov), crate::high_visibility::on()).unwrap_or(t.text_dim);
         ui.c.fill_polygon(&[(cx - 4.0, cy - d), (cx, cy + d), (cx + 4.0, cy - d)], col);
     }
 }

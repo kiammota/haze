@@ -119,12 +119,22 @@ impl BandCoefs {
 }
 
 /// Rows `m = 1..3` of the steep variants (row 0 unused). All singles.
-const PASS_Q: [[f32; 4]; 4] =
-    [[0.0; 4], [1.9834017, 0.74921465, 0.0, 0.0], [2.64304, 1.0815187, 0.69424474, 0.0], [3.5764515, 1.1417328, 1.0447108, 0.6551186]];
-const SHELF_SLOPE: [[f32; 4]; 4] =
-    [[0.0; 4], [2.6304471, 0.61564445, 0.0, 0.0], [5.161228, 1.109271, 0.5098673, 0.0], [10.319123, 1.5144353, 0.69403285, 0.5529967]];
-const PEAK_SHIFT: [[f32; 4]; 4] = [[0.0; 4], [-0.25, 0.25, 0.0, 0.0], [-0.475, 0.0, 0.475, 0.0], [-0.775, -0.3, 0.3, 0.775]];
-const PEAK_WIDTH: [[f32; 4]; 4] = [[0.0; 4], [1.0, 1.0, 0.0, 0.0], [1.0, 1.5707964, 1.0, 0.0], [1.0, 1.5707964, 1.5707964, 1.0]];
+const PASS_Q: [[f32; 4]; 4] = [
+    [0.0; 4],
+    [1.9834017, 0.74921465, 0.0, 0.0],
+    [2.64304, 1.0815187, 0.69424474, 0.0],
+    [3.5764515, 1.1417328, 1.0447108, 0.6551186],
+];
+const SHELF_SLOPE: [[f32; 4]; 4] = [
+    [0.0; 4],
+    [2.6304471, 0.61564445, 0.0, 0.0],
+    [5.161228, 1.109271, 0.5098673, 0.0],
+    [10.319123, 1.5144353, 0.69403285, 0.5529967],
+];
+const PEAK_SHIFT: [[f32; 4]; 4] =
+    [[0.0; 4], [-0.25, 0.25, 0.0, 0.0], [-0.475, 0.0, 0.475, 0.0], [-0.775, -0.3, 0.3, 0.775]];
+const PEAK_WIDTH: [[f32; 4]; 4] =
+    [[0.0; 4], [1.0, 1.0, 0.0, 0.0], [1.0, 1.5707964, 1.0, 0.0], [1.0, 1.5707964, 1.5707964, 1.0]];
 const PEAK_GAIN: [f32; 4] = [0.0, 0.32125, 0.2442, 0.214445];
 const PEAK_NARROW: [f32; 4] = [0.0, 0.5, 0.33333334, 0.25];
 
@@ -253,7 +263,11 @@ fn ordinary(sh: &Shared, kind: i32, k: usize, rate: f64) -> Coefs {
             let alpha = oct(sh.spread_width(kind), w, sn);
             let n = 1.0 / (alpha + 1.0);
             let (a1, a2) = (n * cs * -2.0, n * (1.0 - alpha));
-            if kind == BAND_PASS { Coefs { b0: n * alpha, b1: 0.0, b2: n * -alpha, a1, a2 } } else { Coefs { b0: n, b1: a1, b2: n, a1, a2 } }
+            if kind == BAND_PASS {
+                Coefs { b0: n * alpha, b1: 0.0, b2: n * -alpha, a1, a2 }
+            } else {
+                Coefs { b0: n, b1: a1, b2: n, a1, a2 }
+            }
         }
         PEAKING => {
             let mut bw = f64::from(sh.width) * 4.9 + 0.1;
@@ -314,7 +328,11 @@ fn matched_args(sh: &Shared, kind: i32, k: usize, rate: f64) -> (f32, f32, f32) 
             let (bw, shifted, factor) = sh.steep_peak(k);
             (shifted, band_q(bw), (f64::from(sh.gain) * factor) * 2.0)
         }
-        PEAKING => (f64::from(sh.freq), band_q(f64::from(sh.width) * 4.9 + 0.1), (f64::from(sh.gain) * f64::from(sh.share) * 0.5) * 2.0),
+        PEAKING => (
+            f64::from(sh.freq),
+            band_q(f64::from(sh.width) * 4.9 + 0.1),
+            (f64::from(sh.gain) * f64::from(sh.share) * 0.5) * 2.0,
+        ),
         LOW_SHELF | HIGH_SHELF => {
             let (a, s) = sh.shelf(k);
             (f64::from(sh.freq), 1.0 / ((a + 1.0 / a) * (1.0 / s - 1.0) + 2.0).sqrt(), f64::from(sh.gain * sh.share))
@@ -411,7 +429,8 @@ mod tests {
         let centre = |c: &Coefs| (-c.a1 / (2.0 * c.a2.sqrt())).acos() * rate / TAU;
         assert!(centre(&c.s[0]) < 900.0 && centre(&c.s[2]) > 1100.0, "{} {}", centre(&c.s[0]), centre(&c.s[2]));
         // Frequencies at the top are held at L (20 kHz at 32 kHz is above the Nyquist frequency).
-        let top = band(&Stored { level: 0, freq: 65536, width: 32768, kind: LOW_PASS, order: 0 }, Design::Ordinary(32000.0));
+        let top =
+            band(&Stored { level: 0, freq: 65536, width: 32768, kind: LOW_PASS, order: 0 }, Design::Ordinary(32000.0));
         let w: f64 = 3.138451099395752;
         let alpha = w.sin() * (1.0 / (0.5f64.sqrt() * 2.0)) / (f64::from((1.0 - 0.5f64) as f32).powi(3) * 9.9 + 0.1);
         assert_eq!(top.s[0].a2, (1.0 / (alpha + 1.0)) * (1.0 - alpha));

@@ -44,7 +44,10 @@ pub enum Opt {
 /// precount (§3), the score logger's dump and clear (§6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecCmd {
-    Arm { notes: bool, automation: bool },
+    Arm {
+        notes: bool,
+        automation: bool,
+    },
     AskOff,
     /// 0: Recording precount off; 1 or 2: on, that many bars.
     Precount(u32),
@@ -90,7 +93,11 @@ impl Opt {
 
 /// The button's hint: what the filter records (spec §2 The button).
 pub fn hint(st: &crate::settings_file::SettingsStore) -> String {
-    let what: Vec<&str> = [(Opt::Notes, "notes"), (Opt::Automation, "automation"), (Opt::Audio, "audio")].into_iter().filter(|(o, _)| o.on(st)).map(|(_, w)| w).collect();
+    let what: Vec<&str> = [(Opt::Notes, "notes"), (Opt::Automation, "automation"), (Opt::Audio, "audio")]
+        .into_iter()
+        .filter(|(o, _)| o.on(st))
+        .map(|(_, w)| w)
+        .collect();
     let what = if what.is_empty() { "nothing".to_string() } else { what.join(", ") };
     format!("Record ({what}) (R) - right-click for options")
 }
@@ -204,7 +211,13 @@ impl Rec {
     /// Another project opens: its take, held notes, count-in and Cancel recording's step go without being written.
     /// Record stays armed.
     pub fn forget(&mut self) {
-        *self = Rec { armed: self.armed, audio: self.audio, unit: self.unit, log: std::mem::take(&mut self.log), ..Rec::default() };
+        *self = Rec {
+            armed: self.armed,
+            audio: self.audio,
+            unit: self.unit,
+            log: std::mem::take(&mut self.log),
+            ..Rec::default()
+        };
     }
 
     /// A take is open (for tests and the hint).
@@ -281,7 +294,8 @@ pub fn up_in(s: &mut Session, src: Src, release: Option<u8>, at: Option<std::tim
     let mut h = r.held.remove(i);
     h.release = release;
     let playing = s.transport.playing() && !s.transport.paused();
-    let now = if playing { Some(at.map_or_else(|| s.transport.tick(), |t| s.transport.tick_at(t, ppq))) } else { r.last };
+    let now =
+        if playing { Some(at.map_or_else(|| s.transport.tick(), |t| s.transport.tick_at(t, ppq))) } else { r.last };
     write_held_in(s, h, now);
 }
 
@@ -294,12 +308,16 @@ fn open_take_in(s: &mut Session, song: bool) {
     let snap = crate::history::Snap::pattern(s, pattern);
     let snap = if song {
         crate::edit::playlist::arr_mut(s);
-        crate::history::Snap::Several(vec![crate::history::Snap::Playlist(Box::new(crate::edit::playlist::capture(s))), snap])
+        crate::history::Snap::Several(vec![
+            crate::history::Snap::Playlist(Box::new(crate::edit::playlist::capture(s))),
+            snap,
+        ])
     } else {
         snap
     };
     crate::history::record(s, RECORDED, snap);
-    s.rec.take = Some(Take { pattern, channels: Vec::new(), span: None, new: Vec::new(), controls: Vec::new(), clip: None });
+    s.rec.take =
+        Some(Take { pattern, channels: Vec::new(), span: None, new: Vec::new(), controls: Vec::new(), clip: None });
 }
 
 /// The current pattern's tick at playback tick `t`: the tick itself in PAT mode; in SONG mode where a clip of the
@@ -390,7 +408,9 @@ fn write_held_in(s: &mut Session, h: Held, now: Option<f64>) {
         }
     };
     let p = &mut patterns[i];
-    p.notes.retain(|n| take.new.contains(n) || !(take.channels.contains(&n.channel) && n.position >= lo && n.position < hi));
+    p.notes.retain(|n| {
+        take.new.contains(n) || !(take.channels.contains(&n.channel) && n.position >= lo && n.position < hi)
+    });
     p.notes.push(note);
     take.new.push(note);
     s.touched.views.push(View::Recorded { pattern, channel: h.channel });
@@ -486,12 +506,18 @@ pub fn tick_in(s: &mut Session, sel: Option<(u32, u32)>) -> bool {
     // Performance mode (spec: ui/performance-mode.md §3b): a stop with Record armed (since playback started) writes
     // what the launched tracks played.
     let r = &s.rec;
-    if r.was_live && !live && r.armed && r.since.is_some() && s.transport.song()
+    if r.was_live
+        && !live
+        && r.armed
+        && r.since.is_some()
+        && s.transport.song()
         && let Some(stop) = r.last
     {
         let n = crate::perform::record(s, stop.max(0.0) as u32);
         if n > 0 {
-            s.touched.views.push(View::Message(format!("Performance recorded: {n} clip{}", if n == 1 { "" } else { "s" })));
+            s.touched
+                .views
+                .push(View::Message(format!("Performance recorded: {n} clip{}", if n == 1 { "" } else { "s" })));
             s.touched.repaint = true;
         }
     }
@@ -524,18 +550,22 @@ fn grow_take_clip(s: &mut Session, t: f64) -> Option<(f64, bool)> {
     }
     let bar = s.project.bar_ticks().max(1);
     let pattern = s.pattern();
-    let c = crate::edit::playlist::arr_mut(s)
-        .clips
-        .iter_mut()
-        .find(|c| c.source == ClipSource::Pattern(pattern) && c.window.is_none() && c.track == track && c.position == at)?;
+    let c = crate::edit::playlist::arr_mut(s).clips.iter_mut().find(|c| {
+        c.source == ClipSource::Pattern(pattern) && c.window.is_none() && c.track == track && c.position == at
+    })?;
     let grow = ti >= at + c.length;
     if grow {
         c.length = (ti / bar + 1) * bar - at;
         let end = at + c.length;
         s.dirty = true;
         // Grown into another clip on its track: it moves to the first track free over its whole length.
-        let own = |c: &model::Clip| c.source == ClipSource::Pattern(pattern) && c.window.is_none() && c.track == track && c.position == at;
-        if crate::edit::playlist::clips(s).iter().any(|o| o.track == track && o.position < end && o.end() > at && !own(o)) {
+        let own = |c: &model::Clip| {
+            c.source == ClipSource::Pattern(pattern) && c.window.is_none() && c.track == track && c.position == at
+        };
+        if crate::edit::playlist::clips(s)
+            .iter()
+            .any(|o| o.track == track && o.position < end && o.end() > at && !own(o))
+        {
             let free = crate::edit::playlist::free_track(s, 0, at, end);
             if let Some(c) = crate::edit::playlist::arr_mut(s).clips.iter_mut().find(|c| own(c)) {
                 c.track = free;
@@ -549,6 +579,4 @@ fn grow_take_clip(s: &mut Session, t: f64) -> Option<(f64, bool)> {
 }
 
 #[cfg(any(test, feature = "test-util"))]
-mod tests {
-
-}
+mod tests {}

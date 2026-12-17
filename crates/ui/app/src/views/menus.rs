@@ -154,7 +154,8 @@ const fn it(label: &'static str, shortcut: &'static str) -> Item {
 const fn head(label: &'static str) -> Item {
     Item { kind: Kind::Head, label, cmd: MenuCmd::None, shortcut: "", works: false, mark: Mark::None, sub: false }
 }
-const SEP: Item = Item { kind: Kind::Sep, label: "", cmd: MenuCmd::None, shortcut: "", works: false, mark: Mark::None, sub: false };
+const SEP: Item =
+    Item { kind: Kind::Sep, label: "", cmd: MenuCmd::None, shortcut: "", works: false, mark: Mark::None, sub: false };
 
 impl Item {
     const fn cmd(self, cmd: MenuCmd) -> Item {
@@ -489,7 +490,6 @@ pub fn bar_layout(c: &mut ui::Canvas) -> [(f32, f32, f32); 8] {
     out
 }
 
-
 /// Whether an entry does something in this build: its static flag, or one of the label-dispatched commands
 /// `App::menu_item` handles (settings tabs, pattern commands, window toggles, plugin picker, undo, the ways into the
 /// browser), or a ▸ entry whose submenu is built.
@@ -497,7 +497,14 @@ pub fn works(menu: usize, item: &Item) -> bool {
     item.works
         || opens_sub(menu, item)
         || match item.cmd {
-            MenuCmd::Settings(_) | MenuCmd::Pattern(_) | MenuCmd::Window(_) | MenuCmd::PluginPalette | MenuCmd::ClipPalette | MenuCmd::Undo | MenuCmd::Redo | MenuCmd::Params(_) => true,
+            MenuCmd::Settings(_)
+            | MenuCmd::Pattern(_)
+            | MenuCmd::Window(_)
+            | MenuCmd::PluginPalette
+            | MenuCmd::ClipPalette
+            | MenuCmd::Undo
+            | MenuCmd::Redo
+            | MenuCmd::Params(_) => true,
             MenuCmd::Jump(j) => j.available(),
             _ => false,
         }
@@ -637,7 +644,13 @@ pub fn sub_items(cmd: MenuCmd) -> Option<fn(&State) -> Vec<crate::playlist::PIte
 
 /// The submenu of ▸ entry `label` of `menu` (`sub_items`; a test's or another view's way to it by name).
 pub fn submenu(menu: usize, label: &str) -> Option<fn(&State) -> Vec<crate::playlist::PItem>> {
-    MENUS.get(menu)?.cols.iter().flat_map(|(_, items)| items.iter()).find(|it| it.label == label).and_then(|it| sub_items(it.cmd))
+    MENUS
+        .get(menu)?
+        .cols
+        .iter()
+        .flat_map(|(_, items)| items.iter())
+        .find(|it| it.label == label)
+        .and_then(|it| sub_items(it.cmd))
 }
 
 /// The submenu that row `i` of `menu`'s dropdown opens: a ▸ entry's (`submenu`), or FILE's More ▸ with the older recent
@@ -677,7 +690,6 @@ fn recent_rows() -> Vec<Recent> {
 fn recent_before(menu: usize, items: &[Item], i: usize) -> bool {
     menu == 0 && items.get(i + 1).is_some_and(|n| n.cmd == MenuCmd::RestoreBackup)
 }
-
 
 /// An entry's tick or radio state now: window entries follow their window (the browser its panel), the typing keyboard
 /// switch its toggle, ADD's display modes the plugin menus' mode; other ticks are drawn unticked.
@@ -738,24 +750,59 @@ pub fn bar_model(s: &State) -> Vec<BarMenu> {
             let mut flat = 0usize;
             for (ci, (_, items)) in m.cols.iter().enumerate() {
                 if ci > 0 && !rows.is_empty() {
-                    rows.push(BarRow { kind: Kind::Sep, label: String::new(), shortcut: "", enabled: false, mark: Mark::None, pick: None });
+                    rows.push(BarRow {
+                        kind: Kind::Sep,
+                        label: String::new(),
+                        shortcut: "",
+                        enabled: false,
+                        mark: Mark::None,
+                        pick: None,
+                    });
                 }
                 if mi == PATTERNS && ci == 0 {
                     for n in crate::patterns::listed(s) {
                         let mark = Mark::Radio(n == s.pattern());
-                        rows.push(BarRow { kind: Kind::Item, label: crate::patterns::name_of(&s.session, n), shortcut: "", enabled: true, mark, pick: Some((mi, PATTERN_PICK + n as usize)) });
+                        rows.push(BarRow {
+                            kind: Kind::Item,
+                            label: crate::patterns::name_of(&s.session, n),
+                            shortcut: "",
+                            enabled: true,
+                            mark,
+                            pick: Some((mi, PATTERN_PICK + n as usize)),
+                        });
                     }
                 }
                 for (i, item) in items.iter().enumerate() {
                     if recent_before(mi, items, i) {
                         rows.extend(recent_rows().into_iter().map(|r| match r {
-                            Recent::Head => BarRow { kind: Kind::Head, label: crate::recent::HEADING.into(), shortcut: "", enabled: false, mark: Mark::None, pick: None },
+                            Recent::Head => BarRow {
+                                kind: Kind::Head,
+                                label: crate::recent::HEADING.into(),
+                                shortcut: "",
+                                enabled: false,
+                                mark: Mark::None,
+                                pick: None,
+                            },
                             Recent::Project(n, p) => {
                                 let pick = Some((mi, RECENT_PICK + n));
-                                BarRow { kind: Kind::Item, label: crate::recent::label(&p), shortcut: crate::recent::KEYS[n], enabled: true, mark: Mark::None, pick }
+                                BarRow {
+                                    kind: Kind::Item,
+                                    label: crate::recent::label(&p),
+                                    shortcut: crate::recent::KEYS[n],
+                                    enabled: true,
+                                    mark: Mark::None,
+                                    pick,
+                                }
                             }
                             // Native submenus are not built yet.
-                            Recent::More => BarRow { kind: Kind::Item, label: crate::recent::MORE.into(), shortcut: "", enabled: false, mark: Mark::None, pick: None },
+                            Recent::More => BarRow {
+                                kind: Kind::Item,
+                                label: crate::recent::MORE.into(),
+                                shortcut: "",
+                                enabled: false,
+                                mark: Mark::None,
+                                pick: None,
+                            },
                         }));
                     }
                     if !in_menu(s, mi, item) {
@@ -765,7 +812,14 @@ pub fn bar_model(s: &State) -> Vec<BarMenu> {
                     // Native submenus are not built yet: a ▸ entry the dropdown opens stays greyed out there.
                     let enabled = item.kind == Kind::Item && active(s, mi, item) && !opens_sub(mi, item);
                     let pick = enabled.then_some((mi, flat));
-                    rows.push(BarRow { kind: item.kind, label: label_now(s, mi, item).into_owned(), shortcut: shortcut_now(item), enabled, mark: mark_of(s, mi, item), pick });
+                    rows.push(BarRow {
+                        kind: item.kind,
+                        label: label_now(s, mi, item).into_owned(),
+                        shortcut: shortcut_now(item),
+                        enabled,
+                        mark: mark_of(s, mi, item),
+                        pick,
+                    });
                     flat += 1;
                 }
             }
@@ -1004,7 +1058,11 @@ impl Lit {
 fn head_row(ui: &mut Ui, rr: Rect, label: &str) {
     let t = ui.t;
     if super::lemon(ui) {
-        ui.c.fill_rrect(Rect::new(rr.x + 3.0, rr.y + 1.0, rr.w - 6.0, rr.h - 2.0), 4.0f32.min(rr.h / 2.0 - 1.0).max(0.0), t.menu_pop_head);
+        ui.c.fill_rrect(
+            Rect::new(rr.x + 3.0, rr.y + 1.0, rr.w - 6.0, rr.h - 2.0),
+            4.0f32.min(rr.h / 2.0 - 1.0).max(0.0),
+            t.menu_pop_head,
+        );
     } else {
         ui.c.fill_rect(rr, t.menu_pop_head);
     }
@@ -1107,17 +1165,27 @@ mod tests {
     fn bar_model_follows_the_dropdowns() {
         let mut app = crate::app::App::new(None);
         let bar = bar_model(&app.state);
-        assert_eq!(bar.iter().map(|m| m.title.as_str()).collect::<Vec<_>>(), ["File", "Edit", "Add", "Patterns", "View", "Options", "Tools", "Help"]);
+        assert_eq!(
+            bar.iter().map(|m| m.title.as_str()).collect::<Vec<_>>(),
+            ["File", "Edit", "Add", "Patterns", "View", "Options", "Tools", "Help"]
+        );
         for (mi, m) in MENUS.iter().enumerate() {
             let items: Vec<&Item> = m.cols.iter().flat_map(|(_, items)| items.iter()).collect();
-            let rows: Vec<&BarRow> = bar[mi].rows.iter().filter(|r| r.pick.is_none_or(|(_, i)| i < PATTERN_PICK)).collect();
+            let rows: Vec<&BarRow> =
+                bar[mi].rows.iter().filter(|r| r.pick.is_none_or(|(_, i)| i < PATTERN_PICK)).collect();
             // The columns' separator rows aside, the rows are the items.
-            let rows: Vec<&BarRow> = rows.into_iter().filter(|r| r.kind != Kind::Sep || items.iter().any(|it| it.kind == Kind::Sep)).collect();
-            let named: Vec<(&str, bool)> = rows.iter().filter(|r| r.kind == Kind::Item).map(|r| (r.label.as_str(), r.enabled)).collect();
+            let rows: Vec<&BarRow> = rows
+                .into_iter()
+                .filter(|r| r.kind != Kind::Sep || items.iter().any(|it| it.kind == Kind::Sep))
+                .collect();
+            let named: Vec<(&str, bool)> =
+                rows.iter().filter(|r| r.kind == Kind::Item).map(|r| (r.label.as_str(), r.enabled)).collect();
             let want: Vec<(String, bool)> = items
                 .iter()
                 .filter(|it| it.kind == Kind::Item && in_menu(&app.state, mi, it))
-                .map(|it| (label_now(&app.state, mi, it).into_owned(), active(&app.state, mi, it) && !opens_sub(mi, it)))
+                .map(|it| {
+                    (label_now(&app.state, mi, it).into_owned(), active(&app.state, mi, it) && !opens_sub(mi, it))
+                })
                 .collect();
             let want: Vec<(&str, bool)> = want.iter().map(|(l, w)| (l.as_str(), *w)).collect();
             assert_eq!(named, want, "{}", m.title);
@@ -1129,9 +1197,13 @@ mod tests {
         assert_eq!(playlist.mark, Mark::Check(app.state.shown(Win::Playlist)));
         // Patterns in use head PATTERNS, the current one marked.
         assert_eq!(bar[PATTERNS].rows[0].label, "New empty pattern...", "a new project uses no pattern yet");
-        app.state.session.project.get_mut().patterns.iter_mut().find(|p| p.number == 1).expect("pattern 1").name = Some("Intro".into());
+        app.state.session.project.get_mut().patterns.iter_mut().find(|p| p.number == 1).expect("pattern 1").name =
+            Some("Intro".into());
         let first = bar_model(&app.state)[PATTERNS].rows[0].clone();
-        assert_eq!((first.label.as_str(), first.mark, first.pick), ("Intro", Mark::Radio(true), Some((PATTERNS, PATTERN_PICK + 1))));
+        assert_eq!(
+            (first.label.as_str(), first.mark, first.pick),
+            ("Intro", Mark::Radio(true), Some((PATTERNS, PATTERN_PICK + 1)))
+        );
         // Live state: hiding the playlist unticks it.
         app.state.hide(Win::Playlist);
         let playlist = bar_model(&app.state)[VIEW].rows.iter().find(|r| r.label == "Arranger").unwrap().clone();
@@ -1144,9 +1216,21 @@ mod tests {
     /// entries): none falls through to "not available yet", whatever its label.
     #[test]
     fn working_entries_have_their_command() {
-        let by_place = [(0, FILE_NEW), (0, FILE_OPEN), (0, FILE_SAVE), (0, FILE_SAVE_AS), (0, FILE_SAVE_VERSION), (0, FILE_EXPORT), (0, FILE_EXPORT_MP3), (0, FILE_EXPORT_MIDI), (0, FILE_EXIT)];
+        let by_place = [
+            (0, FILE_NEW),
+            (0, FILE_OPEN),
+            (0, FILE_SAVE),
+            (0, FILE_SAVE_AS),
+            (0, FILE_SAVE_VERSION),
+            (0, FILE_EXPORT),
+            (0, FILE_EXPORT_MP3),
+            (0, FILE_EXPORT_MIDI),
+            (0, FILE_EXIT),
+        ];
         for (mi, m) in MENUS.iter().enumerate() {
-            for (i, it) in m.cols.iter().flat_map(|(_, items)| items.iter()).enumerate().filter(|(_, it)| it.kind == Kind::Item) {
+            for (i, it) in
+                m.cols.iter().flat_map(|(_, items)| items.iter()).enumerate().filter(|(_, it)| it.kind == Kind::Item)
+            {
                 if works(mi, it) && !by_place.contains(&(mi, i)) {
                     assert_ne!(it.cmd, MenuCmd::None, "{} works but has no command", it.label);
                 }
@@ -1169,9 +1253,37 @@ mod tests {
                 }
             }
         }
-        assert_eq!(built, ["New from template", "Import", "Effect", "Toolbars", "Arrange windows", "Background", ONE_CLICK_LABEL, DUMP_LOG_LABEL, LOGGER_SETTINGS_LABEL, CLIPS_ALL_LABEL, CLIPS_SEL_LABEL, EDITORS_LABEL, KEY_FOCUS_LABEL, DECLICK_LABEL, "Tutorials"]);
-        let labels = |menu, label| submenu(menu, label).unwrap()(&app.state).iter().map(|p| p.label.to_string()).collect::<Vec<_>>();
-        let modes = ["Fade out only", "Transient", "Transient (tail continues)", "Standard (tail continues)", "Smooth (tail continues)", "Crossfade (tail continues)"];
+        assert_eq!(
+            built,
+            [
+                "New from template",
+                "Import",
+                "Effect",
+                "Toolbars",
+                "Arrange windows",
+                "Background",
+                ONE_CLICK_LABEL,
+                DUMP_LOG_LABEL,
+                LOGGER_SETTINGS_LABEL,
+                CLIPS_ALL_LABEL,
+                CLIPS_SEL_LABEL,
+                EDITORS_LABEL,
+                KEY_FOCUS_LABEL,
+                DECLICK_LABEL,
+                "Tutorials"
+            ]
+        );
+        let labels = |menu, label| {
+            submenu(menu, label).unwrap()(&app.state).iter().map(|p| p.label.to_string()).collect::<Vec<_>>()
+        };
+        let modes = [
+            "Fade out only",
+            "Transient",
+            "Transient (tail continues)",
+            "Standard (tail continues)",
+            "Smooth (tail continues)",
+            "Crossfade (tail continues)",
+        ];
         assert_eq!(labels(TOOLS_MENU, DECLICK_LABEL), modes, "the six declick modes in order (spec: audio/declick.md)");
         assert_eq!(labels(TOOLS_MENU, EDITORS_LABEL), ["Attached", "Detached"]);
         // ADD > Effect: the effect plugin menu as a submenu (spec: ui/plugin-menu.md §1-2).
@@ -1186,10 +1298,13 @@ mod tests {
     fn add_radios_are_the_plugin_menus_display_mode() {
         use crate::plugin_db::MenuView;
         let mut app = crate::app::App::new(None);
-        let index = |label: &str| MENUS[ADD_MENU].cols.iter().flat_map(|(_, items)| items.iter()).position(|it| it.label == label).unwrap();
+        let index = |label: &str| {
+            MENUS[ADD_MENU].cols.iter().flat_map(|(_, items)| items.iter()).position(|it| it.label == label).unwrap()
+        };
         let radios = |app: &crate::app::App| {
             let add = &bar_model(&app.state)[ADD_MENU];
-            ["Categories", "Simple", "By vendor"].map(|l| add.rows.iter().find(|r| r.label == l).map(|r| (r.enabled, r.mark)).unwrap())
+            ["Categories", "Simple", "By vendor"]
+                .map(|l| add.rows.iter().find(|r| r.label == l).map(|r| (r.enabled, r.mark)).unwrap())
         };
         assert_eq!(app.state.plugdb.prefs.menu_view, MenuView::Categories);
         assert_eq!(radios(&app), [(true, Mark::Radio(true)), (true, Mark::Radio(false)), (true, Mark::Radio(false))]);
@@ -1198,7 +1313,10 @@ mod tests {
         assert_eq!(radios(&app), [(true, Mark::Radio(false)), (true, Mark::Radio(false)), (true, Mark::Radio(true))]);
         // The plugin menus show the same choice; their own radio changes ADD's.
         let footer = crate::plugin_menu::items(&app.state, crate::plugin_menu::Target::All, false);
-        assert_eq!(footer.iter().find(|i| i.label == "By vendor").map(|i| i.mark), Some(crate::playlist::Mark::Radio(true)));
+        assert_eq!(
+            footer.iter().find(|i| i.label == "By vendor").map(|i| i.mark),
+            Some(crate::playlist::Mark::Radio(true))
+        );
         crate::plugin_menu::run(&mut app, crate::plugin_menu::PlugCmd::View(MenuView::Simple));
         assert_eq!(radios(&app)[1], (true, Mark::Radio(true)));
         app.menu_item(ADD_MENU, index("Categories"));
@@ -1261,7 +1379,9 @@ pub fn preset_items(s: &State) -> Vec<crate::playlist::PItem> {
     let factory = s.bar.layout.factory();
     let user = if factory.is_none() { s.bar.user_current().map(|p| p.name.clone()) } else { None };
     let mut items = vec![PItem::head("Presets")];
-    items.extend(PRESETS.iter().enumerate().map(|(i, p)| PItem::new(p.name, Cmd::ToolbarPreset(PresetId::Factory(i))).mark(Mark::Radio(factory == Some(i)))));
+    items.extend(PRESETS.iter().enumerate().map(|(i, p)| {
+        PItem::new(p.name, Cmd::ToolbarPreset(PresetId::Factory(i))).mark(Mark::Radio(factory == Some(i)))
+    }));
     if !s.bar.user.is_empty() {
         items.push(PItem::head("User presets"));
         items.extend(s.bar.user.iter().map(|p| {

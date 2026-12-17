@@ -17,14 +17,14 @@ use std::sync::{Arc, Mutex};
 
 use vst3_sys as vst3_com;
 use vst3_sys::base::{
-    kInvalidArgument, kNoInterface, kNotImplemented, kResultFalse, kResultOk, tresult, FIDString, IBStream, IPluginBase, IPluginFactory,
-    IPluginFactory2, IUnknown, PClassInfo, PClassInfo2, PFactoryInfo, TBool,
+    kInvalidArgument, kNoInterface, kNotImplemented, kResultFalse, kResultOk, tresult, FIDString, IBStream,
+    IPluginBase, IPluginFactory, IPluginFactory2, IUnknown, PClassInfo, PClassInfo2, PFactoryInfo, TBool,
 };
 use vst3_sys::utils::SharedVstPtr;
 use vst3_sys::vst::{
-    BusDirection, BusInfo, IAttributeList, IAudioProcessor, IComponent, IComponentHandler, IConnectionPoint, IContextMenu, IContextMenuTarget, IEditController,
-    IHostApplication, IMessage, IParamValueQueue, IParameterChanges, IoMode, MediaType, ParameterInfo, ProcessData, ProcessSetup, RoutingInfo,
-    SpeakerArrangement, TChar,
+    BusDirection, BusInfo, IAttributeList, IAudioProcessor, IComponent, IComponentHandler, IConnectionPoint,
+    IContextMenu, IContextMenuTarget, IEditController, IHostApplication, IMessage, IParamValueQueue, IParameterChanges,
+    IoMode, MediaType, ParameterInfo, ProcessData, ProcessSetup, RoutingInfo, SpeakerArrangement, TChar,
 };
 use vst3_sys::{c_void, ComInterface, VstPtr, IID, VST3};
 
@@ -79,7 +79,8 @@ impl Probe {
 /// Counts a plug-in object as alive until it is freed.
 pub struct Live(Arc<Probe>);
 
-impl Live { // This code is a part of L e m o n S t u d i o.
+impl Live {
+    // This code is a part of L e m o n S t u d i o.
     fn new(p: &Arc<Probe>) -> Live {
         p.live.fetch_add(1, Ordering::AcqRel);
         Live(p.clone())
@@ -132,7 +133,11 @@ unsafe fn hand_out<T: IUnknown>(obj: Box<T>, iid: *const IID, out: *mut *mut c_v
     unsafe {
         let r = (*raw).query_interface(iid, out);
         (*raw).release();
-        if r == kResultOk { kResultOk } else { kNoInterface }
+        if r == kResultOk {
+            kResultOk
+        } else {
+            kNoInterface
+        }
     }
 }
 
@@ -231,7 +236,12 @@ impl Component {
         let (Some(host), Some(peer)) = (self.host.borrow().clone(), self.peer.borrow().clone()) else { return };
         let mut obj: *mut c_void = std::ptr::null_mut();
         unsafe {
-            if host.create_instance(&<dyn IMessage as ComInterface>::IID, &<dyn IMessage as ComInterface>::IID, &mut obj) != kResultOk {
+            if host.create_instance(
+                &<dyn IMessage as ComInterface>::IID,
+                &<dyn IMessage as ComInterface>::IID,
+                &mut obj,
+            ) != kResultOk
+            {
                 return;
             }
             let Some(msg) = VstPtr::<dyn IMessage>::owned(obj as *mut *mut _) else { return };
@@ -246,7 +256,8 @@ impl Component {
 
 impl IPluginBase for Component {
     unsafe fn initialize(&self, context: *mut c_void) -> tresult {
-        let host = unsafe { VstPtr::<dyn IUnknown>::shared(context as *mut *mut _) }.and_then(|u| u.cast::<dyn IHostApplication>());
+        let host = unsafe { VstPtr::<dyn IUnknown>::shared(context as *mut *mut _) }
+            .and_then(|u| u.cast::<dyn IHostApplication>());
         self.probe.log(format!("comp.initialize host={}", host.is_some()));
         *self.host.borrow_mut() = host;
         kResultOk
@@ -322,10 +333,20 @@ impl IComponent for Component {
 }
 
 impl IAudioProcessor for Component {
-    unsafe fn set_bus_arrangements(&self, inputs: *mut SpeakerArrangement, num_ins: i32, outputs: *mut SpeakerArrangement, num_outs: i32) -> tresult {
+    unsafe fn set_bus_arrangements(
+        &self,
+        inputs: *mut SpeakerArrangement,
+        num_ins: i32,
+        outputs: *mut SpeakerArrangement,
+        num_outs: i32,
+    ) -> tresult {
         let ok = num_ins == 1 && num_outs == 1 && unsafe { *inputs == 3 && *outputs == 3 };
         self.probe.log(format!("comp.set_bus_arrangements {ok}"));
-        if ok { kResultOk } else { kResultFalse }
+        if ok {
+            kResultOk
+        } else {
+            kResultFalse
+        }
     }
 
     unsafe fn get_bus_arrangement(&self, _dir: BusDirection, index: i32, arr: *mut SpeakerArrangement) -> tresult {
@@ -337,7 +358,11 @@ impl IAudioProcessor for Component {
     }
 
     unsafe fn can_process_sample_size(&self, symbolic_sample_size: i32) -> tresult {
-        if symbolic_sample_size == 0 { kResultOk } else { kResultFalse }
+        if symbolic_sample_size == 0 {
+            kResultOk
+        } else {
+            kResultFalse
+        }
     }
 
     unsafe fn get_latency_samples(&self) -> u32 {
@@ -346,7 +371,10 @@ impl IAudioProcessor for Component {
 
     unsafe fn setup_processing(&self, setup: *const ProcessSetup) -> tresult {
         let s = unsafe { &*setup };
-        self.probe.log(format!("comp.setup_processing {} {} {}", s.sample_rate, s.max_samples_per_block, s.symbolic_sample_size));
+        self.probe.log(format!(
+            "comp.setup_processing {} {} {}",
+            s.sample_rate, s.max_samples_per_block, s.symbolic_sample_size
+        ));
         kResultOk
     }
 
@@ -359,7 +387,14 @@ impl IAudioProcessor for Component {
         let d = unsafe { &mut *data };
         if !d.context.is_null() {
             let c = unsafe { &*d.context };
-            let e = (c.state, c.tempo, c.project_time_music, c.project_time_samples, c.bar_position_music, c.cycle_end_music);
+            let e = (
+                c.state,
+                c.tempo,
+                c.project_time_music,
+                c.project_time_samples,
+                c.bar_position_music,
+                c.cycle_end_music,
+            );
             self.probe.contexts.lock().unwrap().push(e);
         }
         let mut points: Vec<(i32, f64)> = Vec::new();
@@ -454,7 +489,13 @@ pub struct Controller {
 
 impl Controller {
     fn new(probe: &Arc<Probe>) -> Box<Controller> {
-        Controller::allocate(probe.clone(), RefCell::new(None), RefCell::new(None), RefCell::new([0.5, 0.0, 0.0, 0.0]), Live::new(probe))
+        Controller::allocate(
+            probe.clone(),
+            RefCell::new(None),
+            RefCell::new(None),
+            RefCell::new([0.5, 0.0, 0.0, 0.0]),
+            Live::new(probe),
+        )
     }
 
     fn slot(id: u32) -> Option<usize> {
@@ -570,7 +611,11 @@ impl IEditController for Controller {
     }
 
     unsafe fn get_parameter_count(&self) -> i32 {
-        if self.probe.extra.load(Ordering::Acquire) { 4 } else { 3 }
+        if self.probe.extra.load(Ordering::Acquire) {
+            4
+        } else {
+            3
+        }
     }
 
     unsafe fn get_parameter_info(&self, index: i32, info: *mut ParameterInfo) -> tresult {

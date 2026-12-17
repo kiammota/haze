@@ -165,13 +165,22 @@ impl Default for TrackEq {
     }
 }
 
-impl TrackEq { // This code is a part of L e m o n S t u d i o.
+impl TrackEq {
+    // This code is a part of L e m o n S t u d i o.
     /// The equaliser for stored band settings `[gain, frequency, width]` (gain -1800..1800 in 0.01 dB, frequency and
     /// width 0..65536) at `rate`.
     pub fn new(settings: [[i32; 3]; 3], rate: u32) -> Self {
         let band = |k: usize| {
             let s = settings[k];
-            Band { settings: s, kind: k, coef: design(k, s, rate), state: [[0.0; 4]; 2], running: s[0] != 0, dirty: false, count: None }
+            Band {
+                settings: s,
+                kind: k,
+                coef: design(k, s, rate),
+                state: [[0.0; 4]; 2],
+                running: s[0] != 0,
+                dirty: false,
+                count: None,
+            }
         };
         TrackEq { bands: [band(0), band(1), band(2)], rate }
     }
@@ -184,7 +193,15 @@ impl TrackEq { // This code is a part of L e m o n S t u d i o.
             let s = settings[k];
             let kind = kinds[k].min(2);
             let count = (s[0] == 0).then(|| idle_count(rate));
-            Band { settings: s, kind, coef: design(kind, s, rate), state: [[0.0; 4]; 2], running: true, dirty: false, count }
+            Band {
+                settings: s,
+                kind,
+                coef: design(kind, s, rate),
+                state: [[0.0; 4]; 2],
+                running: true,
+                dirty: false,
+                count,
+            }
         };
         TrackEq { bands: [band(0), band(1), band(2)], rate }
     }
@@ -311,7 +328,8 @@ fn design(k: usize, [gain, freq, width]: [i32; 3], rate: u32) -> [f64; 5] {
 }
 
 #[cfg(test)]
-mod tests { // This code is a part of L e m o n S t u d i o.
+mod tests {
+    // This code is a part of L e m o n S t u d i o.
     use super::*;
 
     /// The default bands sit at 90 Hz, 1500 Hz and 8000 Hz (spec: ui/mixer.md §8); the knob spans 10 Hz .. 16 kHz.
@@ -382,14 +400,20 @@ mod tests { // This code is a part of L e m o n S t u d i o.
         for (vol, pan, sep) in [(12800, 0, 0), (10000, -3200, 0), (16000, 1600, 20), (12800, 6400, -30)] {
             assert_eq!(fader_matrix_law(vol, pan, sep, true, PanLaw::Circular), fader_matrix(vol, pan, sep, true));
         }
-        assert_eq!(fader_matrix_law(10000, 0, 0, true, PanLaw::Triangular), fader_matrix(10000, 0, 0, true), "the same centre");
+        assert_eq!(
+            fader_matrix_law(10000, 0, 0, true, PanLaw::Triangular),
+            fader_matrix(10000, 0, 0, true),
+            "the same centre"
+        );
     }
 
     /// Positive separation merges (mono at 64), negative widens (the side doubled at -64).
     #[test]
     fn separation_merges_and_widens() {
         let [ll, rl, rr, lr] = fader_matrix(12800, 0, 64, true);
-        assert!((ll - 0.5).abs() < 1e-6 && (rl - 0.5).abs() < 1e-6 && (rr - 0.5).abs() < 1e-6 && (lr - 0.5).abs() < 1e-6);
+        assert!(
+            (ll - 0.5).abs() < 1e-6 && (rl - 0.5).abs() < 1e-6 && (rr - 0.5).abs() < 1e-6 && (lr - 0.5).abs() < 1e-6
+        );
         let [ll, rl, ..] = fader_matrix(12800, 0, -64, true);
         assert!((ll - 1.5).abs() < 1e-6 && (rl + 0.5).abs() < 1e-6);
         // Halfway merged follows 5^sep.
@@ -416,12 +440,16 @@ mod tests { // This code is a part of L e m o n S t u d i o.
         s[1][0] = 1200;
         let mut eq = TrackEq::new(s, 44100);
         assert!(!eq.is_flat());
-        let f = f64::from(((((33145.0f32 / 65536.0) as f64 * 101f64.ln()).exp() - 1.0) as f32 as f64 * 159.9 + 10.0) as f32);
+        let f = f64::from(
+            ((((33145.0f32 / 65536.0) as f64 * 101f64.ln()).exp() - 1.0) as f32 as f64 * 159.9 + 10.0) as f32,
+        );
         let n = 44100;
-        let mut buf: Vec<f32> = (0..n).flat_map(|i| {
-            let v = (2.0 * std::f64::consts::PI * f * i as f64 / 44100.0).sin() as f32 * 0.1;
-            [v, v]
-        }).collect();
+        let mut buf: Vec<f32> = (0..n)
+            .flat_map(|i| {
+                let v = (2.0 * std::f64::consts::PI * f * i as f64 / 44100.0).sin() as f32 * 0.1;
+                [v, v]
+            })
+            .collect();
         eq.process(&mut buf);
         let peak = buf[n..].iter().fold(0.0f32, |m, v| m.max(v.abs()));
         assert!((20.0 * (peak / 0.1).log10() - 12.0).abs() < 0.2, "{} dB at {f} Hz", 20.0 * (peak / 0.1).log10());

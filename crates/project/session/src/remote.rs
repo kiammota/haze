@@ -204,7 +204,14 @@ fn link_text(l: &Link) -> String {
     let mode = Mode::ALL.iter().position(|&m| m == l.mode).unwrap_or(0);
     let formula = Formula::ALL.iter().position(|&f| f == l.formula).unwrap_or(0);
     let port = l.port.map_or_else(|| "---".into(), |p| p.to_string());
-    format!("{port}|{}|{}|{mode}|{formula}|{}|{}|{}", l.ch, l.cc, l.smooth.unwrap_or(0), u8::from(l.omni), target_text(l.target))
+    format!(
+        "{port}|{}|{}|{mode}|{formula}|{}|{}|{}",
+        l.ch,
+        l.cc,
+        l.smooth.unwrap_or(0),
+        u8::from(l.omni),
+        target_text(l.target)
+    )
 }
 
 fn parse_link(s: &str) -> Option<Link> {
@@ -365,7 +372,12 @@ impl LinkBox {
 
     /// Reset: every field back to its default (spec §3).
     pub fn reset(&mut self) {
-        *self = LinkBox { target: self.target, at: self.at, all: std::mem::take(&mut self.all), ..LinkBox::new_blank(self.target) };
+        *self = LinkBox {
+            target: self.target,
+            at: self.at,
+            all: std::mem::take(&mut self.all),
+            ..LinkBox::new_blank(self.target)
+        };
     }
 
     fn new_blank(target: Target) -> LinkBox {
@@ -517,7 +529,11 @@ pub fn track_targets(s: &crate::session::Session, t: u16) -> Vec<Target> {
     routes.sort_unstable();
     routes.dedup();
     v.extend(routes.into_iter().map(|d| Target::Knob(KnobId::Send(t, d))));
-    v.extend((0..10u8).filter(|&k| crate::edit::mixer::slot_name(s, t, k).is_some()).map(|k| Target::Knob(KnobId::SlotMix(t, k))));
+    v.extend(
+        (0..10u8)
+            .filter(|&k| crate::edit::mixer::slot_name(s, t, k).is_some())
+            .map(|k| Target::Knob(KnobId::SlotMix(t, k))),
+    );
     v
 }
 
@@ -542,7 +558,13 @@ mod tests {
         assert_eq!(links(st), vec![p, m]);
         remove(st, Target::Param(1, 12));
         assert_eq!(links(st), vec![m]);
-        for t in [Target::Knob(KnobId::Eq(1, 2, 0)), Target::Knob(KnobId::Send(1, 0)), Target::Knob(KnobId::MasterPitch), Target::RackTrack(4), Target::RackLed(2)] {
+        for t in [
+            Target::Knob(KnobId::Eq(1, 2, 0)),
+            Target::Knob(KnobId::Send(1, 0)),
+            Target::Knob(KnobId::MasterPitch),
+            Target::RackTrack(4),
+            Target::RackLed(2),
+        ] {
             assert_eq!(parse_target(&target_text(t)), Some(t));
         }
         // The effects inside a container, by place and id (their hosted keys are the session's).
@@ -570,7 +592,15 @@ mod tests {
         b.cc = Some(20);
         b.ch = 1;
         let l = b.links();
-        assert_eq!(l.iter().map(|l| (l.cc, l.target)).collect::<Vec<_>>(), [(20, Target::Param(7, 0)), (21, Target::Param(7, 2)), (22, Target::Param(7, 3)), (23, Target::Param(7, 5))]);
+        assert_eq!(
+            l.iter().map(|l| (l.cc, l.target)).collect::<Vec<_>>(),
+            [
+                (20, Target::Param(7, 0)),
+                (21, Target::Param(7, 2)),
+                (22, Target::Param(7, 3)),
+                (23, Target::Param(7, 5))
+            ]
+        );
         assert!(l.iter().all(|l| l.ch == 1 && !l.omni));
         b.cc = Some(126);
         assert_eq!(b.links().len(), 2, "up to controller 127");

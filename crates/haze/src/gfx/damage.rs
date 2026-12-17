@@ -66,10 +66,7 @@ impl DamageTracker {
 
     /// Total device pixels covered by the merged damage rectangles.
     pub fn total_pixels(&self) -> u64 {
-        self.merged
-            .iter()
-            .map(|&(_, _, w, h)| (w as u64) * (h as u64))
-            .sum()
+        self.merged.iter().map(|&(_, _, w, h)| (w as u64) * (h as u64)).sum()
     }
 }
 

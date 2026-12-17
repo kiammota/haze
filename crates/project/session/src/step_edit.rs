@@ -11,8 +11,6 @@
 
 #![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 
-
-
 /// The switch's key in `settings.txt`.
 const KEY: &str = "step_edit";
 
@@ -74,4 +72,3 @@ impl Chord {
         self.keys.clear();
     }
 }
-

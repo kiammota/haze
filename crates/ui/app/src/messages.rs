@@ -36,12 +36,18 @@ pub const GROUPS: [&str; 5] = ["Audio", "Behavior", "File/Data", "Notifications"
 
 /// The channel rack's delete confirmation: Delete..., Delete selected... and Purge unused audio clips
 /// (`rack::ask_delete`).
-pub const DELETE_CHANNEL: Message =
-    Message { check: Check { key: "msg_delete_channel", label: "Delete channel", default: true }, group: "File/Data", kind: Kind::Question };
+pub const DELETE_CHANNEL: Message = Message {
+    check: Check { key: "msg_delete_channel", label: "Delete channel", default: true },
+    group: "File/Data",
+    kind: Kind::Question,
+};
 
 /// PATTERNS > Delete's confirmation (`patterns::run`).
-pub const DELETE_PATTERN: Message =
-    Message { check: Check { key: "msg_delete_pattern", label: "Delete pattern", default: true }, group: "File/Data", kind: Kind::Question };
+pub const DELETE_PATTERN: Message = Message {
+    check: Check { key: "msg_delete_pattern", label: "Delete pattern", default: true },
+    group: "File/Data",
+    kind: Kind::Question,
+};
 
 /// The notice after a save over the Project data size warning (`App::size_notice`).
 pub const PROJECT_DATA_SIZE: Message = Message {
@@ -52,8 +58,11 @@ pub const PROJECT_DATA_SIZE: Message = Message {
 
 /// The mixer's External input question (`mixer::ask_external`). Not listed: Remember my choice keeps its answer,
 /// either one, in `prefs::EXTERNAL_INPUT` instead (Settings ▸ Recording) (spec: audio/track-io.md §2.3).
-pub const EXT_INPUT: Message =
-    Message { check: Check { key: "msg_ext_input", label: "External input", default: true }, group: "Audio", kind: Kind::Question };
+pub const EXT_INPUT: Message = Message {
+    check: Check { key: "msg_ext_input", label: "External input", default: true },
+    group: "Audio",
+    kind: Kind::Question,
+};
 
 /// Every message that can be skipped.
 pub const MESSAGES: &[&Message] = &[&DELETE_CHANNEL, &DELETE_PATTERN, &PROJECT_DATA_SIZE];
@@ -103,9 +112,13 @@ pub fn pick(p: Pick) -> String {
 /// clicked, and its entries in alphabetical order, ticked brightly when on and drawn dim with a dim tick when off. The
 /// first group header in the second half of the rows starts the menu's second column (none while one group fits).
 pub fn menu() -> Vec<PItem> {
-    let mut items = vec![PItem::new("Show all", Cmd::Messages(Pick::ShowAll)), PItem::new("Show none", Cmd::Messages(Pick::ShowNone))];
+    let mut items = vec![
+        PItem::new("Show all", Cmd::Messages(Pick::ShowAll)),
+        PItem::new("Show none", Cmd::Messages(Pick::ShowNone)),
+    ];
     for g in GROUPS {
-        let mut entries: Vec<(usize, &Message)> = MESSAGES.iter().copied().enumerate().filter(|(_, m)| m.group == g).collect();
+        let mut entries: Vec<(usize, &Message)> =
+            MESSAGES.iter().copied().enumerate().filter(|(_, m)| m.group == g).collect();
         if entries.is_empty() {
             continue;
         }
@@ -131,11 +144,7 @@ const MB: u64 = 1024 * 1024;
 
 /// A limit as the warning names it: "100 MB", "1 GB", "1.5 GB".
 fn size_text(mb: u64) -> String {
-    if mb >= 1024 {
-        format!("{} GB", mb as f64 / 1024.0)
-    } else {
-        format!("{mb} MB")
-    }
+    if mb >= 1024 { format!("{} GB", mb as f64 / 1024.0) } else { format!("{mb} MB") }
 }
 
 /// The notice after a save wrote a project file of `bytes` with the warning's choice `choice`: None at or under the
@@ -156,7 +165,8 @@ impl App {
     /// painted).
     pub fn messages_menu(&mut self) {
         let button = Action::Settings(SAct::Button("Manage messages"));
-        let (x, y) = self.hits.iter().rev().find(|h| h.action == button).map_or(self.mouse, |h| (h.rect.x, h.rect.bottom()));
+        let (x, y) =
+            self.hits.iter().rev().find(|h| h.action == button).map_or(self.mouse, |h| (h.rect.x, h.rect.bottom()));
         self.state.playlist.popup = Some(Popup { x, y: y + 1.0, items: menu(), sub: None, scroll: [0; 2] });
         self.invalidate();
     }
@@ -221,7 +231,8 @@ mod tests {
     fn the_menu_lists_the_entries_with_their_marks() {
         set(&DELETE_PATTERN, false);
         let items = menu();
-        let rows: Vec<(&str, bool, Mark, bool)> = items.iter().map(|it| (&*it.label, it.head, it.mark, it.dim)).collect();
+        let rows: Vec<(&str, bool, Mark, bool)> =
+            items.iter().map(|it| (&*it.label, it.head, it.mark, it.dim)).collect();
         assert_eq!(
             rows,
             vec![
@@ -260,7 +271,9 @@ mod tests {
         assert_eq!(choices[prefs::PROJECT_DATA_SIZE_WARNING.default], "100MB (default)");
         assert_eq!(
             size_warning(120 * MB, 1).as_deref(),
-            Some("This project file is 120 MB, over the 100 MB warning set in Settings > General > Project data size warning.")
+            Some(
+                "This project file is 120 MB, over the 100 MB warning set in Settings > General > Project data size warning."
+            )
         );
         assert_eq!(size_warning(100 * MB, 1), None);
         assert_eq!(size_warning(100 * MB + 1, 1).map(|t| t.contains("101 MB")), Some(true));

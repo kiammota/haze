@@ -24,7 +24,8 @@ impl App {
     pub fn pref_toggle(&mut self, label: &str) {
         let Some(c) = find_check(label) else { return };
         let on = toggle(c);
-        if c.key == MULTITHREADED_MIXER.key || c.key == MULTITHREADED_GENERATORS.key || c.key == MULTITHREADED_AUTO.key {
+        if c.key == MULTITHREADED_MIXER.key || c.key == MULTITHREADED_GENERATORS.key || c.key == MULTITHREADED_AUTO.key
+        {
             crate::mix_threads::apply(&self.state.session.settings);
         }
         // Recording ▸ Start on input off ends a wait for input, as its toolbar button does.
@@ -110,7 +111,12 @@ mod tests {
         let mut checks_shown = Vec::new();
         let mut combos_shown = Vec::new();
         let mut numbers_shown = Vec::new();
-        fn walk(r: &Row, checks: &mut Vec<&'static str>, combos: &mut Vec<&'static str>, numbers: &mut Vec<&'static str>) {
+        fn walk(
+            r: &Row,
+            checks: &mut Vec<&'static str>,
+            combos: &mut Vec<&'static str>,
+            numbers: &mut Vec<&'static str>,
+        ) {
             match r {
                 Row::Check(k, _) => checks.push(*k),
                 Row::Check2(a, _, b, _) => checks.extend([*a, *b]),
@@ -159,7 +165,11 @@ mod tests {
         for (i, k) in keys.iter().enumerate() {
             assert!(!k.is_empty() && !k.contains('=') && k.trim() == *k, "key {k:?}");
             assert!(!keys[..i].contains(k), "key {k} declared twice");
-            assert!(!labels[..i].contains(&labels[i]), "label {} declared twice (TEST_CHECK may need another label)", labels[i]);
+            assert!(
+                !labels[..i].contains(&labels[i]),
+                "label {} declared twice (TEST_CHECK may need another label)",
+                labels[i]
+            );
         }
     }
 
@@ -184,7 +194,12 @@ mod tests {
         app.paint(&mut c, None);
         // Main GUI scaling opens its list under its box, System marked; Language is not available yet.
         let combo = |app: &App| {
-            app.hits.iter().rev().find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == MAIN_GUI_SCALING.label)).map(|h| h.rect).expect("the combo works")
+            app.hits
+                .iter()
+                .rev()
+                .find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == MAIN_GUI_SCALING.label))
+                .map(|h| h.rect)
+                .expect("the combo works")
         };
         assert!(app.hits.iter().any(|h| h.action == Action::Placeholder("Language")));
         let r = combo(&app);
@@ -206,7 +221,16 @@ mod tests {
         assert_eq!(app.state.playlist.popup.as_ref().unwrap().items[2].mark, crate::playlist::Mark::Radio(true));
         app.state.playlist.popup = None;
         // The test check (Advanced, further down the page: the groups above it folded) toggles.
-        app.state.settings.folded.extend(["Display", "Language", "Input", "Undo history", "Hints and warnings", "System", "Updates", "Miscellaneous"]);
+        app.state.settings.folded.extend([
+            "Display",
+            "Language",
+            "Input",
+            "Undo history",
+            "Hints and warnings",
+            "System",
+            "Updates",
+            "Miscellaneous",
+        ]);
         app.paint(&mut c, None);
         let key = Action::Settings(SAct::Check(TEST_CHECK.label));
         let r = hit_rect(&app, &key);
@@ -235,7 +259,12 @@ mod tests {
         app.open_settings(settings::GENERAL);
         app.paint(&mut c, None);
         let combo = |app: &App| {
-            app.hits.iter().rev().find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == POPUPS_SCALING.label)).map(|h| h.rect).expect("the combo works")
+            app.hits
+                .iter()
+                .rev()
+                .find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == POPUPS_SCALING.label))
+                .map(|h| h.rect)
+                .expect("the combo works")
         };
         let r = combo(&app);
         click(&mut app, &mut c, r);
@@ -259,7 +288,13 @@ mod tests {
         app.state.settings.open = false;
         app.state.menu_open = Some(0);
         app.paint(&mut c, None);
-        let save = app.hits.iter().rev().find(|h| h.action == crate::views::menus::pick(0, crate::views::menus::FILE_SAVE)).map(|h| h.rect).expect("FILE > Save");
+        let save = app
+            .hits
+            .iter()
+            .rev()
+            .find(|h| h.action == crate::views::menus::pick(0, crate::views::menus::FILE_SAVE))
+            .map(|h| h.rect)
+            .expect("FILE > Save");
         assert_eq!(save.h, 25.0, "150 %: 12k + 7");
     }
 
@@ -277,23 +312,48 @@ mod tests {
             let mut measure = |app: &mut App, win: Win| {
                 app.state.z = vec![win];
                 app.paint(&mut c, None);
-                let bar = |t: Scroll| app.bars.iter().find(|b| b.target == t).map(|b| b.track).unwrap_or_else(|| panic!("{t:?} bar"));
-                let arrows = app.hits.iter().filter(|h| matches!(h.action, Action::ScrollStep(..) | Action::PitchStep(_))).count();
+                let bar = |t: Scroll| {
+                    app.bars.iter().find(|b| b.target == t).map(|b| b.track).unwrap_or_else(|| panic!("{t:?} bar"))
+                };
+                let arrows = app
+                    .hits
+                    .iter()
+                    .filter(|h| matches!(h.action, Action::ScrollStep(..) | Action::PitchStep(_)))
+                    .count();
                 let ruler = |a: Action| hit_rect(app, &a);
                 match win {
-                    Win::PianoRoll => (bar(Scroll::PianoX).h, bar(Scroll::PianoY).w, arrows, ruler(Action::PianoRuler), app.piano_grid.expect("grid")),
-                    _ => (bar(Scroll::PlaylistX).h, bar(Scroll::PlaylistY).w, arrows, ruler(Action::PlRuler), app.pl_grid().expect("grid")),
+                    Win::PianoRoll => (
+                        bar(Scroll::PianoX).h,
+                        bar(Scroll::PianoY).w,
+                        arrows,
+                        ruler(Action::PianoRuler),
+                        app.piano_grid.expect("grid"),
+                    ),
+                    _ => (
+                        bar(Scroll::PlaylistX).h,
+                        bar(Scroll::PlaylistY).w,
+                        arrows,
+                        ruler(Action::PlRuler),
+                        app.pl_grid().expect("grid"),
+                    ),
                 }
             };
             seen.push((measure(&mut app, Win::PianoRoll), measure(&mut app, Win::Playlist)));
         }
         let ((piano, playlist), (piano_small, playlist_small)) = (seen[0], seen[1]);
         assert_eq!((piano.0, piano.1, playlist.0, playlist.1), (22.0, 20.0, 18.0, 18.0), "off: as before");
-        assert_eq!((piano_small.0, piano_small.1, playlist_small.0, playlist_small.1), (11.0, 10.0, 9.0, 10.0), "on: thin");
+        assert_eq!(
+            (piano_small.0, piano_small.1, playlist_small.0, playlist_small.1),
+            (11.0, 10.0, 9.0, 10.0),
+            "on: thin"
+        );
         assert_eq!((piano.2 > 0, playlist.2), (true, 0), "arrow buttons: the piano roll's");
         assert_eq!((piano_small.2, playlist_small.2), (0, 0), "on: no arrow buttons");
         // The rulers end where they did and start higher; the grids keep their top and widen.
-        for ((r0, g0), (r1, g1), freed_h, freed_w) in [((piano.3, piano.4), (piano_small.3, piano_small.4), 11.0, 10.0), ((playlist.3, playlist.4), (playlist_small.3, playlist_small.4), 9.0, 8.0)] {
+        for ((r0, g0), (r1, g1), freed_h, freed_w) in [
+            ((piano.3, piano.4), (piano_small.3, piano_small.4), 11.0, 10.0),
+            ((playlist.3, playlist.4), (playlist_small.3, playlist_small.4), 9.0, 8.0),
+        ] {
             assert_eq!((r1.bottom(), r1.h), (r0.bottom(), r0.h + freed_h), "ruler");
             assert_eq!((g1.x, g1.y, g1.h, g1.w), (g0.x, g0.y, g0.h, g0.w + freed_w), "grid");
         }
@@ -313,7 +373,12 @@ mod tests {
         app.open_settings(settings::GENERAL);
         app.paint(&mut c, None);
         let combo = |app: &App| {
-            app.hits.iter().rev().find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == COLORFUL_WAVEFORMS.label)).map(|h| h.rect).expect("the combo works")
+            app.hits
+                .iter()
+                .rev()
+                .find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == COLORFUL_WAVEFORMS.label))
+                .map(|h| h.rect)
+                .expect("the combo works")
         };
         let r = combo(&app);
         click(&mut app, &mut c, r);
@@ -351,8 +416,13 @@ mod tests {
                 }
             }
         }
-        let mut keys: Vec<&str> = checks().map(|c| c.key).chain(COMBOS.iter().map(|c| c.key)).chain(NUMBERS.iter().map(|n| n.key)).collect();
-        let mut labels: Vec<&str> = checks().map(|c| c.label).chain(COMBOS.iter().map(|c| c.label)).chain(NUMBERS.iter().map(|n| n.label)).collect();
+        let mut keys: Vec<&str> =
+            checks().map(|c| c.key).chain(COMBOS.iter().map(|c| c.key)).chain(NUMBERS.iter().map(|n| n.key)).collect();
+        let mut labels: Vec<&str> = checks()
+            .map(|c| c.label)
+            .chain(COMBOS.iter().map(|c| c.label))
+            .chain(NUMBERS.iter().map(|n| n.label))
+            .collect();
         for s in SLIDERS {
             assert!(shown.contains(&s.label), "{} is a slider on a settings page", s.label);
             assert!(s.default <= s.max && s.step > 0, "{}: default and step", s.label);
@@ -371,7 +441,8 @@ mod tests {
     /// those of Main GUI scaling) and keeps the one picked.
     #[test]
     fn advanced_sample_and_scaling_settings() {
-        let checks = |s: &Store| [&FAST_SAMPLE_PREVIEW, &AUTO_KEEP_ON_DISK, &THREADED_SAMPLE_LOADING].map(|c| check_in(s, c));
+        let checks =
+            |s: &Store| [&FAST_SAMPLE_PREVIEW, &AUTO_KEEP_ON_DISK, &THREADED_SAMPLE_LOADING].map(|c| check_in(s, c));
         let combos = |s: &Store| (index_in(s, &CURSORS_SCALING), index_in(s, &LEGACY_SCALING));
         let s = Store::parse("");
         assert_eq!((checks(&s), combos(&s)), ([true, true, false], (0, 0)), "as found");
@@ -385,22 +456,46 @@ mod tests {
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let mut app = App::new(None);
         app.open_settings(settings::GENERAL);
-        app.state.settings.folded.extend(["Display", "Language", "Input", "Undo history", "Hints and warnings", "Miscellaneous"]);
+        app.state.settings.folded.extend([
+            "Display",
+            "Language",
+            "Input",
+            "Undo history",
+            "Hints and warnings",
+            "Miscellaneous",
+        ]);
         app.paint(&mut c, None);
         for k in [&FAST_SAMPLE_PREVIEW, &AUTO_KEEP_ON_DISK, &THREADED_SAMPLE_LOADING] {
             let was = check(k);
             let r = hit_rect(&app, &Action::Settings(SAct::Check(k.label)));
             click(&mut app, &mut c, r);
             assert_eq!(check(k), !was, "{} toggles", k.label);
-            assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(k.label)), "{} is not greyed out", k.label);
+            assert!(
+                !app.hits.iter().any(|h| h.action == Action::Placeholder(k.label)),
+                "{} is not greyed out",
+                k.label
+            );
         }
         for (k, pick) in [(&CURSORS_SCALING, 5), (&LEGACY_SCALING, 2)] {
             let combo = |app: &App| {
-                app.hits.iter().rev().find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == k.label)).map(|h| h.rect)
+                app.hits
+                    .iter()
+                    .rev()
+                    .find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == k.label))
+                    .map(|h| h.rect)
             };
             let r = combo(&app).unwrap_or_else(|| panic!("{} works", k.label));
             click(&mut app, &mut c, r);
-            let labels: Vec<String> = app.state.playlist.popup.as_ref().expect("its menu").items.iter().map(|it| it.label.to_string()).collect();
+            let labels: Vec<String> = app
+                .state
+                .playlist
+                .popup
+                .as_ref()
+                .expect("its menu")
+                .items
+                .iter()
+                .map(|it| it.label.to_string())
+                .collect();
             assert_eq!(labels, k.choices, "{}", k.label);
             let item = hit_rect(&app, &Action::PlPopup(pick));
             click(&mut app, &mut c, item);
@@ -421,11 +516,20 @@ mod tests {
     #[test]
     fn display_and_input_settings() {
         let s = Store::parse("");
-        assert_eq!((check_in(&s, &FORCE_REFRESHES), check_in(&s, &THICK_LINES), index_in(&s, &OPTIMIZE_FOR)), (true, false, 0));
+        assert_eq!(
+            (check_in(&s, &FORCE_REFRESHES), check_in(&s, &THICK_LINES), index_in(&s, &OPTIMIZE_FOR)),
+            (true, false, 0)
+        );
         let s = Store::parse("force_refreshes=0\nthick_lines=1\noptimize_for=Multi-touch monitor\n");
-        assert_eq!((check_in(&s, &FORCE_REFRESHES), check_in(&s, &THICK_LINES), index_in(&s, &OPTIMIZE_FOR)), (false, true, 2));
+        assert_eq!(
+            (check_in(&s, &FORCE_REFRESHES), check_in(&s, &THICK_LINES), index_in(&s, &OPTIMIZE_FOR)),
+            (false, true, 2)
+        );
         assert_eq!(OPTIMIZE_FOR.choices, ["Multi-button mouse", "Pencil", "Multi-touch monitor"]);
-        assert_eq!((find_check("Force refreshes"), find_check("Thick lines")), (Some(&FORCE_REFRESHES), Some(&THICK_LINES)));
+        assert_eq!(
+            (find_check("Force refreshes"), find_check("Thick lines")),
+            (Some(&FORCE_REFRESHES), Some(&THICK_LINES))
+        );
         assert_eq!(find_combo("Optimize for"), Some(&OPTIMIZE_FOR));
 
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
@@ -438,11 +542,17 @@ mod tests {
         assert!(!check(&FORCE_REFRESHES));
         assert_eq!(app.state.message.as_deref(), Some("Force refreshes: off"));
         let combo = |app: &App| {
-            app.hits.iter().rev().find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == OPTIMIZE_FOR.label)).map(|h| h.rect).expect("the combo works")
+            app.hits
+                .iter()
+                .rev()
+                .find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == OPTIMIZE_FOR.label))
+                .map(|h| h.rect)
+                .expect("the combo works")
         };
         let r = combo(&app);
         click(&mut app, &mut c, r);
-        let labels: Vec<String> = app.state.playlist.popup.as_ref().expect("its menu").items.iter().map(|it| it.label.to_string()).collect();
+        let labels: Vec<String> =
+            app.state.playlist.popup.as_ref().expect("its menu").items.iter().map(|it| it.label.to_string()).collect();
         assert_eq!(labels, OPTIMIZE_FOR.choices);
         let item = hit_rect(&app, &Action::PlPopup(1));
         click(&mut app, &mut c, item);
@@ -463,7 +573,10 @@ mod tests {
         let s = Store::parse("transparent_menus=0\ntransparent_windows=On\n");
         assert_eq!((check_in(&s, &TRANSPARENT_MENUS), index_in(&s, &TRANSPARENT_WINDOWS)), (false, 1));
         assert_eq!(TRANSPARENT_WINDOWS.choices, ["Off", "On"]);
-        assert_eq!((find_check("Transparent menus"), find_combo("Transparent windows")), (Some(&TRANSPARENT_MENUS), Some(&TRANSPARENT_WINDOWS)));
+        assert_eq!(
+            (find_check("Transparent menus"), find_combo("Transparent windows")),
+            (Some(&TRANSPARENT_MENUS), Some(&TRANSPARENT_WINDOWS))
+        );
 
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let mut app = App::new(None);
@@ -482,11 +595,15 @@ mod tests {
             .map(|h| h.rect)
             .expect("the combo works");
         click(&mut app, &mut c, r);
-        let labels: Vec<String> = app.state.playlist.popup.as_ref().expect("its menu").items.iter().map(|it| it.label.to_string()).collect();
+        let labels: Vec<String> =
+            app.state.playlist.popup.as_ref().expect("its menu").items.iter().map(|it| it.label.to_string()).collect();
         assert_eq!(labels, TRANSPARENT_WINDOWS.choices);
         let item = hit_rect(&app, &Action::PlPopup(1));
         click(&mut app, &mut c, item);
-        assert_eq!((choice(&TRANSPARENT_WINDOWS), app.state.message.as_deref()), ("On", Some("Transparent windows: On")));
+        assert_eq!(
+            (choice(&TRANSPARENT_WINDOWS), app.state.message.as_deref()),
+            ("On", Some("Transparent windows: On"))
+        );
         set_check(&TRANSPARENT_MENUS, true);
         set_choice(&TRANSPARENT_WINDOWS, 0);
     }
@@ -496,7 +613,9 @@ mod tests {
     /// why) and works from 200 %, the Main GUI scaling chosen or the display's.
     #[test]
     fn thick_lines_from_200_percent() {
-        assert!(!settings::thick_lines_live(1.0) && !settings::thick_lines_live(1.75) && !settings::thick_lines_live(1.994));
+        assert!(
+            !settings::thick_lines_live(1.0) && !settings::thick_lines_live(1.75) && !settings::thick_lines_live(1.994)
+        );
         assert!(settings::thick_lines_live(2.0) && settings::thick_lines_live(2.5) && settings::thick_lines_live(4.0));
         let key = Action::Settings(SAct::Check(THICK_LINES.label));
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
@@ -504,7 +623,13 @@ mod tests {
         app.open_settings(settings::GENERAL);
         app.paint(&mut c, None);
         assert!(!app.hits.iter().any(|h| h.action == key), "greyed out at 100 %");
-        let greyed = app.hits.iter().rev().find(|h| h.hint == "Thick lines: from 200 % scaling").map(|h| h.rect).expect("its hint");
+        let greyed = app
+            .hits
+            .iter()
+            .rev()
+            .find(|h| h.hint == "Thick lines: from 200 % scaling")
+            .map(|h| h.rect)
+            .expect("its hint");
         click(&mut app, &mut c, greyed);
         assert!(!check(&THICK_LINES), "a click changes nothing");
         let Ok(mut c) = Canvas::new(3840, 2160, 2.0) else { return };
@@ -527,11 +652,22 @@ mod tests {
         let checks = |s: &Store| [&AUTO_CLOSE, &SMART_DISABLE, &ALIGN_TICK_LENGTHS].map(|c| check_in(s, c));
         let s = Store::parse("");
         assert_eq!((checks(&s), index_in(&s, &RESAMPLING_QUALITY)), ([false, true, false], 3), "as found");
-        let s = Store::parse("auto_close=1\nsmart_disable=0\nalign_tick_lengths=1\nresampling_quality=512-point sinc\n");
+        let s =
+            Store::parse("auto_close=1\nsmart_disable=0\nalign_tick_lengths=1\nresampling_quality=512-point sinc\n");
         assert_eq!((checks(&s), index_in(&s, &RESAMPLING_QUALITY)), ([true, false, true], 8));
         assert_eq!(
             RESAMPLING_QUALITY.choices,
-            ["2-point linear", "6-point Hermite", "16-point sinc", "24-point sinc", "32-point sinc", "64-point sinc", "128-point sinc", "256-point sinc", "512-point sinc"]
+            [
+                "2-point linear",
+                "6-point Hermite",
+                "16-point sinc",
+                "24-point sinc",
+                "32-point sinc",
+                "64-point sinc",
+                "128-point sinc",
+                "256-point sinc",
+                "512-point sinc"
+            ]
         );
         assert_eq!(choice(&RESAMPLING_QUALITY), "24-point sinc");
 
@@ -544,16 +680,26 @@ mod tests {
             let r = hit_rect(&app, &Action::Settings(SAct::Check(k.label)));
             click(&mut app, &mut c, r);
             assert_eq!(check(k), !was, "{} toggles", k.label);
-            assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(k.label)), "{} is not greyed out", k.label);
+            assert!(
+                !app.hits.iter().any(|h| h.action == Action::Placeholder(k.label)),
+                "{} is not greyed out",
+                k.label
+            );
         }
         let combo = |app: &App| {
-            app.hits.iter().rev().find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == RESAMPLING_QUALITY.label)).map(|h| h.rect).expect("the combo works")
+            app.hits
+                .iter()
+                .rev()
+                .find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == RESAMPLING_QUALITY.label))
+                .map(|h| h.rect)
+                .expect("the combo works")
         };
         let r = combo(&app);
         click(&mut app, &mut c, r);
         let items = &app.state.playlist.popup.as_ref().expect("its menu").items;
         let rows: Vec<(String, bool)> = items.iter().map(|it| (it.label.to_string(), it.head)).collect();
-        let mut want: Vec<(String, bool)> = RESAMPLING_QUALITY.choices.iter().map(|ch| (ch.to_string(), false)).collect();
+        let mut want: Vec<(String, bool)> =
+            RESAMPLING_QUALITY.choices.iter().map(|ch| (ch.to_string(), false)).collect();
         want.insert(5, ("High quality / slowest".into(), true));
         want.insert(2, ("Average quality".into(), true));
         want.insert(0, ("Low quality / fastest".into(), true));
@@ -561,7 +707,10 @@ mod tests {
         assert_eq!(items[5].mark, crate::playlist::Mark::Radio(true), "24-point sinc marked");
         let item = hit_rect(&app, &Action::PlPopup(11));
         click(&mut app, &mut c, item);
-        assert_eq!((choice(&RESAMPLING_QUALITY), app.state.message.as_deref()), ("512-point sinc", Some("Resampling quality: 512-point sinc")));
+        assert_eq!(
+            (choice(&RESAMPLING_QUALITY), app.state.message.as_deref()),
+            ("512-point sinc", Some("Resampling quality: 512-point sinc"))
+        );
         for k in [&AUTO_CLOSE, &SMART_DISABLE, &ALIGN_TICK_LENGTHS] {
             set_check(k, k.default);
         }
@@ -589,7 +738,11 @@ mod tests {
                 .unwrap_or_else(|| panic!("{} works", s.label))
         };
         for s in SLIDERS {
-            assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(s.label)), "{} is not greyed out", s.label);
+            assert!(
+                !app.hits.iter().any(|h| h.action == Action::Placeholder(s.label)),
+                "{} is not greyed out",
+                s.label
+            );
         }
         let (r, x, w) = track(&app, &VERTICAL_SCROLLING_SPEED);
         // A click three quarters along: 384; a drag past the left end: 0.
@@ -678,7 +831,10 @@ mod tests {
         app.wheel(0.0, -1.0, false, false);
         app.wheel(0.0, -1.0, false, false);
         app.wheel(0.0, -1.0, false, false);
-        assert_eq!((number(&BROWSER_PREVIEW_TRACK), app.state.message.as_deref()), (0, Some("Browser preview track: ---")));
+        assert_eq!(
+            (number(&BROWSER_PREVIEW_TRACK), app.state.message.as_deref()),
+            (0, Some("Browser preview track: ---"))
+        );
         // Up to the open project's last insert track.
         let inserts = crate::edit::mixer::inserts(&app.state.session);
         assert!(inserts > 0);
@@ -775,7 +931,15 @@ mod tests {
         // Nothing on the page is greyed out.
         let win = settings::rect(&app.state);
         let inside = |r: Rect| r.x >= win.x && r.right() <= win.right() && r.y >= win.y && r.bottom() <= win.bottom();
-        let greyed: Vec<&str> = app.hits.iter().filter(|h| inside(h.rect)).filter_map(|h| match h.action { Action::Placeholder(p) => Some(p), _ => None }).collect();
+        let greyed: Vec<&str> = app
+            .hits
+            .iter()
+            .filter(|h| inside(h.rect))
+            .filter_map(|h| match h.action {
+                Action::Placeholder(p) => Some(p),
+                _ => None,
+            })
+            .collect();
         assert!(greyed.is_empty(), "greyed: {greyed:?}");
         // Eleven tabs still fit: About ends inside the window.
         let about = hit_rect(&app, &Action::Settings(SAct::Tab(settings::TABS.len() - 1)));
@@ -801,8 +965,15 @@ mod tests {
             let was = o.on(&crate::settings_file::store());
             let r = hit_rect(&app, &Action::Settings(SAct::Check(label)));
             click(&mut app, &mut c, r);
-            assert_eq!(o.on(&crate::settings_file::store()), !was, "{label}: the page's click changes what recording reads");
-            assert_eq!(app.state.message.as_deref(), Some(format!("{label}: {}", if was { "off" } else { "on" }).as_str()));
+            assert_eq!(
+                o.on(&crate::settings_file::store()),
+                !was,
+                "{label}: the page's click changes what recording reads"
+            );
+            assert_eq!(
+                app.state.message.as_deref(),
+                Some(format!("{label}: {}", if was { "off" } else { "on" }).as_str())
+            );
             o.toggle(&crate::settings_file::store());
             assert_eq!(check(o.check()), was, "{label}: the menus' toggle is the page's check");
         }
@@ -823,10 +994,18 @@ mod tests {
         set_check(&REC_LOOP, false);
         app.state.session.rec.armed = false;
         // Count-in length: the page's combo is the count-in button's right-click choice.
-        let combo = |app: &App, l: &str| app.hits.iter().rev().find(|h| matches!(&h.action, Action::Settings(SAct::Combo(k, ..)) if *k == l)).map(|h| h.rect).expect("the combo works");
+        let combo = |app: &App, l: &str| {
+            app.hits
+                .iter()
+                .rev()
+                .find(|h| matches!(&h.action, Action::Settings(SAct::Combo(k, ..)) if *k == l))
+                .map(|h| h.rect)
+                .expect("the combo works")
+        };
         let r = combo(&app, COUNT_IN_LENGTH.label);
         click(&mut app, &mut c, r);
-        let labels: Vec<String> = app.state.playlist.popup.as_ref().expect("its menu").items.iter().map(|it| it.label.to_string()).collect();
+        let labels: Vec<String> =
+            app.state.playlist.popup.as_ref().expect("its menu").items.iter().map(|it| it.label.to_string()).collect();
         assert_eq!(labels, ["1 bar", "2 bars"]);
         let item = hit_rect(&app, &Action::PlPopup(1));
         click(&mut app, &mut c, item);

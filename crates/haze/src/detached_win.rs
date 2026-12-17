@@ -83,8 +83,14 @@ fn open(el: &ActiveEventLoop, main: &Window, app: &App, w: Win) -> Option<DetWin
         Some([x, y, fw, fh]) => {
             let p = place_k(main.scale_factor());
             attrs
-                .with_position(PhysicalPosition::new((f64::from(x) * p).round() as i32, (f64::from(y) * p).round() as i32))
-                .with_inner_size(PhysicalSize::new((f64::from(fw) * p).round() as u32, (f64::from(fh) * p).round() as u32))
+                .with_position(PhysicalPosition::new(
+                    (f64::from(x) * p).round() as i32,
+                    (f64::from(y) * p).round() as i32,
+                ))
+                .with_inner_size(PhysicalSize::new(
+                    (f64::from(fw) * p).round() as u32,
+                    (f64::from(fh) * p).round() as u32,
+                ))
         }
         None => {
             let size = PhysicalSize::new((f64::from(lw) * k).round() as u32, (f64::from(lh) * k).round() as u32);
@@ -101,7 +107,11 @@ fn open(el: &ActiveEventLoop, main: &Window, app: &App, w: Win) -> Option<DetWin
     #[cfg(windows)]
     let attrs = {
         use winit::platform::windows::WindowAttributesExtWindows;
-        if app.state.session.plugins.owner != 0 { attrs.with_owner_window(app.state.session.plugins.owner) } else { attrs }
+        if app.state.session.plugins.owner != 0 {
+            attrs.with_owner_window(app.state.session.plugins.owner)
+        } else {
+            attrs
+        }
     };
     #[cfg(target_os = "macos")]
     let attrs = {
@@ -116,7 +126,11 @@ fn open(el: &ActiveEventLoop, main: &Window, app: &App, w: Win) -> Option<DetWin
     #[cfg(target_os = "linux")]
     let attrs = {
         use winit::platform::x11::{WindowAttributesExtX11, WindowType};
-        if app.state.session.plugins.owner != 0 { attrs.with_x11_window_type(vec![WindowType::Utility]).with_visible(false) } else { attrs }
+        if app.state.session.plugins.owner != 0 {
+            attrs.with_x11_window_type(vec![WindowType::Utility]).with_visible(false)
+        } else {
+            attrs
+        }
     };
     let window = Rc::new(el.create_window(attrs).ok()?);
     #[cfg(target_os = "linux")]
@@ -276,7 +290,8 @@ impl Shell {
                 }
             }
             WindowEvent::Resized(size) => {
-                self.app.set_detached_size(win, ((f64::from(size.width) / k) as f32, (f64::from(size.height) / k) as f32));
+                self.app
+                    .set_detached_size(win, ((f64::from(size.width) / k) as f32, (f64::from(size.height) / k) as f32));
                 self.follow_detached(i);
                 window.request_redraw();
             }
@@ -285,7 +300,9 @@ impl Shell {
             WindowEvent::RedrawRequested => self.paint_detached(i),
             _ => {}
         }
-        if self.app.has_damage() { self.gfx.scheduler.mark_pending(true); }
+        if self.app.has_damage() {
+            self.gfx.scheduler.mark_pending(true);
+        }
         if self.app.detached_dirty(win) {
             window.request_redraw();
         }
@@ -341,7 +358,9 @@ impl Shell {
         rects.sort_by_key(|r| std::cmp::Reverse(z.iter().position(|w| *w == r.0)));
         match surface_at(p, &rects) {
             Some(w) => {
-                let Some(window) = self.detached.iter().find(|d| d.win == w).map(|d| d.window.clone()) else { return false };
+                let Some(window) = self.detached.iter().find(|d| d.win == w).map(|d| d.window.clone()) else {
+                    return false;
+                };
                 let (Ok(at), k) = (window.inner_position(), ui_scale(&window)) else { return false };
                 let (x, y) = ((f64::from(p.0 - at.x) / k) as f32, (f64::from(p.1 - at.y) / k) as f32);
                 self.app.on_surface(w, |a| a.mouse_move(x, y));
@@ -357,7 +376,9 @@ impl Shell {
                 d.window.request_redraw();
             }
         }
-        if self.app.has_damage() { self.gfx.scheduler.mark_pending(true); }
+        if self.app.has_damage() {
+            self.gfx.scheduler.mark_pending(true);
+        }
         true
     }
 
@@ -388,7 +409,12 @@ impl Shell {
         self.app.paint_detached(d.win, canvas);
         if d.surface.resize(w, h).is_ok() {
             if let Ok(mut buf) = d.surface.buffer_mut() {
-                canvas.copy_region_to_xrgb_at(&mut buf, size.width as usize, (0, 0, size.width as usize, size.height as usize), (0, 0));
+                canvas.copy_region_to_xrgb_at(
+                    &mut buf,
+                    size.width as usize,
+                    (0, 0, size.width as usize, size.height as usize),
+                    (0, 0),
+                );
                 let _ = buf.present();
             }
         }
@@ -399,7 +425,9 @@ impl Shell {
 /// Linux and macOS a detached window stays opaque (spec: ui/animations.md §4.9).
 #[cfg(windows)]
 fn set_opacity(window: &Window, opacity: f32) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, SetLayeredWindowAttributes, SetWindowLongPtrW, GWL_EXSTYLE, LWA_ALPHA, WS_EX_LAYERED};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongPtrW, SetLayeredWindowAttributes, SetWindowLongPtrW, GWL_EXSTYLE, LWA_ALPHA, WS_EX_LAYERED,
+    };
     use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
     let Ok(RawWindowHandle::Win32(h)) = window.window_handle().map(|h| h.as_raw()) else { return };
     let hwnd = h.hwnd.get() as windows_sys::Win32::Foundation::HWND;

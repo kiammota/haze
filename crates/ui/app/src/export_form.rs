@@ -21,7 +21,8 @@ pub const TRACKS_TITLE: &str = "Render to wave file";
 pub const MAIN: &str = "Export";
 
 /// The segmented rows: their labels and segments.
-pub const SEGS: [(&str, &[&str]); 3] = [("Play", &["Song", "Pattern"]), ("Range", &["Whole", "Selection"]), ("Tail", &ex::TAILS)];
+pub const SEGS: [(&str, &[&str]); 3] =
+    [("Play", &["Song", "Pattern"]), ("Range", &["Whole", "Selection"]), ("Tail", &ex::TAILS)];
 pub const SEG_HINTS: [&str; 3] = [
     "What to render: the arrangement, or one pass of the current pattern",
     "The whole song, or only the time selection",
@@ -56,8 +57,12 @@ pub const CHECK_HINTS: [&str; 12] = [
     "Show the file in the file manager when the export is done",
     "An Info frame first, so players that read it skip the encoder's delay (some DAWs still play it as silence)",
 ];
-pub const TILE_HINTS: [&str; 4] =
-    ["WAV: uncompressed audio", "FLAC: lossless compressed audio", "MP3: lossy compressed audio", "OGG: Ogg Vorbis lossy compressed audio"];
+pub const TILE_HINTS: [&str; 4] = [
+    "WAV: uncompressed audio",
+    "FLAC: lossless compressed audio",
+    "MP3: lossy compressed audio",
+    "OGG: Ogg Vorbis lossy compressed audio",
+];
 /// The combos' hints, by `FHit::Combo` number (`ExportForm::list_items`).
 pub const COMBO_HINTS: [&str; 8] = [
     "WAV bit depth",
@@ -173,7 +178,12 @@ impl ExportForm {
     /// Combo `k`'s list: its entries and the chosen one.
     pub fn list_items(&self, k: u8) -> (Vec<String>, usize) {
         let o = &self.o;
-        let kbps = |v: u32| (ex::BITRATES.iter().map(|b| format!("{b} kbps")).collect(), ex::BITRATES.iter().position(|&b| b == v).unwrap_or(4));
+        let kbps = |v: u32| {
+            (
+                ex::BITRATES.iter().map(|b| format!("{b} kbps")).collect(),
+                ex::BITRATES.iter().position(|&b| b == v).unwrap_or(4),
+            )
+        };
         match k {
             0 => (ex::WAV_DEPTHS.iter().map(|s| s.to_string()).collect(), o.wav_depth),
             1 => (ex::FLAC_DEPTHS.iter().map(|s| s.to_string()).collect(), o.flac_depth),
@@ -187,7 +197,18 @@ impl ExportForm {
             }
             6 => (ex::CHANNELS.iter().map(|s| s.to_string()).collect(), o.channels),
             _ => (
-                ex::POINTS.iter().map(|&p| if p == 2 { "2-point linear".into() } else if p == 27 { "27-point sinc (playback)".into() } else { format!("{p}-point sinc") }).collect(),
+                ex::POINTS
+                    .iter()
+                    .map(|&p| {
+                        if p == 2 {
+                            "2-point linear".into()
+                        } else if p == 27 {
+                            "27-point sinc (playback)".into()
+                        } else {
+                            format!("{p}-point sinc")
+                        }
+                    })
+                    .collect(),
                 ex::POINTS.iter().position(|&p| p == o.points).unwrap_or(3),
             ),
         }
@@ -241,7 +262,13 @@ impl ExportForm {
     pub fn summary_text(&self) -> String {
         let (secs, bytes) = self.summary();
         let mb = bytes / 1_048_576.0;
-        let size = if mb >= 10.0 { format!("{mb:.0} MB") } else if mb >= 0.1 { format!("{mb:.1} MB") } else { format!("{:.0} KB", bytes / 1024.0) };
+        let size = if mb >= 10.0 {
+            format!("{mb:.0} MB")
+        } else if mb >= 0.1 {
+            format!("{mb:.1} MB")
+        } else {
+            format!("{:.0} KB", bytes / 1024.0)
+        };
         format!("{}:{:02} long, about {size}", (secs / 60.0) as u32, (secs % 60.0) as u32)
     }
 
@@ -283,7 +310,10 @@ impl App {
         let song_ok = p.arrangement().is_some_and(|a| !a.clips.is_empty());
         let pat_ok = p.patterns.iter().find(|q| q.number == s.pattern()).is_some_and(|q| !q.notes.is_empty());
         if !song_ok && !pat_ok {
-            let text = format!("Nothing to export: the arranger is empty and {} has no notes.", crate::edit::patterns::name_of(&s.session, s.pattern()));
+            let text = format!(
+                "Nothing to export: the arranger is empty and {} has no notes.",
+                crate::edit::patterns::name_of(&s.session, s.pattern())
+            );
             return self.tell(Kind::Warning, TITLE, spans(&[&text]));
         }
         let song = if song { song_ok } else { !pat_ok };
@@ -291,10 +321,17 @@ impl App {
         if mp3 {
             o.formats = [false, false, true, false];
         }
-        let name = s.session.path.as_ref().and_then(|p| p.file_stem()).map_or_else(|| "Untitled".to_string(), |n| n.to_string_lossy().into_owned());
+        let name = s
+            .session
+            .path
+            .as_ref()
+            .and_then(|p| p.file_stem())
+            .map_or_else(|| "Untitled".to_string(), |n| n.to_string_lossy().into_owned());
         let folder = match crate::settings_file::get("export_folder").map(PathBuf::from).filter(|d| d.is_dir()) {
             // The project's folder first, else the last one used.
-            _ if s.session.path.as_ref().and_then(|p| p.parent()).is_some_and(|d| d.is_dir()) => s.session.path.as_ref().and_then(|p| p.parent()).unwrap().to_path_buf(),
+            _ if s.session.path.as_ref().and_then(|p| p.parent()).is_some_and(|d| d.is_dir()) => {
+                s.session.path.as_ref().and_then(|p| p.parent()).unwrap().to_path_buf()
+            }
             Some(d) => d,
             None => crate::save_form::default_root().unwrap_or_else(std::env::temp_dir),
         };
@@ -467,7 +504,10 @@ impl App {
         // them, or is not in it.
         let spans: Vec<(u64, u64)> = match f.span() {
             Some((a, b)) => vec![(u64::from(a), u64::from(b))],
-            None if f.song => engine::engine::rendered_spans(s.session.project.arrangement().map_or(&[], |a| a.markers.as_slice()), u64::from(song_end)),
+            None if f.song => engine::engine::rendered_spans(
+                s.session.project.arrangement().map_or(&[], |a| a.markers.as_slice()),
+                u64::from(song_end),
+            ),
             None => vec![(0, u64::MAX)],
         };
         let place = |tick: u32| {
@@ -484,7 +524,11 @@ impl App {
         let frame = |t: u64| engine::laws::tick_to_frame(t as f64, ppq, tempo, rate) as u64;
         let mut markers = Vec::new();
         if o.markers {
-            let list = if f.song { s.session.project.arrangement().map(|a| a.markers.clone()) } else { s.session.project.pattern(s.pattern()).map(|p| p.markers.clone()) };
+            let list = if f.song {
+                s.session.project.arrangement().map(|a| a.markers.clone())
+            } else {
+                s.session.project.pattern(s.pattern()).map(|p| p.markers.clone())
+            };
             for m in list.unwrap_or_default().iter().filter(|m| m.kind == 0) {
                 if let Some(t) = place(m.position) {
                     markers.push(ex::Marker { frame: frame(t), name: m.name.clone() });
@@ -492,7 +536,12 @@ impl App {
             }
         }
         if o.note_markers && !f.song {
-            let mut starts: Vec<u64> = s.session.project.pattern(s.pattern()).map(|p| p.notes.iter().filter_map(|n| place(n.position)).collect()).unwrap_or_default();
+            let mut starts: Vec<u64> = s
+                .session
+                .project
+                .pattern(s.pattern())
+                .map(|p| p.notes.iter().filter_map(|n| place(n.position)).collect())
+                .unwrap_or_default();
             starts.sort_unstable();
             starts.dedup();
             markers.extend(starts.into_iter().map(|t| ex::Marker { frame: frame(t), name: String::new() }));
@@ -540,7 +589,10 @@ impl App {
             _ => None,
         };
         self.open_export(false);
-        let Some(crate::dialog::Modal { body: Body::Project(Form::Export(f)), .. }) = self.state.dialogs.last_mut() else { return };
+        let Some(crate::dialog::Modal { body: Body::Project(Form::Export(f)), .. }) = self.state.dialogs.last_mut()
+        else {
+            return;
+        };
         f.tracks = tracks;
         f.o.formats = [true, false, false, false];
         if let Some(n) = name {
@@ -591,7 +643,12 @@ mod tests {
         assert_eq!(empty.state.dialogs.len(), 1, "a warning says why");
         // PAT with an empty pattern still exports the playlist (and SONG with an empty playlist the pattern).
         empty.state.dialogs.clear();
-        crate::edit::playlist::arr_mut(&mut empty.state.session).clips.push(model::Clip::new(0, 96, 0, model::ClipSource::Pattern(1)));
+        crate::edit::playlist::arr_mut(&mut empty.state.session).clips.push(model::Clip::new(
+            0,
+            96,
+            0,
+            model::ClipSource::Pattern(1),
+        ));
         empty.act(crate::app::Action::MenuItem(0, FILE_EXPORT));
         let f = form(&empty).expect("the Export form");
         assert!(f.song && f.song_ok && !f.pat_ok, "Play starts on Song");
@@ -632,7 +689,12 @@ mod tests {
     fn the_parts_change_the_choices() {
         let mut app = app();
         app.state.piano.range = Some((0, 96));
-        crate::edit::playlist::arr_mut(&mut app.state.session).clips.push(model::Clip::new(0, 96, 0, model::ClipSource::Pattern(1)));
+        crate::edit::playlist::arr_mut(&mut app.state.session).clips.push(model::Clip::new(
+            0,
+            96,
+            0,
+            model::ClipSource::Pattern(1),
+        ));
         app.act(crate::app::Action::MenuItem(0, FILE_EXPORT_MP3));
         click(&mut app, FHit::Seg(1, 1));
         assert_eq!(form(&app).unwrap().span(), Some((0, 96)), "the piano roll's selection");
@@ -689,10 +751,14 @@ mod tests {
     }
 
     fn form_below(app: &App) -> &ExportForm {
-        app.state.dialogs.iter().rev().find_map(|d| match &d.body {
-            Body::Project(Form::Export(f)) => Some(f.as_ref()),
-            _ => None,
-        })
-        .expect("the Export form")
+        app.state
+            .dialogs
+            .iter()
+            .rev()
+            .find_map(|d| match &d.body {
+                Body::Project(Form::Export(f)) => Some(f.as_ref()),
+                _ => None,
+            })
+            .expect("the Export form")
     }
 }

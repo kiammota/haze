@@ -164,7 +164,13 @@ pub struct LemonTrio {
 
 impl Default for LemonTrio {
     fn default() -> Self {
-        LemonTrio { params: Arc::new(Osc3Params::default()), shared: Arc::new(Shared::default()), engine: dsp::Engine::new(44100.0), bend: 0.0, custom_seen: 0 }
+        LemonTrio {
+            params: Arc::new(Osc3Params::default()),
+            shared: Arc::new(Shared::default()),
+            engine: dsp::Engine::new(44100.0),
+            bend: 0.0,
+            custom_seen: 0,
+        }
     }
 }
 
@@ -219,7 +225,12 @@ impl Plugin for LemonTrio {
         Some(Box::new(editor::Osc3Editor::new(self.params.clone(), self.shared.clone())))
     }
 
-    fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, _ctx: &mut impl InitContext<Self>) -> bool {
+    fn initialize(
+        &mut self,
+        _layout: &AudioIOLayout,
+        config: &BufferConfig,
+        _ctx: &mut impl InitContext<Self>,
+    ) -> bool {
         self.engine.set_rate(config.sample_rate);
         // A restored state names the custom shape's sample: load it now (initialize may block). One that cannot be read
         // stays named, so the state keeps it, and plays silence.
@@ -241,7 +252,12 @@ impl Plugin for LemonTrio {
         self.publish_sounding();
     }
 
-    fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
+    fn process(
+        &mut self,
+        buffer: &mut Buffer,
+        _aux: &mut AuxiliaryBuffers,
+        ctx: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
         self.take_custom();
         let tick = tick_seconds(ctx.transport().tempo.unwrap_or(140.0));
         let mut blk = block(&self.params, self.bend, tick);
@@ -271,21 +287,27 @@ impl Plugin for LemonTrio {
                 at = t;
             }
             match ev {
-                NoteEvent::NoteOn { note, velocity, voice_id, .. } => self.engine.host_note_on(note, velocity, voice_id, &blk),
+                NoteEvent::NoteOn { note, velocity, voice_id, .. } => {
+                    self.engine.host_note_on(note, velocity, voice_id, &blk)
+                }
                 NoteEvent::NoteOff { note, voice_id, .. } => self.engine.note_off_id(note, voice_id),
                 NoteEvent::Choke { note, .. } => self.engine.choke(note),
                 // Portamento and slide notes (spec: audio/channel-voices.md): the host's tuning of a key's voices.
-                NoteEvent::PolyTuning { note, voice_id, tuning, .. } => self.engine.tune(note, voice_id, f64::from(tuning)),
+                NoteEvent::PolyTuning { note, voice_id, tuning, .. } => {
+                    self.engine.tune(note, voice_id, f64::from(tuning))
+                }
                 // A note's own pan, and the channel's volume and pan from Haze: the voices' final levels (spec:
                 // plugins/lemon-3x-osc.md §6.1).
                 NoteEvent::PolyPan { note, voice_id, pan, .. } => self.engine.pan(note, voice_id, pan),
                 NoteEvent::MidiSysEx { message: Levels(volume, pan), .. } => self.engine.set_levels(volume, pan),
                 // A note's mod X / Y: the host's per-note modulation of the filter knobs, in mod units.
-                NoteEvent::PolyModulation { voice_id, poly_modulation_id, normalized_offset, .. } => match poly_modulation_id {
-                    params::MOD_X_POLY => self.engine.modulate(voice_id, 0, normalized_offset),
-                    params::MOD_Y_POLY => self.engine.modulate(voice_id, 1, normalized_offset),
-                    _ => {}
-                },
+                NoteEvent::PolyModulation { voice_id, poly_modulation_id, normalized_offset, .. } => {
+                    match poly_modulation_id {
+                        params::MOD_X_POLY => self.engine.modulate(voice_id, 0, normalized_offset),
+                        params::MOD_Y_POLY => self.engine.modulate(voice_id, 1, normalized_offset),
+                        _ => {}
+                    }
+                }
                 NoteEvent::MidiPitchBend { value, .. } => {
                     // ±2 semitones, as Lemon Sampler.
                     self.bend = f64::from(value * 2.0 - 1.0) * 200.0;
@@ -316,7 +338,8 @@ impl ClapPlugin for LemonTrio {
     const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's three-oscillator synthesizer");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::Instrument, ClapFeature::Synthesizer, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] =
+        &[ClapFeature::Instrument, ClapFeature::Synthesizer, ClapFeature::Stereo];
 }
 
 impl Vst3Plugin for LemonTrio {

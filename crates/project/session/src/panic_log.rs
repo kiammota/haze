@@ -43,7 +43,11 @@ fn entry(info: &std::panic::PanicHookInfo) -> String {
 
 /// A panic's message: the text it was given, else a placeholder.
 fn message(payload: &dyn std::any::Any) -> &str {
-    payload.downcast_ref::<&str>().copied().or_else(|| payload.downcast_ref::<String>().map(String::as_str)).unwrap_or("(no message)")
+    payload
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or("(no message)")
 }
 
 /// Adds `text` to the log at `p`, starting it again past `MAX_BYTES`.

@@ -121,7 +121,13 @@ fn paint_midi_out(ui: &mut Ui, s: &State, body: Rect) {
     let row = s.plugin_channel;
     let st = row_settings(&s.session.project, row).unwrap_or_default();
     let f = Font::new(15);
-    let lines: [(&str, &[MoKnob]); 5] = [("Generator", &[]), ("Channel", &[MoKnob::Channel]), ("Port", &[MoKnob::Port]), ("Patch", &[MoKnob::Patch]), ("Bank", &[MoKnob::Bank, MoKnob::Bank2])];
+    let lines: [(&str, &[MoKnob]); 5] = [
+        ("Generator", &[]),
+        ("Channel", &[MoKnob::Channel]),
+        ("Port", &[MoKnob::Port]),
+        ("Patch", &[MoKnob::Patch]),
+        ("Bank", &[MoKnob::Bank, MoKnob::Bank2]),
+    ];
     for (i, (k, knobs)) in lines.iter().enumerate() {
         let ly = body.y + 10.0 + 24.0 * i as f32;
         ui.c.text(f, body.x + 12.0, ly, t.text_dim, k);
@@ -160,7 +166,11 @@ fn paint_clip(ui: &mut Ui, s: &State, body: Rect, kind: String) {
     let Some(ch) = s.session.project.channels.get(row) else { return };
     let points = s.session.project.automation(ch.index).map_or(0, |a| a.points.len());
     let (min, max) = (s.knob(KnobId::ChanPan(row)), s.knob(KnobId::ChanVol(row)));
-    let lines = [("Generator", kind), ("Points", points.to_string()), ("Range", format!("{:.0}% to {:.0}%", min * 100.0, max * 100.0))];
+    let lines = [
+        ("Generator", kind),
+        ("Points", points.to_string()),
+        ("Range", format!("{:.0}% to {:.0}%", min * 100.0, max * 100.0)),
+    ];
     let f = Font::new(15);
     for (i, (k, v)) in lines.iter().enumerate() {
         let ly = body.y + 10.0 + 22.0 * i as f32;
@@ -176,10 +186,21 @@ fn paint_clip(ui: &mut Ui, s: &State, body: Rect, kind: String) {
     ui.c.text(Font::new(15), body.x + 12.0, ly + 10.0, t.text_dim, "LFO");
     switch(ui, s, KnobId::AutoLfo(row, LfoKnob::On), body.x + 12.0, ly + 50.0, "On");
     switch(ui, s, KnobId::AutoLfo(row, LfoKnob::Mode), body.x + 12.0, ly + 74.0, "Add");
-    let knobs = [(LfoKnob::Amount, "AMOUNT"), (LfoKnob::Speed, "SPEED"), (LfoKnob::Tension, "TENSION"), (LfoKnob::Skew, "SKEW"), (LfoKnob::Pulse, "PULSE")];
+    let knobs = [
+        (LfoKnob::Amount, "AMOUNT"),
+        (LfoKnob::Speed, "SPEED"),
+        (LfoKnob::Tension, "TENSION"),
+        (LfoKnob::Skew, "SKEW"),
+        (LfoKnob::Pulse, "PULSE"),
+    ];
     for (i, (k, caption)) in knobs.into_iter().enumerate() {
         knob(ui, s, KnobId::AutoLfo(row, k), body.x + 110.0 + 60.0 * i as f32, ly + 50.0, caption);
     }
-    let links = Rect::new(body.x + 8.0, body.bottom() - crate::auto_targets::LINKS_H, body.w - 16.0, crate::auto_targets::LINKS_H - 4.0);
+    let links = Rect::new(
+        body.x + 8.0,
+        body.bottom() - crate::auto_targets::LINKS_H,
+        body.w - 16.0,
+        crate::auto_targets::LINKS_H - 4.0,
+    );
     crate::auto_targets::paint_links(ui, s, ch.index, links);
 }

@@ -25,7 +25,10 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-pub use files::{exports, has_extension, is_plugin, macho_cpus, module_file, pe_machine, standard_dirs, unsupported, CPU_ARM64, CPU_X86_64, ENTRY_POINTS, EXTENSION};
+pub use files::{
+    exports, has_extension, is_plugin, macho_cpus, module_file, pe_machine, standard_dirs, unsupported, CPU_ARM64,
+    CPU_X86_64, ENTRY_POINTS, EXTENSION,
+};
 pub use ::host::{set_waker, wake, Descriptor};
 
 use abi::{category, flags, op, Effect, Events, Main, MidiEvent, ParameterProperties, Rect, TimeInfo};
@@ -112,7 +115,10 @@ fn features_of(kind: ::host::Kind, cat: isize) -> Vec<String> {
 enum Entry {
     Native(Main),
     #[cfg(windows)]
-    Bridged { helper: PathBuf, file: PathBuf },
+    Bridged {
+        helper: PathBuf,
+        file: PathBuf,
+    },
 }
 
 /// One plugin object a plugin file made (an effect) and its host side. Closing it frees it.
@@ -188,8 +194,11 @@ impl Instance {
     fn output_label(&self, c: usize) -> Option<String> {
         // SAFETY: plain data the plugin fills.
         let mut p: abi::PinProperties = unsafe { std::mem::zeroed() };
-        let ok = self.dispatch(op::OUTPUT_PROPERTIES, c as i32, 0, (&mut p as *mut abi::PinProperties).cast(), 0.0) == 1;
-        let text = String::from_utf8_lossy(&p.label[..p.label.iter().position(|&b| b == 0).unwrap_or(p.label.len())]).trim().to_string();
+        let ok =
+            self.dispatch(op::OUTPUT_PROPERTIES, c as i32, 0, (&mut p as *mut abi::PinProperties).cast(), 0.0) == 1;
+        let text = String::from_utf8_lossy(&p.label[..p.label.iter().position(|&b| b == 0).unwrap_or(p.label.len())])
+            .trim()
+            .to_string();
         (ok && !text.is_empty()).then_some(text)
     }
 
@@ -306,10 +315,16 @@ impl Module {
     }
 
     /// The module whose effects `entry` makes (`code`: an address in its code, for the crash guard).
-    unsafe fn from_entry(path: &Path, entry: Entry, lib: Option<libloading::Library>, code: usize) -> Result<Arc<Module>, String> {
+    unsafe fn from_entry(
+        path: &Path,
+        entry: Entry,
+        lib: Option<libloading::Library>,
+        code: usize,
+    ) -> Result<Arc<Module>, String> {
         let folder = path.parent().unwrap_or(path).to_string_lossy().into_owned();
         let directory = CString::new(folder).unwrap_or_default();
-        let first = unsafe { Instance::create(&entry, 0, &directory) }.map_err(|e| format!("{}: {e}", path.display()))?;
+        let first =
+            unsafe { Instance::create(&entry, 0, &directory) }.map_err(|e| format!("{}: {e}", path.display()))?;
         let mut m = Module {
             path: path.to_path_buf(),
             plugins: Vec::new(),
@@ -341,7 +356,11 @@ impl Module {
         drop(first);
         let start = Instant::now();
         for (id, name) in subs {
-            let made = if start.elapsed() < SHELL_BUDGET { unsafe { Instance::create(&m.entry, id, &m.directory) }.ok() } else { None };
+            let made = if start.elapsed() < SHELL_BUDGET {
+                unsafe { Instance::create(&m.entry, id, &m.directory) }.ok()
+            } else {
+                None
+            };
             let d = match made.filter(|i| i.unique_id() == id) {
                 Some(i) => i.describe(path, Some(name)),
                 None => Descriptor {
@@ -400,7 +419,8 @@ impl ::host::Library for Module {
     fn create(self: Arc<Self>, id: &str) -> Result<::host::SharedPlugin, String> {
         let guard = ::host::guard::module_of(self.code as *const c_void);
         let name = self.plugins.iter().find(|d| d.id.eq_ignore_ascii_case(id)).map_or(id, |d| d.name.as_str());
-        let plugin = ::host::guard::call(&guard, || Plugin::new(&self, id)).map_err(|c| ::host::guard::stopped_text(name, c))??;
+        let plugin = ::host::guard::call(&guard, || Plugin::new(&self, id))
+            .map_err(|c| ::host::guard::stopped_text(name, c))??;
         Ok(::host::share(plugin, guard))
     }
 }
@@ -500,13 +520,18 @@ unsafe impl Send for Plugin {}
 impl Plugin {
     /// Creates plugin `id` of `module` (suspended: call `activate`).
     pub fn new(module: &Arc<Module>, id: &str) -> Result<Plugin, String> {
-        let i = module.plugins.iter().position(|d| d.id.eq_ignore_ascii_case(id)).ok_or_else(|| format!("no plugin {id} in {}", module.path.display()))?;
+        let i = module
+            .plugins
+            .iter()
+            .position(|d| d.id.eq_ignore_ascii_case(id))
+            .ok_or_else(|| format!("no plugin {id} in {}", module.path.display()))?;
         let desc = module.plugins[i].clone();
         let shell_id = module.shell_ids[i];
         let spare = if shell_id == 0 { module.spare.lock().ok().and_then(|mut s| s.take()) } else { None };
         let inst = match spare {
             Some(inst) => inst,
-            None => unsafe { Instance::create(&module.entry, shell_id, &module.directory) }.map_err(|e| format!("{}: {e}", desc.name))?,
+            None => unsafe { Instance::create(&module.entry, shell_id, &module.directory) }
+                .map_err(|e| format!("{}: {e}", desc.name))?,
         };
         if shell_id != 0 && inst.unique_id() != shell_id {
             return Err(format!("{}: its shell did not create it", desc.name));
@@ -586,9 +611,18 @@ impl Plugin {
         self.ledger.set_tail((self.tail > 0).then(|| f64::from(self.tail) / f64::from(rate)));
         let t = self.inst.shared.time();
         // The tempo and meter are valid once the engine has given a transport.
-        self.inst.shared.set_time(TimeInfo { sample_rate: f64::from(rate), tempo: if t.tempo > 0.0 { t.tempo } else { 120.0 }, time_sig_numerator: 4, time_sig_denominator: 4, ..t });
+        self.inst.shared.set_time(TimeInfo {
+            sample_rate: f64::from(rate),
+            tempo: if t.tempo > 0.0 { t.tempo } else { 120.0 },
+            time_sig_numerator: 4,
+            time_sig_denominator: 4,
+            ..t
+        });
         if debug() {
-            eprintln!("[os-vst2] {} active at {rate} Hz (latency {}, ins {}, outs {})", self.desc.name, self.latency, self.ins, self.outs);
+            eprintln!(
+                "[os-vst2] {} active at {rate} Hz (latency {}, ins {}, outs {})",
+                self.desc.name, self.latency, self.ins, self.outs
+            );
         }
         true
     }
@@ -819,7 +853,8 @@ impl Plugin {
             right.copy_from_slice(left);
         }
         // Sound on an extra output counts too (a drum's own output).
-        let extra = (2..self.outs).any(|c| self.scratch[(self.ins + c) * max..(self.ins + c) * max + n].iter().any(|v| v.abs() > 1e-5));
+        let extra = (2..self.outs)
+            .any(|c| self.scratch[(self.ins + c) * max..(self.ins + c) * max + n].iter().any(|v| v.abs() > 1e-5));
         let loud = extra || left.iter().chain(right.iter()).any(|v| v.abs() > 1e-5);
         self.sounding = loud;
         self.steady += n as u64;
@@ -850,7 +885,9 @@ impl Plugin {
 
     /// The extra outputs' names: each pair's first channel's label, else its number.
     fn extra_names(&self) -> Vec<String> {
-        (0..engine::Instrument::extra_outputs(self)).map(|k| self.inst.output_label(2 + 2 * k).unwrap_or_else(|| format!("Output {}", k + 2))).collect()
+        (0..engine::Instrument::extra_outputs(self))
+            .map(|k| self.inst.output_label(2 + 2 * k).unwrap_or_else(|| format!("Output {}", k + 2)))
+            .collect()
     }
 
     /// Renders a host block in pieces: notes and automation inside it, the transport, an effect's input (`effect`: the
@@ -919,7 +956,13 @@ impl Plugin {
         let mac = cfg!(target_os = "macos");
         self.editor_scale = if mac && scale > 0.0 { scale } else { 1.0 };
         if !mac && scale > 0.0 {
-            self.inst.dispatch(op::CUSTOM, abi::fourcc(*b"PreS"), abi::fourcc(*b"AeCs") as isize, std::ptr::null_mut(), scale);
+            self.inst.dispatch(
+                op::CUSTOM,
+                abi::fourcc(*b"PreS"),
+                abi::fourcc(*b"AeCs") as isize,
+                std::ptr::null_mut(),
+                scale,
+            );
         }
         if let Ok(mut s) = self.inst.shared.size.lock() {
             *s = None;
@@ -969,7 +1012,8 @@ impl Plugin {
         // A state reaches an active plugin (it is activated first: issue #458). Its latency and channels were read at
         // activation; a plugin whose state changed them without saying so (`IO_CHANGED`) is set up again on the next
         // idle, as one that says so is.
-        if ok && self.rate != 0 && (self.inst.delay() != self.latency || self.inst.channels() != (self.ins, self.outs)) {
+        if ok && self.rate != 0 && (self.inst.delay() != self.latency || self.inst.channels() != (self.ins, self.outs))
+        {
             self.inst.shared.io_changed.store(true, Ordering::Release);
         }
         ok
@@ -1074,7 +1118,9 @@ impl ::host::Plugin for Plugin {
         }
         // SAFETY: plain data, filled by the plugin when it has properties.
         let mut props: ParameterProperties = unsafe { std::mem::zeroed() };
-        let has = self.inst.dispatch(op::PARAM_PROPERTIES, i as i32, 0, (&mut props as *mut ParameterProperties).cast(), 0.0) == 1;
+        let has =
+            self.inst.dispatch(op::PARAM_PROPERTIES, i as i32, 0, (&mut props as *mut ParameterProperties).cast(), 0.0)
+                == 1;
         let pf = if has { props.flags } else { 0 };
         let steps = if pf & abi::param_flags::SWITCH != 0 {
             1

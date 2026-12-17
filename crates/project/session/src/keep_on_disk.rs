@@ -31,4 +31,3 @@ pub fn keep_long(st: &crate::settings_file::SettingsStore, ch: &mut model::Chann
         s.sampler_flags = Some(s.sampler_flags.unwrap_or(ChannelSound::DEFAULT_FLAGS) | ChannelSound::KEEP_ON_DISK);
     }
 }
-

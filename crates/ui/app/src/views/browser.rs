@@ -176,10 +176,34 @@ pub const OPT_TABS_TEXT: &str = "tabtext";
 
 /// Show icons and text on tabs ▸: 0 Auto (names when the tabs are wide enough for them, else icons), 1 Icons, 2 Text.
 pub fn tabs_mode(s: &State) -> u8 {
-    if opt(s, OPT_TABS_ICONS) { 1 } else if opt(s, OPT_TABS_TEXT) { 2 } else { 0 }
+    if opt(s, OPT_TABS_ICONS) {
+        1
+    } else if opt(s, OPT_TABS_TEXT) {
+        2
+    } else {
+        0
+    }
 }
 
-pub const ALL_OPTS: &[&str] = &[OPT_TABS_ICONS, OPT_TABS_TEXT, OPT_PARENTS, OPT_EXPAND, OPT_FOLDERS, OPT_TOP, OPT_TYPE, OPT_TAGS, OPT_INDEX, OPT_REINDEX, OPT_AUTOHIDE, OPT_HIDEDRAG, OPT_CONTRAST, OPT_PREVIEW, OPT_SORT_TYPE, OPT_SORT_DATE, OPT_NOGROUP];
+pub const ALL_OPTS: &[&str] = &[
+    OPT_TABS_ICONS,
+    OPT_TABS_TEXT,
+    OPT_PARENTS,
+    OPT_EXPAND,
+    OPT_FOLDERS,
+    OPT_TOP,
+    OPT_TYPE,
+    OPT_TAGS,
+    OPT_INDEX,
+    OPT_REINDEX,
+    OPT_AUTOHIDE,
+    OPT_HIDEDRAG,
+    OPT_CONTRAST,
+    OPT_PREVIEW,
+    OPT_SORT_TYPE,
+    OPT_SORT_DATE,
+    OPT_NOGROUP,
+];
 
 pub fn opt(s: &State, k: &str) -> bool {
     s.browser_opts.contains(k)
@@ -220,10 +244,15 @@ pub fn rows(s: &State) -> Vec<Row> {
         }
     }
     if !opt(s, OPT_PARENTS) {
-        return all.into_iter().zip(hit.into_iter().zip(inside)).filter(|(_, (h, n))| *h || n.is_some()).map(|(mut r, (_, n))| {
-            r.depth = n.map_or(0, |d| r.depth - d);
-            r
-        }).collect();
+        return all
+            .into_iter()
+            .zip(hit.into_iter().zip(inside))
+            .filter(|(_, (h, n))| *h || n.is_some())
+            .map(|(mut r, (_, n))| {
+                r.depth = n.map_or(0, |d| r.depth - d);
+                r
+            })
+            .collect();
     }
     // Keep matches, what found folders hold, and their ancestors.
     let mut keep: Vec<bool> = hit.iter().zip(&inside).map(|(h, n)| *h || n.is_some()).collect();
@@ -276,7 +305,17 @@ fn tree(s: &State) -> Vec<Row> {
                 let label = root_label(s, path);
                 let open = s.browser_open.contains(&key) || search_opens(s, path, &label);
                 let icon = if open { Icon::FolderOpen } else { Icon::Folder };
-                out.push(Row { key: key.clone(), depth: 0, label, icon, cat: FOLDER, open: Some(open), bright: true, item: Item::None, path: Some(path.clone()) });
+                out.push(Row {
+                    key: key.clone(),
+                    depth: 0,
+                    label,
+                    icon,
+                    cat: FOLDER,
+                    open: Some(open),
+                    bright: true,
+                    item: Item::None,
+                    path: Some(path.clone()),
+                });
                 if open {
                     disk_rows(s, path, &key, 1, &mut out);
                 }
@@ -286,7 +325,17 @@ fn tree(s: &State) -> Vec<Row> {
         let (label, icon, cat) = ROOTS[r];
         let key = format!("{tab}:{label}");
         let open = is_open(s, &key);
-        out.push(Row { key: key.clone(), depth: 0, label: label.into(), icon, cat, open: Some(open), bright: open, item: Item::None, path: None });
+        out.push(Row {
+            key: key.clone(),
+            depth: 0,
+            label: label.into(),
+            icon,
+            cat,
+            open: Some(open),
+            bright: open,
+            item: Item::None,
+            path: None,
+        });
         if !open {
             continue;
         }
@@ -312,12 +361,32 @@ fn tree(s: &State) -> Vec<Row> {
 fn section(s: &State, parent: &str, label: &str, icon: Icon, cat: u8, out: &mut Vec<Row>) -> bool {
     let key = format!("{parent}/{label}");
     let open = is_open(s, &key);
-    out.push(Row { key, depth: 1, label: label.into(), icon, cat, open: Some(open), bright: open, item: Item::None, path: None });
+    out.push(Row {
+        key,
+        depth: 1,
+        label: label.into(),
+        icon,
+        cat,
+        open: Some(open),
+        bright: open,
+        item: Item::None,
+        path: None,
+    });
     open
 }
 
 fn leaf(out: &mut Vec<Row>, parent: &str, label: String, icon: Icon, cat: u8, bright: bool, item: Item) {
-    out.push(Row { key: format!("{parent}/{label}"), depth: 2, label, icon, cat, open: None, bright, item, path: None });
+    out.push(Row {
+        key: format!("{parent}/{label}"),
+        depth: 2,
+        label,
+        icon,
+        cat,
+        open: None,
+        bright,
+        item,
+        path: None,
+    });
 }
 
 /// Tree key of a dropped folder root (All tab).
@@ -360,7 +429,14 @@ pub fn list_dir(s: &State, dir: &Path) -> Rc<Vec<Entry>> {
                 .filter_map(|e| {
                     let md = crate::browser_index::listed_metadata(&e)?;
                     let name = e.file_name().to_string_lossy().into_owned();
-                    Some(Entry { name, path: e.path(), dir: md.is_dir(), size: md.len(), modified: md.modified().ok(), created: md.created().ok() })
+                    Some(Entry {
+                        name,
+                        path: e.path(),
+                        dir: md.is_dir(),
+                        size: md.len(),
+                        modified: md.modified().ok(),
+                        created: md.created().ok(),
+                    })
                 })
                 .collect()
         })
@@ -381,7 +457,9 @@ fn file_icon(name: &str) -> Icon {
         "mid" | "midi" => Icon::PianoRoll,
         "flp" | "lemon" => Icon::FileProject,
         "txt" | "url" | "pdf" | "nfo" | "rtf" | "htm" | "html" | "md" => Icon::FileText,
-        "fxp" | "fxb" | "fst" | "vstpreset" | "nmsv" | "spf" | "h2p" | "clap-preset" | "ospreset" | "oschannel" => Icon::FilePreset,
+        "fxp" | "fxb" | "fst" | "vstpreset" | "nmsv" | "spf" | "h2p" | "clap-preset" | "ospreset" | "oschannel" => {
+            Icon::FilePreset
+        }
         "zip" | "rar" | "7z" => Icon::FileZip,
         _ => Icon::FileBlank,
     }
@@ -391,7 +469,10 @@ fn file_icon(name: &str) -> Icon {
 fn file_item(name: &str, path: &str) -> Item {
     if crate::browser_index::is_audio_file(name) {
         Item::Sample(path.into())
-    } else if crate::presets::is_preset_file(Path::new(path)) || crate::presets::is_factory(Path::new(path)) || crate::channel_states::is_state_file(Path::new(path)) {
+    } else if crate::presets::is_preset_file(Path::new(path))
+        || crate::presets::is_factory(Path::new(path))
+        || crate::channel_states::is_state_file(Path::new(path))
+    {
         Item::Preset(path.into())
     } else {
         Item::File(path.into())
@@ -417,13 +498,36 @@ fn disk_rows(s: &State, dir: &Path, key: &str, depth: u8, out: &mut Vec<Row>) {
         if e.dir {
             let open = s.browser_open.contains(&k) || search_opens(s, &e.path, &e.name);
             let icon = if open { Icon::FolderOpen } else { Icon::Folder };
-            out.push(Row { key: k.clone(), depth, label: e.name.clone(), icon, cat: FOLDER, open: Some(open), bright: open, item: Item::None, path: Some(e.path.clone()) });
+            out.push(Row {
+                key: k.clone(),
+                depth,
+                label: e.name.clone(),
+                icon,
+                cat: FOLDER,
+                open: Some(open),
+                bright: open,
+                item: Item::None,
+                path: Some(e.path.clone()),
+            });
             if open {
                 disk_rows(s, &e.path, &k, depth.saturating_add(1), out);
             }
         } else {
-            let (label, item) = (crate::browser_index::disk_label(&e.name, &e.path, false), file_item(&e.name, &e.path.to_string_lossy()));
-            out.push(Row { key: k, depth, label, icon: file_icon(&e.name), cat: FILE, open: None, bright: false, item, path: Some(e.path.clone()) });
+            let (label, item) = (
+                crate::browser_index::disk_label(&e.name, &e.path, false),
+                file_item(&e.name, &e.path.to_string_lossy()),
+            );
+            out.push(Row {
+                key: k,
+                depth,
+                label,
+                icon: file_icon(&e.name),
+                cat: FILE,
+                open: None,
+                bright: false,
+                item,
+                path: Some(e.path.clone()),
+            });
         }
     }
 }
@@ -450,7 +554,17 @@ fn project_rows(s: &State, root: &str, cat: u8, out: &mut Vec<Row>) {
                 for (e, step) in s.session.history.entries(&s.session.settings) {
                     let icon = if s.session.history.undone(e) { Icon::Redo } else { Icon::Undo };
                     let (bright, item) = (s.session.history.current(e), Item::History(e));
-                    out.push(Row { key: format!("{parent}/{e}"), depth: 2, label: step.into(), icon, cat, open: None, bright, item, path: None });
+                    out.push(Row {
+                        key: format!("{parent}/{e}"),
+                        depth: 2,
+                        label: step.into(),
+                        icon,
+                        cat,
+                        open: None,
+                        bright,
+                        item,
+                        path: None,
+                    });
                 }
             }
             "Patterns" => {
@@ -467,7 +581,9 @@ fn project_rows(s: &State, root: &str, cat: u8, out: &mut Vec<Row>) {
                     let label = channel_label(s, i).unwrap_or_default();
                     plugin_node(s, out, &parent, label, Icon::Plug, cat, i == s.selected_channel, Item::Channel(i), i);
                     // A channel's container's plugins follow it, in its order (plugins/patcher §4.4).
-                    for mem in crate::container::members(&s.session, i as u16, crate::container::CHANNEL).unwrap_or_default() {
+                    for mem in
+                        crate::container::members(&s.session, i as u16, crate::container::CHANNEL).unwrap_or_default()
+                    {
                         let Some(key) = crate::container::member_key(&s.session, i, mem.id) else { continue };
                         let label = crate::container::member_label(&s.session, key).unwrap_or_default();
                         let icon = if mem.instrument { Icon::Plug } else { Icon::Speaker };
@@ -479,11 +595,27 @@ fn project_rows(s: &State, root: &str, cat: u8, out: &mut Vec<Row>) {
                 for m in &p.mixer {
                     for k in (0..m.slots.len()).filter(|&k| m.slots[k].is_some()) {
                         let label = crate::params::effect_label(&s.session, m.index, k as u8).unwrap_or_default();
-                        plugin_node(s, out, &parent, label, Icon::Speaker, cat, false, Item::None, crate::plugins::fx_key(m.index, k as u8));
+                        plugin_node(
+                            s,
+                            out,
+                            &parent,
+                            label,
+                            Icon::Speaker,
+                            cat,
+                            false,
+                            Item::None,
+                            crate::plugins::fx_key(m.index, k as u8),
+                        );
                         // A container's effects follow it, in its order (Haze's design: plugins/patcher §4.2).
                         let list = crate::container::members(&s.session, m.index, k as u8).unwrap_or_default();
                         for mem in &list {
-                            let Some(key) = crate::container::member_key(&s.session, crate::container::place_key(m.index, k as u8), mem.id) else { continue };
+                            let Some(key) = crate::container::member_key(
+                                &s.session,
+                                crate::container::place_key(m.index, k as u8),
+                                mem.id,
+                            ) else {
+                                continue;
+                            };
                             let label = crate::container::member_label(&s.session, key).unwrap_or_default();
                             plugin_node(s, out, &parent, label, Icon::Speaker, cat, false, Item::None, key);
                         }
@@ -519,7 +651,17 @@ fn data_folder_rows(s: &State, root: &str, dir: &Path, cat: u8, out: &mut Vec<Ro
     let key = format!("{root}/{PROJECT_DATA}");
     let open = is_open(s, &key);
     let icon = if open { Icon::FolderOpen } else { Icon::Folder };
-    out.push(Row { key: key.clone(), depth: 1, label: PROJECT_DATA.into(), icon, cat, open: Some(open), bright: open, item: Item::None, path: Some(dir.to_path_buf()) });
+    out.push(Row {
+        key: key.clone(),
+        depth: 1,
+        label: PROJECT_DATA.into(),
+        icon,
+        cat,
+        open: Some(open),
+        bright: open,
+        item: Item::None,
+        path: Some(dir.to_path_buf()),
+    });
     if open {
         disk_rows(s, dir, &key, 2, out);
     }
@@ -528,21 +670,56 @@ fn data_folder_rows(s: &State, root: &str, dir: &Path, cat: u8, out: &mut Vec<Ro
 /// A channel's row label under Generators.
 pub fn channel_label(s: &State, i: usize) -> Option<String> {
     let c = s.session.project.channels.get(i)?;
-    Some(c.name.clone().or_else(|| crate::project_plugins::plugin_title(c)).unwrap_or_else(|| format!("Channel {}", i + 1)))
+    Some(
+        c.name
+            .clone()
+            .or_else(|| crate::project_plugins::plugin_title(c))
+            .unwrap_or_else(|| format!("Channel {}", i + 1)),
+    )
 }
 
 /// A generator / effect row: a leaf, or a node listing its parameters when it is a hosted plugin that has some.
 #[allow(clippy::too_many_arguments)]
-fn plugin_node(s: &State, out: &mut Vec<Row>, parent: &str, label: String, icon: Icon, cat: u8, bright: bool, item: Item, key: usize) {
+fn plugin_node(
+    s: &State,
+    out: &mut Vec<Row>,
+    parent: &str,
+    label: String,
+    icon: Icon,
+    cat: u8,
+    bright: bool,
+    item: Item,
+    key: usize,
+) {
     if !s.session.params.has_params(key) {
         return leaf(out, parent, label, icon, cat, bright, item);
     }
     let k = format!("{parent}/{label}");
     let open = is_open(s, &k);
-    out.push(Row { key: k.clone(), depth: 2, label, icon, cat, open: Some(open), bright: bright || open, item, path: None });
+    out.push(Row {
+        key: k.clone(),
+        depth: 2,
+        label,
+        icon,
+        cat,
+        open: Some(open),
+        bright: bright || open,
+        item,
+        path: None,
+    });
     if open {
         for (index, e) in s.session.params.visible(key) {
-            out.push(Row { key: format!("{k}/{index}"), depth: 3, label: e.name.clone(), icon: Icon::Slide, cat, open: None, bright: false, item: Item::Param(key, index), path: None });
+            out.push(Row {
+                key: format!("{k}/{index}"),
+                depth: 3,
+                label: e.name.clone(),
+                icon: Icon::Slide,
+                cat,
+                open: None,
+                bright: false,
+                item: Item::Param(key, index),
+                path: None,
+            });
         }
     }
 }
@@ -551,7 +728,10 @@ fn plugin_node(s: &State, out: &mut Vec<Row>, parent: &str, label: String, icon:
 /// name), each listing the user's presets (sub-folders as folders), then a "Factory" folder with the factory ones.
 fn preset_rows(s: &State, root: &str, cat: u8, out: &mut Vec<Row>) {
     let user_root = crate::presets::root();
-    let mut plugins: Vec<String> = user_root.as_deref().map(|r| list_dir(s, r).iter().filter(|e| e.dir).map(|e| e.name.clone()).collect()).unwrap_or_default();
+    let mut plugins: Vec<String> = user_root
+        .as_deref()
+        .map(|r| list_dir(s, r).iter().filter(|e| e.dir).map(|e| e.name.clone()).collect())
+        .unwrap_or_default();
     for f in crate::presets::factory_plugins() {
         if !plugins.iter().any(|p| p == f) {
             plugins.push(f.to_string());
@@ -560,12 +740,32 @@ fn preset_rows(s: &State, root: &str, cat: u8, out: &mut Vec<Row>) {
     plugins.sort_by_key(|p| p.to_lowercase());
     let preset = |out: &mut Vec<Row>, parent: &str, depth: u8, label: String, path: &Path| {
         let disk = (!crate::presets::is_factory(path)).then(|| path.to_path_buf());
-        out.push(Row { key: format!("{parent}/{label}"), depth, label, icon: Icon::FilePreset, cat, open: None, bright: false, item: Item::Preset(path.to_string_lossy().into_owned()), path: disk });
+        out.push(Row {
+            key: format!("{parent}/{label}"),
+            depth,
+            label,
+            icon: Icon::FilePreset,
+            cat,
+            open: None,
+            bright: false,
+            item: Item::Preset(path.to_string_lossy().into_owned()),
+            path: disk,
+        });
     };
     let folder = |out: &mut Vec<Row>, key: &str, depth: u8, label: &str| -> bool {
         let open = is_open(s, key);
         let icon = if open { Icon::FolderOpen } else { Icon::Folder };
-        out.push(Row { key: key.to_string(), depth, label: label.into(), icon, cat: FOLDER, open: Some(open), bright: open, item: Item::None, path: None });
+        out.push(Row {
+            key: key.to_string(),
+            depth,
+            label: label.into(),
+            icon,
+            cat: FOLDER,
+            open: Some(open),
+            bright: open,
+            item: Item::None,
+            path: None,
+        });
         open
     };
     for plugin in plugins {
@@ -603,17 +803,39 @@ fn preset_rows(s: &State, root: &str, cat: u8, out: &mut Vec<Row>) {
 /// The plugin menus' generators and effects (spec §2, ui/plugin-menu.md §5): Generators and Effects by category, then
 /// Installed with both by format.
 fn plugin_rows(s: &State, root: &str, cat: u8, out: &mut Vec<Row>) {
-    let lists = [("Generators", Icon::Plug, &s.plugdb.lists.gens, false), ("Effects", Icon::Speaker, &s.plugdb.lists.fx, true)];
+    let lists =
+        [("Generators", Icon::Plug, &s.plugdb.lists.gens, false), ("Effects", Icon::Speaker, &s.plugdb.lists.fx, true)];
     let folder = |out: &mut Vec<Row>, key: String, depth: u8, label: &str| -> bool {
         let open = is_open(s, &key);
         let icon = if open { Icon::FolderOpen } else { Icon::Folder };
-        out.push(Row { key, depth, label: label.into(), icon, cat, open: Some(open), bright: open, item: Item::None, path: None });
+        out.push(Row {
+            key,
+            depth,
+            label: label.into(),
+            icon,
+            cat,
+            open: Some(open),
+            bright: open,
+            item: Item::None,
+            path: None,
+        });
         open
     };
-    let plugin = |out: &mut Vec<Row>, parent: &str, depth: u8, e: &crate::plugin_db::Entry, icon: Icon, effect: bool| {
-        let item = if effect { Item::Effect(e.index) } else { Item::Generator(e.index) };
-        out.push(Row { key: format!("{parent}/{}", e.label), depth, label: e.label.clone(), icon, cat, open: None, bright: false, item, path: None });
-    };
+    let plugin =
+        |out: &mut Vec<Row>, parent: &str, depth: u8, e: &crate::plugin_db::Entry, icon: Icon, effect: bool| {
+            let item = if effect { Item::Effect(e.index) } else { Item::Generator(e.index) };
+            out.push(Row {
+                key: format!("{parent}/{}", e.label),
+                depth,
+                label: e.label.clone(),
+                icon,
+                cat,
+                open: None,
+                bright: false,
+                item,
+                path: None,
+            });
+        };
     for &(name, icon, list, effect) in &lists {
         if !section(s, root, name, icon, cat, out) {
             continue;
@@ -631,7 +853,17 @@ fn plugin_rows(s: &State, root: &str, cat: u8, out: &mut Vec<Row>) {
         // open), in both sections, as it holds instruments on a channel and effects in a slot. Dragged with Shift it
         // wraps the plugin it is dropped on (`App::drop_container_on_slot`, `App::drop_container_on_rack`).
         let label = crate::container::CONTAINER.to_string();
-        out.push(Row { key: format!("{parent}/{label}"), depth: 2, label, icon, cat, open: None, bright: false, item: Item::Container, path: None });
+        out.push(Row {
+            key: format!("{parent}/{label}"),
+            depth: 2,
+            label,
+            icon,
+            cat,
+            open: None,
+            bright: false,
+            item: Item::Container,
+            path: None,
+        });
     }
     if !section(s, root, INSTALLED, Icon::Plug, cat, out) {
         return;
@@ -642,7 +874,9 @@ fn plugin_rows(s: &State, root: &str, cat: u8, out: &mut Vec<Row>) {
             continue;
         }
         for f in [BUILT_IN, "CLAP", "VST3", "VST2", "native"] {
-            let of = |e: &&crate::plugin_db::Entry| if e.builtin { f == BUILT_IN } else { f == crate::plugin_db::format_label(e.format) };
+            let of = |e: &&crate::plugin_db::Entry| {
+                if e.builtin { f == BUILT_IN } else { f == crate::plugin_db::format_label(e.format) }
+            };
             let key = format!("{parent}/{f}");
             if list.iter().any(|e| of(&e)) && folder(out, key.clone(), 3, if f == "native" { "Native" } else { f }) {
                 for e in list.iter().filter(of) {
@@ -660,7 +894,17 @@ fn fav_rows(s: &State, out: &mut Vec<Row>) {
     for (list, icon, effect) in [(&s.plugdb.lists.gens, Icon::Plug, false), (&s.plugdb.lists.fx, Icon::Speaker, true)] {
         for e in list.iter().filter(|e| e.favorite) {
             let item = if effect { Item::Effect(e.index) } else { Item::Generator(e.index) };
-            out.push(Row { key: format!("{root}plugin:{}", e.uid), depth: 0, label: e.label.clone(), icon, cat: 1, open: None, bright: false, item, path: None });
+            out.push(Row {
+                key: format!("{root}plugin:{}", e.uid),
+                depth: 0,
+                label: e.label.clone(),
+                icon,
+                cat: 1,
+                open: None,
+                bright: false,
+                item,
+                path: None,
+            });
         }
     }
     let mut files: Vec<&crate::browser::Fav> = s.browser_favs.iter().collect();
@@ -673,7 +917,17 @@ fn fav_rows(s: &State, out: &mut Vec<Row>) {
         let item = file_item(&name, &f.path);
         // A factory preset has no file; a file that is gone is still listed, without its info.
         let disk = (!factory && p.exists()).then_some(p);
-        out.push(Row { key: format!("{root}{}", f.path), depth: 0, label: f.label.clone(), icon, cat: FILE, open: None, bright: false, item, path: disk });
+        out.push(Row {
+            key: format!("{root}{}", f.path),
+            depth: 0,
+            label: f.label.clone(),
+            icon,
+            cat: FILE,
+            open: None,
+            bright: false,
+            item,
+            path: disk,
+        });
     }
 }
 
@@ -806,7 +1060,10 @@ fn paint_wave(ui: &mut Ui, s: &State, sample: &str, slot: Rect, list: Rect) {
         const TRAIL: usize = 24;
         for k in 1..=TRAIL {
             let u = 1.0 - k as f32 / (TRAIL + 1) as f32;
-            ui.c.fill_rect(Rect::new(x - k as f32, inner.y, 1.0, inner.h), t.h(0x9d7a54).with_alpha((u * u * 150.0) as u8));
+            ui.c.fill_rect(
+                Rect::new(x - k as f32, inner.y, 1.0, inner.h),
+                t.h(0x9d7a54).with_alpha((u * u * 150.0) as u8),
+            );
         }
         ui.c.fill_rect(Rect::new(x, inner.y, 1.0, inner.h), t.h(0xf8bc7e));
         ui.c.pop_clip();
@@ -816,7 +1073,11 @@ fn paint_wave(ui: &mut Ui, s: &State, sample: &str, slot: Rect, list: Rect) {
     let bhov = ui.hit(b, Action::BrowserWavePlay, if at.is_some() { "Stop the preview" } else { "Play the sample" });
     ui.c.fill_rrect(b, 2.0, t.s(0x0f1519));
     let face = if at.is_some() { t.h(0xda833a) } else { t.s(0x878787) };
-    ui.c.fill_rrect(Rect::new(b.x + 1.0, b.y + 1.0, b.w - 2.0, b.h - 2.0), 2.0, if bhov { face.shade(0.15) } else { face });
+    ui.c.fill_rrect(
+        Rect::new(b.x + 1.0, b.y + 1.0, b.w - 2.0, b.h - 2.0),
+        2.0,
+        if bhov { face.shade(0.15) } else { face },
+    );
     let (cx, cy) = (b.x + b.w / 2.0, b.y + b.h / 2.0);
     if at.is_some() {
         ui.c.fill_rect(Rect::new(cx - 3.0, cy - 2.5, 6.0, 5.0), t.s(0x000000));
@@ -881,16 +1142,26 @@ fn local_time(t: std::time::SystemTime) -> Option<(u16, u16, u16, u16, u16, u16)
 fn paint_info(ui: &mut Ui, s: &State, path: &Path, r: Rect) {
     let t = ui.t;
     ui.c.fill_rect(r, t.browser_tabs);
-    icons::draw(ui.c, Icon::FolderPlus, Rect::new(r.right() - 52.0, r.bottom() - 50.0, 44.0, 44.0), t.browser_tabs.shade(0.1));
+    icons::draw(
+        ui.c,
+        Icon::FolderPlus,
+        Rect::new(r.right() - 52.0, r.bottom() - 50.0, 44.0, 44.0),
+        t.browser_tabs.shade(0.1),
+    );
     let md = std::fs::metadata(path).ok();
     let dir = md.as_ref().is_some_and(|m| m.is_dir());
-    let size = if dir { list_dir(s, path).iter().filter(|e| !e.dir).map(|e| e.size).sum() } else { md.as_ref().map_or(0, |m| m.len()) };
+    let size = if dir {
+        list_dir(s, path).iter().filter(|e| !e.dir).map(|e| e.size).sum()
+    } else {
+        md.as_ref().map_or(0, |m| m.len())
+    };
     let date = md.and_then(|m| m.modified().ok()).map(date_text).unwrap_or_default();
     let f = ui::Font::new(13);
     let (lx, vx, lh) = (r.x + 5.0, r.x + 40.0, 15.0);
     let vw = r.right() - vx - 4.0;
     let mut y = r.y + 3.0;
-    let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
+    let title =
+        path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
     for (k, v) in [("Title", title), ("Date", date), ("Size", size_text(size))] {
         ui.c.text(f, lx, y, t.text_dim, k);
         ui.c.text_clip(f, vx, y, vw, t.text, &v);
@@ -971,10 +1242,20 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     if mhov || menu_open {
         ui.c.stroke_rrect(Rect::new(3.0, 86.0 + dy, 15.0, 16.0), 2.0, 1.2, t.browser_tab_outline);
     }
-    icons::draw(ui.c, Icon::ArrowRight, Rect::new(5.0, 87.0 + dy, 12.0, 14.0), if mhov || menu_open { t.glyph } else { t.text_dim });
+    icons::draw(
+        ui.c,
+        Icon::ArrowRight,
+        Rect::new(5.0, 87.0 + dy, 12.0, 14.0),
+        if mhov || menu_open { t.glyph } else { t.text_dim },
+    );
     // Collapse structure and Reread structure (spec §4, "Title-bar icons"): outlined like the ▸ while hovered.
     for (r, icon, action, hint) in [
-        (Rect::new(17.0, 85.0 + dy, 16.0, 18.0), Icon::ArrowUp, Action::BrowserCollapse, "Collapse structure (Ctrl+Up)"),
+        (
+            Rect::new(17.0, 85.0 + dy, 16.0, 18.0),
+            Icon::ArrowUp,
+            Action::BrowserCollapse,
+            "Collapse structure (Ctrl+Up)",
+        ),
         (Rect::new(33.0, 85.0 + dy, 15.0, 18.0), Icon::Back, Action::BrowserReread, "Reread structure (Ctrl+R)"),
     ] {
         let hov = ui.hit(r, action, hint);
@@ -1000,7 +1281,11 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     };
     for (i, icon) in [Icon::Wave, Icon::Page, Icon::Speaker, Icon::Star].into_iter().enumerate() {
         let cx = if names { 2.0 + tab_w * (i as f32 + 0.5) } else { 25.0 + 50.0 * i as f32 };
-        let rr = if names { Rect::new(cx - tab_w / 2.0 + 1.0, 108.0 + dy, tab_w - 2.0, 30.0) } else { Rect::new(cx - 18.0, 108.0 + dy, 36.0, 30.0) };
+        let rr = if names {
+            Rect::new(cx - tab_w / 2.0 + 1.0, 108.0 + dy, tab_w - 2.0, 30.0)
+        } else {
+            Rect::new(cx - 18.0, 108.0 + dy, 36.0, 30.0)
+        };
         let hov = ui.hit(rr, Action::BrowserTab(i), TIPS[i]);
         if i == s.browser_tab {
             ui.c.stroke_rrect(rr, 4.0, 1.5, t.browser_tab_outline);
@@ -1062,7 +1347,13 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             FILE => t.text.shade(-0.08),
             c => cats[usize::from(c).min(1)],
         };
-        let c = if row.bright { base.shade(0.12) } else if row.depth > 0 { base.shade(-0.06) } else { base };
+        let c = if row.bright {
+            base.shade(0.12)
+        } else if row.depth > 0 {
+            base.shade(-0.06)
+        } else {
+            base
+        };
         let c = if matches!(row.item, Item::History(e) if s.session.history.undone(e)) { t.text_faint } else { c };
         // Expander: only an opened node shows its ▾ in the gutter (FL screenshots, spec §2).
         if row.open == Some(true) && s.browser_search.is_empty() {
@@ -1147,15 +1438,29 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     // With text in the box the magnifier becomes a cross that clears it (§5).
     if s.browser_search.is_empty() {
         let hov = ui.hit(glass, Action::BrowserSearch, "Search the browser (Enter = find next, Esc = clear)");
-        icons::draw(ui.c, Icon::Search, Rect::new(glass.x + 2.0, fy + 5.0, 17.0, 17.0), if hov { t.browser_search.shade(0.2) } else { t.browser_search });
+        icons::draw(
+            ui.c,
+            Icon::Search,
+            Rect::new(glass.x + 2.0, fy + 5.0, 17.0, 17.0),
+            if hov { t.browser_search.shade(0.2) } else { t.browser_search },
+        );
     } else {
         let hov = ui.hit(glass, Action::BrowserClear, "Clear the search");
-        icons::draw(ui.c, Icon::Close, Rect::new(glass.x + 3.0, fy + 6.0, 15.0, 15.0), if hov { t.browser_search.shade(0.2) } else { t.browser_search });
+        icons::draw(
+            ui.c,
+            Icon::Close,
+            Rect::new(glass.x + 3.0, fy + 6.0, 15.0, 15.0),
+            if hov { t.browser_search.shade(0.2) } else { t.browser_search },
+        );
     }
     // Splitter: drags the browser's width (§9).
     ui.c.fill_rect(Rect::new(bw, r.y, 6.0, r.h), t.splitter);
     ui.c.fill_rect(Rect::new(bw + 6.0, r.y, 2.0, r.h), t.splitter_dark);
-    ui.hit(Rect::new(bw, r.y, SPLITTER, r.h), Action::BrowserSplitter, "Browser: drag to resize, double-click for the default width");
+    ui.hit(
+        Rect::new(bw, r.y, SPLITTER, r.h),
+        Action::BrowserSplitter,
+        "Browser: drag to resize, double-click for the default width",
+    );
 }
 
 /// The splitter's width right of the browser panel.

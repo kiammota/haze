@@ -109,13 +109,19 @@ impl App {
         // Snap incoming MIDI ▸ Snap all devices (spec: ui/piano-scale-snap.md §4).
         crate::scale_snap::devices(&self.state, &mut evs);
         let pedal = prefs::check(&prefs::FOOT_PEDAL);
-        let notes = evs.iter().any(|e| matches!(e.msg, Msg::On { .. } | Msg::Off { .. }) || pedal && matches!(e.msg, Msg::Cc { n: 64, .. }));
+        let notes = evs.iter().any(|e| {
+            matches!(e.msg, Msg::On { .. } | Msg::Off { .. }) || pedal && matches!(e.msg, Msg::Cc { n: 64, .. })
+        });
         if evs.iter().any(|e| matches!(e.msg, Msg::On { .. })) {
             self.key_tap();
         }
         if std::env::var_os("OS_DEBUG").is_some() {
             let waited = evs.iter().map(|e| e.at.elapsed()).max().unwrap_or_default();
-            eprintln!("[midi] {} message(s), the oldest waited {:.2} ms for the window", evs.len(), waited.as_secs_f64() * 1000.0);
+            eprintln!(
+                "[midi] {} message(s), the oldest waited {:.2} ms for the window",
+                evs.len(),
+                waited.as_secs_f64() * 1000.0
+            );
         }
         let to = self.midi_to();
         let then = midi_notes::events_in(&mut self.state.session, evs, to);
@@ -141,7 +147,11 @@ impl App {
                 }
                 Then::Cc { dev, ch, n, v } => {
                     if !self.remote_cc(&dev, ch, n, v) {
-                        midi_notes::forward_in(&mut self.state.session, Msg::Cc { ch, n, v }, self.state.selected_channel);
+                        midi_notes::forward_in(
+                            &mut self.state.session,
+                            Msg::Cc { ch, n, v },
+                            self.state.selected_channel,
+                        );
                     }
                 }
                 Then::Transport { dev, msg } => {
@@ -184,7 +194,8 @@ impl App {
         }
         let mut at: Vec<u32> = self
             .state
-            .session.project
+            .session
+            .project
             .arrangement()
             .map(|a| a.markers.iter().filter(|m| m.kind != model::TimeMarker::SIGNATURE).map(|m| m.position).collect())
             .unwrap_or_default();
@@ -224,9 +235,12 @@ impl App {
     /// Master sync (spec §7): the outputs with Send master sync while Enable MIDI output and master sync are on; and
     /// while Enable MIDI output is on, the outputs with a port, for Lemon MIDI Out (spec: plugins/midi-out.md §6.4).
     fn midi_out_tick(&mut self) {
-        let send = Switch::Output.on(&self.state.session.settings) && Switch::MasterSync.on(&self.state.session.settings);
+        let send =
+            Switch::Output.on(&self.state.session.settings) && Switch::MasterSync.on(&self.state.session.settings);
         let sync = if send {
-            self.state.session.midi
+            self.state
+                .session
+                .midi
                 .outputs
                 .iter()
                 .filter_map(|name| {
@@ -260,7 +274,6 @@ impl App {
         };
         self.state.session.midi_out.configure(c);
     }
-
 }
 
 /// Settings > MIDI's controls (`views::midi_page`) and the OPTIONS menu's MIDI switches.
@@ -299,12 +312,18 @@ impl App {
                 };
                 cfg::set_output(&self.state.session.settings, &name, c);
                 let mut msg = format!("{name}: {what} {}", if on { "on" } else { "off" });
-                if m == MAct::OutSync && on && !(Switch::MasterSync.on(&self.state.session.settings) && Switch::Output.on(&self.state.session.settings)) {
+                if m == MAct::OutSync
+                    && on
+                    && !(Switch::MasterSync.on(&self.state.session.settings)
+                        && Switch::Output.on(&self.state.session.settings))
+                {
                     msg.push_str(" (OPTIONS > Enable MIDI master sync is off)");
                 }
                 self.state.message = Some(msg);
             }
-            MAct::Curve(of) => self.state.midi.curve = Some(CurveEdit { of, curve: cfg::curve(&self.state.session.settings, of) }),
+            MAct::Curve(of) => {
+                self.state.midi.curve = Some(CurveEdit { of, curve: cfg::curve(&self.state.session.settings, of) })
+            }
             MAct::CurveClose => self.state.midi.curve = None,
             MAct::CurveReset => {
                 if let Some(e) = self.state.midi.curve.as_mut() {
@@ -540,7 +559,10 @@ mod tests {
         app.multilink_knob(Target::Knob(KnobId::MasterVol));
         app.midi_notes(vec![cc(30, 64), cc(31, 64)]);
         assert_eq!(crate::remote::link_of(&crate::settings_file::store(), pan).map(|l| l.cc), Some(30));
-        assert_eq!(crate::remote::link_of(&crate::settings_file::store(), Target::Knob(KnobId::MasterVol)).map(|l| l.cc), Some(31));
+        assert_eq!(
+            crate::remote::link_of(&crate::settings_file::store(), Target::Knob(KnobId::MasterVol)).map(|l| l.cc),
+            Some(31)
+        );
         assert!(!app.state.multilink.on, "the queue is empty: off");
         // An unlinked controller goes to the instrument; Remove link drops the link.
         assert!(!app.remote_cc("Test", 0, 99, 1));
@@ -557,7 +579,15 @@ mod tests {
         let mut app = App::new(None);
         app.state.session.midi = crate::midi_in::MidiIn::open(&crate::settings_file::store(), || {});
         app.state.session.midi_out = crate::midi_out::MidiOut::start(app.state.session.transport.watch());
-        let name = app.state.session.midi.outputs.iter().find(|n| n.contains("LemonKeys")).cloned().expect("a LemonKeys output");
+        let name = app
+            .state
+            .session
+            .midi
+            .outputs
+            .iter()
+            .find(|n| n.contains("LemonKeys"))
+            .cloned()
+            .expect("a LemonKeys output");
         let input = midir::MidiInput::new("Haze clock test").unwrap();
         let port = input.ports().into_iter().find(|p| input.port_name(p).is_ok_and(|n| n.contains("LemonKeys")));
         let got: Arc<Mutex<Vec<u8>>> = Arc::default();

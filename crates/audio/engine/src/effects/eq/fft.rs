@@ -64,7 +64,8 @@ mod tests {
     fn matches_the_definition_and_inverts() {
         let n = 16;
         let fft = Fft::new(n);
-        let x: Vec<(f64, f64)> = (0..n).map(|i| ((i as f64 * 0.37).sin() + 0.1 * i as f64, (i as f64 * 1.3).cos())).collect();
+        let x: Vec<(f64, f64)> =
+            (0..n).map(|i| ((i as f64 * 0.37).sin() + 0.1 * i as f64, (i as f64 * 1.3).cos())).collect();
         let (mut re, mut im): (Vec<f64>, Vec<f64>) = x.iter().copied().unzip();
         fft.run(&mut re, &mut im, false);
         for k in 0..n {

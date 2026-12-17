@@ -63,7 +63,8 @@ impl App {
             return;
         };
         let Some(dir) = crate::midi_file::clipboard_dir() else { return };
-        let path = (1..).map(|n| dir.join(format!("Audio clipboard {n}.wav"))).find(|p| !p.exists()).expect("a free name");
+        let path =
+            (1..).map(|n| dir.join(format!("Audio clipboard {n}.wav"))).find(|p| !p.exists()).expect("a free name");
         match std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, bytes)) {
             Ok(()) => {
                 self.add_browser_folder(dir);
@@ -77,7 +78,9 @@ impl App {
 
 #[cfg(windows)]
 mod win {
-    use windows_sys::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard};
+    use windows_sys::Win32::System::DataExchange::{
+        CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
+    };
     use windows_sys::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 
     /// The clipboard's standard wave format (`CF_WAVE`).
@@ -171,7 +174,9 @@ mod tests {
     #[test]
     fn save_audio_clipboard_to_browser() {
         let mut app = App::new(None);
-        let at = (0..60).find(|&i| item_at(TOOLS_MENU, i).is_some_and(|it| it.label == crate::views::menus::SAVE_AUDIO_CLIP_LABEL)).unwrap();
+        let at = (0..60)
+            .find(|&i| item_at(TOOLS_MENU, i).is_some_and(|it| it.label == crate::views::menus::SAVE_AUDIO_CLIP_LABEL))
+            .unwrap();
         let entry = item_at(TOOLS_MENU, at).unwrap();
         assert!(works(TOOLS_MENU, entry));
         super::set_for_test(None);

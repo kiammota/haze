@@ -50,7 +50,10 @@ mod tests {
         assert_eq!(a.state.session.plugins.sytrus_file_state(row), Some(Vec::new()));
         a.save_to(path.clone());
         let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
-        assert_eq!((saved.channels[row].plugin.as_deref(), saved.channels[row].plugin_state.as_deref()), (Some(FILE_NAME), None));
+        assert_eq!(
+            (saved.channels[row].plugin.as_deref(), saved.channels[row].plugin_state.as_deref()),
+            (Some(FILE_NAME), None)
+        );
 
         // A patch goes in (as a preset load does), the project is saved and reopened.
         let fl = saw_state();
@@ -69,5 +72,4 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         assert_eq!(again.channels[row], saved.channels[row]);
     }
-
 }

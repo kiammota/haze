@@ -109,7 +109,11 @@ impl Paint {
     /// The colour word the state keeps after the five settings: 0xAARRGGBB, premultiplied. The gradient colours
     /// (`is_gradient`) fold their object opacity into the alpha; the other targets keep only the colour opacity.
     pub fn word(&self, gradient: bool) -> u32 {
-        let a = if gradient { self.object.clamp(0, 256) * self.color.clamp(0, 256) / 256 } else { self.color.clamp(0, 256) };
+        let a = if gradient {
+            self.object.clamp(0, 256) * self.color.clamp(0, 256) / 256
+        } else {
+            self.color.clamp(0, 256)
+        };
         let a = (a - 1).clamp(0, 255) as u32;
         let [r, g, b] = self.rgb();
         let q = |c: f32| ((c * 255.0).round() as u32 * a / 255).min(255);
@@ -154,7 +158,8 @@ impl Mode {
 }
 
 /// The meter's ballistics, by their stored value.
-pub const METER_MODES: [(i32, &str); 6] = [(0, "Peak"), (1, "PPM"), (2, "RMS"), (3, "Vu"), (4, "Leq(A)"), (5, "ITU-R BS.1770")];
+pub const METER_MODES: [(i32, &str); 6] =
+    [(0, "Peak"), (1, "PPM"), (2, "RMS"), (3, "Vu"), (4, "Leq(A)"), (5, "ITU-R BS.1770")];
 /// The vectorscope's drawing, by its stored value.
 pub const VECTOR_MODES: [&str; 4] = ["String", "Spaghetti", "Tube", "Glowstick"];
 
@@ -431,7 +436,12 @@ impl State {
             i(&mut o, v);
         }
         flags(&mut o, [self.pinch, self.interpolate, self.visible, self.on_desktop]);
-        o.extend_from_slice(&[self.spare, u8::from(self.keep_in_front), self.meter_mode.clamp(0, 255) as u8, u8::from(self.auto_mode)]);
+        o.extend_from_slice(&[
+            self.spare,
+            u8::from(self.keep_in_front),
+            self.meter_mode.clamp(0, 255) as u8,
+            u8::from(self.auto_mode),
+        ]);
         for v in [self.corners, self.separation, self.vector_length, self.vector_thickness, self.vector_mode] {
             i(&mut o, v);
         }

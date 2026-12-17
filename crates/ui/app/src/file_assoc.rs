@@ -28,7 +28,8 @@ const CLASSES: &str = r"Software\Classes";
 /// Windows' "Open with ▸ Always" choice for `.flp` (`Root::User`), value `ProgId`.
 const USER_CHOICE: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.flp\UserChoice";
 /// The hint bar's text when a `UserChoice` keeps another program after a tick (spec).
-pub const BLOCKED_HINT: &str = "Windows opens .flp files with another program: choose Haze under Open with ▸ Choose another app";
+pub const BLOCKED_HINT: &str =
+    "Windows opens .flp files with another program: choose Haze under Open with ▸ Choose another app";
 
 /// Where a read looks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -103,7 +104,9 @@ pub fn runs(command: &str, program: &str) -> bool {
 
 /// Whether a `UserChoice` names a program other than `program`: then Windows keeps opening `.flp` files with it.
 pub fn blocked(program: &str, seen: &Seen) -> bool {
-    seen.user_choice.as_ref().is_some_and(|(id, command)| !id.eq_ignore_ascii_case(PROG_ID) && !command.as_deref().is_some_and(|c| runs(c, program)))
+    seen.user_choice.as_ref().is_some_and(|(id, command)| {
+        !id.eq_ignore_ascii_case(PROG_ID) && !command.as_deref().is_some_and(|c| runs(c, program))
+    })
 }
 
 /// What the check shows (spec: "The check shows the truth"): the per-user `.flp` type's open command runs `program`
@@ -211,7 +214,8 @@ mod reg {
     use std::ptr::{null, null_mut};
     use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
     use windows_sys::Win32::System::Registry::{
-        RegDeleteKeyValueW, RegDeleteKeyW, RegDeleteTreeW, RegGetValueW, RegSetKeyValueW, HKEY, HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ,
+        RegDeleteKeyValueW, RegDeleteKeyW, RegDeleteTreeW, RegGetValueW, RegSetKeyValueW, HKEY, HKEY_CLASSES_ROOT,
+        HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ,
     };
     use windows_sys::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
 
@@ -233,13 +237,18 @@ mod reg {
         let (k, n) = (wide(&path), wide(name));
         let mut bytes = 0u32;
         // SAFETY: `k` and `n` are NUL-terminated; a null data pointer asks only for the size.
-        if unsafe { RegGetValueW(hkey, k.as_ptr(), n.as_ptr(), RRF_RT_REG_SZ, null_mut(), null_mut(), &mut bytes) } != ERROR_SUCCESS {
+        if unsafe { RegGetValueW(hkey, k.as_ptr(), n.as_ptr(), RRF_RT_REG_SZ, null_mut(), null_mut(), &mut bytes) }
+            != ERROR_SUCCESS
+        {
             return None;
         }
         let mut buf = vec![0u16; bytes as usize / 2 + 1];
         let mut bytes = (buf.len() * 2) as u32;
         // SAFETY: `buf` holds `bytes` bytes.
-        if unsafe { RegGetValueW(hkey, k.as_ptr(), n.as_ptr(), RRF_RT_REG_SZ, null_mut(), buf.as_mut_ptr().cast(), &mut bytes) } != ERROR_SUCCESS {
+        if unsafe {
+            RegGetValueW(hkey, k.as_ptr(), n.as_ptr(), RRF_RT_REG_SZ, null_mut(), buf.as_mut_ptr().cast(), &mut bytes)
+        } != ERROR_SUCCESS
+        {
             return None;
         }
         let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
@@ -255,7 +264,16 @@ mod reg {
                 Op::Set { key, name, data } => {
                     let (k, n, d) = (wide(&format!(r"{CLASSES}\{key}")), wide(name), wide(data));
                     // SAFETY: NUL-terminated strings; `d` is `d.len() * 2` bytes, its NUL included as REG_SZ wants.
-                    unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, k.as_ptr(), n.as_ptr(), REG_SZ, d.as_ptr().cast(), (d.len() * 2) as u32) == ERROR_SUCCESS }
+                    unsafe {
+                        RegSetKeyValueW(
+                            HKEY_CURRENT_USER,
+                            k.as_ptr(),
+                            n.as_ptr(),
+                            REG_SZ,
+                            d.as_ptr().cast(),
+                            (d.len() * 2) as u32,
+                        ) == ERROR_SUCCESS
+                    }
                 }
                 Op::DeleteValue { key, name } => {
                     let (k, n) = (wide(&format!(r"{CLASSES}\{key}")), wide(name));
@@ -265,7 +283,8 @@ mod reg {
                 Op::DeleteTree { key } => {
                     let k = wide(&format!(r"{CLASSES}\{key}"));
                     // SAFETY: NUL-terminated string. The tree's contents, then the key itself.
-                    gone(unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, k.as_ptr()) }) && gone(unsafe { RegDeleteKeyW(HKEY_CURRENT_USER, k.as_ptr()) })
+                    gone(unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, k.as_ptr()) })
+                        && gone(unsafe { RegDeleteKeyW(HKEY_CURRENT_USER, k.as_ptr()) })
                 }
             };
         }
@@ -317,7 +336,8 @@ mod reg {
         match root {
             Root::Classes => value(&full("HKCU", &format!(r"{CLASSES}\{key}")), name),
             Root::User => value(&full("HKCU", key), name),
-            Root::Merged => value(&full("HKCU", &format!(r"{CLASSES}\{key}")), name).or_else(|| value(&full("HKLM", &format!(r"{CLASSES}\{key}")), name)),
+            Root::Merged => value(&full("HKCU", &format!(r"{CLASSES}\{key}")), name)
+                .or_else(|| value(&full("HKLM", &format!(r"{CLASSES}\{key}")), name)),
         }
     }
 
@@ -365,7 +385,12 @@ mod tests {
     fn other_registration() {
         reg::put("HKCU", r"Software\Classes\.flp", "", FL_TYPE);
         reg::put("HKCU", r"Software\Classes\.flp\OpenWithProgids", FL_TYPE, "");
-        reg::put("HKCU", &format!(r"Software\Classes\{FL_TYPE}\shell\open\command"), "", &format!("\"{OTHER}\" \"%1\""));
+        reg::put(
+            "HKCU",
+            &format!(r"Software\Classes\{FL_TYPE}\shell\open\command"),
+            "",
+            &format!("\"{OTHER}\" \"%1\""),
+        );
     }
 
     #[test]
@@ -436,7 +461,11 @@ mod tests {
         assert!(ticked(PROGRAM, &seen()) && !ticked(OTHER, &seen()));
         // A second tick (say from another copy of Haze) keeps `Previous`.
         let again = tick(r"D:\Lemon\lemonstudio.exe", &seen());
-        assert!(!again.iter().any(|op| matches!(op, Op::Set { name: "Previous", .. } | Op::DeleteValue { name: "Previous", .. })));
+        assert!(
+            !again
+                .iter()
+                .any(|op| matches!(op, Op::Set { name: "Previous", .. } | Op::DeleteValue { name: "Previous", .. }))
+        );
         reg::apply(&again);
         assert!(!ticked(PROGRAM, &seen()), "now the other copy's");
         assert_eq!(seen().previous.as_deref(), Some(FL_TYPE));
@@ -448,7 +477,11 @@ mod tests {
         assert_eq!(reg::dump().0, before);
         assert!(ticked(OTHER, &seen()));
         // An untick while `.flp` names another type leaves `.flp` alone.
-        assert!(!untick(&seen()).iter().any(|op| matches!(op, Op::Set { key, .. } | Op::DeleteValue { key, name: "" } if key == ".flp")));
+        assert!(
+            !untick(&seen())
+                .iter()
+                .any(|op| matches!(op, Op::Set { key, .. } | Op::DeleteValue { key, name: "" } if key == ".flp"))
+        );
     }
 
     /// "Open with ▸ Always" (`UserChoice`): naming another program it keeps the check unticked over a full registration
@@ -459,13 +492,23 @@ mod tests {
         assert!(ticked(PROGRAM, &seen()) && !blocked(PROGRAM, &seen()));
         let choice = r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.flp\UserChoice";
         reg::put("HKCU", choice, "ProgId", FL_TYPE);
-        reg::put("HKLM", &format!(r"Software\Classes\{FL_TYPE}\shell\open\command"), "", &format!("\"{OTHER}\" \"%1\""));
+        reg::put(
+            "HKLM",
+            &format!(r"Software\Classes\{FL_TYPE}\shell\open\command"),
+            "",
+            &format!("\"{OTHER}\" \"%1\""),
+        );
         assert_eq!(seen().user_choice, Some((FL_TYPE.into(), Some(format!("\"{OTHER}\" \"%1\"")))));
         assert!(blocked(PROGRAM, &seen()) && !ticked(PROGRAM, &seen()));
         reg::put("HKCU", choice, "ProgId", "lemonstudio.project");
         assert!(ticked(PROGRAM, &seen()), "Haze's own type, any case");
         reg::put("HKCU", choice, "ProgId", r"Applications\lemonstudio.exe");
-        reg::put("HKCU", r"Software\Classes\Applications\lemonstudio.exe\shell\open\command", "", &format!("\"{PROGRAM}\" \"%1\""));
+        reg::put(
+            "HKCU",
+            r"Software\Classes\Applications\lemonstudio.exe\shell\open\command",
+            "",
+            &format!("\"{PROGRAM}\" \"%1\""),
+        );
         assert!(ticked(PROGRAM, &seen()), "a type that runs this program");
         reg::put("HKCU", choice, "ProgId", "Unknown.Type");
         assert!(blocked(PROGRAM, &seen()), "a type without a command is another program's");
@@ -516,7 +559,12 @@ mod tests {
         click(&mut app, &mut c, general);
         assert!(!app.state.settings.assoc);
         // Another program's "Always": the tick is written, the check stays unticked and the hint bar says why.
-        reg::put("HKCU", r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.flp\UserChoice", "ProgId", FL_TYPE);
+        reg::put(
+            "HKCU",
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.flp\UserChoice",
+            "ProgId",
+            FL_TYPE,
+        );
         app.paint(&mut c, None);
         let r = hit_rect(&app, &key);
         click(&mut app, &mut c, r);

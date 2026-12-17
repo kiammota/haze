@@ -155,7 +155,18 @@ impl TextEngine {
     /// Draw `s` with its cell's top-left at device (x, y). `vertical` rotates it 90° counter-clockwise
     /// about that point (the string then reads upward from y, glyph tops facing left at x).
     #[allow(clippy::too_many_arguments)]
-    pub fn draw(&mut self, pix: &mut Pixmap, clip: ClipPx, f: Font, scale: f32, x: i32, y: i32, c: Color, s: &str, vertical: bool) {
+    pub fn draw(
+        &mut self,
+        pix: &mut Pixmap,
+        clip: ClipPx,
+        f: Font,
+        scale: f32,
+        x: i32,
+        y: i32,
+        c: Color,
+        s: &str,
+        vertical: bool,
+    ) {
         if s.is_empty() || c.a == 0 {
             return;
         }
@@ -206,7 +217,8 @@ mod gdi {
         *DONE.get_or_init(|| {
             let mut n = 0u32;
             // SAFETY: CUPRUM is 'static; GDI copies the font data.
-            let h = unsafe { AddFontMemResourceEx(CUPRUM.as_ptr().cast(), CUPRUM.len() as u32, std::ptr::null(), &mut n) };
+            let h =
+                unsafe { AddFontMemResourceEx(CUPRUM.as_ptr().cast(), CUPRUM.len() as u32, std::ptr::null(), &mut n) };
             !h.is_null() && n > 0
         })
     }
@@ -515,12 +527,26 @@ mod gdi {
         }
 
         #[allow(clippy::too_many_arguments)]
-        pub fn draw(&mut self, pix: &mut Pixmap, clip: ClipPx, f: Font, scale: f32, x: i32, y: i32, c: Color, s: &str, vertical: bool) {
+        pub fn draw(
+            &mut self,
+            pix: &mut Pixmap,
+            clip: ClipPx,
+            f: Font,
+            scale: f32,
+            x: i32,
+            y: i32,
+            c: Color,
+            s: &str,
+            vertical: bool,
+        ) {
             let (tw, th) = self.extent(f, scale, s);
             // Glyphs may overhang their cell (italics, 'j', ClearType fringes).
             let pad = (f32::from(f.size) * scale * 0.35).ceil() as i32 + 2;
-            let (rx0, ry0, rx1, ry1) =
-                if vertical { (x - pad, y - tw - pad, x + th + pad, y + pad) } else { (x - pad, y - pad, x + tw + pad, y + th + pad) };
+            let (rx0, ry0, rx1, ry1) = if vertical {
+                (x - pad, y - tw - pad, x + th + pad, y + pad)
+            } else {
+                (x - pad, y - pad, x + tw + pad, y + th + pad)
+            };
             let (pw, ph) = (pix.width() as i32, pix.height() as i32);
             let (x0, y0) = (rx0.max(clip.0).max(0), ry0.max(clip.1).max(0));
             let (x1, y1) = (rx1.min(clip.2).min(pw), ry1.min(clip.3).min(ph));
@@ -559,7 +585,8 @@ mod gdi {
                 && d.bg == bg
             {
                 for row in 0..h as usize {
-                    data[(y0 as usize + row) * pstride + x0 as usize * 4..][..row_bytes].copy_from_slice(&d.out[row * row_bytes..][..row_bytes]);
+                    data[(y0 as usize + row) * pstride + x0 as usize * 4..][..row_bytes]
+                        .copy_from_slice(&d.out[row * row_bytes..][..row_bytes]);
                 }
                 self.bg = bg;
                 return;
@@ -590,7 +617,16 @@ mod gdi {
                     // SAFETY: valid dc/font; the string buffer outlives the call.
                     unsafe {
                         SelectObject(self.dc, font);
-                        ExtTextOutW(self.dc, x - x0, y - y0, 0, std::ptr::null(), ws.as_ptr(), ws.len() as u32, std::ptr::null());
+                        ExtTextOutW(
+                            self.dc,
+                            x - x0,
+                            y - y0,
+                            0,
+                            std::ptr::null(),
+                            ws.as_ptr(),
+                            ws.len() as u32,
+                            std::ptr::null(),
+                        );
                     }
                 }
                 // Each run in its face, on the requested face's baseline.
@@ -604,11 +640,21 @@ mod gdi {
                         let advance = self.width_in(fb, f, scale, run);
                         let font = self.font_in(fb, f, scale, vertical);
                         let ws: Vec<u16> = run.encode_utf16().collect();
-                        let (ox, oy) = if vertical { (x - x0 + asc, y - y0 - pen) } else { (x - x0 + pen, y - y0 + asc) };
+                        let (ox, oy) =
+                            if vertical { (x - x0 + asc, y - y0 - pen) } else { (x - x0 + pen, y - y0 + asc) };
                         // SAFETY: valid dc/font; the string buffer outlives the call.
                         unsafe {
                             SelectObject(self.dc, font);
-                            ExtTextOutW(self.dc, ox, oy, 0, std::ptr::null(), ws.as_ptr(), ws.len() as u32, std::ptr::null());
+                            ExtTextOutW(
+                                self.dc,
+                                ox,
+                                oy,
+                                0,
+                                std::ptr::null(),
+                                ws.as_ptr(),
+                                ws.len() as u32,
+                                std::ptr::null(),
+                            );
                         }
                         pen += advance;
                     }
@@ -777,7 +823,11 @@ mod portable {
         let u16_at = |o: usize| data.get(o..o + 2).map(|b| u16::from_be_bytes([b[0], b[1]]));
         let u32_at = |o: usize| data.get(o..o + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
         let table = |tag: &[u8; 4]| {
-            (0..usize::from(u16_at(4)?)).map(|i| 12 + 16 * i).find(|&r| data.get(r..r + 4) == Some(tag)).and_then(|r| u32_at(r + 8)).map(|o| o as usize)
+            (0..usize::from(u16_at(4)?))
+                .map(|i| 12 + 16 * i)
+                .find(|&r| data.get(r..r + 4) == Some(tag))
+                .and_then(|r| u32_at(r + 8))
+                .map(|o| o as usize)
         };
         let upem = f32::from(u16_at(table(b"head")? + 18)?);
         let o = table(b"OS/2")?;
@@ -793,7 +843,8 @@ mod portable {
 
     impl Fd {
         pub fn new() -> Result<Fd, String> {
-            let font = fontdue::Font::from_bytes(CUPRUM, fontdue::FontSettings::default()).map_err(|e| e.to_string())?;
+            let font =
+                fontdue::Font::from_bytes(CUPRUM, fontdue::FontSettings::default()).map_err(|e| e.to_string())?;
             let (asc, desc, avg) = os2(CUPRUM).ok_or("the UI font has no OS/2 metrics")?;
             super::FONTS.fetch_add(1, super::Ordering::Relaxed);
             Ok(Fd { font, ui: (asc, desc), avg, cache: HashMap::new() })
@@ -892,7 +943,18 @@ mod portable {
         }
 
         #[allow(clippy::too_many_arguments)]
-        pub fn draw(&mut self, pix: &mut Pixmap, clip: ClipPx, f: Font, scale: f32, x: i32, y: i32, c: Color, s: &str, vertical: bool) {
+        pub fn draw(
+            &mut self,
+            pix: &mut Pixmap,
+            clip: ClipPx,
+            f: Font,
+            scale: f32,
+            x: i32,
+            y: i32,
+            c: Color,
+            s: &str,
+            vertical: bool,
+        ) {
             let asc = self.metrics(f, scale).1;
             let pw = pix.width() as i32;
             let mut pen = 0.0f32;

@@ -17,7 +17,13 @@ use crate::params::*;
 
 /// The automation clip name for parameter `index` of instance `key` (spec §4).
 pub fn clip_name(s: &State, key: usize, index: usize) -> String {
-    let param = s.session.params.lists.get(&key).and_then(|l| l.params.get(index)).map_or_else(|| format!("Parameter {}", index + 1), |e| e.name.clone());
+    let param = s
+        .session
+        .params
+        .lists
+        .get(&key)
+        .and_then(|l| l.params.get(index))
+        .map_or_else(|| format!("Parameter {}", index + 1), |e| e.name.clone());
     format!("{} - {param}", owner_name(&s.session, key))
 }
 
@@ -40,7 +46,9 @@ pub fn param_value(s: &State, key: usize, index: usize) -> Option<f64> {
 }
 
 pub fn set_param_value(s: &mut State, key: usize, index: usize, v: f64) -> bool {
-    let Some(id) = s.session.params.lists.get(&key).and_then(|l| l.params.get(index)).map(|e| e.id) else { return false };
+    let Some(id) = s.session.params.lists.get(&key).and_then(|l| l.params.get(index)).map(|e| e.id) else {
+        return false;
+    };
     let set = s.session.params.plugin(key).is_some_and(|p| p.lock().is_ok_and(|mut p| p.set_param(id, v)));
     if set {
         s.session.params.set_by_host(key, id, v);
@@ -85,14 +93,23 @@ fn set_items(s: &State, key: usize, index: usize) -> Vec<PItem> {
     let p = plugin.as_ref().and_then(|p| p.lock().ok());
     let now = p.as_ref().and_then(|p| p.param_value(e.id));
     let text = |v: f64| p.as_ref().and_then(|p| p.param_text(e.id, v)).filter(|t| !t.trim().is_empty());
-    let item = |label: String, v: f64| PItem::new(label, Cmd::Param(PCmd::Set(key, index, v))).mark(Mark::Radio(now.is_some_and(|n| (n - v).abs() < 1e-6)));
+    let item = |label: String, v: f64| {
+        PItem::new(label, Cmd::Param(PCmd::Set(key, index, v)))
+            .mark(Mark::Radio(now.is_some_and(|n| (n - v).abs() < 1e-6)))
+    };
     if (1..=SET_STEPS).contains(&e.steps) {
         let n = f64::from(e.steps);
-        return (0..=e.steps).map(|k| f64::from(k) / n).map(|v| item(text(v).unwrap_or_else(|| format!("{:.0}%", v * 100.0)), v)).collect();
+        return (0..=e.steps)
+            .map(|k| f64::from(k) / n)
+            .map(|v| item(text(v).unwrap_or_else(|| format!("{:.0}%", v * 100.0)), v))
+            .collect();
     }
     let named = |name: &str, v: f64| item(text(v).map_or_else(|| name.to_string(), |t| format!("{name} ({t})")), v);
     let mut v = vec![named("Default", e.default.clamp(0.0, 1.0)), PItem::sep()];
-    v.extend([("Minimum", 0.0), ("25%", 0.25), ("50%", 0.5), ("75%", 0.75), ("Maximum", 1.0)].map(|(name, x)| named(name, x)));
+    v.extend(
+        [("Minimum", 0.0), ("25%", 0.25), ("50%", 0.5), ("75%", 0.75), ("Maximum", 1.0)]
+            .map(|(name, x)| named(name, x)),
+    );
     v
 }
 
@@ -105,7 +122,12 @@ pub fn level_items(s: &State, create: Option<(u32, String, f64)>, link: crate::t
 /// The parameter menu FL shows on a parameter row and in TOOLS ▸ Last tweaked (FL observed, spec §5, §5.1, §6):
 /// automation, remote control and value entries. `param` = (hosted key, index) of a plugin parameter; `create` = what
 /// "Create automation clip" makes (`None` = disabled); `link` = what Link to controller... and Enter value... take.
-fn parameter_items(s: &State, param: Option<(usize, usize)>, create: Option<(u32, String, f64)>, link: Option<crate::typein::Target>) -> Vec<PItem> {
+fn parameter_items(
+    s: &State,
+    param: Option<(usize, usize)>,
+    create: Option<(u32, String, f64)>,
+    link: Option<crate::typein::Target>,
+) -> Vec<PItem> {
     // spec: ui/settings-choices.md "Advanced: Initialize controls automatically"
     let [init, delete] = crate::init_ui::items(s, create.as_ref().map(|c| (c.0, c.2)));
     // Enabled only while a clip drives the parameter (FL observed); it shows that clip in the playlist (§5.2).
@@ -115,7 +137,9 @@ fn parameter_items(s: &State, param: Option<(usize, usize)>, create: Option<(u32
         None => PItem::new("Edit automation clip...", Cmd::Nothing).off(),
     };
     // spec: ui/event-editor.md §1
-    let range = param.and_then(|(key, index)| s.session.params.plugin(key).and_then(|p| p.lock().ok()?.param_info(index))).map(|i| (i.min, i.max));
+    let range = param
+        .and_then(|(key, index)| s.session.params.plugin(key).and_then(|p| p.lock().ok()?.param_info(index)))
+        .map(|i| (i.min, i.max));
     let events = crate::events::menu_item(create.as_ref(), range);
     let window = crate::events::window_item(create.as_ref(), range);
     let create = match create {
@@ -170,7 +194,13 @@ fn parameter_items(s: &State, param: Option<(usize, usize)>, create: Option<(u32
 /// The menu of a parameter row (browser right-click, spec §6).
 pub fn param_menu(s: &State, key: usize, index: usize, x: f32, y: f32) -> Option<Popup> {
     let create = automation(s, key, index)?;
-    Some(Popup { x, y, items: parameter_items(s, Some((key, index)), Some(create), Some(link_target(&s.session, key, index))), sub: None, scroll: [0; 2] })
+    Some(Popup {
+        x,
+        y,
+        items: parameter_items(s, Some((key, index)), Some(create), Some(link_target(&s.session, key, index))),
+        sub: None,
+        scroll: [0; 2],
+    })
 }
 
 /// The browser node key of instance `key` (spec §6): Generators ▸ channel, Effects ▸ "<track> - <slot>".
@@ -208,7 +238,13 @@ impl App {
     /// A plugin parameter set from outside its window (a remote control) to `level`, for automation recording.
     pub fn record_plugin_param(&mut self, key: usize, index: usize, level: f64) {
         let Some(target) = target_of(&self.state.session, key, index) else { return };
-        let range = self.state.session.params.plugin(key).and_then(|p| p.lock().ok()?.param_info(index)).map(|i| (i.min, i.max));
+        let range = self
+            .state
+            .session
+            .params
+            .plugin(key)
+            .and_then(|p| p.lock().ok()?.param_info(index))
+            .map(|i| (i.min, i.max));
         if let Some(range) = range {
             self.record_param(target, range, level);
         }
@@ -236,7 +272,12 @@ impl App {
         let s = &self.state;
         let Some(v) = value_of(s, key, index) else { return };
         let Some(id) = s.session.params.lists.get(&key).and_then(|l| l.params.get(index)).map(|e| e.id) else { return };
-        let text = s.session.params.plugin(key).and_then(|p| p.lock().ok()?.param_text(id, v)).unwrap_or_else(|| format!("{:.0}%", v * 100.0));
+        let text = s
+            .session
+            .params
+            .plugin(key)
+            .and_then(|p| p.lock().ok()?.param_text(id, v))
+            .unwrap_or_else(|| format!("{:.0}%", v * 100.0));
         self.hint = std::borrow::Cow::Owned(format!("{}: {text}", clip_name(s, key, index)));
         self.damage_band(crate::app::HINT_RECT);
     }
@@ -295,7 +336,13 @@ impl App {
             PCmd::EditClip(ch) => {
                 let found = crate::playlist::reveal_source(&mut self.state, ch);
                 self.invalidate();
-                let name = self.state.session.project.channel(ch).and_then(|c| c.name.clone()).unwrap_or_else(|| "the automation clip".into());
+                let name = self
+                    .state
+                    .session
+                    .project
+                    .channel(ch)
+                    .and_then(|c| c.name.clone())
+                    .unwrap_or_else(|| "the automation clip".into());
                 (!found).then(|| format!("No clip of \"{name}\" in this arrangement"))
             }
         }
@@ -338,7 +385,9 @@ impl App {
     /// Right-click on a browser row: a parameter row opens its automation menu (spec §6). True when handled.
     pub fn params_browser_right(&mut self, row: usize, x: f32, y: f32) -> bool {
         let rows = crate::views::browser::rows(&self.state);
-        let Some(crate::views::browser::Item::Param(key, index)) = rows.get(row).map(|r| r.item.clone()) else { return false };
+        let Some(crate::views::browser::Item::Param(key, index)) = rows.get(row).map(|r| r.item.clone()) else {
+            return false;
+        };
         self.state.playlist.popup = param_menu(&self.state, key, index, x, y);
         self.invalidate();
         true
@@ -445,7 +494,18 @@ mod tests {
         assert_eq!(key_of(&s.session, Target::ChannelParam(ch, 7)), Some((0, 7)));
         assert_eq!(key_of(&s.session, Target::SlotParam(2, 3, 35)), Some((fx_key(2, 3), 35)));
         let cutoff = Entry { id: 9, name: "Cutoff".into(), hidden: false, default: 1.0, steps: 0 };
-        s.session.params.lists.insert(0, List { plugin: Weak::<Mutex<Dummy>>::new(), params: vec![cutoff], seen: crate::plugins::Look::never(), values: BTreeMap::new(), open: BTreeMap::new(), read_at: std::time::Instant::now(), reread: false });
+        s.session.params.lists.insert(
+            0,
+            List {
+                plugin: Weak::<Mutex<Dummy>>::new(),
+                params: vec![cutoff],
+                seen: crate::plugins::Look::never(),
+                values: BTreeMap::new(),
+                open: BTreeMap::new(),
+                read_at: std::time::Instant::now(),
+                reread: false,
+            },
+        );
         assert_eq!(clip_name(s, 0, 0), "Lead - Cutoff");
         // Last tweaked keeps the two newest, newest first, without repeats.
         let p = &mut s.tweaks;
@@ -466,16 +526,24 @@ mod tests {
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.reset_hosted();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        let eq = model::SlotPlugin { id: model::Id::NONE, name: crate::plugins::EQ_FILE_NAME.into(), state: lemon_parametric_eq_2::params::default_state() };
+        let eq = model::SlotPlugin {
+            id: model::Id::NONE,
+            name: crate::plugins::EQ_FILE_NAME.into(),
+            state: lemon_parametric_eq_2::params::default_state(),
+        };
         a.state.session.project.get_mut().mixer[2].slots[1] = Some(eq);
         a.sync_effects();
         let key = fx_key(2, 1);
         assert_eq!(a.browse_params(key), None);
         assert_eq!(a.state.session.params.visible(key).count(), 36);
         let node = "1:Current project/Effects/Lemon Parametric EQ (Bus 2)";
-        assert_eq!((a.state.show_browser, a.state.browser_tab, a.state.browser_sel.as_deref()), (true, PROJECT_TAB, Some(node)));
+        assert_eq!(
+            (a.state.show_browser, a.state.browser_tab, a.state.browser_sel.as_deref()),
+            (true, PROJECT_TAB, Some(node))
+        );
         let list = rows(&a.state);
-        let names: Vec<&str> = list.iter().filter(|r| matches!(r.item, Item::Param(k, _) if k == key)).map(|r| r.label.as_str()).collect();
+        let names: Vec<&str> =
+            list.iter().filter(|r| matches!(r.item, Item::Param(k, _) if k == key)).map(|r| r.label.as_str()).collect();
         assert_eq!((names.len(), names[0], names[35]), (36, "Band 1 level", "Main level"));
         assert_eq!(row_hint(&a.state, key, 0), "Band 1 level: 0.0dB");
 
@@ -522,7 +590,10 @@ mod tests {
         a.params_automate(key, 7);
         let last = a.state.session.project.channels.last().unwrap();
         assert_eq!(last.name.as_deref(), Some("Lemon Parametric EQ - Bus 2 - Band 1 freq"));
-        assert_eq!(a.state.session.project.automations.last().and_then(|x| x.target()), Some(target::slot_param(2, 1, 7)));
+        assert_eq!(
+            a.state.session.project.automations.last().and_then(|x| x.target()),
+            Some(target::slot_param(2, 1, 7))
+        );
         a.note_host_tweak(&Action::Tempo);
         assert_eq!(a.params_menu(MenuEntry::NextToLast), None);
         let menu = a.state.playlist.popup.take().unwrap();
@@ -536,7 +607,11 @@ mod tests {
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.reset_hosted();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        let eq = model::SlotPlugin { id: model::Id::NONE, name: crate::plugins::EQ_FILE_NAME.into(), state: lemon_parametric_eq_2::params::default_state() };
+        let eq = model::SlotPlugin {
+            id: model::Id::NONE,
+            name: crate::plugins::EQ_FILE_NAME.into(),
+            state: lemon_parametric_eq_2::params::default_state(),
+        };
         a.state.session.project.get_mut().mixer[2].slots[1] = Some(eq);
         a.sync_effects();
         let key = fx_key(2, 1);
@@ -562,7 +637,10 @@ mod tests {
         crate::playlist::run(&mut a, Cmd::Param(PCmd::Set(key, 35, 1.0)));
         idle(&a);
         assert!((value_of(&a.state, key, 35).unwrap() - 1.0).abs() < 1e-6);
-        assert_eq!(a.state.session.history.entries(&crate::settings_file::store()).last().map(|e| e.1), Some(crate::control::command::PLUGIN_PARAMETER));
+        assert_eq!(
+            a.state.session.history.entries(&crate::settings_file::store()).last().map(|e| e.1),
+            Some(crate::control::command::PLUGIN_PARAMETER)
+        );
         assert_eq!(crate::history_ui::undo(&mut a.state).as_deref(), Some(crate::control::command::PLUGIN_PARAMETER));
         a.host_commands();
         idle(&a);
@@ -597,9 +675,15 @@ mod tests {
         assert!(set.enabled);
         let labels: Vec<&str> = set.children.iter().map(|i| i.label.as_ref()).collect();
         assert_eq!(labels.len(), 7);
-        assert!(labels[0].starts_with("Default (") && labels[2].starts_with("Minimum (") && labels[6].starts_with("Maximum ("), "{labels:?}");
+        assert!(
+            labels[0].starts_with("Default (")
+                && labels[2].starts_with("Minimum (")
+                && labels[6].starts_with("Maximum ("),
+            "{labels:?}"
+        );
         assert!(set.children[1].sep);
-        let marked: Vec<&str> = set.children.iter().filter(|i| i.mark == Mark::Radio(true)).map(|i| i.label.as_ref()).collect();
+        let marked: Vec<&str> =
+            set.children.iter().filter(|i| i.mark == Mark::Radio(true)).map(|i| i.label.as_ref()).collect();
         assert_eq!(marked.len(), 2, "the default and 50%: {labels:?}");
         let max = set.children[6].cmd.clone();
         assert_eq!(max, Cmd::Param(PCmd::Set(key, 35, 1.0)));
@@ -630,14 +714,20 @@ mod tests {
         let edit = entry(&m, "Edit automation clip...");
         assert_eq!((edit.enabled, &edit.cmd), (true, &Cmd::Param(PCmd::EditClip(ch))));
         // Picked: the clip is the current source, selected and in view, the playlist in front.
-        let clip = crate::playlist::clips(&a.state.session).iter().position(|c| c.source == model::ClipSource::Channel(ch)).unwrap();
+        let clip = crate::playlist::clips(&a.state.session)
+            .iter()
+            .position(|c| c.source == model::ClipSource::Channel(ch))
+            .unwrap();
         let first = crate::playlist::clips(&a.state.session)[clip];
         a.state.playlist.sel.clear();
         a.state.playlist_scroll = (5000.0, 900.0);
         a.state.raise(crate::app::Win::Mixer);
         assert_eq!(crate::playlist::run(&mut a, edit.cmd), None);
         let s = &a.state;
-        assert_eq!((s.playlist.source, s.playlist.picker), (Some(model::ClipSource::Channel(ch)), crate::playlist::PickKind::Automation));
+        assert_eq!(
+            (s.playlist.source, s.playlist.picker),
+            (Some(model::ClipSource::Channel(ch)), crate::playlist::PickKind::Automation)
+        );
         assert_eq!(s.playlist.sel, vec![clip]);
         assert_eq!(s.playlist_scroll.1, crate::playlist::Rows::new(s).top(first.track));
         assert!(s.playlist_scroll.0 < 5000.0);
@@ -650,7 +740,11 @@ mod tests {
         let m = row_menu(&mut a, key, 0);
         assert!(!entry(&m, "Edit automation clip...").enabled);
         assert_eq!(entry(&m, "MIDI learn...").mark, Mark::Check(false));
-        crate::remote::add(&crate::settings_file::store(), crate::remote::Link::new(0, 7, crate::typein::Target::Param(key, 0)), true);
+        crate::remote::add(
+            &crate::settings_file::store(),
+            crate::remote::Link::new(0, 7, crate::typein::Target::Param(key, 0)),
+            true,
+        );
         assert_eq!(entry(&row_menu(&mut a, key, 0), "MIDI learn...").mark, Mark::Check(true));
         crate::remote::remove(&crate::settings_file::store(), crate::typein::Target::Param(key, 0));
 
@@ -680,12 +774,17 @@ mod tests {
         let text = std::fs::read_to_string(list).unwrap();
         let (mut checked, mut bad) = (0, Vec::new());
         for path in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
-            let Some(project) = std::fs::read(path).ok().and_then(|b| flp::FlpFile::parse(&b).ok()).and_then(|f| flp::project::load(&f).ok()) else {
+            let Some(project) = std::fs::read(path)
+                .ok()
+                .and_then(|b| flp::FlpFile::parse(&b).ok())
+                .and_then(|f| flp::project::load(&f).ok())
+            else {
                 continue;
             };
             let eq_slot = |t: u16, k: u8| {
                 let m = project.mixer.iter().find(|m| m.index == t);
-                m.and_then(|m| m.slots.get(usize::from(k))?.as_ref()).is_some_and(|p| p.name == crate::plugins::EQ_FILE_NAME)
+                m.and_then(|m| m.slots.get(usize::from(k))?.as_ref())
+                    .is_some_and(|p| p.name == crate::plugins::EQ_FILE_NAME)
             };
             let links: Vec<(u16, Target)> = project
                 .automations
@@ -707,9 +806,21 @@ mod tests {
                 let (key, k) = key_of(&s.session, t).unwrap();
                 let param = s.session.params.lists.get(&key).and_then(|l| l.params.get(k)).map(|e| e.name.clone());
                 assert!(param.is_some(), "{path}: {t:?} has no hosted parameter");
-                let name = s.session.project.channels.iter().find(|c| c.index == ch).and_then(|c| c.name.clone()).unwrap_or_default();
-                let base = name.rsplit_once(" #").filter(|(_, n)| n.parse::<u32>().is_ok()).map_or(name.as_str(), |(b, _)| b);
-                let Some((_, tail)) = base.rsplit_once(" - ").filter(|(_, t)| t.starts_with("Band ") || t.starts_with("Main ")) else { continue };
+                let name = s
+                    .session
+                    .project
+                    .channels
+                    .iter()
+                    .find(|c| c.index == ch)
+                    .and_then(|c| c.name.clone())
+                    .unwrap_or_default();
+                let base =
+                    name.rsplit_once(" #").filter(|(_, n)| n.parse::<u32>().is_ok()).map_or(name.as_str(), |(b, _)| b);
+                let Some((_, tail)) =
+                    base.rsplit_once(" - ").filter(|(_, t)| t.starts_with("Band ") || t.starts_with("Main "))
+                else {
+                    continue;
+                };
                 checked += 1;
                 if param.as_deref() != Some(tail) {
                     bad.push(format!("{path}: {name:?} -> {param:?}"));
@@ -726,7 +837,10 @@ mod tests {
     #[test]
     #[ignore]
     fn write_parameter_automation_project() {
-        let (Some(input), Some(out)) = (std::env::var_os("OS_PARAM_FLP_IN"), std::env::var_os("OS_PARAM_FLP_OUT")) else { return };
+        let (Some(input), Some(out)) = (std::env::var_os("OS_PARAM_FLP_IN"), std::env::var_os("OS_PARAM_FLP_OUT"))
+        else {
+            return;
+        };
         let k: usize = std::env::var("OS_PARAM_K").ok().and_then(|v| v.parse().ok()).unwrap_or(7);
         let mut a = App::new(None);
         a.open(input.into());
@@ -742,7 +856,6 @@ mod tests {
         a.save_to(out.into());
         println!("{:?}", a.state.message);
     }
-
 
     /// The parameter menu's entries past "Create automation clip" (spec §5.1, §5.2): the event entries greyed (Edit
     /// events "not yet", the other two disabled as FL shows them); "Set..." lists a stepped parameter's values by the

@@ -170,7 +170,8 @@ impl Settings {
         let mut p = [0; PARAMS];
         for (k, b) in self.bands.iter().enumerate() {
             let s = b.stored();
-            [p[k], p[BANDS + k], p[2 * BANDS + k], p[3 * BANDS + k], p[4 * BANDS + k]] = [s.level, s.freq, s.width, s.kind, s.order];
+            [p[k], p[BANDS + k], p[2 * BANDS + k], p[3 * BANDS + k], p[4 * BANDS + k]] =
+                [s.level, s.freq, s.width, s.kind, s.order];
         }
         p[MAIN] = stored_of(self.main_db, 100.0).clamp(-1800, 1800);
         p

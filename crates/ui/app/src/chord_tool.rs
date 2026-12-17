@@ -149,7 +149,8 @@ pub fn parse_chord(t: &str, key: (u8, bool)) -> Result<Option<Chord>, ()> {
 
 /// A progression: its chords (`None` for a bar without one), or the first word it does not read.
 pub fn parse(text: &str) -> Result<Vec<Option<Chord>>, String> {
-    let mut words: Vec<&str> = text.split(|c: char| c.is_whitespace() || c == ',' || c == '|').filter(|w| !w.is_empty()).collect();
+    let mut words: Vec<&str> =
+        text.split(|c: char| c.is_whitespace() || c == ',' || c == '|').filter(|w| !w.is_empty()).collect();
     let mut key = (0, false);
     if let Some(k) = words.first().and_then(|w| w.strip_suffix(':')) {
         let (pc, rest) = note_name(k).ok_or_else(|| words[0].to_string())?;
@@ -192,7 +193,11 @@ pub fn write(s: &mut State, text: &str) -> String {
         *l = text.trim().to_string();
     }
     let bar = s.session.project.bar_ticks();
-    let end = crate::edit::notes::notes(&s.session).iter().filter(|n| n.channel == ch).map(|n| n.position + n.length.max(1)).max();
+    let end = crate::edit::notes::notes(&s.session)
+        .iter()
+        .filter(|n| n.channel == ch)
+        .map(|n| n.position + n.length.max(1))
+        .max();
     let at = end.map_or(0, |e| e.div_ceil(bar) * bar);
     let new = notes(&chords, ch, at, bar);
     crate::edit::notes::snapshot_as(&mut s.session, STEP);
@@ -211,7 +216,11 @@ mod tests {
     use super::*;
 
     fn keys(text: &str) -> Vec<Vec<u8>> {
-        parse(text).unwrap().into_iter().map(|c| c.map_or(vec![], |c| c.intervals.iter().map(|k| c.root + k).collect())).collect()
+        parse(text)
+            .unwrap()
+            .into_iter()
+            .map(|c| c.map_or(vec![], |c| c.intervals.iter().map(|k| c.root + k).collect()))
+            .collect()
     }
 
     /// Names and numerals give the same chords; endings, slash bass, keys and rests.
@@ -219,18 +228,21 @@ mod tests {
     fn progressions_are_read() {
         assert_eq!(keys("C G Am F"), keys("I, V, vi, IV"));
         assert_eq!(keys("C G Am F"), vec![vec![0, 4, 7], vec![7, 11, 14], vec![9, 12, 16], vec![5, 9, 12]]);
-        assert_eq!(keys("G7 | Cmaj7 Dm7 Bdim Bdim7 Caug Dsus4 Csus2 C6 Cadd9"), vec![
-            vec![7, 11, 14, 17],
-            vec![0, 4, 7, 11],
-            vec![2, 5, 9, 12],
-            vec![11, 14, 17],
-            vec![11, 14, 17, 20],
-            vec![0, 4, 8],
-            vec![2, 7, 9],
-            vec![0, 2, 7],
-            vec![0, 4, 7, 9],
-            vec![0, 4, 7, 14],
-        ]);
+        assert_eq!(
+            keys("G7 | Cmaj7 Dm7 Bdim Bdim7 Caug Dsus4 Csus2 C6 Cadd9"),
+            vec![
+                vec![7, 11, 14, 17],
+                vec![0, 4, 7, 11],
+                vec![2, 5, 9, 12],
+                vec![11, 14, 17],
+                vec![11, 14, 17, 20],
+                vec![0, 4, 8],
+                vec![2, 7, 9],
+                vec![0, 2, 7],
+                vec![0, 4, 7, 9],
+                vec![0, 4, 7, 14],
+            ]
+        );
         // In A minor: i iv v and bVII... III is C major, VII G major.
         assert_eq!(keys("Am: i iv V7 III VII"), keys("Am Dm E7 C G"));
         assert_eq!(keys("D: I bVII ii7 viio"), keys("D C Em7 C#dim"));
@@ -251,8 +263,20 @@ mod tests {
         crate::edit::notes::pattern_mut(&mut s.session).notes = vec![Note { length: 10, ..Note::step(ch, bar / 2) }];
         let steps = s.session.history.at();
         assert_eq!(write(s, "C/E G"), "Wrote 2 chords into the pattern");
-        let notes: Vec<(u32, u16, u32)> = crate::edit::notes::notes(&s.session).iter().skip(1).map(|n| (n.position, n.key, n.length)).collect();
-        assert_eq!(notes, vec![(bar, 40, bar), (bar, 48, bar), (bar, 52, bar), (bar, 55, bar), (2 * bar, 55, bar), (2 * bar, 59, bar), (2 * bar, 62, bar)]);
+        let notes: Vec<(u32, u16, u32)> =
+            crate::edit::notes::notes(&s.session).iter().skip(1).map(|n| (n.position, n.key, n.length)).collect();
+        assert_eq!(
+            notes,
+            vec![
+                (bar, 40, bar),
+                (bar, 48, bar),
+                (bar, 52, bar),
+                (bar, 55, bar),
+                (2 * bar, 55, bar),
+                (2 * bar, 59, bar),
+                (2 * bar, 62, bar)
+            ]
+        );
         assert_eq!(s.session.history.at(), steps + 1);
         assert_eq!(last(), "C/E G");
         assert_eq!(write(s, "C X"), "Chord progression: \"X\" is not a chord");

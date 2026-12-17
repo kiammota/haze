@@ -140,7 +140,9 @@ fn parse(k: usize, s: &str) -> Option<i32> {
             let same = |w: i32| text(k, w).to_ascii_lowercase().replace(' ', "") == low.replace(' ', "");
             Some((v - 40..=v + 40).filter(|&w| (range.0..=range.1).contains(&w)).find(|&w| same(w)).unwrap_or(v))
         }
-        dsp::MIN_DEPTH | dsp::MAX_DEPTH | dsp::FEEDBACK => Some(nearest_rising(range, leading_number(&low)?, |v| percent(k, v))),
+        dsp::MIN_DEPTH | dsp::MAX_DEPTH | dsp::FEEDBACK => {
+            Some(nearest_rising(range, leading_number(&low)?, |v| percent(k, v)))
+        }
         dsp::RANGE => {
             if low.starts_with("small") || leading_number(&low).is_some_and(|n| n < 6.0) {
                 Some(range.0)

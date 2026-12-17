@@ -74,8 +74,10 @@ pub struct Style {
 }
 
 impl Style {
-    pub const CITRUS: Style = Style { design: Design::Citrus, radius: 3.0, radius_small: 2.5, radius_panel: 4.0, borderless: true };
-    pub const LEMON: Style = Style { design: Design::Lemon, radius: 6.0, radius_small: 4.0, radius_panel: 10.0, borderless: true };
+    pub const CITRUS: Style =
+        Style { design: Design::Citrus, radius: 3.0, radius_small: 2.5, radius_panel: 4.0, borderless: true };
+    pub const LEMON: Style =
+        Style { design: Design::Lemon, radius: 6.0, radius_small: 4.0, radius_panel: 10.0, borderless: true };
 
     pub fn is(&self, d: Design) -> bool {
         self.design == d
@@ -222,7 +224,8 @@ const LEMON_RAMP: &[(f32, f32)] = &[
     (1.0, 1.0),
 ];
 
-fn map_of(d: Design) -> Option<DesignMap> {// This code is a part of L e m o n S t u d i o.
+fn map_of(d: Design) -> Option<DesignMap> {
+    // This code is a part of L e m o n S t u d i o.
     match d {
         Design::Citrus => None,
         Design::Lemon => Some(DesignMap {
@@ -556,8 +559,9 @@ fn retint(p: &mut Palette, th: &FlTheme) {
             fl::Role::StepOdd if th.step_odd.is_none() => r.surface(c),
             fl::Role::StepEven | fl::Role::StepOdd => citrus.get(name).expect("token"),
             fl::Role::Fixed => match *name {
-                "step_on" | "note_top" | "note_bottom" | "note_rim" | "note_text" | "note_sel_top" | "note_sel_bottom"
-                | "note_sel_rim" | "note_sel_text" | "key_label" | "clip" | "cat_project" | "velocity" | "velocity_dot" => r.accent(c),
+                "step_on" | "note_top" | "note_bottom" | "note_rim" | "note_text" | "note_sel_top"
+                | "note_sel_bottom" | "note_sel_rim" | "note_sel_text" | "key_label" | "clip" | "cat_project"
+                | "velocity" | "velocity_dot" => r.accent(c),
                 "meter_low" | "meter_high" => r.highlight(c),
                 _ => c,
             },
@@ -656,7 +660,12 @@ mod tests {
             // Light where Citrus is clearly light, dark where it is clearly dark (a mid-grey theme may sit either side).
             let (l, cl) = (p.toolbar.hsl().2, citrus.toolbar.hsl().2);
             assert!(!(cl > 0.6 && l <= 0.5) && !(cl < 0.4 && l >= 0.5), "{name}: light like Citrus ({l} vs {cl})");
-            for (fg, bg) in [(p.text, p.window_title), (p.glyph, p.toolbar), (p.menu_text, p.menu_panel), (p.name_text, p.name_button)] {
+            for (fg, bg) in [
+                (p.text, p.window_title),
+                (p.glyph, p.toolbar),
+                (p.menu_text, p.menu_panel),
+                (p.name_text, p.name_button),
+            ] {
                 assert!(contrast(fg, bg) >= 0.3, "{name}: {fg} on {bg}");
             }
         }

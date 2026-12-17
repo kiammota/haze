@@ -75,8 +75,17 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         ui.c.fill_rect(Rect::new(win.x + 1.0, win.y + 1.0, win.w - 2.0, 1.0), t.window_title_hi);
     }
     ui.hit(win, Action::Swallow, "");
-    ui.hit(Rect::new(win.x + 1.0, win.y + 1.0, win.w - 34.0, TITLE_H - 2.0), Action::WinDrag(Win::PluginPalette), "Drag to move");
-    icons::draw(ui.c, Icon::Plug, Rect::new(win.x + 11.0, win.y + 9.0, 15.0, 15.0), if lemon { t.accent } else { t.glyph });
+    ui.hit(
+        Rect::new(win.x + 1.0, win.y + 1.0, win.w - 34.0, TITLE_H - 2.0),
+        Action::WinDrag(Win::PluginPalette),
+        "Drag to move",
+    );
+    icons::draw(
+        ui.c,
+        Icon::Plug,
+        Rect::new(win.x + 11.0, win.y + 9.0, 15.0, 15.0),
+        if lemon { t.accent } else { t.glyph },
+    );
     super::strum::label(ui, Font::new(17), win.x + 33.0, win.y + TITLE_H / 2.0, -1, t.text, pal::title(p));
     let close = Rect::new(win.right() - 25.0, win.y + 8.0, 16.0, 16.0);
     let hov = ui.hit(close, Action::CloseWin(Win::PluginPalette), "Close (Esc)");
@@ -104,7 +113,12 @@ fn search(ui: &mut Ui, s: &State, keys: bool) {
     if keys {
         ui.c.stroke_rrect(field, if super::lemon(ui) { lk::r_btn(t).min(field.h / 2.0) } else { 0.0 }, 1.0, t.accent);
     }
-    icons::draw(ui.c, Icon::Search, Rect::new(field.x + 9.0, field.cy() - 7.0, 14.0, 14.0), if keys { t.glyph } else { t.text_dim });
+    icons::draw(
+        ui.c,
+        Icon::Search,
+        Rect::new(field.x + 9.0, field.cy() - 7.0, 14.0, 14.0),
+        if keys { t.glyph } else { t.text_dim },
+    );
     let f = Font::new(15);
     let lh = ui.c.line_height(f);
     let ty = (field.cy() - lh / 2.0).round();
@@ -282,7 +296,13 @@ fn paint_row(ui: &mut Ui, s: &State, row: &Row, r: Rect, hit: Option<(usize, Rec
             if e.favorite {
                 icons::draw(ui.c, Icon::Star, Rect::new(r.x + 11.0, r.cy() - 5.5, 11.0, 11.0), t.accent);
             }
-            let ink = if sel && lemon { t.brand_sel(brand::HIGHLIGHT) } else if sel || hov { t.glyph } else { t.text };
+            let ink = if sel && lemon {
+                t.brand_sel(brand::HIGHLIGHT)
+            } else if sel || hov {
+                t.glyph
+            } else {
+                t.text
+            };
             let detail = pal::detail(s, e, effect);
             let dw = ui.c.text_width(small, &detail).min(r.w * 0.4);
             let dx = r.right() - 10.0 - dw;
@@ -310,13 +330,24 @@ fn footer(ui: &mut Ui, s: &State) {
     x = lib.x - 4.0;
     for (act, label, hint, off) in [
         (PalAct::Manage, "Manage", "Manage plugins... (Settings > Plugins)", false),
-        (PalAct::Scan, "Scan", if scanning { "Scanning for new plugins..." } else { "Find new plugins (a background scan)" }, scanning),
+        (
+            PalAct::Scan,
+            "Scan",
+            if scanning { "Scanning for new plugins..." } else { "Find new plugins (a background scan)" },
+            scanning,
+        ),
     ] {
         let w = (ui.c.text_width(f, label) + 20.0).round();
         let r = Rect::new(x - w, cy - 12.0, w, 24.0);
         let hov = ui.hit(r, Action::Palette(act), hint) && !off;
         kit::button(ui.c, t, r, kit::State::hover(hov).with_disabled(off));
-        let ink = if off { t.text_faint } else if hov { t.tx(0xffffff) } else { t.text };
+        let ink = if off {
+            t.text_faint
+        } else if hov {
+            t.tx(0xffffff)
+        } else {
+            t.text
+        };
         ui.c.text_center(f, r, ink, label);
         x = r.x - 4.0;
     }

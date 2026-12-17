@@ -30,7 +30,12 @@ pub fn user_themes() -> Vec<(String, String)> {
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("flstheme")))
         // Picture names relative to the theme file are this folder's (`wallpaper::absolute_names`).
-        .filter_map(|p| Some((p.file_stem()?.to_string_lossy().into_owned(), crate::wallpaper::absolute_names(&String::from_utf8_lossy(&std::fs::read(&p).ok()?), &d))))
+        .filter_map(|p| {
+            Some((
+                p.file_stem()?.to_string_lossy().into_owned(),
+                crate::wallpaper::absolute_names(&String::from_utf8_lossy(&std::fs::read(&p).ok()?), &d),
+            ))
+        })
         .collect();
     v.sort_by_key(|(n, _)| n.to_lowercase());
     v
@@ -39,7 +44,10 @@ pub fn user_themes() -> Vec<(String, String)> {
 /// A typed name made a file name: characters Windows does not allow in one dropped, spaces and dots trimmed at the
 /// ends; `None` when nothing is left.
 pub fn clean_name(name: &str) -> Option<String> {
-    let s: String = name.chars().filter(|c| !matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') && !c.is_control()).collect();
+    let s: String = name
+        .chars()
+        .filter(|c| !matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') && !c.is_control())
+        .collect();
     let s = s.trim().trim_end_matches('.').trim().to_string();
     (!s.is_empty()).then_some(s)
 }
@@ -133,7 +141,13 @@ const WHEEL_RUN: Duration = Duration::from_millis(800);
 
 /// The text / surface pairs that must stay readable.
 fn text_pairs(p: &Palette) -> [(Color, Color); 5] {
-    [(p.text, p.window_title), (p.glyph, p.toolbar), (p.menu_text, p.menu_panel), (p.name_text, p.name_button), (p.browser_folder, p.browser_list)]
+    [
+        (p.text, p.window_title),
+        (p.glyph, p.toolbar),
+        (p.menu_text, p.menu_panel),
+        (p.name_text, p.name_button),
+        (p.browser_folder, p.browser_list),
+    ]
 }
 
 /// A colour's relative luminance (sRGB, 0..1).
@@ -170,7 +184,11 @@ pub fn fix_text(text: &str, d: theme::Design) -> Option<String> {
     let now = th.text_color.unwrap_or(p.text);
     let (h, s, _) = now.hsl();
     let dark_bg = text_pairs(&p).iter().map(|(_, b)| b.hsl().2).sum::<f32>() / 5.0 < 0.5;
-    let steps: Vec<f32> = if dark_bg { (0..=20).map(|k| 0.5 + k as f32 * 0.025).collect() } else { (0..=20).map(|k| 0.5 - k as f32 * 0.025).collect() };
+    let steps: Vec<f32> = if dark_bg {
+        (0..=20).map(|k| 0.5 + k as f32 * 0.025).collect()
+    } else {
+        (0..=20).map(|k| 0.5 - k as f32 * 0.025).collect()
+    };
     let mut candidates: Vec<Color> = steps.into_iter().map(|l| Color::from_hsl_pub(h, s, l, 255)).collect();
     candidates.extend([Color::rgb(0xffffff), Color::rgb(0x000000)]);
     let try_one = |c: Color| {
@@ -299,7 +317,10 @@ impl App {
                 self.theme_store();
                 self.state.message = Some("Text colour changed so the text reads (Ctrl+Z undoes)".into());
             }
-            None => self.state.message = Some("No text colour reads on these surfaces: try the Brightness or Contrast knob".into()),
+            None => {
+                self.state.message =
+                    Some("No text colour reads on these surfaces: try the Brightness or Contrast knob".into())
+            }
         }
     }
 
@@ -310,8 +331,13 @@ impl App {
         let st = &self.state.settings;
         let base = st.themes.get(st.preset).map_or("My theme".to_string(), |(n, _)| format!("{n} custom"));
         let taken: Vec<String> = st.themes.iter().map(|(n, _)| n.to_lowercase()).collect();
-        let name = std::iter::once(base.clone()).chain((2..).map(|k| format!("{base} {k}"))).find(|n| !taken.contains(&n.to_lowercase())).unwrap_or(base);
-        let at = self.button_at("Save preset...").map_or((self.mouse.0, self.mouse.1 - NAME_H), |r| (r.x, r.y - NAME_H - 6.0));
+        let name = std::iter::once(base.clone())
+            .chain((2..).map(|k| format!("{base} {k}")))
+            .find(|n| !taken.contains(&n.to_lowercase()))
+            .unwrap_or(base);
+        let at = self
+            .button_at("Save preset...")
+            .map_or((self.mouse.0, self.mouse.1 - NAME_H), |r| (r.x, r.y - NAME_H - 6.0));
         self.name_open(NameTarget::Save, &name, at);
     }
 
@@ -336,14 +362,20 @@ impl App {
     pub fn theme_cmd(&mut self, c: crate::playlist::ThemeCmd) -> Option<String> {
         use crate::playlist::ThemeCmd;
         let at = |app: &App, i: usize| {
-            app.hits.iter().rev().find(|h| h.action == crate::app::Action::Settings(SAct::Preset(i))).map_or(app.mouse, |h| (h.rect.x, h.rect.bottom() + 4.0))
+            app.hits
+                .iter()
+                .rev()
+                .find(|h| h.action == crate::app::Action::Settings(SAct::Preset(i)))
+                .map_or(app.mouse, |h| (h.rect.x, h.rect.bottom() + 4.0))
         };
         match c {
             ThemeCmd::Duplicate(i) => {
                 let (name, text) = self.state.settings.themes.get(i).cloned()?;
                 let taken: Vec<String> = self.state.settings.themes.iter().map(|(n, _)| n.to_lowercase()).collect();
                 let base = format!("{name} copy");
-                let new = std::iter::once(base.clone()).chain((2..).map(|k| format!("{base} {k}"))).find(|n| !taken.contains(&n.to_lowercase()))?;
+                let new = std::iter::once(base.clone())
+                    .chain((2..).map(|k| format!("{base} {k}")))
+                    .find(|n| !taken.contains(&n.to_lowercase()))?;
                 // The Lemon and Citrus themes stay the skins' own colours as copies too.
                 Some(match self.write_user_theme(&new, &text) {
                     Ok(()) => {
@@ -412,12 +444,15 @@ impl App {
                 match e.target {
                     NameTarget::Rename(i) => {
                         let Some((old, _)) = themes.get(i).filter(|_| i >= user_from) else { return self.name_close() };
-                        let clash = !old.eq_ignore_ascii_case(&name) && themes[user_from..].iter().any(|(n, _)| n.eq_ignore_ascii_case(&name));
+                        let clash = !old.eq_ignore_ascii_case(&name)
+                            && themes[user_from..].iter().any(|(n, _)| n.eq_ignore_ascii_case(&name));
                         if clash {
                             self.state.message = Some(format!("You have a theme called \"{name}\" already"));
                             return self.invalidate();
                         }
-                        let r = user_dir().map(|d| std::fs::rename(d.join(format!("{old}.flstheme")), d.join(format!("{name}.flstheme"))));
+                        let r = user_dir().map(|d| {
+                            std::fs::rename(d.join(format!("{old}.flstheme")), d.join(format!("{name}.flstheme")))
+                        });
                         self.state.settings.name_edit = None;
                         self.reload_themes();
                         match r {
@@ -428,14 +463,19 @@ impl App {
                     }
                     _ => {
                         let text = crate::theme_adjust::applied_text(&self.state, self.design());
-                        let replaced = themes[user_from.min(themes.len())..].iter().any(|(n, _)| n.eq_ignore_ascii_case(&name));
+                        let replaced =
+                            themes[user_from.min(themes.len())..].iter().any(|(n, _)| n.eq_ignore_ascii_case(&name));
                         self.state.settings.name_edit = None;
                         match self.write_user_theme(&name, &text) {
                             Ok(()) => {
                                 // The saved theme is now the chosen one, so its tile is framed.
                                 self.state.theme_base = Some(text);
                                 self.reload_themes();
-                                if replaced { format!("Theme saved: {name} (replaced)") } else { format!("Theme saved: {name}") }
+                                if replaced {
+                                    format!("Theme saved: {name} (replaced)")
+                                } else {
+                                    format!("Theme saved: {name}")
+                                }
                             }
                             Err(e) => format!("Could not save the theme: {e}"),
                         }

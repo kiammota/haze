@@ -86,11 +86,7 @@ impl Settings {
 /// A denormal counts as zero (keeping its sign).
 #[inline]
 fn z(x: f32) -> f32 {
-    if x != 0.0 && x.abs() < f32::MIN_POSITIVE {
-        0.0f32.copysign(x)
-    } else {
-        x
-    }
+    if x != 0.0 && x.abs() < f32::MIN_POSITIVE { 0.0f32.copysign(x) } else { x }
 }
 
 #[inline]
@@ -156,40 +152,24 @@ pub fn position(k: usize, value: i32) -> f32 {
 fn signed_square(x: f32) -> f32 {
     let t = sub(add(sub(x, 0.5), x), 0.5);
     let s = mul(t, t);
-    if t < 0.0 {
-        -s
-    } else {
-        s
-    }
+    if t < 0.0 { -s } else { s }
 }
 
 /// The attack's weight, -0.6..0.4.
 pub fn attack(x: f32) -> f32 {
     let s = signed_square(x);
-    if s >= 0.0 {
-        mul(C_04, s)
-    } else {
-        mul(C_06, s)
-    }
+    if s >= 0.0 { mul(C_04, s) } else { mul(C_06, s) }
 }
 
 /// The release's weight, -1..0.6.
 pub fn release(x: f32) -> f32 {
     let s = signed_square(x);
-    if s >= 0.0 {
-        mul(s, C_06)
-    } else {
-        s
-    }
+    if s >= 0.0 { mul(s, C_06) } else { s }
 }
 
 /// The drive `D`, 0.1..15 (1 at position 0.1).
 pub fn drive(x: f32) -> f32 {
-    if x < C_01 {
-        add(mul(x, 9.0), C_01)
-    } else {
-        powf(15.0, mul(sub(x, C_01), C_DRIVE_EXP))
-    }
+    if x < C_01 { add(mul(x, 9.0), C_01) } else { powf(15.0, mul(sub(x, C_01), C_DRIVE_EXP)) }
 }
 
 /// The output gain `G`, -9..+9 dB.

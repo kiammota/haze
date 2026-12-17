@@ -153,7 +153,16 @@ impl Float {
         let (scale, size) = (win.scale(), ((r[2] - r[0]) as f32, (r[3] - r[1]) as f32));
         let device = (((size.0 * scale).round() as u32).max(1), ((size.1 * scale).round() as u32).max(1));
         let canvas = Canvas::new(device.0, device.1, scale).ok()?;
-        let pic = Picture { logic, canvas, size, scale, buffers: SeeThrough::default(), frame: Vec::new(), shown: Vec::new(), last: Instant::now() };
+        let pic = Picture {
+            logic,
+            canvas,
+            size,
+            scale,
+            buffers: SeeThrough::default(),
+            frame: Vec::new(),
+            shown: Vec::new(),
+            last: Instant::now(),
+        };
         let solid = pic.logic.st.solid;
         let mut f = Float { win, pic, palette: plugkit::palette(), placed, drag: None, gripped: false, solid };
         f.pic.show(&f.win);

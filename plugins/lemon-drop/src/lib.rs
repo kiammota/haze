@@ -69,7 +69,9 @@ pub const STATE_FIELD: &str = "wave-candy-state";
 /// A plugin state (the host's state blob: its length, then nih-plug's JSON) holding the original's state `fl`.
 pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
     let field = serde_json::to_string(&StateBytes(fl.to_vec())).unwrap_or_default();
-    let json = serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "params": {}, "fields": { STATE_FIELD: field } }).to_string();
+    let json =
+        serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "params": {}, "fields": { STATE_FIELD: field } })
+            .to_string();
     let mut blob = (json.len() as u64).to_le_bytes().to_vec();
     blob.extend_from_slice(json.as_bytes());
     blob
@@ -233,8 +235,11 @@ impl Plugin for LemonDrop {
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
 
-    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] =
-        &[AudioIOLayout { main_input_channels: NonZeroU32::new(2), main_output_channels: NonZeroU32::new(2), ..AudioIOLayout::const_default() }];
+    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[AudioIOLayout {
+        main_input_channels: NonZeroU32::new(2),
+        main_output_channels: NonZeroU32::new(2),
+        ..AudioIOLayout::const_default()
+    }];
     const SAMPLE_ACCURATE_AUTOMATION: bool = false;
 
     type SysExMessage = ();
@@ -249,14 +254,24 @@ impl Plugin for LemonDrop {
         Some(Box::new(editor::DropEditor::new(self.params.clone(), self.shared.clone())))
     }
 
-    fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, _ctx: &mut impl InitContext<Self>) -> bool {
+    fn initialize(
+        &mut self,
+        _layout: &AudioIOLayout,
+        config: &BufferConfig,
+        _ctx: &mut impl InitContext<Self>,
+    ) -> bool {
         self.shared.rate.store(config.sample_rate.round().max(1.0) as u32, Ordering::Relaxed);
         // nih-plug initializes the plugin again after the host loads a state: the editor reads it again too.
         self.params.state_version.fetch_add(1, Ordering::AcqRel);
         true
     }
 
-    fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, _ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
+    fn process(
+        &mut self,
+        buffer: &mut Buffer,
+        _aux: &mut AuxiliaryBuffers,
+        _ctx: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
         let len = buffer.samples();
         let out = buffer.as_slice();
         if out.len() >= 2 && self.shared.viewers.load(Ordering::Relaxed) > 0 && !self.params.hold.value() {
@@ -271,7 +286,8 @@ impl ClapPlugin for LemonDrop {
     const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's audio visualizer");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Analyzer, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] =
+        &[ClapFeature::AudioEffect, ClapFeature::Analyzer, ClapFeature::Stereo];
 }
 
 impl Vst3Plugin for LemonDrop {
@@ -318,7 +334,8 @@ mod tests {
     /// the plugin's saved state with a version 9 state that reads and writes back as it is; Default is a new Lemon Drop.
     #[test]
     fn factory_presets_hold_readable_states() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/project/session/factory-presets/Lemon Drop");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../crates/project/session/factory-presets/Lemon Drop");
         let (mut n, mut walk) = (0, vec![root.clone()]);
         while let Some(d) = walk.pop() {
             for e in std::fs::read_dir(&d).unwrap() {
@@ -331,7 +348,11 @@ mod tests {
                 let mut part = b.splitn(3, |&c| c == b'\n');
                 assert_eq!(part.next(), Some(&b"OSPRESET 1"[..]), "{p:?}");
                 let head = std::str::from_utf8(part.next().unwrap()).unwrap();
-                assert!(head.starts_with("plugin=Lemon Drop\tid=clap:org.lemonstudio.lemon-drop\t") && !head.contains("body="), "{p:?}");
+                assert!(
+                    head.starts_with("plugin=Lemon Drop\tid=clap:org.lemonstudio.lemon-drop\t")
+                        && !head.contains("body="),
+                    "{p:?}"
+                );
                 let fl = fl_from_plugin_state(part.next().unwrap()).unwrap_or_else(|| panic!("{p:?}"));
                 let st = State::from_bytes(&fl).unwrap_or_else(|| panic!("{p:?}"));
                 assert_eq!(st.to_bytes(), fl, "{p:?}");

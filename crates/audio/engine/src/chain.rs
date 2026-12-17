@@ -21,7 +21,9 @@ use std::collections::VecDeque;
 use model::target::{member_of, MEMBER_DRY, MEMBER_WET};
 
 use crate::engine::auto_bypass::{self, Quiet};
-use crate::instrument::{ChannelLevels, ChannelVoicing, HostedEffect, Instrument, NoteLevels, SharedEffect, SharedInstrument, TransportInfo};
+use crate::instrument::{
+    ChannelLevels, ChannelVoicing, HostedEffect, Instrument, NoteLevels, SharedEffect, SharedInstrument, TransportInfo,
+};
 
 /// What a member plays: an effect on the chain's signal, or an instrument whose sound takes the signal's place.
 #[derive(Clone)]
@@ -60,7 +62,16 @@ impl Member {
     }
 
     fn of(id: u32, node: Node, wet: f32, dry: f32) -> Member {
-        Member { id, node, wet, dry, smart: false, quiet: Quiet::default(), delay: 0, line: [VecDeque::new(), VecDeque::new()] }
+        Member {
+            id,
+            node,
+            wet,
+            dry,
+            smart: false,
+            quiet: Quiet::default(),
+            delay: 0,
+            line: [VecDeque::new(), VecDeque::new()],
+        }
     }
 
     /// The member with its Auto-bypass when silent switched on (`smart`) or off.
@@ -172,8 +183,12 @@ impl Chain {
             // Auto-bypass when silent: an effect member that has heard and put out silence for the hold passes its
             // silent input on without running (its dry line holds silence by then: the hold covers its delay).
             let smart = m.smart && auto && matches!(m.node, Node::Fx(_));
-            let quiet_in = smart && auto_bypass::silent(&left[..n]) && auto_bypass::silent(&right[..n]) && k.is_none_or(|k| auto_bypass::silent(k.0) && auto_bypass::silent(k.1));
-            if smart && m.quiet.skip(quiet_in, Some(auto_bypass::hold_frames(auto_bypass::HOSTED_HOLD, rate, m.delay))) {
+            let quiet_in = smart
+                && auto_bypass::silent(&left[..n])
+                && auto_bypass::silent(&right[..n])
+                && k.is_none_or(|k| auto_bypass::silent(k.0) && auto_bypass::silent(k.1));
+            if smart && m.quiet.skip(quiet_in, Some(auto_bypass::hold_frames(auto_bypass::HOSTED_HOLD, rate, m.delay)))
+            {
                 continue;
             }
             let blend = m.blends();
@@ -476,7 +491,14 @@ mod tests {
         }
 
         fn new(gain: f32, late: usize) -> Late {
-            Late { gain, late, line: [VecDeque::from(vec![0.0; late]), VecDeque::from(vec![0.0; late])], ticks: false, got: Vec::new(), runs: 0 }
+            Late {
+                gain,
+                late,
+                line: [VecDeque::from(vec![0.0; late]), VecDeque::from(vec![0.0; late])],
+                ticks: false,
+                got: Vec::new(),
+                runs: 0,
+            }
         }
     }
 
@@ -526,7 +548,10 @@ mod tests {
     /// Members run in order; the chain's delay is the sum of theirs; a member's dry part meets its wet part in time.
     #[test]
     fn a_serial_chain_with_wet_and_dry() {
-        let mut c = Chain::new(vec![Member::new(1, Late::shared(0.5, 3), 1.0, 0.0), Member::new(2, Late::shared(2.0, 5), 0.25, 0.75)]);
+        let mut c = Chain::new(vec![
+            Member::new(1, Late::shared(0.5, 3), 1.0, 0.0),
+            Member::new(2, Late::shared(2.0, 5), 0.25, 0.75),
+        ]);
         // The first block finds out the delays.
         impulse(&mut c, 16);
         assert_eq!(c.reported_delay_fx(), 8);
@@ -590,7 +615,8 @@ mod tests {
     #[test]
     fn a_members_auto_bypass() {
         let (a, b) = (Arc::new(Mutex::new(Late::new(1.0, 0))), Arc::new(Mutex::new(Late::new(0.5, 0))));
-        let mut c = Chain::new(vec![Member::new(1, a.clone(), 1.0, 0.0).with_smart(true), Member::new(2, b.clone(), 1.0, 0.0)]);
+        let mut c =
+            Chain::new(vec![Member::new(1, a.clone(), 1.0, 0.0).with_smart(true), Member::new(2, b.clone(), 1.0, 0.0)]);
         // At 1000 Hz the hold is 4000 frames: four silent blocks of 1000, then it is passed by.
         let block = |c: &mut Chain, v: f32| {
             let (mut l, mut r) = (vec![v; 1000], vec![v; 1000]);
@@ -700,7 +726,10 @@ mod tests {
         assert_eq!(l, r);
         assert!(inst.active());
         assert!(!inst.takes_tuning(), "the second does not take a tuning");
-        assert!(!inst.channel_levels(ChannelLevels { volume: 0.5, pan: -1.0, mod_x: 0.25, mod_y: 0.0 }), "the engine applies the volume");
+        assert!(
+            !inst.channel_levels(ChannelLevels { volume: 0.5, pan: -1.0, mod_x: 0.25, mod_y: 0.0 }),
+            "the engine applies the volume"
+        );
         assert_eq!(a.lock().unwrap().got, vec!["levels 1.4142135 0 0.25".to_string()]);
         let k = |id: u32, item: u16| u32::from(member_item(id, item).unwrap());
         inst.param(7, k(3, 12), 0.5);
@@ -716,7 +745,8 @@ mod tests {
         assert!(!inst.active(), "no voice, a silent block");
         // A delay inside an instrument is the chain's; its dry part waits for it.
         let late = Tone::shared(1.0, 2, false);
-        let mut c = Chain::new(vec![Member::instrument(1, late, 1.0, 0.0), Member::new(2, Late::shared(1.0, 3), 1.0, 0.0)]);
+        let mut c =
+            Chain::new(vec![Member::instrument(1, late, 1.0, 0.0), Member::new(2, Late::shared(1.0, 3), 1.0, 0.0)]);
         let (mut l, mut r) = (vec![0.0; 4], vec![0.0; 4]);
         Instrument::process(&mut c, 48000, &mut l, &mut r);
         assert_eq!(Instrument::reported_delay(&c), 5);

@@ -65,7 +65,9 @@ impl Editor for LimiterEditor {
                 Box::new(win32::open(hwnd, scale, self.params.clone(), self.shared.clone(), context, self.hwnd.clone()))
             }
             #[cfg(target_os = "linux")]
-            ParentWindowHandle::X11Window(window) => Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), context, &self.slot)),
+            ParentWindowHandle::X11Window(window) => {
+                Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), context, &self.slot))
+            }
             // macOS hosts set no scale (sizes are points): the editor paints at its window's backing scale.
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
@@ -172,9 +174,15 @@ pub enum Btn {
 #[derive(Clone, Debug)]
 enum Drag {
     /// Knob: `v` = the unrounded normalised value the drag has reached (steps would swallow small moves).
-    Knob { id: String, v: f32 },
+    Knob {
+        id: String,
+        v: f32,
+    },
     /// A stepped box: pixels moved since the last step.
-    Spin { t: Target, acc: f32 },
+    Spin {
+        t: Target,
+        acc: f32,
+    },
     Speed,
 }
 
@@ -209,7 +217,12 @@ pub fn view_from(raw: &[u8]) -> ViewState {
         0 => 0.5,
         b => f32::from(b - 1) / 254.0,
     };
-    ViewState { page: params::byte(raw, params::PAGE_BYTE).min(1), layers: std::array::from_fn(|k| hidden & (1 << k) == 0), speed, ..ViewState::default() }
+    ViewState {
+        page: params::byte(raw, params::PAGE_BYTE).min(1),
+        layers: std::array::from_fn(|k| hidden & (1 << k) == 0),
+        speed,
+        ..ViewState::default()
+    }
 }
 
 /// Writes the editor settings into the editor bytes.
@@ -243,7 +256,20 @@ impl Logic {
     pub fn new(params: Arc<LimiterParams>, shared: Arc<Shared>, ctx: Option<Arc<dyn GuiContext>>) -> Self {
         let vals = Vals::new(&*params, params.live.clone(), ctx);
         let view = view_from(&params.raw_copy());
-        let l = Logic { vals, params, shared, view, hits: Vec::new(), drag: None, hint: String::new(), copied: None, hosted: false, made: std::cell::Cell::new(0), told: 0, notch: None };
+        let l = Logic {
+            vals,
+            params,
+            shared,
+            view,
+            hits: Vec::new(),
+            drag: None,
+            hint: String::new(),
+            copied: None,
+            hosted: false,
+            made: std::cell::Cell::new(0),
+            told: 0,
+            notch: None,
+        };
         l.apply_speed();
         l
     }
@@ -276,7 +302,9 @@ impl Logic {
     /// The display's samples per column follow the scrolling speed.
     fn apply_speed(&self) {
         let rate = f64::from(self.shared.rate.load(Ordering::Relaxed));
-        self.shared.column_len.store((rate * column_seconds(self.view.speed)).round().max(1.0) as u32, Ordering::Relaxed);
+        self.shared
+            .column_len
+            .store((rate * column_seconds(self.view.speed)).round().max(1.0) as u32, Ordering::Relaxed);
     }
 
     /// Editor settings changed: kept in the state image.
@@ -578,7 +606,9 @@ mod win32 {
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
     use super::{Act, Btn, Logic, Mods};
@@ -635,7 +665,14 @@ mod win32 {
         Mods { ctrl, shift, alt }
     }
 
-    pub fn open(parent: *mut c_void, scale: f32, params: Arc<LimiterParams>, shared: Arc<Shared>, ctx: Arc<dyn GuiContext>, slot: Arc<AtomicIsize>) -> Handle {
+    pub fn open(
+        parent: *mut c_void,
+        scale: f32,
+        params: Arc<LimiterParams>,
+        shared: Arc<Shared>,
+        ctx: Arc<dyn GuiContext>,
+        slot: Arc<AtomicIsize>,
+    ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let px = |v: u32| (v as f32 * scale).round() as u32;
         let size = (px(view::W), px(view::H));
@@ -735,7 +772,12 @@ mod win32 {
                 }
                 WM_MOUSEMOVE => {
                     if !w.tracking {
-                        let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
+                        let mut tme = TRACKMOUSEEVENT {
+                            cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                            dwFlags: TME_LEAVE,
+                            hwndTrack: hwnd,
+                            dwHoverTime: 0,
+                        };
                         TrackMouseEvent(&mut tme);
                         w.tracking = true;
                     }
@@ -817,7 +859,13 @@ mod win32 {
             let sig = self.logic.vals.signature();
             let rv = self.params.raw_version.load(Ordering::Acquire);
             let written = self.logic.written();
-            if dirty || sig != self.last_sig || rv != self.last_raw || written != self.last_written || self.logic.view != self.last_view || self.logic.hint != self.last_hint {
+            if dirty
+                || sig != self.last_sig
+                || rv != self.last_raw
+                || written != self.last_written
+                || self.logic.view != self.last_view
+                || self.logic.hint != self.last_hint
+            {
                 self.invalidate();
             }
             if self.logic.hint != self.last_hint {
@@ -885,7 +933,14 @@ mod win32 {
                     }
                     1
                 }
-                Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes | Cmd::Edited => 0,
+                Cmd::Changed
+                | Cmd::Note
+                | Cmd::Automate
+                | Cmd::Audio
+                | Cmd::Resizable
+                | Cmd::SetSize
+                | Cmd::Notes
+                | Cmd::Edited => 0,
             }
         }
 
@@ -958,7 +1013,14 @@ mod gui {
         }
     }
 
-    pub fn open(parent: px::Parent, scale: f32, params: Arc<LimiterParams>, shared: Arc<Shared>, ctx: Arc<dyn GuiContext>, slot: &px::Slot) -> Handle {
+    pub fn open(
+        parent: px::Parent,
+        scale: f32,
+        params: Arc<LimiterParams>,
+        shared: Arc<Shared>,
+        ctx: Arc<dyn GuiContext>,
+        slot: &px::Slot,
+    ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let size = ((view::W as f32 * scale).round() as u32, (view::H as f32 * scale).round() as u32);
         let sh = shared.clone();
@@ -1060,7 +1122,13 @@ mod gui {
             let sig = self.logic.vals.signature();
             let rv = self.params.raw_version.load(Ordering::Acquire);
             let written = self.logic.written();
-            if dirty || sig != self.last_sig || rv != self.last_raw || written != self.last_written || self.logic.view != self.last_view || self.logic.hint != self.last_hint {
+            if dirty
+                || sig != self.last_sig
+                || rv != self.last_raw
+                || written != self.last_written
+                || self.logic.view != self.last_view
+                || self.logic.hint != self.last_hint
+            {
                 self.dirty = true;
             }
             if self.logic.hint != self.last_hint {
@@ -1327,7 +1395,9 @@ mod tests {
         let Some(dir) = std::env::var_os("LIMITER_PNG") else { return };
         let mut l = logic();
         let (rate, len) = (44100.0, 352.0);
-        let input: Vec<f32> = (0..44100 * 5).map(|i| ((i as f64 / rate * 2.0).fract() < 0.3) as u8 as f32 * 1.6 * (i as f64 * 0.05).sin() as f32).collect();
+        let input: Vec<f32> = (0..44100 * 5)
+            .map(|i| ((i as f64 / rate * 2.0).fract() < 0.3) as u8 as f32 * 1.6 * (i as f64 * 0.05).sin() as f32)
+            .collect();
         let mut d = engine::effects::dynamics::Dynamics::new(rate, DEFAULTS, 0);
         d.set_meter(len as usize);
         for c in input.chunks(512) {

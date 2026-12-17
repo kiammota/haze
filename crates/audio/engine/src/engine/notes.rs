@@ -152,7 +152,23 @@ pub(super) struct Event {
 
 impl Event {
     pub fn on(ch: usize, off: u32, key: u8, vel: f32) -> Event {
-        Event { ch, off, key, vel, start: 0.0, end: 0.0, fine: 0.0, long: true, glide: 0, levels: crate::NoteLevels::default(), cuts: None, layer: None, porta: false, voice: None, colour: 0 }
+        Event {
+            ch,
+            off,
+            key,
+            vel,
+            start: 0.0,
+            end: 0.0,
+            fine: 0.0,
+            long: true,
+            glide: 0,
+            levels: crate::NoteLevels::default(),
+            cuts: None,
+            layer: None,
+            porta: false,
+            voice: None,
+            colour: 0,
+        }
     }
     /// A layer note's own cut group (spec: audio/note-rules.md "Layer channels": it acts before the note is handed on).
     pub fn cut(ch: usize, off: u32, group: u32) -> Event {
@@ -326,7 +342,13 @@ impl Voices {
 /// Applies each channel's rules to one tick's events (sorted by frame; note ends before note starts) and adds the
 /// glides' tuning steps; `out` gets `(channel, frame, note)` sorted by channel, then frame. `n` is the tick's length
 /// in frames.
-pub(super) fn apply(events: &[Event], rules: &[Rules], voices: &mut [Voices], n: u32, out: &mut Vec<(usize, u32, Note)>) {
+pub(super) fn apply(
+    events: &[Event],
+    rules: &[Rules],
+    voices: &mut [Voices],
+    n: u32,
+    out: &mut Vec<(usize, u32, Note)>,
+) {
     out.clear();
     let count = rules.len().min(voices.len());
     for e in events {
@@ -389,7 +411,11 @@ fn cut(group: u32, voices: &mut [Voices], rules: &[Rules], off: u32, out: &mut V
         let mut i = 0;
         while i < v.pool.len() {
             let p = v.pool[i];
-            if p.group == group && p.born < v.tick && p.state != State::Closing && !(p.state == State::Released && !rules[d].one_shot) {
+            if p.group == group
+                && p.born < v.tick
+                && p.state != State::Closing
+                && !(p.state == State::Released && !rules[d].one_shot)
+            {
                 let before = v.pool.len();
                 v.release(i, &rules[d], d, off, out);
                 if v.pool.len() < before {
@@ -562,8 +588,22 @@ fn note_start(v: &mut Voices, r: &Rules, e: &Event, out: &mut Vec<(usize, u32, N
     };
     // A retriggered key: its old tuning ends with it.
     v.glides.retain(|g| g.key != key);
-    out.push((e.ch, e.off, Note::On { key, vel: e.vel, start: e.start, end: e.end, fine: e.fine, levels: e.levels, voice: e.voice }));
-    v.pool.push(Voice { sent: key, born: v.tick, group, state: State::Held, left, layer: e.layer, voice: e.voice, colour: e.colour, step: !e.long });
+    out.push((
+        e.ch,
+        e.off,
+        Note::On { key, vel: e.vel, start: e.start, end: e.end, fine: e.fine, levels: e.levels, voice: e.voice },
+    ));
+    v.pool.push(Voice {
+        sent: key,
+        born: v.tick,
+        group,
+        state: State::Held,
+        left,
+        layer: e.layer,
+        voice: e.voice,
+        colour: e.colour,
+        step: !e.long,
+    });
     if r.mono {
         v.sounding = Some((key, key));
     }
@@ -602,7 +642,10 @@ mod tests {
     #[test]
     fn glide_lengths_follow_the_slide_time() {
         let ticks = crate::laws::glide_ticks;
-        let n: Vec<u32> = [100, 200, 300, 400, 500, 600, 700, 820, 900, 1000, 1024].iter().map(|&s| ticks(s as f32 / 1024.0, 96)).collect();
+        let n: Vec<u32> = [100, 200, 300, 400, 500, 600, 700, 820, 900, 1000, 1024]
+            .iter()
+            .map(|&s| ticks(s as f32 / 1024.0, 96))
+            .collect();
         assert_eq!(n, vec![0, 1, 1, 2, 3, 5, 8, 12, 16, 22, 24]);
         assert_eq!(ticks(700.0 / 1024.0, 192), 16);
         assert_eq!(closing_frames(0, 48000), 480);
@@ -740,10 +783,14 @@ mod tests {
     fn a_chord_survives_its_own_tick_and_the_next_note_cuts_all_of_it() {
         let r = [Rules { cut: 1, cut_by: 1, one_shot: true, ..sampler() }];
         let mut v = vec![Voices::default()];
-        let out = tick(&r, &mut v, &[Event::on(0, 0, 60, 0.8), Event::on(0, 0, 64, 0.8), Event::on(0, 0, 67, 0.8)], 100);
+        let out =
+            tick(&r, &mut v, &[Event::on(0, 0, 60, 0.8), Event::on(0, 0, 64, 0.8), Event::on(0, 0, 67, 0.8)], 100);
         assert_eq!(out.iter().filter(|e| matches!(e.2, Note::Choke(..))).count(), 0);
         let out = tick(&r, &mut v, &[Event::on(0, 0, 72, 0.8)], 100);
-        assert_eq!(out.iter().map(|e| e.2).collect::<Vec<_>>(), vec![Note::Choke(60, None), Note::Choke(64, None), Note::Choke(67, None), on(72)]);
+        assert_eq!(
+            out.iter().map(|e| e.2).collect::<Vec<_>>(),
+            vec![Note::Choke(60, None), Note::Choke(64, None), Note::Choke(67, None), on(72)]
+        );
     }
 
     #[test]

@@ -93,7 +93,10 @@ pub fn text(s: &Switch) -> String {
 
 #[cfg_attr(any(test, feature = "test-util"), allow(dead_code))]
 fn load() -> Switch {
-    paths::user_file("metronome.txt").and_then(|f| std::fs::read_to_string(f).ok()).map(|t| parse(&t)).unwrap_or_default()
+    paths::user_file("metronome.txt")
+        .and_then(|f| std::fs::read_to_string(f).ok())
+        .map(|t| parse(&t))
+        .unwrap_or_default()
 }
 
 fn save(s: &Switch) {

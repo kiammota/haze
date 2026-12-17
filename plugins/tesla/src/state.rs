@@ -27,9 +27,23 @@ pub const WHEN_ON_PLAY: u8 = 3;
 pub const WHEN_NAMES: [&str; 4] = ["Now", "On input", "Input", "On play"];
 
 /// The maximum recording time menu (Edison's index 0 to 11).
-pub const MAX_NAMES: [&str; 12] = ["Forever", "1 minute", "3 minutes", "5 minutes", "10 minutes", "30 minutes", "60 minutes", "50MB", "100MB", "200MB", "500MB", "1GB"];
+pub const MAX_NAMES: [&str; 12] = [
+    "Forever",
+    "1 minute",
+    "3 minutes",
+    "5 minutes",
+    "10 minutes",
+    "30 minutes",
+    "60 minutes",
+    "50MB",
+    "100MB",
+    "200MB",
+    "500MB",
+    "1GB",
+];
 /// The same, as the selector shows them.
-pub const MAX_SHORT: [&str; 12] = ["\u{221e}", "1'", "3'", "5'", "10'", "30'", "60'", "50MB", "100MB", "200MB", "500MB", "1GB"];
+pub const MAX_SHORT: [&str; 12] =
+    ["\u{221e}", "1'", "3'", "5'", "10'", "30'", "60'", "50MB", "100MB", "200MB", "500MB", "1GB"];
 
 /// The limit of maximum time index `i`: seconds, or bytes of recorded audio as 32-bit float; `None` = forever.
 pub enum Limit {
@@ -203,7 +217,14 @@ pub fn from_json(text: &str) -> Option<Saved> {
     let bytes = b64_decode(&j.wav)?;
     let mut sample = if bytes.is_empty() { Sample::default() } else { wav::read(&bytes).ok()? };
     sample.downbeat = j.downbeat.min(sample.frames().saturating_sub(1));
-    Some(Saved { sample, path: j.path, rec: j.rec, view: j.view, edison_env: b64_decode(&j.edison_env).unwrap_or_default(), env: j.env })
+    Some(Saved {
+        sample,
+        path: j.path,
+        rec: j.rec,
+        view: j.view,
+        edison_env: b64_decode(&j.edison_env).unwrap_or_default(),
+        env: j.env,
+    })
 }
 
 /// A plugin state blob (the host's: its length, then nih-plug's JSON) holding `s`.
@@ -343,7 +364,8 @@ const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
 pub fn b64_encode(b: &[u8]) -> String {
     let mut s = String::with_capacity(b.len().div_ceil(3) * 4);
     for c in b.chunks(3) {
-        let n = (u32::from(c[0]) << 16) | (u32::from(*c.get(1).unwrap_or(&0)) << 8) | u32::from(*c.get(2).unwrap_or(&0));
+        let n =
+            (u32::from(c[0]) << 16) | (u32::from(*c.get(1).unwrap_or(&0)) << 8) | u32::from(*c.get(2).unwrap_or(&0));
         s.push(B64[(n >> 18) as usize & 63] as char);
         s.push(B64[(n >> 12) as usize & 63] as char);
         s.push(if c.len() > 1 { B64[(n >> 6) as usize & 63] as char } else { '=' });
@@ -404,13 +426,21 @@ mod tests {
     }
 
     fn saved() -> Saved {
-        let mut s = Sample::from_channels(48000, vec![vec![0.1, 0.2, -0.3, 0.4], vec![0.0, -0.1, 0.2, 0.3]], Format::Float32);
+        let mut s =
+            Sample::from_channels(48000, vec![vec![0.1, 0.2, -0.3, 0.4], vec![0.0, -0.1, 0.2, 0.3]], Format::Float32);
         s.add_cue("mk1", 1, None);
         s.add_cue("rg1", 1, Some(2));
         s.looped = Some((0, 3));
         let mut env = Envs::default();
         env.insert(crate::env::VOLUME, 4, 1.5, 0.8);
-        Saved { sample: s, path: "C:\\samples\\dc.wav".into(), rec: Rec { when: WHEN_ON_PLAY, max: 3, append: false, slave: true, armed: true, mute: true }, view: View { spectrum: true, mode: 2, ..View::default() }, edison_env: Vec::new(), env }
+        Saved {
+            sample: s,
+            path: "C:\\samples\\dc.wav".into(),
+            rec: Rec { when: WHEN_ON_PLAY, max: 3, append: false, slave: true, armed: true, mute: true },
+            view: View { spectrum: true, mode: 2, ..View::default() },
+            edison_env: Vec::new(),
+            env,
+        }
     }
 
     #[test]

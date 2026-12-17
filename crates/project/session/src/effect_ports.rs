@@ -17,7 +17,9 @@ pub const VOCODEX_FILE_NAME: &str = "Vocodex";
 /// slot (played by Lemon Vocoder) feeds its sidechain bus the input its carrier selector names, or else its modulator
 /// selector's (spec: plugins/lemon-vocoder.md §1).
 pub fn slot_ports(project: &Project, track: usize, slot: usize) -> (usize, usize) {
-    let Some(s) = project.mixer.iter().find(|m| usize::from(m.index) == track).and_then(|m| m.slots.get(slot)?.as_ref()) else {
+    let Some(s) =
+        project.mixer.iter().find(|m| usize::from(m.index) == track).and_then(|m| m.slots.get(slot)?.as_ref())
+    else {
         return (0, 0);
     };
     if s.name.eq_ignore_ascii_case(VOCODEX_FILE_NAME) {
@@ -58,7 +60,11 @@ pub fn attach_outputs(e: &mut engine::Engine, project: &Project) {
 }
 
 /// Attaches hosted effects to `e`, each with the input ports its slot is saved with in `project`.
-pub fn attach_effects(e: &mut engine::Engine, project: &Project, fx: impl IntoIterator<Item = (usize, usize, engine::SharedEffect)>) {
+pub fn attach_effects(
+    e: &mut engine::Engine,
+    project: &Project,
+    fx: impl IntoIterator<Item = (usize, usize, engine::SharedEffect)>,
+) {
     for (t, s, f) in fx {
         e.set_effect(t, s, f);
         let (main, aux) = slot_ports(project, t, s);

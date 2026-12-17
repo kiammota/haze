@@ -61,7 +61,12 @@ pub fn job(s: &State, dir: &Path, stem: &str) -> ex::Job {
 fn channel_cmd(s: &State, path: &str, pattern: u16) -> Command {
     let index = s.session.project.channels.iter().map(|c| c.index + 1).max().unwrap_or(0);
     let name = crate::playlist::unique_channel_name(&s.session, &crate::patterns::name_of(&s.session, pattern));
-    let color = s.session.project.pattern(pattern).and_then(|p| p.color).or_else(|| Some(s.session.clip_colors.new_channel(index)));
+    let color = s
+        .session
+        .project
+        .pattern(pattern)
+        .and_then(|p| p.color)
+        .or_else(|| Some(s.session.clip_colors.new_channel(index)));
     Command::AddChannel {
         name: Some(name),
         plugin: None,
@@ -95,7 +100,9 @@ fn replaced(s: &State, pattern: u16, ch: u16) -> Option<(Vec<ClipIn>, Vec<usize>
             continue;
         }
         let mut audio = Clip::new(c.position, c.length, c.track, src);
-        audio.window = c.window.map(|(a, b)| (crate::playlist::to_src(&s.session, src, a), crate::playlist::to_src(&s.session, src, b)));
+        audio.window = c
+            .window
+            .map(|(a, b)| (crate::playlist::to_src(&s.session, src, a), crate::playlist::to_src(&s.session, src, b)));
         audio.muted = c.muted;
         let mut muted = *c;
         muted.muted = true;
@@ -115,16 +122,21 @@ pub fn render_into(s: &mut State, path: &str, pattern: u16, replace: bool) -> Re
     let mut sel = None;
     let r = crate::control_ui::command_then(s, if replace { REPLACE } else { QUICK }, first, |s, r| {
         let id = r.first().and_then(|v| v["channel"].as_u64());
-        let Some(row) = s.session.project.channels.iter().position(|c| Some(u64::from(c.id.0)) == id) else { return Vec::new() };
+        let Some(row) = s.session.project.channels.iter().position(|c| Some(u64::from(c.id.0)) == id) else {
+            return Vec::new();
+        };
         let mut v: Vec<Command> = crate::rack::join_group_cmd(s, row, "Audio").into_iter().collect();
-        if let Some((clips, se)) = replace.then(|| replaced(s, pattern, s.session.project.channels[row].index)).flatten() {
+        if let Some((clips, se)) =
+            replace.then(|| replaced(s, pattern, s.session.project.channels[row].index)).flatten()
+        {
             v.push(Command::SetClips { clips });
             sel = Some(se);
         }
         v
     })?;
     let id = r.first().and_then(|v| v["channel"].as_u64());
-    let row = s.session.project.channels.iter().position(|c| Some(u64::from(c.id.0)) == id).ok_or("the channel is gone")?;
+    let row =
+        s.session.project.channels.iter().position(|c| Some(u64::from(c.id.0)) == id).ok_or("the channel is gone")?;
     let index = s.session.project.channels[row].index;
     s.selected_channel = row;
     s.rack.select_only(row);
@@ -199,7 +211,11 @@ impl App {
         let stem = file_stem(&dir, &crate::patterns::name_of(&s.session, pattern));
         let o = job(s, &dir, &stem).options;
         self.open_export(false);
-        let Some(crate::dialog::Modal { body: crate::dialog::Body::Project(crate::project_forms::Form::Export(f)), .. }) = self.state.dialogs.last_mut() else {
+        let Some(crate::dialog::Modal {
+            body: crate::dialog::Body::Project(crate::project_forms::Form::Export(f)),
+            ..
+        }) = self.state.dialogs.last_mut()
+        else {
             return;
         };
         (f.song, f.song_ok, f.selection, f.to_clip) = (false, false, false, true);
@@ -260,7 +276,8 @@ mod tests {
     }
 
     fn with_data_folder(app: &mut App, dir: &Path) {
-        app.state.session.project.get_mut().data_folder = Some(DataFolder { choice: DataFolder::SPECIFIED, folder: crate::data_folder::folder_text(dir) });
+        app.state.session.project.get_mut().data_folder =
+            Some(DataFolder { choice: DataFolder::SPECIFIED, folder: crate::data_folder::folder_text(dir) });
     }
 
     /// The renders go to the data folder's Rendered folder; without a data folder, to one-click recording's fallback
@@ -311,7 +328,10 @@ mod tests {
         let c = crate::playlist::clips(&s.session).to_vec();
         assert_eq!(c.len(), 5);
         assert!(c[0].source == ClipSource::Pattern(1) && c[0].muted);
-        assert_eq!((c[1].source, c[1].position, c[1].length, c[1].track, c[1].muted, c[1].window), (ClipSource::Channel(ch), 0, 4 * ppq, 2, false, None));
+        assert_eq!(
+            (c[1].source, c[1].position, c[1].length, c[1].track, c[1].muted, c[1].window),
+            (ClipSource::Channel(ch), 0, 4 * ppq, 2, false, None)
+        );
         assert!(c[2].source == ClipSource::Pattern(2) && !c[2].muted, "another pattern's clip stays");
         assert!(c[3].source == ClipSource::Pattern(1) && c[3].muted);
         assert_eq!((c[4].position, c[4].length, c[4].track), (8 * ppq, 2 * ppq, 5));
@@ -345,7 +365,11 @@ mod tests {
         app.state.set_song_mode(true);
         let channels = app.state.session.project.channels.len();
         app.pattern_cmd(crate::patterns::Cmd::RenderAsClip);
-        let Some(crate::dialog::Modal { body: crate::dialog::Body::Project(crate::project_forms::Form::Export(f)), .. }) = app.state.dialogs.last() else {
+        let Some(crate::dialog::Modal {
+            body: crate::dialog::Body::Project(crate::project_forms::Form::Export(f)),
+            ..
+        }) = app.state.dialogs.last()
+        else {
             panic!("the form opens")
         };
         assert!(f.to_clip && !f.song && !f.song_ok && f.o.formats == [true, false, false, false] && !f.o.master_fx);
@@ -359,7 +383,6 @@ mod tests {
         assert!(crate::playlist::clips(&app.state.session).is_empty());
         let _ = std::fs::remove_dir_all(&d);
     }
-
 
     /// The file is named after the pattern, made safe, numbered when taken (§2).
     #[test]
@@ -387,7 +410,10 @@ mod tests {
         crate::patterns::pat_mut(&mut app.state.session, 1).name = Some("Verse".into());
         let channels = app.state.session.project.channels.len();
         app.pattern_cmd(crate::patterns::Cmd::QuickRender);
-        assert!(app.state.session.export.is_some() && app.state.session.pattern_render.is_some(), "the export's progress shows");
+        assert!(
+            app.state.session.export.is_some() && app.state.session.pattern_render.is_some(),
+            "the export's progress shows"
+        );
         finish(&mut app);
         assert!(app.state.session.pattern_render.is_none(), "{:?}", app.state.message);
         assert_eq!(app.state.session.project.channels.len(), channels + 1, "{:?}", app.state.message);
@@ -403,7 +429,11 @@ mod tests {
         // A pattern with no notes: a warning, no render.
         app.state.set_pattern(2);
         app.pattern_cmd(crate::patterns::Cmd::QuickRender);
-        assert!(app.state.session.export.is_none() && app.state.session.pattern_render.is_none() && !app.state.dialogs.is_empty());
+        assert!(
+            app.state.session.export.is_none()
+                && app.state.session.pattern_render.is_none()
+                && !app.state.dialogs.is_empty()
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -414,7 +444,12 @@ mod tests {
         let d = temp("replace");
         with_data_folder(&mut app, &d);
         let ppq = u32::from(app.state.session.project.ppq);
-        crate::playlist::arr_mut(&mut app.state.session).clips.push(Clip::new(ppq * 4, ppq * 4, 1, ClipSource::Pattern(1)));
+        crate::playlist::arr_mut(&mut app.state.session).clips.push(Clip::new(
+            ppq * 4,
+            ppq * 4,
+            1,
+            ClipSource::Pattern(1),
+        ));
         let channels = app.state.session.project.channels.len();
         app.pattern_cmd(crate::patterns::Cmd::RenderReplace);
         finish(&mut app);

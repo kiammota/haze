@@ -71,7 +71,9 @@ pub fn build(raw: &Sample, src: &Source, k: &FxKey) -> Built {
             let frames = (s[0].len() as f64 * ratio).round().max(1.0) as usize;
             let (l, r) = dsp::stretch::whole(&s[0], &s[1], rate as u32, frames, shift);
             let scale = frames as f64 / s[0].len() as f64;
-            lp = lp.map(|(a, b)| ((a as f64 * scale).round_ties_even() as usize, ((b + 1) as f64 * scale).round_ties_even() as usize - 1));
+            lp = lp.map(|(a, b)| {
+                ((a as f64 * scale).round_ties_even() as usize, ((b + 1) as f64 * scale).round_ties_even() as usize - 1)
+            });
             lp = limit(lp, frames);
             s = [l, r];
             per_file_frame *= scale;
@@ -288,7 +290,8 @@ fn convert(s: &Sides, lp: Option<(usize, usize)>, ratio: f64) -> (Sides, Option<
             out[c][k] = acc;
         }
     }
-    let lp = lp.map(|(a, b)| (round(a as f64 * ratio).max(0) as usize, (round((b + 1) as f64 * ratio) - 1).max(0) as usize));
+    let lp =
+        lp.map(|(a, b)| (round(a as f64 * ratio).max(0) as usize, (round((b + 1) as f64 * ratio) - 1).max(0) as usize));
     (out, limit(lp, frames))
 }
 
@@ -737,7 +740,8 @@ mod tests {
         // Boost 256 = x17, clipped to 1 when the flag is on; normalize afterwards brings the peak to 1.
         let b = build(&s, &Source::default(), &key(SampleFx { boost: 256, ..SampleFx::default() }));
         assert_eq!(b.sample.left[10], 8.5);
-        let b = build(&s, &Source::default(), &key(SampleFx { boost: 256, flags: SampleFx::CLIP, ..SampleFx::default() }));
+        let b =
+            build(&s, &Source::default(), &key(SampleFx { boost: 256, flags: SampleFx::CLIP, ..SampleFx::default() }));
         assert_eq!(b.sample.left[10], 1.0);
     }
 
@@ -793,7 +797,11 @@ mod tests {
     // spec "Ping-pong", "Crossfade": the unfolded loop; the crossfade makes a loop of a file without one.
     #[test]
     fn ping_pong_and_crossfade_change_the_loop() {
-        let s = Sample { rate: 44100, left: (0..20).map(|i| i as f32).collect(), right: (0..20).map(|i| i as f32).collect() };
+        let s = Sample {
+            rate: 44100,
+            left: (0..20).map(|i| i as f32).collect(),
+            right: (0..20).map(|i| i as f32).collect(),
+        };
         let src = Source { file_loop: Some((5, 9)), ..Source::default() };
         let b = build(&s, &src, &key(SampleFx { ping_pong: true, ..SampleFx::default() }));
         assert_eq!(&b.sample.left[..16], &[0., 1., 2., 3., 4., 5., 6., 7., 8., 9., 8., 7., 6., 10., 11., 12.]);
@@ -831,16 +839,27 @@ mod tests {
         s.left[0] = 1.0;
         s.right[0] = 1.0;
         for kind in [0, 1] {
-            let b = build(&s, &Source::default(), &key(SampleFx { reverb: 256, reverb_type: kind, ..SampleFx::default() }));
-            assert!(b.sample.frames() > 3000 && b.sample.frames() <= 2000 + 22050, "type {kind}: {}", b.sample.frames());
+            let b =
+                build(&s, &Source::default(), &key(SampleFx { reverb: 256, reverb_type: kind, ..SampleFx::default() }));
+            assert!(
+                b.sample.frames() > 3000 && b.sample.frames() <= 2000 + 22050,
+                "type {kind}: {}",
+                b.sample.frames()
+            );
             let last = b.sample.frames() - 1;
-            assert!(b.sample.left[last].abs() >= 1.0 / 512.0 || b.sample.right[last].abs() >= 1.0 / 512.0, "type {kind}");
+            assert!(
+                b.sample.left[last].abs() >= 1.0 / 512.0 || b.sample.right[last].abs() >= 1.0 / 512.0,
+                "type {kind}"
+            );
             // Type 1's right side has its own last all-pass; type 0 treats both sides alike.
             assert_eq!(b.sample.left[2500] == b.sample.right[2500], kind == 0, "type {kind}");
         }
         // Silence keeps one frame (not below 1), or the loop's end frame number.
         let z = Sample { rate: 44100, left: vec![0.0; 2000], right: vec![0.0; 2000] };
-        assert_eq!(build(&z, &Source::default(), &key(SampleFx { reverb: 128, ..SampleFx::default() })).sample.frames(), 1);
+        assert_eq!(
+            build(&z, &Source::default(), &key(SampleFx { reverb: 128, ..SampleFx::default() })).sample.frames(),
+            1
+        );
         let src = Source { file_loop: Some((10, 1500)), ..Source::default() };
         assert_eq!(build(&z, &src, &key(SampleFx { reverb: 128, ..SampleFx::default() })).sample.frames(), 1500);
     }

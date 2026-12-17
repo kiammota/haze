@@ -144,7 +144,9 @@ pub fn accept_internal(app: &mut App, t: crate::typein::Target, ch: u16, conflic
             let mut list = targets(s, other);
             if list.contains(&tgt) {
                 list.retain(|&x| x != tgt);
-                c.extend(s.session.project.channel(other).map(|k| Command::SetTargets { channel: k.id.0, targets: list }));
+                c.extend(
+                    s.session.project.channel(other).map(|k| Command::SetTargets { channel: k.id.0, targets: list }),
+                );
             }
         }
         let st = &s.session.settings;
@@ -360,8 +362,7 @@ mod tests {
         assert_eq!(rows(&a), n + 1);
         let made = a.state.session.project.channels.last().unwrap().index;
         assert_eq!(targets(&a.state, made), [target::channel(ch, target::CHANNEL_VOLUME)]);
-        let clip =
-            *pl::clips(&a.state.session).iter().find(|c| c.source == model::ClipSource::Channel(made)).unwrap();
+        let clip = *pl::clips(&a.state.session).iter().find(|c| c.source == model::ClipSource::Channel(made)).unwrap();
         assert_eq!((clip.position, clip.length), (audio.position, audio.length), "over the audio clip");
         assert!(clip.track > audio.track, "below it");
         let vol = a.state.session.project.channel(ch).unwrap().volume;
@@ -463,7 +464,9 @@ mod tests {
 
     /// Two automation clips over the audio clip (volume, then panning): their channel indexes and rack rows.
     fn two_clips(a: &mut App, i: usize) -> ((u16, usize), (u16, usize)) {
-        let last = |a: &App| (a.state.session.project.channels.last().unwrap().index, a.state.session.project.channels.len() - 1);
+        let last = |a: &App| {
+            (a.state.session.project.channels.last().unwrap().index, a.state.session.project.channels.len() - 1)
+        };
         pl::run(a, Cmd::ClipAutomate(i, false));
         let one = last(a);
         pl::run(a, Cmd::ClipAutomate(i, true));
@@ -615,8 +618,7 @@ mod tests {
         a.invalidate();
         a.paint(&mut c, None);
         let g = pl::PGeom::new(&a.state, a.pl_grid().expect("playlist grid"));
-        let clip =
-            *pl::clips(&a.state.session).iter().find(|c| c.source == model::ClipSource::Channel(made)).unwrap();
+        let clip = *pl::clips(&a.state.session).iter().find(|c| c.source == model::ClipSource::Channel(made)).unwrap();
         let (x, y) = (g.x_of((clip.position + clip.length / 2) as f32), g.y_of(clip.track) + pl::TITLE_H + 3.0);
         let tap = |a: &mut App, c: &mut Canvas| {
             a.mouse_move(x, y);

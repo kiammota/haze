@@ -57,7 +57,9 @@ pub fn id_place(s: &crate::session::Session, id: u32) -> Option<(u16, u8)> {
     if let Some(r) = p.channels.iter().position(|c| c.id.0 == id) {
         return Some((u16::try_from(r).ok()?, CHANNEL));
     }
-    p.mixer.iter().find_map(|m| Some((m.index, m.slots.iter().position(|s| s.as_ref().is_some_and(|s| s.id.0 == id))? as u8)))
+    p.mixer
+        .iter()
+        .find_map(|m| Some((m.index, m.slots.iter().position(|s| s.as_ref().is_some_and(|s| s.id.0 == id))? as u8)))
 }
 
 /// What the container at place (`t`, `k`) is shown as: its track's name for a slot's ("Bus 2"), its channel's name.
@@ -90,7 +92,9 @@ pub fn item_target(s: &crate::session::Session, t: u16, k: u8, item: u16) -> Opt
 pub fn target_place(s: &crate::session::Session, tg: Auto) -> Option<(u16, u8, u16)> {
     let (t, k, i) = match tg {
         Auto::SlotParam(m, k, i) => (m, k, i),
-        Auto::ChannelParam(ch, i) => (u16::try_from(s.project.channels.iter().position(|c| c.index == ch)?).ok()?, CHANNEL, i),
+        Auto::ChannelParam(ch, i) => {
+            (u16::try_from(s.project.channels.iter().position(|c| c.index == ch)?).ok()?, CHANNEL, i)
+        }
         _ => return None,
     };
     state_in(&s.project, t, k)?;
@@ -112,7 +116,9 @@ pub fn level(s: &crate::session::Session, t: u16, k: u8, id: u32, wet: bool) -> 
 
 /// The type-in box's caption: "Bus 2 - Lemon Limiter wet" (a channel's container: the channel's name first).
 pub fn level_name(s: &crate::session::Session, t: u16, k: u8, id: u32, wet: bool) -> String {
-    let name = members(s, t, k).and_then(|l| l.into_iter().find(|m| m.id == id)).map_or_else(|| "Effect".into(), |m| m.shown().to_string());
+    let name = members(s, t, k)
+        .and_then(|l| l.into_iter().find(|m| m.id == id))
+        .map_or_else(|| "Effect".into(), |m| m.shown().to_string());
     format!("{} - {name} {}", place_name(s, t, k), if wet { "wet" } else { "dry" })
 }
 
@@ -180,7 +186,9 @@ pub fn is_instrument(s: &crate::session::Session, t: u16, k: u8, id: u32) -> boo
 pub fn driven(s: &crate::session::Session, tg: u32) -> bool {
     let p = &s.project;
     let linked = match target::decode(tg) {
-        Auto::SlotMix(t, k) => crate::remote::link_of(&s.settings, crate::typein::Target::Knob(KnobId::SlotMix(t, k))).is_some(),
+        Auto::SlotMix(t, k) => {
+            crate::remote::link_of(&s.settings, crate::typein::Target::Knob(KnobId::SlotMix(t, k))).is_some()
+        }
         _ => false,
     };
     linked
@@ -205,7 +213,9 @@ pub fn relink(s: &mut crate::session::Session, name: &str, moved: &Moved) {
     }
     crate::remote::set_links(&s.settings, &all);
     let back = pairs.into_iter().map(|(a, b)| (b, a)).collect();
-    crate::history::extend_newest(s, |cmds| cmds.push(crate::control::Command::Put(Box::new(crate::control::command::Taken::Links(back)))));
+    crate::history::extend_newest(s, |cmds| {
+        cmds.push(crate::control::Command::Put(Box::new(crate::control::command::Taken::Links(back))))
+    });
 }
 
 /// Points the project's automation clips, recorded pattern events, controller links and initial values on the moved
@@ -247,9 +257,11 @@ pub fn retarget_in(moved: &Moved, s: &mut crate::session::Session) -> usize {
 /// The message.
 pub fn wrap_slot_in(s: &mut crate::session::Session, t: u16, slot: u8, all: bool) -> Result<String, String> {
     let track = crate::edit::mixer::track(s, t).ok_or("no such track")?;
-    let slots: Vec<u8> = if all { (0..10u8).filter(|&k| track.slots[usize::from(k)].is_some()).collect() } else { vec![slot] };
+    let slots: Vec<u8> =
+        if all { (0..10u8).filter(|&k| track.slots[usize::from(k)].is_some()).collect() } else { vec![slot] };
     // A single slot whose switch or mix is driven keeps them: they blend the container as they blended the effect.
-    let keep_mix = !all && (driven(s, target::slot(t, slot, target::SLOT_MIX)) || driven(s, target::slot(t, slot, target::SLOT_ON)));
+    let keep_mix = !all
+        && (driven(s, target::slot(t, slot, target::SLOT_MIX)) || driven(s, target::slot(t, slot, target::SLOT_ON)));
     let kept = (track.slot_mix[usize::from(slot)], track.slot_on[usize::from(slot)]);
     let mut list = Vec::new();
     let mut taken = Vec::new();
@@ -259,7 +271,10 @@ pub fn wrap_slot_in(s: &mut crate::session::Session, t: u16, slot: u8, all: bool
         let (mix, on) = (track.slot_mix[usize::from(k)], track.slot_on[usize::from(k)]);
         if let Some(inner) = members(s, t, k) {
             let first = list.len() as u32 + 1;
-            moves.push(Move { from: (t, k), ids: Ids::Members(inner.iter().zip(first..).map(|(m, new)| (m.id, new)).collect()) });
+            moves.push(Move {
+                from: (t, k),
+                ids: Ids::Members(inner.iter().zip(first..).map(|(m, new)| (m.id, new)).collect()),
+            });
             list.extend(inner);
             taken.push(k);
             continue;
@@ -273,7 +288,14 @@ pub fn wrap_slot_in(s: &mut crate::session::Session, t: u16, slot: u8, all: bool
             continue;
         };
         let (wet, dry) = if keep_mix { (1.0, 0.0) } else { levels(mix, on) };
-        let mut m = Member { uid: p.desc().uid(), name: p.desc().name.clone(), wet, dry, state: p.save_state().unwrap_or_default(), ..Member::default() };
+        let mut m = Member {
+            uid: p.desc().uid(),
+            name: p.desc().name.clone(),
+            wet,
+            dry,
+            state: p.save_state().unwrap_or_default(),
+            ..Member::default()
+        };
         m.cpu = track.slot_cpu[usize::from(k)];
         // An emptied slot's name, colour and icon go with its effect; the container's slot keeps its own.
         if k != slot {
@@ -348,7 +370,16 @@ pub fn wrap_channel_in(s: &mut crate::session::Session, row: usize) -> Result<St
         .and_then(|h| {
             let p = h.plugin.lock().ok()?;
             let (wet, dry) = INSTRUMENT_LEVELS;
-            Some(Member { id: 1, instrument: true, uid: p.desc().uid(), name: p.desc().name.clone(), wet, dry, state: p.save_state().unwrap_or_default(), ..Member::default() })
+            Some(Member {
+                id: 1,
+                instrument: true,
+                uid: p.desc().uid(),
+                name: p.desc().name.clone(),
+                wet,
+                dry,
+                state: p.save_state().unwrap_or_default(),
+                ..Member::default()
+            })
         })
         .ok_or("This channel's plugin is not hosted: nothing to wrap")?;
     let t = u16::try_from(row).map_err(|_| "no such channel")?;

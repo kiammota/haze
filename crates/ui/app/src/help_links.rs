@@ -137,7 +137,10 @@ mod tests {
         assert!(works(HELP_MENU, item_at(HELP_MENU, at).unwrap()));
         let items = submenu(HELP_MENU, "Tutorials").unwrap()(&app.state);
         let labels: Vec<&str> = items.iter().map(|i| i.label.as_ref()).collect();
-        assert_eq!(labels, ["Start here", "Set up your audio", "A tour of the window", "Your first song", "Command-line rendering"]);
+        assert_eq!(
+            labels,
+            ["Start here", "Set up your audio", "A tour of the window", "Your first song", "Command-line rendering"]
+        );
         crate::playlist::run(&mut app, items[0].cmd.clone());
         assert_eq!(app.state.message.as_deref(), Some(format!("Opening {}", super::TUTORIALS[0].1).as_str()));
     }
@@ -159,7 +162,9 @@ mod tests {
     fn about_page_buttons_open_the_project_pages() {
         use crate::views::settings::{SAct, SOURCE_CODE, WEBSITE, WIKI};
         let mut app = crate::app::App::new(None);
-        for (label, url) in [(WEBSITE, super::WEBSITE_URL), (WIKI, super::HELP_INDEX_URL), (SOURCE_CODE, super::SOURCE_CODE_URL)] {
+        for (label, url) in
+            [(WEBSITE, super::WEBSITE_URL), (WIKI, super::HELP_INDEX_URL), (SOURCE_CODE, super::SOURCE_CODE_URL)]
+        {
             app.settings_act(SAct::Button(label));
             assert_eq!(app.state.message.as_deref(), Some(format!("Opening {url}").as_str()));
         }
@@ -171,7 +176,10 @@ mod tests {
         for a in crate::plugins::builtin().iter().chain(&crate::plugins::builtin_effects()) {
             assert_ne!(super::plugin_page(&a.desc.name), super::PLUGINS_URL, "{}", a.desc.name);
         }
-        assert_eq!(super::plugin_page(crate::container::CONTAINER), "https://getlemonstudio.app/wiki/plugins/tools/lemon-container/");
+        assert_eq!(
+            super::plugin_page(crate::container::CONTAINER),
+            "https://getlemonstudio.app/wiki/plugins/tools/lemon-container/"
+        );
         assert_eq!(super::plugin_page("Not a plugin"), super::PLUGINS_URL);
     }
 }

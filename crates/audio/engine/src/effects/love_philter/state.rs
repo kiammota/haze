@@ -372,8 +372,20 @@ pub fn range(k: usize) -> (i32, i32) {
 }
 
 /// The controls' ranges.
-pub const CONTROL_RANGES: [(i32, i32); CONTROLS] =
-    [(0, 256), (0, 256), (0, 256), (0, 128), (0, 128), (0, 128), (64, 192), (0, 128), (-128, 128), (0, 160), (-160, 160), (-160, 160)];
+pub const CONTROL_RANGES: [(i32, i32); CONTROLS] = [
+    (0, 256),
+    (0, 256),
+    (0, 256),
+    (0, 128),
+    (0, 128),
+    (0, 128),
+    (64, 192),
+    (0, 128),
+    (-128, 128),
+    (0, 160),
+    (-160, 160),
+    (-160, 160),
+];
 /// The controls' defaults (the Default preset's filter 1).
 pub const CONTROL_DEFAULTS: [i32; CONTROLS] = [128, 128, 128, 128, 0, 0, 128, 128, 0, 128, 128, 0];
 /// The LFO parameters' ranges: speed, tension, skew, pulse width.
@@ -385,7 +397,10 @@ impl Filter {
     /// A filter of Haze's starting state: the default controls, Chocolate, order 1, off.
     pub fn new_default() -> Filter {
         let mut ws_curve = Curve::default_of(MAP);
-        ws_curve.points = vec![Point { dist: 0.0, level: 0.0, ..Point::default() }, Point { dist: 1.0, level: 1.0, ..Point::default() }];
+        ws_curve.points = vec![
+            Point { dist: 0.0, level: 0.0, ..Point::default() },
+            Point { dist: 1.0, level: 1.0, ..Point::default() },
+        ];
         ws_curve.enabled = true;
         ws_curve.keep_love_philter();
         Filter {
@@ -408,7 +423,8 @@ impl Articulator {
         let neutral = if additive(t) { 0.5 } else { 1.0 };
         let flat = |kind: i32, level: f32, n: usize| {
             let mut c = Curve::default_of(kind);
-            c.points = (0..n).map(|i| Point { dist: if i == 0 { 0.0 } else { 1.0 }, level, ..Point::default() }).collect();
+            c.points =
+                (0..n).map(|i| Point { dist: if i == 0 { 0.0 } else { 1.0 }, level, ..Point::default() }).collect();
             c.enabled = true;
             c
         };
@@ -563,7 +579,8 @@ mod tests {
     /// FL's own Default.dat, when FL is installed here.
     #[test]
     fn reads_fls_default_preset_when_present() {
-        let p = r"C:\Program Files\Image-Line\FL Studio 2026\Plugins\Fruity\Effects\Fruity Love Philter\Data\Default.dat";
+        let p =
+            r"C:\Program Files\Image-Line\FL Studio 2026\Plugins\Fruity\Effects\Fruity Love Philter\Data\Default.dat";
         let Ok(b) = std::fs::read(p) else { return };
         let st = State::from_bytes(&b).expect("FL's default reads");
         assert_eq!(st.filters.len(), FILTERS);

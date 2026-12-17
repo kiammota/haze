@@ -32,7 +32,11 @@ pub fn flip(mut notes: Vec<Note>, set: &Settings) -> Vec<Note> {
     let high = notes.iter().map(|n| n.key).max().unwrap_or(0);
     for n in &mut notes {
         if set.horizontal {
-            n.position = if set.preserve { first + (last_start - n.position) } else { first + (last_end - (n.position + n.length)) };
+            n.position = if set.preserve {
+                first + (last_start - n.position)
+            } else {
+                first + (last_end - (n.position + n.length))
+            };
         }
         if set.vertical {
             n.key = low + (high - n.key);
@@ -51,7 +55,13 @@ mod tests {
 
     /// The FL test project (PPQ 96).
     fn proj() -> Vec<Note> {
-        vec![note(0, 96, 60, 100), note(96, 48, 64, 80), note(192, 96, 67, 110), note(384, 192, 72, 60), note(384, 96, 64, 127)]
+        vec![
+            note(0, 96, 60, 100),
+            note(96, 48, 64, 80),
+            note(192, 96, 67, 110),
+            note(384, 192, 72, 60),
+            note(384, 96, 64, 127),
+        ]
     }
 
     /// start:length:key, sorted as the spec's table.
@@ -79,8 +89,14 @@ mod tests {
     fn a_selection_flips_between_its_own_bounds() {
         let sel = vec![note(96, 48, 64, 80), note(192, 96, 67, 110)];
         assert_eq!(show(&flip(sel.clone(), &Settings::default())), "96:96:67 192:48:64");
-        assert_eq!(show(&flip(sel.clone(), &Settings { preserve: false, ..Settings::default() })), "96:96:67 240:48:64");
-        assert_eq!(show(&flip(sel, &Settings { horizontal: false, preserve: true, vertical: true })), "96:48:67 192:96:64");
+        assert_eq!(
+            show(&flip(sel.clone(), &Settings { preserve: false, ..Settings::default() })),
+            "96:96:67 240:48:64"
+        );
+        assert_eq!(
+            show(&flip(sel, &Settings { horizontal: false, preserve: true, vertical: true })),
+            "96:48:67 192:96:64"
+        );
     }
 
     #[test]

@@ -15,7 +15,8 @@ use crate::app::App;
 /// Where the report goes: the user folder's "Diagnostics.txt" (tests: a temporary file of the test's own thread).
 fn report_path() -> Option<PathBuf> {
     if cfg!(test) {
-        let thread = format!("{:?}", std::thread::current().id()).chars().filter(char::is_ascii_digit).collect::<String>();
+        let thread =
+            format!("{:?}", std::thread::current().id()).chars().filter(char::is_ascii_digit).collect::<String>();
         return Some(std::env::temp_dir().join(format!("lemon-diagnostics-{}-{thread}.txt", std::process::id())));
     }
     paths::user_file("Diagnostics.txt")
@@ -38,14 +39,33 @@ impl App {
             format!("  Output: {}", cfg.device.as_deref().unwrap_or("the system's default")),
             format!("  Input: {}", cfg.input.as_deref().unwrap_or("the system's default")),
             format!("  Sample rate: {}", cfg.rate.map_or_else(|| "the device's own".into(), |r| format!("{r} Hz"))),
-            format!("  Buffer: {}", cfg.buffer.map_or_else(|| "the device's own".into(), |b| if b == crate::audio_cfg::SMALLEST { "smallest".into() } else { format!("{b} frames") })),
+            format!(
+                "  Buffer: {}",
+                cfg.buffer.map_or_else(
+                    || "the device's own".into(),
+                    |b| if b == crate::audio_cfg::SMALLEST { "smallest".into() } else { format!("{b} frames") }
+                )
+            ),
             format!("  Exclusive mode: {}", if cfg.exclusive { "on" } else { "off" }),
             String::new(),
-            format!("Plugins found: {} instruments, {} effects", self.state.session.plugins.available.len(), self.state.session.plugins.effects.len()),
+            format!(
+                "Plugins found: {} instruments, {} effects",
+                self.state.session.plugins.available.len(),
+                self.state.session.plugins.effects.len()
+            ),
             format!("Plugins hosted now: {}", self.state.session.plugins.hosted.len()),
             String::new(),
-            format!("Project: {}", s.session.path.as_ref().map_or_else(|| "not saved".into(), |f| f.display().to_string())),
-            format!("  Channels: {}, patterns: {}, mixer tracks: {}, arranger clips: {}", p.channels.len(), p.patterns.len(), p.mixer.len(), p.arrangements.iter().map(|a| a.clips.len()).sum::<usize>()),
+            format!(
+                "Project: {}",
+                s.session.path.as_ref().map_or_else(|| "not saved".into(), |f| f.display().to_string())
+            ),
+            format!(
+                "  Channels: {}, patterns: {}, mixer tracks: {}, arranger clips: {}",
+                p.channels.len(),
+                p.patterns.len(),
+                p.mixer.len(),
+                p.arrangements.iter().map(|a| a.clips.len()).sum::<usize>()
+            ),
             format!("  Tempo: {} BPM, {} PPQ", s.tempo(), p.ppq),
             String::new(),
         ];

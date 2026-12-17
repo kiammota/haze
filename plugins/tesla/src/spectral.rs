@@ -157,7 +157,10 @@ pub fn flat_curve() -> Vec<Point> {
 }
 
 pub fn bell_curve() -> Vec<Point> {
-    [(0.0, 0.0), (0.25, 0.5), (0.5, 1.0), (0.75, 0.5), (1.0, 0.0)].iter().map(|&(pos, v)| Point { pos, v, smooth: false }).collect()
+    [(0.0, 0.0), (0.25, 0.5), (0.5, 1.0), (0.75, 0.5), (1.0, 0.0)]
+        .iter()
+        .map(|&(pos, v)| Point { pos, v, smooth: false })
+        .collect()
 }
 
 /// The equalizer's frequency axis: x (0 to 1) to Hz, 20 Hz to 20 kHz on a log scale, and back.
@@ -293,7 +296,9 @@ pub fn equalize(x: &[f32], rate: u32, curve: &[Point], eq: &Equalize) -> Vec<f32
 pub fn blur_kernel(curve: &[Point], b: &Blur, rate: u32, hop: usize) -> (isize, Vec<f32>) {
     let len = ((b.seconds() * rate as f64 / hop as f64).round() as usize).max(1);
     let first = (-((1.0 - b.offset.clamp(-1.0, 1.0) as f64) / 2.0 * (len - 1) as f64)).round() as isize;
-    let mut w: Vec<f32> = (0..len).map(|i| curve_at(curve, if len == 1 { 0.5 } else { i as f64 / (len - 1) as f64 }, true).max(0.0)).collect();
+    let mut w: Vec<f32> = (0..len)
+        .map(|i| curve_at(curve, if len == 1 { 0.5 } else { i as f64 / (len - 1) as f64 }, true).max(0.0))
+        .collect();
     let sum: f32 = w.iter().sum();
     if sum <= 0.0 {
         w = vec![0.0; len];
@@ -465,7 +470,15 @@ pub struct Clean {
 
 impl Default for Clean {
     fn default() -> Self {
-        Clean { denoise: Denoise::default(), declip: false, level: 0.9, mode: ClipMode::General, safe: false, declick: false, sensitivity: 0.5 }
+        Clean {
+            denoise: Denoise::default(),
+            declip: false,
+            level: 0.9,
+            mode: ClipMode::General,
+            safe: false,
+            declick: false,
+            sensitivity: 0.5,
+        }
     }
 }
 
@@ -510,13 +523,17 @@ fn redraw(x: &[f32], i: usize, j: usize) -> Vec<(usize, f32)> {
     let (p0, p1) = (x[i - 1] as f64, x[j] as f64);
     let len = (j - (i - 1)) as f64;
     let (m0, m1) = ((x[i - 1] - x[i - 2]) as f64 * len, (x[j + 1] - x[j]) as f64 * len);
-    (i..j).map(move |k| {
-        let t = (k + 1 - i) as f64 / len;
-        let (t2, t3) = (t * t, t * t * t);
-        let h = (2.0 * t3 - 3.0 * t2 + 1.0) * p0 + (t3 - 2.0 * t2 + t) * m0 + (-2.0 * t3 + 3.0 * t2) * p1 + (t3 - t2) * m1;
-        (k, h as f32)
-    })
-    .collect()
+    (i..j)
+        .map(move |k| {
+            let t = (k + 1 - i) as f64 / len;
+            let (t2, t3) = (t * t, t * t * t);
+            let h = (2.0 * t3 - 3.0 * t2 + 1.0) * p0
+                + (t3 - 2.0 * t2 + t) * m0
+                + (-2.0 * t3 + 3.0 * t2) * p1
+                + (t3 - t2) * m1;
+            (k, h as f32)
+        })
+        .collect()
 }
 
 impl Clean {
@@ -585,7 +602,15 @@ pub fn declick(x: &mut [f32], rate: u32, sensitivity: f32) -> usize {
         return 0;
     }
     let k = 40.0 * (5.0f64 / 40.0).powf(f64::from(sensitivity.clamp(0.0, 1.0)));
-    let d: Vec<f64> = (0..n).map(|i| if i == 0 || i + 1 == n { 0.0 } else { (f64::from(x[i - 1]) - 2.0 * f64::from(x[i]) + f64::from(x[i + 1])).abs() }).collect();
+    let d: Vec<f64> = (0..n)
+        .map(|i| {
+            if i == 0 || i + 1 == n {
+                0.0
+            } else {
+                (f64::from(x[i - 1]) - 2.0 * f64::from(x[i]) + f64::from(x[i + 1])).abs()
+            }
+        })
+        .collect();
     let half = ((f64::from(rate) * CLICK_WINDOW_S / 2.0).round() as usize).max(4);
     let longest = ((f64::from(rate) * CLICK_MAX_S).round() as usize).max(4);
     // A running sum for the local mean.
@@ -880,7 +905,12 @@ mod tests {
         let n = declick(&mut x, rate, 0.5);
         assert_eq!(n, 3);
         for at in [5000, 17000, 30001] {
-            assert!((x[at] - clean[at]).abs() < 0.02 && (x[at + 1] - clean[at + 1]).abs() < 0.02, "{} vs {}", x[at], clean[at]);
+            assert!(
+                (x[at] - clean[at]).abs() < 0.02 && (x[at + 1] - clean[at + 1]).abs() < 0.02,
+                "{} vs {}",
+                x[at],
+                clean[at]
+            );
         }
         assert_eq!(x[..4990], clean[..4990]);
         assert_eq!(x[30010..], clean[30010..]);

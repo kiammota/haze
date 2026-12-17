@@ -30,7 +30,9 @@ pub fn follow_plan(ses: &crate::session::Session, rows_too: bool, fx_too: bool) 
     let slots: HashMap<u32, (u16, u8)> = p
         .mixer
         .iter()
-        .flat_map(|m| m.slots.iter().enumerate().filter_map(move |(k, s)| s.as_ref().map(|s| (s.id.0, (m.index, k as u8)))))
+        .flat_map(|m| {
+            m.slots.iter().enumerate().filter_map(move |(k, s)| s.as_ref().map(|s| (s.id.0, (m.index, k as u8))))
+        })
         .collect();
 
     // Where each owned instance belongs now.
@@ -85,9 +87,19 @@ pub fn follow_apply(ses: &mut crate::session::Session, plan: FollowPlan) {
     // made of its container's slot's and its own (`member_owner`), once the slot has one.
     let p = &ses.project;
     let row_id = |r: usize| p.channels.get(r).map(|c| c.id);
-    let slot_id = |t: u16, k: u8| p.mixer.iter().find(|m| m.index == t).and_then(|m| m.slots.get(usize::from(k))?.as_ref()).map(|s| s.id);
+    let slot_id = |t: u16, k: u8| {
+        p.mixer.iter().find(|m| m.index == t).and_then(|m| m.slots.get(usize::from(k))?.as_ref()).map(|s| s.id)
+    };
     let session = &*ses;
-    let member_id = |key: usize| session.plugin_members.get(&key).and_then(|&(t, k, id)| crate::control::command::member_owner(crate::edit::container::place_id(session, t, k)?.0, id)).map(Id);
+    let member_id = |key: usize| {
+        session
+            .plugin_members
+            .get(&key)
+            .and_then(|&(t, k, id)| {
+                crate::control::command::member_owner(crate::edit::container::place_id(session, t, k)?.0, id)
+            })
+            .map(Id)
+    };
     let owners: Vec<(usize, Id)> = session
         .plugins
         .hosted
@@ -112,7 +124,8 @@ pub fn follow_apply(ses: &mut crate::session::Session, plan: FollowPlan) {
     if !(rows_too || fx_too) || ses.plugins.stash.is_empty() {
         return;
     }
-    let back: Vec<(usize, Id, bool, String, Vec<u8>)> = ses.plugins
+    let back: Vec<(usize, Id, bool, String, Vec<u8>)> = ses
+        .plugins
         .stash
         .iter()
         .filter(|e| if e.1 { fx_too } else { rows_too })
@@ -122,9 +135,12 @@ pub fn follow_apply(ses: &mut crate::session::Session, plan: FollowPlan) {
         })
         .collect();
     for (key, id, fx, uid, state) in back {
-        ses.plugins.stash.retain(|e| e.0 .0 != id.0);
+        ses.plugins.stash.retain(|e| e.0.0 != id.0);
         let made = match fx_of(key) {
-            Some((t, k)) if fx => ses.plugins.effect_index_of_uid(&uid).is_some_and(|i| ses.plugins.create_effect(t, k, i, Some(&state)).is_ok()),
+            Some((t, k)) if fx => ses
+                .plugins
+                .effect_index_of_uid(&uid)
+                .is_some_and(|i| ses.plugins.create_effect(t, k, i, Some(&state)).is_ok()),
             None if !fx => match ses.plugins.index_of_uid(&uid) {
                 Some(i) => {
                     crate::project_plugins::plugin_paste_in(ses, key, i, &state);
@@ -196,7 +212,8 @@ pub fn host_commands(ses: &mut crate::session::Session) {
     }
     for (owner, param, v) in std::mem::take(&mut ses.control.params) {
         let Some(key) = crate::control::command::owner_key(&*ses, owner) else { continue };
-        let set = ses.plugins.hosted.get(&key).and_then(|h| h.plugin.lock().ok()).is_some_and(|mut p| p.set_param(param, v));
+        let set =
+            ses.plugins.hosted.get(&key).and_then(|h| h.plugin.lock().ok()).is_some_and(|mut p| p.set_param(param, v));
         if set {
             ses.plugins.mark_edited(key);
             ses.params.set_by_host(key, param, v);
@@ -208,7 +225,10 @@ pub fn host_commands(ses: &mut crate::session::Session) {
     let mut states = std::mem::take(&mut ses.control.states);
     for i in 0..states.len() {
         let (owner, fill) = (states[i].0, states[i].2);
-        let Some(key) = crate::control::command::owner_key(&*ses, owner).filter(|k| ses.plugins.hosted.contains_key(k)) else { continue };
+        let Some(key) = crate::control::command::owner_key(&*ses, owner).filter(|k| ses.plugins.hosted.contains_key(k))
+        else {
+            continue;
+        };
         let (now, preset) = (ses.plugins.state(key).unwrap_or_default(), ses.plugins.presets.get(&key).cloned());
         match states[i + 1..].iter_mut().find(|e| e.1.fill == fill) {
             Some((_, side, _)) => (side.state, side.preset, side.fill) = (now, preset, 0),

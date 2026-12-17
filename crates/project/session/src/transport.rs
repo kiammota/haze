@@ -209,7 +209,13 @@ struct AheadStats {
 
 impl Default for AheadStats {
     fn default() -> Self {
-        AheadStats { min: AtomicU64::new(u64::MAX), max: AtomicU64::new(0), sum: AtomicU64::new(0), blocks: AtomicU64::new(0), gap: AtomicU64::new(0) }
+        AheadStats {
+            min: AtomicU64::new(u64::MAX),
+            max: AtomicU64::new(0),
+            sum: AtomicU64::new(0),
+            blocks: AtomicU64::new(0),
+            gap: AtomicU64::new(0),
+        }
     }
 }
 
@@ -321,7 +327,17 @@ const TAP_FRAMES: usize = MAX_FFT + 2 * 8192;
 
 impl Default for Tap {
     fn default() -> Self {
-        Tap { l: vec![0.0; TAP_FRAMES], r: vec![0.0; TAP_FRAMES], total: 0, block: 0, start: 0, frames: 0, at: None, rate: 0, metered: 0 }
+        Tap {
+            l: vec![0.0; TAP_FRAMES],
+            r: vec![0.0; TAP_FRAMES],
+            total: 0,
+            block: 0,
+            start: 0,
+            frames: 0,
+            at: None,
+            rate: 0,
+            metered: 0,
+        }
     }
 }
 
@@ -430,7 +446,11 @@ impl Pace {
     /// How far through the block the device is by `now`, 0..1.
     fn share(&self, now: Instant) -> f64 {
         let length = self.frames as f64 / f64::from(self.rate);
-        if self.rate == 0 || length <= 0.0 { 1.0 } else { (now.saturating_duration_since(self.at).as_secs_f64() / length).min(1.0) }
+        if self.rate == 0 || length <= 0.0 {
+            1.0
+        } else {
+            (now.saturating_duration_since(self.at).as_secs_f64() / length).min(1.0)
+        }
     }
 
     /// The position heard by `now`, moving from the block's start to its end. A pattern that wrapped in the block is
@@ -576,7 +596,11 @@ pub struct Starts {
 impl Starts {
     pub fn from_prefs(st: &crate::settings_file::SettingsStore) -> Starts {
         use crate::prefs::{PLAY_TRUNCATED_ON_TRANSPORT, RESET_PLUGINS_ON_TRANSPORT};
-        Starts { truncated: st.check(&PLAY_TRUNCATED_ON_TRANSPORT), reset: st.check(&RESET_PLUGINS_ON_TRANSPORT), count_in: 0 }
+        Starts {
+            truncated: st.check(&PLAY_TRUNCATED_ON_TRANSPORT),
+            reset: st.check(&RESET_PLUGINS_ON_TRANSPORT),
+            count_in: 0,
+        }
     }
 }
 
@@ -668,7 +692,16 @@ impl Transport {
                 }
             })
             .expect("spawn audio thread");
-        Transport { tx, latest, sent: Mutex::default(), updates: Default::default(), instruments, shared, thread: Some(thread), settings: Default::default() }
+        Transport {
+            tx,
+            latest,
+            sent: Mutex::default(),
+            updates: Default::default(),
+            instruments,
+            shared,
+            thread: Some(thread),
+            settings: Default::default(),
+        }
     }
 
     /// Hosted generator plugins by rack row; playing engines pick them up at once.
@@ -863,7 +896,9 @@ impl Transport {
         let rate = info.as_ref().map_or(48000, |d| d.rate);
         let block = u64::from(self.block().max(64));
         let margin = (f64::from(rate) * MARGIN_MAX) as u64;
-        let device = info.filter(|d| d.host == crate::device::ASIO).map_or(0, |d| u64::from(d.latency.unwrap_or(0)) + u64::from(d.input_latency.unwrap_or(0)));
+        let device = info
+            .filter(|d| d.host == crate::device::ASIO)
+            .map_or(0, |d| u64::from(d.latency.unwrap_or(0)) + u64::from(d.input_latency.unwrap_or(0)));
         device + 2 * block + margin + tick + block + margin
     }
 
@@ -1049,7 +1084,8 @@ impl Transport {
     /// Playback position in ticks of the running mode (a looping pattern wraps at its end): while playing, as far
     /// into the device's last block as it has played by now (`Pace`).
     pub fn tick(&self) -> f64 {
-        self.paced().map_or_else(|| f64::from_bits(self.shared.tick.load(Ordering::Relaxed)), |p| p.at(Instant::now()).1)
+        self.paced()
+            .map_or_else(|| f64::from_bits(self.shared.tick.load(Ordering::Relaxed)), |p| p.at(Instant::now()).1)
     }
 
     /// The position heard at `then`, a moment just past (a MIDI note's arrival): the position now, less the time since
@@ -1063,7 +1099,8 @@ impl Transport {
 
     pub fn seconds(&self) -> f64 {
         let rate = self.shared.sample_rate.load(Ordering::Relaxed).max(1);
-        let frame = self.paced().map_or_else(|| self.shared.position.load(Ordering::Relaxed), |p| p.at(Instant::now()).0);
+        let frame =
+            self.paced().map_or_else(|| self.shared.position.load(Ordering::Relaxed), |p| p.at(Instant::now()).0);
         frame as f64 / f64::from(rate)
     }
 
@@ -1191,7 +1228,13 @@ impl Transport {
             let s = s.clone();
             crate::device::sim::Probe::new(name, move || f(&s).load(Ordering::Relaxed))
         };
-        vec![p("feeder", |s| &s.feeder_late), p("plugin", |s| &s.plugin_late), p("device", |s| &s.device_late), p("heard", |s| &s.heard), p("render", |s| &s.render_ns)]
+        vec![
+            p("feeder", |s| &s.feeder_late),
+            p("plugin", |s| &s.plugin_late),
+            p("device", |s| &s.device_late),
+            p("heard", |s| &s.heard),
+            p("render", |s| &s.render_ns),
+        ]
     }
 
     /// Time the engine spends rendering per second of audio, 0..1 (more than 1: it cannot keep up), over the last
@@ -1333,7 +1376,8 @@ impl Queue {
     /// Room for one more tick.
     fn has_room(&self) -> bool {
         self.queued() as usize + TICK_ROOM <= QUEUE_SAMPLES
-            && self.ticks_written.load(Ordering::Relaxed) - self.ticks_read.load(Ordering::Acquire) < QUEUE_TICKS as u64 - 1
+            && self.ticks_written.load(Ordering::Relaxed) - self.ticks_read.load(Ordering::Acquire)
+                < QUEUE_TICKS as u64 - 1
     }
 
     /// Feeder: appends one tick (call `has_room` first).
@@ -1384,7 +1428,10 @@ impl Queue {
         let (start, len) = (rec[0].load(Ordering::Relaxed), w * rec[5].load(Ordering::Relaxed).max(1));
         // A held tick is heard at its start all through (the paused position stays put).
         let into = if rec[4].load(Ordering::Relaxed) != 0 { 0 } else { r.saturating_sub(start) };
-        Some((rec[3].load(Ordering::Relaxed) + into / w, f64::from_bits(rec[2].load(Ordering::Relaxed)) + into as f64 / len as f64))
+        Some((
+            rec[3].load(Ordering::Relaxed) + into / w,
+            f64::from_bits(rec[2].load(Ordering::Relaxed)) + into as f64 / len as f64,
+        ))
     }
 }
 
@@ -1418,13 +1465,34 @@ fn margin(block: u64, rate: u32) -> u64 {
 }
 
 impl Feeder {
-    fn new(slot: Arc<Mutex<Slot>>, queue: Arc<Queue>, shared: Arc<Shared>, ctl: Arc<Ctl>, rate: u32, hosts: Instruments) -> Feeder {
+    fn new(
+        slot: Arc<Mutex<Slot>>,
+        queue: Arc<Queue>,
+        shared: Arc<Shared>,
+        ctl: Arc<Ctl>,
+        rate: u32,
+        hosts: Instruments,
+    ) -> Feeder {
         let voices = Arc::new(AtomicU32::new(0));
         if let Ok(mut v) = shared.engine_voices.lock() {
             v.retain(|w| w.strong_count() > 0);
             v.push(Arc::downgrade(&voices));
         }
-        Feeder { slot, queue, shared, ctl, hosts, meters: true, rate, busy: Duration::ZERO, rendered: 0, voices, epoch: 0, epoch_at: 0, fade_in: false }
+        Feeder {
+            slot,
+            queue,
+            shared,
+            ctl,
+            hosts,
+            meters: true,
+            rate,
+            busy: Duration::ZERO,
+            rendered: 0,
+            voices,
+            epoch: 0,
+            epoch_at: 0,
+            fade_in: false,
+        }
     }
 
     /// Renders whole ticks until the queue holds one device block (`block` frames before the device has asked) and
@@ -1441,7 +1509,8 @@ impl Feeder {
             if bits != 0 {
                 reset_some(&self.hosts, bits);
             }
-            (self.epoch, self.epoch_at, self.fade_in) = (slot.epoch, self.queue.written.load(Ordering::Relaxed), slot.fade_in);
+            (self.epoch, self.epoch_at, self.fade_in) =
+                (slot.epoch, self.queue.written.load(Ordering::Relaxed), slot.fade_in);
         }
         match slot.engine.as_mut() {
             Some(e) => self.render(e, block, t0),
@@ -1461,7 +1530,8 @@ impl Feeder {
         let want = w * (block + margin(block, self.rate));
         // While the callback still plays the engine before, what that left queued does not count.
         let from = if self.queue.playing.load(Ordering::Acquire) == self.epoch { 0 } else { self.epoch_at };
-        let queued = |q: &Queue| q.written.load(Ordering::Acquire).saturating_sub(q.read.load(Ordering::Acquire).max(from));
+        let queued =
+            |q: &Queue| q.written.load(Ordering::Acquire).saturating_sub(q.read.load(Ordering::Acquire).max(from));
         // Song playback loops over the loop points as they are now.
         if self.ctl.report.load(Ordering::Relaxed) {
             let r = self.shared.loop_range.load(Ordering::Relaxed);
@@ -1499,7 +1569,9 @@ impl Feeder {
             // The song came to a Marker pause: the transport is paused there, as by the Play button (spec:
             // audio/transport.md "Time markers in SONG mode").
             if let Some(t) = e.take_marker_pause() {
-                if self.ctl.report.load(Ordering::Relaxed) && self.shared.state.compare_exchange(PLAYING, PAUSED, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+                if self.ctl.report.load(Ordering::Relaxed)
+                    && self.shared.state.compare_exchange(PLAYING, PAUSED, Ordering::AcqRel, Ordering::Acquire).is_ok()
+                {
                     self.ctl.held.store(true, Ordering::Relaxed);
                     self.shared.marker_hold.store(t + 1, Ordering::Release);
                     if let Ok(mut v) = self.shared.sounding.lock() {
@@ -1674,7 +1746,14 @@ pub fn host_library(factory: Option<PathBuf>) -> SampleLibrary {
 /// An engine for `project` with the hosted plugins attached (`plugins`; a preview plays its channels itself), all from
 /// one look at the list. The instruments come with the engine (`Engine::with_instruments`), so it keeps no decoded copy
 /// of the samples they play from their files.
-fn engine(project: &Project, library: &mut SampleLibrary, rate: u32, mode: PlayMode, inst: &Instruments, plugins: bool) -> Engine {
+fn engine(
+    project: &Project,
+    library: &mut SampleLibrary,
+    rate: u32,
+    mode: PlayMode,
+    inst: &Instruments,
+    plugins: bool,
+) -> Engine {
     let (list, fx) = inst.lock().ok().filter(|_| plugins).map(|l| (l.inst.clone(), l.fx.clone())).unwrap_or_default();
     if plugins && std::env::var_os("OS_DEBUG").is_some() {
         eprintln!("[transport] attach {} instrument(s), {} effect(s)", list.len(), fx.len());
@@ -1698,7 +1777,15 @@ fn bar_start(project: &Project, number: u16, tick: u64) -> u64 {
 /// Renders a whole song (or one pass of a pattern, or a span of either) with the hosted plugins and writes the files of
 /// `job`; returns the written length in seconds and the files. Runs on the audio thread with no stream open.
 // spec: audio/export.md
-fn export(project: &Project, mode: PlayMode, rate: u32, job: &crate::export::Job, library: &mut SampleLibrary, inst: &Instruments, shared: &Shared) -> Result<(f64, Vec<PathBuf>), String> {
+fn export(
+    project: &Project,
+    mode: PlayMode,
+    rate: u32,
+    job: &crate::export::Job,
+    library: &mut SampleLibrary,
+    inst: &Instruments,
+    shared: &Shared,
+) -> Result<(f64, Vec<PathBuf>), String> {
     let o = &job.options;
     let mut e = engine(project, library, rate, mode, inst, true);
     e.set_interpolation(o.points);
@@ -1734,7 +1821,8 @@ fn export(project: &Project, mode: PlayMode, rate: u32, job: &crate::export::Job
         let frames = audio.len() as u64 / 2;
         let files = crate::export::write(job, rate, audio, tracks, frames.max(1))?;
         let secs = frames as f64 / f64::from(rate);
-        let names: Vec<String> = files.iter().filter_map(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned()).collect();
+        let names: Vec<String> =
+            files.iter().filter_map(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned()).collect();
         let of = len as f64 / f64::from(rate);
         return Err(format!("{}: {secs:.1} s of {of:.1} s kept in {}", crate::export::ABORTED, names.join(", ")));
     }
@@ -1856,7 +1944,13 @@ struct Audio {
     device: OutputDevice,
 }
 
-fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option<(u64, Project)>>>, inst: Instruments, library: SampleLibrary) {
+fn audio_thread(
+    rx: Receiver<Cmd>,
+    shared: Arc<Shared>,
+    latest: Arc<Mutex<Option<(u64, Project)>>>,
+    inst: Instruments,
+    library: SampleLibrary,
+) {
     #[cfg(any(test, feature = "test-util"))]
     let mut device = OutputDevice::counted(shared.device_opens.clone());
     #[cfg(not(any(test, feature = "test-util")))]
@@ -1958,7 +2052,9 @@ impl Audio {
             e.seek_tick(at.tick as u64);
             if song {
                 let tempo = project.tick_tempo(project.tempo.unwrap_or(140.0));
-                self.shared.position.store(engine::laws::tick_to_frame(at.tick, project.ppq.max(1), tempo, rate), Ordering::Relaxed);
+                self.shared
+                    .position
+                    .store(engine::laws::tick_to_frame(at.tick, project.ppq.max(1), tempo, rate), Ordering::Relaxed);
             }
         }
         if song && at.count_in > 0 {
@@ -2160,7 +2256,13 @@ impl Audio {
         match cmd {
             // The output is closed by Auto close: previews and live notes find no stream and open none.
             // So is a device that failed, until it opens again.
-            Cmd::Preview(_) | Cmd::PreviewFor(..) | Cmd::PreviewSong(_) | Cmd::NoteOn(..) | Cmd::Midi(..) | Cmd::TapClick(..) if self.closed || self.lost.is_some() => {}
+            Cmd::Preview(_)
+            | Cmd::PreviewFor(..)
+            | Cmd::PreviewSong(_)
+            | Cmd::NoteOn(..)
+            | Cmd::Midi(..)
+            | Cmd::TapClick(..)
+                if self.closed || self.lost.is_some() => {}
             Cmd::LiveEdits(rev, edits) => {
                 if rev < self.applied_rev {
                     return;
@@ -2175,7 +2277,15 @@ impl Audio {
                     Role::Song(p) | Role::Ringing(p, _) => Some(&mut p.project),
                     _ => None,
                 };
-                for p in [role, self.parked.as_mut().map(|p| &mut p.1.project), self.held.as_mut().map(|h| &mut h.0), self.live_project.as_mut()].into_iter().flatten() {
+                for p in [
+                    role,
+                    self.parked.as_mut().map(|p| &mut p.1.project),
+                    self.held.as_mut().map(|h| &mut h.0),
+                    self.live_project.as_mut(),
+                ]
+                .into_iter()
+                .flatten()
+                {
                     edits.iter().for_each(|x| x.apply_to(p));
                 }
             }
@@ -2254,7 +2364,12 @@ impl Audio {
                         };
                         if let (true, Some(s)) = (ready, &self.main) {
                             let tempo = project.tick_tempo(project.tempo.unwrap_or(140.0));
-                            let frames = engine::laws::tick_to_frame(f64::from(n.length.max(1)), project.ppq.max(1), tempo, s.rate);
+                            let frames = engine::laws::tick_to_frame(
+                                f64::from(n.length.max(1)),
+                                project.ppq.max(1),
+                                tempo,
+                                s.rate,
+                            );
                             s.with(|e| e.note_for(r, n.key, n.velocity, frames));
                         }
                     }
@@ -2309,7 +2424,9 @@ impl Audio {
     /// instruments play as timed live notes on the engine that hosts them, and the rest on the previews' stream.
     fn preview_clip(&mut self, mut project: Project) {
         let hosted: Vec<usize> = self.inst.lock().map(|l| l.inst.iter().map(|(i, _)| *i).collect()).unwrap_or_default();
-        let is_pattern = project.arrangement().is_some_and(|a| a.clips.iter().all(|c| matches!(c.source, model::ClipSource::Pattern(_))));
+        let is_pattern = project
+            .arrangement()
+            .is_some_and(|a| a.clips.iter().all(|c| matches!(c.source, model::ClipSource::Pattern(_))));
         let notes: Vec<_> = if is_pattern {
             engine::scheduled_notes(&project, PlayMode::Song).into_iter().filter(|n| hosted.contains(&n.2)).collect()
         } else {
@@ -2323,7 +2440,8 @@ impl Audio {
             if let (true, Some(s)) = (ready, &self.main) {
                 let tempo = project.tick_tempo(project.tempo.unwrap_or(140.0));
                 let frames = |ticks: u64| engine::laws::tick_to_frame(ticks as f64, project.ppq.max(1), tempo, s.rate);
-                let timed: Vec<_> = notes.iter().map(|&(at, len, ch, key, vel)| (frames(at), frames(len), ch, key, vel)).collect();
+                let timed: Vec<_> =
+                    notes.iter().map(|&(at, len, ch, key, vel)| (frames(at), frames(len), ch, key, vel)).collect();
                 s.with(|e| e.notes_for(&timed));
             }
             let rows: Vec<u16> = hosted.iter().filter_map(|&r| project.channels.get(r).map(|c| c.index)).collect();
@@ -2491,7 +2609,9 @@ impl Audio {
         self.open_asio = Some((Instant::now(), 0));
         // The held playback goes on at its place, unless a Stop or another Play came since; playing if the transport
         // was resumed meanwhile, else paused (`resume` follows).
-        if let Some((project, mode, generation, mut at)) = self.held.take().filter(|h| h.2 == self.shared.generation.load(Ordering::Acquire)) {
+        if let Some((project, mode, generation, mut at)) =
+            self.held.take().filter(|h| h.2 == self.shared.generation.load(Ordering::Acquire))
+        {
             at.paused = self.shared.state.load(Ordering::Acquire) != PLAYING;
             if let Err(e) = self.start(project, mode, generation, at, false) {
                 self.report(e);
@@ -2575,7 +2695,9 @@ impl Audio {
         if let Some(e) = self.device.sync_inputs() {
             self.report(e);
         }
-        if let Some((_, tries)) = self.open_asio.filter(|&(at, _)| !self.closed && self.lost.is_none() && Instant::now() >= at) {
+        if let Some((_, tries)) =
+            self.open_asio.filter(|&(at, _)| !self.closed && self.lost.is_none() && Instant::now() >= at)
+        {
             self.open_asio = None;
             if crate::audio_cfg::AudioCfg::current().asio_driver().is_some() {
                 self.device.wait = tries < ASIO_TRIES;
@@ -2636,7 +2758,10 @@ impl Audio {
             }
             return;
         }
-        if !r.forgot && since.elapsed() >= CLOSE_AFTER && s.with(|e| e.held().then(|| e.forget_voices()).is_some()).unwrap_or(false) {
+        if !r.forgot
+            && since.elapsed() >= CLOSE_AFTER
+            && s.with(|e| e.held().then(|| e.forget_voices()).is_some()).unwrap_or(false)
+        {
             r.forgot = true;
             if self.shared.state.load(Ordering::Acquire) == STOPPED {
                 self.shared.rewind(0.0);
@@ -2673,7 +2798,9 @@ impl Audio {
         let now = Instant::now();
         let mut over = self.held.is_none() && !self.listen;
         // Not back soon: the transport shows it paused, so the playback does not jump back in much later.
-        if now.duration_since(l.since) >= LOST_PAUSES && self.shared.state.compare_exchange(PLAYING, PAUSED, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+        if now.duration_since(l.since) >= LOST_PAUSES
+            && self.shared.state.compare_exchange(PLAYING, PAUSED, Ordering::AcqRel, Ordering::Acquire).is_ok()
+        {
             if let Ok(mut v) = self.shared.sounding.lock() {
                 v.clear();
             }
@@ -2693,7 +2820,9 @@ impl Audio {
                     if name != old && !instead {
                         self.report(format!("{old} stopped ({why}); playing on {name}"));
                     }
-                    if let Some((project, mode, generation, mut at)) = self.held.take().filter(|h| h.2 == self.shared.generation.load(Ordering::Acquire)) {
+                    if let Some((project, mode, generation, mut at)) =
+                        self.held.take().filter(|h| h.2 == self.shared.generation.load(Ordering::Acquire))
+                    {
                         at.paused = self.shared.state.load(Ordering::Acquire) != PLAYING;
                         if let Err(e) = self.start(project, mode, generation, at, false) {
                             self.report(e);
@@ -2732,7 +2861,12 @@ impl Audio {
         let shared = &self.shared;
         if let Some(a) = shared.ahead.take() {
             let rate = f64::from(shared.sample_rate.load(Ordering::Relaxed).max(1));
-            let latency = shared.opened.lock().ok().and_then(|o| o.as_ref().and_then(|i| i.latency)).map_or(String::new(), |l| format!("; the device adds {l}"));
+            let latency = shared
+                .opened
+                .lock()
+                .ok()
+                .and_then(|o| o.as_ref().and_then(|i| i.latency))
+                .map_or(String::new(), |l| format!("; the device adds {l}"));
             eprintln!(
                 "[transport] ahead of the device: {}..{} frames, {:.0} on average ({:.1} ms), {} blocks of {} (at most {:.1} ms apart){latency}; {} dropouts",
                 a.min,
@@ -2940,7 +3074,12 @@ impl crate::device::MasterTap for MasterBusTap {
 impl Stream {
     /// Starts a stream on the output device (opened with the audio settings if it is closed), playing nothing yet.
     /// All streams converge into the unified Master Bus tap on `Mix::block`; `preview` omits main-transport stats.
-    fn open(device: &mut OutputDevice, shared: &Arc<Shared>, inst: &Instruments, preview: bool) -> Result<Stream, String> {
+    fn open(
+        device: &mut OutputDevice,
+        shared: &Arc<Shared>,
+        inst: &Instruments,
+        preview: bool,
+    ) -> Result<Stream, String> {
         let info = device.open()?.info.clone();
         let rate = info.rate;
         let queue = Arc::new(Queue::new(2 * info.pairs()));
@@ -3053,7 +3192,22 @@ impl Renderer {
     fn new(queue: Arc<Queue>, ctl: Arc<Ctl>, shared: Arc<Shared>, rate: u32) -> Renderer {
         let step = (1.0 / (f64::from(rate.max(1)) * FADE_SECONDS)) as f32;
         let other = Vec::with_capacity(queue.w * 2 * 8192);
-        Renderer { queue, wake: None, inline: None, ctl, shared, epoch: 0, gain: 1.0, step, stats: false, tap: false, detach: Arc::new(AtomicBool::new(false)), asked: None, other, peak: 0.0 }
+        Renderer {
+            queue,
+            wake: None,
+            inline: None,
+            ctl,
+            shared,
+            epoch: 0,
+            gain: 1.0,
+            step,
+            stats: false,
+            tap: false,
+            detach: Arc::new(AtomicBool::new(false)),
+            asked: None,
+            other,
+            peak: 0.0,
+        }
     }
 
     /// Renders one block (see `render_block`) and copies it to the monitor tap, unless it played nothing.
@@ -3061,7 +3215,13 @@ impl Renderer {
         let played = self.render_block(stereo);
         if self.tap && played {
             if let Ok(mut t) = self.shared.tap.try_lock() {
-                t.push(stereo, self.queue.w, crate::device::blocks(), Instant::now(), self.shared.sample_rate.load(Ordering::Relaxed));
+                t.push(
+                    stereo,
+                    self.queue.w,
+                    crate::device::blocks(),
+                    Instant::now(),
+                    self.shared.sample_rate.load(Ordering::Relaxed),
+                );
             }
         }
     }
@@ -3071,7 +3231,8 @@ impl Renderer {
     fn take_epoch(&mut self, want: u64, samples: usize) -> bool {
         let Some(at) = self.queue.start_of(want) else { return false };
         let r = self.queue.read.load(Ordering::Relaxed).max(at);
-        let ready = self.queue.written.load(Ordering::Acquire).saturating_sub(r) >= samples as u64 || self.queue.ended.load(Ordering::Acquire);
+        let ready = self.queue.written.load(Ordering::Acquire).saturating_sub(r) >= samples as u64
+            || self.queue.ended.load(Ordering::Acquire);
         if !ready {
             return false;
         }
@@ -3160,13 +3321,24 @@ impl Renderer {
                 self.shared.tick.store(tick.to_bits(), Ordering::Relaxed);
                 if let Ok(mut p) = self.shared.pace.try_lock() {
                     let rate = self.shared.sample_rate.load(Ordering::Relaxed);
-                    *p = Some(Pace { from: from.unwrap_or((frame, tick)), to: (frame, tick), read: (read, read + (got / w) as u64), frames: (got / w) as u64, at: Instant::now(), rate });
+                    *p = Some(Pace {
+                        from: from.unwrap_or((frame, tick)),
+                        to: (frame, tick),
+                        read: (read, read + (got / w) as u64),
+                        frames: (got / w) as u64,
+                        at: Instant::now(),
+                        rate,
+                    });
                 }
             }
         }
         if self.gain != 1.0 || target != 1.0 {
             for f in stereo.chunks_exact_mut(w) {
-                self.gain = if self.gain < target { (self.gain + self.step).min(target) } else { (self.gain - self.step).max(target) };
+                self.gain = if self.gain < target {
+                    (self.gain + self.step).min(target)
+                } else {
+                    (self.gain - self.step).max(target)
+                };
                 for s in f {
                     *s *= self.gain;
                 }
@@ -3311,7 +3483,9 @@ mod tests {
         let pattern = |number, bars: u32| model::Pattern {
             number,
             length: Some(bars * 384),
-            notes: (0..bars * 4).map(|i| model::Note { length: 24, key: 60, ..model::Note::step(ch, i * 96) }).collect(),
+            notes: (0..bars * 4)
+                .map(|i| model::Note { length: 24, key: 60, ..model::Note::step(ch, i * 96) })
+                .collect(),
             ..Default::default()
         };
         project.patterns = vec![pattern(2, 3), pattern(4, 5)];
@@ -3360,7 +3534,18 @@ mod tests {
     fn a_pattern_switch_counts_bars_on_the_old_patterns_grid() {
         let mut project = switch_project();
         // Pattern 4 in 3/4 from its start: bars of 288 ticks.
-        let marker = model::TimeMarker { id: model::Id::NONE, position: 0, kind: model::TimeMarker::SIGNATURE, name: String::new(), numerator: 3, denominator: 4, scale: 0, root: 0, flag: 0, scale_index: -1 };
+        let marker = model::TimeMarker {
+            id: model::Id::NONE,
+            position: 0,
+            kind: model::TimeMarker::SIGNATURE,
+            name: String::new(),
+            numerator: 3,
+            denominator: 4,
+            scale: 0,
+            root: 0,
+            flag: 0,
+            scale_index: -1,
+        };
         project.patterns[1].markers.push(marker);
         assert_eq!(bar_start(&project, 4, 4 * 288 + 50), 4 * 288);
         assert_eq!(bar_start(&project, 2, 4 * 288 + 50), 3 * 384);
@@ -3520,7 +3705,13 @@ mod tests {
             }
             let a = shared.ahead.take().expect("blocks recorded");
             let least = n as u64 + margin(n as u64, 48000);
-            assert!(a.min >= least && a.max < least + tick, "blocks of {n}: {}..{} frames, want {least}..{}", a.min, a.max, least + tick);
+            assert!(
+                a.min >= least && a.max < least + tick,
+                "blocks of {n}: {}..{} frames, want {least}..{}",
+                a.min,
+                a.max,
+                least + tick
+            );
             assert_eq!(shared.underruns.load(Ordering::Relaxed), 0);
         }
     }
@@ -3533,10 +3724,26 @@ mod tests {
         let mut project = crate::projects::test_project();
         project.tempo = Some(130.0);
         let index = project.channels.iter().map(|c| c.index + 1).max().unwrap_or(0);
-        project.channels.push(Channel { index, kind: ChannelKind::Automation, pan: -1.0, volume: 1.0, ..project.channels[0].clone() });
+        project.channels.push(Channel {
+            index,
+            kind: ChannelKind::Automation,
+            pan: -1.0,
+            volume: 1.0,
+            ..project.channels[0].clone()
+        });
         // 0.25: (10000 + Round(0.25 * 512000)) / 1000 = 138 BPM.
-        project.automations.push(Automation { channel: index, targets: vec![target::TEMPO], points: vec![AutoPoint::new(0.0, 0.25), AutoPoint::new(16.0, 0.25)], header: vec![0; 21], tail: vec![], lfo: Default::default() });
-        project.arrangements = vec![model::Arrangement { clips: vec![Clip::new(0, 384 * 4, 0, ClipSource::Channel(index))], ..Default::default() }];
+        project.automations.push(Automation {
+            channel: index,
+            targets: vec![target::TEMPO],
+            points: vec![AutoPoint::new(0.0, 0.25), AutoPoint::new(16.0, 0.25)],
+            header: vec![0; 21],
+            tail: vec![],
+            lfo: Default::default(),
+        });
+        project.arrangements = vec![model::Arrangement {
+            clips: vec![Clip::new(0, 384 * 4, 0, ClipSource::Channel(index))],
+            ..Default::default()
+        }];
         let e = Engine::new(&project, &mut SampleLibrary::default(), 48000, PlayMode::Song);
         let (mut r, _, shared) = renderer(e);
         r.render(&mut vec![0.0f32; 2 * 4800]);
@@ -3557,7 +3764,11 @@ mod tests {
         while r.queue.ticks_written.load(Ordering::Relaxed) < 2 * QUEUE_TICKS as u64 {
             r.render(&mut block);
             blocks += 1;
-            assert!(blocks < 100_000, "the queue stopped taking ticks at {}", r.queue.ticks_written.load(Ordering::Relaxed));
+            assert!(
+                blocks < 100_000,
+                "the queue stopped taking ticks at {}",
+                r.queue.ticks_written.load(Ordering::Relaxed)
+            );
         }
         assert_eq!(shared.underruns.load(Ordering::Relaxed), 0);
     }
@@ -3602,7 +3813,11 @@ mod tests {
         f.fill(256);
         let want = 256 + margin(256, 48000);
         let frames = queue.written.load(Ordering::Relaxed) / 2;
-        assert!(frames < want + 4096, "one fill rendered {frames} frames for {want} wanted ({} blocks)", calls.load(Ordering::Relaxed));
+        assert!(
+            frames < want + 4096,
+            "one fill rendered {frames} frames for {want} wanted ({} blocks)",
+            calls.load(Ordering::Relaxed)
+        );
     }
 
     /// A block the queue could not fill counts as a dropout every time; as one heard only when sound was playing: the
@@ -3719,7 +3934,10 @@ mod tests {
             }
         };
         let e = r.expect_err("aborted");
-        assert!(e.starts_with(crate::export::ABORTED) && e.contains(&*path.file_name().unwrap().to_string_lossy()), "{e}");
+        assert!(
+            e.starts_with(crate::export::ABORTED) && e.contains(&*path.file_name().unwrap().to_string_lossy()),
+            "{e}"
+        );
         let bytes = std::fs::read(&path).expect("the part rendered is kept");
         let _ = std::fs::remove_file(&path);
         assert_eq!(&bytes[..4], b"RIFF");
@@ -3775,7 +3993,9 @@ mod tests {
         }
         // The fade (6 ms) is over within the first block of 512 frames; the new engine starts on a block's start.
         let n = 512 * 2;
-        let at = (1..3).find(|&b| got[b * n..] == want[..got.len() - b * n]).expect("the new engine plays as it would alone");
+        let at = (1..3)
+            .find(|&b| got[b * n..] == want[..got.len() - b * n])
+            .expect("the new engine plays as it would alone");
         assert!(got[..n].iter().zip(&want[..n]).any(|(a, b)| a != b), "what was queued before is faded out first");
         assert!(got[n * (at - 1)..n * at].iter().rev().take(64).all(|v| v.abs() < 0.05), "faded out: {at}");
         assert_eq!(shared.underruns.load(Ordering::Relaxed), 0, "no dropout");
@@ -3816,7 +4036,10 @@ mod tests {
             want.extend_from_slice(&block);
         }
         // Where the new engine starts: the frames before are the old one's as it would have played them.
-        let at = (2..got.len() / 2).step_by(2).find(|&k| got[..k] == old[..k] && got[k..] == want[..got.len() - k]).expect("the old engine's frames, then the new one's");
+        let at = (2..got.len() / 2)
+            .step_by(2)
+            .find(|&k| got[..k] == old[..k] && got[k..] == want[..got.len() - k])
+            .expect("the old engine's frames, then the new one's");
         assert!(old[..at].iter().any(|v| v.abs() > 0.0), "what was queued plays out");
         assert_eq!(r.gain, 1.0, "never faded");
         assert_eq!(shared.underruns.load(Ordering::Relaxed), 0, "no dropout");
@@ -3917,7 +4140,10 @@ mod tests {
             r.render(&mut block);
         }
         let (frame, tick) = at(&shared);
-        assert!(frame > held.0 && frame < held.0 + 4 * 512 && tick > held.1, "continues from {held:?}, got {frame}, {tick}");
+        assert!(
+            frame > held.0 && frame < held.0 + 4 * 512 && tick > held.1,
+            "continues from {held:?}, got {frame}, {tick}"
+        );
     }
 
     /// The tick published to the UI follows the engine (a looping pattern wraps with it).
@@ -3975,7 +4201,11 @@ mod tests {
     fn fader_edit_is_heard_at_once() {
         let mut project = crate::projects::test_project();
         let ch = project.channels[4].index;
-        project.patterns = vec![model::Pattern { number: 1, notes: vec![model::Note { length: 384, key: 60, ..model::Note::step(ch, 0) }], ..Default::default() }];
+        project.patterns = vec![model::Pattern {
+            number: 1,
+            notes: vec![model::Note { length: 384, key: 60, ..model::Note::step(ch, 0) }],
+            ..Default::default()
+        }];
         let t = Transport::new(None);
         t.play(&project, PlayMode::Pattern(1), 0.0);
         wait_for(|| t.peaks().0 > 0.01);
@@ -4024,7 +4254,11 @@ mod tests {
         crate::rt::enable_in_tests();
         let mut project = crate::projects::test_project();
         let ch = project.channels[0].index;
-        project.patterns = vec![model::Pattern { number: 1, notes: vec![model::Note { length: 24, key: 60, ..model::Note::step(ch, 0) }], ..Default::default() }];
+        project.patterns = vec![model::Pattern {
+            number: 1,
+            notes: vec![model::Note { length: 24, key: 60, ..model::Note::step(ch, 0) }],
+            ..Default::default()
+        }];
         let t = Transport::new(None);
         t.play(&project, PlayMode::Pattern(1), 0.0);
         wait_for(|| t.seconds() >= 0.5);
@@ -4054,7 +4288,11 @@ mod tests {
     fn pause_holds_position() {
         let mut project = crate::projects::test_project();
         let ch = project.channels[0].index;
-        project.patterns = vec![model::Pattern { number: 1, notes: vec![model::Note { length: 24, key: 60, ..model::Note::step(ch, 0) }], ..Default::default() }];
+        project.patterns = vec![model::Pattern {
+            number: 1,
+            notes: vec![model::Note { length: 24, key: 60, ..model::Note::step(ch, 0) }],
+            ..Default::default()
+        }];
         let t = Transport::new(None);
         t.play(&project, PlayMode::Pattern(1), 0.0);
         wait_for(|| t.seconds() >= 0.2);
@@ -4134,7 +4372,11 @@ mod tests {
         crate::audio_cfg::AudioCfg { buffer: Some(4096), ..Default::default() }.apply();
         let mut project = crate::projects::test_project();
         let ch = project.channels[0].index;
-        project.patterns = vec![model::Pattern { number: 1, notes: (0..16).map(|i| model::Note { length: 12, key: 60, ..model::Note::step(ch, i * 24) }).collect(), ..Default::default() }];
+        project.patterns = vec![model::Pattern {
+            number: 1,
+            notes: (0..16).map(|i| model::Note { length: 12, key: 60, ..model::Note::step(ch, i * 24) }).collect(),
+            ..Default::default()
+        }];
         let t = Transport::new(None);
         t.play(&project, PlayMode::Pattern(1), 0.0);
         wait_for(|| t.seconds() > 0.3);
@@ -4153,7 +4395,11 @@ mod tests {
         let still = steps.iter().filter(|d| **d == 0.0).count();
         let silent = meters.iter().filter(|m| **m == 0.0).count();
         let master_silent = master.iter().filter(|m| **m == 0.0).count();
-        println!("frames the position stood still: {still} of {}; meter readings at 0: {silent} of {}; master track's: {master_silent}", steps.len(), meters.len());
+        println!(
+            "frames the position stood still: {still} of {}; meter readings at 0: {silent} of {}; master track's: {master_silent}",
+            steps.len(),
+            meters.len()
+        );
         assert!(t.block() > 2048, "the server took long blocks: {}", t.block());
         assert!(still <= steps.len() / 10, "the position moves every frame: {ticks:?}");
         assert!(silent <= meters.len() / 10, "the meter reads every frame: {meters:?}");
@@ -4167,7 +4413,11 @@ mod tests {
     fn a_failed_device_opens_again_and_playback_goes_on() {
         let mut project = crate::projects::test_project();
         let ch = project.channels[0].index;
-        project.patterns = vec![model::Pattern { number: 1, notes: (0..8).map(|i| model::Note { length: 24, key: 60, ..model::Note::step(ch, i * 48) }).collect(), ..Default::default() }];
+        project.patterns = vec![model::Pattern {
+            number: 1,
+            notes: (0..8).map(|i| model::Note { length: 24, key: 60, ..model::Note::step(ch, i * 48) }).collect(),
+            ..Default::default()
+        }];
         let t = Transport::new(None);
         t.play(&project, PlayMode::Pattern(1), 0.0);
         // A device opening for the first time may take a while.
@@ -4205,20 +4455,31 @@ mod tests {
     fn an_asio_driver_plays() {
         use crate::audio_cfg::{AudioCfg, Set};
         let drivers = crate::device::asio_drivers();
-        let pick = std::env::var("LEMON_TEST_ASIO").ok().or_else(|| drivers.iter().find(|d| d.as_str() == "FL Studio ASIO").or(drivers.first()).cloned());
+        let pick = std::env::var("LEMON_TEST_ASIO")
+            .ok()
+            .or_else(|| drivers.iter().find(|d| d.as_str() == "FL Studio ASIO").or(drivers.first()).cloned());
         let Some(name) = pick else { return };
         let _restore = DefaultAudio;
         AudioCfg::default().with(Set::Asio(name.clone())).apply();
         let mut project = crate::projects::test_project();
         let ch = project.channels[0].index;
-        project.patterns = vec![model::Pattern { number: 1, notes: (0..8).map(|i| model::Note { length: 24, key: 60, ..model::Note::step(ch, i * 48) }).collect(), ..Default::default() }];
+        project.patterns = vec![model::Pattern {
+            number: 1,
+            notes: (0..8).map(|i| model::Note { length: 24, key: 60, ..model::Note::step(ch, i * 48) }).collect(),
+            ..Default::default()
+        }];
         let t = Transport::new(None);
         // It opens before anything plays.
         let start = Instant::now();
         while t.opened().is_none() && start.elapsed() < Duration::from_secs(5) {
             std::thread::sleep(Duration::from_millis(20));
         }
-        assert!(t.opened().is_some_and(|o| o.host == crate::device::ASIO), "opened at once: {:?} {:?}", t.opened(), t.take_error());
+        assert!(
+            t.opened().is_some_and(|o| o.host == crate::device::ASIO),
+            "opened at once: {:?} {:?}",
+            t.opened(),
+            t.take_error()
+        );
         t.play(&project, PlayMode::Pattern(1), 0.0);
         let start = Instant::now();
         while t.seconds() < 0.3 && start.elapsed() < Duration::from_secs(5) {
@@ -4244,7 +4505,10 @@ mod tests {
         // Another buffer length it takes, chosen on the Audio page: it opens at that length, and then at its own again.
         let o = t.opened().expect("opened");
         eprintln!("{name}: {} Hz, {:?} frames; takes {:?} Hz and {:?} frames", o.rate, o.fixed, o.rates, o.sizes);
-        assert!(o.rates.contains(&o.rate) || !crate::audio_cfg::RATES.contains(&o.rate), "its rate is among those it takes: {o:?}");
+        assert!(
+            o.rates.contains(&o.rate) || !crate::audio_cfg::RATES.contains(&o.rate),
+            "its rate is among those it takes: {o:?}"
+        );
         for b in [o.sizes.iter().copied().find(|&b| Some(b) != o.fixed), None] {
             if o.sizes.is_empty() {
                 break;
@@ -4287,7 +4551,11 @@ mod tests {
         AudioCfg::default().with(Set::Asio("No Such ASIO Driver".into())).apply();
         let mut project = crate::projects::test_project();
         let ch = project.channels[0].index;
-        project.patterns = vec![model::Pattern { number: 1, notes: vec![model::Note { length: 96, key: 60, ..model::Note::step(ch, 0) }], ..Default::default() }];
+        project.patterns = vec![model::Pattern {
+            number: 1,
+            notes: vec![model::Note { length: 96, key: 60, ..model::Note::step(ch, 0) }],
+            ..Default::default()
+        }];
         let t = Transport::new(None);
         t.play(&project, PlayMode::Pattern(1), 0.0);
         let start = Instant::now();
@@ -4398,7 +4666,11 @@ mod tests {
     fn tap_follows_playback() {
         let mut project = crate::projects::test_project();
         let ch = project.channels[4].index;
-        project.patterns = vec![model::Pattern { number: 1, notes: vec![model::Note { length: 96, key: 60, ..model::Note::step(ch, 0) }], ..Default::default() }];
+        project.patterns = vec![model::Pattern {
+            number: 1,
+            notes: vec![model::Note { length: 96, key: 60, ..model::Note::step(ch, 0) }],
+            ..Default::default()
+        }];
         let t = Transport::new(None);
         t.play(&project, PlayMode::Pattern(1), 0.0);
         let mut b = vec![0.0f32; 2048];
@@ -4454,9 +4726,14 @@ mod tests {
         let mut project = crate::projects::test_project();
         let ch = project.channels[0].index;
         project.channels[0].kind = model::ChannelKind::Plugin;
-        project.patterns = vec![model::Pattern { number: 1, notes: vec![model::Note { length: 96 * 8, key: 60, ..model::Note::step(ch, 0) }], ..Default::default() }];
+        project.patterns = vec![model::Pattern {
+            number: 1,
+            notes: vec![model::Note { length: 96 * 8, key: 60, ..model::Note::step(ch, 0) }],
+            ..Default::default()
+        }];
         let (calls, resets) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicU32::new(0)));
-        let inst = Arc::new(Mutex::new(Releaser { level: 0.0, on: false, calls: calls.clone(), resets: resets.clone() }));
+        let inst =
+            Arc::new(Mutex::new(Releaser { level: 0.0, on: false, calls: calls.clone(), resets: resets.clone() }));
         let t = Transport::new(None);
         t.settings().set_check(&RESET_PLUGINS_ON_TRANSPORT, false);
         t.set_instruments(vec![(0, inst.clone() as SharedInstrument)]);
@@ -4533,7 +4810,11 @@ mod tests {
         let mut project = crate::projects::test_project();
         let ch = project.channels[0].index;
         project.channels[0].kind = model::ChannelKind::Plugin;
-        project.patterns = vec![model::Pattern { number: 1, notes: vec![model::Note { length: 96 * 8, key: 60, ..model::Note::step(ch, 0) }], ..Default::default() }];
+        project.patterns = vec![model::Pattern {
+            number: 1,
+            notes: vec![model::Note { length: 96 * 8, key: 60, ..model::Note::step(ch, 0) }],
+            ..Default::default()
+        }];
         let (keys, resets) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicU32::new(0)));
         let inst = Arc::new(Mutex::new(Releaser { level: 0.0, on: false, keys: keys.clone(), resets: resets.clone() }));
         let t = Transport::new(None);
@@ -4581,7 +4862,11 @@ mod tests {
         let (synth, own) = (project.channels[0].index, project.channels[1].index);
         project.channels[0].kind = model::ChannelKind::Plugin;
         let note = |ch: u16, key: u16| model::Note { length: 384, key, ..model::Note::step(ch, 0) };
-        project.patterns = vec![model::Pattern { number: 1, notes: vec![note(synth, 48), note(synth, 55), note(own, 60)], ..Default::default() }];
+        project.patterns = vec![model::Pattern {
+            number: 1,
+            notes: vec![note(synth, 48), note(synth, 55), note(own, 60)],
+            ..Default::default()
+        }];
         let mut pl = crate::plugins::Plugins::default();
         pl.available = crate::plugins::builtin();
         let osc = pl.index_of(crate::osc3::LEMON_TRIO).unwrap();
@@ -4854,7 +5139,10 @@ mod tests {
         let (pl, pr) = t.take_peaks();
         let track_peaks = t.take_track_peaks();
         assert!(pl > 0.0 || pr > 0.0, "Master monitor peaks must reflect preview audio");
-        assert!(track_peaks.first().is_some_and(|p| p[0] > 0.0 || p[1] > 0.0), "Mixer Master track must reflect preview audio");
+        assert!(
+            track_peaks.first().is_some_and(|p| p[0] > 0.0 || p[1] > 0.0),
+            "Mixer Master track must reflect preview audio"
+        );
         assert!(!t.playing(), "audition must not start main transport");
         assert_eq!(t.tick(), 0.0, "audition must not move main playhead");
     }

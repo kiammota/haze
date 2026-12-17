@@ -67,7 +67,9 @@ impl Editor for ReverbEditor {
                 Box::new(win32::open(hwnd, scale, self.params.clone(), self.shared.clone(), context, self.hwnd.clone()))
             }
             #[cfg(target_os = "linux")]
-            ParentWindowHandle::X11Window(window) => Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), context, &self.slot)),
+            ParentWindowHandle::X11Window(window) => {
+                Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), context, &self.slot))
+            }
             // macOS hosts set no scale (sizes are points): the editor paints at its window's backing scale.
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
@@ -283,13 +285,17 @@ impl Logic {
             (Target::Knob(id) | Target::Fader(id) | Target::Switch(id), Btn::Left) if m.alt => self.reset(id),
             (Target::Knob(id) | Target::Fader(id) | Target::Switch(id), Btn::Middle) => self.reset(id),
             (Target::Knob(id), Btn::Left) => acts = self.begin_drag(&id.clone(), KNOB_PX, t.clone()),
-            (Target::Fader(id), Btn::Left) => acts = self.begin_drag(&id.clone(), view::FADER_BOT - view::FADER_TOP, t.clone()),
+            (Target::Fader(id), Btn::Left) => {
+                acts = self.begin_drag(&id.clone(), view::FADER_BOT - view::FADER_TOP, t.clone())
+            }
             (Target::Switch(id), Btn::Left) => {
                 let on = self.vals.norm(id) > 0.5;
                 self.vals.edit(id, if on { 0.0 } else { 1.0 });
                 self.sync_tempo_text();
             }
-            (Target::Knob(id) | Target::Fader(id) | Target::Switch(id), Btn::Right) => acts.push(Act::Menu(MenuReq::Param(id.clone()), x, y)),
+            (Target::Knob(id) | Target::Fader(id) | Target::Switch(id), Btn::Right) => {
+                acts.push(Act::Menu(MenuReq::Param(id.clone()), x, y))
+            }
             (Target::Logo, Btn::Left | Btn::Right) => acts.push(Act::Menu(MenuReq::About, x, y)),
             _ => {}
         }
@@ -454,7 +460,9 @@ mod win32 {
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
     use super::{Act, Btn, Logic, Mods};
@@ -505,7 +513,14 @@ mod win32 {
         Mods { ctrl, shift, alt }
     }
 
-    pub fn open(parent: *mut c_void, scale: f32, params: Arc<ReverbParams>, shared: Arc<Shared>, ctx: Arc<dyn GuiContext>, slot: Arc<AtomicIsize>) -> Handle {
+    pub fn open(
+        parent: *mut c_void,
+        scale: f32,
+        params: Arc<ReverbParams>,
+        shared: Arc<Shared>,
+        ctx: Arc<dyn GuiContext>,
+        slot: Arc<AtomicIsize>,
+    ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let px = |v: u32| (v as f32 * scale).round() as u32;
         let size = (px(view::W), px(view::H));
@@ -601,7 +616,12 @@ mod win32 {
                 }
                 WM_MOUSEMOVE => {
                     if !w.tracking {
-                        let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
+                        let mut tme = TRACKMOUSEEVENT {
+                            cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                            dwFlags: TME_LEAVE,
+                            hwndTrack: hwnd,
+                            dwHoverTime: 0,
+                        };
                         TrackMouseEvent(&mut tme);
                         w.tracking = true;
                     }
@@ -742,7 +762,14 @@ mod win32 {
                     }
                     1
                 }
-                Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes | Cmd::Edited => 0,
+                Cmd::Changed
+                | Cmd::Note
+                | Cmd::Automate
+                | Cmd::Audio
+                | Cmd::Resizable
+                | Cmd::SetSize
+                | Cmd::Notes
+                | Cmd::Edited => 0,
             }
         }
 
@@ -805,7 +832,14 @@ mod gui {
         }
     }
 
-    pub fn open(parent: px::Parent, scale: f32, params: Arc<ReverbParams>, shared: Arc<Shared>, ctx: Arc<dyn GuiContext>, slot: &px::Slot) -> Handle {
+    pub fn open(
+        parent: px::Parent,
+        scale: f32,
+        params: Arc<ReverbParams>,
+        shared: Arc<Shared>,
+        ctx: Arc<dyn GuiContext>,
+        slot: &px::Slot,
+    ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let size = ((view::W as f32 * scale).round() as u32, (view::H as f32 * scale).round() as u32);
         let sh = shared.clone();
@@ -816,7 +850,18 @@ mod gui {
         let thread = px::spawn(parent, size, slot, move |win| {
             let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
             let logic = Logic::new(params, shared, Some(ctx));
-            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
+            let ed = Ed {
+                win,
+                canvas,
+                buf: Vec::new(),
+                scale,
+                size,
+                logic,
+                palette: plugkit::palette(),
+                last_hint: String::new(),
+                dirty: true,
+                link: peer,
+            };
             ed.run();
         });
         if thread.is_none() {
@@ -965,7 +1010,11 @@ mod tests {
     fn every_parameter_has_a_control() {
         let l = logic();
         for d in DEFS.iter() {
-            assert!(l.hits.iter().any(|h| matches!(&h.t, Target::Knob(id) | Target::Fader(id) if id == d.id)), "{}", d.id);
+            assert!(
+                l.hits.iter().any(|h| matches!(&h.t, Target::Knob(id) | Target::Fader(id) if id == d.id)),
+                "{}",
+                d.id
+            );
         }
         for id in [params::TEMPO_ID, params::MID_SIDE_ID] {
             centre(&l, &Target::Switch(id.into()));
@@ -1059,9 +1108,15 @@ mod tests {
         l.vals.edit_plain("dec", 100.0);
         l.pick(&MenuReq::Param("dec".into()), Cmd::Reset("dec".into()), 0.0, 0.0);
         assert_eq!(l.vals.plain("dec"), 15.0);
-        assert_eq!(l.pick(&MenuReq::Param("tempo".into()), Cmd::Automate("tempo".into()), 0.0, 0.0), vec![Act::Automate(PARAMS)]);
+        assert_eq!(
+            l.pick(&MenuReq::Param("tempo".into()), Cmd::Automate("tempo".into()), 0.0, 0.0),
+            vec![Act::Automate(PARAMS)]
+        );
         let (x, y) = centre(&l, &Target::Logo);
-        assert!(matches!(l.down(x, y, Btn::Left, Mods::default(), false).last(), Some(Act::Menu(MenuReq::About, _, _))));
+        assert!(matches!(
+            l.down(x, y, Btn::Left, Mods::default(), false).last(),
+            Some(Act::Menu(MenuReq::About, _, _))
+        ));
     }
 
     #[test]
@@ -1138,16 +1193,47 @@ mod tests {
         save(&mut l, "reverb_default_x2", 2.0);
         l.hint.clear();
         // FL's The Venue preset.
-        for (id, v) in [("lcut", 400), ("hcut", 60), ("delay", 31), ("size", 60), ("diff", 65), ("dec", 23), ("damp", 37), ("bass", 70), ("cross", 330), ("wet", 102)] {
+        for (id, v) in [
+            ("lcut", 400),
+            ("hcut", 60),
+            ("delay", 31),
+            ("size", 60),
+            ("diff", 65),
+            ("dec", 23),
+            ("damp", 37),
+            ("bass", 70),
+            ("cross", 330),
+            ("wet", 102),
+        ] {
             l.vals.edit_plain(id, v as f32);
         }
         l.still = Some(0.25);
         save(&mut l, "reverb_venue", 1.0);
-        for (id, v) in [("lcut", 33), ("hcut", 21), ("delay", 27), ("size", 90), ("diff", 100), ("dec", 45), ("damp", 31), ("bass", 150), ("cross", 298), ("wet", 90)] {
+        for (id, v) in [
+            ("lcut", 33),
+            ("hcut", 21),
+            ("delay", 27),
+            ("size", 90),
+            ("diff", 100),
+            ("dec", 45),
+            ("damp", 31),
+            ("bass", 150),
+            ("cross", 298),
+            ("wet", 90),
+        ] {
             l.vals.edit_plain(id, v as f32);
         }
         save(&mut l, "reverb_cathedral", 1.0);
-        for (id, v) in [("lcut", 19), ("hcut", 221), ("size", 12), ("diff", 0), ("dec", 200), ("damp", 221), ("bass", 100), ("wet", 160)] {
+        for (id, v) in [
+            ("lcut", 19),
+            ("hcut", 221),
+            ("size", 12),
+            ("diff", 0),
+            ("dec", 200),
+            ("damp", 221),
+            ("bass", 100),
+            ("wet", 160),
+        ] {
             l.vals.edit_plain(id, v as f32);
         }
         l.vals.edit(params::MID_SIDE_ID, 1.0);

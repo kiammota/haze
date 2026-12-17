@@ -44,7 +44,11 @@ impl Fft {
     pub fn new(n: usize) -> Fft {
         assert!(n.is_power_of_two());
         let w = |k: usize| -2.0 * std::f64::consts::PI * k as f64 / n as f64;
-        Fft { n, cos: (0..n / 2).map(|k| w(k).cos() as f32).collect(), sin: (0..n / 2).map(|k| w(k).sin() as f32).collect() }
+        Fft {
+            n,
+            cos: (0..n / 2).map(|k| w(k).cos() as f32).collect(),
+            sin: (0..n / 2).map(|k| w(k).sin() as f32).collect(),
+        }
     }
 
     pub fn run(&self, re: &mut [f32], im: &mut [f32]) {
@@ -79,7 +83,16 @@ impl Fft {
 
 /// A spectrogram picture `w` × `h` px (0xRRGGBB rows, top first) of frames `start .. start + w · per_px` of a mono
 /// signal (`at(i)` = frame `i`, 0 outside), with `bands` frequency bands (an FFT of 2 · `bands`).
-pub fn render(at: &dyn Fn(isize) -> f32, frames: usize, start: f64, per_px: f64, w: usize, h: usize, bands: usize, gradient: usize) -> Vec<u32> {
+pub fn render(
+    at: &dyn Fn(isize) -> f32,
+    frames: usize,
+    start: f64,
+    per_px: f64,
+    w: usize,
+    h: usize,
+    bands: usize,
+    gradient: usize,
+) -> Vec<u32> {
     let n = (bands * 2).next_power_of_two().max(64);
     let fft = Fft::new(n);
     let win: Vec<f32> = (0..n).map(|i| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / n as f32).cos()).collect();

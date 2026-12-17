@@ -97,7 +97,9 @@ pub fn rpc_line_in(ses: &mut Session, c: &mut Client, line: &str, selected: usiz
             let method = req.get("method").and_then(Value::as_str);
             let params = req.get("params").cloned().unwrap_or(Value::Null);
             let out = match method {
-                Some(m) if req.get("jsonrpc").and_then(Value::as_str) == Some("2.0") => rpc_in(ses, c, m, &params, selected, asks),
+                Some(m) if req.get("jsonrpc").and_then(Value::as_str) == Some("2.0") => {
+                    rpc_in(ses, c, m, &params, selected, asks)
+                }
                 _ => Err(Fail(INVALID, "not a JSON-RPC 2.0 request".into())),
             };
             match id {
@@ -108,13 +110,22 @@ pub fn rpc_line_in(ses: &mut Session, c: &mut Client, line: &str, selected: usiz
     };
     let reply = match out {
         Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
-        Err(Fail(code, message)) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }),
+        Err(Fail(code, message)) => {
+            json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
+        }
     };
     Some(reply.to_string())
 }
 
 /// Method `m` with `params` for client `c`.
-pub fn rpc_in(ses: &mut Session, c: &mut Client, m: &str, params: &Value, selected: usize, asks: &mut Asks) -> Result<Value, Fail> {
+pub fn rpc_in(
+    ses: &mut Session,
+    c: &mut Client,
+    m: &str,
+    params: &Value,
+    selected: usize,
+    asks: &mut Asks,
+) -> Result<Value, Fail> {
     if let Some(t) = &c.token {
         if m != "hello" || params.get("token").and_then(Value::as_str) != Some(t.as_str()) {
             return Err(Fail(NOT_ALLOWED, "give the token in `hello` first".into()));
@@ -127,7 +138,9 @@ pub fn rpc_in(ses: &mut Session, c: &mut Client, m: &str, params: &Value, select
             if let Some(n) = params.get("name").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()) {
                 c.name = n.chars().take(40).collect();
             }
-            Ok(json!({ "app": "Haze", "version": crate::version::VERSION, "protocol": PROTOCOL, "name": c.name, "level": c.level }))
+            Ok(
+                json!({ "app": "Haze", "version": crate::version::VERSION, "protocol": PROTOCOL, "name": c.name, "level": c.level }),
+            )
         }
         "describe" => Ok(super::describe()),
         "state" => Ok(super::query::project_in(ses, selected)),
@@ -139,7 +152,11 @@ pub fn rpc_in(ses: &mut Session, c: &mut Client, m: &str, params: &Value, select
         "params" => params_of(ses, uint(params, "owner")? as u32),
         "history" => {
             let h = &ses.history;
-            let steps: Vec<Value> = h.entries(&ses.settings).into_iter().map(|(k, name)| json!({ "step": k, "name": name, "undone": h.undone(k) })).collect();
+            let steps: Vec<Value> = h
+                .entries(&ses.settings)
+                .into_iter()
+                .map(|(k, name)| json!({ "step": k, "name": name, "undone": h.undone(k) }))
+                .collect();
             Ok(json!({ "at": h.at(), "steps": steps }))
         }
         "events" => {
@@ -148,7 +165,12 @@ pub fn rpc_in(ses: &mut Session, c: &mut Client, m: &str, params: &Value, select
             Ok(json!({ "events": events, "last": last }))
         }
         "proposals" => {
-            let list: Vec<Value> = ses.control.proposals.iter().map(|p| json!({ "proposal": p.n, "name": p.name, "changes": p.changes })).collect();
+            let list: Vec<Value> = ses
+                .control
+                .proposals
+                .iter()
+                .map(|p| json!({ "proposal": p.n, "name": p.name, "changes": p.changes }))
+                .collect();
             Ok(Value::Array(list))
         }
         "apply" => {
@@ -206,8 +228,16 @@ pub fn rpc_in(ses: &mut Session, c: &mut Client, m: &str, params: &Value, select
             let id = match params.get("channel") {
                 None | Some(Value::Null) => None,
                 Some(v) => {
-                    let id = v.as_u64().and_then(|v| u32::try_from(v).ok()).ok_or_else(|| bad("`channel`: a channel's id"))?;
-                    ses.project.channels.iter().any(|ch| ch.id.0 == id).then_some(id).ok_or_else(|| bad(format!("no channel {id}")))?;
+                    let id = v
+                        .as_u64()
+                        .and_then(|v| u32::try_from(v).ok())
+                        .ok_or_else(|| bad("`channel`: a channel's id"))?;
+                    ses.project
+                        .channels
+                        .iter()
+                        .any(|ch| ch.id.0 == id)
+                        .then_some(id)
+                        .ok_or_else(|| bad(format!("no channel {id}")))?;
                     Some(id)
                 }
             };
@@ -218,7 +248,8 @@ pub fn rpc_in(ses: &mut Session, c: &mut Client, m: &str, params: &Value, select
         // roadmap/control-plane.md "Safety model").
         "save" => {
             need(c, Level::Edit)?;
-            let path = params.get("path").and_then(Value::as_str).map(std::path::PathBuf::from).or_else(|| ses.path.clone());
+            let path =
+                params.get("path").and_then(Value::as_str).map(std::path::PathBuf::from).or_else(|| ses.path.clone());
             let path = path.ok_or_else(|| bad("the project has no file yet: give `path`"))?;
             if c.saves {
                 let (result, msg) = crate::project_io::save(ses, &path);
@@ -242,7 +273,8 @@ pub fn rpc_in(ses: &mut Session, c: &mut Client, m: &str, params: &Value, select
 
 /// The parameters of the plugin playing channel or slot `owner`.
 fn params_of(ses: &mut Session, owner: u32) -> Result<Value, Fail> {
-    let key = super::command::owner_key(&*ses, owner).ok_or_else(|| bad(format!("no channel or slot plugin {owner}")))?;
+    let key =
+        super::command::owner_key(&*ses, owner).ok_or_else(|| bad(format!("no channel or slot plugin {owner}")))?;
     let h = ses.plugins.hosted.get(&key).ok_or_else(|| failed(format!("{owner} is not played by a hosted plugin")))?;
     let p = h.plugin.lock().map_err(|_| failed("the plugin is busy"))?;
     let mut list = Vec::new();
@@ -278,7 +310,8 @@ fn params_of(ses: &mut Session, owner: u32) -> Result<Value, Fail> {
 pub fn fill_params(ses: &mut Session, cmds: &mut [Command]) -> Result<(), String> {
     for c in cmds.iter_mut() {
         if let Command::SetParam { owner, param, from: from @ None, .. } = c {
-            let key = super::command::owner_key(&*ses, *owner).ok_or_else(|| format!("no channel or slot plugin {owner}"))?;
+            let key =
+                super::command::owner_key(&*ses, *owner).ok_or_else(|| format!("no channel or slot plugin {owner}"))?;
             let v = ses
                 .plugins
                 .hosted

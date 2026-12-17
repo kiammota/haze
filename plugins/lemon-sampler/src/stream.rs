@@ -143,16 +143,31 @@ impl Layout {
         match self.kind {
             Kind::U8 => (f32::from(b[0]) / 128.0) - 1.0,
             Kind::I8 => f32::from(b[0] as i8) / 128.0,
-            Kind::I16 => f32::from(if big { i16::from_be_bytes([b[0], b[1]]) } else { i16::from_le_bytes([b[0], b[1]]) }) / 32768.0,
+            Kind::I16 => {
+                f32::from(if big { i16::from_be_bytes([b[0], b[1]]) } else { i16::from_le_bytes([b[0], b[1]]) })
+                    / 32768.0
+            }
             Kind::I24 => {
-                let v = if big { i32::from_be_bytes([b[0], b[1], b[2], 0]) } else { i32::from_le_bytes([0, b[0], b[1], b[2]]) };
+                let v = if big {
+                    i32::from_be_bytes([b[0], b[1], b[2], 0])
+                } else {
+                    i32::from_le_bytes([0, b[0], b[1], b[2]])
+                };
                 (v >> 8) as f32 / 8_388_608.0
             }
             Kind::I32 => {
-                let v = if big { i32::from_be_bytes([b[0], b[1], b[2], b[3]]) } else { i32::from_le_bytes([b[0], b[1], b[2], b[3]]) };
+                let v = if big {
+                    i32::from_be_bytes([b[0], b[1], b[2], b[3]])
+                } else {
+                    i32::from_le_bytes([b[0], b[1], b[2], b[3]])
+                };
                 (f64::from(v) / 2_147_483_648.0) as f32
             }
-            Kind::F32 => f32::from_bits(if big { u32::from_be_bytes([b[0], b[1], b[2], b[3]]) } else { u32::from_le_bytes([b[0], b[1], b[2], b[3]]) }),
+            Kind::F32 => f32::from_bits(if big {
+                u32::from_be_bytes([b[0], b[1], b[2], b[3]])
+            } else {
+                u32::from_le_bytes([b[0], b[1], b[2], b[3]])
+            }),
             Kind::F64 => {
                 let a: [u8; 8] = b[..8].try_into().unwrap_or([0; 8]);
                 (if big { f64::from_be_bytes(a) } else { f64::from_le_bytes(a) }) as f32
@@ -692,7 +707,9 @@ impl Played {
     pub fn start_at(&self, feed: &mut Feed, pos: f64, learn: bool) {
         let n = self.frames();
         let x = (pos.max(0.0) as usize).min(n);
-        if x >= n || self.held.iter().any(|h| h.start <= x.saturating_sub(BEFORE) && (x + OVERLAP <= h.end() || h.end() == n)) {
+        if x >= n
+            || self.held.iter().any(|h| h.start <= x.saturating_sub(BEFORE) && (x + OVERLAP <= h.end() || h.end() == n))
+        {
             return;
         }
         self.aim(feed, x.saturating_sub(BEFORE));
@@ -755,12 +772,14 @@ impl Played {
                 return Some(resample::read_by(n, pos, ratio, quality, |x| h.at(x)));
             }
             // Not in: the ring is on its way here, or is sent here.
-            let coming = feed.slot.is_some() && lo >= feed.start + feed.released && hi < feed.start + feed.released + RING;
+            let coming =
+                feed.slot.is_some() && lo >= feed.start + feed.released && hi < feed.start + feed.released + RING;
             if !coming {
                 self.aim(feed, lo.saturating_sub(BEFORE));
             }
             let i = feed.slot?;
-            if !wait || !self.disk.inner.slots[usize::from(i)].fill_to(&self.disk.inner, feed.req, hi + 1 - feed.start) {
+            if !wait || !self.disk.inner.slots[usize::from(i)].fill_to(&self.disk.inner, feed.req, hi + 1 - feed.start)
+            {
                 return None;
             }
         }
@@ -798,7 +817,13 @@ impl Summary {
         // A whole number of tone blocks per chunk: the tones come out as those of the whole.
         const PART: usize = 64 * dsp::tone::BLOCK;
         let (mut l, mut r, mut bytes) = (vec![0.0f32; PART], vec![0.0f32; PART], Vec::new());
-        let mut s = Summary { step, left: Vec::with_capacity(n / step + 1), right: Vec::with_capacity(n / step + 1), stereo: false, tones: Tones { rate: layout.rate, blocks: Vec::new() } };
+        let mut s = Summary {
+            step,
+            left: Vec::with_capacity(n / step + 1),
+            right: Vec::with_capacity(n / step + 1),
+            stereo: false,
+            tones: Tones { rate: layout.rate, blocks: Vec::new() },
+        };
         let mut at = 0;
         while at < n {
             let k = PART.min(n - at);
@@ -824,7 +849,11 @@ mod tests {
 
     fn dir() -> PathBuf {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let d = std::env::temp_dir().join(format!("lemon-sampler-stream-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        let d = std::env::temp_dir().join(format!(
+            "lemon-sampler-stream-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
         std::fs::create_dir_all(&d).unwrap();
         d
     }

@@ -35,7 +35,12 @@ pub fn is_state_file(p: &Path) -> bool {
 
 /// Whether channel `row` can be saved as a channel state: a plugin, sampler or audio clip channel.
 pub fn savable(app: &App, row: usize) -> bool {
-    app.state.session.project.channels.get(row).is_some_and(|c| matches!(c.kind, ChannelKind::Plugin | ChannelKind::Sampler | ChannelKind::AudioClip))
+    app.state
+        .session
+        .project
+        .channels
+        .get(row)
+        .is_some_and(|c| matches!(c.kind, ChannelKind::Plugin | ChannelKind::Sampler | ChannelKind::AudioClip))
 }
 
 /// The commands of the plugin window menu's Channel column and the browser.
@@ -65,10 +70,15 @@ fn save_as(app: &mut App, row: usize) -> Option<String> {
     let dir = root()?;
     let _ = std::fs::create_dir_all(&dir);
     let name = crate::presets::folder_name(&crate::edit::rack::channel_name(&app.state.session, row));
-    let dlg = crate::filedlg::FileDlg::new(crate::filedlg::Mode::Save, "Save channel state as", "channel state", crate::dialog::Then::SaveChannelState(row))
-        .filter("Haze channel state", &[EXT])
-        .start(Some(&dir))
-        .name(&format!("{name}.{EXT}"));
+    let dlg = crate::filedlg::FileDlg::new(
+        crate::filedlg::Mode::Save,
+        "Save channel state as",
+        "channel state",
+        crate::dialog::Then::SaveChannelState(row),
+    )
+    .filter("Haze channel state", &[EXT])
+    .start(Some(&dir))
+    .name(&format!("{name}.{EXT}"));
     app.file_dialog(dlg);
     None
 }
@@ -102,7 +112,11 @@ pub fn state_bytes(app: &mut App, row: usize) -> Result<Vec<u8>, String> {
             crate::plugins::store_sampler(&app.state.session.settings, &mut ch, &st);
         }
         if let Some(p) = app.state.session.plugins.sampler_path(row).filter(|p| !p.is_empty()) {
-            if !ch.sample_path.as_deref().is_some_and(|old| crate::plugins::resolve_sample(&app.state.session.settings, old) == p) {
+            if !ch
+                .sample_path
+                .as_deref()
+                .is_some_and(|old| crate::plugins::resolve_sample(&app.state.session.settings, old) == p)
+            {
                 ch.sample_path = Some(p);
             }
         }
@@ -193,7 +207,10 @@ pub mod tests {
         let file = path.with_extension(EXT);
         assert!(file.exists());
         let back = read(&file).unwrap();
-        assert_eq!((back.name.as_deref(), back.kind, back.volume), (Some("Snare top"), app.state.session.project.channels[row].kind, 0.25));
+        assert_eq!(
+            (back.name.as_deref(), back.kind, back.volume),
+            (Some("Snare top"), app.state.session.project.channels[row].kind, 0.25)
+        );
 
         let n = app.state.session.project.channels.len();
         let m = run(&mut app, CsCmd::Add(file.clone())).unwrap();
@@ -210,7 +227,12 @@ pub mod tests {
         let key = crate::views::browser::channel_presets_key();
         assert!(app.state.show_browser && app.state.browser_open.contains(&key));
         let rows = crate::views::browser::rows(&app.state);
-        assert!(rows.iter().any(|r| r.label == "Snare top.oschannel" && r.item == crate::views::browser::Item::Preset(file.to_string_lossy().into_owned())), "{:?}", rows.iter().map(|r| &r.label).collect::<Vec<_>>());
+        assert!(
+            rows.iter().any(|r| r.label == "Snare top.oschannel"
+                && r.item == crate::views::browser::Item::Preset(file.to_string_lossy().into_owned())),
+            "{:?}",
+            rows.iter().map(|r| &r.label).collect::<Vec<_>>()
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -54,7 +54,15 @@ pub const DEFAULT_BUFFER: Option<u32> = if cfg!(target_os = "linux") { Some(512)
 
 impl Default for AudioCfg {
     fn default() -> AudioCfg {
-        AudioCfg { asio: false, device: None, rate: None, buffer: DEFAULT_BUFFER, exclusive: false, input: None, jack: false }
+        AudioCfg {
+            asio: false,
+            device: None,
+            rate: None,
+            buffer: DEFAULT_BUFFER,
+            exclusive: false,
+            input: None,
+            jack: false,
+        }
     }
 }
 
@@ -191,7 +199,10 @@ fn load() -> AudioCfg {
     if cfg!(any(test, feature = "test-util")) {
         return AudioCfg::default();
     }
-    paths::user_file("audio.txt").and_then(|f| std::fs::read_to_string(f).ok()).map(|t| AudioCfg::parse(&t)).unwrap_or_default()
+    paths::user_file("audio.txt")
+        .and_then(|f| std::fs::read_to_string(f).ok())
+        .map(|t| AudioCfg::parse(&t))
+        .unwrap_or_default()
 }
 
 fn save(c: &AudioCfg) {
@@ -208,7 +219,7 @@ fn save(c: &AudioCfg) {
 /// libjack when it starts), in shared mode the sound server (cpal's PulseAudio host, which PipeWire serves too), else
 /// ALSA (also when no sound server is running); elsewhere the system's own.
 #[cfg(feature = "device")]
-pub fn host(cfg: &AudioCfg) -> cpal::Host {
+pub fn host(#[cfg_attr(not(target_os = "linux"), allow(unused_variables))] cfg: &AudioCfg) -> cpal::Host {
     #[cfg(target_os = "linux")]
     {
         // Without a JACK server cpal's JACK host has no devices: shared mode's then.
@@ -291,7 +302,8 @@ fn alsa_pcm(d: &cpal::Device) -> Option<String> {
 /// ALSA PCMs that are no device to play on or record from: plugins that only convert (rates, channels, Speex's
 /// processing), throw the sound away (`null`) or stream raw USB (`usbstream`).
 #[cfg(feature = "device")]
-const NOT_DEVICES: [&str; 9] = ["null", "lavrate", "samplerate", "speexrate", "speex", "upmix", "vdownmix", "usbstream", "a52"];
+const NOT_DEVICES: [&str; 9] =
+    ["null", "lavrate", "samplerate", "speexrate", "speex", "upmix", "vdownmix", "usbstream", "a52"];
 
 /// A device the settings list (every one off ALSA).
 #[cfg(feature = "device")]
@@ -303,7 +315,11 @@ pub fn listed(d: &cpal::Device) -> bool {
 /// ALSA's had their PCM) the first whose own description it is. ALSA's default is not always among its devices, and
 /// another card's `sysdefault:` has its description ("Default Audio Device"): the default's own name must win.
 #[cfg(feature = "device")]
-pub fn find(devices: impl Iterator<Item = cpal::Device>, default: Option<cpal::Device>, want: &str) -> Option<cpal::Device> {
+pub fn find(
+    devices: impl Iterator<Item = cpal::Device>,
+    default: Option<cpal::Device>,
+    want: &str,
+) -> Option<cpal::Device> {
     let devices: Vec<cpal::Device> = devices.chain(default).collect();
     let names: Vec<(String, String)> = devices.iter().map(|d| (device_name(d), plain_name(d))).collect();
     let i = named_index(&names, want)?;
@@ -344,7 +360,8 @@ pub fn devices(cfg: &AudioCfg) -> (Vec<String>, Option<String>) {
     #[cfg(feature = "device")]
     {
         let host = host(cfg);
-        let list = host.output_devices().map(|ds| ds.filter(listed).map(|d| device_name(&d)).collect()).unwrap_or_default();
+        let list =
+            host.output_devices().map(|ds| ds.filter(listed).map(|d| device_name(&d)).collect()).unwrap_or_default();
         (list, host.default_output_device().map(|d| device_name(&d)))
     }
 }
@@ -356,7 +373,8 @@ pub fn input_devices(cfg: &AudioCfg) -> (Vec<String>, Option<String>) {
     #[cfg(feature = "device")]
     {
         let host = host(cfg);
-        let list = host.input_devices().map(|ds| ds.filter(recordable).map(|d| device_name(&d)).collect()).unwrap_or_default();
+        let list =
+            host.input_devices().map(|ds| ds.filter(recordable).map(|d| device_name(&d)).collect()).unwrap_or_default();
         (list, host.default_input_device().map(|d| device_name(&d)))
     }
 }
@@ -372,7 +390,8 @@ fn no_devices(cfg: &AudioCfg) -> (Vec<String>, Option<String>) {
 #[cfg(feature = "device")]
 pub fn input_device(cfg: &AudioCfg) -> Option<cpal::Device> {
     let host = host(cfg);
-    let chosen = cfg.input.as_ref().and_then(|want| find(host.input_devices().ok()?, host.default_input_device(), want));
+    let chosen =
+        cfg.input.as_ref().and_then(|want| find(host.input_devices().ok()?, host.default_input_device(), want));
     chosen.or_else(|| host.default_input_device())
 }
 
@@ -394,7 +413,8 @@ pub struct Output {
 #[cfg(feature = "device")]
 pub fn output(cfg: &AudioCfg) -> Result<Output, String> {
     let host = host(cfg);
-    let chosen = cfg.device.as_ref().and_then(|want| find(host.output_devices().ok()?, host.default_output_device(), want));
+    let chosen =
+        cfg.device.as_ref().and_then(|want| find(host.output_devices().ok()?, host.default_output_device(), want));
     let device = match chosen {
         Some(d) => d,
         None => host.default_output_device().ok_or("no audio output device")?,
@@ -405,7 +425,12 @@ pub fn output(cfg: &AudioCfg) -> Result<Output, String> {
             .supported_output_configs()
             .ok()
             .and_then(|mut cs| {
-                cs.find(|c| c.channels() == own.channels() && c.sample_format() == own.sample_format() && c.min_sample_rate() <= r && r <= c.max_sample_rate())
+                cs.find(|c| {
+                    c.channels() == own.channels()
+                        && c.sample_format() == own.sample_format()
+                        && c.min_sample_rate() <= r
+                        && r <= c.max_sample_rate()
+                })
             })
             .map(|c| c.with_sample_rate(r))
             .unwrap_or(own),
@@ -499,7 +524,16 @@ mod tests {
     fn only_one_way_to_each_input_is_listed() {
         assert!(recordable_pcm("default"));
         assert!(recordable_pcm("plughw:CARD=3,DEV=0"));
-        for pcm in ["hw:CARD=3,DEV=0", "sysdefault:CARD=Nano", "front:CARD=PCH,DEV=0", "dsnoop:CARD=PCH,DEV=0", "oss", "pulse", "pipewire", "jack"] {
+        for pcm in [
+            "hw:CARD=3,DEV=0",
+            "sysdefault:CARD=Nano",
+            "front:CARD=PCH,DEV=0",
+            "dsnoop:CARD=PCH,DEV=0",
+            "oss",
+            "pulse",
+            "pipewire",
+            "jack",
+        ] {
             assert!(!recordable_pcm(pcm), "{pcm}");
         }
     }
@@ -519,7 +553,15 @@ mod tests {
 
     #[test]
     fn settings_text_round_trips() {
-        let c = AudioCfg { asio: false, device: Some("Speakers (USB Audio)".into()), rate: Some(48000), buffer: Some(256), exclusive: false, input: None, jack: false };
+        let c = AudioCfg {
+            asio: false,
+            device: Some("Speakers (USB Audio)".into()),
+            rate: Some(48000),
+            buffer: Some(256),
+            exclusive: false,
+            input: None,
+            jack: false,
+        };
         assert_eq!(AudioCfg::parse(&c.text()), c);
         // An input device chosen, and back to the default.
         let i = c.clone().with(Set::Input(Some("Microphone (USB Audio)".into())));
@@ -608,7 +650,8 @@ mod tests {
         assert_eq!(unique.len(), names.len(), "no two alike");
         assert!(!names.iter().any(|n| n.ends_with("(null)") || n.contains("(samplerate)")), "no converting plugins");
         let card = devices.iter().find(|d| alsa_pcm(d).is_some_and(|p| p.starts_with("hw:"))).expect("a card");
-        let found = find(alsa.output_devices().expect("devices"), None, &plain_name(card)).expect("an old name finds a device");
+        let found =
+            find(alsa.output_devices().expect("devices"), None, &plain_name(card)).expect("an old name finds a device");
         assert_eq!(plain_name(&found), plain_name(card));
         let exact = find(alsa.output_devices().expect("devices"), None, &device_name(card)).expect("its name finds it");
         assert_eq!(alsa_pcm(&exact), alsa_pcm(card));

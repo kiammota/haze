@@ -189,7 +189,12 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
         for r in 0..rows {
             let (top, bottom) = l.row_span(r);
             let (a, b) = if r == 0 { (0.025, -0.015) } else { (0.02, -0.02) };
-            ui.c.fill_rect_gradient(Rect::new(0.0, top, width, bottom - top), t.toolbar.shade(a), t.toolbar.shade(b), 0.0);
+            ui.c.fill_rect_gradient(
+                Rect::new(0.0, top, width, bottom - top),
+                t.toolbar.shade(a),
+                t.toolbar.shade(b),
+                0.0,
+            );
             if r > 0 {
                 let line = if seps { t.toolbar_line } else { t.toolbar.shade(-0.015) };
                 ui.c.fill_rect(Rect::new(0.0, ROW_H * r as f32, width, 1.0), line);
@@ -203,12 +208,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
     let hide_caption = super::hide_caption_controls(s) && !editing;
     let pin_caption = !editing && !hide_caption && l.rows.first().is_some_and(|r| r.contains(&Panel::Caption));
     let cap_w = if pin_caption { Panel::Caption.width() } else { 0.0 };
-    let placed = crate::toolbar::place_filtered(
-        l,
-        width,
-        editing,
-        hide_caption,
-    );
+    let placed = crate::toolbar::place_filtered(l, width, editing, hide_caption);
     for row in 0..rows {
         let row_fit = if row == 0 && pin_caption {
             fit.min((width - cap_w - if fit.is_finite() { MORE_W } else { 0.0 }).max(0.0))
@@ -287,7 +287,10 @@ fn separator(ui: &mut Ui, x: f32, row: usize, lemon: bool) {
 fn panel(ui: &mut Ui, c: &Ctx, p: Panel) -> bool {
     match p {
         Panel::Caption => {
-            if !matches!(c.s.viewport.system, crate::viewport::WindowSystem::Wayland | crate::viewport::WindowSystem::X11) {
+            if !matches!(
+                c.s.viewport.system,
+                crate::viewport::WindowSystem::Wayland | crate::viewport::WindowSystem::X11
+            ) {
                 caption(ui, c);
             }
         }
@@ -372,7 +375,12 @@ fn transport(ui: &mut Ui, c: &Ctx) {
             ui.c.fill_rrect(capsule.inset(1.0), 14.0, t.pill);
             ui.c.pop_clip();
         }
-        ui.c.text_center(Font::condensed(10, 5), Rect::new(r.x + 1.0, r.y, r.w, r.h), if active { t.pill_text } else { t.glyph_dim }, label);
+        ui.c.text_center(
+            Font::condensed(10, 5),
+            Rect::new(r.x + 1.0, r.y, r.w, r.h),
+            if active { t.pill_text } else { t.glyph_dim },
+            label,
+        );
     }
     // Lit while playing, with a pause glyph (Play pauses); unlit with the play glyph when paused.
     let play_on = f.playing && !f.paused;
@@ -492,16 +500,35 @@ fn recording(ui: &mut Ui, c: &Ctx) -> bool {
     if m.right() > c.fit {
         return false;
     }
-    tool_button(ui, m, Icon::Metronome, crate::metronome::on(), Action::Metronome, "Metronome (Ctrl+M) - right-click for the sound and volume");
+    tool_button(
+        ui,
+        m,
+        Icon::Metronome,
+        crate::metronome::on(),
+        Action::Metronome,
+        "Metronome (Ctrl+M) - right-click for the sound and volume",
+    );
     // Start on input, Recording precount, Blend, Loop record (spec: ui/recording.md §3-4).
     use crate::record::Opt;
-    let opts = [(Icon::WaitInput, Opt::Wait), (Icon::Countdown, Opt::Precount), (Icon::Blend, Opt::Blend), (Icon::LoopRecord, Opt::Loop)];
+    let opts = [
+        (Icon::WaitInput, Opt::Wait),
+        (Icon::Countdown, Opt::Precount),
+        (Icon::Blend, Opt::Blend),
+        (Icon::LoopRecord, Opt::Loop),
+    ];
     for (i, (icon, opt)) in opts.into_iter().enumerate() {
         let r = a.r(btn(613.0 + 33.0 * i as f32, 4.0));
         if r.right() > c.fit {
             return false;
         }
-        tool_button(ui, r, icon, opt.on(&crate::settings_file::store()), Action::RecOpt(opt), crate::record::option_hint(opt));
+        tool_button(
+            ui,
+            r,
+            icon,
+            opt.on(&crate::settings_file::store()),
+            Action::RecOpt(opt),
+            crate::record::option_hint(opt),
+        );
     }
     true
 }
@@ -549,7 +576,12 @@ fn time(ui: &mut Ui, c: &Ctx) {
     let g = if lemon { t.pill } else { t.glyph };
     if let Some(c) = s.session.rec.count.filter(|c| c.left() > 0) {
         // A recording count-in (spec: ui/recording.md §3): the beats left.
-        ui.c.text_center(Font::light(22, 8), Rect::new(tp.x, tp.y + 2.0, tp.w, tp.h - 2.0), g, &format!("REC IN {}", c.left()));
+        ui.c.text_center(
+            Font::light(22, 8),
+            Rect::new(tp.x, tp.y + 2.0, tp.w, tp.h - 2.0),
+            g,
+            &format!("REC IN {}", c.left()),
+        );
     } else {
         ui.c.text(big, bar_x, a.y(-3.0), g, &bar_s);
         // Centered on the big digits (which span y 9..31), not on the small ones like the colon below.
@@ -562,7 +594,13 @@ fn time(ui: &mut Ui, c: &Ctx) {
     }
     ui.c.pop_clip();
     let label = s.clock.label();
-    ui.c.text_right(Font::condensed(7, 3).bold(), a.x(871.0), a.y(5.0), if lemon { t.text_dim } else { t.glyph.shade(-0.1) }, label);
+    ui.c.text_right(
+        Font::condensed(7, 3).bold(),
+        a.x(871.0),
+        a.y(5.0),
+        if lemon { t.text_dim } else { t.glyph.shade(-0.1) },
+        label,
+    );
 }
 
 /// The output monitor (spec ui/monitor.md): a scope / analyzer panel at x 882..968 and two peak bars at x 970..1047.
@@ -624,11 +662,8 @@ fn monitor(ui: &mut Ui, c: &Ctx) {
     }
     // Classic: both ends follow the theme's highlight key. Lemon: the displays' digit colour (like the scope's ink),
     // dimmed toward the panel at the left and full at the tip. The held peak takes the tip colour.
-    let (lo, hi) = if lemon {
-        (ui.t.pill.mix(ui.t.time_panel, 0.45), ui.t.pill)
-    } else {
-        (ui.t.h(0xc8ced1), ui.t.h(0xcdc7a8))
-    };
+    let (lo, hi) =
+        if lemon { (ui.t.pill.mix(ui.t.time_panel, 0.45), ui.t.pill) } else { (ui.t.h(0xc8ced1), ui.t.h(0xcdc7a8)) };
     let x0 = a.x(969.0);
     for i in 0..2 {
         let y = a.y(5.0 + 11.0 * i as f32);
@@ -647,7 +682,13 @@ fn monitor(ui: &mut Ui, c: &Ctx) {
         for x in 0..len as i32 {
             let k = x as f32 / len.max(1.0);
             // Tip column darker, left column slightly dark; top and bottom rows shaded like a raised bar.
-            let side = if x == len as i32 - 1 { 0.58 } else if x == 0 { 0.82 } else { 1.0 };
+            let side = if x == len as i32 - 1 {
+                0.58
+            } else if x == 0 {
+                0.82
+            } else {
+                1.0
+            };
             let px = x0 + x as f32;
             ui.c.fill_cell(Rect::new(px, y, 1.0, 1.0), mix(k, 0.82 * side));
             ui.c.fill_cell(Rect::new(px, y + 1.0, 1.0, 8.0), mix(k, side));
@@ -682,7 +723,13 @@ fn cpu(ui: &mut Ui, c: &Ctx) {
     ui.c.text_right(Font::new(17), a.x(1136.0), a.y(3.0), level(r.load), &format!("{}%", r.load));
     if let Some(m) = r.misc {
         // Misc: handles, threads, fonts in the history's place.
-        ui.c.text(Font::new(13), a.x(1058.0), a.y(20.0), t.glyph, &format!("{} H  {} T  {} F", m.handles, m.threads, m.fonts));
+        ui.c.text(
+            Font::new(13),
+            a.x(1058.0),
+            a.y(20.0),
+            t.glyph,
+            &format!("{} H  {} T  {} F", m.handles, m.threads, m.fonts),
+        );
     } else {
         // One 2 px column per reading, newest on the right, full height at 100 %.
         for (i, &h) in s.cpu.history.iter().rev().enumerate() {
@@ -704,7 +751,13 @@ fn cpu(ui: &mut Ui, c: &Ctx) {
         ui.c.text_right(Font::condensed(18, 6), a.x(1166.0), a.y(17.0), t.glyph, &r.voices.to_string());
     }
     if r.dropouts > 0 {
-        ui.c.text_right(Font::condensed(18, 6), a.x(1199.0), a.y(17.0), if r.lit { t.meter_clip } else { t.text_dim }, &s.cpu.dropout_text());
+        ui.c.text_right(
+            Font::condensed(18, 6),
+            a.x(1199.0),
+            a.y(17.0),
+            if r.lit { t.meter_clip } else { t.text_dim },
+            &s.cpu.dropout_text(),
+        );
     }
 }
 
@@ -766,7 +819,13 @@ fn menu_bar(ui: &mut Ui, c: &Ctx) {
         } else if hov || open {
             ui.c.fill_rrect(if lemon { r.inset(1.0) } else { r }, if lemon { 4.0 } else { 2.0 }, t.menu_drop_hi);
         }
-        ui.c.text(Font::condensed(menus::BAR_FONT.size, width as u16), a.x(x0), a.y(51.0), if lemon && open { t.pill_text } else { t.menu_text }, title);
+        ui.c.text(
+            Font::condensed(menus::BAR_FONT.size, width as u16),
+            a.x(x0),
+            a.y(51.0),
+            if lemon && open { t.pill_text } else { t.menu_text },
+            title,
+        );
     }
 }
 
@@ -928,7 +987,8 @@ fn pattern(ui: &mut Ui, c: &Ctx) {
         ui.c.fill_rrect(pb, 2.0, t.tempo_box.shade(if hov { 0.16 } else { 0.08 }));
     }
     let name = s
-        .session.project
+        .session
+        .project
         .patterns
         .iter()
         .find(|p| p.number == s.pattern())
@@ -976,7 +1036,14 @@ fn window_buttons(ui: &mut Ui, c: &Ctx, which: Range<usize>) -> bool {
         }
         let hov = ui.hit(r, action.clone(), hint);
         let down = ui.down(r, &action);
-        super::lit_button(ui, r, icon, if down { super::Look::Hot } else { super::Look::Off }, super::Look::Hot, hov && !down);
+        super::lit_button(
+            ui,
+            r,
+            icon,
+            if down { super::Look::Hot } else { super::Look::Off },
+            super::Look::Hot,
+            hov && !down,
+        );
     }
     // FL's news panel (x 1304..1470, with its separator) is left out: it suggested an online service Haze
     // does not have. A tips panel may take its place (spec: ui/main-window.md §3).
@@ -994,7 +1061,11 @@ fn frame(ui: &mut Ui, r: Rect) {
 fn item_frame(ui: &mut Ui, l: &crate::toolbar::Layout, p: &Placed) {
     let r = p.rect(l);
     let name = p.panel.name();
-    ui.hit(r, Action::Bar(BarHit::Item(p.row, p.idx)), format!("{name} - drag to move it, onto the palette to take it off"));
+    ui.hit(
+        r,
+        Action::Bar(BarHit::Item(p.row, p.idx)),
+        format!("{name} - drag to move it, onto the palette to take it off"),
+    );
     if p.panel.repeats() {
         space_picture(ui, r.inset(3.0), p.panel);
     }
@@ -1063,12 +1134,9 @@ pub fn palette(s: &State, width: f32) -> PaletteLayout {
     let top = s.bar.layout.band_h();
     let (mut x, mut y) = (PAD, top + PAD);
     let mut tiles = Vec::new();
-    let linux_window_manager = matches!(s.viewport.system, crate::viewport::WindowSystem::Wayland | crate::viewport::WindowSystem::X11);
-    for tile in PANELS
-        .iter()
-        .filter(|&&p| !linux_window_manager || p != Panel::Caption)
-        .map(|&p| Tile::Panel(p))
-    {
+    let linux_window_manager =
+        matches!(s.viewport.system, crate::viewport::WindowSystem::Wayland | crate::viewport::WindowSystem::X11);
+    for tile in PANELS.iter().filter(|&&p| !linux_window_manager || p != Panel::Caption).map(|&p| Tile::Panel(p)) {
         let w = tile_w(tile);
         if x > PAD && x + w > width - PAD {
             x = PAD;
@@ -1187,7 +1255,8 @@ fn ghost(ui: &mut Ui, s: &State, d: &crate::toolbar::BarDrag, p: &PaletteLayout,
         Moving::Item(r, i) => Some((r, i)),
         _ => None,
     };
-    let others: Vec<Placed> = place(l, width, true).into_iter().filter(|q| q.row == row && Some((q.row, q.idx)) != skip).collect();
+    let others: Vec<Placed> =
+        place(l, width, true).into_iter().filter(|q| q.row == row && Some((q.row, q.idx)) != skip).collect();
     let x = others.get(idx).map_or_else(|| others.last().map_or(crate::toolbar::GRIP_W, |q| q.x + q.w), |q| q.x);
     let (top, bottom) = l.row_span(row);
     ui.c.fill_rect(Rect::new(x - 1.0, top + 2.0, 2.0, bottom - top - 4.0), t.pill);
@@ -1276,7 +1345,8 @@ mod tests {
             .map(|h| h.rect)
             .expect("the combo works");
         click(&mut app, &mut c, combo.cx(), combo.cy());
-        let labels: Vec<String> = app.state.playlist.popup.as_ref().expect("its menu").items.iter().map(|it| it.label.to_string()).collect();
+        let labels: Vec<String> =
+            app.state.playlist.popup.as_ref().expect("its menu").items.iter().map(|it| it.label.to_string()).collect();
         assert_eq!(labels, TOOLBARS_SCALING.choices);
         let item = hit(&app, &Action::PlPopup(5));
         click(&mut app, &mut c, item.cx(), item.cy());
@@ -1331,7 +1401,11 @@ mod tests {
         let main = hit(&app, &Action::Menu(0));
         click(&mut app, &mut c, main.cx(), main.cy());
         let save0 = hit(&app, &crate::views::menus::pick(0, crate::views::menus::FILE_SAVE));
-        assert_eq!((save.h, save0.h, save.w, save.x - save0.x, save.y - save0.y), (19.0, 19.0, save0.w, 4.0, 78.0), "{save:?} {save0:?}");
+        assert_eq!(
+            (save.h, save0.h, save.w, save.x - save0.x, save.y - save0.y),
+            (19.0, 19.0, save0.w, 4.0, 78.0),
+            "{save:?} {save0:?}"
+        );
         app.state.menu_open = None;
         set_choice(&TOOLBARS_SCALING, 5);
         app.paint(&mut c, None);
@@ -1349,7 +1423,12 @@ mod tests {
         app.damage_band(crate::app::HINT_RECT);
         let panel = crate::views::band_rect(&app.state, crate::app::HINT_RECT);
         let damage = app.take_damage().flatten().expect("rects");
-        assert!(damage.iter().any(|r| r.contains(panel.x, panel.y) && r.contains(panel.right() - 1.0, panel.bottom() - 1.0)), "{damage:?}");
+        assert!(
+            damage
+                .iter()
+                .any(|r| r.contains(panel.x, panel.y) && r.contains(panel.right() - 1.0, panel.bottom() - 1.0)),
+            "{damage:?}"
+        );
         set_choice(&TOOLBARS_SCALING, 0);
     }
 
@@ -1382,7 +1461,11 @@ mod tests {
         let before = (app.state.message.clone(), app.state.menu_open, app.state.settings.open);
         app.mouse_down();
         app.mouse_up();
-        assert_eq!((app.state.message.clone(), app.state.menu_open, app.state.settings.open), before, "a click does nothing");
+        assert_eq!(
+            (app.state.message.clone(), app.state.menu_open, app.state.settings.open),
+            before,
+            "a click does nothing"
+        );
 
         // Main on a narrower window: the same rule (the CPU panel fits, the last buttons don't).
         set_choice(&TOOLBARS_SCALING, 0);

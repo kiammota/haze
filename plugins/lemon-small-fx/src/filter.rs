@@ -22,11 +22,41 @@ pub const CENTER: usize = dsp::PARAMS;
 
 /// The settings in the original's order, then Center (spec §5).
 pub const SETTINGS: [Setting; dsp::PARAMS + 1] = [
-    Setting { id: "cutoff", name: "Cutoff frequency", range: dsp::RANGES[dsp::CUTOFF], start: dsp::DEFAULTS[dsp::CUTOFF], magnet: None },
-    Setting { id: "resonance", name: "Resonance", range: dsp::RANGES[dsp::RESONANCE], start: dsp::DEFAULTS[dsp::RESONANCE], magnet: None },
-    Setting { id: "low", name: "Low pass", range: dsp::RANGES[dsp::LOW], start: dsp::DEFAULTS[dsp::LOW], magnet: Some(1024) },
-    Setting { id: "band", name: "Band pass", range: dsp::RANGES[dsp::BAND], start: dsp::DEFAULTS[dsp::BAND], magnet: Some(1024) },
-    Setting { id: "high", name: "High pass", range: dsp::RANGES[dsp::HIGH], start: dsp::DEFAULTS[dsp::HIGH], magnet: Some(1024) },
+    Setting {
+        id: "cutoff",
+        name: "Cutoff frequency",
+        range: dsp::RANGES[dsp::CUTOFF],
+        start: dsp::DEFAULTS[dsp::CUTOFF],
+        magnet: None,
+    },
+    Setting {
+        id: "resonance",
+        name: "Resonance",
+        range: dsp::RANGES[dsp::RESONANCE],
+        start: dsp::DEFAULTS[dsp::RESONANCE],
+        magnet: None,
+    },
+    Setting {
+        id: "low",
+        name: "Low pass",
+        range: dsp::RANGES[dsp::LOW],
+        start: dsp::DEFAULTS[dsp::LOW],
+        magnet: Some(1024),
+    },
+    Setting {
+        id: "band",
+        name: "Band pass",
+        range: dsp::RANGES[dsp::BAND],
+        start: dsp::DEFAULTS[dsp::BAND],
+        magnet: Some(1024),
+    },
+    Setting {
+        id: "high",
+        name: "High pass",
+        range: dsp::RANGES[dsp::HIGH],
+        start: dsp::DEFAULTS[dsp::HIGH],
+        magnet: Some(1024),
+    },
     Setting { id: "x2", name: "X 2", range: dsp::RANGES[dsp::X2], start: dsp::DEFAULTS[dsp::X2], magnet: None },
     Setting { id: "center", name: "Center", range: (0, 1), start: 1, magnet: None },
 ];

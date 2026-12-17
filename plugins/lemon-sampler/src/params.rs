@@ -125,7 +125,6 @@ impl Live for BoolParam {
     }
 }
 
-
 fn percent() -> Fmt {
     Arc::new(|v| format!("{:.0}%", v * 100.0))
 }
@@ -143,7 +142,13 @@ fn signed_percent() -> Fmt {
 fn side_text() -> Fmt {
     Arc::new(|v| {
         let p = (v * 100.0).round();
-        if p == 0.0 { "Centered".into() } else if p < 0.0 { format!("{:.0}% left", -p) } else { format!("{p:.0}% right") }
+        if p == 0.0 {
+            "Centered".into()
+        } else if p < 0.0 {
+            format!("{:.0}% left", -p)
+        } else {
+            format!("{p:.0}% right")
+        }
     })
 }
 
@@ -205,8 +210,20 @@ pub const DECLICK: &[&str] = &[
     "Crossfade (tail continues)",
 ];
 /// Stretch modes in the order of the mode menu (spec §Menus: two columns with headers).
-pub const STRETCH: &[&str] =
-    &["Resample", "Stretch", "Stretch Pro", "e3 generic", "e3 mono", "Slice stretch", "Slice map", "Auto", "e2 generic", "e2 transient", "e2 mono", "e2 speech"];
+pub const STRETCH: &[&str] = &[
+    "Resample",
+    "Stretch",
+    "Stretch Pro",
+    "e3 generic",
+    "e3 mono",
+    "Slice stretch",
+    "Slice map",
+    "Auto",
+    "e2 generic",
+    "e2 transient",
+    "e2 mono",
+    "e2 speech",
+];
 pub const STRETCH_AUTO: i32 = 7;
 /// The stretch method each mode menu entry stores (event 215 int 27; spec: audio/time-stretch.md "Fields").
 pub const STRETCH_FILE: [i32; 12] = [0, -1, -2, 1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -254,11 +271,7 @@ pub const TIME_PX: f32 = (16.0 + (TIME_BARS - 1.0) * 36.0) as f32;
 /// from a project or the playlist keep their fractions.
 pub fn time_steps(v: f32) -> f64 {
     let p = f64::from(v.clamp(0.0, 1.0)) * f64::from(TIME_PX);
-    if p < 16.0 {
-        p
-    } else {
-        16.0 + (p - 16.0) / 36.0 * 16.0
-    }
+    if p < 16.0 { p } else { 16.0 + (p - 16.0) / 36.0 * 16.0 }
 }
 
 /// Knob position of a TIME value in steps (inverse of `time_steps`).
@@ -595,7 +608,8 @@ impl Default for SamplerParams {
             fx_clip: BoolParam::new("Clipping", false),
             fx_reverb_type: choice("Reverb type", 1, REVERB_TYPES),
             fx_reverb: knob("Reverb amount", 0.0),
-            fx_sdelay: FloatParam::new("Stereo delay", 0.0, FloatRange::Linear { min: -1.0, max: 1.0 }).with_value_to_string(side_text()),
+            fx_sdelay: FloatParam::new("Stereo delay", 0.0, FloatRange::Linear { min: -1.0, max: 1.0 })
+                .with_value_to_string(side_text()),
             fx_pogo: bi_knob("Pogo effect", 0.0),
             // (Haze) On for a new channel: what most project files store.
             fx_loop_follows: BoolParam::new("Loop points follow a reversal", true).hide(),
@@ -607,11 +621,15 @@ impl Default for SamplerParams {
             f_cut: knob("Filter frequency (modulation X)", 1.0).with_poly_modulation_id(MOD_X_POLY),
             f_res: knob("Filter bandwidth (modulation Y)", 0.0).with_poly_modulation_id(MOD_Y_POLY),
             f_type: choice("Filter type", 0, FILTERS),
-            root: IntParam::new("Root note", 60, IntRange::Linear { min: 0, max: KEY_MAX }).with_value_to_string(Arc::new(note_name)),
-            fine: IntParam::new("Fine tuning", 0, IntRange::Linear { min: -100, max: 100 }).with_value_to_string(Arc::new(|v| format!("{v} cents"))),
+            root: IntParam::new("Root note", 60, IntRange::Linear { min: 0, max: KEY_MAX })
+                .with_value_to_string(Arc::new(note_name)),
+            fine: IntParam::new("Fine tuning", 0, IntRange::Linear { min: -100, max: 100 })
+                .with_value_to_string(Arc::new(|v| format!("{v} cents"))),
             main_pitch: BoolParam::new("Affected by the main pitch", true),
             add_key: BoolParam::new("Add root note to key", false),
-            zone_lo: IntParam::new("Zone low key", 0, IntRange::Linear { min: 0, max: KEY_MAX }).with_value_to_string(Arc::new(note_name)).hide(),
+            zone_lo: IntParam::new("Zone low key", 0, IntRange::Linear { min: 0, max: KEY_MAX })
+                .with_value_to_string(Arc::new(note_name))
+                .hide(),
             zone_hi: IntParam::new("Zone high key", KEY_MAX, IntRange::Linear { min: 0, max: KEY_MAX })
                 .with_value_to_string(Arc::new(note_name))
                 .hide(),
@@ -857,16 +875,21 @@ pub struct FxKey {
 impl FxKey {
     /// No setting at all (the file as it is) at 44100 Hz.
     pub fn neutral() -> FxKey {
-        FxKey { fx: SampleFx::default(), knob_loop: None, rate: 44100, stretch: false, ratio: 1.0, time: 0.0, shift: 0.0, reversed: false }
+        FxKey {
+            fx: SampleFx::default(),
+            knob_loop: None,
+            rate: 44100,
+            stretch: false,
+            ratio: 1.0,
+            time: 0.0,
+            shift: 0.0,
+            reversed: false,
+        }
     }
 
     /// Stretch ratio for a sample of `secs` seconds: TIME's target length when set, else MUL.
     pub fn ratio_for(&self, secs: f64) -> f64 {
-        if self.time > 0.0 && secs > 0.0 {
-            f64::from(self.time) / secs
-        } else {
-            f64::from(self.ratio)
-        }
+        if self.time > 0.0 && secs > 0.0 { f64::from(self.time) / secs } else { f64::from(self.ratio) }
     }
 }
 

@@ -11,7 +11,11 @@
 use crate::prefs; // This code is a part of L e m o n S t u d i o.
 
 /// The white keys C D E F G A B in each Note names scheme (English, Germanic, Solfege).
-const WHITE: [[&str; 7]; 3] = [["C", "D", "E", "F", "G", "A", "B"], ["C", "D", "E", "F", "G", "A", "H"], ["Do", "Re", "Mi", "Fa", "Sol", "La", "Si"]];
+const WHITE: [[&str; 7]; 3] = [
+    ["C", "D", "E", "F", "G", "A", "B"],
+    ["C", "D", "E", "F", "G", "A", "H"],
+    ["Do", "Re", "Mi", "Fa", "Sol", "La", "Si"],
+];
 
 /// Pitch class -> its white key, or the white key below a black one.
 const BELOW: [usize; 12] = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
@@ -41,4 +45,3 @@ pub fn note_name(st: &crate::settings_file::SettingsStore, key: i32) -> String {
 pub fn key_hint(st: &crate::settings_file::SettingsStore, key: i32) -> String {
     format!("{} / {key}", note_name(st, key))
 }
-

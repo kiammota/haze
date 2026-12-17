@@ -53,13 +53,16 @@ pub fn is_audio(channels: &[Channel], c: &Clip) -> bool {
 /// after it; the overlap is `a`'s end − `b`'s start, in ticks. A clip lying wholly inside the other, or one that only
 /// touches it, makes none (spec: "Haze" rules).
 fn overlap(a: &Clip, b: &Clip) -> Option<u32> {
-    (a.track == b.track && a.position < b.position && b.position < a.end() && b.end() > a.end()).then(|| a.end() - b.position)
+    (a.track == b.track && a.position < b.position && b.position < a.end() && b.end() > a.end())
+        .then(|| a.end() - b.position)
 }
 
 /// Whether candidate `(clip, ticks)` beats `old`: the longer overlap, on a tie the clip that starts first (then the
 /// first in the list).
 fn better(clips: &[Clip], new: (usize, u32), old: Option<(usize, u32)>) -> bool {
-    old.is_none_or(|old| new.1 > old.1 || (new.1 == old.1 && (clips[new.0].position, new.0) < (clips[old.0].position, old.0)))
+    old.is_none_or(|old| {
+        new.1 > old.1 || (new.1 == old.1 && (clips[new.0].position, new.0) < (clips[old.0].position, old.0))
+    })
 }
 
 /// Every clip's overlaps, index-aligned with `clips` (pattern and automation clips have none).
@@ -118,11 +121,7 @@ pub fn opposite(t: f32) -> f32 {
 /// Whether a stored length can stay for `want`: equal, or within a thousandth of a millisecond (and a millionth of
 /// the length), so the bytes FL wrote for a crossfade are kept rather than written again from our arithmetic.
 fn keeps(stored: f32, want: f32) -> bool {
-    if want == 0.0 {
-        stored == 0.0
-    } else {
-        (stored - want).abs() <= 1e-3f32.max(want.abs() * 1e-6)
-    }
+    if want == 0.0 { stored == 0.0 } else { (stored - want).abs() <= 1e-3f32.max(want.abs() * 1e-6) }
 }
 
 /// Sets the edges of `clips` that belong to the switch from their overlaps (see [`derive`]).
@@ -280,7 +279,11 @@ mod tests {
             ppq: 96,
             tempo: Some(130.0),
             auto_crossfades: Some(true),
-            channels: vec![channel(0, ChannelKind::AudioClip), channel(1, ChannelKind::Automation), channel(2, ChannelKind::Plugin)],
+            channels: vec![
+                channel(0, ChannelKind::AudioClip),
+                channel(1, ChannelKind::Automation),
+                channel(2, ChannelKind::Plugin),
+            ],
             arrangements: vec![Arrangement { clips, ..Default::default() }],
             ..Project::default()
         }
@@ -296,7 +299,10 @@ mod tests {
 
     /// (fade-in, fade-out) lengths as the records hold them.
     fn lengths(p: &Project) -> Vec<(f32, f32)> {
-        clips(p).iter().map(|c| (c.stored_fade_in().map_or(0.0, |f| f.0), c.stored_fade_out().map_or(0.0, |f| f.0))).collect()
+        clips(p)
+            .iter()
+            .map(|c| (c.stored_fade_in().map_or(0.0, |f| f.0), c.stored_fade_out().map_or(0.0, |f| f.0)))
+            .collect()
     }
 
     /// 240 ticks at 130 BPM and PPQ 96 (the spec's measured crossfade).
@@ -378,7 +384,14 @@ mod tests {
     #[test]
     fn contained_touching_and_other_tracks_make_none() {
         // Contained: B inside A; touching: C starts where A ends; D on another track; E starts with A (and is longer).
-        let mut p = project(vec![audio(0, 480, 0), audio(100, 200, 0), audio(480, 200, 0), audio(240, 480, 1), audio(0, 600, 2), audio(0, 480, 2)]);
+        let mut p = project(vec![
+            audio(0, 480, 0),
+            audio(100, 200, 0),
+            audio(480, 200, 0),
+            audio(240, 480, 1),
+            audio(0, 600, 2),
+            audio(0, 480, 2),
+        ]);
         // Stale lengths without bits: set back to 0.
         for c in &mut p.arrangements[0].clips {
             c.set_fade_in_length(300.0);
@@ -418,7 +431,10 @@ mod tests {
         let bits: Vec<u8> = clips(&p).iter().map(|c| c.raw[56]).collect();
         derive(&mut p, 130.0);
         let c = clips(&p);
-        assert_eq!((c[0].fade_out(), c[1].fade_in(), c[2].fade_in()), (Some((100.0, 3.0)), Some((50.0, -1.0)), Some((20.0, 0.5))));
+        assert_eq!(
+            (c[0].fade_out(), c[1].fade_in(), c[2].fade_in()),
+            (Some((100.0, 3.0)), Some((50.0, -1.0)), Some((20.0, 0.5)))
+        );
         assert_eq!(c.iter().map(|c| c.raw[56]).collect::<Vec<_>>(), bits, "the bits stay");
         // Only one side set by hand: the other still gets the overlap; the fade-out takes the fade-in's tension.
         p.arrangements[0].clips[0].set_fade_out(None);
