@@ -12,6 +12,15 @@ param(
     [int]$SampleSeconds = 10
 )
 
+function Get-Descendants {
+    param([int]$ParentId)
+    $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $ParentId" -ErrorAction SilentlyContinue)
+    foreach ($child in $children) {
+        $child.ProcessId
+        Get-Descendants $child.ProcessId
+    }
+}
+
 $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path -LiteralPath $Executable).Path
 $root = New-Item -ItemType Directory -Path $Output
@@ -34,7 +43,7 @@ function Read-GpuCounter {
 }
 
 function Record-Process {
-    param([System.Diagnostics.Process]$Process, [string]$Phase)
+    param([System.Diagnostics.Process]$Process, [string]$Phase, [string]$Role = 'main')
     $Process.Refresh()
     $age = [DateTime]::Now - $Process.StartTime
     $start = $Process.TotalProcessorTime
@@ -50,6 +59,8 @@ function Record-Process {
     $cpu = ($Process.TotalProcessorTime - $start).TotalSeconds / $elapsed.Elapsed.TotalSeconds * 100
     [pscustomobject]@{
         Phase = $Phase
+        Role = $Role
+        ProcessName = $Process.ProcessName
         ProcessId = $Process.Id
         SecondsSinceLaunch = $age.TotalSeconds
         ResidentBytes = $Process.WorkingSet64
@@ -63,6 +74,17 @@ function Record-Process {
         Threads = $Process.Threads.Count
         Handles = $Process.HandleCount
     } | Export-Csv -LiteralPath $capture -NoTypeInformation -Append
+}
+
+function Record-Tree {
+    param([System.Diagnostics.Process]$MainProcess, [string]$Phase)
+    Record-Process -Process $MainProcess -Phase $Phase -Role 'main'
+    foreach ($childId in @(Get-Descendants $MainProcess.Id)) {
+        $child = Get-Process -Id $childId -ErrorAction SilentlyContinue
+        if ($child) {
+            Record-Process -Process $child -Phase $Phase -Role 'child'
+        }
+    }
 }
 
 $process = $null
@@ -82,9 +104,9 @@ try {
         $process = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
     }
     Start-Sleep -Seconds $SettleSeconds
-    Record-Process $process 'settled'
+    Record-Tree $process 'settled'
     Start-Sleep -Seconds $IdleSeconds
-    Record-Process $process 'after_idle'
+    Record-Tree $process 'after_idle'
 } finally {
     if ($process -and -not $process.HasExited) {
         $null = $process.CloseMainWindow()

@@ -742,7 +742,16 @@ impl Shell {
             log.steps += 1;
             let elapsed = now.saturating_duration_since(log.last_report);
             if elapsed >= Duration::from_secs(1) {
-                log.line(format_args!("steps {} over {:.3} s", log.steps - log.last_steps, elapsed.as_secs_f64()));
+                log.line(format_args!(
+                    "steps {} over {:.3} s schedule={} animating={} damage={} monitor={} pending_scheduler={}",
+                    log.steps - log.last_steps,
+                    elapsed.as_secs_f64(),
+                    self.app.needs_schedule(),
+                    self.app.animating(),
+                    self.app.has_damage(),
+                    self.app.monitor_dirty(),
+                    self.gfx.scheduler.is_pending()
+                ));
                 log.last_steps = log.steps;
                 log.last_report = now;
             }
@@ -1941,7 +1950,7 @@ fn screenshot(args: &[String]) {
 
 /// Wakes the event loop from any thread (hosted plugins asking for the UI thread: a parameter flush after an editor
 /// edit, a callback). One pending wake at a time; `about_to_wait` runs after the user event and ticks the app.
-static PROXY: std::sync::Mutex<Option<EventLoopProxy<()>>> = std::sync::Mutex::new(None);
+static PROXY: std::sync::OnceLock<EventLoopProxy<()>> = std::sync::OnceLock::new();
 static WAKE_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Linux: the main window goes on X11 (XWayland under Wayland) so plugin windows can dock in it: plugin editors on Linux
@@ -1989,22 +1998,16 @@ mod stop_signal {
 
 fn wake_ui() {
     if !WAKE_PENDING.swap(true, std::sync::atomic::Ordering::AcqRel) {
-        if let Ok(p) = PROXY.lock() {
-            if let Some(p) = p.as_ref() {
-                let _ = p.send_event(());
-            }
+        if let Some(proxy) = PROXY.get() {
+            let _ = proxy.send_event(());
         }
     }
 }
 
 fn wake_ui_nonblocking() {
     if !WAKE_PENDING.swap(true, std::sync::atomic::Ordering::AcqRel) {
-        if let Ok(p) = PROXY.try_lock() {
-            if let Some(p) = p.as_ref() {
-                let _ = p.send_event(());
-            }
-        } else {
-            WAKE_PENDING.store(false, std::sync::atomic::Ordering::Release);
+        if let Some(proxy) = PROXY.get() {
+            let _ = proxy.send_event(());
         }
     }
 }
@@ -2114,9 +2117,7 @@ pub fn run() {
     // Before the launch: the files the app is launched to open come ahead of `resumed`.
     #[cfg(target_os = "macos")]
     macos::hook_app();
-    if let Ok(mut p) = PROXY.lock() {
-        *p = Some(event_loop.create_proxy());
-    }
+    let _ = PROXY.set(event_loop.create_proxy());
     clap::set_waker(wake_ui);
     ::app::set_waker(wake_ui);
     ::app::ui_events::set_ui_waker(wake_ui_nonblocking);

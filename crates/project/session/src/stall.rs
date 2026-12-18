@@ -81,16 +81,18 @@ impl Watchdog {
     /// held up.
     pub fn next(&self, at: Instant, held: bool) {
         let at = if held { at } else { at + self.late };
-        if self.due.swap(self.nanos(at), Ordering::AcqRel) == NONE {
-            if let Some(t) = self.thread.get() {
-                t.unpark();
-            }
+        self.due.store(self.nanos(at), Ordering::Release);
+        if let Some(t) = self.thread.get() {
+            t.unpark();
         }
     }
 
     /// No timed UI work is pending. The next input or asynchronous wake will arm it if needed.
     pub fn idle(&self) {
         self.due.store(NONE, Ordering::Release);
+        if let Some(t) = self.thread.get() {
+            t.unpark();
+        }
     }
 
     /// Whether the watchdog found a missed tick and woke the app (true once per wake).
