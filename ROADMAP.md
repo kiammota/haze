@@ -16,8 +16,8 @@ The release prioritizes stability, responsiveness and coherent editing over new 
 **Acceptance:** repeat the documented Astes benchmark (~295 MiB private in final sample) without material regression under identical conditions; account for helper processes separately and in total. Zero unnecessary idle paints; document legitimate wakeups. No audio regressions in streaming/offline equivalence tests. The original 3 GB scenario remains unverified and must be reproduced before claiming a fix.
 
 ## 2. Project lifecycle and recovery (P0)
-- [ ] New project → Save As → Ctrl+S → close → Recent Projects → reopen → Ctrl+S, without redundant dialogs.
-- [ ] Repeat the entire flow for imported FLP → HZ; never overwrite the source FLP implicitly.
+- [x] New project → Save As → Ctrl+S → close → Recent Projects → reopen → Ctrl+S, without redundant dialogs.
+- [x] Repeat the entire flow for imported FLP → HZ; never overwrite the source FLP implicitly.
 - [ ] Validate async save completion, revision tracking, dirty state, cancel/error paths and concurrent edits during save.
 - [ ] Verify atomic replacement, autosave/recovery, missing media relinking, missing plugins and corrupt/truncated HZ handling.
 - [ ] Round-trip patterns, clips, mixer routing, automation, plugin states and project settings; preserve unknown data where supported.

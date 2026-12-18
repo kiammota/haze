@@ -12611,6 +12611,75 @@ mod tests {
         assert_eq!(back.mixer[3].name.as_deref(), Some("Drums"));
     }
 
+    #[test]
+    fn project_lifecycle_save_recent_reopen_and_flp_import() {
+        use crate::keys::Key;
+        use crate::views::menus::FILE_EXIT;
+
+        let dir = std::env::temp_dir().join(format!("haze-project-lifecycle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let ctrl_s = |app: &mut App| app.key(&Key::Character("s".into()), true, false);
+
+        // New project: Save As establishes the HZ path, then Ctrl+S is silent and in place.
+        let new_target = dir.join("new-project");
+        crate::dialog::fake::answer(Some(new_target.clone()));
+        let mut new_project = App::new(None);
+        ctrl_s(&mut new_project);
+        let new_hz = new_target.with_extension(crate::project_files::EXT);
+        assert_eq!(new_project.state.session.path.as_deref(), Some(new_hz.as_path()));
+        assert!(new_hz.is_file() && !new_project.unsaved());
+        let dialogs_after_save_as = crate::dialog::fake::shown();
+        ctrl_s(&mut new_project);
+        assert_eq!(crate::dialog::fake::shown(), dialogs_after_save_as, "Ctrl+S after Save As is silent");
+        assert!(!new_project.unsaved());
+
+        // Closing a clean project does not ask anything; reopening it through Recent projects is also clean.
+        new_project.menu_item(0, FILE_EXIT);
+        assert!(new_project.want_close);
+        let mut reopened = App::new(None);
+        let recent_index = crate::recent::list().iter().position(|p| p == &new_hz).expect("saved project is recent");
+        reopened.open_recent(recent_index);
+        assert_eq!(reopened.state.session.path.as_deref(), Some(new_hz.as_path()));
+        assert!(!reopened.unsaved());
+        let dialogs_before_reopened_save = crate::dialog::fake::shown();
+        ctrl_s(&mut reopened);
+        assert_eq!(crate::dialog::fake::shown(), dialogs_before_reopened_save, "Ctrl+S after Recent reopen is silent");
+
+        // Imported FLP: Ctrl+S asks for an HZ destination and never modifies the source bytes.
+        let flp = dir.join("source.flp");
+        let mut source = App::new(None);
+        source.save_to(flp.clone());
+        let original_flp = std::fs::read(&flp).unwrap();
+        let mut imported = App::new(None);
+        imported.open(flp.clone());
+        assert_eq!(imported.state.session.path.as_deref(), Some(flp.as_path()));
+        imported.state.set_tempo(123.0);
+        let imported_target = dir.join("imported.hz");
+        crate::dialog::fake::answer(Some(imported_target.clone()));
+        let dialogs_before_import_save = crate::dialog::fake::shown();
+        ctrl_s(&mut imported);
+        assert_eq!(
+            crate::dialog::fake::shown(),
+            (dialogs_before_import_save.0, dialogs_before_import_save.1 + 1),
+            "FLP Ctrl+S asks for HZ"
+        );
+        assert!(imported_target.is_file() && !imported.unsaved());
+        assert_eq!(std::fs::read(&flp).unwrap(), original_flp, "the imported FLP remains unchanged");
+
+        let mut imported_reopened = App::new(None);
+        let recent_index =
+            crate::recent::list().iter().position(|p| p == &imported_target).expect("imported HZ is recent");
+        imported_reopened.open_recent(recent_index);
+        let dialogs_before_imported_reopen_save = crate::dialog::fake::shown();
+        ctrl_s(&mut imported_reopened);
+        assert_eq!(crate::dialog::fake::shown(), dialogs_before_imported_reopen_save);
+        assert_eq!(imported_reopened.state.session.path.as_deref(), Some(imported_target.as_path()));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Settings > Project (spec: ui/settings-choices.md "Project", audio/song-structure.md): the Numerator and
     /// Denominator combos list their choices with the project's signature marked, and a pick changes the project's bar
     /// at once (events 17, 18 = beats per bar, 16 / denominator steps per beat; the pattern lengths the editors use
