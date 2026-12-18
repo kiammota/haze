@@ -9239,6 +9239,18 @@ impl App {
     fn wheel_act(&mut self, dx: f32, dy: f32, shift: bool, ctrl: bool) -> Option<Win> {
         let (x, y) = self.mouse;
         let area = self.top_hit(x, y).map(|h| h.action.clone());
+        if matches!(area, Some(Action::Tempo)) {
+            let steps = self.notches(area.as_ref(), dy);
+            if steps != 0 {
+                let bpm = (self.state.tempo() + f64::from(steps)).clamp(10.0, 522.0);
+                if bpm != self.state.tempo() {
+                    self.tempo_edit(bpm, Some(crate::history::Run::Tempo));
+                    self.record_control(&Action::Tempo);
+                    self.hint = Cow::Owned(format!("Tempo {bpm:.3} BPM"));
+                }
+            }
+            return None;
+        }
         if matches!(area, Some(Action::BrowserList | Action::BrowserRow(_) | Action::BrowserTab(_))) {
             self.browser_wheel(dy + dx);
             return None;
@@ -13931,6 +13943,30 @@ mod tests {
         let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
         let _ = std::fs::remove_file(&path);
         assert_eq!(back.panning_law, Some(0));
+    }
+
+    #[test]
+    fn tempo_wheel_steps_and_clamps() {
+        let Ok(mut canvas) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut app = App::new(None);
+        frame(&mut app, &mut canvas, None);
+        let r = hit_rect(&app, &Action::Tempo);
+        app.mouse_move(r.cx(), r.cy());
+        app.set_tempo(120.5);
+        app.wheel(0.0, 1.0, false, false);
+        assert_eq!(app.state.tempo(), 121.5);
+        app.wheel(0.0, -2.0, false, false);
+        assert_eq!(app.state.tempo(), 119.5);
+        for _ in 0..4 {
+            app.wheel(0.0, 0.25, false, false);
+        }
+        assert_eq!(app.state.tempo(), 120.5);
+        app.set_tempo(521.5);
+        app.wheel(0.0, 2.0, false, false);
+        assert_eq!(app.state.tempo(), 522.0);
+        app.set_tempo(10.5);
+        app.wheel(0.0, -2.0, false, false);
+        assert_eq!(app.state.tempo(), 10.0);
     }
 
     #[test]
