@@ -10,6 +10,20 @@ use super::surface::SurfaceManager;
 use super::textures::TextureManager;
 use crate::{DrawCommand, DrawList, Rect};
 
+fn recover_surface_acquisition<T>(
+    first: Result<T, wgpu::SurfaceError>,
+    reconfigure: impl FnOnce(),
+    retry: impl FnOnce() -> Result<T, wgpu::SurfaceError>,
+) -> Result<T, wgpu::SurfaceError> {
+    match first {
+        Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
+            reconfigure();
+            retry()
+        }
+        result => result,
+    }
+}
+
 fn color_rgba(color: theme::Color) -> [f32; 4] {
     [color.r as f32 / 255.0, color.g as f32 / 255.0, color.b as f32 / 255.0, color.a as f32 / 255.0]
 }
@@ -214,7 +228,11 @@ impl GpuRenderer {
 
     /// Uploads batched instance buffers and renders them in a single render pass.
     pub fn present(&mut self, clear: wgpu::Color) -> Result<RenderStats, wgpu::SurfaceError> {
-        let frame = self.surface.surface.get_current_texture()?;
+        let frame = recover_surface_acquisition(
+            self.surface.surface.get_current_texture(),
+            || self.surface.reconfigure(&self.ctx.device),
+            || self.surface.surface.get_current_texture(),
+        )?;
         let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
 
         let w = self.surface.config.width;
@@ -291,5 +309,50 @@ impl GpuRenderer {
 
     pub fn estimated_vram_bytes(&self) -> usize {
         self.surface.estimated_bytes() + self.buffers.estimated_bytes() + self.textures.estimated_bytes()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn reconfigures_and_retries_once_for_lost_or_outdated_surfaces() {
+        for error in [wgpu::SurfaceError::Lost, wgpu::SurfaceError::Outdated] {
+            let reconfigured = Cell::new(false);
+            let retries = Cell::new(0);
+            let frame = recover_surface_acquisition(
+                Err(error),
+                || reconfigured.set(true),
+                || {
+                    retries.set(retries.get() + 1);
+                    Ok(())
+                },
+            );
+
+            assert!(frame.is_ok());
+            assert!(reconfigured.get());
+            assert_eq!(retries.get(), 1);
+        }
+    }
+
+    #[test]
+    fn propagates_nonrecoverable_and_retry_errors() {
+        let timeout: Result<(), _> = recover_surface_acquisition(
+            Err(wgpu::SurfaceError::Timeout),
+            || panic!("timeout must not reconfigure the surface"),
+            || panic!("timeout must not retry surface acquisition"),
+        );
+        assert!(matches!(timeout, Err(wgpu::SurfaceError::Timeout)));
+
+        let reconfigured = Cell::new(false);
+        let retry: Result<(), _> = recover_surface_acquisition(
+            Err(wgpu::SurfaceError::Lost),
+            || reconfigured.set(true),
+            || Err(wgpu::SurfaceError::Outdated),
+        );
+        assert!(reconfigured.get());
+        assert!(matches!(retry, Err(wgpu::SurfaceError::Outdated)));
     }
 }
