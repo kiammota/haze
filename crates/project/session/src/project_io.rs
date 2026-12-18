@@ -84,6 +84,7 @@ pub fn store_builtin_states(ses: &mut Session) {
 pub struct SaveSnapshot {
     pub revision: u64,
     pub target: PathBuf,
+    pub target_identity: Option<(u64, Option<std::time::SystemTime>)>,
     pub project: model::Project,
     pub file: Option<flp::FlpFile>,
     pub extra: Vec<flp::Event>,
@@ -120,6 +121,7 @@ pub fn prepare_save_snapshot(
     edit(&mut project);
 
     let file = if ses.file.is_none() || lacks_playlist { None } else { ses.file.clone() };
+    let target_identity = std::fs::metadata(target).ok().map(|metadata| (metadata.len(), metadata.modified().ok()));
     let asset_paths = ses
         .project
         .channels
@@ -132,11 +134,19 @@ pub fn prepare_save_snapshot(
         })
         .collect();
 
-    Ok(SaveSnapshot { revision, target: target.to_path_buf(), project, file, extra, asset_paths })
+    Ok(SaveSnapshot { revision, target: target.to_path_buf(), target_identity, project, file, extra, asset_paths })
 }
 
 /// Executes a snapshot entirely outside the UI thread.
 pub fn execute_save_snapshot(snapshot: SaveSnapshot) -> Result<u64, String> {
+    let current_identity =
+        std::fs::metadata(&snapshot.target).ok().map(|metadata| (metadata.len(), metadata.modified().ok()));
+    if snapshot.target_identity != current_identity {
+        return Err(format!(
+            "Project destination changed externally: {}. Use Save As to choose the file again.",
+            snapshot.target.display()
+        ));
+    }
     let project = snapshot.project;
     let mut file = if let Some(file) = snapshot.file {
         file
@@ -715,6 +725,7 @@ mod tests {
         let snapshot = SaveSnapshot {
             revision: 7,
             target: target.clone(),
+            target_identity: None,
             project,
             file: None,
             extra: Vec::new(),
@@ -727,6 +738,34 @@ mod tests {
             Ok(_) => {}
             Err(error) => panic!("saved snapshot cannot be reread: {error}"),
         }
+    }
+
+    #[test]
+    fn async_save_snapshot_rejects_external_destination_change() {
+        let dir = std::env::temp_dir().join(format!("haze-project-save-race-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("race.hz");
+        std::fs::write(&target, b"existing").unwrap();
+        let target_identity =
+            std::fs::metadata(&target).ok().map(|metadata| (metadata.len(), metadata.modified().ok()));
+        let mut project = model::Project::default();
+        project.ppq = 96;
+        project.tempo = Some(140.0);
+        project.channels.push(crate::projects::sampler_channel(0, "Race", 1));
+        let snapshot = SaveSnapshot {
+            revision: 8,
+            target: target.clone(),
+            target_identity,
+            project,
+            file: None,
+            extra: Vec::new(),
+            asset_paths: Vec::new(),
+        };
+        std::fs::write(&target, b"externally replaced").unwrap();
+        let error = execute_save_snapshot(snapshot).unwrap_err();
+        assert!(error.contains("changed externally"));
+        assert_eq!(std::fs::read(&target).unwrap(), b"externally replaced");
     }
 
     #[test]

@@ -1669,6 +1669,8 @@ pub struct App {
     project_save_revision: u64,
     project_save_observed_dirty: bool,
     project_save_status: ProjectSaveStatus,
+    project_save_status_until: Option<std::time::Instant>,
+    project_save_next: Option<crate::dialog::Next>,
     /// Set after the graphics restart confirmation; the shell exits and launches a new process.
     pub restart_requested: bool,
     /// The dropout log's watch (`crate::dropout_log`), and whether the transport played at the last tick: a start is
@@ -2025,6 +2027,8 @@ impl App {
             project_save_revision: 0,
             project_save_observed_dirty: false,
             project_save_status: ProjectSaveStatus::Idle,
+            project_save_status_until: None,
+            project_save_next: None,
             restart_requested: false,
             hits: Vec::new(),
             keep: Keep::default(),
@@ -2291,7 +2295,11 @@ impl App {
         };
         self.save_to(path);
         if let Some(n) = next {
-            self.go_on_if_saved(n);
+            if self.project_save.is_some() {
+                self.project_save_next = Some(n);
+            } else {
+                self.go_on_if_saved(n);
+            }
         }
     }
 
@@ -2419,8 +2427,19 @@ impl App {
         if self.project_save.is_some() {
             let revision = self.project_save_revision.saturating_add(1);
             self.project_save_pending = Some((target, revision));
+            self.project_save_revision = revision;
             self.project_save_status = ProjectSaveStatus::Preparing;
             self.invalidate();
+            return;
+        }
+
+        let target = std::path::absolute(&target).unwrap_or(target);
+        if self.state.session.path.as_deref() == Some(target.as_path()) && !target.is_file() {
+            self.project_save_status = ProjectSaveStatus::Failed;
+            self.state.message =
+                Some(format!("Project file is missing: {}. Use Save As to locate a new file.", target.display()));
+            self.invalidate();
+            self.save_dialog(None);
             return;
         }
 
@@ -2484,17 +2503,28 @@ impl App {
     }
 
     fn project_save_tick(&mut self) {
+        if self.project_save_status_until.is_some_and(|until| std::time::Instant::now() >= until) {
+            self.project_save_status_until = None;
+            self.project_save_status = ProjectSaveStatus::Idle;
+            self.invalidate();
+        }
         let Some(save) = self.project_save.as_ref() else { return };
         match save.result.try_recv() {
             Ok(Ok((revision, bytes))) => {
-                let target = save.target.clone();
+                let target = std::path::absolute(&save.target).unwrap_or_else(|_| save.target.clone());
                 self.project_save = None;
-                if revision == self.project_save_revision {
+                let has_pending_save = self.project_save_pending.is_some();
+                if !has_pending_save {
                     crate::templates::remember(&target);
                     crate::recent::add(&target);
+                    self.state.session.path = Some(target.clone());
+                }
+                if revision == self.project_save_revision {
                     self.mark_saved();
                     self.size_notice(bytes);
                     self.project_save_status = ProjectSaveStatus::Completed;
+                    self.project_save_status_until =
+                        Some(std::time::Instant::now() + std::time::Duration::from_secs(3));
                     self.state.message = Some(format!("Saved {}", target.display()));
                 } else {
                     self.project_save_status = ProjectSaveStatus::Preparing;
@@ -2502,6 +2532,8 @@ impl App {
                 if let Some((pending, pending_revision)) = self.project_save_pending.take() {
                     self.project_save_revision = pending_revision;
                     self.start_project_save(pending);
+                } else if let Some(next) = self.project_save_next.take() {
+                    self.go_on_if_saved(next);
                 }
                 self.invalidate();
             }
@@ -2510,6 +2542,9 @@ impl App {
                 self.project_save_pending = None;
                 self.project_save_status = ProjectSaveStatus::Failed;
                 self.state.message = Some(format!("Save failed: {error}"));
+                if let Some(next) = self.project_save_next.take() {
+                    self.held_back(next);
+                }
                 self.invalidate();
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => {
@@ -2526,6 +2561,9 @@ impl App {
                 self.project_save_pending = None;
                 self.project_save_status = ProjectSaveStatus::Failed;
                 self.state.message = Some("Save failed: the background writer stopped unexpectedly".into());
+                if let Some(next) = self.project_save_next.take() {
+                    self.held_back(next);
+                }
                 self.invalidate();
             }
         }
@@ -2726,7 +2764,11 @@ impl App {
                 (Some(p), next) => {
                     self.save_to(p);
                     if let Some(n) = next {
-                        self.go_on_if_saved(n);
+                        if self.project_save.is_some() {
+                            self.project_save_next = Some(n);
+                        } else {
+                            self.go_on_if_saved(n);
+                        }
                     }
                 }
                 (None, Some(n)) => self.held_back(n),
@@ -12005,6 +12047,28 @@ fn load_theme_inner() -> Theme {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hz_project_path_is_kept_for_save_and_open() {
+        let dir = std::env::temp_dir().join(format!("haze-project-path-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("saved.hz");
+
+        let mut app = App::new(None);
+        app.save_to(path.clone());
+        assert_eq!(app.state.session.path.as_deref(), Some(path.as_path()));
+
+        app.save(false);
+        assert_eq!(app.state.session.path.as_deref(), Some(path.as_path()));
+        assert!(app.state.dialogs.is_empty());
+
+        let reopened = App::new(Some(path.clone()));
+        assert_eq!(reopened.state.session.path.as_deref(), Some(path.as_path()));
+        assert!(crate::recent::list().iter().any(|recent| recent == &path));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     fn frame(app: &mut App, c: &mut Canvas, damage: Option<Rect>) {
         app.paint(c, damage);
