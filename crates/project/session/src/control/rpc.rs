@@ -19,6 +19,8 @@
 //! | `proposals` | | read | the proposals waiting |
 //! | `accept`, `discard` | `proposal` | edit | the commands' results; nothing |
 //! | `undo`, `redo` | | edit | the step undone or redone |
+//! | `play`, `stop` | | edit | start or stop transport (headless automation) |
+//! | `trim_memory` | | edit | perform non-real-time allocator maintenance |
 //! | `save` | `path` (else the project's file) | edit | where it was saved; with a window the user is asked instead |
 //!
 //! A client that proposes waits for the user: the app asks them (`App::ask_proposal`).
@@ -221,6 +223,32 @@ pub fn rpc_in(
                 ses.control.event(&by, if m == "undo" { "undo" } else { "redo" }, n.clone(), Vec::new());
             }
             Ok(json!({ "step": name }))
+        }
+        "play" => {
+            need(c, Level::Edit)?;
+            ses.transport.play(&ses.project, engine::PlayMode::Song, 0.0);
+            Ok(json!({ "state": "playing" }))
+        }
+        "stop" => {
+            need(c, Level::Edit)?;
+            ses.transport.stop();
+            Ok(json!({ "state": "stopped" }))
+        }
+        "close_device" => {
+            need(c, Level::Edit)?;
+            ses.transport.close_device();
+            Ok(Value::Null)
+        }
+        "trim_memory" => {
+            need(c, Level::Edit)?;
+            crate::memory::trim_process_allocator();
+            Ok(Value::Null)
+        }
+        "diagnostics" => {
+            let d = ses.transport.drops();
+            Ok(
+                json!({ "underruns": ses.transport.underruns(), "heard": d.heard, "feeder": d.feeder, "plugin": d.plugin, "device": d.device }),
+            )
         }
         // Where a controller's notes play in a session without a window (a window's selected channel decides there).
         "midi_target" => {

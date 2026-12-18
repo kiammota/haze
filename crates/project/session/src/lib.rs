@@ -51,6 +51,7 @@ pub mod midi_in;
 pub mod midi_notes;
 pub mod midi_ports;
 pub mod midi_out;
+pub mod memory;
 pub mod misc;
 pub mod missing;
 pub mod mix_threads;

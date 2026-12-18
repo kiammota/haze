@@ -19,6 +19,22 @@ manual or hardware validation.
 
 - Implementation: `tools/bench-resources.ps1` collects process memory, CPU, handles, threads and
   available GPU counters.
+- Reproducible play/stop harness: `tools/bench-play-stop.ps1` drives the headless control plane and
+  records the main process plus child-process tree in `artifacts/memory-play-stop/process.csv`.
+- Release empty-project measurement on Windows (MiB, main process; no child processes): baseline
+  private/working-set `8.16/21.27`, play `22.10/23.42`, 10 s playing `22.68/25.96`, stop
+  `22.75/26.04`, +10 s `22.66/26.01`, +60 s `22.57/25.96`; threads `19 → 22 → 17` and
+  handles `244 → 270 → 263`. The 14.4 MiB private-commit increase is not retained live by a
+  stream or worker: explicit device close removes 2.7 MiB, while the remaining commit survives
+  allocator compaction.
+- Allocator A/B: Windows heap compaction reduced working set `27.29 → 1.85` MiB but private
+  bytes stayed `72.15` MiB in the mimalloc run; the standard allocator's close/trim run left
+  `20.11` MiB private. Mimalloc had a higher baseline (`31.97` MiB) and higher post-stop private
+  bytes (`72.15` MiB). This classifies the residual as allocator/loader
+  commit behavior, not a proven Haze object leak. No allocator switch is enabled by default.
+- A 50× play/stop stress run ended at `23.07` MiB private versus `22.34` MiB after the short
+  idle checkpoint, with no cumulative thread/handle growth; transport diagnostics reported
+  `underruns=0`, `feeder=0`, `plugin=0`, `device=0`, `heard=0`.
 - Missing gates: empty, FLP and HZ sessions; identical release builds/settings; helper processes
   counted separately and in total.
 - Acceptance: no material regression from the documented Astes result; the historical 3 GB scenario
