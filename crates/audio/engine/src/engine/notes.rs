@@ -248,6 +248,23 @@ pub(super) struct Voices {
 }
 
 impl Voices {
+    /// Forget a live key whose instrument has already received its note-off.
+    pub fn forget_key(&mut self, key: u8) {
+        let mut i = 0;
+        while i < self.pool.len() {
+            if self.pool[i].sent == key {
+                self.over(i);
+            } else {
+                i += 1;
+            }
+        }
+        self.list.retain(|&k| k != key);
+        if self.sounding.is_some_and(|(sent, own)| sent == key || own == key) {
+            self.sounding = None;
+        }
+        self.glides.retain(|g| g.key != key);
+    }
+
     /// Instrument keys of the voices whose notes have not ended (they get a note off when the engine goes away).
     pub fn held_keys(&self) -> impl Iterator<Item = u8> + '_ {
         self.pool.iter().filter(|v| v.state == State::Held).map(|v| v.sent)

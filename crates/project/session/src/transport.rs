@@ -2719,6 +2719,10 @@ impl Audio {
         self.closing = None;
         self.held = None;
         self.lost = None;
+        // Playlist playback supersedes keyboard previews, including keys still held down.
+        if mode == PlayMode::Song && let Some(s) = &self.main {
+            s.with(|e| e.cancel_live_notes());
+        }
         // The engine before fades out from what it has queued while the new one starts: the playback, the live
         // engine. Tails ringing after Stop go on into the new one unbroken (with "Reset plugins on transport" off their
         // hosted plugins ring on through the start, `reset_hosts`). Typed notes go into the playing engine.
@@ -3905,6 +3909,32 @@ mod tests {
         wait_for(|| t.shared.prepared_hits.load(Ordering::Acquire) > 0);
         assert_eq!(t.device_opens(), opens);
         t.stop();
+    }
+
+    #[test]
+    fn playlist_start_ends_a_held_keyboard_preview() {
+        let _sim = Sim::new();
+        let (_, mut project) = looping_engine();
+        let path = std::env::temp_dir().join(format!("haze-held-preview-{}.wav", std::process::id()));
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 48000, &vec![0.25; 96000]).unwrap();
+        project.channels[0].sample_path = Some(path.to_string_lossy().into_owned());
+        project.arrangements = vec![model::Arrangement {
+            clips: vec![model::Clip::new(0, 384, 0, model::ClipSource::Pattern(1))],
+            ..Default::default()
+        }];
+        let t = Transport::new(None);
+        t.update(&project);
+        t.note_on(0, 67, 100);
+        wait_for(|| t.engine_voices() > 0);
+        assert!(t.engine_voices() > 0, "the held preview sounded before Play");
+        t.play(&project, PlayMode::Song, 0.0);
+        wait_for(|| t.sounding().contains(&(0, 60)));
+        assert!(t.sounding().contains(&(0, 60)), "the project note started");
+        assert!(!t.sounding().contains(&(0, 67)));
+        t.note_off(0, 67);
+        assert!(t.sounding().contains(&(0, 60)));
+        drop(t);
+        let _ = std::fs::remove_file(path);
     }
 
     /// Patterns 2 (3 bars) and 4 (5 bars) of the test project, a note on each beat; a bar is 384 ticks.

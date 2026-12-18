@@ -2359,6 +2359,37 @@ impl Engine {
             || self.voices.iter().any(|v| v.live.is_some() && v.release.is_none() && v.off.is_none())
     }
 
+    /// End keyboard and timed preview voices without releasing scheduled project notes.
+    pub fn cancel_live_notes(&mut self) {
+        // Hosted previews share instruments with the song. Release only their keys, and avoid
+        // sending a MIDI note-off when the song is already holding that same key.
+        let mut keys: Vec<(usize, u8)> = self.sounding.iter()
+            .filter(|s| s.2 == u64::MAX)
+            .map(|&(c, k, _)| (c, k.min(127) as u8))
+            .chain(self.inst_offs.iter().filter(|o| o.4.is_none()).map(|o| (o.1, o.2)))
+            .chain(self.inst_live.iter().map(|&(c, k, _, _)| (c, k)))
+            .collect();
+        keys.sort_unstable();
+        keys.dedup();
+        for (c, key) in keys {
+            if self.sounding.iter().any(|&(ch, k, end)| ch == c && k == u16::from(key) && end != u64::MAX) {
+                continue;
+            }
+            if let Some(voices) = self.note_voices.get_mut(c) {
+                voices.forget_key(key);
+            }
+            if let Some(Ok(mut inst)) = self.channels.get(c).and_then(|ch| ch.instrument.0.as_ref()).map(|i| i.lock()) {
+                let key = self.inst_tuning.get(c).map_or(key, |t| t.sent(key));
+                inst.note_off(0, key);
+            }
+        }
+        self.voices.retain(|v| v.live.is_none());
+        self.sounding.retain(|s| s.2 != u64::MAX);
+        self.inst_live.clear();
+        self.inst_later.clear();
+        self.inst_offs.retain(|o| o.4.is_some());
+    }
+
     /// Start a live note on channel `channel` (rack position) at the next tick; it rings until
     /// `note_off` (or the sample ends). Velocity 0..=128, 100 = unity.
     pub fn note_on(&mut self, channel: usize, key: u16, velocity: u8) {
@@ -7901,6 +7932,49 @@ mod tests {
         let mut out = vec![0.0f32; 256];
         e.process(&mut out);
         assert_eq!(log.lock().unwrap().0, [(64, 5), (67, 0), (69, 3)], "the channel's low nibble");
+    }
+
+    #[test]
+    fn cancelling_previews_preserves_scheduled_notes() {
+        let mut p = project(vec![long_note(0, 384, 0), Note { key: 62, ..long_note(96, 96, 0) }], vec![]);
+        p.channels[0].kind = ChannelKind::Plugin;
+        let mut e = Engine::new(&p, &mut SampleLibrary::default(), 48000, PlayMode::Pattern(1));
+        let probe = Arc::new(std::sync::Mutex::new(Probe { log: vec![], held: vec![], at: 0 }));
+        e.set_instrument(0, probe.clone());
+        let mut out = vec![0.0; 512];
+        e.process(&mut out);
+        e.note_on(0, 67, 100);
+        e.process(&mut out);
+        assert!(probe.lock().unwrap().held.contains(&67));
+        e.note_on(0, 69, 100);
+        e.process(&mut out);
+        e.note_off(0, 69); // Its note-off is queued when Play arrives.
+        e.cancel_live_notes();
+        assert_eq!(probe.lock().unwrap().held, [60]);
+        assert!(e.sounding().any(|(_, key)| key == 60));
+        assert!(!e.live_notes_held());
+        e.render_all(200);
+        let log = &probe.lock().unwrap().log;
+        assert!(log.iter().any(|l| l.1 && l.2 == 62), "later project notes still start");
+        assert_eq!(log.iter().filter(|l| !l.1 && l.2 == 67).count(), 1, "{log:?}");
+        assert_eq!(log.iter().filter(|l| !l.1 && l.2 == 69).count(), 1, "{log:?}");
+    }
+
+    #[test]
+    fn cancelling_sample_previews_keeps_playlist_voices() {
+        let wav = std::env::temp_dir().join(format!("engine-cancel-preview-{}.wav", std::process::id()));
+        crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.25; 96000]).unwrap();
+        let mut p = song(vec![long_note(0, 192, 0)], vec![model::Clip::new(0, 192, 0, ClipSource::Pattern(1))]);
+        p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
+        let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Song);
+        e.render_ticks(2, &mut Vec::new());
+        e.note_on(0, 67, 100);
+        assert!(e.voices.iter().any(|v| v.live.is_some()));
+        assert!(e.voices.iter().any(|v| v.live.is_none()));
+        e.cancel_live_notes();
+        assert!(e.voices.iter().all(|v| v.live.is_none()));
+        assert!(e.voices.iter().any(|v| v.live.is_none()));
+        let _ = std::fs::remove_file(wav);
     }
 
     /// A pattern note reaches a hosted instrument on the MIDI channel of its colour group, as FL sends it (measured on
