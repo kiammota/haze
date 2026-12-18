@@ -1,0 +1,2 @@
+1797617591.059788800Z level=INFO pid=14148 process=haze.exe tid=2206609067086327257 category=plugin.lifecycle message=activate request uid=clap:org.lemonstudio.lemon-sampler result=true rate=48000 duration_us=73
+1797617591.059932500Z level=INFO pid=14148 process=haze.exe tid=2206609067086327257 category=plugin.state message=restore request uid=clap:org.lemonstudio.lemon-sampler result=true bytes=4152 duration_us=134 outcome=accepted
