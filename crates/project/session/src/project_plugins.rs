@@ -380,6 +380,7 @@ pub fn host_native(ses: &mut crate::session::Session, scanning: bool) {
             continue;
         };
         if !ses.plugins.instrument_ready(i) {
+            ses.plugins.host_more |= ses.plugins.host_deadline.is_some();
             continue;
         }
         match ses.plugins.create_with(row, i, state.as_deref().filter(|s| !s.is_empty())) {
@@ -426,6 +427,7 @@ pub fn host_native(ses: &mut crate::session::Session, scanning: bool) {
             continue;
         };
         if !ses.plugins.effect_ready(i) {
+            ses.plugins.host_more |= ses.plugins.host_deadline.is_some();
             continue;
         }
         match ses.plugins.create_effect(t, k, i, (!state.is_empty()).then_some(state.as_slice())) {
@@ -614,7 +616,13 @@ pub fn sync_effects(ses: &mut crate::session::Session) {
             EQ_FILE_NAME => HAZE_EQ,
             _ => recreation.unwrap_or(HAZE_WAVE),
         };
-        let Some(index) = ses.plugins.effect_index(name) else { continue };
+        let Some(index) = ses.plugins.effect_index(name) else {
+            ses.plugins.fx_failed.push(fx_key(t, k));
+            ses.touched.views.push(crate::session::View::Message(format!(
+                "{file}: {name} is unavailable; the original slot state was kept."
+            )));
+            continue;
+        };
         let track = ses.project.mixer.iter().find(|m| m.index == t);
         let Some(fl) = track.and_then(|m| m.slots.get(usize::from(k))?.as_ref()).map(|s| s.state.as_slice()) else {
             continue;

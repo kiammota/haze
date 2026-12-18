@@ -115,6 +115,9 @@ impl host::Plugin for Probe {
             return false;
         }
         self.note("state".into());
+        if data == [0xff] {
+            return false;
+        }
         self.state = data.to_vec();
         true
     }

@@ -820,6 +820,7 @@ pub fn sync_samplers(ses: &mut crate::session::Session, deadline: Option<std::ti
 fn host_plugins(ses: &mut crate::session::Session, deadline: std::time::Instant, scanning: bool) -> bool {
     ses.plugins.host_deadline = Some(deadline);
     ses.plugins.host_more = false;
+    ses.plugins.host_attempted = false;
     crate::project_plugins::sync_effects(ses);
     crate::project_plugins::sync_wrapped(ses);
     crate::osc3::sync_osc3(ses);
@@ -855,6 +856,53 @@ fn host_plugins(ses: &mut crate::session::Session, deadline: std::time::Instant,
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[cfg(feature = "stock-parametric-eq-2")]
+    #[test]
+    fn plugin_loading_makes_progress_when_tick_budget_is_already_expired() {
+        let settings = crate::settings_file::SettingsStore::memory();
+        let mut project = crate::projects::test_project();
+        project.mixer[0].slots[0] = Some(crate::plugins::new_slot(crate::plugins::HAZE_EQ));
+        let mut ses = crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
+        ses.plugins = crate::plugins::Plugins::builtins();
+        crate::project_plugins::NATIVE_FIRST.with(|v| v.set(Some(false)));
+        let expired = std::time::Instant::now() - std::time::Duration::from_secs(1);
+        for _ in 0..3 {
+            host_plugins(&mut ses, expired, false);
+        }
+        assert!(ses.plugins.hosted.contains_key(&crate::plugins::fx_key(0, 0)), "a pending plugin must start");
+        crate::project_plugins::NATIVE_FIRST.with(|v| v.set(None));
+    }
+
+    #[cfg(feature = "stock-parametric-eq-2")]
+    #[test]
+    fn native_hz_finishes_loading_with_its_plugin() {
+        let path = std::env::temp_dir().join(format!("haze-plugin-load-{}.hz", std::process::id()));
+        let settings = crate::settings_file::SettingsStore::memory();
+        let mut project = crate::projects::test_project();
+        for channel in &mut project.channels {
+            channel.sample_path = None;
+        }
+        project.mixer[0].slots[0] = Some(crate::plugins::new_slot(crate::plugins::HAZE_EQ));
+        let mut ses = crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
+        ses.plugins = crate::plugins::Plugins::builtins();
+        crate::project_plugins::NATIVE_FIRST.with(|v| v.set(Some(false)));
+        let (saved, _) = crate::project_io::save(&mut ses, &path);
+        saved.unwrap();
+        crate::project_io::open_headless(&mut ses, &path).unwrap();
+        let start = std::time::Instant::now();
+        loop {
+            if tick(&mut ses, false) == Some(true) {
+                break;
+            }
+            assert!(start.elapsed() < std::time::Duration::from_secs(10), "HZ loading must finish");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert!(ses.plugins.hosted.contains_key(&crate::plugins::fx_key(0, 0)), "the saved plugin was started");
+        assert!(!ses.plugins.fx_failed.contains(&crate::plugins::fx_key(0, 0)));
+        crate::project_plugins::NATIVE_FIRST.with(|v| v.set(None));
+        let _ = std::fs::remove_file(path);
+    }
 
     #[test]
     fn project_sample_memory_is_bounded_and_streamable_files_can_fall_back_to_disk() {

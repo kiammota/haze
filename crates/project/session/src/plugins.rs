@@ -285,6 +285,8 @@ pub struct Plugins {
     /// instances left to start.
     pub host_deadline: Option<std::time::Instant>,
     pub host_more: bool,
+    /// At least one pending instance has been given a turn in this loading tick.
+    pub host_attempted: bool,
     /// Plugins the project names that are not installed or did not start (`project_plugins::sync_wrapped`,
     /// `host_native`), each once: the missing files box lists them.
     pub not_found: Vec<String>,
@@ -370,7 +372,14 @@ impl Plugins {
 
     /// While a project loads, the hosting of this tick is over (`host_deadline`): it goes on at the next.
     pub fn past_deadline(&mut self) -> bool {
-        let past = self.host_deadline.is_some_and(|d| std::time::Instant::now() >= d);
+        let Some(deadline) = self.host_deadline else { return false };
+        // Preparing the candidate lists can itself consume the budget. Always allow
+        // one attempt, otherwise the same first instance can starve every tick.
+        if !self.host_attempted {
+            self.host_attempted = true;
+            return false;
+        }
+        let past = std::time::Instant::now() >= deadline;
         self.host_more |= past;
         past
     }
@@ -804,6 +813,9 @@ impl Plugins {
             );
             if !restored {
                 eprintln!("[plugins] {name} did not take its starting state");
+                if !st.is_empty() {
+                    return Err(format!("{name} rejected its saved state"));
+                }
             }
         }
         Ok(())
@@ -2131,6 +2143,15 @@ mod state_order_tests {
     use super::*;
     use crate::order_probe::{self, Log};
     use host::{Format, Kind};
+
+    #[test]
+    fn rejected_saved_state_is_reported_and_not_hosted() {
+        let log = Log::default();
+        let mut pl = probes(Format::Clap, &log);
+        let error = pl.create_with(0, 0, Some(&[0xff])).unwrap_err();
+        assert!(error.contains("rejected its saved state"));
+        assert!(!pl.hosted.contains_key(&0));
+    }
 
     fn probes(format: Format, log: &Log) -> Plugins {
         let mut pl = Plugins::default();
