@@ -6,7 +6,9 @@ param(
     [Parameter(Mandatory)][string]$Executable,
     [Parameter(Mandatory)][string]$Project,
     [string]$Output = 'wake-ui-automation',
-    [int]$DurationSeconds = 12
+    [int]$DurationSeconds = 12,
+    [ValidateSet('keyboard','mouse','scroll','resize','all')]
+    [string]$Scenario = 'all'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,14 +39,24 @@ try {
     [void][HazeAutomation]::SetForegroundWindow($hwnd)
     [void][HazeAutomation]::SetWindowPos($hwnd, [IntPtr]::Zero, 80, 80, 1280, 800, 0x0040)
     Start-Sleep -Milliseconds 300
-    [HazeAutomation]::SetCursorPos(420, 300)
-    [HazeAutomation]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
-    [HazeAutomation]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
-    [HazeAutomation]::keybd_event(0x20, 0, 0, [UIntPtr]::Zero)
-    [HazeAutomation]::keybd_event(0x20, 0, 0x0002, [UIntPtr]::Zero)
-    [void][HazeAutomation]::SetWindowPos($hwnd, [IntPtr]::Zero, 100, 100, 1100, 720, 0x0040)
-    Start-Sleep -Milliseconds 300
-    [void][HazeAutomation]::SetWindowPos($hwnd, [IntPtr]::Zero, 80, 80, 1280, 800, 0x0040)
+    if ($Scenario -in @('keyboard','all')) {
+        [HazeAutomation]::keybd_event(0x20, 0, 0, [UIntPtr]::Zero)
+        [HazeAutomation]::keybd_event(0x20, 0, 0x0002, [UIntPtr]::Zero)
+    }
+    if ($Scenario -in @('mouse','all')) {
+        [HazeAutomation]::SetCursorPos(420, 300)
+        [HazeAutomation]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
+        [HazeAutomation]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+    }
+    if ($Scenario -in @('scroll','all')) {
+        [HazeAutomation]::SetCursorPos(420, 300)
+        [HazeAutomation]::mouse_event(0x0800, 0, 0, 120, [UIntPtr]::Zero)
+    }
+    if ($Scenario -in @('resize','all')) {
+        [void][HazeAutomation]::SetWindowPos($hwnd, [IntPtr]::Zero, 100, 100, 1100, 720, 0x0040)
+        Start-Sleep -Milliseconds 300
+        [void][HazeAutomation]::SetWindowPos($hwnd, [IntPtr]::Zero, 80, 80, 1280, 800, 0x0040)
+    }
     Start-Sleep -Seconds $DurationSeconds
 } finally {
     if (-not $process.HasExited) {
