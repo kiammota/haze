@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://haze.audio/schemas/hz/v2/people.schema.json",
+  "title": "HZ v2 people",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["schema", "schema_version", "people"],
+  "properties": {
+    "schema": {"const": "haze.meta.people"},
+    "schema_version": {"const": 1},
+    "people": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1, "maxLength": 128},
+          "name": {"type": "string", "maxLength": 4096},
+          "role": {"type": "string", "maxLength": 4096}
+        }
+      }
+    }
+  }
+}

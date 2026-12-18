@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://haze.audio/schemas/hz/v2/content.schema.json",
+  "title": "HZ v2 content cache metadata",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["schema", "schema_version"],
+  "properties": {
+    "schema": {"const": "haze.meta.content"},
+    "schema_version": {"const": 1},
+    "source_sha256": {"type": "string", "pattern": "^[0-9A-Fa-f]{64}$"}
+  }
+}

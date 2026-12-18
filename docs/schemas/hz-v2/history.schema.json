@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://haze.audio/schemas/hz/v2/history.schema.json",
+  "title": "HZ v2 history",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["schema", "schema_version", "saves"],
+  "properties": {
+    "schema": {"const": "haze.meta.history"},
+    "schema_version": {"const": 1},
+    "saves": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "required": ["timestamp", "revision", "project_hzm_sha256"],
+        "properties": {
+          "timestamp": {"type": "string", "format": "date-time"},
+          "revision": {"type": "integer", "minimum": 1},
+          "project_hzm_sha256": {"type": "string", "pattern": "^[0-9A-Fa-f]{64}$"}
+        }
+      }
+    }
+  }
+}

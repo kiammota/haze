@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://haze.audio/schemas/hz/v2/rights.schema.json",
+  "title": "HZ v2 rights",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["schema", "schema_version"],
+  "properties": {
+    "schema": {"const": "haze.meta.rights"},
+    "schema_version": {"const": 1},
+    "copyright": {"type": ["string", "null"], "maxLength": 4096},
+    "license": {"type": ["string", "null"], "maxLength": 4096},
+    "ai_disclosure": {"type": ["string", "null"], "maxLength": 4096},
+    "third_party": {"type": "array", "items": {"type": "string", "maxLength": 4096}}
+  }
+}

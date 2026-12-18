@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://haze.audio/schemas/hz/v2/assets-index.schema.json",
+  "title": "HZ v2 assets index",
+  "type": "array",
+  "maxItems": 4096,
+  "items": {
+    "type": "object",
+    "additionalProperties": true,
+    "required": ["portable_name", "embedded", "codec", "sha256", "original_sha256"],
+    "properties": {
+      "portable_name": {"type": "string", "minLength": 1, "maxLength": 255},
+      "relative_path": {"type": ["string", "null"], "maxLength": 4096},
+      "source_path": {"type": "string", "private": true, "maxLength": 16384},
+      "embedded": {"type": "boolean"},
+      "codec": {"enum": ["flac", "original"]},
+      "sha256": {"type": "string", "pattern": "^[0-9A-Fa-f]{64}$"},
+      "original_sha256": {"type": "string", "pattern": "^[0-9A-Fa-f]{64}$"},
+      "sample_rate": {"type": "integer", "minimum": 1},
+      "channels": {"type": "integer", "minimum": 1, "maximum": 8},
+      "bits_per_sample": {"enum": [16, 24]}
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://haze.audio/schemas/hz/v2/privacy.schema.json",
+  "title": "HZ v2 privacy",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["schema", "schema_version", "profile"],
+  "properties": {
+    "schema": {"const": "haze.meta.privacy"},
+    "schema_version": {"const": 1},
+    "profile": {"enum": ["full", "collab", "release"]},
+    "private_fields_removed": {"type": "boolean"}
+  }
+}

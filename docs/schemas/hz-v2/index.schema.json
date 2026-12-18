@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://haze.audio/schemas/hz/v2/index.schema.json",
+  "title": "HZ v2 chunk index",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format_version", "chunks"],
+  "properties": {
+    "format_version": {"enum": [1, 2]},
+    "chunks": {
+      "type": "array",
+      "maxItems": 100000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "kind", "version", "compressed_size", "uncompressed_size", "crc32", "codec"],
+        "properties": {
+          "name": {"type": "string", "maxLength": 255},
+          "kind": {"type": "string", "maxLength": 128},
+          "version": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+          "compressed_size": {"type": "integer", "minimum": 0, "maximum": 536870912},
+          "uncompressed_size": {"type": "integer", "minimum": 0, "maximum": 536870912},
+          "crc32": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+          "sha256": {"type": "string", "pattern": "^[0-9A-Fa-f]{64}$"},
+          "source_sha256": {"type": "string", "pattern": "^[0-9A-Fa-f]{64}$"},
+          "codec": {"enum": ["stored", "zstd", "deflate"]}
+        }
+      }
+    }
+  }
+}

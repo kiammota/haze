@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://haze.audio/schemas/hz/v2/manifest.schema.json",
+  "title": "HZ v2 manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["magic", "format_version", "haze_version", "project_id", "ppq"],
+  "properties": {
+    "magic": {"const": "HAZE-HZ"},
+    "format_version": {"enum": [1, 2]},
+    "min_reader_version": {"type": "integer", "minimum": 1, "maximum": 4294967295},
+    "required_features": {"type": "array", "items": {"type": "string", "maxLength": 128}, "uniqueItems": true},
+    "optional_features": {"type": "array", "items": {"type": "string", "maxLength": 128}, "uniqueItems": true},
+    "haze_version": {"type": "string", "minLength": 1, "maxLength": 16384},
+    "project_id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
+    "ppq": {"type": "integer", "minimum": 1, "maximum": 65535},
+    "bpm": {"type": "number", "exclusiveMinimum": 0, "deprecated": true},
+    "bpm_hint": {"type": "number", "exclusiveMinimum": 0}
+  }
+}

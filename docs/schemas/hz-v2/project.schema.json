@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://haze.audio/schemas/hz/v2/project.schema.json",
+  "title": "HZ v2 project metadata",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["schema", "schema_version", "revision"],
+  "properties": {
+    "schema": {"const": "haze.meta.project"},
+    "schema_version": {"const": 1},
+    "revision": {"type": "integer", "minimum": 1},
+    "lineage": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "derived_from": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9_-]{1,64}$"}
+      }
+    }
+  }
+}

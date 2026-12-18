@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://haze.audio/schemas/hz/v2/timeline.schema.json",
+  "title": "HZ v2 timeline",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["schema", "schema_version"],
+  "properties": {
+    "schema": {"const": "haze.meta.timeline"},
+    "schema_version": {"const": 1},
+    "created": {"type": "string", "format": "date-time"},
+    "modified": {"type": "string", "format": "date-time"},
+    "total_edit_seconds": {"type": "integer", "minimum": 0},
+    "utc_offset_minutes": {"type": "integer", "minimum": -720, "maximum": 840},
+    "timezone": {"type": "string", "maxLength": 128}
+  }
+}

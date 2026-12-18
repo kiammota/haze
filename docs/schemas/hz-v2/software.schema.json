@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://haze.audio/schemas/hz/v2/software.schema.json",
+  "title": "HZ v2 software",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["schema", "schema_version"],
+  "properties": {
+    "schema": {"const": "haze.meta.software"},
+    "schema_version": {"const": 1},
+    "haze": {"type": "object", "properties": {"version": {"type": "string"}}},
+    "os": {
+      "type": "object",
+      "properties": {
+        "family": {"type": "string"},
+        "version": {"type": "string"},
+        "architecture": {"type": "string"},
+        "locale": {"type": "string"}
+      }
+    },
+    "imported_from": {
+      "type": "object",
+      "properties": {
+        "format": {"type": "string"},
+        "application_version": {"type": ["string", "null"]},
+        "sha256": {"type": "string", "pattern": "^[0-9A-Fa-f]{64}$"}
+      }
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://haze.audio/schemas/hz/v2/custom.schema.json",
+  "title": "HZ v2 custom metadata",
+  "type": "object",
+  "required": ["schema", "schema_version"],
+  "properties": {
+    "schema": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9.-]*(\\.[a-z][a-z0-9.-]*)+$",
+      "maxLength": 255
+    },
+    "schema_version": {"type": "integer", "minimum": 1}
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://haze.audio/schemas/hz/v2/plugins-index.schema.json",
+  "title": "HZ v2 plugins index",
+  "type": "array",
+  "maxItems": 4096,
+  "items": {
+    "type": "object",
+    "additionalProperties": true,
+    "required": ["plugin_id", "format", "name", "vendor", "sha256"],
+    "properties": {
+      "plugin_id": {"type": "string", "minLength": 1, "maxLength": 255},
+      "format": {"type": "string", "maxLength": 64},
+      "name": {"type": "string", "maxLength": 4096},
+      "vendor": {"type": "string", "maxLength": 4096},
+      "version": {"type": "string", "maxLength": 255},
+      "architecture": {"type": "string", "enum": ["x86", "x86_64", "arm64", "universal", "unknown"]},
+      "sha256": {"type": "string", "pattern": "^[0-9A-Fa-f]{64}$"}
+    }
+  }
+}
