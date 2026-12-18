@@ -573,7 +573,14 @@ fn hz_assets(ses: &Session, proj: &Project) -> Vec<hz::Asset> {
         }
         let path = std::path::Path::new(&resolved);
         if let Ok(data) = std::fs::read(path) {
-            assets.push(hz::Asset { source_path: raw.to_string(), data });
+            assets.push(hz::Asset {
+                source_path: raw.to_string(),
+                data,
+                private_source_path: Some(raw.to_string()),
+                portable_name: Path::new(raw).file_name().map(|name| name.to_string_lossy().into_owned()),
+                relative_path: None,
+                embedded: true,
+            });
         }
     }
     assets

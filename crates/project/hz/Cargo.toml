@@ -17,3 +17,4 @@ hazelog.workspace = true
 zstd = "0.13"
 flacenc = "0.5"
 hound = "3.5"
+unicode-normalization = "0.1"
