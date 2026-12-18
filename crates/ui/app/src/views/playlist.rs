@@ -2006,7 +2006,7 @@ fn activity_rect(header: Rect) -> Rect {
 }
 
 fn paint_activity(c: &mut ui::Canvas, r: Rect, level: f32, base: Color, lit: Color) {
-    let level = level.clamp(0.0, 1.0);
+    let level = 0.16 + 0.84 * level.clamp(0.0, 1.0);
     let color = base.shade(-0.12).mix(lit, level).mix(Color::rgb(0xffffff), level.powi(4) * 0.8);
     c.fill_rect(r, color);
 }

@@ -344,12 +344,10 @@ pub fn led(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, radius: f32, st: State
     }
 }
 
-/// The same LED geometry, with brightness driven by a signal level in 0..=1.
+/// The same LED geometry, with a dim idle light and brightness driven by a signal level in 0..=1.
 pub fn led_level(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, radius: f32, level: f32) {
-    let level = level.clamp(0.0, 1.0);
-    if level <= 0.0 {
-        return led(c, t, cx, cy, radius, State::default());
-    }
+    // Keep the same geometry and color interpolation at rest and during playback.
+    let level = 0.16 + 0.84 * level.clamp(0.0, 1.0);
     let white = Color::rgb(0xffffff);
     if lemon::on(t) {
         use theme::design::lemon as brand;
@@ -696,6 +694,21 @@ mod tests {
         assert!((run(5, 0.3) - run(18, 0.3)).abs() < 1e-5);
         assert!((run(5, 0.0) - 0.8 * (-3.0_f32).exp()).abs() < 1e-5);
         assert!(super::signal_light(0.1, 0.8, 0.016) > 0.7);
+    }
+
+    #[test]
+    fn signal_led_has_a_visible_idle_and_continuous_brightness() {
+        for t in [Palette::default(), theme::design::palette(theme::Design::Lemon, None)] {
+            let pixel = |level| {
+                let mut c = Canvas::new(20, 20, 1.0).unwrap();
+                super::led_level(&mut c, &t, 10.0, 10.0, 6.0, level);
+                let p = c.pixmap.pixel(10, 10).unwrap();
+                u32::from(p.red()) + u32::from(p.green()) + u32::from(p.blue())
+            };
+            let idle = pixel(0.0);
+            assert!(idle > 0 && pixel(0.5) > idle && pixel(1.0) > pixel(0.5));
+            assert!(pixel(0.001).abs_diff(idle) <= 3);
+        }
     }
     use super::*;
 
