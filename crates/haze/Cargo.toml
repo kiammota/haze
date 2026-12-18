@@ -13,7 +13,7 @@ path = "src/main.rs"
 default = [
     "vst3", "vst2", "export-flac", "export-mp3", "export-ogg", "midi-io", "device", "fl-native", "rpc", "plugin-windows",
     "stock-soft-clipper", "stock-filter", "stock-peak-controller", "stock-limiter", "stock-reverb", "stock-delay",
-    "stock-parametric-eq-2",
+    "stock-parametric-eq-2", "stock-vocal-tune",
     "stock-trio", "stock-citrus", "stock-smith", "stock-slicer", "stock-drum-sampler", "stock-soundfont",
 ]
 # Hosting VST 3 and VST 2 plugins (the session's features).
@@ -38,6 +38,7 @@ plugin-windows = ["app/plugin-windows"]
 stock-soft-clipper = ["app/stock-soft-clipper"]
 stock-filter = ["app/stock-filter"]
 stock-peak-controller = ["app/stock-peak-controller"]
+stock-vocal-tune = ["app/stock-vocal-tune"]
 stock-limiter = ["app/stock-limiter"]
 stock-reverb = ["app/stock-reverb"]
 stock-delay = ["app/stock-delay"]

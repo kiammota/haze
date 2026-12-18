@@ -15,8 +15,22 @@ use std::sync::{Arc, Mutex};
 /// an audio clip's voice its gain every this many frames of a tick, each time the gain due this many frames later.
 pub const VOICE_GAIN_FRAMES: u32 = 32;
 
+/// MIDI sent to the mixer at a frame offset, addressed to a project MIDI port.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MixerMidi {
+    pub offset: u32,
+    pub port: u8,
+    pub bytes: [u8; 3],
+}
+
+/// Maximum number of routed messages per mixer tick.
+pub const MIXER_MIDI_LIMIT: usize = 512;
+
 /// A note-driven stereo generator.
 pub trait Instrument: Send {
+    /// Removes this generator's pending MIDI to mixer effects, retaining buffer capacity.
+    fn mixer_midi(&mut self, _send: &mut dyn FnMut(MixerMidi)) {}
+
     /// Starts a note `offset` frames into the next `process` call. Velocity 0..=1 (FL velocity / 128).
     fn note_on(&mut self, offset: u32, key: u8, velocity: f32);
     /// Ends a note `offset` frames into the next `process` call.
@@ -445,6 +459,9 @@ impl fmt::Debug for Slot {
 /// sound through unchanged).
 // spec: ui/mixer.md §7 (effect slots)
 pub trait HostedEffect: Send {
+    /// Sends the tick's project MIDI to an insert with a project MIDI input port.
+    fn mixer_midi_fx(&mut self, _events: &[MixerMidi]) {}
+
     /// Processes `left.len()` frames at `rate` in place.
     fn process_fx(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]);
     /// `process_fx` with the slot's sidechain input `key` (left, right; as long as `left`) for the plugin's first

@@ -30,6 +30,7 @@ const PLUGINS: &[(&str, &str, &str)] = &[
     ("smith", "smith", "Smith"),
     ("haze-wave", "haze_wave", "HazeWave"),
     ("haze-peak", "haze_peak", "HazePeak"),
+    ("haze-tune", "haze_tune", "HazeTune"),
     ("lemon-slicer", "lemon_slicer", "Lemon Slicer"),
     ("lemon-drum-sampler", "lemon_drum_sampler", "Lemon Drum Sampler"),
     ("lemon-soundfont", "lemon_soundfont", "Lemon SoundFont Player"),

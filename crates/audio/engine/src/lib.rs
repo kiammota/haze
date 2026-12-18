@@ -36,7 +36,7 @@ pub use engine::{
     RecordPoint, RecordTap,
 };
 pub use instrument::{
-    ChannelLevels, ChannelVoicing, HostedEffect, Instrument, NoteLevels, SharedEffect, SharedInstrument, TransportInfo,
-    TuningBend,
+    ChannelLevels, ChannelVoicing, HostedEffect, Instrument, MixerMidi, NoteLevels, MIXER_MIDI_LIMIT, SharedEffect,
+    SharedInstrument, TransportInfo, TuningBend,
 };
 pub use sample::{Sample, SampleLibrary};

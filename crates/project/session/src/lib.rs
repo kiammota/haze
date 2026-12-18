@@ -68,6 +68,8 @@ pub mod pattern_render;
 pub mod perf;
 pub mod perform;
 pub mod piano_split;
+#[cfg(feature = "stock-vocal-tune")]
+mod pitcher;
 pub mod plugin_db;
 pub mod plugin_scan;
 pub mod plugins;

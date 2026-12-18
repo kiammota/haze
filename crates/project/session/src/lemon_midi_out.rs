@@ -5,7 +5,8 @@
 //! Lemon MIDI Out: the built-in generator that plays a "MIDI out" channel by sending its notes to a MIDI output port.
 //! The channel keeps the file's plugin state (event 213) byte for byte; Haze reads its settings from it and
 //! rewrites only the fields it edits. The instrument makes no sound: it puts its messages in a queue the MIDI output
-//! thread (`midi_out`) sends to the output devices with the plugin's port.
+//! thread (`midi_out`) sends to the output devices with the plugin's port. It also sends note events to mixer
+//! inserts listening on that project MIDI port. During export only the internal route is active.
 //!
 // spec: plugins/midi-out.md §2 (state), §3 (what it sends), §6 (Lemon MIDI Out)
 
@@ -15,7 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use crossbeam_queue::ArrayQueue;
-use engine::{Instrument, TransportInfo};
+use engine::{Instrument, MixerMidi, TransportInfo, MIXER_MIDI_LIMIT};
 use model::{Channel, ChannelKind};
 
 /// What the ADD menu and a new channel call it.
@@ -428,7 +429,8 @@ pub struct MidiOutInstrument {
     pub live: Live,
     sink: Arc<ArrayQueue<Out>>,
     /// The keys sounding (note on sent, no note off yet), with the channel and port they went to.
-    held: Vec<(u8, u8, u8)>,
+    held: Vec<(u8, u8, u8, bool)>,
+    mixer_midi: Vec<MixerMidi>,
     /// The song is playing (the last `transport` said so) and where it was.
     playing: bool,
     last_frame: u64,
@@ -438,7 +440,15 @@ pub struct MidiOutInstrument {
 
 impl MidiOutInstrument {
     pub fn new(live: Live, sink: Arc<ArrayQueue<Out>>) -> MidiOutInstrument {
-        MidiOutInstrument { live, sink, held: Vec::new(), playing: false, last_frame: 0, told: false }
+        MidiOutInstrument {
+            live,
+            sink,
+            held: Vec::with_capacity(128),
+            mixer_midi: Vec::with_capacity(MIXER_MIDI_LIMIT),
+            playing: false,
+            last_frame: 0,
+            told: false,
+        }
     }
 
     fn send(&self, bytes: [u8; 3], len: u8) {
@@ -457,39 +467,52 @@ impl MidiOutInstrument {
         }
     }
 
+    fn route_note(&mut self, offset: u32, port: u8, bytes: [u8; 3], external: bool) {
+        if self.mixer_midi.len() < MIXER_MIDI_LIMIT {
+            self.mixer_midi.push(MixerMidi { offset, port, bytes });
+        }
+        if external {
+            self.push(port, bytes, 3);
+        }
+    }
+
     /// Note off for every key still sounding.
-    fn cut(&mut self) {
-        for (ch, key, port) in std::mem::take(&mut self.held) {
-            self.push(port, [0x80 | ch, key, 64], 3);
+    fn cut(&mut self, hardware: bool) {
+        while let Some((ch, key, port, external)) = self.held.pop() {
+            self.route_note(0, port, [0x80 | ch, key, 64], hardware && external);
         }
     }
 }
 
 impl Drop for MidiOutInstrument {
     fn drop(&mut self) {
-        self.cut();
+        self.cut(true);
     }
 }
 
 impl Instrument for MidiOutInstrument {
-    fn note_on(&mut self, _offset: u32, key: u8, velocity: f32) {
+    fn mixer_midi(&mut self, send: &mut dyn FnMut(MixerMidi)) {
+        self.mixer_midi.drain(..).for_each(send);
+    }
+
+    fn note_on(&mut self, offset: u32, key: u8, velocity: f32) {
+        let key = key & 0x7f;
         let ch = self.live.settings.channel & 0x0f;
         let v = (velocity * 128.0).round().clamp(1.0, 127.0) as u8;
         if let Some(i) = self.held.iter().position(|h| h.1 == key) {
-            let (c, k, p) = self.held.remove(i);
-            self.push(p, [0x80 | c, k, 64], 3);
+            let (c, k, p, external) = self.held.remove(i);
+            self.route_note(offset, p, [0x80 | c, k, 64], external);
         }
-        if offline() {
-            return;
-        }
-        self.send([0x90 | ch, key & 0x7f, v], 3);
-        self.held.push((ch, key & 0x7f, self.live.settings.port));
+        let port = self.live.settings.port;
+        let external = !offline();
+        self.route_note(offset, port, [0x90 | ch, key, v], external);
+        self.held.push((ch, key, port, external));
     }
 
-    fn note_off(&mut self, _offset: u32, key: u8) {
+    fn note_off(&mut self, offset: u32, key: u8) {
         if let Some(i) = self.held.iter().position(|h| h.1 == key & 0x7f) {
-            let (c, k, p) = self.held.remove(i);
-            self.push(p, [0x80 | c, k, 64], 3);
+            let (c, k, p, external) = self.held.remove(i);
+            self.route_note(offset, p, [0x80 | c, k, 64], external);
         }
     }
 
@@ -512,11 +535,12 @@ impl Instrument for MidiOutInstrument {
     }
 
     fn reset(&mut self) {
-        if self.live.settings.unticked & RESET_CUT == 0 {
-            self.cut();
-        } else {
-            self.held.clear();
-        }
+        // Notes released by the transport just before reset still need to reach the insert.
+        self.mixer_midi.retain_mut(|event| {
+            event.offset = 0;
+            event.bytes[0] & 0xf0 == 0x80
+        });
+        self.cut(self.live.settings.unticked & RESET_CUT == 0);
         self.playing = false;
     }
 }
@@ -847,11 +871,73 @@ mod tests {
         assert!(q.pop().is_none());
         i.transport(&info);
         assert_eq!(std::iter::from_fn(|| q.pop()).count(), 7);
-        // A render sends nothing.
+        // A render sends nothing to a device. Its internal mixer addresses and offsets are preserved.
+        i.mixer_midi(&mut |_| {});
         set_offline(true);
-        i.note_on(0, 60, 0.5);
+        i.note_on(12, 60, 0.5);
+        i.note_off(22, 60);
         set_offline(false);
         assert!(q.pop().is_none());
+        let mut events = Vec::new();
+        i.mixer_midi(&mut |e| events.push(e));
+        assert_eq!(
+            events,
+            [
+                MixerMidi { offset: 12, port: 7, bytes: [0x93, 60, 64] },
+                MixerMidi { offset: 22, port: 7, bytes: [0x83, 60, 64] },
+            ]
+        );
+    }
+
+    #[cfg(feature = "stock-vocal-tune")]
+    #[test]
+    fn tune_targets_notes_from_its_midi_out_port_only() {
+        let effect =
+            crate::plugins::builtin_effects().into_iter().find(|effect| effect.desc.id == haze_tune::CLAP_ID).unwrap();
+        let instance = effect.lib.create(&effect.desc.id).unwrap();
+        let mut tune = instance.lock().unwrap();
+        let parameter = |t: &dyn host::Plugin, name| {
+            (0..t.param_count()).find_map(|i| t.param_info(i).filter(|p| p.name == name)).unwrap()
+        };
+        assert!(tune.activate(48000));
+        let port = parameter(&*tune, "MIDI Port");
+        assert!(tune.set_param(port.id, 7.0 / port.max));
+        let mode = parameter(&*tune, "MIDI Target");
+        assert!(tune.set_param(mode.id, 1.0));
+        tune.idle();
+
+        let mut render = |sent_port, on| {
+            let mut left = [0.0f32; 512];
+            let mut right = [0.0f32; 512];
+            tune.mixer_midi_fx(&[MixerMidi {
+                offset: 96,
+                port: sent_port,
+                bytes: [if on { 0x93 } else { 0x83 }, 72, 100],
+            }]);
+            let (mut crosses, mut previous, mut frames) = (0, 0.0, 0);
+            for block in 0..64 {
+                for (i, (l, r)) in left.iter_mut().zip(&mut right).enumerate() {
+                    let time = (block * 512 + i) as f64 / 48000.0;
+                    *l = (0.2 * (std::f64::consts::TAU * 440.0 * time).sin()) as f32;
+                    *r = *l;
+                }
+                tune.process_fx(48000, &mut left, &mut right);
+                if block >= 24 {
+                    for sample in left {
+                        crosses += usize::from(previous <= 0.0 && sample > 0.0);
+                        previous = sample;
+                        frames += 1;
+                    }
+                }
+            }
+            crosses as f64 * 48000.0 / frames as f64
+        };
+        let wrong_port = render(6, true);
+        let correct_port = render(7, true);
+        let released = render(7, false);
+        assert!((wrong_port - 440.0).abs() < 4.0, "{wrong_port} Hz");
+        assert!((correct_port - 523.25).abs() < 5.0, "{correct_port} Hz");
+        assert!((released - 440.0).abs() < 4.0, "{released} Hz");
     }
 
     /// The groups of the measured conversion (spec §4): 1, 2 and 4 kept, none, 15 and 19 given 3, 5, 6, 7, 8.

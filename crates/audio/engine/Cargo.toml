@@ -10,6 +10,7 @@ doctest = false
 
 [dependencies]
 model.workspace = true
+crossbeam-queue = "0.3"
 dsp.workspace = true
 miniz_oxide = "0.8"
 thiserror.workspace = true

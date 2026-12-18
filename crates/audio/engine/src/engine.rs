@@ -24,7 +24,8 @@ use crate::clock::Clock;
 use dsp::glide::Glide;
 use crate::effects::Effect;
 use crate::envelope;
-use crate::instrument::{Instrument, SharedInstrument, Slot, TransportInfo};
+use crate::instrument::{Instrument, MixerMidi, SharedInstrument, Slot, TransportInfo, MIXER_MIDI_LIMIT};
+use crossbeam_queue::ArrayQueue;
 use crate::laws;
 use crate::sample::{Sample, SampleLibrary};
 
@@ -1258,6 +1259,10 @@ pub struct Engine {
     inst_later: Vec<(u64, usize, u8, f32, u64)>,
     /// Controller messages for instrument channels waiting for the next tick (channel, message; `Engine::midi`).
     inst_midi: Vec<(usize, [u8; 3])>,
+    /// Generator jobs write this tick's routed messages. The mixer reads them in deterministic frame/channel order.
+    mixer_midi: ArrayQueue<(usize, usize, MixerMidi)>,
+    midi_order: Vec<(usize, usize, MixerMidi)>,
+    midi_events: Vec<MixerMidi>,
     inst_events: Vec<notes::Event>,
     /// Per instrument channel: the tuning its notes were last given (`InstTuning`).
     inst_tuning: Vec<InstTuning>,
@@ -1889,6 +1894,9 @@ impl Engine {
             inst_live: Vec::with_capacity(64),
             inst_later: Vec::new(),
             inst_midi: Vec::with_capacity(64),
+            mixer_midi: ArrayQueue::new(MIXER_MIDI_LIMIT),
+            midi_order: Vec::with_capacity(MIXER_MIDI_LIMIT),
+            midi_events: Vec::with_capacity(MIXER_MIDI_LIMIT),
             inst_events: Vec::with_capacity(64),
             inst_tuning: Vec::new(),
             inst_notes: Vec::with_capacity(64),
@@ -4128,6 +4136,7 @@ impl Engine {
             notes: &self.inst_notes,
             missed: &self.inst_missed,
             midi: &self.inst_midi,
+            mixer_midi: &self.mixer_midi,
             params: &self.params,
             shapes: multicore::Shapes::of(&mut self.inst_shapes, &self.inst_shape_channels),
             held: &self.inst_held,
@@ -4194,6 +4203,13 @@ impl Engine {
             }
         }
         self.extra_out = extra_out;
+        self.midi_order.clear();
+        while let Some(event) = self.mixer_midi.pop() {
+            self.midi_order.push(event);
+        }
+        self.midi_order.sort_unstable_by_key(|(channel, order, event)| (event.offset, *channel, *order));
+        self.midi_events.clear();
+        self.midi_events.extend(self.midi_order.iter().map(|(_, _, event)| *event));
         // The missed notes and controller messages of the instruments that ran have been sent.
         let ran = |c: usize| self.multicore.instrument_ran(c);
         self.inst_missed.retain(|m| !ran(m.0));
@@ -4258,6 +4274,7 @@ impl Engine {
             limit,
             song,
             frames,
+            midi: &self.midi_events,
             master_fx: self.master_fx,
             insert_fx: self.insert_fx,
             auto_bypass: auto_bypass::enabled(),
@@ -4697,7 +4714,7 @@ fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::MixScratch) {
                 buf,
                 cx.rate,
                 limit,
-                (cx.song, cx.tick),
+                (cx.song, cx.tick, cx.midi),
                 dry,
                 l,
                 r,
@@ -4845,6 +4862,7 @@ struct InstCx<'a> {
     notes: &'a [(usize, u32, notes::Note)],
     missed: &'a [(usize, notes::Note)],
     midi: &'a [(usize, [u8; 3])],
+    mixer_midi: &'a ArrayQueue<(usize, usize, MixerMidi)>,
     params: &'a param_auto::ParamAuto,
     shapes: multicore::Shapes<'a>,
     /// Per channel: a note held or due to end (`Engine::inst_held`); the program's Auto-bypass when silent setting.
@@ -4980,6 +4998,12 @@ fn instrument_job(cx: &InstCx, lane: InstLane, sc: &mut multicore::MixScratch) {
     // voice when the instrument takes voice gains, so clips that overlap (a crossfade) each have their own. A voice
     // gets its gain now at its start, then every `VOICE_GAIN_FRAMES` frames the gain due that many frames on, which it
     // glides to; a gain that stays is not sent again.
+    let mut order = 0;
+    inst.mixer_midi(&mut |mut event| {
+        event.offset = event.offset.min(n.saturating_sub(1) as u32);
+        let _ = cx.mixer_midi.push((c, order, event));
+        order += 1;
+    });
     let voiced = inst.voice_gains();
     // SAFETY: only this channel's turn touches its clips.
     let shapes = || unsafe { cx.shapes.of_channel(c) };
@@ -5085,7 +5109,7 @@ fn run_slot(
     buf: &mut [f32],
     rate: u32,
     limit: f32,
-    (song, tick): (&TransportInfo, (u64, u16)),
+    (song, tick, midi): (&TransportInfo, (u64, u16), &[MixerMidi]),
     dry: &mut Vec<f32>,
     l: &mut Vec<f32>,
     r: &mut Vec<f32>,
@@ -5118,6 +5142,7 @@ fn run_slot(
     // sidechain or the main bus it takes).
     let smart = fx.smart && auto;
     let quiet_in = smart
+        && (midi.is_empty() || !matches!(fx.fx, Fx::Hosted(_)))
         && auto_bypass::silent(buf)
         && key.is_none_or(auto_bypass::silent)
         && main.is_none_or(auto_bypass::silent);
@@ -5191,6 +5216,9 @@ fn run_slot(
             l.extend(src.chunks_exact(2).map(|f| f[0]));
             r.extend(src.chunks_exact(2).map(|f| f[1]));
             h.transport_fx(song);
+            if !midi.is_empty() {
+                h.mixer_midi_fx(midi);
+            }
             // The key's two sides go behind the input's in `l` and `r`.
             match key {
                 Some(k) => {
@@ -6583,6 +6611,69 @@ mod tests {
         let (gl, _) = laws::channel_pan(0.0);
         let g = (laws::channel_gain(p.channels[0].volume) * gl) as f32;
         assert!(frames.chunks_exact(2).all(|f| f[0] == 0.0 || (f[0] - g).abs() < 1e-6));
+    }
+
+    #[test]
+    fn rack_midi_reaches_inserts_in_frame_and_channel_order() {
+        struct RackMidi(u8, Vec<MixerMidi>);
+
+        impl Instrument for RackMidi {
+            fn note_on(&mut self, offset: u32, key: u8, _velocity: f32) {
+                self.1.push(MixerMidi { offset: offset + 3, port: self.0, bytes: [0x91, key, 127] });
+            }
+
+            fn note_off(&mut self, offset: u32, key: u8) {
+                self.1.push(MixerMidi { offset, port: self.0, bytes: [0x81, key, 0] });
+            }
+
+            fn mixer_midi(&mut self, send: &mut dyn FnMut(MixerMidi)) {
+                self.1.drain(..).for_each(send);
+            }
+
+            fn process(&mut self, _: u32, l: &mut [f32], r: &mut [f32]) {
+                l.fill(0.0);
+                r.fill(0.0);
+            }
+        }
+
+        #[derive(Default)]
+        struct Input(Vec<MixerMidi>);
+
+        impl crate::HostedEffect for Input {
+            fn mixer_midi_fx(&mut self, events: &[MixerMidi]) {
+                self.0.extend_from_slice(events);
+            }
+
+            fn process_fx(&mut self, _: u32, _: &mut [f32], _: &mut [f32]) {}
+        }
+
+        let mut p = project(vec![], vec![]);
+        p.channels.push(Channel { index: 1, ..channel() });
+        p.mixer = (0..2).map(model::MixerTrack::new).collect();
+        let mut lib = SampleLibrary::default();
+        let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
+        e.set_threads(Some(crate::parallel::Pool::new(2, None)));
+        let input = Arc::new(Mutex::new(Input::default()));
+        e.set_effect(1, 0, input.clone());
+        for (row, port, key) in [(0, 22, 60), (1, 11, 72)] {
+            e.set_instrument(row, Arc::new(Mutex::new(RackMidi(port, Vec::with_capacity(4)))));
+            e.note_on(row, key, 100);
+        }
+        e.next_tick();
+        e.note_off(1, 72);
+        e.note_off(0, 60);
+        e.next_tick();
+        e.next_tick();
+
+        assert_eq!(
+            input.lock().unwrap().0,
+            [
+                MixerMidi { offset: 3, port: 22, bytes: [0x91, 60, 127] },
+                MixerMidi { offset: 3, port: 11, bytes: [0x91, 72, 127] },
+                MixerMidi { offset: 0, port: 22, bytes: [0x81, 60, 0] },
+                MixerMidi { offset: 0, port: 11, bytes: [0x81, 72, 0] },
+            ]
+        );
     }
 
     /// A slow-decaying tail: follows the loudest input and lets it fall away (a reverb's tail, for the test).

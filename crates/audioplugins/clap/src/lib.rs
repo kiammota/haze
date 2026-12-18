@@ -733,6 +733,8 @@ pub struct Plugin {
     /// Controller messages waiting for their block (frame, message) and those of the block being sent
     /// (`Instrument::midi`, as CLAP MIDI events on note port 0).
     midi_queue: Vec<(u32, [u8; 3])>,
+    /// Project MIDI input mapping (parameter ID and port), resolved on the main thread.
+    mixer_midi_port: Option<(u32, u8)>,
     midis: Vec<clap_event_midi>,
     /// Scratch buffer holding this chunk's event sequence before merging with parameter values.
     seq: Vec<Seq>,
@@ -1050,6 +1052,22 @@ impl Plugin {
             let bend = (!takes_clap_notes(note_ports, plugin)).then(engine::TuningBend::default);
             let note_outputs = note_ports.as_ref().and_then(|n| n.count).is_some_and(|count| count(plugin, false) > 0);
             let ranges = params::read_ranges(params, plugin);
+            let mut mixer_midi_port = None;
+            if desc.id == "org.lemonstudio.haze-tune"
+                && let Some(params) = params.as_ref()
+            {
+                for index in 0..ranges.len() {
+                    let mut info: clap_param_info = std::mem::zeroed();
+                    if params.get_info.is_some_and(|get| get(plugin, index as u32, &mut info))
+                        && fixed_str(&info.name) == "MIDI Port"
+                    {
+                        mixer_midi_port = Some((info.id, info.default_value as u8));
+                        break;
+                    }
+                }
+            }
+            let midi_capacity = if mixer_midi_port.is_some() { engine::MIXER_MIDI_LIMIT } else { 16 };
+            let routed_capacity = if mixer_midi_port.is_some() { midi_capacity } else { 0 };
             #[cfg(all(unix, not(target_os = "macos")))]
             std::mem::forget(run_guard);
             Ok(Plugin {
@@ -1069,10 +1087,13 @@ impl Plugin {
                 notes: Vec::with_capacity(256),
                 mods: Vec::with_capacity(64),
                 exprs: Vec::with_capacity(64),
-                midi_queue: Vec::with_capacity(16),
-                midis: Vec::with_capacity(16),
-                seq: Vec::with_capacity(320),
-                order: Vec::with_capacity(320),
+                midi_queue: Vec::with_capacity(midi_capacity),
+                mixer_midi_port,
+                midis: Vec::with_capacity(midi_capacity),
+                seq: Vec::with_capacity(320 + routed_capacity),
+                order: Vec::with_capacity(
+                    320 + routed_capacity + if routed_capacity > 0 { params::MAX_AUTO + 64 } else { 0 },
+                ),
                 start_param: None,
                 end_param: None,
                 rev_param: None,
@@ -1093,17 +1114,20 @@ impl Plugin {
                 steady: 0,
                 song: None,
                 chunk_song: None,
-                transport_ev: transport_event(&engine::TransportInfo {
-                    playing: false,
-                    tempo: 120.0,
-                    frame: 0,
-                    beats: 0.0,
-                    bar_start: 0.0,
-                    bar: 0,
-                    numerator: 4,
-                    denominator: 4,
-                    looping: None,
-                }),
+                transport_ev: transport_event(
+                    &engine::TransportInfo {
+                        playing: false,
+                        tempo: 120.0,
+                        frame: 0,
+                        beats: 0.0,
+                        bar_start: 0.0,
+                        bar: 0,
+                        numerator: 4,
+                        denominator: 4,
+                        looping: None,
+                    },
+                    1,
+                ),
                 sounding: false,
                 dbg_peak: 0.0,
                 dbg_frames: 0,
@@ -1524,6 +1548,7 @@ impl Plugin {
         if self.host_data.flush.swap(false, Ordering::AcqRel) || !self.param_queue.is_empty() {
             self.flush_params();
         }
+        self.refresh_mixer_midi_port();
         if self.host_data.voice_info.swap(false, Ordering::AcqRel) && self.rate != 0 {
             self.read_voice_info();
         }
@@ -1674,7 +1699,23 @@ impl Plugin {
         };
         let mut r = Reader(data, 0);
         let stream = clap_istream { ctx: &mut r as *mut Reader as *mut c_void, read: Some(read) };
-        unsafe { (*self.state).load.is_some_and(|f| f(self.plugin, &stream)) }
+        let loaded = unsafe { (*self.state).load.is_some_and(|f| f(self.plugin, &stream)) };
+        if loaded {
+            self.refresh_mixer_midi_port();
+        }
+        loaded
+    }
+
+    /// The CLAP parameter value query is a main-thread API, so mixer processing reads a cached port.
+    fn refresh_mixer_midi_port(&mut self) {
+        let Some((id, port)) = self.mixer_midi_port.as_mut() else { return };
+        let mut value = 0.0;
+        if unsafe { (*self.params).get_value.is_some_and(|get| get(self.plugin, *id, &mut value)) }
+            && *port != value as u8
+        {
+            *port = value as u8;
+            self.midi_queue.clear();
+        }
     }
 
     /// Copies the output ports after the main one, as the chunk of `n` frames just processed left them in scratch, to
@@ -1950,7 +1991,9 @@ impl Plugin {
                 Seq::Midi(m) => midis[m].header.time,
                 Seq::Levels => 0,
             };
-            seq.sort_by_key(time);
+            if !seq.is_sorted_by_key(time) {
+                seq.sort_by_key(time);
+            }
         }
         self.order.clear();
         let mut pi = 0;
@@ -2064,7 +2107,7 @@ impl Plugin {
         // The engine's transport while playing; without one the host is free running (spec: plugins/vst3-hosting.md §1).
         let transport = match self.chunk_song {
             Some(t) => {
-                self.transport_ev = transport_event(&t);
+                self.transport_ev = transport_event(&t, self.rate);
                 &self.transport_ev as *const clap_event_transport
             }
             None => ptr::null(),
@@ -2258,6 +2301,13 @@ impl host::Plugin for Plugin {
         let plain = self.plain(id, value);
         self.param_queue.retain(|q| q.0 != id);
         self.param_queue.push((id, plain));
+        if let Some((port_id, port)) = self.mixer_midi_port.as_mut()
+            && *port_id == id
+            && *port != plain as u8
+        {
+            *port = plain as u8;
+            self.midi_queue.clear();
+        }
         self.host_data.attention.raise();
         host::wake();
         true
@@ -2541,7 +2591,23 @@ impl engine::HostedEffect for Plugin {
         self.effect(rate, left, right, Some(key));
     }
 
+    fn mixer_midi_fx(&mut self, events: &[engine::MixerMidi]) {
+        let Some((_, port)) = self.mixer_midi_port else { return };
+        if self.rate == 0 {
+            return;
+        }
+        for event in events.iter().filter(|event| event.port == port) {
+            if self.midi_queue.len() >= engine::MIXER_MIDI_LIMIT {
+                break;
+            }
+            self.midi_queue.push((event.offset, event.bytes));
+        }
+    }
+
     fn reset_fx(&mut self) {
+        if self.mixer_midi_port.is_some() {
+            self.midi_queue.clear();
+        }
         engine::Instrument::reset(self);
     }
 
@@ -2572,6 +2638,9 @@ impl Plugin {
     /// An effect's block: `left` / `right` processed in place, `key` for its sidechain port.
     fn effect(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], key: Option<(&[f32], &[f32])>) {
         if self.rate != rate {
+            if self.mixer_midi_port.is_some() {
+                self.midi_queue.clear();
+            }
             self.wanted_rate.store(rate, Ordering::Release);
             self.host_data.attention.raise();
             return;
@@ -2579,6 +2648,9 @@ impl Plugin {
         if !self.processing {
             self.processing = unsafe { (*self.plugin).start_processing.is_none_or(|s| s(self.plugin)) };
             if !self.processing {
+                if self.mixer_midi_port.is_some() {
+                    self.midi_queue.clear();
+                }
                 return;
             }
         }
@@ -2610,7 +2682,7 @@ impl Plugin {
 
 /// The CLAP transport event of an engine transport (spec: plugins/vst3-hosting.md §1): tempo, beat and seconds
 /// timelines, time signature, bar start and number, playing, the loop.
-fn transport_event(t: &engine::TransportInfo) -> clap_event_transport {
+fn transport_event(t: &engine::TransportInfo, rate: u32) -> clap_event_transport {
     let beats = |b: f64| (b * CLAP_BEATTIME_FACTOR as f64).round() as i64;
     let secs = |b: f64| (b * 60.0 / t.tempo.max(1.0) * CLAP_SECTIME_FACTOR as f64).round() as i64;
     let mut flags = CLAP_TRANSPORT_HAS_TEMPO
@@ -2634,7 +2706,7 @@ fn transport_event(t: &engine::TransportInfo) -> clap_event_transport {
         },
         flags,
         song_pos_beats: beats(t.beats),
-        song_pos_seconds: secs(t.beats),
+        song_pos_seconds: (t.frame as f64 * CLAP_SECTIME_FACTOR as f64 / f64::from(rate.max(1))).round() as i64,
         tempo: t.tempo,
         tempo_inc: 0.0,
         loop_start_beats: beats(ls),
@@ -3117,7 +3189,7 @@ mod tests {
         let song = engine::TransportInfo {
             playing: true,
             tempo: 120.0,
-            frame: 120000,
+            frame: 144000,
             beats: 5.0,
             bar_start: 4.0,
             bar: 1,
@@ -3125,7 +3197,7 @@ mod tests {
             denominator: 4,
             looping: Some((0.0, 8.0)),
         };
-        let e = transport_event(&song);
+        let e = transport_event(&song, 48000);
         assert_eq!(
             (e.header.type_, e.header.space_id, e.header.time),
             (CLAP_EVENT_TRANSPORT, CLAP_CORE_EVENT_SPACE_ID, 0)
@@ -3138,14 +3210,14 @@ mod tests {
             | CLAP_TRANSPORT_IS_PLAYING
             | CLAP_TRANSPORT_IS_LOOP_ACTIVE;
         assert_eq!(e.flags, all);
-        // Beats and seconds are fixed point (2^31 per unit); 5 beats at 120 BPM = 2.5 s.
-        assert_eq!((e.song_pos_beats, e.song_pos_seconds), (5 * CLAP_BEATTIME_FACTOR, 5 * CLAP_SECTIME_FACTOR / 2));
+        // The song may have reached these five beats at a different tempo. The frame sets elapsed time.
+        assert_eq!((e.song_pos_beats, e.song_pos_seconds), (5 * CLAP_BEATTIME_FACTOR, 3 * CLAP_SECTIME_FACTOR));
         assert_eq!(
             (e.loop_start_beats, e.loop_end_beats, e.loop_end_seconds),
             (0, 8 * CLAP_BEATTIME_FACTOR, 4 * CLAP_SECTIME_FACTOR)
         );
         assert_eq!((e.bar_start, e.bar_number, e.tsig_num, e.tsig_denom), (4 * CLAP_BEATTIME_FACTOR, 1, 3, 4));
-        let stopped = transport_event(&engine::TransportInfo { playing: false, looping: None, ..song });
+        let stopped = transport_event(&engine::TransportInfo { playing: false, looping: None, ..song }, 48000);
         assert_eq!(stopped.flags & (CLAP_TRANSPORT_IS_PLAYING | CLAP_TRANSPORT_IS_LOOP_ACTIVE), 0);
         // A plugin processes with it (and without it on the next block).
         let p = haze_eq();

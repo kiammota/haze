@@ -9,7 +9,7 @@ license.workspace = true
 default = [
     "vst3", "vst2", "export-flac", "export-mp3", "export-ogg", "midi-io", "device", "fl-native", "rpc", "plugin-windows",
     "stock-soft-clipper", "stock-filter", "stock-peak-controller", "stock-limiter", "stock-reverb", "stock-delay",
-    "stock-parametric-eq-2",
+    "stock-parametric-eq-2", "stock-vocal-tune",
     "stock-trio", "stock-citrus", "stock-smith", "stock-slicer", "stock-drum-sampler", "stock-soundfont",
 ]
 # Hosting VST 3 and VST 2 plugins (the session's features).
@@ -34,6 +34,7 @@ plugin-windows = []
 stock-soft-clipper = ["session/stock-soft-clipper", "dep:haze-clip"]
 stock-filter = ["session/stock-filter", "dep:haze-filter"]
 stock-peak-controller = ["session/stock-peak-controller", "dep:haze-peak"]
+stock-vocal-tune = ["session/stock-vocal-tune", "dep:haze-tune"]
 stock-limiter = ["session/stock-limiter", "dep:haze-comp"]
 stock-reverb = ["session/stock-reverb", "dep:haze-verb"]
 stock-delay = ["session/stock-delay", "dep:haze-lay"]
@@ -77,6 +78,7 @@ lemon-small-fx = { path = "../../../plugins/lemon-small-fx", features = ["editor
 haze-filter = { path = "../../../plugins/haze-filter", optional = true, features = ["linked", "editor"] }
 haze-wave = { path = "../../../plugins/haze-wave", features = ["linked", "editor"] }
 haze-peak = { path = "../../../plugins/haze-peak", optional = true, features = ["linked", "editor"] }
+haze-tune = { path = "../../../plugins/haze-tune", optional = true, features = ["linked", "editor"] }
 lemon-slicer = { path = "../../../plugins/lemon-slicer", optional = true, features = ["linked", "editor"] }
 crossbeam-queue = "0.3"
 midir = { version = "0.11", optional = true }

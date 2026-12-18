@@ -1,0 +1,3 @@
+OSPRESET 1
+plugin=HazeTune	id=clap:org.lemonstudio.haze-tune	format=clap
+{"params":{"speed":{"f32":0.0},"humanize":{"f32":0.0},"flex":{"f32":0.0},"vibrato":{"f32":0.0},"formant":{"f32":0.0},"transpose":{"f32":0.0},"key":{"i32":0},"scale":{"i32":0},"preserve":{"bool":true},"mix":{"f32":100},"midi":{"i32":0},"channel":{"i32":0},"port":{"i32":0},"note-bypass":{"i32":0},"input":{"i32":0},"tracking":{"f32":55},"reference":{"f32":440},"min-hz":{"f32":55},"graph-mode":{"bool":false},"c":{"bool":true},"cs":{"bool":true},"d":{"bool":true},"ds":{"bool":true},"e":{"bool":true},"f":{"bool":true},"fs":{"bool":true},"g":{"bool":true},"gs":{"bool":true},"a":{"bool":true},"as":{"bool":true},"b":{"bool":true}},"fields":{"pitcher-source":"[]","graph":"[]"}}

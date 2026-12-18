@@ -444,7 +444,11 @@ pub fn read_with_progress_cancelled(
     }
     progress("Building project", 0.75);
     let result = match upgraded.and_then(|converted| Ok((flp::project::load(&f)?, converted))) {
-        Ok((p, converted)) => Ok((f, p, converted)),
+        Ok((p, converted)) => {
+            #[cfg(feature = "stock-vocal-tune")]
+            let p = if !crate::project_files::is_hz(path) { crate::pitcher::convert(p) } else { p };
+            Ok((f, p, converted))
+        }
         Err(flp::project::ProjectError::LegacyLayout(v)) => {
             Err((flp::project::ProjectError::LegacyLayout(v.clone()).to_string(), Some(v)))
         }

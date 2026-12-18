@@ -206,6 +206,10 @@ impl<P: Plugin> Instrument for Guarded<P> {
 }
 
 impl<P: Plugin> HostedEffect for Guarded<P> {
+    fn mixer_midi_fx(&mut self, events: &[engine::MixerMidi]) {
+        self.run((), |p| p.mixer_midi_fx(events))
+    }
+
     fn process_fx(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
         // A crash midway leaves the block as far as the plugin got; later blocks pass through untouched.
         let t0 = Instant::now();

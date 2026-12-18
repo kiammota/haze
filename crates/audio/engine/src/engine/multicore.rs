@@ -131,6 +131,7 @@ pub(super) struct MixCx<'a> {
     pub rate: u32,
     pub limit: f32,
     pub song: &'a TransportInfo,
+    pub midi: &'a [crate::MixerMidi],
     pub frames: usize,
     /// Whether the master's slots and the insert tracks' run (an export's switches).
     pub master_fx: bool,

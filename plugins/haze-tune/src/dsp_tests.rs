@@ -1,0 +1,173 @@
+// Copyright (C) 2026 ItsAlphaNeon
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::f32::consts::TAU;
+
+use super::*;
+
+fn hard() -> Settings {
+    Settings {
+        mask: 0xfff,
+        bypass: 0,
+        retune_ms: 0.0,
+        humanize: 0.0,
+        flex: 0.0,
+        formant: 0.0,
+        preserve: true,
+        transpose: 0.0,
+        register: 0,
+        minimum_hz: 55.0,
+        tracking: 0.55,
+        vibrato: 0.0,
+        mix: 1.0,
+        reference: 440.0,
+    }
+}
+
+fn midi(hz: f32) -> f32 {
+    69.0 + 12.0 * (hz / 440.0).log2()
+}
+fn hz(note: f32) -> f32 {
+    440.0 * ((note - 69.0) / 12.0).exp2()
+}
+
+/// Independent fundamental measurement from the rendered audio. Refines a known peak by
+/// projecting against quadrature sinusoids with a Hann window.
+fn amplitude(samples: &[f32], rate: f32, freq: f32) -> f32 {
+    let mut phase = 0.0f64;
+    let mut real = 0.0;
+    let mut imaginary = 0.0;
+    for (i, &sample) in samples.iter().enumerate() {
+        let frame = f64::from(sample) * (1.0 - (f64::from(TAU) * i as f64 / samples.len() as f64).cos());
+        let (sin, cos) = phase.sin_cos();
+        real += frame * cos;
+        imaginary += frame * sin;
+        phase += f64::from(TAU) * f64::from(freq) / f64::from(rate);
+    }
+    (real.hypot(imaginary) / samples.len() as f64 * 2.0) as f32
+}
+
+fn peak(samples: &[f32], rate: f32, expected: f32) -> f32 {
+    (-45..=45)
+        .map(|cents| expected * (cents as f32 / 1200.0).exp2())
+        .max_by(|a, b| amplitude(samples, rate, *a).total_cmp(&amplitude(samples, rate, *b)))
+        .unwrap()
+}
+
+#[test]
+fn resolves_and_corrects_notes_in_rendered_audio_at_multiple_rates() {
+    for (rate, target, detune) in [(44100.0, 45.0, 0.35), (48000.0, 57.0, -0.36), (96000.0, 69.0, 0.39)] {
+        let mut tune = Tune::new(rate);
+        let mut output = Vec::new();
+        let mut error = 0.0f32;
+        let mut measured = 0;
+        let input_note = target + detune;
+        let input_hz = hz(input_note);
+        let started = std::time::Instant::now();
+        for i in 0..rate as usize {
+            let phase = TAU * i as f32 / rate * input_hz;
+            let x = phase.sin() * 0.35 + (phase * 2.0).sin() * 0.1 + (phase * 3.0).cos() * 0.06;
+            let (frame, m) = tune.process([x, x], hard(), None);
+            if i > rate as usize / 8 {
+                output.push(frame[0]);
+                if let Some(m) = m {
+                    measured += 1;
+                    error = error.max((m.input - input_note).abs() * 100.0);
+                }
+            }
+        }
+        let elapsed = started.elapsed();
+        let corrected_hz = peak(&output, rate, hz(target));
+        let correction_error = (midi(corrected_hz) - target).abs() * 100.0;
+        eprintln!(
+            "{rate:.0} Hz: F0 max {error:.2} cents across {measured} hops, output {correction_error:.2} cents, DSP {:.1} ms / audio second",
+            elapsed.as_secs_f64() * 1000.0
+        );
+        assert!(measured > 200);
+        assert!(error < 6.0);
+        assert!(correction_error < 7.0);
+        assert!(amplitude(&output, rate, corrected_hz) > 0.22);
+    }
+}
+
+#[test]
+fn latency_and_unvoiced_material_match_the_delayed_dry_signal() {
+    let rate = 48000.0;
+    let mut tune = Tune::new(rate);
+    let latency = tune.latency();
+    let mut seed = 731u32;
+    let mut input = Vec::new();
+    let mut voiced = 0;
+    let mut error = 0.0f32;
+    let settings = Settings { transpose: 7.0, ..hard() };
+    for i in 0..rate as usize {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        let x = if i == 0 { 0.9 } else { (seed as i32 as f32 / i32::MAX as f32) * 0.13 };
+        input.push(x);
+        let (frame, pitch) = tune.process([x, -x * 0.9], settings, None);
+        voiced += pitch.is_some_and(|p| p.input > 0.0) as usize;
+        let reference = i.checked_sub(latency).map_or(0.0, |j| input[j]);
+        error = error.max((frame[0] - reference).abs());
+    }
+    eprintln!("Impulse delay {latency} samples, noise voiced hops {voiced}, dry error {error}");
+    assert_eq!(latency, 1680);
+    assert_eq!(voiced, 0);
+    assert_eq!(error, 0.0);
+}
+
+#[test]
+fn target_selection_respects_scale_reference_transpose_and_midi() {
+    assert_eq!(note_mask(2, 1, 0xfff), 0xad6);
+    assert_eq!(nearest(60.2, 1 << 7), Some(55.0));
+    let rate = 48000.0;
+    let mut tune = Tune::new(rate);
+    let settings = Settings { reference: 444.0, transpose: 2.0, ..hard() };
+    let pitch = (0..12000)
+        .filter_map(|i| {
+            let sample = (TAU * 444.0 * i as f32 / rate).sin() * 0.4;
+            tune.process([sample; 2], settings, Some(66.0)).1
+        })
+        .last()
+        .unwrap();
+    assert!((pitch.input - 69.0).abs() < 0.1);
+    assert!((pitch.output - 68.0).abs() < 0.001);
+}
+
+#[test]
+fn vowel_spectrum_preserves_its_first_resonance_during_transpose() {
+    let rate = 48000.0;
+    let f0 = 120.0;
+    let mut preserve = Tune::new(rate);
+    let mut shift = Tune::new(rate);
+    let mut kept = Vec::new();
+    let mut moved = Vec::new();
+    let settings = Settings { mask: 0, transpose: 5.0, ..hard() };
+    let harmonics: Vec<_> = (1..=18)
+        .map(|harmonic| {
+            let frequency = harmonic as f32 * f0;
+            let resonance = (-0.5 * ((frequency - 720.0) / 110.0).powi(2)).exp();
+            (frequency, 0.23 * resonance + 0.06 / harmonic as f32)
+        })
+        .collect();
+    for i in 0..24000 {
+        let t = i as f32 / rate;
+        let dry = harmonics.iter().map(|&(f, a)| a * (TAU * f * t).sin()).sum();
+        let (a, _) = preserve.process([dry; 2], settings, None);
+        let (b, _) = shift.process([dry; 2], Settings { preserve: false, ..settings }, None);
+        if i > 8000 {
+            kept.push(a[0]);
+            moved.push(b[0]);
+        }
+    }
+    let shifted_f0 = f0 * (5.0f32 / 12.0).exp2();
+    let formant = |samples: &[f32]| {
+        (2..=10)
+            .map(|i| i as f32 * shifted_f0)
+            .max_by(|a, b| amplitude(samples, rate, *a).total_cmp(&amplitude(samples, rate, *b)))
+            .unwrap()
+    };
+    let (preserved, shifted) = (formant(&kept), formant(&moved));
+    eprintln!("First resonance: input 720 Hz, preserved {preserved:.1} Hz, preservation off {shifted:.1} Hz");
+    assert!((preserved - 720.0).abs() < 100.0);
+    assert!(shifted - preserved > 100.0);
+}
