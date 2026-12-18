@@ -5052,8 +5052,6 @@ pub fn scheduled_notes(project: &Project, mode: PlayMode) -> Vec<(u64, u64, usiz
         .collect()
 }
 
-    use crate::instrument::Instrument;
-    use std::sync::Mutex;
 fn schedule(project: &Project, mode: PlayMode, report: &mut EngineReport) -> (Vec<Sched>, u64) {
     let pattern_notes =
         |n: u16| project.patterns.iter().find(|p| p.number == n).map(|p| p.notes.as_slice()).unwrap_or(&[]);
@@ -5166,6 +5164,8 @@ fn schedule(project: &Project, mode: PlayMode, report: &mut EngineReport) -> (Ve
 mod tests {
     // spec: audio/pattern-controls.md (note repeat and channel control points, measured in FL)
     use super::*;
+    use crate::instrument::Instrument;
+    use std::sync::Mutex;
 
     /// A real-time audio thread waiting for a plugin gets it once the UI thread holding it on the same core is done,
     /// not after the whole wait. Linux; skipped where the test may not run real-time.
