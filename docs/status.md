@@ -5,7 +5,7 @@ that is not implemented yet are greyed out in the application: hovering one says
 clicking it does nothing. Not everything missing has a control: many features of FL Studio are simply absent from the
 menus, and a few controls look live but change nothing heard (the Release lanes of the piano roll and the graph
 editor, the rack's Loop step channels / Loop all channels). The full, item-by-item roadmap lives on the
-[Discord server](https://discord.gg/yC2uCuGs3M).
+[roadmap](../ROADMAP.md).
 
 ✅ usable · 🚧 partial · ❌ not available yet
 

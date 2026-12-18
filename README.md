@@ -56,7 +56,7 @@ Haze inherits a broad music-production foundation and continues to develop it. T
 | **Export** | Audio export to WAV, FLAC, MP3, and OGG, depending on the build configuration. |
 | **Customization** | Themes and interface preferences. |
 
-The underlying feature set is still being refined. See [the feature status and development notes](docs/status.md) for a more detailed view of what is complete, partial, or not yet available.
+The underlying feature set is still being refined. See [the feature status and development notes](docs/status.md) and the [v0.1.0 roadmap](ROADMAP.md) for a detailed view of what is complete, partial, or still planned.
 
 ### Project compatibility
 

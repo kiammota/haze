@@ -99,7 +99,7 @@ jobs:
         run: cargo check --locked -p haze
         env:
           HAZE_CHANNEL: stable
-          HAZE_VERSION: 0.0.1
+          HAZE_VERSION: 0.1.0
 
       - name: Test the release scripts
         if: runner.os == 'Linux'
