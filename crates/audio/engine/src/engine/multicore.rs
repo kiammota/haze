@@ -22,10 +22,8 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use super::{
-    instrument_job, mix_track, pdc, render_voice, render_voice_into, InstClip, InstCx, InstLane, InstTuning, Lane,
-    MixTrack, Voice,
-};
+use super::{mix_track, pdc, render_voice, render_voice_into, InstClip, InstTuning, Lane, MixTrack, Voice};
+use super::instruments::{instrument_job, InstCx, InstLane};
 use crate::parallel::{Graph, Pool};
 use crate::TransportInfo;
 
@@ -840,6 +838,7 @@ pub(super) mod tests {
     use super::LoadGate;
     use crate::effects;
     use crate::parallel::Pool;
+    use std::sync::Mutex;
     use model::{Channel, MixerTrack, Note, Pattern, SlotPlugin};
 
     /// A small pseudo-random generator, so the projects are the same every run.
