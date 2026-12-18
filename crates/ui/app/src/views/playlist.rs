@@ -1460,6 +1460,15 @@ mod waveform_tests {
     use super::{audio_rows_at, waveform_source_ms};
 
     #[test]
+    fn waveform_preserves_stereo_peaks_and_level() {
+        let sample = engine::Sample { rate: 48000, left: vec![0.75, -0.25], right: vec![-0.75, 0.25] };
+        let wave = crate::file_drop::waveform(&sample);
+        assert_eq!(wave.range(0, 1), Some((-0.75, 0.75)));
+        let quiet = engine::Sample { rate: 48000, left: vec![0.125], right: vec![-0.125] };
+        assert_eq!(crate::file_drop::waveform(&quiet).range(0, 1), Some((-0.125, 0.125)));
+    }
+
+    #[test]
     fn audio_indicator_follows_clip_activity() {
         let path = std::env::temp_dir().join(format!("haze-activity-{}.wav", std::process::id()));
         engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 48000, &[0.5; 96000]).unwrap();

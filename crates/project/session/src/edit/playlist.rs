@@ -988,7 +988,7 @@ pub enum PickKind {
     Automation,
 }
 
-/// A waveform summary for drawing audio clips: min/max per `per` frames (left channel + right mixed).
+/// A waveform summary for drawing audio clips: min/max across both channels per `per` frames.
 #[derive(Debug, Clone)]
 pub struct Wave {
     pub rate: u32,
@@ -1043,9 +1043,8 @@ impl Wave {
             .map(|(left, right)| {
                 let (mut lo, mut hi) = (f32::MAX, f32::MIN);
                 for (&left, &right) in left.iter().zip(right) {
-                    let value = (left + right) * 0.5;
-                    lo = lo.min(value);
-                    hi = hi.max(value);
+                    lo = lo.min(left.min(right));
+                    hi = hi.max(left.max(right));
                 }
                 (lo, hi)
             })

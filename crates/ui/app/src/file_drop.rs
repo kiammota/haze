@@ -264,22 +264,7 @@ pub(crate) fn import_key(path: &Path, target: Target, generation: u64) -> Import
 /// Builds the same 64-frame min/max waveform summary used by `Samples::wave`, but on the import worker rather than the
 /// UI thread. This keeps dropping a long recording responsive all the way through clip creation.
 pub(crate) fn waveform(sample: &engine::Sample) -> crate::playlist::Wave {
-    const PER: usize = 64;
-    let peaks = sample
-        .left
-        .chunks(PER)
-        .zip(sample.right.chunks(PER))
-        .map(|(left, right)| {
-            let (mut lo, mut hi) = (f32::MAX, f32::MIN);
-            for (l, r) in left.iter().zip(right) {
-                let value = (l + r) * 0.5;
-                lo = lo.min(value);
-                hi = hi.max(value);
-            }
-            (lo, hi)
-        })
-        .collect();
-    crate::playlist::Wave::new(sample.rate, sample.frames(), PER, peaks)
+    crate::playlist::Wave::from_sample(sample)
 }
 
 /// Fully decodes the file and verifies that it contains usable, finite audio frames. A metadata stamp before and after

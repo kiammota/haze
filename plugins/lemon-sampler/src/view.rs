@@ -855,6 +855,49 @@ fn wave_line(
     };
     let cols = (area.w.max(1.0) * 2.0) as usize;
     let per = vl / cols as f64;
+    if per >= fr.step.max(1) as f64 {
+        // Each column covers a range of frames. Preserve its extrema so short peaks
+        // survive zooming out, including opposite-phase stereo signals.
+        let mut upper = Vec::with_capacity(cols);
+        let mut lower = Vec::with_capacity(cols);
+        for i in 0..cols {
+            let start = (v0 + i as f64 * per).floor().max(0.0) as usize;
+            let end = (v0 + (i + 1) as f64 * per).ceil().min(n as f64) as usize;
+            let step = fr.step.max(1);
+            let a = start.saturating_sub(fr.first) / step;
+            let b = end.saturating_sub(fr.first).div_ceil(step).min(fr.left.len()).min(fr.right.len());
+            if a >= b || start >= n {
+                continue;
+            }
+            let (lo, hi) = (a..b).fold((f32::MAX, f32::MIN), |(lo, hi), j| {
+                let (l, r) = (fr.left[j], fr.right[j]);
+                let (a, b) = match side {
+                    Side::Left => (l, l),
+                    Side::Right => (r, r),
+                    Side::Mid => (l.min(r), l.max(r)),
+                };
+                (lo.min(a), hi.max(b))
+            });
+            let x = area.x + (i as f32 + 0.5) * 0.5;
+            upper.push((x, cy - hi * amp));
+            lower.push((x, cy - lo * amp));
+        }
+        upper.extend(lower.into_iter().rev());
+        c.push_clip(area);
+        match tones {
+            Some((t, w)) => {
+                let px = 1.0 / c.scale;
+                let frame = |x: f32| v0 + f64::from((x - area.x) / area.w) * vl;
+                c.fill_polygon_columns(&upper, &mut |x| {
+                    let tone = t.span(frame(x - px / 2.0), frame(x + px / 2.0));
+                    w.colour(tone.centroid(), tone.band_powers()).unwrap_or(col)
+                });
+            }
+            None => c.fill_polygon(&upper, col),
+        }
+        c.pop_clip();
+        return;
+    }
     let mut pts = Vec::with_capacity(cols + 2);
     if per >= 1.0 {
         for i in 0..=cols {

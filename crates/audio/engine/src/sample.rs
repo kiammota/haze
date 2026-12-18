@@ -215,7 +215,7 @@ pub fn peaks(path: &Path) -> Result<Peaks, SampleError> {
     let mut source_frames = 0usize;
     let mut pending_silence = 0usize;
     let mut builder = PeakBuilder::new(WAVEFORM_PEAK_FRAMES);
-    let mut buf = Vec::new();
+    let mut buf: Vec<f32> = Vec::new();
     'packets: loop {
         let packet = match format.next_packet() {
             Ok(Some(p)) => p,
@@ -234,7 +234,7 @@ pub fn peaks(path: &Path) -> Result<Peaks, SampleError> {
                         pending_silence = pending_silence.saturating_add(n);
                     } else {
                         for _ in 0..n {
-                            push_source_frame(&mut builder, &mut source_frames, skip, limit, 0.0);
+                            push_source_frame(&mut builder, &mut source_frames, skip, limit, (0.0, 0.0));
                         }
                     }
                 }
@@ -249,7 +249,7 @@ pub fn peaks(path: &Path) -> Result<Peaks, SampleError> {
             }
             (skip, limit) = moov.as_deref().and_then(|m| mp4_trim(m, rate)).unwrap_or((0, fact_frames));
             for _ in 0..silence.saturating_add(pending_silence) {
-                push_source_frame(&mut builder, &mut source_frames, skip, limit, 0.0);
+                push_source_frame(&mut builder, &mut source_frames, skip, limit, (0.0, 0.0));
             }
             pending_silence = 0;
         }
@@ -261,7 +261,7 @@ pub fn peaks(path: &Path) -> Result<Peaks, SampleError> {
                 break 'packets;
             }
             let right = if channels > 1 { frame[1] } else { frame[0] };
-            push_source_frame(&mut builder, &mut source_frames, skip, limit, (frame[0] + right) * 0.5);
+            push_source_frame(&mut builder, &mut source_frames, skip, limit, (frame[0].min(right), frame[0].max(right)));
         }
     }
     if rate == 0 {
@@ -285,11 +285,11 @@ impl PeakBuilder {
         Self { per: per.max(1), frames: 0, in_peak: 0, low: f32::MAX, high: f32::MIN, values: Vec::new() }
     }
 
-    fn push(&mut self, value: f32) {
+    fn push(&mut self, (low, high): (f32, f32)) {
         self.frames = self.frames.saturating_add(1);
         self.in_peak += 1;
-        self.low = self.low.min(value);
-        self.high = self.high.max(value);
+        self.low = self.low.min(low);
+        self.high = self.high.max(high);
         if self.in_peak == self.per {
             self.values.push((self.low, self.high));
             self.in_peak = 0;
@@ -311,7 +311,7 @@ fn push_source_frame(
     source_frames: &mut usize,
     skip: usize,
     limit: Option<usize>,
-    value: f32,
+    value: (f32, f32),
 ) {
     if *source_frames >= skip && limit.is_none_or(|n| *source_frames < skip.saturating_add(n)) {
         builder.push(value);
@@ -1381,8 +1381,7 @@ mod tests {
                 .zip(sample.right.chunks(WAVEFORM_PEAK_FRAMES))
                 .map(|(left, right)| {
                     left.iter().zip(right).fold((f32::MAX, f32::MIN), |(low, high), (&left, &right)| {
-                        let value = (left + right) * 0.5;
-                        (low.min(value), high.max(value))
+                        (low.min(left.min(right)), high.max(left.max(right)))
                     })
                 })
                 .collect();
