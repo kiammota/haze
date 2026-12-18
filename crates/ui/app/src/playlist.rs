@@ -3062,8 +3062,8 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                     if let Some(row) = audio {
                         if opens == Some(Some(crate::shortcuts::ClipOpen::Channel)) {
                             s.rack.select_only(row);
-                            s.session.pending_open = Some(row);
                             app.focus_channel(row);
+                            app.open_channel_window(row);
                         }
                     } else if let Some(row) = auto {
                         // Not a hosted plugin: its window is the channel window, opened now.

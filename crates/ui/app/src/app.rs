@@ -24335,8 +24335,10 @@ mod tests {
         };
         tap(&mut app, &mut c, 1);
         assert_eq!(app.state.session.pending_open, None, "one click only selects");
+        app.state.session.plugins.sampler_failed.push(row);
         tap(&mut app, &mut c, 1);
         assert_eq!(app.state.session.pending_open, Some(row), "a double click opens the clip's sampler");
+        assert!(!app.state.session.plugins.sampler_failed.contains(&row), "opening retries a failed sampler");
         assert_eq!(app.state.selected_channel, row);
         assert_eq!(app.state.rack.sel, std::collections::BTreeSet::from([row]));
         app.state.session.pending_open = None;
