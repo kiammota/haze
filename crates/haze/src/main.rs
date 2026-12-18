@@ -114,6 +114,12 @@ struct FrameLog {
     input: Option<Instant>,
     steps: u64,
     last_steps: u64,
+    window_events: u64,
+    device_events: u64,
+    user_events: u64,
+    last_window_events: u64,
+    last_device_events: u64,
+    last_user_events: u64,
     last_report: Instant,
 }
 
@@ -128,6 +134,12 @@ impl FrameLog {
             input: None,
             steps: 0,
             last_steps: 0,
+            window_events: 0,
+            device_events: 0,
+            user_events: 0,
+            last_window_events: 0,
+            last_device_events: 0,
+            last_user_events: 0,
             last_report: start,
         };
         // Wall-clock start (Unix seconds), to line the log up with a script driving the app.
@@ -750,9 +762,15 @@ impl Shell {
                     external_pending,
                     ui_pending_or_damage,
                 ) = self.app.idle_wake_diagnostics();
+                let window_events = log.window_events.saturating_sub(log.last_window_events);
+                let device_events = log.device_events.saturating_sub(log.last_device_events);
+                let user_events = log.user_events.saturating_sub(log.last_user_events);
+                let steps = log.steps.saturating_sub(log.last_steps);
+                let associated = window_events.saturating_add(device_events).saturating_add(user_events);
+                let unattributed = steps.saturating_sub(associated);
                 log.line(format_args!(
-                    "steps {} over {:.3} s schedule={} animating={} damage={} monitor={} pending_scheduler={} transport={} signal={} meters={} loading={} external={} ui_pending={}",
-                    log.steps - log.last_steps,
+                    "steps {} over {:.3} s schedule={} animating={} damage={} monitor={} pending_scheduler={} transport={} signal={} meters={} loading={} external={} ui_pending={} sources(window={} device={} user={} unattributed={})",
+                    steps,
                     elapsed.as_secs_f64(),
                     self.app.needs_schedule(),
                     self.app.animating(),
@@ -764,9 +782,16 @@ impl Shell {
                     meter_or_monitor,
                     loading,
                     external_pending,
-                    ui_pending_or_damage
+                    ui_pending_or_damage,
+                    window_events,
+                    device_events,
+                    user_events,
+                    unattributed
                 ));
                 log.last_steps = log.steps;
+                log.last_window_events = log.window_events;
+                log.last_device_events = log.device_events;
+                log.last_user_events = log.user_events;
                 log.last_report = now;
             }
             let took = now.elapsed().as_secs_f64() * 1000.0;
@@ -932,6 +957,9 @@ impl ApplicationHandler for Shell {
 
     fn user_event(&mut self, el: &ActiveEventLoop, _e: ()) {
         // A wake (see `wake_ui`): `about_to_wait` follows and ticks.
+        if let Some(log) = &mut self.frames {
+            log.user_events += 1;
+        }
         WAKE_PENDING.store(false, std::sync::atomic::Ordering::Release);
         // Unless a modal loop (a plugin's menu, a file dialog) holds up winit's: then tick from here (see `stall`).
         if self.watchdog.take() {
@@ -974,6 +1002,9 @@ impl ApplicationHandler for Shell {
     /// Raw mouse motion drives a locked scroll-bar drag; the hidden cursor is held at the anchor. Held in a detached
     /// window, the motion goes to that window's surface.
     fn device_event(&mut self, _el: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
+        if let Some(log) = &mut self.frames {
+            log.device_events += 1;
+        }
         // While a finger holds the drag its own moves drive it (`touch_event`); a system that also reports them as raw
         // motion would move it twice.
         if let (DeviceEvent::MouseMotion { delta }, None) = (event, self.touch) {
@@ -982,6 +1013,9 @@ impl ApplicationHandler for Shell {
     }
 
     fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        if let Some(log) = &mut self.frames {
+            log.window_events += 1;
+        }
         if let WindowEvent::Touch(touch) = event {
             return self.touch_event(el, id, touch);
         }
