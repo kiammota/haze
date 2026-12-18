@@ -887,9 +887,10 @@ impl FxKey {
         }
     }
 
-    /// Stretch ratio for a sample of `secs` seconds: TIME's target length when set, else MUL.
+    /// Stretch ratio for a sample of `secs` seconds: MUL scales the TIME target when set.
     pub fn ratio_for(&self, secs: f64) -> f64 {
-        if self.time > 0.0 && secs > 0.0 { f64::from(self.time) / secs } else { f64::from(self.ratio) }
+        let time_ratio = if self.time > 0.0 && secs > 0.0 { f64::from(self.time) / secs } else { 1.0 };
+        time_ratio * f64::from(self.ratio)
     }
 }
 
@@ -994,6 +995,13 @@ impl SamplerParams {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stretch_multiplier_scales_fitted_time() {
+        let key = FxKey { stretch: true, time: 0.75, ratio: 2.0, ..FxKey::neutral() };
+        assert!((key.ratio_for(1.0) - 1.5).abs() < 1e-6);
+        assert!((FxKey { time: 0.0, ..key }.ratio_for(1.0) - 2.0).abs() < 1e-6);
+    }
 
     #[test]
     fn editor_edits_reach_the_sound_without_the_host() {

@@ -56,8 +56,8 @@ pub struct Block {
     pub root: i32,
     /// Fine tune plus pitch bend, in cents.
     pub cents: f64,
-    /// Resample and the realtime stretch methods: the stretch ratio (MUL) and TIME's target length in seconds (which
-    /// overrides the ratio); the realtime methods also the PITCH shift in cents (spec §5.6).
+    /// Resample and realtime stretch use MUL and the optional TIME target in seconds. Realtime methods also
+    /// use PITCH in cents (spec §5.6).
     pub ts_cents: f64,
     pub ts_ratio: f64,
     pub ts_time: Option<f64>,
@@ -836,11 +836,10 @@ impl Engine {
         }
     }
 
-    /// How many times its length the current sample lasts in Resample or a realtime method: TIME's length when set,
-    /// else MUL (spec §5.6).
+    /// How many times its length the current sample lasts: MUL scales TIME when set.
     fn stretch_factor(b: &Block, (frames, rate): (usize, u32)) -> f64 {
         let ratio = match b.ts_time {
-            Some(t) if frames > 0 => t / (frames as f64 / f64::from(rate.max(1))),
+            Some(t) if frames > 0 => t / (frames as f64 / f64::from(rate.max(1))) * b.ts_ratio,
             _ => b.ts_ratio,
         };
         ratio.max(1e-3)
@@ -1920,6 +1919,21 @@ mod tests {
             out.extend_from_slice(&l);
         }
         out
+    }
+
+    #[test]
+    fn fitted_time_and_multiplier_apply_in_resample_and_realtime_modes() {
+        for realtime in [false, true] {
+            let mut e = Engine::new(48000.0);
+            e.sample = Some(Arc::new(sine(440.0, 48000)));
+            let b = Block { realtime, ts_time: Some(0.75), ts_ratio: 2.0, ..Block::default() };
+            let out = play(&mut e, 60, &b, 2.0);
+            let expected = if realtime { 440.0 } else { 440.0 / 1.5 };
+            let f = hz(&out[12000..28000]);
+            assert!((f - expected).abs() < 4.0, "realtime {realtime}: {f} Hz");
+            assert!(rms(&out[60000..68000]) > 0.1, "still playing at 1.3 s");
+            assert!(rms(&out[80000..90000]) < 0.01, "finished at 1.5 s");
+        }
     }
 
     // spec §5.6: the realtime methods stretch while the voice plays; the key and PITCH move only the pitch.

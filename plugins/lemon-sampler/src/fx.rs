@@ -629,6 +629,20 @@ fn trim(s: &mut Sides, lp: &mut Option<(usize, usize)>, v: u32) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn offline_stretch_uses_fitted_time_multiplier_and_pitch() {
+        let left: Vec<f32> =
+            (0..48000).map(|i| (std::f32::consts::TAU * 440.0 * i as f32 / 48000.0).sin() * 0.5).collect();
+        let raw = Sample { rate: 48000, right: left.clone(), left };
+        let key = FxKey { rate: 48000, stretch: true, time: 0.75, ratio: 2.0, shift: 1200.0, ..FxKey::neutral() };
+        let built = build(&raw, &Source::default(), &key);
+        assert_eq!(built.sample.frames(), 72000);
+        let xs = &built.sample.left[12000..48000];
+        let crossings = xs.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count();
+        let hz = crossings as f64 * 48000.0 / xs.len() as f64;
+        assert!((hz - 880.0).abs() < 4.0, "{hz} Hz");
+    }
+
     fn key(fx: SampleFx) -> FxKey {
         FxKey { fx, ..FxKey::neutral() }
     }

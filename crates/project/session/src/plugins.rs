@@ -1871,6 +1871,34 @@ fn stretch_params(sound: &model::ChannelSound) -> [(&'static str, serde_json::Va
     ]
 }
 
+#[cfg(test)]
+mod stretch_mapping_tests {
+    use super::*;
+
+    #[test]
+    fn fl_stretch_fields_round_trip_in_every_processing_mode() {
+        use lemon_sampler::params as sp;
+        for (index, mode) in sp::STRETCH_FILE.into_iter().enumerate() {
+            let stored = [(768.0f32).to_bits(), (-700i32) as u32, (-10000i32) as u32, mode as u32];
+            let sound = model::ChannelSound { stretch: stored, ..Default::default() };
+            let params = stretch_params(&sound);
+            assert_eq!(params[0].1["i32"].as_i64(), Some(index as i64));
+            let mut back = [0; 4];
+            for (name, value) in params {
+                let (label, norm) = match name {
+                    "ts_mode" => ("Stretching method", index as f64 / (sp::STRETCH_FILE.len() - 1) as f64),
+                    "ts_mul" => ("Time stretch (multiplicator)", value["f32"].as_f64().unwrap()),
+                    "ts_pitch" => ("Pitch shift", value["f32"].as_f64().unwrap()),
+                    "ts_time" => ("Time stretch (time)", value["f32"].as_f64().unwrap()),
+                    _ => unreachable!(),
+                };
+                assert!(stretch_param(label, norm, &mut back));
+            }
+            assert_eq!(back, stored, "mode {mode}");
+        }
+    }
+}
+
 /// Lemon Sampler's parameters for a channel's sample settings: start and length, the precomputed effects and the loop
 /// options (spec: audio/precomputed-effects.md "Settings"), the channel filter (audio/channel-filter.md: knob
 /// positions = stored / 256) and the declick mode (audio/declick.md). "Use loop points" only when the file has the
