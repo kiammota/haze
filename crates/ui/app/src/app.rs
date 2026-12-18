@@ -7541,7 +7541,13 @@ impl App {
                     self.damage_band(HINT_RECT);
                 }
                 Drag::Knob { id, y0, v0 } => {
-                    self.state.set_knob(id, v0 - (y - y0) * id.drag_rate());
+                    let delta = -(y - y0) * id.drag_rate();
+                    let value = if id == crate::knobs::KnobId::MasterPitch {
+                        0.5 + ui::magnetic_pitch((v0 - 0.5) * 2400.0, delta * 2400.0, 1200.0) / 2400.0
+                    } else {
+                        v0 + delta
+                    };
+                    self.state.set_knob(id, value);
                     self.record_knob(id);
                     self.multilink_knob(id.target());
                     self.hint = Cow::Owned(self.state.knob_text(id));

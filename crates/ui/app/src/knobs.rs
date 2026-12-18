@@ -390,7 +390,7 @@ mod tests {
         s.set_knob(KnobId::MasterVol, 0.8);
         assert_eq!(s.knob_text(KnobId::MasterVol), "Main volume: 100%  0.0dB  1.00");
         s.set_knob(KnobId::MasterPitch, 0.5 + 0.1 / 24.0);
-        assert_eq!(s.knob_text(KnobId::MasterPitch), "Master pitch: 0 cents", "close enough: snaps");
+        assert_eq!(s.knob_text(KnobId::MasterPitch), "Master pitch: +10 cents", "direct values retain cents");
         s.set_knob(KnobId::MasterPitch, 0.5 + 1.5 / 24.0);
         assert_eq!(s.knob_text(KnobId::MasterPitch), "Master pitch: +150 cents", "between semitones it is smooth");
         s.set_knob(KnobId::MasterPitch, 2.0);

@@ -227,6 +227,34 @@ pub fn fine_factor(id: &str) -> f32 {
     if id == "ts_mul" { 0.01 } else { 0.25 }
 }
 
+/// Magnetize TIME to beats, including each bar boundary.
+/// Keep the raw drag position so the pointer can leave each detent freely.
+fn magnetic_time(start: f32, raw: f32) -> f32 {
+    let anchor = |v: f64| (v / 4.0).round() * 4.0;
+    const UNIT: f64 = 4.0;
+    const HOLD: f64 = 0.20;
+    const EDGE: f64 = 0.42;
+    let start_steps = params::time_steps(start);
+    let a = anchor(start_steps);
+    let d = start_steps - a;
+    let raw_start = if d.abs() > 0.0 && d.abs() < UNIT * EDGE {
+        a + d.signum() * (UNIT * HOLD + d.abs() * (EDGE - HOLD) / EDGE)
+    } else {
+        start_steps
+    };
+    let steps = (raw_start + params::time_steps(raw) - start_steps).clamp(0.0, params::time_steps(1.0));
+    let a = anchor(steps);
+    let d = steps - a;
+    let steps = if d.abs() <= UNIT * HOLD {
+        a
+    } else if d.abs() < UNIT * EDGE {
+        a + d.signum() * (d.abs() - UNIT * HOLD) / (EDGE - HOLD) * EDGE
+    } else {
+        steps
+    };
+    params::time_norm(steps)
+}
+
 /// Envelope time knobs (the ones with the Set ▸ steps submenu).
 fn is_time_knob(id: &str) -> bool {
     id.starts_with("env")
@@ -485,8 +513,10 @@ pub struct Logic {
     /// Writes to the state from the editor, and how many of them the host was told of (`take_edit`).
     made: std::cell::Cell<u64>,
     told: u64,
-    /// TIME knob drags: the position before snapping to whole steps.
+    /// Raw position of the current magnetic drag.
     time_drag: f32,
+    /// Starting normalized position for a magnetic drag.
+    drag_start: f32,
 }
 
 impl Logic {
@@ -522,6 +552,7 @@ impl Logic {
             made: std::cell::Cell::new(0),
             told: 0,
             time_drag: 0.0,
+            drag_start: 0.5,
         }
     }
 
@@ -654,6 +685,7 @@ impl Logic {
                 self.begin(&id);
                 self.hint_for(&id);
                 self.time_drag = self.vals.norm(&id);
+                self.drag_start = self.time_drag;
                 self.view.pressed = Some(Target::Knob(id.clone()));
                 self.drag = Some(Drag::Knob { id });
                 return vec![Act::Lock, Act::Repaint];
@@ -898,10 +930,22 @@ impl Logic {
         if m.ctrl {
             rate *= fine_factor(&id);
         }
-        let v = if id == "ts_time" {
-            // TIME lands on whole steps; the drag itself keeps its fractions.
+        let v = if matches!(id.as_str(), "ts_pitch" | "ts_mul" | "ts_time") {
             self.time_drag = (self.time_drag - dy * rate).clamp(0.0, 1.0);
-            params::time_snap(self.time_drag)
+            match id.as_str() {
+                "ts_pitch" => 0.5 + ui::magnetic_pitch(
+                    (self.drag_start - 0.5) * 2400.0,
+                    (self.time_drag - self.drag_start) * 2400.0,
+                    1200.0,
+                ) / 2400.0,
+                // Each octave of the multiplier occupies a quarter of the knob's travel.
+                "ts_mul" => 0.5 + ui::magnetic_pitch(
+                    (self.drag_start - 0.5) * 400.0,
+                    (self.time_drag - self.drag_start) * 400.0,
+                    200.0,
+                ) / 400.0,
+                _ => magnetic_time(self.drag_start, self.time_drag),
+            }
         } else {
             self.vals.norm(&id) - dy * rate
         };
@@ -3303,7 +3347,27 @@ mod tests {
         assert!((time(&l) - 768.0).abs() < 0.05, "{}", time(&l));
     }
 
-    // spec §2.1, §2.2, §4: TIME counts bars:steps:ticks, its menu leaves the method alone, drags land on whole steps.
+    // TIME counts bars:steps:ticks and retains fractional positions between beat detents.
+    #[test]
+    fn stretch_knobs_hold_reference_values_and_allow_intermediate_drag() {
+        let mut l = logic(0);
+        for (id, first, next) in [("ts_pitch", 27.5, 4.0), ("ts_mul", 103.0, 10.0), ("ts_time", 4.5, 1.5)] {
+            l.edit(id, if id == "ts_time" { 0.0 } else { 0.5 });
+            let (x, y) = centre(&l, &Target::Knob(id.into()));
+            l.down(x, y, Btn::Left, Mods::default(), false);
+            l.delta(0.0, -first, Mods::default());
+            let held = l.vals.norm(id);
+            match id {
+                "ts_pitch" => assert!(((held - 0.5) * 2400.0 - 100.0).abs() < 0.01),
+                "ts_mul" => assert!((params::mul_of(held) - 2.0).abs() < 1e-5),
+                _ => assert!((params::time_steps(held) - 4.0).abs() < 1e-3),
+            }
+            l.delta(0.0, -next, Mods::default());
+            assert!(l.vals.norm(id) > held, "{id} releases its detent");
+            l.up(Btn::Left);
+        }
+    }
+
     #[test]
     fn time_knob_counts_bars_steps_and_ticks() {
         let mut l = logic(0);
@@ -3324,9 +3388,9 @@ mod tests {
         l.delta(0.0, -42.0, Mods::default());
         assert!((steps(&l) - 32.0).abs() < 1e-3, "two bars: {}", steps(&l));
         l.delta(0.0, -1.0, Mods::default());
-        assert!((steps(&l) - 32.0).abs() < 1e-3, "on whole steps: {}", steps(&l));
+        assert!((steps(&l) - 32.0).abs() < 1e-3, "beat detent: {}", steps(&l));
         l.delta(0.0, -2.0, Mods::default());
-        assert!((steps(&l) - 33.0).abs() < 1e-3, "{}", steps(&l));
+        assert!(steps(&l) > 32.0 && steps(&l) < 34.0, "between beats: {}", steps(&l));
         l.up(Btn::Left);
         // A stored time keeps its fractions.
         assert_eq!(params::time_from_file(params::time_file(17.5)), 17.5);

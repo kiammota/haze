@@ -29,6 +29,33 @@ pub use glyph::{path_data, Glyph};
 pub use text::{font_count, Face, Font, GpuGlyph, GpuGlyphRun};
 use tiny_skia::{FillRule, LineCap, LineJoin, Paint, PathBuilder, Pixmap, PremultipliedColorU8, Stroke, Transform};
 
+/// Map a continuous pitch drag to cents with a detent at each semitone.
+/// The inverse mapping at the press position keeps an existing pitch from jumping.
+pub fn magnetic_pitch(start: f32, delta: f32, limit: f32) -> f32 {
+    const HOLD: f32 = 5.0;
+    const EDGE: f32 = 22.0;
+    let nearest = |v: f32| (v / 100.0).round() * 100.0;
+    let anchor = nearest(start);
+    let offset = start - anchor;
+    let raw = if offset.abs() > 0.0 && offset.abs() < EDGE {
+        anchor + offset.signum() * (HOLD + offset.abs() * (EDGE - HOLD) / EDGE)
+    } else {
+        start
+    };
+    let raw = (raw + delta).clamp(-limit, limit);
+    let anchor = nearest(raw);
+    let offset = raw - anchor;
+    let d = offset.abs();
+    let value = if d <= HOLD {
+        anchor
+    } else if d < EDGE {
+        anchor + offset.signum() * (d - HOLD) * EDGE / (EDGE - HOLD)
+    } else {
+        raw
+    };
+    value.clamp(-limit, limit)
+}
+
 /// An axis-aligned rectangle in logical pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Rect {
@@ -1882,6 +1909,21 @@ fn poly_path(pts: &[(f32, f32)], close: bool) -> Option<tiny_skia::Path> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn pitch_drag_holds_semitones_and_releases_to_intermediate_cents() {
+        use super::magnetic_pitch;
+        for anchor in [-1200.0, -300.0, 0.0, 100.0, 1200.0] {
+            assert_eq!(magnetic_pitch(anchor, 0.0, 1200.0), anchor);
+        }
+        assert_eq!(magnetic_pitch(0.0, 103.0, 1200.0), 100.0);
+        assert_eq!(magnetic_pitch(0.0, -103.0, 1200.0), -100.0);
+        let between = magnetic_pitch(0.0, 115.0, 1200.0);
+        assert!(between > 100.0 && between < 115.0);
+        assert_eq!(magnetic_pitch(1200.0, 100.0, 1200.0), 1200.0);
+        for start in [-113.5, -99.0, 4.0, 112.0, 150.0] {
+            assert!((magnetic_pitch(start, 0.0, 1200.0) - start).abs() < 0.001);
+        }
+    }
     use super::*;
 
     #[test]

@@ -1235,7 +1235,14 @@ impl State {
         }
         if let Some((k, y0, v0)) = self.drag {
             // Value boxes: one step per BOX_DRAG px, up = higher.
-            let v = if k.stepped() { v0 + ((y0 - y) / BOX_DRAG).round() } else { v0 + (y0 - y) / 1024.0 };
+            let v = if k == Knob::Pitch {
+                let span = self.info.range.max(1) as f32 * 200.0;
+                0.5 + ui::magnetic_pitch((v0 - 0.5) * span, (y0 - y) / 1024.0 * span, span / 2.0) / span
+            } else if k.stepped() {
+                v0 + ((y0 - y) / BOX_DRAG).round()
+            } else {
+                v0 + (y0 - y) / 1024.0
+            };
             self.set_knob(k, v);
             return Reply::Repaint;
         }

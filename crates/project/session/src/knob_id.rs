@@ -178,9 +178,6 @@ pub mod piano_dlg {
     }
 }
 
-/// How close (in semitones) master pitch must get to a semitone to snap onto it.
-pub const PITCH_SNAP: f32 = 0.2;
-
 impl LfoKnob {
     pub const ALL: [LfoKnob; 7] =
         [LfoKnob::On, LfoKnob::Mode, LfoKnob::Amount, LfoKnob::Speed, LfoKnob::Tension, LfoKnob::Skew, LfoKnob::Pulse];
@@ -434,14 +431,7 @@ impl crate::session::Session {
     /// Control `id` of the project set from its knob's position `v` (0..1); the piano roll dialogs' knobs are the
     /// interface's (`State::set_knob`).
     pub fn set_knob(&mut self, id: KnobId, v: f32) {
-        let mut v = v.clamp(0.0, 1.0);
-        if id == KnobId::MasterPitch {
-            // Smooth, but pulled onto a whole semitone (+-12 range, 100 cents each) when within SNAP of it.
-            let nearest = (v * 24.0).round() / 24.0;
-            if (v - nearest).abs() * 24.0 < PITCH_SNAP {
-                v = nearest;
-            }
-        }
+        let v = v.clamp(0.0, 1.0);
         // Its command, with no step of its own (a drag's is taken at the press, `history::knob`; a controller's moves
         // make none). Nothing for the dialogs' knobs or a control whose channel, track or member is gone.
         crate::control::settle_in(self);
