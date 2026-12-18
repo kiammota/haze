@@ -52,15 +52,18 @@ impl Watchdog {
     /// Starts the watchdog thread; `wake` wakes the event loop from any thread.
     #[cfg_attr(not(windows), allow(dead_code))]
     pub fn start(self: &Arc<Self>, wake: fn()) {
-        let dog = self.clone();
+        let weak = Arc::downgrade(self);
         let run = move || loop {
+            let Some(dog) = weak.upgrade() else { break };
             let due = dog.due.load(Ordering::Acquire);
             let now = dog.nanos(Instant::now());
             if due == NONE {
-                // Until the woken tick asks for the next one (`next` unparks). Parking is coarse (the system timer),
-                // sleeping is not: due times are slept to.
-                std::thread::park_timeout(POLL);
+                // Until the next timed work is requested or the watchdog is dropped.
+                drop(dog);
+                std::thread::park();
             } else if now < due {
+                drop(dog);
+                // Parking is coarser than sleeping here, so keep the short bounded wait for due work.
                 std::thread::sleep(Duration::from_nanos(due - now).min(POLL));
             } else if dog.due.compare_exchange(due, NONE, Ordering::AcqRel, Ordering::Acquire).is_ok() {
                 // Nobody moved the due time since: the tick was missed.
@@ -85,6 +88,11 @@ impl Watchdog {
         }
     }
 
+    /// No timed UI work is pending. The next input or asynchronous wake will arm it if needed.
+    pub fn idle(&self) {
+        self.due.store(NONE, Ordering::Release);
+    }
+
     /// Whether the watchdog found a missed tick and woke the app (true once per wake).
     pub fn take(&self) -> bool {
         self.held.swap(false, Ordering::AcqRel)
@@ -95,6 +103,13 @@ impl Watchdog {
     }
 }
 
+impl Drop for Watchdog {
+    fn drop(&mut self) {
+        if let Some(thread) = self.thread.get() {
+            thread.unpark();
+        }
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;

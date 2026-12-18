@@ -776,7 +776,7 @@ impl Shell {
             }
             None => {
                 el.set_control_flow(ControlFlow::Wait);
-                self.watchdog.next(now + Duration::from_secs(60), held);
+                self.watchdog.idle();
             }
         }
     }
