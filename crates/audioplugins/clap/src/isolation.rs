@@ -1236,7 +1236,7 @@ fn run_worker() -> Result<(), String> {
                 loop {
                     if !parent_is_running(parent_id) {
                         parent_audio.header().shutdown.store(1, Ordering::Release);
-                        break;
+                        std::process::exit(0);
                     }
                     std::thread::sleep(Duration::from_millis(250));
                 }
@@ -1310,19 +1310,30 @@ fn run_worker() -> Result<(), String> {
 
 #[cfg(windows)]
 fn parent_is_running(parent_id: u32) -> bool {
-    use windows_sys::Win32::Foundation::{CloseHandle, STILL_ACTIVE};
-    use windows_sys::Win32::System::Threading::{
-        GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32First, Process32Next, PROCESSENTRY32, TH32CS_SNAPPROCESS,
     };
 
-    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, parent_id) };
-    if process.is_null() {
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snapshot == INVALID_HANDLE_VALUE || snapshot.is_null() {
         return false;
     }
-    let mut exit_code = 0u32;
-    let running = unsafe { GetExitCodeProcess(process, &mut exit_code) } != 0
-        && exit_code == STILL_ACTIVE as u32;
-    unsafe { CloseHandle(process) };
+    let mut entry = PROCESSENTRY32::default();
+    entry.dwSize = std::mem::size_of::<PROCESSENTRY32>() as u32;
+    let mut running = false;
+    if unsafe { Process32First(snapshot, &mut entry) } != 0 {
+        loop {
+            if entry.th32ProcessID == parent_id {
+                running = true;
+                break;
+            }
+            if unsafe { Process32Next(snapshot, &mut entry) } == 0 {
+                break;
+            }
+        }
+    }
+    unsafe { CloseHandle(snapshot) };
     running
 }
 
