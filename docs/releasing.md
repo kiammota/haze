@@ -122,7 +122,7 @@ gh workflow run release.yml -f dry_run=true
 ```
 
 ```bash
-gh workflow run release.yml -f dry_run=true -f rehearse_tag=v0.0.1
+gh workflow run release.yml -f dry_run=true -f rehearse_tag=v0.1.0
 ```
 
 Then download the artifacts and open each platform's build. A rehearsed build can't update itself, as there is no

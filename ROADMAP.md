@@ -69,7 +69,7 @@ The release prioritizes stability, responsiveness and coherent editing over new 
 - [ ] Validate Windows and Linux (X11/Wayland) on real systems; macOS remains experimental unless tested. Publish an honest support matrix.
 - [ ] Verify install/package, bundled plugins, first launch, configuration paths, update behavior and clean uninstall instructions.
 - [ ] Update README, docs/status.md, known limitations, HZ specification, changelog and performance report; remove stale Lemon-specific references where appropriate, preserve attribution.
-- [ ] Bump workspace version from 0.0.1 to 0.1.0; build release candidate, smoke-test packaged binaries, tag v0.1.0 and publish checksums/release notes.
+- [ ] Build the 0.1.0 release candidate, smoke-test packaged binaries, tag v0.1.0 and publish checksums/release notes.
 
 ## Release gate
 - [ ] Complete a real song from empty project through export; reopen the HZ and reproduce the result.
