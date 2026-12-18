@@ -2431,6 +2431,15 @@ impl App {
         Some((self.project_save_status, text.to_string()))
     }
 
+    /// The save toast is painted after the views. Keep its pixels in every partial repaint while it is visible.
+    /// Without this, a playlist or meter damage region can reuse stale toast pixels from another region.
+    fn project_save_damage(&self) -> Option<Rect> {
+        self.project_save_indicator().map(|_| {
+            let (w, h) = self.state.screen;
+            Rect::new((w - 300.0_f32).max(0.0), (h - 48.0_f32).max(0.0), 300.0_f32.min(w), 48.0_f32.min(h))
+        })
+    }
+
     fn start_project_save(&mut self, target: PathBuf) {
         if self.project_save.is_some() {
             let revision = self.project_save_revision.saturating_add(1);
@@ -3827,6 +3836,9 @@ impl App {
             self.damage_rect(l.r);
         }
         self.resolve_scroll();
+        if let Some(toast) = self.project_save_damage() {
+            self.damage_rect(toast);
+        }
         self.monitor_dirty = false;
         let damage = std::mem::replace(&mut self.damage, Damage::None);
         // A change that repaints the whole main window may show in a detached one too (the colours, a project opened);
@@ -16239,6 +16251,20 @@ mod tests {
         frame(&mut app, &mut whole, None);
         assert_same(&c, &whole, "the button, lit");
         crate::anim::set_clock(false);
+    }
+
+    #[test]
+    fn save_toast_is_included_in_partial_damage() {
+        let mut app = App::new(None);
+        app.state.screen = (1600.0, 900.0);
+        let _ = app.take_damage();
+        app.project_save_status = ProjectSaveStatus::Preparing;
+        app.damage_rect(Rect::new(12.0, 12.0, 8.0, 8.0));
+        let damage = app.take_damage().flatten().expect("partial damage");
+        assert!(
+            damage.iter().any(|r| r.x <= 1300.0 && r.right() >= 1599.0 && r.y <= 899.0 && r.bottom() >= 899.0),
+            "save toast is repainted with partial damage: {damage:?}"
+        );
     }
 
     /// When the palette's list rearranges, what stays slides to its place, what is new fades in and what went fades out
