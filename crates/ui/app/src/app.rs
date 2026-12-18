@@ -1428,6 +1428,7 @@ pub struct State {
     /// The browser's sample preview while it sounds, for the waveform panel's cursor and button (spec: ui/browser.md
     /// §7b), and the panel's place as last painted.
     pub browser_play: Option<crate::browser::Play>,
+    pub browser_fade: Option<crate::browser::Play>,
     pub browser_wave_rect: std::cell::Cell<Option<Rect>>,
     /// The WAV facts of the sample the waveform panel last showed (its path, read once).
     pub browser_facts: std::cell::RefCell<Option<(String, std::rc::Rc<crate::wav_facts::WavFacts>)>>,
@@ -1982,6 +1983,7 @@ impl App {
                 browser_split_click: None,
                 browser_marquee: Default::default(),
                 browser_play: None,
+                browser_fade: None,
                 browser_wave_rect: Default::default(),
                 browser_facts: Default::default(),
                 browser_drop_secs: Default::default(),
@@ -5001,6 +5003,7 @@ impl App {
             || self.remote.busy()
             || self.state.browser_marquee.borrow().is_some()
             || self.state.browser_play.is_some()
+            || self.state.browser_fade.is_some()
             || self.state.cpu.fps_view
     }
 

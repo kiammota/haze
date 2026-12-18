@@ -1371,7 +1371,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         };
         icons::draw(ui.c, row.icon, Rect::new(x + 6.0, y + 3.0, 17.0, 17.0), ic);
         if let Item::Sample(path) = &row.item {
-            let level = s.browser_play.as_ref().filter(|p| p.is_sample(path)).map_or(0.0, |p| p.level.sqrt());
+            let level = s.browser_play.as_ref().or(s.browser_fade.as_ref()).filter(|p| p.is_sample(path)).map_or(0.0, |p| p.level.sqrt());
             let cx = bw - 8.0 - if is_favorite(s, row) { 16.0 } else { 0.0 };
             ui::kit::led_level(ui.c, t, cx, y + ROW_H / 2.0, 4.0, level);
         }

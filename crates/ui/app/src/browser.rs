@@ -200,6 +200,7 @@ impl App {
             engine::sample::length(std::path::Path::new(&file)).map_or(0.0, |(n, rate)| n as f32 / rate.max(1) as f32);
         let secs = limit.map_or(file_secs, |l| file_secs.min(l.as_secs_f32()));
         let now = crate::anim::now();
+        self.state.browser_fade = None;
         self.state.browser_play = (secs > 0.0).then(|| Play {
             path: path.to_string(), since: now, secs, file_secs, level: 0.0, level_at: now,
         });
@@ -208,8 +209,8 @@ impl App {
 
     /// Stops any active browser sample audition without affecting main transport playback.
     pub(crate) fn stop_browser_preview(&mut self) {
-        if let Some(p) = self.state.browser_play.as_mut() {
-            p.secs = crate::anim::now().saturating_duration_since(p.since).as_secs_f32();
+        if let Some(p) = self.state.browser_play.take() {
+            self.state.browser_fade = Some(p);
             self.state.session.transport.stop_preview();
             self.invalidate();
         }
@@ -226,12 +227,17 @@ impl App {
 
     /// While a preview sounds, the waveform panel repaints for its cursor; when it ends the cursor goes (§7b).
     pub(crate) fn browser_play_tick(&mut self, now: std::time::Instant) {
-        let Some(p) = self.state.browser_play.as_mut() else { return };
-        let playing = p.at(now).is_some();
+        if self.state.browser_play.is_none() && self.state.browser_fade.is_none() { return; }
+        let playing = self.state.browser_play.as_ref().is_some_and(|p| p.at(now).is_some());
         let peak = self.state.session.transport.take_preview_peak();
-        p.update_level(now, if playing { peak } else { 0.0 });
-        if !playing && p.level == 0.0 {
-            self.state.browser_play = None;
+        if !playing && self.state.browser_play.is_some() {
+            self.state.browser_fade = self.state.browser_play.take();
+        }
+        if let Some(p) = self.state.browser_play.as_mut().or(self.state.browser_fade.as_mut()) {
+            p.update_level(now, if playing { peak } else { 0.0 });
+        }
+        if self.state.browser_fade.as_ref().is_some_and(|p| p.level == 0.0) {
+            self.state.browser_fade = None;
         }
         if let Some(r) = self.state.browser_wave_rect.get() {
             self.damage_rect(r);
