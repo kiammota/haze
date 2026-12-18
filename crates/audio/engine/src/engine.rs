@@ -222,15 +222,35 @@ struct ClipShape {
     tension_in: f64,
     tension_out: f64,
     gain: f32,
+    /// Index in the active arrangement, absent for a generic late-start shape.
+    clip: Option<usize>,
+    gain_from: f32,
+    gain_start: u64,
+    gain_frames: u64,
     /// Frames of the short fade a late start begins with (0 = none).
     declick: u64,
 }
 
 impl ClipShape {
+    fn gain_at(&self, age: u64) -> f32 {
+        if self.gain_frames == 0 {
+            return self.gain;
+        }
+        let t = (age.saturating_sub(self.gain_start) as f64 / self.gain_frames as f64).min(1.0) as f32;
+        self.gain_from + (self.gain - self.gain_from) * t
+    }
+
+    fn ramp_gain(&mut self, age: u64, gain: f32, frames: u64) {
+        self.gain_from = self.gain_at(age);
+        self.gain = gain;
+        self.gain_start = age;
+        self.gain_frames = frames;
+    }
+
     /// The gain `age` frames after the voice started.
     fn at(&self, age: u64) -> f32 {
         let t = self.since + age;
-        let mut g = f64::from(self.gain);
+        let mut g = f64::from(self.gain_at(age));
         if self.fade_in > 0 && t < self.fade_in {
             g *= model::fade_curve(t as f64 / self.fade_in as f64, self.tension_in);
         }
@@ -312,16 +332,15 @@ struct InstClip {
 /// without its bit plays as the overlaps make it, `model::crossfade::playing`) and the gain the record stores.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct ClipFx {
+    index: usize,
     fade_in: (f32, f32),
     fade_out: (f32, f32),
     gain: f32,
 }
 
 impl ClipFx {
-    fn of(c: &model::Clip, (fade_in, fade_out): (Option<(f32, f32)>, Option<(f32, f32)>)) -> Option<ClipFx> {
-        let fx =
-            ClipFx { fade_in: fade_in.unwrap_or((0.0, 0.0)), fade_out: fade_out.unwrap_or((0.0, 0.0)), gain: c.gain() };
-        (fx.fade_in.0 > 0.0 || fx.fade_out.0 > 0.0 || fx.gain != 1.0).then_some(fx)
+    fn of(index: usize, c: &model::Clip, (fade_in, fade_out): (Option<(f32, f32)>, Option<(f32, f32)>)) -> ClipFx {
+        ClipFx { index, fade_in: fade_in.unwrap_or((0.0, 0.0)), fade_out: fade_out.unwrap_or((0.0, 0.0)), gain: c.gain() }
     }
 }
 
@@ -1601,6 +1620,10 @@ impl Engine {
                     tension_in: 0.0,
                     tension_out: 0.0,
                     gain: 1.0,
+                    clip: None,
+                    gain_from: 1.0,
+                    gain_start: 0,
+                    gain_frames: 0,
                     declick: 0,
                 };
                 let declick = (LATE_START_SECONDS * f64::from(self.rate)).round() as u64;
@@ -2302,6 +2325,26 @@ impl Engine {
     pub fn apply_edit(&mut self, edit: LiveEdit) {
         match edit {
             // What a new start of playback puts back (`ChannelState::reset`, `MixTrack::restore`) changes with each.
+            LiveEdit::ClipGain(index, gain) => {
+                // Future starts use the new level immediately. Sounding voices ramp independently.
+                for t in self.triggers.iter_mut().chain(&mut self.late) {
+                    if let Some(s) = t.shape.as_mut().filter(|s| s.clip == Some(index)) {
+                        s.ramp_gain(0, gain, 0);
+                    }
+                }
+                let frames = (f64::from(self.rate) * 0.005).round().max(1.0) as u64;
+                for v in &mut self.voices {
+                    if let Some(s) = v.shape.as_mut().filter(|s| s.clip == Some(index)) {
+                        s.ramp_gain(v.age, gain, frames);
+                    }
+                }
+                for v in &mut self.inst_shapes {
+                    if v.shape.clip == Some(index) {
+                        v.shape.ramp_gain(v.age, gain, frames);
+                        v.sent = None;
+                    }
+                }
+            }
             LiveEdit::ChannelVolume(c, v) => {
                 if let Some(ch) = self.channels.get_mut(c) {
                     ch.glide(Some(v), None, 0);
@@ -3424,6 +3467,7 @@ fn keyed_copy(ch: &mut ChannelState, library: &mut SampleLibrary, key: u16) -> O
 /// `MixerTrack` hold them. Each holds when playback starts again elsewhere, as the project's own value would.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum LiveEdit {
+    ClipGain(usize, f32),
     ChannelVolume(usize, f64),
     ChannelPan(usize, f64),
     ChannelPitch(usize, i32),
@@ -3451,6 +3495,11 @@ impl LiveEdit {
             }
         };
         match self {
+            LiveEdit::ClipGain(i, v) => {
+                if let Some(c) = project.arrangement_mut().and_then(|a| a.clips.get_mut(i)) {
+                    c.set_gain(v);
+                }
+            }
             LiveEdit::ChannelVolume(c, v) => channel(project, c, &mut |ch| ch.volume = v),
             LiveEdit::ChannelPan(c, p) => channel(project, c, &mut |ch| ch.pan = p),
             LiveEdit::ChannelPitch(c, cents) => channel(project, c, &mut |ch| ch.pitch_cents = cents),
@@ -3510,6 +3559,20 @@ pub fn live_edits(sent: &mut Project, new: &Project) -> Option<Vec<LiveEdit>> {
         return None;
     }
     let mut edits = Vec::new();
+    if sent.arrangement_index() != new.arrangement_index() {
+        return None;
+    }
+    match (sent.arrangement(), new.arrangement()) {
+        (Some(a), Some(b)) if a.clips.len() == b.clips.len() => {
+            for (i, (a, b)) in a.clips.iter().zip(&b.clips).enumerate() {
+                if a.gain() != b.gain() {
+                    edits.push(LiveEdit::ClipGain(i, b.gain()));
+                }
+            }
+        }
+        (None, None) => {}
+        _ => return None,
+    }
     for (c, (a, b)) in sent.channels.iter().zip(&new.channels).enumerate() {
         if a.volume != b.volume {
             edits.push(LiveEdit::ChannelVolume(c, b.volume));
@@ -3955,7 +4018,7 @@ fn schedule(project: &Project, mode: PlayMode, report: &mut EngineReport) -> (Ve
             }
             // spec: audio/audio-clips.md "Automatic crossfades"
             let fades = model::crossfade::playing(project, clips, project.tempo.unwrap_or(140.0));
-            for (c, &fx) in clips.iter().zip(&fades) {
+            for (index, (c, &fx)) in clips.iter().zip(&fades).enumerate() {
                 let start = u64::from(c.position);
                 let len = u64::from(c.length);
                 if !c.muted {
@@ -3998,7 +4061,7 @@ fn schedule(project: &Project, mode: PlayMode, report: &mut EngineReport) -> (Ve
                                 to_s,
                                 cents,
                                 reverse: c.reversed(),
-                                clip: ClipFx::of(c, fx),
+                                clip: Some(ClipFx::of(index, c, fx)),
                                 slide: false,
                                 colour: 0,
                                 porta: false,
@@ -6922,6 +6985,79 @@ mod tests {
         sp.play_truncated = true;
         assert_eq!(started_at(&sp, PlayMode::Song, true, 420).0, vec![(0, 60), (later, 62)], "event 30 on");
         assert_eq!(started_at(&sp, PlayMode::Song, false, 420).0, vec![(later, 62)], "the transport setting off");
+    }
+
+    #[test]
+    fn clip_gain_changes_rendered_amplitude_during_playback_and_export() {
+        use model::{Clip, ClipSource};
+        let wav = std::env::temp_dir().join(format!("engine-live-clip-gain-{}.wav", std::process::id()));
+        crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.125; 192000]).unwrap();
+        let mut p = song(vec![], vec![Clip::new(0, 384, 0, ClipSource::Channel(0))]);
+        p.channels[0].kind = ChannelKind::AudioClip;
+        p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
+        let gain = 10f32.powf(6.0 / 20.0);
+        let mut louder = p.clone();
+        louder.arrangements[0].clips[0].set_gain(gain);
+        let mut sent = p.clone();
+        let edits = live_edits(&mut sent, &louder).expect("gain is a live edit");
+        assert_eq!(sent, louder);
+        assert_eq!(edits, vec![LiveEdit::ClipGain(0, gain)]);
+        let rms = |samples: &[f32]| {
+            (samples.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>() / samples.len() as f64).sqrt()
+        };
+        let take = |e: &mut Engine, ticks: usize| {
+            let mut out = Vec::new();
+            for _ in 0..ticks {
+                out.extend_from_slice(e.next_tick().expect("audio continues").0);
+            }
+            out
+        };
+        for hosted in [false, true] {
+            let make = |project: &Project| {
+                let mut e = Engine::new(project, &mut SampleLibrary::new(None), 48000, PlayMode::Song);
+                if hosted {
+                    e.set_instrument(0, Arc::new(std::sync::Mutex::new(VoicedSampler::default())));
+                }
+                e
+            };
+            let mut e = make(&p);
+            take(&mut e, 10);
+            let before = rms(&take(&mut e, 10));
+            for &edit in &edits { e.apply_edit(edit); }
+            let transition = take(&mut e, 8);
+            let after = rms(&take(&mut e, 10));
+            assert!(before > 0.01);
+            assert!((after / before - f64::from(gain)).abs() < 0.001, "hosted={hosted}: {before} -> {after}");
+            assert!(transition.iter().all(|v| v.is_finite()));
+            let max_step = transition.windows(4).map(|w| (w[2] - w[0]).abs()).fold(0.0f32, f32::max);
+            assert!(max_step < before as f32 * 0.15, "gain should ramp: {max_step}");
+            let plain = make(&p).render_all(480);
+            let boosted = make(&louder).render_all(480);
+            let ratio = rms(&boosted[10000..20000]) / rms(&plain[10000..20000]);
+            assert!((ratio - f64::from(gain)).abs() < 0.001, "export hosted={hosted}: {ratio}");
+        }
+        let _ = std::fs::remove_file(wav);
+    }
+
+    #[test]
+    fn live_clip_gain_does_not_change_an_overlapping_clip_on_the_same_channel() {
+        use model::{Clip, ClipSource};
+        let wav = std::env::temp_dir().join(format!("engine-overlap-gain-{}.wav", std::process::id()));
+        crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.125; 192000]).unwrap();
+        let mut p = song(vec![], vec![Clip::new(0, 384, 0, ClipSource::Channel(0)), Clip::new(0, 384, 1, ClipSource::Channel(0))]);
+        p.channels[0].kind = ChannelKind::AudioClip;
+        p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
+        for hosted in [false, true] {
+            let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Song);
+            if hosted { e.set_instrument(0, Arc::new(std::sync::Mutex::new(VoicedSampler::default()))); }
+            for _ in 0..20 { e.next_tick().unwrap(); }
+            let before = e.next_tick().unwrap().0[0];
+            e.apply_edit(LiveEdit::ClipGain(0, 2.0));
+            for _ in 0..8 { e.next_tick().unwrap(); }
+            let after = e.next_tick().unwrap().0[0];
+            assert!((after / before - 1.5).abs() < 0.001, "hosted={hosted}: {before} -> {after}");
+        }
+        let _ = std::fs::remove_file(wav);
     }
 
     // spec: audio/audio-clips.md "Fades and clip gain"

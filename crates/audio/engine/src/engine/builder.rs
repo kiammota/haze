@@ -11,7 +11,7 @@ use model::{ChannelKind, ClipSource, Project, Stretching};
 use super::{
     click_bars, clip_audible, controllers, ctl_to, fallback_tone, keyed_copy, layers, marks, mix_level, multicore,
     notes, param_auto, pdc, processing_order, reversed_copy, schedule, schedule_controls, stretched_frames, rec,
-    Adjust, AutoClip, BUSY_WAIT, ChannelState, ClipFx, ClipShape, CtlEvent, CtlTo, Engine, EngineReport, Fx, FxSlot,
+    Adjust, AutoClip, BUSY_WAIT, ChannelState, ClipShape, CtlEvent, CtlTo, Engine, EngineReport, Fx, FxSlot,
     MixTrack, PlayMode, Route, Sched, SINC_W, TrackCapture, Trigger,
 };
 use crate::clock::Clock;
@@ -360,7 +360,7 @@ impl Engine {
                     // voice gains gets the channel's clip level on the clips' voices alone (`instrument_job`).
                     shape: n
                         .cut
-                        .map(|_| n.clip.unwrap_or(ClipFx { fade_in: (0.0, 0.0), fade_out: (0.0, 0.0), gain: 1.0 }))
+                        .and(n.clip)
                         .map(|fx| {
                             let ms = |v: f32| (f64::from(v.max(0.0)) * f64::from(rate) / 1000.0).round() as u64;
                             let total = Clock::frame_of_tick(rate, ppq, tick_tempo, n.tick + n.len)
@@ -373,6 +373,10 @@ impl Engine {
                                 tension_in: f64::from(fx.fade_in.1),
                                 tension_out: f64::from(fx.fade_out.1),
                                 gain: fx.gain,
+                                clip: Some(fx.index),
+                                gain_from: fx.gain,
+                                gain_start: 0,
+                                gain_frames: 0,
                                 declick: 0,
                             }
                         }),
