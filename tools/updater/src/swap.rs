@@ -78,11 +78,7 @@ fn zombie(pid: u32) -> bool {
 
 /// Puts `staged` (a file, or a `.app` folder) in place of `target`.
 pub fn replace(staged: &Path, target: &Path) -> Result<(), String> {
-    if staged.is_dir() {
-        replace_bundle(staged, target)
-    } else {
-        replace_file(staged, target)
-    }
+    if staged.is_dir() { replace_bundle(staged, target) } else { replace_file(staged, target) }
 }
 
 fn beside(target: &Path, suffix: &str) -> Result<PathBuf, String> {

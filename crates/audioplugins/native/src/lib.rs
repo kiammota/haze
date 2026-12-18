@@ -61,8 +61,7 @@ pub fn set_enabled(on: bool) {
 /// would take them (spec: plugins/fruity-abi.md "Opened projects"): only while the native host is on. Set by a
 /// second, hidden settings toggle or `HAZE_NATIVE_FIRST`; session only, like the host toggle.
 pub fn prefer_native() -> bool {
-    enabled()
-        && matches!(std::env::var("HAZE_NATIVE_FIRST").as_deref(), Ok("1") | Ok("true") | Ok("on") | Ok("yes"))
+    enabled() && matches!(std::env::var("HAZE_NATIVE_FIRST").as_deref(), Ok("1") | Ok("true") | Ok("on") | Ok("yes"))
 }
 
 /// The stored choice behind `prefer_native`, whether or not the host is on.

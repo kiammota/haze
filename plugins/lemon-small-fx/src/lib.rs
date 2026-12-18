@@ -389,14 +389,9 @@ mod tests {
             }
             assert!(s.name.starts_with("Haze"), "{}", s.name);
         }
-        let ids = [
-            <soft_clipper::HazeClip as ClapPlugin>::CLAP_ID,
-            <filter::HazeFilter as ClapPlugin>::CLAP_ID,
-        ];
-        let classes = [
-            <soft_clipper::HazeClip as Vst3Plugin>::VST3_CLASS_ID,
-            <filter::HazeFilter as Vst3Plugin>::VST3_CLASS_ID,
-        ];
+        let ids = [<soft_clipper::HazeClip as ClapPlugin>::CLAP_ID, <filter::HazeFilter as ClapPlugin>::CLAP_ID];
+        let classes =
+            [<soft_clipper::HazeClip as Vst3Plugin>::VST3_CLASS_ID, <filter::HazeFilter as Vst3Plugin>::VST3_CLASS_ID];
         for i in 0..ids.len() {
             for j in i + 1..ids.len() {
                 assert_ne!(ids[i], ids[j]);

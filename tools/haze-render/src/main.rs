@@ -48,7 +48,7 @@ fn run() -> Result<(), String> {
     }
     let [input, output] = positional.as_slice() else {
         return Err(
-            "usage: haze-render <project.flp> <out.wav> [--pattern N] [--rate HZ] [--factory DIR] [--threads N]".into()
+            "usage: haze-render <project.flp> <out.wav> [--pattern N] [--rate HZ] [--factory DIR] [--threads N]".into(),
         );
     };
 
