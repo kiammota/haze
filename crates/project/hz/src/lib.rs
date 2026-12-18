@@ -34,6 +34,9 @@ pub const MAX_CHUNK_BYTES: u64 = limits::LIMITS.max_chunk_bytes;
 pub struct Manifest {
     pub magic: String,
     pub format_version: u32,
+    pub min_reader_version: Option<u32>,
+    pub required_features: Option<Vec<String>>,
+    pub optional_features: Option<Vec<String>>,
     pub haze_version: String,
     pub project_id: String,
     pub ppq: u16,
@@ -50,6 +53,7 @@ pub struct ChunkEntry {
     pub crc32: u32,
     pub sha256: Option<String>,
     pub codec: String,
+    pub source_sha256: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -64,6 +68,8 @@ pub struct PluginState {
     pub format: String,
     pub name: String,
     pub vendor: String,
+    pub version: String,
+    pub architecture: String,
     pub data: Vec<u8>,
 }
 
@@ -138,7 +144,18 @@ fn safe_name(name: &str) -> bool {
     path.components().all(|component| match component {
         std::path::Component::Normal(part) => {
             let text = part.to_string_lossy();
-            text != "." && text != ".." && !text.ends_with(':')
+            if text == "." || text == ".." || text.ends_with(':') || text.ends_with([' ', '.']) {
+                return false;
+            }
+            let upper = text.to_uppercase();
+            let stem = upper.split('.').next().unwrap_or(&upper);
+            if matches!(stem, "CON" | "PRN" | "AUX" | "NUL")
+                || stem.starts_with("COM") && stem.as_bytes().get(3).is_some_and(u8::is_ascii_digit)
+                || stem.starts_with("LPT") && stem.as_bytes().get(3).is_some_and(u8::is_ascii_digit)
+            {
+                return false;
+            }
+            true
         }
         _ => false,
     })
@@ -246,6 +263,9 @@ fn prepare_asset(asset: &Asset) -> PreparedAsset {
         return PreparedAsset { data: asset.data.clone(), metadata: None };
     };
     let spec = reader.spec();
+    if spec.sample_format == hound::SampleFormat::Float {
+        return PreparedAsset { data: asset.data.clone(), metadata: None };
+    }
     if spec.channels == 0 || spec.sample_rate == 0 || spec.bits_per_sample == 0 {
         return PreparedAsset { data: asset.data.clone(), metadata: None };
     }
@@ -389,6 +409,14 @@ fn write_atomic_impl(
         let manifest = Manifest {
             magic: MAGIC.into(),
             format_version: FORMAT_VERSION,
+            min_reader_version: Some(1),
+            required_features: Some(vec!["crc32".into(), "sha256".into()]),
+            optional_features: Some(vec![
+                "zstd".into(),
+                "flac-assets".into(),
+                "compact-patterns".into(),
+                "compact-automations".into(),
+            ]),
             haze_version: haze_version.into(),
             project_id: project_id.into(),
             ppq,
@@ -408,6 +436,7 @@ fn write_atomic_impl(
         )?;
         if !patterns.is_empty() {
             let compact = encode_compact_patterns(patterns);
+            let source_hash = sha256_hex(project);
             write_entry_incremental(
                 &mut zip,
                 "model/patterns.hzn",
@@ -418,9 +447,13 @@ fn write_atomic_impl(
                 old_index.as_ref(),
                 &mut metrics,
             )?;
+            if let Some(chunk) = chunks.last_mut() {
+                chunk.source_sha256 = Some(source_hash);
+            }
         }
         if !automations.is_empty() {
             let compact = encode_compact_automations(automations);
+            let source_hash = sha256_hex(project);
             write_entry_incremental(
                 &mut zip,
                 "model/automations.hza",
@@ -431,6 +464,9 @@ fn write_atomic_impl(
                 old_index.as_ref(),
                 &mut metrics,
             )?;
+            if let Some(chunk) = chunks.last_mut() {
+                chunk.source_sha256 = Some(source_hash);
+            }
         }
 
         let mut plugin_dedup = BTreeMap::<String, (PluginState, usize)>::new();
@@ -461,6 +497,8 @@ fn write_atomic_impl(
                 "format": state.format,
                 "name": state.name,
                 "vendor": state.vendor,
+                "version": state.version,
+                "architecture": state.architecture,
                 "sha256": sha256_hex(&state.data)
             }));
         }
@@ -575,6 +613,7 @@ fn write_entry(
         crc32: crc32(&payload),
         sha256: (!bytes.is_empty()).then(|| sha256_hex(bytes)),
         codec: codec.into(),
+        source_sha256: None,
     });
     Ok(())
 }
@@ -628,11 +667,110 @@ fn crate_replace(target: &Path, temp: &Path) -> Result<(), String> {
     }
 }
 
+fn validate_zip_layout(target: &Path) -> Result<(), String> {
+    let bytes = std::fs::read(target).map_err(|error| error.to_string())?;
+    if bytes.len() > MAX_FILE_BYTES as usize {
+        return Err("HZ file exceeds the safe size limit".into());
+    }
+    if bytes.len() < 22 {
+        return Err("HZ container is too short".into());
+    }
+    let eocd = bytes
+        .windows(4)
+        .enumerate()
+        .rev()
+        .find_map(|(offset, signature)| (signature == b"PK\x05\x06").then_some(offset))
+        .ok_or_else(|| "HZ container has no ZIP end record".to_string())?;
+    let entry_count = u16::from_le_bytes(bytes[eocd + 10..eocd + 12].try_into().unwrap_or([0, 0])) as usize;
+    let central_size = u32::from_le_bytes(bytes[eocd + 12..eocd + 16].try_into().unwrap_or([0, 0, 0, 0])) as u64;
+    let central_offset = u32::from_le_bytes(bytes[eocd + 16..eocd + 20].try_into().unwrap_or([0, 0, 0, 0])) as u64;
+    if entry_count > MAX_ENTRIES {
+        return Err("HZ container contains too many ZIP entries".into());
+    }
+    let central_end = central_offset.checked_add(central_size).ok_or_else(|| "HZ ZIP offset overflow".to_string())?;
+    if central_end > eocd as u64 {
+        return Err("HZ ZIP central directory is outside the file".into());
+    }
+    let mut pos = central_offset as usize;
+    let mut ranges: Vec<(u64, u64, String)> = Vec::new();
+    let mut names = std::collections::BTreeSet::new();
+    for _ in 0..entry_count {
+        if pos + 46 > bytes.len() || &bytes[pos..pos + 4] != b"PK\x01\x02" {
+            return Err("HZ contains a malformed ZIP central entry".into());
+        }
+        let method = u16::from_le_bytes(bytes[pos + 10..pos + 12].try_into().unwrap_or([0, 0]));
+        let crc = u32::from_le_bytes(bytes[pos + 16..pos + 20].try_into().unwrap_or([0, 0, 0, 0]));
+        let compressed = u32::from_le_bytes(bytes[pos + 20..pos + 24].try_into().unwrap_or([0, 0, 0, 0])) as u64;
+        let uncompressed = u32::from_le_bytes(bytes[pos + 24..pos + 28].try_into().unwrap_or([0, 0, 0, 0])) as u64;
+        let name_len = u16::from_le_bytes(bytes[pos + 28..pos + 30].try_into().unwrap_or([0, 0])) as usize;
+        let extra_len = u16::from_le_bytes(bytes[pos + 30..pos + 32].try_into().unwrap_or([0, 0])) as usize;
+        let comment_len = u16::from_le_bytes(bytes[pos + 32..pos + 34].try_into().unwrap_or([0, 0])) as usize;
+        let local = u32::from_le_bytes(bytes[pos + 42..pos + 46].try_into().unwrap_or([0, 0, 0, 0])) as u64;
+        let name_end = pos
+            .checked_add(46)
+            .and_then(|position| position.checked_add(name_len))
+            .ok_or_else(|| "HZ ZIP name overflow".to_string())?;
+        if name_end + extra_len + comment_len > central_end as usize {
+            return Err("HZ ZIP central entry is outside the directory".into());
+        }
+        let name = std::str::from_utf8(&bytes[pos + 46..name_end])
+            .map_err(|_| "HZ ZIP entry name is not UTF-8".to_string())?;
+        if !safe_name(name) {
+            return Err(format!("unsafe HZ entry name: {name}"));
+        }
+        let portable = name.to_lowercase();
+        if !names.insert(portable) {
+            return Err(format!("duplicate HZ entry name: {name}"));
+        }
+        let local = local as usize;
+        if local + 30 > bytes.len() || &bytes[local..local + 4] != b"PK\x03\x04" {
+            return Err(format!("HZ local header missing for {name}"));
+        }
+        let local_name_len = u16::from_le_bytes(bytes[local + 26..local + 28].try_into().unwrap_or([0, 0])) as usize;
+        let local_extra_len = u16::from_le_bytes(bytes[local + 28..local + 30].try_into().unwrap_or([0, 0])) as usize;
+        let local_name_end = local
+            .checked_add(30)
+            .and_then(|position| position.checked_add(local_name_len))
+            .ok_or_else(|| "HZ local name overflow".to_string())?;
+        if local_name_end + local_extra_len > bytes.len() || &bytes[local + 30..local_name_end] != name.as_bytes() {
+            return Err(format!("HZ local and central headers diverge for {name}"));
+        }
+        let local_method = u16::from_le_bytes(bytes[local + 8..local + 10].try_into().unwrap_or([0, 0]));
+        let local_crc = u32::from_le_bytes(bytes[local + 14..local + 18].try_into().unwrap_or([0, 0, 0, 0]));
+        let local_compressed =
+            u32::from_le_bytes(bytes[local + 18..local + 22].try_into().unwrap_or([0, 0, 0, 0])) as u64;
+        let local_uncompressed =
+            u32::from_le_bytes(bytes[local + 22..local + 26].try_into().unwrap_or([0, 0, 0, 0])) as u64;
+        if method != local_method
+            || (local_crc != 0 && local_crc != crc)
+            || (local_compressed != 0 && local_compressed != compressed)
+            || (local_uncompressed != 0 && local_uncompressed != uncompressed)
+        {
+            return Err(format!("HZ local and central metadata diverge for {name}"));
+        }
+        let data_start = local_name_end + local_extra_len;
+        let data_end = data_start.checked_add(compressed as usize).ok_or_else(|| "HZ ZIP data overflow".to_string())?;
+        if data_end > central_offset as usize {
+            return Err(format!("HZ ZIP entry {name} overlaps metadata"));
+        }
+        ranges.push((data_start as u64, data_end as u64, name.to_string()));
+        pos = name_end + extra_len + comment_len;
+    }
+    ranges.sort_by_key(|range| range.0);
+    for pair in ranges.windows(2) {
+        if pair[0].1 > pair[1].0 {
+            return Err(format!("HZ ZIP entries overlap: {} and {}", pair[0].2, pair[1].2));
+        }
+    }
+    Ok(())
+}
+
 pub fn read_project_typed(target: &Path) -> Result<Vec<u8>, HzError> {
     read_project(target).map_err(HzError::InvalidContainer)
 }
 
 pub fn read_project(target: &Path) -> Result<Vec<u8>, String> {
+    validate_zip_layout(target)?;
     let file = File::open(target).map_err(|e| e.to_string())?;
     let mut zip = ZipArchive::new(file).map_err(|e| format!("invalid HZ container: {e}"))?;
     if zip.len() > MAX_ENTRIES {
@@ -648,6 +786,17 @@ pub fn read_project(target: &Path) -> Result<Vec<u8>, String> {
         || manifest.bpm.is_some_and(|bpm| !bpm.is_finite() || bpm <= 0.0)
     {
         return Err("invalid HZ manifest fields".into());
+    }
+    if manifest.min_reader_version.is_some_and(|version| version > FORMAT_VERSION) {
+        return Err(format!("HZ requires a newer reader version {}", manifest.min_reader_version.unwrap_or_default()));
+    }
+    for feature in manifest.required_features.iter().flatten() {
+        if !matches!(
+            feature.as_str(),
+            "crc32" | "sha256" | "zstd" | "flac-assets" | "compact-patterns" | "compact-automations"
+        ) {
+            return Err(format!("HZ requires unsupported feature {feature}"));
+        }
     }
     if manifest.magic != MAGIC || !matches!(manifest.format_version, 1 | FORMAT_VERSION) {
         return Err(format!("unsupported HZ container: magic={} version={}", manifest.magic, manifest.format_version));
@@ -673,7 +822,7 @@ pub fn read_project(target: &Path) -> Result<Vec<u8>, String> {
         if entry.compressed_size > MAX_CHUNK_BYTES || entry.compressed_size == 0 && entry.uncompressed_size != 0 {
             return Err(format!("invalid HZ sizes for chunk {}", entry.name));
         }
-        if entry.codec == "zstd"
+        if matches!(entry.codec.as_str(), "zstd" | "deflate")
             && entry.compressed_size > 0
             && entry.uncompressed_size / entry.compressed_size > limits::LIMITS.max_decompression_ratio
         {
@@ -702,6 +851,13 @@ pub fn read_project(target: &Path) -> Result<Vec<u8>, String> {
     if actual_names.len() != zip.len() {
         return Err("HZ container contains duplicate entry names".into());
     }
+    let mut portable_names = std::collections::BTreeSet::new();
+    for name in &actual_names {
+        let portable = name.to_lowercase();
+        if !portable_names.insert(portable) {
+            return Err("HZ container contains case-ambiguous duplicate entry names".into());
+        }
+    }
     for name in &names {
         if !actual_names.contains(name) {
             return Err(format!("HZ index references missing chunk {name}"));
@@ -720,6 +876,7 @@ pub fn read_project(target: &Path) -> Result<Vec<u8>, String> {
 
 /// Reads the container manifest and chunk index without decompressing project or plugin payloads.
 pub fn read_manifest_and_index(target: &Path) -> Result<(Manifest, Index), String> {
+    validate_zip_layout(target)?;
     let file = File::open(target).map_err(|e| e.to_string())?;
     let mut zip = ZipArchive::new(file).map_err(|e| format!("invalid HZ container: {e}"))?;
     if zip.len() > MAX_ENTRIES {
@@ -833,6 +990,7 @@ mod tests {
                     name: "Test".into(),
                     vendor: "Haze".into(),
                     data: state.clone(),
+                    ..Default::default()
                 },
                 PluginState {
                     plugin_id: "clap:test-2".into(),
@@ -840,6 +998,7 @@ mod tests {
                     name: "Test 2".into(),
                     vendor: "Haze".into(),
                     data: state,
+                    ..Default::default()
                 },
             ],
             &[],
@@ -883,6 +1042,7 @@ mod tests {
                 name: "Test".into(),
                 vendor: "Haze".into(),
                 data: state,
+                ..Default::default()
             }],
             &[],
         )
@@ -965,12 +1125,17 @@ mod tests {
                 name: "Test".into(),
                 vendor: "Haze".into(),
                 data: state,
+                ..Default::default()
             }],
             &[Asset { source_path: "sample.wav".into(), data: vec![0u8; 512] }],
             &patterns,
         )
         .unwrap();
         assert!(first.rewritten_chunks >= 1);
+        let (_, index) = read_manifest_and_index(&target).unwrap();
+        let project_hash = sha256_hex(&project);
+        let compact = index.chunks.iter().find(|chunk| chunk.name == "model/patterns.hzn").unwrap();
+        assert_eq!(compact.source_sha256.as_deref(), Some(project_hash.as_str()));
         let second = write_atomic_v2(
             &target,
             "Haze test",
@@ -984,6 +1149,7 @@ mod tests {
                 name: "Test".into(),
                 vendor: "Haze".into(),
                 data: vec![22u8; 4096],
+                ..Default::default()
             }],
             &[Asset { source_path: "sample.wav".into(), data: vec![0u8; 512] }],
             &patterns,

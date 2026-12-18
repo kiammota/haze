@@ -535,6 +535,8 @@ fn hz_plugin_states(proj: &Project) -> Vec<hz::PluginState> {
                         format: reference.format,
                         name: reference.name,
                         vendor: reference.vendor,
+                        version: String::new(),
+                        architecture: String::new(),
                         data: reference.state,
                     });
                 }
@@ -550,6 +552,8 @@ fn hz_plugin_states(proj: &Project) -> Vec<hz::PluginState> {
                         format: reference.format,
                         name: reference.name,
                         vendor: reference.vendor,
+                        version: String::new(),
+                        architecture: String::new(),
                         data: reference.state,
                     });
                 }
