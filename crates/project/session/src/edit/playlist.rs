@@ -922,6 +922,21 @@ pub struct Samples {
 }
 
 impl Samples {
+    /// Cache payload and entry counts. Aliases of a waveform share its published arrays.
+    pub fn cache_usage(&self) -> (usize, usize, usize, usize) {
+        let waves = self.waves.borrow();
+        let tones = self.tones.borrow();
+        let mut seen = std::collections::HashSet::new();
+        let wave_bytes = waves
+            .values()
+            .flatten()
+            .filter(|wave| seen.insert(wave.peaks.as_ptr()))
+            .map(|wave| wave.storage_bytes())
+            .sum();
+        let tone_bytes = tones.values().flatten().map(|t| t.blocks.capacity() * size_of::<dsp::tone::Tone>()).sum();
+        (waves.len(), wave_bytes, tones.len(), tone_bytes)
+    }
+
     /// The waveform of a sample path (loaded and summarised once).
     pub fn wave(&self, st: &crate::settings_file::SettingsStore, path: &str) -> Option<Rc<Wave>> {
         if let Some(w) = self.waves.borrow().get(path) {
@@ -932,7 +947,13 @@ impl Samples {
         }
         // The decode is shared with the sampler playing the file (decoded once, while the project loaded).
         let file = crate::plugins::resolve_sample(st, path);
-        let w = engine::sample::load_shared(std::path::Path::new(&file)).ok().map(|s| Rc::new(Wave::from_sample(&s)));
+        let file = std::path::Path::new(&file);
+        let wave = if engine::sample::held(file) {
+            engine::sample::load_shared(file).ok().map(|sample| Wave::from_sample(&sample))
+        } else {
+            engine::sample::peaks(file).ok().map(|p| Wave::new(p.rate, p.frames, p.per, p.values))
+        };
+        let w = wave.map(Rc::new);
         self.waves.borrow_mut().insert(path.to_string(), w.clone());
         w
     }
@@ -973,15 +994,19 @@ pub struct Wave {
     pub rate: u32,
     pub frames: usize,
     pub per: usize,
-    pub peaks: Vec<(f32, f32)>,
-    range_levels: Vec<Vec<(f32, f32)>>,
+    pub peaks: std::sync::Arc<[(f32, f32)]>,
+    range_levels: std::sync::Arc<[Vec<(f32, f32)>]>,
 }
 
 impl Wave {
+    // Below eight bins, a direct scan is cheap. Skip the first two pyramid levels to keep
+    // waveform summaries close to the size of their exact peaks.
+    const FIRST_LEVEL: usize = 3;
+
     pub fn new(rate: u32, frames: usize, per: usize, peaks: Vec<(f32, f32)>) -> Self {
         let mut range_levels = Vec::new();
         let mut level: Vec<_> = peaks
-            .chunks(2)
+            .chunks(1 << Self::FIRST_LEVEL)
             .map(|pair| pair.iter().fold((f32::MAX, f32::MIN), |(lo, hi), &(a, b)| (lo.min(a), hi.max(b))))
             .collect();
         while !level.is_empty() {
@@ -996,7 +1021,17 @@ impl Wave {
             }
             level = next;
         }
-        Self { rate, frames, per, peaks, range_levels }
+        Self { rate, frames, per, peaks: peaks.into(), range_levels: range_levels.into() }
+    }
+
+    pub fn storage_bytes(&self) -> usize {
+        let width = size_of::<(f32, f32)>();
+        self.peaks.len() * width
+            + self
+                .range_levels
+                .iter()
+                .map(|level| size_of::<Vec<(f32, f32)>>() + level.capacity() * width)
+                .sum::<usize>()
     }
 
     pub fn from_sample(sample: &engine::Sample) -> Self {
@@ -1041,11 +1076,15 @@ impl Wave {
             let remaining = end - at;
             let largest = (usize::BITS - 1 - remaining.leading_zeros()) as usize;
             let aligned = if at == 0 { usize::BITS as usize } else { at.trailing_zeros() as usize };
-            let level = largest.min(aligned).min(self.range_levels.len());
-            let (a, b) = if level == 0 { self.peaks[at] } else { self.range_levels[level - 1][at >> level] };
+            let level = largest.min(aligned).min(Self::FIRST_LEVEL + self.range_levels.len() - 1);
+            let ((a, b), width) = if level < Self::FIRST_LEVEL {
+                (self.peaks[at], 1)
+            } else {
+                (self.range_levels[level - Self::FIRST_LEVEL][at >> level], 1 << level)
+            };
             lo = lo.min(a);
             hi = hi.max(b);
-            at += 1usize << level;
+            at += width;
         }
         Some((lo, hi))
     }

@@ -29,6 +29,9 @@ impl App {
         let p = &s.session.project;
         let cfg = crate::audio_cfg::AudioCfg::current();
         let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
+        let (decodes, decode_bytes) = engine::sample::shared_decode_usage();
+        let (waves, wave_bytes, tones, tone_bytes) = s.session.samples.cache_usage();
+        let transport = &s.session.transport;
         let out = [
             format!("Haze {}", crate::version::staged()),
             format!("System: {} {}, {cpus} logical processors", std::env::consts::OS, std::env::consts::ARCH),
@@ -54,6 +57,15 @@ impl App {
                 self.state.session.plugins.effects.len()
             ),
             format!("Plugins hosted now: {}", self.state.session.plugins.hosted.len()),
+            String::new(),
+            "Resource counters (payload bytes, sampled on request):".into(),
+            format!("  Shared PCM decodes: {decodes}, {decode_bytes} bytes"),
+            format!("  Waveform entries: {waves}, {wave_bytes} bytes; tone entries: {tones}, {tone_bytes} bytes"),
+            format!(
+                "  Audio feeder queue per active stream: {} bytes",
+                crate::transport::Transport::queue_bytes_per_stream()
+            ),
+            format!("  Audio callback block: {} frames; underruns: {}", transport.block(), transport.underruns()),
             String::new(),
             format!(
                 "Project: {}",

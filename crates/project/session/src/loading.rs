@@ -984,7 +984,7 @@ mod tests {
         assert_eq!(waves.len(), 1);
         let wave = waves.into_iter().next().unwrap().1.unwrap();
         assert_eq!((wave.rate, wave.frames, wave.per), (48_000, 480, 64));
-        assert_eq!(wave.peaks, vec![(0.25, 0.25); 8]);
+        assert_eq!(wave.peaks.as_ref(), vec![(0.25, 0.25); 8]);
         drop(loading);
         let _ = std::fs::remove_file(wav);
     }

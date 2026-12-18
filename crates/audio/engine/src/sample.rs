@@ -7,8 +7,8 @@
 //!
 // spec: flp/sample-paths.md (placeholders, formats), audio/sample-formats.md (Vorbis in WAV, MP3, AIFF)
 
-use std::collections::HashMap;
-use std::io::{Cursor, Read, Seek, SeekFrom};
+use std::collections::{HashMap, VecDeque};
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
@@ -42,6 +42,11 @@ pub const WAVEFORM_PEAK_FRAMES: usize = 64;
 impl Sample {
     pub fn frames(&self) -> usize {
         self.left.len()
+    }
+
+    /// Reserved payload of the two PCM buffers, excluding allocator metadata.
+    pub fn decoded_bytes(&self) -> usize {
+        (self.left.capacity() + self.right.capacity()) * size_of::<f32>()
     }
 }
 
@@ -86,6 +91,14 @@ fn live() -> &'static std::sync::Mutex<HashMap<PathBuf, (std::sync::Weak<Sample>
     LIVE.get_or_init(Default::default)
 }
 
+/// Optional diagnostic snapshot. Weak entries do not count as audio retained by the process.
+pub fn shared_decode_usage() -> (usize, usize) {
+    let Ok(map) = live().lock() else { return (0, 0) };
+    map.values()
+        .filter_map(|(weak, _)| weak.upgrade())
+        .fold((0, 0usize), |(count, bytes), sample| (count + 1, bytes.saturating_add(sample.decoded_bytes())))
+}
+
 /// Whether the last decode `load_shared` made of the file at `path` is still held anywhere (a sampler, the engine's
 /// library, a project loading).
 pub fn held(path: &Path) -> bool {
@@ -105,6 +118,9 @@ pub fn load_shared(path: &Path) -> Result<Arc<Sample>, SampleError> {
     }
     let s = Arc::new(load(path)?);
     if let (Some(st), Ok(mut map)) = (st, live.lock()) {
+        if let Some(existing) = map.get(path).filter(|(_, version)| *version == st).and_then(|(w, _)| w.upgrade()) {
+            return Ok(existing);
+        }
         map.retain(|_, (w, _)| w.strong_count() > 0);
         map.insert(path.to_owned(), (Arc::downgrade(&s), st));
     }
@@ -113,21 +129,9 @@ pub fn load_shared(path: &Path) -> Result<Arc<Sample>, SampleError> {
 
 /// Decodes a WAV (PCM or Vorbis-in-WAV) / FLAC / Ogg Vorbis / WavPack / MP3 / AIFF / M4A (AAC or ALAC) file.
 pub fn load(path: &Path) -> Result<Sample, SampleError> {
-    let bytes = std::fs::read(path).map_err(|source| SampleError::Io { path: path.to_owned(), source })?;
-    let decode_err = |message: String| SampleError::Decode { path: path.to_owned(), message };
-    if let Some(vw) = vorbis_in_wav(&bytes) {
-        let mut s = decode(vw.ogg.to_vec(), Some("ogg")).map_err(decode_err)?;
-        if let Some(frames) = vw.fact_frames {
-            s.left.truncate(frames);
-            s.right.truncate(frames);
-        }
-        return Ok(s);
-    }
-    if let Some(audio) = wavpack_audio_first(&bytes) {
-        return decode(audio.to_vec(), Some("wv")).map_err(decode_err);
-    }
-    let ext = if bytes.starts_with(b"OggS") { Some("ogg") } else { path.extension().and_then(|e| e.to_str()) };
-    decode(bytes, ext).map_err(decode_err)
+    let source = DecodeSource::open(path)?;
+    let audio = decode(source, path).map_err(|message| SampleError::Decode { path: path.to_owned(), message })?;
+    Ok(audio)
 }
 
 /// The frames of a WavPack packet whose blocks all have magnitude 0 (flag bits 18 to 22): digital silence, which
@@ -148,48 +152,47 @@ fn wavpack_quiet_frames(p: &[u8]) -> Option<usize> {
     frames.filter(|&n| n > 0)
 }
 
-/// A WavPack file whose first blocks hold no audio (a block carrying only the original RIFF header, its flags all 0,
-/// as in many sample packs): the WavPack reader takes the stream's rate, channels and depth from the first block, so
-/// those blocks are dropped and the rest decoded. `None` for any other file.
-fn wavpack_audio_first(b: &[u8]) -> Option<&[u8]> {
-    let mut pos = 0;
-    while b.get(pos..pos + 4)? == b"wvpk" {
-        let size = u32::from_le_bytes(b.get(pos + 4..pos + 8)?.try_into().ok()?) as usize + 8;
-        let samples = u32::from_le_bytes(b.get(pos + 20..pos + 24)?.try_into().ok()?);
-        if samples != 0 {
-            return (pos > 0).then(|| &b[pos..]);
+/// Common packet source for PCM decoding and waveform-only scans. File sections skip a WavPack
+/// header-only prefix or expose the Ogg stream stored in a Vorbis-in-WAV data chunk.
+struct DecodeSource {
+    mss: MediaSourceStream<'static>,
+    hint: Hint,
+    moov: Option<Vec<u8>>,
+    fact_frames: Option<usize>,
+}
+
+impl DecodeSource {
+    fn open(path: &Path) -> Result<Self, SampleError> {
+        let io = |source| SampleError::Io { path: path.to_owned(), source };
+        let mut file = std::fs::File::open(path).map_err(io)?;
+        let len = file.metadata().map_err(io)?.len();
+        let mut magic = [0; 4];
+        let ogg = file.read_exact(&mut magic).is_ok() && magic == *b"OggS";
+        let moov = mp4_moov(&mut file);
+        let vorbis = vorbis_in_wav(&mut file, len);
+        let (start, limit, fact_frames) = if let Some((start, len, frames)) = vorbis {
+            (start, len, frames)
+        } else {
+            let start = wavpack_audio_start(&mut file).unwrap_or(0);
+            (start, len.saturating_sub(start), None)
+        };
+        file.seek(SeekFrom::Start(start)).map_err(io)?;
+        let file: Box<dyn MediaSource> =
+            if start == 0 { Box::new(file) } else { Box::new(FileSection { file, start, len: limit }) };
+        let mut hint = Hint::new();
+        if ogg || vorbis.is_some() {
+            hint.with_extension("ogg");
+        } else if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+            hint.with_extension(ext);
         }
-        pos += size;
+        Ok(Self { mss: MediaSourceStream::new(file, Default::default()), hint, moov, fact_frames })
     }
-    None
 }
 
 /// Reads a waveform summary with bounded memory, without keeping the decoded sample.
 pub fn peaks(path: &Path) -> Result<Peaks, SampleError> {
     let decode_err = |message: String| SampleError::Decode { path: path.to_owned(), message };
-    let mut file = std::fs::File::open(path).map_err(|source| SampleError::Io { path: path.to_owned(), source })?;
-    let mut magic = [0; 4];
-    let ogg = file.read_exact(&mut magic).is_ok() && magic == *b"OggS";
-    file.seek(SeekFrom::Start(0)).map_err(|source| SampleError::Io { path: path.to_owned(), source })?;
-    let moov = mp4_moov(&mut file);
-    let start = wavpack_audio_start(&mut file).unwrap_or(0);
-    file.seek(SeekFrom::Start(start)).map_err(|source| SampleError::Io { path: path.to_owned(), source })?;
-    let mss = if start == 0 {
-        MediaSourceStream::new(Box::new(file), Default::default())
-    } else {
-        let len = file
-            .metadata()
-            .map_err(|source| SampleError::Io { path: path.to_owned(), source })?
-            .len()
-            .saturating_sub(start);
-        MediaSourceStream::new(Box::new(FileSection { file, start, len }), Default::default())
-    };
-    let mut hint = Hint::new();
-    if ogg {
-        hint.with_extension("ogg");
-    } else if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-        hint.with_extension(ext);
-    }
+    let DecodeSource { mss, hint, moov, fact_frames } = DecodeSource::open(path)?;
     let mut format = probe()
         .probe(&hint, mss, FormatOptions::default(), MetadataOptions::default())
         .map_err(|e| decode_err(e.to_string()))?;
@@ -244,7 +247,7 @@ pub fn peaks(path: &Path) -> Result<Peaks, SampleError> {
             if rate == 0 {
                 return Err(decode_err("invalid sample rate".into()));
             }
-            (skip, limit) = moov.as_deref().and_then(|m| mp4_trim(m, rate)).unwrap_or((0, None));
+            (skip, limit) = moov.as_deref().and_then(|m| mp4_trim(m, rate)).unwrap_or((0, fact_frames));
             for _ in 0..silence.saturating_add(pending_silence) {
                 push_source_frame(&mut builder, &mut source_frames, skip, limit, 0.0);
             }
@@ -437,31 +440,39 @@ pub fn length_from_header(path: &Path) -> Option<(u64, u32)> {
 
 /// A WAV file whose `fmt ` tag is one of the Vorbis-ACM tags: the `data` chunk holds a
 /// complete Ogg Vorbis stream, and `fact` holds the true length in frames.
-struct VorbisInWav<'a> {
-    ogg: &'a [u8],
-    fact_frames: Option<usize>,
-}
-
-fn vorbis_in_wav(b: &[u8]) -> Option<VorbisInWav<'_>> {
-    if b.len() < 12 || &b[0..4] != b"RIFF" || &b[8..12] != b"WAVE" {
+fn vorbis_in_wav(r: &mut (impl Read + Seek), file_len: u64) -> Option<(u64, u64, Option<usize>)> {
+    r.seek(SeekFrom::Start(0)).ok()?;
+    let mut header = [0; 12];
+    r.read_exact(&mut header).ok()?;
+    if &header[..4] != b"RIFF" || &header[8..] != b"WAVE" {
         return None;
     }
     let (mut tag, mut data, mut fact) = (None, None, None);
-    let mut pos = 12;
-    while pos + 8 <= b.len() {
-        let id = &b[pos..pos + 4];
-        let len = u32::from_le_bytes(b[pos + 4..pos + 8].try_into().ok()?) as usize;
-        let body = b.get(pos + 8..(pos + 8 + len).min(b.len()))?;
-        match id {
-            b"fmt " if body.len() >= 2 => tag = Some(u16::from_le_bytes([body[0], body[1]])),
-            b"data" => data = Some(body),
-            b"fact" if body.len() >= 4 => fact = Some(u32::from_le_bytes(body[..4].try_into().ok()?) as usize),
+    let mut chunk = [0; 8];
+    while r.read_exact(&mut chunk).is_ok() {
+        let len = u64::from(u32::from_le_bytes(chunk[4..].try_into().ok()?));
+        let start = r.stream_position().ok()?;
+        match &chunk[..4] {
+            b"fmt " if len >= 2 => {
+                let mut bytes = [0; 2];
+                r.read_exact(&mut bytes).ok()?;
+                tag = Some(u16::from_le_bytes(bytes));
+            }
+            b"data" => data = Some((start, len.min(file_len.saturating_sub(start)))),
+            b"fact" if len >= 4 => {
+                let mut bytes = [0; 4];
+                r.read_exact(&mut bytes).ok()?;
+                fact = Some(u32::from_le_bytes(bytes) as usize);
+            }
             _ => {}
         }
-        pos += 8 + len + (len & 1);
+        r.seek(SeekFrom::Start(start.checked_add(len + (len & 1))?)).ok()?;
     }
     match tag? {
-        0x674F | 0x6750 | 0x6751 | 0x676F | 0x6770 | 0x6771 => Some(VorbisInWav { ogg: data?, fact_frames: fact }),
+        0x674F | 0x6750 | 0x6751 | 0x676F | 0x6770 | 0x6771 => {
+            let (start, len) = data?;
+            Some((start, len, fact))
+        }
         _ => None,
     }
 }
@@ -655,16 +666,8 @@ fn mp4_trim(moov: &[u8], rate: u32) -> Option<(usize, Option<usize>)> {
     Some((usize::try_from(*words.get(1)?).ok()?, usize::try_from(*words.get(3)?).ok().filter(|&n| n > 0)))
 }
 
-fn decode(bytes: Vec<u8>, ext: Option<&str>) -> Result<Sample, String> {
-    // MP3 plays every decoded frame, the encoder's info frame as silence in front (spec: audio/sampler.md, the table
-    // of formats; audio/sample-formats.md).
-    let info_frame = mp3_info_frame(&bytes);
-    let moov = mp4_moov(Cursor::new(&bytes));
-    let mss = MediaSourceStream::new(Box::new(Cursor::new(bytes)), Default::default());
-    let mut hint = Hint::new();
-    if let Some(ext) = ext {
-        hint.with_extension(ext);
-    }
+fn decode(source: DecodeSource, path: &Path) -> Result<Sample, String> {
+    let DecodeSource { mss, hint, moov, fact_frames } = source;
     let mut format =
         probe().probe(&hint, mss, FormatOptions::default(), MetadataOptions::default()).map_err(|e| e.to_string())?;
     let track = format.default_track(TrackType::Audio).ok_or("no audio track")?;
@@ -677,7 +680,7 @@ fn decode(bytes: Vec<u8>, ext: Option<&str>) -> Result<Sample, String> {
         .map_err(|e| e.to_string())?;
 
     let mut rate = 0;
-    let silence = if mp3 { info_frame.unwrap_or(0) } else { 0 };
+    let silence = if mp3 { mp3_info_frame_file(path).unwrap_or(0) } else { 0 };
     let (mut left, mut right) = (vec![0.0; silence], vec![0.0; silence]);
     let mut buf: Vec<f32> = Vec::new();
     loop {
@@ -720,6 +723,10 @@ fn decode(bytes: Vec<u8>, ext: Option<&str>) -> Result<Sample, String> {
             side.truncate(end);
             side.drain(..skip.min(end));
         }
+    }
+    if let Some(frames) = fact_frames {
+        left.truncate(frames);
+        right.truncate(frames);
     }
     Ok(Sample { rate, left, right })
 }
@@ -901,10 +908,9 @@ pub struct SampleLibrary {
     pub(crate) tones: HashMap<u32, Arc<Sample>>,
     /// Paths that couldn't be resolved or decoded, with the reason.
     pub failures: Vec<(String, String)>,
-    /// Stretched copies made so far: (source, length in frames, pitch factor bits, copy).
-    stretched: Vec<(Arc<Sample>, usize, u64, Arc<Sample>)>,
-    /// Reversed copies made so far (reversed audio clips): (source, copy).
-    reversed: Vec<(Arc<Sample>, Arc<Sample>)>,
+    /// Recently prepared copies, oldest first. Playing engines retain their own Arcs.
+    prepared: VecDeque<PreparedSample>,
+    prepared_bytes: usize,
     /// Engines built from this library play every stretch method by resampling, at the stretched length: for a host
     /// whose sampler plugin stretches for itself (spec: audio/time-stretch.md "Haze").
     pub resample_stretches: bool,
@@ -923,6 +929,21 @@ pub struct SampleLibrary {
     /// Loops read so far, by project path, with the stamp of the file they were read from.
     loops: HashMap<String, (Stamp, bool)>,
 }
+
+#[derive(Debug, PartialEq, Eq)]
+enum Preparation {
+    Stretch(usize, u64),
+    Reverse,
+}
+
+#[derive(Debug)]
+struct PreparedSample {
+    source: std::sync::Weak<Sample>,
+    preparation: Preparation,
+    sample: Arc<Sample>,
+}
+
+const PREPARED_SAMPLE_BUDGET: usize = 64 * 1024 * 1024;
 
 impl SampleLibrary {
     pub fn new(factory_dir: Option<PathBuf>) -> Self {
@@ -1085,6 +1106,17 @@ impl SampleLibrary {
         PathBuf::from(project_path)
     }
 
+    /// Prepared project audio is released when the transport replaces its project. Retain only
+    /// library configuration and generic fallback tones, never old per-project paths or buffers.
+    pub fn clear_project(&mut self) {
+        self.cache = HashMap::new();
+        self.prepared = VecDeque::new();
+        self.prepared_bytes = 0;
+        self.lengths = HashMap::new();
+        self.loops = HashMap::new();
+        self.failures = Vec::new();
+    }
+
     pub fn get(&mut self, project_path: &str) -> Option<Arc<Sample>> {
         if let Some(s) = self.cache.get(project_path) {
             return s.clone();
@@ -1146,31 +1178,45 @@ impl SampleLibrary {
         }
     }
 
-    /// `raw` stretched to `frames` frames with its pitch multiplied by `transpose` (spec: audio/time-stretch.md), made
-    /// once per library.
+    /// `raw` stretched to `frames` frames with its pitch multiplied by `transpose` (spec: audio/time-stretch.md).
     pub fn stretched(&mut self, raw: &Arc<Sample>, frames: usize, transpose: f64) -> Arc<Sample> {
-        let bits = transpose.to_bits();
-        if let Some(e) = self.stretched.iter().find(|e| Arc::ptr_eq(&e.0, raw) && e.1 == frames && e.2 == bits) {
-            return e.3.clone();
-        }
-        let (left, right) = dsp::stretch::whole(&raw.left, &raw.right, raw.rate, frames, transpose);
-        let s = Arc::new(Sample { rate: raw.rate, left, right });
-        self.stretched.push((raw.clone(), frames, bits, s.clone()));
-        s
+        self.prepare(raw, Preparation::Stretch(frames, transpose.to_bits()))
     }
 
-    /// `raw` played backwards, made once per sample: an engine built again after an edit plays the same copy.
+    /// `raw` played backwards.
     pub fn reversed(&mut self, raw: &Arc<Sample>) -> Arc<Sample> {
-        if let Some(e) = self.reversed.iter().find(|e| Arc::ptr_eq(&e.0, raw)) {
-            return e.1.clone();
+        self.prepare(raw, Preparation::Reverse)
+    }
+
+    fn prepare(&mut self, raw: &Arc<Sample>, preparation: Preparation) -> Arc<Sample> {
+        let source = Arc::downgrade(raw);
+        if let Some(index) =
+            self.prepared.iter().position(|entry| entry.source.ptr_eq(&source) && entry.preparation == preparation)
+        {
+            let entry = self.prepared.remove(index).expect("located prepared sample");
+            let result = entry.sample.clone();
+            self.prepared.push_back(entry);
+            return result;
         }
-        let s = Arc::new(Sample {
-            rate: raw.rate,
-            left: raw.left.iter().rev().copied().collect(),
-            right: raw.right.iter().rev().copied().collect(),
-        });
-        self.reversed.push((raw.clone(), s.clone()));
-        s
+        let (left, right) = match preparation {
+            Preparation::Stretch(frames, ratio) => {
+                dsp::stretch::whole(&raw.left, &raw.right, raw.rate, frames, f64::from_bits(ratio))
+            }
+            Preparation::Reverse => {
+                (raw.left.iter().rev().copied().collect(), raw.right.iter().rev().copied().collect())
+            }
+        };
+        let sample = Arc::new(Sample { rate: raw.rate, left, right });
+        let bytes = sample.decoded_bytes();
+        if bytes <= PREPARED_SAMPLE_BUDGET {
+            while self.prepared_bytes > PREPARED_SAMPLE_BUDGET - bytes {
+                let Some(evicted) = self.prepared.pop_front() else { break };
+                self.prepared_bytes -= evicted.sample.decoded_bytes();
+            }
+            self.prepared_bytes += bytes;
+            self.prepared.push_back(PreparedSample { source, preparation, sample: sample.clone() });
+        }
+        sample
     }
 }
 
@@ -1378,7 +1424,7 @@ mod tests {
     }
 
     fn tags(b: Vec<u8>) -> Option<WavTags> {
-        tags_of(Cursor::new(b))
+        tags_of(std::io::Cursor::new(b))
     }
 
     /// The chunk combinations of the measured table (spec: ui/settings-choices.md "Advanced: Read sample root note and

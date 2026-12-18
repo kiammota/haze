@@ -112,13 +112,24 @@ struct FrameLog {
     start: Instant,
     /// The first input event since the last frame.
     input: Option<Instant>,
+    steps: u64,
+    last_steps: u64,
+    last_report: Instant,
 }
 
 impl FrameLog {
     fn open() -> Option<FrameLog> {
         let path = std::env::var_os("OS_FRAMES")?;
         let file = std::fs::File::create(path).ok()?;
-        let mut log = FrameLog { out: std::io::BufWriter::new(file), start: Instant::now(), input: None };
+        let start = Instant::now();
+        let mut log = FrameLog {
+            out: std::io::BufWriter::new(file),
+            start,
+            input: None,
+            steps: 0,
+            last_steps: 0,
+            last_report: start,
+        };
         // Wall-clock start (Unix seconds), to line the log up with a script driving the app.
         let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
         log.line(format_args!("start {unix:.3}"));
@@ -728,6 +739,13 @@ impl Shell {
             }
         }
         if let Some(log) = &mut self.frames {
+            log.steps += 1;
+            let elapsed = now.saturating_duration_since(log.last_report);
+            if elapsed >= Duration::from_secs(1) {
+                log.line(format_args!("steps {} over {:.3} s", log.steps - log.last_steps, elapsed.as_secs_f64()));
+                log.last_steps = log.steps;
+                log.last_report = now;
+            }
             let took = now.elapsed().as_secs_f64() * 1000.0;
             if took > 2.0 {
                 log.line(format_args!("tick {took:.2}"));

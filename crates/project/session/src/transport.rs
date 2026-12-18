@@ -546,6 +546,8 @@ enum Cmd {
     Listen(bool),
     /// Stop; true: the hosted effects' tails ring out (`Transport::stop`), false: they are silenced too.
     Stop(bool),
+    /// The session closed a project. Drop its playback snapshot and prepared samples on this thread.
+    LeaveProject(u64),
     /// Render with the hosted plugins and write the files (FILE > Export): project, mode, sample rate, the export.
     Export(Box<Project>, PlayMode, u32, Box<crate::export::Job>),
     /// The audio settings changed: move the playback to a new stream, close the live and preview streams.
@@ -903,10 +905,11 @@ impl Transport {
     }
 
     /// What plays next may not be what `update` last sent: its next project goes whole.
-    fn forget_sent(&self) {
-        if let Ok(mut sent) = self.sent.lock() {
+    fn forget_sent(&self) -> u64 {
+        self.sent.lock().map_or(0, |mut sent| {
             sent.project = None;
-        }
+            sent.rev
+        })
     }
 
     /// Tests: how many times playback was started or stopped (the equivalence harness).
@@ -1043,8 +1046,14 @@ impl Transport {
         self.stop_with(false);
     }
 
-    fn stop_with(&self, ring: bool) {
-        self.forget_sent();
+    /// Restores the transport to an empty project without dropping its resources on the UI or callback thread.
+    pub fn leave_project(&self) {
+        let revision = self.stop_with(false);
+        let _ = self.tx.send(Cmd::LeaveProject(revision));
+    }
+
+    fn stop_with(&self, ring: bool) -> u64 {
+        let revision = self.forget_sent();
         self.shared.generation.fetch_add(1, Ordering::AcqRel);
         self.shared.marker_hold.store(0, Ordering::Relaxed);
         self.shared.jump.store(0, Ordering::Relaxed);
@@ -1052,6 +1061,7 @@ impl Transport {
         self.shared.state.store(STOPPED, Ordering::Release);
         self.shared.rewind(0.0);
         let _ = self.tx.send(Cmd::Stop(ring));
+        revision
     }
 
     /// A view of the playback's state, position and tempo for another thread (the MIDI master clock, `crate::midi_out`).
@@ -1197,6 +1207,10 @@ impl Transport {
     }
 
     /// Device blocks that could not be filled in time since the program started.
+    pub fn queue_bytes_per_stream() -> usize {
+        QUEUE_SAMPLES * size_of::<AtomicU32>() + QUEUE_TICKS * size_of::<[AtomicU64; 6]>()
+    }
+
     pub fn underruns(&self) -> u64 {
         self.shared.underruns.load(Ordering::Relaxed)
     }
@@ -1651,7 +1665,12 @@ impl FeedThread {
                     raise_feeder_priority();
                     while !stop.load(Ordering::Acquire) {
                         feeder.fill(0);
-                        std::thread::park_timeout(Duration::from_millis(5));
+                        if feeder.queue.ended.load(Ordering::Acquire) && feeder.queue.queued() == 0 {
+                            std::thread::park();
+                        } else {
+                            // Keep the existing safety margin during active playback and device transitions.
+                            std::thread::park_timeout(Duration::from_millis(5));
+                        }
                     }
                 }
             })
@@ -1985,7 +2004,26 @@ fn audio_thread(
     let mut logged = Instant::now();
     loop {
         crate::device::pump();
-        match rx.recv_timeout(Duration::from_millis(10)) {
+        let deadline = if debug || a.device.is_open() {
+            // An open device may owe driver messages, source retirement, input or error notifications.
+            Some(Instant::now() + Duration::from_millis(10))
+        } else {
+            [
+                a.open_asio.filter(|_| !a.closed && a.lost.is_none()).map(|(at, _)| at),
+                a.lost.as_ref().filter(|_| !a.closed).map(|device| device.next),
+                a.closing.map(|at| at + CLOSE_AFTER),
+                a.preview_until,
+                a.rewind_at,
+            ]
+            .into_iter()
+            .flatten()
+            .min()
+        };
+        let command = match deadline {
+            Some(at) => rx.recv_timeout(at.saturating_duration_since(Instant::now())),
+            None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+        };
+        match command {
             Ok(cmd) => a.command(cmd),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
@@ -2181,6 +2219,7 @@ impl Audio {
                 Some(std::mem::replace(old, e))
             });
             drop(old); // freed after the feeder has the new engine
+            s.feed.wake();
         }
         if let Some((old, p)) = parked.as_mut() {
             let mut e = engine(&p.project, library, s.rate, p.mode, inst, true);
@@ -2388,6 +2427,13 @@ impl Audio {
             }
             Cmd::Resume => self.resume(),
             Cmd::Stop(ring) => self.stop(ring),
+            Cmd::LeaveProject(revision) => {
+                // A queued Update may already have taken a newer project from the coalescing slot.
+                if self.applied_rev <= revision {
+                    self.live_project = None;
+                }
+                self.library.clear_project();
+            }
             Cmd::Factory(dir) => {
                 self.library.set_factory_dir(dir);
                 self.rebuild();
@@ -3303,7 +3349,9 @@ impl Renderer {
         if peak > SILENT {
             self.shared.sound_at.store(now_ms(), Ordering::Relaxed);
         }
-        if let Some(t) = &self.wake {
+        if (!idle || switching)
+            && let Some(t) = &self.wake
+        {
             t.unpark();
         }
         if ended && self.queue.queued() == 0 && !switching {

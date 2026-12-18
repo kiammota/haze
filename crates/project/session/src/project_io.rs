@@ -328,8 +328,9 @@ pub fn reset_hosted(ses: &mut Session) {
 /// plugins stop, and what the session remembers of the old project goes: a recording take (unwritten), what
 /// performance mode launched, the playback positions, the history and the control plane.
 pub fn leave_in(ses: &mut Session) {
-    ses.transport.silence();
+    ses.transport.leave_project();
     reset_hosted(ses);
+    ses.samples = Default::default();
     ses.rec.forget();
     ses.perform = crate::perform::Perform::default();
     ses.pat_pos = 0;

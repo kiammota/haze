@@ -700,6 +700,10 @@ impl OutputDevice {
         }
     }
 
+    pub fn is_open(&self) -> bool {
+        self.open.is_some()
+    }
+
     /// An ASIO driver is open.
     pub fn is_asio(&self) -> bool {
         self.open.as_ref().is_some_and(|o| o.info.host == ASIO)
