@@ -235,8 +235,8 @@ pub fn fine_factor(id: &str) -> f32 {
 fn magnetic_time(start: f32, raw: f32) -> f32 {
     let anchor = |v: f64| (v / 4.0).round() * 4.0;
     const UNIT: f64 = 4.0;
-    const HOLD: f64 = 0.35;
-    const EDGE: f64 = 0.49;
+    const HOLD: f64 = 0.43;
+    const EDGE: f64 = 0.495;
     let start_steps = params::time_steps(start);
     let a = anchor(start_steps);
     let d = start_steps - a;
@@ -3401,7 +3401,7 @@ mod tests {
     #[test]
     fn stretch_knobs_hold_reference_values_and_allow_intermediate_drag() {
         let mut l = logic(0);
-        for (id, first, next) in [("ts_pitch", 27.5, 8.0), ("ts_mul", 103.0, 20.0), ("ts_time", 4.5, 2.0)] {
+        for (id, first, next) in [("ts_pitch", 27.5, 8.0), ("ts_mul", 103.0, 35.0), ("ts_time", 4.5, 3.0)] {
             l.edit(id, if id == "ts_time" { 0.0 } else { 0.5 });
             let (x, y) = centre(&l, &Target::Knob(id.into()));
             l.down(x, y, Btn::Left, Mods::default(), false);
@@ -3439,8 +3439,8 @@ mod tests {
         assert!((steps(&l) - 32.0).abs() < 1e-3, "two bars: {}", steps(&l));
         l.delta(0.0, -1.0, Mods::default());
         assert!((steps(&l) - 32.0).abs() < 1e-3, "beat detent: {}", steps(&l));
-        l.delta(0.0, -2.0, Mods::default());
-        assert!(steps(&l) > 32.0 && steps(&l) < 34.0, "between beats: {}", steps(&l));
+        l.delta(0.0, -4.0, Mods::default());
+        assert!(steps(&l) > 32.0 && steps(&l) < 36.0, "between beats: {}", steps(&l));
         l.up(Btn::Left);
         // A stored time keeps its fractions.
         assert_eq!(params::time_from_file(params::time_file(17.5)), 17.5);
