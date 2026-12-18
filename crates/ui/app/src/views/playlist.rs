@@ -307,8 +307,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
             && p.lane == has_markers.then(|| Rect::new(grid_x, lane_y, grid_w, MARKER_H))
     });
     ui.c.push_clip(heads);
+    let active_audio = if f.playing && f.song { audio_rows_at(s, f.tick) } else { HashSet::new() };
     for &row in &visible {
-        header(ui, s, &g, row, heads, audio_tracks.contains(&row));
+        header(ui, s, &g, row, heads, audio_tracks.contains(&row), active_audio.contains(&row));
     }
     // Performance track progress (spec: ui/performance-mode.md §3): a bar along the bottom of a launched track's header.
     if f.playing && f.song && s.playlist.perf_track_progress {
@@ -1456,7 +1457,18 @@ fn waveform_source_ms(ms: f64, frames: usize, rate: u32, reversed: bool) -> f64 
 
 #[cfg(test)]
 mod waveform_tests {
-    use super::waveform_source_ms;
+    use super::{audio_rows_at, waveform_source_ms};
+
+    #[test]
+    fn audio_indicator_follows_clip_activity() {
+        let path = std::env::temp_dir().join(format!("haze-activity-{}.wav", std::process::id()));
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 48000, &[0.5; 96000]).unwrap();
+        let mut app = crate::app::App::new(None);
+        crate::playlist::add_audio_clip(&mut app.state, &path.to_string_lossy(), 1, 0).unwrap();
+        assert!(audio_rows_at(&app.state, 0.0).contains(&1));
+        assert!(audio_rows_at(&app.state, 100000.0).is_empty());
+        let _ = std::fs::remove_file(path);
+    }
 
     #[test]
     fn reversed_sampler_maps_trimmed_windows_to_original_frames() {
@@ -1792,7 +1804,29 @@ fn paint_header_strip(ui: &mut Ui, s: &State, strip: Rect) {
     }
 }
 
-fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, has_audio_clip: bool) {
+/// Tracks whose audio clips contain a non-silent sample at the current song position.
+fn audio_rows_at(s: &State, tick: f64) -> HashSet<u16> {
+    let mut rows = HashSet::new();
+    for c in pl::clips(&s.session) {
+        if !pl::track_on(&s.session, c.track) || tick < f64::from(c.position) || tick >= f64::from(c.end()) || c.gain() <= 0.0 {
+            continue;
+        }
+        let model::ClipSource::Channel(ch) = c.source else { continue };
+        let Some(channel) = s.session.project.channel(ch).filter(|c| c.enabled && c.kind.is_sampler()) else { continue };
+        let Some(path) = channel.sample_path.as_deref() else { continue };
+        let Some(w) = s.session.samples.wave(&s.session.settings, path) else { continue };
+        let (start, end) = pl::window(&s.session, c);
+        let elapsed = pl::to_src(&s.session, c.source, tick - f64::from(c.position)) * pl::clip_pitch_speed(&s.session, c);
+        if elapsed > end - start { continue; }
+        let ms = if c.reversed() { end - elapsed } else { start + elapsed };
+        let ms = waveform_source_ms(ms, w.frames, w.rate, channel.sound.fx.flags & model::SampleFx::REVERSE != 0);
+        let bin = ((ms * f64::from(w.rate) / 1000.0) as usize / w.per).min(w.peaks.len().saturating_sub(1));
+        if w.peaks.get(bin).is_some_and(|&(lo, hi)| lo.abs().max(hi.abs()) > 0.0001) { rows.insert(c.track); }
+    }
+    rows
+}
+
+fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, has_audio_clip: bool, audio_active: bool) {
     let (x, w) = (heads.x, heads.w);
     const INDENT: f32 = 6.0;
     const RADIUS: f32 = 3.5;
@@ -1853,6 +1887,11 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, has_audio_cl
     let led_y = (hr.y + (bh - 14.0).max(0.0) * 0.5).min(hr.bottom() - 14.0).max(hr.y);
     let led = Rect::new(hr.right() - 18.0, led_y, 14.0, 14.0);
     ui.hit_in(heads, led, Action::PlLed(row), "Mute track (right-click / Ctrl+click: solo; with Alt: the whole group)");
+    if audio_active && on {
+        let x = hr.x + 3.5;
+        ui.c.fill_circle(x, led.cy(), 3.5, t.playhead.with_alpha(70));
+        ui.c.fill_circle(x, led.cy(), 2.0, t.playhead);
+    }
     // An audio or instrument track (§6c): a light disc with "A" / "I" before its name, which is drawn bright.
     let link = crate::track_links::link(&s.session, row);
     let badge = match link.kind {
