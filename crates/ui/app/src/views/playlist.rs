@@ -1460,6 +1460,37 @@ mod waveform_tests {
     use super::{audio_rows_at, waveform_source_ms};
 
     #[test]
+    fn activity_strip_follows_full_track_height_at_grid_edge() {
+        for y in [-12.5, 0.0, 103.0] {
+            for height in [crate::playlist::STRIP_H, crate::playlist::ROW_MIN, crate::playlist::ROW_H, 96.0] {
+                let header = ui::Rect::new(100.0, y, 122.0, height);
+                let strip = super::activity_rect(header);
+                assert_eq!(strip.right(), header.right());
+                assert_eq!(strip.y, header.y);
+                assert_eq!(strip.bottom(), header.bottom());
+                assert_eq!(strip.w, 4.0);
+            }
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn activity_strip_visual_review() {
+        let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
+        let mut canvas = ui::Canvas::new(360, 240, 1.0).unwrap();
+        let base = ui::Color::rgb(0x42494d);
+        let lit = ui::Color::rgb(0xa0dd48);
+        for (y, height, active) in [(10.0, 16.0, true), (26.0, 32.0, false), (58.0, 64.0, true), (122.0, 96.0, true)] {
+            let header = ui::Rect::new(10.0, y, 122.0, height);
+            canvas.fill_rect(header, base);
+            canvas.fill_rect(ui::Rect::new(132.0, y, 220.0, height), ui::Color::rgb(0x272d30));
+            canvas.fill_circle(header.right() - 25.0, header.cy(), 5.0, lit);
+            super::paint_activity(&mut canvas, super::activity_rect(header), active, base, lit);
+        }
+        canvas.pixmap.save_png(std::path::PathBuf::from(dir).join("activity-strip.png")).unwrap();
+    }
+
+    #[test]
     fn headers_share_grid_edges_at_different_sizes_and_scrolls() {
         let mut app = crate::app::App::new(None);
         for height in [crate::playlist::ROW_MIN, crate::playlist::ROW_H, 96.0] {
@@ -1881,6 +1912,7 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, has_audio_cl
     let (top, bottom) = if super::lemon(ui) { (base, base) } else { (base.shade(0.035), base.shade(-0.03)) };
     let (top, bottom) = (apply_track_opacity(top, opacity), apply_track_opacity(bottom, opacity));
     ui.c.fill_rect_gradient(hr, top, bottom, 0.0);
+    paint_activity(ui.c, activity_rect(hr), audio_active && on, base, t.playhead);
     ui.hit_in(heads, hr, Action::PlHeader(row), "Track (double-click: rename, right-click: menu, Shift+wheel: move)");
     if strip {
         return;
@@ -1889,13 +1921,6 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, has_audio_cl
     let led_y = (hr.y + (bh - 14.0).max(0.0) * 0.5).min(hr.bottom() - 14.0).max(hr.y);
     let led = Rect::new(hr.right() - 32.0, led_y, 14.0, 14.0);
     ui.hit_in(heads, led, Action::PlLed(row), "Mute track (right-click / Ctrl+click: solo; with Alt: the whole group)");
-    let activity = Rect::new(hr.right() - 8.0, led.cy() - 4.0, 4.0, 8.0);
-    if audio_active && on {
-        ui.c.fill_rect(activity.outset(1.0), t.playhead.with_alpha(70));
-        ui.c.fill_rect(activity, t.playhead);
-    } else {
-        ui.c.fill_rect(activity, base.shade(-0.3));
-    }
     // An audio or instrument track (§6c): a light disc with "A" / "I" before its name, which is drawn bright.
     let link = crate::track_links::link(&s.session, row);
     let badge = match link.kind {
@@ -1975,6 +2000,16 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, has_audio_cl
     } else {
         super::led(ui, led.cx(), led.cy(), on);
     }
+}
+
+/// A full-height activity strip flush with the grid edge of its own track.
+fn activity_rect(header: Rect) -> Rect {
+    let width = 4.0_f32.min(header.w.max(0.0));
+    Rect::new(header.right() - width, header.y, width, header.h)
+}
+
+fn paint_activity(c: &mut ui::Canvas, r: Rect, active: bool, base: Color, lit: Color) {
+    c.fill_rect(r, if active { lit } else { base.shade(-0.3) });
 }
 
 /// The face behind a title-bar tool icon; returns the icon colour. Lemon: the active tool is a lit rounded square.
