@@ -2088,7 +2088,11 @@ pub(crate) fn run() {
     let path = args.first().map(std::path::PathBuf::from);
     let mut builder = EventLoop::<()>::with_user_event();
     shell::platform::configure_event_loop(&mut builder);
-    let event_loop = builder.build().expect("event loop");
+    let event_loop = builder.build().unwrap_or_else(|error| {
+        #[cfg(target_os = "linux")]
+        shell::platform::linux::retry_display_after_failure();
+        panic!("event loop: {error}");
+    });
     // The startup splash, from here until startup is done (spec: ui/settings-choices.md "Miscellaneous: naming,
     // detached plugins and startup"); each step below moves its gauge on. After the event loop: on Windows building it
     // makes the process per-monitor DPI aware, which the splash's size follows.

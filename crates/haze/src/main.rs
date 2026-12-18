@@ -18,6 +18,8 @@ mod window_check;
 mod winit_keys;
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    shell::platform::linux::initialize_display();
     let worker = clap::isolation::is_worker();
     let log_result = if worker { hazelog::init_process("clap-worker") } else { hazelog::init() };
     if let Err(error) = log_result {

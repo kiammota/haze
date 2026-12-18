@@ -17,11 +17,6 @@ use winit::window::Window;
 
 use crate::display::Backend;
 
-#[cfg(any(target_os = "linux", test))]
-pub(crate) const fn should_use_x11(force_wayland: bool, display_available: bool, connection_available: bool) -> bool {
-    !force_wayland && display_available && connection_available
-}
-
 pub fn backend(window: &Window) -> Backend {
     use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
@@ -171,15 +166,3 @@ pub fn fractional_scaling(backend: Backend) -> bool {
     matches!(backend, Backend::Windows | Backend::X11)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn x11_selection_respects_runtime_backend_availability() {
-        assert!(should_use_x11(false, true, true));
-        assert!(!should_use_x11(true, true, true));
-        assert!(!should_use_x11(false, false, false));
-        assert!(!should_use_x11(false, true, false));
-    }
-}

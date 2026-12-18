@@ -6,27 +6,50 @@
 //! Linux backend selection and X11-only operations.
 
 use std::cell::RefCell;
+use x11rb::{connection::Connection as _, protocol::xproto::ConnectionExt as _};
 
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event_loop::EventLoopBuilder;
-use winit::platform::x11::EventLoopBuilderExtX11;
+use winit::platform::{wayland::EventLoopBuilderExtWayland, x11::EventLoopBuilderExtX11};
 use winit::window::{Icon, Window, WindowAttributes};
 
 thread_local! {
-    static X11: RefCell<Option<(x11rb::rust_connection::RustConnection, usize)>> = const { RefCell::new(None) };
+    static X11: RefCell<Option<(x11rb::rust_connection::RustConnection, u32)>> = const { RefCell::new(None) };
 }
 
+mod display_probe;
+
 pub fn use_x11() -> bool {
-    let force_wayland = std::env::var_os("HAZE_WAYLAND").is_some_and(|value| value == "1");
-    let display_available = std::env::var_os("DISPLAY").is_some_and(|display| !display.is_empty());
-    let x11_connection_available =
-        !force_wayland && display_available && x11rb::rust_connection::RustConnection::connect(None).is_ok();
-    crate::platform::should_use_x11(force_wayland, display_available, x11_connection_available)
+    display_probe::selection().protocol == display_probe::Protocol::X11
+}
+
+/// Run before starting threads so a discovered socket can be passed safely to winit.
+pub fn initialize_display() {
+    display_probe::initialize();
 }
 
 pub fn configure_event_loop(builder: &mut EventLoopBuilder<()>) {
     if use_x11() {
         builder.with_x11();
+    } else if display_probe::selection().protocol == display_probe::Protocol::Wayland {
+        builder.with_wayland();
+    }
+}
+
+/// winit permits one event loop per process. Retry X11 in a fresh process if Wayland initialization fails.
+pub fn retry_display_after_failure() {
+    use std::os::unix::process::CommandExt;
+    let selected = display_probe::selection();
+    if selected.protocol == display_probe::Protocol::Wayland && selected.x11_available
+        && std::env::var_os("HAZE_INTERNAL_X11_RETRY").is_none()
+    {
+        if let Ok(exe) = std::env::current_exe() {
+            let error = std::process::Command::new(exe)
+                .args(std::env::args_os().skip(1))
+                .env("HAZE_INTERNAL_X11_RETRY", "1")
+                .exec();
+            eprintln!("Haze: X11 fallback failed: {error}");
+        }
     }
 }
 
@@ -64,7 +87,7 @@ pub fn set_outer_rect(window: &Window, rect: (i32, i32, i32, i32)) -> bool {
         return false;
     }
     window.set_outer_position(PhysicalPosition::new(rect.0, rect.1));
-    window.request_inner_size(PhysicalSize::new((rect.2 - rect.0).max(1) as u32, (rect.3 - rect.1).max(1) as u32));
+    let _ = window.request_inner_size(PhysicalSize::new((rect.2 - rect.0).max(1) as u32, (rect.3 - rect.1).max(1) as u32));
     true
 }
 
@@ -77,8 +100,8 @@ pub fn global_pointer() -> Option<(i32, i32)> {
     X11.with(|slot| {
         let empty = slot.borrow().is_none();
         if empty {
-            let connection = x11rb::rust_connection::RustConnection::connect(None).ok()?;
-            let screen = connection.setup().roots.first()?.root;
+            let (connection, screen_index) = x11rb::rust_connection::RustConnection::connect(None).ok()?;
+            let screen = connection.setup().roots.get(screen_index)?.root;
             *slot.borrow_mut() = Some((connection, screen));
         }
 
