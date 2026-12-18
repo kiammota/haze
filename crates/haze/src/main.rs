@@ -117,9 +117,21 @@ struct FrameLog {
     window_events: u64,
     device_events: u64,
     user_events: u64,
+    redraw_events: u64,
+    cursor_events: u64,
+    mouse_events: u64,
+    keyboard_events: u64,
+    device_motion_events: u64,
+    other_window_events: u64,
     last_window_events: u64,
     last_device_events: u64,
     last_user_events: u64,
+    last_redraw_events: u64,
+    last_cursor_events: u64,
+    last_mouse_events: u64,
+    last_keyboard_events: u64,
+    last_device_motion_events: u64,
+    last_other_window_events: u64,
     last_report: Instant,
 }
 
@@ -137,9 +149,21 @@ impl FrameLog {
             window_events: 0,
             device_events: 0,
             user_events: 0,
+            redraw_events: 0,
+            cursor_events: 0,
+            mouse_events: 0,
+            keyboard_events: 0,
+            device_motion_events: 0,
+            other_window_events: 0,
             last_window_events: 0,
             last_device_events: 0,
             last_user_events: 0,
+            last_redraw_events: 0,
+            last_cursor_events: 0,
+            last_mouse_events: 0,
+            last_keyboard_events: 0,
+            last_device_motion_events: 0,
+            last_other_window_events: 0,
             last_report: start,
         };
         // Wall-clock start (Unix seconds), to line the log up with a script driving the app.
@@ -768,8 +792,14 @@ impl Shell {
                 let steps = log.steps.saturating_sub(log.last_steps);
                 let associated = window_events.saturating_add(device_events).saturating_add(user_events);
                 let unattributed = steps.saturating_sub(associated);
+                let redraw = log.redraw_events.saturating_sub(log.last_redraw_events);
+                let cursor = log.cursor_events.saturating_sub(log.last_cursor_events);
+                let mouse = log.mouse_events.saturating_sub(log.last_mouse_events);
+                let keyboard = log.keyboard_events.saturating_sub(log.last_keyboard_events);
+                let device_motion = log.device_motion_events.saturating_sub(log.last_device_motion_events);
+                let other_window = log.other_window_events.saturating_sub(log.last_other_window_events);
                 log.line(format_args!(
-                    "steps {} over {:.3} s schedule={} animating={} damage={} monitor={} pending_scheduler={} transport={} signal={} meters={} loading={} external={} ui_pending={} sources(window={} device={} user={} unattributed={})",
+                    "steps {} over {:.3} s schedule={} animating={} damage={} monitor={} pending_scheduler={} transport={} signal={} meters={} loading={} external={} ui_pending={} sources(window={} device={} user={} unattributed={} types(redraw={} cursor={} mouse={} keyboard={} device_motion={} other_window={}))",
                     steps,
                     elapsed.as_secs_f64(),
                     self.app.needs_schedule(),
@@ -786,12 +816,24 @@ impl Shell {
                     window_events,
                     device_events,
                     user_events,
-                    unattributed
+                    unattributed,
+                    redraw,
+                    cursor,
+                    mouse,
+                    keyboard,
+                    device_motion,
+                    other_window
                 ));
                 log.last_steps = log.steps;
                 log.last_window_events = log.window_events;
                 log.last_device_events = log.device_events;
                 log.last_user_events = log.user_events;
+                log.last_redraw_events = log.redraw_events;
+                log.last_cursor_events = log.cursor_events;
+                log.last_mouse_events = log.mouse_events;
+                log.last_keyboard_events = log.keyboard_events;
+                log.last_device_motion_events = log.device_motion_events;
+                log.last_other_window_events = log.other_window_events;
                 log.last_report = now;
             }
             let took = now.elapsed().as_secs_f64() * 1000.0;
@@ -1004,6 +1046,9 @@ impl ApplicationHandler for Shell {
     fn device_event(&mut self, _el: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
         if let Some(log) = &mut self.frames {
             log.device_events += 1;
+            if matches!(event, DeviceEvent::MouseMotion { .. }) {
+                log.device_motion_events += 1;
+            }
         }
         // While a finger holds the drag its own moves drive it (`touch_event`); a system that also reports them as raw
         // motion would move it twice.
@@ -1015,6 +1060,13 @@ impl ApplicationHandler for Shell {
     fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         if let Some(log) = &mut self.frames {
             log.window_events += 1;
+            match &event {
+                WindowEvent::RedrawRequested => log.redraw_events += 1,
+                WindowEvent::CursorMoved { .. } => log.cursor_events += 1,
+                WindowEvent::MouseInput { .. } => log.mouse_events += 1,
+                WindowEvent::KeyboardInput { .. } => log.keyboard_events += 1,
+                _ => log.other_window_events += 1,
+            }
         }
         if let WindowEvent::Touch(touch) = event {
             return self.touch_event(el, id, touch);
