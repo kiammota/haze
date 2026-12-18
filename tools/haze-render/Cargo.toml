@@ -9,3 +9,5 @@ license.workspace = true
 flp.workspace = true
 model.workspace = true
 engine.workspace = true
+clap-host = { package = "clap", path = "../../crates/audioplugins/clap" }
+hazelog.workspace = true

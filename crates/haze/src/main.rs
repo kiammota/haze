@@ -25,7 +25,18 @@ mod winit_keys;
 use ::app::*;
 
 fn main() {
+    let worker = clap::isolation::is_worker();
+    let log_result = if worker { hazelog::init_process("clap-worker") } else { hazelog::init() };
+    if let Err(error) = log_result {
+        eprintln!("HazeLog initialization failed: {error}");
+    }
+    if worker {
+        let code = clap::isolation::worker_main();
+        hazelog::shutdown();
+        std::process::exit(code);
+    }
     run();
+    hazelog::shutdown();
 }
 
 use std::num::NonZeroU32;

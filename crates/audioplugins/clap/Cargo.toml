@@ -14,6 +14,8 @@ libloading = "0.8"
 engine.workspace = true
 host.workspace = true
 hostlink.workspace = true
+hazelog.workspace = true
+memmap2 = "0.9"
 
 
 [dev-dependencies]

@@ -18,7 +18,19 @@ use std::process::ExitCode;
 use engine::{Engine, PlayMode, SampleLibrary};
 
 fn main() -> ExitCode {
-    match run() {
+    let worker = clap_host::isolation::is_worker();
+    let log_result = if worker { hazelog::init_process("clap-worker") } else { hazelog::init() };
+    if let Err(error) = log_result {
+        eprintln!("HazeLog initialization failed: {error}");
+    }
+    if worker {
+        let code = clap_host::isolation::worker_main();
+        hazelog::shutdown();
+        return ExitCode::from(code as u8);
+    }
+    let result = run();
+    hazelog::shutdown();
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("haze-render: {e}");

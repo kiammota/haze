@@ -1,0 +1,13 @@
+[package]
+name = "hazelog"
+description = "Haze's shared, bounded asynchronous logging infrastructure"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+crossbeam-queue = "0.3"
+paths.workspace = true

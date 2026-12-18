@@ -59,6 +59,7 @@ hostlink.workspace = true
 native = { path = "../audioplugins/native", optional = true }
 clap = { path = "../audioplugins/clap" }
 paths.workspace = true
+hazelog.workspace = true
 ui = { path = "../ui/kit" }
 theme = { path = "../ui/theme" }
 winit = { version = "0.30", default-features = false, features = ["rwh_06", "wayland", "wayland-dlopen", "x11"] }

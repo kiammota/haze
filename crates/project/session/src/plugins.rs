@@ -315,6 +315,14 @@ impl Plugins {
             // A crash stopped it (spec: plugins/plugin-formats.md, "Crash containment"): said once, window closed.
             if let (Some(code), false) = (p.stopped(), h.stop_told) {
                 h.stop_told = true;
+                hazelog::event!(
+                    hazelog::Level::Error,
+                    "plugin.lifecycle",
+                    None,
+                    None,
+                    "plugin {} stopped with code {code}",
+                    p.desc().uid()
+                );
                 stopped = Some(stopped_message(&p.desc().name, code, row >= FX_KEY));
             }
             p.idle();
@@ -559,8 +567,12 @@ impl Plugins {
             let Some(format) = host::Format::parse(&f.format) else { continue };
             let path = PathBuf::from(&f.path);
             let descs: Vec<Descriptor> = f.plugins.iter().map(|r| r.descriptor(format, &path)).collect();
-            let lib: Arc<dyn Library> =
+            let in_process: Arc<dyn Library> =
                 Arc::new(LazyLibrary { path: path.clone(), format, plugins: descs.clone(), real: OnceLock::new() });
+            let force_in_process = std::env::var_os("HAZE_CLAP_IN_PROCESS").is_some_and(|value| value == "1");
+            let isolated = (format == host::Format::Clap && !force_in_process).then(|| {
+                Arc::new(clap::isolation::IsolatedLibrary::new(path.clone(), descs.clone())) as Arc<dyn Library>
+            });
             for d in descs {
                 let uid = d.uid();
                 let list = match d.kind {
@@ -572,6 +584,11 @@ impl Plugins {
                     continue;
                 }
                 let stamp = (f.path.clone(), f.size, f.modified);
+                let lib = if !crate::project_plugins::is_builtin(&d) {
+                    isolated.as_ref().unwrap_or(&in_process).clone()
+                } else {
+                    in_process.clone()
+                };
                 match list.iter().position(|a| a.desc.uid() == uid) {
                     Some(i) if self.stamps.get(&uid) == Some(&stamp) && list[i].desc == d => {}
                     Some(i) => list[i] = Available { lib: lib.clone(), desc: d },
@@ -745,14 +762,37 @@ impl Plugins {
         if self.rate == 0 {
             self.rate = crate::transport::Transport::device_rate().unwrap_or(48000);
         }
+        let uid = p.desc().uid();
         if std::env::var_os("OS_DEBUG").is_some() {
             eprintln!("[plugins] {name} activated at {} Hz", self.rate);
         }
-        if !p.activate(self.rate) {
+        let started = std::time::Instant::now();
+        let activated = p.activate(self.rate);
+        hazelog::event!(
+            hazelog::Level::Info,
+            "plugin.lifecycle",
+            None,
+            None,
+            "activate request uid={uid} result={activated} rate={} duration_us={}",
+            self.rate,
+            started.elapsed().as_micros()
+        );
+        if !activated {
             return Err(format!("{name} could not start"));
         }
         if let Some(st) = state {
-            if !p.load_state(st) {
+            let started = std::time::Instant::now();
+            let restored = p.load_state(st);
+            hazelog::event!(
+                hazelog::Level::Info,
+                "plugin.state",
+                None,
+                None,
+                "restore request uid={uid} result={restored} bytes={} duration_us={}",
+                st.len(),
+                started.elapsed().as_micros()
+            );
+            if !restored {
                 eprintln!("[plugins] {name} did not take its starting state");
             }
         }
@@ -1161,6 +1201,13 @@ impl Plugins {
 
 /// What the user is told when instance `name` stopped after exception `code`.
 pub fn stopped_message(name: &str, code: u32, effect: bool) -> String {
+    if code == clap::isolation::STOPPED_CODE {
+        let fallback = if effect { "the effect is bypassed" } else { "the instrument is silent" };
+        return format!(
+            "{name}: its isolated CLAP process stopped; {fallback}. The saved plugin state is preserved. Reopen the \
+             project to retry it."
+        );
+    }
     let now = if effect { "its slot passes the sound through" } else { "its channel is silent" };
     format!("{}: {now}. Save your project and restart Haze to use it again", host::guard::stopped_text(name, code))
 }

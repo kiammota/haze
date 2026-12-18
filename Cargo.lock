@@ -734,12 +734,14 @@ dependencies = [
  "haze-comp",
  "haze-eq",
  "haze-peak",
+ "hazelog",
  "host",
  "hostlink",
  "lemon-3x-osc",
  "lemon-sampler",
  "lemon-small-fx",
  "libloading 0.8.9",
+ "memmap2",
  "model",
 ]
 
@@ -1817,6 +1819,7 @@ dependencies = [
  "engine",
  "flp",
  "haze-eq",
+ "hazelog",
  "host",
  "hostlink",
  "lemon-3x-osc",
@@ -1931,17 +1934,21 @@ dependencies = [
 name = "haze-play"
 version = "0.0.1"
 dependencies = [
+ "clap",
  "cpal",
  "engine",
  "flp",
+ "hazelog",
 ]
 
 [[package]]
 name = "haze-render"
 version = "0.0.1"
 dependencies = [
+ "clap",
  "engine",
  "flp",
+ "hazelog",
  "model",
 ]
 
@@ -1976,6 +1983,14 @@ dependencies = [
  "tiny-skia",
  "ui",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "hazelog"
+version = "0.0.1"
+dependencies = [
+ "crossbeam-queue",
+ "paths",
 ]
 
 [[package]]
@@ -4050,6 +4065,7 @@ dependencies = [
  "haze-peak",
  "haze-verb",
  "haze-wave",
+ "hazelog",
  "host",
  "hostlink",
  "lemon-3x-osc",

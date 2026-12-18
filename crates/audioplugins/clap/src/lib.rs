@@ -55,6 +55,7 @@ use clap_sys::version::{clap_version_is_compatible, CLAP_VERSION};
 use engine::voices::VoiceLedger;
 
 mod context_menu;
+pub mod isolation;
 mod params;
 
 /// A plugin a library offers (the hosting layer's descriptor, format `Clap`).
