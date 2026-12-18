@@ -48,6 +48,8 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use crate::device::{DeviceInfo, OutputDevice, Source};
+mod residency;
+
 use engine::{Engine, PlayMode, SampleLibrary, SharedEffect, SharedInstrument};
 use model::Project;
 
@@ -1927,6 +1929,7 @@ struct Audio {
     applied_rev: u64,
     inst: Instruments,
     library: SampleLibrary,
+    prefetch: residency::Prefetch,
     /// The stream that plays: playback, live notes, tails, the instruments while an editor is open.
     main: Option<Stream>,
     /// One-shot previews play on a stream of their own (their engines host no plugins), so they also sound while
@@ -1981,6 +1984,7 @@ fn audio_thread(
         applied_rev: 0,
         inst,
         library,
+        prefetch: residency::Prefetch::default(),
         main: None,
         pre: None,
         preview_until: None,
@@ -2433,6 +2437,7 @@ impl Audio {
                     self.live_project = None;
                 }
                 self.library.clear_project();
+                self.prefetch.reset();
             }
             Cmd::Factory(dir) => {
                 self.library.set_factory_dir(dir);
@@ -2517,6 +2522,10 @@ impl Audio {
         let ringing = matches!(std::mem::replace(&mut self.role, Role::Idle), Role::Ringing(..));
         self.listen_retry = true;
         self.live_project = Some(project.clone());
+        self.prefetch.reset();
+        if mode == PlayMode::Song {
+            self.prefetch.schedule(&project, start, self.library.factory_dir.as_ref());
+        }
         let at = At { tick: start, paused: false, truncated: starts.truncated, count_in: starts.count_in };
         // The instruments are reset unless nothing has played them since they were, or they ring out what the Stop
         // before let go of (`reset_hosts`).
@@ -2578,7 +2587,10 @@ impl Audio {
                 s.with(|e| e.pause());
                 self.role = Role::Ringing(p, Ringing::new(Instant::now()));
             }
-            _ => self.hand(None, false, RESET_INST | RESET_FX, false),
+            _ => {
+                self.hand(None, false, RESET_INST | RESET_FX, false);
+                self.library.cool();
+            }
         }
         self.rewind_at = Some(Instant::now() + CLOSE_AFTER);
         self.listen_retry = true;
@@ -2716,6 +2728,13 @@ impl Audio {
                 self.shared.rewind(0.0);
             }
         }
+        if let Role::Song(playback) = &self.role
+            && playback.mode == PlayMode::Song
+            && self.playing()
+        {
+            let tick = f64::from_bits(self.shared.tick.load(Ordering::Relaxed));
+            self.prefetch.schedule(&playback.project, tick, self.library.factory_dir.as_ref());
+        }
         self.ring();
         let xruns = self.device.take_xruns();
         self.shared.underruns.fetch_add(xruns, Ordering::Relaxed);
@@ -2773,6 +2792,7 @@ impl Audio {
         };
         if let Some(generation) = over {
             self.hand(None, false, 0, false);
+            self.library.cool();
             self.role = Role::Idle;
             if generation == self.shared.generation.load(Ordering::Acquire) {
                 self.shared.state.store(STOPPED, Ordering::Release);
@@ -2796,6 +2816,7 @@ impl Audio {
         if rung {
             self.role = Role::Idle;
             self.hand(None, false, RESET_INST | RESET_FX, false);
+            self.library.cool();
             self.dirty = false;
             // An open editor's instruments go on with the live engine.
             self.listen_retry = true;
@@ -3747,6 +3768,7 @@ mod tests {
             let (e, _) = looping_engine();
             let (mut r, _, shared) = renderer(e);
             r.tap = true;
+            r.stats = true;
             let mut block = vec![0.0f32; 2 * n];
             for _ in 0..(48000 / n) {
                 r.render(&mut block);
@@ -5120,6 +5142,7 @@ mod tests {
             applied_rev: 0,
             inst: Arc::new(Mutex::new(Hosts::default())),
             library: SampleLibrary::default(),
+            prefetch: residency::Prefetch::default(),
             main: None,
             pre: None,
             preview_until: None,
@@ -5173,6 +5196,7 @@ mod tests {
     /// scope/analyzer tap, and Mixer Master track peaks respond without starting main transport.
     #[test]
     fn preview_feeds_master_monitor_without_moving_transport() {
+        let _sim = SIM.lock().unwrap_or_else(|e| e.into_inner());
         let mut project = crate::projects::test_project();
         let ch = project.channels[0].index;
         project.patterns = vec![model::Pattern {
@@ -5183,10 +5207,15 @@ mod tests {
         let t = Transport::new(None);
         t.preview_for(project, Some(Duration::from_millis(250)));
         let mut buf = [0.0f32; 512];
-        wait_for(|| t.tap(&mut buf) > 0 && buf.iter().any(|v| v.abs() > 1e-4));
-        let (pl, pr) = t.take_peaks();
+        // Peaks describe only the latest device block. The tap retains older audible blocks.
+        let mut monitored = false;
+        wait_for(|| {
+            let (pl, pr) = t.take_peaks();
+            monitored = (pl > 0.0 || pr > 0.0) && t.tap(&mut buf) > 0 && buf.iter().any(|v| v.abs() > 1e-4);
+            monitored
+        });
+        assert!(monitored, "Master monitor peaks must reflect preview audio");
         let track_peaks = t.take_track_peaks();
-        assert!(pl > 0.0 || pr > 0.0, "Master monitor peaks must reflect preview audio");
         assert!(
             track_peaks.first().is_some_and(|p| p[0] > 0.0 || p[1] > 0.0),
             "Mixer Master track must reflect preview audio"

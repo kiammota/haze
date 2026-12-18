@@ -904,6 +904,8 @@ pub struct SampleLibrary {
     /// The user's FL Studio install folder; `None` = placeholder paths can't be resolved.
     pub factory_dir: Option<PathBuf>,
     cache: HashMap<String, Option<Arc<Sample>>>,
+    decoded_order: VecDeque<String>,
+    decoded_bytes: usize,
     /// Built-in tones by output rate (the engine's empty-sampler fallback), built once.
     pub(crate) tones: HashMap<u32, Arc<Sample>>,
     /// Paths that couldn't be resolved or decoded, with the reason.
@@ -944,6 +946,7 @@ struct PreparedSample {
 }
 
 const PREPARED_SAMPLE_BUDGET: usize = 64 * 1024 * 1024;
+const DECODED_CACHE_BUDGET: usize = 64 * 1024 * 1024;
 
 impl SampleLibrary {
     pub fn new(factory_dir: Option<PathBuf>) -> Self {
@@ -1088,6 +1091,8 @@ impl SampleLibrary {
         }
         self.factory_dir = dir;
         self.cache.retain(|k, _| !Self::has_placeholder(k));
+        self.decoded_order.retain(|k| self.cache.contains_key(k));
+        self.decoded_bytes = self.cache.values().flatten().map(|s| s.decoded_bytes()).sum();
         self.failures.retain(|(k, _)| !Self::has_placeholder(k));
     }
 
@@ -1110,6 +1115,8 @@ impl SampleLibrary {
     /// library configuration and generic fallback tones, never old per-project paths or buffers.
     pub fn clear_project(&mut self) {
         self.cache = HashMap::new();
+        self.decoded_order = VecDeque::new();
+        self.decoded_bytes = 0;
         self.prepared = VecDeque::new();
         self.prepared_bytes = 0;
         self.lengths = HashMap::new();
@@ -1119,6 +1126,12 @@ impl SampleLibrary {
 
     pub fn get(&mut self, project_path: &str) -> Option<Arc<Sample>> {
         if let Some(s) = self.cache.get(project_path) {
+            if s.is_some()
+                && let Some(i) = self.decoded_order.iter().position(|p| p == project_path)
+            {
+                let key = self.decoded_order.remove(i).expect("cache order");
+                self.decoded_order.push_back(key);
+            }
             return s.clone();
         }
         let loaded = match self.resolve(project_path) {
@@ -1135,8 +1148,37 @@ impl SampleLibrary {
                 }
             },
         };
-        self.cache.insert(project_path.into(), loaded.clone());
+        if let Some(sample) = &loaded {
+            let bytes = sample.decoded_bytes();
+            if bytes <= DECODED_CACHE_BUDGET {
+                while self.decoded_bytes > DECODED_CACHE_BUDGET - bytes {
+                    let Some(key) = self.decoded_order.pop_front() else { break };
+                    self.drop_decode(&key);
+                }
+                self.decoded_bytes += bytes;
+                self.decoded_order.push_back(project_path.into());
+                self.cache.insert(project_path.into(), loaded.clone());
+            }
+        } else {
+            self.cache.insert(project_path.into(), None);
+        }
         loaded
+    }
+
+    fn drop_decode(&mut self, path: &str) {
+        if let Some(Some(sample)) = self.cache.remove(path) {
+            self.decoded_bytes -= sample.decoded_bytes();
+        }
+    }
+
+    /// Drop stale decoded and prepared audio after playback tails finish. Voice engines and
+    /// plugin instances own their hot buffers independently of this library.
+    pub fn cool(&mut self) {
+        while let Some(key) = self.decoded_order.pop_front() {
+            self.drop_decode(&key);
+        }
+        self.prepared.clear();
+        self.prepared_bytes = 0;
     }
 
     /// The length in frames and the rate of the sample at `project_path`, read by `length_reader` without decoding
@@ -1157,7 +1199,8 @@ impl SampleLibrary {
             }
         };
         if n.is_some() {
-            self.cache.remove(project_path);
+            self.decoded_order.retain(|key| key != project_path);
+            self.drop_decode(project_path);
         }
         n
     }

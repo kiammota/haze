@@ -8,7 +8,7 @@
 //!
 //! - [`Played`] holds the frames around every point a voice can start at (the sample's start, START OFFSET's frame, the
 //!   loop start, and points learned from notes that started further in) in memory, so a voice starts at once.
-//! - [`Disk`] keeps the file open, one ring of frames per voice, and a reader thread that keeps each ring filled ahead
+//! - [`Disk`] keeps the file open with one ring per active voice. Shared readers keep those rings filled ahead
 //!   of its voice. The audio thread only reads what is there: no file access, no allocation, no lock.
 //! - An offline render waits: a voice whose frames are not in yet reads them itself. Either way a voice reads the
 //!   same frames in the same order as from the sample in memory, so what it plays is the same to the bit.
@@ -18,9 +18,11 @@
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU8, AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::Thread;
+use std::time::{Duration, Instant};
 
 use dsp::resample::{self, Quality, N_MAX};
 use dsp::tone::Tones;
@@ -41,6 +43,16 @@ const CHUNK: usize = 1 << 13;
 const OVERLAP: usize = 2 * N_MAX + 2;
 /// Frames a voice keeps behind its reads: a rising pitch reaches further back.
 const KEEP: usize = 2 * N_MAX;
+
+// Hot rings are owned by voices. Warm rings stay reusable briefly; inactive slots can lose the heap
+// buffers and go cold. Allocating and retiring those buffers belongs to shared file readers.
+const SLOT_FREE: u8 = 0;
+const SLOT_ACTIVE: u8 = 1;
+const SLOT_RECLAIMING: u8 = 2;
+const READERS: usize = 4;
+const WARM_RINGS_PER_READER: usize = 16;
+const WARM_AGE: Duration = Duration::from_secs(8);
+const PRESSURE_AGE: Duration = Duration::from_secs(2);
 
 /// Exports rendering now, in every host of the process.
 static EXPORTING: AtomicUsize = AtomicUsize::new(0);
@@ -192,6 +204,23 @@ impl Layout {
             right[k] = if self.channels > 1 { self.value(&fr[w..2 * w]) } else { l };
         }
     }
+}
+
+/// Best-effort read-ahead into the OS file cache. Called by the host's prediction worker only.
+pub fn prefetch_pcm(path: &Path, source_ms: u64, scratch: &mut [u8]) {
+    let Some(layout) = Layout::of(path) else { return };
+    let Ok(mut file) = File::open(path) else { return };
+    let (offset, bytes) = prefetch_range(layout, source_ms, scratch.len());
+    if bytes > 0 && file.seek(SeekFrom::Start(offset)).is_ok() {
+        let _ = file.read_exact(&mut scratch[..bytes]);
+    }
+}
+
+fn prefetch_range(layout: Layout, source_ms: u64, capacity: usize) -> (u64, usize) {
+    let frame = (source_ms.saturating_mul(u64::from(layout.rate)) / 1000).min(layout.frames as u64);
+    let block = layout.block() as u64;
+    let bytes = ((layout.frames as u64 - frame) * block).min(capacity as u64) as usize;
+    (layout.data + frame * block, bytes)
 }
 
 /// A WAV file's `fmt ` and `data` chunks.
@@ -353,6 +382,8 @@ struct Fill {
     bytes: Vec<u8>,
     left: Vec<f32>,
     right: Vec<f32>,
+    ring: Option<Box<Ring>>,
+    idle_since: Option<Instant>,
 }
 
 /// One voice's ring. The voice (audio thread) sets `want` (a new request number and the first frame) and `used` (frames
@@ -360,11 +391,11 @@ struct Fill {
 /// the number of the request it belongs to, so a voice never takes frames of an earlier request.
 #[derive(Default)]
 struct Slot {
-    busy: AtomicBool,
+    state: AtomicU8,
     want: AtomicU64,
     have: AtomicU64,
     used: AtomicU64,
-    ring: OnceLock<Ring>,
+    ring: AtomicPtr<Ring>,
     fill: Mutex<Fill>,
 }
 
@@ -388,10 +419,13 @@ impl Slot {
         if k == 0 || k < min.min(frames - at) {
             return false;
         }
-        let ring = self.ring.get_or_init(|| {
+        let ring = f.ring.get_or_insert_with(|| {
+            let ring = Box::new(Ring::new());
+            self.ring.store(std::ptr::from_ref(ring.as_ref()).cast_mut(), Ordering::Release);
             inner.rings.fetch_add(1, Ordering::Relaxed);
-            Ring::new()
+            ring
         });
+        let ring = ring.as_ref();
         f.left.resize(CHUNK, 0.0);
         f.right.resize(CHUNK, 0.0);
         if let Ok(mut file) = inner.file.lock() {
@@ -422,6 +456,34 @@ impl Slot {
             }
         }
     }
+
+    /// SAFETY: The caller owns this active voice slot and will finish using the returned ring
+    /// before releasing it. The reader can retire a ring only after taking a free slot.
+    unsafe fn active_ring(&self) -> Option<&Ring> {
+        unsafe { self.ring.load(Ordering::Acquire).as_ref() }
+    }
+
+    fn age(&self, inner: &Inner, now: Instant, keep_for: Duration, warm: &mut usize) -> Option<Instant> {
+        let Ok(mut fill) = self.fill.try_lock() else { return None };
+        if self.state.load(Ordering::Acquire) != SLOT_FREE {
+            fill.idle_since = None;
+            return None;
+        }
+        fill.ring.as_ref()?;
+        let due = *fill.idle_since.get_or_insert(now) + keep_for;
+        if now < due && *warm < WARM_RINGS_PER_READER {
+            *warm += 1;
+            return Some(due);
+        }
+        if self.state.compare_exchange(SLOT_FREE, SLOT_RECLAIMING, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+            self.ring.store(std::ptr::null_mut(), Ordering::Release);
+            self.have.store(0, Ordering::Relaxed);
+            *fill = Fill::default();
+            inner.rings.fetch_sub(1, Ordering::Relaxed);
+            self.state.store(SLOT_FREE, Ordering::Release);
+        }
+        None
+    }
 }
 
 struct Inner {
@@ -429,7 +491,8 @@ struct Inner {
     file: Mutex<File>,
     slots: Box<[Slot]>,
     closed: AtomicBool,
-    /// The reader thread runs.
+    pending: AtomicBool,
+    /// A shared reader still owns the file.
     alive: Arc<AtomicBool>,
     /// Rings made so far, and frames read into them.
     rings: AtomicUsize,
@@ -438,62 +501,195 @@ struct Inner {
 
 impl Drop for Inner {
     fn drop(&mut self) {
+        self.alive.store(false, Ordering::Release);
         OPEN.fetch_sub(1, Ordering::AcqRel);
     }
 }
 
 impl Inner {
-    /// The reader thread: each pass gives every ring in use a chunk; it sleeps when no ring has room, until a voice
-    /// wakes it.
-    fn run(&self) {
-        while !self.closed.load(Ordering::Acquire) {
-            let mut progress = false;
-            for slot in self.slots.iter().filter(|s| s.busy.load(Ordering::Acquire)) {
-                // An offline render may be filling the ring itself.
-                if let Ok(mut f) = slot.fill.try_lock() {
-                    // Whole chunks only: fewer, larger reads.
-                    progress |= slot.fill_some(self, &mut f, CHUNK);
+    fn fill(&self) -> bool {
+        let mut progress = false;
+        for slot in self.slots.iter().filter(|s| s.state.load(Ordering::Acquire) == SLOT_ACTIVE) {
+            // Offline rendering may fill a slot synchronously while it owns the voice.
+            if let Ok(mut f) = slot.fill.try_lock() {
+                f.idle_since = None;
+                progress |= slot.fill_some(self, &mut f, CHUNK);
+            }
+        }
+        progress
+    }
+}
+
+#[derive(Default)]
+struct ReaderStats {
+    hot: AtomicUsize,
+    warm: AtomicUsize,
+}
+
+struct Reader {
+    register: Sender<Arc<Inner>>,
+    thread: Thread,
+    stats: Arc<ReaderStats>,
+}
+
+#[derive(Default)]
+pub struct ResidencyStats {
+    pub workers: usize,
+    pub files: usize,
+    pub hot_rings: usize,
+    pub warm_rings: usize,
+    pub ring_bytes: usize,
+    pub warm_budget_bytes: usize,
+}
+
+static POOL: OnceLock<Vec<Reader>> = OnceLock::new();
+
+/// Sample residency counters. Reading them does not start a reader.
+pub fn residency_stats() -> ResidencyStats {
+    let Some(pool) = POOL.get() else { return ResidencyStats::default() };
+    let (hot_rings, warm_rings) = pool.iter().fold((0, 0), |(hot, warm), reader| {
+        (hot + reader.stats.hot.load(Ordering::Relaxed), warm + reader.stats.warm.load(Ordering::Relaxed))
+    });
+    let per_ring = 2 * RING * size_of::<f32>();
+    ResidencyStats {
+        workers: pool.len(),
+        files: open_files(),
+        hot_rings,
+        warm_rings,
+        ring_bytes: (hot_rings + warm_rings) * per_ring,
+        warm_budget_bytes: pool.len() * WARM_RINGS_PER_READER * per_ring,
+    }
+}
+
+fn readers() -> &'static [Reader] {
+    POOL.get_or_init(|| {
+        (0..READERS)
+            .filter_map(|n| {
+                let (register, requests) = mpsc::channel();
+                let stats = Arc::new(ReaderStats::default());
+                let counters = stats.clone();
+                let thread = std::thread::Builder::new()
+                    .name(format!("lemon-sampler-disk-{n}"))
+                    .spawn(move || run_reader(requests, counters))
+                    .ok()?
+                    .thread()
+                    .clone();
+                Some(Reader { register, thread, stats })
+            })
+            .collect()
+    })
+}
+
+fn run_reader(requests: Receiver<Arc<Inner>>, stats: Arc<ReaderStats>) {
+    let mut files = Vec::<Arc<Inner>>::new();
+    let mut pressure = false;
+    let mut checked = None;
+    loop {
+        files.extend(requests.try_iter());
+        files.retain(|file| !file.closed.load(Ordering::Acquire));
+        let now = Instant::now();
+        if checked.is_none_or(|last| now - last >= PRESSURE_AGE) {
+            if let Some(percent) = memory_load_percent() {
+                pressure = under_memory_pressure(pressure, percent);
+            }
+            checked = Some(now);
+        }
+        let age = if pressure { PRESSURE_AGE } else { WARM_AGE };
+        let (mut progress, mut next, mut hot, mut warm) = (false, None, 0, 0);
+        for file in &files {
+            if file.pending.swap(false, Ordering::AcqRel) && file.fill() {
+                file.pending.store(true, Ordering::Release);
+                progress = true;
+            }
+            if file.rings.load(Ordering::Relaxed) == 0 {
+                continue;
+            }
+            for slot in &file.slots {
+                if slot.ring.load(Ordering::Acquire).is_null() {
+                    continue;
+                }
+                if slot.state.load(Ordering::Acquire) == SLOT_ACTIVE {
+                    hot += 1;
+                    continue;
+                }
+                if let Some(due) = slot.age(file, now, age, &mut warm) {
+                    next = Some(next.map_or(due, |at: Instant| at.min(due)));
                 }
             }
-            if !progress {
+        }
+        stats.hot.store(hot, Ordering::Relaxed);
+        stats.warm.store(warm, Ordering::Relaxed);
+        if !progress {
+            if let Some(due) = next {
+                std::thread::park_timeout(due.saturating_duration_since(Instant::now()));
+            } else {
                 std::thread::park();
             }
         }
     }
 }
 
-/// A file kept on disk: open for as long as a played sample uses it, with its rings and reader thread. Dropping it
-/// stops the reader, which then closes the file and frees the rings on its own thread.
+/// Use different high and low water marks so a transient passage through the threshold does not
+/// continually change the retention policy.
+pub fn under_memory_pressure(previous: bool, percent: u32) -> bool {
+    percent >= if previous { 75 } else { 85 }
+}
+
+/// Current percentage of physical memory in use, where the OS exposes it.
+#[cfg(windows)]
+pub fn memory_load_percent() -> Option<u32> {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut info: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
+    info.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
+    // SAFETY: info has the size and writable layout required by Windows.
+    (unsafe { GlobalMemoryStatusEx(&mut info) } != 0).then_some(info.dwMemoryLoad)
+}
+
+#[cfg(target_os = "linux")]
+pub fn memory_load_percent() -> Option<u32> {
+    let info = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let kb = |key: &str| {
+        info.lines().find_map(|line| line.strip_prefix(key))?.split_whitespace().next()?.parse::<u64>().ok()
+    };
+    let total = kb("MemTotal:")?.max(1);
+    Some((100 * total.saturating_sub(kb("MemAvailable:")?) / total).min(100) as u32)
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+pub fn memory_load_percent() -> Option<u32> {
+    None
+}
+
+/// A file kept on disk and registered with one shared reader. The reader keeps the final reference
+/// to the file and its ring allocations until the disk is closed.
 pub struct Disk {
+    id: usize,
     inner: Arc<Inner>,
-    reader: Option<Thread>,
+    reader: Thread,
 }
 
 impl Disk {
     pub fn open(path: &Path, layout: Layout) -> std::io::Result<Arc<Disk>> {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
         let file = File::open(path)?;
+        let pool = readers();
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let reader =
+            pool.get(id % pool.len().max(1)).ok_or_else(|| std::io::Error::other("no sample reader thread"))?;
         let inner = Arc::new(Inner {
             layout,
             file: Mutex::new(file),
             slots: (0..MAX_VOICES).map(|_| Slot::default()).collect(),
             closed: AtomicBool::new(false),
+            pending: AtomicBool::new(false),
             alive: Arc::new(AtomicBool::new(true)),
             rings: AtomicUsize::new(0),
             read: AtomicUsize::new(0),
         });
         OPEN.fetch_add(1, Ordering::AcqRel);
-        let r = inner.clone();
-        let reader = std::thread::Builder::new()
-            .name("lemon-sampler-disk".into())
-            .spawn(move || {
-                r.run();
-                r.alive.store(false, Ordering::Release);
-            })
-            .map(|h| h.thread().clone());
-        if reader.is_err() {
-            inner.alive.store(false, Ordering::Release);
-        }
-        Ok(Arc::new(Disk { inner, reader: reader.ok() }))
+        reader.register.send(inner.clone()).map_err(|_| std::io::Error::other("sample reader stopped"))?;
+        reader.thread.unpark();
+        Ok(Arc::new(Disk { id, inner, reader: reader.thread.clone() }))
     }
 
     pub fn layout(&self) -> &Layout {
@@ -502,8 +698,8 @@ impl Disk {
 
     /// Wakes the reader (the audio thread, after a block that played from the file).
     pub fn wake(&self) {
-        if let Some(t) = &self.reader {
-            t.unpark();
+        if !self.inner.pending.swap(true, Ordering::AcqRel) {
+            self.reader.unpark();
         }
     }
 
@@ -521,19 +717,19 @@ impl Disk {
         }
     }
 
-    /// Whether the reader thread still runs (it stops once the disk is dropped).
+    /// Whether the reader still owns this file (it lets go once the disk is dropped).
     pub fn reader_alive(&self) -> Arc<AtomicBool> {
         self.inner.alive.clone()
     }
 
-    /// Rings made so far: each holds [`RING`] frames.
+    /// Resident voice rings: each holds [`RING`] frames.
     pub fn rings(&self) -> usize {
         self.inner.rings.load(Ordering::Relaxed)
     }
 
     /// Rings a voice is using now.
     pub fn busy(&self) -> usize {
-        self.inner.slots.iter().filter(|s| s.busy.load(Ordering::Acquire)).count()
+        self.inner.slots.iter().filter(|s| s.state.load(Ordering::Acquire) == SLOT_ACTIVE).count()
     }
 
     /// Frames the reader and offline renders have read into rings so far.
@@ -546,7 +742,7 @@ impl Disk {
     #[cfg(test)]
     pub(crate) fn settled(&self) -> bool {
         let frames = self.inner.layout.frames;
-        self.inner.slots.iter().filter(|s| s.busy.load(Ordering::Acquire)).all(|s| {
+        self.inner.slots.iter().filter(|s| s.state.load(Ordering::Acquire) == SLOT_ACTIVE).all(|s| {
             let (req, start) = unpack(s.want.load(Ordering::Acquire));
             let (g, filled) = unpack(s.have.load(Ordering::Acquire));
             let (ug, used) = unpack(s.used.load(Ordering::Acquire));
@@ -558,7 +754,8 @@ impl Disk {
 
     /// A free ring for a voice.
     fn take(&self) -> Option<u16> {
-        let free = |s: &Slot| s.busy.compare_exchange(false, true, Ordering::AcqRel, Ordering::Relaxed).is_ok();
+        let free =
+            |s: &Slot| s.state.compare_exchange(SLOT_FREE, SLOT_ACTIVE, Ordering::AcqRel, Ordering::Relaxed).is_ok();
         self.inner.slots.iter().position(free).map(|i| i as u16)
     }
 }
@@ -566,7 +763,7 @@ impl Disk {
 impl Drop for Disk {
     fn drop(&mut self) {
         self.inner.closed.store(true, Ordering::Release);
-        self.wake();
+        self.reader.unpark();
     }
 }
 
@@ -593,8 +790,9 @@ impl Held {
 
 /// Where a voice reads the file: its ring (when it has one), the request the ring fills and the frames from the
 /// request's first that the voice let go of.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct Feed {
+    disk: usize,
     slot: Option<u16>,
     req: u32,
     start: usize,
@@ -729,7 +927,7 @@ impl Played {
     /// Points `feed` at a ring filling from frame `start`, taking a ring when it has none. A ring that already fills
     /// from there is kept while it still holds that frame (a voice back in a loop has read past it: a new request).
     fn aim(&self, feed: &mut Feed, start: usize) {
-        if feed.slot.is_some() && feed.start == start && feed.released == 0 {
+        if feed.slot.is_some() && (feed.disk != self.disk.id || (feed.start == start && feed.released == 0)) {
             return;
         }
         let Some(i) = feed.slot.or_else(|| self.disk.take()) else { return };
@@ -737,7 +935,7 @@ impl Played {
         let req = unpack(slot.want.load(Ordering::Relaxed)).0.wrapping_add(1).max(1);
         slot.used.store(pack(req, 0), Ordering::Release);
         slot.want.store(pack(req, start), Ordering::Release);
-        *feed = Feed { slot: Some(i), req, start, released: 0 };
+        *feed = Feed { disk: self.disk.id, slot: Some(i), req, start, released: 0 };
         self.disk.wake();
     }
 
@@ -745,6 +943,9 @@ impl Played {
     /// the voice's ring. `None` while its frames are not in (live playback; the reader is asked for them). With `wait`
     /// (an offline render) the frames are read now instead.
     pub fn read(&self, feed: &mut Feed, pos: f64, ratio: f64, quality: Quality, wait: bool) -> Option<(f32, f32)> {
+        if feed.slot.is_some() && feed.disk != self.disk.id {
+            return None;
+        }
         let n = self.frames();
         let (lo, hi) = resample::reach(n, pos, ratio);
         loop {
@@ -753,7 +954,8 @@ impl Played {
                 let slot = &self.disk.inner.slots[usize::from(i)];
                 let (g, filled) = unpack(slot.have.load(Ordering::Acquire));
                 if g == feed.req && lo >= feed.start + feed.released && hi < feed.start + filled {
-                    if let Some(ring) = slot.ring.get() {
+                    // SAFETY: feed owns the slot, and this read ends before it can be released.
+                    if let Some(ring) = unsafe { slot.active_ring() } {
                         let rel = lo.saturating_sub(KEEP).saturating_sub(feed.start);
                         if rel > feed.released {
                             feed.released = rel;
@@ -787,8 +989,11 @@ impl Played {
 
     /// The voice is over: its ring is free.
     pub fn release(&self, feed: &mut Feed) {
-        if let Some(i) = feed.slot.take() {
-            self.disk.inner.slots[usize::from(i)].busy.store(false, Ordering::Release);
+        if feed.disk == self.disk.id
+            && let Some(i) = feed.slot.take()
+        {
+            self.disk.inner.slots[usize::from(i)].state.store(SLOT_FREE, Ordering::Release);
+            self.disk.wake();
         }
     }
 }
@@ -1015,5 +1220,67 @@ mod tests {
         assert!(s.stereo);
         assert_eq!(s.tones, Tones::analyse_stereo(&want.left, &want.right, want.rate));
         std::fs::remove_dir_all(&d).ok();
+    }
+}
+
+#[cfg(test)]
+mod residency_tests {
+    use super::*;
+
+    fn layout() -> Layout {
+        Layout { rate: 48_000, channels: 2, frames: 96_000, data: 44, kind: Kind::I16, big: false }
+    }
+
+    #[test]
+    fn predictions_respect_pcm_offsets_byte_budget_and_eof() {
+        assert_eq!(prefetch_range(layout(), 500, 128 * 1024), (96_044, 128 * 1024));
+        assert_eq!(prefetch_range(layout(), 1999, 128 * 1024), (383_852, 192));
+        assert_eq!(prefetch_range(layout(), u64::MAX, 128 * 1024), (384_044, 0));
+    }
+
+    #[test]
+    fn pressure_hysteresis_avoids_repeated_demotions() {
+        assert!(!under_memory_pressure(false, 84));
+        assert!(under_memory_pressure(false, 85));
+        assert!(under_memory_pressure(true, 79));
+        assert!(!under_memory_pressure(true, 74));
+    }
+
+    #[test]
+    fn inactive_voice_reuses_warm_ring_and_pressure_releases_it_without_touching_active_rings() {
+        let file = File::open(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")).unwrap();
+        OPEN.fetch_add(1, Ordering::Relaxed);
+        let inner = Inner {
+            layout: layout(),
+            file: Mutex::new(file),
+            slots: Vec::new().into_boxed_slice(),
+            closed: AtomicBool::new(false),
+            pending: AtomicBool::new(false),
+            alive: Arc::new(AtomicBool::new(true)),
+            rings: AtomicUsize::new(0),
+            read: AtomicUsize::new(0),
+        };
+        let slot = Slot::default();
+        slot.state.store(SLOT_ACTIVE, Ordering::Release);
+        slot.want.store(pack(1, 0), Ordering::Release);
+        assert!(slot.fill_some(&inner, &mut slot.fill.lock().unwrap(), 1));
+        let original = slot.ring.load(Ordering::Acquire);
+        assert!(!original.is_null());
+        let now = Instant::now();
+        let mut warm = 0;
+        assert_eq!(slot.age(&inner, now, PRESSURE_AGE, &mut warm), None);
+        assert_eq!(slot.ring.load(Ordering::Acquire), original);
+        slot.state.store(SLOT_FREE, Ordering::Release);
+        assert_eq!(slot.age(&inner, now, WARM_AGE, &mut warm), Some(now + WARM_AGE));
+        slot.state.store(SLOT_ACTIVE, Ordering::Release);
+        // SAFETY: this test owns the active slot and has no concurrent reader.
+        assert!(unsafe { slot.active_ring() }.is_some());
+        assert_eq!(slot.ring.load(Ordering::Acquire), original);
+        slot.state.store(SLOT_FREE, Ordering::Release);
+        slot.age(&inner, now, WARM_AGE, &mut warm);
+        warm = 0;
+        assert_eq!(slot.age(&inner, now + PRESSURE_AGE, PRESSURE_AGE, &mut warm), None);
+        assert!(slot.ring.load(Ordering::Acquire).is_null());
+        assert_eq!(inner.rings.load(Ordering::Relaxed), 0);
     }
 }

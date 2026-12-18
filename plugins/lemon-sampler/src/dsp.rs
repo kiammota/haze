@@ -340,7 +340,6 @@ struct TickState {
     ramp: [Ramp; 2],
 }
 
-#[derive(Clone, Copy)]
 struct Voice {
     key: u8,
     /// Started by a host note: its end is reported back (spec: audio/voices.md §4). Editor previews are not.
@@ -789,14 +788,14 @@ impl Engine {
     }
 
     /// A voice is over: its stretcher and its ring are free and a host voice's end is noted.
-    fn end(&mut self, v: &Voice) {
+    fn end(&mut self, v: &mut Voice) {
         retire(v, &mut self.streams, self.disk.as_ref(), &mut self.ended);
     }
 
     /// Ends every voice at once (no sample to play).
     fn end_all(&mut self) {
-        let voices = std::mem::take(&mut self.voices);
-        for v in &voices {
+        let mut voices = std::mem::take(&mut self.voices);
+        for v in &mut voices {
             self.end(v);
         }
         self.voices = voices;
@@ -872,8 +871,8 @@ impl Engine {
         // A new note leaves the channel's other voices alone, the same key's too (spec: audio/sampler.md "A voice");
         // cut groups and the voice limit are the host's note rules (audio/note-rules.md).
         if self.voices.len() >= MAX_VOICES {
-            let v = self.voices.remove(0);
-            self.end(&v);
+            let mut v = self.voices.remove(0);
+            self.end(&mut v);
         }
         // The played sample's rate times the reciprocal of the output rate (spec: audio/sampler.md "The ratio").
         let q = f64::from(rate) * (1.0 / f64::from(self.rate));
@@ -1114,8 +1113,8 @@ impl Engine {
                     let s = match (&rev, v.rev) {
                         (Some(r), true) => r,
                         (None, true) => {
-                            let v = self.voices.remove(i);
-                            retire(&v, &mut self.streams, self.disk.as_ref(), &mut self.ended);
+                            let mut v = self.voices.remove(i);
+                            retire(&mut v, &mut self.streams, self.disk.as_ref(), &mut self.ended);
                             continue;
                         }
                         _ => s,
@@ -1125,8 +1124,8 @@ impl Engine {
                         Src::Disk(_) => None,
                     };
                     if !render_voice(v, rt, s, b, &cx, &mut out_l[f..f + chunk], &mut out_r[f..f + chunk]) {
-                        let v = self.voices.remove(i);
-                        retire(&v, &mut self.streams, self.disk.as_ref(), &mut self.ended);
+                        let mut v = self.voices.remove(i);
+                        retire(&mut v, &mut self.streams, self.disk.as_ref(), &mut self.ended);
                     }
                 }
             }
@@ -1144,12 +1143,12 @@ impl Engine {
 }
 
 /// A voice is over: its stretcher and its ring are free and a host voice's end is noted.
-fn retire(v: &Voice, streams: &mut [Rt], disk: Option<&Arc<Played>>, ended: &mut Vec<(u8, Option<i32>)>) {
+fn retire(v: &mut Voice, streams: &mut [Rt], disk: Option<&Arc<Played>>, ended: &mut Vec<(u8, Option<i32>)>) {
     if let Some(r) = v.rt.and_then(|i| streams.get_mut(usize::from(i))) {
         r.busy = false;
     }
     if let Some(d) = disk {
-        d.release(&mut v.feed.clone());
+        d.release(&mut v.feed);
     }
     if v.host {
         ended.push((v.key, v.id));

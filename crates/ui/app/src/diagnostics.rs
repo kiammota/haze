@@ -32,6 +32,7 @@ impl App {
         let (decodes, decode_bytes) = engine::sample::shared_decode_usage();
         let (waves, wave_bytes, tones, tone_bytes) = s.session.samples.cache_usage();
         let transport = &s.session.transport;
+        let streams = lemon_sampler::stream::residency_stats();
         let out = [
             format!("Haze {}", crate::version::staged()),
             format!("System: {} {}, {cpus} logical processors", std::env::consts::OS, std::env::consts::ARCH),
@@ -66,6 +67,15 @@ impl App {
                 crate::transport::Transport::queue_bytes_per_stream()
             ),
             format!("  Audio callback block: {} frames; underruns: {}", transport.block(), transport.underruns()),
+            format!(
+                "  PCM stream readers: {}; files: {}; hot rings: {}; warm rings: {}; ring bytes: {}; warm budget: {} bytes",
+                streams.workers,
+                streams.files,
+                streams.hot_rings,
+                streams.warm_rings,
+                streams.ring_bytes,
+                streams.warm_budget_bytes
+            ),
             String::new(),
             format!(
                 "Project: {}",
