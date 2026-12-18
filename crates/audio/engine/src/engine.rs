@@ -1144,6 +1144,7 @@ pub struct EngineReport {
 }
 
 pub struct Engine {
+    instrument_playlist_tracks: Vec<Option<u16>>,
     playlist_peaks: Vec<f32>,
     rate: u32,
     /// The main volume's gain `curve(stored / 12800)` and its ramp (spec: audio/mixer.md "Main volume"). Playback
@@ -1825,6 +1826,7 @@ impl Engine {
         let mut pdc = pdc::Pdc::new(channels.len(), tracks.iter().map(|t| t.slot_on));
         pdc.manual = project.pdc_off;
         Engine {
+            instrument_playlist_tracks: vec![None; project.channels.len()],
             playlist_peaks: vec![0.0; project.arrangement().map_or(0, |a| a.tracks.len())],
             main_gain,
             main_glide: dsp::glide::Glide::new(main_gain),
@@ -3942,6 +3944,7 @@ impl Engine {
         self.sounding.push((t.channel, t.key, t.end.unwrap_or(t.tick + step)));
         if self.channels[t.channel].plugin {
             if self.channels[t.channel].instrument.0.is_some() {
+                self.instrument_playlist_tracks[t.channel] = t.playlist_track;
                 self.channels[t.channel].via = t.via;
                 let k = t.key.min(127) as u8;
                 // An audio clip's voice gets a name: its gains and its end reach it alone, while another clip of the
@@ -4204,6 +4207,11 @@ impl Engine {
             }
             // A sample that is still playing must not be cut off by the idle tail.
             active |= o.active;
+            if let Some(peak) = self.instrument_playlist_tracks.get(c).copied().flatten()
+                .and_then(|track| self.playlist_peaks.get_mut(usize::from(track)))
+            {
+                for &sample in &o.buf { *peak = peak.max(sample.abs()); }
+            }
             for (x, s) in self.bus[self.channels[c].insert].iter_mut().zip(&o.buf) {
                 *x += *s;
             }
@@ -5727,6 +5735,7 @@ fn push_note(out: &mut Vec<Sched>, start: i64, n: &model::Note, project: &Projec
 #[derive(Debug, Clone, Copy)]
 struct PatternPlay {
     pattern: u16,
+    track: u16,
     from: u64,
     len: u64,
     origin: i64,
@@ -5765,6 +5774,7 @@ fn pattern_plays(project: &Project, clips: &[model::Clip]) -> Vec<PatternPlay> {
             later.iter().take_while(|&&(_, _, m)| m == n).map(|&(_, d, _)| u64::from(d.position)).find(|&p| p > start);
         out.push(PatternPlay {
             pattern: n,
+            track: c.track,
             from,
             len,
             origin: i64::from(c.position) - from as i64,
@@ -5941,7 +5951,9 @@ fn schedule(project: &Project, mode: PlayMode, report: &mut EngineReport) -> (Ve
                     if p >= play.from && p < play.from + play.len {
                         // Starts inside the window: from its place in the clip, unless the pattern was taken over.
                         if play.origin + (p as i64) < play.starts_until as i64 {
+                            let first = out.len();
                             push_note(&mut out, play.origin, note, project, true, cap);
+                            for n in &mut out[first..] { n.playlist_track = Some(play.track); }
                         }
                     } else if truncated && p < play.from && note.length > 0 && p + u64::from(note.length) > play.from {
                         // Began before the window and reaches into it: starts at the clip's position, for the part
@@ -5949,7 +5961,9 @@ fn schedule(project: &Project, mode: PlayMode, report: &mut EngineReport) -> (Ve
                         let inside = (p + u64::from(note.length)).min(play.from + play.len) - play.from;
                         let cut = model::Note { position: play.from as u32, length: inside as u32, ..*note };
                         if play.origin + (play.from as i64) < play.starts_until as i64 {
+                            let first = out.len();
                             push_note(&mut out, play.origin, &cut, project, false, cap);
+                            for n in &mut out[first..] { n.playlist_track = Some(play.track); }
                         }
                     }
                 }
@@ -7732,6 +7746,25 @@ mod tests {
             names(&log.lock().unwrap())[before.len() + 1..].contains(&"choke"),
             "and is choked again when playback goes"
         );
+    }
+
+    #[test]
+    fn playlist_pattern_activity_follows_its_track() {
+        let wav = std::env::temp_dir().join(format!("engine-pattern-activity-{}.wav", std::process::id()));
+        crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.5; 96000]).unwrap();
+        let mut p = song(vec![long_note(0, 192, 0)], vec![model::Clip::new(0, 192, 2, ClipSource::Pattern(1))]);
+        p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
+        let mut lib = SampleLibrary::new(None);
+        let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
+        e.render_ticks(15, &mut Vec::new());
+        assert!(e.playlist_peaks()[2] > 0.0, "{:?}", e.playlist_peaks());
+        assert_eq!(e.playlist_peaks()[0], 0.0);
+        assert_eq!(e.playlist_peaks()[1], 0.0);
+        let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
+        e.set_instrument(0, Arc::new(Mutex::new(Probe { log: Vec::new(), held: Vec::new(), at: 0 })));
+        e.render_ticks(15, &mut Vec::new());
+        assert!(e.playlist_peaks()[2] > 0.0, "hosted instrument: {:?}", e.playlist_peaks());
+        let _ = std::fs::remove_file(wav);
     }
 
     // spec: audio/audio-clips.md "Level"

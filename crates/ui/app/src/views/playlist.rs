@@ -1468,7 +1468,7 @@ mod waveform_tests {
                 assert_eq!(strip.right(), header.right());
                 assert_eq!(strip.y, header.y);
                 assert_eq!(strip.bottom(), header.bottom());
-                assert_eq!(strip.w, 4.0);
+                assert_eq!(strip.w, 9.0);
             }
         }
     }
@@ -1901,7 +1901,7 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, has_audio_cl
     let (top, bottom) = if super::lemon(ui) { (base, base) } else { (base.shade(0.035), base.shade(-0.03)) };
     let (top, bottom) = (apply_track_opacity(top, opacity), apply_track_opacity(bottom, opacity));
     ui.c.fill_rect_gradient(hr, top, bottom, 0.0);
-    paint_activity(ui.c, activity_rect(hr), if on { audio_level.sqrt() } else { 0.0 }, base, t.playhead);
+    paint_activity(ui.c, activity_rect(hr), if on { audio_level.sqrt() } else { 0.0 }, base, t.led(0xe9d4a3));
     ui.hit_in(heads, hr, Action::PlHeader(row), "Track (double-click: rename, right-click: menu, Shift+wheel: move)");
     if strip {
         return;
@@ -1993,13 +1993,13 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, has_audio_cl
 
 /// A full-height activity strip flush with the grid edge of its own track.
 fn activity_rect(header: Rect) -> Rect {
-    let width = 4.0_f32.min(header.w.max(0.0));
+    let width = 9.0_f32.min(header.w.max(0.0));
     Rect::new(header.right() - width, header.y, width, header.h)
 }
 
 fn paint_activity(c: &mut ui::Canvas, r: Rect, level: f32, base: Color, lit: Color) {
     let level = level.clamp(0.0, 1.0);
-    let color = base.shade(-0.3).mix(lit, level).mix(Color::rgb(0xffffff), level.powi(4) * 0.8);
+    let color = base.shade(-0.12).mix(lit, level).mix(Color::rgb(0xffffff), level.powi(4) * 0.8);
     c.fill_rect(r, color);
 }
 
