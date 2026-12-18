@@ -52,6 +52,7 @@ stock-soundfont = ["dep:lemon-soundfont"]
 model.workspace = true
 dsp.workspace = true
 flp.workspace = true
+hz.workspace = true
 engine.workspace = true
 hostlink.workspace = true
 clap = { path = "../../audioplugins/clap" }

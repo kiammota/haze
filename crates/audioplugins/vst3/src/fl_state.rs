@@ -29,6 +29,8 @@ pub struct FlState {
     pub controller: Option<Vec<u8>>,
     /// The plugin's parameter ids in its own order.
     pub params: Vec<u32>,
+    /// FL Studio or a future producer's unknown chunk kinds, preserved in file order.
+    pub unknown_chunks: Vec<(u32, Vec<u8>)>,
 }
 
 impl FlState {
@@ -49,6 +51,9 @@ impl FlState {
         let mut ids = (self.params.len() as u32).to_le_bytes().to_vec();
         self.params.iter().for_each(|id| ids.extend(id.to_le_bytes()));
         chunk(KIND_PARAMS, &ids);
+        for (kind, body) in &self.unknown_chunks {
+            chunk(*kind, body);
+        }
         out
     }
 
@@ -60,6 +65,7 @@ impl FlState {
             return None;
         }
         let (mut component, mut controller, mut params) = (None, None, Vec::new());
+        let mut unknown_chunks = Vec::new();
         let mut p = 4;
         while p < data.len() {
             let kind = u32_at(p)?;
@@ -77,11 +83,11 @@ impl FlState {
                     }
                     params = ids.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
                 }
-                _ => return None,
+                kind => unknown_chunks.push((kind, body.to_vec())),
             }
             p += 12 + size;
         }
-        Some(FlState { component: component?, controller, params })
+        Some(FlState { component: component?, controller, params, unknown_chunks })
     }
 }
 
@@ -102,7 +108,12 @@ mod tests {
 
     #[test]
     fn states_round_trip_in_fl_studios_order() {
-        let s = FlState { component: vec![1, 2, 3], controller: Some(Vec::new()), params: vec![0, 7, 0x4000_081F] };
+        let s = FlState {
+            component: vec![1, 2, 3],
+            controller: Some(Vec::new()),
+            params: vec![0, 7, 0x4000_081F],
+            unknown_chunks: Vec::new(),
+        };
         let b = s.to_bytes();
         assert_eq!(&b[..4], &[1, 0, 0, 0]);
         // Kind 1 with its 64 bytes, then 3, 2 and 4.
@@ -117,7 +128,7 @@ mod tests {
         assert_eq!(FlState::parse(&b), Some(s));
         assert_eq!(kinds(&b), [1, 3, 2, 4]);
         // A plugin without a separate controller has no kind 2 chunk.
-        let single = FlState { component: vec![9; 10], controller: None, params: vec![] };
+        let single = FlState { component: vec![9; 10], controller: None, params: vec![], unknown_chunks: Vec::new() };
         let b = single.to_bytes();
         assert_eq!(kinds(&b), [1, 3, 4]);
         assert_eq!(FlState::parse(&b), Some(single));
@@ -125,7 +136,8 @@ mod tests {
 
     #[test]
     fn only_whole_fl_states_are_taken() {
-        let b = FlState { component: vec![5; 8], controller: None, params: vec![1, 2] }.to_bytes();
+        let b = FlState { component: vec![5; 8], controller: None, params: vec![1, 2], unknown_chunks: Vec::new() }
+            .to_bytes();
         // Cut inside a chunk. (Cut after the component's chunk, the state reads without its parameter ids.)
         for cut in (1..b.len()).filter(|&c| c != 4 + 76 + 20) {
             assert_eq!(FlState::parse(&b[..cut]), None, "cut at {cut}");
@@ -138,9 +150,11 @@ mod tests {
         // A plugin's own state that starts with the value 1 (as the Kilohearts plugins' do): the next "chunk" does not fit.
         let own = [1, 0, 0, 0, 0x21, 2, 0, 0, b'P', b'K', 3, 4, 20, 0, 8, 0];
         assert_eq!(FlState::parse(&own), None);
-        // An unknown chunk kind.
+        // An unknown chunk kind is preserved as opaque data instead of invalidating the whole state.
         let mut odd = b.clone();
         odd.extend([9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-        assert_eq!(FlState::parse(&odd), None);
+        let parsed = FlState::parse(&odd).unwrap();
+        assert_eq!(parsed.unknown_chunks, vec![(9, Vec::new())]);
+        assert_eq!(FlState::parse(&parsed.to_bytes()), Some(parsed));
     }
 }

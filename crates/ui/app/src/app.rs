@@ -2274,14 +2274,14 @@ impl App {
         self.save_file_dialog(next);
     }
 
-    /// The Save project as dialog, starting in the project's folder with its name (an FLP's with `.lemon`).
+    /// The Save project as dialog, starting in the project's folder with its name (an FLP's with `.hz`).
     pub fn save_file_dialog(&mut self, next: Option<crate::dialog::Next>) {
         use crate::filedlg::{FileDlg, Mode};
-        use crate::project_files::{as_lemon, EXT};
+        use crate::project_files::{as_hz, EXT};
         let path = self.state.session.path.clone();
         let name = path
             .as_deref()
-            .map(as_lemon)
+            .map(as_hz)
             .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
             .unwrap_or_else(|| format!("Untitled.{EXT}"));
         let dlg = FileDlg::new(Mode::Save, "Save project as", "project", crate::dialog::Then::SaveProject(next))

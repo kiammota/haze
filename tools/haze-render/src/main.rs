@@ -64,9 +64,15 @@ fn run() -> Result<(), String> {
         );
     };
 
-    let bytes = std::fs::read(input).map_err(|e| format!("{input}: {e}"))?;
-    let file = flp::FlpFile::parse(&bytes).map_err(|e| format!("{input}: {e}"))?;
-    let project = flp::project::load(&file).map_err(|e| format!("{input}: {e}"))?;
+    let project = if session::project_files::is_hz(std::path::Path::new(input)) {
+        session::project_io::read(std::path::Path::new(input))
+            .map(|(_, project, _)| project)
+            .map_err(|(error, _)| format!("{input}: {error}"))?
+    } else {
+        let bytes = std::fs::read(input).map_err(|e| format!("{input}: {e}"))?;
+        let file = flp::FlpFile::parse(&bytes).map_err(|e| format!("{input}: {e}"))?;
+        flp::project::load(&file).map_err(|e| format!("{input}: {e}"))?
+    };
 
     let mut library = SampleLibrary::new(factory);
     let started = std::time::Instant::now();

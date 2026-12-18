@@ -13,6 +13,7 @@ test = false
 [dependencies]
 flp.workspace = true
 engine.workspace = true
+session.workspace = true
 cpal = "0.18"
 clap-host = { package = "clap", path = "../../crates/audioplugins/clap" }
 hazelog.workspace = true

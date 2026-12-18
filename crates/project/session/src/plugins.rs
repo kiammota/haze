@@ -788,9 +788,18 @@ impl Plugins {
                 "plugin.state",
                 None,
                 None,
-                "restore request uid={uid} result={restored} bytes={} duration_us={}",
+                "restore request uid={uid} result={restored} bytes={} duration_us={} outcome={}",
                 st.len(),
-                started.elapsed().as_micros()
+                started.elapsed().as_micros(),
+                if restored {
+                    "accepted"
+                } else if p.stopped().is_some() {
+                    "communication_or_plugin_stop"
+                } else if st.is_empty() {
+                    "empty_state_rejected"
+                } else {
+                    "plugin_rejected_or_format_incompatible"
+                }
             );
             if !restored {
                 eprintln!("[plugins] {name} did not take its starting state");

@@ -68,13 +68,15 @@ fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// The files of data folder `dir` the project does not use (`used`: the files it refers to): those in its Samples,
-/// What Save writes: Haze's own project file (spec: flp/lemon-format.md).
-pub const EXT: &str = "lemon";
+/// What Save writes: Haze's native HZ project container.
+pub const EXT: &str = "hz";
+/// Haze's legacy native project extension.
+pub const LEGACY_EXT: &str = "lemon";
 
-/// The project files Haze opens: its own, and the FLPs it migrates from (spec: flp/lemon-format.md).
-pub const PROJECT_EXTS: [&str; 2] = [EXT, "flp"];
+/// The project files Haze opens: native HZ, legacy Lemon, and FLP imports.
+pub const PROJECT_EXTS: [&str; 3] = [EXT, LEGACY_EXT, "flp"];
 
-/// Whether `p` is a project file by its extension (`.lemon` or `.flp`).
+/// Whether `p` is a project file by its extension (`.hz`, `.lemon` or `.flp`).
 pub fn is_project(p: &Path) -> bool {
     p.extension().is_some_and(|e| PROJECT_EXTS.iter().any(|x| e.eq_ignore_ascii_case(x)))
 }
@@ -85,9 +87,24 @@ pub fn is_flp(p: &Path) -> bool {
     p.extension().is_some_and(|e| e.eq_ignore_ascii_case("flp"))
 }
 
-/// `p` with the `.lemon` extension.
-pub fn as_lemon(p: &Path) -> PathBuf {
+/// Whether `p` is Haze's native HZ container.
+pub fn is_hz(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case(EXT))
+}
+
+/// Whether `p` is a legacy Lemon container.
+pub fn is_lemon(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case(LEGACY_EXT))
+}
+
+/// `p` with the `.hz` extension.
+pub fn as_hz(p: &Path) -> PathBuf {
     p.with_extension(EXT)
+}
+
+/// Legacy alias: use `as_hz` for new native projects.
+pub fn as_lemon(p: &Path) -> PathBuf {
+    p.with_extension(LEGACY_EXT)
 }
 
 /// Recorded and Rendered folders, project files never. Sorted by path.
@@ -121,5 +138,16 @@ mod tests {
 
     fn at(m: u32, d: u32, h: u32, min: u32) -> chrono::NaiveDateTime {
         chrono::NaiveDate::from_ymd_opt(2026, m, d).unwrap().and_hms_opt(h, min, 0).unwrap()
+    }
+
+    #[test]
+    fn hz_is_default_and_lemon_is_legacy() {
+        assert_eq!(EXT, "hz");
+        assert_eq!(LEGACY_EXT, "lemon");
+        assert!(is_hz(Path::new("Song.HZ")));
+        assert!(is_lemon(Path::new("Song.lemon")));
+        assert!(is_project(Path::new("Song.hz")));
+        assert!(is_project(Path::new("Song.lemon")));
+        assert_eq!(as_hz(Path::new("Old.flp")), PathBuf::from("Old.hz"));
     }
 }

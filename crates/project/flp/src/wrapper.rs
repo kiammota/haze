@@ -47,6 +47,21 @@ pub struct Records {
     pub records: Vec<(u32, Vec<u8>)>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WrapperStateKind {
+    Vst2,
+    Vst3,
+    Clap,
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WrapperStateStatus {
+    Decoded { kind: WrapperStateKind, plugin: PluginRef },
+    Truncated,
+    UnknownWrapper,
+}
+
 impl Records {
     /// Parses a whole wrapper state; `None` when the bytes are not exactly a type word and records.
     pub fn parse(data: &[u8]) -> Option<Records> {
@@ -157,6 +172,23 @@ pub fn decode(data: &[u8]) -> Option<PluginRef> {
         path,
         state: r.get(rec::STATE).unwrap_or(&[]).to_vec(),
     })
+}
+
+/// Classifies wrapper extraction without interpreting or discarding the plugin's opaque state.
+pub fn classify(data: &[u8]) -> WrapperStateStatus {
+    let Some(r) = Records::parse(data) else { return WrapperStateStatus::Truncated };
+    let path = text(r.get(rec::PATH));
+    let format = format_of(&r, &path);
+    let kind = match format {
+        "vst2" => WrapperStateKind::Vst2,
+        "vst3" => WrapperStateKind::Vst3,
+        "clap" => WrapperStateKind::Clap,
+        _ => WrapperStateKind::Unknown,
+    };
+    match decode(data) {
+        Some(plugin) => WrapperStateStatus::Decoded { kind, plugin },
+        None => WrapperStateStatus::UnknownWrapper,
+    }
 }
 
 /// A wrapper state for plugin `p`. With a `base` wrapper state (the one the file held), only the identity and state

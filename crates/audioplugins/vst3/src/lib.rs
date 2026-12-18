@@ -557,6 +557,8 @@ pub struct Plugin {
     /// audio/channel-voices.md); `None`: glides are tuning expressions. `bend_range` survives a new reading.
     bend: Option<engine::TuningBend>,
     bend_range: u32,
+    /// Unknown FL Studio wrapper chunks preserved instead of being discarded.
+    unknown_fl_chunks: Vec<(u32, Vec<u8>)>,
     /// Automation values (frame offset, id, normalized) for the next process call.
     auto: Vec<(u32, u32, f64)>,
     /// Unit id -> group path (IUnitInfo).
@@ -673,6 +675,7 @@ impl Plugin {
                 midi_map: Vec::new(),
                 bend: None,
                 bend_range: engine::instrument::DEFAULT_BEND_RANGE,
+                unknown_fl_chunks: Vec::new(),
                 auto: Vec::with_capacity(MAX_AUTO),
                 units: Vec::new(),
                 latency: 0,
@@ -781,11 +784,7 @@ impl Plugin {
                     } else {
                         String::new()
                     };
-                    if name.trim().is_empty() {
-                        format!("Output {}", b + 1)
-                    } else {
-                        name.trim().to_string()
-                    }
+                    if name.trim().is_empty() { format!("Output {}", b + 1) } else { name.trim().to_string() }
                 })
                 .collect();
         }
@@ -1172,7 +1171,13 @@ impl Plugin {
             if self.component.get_state(s.shared()) != kResultOk {
                 return None;
             }
-            let mut st = fl_state::FlState { component: s.get().bytes(), controller: None, params: Vec::new() };
+            let mut st = fl_state::FlState {
+                component: s.get().bytes(),
+                controller: None,
+                params: Vec::new(),
+                unknown_chunks: Vec::new(),
+            };
+            st.unknown_chunks = self.unknown_fl_chunks.clone();
             if let Some(c) = &self.controller {
                 // A single-component plug-in's controller is the same object: its state is the component's.
                 if self.separate {
@@ -1194,12 +1199,14 @@ impl Plugin {
     /// Restores `save_state` bytes; also a `.vstpreset` (what Haze saved before, and preset files; one of
     /// another class is refused) and a bare component state (imports, other hosts' chunks).
     pub fn load_state(&mut self, data: &[u8]) -> bool {
+        self.unknown_fl_chunks.clear();
         let p = if data.starts_with(b"VST3") {
             match preset::Preset::parse(data) {
                 Some(p) if p.class_id.eq_ignore_ascii_case(&self.desc.id) => p,
                 _ => return false,
             }
         } else if let Some(st) = fl_state::FlState::parse(data) {
+            self.unknown_fl_chunks = st.unknown_chunks.clone();
             preset::Preset {
                 class_id: self.desc.id.clone(),
                 component: st.component,
@@ -1602,11 +1609,7 @@ impl ::host::Plugin for Plugin {
     }
 
     fn latency(&self) -> u32 {
-        if self.rate == 0 {
-            0
-        } else {
-            self.latency
-        }
+        if self.rate == 0 { 0 } else { self.latency }
     }
 
     fn param_count(&self) -> usize {

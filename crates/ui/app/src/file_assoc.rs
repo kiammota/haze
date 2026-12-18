@@ -17,9 +17,10 @@ use crate::app::App;
 pub const PROG_ID: &str = "Haze.Project";
 /// The extension it registers.
 pub const EXT: &str = ".flp";
-/// Haze's own project files (spec: flp/lemon-format.md): no other program has them, so they are simply ours
-/// while the box is ticked.
-pub const HAZE_EXT: &str = ".lemon";
+/// Haze's native project files.
+pub const HAZE_EXT: &str = ".hz";
+/// Legacy Haze project extension, retained for association compatibility.
+pub const LEGACY_HAZE_EXT: &str = ".lemon";
 /// The type's description and the open verb's name (spec).
 const DESCRIPTION: &str = "Haze project";
 const FRIENDLY_NAME: &str = crate::version::NAME;
@@ -147,6 +148,8 @@ pub fn tick(program: &str, seen: &Seen) -> Vec<Op> {
         Op::Set { key: format!(r"{EXT}\OpenWithProgids"), name: PROG_ID, data: String::new() },
         set(HAZE_EXT.into(), "", PROG_ID.into()),
         Op::Set { key: format!(r"{HAZE_EXT}\OpenWithProgids"), name: PROG_ID, data: String::new() },
+        set(LEGACY_HAZE_EXT.into(), "", PROG_ID.into()),
+        Op::Set { key: format!(r"{LEGACY_HAZE_EXT}\OpenWithProgids"), name: PROG_ID, data: String::new() },
     ]);
     ops
 }
@@ -165,6 +168,8 @@ pub fn untick(seen: &Seen) -> Vec<Op> {
     ops.push(Op::DeleteValue { key: format!(r"{EXT}\OpenWithProgids"), name: PROG_ID });
     ops.push(Op::DeleteValue { key: HAZE_EXT.into(), name: "" });
     ops.push(Op::DeleteValue { key: format!(r"{HAZE_EXT}\OpenWithProgids"), name: PROG_ID });
+    ops.push(Op::DeleteValue { key: LEGACY_HAZE_EXT.into(), name: "" });
+    ops.push(Op::DeleteValue { key: format!(r"{LEGACY_HAZE_EXT}\OpenWithProgids"), name: PROG_ID });
     ops.push(Op::DeleteTree { key: PROG_ID.into() });
     ops
 }
@@ -429,6 +434,8 @@ mod tests {
                 set(r"Haze.Project\shell\open\command", "", &format!("\"{PROGRAM}\" \"%1\"")),
                 set(".flp", "", PROG_ID),
                 set(r".flp\OpenWithProgids", PROG_ID, ""),
+                set(".hz", "", PROG_ID),
+                set(r".hz\OpenWithProgids", PROG_ID, ""),
                 set(".lemon", "", PROG_ID),
                 set(r".lemon\OpenWithProgids", PROG_ID, ""),
             ]
@@ -442,6 +449,8 @@ mod tests {
             [
                 Op::DeleteValue { key: ".flp".into(), name: "" },
                 Op::DeleteValue { key: r".flp\OpenWithProgids".into(), name: PROG_ID },
+                Op::DeleteValue { key: ".hz".into(), name: "" },
+                Op::DeleteValue { key: r".hz\OpenWithProgids".into(), name: PROG_ID },
                 Op::DeleteValue { key: ".lemon".into(), name: "" },
                 Op::DeleteValue { key: r".lemon\OpenWithProgids".into(), name: PROG_ID },
                 Op::DeleteTree { key: PROG_ID.into() },

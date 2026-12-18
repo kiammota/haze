@@ -41,6 +41,8 @@ pub enum Saved {
     /// Every parameter's value (any other plugin), and the program where the state tells it (only Haze's first
     /// list does).
     Params { program: Option<i32>, values: Vec<f32> },
+    /// A structurally recognizable VST2 wrapper state with an unknown kind: preserve opaquely.
+    Unknown(Vec<u8>),
 }
 
 impl Saved {
@@ -53,6 +55,7 @@ impl Saved {
                 values.iter().for_each(|v| b.extend(v.to_le_bytes()));
                 (KIND_PARAMS, 0, b)
             }
+            Saved::Unknown(bytes) => return bytes.clone(),
         };
         let mut out = Vec::with_capacity(HEADER + body.len());
         out.extend(HEAD.to_le_bytes());
@@ -90,7 +93,7 @@ impl Saved {
                 let at = HEADER + LIST_TAG.len();
                 Some(Saved::Params { program: Some(i32_at(at)?), values: floats(at + 8, len_at(at + 4)?)? })
             }
-            _ => None,
+            _ => Some(Saved::Unknown(data.to_vec())),
         }
     }
 }
@@ -167,9 +170,9 @@ mod tests {
         let mut b = Saved::Params { program: None, values: vec![0.5; 4] }.to_bytes();
         b[21] = 9;
         assert_eq!(Saved::parse(&b, false), None);
-        // A kind that has not been seen.
+        // A kind that has not been seen is preserved opaquely.
         let mut b = Saved::Chunk(vec![1, 2, 3]).to_bytes();
         b[4] = 8;
-        assert_eq!(Saved::parse(&b, true), None);
+        assert_eq!(Saved::parse(&b, true), Some(Saved::Unknown(b.clone())));
     }
 }

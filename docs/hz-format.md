@@ -1,0 +1,42 @@
+# HZ project format
+
+HZ is Haze's native project container. Files use the `.hz` extension and must contain the internal manifest magic
+`HAZE-HZ`.
+
+## Container
+
+HZ v1 uses ZIP/ZIP64-compatible entries and the ZIP central directory as the random-access index. Entry decompression
+is independent. JSON metadata is deflated; small or opaque payloads are stored. The container and each chunk have
+bounded entry, file, and decompressed sizes.
+
+Core entries:
+
+- `manifest.json`: magic, format version, Haze version, project ID, PPQ and initial BPM.
+- `project.hzm`: Haze's compatibility-preserving project chunk for HZ v1.
+- `plugins/index.json`: plugin instance metadata.
+- `plugins/<sha256>.state`: deduplicated opaque plugin states.
+- `assets/index.json`: external source-path to content-hash mappings.
+- `assets/<sha256>.bin`: deduplicated asset payloads.
+- `index.json`: central chunk metadata with type, version, sizes, codec and CRC/SHA.
+
+V1 intentionally keeps the existing Haze/FLP project model in `project.hzm`, preserving every wrapper record and
+unknown FLP event already retained by the parser. This makes the first HZ implementation lossless for existing Haze
+projects and FLP imports; it is not yet a wholly independent hierarchical `.hzm` model. A future format version can
+replace `project.hzm` without changing or discarding unknown entries.
+
+## Integrity and limits
+
+The reader validates the manifest and index, entry names, entry count, chunk sizes, total size, project chunk size,
+SHA-256 and CRC32. Malformed or unsupported chunks fail with a precise container error. Unknown chunks present in a
+HZ container are preserved during read/write operations.
+
+## Plugin states
+
+Plugin states remain opaque where their format or wrapper is unknown. Metadata identifies plugin ID, format, name,
+vendor and SHA-256. Raw bytes are never interpreted, converted or truncated before storage. VST3 and VST2 parsers
+preserve unknown wrapper chunks instead of treating a chunk kind they do not recognize as whole-state corruption.
+
+## Lemon migration
+
+The `.lemon` extension remains readable. Opening a Lemon project does not overwrite or rename it. Saving it uses
+`.hz`; Lemon remains as a legacy read path and is not the default save extension.

@@ -142,7 +142,26 @@ pub fn write_in(
         .map_err(|e| e.to_string())
         .and_then(|()| crate::project_io::lemon_or_flp(&mut file, target, extra))
         .and_then(|()| file.to_bytes().map_err(|e| e.to_string()))
-        .and_then(|b| crate::replace_file::replace(target, &b).map(|()| b.len() as u64).map_err(|e| e.to_string()));
+        .and_then(|b| {
+            if crate::project_files::is_hz(target) {
+                let plugin_states = hz_plugin_states(&proj);
+                let assets = hz_assets(ses, &proj);
+                hz::write_atomic(
+                    target,
+                    crate::version::VERSION,
+                    target.file_stem().unwrap_or_default().to_string_lossy().as_ref(),
+                    proj.ppq,
+                    proj.tempo,
+                    &b,
+                    &plugin_states,
+                    &assets,
+                )
+                .map(|()| std::fs::metadata(target).ok().map_or(b.len() as u64, |m| m.len()))
+                .map_err(|e| e.to_string())
+            } else {
+                crate::replace_file::replace(target, &b).map(|()| b.len() as u64).map_err(|e| e.to_string())
+            }
+        });
     let message = match &result {
         Ok(_) if lost.is_empty() => format!("Saved {}", target.display()),
         Ok(_) => format!("Saved {} (not stored yet: {})", target.display(), lost.join(", ")),
@@ -279,7 +298,8 @@ pub fn read_with_progress_cancelled(
         return Err(("Project opening cancelled".into(), None));
     }
     progress("Parsing project", 0.22);
-    let mut f = flp::FlpFile::parse(&bytes).map_err(|e| (e.to_string(), None))?;
+    let native = if crate::project_files::is_hz(path) { hz::read_project(path).map_err(|e| (e, None))? } else { bytes };
+    let mut f = flp::FlpFile::parse(&native).map_err(|e| (e.to_string(), None))?;
     if cancelled() {
         return Err(("Project opening cancelled".into(), None));
     }
@@ -451,6 +471,57 @@ pub fn lemon_or_flp(
     flp::lemon::to_lemon(file, &extra).map_err(|e| e.to_string())
 }
 
+fn hz_plugin_states(proj: &Project) -> Vec<hz::PluginState> {
+    let mut states = Vec::new();
+    for channel in &proj.channels {
+        if let (Some(plugin), Some(state)) = (&channel.plugin, &channel.plugin_state) {
+            if plugin == flp::wrapper::WRAPPER {
+                if let Some(reference) = flp::wrapper::decode(state) {
+                    states.push(hz::PluginState {
+                        plugin_id: reference.id,
+                        format: reference.format,
+                        name: reference.name,
+                        vendor: reference.vendor,
+                        data: reference.state,
+                    });
+                }
+            }
+        }
+    }
+    for track in &proj.mixer {
+        for slot in track.slots.iter().flatten() {
+            if slot.name == flp::wrapper::WRAPPER {
+                if let Some(reference) = flp::wrapper::decode(&slot.state) {
+                    states.push(hz::PluginState {
+                        plugin_id: reference.id,
+                        format: reference.format,
+                        name: reference.name,
+                        vendor: reference.vendor,
+                        data: reference.state,
+                    });
+                }
+            }
+        }
+    }
+    states
+}
+
+fn hz_assets(ses: &Session, proj: &Project) -> Vec<hz::Asset> {
+    let mut assets = Vec::new();
+    for channel in &proj.channels {
+        let Some(raw) = channel.sample_path.as_deref().filter(|path| !path.is_empty()) else { continue };
+        let resolved = crate::plugins::resolve_sample(&ses.settings, raw);
+        if resolved.is_empty() {
+            continue;
+        }
+        let path = std::path::Path::new(&resolved);
+        if let Ok(data) = std::fs::read(path) {
+            assets.push(hz::Asset { source_path: raw.to_string(), data });
+        }
+    }
+    assets
+}
+
 pub fn settle_origins(p: &mut Project) {
     for (i, c) in p.channels.iter_mut().enumerate() {
         c.rack.origin = Some(i as u16);
@@ -463,6 +534,29 @@ pub fn settle_origins(p: &mut Project) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hz_project_is_read_through_project_io() {
+        let dir = std::env::temp_dir().join(format!("haze-project-io-hz-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("roundtrip.hz");
+        let file = flp::FlpFile::parse(&{
+            let mut bytes = Vec::new();
+            bytes.extend_from_slice(b"FLhd");
+            bytes.extend_from_slice(&6u32.to_le_bytes());
+            bytes.extend_from_slice(&[0, 0, 0, 0, 96, 0]);
+            bytes.extend_from_slice(b"FLdt");
+            bytes.extend_from_slice(&3u32.to_le_bytes());
+            bytes.extend_from_slice(&[64, 0x8c, 0]);
+            bytes
+        })
+        .unwrap();
+        let flp_bytes = file.to_bytes().unwrap();
+        hz::write_atomic(&path, "Haze test", "hz-test", 96, Some(140.0), &flp_bytes, &[], &[]).unwrap();
+        let (_read_file, project, _converted) = read(&path).unwrap();
+        assert_eq!(project.ppq, 96);
+    }
 
     #[test]
     fn project_file_size_limit_accepts_boundary_and_rejects_larger_files() {

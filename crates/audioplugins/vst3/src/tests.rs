@@ -122,7 +122,12 @@ fn hosts_lemon_sampler() {
     assert!(p.load_state(&sampler_state(&wav, "")), "a bare component state loads");
     // As FL Studio writes it for most plugins: no controller chunk, parameter ids the instance does not need.
     let unused = tone("vst3-unused.wav", 4800);
-    let fl = fl_state::FlState { component: sampler_state(&unused, ""), controller: None, params: vec![1, 2, 3] };
+    let fl = fl_state::FlState {
+        component: sampler_state(&unused, ""),
+        controller: None,
+        params: vec![1, 2, 3],
+        unknown_chunks: Vec::new(),
+    };
     assert!(p.load_state(&fl.to_bytes()), "FL Studio's layout loads");
     let back = fl_state::FlState::parse(&p.save_state().unwrap()).unwrap();
     assert!(String::from_utf8_lossy(&back.component).contains("vst3-unused.wav"), "the component got FL's state");

@@ -1035,6 +1035,7 @@ impl Plugin {
                 }
                 true
             }
+            Some(Saved::Unknown(_)) => false,
             None => false,
         }
     }
