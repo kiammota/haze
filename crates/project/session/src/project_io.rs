@@ -329,6 +329,7 @@ pub fn reset_hosted(ses: &mut Session) {
 /// performance mode launched, the playback positions, the history and the control plane.
 pub fn leave_in(ses: &mut Session) {
     ses.transport.leave_project();
+    ses.live_synced = false;
     reset_hosted(ses);
     ses.samples = Default::default();
     ses.rec.forget();

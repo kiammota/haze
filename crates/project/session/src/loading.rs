@@ -711,6 +711,7 @@ pub fn tick(ses: &mut crate::session::Session, scanning: bool) -> Option<bool> {
     {
         ses.loading = None;
         ses.samples.wait = false;
+        ses.sync_live();
         return Some(true);
     }
     Some(false)

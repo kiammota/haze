@@ -105,6 +105,10 @@ const TICK_ROOM: usize = 1 << 17;
 /// State the UI reads every frame.
 #[derive(Default)]
 pub struct Shared {
+    #[cfg(test)]
+    prepared_ready: AtomicU64,
+    #[cfg(test)]
+    prepared_hits: AtomicU64,
     /// Audio-clip peaks accumulated by the playback feeder for Playlist indicators.
     playlist_peaks: Mutex<Vec<f32>>,
     /// Peak delivered by the preview stream since the browser last read it (f32 bits).
@@ -2032,6 +2036,13 @@ enum Role {
     Live,
 }
 
+/// Unstarted playback graphs. Hosted plugins remain owned by the existing host and are processed only
+/// after a graph is handed to the stream.
+struct Prepared {
+    project: Project,
+    graphs: Vec<(PlayMode, Engine)>,
+}
+
 /// The audio thread's state. The output device's stream (`main`) lasts while the device is open; whatever plays is its
 /// engine, handed in or changed in place, so the hosted plugins are only ever processed by its feeder: one engine at a
 /// time, the next one after the resets it asked for (`Stream::swap`).
@@ -2054,6 +2065,7 @@ struct Audio {
     /// it held at them, `Engine::release_instruments`), or one paused when it moved to a new stream.
     parked: Option<(Engine, Play)>,
     live_project: Option<Project>,
+    prepared: Option<Prepared>,
     /// Resets owed to the hosted plugins: done with the next engine handed in (`Stream::swap`), or here once nothing
     /// processes them (a stopped playback's instruments once its channels have faded while its tails ring).
     pend: u8,
@@ -2104,6 +2116,7 @@ fn audio_thread(
         role: Role::Idle,
         parked: None,
         live_project: None,
+        prepared: None,
         pend: 0,
         dirty: true,
         listen: false,
@@ -2154,6 +2167,32 @@ fn audio_thread(
 }
 
 impl Audio {
+    /// Prepare only while idle. Opening the stream and building the graph here keeps both operations
+    /// off the Play path. Explicit device close and active tails retain their existing behavior.
+    fn prepare_playback(&mut self) {
+        if self.closed || self.lost.is_some() || self.closing.is_some()
+            || HEADLESS.load(Ordering::Acquire) || !matches!(self.role, Role::Idle)
+        {
+            return;
+        }
+        let Some(project) = self.live_project.clone() else { return };
+        if self.prepared.as_ref().is_none_or(|p| p.project != project) {
+            self.prepared = None;
+        }
+        let Ok((rate, pairs)) = self.stream().map(|s| (s.rate, s.pairs)) else { return };
+        let modes = [PlayMode::Song, PlayMode::Pattern(project.current_pattern.unwrap_or(1))];
+        let mut prepared = self.prepared.take().unwrap_or_else(|| Prepared { project: project.clone(), graphs: Vec::new() });
+        for mode in modes {
+            if !prepared.graphs.iter().any(|(m, _)| *m == mode) {
+                let graph = self.build(&project, mode, Kind::Song, At::default(), rate, pairs);
+                prepared.graphs.push((mode, graph));
+            }
+        }
+        self.prepared = Some(prepared);
+        #[cfg(test)]
+        self.shared.prepared_ready.fetch_add(1, Ordering::Release);
+    }
+
     fn report(&self, e: String) {
         if let Ok(mut slot) = self.shared.error.lock() {
             *slot = Some(e);
@@ -2162,8 +2201,9 @@ impl Audio {
 
     /// The stream that plays, opened (with the device) if it is not, or not on the device open now.
     fn stream(&mut self) -> Result<&Stream, String> {
-        if self.main.as_ref().is_some_and(|s| s.opens != crate::device::opens() || self.device.failure().is_some()) {
+        if self.main.as_ref().is_some_and(|s| s.settings != crate::audio_cfg::AudioCfg::current() || self.device.failure().is_some()) {
             self.main = None;
+            self.prepared = None;
             self.role = Role::Idle;
         }
         if self.main.is_none() {
@@ -2174,7 +2214,7 @@ impl Audio {
 
     /// The previews' stream, opened if it is not.
     fn preview_stream(&mut self) -> Result<&Stream, String> {
-        if self.pre.as_ref().is_some_and(|s| s.opens != crate::device::opens()) {
+        if self.pre.as_ref().is_some_and(|s| s.settings != crate::audio_cfg::AudioCfg::current()) {
             self.pre = None;
         }
         if self.pre.is_none() {
@@ -2371,7 +2411,27 @@ impl Audio {
     /// `carry`: the engine on the stream rings out tails that go on into this playback (`Engine::carry_on`).
     fn start(&mut self, project: Project, mode: PlayMode, generation: u64, at: At, carry: bool) -> Result<(), String> {
         let (rate, pairs) = self.stream().map(|s| (s.rate, s.pairs))?;
-        let mut e = self.build(&project, mode, Kind::Song, at, rate, pairs);
+        let ready = if at.tick == 0.0 && !at.paused && at.count_in == 0 {
+            self.prepared.as_mut().filter(|p| p.project == project).and_then(|p| {
+                let i = p.graphs.iter().position(|(m, _)| *m == mode)?;
+                Some(p.graphs.swap_remove(i).1)
+            })
+        } else {
+            None
+        };
+        #[cfg(test)]
+        if ready.is_some() {
+            self.shared.prepared_hits.fetch_add(1, Ordering::Release);
+        }
+        let mut e = ready.unwrap_or_else(|| self.build(&project, mode, Kind::Song, at, rate, pairs));
+        // Preferences and recording state may have changed since the graph was prepared.
+        e.set_run_on(run_on_flag());
+        e.set_nudge(nudge_flag());
+        e.set_half_speed(half_flag());
+        e.set_record_tap(self.shared.record.lock().ok().and_then(|t| t.clone()));
+        if let Some(gate) = self.shared.gate.lock().ok().and_then(|g| *g) {
+            e.set_load_gate(gate);
+        }
         let p = Play { generation, project, mode, truncated: at.truncated };
         if at.paused {
             self.parked = Some((e, p));
@@ -2429,6 +2489,12 @@ impl Audio {
                 if let Some((e, _)) = self.parked.as_mut() {
                     edits.iter().for_each(|&x| e.apply_edit(x));
                 }
+                if let Some(p) = self.prepared.as_mut() {
+                    for (_, e) in &mut p.graphs {
+                        edits.iter().for_each(|&x| e.apply_edit(x));
+                    }
+                    edits.iter().for_each(|x| x.apply_to(&mut p.project));
+                }
                 let role = match &mut self.role {
                     Role::Song(p) | Role::Ringing(p, _) => Some(&mut p.project),
                     _ => None,
@@ -2447,6 +2513,7 @@ impl Audio {
             }
             Cmd::Update => {
                 if let Some((rev, project)) = self.latest.lock().ok().and_then(|mut l| l.take()) {
+                    self.prepared = None;
                     self.applied_rev = rev;
                     if let Role::Song(p) | Role::Ringing(p, _) = &mut self.role {
                         p.project = project.clone();
@@ -2459,6 +2526,7 @@ impl Audio {
                     }
                     self.live_project = Some(project);
                     self.rebuild();
+                    self.prepare_playback();
                 }
             }
             Cmd::Pattern(n) => self.switch_pattern(n),
@@ -2471,7 +2539,11 @@ impl Audio {
                     e.set_record_tap(tap);
                 }
             }
-            Cmd::Instruments => self.rebuild(),
+            Cmd::Instruments => {
+                self.prepared = None;
+                self.rebuild();
+                self.prepare_playback();
+            }
             Cmd::Listen(on) => {
                 self.listen = on;
                 self.listen_retry = true;
@@ -2543,18 +2615,24 @@ impl Audio {
                 self.listen_retry = true;
             }
             Cmd::Resume => self.resume(),
-            Cmd::Stop(ring) => self.stop(ring),
+            Cmd::Stop(ring) => {
+                self.stop(ring);
+                self.prepare_playback();
+            }
             Cmd::LeaveProject(revision) => {
                 // A queued Update may already have taken a newer project from the coalescing slot.
                 if self.applied_rev <= revision {
                     self.live_project = None;
+                    self.prepared = None;
                 }
                 self.library.clear_project();
                 self.prefetch.reset();
             }
             Cmd::Factory(dir) => {
+                self.prepared = None;
                 self.library.set_factory_dir(dir);
                 self.rebuild();
+                self.prepare_playback();
             }
             Cmd::AsioPanel if self.closed => self.report("the output is let go of (Auto close)".into()),
             Cmd::AsioPanel => {
@@ -2563,7 +2641,10 @@ impl Audio {
                 }
             }
             Cmd::Close => self.close(),
-            Cmd::Open => self.open(),
+            Cmd::Open => {
+                self.open();
+                self.prepare_playback();
+            }
             #[cfg(any(test, feature = "test-util"))]
             Cmd::FailDevice => self.device.fail("test"),
             Cmd::Export(project, mode, rate, job) => self.export(&project, mode, rate, &job),
@@ -2710,6 +2791,7 @@ impl Audio {
     }
 
     fn reopen(&mut self) {
+        self.prepared = None;
         self.listen_retry = true;
         self.open_asio = Some((Instant::now(), 0));
         self.preview_until = None;
@@ -2747,6 +2829,7 @@ impl Audio {
     }
 
     fn close(&mut self) {
+        self.prepared = None;
         self.closed = true;
         // The playback (paused by the app) is held where it was heard; every stream fades out and closes, then the
         // instruments are reset as after Stop (without the rewind: the transport is paused), the effects too if tails
@@ -2912,6 +2995,7 @@ impl Audio {
                 self.shared.rewind(0.0);
             }
             self.listen_retry = true;
+            self.prepare_playback();
         }
     }
 
@@ -2936,6 +3020,7 @@ impl Audio {
             if self.shared.state.load(Ordering::Acquire) == STOPPED {
                 self.shared.rewind(0.0);
             }
+            self.prepare_playback();
             return;
         }
         if !r.forgot
@@ -3199,8 +3284,8 @@ struct Stream {
     ctl: Arc<Ctl>,
     rate: u32,
     pairs: usize,
-    /// `device::opens` when it started: a device opened anew since does not play it.
-    opens: u64,
+    /// Settings this stream actually opened with. Other streams may open independently.
+    settings: crate::audio_cfg::AudioCfg,
 }
 
 /// Unified Master Bus observer: captures the summed output of all active streams (playback, live notes,
@@ -3260,6 +3345,7 @@ impl Stream {
         inst: &Instruments,
         preview: bool,
     ) -> Result<Stream, String> {
+        let settings = crate::audio_cfg::AudioCfg::current();
         let info = device.open()?.info.clone();
         let rate = info.rate;
         let queue = Arc::new(Queue::new(2 * info.pairs()));
@@ -3279,7 +3365,7 @@ impl Stream {
         let detach = Detach(r.detach.clone());
         device.add(Box::new(r))?;
         publish(shared, &info);
-        Ok(Stream { _detach: detach, feed, slot, ctl, rate, pairs: info.pairs(), opens: crate::device::opens() })
+        Ok(Stream { _detach: detach, feed, slot, ctl, rate, pairs: info.pairs(), settings })
     }
 
     /// Hands the feeder `engine` (`None`: nothing, the stream goes silent) and returns the one it rendered. The callback
@@ -3746,6 +3832,54 @@ mod tests {
 
     fn sleep(ms: u64) {
         std::thread::sleep(Duration::from_millis(ms));
+    }
+
+    /// Software output timing on the simulated device. Hardware latency requires a loopback measurement.
+    #[test]
+    #[ignore]
+    fn profile_play_after_idle() {
+        let _sim = Sim::new();
+        let (_, mut project) = looping_engine();
+        let path = std::env::temp_dir().join(format!("haze-play-profile-{}.wav", std::process::id()));
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 48000, &vec![0.4; 96000]).unwrap();
+        project.channels[0].sample_path = Some(path.to_string_lossy().into_owned());
+        let t = Transport::new(None);
+        t.update(&project);
+        let mut times = Vec::new();
+        for _ in 0..8 {
+            sleep(750);
+            let start = Instant::now();
+            t.play(&project, PlayMode::Pattern(1), 0.0);
+            while (t.seconds() <= 0.0 || t.peaks().0 <= 0.0) && start.elapsed() < Duration::from_secs(3) {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            assert!(t.seconds() > 0.0 && t.peaks().0 > 0.0, "no output: {:?}", t.take_error());
+            times.push(start.elapsed().as_secs_f64() * 1000.0);
+            t.stop();
+            sleep(100);
+        }
+        times.sort_by(f64::total_cmp);
+        println!("simulated output, 256 frames at 48 kHz, Play-to-signal ms: {times:?}; underruns {}", t.underruns());
+        drop(t);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn idle_play_uses_prepared_graph_and_keeps_the_device_open() {
+        let _sim = Sim::new();
+        let (_, mut project) = looping_engine();
+        let t = Transport::new(None);
+        t.update(&project);
+        wait_for(|| t.shared.prepared_ready.load(Ordering::Acquire) > 0);
+        assert!(t.shared.prepared_ready.load(Ordering::Acquire) > 0);
+        let opens = t.device_opens();
+        project.channels[0].volume = 0.5;
+        t.update(&project);
+        t.play(&project, PlayMode::Pattern(1), 0.0);
+        wait_for(|| t.shared.prepared_hits.load(Ordering::Acquire) > 0);
+        assert_eq!(t.shared.prepared_hits.load(Ordering::Acquire), 1);
+        assert_eq!(t.device_opens(), opens);
+        t.stop();
     }
 
     /// Patterns 2 (3 bars) and 4 (5 bars) of the test project, a note on each beat; a bar is 384 ticks.
@@ -5352,6 +5486,7 @@ mod tests {
             role: Role::Idle,
             parked: None,
             live_project: None,
+            prepared: None,
             pend: 0,
             dirty: false,
             listen: false,

@@ -2134,6 +2134,9 @@ pub(crate) fn run() {
         // Ask for data folder "On startup": the New project form over it (spec: ui/data-folder.md §7).
         app.startup_form();
     }
+    if !app.loading() {
+        app.sync_live();
+    }
     if let Some(at) = &control.control {
         app.state.message = Some(match control::server::start(at, level, wake_ui) {
             Ok(mut server) => {

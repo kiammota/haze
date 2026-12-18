@@ -3125,6 +3125,7 @@ impl App {
         crate::playlist::load_view(s);
         s.session.dirty = true;
         s.message = Some("New project".into());
+        s.session.sync_live();
         self.mark_saved();
     }
 
