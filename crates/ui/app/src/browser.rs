@@ -31,6 +31,11 @@ pub struct Play {
 }
 
 impl Play {
+    /// Whether this browser row names the auditioned sample.
+    pub fn is_sample(&self, path: &str) -> bool {
+        self.path == path
+    }
+
     /// Seconds played at `now`, while it still sounds.
     pub fn at(&self, now: std::time::Instant) -> Option<f32> {
         let t = now.saturating_duration_since(self.since).as_secs_f32();
@@ -211,6 +216,8 @@ impl App {
         if let Some(r) = self.state.browser_wave_rect.get() {
             self.damage_rect(r);
         }
+        let top = view::list_top(&self.state);
+        self.damage_rect(Rect::new(0.0, top, crate::views::browser_w(&self.state), view::list_h(&self.state)));
     }
 
     /// A browser options-menu command (spec §4); returns a message.
@@ -1692,6 +1699,18 @@ pub fn search_hit_char(s: &crate::app::State, x: f32) -> usize {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn activity_identifies_only_the_auditioned_sample() {
+        let play = super::Play {
+            path: "kick.wav".into(),
+            since: std::time::Instant::now(),
+            secs: 1.0,
+            file_secs: 1.0,
+        };
+        assert!(play.is_sample("kick.wav"));
+        assert!(!play.is_sample("snare.wav"));
+        assert!(play.at(play.since + std::time::Duration::from_secs(1)).is_none());
+    }
     use super::*;
 
     use crate::app::{Action, App};

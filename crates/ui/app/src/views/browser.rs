@@ -1370,13 +1370,19 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             _ => c,
         };
         icons::draw(ui.c, row.icon, Rect::new(x + 6.0, y + 3.0, 17.0, 17.0), ic);
+        if let Item::Sample(path) = &row.item {
+            let active = s.browser_play.as_ref().is_some_and(|p| p.is_sample(path));
+            let cx = bw - 8.0 - if is_favorite(s, row) { 16.0 } else { 0.0 };
+            ui::kit::led(ui.c, t, cx, y + ROW_H / 2.0, 4.0, ui::kit::State::hover(false).with_on(active));
+        }
         // A favorite's star at the row's right end (§10); the label stops before it.
         let fav = is_favorite(s, row);
         if fav {
             let sc = if hov || sel == Some(row.key.as_str()) { t.glyph } else { t.text_dim };
             icons::draw(ui.c, Icon::Star, Rect::new(bw - 19.0, y + 5.0, 13.0, 13.0), sc);
         }
-        let (f, w) = (ui::Font::new(17), bw - 1.0 - x - 27.0 - if fav { 16.0 } else { 0.0 });
+        let indicator_w = if matches!(row.item, Item::Sample(_)) { 14.0 } else { 0.0 };
+        let (f, w) = (ui::Font::new(17), bw - 1.0 - x - 27.0 - if fav { 16.0 } else { 0.0 } - indicator_w);
         // The label level with the icon (both are centred on the row).
         let ty = y + ROW_H / 2.0 - ui.c.cap_mid(f);
         let over = ui.c.text_width(f, &row.label) - w;
