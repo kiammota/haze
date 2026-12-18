@@ -22,7 +22,8 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use super::{mix_track, pdc, InstClip, InstTuning, Lane, MixTrack, Voice};
+use super::{pdc, InstClip, InstTuning, MixTrack, Voice};
+use super::mixer::{mix_track, Lane};
 use super::voices::{render_voice, render_voice_into};
 use super::instruments::{instrument_job, InstCx, InstLane};
 use crate::parallel::{Graph, Pool};
