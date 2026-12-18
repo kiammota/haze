@@ -165,7 +165,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         .map(|clip| clip.track)
         .collect();
     let last = clips.iter().map(|c| c.end() as f32 / proj_bar).fold(0.0, f32::max);
-    let bars = (last.ceil() + 16.0).max(100.0) * proj_bar / bar_t;
+    let bars = pl::scroll_extent(last, sx, grid_w, bar_w * proj_bar / bar_t) * proj_bar / bar_t;
     let (_, vbar) = bar_sizes();
     // Use the shared geometry helper so painting and hit-testing use identical coordinates.
     // Recomputing this from `client.y + 1.0` can differ by one f32 ULP from `grid.y - 41.0`.

@@ -1018,6 +1018,12 @@ impl PlaylistState {
 /// Height of a member row of a collapsed group: a thin strip showing its clips as bars (§6a).
 pub const STRIP_H: f32 = 6.0;
 
+/// Horizontal scroll extent in project bars, with room beyond both the song and the viewport.
+pub fn scroll_extent(last_bar: f32, scroll: f32, view: f32, bar_px: f32) -> f32 {
+    let visible_end = (scroll + view) / bar_px.max(f32::MIN_POSITIVE);
+    (last_bar.max(visible_end).ceil() + 16.0).max(100.0)
+}
+
 /// Vertical layout of the tracks (§6a): every track's top in content pixels. Rows are `row_h` tall (`ROW_H` unless
 /// zoomed); members of a collapsed group are `STRIP_H` strips.
 #[derive(Debug, Clone, PartialEq)]
@@ -6387,6 +6393,13 @@ mod tests {
         let g = PGeom::new(&s, Rect::new(20.0, 0.0, 1000.0, 500.0));
         assert_eq!(song_position_at(&s, &g, g.x_of(300.0), false), 384);
         assert_eq!(song_position_at(&s, &g, g.x_of(300.0), true), 300);
+    }
+
+    #[test]
+    fn horizontal_scroll_extends_beyond_the_visible_end() {
+        assert_eq!(scroll_extent(0.0, 0.0, 800.0, 40.0), 100.0);
+        assert_eq!(scroll_extent(0.0, 4000.0, 800.0, 40.0), 136.0);
+        assert_eq!(scroll_extent(250.0, 0.0, 800.0, 40.0), 266.0);
     }
 
     /// The playlist's bars are the project's (3/8: 144 ticks at PPQ 96), not always four beats; Snap > Bar and the
