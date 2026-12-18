@@ -2719,9 +2719,13 @@ impl Audio {
         self.closing = None;
         self.held = None;
         self.lost = None;
-        // Playlist playback supersedes keyboard previews, including keys still held down.
-        if mode == PlayMode::Song && let Some(s) = &self.main {
+        // Starting either playback mode supersedes live previews, including held keys.
+        if let Some(s) = &self.main {
             s.with(|e| e.cancel_live_notes());
+        }
+        if let Some(s) = &self.pre {
+            drop(s.swap(None, false, 0, false));
+            self.preview_until = None;
         }
         // The engine before fades out from what it has queued while the new one starts: the playback, the live
         // engine. Tails ringing after Stop go on into the new one unbroken (with "Reset plugins on transport" off their
@@ -3912,7 +3916,13 @@ mod tests {
     }
 
     #[test]
-    fn playlist_start_ends_a_held_keyboard_preview() {
+    fn playback_start_ends_a_held_keyboard_preview() {
+        for mode in [PlayMode::Song, PlayMode::Pattern(1)] {
+            playback_ends_held_preview(mode);
+        }
+    }
+
+    fn playback_ends_held_preview(mode: PlayMode) {
         let _sim = Sim::new();
         let (_, mut project) = looping_engine();
         let path = std::env::temp_dir().join(format!("haze-held-preview-{}.wav", std::process::id()));
@@ -3927,7 +3937,7 @@ mod tests {
         t.note_on(0, 67, 100);
         wait_for(|| t.engine_voices() > 0);
         assert!(t.engine_voices() > 0, "the held preview sounded before Play");
-        t.play(&project, PlayMode::Song, 0.0);
+        t.play(&project, mode, 0.0);
         wait_for(|| t.sounding().contains(&(0, 60)));
         assert!(t.sounding().contains(&(0, 60)), "the project note started");
         assert!(!t.sounding().contains(&(0, 67)));

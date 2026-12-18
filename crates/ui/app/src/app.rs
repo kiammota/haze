@@ -9811,6 +9811,12 @@ impl App {
             return;
         }
         match key {
+            Key::Named(NamedKey::Enter)
+                if !ctrl && !alt && !self.shift && self.state.shown(Win::PianoRoll)
+                    && !self.pl_focus() && !self.modal_open() =>
+            {
+                self.act(Action::Play)
+            }
             // Space starts and stops (rewinding); Ctrl+Space starts and pauses, like the Play button (FL's manual,
             // keyboard shortcuts: "Start/Stop Playback", "Start/Pause Playback").
             Key::Named(NamedKey::Space) if ctrl => self.act(Action::Play),
@@ -9986,6 +9992,9 @@ impl App {
 
     /// `start_playback` after a recording count-in of `bars` bars (spec: ui/recording.md §3).
     pub fn start_playback_counted(&mut self, bars: u32) {
+        if !self.state.session.transport.playing() {
+            self.typing_release_all();
+        }
         let sel = self.selection_loop();
         self.host(|ses| play_in(ses, sel, bars));
     }
