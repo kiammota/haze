@@ -6428,6 +6428,42 @@ mod tests {
         app
     }
 
+    /// Offscreen CPU paint and input timings. Native presentation and monitor pacing require OS_FRAMES.
+    #[test]
+    #[ignore]
+    fn profile_playlist_frames() {
+        let mut app = app();
+        let many: Vec<_> = (0..20_000).map(|i| {
+            let source = if i % 3 == 0 { ClipSource::Channel(0) } else { ClipSource::Pattern(1) };
+            Clip::new(i * 48, 24, (i % 24) as u16, source)
+        }).collect();
+        let c = many[0];
+        arr_mut(&mut app.state.session).clips = many;
+        let mut canvas = ui::Canvas::new(1600, 900, 1.0).unwrap();
+        app.paint(&mut canvas, None);
+        let grid = crate::views::playlist::grid_of(&app.state).expect("visible Playlist");
+        let g = PGeom::new(&app.state, grid);
+        let y = g.y_of(0) + 5.0;
+        let drag = PlDrag::Move { x0: grid.x, y0: y, orig: vec![(0, c)], fresh: false };
+        app.state.playlist.snap = EditorSnap::Events;
+        let mut input = Vec::new();
+        let mut frames = Vec::new();
+        for i in 0..30 {
+            app.mouse = (grid.x + (i % 20) as f32 * 3.0, y);
+            let start = std::time::Instant::now();
+            drag_move(&mut app, drag.clone(), grid);
+            input.push(start.elapsed().as_secs_f64() * 1000.0);
+            let damage = app.take_damage();
+            let start = std::time::Instant::now();
+            if let Some(d) = damage { app.paint_region(&mut canvas, d.as_deref()); }
+            frames.push(start.elapsed().as_secs_f64() * 1000.0);
+        }
+        input.sort_by(f64::total_cmp);
+        frames.sort_by(f64::total_cmp);
+        println!("20k clips, offscreen ms: input p50 {:.3} p95 {:.3}, paint p50 {:.3} p95 {:.3} max {:.3}",
+            input[15], input[28], frames[15], frames[28], frames[29]);
+    }
+
     #[test]
     #[ignore]
     fn profile_playlist_drag() {
