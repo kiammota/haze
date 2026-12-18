@@ -20,7 +20,7 @@ use winit::event_loop::ActiveEventLoop;
 use winit::window::{CursorIcon, ResizeDirection, Window};
 
 use ::app::app::{App, Native, Win, EDGE_B, EDGE_L, EDGE_R, EDGE_T};
-use crate::{ctrl, frame_of, place_k, ui_scale, Runtime};
+use super::{ctrl, frame_of, place_k, ui_scale, Runtime};
 use ui::Canvas;
 
 /// A detached window's native window.
