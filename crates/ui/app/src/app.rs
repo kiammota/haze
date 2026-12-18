@@ -2135,6 +2135,8 @@ impl App {
         if let Some(p) = path {
             app.open(p);
         }
+        // Warm the output and playback graph before the first note or Play.
+        app.state.session.sync_live();
         app
     }
 

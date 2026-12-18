@@ -910,9 +910,8 @@ impl Transport {
     /// `start_tick` while the metronome counts in.
     pub fn play_counted(&self, project: &Project, mode: PlayMode, start_tick: f64, bars: u32) {
         self.forget_sent();
-        if let Ok(mut slot) = self.latest.lock() {
-            *slot = None;
-        }
+        // A queued edit may still be waiting for the audio thread. Let it finish
+        // before Play so its prepared graph can be used for this project.
         let generation = self.shared.generation.fetch_add(1, Ordering::AcqRel) + 1;
         self.shared.marker_hold.store(0, Ordering::Relaxed);
         self.shared.jump.store(0, Ordering::Relaxed);
@@ -2167,11 +2166,12 @@ fn audio_thread(
 }
 
 impl Audio {
-    /// Prepare only while idle. Opening the stream and building the graph here keeps both operations
+    /// Prepare while stopped, including during live preview. Opening the stream and building the graph here keeps both operations
     /// off the Play path. Explicit device close and active tails retain their existing behavior.
     fn prepare_playback(&mut self) {
         if self.closed || self.lost.is_some() || self.closing.is_some()
-            || HEADLESS.load(Ordering::Acquire) || !matches!(self.role, Role::Idle)
+            || self.shared.state.load(Ordering::Acquire) != STOPPED
+            || HEADLESS.load(Ordering::Acquire) || !matches!(self.role, Role::Idle | Role::Live)
         {
             return;
         }
@@ -2180,9 +2180,19 @@ impl Audio {
             self.prepared = None;
         }
         let Ok((rate, pairs)) = self.stream().map(|s| (s.rate, s.pairs)) else { return };
-        let modes = [PlayMode::Song, PlayMode::Pattern(project.current_pattern.unwrap_or(1))];
+        let pattern = PlayMode::Pattern(project.current_pattern.unwrap_or(1));
+        let modes = if self.shared.song.load(Ordering::Acquire) {
+            [PlayMode::Song, pattern]
+        } else {
+            [pattern, PlayMode::Song]
+        };
         let mut prepared = self.prepared.take().unwrap_or_else(|| Prepared { project: project.clone(), graphs: Vec::new() });
         for mode in modes {
+            // Play may arrive while the first graph is being built. Hand it
+            // the prepared graph without waiting for the other mode.
+            if self.shared.state.load(Ordering::Acquire) != STOPPED {
+                break;
+            }
             if !prepared.graphs.iter().any(|(m, _)| *m == mode) {
                 let graph = self.build(&project, mode, Kind::Song, At::default(), rate, pairs);
                 prepared.graphs.push((mode, graph));
@@ -3899,6 +3909,33 @@ mod tests {
         assert_eq!(t.shared.prepared_hits.load(Ordering::Acquire), 1);
         assert_eq!(t.device_opens(), opens);
         t.stop();
+    }
+
+    #[test]
+    fn editing_after_a_live_preview_prepares_the_sample_for_playback() {
+        let _sim = Sim::new();
+        let (_, mut project) = looping_engine();
+        let path = std::env::temp_dir().join(format!("haze-preview-edit-{}.wav", std::process::id()));
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 48000, &vec![0.25; 96000]).unwrap();
+        project.channels[0].sample_path = Some(path.to_string_lossy().into_owned());
+        let t = Transport::new(None);
+        t.update(&project);
+        wait_for(|| t.shared.prepared_ready.load(Ordering::Acquire) > 0);
+        t.note_on(0, 67, 100);
+        wait_for(|| t.engine_voices() > 0);
+        assert!(t.engine_voices() > 0, "the sample preview started");
+        let prepared = t.shared.prepared_ready.load(Ordering::Acquire);
+        project.patterns[0].notes[0].key = 62;
+        t.update(&project);
+        wait_for(|| t.shared.prepared_ready.load(Ordering::Acquire) > prepared);
+        assert!(t.shared.prepared_ready.load(Ordering::Acquire) > prepared);
+        t.play(&project, PlayMode::Pattern(1), 0.0);
+        wait_for(|| t.shared.prepared_hits.load(Ordering::Acquire) > 0);
+        assert_eq!(t.shared.prepared_hits.load(Ordering::Acquire), 1);
+        wait_for(|| t.sounding().contains(&(0, 62)));
+        assert!(t.sounding().contains(&(0, 62)), "the edited note played");
+        drop(t);
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]
