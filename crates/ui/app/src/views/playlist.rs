@@ -69,7 +69,7 @@ fn apply_track_opacity(color: Color, opacity: u8) -> Color {
 const PICK_W: f32 = 160.0;
 const HEAD_X_OFF: f32 = PICK_W + 2.0;
 const HEAD_W: f32 = 122.0;
-const HEAD_GAP: f32 = 8.0;
+const HEAD_GAP: f32 = 0.0;
 const TITLE_TOOLS_W: f32 = 290.0;
 const TOOL_ICONS: [Icon; 9] = [
     Icon::Pencil,
@@ -1460,6 +1460,29 @@ mod waveform_tests {
     use super::{audio_rows_at, waveform_source_ms};
 
     #[test]
+    fn headers_share_grid_edges_at_different_sizes_and_scrolls() {
+        let mut app = crate::app::App::new(None);
+        for height in [crate::playlist::ROW_MIN, crate::playlist::ROW_H, 96.0] {
+            app.state.playlist.row_h = height;
+            for scroll in [0.0, 17.5, 137.0] {
+                app.state.playlist_scroll.1 = scroll;
+                for width in [320.0, 600.0, 1200.0] {
+                    for zoom in [30.0, 60.0, 180.0] {
+                        app.state.playlist_bar_w = zoom;
+                        let grid = ui::Rect::new(300.0, 100.0, width, 350.0);
+                        let parts = super::scroll_parts(&app.state, grid);
+                        assert_eq!(parts.heads.right(), grid.x);
+                        let g = crate::playlist::PGeom::new(&app.state, grid);
+                        for row in 0..20 {
+                            assert_eq!(g.y_of(row) + g.rows.height(row), g.y_of(row + 1));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn waveform_preserves_stereo_peaks_and_level() {
         let sample = engine::Sample { rate: 48000, left: vec![0.75, -0.25], right: vec![-0.75, 0.25] };
         let wave = crate::file_drop::waveform(&sample);
@@ -1714,7 +1737,7 @@ fn curve(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, ch: u16, edges: 
     }
 }
 
-/// A track header (§6, §6a): a box in the track's colour with the name, "…" and the mute LED. A group is one block
+/// A track header (§6, §6a): a rectangular row with the name, activity indicator and mute control. A group is one block
 /// in its group track's colour: the group track spans the width with a collapse arrow, its members are indented;
 /// a collapsed group's members are bare strips. `heads` is the header column: a row scrolled part way out of it takes
 /// clicks only inside it (issue #411: a tall track's header took the title bar's).
@@ -1768,11 +1791,7 @@ fn paint_toolbar(ui: &mut Ui, s: &State, r: Rect) {
 /// Top-left strip above track headers: Add source (+) and interactive NOTE / CHAN / PAT picker focus tabs.
 fn paint_header_strip(ui: &mut Ui, s: &State, strip: Rect) {
     let t = ui.t;
-    if super::lemon(ui) {
-        ui.c.fill_rrect(strip, lk::r_btn(t), t.track_header);
-    } else {
-        ui.c.fill_rect_gradient(strip, t.track_header.shade(0.05), t.track_header.shade(-0.03), 0.0);
-    }
+    ui.c.fill_rect(strip, t.track_header);
     ui.c.fill_rect(Rect::new(strip.x, strip.bottom() - 1.0, strip.w, 1.0), t.grid_gap.with_alpha(180));
 
     let add = Rect::new(strip.x + 5.0, strip.y + (strip.h - 22.0) * 0.5, 22.0, 22.0);
@@ -1838,15 +1857,12 @@ fn audio_rows_at(s: &State, tick: f64) -> HashSet<u16> {
 fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, has_audio_clip: bool, audio_active: bool) {
     let (x, w) = (heads.x, heads.w);
     const INDENT: f32 = 6.0;
-    const RADIUS: f32 = 3.5;
     let t = ui.t;
     let (y, h) = (g.y_of(row), g.rows.height(row));
     let strip = g.rows.strip(row);
     let leader = pl::group_track(&s.session, row);
     let lead = pl::is_group_track(&s.session, row);
     let member = leader.is_some();
-    let next_member = pl::track_info(&s.session, row + 1).is_some_and(|x| x.grouped);
-    let joins_below = (lead || member) && next_member;
     let on = pl::track_on(&s.session, row);
     let selected = s.playlist.track == row;
     // A member takes its group track's colour, so the block reads as one.
@@ -1856,8 +1872,7 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, has_audio_cl
     let base = if selected { base.shade(0.1) } else { base };
     let base = if on { base } else { base.mix(t.grid_gap, 0.4) };
     let (bx, bw) = if member { (x + INDENT, w - INDENT) } else { (x, w) };
-    let gap = if strip { 1.0 } else { 3.0 };
-    let bh = if joins_below { h } else { h - gap };
+    let bh = h;
     let hr = Rect::new(bx, y, bw, bh);
     if member {
         // The indent beside the members: a dark strip (FL dithers it).
@@ -1865,41 +1880,21 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, has_audio_cl
     }
     let (top, bottom) = if super::lemon(ui) { (base, base) } else { (base.shade(0.035), base.shade(-0.03)) };
     let (top, bottom) = (apply_track_opacity(top, opacity), apply_track_opacity(bottom, opacity));
-    let k = if super::lemon(ui) { lk::r_btn(t) + 1.0 } else { RADIUS }.min(bh / 2.0);
-    ui.c.fill_rect_gradient(hr, top, bottom, k);
-    // Square the corners that continue into the rows above / below.
-    if member {
-        ui.c.fill_rect(Rect::new(hr.x, hr.y, hr.w, k), top);
-    }
-    if joins_below {
-        let left = if lead { hr.x + k } else { hr.x };
-        ui.c.fill_rect(Rect::new(left, hr.bottom() - k, hr.right() - left, k), bottom);
-    }
-    if !strip && bh >= 6.0 {
-        ui.c.fill_rect(Rect::new(hr.x + 2.0, hr.y, hr.w - 4.0, 1.0), top.shade(0.06).with_alpha(140));
-        if !joins_below {
-            ui.c.fill_rect(
-                Rect::new(hr.x + 2.0, hr.bottom() - 1.0, hr.w - 4.0, 1.0),
-                bottom.shade(-0.08).with_alpha(160),
-            );
-        }
-        if selected || colored.is_some() {
-            let accent = if selected { t.glyph } else { colored.unwrap_or(t.glyph).shade(0.15) };
-            ui.c.fill_rect(Rect::new(hr.x, hr.y + 2.0, 2.5, (bh - 4.0).max(1.0)), accent);
-        }
-    }
+    ui.c.fill_rect_gradient(hr, top, bottom, 0.0);
     ui.hit_in(heads, hr, Action::PlHeader(row), "Track (double-click: rename, right-click: menu, Shift+wheel: move)");
     if strip {
         return;
     }
     let short = g.rows.row_h < pl::ROW_H - 8.0;
     let led_y = (hr.y + (bh - 14.0).max(0.0) * 0.5).min(hr.bottom() - 14.0).max(hr.y);
-    let led = Rect::new(hr.right() - 18.0, led_y, 14.0, 14.0);
+    let led = Rect::new(hr.right() - 32.0, led_y, 14.0, 14.0);
     ui.hit_in(heads, led, Action::PlLed(row), "Mute track (right-click / Ctrl+click: solo; with Alt: the whole group)");
+    let activity = Rect::new(hr.right() - 8.0, led.cy() - 4.0, 4.0, 8.0);
     if audio_active && on {
-        let x = hr.x + 3.5;
-        ui.c.fill_circle(x, led.cy(), 3.5, t.playhead.with_alpha(70));
-        ui.c.fill_circle(x, led.cy(), 2.0, t.playhead);
+        ui.c.fill_rect(activity.outset(1.0), t.playhead.with_alpha(70));
+        ui.c.fill_rect(activity, t.playhead);
+    } else {
+        ui.c.fill_rect(activity, base.shade(-0.3));
     }
     // An audio or instrument track (§6c): a light disc with "A" / "I" before its name, which is drawn bright.
     let link = crate::track_links::link(&s.session, row);
@@ -1924,14 +1919,14 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, has_audio_cl
     }
     if has_audio_clip {
         let b = Rect::new(name_x, name_y + 0.5, 13.0, 13.0);
-        ui.c.fill_rrect(b, 3.0, text.with_alpha(24));
+        ui.c.fill_rect(b, text.with_alpha(24));
         icons::draw(ui.c, Icon::FileAudio, b, text);
         ui.hit_in(heads, b, Action::PlHeader(row), "This track contains audio clips");
         name_x += 15.0;
     }
     let info = pl::track_info(&s.session, row);
     let has_clip_lock = info.is_some_and(|i| i.clip_lock.is_some());
-    let right_reserved = 20.0 + if lead { 16.0 } else { 0.0 } + if has_clip_lock { 14.0 } else { 0.0 };
+    let right_reserved = 34.0 + if lead { 16.0 } else { 0.0 } + if has_clip_lock { 14.0 } else { 0.0 };
     if !editing {
         let name_w = (hr.right() - right_reserved - name_x).max(8.0);
         ui.c.text_clip(Font::new(14), name_x, name_y, name_w, text, &pl::track_name(&s.session, row));
