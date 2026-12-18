@@ -112,11 +112,12 @@ impl Editor for SamplerEditor {
 pub struct Vals {
     pub ptrs: HashMap<String, ParamPtr>,
     overlay: HashMap<String, (f32, Instant)>,
+    dragging: Option<String>,
 }
 
 impl Vals {
     pub fn new(params: &SamplerParams) -> Self {
-        Vals { ptrs: params.param_map().into_iter().map(|(id, p, _)| (id, p)).collect(), overlay: HashMap::new() }
+        Vals { ptrs: params.param_map().into_iter().map(|(id, p, _)| (id, p)).collect(), overlay: HashMap::new(), dragging: None }
     }
 
     /// The host's value.
@@ -134,7 +135,9 @@ impl Vals {
         let before = self.overlay.len();
         let now = Instant::now();
         let ptrs = &self.ptrs;
+        let dragging = self.dragging.as_deref();
         self.overlay.retain(|id, (v, t)| {
+            if dragging == Some(id.as_str()) { return true; }
             let a = ptrs.get(id).map_or(*v, |p| params::live_of(*p));
             (a - *v).abs() > 1e-6 && now.duration_since(*t) < Duration::from_secs(1)
         });
@@ -253,6 +256,11 @@ fn magnetic_time(start: f32, raw: f32) -> f32 {
         steps
     };
     params::time_norm(steps)
+}
+
+/// Stretch knobs publish their edits to the sound only when the drag ends.
+fn stretch_drag(id: &str) -> bool {
+    matches!(id, "ts_pitch" | "ts_mul" | "ts_time")
 }
 
 /// Envelope time knobs (the ones with the Set ▸ steps submenu).
@@ -681,8 +689,12 @@ impl Logic {
         }
         match t {
             Target::Knob(id) => {
-                self.stretch_touch(&id);
-                self.begin(&id);
+                if stretch_drag(&id) {
+                    self.vals.dragging = Some(id.clone());
+                } else {
+                    self.stretch_touch(&id);
+                    self.begin(&id);
+                }
                 self.hint_for(&id);
                 self.time_drag = self.vals.norm(&id);
                 self.drag_start = self.time_drag;
@@ -949,7 +961,11 @@ impl Logic {
         } else {
             self.vals.norm(&id) - dy * rate
         };
-        self.set(&id, v);
+        if stretch_drag(&id) {
+            self.vals.put(&id, v.clamp(0.0, 1.0));
+        } else {
+            self.set(&id, v);
+        }
         self.hint_for(&id);
         vec![Act::Repaint]
     }
@@ -958,6 +974,12 @@ impl Logic {
         self.view.pressed = None;
         let mut acts = vec![Act::Repaint];
         match self.drag.take() {
+            Some(Drag::Knob { id }) if stretch_drag(&id) => {
+                let v = self.vals.norm(&id);
+                self.vals.dragging = None;
+                self.stretch_touch(&id);
+                self.edit(&id, v);
+            }
             Some(Drag::Knob { id } | Drag::Slider { id, .. }) => self.end(&id),
             Some(Drag::Keys | Drag::Wave) => {
                 if let Some((k, _)) = self.held.take() {
@@ -3348,6 +3370,34 @@ mod tests {
     }
 
     // TIME counts bars:steps:ticks and retains fractional positions between beat detents.
+    #[test]
+    fn stretch_drag_publishes_only_on_release() {
+        let mut l = logic(0);
+        for id in ["ts_pitch", "ts_mul", "ts_time"] {
+            let ptr = l.vals.ptrs[id];
+            let before = params::live_of(ptr);
+            let (x, y) = centre(&l, &Target::Knob(id.into()));
+            l.down(x, y, Btn::Left, Mods::default(), false);
+            l.delta(0.0, -45.0, Mods::default());
+            let visual = l.vals.norm(id);
+            assert!((visual - before).abs() > 1e-5, "{id} changes visually");
+            if id == "ts_pitch" {
+                if let Some(path) = std::env::var_os("HAZE_KNOB_REVIEW") {
+                    let mut canvas = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+                    let sv = SampleView { sample: None, path: "", bits: 16, spectrum: None, tones: None };
+                    view::paint(&mut canvas, &plugkit::palette(), &l.vals, &l.view, &sv, "", false);
+                    canvas.pixmap.save_png(std::path::PathBuf::from(path)).unwrap();
+                }
+            }
+            assert_eq!(params::live_of(ptr), before, "{id} remains unchanged for audio");
+            l.vals.overlay.get_mut(id).unwrap().1 = Instant::now() - Duration::from_secs(2);
+            l.vals.expire();
+            assert_eq!(l.vals.norm(id), visual, "active drag survives polling");
+            l.up(Btn::Left);
+            assert!((params::live_of(ptr) - visual).abs() < 1e-5, "{id} publishes on release");
+        }
+    }
+
     #[test]
     fn stretch_knobs_hold_reference_values_and_allow_intermediate_drag() {
         let mut l = logic(0);
