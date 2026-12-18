@@ -903,7 +903,7 @@ pub fn reachable(path: &Path) -> bool {
 pub struct SampleLibrary {
     /// The user's FL Studio install folder; `None` = placeholder paths can't be resolved.
     pub factory_dir: Option<PathBuf>,
-    cache: HashMap<String, Option<Arc<Sample>>>,
+    cache: HashMap<String, Option<Decoded>>,
     decoded_order: VecDeque<String>,
     decoded_bytes: usize,
     /// Built-in tones by output rate (the engine's empty-sampler fallback), built once.
@@ -947,6 +947,28 @@ struct PreparedSample {
 
 const PREPARED_SAMPLE_BUDGET: usize = 64 * 1024 * 1024;
 const DECODED_CACHE_BUDGET: usize = 64 * 1024 * 1024;
+
+/// A bounded second-chance queue. Each hit buys another pass, and each pass ages
+/// untouched entries. Even a formerly popular sample expires within four passes.
+#[derive(Debug)]
+struct Decoded {
+    sample: Arc<Sample>,
+    chances: u8,
+}
+
+impl Decoded {
+    fn new(sample: Arc<Sample>, elapsed: std::time::Duration) -> Self {
+        // Protect slow decodes (>= 5 ms/MiB). Ignore sub-millisecond timing noise.
+        let units = sample.decoded_bytes().div_ceil(1024 * 1024).max(1);
+        let chances = u8::from(elapsed.as_millis() >= 5 * units as u128);
+        Self { sample, chances }
+    }
+
+    fn hit(&mut self) -> Arc<Sample> {
+        self.chances = (self.chances + 1).min(3);
+        self.sample.clone()
+    }
+}
 
 impl SampleLibrary {
     pub fn new(factory_dir: Option<PathBuf>) -> Self {
@@ -1092,7 +1114,7 @@ impl SampleLibrary {
         self.factory_dir = dir;
         self.cache.retain(|k, _| !Self::has_placeholder(k));
         self.decoded_order.retain(|k| self.cache.contains_key(k));
-        self.decoded_bytes = self.cache.values().flatten().map(|s| s.decoded_bytes()).sum();
+        self.decoded_bytes = self.cache.values().flatten().map(|s| s.sample.decoded_bytes()).sum();
         self.failures.retain(|(k, _)| !Self::has_placeholder(k));
     }
 
@@ -1125,15 +1147,10 @@ impl SampleLibrary {
     }
 
     pub fn get(&mut self, project_path: &str) -> Option<Arc<Sample>> {
-        if let Some(s) = self.cache.get(project_path) {
-            if s.is_some()
-                && let Some(i) = self.decoded_order.iter().position(|p| p == project_path)
-            {
-                let key = self.decoded_order.remove(i).expect("cache order");
-                self.decoded_order.push_back(key);
-            }
-            return s.clone();
+        if let Some(s) = self.cache.get_mut(project_path) {
+            return s.as_mut().map(Decoded::hit);
         }
+        let started = std::time::Instant::now();
         let loaded = match self.resolve(project_path) {
             None => {
                 self.failures.push((project_path.into(), "factory folder not set".into()));
@@ -1151,13 +1168,11 @@ impl SampleLibrary {
         if let Some(sample) = &loaded {
             let bytes = sample.decoded_bytes();
             if bytes <= DECODED_CACHE_BUDGET {
-                while self.decoded_bytes > DECODED_CACHE_BUDGET - bytes {
-                    let Some(key) = self.decoded_order.pop_front() else { break };
-                    self.drop_decode(&key);
-                }
+                let entry = Decoded::new(sample.clone(), started.elapsed());
+                self.trim_decodes(DECODED_CACHE_BUDGET - bytes);
                 self.decoded_bytes += bytes;
                 self.decoded_order.push_back(project_path.into());
-                self.cache.insert(project_path.into(), loaded.clone());
+                self.cache.insert(project_path.into(), Some(entry));
             }
         } else {
             self.cache.insert(project_path.into(), None);
@@ -1165,9 +1180,23 @@ impl SampleLibrary {
         loaded
     }
 
+    fn trim_decodes(&mut self, budget: usize) {
+        while self.decoded_bytes > budget {
+            let Some(key) = self.decoded_order.pop_front() else { break };
+            if let Some(Some(entry)) = self.cache.get_mut(&key)
+                && entry.chances > 0
+            {
+                entry.chances -= 1;
+                self.decoded_order.push_back(key);
+            } else {
+                self.drop_decode(&key);
+            }
+        }
+    }
+
     fn drop_decode(&mut self, path: &str) {
         if let Some(Some(sample)) = self.cache.remove(path) {
-            self.decoded_bytes -= sample.decoded_bytes();
+            self.decoded_bytes -= sample.sample.decoded_bytes();
         }
     }
 
@@ -1266,6 +1295,31 @@ impl SampleLibrary {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expensive_and_frequent_decodes_survive_a_scan_but_age_out() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/empty_first_block.wv");
+        let voice = Arc::new(load(&path).unwrap());
+        let bytes = voice.decoded_bytes();
+        let mut lib = SampleLibrary::default();
+        for (key, ms) in [("slow", 10), ("popular", 0), ("once", 0)] {
+            let entry = Decoded::new(voice.clone(), std::time::Duration::from_millis(ms));
+            lib.cache.insert(key.into(), Some(entry));
+            lib.decoded_order.push_back(key.into());
+            lib.decoded_bytes += bytes;
+        }
+        for _ in 0..10 {
+            assert!(Arc::ptr_eq(&lib.get("popular").unwrap(), &voice));
+        }
+        lib.trim_decodes(2 * bytes);
+        assert!(!lib.cache.contains_key("once"));
+        lib.trim_decodes(bytes);
+        assert!(lib.cache.contains_key("popular"));
+        lib.trim_decodes(0);
+        assert_eq!(lib.decoded_bytes, 0);
+        assert!(lib.cache.is_empty());
+        assert_eq!(voice.frames(), 4410);
+    }
 
     /// `tests/data/empty_first_block.wv`: 0.1 s of a 441 Hz sine at 44.1 kHz, mono 16-bit (made with ffmpeg), behind a
     /// first block that holds only a RIFF header, its flags all 0, as in many sample packs' WavPack files.

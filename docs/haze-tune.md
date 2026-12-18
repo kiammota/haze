@@ -41,6 +41,8 @@ Referências de formato e comportamento [File Formats](https://fileformats.org/a
 
 ## Medições de áudio
 
+Na validação de ponta a ponta, o Haze em Release abriu um FLP de teste com um clipe vocal f1 do VocalSet e um estado de Pitcher. O log de `--render --builtin-only --rate 48000 --seconds 3` identificou o Lemon Sampler no canal 0 e o HazeTune no slot 1.0. O WAV teve 3,13 s e pico linear de 0,026. Essa execução verifica importação e processamento no host. As medições de precisão abaixo usam o DSP isolado.
+
 - Em tons harmônicos desafinados de 35 a 39 cents, o erro máximo de F0 detectada foi de **0,09**, **0,69** e **1,44 cents** a 44,1, 48 e 96 kHz, respectivamente. O pico da saída convergiu para a nota-alvo na grade de medição de 1 cent.
 - Um impulso seguido de ruído mediu **1680 amostras** de atraso a 48 kHz, zero hops tonais e erro zero frente ao original atrasado.
 - Em uma vogal sintética transposta cinco semitons, a ressonância dominante de 720 Hz apareceu em **640,7 Hz** com preservação e **961,1 Hz** com preservação desligada. A medição escolhe o harmônico mais forte na grade de saída.
