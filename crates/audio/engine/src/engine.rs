@@ -5052,6 +5052,8 @@ pub fn scheduled_notes(project: &Project, mode: PlayMode) -> Vec<(u64, u64, usiz
         .collect()
 }
 
+    use crate::instrument::Instrument;
+    use std::sync::Mutex;
 fn schedule(project: &Project, mode: PlayMode, report: &mut EngineReport) -> (Vec<Sched>, u64) {
     let pattern_notes =
         |n: u16| project.patterns.iter().find(|p| p.number == n).map(|p| p.notes.as_slice()).unwrap_or(&[]);
