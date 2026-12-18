@@ -90,6 +90,7 @@ Real-time collaborative pairing, new major instruments, complete FL Studio parit
 Keep one active workstream at a time. Each task should state the reproduction or desired behavior, acceptance tests, affected modules and regression risks. Review the diff, run relevant tests and create a focused Git commit before moving on.
 
 ## References
+- [Runtime stabilization audit](docs/runtime-stabilization.md)
 - [README](README.md)
 - [Feature status](docs/status.md)
 - [Performance report](PERFORMANCE_REPORT.md)
