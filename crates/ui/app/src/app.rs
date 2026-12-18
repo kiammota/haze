@@ -25411,6 +25411,55 @@ mod tests {
     /// group, ungroup deselects, saved), Right-Shift+drag slice in Draw, Shift+Tab snap cycle, Ctrl+Insert without a
     /// time selection, Ctrl+P / Ctrl+Shift+P switch performance mode, F5 raises, the view saved in the project (event 242).
     #[test]
+    fn playlist_edit_shortcuts_multiple_clips() {
+        use crate::keys::{Key, NamedKey};
+        use crate::playlist as pl;
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(test_project());
+        app.state.playlist.reset();
+        app.state.z = vec![Win::Playlist];
+        pl::arr_mut(&mut app.state.session).clips.clear();
+        let bar = 4 * u32::from(app.state.session.project.ppq);
+        let a = pl::place(&mut app.state, 0, 0);
+        let b = pl::place(&mut app.state, 0, bar);
+        for c in &mut pl::arr_mut(&mut app.state.session).clips { c.length = bar; }
+        app.state.playlist.sel = vec![a, b];
+        let ch = |app: &mut App, c: &str, ctrl, alt, shift| {
+            app.shift = shift;
+            app.key(&Key::Character(c.into()), ctrl, alt);
+            app.shift = false;
+        };
+        ch(&mut app, "m", false, true, false);
+        assert!(pl::clips(&app.state.session).iter().all(|c| c.muted));
+        ch(&mut app, "m", false, true, true);
+        assert!(pl::clips(&app.state.session).iter().all(|c| !c.muted));
+        ch(&mut app, "g", false, false, true);
+        assert!(pl::clips(&app.state.session).iter().all(|c| c.group() != 0));
+        ch(&mut app, "g", false, true, false);
+        assert!(pl::clips(&app.state.session).iter().all(|c| c.group() == 0));
+        app.state.playlist.sel = vec![0, 1];
+        app.shift = true;
+        app.key(&Key::Named(NamedKey::ArrowDown), false, false);
+        app.shift = false;
+        assert!(pl::clips(&app.state.session).iter().all(|c| c.track == 1));
+        ch(&mut app, "m", false, false, true);
+        assert!(app.state.playlist.stretch);
+        ch(&mut app, "b", true, false, false);
+        assert_eq!(pl::clips(&app.state.session).len(), 4);
+        ch(&mut app, "z", true, false, false);
+        assert_eq!(pl::clips(&app.state.session).len(), 2);
+        app.state.playlist.sel = vec![0, 1];
+        ch(&mut app, "g", true, false, false);
+        assert_eq!(pl::clips(&app.state.session).len(), 1, "pattern clips merge");
+        ch(&mut app, "z", true, false, false);
+        assert_eq!(pl::clips(&app.state.session).len(), 2);
+        app.state.playlist.range = Some((bar, 2 * bar));
+        app.key(&Key::Named(NamedKey::Insert), true, false);
+        app.key(&Key::Named(NamedKey::Delete), true, false);
+        assert_eq!(pl::clips(&app.state.session).len(), 2);
+    }
+
+    #[test]
     fn playlist_selection_navigation_and_slice_shortcuts() {
         use crate::keys::{Key, NamedKey};
         use crate::playlist as pl;

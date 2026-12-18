@@ -2334,7 +2334,7 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
                 // Insert space does with a crossing clip is not measured: ui/playlist-chop.md §3).
                 PItem::new("Slice and insert space", Cmd::InsertSpace).key("Ctrl+Alt+Ins"),
                 PItem::new("Delete space", Cmd::DeleteSpace).key("Ctrl+Del"),
-                PItem::new("Merge pattern clips", Cmd::MergeClips(false)).key("Ctrl+G"),
+                PItem::new("Merge selected clips", Cmd::MergeClips(false)).key("Ctrl+G"),
                 PItem::new("Merge similar pattern clips", Cmd::MergeClips(true)).key("Shift+Ctrl+G"),
                 PItem::new("Merge automation clips", Cmd::MergeAutomation).key("Ctrl+Alt+G"),
                 PItem::sep(),
@@ -2353,6 +2353,7 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
                 PItem::new("Consolidate from start", Cmd::ConsolidateFromStart).key("Ctrl+Alt+Shift+C"),
                 PItem::new("Export all arranger tracks", Cmd::ExportTracks),
                 PItem::new("Quick quantize start times", Cmd::QuantizeStarts).key("Shift+Q"),
+                PItem::new("Stretch mode", Cmd::StretchMode).key("Shift+M").mark(Mark::Check(s.playlist.stretch)),
                 PItem::new("Slice at cursor", Cmd::SliceAtCursor).key("Ins"),
                 PItem::new("Return to start", Cmd::GoStart).key("Home"),
                 PItem::new("Clone selected playlist track(s)", Cmd::CloneTracks).key("Shift+Ctrl+B"),
@@ -4311,6 +4312,23 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         }
         Cmd::Plugin(c) => return crate::plugin_menu::run(app, c),
         Cmd::MergeAutomation => return crate::playlist_merge::merge_automation(app),
+        Cmd::MergeClips(false) => {
+            let kinds: Vec<_> = app.state.playlist.sel.iter().filter_map(|&i| clips(&app.state.session).get(i))
+                .map(|c| source_kind(&app.state.session, c.source)).collect();
+            if kinds.len() < 2 {
+                return Some("Merge: select two or more clips".into());
+            }
+            if kinds.iter().all(|k| matches!(k, PickKind::Pattern)) {
+                return crate::playlist_merge::merge_selected(&mut app.state, false);
+            }
+            if kinds.iter().all(|k| matches!(k, PickKind::Automation)) {
+                return crate::playlist_merge::merge_automation(app);
+            }
+            // Audio and mixed sources are rendered together, preserving their audible result.
+            let m = consolidate_at(app, false, true);
+            app.invalidate();
+            return Some(m);
+        }
         Cmd::Project(c) => return crate::project_picker::run(app, c),
         Cmd::Rack(c) => return crate::rack::run(app, c),
         Cmd::Tempo(c) => return crate::tempo_menu::run(app, c),
@@ -4579,7 +4597,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             return None;
         }
         Cmd::Consolidate | Cmd::ConsolidateFromStart => {
-            let m = consolidate_at(app, matches!(cmd, Cmd::ConsolidateFromStart));
+            let m = consolidate_at(app, matches!(cmd, Cmd::ConsolidateFromStart), false);
             app.invalidate();
             return Some(m);
         }
@@ -5577,7 +5595,7 @@ fn next_track(app: &mut App) -> String {
 /// and effects; the source clips are muted and the new clip goes on the first free track. The render runs as an
 /// export; `App::playlist_render_done` places the clip.
 pub fn consolidate(app: &mut App) -> String {
-    consolidate_at(app, false)
+    consolidate_at(app, false, false)
 }
 
 fn consolidation_span(range: Option<(u32, u32)>, selected: &[Clip], from_start: bool) -> Option<(u32, u32)> {
@@ -5587,14 +5605,15 @@ fn consolidation_span(range: Option<(u32, u32)>, selected: &[Clip], from_start: 
     (b > a).then_some((if from_start { 0 } else { a }, b))
 }
 
-fn consolidate_at(app: &mut App, from_start: bool) -> String {
+fn consolidate_at(app: &mut App, from_start: bool, selection_only: bool) -> String {
     if app.state.session.export.is_some() {
         return "Consolidate: another render is running".into();
     }
     let s = &mut app.state;
     let sel = s.playlist.sel.clone();
     let selected: Vec<Clip> = sel.iter().filter_map(|&i| clips(&s.session).get(i).copied()).collect();
-    let Some((a, b)) = consolidation_span(s.playlist.range, &selected, from_start) else {
+    let range = if selection_only { None } else { s.playlist.range };
+    let Some((a, b)) = consolidation_span(range, &selected, from_start) else {
         return "Consolidate: select clips or a time range first".into();
     };
     if b <= a {
