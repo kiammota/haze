@@ -25411,6 +25411,57 @@ mod tests {
     /// group, ungroup deselects, saved), Right-Shift+drag slice in Draw, Shift+Tab snap cycle, Ctrl+Insert without a
     /// time selection, Ctrl+P / Ctrl+Shift+P switch performance mode, F5 raises, the view saved in the project (event 242).
     #[test]
+    fn playlist_selection_navigation_and_slice_shortcuts() {
+        use crate::keys::{Key, NamedKey};
+        use crate::playlist as pl;
+        let Ok(mut canvas) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(test_project());
+        app.state.playlist.reset();
+        app.state.z = vec![Win::Playlist];
+        pl::arr_mut(&mut app.state.session).clips.clear();
+        let beat = u32::from(app.state.session.project.ppq);
+        let a = pl::place(&mut app.state, 0, 0);
+        let b = pl::place(&mut app.state, 1, 2 * beat);
+        let c = pl::place(&mut app.state, 2, 0);
+        pl::arr_mut(&mut app.state.session).clips[a].length = 4 * beat;
+        pl::arr_mut(&mut app.state.session).clips[c].source = model::ClipSource::Channel(0);
+        frame(&mut app, &mut canvas, None);
+        app.state.playlist.sel = vec![a];
+        app.shift = true;
+        app.key(&Key::Character("c".into()), false, false);
+        assert!(app.state.playlist.sel.contains(&a) && app.state.playlist.sel.contains(&b));
+        assert!(!app.state.playlist.sel.contains(&c));
+        app.key(&Key::Character("i".into()), false, false);
+        assert_eq!(app.state.playlist.sel, vec![c]);
+        app.shift = false;
+        app.key(&Key::Named(NamedKey::Enter), true, false);
+        let clip = pl::clips(&app.state.session)[c];
+        assert_eq!(app.state.playlist.range, Some((clip.position, clip.end())));
+        app.state.session.song_pos = beat;
+        app.key(&Key::Named(NamedKey::Home), false, false);
+        assert_eq!(app.state.session.song_pos, 0);
+        app.state.playlist.snap = crate::snap::EditorSnap::Grid(pl::Snap::Beat);
+        let grid = app.pl_grid().unwrap();
+        let g = pl::PGeom::new(&app.state, grid);
+        app.mouse = (g.x_of(beat as f32), g.y_of(0) + 10.0);
+        let before = pl::clips(&app.state.session).len();
+        app.key(&Key::Named(NamedKey::Insert), false, false);
+        assert_eq!(pl::clips(&app.state.session).len(), before + 1,
+            "mouse={:?} grid={grid:?} track={} clips={:?} focus={}", app.mouse,
+            g.track_at(app.mouse.1), pl::clips(&app.state.session), app.pl_focus());
+        app.key(&Key::Character("z".into()), true, false);
+        assert_eq!(pl::clips(&app.state.session).len(), before);
+        let i = pl::clips(&app.state.session).iter().position(|c| c.track == 1).unwrap();
+        pl::arr_mut(&mut app.state.session).clips[i].position = beat + 1;
+        app.state.playlist.sel = vec![i];
+        app.shift = true;
+        app.key(&Key::Character("q".into()), false, false);
+        assert_ne!(pl::clips(&app.state.session)[i].position, beat + 1);
+        app.shift = false;
+    }
+
+    #[test]
     fn playlist_keybinds() {
         use crate::playlist::{self as pl, Snap};
         use crate::keys::{Key, NamedKey};

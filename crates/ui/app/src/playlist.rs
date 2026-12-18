@@ -530,6 +530,10 @@ pub enum Cmd {
     /// Tools (§10): render every track to its own file; move clip starts onto the snap grid.
     ExportTracks,
     QuantizeStarts,
+    /// Slice the track under the pointer at the snapped position.
+    SliceAtCursor,
+    /// Return the song playhead to the start.
+    GoStart,
     /// Shift+M: resizing audio clips stretches them (§9b).
     StretchMode,
     /// Collapse / expand the group the track leads or belongs to (§6a).
@@ -2346,7 +2350,9 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
             vec![
                 PItem::new("Consolidate arranger selection", Cmd::Consolidate).key("Ctrl+Alt+C"),
                 PItem::new("Export all arranger tracks", Cmd::ExportTracks),
-                PItem::new("Quick quantize start times", Cmd::QuantizeStarts),
+                PItem::new("Quick quantize start times", Cmd::QuantizeStarts).key("Shift+Q"),
+                PItem::new("Slice at cursor", Cmd::SliceAtCursor).key("Ins"),
+                PItem::new("Return to start", Cmd::GoStart).key("Home"),
                 PItem::new("Clone selected playlist track(s)", Cmd::CloneTracks).key("Shift+Ctrl+B"),
             ],
         ),
@@ -4271,6 +4277,28 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
     let was = app.state.playlist.popup.take();
     // Commands that need the whole app.
     match cmd {
+        Cmd::GoStart => {
+            app.state.session.song_pos = 0;
+            if app.state.session.transport.playing() && app.state.session.transport.song() {
+                app.play_song_from(0);
+            } else if app.state.session.transport.paused() {
+                app.state.session.transport.stop();
+            }
+            app.invalidate();
+            return None;
+        }
+        Cmd::SliceAtCursor => {
+            if let Some(grid) = grid.filter(|g| g.contains(app.mouse.0, app.mouse.1)) {
+                let g = PGeom::new(&app.state, grid);
+                let tick = snap_round(&app.state, &g, g.tick_at(app.mouse.0), false);
+                let track = g.track_at(app.mouse.1);
+                if arr_edit(&mut app.state, ARRANGER_EDIT, |s| slice(&mut s.session, tick, track, track)) == 0 {
+                    crate::history::unrecord(&mut app.state.session);
+                }
+            }
+            app.invalidate();
+            return None;
+        }
         Cmd::Browser(b) => return app.browser_cmd(b),
         // A handle's Type in value...: the box where its menu was (spec: ui/playlist-fades-gain.md §2).
         Cmd::Handle(i, crate::clip_handles::HCmd::TypeIn(h)) => {
@@ -4738,7 +4766,9 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         }
         Cmd::DeleteSpace => (!arr_edit(s, ARRANGER_EDIT, delete_space))
             .then(|| "Delete space: make a time selection first (right-drag the ruler)".into()),
-        Cmd::Consolidate
+        Cmd::SliceAtCursor
+        | Cmd::GoStart
+        | Cmd::Consolidate
         | Cmd::ExportTracks
         | Cmd::QuantizeStarts
         | Cmd::PointValue(..)
@@ -4774,9 +4804,10 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             None
         }
         Cmd::SelectSource => {
-            let src = source(s);
-            s.playlist.sel =
-                clips(&s.session).iter().enumerate().filter(|(_, c)| c.source == src).map(|(i, _)| i).collect();
+            let mut sources: Vec<_> = s.playlist.sel.iter().filter_map(|&i| clips(&s.session).get(i).map(|c| c.source)).collect();
+            if sources.is_empty() { sources.push(source(s)); }
+            s.playlist.sel = clips(&s.session).iter().enumerate()
+                .filter(|(_, c)| sources.contains(&c.source)).map(|(i, _)| i).collect();
             None
         }
         Cmd::SelectTime => {
@@ -5754,6 +5785,8 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("z") => Cmd::ZoomSelection,
         Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("m") => Cmd::StretchMode,
         Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("i") => Cmd::InvertSelection,
+        Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("c") => Cmd::SelectSource,
+        Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("q") => Cmd::QuantizeStarts,
         Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("g") => Cmd::GroupClips,
         Key::Character(c) if alt && !ctrl && (c.eq_ignore_ascii_case("g") || c.eq_ignore_ascii_case("u")) => {
             Cmd::UngroupClips
@@ -5789,6 +5822,8 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         Key::Named(NamedKey::Delete) if ctrl => Cmd::DeleteSpace,
         // Ctrl+Alt+Ins (Slice and insert space) is Insert space here: it already slices (spec: ui/playlist-chop.md §2).
         Key::Named(NamedKey::Insert) if ctrl => Cmd::InsertSpace,
+        Key::Named(NamedKey::Insert) if !alt && !shift => Cmd::SliceAtCursor,
+        Key::Named(NamedKey::Home) if !ctrl && !alt && !shift => Cmd::GoStart,
         Key::Named(NamedKey::Delete) => Cmd::Delete,
         Key::Named(NamedKey::PageUp) => Cmd::ZoomIn,
         Key::Named(NamedKey::PageDown) => Cmd::ZoomOut,
@@ -5809,11 +5844,7 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
             return true;
         }
         Key::Named(NamedKey::Enter) if ctrl => {
-            // Play from the song start.
-            app.state.set_song_mode(true);
-            app.state.session.song_pos = 0;
-            app.play_song_from(0);
-            return true;
+            Cmd::SelectTime
         }
         Key::Named(NamedKey::Escape) => {
             // Also closes menus and the picker (the global Escape).
