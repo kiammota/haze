@@ -45,7 +45,9 @@ use std::time::{Duration, Instant};
 
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
-use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, Touch, TouchPhase, WindowEvent};
+use winit::event::{
+    DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, StartCause, Touch, TouchPhase, WindowEvent,
+};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::ModifiersState;
 use winit::window::{CursorGrabMode, CursorIcon, ResizeDirection, Window, WindowId};
@@ -123,6 +125,11 @@ struct FrameLog {
     keyboard_events: u64,
     device_motion_events: u64,
     other_window_events: u64,
+    resume_time_reached: u64,
+    wait_cancelled_with_deadline: u64,
+    wait_cancelled_without_deadline: u64,
+    poll_causes: u64,
+    init_causes: u64,
     last_window_events: u64,
     last_device_events: u64,
     last_user_events: u64,
@@ -132,6 +139,11 @@ struct FrameLog {
     last_keyboard_events: u64,
     last_device_motion_events: u64,
     last_other_window_events: u64,
+    last_resume_time_reached: u64,
+    last_wait_cancelled_with_deadline: u64,
+    last_wait_cancelled_without_deadline: u64,
+    last_poll_causes: u64,
+    last_init_causes: u64,
     last_report: Instant,
 }
 
@@ -155,6 +167,11 @@ impl FrameLog {
             keyboard_events: 0,
             device_motion_events: 0,
             other_window_events: 0,
+            resume_time_reached: 0,
+            wait_cancelled_with_deadline: 0,
+            wait_cancelled_without_deadline: 0,
+            poll_causes: 0,
+            init_causes: 0,
             last_window_events: 0,
             last_device_events: 0,
             last_user_events: 0,
@@ -164,6 +181,11 @@ impl FrameLog {
             last_keyboard_events: 0,
             last_device_motion_events: 0,
             last_other_window_events: 0,
+            last_resume_time_reached: 0,
+            last_wait_cancelled_with_deadline: 0,
+            last_wait_cancelled_without_deadline: 0,
+            last_poll_causes: 0,
+            last_init_causes: 0,
             last_report: start,
         };
         // Wall-clock start (Unix seconds), to line the log up with a script driving the app.
@@ -798,8 +820,15 @@ impl Shell {
                 let keyboard = log.keyboard_events.saturating_sub(log.last_keyboard_events);
                 let device_motion = log.device_motion_events.saturating_sub(log.last_device_motion_events);
                 let other_window = log.other_window_events.saturating_sub(log.last_other_window_events);
+                let resume_time_reached = log.resume_time_reached.saturating_sub(log.last_resume_time_reached);
+                let wait_cancelled_with_deadline =
+                    log.wait_cancelled_with_deadline.saturating_sub(log.last_wait_cancelled_with_deadline);
+                let wait_cancelled_without_deadline =
+                    log.wait_cancelled_without_deadline.saturating_sub(log.last_wait_cancelled_without_deadline);
+                let poll_causes = log.poll_causes.saturating_sub(log.last_poll_causes);
+                let init_causes = log.init_causes.saturating_sub(log.last_init_causes);
                 log.line(format_args!(
-                    "steps {} over {:.3} s schedule={} animating={} damage={} monitor={} pending_scheduler={} transport={} signal={} meters={} loading={} external={} ui_pending={} sources(window={} device={} user={} unattributed={} types(redraw={} cursor={} mouse={} keyboard={} device_motion={} other_window={}))",
+                    "steps {} over {:.3} s schedule={} animating={} damage={} monitor={} pending_scheduler={} transport={} signal={} meters={} loading={} external={} ui_pending={} sources(window={} device={} user={} unattributed={} types(redraw={} cursor={} mouse={} keyboard={} device_motion={} other_window={}) causes(resume={} wait_deadline={} wait_no_deadline={} poll={} init={}))",
                     steps,
                     elapsed.as_secs_f64(),
                     self.app.needs_schedule(),
@@ -822,7 +851,12 @@ impl Shell {
                     mouse,
                     keyboard,
                     device_motion,
-                    other_window
+                    other_window,
+                    resume_time_reached,
+                    wait_cancelled_with_deadline,
+                    wait_cancelled_without_deadline,
+                    poll_causes,
+                    init_causes
                 ));
                 log.last_steps = log.steps;
                 log.last_window_events = log.window_events;
@@ -834,6 +868,11 @@ impl Shell {
                 log.last_keyboard_events = log.keyboard_events;
                 log.last_device_motion_events = log.device_motion_events;
                 log.last_other_window_events = log.other_window_events;
+                log.last_resume_time_reached = log.resume_time_reached;
+                log.last_wait_cancelled_with_deadline = log.wait_cancelled_with_deadline;
+                log.last_wait_cancelled_without_deadline = log.wait_cancelled_without_deadline;
+                log.last_poll_causes = log.poll_causes;
+                log.last_init_causes = log.init_causes;
                 log.last_report = now;
             }
             let took = now.elapsed().as_secs_f64() * 1000.0;
@@ -873,6 +912,18 @@ impl Shell {
 }
 
 impl ApplicationHandler for Shell {
+    fn new_events(&mut self, _el: &ActiveEventLoop, cause: StartCause) {
+        if let Some(log) = &mut self.frames {
+            match cause {
+                StartCause::ResumeTimeReached { .. } => log.resume_time_reached += 1,
+                StartCause::WaitCancelled { requested_resume: Some(_), .. } => log.wait_cancelled_with_deadline += 1,
+                StartCause::WaitCancelled { requested_resume: None, .. } => log.wait_cancelled_without_deadline += 1,
+                StartCause::Poll => log.poll_causes += 1,
+                StartCause::Init => log.init_causes += 1,
+            }
+        }
+    }
+
     fn resumed(&mut self, el: &ActiveEventLoop) {
         if self.window.is_some() {
             return;
