@@ -16,7 +16,7 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 pub const MAGIC: &str = "HAZE-HZ";
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 pub const PROJECT_CHUNK: &str = "project.hzm";
 pub const MANIFEST: &str = "manifest.json";
 pub const INDEX: &str = "index.json";
@@ -197,25 +197,29 @@ fn write_entry(
     if !safe_name(name) {
         return Err(format!("unsafe HZ entry name: {name}"));
     }
+    let must_stay_structured =
+        name == MANIFEST || name == INDEX || name.ends_with("/index.json") || name == "index.json";
+    let (payload, codec) = if bytes.len() >= 256 && !must_stay_structured {
+        let encoded = zstd::encode_all(bytes, 3).map_err(|e| e.to_string())?;
+        if encoded.len() + 16 < bytes.len() { (encoded, "zstd") } else { (bytes.to_vec(), "stored") }
+    } else {
+        (bytes.to_vec(), "stored")
+    };
     let options = SimpleFileOptions::default()
-        .compression_method(if name.ends_with(".state") || name.ends_with(".bin") {
-            CompressionMethod::Stored
-        } else {
-            CompressionMethod::Deflated
-        })
-        .large_file(bytes.len() as u64 >= u32::MAX as u64)
+        .compression_method(CompressionMethod::Stored)
+        .large_file(payload.len() as u64 >= u32::MAX as u64)
         .unix_permissions(0o600);
     zip.start_file(name, options).map_err(|e| e.to_string())?;
-    zip.write_all(bytes).map_err(|e| e.to_string())?;
+    zip.write_all(&payload).map_err(|e| e.to_string())?;
     chunks.push(ChunkEntry {
         name: name.into(),
         kind: kind.into(),
         version,
-        compressed_size: bytes.len() as u64,
+        compressed_size: payload.len() as u64,
         uncompressed_size: bytes.len() as u64,
-        crc32: crc32(bytes),
+        crc32: crc32(&payload),
         sha256: (!bytes.is_empty()).then(|| sha256_hex(bytes)),
-        codec: if name.ends_with(".state") || name.ends_with(".bin") { "stored" } else { "deflate" }.into(),
+        codec: codec.into(),
     });
     Ok(())
 }
@@ -264,12 +268,12 @@ pub fn read_project(target: &Path) -> Result<Vec<u8>, String> {
     }
     let manifest = read_entry_limited(&mut zip, MANIFEST, 4 * 1024 * 1024)?;
     let manifest: Manifest = serde_json::from_slice(&manifest).map_err(|e| format!("invalid HZ manifest: {e}"))?;
-    if manifest.magic != MAGIC || manifest.format_version != FORMAT_VERSION {
+    if manifest.magic != MAGIC || !matches!(manifest.format_version, 1 | FORMAT_VERSION) {
         return Err(format!("unsupported HZ container: magic={} version={}", manifest.magic, manifest.format_version));
     }
     let index = read_entry_limited(&mut zip, INDEX, 16 * 1024 * 1024)?;
     let index: Index = serde_json::from_slice(&index).map_err(|e| format!("invalid HZ index: {e}"))?;
-    if index.format_version != FORMAT_VERSION {
+    if index.format_version != manifest.format_version || !matches!(index.format_version, 1 | FORMAT_VERSION) {
         return Err(format!("unsupported HZ index version {}", index.format_version));
     }
     let mut total = 0u64;
@@ -294,18 +298,74 @@ pub fn read_project(target: &Path) -> Result<Vec<u8>, String> {
         }
     }
     let project_entry = project_entry.ok_or_else(|| "HZ index has no project chunk".to_string())?;
-    let project = read_entry_limited(&mut zip, PROJECT_CHUNK, MAX_CHUNK_BYTES)?;
+    let project = read_chunk_limited(&mut zip, &project_entry, MAX_CHUNK_BYTES)?;
     if project.len() as u64 != project_entry.uncompressed_size {
         return Err("HZ project chunk size mismatch".into());
     }
     if sha256_hex(&project) != project_entry.sha256.as_deref().unwrap_or_default() {
         return Err("HZ project chunk SHA-256 mismatch".into());
     }
-    let verify = zip.by_name(PROJECT_CHUNK).map_err(|e| e.to_string())?;
-    if verify.crc32() != project_entry.crc32 {
-        return Err("HZ project chunk CRC32 mismatch".into());
-    }
     Ok(project)
+}
+
+/// Reads the container manifest and chunk index without decompressing project or plugin payloads.
+pub fn read_manifest_and_index(target: &Path) -> Result<(Manifest, Index), String> {
+    let file = File::open(target).map_err(|e| e.to_string())?;
+    let mut zip = ZipArchive::new(file).map_err(|e| format!("invalid HZ container: {e}"))?;
+    if zip.len() > MAX_ENTRIES {
+        return Err(format!("HZ holds too many chunks (more than {MAX_ENTRIES})"));
+    }
+    let manifest = read_entry_limited(&mut zip, MANIFEST, 4 * 1024 * 1024)?;
+    let manifest: Manifest = serde_json::from_slice(&manifest).map_err(|e| format!("invalid HZ manifest: {e}"))?;
+    let index = read_entry_limited(&mut zip, INDEX, 16 * 1024 * 1024)?;
+    let index: Index = serde_json::from_slice(&index).map_err(|e| format!("invalid HZ index: {e}"))?;
+    Ok((manifest, index))
+}
+
+/// Locates and decompresses one named chunk independently. No other chunk is loaded or decompressed.
+pub fn read_chunk(target: &Path, name: &str) -> Result<Vec<u8>, String> {
+    if !safe_name(name) {
+        return Err(format!("unsafe HZ entry name: {name}"));
+    }
+    let (_, index) = read_manifest_and_index(target)?;
+    let entry = index
+        .chunks
+        .iter()
+        .find(|chunk| chunk.name == name)
+        .ok_or_else(|| format!("missing HZ index entry: {name}"))?;
+    if entry.uncompressed_size > MAX_CHUNK_BYTES {
+        return Err(format!("HZ chunk {name} exceeds the safe size limit"));
+    }
+    let file = File::open(target).map_err(|e| e.to_string())?;
+    let mut zip = ZipArchive::new(file).map_err(|e| e.to_string())?;
+    read_chunk_limited(&mut zip, entry, MAX_CHUNK_BYTES)
+}
+
+fn read_chunk_limited<R: Read + Seek>(
+    zip: &mut ZipArchive<R>,
+    entry: &ChunkEntry,
+    limit: u64,
+) -> Result<Vec<u8>, String> {
+    let stored = read_entry_limited(zip, &entry.name, limit.max(entry.compressed_size))?;
+    let decoded = match entry.codec.as_str() {
+        "stored" => stored,
+        "zstd" => {
+            zstd::decode_all(stored.as_slice()).map_err(|e| format!("invalid Zstandard chunk {}: {e}", entry.name))?
+        }
+        "deflate" => stored,
+        other => return Err(format!("unsupported HZ codec {other} for {}", entry.name)),
+    };
+    if decoded.len() as u64 > limit || decoded.len() as u64 != entry.uncompressed_size {
+        return Err(format!("HZ chunk {} size mismatch", entry.name));
+    }
+    if sha256_hex(&decoded) != entry.sha256.as_deref().unwrap_or_default() {
+        return Err(format!("HZ chunk {} SHA-256 mismatch", entry.name));
+    }
+    let verify = zip.by_name(&entry.name).map_err(|e| e.to_string())?;
+    if verify.crc32() != entry.crc32 {
+        return Err(format!("HZ chunk {} CRC32 mismatch", entry.name));
+    }
+    Ok(decoded)
 }
 
 fn read_entry_limited<R: Read + Seek>(zip: &mut ZipArchive<R>, name: &str, limit: u64) -> Result<Vec<u8>, String> {
@@ -381,5 +441,34 @@ mod tests {
         let bad = target.with_extension("bad.hz");
         std::fs::write(&bad, bytes).unwrap();
         assert!(read_project(&bad).is_err());
+    }
+
+    #[test]
+    fn hz_v2_partial_chunk_read_and_zstd() {
+        let target = temp("partial");
+        let project = vec![42u8; 4096];
+        let state = vec![7u8; 4096];
+        write_atomic(
+            &target,
+            "Haze test",
+            "project-id",
+            96,
+            Some(140.0),
+            &project,
+            &[PluginState {
+                plugin_id: "clap:test".into(),
+                format: "clap".into(),
+                name: "Test".into(),
+                vendor: "Haze".into(),
+                data: state,
+            }],
+            &[],
+        )
+        .unwrap();
+        let (manifest, index) = read_manifest_and_index(&target).unwrap();
+        assert_eq!(manifest.format_version, FORMAT_VERSION);
+        let project_entry = index.chunks.iter().find(|c| c.name == PROJECT_CHUNK).unwrap();
+        assert_eq!(project_entry.codec, "zstd");
+        assert_eq!(read_chunk(&target, PROJECT_CHUNK).unwrap(), project);
     }
 }

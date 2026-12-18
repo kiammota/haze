@@ -5,9 +5,10 @@ HZ is Haze's native project container. Files use the `.hz` extension and must co
 
 ## Container
 
-HZ v1 uses ZIP/ZIP64-compatible entries and the ZIP central directory as the random-access index. Entry decompression
-is independent. JSON metadata is deflated; small or opaque payloads are stored. The container and each chunk have
-bounded entry, file, and decompressed sizes.
+HZ v1/v2 use ZIP/ZIP64-compatible entries and the ZIP central directory as the random-access index. Entry decompression
+is independent. HZ v2 uses Zstandard for chunks at least 256 bytes when Zstandard is smaller than stored data plus
+its framing overhead; small chunks remain stored. The container and each chunk have bounded entry, file, and
+decompressed sizes.
 
 Core entries:
 
@@ -38,5 +39,5 @@ preserve unknown wrapper chunks instead of treating a chunk kind they do not rec
 
 ## Lemon migration
 
-The `.lemon` extension remains readable. Opening a Lemon project does not overwrite or rename it. Saving it uses
-`.hz`; Lemon remains as a legacy read path and is not the default save extension.
+The legacy `.lemon` extension remains readable for migration compatibility. Opening a legacy project does not
+overwrite or rename it. Saving it uses `.hz`; `.lemon` is not the default save extension or a current user-facing format.

@@ -1109,15 +1109,7 @@ fn remove_root(s: &mut crate::app::State, path: &std::path::Path) -> String {
 
 /// Opens folder `dir` in the system's file manager (tests: nothing).
 fn open_folder(dir: &std::path::Path) {
-    if cfg!(test) {
-        return;
-    }
-    #[cfg(windows)]
-    let _ = std::process::Command::new("explorer").arg(dir).spawn();
-    #[cfg(target_os = "macos")]
-    let _ = std::process::Command::new("open").arg(dir).spawn();
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let _ = std::process::Command::new("xdg-open").arg(dir).spawn();
+    let _ = crate::file_system::open_folder(dir);
 }
 
 /// `browser.txt` in the user folder: `width=` the browser's width in px (anything else, or missing, = the default).

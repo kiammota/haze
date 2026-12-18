@@ -15,7 +15,7 @@ body:
         - Mixer & Routing
         - Built-in Plugins / DSP
         - Plugin Hosting (CLAP / VST3 / VST2)
-        - Project Files (.lemon / .flp)
+        - Project Files (.hz / .flp)
         - Other
     validations:
       required: true

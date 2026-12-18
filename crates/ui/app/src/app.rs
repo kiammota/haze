@@ -2863,12 +2863,12 @@ impl App {
             "project",
             crate::dialog::Then::OpenProject,
         )
-        .filter("Haze project", &["lemon", "flp", "zip"])
+        .filter("Haze project", &["hz", "flp"])
         .start(start.as_deref());
         self.file_dialog(dlg);
     }
 
-    /// FILE > Save new version (Ctrl+N): saves next to the project as "name_2.lemon", "name_3.lemon", ... (the first
+    /// FILE > Save new version (Ctrl+N): saves next to the project as "name_2.hz", "name_3.hz", ... (the first
     /// free number; an FLP's versions too), which becomes the project's file. A project without a file asks for a name.
     fn save_new_version(&mut self) {
         let Some(path) = self.state.session.path.clone() else { return self.save(true) };
@@ -16261,10 +16261,7 @@ mod tests {
             named(&mut app, NamedKey::Enter);
             assert_eq!(app.state.dialogs.len(), 1, "Tab went round to Yes");
             let f = top_file(&app);
-            assert_eq!(
-                (f.mode, f.name.text.as_str(), f.name.all),
-                (crate::filedlg::Mode::Save, "Untitled.lemon", true)
-            );
+            assert_eq!((f.mode, f.name.text.as_str(), f.name.all), (crate::filedlg::Mode::Save, "Untitled.hz", true));
             frame(&mut app, &mut c, None);
             let target = dir.join(format!("Tune {design:?}"));
             typed(&mut app, &target.display().to_string());

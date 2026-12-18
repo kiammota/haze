@@ -60,7 +60,7 @@ The underlying feature set is still being refined. See [the feature status and d
 
 ### Project compatibility
 
-Haze uses `.lemon` as its native project format and can open `.flp` projects from FL Studio 10 and later. `.flp` compatibility is an ongoing area of work; keep backups and use copies of important projects when testing interoperability.
+Haze uses `.hz` as its native project format and can open `.flp` projects from FL Studio 10 and later. `.flp` compatibility is an ongoing area of work; keep backups and use copies of important projects when testing interoperability.
 
 ## Platform direction
 
@@ -102,7 +102,7 @@ cargo run -p haze --release
 To open a project directly:
 
 ```bash
-cargo run -p haze --release -- path/to/project.lemon
+cargo run -p haze --release -- path/to/project.hz
 ```
 
 For platform-specific dependencies, tests, workspace layout, command-line options, and development conventions, see [`docs/development.md`](docs/development.md).

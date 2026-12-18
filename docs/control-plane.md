@@ -288,7 +288,7 @@ call("apply", commands=[
 - Most changes reach a playing song by building its engine again, as edits in the interface do. Volume, pan and
   pitch, a channel's or mixer track's switch, a track's effects switch, a slot's switch and mix, and send levels reach
   it in place; parameter changes go straight to the plugin.
-- Ids are not saved in project files (`.flp`, or `.lemon`, an FLP with Haze's own state), so an opened
+- Ids are not saved in project files (`.flp`, or `.hz`, an HZ project containing the compatible FLP model), so an opened
   project gets new ones.
 - Some plugin states the interface stores are written outside commands: a container's members', FL Studio's native
   plugins' and 3x Osc's sample. `set_plugin_state` replaces a running plugin's whole state.

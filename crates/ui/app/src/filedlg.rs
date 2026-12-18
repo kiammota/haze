@@ -64,6 +64,7 @@ pub struct Entry {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SortBy {
     Name,
+    Type,
     Size,
     Modified,
 }
@@ -132,6 +133,9 @@ pub struct FileDlg {
     pub sort: SortBy,
     pub reversed: bool,
     back: Vec<PathBuf>,
+    forward: Vec<PathBuf>,
+    pub search: String,
+    pub show_hidden: bool,
     pub places: Vec<Place>,
     /// What went wrong last (shown in the band instead of the counts).
     pub status: Option<String>,
@@ -148,6 +152,14 @@ const DOUBLE: std::time::Duration = std::time::Duration::from_millis(450);
 static LAST: std::sync::Mutex<Vec<(&'static str, PathBuf)>> = std::sync::Mutex::new(Vec::new());
 
 impl FileDlg {
+    pub fn native_directory(&self) -> Option<&Path> {
+        if self.dir.as_os_str().is_empty() { self.start.as_deref() } else { Some(self.dir.as_path()) }
+    }
+
+    pub fn native_initial_name(&self) -> Option<&str> {
+        (!self.name.text.is_empty()).then_some(self.name.text.as_str())
+    }
+
     pub fn new(mode: Mode, title: &str, purpose: &'static str, then: Then) -> FileDlg {
         FileDlg {
             mode,
@@ -169,6 +181,9 @@ impl FileDlg {
             sort: SortBy::Name,
             reversed: false,
             back: Vec::new(),
+            forward: Vec::new(),
+            search: String::new(),
+            show_hidden: false,
             places: Vec::new(),
             status: None,
             filter_open: false,
@@ -238,6 +253,7 @@ impl FileDlg {
     pub fn go(&mut self, dir: PathBuf) {
         if dir != self.dir {
             self.back.push(self.dir.clone());
+            self.forward.clear();
         }
         self.show(dir);
     }
@@ -275,8 +291,55 @@ impl FileDlg {
 
     pub fn go_back(&mut self) {
         if let Some(d) = self.back.pop() {
+            self.forward.push(self.dir.clone());
             self.show(d);
         }
+    }
+
+    pub fn can_go_forward(&self) -> bool {
+        !self.forward.is_empty()
+    }
+
+    pub fn go_forward(&mut self) {
+        if let Some(d) = self.forward.pop() {
+            self.back.push(self.dir.clone());
+            self.show(d);
+        }
+    }
+
+    pub fn set_search(&mut self, search: impl Into<String>) {
+        self.search = search.into();
+        self.reread();
+    }
+
+    pub fn toggle_hidden(&mut self) {
+        self.show_hidden = !self.show_hidden;
+        self.reread();
+    }
+
+    pub fn create_folder(&mut self, name: &str) -> Result<PathBuf, String> {
+        let name = name.trim();
+        if name.is_empty() || name.contains(['/', '\\']) {
+            return Err("Invalid folder name".into());
+        }
+        let path = self.dir.join(name);
+        std::fs::create_dir(&path).map_err(|e| e.to_string())?;
+        self.reread();
+        Ok(path)
+    }
+
+    pub fn rename_selected(&mut self, name: &str) -> Result<PathBuf, String> {
+        let name = name.trim();
+        if name.is_empty() || name.contains(['/', '\\']) {
+            return Err("Invalid file name".into());
+        }
+        let i = self.sel.ok_or_else(|| "No file selected".to_string())?;
+        let entry = self.entries.get(i).ok_or_else(|| "No file selected".to_string())?;
+        let from = self.dir.join(&entry.name);
+        let to = self.dir.join(name);
+        std::fs::rename(&from, &to).map_err(|e| e.to_string())?;
+        self.reread();
+        Ok(to)
     }
 
     /// Lists the folder again (F5, a new folder, another type).
@@ -303,7 +366,10 @@ impl FileDlg {
             Ok(rd) => {
                 for e in rd.flatten() {
                     let name = e.file_name().to_string_lossy().into_owned();
-                    if hidden(&name, &e) {
+                    if !self.show_hidden && hidden(&name, &e) {
+                        continue;
+                    }
+                    if !self.search.is_empty() && !name.to_lowercase().contains(&self.search.to_lowercase()) {
                         continue;
                     }
                     // Links are followed (a link to a folder opens like the folder).
@@ -343,6 +409,12 @@ impl FileDlg {
             let name = || a.name.to_lowercase().cmp(&b.name.to_lowercase()).then_with(|| a.name.cmp(&b.name));
             let o = match by {
                 SortBy::Name => name(),
+                SortBy::Type => {
+                    let ext = |e: &Entry| {
+                        Path::new(&e.name).extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default()
+                    };
+                    ext(a).cmp(&ext(b)).then_with(name)
+                }
                 SortBy::Size => a.size.cmp(&b.size).then_with(name),
                 SortBy::Modified => a.modified.cmp(&b.modified).then_with(name),
             };

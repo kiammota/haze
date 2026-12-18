@@ -86,6 +86,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 zip = { version = "9.1.2", default-features = false, features = ["deflate"] }
+rfd = "0.15.4"
 
 [dev-dependencies]
 session = { path = "../../project/session", default-features = false, features = ["test-util"] }

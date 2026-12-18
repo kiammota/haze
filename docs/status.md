@@ -28,11 +28,11 @@ editor, the rack's Loop step channels / Loop all channels). The full, item-by-it
   complete piano roll preview, Show a mute button on the piano roll preview and the loop button's Always show advanced
   controls
 - A channel's Receive notes from ▸ locks it to the computer keyboard or the Touch controller: their notes play it
-  whichever channel is selected (a padlock on its name button; Unlock ends the lock; saved in `.lemon` projects)
+  whichever channel is selected (a padlock on its name button; Unlock ends the lock; saved in `.hz` projects)
 - A channel's menu: Change icon... puts an icon on its name button (the same icon as its plugin window and clips, saved
-  in `.lemon` projects); Show waveform preview draws a sampler or audio clip channel's sample across its name button; MIDI
+  in `.hz` projects); Show waveform preview draws a sampler or audio clip channel's sample across its name button; MIDI
   channel through (ticked by default) gives a hosted VST, VST 3 or CLAP instrument a MIDI device's notes on the MIDI
-  channel they came on, and a recorded note takes that channel as its colour. The two checks are saved in `.lemon`
+  channel they came on, and a recorded note takes that channel as its colour. The two checks are saved in `.hz`
   projects
 - A channel's Burn MIDI to ▸ Current pattern / New pattern writes the notes the channel generates from its notes in
   the current pattern: its Misc tab's arpeggiator and echo delay (worked out as the original plays them; switched off
@@ -137,7 +137,7 @@ editor, the rack's Loop step channels / Loop all channels). The full, item-by-it
   its clip group's clips, else its column on its track group's tracks, else its whole column, as do notes while 125
   (Scene) or 126 (+Scene) is held (columns). A playing clip's zone clip is outlined and fills as it plays, and the
   track header can show the pass's progress (the ▸ menu's Performance clip / track progress; these checks, Ctrl+click triggers +Scene and Velocity picks
-  sub-clips are saved in `.lemon` projects); the clock's bars are
+  sub-clips are saved in `.hz` projects); the clock's bars are
   negative in the zone. Each track's Performance settings ▸ (Press, Motion, Trigger sync, Queue, Tolerant,
   Position sync) are saved as FL saves them. With Record armed, stopping the song writes what the launched tracks
   played after the Start marker as clips on their tracks (one undo step). A slot's later clips are sub-clips: the
@@ -162,7 +162,7 @@ editor, the rack's Loop step channels / Loop all channels). The full, item-by-it
   its own file)
 - The mixer track menu's Track routing ▸ routes or sidechains the other selected tracks into the track clicked (only,
   or besides their other routes), and an effect slot can be given a colour (Change color..., Random color), shown as a
-  bar at the slot's edge and saved in `.lemon` projects, as are the names slots are given
+  bar at the slot's edge and saved in `.hz` projects, as are the names slots are given
 - The mixer track menu's Group section: Separator (a gap before the strip), Create group... (names the track and puts
   separators around the selected tracks), Auto color group and Select ▸ Group; Dock to ▸ Left / Middle / Right keeps a
   strip after the master or at the right edge while the others scroll; Allow threaded processing off keeps the track
@@ -170,15 +170,15 @@ editor, the rack's Loop step channels / Loop all channels). The full, item-by-it
 - Mixer track states: the track menu's File ▸ Save mixer track state keeps a track's levels, switches, equaliser and
   effects with their settings in the user folder's Mixer states; File ▸ Open mixer track state ▸ puts one on a track
   (it keeps its name and colour) and Insert from state ▸ inserts a new track from one. Haze's own files
-  (`.lemontrack`), not the original's
+  (`.hztrack`), not the original's
 - Mixer options ▸ View ▸ Waveforms (Alt+W, also the title bar's button) draws each track's recent peaks as a scrolling
   waveform in place of its meter; Extra properties (the title bar's other button) shows or hides the polarity, swap
-  and separation controls. Both saved in `.lemon` projects
+  and separation controls. Both saved in `.hz` projects
 - The mixer slot menu's Help opens the plugin's own help page (CLAP and VST3 plugins that name one; Haze's
   own effects open the list of built-in effects), and Scaling ▸ sizes a hosted plugin's window: Main (the program's
-  scale) or 100 % to 200 %, saved in `.lemon` projects
+  scale) or 100 % to 200 %, saved in `.hz` projects
 - Change icon... in the mixer track menu draws an icon under the track's name, and in the slot menu before the
-  slot's name and on its plugin window; the icons move with their tracks and slots and are saved in `.lemon` projects. The slot menu's
+  slot's name and on its plugin window; the icons move with their tracks and slots and are saved in `.hz` projects. The slot menu's
   Link all parameters... links the effect's parameters to consecutive controllers, as its window menu's
 - Containers (a first part of the original's Patcher, in Haze's own form): the slot menu's Wrap in container
   moves the slot's effect into a container in the same slot, and Wrap all in container moves all of the track's
@@ -242,7 +242,7 @@ editor, the rack's Loop step channels / Loop all channels). The full, item-by-it
 - Automation of a mixer track or slot behind late audio waits for it, as in FL Studio
 - A sidechain input waits for the slot it feeds, so it lines up with the audio there
 - Mixer options ▸ Plugin delay compensation ▸ Automatic (on): unticked, plugins' delays are no longer made up, while
-  the tracks' latency settings still are. Saved in `.lemon` projects
+  the tracks' latency settings still are. Saved in `.hz` projects
 - The latency settings are edited from the input clock, the track latency combo and the strip's latency clock (right
   click): Reset, or a value typed in ms, samples or beats; the clocks turn orange when set
 
@@ -287,7 +287,7 @@ editor, the rack's Loop step channels / Loop all channels). The full, item-by-it
   seconds, and runs it again with the next one
 - The plugin window's menu: Link all parameters... links every parameter of the plugin to consecutive MIDI
   controllers in one go (the MIDI learn box); Change icon... gives a channel or effect an icon, shown in its window's
-  title, the playlist picker and its clips (saved in `.lemon` projects); Save channel state as... saves a channel with its plugin
+  title, the playlist picker and its clips (saved in `.hz` projects); Save channel state as... saves a channel with its plugin
   and settings into Channel presets, which Browse channel states opens in the browser, and dropping one adds the
   channel. The picker's Change icon... too
 - Import of `.ospreset`, `.vstpreset` and VST2 `.fxp` / `.fxb` files (a bank goes into a folder of its own); a preset
@@ -373,10 +373,10 @@ plugins switches every plugin's Auto-bypass when silent.
 TOOLS > Chord progression tool... (Haze's design) asks for a progression, one chord a bar, as chord names
 (C G Am F7 Dm/F) or numerals (I V vi IV, with "Am:" first for the key) and writes it into the piano roll's pattern
 after its last note, as one undo step. TOOLS > Set keyboard focus of all plugins to ▸ Disabled keeps plugin editors
-from taking typed keys, which then play and steer Haze instead (Windows and macOS; saved in `.lemon` projects). TOOLS >
+from taking typed keys, which then play and steer Haze instead (Windows and macOS; saved in `.hz` projects). TOOLS >
 Lock all tracks to their clips locks each playlist track whose clips share one source to it, so Draw and Paint place
 that source there whatever the current one is (a lock shows in the track header); Unlock all tracks from their
-clips clears the locks. Both are one undo step, and the locks are saved in `.lemon` projects.
+clips clears the locks. Both are one undo step, and the locks are saved in `.hz` projects.
 TOOLS > Set up for MIDI export asks first, then turns every sampler and instrument channel into a Lemon MIDI Out
 channel (MIDI channel 1, 2, 3 … in rack order, port 0, patch 1, on the master track, each with a cut group of its
 own; names, places and notes kept), as one undo step that brings the channels and their instruments back.
@@ -430,18 +430,18 @@ and Touch controller. Kept with the program's settings, not the project. Which w
 
 ## 🚧 Project files
 
-- Saves projects as `.lemon` files: Haze's own format, laid out like an FLP with room for Haze's own
+- Saves projects as `.hz` files: Haze's own format, laid out like an FLP with room for Haze's own
   data (the channel, mixer track and slot icons, the slots' names and colours, Performance mode's ▸ menu checks, the
   mixer's Plugin delay compensation ▸ Automatic and View ▸ checks, plugin windows' Scaling ▸, the channels' waveform
   preview and MIDI channel through checks, the plugins' keyboard focus, the playlist tracks' locks and the channels'
   Receive notes from ▸ locks; saving to a `.flp` name leaves them out). The original is not expected to open them
-- Opens `.lemon` files and `.flp` projects saved by FL Studio 10 and later, 25 and 26 included (older than 24.2:
+- Opens `.hz` files and `.flp` projects saved by FL Studio 10 and later, 25 and 26 included (older than 24.2:
   converted to the current layout as they open). A project opened
-  from an FLP is never saved over: Save asks for a name, offering the FLP's name with `.lemon`. Backups, new versions,
-  templates and zipped projects are `.lemon` too; FLP backups and templates still open. General ▸ System ▸
-  Associate project files covers `.lemon` along with `.flp`. An opened FLP shows its channels' and mixer tracks' icons
+  from an FLP is never saved over: Save asks for a name, offering the FLP's name with `.hz`. Backups, new versions,
+  templates and zipped projects are `.hz` too; FLP backups and templates still open. General ▸ System ▸
+  Associate project files covers `.hz` along with `.flp`. An opened FLP shows its channels' and mixer tracks' icons
   where Haze has the same picture (drum, keys, microphone, wave, note, speaker, plug; the others show none);
-  a `.lemon` save keeps the FLP's icon numbers and stores the icons shown beside them
+  a `.hz` save keeps the FLP's icon numbers and stores the icons shown beside them
 - Projects saved by FL Studio 10 to 24.1 open too: they are converted to the current layout as they open (channel
   blocks, step sequencer dots as notes, playlist clip and track records, mixer places, send levels and slot
   markers, a 105-track mixer grown to 127) and are saved in that layout, as the original does with an older file.
@@ -798,7 +798,7 @@ ASIO is a registered trademark of Steinberg Media Technologies GmbH.
 - General ▸ Display ▸ High visibility: a white record dot, brighter channel names and light scroll bar thumbs
 - General ▸ Display ▸ Toolbars scaling: the main window's top band at its own size; panels that don't fit
   leave an arrow
-- General ▸ System ▸ Associate project files (Windows): `.lemon` and `.flp` files open with Haze, for your user
+- General ▸ System ▸ Associate project files (Windows): `.hz` and `.flp` files open with Haze, for your user
   only, and unticking puts the previous program back
 - Recording, Haze's own page (the original has none): the recording filter, the Record button's options and
   quantize, Start on input and its checks, Loop record, Blend, Count-in and its length, Auto-create audio clips and

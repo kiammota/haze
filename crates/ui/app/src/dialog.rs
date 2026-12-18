@@ -18,6 +18,35 @@ use crate::keys::{Key, NamedKey};
 use crate::app::{App, Drag};
 use crate::filedlg::{FileDlg, Focus, Outcome, SortBy, ROW_H};
 
+fn native_file_dialog_available() -> bool {
+    if cfg!(windows) || cfg!(target_os = "macos") {
+        true
+    } else {
+        std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some()
+    }
+}
+
+fn native_file_dialog(dlg: &FileDlg) -> Option<std::path::PathBuf> {
+    let mut dialog = rfd::FileDialog::new().set_title(&dlg.title);
+    if let Some(directory) = dlg.native_directory() {
+        dialog = dialog.set_directory(directory);
+    }
+    if let Some(name) = dlg.native_initial_name() {
+        dialog = dialog.set_file_name(name);
+    }
+    for filter in &dlg.filters {
+        let extensions: Vec<&str> = filter.exts.iter().map(String::as_str).collect();
+        if !extensions.is_empty() {
+            dialog = dialog.add_filter(&filter.name, &extensions);
+        }
+    }
+    match dlg.mode {
+        crate::filedlg::Mode::Open => dialog.pick_file(),
+        crate::filedlg::Mode::Save => dialog.save_file(),
+        crate::filedlg::Mode::Folder => dialog.pick_folder(),
+    }
+}
+
 /// The icon of a message box.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -477,6 +506,14 @@ impl App {
         #[cfg(test)]
         if !fake::is_live() {
             let answer = fake::take(dlg.mode == crate::filedlg::Mode::Save);
+            return self.dialog_done(dlg.then, Reply::File(answer));
+        }
+        if native_file_dialog_available() {
+            let answer = native_file_dialog(&dlg).filter(|p| match dlg.mode {
+                crate::filedlg::Mode::Open => p.is_file(),
+                crate::filedlg::Mode::Folder => p.is_dir(),
+                crate::filedlg::Mode::Save => true,
+            });
             return self.dialog_done(dlg.then, Reply::File(answer));
         }
         self.state.dialogs.push(Modal::new(Body::File(Box::new(dlg.opened()))));

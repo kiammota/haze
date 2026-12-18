@@ -77,6 +77,7 @@ pub use ::session::device;
 pub mod dialog;
 pub mod floating;
 pub mod filedlg;
+pub mod file_system;
 pub(crate) mod file_drop;
 pub use ::session::enable_groups;
 pub use ::session::export;
