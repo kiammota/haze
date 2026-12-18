@@ -10,6 +10,16 @@ is independent. HZ v2 uses Zstandard for chunks at least 256 bytes when Zstandar
 its framing overhead; small chunks remain stored. The container and each chunk have bounded entry, file, and
 decompressed sizes.
 
+HZ v2 also indexes `model/patterns.hzn` and `model/automations.hza` for compact access. These chunks carry exact
+musical values using delta positions and VarInt/ZigZag encoding; they do not replace the compatibility
+`project.hzm` chunk, which remains authoritative for unmodified FLP semantics and unknown payload preservation.
+
+## WAV assets
+
+When an asset is a PCM WAV file, HZ v2 may encode it losslessly as FLAC and store channel count, sample rate and
+bits per sample in `assets/index.json`. The physical entry is named by SHA-256 and deduplicated. If conversion fails,
+the original bytes remain preserved as `codec=original`.
+
 Core entries:
 
 - `manifest.json`: magic, format version, Haze version, project ID, PPQ and initial BPM.

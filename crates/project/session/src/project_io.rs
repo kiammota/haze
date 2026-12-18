@@ -146,7 +146,7 @@ pub fn write_in(
             if crate::project_files::is_hz(target) {
                 let plugin_states = hz_plugin_states(&proj);
                 let assets = hz_assets(ses, &proj);
-                hz::write_atomic(
+                hz::write_atomic_complete(
                     target,
                     crate::version::VERSION,
                     target.file_stem().unwrap_or_default().to_string_lossy().as_ref(),
@@ -155,8 +155,10 @@ pub fn write_in(
                     &b,
                     &plugin_states,
                     &assets,
+                    &hz_compact_patterns(&proj),
+                    &hz_compact_automations(&proj),
                 )
-                .map(|()| std::fs::metadata(target).ok().map_or(b.len() as u64, |m| m.len()))
+                .map(|_| std::fs::metadata(target).ok().map_or(b.len() as u64, |m| m.len()))
                 .map_err(|e| e.to_string())
             } else {
                 crate::replace_file::replace(target, &b).map(|()| b.len() as u64).map_err(|e| e.to_string())
@@ -469,6 +471,57 @@ pub fn lemon_or_flp(
     }
     extra.insert(0, flp::lemon::saved_by(&format!("Haze {}", crate::version::VERSION)));
     flp::lemon::to_lemon(file, &extra).map_err(|e| e.to_string())
+}
+
+fn hz_compact_automations(proj: &Project) -> Vec<hz::CompactAutomation> {
+    proj.automations
+        .iter()
+        .map(|automation| hz::CompactAutomation {
+            channel: automation.channel,
+            targets: automation.targets.clone(),
+            points: automation
+                .points
+                .iter()
+                .map(|point| hz::CompactAutomationPoint {
+                    beat: point.beat,
+                    value: point.value,
+                    tension: point.tension,
+                    mode: point.mode.byte(),
+                    flag: point.flag,
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+fn hz_compact_patterns(proj: &Project) -> Vec<hz::CompactPattern> {
+    proj.patterns
+        .iter()
+        .map(|pattern| hz::CompactPattern {
+            number: pattern.number,
+            name: pattern.name.clone(),
+            notes: pattern
+                .notes
+                .iter()
+                .map(|note| hz::CompactNote {
+                    position: note.position,
+                    length: note.length,
+                    channel: note.channel,
+                    key: note.key,
+                    fine_pitch: note.fine_pitch,
+                    release: note.release,
+                    pan: note.pan,
+                    velocity: note.velocity,
+                    mod_x: note.mod_x,
+                    mod_y: note.mod_y,
+                    flags: note.flags,
+                    group: note.group,
+                    unk14: note.unk14,
+                    repeat: note.repeat,
+                })
+                .collect(),
+        })
+        .collect()
 }
 
 fn hz_plugin_states(proj: &Project) -> Vec<hz::PluginState> {
