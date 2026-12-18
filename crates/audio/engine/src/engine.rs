@@ -850,6 +850,7 @@ struct MixTrack {
     /// The fader matrix's target gains `[[L←L, L←R], [R←L, R←R]]`, and the gains as they glide towards them.
     matrix: [[f32; 2]; 2],
     gains: [[Glide; 2]; 2],
+    mute_gain: Glide,
     /// The track's sends. Routes at level 0 (sidechain only) pass no audio but stay: automation may raise them.
     routes: Vec<Route>,
     /// The settings as stored, put back when playback starts at another position.
@@ -1018,6 +1019,7 @@ impl MixTrack {
             peak: [0.0; 2],
             matrix: unity,
             gains: unity.map(|r| r.map(Glide::new)),
+            mute_gain: Glide::new(1.0),
             routes: vec![],
             stored: Stored {
                 vol: 12800,
@@ -1080,6 +1082,7 @@ impl MixTrack {
 
     /// Every gain at its target at once: the matrix, the slots' dry levels, the sends.
     fn settle(&mut self) {
+        self.mute_gain = Glide::new(if self.on { 1.0 } else { 0.0 });
         self.gains = self.matrix.map(|r| r.map(Glide::new));
         for fx in &mut self.effects {
             fx.dry = Glide::new(dsp::mixer::dry_level(fx.mix));
@@ -1113,7 +1116,7 @@ impl MixTrack {
     /// "Fader matrix", audio/gain-laws.md "Panning law: Triangular") with swap and polarity on top, as
     /// `[[L←L, L←R], [R←L, R←R]]`.
     fn compute_matrix(&self) -> [[f32; 2]; 2] {
-        let [ll, rl, rr, lr] = dsp::mixer::fader_matrix_law(self.vol, self.pan, self.sep, self.on, self.law);
+        let [ll, rl, rr, lr] = dsp::mixer::fader_matrix_law(self.vol, self.pan, self.sep, true, self.law);
         let mut m = [[ll, rl], [lr, rr]];
         // Swap exchanges the two outputs after pan and separation, not the inputs: (LL, RR, RL, LR) become
         // (LR, RL, RR, LL).
@@ -1618,6 +1621,7 @@ impl Engine {
                     // At the start of the song every gain is at its target.
                     t.matrix = t.compute_matrix();
                     t.gains = t.matrix.map(|r| r.map(Glide::new));
+                    t.mute_gain = Glide::new(if t.on { 1.0 } else { 0.0 });
                     t.store();
                     t
                 })
@@ -2936,6 +2940,7 @@ impl Engine {
         if self.rate == old.rate && self.tracks.len() == old.tracks.len() {
             for (new, o) in self.tracks.iter_mut().zip(&mut old.tracks) {
                 new.gains = o.gains;
+                new.mute_gain = o.mute_gain;
                 // The pads keep what they hold while the mixer is laid out as before.
                 new.pad = std::mem::take(&mut o.pad);
                 // Sends and slot mix levels glide on from where they were.
@@ -4756,6 +4761,30 @@ fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::MixScratch) {
             f[1] = rr * r + rl * l;
         }
     }
+    // Meter the post-fader signal even when the track is muted.
+    let pk = &mut track.peak;
+    for f in buf.chunks_exact(2) {
+        pk[0] = pk[0].max(f[0].abs());
+        pk[1] = pk[1].max(f[1].abs());
+    }
+    // Muting gates all outgoing routes, including direct outputs and sidechains.
+    let mut mute = track.mute_gain.block(if track.on { 1.0 } else { 0.0 }, frames, limit);
+    if mute.is_flat() {
+        let gain = mute.first();
+        if gain == 0.0 {
+            buf.fill(0.0);
+        } else if gain != 1.0 {
+            for sample in buf.iter_mut() {
+                *sample *= gain;
+            }
+        }
+    } else {
+        for frame in buf.chunks_exact_mut(2) {
+            let gain = mute.next();
+            frame[0] *= gain;
+            frame[1] *= gain;
+        }
+    }
     if let Some((r, at, rec::Arm { point: RecordPoint::PostLevel, .. })) = tap {
         r.push(t, at, buf);
     }
@@ -4764,11 +4793,6 @@ fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::MixScratch) {
     if let Some(k) = unsafe { cx.keys.slot(t) } {
         k.clear();
         k.extend_from_slice(buf);
-    }
-    let pk = &mut track.peak;
-    for f in buf.chunks_exact(2) {
-        pk[0] = pk[0].max(f[0].abs());
-        pk[1] = pk[1].max(f[1].abs());
     }
     // The direct output, after the fader matrix, besides the sends (the master's goes out in `route_out`); with Delay
     // audio output on it waits in its pad to be as late as the master's.
@@ -11468,6 +11492,27 @@ mod tests {
         let mut peaks = Vec::new();
         e.take_track_peaks(&mut peaks);
         peaks.iter().map(|p| p[0]).collect()
+    }
+
+    #[test]
+    fn muted_mixer_track_meters_without_routing_audio() {
+        let (mut e, _) = outs_engine(1, 0);
+        let mut out = vec![0.0; 1024];
+        e.process(&mut out);
+        assert!(out.iter().any(|v| v.abs() > 0.01));
+        e.apply_edit(LiveEdit::MixerEnabled(1, false));
+        for _ in 0..20 {
+            e.process(&mut out);
+        }
+        assert!(out.iter().all(|v| v.abs() < 1e-6), "muted output");
+        e.take_track_peaks(&mut Vec::new());
+        let peaks = track_peaks(&mut e);
+        assert!(peaks[1] > 0.01 && peaks[0] < 1e-6, "post-fader meter only: {peaks:?}");
+        e.apply_edit(LiveEdit::MixerEnabled(1, true));
+        for _ in 0..20 {
+            e.process(&mut out);
+        }
+        assert!(out.iter().any(|v| v.abs() > 0.01), "original route restored");
     }
 
     /// spec: audio/multi-output.md: an instrument's extra output with port N plays into the mixer track N after the

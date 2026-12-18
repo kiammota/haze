@@ -1027,6 +1027,10 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f32, f: &Fra
             ui.c.fill_polygon(&[(kx - 3.5, ay - 9.0), (kx, ay - 12.5), (kx + 3.5, ay - 9.0)], ui.t.h(0xf09a28));
         }
     }
+    if !enabled {
+        // Dim the strip while keeping its meter and controls visible.
+        ui.c.fill_rect(Rect::new(left, ly.y(HEAD_Y1) + 1.0, w, bottom - ly.y(HEAD_Y1) - 1.0), body.with_alpha(105));
+    }
 }
 
 /// The current track's green ⬇ (centred on `ay`): where its cables leave.
