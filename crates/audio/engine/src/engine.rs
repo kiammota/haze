@@ -16,8 +16,10 @@
 
 mod routing;
 mod device;
+mod buffers;
 pub use device::{input_channels, DeviceInput};
 use device::DeviceIo;
+use buffers::TrackCapture;
 use routing::{input, input_at, output, processing_order, Route};
 
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
@@ -1304,7 +1306,7 @@ pub struct Engine {
     master_fx: bool,
     /// Every mixer track's post-fader output, tick after tick, while capturing (`set_track_capture`; an export's Split
     /// mixer tracks).
-    capture: Option<Vec<Vec<f32>>>,
+    capture: TrackCapture,
     /// Disk recording: what the armed tracks take while the song plays goes here (`set_record_tap`).
     record: Option<std::sync::Arc<dyn RecordTap>>,
     /// Plugin delay compensation: the pads not kept with the tracks, the head of the stream skipped, the values
@@ -1903,7 +1905,7 @@ impl Engine {
             sinc_w: SINC_W,
             insert_fx: true,
             master_fx: true,
-            capture: None,
+            capture: TrackCapture::default(),
             record: None,
             pdc,
             main_unity: main_volume == model::Project::MAIN_VOLUME_DEFAULT,
@@ -2140,25 +2142,6 @@ impl Engine {
     /// while paused), each taken where its record source says (spec: audio/track-io.md §2.5). `None` stops it.
     pub fn set_record_tap(&mut self, tap: Option<std::sync::Arc<dyn RecordTap>>) {
         self.record = tap;
-    }
-
-    /// Keeps every mixer track's post-fader output (before its sends) from now on: `take_track_audio` hands it over.
-    pub fn set_track_capture(&mut self, on: bool) {
-        self.capture = on.then(|| vec![Vec::new(); self.tracks.len()]);
-        self.pdc.taken = self.pdc.handed;
-    }
-
-    /// The tracks' output kept since `set_track_capture` (interleaved L/R per track, master first), emptied: as much of
-    /// each as has been handed out of the song since. With delay compensation each track skipped its own lateness at
-    /// the start (a track less late than the song is ahead by the difference: what it has beyond is kept for the next
-    /// call).
-    pub fn take_track_audio(&mut self) -> Vec<Vec<f32>> {
-        let n = 2 * (self.pdc.handed - self.pdc.taken) as usize;
-        self.pdc.taken = self.pdc.handed;
-        self.capture
-            .as_mut()
-            .map(|c| c.iter_mut().map(|t| t.drain(..n.min(t.len())).collect()).collect())
-            .unwrap_or_default()
     }
 
     /// Renders ticks `from` to `to` only: playback starts at `from` (`seek_tick`) and the song ends at `to`.
