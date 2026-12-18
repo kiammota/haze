@@ -1228,21 +1228,9 @@ fn run_worker() -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     let audio = Arc::new(SharedMemory::open(&map_path)?);
     #[cfg(windows)]
-    {
-        let parent_audio = audio.clone();
-        std::thread::Builder::new()
-            .name("haze-clap-parent-watch".into())
-            .spawn(move || {
-                loop {
-                    if !parent_is_running(parent_id) {
-                        parent_audio.header().shutdown.store(1, Ordering::Release);
-                        std::process::exit(0);
-                    }
-                    std::thread::sleep(Duration::from_millis(250));
-                }
-            })
-            .ok();
-    }
+    let parent_watch = ParentWatch::spawn(parent_id, audio.clone())?;
+    #[cfg(not(windows))]
+    let _ = parent_id;
     crate::set_main_thread();
     let library = crate::Library::load(&plugin_path)?;
     let plugin = library.create(&id)?;
@@ -1254,37 +1242,56 @@ fn run_worker() -> Result<(), String> {
         None,
         "CLAP helper initialized uid={uid}"
     );
+    send_metadata(&plugin)?;
     let worker_plugin = plugin.clone();
     let worker_audio = audio.clone();
     let audio_worker = std::thread::Builder::new()
         .name("haze-clap-audio".into())
         .spawn(move || audio_loop(worker_plugin, worker_audio))
         .map_err(|e| e.to_string())?;
-    send_metadata(&plugin)?;
 
     let (tx, rx) = mpsc::sync_channel(32);
-    let reader = std::thread::Builder::new()
+    let reader = match std::thread::Builder::new()
         .name("haze-clap-command-read".into())
         .spawn(move || control_command_reader(std::io::stdin(), tx))
-        .map_err(|e| e.to_string())?;
+    {
+        Ok(reader) => reader,
+        Err(error) => {
+            audio.header().shutdown.store(1, Ordering::Release);
+            let _ = audio_worker.join();
+            return Err(error.to_string());
+        }
+    };
     let mut last_heartbeat = Instant::now();
     let mut stop = false;
+    let mut reader_finished = false;
+    let mut loop_result = Ok(());
     while !stop && audio.header().shutdown.load(Ordering::Acquire) == 0 {
-        #[cfg(windows)]
-        if !parent_is_running(parent_id) {
-            stop = true;
-        }
         match rx.recv_timeout(Duration::from_millis(250)) {
-            Ok((kind, payload)) => {
-                stop = handle_command(&plugin, kind, &payload, instance_id)?;
+            Ok((kind, payload)) => match handle_command(&plugin, kind, &payload, instance_id) {
+                Ok(done) => {
+                    stop = done;
+                    reader_finished = done;
+                }
+                Err(error) => {
+                    loop_result = Err(error);
+                    break;
+                }
+            },
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                stop = true;
+                reader_finished = true;
             }
-            Err(mpsc::RecvTimeoutError::Disconnected) => stop = true,
             Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
         if let Ok(mut p) = plugin.lock() {
             p.idle();
             if let Some(code) = p.stopped() {
-                write_frame(&mut std::io::stdout(), MSG_ERROR, format!("plugin stopped with code {code}").as_bytes())?;
+                loop_result = write_frame(
+                    &mut std::io::stdout(),
+                    MSG_ERROR,
+                    format!("plugin stopped with code {code}").as_bytes(),
+                );
                 break;
             }
         }
@@ -1296,8 +1303,19 @@ fn run_worker() -> Result<(), String> {
         }
     }
     audio.header().shutdown.store(1, Ordering::Release);
-    let _ = reader.join();
-    let _ = audio_worker.join();
+    let reader_result = if reader_finished {
+        reader.join().map_err(|_| "CLAP command reader thread panicked".to_string())
+    } else {
+        drop(reader);
+        Ok(())
+    };
+    let audio_result = audio_worker.join().map_err(|_| "CLAP audio thread panicked".to_string());
+    drop(plugin);
+    #[cfg(windows)]
+    drop(parent_watch);
+    loop_result?;
+    reader_result?;
+    audio_result?;
     hazelog::event!(
         hazelog::Level::Info,
         "plugin.process",
@@ -1306,6 +1324,63 @@ fn run_worker() -> Result<(), String> {
         "CLAP helper event loop stopped uid={uid}"
     );
     Ok(())
+}
+
+#[cfg(windows)]
+struct ParentWatch {
+    stopped: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+#[cfg(windows)]
+impl ParentWatch {
+    fn spawn(parent_id: u32, audio: Arc<SharedMemory>) -> Result<ParentWatch, String> {
+        let stopped = Arc::new(AtomicBool::new(false));
+        let monitor_stopped = stopped.clone();
+        let thread = std::thread::Builder::new()
+            .name("haze-clap-parent-watch".into())
+            .spawn(move || {
+                loop {
+                    if monitor_stopped.load(Ordering::Acquire) {
+                        return;
+                    }
+                    if !parent_is_running(parent_id) {
+                        audio.header().shutdown.store(1, Ordering::Release);
+                        let deadline = Instant::now() + Duration::from_secs(2);
+                        while !monitor_stopped.load(Ordering::Acquire) {
+                            let remaining = deadline.saturating_duration_since(Instant::now());
+                            if remaining.is_zero() {
+                                if let Err(error) = remove_shared_audio_file(&audio.path) {
+                                    hazelog::error!(
+                                        "cannot remove orphaned CLAP shared audio mapping {}: {error}",
+                                        audio.path.display()
+                                    );
+                                }
+                                std::process::exit(0);
+                            }
+                            std::thread::park_timeout(remaining);
+                        }
+                        return;
+                    }
+                    std::thread::park_timeout(Duration::from_millis(250));
+                }
+            })
+            .map_err(|error| format!("cannot start CLAP parent monitor: {error}"))?;
+        Ok(ParentWatch { stopped, thread: Some(thread) })
+    }
+}
+
+#[cfg(windows)]
+impl Drop for ParentWatch {
+    fn drop(&mut self) {
+        self.stopped.store(true, Ordering::Release);
+        if let Some(thread) = self.thread.take() {
+            thread.thread().unpark();
+            if thread.join().is_err() {
+                hazelog::error!("CLAP parent monitor thread panicked");
+            }
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -1335,6 +1410,11 @@ fn parent_is_running(parent_id: u32) -> bool {
     }
     unsafe { CloseHandle(snapshot) };
     running
+}
+
+#[cfg(windows)]
+fn remove_shared_audio_file(path: &Path) -> Result<(), std::io::Error> {
+    std::fs::remove_file(path)
 }
 
 fn control_command_reader(mut stdin: impl Read, tx: SyncSender<(u16, Vec<u8>)>) {
@@ -1650,6 +1730,28 @@ mod tests {
         let helper_mapping = SharedMemory::open(&mapping.path).unwrap();
         mapping.header().shutdown.store(1, Ordering::Release);
         assert_eq!(helper_mapping.header().shutdown.load(Ordering::Acquire), 1);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn shared_audio_mapping_can_be_removed_while_both_process_views_are_open() {
+        let host = SharedMemory::create().unwrap();
+        let helper = SharedMemory::open(&host.path).unwrap();
+        let path = host.path.clone();
+
+        remove_shared_audio_file(&path).unwrap();
+        assert!(!path.exists());
+        assert_eq!(helper.header().magic, MAGIC);
+
+        drop(helper);
+        drop(host);
+    }
+
+    #[test]
+    fn closed_control_pipe_requests_worker_shutdown() {
+        let (tx, rx) = mpsc::sync_channel(1);
+        control_command_reader(std::io::empty(), tx);
+        assert_eq!(rx.recv().unwrap(), (CMD_SHUTDOWN, Vec::new()));
     }
 
     #[test]
