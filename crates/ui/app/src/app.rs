@@ -2303,12 +2303,9 @@ impl App {
         }
     }
 
-    /// Save as: for a project never saved, Haze's Save as form while Ask for data folder says so (spec:
-    /// ui/data-folder.md §7, `crate::save_form`), else the file dialog.
+    /// Save/Save as: the project file dialog is the single source of the destination path. It is native where
+    /// available and falls back to Haze's file-dialog UI.
     fn save_dialog(&mut self, next: Option<crate::dialog::Next>) {
-        if self.state.session.path.is_none() && crate::save_form::asks_on_save() {
-            return self.open_save_form(next);
-        }
         self.save_file_dialog(next);
     }
 
@@ -2762,6 +2759,7 @@ impl App {
             },
             Then::SaveProject(next) => match (file, next) {
                 (Some(p), next) => {
+                    let p = crate::project_files::as_hz(&p);
                     self.save_to(p);
                     if let Some(n) = next {
                         if self.project_save.is_some() {
@@ -12068,6 +12066,47 @@ mod tests {
         assert!(crate::recent::list().iter().any(|recent| recent == &path));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ctrl_s_first_save_creates_hz_and_second_save_reuses_it() {
+        let dir = std::env::temp_dir().join(format!("haze-ctrl-s-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let chosen = dir.join("keyboard-save");
+
+        crate::dialog::fake::answer(Some(chosen.clone()));
+        let mut app = App::new(None);
+        app.key(&crate::keys::Key::Character("s".into()), true, false);
+
+        let hz = chosen.with_extension(crate::project_files::EXT);
+        assert_eq!(app.state.session.path.as_deref(), Some(hz.as_path()));
+        assert!(hz.is_file());
+
+        let shown = crate::dialog::fake::shown();
+        app.key(&crate::keys::Key::Character("s".into()), true, false);
+        assert_eq!(crate::dialog::fake::shown(), shown);
+        assert_eq!(app.state.session.path.as_deref(), Some(hz.as_path()));
+        assert!(hz.is_file());
+
+        let mut reopened = App::new(Some(hz.clone()));
+        let shown_after_open = crate::dialog::fake::shown();
+        reopened.key(&crate::keys::Key::Character("s".into()), true, false);
+        assert_eq!(crate::dialog::fake::shown(), shown_after_open);
+        assert_eq!(reopened.state.session.path.as_deref(), Some(hz.as_path()));
+        assert!(hz.is_file());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ctrl_s_cancel_keeps_project_unsaved_and_pathless() {
+        crate::dialog::fake::answer(None);
+        let mut app = App::new(None);
+        app.state.set_tempo(123.0);
+        app.key(&crate::keys::Key::Character("s".into()), true, false);
+        assert!(app.state.session.path.is_none());
+        assert!(app.unsaved());
     }
 
     fn frame(app: &mut App, c: &mut Canvas, damage: Option<Rect>) {
