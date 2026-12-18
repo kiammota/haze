@@ -28,6 +28,9 @@ pub const WORKERS: usize = 4;
 /// The scanner process: loads one plugin file, prints its plugin list as one `OSSCAN <json>` line and ends at once,
 /// without unloading the plugin (its clean-up code never runs).
 pub fn child_main(args: &[String]) -> ! {
+    if let Some(parent_id) = args.get(2).and_then(|id| id.parse::<u32>().ok()) {
+        watch_parent(parent_id);
+    }
     #[cfg(windows)]
     unsafe {
         use windows_sys::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
@@ -59,6 +62,32 @@ pub fn child_main(args: &[String]) -> ! {
     end_now(0)
 }
 
+#[cfg(windows)]
+fn watch_parent(parent_id: u32) {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentProcess, OpenProcess, TerminateProcess, WaitForSingleObject, INFINITE, PROCESS_SYNCHRONIZE,
+    };
+
+    std::thread::Builder::new()
+        .name("haze-plugin-scanner-parent-watch".into())
+        .spawn(move || {
+            let process = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, parent_id) };
+            if process.is_null() {
+                unsafe { TerminateProcess(GetCurrentProcess(), 0) };
+            }
+            let _ = unsafe { WaitForSingleObject(process, INFINITE) };
+            unsafe {
+                TerminateProcess(GetCurrentProcess(), 0);
+                CloseHandle(process);
+            }
+        })
+        .ok();
+}
+
+#[cfg(not(windows))]
+fn watch_parent(_parent_id: u32) {}
+
 /// Ends this process without running anything else (no plugin clean-up code).
 fn end_now(code: u32) -> ! {
     #[cfg(windows)]
@@ -89,6 +118,7 @@ pub fn scan_in_child(path: &Path, format: Format) -> Scanned {
     cmd.arg(ARG)
         .arg(format.as_str())
         .arg(path)
+        .arg(std::process::id().to_string())
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null());
