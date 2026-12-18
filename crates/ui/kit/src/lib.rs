@@ -32,8 +32,8 @@ use tiny_skia::{FillRule, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Premult
 /// Map a continuous pitch drag to cents with a detent at each semitone.
 /// The inverse mapping at the press position keeps an existing pitch from jumping.
 pub fn magnetic_pitch(start: f32, delta: f32, limit: f32) -> f32 {
-    const HOLD: f32 = 5.0;
-    const EDGE: f32 = 22.0;
+    const HOLD: f32 = 18.0;
+    const EDGE: f32 = 40.0;
     let nearest = |v: f32| (v / 100.0).round() * 100.0;
     let anchor = nearest(start);
     let offset = start - anchor;
@@ -1917,8 +1917,9 @@ mod tests {
         }
         assert_eq!(magnetic_pitch(0.0, 103.0, 1200.0), 100.0);
         assert_eq!(magnetic_pitch(0.0, -103.0, 1200.0), -100.0);
-        let between = magnetic_pitch(0.0, 115.0, 1200.0);
-        assert!(between > 100.0 && between < 115.0);
+        assert_eq!(magnetic_pitch(0.0, 117.0, 1200.0), 100.0);
+        let between = magnetic_pitch(0.0, 130.0, 1200.0);
+        assert!(between > 100.0 && between < 130.0);
         assert_eq!(magnetic_pitch(1200.0, 100.0, 1200.0), 1200.0);
         for start in [-113.5, -99.0, 4.0, 112.0, 150.0] {
             assert!((magnetic_pitch(start, 0.0, 1200.0) - start).abs() < 0.001);
