@@ -99,6 +99,7 @@ pub fn prepare_save_snapshot(
     extra: Vec<flp::Event>,
     edit: &mut dyn FnMut(&mut model::Project),
 ) -> Result<SaveSnapshot, String> {
+    hazelog::info!("Project Save snapshot start target={} revision={}", target.display(), revision);
     store_builtin_states(ses);
     let tempo = ses.tempo();
     ses.project.write_if(|p| p.tempo.replace(tempo) != Some(tempo));
@@ -139,9 +140,15 @@ pub fn prepare_save_snapshot(
 
 /// Executes a snapshot entirely outside the UI thread.
 pub fn execute_save_snapshot(snapshot: SaveSnapshot) -> Result<u64, String> {
+    hazelog::info!(
+        "Project Save worker execute target={} existed={}",
+        snapshot.target.display(),
+        snapshot.target_identity.is_some()
+    );
     let current_identity =
         std::fs::metadata(&snapshot.target).ok().map(|metadata| (metadata.len(), metadata.modified().ok()));
     if snapshot.target_identity != current_identity {
+        hazelog::error!("Project Save destination changed during snapshot target={}", snapshot.target.display());
         return Err(format!(
             "Project destination changed externally: {}. Use Save As to choose the file again.",
             snapshot.target.display()
@@ -172,7 +179,8 @@ pub fn execute_save_snapshot(snapshot: SaveSnapshot) -> Result<u64, String> {
                 })
             })
             .collect::<Vec<_>>();
-        hz::write_atomic_complete(
+        hazelog::info!("Project Save HZ writer start target={} flp_bytes={}", snapshot.target.display(), bytes.len());
+        let result = hz::write_atomic_complete(
             &snapshot.target,
             crate::version::VERSION,
             snapshot.target.file_stem().unwrap_or_default().to_string_lossy().as_ref(),
@@ -183,9 +191,19 @@ pub fn execute_save_snapshot(snapshot: SaveSnapshot) -> Result<u64, String> {
             &assets,
             &hz_compact_patterns(&project),
             &hz_compact_automations(&project),
-        )
-        .map(|_| std::fs::metadata(&snapshot.target).ok().map_or(bytes.len() as u64, |metadata| metadata.len()))
-        .map_err(|error| error.to_string())
+        );
+        match result {
+            Ok(_) => {
+                let size =
+                    std::fs::metadata(&snapshot.target).ok().map_or(bytes.len() as u64, |metadata| metadata.len());
+                hazelog::info!("Project Save HZ writer success target={} size={}", snapshot.target.display(), size);
+                Ok(size)
+            }
+            Err(error) => {
+                hazelog::error!("Project Save HZ writer failed target={} error={}", snapshot.target.display(), error);
+                Err(error)
+            }
+        }
     } else {
         crate::replace_file::replace(&snapshot.target, &bytes)
             .map(|_| bytes.len() as u64)

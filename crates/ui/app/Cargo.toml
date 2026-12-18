@@ -50,6 +50,7 @@ test-util = ["session/test-util"]
 
 [dependencies]
 session = { path = "../../project/session", default-features = false }
+hazelog.workspace = true
 model.workspace = true
 dsp.workspace = true
 flp.workspace = true

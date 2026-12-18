@@ -2280,6 +2280,7 @@ impl App {
 
     /// FILE > Save (`choose` = false: to the project's file, when it has one) and Save as.
     fn save(&mut self, choose: bool) {
+        hazelog::info!("Project save command choose={}", choose);
         if choose {
             self.save_dialog(None);
         } else {
@@ -2290,6 +2291,15 @@ impl App {
     /// Saves the project to its file, or asks where (a project without one, or one opened from an FLP, which is never
     /// saved over: spec flp/lemon-format.md "Opening and saving"); then `next`, once it is saved.
     fn save_then(&mut self, next: Option<crate::dialog::Next>) {
+        hazelog::info!(
+            "Project Save dispatch path={}",
+            self.state
+                .session
+                .path
+                .as_deref()
+                .map(|path| path.display().to_string())
+                .unwrap_or_else(|| "<none>".into())
+        );
         let Some(path) = self.state.session.path.clone().filter(|p| !crate::project_files::is_flp(p)) else {
             return self.save_dialog(next);
         };
@@ -2306,6 +2316,7 @@ impl App {
     /// Save/Save as: the project file dialog is the single source of the destination path. It is native where
     /// available and falls back to Haze's file-dialog UI.
     fn save_dialog(&mut self, next: Option<crate::dialog::Next>) {
+        hazelog::info!("Project Save opening file dialog");
         self.save_file_dialog(next);
     }
 
@@ -2431,6 +2442,7 @@ impl App {
         }
 
         let target = std::path::absolute(&target).unwrap_or(target);
+        hazelog::info!("Project Save starting target={}", target.display());
         if self.state.session.path.as_deref() == Some(target.as_path()) && !target.is_file() {
             self.project_save_status = ProjectSaveStatus::Failed;
             self.state.message =
@@ -2509,6 +2521,12 @@ impl App {
         match save.result.try_recv() {
             Ok(Ok((revision, bytes))) => {
                 let target = std::path::absolute(&save.target).unwrap_or_else(|_| save.target.clone());
+                hazelog::info!(
+                    "Project Save worker succeeded target={} bytes={} revision={}",
+                    target.display(),
+                    bytes,
+                    revision
+                );
                 self.project_save = None;
                 let has_pending_save = self.project_save_pending.is_some();
                 if !has_pending_save {
@@ -2535,6 +2553,7 @@ impl App {
                 self.invalidate();
             }
             Ok(Err(error)) => {
+                hazelog::error!("Project Save worker failed error={}", error);
                 self.project_save = None;
                 self.project_save_pending = None;
                 self.project_save_status = ProjectSaveStatus::Failed;
@@ -2760,6 +2779,7 @@ impl App {
             Then::SaveProject(next) => match (file, next) {
                 (Some(p), next) => {
                     let p = crate::project_files::as_hz(&p);
+                    hazelog::info!("Project Save dialog returned path={}", p.display());
                     self.save_to(p);
                     if let Some(n) = next {
                         if self.project_save.is_some() {
@@ -4993,6 +5013,7 @@ impl App {
     pub fn tick(&mut self) -> bool {
         // Whatever the session reported has been followed by the views where it happened (`crate::follow::around`).
         debug_assert_eq!(self.state.session.touched, Default::default(), "views left to follow");
+        self.project_save_tick();
         // Things the interface added get their ids before anything looks them up (`control::ids`).
         let events = crate::ui_events::take_ui_events();
         let mut completed = self.drop_imports.drain();
