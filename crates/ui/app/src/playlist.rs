@@ -1320,6 +1320,12 @@ fn snap_down(s: &State, g: &PGeom, tick: f32, alt: bool) -> u32 {
     t - (t - o) % u
 }
 
+/// The ruler follows the nearest grid line, with Alt placing the cursor at the nearest tick.
+fn song_position_at(s: &State, g: &PGeom, x: f32, alt: bool) -> u32 {
+    let tick = g.tick_at(x).max(0.0);
+    if alt { tick.round() as u32 } else { snap_place(s, g, tick, false) }
+}
+
 /// A drag's delta for the edge at `from` (a moved clip's start, a resized edge): under Events and Markers the edge goes
 /// to a clip edge or marker within 7 px (`skip`: the dragged clips); otherwise [`snap_delta`].
 fn snap_edge(s: &State, g: &PGeom, from: u32, dt: f32, alt: bool, skip: &[usize]) -> i64 {
@@ -3541,7 +3547,7 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
         }
         PlDrag::Playback | PlDrag::Perform => {}
         PlDrag::SongPos => {
-            s.session.song_pos = snap_down(s, &g, g.tick_at(x), alt);
+            s.session.song_pos = song_position_at(s, &g, x, alt);
             crate::init::apply(&mut s.session);
         }
         PlDrag::TimeSel { t0 } => {
@@ -3921,7 +3927,7 @@ pub fn press_ruler(app: &mut App, grid: Rect, right: bool) {
         if double {
             s.playlist.range = None;
         }
-        s.session.song_pos = snap_down(s, &g, g.tick_at(x), alt);
+        s.session.song_pos = song_position_at(s, &g, x, alt);
         // Moving the song position switches to SONG mode; a time selection does not (§7). The initial values follow
         // (spec: ui/settings-choices.md "Advanced: Initialize controls automatically").
         s.set_song_mode(true);
@@ -6371,6 +6377,16 @@ mod tests {
 
     fn lens(s: &State, to: u32) -> Vec<(i32, u32, u32)> {
         Bars::new(&s.session).lines(0, to)
+    }
+
+    #[test]
+    fn ruler_position_uses_the_nearest_grid_line() {
+        let app = app();
+        let mut s = app.state;
+        s.playlist.snap = crate::snap::EditorSnap::Grid(Snap::Bar);
+        let g = PGeom::new(&s, Rect::new(20.0, 0.0, 1000.0, 500.0));
+        assert_eq!(song_position_at(&s, &g, g.x_of(300.0), false), 384);
+        assert_eq!(song_position_at(&s, &g, g.x_of(300.0), true), 300);
     }
 
     /// The playlist's bars are the project's (3/8: 144 ticks at PPQ 96), not always four beats; Snap > Bar and the
