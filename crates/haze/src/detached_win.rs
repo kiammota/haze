@@ -8,8 +8,8 @@
 //! mouse input on that window's surface (`App::on_surface`); its keys go where the main window's do, acting on its
 //! surface while it has the keyboard (`App::key_on`). Its title bar, buttons and edges move, minimize, maximize and
 //! resize the native window (`App::native`); closing it closes the window as its close button does. A browser item
-//! dragged out of the main window goes to the window under the cursor on screen (`Shell::cross_move`), and a knob or
-//! scroll-bar drag in it holds the cursor there (`Shell::lock_on`).
+//! dragged out of the main window goes to the window under the cursor on screen (`Runtime::cross_move`), and a knob or
+//! scroll-bar drag in it holds the cursor there (`Runtime::lock_on`).
 
 use std::num::NonZeroU32;
 use std::rc::Rc;
@@ -20,7 +20,7 @@ use winit::event_loop::ActiveEventLoop;
 use winit::window::{CursorIcon, ResizeDirection, Window};
 
 use ::app::app::{App, Native, Win, EDGE_B, EDGE_L, EDGE_R, EDGE_T};
-use crate::{ctrl, frame_of, place_k, ui_scale, Shell};
+use crate::{ctrl, frame_of, place_k, ui_scale, Runtime};
 use ui::Canvas;
 
 /// A detached window's native window.
@@ -148,7 +148,7 @@ fn open(el: &ActiveEventLoop, main: &Window, app: &App, w: Win) -> Option<DetWin
     Some(DetWin { win: w, window, surface, canvas: None, cursor: ::app::app::Cursor::Default, top: true, opacity: 1.0 })
 }
 
-impl Shell {
+impl Runtime {
     pub(crate) fn detached_needs_idle_trim(&self) -> bool {
         self.detached.iter().any(|d| d.canvas.as_ref().is_some_and(Canvas::needs_idle_trim))
     }
@@ -228,7 +228,7 @@ impl Shell {
                 self.app.invalidate();
             }
             WindowEvent::CursorMoved { position, .. } => {
-                // A held knob or scroll-bar drag moves by raw motion (`Shell::device_event`).
+                // A held knob or scroll-bar drag moves by raw motion (`Runtime::device_event`).
                 if self.lock.is_some() {
                     return;
                 }

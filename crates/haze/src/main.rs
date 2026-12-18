@@ -53,7 +53,7 @@ use winit::window::{CursorGrabMode, CursorIcon, ResizeDirection, Window, WindowI
 use ::app::app::App;
 use ui::Canvas;
 
-struct Shell {
+struct Runtime {
     app: App,
     window: Option<Rc<Window>>,
     surface: Option<shell::surface::WindowSurface>,
@@ -243,7 +243,7 @@ struct Grab {
 
 /// Whether the window fills the screen's work area. Windows: asked of the system, since winit hears of a maximize the
 /// system makes (the taskbar, Win+Up, coming back from the taskbar) only after the move that comes with it, which would
-/// be taken for the restored frame (`Shell::follow_frame`).
+/// be taken for the restored frame (`Runtime::follow_frame`).
 fn is_maximized(window: &Window) -> bool {
     shell::window::is_maximized(window)
 }
@@ -372,7 +372,7 @@ fn draw_border(buf: &mut [u32], w: usize, h: usize, (l, t, r, b): (u32, u32, u32
     rect(w - 1, 0, w, h, outline);
 }
 
-impl Shell {
+impl Runtime {
     fn caches_need_idle_trim(&self) -> bool {
         self.canvas.as_ref().is_some_and(Canvas::needs_idle_trim) || self.detached_needs_idle_trim()
     }
@@ -849,7 +849,7 @@ impl Shell {
     }
 }
 
-impl ApplicationHandler for Shell {
+impl ApplicationHandler for Runtime {
     fn new_events(&mut self, _el: &ActiveEventLoop, cause: StartCause) {
         if let Some(log) = &mut self.frames {
             match cause {
@@ -2179,7 +2179,7 @@ pub fn run() {
     let watchdog = stall::Watchdog::new(stall::LATE);
     #[cfg(windows)]
     watchdog.start(wake_ui);
-    let mut shell = Shell {
+    let mut shell = Runtime {
         app,
         window: None,
         surface: None,
