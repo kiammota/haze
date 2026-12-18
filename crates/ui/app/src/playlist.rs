@@ -423,6 +423,7 @@ pub enum Cmd {
     /// Shift+Tab: the next common snap setting (§4).
     CycleSnap,
     Consolidate,
+    ConsolidateFromStart,
     SelectAll,
     Deselect,
     InvertSelection,
@@ -2349,6 +2350,7 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
             "Tools",
             vec![
                 PItem::new("Consolidate arranger selection", Cmd::Consolidate).key("Ctrl+Alt+C"),
+                PItem::new("Consolidate from start", Cmd::ConsolidateFromStart).key("Ctrl+Alt+Shift+C"),
                 PItem::new("Export all arranger tracks", Cmd::ExportTracks),
                 PItem::new("Quick quantize start times", Cmd::QuantizeStarts).key("Shift+Q"),
                 PItem::new("Slice at cursor", Cmd::SliceAtCursor).key("Ins"),
@@ -4576,8 +4578,8 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             app.invalidate();
             return None;
         }
-        Cmd::Consolidate => {
-            let m = consolidate(app);
+        Cmd::Consolidate | Cmd::ConsolidateFromStart => {
+            let m = consolidate_at(app, matches!(cmd, Cmd::ConsolidateFromStart));
             app.invalidate();
             return Some(m);
         }
@@ -4769,6 +4771,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::SliceAtCursor
         | Cmd::GoStart
         | Cmd::Consolidate
+        | Cmd::ConsolidateFromStart
         | Cmd::ExportTracks
         | Cmd::QuantizeStarts
         | Cmd::PointValue(..)
@@ -5574,18 +5577,25 @@ fn next_track(app: &mut App) -> String {
 /// and effects; the source clips are muted and the new clip goes on the first free track. The render runs as an
 /// export; `App::playlist_render_done` places the clip.
 pub fn consolidate(app: &mut App) -> String {
+    consolidate_at(app, false)
+}
+
+fn consolidation_span(range: Option<(u32, u32)>, selected: &[Clip], from_start: bool) -> Option<(u32, u32)> {
+    let (a, b) = range.filter(|(a, b)| b > a).or_else(|| {
+        Some((selected.iter().map(|c| c.position).min()?, selected.iter().map(Clip::end).max()?))
+    })?;
+    (b > a).then_some((if from_start { 0 } else { a }, b))
+}
+
+fn consolidate_at(app: &mut App, from_start: bool) -> String {
     if app.state.session.export.is_some() {
         return "Consolidate: another render is running".into();
     }
     let s = &mut app.state;
     let sel = s.playlist.sel.clone();
-    let (a, b) = match (s.playlist.range, sel.is_empty()) {
-        (Some((r0, r1)), _) if r1 > r0 => (r0, r1),
-        (_, false) => {
-            let cs: Vec<&Clip> = sel.iter().filter_map(|&i| clips(&s.session).get(i)).collect();
-            (cs.iter().map(|c| c.position).min().unwrap_or(0), cs.iter().map(|c| c.end()).max().unwrap_or(0))
-        }
-        _ => return "Consolidate: select clips or a time range first".into(),
+    let selected: Vec<Clip> = sel.iter().filter_map(|&i| clips(&s.session).get(i).copied()).collect();
+    let Some((a, b)) = consolidation_span(s.playlist.range, &selected, from_start) else {
+        return "Consolidate: select clips or a time range first".into();
     };
     if b <= a {
         return "Consolidate: nothing to render".into();
@@ -5764,7 +5774,8 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         // Shift+4 and Shift+5 by the key, whatever the layout types with it (a Turkish Shift+4 is "+").
         _ if shift && !ctrl && !alt && app.shift_digit(key, 4) => Cmd::ZoomAll,
         _ if shift && !ctrl && !alt && app.shift_digit(key, 5) => Cmd::ZoomSelection,
-        Key::Character(c) if ctrl && alt && c.eq_ignore_ascii_case("c") => Cmd::Consolidate,
+        Key::Character(c) if ctrl && alt && shift && c.eq_ignore_ascii_case("c") => Cmd::ConsolidateFromStart,
+        Key::Character(c) if ctrl && alt && !shift && c.eq_ignore_ascii_case("c") => Cmd::Consolidate,
         Key::Character(c) if ctrl && shift && c.eq_ignore_ascii_case("c") => Cmd::MakeUnique,
         // Performance mode, also with Shift (spec: ui/playlist.md, ui/performance-mode.md §1).
         Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("p") => Cmd::PerfToggle,
@@ -6331,6 +6342,15 @@ pub fn fill_cpu(s: &crate::session::Session, key: usize, menu: &mut Popup) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn consolidation_bounds_respect_selection_and_start_of_playlist() {
+        use model::{Clip, ClipSource};
+        let selected = [Clip::new(100, 80, 0, ClipSource::Pattern(1)), Clip::new(240, 50, 1, ClipSource::Channel(0))];
+        assert_eq!(super::consolidation_span(None, &selected, false), Some((100, 290)));
+        assert_eq!(super::consolidation_span(None, &selected, true), Some((0, 290)));
+        assert_eq!(super::consolidation_span(Some((120, 200)), &selected, true), Some((0, 200)));
+        assert_eq!(super::consolidation_span(None, &[], true), None);
+    }
     use super::*;
 
     #[test]
