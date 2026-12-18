@@ -1841,8 +1841,8 @@ dependencies = [
  "paths",
  "serde_json",
  "session",
+ "shell",
  "smith",
- "softbuffer",
  "theme",
  "tiny-skia",
  "ui",
@@ -4145,6 +4145,22 @@ dependencies = [
  "cfg-if",
  "cpufeatures",
  "digest",
+]
+
+[[package]]
+name = "shell"
+version = "0.1.0"
+dependencies = [
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation 0.3.2",
+ "objc2-quartz-core 0.3.2",
+ "softbuffer",
+ "windows-sys 0.61.2",
+ "winit",
+ "x11rb",
 ]
 
 [[package]]

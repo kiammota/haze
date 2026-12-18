@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
-//! `haze`: the program. Its windows (winit), the plugin editors' frames of each window system, the detached
+//! `haze`: the program. Its windows (through `shell` and winit), the plugin editors' frames of each window system, the detached
 //! windows, the startup splash and the macOS menu bar, around the interface (`app`) and its session (control-plane
 //! step 10).
 
@@ -12,8 +12,6 @@ mod detached_win;
 mod frames;
 mod gfx;
 mod plugin_rebuild;
-#[cfg(target_os = "macos")]
-mod macos;
 #[cfg(target_os = "macos")]
 mod menu_bar;
 mod splash;
@@ -58,7 +56,7 @@ use ui::Canvas;
 struct Shell {
     app: App,
     window: Option<Rc<Window>>,
-    surface: Option<softbuffer::Surface<Rc<Window>, Rc<Window>>>,
+    surface: Option<shell::surface::WindowSurface>,
     canvas: Option<Canvas>,
     mods: ModifiersState,
     last_click: Instant,
@@ -99,6 +97,8 @@ struct Shell {
     main_win: Option<layout::MainWin>,
     /// The detached windows' native windows (Options ▸ Detached, `detached_win`).
     detached: Vec<detached_win::DetWin>,
+    cache_trim_at: Option<Instant>,
+    cache_trimmed_since_activity: bool,
     /// The key event being handled came to this detached window: it goes to the app on that window's surface.
     key_on: Option<::app::app::Win>,
     /// The finger or pen that stands in for the mouse, and where it last was (physical pixels in its window). The window
@@ -241,91 +241,31 @@ struct Grab {
     edge: Option<ResizeDirection>,
 }
 
-/// Cursor position and outer window rect (left, top, right, bottom) in screen pixels.
-#[cfg(windows)]
-fn screen_state(window: &Window) -> Option<((i32, i32), (i32, i32, i32, i32))> {
-    use windows_sys::Win32::Foundation::{POINT, RECT};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect};
-    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    let RawWindowHandle::Win32(h) = window.window_handle().ok()?.as_raw() else { return None };
-    let (mut p, mut r): (POINT, RECT) = unsafe { std::mem::zeroed() };
-    unsafe {
-        GetCursorPos(&mut p);
-        GetWindowRect(h.hwnd.get() as _, &mut r);
-    }
-    Some(((p.x, p.y), (r.left, r.top, r.right, r.bottom)))
-}
-
-#[cfg(target_os = "macos")]
-use macos::{is_maximized, screen_state, set_maximized, set_rect};
-
 /// Whether the window fills the screen's work area. Windows: asked of the system, since winit hears of a maximize the
 /// system makes (the taskbar, Win+Up, coming back from the taskbar) only after the move that comes with it, which would
 /// be taken for the restored frame (`Shell::follow_frame`).
-#[cfg(windows)]
 fn is_maximized(window: &Window) -> bool {
-    use windows_sys::Win32::UI::WindowsAndMessaging::IsZoomed;
-    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    match window.window_handle().map(|h| h.as_raw()) {
-        // SAFETY: our own live window.
-        Ok(RawWindowHandle::Win32(h)) => unsafe { IsZoomed(h.hwnd.get() as _) != 0 },
-        _ => window.is_maximized(),
-    }
+    shell::window::is_maximized(window)
 }
 
-/// Whether the window fills the screen's work area.
-#[cfg(not(any(windows, target_os = "macos")))]
-fn is_maximized(window: &Window) -> bool {
-    window.is_maximized()
+fn screen_state(window: &Window) -> Option<shell::display::ScreenState> {
+    shell::display::screen_state(window)
 }
 
-#[cfg(not(target_os = "macos"))]
 fn set_maximized(window: &Window, on: bool) {
-    window.set_maximized(on);
-}
-
-#[cfg(not(any(windows, target_os = "macos")))]
-fn screen_state(_: &Window) -> Option<((i32, i32), (i32, i32, i32, i32))> {
-    None
+    shell::window::set_maximized(window, on);
 }
 
 /// Move / resize the window to `rect` (left, top, right, bottom) in one call.
-#[cfg(windows)]
 fn set_rect(window: &Window, r: (i32, i32, i32, i32)) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER};
-    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    if let Ok(h) = window.window_handle() {
-        if let RawWindowHandle::Win32(h) = h.as_raw() {
-            unsafe {
-                SetWindowPos(
-                    h.hwnd.get() as _,
-                    std::ptr::null_mut(),
-                    r.0,
-                    r.1,
-                    r.2 - r.0,
-                    r.3 - r.1,
-                    SWP_NOZORDER | SWP_NOACTIVATE,
-                )
-            };
-        }
-    }
+    #[cfg(any(windows, target_os = "macos"))]
+    let _ = shell::window::set_outer_rect(window, r);
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let _ = (window, r);
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
-fn set_rect(_: &Window, _: (i32, i32, i32, i32)) {}
-
-/// Whether the cursor went from `from` to `to` (screen px) farther than the system lets a click wander before it
-/// counts as a drag.
-#[cfg(windows)]
 fn past_drag_distance(from: (i32, i32), to: (i32, i32)) -> bool {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXDRAG, SM_CYDRAG};
-    let (dx, dy) = unsafe { (GetSystemMetrics(SM_CXDRAG), GetSystemMetrics(SM_CYDRAG)) };
-    (to.0 - from.0).abs() > dx.max(1) || (to.1 - from.1).abs() > dy.max(1)
-}
-
-#[cfg(not(windows))]
-fn past_drag_distance(from: (i32, i32), to: (i32, i32)) -> bool {
-    (to.0 - from.0).abs() > 4 || (to.1 - from.1).abs() > 4
+    shell::input::past_drag_distance(from, to)
 }
 
 impl Grab {
@@ -367,41 +307,29 @@ fn ui_scale(window: &Window) -> f64 {
 /// Wayland (including Hyprland) or X11 depending on the session.
 fn window_system(window: &Window) -> ::app::viewport::WindowSystem {
     use ::app::viewport::WindowSystem::*;
-    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-    match window.window_handle().map(|h| h.as_raw()) {
-        Ok(RawWindowHandle::Wayland(_)) => Wayland,
-        Ok(RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_)) => X11,
-        Ok(RawWindowHandle::Win32(_)) => Windows,
-        Ok(RawWindowHandle::AppKit(_)) => MacOS,
-        _ => Unknown,
+    match shell::display::backend(window) {
+        shell::display::Backend::Wayland => Wayland,
+        shell::display::Backend::X11 => X11,
+        shell::display::Backend::Windows => Windows,
+        shell::display::Backend::MacOS => MacOS,
+        shell::display::Backend::Unknown => Unknown,
     }
-}
-
-/// Device pixels per unit of the window system's own window places: points on macOS, pixels elsewhere (`layout`).
-fn place_k(scale: f64) -> f64 {
-    if cfg!(target_os = "macos") { scale } else { 1.0 }
 }
 
 /// The main window's outer top-left and inner size in the window system's own units (`place_k`); `None` where a window
 /// has no position (Wayland).
 fn frame_of(window: &Window) -> Option<((i32, i32), (u32, u32))> {
-    let (p, s, k) = (window.outer_position().ok()?, window.inner_size(), place_k(window.scale_factor()));
-    let at = |v: i32| (f64::from(v) / k).round() as i32;
-    let len = |v: u32| (f64::from(v) / k).round() as u32;
-    Some(((at(p.x), at(p.y)), (len(s.width), len(s.height))))
+    shell::display::frame(window, shell::display::placement_scale(window.scale_factor()))
+}
+
+pub(crate) fn place_k(scale: f64) -> f64 {
+    shell::display::placement_scale(scale)
 }
 
 /// The screens ([left, top, right, bottom]) in the window system's own units (`place_k`).
 fn screens(el: &ActiveEventLoop) -> Vec<[i32; 4]> {
-    el.available_monitors()
-        .map(|m| {
-            let (p, s, k) = (m.position(), m.size(), place_k(m.scale_factor()));
-            let at = |v: f64| (v / k).round() as i32;
-            let (x, y) = (at(f64::from(p.x)), at(f64::from(p.y)));
-            [x, y, x + at(f64::from(s.width)), y + at(f64::from(s.height))]
-        })
-        .collect()
+    shell::display::screens(el, shell::display::placement_scale)
 }
 
 fn insets(window: &Window) -> (u32, u32, u32, u32) {
@@ -445,6 +373,22 @@ fn draw_border(buf: &mut [u32], w: usize, h: usize, (l, t, r, b): (u32, u32, u32
 }
 
 impl Shell {
+    fn caches_need_idle_trim(&self) -> bool {
+        self.canvas.as_ref().is_some_and(Canvas::needs_idle_trim) || self.detached_needs_idle_trim()
+    }
+
+    fn note_cache_activity(&mut self) {
+        self.cache_trim_at = None;
+        self.cache_trimmed_since_activity = false;
+    }
+
+    fn trim_idle_caches(&mut self) {
+        if let Some(canvas) = &mut self.canvas {
+            canvas.trim_idle_caches();
+        }
+        self.trim_detached_idle_caches();
+    }
+
     /// Motion of the held cursor (`lock`), in physical pixels: the virtual position follows it, and the hidden cursor is
     /// held at the anchor. Held in a detached window, the motion goes to that window's surface.
     fn held_motion(&mut self, delta: (f64, f64)) {
@@ -454,7 +398,7 @@ impl Shell {
         self.lock = Some((anchor, v));
         self.app.on(self.lock_on, |a| a.mouse_move(v.0, v.1));
         if !self.pointer_locked {
-            let _ = window.set_cursor_position(winit::dpi::PhysicalPosition::new(anchor.0, anchor.1));
+            let _ = shell::input::set_cursor_position(&window, winit::dpi::PhysicalPosition::new(anchor.0, anchor.1));
         }
         if self.lock_on.is_some_and(|w| self.app.detached_dirty(w)) {
             window.request_redraw();
@@ -510,8 +454,8 @@ impl Shell {
     fn lock_cursor(&mut self, window: &Window, anchor: (f64, f64), virt: (f32, f32)) {
         self.lock = Some((anchor, virt));
         self.lock_on = None;
-        self.pointer_locked = window.set_cursor_grab(CursorGrabMode::Locked).is_ok();
-        window.set_cursor_visible(false);
+        self.pointer_locked = shell::input::set_cursor_grab(&window, CursorGrabMode::Locked).is_ok();
+        shell::input::set_cursor_visible(&window, false);
     }
 
     /// The window holding the cursor (`lock_on`).
@@ -530,11 +474,11 @@ impl Shell {
         };
         let Some((anchor, _)) = self.lock.take() else { return };
         // Under a pointer lock this is where the cursor reappears once unlocked.
-        let _ = window.set_cursor_position(winit::dpi::PhysicalPosition::new(anchor.0, anchor.1));
+        let _ = shell::input::set_cursor_position(&window, winit::dpi::PhysicalPosition::new(anchor.0, anchor.1));
         if std::mem::take(&mut self.pointer_locked) {
-            let _ = window.set_cursor_grab(CursorGrabMode::None);
+            let _ = shell::input::set_cursor_grab(&window, CursorGrabMode::None);
         }
-        window.set_cursor_visible(true);
+        shell::input::set_cursor_visible(&window, true);
     }
 
     /// Show the cursor the app wants (resize arrows over edges and note ends).
@@ -611,27 +555,7 @@ impl Shell {
     /// root pointer. Wayland deliberately does not expose global coordinates, so it relies on cursor events delivered
     /// by the compositor while a drag is over the surface.
     fn external_pointer_on_screen(&self, window: &Window) -> Option<(i32, i32)> {
-        #[cfg(windows)]
-        {
-            return screen_state(window).map(|state| state.0);
-        }
-        #[cfg(target_os = "macos")]
-        {
-            return macos::screen_state(window).map(|state| state.0);
-        }
-        #[cfg(target_os = "linux")]
-        {
-            let _ = window;
-            if self.app.state.viewport.system == ::app::viewport::WindowSystem::X11 {
-                return crate::frames::pointer();
-            }
-            None
-        }
-        #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
-        {
-            let _ = window;
-            None
-        }
+        shell::input::global_cursor_position(window)
     }
 
     /// Winit's file-hover event does not carry a pointer coordinate, and Windows may not send CursorMoved while the
@@ -735,6 +659,17 @@ impl Shell {
         } else {
             None
         };
+        if self.cache_trim_at.is_some_and(|at| now >= at) {
+            self.trim_idle_caches();
+            self.cache_trim_at = None;
+            self.cache_trimmed_since_activity = true;
+        }
+        if !self.cache_trimmed_since_activity && self.cache_trim_at.is_none() && self.caches_need_idle_trim() {
+            self.cache_trim_at = Some(now + Duration::from_secs(120));
+        }
+        if let Some(at) = self.cache_trim_at {
+            wake = Some(wake.map_or(at, |scheduled| scheduled.min(at)));
+        }
         // Unsaved changes were answered (or there were none): the window closes.
         if self.app.want_exit {
             el.exit();
@@ -748,19 +683,19 @@ impl Shell {
         // for the answer. A Quit while a dialog is open is turned down (the dialog is answered first).
         #[cfg(target_os = "macos")]
         {
-            if macos::take_quit() {
+            if shell::platform::macos::take_quit() {
                 if self.app.modal_open() {
-                    macos::answer_quit(false);
+                    shell::platform::macos::answer_quit(false);
                 } else {
                     self.app.ask_discard("closing", ::app::dialog::Next::Quit);
                     self.gfx.scheduler.mark_pending(true);
                 }
             }
             if let Some(quit) = self.app.quit_answer.take() {
-                macos::answer_quit(quit);
+                shell::platform::macos::answer_quit(quit);
             }
             // A project double-clicked in the Finder opens as a dropped one would.
-            for path in macos::take_opened() {
+            for path in shell::platform::macos::take_opened() {
                 self.app.drop_file(path);
                 self.gfx.scheduler.mark_pending(true);
             }
@@ -932,12 +867,7 @@ impl ApplicationHandler for Shell {
             return;
         }
         splash::step(&self.splash, splash::WINDOW, "Opening the main window");
-        let attrs = Window::default_attributes()
-            .with_title(version::NAME)
-            // Linux uses native window-manager decorations when the compositor provides them. No client-side
-            // Wayland decoration fallback is enabled, so tiling compositors such as Hyprland do not get
-            // an artificial title bar or a duplicate set of window buttons.
-            .with_decorations(cfg!(target_os = "linux"))
+        let attrs = shell::window::main_window_attributes(version::NAME, cfg!(target_os = "linux"))
             .with_inner_size(LogicalSize::new(1920.0, 1080.0))
             // 1920x1080 remains the reference layout; compact viewports adapt the toolbar, browser and child windows.
             .with_min_inner_size(LogicalSize::new(800.0, 500.0))
@@ -996,49 +926,20 @@ impl ApplicationHandler for Shell {
         if frame.is_some_and(|m| m.max) {
             set_maximized(&window, true);
         }
-        let context = softbuffer::Context::new(window.clone()).expect("graphics context");
-        self.surface = Some(softbuffer::Surface::new(&context, window.clone()).expect("surface"));
-        // Hosted plugins: windows are owned by the main window; scanning loads the .clap files found.
-        #[cfg(windows)]
-        {
-            use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-            if let Ok(h) = window.window_handle() {
-                if let RawWindowHandle::Win32(w) = h.as_raw() {
-                    self.app.state.session.plugins.owner = w.hwnd.get();
-                    // Docked plugin windows are children: our own painting must not draw over them.
-                    use windows_sys::Win32::UI::WindowsAndMessaging::{
-                        GetWindowLongPtrW, SetWindowLongPtrW, GWL_STYLE, WS_CLIPCHILDREN,
-                    };
-                    let hwnd = w.hwnd.get() as windows_sys::Win32::Foundation::HWND;
-                    // SAFETY: our own live window.
-                    unsafe {
-                        SetWindowLongPtrW(
-                            hwnd,
-                            GWL_STYLE,
-                            GetWindowLongPtrW(hwnd, GWL_STYLE) | WS_CLIPCHILDREN as isize,
-                        )
-                    };
-                }
+        self.surface = Some(shell::surface::create_window_surface(window.clone()).expect("surface"));
+        // The adapter stores a platform-owned parent handle without depending on native APIs.
+        if shell::embedding::can_embed_plugins(&window) {
+            if let Some(handle) = shell::embedding::native_handle(&window) {
+                self.app.state.session.plugins.owner = match handle {
+                    shell::embedding::NativeHandle::Win32(handle) | shell::embedding::NativeHandle::AppKit(handle) => {
+                        handle
+                    }
+                    shell::embedding::NativeHandle::X11(handle) => handle as isize,
+                    shell::embedding::NativeHandle::Xcb(handle) => handle as isize,
+                };
             }
         }
-        // Under X11 plugin windows dock into the main window (under Wayland they cannot: they stay top-level).
-        #[cfg(target_os = "linux")]
-        {
-            use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-            match window.window_handle().map(|h| h.as_raw()) {
-                Ok(RawWindowHandle::Xlib(h)) => self.app.state.session.plugins.owner = h.window as isize,
-                Ok(RawWindowHandle::Xcb(h)) => self.app.state.session.plugins.owner = h.window.get() as isize,
-                _ => {}
-            }
-        }
-        // macOS: plugin windows dock into the main window's view (winit's).
-        #[cfg(target_os = "macos")]
-        {
-            use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-            if let Ok(RawWindowHandle::AppKit(h)) = window.window_handle().map(|h| h.as_raw()) {
-                self.app.state.session.plugins.owner = h.ns_view.as_ptr() as isize;
-            }
-        }
+        shell::embedding::clip_plugin_children(&window);
         #[cfg(target_os = "macos")]
         menu_bar::install();
         self.app.state.session.plugins.scale = ui_scale(&window) as f32;
@@ -1052,6 +953,7 @@ impl ApplicationHandler for Shell {
     }
 
     fn user_event(&mut self, el: &ActiveEventLoop, _e: ()) {
+        self.note_cache_activity();
         // A wake (see `wake_ui`): `about_to_wait` follows and ticks.
         if let Some(log) = &mut self.frames {
             log.user_events += 1;
@@ -1066,7 +968,7 @@ impl ApplicationHandler for Shell {
         // Clear only after the user event has reached the event-loop idle boundary. A producer that races
         // this boundary may publish a second wake; it must remain represented rather than being collapsed
         // by resetting the coalescing bit while the event is still in flight.
-        WAKE_PENDING.store(false, std::sync::atomic::Ordering::Release);
+        clear_ui_wake(&WAKE_PENDING);
         self.step(el, false);
     }
 
@@ -1101,6 +1003,7 @@ impl ApplicationHandler for Shell {
     /// Raw mouse motion drives a locked scroll-bar drag; the hidden cursor is held at the anchor. Held in a detached
     /// window, the motion goes to that window's surface.
     fn device_event(&mut self, _el: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
+        self.note_cache_activity();
         if let Some(log) = &mut self.frames {
             log.device_events += 1;
             if matches!(event, DeviceEvent::MouseMotion { .. }) {
@@ -1115,6 +1018,9 @@ impl ApplicationHandler for Shell {
     }
 
     fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        if shell::events::classify(&event) != shell::events::EventKind::Redraw {
+            self.note_cache_activity();
+        }
         if let Some(log) = &mut self.frames {
             log.window_events += 1;
             match &event {
@@ -1345,7 +1251,7 @@ impl ApplicationHandler for Shell {
                 if let Some((x, y)) = self.app.warp.take() {
                     let k = ui_scale(&window);
                     let at = (f64::from(x) * k + f64::from(self.inset.0), f64::from(y) * k + f64::from(self.inset.1));
-                    let _ = window.set_cursor_position(winit::dpi::PhysicalPosition::new(at.0, at.1));
+                    let _ = shell::input::set_cursor_position(&window, winit::dpi::PhysicalPosition::new(at.0, at.1));
                 }
                 self.gfx.scheduler.mark_pending(true);
             }
@@ -2110,16 +2016,14 @@ fn screenshot(args: &[String]) {
 static PROXY: std::sync::OnceLock<EventLoopProxy<()>> = std::sync::OnceLock::new();
 static WAKE_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Linux: the main window goes on X11 (XWayland under Wayland) so plugin windows can dock in it: plugin editors on Linux
-/// are X11 windows, and an X11 window cannot be a child of a Wayland one. Native Wayland when there is no X server, or
-/// when `HAZE_WAYLAND=1` asks for it; plugin windows are then always detached.
-#[cfg(target_os = "linux")]
-fn use_x11() -> bool {
-    if std::env::var_os("HAZE_WAYLAND").is_some_and(|v| v == "1") {
-        return false;
+fn request_ui_wake(pending: &std::sync::atomic::AtomicBool, send: impl FnOnce() -> bool) {
+    if !pending.swap(true, std::sync::atomic::Ordering::AcqRel) && !send() {
+        pending.store(false, std::sync::atomic::Ordering::Release);
     }
-    std::env::var_os("DISPLAY").is_some_and(|d| !d.is_empty())
-        && x11rb::rust_connection::RustConnection::connect(None).is_ok()
+}
+
+fn clear_ui_wake(pending: &std::sync::atomic::AtomicBool) {
+    pending.store(false, std::sync::atomic::Ordering::Release);
 }
 
 /// SIGINT (Ctrl+C in the terminal) and SIGTERM: the program closes as it does with its window, within a tick. A second
@@ -2154,65 +2058,19 @@ mod stop_signal {
 }
 
 fn wake_ui() {
-    if !WAKE_PENDING.swap(true, std::sync::atomic::Ordering::AcqRel) {
-        if let Some(proxy) = PROXY.get() {
-            if proxy.send_event(()).is_err() {
-                WAKE_PENDING.store(false, std::sync::atomic::Ordering::Release);
-            }
-        }
-    }
+    request_ui_wake(&WAKE_PENDING, || PROXY.get().is_some_and(|proxy| proxy.send_event(()).is_ok()));
 }
 
 fn wake_ui_nonblocking() {
-    if !WAKE_PENDING.swap(true, std::sync::atomic::Ordering::AcqRel) {
-        if let Some(proxy) = PROXY.get() {
-            if proxy.send_event(()).is_err() {
-                WAKE_PENDING.store(false, std::sync::atomic::Ordering::Release);
-            }
-        }
-    }
-}
-
-/// Windows: a GUI program gets a console only through handles its parent passes it (`cargo run`, a pipe, the plugin
-/// scanner's parent). Without them, the terminal it was started from (if any) takes its output, so `--render` and the
-/// errors printed before the window opens still show there.
-#[cfg(windows)]
-fn attach_console() {
-    use windows_sys::Win32::System::Console::{
-        AttachConsole, GetStdHandle, ATTACH_PARENT_PROCESS, STD_ERROR_HANDLE, STD_OUTPUT_HANDLE,
-    };
-    unsafe {
-        if GetStdHandle(STD_OUTPUT_HANDLE).is_null() && GetStdHandle(STD_ERROR_HANDLE).is_null() {
-            AttachConsole(ATTACH_PARENT_PROCESS);
-        }
-    }
-}
-
-/// Linux: the sound server lists Haze's audio streams by its name and icon, not as an "ALSA plug-in":
-/// PipeWire's ALSA plugin reads `PIPEWIRE_ALSA`, PulseAudio's `PULSE_PROP`. A value the user set is kept.
-#[cfg(target_os = "linux")]
-fn name_audio_streams() {
-    let names = [
-        (
-            "PIPEWIRE_ALSA",
-            "{ application.name = \"Haze\" node.description = \"Haze\" application.icon-name = \"haze\" }",
-        ),
-        ("PULSE_PROP", "application.name='Haze' application.icon_name=haze"),
-    ];
-    for (var, value) in names {
-        if std::env::var_os(var).is_none() {
-            // SAFETY: called first in `main`, before any other thread exists.
-            unsafe { std::env::set_var(var, value) };
-        }
-    }
+    wake_ui();
 }
 
 /// The program: what `haze` runs.
 pub fn run() {
     #[cfg(target_os = "linux")]
-    name_audio_streams();
+    shell::platform::linux::prepare_audio_streams();
     #[cfg(windows)]
-    attach_console();
+    shell::platform::windows::attach_console();
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     // A plugin scanner process (spec: ui/plugin-manager.md §4): loads one file, prints its plugins, ends.
     if args.first().map(String::as_str) == Some(plugin_scan::ARG) {
@@ -2265,11 +2123,7 @@ pub fn run() {
     plugin_rebuild::run();
     let path = args.first().map(std::path::PathBuf::from);
     let mut builder = EventLoop::<()>::with_user_event();
-    #[cfg(target_os = "linux")]
-    if use_x11() {
-        use winit::platform::x11::EventLoopBuilderExtX11;
-        builder.with_x11();
-    }
+    shell::platform::configure_event_loop(&mut builder);
     let event_loop = builder.build().expect("event loop");
     // The startup splash, from here until startup is done (spec: ui/settings-choices.md "Miscellaneous: naming,
     // detached plugins and startup"); each step below moves its gauge on. After the event loop: on Windows building it
@@ -2277,7 +2131,7 @@ pub fn run() {
     let splash = splash::open();
     // Before the launch: the files the app is launched to open come ahead of `resumed`.
     #[cfg(target_os = "macos")]
-    macos::hook_app();
+    shell::platform::macos::hook_app(wake_ui);
     let _ = PROXY.set(event_loop.create_proxy());
     clap::set_waker(wake_ui);
     ::app::set_waker(wake_ui);
@@ -2364,6 +2218,8 @@ pub fn run() {
         ctrl_click: false,
         main_win: layout::main_win(),
         detached: Vec::new(),
+        cache_trim_at: None,
+        cache_trimmed_since_activity: false,
         key_on: None,
         touch: None,
     };
@@ -2434,5 +2290,107 @@ mod tests {
         assert_eq!(got, [1.5, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 3.5, 4.0]);
         prefs::set_choice(&prefs::MAIN_GUI_SCALING, 0);
         assert_eq!(gui_scale(1.25), 1.25);
+    }
+
+    #[test]
+    fn wake_gate_coalesces_until_the_event_loop_boundary_and_retries_failed_sends() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+        let pending = AtomicBool::new(false);
+        let sends = AtomicUsize::new(0);
+        request_ui_wake(&pending, || {
+            sends.fetch_add(1, Ordering::Relaxed);
+            true
+        });
+        request_ui_wake(&pending, || panic!("a pending wake must coalesce"));
+        assert_eq!(sends.load(Ordering::Relaxed), 1);
+
+        clear_ui_wake(&pending);
+        request_ui_wake(&pending, || {
+            sends.fetch_add(1, Ordering::Relaxed);
+            true
+        });
+        assert_eq!(sends.load(Ordering::Relaxed), 2);
+
+        clear_ui_wake(&pending);
+        request_ui_wake(&pending, || false);
+        assert!(!pending.load(Ordering::Acquire), "failed enqueue must not strand the gate");
+        request_ui_wake(&pending, || {
+            sends.fetch_add(1, Ordering::Relaxed);
+            true
+        });
+        assert_eq!(sends.load(Ordering::Relaxed), 3);
+    }
+
+    #[test]
+    fn publication_racing_the_idle_boundary_is_processed_or_schedules_a_followup() {
+        use std::sync::{
+            atomic::{AtomicBool, AtomicUsize, Ordering},
+            Arc, Barrier,
+        };
+
+        const ROUNDS: usize = 1_000;
+
+        let pending = Arc::new(AtomicBool::new(true));
+        let work = Arc::new(AtomicUsize::new(0));
+        let round_sends = Arc::new(AtomicUsize::new(0));
+        let processed = Arc::new(AtomicUsize::new(0));
+        let start = Arc::new(Barrier::new(3));
+        let finished = Arc::new(Barrier::new(3));
+
+        let producer = {
+            let (pending, work, round_sends, start, finished) =
+                (pending.clone(), work.clone(), round_sends.clone(), start.clone(), finished.clone());
+            std::thread::spawn(move || {
+                for _ in 0..ROUNDS {
+                    start.wait();
+                    work.fetch_add(1, Ordering::Release);
+                    request_ui_wake(&pending, || {
+                        round_sends.fetch_add(1, Ordering::Relaxed);
+                        true
+                    });
+                    finished.wait();
+                }
+            })
+        };
+        let consumer = {
+            let (pending, work, processed, start, finished) =
+                (pending.clone(), work.clone(), processed.clone(), start.clone(), finished.clone());
+            std::thread::spawn(move || {
+                for _ in 0..ROUNDS {
+                    start.wait();
+                    clear_ui_wake(&pending);
+                    let queued = work.swap(0, Ordering::AcqRel);
+                    processed.fetch_add(queued, Ordering::Relaxed);
+                    finished.wait();
+                }
+            })
+        };
+
+        let mut every_publication_accounted = true;
+        for _ in 0..ROUNDS {
+            if work.load(Ordering::Acquire) != 0 {
+                assert!(pending.load(Ordering::Acquire), "queued work must retain a wake");
+                clear_ui_wake(&pending);
+                let queued = work.swap(0, Ordering::AcqRel);
+                processed.fetch_add(queued, Ordering::Relaxed);
+            }
+            pending.store(true, Ordering::Release);
+            round_sends.store(0, Ordering::Relaxed);
+            start.wait();
+            finished.wait();
+            every_publication_accounted &= work.load(Ordering::Acquire) == 0 || round_sends.load(Ordering::Relaxed) > 0;
+        }
+
+        producer.join().unwrap();
+        consumer.join().unwrap();
+        if work.load(Ordering::Acquire) != 0 {
+            assert!(pending.load(Ordering::Acquire), "queued work must retain its follow-up wake");
+            clear_ui_wake(&pending);
+            let queued = work.swap(0, Ordering::AcqRel);
+            processed.fetch_add(queued, Ordering::Relaxed);
+        }
+        assert_eq!(processed.load(Ordering::Relaxed), ROUNDS);
+        assert!(every_publication_accounted, "a boundary race lost both work and its wake");
     }
 }

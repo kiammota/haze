@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
-//! The main window on macOS, where winit leaves gaps: its frame in screen coordinates (title-bar moves and edge resizes
+//! AppKit integration where winit leaves gaps: main-window frame operations, application lifecycle callbacks, and
+//! Finder open events.
+//!
+//! The main window's frame in screen coordinates (title-bar moves and edge resizes
 //! are done by hand, as on Windows: winit cannot start a system resize of a borderless window here), maximizing,
 //! quitting from the menu bar or the Dock, which AppKit would do without asking to save, and files opened from the
 //! Finder (they come as an Apple Event, not on the command line).
@@ -15,7 +18,7 @@
 use std::cell::Cell;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
@@ -30,6 +33,13 @@ static QUIT: AtomicBool = AtomicBool::new(false);
 
 /// Files the Finder asked the app to open, not handled yet.
 static OPENED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+static WAKE: OnceLock<fn()> = OnceLock::new();
+
+fn wake_ui() {
+    if let Some(wake) = WAKE.get() {
+        wake();
+    }
+}
 
 thread_local! {
     /// The frame the maximized window goes back to.
@@ -58,7 +68,7 @@ extern "C-unwind" fn should_terminate(
     _app: &NSApplication,
 ) -> NSApplicationTerminateReply {
     QUIT.store(true, Ordering::Release);
-    crate::wake_ui();
+    wake_ui();
     NSApplicationTerminateReply::TerminateLater
 }
 
@@ -74,13 +84,14 @@ extern "C-unwind" fn open_urls(_this: &AnyObject, _cmd: Sel, _app: &NSApplicatio
     if let Ok(mut o) = OPENED.lock() {
         o.extend(paths);
     }
-    crate::wake_ui();
+    wake_ui();
 }
 
 /// Routes quitting (`take_quit`) and files opened from the Finder (`take_opened`) through the app. Call once the event
 /// loop is built (winit sets its delegate then) and before it runs: the files the app is launched to open arrive
 /// before the launch ends.
-pub fn hook_app() {
+pub fn hook_app(wake: fn()) {
+    let _ = WAKE.set(wake);
     let Some(mtm) = MainThreadMarker::new() else { return };
     let app = NSApplication::sharedApplication(mtm);
     let Some(delegate) = app.delegate() else { return };
@@ -118,7 +129,7 @@ fn primary_height(mtm: MainThreadMarker) -> f64 {
 }
 
 /// Cursor position and outer window rect (left, top, right, bottom) in screen px.
-pub fn screen_state(window: &Window) -> Option<((i32, i32), (i32, i32, i32, i32))> {
+pub fn screen_state(window: &Window) -> Option<crate::display::ScreenState> {
     let mtm = MainThreadMarker::new()?;
     let win = ns_window(window)?;
     let (k, top) = (window.scale_factor(), primary_height(mtm));

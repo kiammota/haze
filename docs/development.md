@@ -106,9 +106,10 @@ Haze is a Cargo workspace of focused crates:
 | [`dsp`](../crates/audio/dsp) | DSP building blocks: level curve, pan split, gain glides, mixer matrix and equaliser |
 | [`theme`](../crates/ui/theme) | Colour palette, skins (Lemon, Citrus), theme files and the HSL adjustment model |
 | [`ui`](../crates/ui/kit) | CPU canvas, text rendering and the shared widget kit |
+| [`shell`](../crates/ui/shell) | Platform-neutral window, input, display, event, surface and plugin-embedding services; native operations are isolated by backend |
 | [`session`](../crates/project/session) | The session, with no window: the project, transport, devices, MIDI, plugins, recording, loading and saving, history, settings, the control server |
 | [`app`](../crates/ui/app) | The interface: editors, views, menus and dialogs, drawn with `ui` on `session` (which it re-exports under the module names it had); no window system |
-| [`haze`](../crates/haze) | The program: its windows (winit), the plugin editors' frame windows, detached windows, the startup splash and the macOS menu bar |
+| [`haze`](../crates/haze) | The program: composition and coordination around `shell`, plugin editor frame windows, detached windows, the startup splash and the macOS menu bar |
 | [`host`](../crates/audioplugins/host) | Format-neutral plugin hosting layer (CLAP, VST3, VST2) |
 | [`clap`](../crates/audioplugins/clap) | CLAP plugin host |
 | [`vst3`](../crates/audioplugins/vst3) | VST3 plugin host |
@@ -118,6 +119,12 @@ Haze is a Cargo workspace of focused crates:
 | [`paths`](../crates/shared/paths) | Where Haze keeps its settings, themes and presets on each platform |
 
 Each built-in plugin is a crate in [`plugins/`](../plugins), built into Haze and also as a VST3 and CLAP plugin.
+
+`shell` owns the boundary around winit: platform/backend detection, window operations, input helpers, event
+classification, presentation surfaces and native parent handles. It does not depend on `app`, `session`, the audio
+engine or renderer policy. The `haze` executable remains the application adapter and retains app-specific event handling,
+plugin-frame composition, detached-window policy, splash screen and macOS menu UI. Contract tests do not replace native
+runtime checks: validate Win32 on Windows, X11 and Wayland on Linux, and AppKit on macOS.
 The retained effects use the `haze-*` crate names and Haze display names; `lemon-small-fx` remains an internal shared
 implementation for HazeClip, HazeFilter and HazePeak. Instrument crates and their Lemon names are unchanged.
 

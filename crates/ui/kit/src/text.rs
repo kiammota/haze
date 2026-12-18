@@ -234,6 +234,42 @@ impl TextEngine {
         }
         self.portable.draw(pix, clip, f, scale, x, y, c, s, vertical);
     }
+
+    pub(crate) fn needs_idle_trim(&self) -> bool {
+        self.portable.needs_idle_trim()
+            || {
+                #[cfg(windows)]
+                {
+                    self.gdi.as_ref().is_some_and(gdi::Gdi::needs_idle_trim)
+                }
+                #[cfg(not(windows))]
+                {
+                    false
+                }
+            }
+            || {
+                #[cfg(unix)]
+                {
+                    self.sw.as_ref().is_some_and(sw::Sw::needs_idle_trim)
+                }
+                #[cfg(not(unix))]
+                {
+                    false
+                }
+            }
+    }
+
+    pub(crate) fn trim_idle_caches(&mut self) {
+        self.portable.trim_idle_caches();
+        #[cfg(windows)]
+        if let Some(g) = &mut self.gdi {
+            g.trim_idle_caches();
+        }
+        #[cfg(unix)]
+        if let Some(e) = &mut self.sw {
+            e.trim_idle_caches();
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -394,6 +430,60 @@ mod gdi {
             self.bits = bits.cast();
             self.cap = (w, h);
             Ok(())
+        }
+
+        pub(super) fn needs_idle_trim(&self) -> bool {
+            self.drawn.needs_idle_trim()
+                || self.fonts.len() > 32
+                || self.extents.len() > 2048
+                || self.bg.capacity() > 1 << 20
+                || i64::from(self.cap.0) * i64::from(self.cap.1) > 1 << 20
+        }
+
+        pub(super) fn trim_idle_caches(&mut self) {
+            self.drawn.trim_idle();
+            self.extents.clear();
+            self.extents.shrink_to_fit();
+            self.faces.clear();
+            self.faces.shrink_to_fit();
+            self.avg.clear();
+            self.avg.shrink_to_fit();
+            self.metrics.clear();
+            self.metrics.shrink_to_fit();
+            self.release_fonts();
+            if self.bg.capacity() > 1 << 20 {
+                self.bg = Vec::new();
+            } else {
+                self.bg.shrink_to_fit();
+            }
+            if i64::from(self.cap.0) * i64::from(self.cap.1) > 1 << 20 {
+                let old_cap = self.cap;
+                self.cap = (0, 0);
+                if self.ensure(256, 64).is_err() {
+                    self.cap = old_cap;
+                }
+            }
+        }
+
+        fn release_fonts(&mut self) {
+            // SAFETY: replacing the selected font first makes every cached HFONT deletable.
+            unsafe {
+                SelectObject(self.dc, GetStockObject(SYSTEM_FONT));
+            }
+            let mut deleted = 0;
+            for (key, handle) in std::mem::take(&mut self.fonts) {
+                if handle.is_null() {
+                    continue;
+                }
+                // SAFETY: each handle was created by this GDI engine and is no longer selected.
+                if unsafe { DeleteObject(handle) } != 0 {
+                    deleted += 1;
+                } else {
+                    self.fonts.insert(key, handle);
+                }
+            }
+            super::FONTS.fetch_sub(deleted, super::Ordering::Relaxed);
+            self.fonts.shrink_to_fit();
         }
 
         fn font(&mut self, f: Font, scale: f32, vertical: bool) -> HFONT {
@@ -797,16 +887,12 @@ mod gdi {
 
     impl Drop for Gdi {
         fn drop(&mut self) {
-            // SAFETY: objects were created by this struct and are no longer selected when deleted.
+            self.release_fonts();
+            // SAFETY: objects were created by this struct; the bitmap is restored before deletion.
             unsafe {
                 if !self.old_bmp.is_null() {
                     SelectObject(self.dc, self.old_bmp);
                 }
-                for h in self.fonts.values() {
-                    DeleteObject(*h);
-                }
-                let n = self.fonts.values().filter(|h| !h.is_null()).count();
-                super::FONTS.fetch_sub(n, super::Ordering::Relaxed);
                 if !self.dib.is_null() {
                     DeleteObject(self.dib);
                 }
@@ -902,6 +988,15 @@ mod portable {
             let (asc, desc, avg) = os2(CUPRUM).ok_or("the UI font has no OS/2 metrics")?;
             super::FONTS.fetch_add(1, super::Ordering::Relaxed);
             Ok(Fd { font, ui: (asc, desc), avg, cache: HashMap::new() })
+        }
+
+        pub(super) fn needs_idle_trim(&self) -> bool {
+            self.cache.len() > 2048 || self.cache.capacity() > self.cache.len().saturating_mul(2) + 32
+        }
+
+        pub(super) fn trim_idle_caches(&mut self) {
+            self.cache.clear();
+            self.cache.shrink_to_fit();
         }
 
         /// The em height in device pixels (GDI rounds the requested height).

@@ -47,7 +47,7 @@ impl WorkDispatcher {
 /// so hot frames avoid per-frame heap allocations.
 #[derive(Debug)]
 pub struct ResourceManager {
-    pub present_rects: Vec<softbuffer::Rect>,
+    pub present_rects: Vec<shell::surface::Rect>,
     pub moved_areas: Vec<DeviceRect>,
     pub keep_areas: Vec<(i32, i32, i32, i32)>,
     surface_bytes: usize,

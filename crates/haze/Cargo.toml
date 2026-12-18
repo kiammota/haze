@@ -63,8 +63,8 @@ paths.workspace = true
 hazelog.workspace = true
 ui = { path = "../ui/kit" }
 theme = { path = "../ui/theme" }
+shell = { path = "../ui/shell" }
 winit = { version = "0.30", default-features = false, features = ["rwh_06", "wayland", "wayland-dlopen", "x11"] }
-softbuffer = "0.4"
 tiny-skia = "0.11"
 serde_json = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

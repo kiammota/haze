@@ -1797,7 +1797,19 @@ fn vst3_plugins_save_and_reopen() {
     let fl = |b: &[u8]| vst3::fl_state::FlState::parse(b).is_some();
     assert!(fl(&ch_state) && fl(&fx_state), "saved in FL Studio's wrapper layout");
     a.save_to(path.clone());
-    assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
+    let save_deadline = Instant::now() + Duration::from_secs(5);
+    while !a.state.message.as_deref().is_some_and(|message| message.starts_with("Saved "))
+        && Instant::now() < save_deadline
+    {
+        a.tick();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(
+        a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")),
+        "status={:?} message={:?}",
+        a.project_save_indicator(),
+        a.state.message
+    );
 
     // The file names each class by its id.
     let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();

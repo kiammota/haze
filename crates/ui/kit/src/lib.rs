@@ -189,6 +189,21 @@ impl Canvas {
         }
     }
 
+    pub fn needs_idle_trim(&self) -> bool {
+        self.shapes.needs_idle_trim() || self.glyphs.needs_idle_trim() || self.text.needs_idle_trim()
+    }
+
+    pub fn trim_idle_caches(&mut self) {
+        self.shapes.trim_idle();
+        self.glyphs.trim_idle();
+        self.text.trim_idle_caches();
+        self.clips.shrink_to_fit();
+        self.region.shrink_to_fit();
+        if let Some(draws) = &mut self.gpu_draws {
+            draws.trim_capacity();
+        }
+    }
+
     /// Paints at `scale` from here until `unscale`: a part of the frame scaled apart from the rest (popup menus, spec:
     /// ui/ui-scaling.md §1). Logical px become `scale` device px; the clips keep their device bounds.
     pub fn rescale(&mut self, scale: f32) -> Rescaled {

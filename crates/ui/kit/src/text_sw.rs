@@ -143,6 +143,24 @@ impl Sw {
         Ok(sw)
     }
 
+    #[cfg(unix)]
+    pub(super) fn needs_idle_trim(&self) -> bool {
+        self.glyphs.len() > 2048
+            || self.advances.len() > 1024
+            || self.covers.len() > 1024
+            || self.glyphs.capacity() > self.glyphs.len().saturating_mul(2) + 32
+    }
+
+    #[cfg(unix)]
+    pub(super) fn trim_idle_caches(&mut self) {
+        self.glyphs.clear();
+        self.glyphs.shrink_to_fit();
+        self.advances.clear();
+        self.advances.shrink_to_fit();
+        self.covers.clear();
+        self.covers.shrink_to_fit();
+    }
+
     /// The fallback face that has `c`, loading a system font the first time a character needs one.
     fn cover(&mut self, c: char) -> Option<usize> {
         if let Some(i) = self.covers.get(&c) {

@@ -5,7 +5,6 @@
 //! this shell path remains CPU-rendered until a complete GPU compositor is selected.
 
 use std::num::NonZeroU32;
-use std::rc::Rc;
 
 use ui::Canvas;
 use winit::window::Window;
@@ -53,7 +52,7 @@ impl PresentationController {
     #[allow(clippy::too_many_arguments)]
     pub fn present_softbuffer(
         &mut self,
-        surface: &mut softbuffer::Surface<Rc<Window>, Rc<Window>>,
+        surface: &mut shell::surface::WindowSurface,
         canvas: &Canvas,
         w: NonZeroU32,
         h: NonZeroU32,
@@ -70,7 +69,7 @@ impl PresentationController {
         draw_border: impl FnOnce(&mut [u32], usize, usize, (u32, u32, u32, u32)),
     ) {
         resources.record_surface_size(w.get(), h.get());
-        if surface.resize(w, h).is_err() {
+        if shell::surface::resize_nonzero(surface, w, h).is_err() {
             return;
         }
         let Ok(mut buf) = surface.buffer_mut() else {
@@ -92,7 +91,7 @@ impl PresentationController {
                     let a = (x0 as usize, y0 as usize, (x1 - x0).max(0) as usize, (y1 - y0).max(0) as usize);
                     resources.moved_areas.push(a);
                     if let (Some(width), Some(height)) = (NonZeroU32::new(a.2 as u32), NonZeroU32::new(a.3 as u32)) {
-                        resources.present_rects.push(softbuffer::Rect {
+                        resources.present_rects.push(shell::surface::Rect {
                             x: (a.0 + off.0) as u32,
                             y: (a.1 + off.1) as u32,
                             width,
@@ -111,7 +110,7 @@ impl PresentationController {
                         if let (Some(width), Some(height)) =
                             (NonZeroU32::new(px.2 as u32), NonZeroU32::new(px.3 as u32))
                         {
-                            resources.present_rects.push(softbuffer::Rect {
+                            resources.present_rects.push(shell::surface::Rect {
                                 x: (px.0 + off.0) as u32,
                                 y: (px.1 + off.1) as u32,
                                 width,

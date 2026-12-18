@@ -7,6 +7,7 @@ param(
     [string]$Project,
     [string]$Output = 'wake-ui-automation',
     [int]$DurationSeconds = 12,
+    [ValidateRange(1, 10000)][int]$Repetitions = 1,
     [ValidateSet('keyboard','mouse','scroll','resize','all')]
     [string]$Scenario = 'all'
 )
@@ -19,6 +20,8 @@ if ($Project) {
 }
 $root = New-Item -ItemType Directory -Path $Output -Force
 $frames = Join-Path $root.FullName 'frames.log'
+$profile = New-Item -ItemType Directory -Path (Join-Path $root.FullName 'profile') -Force
+$memory = Join-Path $root.FullName 'memory.csv'
 
 Add-Type @'
 using System;
@@ -56,7 +59,9 @@ public static class HazeAutomation {
 '@
 
 $oldFrames = $env:OS_FRAMES
+$oldProfile = $env:HAZE_USER_DIR
 $env:OS_FRAMES = $frames
+$env:HAZE_USER_DIR = $profile.FullName
 $process = if ($argument) {
     Start-Process -FilePath $exe -ArgumentList $argument -PassThru
 } else {
@@ -70,30 +75,83 @@ try {
     $ownedWindows = [HazeAutomation]::FindWindows([uint32]$process.Id)
     $ownedWindows | Export-Csv -LiteralPath (Join-Path $root.FullName 'windows.csv')
     [void][HazeAutomation]::SetWindowPos($hwnd, [IntPtr]::Zero, 80, 80, 1280, 800, 0x0040)
-    Start-Sleep -Milliseconds 300
-    if ($Scenario -in @('keyboard','all')) {
-        [HazeAutomation]::keybd_event(0x20, 0, 0, [UIntPtr]::Zero)
-        [HazeAutomation]::keybd_event(0x20, 0, 0x0002, [UIntPtr]::Zero)
-    }
-    if ($Scenario -in @('mouse','all')) {
-        [HazeAutomation]::SetCursorPos(420, 300)
-        [HazeAutomation]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
-        [HazeAutomation]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
-    }
-    if ($Scenario -in @('scroll','all')) {
-        [HazeAutomation]::SetCursorPos(420, 300)
-        [HazeAutomation]::mouse_event(0x0800, 0, 0, 120, [UIntPtr]::Zero)
-    }
-    if ($Scenario -in @('resize','all')) {
-        [void][HazeAutomation]::SetWindowPos($hwnd, [IntPtr]::Zero, 100, 100, 1100, 720, 0x0040)
+    if ($Repetitions -eq 1) {
         Start-Sleep -Milliseconds 300
-        [void][HazeAutomation]::SetWindowPos($hwnd, [IntPtr]::Zero, 80, 80, 1280, 800, 0x0040)
+        if ($Scenario -in @('keyboard','all')) {
+            [HazeAutomation]::keybd_event(0x20, 0, 0, [UIntPtr]::Zero)
+            [HazeAutomation]::keybd_event(0x20, 0, 0x0002, [UIntPtr]::Zero)
+        }
+        if ($Scenario -in @('mouse','all')) {
+            [HazeAutomation]::SetCursorPos(420, 300)
+            [HazeAutomation]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
+            [HazeAutomation]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+        }
+        if ($Scenario -in @('scroll','all')) {
+            [HazeAutomation]::SetCursorPos(420, 300)
+            [HazeAutomation]::mouse_event(0x0800, 0, 0, 120, [UIntPtr]::Zero)
+        }
+        if ($Scenario -in @('resize','all')) {
+            [void][HazeAutomation]::SetWindowPos($hwnd, [IntPtr]::Zero, 100, 100, 1100, 720, 0x0040)
+            Start-Sleep -Milliseconds 300
+            [void][HazeAutomation]::SetWindowPos($hwnd, [IntPtr]::Zero, 80, 80, 1280, 800, 0x0040)
+        }
+    } else {
+        $process.Refresh()
+        [pscustomobject]@{
+            Phase = 'before_interactions'; Repetitions = $Repetitions; WorkingSetBytes = $process.WorkingSet64
+            PrivateBytes = $process.PrivateMemorySize64; PeakWorkingSetBytes = $process.PeakWorkingSet64
+            Threads = $process.Threads.Count; Handles = $process.HandleCount
+        } | Export-Csv -LiteralPath $memory -NoTypeInformation
+        for ($i = 0; $i -lt $Repetitions; $i++) {
+            if ($Scenario -in @('keyboard','all')) {
+                [HazeAutomation]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero)
+                [HazeAutomation]::keybd_event(0x1B, 0, 0x0002, [UIntPtr]::Zero)
+            }
+            if ($Scenario -in @('mouse','all')) {
+                [HazeAutomation]::SetCursorPos(360 + ($i % 80), 260 + ($i % 80))
+            }
+            if ($Scenario -in @('scroll','all')) {
+                [HazeAutomation]::SetCursorPos(420, 300)
+                [HazeAutomation]::mouse_event(0x0800, 0, 0, 120, [UIntPtr]::Zero)
+                [HazeAutomation]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
+                [HazeAutomation]::mouse_event(0x0800, 0, 0, 120, [UIntPtr]::Zero)
+                [HazeAutomation]::keybd_event(0x11, 0, 0x0002, [UIntPtr]::Zero)
+            }
+            if ($Scenario -in @('resize','all')) {
+                if (($i % 2) -eq 0) {
+                    [void][HazeAutomation]::SetWindowPos($hwnd, [IntPtr]::Zero, 100, 100, 1100, 720, 0x0040)
+                } else {
+                    [void][HazeAutomation]::SetWindowPos($hwnd, [IntPtr]::Zero, 80, 80, 1280, 800, 0x0040)
+                }
+            }
+        }
+        $process.Refresh()
+        [pscustomobject]@{
+            Phase = 'after_interactions'; Repetitions = $Repetitions; WorkingSetBytes = $process.WorkingSet64
+            PrivateBytes = $process.PrivateMemorySize64; PeakWorkingSetBytes = $process.PeakWorkingSet64
+            Threads = $process.Threads.Count; Handles = $process.HandleCount
+        } | Export-Csv -LiteralPath $memory -NoTypeInformation -Append
+        $checkpoints = @(10, 30, 60, 120)
+        $elapsed = 0
+        foreach ($checkpoint in $checkpoints) {
+            if ($checkpoint -gt $DurationSeconds) { break }
+            Start-Sleep -Seconds ($checkpoint - $elapsed)
+            $elapsed = $checkpoint
+            if ($process.HasExited) { throw "Haze exited before the ${checkpoint}s idle checkpoint" }
+            $process.Refresh()
+            [pscustomobject]@{
+                Phase = "idle_${checkpoint}s"; Repetitions = $Repetitions; WorkingSetBytes = $process.WorkingSet64
+                PrivateBytes = $process.PrivateMemorySize64; PeakWorkingSetBytes = $process.PeakWorkingSet64
+                Threads = $process.Threads.Count; Handles = $process.HandleCount
+            } | Export-Csv -LiteralPath $memory -NoTypeInformation -Append
+        }
+        if ($DurationSeconds -gt $elapsed) { Start-Sleep -Seconds ($DurationSeconds - $elapsed) }
     }
-    Start-Sleep -Seconds $DurationSeconds
 } finally {
     if (-not $process.HasExited) {
         $process.CloseMainWindow() | Out-Null
         if (-not $process.WaitForExit(5000)) { Stop-Process -Id $process.Id -Force }
     }
     $env:OS_FRAMES = $oldFrames
+    $env:HAZE_USER_DIR = $oldProfile
 }

@@ -182,6 +182,10 @@ impl DrawList {
         self.commands.clear();
     }
 
+    pub(crate) fn trim_capacity(&mut self) {
+        self.commands.shrink_to(256);
+    }
+
     /// Appends a solid rectangle. A zero radius is represented by the same
     /// rounded-rectangle command used by the GPU SDF pipeline.
     pub fn push_rect(&mut self, rect: Rect, color: Color, clip: Rect) -> bool {

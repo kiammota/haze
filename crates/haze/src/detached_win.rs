@@ -27,7 +27,7 @@ use ui::Canvas;
 pub(crate) struct DetWin {
     pub win: Win,
     pub window: Rc<Window>,
-    surface: softbuffer::Surface<Rc<Window>, Rc<Window>>,
+    surface: shell::surface::WindowSurface,
     canvas: Option<Canvas>,
     cursor: ::app::app::Cursor,
     /// It was the app's top window (`State::z`) at the last sync: raised since (F9, VIEW), it comes to the front.
@@ -144,12 +144,23 @@ fn open(el: &ActiveEventLoop, main: &Window, app: &App, w: Win) -> Option<DetWin
         crate::frames::set_transient(id, app.state.session.plugins.owner);
         window.set_visible(true);
     }
-    let context = softbuffer::Context::new(window.clone()).ok()?;
-    let surface = softbuffer::Surface::new(&context, window.clone()).ok()?;
+    let surface = shell::surface::create_window_surface(window.clone()).ok()?;
     Some(DetWin { win: w, window, surface, canvas: None, cursor: ::app::app::Cursor::Default, top: true, opacity: 1.0 })
 }
 
 impl Shell {
+    pub(crate) fn detached_needs_idle_trim(&self) -> bool {
+        self.detached.iter().any(|d| d.canvas.as_ref().is_some_and(Canvas::needs_idle_trim))
+    }
+
+    pub(crate) fn trim_detached_idle_caches(&mut self) {
+        for d in &mut self.detached {
+            if let Some(canvas) = &mut d.canvas {
+                canvas.trim_idle_caches();
+            }
+        }
+    }
+
     /// Opens and drops the detached windows' native windows to match the app (`App::detached_windows`), and asks those
     /// with something new to show for a frame. A window that cannot be opened goes back into the main window.
     pub(crate) fn sync_detached(&mut self, el: &ActiveEventLoop) {
@@ -407,7 +418,7 @@ impl Shell {
             canvas.resize(size.width, size.height, k);
         }
         self.app.paint_detached(d.win, canvas);
-        if d.surface.resize(w, h).is_ok() {
+        if shell::surface::resize_nonzero(&mut d.surface, w, h).is_ok() {
             if let Ok(mut buf) = d.surface.buffer_mut() {
                 canvas.copy_region_to_xrgb_at(
                     &mut buf,

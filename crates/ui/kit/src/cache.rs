@@ -127,8 +127,34 @@ impl<V> Lru<V> {
     }
 
     pub(crate) fn clear(&mut self) {
-        self.map.clear();
+        self.map = HashMap::default();
         self.bytes = 0;
+    }
+
+    pub(crate) fn needs_idle_trim(&self) -> bool {
+        self.bytes > self.budget / 2 || self.map.capacity() > self.map.len().saturating_mul(2) + 16
+    }
+
+    pub(crate) fn trim_idle(&mut self) {
+        let target = self.budget / 4;
+        if self.bytes > target {
+            let mut oldest: Vec<(u64, usize)> = self.map.values().map(|e| (e.0, e.1)).collect();
+            oldest.sort_unstable_by_key(|e| e.0);
+            let mut remaining = self.bytes;
+            let mut cutoff = None;
+            for (stamp, bytes) in oldest {
+                if remaining <= target {
+                    break;
+                }
+                remaining = remaining.saturating_sub(bytes);
+                cutoff = Some(stamp);
+            }
+            if let Some(cutoff) = cutoff {
+                self.map.retain(|_, entry| entry.0 > cutoff);
+                self.bytes = remaining;
+            }
+        }
+        self.map.shrink_to_fit();
     }
 
     #[cfg(test)]
@@ -166,5 +192,31 @@ mod tests {
         assert_ne!(h(b"a"), h(b"a\0"));
         assert_ne!(h(b"abcdefgh"), h(b"abcdefgi"));
         assert_ne!(h(b""), h(b"\0"));
+    }
+
+    #[test]
+    fn clear_releases_allocated_buckets() {
+        let mut c = Lru::new(1 << 20);
+        for k in 0..1024u64 {
+            c.insert(k, k, 64);
+        }
+        assert!(c.map.capacity() > 0);
+        c.clear();
+        assert_eq!(c.map.capacity(), 0);
+        assert_eq!(c.bytes, 0);
+    }
+
+    #[test]
+    fn idle_trim_keeps_recent_entries_and_releases_capacity() {
+        let mut c = Lru::new(64 * 1024);
+        for k in 0..512u64 {
+            c.insert(k, k, 64);
+        }
+        let capacity = c.map.capacity();
+        c.trim_idle();
+        assert!(c.map.capacity() < capacity);
+        assert!(c.get(511).is_some());
+        assert!(c.get(0).is_none());
+        assert!(c.bytes <= 64 * 1024 / 4);
     }
 }

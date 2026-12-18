@@ -1661,6 +1661,14 @@ struct ProjectSave {
     progress: std::sync::Arc<std::sync::Mutex<(String, f32)>>,
 }
 
+struct WakeUiWhenSaveWorkerExits;
+
+impl Drop for WakeUiWhenSaveWorkerExits {
+    fn drop(&mut self) {
+        crate::ui_events::emit_ui_event(crate::ui_events::UiEvent::AsyncWork);
+    }
+}
+
 pub struct App {
     pub state: State,
     pub theme: Theme,
@@ -2447,6 +2455,7 @@ impl App {
     }
 
     fn start_project_save(&mut self, target: PathBuf) {
+        self.observe_project_save_revision();
         if self.project_save.is_some() {
             let revision = self.project_save_revision.saturating_add(1);
             self.project_save_pending = Some((target, revision));
@@ -2504,6 +2513,7 @@ impl App {
         let worker_progress = progress.clone();
         let worker_target = target.clone();
         let worker = std::thread::Builder::new().name("haze-project-save".into()).spawn(move || {
+            let _wake_ui = WakeUiWhenSaveWorkerExits;
             if let Ok(mut current) = worker_progress.lock() {
                 *current = ("Serializing changes".to_string(), 0.0);
             }
@@ -2604,6 +2614,18 @@ impl App {
                 self.invalidate();
             }
         }
+    }
+
+    fn observe_project_save_revision(&mut self) -> bool {
+        let project_edited = self.state.session.dirty || self.state.session.project.written_at().is_some();
+        let edited = project_edited || self.state.session.plugin_edited;
+        if edited != self.project_save_observed_dirty {
+            self.project_save_observed_dirty = edited;
+            if edited {
+                self.project_save_revision = self.project_save_revision.saturating_add(1);
+            }
+        }
+        project_edited
     }
 
     /// Writes the project to `target`: the size of the file written, None when the save failed. `edit` changes what is
@@ -5081,18 +5103,8 @@ impl App {
                 self.complete_audio_drop(result);
             }
         }
+        let edited = self.observe_project_save_revision();
         let s = &mut self.state;
-        let edited = s.session.dirty || s.session.project.written_at().is_some();
-        if edited != self.project_save_observed_dirty {
-            self.project_save_observed_dirty = edited;
-            if edited {
-                self.project_save_revision = self.project_save_revision.saturating_add(1);
-            }
-        }
-        if s.session.plugin_edited && !edited {
-            self.project_save_revision = self.project_save_revision.saturating_add(1);
-            self.project_save_observed_dirty = true;
-        }
         s.session.control.settle_tick(&mut s.session.project, edited);
         // Note properties close when the piano roll shows another pattern (spec: ui/piano-note-properties.md §1).
         if crate::note_props::follow(s) {
