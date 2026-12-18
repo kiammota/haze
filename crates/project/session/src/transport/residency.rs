@@ -1,5 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
 
 //! Predicts the byte ranges of nearby PCM clips and warms the operating system's file cache.
 //! Playback owns its current voice rings. Predictions carry only filenames and offsets and can be
