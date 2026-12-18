@@ -4,7 +4,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Executable,
-    [Parameter(Mandatory)][string]$Project,
+    [string]$Project,
     [string]$Output = 'wake-ui-automation',
     [int]$DurationSeconds = 12,
     [ValidateSet('keyboard','mouse','scroll','resize','all')]
@@ -13,30 +13,62 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path -LiteralPath $Executable).Path
-$projectPath = (Resolve-Path -LiteralPath $Project).Path
+$argument = $null
+if ($Project) {
+    $argument = @("`"$(Resolve-Path -LiteralPath $Project).Path`"")
+}
 $root = New-Item -ItemType Directory -Path $Output -Force
 $frames = Join-Path $root.FullName 'frames.log'
 
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
+using System.Collections.Generic;
 public static class HazeAutomation {
+    public sealed class WindowInfo {
+        public long Handle { get; set; }
+        public string Title { get; set; }
+    }
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);
     [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, int dx, int dy, uint dwData, UIntPtr dwExtraInfo);
     [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+    public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+    [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+    [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder lpString, int nMaxCount);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+    public static WindowInfo[] FindWindows(uint processId) {
+        var windows = new List<WindowInfo>();
+        EnumWindows(delegate(IntPtr hWnd, IntPtr lParam) {
+            uint owner;
+            GetWindowThreadProcessId(hWnd, out owner);
+            if (owner == processId) {
+                var title = new System.Text.StringBuilder(512);
+                GetWindowText(hWnd, title, title.Capacity);
+                windows.Add(new WindowInfo { Handle = hWnd.ToInt64(), Title = title.ToString() });
+            }
+            return true;
+        }, IntPtr.Zero);
+        return windows.ToArray();
+    }
 }
 '@
 
 $oldFrames = $env:OS_FRAMES
 $env:OS_FRAMES = $frames
-$process = Start-Process -FilePath $exe -ArgumentList "`"$projectPath`"" -PassThru
+$process = if ($argument) {
+    Start-Process -FilePath $exe -ArgumentList $argument -PassThru
+} else {
+    Start-Process -FilePath $exe -PassThru
+}
 try {
     Start-Sleep -Seconds 5
     $hwnd = $process.MainWindowHandle
     if ($hwnd -eq [IntPtr]::Zero) { throw 'Haze main window was not created' }
     [void][HazeAutomation]::SetForegroundWindow($hwnd)
+    $ownedWindows = [HazeAutomation]::FindWindows([uint32]$process.Id)
+    $ownedWindows | Export-Csv -LiteralPath (Join-Path $root.FullName 'windows.csv')
     [void][HazeAutomation]::SetWindowPos($hwnd, [IntPtr]::Zero, 80, 80, 1280, 800, 0x0040)
     Start-Sleep -Milliseconds 300
     if ($Scenario -in @('keyboard','all')) {

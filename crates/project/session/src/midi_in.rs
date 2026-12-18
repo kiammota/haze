@@ -308,7 +308,9 @@ impl MidiIn {
 
     /// Tests: message `msg` arrives from device `dev`.
     pub fn arrive(&self, dev: &str, msg: Msg) {
-        let _ = self.tx.send(Ev { dev: Arc::from(dev), msg, at: Instant::now() });
+        if self.tx.send(Ev { dev: Arc::from(dev), msg, at: Instant::now() }).is_ok() {
+            (self.wake)();
+        }
     }
 
     /// Messages received since the last call, oldest first.
@@ -418,6 +420,27 @@ mod tests {
     fn same_names_are_numbered() {
         let n = unique(vec!["A".into(), "B".into(), "A".into(), "A".into()]);
         assert_eq!(n, vec!["A", "B", "A #2", "A #3"]);
+    }
+
+    #[test]
+    fn injected_message_wakes_and_is_consumed() {
+        use std::sync::atomic::AtomicUsize;
+        static WAKES: AtomicUsize = AtomicUsize::new(0);
+        fn wake() {
+            WAKES.fetch_add(1, Ordering::Relaxed);
+        }
+
+        WAKES.store(0, Ordering::Relaxed);
+        let mut midi = MidiIn::none();
+        midi.wake = wake;
+        midi.arrive("Keys", Msg::On { ch: 0, key: 64, vel: 100 });
+
+        assert_eq!(WAKES.load(Ordering::Relaxed), 1);
+        assert_eq!(
+            midi.poll().into_iter().map(|event| event.msg).collect::<Vec<_>>(),
+            [Msg::On { ch: 0, key: 64, vel: 100 }]
+        );
+        assert!(midi.poll().is_empty(), "the event is consumed exactly once");
     }
 
     #[test]
