@@ -3842,10 +3842,15 @@ impl App {
         self.monitor_dirty
     }
 
-    /// True when the shell must schedule a future wakeup (active playback/animations or pending UI events).
-    /// When false, the OS event loop rests in `ControlFlow::Wait` with zero polling.
+    /// True when short-interval scheduling is needed for playback/animations or pending UI work.
+    /// One-shot CPU panel deadlines are separate; without either, the loop rests in `ControlFlow::Wait`.
     pub fn needs_schedule(&self) -> bool {
         self.animating() || crate::ui_events::has_pending_ui_events() || self.has_damage()
+    }
+
+    /// The next one-shot refresh needed to finish a time-based CPU panel update.
+    pub fn next_cpu_panel_update(&self, now: std::time::Instant) -> Option<std::time::Instant> {
+        self.state.cpu.next_panel_update(now)
     }
 
     /// Reasons the shell may need periodic scheduling. Kept for idle-wakeup diagnostics; callers

@@ -177,6 +177,12 @@ impl Cpu {
         self.at.is_none_or(|t| now >= t + self.refresh.every())
     }
 
+    /// The next one-shot update needed to finish the graph tail or clear the dropout alert.
+    pub fn next_panel_update(&self, now: Instant) -> Option<Instant> {
+        (self.history.iter().any(|&load| load != 0) || self.lit_until.is_some())
+            .then(|| self.at.map_or(now, |at| at + self.refresh.every()).max(now))
+    }
+
     /// Takes a reading when one is due: the engine's load (None: nothing plays), the voices playing and the dropouts
     /// so far. Returns whether the panel changed.
     pub fn update(&mut self, now: Instant, load: Option<f32>, voices: usize, dropouts: u64, heard: u64) -> bool {
@@ -393,6 +399,27 @@ mod tests {
         );
     }
 
+    #[test]
+    fn graph_tail_schedules_refreshes_only_until_old_load_is_gone() {
+        let t0 = Instant::now();
+        let interval = Refresh::default().every();
+        let mut c = Cpu::default();
+
+        assert_eq!(c.next_panel_update(t0), None);
+        c.update(t0, Some(0.25), 0, 0, 0);
+        assert_eq!(c.next_panel_update(t0), Some(t0 + interval));
+
+        for sample in 1..=HISTORY {
+            let at = t0 + interval * sample as u32;
+            c.update(at, None, 0, 0, 0);
+            if sample == HISTORY {
+                assert_eq!(c.next_panel_update(at), None);
+            } else {
+                assert_eq!(c.next_panel_update(at), Some(at + interval));
+            }
+        }
+    }
+
     /// The mark is for a plugin that arrived late.
     #[test]
     fn the_dropout_count_has_a_mark_only_for_a_late_plugin() {
@@ -414,11 +441,13 @@ mod tests {
         assert!(!c.now.lit, "not heard");
         c.update(at(1000), None, 0, 3, 1);
         assert!(c.now.lit, "heard");
+        assert_eq!(c.next_panel_update(at(1000)), Some(at(1000) + c.refresh.every()));
         assert!(c.hint().contains("3 dropouts, 1 heard ("), "{}", c.hint());
         c.update(at(1000) + LIT - Duration::from_millis(300), None, 0, 3, 1);
         assert!(c.now.lit, "still");
         assert!(c.update(at(1000) + LIT, None, 0, 3, 1), "going out is a change");
         assert!(!c.now.lit, "over");
+        assert_eq!(c.next_panel_update(at(1000) + LIT), None);
         assert_eq!((c.now.dropouts, c.now.heard), (3, 1), "the counts stay");
         c.update(at(1000) + LIT * 2, None, 0, 4, 1);
         assert!(!c.now.lit, "another over silence");

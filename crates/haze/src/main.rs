@@ -776,6 +776,9 @@ impl Shell {
         if self.app.tick() {
             self.gfx.scheduler.mark_pending(false);
         }
+        if let Some(next) = self.app.next_cpu_panel_update(now) {
+            wake = Some(wake.map_or(next, |scheduled| scheduled.min(next)));
+        }
         self.sync_detached(el);
         // The startup splash: the opened project's loading moves its gauge on; once the main window has shown and
         // nothing is loading, it finishes. It is dropped when it has faded away.
