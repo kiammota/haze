@@ -5,11 +5,11 @@
 The release prioritizes stability, responsiveness and coherent editing over new architectural experiments. Check an item only after implementation, regression tests and manual verification. P0 blocks release; P1 is the intended workflow scope; P2 is optional polish. Existing functionality listed below must be verified, not rewritten automatically.
 
 ## 1. Runtime stabilization (P0)
-- [ ] Preserve Hot/Warm/Cold sample residency; verify eviction, prefetch, bounded queues and pressure hysteresis without audio interruption.
+- [x] Preserve Hot/Warm/Cold sample residency; verify eviction, prefetch, bounded queues and pressure hysteresis without audio interruption.
 - [ ] Measure CPU, private memory, working set, GPU, handles and child processes for empty, FLP and HZ sessions; compare identical release builds and settings.
 - [ ] Investigate residual idle wakeups (37–39 loop steps/s in the documented HZ test despite zero paints); remove unnecessary polling, not legitimate device callbacks.
 - [ ] Verify sleep/wake on input, playback, MIDI, recording, plugin events, resize and background task completion; prevent lost wakeups.
-- [ ] Preserve tails, monitoring and active voices; park inactive workers and release project-owned resources after stop/close when safe.
+- [x] Preserve tails, monitoring and active voices; park inactive workers and release project-owned resources after stop/close when safe.
 - [ ] Stress repeated project open/close, plugin editor open/close, seek, loop, device changes and suspend/resume; detect leaks, underruns and deadlocks.
 - [ ] Verify CPU fallback and GPU backends, partial damage, detached surfaces and device loss; no stale playhead, meters or save notifications.
 
