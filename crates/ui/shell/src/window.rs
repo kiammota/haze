@@ -4,11 +4,32 @@
 
 //! Window creation and lifecycle helpers.
 
-use winit::window::{Window, WindowAttributes};
+use winit::window::{Icon, Window, WindowAttributes};
 
 /// Attributes shared by Haze's main window.
 pub fn main_window_attributes(title: impl Into<String>, decorations: bool) -> WindowAttributes {
     Window::default_attributes().with_title(title).with_decorations(decorations)
+}
+
+pub fn configure_platform_attributes(
+    attributes: WindowAttributes,
+    app_id: &str,
+    icon: Option<Icon>,
+) -> WindowAttributes {
+    #[cfg(windows)]
+    {
+        let _ = (app_id, icon);
+        crate::platform::windows::configure_main_window_attributes(attributes)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        crate::platform::linux::configure_main_window_attributes(attributes, app_id, icon)
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        let _ = (app_id, icon);
+        attributes
+    }
 }
 
 /// Whether the window is currently maximized or fullscreen.

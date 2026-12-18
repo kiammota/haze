@@ -902,25 +902,11 @@ impl ApplicationHandler for Shell {
                 .with_maximized(m.max),
             None => attrs,
         };
-        // App icon: resource 1, embedded by build.rs from assets/haze.ico (a nightly's: haze-nightly.ico).
-        #[cfg(windows)]
-        let attrs = {
-            use winit::dpi::PhysicalSize;
-            use winit::platform::windows::{IconExtWindows, WindowAttributesExtWindows};
-            use winit::window::Icon;
-            let icon = |s: u32| Icon::from_resource(1, Some(PhysicalSize::new(s, s))).ok();
-            attrs.with_window_icon(icon(16)).with_taskbar_icon(icon(32))
-        };
-        // Linux: the app id names the desktop entry (`haze.desktop`), where Wayland compositors find the icon;
-        // X11 takes the icon from the window.
-        #[cfg(all(unix, not(target_os = "macos")))]
-        let attrs = {
-            use winit::platform::wayland::WindowAttributesExtWayland;
-            use winit::platform::x11::WindowAttributesExtX11;
-            let attrs = WindowAttributesExtWayland::with_name(attrs, APP_ID, APP_ID);
-            let attrs = WindowAttributesExtX11::with_name(attrs, APP_ID, APP_ID);
-            attrs.with_window_icon(linux_icon())
-        };
+        #[cfg(target_os = "linux")]
+        let platform_icon = linux_icon();
+        #[cfg(not(target_os = "linux"))]
+        let platform_icon = None;
+        let attrs = shell::window::configure_platform_attributes(attrs, APP_ID, platform_icon);
         let window = Rc::new(el.create_window(attrs).expect("create window"));
         #[cfg(target_os = "macos")]
         if frame.is_some_and(|m| m.max) {
@@ -1518,7 +1504,6 @@ impl ApplicationHandler for Shell {
 
 /// The application id on Linux: Wayland's app id and X11's WM_CLASS, matching `assets/haze.desktop` (a nightly's
 /// AppImage: `haze-nightly.desktop`, `tools/package/appimage.sh`).
-#[cfg(all(unix, not(target_os = "macos")))]
 const APP_ID: &str = if version::NIGHTLY { "haze-nightly" } else { "haze" };
 
 /// The app icon as RGBA bytes, width and height: `assets/haze.png` (a nightly's: `haze-nightly.png`), 256 px

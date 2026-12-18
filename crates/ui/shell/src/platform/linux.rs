@@ -10,7 +10,7 @@ use std::cell::RefCell;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event_loop::EventLoopBuilder;
 use winit::platform::x11::EventLoopBuilderExtX11;
-use winit::window::Window;
+use winit::window::{Icon, Window, WindowAttributes};
 
 thread_local! {
     static X11: RefCell<Option<(x11rb::rust_connection::RustConnection, usize)>> = const { RefCell::new(None) };
@@ -28,6 +28,18 @@ pub fn configure_event_loop(builder: &mut EventLoopBuilder<()>) {
     if use_x11() {
         builder.with_x11();
     }
+}
+
+pub fn configure_main_window_attributes(
+    attributes: WindowAttributes,
+    app_id: &str,
+    icon: Option<Icon>,
+) -> WindowAttributes {
+    use winit::platform::wayland::WindowAttributesExtWayland;
+    use winit::platform::x11::WindowAttributesExtX11;
+    let attributes = WindowAttributesExtWayland::with_name(attributes, app_id, app_id);
+    let attributes = WindowAttributesExtX11::with_name(attributes, app_id, app_id);
+    attributes.with_window_icon(icon)
 }
 
 pub fn prepare_audio_streams() {

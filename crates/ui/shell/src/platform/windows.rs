@@ -10,8 +10,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, IsZoomed, SetWindowLongPtrW, SetWindowPos,
     GWL_STYLE, SM_CXDRAG, SM_CYDRAG, SWP_NOACTIVATE, SWP_NOZORDER, WS_CLIPCHILDREN,
 };
+use winit::dpi::PhysicalSize;
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use winit::window::Window;
+use winit::window::{Icon, Window, WindowAttributes};
 
 pub fn screen_state(window: &Window) -> Option<crate::display::ScreenState> {
     let RawWindowHandle::Win32(handle) = window.window_handle().ok()?.as_raw() else { return None };
@@ -61,6 +62,12 @@ pub fn attach_console() {
             AttachConsole(ATTACH_PARENT_PROCESS);
         }
     }
+}
+
+pub fn configure_main_window_attributes(attributes: WindowAttributes) -> WindowAttributes {
+    use winit::platform::windows::{IconExtWindows, WindowAttributesExtWindows};
+    let icon = |size| Icon::from_resource(1, Some(PhysicalSize::new(size, size))).ok();
+    attributes.with_window_icon(icon(16)).with_taskbar_icon(icon(32))
 }
 
 pub fn clip_plugin_children(window: &Window) -> bool {
