@@ -291,13 +291,11 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         }
         None => {}
     }
-    // Playhead. In SONG mode the stopped position remains visible so the song start and the next edit location are
-    // always clear. While playing, the transport tick takes over from the stored song position.
-    if s.song_mode() {
-        let tick = if f.playing && f.song { f.tick as f32 } else { s.session.song_pos as f32 };
-        let x = g.x_of(tick);
-        ui.c.fill_rect(Rect::new(x, grid.y, 1.5, grid.h), t.playhead);
-    }
+    // Playhead. Keep the stopped song position visible in both PAT and SONG modes. While a song is playing, the
+    // transport tick takes over from the stored position.
+    let tick = if f.playing && f.song { f.tick as f32 } else { s.session.song_pos as f32 };
+    let x = g.x_of(tick);
+    ui.c.fill_rect(Rect::new(x, grid.y, 1.5, grid.h), t.playhead);
     ui.c.pop_clip();
 
     // Track headers (§6, §6a).
