@@ -5,6 +5,7 @@
 The release prioritizes stability, responsiveness and coherent editing over new architectural experiments. Check an item only after implementation, regression tests and manual verification. P0 blocks release; P1 is the intended workflow scope; P2 is optional polish. Existing functionality listed below must be verified, not rewritten automatically.
 
 ## 1. Runtime stabilization (P0)
+- [ ] Partial implementation evidence: watchdog deadline waits and transport feeder parking remove fixed-rate idle polling; 34 transport tests passed, 13 hardware/device-dependent tests remain ignored, and 4 CLAP isolation tests passed. Fresh Release control-plane cycles opened and queried the available FLP repeatedly, but isolated CLAP helper cleanup after forced parent exit remains failing and the remaining hardware/resource gates are not complete.
 - [ ] Preserve Hot/Warm/Cold sample residency; verify eviction, prefetch, bounded queues and pressure hysteresis without audio interruption.
 - [ ] Measure CPU, private memory, working set, GPU, handles and child processes for empty, FLP and HZ sessions; compare identical release builds and settings.
 - [ ] Investigate residual idle wakeups (37–39 loop steps/s in the documented HZ test despite zero paints); remove unnecessary polling, not legitimate device callbacks.

@@ -21,9 +21,6 @@ use std::time::{Duration, Instant};
 /// How long past a tick's due time winit's loop counts as held up.
 pub const LATE: Duration = Duration::from_millis(25);
 
-/// Longest the watchdog waits before it looks at the due time again.
-const POLL: Duration = Duration::from_millis(50);
-
 /// No tick asked for.
 const NONE: u64 = u64::MAX;
 
@@ -63,8 +60,8 @@ impl Watchdog {
                 std::thread::park();
             } else if now < due {
                 drop(dog);
-                // Parking is coarser than sleeping here, so keep the short bounded wait for due work.
-                std::thread::sleep(Duration::from_nanos(due - now).min(POLL));
+                // Wait for the deadline itself. `next`/`idle` unpark this thread if the deadline moves or cancels.
+                std::thread::park_timeout(Duration::from_nanos(due - now));
             } else if dog.due.compare_exchange(due, NONE, Ordering::AcqRel, Ordering::Acquire).is_ok() {
                 // Nobody moved the due time since: the tick was missed.
                 dog.held.store(true, Ordering::Release);

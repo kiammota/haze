@@ -12,7 +12,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
-use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError, TrySendError};
+use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -320,6 +320,7 @@ impl ProcessControl {
             .arg(path)
             .arg(id)
             .arg(instance_id.to_string())
+            .arg(std::process::id().to_string())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -1180,7 +1181,8 @@ fn supervise(mut child: ChildGuard, state: Arc<ProcessState>) {
             }
             next_audio_report = Instant::now() + Duration::from_secs(1);
         }
-        std::thread::sleep(Duration::from_millis(20));
+        // Health checks are coarse; control and heartbeat deadlines are seconds-scale.
+        std::thread::sleep(Duration::from_millis(100));
     }
 }
 
@@ -1217,7 +1219,30 @@ fn run_worker() -> Result<(), String> {
         .map_err(|_| "plugin instance id is not UTF-8")?
         .parse::<u64>()
         .map_err(|error| error.to_string())?;
+    let parent_id = args
+        .next()
+        .ok_or("missing parent process id")?
+        .into_string()
+        .map_err(|_| "plugin parent process id is not UTF-8")?
+        .parse::<u32>()
+        .map_err(|error| error.to_string())?;
     let audio = Arc::new(SharedMemory::open(&map_path)?);
+    #[cfg(windows)]
+    {
+        let parent_audio = audio.clone();
+        std::thread::Builder::new()
+            .name("haze-clap-parent-watch".into())
+            .spawn(move || {
+                loop {
+                    if !parent_is_running(parent_id) {
+                        parent_audio.header().shutdown.store(1, Ordering::Release);
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(250));
+                }
+            })
+            .ok();
+    }
     crate::set_main_thread();
     let library = crate::Library::load(&plugin_path)?;
     let plugin = library.create(&id)?;
@@ -1245,12 +1270,16 @@ fn run_worker() -> Result<(), String> {
     let mut last_heartbeat = Instant::now();
     let mut stop = false;
     while !stop && audio.header().shutdown.load(Ordering::Acquire) == 0 {
-        match rx.try_recv() {
+        #[cfg(windows)]
+        if !parent_is_running(parent_id) {
+            stop = true;
+        }
+        match rx.recv_timeout(Duration::from_millis(250)) {
             Ok((kind, payload)) => {
                 stop = handle_command(&plugin, kind, &payload, instance_id)?;
             }
-            Err(TryRecvError::Disconnected) => stop = true,
-            Err(TryRecvError::Empty) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => stop = true,
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
         if let Ok(mut p) = plugin.lock() {
             p.idle();
@@ -1265,7 +1294,6 @@ fn run_worker() -> Result<(), String> {
             let _ = write_frame(&mut std::io::stdout(), MSG_HEARTBEAT, &[]);
             last_heartbeat = Instant::now();
         }
-        std::thread::sleep(Duration::from_millis(2));
     }
     audio.header().shutdown.store(1, Ordering::Release);
     let _ = reader.join();
@@ -1280,12 +1308,33 @@ fn run_worker() -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(windows)]
+fn parent_is_running(parent_id: u32) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, STILL_ACTIVE};
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, parent_id) };
+    if process.is_null() {
+        return false;
+    }
+    let mut exit_code = 0u32;
+    let running = unsafe { GetExitCodeProcess(process, &mut exit_code) } != 0
+        && exit_code == STILL_ACTIVE as u32;
+    unsafe { CloseHandle(process) };
+    running
+}
+
 fn control_command_reader(mut stdin: impl Read, tx: SyncSender<(u16, Vec<u8>)>) {
     while let Ok((kind, payload)) = read_frame(&mut stdin) {
         if tx.send((kind, payload)).is_err() || kind == CMD_SHUTDOWN {
             return;
         }
     }
+    // EOF means the parent closed or exited. Wake the worker loop so it cannot remain orphaned merely
+    // because a platform process-query API is unavailable or denied.
+    let _ = tx.send((CMD_SHUTDOWN, Vec::new()));
 }
 
 fn handle_command(plugin: &SharedPlugin, kind: u16, payload: &[u8], instance_id: u64) -> Result<bool, String> {

@@ -1670,8 +1670,9 @@ impl FeedThread {
                         if feeder.queue.ended.load(Ordering::Acquire) && feeder.queue.queued() == 0 {
                             std::thread::park();
                         } else {
-                            // Keep the existing safety margin during active playback and device transitions.
-                            std::thread::park_timeout(Duration::from_millis(5));
+                            // The device callback unparks the feeder after a block. Waiting indefinitely avoids
+                            // an idle 5 ms polling loop while preserving the existing safety margin.
+                            std::thread::park();
                         }
                     }
                 }
