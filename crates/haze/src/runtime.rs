@@ -36,6 +36,8 @@ pub(crate) struct Runtime {
     app: App,
     window: Option<Rc<Window>>,
     surface: Option<shell::surface::WindowSurface>,
+    #[cfg(any(target_os = "linux", test))]
+    gpu: Option<gfx::linux_gpu::LinuxGpu>,
     canvas: Option<Canvas>,
     mods: ModifiersState,
     last_click: Instant,
@@ -891,7 +893,26 @@ impl ApplicationHandler for Runtime {
         if frame.is_some_and(|m| m.max) {
             set_maximized(&window, true);
         }
-        self.surface = Some(shell::surface::create_window_surface(window.clone()).expect("surface"));
+        #[cfg(any(target_os = "linux", test))]
+        {
+            let init = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| gfx::linux_gpu::LinuxGpu::new(window.clone())))
+                .unwrap_or_else(|_| Err("GPU initialization failed".into()));
+            self.gpu = match init {
+                Ok(gpu) => Some(gpu),
+                Err(error) => {
+                    eprintln!("Haze graphics: using softbuffer ({error})");
+                    None
+                }
+            };
+        }
+        #[cfg(any(target_os = "linux", test))]
+        if self.gpu.is_none() {
+            self.surface = Some(shell::surface::create_window_surface(window.clone()).expect("surface"));
+        }
+        #[cfg(not(any(target_os = "linux", test)))]
+        {
+            self.surface = Some(shell::surface::create_window_surface(window.clone()).expect("surface"));
+        }
         // The adapter stores a platform-owned parent handle without depending on native APIs.
         if shell::embedding::can_embed_plugins(&window) {
             if let Some(handle) = shell::embedding::native_handle(&window) {
@@ -1412,6 +1433,23 @@ impl ApplicationHandler for Runtime {
                 // A scrolled playlist moved its pixels instead of repainting them: the buffer moves them too.
                 let moved = self.app.take_moved();
                 let t_present = Instant::now();
+                #[cfg(any(target_os = "linux", test))]
+                let gpu_failed = if let Some(gpu) = self.gpu.as_mut() {
+                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(||
+                        gpu.present(canvas, w, h, off, inset, &damage, &moved, draw_border)))
+                        .unwrap_or_else(|_| Err("GPU device or presentation failed".into()));
+                    match result {
+                        Ok(()) => false,
+                        Err(error) => {
+                            eprintln!("Haze graphics: GPU presentation failed ({error}); switching to softbuffer");
+                            self.gpu = None;
+                            self.surface = shell::surface::create_window_surface(window.clone()).ok();
+                            true
+                        }
+                    }
+                } else { false };
+                #[cfg(not(any(target_os = "linux", test)))]
+                let gpu_failed = false;
                 if let Some(surface) = self.surface.as_mut() {
                     #[cfg(plugin_windows)]
                     let exposed = crate::frames::take_exposed();
@@ -1427,7 +1465,7 @@ impl ApplicationHandler for Runtime {
                         stride,
                         off,
                         inset,
-                        &damage,
+                        if gpu_failed { &Some(None) } else { &damage },
                         &moved,
                         exposed,
                         &mut self.gfx.resources,
@@ -2173,6 +2211,8 @@ pub(crate) fn run() {
         app,
         window: None,
         surface: None,
+        #[cfg(any(target_os = "linux", test))]
+        gpu: None,
         canvas: None,
         mods: ModifiersState::default(),
         last_click: Instant::now() - Duration::from_secs(10),

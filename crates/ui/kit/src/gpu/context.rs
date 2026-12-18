@@ -90,10 +90,20 @@ impl GpuContext {
     /// `HAZE_GPU_ADAPTER` overrides and falling back through OS-preferred backends.
     /// Returns `(GpuContext, wgpu::Surface<'static>)` on success, or an error log.
     pub fn init(window: &Window) -> Result<(Self, wgpu::Surface<'static>), String> {
+        Self::init_with_policy(window, false)
+    }
+
+    /// Select a hardware adapter, trying the next backend when only software is available.
+    pub fn init_hardware(window: &Window) -> Result<(Self, wgpu::Surface<'static>), String> {
+        Self::init_with_policy(window, true)
+    }
+
+    fn init_with_policy(window: &Window, hardware_only: bool) -> Result<(Self, wgpu::Surface<'static>), String> {
         let mut backends = preferred_backends();
         if let Ok(env) = std::env::var("HAZE_GPU_BACKEND") {
             if let Some(forced) = parse_backend_env(&env) {
-                backends = vec![forced];
+                backends.retain(|backend| *backend != forced);
+                backends.insert(0, forced);
             }
         }
         let adapter_filter =
@@ -122,6 +132,7 @@ impl GpuContext {
                 .enumerate_adapters(wgpu::Backends::from(backend))
                 .into_iter()
                 .filter(|a| a.is_surface_supported(&surface))
+                .filter(|a| !hardware_only || a.get_info().device_type != wgpu::DeviceType::Cpu)
                 .filter(|a| {
                     adapter_filter.as_deref().map_or(true, |f| a.get_info().name.to_ascii_lowercase().contains(f))
                 })

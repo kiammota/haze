@@ -7,6 +7,8 @@ pub mod metrics;
 pub mod presentation;
 pub mod resources;
 pub mod scheduler;
+#[cfg(any(target_os = "linux", test))]
+pub mod linux_gpu;
 
 use std::time::{Duration, Instant};
 
