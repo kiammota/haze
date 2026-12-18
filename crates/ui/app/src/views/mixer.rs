@@ -560,37 +560,34 @@ fn shade(c: Color, k: f32) -> Color {
 /// columns are darker, the next ones a touch lighter; a 1 px dark cap sits on the top and the peak-hold line is a
 /// 1 px orange line. `ys` maps a level to y; `bottom` is the bar's foot.
 #[allow(clippy::too_many_arguments)]
-/// View ▸ Waveforms: recent peaks, one pixel row each, newest at the top,
-/// scrolling down; the left side's level grows leftwards from the middle, the right side's rightwards, in the meter's
-/// green (yellow above -6 dBFS, the clip colour above 0 dBFS).
+/// Recent stereo peaks scroll down from the top. Join their edges into one filled shape.
 fn wave(ui: &mut Ui, s: &State, n: u16, r: Rect) {
     let Some(w) = s.mixer.waves.get(usize::from(n)) else { return };
-    let mid = r.x + r.w / 2.0;
-    let half = r.w / 2.0;
-    for (i, p) in w.iter().rev().enumerate() {
-        let Some(y) = wave_row(r, i) else { break };
-        let peak = p[0].max(p[1]);
-        let c = if peak >= 1.0 {
-            ui.t.meter_clip
-        } else if peak >= 0.5 {
-            ui.t.h(0xeec757)
-        } else {
-            ui.t.a(0xa0db40)
-        };
-        let (l, rr) = (p[0].min(1.0) * half, p[1].min(1.0) * half);
-        if l >= 0.25 {
-            ui.c.fill_rect(Rect::new(mid - l, y, l, 1.0), c);
-        }
-        if rr >= 0.25 {
-            ui.c.fill_rect(Rect::new(mid, y, rr, 1.0), c);
-        }
+    let points = wave_outline(r, w);
+    if points.len() >= 4 {
+        let peak = w.iter().rev().take(r.h.max(0.0) as usize).fold(0.0f32, |m, p| m.max(p[0]).max(p[1]));
+        let color = if peak >= 1.0 { ui.t.meter_clip } else if peak >= 0.5 { ui.t.h(0xeec757) } else { ui.t.a(0xa0db40) };
+        ui.c.fill_polygon(&points, color);
     }
 }
 
-/// The newest reading is at the top; older readings move down as new ones arrive.
-fn wave_row(r: Rect, age: usize) -> Option<f32> {
-    let y = r.y + age as f32;
-    (y + 1.0 <= r.bottom()).then_some(y)
+/// The two stereo edges, joined without gaps. A single reading occupies one logical pixel.
+fn wave_outline(r: Rect, wave: &std::collections::VecDeque<[f32; 2]>) -> Vec<(f32, f32)> {
+    let count = wave.len().min(r.h.max(0.0).floor() as usize);
+    if count == 0 || r.w <= 0.0 { return Vec::new(); }
+    let mut left = Vec::with_capacity(count + 1);
+    let mut right = Vec::with_capacity(count + 1);
+    for (age, p) in wave.iter().rev().take(count).enumerate() {
+        let y = r.y + age as f32;
+        left.push((r.cx() - p[0].clamp(0.0, 1.0) * r.w / 2.0, y));
+        right.push((r.cx() + p[1].clamp(0.0, 1.0) * r.w / 2.0, y));
+    }
+    let (l, rr) = (*left.last().unwrap(), *right.last().unwrap());
+    let bottom = (l.1 + 1.0).min(r.bottom());
+    left.push((l.0, bottom));
+    right.push((rr.0, bottom));
+    left.extend(right.into_iter().rev());
+    left
 }
 
 fn meter_bar(
@@ -1480,10 +1477,30 @@ mod tests {
     #[test]
     fn waveform_history_flows_downward() {
         let r = ui::Rect::new(10.0, 20.0, 12.0, 3.0);
-        assert_eq!(super::wave_row(r, 0), Some(20.0));
-        assert_eq!(super::wave_row(r, 1), Some(21.0));
-        assert_eq!(super::wave_row(r, 2), Some(22.0));
-        assert_eq!(super::wave_row(r, 3), None);
+        let wave = [[0.1, 0.1], [0.5, 0.25], [1.0, 0.5]].into_iter().collect();
+        let pts = super::wave_outline(r, &wave);
+        assert_eq!(pts[0], (10.0, 20.0));
+        assert_eq!(pts[1], (13.0, 21.0));
+        assert_eq!(pts[2], (15.4, 22.0));
+        assert_eq!(pts[3].1, 23.0);
+        assert_eq!(pts.last(), Some(&(19.0, 20.0)));
+    }
+
+    #[test]
+    fn waveform_filled_outline_visual_review() {
+        let Some(path) = std::env::var_os("HAZE_WAVE_REVIEW") else { return };
+        let mut canvas = ui::Canvas::new(240, 260, 1.0).unwrap();
+        canvas.fill_rect(ui::Rect::new(0.0, 0.0, 240.0, 260.0), ui::Color::rgb(0x24282b));
+        for (i, width) in [12.0, 24.0, 48.0].into_iter().enumerate() {
+            let wave = (0..220).map(|n| {
+                let x = n as f32;
+                let a = (x * 0.14).sin().abs() * (x * 0.036).sin().abs();
+                [a, a * 0.8]
+            }).collect();
+            let pts = super::wave_outline(ui::Rect::new(20.0 + i as f32 * 70.0, 20.0, width, 220.0), &wave);
+            canvas.fill_polygon(&pts, ui::Color::rgb(0xa0db40));
+        }
+        canvas.pixmap.save_png(std::path::PathBuf::from(path)).unwrap();
     }
     use super::*;
 
