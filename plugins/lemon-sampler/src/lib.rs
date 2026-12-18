@@ -447,6 +447,11 @@ impl Shared {
             self.again.store(true, Ordering::Release);
             return;
         }
+        self.run_precompute(params);
+    }
+
+    /// Runs with the build slot already reserved, including while waiting in the worker queue.
+    fn run_precompute(&self, params: &SamplerParams) {
         loop {
             self.again.store(false, Ordering::Release);
             self.update(params);
@@ -562,8 +567,11 @@ impl Shared {
     /// Makes `p` the processed sample, with a serial of its own.
     fn store(&self, mut p: Processed) {
         p.serial = self.serial.fetch_add(1, Ordering::AcqRel) + 1;
-        *self.processed.lock().unwrap() = Some(p);
+        // Dropping the previous sample can free large buffers or close a disk reader.
+        // Keep that work outside the lock used by the editor and audio thread.
+        let old = self.processed.lock().unwrap().replace(p);
         self.processed_version.fetch_add(1, Ordering::AcqRel);
+        drop(old);
     }
 
     /// The loaded file decoded: the copy held, else decoded now (it played from disk until now) and held for load
@@ -655,22 +663,21 @@ impl Shared {
 
     /// Runs `precompute` on a thread of its own (editor edits while the host isn't processing).
     pub fn precompute_async(self: &Arc<Self>, params: &Arc<SamplerParams>) {
-        if self.busy.load(Ordering::Acquire) {
+        if self.busy.swap(true, Ordering::AcqRel) {
             self.again.store(true, Ordering::Release);
             return;
         }
         let (s, p) = (self.clone(), params.clone());
-        std::thread::spawn(move || s.precompute(&p));
+        queue_build(Box::new(move || s.run_precompute(&p)));
     }
 
     /// True when the processed sample is out of date for the current settings.
     pub fn stale(&self, params: &SamplerParams) -> bool {
         let version = self.raw_version.load(Ordering::Acquire);
         let (key, dk) = (params.fx_key(self.tempo(), self.rate()), params.disk_key());
-        !self
-            .processed
-            .lock()
-            .unwrap()
+        // The editor can retry on its next timer tick if a build is publishing now.
+        let Ok(processed) = self.processed.try_lock() else { return false };
+        !processed
             .as_ref()
             .is_some_and(|p| p.version == version && p.key == key && p.disk_key == dk)
     }
@@ -1000,6 +1007,20 @@ plugkit::linked_clap_entry!(LemonSampler);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn editor_poll_does_not_wait_for_publication_or_start_duplicate_builds() {
+        let shared = Arc::new(Shared::default());
+        let params = Arc::new(SamplerParams::default());
+        let publication = shared.processed.lock().unwrap();
+        assert!(!shared.stale(&params), "retry when publication is available");
+        drop(publication);
+        shared.busy.store(true, Ordering::Release);
+        for _ in 0..100 {
+            shared.precompute_async(&params);
+        }
+        assert!(shared.again.load(Ordering::Acquire));
+    }
 
     /// Instances that play the same file with the same settings share one played sample; one that is the file's
     /// frames unchanged is the decode itself; other settings build another.
