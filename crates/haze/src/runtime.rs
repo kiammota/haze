@@ -1117,7 +1117,11 @@ impl ApplicationHandler for Runtime {
                 self.app.mouse_move(mx, my);
                 self.sync_cursor(&window);
                 if self.app.has_damage() {
-                    self.gfx.scheduler.mark_pending(true);
+                    if self.app.drag.is_some() {
+                        self.gfx.scheduler.mark_pointer_motion();
+                    } else {
+                        self.gfx.scheduler.mark_pending(true);
+                    }
                 }
             }
             WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => {

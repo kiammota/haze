@@ -159,12 +159,13 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     // Overview (horizontal scroll bar with a miniature of the clips) + ruler. The song extends 16 bars past
     // its last clip, at least 100 bars; 500 tracks.
     let clips = pl::clips(&s.session);
-    let audio_tracks: HashSet<u16> = clips
-        .iter()
-        .filter(|clip| pl::source_kind(&s.session, clip.source) == PickKind::Audio)
-        .map(|clip| clip.track)
-        .collect();
-    let last = clips.iter().map(|c| c.end() as f32 / proj_bar).fold(0.0, f32::max);
+    let automation: HashSet<u16> = s.session.project.channels.iter()
+        .filter(|c| c.kind == model::ChannelKind::Automation).map(|c| c.index).collect();
+    let audio_tracks: HashSet<u16> = clips.iter().enumerate()
+        .map(|(i, c)| pl::display_clip(s, i, c))
+        .filter(|c| matches!(c.source, model::ClipSource::Channel(ch) if !automation.contains(&ch)))
+        .map(|c| c.track).collect();
+    let last = clips.iter().enumerate().map(|(i, c)| pl::display_clip(s, i, c).end() as f32 / proj_bar).fold(0.0, f32::max);
     let bars = pl::scroll_extent(last, sx, grid_w, bar_w * proj_bar / bar_t) * proj_bar / bar_t;
     let (_, vbar) = bar_sizes();
     // Use the shared geometry helper so painting and hit-testing use identical coordinates.
@@ -242,6 +243,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let visible_tracks = visible.first().zip(visible.last()).map(|(&first, &last)| (first, last));
     let selected = (s.playlist.sel.len() >= 16).then(|| s.playlist.sel.iter().copied().collect::<HashSet<_>>());
     for (i, c) in clips.iter().enumerate() {
+        let c = pl::display_clip(s, i, c);
         if !gliding && !visible_tracks.is_some_and(|(first, last)| (first..=last).contains(&c.track)) {
             continue;
         }
@@ -674,6 +676,9 @@ fn preview(ui: &mut Ui, s: &State, src: ClipSource, r: Rect, tall: bool, face: C
 
 /// Miniature of the arrangement inside the overview bar (§1).
 fn overview(ui: &mut Ui, s: &State, over: Rect, total_ticks: f32) {
+    if !ui.c.visible(over) {
+        return;
+    }
     let cs = pl::clips(&s.session);
     let k = over.w / total_ticks.max(1.0);
     if !cs.is_empty() {
@@ -681,8 +686,11 @@ fn overview(ui: &mut Ui, s: &State, over: Rect, total_ticks: f32) {
         let bottom = cs.iter().map(|c| c.track).max().unwrap_or(0);
         let span = f32::from(bottom - top + 1).max(1.0);
         let row_h = ((over.h - 6.0) / span).clamp(1.0, 3.0);
-        for c in cs {
-            let col = pl::source_color(&s.session, c.source).map(rgb).unwrap_or(ui.t.clip).shade(0.2);
+        let mut colors = std::collections::HashMap::new();
+        for (i, c) in cs.iter().enumerate() {
+            let c = pl::display_clip(s, i, c);
+            let key = match c.source { model::ClipSource::Pattern(n) => (false, n), model::ClipSource::Channel(n) => (true, n) };
+            let col = *colors.entry(key).or_insert_with(|| pl::source_color(&s.session, c.source).map(rgb).unwrap_or(ui.t.clip).shade(0.2));
             let y = over.y + 3.0 + f32::from(c.track - top) / span * (over.h - 6.0);
             ui.c.fill_rect(
                 Rect::new(over.x + c.position as f32 * k, y, (c.length as f32 * k).max(1.0), row_h),
@@ -1035,7 +1043,7 @@ fn stack_edges(ui: &mut Ui, s: &State, g: &PGeom, grid: Rect) {
     let t = ui.t;
     // Clips in view, by track, in painting order (a collapsed group's strip shows none).
     let mut tracks: std::collections::BTreeMap<u16, Vec<Rect>> = std::collections::BTreeMap::new();
-    for c in pl::clips(&s.session).iter().filter(|c| !g.rows.strip(c.track)) {
+    for c in pl::clips(&s.session).iter().enumerate().map(|(i, c)| pl::display_clip(s, i, c)).filter(|c| !g.rows.strip(c.track)) {
         let r = g.clip_rect(c);
         if r.right() > grid.x && r.x < grid.right() && r.bottom() > grid.y && r.y < grid.bottom() {
             tracks.entry(c.track).or_default().push(r);

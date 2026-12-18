@@ -831,6 +831,8 @@ pub struct TextEdit {
 }
 
 pub struct PlaylistState {
+    /// Transient positions during a move. The project is updated once on release.
+    pub move_preview: std::collections::HashMap<usize, Clip>,
     /// Smoothed pre-insert audio-clip levels, indexed by Playlist track.
     pub lights: Vec<f32>,
     pub light_at: Option<std::time::Instant>,
@@ -964,6 +966,7 @@ fn set_icon(s: &mut State, key: usize, icon: Option<usize>) {
 impl Default for PlaylistState {
     fn default() -> Self {
         PlaylistState {
+            move_preview: std::collections::HashMap::new(),
             lights: Vec::new(),
             light_at: None,
             auto_before: None,
@@ -1006,6 +1009,11 @@ impl Default for PlaylistState {
             perf_velocity_subclips: true,
         }
     }
+}
+
+/// The clip drawn during a drag, or its committed value.
+pub fn display_clip<'a>(s: &'a State, index: usize, clip: &'a Clip) -> &'a Clip {
+    s.playlist.move_preview.get(&index).unwrap_or(clip)
 }
 
 impl PlaylistState {
@@ -1297,22 +1305,29 @@ const CATCH_PX: f32 = 7.0;
 /// arrangement's clips (`skip`: clips being dragged; Haze's reading of the piano roll's rule); the one nearest
 /// `tick` within 7 px.
 fn catch(s: &State, g: &PGeom, tick: f32, skip: &[usize]) -> Option<u32> {
-    let targets: Vec<u32> = match s.playlist.snap {
-        EditorSnap::Events => clips(&s.session)
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| !skip.contains(i))
-            .flat_map(|(_, c)| [c.position, c.end()])
-            .collect(),
-        EditorSnap::Markers => markers(&s.session).iter().map(|m| m.position).collect(),
-        _ => return None,
+    let mut best: Option<(u32, f32)> = None;
+    let mut consider = |t: u32| {
+        let px = (t as f32 - tick).abs() * g.ppt;
+        if px <= CATCH_PX && best.is_none_or(|(_, old)| px < old) {
+            best = Some((t, px));
+        }
     };
-    targets
-        .into_iter()
-        .map(|t| (t, (t as f32 - tick).abs() * g.ppt))
-        .filter(|&(_, px)| px <= CATCH_PX)
-        .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(t, _)| t)
+    match s.playlist.snap {
+        EditorSnap::Events => {
+            let excluded: Option<std::collections::HashSet<usize>> =
+                (skip.len() >= 16).then(|| skip.iter().copied().collect());
+            for (i, c) in clips(&s.session).iter().enumerate() {
+                if excluded.as_ref().map_or_else(|| skip.contains(&i), |set| set.contains(&i)) {
+                    continue;
+                }
+                consider(c.position);
+                consider(c.end());
+            }
+        }
+        EditorSnap::Markers => markers(&s.session).iter().for_each(|m| consider(m.position)),
+        _ => return None,
+    }
+    best.map(|(t, _)| t)
 }
 
 /// Where a click at `tick` lands (§4): the nearest unit (Cell: the start of the cell it is in), the tick under the
@@ -1360,6 +1375,9 @@ fn song_position_at(s: &State, g: &PGeom, x: f32, alt: bool) -> u32 {
 /// A drag's delta for the edge at `from` (a moved clip's start, a resized edge): under Events and Markers the edge goes
 /// to a clip edge or marker within 7 px (`skip`: the dragged clips); otherwise [`snap_delta`].
 fn snap_edge(s: &State, g: &PGeom, from: u32, dt: f32, alt: bool, skip: &[usize]) -> i64 {
+    if alt {
+        return snap_delta(s, g, dt, true);
+    }
     match catch(s, g, from as f32 + dt, skip) {
         Some(c) if !alt => i64::from(c) - i64::from(from),
         _ => snap_delta(s, g, dt, alt),
@@ -3419,6 +3437,7 @@ fn mute_at(app: &mut App, grid: Rect, on: bool) {
 
 /// Mouse moved during a playlist drag.
 pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
+    let moving = matches!(d, PlDrag::Move { .. });
     // Drags that only move, resize or select things inside the playlist repaint just the playlist.
     let inside = matches!(
         d,
@@ -3453,7 +3472,7 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
     let rects = |s: &State, idx: &[usize]| -> Vec<Rect> {
         let g = PGeom::new(s, grid);
         idx.iter()
-            .filter_map(|&i| clips(&s.session).get(i))
+            .filter_map(|&i| clips(&s.session).get(i).map(|c| display_clip(s, i, c)))
             .map(|c| g.clip_rect(c).outset(6.0).intersect(&grid))
             .collect()
     };
@@ -3466,7 +3485,7 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
     // Where what the magnet may move was: it is drawn on its way from there (spec: ui/animations.md §4.10).
     let glide_from: Vec<(usize, Rect)> = match &d {
         PlDrag::Move { .. } | PlDrag::ResizeL { .. } | PlDrag::ResizeR { .. } => {
-            moved.iter().flatten().filter_map(|&i| clips(&s.session).get(i).map(|c| (i, g.clip_rect(c)))).collect()
+            moved.iter().flatten().filter_map(|&i| clips(&s.session).get(i).map(|c| (i, g.clip_rect(display_clip(s, i, c))))).collect()
         }
         _ => Vec::new(),
     };
@@ -3481,21 +3500,14 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
             let hi = orig.iter().map(|(_, c)| i32::from(c.track)).max().unwrap_or(0);
             let dk = dk.clamp(-lo, i32::from(TRACKS) - 1 - hi);
             // A clip an instrument track can't take (an audio clip) stays on its own track (§6c).
-            let to: Vec<u16> = orig
-                .iter()
-                .map(|(_, o)| {
-                    let t = (i32::from(o.track) + dk) as u16;
-                    if crate::track_links::fits(&s.session, o.source, t) { t } else { o.track }
-                })
-                .collect();
-            let arr = arr_mut(&mut s.session);
-            for (&(i, o), t) in orig.iter().zip(to) {
-                if let Some(c) = arr.clips.get_mut(i) {
-                    c.position = (i64::from(o.position) + dt) as u32;
+            for (i, mut c) in orig {
+                let t = (i32::from(c.track) + dk) as u16;
+                if crate::track_links::fits(&s.session, c.source, t) {
                     c.track = t;
                 }
+                c.position = (i64::from(c.position) + dt) as u32;
+                s.playlist.move_preview.insert(i, c);
             }
-            s.session.dirty = true;
         }
         PlDrag::ResizeR { x0, orig } => {
             let skip: Vec<usize> = orig.iter().map(|&(i, _)| i).collect();
@@ -3696,7 +3708,9 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
         (Some(idx), Some(mut dirty)) => {
             dirty.extend(rects(&app.state, &idx));
             dirty.extend(glided);
-            if !handle {
+            // The overview is refreshed on release. Repainting its entire miniature on every move
+            // defeats the localized clip damage in large arrangements.
+            if !handle && !moving {
                 dirty.push(crate::views::playlist::overview_rect(&app.state, grid).outset(1.0));
             }
             for r in dirty {
@@ -3721,7 +3735,7 @@ fn clips_jumped(s: &State, g: &PGeom, grid: Rect, alt: bool, from: Vec<(usize, R
     let count = clips(&s.session).len();
     let mut dirty = Vec::new();
     for (i, r0) in from {
-        let Some(c) = clips(&s.session).get(i) else { continue };
+        let Some(c) = clips(&s.session).get(i).map(|c| display_clip(s, i, c)) else { continue };
         let r1 = g.clip_rect(c);
         let (left, right, down) = (r0.x - r1.x, r0.right() - r1.right(), r0.y - r1.y);
         let (left, right) = if stepped { (left, right) } else { (0.0, 0.0) };
@@ -3740,6 +3754,17 @@ fn clips_jumped(s: &State, g: &PGeom, grid: Rect, alt: bool, from: Vec<(usize, R
 /// Button released.
 pub fn drag_end(app: &mut App, d: PlDrag, grid: Rect) {
     let s = &mut app.state;
+    if matches!(d, PlDrag::Move { .. }) {
+        let preview = std::mem::take(&mut s.playlist.move_preview);
+        if !preview.is_empty() {
+            let a = arr_mut(&mut s.session);
+            for (i, c) in preview {
+                if let Some(dst) = a.clips.get_mut(i) {
+                    *dst = c;
+                }
+            }
+        }
+    }
     let g = PGeom::new(s, grid);
     let overlay = s.playlist.overlay.take();
     // A resized clip, as it is now, is the brush the next clips of its source copy.
@@ -6401,6 +6426,53 @@ mod tests {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         app
+    }
+
+    #[test]
+    #[ignore]
+    fn profile_playlist_drag() {
+        let mut app = app();
+        let grid = Rect::new(0.0, 0.0, 1000.0, 500.0);
+        let many: Vec<_> = (0..20_000).map(|i| Clip::new(i * 96, 48, (i % 32) as u16, ClipSource::Pattern(1))).collect();
+        let c = many[0];
+        arr_mut(&mut app.state.session).clips = many;
+        app.state.playlist.snap = EditorSnap::Events;
+        let g = PGeom::new(&app.state, grid);
+        let y = g.y_of(0) + 5.0;
+        let drag = PlDrag::Move { x0: 10.0, y0: y, orig: vec![(0, c)], fresh: false };
+        let mut times = Vec::new();
+        for i in 0..300 {
+            app.mouse = (10.0 + (i % 100) as f32, y);
+            let start = std::time::Instant::now();
+            drag_move(&mut app, drag.clone(), grid);
+            times.push(start.elapsed().as_secs_f64() * 1000.0);
+        }
+        times.sort_by(f64::total_cmp);
+        println!("20k clips, Events snap, drag input ms p50 {:.3} p95 {:.3} max {:.3}", times[150], times[285], times[299]);
+    }
+
+    #[test]
+    fn moving_clips_previews_without_editing_until_release() {
+        let mut app = app();
+        let grid = Rect::new(0.0, 0.0, 1000.0, 500.0);
+        let original = vec![Clip::new(0, 96, 0, ClipSource::Pattern(1)),
+            Clip::new(192, 96, 1, ClipSource::Pattern(1))];
+        arr_mut(&mut app.state.session).clips = original.clone();
+        arr_begin(&mut app.state, ARRANGER_EDIT);
+        let g = PGeom::new(&app.state, grid);
+        let y = g.y_of(0) + 5.0;
+        let d = PlDrag::Move { x0: 10.0, y0: y,
+            orig: original.iter().copied().enumerate().collect(), fresh: false };
+        app.alt = true;
+        app.mouse = (10.0 + g.ppt * 48.0, y);
+        drag_move(&mut app, d.clone(), grid);
+        assert_eq!(clips(&app.state.session), original);
+        assert_eq!(app.state.playlist.move_preview[&0].position, 48);
+        assert_eq!(app.state.playlist.move_preview[&1].position, 240);
+        drag_end(&mut app, d, grid);
+        assert!(app.state.playlist.move_preview.is_empty());
+        assert_eq!(clips(&app.state.session)[0].position, 48);
+        assert_eq!(clips(&app.state.session)[1].position, 240);
     }
 
     /// Consolidate's file takes the first free number, a gap left by a deleted render included, and never an existing

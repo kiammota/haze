@@ -64,6 +64,7 @@ pub struct FrameScheduler {
     last_presented: Instant,
     pending: bool,
     input_urgent: bool,
+    pointer_motion: bool,
     missed_frames: u64,
     pub animations: AnimationScheduler,
 }
@@ -78,6 +79,7 @@ impl FrameScheduler {
             last_presented: now,
             pending: false,
             input_urgent: false,
+            pointer_motion: false,
             missed_frames: 0,
             animations: AnimationScheduler::default(),
         }
@@ -135,9 +137,16 @@ impl FrameScheduler {
         self.pending
     }
 
+    /// Coalesce drag motion to the next monitor-paced frame, independently of animation caps.
+    pub fn mark_pointer_motion(&mut self) {
+        self.pending = true;
+        self.pointer_motion = true;
+    }
+
     pub fn clear_pending(&mut self) {
         self.pending = false;
         self.input_urgent = false;
+        self.pointer_motion = false;
     }
 
     /// Records the start of a paint pass and checks whether the previous frame overran its budget.
@@ -166,7 +175,7 @@ impl FrameScheduler {
         let next = if self.input_urgent || monitor_dirty {
             self.last_presented + self.idle_gap
         } else {
-            let paced = self.animations.pace(self.refresh_interval, anim_cap);
+            let paced = if self.pointer_motion { self.refresh_interval } else { self.animations.pace(self.refresh_interval, anim_cap) };
             (self.last_frame_start + paced).max(self.last_presented + self.idle_gap)
         };
         if now >= next { FrameDecision::RenderNow } else { FrameDecision::WaitUntil(next) }
@@ -208,6 +217,22 @@ mod tests {
         s.mark_pending(true);
         assert!(matches!(s.decide(t0, Duration::ZERO, false), FrameDecision::WaitUntil(_)));
         assert_eq!(s.decide(t0 + Duration::from_millis(5), Duration::ZERO, false), FrameDecision::RenderNow);
+    }
+
+    #[test]
+    fn drag_motion_is_paced_by_the_monitor_even_with_slow_animations() {
+        let now = Instant::now();
+        for mhz in [60_000, 100_000, 144_000] {
+            let mut s = FrameScheduler::new(now);
+            s.set_refresh_rate_millihertz(Some(mhz));
+            s.animations.set_active(true);
+            s.mark_pointer_motion();
+            let deadline = now + s.refresh_interval();
+            assert_eq!(s.decide(now, Duration::from_millis(100), false), FrameDecision::WaitUntil(deadline));
+            assert_eq!(s.decide(deadline, Duration::from_millis(100), false), FrameDecision::RenderNow);
+            s.clear_pending();
+            assert_eq!(s.decide(deadline, Duration::ZERO, false), FrameDecision::Idle);
+        }
     }
 
     #[test]
