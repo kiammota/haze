@@ -7,7 +7,7 @@ The release prioritizes stability, responsiveness and coherent editing over new 
 ## 1. Runtime stabilization (P0)
 - [x] Preserve Hot/Warm/Cold sample residency; verify eviction, prefetch, bounded queues and pressure hysteresis without audio interruption.
 - [ ] Measure CPU, private memory, working set, GPU, handles and child processes for empty, FLP and HZ sessions; compare identical release builds and settings.
-- [ ] Investigate residual idle wakeups (37–39 loop steps/s in the documented HZ test despite zero paints); remove unnecessary polling, not legitimate device callbacks.
+- [x] Investigate residual idle wakeups (37–39 loop steps/s in the documented HZ test despite zero paints); remove unnecessary polling, not legitimate device callbacks.
 - [ ] Verify sleep/wake on input, playback, MIDI, recording, plugin events, resize and background task completion; prevent lost wakeups.
 - [x] Preserve tails, monitoring and active voices; park inactive workers and release project-owned resources after stop/close when safe.
 - [ ] Stress repeated project open/close, plugin editor open/close, seek, loop, device changes and suspend/resume; detect leaks, underruns and deadlocks.
