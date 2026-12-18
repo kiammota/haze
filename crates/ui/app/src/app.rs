@@ -3848,6 +3848,19 @@ impl App {
         self.animating() || crate::ui_events::has_pending_ui_events() || self.has_damage()
     }
 
+    /// Reasons the shell may need periodic scheduling. Kept for idle-wakeup diagnostics; callers
+    /// should use this only for instrumentation, not to add timers or polling to the event loop.
+    pub fn idle_wake_diagnostics(&self) -> (bool, bool, bool, bool, bool, bool) {
+        (
+            self.state.session.transport.playing(),
+            self.state.session.transport.has_master_signal(),
+            self.state.monitor.active() || self.state.mixer.meters.iter().any(|m| m.active()),
+            self.loading(),
+            !self.state.session.ext_pending.is_empty(),
+            crate::ui_events::has_pending_ui_events() || self.has_damage(),
+        )
+    }
+
     /// Take the pending damage: `None` = nothing to paint, `Some(None)` = whole frame, else the regions to repaint
     /// (all in one `paint_region`).
     /// A playlist scroll is resolved here (`resolve_scroll`): call it right before `paint_region`.

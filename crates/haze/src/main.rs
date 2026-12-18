@@ -742,15 +742,29 @@ impl Shell {
             log.steps += 1;
             let elapsed = now.saturating_duration_since(log.last_report);
             if elapsed >= Duration::from_secs(1) {
+                let (
+                    transport_playing,
+                    master_signal,
+                    meter_or_monitor,
+                    loading,
+                    external_pending,
+                    ui_pending_or_damage,
+                ) = self.app.idle_wake_diagnostics();
                 log.line(format_args!(
-                    "steps {} over {:.3} s schedule={} animating={} damage={} monitor={} pending_scheduler={}",
+                    "steps {} over {:.3} s schedule={} animating={} damage={} monitor={} pending_scheduler={} transport={} signal={} meters={} loading={} external={} ui_pending={}",
                     log.steps - log.last_steps,
                     elapsed.as_secs_f64(),
                     self.app.needs_schedule(),
                     self.app.animating(),
                     self.app.has_damage(),
                     self.app.monitor_dirty(),
-                    self.gfx.scheduler.is_pending()
+                    self.gfx.scheduler.is_pending(),
+                    transport_playing,
+                    master_signal,
+                    meter_or_monitor,
+                    loading,
+                    external_pending,
+                    ui_pending_or_damage
                 ));
                 log.last_steps = log.steps;
                 log.last_report = now;
