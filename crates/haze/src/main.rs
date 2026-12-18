@@ -1002,7 +1002,6 @@ impl ApplicationHandler for Shell {
         if let Some(log) = &mut self.frames {
             log.user_events += 1;
         }
-        WAKE_PENDING.store(false, std::sync::atomic::Ordering::Release);
         // Unless a modal loop (a plugin's menu, a file dialog) holds up winit's: then tick from here (see `stall`).
         if self.watchdog.take() {
             self.step(el, true);
@@ -1010,6 +1009,10 @@ impl ApplicationHandler for Shell {
     }
 
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+        // Clear only after the user event has reached the event-loop idle boundary. A producer that races
+        // this boundary may publish a second wake; it must remain represented rather than being collapsed
+        // by resetting the coalescing bit while the event is still in flight.
+        WAKE_PENDING.store(false, std::sync::atomic::Ordering::Release);
         self.step(el, false);
     }
 
@@ -2099,7 +2102,9 @@ mod stop_signal {
 fn wake_ui() {
     if !WAKE_PENDING.swap(true, std::sync::atomic::Ordering::AcqRel) {
         if let Some(proxy) = PROXY.get() {
-            let _ = proxy.send_event(());
+            if proxy.send_event(()).is_err() {
+                WAKE_PENDING.store(false, std::sync::atomic::Ordering::Release);
+            }
         }
     }
 }
@@ -2107,7 +2112,9 @@ fn wake_ui() {
 fn wake_ui_nonblocking() {
     if !WAKE_PENDING.swap(true, std::sync::atomic::Ordering::AcqRel) {
         if let Some(proxy) = PROXY.get() {
-            let _ = proxy.send_event(());
+            if proxy.send_event(()).is_err() {
+                WAKE_PENDING.store(false, std::sync::atomic::Ordering::Release);
+            }
         }
     }
 }

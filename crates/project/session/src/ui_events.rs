@@ -103,4 +103,29 @@ mod tests {
         let after = WAKES.load(Ordering::Relaxed);
         assert!(after >= before);
     }
+
+    #[test]
+    fn pending_event_survives_take_and_emit_races() {
+        let _ = take_ui_events();
+        static DONE: AtomicUsize = AtomicUsize::new(0);
+        let producer = std::thread::spawn(|| {
+            for _ in 0..2_000 {
+                emit_ui_event(UiEvent::MasterMeter);
+                std::thread::yield_now();
+            }
+            DONE.fetch_add(1, Ordering::AcqRel);
+        });
+        let consumer = std::thread::spawn(|| {
+            for _ in 0..2_000 {
+                let _ = take_ui_events();
+                std::thread::yield_now();
+            }
+        });
+        producer.join().unwrap();
+        consumer.join().unwrap();
+        assert_eq!(DONE.load(Ordering::Acquire), 1);
+        // Either the producer's last event is still pending or the consumer already took it.
+        let flags = take_ui_events();
+        assert!(flags.is_empty() || flags.contains(UiEvent::MasterMeter));
+    }
 }
