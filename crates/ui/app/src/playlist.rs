@@ -1235,12 +1235,9 @@ pub fn source_for(s: &State, track: u16) -> ClipSource {
     track_info(&s.session, track).and_then(|t| t.clip_lock).unwrap_or_else(|| source(s))
 }
 
-/// What clips sharing source `src` are (`crate::motion::key`): they flash together (spec: ui/animations.md §4.7).
-pub fn source_key(src: ClipSource) -> u64 {
-    crate::motion::key(match src {
-        ClipSource::Pattern(n) => (0u8, n),
-        ClipSource::Channel(ch) => (1u8, ch),
-    })
+/// A clicked playlist clip's animation key.
+pub fn clip_key(i: usize) -> u64 {
+    crate::motion::key((2u8, i))
 }
 
 /// The playlist's snap setting with Main read as the global snap (§4); Events and Markers have no unit, as (none).
@@ -3061,8 +3058,7 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 s.playlist.last_clip = (!double).then_some((ci, now));
                 let opens = audio.map(|_| crate::shortcuts::clip_double_click(alt));
                 if double && opens != Some(None) {
-                    // The clips sharing its source flash (spec: ui/animations.md §4.7).
-                    s.motion.get_mut().flash(source_key(c.source));
+                    s.motion.get_mut().flash(clip_key(ci));
                     if let Some(row) = audio {
                         if opens == Some(Some(crate::shortcuts::ClipOpen::Channel)) {
                             s.rack.select_only(row);
@@ -6293,6 +6289,11 @@ pub fn fill_cpu(s: &crate::session::Session, key: usize, menu: &mut Popup) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clicked_clip_animation_keys_are_distinct() {
+        assert_ne!(clip_key(0), clip_key(1));
+    }
 
     fn app() -> App {
         let mut app = App::new(None);

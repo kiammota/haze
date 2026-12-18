@@ -97,8 +97,8 @@ const HOVER_ARRIVED: f64 = 0.01;
 /// How long a hover that is on is kept unpainted (s), to fade out when the mouse leaves it, however long it rests there.
 /// Past that, its control is taken to be gone.
 const HOVER_REST: f64 = 3600.0;
-/// A functional flash lasts 400 ms and peaks at 60 % (§4.7).
-pub const FLASH: Duration = Duration::from_millis(400);
+/// A functional flash lasts 250 ms and peaks at 60 % (§4.7).
+pub const FLASH: Duration = Duration::from_millis(250);
 const FLASH_PEAK: f32 = 0.6;
 /// A loading sweep crosses a clip every 1.2 s (§4.8).
 pub const SWEEP: Duration = Duration::from_millis(1200);
@@ -997,8 +997,8 @@ impl Motion {
 
     // ------------------------------------------------------------------------------------------------ flashes
 
-    /// Lights everything that is `what` (the clips playing one source, after a double-click on one of them): a pulse
-    /// up to 60 % and back over 400 ms; at Off a still tint for as long (feedback: it shows at every level, spec:
+    /// Lights everything that is `what` (for example the clip clicked in the playlist): a pulse
+    /// up to 60 % and back over 250 ms; at Off a still tint for as long (feedback: it shows at every level, spec:
     /// ui/animations.md §4.7).
     pub fn flash(&mut self, what: u64) {
         if anim::still() {
@@ -1240,19 +1240,19 @@ mod tests {
         m.flash(5);
         assert_eq!(m.flash_of(5, area), 0.0, "it rises");
         assert_eq!(m.flash_of(6, area), 0.0, "only what was asked for");
+        anim::advance(63);
+        assert!((m.flash_of(5, area) - FLASH_PEAK).abs() < 0.003);
         anim::advance(100);
-        assert!((m.flash_of(5, area) - FLASH_PEAK).abs() < 1e-3);
-        anim::advance(200);
         let late = m.flash_of(5, area);
         assert!(late > 0.0 && late < FLASH_PEAK);
-        anim::advance(101);
+        anim::advance(88);
         m.begin_frame(None);
         assert_eq!(m.flash_of(5, area), 0.0);
         assert!(!m.moving());
         anim::set_level(Level::Off);
         m.flash(5);
         assert_eq!(m.flash_of(5, area), FLASH_PEAK, "a still tint at Off");
-        anim::advance(399);
+        anim::advance(249);
         assert_eq!(m.flash_of(5, area), FLASH_PEAK);
         anim::advance(2);
         assert_eq!(m.flash_of(5, area), 0.0);
