@@ -20,6 +20,23 @@ When an asset is a PCM WAV file, HZ v2 may encode it losslessly as FLAC and stor
 bits per sample in `assets/index.json`. The physical entry is named by SHA-256 and deduplicated. If conversion fails,
 the original bytes remain preserved as `codec=original`.
 
+## Portability and binary contract
+
+HZ integers in indexes and compact binary chunks are written little-endian. Compact IEEE-754 floating-point values
+must be finite; NaN and infinity are rejected where decoded. Strings are UTF-8 and entry names use `/` separators
+only. Entry names are never interpreted as native filesystem paths, and traversal or absolute names are rejected.
+
+CRC32 detects accidental payload corruption; SHA-256 identifies chunk content. Neither provides authentication:
+an attacker who can modify a file can also replace or recompute integrity metadata.
+
+Plugin states and assets remain opaque. Container validation does not make third-party plugin state safe to execute;
+plugins may contain vulnerabilities independent of HZ validation.
+
+## Implementation modules
+
+The HZ crate separates format constants, limits, explicit endian readers, CRC/SHA helpers, Zstandard handling,
+typed errors and container implementation. The public `lib.rs` remains the compatibility facade for Haze.
+
 Core entries:
 
 - `manifest.json`: magic, format version, Haze version, project ID, PPQ and initial BPM.

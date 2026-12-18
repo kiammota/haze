@@ -6,8 +6,18 @@
 //! metadata. HZ v1 preserves the existing Haze/FLP project model in `project.hzm` so this first slice does not lose
 //! plugin wrappers or unknown FLP events. Future HZ chunks can be added beside it without changing the container.
 
+mod checksum;
+mod compression;
+mod endian;
+mod error;
+mod format;
+mod limits;
+
+pub use error::HzError;
+pub use format::{FORMAT_VERSION, MAGIC, MANIFEST, PROJECT_CHUNK};
+pub use endian::{read_f32_le, read_f64_le, read_u16_le, read_u32_le, read_u64_le};
+
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, Write};
@@ -15,14 +25,10 @@ use std::path::Path;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-pub const MAGIC: &str = "HAZE-HZ";
-pub const FORMAT_VERSION: u32 = 2;
-pub const PROJECT_CHUNK: &str = "project.hzm";
-pub const MANIFEST: &str = "manifest.json";
 pub const INDEX: &str = "index.json";
-pub const MAX_ENTRIES: usize = 10_000;
-pub const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
-pub const MAX_CHUNK_BYTES: u64 = 512 * 1024 * 1024;
+pub const MAX_ENTRIES: usize = limits::LIMITS.max_entries;
+pub const MAX_FILE_BYTES: u64 = limits::LIMITS.max_file_bytes;
+pub const MAX_CHUNK_BYTES: u64 = limits::LIMITS.max_chunk_bytes;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Manifest {
@@ -116,14 +122,26 @@ pub struct WriteMetrics {
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
-    let mut digest = Sha256::new();
-    digest.update(bytes);
-    digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
+    checksum::sha256_hex(bytes)
 }
 
 fn safe_name(name: &str) -> bool {
+    if name.is_empty()
+        || name.len() > limits::LIMITS.max_string_bytes
+        || name.chars().any(|c| c.is_control())
+        || name.contains('\\')
+        || name.starts_with('/')
+    {
+        return false;
+    }
     let path = std::path::Path::new(name);
-    !name.is_empty() && path.components().all(|component| matches!(component, std::path::Component::Normal(_)))
+    path.components().all(|component| match component {
+        std::path::Component::Normal(part) => {
+            let text = part.to_string_lossy();
+            text != "." && text != ".." && !text.ends_with(':')
+        }
+        _ => false,
+    })
 }
 
 fn varint_u64(out: &mut Vec<u8>, mut value: u64) {
@@ -272,6 +290,7 @@ fn prepare_asset(asset: &Asset) -> PreparedAsset {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn write_atomic(
     target: &Path,
     haze_version: &str,
@@ -286,6 +305,7 @@ pub fn write_atomic(
         .map(|_| ())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn write_atomic_v2(
     target: &Path,
     haze_version: &str,
@@ -300,6 +320,7 @@ pub fn write_atomic_v2(
     write_atomic_impl(target, haze_version, project_id, ppq, bpm, project, plugin_states, assets, patterns, &[], true)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn write_atomic_complete(
     target: &Path,
     haze_version: &str,
@@ -327,6 +348,7 @@ pub fn write_atomic_complete(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_atomic_impl(
     target: &Path,
     haze_version: &str,
@@ -346,7 +368,9 @@ fn write_atomic_impl(
     if project.len() as u64 > MAX_CHUNK_BYTES {
         return Err("HZ project chunk exceeds the safe size limit".into());
     }
-    if plugin_states.len().saturating_add(assets.len()) > 4096 {
+    if plugin_states.len().saturating_add(assets.len())
+        > limits::LIMITS.max_plugin_states.saturating_add(limits::LIMITS.max_assets)
+    {
         return Err("HZ holds too many plugin or asset chunks".into());
     }
     let parent = target.parent().unwrap_or_else(|| Path::new("."));
@@ -531,7 +555,7 @@ fn write_entry(
     let must_stay_structured =
         name == MANIFEST || name == INDEX || name.ends_with("/index.json") || name == "index.json";
     let (payload, codec) = if bytes.len() >= 256 && !must_stay_structured {
-        let encoded = zstd::encode_all(bytes, 3).map_err(|e| e.to_string())?;
+        let encoded = compression::encode_zstd(bytes, 3).map_err(|e| e.to_string())?;
         if encoded.len() + 16 < bytes.len() { (encoded, "zstd") } else { (bytes.to_vec(), "stored") }
     } else {
         (bytes.to_vec(), "stored")
@@ -555,6 +579,7 @@ fn write_entry(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_entry_incremental(
     zip: &mut ZipWriter<File>,
     name: &str,
@@ -580,19 +605,7 @@ fn write_entry_incremental(
 }
 
 fn crc32(bytes: &[u8]) -> u32 {
-    let mut table = [0u32; 256];
-    for i in 0u32..256 {
-        let mut crc = i;
-        for _ in 0..8 {
-            crc = if crc & 1 != 0 { (crc >> 1) ^ 0xedb88320 } else { crc >> 1 };
-        }
-        table[i as usize] = crc;
-    }
-    let mut crc = 0xffff_ffffu32;
-    for &byte in bytes {
-        crc = table[((crc ^ u32::from(byte)) & 0xff) as usize] ^ (crc >> 8);
-    }
-    !crc
+    checksum::crc32(bytes)
 }
 
 fn crate_replace(target: &Path, temp: &Path) -> Result<(), String> {
@@ -615,6 +628,10 @@ fn crate_replace(target: &Path, temp: &Path) -> Result<(), String> {
     }
 }
 
+pub fn read_project_typed(target: &Path) -> Result<Vec<u8>, HzError> {
+    read_project(target).map_err(HzError::InvalidContainer)
+}
+
 pub fn read_project(target: &Path) -> Result<Vec<u8>, String> {
     let file = File::open(target).map_err(|e| e.to_string())?;
     let mut zip = ZipArchive::new(file).map_err(|e| format!("invalid HZ container: {e}"))?;
@@ -623,6 +640,15 @@ pub fn read_project(target: &Path) -> Result<Vec<u8>, String> {
     }
     let manifest = read_entry_limited(&mut zip, MANIFEST, 4 * 1024 * 1024)?;
     let manifest: Manifest = serde_json::from_slice(&manifest).map_err(|e| format!("invalid HZ manifest: {e}"))?;
+    if manifest.project_id.len() > limits::LIMITS.max_string_bytes
+        || manifest.haze_version.len() > limits::LIMITS.max_string_bytes
+        || manifest.project_id.contains('\0')
+        || manifest.haze_version.contains('\0')
+        || manifest.ppq == 0
+        || manifest.bpm.is_some_and(|bpm| !bpm.is_finite() || bpm <= 0.0)
+    {
+        return Err("invalid HZ manifest fields".into());
+    }
     if manifest.magic != MAGIC || !matches!(manifest.format_version, 1 | FORMAT_VERSION) {
         return Err(format!("unsupported HZ container: magic={} version={}", manifest.magic, manifest.format_version));
     }
@@ -634,6 +660,9 @@ pub fn read_project(target: &Path) -> Result<Vec<u8>, String> {
     let mut total = 0u64;
     let mut names = std::collections::BTreeSet::new();
     let mut project_entry = None;
+    if index.chunks.len() > limits::LIMITS.max_entries {
+        return Err("HZ index contains too many chunks".into());
+    }
     for entry in &index.chunks {
         if !safe_name(&entry.name) {
             return Err(format!("unsafe HZ entry name: {}", entry.name));
@@ -641,15 +670,41 @@ pub fn read_project(target: &Path) -> Result<Vec<u8>, String> {
         if entry.uncompressed_size > MAX_CHUNK_BYTES {
             return Err(format!("HZ chunk {} exceeds the safe size limit", entry.name));
         }
+        if entry.compressed_size > MAX_CHUNK_BYTES || entry.compressed_size == 0 && entry.uncompressed_size != 0 {
+            return Err(format!("invalid HZ sizes for chunk {}", entry.name));
+        }
+        if entry.codec == "zstd"
+            && entry.compressed_size > 0
+            && entry.uncompressed_size / entry.compressed_size > limits::LIMITS.max_decompression_ratio
+        {
+            return Err(format!("HZ chunk {} has excessive decompression expansion", entry.name));
+        }
+        if !matches!(entry.codec.as_str(), "stored" | "zstd" | "deflate") {
+            return Err(format!("unsupported HZ codec {} for {}", entry.codec, entry.name));
+        }
+        if entry.sha256.as_ref().is_some_and(|sha| sha.len() != 64 || !sha.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        {
+            return Err(format!("invalid HZ SHA-256 for chunk {}", entry.name));
+        }
         total = total.checked_add(entry.uncompressed_size).ok_or_else(|| "HZ size overflow".to_string())?;
-        if total > MAX_FILE_BYTES {
-            return Err("HZ container exceeds the safe size limit".into());
+        if total > limits::LIMITS.max_total_uncompressed_bytes {
+            return Err("HZ container exceeds the decompressed safe size limit".into());
         }
         if !names.insert(entry.name.clone()) {
             return Err(format!("duplicate HZ chunk: {}", entry.name));
         }
         if entry.name == PROJECT_CHUNK {
             project_entry = Some(entry.clone());
+        }
+    }
+    let actual_names: std::collections::BTreeSet<String> =
+        zip.file_names().filter_map(|name| name.ok().map(|name| name.into_owned())).collect();
+    if actual_names.len() != zip.len() {
+        return Err("HZ container contains duplicate entry names".into());
+    }
+    for name in &names {
+        if !actual_names.contains(name) {
+            return Err(format!("HZ index references missing chunk {name}"));
         }
     }
     let project_entry = project_entry.ok_or_else(|| "HZ index has no project chunk".to_string())?;
@@ -672,8 +727,22 @@ pub fn read_manifest_and_index(target: &Path) -> Result<(Manifest, Index), Strin
     }
     let manifest = read_entry_limited(&mut zip, MANIFEST, 4 * 1024 * 1024)?;
     let manifest: Manifest = serde_json::from_slice(&manifest).map_err(|e| format!("invalid HZ manifest: {e}"))?;
+    if manifest.magic != MAGIC || !matches!(manifest.format_version, 1 | FORMAT_VERSION) {
+        return Err(format!("unsupported HZ container: magic={} version={}", manifest.magic, manifest.format_version));
+    }
     let index = read_entry_limited(&mut zip, INDEX, 16 * 1024 * 1024)?;
     let index: Index = serde_json::from_slice(&index).map_err(|e| format!("invalid HZ index: {e}"))?;
+    if index.format_version != manifest.format_version || index.chunks.len() > limits::LIMITS.max_entries {
+        return Err("invalid HZ index".into());
+    }
+    for entry in &index.chunks {
+        if !safe_name(&entry.name)
+            || entry.uncompressed_size > MAX_CHUNK_BYTES
+            || entry.compressed_size > MAX_CHUNK_BYTES
+        {
+            return Err(format!("invalid HZ chunk index entry {}", entry.name));
+        }
+    }
     Ok((manifest, index))
 }
 
@@ -704,19 +773,7 @@ fn read_chunk_limited<R: Read + Seek>(
     let stored = read_entry_limited(zip, &entry.name, limit.max(entry.compressed_size))?;
     let decoded = match entry.codec.as_str() {
         "stored" => stored,
-        "zstd" => {
-            let decoder = zstd::stream::read::Decoder::new(stored.as_slice())
-                .map_err(|e| format!("invalid Zstandard chunk {}: {e}", entry.name))?;
-            let mut decoded = Vec::new();
-            decoder
-                .take(limit.saturating_add(1))
-                .read_to_end(&mut decoded)
-                .map_err(|e| format!("invalid Zstandard chunk {}: {e}", entry.name))?;
-            if decoded.len() as u64 > limit {
-                return Err(format!("HZ chunk {} exceeds the decompressed size limit", entry.name));
-            }
-            decoded
-        }
+        "zstd" => compression::decode_zstd(&stored, limit, &entry.name).map_err(|error| error.to_string())?,
         "deflate" => stored,
         other => return Err(format!("unsupported HZ codec {other} for {}", entry.name)),
     };
@@ -958,6 +1015,27 @@ mod tests {
         }]);
         assert_eq!(&encoded[..8], b"HZAUTO01");
         assert!(encoded.windows(8).any(|window| window == 1.25f64.to_le_bytes()));
+    }
+
+    #[test]
+    fn hz_portable_endian_fixture_values_are_explicit() {
+        assert_eq!(endian::read_u16_le(&[0x34, 0x12], 0), Some(0x1234));
+        assert_eq!(endian::read_u32_le(&[0x78, 0x56, 0x34, 0x12], 0), Some(0x12345678));
+        assert_eq!(endian::read_u64_le(&[8, 7, 6, 5, 4, 3, 2, 1], 0), Some(0x0102030405060708));
+        assert_eq!(endian::read_f32_le(&1.25f32.to_le_bytes(), 0), Some(1.25));
+        assert_eq!(endian::read_f64_le(&1.25f64.to_le_bytes(), 0), Some(1.25));
+        assert!(endian::read_f64_le(&f64::NAN.to_le_bytes(), 0).is_none());
+    }
+
+    #[test]
+    fn hz_safe_names_reject_portability_and_traversal_paths() {
+        assert!(safe_name("plugins/123.state"));
+        assert!(safe_name("assets/audio.flac"));
+        assert!(!safe_name("../secret"));
+        assert!(!safe_name(r"..\secret"));
+        assert!(!safe_name("/absolute"));
+        assert!(!safe_name("C:/secret"));
+        assert!(!safe_name("bad/name\u{0000}"));
     }
 
     #[test]
