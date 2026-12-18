@@ -2411,7 +2411,7 @@ impl Audio {
     /// `carry`: the engine on the stream rings out tails that go on into this playback (`Engine::carry_on`).
     fn start(&mut self, project: Project, mode: PlayMode, generation: u64, at: At, carry: bool) -> Result<(), String> {
         let (rate, pairs) = self.stream().map(|s| (s.rate, s.pairs))?;
-        let ready = if at.tick == 0.0 && !at.paused && at.count_in == 0 {
+        let ready = if !at.paused && at.count_in == 0 {
             self.prepared.as_mut().filter(|p| p.project == project).and_then(|p| {
                 let i = p.graphs.iter().position(|(m, _)| *m == mode)?;
                 Some(p.graphs.swap_remove(i).1)
@@ -2423,7 +2423,18 @@ impl Audio {
         if ready.is_some() {
             self.shared.prepared_hits.fetch_add(1, Ordering::Release);
         }
+        let was_ready = ready.is_some();
         let mut e = ready.unwrap_or_else(|| self.build(&project, mode, Kind::Song, at, rate, pairs));
+        // A prepared graph can be positioned before it is handed to the feeder. Rebuilding it for
+        // every nonzero start makes Play depend on the size of the entire project.
+        if was_ready && at.tick > 0.0 {
+            e.set_truncated_on_transport(at.truncated);
+            e.seek_tick(at.tick as u64);
+            let tempo = project.tick_tempo(project.tempo.unwrap_or(140.0));
+            self.shared
+                .position
+                .store(engine::laws::tick_to_frame(at.tick, project.ppq.max(1), tempo, rate), Ordering::Relaxed);
+        }
         // Preferences and recording state may have changed since the graph was prepared.
         e.set_run_on(run_on_flag());
         e.set_nudge(nudge_flag());
@@ -3878,6 +3889,20 @@ mod tests {
         t.play(&project, PlayMode::Pattern(1), 0.0);
         wait_for(|| t.shared.prepared_hits.load(Ordering::Acquire) > 0);
         assert_eq!(t.shared.prepared_hits.load(Ordering::Acquire), 1);
+        assert_eq!(t.device_opens(), opens);
+        t.stop();
+    }
+
+    #[test]
+    fn starting_away_from_zero_reuses_the_prepared_graph() {
+        let _sim = Sim::new();
+        let (_, project) = looping_engine();
+        let t = Transport::new(None);
+        t.update(&project);
+        wait_for(|| t.shared.prepared_ready.load(Ordering::Acquire) > 0);
+        let opens = t.device_opens();
+        t.play(&project, PlayMode::Pattern(1), 96.0);
+        wait_for(|| t.shared.prepared_hits.load(Ordering::Acquire) > 0);
         assert_eq!(t.device_opens(), opens);
         t.stop();
     }

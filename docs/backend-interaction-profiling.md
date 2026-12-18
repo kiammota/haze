@@ -33,3 +33,11 @@ Run `cargo test -p session --lib profile_play_after_idle -- --ignored --nocaptur
 The shell was cross-checked for `x86_64-unknown-linux-gnu`. The presentation shader was validated with Naga. Full Linux build and native Wayland, Hyprland, X11, GPU, multi-monitor and fractional scaling tests were unavailable on this Windows host. GPU presentation still uses the existing CPU rasterizer and falls back to softbuffer on initialization or presentation failure.
 
 Image-Line references include [performance](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/app_opt.htm), [audio settings](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/envsettings_audio.htm) and [Playlist performance](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/playlist_performance.htm). The Haze implementation does not assume access to FL Studio internals.
+
+## Windows WASAPI loopback
+
+The opt-in `wasapi_play_latency` test measures from the start of the UI's pattern project preparation through the first signal captured by WASAPI loopback. It plays an audible tone on the default output. It does not measure the analog speaker output or physical input dispatch.
+
+On Realtek shared output at 48 kHz, with one million notes and two seconds idle between starts, three runs measured 235.33, 237.35 and 255.73 ms before reusing the prepared graph for nonzero starts. Afterward they measured 45.63, 58.40 and 58.32 ms. A separate run with ten seconds idle measured 45.04, 57.09 and 67.21 ms. WASAPI loopback reported an initial buffer overrun/underrun, so these results do not establish zero hardware underruns.
+
+Run with `HAZE_LATENCY_NOTES=1000000` and `HAZE_LATENCY_IDLE_MS=2000` using `cargo test -p session --test wasapi_play_latency --features test-util -- --ignored --nocapture`. The test requires an available default Windows output in shared mode with an f32 format.
