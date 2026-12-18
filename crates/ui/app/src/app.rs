@@ -19,7 +19,7 @@ use model::{ChannelKind, Note, Project};
 #[cfg(test)]
 use model::Pattern;
 use theme::{Design, Palette, Theme};
-use ui::{Canvas, Rect};
+use ui::{Canvas, Font, Rect};
 use crate::keys::KeyCode;
 
 use crate::piano::{self, Geom, Overlay, PianoState, Tool};
@@ -1641,10 +1641,34 @@ impl State {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ProjectSaveStatus {
+    #[default]
+    Idle,
+    Preparing,
+    Serializing,
+    Compressing,
+    Writing,
+    Verifying,
+    Completed,
+    Failed,
+}
+
+struct ProjectSave {
+    target: PathBuf,
+    result: std::sync::mpsc::Receiver<Result<(u64, u64), String>>,
+    progress: std::sync::Arc<std::sync::Mutex<(String, f32)>>,
+}
+
 pub struct App {
     pub state: State,
     pub theme: Theme,
     opening: Option<ProjectOpening>,
+    project_save: Option<ProjectSave>,
+    project_save_pending: Option<(PathBuf, u64)>,
+    project_save_revision: u64,
+    project_save_observed_dirty: bool,
+    project_save_status: ProjectSaveStatus,
     /// Set after the graphics restart confirmation; the shell exits and launches a new process.
     pub restart_requested: bool,
     /// The dropout log's watch (`crate::dropout_log`), and whether the transport played at the last tick: a start is
@@ -1996,6 +2020,11 @@ impl App {
             },
             theme: load_theme(),
             opening: None,
+            project_save: None,
+            project_save_pending: None,
+            project_save_revision: 0,
+            project_save_observed_dirty: false,
+            project_save_status: ProjectSaveStatus::Idle,
             restart_requested: false,
             hits: Vec::new(),
             keep: Keep::default(),
@@ -2208,6 +2237,7 @@ impl App {
             Ok((file, project)) => {
                 crate::project_io::open_in(&mut self.state.session, file, project, path.clone());
                 self.forget_project_ui();
+                self.project_save_tick();
                 let s = &mut self.state;
                 crate::project_info_ui::opened(s);
                 s.message = Some(format!("Opened {}", path.display()));
@@ -2358,13 +2388,152 @@ impl App {
 
     /// Saves the project to `target`; a file over the Project data size warning is said (`App::size_notice`).
     pub fn save_to(&mut self, target: PathBuf) {
-        if let Some(bytes) = self.write_project(target, &mut |_| {}) {
+        #[cfg(test)]
+        if let Some(bytes) = self.write_project(target.clone(), &mut |_| {}) {
             self.size_notice(bytes);
+            return;
+        }
+        #[cfg(not(test))]
+        self.start_project_save(target);
+    }
+
+    /// Compact, non-modal save state for the interface. Values are indeterminate unless a real stage fraction exists.
+    pub fn project_save_indicator(&self) -> Option<(ProjectSaveStatus, String)> {
+        if self.project_save_status == ProjectSaveStatus::Idle {
+            return None;
+        }
+        let text = match self.project_save_status {
+            ProjectSaveStatus::Idle => "Idle",
+            ProjectSaveStatus::Preparing => "Preparing snapshot",
+            ProjectSaveStatus::Serializing => "Serializing changes",
+            ProjectSaveStatus::Compressing => "Compressing chunks",
+            ProjectSaveStatus::Writing => "Writing file",
+            ProjectSaveStatus::Verifying => "Verifying integrity",
+            ProjectSaveStatus::Completed => "Saving completed",
+            ProjectSaveStatus::Failed => "Saving failed",
+        };
+        Some((self.project_save_status, text.to_string()))
+    }
+
+    fn start_project_save(&mut self, target: PathBuf) {
+        if self.project_save.is_some() {
+            let revision = self.project_save_revision.saturating_add(1);
+            self.project_save_pending = Some((target, revision));
+            self.project_save_status = ProjectSaveStatus::Preparing;
+            self.invalidate();
+            return;
+        }
+
+        crate::project_io::store_samplers(&mut self.state.session);
+        let s = &mut self.state;
+        crate::playlist::store_view(s);
+        let extra = crate::lemon_state_ui::events(s, &s.session.plugins);
+        let work = crate::project_info_ui::saved_work_time(s);
+        let folder = crate::data_folder_ui::saved_folder(s);
+        let mut stamp = |p: &mut model::Project| {
+            p.work_time = Some(work);
+            if let (Some(dir), Some(df)) = (&folder, p.data_folder.as_mut()) {
+                df.folder = dir.clone();
+            }
+        };
+        let revision = self.project_save_revision.saturating_add(1);
+        self.project_save_revision = revision;
+        let snapshot = match crate::project_io::prepare_save_snapshot(
+            &mut self.state.session,
+            &target,
+            revision,
+            extra,
+            &mut stamp,
+        ) {
+            Ok(snapshot) => snapshot,
+            Err(error) => {
+                self.project_save_status = ProjectSaveStatus::Failed;
+                self.state.message = Some(format!("Save failed: {error}"));
+                self.invalidate();
+                return;
+            }
+        };
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        let progress = std::sync::Arc::new(std::sync::Mutex::new(("Preparing snapshot".to_string(), 0.0)));
+        let worker_progress = progress.clone();
+        let worker_target = target.clone();
+        let worker = std::thread::Builder::new().name("haze-project-save".into()).spawn(move || {
+            if let Ok(mut current) = worker_progress.lock() {
+                *current = ("Serializing changes".to_string(), 0.0);
+            }
+            let result = crate::project_io::execute_save_snapshot(snapshot);
+            if let Ok(mut current) = worker_progress.lock() {
+                *current = (
+                    if result.is_ok() { "Verifying integrity".to_string() } else { "Save failed".to_string() },
+                    if result.is_ok() { 1.0 } else { 0.0 },
+                );
+            }
+            let _ = tx.send(result.map(|size| (revision, size)));
+        });
+        if worker.is_err() {
+            self.project_save_status = ProjectSaveStatus::Failed;
+            self.state.message = Some("Save failed: could not start the background writer".into());
+            self.invalidate();
+            return;
+        }
+        self.project_save_status = ProjectSaveStatus::Preparing;
+        self.state.message = Some("Saving project...".into());
+        self.project_save = Some(ProjectSave { target: worker_target, result: rx, progress });
+        self.invalidate();
+    }
+
+    fn project_save_tick(&mut self) {
+        let Some(save) = self.project_save.as_ref() else { return };
+        match save.result.try_recv() {
+            Ok(Ok((revision, bytes))) => {
+                let target = save.target.clone();
+                self.project_save = None;
+                if revision == self.project_save_revision {
+                    crate::templates::remember(&target);
+                    crate::recent::add(&target);
+                    self.mark_saved();
+                    self.size_notice(bytes);
+                    self.project_save_status = ProjectSaveStatus::Completed;
+                    self.state.message = Some(format!("Saved {}", target.display()));
+                } else {
+                    self.project_save_status = ProjectSaveStatus::Preparing;
+                }
+                if let Some((pending, pending_revision)) = self.project_save_pending.take() {
+                    self.project_save_revision = pending_revision;
+                    self.start_project_save(pending);
+                }
+                self.invalidate();
+            }
+            Ok(Err(error)) => {
+                self.project_save = None;
+                self.project_save_pending = None;
+                self.project_save_status = ProjectSaveStatus::Failed;
+                self.state.message = Some(format!("Save failed: {error}"));
+                self.invalidate();
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                if let Ok(progress) = save.progress.lock() {
+                    if progress.0.contains("Serializing") {
+                        self.project_save_status = ProjectSaveStatus::Serializing;
+                    } else if progress.0.contains("Verifying") {
+                        self.project_save_status = ProjectSaveStatus::Verifying;
+                    }
+                }
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.project_save = None;
+                self.project_save_pending = None;
+                self.project_save_status = ProjectSaveStatus::Failed;
+                self.state.message = Some("Save failed: the background writer stopped unexpectedly".into());
+                self.invalidate();
+            }
         }
     }
 
     /// Writes the project to `target`: the size of the file written, None when the save failed. `edit` changes what is
     /// written (not the project), once the project's state is gathered.
+    #[cfg(test)]
     fn write_project(&mut self, target: PathBuf, edit: &mut dyn FnMut(&mut model::Project)) -> Option<u64> {
         let (result, message) = self.write_with(&target, edit, false);
         self.state.message = Some(message);
@@ -4797,6 +4966,16 @@ impl App {
         }
         let s = &mut self.state;
         let edited = s.session.dirty || s.session.project.written_at().is_some();
+        if edited != self.project_save_observed_dirty {
+            self.project_save_observed_dirty = edited;
+            if edited {
+                self.project_save_revision = self.project_save_revision.saturating_add(1);
+            }
+        }
+        if s.session.plugin_edited && !edited {
+            self.project_save_revision = self.project_save_revision.saturating_add(1);
+            self.project_save_observed_dirty = true;
+        }
         s.session.control.settle_tick(&mut s.session.project, edited);
         // Note properties close when the piano roll shows another pattern (spec: ui/piano-note-properties.md §1).
         if crate::note_props::follow(s) {
@@ -5292,6 +5471,34 @@ impl App {
             crate::loading_ui::panel(canvas, &self.theme.colors, "Exporting", &status, *p);
             let hover = crate::export_abort::button_rect(canvas.size()).contains(self.mouse.0, self.mouse.1);
             crate::export_abort::paint(canvas, &self.theme.colors, hover);
+        }
+        if let Some((status, text)) = self.project_save_indicator() {
+            if matches!(
+                status,
+                ProjectSaveStatus::Preparing
+                    | ProjectSaveStatus::Serializing
+                    | ProjectSaveStatus::Compressing
+                    | ProjectSaveStatus::Writing
+                    | ProjectSaveStatus::Verifying
+                    | ProjectSaveStatus::Completed
+                    | ProjectSaveStatus::Failed
+            ) {
+                let font = Font::new(13);
+                let width = canvas.text_width(font, &text).ceil() + 24.0;
+                let screen = canvas.size();
+                let rect = Rect::new(screen.0 - width - 12.0, screen.1 - 34.0, width, 24.0);
+                let background = match status {
+                    ProjectSaveStatus::Failed => self.theme.colors.s(0x6a3030),
+                    ProjectSaveStatus::Completed => self.theme.colors.s(0x355a3d),
+                    _ => self.theme.colors.s(0x30343a),
+                };
+                canvas.fill_rect(rect, background);
+                canvas.fill_rect(
+                    Rect::new(rect.x, rect.bottom() - 2.0, rect.w, 2.0),
+                    self.theme.colors.rack_inset_border,
+                );
+                canvas.text_center(font, rect, self.theme.colors.text, &text);
+            }
         }
     }
 

@@ -472,8 +472,21 @@ pub fn write_atomic(
     plugin_states: &[PluginState],
     assets: &[Asset],
 ) -> Result<(), String> {
-    write_atomic_impl(target, haze_version, project_id, ppq, bpm, project, plugin_states, assets, &[], &[], true, &HazeMetadata::default())
-        .map(|_| ())
+    write_atomic_impl(
+        target,
+        haze_version,
+        project_id,
+        ppq,
+        bpm,
+        project,
+        plugin_states,
+        assets,
+        &[],
+        &[],
+        true,
+        &HazeMetadata::default(),
+    )
+    .map(|_| ())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -488,7 +501,20 @@ pub fn write_atomic_v2(
     assets: &[Asset],
     patterns: &[CompactPattern],
 ) -> Result<WriteMetrics, String> {
-    write_atomic_impl(target, haze_version, project_id, ppq, bpm, project, plugin_states, assets, patterns, &[], true, &HazeMetadata::default())
+    write_atomic_impl(
+        target,
+        haze_version,
+        project_id,
+        ppq,
+        bpm,
+        project,
+        plugin_states,
+        assets,
+        patterns,
+        &[],
+        true,
+        &HazeMetadata::default(),
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -569,6 +595,7 @@ fn write_atomic_impl(
     let mut metrics = WriteMetrics::default();
     let old_manifest_and_index = if incremental { read_manifest_and_index(target).ok() } else { None };
     let old_index = old_manifest_and_index.as_ref().map(|(_, index)| index);
+    let reused_payloads = load_reused_payload_cache(target, old_index);
     let saved_project_id = old_manifest_and_index
         .as_ref()
         .map(|(manifest, _)| manifest.project_id.clone())
@@ -616,55 +643,79 @@ fn write_atomic_impl(
         let manifest_bytes = serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?;
         write_entry(&mut zip, MANIFEST, &manifest_bytes, &mut chunks, "manifest", 1)?;
         let default_metadata = [
-            ("meta/project.json", serde_json::json!({
-                "schema": "haze.meta.project",
-                "schema_version": 1,
-                "revision": 1,
-                "lineage": {"derived_from": null}
-            })),
-            ("meta/people.json", serde_json::json!({
-                "schema": "haze.meta.people",
-                "schema_version": 1,
-                "people": []
-            })),
-            ("meta/timeline.json", serde_json::json!({
-                "schema": "haze.meta.timeline",
-                "schema_version": 1,
-                "total_edit_seconds": 0
-            })),
-            ("meta/software.json", serde_json::json!({
-                "schema": "haze.meta.software",
-                "schema_version": 1,
-                "haze": {"version": haze_version}
-            })),
-            ("meta/history.json", serde_json::json!({
-                "schema": "haze.meta.history",
-                "schema_version": 1,
-                "saves": []
-            })),
-            ("meta/content.json", serde_json::json!({
-                "schema": "haze.meta.content",
-                "schema_version": 1,
-                "source_sha256": sha256_hex(project)
-            })),
-            ("meta/rights.json", serde_json::json!({
-                "schema": "haze.meta.rights",
-                "schema_version": 1,
-                "copyright": null,
-                "license": null,
-                "ai_disclosure": null,
-                "third_party": []
-            })),
-            ("meta/privacy.json", serde_json::json!({
-                "schema": "haze.meta.privacy",
-                "schema_version": 1,
-                "profile": match metadata.profile {
-                    ExportProfile::Full => "full",
-                    ExportProfile::Collab => "collab",
-                    ExportProfile::Release => "release",
-                },
-                "private_fields_removed": metadata.profile != ExportProfile::Full
-            })),
+            (
+                "meta/project.json",
+                serde_json::json!({
+                    "schema": "haze.meta.project",
+                    "schema_version": 1,
+                    "revision": 1,
+                    "lineage": {"derived_from": null}
+                }),
+            ),
+            (
+                "meta/people.json",
+                serde_json::json!({
+                    "schema": "haze.meta.people",
+                    "schema_version": 1,
+                    "people": []
+                }),
+            ),
+            (
+                "meta/timeline.json",
+                serde_json::json!({
+                    "schema": "haze.meta.timeline",
+                    "schema_version": 1,
+                    "total_edit_seconds": 0
+                }),
+            ),
+            (
+                "meta/software.json",
+                serde_json::json!({
+                    "schema": "haze.meta.software",
+                    "schema_version": 1,
+                    "haze": {"version": haze_version}
+                }),
+            ),
+            (
+                "meta/history.json",
+                serde_json::json!({
+                    "schema": "haze.meta.history",
+                    "schema_version": 1,
+                    "saves": []
+                }),
+            ),
+            (
+                "meta/content.json",
+                serde_json::json!({
+                    "schema": "haze.meta.content",
+                    "schema_version": 1,
+                    "source_sha256": sha256_hex(project)
+                }),
+            ),
+            (
+                "meta/rights.json",
+                serde_json::json!({
+                    "schema": "haze.meta.rights",
+                    "schema_version": 1,
+                    "copyright": null,
+                    "license": null,
+                    "ai_disclosure": null,
+                    "third_party": []
+                }),
+            ),
+            (
+                "meta/privacy.json",
+                serde_json::json!({
+                    "schema": "haze.meta.privacy",
+                    "schema_version": 1,
+                    "profile": match metadata.profile {
+                        ExportProfile::Full => "full",
+                        ExportProfile::Collab => "collab",
+                        ExportProfile::Release => "release",
+                    },
+                    "private_fields_removed": metadata.profile != ExportProfile::Full
+                }),
+            ),
         ];
         let mut meta_total = 0u64;
         for (name, value) in &default_metadata {
@@ -700,6 +751,7 @@ fn write_atomic_impl(
             "project",
             1,
             old_index,
+            &reused_payloads,
             &mut metrics,
         )?;
         if !patterns.is_empty() {
@@ -713,6 +765,7 @@ fn write_atomic_impl(
                 "compact-patterns",
                 1,
                 old_index,
+                &reused_payloads,
                 &mut metrics,
             )?;
             if let Some(chunk) = chunks.last_mut() {
@@ -730,6 +783,7 @@ fn write_atomic_impl(
                 "compact-automations",
                 1,
                 old_index,
+                &reused_payloads,
                 &mut metrics,
             )?;
             if let Some(chunk) = chunks.last_mut() {
@@ -755,6 +809,7 @@ fn write_atomic_impl(
                 "plugin-state",
                 1,
                 old_index,
+                &reused_payloads,
                 &mut metrics,
             )?;
         }
@@ -805,6 +860,7 @@ fn write_atomic_impl(
                 "asset",
                 1,
                 old_index,
+                &reused_payloads,
                 &mut metrics,
             )?;
         }
@@ -915,6 +971,24 @@ fn write_entry(
 }
 
 #[allow(clippy::too_many_arguments)]
+fn load_reused_payload_cache(target: &Path, old_index: Option<&Index>) -> BTreeMap<String, (Vec<u8>, ChunkEntry)> {
+    let mut cache = BTreeMap::new();
+    let Some(index) = old_index else { return cache };
+    let Ok(file) = File::open(target) else { return cache };
+    let Ok(mut zip) = ZipArchive::new(file) else { return cache };
+    for entry in &index.chunks {
+        if let Ok(mut old) = zip.by_name(&entry.name) {
+            if old.size() <= MAX_CHUNK_BYTES {
+                let mut payload = Vec::new();
+                if old.read_to_end(&mut payload).is_ok() {
+                    cache.insert(entry.name.clone(), (payload, entry.clone()));
+                }
+            }
+        }
+    }
+    cache
+}
+
 fn write_entry_incremental(
     zip: &mut ZipWriter<File>,
     name: &str,
@@ -923,6 +997,7 @@ fn write_entry_incremental(
     kind: &str,
     version: u32,
     old_index: Option<&Index>,
+    reused_payloads: &BTreeMap<String, (Vec<u8>, ChunkEntry)>,
     metrics: &mut WriteMetrics,
 ) -> Result<(), String> {
     let hash = sha256_hex(bytes);
@@ -930,8 +1005,33 @@ fn write_entry_incremental(
         index.chunks.iter().any(|entry| entry.name == name && entry.sha256.as_deref() == Some(hash.as_str()))
     });
     if reused {
-        write_entry(zip, name, bytes, chunks, kind, version)?;
-        metrics.reused_chunks += 1;
+        if let Some((payload, old_entry)) = reused_payloads.get(name) {
+            if !safe_name(name) {
+                return Err(format!("unsafe HZ entry name: {name}"));
+            }
+            let options = SimpleFileOptions::default()
+                .compression_method(CompressionMethod::Stored)
+                .large_file(payload.len() as u64 >= u32::MAX as u64)
+                .unix_permissions(0o600)
+                .last_modified_time(DateTime::from_date_and_time(1980, 1, 1, 0, 0, 0).unwrap_or_default());
+            zip.start_file(name, options).map_err(|error| error.to_string())?;
+            zip.write_all(payload).map_err(|error| error.to_string())?;
+            chunks.push(ChunkEntry {
+                name: name.into(),
+                kind: kind.into(),
+                version,
+                compressed_size: payload.len() as u64,
+                uncompressed_size: bytes.len() as u64,
+                crc32: old_entry.crc32,
+                sha256: Some(hash),
+                codec: old_entry.codec.clone(),
+                source_sha256: old_entry.source_sha256.clone(),
+            });
+            metrics.reused_chunks += 1;
+        } else {
+            write_entry(zip, name, bytes, chunks, kind, version)?;
+            metrics.reused_chunks += 1;
+        }
     } else {
         write_entry(zip, name, bytes, chunks, kind, version)?;
         metrics.rewritten_chunks += 1;
@@ -949,9 +1049,7 @@ fn crate_replace(target: &Path, temp: &Path) -> Result<(), String> {
         let _ = std::fs::remove_file(&backup);
         std::fs::rename(target, &backup).map_err(|e| e.to_string())?;
         match std::fs::rename(temp, target) {
-            Ok(()) => {
-                Ok(())
-            }
+            Ok(()) => Ok(()),
             Err(error) => {
                 let _ = std::fs::rename(&backup, target);
                 Err(error.to_string())
@@ -1149,7 +1247,9 @@ pub fn read_project(target: &Path) -> Result<Vec<u8>, String> {
             return Err("HZ container exceeds the decompressed safe size limit".into());
         }
         if entry.name.starts_with("meta/") {
-            meta_total = meta_total.checked_add(entry.uncompressed_size).ok_or_else(|| "HZ metadata size overflow".to_string())?;
+            meta_total = meta_total
+                .checked_add(entry.uncompressed_size)
+                .ok_or_else(|| "HZ metadata size overflow".to_string())?;
             if meta_total > limits::LIMITS.max_meta_total_bytes {
                 return Err("HZ metadata exceeds the safe size limit".into());
             }

@@ -10,7 +10,7 @@
 
 use model::Project;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::session::Session;
 
@@ -78,6 +78,109 @@ pub fn store_builtin_states(ses: &mut Session) {
     crate::slicer::store(ses.project.get_mut(), &ses.plugins);
     crate::drums::store(ses.project.get_mut(), &ses.plugins);
     crate::soundfont::store(ses.project.get_mut(), &ses.plugins);
+}
+
+#[derive(Clone)]
+pub struct SaveSnapshot {
+    pub revision: u64,
+    pub target: PathBuf,
+    pub project: model::Project,
+    pub file: Option<flp::FlpFile>,
+    pub extra: Vec<flp::Event>,
+    pub asset_paths: Vec<(String, PathBuf)>,
+}
+
+/// Captures a coherent save snapshot on the UI thread. Serialization, compression, hashing and disk I/O run outside.
+pub fn prepare_save_snapshot(
+    ses: &mut Session,
+    target: &Path,
+    revision: u64,
+    extra: Vec<flp::Event>,
+    edit: &mut dyn FnMut(&mut model::Project),
+) -> Result<SaveSnapshot, String> {
+    store_builtin_states(ses);
+    let tempo = ses.tempo();
+    ses.project.write_if(|p| p.tempo.replace(tempo) != Some(tempo));
+    ses.project.write_if(|p| {
+        let unset = p.song_mode.is_none();
+        p.song_mode.get_or_insert(false);
+        unset
+    });
+
+    let lacks_playlist =
+        ses.file.as_ref().and_then(|f| flp::project::load(f).ok()).is_some_and(|p| p.arrangements.is_empty())
+            && !ses.project.arrangements.is_empty();
+    let mut project = ses.project.clone();
+    settle_origins(&mut project);
+    if project.arrangements.is_empty() {
+        project.arrangements.push(flp::project::default_arrangement());
+    }
+    crate::edit::rack::as_saved(&mut project);
+    crate::project_plugins::store_hosted(&mut project, &ses.plugins);
+    edit(&mut project);
+
+    let file = if ses.file.is_none() || lacks_playlist { None } else { ses.file.clone() };
+    let asset_paths = ses
+        .project
+        .channels
+        .iter()
+        .filter_map(|channel| channel.sample_path.as_deref())
+        .filter(|path| !path.is_empty())
+        .filter_map(|raw| {
+            let resolved = crate::plugins::resolve_sample(&ses.settings, raw);
+            (!resolved.is_empty()).then(|| (raw.to_string(), PathBuf::from(resolved)))
+        })
+        .collect();
+
+    Ok(SaveSnapshot { revision, target: target.to_path_buf(), project, file, extra, asset_paths })
+}
+
+/// Executes a snapshot entirely outside the UI thread.
+pub fn execute_save_snapshot(snapshot: SaveSnapshot) -> Result<u64, String> {
+    let project = snapshot.project;
+    let mut file = if let Some(file) = snapshot.file {
+        file
+    } else {
+        flp::project::create(&project).map_err(|error| error.to_string())?
+    };
+    flp::project::apply(&project, &mut file).map_err(|error| error.to_string())?;
+    lemon_or_flp(&mut file, &snapshot.target, snapshot.extra).map_err(|error| error.to_string())?;
+    let bytes = file.to_bytes().map_err(|error| error.to_string())?;
+    if crate::project_files::is_hz(&snapshot.target) {
+        let plugin_states = hz_plugin_states(&project);
+        let assets = snapshot
+            .asset_paths
+            .iter()
+            .filter_map(|(raw, resolved)| {
+                std::fs::read(resolved).ok().map(|data| hz::Asset {
+                    source_path: raw.clone(),
+                    data,
+                    private_source_path: Some(raw.clone()),
+                    portable_name: resolved.file_name().map(|name| name.to_string_lossy().into_owned()),
+                    relative_path: None,
+                    embedded: true,
+                })
+            })
+            .collect::<Vec<_>>();
+        hz::write_atomic_complete(
+            &snapshot.target,
+            crate::version::VERSION,
+            snapshot.target.file_stem().unwrap_or_default().to_string_lossy().as_ref(),
+            project.ppq,
+            project.tempo,
+            &bytes,
+            &plugin_states,
+            &assets,
+            &hz_compact_patterns(&project),
+            &hz_compact_automations(&project),
+        )
+        .map(|_| std::fs::metadata(&snapshot.target).ok().map_or(bytes.len() as u64, |metadata| metadata.len()))
+        .map_err(|error| error.to_string())
+    } else {
+        crate::replace_file::replace(&snapshot.target, &bytes)
+            .map(|_| bytes.len() as u64)
+            .map_err(|error| error.to_string())
+    }
 }
 
 /// Writes the project to `target`; `before` is the project before the interface stored its part, `extra` Lemon
@@ -598,6 +701,33 @@ pub fn settle_origins(p: &mut Project) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn async_save_snapshot_executes_hz_outside_session() {
+        let dir = std::env::temp_dir().join(format!("haze-project-save-snapshot-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("snapshot.hz");
+        let mut project = model::Project::default();
+        project.ppq = 96;
+        project.tempo = Some(140.0);
+        project.channels.push(crate::projects::sampler_channel(0, "Snapshot", 1));
+        let snapshot = SaveSnapshot {
+            revision: 7,
+            target: target.clone(),
+            project,
+            file: None,
+            extra: Vec::new(),
+            asset_paths: Vec::new(),
+        };
+        let bytes = execute_save_snapshot(snapshot).unwrap();
+        assert!(bytes > 0);
+        assert!(target.is_file());
+        match hz::read_project(&target) {
+            Ok(_) => {}
+            Err(error) => panic!("saved snapshot cannot be reread: {error}"),
+        }
+    }
 
     #[test]
     fn hz_project_is_read_through_project_io() {
