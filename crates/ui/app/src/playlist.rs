@@ -831,6 +831,9 @@ pub struct TextEdit {
 }
 
 pub struct PlaylistState {
+    /// Smoothed pre-insert audio-clip levels, indexed by Playlist track.
+    pub lights: Vec<f32>,
+    pub light_at: Option<std::time::Instant>,
     /// The automation points' edit or drag under way (`auto_begin`): its step's name, the channel and its points before.
     pub auto_before: Option<(&'static str, u16, Vec<AutoPoint>)>,
     /// Commands `arr_commit` applies before the clips' (`arr_commit_first`).
@@ -961,6 +964,8 @@ fn set_icon(s: &mut State, key: usize, icon: Option<usize>) {
 impl Default for PlaylistState {
     fn default() -> Self {
         PlaylistState {
+            lights: Vec::new(),
+            light_at: None,
             auto_before: None,
             arr_first: Vec::new(),
             arr_before: None,
@@ -1004,6 +1009,21 @@ impl Default for PlaylistState {
 }
 
 impl PlaylistState {
+    /// Advance the lights by elapsed time using peaks from the playback feeder.
+    pub fn update_lights(&mut self, peaks: &[f32], now: std::time::Instant) -> bool {
+        let dt = self.light_at.map_or(1.0 / 60.0, |t| now.saturating_duration_since(t).as_secs_f32());
+        self.light_at = Some(now);
+        self.lights.resize(self.lights.len().max(peaks.len()), 0.0);
+        let mut changed = false;
+        for (i, v) in self.lights.iter_mut().enumerate() {
+            let next = ui::kit::signal_light(*v, peaks.get(i).copied().unwrap_or(0.0), dt);
+            changed |= (next - *v).abs() >= 0.001 || (next == 0.0 && *v != 0.0);
+            *v = next;
+        }
+        changed
+    }
+
+    pub fn lights_fading(&self) -> bool { self.lights.iter().any(|&v| v > 0.0) }
     /// Forget everything tied to the previous project (keeps tool, snap and the picker's item sizes; the track height
     /// comes with the project, `load_view`).
     pub fn reset(&mut self) {

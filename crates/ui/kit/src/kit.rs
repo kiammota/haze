@@ -21,6 +21,14 @@ pub mod inst;
 pub mod lemon;
 pub mod menu;
 
+/// Frame-rate independent envelope for signal indicators. Release reaches 5% in 150 ms.
+pub fn signal_light(current: f32, target: f32, dt: f32) -> f32 {
+    let target = target.clamp(0.0, 1.0);
+    let tau = if target > current { 0.008 } else { 0.050 };
+    let value = target + (current - target) * (-dt.max(0.0) / tau).exp();
+    if target == 0.0 && value < 0.001 { 0.0 } else { value }
+}
+
 /// Interaction state of a control. `on` (latched / active) is separate from the pointer state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct State {
@@ -680,6 +688,15 @@ pub fn window_buttons(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn signal_light_uses_elapsed_time() {
+        let run = |steps: usize, target: f32| {
+            (0..steps).fold(0.8, |v, _| super::signal_light(v, target, 0.15 / steps as f32))
+        };
+        assert!((run(5, 0.3) - run(18, 0.3)).abs() < 1e-5);
+        assert!((run(5, 0.0) - 0.8 * (-3.0_f32).exp()).abs() < 1e-5);
+        assert!(super::signal_light(0.1, 0.8, 0.016) > 0.7);
+    }
     use super::*;
 
     #[test]

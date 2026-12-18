@@ -307,9 +307,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
             && p.lane == has_markers.then(|| Rect::new(grid_x, lane_y, grid_w, MARKER_H))
     });
     ui.c.push_clip(heads);
-    let active_audio = if f.playing && f.song { audio_rows_at(s, f.tick) } else { HashSet::new() };
     for &row in &visible {
-        header(ui, s, &g, row, heads, audio_tracks.contains(&row), active_audio.contains(&row));
+        let level = s.playlist.lights.get(usize::from(row)).copied().unwrap_or(0.0);
+        header(ui, s, &g, row, heads, audio_tracks.contains(&row), level);
     }
     // Performance track progress (spec: ui/performance-mode.md §3): a bar along the bottom of a launched track's header.
     if f.playing && f.song && s.playlist.perf_track_progress {
@@ -1457,7 +1457,7 @@ fn waveform_source_ms(ms: f64, frames: usize, rate: u32, reversed: bool) -> f64 
 
 #[cfg(test)]
 mod waveform_tests {
-    use super::{audio_rows_at, waveform_source_ms};
+    use super::waveform_source_ms;
 
     #[test]
     fn activity_strip_follows_full_track_height_at_grid_edge() {
@@ -1485,9 +1485,30 @@ mod waveform_tests {
             canvas.fill_rect(header, base);
             canvas.fill_rect(ui::Rect::new(132.0, y, 220.0, height), ui::Color::rgb(0x272d30));
             canvas.fill_circle(header.right() - 25.0, header.cy(), 5.0, lit);
-            super::paint_activity(&mut canvas, super::activity_rect(header), active, base, lit);
+            super::paint_activity(&mut canvas, super::activity_rect(header), if active { 1.0 } else { 0.0 }, base, lit);
         }
         canvas.pixmap.save_png(std::path::PathBuf::from(dir).join("activity-strip.png")).unwrap();
+    }
+
+    #[test]
+    #[ignore]
+    fn signal_light_playback_visual_review() {
+        let Some(path) = std::env::var_os("HAZE_LIGHT_REVIEW") else { return };
+        let mut canvas = ui::Canvas::new(420, 160, 1.0).unwrap();
+        let base = ui::Color::rgb(0x42494d);
+        let lit = ui::Color::rgb(0xa0dd48);
+        let palette = theme::Palette::default();
+        let mut level = 0.0;
+        for i in 0..40 {
+            let target = match i { 3..=8 => 0.08, 12..=17 => 0.35, 21..=26 => 0.95, _ => 0.0 };
+            level = ui::kit::signal_light(level, target, 0.02);
+            let x = i as f32 * 10.0;
+            let header = ui::Rect::new(x, 10.0, 10.0, 65.0);
+            canvas.fill_rect(header, base);
+            super::paint_activity(&mut canvas, super::activity_rect(header), level.sqrt(), base, lit);
+            ui::kit::led_level(&mut canvas, &palette, x + 5.0, 110.0, 4.0, level.sqrt());
+        }
+        canvas.pixmap.save_png(std::path::PathBuf::from(path)).unwrap();
     }
 
     #[test]
@@ -1522,16 +1543,6 @@ mod waveform_tests {
         assert_eq!(crate::file_drop::waveform(&quiet).range(0, 1), Some((-0.125, 0.125)));
     }
 
-    #[test]
-    fn audio_indicator_follows_clip_activity() {
-        let path = std::env::temp_dir().join(format!("haze-activity-{}.wav", std::process::id()));
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 48000, &[0.5; 96000]).unwrap();
-        let mut app = crate::app::App::new(None);
-        crate::playlist::add_audio_clip(&mut app.state, &path.to_string_lossy(), 1, 0).unwrap();
-        assert!(audio_rows_at(&app.state, 0.0).contains(&1));
-        assert!(audio_rows_at(&app.state, 100000.0).is_empty());
-        let _ = std::fs::remove_file(path);
-    }
 
     #[test]
     fn reversed_sampler_maps_trimmed_windows_to_original_frames() {
@@ -1863,29 +1874,7 @@ fn paint_header_strip(ui: &mut Ui, s: &State, strip: Rect) {
     }
 }
 
-/// Tracks whose audio clips contain a non-silent sample at the current song position.
-fn audio_rows_at(s: &State, tick: f64) -> HashSet<u16> {
-    let mut rows = HashSet::new();
-    for c in pl::clips(&s.session) {
-        if !pl::track_on(&s.session, c.track) || tick < f64::from(c.position) || tick >= f64::from(c.end()) || c.gain() <= 0.0 {
-            continue;
-        }
-        let model::ClipSource::Channel(ch) = c.source else { continue };
-        let Some(channel) = s.session.project.channel(ch).filter(|c| c.enabled && c.kind.is_sampler()) else { continue };
-        let Some(path) = channel.sample_path.as_deref() else { continue };
-        let Some(w) = s.session.samples.wave(&s.session.settings, path) else { continue };
-        let (start, end) = pl::window(&s.session, c);
-        let elapsed = pl::to_src(&s.session, c.source, tick - f64::from(c.position)) * pl::clip_pitch_speed(&s.session, c);
-        if elapsed > end - start { continue; }
-        let ms = if c.reversed() { end - elapsed } else { start + elapsed };
-        let ms = waveform_source_ms(ms, w.frames, w.rate, channel.sound.fx.flags & model::SampleFx::REVERSE != 0);
-        let bin = ((ms * f64::from(w.rate) / 1000.0) as usize / w.per).min(w.peaks.len().saturating_sub(1));
-        if w.peaks.get(bin).is_some_and(|&(lo, hi)| lo.abs().max(hi.abs()) > 0.0001) { rows.insert(c.track); }
-    }
-    rows
-}
-
-fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, has_audio_clip: bool, audio_active: bool) {
+fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, has_audio_clip: bool, audio_level: f32) {
     let (x, w) = (heads.x, heads.w);
     const INDENT: f32 = 6.0;
     let t = ui.t;
@@ -1912,7 +1901,7 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, has_audio_cl
     let (top, bottom) = if super::lemon(ui) { (base, base) } else { (base.shade(0.035), base.shade(-0.03)) };
     let (top, bottom) = (apply_track_opacity(top, opacity), apply_track_opacity(bottom, opacity));
     ui.c.fill_rect_gradient(hr, top, bottom, 0.0);
-    paint_activity(ui.c, activity_rect(hr), audio_active && on, base, t.playhead);
+    paint_activity(ui.c, activity_rect(hr), if on { audio_level.sqrt() } else { 0.0 }, base, t.playhead);
     ui.hit_in(heads, hr, Action::PlHeader(row), "Track (double-click: rename, right-click: menu, Shift+wheel: move)");
     if strip {
         return;
@@ -2008,8 +1997,10 @@ fn activity_rect(header: Rect) -> Rect {
     Rect::new(header.right() - width, header.y, width, header.h)
 }
 
-fn paint_activity(c: &mut ui::Canvas, r: Rect, active: bool, base: Color, lit: Color) {
-    c.fill_rect(r, if active { lit } else { base.shade(-0.3) });
+fn paint_activity(c: &mut ui::Canvas, r: Rect, level: f32, base: Color, lit: Color) {
+    let level = level.clamp(0.0, 1.0);
+    let color = base.shade(-0.3).mix(lit, level).mix(Color::rgb(0xffffff), level.powi(4) * 0.8);
+    c.fill_rect(r, color);
 }
 
 /// The face behind a title-bar tool icon; returns the icon colour. Lemon: the active tool is a lit rounded square.

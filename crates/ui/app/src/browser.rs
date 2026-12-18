@@ -36,11 +36,7 @@ pub struct Play {
 impl Play {
     fn update_level(&mut self, now: std::time::Instant, peak: f32) {
         let dt = now.saturating_duration_since(self.level_at).as_secs_f32();
-        let decay = (-dt / 0.09).exp();
-        self.level = (self.level * decay).max(peak.clamp(0.0, 1.0));
-        if self.level < 0.001 {
-            self.level = 0.0;
-        }
+        self.level = ui::kit::signal_light(self.level, peak, dt);
         self.level_at = now;
     }
 
@@ -1747,9 +1743,9 @@ mod tests {
             path: "kick.wav".into(), since: now, secs: 1.0, file_secs: 1.0, level: 0.0, level_at: now,
         };
         play.update_level(now, 0.8);
-        assert_eq!(play.level, 0.8);
+        play.level = 0.8;
         play.update_level(now + std::time::Duration::from_millis(90), 0.0);
-        assert!((play.level - 0.8 / std::f32::consts::E).abs() < 0.001);
+        assert!((play.level - 0.8 * (-1.8f32).exp()).abs() < 0.001);
         play.update_level(now + std::time::Duration::from_secs(1), 0.0);
         assert_eq!(play.level, 0.0);
     }

@@ -105,6 +105,8 @@ const TICK_ROOM: usize = 1 << 17;
 /// State the UI reads every frame.
 #[derive(Default)]
 pub struct Shared {
+    /// Audio-clip peaks accumulated by the playback feeder for Playlist indicators.
+    playlist_peaks: Mutex<Vec<f32>>,
     /// Peak delivered by the preview stream since the browser last read it (f32 bits).
     preview_peak: AtomicU32,
     state: AtomicU8,
@@ -722,6 +724,13 @@ pub struct Transport {
 }
 
 impl Transport {
+    /// Read and clear Playlist voice peaks without waiting for the feeder.
+    pub fn take_playlist_peaks(&self) -> Vec<f32> {
+        let Ok(mut peaks) = self.shared.playlist_peaks.try_lock() else { return Vec::new() };
+        let out = peaks.clone();
+        peaks.fill(0.0);
+        out
+    }
     /// Peak actually sent by the preview stream since the previous read.
     pub fn take_preview_peak(&self) -> f32 {
         f32::from_bits(self.shared.preview_peak.swap(0, Ordering::Relaxed))
@@ -1669,6 +1678,15 @@ impl Feeder {
                     self.queue.push(s, tick, frame, held, tick_frames);
                     // The playback's meters wait for the device to play this tick.
                     if self.meters && self.ctl.report.load(Ordering::Relaxed) {
+                        if let Ok(mut peaks) = self.shared.playlist_peaks.try_lock() {
+                            let current = e.playlist_peaks();
+                            if peaks.len() != current.len() {
+                                peaks.resize(current.len(), 0.0);
+                            }
+                            for (p, &v) in peaks.iter_mut().zip(current) {
+                                *p = p.max(v);
+                            }
+                        }
                         if let Ok(mut t) = self.shared.tracks.lock() {
                             t.tick(at, e);
                         }

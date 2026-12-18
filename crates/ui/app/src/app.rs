@@ -4867,6 +4867,18 @@ impl App {
     /// `playback_damage` for a given state (tests and the paint benchmark play without a device).
     pub fn show_playback(&mut self, now: Shown) {
         let old = std::mem::replace(&mut self.shown, now.clone());
+        if (now.playing && !now.paused && now.song) || self.state.playlist.lights_fading() {
+            let peaks = if now.playing && !now.paused && now.song {
+                self.state.session.transport.take_playlist_peaks()
+            } else {
+                Vec::new()
+            };
+            if self.state.playlist.update_lights(&peaks, crate::anim::now()) {
+                if let Some(grid) = self.pl_grid {
+                    self.damage_rect(views::playlist::scroll_parts(&self.state, grid).heads);
+                }
+            }
+        }
         // The song looped back to its start: the initial values again (spec: ui/settings-choices.md "Advanced:
         // Initialize controls automatically"). The engine sets them itself there; the project follows, so the controls
         // show them.
@@ -4991,6 +5003,7 @@ impl App {
             || matches!(self.drag, Some(Drag::SongPosHold { .. }))
             || self.state.monitor.active()
             || self.state.mixer.meters.iter().any(|m| m.active())
+            || self.state.playlist.lights_fading()
             || self.loading()
             || self.plugin_windows_busy()
             || self.state.tapper.flash_at.is_some()

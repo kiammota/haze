@@ -81,6 +81,7 @@ pub fn rendered_spans(markers: &[model::TimeMarker], end: u64) -> Vec<(u64, u64)
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Trigger {
+    playlist_track: Option<u16>,
     /// Tick at which the note starts.
     tick: u64,
     /// Tick the note or clip itself starts at (`tick` moves where it starts late, `Engine::clips_under_way`).
@@ -735,6 +736,8 @@ impl ChannelState {
 
 #[derive(Debug, Clone, Copy)]
 struct Voice {
+    playlist_track: Option<u16>,
+    activity_peak: f32,
     channel: usize,
     pos: f64,
     /// Key rate; times the channel's base rate (so pitch edits reach ringing voices).
@@ -1141,6 +1144,7 @@ pub struct EngineReport {
 }
 
 pub struct Engine {
+    playlist_peaks: Vec<f32>,
     rate: u32,
     /// The main volume's gain `curve(stored / 12800)` and its ramp (spec: audio/mixer.md "Main volume"). Playback
     /// multiplies the master by it; an export does not (FL applies it after writing the tick), but the tail test sees it.
@@ -1667,6 +1671,7 @@ impl Engine {
                     _ => (0.0, 0.0, 0.0),
                 };
                 Some(Trigger {
+                    playlist_track: n.playlist_track,
                     tick: n.tick,
                     at: n.tick,
                     channel: n.channel,
@@ -1820,6 +1825,7 @@ impl Engine {
         let mut pdc = pdc::Pdc::new(channels.len(), tracks.iter().map(|t| t.slot_on));
         pdc.manual = project.pdc_off;
         Engine {
+            playlist_peaks: vec![0.0; project.arrangement().map_or(0, |a| a.tracks.len())],
             main_gain,
             main_glide: dsp::glide::Glide::new(main_gain),
             exporting: false,
@@ -2386,6 +2392,8 @@ impl Engine {
             None => (0, laws::playback_rate(key, 0)),
         };
         self.voices.push(Voice {
+            playlist_track: None,
+            activity_peak: 0.0,
             channel,
             pos: 0.0,
             step,
@@ -4000,6 +4008,8 @@ impl Engine {
         let gain = self.channels[t.channel].start_gain_via(t.vel, t.pan, layer);
         let serial = self.channels[t.channel].serial;
         self.voices.push(Voice {
+            playlist_track: t.playlist_track,
+            activity_peak: 0.0,
             channel: t.channel,
             pos: t.from,
             step: t.rate,
@@ -4156,6 +4166,19 @@ impl Engine {
             bus: &mut self.bus,
         };
         self.multicore.generators(&cx, parts);
+        if voices {
+            self.playlist_peaks.fill(0.0);
+            for v in &self.voices {
+                if let Some(peak) = v.playlist_track.and_then(|t| self.playlist_peaks.get_mut(usize::from(t))) {
+                    *peak = peak.max(v.activity_peak);
+                }
+            }
+        }
+    }
+
+    /// Peaks of rendered Playlist audio-clip voices, before mixer effects, for the last tick.
+    pub fn playlist_peaks(&self) -> &[f32] {
+        &self.playlist_peaks
     }
 
     /// The instruments' outputs of the tick join their channels' inserts, in channel order; an instrument that missed
@@ -4533,6 +4556,7 @@ fn render_voice_into(
     end: usize,
     w: f64,
 ) -> bool {
+    v.activity_peak = 0.0;
     let ch = &channels[v.channel];
     let Some(s) = ch.buffer(v.buf) else { return false };
     let n = s.frames();
@@ -4563,7 +4587,8 @@ fn render_voice_into(
         if pos >= n as f64 {
             v.pos = pos;
             v.gain = (gl, gr);
-            return false;
+            // Keep the final non-silent tick available to the Playlist meter.
+            return v.activity_peak > 0.0;
         }
         let t_s = v.age as f64 * ch.frame_s;
         let shape = v.shape.map_or(1.0, |s| s.at(v.age));
@@ -4576,7 +4601,7 @@ fn render_voice_into(
                     v.pos = pos;
                     v.gain = (gl, gr);
                     v.ramp_left = left;
-                    return false;
+                    return v.activity_peak > 0.0;
                 }
             },
         };
@@ -4635,14 +4660,18 @@ fn render_voice_into(
                 (gl, gr) = v.dest;
             }
         }
-        out[f * 2] += l * gl * fade * env_gain * shape;
-        out[f * 2 + 1] += r * gr * fade * env_gain * shape;
+        let (l, r) = (l * gl * fade * env_gain * shape, r * gr * fade * env_gain * shape);
+        out[f * 2] += l;
+        out[f * 2 + 1] += r;
+        if v.playlist_track.is_some() {
+            v.activity_peak = v.activity_peak.max(l.abs()).max(r.abs());
+        }
         pos += step;
     }
     v.pos = pos;
     v.gain = (gl, gr);
     v.ramp_left = left;
-    pos < n as f64
+    pos < n as f64 || v.activity_peak > 0.0
 }
 
 fn sinc(x: f64) -> f64 {
@@ -5549,6 +5578,7 @@ fn processing_order(tracks: &[MixTrack]) -> Vec<usize> {
 /// A scheduled note on the song's tick line.
 #[derive(Debug, Clone, Copy)]
 struct Sched {
+    playlist_track: Option<u16>,
     tick: u64,
     channel: usize,
     key: u16,
@@ -5586,6 +5616,7 @@ struct Sched {
 impl Sched {
     fn note(tick: u64, n: &model::Note) -> Self {
         Sched {
+            playlist_track: None,
             tick,
             channel: usize::from(n.channel),
             key: n.key,
@@ -5953,6 +5984,7 @@ fn schedule(project: &Project, mode: PlayMode, report: &mut EngineReport) -> (Ve
                             let cents = pitch - (i32::from(key) - 60) * 100;
                             let pan = (64.0 + f64::from(c.clip_pan()) * 64.0).round().clamp(0.0, 128.0) as u8;
                             out.push(Sched {
+                                playlist_track: Some(c.track),
                                 tick: start,
                                 channel: usize::from(ch),
                                 key,
@@ -7703,6 +7735,27 @@ mod tests {
     }
 
     // spec: audio/audio-clips.md "Level"
+    #[test]
+    fn playlist_activity_measures_rendered_clip_gain() {
+        use model::{Clip, ClipSource};
+        let wav = std::env::temp_dir().join(format!("engine-activity-{}.wav", std::process::id()));
+        crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.5; 96000]).unwrap();
+        let mut p = song(vec![], vec![Clip::new(0, 192, 0, ClipSource::Channel(0))]);
+        p.channels[0].kind = ChannelKind::AudioClip;
+        p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
+        let mut lib = SampleLibrary::new(None);
+        let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
+        let mut out = Vec::new();
+        e.render_ticks(30, &mut out);
+        assert!((e.playlist_peaks()[0] - 0.5).abs() < 1e-4, "{:?}", e.playlist_peaks());
+        assert!((out.iter().copied().map(f32::abs).fold(0.0, f32::max) - 0.5).abs() < 1e-4);
+        p.arrangements[0].clips[0].set_gain(0.25);
+        let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
+        e.render_ticks(30, &mut Vec::new());
+        assert!((e.playlist_peaks()[0] - 0.125).abs() < 1e-4, "{:?}", e.playlist_peaks());
+        let _ = std::fs::remove_file(&wav);
+    }
+
     #[test]
     fn audio_clips_play_at_unity_through_a_default_channel() {
         use model::{Clip, ClipSource};
