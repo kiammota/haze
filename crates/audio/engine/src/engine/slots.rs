@@ -1,0 +1,173 @@
+// Copyright (C) 2026 ItsAlphaNeon
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
+//! Per-slot effect processing in a mixer track.
+
+use std::time::{Duration, Instant};
+
+use super::instruments::lock_busy;
+use super::{auto_bypass, multicore, pdc, Fx, FxSlot, Route};
+use super::routing::output;
+use crate::instrument::{MixerMidi, TransportInfo};
+
+/// One tick of a mixer slot over interleaved `buf`: skipped when its switch is off, blended with the dry signal by its
+/// dry level, which glides to its mix level by at most `limit` a sample (spec: audio/mixer.md "An effect slot", "A
+/// slot's mix level while it moves"). A slot at mix 0 still runs its effect.
+///
+/// `(t, routes, out)`: the slot's track, its routes and its outbox, for an own effect's extra output, which is
+/// added to the input of one of the track's outputs (spec: audio/sidechain.md "Extra output"). It is not padded for
+/// delay compensation (audio/delay-compensation.md); it is connected from the first tick (the cleaner choice of
+/// audio/quirks.md for FL's late connection).
+///
+/// `key`: the output of the track the slot listens to as its sidechain input, and a buffer for it after the slot's
+/// pad, which runs also while the slot is off (spec: audio/sidechain.md "While the slot is off"). It is connected from
+/// the first tick too.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn run_slot(
+    fx: &mut FxSlot,
+    buf: &mut [f32],
+    rate: u32,
+    limit: f32,
+    (song, tick, midi): (&TransportInfo, (u64, u16), &[MixerMidi]),
+    dry: &mut Vec<f32>,
+    l: &mut Vec<f32>,
+    r: &mut Vec<f32>,
+    (until, wait, export, missed): (&mut Option<Instant>, Duration, bool, &mut u64),
+    moved: &mut bool,
+    (t, routes, out): (usize, &[Route], &mut multicore::Outbox),
+    (key, main): (Option<(&[f32], &mut Vec<f32>)>, Option<(&[f32], &mut Vec<f32>)>),
+    auto: bool,
+) -> bool {
+    let n = buf.len() / 2;
+    let ramp = fx.dry.block(dsp::mixer::dry_level(fx.mix), n, limit);
+    let fill = |(src, padded): (&[f32], &mut Vec<f32>), pad: &mut pdc::Pad| {
+        padded.clear();
+        padded.extend_from_slice(src);
+        pad.run(padded);
+    };
+    let key = key.map(|k| {
+        fill((k.0, &mut *k.1), &mut fx.key_pad);
+        &k.1[..]
+    });
+    let main = main.map(|m| {
+        fill((m.0, &mut *m.1), &mut fx.main_pad);
+        &m.1[..]
+    });
+    if !fx.on {
+        return false;
+    }
+    // Auto-bypass when silent (spec: audio/auto-bypass.md): a slot that has heard and put out silence for its hold time
+    // passes its silent input on without running the effect, until sound reaches the effect again (its input, the
+    // sidechain or the main bus it takes).
+    let smart = fx.smart && auto;
+    let quiet_in = smart
+        && (midi.is_empty() || !matches!(fx.fx, Fx::Hosted(_)))
+        && auto_bypass::silent(buf)
+        && key.is_none_or(auto_bypass::silent)
+        && main.is_none_or(auto_bypass::silent);
+    if smart {
+        let hold = match &fx.fx {
+            Fx::Own(e) => e.quiet_hold(),
+            Fx::Hosted(_) => Some(auto_bypass::HOSTED_HOLD),
+        };
+        if fx.quiet.skip(quiet_in, hold.map(|h| auto_bypass::hold_frames(h, rate, fx.delay))) {
+            return true;
+        }
+    }
+    let mut loud_extra = false;
+    let blend = !(ramp.is_flat() && ramp.first() == 0.0);
+    let fresh = std::mem::take(&mut fx.fresh);
+    // The dry part waits for the effect's delay (spec: audio/delay-compensation.md "A slot's dry part"): every tick,
+    // also at a mix of 100 %, and emptied with the effect when the slot is switched on.
+    let padded = fx.dry_pad.len() > 0;
+    if fresh {
+        fx.dry_pad.clear();
+    }
+    if blend || padded {
+        dry.clear();
+        dry.extend_from_slice(buf);
+        fx.dry_pad.run(dry);
+    }
+    // The delay the effect reports, read right after it processes.
+    let delay = match &mut fx.fx {
+        Fx::Own(e) => {
+            if fresh {
+                e.reset();
+            }
+            e.transport(song, tick);
+            match key {
+                Some(key) => e.process_keyed(buf, key),
+                None => e.process(buf),
+            }
+            if let Some((k, signal)) = e.extra() {
+                loud_extra = smart && !auto_bypass::silent(signal);
+                // On a track routed nowhere the extra output joins the track's own audio behind the effect, or the dry
+                // part when the slot's mix level is below 100 %.
+                let dest = output(routes, t, k);
+                if dest != t {
+                    out.put(multicore::Dest::Track(dest)).extend_from_slice(signal);
+                } else {
+                    let into: &mut [f32] = if blend { &mut dry[..] } else { &mut *buf };
+                    for (d, s) in into.iter_mut().zip(signal) {
+                        *d += *s;
+                    }
+                }
+            }
+            e.latency() as u32
+        }
+        Fx::Hosted(h) => {
+            // An instance still busy elsewhere after the tick's wait passes the sound through for this tick (a
+            // poisoned one always does).
+            let Some(mut h) = lock_busy(h, until, wait, export) else {
+                *missed += u64::from(!h.is_poisoned());
+                fx.fresh |= fresh;
+                fx.quiet.note(false, n);
+                return false;
+            };
+            if fresh {
+                h.reset_fx();
+            }
+            // A main port takes another input instead of the track's own audio; an auxiliary port without an input hears
+            // the track's own audio too (spec: audio/sidechain.md "Hosted plugins' input buses").
+            let src: &[f32] = main.unwrap_or(buf);
+            l.clear();
+            r.clear();
+            l.extend(src.chunks_exact(2).map(|f| f[0]));
+            r.extend(src.chunks_exact(2).map(|f| f[1]));
+            h.transport_fx(song);
+            if !midi.is_empty() {
+                h.mixer_midi_fx(midi);
+            }
+            // The key's two sides go behind the input's in `l` and `r`.
+            match key {
+                Some(k) => {
+                    l.extend(k.chunks_exact(2).map(|f| f[0]));
+                    r.extend(k.chunks_exact(2).map(|f| f[1]));
+                }
+                None => {
+                    l.extend_from_within(..n);
+                    r.extend_from_within(..n);
+                }
+            }
+            let ((il, kl), (ir, kr)) = (l.split_at_mut(n), r.split_at_mut(n));
+            h.process_fx_keyed(rate, il, ir, (kl, kr));
+            for (i, f) in buf.chunks_exact_mut(2).enumerate() {
+                f[0] = l[i];
+                f[1] = r[i];
+            }
+            h.reported_delay_fx()
+        }
+    };
+    if delay != fx.delay {
+        fx.delay = delay;
+        *moved = true;
+    }
+    if blend {
+        dsp::mixer::slot_blend(buf, dry, ramp);
+    }
+    if smart {
+        fx.quiet.note(quiet_in && !loud_extra && auto_bypass::silent(buf), n);
+    }
+    false
+}
