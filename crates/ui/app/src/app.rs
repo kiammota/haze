@@ -12,7 +12,7 @@
 use crate::knobs::KnobUi;
 use crate::history::ChannelControl;
 use std::borrow::Cow;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use engine::PlayMode;
 use model::{ChannelKind, Note, Project};
@@ -1656,6 +1656,7 @@ pub enum ProjectSaveStatus {
 
 struct ProjectSave {
     target: PathBuf,
+    source_flp: Option<PathBuf>,
     result: std::sync::mpsc::Receiver<Result<(u64, u64), String>>,
     progress: std::sync::Arc<std::sync::Mutex<(String, f32)>>,
 }
@@ -2240,6 +2241,11 @@ impl App {
         match result {
             Ok((file, project)) => {
                 crate::project_io::open_in(&mut self.state.session, file, project, path.clone());
+                if crate::project_files::is_flp(&path) {
+                    if let Some(hz) = crate::recent::associated_hz(&path).filter(|hz| hz.is_file()) {
+                        self.state.session.path = Some(hz);
+                    }
+                }
                 self.forget_project_ui();
                 self.project_save_tick();
                 let s = &mut self.state;
@@ -2450,6 +2456,8 @@ impl App {
             return;
         }
 
+        let source_flp =
+            self.state.session.path.as_deref().filter(|path| crate::project_files::is_flp(path)).map(Path::to_path_buf);
         let target = std::path::absolute(&target).unwrap_or(target);
         hazelog::info!("Project Save starting target={}", target.display());
         if self.state.session.path.as_deref() == Some(target.as_path()) && !target.is_file() {
@@ -2516,7 +2524,7 @@ impl App {
         }
         self.project_save_status = ProjectSaveStatus::Preparing;
         self.state.message = Some("Saving project...".into());
-        self.project_save = Some(ProjectSave { target: worker_target, result: rx, progress });
+        self.project_save = Some(ProjectSave { target: worker_target, source_flp, result: rx, progress });
         self.invalidate();
     }
 
@@ -2530,6 +2538,7 @@ impl App {
         match save.result.try_recv() {
             Ok(Ok((revision, bytes))) => {
                 let target = std::path::absolute(&save.target).unwrap_or_else(|_| save.target.clone());
+                let source_flp = save.source_flp.clone();
                 hazelog::info!(
                     "Project Save worker succeeded target={} bytes={} revision={}",
                     target.display(),
@@ -2541,6 +2550,9 @@ impl App {
                 if !has_pending_save {
                     crate::templates::remember(&target);
                     crate::recent::add(&target);
+                    if let Some(source_flp) = source_flp.as_deref().filter(|_| crate::project_files::is_hz(&target)) {
+                        crate::recent::associate_flp_hz(source_flp, &target);
+                    }
                     self.state.session.path = Some(target.clone());
                 }
                 if revision == self.project_save_revision {
@@ -3265,13 +3277,27 @@ impl App {
         }
         // Without plugin windows opening one says so.
         #[cfg(not(plugin_windows))]
-        if self.state.session.pending_open.take().is_some_and(|r| self.state.session.hosted_rows.contains(&r)) {
+        if self
+            .state
+            .session
+            .pending_open
+            .as_ref()
+            .is_some_and(|&r| self.state.session.hosted_rows.contains(&r))
+        {
+            self.state.session.pending_open = None;
             self.state.message = Some(plugin_windows_off());
             self.invalidate();
         }
         #[cfg(plugin_windows)]
-        if let Some(row) = self.state.session.pending_open.take().filter(|r| self.state.session.hosted_rows.contains(r))
+        if let Some(row) = self
+            .state
+            .session
+            .pending_open
+            .as_ref()
+            .copied()
+            .filter(|&r| self.state.session.hosted_rows.contains(&r))
         {
+            self.state.session.pending_open = None;
             if let Some(info) = channel_info(&self.state.session.project, row) {
                 match self.state.editor_host.open_window(&mut self.state.session.plugins, row, info) {
                     Ok(()) => {
@@ -9564,6 +9590,16 @@ impl App {
         self.invalidate();
         // A dialog takes every key.
         if self.modal_open() {
+            if let Key::Character(c) = key
+                && ctrl
+                && !self.shift
+                && c.eq_ignore_ascii_case("s")
+                && self.state.dialogs.last().is_some_and(|dialog| {
+                    !matches!(&dialog.body, crate::dialog::Body::File(_) | crate::dialog::Body::Project(_))
+                })
+            {
+                return self.save(false);
+            }
             return self.dialog_key(key, ctrl, alt);
         }
         // So does a box of the settings window's Info page while it is edited, and a cell of File ▸ Browser extra
@@ -12140,6 +12176,25 @@ mod tests {
         app.key(&crate::keys::Key::Character("s".into()), true, false);
         assert!(app.state.session.path.is_none());
         assert!(app.unsaved());
+    }
+
+    #[test]
+    fn ctrl_s_still_reaches_save_while_message_dialog_is_open() {
+        let dir = std::env::temp_dir().join(format!("haze-modal-save-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("modal-save.hz");
+        crate::dialog::fake::answer(Some(target.clone()));
+        let mut app = App::new(None);
+        app.tell(
+            crate::dialog::Kind::Warning,
+            "Preset warning",
+            crate::dialog::spans(&["A plugin preset could not be opened."]),
+        );
+        app.key(&crate::keys::Key::Character("s".into()), true, false);
+        assert_eq!(app.state.session.path.as_deref(), Some(target.as_path()));
+        assert!(target.is_file());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     fn frame(app: &mut App, c: &mut Canvas, damage: Option<Rect>) {
@@ -16624,7 +16679,7 @@ mod tests {
             typed(&mut app, &target.display().to_string());
             assert!(!app.want_exit);
             named(&mut app, NamedKey::Enter);
-            let saved = dir.join(format!("Tune {design:?}.lemon"));
+            let saved = dir.join(format!("Tune {design:?}.hz"));
             assert!(saved.exists() && !app.unsaved(), "saved with the type's extension: {:?}", app.state.message);
             assert!(app.want_exit && !app.modal_open(), "then the window closes");
             // Save as onto that file: the replace question starts on No; Yes replaces.
@@ -16637,7 +16692,7 @@ mod tests {
             assert_eq!(app.state.dialogs.len(), 2);
             assert_eq!(
                 app.top_message().unwrap().1,
-                format!("Tune {design:?}.lemon already exists.\nDo you want to replace it?")
+                format!("Tune {design:?}.hz already exists.\nDo you want to replace it?")
             );
             frame(&mut app, &mut c, None);
             named(&mut app, NamedKey::Enter);
@@ -18749,17 +18804,16 @@ mod tests {
         app.act(Action::MenuItem(0, views::menus::FILE_SAVE));
         assert!(!app.unsaved(), "saved");
         app.act(Action::MenuItem(0, views::menus::FILE_SAVE_VERSION));
-        assert_eq!(app.state.session.path.as_deref(), Some(dir.join("Song_2.lemon").as_path()));
+        assert_eq!(app.state.session.path.as_deref(), Some(dir.join("Song_2.hz").as_path()));
         app.act(Action::MenuItem(0, views::menus::FILE_SAVE_VERSION));
-        assert_eq!(app.state.session.path.as_deref(), Some(dir.join("Song_3.lemon").as_path()));
-        assert!(dir.join("Song_2.lemon").exists() && dir.join("Song_3.lemon").exists());
+        assert_eq!(app.state.session.path.as_deref(), Some(dir.join("Song_3.hz").as_path()));
+        assert!(dir.join("Song_2.hz").exists() && dir.join("Song_3.hz").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Projects save as .lemon files that open again; one opened from an FLP is never saved over: Save asks for a name,
-    /// offering the FLP's with .lemon, and the project then lives there (spec: flp/lemon-format.md).
+    /// Saving an imported FLP creates a separate HZ project and preserves the source.
     #[test]
-    fn flps_migrate_to_lemon_files() {
+    fn flps_migrate_to_hz_files() {
         use crate::dialog::fake;
         let dir = std::env::temp_dir().join(format!("os_lemon_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -18775,7 +18829,7 @@ mod tests {
         app.open(flp.clone());
         assert_eq!(app.state.tempo(), 123.0);
         app.state.set_tempo(124.0);
-        let lemon = dir.join("Old.lemon");
+        let lemon = dir.join("Old.hz");
         let asked = fake::shown().1;
         fake::answer(None);
         app.act(Action::MenuItem(0, views::menus::FILE_SAVE));
@@ -18788,13 +18842,15 @@ mod tests {
         assert_eq!(
             app.state.session.path.as_deref(),
             Some(lemon.as_path()),
-            "the project now lives in the .lemon file"
+            "the project now lives in the .hz file"
         );
         assert!(!app.unsaved());
         assert_eq!(std::fs::read(&flp).unwrap(), before, "the FLP is still not written");
-        let file = flp::FlpFile::parse(&std::fs::read(&lemon).unwrap()).unwrap();
-        assert_eq!(flp::lemon::version(&file), Some(flp::lemon::VERSION));
-        assert_eq!(flp::lemon::saved_by_text(&file), Some(format!("Haze {}", crate::version::VERSION)));
+        let mut saved = App::new(None);
+        saved.open(lemon.clone());
+        let file = saved.state.session.file.as_ref().expect("embedded project in HZ");
+        assert_eq!(flp::lemon::version(file), Some(flp::lemon::VERSION));
+        assert_eq!(flp::lemon::saved_by_text(file), Some(format!("Haze {}", crate::version::VERSION)));
         // Save again: in place, no dialog.
         app.state.set_tempo(125.0);
         app.act(Action::MenuItem(0, views::menus::FILE_SAVE));
@@ -19291,7 +19347,7 @@ mod tests {
         assert_eq!(fake::shown(), (0, 1), "Save as asks where");
         assert_eq!(std::fs::read(&song).unwrap(), before, "cancelled: the open file is not written");
         assert!(app.unsaved());
-        let other = dir.join("Other.lemon");
+        let other = dir.join("Other.hz");
         fake::answer(Some(other.clone()));
         key(&mut app, "S", true);
         assert_eq!(app.state.session.path.as_deref(), Some(other.as_path()));
@@ -19313,14 +19369,14 @@ mod tests {
         escape(&mut app);
         assert_eq!(fake::shown(), (0, 2), "no open or file dialog");
         assert!(app.state.session.export.is_none());
-        assert!(!dir.join("Other_2.lemon").exists(), "no new version");
+        assert!(!dir.join("Other_2.hz").exists(), "no new version");
 
         app.state.set_tempo(100.0);
         key(&mut app, "s", false);
         assert_eq!(fake::shown(), (0, 2), "Ctrl+S does not ask");
         assert!(!app.unsaved(), "Ctrl+S saved in place");
         key(&mut app, "n", false);
-        assert!(dir.join("Other_2.lemon").exists(), "Ctrl+N still saves a new version");
+        assert!(dir.join("Other_2.hz").exists(), "Ctrl+N still saves a new version");
         key(&mut app, "o", false);
         assert_eq!(fake::shown(), (1, 2), "Ctrl+O still asks for a file");
         key(&mut app, "r", false);
@@ -26241,7 +26297,7 @@ mod tests {
         assert_eq!(app.state.message.as_deref(), Some("Nothing to undo"));
         // Save: Save as... (the save dialog even with a file), Save new version on the right.
         let path = std::env::temp_dir().join(format!("os_toolbar_save_{}_song.lemon", std::process::id()));
-        let next = path.with_file_name(format!("os_toolbar_save_{}_song_2.lemon", std::process::id()));
+        let next = path.with_file_name(format!("os_toolbar_save_{}_song_2.hz", std::process::id()));
         let _ = std::fs::remove_file(&next);
         app.save_to(path.clone());
         let save = hit_rect(&app, &Action::Util(Util::Save));

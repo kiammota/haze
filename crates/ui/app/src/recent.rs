@@ -60,6 +60,45 @@ pub fn add(path: &Path) {
     restore(&paths);
 }
 
+const FLP_HZ_ASSOCIATIONS: &str = "flp_hz_associations";
+
+fn association_path(path: &Path) -> String {
+    std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()).to_string_lossy().into_owned()
+}
+
+fn association_rows() -> Vec<(String, String)> {
+    let Some(raw) = crate::settings_file::get(FLP_HZ_ASSOCIATIONS) else { return Vec::new() };
+    let Ok(rows) = serde_json::from_str::<Vec<(String, String)>>(&raw) else { return Vec::new() };
+    rows
+}
+
+fn write_association_rows(rows: &[(String, String)]) {
+    if let Ok(raw) = serde_json::to_string(rows) {
+        crate::settings_file::write(FLP_HZ_ASSOCIATIONS, &raw);
+    }
+}
+
+/// Associates an imported FLP with its native HZ persistence target.
+pub fn associate_flp_hz(flp: &Path, hz: &Path) {
+    let flp = association_path(flp);
+    let hz = association_path(hz);
+    let mut rows = association_rows();
+    rows.retain(|(old_flp, old_hz)| old_flp != &flp && old_hz != &hz);
+    rows.insert(0, (flp, hz));
+    rows.truncate(KEEP);
+    write_association_rows(&rows);
+}
+
+/// Returns the HZ persistence target associated with `flp`, if it still exists.
+pub fn associated_hz(flp: &Path) -> Option<PathBuf> {
+    let flp = association_path(flp);
+    association_rows()
+        .into_iter()
+        .find(|(old_flp, _)| old_flp == &flp)
+        .map(|(_, hz)| PathBuf::from(hz))
+        .filter(|hz| hz.is_file())
+}
+
 /// Takes `path` off the list.
 fn remove(path: &Path) {
     let mut paths = list();
@@ -70,6 +109,11 @@ fn remove(path: &Path) {
 /// What a row shows: the file's name with its extension, as FL's rows do.
 pub fn label(path: &Path) -> String {
     path.file_name().map_or_else(|| path.to_string_lossy().into_owned(), |n| n.to_string_lossy().into_owned())
+}
+
+pub fn hz_label(path: &Path) -> String {
+    let label = label(path);
+    if crate::project_files::is_hz(path) { format!("{label} [HZ]") } else { label }
 }
 
 /// More ▸: the projects after the tenth, by name, without keys.
@@ -138,6 +182,8 @@ mod tests {
         remove(&list()[0].clone());
         assert_eq!(list().len(), KEEP - 1);
         assert_eq!(label(&p(3)), "song 3.flp");
+        assert_eq!(hz_label(&PathBuf::from("song.hz")), "song.hz [HZ]");
+        assert_eq!(hz_label(&PathBuf::from("song.flp")), "song.flp");
         assert_eq!(
             (alt_digit("1"), alt_digit("9"), alt_digit("0"), alt_digit("a"), alt_digit("12")),
             (Some(0), Some(8), Some(9), None, None)
@@ -180,6 +226,22 @@ mod tests {
         assert!(!list().iter().any(|p| label(p) == "p5.flp"));
         assert_eq!(app.state.session.path.as_deref().map(|p| label(p)).as_deref(), Some("p0.flp"));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn flp_hz_associations_are_persistent_and_content_specific() {
+        crate::settings_file::write(FLP_HZ_ASSOCIATIONS, "");
+        let dir = dir("association");
+        let flp = dir.join("same.flp");
+        let hz = dir.join("same.hz");
+        let other_hz = dir.join("other.hz");
+        std::fs::write(&hz, b"x").unwrap();
+        std::fs::write(&other_hz, b"x").unwrap();
+        associate_flp_hz(&flp, &hz);
+        assert_eq!(associated_hz(&flp).as_deref(), Some(hz.as_path()));
+        associate_flp_hz(&dir.join("same.flp"), &other_hz);
+        assert_eq!(associated_hz(&flp).as_deref(), Some(other_hz.as_path()));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// FILE's section, between the exports and Revert to last backup: the heading, the ten newest with their keys (the

@@ -395,44 +395,51 @@ pub fn read_with_progress_cancelled(
     mut progress: impl FnMut(&str, f32),
     cancelled: impl Fn() -> bool,
 ) -> Result<(flp::FlpFile, model::Project, bool), (String, Option<String>)> {
-    let mut file = std::fs::File::open(path).map_err(|e| (e.to_string(), None))?;
-    let size = file.metadata().ok().map(|m| m.len());
-    if size.is_some_and(project_size_exceeds_limit) {
-        return Err((
-            format!("Project file exceeds the safe loading limit of {} MiB", MAX_PROJECT_FILE_BYTES >> 20),
-            None,
-        ));
-    }
-    let mut bytes = Vec::new();
-    let mut chunk = [0; 256 * 1024];
-    let mut read = 0u64;
-    progress("Reading file", 0.0);
-    loop {
-        if cancelled() {
-            return Err(("Project opening cancelled".into(), None));
-        }
-        let n = file.read(&mut chunk).map_err(|e| (e.to_string(), None))?;
-        if n == 0 {
-            break;
-        }
-        if project_size_exceeds_limit(read.saturating_add(n as u64)) {
+    let native = if crate::project_files::is_hz(path) {
+        progress("Reading HZ container", 0.0);
+        hz::read_project(path).map_err(|e| (e, None))?
+    } else {
+        let mut file = std::fs::File::open(path).map_err(|e| (e.to_string(), None))?;
+        let size = file.metadata().ok().map(|m| m.len());
+        if size.is_some_and(project_size_exceeds_limit) {
             return Err((
                 format!("Project file exceeds the safe loading limit of {} MiB", MAX_PROJECT_FILE_BYTES >> 20),
                 None,
             ));
         }
-
-        bytes.try_reserve(n).map_err(|e| (format!("Could not allocate memory for project: {e}"), None))?;
-        bytes.extend_from_slice(&chunk[..n]);
-        read = read.saturating_add(n as u64);
-        let p = size.filter(|&s| s > 0).map_or(0.1, |s| (read as f32 / s as f32).clamp(0.0, 1.0));
-        progress("Reading file", p * 0.2);
-    }
+        let mut bytes = Vec::new();
+        let mut chunk = [0; 256 * 1024];
+        let mut read = 0u64;
+        progress("Reading file", 0.0);
+        loop {
+            if cancelled() {
+                return Err(("Project opening cancelled".into(), None));
+            }
+            let n = file.read(&mut chunk).map_err(|e| (e.to_string(), None))?;
+            if n == 0 {
+                break;
+            }
+            if project_size_exceeds_limit(read.saturating_add(n as u64)) {
+                return Err((
+                    format!("Project file exceeds the safe loading limit of {} MiB", MAX_PROJECT_FILE_BYTES >> 20),
+                    None,
+                ));
+            }
+            bytes.try_reserve(n).map_err(|e| (format!("Could not allocate memory for project: {e}"), None))?;
+            bytes.extend_from_slice(&chunk[..n]);
+            read = read.saturating_add(n as u64);
+            let p = size.filter(|&s| s > 0).map_or(0.1, |s| (read as f32 / s as f32).clamp(0.0, 1.0));
+            progress("Reading file", p * 0.2);
+        }
+        if cancelled() {
+            return Err(("Project opening cancelled".into(), None));
+        }
+        bytes
+    };
     if cancelled() {
         return Err(("Project opening cancelled".into(), None));
     }
     progress("Parsing project", 0.22);
-    let native = if crate::project_files::is_hz(path) { hz::read_project(path).map_err(|e| (e, None))? } else { bytes };
     let mut f = flp::FlpFile::parse(&native).map_err(|e| (e.to_string(), None))?;
     if cancelled() {
         return Err(("Project opening cancelled".into(), None));
@@ -818,5 +825,22 @@ mod tests {
     fn project_file_size_limit_accepts_boundary_and_rejects_larger_files() {
         assert!(!project_size_exceeds_limit(MAX_PROJECT_FILE_BYTES));
         assert!(project_size_exceeds_limit(MAX_PROJECT_FILE_BYTES + 1));
+    }
+
+    #[test]
+    fn hz_over_64_mib_is_not_subject_to_legacy_file_size_limit() {
+        let dir = std::env::temp_dir().join(format!("haze-project-io-large-hz-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("large.hz");
+        let mut project = vec![0u8; (MAX_PROJECT_FILE_BYTES as usize).saturating_add(1024 * 1024)];
+        let mut state = 0x1234_5678u32;
+        for byte in &mut project {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            *byte = (state >> 24) as u8;
+        }
+        hz::write_atomic(&path, "Haze test", "large-hz-test", 96, Some(140.0), &project, &[], &[]).unwrap();
+        assert_eq!(hz::read_project(&path).unwrap(), project);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

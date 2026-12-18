@@ -787,7 +787,7 @@ pub fn bar_model(s: &State) -> Vec<BarMenu> {
                                 let pick = Some((mi, RECENT_PICK + n));
                                 BarRow {
                                     kind: Kind::Item,
-                                    label: crate::recent::label(&p),
+                                    label: crate::recent::hz_label(&p),
                                     shortcut: crate::recent::KEYS[n],
                                     enabled: true,
                                     mark: Mark::None,
@@ -1100,7 +1100,7 @@ fn row_text(ui: &mut Ui, rr: Rect, label: &str, key: &str, sub: bool, ok: bool, 
 fn recent_text(r: &Recent) -> (String, &'static str, bool) {
     match r {
         Recent::Head => (crate::recent::HEADING.into(), "", false),
-        Recent::Project(n, p) => (crate::recent::label(p), crate::recent::KEYS[*n], false),
+        Recent::Project(n, p) => (crate::recent::hz_label(p), crate::recent::KEYS[*n], false),
         Recent::More => (crate::recent::MORE.into(), "", true),
     }
 }
@@ -1127,6 +1127,16 @@ fn paint_recent(ui: &mut Ui, s: &State, rows: &[Recent], at: Rect, open: Option<
         lit.row(ui, rr, hov, sub && open == Some(RECENT_MORE));
         let caption = s.motion.borrow().caption(crate::motion::Slot::Dropdown, lit.next());
         row_text(ui, rr, &label, key, sub, true, caption);
+        if let Recent::Project(_, p) = r
+            && crate::project_files::is_hz(p)
+        {
+            let font = Font::new(14);
+            let cx = rr.x + 20.0 - caption.0 + ui.c.text_width(font, &label) + 10.0;
+            let cy = rr.cy();
+            let color = s.motion.borrow().caption(crate::motion::Slot::Dropdown, lit.next()).1;
+            ui.c.fill_circle(cx, cy, 5.0, ui.t.accent.with_alpha((255.0 * color) as u8));
+            ui.c.polyline(&[(cx - 2.8, cy), (cx - 0.8, cy + 2.0), (cx + 3.2, cy - 2.8)], 1.2, ui.t.menu_pop_text);
+        }
         y += mt.row;
     }
     y
