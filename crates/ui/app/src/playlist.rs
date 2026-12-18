@@ -5612,7 +5612,7 @@ fn consolidate_at(app: &mut App, from_start: bool, selection_only: bool) -> Stri
     let s = &mut app.state;
     let sel = s.playlist.sel.clone();
     let selected: Vec<Clip> = sel.iter().filter_map(|&i| clips(&s.session).get(i).copied()).collect();
-    let range = if selection_only { None } else { s.playlist.range };
+    let range = if selection_only || !selected.is_empty() { None } else { s.playlist.range };
     let Some((a, b)) = consolidation_span(range, &selected, from_start) else {
         return "Consolidate: select clips or a time range first".into();
     };
