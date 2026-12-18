@@ -560,18 +560,15 @@ fn shade(c: Color, k: f32) -> Color {
 /// columns are darker, the next ones a touch lighter; a 1 px dark cap sits on the top and the peak-hold line is a
 /// 1 px orange line. `ys` maps a level to y; `bottom` is the bar's foot.
 #[allow(clippy::too_many_arguments)]
-/// View ▸ Waveforms (Haze's design): the track's recent peaks, one pixel row each, newest at the bottom,
-/// scrolling up; the left side's level grows leftwards from the middle, the right side's rightwards, in the meter's
+/// View ▸ Waveforms: recent peaks, one pixel row each, newest at the top,
+/// scrolling down; the left side's level grows leftwards from the middle, the right side's rightwards, in the meter's
 /// green (yellow above -6 dBFS, the clip colour above 0 dBFS).
 fn wave(ui: &mut Ui, s: &State, n: u16, r: Rect) {
     let Some(w) = s.mixer.waves.get(usize::from(n)) else { return };
     let mid = r.x + r.w / 2.0;
     let half = r.w / 2.0;
     for (i, p) in w.iter().rev().enumerate() {
-        let y = r.bottom() - 1.0 - i as f32;
-        if y < r.y {
-            break;
-        }
+        let Some(y) = wave_row(r, i) else { break };
         let peak = p[0].max(p[1]);
         let c = if peak >= 1.0 {
             ui.t.meter_clip
@@ -588,6 +585,12 @@ fn wave(ui: &mut Ui, s: &State, n: u16, r: Rect) {
             ui.c.fill_rect(Rect::new(mid, y, rr, 1.0), c);
         }
     }
+}
+
+/// The newest reading is at the top; older readings move down as new ones arrive.
+fn wave_row(r: Rect, age: usize) -> Option<f32> {
+    let y = r.y + age as f32;
+    (y + 1.0 <= r.bottom()).then_some(y)
 }
 
 fn meter_bar(
@@ -1474,6 +1477,14 @@ pub fn chevron(ui: &mut Ui, x: f32, y: f32, right: bool, c: Color) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn waveform_history_flows_downward() {
+        let r = ui::Rect::new(10.0, 20.0, 12.0, 3.0);
+        assert_eq!(super::wave_row(r, 0), Some(20.0));
+        assert_eq!(super::wave_row(r, 1), Some(21.0));
+        assert_eq!(super::wave_row(r, 2), Some(22.0));
+        assert_eq!(super::wave_row(r, 3), None);
+    }
     use super::*;
 
     #[test]
