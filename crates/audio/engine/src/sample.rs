@@ -126,7 +126,7 @@ pub fn load(path: &Path) -> Result<Sample, SampleError> {
     if let Some(audio) = wavpack_audio_first(&bytes) {
         return decode(audio.to_vec(), Some("wv")).map_err(decode_err);
     }
-    let ext = path.extension().and_then(|e| e.to_str());
+    let ext = if bytes.starts_with(b"OggS") { Some("ogg") } else { path.extension().and_then(|e| e.to_str()) };
     decode(bytes, ext).map_err(decode_err)
 }
 
@@ -168,6 +168,9 @@ fn wavpack_audio_first(b: &[u8]) -> Option<&[u8]> {
 pub fn peaks(path: &Path) -> Result<Peaks, SampleError> {
     let decode_err = |message: String| SampleError::Decode { path: path.to_owned(), message };
     let mut file = std::fs::File::open(path).map_err(|source| SampleError::Io { path: path.to_owned(), source })?;
+    let mut magic = [0; 4];
+    let ogg = file.read_exact(&mut magic).is_ok() && magic == *b"OggS";
+    file.seek(SeekFrom::Start(0)).map_err(|source| SampleError::Io { path: path.to_owned(), source })?;
     let moov = mp4_moov(&mut file);
     let start = wavpack_audio_start(&mut file).unwrap_or(0);
     file.seek(SeekFrom::Start(start)).map_err(|source| SampleError::Io { path: path.to_owned(), source })?;
@@ -182,7 +185,9 @@ pub fn peaks(path: &Path) -> Result<Peaks, SampleError> {
         MediaSourceStream::new(Box::new(FileSection { file, start, len }), Default::default())
     };
     let mut hint = Hint::new();
-    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+    if ogg {
+        hint.with_extension("ogg");
+    } else if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         hint.with_extension(ext);
     }
     let mut format = probe()

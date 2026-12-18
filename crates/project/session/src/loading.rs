@@ -9,7 +9,7 @@
 //!
 // spec: ui/project-loading.md
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
@@ -35,9 +35,18 @@ struct SampleRequest {
 }
 
 struct SampleJob {
+    id: usize,
     path: PathBuf,
     wave_paths: Vec<String>,
     decode: bool,
+}
+
+struct ActiveSample {
+    path: String,
+    name: String,
+    stage: &'static str,
+    decode: bool,
+    wave_paths: Vec<String>,
 }
 
 fn plan_sample_memory(cost: u64, streamable: bool, reserved: &mut u64) -> SampleMemoryPlan {
@@ -62,19 +71,35 @@ enum LoadEvent {
         unavailable_waves: Vec<String>,
     },
     PlanFailed(String),
-    SkipSamples {
-        paths: Vec<String>,
-        wave_paths: Vec<String>,
+    WorkerFailed {
+        jobs: Vec<SampleJob>,
         reason: String,
     },
+    WorkersReady(usize),
+    WorkerStopped,
     Wave(String, Option<crate::edit::playlist::Wave>),
     WaveFailed {
+        id: usize,
         name: String,
         error: String,
     },
-    SampleStarted(String),
-    WaveStarted(String),
+    SampleStarted {
+        id: usize,
+        path: String,
+        name: String,
+        decode: bool,
+        wave_paths: Vec<String>,
+    },
+    WaveStarted {
+        id: usize,
+        path: String,
+        name: String,
+        decode: bool,
+        wave_paths: Vec<String>,
+    },
     Sample {
+        id: usize,
+        path: String,
         name: String,
         sample: Option<Arc<Sample>>,
         error: Option<String>,
@@ -96,10 +121,13 @@ pub struct Loading {
     pub builds: Option<usize>,
     /// What is happening now (file or channel name).
     pub label: String,
+    active_samples: BTreeMap<usize, ActiveSample>,
     rx: Receiver<LoadEvent>,
     /// The threads decoding (`workers`).
     #[cfg_attr(not(any(test, feature = "test-util")), allow(dead_code))]
     pub workers: usize,
+    workers_done: usize,
+    workers_ready: bool,
     /// Decodes kept alive until the instances took them (`engine::sample::load_shared` hands out live ones).
     held: Vec<Arc<Sample>>,
     queue: Arc<Mutex<Vec<SampleJob>>>,
@@ -107,6 +135,7 @@ pub struct Loading {
     forced_disk: BTreeSet<String>,
     /// Non-streamable samples that could not fit in the project memory budget.
     over_budget: BTreeSet<String>,
+    failed_samples: BTreeSet<String>,
     /// Project sample paths resolved by the planning worker, so hosting does no filesystem search on the UI thread.
     resolved_paths: HashMap<String, String>,
     sample_errors: Vec<(String, String)>,
@@ -147,6 +176,9 @@ impl Loading {
             (queue.clone(), tx.clone(), cancelled.clone(), st.clone());
         let failed_tx = worker_tx.clone();
         if let Err(error) = std::thread::Builder::new().name("project-sample-plan".into()).spawn(move || {
+            let mut plan_published = false;
+            let mut workers_started = 0;
+            let mut workers_ready_sent = false;
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let mut files = BTreeSet::new();
                 let mut decode_required = BTreeSet::new();
@@ -177,7 +209,7 @@ impl Loading {
                 let mut forced_disk = BTreeSet::new();
                 let mut over_budget = BTreeSet::new();
                 let mut queue_paths = Vec::new();
-                for path in &files {
+                for (id, path) in files.iter().enumerate() {
                     if worker_cancelled.load(std::sync::atomic::Ordering::Relaxed) {
                         return;
                     }
@@ -186,7 +218,7 @@ impl Loading {
                     if !decode_required.contains(path) && layout.is_some() {
                         let wave_paths = wave_paths_by_file.get(path).cloned().unwrap_or_default();
                         if !wave_paths.is_empty() {
-                            queue_paths.push(SampleJob { path: file, wave_paths, decode: false });
+                            queue_paths.push(SampleJob { id, path: file, wave_paths, decode: false });
                         }
                         continue;
                     }
@@ -200,6 +232,7 @@ impl Loading {
                         decoded_bytes.saturating_mul(2).saturating_add(encoded_bytes).saturating_add(waveform_bytes);
                     match plan_sample_memory(cost, layout.is_some(), &mut reserved) {
                         SampleMemoryPlan::Preload => queue_paths.push(SampleJob {
+                            id,
                             path: file,
                             wave_paths: wave_paths_by_file.get(path).cloned().unwrap_or_default(),
                             decode: true,
@@ -208,23 +241,25 @@ impl Loading {
                             forced_disk.insert(path.clone());
                             let wave_paths = wave_paths_by_file.get(path).cloned().unwrap_or_default();
                             if !wave_paths.is_empty() {
-                                queue_paths.push(SampleJob { path: file, wave_paths, decode: false });
+                                queue_paths.push(SampleJob { id, path: file, wave_paths, decode: false });
                             }
                         }
                         SampleMemoryPlan::Skip => {
                             over_budget.insert(path.clone());
                             let wave_paths = wave_paths_by_file.get(path).cloned().unwrap_or_default();
                             if !wave_paths.is_empty() {
-                                queue_paths.push(SampleJob { path: file, wave_paths, decode: false });
+                                queue_paths.push(SampleJob { id, path: file, wave_paths, decode: false });
                             }
                         }
                     }
                 }
-                let resolved = files.len().saturating_sub(queue_paths.len() + over_budget.len());
+                let resolved = files.len().saturating_sub(queue_paths.len());
                 let worker_count = worker_limit.min(queue_paths.len());
-                if let Ok(mut q) = worker_queue.lock() {
-                    *q = queue_paths.into_iter().rev().collect();
+                if worker_cancelled.load(std::sync::atomic::Ordering::Relaxed) {
+                    return;
                 }
+                *worker_queue.lock().unwrap_or_else(|_| panic!("sample queue lock was poisoned during planning")) =
+                    queue_paths.into_iter().rev().collect();
                 if worker_tx
                     .send(LoadEvent::PlanReady {
                         files: files.len(),
@@ -239,79 +274,40 @@ impl Loading {
                 {
                     return;
                 }
+                plan_published = true;
                 clap::wake();
                 for _ in 0..worker_count {
-                    let (queue, tx) = (worker_queue.clone(), worker_tx.clone());
-                    if let Err(error) = std::thread::Builder::new().name("project-sample".into()).spawn(move || {
-                        loop {
-                            let Some(SampleJob { path, wave_paths, decode }) =
-                                queue.lock().ok().and_then(|mut q| q.pop())
-                            else {
-                                break;
-                            };
-                            let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-                            let started = if decode {
-                                LoadEvent::SampleStarted(name.clone())
-                            } else {
-                                LoadEvent::WaveStarted(name.clone())
-                            };
-                            if tx.send(started).is_err() {
-                                return;
-                            }
-                            clap::wake();
-                            let result = worker_result(|| {
-                                if decode {
-                                    let sample = engine::sample::load_shared(&path).map_err(|e| e.to_string())?;
-                                    let wave = crate::edit::playlist::Wave::from_sample(&sample);
-                                    Ok((Some(sample), Some(wave)))
-                                } else {
-                                    let peaks = engine::sample::peaks(&path).map_err(|e| e.to_string())?;
-                                    let wave = crate::edit::playlist::Wave::new(
-                                        peaks.rate,
-                                        peaks.frames,
-                                        peaks.per,
-                                        peaks.values,
-                                    );
-                                    Ok((None, Some(wave)))
-                                }
-                            });
-                            let (sample, wave, error) = match result {
-                                Ok((sample, wave)) => (sample, wave, None),
-                                Err(error) if decode => (None, None, Some(error)),
-                                Err(error) => {
-                                    let _ = tx.send(LoadEvent::WaveFailed { name: name.clone(), error });
-                                    (None, None, None)
-                                }
-                            };
-                            for raw_path in wave_paths {
-                                if tx.send(LoadEvent::Wave(raw_path, wave.clone())).is_err() {
-                                    return;
-                                }
-                            }
-                            if tx.send(LoadEvent::Sample { name, sample, error }).is_err() {
-                                break;
-                            }
-                            clap::wake();
-                        }
+                    let (queue, tx, cancelled) = (worker_queue.clone(), worker_tx.clone(), worker_cancelled.clone());
+                    match std::thread::Builder::new().name("project-sample".into()).spawn(move || {
+                        run_sample_worker(queue, tx, cancelled, process_sample_job);
                     }) {
-                        let (paths, wave_paths) = worker_queue
-                            .lock()
-                            .map(|mut q| {
-                                let jobs: Vec<_> = q.drain(..).collect();
-                                let paths = jobs.iter().map(|job| job.path.to_string_lossy().into_owned()).collect();
-                                let waves = jobs.into_iter().flat_map(|job| job.wave_paths).collect();
-                                (paths, waves)
-                            })
-                            .unwrap_or_default();
-                        let _ = worker_tx.send(LoadEvent::SkipSamples { paths, wave_paths, reason: error.to_string() });
-                        clap::wake();
-                        break;
+                        Ok(_) => workers_started += 1,
+                        Err(error) => {
+                            let jobs = take_queued_jobs(&worker_queue);
+                            let _ = worker_tx.send(LoadEvent::WorkerFailed {
+                                jobs,
+                                reason: format!("sample worker could not start: {error}"),
+                            });
+                            clap::wake();
+                            break;
+                        }
                     }
                 }
+                let _ = worker_tx.send(LoadEvent::WorkersReady(workers_started));
+                workers_ready_sent = true;
+                clap::wake();
             }));
             if let Err(payload) = result {
                 let reason = format!("sample planning panicked: {}", panic_reason(payload.as_ref()));
-                let _ = failed_tx.send(LoadEvent::PlanFailed(reason));
+                if plan_published {
+                    let jobs = take_queued_jobs(&worker_queue);
+                    let _ = failed_tx.send(LoadEvent::WorkerFailed { jobs, reason: reason.clone() });
+                    if !workers_ready_sent {
+                        let _ = failed_tx.send(LoadEvent::WorkersReady(workers_started));
+                    }
+                } else {
+                    let _ = failed_tx.send(LoadEvent::PlanFailed(reason));
+                }
                 clap::wake();
             }
         }) {
@@ -330,12 +326,16 @@ impl Loading {
             plugins_done: 0,
             builds: None,
             label: String::new(),
+            active_samples: BTreeMap::new(),
             rx,
             workers: 0,
+            workers_done: 0,
+            workers_ready: false,
             held: Vec::new(),
             queue,
             forced_disk: BTreeSet::new(),
             over_budget: BTreeSet::new(),
+            failed_samples: BTreeSet::new(),
             resolved_paths: HashMap::new(),
             sample_errors: Vec::new(),
             wave_errors: Vec::new(),
@@ -361,7 +361,7 @@ impl Loading {
         self.builds.map_or(0, |_| lemon_sampler::pending_builds())
     }
 
-    /// Takes finished decodes; true when every file is decoded (or failed: the instance reports that file itself).
+    /// Takes finished decodes; true when every file completed or its worker failure was reported.
     pub fn decode_done(&mut self) -> bool {
         while let Ok(event) = self.rx.try_recv() {
             match event {
@@ -375,7 +375,7 @@ impl Loading {
                     unavailable_waves,
                 } => {
                     self.files = files;
-                    self.decoded = resolved + over_budget.len();
+                    self.decoded = resolved;
                     self.workers = workers;
                     self.forced_disk = forced_disk;
                     self.over_budget = over_budget;
@@ -384,6 +384,13 @@ impl Loading {
                     self.wave_paths.clear();
                     self.planned = true;
                 }
+                LoadEvent::WorkersReady(workers) => {
+                    self.workers = workers;
+                    self.workers_ready = true;
+                }
+                LoadEvent::WorkerStopped => {
+                    self.workers_done += 1;
+                }
                 LoadEvent::PlanFailed(reason) => {
                     self.files = 0;
                     self.decoded = 0;
@@ -391,33 +398,87 @@ impl Loading {
                     self.ready_waves.extend(self.wave_paths.drain(..).map(|path| (path, None)));
                     self.planned = true;
                 }
-                LoadEvent::SkipSamples { paths, wave_paths, reason } => {
-                    self.decoded += paths.len();
-                    self.over_budget.extend(paths);
+                LoadEvent::WorkerFailed { jobs, reason } => {
+                    if jobs.is_empty() {
+                        self.sample_errors.push(("<sample worker>".into(), reason.clone()));
+                    }
+                    self.record_worker_failure(jobs, &reason);
                     self.worker_error = Some(reason);
-                    self.ready_waves.extend(wave_paths.into_iter().map(|path| (path, None)));
                 }
                 LoadEvent::Wave(path, wave) => {
                     self.ready_waves.push((path, wave));
                 }
-                LoadEvent::SampleStarted(name) => {
-                    self.label = name;
+                LoadEvent::SampleStarted { id, path, name, decode, wave_paths } => {
+                    self.label = name.clone();
+                    self.active_samples.insert(
+                        id,
+                        ActiveSample {
+                            path,
+                            name,
+                            stage: if decode { "decoding" } else { "waveform" },
+                            decode,
+                            wave_paths,
+                        },
+                    );
                 }
-                LoadEvent::WaveStarted(name) => {
+                LoadEvent::WaveStarted { id, path, name, decode, wave_paths } => {
                     self.label = format!("waveform: {name}");
+                    self.active_samples
+                        .entry(id)
+                        .and_modify(|sample| sample.stage = "waveform")
+                        .or_insert(ActiveSample { path, name, stage: "waveform", decode, wave_paths });
                 }
-                LoadEvent::Sample { name, sample, error } => {
+                LoadEvent::Sample { id, path, name, sample, error } => {
                     self.decoded += 1;
+                    let _ = self.active_samples.remove(&id);
                     self.label = name.clone();
                     self.held.extend(sample);
                     if let Some(error) = error {
-                        self.sample_errors.push((name, error));
+                        self.failed_samples.insert(path);
+                        self.sample_errors.push((name, format!("task #{}: {error}", id + 1)));
                     }
                 }
-                LoadEvent::WaveFailed { name, error } => self.wave_errors.push((name, error)),
+                LoadEvent::WaveFailed { id, name, error } => {
+                    self.wave_errors.push((name, format!("task #{}: {error}", id + 1)));
+                }
             }
         }
+        if self.workers_ready && self.workers_done >= self.workers && self.decoded < self.files {
+            let reason = "all sample workers exited before reporting every task".to_owned();
+            let mut jobs = take_queued_jobs(&self.queue);
+            jobs.extend(std::mem::take(&mut self.active_samples).into_iter().map(|(id, sample)| SampleJob {
+                id,
+                path: PathBuf::from(sample.path),
+                wave_paths: sample.wave_paths,
+                decode: sample.decode,
+            }));
+            self.record_worker_failure(jobs, &reason);
+            if self.decoded < self.files {
+                let missing = self.files - self.decoded;
+                self.sample_errors.extend((0..missing).map(|_| ("<unknown sample>".into(), reason.clone())));
+                self.decoded = self.files;
+                self.planning_error = Some(reason.clone());
+            }
+            self.worker_error = Some(reason);
+        }
         self.planned && self.decoded >= self.files
+    }
+
+    fn record_worker_failure(&mut self, jobs: Vec<SampleJob>, reason: &str) {
+        for job in jobs {
+            let _ = self.active_samples.remove(&job.id);
+            let path = job.path.to_string_lossy().into_owned();
+            let name = job.path.file_name().map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+            if job.decode {
+                self.failed_samples.insert(path);
+                self.sample_errors.push((name.clone(), format!("worker failed for task #{}: {reason}", job.id + 1)));
+            } else if !job.wave_paths.is_empty() {
+                self.wave_errors
+                    .push((name.clone(), format!("waveform worker failed for task #{}: {reason}", job.id + 1)));
+            }
+            self.ready_waves.extend(job.wave_paths.into_iter().map(|path| (path, None)));
+            self.decoded += 1;
+        }
     }
 
     fn take_waves(&mut self) -> Vec<(String, Option<crate::edit::playlist::Wave>)> {
@@ -439,19 +500,137 @@ impl Loading {
         if !self.planned {
             "Checking project samples".into()
         } else if self.decoded < self.files {
-            if self.label.is_empty() {
-                format!("Loading samples  {} / {}", self.decoded, self.files)
-            } else {
-                format!("Loading samples  {} / {} - {}", self.decoded, self.files, self.label)
-            }
+            let active: Vec<_> = self
+                .active_samples
+                .iter()
+                .take(2)
+                .map(|(id, sample)| format!("#{} {}: {}", id + 1, sample.stage, sample.name))
+                .collect();
+            let more = self.active_samples.len().saturating_sub(active.len());
+            let current = match (active.is_empty(), more) {
+                (true, _) => "waiting for workers".to_owned(),
+                (false, 0) => active.join(", "),
+                (false, more) => format!("{}, +{more} active", active.join(", ")),
+            };
+            let queued = self.queue.lock().map_or_else(|_| "?".into(), |queue| queue.len().to_string());
+            let live = self.workers.saturating_sub(self.workers_done);
+            let failure = self.worker_error.as_deref().map_or_else(String::new, |error| format!("; {error}"));
+            let detail = format!("{current}; {queued} queued, {live}/{} workers{failure}", self.workers);
+            format!("Loading samples  {} / {} - {detail}", self.decoded, self.files)
         } else if self.hosted < self.rows {
-            format!("Starting samplers  {} / {}", self.hosted, self.rows)
+            if self.label.is_empty() {
+                format!("Starting samplers  {} / {}", self.hosted, self.rows)
+            } else {
+                format!("Starting samplers  {} / {} - {}", self.hosted, self.rows, self.label)
+            }
         } else if self.builds.is_none() {
             format!("Starting plugins  {}", self.plugins_done)
         } else {
             format!("Preparing samples  {} left", self.builds_left())
         }
     }
+}
+
+fn take_queued_jobs(queue: &Mutex<Vec<SampleJob>>) -> Vec<SampleJob> {
+    match queue.lock() {
+        Ok(mut jobs) => jobs.drain(..).collect(),
+        Err(poisoned) => poisoned.into_inner().drain(..).collect(),
+    }
+}
+
+fn run_sample_worker(
+    queue: Arc<Mutex<Vec<SampleJob>>>,
+    tx: std::sync::mpsc::Sender<LoadEvent>,
+    cancelled: Arc<std::sync::atomic::AtomicBool>,
+    mut process: impl FnMut(&SampleJob, &std::sync::mpsc::Sender<LoadEvent>) -> bool,
+) {
+    let mut current = None;
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| loop {
+        if cancelled.load(std::sync::atomic::Ordering::Relaxed) {
+            break;
+        }
+        let job = queue.lock().unwrap_or_else(|_| panic!("sample queue lock was poisoned")).pop();
+        let Some(job) = job else { break };
+        current = Some(job);
+        if !process(current.as_ref().expect("current sample job"), &tx) {
+            drop(current.take());
+            break;
+        }
+        drop(current.take());
+        clap::wake();
+    }));
+    let error = result.err().map(|payload| format!("sample worker panicked: {}", panic_reason(payload.as_ref())));
+    if let Some(reason) = &error {
+        let mut jobs: Vec<_> = current.into_iter().collect();
+        jobs.extend(take_queued_jobs(&queue));
+        let _ = tx.send(LoadEvent::WorkerFailed { jobs, reason: reason.clone() });
+    }
+    let _ = tx.send(LoadEvent::WorkerStopped);
+    clap::wake();
+}
+
+fn process_sample_job(job: &SampleJob, tx: &std::sync::mpsc::Sender<LoadEvent>) -> bool {
+    let name = job.path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let sample_path = job.path.to_string_lossy().into_owned();
+    let started = if job.decode {
+        LoadEvent::SampleStarted {
+            id: job.id,
+            path: sample_path.clone(),
+            name: name.clone(),
+            decode: job.decode,
+            wave_paths: job.wave_paths.clone(),
+        }
+    } else {
+        LoadEvent::WaveStarted {
+            id: job.id,
+            path: sample_path.clone(),
+            name: name.clone(),
+            decode: job.decode,
+            wave_paths: job.wave_paths.clone(),
+        }
+    };
+    if tx.send(started).is_err() {
+        return false;
+    }
+    clap::wake();
+    let result = worker_result(|| {
+        if job.decode {
+            let sample = engine::sample::load_shared(&job.path).map_err(|e| e.to_string())?;
+            let wave = if job.wave_paths.is_empty() {
+                None
+            } else {
+                tx.send(LoadEvent::WaveStarted {
+                    id: job.id,
+                    path: sample_path.clone(),
+                    name: name.clone(),
+                    decode: job.decode,
+                    wave_paths: job.wave_paths.clone(),
+                })
+                .map_err(|e| e.to_string())?;
+                clap::wake();
+                Some(crate::edit::playlist::Wave::from_sample(&sample))
+            };
+            Ok((Some(sample), wave))
+        } else {
+            let peaks = engine::sample::peaks(&job.path).map_err(|e| e.to_string())?;
+            let wave = crate::edit::playlist::Wave::new(peaks.rate, peaks.frames, peaks.per, peaks.values);
+            Ok((None, Some(wave)))
+        }
+    });
+    let (sample, wave, error) = match result {
+        Ok((sample, wave)) => (sample, wave, None),
+        Err(error) if job.decode => (None, None, Some(error)),
+        Err(error) => {
+            let _ = tx.send(LoadEvent::WaveFailed { id: job.id, name: name.clone(), error });
+            (None, None, None)
+        }
+    };
+    for raw_path in &job.wave_paths {
+        if tx.send(LoadEvent::Wave(raw_path.clone(), wave.clone())).is_err() {
+            return false;
+        }
+    }
+    tx.send(LoadEvent::Sample { id: job.id, path: sample_path, name, sample, error }).is_ok()
 }
 
 fn worker_result<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
@@ -592,19 +771,18 @@ pub fn sync_samplers(ses: &mut crate::session::Session, deadline: Option<std::ti
                     let name = std::path::Path::new(&path)
                         .file_name()
                         .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
-                    let reason = l.worker_error.as_ref().map_or_else(
-                        || {
-                            format!(
-                                "project samples exceeded the {} MiB memory limit and this format cannot stream from \
-                                 disk. Replace it with a streamable WAV or AIFF sample.",
-                                PROJECT_SAMPLE_MEMORY_LIMIT >> 20
-                            )
-                        },
-                        |error| format!("a sample worker could not start ({error}); remaining samples were skipped"),
+                    let reason = format!(
+                        "project samples exceeded the {} MiB memory limit and this format cannot stream from disk. \
+                         Replace it with a streamable WAV or AIFF sample.",
+                        PROJECT_SAMPLE_MEMORY_LIMIT >> 20
                     );
                     ses.touched.views.push(crate::session::View::Message(format!("Could not load {name}: {reason}.")));
                 }
             }
+            continue;
+        }
+        if ses.loading.as_ref().is_some_and(|l| l.failed_samples.contains(&path)) {
+            ses.plugins.sampler_failed.push(row);
             continue;
         }
         let st = crate::plugins::sampler_state_with_resolved_path(&ses.settings, ch, force_disk, Some(&path));
@@ -629,7 +807,9 @@ pub fn sync_samplers(ses: &mut crate::session::Session, deadline: Option<std::ti
         ses.dirty = true;
         // A new instance starts without its reversed copy: an opened project's reversed clips need it before they
         // play (spec: ui/audio-clip-pitch-reverse.md "How it plays").
-        crate::clip_reverse::sync(ses);
+        if ses.project.arrangements.iter().flat_map(|arrangement| &arrangement.clips).any(|clip| clip.reversed()) {
+            crate::clip_reverse::sync(ses);
+        }
     }
     done
 }
@@ -737,7 +917,7 @@ mod tests {
     }
 
     #[test]
-    fn sample_worker_panics_are_reported_as_load_errors() {
+    fn decoder_panics_are_reported_as_load_errors() {
         let error = worker_result(|| -> Result<(), String> { panic!("decoder failed") }).unwrap_err();
         assert_eq!(error, "sample worker panicked: decoder failed");
     }
@@ -764,6 +944,7 @@ mod tests {
         assert_eq!(loading.decoded, 1);
         assert_eq!(loading.sample_errors.len(), 1);
         assert!(loading.sample_errors[0].0.contains("haze-invalid-sample"));
+        assert!(loading.failed_samples.contains(&sample.to_string_lossy().into_owned()));
         drop(loading);
         let _ = std::fs::remove_file(sample);
     }

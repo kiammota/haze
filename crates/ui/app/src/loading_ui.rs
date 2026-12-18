@@ -15,7 +15,7 @@ use ui::{kit, Canvas, Font, Rect};
 use crate::loading::*;
 
 pub fn paint(c: &mut Canvas, t: &theme::Palette, l: &Loading) {
-    panel(c, t, "Loading project", &format!("{}   {}", l.status(), l.label), l.progress());
+    panel(c, t, "Loading project", &l.status(), l.progress());
 }
 
 /// The progress panel with a title, a status line and a bar at `progress` (0..1); an export shows it too.
