@@ -2291,8 +2291,8 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         Key::Character(c) if alt && letter(c, "r") => run(app, MCmd::RenderArmed),
         Key::Named(NamedKey::F2) => run(app, MCmd::Rename(n)),
         Key::Named(NamedKey::Delete) => run(app, MCmd::Delete(n)),
-        Key::Named(NamedKey::ArrowLeft) if alt => run(app, MCmd::MoveLeft(n)),
-        Key::Named(NamedKey::ArrowRight) if alt => run(app, MCmd::MoveRight(n)),
+        Key::Named(NamedKey::ArrowLeft) if alt || app.shift => run(app, MCmd::MoveLeft(n)),
+        Key::Named(NamedKey::ArrowRight) if alt || app.shift => run(app, MCmd::MoveRight(n)),
         Key::Named(NamedKey::ArrowLeft) => {
             if n > 0 {
                 select(&mut app.state, n - 1, false);

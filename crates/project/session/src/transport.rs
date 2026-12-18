@@ -637,6 +637,46 @@ struct Sent {
     project: Option<Project>,
 }
 
+/// Keep the audio graph in its original track order when the UI moves tracks.
+/// All references in the incoming project are translated to that order.
+fn audio_track_order(project: &Project, previous: &Project) -> Option<(Project, Vec<usize>)> {
+    if project.mixer.len() != previous.mixer.len() {
+        return None;
+    }
+    let mut map = Vec::with_capacity(project.mixer.len());
+    for track in &project.mixer {
+        if track.id.is_none() {
+            return None;
+        }
+        let index = previous.mixer.iter().position(|m| m.id.0 == track.id.0)?;
+        if map.contains(&index) {
+            return None;
+        }
+        map.push(index);
+    }
+    if map.iter().copied().eq(0..map.len()) {
+        return Some((project.clone(), map));
+    }
+    let mut p = project.clone();
+    let translate = |t: u16| map.get(usize::from(t)).copied().map(|n| n as u16);
+    for track in &mut p.mixer {
+        track.index = translate(track.index)?;
+        for dest in &mut track.routes {
+            *dest = translate(*dest)?;
+        }
+        for (dest, _) in &mut track.send_levels {
+            *dest = translate(*dest)?;
+        }
+    }
+    p.mixer.sort_by_key(|m| m.index);
+    for channel in &mut p.channels {
+        channel.mixer_track = translate(channel.mixer_track)?;
+    }
+    p.remap_link_mixers(translate);
+    p.follow_mixer_places(&translate, &|t, k| Some((translate(t)?, k)));
+    Some((p, map))
+}
+
 /// Queues `project` for the audio thread: in-band `Cmd::LiveEdits` tagged with the current full-update revision when
 /// only live-editable levels changed, else a coalesced full `Cmd::Update` in `latest` at the next revision.
 fn enqueue_update(sent: &Mutex<Sent>, latest: &Mutex<Option<(u64, Project)>>, tx: &Sender<Cmd>, project: &Project) {
@@ -667,6 +707,7 @@ pub struct Transport {
     latest: Arc<Mutex<Option<(u64, Project)>>>,
     /// The project `update` last sent, with its edits; `None` once a playback starts from a project of its own.
     sent: Mutex<Sent>,
+    track_order: Mutex<Vec<usize>>,
     /// How many times `update` was called (tests: an idle tick hands playback nothing).
     updates: std::sync::atomic::AtomicU64,
     instruments: Instruments,
@@ -700,6 +741,7 @@ impl Transport {
             tx,
             latest,
             sent: Mutex::default(),
+            track_order: Mutex::default(),
             updates: Default::default(),
             instruments,
             shared,
@@ -719,7 +761,19 @@ impl Transport {
     /// Hosted effect plugins in mixer slots (track, slot); playing engines pick them up at once.
     pub fn set_effects(&self, list: Vec<(usize, usize, SharedEffect)>) {
         if let Ok(mut slot) = self.instruments.lock() {
-            slot.fx = list;
+            let order = self.track_order.lock().ok();
+            let mapped: Vec<_> = list
+                .into_iter()
+                .map(|(t, k, fx)| (order.as_ref().and_then(|m| m.get(t)).copied().unwrap_or(t), k, fx))
+                .collect();
+            let same = slot.fx.len() == mapped.len()
+                && mapped
+                    .iter()
+                    .all(|(t, k, fx)| slot.fx.iter().any(|(ot, ok, old)| t == ot && k == ok && Arc::ptr_eq(fx, old)));
+            if same {
+                return;
+            }
+            slot.fx = mapped;
         }
         let _ = self.tx.send(Cmd::Instruments);
     }
@@ -736,6 +790,11 @@ impl Transport {
             } else {
                 out[0][0] = out[0][0].max(ml);
                 out[0][1] = out[0][1].max(mr);
+            }
+        }
+        if let Ok(order) = self.track_order.lock() {
+            if order.len() == out.len() {
+                return order.iter().map(|&i| out[i]).collect();
             }
         }
         out
@@ -908,10 +967,23 @@ impl Transport {
 
     /// What plays next may not be what `update` last sent: its next project goes whole.
     fn forget_sent(&self) -> u64 {
+        self.restore_display_order();
         self.sent.lock().map_or(0, |mut sent| {
             sent.project = None;
             sent.rev
         })
+    }
+
+    /// When a new graph starts in display order, move hosted slot addresses back with it.
+    fn restore_display_order(&self) {
+        if let (Ok(mut hosts), Ok(mut order)) = (self.instruments.lock(), self.track_order.lock()) {
+            for (track, _, _) in &mut hosts.fx {
+                if let Some(display) = order.iter().position(|&physical| physical == *track) {
+                    *track = display;
+                }
+            }
+            order.clear();
+        }
     }
 
     /// Tests: how many times playback was started or stopped (the equivalence harness).
@@ -934,14 +1006,30 @@ impl Transport {
 
     /// Whether playback holds `project` as it is (what `update` last sent, with its edits).
     pub fn holds(&self, project: &Project) -> bool {
-        self.sent.lock().is_ok_and(|s| s.project.as_ref() == Some(project))
+        self.sent.lock().is_ok_and(|s| {
+            s.project.as_ref().is_some_and(|old| audio_track_order(project, old).is_some_and(|(p, _)| &p == old))
+        })
     }
 
     pub fn update(&self, project: &Project) {
         self.updates.fetch_add(1, Ordering::Relaxed);
         // Levels alone reach the playing engines in place: a new engine at every move of a knob takes milliseconds of
         // building each time (up to some 70 in a large project). What was last sent says what changed.
-        enqueue_update(&self.sent, &self.latest, &self.tx, project);
+        let ordered =
+            self.sent.lock().ok().and_then(|s| s.project.as_ref().and_then(|old| audio_track_order(project, old)));
+        if let Some((p, map)) = ordered {
+            if let Ok(mut order) = self.track_order.lock() {
+                *order = map;
+            }
+            // A pure reorder changes no audio settings and needs no engine update.
+            if self.sent.lock().is_ok_and(|s| s.project.as_ref() == Some(&p)) {
+                return;
+            }
+            enqueue_update(&self.sent, &self.latest, &self.tx, &p);
+        } else {
+            self.restore_display_order();
+            enqueue_update(&self.sent, &self.latest, &self.tx, project);
+        }
     }
 
     /// Play pattern 1 of `project` once (a one-note preview project), on the previews' stream.
@@ -3457,6 +3545,89 @@ impl Source for Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn moving_tracks_during_playback_keeps_the_audio_graph() {
+        struct Constant;
+        impl engine::Instrument for Constant {
+            fn note_on(&mut self, _: u32, _: u8, _: f32) {}
+            fn note_off(&mut self, _: u32, _: u8) {}
+            fn process(&mut self, _: u32, l: &mut [f32], r: &mut [f32]) {
+                l.fill(0.2);
+                r.fill(0.2);
+            }
+            fn active(&self) -> bool {
+                true
+            }
+        }
+        let (_, mut original) = looping_engine();
+        original.mixer = (0..3).map(model::MixerTrack::new).collect();
+        for (i, m) in original.mixer.iter_mut().enumerate() {
+            m.id = model::Id(i as u32 + 1);
+        }
+        for c in &mut original.channels {
+            c.mixer_track = 0;
+        }
+        original.channels[0].mixer_track = 1;
+        original.mixer[1].routes = vec![0, 2];
+        original.mixer[1].send_levels = vec![(0, 0.8), (2, 0.4)];
+        original.mixer[2].routes = vec![0];
+        let mut moved = original.clone();
+        moved.mixer.swap(1, 2);
+        let swap = |t| match t {
+            1 => 2,
+            2 => 1,
+            _ => t,
+        };
+        for (i, m) in moved.mixer.iter_mut().enumerate() {
+            m.index = i as u16;
+            for r in &mut m.routes {
+                *r = swap(*r);
+            }
+            for (r, _) in &mut m.send_levels {
+                *r = swap(*r);
+            }
+        }
+        for c in &mut moved.channels {
+            c.mixer_track = swap(c.mixer_track);
+        }
+        moved.remap_link_mixers(|t| Some(swap(t)));
+        moved.follow_mixer_places(&|t| Some(swap(t)), &|t, k| Some((swap(t), k)));
+        let (normalized, order) = audio_track_order(&moved, &original).unwrap();
+        assert_eq!(order, vec![0, 2, 1]);
+        assert_eq!(normalized, original);
+
+        // Render across the move with the same running engine and compare against uninterrupted playback.
+        original.channels[0].kind = model::ChannelKind::Plugin;
+        let mut lib = SampleLibrary::default();
+        let mut playing = Engine::new(&original, &mut lib, 48000, PlayMode::Pattern(1));
+        let mut reference = Engine::new(&original, &mut lib, 48000, PlayMode::Pattern(1));
+        playing.set_instrument(0, Arc::new(Mutex::new(Constant)));
+        reference.set_instrument(0, Arc::new(Mutex::new(Constant)));
+        let (mut actual, mut expected) = (Vec::new(), Vec::new());
+        playing.render_ticks(24, &mut actual);
+        reference.render_ticks(24, &mut expected);
+        assert_eq!(actual, expected);
+        let (restored, _) = audio_track_order(&moved, &normalized).unwrap();
+        assert_eq!(restored, normalized);
+        actual.clear();
+        expected.clear();
+        playing.render_ticks(48, &mut actual);
+        reference.render_ticks(48, &mut expected);
+        assert!(actual.iter().any(|v| v.abs() > 0.01));
+        assert_eq!(actual, expected, "no discontinuity across the move");
+
+        moved.channels[0].kind = original.channels[0].kind;
+        let transport = Transport::new(None);
+        transport.play(&original, PlayMode::Pattern(1), 0.0);
+        transport.update(&original);
+        let rev = transport.sent.lock().unwrap().rev;
+        transport.update(&moved);
+        assert_eq!(transport.sent.lock().unwrap().rev, rev, "no engine rebuild");
+        transport.update(&original);
+        assert_eq!(transport.sent.lock().unwrap().rev, rev, "moving back also keeps the graph");
+        transport.stop();
+    }
 
     fn looping_engine() -> (Engine, Project) {
         let mut project = crate::projects::test_project();

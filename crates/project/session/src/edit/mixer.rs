@@ -683,8 +683,12 @@ pub fn fx_requests_in(ses: &mut crate::session::Session) -> FxDone {
                 }
             }
             FxReq::Remap(map) => {
+                // A permutation of whole tracks keeps the audio graph's physical slots unchanged.
+                let track_permutation = !map.is_empty()
+                    && map.iter().all(|((_, a), (_, b))| a == b)
+                    && map.iter().all(|(a, _)| map.iter().any(|(_, b)| a == b));
                 ses.plugins.remap_fx(&|t, k| Some(map.iter().find(|(a, _)| *a == (t, k)).map_or((t, k), |&(_, b)| b)));
-                relink = true;
+                relink |= !track_permutation;
             }
         }
     }
