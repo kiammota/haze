@@ -1337,7 +1337,9 @@ fn waveform(
     col: Color,
     colours: Option<(&Waves, &dyn Fn(Color) -> Color)>,
 ) {
-    let Some(path) = s.session.project.channel(ch).and_then(|chan| chan.sample_path.clone()) else { return };
+    let Some(channel) = s.session.project.channel(ch) else { return };
+    let Some(path) = channel.sample_path.clone() else { return };
+    let sample_reversed = channel.sound.fx.flags & model::SampleFx::REVERSE != 0;
     let Some(w) = s.session.samples.wave(&s.session.settings, &path) else { return };
     let Some(area) = ui.c.paint_bounds() else { return };
     // A reversed clip is drawn from its window's end backwards, and a pitch that changes the speed runs through the
@@ -1348,9 +1350,10 @@ fn waveform(
     let ppt = f64::from(g.ppt);
     let ms_per_tick = pl::to_src(&s.session, c.source, 1.0) * pl::clip_pitch_speed(&s.session, c);
     // The sample's millisecond `d` px into the body, or `None` past the window.
+    let source_ms = |ms: f64| waveform_source_ms(ms, w.frames, w.rate, sample_reversed);
     let at = move |d: f64| -> Option<f64> {
         let ms = d / ppt * ms_per_tick;
-        (ms <= w1 - w0 + 1e-9).then_some(if rev { w1 - ms } else { w0 + ms })
+        (ms <= w1 - w0 + 1e-9).then_some(source_ms(if rev { w1 - ms } else { w0 + ms }))
     };
     let frames_per_ms = f64::from(w.rate) / 1000.0;
     let br = body.r;
@@ -1388,7 +1391,7 @@ fn waveform(
     // Peaks from `da` to `db` px into the body.
     let range = |da: f64, db: f64| -> Option<(f32, f32)> {
         let ms_a = at(da)?;
-        let ms_b = at(db).unwrap_or(if rev { w0 } else { w1 });
+        let ms_b = at(db).unwrap_or_else(|| source_ms(if rev { w0 } else { w1 }));
         let (ms_a, ms_b) = (ms_a.min(ms_b), ms_a.max(ms_b));
         let fa = (ms_a * frames_per_ms).max(0.0) as usize / w.per;
         let fb = ((ms_b * frames_per_ms).max(0.0) as usize / w.per).max(fa + 1);
@@ -1434,7 +1437,7 @@ fn waveform(
     let tones = colours.filter(|(w, _)| w.on()).and_then(|_| s.session.samples.tones(&s.session.settings, &path));
     match (colours, tones) {
         (Some((waves, dim)), Some(tones)) => {
-            let frames = |d: f64| at(d).unwrap_or(if rev { w0 } else { w1 }) * frames_per_ms;
+            let frames = |d: f64| at(d).unwrap_or_else(|| source_ms(if rev { w0 } else { w1 })) * frames_per_ms;
             ui.c.fill_polygon_columns(&outline, &mut |x| {
                 let d = ((f64::from(x) - body.x) / px).floor() * px;
                 let (fa, fb) = (frames(d), frames(d + px));
@@ -1443,6 +1446,23 @@ fn waveform(
             });
         }
         _ => ui.c.fill_polygon(&outline, col),
+    }
+}
+
+/// Map a position in a reversed sampler back to the original waveform's time axis.
+fn waveform_source_ms(ms: f64, frames: usize, rate: u32, reversed: bool) -> f64 {
+    if reversed && rate != 0 { (frames as f64 * 1000.0 / f64::from(rate) - ms).max(0.0) } else { ms }
+}
+
+#[cfg(test)]
+mod waveform_tests {
+    use super::waveform_source_ms;
+
+    #[test]
+    fn reversed_sampler_maps_trimmed_windows_to_original_frames() {
+        assert_eq!(waveform_source_ms(100.0, 48000, 48000, false), 100.0);
+        assert_eq!(waveform_source_ms(100.0, 48000, 48000, true), 900.0);
+        assert_eq!(waveform_source_ms(400.0, 48000, 48000, true), 600.0);
     }
 }
 
