@@ -105,6 +105,8 @@ const TICK_ROOM: usize = 1 << 17;
 /// State the UI reads every frame.
 #[derive(Default)]
 pub struct Shared {
+    /// Peak delivered by the preview stream since the browser last read it (f32 bits).
+    preview_peak: AtomicU32,
     state: AtomicU8,
     /// Counts play and stop requests (see the module docs).
     generation: AtomicU64,
@@ -720,6 +722,10 @@ pub struct Transport {
 }
 
 impl Transport {
+    /// Peak actually sent by the preview stream since the previous read.
+    pub fn take_preview_peak(&self) -> f32 {
+        f32::from_bits(self.shared.preview_peak.swap(0, Ordering::Relaxed))
+    }
     pub fn new(factory: Option<PathBuf>) -> Transport {
         let (tx, rx) = mpsc::channel();
         let latest = Arc::new(Mutex::new(None));
@@ -3248,6 +3254,7 @@ impl Stream {
         let feed = FeedThread::spawn(feeder);
         let mut r = Renderer::new(queue, ctl.clone(), shared.clone(), rate);
         r.stats = !preview;
+        r.preview = preview;
         r.tap = false;
         r.wake = feed.thread();
         r.gain = 0.0;
@@ -3332,6 +3339,7 @@ struct Renderer {
     step: f32,
     /// Record block length and ahead-of-device stats (main playback stream only).
     stats: bool,
+    preview: bool,
     /// Standalone unit-test fallback: feed `shared.tap` directly when not running inside `Mix`.
     tap: bool,
     /// Its stream let go of it (`Detach`): the device no longer plays it.
@@ -3358,6 +3366,7 @@ impl Renderer {
             gain: 1.0,
             step,
             stats: false,
+            preview: false,
             tap: false,
             detach: Arc::new(AtomicBool::new(false)),
             asked: None,
@@ -3369,6 +3378,10 @@ impl Renderer {
     /// Renders one block (see `render_block`) and copies it to the monitor tap, unless it played nothing.
     fn render(&mut self, stereo: &mut [f32]) {
         let played = self.render_block(stereo);
+        if self.preview && played {
+            let peak = stereo.iter().fold(0.0f32, |p, x| p.max(x.abs()));
+            self.shared.preview_peak.fetch_max(peak.to_bits(), Ordering::Relaxed);
+        }
         if self.tap && played {
             if let Ok(mut t) = self.shared.tap.try_lock() {
                 t.push(
@@ -5381,12 +5394,15 @@ mod tests {
         let mut buf = [0.0f32; 512];
         // Peaks describe only the latest device block. The tap retains older audible blocks.
         let mut monitored = false;
+        let mut preview_peak = 0.0f32;
         wait_for(|| {
             let (pl, pr) = t.take_peaks();
+            preview_peak = preview_peak.max(t.take_preview_peak());
             monitored = (pl > 0.0 || pr > 0.0) && t.tap(&mut buf) > 0 && buf.iter().any(|v| v.abs() > 1e-4);
-            monitored
+            monitored && preview_peak > 0.0
         });
         assert!(monitored, "Master monitor peaks must reflect preview audio");
+        assert!(preview_peak > 0.0, "browser activity must use the delivered preview signal");
         let track_peaks = t.take_track_peaks();
         assert!(
             track_peaks.first().is_some_and(|p| p[0] > 0.0 || p[1] > 0.0),

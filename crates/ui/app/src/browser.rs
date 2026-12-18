@@ -28,9 +28,22 @@ pub struct Play {
     pub secs: f32,
     /// The file's length in seconds (the waveform's width).
     pub file_secs: f32,
+    /// Smoothed peak and the last time it was updated.
+    pub level: f32,
+    pub level_at: std::time::Instant,
 }
 
 impl Play {
+    fn update_level(&mut self, now: std::time::Instant, peak: f32) {
+        let dt = now.saturating_duration_since(self.level_at).as_secs_f32();
+        let decay = (-dt / 0.09).exp();
+        self.level = (self.level * decay).max(peak.clamp(0.0, 1.0));
+        if self.level < 0.001 {
+            self.level = 0.0;
+        }
+        self.level_at = now;
+    }
+
     /// Whether this browser row names the auditioned sample.
     pub fn is_sample(&self, path: &str) -> bool {
         self.path == path
@@ -179,20 +192,24 @@ impl App {
             crate::prefs::number(&crate::prefs::BROWSER_PREVIEW_TRACK),
         );
         let limit = (!view::opt(&self.state, view::OPT_PREVIEW)).then_some(PREVIEW_LIMIT);
+        self.state.session.transport.take_preview_peak();
         self.state.session.transport.preview_for(p, limit);
         // The waveform panel's cursor follows it (§7b) for the file's length, at most the cut-off.
         let file = crate::plugins::resolve_sample(&self.state.session.settings, path);
         let file_secs =
             engine::sample::length(std::path::Path::new(&file)).map_or(0.0, |(n, rate)| n as f32 / rate.max(1) as f32);
         let secs = limit.map_or(file_secs, |l| file_secs.min(l.as_secs_f32()));
-        self.state.browser_play =
-            (secs > 0.0).then(|| Play { path: path.to_string(), since: crate::anim::now(), secs, file_secs });
+        let now = crate::anim::now();
+        self.state.browser_play = (secs > 0.0).then(|| Play {
+            path: path.to_string(), since: now, secs, file_secs, level: 0.0, level_at: now,
+        });
         self.invalidate();
     }
 
     /// Stops any active browser sample audition without affecting main transport playback.
     pub(crate) fn stop_browser_preview(&mut self) {
-        if self.state.browser_play.take().is_some() {
+        if let Some(p) = self.state.browser_play.as_mut() {
+            p.secs = crate::anim::now().saturating_duration_since(p.since).as_secs_f32();
             self.state.session.transport.stop_preview();
             self.invalidate();
         }
@@ -200,7 +217,7 @@ impl App {
 
     /// The waveform panel's button (§7b): stops the preview while it sounds, else plays the selected sample.
     pub(crate) fn browser_wave_play(&mut self) {
-        if self.state.browser_play.is_some() {
+        if self.state.browser_play.as_ref().is_some_and(|p| p.at(crate::anim::now()).is_some()) {
             self.stop_browser_preview();
         } else if let Some(path) = view::wave_sample(&self.state) {
             self.preview_sample(&path);
@@ -209,8 +226,11 @@ impl App {
 
     /// While a preview sounds, the waveform panel repaints for its cursor; when it ends the cursor goes (§7b).
     pub(crate) fn browser_play_tick(&mut self, now: std::time::Instant) {
-        let Some(p) = &self.state.browser_play else { return };
-        if p.at(now).is_none() {
+        let Some(p) = self.state.browser_play.as_mut() else { return };
+        let playing = p.at(now).is_some();
+        let peak = self.state.session.transport.take_preview_peak();
+        p.update_level(now, if playing { peak } else { 0.0 });
+        if !playing && p.level == 0.0 {
             self.state.browser_play = None;
         }
         if let Some(r) = self.state.browser_wave_rect.get() {
@@ -1706,10 +1726,26 @@ mod tests {
             since: std::time::Instant::now(),
             secs: 1.0,
             file_secs: 1.0,
+            level: 0.0,
+            level_at: std::time::Instant::now(),
         };
         assert!(play.is_sample("kick.wav"));
         assert!(!play.is_sample("snare.wav"));
         assert!(play.at(play.since + std::time::Duration::from_secs(1)).is_none());
+    }
+
+    #[test]
+    fn activity_fades_smoothly_after_the_signal_ends() {
+        let now = std::time::Instant::now();
+        let mut play = super::Play {
+            path: "kick.wav".into(), since: now, secs: 1.0, file_secs: 1.0, level: 0.0, level_at: now,
+        };
+        play.update_level(now, 0.8);
+        assert_eq!(play.level, 0.8);
+        play.update_level(now + std::time::Duration::from_millis(90), 0.0);
+        assert!((play.level - 0.8 / std::f32::consts::E).abs() < 0.001);
+        play.update_level(now + std::time::Duration::from_secs(1), 0.0);
+        assert_eq!(play.level, 0.0);
     }
     use super::*;
 

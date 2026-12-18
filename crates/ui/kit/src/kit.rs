@@ -336,6 +336,34 @@ pub fn led(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, radius: f32, st: State
     }
 }
 
+/// The same LED geometry, with brightness driven by a signal level in 0..=1.
+pub fn led_level(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, radius: f32, level: f32) {
+    let level = level.clamp(0.0, 1.0);
+    if level <= 0.0 {
+        return led(c, t, cx, cy, radius, State::default());
+    }
+    let white = Color::rgb(0xffffff);
+    if lemon::on(t) {
+        use theme::design::lemon as brand;
+        let h = radius - 0.5;
+        let r = Rect::new(cx - h, cy - h, 2.0 * h, 2.0 * h);
+        let rad = (radius * 0.45).max(2.0);
+        c.fill_rrect(r, rad, t.toolbar_line.shade(-0.2));
+        let dark = t.brand_led(brand::COLORED_DARK).mix(t.toolbar_line, 0.35);
+        let light = |col: Color| dark.mix(col, level).mix(white, level.powi(4) * 0.8);
+        c.fill_rect_gradient(r.inset(1.0), light(t.brand_led(brand::HIGHLIGHT)), light(t.brand_led(brand::MAIN)), rad - 1.0);
+    } else {
+        let k = radius / 6.0;
+        c.fill_circle(cx, cy, radius, t.s(0x595b5c));
+        c.fill_circle(cx, cy, 5.0 * k, t.s(0x283028));
+        let dark = t.s(0x1f2a14);
+        let light = |col: Color| dark.mix(col, level).mix(white, level.powi(4) * 0.8);
+        c.fill_circle(cx, cy, 4.2 * k, light(t.led(0x3d7803)));
+        c.fill_circle(cx, cy, 3.4 * k, light(t.led(0xa0dd48)));
+        c.fill_circle(cx - 0.6 * k, cy - 0.8 * k, 1.8 * k, light(t.led(0xe2f5b8)));
+    }
+}
+
 /// Square check mark / tick (menus).
 pub fn tick(c: &mut Canvas, r: Rect, col: Color) {
     c.polyline(&[(r.x + 3.0, r.cy()), (r.x + r.w * 0.42, r.bottom() - 3.0), (r.right() - 3.0, r.y + 3.0)], 1.8, col);

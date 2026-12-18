@@ -1371,9 +1371,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         };
         icons::draw(ui.c, row.icon, Rect::new(x + 6.0, y + 3.0, 17.0, 17.0), ic);
         if let Item::Sample(path) = &row.item {
-            let active = s.browser_play.as_ref().is_some_and(|p| p.is_sample(path));
+            let level = s.browser_play.as_ref().filter(|p| p.is_sample(path)).map_or(0.0, |p| p.level.sqrt());
             let cx = bw - 8.0 - if is_favorite(s, row) { 16.0 } else { 0.0 };
-            ui::kit::led(ui.c, t, cx, y + ROW_H / 2.0, 4.0, ui::kit::State::hover(false).with_on(active));
+            ui::kit::led_level(ui.c, t, cx, y + ROW_H / 2.0, 4.0, level);
         }
         // A favorite's star at the row's right end (§10); the label stops before it.
         let fav = is_favorite(s, row);
