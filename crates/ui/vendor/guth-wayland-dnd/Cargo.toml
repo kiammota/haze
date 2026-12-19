@@ -1,0 +1,24 @@
+[package]
+name = "guth-wayland-dnd"
+version = "0.3.1"
+edition = "2021"
+rust-version = "1.95"
+authors = ["Trevor Knott", "Knott Dynamics"]
+description = "Native Wayland file drag and drop bridge for Guth"
+license = "MIT"
+repository = "https://github.com/Tknott95/KnottFiles"
+readme = "README.md"
+keywords = ["wayland", "drag-and-drop", "file-manager"]
+categories = ["gui"]
+include = ["/src/**", "/LICENSE-MIT", "/README.md", "/Cargo.toml"]
+
+[dependencies]
+raw-window-handle = "0.6"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+sctk = { package = "smithay-client-toolkit", version = "0.19.2", default-features = false, features = ["calloop"] }
+rustix = { version = "1.1", features = ["event", "fs"] }
+wayland-backend = { version = "0.3.5", default-features = false, features = ["client_system"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+rustix = { version = "1.1", features = ["pipe"] }
