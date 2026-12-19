@@ -1,0 +1,119 @@
+# Validate a signed dry-run candidate on dedicated native test machines.
+name: Engineering release validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Candidate channel
+        type: choice
+        options: [stable, nightly]
+        required: true
+      version:
+        description: Exact candidate version
+        type: string
+        required: true
+      candidate_run_id:
+        description: Successful dry-run Release workflow run ID for this commit
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  native:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    environment: release-validation
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: windows-x64
+            runner: [self-hosted, haze-validation, Windows, X64]
+          - id: linux-x64
+            runner: [self-hosted, haze-validation, Linux, X64]
+          - id: macos-arm64
+            runner: [self-hosted, haze-validation, macOS, ARM64]
+          - id: macos-x64
+            runner: [self-hosted, haze-validation, macOS, X64]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Fetch locked dependencies
+        run: cargo fetch --locked
+      - name: Run full native validation
+        run: python -m eng validate --profile full --native-window --jobs 2 --timeout 7200 --report artifacts/native-${{ matrix.id }}.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-full-${{ matrix.id }}
+          path: artifacts/native-${{ matrix.id }}.json
+          if-no-files-found: warn
+
+  release:
+    needs: native
+    environment: release-validation
+    runs-on: [self-hosted, Linux, X64, haze-release-validation]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HAZE_VALIDATION_INPUTS: ${{ vars.HAZE_VALIDATION_INPUTS }}
+      MINISIGN_PUBLIC_KEY: ${{ vars.MINISIGN_PUBLIC_KEY }}
+      CHANNEL: ${{ inputs.channel }}
+      VERSION: ${{ inputs.version }}
+      CANDIDATE_RUN: ${{ inputs.candidate_run_id }}
+      HAZE_CHANNEL: ${{ inputs.channel }}
+      HAZE_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-full-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/native-reports
+      - name: Fetch locked dependencies
+        run: cargo fetch --locked
+      - name: Retrieve the signed candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$HAZE_VALIDATION_INPUTS" || { echo "Set HAZE_VALIDATION_INPUTS"; exit 1; }
+          sha=$(git rev-parse HEAD)
+          test "$(gh run view "$CANDIDATE_RUN" --json headSha --jq .headSha)" = "$sha"
+          test "$(gh run view "$CANDIDATE_RUN" --json conclusion --jq .conclusion)" = success
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" --jq .path)" = .github/workflows/release.yml
+          gh run download "$CANDIDATE_RUN" --name "release-candidate-$VERSION" --dir "$RUNNER_TEMP/candidate"
+      - name: Build the test executable
+        run: python -m eng build --release -p haze --jobs 2 --timeout 7200
+      - name: Validate release candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m eng release verify --jobs 2 --timeout 7200 \
+            --project "$HAZE_VALIDATION_INPUTS/project.hz" --project "$HAZE_VALIDATION_INPUTS/project.flp" \
+            --executable target/release/haze --vst2 "$HAZE_VALIDATION_INPUTS/vst2-plugin.so" \
+            --evidence "$RUNNER_TEMP/native-reports" --gpu-report "$HAZE_VALIDATION_INPUTS/gpu.json" \
+            --artifacts "$RUNNER_TEMP/candidate" --channel "$CHANNEL" --version "$VERSION" --report artifacts/release.json
+      - name: Stage the validated downloads
+        shell: bash
+        run: |
+          python -m eng release stage --report artifacts/release.json --candidate "$RUNNER_TEMP/candidate" \
+            --output artifacts/release-validation --commit "$(git rev-parse HEAD)" --channel "$CHANNEL" --version "$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-validation
+          path: artifacts/release-validation/
+          if-no-files-found: error

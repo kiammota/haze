@@ -41,6 +41,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: release
@@ -76,9 +77,10 @@ jobs:
         env:
           SECRET: ${{ secrets.MINISIGN_SECRET_KEY }}
           PUBLIC: ${{ vars.MINISIGN_PUBLIC_KEY }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          if [ -z "$SECRET" ] || [ -z "$PUBLIC" ]; then
-            echo "::error::Set the repository secret MINISIGN_SECRET_KEY and the variable MINISIGN_PUBLIC_KEY (docs/releasing.md)"
+          if [ -z "$PUBLIC" ] || { [ "$DRY_RUN" = true ] && [ -z "$SECRET" ]; }; then
+            echo "::error::Set MINISIGN_PUBLIC_KEY and, for dry runs, MINISIGN_SECRET_KEY (docs/releasing.md)"
             exit 1
           fi
 
@@ -88,12 +90,12 @@ jobs:
           FORCE: ${{ inputs.force }}
           DRY_RUN: ${{ inputs.dry_run }}
           REHEARSE_TAG: ${{ inputs.rehearse_tag }}
-        run: python3 -m eng.scripts.release.plan
+        run: python3 -m eng release plan --ci
 
   build:
     name: ${{ matrix.name }}
     needs: plan
-    if: needs.plan.outputs.skip != 'true'
+    if: needs.plan.outputs.skip != 'true' && inputs.dry_run == true
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: true
@@ -139,7 +141,7 @@ jobs:
 
       # First, so that Haze is built carrying it (crates/ui/app/build.rs reads HAZE_UPDATER).
       - name: Build the updater
-        run: cargo build --release --locked -p updater
+        run: python -m eng build --release -p updater --timeout 7200
 
       # Windows: the 32-bit bridge's helper, built for 32-bit Windows, which Haze carries to run 32-bit
       # plugins (crates/audioplugins/vst2/build.rs reads HAZE_BRIDGE32).
@@ -147,7 +149,7 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           rustup target add i686-pc-windows-msvc
-          cargo build --release --locked -p vst2-bridge --bin haze-bridge32 --target i686-pc-windows-msvc
+          python -m eng build --release -p vst2-bridge --target i686-pc-windows-msvc --timeout 7200
 
       - name: Build Haze
         run: |
@@ -158,13 +160,13 @@ jobs:
             export HAZE_BRIDGE32="$GITHUB_WORKSPACE/target/i686-pc-windows-msvc/release/haze-bridge32.exe"
           fi
           if [ "$RUNNER_OS" = macOS ]; then
-            python -m eng.scripts.package.app
+            python -m eng package app
           else
-            cargo build --release --locked -p haze
+            python -m eng build --release -p haze --timeout 7200
           fi
 
       - name: Build the plugins
-        run: python -m eng.scripts.package.plugins
+        run: python -m eng package plugins
 
       # A fixed version: WiX 7 asks everyone building with it to accept its maintainers' licence (docs/installers.md).
       - name: Install WiX
@@ -175,47 +177,19 @@ jobs:
           cygpath -w "$HOME/.dotnet/tools" >>"$GITHUB_PATH"
           wix extension add -g WixToolset.Util.wixext/6.0.2
 
-      - name: Package
+      - name: Install AppImage tool
+        if: runner.os == 'Linux'
         run: |
           set -euo pipefail
-          v=$HAZE_VERSION
-          # No version in the program's name: an update replaces the file in place, so shortcuts to it never break.
-          program=Haze; [ "$HAZE_CHANNEL" = nightly ] && program=HazeNightly
-          mkdir -p dist "plugins/Haze-Plugins-$v/VST3" "plugins/Haze-Plugins-$v/CLAP"
-          case "$RUNNER_OS" in
-            Windows)
-              cp target/release/haze.exe "dist/$program.exe"
-              ;;
-            Linux)
-              # A fixed version with its checksum: this goes into a release that installed copies trust.
-              curl -fsSL -o "$RUNNER_TEMP/appimagetool" \
-                https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
-              echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  $RUNNER_TEMP/appimagetool" | sha256sum -c -
-              chmod +x "$RUNNER_TEMP/appimagetool"
-              APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL="$RUNNER_TEMP/appimagetool" \
-                python -m eng.scripts.package.appimage target/release/haze "$v" "dist/$program.AppImage" "$HAZE_CHANNEL"
-              ;;
-            macOS)
-              app="Haze"; [ "$HAZE_CHANNEL" = nightly ] && app="Haze Nightly"
-              ditto -c -k --keepParent "target/bundled/$app.app" "dist/Haze-$v-$PLATFORM.zip"
-              ;;
-          esac
-          p="plugins/Haze-Plugins-$v"
-          for b in target/bundled/*.vst3; do cp -R "$b" "$p/VST3/"; done
-          for b in target/bundled/*.clap; do cp -R "$b" "$p/CLAP/"; done
-          cp eng/packaging/plugins-readme.txt "$p/README.txt"
-          cp LICENSE THIRD-PARTY-NOTICES.txt "$p/"
-          case "$RUNNER_OS" in
-            Windows) (cd plugins && 7z a -tzip -r "../dist/Haze-Plugins-$v-$PLATFORM.zip" "Haze-Plugins-$v" >/dev/null) ;;
-            macOS) ditto -c -k --keepParent "$p" "dist/Haze-Plugins-$v-$PLATFORM.zip" ;;
-            *) (cd plugins && zip -qry "../dist/Haze-Plugins-$v-$PLATFORM.zip" "Haze-Plugins-$v") ;;
-          esac
-          # The installers, for a first install. Windows': the program and the plugins, which it offers to install.
-          case "$RUNNER_OS" in
-            Windows) python -m eng.scripts.package.msi "dist/$program.exe" "$v" "$HAZE_CHANNEL" "$p" dist ;;
-            macOS) python -m eng.scripts.package.dmg "target/bundled/$app.app" "dist/$program.dmg" "$HAZE_CHANNEL" ;;
-          esac
-          ls -l dist
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool" \
+            https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  $RUNNER_TEMP/appimagetool" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          echo "APPIMAGETOOL=$RUNNER_TEMP/appimagetool" >> "$GITHUB_ENV"
+          echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
+
+      - name: Assemble release downloads
+        run: python -m eng package assemble --platform "$PLATFORM" --channel "$HAZE_CHANNEL" --version "$HAZE_VERSION" --output dist
 
       - uses: actions/upload-artifact@v4
         with:
@@ -226,6 +200,7 @@ jobs:
   publish:
     name: Publish
     needs: [plan, build]
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.skip != 'true' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && !inputs.dry_run))
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -244,6 +219,7 @@ jobs:
           python-version: '3.12'
 
       - uses: actions/download-artifact@v4
+        if: inputs.dry_run
         with:
           path: dist
           merge-multiple: true
@@ -251,6 +227,7 @@ jobs:
       # A nightly's zips say Nightly and their platform: Haze-Nightly-Plugins-Windows-x64.zip and so on
       # (eng/scripts/release/names.py).
       - name: Name the downloads
+        if: inputs.dry_run
         run: python3 -m eng.scripts.release.names rename dist "$CHANNEL" "$VERSION" && ls -l dist
 
       - name: Release notes
@@ -283,15 +260,16 @@ jobs:
               text = text.replace("{" + k + "}", v)
           print(text)
           PY
-          cp LICENSE THIRD-PARTY-NOTICES.txt dist/
 
       - name: Manifest
+        if: inputs.dry_run
         env:
           MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
           MINISIGN_PUBLIC_KEY: ${{ vars.MINISIGN_PUBLIC_KEY }}
         run: |
           set -euo pipefail
-          python3 -m eng.scripts.release.manifest --channel "$CHANNEL" --version "$VERSION" --commit "$SHA" \
+          cp LICENSE THIRD-PARTY-NOTICES.txt dist/
+          python3 -m eng release manifest --channel "$CHANNEL" --version "$VERSION" --commit "$SHA" \
             --repo "$GITHUB_REPOSITORY" --tag "$TAG" --notes "$RUNNER_TEMP/changes.md" --dist dist --out "dist/$CHANNEL.json"
           sudo apt-get update -qq && sudo apt-get install -y -qq minisign
           key="$RUNNER_TEMP/minisign.key"
@@ -303,6 +281,41 @@ jobs:
           public=$(printf '%s\n' "$MINISIGN_PUBLIC_KEY" | grep -v '^untrusted comment' | grep . | tail -n1)
           minisign -V -P "$public" -m "dist/$CHANNEL.json"
           cat "dist/$CHANNEL.json"
+
+      - name: Verify packaged downloads and signature
+        if: inputs.dry_run
+        env:
+          MINISIGN_PUBLIC_KEY: ${{ vars.MINISIGN_PUBLIC_KEY }}
+        run: python3 -m eng package integrity --directory dist --channel "$CHANNEL" --version "$VERSION" --commit "$SHA"
+
+      - name: Require release validation
+        if: ${{ !inputs.dry_run }}
+        env:
+          HAZE_VALIDATION_RUN_ID: ${{ vars.HAZE_VALIDATION_RUN_ID }}
+          MINISIGN_PUBLIC_KEY: ${{ vars.MINISIGN_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$HAZE_VALIDATION_RUN_ID" ]; then
+            echo "::error::Set HAZE_VALIDATION_RUN_ID to a successful engineering validation run"
+            exit 1
+          fi
+          test "$(gh run view "$HAZE_VALIDATION_RUN_ID" --json headSha --jq .headSha)" = "$SHA"
+          test "$(gh run view "$HAZE_VALIDATION_RUN_ID" --json conclusion --jq .conclusion)" = success
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$HAZE_VALIDATION_RUN_ID" --jq .path)" = ".github/workflows/eng-validation.yml"
+          gh run download "$HAZE_VALIDATION_RUN_ID" --name release-validation --dir "$RUNNER_TEMP/release-validation"
+          sudo apt-get update -qq && sudo apt-get install -y -qq minisign
+          python3 -m eng release gate --report "$RUNNER_TEMP/release-validation/release.json" \
+            --artifacts "$RUNNER_TEMP/release-validation/dist" --commit "$SHA" --channel "$CHANNEL" --version "$VERSION"
+          python3 -m eng package integrity --directory "$RUNNER_TEMP/release-validation/dist" \
+            --channel "$CHANNEL" --version "$VERSION" --commit "$SHA"
+
+      - name: Save the candidate for validation
+        if: inputs.dry_run
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-candidate-${{ needs.plan.outputs.version }}
+          path: dist/*
+          if-no-files-found: error
 
       - name: Keep the dry run's files
         if: inputs.dry_run
@@ -321,16 +334,16 @@ jobs:
             title="Haze $VERSION"
             case "$VERSION" in 0.*) title="$title (alpha)" ;; esac
             # Not a GitHub pre-release, alpha or not: the updater finds it as GitHub's "latest" release.
-            gh release create "$TAG" dist/* --verify-tag --latest --title "$title" --notes-file "$RUNNER_TEMP/notes.md"
+            gh release create "$TAG" "$RUNNER_TEMP/release-validation/dist/"* --verify-tag --latest --title "$title" --notes-file "$RUNNER_TEMP/notes.md"
           else
-            gh release create "$TAG" dist/* --target "$SHA" --prerelease --latest=false \
+            gh release create "$TAG" "$RUNNER_TEMP/release-validation/dist/"* --target "$SHA" --prerelease --latest=false \
               --title "Haze nightly $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
             # The fixed place the updater reads: moved on to this nightly once its downloads are all there.
             if ! gh release view nightly >/dev/null 2>&1; then
               gh release create nightly --target "$SHA" --prerelease --latest=false --title "Nightly (newest)" \
                 --notes "Holds nightly.json, which points Haze's updater at the newest nightly. The downloads are in the dated nightly-YEAR.MONTH.DAY.N releases."
             fi
-            gh release upload nightly dist/nightly.json dist/nightly.json.minisig --clobber
+            gh release upload nightly "$RUNNER_TEMP/release-validation/dist/nightly.json" "$RUNNER_TEMP/release-validation/dist/nightly.json.minisig" --clobber
           fi
 
       - name: Delete old nightlies

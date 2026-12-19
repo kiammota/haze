@@ -111,7 +111,7 @@ key. If the key is lost or replaced, the copies already out there can't verify n
 download a new build by hand. The workflow refuses to run without both settings, and it checks each signature against
 the public key before publishing.
 
-### 2. Rehearse
+### 2. Build a candidate
 
 A dry run builds, packages and signs everything, then keeps the files as the run's artifacts instead of publishing them.
 Nothing is created on the releases page. Rehearse a nightly and a tag (the tag must match `Cargo.toml`, and need not
@@ -125,10 +125,28 @@ gh workflow run release.yml -f dry_run=true
 gh workflow run release.yml -f dry_run=true -f rehearse_tag=v0.1.0
 ```
 
-Then download the artifacts and open each platform's build. A rehearsed build can't update itself, as there is no
-release for it to find yet.
+The dry run uploads a signed `release-candidate-<version>` artifact. A rehearsed build can't update itself, as there
+is no release for it to find yet. For a tagged candidate, rehearse the tag on the same commit that will be tagged.
 
-### 3. Publish the first nightly and turn the schedule on
+### 3. Validate the candidate
+
+The [engineering validation workflow](../.github/workflows/eng-validation.yml) requires dedicated self-hosted
+Windows x64, Linux x64, macOS ARM64 and macOS x64 runners with the `haze-validation` label. Native window tests
+need an interactive test desktop. Linux needs Xvfb and Weston. The Linux `haze-release-validation` runner
+also needs minisign, GitHub CLI and a directory configured in `HAZE_VALIDATION_INPUTS`.
+
+That directory must contain `project.hz`, `project.flp` with their media, a licensed `vst2-plugin.so`, and
+`gpu.json` with its source CSV from a native measurement on the exact commit. Configure
+`MINISIGN_PUBLIC_KEY` on the validation environment. See [engineering instructions](../eng/README.md) for the
+GPU evidence format. Protect the `release-validation` environment and use dedicated runners.
+
+Run the validation workflow on the candidate's commit, supplying the channel, version and dry-run workflow run ID.
+It runs full native checks, verifies the candidate and uploads the exact validated downloads and their hashes.
+Set `HAZE_VALIDATION_RUN_ID` to the successful validation run ID. Publication checks the commit, version,
+hashes and signature before promoting those downloads. Missing evidence blocks publication. Existing formatting
+and source-header debt can currently block the full profile.
+
+### 4. Publish the first nightly and turn the schedule on
 
 ```bash
 gh workflow run release.yml
@@ -138,9 +156,10 @@ gh workflow run release.yml
 gh variable set NIGHTLIES --body on
 ```
 
-The website's download buttons come alive at its next rebuild, 05:30 UTC each night.
+The release must have matching validation for its commit and version. A scheduled nightly without a matching
+validated candidate will fail closed. The website's download buttons come alive at its next rebuild, 05:30 UTC each night.
 
-### 4. Try an update on each platform
+### 5. Try an update on each platform
 
 An update needs two builds. With the first nightly installed on each system, publish a second by hand with *force*, and
 check that each one offers it, installs it and starts again.
@@ -149,7 +168,8 @@ check that each one offers it, installs it and starts again.
 
 1. Set `version` under `[workspace.package]` in `Cargo.toml`, e.g. `0.1.0`, run `cargo check` so that `Cargo.lock`
    follows, and merge it.
-2. Tag the merge commit and push the tag:
+2. Build and validate the tagged candidate from the merge commit as described above.
+3. Tag the merge commit and push the tag:
 
    ```bash
    git switch main && git pull && git tag v0.1.0 && git push origin v0.1.0

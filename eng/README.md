@@ -25,7 +25,8 @@ python -m eng validate --profile standard
 python -m eng validate --profile full --native-window --report artifacts/full.json
 python -m eng validate --profile release --plan
 python -m eng release verify --project /path/song.hz --project /path/song.flp --executable /path/haze --vst2 /path/plugin --evidence /path/native-reports --gpu-report /path/gpu.json --artifacts /path/dist --channel stable --version 1.0.0 --report artifacts/release.json
-python -m eng release gate --report artifacts/release.json --commit SHA --channel stable --version 1.0.0
+python -m eng release stage --report artifacts/release.json --candidate /path/dist --output /path/staged --commit SHA --channel stable --version 1.0.0
+python -m eng release gate --report /path/staged/release.json --artifacts /path/staged/dist --commit SHA --channel stable --version 1.0.0
 ```
 
 Quick checks formatting, Python syntax and tests, and the Haze build. Standard checks the workspace and project tests. Full adds Clippy, plugin bundles and host tests, all Rust tests, notices and source headers. Run `cargo fetch --locked` before the offline notices check. Native window tests run only with `--native-window` on a dedicated test desktop. Linux uses private Xvfb and Weston displays. Windows and macOS create a real window.
@@ -53,12 +54,13 @@ python -m eng package app --channel nightly
 python -m eng package appimage PROGRAM VERSION OUTPUT nightly
 python -m eng package dmg APP OUTPUT nightly
 python -m eng package msi PROGRAM VERSION stable PLUGINS OUTPUT
+python -m eng package assemble --platform linux-x86_64 --channel stable --version 1.0.0 --output dist
 python -m eng package integrity --directory dist --channel stable --version 1.0.0 --commit SHA
 python -m eng release plan --dry-run
 python -m eng release manifest --help
 python -m eng.scripts.validation.notices --generate
 ```
 
-Native packaging requires platform tools such as WiX, appimagetool, Xcode and Apple signing utilities. Notice generation requires `cargo-about` 0.9.3 with the CLI feature. The signature check requires minisign and `MINISIGN_PUBLIC_KEY`. Plugin builds run in a separate Cargo target directory. Set `HAZE_PYTHON` to override the Python executable used by source-run Haze to rebuild plugins.
+Native packaging requires platform tools such as WiX, appimagetool, Xcode and Apple signing utilities. Notice generation requires `cargo-about` 0.9.3 with the CLI feature. The signature check requires minisign and `MINISIGN_PUBLIC_KEY`. Plugin builds run in a separate Cargo target directory. Set `HAZE_PYTHON` to override the Python executable used by source-run Haze to rebuild plugins. Alpha versions use the stable channel for 0.x releases. The product updater does not yet support a separate beta channel.
 
-Release planning never publishes. The release workflow verifies the actual downloaded artifacts and requires a successful release-validation report for the exact commit and version before publishing. Set the repository variable `HAZE_VALIDATION_RUN_ID` to a successful workflow run containing the `release-validation` artifact with `release.json`. Without matching evidence publication is blocked. Dry runs still build and sign without publishing.
+Release planning never publishes. A dry run builds and signs a candidate. The [engineering validation workflow](../.github/workflows/eng-validation.yml) validates it on dedicated native runners and stages the exact downloads with their hashes. Set `HAZE_VALIDATION_RUN_ID` to the successful validation run for the same commit, channel and version. Publication verifies the hashes and signature and promotes those downloads. See [release instructions](../docs/releasing.md) for runner and fixture setup.

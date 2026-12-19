@@ -48,27 +48,27 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Build
-        run: cargo build --workspace --all-targets --locked
+        run: python -m eng build --workspace --all-targets --timeout 7200
 
       # The session (the project, playing, recording, loading, saving) builds without the interface.
       - name: Build the session alone
-        run: cargo check --locked -p session --all-targets
+        run: python -m eng build --check -p session --all-targets --timeout 7200
 
       # The program builds with its optional parts off (the session's features: VST 3 and VST 2 hosting, the export encoders, MIDI ports, the audio devices, FL Studio's native plugins, the control socket, the plugin windows, each stock plugin), all at once
       # and one at a time.
       - name: Build with features off
         run: |
-          cargo check --locked -p haze --no-default-features --all-targets
-          cargo check --locked -p haze --no-default-features --features vst3 --all-targets
-          cargo check --locked -p haze --no-default-features --features vst2 --all-targets
-          cargo check --locked -p haze --no-default-features --features export-flac --all-targets
-          cargo check --locked -p haze --no-default-features --features export-mp3 --all-targets
-          cargo check --locked -p haze --no-default-features --features export-ogg --all-targets
-          cargo check --locked -p haze --no-default-features --features midi-io --all-targets
-          cargo check --locked -p haze --no-default-features --features device --all-targets
-          cargo check --locked -p haze --no-default-features --features fl-native --all-targets
-          cargo check --locked -p haze --no-default-features --features rpc --all-targets
-          cargo check --locked -p haze --no-default-features --features plugin-windows --all-targets
+          python -m eng build --check -p haze --no-default-features --all-targets --timeout 7200
+          python -m eng build --check -p haze --no-default-features --features vst3 --all-targets --timeout 7200
+          python -m eng build --check -p haze --no-default-features --features vst2 --all-targets --timeout 7200
+          python -m eng build --check -p haze --no-default-features --features export-flac --all-targets --timeout 7200
+          python -m eng build --check -p haze --no-default-features --features export-mp3 --all-targets --timeout 7200
+          python -m eng build --check -p haze --no-default-features --features export-ogg --all-targets --timeout 7200
+          python -m eng build --check -p haze --no-default-features --features midi-io --all-targets --timeout 7200
+          python -m eng build --check -p haze --no-default-features --features device --all-targets --timeout 7200
+          python -m eng build --check -p haze --no-default-features --features fl-native --all-targets --timeout 7200
+          python -m eng build --check -p haze --no-default-features --features rpc --all-targets --timeout 7200
+          python -m eng build --check -p haze --no-default-features --features plugin-windows --all-targets --timeout 7200
 
       # The 32-bit bridge's helper as releases build it (for 32-bit Windows); the tests build and run its 64-bit twin.
       - name: Build the 32-bit bridge
@@ -79,22 +79,24 @@ jobs:
 
       # The plugin bundles (VST3 + CLAP): the hosting tests load them, and skip without them.
       - name: Bundle plugins
-        run: python -m eng.scripts.package.plugins
+        run: python -m eng package plugins
 
       - name: Bundle the app
         if: runner.os == 'macOS'
-        run: python -m eng.scripts.package.app
+        run: python -m eng package app
 
       # Every platform's crates: the notices test lists them with an offline `cargo tree --target all`.
       - name: Fetch
         run: cargo fetch --locked
 
       - name: Test
-        run: cargo test --workspace --locked
+        run: python -m eng test --suite rust --workspace --timeout 7200
 
       - name: Validate development scripts
-        run: |
-          python -m eng.scripts.test.check --report artifacts/script-validation.json
+        run: python -m eng test --suite python --report artifacts/script-validation.json
+
+      - name: Check third-party notices
+        run: python -m eng.scripts.validation.notices --check
 
       # Exercise real window creation, cursor application, and buffer presentation
       # on both Linux protocols without requiring a physical desktop.
@@ -104,13 +106,13 @@ jobs:
 
       # What only the release workflow builds: a nightly's and a tagged release's settings still compile.
       - name: Check a nightly
-        run: cargo check --locked -p haze
+        run: python -m eng build --check -p haze --timeout 7200
         env:
           HAZE_CHANNEL: nightly
           HAZE_VERSION: 2026.1.1.1
 
       - name: Check a tagged release
-        run: cargo check --locked -p haze
+        run: python -m eng build --check -p haze --timeout 7200
         env:
           HAZE_CHANNEL: stable
           HAZE_VERSION: 0.1.0
