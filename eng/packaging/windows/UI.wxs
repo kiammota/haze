@@ -5,7 +5,7 @@
   This file is part of Haze.
 
   The .msi's dialogs, in Pith as far as Windows Installer allows (docs/installers.md): each dialog's background is
-  art/<channel>/msi.bmp (scripts/release/art.py, which draws it for 370 x 270 dialog units: the mark and name in the top
+  art/<channel>/msi.bmp (eng/scripts/assets/installer_art.py, which draws it for 370 x 270 dialog units: the mark and name in the top
   44, the page's card from 44 to 230, the buttons' strip from 238), the text is light on it, and the buttons and check
   boxes are Windows' own. A check box's own text would be dark, so each has an empty one and a text beside it.
 

@@ -212,7 +212,7 @@ jobs:
           esac
           # The installers, for a first install. Windows': the program and the plugins, which it offers to install.
           case "$RUNNER_OS" in
-            Windows) bash scripts/release/windows/build.sh "dist/$program.exe" "$v" "$HAZE_CHANNEL" "$p" dist ;;
+            Windows) python -m eng.scripts.package.msi "dist/$program.exe" "$v" "$HAZE_CHANNEL" "$p" dist ;;
             macOS) python -m eng.scripts.package.dmg "target/bundled/$app.app" "dist/$program.dmg" "$HAZE_CHANNEL" ;;
           esac
           ls -l dist

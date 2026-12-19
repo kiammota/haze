@@ -4,11 +4,11 @@
 
 """Draws the installers' art in Pith, Haze's look (docs/installers.md), for Haze and its nightly:
 
-    python scripts/release/art.py        (from the repository root; needs Pillow)
+    python -m eng.scripts.assets.installer_art        (from the repository root; needs Pillow)
 
 Writes, for each of `stable` and `nightly`:
 
-  scripts/release/windows/art/<channel>/msi.bmp        the .msi's dialogs' background (Windows Installer draws the rest)
+  eng/packaging/windows/art/<channel>/msi.bmp        the .msi's dialogs' background (Windows Installer draws the rest)
   eng/packaging/macos/art/<channel>/background.png    the .dmg's window, at 1x and 2x (background@2x.png)
 
 The art is committed, so a build needs none of this. Colours and fonts are the product's own (crates/ui/kit/fonts, and
@@ -21,13 +21,14 @@ night blue. Pith's lemon stays for what is on.
 """
 
 import os
+from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+ROOT = str(Path(__file__).resolve().parents[3])
 FONTS = os.path.join(ROOT, "crates", "ui", "kit", "fonts")
 LOGO = os.path.join(ROOT, "crates", "ui", "app", "assets", "logo")
-OUT = os.path.join(ROOT, "scripts", "release")
+OUT = os.path.join(ROOT, "eng", "packaging")
 
 # Pith
 BG = "#2b2b2b"
@@ -200,7 +201,7 @@ def msi_background(channel):
 
 # --------------------------------------------------------------------------------------------- .dmg window
 
-# dmg.sh's window and icon places, in Finder's points.
+# dmg.py's window and icon places, in Finder's points.
 DMG_W, DMG_H = 660, 440
 DMG_ICON_Y = 190
 DMG_APP_X, DMG_APPS_X = 170, 490
@@ -210,7 +211,7 @@ def dmg_background(channel, scale):
     night = channel == "nightly"
     c = Canvas(DMG_W, DMG_H, scale)
     if night:
-        # The night sky, its moon and stars, clear of the icons, their names and the note (dmg.sh puts it at 596, 54).
+        # The night sky, its moon and stars, clear of the icons, their names and the note (dmg.py puts it at 596, 54).
         c.sky(0, 0, DMG_W, DMG_H)
         c.moon(486, 44, 18)
         c.stars([(370, 30, 3), (404, 62, 4.5), (440, 22, 2.5), (530, 76, 2.5), (330, 92, 2), (36, 96, 3),
@@ -241,10 +242,7 @@ def dmg_background(channel, scale):
 
 
 def save(im, *parts):
-    if parts[0] == "macos":
-        path = os.path.join(ROOT, "eng", "packaging", *parts)
-    else:
-        path = os.path.join(OUT, *parts)
+    path = os.path.join(OUT, *parts)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     im.save(path)
     print(os.path.relpath(path, ROOT).replace(os.sep, "/"), im.size)

@@ -83,10 +83,10 @@ on their respective platforms.
 | `python -m scripts.release.plan` | Cross-platform release plan using `GITHUB_REF`, `GITHUB_REF_NAME`, `DRY_RUN`, `FORCE` and `REHEARSE_TAG`. Writes to `GITHUB_OUTPUT` when set. |
 | `python scripts/release/names.py rename DIST CHANNEL VERSION` | Rename release downloads on any platform. |
 | `python scripts/release/manifest.py --help` | Show required arguments for the updater manifest. |
-| `python scripts/release/art.py` | Regenerate installer artwork with Pillow. |
+| `python -m eng.scripts.assets.installer_art` | Regenerate installer artwork with Pillow. |
 | `python -m scripts.release.appimage PROGRAM VERSION OUTPUT [nightly]` | Build a Linux AppImage with `appimagetool`. |
 | `python -m eng.scripts.package.dmg APP OUTPUT [nightly]` | Build a macOS disk image with Apple tools. |
-| `bash scripts/release/windows/build.sh PROGRAM VERSION CHANNEL PLUGINS OUT` | Build a Windows MSI with WiX and Bash. |
+| `python -m eng.scripts.package.msi PROGRAM VERSION CHANNEL PLUGINS OUT` | Build a Windows MSI with WiX. |
 
 ## Assets
 

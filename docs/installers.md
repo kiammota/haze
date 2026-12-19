@@ -85,7 +85,7 @@ agree on where the plugins are.
 
 ## Windows
 
-The installer is `Haze.msi`, built with WiX ([scripts/release/windows](../scripts/release/windows)). Every rule about
+The installer is `Haze.msi`, built with WiX ([eng/packaging/windows](../eng/packaging/windows)). Every rule about
 files, shortcuts and upgrades is written there. (A setup `.exe` that ran the `.msi` behind a window of its own was tried
 and dropped: the `.msi` is enough.)
 
@@ -171,13 +171,14 @@ Windows Installer draws the `.msi`'s dialogs, so only part of them can be ours. 
 and the layout are ours; the buttons and check boxes are Windows' own. Text other than the art is Segoe UI, as Windows
 Installer can only use fonts Windows has.
 
-The art is drawn by [scripts/release/art.py](../scripts/release/art.py) from the product's fonts and colours, and committed,
+The art is drawn by [installer_art.py](../eng/scripts/assets/installer_art.py) from the product's fonts and colours, and committed,
 so a build needs no tools to make it.
 
 ### Building them
 
-[build.sh](../scripts/release/windows/build.sh) builds the `.msi` from the program, the plugins and a version. It needs
-WiX 6.0.2 (a .NET tool) with its Util extension; the commands are at its top. WiX is pinned to
+[msi.py](../eng/scripts/package/msi.py) builds the `.msi` from the program, the plugins and a version. It needs
+WiX 6.0.2 (a .NET tool) with its Util extension. Install it with `dotnet tool install --global wix --version 6.0.2`
+and `wix extension add -g WixToolset.Util.wixext/6.0.2`. WiX is pinned to
 6.0.2 because WiX 7 makes everyone building with it accept its maintainers' licence first.
 
 Things about Windows Installer's and WiX's windows that cost time to find, so they aren't found again:

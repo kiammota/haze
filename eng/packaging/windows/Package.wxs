@@ -4,13 +4,13 @@
   SPDX-License-Identifier: GPL-3.0-or-later
   This file is part of Haze.
 
-  Haze's .msi (docs/installers.md), built by build.sh. Per user: the program goes to
+  Haze's .msi (docs/installers.md), built by msi.py. Per user: the program goes to
   %LOCALAPPDATA%\Programs\<Name>, where the updater can replace it without admin rights. Its shortcuts are made by the
   first install and never again: each shortcut's component has a fixed GUID and never overwrites itself once its
   registry value is there, and a newer .msi removes the older one only after installing (MajorUpgrade after
   InstallExecute), so no upgrade deletes a shortcut and with it a pin.
 
-  Defines (build.sh): Channel (stable or nightly), Version (the program's), MsiVersion (Version as an MSI version),
+  Defines (msi.py): Channel (stable or nightly), Version (the program's), MsiVersion (Version as an MSI version),
   ProgramFile, Plugins (a folder holding VST3 and CLAP), Probe (one of the CLAP plugins' file names), Art
   (art/<channel>), Icon (taskbar/executable), DesktopIcon (desktop shortcut).
 

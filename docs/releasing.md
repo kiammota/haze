@@ -24,7 +24,7 @@ Each release has:
   the VST3 and CLAP plugins for other DAWs, with a `README.txt` on where they go
 - the installers, for a first install ([installers.md](installers.md)): `Haze.msi`
   (a nightly: `HazeNightly.msi`), built by
-  [scripts/release/windows/build.sh](../scripts/release/windows/build.sh) with the plugins in them; and `Haze.dmg`
+  [eng/scripts/package/msi.py](../eng/scripts/package/msi.py) with the plugins in them; and `Haze.dmg`
   (`HazeNightly.dmg`), built by [eng/scripts/package/dmg.py](../eng/scripts/package/dmg.py). The updater never uses them
 - `nightly.json` or `stable.json`, and its minisign signature (`.minisig`)
 - `LICENSE` and `THIRD-PARTY-NOTICES.txt`
