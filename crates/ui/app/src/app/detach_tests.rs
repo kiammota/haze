@@ -1,5 +1,9 @@
 use super::*;
 
+fn allow_native_windows() -> crate::app::windows::policy::NativeAllowedOverride {
+    crate::app::windows::policy::NativeAllowedOverride::force(true)
+}
+
 fn main_paint(app: &mut App) -> Option<Canvas> {
     let mut c = Canvas::new(1600, 900, 1.0).ok()?;
     app.invalidate();
@@ -19,6 +23,7 @@ fn screen(app: &App, w: Win) -> &Screen {
 /// where it was, as it was there.
 #[test]
 fn the_mixer_menu_detaches_and_reattaches() {
+    let _native = allow_native_windows();
     let mut app = App::new(None);
     app.state.raise(Win::Mixer);
     let r = app.state.float_rect(Win::Mixer);
@@ -53,6 +58,7 @@ fn the_mixer_menu_detaches_and_reattaches() {
 /// Unticking Detached in the detached Mixer's own menu puts it back with the main window's mouse and hits intact.
 #[test]
 fn reattaching_from_its_own_window_keeps_the_main_surface() {
+    let _native = allow_native_windows();
     let mut app = App::new(None);
     app.state.raise(Win::Mixer);
     app.set_detached(Win::Mixer, true);
@@ -77,6 +83,7 @@ fn reattaching_from_its_own_window_keeps_the_main_surface() {
 /// Closing a detached window takes its native window away (it stays detached); showing it again brings it back.
 #[test]
 fn a_detached_window_follows_show_and_hide() {
+    let _native = allow_native_windows();
     let mut app = App::new(None);
     app.state.raise(Win::Mixer);
     app.set_detached(Win::Mixer, true);
@@ -91,6 +98,7 @@ fn a_detached_window_follows_show_and_hide() {
 /// main window's mouse stays where it was.
 #[test]
 fn a_detached_mixer_paints_and_takes_input_on_its_own_surface() {
+    let _native = allow_native_windows();
     let mut app = App::new(None);
     app.state.raise(Win::Mixer);
     let Some(_) = main_paint(&mut app) else { return };
@@ -139,6 +147,7 @@ fn a_detached_mixer_paints_and_takes_input_on_its_own_surface() {
 /// stays in the main window.
 #[test]
 fn popups_go_to_the_surface_they_were_opened_from() {
+    let _native = allow_native_windows();
     let mut app = App::new(None);
     app.state.raise(Win::Mixer);
     app.set_detached(Win::Mixer, true);
@@ -171,6 +180,7 @@ fn popups_go_to_the_surface_they_were_opened_from() {
 /// work the native window. The native window's size becomes the rack's.
 #[test]
 fn the_channel_rack_detaches_too() {
+    let _native = allow_native_windows();
     let mut app = App::new(None);
     app.state.raise(Win::ChannelRack);
     let pos = app.state.rack_pos;
@@ -212,6 +222,7 @@ fn the_channel_rack_detaches_too() {
 /// has the keyboard, the box is the main window's.
 #[test]
 fn keyboard_popups_go_to_the_window_with_the_keyboard() {
+    let _native = allow_native_windows();
     use crate::keys::{Key, NamedKey};
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
@@ -240,6 +251,7 @@ fn keyboard_popups_go_to_the_window_with_the_keyboard() {
 /// and drops into the slot under the cursor, though the main window, which the drag started in, gets the release.
 #[test]
 fn a_browser_effect_drops_into_a_detached_mixer() {
+    let _native = allow_native_windows();
     use crate::views::browser::{rows, Item};
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
@@ -275,6 +287,7 @@ fn a_browser_effect_drops_into_a_detached_mixer() {
 /// window before the release, it drops there instead.
 #[test]
 fn a_browser_generator_drops_into_a_detached_rack() {
+    let _native = allow_native_windows();
     use crate::views::browser::{rows, Item};
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
@@ -314,6 +327,7 @@ fn a_browser_generator_drops_into_a_detached_rack() {
 /// that surface (`App::on`) scroll it, the main window's mouse stays put, and the release ends it.
 #[test]
 fn a_scroll_bar_holds_the_cursor_in_a_detached_window() {
+    let _native = allow_native_windows();
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.raise(Win::Mixer);

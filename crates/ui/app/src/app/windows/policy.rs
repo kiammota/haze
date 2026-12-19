@@ -26,7 +26,34 @@ impl WindowManagement {
     }
 
     pub fn native_allowed() -> bool {
+        #[cfg(test)]
+        if let Some(allowed) = NATIVE_ALLOWED_OVERRIDE.with(std::cell::Cell::get) {
+            return allowed;
+        }
         Self::configured().allows_native(tiling_session())
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    static NATIVE_ALLOWED_OVERRIDE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) struct NativeAllowedOverride;
+
+#[cfg(test)]
+impl NativeAllowedOverride {
+    pub(crate) fn force(allowed: bool) -> Self {
+        NATIVE_ALLOWED_OVERRIDE.with(|value| value.set(Some(allowed)));
+        Self
+    }
+}
+
+#[cfg(test)]
+impl Drop for NativeAllowedOverride {
+    fn drop(&mut self) {
+        NATIVE_ALLOWED_OVERRIDE.with(|value| value.set(None));
     }
 }
 
