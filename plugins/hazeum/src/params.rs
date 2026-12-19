@@ -43,6 +43,16 @@ pub struct WaveParams {
     pub cutoff: FloatParam,
     #[id = "resonance"]
     pub resonance: FloatParam,
+    #[id = "mod-mode"]
+    pub mod_mode: IntParam,
+    #[id = "mod-ratio"]
+    pub mod_ratio: FloatParam,
+    #[id = "mod-depth"]
+    pub mod_depth: FloatParam,
+    #[id = "warp-mode"]
+    pub warp_mode: IntParam,
+    #[id = "warp-amount"]
+    pub warp_amount: FloatParam,
     /// Current host rate for the response display.
     pub rate: AtomicU32,
     #[persist = "wavetable"]
@@ -68,6 +78,13 @@ impl Default for WaveParams {
                 FloatRange::Skewed { min: 0.001, max: 5.0, factor: FloatRange::skew_factor(-2.0) },
             )
             .with_unit(" s")
+        };
+        let choice = |name: &str, labels: &'static [&'static str]| {
+            IntParam::new(name, 0, IntRange::Linear { min: 0, max: labels.len() as i32 - 1 })
+                .with_value_to_string(Arc::new(move |v| labels[v.clamp(0, labels.len() as i32 - 1) as usize].into()))
+                .with_string_to_value(Arc::new(move |s| {
+                    labels.iter().position(|v| v.eq_ignore_ascii_case(s.trim())).map(|i| i as i32)
+                }))
         };
         Self {
             frame_size: IntParam::new("Import frame size", 3, IntRange::Linear { min: 0, max: 4 })
@@ -113,6 +130,16 @@ impl Default for WaveParams {
                 FloatRange::Skewed { min: 0.5, max: 20.0, factor: FloatRange::skew_factor(-2.0) },
             )
             .with_unit(" Q"),
+            mod_mode: choice("Modulation mode", &["Off", "Frequency", "Phase", "Ring"]),
+            mod_ratio: FloatParam::new(
+                "Modulator ratio",
+                1.0,
+                FloatRange::Skewed { min: 0.125, max: 8.0, factor: FloatRange::skew_factor(-1.0) },
+            )
+            .with_unit(" x"),
+            mod_depth: fraction("Modulation depth", 0.0),
+            warp_mode: choice("Phase warp", &["Off", "Bend", "Asymmetric", "Fold"]),
+            warp_amount: fraction("Warp amount", 0.0),
             rate: AtomicU32::new(48000.0f32.to_bits()),
             table: Default::default(),
             #[cfg(feature = "editor")]
@@ -151,6 +178,13 @@ impl WaveParams {
             filter_mode: crate::filter::Mode::from_index(value!(filter_mode)),
             cutoff: value!(cutoff),
             resonance: value!(resonance),
+            modulation: crate::modulation::Settings {
+                mode: crate::modulation::Mode::from_index(value!(mod_mode)),
+                ratio: value!(mod_ratio),
+                depth: value!(mod_depth),
+                warp: crate::modulation::Warp::from_index(value!(warp_mode)),
+                amount: value!(warp_amount),
+            },
         }
     }
 }

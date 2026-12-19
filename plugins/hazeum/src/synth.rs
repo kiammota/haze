@@ -9,6 +9,7 @@ use std::f64::consts::TAU;
 use dsp::wavetable::{Wavetable, TABLE_SIZE};
 
 use crate::filter::{Filter, Mode, Prepared};
+use crate::modulation::{self, Modulator};
 
 pub const MAX_VOICES: usize = 32;
 const MAX_UNISON: usize = 4;
@@ -30,6 +31,7 @@ pub struct Settings {
     pub filter_mode: Mode,
     pub cutoff: f32,
     pub resonance: f32,
+    pub modulation: modulation::Settings,
 }
 
 /// Four original periodic frames, ordered from sine through triangle and saw to square.
@@ -132,6 +134,7 @@ struct Voice {
     noise: u32,
     envelope: Envelope,
     filter: Filter,
+    modulator: Modulator,
 }
 
 impl Voice {
@@ -164,12 +167,17 @@ impl Voice {
         let detune = |i: usize| if count == 1 { 0.0 } else { 2.0 * i as f64 / (count - 1) as f64 - 1.0 };
         let frequencies: [f64; MAX_UNISON] =
             std::array::from_fn(|i| base * 2.0_f64.powf(detune(i) * f64::from(s.detune) / 1200.0));
+        self.modulator.set(s.modulation, rate);
+        let bandwidth = self.modulator.bandwidth();
+        let reader_frequency = |i: usize| {
+            if frequencies[i] >= rate * 0.5 { frequencies[i] } else { (frequencies[i] * bandwidth).min(rate * 0.499) }
+        };
         let target = s.position.clamp(0.0, 1.0);
         let start = self.position;
         let k = 1.0 - (-(left.len() as f64) / (rate * 0.012)).exp();
         let end = start + (target - start) * k as f32;
-        let from: [_; MAX_UNISON] = std::array::from_fn(|i| table.reader(f64::from(start), frequencies[i], rate));
-        let to: [_; MAX_UNISON] = std::array::from_fn(|i| table.reader(f64::from(end), frequencies[i], rate));
+        let from: [_; MAX_UNISON] = std::array::from_fn(|i| table.reader(f64::from(start), reader_frequency(i), rate));
+        let to: [_; MAX_UNISON] = std::array::from_fn(|i| table.reader(f64::from(end), reader_frequency(i), rate));
         let pan: [(f32, f32); MAX_UNISON] = std::array::from_fn(|i| {
             let p = (detune(i) as f32 * s.spread).clamp(-1.0, 1.0);
             ((1.0 - p).sqrt(), (1.0 + p).sqrt())
@@ -182,14 +190,16 @@ impl Voice {
                 return true;
             }
             let mix = j as f32 / n;
+            let modulation = self.modulator.next(base, rate);
             let (mut a, mut b) = (0.0, 0.0);
             for i in 0..count {
-                let x = from[i].sample(self.phases[i]);
-                let y = to[i].sample(self.phases[i]);
-                let v = x + (y - x) * mix;
+                let phase = modulation.phase(self.phases[i]);
+                let x = from[i].sample(phase);
+                let y = to[i].sample(phase);
+                let v = (x + (y - x) * mix) * modulation.ring as f32;
                 a += v * pan[i].0;
                 b += v * pan[i].1;
-                self.phases[i] = (self.phases[i] + frequencies[i] / rate).fract();
+                self.phases[i] = (self.phases[i] + frequencies[i] * modulation.frequency / rate).rem_euclid(1.0);
             }
             let sub = (TAU * self.sub_phase).sin() as f32 * s.sub;
             self.sub_phase = (self.sub_phase + base * 0.5 / rate).fract();
@@ -321,6 +331,7 @@ mod tests {
             filter_mode: Mode::Bypass,
             cutoff: 12000.0,
             resonance: 0.707,
+            modulation: modulation::Settings::default(),
         }
     }
 
@@ -364,6 +375,60 @@ mod tests {
         assert!(filtered < dry * 0.04, "{filtered} vs {dry}");
         assert!(synth.active());
         assert_eq!(l, r);
+    }
+
+    #[test]
+    fn ring_modulation_changes_the_rendered_spectrum_and_can_be_disabled_live() {
+        let table = factory_table();
+        let mut synth = Synth::default();
+        let mut s = settings();
+        let note = Note { channel: 0, key: 69, id: Some(1) };
+        synth.note_on(note, 1.0, s);
+        let (mut l, mut r) = (vec![0.0; 24000], vec![0.0; 24000]);
+        let magnitude = |samples: &[f32], hz: f64| {
+            let (re, im) = samples.iter().enumerate().fold((0.0, 0.0), |(re, im), (i, &v)| {
+                let p = TAU * hz * i as f64 / 48000.0;
+                (re + f64::from(v) * p.cos(), im + f64::from(v) * p.sin())
+            });
+            re.hypot(im) / samples.len() as f64
+        };
+        synth.render(&table, s, 48000.0, &mut l, &mut r, |_| {});
+        let dry = magnitude(&l[12000..], 440.0);
+        s.modulation = modulation::Settings { mode: modulation::Mode::Ring, depth: 1.0, ..Default::default() };
+        l.fill(0.0);
+        r.fill(0.0);
+        synth.render(&table, s, 48000.0, &mut l, &mut r, |_| {});
+        let fundamental = magnitude(&l[12000..], 440.0);
+        let octave = magnitude(&l[12000..], 880.0);
+        assert!(fundamental < dry * 0.01, "{fundamental} vs {dry}");
+        assert!(octave > dry * 0.4, "{octave} vs {dry}");
+        s.modulation.mode = modulation::Mode::Off;
+        l.fill(0.0);
+        r.fill(0.0);
+        synth.render(&table, s, 48000.0, &mut l, &mut r, |_| {});
+        assert!((magnitude(&l[12000..], 440.0) - dry).abs() < dry * 0.01);
+        assert!(synth.active());
+    }
+
+    #[test]
+    fn phase_warp_and_modulation_remain_finite_on_high_notes() {
+        let table = factory_table();
+        let mut synth = Synth::default();
+        let s = Settings {
+            unison: 4,
+            modulation: modulation::Settings {
+                mode: modulation::Mode::Frequency,
+                ratio: 8.0,
+                depth: 1.0,
+                warp: modulation::Warp::Fold,
+                amount: 1.0,
+            },
+            ..settings()
+        };
+        synth.note_on(Note { channel: 0, key: 127, id: None }, 1.0, s);
+        let (mut l, mut r) = ([0.0; 1024], [0.0; 1024]);
+        synth.render(&table, s, 8000.0, &mut l, &mut r, |_| {});
+        assert!(l.iter().chain(&r).all(|v| v.is_finite()));
     }
 
     #[test]

@@ -23,9 +23,9 @@ mod win;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod unix;
 
-pub const SIZE: (u32, u32) = (660, 570);
+pub const SIZE: (u32, u32) = (660, 681);
 
-const CONTROLS: [(&str, &str); 15] = [
+const CONTROLS: [(&str, &str); 20] = [
     ("position", "Frame"),
     ("voices", "Unison"),
     ("detune", "Detune"),
@@ -41,7 +41,20 @@ const CONTROLS: [(&str, &str); 15] = [
     ("filter-mode", "Mode"),
     ("cutoff", "Cutoff"),
     ("resonance", "Resonance"),
+    ("mod-mode", "Modulation"),
+    ("mod-ratio", "Ratio"),
+    ("mod-depth", "Depth"),
+    ("warp-mode", "Phase warp"),
+    ("warp-amount", "Amount"),
 ];
+
+fn choices(id: &str) -> Option<i32> {
+    match id {
+        "filter-mode" => Some(5),
+        "mod-mode" | "warp-mode" => Some(4),
+        _ => None,
+    }
+}
 
 pub struct HazeumEditor {
     state: HazeumState,
@@ -165,8 +178,10 @@ impl View {
     fn control(i: usize) -> Rect {
         if i < 12 {
             Rect::new(18.0 + (i % 6) as f32 * 104.0, 261.0 + (i / 6) as f32 * 91.0, 100.0, 87.0)
-        } else {
+        } else if i < 15 {
             Rect::new(18.0 + (i - 12) as f32 * 104.0, 459.0, 100.0, 87.0)
+        } else {
+            Rect::new(18.0 + (i - 15) as f32 * 104.0, 571.0, 100.0, 87.0)
         }
     }
 
@@ -345,9 +360,9 @@ impl View {
         }
         for (i, &(id, _)) in CONTROLS.iter().enumerate() {
             if Self::control(i).contains(x, y) {
-                if id == "filter-mode" && !double {
-                    let next = (self.vals.plain(id) as u32 + 1) % 5;
-                    self.set(id, next as f32 / 4.0, true);
+                if let Some(count) = choices(id).filter(|_| !double) {
+                    let next = (self.vals.plain(id) as i32 + 1) % count;
+                    self.set(id, next as f32 / (count - 1) as f32, true);
                 } else if double {
                     self.set(id, self.vals.default_norm(id), true);
                 } else {
@@ -389,9 +404,9 @@ impl View {
         self.last_edit = None;
         for (i, &(id, _)) in CONTROLS.iter().enumerate() {
             if Self::control(i).contains(x, y) {
-                if id == "filter-mode" {
-                    let next = (self.vals.plain(id) as i32 + delta.signum() as i32).clamp(0, 4);
-                    self.set(id, next as f32 / 4.0, true);
+                if let Some(count) = choices(id) {
+                    let next = (self.vals.plain(id) as i32 + delta.signum() as i32).clamp(0, count - 1);
+                    self.set(id, next as f32 / (count - 1) as f32, true);
                 } else {
                     self.set(id, self.vals.norm(id) + delta * if fine { 0.001 } else { 0.0125 }, true);
                 }
@@ -536,10 +551,11 @@ impl View {
         c.fill_rrect(open, 5.0, t.accent_dim);
         c.text_center(small.bold(), open, ink, if self.import.is_some() { "Importing..." } else { "Import audio..." });
         c.text(small.bold(), 20.0, 444.0, dim, "VOICE FILTER");
+        c.text(small.bold(), 20.0, 556.0, dim, "OSCILLATOR MODULATION");
         for (i, &(id, label)) in CONTROLS.iter().enumerate() {
             let r = Self::control(i);
             let value = self.vals.norm(id);
-            if id == "filter-mode" {
+            if choices(id).is_some() {
                 c.fill_rrect(Rect::new(r.x + 3.0, r.y + 9.0, r.w - 6.0, 31.0), 6.0, t.accent_dim);
                 c.text_center(small.bold(), Rect::new(r.x, r.y + 9.0, r.w, 31.0), ink, &self.vals.text(id));
             } else {
@@ -550,7 +566,7 @@ impl View {
         }
         self.filter_response(c, t);
         if !self.status.is_empty() {
-            c.text_clip(small, 18.0, 554.0, 624.0, dim, &self.status);
+            c.text_clip(small, 18.0, 666.0, 624.0, dim, &self.status);
         }
     }
 }
@@ -607,6 +623,12 @@ mod tests {
         let mode = View::control(12);
         view.down(mode.cx(), mode.cy(), false, false, false);
         assert_eq!(state.params.settings().filter_mode, crate::filter::Mode::LowPass);
+        let mode = View::control(15);
+        view.down(mode.cx(), mode.cy(), false, false, false);
+        assert_eq!(state.params.settings().modulation.mode, crate::modulation::Mode::Frequency);
+        let warp = View::control(18);
+        view.wheel(warp.cx(), warp.cy(), 1.0, false);
+        assert_eq!(state.params.settings().modulation.warp, crate::modulation::Warp::Bend);
         let draw = View::draw_button();
         view.down(draw.cx(), draw.cy(), false, false, false);
         let plot = View::plot();
