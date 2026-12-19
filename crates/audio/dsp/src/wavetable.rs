@@ -159,7 +159,7 @@ impl Wavetable {
 
     /// Split an imported recording into consecutive periods of exactly frame_len samples.
     pub fn from_samples(samples: &[f32], frame_len: usize) -> Result<Self, Error> {
-        if !(2..=MAX_SOURCE_SAMPLES).contains(&frame_len) || samples.len() % frame_len != 0 {
+        if !(2..=MAX_SOURCE_SAMPLES).contains(&frame_len) || !samples.len().is_multiple_of(frame_len) {
             return Err(Error::InvalidFrameLength);
         }
         if samples.len() / frame_len > MAX_FRAMES {

@@ -46,6 +46,7 @@ impl Default for Rng {
 
 impl Rng {
     /// A uniform value in 0..1.
+    #[expect(clippy::should_implement_trait, reason = "The public generator API returns a value on every call")]
     pub fn next(&mut self) -> f64 {
         let mut x = self.0;
         x ^= x << 13;

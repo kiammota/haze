@@ -34,12 +34,12 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
     let (frames, limit) = (cx.frames, cx.limit);
     out.clear();
     // A monitored input joins what reaches the track, before its slots (spec: audio/track-io.md §2.2).
-    if let Some((inputs, ch, _)) = cx.io {
-        if let Some((l, r)) = input_channels(track.input, ch) {
-            for (f, x) in buf.chunks_exact_mut(2).zip(inputs.chunks_exact(ch)) {
-                f[0] += x[l];
-                f[1] += x[r];
-            }
+    if let Some((inputs, ch, _)) = cx.io
+        && let Some((l, r)) = input_channels(track.input, ch)
+    {
+        for (f, x) in buf.chunks_exact_mut(2).zip(inputs.chunks_exact(ch)) {
+            f[0] += x[l];
+            f[1] += x[r];
         }
     }
     // Disk recording, while the song plays (spec: audio/track-io.md §2.5).
@@ -146,12 +146,12 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
     }
     // The direct output, after the fader matrix, besides the sends (the master's goes out in `route_out`); with Delay
     // audio output on it waits in its pad to be as late as the master's.
-    if let (Some((_, _, pairs)), true) = (cx.io, t != 0) {
-        if let Some(p) = usize::try_from(track.output).ok().filter(|&p| p < pairs) {
-            let direct = out.put(multicore::Dest::Pair(p));
-            direct.extend_from_slice(buf);
-            track.direct_pad.run(direct);
-        }
+    if let (Some((_, _, pairs)), true) = (cx.io, t != 0)
+        && let Some(p) = usize::try_from(track.output).ok().filter(|&p| p < pairs)
+    {
+        let direct = out.put(multicore::Dest::Pair(p));
+        direct.extend_from_slice(buf);
+        track.direct_pad.run(direct);
     }
     if let Some(c) = capture {
         // Each track's own lateness is skipped at the start (`take_track_audio`).
@@ -213,12 +213,12 @@ fn rec_input(
         take.resize(buf.len(), 0.0);
     }
     let heard = input >= 0 && arm.point == RecordPoint::WithMixer;
-    if let (Some((inputs, ch, _)), false) = (io, heard) {
-        if let Some((l, r)) = input_channels(arm.input, ch) {
-            for (f, x) in take.chunks_exact_mut(2).zip(inputs.chunks_exact(ch)) {
-                f[0] += x[l];
-                f[1] += x[r];
-            }
+    if let (Some((inputs, ch, _)), false) = (io, heard)
+        && let Some((l, r)) = input_channels(arm.input, ch)
+    {
+        for (f, x) in take.chunks_exact_mut(2).zip(inputs.chunks_exact(ch)) {
+            f[0] += x[l];
+            f[1] += x[r];
         }
     }
     tap.push(t, at, take);

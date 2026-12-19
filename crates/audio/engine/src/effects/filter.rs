@@ -13,6 +13,8 @@
 
 use super::Effect;
 
+type BlockCoefficients = ([f32; 5], [f32; 5], bool, Option<(f64, f64)>);
+
 /// The settings, in the saved state's order (after the version).
 pub const PARAMS: usize = 6;
 pub const CUTOFF: usize = 0;
@@ -127,7 +129,7 @@ pub fn response(v: &[i32; PARAMS], hz: f64, rate: f64) -> f64 {
         let num = add(add(scale(u, f * f * gl), scale(d, f * gb)), scale(mul(d, d), gh));
         div(num, den)
     };
-    let mut h = section(f64::from(q));
+    let mut h = section(q);
     if v[X2] == 1 {
         h = mul(h, section(1.0));
     }
@@ -292,7 +294,7 @@ impl Filter {
 
     /// Plans a block of `n` frames: X 2 switched (the filter emptied when it changes), the coefficients' start values
     /// and steps, and the DC remover's constants when Center is on.
-    fn begin(&mut self, n: usize) -> ([f32; 5], [f32; 5], bool, Option<(f64, f64)>) {
+    fn begin(&mut self, n: usize) -> BlockCoefficients {
         if self.applied.x2() != self.x2 {
             self.x2 = self.applied.x2();
             for c in &mut self.ch {

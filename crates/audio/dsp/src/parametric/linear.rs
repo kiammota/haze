@@ -411,8 +411,8 @@ impl LinearPhase {
 
     fn advance(&mut self, input: [f32; 2], render: bool) -> [f32; 2] {
         let result = [self.output[0][self.block_pos], self.output[1][self.block_pos]];
-        for ch in 0..2 {
-            self.input[ch][self.block_pos] = input[ch];
+        for (ch, &value) in input.iter().enumerate() {
+            self.input[ch][self.block_pos] = value;
         }
         self.block_pos += 1;
         if self.block_pos == self.spec.hop {

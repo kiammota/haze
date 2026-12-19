@@ -90,6 +90,25 @@ pub fn from_slot(name: &str, state: &[u8], sample_rate: u32) -> Option<Box<dyn E
     }
 }
 
+/// Little-endian int32 field `k` of a saved state.
+pub(crate) fn field(state: &[u8], k: usize) -> Option<i32> {
+    state.get(4 * k..4 * k + 4).map(|b| i32::from_le_bytes(b.try_into().unwrap()))
+}
+
+/// `N` little-endian int32 fields of a saved state from field `first` on; `None` when the state is shorter.
+pub(crate) fn ints<const N: usize>(state: &[u8], first: usize) -> Option<[i32; N]> {
+    let mut v = [0; N];
+    for (k, x) in v.iter_mut().enumerate() {
+        *x = field(state, first + k)?;
+    }
+    Some(v)
+}
+
+/// Values as a saved state of little-endian int32 fields.
+pub(crate) fn state_of(v: &[i32]) -> Vec<u8> {
+    v.iter().flat_map(|x| x.to_le_bytes()).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::from_slot;
@@ -114,23 +133,4 @@ mod tests {
             assert!(from_slot(name, &[], 44100).is_none(), "{name}");
         }
     }
-}
-
-/// Little-endian int32 field `k` of a saved state.
-pub(crate) fn field(state: &[u8], k: usize) -> Option<i32> {
-    state.get(4 * k..4 * k + 4).map(|b| i32::from_le_bytes(b.try_into().unwrap()))
-}
-
-/// `N` little-endian int32 fields of a saved state from field `first` on; `None` when the state is shorter.
-pub(crate) fn ints<const N: usize>(state: &[u8], first: usize) -> Option<[i32; N]> {
-    let mut v = [0; N];
-    for (k, x) in v.iter_mut().enumerate() {
-        *x = field(state, first + k)?;
-    }
-    Some(v)
-}
-
-/// Values as a saved state of little-endian int32 fields.
-pub(crate) fn state_of(v: &[i32]) -> Vec<u8> {
-    v.iter().flat_map(|x| x.to_le_bytes()).collect()
 }

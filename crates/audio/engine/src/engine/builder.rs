@@ -115,10 +115,10 @@ impl Engine {
                     ch.sound.stretching(frames as f64 / f64::from(r.max(1)), tick_tempo)
                 });
                 let seek_pitch = !matches!(how, Stretching::Realtime { .. }) && ch.sound.channel_pitch_applies();
-                if library.resample_stretches {
-                    if let Stretching::Whole { factor, .. } | Stretching::Realtime { factor, .. } = how {
-                        how = Stretching::Resample { speed: 1.0 / factor };
-                    }
+                if library.resample_stretches
+                    && let Stretching::Whole { factor, .. } | Stretching::Realtime { factor, .. } = how
+                {
+                    how = Stretching::Resample { speed: 1.0 / factor };
                 }
                 let (mut sample, mut length, mut speed, mut from_scale, mut realtime) =
                     (sample, length, 1.0, 1.0, None);
@@ -397,10 +397,11 @@ impl Engine {
                 t.rate = 1.0;
             }
             // A reversed audio clip plays the reversed copy of its buffer (a hosted sampler reverses it itself).
-            if t.reverse && channels[t.channel].sample.is_some() {
-                if let Some(b) = reversed_copy(&mut channels[t.channel], library, t.buf) {
-                    t.buf = b;
-                }
+            if t.reverse
+                && channels[t.channel].sample.is_some()
+                && let Some(b) = reversed_copy(&mut channels[t.channel], library, t.buf)
+            {
+                t.buf = b;
             }
         }
         // A layer's notes play on its children: they get the copies for the keys the layer plays.

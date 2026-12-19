@@ -202,7 +202,7 @@ pub fn sync_steps(x: f32) -> i32 {
 
 /// The LFO's period (s) for a speed `s` (the setting's x times 0.99 in the sound).
 pub fn lfo_period(s: f32) -> f32 {
-    let a = s * 5.999_400_1;
+    let a = s * 5.999_4;
     let i = (a.trunc().max(0.0) as usize).min(LFO_PERIODS.len() - 2);
     let u = a - i as f32;
     (1.0 - u) * LFO_PERIODS[i] + u * LFO_PERIODS[i + 1]
@@ -619,8 +619,8 @@ impl Delay {
             started: false,
         };
         d.rate_changed();
-        for k in 0..PARAMS {
-            let x = norm(k, DEFAULTS[k]);
+        for (k, &value) in DEFAULTS.iter().enumerate() {
+            let x = norm(k, value);
             d.now[k] = x;
             d.target[k] = x;
             d.derive(k);
@@ -803,9 +803,9 @@ impl Delay {
     fn set_colour(&mut self, c: f32) {
         self.colour = c;
         if c < 0.5 {
-            self.design_colour(lookup(&LP, (c + c) * 3.999_900_1), false);
+            self.design_colour(lookup(&LP, (c + c) * 3.999_9), false);
         } else if c > 0.5 {
-            self.design_colour(lookup(&HP, ((c - 0.5) + (c - 0.5)) * 3.999_900_1), true);
+            self.design_colour(lookup(&HP, ((c - 0.5) + (c - 0.5)) * 3.999_9), true);
         } else {
             self.colour_hz = None;
             for t in &mut self.tone {
@@ -1003,7 +1003,7 @@ impl Delay {
                     s.count = 0.0;
                 } else {
                     let r = s.count / self.hold;
-                    s.count = (r - r.trunc()) * s.count;
+                    s.count *= r - r.trunc();
                 }
             } else {
                 y = s.held;
@@ -1036,9 +1036,9 @@ impl Delay {
     /// One stereo frame.
     #[inline]
     pub fn frame(&mut self, il: f32, ir: f32) -> (f32, f32) {
-        let il = if il.abs() <= 9.999_999_8e-14 { 0.0 } else { il };
-        let ir = if ir.abs() <= 9.999_999_8e-14 { 0.0 } else { ir };
-        if self.frame % 8 == 0 {
+        let il = if il.abs() <= 1e-13 { 0.0 } else { il };
+        let ir = if ir.abs() <= 1e-13 { 0.0 } else { ir };
+        if self.frame.is_multiple_of(8) {
             self.smooth();
         }
         self.update_times();
@@ -1051,7 +1051,7 @@ impl Delay {
             let half = 0.5 * self.rate as f32;
             self.depth = ftz(((self.depth_setting * half) * self.lfo_scale - self.depth) * self.depth_c + self.depth);
         }
-        if self.frame % 4 == 0 {
+        if self.frame.is_multiple_of(4) {
             self.make_filter();
         }
         let sway = (self.lfo + 0.5) * self.depth;

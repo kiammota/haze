@@ -730,11 +730,11 @@ fn mix(ol: &mut f32, or: &mut f32, xl: f32, xr: f32, m: &[f32; 4]) {
         if m[0] == 0.0 && m[1] == 0.0 {
             return;
         }
-        *ol = xl * m[0] + *ol;
-        *or = xr * m[1] + *or;
+        *ol += xl * m[0];
+        *or += xr * m[1];
     } else {
-        *ol = xl * m[0] + xr * m[2] + *ol;
-        *or = xr * m[1] + xl * m[3] + *or;
+        *ol += xl * m[0] + xr * m[2];
+        *or += xr * m[1] + xl * m[3];
     }
 }
 

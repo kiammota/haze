@@ -37,7 +37,7 @@ impl Marks {
     }
 
     fn has(&self, tick: u64, kind: u8) -> bool {
-        self.list.iter().any(|&m| m == (tick, kind))
+        self.list.contains(&(tick, kind))
     }
 
     /// The last marker of `kind` (two of a kind: the later one counts).
@@ -76,12 +76,11 @@ impl Marks {
                 return Some(Act::Jump(from));
             }
         }
-        if self.has(tick, TimeMarker::SKIP) {
-            if let Some(to) =
+        if self.has(tick, TimeMarker::SKIP)
+            && let Some(to) =
                 self.next_after(tick).map(|t| if t >= end { self.end_target(end) } else { t }).filter(|&t| t != tick)
-            {
-                return Some(Act::Jump(to));
-            }
+        {
+            return Some(Act::Jump(to));
         }
         if self.has(tick, TimeMarker::PAUSE) {
             return Some(Act::Pause);

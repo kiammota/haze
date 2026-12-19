@@ -94,8 +94,8 @@ mod portable {
         let mut previous = None;
         while out_at < frames {
             let expected = (out_at as f64 * ratio).round() as usize;
-            let input_at = if let Some(prev) = previous {
-                best_match(left, right, &out_l, &out_r, out_at, expected, search, window, prev, frames)
+            let input_at = if previous.is_some() {
+                best_match((left, right), (&out_l, &out_r), out_at, expected, search, window, frames)
             } else {
                 0
             };
@@ -122,15 +122,12 @@ mod portable {
     }
 
     fn best_match(
-        left: &[f32],
-        right: &[f32],
-        out_l: &[f32],
-        out_r: &[f32],
+        (left, right): (&[f32], &[f32]),
+        (out_l, out_r): (&[f32], &[f32]),
         out_at: usize,
         expected: usize,
         search: usize,
         window: usize,
-        _previous: usize,
         frames: usize,
     ) -> usize {
         let input_n = left.len().min(right.len());

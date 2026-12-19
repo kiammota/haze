@@ -11,6 +11,8 @@ use std::f64::consts::TAU;
 use std::sync::atomic::{AtomicBool, AtomicI8, AtomicU16, AtomicU8, Ordering};
 use std::sync::Arc;
 
+type ClickBuffers = ((Sound, i8), [Vec<f32>; 2]);
+
 /// The sound of the clicks (spec §2, §5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sound {
@@ -219,7 +221,7 @@ pub struct Metronome {
     switch: Arc<Switch>,
     rate: u32,
     /// The sound and volume the clicks were rendered for: plain, accented.
-    clicks: Option<((Sound, i8), [Vec<f32>; 2])>,
+    clicks: Option<ClickBuffers>,
     /// The click sounding: accented, next sample.
     playing: Option<(bool, usize)>,
 }
@@ -254,7 +256,7 @@ impl Metronome {
 
     fn click(&mut self, tick: u64, beat: u32, numerator: u16, on: bool, out: &mut [f32]) {
         let ppq = u64::from(beat.max(1));
-        if on && tick % ppq == 0 {
+        if on && tick.is_multiple_of(ppq) {
             let (sound, db) = (self.switch.sound(), self.switch.volume());
             if self.clicks.as_ref().is_none_or(|(k, _)| *k != (sound, db)) {
                 self.clicks = Some((
@@ -262,7 +264,7 @@ impl Metronome {
                     [render_at(sound, false, self.rate, db), render_at(sound, true, self.rate, db)],
                 ));
             }
-            let accent = (tick / ppq) % u64::from(numerator.max(1)) == 0;
+            let accent = (tick / ppq).is_multiple_of(u64::from(numerator.max(1)));
             self.playing = Some((accent, 0));
         }
         let (Some((accent, pos)), Some((_, clicks))) = (self.playing.as_mut(), self.clicks.as_ref()) else { return };

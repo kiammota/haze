@@ -20,6 +20,8 @@ use std::f64::consts::{LN_2, TAU};
 
 use super::Effect;
 
+type StereoInput<'a> = (&'a [f32], &'a [f32]);
+
 /// The most bands (the original's range is 5..100).
 pub const MAX_BANDS: usize = 100;
 /// The fewest bands.
@@ -648,7 +650,7 @@ impl Routing {
         own: (&'a [f32], &'a [f32]),
         side: (&'a [f32], &'a [f32]),
         silent: &'a [f32],
-    ) -> ((&'a [f32], &'a [f32]), (&'a [f32], &'a [f32])) {
+    ) -> (StereoInput<'a>, StereoInput<'a>) {
         if self.lr {
             return ((own.0, own.0), (own.1, own.1));
         }

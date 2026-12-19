@@ -326,12 +326,12 @@ impl Voices {
         if v.state != State::Held {
             return;
         }
-        if let Some((s, own)) = self.sounding {
-            if s == v.sent {
-                self.sounding = None;
-                if let Some(i) = self.list.iter().position(|&k| k == own) {
-                    self.list.remove(i);
-                }
+        if let Some((s, own)) = self.sounding
+            && s == v.sent
+        {
+            self.sounding = None;
+            if let Some(i) = self.list.iter().position(|&k| k == own) {
+                self.list.remove(i);
             }
         }
     }
@@ -441,7 +441,7 @@ fn cut(group: u32, voices: &mut [Voices], rules: &[Rules], off: u32, out: &mut V
             if p.group == group
                 && p.born < v.tick
                 && p.state != State::Closing
-                && !(p.state == State::Released && !rules[d].one_shot)
+                && (p.state != State::Released || rules[d].one_shot)
             {
                 let before = v.pool.len();
                 v.release(i, &rules[d], d, off, out);
@@ -588,10 +588,10 @@ fn note_start(v: &mut Voices, r: &Rules, e: &Event, out: &mut Vec<(usize, u32, N
                     candidate = Some(i);
                 }
             }
-            if counted >= r.max as usize {
-                if let Some(i) = candidate {
-                    v.close(i, r, e.ch, e.off, out);
-                }
+            if counted >= r.max as usize
+                && let Some(i) = candidate
+            {
+                v.close(i, r, e.ch, e.off, out);
             }
         }
     }

@@ -245,7 +245,7 @@ pub fn work_out(p: &Input) -> [Coef; 3] {
                     st.drive = 2.0 * d;
                     let tau = s(((1.0 / d) * 4.0).tanh());
                     if p.alt {
-                        q = q * tau;
+                        q *= tau;
                     }
                     st.k = s((f64::from(1.0 / tau) * 0.5) * f64::from(1.0 - q));
                 } else {

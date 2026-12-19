@@ -454,8 +454,8 @@ impl Shared {
     /// A tick starts, before any voice steps.
     pub fn tick(&mut self, timing: &[Timing; 5]) {
         if self.started {
-            for k in 0..5 {
-                self.phase[k] = self.phase[k].wrapping_add(timing[k].lfo_step);
+            for (phase, timing) in self.phase.iter_mut().zip(timing) {
+                *phase = phase.wrapping_add(timing.lfo_step);
             }
         }
     }

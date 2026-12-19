@@ -369,8 +369,8 @@ impl Flanger {
             tap[s] = a + (b - a) * ((pos & 4095) as f32 / 4096.0);
         }
         self.at = (self.at + 1) & self.mask;
-        for s in 0..2 {
-            self.m[s] = self.m[s] + w.damp * (tap[s] - self.m[s]);
+        for (memory, tap) in self.m.iter_mut().zip(tap) {
+            *memory += w.damp * (tap - *memory);
         }
         let [ml, mr] = self.m;
         ((ml * w.wet + l * w.dry) + w.cross * mr, (mr * w.wet + r * w.dry) + w.cross * ml)

@@ -265,7 +265,7 @@ mod tests {
 
     #[test]
     fn the_glide_limit_is_ten_times_the_usual_one() {
-        assert_eq!(limit(44100).to_bits(), 0.010000000708f32.to_bits());
+        assert_eq!(limit(44100).to_bits(), 0.010_000_001_f32.to_bits());
         assert_ne!(limit(44100), 0.01);
     }
 

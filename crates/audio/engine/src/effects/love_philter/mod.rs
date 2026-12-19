@@ -218,7 +218,7 @@ fn shape(t: &[i32], bip: bool, pre: f32, x: f32, interp: bool) -> f32 {
         if !interp {
             let i = round(tt);
             if i >= 0 { e(i.min(n)) } else { -e((-i).min(n)) }
-        } else if !(tt.abs() < 2147483648.0) {
+        } else if tt.abs().partial_cmp(&2147483648.0).is_none_or(|c| c.is_ge()) {
             0.0
         } else {
             let i = trunc(tt);
@@ -420,9 +420,7 @@ impl LovePhilter {
         let mut units = Vec::with_capacity(FILTERS);
         for (f, sf) in self.st.filters.iter().enumerate() {
             let old_gains = self.units.get(f).map_or([0.0; 4], |u| u.gains);
-            let mut st0 = Stage::default();
-            st0.f = 0.5;
-            st0.q = if sf.kind == CHOCOLATE { 1.0 } else { 0.1 };
+            let st0 = Stage { f: 0.5, q: if sf.kind == CHOCOLATE { 1.0 } else { 0.1 }, ..Stage::default() };
             let arts = sf
                 .arts
                 .iter()
@@ -498,9 +496,7 @@ impl LovePhilter {
             let (o, n) = (&old.filters[f], &self.st.filters[f]);
             let u = &mut self.units[f];
             if o.kind != n.kind || o.order != n.order || o.alt != n.alt {
-                let mut st0 = Stage::default();
-                st0.f = 0.5;
-                st0.q = if n.kind == CHOCOLATE { 1.0 } else { 0.1 };
+                let st0 = Stage { f: 0.5, q: if n.kind == CHOCOLATE { 1.0 } else { 0.1 }, ..Stage::default() };
                 u.st = [st0; 3];
             }
             if o.ws_curve != n.ws_curve || o.ws_bipolar != n.ws_bipolar {
@@ -734,8 +730,8 @@ impl LovePhilter {
         let mut z = std::mem::take(&mut self.z);
         let mut pat = std::mem::take(&mut self.pat);
         let xi = std::mem::take(&mut self.xi);
-        for ch in 0..2 {
-            sum[ch][..n].fill(0.0);
+        for channel in &mut sum {
+            channel[..n].fill(0.0);
         }
         let (xl, xr) = (&xi[0][i0..i0 + n], &xi[1][i0..i0 + n]);
         let follow1 = self.st.follow_filter1;
@@ -816,8 +812,8 @@ impl LovePhilter {
             prev_on = true;
             prev_next = next;
         }
-        for ch in 0..2 {
-            self.sum_out(ch, i0, &sum[ch][..n]);
+        for (ch, channel) in sum.iter().enumerate() {
+            self.sum_out(ch, i0, &channel[..n]);
         }
         self.sum = sum;
         self.cur = cur;
@@ -910,11 +906,11 @@ impl LovePhilter {
         }
         // Down.
         let mut out = std::mem::take(&mut self.host);
-        for ch in 0..2 {
+        for (ch, channel) in out.iter_mut().enumerate() {
             let mut len = ni;
             for st in (0..self.stages as usize).rev() {
                 for j in 0..len / 2 {
-                    out[ch][j] = self.down[st][ch].down(out[ch][2 * j], out[ch][2 * j + 1]);
+                    channel[j] = self.down[st][ch].down(channel[2 * j], channel[2 * j + 1]);
                 }
                 self.down[st][ch].tidy();
                 len /= 2;
@@ -1022,10 +1018,10 @@ fn cascade(
             for (st, c) in u.st.iter_mut().zip(&co).take(ns) {
                 let (f0, df) = glide(&mut st.f, c.f, n, limit, jump);
                 let (q0, dq) = glide(&mut st.q, c.q, n, limit, jump);
-                for ch in 0..2 {
+                for (ch, channel) in buf.iter_mut().enumerate() {
                     let (mut y, mut v) = (st.a[ch], st.b[ch]);
                     let (mut f, mut q) = (f64::from(f0), f64::from(q0));
-                    for x in &mut buf[ch][..n] {
+                    for x in &mut channel[..n] {
                         let xv = f64::from(*x);
                         v += (xv - y) * f;
                         y += v;
@@ -1048,10 +1044,10 @@ fn cascade(
                     let cc = (3.0 + a) * a + 6.0;
                     z * cc / (a * cc + 12.0)
                 };
-                for ch in 0..2 {
+                for (ch, channel) in buf.iter_mut().enumerate() {
                     let mut p = st.p[ch];
                     let mut phi = st.phi[ch];
-                    for x in &mut buf[ch][..n] {
+                    for x in &mut channel[..n] {
                         let xv = f64::from(*x);
                         let p4 = f64::from(p[3]);
                         let np = if fd == 0.0 {
@@ -1082,9 +1078,9 @@ fn cascade(
         _ => {
             for (st, c) in u.st.iter_mut().zip(&co).take(ns) {
                 let [a1, a2, b0, b1, b2] = c.b;
-                for ch in 0..2 {
+                for (ch, channel) in buf.iter_mut().enumerate() {
                     let (mut x1, mut x2, mut y1, mut y2) = (st.x1[ch], st.x2[ch], st.y1[ch], st.y2[ch]);
-                    for x in &mut buf[ch][..n] {
+                    for x in &mut channel[..n] {
                         let xv = f64::from(*x);
                         let y = xv * b0 + (((x1 * b1 - y2 * a2) + x2 * b2) - y1 * a1);
                         x2 = x1;
@@ -1139,18 +1135,18 @@ fn chocolate(
             let x = f0.max(f0 + df * n as f32);
             q0 = if k == 0 { (q0 * rf) / x } else { rf / x };
         }
-        for ch in 0..2 {
+        for (ch, channel) in buf.iter_mut().enumerate() {
             let (mut low, mut band) = (st.a[ch], st.b[ch]);
             let (mut f, mut q) = (f64::from(f0), f64::from(q0));
             for i in 0..n {
-                let x = f64::from(buf[ch][i]);
+                let x = f64::from(channel[i]);
                 low += f * band;
                 let high = x - (q * band + low);
                 band += f * high;
                 f += f64::from(df);
                 q += f64::from(dq);
                 let (lo, bo, ho) = (s(low), s(band), s(high));
-                buf[ch][i] = if gliding {
+                channel[i] = if gliding {
                     let mut o = lo * pat[0][i];
                     o += bo * pat[1][i];
                     o + ho * pat[2][i]

@@ -207,7 +207,7 @@ pub(super) fn instrument_job(cx: &InstCx, lane: InstLane, sc: &mut multicore::Mi
         for f in 0..n {
             let ended = |s: &InstClip| s.shape.since + s.age + f as u64 >= s.shape.total;
             let playing = shapes().any(|s| !ended(&*s));
-            let g: f32 = shapes().filter(|s| !(playing && ended(&**s))).map(|s| s.shape.at(s.age + f as u64)).product();
+            let g: f32 = shapes().filter(|s| !(playing && ended(s))).map(|s| s.shape.at(s.age + f as u64)).product();
             l[f] *= g;
             r[f] *= g;
         }

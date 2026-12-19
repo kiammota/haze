@@ -35,6 +35,7 @@ pub struct Ramp {
 impl Ramp {
     /// The gain for the next sample.
     #[inline]
+    #[expect(clippy::should_implement_trait, reason = "The public ramp API returns a sample on every call")]
     pub fn next(&mut self) -> f32 {
         let v = self.value;
         self.value += self.step;

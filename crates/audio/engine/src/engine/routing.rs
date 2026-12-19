@@ -75,7 +75,7 @@ impl Engine {
 /// the end meaning the last one; `None` when nothing is routed into it (spec: audio/sidechain.md "Settings").
 pub(super) fn input(tracks: &[MixTrack], t: usize, k: usize) -> Option<usize> {
     let mut ins = (0..tracks.len()).filter(|&s| s != t && tracks[s].routes.iter().any(|r| r.dest == t));
-    let last = ins.clone().last();
+    let last = ins.clone().next_back();
     ins.nth(k.max(1) - 1).or(last)
 }
 

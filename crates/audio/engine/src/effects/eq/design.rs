@@ -367,7 +367,7 @@ mod tests {
         assert_eq!((sh.m, sh.share, sh.steep), (2, (1.0f64 / 3.0) as f32, false));
         assert_eq!(sh.width, 25412.0 / 65536.0);
         assert_eq!(sh.gain, 6.0);
-        assert_eq!(db_unit(), 0.115129254758358);
+        assert_eq!(db_unit(), 0.115_129_255);
         // Levels count only for shelves and peaking.
         assert_eq!(Shared::of(&Stored { level: 600, kind: LOW_PASS, ..Stored::default() }).gain, 0.0);
         assert_eq!(Stored { kind: HIGH_PASS, order: -3, ..Stored::default() }.sections(), 4);

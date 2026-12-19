@@ -39,6 +39,10 @@ pub struct Peaks {
 
 pub const WAVEFORM_PEAK_FRAMES: usize = 64;
 
+type LiveSamples = HashMap<PathBuf, (std::sync::Weak<Sample>, Stamp)>;
+/// Reads the frame count and sample rate for a path without decoding it.
+pub type SampleLengthReader = fn(&Path) -> Option<(usize, u32)>;
+
 impl Sample {
     pub fn frames(&self) -> usize {
         self.left.len()
@@ -86,8 +90,8 @@ fn stamp(path: &Path) -> Option<Stamp> {
 }
 
 /// The decodes `load_shared` handed out, by file, with the stamp of the file they were made from.
-fn live() -> &'static std::sync::Mutex<HashMap<PathBuf, (std::sync::Weak<Sample>, Stamp)>> {
-    static LIVE: OnceLock<std::sync::Mutex<HashMap<PathBuf, (std::sync::Weak<Sample>, Stamp)>>> = OnceLock::new();
+fn live() -> &'static std::sync::Mutex<LiveSamples> {
+    static LIVE: OnceLock<std::sync::Mutex<LiveSamples>> = OnceLock::new();
     LIVE.get_or_init(Default::default)
 }
 
@@ -111,10 +115,10 @@ pub fn held(path: &Path) -> bool {
 pub fn load_shared(path: &Path) -> Result<Arc<Sample>, SampleError> {
     let live = live();
     let st = stamp(path);
-    if let (Some(st), Ok(map)) = (st, live.lock()) {
-        if let Some(s) = map.get(path).filter(|(_, s)| *s == st).and_then(|(w, _)| w.upgrade()) {
-            return Ok(s);
-        }
+    if let (Some(st), Ok(map)) = (st, live.lock())
+        && let Some(s) = map.get(path).filter(|(_, s)| *s == st).and_then(|(w, _)| w.upgrade())
+    {
+        return Ok(s);
     }
     let s = Arc::new(load(path)?);
     if let (Some(st), Ok(mut map)) = (st, live.lock()) {
@@ -927,7 +931,7 @@ pub struct SampleLibrary {
     /// (Haze gives Lemon Sampler's, which knows the files it can play from disk). Engines built with hosted
     /// instruments then keep only that of a sample one of them plays, not its decoded frames (`length`,
     /// `Engine::with_instruments`).
-    pub length_reader: Option<fn(&Path) -> Option<(usize, u32)>>,
+    pub length_reader: Option<SampleLengthReader>,
     /// Lengths read so far, by project path, with the stamp of the file they were read from.
     lengths: HashMap<String, (Stamp, Option<(usize, u32)>)>,
     /// Tells whether the host's sampler plugin plays a file with a sustain loop of its own (a WAV `smpl` loop), for a

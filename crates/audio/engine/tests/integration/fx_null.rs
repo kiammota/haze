@@ -46,7 +46,7 @@ struct Case {
 
 fn hex(s: &str) -> Result<Vec<u8>, String> {
     let s: String = s.chars().filter(|c| !c.is_whitespace()).collect();
-    if s.len() % 2 != 0 {
+    if !s.len().is_multiple_of(2) {
         return Err("odd number of hex digits".into());
     }
     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).map_err(|e| e.to_string())).collect()
@@ -144,11 +144,11 @@ fn run(case: &Case) -> Result<f64, String> {
         fx.process(&mut buf);
         // On the master the extra output is added to the buffer the effect worked on (spec: audio/sidechain.md "Extra
         // output").
-        if case.extra_self {
-            if let Some((_, extra)) = fx.extra() {
-                for (b, e) in buf.iter_mut().zip(extra) {
-                    *b += e;
-                }
+        if case.extra_self
+            && let Some((_, extra)) = fx.extra()
+        {
+            for (b, e) in buf.iter_mut().zip(extra) {
+                *b += e;
             }
         }
         for (k, f) in buf.chunks_exact(2).enumerate() {

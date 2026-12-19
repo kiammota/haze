@@ -140,7 +140,7 @@ impl Chain {
     /// End of block: tiny states and states that are not a number become 0.
     fn flush(&mut self) {
         for s in &mut self.s {
-            if !(s.abs() > 1.0 / 16_777_216.0) {
+            if s.abs().partial_cmp(&(1.0 / 16_777_216.0)).is_none_or(|c| c.is_le()) {
                 *s = 0.0;
             }
         }
@@ -320,12 +320,12 @@ impl Dynamics {
         if *p == self.p {
             return;
         }
-        for k in 0..PARAMS {
-            if p[k] != self.p[k] {
+        for (k, &value) in p.iter().enumerate() {
+            if value != self.p[k] {
                 if matches!(k, 3..=7 | 11..=14 | 17) {
                     self.gate_state = 1.0;
                 }
-                self.p[k] = p[k];
+                self.p[k] = value;
             }
         }
         self.work(false);
@@ -428,7 +428,7 @@ impl Dynamics {
     /// block's own input. Blocks are the original's ticks: sleep and waking are decided per block.
     pub fn process(&mut self, left: &mut [f32], right: &mut [f32], key: Option<(&[f32], &[f32])>) {
         let n = left.len().min(right.len());
-        let sound = left[..n].iter().chain(&right[..n]).any(|x| !(x.abs() <= SILENT));
+        let sound = left[..n].iter().chain(&right[..n]).any(|x| x.abs().partial_cmp(&SILENT).is_none_or(|c| c.is_gt()));
         if sound {
             self.counter = self.w.tail;
         } else {
@@ -492,8 +492,7 @@ impl Dynamics {
             }
             self.compressor.run(&mut self.rms[..n]);
             let db_unit = (10f64.ln() * 0.05) as f32;
-            for i in 0..n {
-                let lv = self.rms[i];
+            for (i, &lv) in self.rms[..n].iter().enumerate() {
                 if lv > w.threshold {
                     let over = (f64::from(lv.min(w.top)).log10() as f32) * 20.0 + (-w.thr_db);
                     let db = match w.knee_kind {
@@ -527,15 +526,15 @@ impl Dynamics {
 
         // 4. Limiter and gate on the release-smoothed held peak.
         self.release.run(&mut self.peak[..n]);
-        for i in 0..n {
+        for (i, gain) in g.iter_mut().take(n).enumerate() {
             let lv = self.peak[i];
-            if lv * g[i] > w.limit {
-                g[i] = w.limit / lv;
+            if lv * *gain > w.limit {
+                *gain = w.limit / lv;
             }
             if lv < w.gate_below {
-                g[i] = w.gate_gain + (self.gate_state - w.gate_gain) * w.gate_coef;
+                *gain = w.gate_gain + (self.gate_state - w.gate_gain) * w.gate_coef;
             }
-            self.gate_state = g[i];
+            self.gate_state = *gain;
         }
 
         // 5. Attack smoothing of the gain; 6. output; 7. ceiling.

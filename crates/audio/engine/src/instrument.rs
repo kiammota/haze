@@ -60,6 +60,10 @@ pub trait Instrument: Send {
     /// Starts an audio clip's voice as `note_start` does, named `voice` for `voice_gain` and `voice_choke` (two clips
     /// of one channel overlap on the same key). `end` (0..1 of the sample, 0 = none) is the clip's trimmed end, where
     /// an instrument that [`voice_ends`](Self::voice_ends) ends the voice. Default: `note_start`.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "The instrument contract carries independent voice and clip parameters"
+    )]
     fn voice_start(
         &mut self,
         offset: u32,

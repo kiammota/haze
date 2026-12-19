@@ -166,10 +166,10 @@ impl Chain {
     /// The instrument members' plugins that are not busy elsewhere, for the channel's notes and settings.
     fn instruments(&self, mut f: impl FnMut(&mut dyn Instrument)) {
         for m in &self.members {
-            if let Node::Inst(inst) = &m.node {
-                if let Ok(mut i) = inst.try_lock() {
-                    f(&mut *i);
-                }
+            if let Node::Inst(inst) = &m.node
+                && let Ok(mut i) = inst.try_lock()
+            {
+                f(&mut *i);
             }
         }
     }

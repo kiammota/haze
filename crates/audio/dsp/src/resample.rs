@@ -40,7 +40,7 @@ pub enum Quality {
 /// + 3` rounded down to a multiple of 4, at most 512.
 pub fn half_width(ratio: f64) -> usize {
     let r = ratio.abs().round_ties_even().min(1e6) as usize;
-    ((r + 3) / 4 * 4).clamp(N_MIN, N_MAX)
+    (r.div_ceil(4) * 4).clamp(N_MIN, N_MAX)
 }
 
 /// The window at `v = u / N` (-1..1).

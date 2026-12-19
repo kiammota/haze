@@ -519,7 +519,7 @@ mod tests {
         }
         // The wet side is weighted by a running sum in doubles from single(1 - start).
         let mut wet = vec![1.0f32; 40];
-        slot_blend(&mut wet, &vec![0.0; 40], Glide::new(0.0).block(0.01, 20, 0.001));
+        slot_blend(&mut wet, &[0.0; 40], Glide::new(0.0).block(0.01, 20, 0.001));
         assert_eq!(wet[0], 1.0);
         assert!((wet[38] - (1.0 - 19.0 * 0.0005)).abs() < 1e-6);
     }

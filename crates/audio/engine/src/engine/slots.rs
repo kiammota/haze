@@ -11,6 +11,8 @@ use super::{auto_bypass, multicore, pdc, Fx, FxSlot, Route};
 use super::routing::output;
 use crate::instrument::{MixerMidi, TransportInfo};
 
+type PaddedInput<'a> = Option<(&'a [f32], &'a mut Vec<f32>)>;
+
 /// One tick of a mixer slot over interleaved `buf`: skipped when its switch is off, blended with the dry signal by its
 /// dry level, which glides to its mix level by at most `limit` a sample (spec: audio/mixer.md "An effect slot", "A
 /// slot's mix level while it moves"). A slot at mix 0 still runs its effect.
@@ -36,7 +38,7 @@ pub(super) fn run_slot(
     (until, wait, export, missed): (&mut Option<Instant>, Duration, bool, &mut u64),
     moved: &mut bool,
     (t, routes, out): (usize, &[Route], &mut multicore::Outbox),
-    (key, main): (Option<(&[f32], &mut Vec<f32>)>, Option<(&[f32], &mut Vec<f32>)>),
+    (key, main): (PaddedInput<'_>, PaddedInput<'_>),
     auto: bool,
 ) -> bool {
     let n = buf.len() / 2;

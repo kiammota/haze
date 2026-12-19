@@ -422,7 +422,6 @@ mod tests {
             low_hz: 1000.0,
             high_hz: 2500.0,
             smoothing: 0.0,
-            ..Settings::default()
         });
         let mut out = Vec::new();
         for i in 0..48_000 {

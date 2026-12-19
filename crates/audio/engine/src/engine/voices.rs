@@ -70,10 +70,10 @@ pub(super) fn render_voice_into(
             return v.activity_peak > 0.0;
         }
         let t_s = v.age as f64 * ch.frame_s;
-        if v.release.is_none() {
-            if let Some((_, fade)) = preview_fade.filter(|(at, _)| v.age >= *at) {
-                v.release = Some((fade, fade));
-            }
+        if v.release.is_none()
+            && let Some((_, fade)) = preview_fade.filter(|(at, _)| v.age >= *at)
+        {
+            v.release = Some((fade, fade));
         }
         let shape = v.shape.map_or(1.0, |s| s.at(v.age));
         v.age += 1;

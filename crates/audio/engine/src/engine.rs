@@ -156,6 +156,8 @@ struct Trigger {
 /// What a scheduled note or audio clip is known by when an edited project's engine takes over during playback
 /// (`Engine::continue_from`): its channel (a layer's child: the layer), its key, and the tick it starts at before swing.
 type Origin = (usize, u16, u64);
+type ClipFades = (Option<(f32, f32)>, Option<(f32, f32)>);
+type InstrumentOff = (u64, usize, u8, Option<u32>, Option<Origin>);
 
 impl Trigger {
     fn origin(&self) -> Origin {
@@ -357,7 +359,7 @@ struct ClipFx {
 }
 
 impl ClipFx {
-    fn of(index: usize, c: &model::Clip, (fade_in, fade_out): (Option<(f32, f32)>, Option<(f32, f32)>)) -> ClipFx {
+    fn of(index: usize, c: &model::Clip, (fade_in, fade_out): ClipFades) -> ClipFx {
         ClipFx {
             index,
             fade_in: fade_in.unwrap_or((0.0, 0.0)),
@@ -1292,7 +1294,7 @@ pub struct Engine {
     /// Instrument channels: scheduled note ends (tick, channel, key, an audio clip's voice: choked at the clip's end;
     /// `None`: a note, which ends with a note off; the note or clip that started it, `None` for a live note), live
     /// notes waiting for the next tick (channel, key, velocity; negative = note off), this tick's events.
-    inst_offs: Vec<(u64, usize, u8, Option<u32>, Option<Origin>)>,
+    inst_offs: Vec<InstrumentOff>,
     /// Audio clips with fades or gain playing on instrument channels, and a read-only channel index mirror for
     /// multicore dispatch without aliasing active `&mut InstClip`s.
     inst_shapes: Vec<InstClip>,
@@ -1511,11 +1513,11 @@ impl Engine {
         let Some(fx) = self.tracks.get_mut(track).and_then(|t| t.effects.iter_mut().find(|e| e.slot == slot)) else {
             return;
         };
-        if let Fx::Hosted(_) = fx.fx {
-            if fx.ports != [main, aux] {
-                fx.ports = [main, aux];
-                self.pdc.due = true;
-            }
+        if let Fx::Hosted(_) = fx.fx
+            && fx.ports != [main, aux]
+        {
+            fx.ports = [main, aux];
+            self.pdc.due = true;
         }
     }
 
@@ -1705,7 +1707,7 @@ impl Engine {
     fn notes_under_way(&self, tick: u64) -> Vec<Trigger> {
         let mut out: Vec<Trigger> = Vec::new();
         for t in &self.triggers[..self.next_trigger] {
-            if t.cut.is_some() || t.slide || !t.end.is_some_and(|e| e > tick) {
+            if t.cut.is_some() || t.slide || t.end.is_none_or(|e| e <= tick) {
                 continue;
             }
             out.retain(|o| !(o.channel == t.channel && o.key == t.key && o.end == t.end));
@@ -2518,12 +2520,13 @@ impl Engine {
             self.jump_to(self.spans[0].0, true);
         }
         // A quantized song jump waits for a tick on its unit; markers on the tick it lands on do not act.
-        if let Some((unit, to)) = self.quantized_jump {
-            if self.tick % unit == 0 && !self.landed {
-                self.quantized_jump = None;
-                self.jump_to(to, false);
-                self.landed = true;
-            }
+        if let Some((unit, to)) = self.quantized_jump
+            && self.tick.is_multiple_of(unit)
+            && !self.landed
+        {
+            self.quantized_jump = None;
+            self.jump_to(to, false);
+            self.landed = true;
         }
         // Time markers in live song playback (spec: audio/transport.md "Time markers in SONG mode"): they act on the
         // tick playback reaches by playing, not while the time selection loops.
@@ -2538,16 +2541,19 @@ impl Engine {
             }
         }
         // A Marker pause coming: the channels' fade starts so that it ends on the marker, where playback then holds.
-        if marks_on && self.pause_at.is_none() && self.fade_out == 0 && self.fade_in == 0 {
-            if let Some(p) = self.marks.pause_ahead(self.tick).filter(|&p| p < self.end_tick) {
-                let fade = f64::from(self.rate) * PAUSE_FADE_SECONDS;
-                if ((p - self.tick - 1) as f64) * self.clock.samples_per_tick() < fade {
-                    let mut c = self.clock;
-                    let frames: usize = (self.tick..p).map(|_| c.advance().1).sum();
-                    self.fade_len = (frames as u32).max(1);
-                    self.fade_out = self.fade_len;
-                    self.pause_at = Some(p);
-                }
+        if marks_on
+            && self.pause_at.is_none()
+            && self.fade_out == 0
+            && self.fade_in == 0
+            && let Some(p) = self.marks.pause_ahead(self.tick).filter(|&p| p < self.end_tick)
+        {
+            let fade = f64::from(self.rate) * PAUSE_FADE_SECONDS;
+            if ((p - self.tick - 1) as f64) * self.clock.samples_per_tick() < fade {
+                let mut c = self.clock;
+                let frames: usize = (self.tick..p).map(|_| c.advance().1).sum();
+                self.fade_len = (frames as u32).max(1);
+                self.fade_out = self.fade_len;
+                self.pause_at = Some(p);
             }
         }
         // A looping engine starts again at tick 0 when the pattern is over (a song: at its Loop or Start marker), or
@@ -3100,10 +3106,10 @@ impl Engine {
                 fine: t.fine + (adds.cents / 100.0) as f32,
                 ..t
             };
-            if ch.realtime.is_some() {
-                if let Some(i) = ch.keyed.iter().position(|k| k.0 == t.key) {
-                    (c.buf, c.rate) = ((i + 1) as u16, 1.0);
-                }
+            if ch.realtime.is_some()
+                && let Some(i) = ch.keyed.iter().position(|k| k.0 == t.key)
+            {
+                (c.buf, c.rate) = ((i + 1) as u16, 1.0);
             }
             self.start_trigger(c, step);
         }
@@ -3167,7 +3173,7 @@ impl Engine {
                 true
             });
             keyboard_changed = !self.keyboard_notes.is_empty();
-            self.inst_notes.extend(self.keyboard_notes.drain(..));
+            self.inst_notes.append(&mut self.keyboard_notes);
         }
         let limit = u64::from(self.rate) * KEYBOARD_PREVIEW_LIMIT_SECONDS;
         let rules = &mut self.keyboard_rules;
@@ -6903,8 +6909,8 @@ mod tests {
             let mut e = Engine::new(p, &mut lib, 48000, PlayMode::Song);
             e.set_instrument(0, log.clone());
             e.render_ticks(384, &mut Vec::new());
-            let tunes = log.lock().unwrap().0.clone();
-            tunes
+
+            log.lock().unwrap().0.clone()
         };
         assert_eq!(run(&p), vec![(60, 7.0), (60, -6.0)], "the point's 700 cents, then the clip's -600");
         // Back before the point: the stored main pitch (0) again.
@@ -7027,9 +7033,11 @@ mod tests {
         crate::clock::Clock::frame_of_tick(48000, 96, 130.0, t)
     }
 
+    type NoteEvent = (u64, u8);
+
     /// `p` played by a recorder on channel 0 from tick `at`, with "Play truncated notes on transport" `on`: its note
     /// ons and note offs as (frame from the start, key).
-    fn started_at(p: &Project, mode: PlayMode, on: bool, at: u64) -> (Vec<(u64, u8)>, Vec<(u64, u8)>, Vec<f32>) {
+    fn started_at(p: &Project, mode: PlayMode, on: bool, at: u64) -> (Vec<NoteEvent>, Vec<NoteEvent>, Vec<f32>) {
         let mut e = Engine::new(p, &mut SampleLibrary::default(), 48000, mode);
         let rec = Arc::new(std::sync::Mutex::new(Rec::default()));
         e.set_instrument(0, rec.clone());
@@ -9005,7 +9013,7 @@ mod tests {
         let (out, skipped) = run(true);
         let first = skipped.iter().position(|&s| s).expect("bypassed once the track is silent");
         // The first note and its release sound for about three seconds: the hold starts when they end.
-        let silent_from = out.chunks(1024).position(|c| auto_bypass::silent(c)).unwrap();
+        let silent_from = out.chunks(1024).position(auto_bypass::silent).unwrap();
         // A second is 86 blocks; the silence may start inside the block before.
         assert!((silent_from + 84..silent_from + 88).contains(&first), "after the hold: {first} vs {silent_from}");
         assert!(skipped[first..].contains(&false), "the next note runs it again");

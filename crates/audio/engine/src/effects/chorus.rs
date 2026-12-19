@@ -220,6 +220,7 @@ pub fn tables() -> &'static [[u32; LINE]; 4] {
 pub struct Generator(pub u32);
 
 impl Generator {
+    #[expect(clippy::should_implement_trait, reason = "The public generator API returns a value on every call")]
     pub fn next(&mut self) -> u32 {
         self.0 = self.0.wrapping_mul(0x0808_8405).wrapping_add(1);
         ((u64::from(self.0) * 32767) >> 32) as u32

@@ -211,7 +211,7 @@ impl Convolver {
                 res.copy_within(h.., 0);
                 res[h..].fill(0.0);
                 for (r, &y) in res.iter_mut().zip(re.iter()) {
-                    *r = scale * (y as f32) + *r;
+                    *r += scale * (y as f32);
                 }
             }
         }
