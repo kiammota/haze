@@ -357,7 +357,12 @@ pub fn led_level(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, radius: f32, lev
         c.fill_rrect(r, rad, t.toolbar_line.shade(-0.2));
         let dark = t.brand_led(brand::COLORED_DARK).mix(t.toolbar_line, 0.35);
         let light = |col: Color| dark.mix(col, level).mix(white, level.powi(4) * 0.8);
-        c.fill_rect_gradient(r.inset(1.0), light(t.brand_led(brand::HIGHLIGHT)), light(t.brand_led(brand::MAIN)), rad - 1.0);
+        c.fill_rect_gradient(
+            r.inset(1.0),
+            light(t.brand_led(brand::HIGHLIGHT)),
+            light(t.brand_led(brand::MAIN)),
+            rad - 1.0,
+        );
     } else {
         let k = radius / 6.0;
         c.fill_circle(cx, cy, radius, t.s(0x595b5c));

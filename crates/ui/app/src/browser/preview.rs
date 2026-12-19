@@ -1,7 +1,6 @@
 use super::*;
 
 impl App {
-
     /// Clicking a sample plays it once (spec §7): cut off after `PREVIEW_LIMIT` unless "Full sample preview" is ticked.
     pub(crate) fn preview_sample(&mut self, path: &str) {
         let mut p = crate::projects::preview_project(&self.state.session.settings, path);

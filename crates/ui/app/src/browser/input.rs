@@ -1,7 +1,6 @@
 use super::*;
 
 impl App {
-
     /// Whether the mouse is over the docked browser.
     pub fn over_browser(&self) -> bool {
         let (x, y) = self.mouse;

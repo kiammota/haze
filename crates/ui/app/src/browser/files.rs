@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 impl App {
-
     /// Sample duration in seconds for the drag placement preview, cached per sample path.
     pub(super) fn sample_drop_secs(&self, path: &str) -> f32 {
         if let Some(play) = self.state.browser_play.as_ref().filter(|p| p.path == path && p.file_secs > 0.0) {
