@@ -14,6 +14,7 @@ use nih_plug::prelude::*;
 use plugkit::vals::Vals;
 use theme::Palette;
 use ui::{Canvas, Font, Rect};
+use ui::visualization;
 
 use crate::HazeumState;
 
@@ -598,16 +599,7 @@ impl View {
             let plot = r.inset(9.0);
             c.line(plot.x, plot.cy(), plot.right(), plot.cy(), 1.0, t.text_dim.with_alpha(65));
             let wave = crate::matrix::Wave::from_index(self.vals.plain(id) as i32);
-            let mut previous = None;
-            for n in 0..=128 {
-                let p = n as f64 / 128.0;
-                let x = plot.x + p as f32 * plot.w;
-                let y = plot.cy() - wave.sample(p % 1.0) * plot.h * 0.42;
-                if let Some((px, py)) = previous {
-                    c.line(px, py, x, y, 1.7, t.accent);
-                }
-                previous = Some((x, y));
-            }
+            visualization::plot_curve(c, plot, 129, 1.7, t.accent, |p| 0.5 + wave.sample(f64::from(p) % 1.0) * 0.42);
         }
         c.text(small.bold(), 20.0, 286.0, t.text_dim, "MODULATION ROUTES");
         c.text(small, 408.0, 286.0, t.text_dim, "Drag amount vertically or use the wheel");
@@ -644,20 +636,11 @@ impl View {
             c.line(plot.x, y, plot.right(), y, 1.0, t.text_dim.with_alpha(if db == 0.0 { 85 } else { 35 }));
         }
         let high = (rate * 0.45).min(20000.0).max(21.0);
-        let mut previous = None;
-        c.push_clip(plot);
-        for i in 0..=192 {
-            let fraction = i as f64 / 192.0;
-            let hz = 20.0 * (high / 20.0).powf(fraction);
+        visualization::plot_curve(c, plot, 193, 1.7, t.accent, |p| {
+            let hz = 20.0 * (high / 20.0).powf(f64::from(p));
             let db = 20.0 * magnitude(mode, cutoff, q, rate, hz).max(1e-9).log10();
-            let x = plot.x + plot.w * fraction as f32;
-            let y = y_of(db);
-            if let Some((px, py)) = previous {
-                c.line(px, py, x, y, 1.7, t.accent);
-            }
-            previous = Some((x, y));
-        }
-        c.pop_clip();
+            ((db.clamp(-48.0, 30.0) + 48.0) / 78.0) as f32
+        });
     }
 
     pub fn paint(&mut self, c: &mut Canvas, t: &Palette) {
@@ -715,39 +698,25 @@ impl View {
                 let p = if layer == 0 { position } else { (layer - 1) as f32 / (layers - 1).max(1) as f32 };
                 let reader = table.reader(f64::from(p), 0.0, 48000.0);
                 let r = Rect::new(plot.x + 44.0 * depth, plot.y - 22.0 * depth + 22.0, plot.w - 48.0, plot.h - 28.0);
-                let mut previous = None;
-                for i in 0..=256 {
-                    let x = r.x + r.w * i as f32 / 256.0;
-                    let y = r.cy() - reader.sample(i as f64 / 256.0) * r.h * 0.43;
-                    if let Some((px, py)) = previous {
-                        c.line(
-                            px,
-                            py,
-                            x,
-                            y,
-                            if layer == 0 { 1.8 } else { 1.0 },
-                            if layer == 0 { accent } else { dim.with_alpha(120) },
-                        );
-                    }
-                    previous = Some((x, y));
-                }
+                visualization::plot_curve(
+                    c,
+                    r,
+                    257,
+                    if layer == 0 { 1.8 } else { 1.0 },
+                    if layer == 0 { accent } else { dim.with_alpha(120) },
+                    |p| 0.5 + reader.sample(f64::from(p)) * 0.43,
+                );
             }
         } else {
             let reader = table.reader(f64::from(position), 0.0, 48000.0);
-            let mut previous = None;
-            for i in 0..=512 {
-                let phase = i as f64 / 512.0;
-                let x = plot.x + plot.w * i as f32 / 512.0;
+            visualization::plot_curve(c, plot, 513, 1.8, accent, |p| {
+                let phase = f64::from(p);
                 let value = self.stroke.as_ref().map_or_else(
                     || reader.sample(phase),
                     |stroke| stroke.points[(phase * (stroke.points.len() - 1) as f64).round() as usize],
                 );
-                let y = plot.cy() - value * plot.h * 0.43;
-                if let Some((px, py)) = previous {
-                    c.line(px, py, x, y, 1.8, accent);
-                }
-                previous = Some((x, y));
-            }
+                0.5 + value * 0.43
+            });
         }
         c.pop_clip();
         for i in 0..table.len().min(4) {

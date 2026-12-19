@@ -4,28 +4,39 @@
 
 use crate::{Canvas, Color, Rect};
 
-/// Draw a continuous function in a plot's normalized coordinates. The
-/// function receives 0..1 and returns 0..1 from bottom to top.
-pub fn plot_curve(c: &mut Canvas, r: Rect, steps: usize, width: f32, color: Color, f: impl Fn(f32) -> f32) {
+/// Draw a sampled series in normalized coordinates. Missing points break the
+/// line, and values outside the vertical range are clipped to the plot.
+pub fn plot_series(
+    c: &mut Canvas,
+    r: Rect,
+    steps: usize,
+    width: f32,
+    color: Color,
+    mut value: impl FnMut(usize) -> Option<f32>,
+) {
     if r.is_empty() || steps < 2 {
         return;
     }
     c.push_clip(r);
     let mut previous = None;
     for i in 0..steps {
-        let t = i as f32 / (steps - 1) as f32;
-        let y = f(t);
-        if !y.is_finite() {
+        let Some(y) = value(i).filter(|y| y.is_finite()) else {
             previous = None;
             continue;
-        }
-        let p = (r.x + r.w * t, r.bottom() - r.h * y.clamp(0.0, 1.0));
+        };
+        let t = i as f32 / (steps - 1) as f32;
+        let p = (r.x + r.w * t, r.bottom() - r.h * y);
         if let Some((x, y)) = previous {
             c.line(x, y, p.0, p.1, width, color);
         }
         previous = Some(p);
     }
     c.pop_clip();
+}
+
+/// Draw a continuous function in normalized coordinates, from bottom to top.
+pub fn plot_curve(c: &mut Canvas, r: Rect, steps: usize, width: f32, color: Color, f: impl Fn(f32) -> f32) {
+    plot_series(c, r, steps, width, color, |i| Some(f(i as f32 / (steps - 1).max(1) as f32).clamp(0.0, 1.0)));
 }
 
 /// Draw dB values on a fixed vertical range.

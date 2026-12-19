@@ -9,6 +9,7 @@ use nih_plug::prelude::*;
 use plugkit::vals::Vals;
 use theme::Palette;
 use ui::{Canvas, Font, Rect};
+use ui::visualization;
 
 use crate::dsp::note_mask;
 use crate::params::{GRAPH_HZ, NOTE_IDS, NOTES, TuneParams};
@@ -439,17 +440,22 @@ impl View {
             }
         }
         c.push_clip(GRAPH);
-        let mut prev = None;
-        for bin in self.start..self.start + SPAN {
-            let x = x_of(bin);
-            let present = self.scope.get(bin);
-            if let (Some((old_x, (a, b))), Some((input, output))) = (prev, present) {
-                c.line(old_x, y_of(a), x, y_of(input), 1.2, original);
-                c.line(old_x, y_of(b), x, y_of(output), 2.0, accent);
-            }
-            prev = present.map(|pitch| (x, pitch));
-            if graph_mode && let Some(note) = self.params.graph.pitch(bin) {
-                c.line(x, y_of(note), x + GRAPH.w / SPAN as f32, y_of(note), 2.5, target);
+        let pitches: [Option<(f32, f32)>; SPAN as usize] =
+            std::array::from_fn(|i| self.scope.get(self.start + i as u32));
+        let series = Rect::new(GRAPH.x, GRAPH.y, GRAPH.w * (SPAN - 1) as f32 / SPAN as f32, GRAPH.h);
+        let low = self.low;
+        visualization::plot_series(c, series, SPAN as usize, 1.2, original, |i| {
+            pitches[i].map(|(input, _)| (input - low) / 24.0)
+        });
+        visualization::plot_series(c, series, SPAN as usize, 2.0, accent, |i| {
+            pitches[i].map(|(_, output)| (output - low) / 24.0)
+        });
+        if graph_mode {
+            for bin in self.start..self.start + SPAN {
+                if let Some(note) = self.params.graph.pitch(bin) {
+                    let x = x_of(bin);
+                    c.line(x, y_of(note), x + GRAPH.w / SPAN as f32, y_of(note), 2.5, target);
+                }
             }
         }
         c.pop_clip();

@@ -10,5 +10,5 @@
 mod plot;
 mod spectrum;
 
-pub use plot::{oscilloscope, plot_curve, spectrum_db};
+pub use plot::{oscilloscope, plot_curve, plot_series, spectrum_db};
 pub use spectrum::{log_frequency, Spectrum};
