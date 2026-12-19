@@ -23,6 +23,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Wind
 [target.'cfg(target_os = "linux")'.dependencies]
 x11rb = { version = "0.13", features = ["randr", "resource_manager", "shape"] }
 libc = "0.2"
+guth-wayland-dnd = "0.3.1"
 arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
 wl-clipboard-rs = "0.9.5"
 percent-encoding = "2"

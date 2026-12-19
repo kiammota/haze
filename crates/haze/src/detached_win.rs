@@ -25,6 +25,8 @@ use ui::Canvas;
 
 /// A detached window's native window.
 pub(crate) struct DetWin {
+    #[cfg(target_os = "linux")]
+    pub transfer: Option<shell::file_transfer::FileTransfer>,
     pub win: Win,
     pub window: Rc<Window>,
     surface: shell::surface::WindowSurface,
@@ -146,7 +148,16 @@ fn open(el: &ActiveEventLoop, main: &Window, app: &App, w: Win) -> Option<DetWin
         window.set_visible(true);
     }
     let surface = shell::surface::create_window_surface(window.clone()).ok()?;
-    Some(DetWin { win: w, window, surface, canvas: None, top: true, opacity: 1.0 })
+    Some(DetWin {
+        #[cfg(target_os = "linux")]
+        transfer: None,
+        win: w,
+        window,
+        surface,
+        canvas: None,
+        top: true,
+        opacity: 1.0,
+    })
 }
 
 impl Runtime {
@@ -186,7 +197,15 @@ impl Runtime {
                 continue;
             }
             match open(el, &main, &self.app, w) {
-                Some(d) => self.detached.push(d),
+                Some(mut d) => {
+                    #[cfg(target_os = "linux")]
+                    if let Some(proxy) = super::PROXY.get().cloned() {
+                        d.transfer = shell::file_transfer::FileTransfer::attach(d.window.clone(), move || {
+                            let _ = proxy.send_event(());
+                        });
+                    }
+                    self.detached.push(d);
+                }
                 None => self.app.set_detached(w, false),
             }
         }
@@ -301,6 +320,24 @@ impl Runtime {
                 if let Some((x, y)) = warp {
                     let _ = shell::input::set_cursor_position(&window, PhysicalPosition::new(f64::from(x) * k, f64::from(y) * k));
                 }
+            }
+            WindowEvent::HoveredFile(path) => {
+                if let Some((x, y)) = detached_drop_position(&window, k) {
+                    self.app.on_surface(win, |a| a.mouse_move(x, y));
+                }
+                self.app.on_surface(win, |a| a.hover_file(path));
+                window.request_redraw();
+            }
+            WindowEvent::HoveredFileCancelled => {
+                self.app.on_surface(win, App::cancel_hovered_file);
+                window.request_redraw();
+            }
+            WindowEvent::DroppedFile(path) => {
+                if let Some((x, y)) = detached_drop_position(&window, k) {
+                    self.app.on_surface(win, |a| a.mouse_move(x, y));
+                }
+                self.app.on_surface(win, |a| a.drop_file(path));
+                window.request_redraw();
             }
             WindowEvent::Focused(focused) => {
                 self.app.main_focused(focused);
@@ -444,6 +481,15 @@ impl Runtime {
             }
         }
     }
+}
+
+/// Position of the native pointer inside a detached surface during OS file drag events.
+/// Wayland leaves global coordinates unavailable; its per-surface data-device events
+/// supply coordinates through `shell::file_transfer` instead.
+fn detached_drop_position(window: &Window, scale: f64) -> Option<(f32, f32)> {
+    let (x, y) = shell::input::global_cursor_position(window)?;
+    let origin = window.inner_position().ok()?;
+    Some(((f64::from(x - origin.x) / scale) as f32, (f64::from(y - origin.y) / scale) as f32))
 }
 
 /// Shows a native window at `opacity` over what is behind it (General ▸ Display ▸ Transparent windows). Windows only: on

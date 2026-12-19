@@ -11,7 +11,7 @@ use shell::cursor::{Cursor, CursorManager};
 use shell::display::{Backend, PlatformCapabilities};
 use winit::application::ApplicationHandler;
 use winit::event::{StartCause, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::window::{CursorGrabMode, Window, WindowId};
 
 struct Smoke {
@@ -19,6 +19,8 @@ struct Smoke {
     window: Option<Rc<Window>>,
     surface: Option<shell::surface::WindowSurface>,
     cursors: CursorManager,
+    proxy: Option<EventLoopProxy<()>>,
+    transfer: Option<shell::file_transfer::FileTransfer>,
     presented: bool,
     deadline: Instant,
 }
@@ -44,6 +46,16 @@ impl ApplicationHandler for Smoke {
         assert_eq!(caps.backend, self.expected, "unexpected native window backend");
         assert_eq!(caps.global_window_position, self.expected != Backend::Wayland);
         assert_eq!(caps.plugin_embedding, self.expected != Backend::Wayland);
+
+        if self.expected == Backend::Wayland {
+            let proxy = self.proxy.as_ref().expect("event loop proxy").clone();
+            self.transfer = Some(
+                shell::file_transfer::FileTransfer::attach(window.clone(), move || {
+                    let _ = proxy.send_event(());
+                })
+                .expect("attach file transfer to the live winit Wayland surface"),
+            );
+        }
 
         let surface = shell::surface::create_window_surface(window.clone()).expect("create presentation surface");
         self.cursors.register(event_loop, 1, vec![255; 4 * 8 * 8], 8, 8, (1, 1)).expect("register custom cursor");
@@ -102,6 +114,24 @@ impl ApplicationHandler for Smoke {
             }
             self.presented = true;
             self.cursors.forget(id);
+            if self.transfer.is_some() {
+                self.deadline = Instant::now() + Duration::from_millis(250);
+                event_loop.set_control_flow(ControlFlow::WaitUntil(self.deadline));
+            } else {
+                event_loop.exit();
+            }
+        }
+    }
+
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, _: ()) {
+        if let Some(transfer) = &mut self.transfer {
+            for event in transfer.poll() {
+                if let shell::file_transfer::FileTransferEvent::Failed(reason) = event {
+                    panic!("Wayland data-device initialization failed: {reason}");
+                }
+            }
+        }
+        if Instant::now() >= self.deadline {
             event_loop.exit();
         }
     }
@@ -129,6 +159,8 @@ fn main() {
         window: None,
         surface: None,
         cursors: CursorManager::default(),
+        proxy: Some(event_loop.create_proxy()),
+        transfer: None,
         presented: false,
         deadline: Instant::now() + Duration::from_secs(15),
     };

@@ -1810,6 +1810,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "guth-wayland-dnd"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a6f717a15a77db790a71bf4d11a40b20c3e6f3d4a8a960ca5b92b53ba04658ae"
+dependencies = [
+ "raw-window-handle 0.6.2",
+ "rustix 1.1.5",
+ "smithay-client-toolkit",
+ "wayland-backend",
+]
+
+[[package]]
 name = "half"
 version = "2.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4263,6 +4275,7 @@ name = "shell"
 version = "0.1.0"
 dependencies = [
  "arboard",
+ "guth-wayland-dnd",
  "libc",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",

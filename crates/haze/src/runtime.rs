@@ -80,6 +80,10 @@ pub(crate) struct Runtime {
     main_win: Option<layout::MainWin>,
     /// The detached windows' native windows (Options ▸ Detached, `detached_win`).
     detached: Vec<detached_win::DetWin>,
+    /// Linux native desktop file transfers. On Wayland this binds the data device to the
+    /// existing winit display and main surface; X11 keeps using winit's native events.
+    #[cfg(target_os = "linux")]
+    file_transfer: Option<shell::file_transfer::FileTransfer>,
     clipboard: Option<shell::clipboard::Clipboard>,
     pending_paste: Option<(u64, Option<::app::app::Win>, u64)>,
     input_sequence: u64,
@@ -809,6 +813,125 @@ impl Runtime {
             }
         }
     }
+    /// Apply normalized desktop file-transfer events on the UI thread. The protocol bridge
+    /// reads URI data asynchronously; decoding/import continues through App's shared workers.
+    #[cfg(target_os = "linux")]
+    fn process_file_transfer(&mut self) {
+        use shell::file_transfer::FileTransferEvent as E;
+        let Some(events) = self.file_transfer.as_mut().map(|transfer| transfer.poll()) else { return };
+        let Some(window) = self.window.clone() else { return };
+        let mut changed = false;
+        for event in events {
+            match event {
+                E::Hovered { x, y, paths } => {
+                    if let Some(path) = paths.into_iter().next() {
+                        self.app.hover_file(path);
+                        let (x, y) = self.to_app(
+                            &window,
+                            f64::from(x) * window.scale_factor(),
+                            f64::from(y) * window.scale_factor(),
+                        );
+                        self.app.external_drop_move(x, y);
+                    }
+                    changed = true;
+                }
+                E::Moved { x, y } => {
+                    let (x, y) = self.to_app(
+                        &window,
+                        f64::from(x) * window.scale_factor(),
+                        f64::from(y) * window.scale_factor(),
+                    );
+                    self.app.external_drop_move(x, y);
+                    changed = true;
+                }
+                E::Left => {
+                    self.app.cancel_hovered_file();
+                    changed = true;
+                }
+                E::Dropped { x, y, paths } => {
+                    let (x, y) = self.to_app(
+                        &window,
+                        f64::from(x) * window.scale_factor(),
+                        f64::from(y) * window.scale_factor(),
+                    );
+                    self.app.mouse_move(x, y);
+                    for path in paths {
+                        self.app.drop_file(path);
+                    }
+                    changed = true;
+                }
+                E::Failed(reason) => {
+                    self.app.cancel_hovered_file();
+                    self.app.state.message = Some(format!("Could not receive dropped files: {reason}"));
+                    self.app.invalidate();
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            self.gfx.scheduler.mark_pending(true);
+            window.request_redraw();
+        }
+        let detached = self
+            .detached
+            .iter_mut()
+            .filter_map(|d| d.transfer.as_mut().map(|transfer| (d.win, d.window.clone(), transfer.poll())))
+            .collect::<Vec<_>>();
+        for (win, window, events) in detached {
+            let k = ui_scale(&window);
+            let mut changed = false;
+            for event in events {
+                match event {
+                    E::Hovered { x, y, paths } => {
+                        if let Some(path) = paths.into_iter().next() {
+                            let x = (f64::from(x) * window.scale_factor() / k) as f32;
+                            let y = (f64::from(y) * window.scale_factor() / k) as f32;
+                            self.app.on_surface(win, |a| {
+                                a.mouse_move(x, y);
+                                a.hover_file(path);
+                                a.external_drop_move(x, y);
+                            });
+                        }
+                        changed = true;
+                    }
+                    E::Moved { x, y } => {
+                        let x = (f64::from(x) * window.scale_factor() / k) as f32;
+                        let y = (f64::from(y) * window.scale_factor() / k) as f32;
+                        self.app.on_surface(win, |a| a.external_drop_move(x, y));
+                        changed = true;
+                    }
+                    E::Left => {
+                        self.app.on_surface(win, App::cancel_hovered_file);
+                        changed = true;
+                    }
+                    E::Dropped { x, y, paths } => {
+                        let x = (f64::from(x) * window.scale_factor() / k) as f32;
+                        let y = (f64::from(y) * window.scale_factor() / k) as f32;
+                        self.app.on_surface(win, |a| {
+                            a.mouse_move(x, y);
+                            for path in paths {
+                                a.drop_file(path);
+                            }
+                        });
+                        changed = true;
+                    }
+                    E::Failed(reason) => {
+                        self.app.on_surface(win, |a| {
+                            a.cancel_hovered_file();
+                            a.state.message = Some(format!("Could not receive dropped files: {reason}"));
+                            a.invalidate();
+                        });
+                        changed = true;
+                    }
+                }
+            }
+            if changed {
+                self.gfx.scheduler.mark_pending(true);
+                window.request_redraw();
+            }
+        }
+    }
+
     fn dispatch_clipboard_requests(&mut self, on: Option<::app::app::Win>) {
         use ::app::text_clipboard::DesktopRequest as R;
         let Some(clipboard) = &self.clipboard else { return };
@@ -987,6 +1110,14 @@ impl ApplicationHandler for Runtime {
         self.app.start_plugins();
         splash::step(&self.splash, splash::LOADING, "Loading project");
         self.window = Some(window.clone());
+        #[cfg(target_os = "linux")]
+        {
+            self.file_transfer = PROXY.get().cloned().and_then(|proxy| {
+                shell::file_transfer::FileTransfer::attach(window.clone(), move || {
+                    let _ = proxy.send_event(());
+                })
+            });
+        }
         self.publish_viewport(&window, ::app::viewport::WindowChange::Initial, None);
         el.set_control_flow(ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(16)));
     }
@@ -997,8 +1128,10 @@ impl ApplicationHandler for Runtime {
         if let Some(log) = &mut self.frames {
             log.user_events += 1;
         }
-        // Unless a modal loop (a plugin's menu, a file dialog) holds up winit's: then tick from here (see `stall`).
+        #[cfg(target_os = "linux")]
+        self.process_file_transfer();
         self.process_clipboard();
+        // Unless a modal loop (a plugin's menu, a file dialog) holds up winit's: then tick from here (see `stall`).
         if self.watchdog.take() {
             self.step(el, true);
         }
@@ -2309,6 +2442,8 @@ pub(crate) fn run() {
         ctrl_click: false,
         main_win: layout::main_win(),
         detached: Vec::new(),
+        #[cfg(target_os = "linux")]
+        file_transfer: None,
         clipboard: None,
         pending_paste: None,
         input_sequence: 0,
