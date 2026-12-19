@@ -10,6 +10,7 @@ pub const SIZE: usize = 2048;
 
 pub struct Scope {
     frames: [[AtomicU64; 2]; SIZE],
+    activity: [AtomicU32; dsp::parametric::MAX_BANDS],
     pub position: AtomicU64,
     pub rate: AtomicU32,
     pub readers: AtomicUsize,
@@ -19,6 +20,7 @@ impl Default for Scope {
     fn default() -> Self {
         Self {
             frames: std::array::from_fn(|_| std::array::from_fn(|_| AtomicU64::new(0))),
+            activity: std::array::from_fn(|_| AtomicU32::new(0)),
             position: AtomicU64::new(0),
             rate: AtomicU32::new(48000.0_f32.to_bits()),
             readers: AtomicUsize::new(0),
@@ -27,6 +29,14 @@ impl Default for Scope {
 }
 
 impl Scope {
+    pub fn set_activity(&self, band: usize, db: f32) {
+        self.activity[band].store(db.to_bits(), Ordering::Relaxed);
+    }
+
+    pub fn activity(&self, band: usize) -> f32 {
+        f32::from_bits(self.activity[band].load(Ordering::Relaxed))
+    }
+
     pub fn active(&self) -> bool {
         self.readers.load(Ordering::Relaxed) != 0
     }

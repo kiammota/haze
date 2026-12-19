@@ -238,6 +238,12 @@ impl Plugin for HazeQ2 {
             }
             _ => {}
         }
+        #[cfg(feature = "editor")]
+        if observe {
+            for i in 0..dsp::parametric::MAX_BANDS {
+                self.scope.set_activity(i, self.eq.activity(i) as f32);
+            }
+        }
         ProcessStatus::Normal
     }
 }

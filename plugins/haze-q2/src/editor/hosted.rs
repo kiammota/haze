@@ -184,6 +184,43 @@ mod tests {
     }
 
     #[test]
+    fn dynamic_controls_edit_selected_bands_and_render_activity() {
+        let plugin = HazeQ2::default();
+        let state = Q2State { params: plugin.params.clone(), scope: plugin.scope.clone() };
+        let mut view = View::new(state.clone(), None);
+        view.select(0, false);
+        view.select(1, true);
+        view.input(Input::Down { x: 650.0, y: 30.0, button: Button::Left, mods: Default::default(), double: false });
+        let enabled = View::control(0);
+        view.input(Input::Down {
+            x: enabled.cx(),
+            y: enabled.cy(),
+            button: Button::Left,
+            mods: Default::default(),
+            double: false,
+        });
+        assert!(state.params.dynamics(0).enabled && state.params.dynamics(1).enabled);
+        let threshold = View::control(1);
+        let Some(super::super::NativeAction::TypeIn(id)) = view.native_action(threshold.cx(), threshold.cy()) else {
+            panic!()
+        };
+        view.typed(&id, "-32");
+        assert!((state.params.dynamics(1).threshold_db + 32.0).abs() < 0.1);
+        let sidechain = View::control(6);
+        view.input(Input::Down {
+            x: sidechain.cx(),
+            y: sidechain.cy(),
+            button: Button::Left,
+            mods: Default::default(),
+            double: false,
+        });
+        assert!(state.params.dynamic_sidechain());
+        state.scope.set_activity(0, -7.0);
+        let mut canvas = ui::Canvas::new(SIZE.0, SIZE.1, 1.0).unwrap();
+        view.paint(&mut canvas, &theme::current());
+    }
+
+    #[test]
     fn native_menu_and_type_in_use_the_same_parameter_path() {
         let plugin = HazeQ2::default();
         let state = Q2State { params: plugin.params.clone(), scope: plugin.scope.clone() };
