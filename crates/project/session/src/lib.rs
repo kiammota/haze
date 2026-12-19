@@ -81,6 +81,8 @@ pub mod project_files;
 pub mod project_info;
 pub mod project_io;
 mod project_assets;
+#[cfg(test)]
+mod project_roundtrip;
 pub mod project_plugins;
 pub mod projects;
 pub mod record;
