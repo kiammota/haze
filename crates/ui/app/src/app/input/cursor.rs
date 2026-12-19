@@ -62,6 +62,32 @@ fn drag_cursor(drag: &Drag) -> Option<Cursor> {
     })
 }
 
+fn playlist_tool_cursor(tool: crate::playlist::PlTool, over_clip: bool) -> Cursor {
+    use crate::playlist::PlTool;
+    match tool {
+        PlTool::Draw | PlTool::Paint if over_clip => Cursor::Move,
+        PlTool::Draw | PlTool::Slice | PlTool::Select => Cursor::Crosshair,
+        PlTool::Paint => Cursor::Cell,
+        PlTool::Delete => Cursor::NoDrop,
+        PlTool::Mute => Cursor::NotAllowed,
+        PlTool::Slip => Cursor::Grab,
+        PlTool::Zoom => Cursor::ZoomIn,
+        PlTool::Playback => Cursor::Pointer,
+    }
+}
+
+fn piano_tool_cursor(tool: Tool, over_note: bool) -> Cursor {
+    match tool {
+        Tool::Draw | Tool::Paint | Tool::Select if over_note => Cursor::Move,
+        Tool::Draw | Tool::Slice | Tool::Select => Cursor::Crosshair,
+        Tool::Paint => Cursor::Cell,
+        Tool::Delete => Cursor::NoDrop,
+        Tool::Mute => Cursor::NotAllowed,
+        Tool::Zoom => Cursor::ZoomIn,
+        Tool::Playback => Cursor::Pointer,
+    }
+}
+
 impl App {
     /// Resolve the cursor from the active drag before consulting the current hit.
     pub fn cursor(&self) -> Cursor {
@@ -97,25 +123,16 @@ impl App {
             ) => Cursor::Text,
             Some(Action::Knob(_) | Action::Fader(_) | Action::Tempo) => Cursor::ResizeVertical,
             Some(Action::WinDrag(_)) => Cursor::Move,
-            Some(Action::PianoNote(_)) if matches!(self.state.piano.tool, Tool::Draw | Tool::Select) => Cursor::Move,
-            Some(Action::PianoGrid | Action::PianoNote(_)) => Cursor::Crosshair,
+            Some(Action::PianoNote(_)) => piano_tool_cursor(self.state.piano.tool, true),
+            Some(Action::PianoGrid) => piano_tool_cursor(self.state.piano.tool, false),
             Some(Action::PlaylistArea) => {
-                use crate::playlist::PlTool;
                 if let Some(handle) = self.state.playlist.hover_handle {
                     return match handle {
                         crate::playlist::Handle::FadeIn | crate::playlist::Handle::FadeOut => Cursor::ResizeHorizontal,
                         _ => Cursor::ResizeVertical,
                     };
                 }
-                if self.state.playlist.cursor_clip.is_some()
-                    && matches!(self.state.playlist.tool, PlTool::Draw | PlTool::Select)
-                {
-                    return Cursor::Move;
-                }
-                match self.state.playlist.tool {
-                    PlTool::Slip => Cursor::Grab,
-                    _ => Cursor::Crosshair,
-                }
+                playlist_tool_cursor(self.state.playlist.tool, self.state.playlist.cursor_clip.is_some())
             }
             Some(Action::Swallow | Action::MixerArea | Action::RackArea | Action::BrowserList | Action::PlPickList)
             | None => Cursor::Default,
@@ -141,5 +158,57 @@ mod tests {
     fn drag_keeps_cursor_without_a_hover() {
         let drag = Drag::WinResize { win: Win::Playlist, edges: EDGE_L | EDGE_T, m0: (0.0, 0.0), r0: Rect::default() };
         assert_eq!(drag_cursor(&drag), Some(Cursor::ResizeDiagonalNW));
+    }
+
+    fn hit(rect: Rect, action: Action) -> Hit {
+        Hit { rect, action, hint: Cow::Borrowed(""), win: None, menu: 0, reveal: None }
+    }
+
+    #[test]
+    fn playlist_edges_resize_and_tools_follow_the_hit() {
+        use crate::playlist::PlTool;
+        use model::{Clip, ClipSource};
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
+        let clip = Clip::new(384, 1536, 0, ClipSource::Pattern(1));
+        crate::playlist::arr_mut(&mut app.state.session).clips = vec![clip];
+        let grid = Rect::new(100.0, 100.0, 800.0, 400.0);
+        app.pl_grid = Some(grid);
+        app.hits = vec![hit(grid, Action::PlaylistArea)];
+        let r = crate::playlist::PGeom::new(&app.state, grid).clip_rect(&clip);
+        app.state.playlist.tool = PlTool::Draw;
+        for x in [r.x + 1.0, r.right() - 1.0] {
+            app.mouse_move(x, r.cy());
+            assert_eq!(app.cursor(), Cursor::ResizeHorizontal);
+        }
+        app.mouse_move(r.cx(), r.cy());
+        assert_eq!(app.cursor(), Cursor::Move);
+        for (tool, expected) in [
+            (PlTool::Select, Cursor::Crosshair),
+            (PlTool::Slice, Cursor::Crosshair),
+            (PlTool::Delete, Cursor::NoDrop),
+            (PlTool::Mute, Cursor::NotAllowed),
+            (PlTool::Slip, Cursor::Grab),
+            (PlTool::Zoom, Cursor::ZoomIn),
+            (PlTool::Playback, Cursor::Pointer),
+        ] {
+            app.state.playlist.tool = tool;
+            assert_eq!(app.cursor(), expected, "{tool:?}");
+        }
+    }
+
+    #[test]
+    fn piano_note_end_resizes_only_for_editing_tools() {
+        let mut app = App::new(None);
+        let note = Rect::new(200.0, 100.0, 100.0, 20.0);
+        app.hits = vec![hit(note, Action::PianoNote(0))];
+        app.state.piano.tool = Tool::Draw;
+        app.mouse_move(note.right() - 1.0, note.cy());
+        assert_eq!(app.cursor(), Cursor::ResizeHorizontal);
+        app.mouse_move(note.cx(), note.cy());
+        assert_eq!(app.cursor(), Cursor::Move);
+        app.state.piano.tool = Tool::Zoom;
+        app.mouse_move(note.right() - 1.0, note.cy());
+        assert_eq!(app.cursor(), Cursor::ZoomIn);
     }
 }
