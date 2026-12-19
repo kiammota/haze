@@ -116,6 +116,8 @@ pub struct Canvas {
     pub scale: f32,
     gpu_draws: Option<DrawList>,
     text: text::TextEngine,
+    /// Optional top-left device-pixel viewport for a scoped editor render.
+    viewport: Option<(u32, u32)>,
     clips: Vec<Rect>,
     /// The frame's damage region as disjoint device rects (x0, y0, x1, y1); empty = the whole canvas.
     region: Vec<(i32, i32, i32, i32)>,
@@ -188,6 +190,7 @@ impl Canvas {
             scale,
             gpu_draws: None,
             text: text::TextEngine::new()?,
+            viewport: None,
             clips: Vec::new(),
             region: Vec::new(),
             cover: None,
@@ -257,7 +260,47 @@ impl Canvas {
 
     /// Logical size.
     pub fn size(&self) -> (f32, f32) {
-        (self.pixmap.width() as f32 / self.scale, self.pixmap.height() as f32 / self.scale)
+        let (w, h) = self.viewport_size();
+        (w as f32 / self.scale, h as f32 / self.scale)
+    }
+
+    fn viewport_size(&self) -> (u32, u32) {
+        let (w, h) = self.viewport.unwrap_or((self.pixmap.width(), self.pixmap.height()));
+        (w.min(self.pixmap.width()), h.min(self.pixmap.height()))
+    }
+
+    /// Render into the top-left `width` by `height` device pixels of a reusable canvas.
+    /// The viewport remains in force across `begin_frame` and is restored when the closure ends.
+    pub fn with_viewport<R>(&mut self, width: u32, height: u32, draw: impl FnOnce(&mut Self) -> R) -> R {
+        struct Scope<'a> {
+            canvas: &'a mut Canvas,
+            viewport: Option<(u32, u32)>,
+            clips: Vec<Rect>,
+            region: Vec<(i32, i32, i32, i32)>,
+            cover: Option<(i32, i32, i32, i32)>,
+            drawn: Option<(i32, i32, i32, i32)>,
+        }
+        impl Drop for Scope<'_> {
+            fn drop(&mut self) {
+                self.canvas.viewport = self.viewport;
+                self.canvas.clips = std::mem::take(&mut self.clips);
+                self.canvas.region = std::mem::take(&mut self.region);
+                self.canvas.cover = self.cover;
+                let painted = self.canvas.drawn.take();
+                self.canvas.drawn = self.drawn;
+                if let Some((x0, y0, x1, y1)) = painted {
+                    self.canvas.mark(x0, y0, x1, y1);
+                }
+            }
+        }
+        let (w, h) = self.viewport_size();
+        let viewport = self.viewport.replace((width.min(w), height.min(h)));
+        let clips = std::mem::take(&mut self.clips);
+        let region = std::mem::take(&mut self.region);
+        let cover = self.cover.take();
+        let drawn = self.drawn.take();
+        let scope = Scope { canvas: self, viewport, clips, region, cover, drawn };
+        draw(&mut *scope.canvas)
     }
 
     /// Current clip in logical pixels.
@@ -616,10 +659,11 @@ impl Canvas {
     /// behind keeps its old pixels for the caller to repaint. The device pixels wholly inside a `keep` rect
     /// ([`keep_area`]: a window drawn over the view) stay where they are.
     pub fn shift(&mut self, r: Rect, dx: i32, dy: i32, keep: &[Rect]) {
-        let size = (self.pixmap.width(), self.pixmap.height());
+        let size = self.viewport_size();
         let area = shift_area(r, self.scale, size);
         let keep: Vec<_> = keep.iter().map(|k| keep_area(*k, self.scale, size)).collect();
-        shift_pixels(self.pixmap.pixels_mut(), size.0 as usize, area, dx, dy, &keep);
+        let stride = self.pixmap.width() as usize;
+        shift_pixels(self.pixmap.pixels_mut(), stride, area, dx, dy, &keep);
     }
 
     /// Logical bounds of what drawing can reach now (the clip cut by the frame's region), or None: views cull work
@@ -644,10 +688,11 @@ impl Canvas {
     /// Device-pixel rectangle of a logical one, clamped to the canvas: (x, y, w, h).
     pub fn device_rect(&self, r: Rect) -> (usize, usize, usize, usize) {
         let k = self.scale;
-        let x0 = ((r.x * k).floor().max(0.0) as usize).min(self.pixmap.width() as usize);
-        let y0 = ((r.y * k).floor().max(0.0) as usize).min(self.pixmap.height() as usize);
-        let x1 = ((r.right() * k).ceil().max(0.0) as usize).min(self.pixmap.width() as usize);
-        let y1 = ((r.bottom() * k).ceil().max(0.0) as usize).min(self.pixmap.height() as usize);
+        let (w, h) = self.viewport_size();
+        let x0 = ((r.x * k).floor().max(0.0) as usize).min(w as usize);
+        let y0 = ((r.y * k).floor().max(0.0) as usize).min(h as usize);
+        let x1 = ((r.right() * k).ceil().max(0.0) as usize).min(w as usize);
+        let y1 = ((r.bottom() * k).ceil().max(0.0) as usize).min(h as usize);
         (x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0))
     }
 
@@ -1910,6 +1955,52 @@ fn poly_path(pts: &[(f32, f32)], close: bool) -> Option<tiny_skia::Path> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn scoped_viewport_survives_begin_frame_and_restores_the_canvas() {
+        let mut c = Canvas::new(20, 12, 2.0).unwrap();
+        c.clear(Color::rgb(0x0000ff));
+        c.push_clip(Rect::new(1.0, 1.0, 4.0, 3.0));
+        let clip = c.clip_rect();
+        c.with_viewport(8, 6, |c| {
+            assert_eq!(c.size(), (4.0, 3.0));
+            c.begin_frame(None);
+            assert_eq!(c.clip_rect(), Rect::new(0.0, 0.0, 4.0, 3.0));
+            c.clear(Color::rgb(0xff0000));
+            c.with_viewport(2, 2, |c| {
+                c.begin_frame(None);
+                c.clear(Color::rgb(0x00ff00));
+            });
+            assert_eq!(c.size(), (4.0, 3.0));
+        });
+        assert_eq!(c.size(), (10.0, 6.0));
+        assert_eq!(c.clip_rect(), clip);
+        let mut pixels = vec![0; 20 * 12];
+        c.copy_to_xrgb(&mut pixels);
+        assert_eq!(pixels[0], 0x00ff00);
+        assert_eq!(pixels[2], 0xff0000);
+        assert_eq!(pixels[6 * 20], 0x0000ff);
+        assert_eq!(pixels[8], 0x0000ff);
+    }
+
+    #[test]
+    fn scoped_viewport_restores_state_after_unwinding() {
+        let mut c = Canvas::new(20, 12, 1.0).unwrap();
+        c.fill_rect(Rect::new(15.0, 8.0, 2.0, 2.0), Color::rgb(0xffffff));
+        c.push_clip(Rect::new(1.0, 1.0, 4.0, 3.0));
+        let clip = c.clip_rect();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            c.with_viewport(8, 6, |c| {
+                c.begin_frame(None);
+                c.fill_rect(Rect::new(0.0, 0.0, 2.0, 2.0), Color::rgb(0xffffff));
+                panic!("test viewport cleanup");
+            });
+        }));
+        assert!(result.is_err());
+        assert_eq!(c.size(), (20.0, 12.0));
+        assert_eq!(c.clip_rect(), clip);
+        assert_eq!(c.take_drawn(), Some(Rect::new(0.0, 0.0, 17.0, 10.0)));
+    }
+
     #[test]
     fn pitch_drag_holds_semitones_and_releases_to_intermediate_cents() {
         use super::magnetic_pitch;
