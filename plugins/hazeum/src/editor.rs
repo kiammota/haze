@@ -23,7 +23,7 @@ mod win;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod unix;
 
-pub const SIZE: (u32, u32) = (660, 681);
+pub const SIZE: (u32, u32) = (660, 735);
 
 const CONTROLS: [(&str, &str); 20] = [
     ("position", "Frame"),
@@ -145,6 +145,20 @@ struct Drag {
     y: f32,
 }
 
+#[derive(Clone, Copy)]
+struct RouteDrag {
+    source: usize,
+    x: f32,
+    y: f32,
+}
+
+const ROUTE_IDS: [[&str; 3]; 4] = [
+    ["route1_source", "route1_target", "route1_amount"],
+    ["route2_source", "route2_target", "route2_amount"],
+    ["route3_source", "route3_target", "route3_amount"],
+    ["route4_source", "route4_target", "route4_amount"],
+];
+
 struct Stroke {
     frame: usize,
     points: Vec<f32>,
@@ -162,6 +176,8 @@ pub struct View {
     state: HazeumState,
     vals: Vals,
     drag: Option<Drag>,
+    route_drag: Option<RouteDrag>,
+    route_edits: Option<[(&'static str, f32); 3]>,
     last_edit: Option<(&'static str, f32)>,
     last_stamp: u64,
     three_d: bool,
@@ -182,6 +198,8 @@ impl View {
             state,
             vals,
             drag: None,
+            route_drag: None,
+            route_edits: None,
             last_edit: None,
             last_stamp: 0,
             three_d: false,
@@ -211,6 +229,57 @@ impl View {
 
     fn matrix_button() -> Rect {
         Rect::new(527.0, 12.0, 115.0, 28.0)
+    }
+
+    fn source_button(i: usize) -> Rect {
+        Rect::new(18.0 + i as f32 * 102.0, 690.0, 94.0, 29.0)
+    }
+
+    fn route_target(&self, x: f32, y: f32) -> Option<i32> {
+        if self.matrix_page {
+            return None;
+        }
+        let (i, _) = CONTROLS.iter().enumerate().find(|(i, _)| Self::control(*i).contains(x, y))?;
+        match CONTROLS[i].0 {
+            "position" => Some(1),
+            "level" => Some(3),
+            "cutoff" => Some(5),
+            "mod-depth" => Some(6),
+            "warp-amount" => Some(7),
+            _ => None,
+        }
+    }
+
+    fn connect(&mut self, drag: RouteDrag) {
+        let Some(target) = self.route_target(drag.x, drag.y) else { return };
+        let source = drag.source as i32 + 1;
+        if ROUTE_IDS
+            .iter()
+            .any(|ids| self.vals.plain(ids[0]) as i32 == source && self.vals.plain(ids[1]) as i32 == target)
+        {
+            self.status = "This modulation route already exists".into();
+            return;
+        }
+        let Some(ids) =
+            ROUTE_IDS.iter().find(|ids| self.vals.plain(ids[0]) as i32 == 0 || self.vals.plain(ids[1]) as i32 == 0)
+        else {
+            self.status = "All modulation routes are in use".into();
+            return;
+        };
+        let edits = [(ids[0], source as f32 / 4.0), (ids[1], target as f32 / 7.0), (ids[2], 0.75)];
+        for (id, value) in edits {
+            self.set(id, value, true);
+        }
+        self.route_edits = Some(edits);
+        self.status = "Modulation route added".into();
+    }
+
+    fn take_route_edits(&mut self) -> Option<[(&'static str, f32); 3]> {
+        self.route_edits.take()
+    }
+
+    fn cancel_route(&mut self) {
+        self.route_drag = None;
     }
 
     fn matrix_control(i: usize) -> Rect {
@@ -359,6 +428,12 @@ impl View {
             self.down_controls(x, y, double);
             return;
         }
+        for source in 0..2 {
+            if Self::source_button(source).contains(x, y) {
+                self.route_drag = Some(RouteDrag { source, x, y });
+                return;
+            }
+        }
         if Self::open_button().contains(x, y) {
             if self.import.is_none() {
                 self.open_requested = true;
@@ -433,10 +508,15 @@ impl View {
         }
     }
 
-    pub fn move_to(&mut self, _x: f32, y: f32, fine: bool) {
+    pub fn move_to(&mut self, x: f32, y: f32, fine: bool) {
         self.last_edit = None;
+        if let Some(drag) = self.route_drag.as_mut() {
+            drag.x = x;
+            drag.y = y;
+            return;
+        }
         if let Some(stroke) = self.stroke.as_mut() {
-            Self::stroke_point(stroke, _x, y);
+            Self::stroke_point(stroke, x, y);
             return;
         }
         if let Some(Drag { id, y: previous }) = self.drag {
@@ -447,6 +527,9 @@ impl View {
 
     pub fn up(&mut self) {
         self.last_edit = None;
+        if let Some(drag) = self.route_drag.take() {
+            self.connect(drag);
+        }
         if let Some(drag) = self.drag.take() {
             self.vals.end(drag.id);
         }
@@ -692,6 +775,32 @@ impl View {
             c.text_center(text.bold(), Rect::new(r.x, r.y + 47.0, r.w, 16.0), ink, label);
         }
         self.filter_response(c, t);
+        for source in 0..2 {
+            let r = Self::source_button(source);
+            c.fill_rrect(
+                r,
+                5.0,
+                if self.route_drag.is_some_and(|d| d.source == source) { t.accent_dim } else { t.window_body },
+            );
+            c.text_center(text.bold(), r, ink, if source == 0 { "LFO 1" } else { "LFO 2" });
+        }
+        c.text(small, 231.0, 698.0, dim, "Drag a source onto a highlighted control");
+        if let Some(drag) = self.route_drag {
+            let target = self.route_target(drag.x, drag.y);
+            for (i, _) in CONTROLS.iter().enumerate() {
+                let r = Self::control(i);
+                if self.route_target(r.cx(), r.cy()).is_some() {
+                    c.stroke_rrect(
+                        r.inset(2.0),
+                        7.0,
+                        1.5,
+                        if self.route_target(r.cx(), r.cy()) == target { accent } else { dim },
+                    );
+                }
+            }
+            let source = Self::source_button(drag.source);
+            c.line(source.cx(), source.cy(), drag.x, drag.y, 2.0, accent);
+        }
         if !self.status.is_empty() {
             c.text_clip(small, 18.0, 666.0, 624.0, dim, &self.status);
         }

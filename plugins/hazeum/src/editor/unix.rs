@@ -31,7 +31,14 @@ pub fn open(parent: gui::Parent, scale: f32, mut view: View, slot: &gui::Slot) -
                             view.down(x, y, btn == Button::Right, dbl, fine);
                         }
                     }
-                    Input::Up { .. } | Input::Leave => view.up(),
+                    Input::Up { .. } => {
+                        view.up();
+                        view.take_route_edits();
+                    }
+                    Input::Leave => {
+                        view.cancel_route();
+                        view.up();
+                    }
                     Input::Move { x, y } => view.move_to(x / scale, y / scale, fine),
                     Input::Wheel { x, y, notches } => view.wheel(x / scale, y / scale, notches, fine),
                     Input::Expose => {}

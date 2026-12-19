@@ -161,7 +161,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, w: WPARAM, l: LP
                 {
                     window.view.open_path(path);
                 }
-                if window.view.drag.is_some() || window.view.stroke.is_some() {
+                if window.view.drag.is_some() || window.view.stroke.is_some() || window.view.route_drag.is_some() {
                     SetCapture(hwnd);
                 }
             }
@@ -170,7 +170,11 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, w: WPARAM, l: LP
                 window.view.move_to(x, y, pw::mods().1);
             }
             WM_LBUTTONUP | WM_RBUTTONUP | WM_CAPTURECHANGED => {
+                if message == WM_CAPTURECHANGED {
+                    window.view.cancel_route();
+                }
                 window.view.up();
+                window.view.take_route_edits();
                 if message != WM_CAPTURECHANGED {
                     ReleaseCapture();
                 }

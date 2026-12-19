@@ -59,7 +59,9 @@ impl Editor for View {
                     vec![Output::Repaint]
                 }
             }
-            Input::Move { x, y, mods, .. } if self.drag.is_some() || self.stroke.is_some() => {
+            Input::Move { x, y, mods, .. }
+                if self.drag.is_some() || self.stroke.is_some() || self.route_drag.is_some() =>
+            {
                 self.move_to(x, y, mods.shift);
                 match self.last_edit {
                     Some((id, value)) => vec![Output::Param { id: id.into(), value }, Output::Repaint],
@@ -68,6 +70,7 @@ impl Editor for View {
             }
             Input::Cancel => {
                 self.stroke = None;
+                self.cancel_route();
                 let id = self.drag.map(|drag| drag.id);
                 self.up();
                 id.map_or_else(Vec::new, |id| {
@@ -82,6 +85,11 @@ impl Editor for View {
                 });
                 if self.take_table_change() {
                     out.extend([Output::Edited, Output::Repaint]);
+                }
+                if let Some(edits) = self.take_route_edits() {
+                    for (id, value) in edits {
+                        out.extend(edit(id, value));
+                    }
                 }
                 out
             }
@@ -115,7 +123,7 @@ impl Editor for View {
     }
 
     fn capturing(&self) -> bool {
-        self.drag.is_some() || self.stroke.is_some()
+        self.drag.is_some() || self.stroke.is_some() || self.route_drag.is_some()
     }
 
     fn revision(&self) -> u64 {
@@ -154,5 +162,38 @@ mod tests {
         let end = Editor::input(&mut view, Input::Cancel);
         assert!(matches!(&end[0], Output::Gesture { id, phase: Gesture::End } if id == "level"));
         assert!(!view.capturing());
+    }
+
+    #[test]
+    fn dragging_a_source_creates_a_hosted_route_and_cancel_does_not() {
+        use crate::matrix::{Source, Target};
+        let state = HazeumState { params: Arc::default() };
+        let mut view = View::new(state.clone(), None);
+        let source = View::source_button(0);
+        let target = View::control(11);
+        let down = || Input::Down {
+            x: source.cx(),
+            y: source.cy(),
+            button: Button::Left,
+            mods: Mods::default(),
+            double: false,
+        };
+        let moved = || Input::Move { x: target.cx(), y: target.cy(), dx: 0.0, dy: 0.0, mods: Mods::default() };
+        Editor::input(&mut view, down());
+        assert!(view.capturing());
+        Editor::input(&mut view, moved());
+        Editor::input(&mut view, Input::Cancel);
+        assert_eq!(state.params.settings().matrix.routes[0].source, Source::Off);
+        Editor::input(&mut view, down());
+        Editor::input(&mut view, moved());
+        let out = Editor::input(&mut view, Input::Up(Button::Left));
+        assert_eq!(out.iter().filter(|o| matches!(o, Output::Param { .. })).count(), 3);
+        let route = state.params.settings().matrix.routes[0];
+        assert_eq!((route.source, route.target, route.amount), (Source::Lfo1, Target::Level, 0.5));
+        Editor::input(&mut view, down());
+        Editor::input(&mut view, moved());
+        let out = Editor::input(&mut view, Input::Up(Button::Left));
+        assert!(!out.iter().any(|o| matches!(o, Output::Param { .. })));
+        assert_eq!(state.params.settings().matrix.routes[1].source, Source::Off);
     }
 }
