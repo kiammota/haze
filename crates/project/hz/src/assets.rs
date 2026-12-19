@@ -36,10 +36,10 @@ pub struct AssetReader {
 
 impl AssetReader {
     pub fn open(path: &Path) -> Result<Self, String> {
-        let (_, index) = read_manifest_and_index(path)?;
+        let (manifest, index) = read_manifest_and_index(path)?;
         let file = File::open(path).map_err(|error| error.to_string())?;
         let mut zip = ZipArchive::new(file).map_err(|error| error.to_string())?;
-        let references = if let Some(entry) = index.chunks.iter().find(|entry| entry.name == "assets/index.json") {
+        let mut references = if let Some(entry) = index.chunks.iter().find(|entry| entry.name == "assets/index.json") {
             let bytes = read_chunk_limited(&mut zip, entry, MAX_CHUNK_BYTES)?;
             serde_json::from_slice::<Vec<EmbeddedAsset>>(&bytes)
                 .map_err(|error| format!("invalid HZ asset index: {error}"))?
@@ -49,13 +49,20 @@ impl AssetReader {
         if references.len() > limits::LIMITS.max_assets {
             return Err("HZ contains too many asset references".into());
         }
+        if manifest.format_version == 1 {
+            // V1 always embedded the original bytes and stored only source_path and sha256.
+            for reference in &mut references {
+                reference.embedded = true;
+                reference.original_sha256.get_or_insert_with(|| reference.sha256.clone());
+            }
+        }
         let mut chunks = HashMap::new();
         for entry in index.chunks.into_iter().filter(|entry| entry.kind == "asset") {
             let Some(hash) = entry.sha256.as_deref() else { continue };
             // The entry name uses the original sample hash. Its indexed hash describes the stored
             // payload, which can differ when a PCM WAV has been losslessly converted to FLAC.
             let valid_name = entry.name.strip_prefix("assets/").and_then(|name| name.split_once('.')).is_some_and(
-                |(original, extension)| valid_hash(original) && matches!(extension, "flac" | "wav" | "raw"),
+                |(original, extension)| valid_hash(original) && matches!(extension, "flac" | "wav" | "raw" | "bin"),
             );
             if valid_hash(hash) && valid_name {
                 chunks.insert(hash.to_owned(), entry);

@@ -1772,23 +1772,48 @@ mod tests {
             "project_id": "legacy-project", "ppq": 96, "bpm": 140.0
         }))
         .unwrap();
+        let mut sample = Vec::new();
+        {
+            let spec = hound::WavSpec {
+                channels: 1,
+                sample_rate: 48_000,
+                bits_per_sample: 16,
+                sample_format: hound::SampleFormat::Int,
+            };
+            let mut wav = hound::WavWriter::new(std::io::Cursor::new(&mut sample), spec).unwrap();
+            for value in 0..256i16 {
+                wav.write_sample(value * 32).unwrap();
+            }
+            wav.finalize().unwrap();
+        }
+        let sample_hash = sha256_hex(&sample);
+        let sample_name = format!("assets/{sample_hash}.bin");
+        let asset_index = serde_json::to_vec(&serde_json::json!([{
+            "source_path": "missing/voice.wav", "sha256": sample_hash
+        }]))
+        .unwrap();
         let entries = [
             (MANIFEST, "manifest", manifest.as_slice()),
             (PROJECT_CHUNK, "project", project.as_slice()),
             ("plugins/index.json", "plugin-index", b"[]".as_slice()),
-            ("assets/index.json", "asset-index", b"[]".as_slice()),
+            ("assets/index.json", "asset-index", asset_index.as_slice()),
+            (sample_name.as_str(), "asset", sample.as_slice()),
         ];
         {
             let mut zip = ZipWriter::new(File::create(&target).unwrap());
             let mut index = Vec::new();
             for (name, kind, bytes) in entries {
-                zip.start_file(name, SimpleFileOptions::default().compression_method(CompressionMethod::Deflated))
-                    .unwrap();
+                let (method, codec) = if name.ends_with(".bin") {
+                    (CompressionMethod::Stored, "stored")
+                } else {
+                    (CompressionMethod::Deflated, "deflate")
+                };
+                zip.start_file(name, SimpleFileOptions::default().compression_method(method)).unwrap();
                 zip.write_all(bytes).unwrap();
                 index.push(serde_json::json!({
                     "name": name, "kind": kind, "version": 1, "compressed_size": bytes.len(),
                     "uncompressed_size": bytes.len(), "crc32": crc32(bytes), "sha256": sha256_hex(bytes),
-                    "codec": "deflate"
+                    "codec": codec
                 }));
             }
             zip.start_file(INDEX, SimpleFileOptions::default().compression_method(CompressionMethod::Deflated))
@@ -1799,6 +1824,12 @@ mod tests {
         }
         let original = std::fs::read(&target).unwrap();
         assert_eq!(read_project(&target).unwrap(), project);
+        {
+            let mut assets = AssetReader::open(&target).unwrap();
+            assert!(assets.references()[0].embedded);
+            assert_eq!(assets.references()[0].original_sha256.as_deref(), Some(sample_hash.as_str()));
+            assert_eq!(assets.read(&sample_hash).unwrap(), sample);
+        }
         let metrics = write_atomic_v2(&target, "current", "ignored", 96, Some(140.0), &project, &[], &[], &[]).unwrap();
         assert_eq!(metrics.reused_chunks, 0);
         let (manifest, index) = read_manifest_and_index(&target).unwrap();
