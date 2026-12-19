@@ -4,12 +4,12 @@
 
 """Draws the installers' art in Pith, Haze's look (docs/installers.md), for Haze and its nightly:
 
-    python tools/package/art.py        (from the repository root; needs Pillow)
+    python scripts/release/art.py        (from the repository root; needs Pillow)
 
 Writes, for each of `stable` and `nightly`:
 
-  tools/package/windows/art/<channel>/msi.bmp        the .msi's dialogs' background (Windows Installer draws the rest)
-  tools/package/macos/art/<channel>/background.png   the .dmg's window, at 1x and 2x (background@2x.png)
+  scripts/release/windows/art/<channel>/msi.bmp        the .msi's dialogs' background (Windows Installer draws the rest)
+  scripts/release/macos/art/<channel>/background.png   the .dmg's window, at 1x and 2x (background@2x.png)
 
 The art is committed, so a build needs none of this. Colours and fonts are the product's own (crates/ui/kit/fonts, and
 the Pith values in crates/ui/kit/src/kit/lemon.rs); sizes match Package.wxs and dmg.sh, which say so where
@@ -27,7 +27,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 FONTS = os.path.join(ROOT, "crates", "ui", "kit", "fonts")
 LOGO = os.path.join(ROOT, "crates", "ui", "app", "assets", "logo")
-OUT = os.path.join(ROOT, "tools", "package")
+OUT = os.path.join(ROOT, "scripts", "release")
 
 # Pith
 BG = "#2b2b2b"

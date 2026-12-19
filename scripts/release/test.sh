@@ -5,7 +5,7 @@
 
 # Tests the release workflow's scripts without building or publishing anything (CI runs it on Linux):
 #
-#   tools/package/test.sh
+#   scripts/release/test.sh
 #
 # plan.sh against a throwaway repository, and manifest.py against empty files with release names.
 set -euo pipefail

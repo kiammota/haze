@@ -1542,7 +1542,7 @@ impl ApplicationHandler for Runtime {
 }
 
 /// The application id on Linux: Wayland's app id and X11's WM_CLASS, matching `assets/haze.desktop` (a nightly's
-/// AppImage: `haze-nightly.desktop`, `tools/package/appimage.sh`).
+/// AppImage: `haze-nightly.desktop`, `scripts/release/appimage.sh`).
 const APP_ID: &str = if version::NIGHTLY { "haze-nightly" } else { "haze" };
 
 /// The app icon as RGBA bytes, width and height: `assets/haze.png` (a nightly's: `haze-nightly.png`), 256 px

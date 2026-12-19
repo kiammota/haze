@@ -1,78 +1,69 @@
 # Development scripts
 
-Run these scripts with PowerShell 7 (`pwsh`). Examples below use the repository root. Paths supplied on the command line are resolved relative to the current directory. The scripts launch their own Haze processes; they do not build the executable. Build a release binary first with `cargo build --release -p haze`.
+Run Python modules from the repository root with Python 3.10 or later. Paths supplied on the command line are relative
+to the current directory. Benchmarks launch their own processes and use isolated profiles. Build a Haze executable first
+with `cargo build --release -p haze`.
 
-## Build and test
+## Build and validation
 
-Run Python 3 from the repository root. Cargo commands use locked dependencies and two build jobs by default. Logs and JSON reports are written under `artifacts/cargo`. An explicit `--workspace` selects the entire workspace. A timeout stops the owned process tree and returns 124. Other Cargo exit codes are propagated.
+The Cargo runner defaults to locked dependencies, two jobs and a 30-minute timeout. Logs and JSON reports are written
+under `artifacts/cargo`. A timeout terminates the owned process tree and returns 124. Other Cargo exit codes propagate.
 
 ```sh
 python -m scripts.build.cargo check -p app -p shell
 python -m scripts.build.cargo build -p haze --jobs 2
 python -m scripts.build.cargo test -p dsp --test-filter wavetable
+python -m scripts.test.check --report artifacts/script-validation.json
+python -m scripts.test.check --suite syntax --suite process
+python -m unittest discover -s scripts/test -p "test_*.py" -v
 ```
 
-Options include `--jobs`, `--timeout`, `--output`, `--no-default-features` and `--features`. Run tests for the shared tools with `python -m unittest discover -s scripts/test -p "test_*.py" -v`.
+Cargo options include `--workspace`, `--jobs`, `--timeout`, `--output`, `--no-default-features` and repeated
+`--features`. The script checker supports `syntax`, `process` and `unit` suites. It defaults to syntax and unit
+checks. Reports include status, duration and log locations. Process tests exercise failure, timeout, cleanup and
+loopback control connections.
 
 ## Benchmarks
 
-### `bench/play-stop.ps1`
-
-Windows. Launches Haze's headless control server and records process-tree memory during play, stop and optional repeated transport cycles. GPU counters are optional and can be unavailable on some systems. Defaults to `target/release/haze.exe` and `artifacts/memory-play-stop` under the repository.
-
-```powershell
-pwsh -NoProfile -File scripts/bench/play-stop.ps1 -StressIterations 20
-pwsh -NoProfile -File scripts/bench/play-stop.ps1 -Executable C:/build/haze.exe -Output artifacts/run-1 -Port 17892
-```
-
-Parameters are `Executable`, `Output`, `Port`, `SettleSeconds`, `PlayingSeconds`, `AfterStopSeconds`, `LongIdleSeconds` and `StressIterations`, `ControlTimeoutSeconds` and `RpcTimeoutSeconds`. Output includes `process.csv` and an isolated profile.
-
-### `bench/resources.ps1`
-
-Windows. Samples CPU, memory, GPU counters, threads and handles for a Haze process tree. Specify an executable and a new output directory. An optional project and settings source can be supplied.
-
-```powershell
-pwsh -NoProfile -File scripts/bench/resources.ps1 -Executable target/release/haze.exe -Output artifacts/resources-1 -Project path/to/project.hz
-```
-
-Parameters are `Executable`, `Output`, `Project`, `SettingsSource`, `SettleSeconds`, `IdleSeconds` and `SampleSeconds`. Output includes `process.csv`, frame logs and an isolated profile.
-
-## Validation
-
-### `scripts.validation.runtime_stress`
-
-Runs Haze's headless control endpoint against each project in separate processes on Windows, Linux or macOS. The CSV records each run and a sibling `.logs` directory stores process output. Existing output files are preserved.
+The playback benchmark uses the headless control server. It writes a CSV row for each transport phase, a Haze log, and an
+isolated profile. Optional stress cycles also write diagnostics. Output directories must be empty.
 
 ```sh
-python -m scripts.validation.runtime_stress --executable target/release/haze --project path/to/project.hz --iterations 3 --output artifacts/stress.csv
+python -m scripts.bench.play_stop --executable target/release/haze --stress-iterations 20 --no-gpu
+python -m scripts.bench.play_stop --executable C:/build/haze.exe --output artifacts/run-1 --port 17892
+python -m scripts.bench.resources --executable target/release/haze --output artifacts/resources-1 --headless --no-gpu
 ```
 
-Repeat `--project` for multiple projects. Use `--queries`, `--base-port`, `--control-timeout` and `--rpc-timeout` to configure the run. Failures return a nonzero exit code.
+Use `--help` for timing, project, settings and control options. Resource sampling records CPU over an interval and
+process-tree memory, threads and handles when available. GPU counters are optional on Windows and may be unavailable
+with localized counter names or missing drivers. Blank fields indicate unavailable measurements. Memory metrics
+differ by operating system. The resource benchmark can measure a graphical launch with `--allow-interactive` on an
+authorized test desktop. `--headless` avoids graphical execution.
 
-### `validation/wake-ui-automation.ps1`
+## Runtime validation
 
-Windows, interactive and opt-in. Opens Haze and sends keyboard, pointer, scroll and resize input to the desktop. Run only on a dedicated test desktop with no other user activity. Use headless validation where possible.
-
-```powershell
-pwsh -NoProfile -File scripts/validation/wake-ui-automation.ps1 -Executable target/release/haze.exe -Scenario resize -Repetitions 10
+```sh
+python -m scripts.validation.runtime_stress --executable target/release/haze --project path/to/song.hz --iterations 3 --output artifacts/stress.csv
 ```
 
-Parameters are `Executable`, `Project`, `Output`, `DurationSeconds`, `Repetitions` and `Scenario` (keyboard, mouse, scroll, resize or all).
+Repeat `--project` for HZ or FLP projects. The CSV records each run and a sibling `.logs` directory stores process
+output. The runner checks that the requested project was actually opened. Existing output files are preserved.
 
-For cross-platform backend smoke tests and structured benchmark reports, see [QA tools](../tools/qa/). Release packaging remains under [tools/package](../tools/package/).
+The Windows-only UI test requires `--allow-interactive` and sends keyboard and pointer input. Run it only on a
+dedicated test desktop. It stops if Haze loses focus or the pointer is over another window.
 
-## Script tests
-
-The shared process helpers have a headless, cross-platform test. It starts a loopback RPC server and an owned child process, then checks timeout, error propagation and cleanup.
-
-```powershell
-pwsh -NoProfile -File scripts/test/process.Tests.ps1
+```sh
+python -m scripts.validation.wake_ui_automation --executable target/release/haze.exe --output artifacts/wake-ui-1 --scenario resize --repetitions 10 --allow-interactive
 ```
 
-Run the full script validation or a selected suite. The optional report contains per-suite status and duration. Validation exits nonzero on failure.
+## Platform QA
 
-```powershell
-pwsh -NoProfile -File scripts/test/check.ps1 -ReportPath artifacts/script-validation.json
-pwsh -NoProfile -File scripts/test/check.ps1 -Suite syntax
-pwsh -NoProfile -File scripts/test/check.ps1 -Suite process
-```
+See [QA tools](qa/README.md) for offscreen performance comparisons and Linux virtual-display smoke tests.
+
+## Releases
+
+The [release tools](release/) generate release plans, names, manifests and installer assets. Run
+`bash scripts/release/test.sh` to check planning and manifests in a temporary Git repository. The Python manifest
+and naming tools require only Python. The art generator additionally requires Pillow. Installer builders use
+AppImage tooling on Linux, Apple tools on macOS and WiX through Bash on Windows. The release workflow invokes them
+on their respective platforms.

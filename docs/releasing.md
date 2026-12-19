@@ -17,25 +17,25 @@ GitHub's *latest* release. In the workflow and the manifest the channel is calle
 Each release has:
 
 - `Haze.exe` (a nightly: `HazeNightly.exe`)
-- `Haze.AppImage` (a nightly: `HazeNightly.AppImage`), built on Ubuntu 22.04 by [tools/package/appimage.sh](../tools/package/appimage.sh)
+- `Haze.AppImage` (a nightly: `HazeNightly.AppImage`), built on Ubuntu 22.04 by [scripts/release/appimage.sh](../scripts/release/appimage.sh)
 - `Haze-<version>-macos-aarch64.zip`, holding `Haze.app` (a nightly: `Haze-Nightly-macOS-arm64.zip`,
   holding `Haze Nightly.app`), signed ad hoc and not notarized
 - `Haze-Plugins-<version>-<platform>.zip` (a nightly: `Haze-Nightly-Plugins-<Windows-x64|Linux-x64|macOS-arm64>.zip`):
   the VST3 and CLAP plugins for other DAWs, with a `README.txt` on where they go
 - the installers, for a first install ([installers.md](installers.md)): `Haze.msi`
   (a nightly: `HazeNightly.msi`), built by
-  [tools/package/windows/build.sh](../tools/package/windows/build.sh) with the plugins in them; and `Haze.dmg`
-  (`HazeNightly.dmg`), built by [tools/package/dmg.sh](../tools/package/dmg.sh). The updater never uses them
+  [scripts/release/windows/build.sh](../scripts/release/windows/build.sh) with the plugins in them; and `Haze.dmg`
+  (`HazeNightly.dmg`), built by [scripts/release/dmg.sh](../scripts/release/dmg.sh). The updater never uses them
 - `nightly.json` or `stable.json`, and its minisign signature (`.minisig`)
 - `LICENSE` and `THIRD-PARTY-NOTICES.txt`
 
 The build jobs name the files as above for a stable release; the publish job gives a nightly's zips their names
-([tools/package/names.py](../tools/package/names.py)), which the manifest and the release notes use too.
+([scripts/release/names.py](../scripts/release/names.py)), which the manifest and the release notes use too.
 
 The `.exe` and the AppImage have no version in their names: an update replaces the file in place, keeping its name, so
 shortcuts to it never break. The release's title and Haze itself say which version it is.
 
-The release notes come from [tools/package/release-notes.md](../tools/package/release-notes.md) (how to install and
+The release notes come from [scripts/release/release-notes.md](../scripts/release/release-notes.md) (how to install and
 open the builds, including the macOS steps past Gatekeeper), followed by GitHub's list of the pull requests since the
 previous release on that channel. The first release on a channel has no such list.
 
@@ -162,5 +162,5 @@ Once the first alpha is out, nightlies and builds from source stop being "pre-al
 
 ## Testing the workflow's scripts
 
-`tools/package/test.sh` tests the release plan and the manifest without building anything, and CI runs it. CI also
+`scripts/release/test.sh` tests the release plan and the manifest without building anything, and CI runs it. CI also
 checks that a nightly's and a tagged release's settings compile on every platform.

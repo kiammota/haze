@@ -114,4 +114,4 @@ jobs:
 
       - name: Test the release scripts
         if: runner.os == 'Linux'
-        run: bash tools/package/test.sh
+        run: bash scripts/release/test.sh

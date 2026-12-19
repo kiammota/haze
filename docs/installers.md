@@ -85,7 +85,7 @@ agree on where the plugins are.
 
 ## Windows
 
-The installer is `Haze.msi`, built with WiX ([tools/package/windows](../tools/package/windows)). Every rule about
+The installer is `Haze.msi`, built with WiX ([scripts/release/windows](../scripts/release/windows)). Every rule about
 files, shortcuts and upgrades is written there. (A setup `.exe` that ran the `.msi` behind a window of its own was tried
 and dropped: the `.msi` is enough.)
 
@@ -171,12 +171,12 @@ Windows Installer draws the `.msi`'s dialogs, so only part of them can be ours. 
 and the layout are ours; the buttons and check boxes are Windows' own. Text other than the art is Segoe UI, as Windows
 Installer can only use fonts Windows has.
 
-The art is drawn by [tools/package/art.py](../tools/package/art.py) from the product's fonts and colours, and committed,
+The art is drawn by [scripts/release/art.py](../scripts/release/art.py) from the product's fonts and colours, and committed,
 so a build needs no tools to make it.
 
 ### Building them
 
-[build.sh](../tools/package/windows/build.sh) builds the `.msi` from the program, the plugins and a version. It needs
+[build.sh](../scripts/release/windows/build.sh) builds the `.msi` from the program, the plugins and a version. It needs
 WiX 6.0.2 (a .NET tool) with its Util extension; the commands are at its top. WiX is pinned to
 6.0.2 because WiX 7 makes everyone building with it accept its maintainers' licence first.
 
@@ -205,7 +205,7 @@ The window also has `How to open Haze.txt`, which has the same steps and the Ter
 (`xattr -dr com.apple.quarantine "/Applications/Haze.app"`), to copy. Right-clicking and choosing Open no longer
 gets past this on macOS 15 and later.
 
-The `.dmg` is made by [tools/package/dmg.sh](../tools/package/dmg.sh) with `hdiutil` and Finder's own window settings,
+The `.dmg` is made by [scripts/release/dmg.sh](../scripts/release/dmg.sh) with `hdiutil` and Finder's own window settings,
 so it needs nothing installed beyond macOS. The plugins are not in the `.dmg`: macOS installs work by dragging, and
 copying plugins into the plugin folders is a second step; Haze offers it at first start instead (below).
 

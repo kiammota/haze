@@ -12,15 +12,15 @@ manual or hardware validation.
 - Automated evidence: run `cargo test -p lemon-sampler --lib` and the relevant session transport tests.
 - Missing gates: eviction/prefetch pressure and bounded queues under live playback, with zero audio
   interruption; compare the Astes benchmark to an identical release build and settings.
-- Reproduction: use `scripts/bench/resources.ps1`, real HZ/FLP projects, and the final release binary.
+- Reproduction: use `python -m scripts.bench.resources`, real HZ/FLP projects, and the final release binary.
 - Risk: cache and ring ownership changes can affect tails and active voices.
 
 ## 2. Resource measurement
 
-- Implementation: `scripts/bench/resources.ps1` collects process memory, CPU, handles, threads and
+- Implementation: `scripts.bench.resources` collects process memory, CPU, handles, threads and
   available GPU counters.
-- Reproducible play/stop harness: `scripts/bench/play-stop.ps1` drives the headless control plane and
-  records the main process plus child-process tree in `artifacts/memory-play-stop/process.csv`.
+- Reproducible play/stop harness: `scripts.bench.play_stop` drives the headless control plane and
+  records the main process plus child-process tree in the selected output directory's `process.csv`.
 - Release empty-project measurement on Windows (MiB, main process; no child processes): baseline
   private/working-set `8.16/21.27`, play `22.10/23.42`, 10 s playing `22.68/25.96`, stop
   `22.75/26.04`, +10 s `22.66/26.01`, +60 s `22.57/25.96`; threads `19 → 22 → 17` and

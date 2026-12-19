@@ -6,10 +6,10 @@
 # Packs Haze's .app as the macOS download (docs/installers.md): a .dmg that opens a Finder window in Pith, the
 # app on the left, Applications on the right, an arrow between them and, under them, how to open it the first time.
 #
-#   tools/package/dmg.sh <Haze.app> <out.dmg> [nightly]
+#   scripts/release/dmg.sh <Haze.app> <out.dmg> [nightly]
 #
 # Needs only macOS: hdiutil makes the disk image, and Finder lays out its window (AppleScript), which stores the layout
-# in the image's .DS_Store. The art is tools/package/art.py's, kept in the repository (macos/art/<channel>), drawn for a
+# in the image's .DS_Store. The art is scripts/release/art.py's, kept in the repository (macos/art/<channel>), drawn for a
 # window of 660 x 440 points with the icons at (170, 190) and (490, 190): change those there and here together.
 #
 # Finder lays the window out only where it can run: on a Mac with someone logged in, or a CI runner, which has Finder.

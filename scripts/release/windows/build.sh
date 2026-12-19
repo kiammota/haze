@@ -9,7 +9,7 @@
 #   dotnet tool install --global wix --version 6.0.2
 #   wix extension add -g WixToolset.Util.wixext/6.0.2
 #
-# (WiX 7 asks for its maintainers' licence to be accepted; 6.0.2 doesn't.) The art is tools/package/art.py's, kept in
+# (WiX 7 asks for its maintainers' licence to be accepted; 6.0.2 doesn't.) The art is scripts/release/art.py's, kept in
 # the repository.
 #
 #   build.sh <program.exe> <version> <stable|nightly> <plugins> <out>

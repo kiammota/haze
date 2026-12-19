@@ -5,7 +5,7 @@
 
 # Packs a release build of Haze as an AppImage (the release workflow's Linux download):
 #
-#   tools/package/appimage.sh <haze program> <version> <out.AppImage> [nightly]
+#   scripts/release/appimage.sh <haze program> <version> <out.AppImage> [nightly]
 #
 # The AppDir holds the program, its desktop entry (crates/ui/app/assets/haze.desktop, with the version added)
 # and its icon. A nightly's is named and looks its own (haze-nightly, as the program's app id says), so that it
