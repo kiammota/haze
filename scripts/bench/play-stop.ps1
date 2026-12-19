@@ -3,8 +3,8 @@
 
 [CmdletBinding()]
 param(
-    [string]$Executable = (Join-Path $PSScriptRoot '..\target\release\haze.exe'),
-    [string]$Output = (Join-Path $PSScriptRoot '..\artifacts\memory-play-stop'),
+    [string]$Executable = (Join-Path $PSScriptRoot '..\..\target\release\haze.exe'),
+    [string]$Output = (Join-Path $PSScriptRoot '..\..\artifacts\memory-play-stop'),
     [int]$Port = 17891,
     [int]$SettleSeconds = 5,
     [int]$PlayingSeconds = 10,
