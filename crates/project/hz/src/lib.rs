@@ -200,6 +200,16 @@ fn normalize_project_id(project_id: &str) -> String {
     if normalized.is_empty() { "project".into() } else { normalized.into() }
 }
 
+fn valid_project_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+}
+
+fn migrate_project_id(id: &str) -> String {
+    if valid_project_id(id) { id.to_owned() } else { format!("legacy-{}", &sha256_hex(id.as_bytes())[..32]) }
+}
+
 fn safe_name(name: &str) -> bool {
     if name.is_empty()
         || name.len() > limits::LIMITS.max_string_bytes
@@ -639,9 +649,13 @@ fn write_atomic_impl(
     // payload here can consume the size of the entire project on each incremental save.
     let mut reused_archive =
         old_index.and_then(|_| File::open(target).ok()).and_then(|file| ZipArchive::new(file).ok());
+    let legacy_project_id = old_manifest_and_index.as_ref().and_then(|(manifest, _)| {
+        (manifest.format_version == 1 && !valid_project_id(&manifest.project_id))
+            .then_some(manifest.project_id.as_str())
+    });
     let saved_project_id = old_manifest_and_index
         .as_ref()
-        .map(|(manifest, _)| manifest.project_id.clone())
+        .map(|(manifest, _)| migrate_project_id(&manifest.project_id))
         .unwrap_or_else(|| normalize_project_id(project_id));
     if project.len() as u64 > limits::LIMITS.max_project_chunk_bytes {
         return Err("HZ project chunk exceeds the safe size limit".into());
@@ -696,16 +710,15 @@ fn write_atomic_impl(
             return Err("HZ manifest exceeds the safe size limit".into());
         }
         write_entry(&mut zip, MANIFEST, &manifest_bytes, &mut chunks, "manifest", 1)?;
+        let mut project_metadata = serde_json::json!({
+            "schema": "haze.meta.project", "schema_version": 1, "revision": 1,
+            "lineage": {"derived_from": null}
+        });
+        if let Some(id) = legacy_project_id {
+            project_metadata["legacy_project_id"] = id.into();
+        }
         let default_metadata = [
-            (
-                "meta/project.json",
-                serde_json::json!({
-                    "schema": "haze.meta.project",
-                    "schema_version": 1,
-                    "revision": 1,
-                    "lineage": {"derived_from": null}
-                }),
-            ),
+            ("meta/project.json", project_metadata),
             (
                 "meta/people.json",
                 serde_json::json!({
@@ -1216,11 +1229,13 @@ pub fn read_project_typed(target: &Path) -> Result<Vec<u8>, HzError> {
 }
 
 fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
+    // The v1 writer used the file stem verbatim, including spaces and Unicode.
+    let legacy_id = manifest.format_version == 1
+        && !manifest.project_id.is_empty()
+        && !manifest.project_id.chars().any(char::is_control);
     if manifest.project_id.len() > limits::LIMITS.max_string_bytes
         || manifest.haze_version.len() > limits::LIMITS.max_string_bytes
-        || manifest.project_id.is_empty()
-        || manifest.project_id.len() > 64
-        || !manifest.project_id.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        || !valid_project_id(&manifest.project_id) && !legacy_id
         || manifest.project_id.contains('\0')
         || manifest.haze_version.contains('\0')
         || manifest.ppq == 0
@@ -1452,6 +1467,21 @@ pub fn read_metadata_cancelled(target: &Path, cancelled: impl Fn() -> bool) -> R
         match serde_json::from_slice(&bytes) {
             Ok(value) => metadata.entries.push(MetadataEntry { name: entry.name.clone(), value }),
             Err(_) => metadata.opaque_entries.push(OpaqueMetadataEntry { name: entry.name.clone(), bytes }),
+        }
+    }
+    if manifest.format_version == 1 && !valid_project_id(&manifest.project_id) {
+        if let Some(entry) = metadata.entries.iter_mut().find(|entry| entry.name == "meta/project.json") {
+            if let Some(value) = entry.value.as_object_mut() {
+                value.insert("legacy_project_id".into(), manifest.project_id.into());
+            }
+        } else {
+            metadata.entries.push(MetadataEntry {
+                name: "meta/project.json".into(),
+                value: serde_json::json!({
+                    "schema": "haze.meta.project", "schema_version": 1, "revision": 1,
+                    "lineage": {"derived_from": null}, "legacy_project_id": manifest.project_id
+                }),
+            });
         }
     }
     Ok(metadata)
@@ -1808,7 +1838,7 @@ mod tests {
         let project = vec![42u8; 4096];
         let manifest = serde_json::to_vec(&serde_json::json!({
             "magic": MAGIC, "format_version": 1, "haze_version": "legacy",
-            "project_id": "legacy-project", "ppq": 96, "bpm": 140.0
+            "project_id": "Legacy Project é", "ppq": 96, "bpm": 140.0
         }))
         .unwrap();
         let mut sample = Vec::new();
@@ -1863,6 +1893,9 @@ mod tests {
         }
         let original = std::fs::read(&target).unwrap();
         assert_eq!(read_project(&target).unwrap(), project);
+        let metadata = read_metadata(&target).unwrap();
+        let project_metadata = metadata.entries.iter().find(|entry| entry.name == "meta/project.json").unwrap();
+        assert_eq!(project_metadata.value["legacy_project_id"], "Legacy Project é");
         {
             let mut assets = AssetReader::open(&target).unwrap();
             assert!(assets.references()[0].embedded);
@@ -1873,7 +1906,19 @@ mod tests {
         assert_eq!(metrics.reused_chunks, 0);
         let (manifest, index) = read_manifest_and_index(&target).unwrap();
         assert_eq!(manifest.format_version, FORMAT_VERSION);
-        assert_eq!(manifest.project_id, "legacy-project");
+        assert_eq!(manifest.project_id, migrate_project_id("Legacy Project é"));
+        assert!(valid_project_id(&manifest.project_id));
+        assert_eq!(migrate_project_id("legacy-project"), "legacy-project");
+        assert_eq!(
+            read_metadata(&target)
+                .unwrap()
+                .entries
+                .iter()
+                .find(|entry| entry.name == "meta/project.json")
+                .unwrap()
+                .value["legacy_project_id"],
+            "Legacy Project é"
+        );
         assert_eq!(index.format_version, FORMAT_VERSION);
         assert_eq!(read_project(&target).unwrap(), project);
         assert_eq!(std::fs::read(target.with_extension("hz.bak")).unwrap(), original);
