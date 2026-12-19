@@ -935,7 +935,10 @@ fn write_atomic_impl(
         let _ = std::fs::remove_file(&temp);
         error
     })?;
-    crate_replace(target, &temp)?;
+    if let Err(error) = crate_replace(target, &temp) {
+        let _ = std::fs::remove_file(&temp);
+        return Err(error);
+    }
     metrics.elapsed_ms = started.elapsed().as_millis();
     Ok(metrics)
 }
@@ -1056,18 +1059,37 @@ fn crc32(bytes: &[u8]) -> u32 {
 fn crate_replace(target: &Path, temp: &Path) -> Result<(), String> {
     if target.exists() {
         let backup = target.with_extension("hz.bak");
-        let _ = std::fs::remove_file(&backup);
-        std::fs::rename(target, &backup).map_err(|e| e.to_string())?;
-        match std::fs::rename(temp, target) {
-            Ok(()) => Ok(()),
-            Err(error) => {
-                let _ = std::fs::rename(&backup, target);
-                Err(error.to_string())
+        let backup_temp = temp.with_extension("backup-part");
+        let mut created_backup_temp = false;
+        let result = (|| -> std::io::Result<()> {
+            // Keep the current project in place until the new project replaces it. A hard link
+            // makes the backup cheap where supported; copying works across filesystems too.
+            if std::fs::hard_link(target, &backup_temp).is_ok() {
+                created_backup_temp = true;
+            } else {
+                let mut source = File::open(target)?;
+                let mut dest = OpenOptions::new().create_new(true).write(true).open(&backup_temp)?;
+                created_backup_temp = true;
+                std::io::copy(&mut source, &mut dest)?;
+                dest.set_permissions(source.metadata()?.permissions())?;
+                dest.sync_all()?;
             }
+            std::fs::rename(&backup_temp, &backup)?;
+            Ok(())
+        })();
+        if let Err(error) = result {
+            if created_backup_temp {
+                let _ = std::fs::remove_file(&backup_temp);
+            }
+            return Err(format!("Could not create HZ backup: {error}"));
         }
-    } else {
-        std::fs::rename(temp, target).map_err(|e| e.to_string())
     }
+    std::fs::rename(temp, target).map_err(|error| error.to_string())?;
+    #[cfg(unix)]
+    if let Some(parent) = target.parent().and_then(|path| File::open(path).ok()) {
+        let _ = parent.sync_all();
+    }
+    Ok(())
 }
 
 
@@ -1569,6 +1591,16 @@ mod tests {
         let second = std::fs::read(&target).unwrap();
         assert_eq!(first, second);
         assert!(target.with_extension("hz.bak").is_file());
+    }
+
+    #[test]
+    fn failed_replacement_keeps_the_current_project() {
+        let target = temp("replace-failure");
+        let missing = target.with_extension("missing.part");
+        std::fs::write(&target, b"current project").unwrap();
+        assert!(crate_replace(&target, &missing).is_err());
+        assert_eq!(std::fs::read(&target).unwrap(), b"current project");
+        assert_eq!(std::fs::read(target.with_extension("hz.bak")).unwrap(), b"current project");
     }
 
     #[test]
