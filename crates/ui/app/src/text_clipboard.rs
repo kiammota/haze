@@ -5,8 +5,9 @@
 //! Text clipboard requests used by single-line editor fields.
 //! Desktop transfers are handed to `shell` and completed by the app event loop.
 
+use std::collections::HashMap;
 #[cfg(not(test))]
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 #[cfg(not(test))]
 use std::sync::{
     Mutex, OnceLock,
@@ -42,10 +43,23 @@ fn next_id() -> u64 {
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
+#[derive(Default)]
+struct ReplyResults(HashMap<u64, Option<String>>);
+
+impl ReplyResults {
+    fn insert(&mut self, id: u64, value: Option<String>) {
+        self.0.insert(id, value);
+    }
+
+    fn take(&mut self, id: u64) -> Option<String> {
+        self.0.remove(&id).flatten()
+    }
+}
+
 #[cfg(not(test))]
-fn ready() -> &'static Mutex<HashMap<u64, Option<String>>> {
-    static READY: OnceLock<Mutex<HashMap<u64, Option<String>>>> = OnceLock::new();
-    READY.get_or_init(|| Mutex::new(HashMap::new()))
+fn ready() -> &'static Mutex<ReplyResults> {
+    static READY: OnceLock<Mutex<ReplyResults>> = OnceLock::new();
+    READY.get_or_init(|| Mutex::new(ReplyResults::default()))
 }
 
 /// The clipboard's text, if it holds any. A desktop read is queued instead of waiting here.
@@ -58,7 +72,7 @@ pub fn get() -> Option<String> {
     #[cfg(not(test))]
     {
         if let Some(id) = REPLAYING.with(std::cell::Cell::get) {
-            let value = ready().lock().expect("clipboard result lock").remove(&id).flatten();
+            let value = ready().lock().expect("clipboard result lock").take(id);
             return value.filter(|s| !s.is_empty());
         }
         let id = next_id();
@@ -117,5 +131,17 @@ mod tests {
         assert_eq!(get().as_deref(), Some("copied"));
         assert_eq!(one_line("\r\nC:\\Samples\r\nmore"), "C:\\Samples");
         assert_eq!(one_line(""), "");
+    }
+
+    #[test]
+    fn asynchronous_replies_are_consumed_only_by_their_request_id() {
+        let mut replies = ReplyResults::default();
+        replies.insert(11, Some("older field".into()));
+        replies.insert(12, Some("current field".into()));
+
+        assert_eq!(replies.take(12).as_deref(), Some("current field"));
+        assert_eq!(replies.take(99), None);
+        assert_eq!(replies.take(11).as_deref(), Some("older field"));
+        assert_eq!(replies.take(12), None);
     }
 }
