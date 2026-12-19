@@ -2735,9 +2735,22 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
     let mut removals: Vec<usize> = Vec::new();
 
     // Project info.
-    if let (Some(i), Some(t)) = (l.tempo, project.tempo.filter(|&t| Some(t) != current.tempo)) {
-        set_int(&mut events[i], (t * 1000.0).round() as u32);
+    // Event 156 follows the version, build and project compatibility flags when present.
+    let after_version = l.version.map_or(0, |i| i + 1);
+    let mut project_start = after_version;
+    while events.get(project_start).is_some_and(|e| matches!(e.id, 159 | 169)) {
+        project_start += 1;
     }
+    let tempo_to_insert = match project.tempo.filter(|&t| Some(t) != current.tempo) {
+        Some(t) => match l.tempo {
+            Some(i) => {
+                set_int(&mut events[i], (t * 1000.0).round() as u32);
+                None
+            }
+            None => Some((t * 1000.0).round() as u32),
+        },
+        None => None,
+    };
     // Title, genre, author, comments, URL (spec: flp/events/project-info.md). A changed text is patched in place. A
     // cleared one keeps its event, written empty, as FL 26 writes 194, 206, 207 and 195 when they are empty; a cleared
     // URL loses its event, as FL writes 197 only when there is a URL (Writer notes). An empty field the file lacks gets
@@ -2763,8 +2776,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             .into_iter()
             .flatten()
             .max()
-            .or(l.version)
-            .map_or(0, |i| i + 1);
+            .map_or(project_start, |i| i + 1);
     // Where place `p` of that order goes: after the nearest event before it that the file has, else before the nearest
     // one after it.
     let place = |p: usize| {
@@ -2859,6 +2871,9 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
     // "Project", "Order in the file": 156, 67, 9, 11, 80, 17, 18, 35, 23, 44, 30, 10): behind the last of the settings
     // before them that the file has. `settings` holds them in that order; see below.
     let mut settings: Vec<(usize, Event)> = Vec::new();
+    if let Some(t) = tempo_to_insert {
+        settings.push((project_start, Event::new(id::TEMPO, Value::U32(t))));
+    }
     let unread = |eid: u8| l.unread_settings.iter().find(|s| s.0 == eid).map(|s| s.1);
     // The swing and the main pitch also stay before a 17 or 18 the file has.
     let before_signature = |at: usize| [l.time_num, l.time_den].into_iter().flatten().fold(at, usize::min);
@@ -2867,7 +2882,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         match unread(id::SONG_MODE) {
             Some(i) => set_int(&mut events[i], u32::from(on)),
             None => {
-                let at = [l.tempo, l.current_pattern].into_iter().flatten().max().map_or(0, |i| i + 1);
+                let at = [l.tempo, l.current_pattern].into_iter().flatten().max().map_or(project_start, |i| i + 1);
                 settings.push((before_signature(at), Event::new(id::SONG_MODE, Value::U8(u8::from(on)))));
             }
         }
@@ -2878,7 +2893,11 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             Some(i) => set_int(&mut events[i], v.into()),
             None if v != 0 => {
                 // Behind the last of 156, 67 and 9 the file has.
-                let at = [l.tempo, l.current_pattern, unread(9)].into_iter().flatten().max().map_or(0, |i| i + 1);
+                let at = [l.tempo, l.current_pattern, unread(9)]
+                    .into_iter()
+                    .flatten()
+                    .max()
+                    .map_or(project_start, |i| i + 1);
                 settings.push((before_signature(at), Event::new(id::SWING, Value::U8(v))));
             }
             None => {}
@@ -2890,8 +2909,11 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             Some(i) => set_int(&mut events[i], u32::from(v as u16)),
             None if v != 0 => {
                 // Behind the last of 156, 67, 9 and 11 the file has.
-                let at =
-                    [l.tempo, l.current_pattern, unread(9), l.swing].into_iter().flatten().max().map_or(0, |i| i + 1);
+                let at = [l.tempo, l.current_pattern, unread(9), l.swing]
+                    .into_iter()
+                    .flatten()
+                    .max()
+                    .map_or(project_start, |i| i + 1);
                 settings.push((before_signature(at), Event::new(id::MAIN_PITCH, Value::U16(v as u16))));
             }
             None => {}
@@ -2922,7 +2944,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
                     .into_iter()
                     .flatten()
                     .max()
-                    .map_or(0, |i| i + 1);
+                    .map_or(project_start, |i| i + 1);
                 settings.push((at, int_event(id::TIME_NUM, n)));
                 settings.push((at, int_event(id::TIME_DEN, d)));
             }
@@ -2938,7 +2960,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
                     .into_iter()
                     .flatten()
                     .max()
-                    .map_or(0, |i| i + 1);
+                    .map_or(project_start, |i| i + 1);
                 settings.push((at, int_event(id::TIME_MODE, v)));
             }
         }
@@ -2962,7 +2984,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
                 .into_iter()
                 .flatten()
                 .max()
-                .map_or(0, |i| i + 1);
+                .map_or(project_start, |i| i + 1);
                 settings.push((at, int_event(id::PANNING_LAW, v.into())));
             }
         }
@@ -2987,7 +3009,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
                 .into_iter()
                 .flatten()
                 .max()
-                .map_or(0, |i| i + 1);
+                .map_or(project_start, |i| i + 1);
                 settings.push((at, int_event(id::AUTO_CROSSFADES, u32::from(on))));
             }
         }
@@ -3016,7 +3038,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
                 .into_iter()
                 .flatten()
                 .max()
-                .map_or(0, |i| i + 1);
+                .map_or(project_start, |i| i + 1);
                 settings.push((at, int_event(id::PLAY_TRUNCATED, 1)));
             }
         }
@@ -4730,6 +4752,30 @@ mod tests {
         assert_eq!(again.patterns.iter().map(|p| p.number).collect::<Vec<_>>(), vec![1, 2, 3]);
         assert_eq!(again.patterns[2].name.as_deref(), Some("Chorus"));
         assert_eq!(again.patterns[0].notes.len(), 2);
+    }
+
+    /// A minimal file may lack tempo (156). Adding it preserves the project header order.
+    #[test]
+    fn adding_a_missing_tempo_round_trips() {
+        for remove_pattern in [false, true] {
+            let mut file = create(&new_project()).unwrap();
+            events_of_mut(&mut file)
+                .unwrap()
+                .retain(|e| e.id != id::TEMPO && (!remove_pattern || e.id != id::CURRENT_PATTERN));
+            let mut project = load(&file).unwrap();
+            assert_eq!(project.tempo, None);
+            project.tempo = Some(147.25);
+            project.song_mode = Some(true);
+            project.swing = Some(32);
+            apply(&project, &mut file).unwrap();
+            let file = FlpFile::parse(&file.to_bytes().unwrap()).unwrap();
+            let events = events_of(&file).unwrap();
+            let at = events.iter().position(|e| e.id == id::TEMPO).unwrap();
+            assert_eq!([events[at - 3].id, events[at - 2].id, events[at - 1].id], [id::VERSION, 159, 169]);
+            assert_eq!(events[at + 1].id, if remove_pattern { id::SONG_MODE } else { id::CURRENT_PATTERN });
+            let back = load(&file).unwrap();
+            assert_eq!((back.tempo, back.song_mode, back.swing), (Some(147.25), Some(true), Some(32)));
+        }
     }
 
     /// A sampler channel's settings that Lemon Sampler edits are saved (spec: plugins/lemon-sampler.md §7): a block
