@@ -298,6 +298,21 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let tick = if f.playing && f.song { f.tick as f32 } else { s.session.song_pos as f32 };
     let x = g.x_of(tick);
     ui.c.fill_rect(Rect::new(x, grid.y, 1.5, grid.h), t.playhead);
+    if let Some(clip) = f.clip_gain_drag {
+        if let Some(c) = pl::clips(&s.session).get(clip) {
+            let label = format!("{} dB", crate::clip_handles::text(c, pl::Handle::Gain));
+            let font = Font::new(12);
+            let width = ui.c.text_width(font, &label) + 12.0;
+            let body = g.body(c);
+            let visible = body.intersect(&grid);
+            if visible.w > 0.0 && visible.h > 0.0 {
+                let x = (pl::gain_handle_x(body, grid) - width / 2.0).clamp(grid.x, (grid.right() - width).max(grid.x));
+                let y = (visible.cy() - 10.0).max(grid.y);
+                ui.c.fill_rect(Rect::new(x, y, width, 20.0), ui.t.s(0x20272b));
+                ui.c.text(font, x + 6.0, y + 3.0, ui.t.tx(0xffffff), &label);
+            }
+        }
+    }
     ui.c.pop_clip();
 
     // Track headers (§6, §6a).
@@ -1373,7 +1388,7 @@ fn waveform(
     let frames_per_ms = f64::from(w.rate) / 1000.0;
     let br = body.r;
     let mid = f64::from(br.y) + f64::from(br.h) / 2.0;
-    let amp = f64::from(br.h / 2.0 - 2.0);
+    let amp = f64::from(br.h / 2.0);
     // Columns one device pixel wide, counted from the body's left edge (so a repaint of a strip draws the columns a
     // whole repaint draws), over the painted part and a few columns beyond it (the shape's ends change the pixels
     // next to them).
@@ -1391,9 +1406,6 @@ fn waveform(
     let fade_ms = pl::fade_ms_per_tick(&s.session);
     let total_ms = f64::from(c.length) * fade_ms;
     let (fin, fout, gain) = (c.stored_fade_in(), c.stored_fade_out(), f64::from(c.gain()));
-    // Fit the entire peak range with one scale. This keeps the waveform's shape
-    // intact when boosted, including quiet details between the loudest peaks.
-    let gain = waveform_scale(gain, f64::from(w.peak()));
     // Gain of the fades `d` px into the body (the engine's law, model::fade_curve).
     let shape = |d: f64| -> f64 {
         let ms = (side + d) / ppt * fade_ms;
@@ -1419,51 +1431,30 @@ fn waveform(
         let fb = fb.min(w.peaks.len());
         w.range(fa, fb)
     };
-    let n = ((x1 - body.x) / px - j0).ceil().max(0.0) as usize;
-    let mut outline: Vec<(f32, f32)> = Vec::with_capacity(n.saturating_mul(2).saturating_add(4));
-    let mut bottom: Vec<(f32, f32)> = Vec::with_capacity(n + 2);
-    let mut j = j0;
-    let mut x = body.x + j * px;
-    while x < x1 {
-        let d = j * px;
-        let Some((lo, hi)) = range(d, d + px) else { break };
-        let k = shape(d + px * 0.5) * amp;
-        let (mut yt, mut yb) = (mid - f64::from(hi) * k, mid - f64::from(lo) * k);
-        // Keep a hairline where the column is flat (a DC sample, silence).
-        if yb - yt < 0.7 {
-            let m = (yt + yb) / 2.0;
-            (yt, yb) = (m - 0.35, m + 0.35);
-        }
-        let (yt, yb) = (pl::snap(yt), pl::snap(yb));
-        let xm = pl::snap((x + px * 0.5).min(x1));
-        if bottom.is_empty() {
-            outline.push((pl::snap(x), yt));
-            bottom.push((pl::snap(x), yb));
-        }
-        outline.push((xm, yt));
-        bottom.push((xm, yb));
-        j += 1.0;
-        x = body.x + j * px;
-    }
-    let (Some(&(_, yt)), Some(&(_, yb))) = (outline.last(), bottom.last()) else { return };
-    let x = pl::snap(x.min(x1));
-    outline.push((x, yt));
-    bottom.push((x, yb));
-    outline.extend(bottom.into_iter().rev());
-    // Colorful waveforms (spec: ui/settings-choices.md "Display: Colorful waveforms (2026-10-16)"): the same shape,
-    // each device-pixel column in the colour of the frames it shows; silence keeps the plain colour.
+    // Draw each device column from its own extrema. Clip each endpoint independently.
     let tones = colours.filter(|(w, _)| w.on()).and_then(|_| s.session.samples.tones(&s.session.settings, &path));
-    paint_waveform(ui.c, br.intersect(&g.grid), |canvas| match (colours, tones) {
-        (Some((waves, dim)), Some(tones)) => {
-            let frames = |d: f64| at(d).unwrap_or_else(|| source_ms(if rev { w0 } else { w1 })) * frames_per_ms;
-            canvas.fill_polygon_columns(&outline, &mut |x| {
-                let d = ((f64::from(x) - body.x) / px).floor() * px;
-                let (fa, fb) = (frames(d), frames(d + px));
-                let t = tones.span(fa.min(fb), fa.max(fb));
-                waves.colour(t.centroid(), t.band_powers()).map_or(col, dim)
-            });
+    paint_waveform(ui.c, br.intersect(&g.grid), |canvas| {
+        let mut j = j0;
+        while body.x + j * px < x1 {
+            let x = body.x + j * px;
+            let d = j * px;
+            let Some((lo, hi)) = range(d, d + px) else { break };
+            let k = shape(d + px * 0.5) * amp;
+            let (top, bottom) = waveform_column(lo, hi, k, mid, br);
+            let color = match (colours, &tones) {
+                (Some((waves, dim)), Some(tones)) => {
+                    let frames = |d: f64| at(d).unwrap_or_else(|| source_ms(if rev { w0 } else { w1 })) * frames_per_ms;
+                    let (a, b) = (frames(d), frames(d + px));
+                    let t = tones.span(a.min(b), a.max(b));
+                    waves.colour(t.centroid(), t.band_powers()).map_or(col, dim)
+                }
+                _ => col,
+            };
+            if bottom > top {
+                canvas.fill_rect(Rect::new(x as f32, top, px.min(x1 - x) as f32, bottom - top), color);
+            }
+            j += 1.0;
         }
-        _ => canvas.fill_polygon(&outline, col),
     });
 }
 
@@ -1473,9 +1464,10 @@ fn paint_waveform(canvas: &mut ui::Canvas, bounds: Rect, draw: impl FnOnce(&mut 
     canvas.pop_clip();
 }
 
-/// Scale all peaks equally, fitting boosted audio inside the clip body.
-fn waveform_scale(gain: f64, peak: f64) -> f64 {
-    gain / (gain * peak).max(1.0)
+/// Map a min/max column to the clip body, clipping each endpoint independently.
+fn waveform_column(lo: f32, hi: f32, gain_px: f64, mid: f64, body: Rect) -> (f32, f32) {
+    let y = |v: f32| (mid - f64::from(v) * gain_px).clamp(f64::from(body.y), f64::from(body.bottom())) as f32;
+    (y(hi), y(lo))
 }
 
 /// Map a position in a reversed sampler back to the original waveform's time axis.
@@ -1485,7 +1477,15 @@ fn waveform_source_ms(ms: f64, frames: usize, rate: u32, reversed: bool) -> f64 
 
 #[cfg(test)]
 mod waveform_tests {
-    use super::{paint_waveform, waveform_scale, waveform_source_ms};
+    use super::{paint_waveform, waveform_column, waveform_source_ms};
+
+    #[test]
+    fn gain_handle_tracks_visible_clip() {
+        let grid = ui::Rect::new(100.0, 0.0, 400.0, 80.0);
+        for (x, width, expected) in [(-500.0, 1200.0, 300.0), (50.0, 150.0, 150.0), (400.0, 250.0, 450.0)] {
+            assert_eq!(crate::playlist::gain_handle_x(ui::Rect::new(x, 0.0, width, 40.0), grid), expected);
+        }
+    }
 
     #[test]
     fn waveform_pixels_stay_out_of_the_header_and_adjacent_clips() {
@@ -1503,13 +1503,21 @@ mod waveform_tests {
     }
 
     #[test]
-    fn boosted_waveforms_fit_without_clipping_details() {
-        assert_eq!(waveform_scale(2.0, 0.25), 2.0);
-        let scale = waveform_scale(4.0, 0.8);
-        assert!((0.8 * scale - 1.0).abs() < 1e-9);
-        assert!((0.2 * scale - 0.25).abs() < 1e-9, "quiet details retain their ratio");
-        let wave = crate::playlist::Wave::new(48000, 100, 1, vec![(-0.3, 0.8), (-0.7, 0.1)]);
-        assert_eq!(wave.peak(), 0.8);
+    fn gain_clips_only_excess_columns_at_all_boosts() {
+        let body = ui::Rect::new(0.0, 0.0, 8.0, 40.0);
+        for db in [0.0_f64, 12.0, 24.0, 36.0] {
+            let gain = 10.0_f64.powf(db / 20.0);
+            let (top, bottom) = waveform_column(-0.8, 0.8, 20.0 * gain, 20.0, body);
+            let (quiet_top, quiet_bottom) = waveform_column(-0.001, 0.001, 20.0 * gain, 20.0, body);
+            assert!((top - (20.0 - 16.0 * gain).max(0.0) as f32).abs() < 0.001);
+            assert!((bottom - (20.0 + 16.0 * gain).min(40.0) as f32).abs() < 0.001);
+            assert!((quiet_bottom - quiet_top - (0.04 * gain) as f32).abs() < 0.001);
+            let mut canvas = ui::Canvas::new(8, 40, 1.0).unwrap();
+            canvas.fill_rect(ui::Rect::new(0.0, top, 4.0, bottom - top), ui::Color::rgb(0xffffff));
+            canvas.fill_rect(ui::Rect::new(4.0, quiet_top, 4.0, quiet_bottom - quiet_top), ui::Color::rgb(0xffffff));
+            assert!(canvas.pixmap.pixel(1, 20).unwrap().alpha() > 0);
+            assert_eq!(canvas.pixmap.pixel(5, 0).unwrap().alpha(), 0);
+        }
     }
 
     #[test]
@@ -1689,7 +1697,7 @@ fn handles(
     ui.c.fill_polygon(&[(fx_in, body.y), (fx_in + k, body.y), (fx_in, body.y + k)], col(pl::Handle::FadeIn));
     ui.c.fill_polygon(&[(fx_out, body.y), (fx_out - k, body.y), (fx_out, body.y + k)], col(pl::Handle::FadeOut));
     // The gain handle: a half disc on the body's bottom edge (a shape, not a clipped circle: clips are costly).
-    let (gx, gy) = (body.cx(), body.bottom());
+    let (gx, gy) = (pl::gain_handle_x(body, g.grid), body.bottom());
     let r = if lit(pl::Handle::Gain) { 5.0 } else { 4.0 };
     let half: Vec<(f32, f32)> = (0..=8)
         .map(|k| {

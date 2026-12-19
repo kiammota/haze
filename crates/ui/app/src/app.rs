@@ -5274,6 +5274,10 @@ impl App {
             peaks: self.state.session.transport.peaks(),
             sounding: self.shown.sounding.clone(),
             song_pos_drag: matches!(self.drag, Some(Drag::SongPos { .. })),
+            clip_gain_drag: match self.drag {
+                Some(Drag::Pl(crate::playlist::PlDrag::Gain { clip, .. })) => Some(clip),
+                _ => None,
+            },
             bar_drag: match self.drag {
                 Some(Drag::Bar(d)) => Some(d),
                 _ => None,

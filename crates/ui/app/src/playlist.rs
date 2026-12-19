@@ -2956,6 +2956,13 @@ pub fn fade_mid(body: Rect, x0: f32, x1: f32, tension: f32, _out: bool) -> (f32,
     ((x0 + x1) / 2.0, body.bottom() - v * body.h)
 }
 
+/// Center of the part of the clip visible in the Playlist.
+pub fn gain_handle_x(body: Rect, grid: Rect) -> f32 {
+    let left = body.x.max(grid.x);
+    let right = body.right().min(grid.right());
+    (left + right.max(left)) * 0.5
+}
+
 /// The handle of audio clip `i` under (x, y), if any (§9a).
 pub fn handle_at(s: &State, g: &PGeom, i: usize, x: f32, y: f32) -> Option<Handle> {
     let c = clips(&s.session).get(i)?;
@@ -2993,7 +3000,7 @@ pub fn handle_at(s: &State, g: &PGeom, i: usize, x: f32, y: f32) -> Option<Handl
     if near(fx_out - 3.0, body.y + 3.0, 5.0) {
         return Some(Handle::FadeOut);
     }
-    if near(body.cx(), body.bottom() - 2.0, 6.0) {
+    if near(gain_handle_x(body, g.grid), body.bottom() - 2.0, 6.0) {
         return Some(Handle::Gain);
     }
     None
@@ -3682,7 +3689,7 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
             app.state.session.dirty = true;
         }
         PlDrag::Gain { clip, y0, db0 } => {
-            let db = (db0 + (y0 - y) * DB_PER_PX).clamp(-60.0, 24.0);
+            let db = (db0 + (y0 - y) * DB_PER_PX).clamp(-60.0, 36.0);
             let c = &mut arr_mut(&mut s.session).clips[clip];
             c.set_gain(10f32.powf(db / 20.0));
             let c = *c;

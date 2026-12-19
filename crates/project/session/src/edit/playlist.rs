@@ -1056,11 +1056,6 @@ impl Wave {
         self.frames as f64 / f64::from(self.rate.max(1))
     }
 
-    /// Maximum absolute source peak, from the precomputed range pyramid.
-    pub fn peak(&self) -> f32 {
-        self.range_levels.last().and_then(|l| l.first()).map_or(0.0, |&(lo, hi)| lo.abs().max(hi.abs()))
-    }
-
     /// Exact minimum and maximum across peak indices `[start, end)`, using the prebuilt range pyramid for long spans.
     pub fn range(&self, start: usize, end: usize) -> Option<(f32, f32)> {
         let end = end.min(self.peaks.len());
