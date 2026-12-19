@@ -14,10 +14,8 @@ use ui::{Color, Font, Rect};
 use super::{resize_zones, rgb, window_body, FrameInfo};
 use crate::app::{Action, Seg, State, Ui, Win};
 use crate::icons::{self, Icon};
+pub use crate::playlist::BAR_W;
 use crate::playlist::{self as pl, Mark, Overlay, PGeom, PickKind, PlTool, MARKER_H, TITLE_H, TRACKS};
-
-/// Default pixels per bar (the zoom is `State::playlist_bar_w`).
-pub const BAR_W: f32 = 60.0;
 
 // Clip colours (spec: ui/playlist.md §2).
 const CLIP_BORDER: u32 = 0x353c41;

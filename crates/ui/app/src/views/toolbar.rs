@@ -13,6 +13,7 @@ use ui::{Font, Rect};
 use super::{menus, sunken, tool_button, FrameInfo};
 use crate::app::{Action, Live, State, Ui, Util, Win};
 use crate::icons::{self, Icon};
+pub use crate::toolbar::Opts;
 use crate::toolbar::{place, At, BarHit, Moving, Panel, Placed, Target, Tile, PANELS, ROW_H};
 
 /// The ▶ arrow's width at the band's right end.
@@ -38,54 +39,6 @@ pub fn fit(s: &State, width: f32) -> f32 {
             super::hide_caption_controls(s) && !s.bar.editing,
         ),
     )
-}
-
-/// The Toolbars menu's switches (spec: ui/toolbar-menu.md §8): app-wide, kept in `settings.txt` across runs but for
-/// Hide.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Opts {
-    /// Group and row separator lines (§2).
-    pub separators: bool,
-    /// Square buttons without face and edges (§3).
-    pub flat: bool,
-    /// The floating hint bar at the window's bottom-left (§4).
-    pub hint_bar: bool,
-    /// Toolbar and menu bar hidden, the browser and workspace up to the window's top (§5).
-    pub hidden: bool,
-    /// Show detected MIDI chords near the status bar (§1): the chord of the keys held on a MIDI device, the typing
-    /// keyboard or the touch keyboard, named in the status panel and the hint bar.
-    pub chords: bool,
-}
-
-impl Default for Opts {
-    fn default() -> Self {
-        Opts { separators: true, flat: false, hint_bar: false, hidden: false, chords: false }
-    }
-}
-
-impl Opts {
-    /// The switches kept in `settings.txt` (`toolbar_separators`, `toolbar_flat_buttons`, `toolbar_hint_bar`); the
-    /// default for one that is missing. Hide is not kept: a start shows the toolbar.
-    pub fn load() -> Opts {
-        use crate::settings_file::flag;
-        let d = Opts::default();
-        Opts {
-            separators: flag("toolbar_separators", d.separators),
-            flat: flag("toolbar_flat_buttons", d.flat),
-            hint_bar: flag("toolbar_hint_bar", d.hint_bar),
-            hidden: false,
-            chords: flag("toolbar_midi_chords", d.chords),
-        }
-    }
-
-    /// Keeps the switches but Hide for the next start.
-    pub fn save(&self) {
-        use crate::settings_file::set_flag;
-        set_flag("toolbar_separators", self.separators);
-        set_flag("toolbar_flat_buttons", self.flat);
-        set_flag("toolbar_hint_bar", self.hint_bar);
-        set_flag("toolbar_midi_chords", self.chords);
-    }
 }
 
 /// The Toolbars menu entries that work (§8).

@@ -11,6 +11,7 @@
 // spec: ui/settings.md, ui/plugin-manager.md
 
 
+pub use crate::settings_window::denominator_text;
 use ui::kit::lemon as lk;
 use ui::kit::{self, Dir};
 use ui::{Color, Font, Rect};
@@ -278,12 +279,6 @@ pub fn number_range(label: &str) -> Option<(u16, u16)> {
         .or_else(|| crate::prefs::find_number(label).map(|n| (n.min, n.max)))
 }
 
-/// The Denominator box's text for `steps` per beat: 16 / steps (spec: flp/engine-events.md "Project"); steps that make
-/// no signature (3) show the quotient to two decimals.
-pub fn denominator_text(steps: u16) -> String {
-    let steps = steps.max(1);
-    if 16 % steps == 0 { (16 / steps).to_string() } else { format!("{:.2}", 16.0 / f64::from(steps)) }
-}
 /// Project ▸ Advanced: "play truncated notes" (event 30; spec: audio/song-structure.md "Play truncated notes").
 pub const TRUNCATED_CHECK: &str = "Play truncated notes in clips";
 /// Project ▸ Playlist: "Automatic crossfades" (event 44; spec: ui/settings-choices.md "Project"). Its neighbour,

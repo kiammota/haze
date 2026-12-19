@@ -183,7 +183,7 @@ pub struct State {
     /// The time display's mode and middle unit (spec: ui/time-display.md): app-wide, for the session.
     pub clock: crate::clock::Clock,
     /// The Toolbars menu's switches (spec: ui/toolbar-menu.md §8): app-wide, for the session.
-    pub toolbar: views::toolbar::Opts,
+    pub toolbar: crate::toolbar::Opts,
     /// The toolbar's layout, its editor and the user's presets (spec: ui/toolbar-menu.md §8).
     pub bar: crate::toolbar::Bar,
     pub message: Option<String>,

@@ -108,3 +108,6 @@ pub(crate) use self::render_jobs::render_dir;
 mod integration;
 
 pub(crate) mod waveform;
+
+/// Default pixels per bar (the zoom is `State::playlist_bar_w`).
+pub const BAR_W: f32 = 60.0;

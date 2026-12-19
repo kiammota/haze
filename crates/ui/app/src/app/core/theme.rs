@@ -4,7 +4,7 @@ use crate::app::*;
 pub(in crate::app) fn bar_text(p: &Project) -> String {
     let (beats, steps) = p.bar();
     if p.bar_is_signature() {
-        format!("Time signature: {beats}/{}", views::settings::denominator_text(steps))
+        format!("Time signature: {beats}/{}", crate::settings_window::denominator_text(steps))
     } else {
         format!("Time division: {beats} beats of {steps} steps")
     }

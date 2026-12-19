@@ -172,3 +172,10 @@ pub use self::interaction::filter_edit_menu;
 pub use self::interaction::length_menu;
 pub use self::interaction::outputs;
 pub use self::interaction::outputs_menu;
+
+pub const ROW_H: f32 = 30.0;
+pub const STEP_W: f32 = 16.0;
+/// Default outer size (§1): 16 steps, FL's 499 px plus Haze's wider name button (§17).
+pub const DEFAULT_SIZE: (f32, f32) = (499.0 + NAME_W - FL_NAME_W, 246.0);
+/// Smallest height: one row (§5).
+pub const MIN_H: f32 = 96.0 + ROW_H;

@@ -12,6 +12,12 @@ use crate::prefs::*;
 mod state;
 pub use state::{InfoEdit, InfoField, SettingsUi};
 
+/// The Denominator box's text for `steps` per beat: 16 / steps (spec: flp/engine-events.md "Project"); steps that make
+/// no signature (3) show the quotient to two decimals.
+pub fn denominator_text(steps: u16) -> String {
+    let steps = steps.max(1);
+    if 16 % steps == 0 { (16 / steps).to_string() } else { format!("{:.2}", 16.0 / f64::from(steps)) }
+}
 /// The grey, unclickable heading rows of combo `c`'s menu: (the choice each stands above, its text).
 fn headings(c: &Combo) -> &'static [(usize, &'static str)] {
     if c.key == RESAMPLING_QUALITY.key {

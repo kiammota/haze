@@ -13,14 +13,9 @@ use crate::app::{Action, Live, Scroll, State, Ui, Win};
 use crate::clip_colors::NAME_MIX;
 use crate::icons::{self, Icon};
 use crate::knobs::KnobId;
+pub use crate::rack::{DEFAULT_SIZE, MIN_H, ROW_H, STEP_W};
 use crate::rack::{self as rk, FillHit, FillType, Tab};
 
-pub const ROW_H: f32 = 30.0;
-pub const STEP_W: f32 = 16.0;
-/// Default outer size (§1): 16 steps, FL's 499 px plus Haze's wider name button (§17).
-pub const DEFAULT_SIZE: (f32, f32) = (499.0 + rk::NAME_W - rk::FL_NAME_W, 246.0);
-/// Smallest height: one row (§5).
-pub const MIN_H: f32 = 96.0 + ROW_H;
 /// Space above the first row and below the last one inside the rows panel.
 const PAD: f32 = 18.0;
 /// Graph editor panel height (§14), its tab row included.
