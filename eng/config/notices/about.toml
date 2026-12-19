@@ -1,4 +1,4 @@
-# cargo-about's settings for the Rust crates' section of THIRD-PARTY-NOTICES.txt (`cargo run -p notices`).
+# cargo-about's settings for the Rust crates' section of THIRD-PARTY-NOTICES.txt (`python -m eng.scripts.validation.notices --generate`).
 
 # The licences Haze takes the crates under, all compatible with the GPL version 3. For a crate that offers a
 # choice ("MIT OR Apache-2.0"), the first one here that it offers is the one whose text the notices carry.
@@ -6,6 +6,7 @@ accepted = [
     "MIT",
     "MIT-0",
     "0BSD",
+    "CC0-1.0",
     "BSD-2-Clause",
     "BSD-3-Clause",
     "ISC",
