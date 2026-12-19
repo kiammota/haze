@@ -736,10 +736,6 @@ pub fn apply_as(s: &mut State, f: impl FnOnce(&State, Vec<Note>) -> Vec<Note>, s
     true
 }
 
-fn len_of(n: &Note, step: u32) -> u32 {
-    if n.length == 0 { step } else { n.length }
-}
-
 /// Move the start `k` (0..=1) of the way to the nearest `step` line; unless `starts_only`, round the length to
 /// whole steps the same way (at least one step).
 pub fn quantize(mut n: Note, step: u32, k: f32, starts_only: bool) -> Note {
