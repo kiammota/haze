@@ -1595,6 +1595,10 @@ mod tests {
         let second = std::fs::read(&target).unwrap();
         assert_eq!(first, second);
         assert!(target.with_extension("hz.bak").is_file());
+        let changed = vec![55u8; 4096];
+        write_atomic_v2(&target, "Haze test", "project-id", 96, Some(140.0), &changed, &[], &[], &patterns).unwrap();
+        assert_eq!(std::fs::read(target.with_extension("hz.bak")).unwrap(), second);
+        assert_eq!(read_project(&target).unwrap(), changed);
     }
 
     #[test]
