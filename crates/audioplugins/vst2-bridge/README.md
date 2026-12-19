@@ -1,6 +1,8 @@
-# vst2-bridge (`audioplugins/vst2-bridge`)
+# `vst2-bridge` (`audioplugins/vst2-bridge`)
 
-Out-of-process 32-bit VST2 bridge.
+## Overview
+
+The 32-bit VST2 bridge hosts legacy plugins in a separate helper process.
 
 ## Responsibilities
-- Hosts 32-bit VST2 plugins in a separate helper process (`haze-bridge32`) and communicates audio, MIDI, and parameters over IPC with `audioplugins/vst2`.
+- Host 32-bit VST2 plugins in the `haze-bridge32` helper process and communicate audio, MIDI, and parameters over IPC with `audioplugins/vst2`.

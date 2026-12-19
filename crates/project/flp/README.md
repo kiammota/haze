@@ -1,7 +1,9 @@
-# flp (`project/flp`)
+# `flp` (`project/flp`)
 
-FL Studio project file (`.flp`) parser and serializer.
+## Overview
+
+The FLP crate reads and writes FL Studio project files and maps their contents to the Haze project model.
 
 ## Responsibilities
-- Reads and writes FLP binary chunks and events.
-- Maps FL Studio project data to and from `project/model` types.
+- Read and write FLP binary chunks and events.
+- Map FL Studio project data to and from `project/model` types.

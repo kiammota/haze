@@ -2,6 +2,8 @@
 
 <img alt="ASIO Compatible logo" src="logo/ASIO-compatible-logo-Steinberg-TM-BW.png" width="96">
 
+## Overview
+
 The files an ASIO host needs from Steinberg's ASIO SDK, which asio-sys compiles into Haze's Windows build
 (ASIO output, `src/device/asio.rs`). `.cargo/config.toml` points asio-sys here (`CPAL_ASIO_DIR`), so the build does
 not download the SDK.

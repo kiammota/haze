@@ -1,5 +1,7 @@
 # Playlist shortcuts
 
+## Overview
+
 The Playlist handles these shortcuts while it has editing focus. Inline text editors and dialogs retain keyboard input. Clip moves use the Playlist snap setting, and group membership is respected by selection and editing.
 
 | Keys | Action |

@@ -1,5 +1,7 @@
 # The control plane
 
+## Overview
+
 Scripts, tests, controllers and AI assistants can read and change a Haze project through the control
 plane. Every change goes through one entry point, so each one is an undo step, named after the client that made it,
 and clients can be limited to reading or to proposing changes that the user accepts.
@@ -83,7 +85,7 @@ params) and two of their own: -32000 when a command fails (an id that names noth
 changed) and -32001 when the client's level does not allow the method. A request without an `id` is a notification
 and gets no answer.
 
-## Ids
+## IDs
 
 Channels, patterns, mixer tracks, playlist clips, arrangements and mixer-slot plugins have ids: numbers that stay
 with them when other things are added, moved or deleted. `state` shows them; commands take them. A deleted thing's id

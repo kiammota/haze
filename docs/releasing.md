@@ -1,5 +1,7 @@
 # Releasing Haze
 
+## Overview
+
 Haze is released by [.github/workflows/release.yml](../.github/workflows/release.yml) on two channels. Each
 build updates itself on its own channel. A build from source has no channel and never updates itself.
 
@@ -39,7 +41,7 @@ The release notes come from [eng/packaging/release-notes.md](../eng/packaging/re
 open the builds, including the macOS steps past Gatekeeper), followed by GitHub's list of the pull requests since the
 previous release on that channel. The first release on a channel has no such list.
 
-## What makes a nightly look like one
+## Nightly build identity
 
 With `HAZE_CHANNEL=nightly`, a build has the Nightly logo and its own name, Haze Nightly, so that it can sit
 beside a tagged release on one computer: the two share the user folder (settings, projects), but keep their updates
@@ -50,7 +52,7 @@ apart.
 | Windows | The `.exe`'s file name, icon and version resource, the window's title | `assets/haze-nightly.ico` |
 | Linux | The AppImage's file name, desktop entry and icon, the window's app id and icon | `assets/haze-nightly.png` |
 | macOS | The app's name, identifier and icon | `assets/haze-nightly.car` and `.icns` |
-| Startup splash | The moon, its craters, the night sky and the stars | `crate::logo`'s `NIGHTLY_*`, [splash.rs](../crates/ui/app/src/splash.rs) |
+| Startup splash | The moon, its craters, the night sky and the stars | `crate::logo`'s `NIGHTLY_*`, [splash.rs](../crates/haze/src/splash.rs) |
 
 All of these are in `crates/ui/app/assets` and are committed, so a build needs no tools to make them. To change them,
 edit the sources in `assets/logo`, then regenerate:
@@ -90,7 +92,7 @@ A copy that can't replace itself says so and doesn't offer the update:
 To try an update against a server of your own, set `HAZE_UPDATE_BASE` to its releases URL. The manifest must
 still be signed with the release key. `HAZE_NO_UPDATE_CHECK=1` turns off the check at start.
 
-## Going live (once)
+## Initial release setup
 
 Merging the workflow publishes nothing: its schedule stays off, and a run by hand refuses to start without the signing
 key. In this order:
@@ -180,7 +182,7 @@ The workflow refuses a tag that isn't `vMAJOR.MINOR.PATCH`, doesn't match `Cargo
 Once the first alpha is out, nightlies and builds from source stop being "pre-alpha": change `stage_of` in
 [version.rs](../crates/project/session/src/version.rs).
 
-## Testing the workflow's scripts
+## Testing release scripts
 
 `python -m unittest discover -s eng/tests -p "test_*.py"` tests the release plan and manifest without building
 anything, and CI runs it. CI also

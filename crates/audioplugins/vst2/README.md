@@ -1,6 +1,8 @@
-# vst2 (`audioplugins/vst2`)
+# `vst2` (`audioplugins/vst2`)
 
-VST2 plugin format host.
+## Overview
+
+The VST2 host loads plugins directly or delegates 32-bit plugins to the separate bridge process.
 
 ## Responsibilities
-- Loads and processes VST2 plugins directly in-process or delegates 32-bit plugins to `audioplugins/vst2-bridge`.
+- Load and process VST2 plugins in-process or delegate 32-bit plugins to `audioplugins/vst2-bridge`.

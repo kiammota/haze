@@ -1,6 +1,8 @@
-# clap (`audioplugins/clap`)
+# `clap` (`audioplugins/clap`)
 
-CLAP plugin format support.
+## Overview
+
+The CLAP host loads external CLAP plugins and exposes linked built-in plugins through the CLAP interface.
 
 ## Responsibilities
-- Hosts external CLAP plugins and exposes linked built-in Haze plugins through the CLAP ABI.
+- Host external CLAP plugins and expose linked built-in Haze plugins through the CLAP ABI.

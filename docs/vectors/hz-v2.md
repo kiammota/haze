@@ -1,5 +1,7 @@
 # HZ v2 Golden Vectors
 
+## Overview
+
 These vectors are normative encoding examples. Golden test files SHALL include an empty project,
 one complete pattern and one complete automation.
 

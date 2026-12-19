@@ -1,10 +1,12 @@
 # Contributing to Haze
 
+## Overview
+
 Haze is an open-source digital audio workstation built in Rust, focused on performance, reliability, creative freedom, interoperability, and an intuitive music production workflow.
 
 Community contributions are welcome, regardless of experience level. You do not need to be an audio engineer or an experienced Rust developer to contribute.
 
-## Ways to Contribute
+## Ways to contribute
 
 - **Audio and DSP:** Improve audio processing, real-time performance, instruments, effects, mixing, and routing.
 - **UI and UX:** Improve usability, accessibility, visual consistency, editing workflows, and graphical performance.
@@ -17,7 +19,7 @@ Community contributions are welcome, regardless of experience level. You do not 
 
 Musicians, producers, designers, and testers are just as welcome as developers.
 
-## Getting Started
+## Getting started
 
 Browse the repository's issues to find something that matches your interests.
 
@@ -32,7 +34,7 @@ For significant features or architectural changes, open an issue to discuss the 
 
 Small fixes and improvements can be submitted directly through a pull request.
 
-## Development Workflow
+## Development workflow
 
 ### 1. Fork and branch
 
@@ -94,7 +96,7 @@ Describe:
 
 Include screenshots or recordings for visual changes and benchmark results for performance improvements whenever possible.
 
-## Engineering Principles
+## Engineering principles
 
 Haze follows a modular architecture designed to remain maintainable as the project grows.
 
@@ -134,7 +136,11 @@ Changes affecting project loading, saving, serialization, or plugin state must p
 
 Backward compatibility should be considered when modifying persistent formats.
 
-## Reporting Bugs
+## Documentation
+
+Write repository documentation and public API descriptions in English. Follow the [documentation style guide](docs/documentation-style.md) for structure, terminology, examples, and verification.
+
+## Reporting bugs
 
 When reporting a bug, provide as much relevant information as possible:
 
@@ -147,7 +153,7 @@ When reporting a bug, provide as much relevant information as possible:
 
 For project-specific issues, provide a minimal reproducible project whenever possible.
 
-## Suggesting Features
+## Suggesting features
 
 Feature proposals should explain the problem being solved, the intended workflow, and the expected benefit to users.
 
@@ -155,7 +161,7 @@ References to existing DAWs are welcome, but Haze is not required to reproduce t
 
 Original approaches and improvements are encouraged.
 
-## Licensing and Clean-Room Engineering
+## Licensing and clean-room engineering
 
 Haze is licensed under **GPL-3.0-or-later**.
 

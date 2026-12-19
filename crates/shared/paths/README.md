@@ -1,7 +1,9 @@
-# paths (`shared/paths`)
+# `paths` (`shared/paths`)
 
-Cross-platform filesystem path resolution.
+## Overview
+
+The paths crate resolves platform-specific locations for projects, preferences, caches, presets, and plugins.
 
 ## Responsibilities
-- Resolves OS-appropriate directories for user projects, preferences, caches, factory data, and plugin search paths on Windows, macOS, and Linux.
-- Kept as a minimal leaf crate so plugins and headless tools can depend on it without pulling in UI or audio dependencies.
+- Resolve OS-appropriate directories for user projects, preferences, caches, factory data, and plugin search paths on Windows, macOS, and Linux.
+- Keep the crate independent of UI and audio dependencies for use by plugins and headless tools.

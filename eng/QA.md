@@ -1,5 +1,9 @@
 # Haze QA
 
+## Overview
+
+This guide describes native window smoke tests and reproducible performance checks for Haze.
+
 ## Native window smoke tests
 
 On Linux, install Xvfb, Weston, the X11 and Wayland libraries, and the normal Rust build dependencies. Run

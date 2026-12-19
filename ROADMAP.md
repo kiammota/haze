@@ -2,6 +2,8 @@
 
 **Status:** planned · **Baseline:** main, 2026-12-18 · **Goal:** a reliable first public alpha for everyday music production.
 
+## Overview
+
 The release prioritizes stability, responsiveness and coherent editing over new architectural experiments. Check an item only after implementation, regression tests and manual verification. P0 blocks release; P1 is the intended workflow scope; P2 is optional polish. Existing functionality listed below must be verified, not rewritten automatically.
 
 ## 1. Runtime stabilization (P0)
@@ -93,7 +95,7 @@ Keep one active workstream at a time. Each task should state the reproduction or
 - [Runtime stabilization audit](docs/runtime-stabilization.md)
 - [README](README.md)
 - [Feature status](docs/status.md)
-- [Performance report](PERFORMANCE_REPORT.md)
+- [Backend and interaction profiling](docs/backend-interaction-profiling.md)
 - [CLAP isolation](docs/plugin-process-isolation.md)
 - [HazeTune](docs/haze-tune.md)
 - [Workspace](Cargo.toml)

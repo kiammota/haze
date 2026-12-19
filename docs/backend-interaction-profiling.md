@@ -1,5 +1,7 @@
 # Backend and interaction profiling
 
+## Overview
+
 Measurements were taken on Windows with the optimized dev profile. They are software measurements and do not establish physical display or audio latency.
 
 ## Playlist drag

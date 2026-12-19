@@ -1,6 +1,8 @@
-# audioplugins
+# `audioplugins`
 
-Plugin hosting, bridging, and built-in plugin toolkit infrastructure.
+## Overview
+
+The plugin layer hosts external formats and provides shared infrastructure for Haze's built-in plugins.
 
 ## Modules
 - [`host/`](./host) — Unified plugin instance trait and audio/MIDI/parameter buffer abstractions.

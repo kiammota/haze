@@ -1,5 +1,7 @@
 # Alpha checklist
 
+## Overview
+
 What stands between Haze and its first alpha: a fully functional DAW at FL Studio parity. Third-party plugins
 (CLAP, VST3, VST2) are not part of the alpha bar; hosting them already works, and the rest of that work comes later.
 
@@ -117,14 +119,14 @@ Greyed-out controls and partial features. These can land alongside the blockers.
   native window of its own), and last Assign to new / Unassign from Audio track(s) and Select ▸ Channels and playlist
   tracks routed to this track (audio tracks, [track_links.rs](../crates/project/session/src/track_links.rs)) were enabled.
   Scaling ▸ is greyed for a slot without a hosted plugin, "(no saved states)" when none is saved. Not counted: the
-  layout combo's seven other layouts ([mixer.rs](../crates/ui/app/src/mixer.rs)). Still greyed as of 2026-12-04: the
+  layout combo's seven other layouts ([mixer/](../crates/ui/app/src/mixer/mod.rs)). Still greyed as of 2026-12-04: the
   latency menus' Set from and Bypass track latency compensation (Adjust position of recorded audio and Delay audio
   output work since then), and Override global mapping... on the mixer knobs
 - [x] **Playlist right-click menus.** None greyed out since 2026-10-30: the last five, the picker's Change icon and
   the plugin window's Link all parameters..., Change icon..., Save channel state as... and Browse channel states, work
   as Haze's design (Change icon is kept for the session only). This counts greyed entries only: entries of the
   original that Haze does not have are left out of these menus
-  ([playlist.rs](../crates/ui/app/src/playlist.rs), [channel_states.rs](../crates/ui/app/src/channel_states.rs))
+  ([playlist/](../crates/ui/app/src/playlist/mod.rs), [channel_states.rs](../crates/ui/app/src/channel_states.rs))
 - [x] **Channel rack right-click menus.** 6 of the rack's own entries greyed out on 2026-11-02, counted entry by
   entry after 29 more were enabled (Receive notes from ▸ Unlock and Computer keyboard, Switch auto-bypass for all
   plugins, Change icon ▸, Show waveform preview, MIDI channel through, Restretch all, Detached and Patcherize, as
@@ -144,7 +146,7 @@ Greyed-out controls and partial features. These can land alongside the blockers.
   not described), and Edit automation in piano roll on the swing knob, the mixer box and the LED (the piano roll has
   no lane for the main swing, a channel's mixer track or its switch; greyed in the original too, which also greys Edit
   events in new window there, 2026-11-02)
-  ([rack.rs](../crates/ui/app/src/rack.rs), [burn_midi.rs](../crates/ui/app/src/burn_midi.rs)). These stay greyed
+  ([rack/](../crates/ui/app/src/rack/mod.rs), [burn_midi.rs](../crates/ui/app/src/burn_midi.rs)). These stay greyed
   for the alpha (decided 2026-11-02): each waits on something Haze does not have yet or on what the original
   does, listed under "After the alpha"
 - [x] **Main menu bar.** 2 of its 137 entries greyed out on 2026-10-30, counted entry by entry after Save audio
@@ -205,7 +207,7 @@ the alpha; the larger gaps it found are on the roadmap.
 
 - [ ] **Consolidate and Export all playlist tracks leave out plugins.** Both render without hosted instruments and
   effects, so plugin channels come out silent; Consolidate still mutes the source clips
-  ([playlist.rs](../crates/ui/app/src/playlist.rs))
+  ([playlist/](../crates/ui/app/src/playlist/mod.rs))
 - [ ] **The playlist's bars are always 4 beats.** Its bars, ruler and Bar snap ignore the project's time signature and
   time signature markers
 - [ ] **Menus show keys that do something else.** The playlist's ▸ Select menu (Ctrl+Enter, Shift+C), the mixer track

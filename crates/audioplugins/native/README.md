@@ -1,6 +1,8 @@
-# native (`audioplugins/native`)
+# `native` (`audioplugins/native`)
 
-Built-in native DSP plugin host/adapter.
+## Overview
+
+The native plugin adapter exposes optional FL-native implementations through Haze's common plugin interface.
 
 ## Responsibilities
-- Bridges optional FL-native plugin implementations into the unified `host` interface when the `fl-native` feature is enabled.
+- Bridge optional FL-native plugin implementations into the unified `host` interface when the `fl-native` feature is enabled.

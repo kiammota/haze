@@ -1,5 +1,7 @@
 # Haze engineering
 
+## Overview
+
 Run the engineering CLI from the repository root with Python 3.11 or newer. CI uses Python 3.12. Rust, native SDKs and platform libraries are required for the corresponding builds. Run `python -m eng doctor` to inspect the host.
 
 ## Build and test

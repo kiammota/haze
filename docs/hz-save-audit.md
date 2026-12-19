@@ -2,6 +2,10 @@
 
 Status: implementation audit
 
+## Overview
+
+This audit describes the incremental HZ save path and compares its behavior with the previous synchronous writer.
+
 ## Current before/after summary
 
 Before this implementation, `save_to` called the synchronous project writer on the interface thread:

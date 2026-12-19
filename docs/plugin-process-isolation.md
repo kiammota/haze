@@ -1,5 +1,7 @@
 # CLAP process isolation
 
+## Overview
+
 Haze keeps built-in CLAP plugins and the existing VST hosts in-process. Third-party CLAP plugins discovered by the
 plugin scan are hosted in a child process by default. Set `HAZE_CLAP_IN_PROCESS=1` before launching Haze to opt into
 the previous in-process CLAP host. A helper is the same executable as its parent, started with the private

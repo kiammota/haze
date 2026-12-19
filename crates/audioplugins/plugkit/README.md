@@ -1,6 +1,8 @@
-# plugkit (`audioplugins/plugkit`)
+# `plugkit` (`audioplugins/plugkit`)
 
-Shared UI toolkit for built-in plugin editors.
+## Overview
+
+The plugin toolkit provides shared controls, meters, graphs, and editor widgets for built-in plugins.
 
 ## Responsibilities
-- Reuses `ui/kit`, `ui/theme`, and `audioplugins/hostlink` to deliver consistent knobs, meters, graphs, and controls across Haze's bundled plugins.
+- Reuse `ui/kit`, `ui/theme`, and `audioplugins/hostlink` to deliver consistent knobs, meters, graphs, and controls across Haze's bundled plugins.

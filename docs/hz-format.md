@@ -2,6 +2,8 @@
 
 Status: normative
 
+## Overview
+
 `HZ v2` is Haze's native project container. The file extension MUST be `.hz`. A conforming reader MUST
 be able to reject malformed containers with a precise error and MUST NOT execute plugin state or
 executable metadata found in the file.

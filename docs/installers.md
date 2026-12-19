@@ -1,9 +1,11 @@
 # Installers
 
+## Overview
+
 How Haze is installed on each platform, where it goes, and how installing fits with the updater. The release
 workflow and the updater are in [releasing.md](releasing.md). The decisions here were made on 2026-11-29.
 
-## The rule everything follows
+## Installation and update behavior
 
 **An installer runs once. Every update after that is the updater replacing the program file in place.**
 
@@ -28,7 +30,7 @@ Nothing is signed by a paid certificate on any platform (decided 2026-11-29). Wi
 macOS needs Open Anyway once. Updates the program installs itself don't ask again on either platform: the updater
 downloads them itself, so they carry no downloaded-from-the-internet mark.
 
-## Where things go
+## Installation paths
 
 | | Program | Shortcuts and menu entries | Update downloads |
 |---|---|---|---|
@@ -51,7 +53,7 @@ The plugins for other DAWs, when chosen, go to the per-user plugin folders that 
 These are the folders `python -m eng.scripts.package.plugins --install` uses, so a build from source and an installed copy
 agree on where the plugins are.
 
-### Keeping the paths good for later
+### Stable installation paths
 
 1. **No version in any path or file name** a shortcut or the updater uses. Major versions are not installed side by
    side; an update replaces the one copy.
@@ -102,7 +104,7 @@ An install over an installed copy (an update by hand, or the other installer) do
 from the install record and keeps it. A plugin or desktop shortcut that was left out stays out. (Windows Installer on
 its own would fall back to the defaults here, and so install the plugins the user had declined.)
 
-### The plugins, and plugins it didn't put there
+### Plugin installation and ownership
 
 An installed plugin belongs to the `.msi` that installed it, and uninstalling removes it. So the installer is careful
 about which plugins it takes on:
@@ -117,7 +119,7 @@ about which plugins it takes on:
   back, so a second channel, an update and an uninstall all use the same folders, even when the first install was told
   other folders (`VST3FOLDER` and `CLAPFOLDER` on the `.msi`'s command line) and the later one wasn't.
 
-### Shortcuts that are never made again
+### User-deleted shortcuts
 
 - The shortcuts are made by the first install only. Each is a plain shortcut to the program's path (never an
   "advertised" MSI shortcut, which points at the MSI rather than the program), carrying the channel's AppUserModelID.
@@ -133,7 +135,7 @@ about which plugins it takes on:
 - Only uninstalling removes the shortcuts.
 - Updates never run an installer at all.
 
-### Versions
+### Installer versions
 
 An MSI version is `major.minor.build`, with major and minor at most 255 and build at most 65535, so a nightly's dated
 version can't be used as it is. The `.msi` and the setup `.exe` carry:
@@ -148,13 +150,13 @@ After an update the program is newer than the `.msi` that installed it. That's f
 program with an older one, so repairing or rerunning an older `.msi` keeps the newer program, and a `.msi` older than
 the installed one refuses to install.
 
-### What uninstalling does
+### Uninstallation
 
 It removes the program, the shortcuts, the plugins it installed (from the recorded folders), the install record, and
 what the updater leaves next to the program (`Haze.exe.old`, `.Haze.exe.new`). The user folder is kept. The plugins are shared by
 Haze and its nightly when both installed them: they stay until the last of the two is uninstalled.
 
-### The look
+### Installer appearance
 
 The installers are in Pith, the look of Haze's plugin editors and its website: a dark ground (`#2b2b2b`), grey
 outlined cards, lemon (`#ffe066`) for what is on, Barlow and Cuprum type.
@@ -174,7 +176,7 @@ Installer can only use fonts Windows has.
 The art is drawn by [installer_art.py](../eng/scripts/assets/installer_art.py) from the product's fonts and colours, and committed,
 so a build needs no tools to make it.
 
-### Building them
+### Building Windows installers
 
 [msi.py](../eng/scripts/package/msi.py) builds the `.msi` from the program, the plugins and a version. It needs
 WiX 6.0.2 (a .NET tool) with its Util extension. Install it with `dotnet tool install --global wix --version 6.0.2`
@@ -236,7 +238,7 @@ it offers, once:
 
 Updates replace the file at the same path, so the desktop entry, and any pin to it, never changes.
 
-## The updater, and what installing changes for it
+## Updater behavior for installed builds
 
 Done already: the updater checks the signed manifest, downloads this platform's file, checks its size and SHA-256,
 replaces the program in place and starts it again ([releasing.md](releasing.md)).
@@ -262,14 +264,14 @@ To do with the installers:
 - [ ] macOS: offer to move `Haze.app` to Applications when it is opened from the `.dmg` or from Downloads,
   rather than only saying it can't update itself from there; and the plugins offer.
 
-## The website
+## Download website
 
 The download page offers, per platform, the installer: `Haze.msi`, the
 `.dmg`, the AppImage. While the newest release is a nightly and there is no alpha yet, the nightly is the one offered.
 Until a release has installers it falls back to that release's program files (`Haze.exe`, the zip). The site
 finds the files by these names, so renaming one means changing the site's `scripts/fetch-github-data.mjs` too.
 
-## Trying it
+## Verifying installers
 
 On Windows, with the stable and the nightly `.msi` both:
 

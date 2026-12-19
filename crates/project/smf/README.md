@@ -1,7 +1,9 @@
-# smf (`project/smf`)
+# `smf` (`project/smf`)
 
-Standard MIDI File (`.mid`) reader and writer.
+## Overview
+
+The SMF crate reads and writes Standard MIDI Files, including tracks, notes, tempo maps, and meta events.
 
 ## Responsibilities
-- Parses and encodes SMF header/track chunks, tempo maps, notes, and meta events.
-- Kept as a compact leaf crate under `project/` to avoid unnecessary coupling with `session` or `engine`.
+- Parse and encode SMF header and track chunks, tempo maps, notes, and meta events.
+- Keep the crate independent of `session` and `engine`.

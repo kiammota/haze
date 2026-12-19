@@ -1,7 +1,9 @@
-# theme (`ui/theme`)
+# `theme` (`ui/theme`)
 
-Theming, palette definitions, and visual style configuration.
+## Overview
+
+The theme crate defines semantic colors, visual styles, built-in presets, and FL Studio theme import.
 
 ## Responsibilities
-- Defines `Style` (including global `borderless` mode), semantic color tokens, contrast helpers, and built-in presets.
-- Parses external `.flstheme` files and applies live color/brightness/contrast adjustments.
+- Define `Style` (including global `borderless` mode), semantic color tokens, contrast helpers, and built-in presets.
+- Parse external `.flstheme` files and apply live color/brightness/contrast adjustments.

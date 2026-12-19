@@ -1,7 +1,9 @@
-# dsp (`audio/dsp`)
+# `dsp` (`audio/dsp`)
 
-Digital Signal Processing (DSP) library for real-time audio mathematics.
+## Overview
+
+The DSP crate provides reusable, allocation-free signal-processing routines for the audio engine and built-in plugins.
 
 ## Responsibilities
-- Provides reusable filters, parametric EQ frequency/gain helpers, biquads, dynamics, saturation, and modulation math.
-- Pure, allocation-free routines suitable for the real-time audio thread and shared by both the mixer and built-in plugins.
+- Provide reusable filters, parametric EQ frequency/gain helpers, biquads, dynamics, saturation, and modulation math.
+- Keep shared routines allocation-free for use on the real-time audio thread.

@@ -50,7 +50,7 @@ Haze is under active development. Feature completeness, compatibility, and stabi
 
 See the [feature status](docs/status.md) for detailed implementation progress.
 
-## Development Status
+## Development status
 
 Haze is currently working toward its initial stable release.
 
@@ -68,7 +68,7 @@ Haze is not yet considered production-ready. Keep backups of important projects.
 
 Follow the [roadmap](ROADMAP.md) for upcoming features and development milestones.
 
-## Project Compatibility
+## Project compatibility
 
 Haze uses `.hz` as its native project format.
 
@@ -96,11 +96,11 @@ Haze is designed as a native cross-platform application.
 
 Platform support and backend availability depend on the current build and development status.
 
-## Getting Started
+## Getting started
 
 Visit the [Releases](https://github.com/kiammota/haze/releases) page to check for available builds.
 
-### Building from Source
+### Building from source
 
 Requirements:
 
@@ -116,7 +116,7 @@ cd haze
 cargo run -p haze --release
 ```
 
-### Development Builds
+### Development builds
 
 To skip rebuilding built-in plugins on Linux or macOS:
 
@@ -144,7 +144,7 @@ Haze is built as a modular Rust workspace with explicit boundaries between real-
 | Project | Sessions, serialization and interoperability |
 | Plugins | Native instruments, effects and external plugin hosting |
 
-### Engineering Principles
+### Engineering principles
 
 - Real-time audio safety.
 - Efficient and predictable resource consumption.
@@ -174,8 +174,9 @@ Before contributing, read:
 - [Contribution Guidelines](CONTRIBUTING.md)
 - [Code of Conduct](CODE_OF_CONDUCT.md)
 - [Development Documentation](docs/development.md)
+- [Documentation Index](docs/README.md)
 
-## Origins and Attribution
+## Origins and attribution
 
 Haze originated as a fork of [Lemon Studio](https://github.com/ItsAlphaNeon/Lemon-Studio) and is developed independently, with its own identity, architecture direction, and roadmap.
 
@@ -183,7 +184,7 @@ The project acknowledges the work of its original authors and contributors.
 
 Original copyright notices and applicable third-party licenses are preserved.
 
-See [Authors](AUTHORS.md) and [Third-party Notices](THIRD-PARTY-NOTICES.txt).
+See the [contributor history](https://github.com/kiammota/haze/graphs/contributors) and [third-party notices](THIRD-PARTY-NOTICES.txt).
 
 ## License
 

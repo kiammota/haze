@@ -1,5 +1,7 @@
 # Development notes
 
+## Overview
+
 Build and development notes for Haze. See [installers](installers.md) for packaged builds and
 [release details](releasing.md) for the update process.
 

@@ -1,5 +1,9 @@
 # HZ / FLP fidelity audit
 
+## Overview
+
+This audit records which FLP and HZ data the current readers and writers preserve, including known loss boundaries.
+
 ## Container preservation
 
 The FLP container parser preserves chunk order, raw header payloads, raw unknown chunks and trailing bytes. Unknown

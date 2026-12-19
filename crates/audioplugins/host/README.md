@@ -1,6 +1,8 @@
-# host (`audioplugins/host`)
+# `host` (`audioplugins/host`)
 
-Unified plugin hosting interface.
+## Overview
+
+The host crate defines the common interface for plugin audio, MIDI, parameters, state, and latency.
 
 ## Responsibilities
-- Defines common traits and buffer types for audio processing, parameter automation, state serialization, MIDI events, and latency reporting across all plugin formats.
+- Define common traits and buffer types for audio processing, parameter automation, state serialization, MIDI events, and latency reporting across all plugin formats.

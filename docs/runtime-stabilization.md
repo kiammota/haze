@@ -1,5 +1,7 @@
 # Runtime stabilization audit
 
+## Overview
+
 This document separates repository-verifiable runtime work from gates that require a running Haze
 build and real operating-system/device conditions. Items below remain incomplete until the stated
 acceptance evidence exists; existing implementation or reports are not substitutes for the missing

@@ -1,5 +1,7 @@
 # Factory presets
 
+## Overview
+
 Presets that ship inside Haze. `build.rs` compiles every `.ospreset` file here into the program; they show
 in each plugin window's Presets box (under **Factory**), in the ◀ ▶ order after the user's own presets, and in the
 browser under **Plugin presets › <plugin> › Factory**. They are read-only: users cannot rename or delete them.
@@ -14,7 +16,7 @@ factory-presets/
       <preset name>.ospreset
 ```
 
-## Writing a preset by hand: the parameter-list form
+## Writing a preset with a parameter list
 
 ```
 OSPRESET 1

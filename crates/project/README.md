@@ -1,8 +1,11 @@
-# project
+# `project`
 
-Project data model, live editing session, and file format I/O.
+## Overview
+
+The project layer contains the data model, live editing session, and project and MIDI file formats.
 
 ## Modules
+- [`hz/`](./hz) — Native HZ archive reader and writer, including assets and opaque entries.
 - [`model/`](./model) — Core serializable data structures representing a Haze project.
 - [`session/`](./session) — Live session state, undo/redo history, editing operations, plugin wiring, and factory presets.
 - [`flp/`](./flp) — Reader and writer for FL Studio `.flp` project files.

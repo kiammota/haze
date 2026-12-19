@@ -1,6 +1,8 @@
-# audio
+# `audio`
 
-Core real-time audio and signal-processing layer for Haze.
+## Overview
+
+The audio layer provides real-time rendering and reusable signal-processing primitives.
 
 ## Modules
 - [`engine/`](./engine) — Real-time audio rendering graph, transport scheduler, voice management, mixer routing, sample playback, automation, and offline export.
