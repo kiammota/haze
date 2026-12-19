@@ -150,7 +150,7 @@ def _linux_processes():
 def _macos_processes():
     output = subprocess.run(
         ["ps", "-axo", "pid=,ppid=,rss=,vsz=,time=,comm="],
-        capture_output=True, text=True, check=True, timeout=10,
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, check=True, timeout=10,
     ).stdout
     result = {}
     for line in output.splitlines():
@@ -206,7 +206,7 @@ def gpu_metrics(pids: set[int]) -> dict[int, dict[str, float]]:
     ]
     try:
         proc = subprocess.run(["typeperf", *counters, "-sc", "2", "-si", "1"],
-                              capture_output=True, text=True, errors="replace", timeout=15)
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=15)
         if proc.returncode:
             return {}
         return _parse_gpu_csv(proc.stdout, pids)

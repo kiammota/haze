@@ -137,9 +137,10 @@ def windows_sampler(process):
 
 def mac_sample(pid):
     try:
-        rss = subprocess.check_output(["ps", "-o", "rss=", "-p", str(pid)], text=True).strip()
+        rss = subprocess.check_output(["ps", "-o", "rss=", "-p", str(pid)], text=True,
+                                      stdin=subprocess.DEVNULL, timeout=5).strip()
         return {"peak_rss_bytes": int(rss) * 1024} if rss else {}
-    except (subprocess.CalledProcessError, ValueError):
+    except (OSError, subprocess.SubprocessError, ValueError):
         return {}
 
 

@@ -148,7 +148,8 @@ def start_process(command: Sequence[str], **kwargs) -> subprocess.Popen:
 def _posix_descendants(pid):
     """Find nested tool groups before terminating their owning process."""
     try:
-        result = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, timeout=2)
+        result = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], stdin=subprocess.DEVNULL,
+                                capture_output=True, text=True, timeout=2)
         pairs = [tuple(map(int, line.split())) for line in result.stdout.splitlines() if len(line.split()) == 2]
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return []

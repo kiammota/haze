@@ -63,7 +63,7 @@ jobs:
 
       - name: Check licenses and advisories
         if: runner.os == 'Linux'
-        run: cargo deny check licenses advisories
+        run: cargo deny --locked check licenses advisories
 
       - name: Build
         run: python -m eng build --workspace --all-targets --timeout 7200
@@ -72,21 +72,9 @@ jobs:
       - name: Build the session alone
         run: python -m eng build --check -p session --all-targets --timeout 7200
 
-      # The program builds with its optional parts off (the session's features: VST 3 and VST 2 hosting, the export encoders, MIDI ports, the audio devices, FL Studio's native plugins, the control socket, the plugin windows, each stock plugin), all at once
-      # and one at a time.
+      # Check the program with all optional parts off, each enabled individually, and all enabled.
       - name: Build with features off
-        run: |
-          python -m eng build --check -p haze --no-default-features --all-targets --timeout 7200
-          python -m eng build --check -p haze --no-default-features --features vst3 --all-targets --timeout 7200
-          python -m eng build --check -p haze --no-default-features --features vst2 --all-targets --timeout 7200
-          python -m eng build --check -p haze --no-default-features --features export-flac --all-targets --timeout 7200
-          python -m eng build --check -p haze --no-default-features --features export-mp3 --all-targets --timeout 7200
-          python -m eng build --check -p haze --no-default-features --features export-ogg --all-targets --timeout 7200
-          python -m eng build --check -p haze --no-default-features --features midi-io --all-targets --timeout 7200
-          python -m eng build --check -p haze --no-default-features --features device --all-targets --timeout 7200
-          python -m eng build --check -p haze --no-default-features --features fl-native --all-targets --timeout 7200
-          python -m eng build --check -p haze --no-default-features --features rpc --all-targets --timeout 7200
-          python -m eng build --check -p haze --no-default-features --features plugin-windows --all-targets --timeout 7200
+        run: python -m eng.scripts.validation.features --timeout 7200
 
       # The 32-bit bridge's helper as releases build it (for 32-bit Windows); the tests build and run its 64-bit twin.
       - name: Build the 32-bit bridge
