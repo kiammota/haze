@@ -30,6 +30,7 @@ pub mod level;
 pub mod mixer;
 pub mod num;
 pub mod oversample;
+pub mod parametric;
 pub mod pitch;
 pub mod resample;
 pub mod stretch;
