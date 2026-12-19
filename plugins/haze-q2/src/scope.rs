@@ -13,6 +13,7 @@ pub struct Scope {
     activity: [AtomicU32; dsp::parametric::MAX_BANDS],
     pub position: AtomicU64,
     pub rate: AtomicU32,
+    pub phase: AtomicU32,
     pub readers: AtomicUsize,
 }
 
@@ -23,6 +24,7 @@ impl Default for Scope {
             activity: std::array::from_fn(|_| AtomicU32::new(0)),
             position: AtomicU64::new(0),
             rate: AtomicU32::new(48000.0_f32.to_bits()),
+            phase: AtomicU32::new(0),
             readers: AtomicUsize::new(0),
         }
     }

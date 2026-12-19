@@ -28,6 +28,13 @@ pub enum Shape {
     TiltShelf,
 }
 
+impl Shape {
+    /// Only gain-bearing shapes can apply a dynamic gain contribution.
+    pub fn supports_dynamics(self) -> bool {
+        matches!(self, Self::Bell | Self::LowShelf | Self::HighShelf | Self::TiltShelf)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Routing {
     Stereo,

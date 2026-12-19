@@ -221,6 +221,24 @@ mod tests {
     }
 
     #[test]
+    fn linear_phase_button_is_automatable() {
+        let plugin = HazeQ2::default();
+        let state = Q2State { params: plugin.params.clone(), scope: plugin.scope.clone() };
+        let mut view = View::new(state.clone(), None);
+        let out = view.input(Input::Down {
+            x: 335.0,
+            y: 30.0,
+            button: Button::Left,
+            mods: Default::default(),
+            double: false,
+        });
+        assert!(state.params.linear_phase());
+        assert!(out.iter().any(|o| matches!(o, Output::Param { id, .. } if id == "linear-phase")));
+        let mut canvas = ui::Canvas::new(SIZE.0, SIZE.1, 1.0).unwrap();
+        view.paint(&mut canvas, &theme::current());
+    }
+
+    #[test]
     fn native_menu_and_type_in_use_the_same_parameter_path() {
         let plugin = HazeQ2::default();
         let state = Q2State { params: plugin.params.clone(), scope: plugin.scope.clone() };

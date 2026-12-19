@@ -258,6 +258,15 @@ impl LinearPhase {
         self.spec.hop + self.spec.center
     }
 
+    pub fn latency_at(rate: f64) -> usize {
+        let spec = Spec::for_rate(rate);
+        spec.hop + spec.center
+    }
+
+    pub fn block_size(&self) -> usize {
+        self.spec.hop
+    }
+
     pub fn set_kernel(&mut self, kernel: &LinearKernel) -> bool {
         let copied = self.queued.copy_from(kernel);
         self.pending |= copied;
@@ -287,6 +296,11 @@ impl LinearPhase {
     }
 
     pub fn reset(&mut self) {
+        // The queued kernel is the most recently accepted design. A reset may
+        // arrive before the next hop (or during a previous crossfade).
+        if self.pending {
+            std::mem::swap(&mut self.current, &mut self.queued);
+        }
         for ch in 0..2 {
             self.history[ch].fill((0.0, 0.0));
             self.input[ch].fill(0.0);
@@ -388,6 +402,9 @@ impl LinearPhase {
         } else {
             self.output[0].fill(0.0);
             self.output[1].fill(0.0);
+            // No output is audible while capturing. The next rendered
+            // block can start directly with the latest kernel.
+            self.fade = 0;
         }
         self.history_head = (self.history_head + 1) % spec.parts;
     }
@@ -426,6 +443,36 @@ mod tests {
     use super::*;
     use crate::parametric::Shape;
     use std::f64::consts::TAU;
+
+    #[test]
+    fn reset_keeps_the_latest_queued_kernel_even_during_a_crossfade() {
+        let band = Band { enabled: true, frequency: 1000.0, gain_db: 12.0, q: 1.0, ..Band::default() };
+        let kernel = LinearKernel::design(48000.0, &[band]);
+        for during_fade in [false, true] {
+            let mut eq = LinearPhase::new(48000.0);
+            if during_fade {
+                eq.set_kernel(&LinearKernel::design(48000.0, &[Band { gain_db: -6.0, ..band }]));
+                for _ in 0..eq.block_size() {
+                    eq.process([0.0; 2]);
+                }
+                assert!(eq.fade > 0);
+            }
+            assert!(eq.set_kernel(&kernel));
+            eq.reset();
+            assert!((kernel_gain(&eq.current, 48000.0, 1000.0) - 12.0).abs() < 0.1);
+            let (mut input, mut output) = (0.0_f64, 0.0_f64);
+            for i in 0..eq.latency() + 8192 {
+                let x = (TAU * 1000.0 * i as f64 / 48000.0).sin() as f32 * 0.1;
+                let y = eq.process([x, x])[0];
+                if i >= eq.latency() + 4096 {
+                    input += f64::from(x).powi(2);
+                    output += f64::from(y).powi(2);
+                }
+            }
+            let db = 10.0 * (output / input).log10();
+            assert!((db - 12.0).abs() < 0.2, "{during_fade}: {db} dB");
+        }
+    }
 
     #[test]
     fn unity_has_the_reported_latency_and_reset_clears_history() {

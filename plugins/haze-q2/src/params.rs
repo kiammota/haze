@@ -145,6 +145,7 @@ pub struct Q2Params {
     pub output: FloatParam,
     pub auto_gain: BoolParam,
     pub dynamic_sidechain: BoolParam,
+    pub linear_phase: BoolParam,
     pub spectral: SpectralParams,
     #[cfg(feature = "editor")]
     pub live: Arc<LiveEdits>,
@@ -157,6 +158,7 @@ impl Default for Q2Params {
             output: FloatParam::new("Output", 0.0, FloatRange::Linear { min: -24.0, max: 24.0 }).with_unit(" dB"),
             auto_gain: BoolParam::new("Auto gain", false),
             dynamic_sidechain: BoolParam::new("Band dynamics external sidechain", false),
+            linear_phase: BoolParam::new("Linear phase", false),
             spectral: SpectralParams::default(),
             #[cfg(feature = "editor")]
             live: Arc::default(),
@@ -221,6 +223,17 @@ impl SpectralParams {
 }
 
 impl Q2Params {
+    pub fn linear_phase(&self) -> bool {
+        #[cfg(feature = "editor")]
+        {
+            self.live.value(&self.linear_phase)
+        }
+        #[cfg(not(feature = "editor"))]
+        {
+            self.linear_phase.value()
+        }
+    }
+
     pub fn dynamics(&self, index: usize) -> BandDynamics {
         let b = &self.bands[index];
         macro_rules! value {
@@ -349,7 +362,7 @@ impl Q2Params {
 // The fields remain in the owning Params object for the lifetime of every pointer.
 unsafe impl Params for Q2Params {
     fn param_map(&self) -> Vec<(String, ParamPtr, String)> {
-        let mut result = Vec::with_capacity(MAX_BANDS * (FIELDS.len() + DYNAMIC_FIELDS.len()) + 3 + SPECTRAL_IDS.len());
+        let mut result = Vec::with_capacity(MAX_BANDS * (FIELDS.len() + DYNAMIC_FIELDS.len()) + 4 + SPECTRAL_IDS.len());
         for (i, band) in self.bands.iter().enumerate() {
             for (field, ptr) in FIELDS.into_iter().zip(band.pointers()) {
                 result.push((id(i, field), ptr, format!("Band {}", i + 1)));
@@ -366,6 +379,7 @@ unsafe impl Params for Q2Params {
             }
         }
         result.push(("dynamic-sidechain".into(), self.dynamic_sidechain.as_ptr(), "Band dynamics".into()));
+        result.push(("linear-phase".into(), self.linear_phase.as_ptr(), String::new()));
         result
     }
 }

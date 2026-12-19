@@ -142,9 +142,7 @@ impl DynamicEq {
         }
         self.bands[index] = band;
         detector.configure(band, dynamics, self.rate);
-        let active = band.enabled
-            && dynamics.enabled
-            && matches!(band.shape, Shape::Bell | Shape::LowShelf | Shape::HighShelf | Shape::TiltShelf);
+        let active = band.enabled && dynamics.enabled && band.shape.supports_dynamics();
         if active {
             self.active |= 1 << index;
         } else {

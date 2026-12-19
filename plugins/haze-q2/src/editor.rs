@@ -343,6 +343,11 @@ impl View {
         if right {
             return;
         }
+        if Rect::new(280.0, 18.0, 110.0, 26.0).contains(x, y) {
+            let value = 1.0 - self.vals.norm("linear-phase");
+            self.set("linear-phase".into(), value, true);
+            return;
+        }
         if Rect::new(400.0, 18.0, 106.0, 26.0).contains(x, y) {
             self.display = (self.display + 1) % 3;
             return;
@@ -552,6 +557,7 @@ impl View {
             ^ u64::from(self.display).rotate_left(13)
             ^ u64::from(self.spectral_panel).rotate_left(29)
             ^ u64::from(self.dynamic_panel).rotate_left(30)
+            ^ u64::from(self.state.scope.phase.load(Ordering::Relaxed)).rotate_left(37)
             ^ u64::from(self.selected).rotate_left(7)
             ^ (self.primary as u64).rotate_left(41)
             ^ palette as *const Palette as usize as u64
@@ -611,6 +617,15 @@ impl View {
         let text = Font::new(13);
         c.text(Font::condensed(30, 0).bold(), 22.0, 12.0, t.text, "HazeQ2");
         c.text(small.bold(), 150.0, 27.0, t.text_dim, "PARAMETRIC EQUALIZER");
+        let linear = Rect::new(280.0, 18.0, 110.0, 26.0);
+        let linear_enabled = self.state.params.linear_phase();
+        c.fill_rrect(linear, 5.0, if linear_enabled { t.accent_dim } else { t.window_body });
+        let linear_label = match (linear_enabled, self.state.scope.phase.load(Ordering::Relaxed)) {
+            (true, 3) => "Unavailable",
+            (true, 2) | (false, _) => "Linear phase",
+            _ => "Preparing...",
+        };
+        c.text_center(small.bold(), linear, t.text, linear_label);
         let mode = Rect::new(400.0, 18.0, 106.0, 26.0);
         c.fill_rrect(mode, 5.0, t.window_body);
         c.text_center(small.bold(), mode, t.text, ["Stereo", "Left / Right", "Mid / Side"][self.display as usize]);
@@ -739,6 +754,16 @@ impl View {
             let value = self.vals.text(&id);
             c.fill_rrect(Rect::new(r.x + 5.0, r.y + 28.0, r.w - 10.0, 33.0), 4.0, t.window_body);
             c.text_center(text, Rect::new(r.x + 5.0, r.y + 28.0, r.w - 10.0, 33.0), t.text, &value);
+        }
+        if let Some((x, y)) = self.hover
+            && linear.contains(x, y)
+        {
+            let rate = f64::from(self.rate());
+            let seconds = dsp::parametric::LinearPhase::latency_at(rate) as f64 / rate;
+            let label = format!("Linear phase adds {seconds:.2} s latency");
+            let r = Rect::new(280.0, 46.0, 195.0, 22.0);
+            c.fill_rrect(r, 4.0, t.window_body);
+            c.text_center(small, r, t.text, &label);
         }
         if let Some((x, y)) = self.hover
             && Self::graph().contains(x, y)
