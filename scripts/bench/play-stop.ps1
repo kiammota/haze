@@ -1,5 +1,6 @@
 # Copyright (C) 2026 ItsAlphaNeon
 # SPDX-License-Identifier: GPL-3.0-or-later
+#requires -Version 7.0
 
 [CmdletBinding()]
 param(
@@ -10,10 +11,13 @@ param(
     [int]$PlayingSeconds = 10,
     [int]$AfterStopSeconds = 10,
     [int]$LongIdleSeconds = 60,
-    [int]$StressIterations = 0
+    [int]$StressIterations = 0,
+    [ValidateRange(1, 3600)][int]$ControlTimeoutSeconds = 30,
+    [ValidateRange(1, 3600)][int]$RpcTimeoutSeconds = 15
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '../common/process.ps1')
 $exe = (Resolve-Path -LiteralPath $Executable).Path
 $out = New-Item -ItemType Directory -Force -Path $Output
 $csv = Join-Path $out.FullName 'process.csv'
@@ -25,17 +29,6 @@ function Get-Descendants([int]$ParentId) {
         $child.ProcessId
         Get-Descendants $child.ProcessId
     }
-}
-
-function Invoke-Rpc([System.IO.StreamWriter]$Writer, [System.IO.StreamReader]$Reader, [int]$Id, [string]$Method, [hashtable]$Params = @{}) {
-    $request = @{ jsonrpc = '2.0'; id = $Id; method = $Method; params = $Params } | ConvertTo-Json -Compress
-    $Writer.WriteLine($request)
-    $Writer.Flush()
-    $line = $Reader.ReadLine()
-    if ($null -eq $line) { throw "control connection closed while calling $Method" }
-    $reply = $line | ConvertFrom-Json
-    if ($reply.error) { throw "control $Method failed: $($reply.error.message)" }
-    $reply.result
 }
 
 function Get-GpuBytes([int]$ProcessId, [string]$Suffix) {
@@ -79,31 +72,22 @@ function Record-Phase([System.Diagnostics.Process]$Process, [string]$Phase) {
 }
 
 $process = $null
-$client = $null
-$writer = $null
-$reader = $null
+$control = $null
 try {
     $env:HAZE_USER_DIR = $profile.FullName
     $process = Start-Process -FilePath $exe -ArgumentList @('--serve', $Port, '--control-token', 'haze-memory-bench', '--control-level', 'edit') -WindowStyle Hidden -PassThru
-    $deadline = [DateTime]::UtcNow.AddSeconds(30)
-    do {
-        if ($process.HasExited) { throw "Haze exited before control port opened ($($process.ExitCode))" }
-        try { $client = [System.Net.Sockets.TcpClient]::new('127.0.0.1', $Port); break } catch { Start-Sleep -Milliseconds 100 }
-    } while ([DateTime]::UtcNow -lt $deadline)
-    if ($null -eq $client) { throw "control port $Port did not open" }
-    $stream = $client.GetStream()
-    $writer = [System.IO.StreamWriter]::new($stream)
-    $writer.NewLine = "`n"
-    $reader = [System.IO.StreamReader]::new($stream)
-    Invoke-Rpc $writer $reader 1 'hello' @{ name = 'memory benchmark'; token = 'haze-memory-bench' } | Out-Null
+    $control = Connect-HazeControl -Process $process -Port $Port -TimeoutSeconds $ControlTimeoutSeconds -RpcTimeoutSeconds $RpcTimeoutSeconds
+    $writer = $control.Writer
+    $reader = $control.Reader
+    Invoke-HazeControl $writer $reader 1 'hello' @{ name = 'memory benchmark'; token = 'haze-memory-bench' } | Out-Null
 
     Start-Sleep -Seconds $SettleSeconds
     Record-Phase $process 'baseline'
-    Invoke-Rpc $writer $reader 2 'play' | Out-Null
+    Invoke-HazeControl $writer $reader 2 'play' | Out-Null
     Record-Phase $process 'play'
     Start-Sleep -Seconds $PlayingSeconds
     Record-Phase $process 'playing_10s'
-    Invoke-Rpc $writer $reader 3 'stop' | Out-Null
+    Invoke-HazeControl $writer $reader 3 'stop' | Out-Null
     Record-Phase $process 'stop'
     Start-Sleep -Seconds $AfterStopSeconds
     Record-Phase $process 'after_stop_10s'
@@ -111,29 +95,26 @@ try {
     Record-Phase $process 'after_stop_60s'
     if ($StressIterations -gt 0) {
         for ($i = 1; $i -le $StressIterations; $i++) {
-            Invoke-Rpc $writer $reader (10 + $i * 2) 'play' | Out-Null
+            Invoke-HazeControl $writer $reader (10 + $i * 2) 'play' | Out-Null
             Start-Sleep -Milliseconds 100
-            Invoke-Rpc $writer $reader (11 + $i * 2) 'stop' | Out-Null
+            Invoke-HazeControl $writer $reader (11 + $i * 2) 'stop' | Out-Null
             Start-Sleep -Milliseconds 100
         }
         Record-Phase $process "after_stress_${StressIterations}x"
-        $diagnostics = Invoke-Rpc $writer $reader 999 'diagnostics'
+        $diagnostics = Invoke-HazeControl $writer $reader 999 'diagnostics'
         Write-Output ("stress diagnostics: " + ($diagnostics | ConvertTo-Json -Compress))
     }
-    Invoke-Rpc $writer $reader 4 'close_device' | Out-Null
+    Invoke-HazeControl $writer $reader 4 'close_device' | Out-Null
     Start-Sleep -Seconds 2
     Record-Phase $process 'after_close_device_2s'
-    Invoke-Rpc $writer $reader 5 'trim_memory' | Out-Null
+    Invoke-HazeControl $writer $reader 5 'trim_memory' | Out-Null
     Start-Sleep -Seconds 2
     Record-Phase $process 'after_trim_2s'
     Import-Csv $csv | Format-Table Phase, PrivateBytes, WorkingSetBytes, Threads, Handles, ChildProcesses, TreePrivateBytes, GpuDedicatedBytes -AutoSize
 } finally {
-    if ($writer) { $writer.Dispose() }
-    if ($reader) { $reader.Dispose() }
-    if ($client) { $client.Dispose() }
-    if ($process -and -not $process.HasExited) {
-        $process.CloseMainWindow() | Out-Null
-        if (-not $process.WaitForExit(5000)) { $process.Kill() }
+    try {
+        try { Close-HazeControl $control } finally { Stop-HazeProcess $process }
+    } finally {
+        $env:HAZE_USER_DIR = $oldProfile
     }
-    $env:HAZE_USER_DIR = $oldProfile
 }

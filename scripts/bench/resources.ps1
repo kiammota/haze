@@ -1,5 +1,6 @@
 # Copyright (C) 2026 ItsAlphaNeon
 # SPDX-License-Identifier: GPL-3.0-or-later
+#requires -Version 7.0
 
 [CmdletBinding()]
 param(
@@ -21,6 +22,7 @@ function Get-Descendants {
     }
 }
 
+. (Join-Path $PSScriptRoot '../common/process.ps1')
 $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path -LiteralPath $Executable).Path
 $root = New-Item -ItemType Directory -Path $Output
@@ -108,10 +110,8 @@ try {
     Start-Sleep -Seconds $IdleSeconds
     Record-Tree $process 'after_idle'
 } finally {
-    if ($process -and -not $process.HasExited) {
-        $null = $process.CloseMainWindow()
-        if (-not $process.WaitForExit(5000)) { $process.Kill() }
+    try { Stop-HazeProcess $process } finally {
+        $env:HAZE_USER_DIR = $oldProfile
+        $env:OS_FRAMES = $oldFrames
     }
-    $env:HAZE_USER_DIR = $oldProfile
-    $env:OS_FRAMES = $oldFrames
 }

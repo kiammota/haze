@@ -1,5 +1,6 @@
 # Copyright (C) 2026 ItsAlphaNeon
 # SPDX-License-Identifier: GPL-3.0-or-later
+#requires -Version 7.0
 
 [CmdletBinding()]
 param(
@@ -12,6 +13,7 @@ param(
     [string]$Scenario = 'all'
 )
 
+. (Join-Path $PSScriptRoot '../common/process.ps1')
 $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path -LiteralPath $Executable).Path
 $argument = $null
@@ -62,12 +64,13 @@ $oldFrames = $env:OS_FRAMES
 $oldProfile = $env:HAZE_USER_DIR
 $env:OS_FRAMES = $frames
 $env:HAZE_USER_DIR = $profile.FullName
-$process = if ($argument) {
-    Start-Process -FilePath $exe -ArgumentList $argument -PassThru
-} else {
-    Start-Process -FilePath $exe -PassThru
-}
+$process = $null
 try {
+    $process = if ($argument) {
+        Start-Process -FilePath $exe -ArgumentList $argument -PassThru
+    } else {
+        Start-Process -FilePath $exe -PassThru
+    }
     Start-Sleep -Seconds 5
     $hwnd = $process.MainWindowHandle
     if ($hwnd -eq [IntPtr]::Zero) { throw 'Haze main window was not created' }
@@ -148,10 +151,8 @@ try {
         if ($DurationSeconds -gt $elapsed) { Start-Sleep -Seconds ($DurationSeconds - $elapsed) }
     }
 } finally {
-    if (-not $process.HasExited) {
-        $process.CloseMainWindow() | Out-Null
-        if (-not $process.WaitForExit(5000)) { Stop-Process -Id $process.Id -Force }
+    try { Stop-HazeProcess $process } finally {
+        $env:OS_FRAMES = $oldFrames
+        $env:HAZE_USER_DIR = $oldProfile
     }
-    $env:OS_FRAMES = $oldFrames
-    $env:HAZE_USER_DIR = $oldProfile
 }
