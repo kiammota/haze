@@ -34,4 +34,17 @@ mod tests {
         assert!(out.iter().any(|o| matches!(o, Output::Param { .. })));
         editor.input(Input::Cancel);
     }
+
+    #[test]
+    fn hosted_text_edits_are_reported_and_saved() {
+        let params = std::sync::Arc::new(crate::params::FxParams::new(crate::formula_controller::SPEC));
+        let factory = super::factory(params.clone(), std::sync::Arc::new(crate::Shared::default()));
+        let mut editor = (factory.0)();
+        assert_eq!(editor.text("formula"), Some(String::new()));
+        let out = editor.input(Input::TextNamed { id: "formula".into(), value: "a*b+c".into() });
+        assert!(out.iter().any(|o| matches!(o, Output::Edited)));
+        assert_eq!(editor.text("formula").as_deref(), Some("a*b+c"));
+        let saved = engine::effects::formula_ctrl::Settings::from_state(&params.raw_copy()).unwrap();
+        assert_eq!(saved.formula, "a*b+c");
+    }
 }

@@ -10,12 +10,14 @@
 pub mod dsp;
 #[cfg(feature = "editor")]
 pub mod editor;
+#[cfg(all(feature = "editor", feature = "linked"))]
+mod hosted;
 pub mod params;
 pub mod view;
 
 use std::num::NonZeroU32;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use nih_plug::prelude::*;
@@ -27,6 +29,8 @@ use params::*;
 /// State shared by the audio thread and the editor.
 #[derive(Default)]
 pub struct Shared {
+    /// Whether a hosted editor is open.
+    pub editor_open: AtomicBool,
     /// Notes the editor plays itself (key, velocity, on) when the host does not play them.
     pub previews: Mutex<Vec<(u8, f32, bool)>>,
     /// Keys sounding (bit per key).
@@ -164,13 +168,16 @@ pub struct LemonTrio {
 
 impl Default for LemonTrio {
     fn default() -> Self {
-        LemonTrio {
+        let plugin = LemonTrio {
             params: Arc::new(Osc3Params::default()),
             shared: Arc::new(Shared::default()),
             engine: dsp::Engine::new(44100.0),
             bend: 0.0,
             custom_seen: 0,
-        }
+        };
+        #[cfg(all(feature = "editor", feature = "linked"))]
+        plugkit::inline::register(|| hosted::factory(plugin.params.clone(), plugin.shared.clone()));
+        plugin
     }
 }
 

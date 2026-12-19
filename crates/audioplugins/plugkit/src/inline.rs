@@ -36,6 +36,8 @@ pub trait Editor {
     fn capturing(&self) -> bool;
     /// Changes whenever externally supplied state affects the rendered editor.
     fn revision(&self) -> u64;
+    /// Initial value for a non-parameter text field.
+    fn text(&self, _id: &str) -> Option<String> { None }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +82,7 @@ pub enum Input {
         id: u32,
         value: String,
     },
+    TextNamed { id: String, value: String },
     /// The user chose a file requested by the editor.
     File {
         id: u32,

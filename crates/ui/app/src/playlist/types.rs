@@ -595,6 +595,8 @@ pub enum EditTarget {
     ArrangementName,
     /// The value box of "Enter value..." and whether it reads normalized values (spec: ui/type-in-value.md).
     TypeIn(crate::typein::Target, bool),
+    /// A text field belonging to a hosted plugin editor.
+    InlineText(usize),
     /// A clip handle's Type in value... (spec: ui/playlist-fades-gain.md §2).
     Handle(usize, Handle),
 }

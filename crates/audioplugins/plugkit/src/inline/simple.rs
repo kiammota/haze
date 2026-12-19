@@ -11,6 +11,7 @@ pub enum Action<R> {
     Menu(R, f32, f32),
     TypeIn(String, f32, f32),
     Automate(usize),
+    OpenFile(u32, Vec<String>),
 }
 
 pub trait Logic {
@@ -29,6 +30,7 @@ pub trait Logic {
     fn take_edit(&mut self) -> bool {
         false
     }
+    fn text(&self, _id: &str) -> Option<String> { None }
 }
 
 pub struct Simple<L: Logic> {
@@ -53,6 +55,7 @@ impl<L: Logic> Simple<L> {
                 Action::Lock => Output::Lock,
                 Action::TypeIn(id, x, y) => Output::TypeIn { id, x, y },
                 Action::Automate(i) => Output::Automate(i),
+                Action::OpenFile(id, extensions) => Output::OpenFile { id, extensions },
                 Action::Menu(request, x, y) => {
                     let def = self.logic.menu(&request);
                     let mut commands = Vec::new();
@@ -115,6 +118,7 @@ impl<L: Logic> Editor for Simple<L> {
     fn revision(&self) -> u64 {
         self.logic.revision()
     }
+    fn text(&self, id: &str) -> Option<String> { self.logic.text(id) }
 }
 
 fn menu_items<C: Clone>(def: &MenuDef<C>, commands: &mut Vec<C>) -> Vec<MenuItem> {
@@ -153,6 +157,12 @@ macro_rules! linked_editor {
             |p, s| crate::editor::Logic::new(p, s, None));
     };
     (@build $params:ty, $shared:ty, $size:expr, $paint:expr, $revision:expr, $edited:expr, $create:expr) => {
+        $crate::linked_editor!(@custom $params, $shared, $size, $paint, $revision, $edited, $create,
+            |_: crate::editor::Act| None::<$crate::inline::simple::Action<crate::editor::MenuReq>>,
+            |_: &mut crate::editor::Logic, _: $crate::inline::Input| Vec::new());
+    };
+    (@custom $params:ty, $shared:ty, $size:expr, $paint:expr, $revision:expr, $edited:expr, $create:expr,
+        $extra_action:expr, $extra_input:expr) => {
         use crate::editor as e;
         use std::sync::Arc;
         use $crate::inline::{
@@ -215,7 +225,11 @@ macro_rules! linked_editor {
                         a.extend(self.0.leave());
                         a
                     }
-                    _ => Vec::new(),
+                    api::Input::TextNamed { id, value } => {
+                        self.0.typed(&id, &value);
+                        Vec::new()
+                    }
+                    other => ($extra_input)(&mut self.0, other),
                 };
                 acts.into_iter().map(action).collect()
             }
@@ -228,14 +242,19 @@ macro_rules! linked_editor {
             fn take_edit(&mut self) -> bool {
                 ($edited)(&mut self.0)
             }
+            fn text(&self, id: &str) -> Option<String> {
+                Some(self.0.value_text(id))
+            }
         }
         fn action(a: e::Act) -> Action<e::MenuReq> {
+            #[allow(unreachable_patterns)]
             match a {
                 e::Act::Repaint => Action::Repaint,
                 e::Act::Lock => Action::Lock,
                 e::Act::Menu(m, x, y) => Action::Menu(m, x, y),
                 e::Act::TypeIn(id, x, y) => Action::TypeIn(id, x, y),
                 e::Act::Automate(i) => Action::Automate(i),
+                other => ($extra_action)(other).expect("unsupported hosted editor action"),
             }
         }
         pub fn factory(params: Arc<$params>, shared: Arc<$shared>) -> api::EditorFactory {

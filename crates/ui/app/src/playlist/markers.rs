@@ -193,6 +193,7 @@ pub fn start_edit(s: &mut State, target: EditTarget, at: (f32, f32)) {
         EditTarget::MixerGroup(_) | EditTarget::MixerSubmix(_) => String::new(),
         EditTarget::Chords => crate::chord_tool::last(),
         EditTarget::TypeIn(t, norm) => crate::typein_ui::text(s, t, norm),
+        EditTarget::InlineText(_) => String::new(),
         EditTarget::Handle(i, h) => {
             clips(&s.session).get(i).map(|c| crate::clip_handles::text(c, h)).unwrap_or_default()
         }
@@ -205,6 +206,10 @@ pub fn start_edit(s: &mut State, target: EditTarget, at: (f32, f32)) {
 /// Enter in the text box.
 pub fn commit_edit(s: &mut State) {
     let Some(e) = s.playlist.edit.take() else { return };
+    if let EditTarget::InlineText(row) = e.target {
+        crate::app::InlineEditor::commit_text(s, row, &e.text);
+        return;
+    }
     // The name of an arrangement just added or cloned joins that step (`PlaylistState::arr_added`).
     let added = s.playlist.arr_added.take();
     if e.target == EditTarget::ArrangementName {
@@ -317,6 +322,7 @@ pub fn commit_edit(s: &mut State) {
         }
         EditTarget::MemberName(t, k, id) => crate::container_ui::rename(s, t, k, id, &text),
         EditTarget::TypeIn(t, norm) => crate::typein_ui::accept(s, t, norm, &text),
+        EditTarget::InlineText(_) => unreachable!(),
         // Their own steps too. Settled first: they renumber mixer tracks, which moves channels' mixer tracks, part of
         // the playlist's step since audio tracks (`capture`), so the step above would no longer be empty.
         EditTarget::MixerInsert(n) => {

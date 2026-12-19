@@ -71,6 +71,21 @@ impl InlineEditor {
     pub(crate) fn sampler_mut(&mut self) -> Option<&mut super::plugin::InlineSampler> {
         if let Self::Sampler(e) = self { Some(e) } else { None }
     }
+
+    pub(crate) fn commit_text(s: &mut crate::app::State, row: usize, value: &str) {
+        let Some(editor) = s.editor_host.inline(row) else { return };
+        let mut editor = editor.borrow_mut();
+        let Self::Plugin(e) = &mut *editor else { return };
+        let Some((id, initial)) = e.text_target.take() else { return };
+        if value == initial {
+            return;
+        }
+        let out = e.input(api::Input::TextNamed { id, value: value.to_owned() });
+        drop(editor);
+        if out.iter().any(|o| matches!(o, api::Output::Edited)) {
+            edited(s, row);
+        }
+    }
 }
 
 pub(crate) struct HostedEditor {
@@ -86,6 +101,7 @@ pub(crate) struct HostedEditor {
     gestures: BTreeMap<String, f64>,
     known: Option<Vec<u8>>,
     last_press: Option<(std::time::Instant, (f32, f32))>,
+    text_target: Option<(String, String)>,
 }
 
 impl HostedEditor {
@@ -125,6 +141,7 @@ impl HostedEditor {
             gestures: BTreeMap::new(),
             known,
             last_press: None,
+            text_target: None,
         }
     }
 
@@ -432,8 +449,26 @@ impl crate::app::App {
                         InlineEditor::Plugin(e) => Some(e.screen(x, y)),
                         _ => None,
                     });
-                    if let (Some(index), Some(at)) = (param_index(&self.state, row, &id), at) {
-                        crate::typein_ui::open(&mut self.state, crate::typein::Target::Param(row, index), at);
+                    if let Some(at) = at {
+                        if let Some(index) = param_index(&self.state, row, &id) {
+                            crate::typein_ui::open(&mut self.state, crate::typein::Target::Param(row, index), at);
+                        } else if let Some(editor) = self.state.editor_host.inline(row) {
+                            let mut editor = editor.borrow_mut();
+                            if let InlineEditor::Plugin(e) = &mut *editor {
+                                if let Some(text) = e.view.text(&id) {
+                                    e.text_target = Some((id, text.clone()));
+                                    drop(editor);
+                                    crate::playlist::start_edit(&mut self.state, crate::playlist::EditTarget::InlineText(row), at);
+                                    if let Some(edit) = &mut self.state.playlist.edit {
+                                        let len = crate::line_edit::char_len(&text);
+                                        edit.text = text;
+                                        edit.sel = true;
+                                        edit.cursor = len;
+                                        edit.anchor = (len > 0).then_some(0);
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 Output::OpenFile { id, extensions } => {
@@ -456,18 +491,20 @@ impl crate::app::App {
                         self.state.message = Some(message);
                     }
                 }
-                Output::Edited => {
-                    let now = self.state.session.plugins.state(row);
-                    let Some(editor) = self.state.editor_host.inline(row) else { continue };
-                    let mut editor = editor.borrow_mut();
-                    let InlineEditor::Plugin(e) = &mut *editor else { continue };
-                    let before = std::mem::replace(&mut e.known, now.filter(|s| s.len() <= 1 << 20));
-                    let edit = before.map_or(session::presets::WindowEdit::Unknown, session::presets::WindowEdit::From);
-                    session::presets::window_edit_in(&mut self.state.session, row, edit);
-                }
+                Output::Edited => edited(&mut self.state, row),
             }
         }
     }
+}
+
+fn edited(s: &mut crate::app::State, row: usize) {
+    let now = s.session.plugins.state(row);
+    let Some(editor) = s.editor_host.inline(row) else { return };
+    let mut editor = editor.borrow_mut();
+    let InlineEditor::Plugin(e) = &mut *editor else { return };
+    let before = std::mem::replace(&mut e.known, now.filter(|s| s.len() <= 1 << 20));
+    let edit = before.map_or(session::presets::WindowEdit::Unknown, session::presets::WindowEdit::From);
+    session::presets::window_edit_in(&mut s.session, row, edit);
 }
 
 fn menu_items(row: usize, items: Vec<api::MenuItem>) -> Vec<crate::playlist::PItem> {
@@ -494,6 +531,7 @@ mod tests {
         revision: u64,
         published: std::sync::Arc<std::sync::atomic::AtomicU64>,
         ticks: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+        texts: std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>,
     }
 
     impl api::Editor for TestEditor {
@@ -524,6 +562,10 @@ mod tests {
                     self.ticks.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                     Vec::new()
                 }
+                api::Input::TextNamed { id, value } => {
+                    self.texts.lock().unwrap().push((id, value));
+                    vec![Output::Edited]
+                }
                 _ => Vec::new(),
             }
         }
@@ -532,6 +574,9 @@ mod tests {
         }
         fn revision(&self) -> u64 {
             self.revision + self.published.load(std::sync::atomic::Ordering::SeqCst)
+        }
+        fn text(&self, id: &str) -> Option<String> {
+            (id == "formula").then(|| "a+b".into())
         }
     }
 
@@ -551,15 +596,18 @@ mod tests {
         use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
         let published = std::sync::Arc::new(AtomicU64::new(0));
         let ticks = std::sync::Arc::new(AtomicUsize::new(0));
+        let texts = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let factory = api::EditorFactory(std::sync::Arc::new({
             let published = published.clone();
             let ticks = ticks.clone();
+            let texts = texts.clone();
             move || {
                 Box::new(TestEditor {
                     capturing: false,
                     revision: 0,
                     published: published.clone(),
                     ticks: ticks.clone(),
+                    texts: texts.clone(),
                 })
             }
         }));
@@ -599,5 +647,11 @@ mod tests {
         app.cancel_inline_previews();
         assert!(!app.state.editor_host.inline(0).unwrap().borrow().dragging());
         assert!(app.drag.is_none());
+        app.hosted_outputs(0, vec![api::Output::TypeIn { id: "formula".into(), x: 10.0, y: 20.0 }]);
+        let edit = app.state.playlist.edit.as_mut().unwrap();
+        assert_eq!(edit.text, "a+b");
+        edit.text = "a*b".into();
+        crate::playlist::commit_edit(&mut app.state);
+        assert_eq!(*texts.lock().unwrap(), vec![("formula".into(), "a*b".into())]);
     }
 }
