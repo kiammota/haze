@@ -27,6 +27,8 @@ pub struct Available {
 
 pub struct Hosted {
     pub plugin: SharedPlugin,
+    /// State made available by a linked plugin for an editor composed by Haze.
+    pub inline: Option<plugkit::inline::InlineState>,
     /// The channel or slot plugin it plays (`model::Id`): the control plane keeps it with them when rows or slots
     /// move under it (`App::follow_ids`). `Id::NONE` until the next tick takes the id of what is under its key.
     pub owner: model::Id,
@@ -140,6 +142,7 @@ impl Hosted {
             plugin.lock().map(|p| (p.meter(), p.attention(), p.desc().name.clone())).unwrap_or_default();
         Hosted {
             plugin,
+            inline: None,
             owner: model::Id::NONE,
             meter,
             name,
@@ -152,6 +155,12 @@ impl Hosted {
             hide_preset: false,
             sampler_model: None,
         }
+    }
+
+    pub fn with_inline(plugin: SharedPlugin, inline: Option<plugkit::inline::InlineState>) -> Self {
+        let mut hosted = Self::new(plugin);
+        hosted.inline = inline;
+        hosted
     }
 
     /// Locks the instance to read its whole state (a save, an autosave): between two of its blocks
@@ -688,17 +697,18 @@ impl Plugins {
 
     /// `create` with a starting state (the plugin's own saved state format).
     pub fn create_with(&mut self, row: usize, index: usize, state: Option<&[u8]>) -> Result<String, String> {
-        let (plugin, name) = self.instantiate(index, state)?;
-        self.hosted.insert(row, Hosted::new(plugin));
+        let (plugin, name, inline) = self.instantiate(index, state)?;
+        self.hosted.insert(row, Hosted::with_inline(plugin, inline));
         Ok(name)
     }
 
     /// An instance of instrument `index` (of `available`) started from `state`, activated at the device rate, not
     /// hosted under any key (`create_with` hosts it; a channel's container's member, `crate::container`).
-    pub fn instantiate(&mut self, index: usize, state: Option<&[u8]>) -> Result<(SharedPlugin, String), String> {
+    pub fn instantiate(&mut self, index: usize, state: Option<&[u8]>) -> Result<(SharedPlugin, String, Option<plugkit::inline::InlineState>), String> {
         let a = self.available.get(index).ok_or("no such plugin")?.clone();
         self.native_check(&a.desc)?;
-        let plugin = a.lib.clone().create(&a.desc.id)?;
+        let (plugin, inline) = plugkit::inline::capture(|| a.lib.clone().create(&a.desc.id));
+        let plugin = plugin?;
         let mut p = plugin.lock().map_err(|_| "plugin busy")?;
         self.start(&mut *p, &a.desc.name, state)?;
         // Trimmed audio clips start their note further into the sample (spec: plugins/lemon-sampler.md §7).
@@ -730,7 +740,7 @@ impl Plugins {
             }
         }
         drop(p);
-        Ok((plugin, a.desc.name))
+        Ok((plugin, a.desc.name, inline))
     }
 
     /// The pitch-bend range (semitones) instrument `row` takes glides over when it has no tuning of a note (spec:
@@ -750,21 +760,22 @@ impl Plugins {
         state: Option<&[u8]>,
     ) -> Result<String, String> {
         self.drop_key(fx_key(track, slot));
-        let (plugin, name) = self.instantiate_effect(index, state)?;
-        self.hosted.insert(fx_key(track, slot), Hosted::new(plugin));
+        let (plugin, name, inline) = self.instantiate_effect(index, state)?;
+        self.hosted.insert(fx_key(track, slot), Hosted::with_inline(plugin, inline));
         Ok(name)
     }
 
     /// An instance of effect `index` (of `effects`) started from `state`, activated at the device rate, not hosted under
     /// any key (a container's member, `crate::container`).
-    pub fn instantiate_effect(&mut self, index: usize, state: Option<&[u8]>) -> Result<(SharedPlugin, String), String> {
+    pub fn instantiate_effect(&mut self, index: usize, state: Option<&[u8]>) -> Result<(SharedPlugin, String, Option<plugkit::inline::InlineState>), String> {
         let a = self.effects.get(index).ok_or("no such effect")?.clone();
         self.native_check(&a.desc)?;
-        let plugin = a.lib.clone().create(&a.desc.id)?;
+        let (plugin, inline) = plugkit::inline::capture(|| a.lib.clone().create(&a.desc.id));
+        let plugin = plugin?;
         let mut p = plugin.lock().map_err(|_| "plugin busy")?;
         self.start(&mut *p, &a.desc.name, state)?;
         drop(p);
-        Ok((plugin, a.desc.name))
+        Ok((plugin, a.desc.name, inline))
     }
 
     /// Starts a new instance: activated at the device rate, then given its starting `state` (issue #458). Activation
@@ -2362,5 +2373,19 @@ mod state_order_tests {
             pl.create_with(1, 0, None).unwrap();
             assert_eq!(take(&log), ["activate 48000"]);
         }
+    }
+}
+
+#[cfg(test)]
+mod inline_editor_tests {
+    use super::*;
+
+    #[test]
+    fn linked_sampler_exposes_its_editor_state() {
+        let mut plugins = Plugins::builtins();
+        let index = plugins.available.iter().position(|p| p.desc.name == LEMON_SAMPLER).unwrap();
+        plugins.create(0, index).unwrap();
+        type State = (std::sync::Arc<lemon_sampler::params::SamplerParams>, std::sync::Arc<lemon_sampler::Shared>);
+        assert!(plugins.hosted[&0].inline.as_ref().and_then(|state| state.downcast_ref::<State>()).is_some());
     }
 }

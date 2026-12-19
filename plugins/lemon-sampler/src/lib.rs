@@ -757,7 +757,7 @@ pub struct LemonSampler {
 
 impl Default for LemonSampler {
     fn default() -> Self {
-        LemonSampler {
+        let plugin = LemonSampler {
             params: Arc::new(SamplerParams::default()),
             shared: Arc::new(Shared::default()),
             engine: dsp::Engine::new(44100.0),
@@ -765,7 +765,10 @@ impl Default for LemonSampler {
             current: None,
             bend: 0.0,
             offline: false,
-        }
+        };
+        #[cfg(feature = "linked")]
+        plugkit::inline::register(|| (plugin.params.clone(), plugin.shared.clone()));
+        plugin
     }
 }
 

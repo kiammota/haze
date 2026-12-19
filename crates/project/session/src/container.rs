@@ -670,10 +670,10 @@ pub fn sync_containers_in(ses: &mut crate::session::Session) -> Option<String> {
                 None
             };
             match made {
-                Some((plugin, _)) => {
+                Some((plugin, _, inline)) => {
                     let k = MEMBER_KEY + ses.plugins.next_member;
                     ses.plugins.next_member += 1;
-                    ses.plugins.hosted.insert(k, Hosted::new(plugin));
+                    ses.plugins.hosted.insert(k, Hosted::with_inline(plugin, inline));
                     keys.push(Some(k));
                 }
                 None => {

@@ -15,6 +15,7 @@
 
 pub mod levels;
 pub mod linked;
+pub mod inline;
 pub mod live;
 pub mod vals;
 #[cfg(all(feature = "gui", windows))]

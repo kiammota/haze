@@ -56,6 +56,7 @@ flp.workspace = true
 hz.workspace = true
 engine.workspace = true
 hostlink.workspace = true
+plugkit = { path = "../../audioplugins/plugkit", default-features = false }
 clap = { path = "../../audioplugins/clap" }
 native = { path = "../../audioplugins/native", optional = true }
 host.workspace = true
