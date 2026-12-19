@@ -1932,6 +1932,10 @@ impl Engine {
             let new: Vec<Trigger> =
                 self.clips_under_way(tick).into_iter().filter(|t| !before.contains(&t.origin())).collect();
             self.late.extend(new);
+            // A seek can queue notes or clips under way for the next tick. An edit may remove
+            // them before that tick runs; do not let the old queue start them afterward.
+            let scheduled: std::collections::HashSet<Origin> = self.triggers.iter().map(Trigger::origin).collect();
+            self.late.retain(|t| scheduled.contains(&t.origin()));
             let kept: std::collections::HashSet<Origin> =
                 self.triggers.iter().chain(&self.late).map(Trigger::origin).collect();
             let gone = |o: Option<Origin>| o.is_some_and(|o| !kept.contains(&o));
@@ -6840,6 +6844,28 @@ mod tests {
         assert_eq!(end(&pattern(true), &pattern(true)), Some(300), "unchanged: its note off at its end");
         assert_eq!(end(&pattern(true), &pattern(false)), Some(48), "deleted");
         let _ = std::fs::remove_file(&wav);
+    }
+
+    /// A note queued by a seek must not start if the edit removes it before the next tick.
+    #[test]
+    fn deleting_a_truncated_note_before_the_seek_is_rendered_does_not_start_it() {
+        use model::{Clip, ClipSource};
+        let mut playing = song(vec![long_note(0, 300, 0)], vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))]);
+        playing.channels[0].kind = ChannelKind::Plugin;
+        let mut edited = playing.clone();
+        edited.patterns[0].notes.clear();
+        let mut lib = SampleLibrary::default();
+        let log = Arc::new(std::sync::Mutex::new(Rec::default()));
+        let mut old = Engine::new(&playing, &mut lib, 48000, PlayMode::Song);
+        old.set_instrument(0, log.clone());
+        old.set_truncated_on_transport(true);
+        old.seek_tick(48);
+        assert!(!old.late.is_empty(), "the seek queued the held note");
+        let mut new = Engine::new(&edited, &mut lib, 48000, PlayMode::Song);
+        new.set_instrument(0, log.clone());
+        new.continue_from(&mut old);
+        new.render_ticks(24, &mut Vec::new());
+        assert!(got(&log, "on").is_empty(), "a deleted note cannot start from the old seek queue");
     }
 
     // spec: audio/voice-levels.md "The main pitch", audio/automation.md "Project targets": a control point holds the
