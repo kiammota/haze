@@ -622,7 +622,10 @@ fn write_atomic_impl(
     let started = std::time::Instant::now();
     let mut metrics = WriteMetrics::default();
     let old_manifest_and_index = if incremental { read_manifest_and_index(target).ok() } else { None };
-    let old_index = old_manifest_and_index.as_ref().map(|(_, index)| index);
+    // Version 1 used ZIP-level compression, whereas version 2 stores its own
+    // encoded payloads. Re-encode legacy chunks instead of reusing their index.
+    let old_index =
+        old_manifest_and_index.as_ref().map(|(_, index)| index).filter(|index| index.format_version == FORMAT_VERSION);
     let old_entries: BTreeMap<_, _> =
         old_index.into_iter().flat_map(|index| &index.chunks).map(|entry| (entry.name.as_str(), entry)).collect();
     // Keep the previous archive open and copy only the chunks actually reused. Loading every
@@ -1668,6 +1671,52 @@ mod tests {
         assert!(write_atomic_v2(&target, "test", "project-id", 96, None, &project, &[], &[], &[]).is_err());
         assert_eq!(std::fs::read(&target).unwrap(), corrupt);
         assert!(!target.with_extension("hz.bak").exists());
+    }
+
+    #[test]
+    fn hz_v1_zip_compression_migrates_to_v2_on_save() {
+        let target = temp("v1-migration");
+        let project = vec![42u8; 4096];
+        let manifest = serde_json::to_vec(&serde_json::json!({
+            "magic": MAGIC, "format_version": 1, "haze_version": "legacy",
+            "project_id": "legacy-project", "ppq": 96, "bpm": 140.0
+        }))
+        .unwrap();
+        let entries = [
+            (MANIFEST, "manifest", manifest.as_slice()),
+            (PROJECT_CHUNK, "project", project.as_slice()),
+            ("plugins/index.json", "plugin-index", b"[]".as_slice()),
+            ("assets/index.json", "asset-index", b"[]".as_slice()),
+        ];
+        {
+            let mut zip = ZipWriter::new(File::create(&target).unwrap());
+            let mut index = Vec::new();
+            for (name, kind, bytes) in entries {
+                zip.start_file(name, SimpleFileOptions::default().compression_method(CompressionMethod::Deflated))
+                    .unwrap();
+                zip.write_all(bytes).unwrap();
+                index.push(serde_json::json!({
+                    "name": name, "kind": kind, "version": 1, "compressed_size": bytes.len(),
+                    "uncompressed_size": bytes.len(), "crc32": crc32(bytes), "sha256": sha256_hex(bytes),
+                    "codec": "deflate"
+                }));
+            }
+            zip.start_file(INDEX, SimpleFileOptions::default().compression_method(CompressionMethod::Deflated))
+                .unwrap();
+            zip.write_all(&serde_json::to_vec(&serde_json::json!({"format_version": 1, "chunks": index})).unwrap())
+                .unwrap();
+            zip.finish().unwrap();
+        }
+        let original = std::fs::read(&target).unwrap();
+        assert_eq!(read_project(&target).unwrap(), project);
+        let metrics = write_atomic_v2(&target, "current", "ignored", 96, Some(140.0), &project, &[], &[], &[]).unwrap();
+        assert_eq!(metrics.reused_chunks, 0);
+        let (manifest, index) = read_manifest_and_index(&target).unwrap();
+        assert_eq!(manifest.format_version, FORMAT_VERSION);
+        assert_eq!(manifest.project_id, "legacy-project");
+        assert_eq!(index.format_version, FORMAT_VERSION);
+        assert_eq!(read_project(&target).unwrap(), project);
+        assert_eq!(std::fs::read(target.with_extension("hz.bak")).unwrap(), original);
     }
 
     #[test]
