@@ -8,6 +8,10 @@ license.workspace = true
 [lib]
 doctest = false
 
+[[test]]
+name = "platform_smoke"
+harness = false
+
 [dependencies]
 winit = { version = "0.30", default-features = false, features = ["rwh_06", "wayland", "wayland-dlopen", "x11"] }
 softbuffer = "0.4"
