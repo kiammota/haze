@@ -1724,6 +1724,8 @@ pub struct App {
     /// Typing keyboard (spec: ui/typing-keyboard.md): keys held now as (physical key, rack row,
     /// note key), the octave shift, and whether the transport has the project for live notes.
     pub typing_held: Vec<(KeyCode, usize, u16)>,
+    /// Keys held across a transport transition, ignored until physically released.
+    typing_blocked: Vec<KeyCode>,
     /// Keys held now that launched Performance mode slots (spec: ui/performance-mode.md §3), as (physical key, note).
     perf_typed: Vec<(KeyCode, u8)>,
     pub typing_octave: i32,
@@ -2060,6 +2062,7 @@ impl App {
             hover_rect: None,
             damage: Damage::Full,
             typing_held: Vec::new(),
+            typing_blocked: Vec::new(),
             perf_typed: Vec::new(),
             typing_octave: 0,
             mouse_note: None,
@@ -9999,11 +10002,12 @@ impl App {
 
     /// `start_playback` after a recording count-in of `bars` bars (spec: ui/recording.md §3).
     pub fn start_playback_counted(&mut self, bars: u32) {
-        if !self.state.session.transport.playing() {
-            self.typing_release_all();
-        }
+        let starting = !self.state.session.transport.playing();
         let sel = self.selection_loop();
         self.host(|ses| play_in(ses, sel, bars));
+        if starting {
+            self.release_transport_keys();
+        }
     }
 
     /// TOOLS > Stop sound (Ctrl+H): stops playback and every voice, and the effects' tails.
@@ -10068,6 +10072,12 @@ impl App {
     /// the octave keys while the switch is on, or the release of a held note); the caller then
     /// skips the normal shortcut handling. Spec: ui/typing-keyboard.md.
     pub fn typing_key(&mut self, code: KeyCode, pressed: bool, ctrl: bool, alt: bool) -> bool {
+        if let Some(i) = self.typing_blocked.iter().position(|&k| k == code) {
+            if !pressed {
+                self.typing_blocked.remove(i);
+            }
+            return true;
+        }
         // A playlist text box (track / marker name, point value) takes the letters.
         if pressed
             && (self.modal_open()
@@ -10180,6 +10190,12 @@ impl App {
             self.state.session.live(crate::session::Live::NoteOff { row, key });
         }
         self.typing_lit_changed();
+    }
+
+    /// Forget the keyboard's notes after the transport has cancelled their voices.
+    fn release_transport_keys(&mut self) {
+        self.typing_blocked.extend(self.typing_held.iter().map(|h| h.0));
+        self.typing_release_all();
     }
 
     /// Ends the typed notes (and Performance mode keys) whose key `down` says is no longer down, as their release would
@@ -10746,10 +10762,12 @@ impl App {
                     TransportState::Paused => self.state.session.transport.resume(),
                     TransportState::Stopped => self.play_from_stop(),
                 }
+                self.release_transport_keys();
             }
             Action::Stop => {
                 self.perf_transport();
                 self.state.session.transport.stop();
+                self.release_transport_keys();
                 self.record_stopped();
                 // Stop rewinds to where playback started: the song position (or the piano roll's play-start marker)
                 // stays where it was put, so the next start plays from there again; with a time selection, its start.
@@ -11327,6 +11345,7 @@ impl App {
                 self.start_playback();
             }
         }
+        self.release_transport_keys();
     }
 
     /// Graph editor click / drag at a screen point (spec: ui/channel-rack.md §14).
@@ -29440,6 +29459,23 @@ mod tests {
             (beside.0 + 120.0, beside.1 + 40.0),
             "the channel window reopens where it was moved"
         );
+    }
+
+    #[test]
+    fn transport_releases_typed_keys_until_they_are_pressed_again() {
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(test_project());
+        app.state.selected_channel = 1;
+        app.state.toggles.push("typing");
+        assert!(app.typing_key(KeyCode::KeyZ, true, false, false));
+        app.state.session.transport.stop();
+        app.release_transport_keys();
+        assert!(app.typing_held.is_empty());
+        assert!(app.typing_key(KeyCode::KeyZ, true, false, false));
+        assert!(app.typing_held.is_empty(), "a held key cannot retrigger");
+        assert!(app.typing_key(KeyCode::KeyZ, false, false, false));
+        assert!(app.typing_key(KeyCode::KeyZ, true, false, false));
+        assert_eq!(app.typing_held.len(), 1);
     }
 
     /// A typed note whose key is up ends though its release never came (issue #274: on Linux a key let go of over a

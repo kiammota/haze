@@ -82,6 +82,7 @@ impl Engine {
     /// note off for every note they hold once the fade is over and go on being processed, so their releases and their
     /// own effects ring out too, as in FL (spec: audio/transport.md "Tails after Pause and Stop").
     pub fn pause(&mut self) {
+        self.cancel_live_notes();
         if self.fade_out > 0 || self.held {
             return;
         }
@@ -94,6 +95,7 @@ impl Engine {
 
     /// Resume after `pause`: the channels go on from where they were held, fading back in.
     pub fn resume(&mut self) {
+        self.cancel_live_notes();
         if !self.held && self.fade_out == 0 {
             return;
         }
@@ -177,12 +179,21 @@ impl Engine {
             if self.sounding.iter().any(|&(ch, k, end)| ch == c && k == u16::from(key) && end != u64::MAX) {
                 continue;
             }
+            // A busy instrument may still have this preview's start queued for retry.
+            self.inst_missed.retain(|&(ch, note)| {
+                let pending_key = match note {
+                    notes::Note::On { key, .. } | notes::Note::Off(key) | notes::Note::Choke(key, _) | notes::Note::Tune(key, _) => key,
+                };
+                ch != c || pending_key != key
+            });
             if let Some(voices) = self.note_voices.get_mut(c) {
                 voices.forget_key(key);
             }
             if let Some(Ok(mut inst)) = self.channels.get(c).and_then(|ch| ch.instrument.0.as_ref()).map(|i| i.lock()) {
                 let key = self.inst_tuning.get(c).map_or(key, |t| t.sent(key));
-                inst.note_off(0, key);
+                // A one-shot sampler can ignore note-off. Choke the preview so it
+                // cannot continue when the transport resumes.
+                inst.choke(0, key);
             }
         }
         self.voices.retain(|v| v.live.is_none());

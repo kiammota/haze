@@ -2763,6 +2763,9 @@ impl Audio {
     }
 
     fn resume(&mut self) {
+        if let Some(s) = &self.main {
+            s.with(|e| e.cancel_live_notes());
+        }
         // A playback parked while the live engine played: it takes the stream again, coming in from silence (the
         // live engine fades out; the playback delivers its own note offs).
         if let Some((mut e, p)) = self.parked.take() {
@@ -2793,6 +2796,12 @@ impl Audio {
     /// Without `ring` (Stop sound), with no hosted plugin, or at a Stop while tails ring, they are reset at once.
     /// Previews and live notes end.
     fn stop(&mut self, ring: bool) {
+        if let Some(s) = &self.main {
+            s.with(|e| e.cancel_live_notes());
+        }
+        if let Some((e, _)) = self.parked.as_mut() {
+            e.cancel_live_notes();
+        }
         self.keep_gate();
         if let Some(p) = &self.pre {
             drop(p.swap(None, false, 0, false));
@@ -2814,6 +2823,9 @@ impl Audio {
                 self.hand(None, false, RESET_INST | RESET_FX, false);
                 self.library.cool();
             }
+        }
+        if let Ok(mut sounding) = self.shared.sounding.lock() {
+            sounding.clear();
         }
         self.rewind_at = Some(Instant::now() + CLOSE_AFTER);
         self.listen_retry = true;
@@ -3957,6 +3969,35 @@ mod tests {
         for mode in [PlayMode::Song, PlayMode::Pattern(1)] {
             playback_ends_held_preview(mode);
         }
+    }
+
+    #[test]
+    fn transport_transitions_end_keyboard_previews_without_losing_project_notes() {
+        let _sim = Sim::new();
+        let (_, mut project) = looping_engine();
+        let path = std::env::temp_dir().join(format!("haze-preview-transitions-{}.wav", std::process::id()));
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 48000, &vec![0.25; 960000]).unwrap();
+        project.channels[0].sample_path = Some(path.to_string_lossy().into_owned());
+        let t = Transport::new(None);
+        t.play(&project, PlayMode::Pattern(1), 0.0);
+        wait_for(|| t.sounding().contains(&(0, 60)));
+        assert!(t.sounding().contains(&(0, 60)));
+        t.note_on(0, 67, 100);
+        wait_for(|| t.sounding().contains(&(0, 67)));
+        assert!(t.sounding().contains(&(0, 67)));
+        t.pause();
+        wait_for(|| !t.sounding().contains(&(0, 67)));
+        t.resume();
+        wait_for(|| t.seconds() > 0.05);
+        assert!(!t.sounding().contains(&(0, 67)));
+        t.note_on(0, 69, 100);
+        wait_for(|| t.sounding().contains(&(0, 69)));
+        assert!(t.sounding().contains(&(0, 69)));
+        t.stop();
+        wait_for(|| t.engine_voices() == 0 && !t.sounding().contains(&(0, 69)));
+        assert!(!t.sounding().contains(&(0, 69)));
+        drop(t);
+        let _ = std::fs::remove_file(path);
     }
 
     fn playback_ends_held_preview(mode: PlayMode) {
