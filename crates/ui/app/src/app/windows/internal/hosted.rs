@@ -65,19 +65,11 @@ impl InlineEditor {
     }
 
     pub(crate) fn sampler(&self) -> Option<&super::plugin::InlineSampler> {
-        if let Self::Sampler(e) = self {
-            Some(e)
-        } else {
-            None
-        }
+        if let Self::Sampler(e) = self { Some(e) } else { None }
     }
 
     pub(crate) fn sampler_mut(&mut self) -> Option<&mut super::plugin::InlineSampler> {
-        if let Self::Sampler(e) = self {
-            Some(e)
-        } else {
-            None
-        }
+        if let Self::Sampler(e) = self { Some(e) } else { None }
     }
 }
 
@@ -455,6 +447,14 @@ impl crate::app::App {
                     .filter("Supported files", &exts)
                     .start(None);
                     self.file_dialog(dlg);
+                }
+                Output::Automate(index) => {
+                    if !self.state.session.params.lists.contains_key(&row) {
+                        self.params_tick();
+                    }
+                    if let Some(message) = self.params_automate(row, index) {
+                        self.state.message = Some(message);
+                    }
                 }
                 Output::Edited => {
                     let now = self.state.session.plugins.state(row);

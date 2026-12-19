@@ -10,6 +10,8 @@
 
 #[cfg(feature = "editor")]
 pub mod editor;
+#[cfg(all(feature = "editor", feature = "linked"))]
+mod hosted;
 pub mod params;
 pub mod room;
 pub mod view;
@@ -46,13 +48,16 @@ pub struct HazeVerb {
 
 impl Default for HazeVerb {
     fn default() -> Self {
-        HazeVerb {
+        let plugin = HazeVerb {
             params: Arc::new(ReverbParams::default()),
             shared: Arc::new(Shared::default()),
             dsp: Reverb::new(44100, Settings::default(), 120.0),
             raw: params::default_state(),
             raw_seen: u64::MAX,
-        }
+        };
+        #[cfg(all(feature = "editor", feature = "linked"))]
+        plugkit::inline::register(|| hosted::factory(plugin.params.clone(), plugin.shared.clone()));
+        plugin
     }
 }
 

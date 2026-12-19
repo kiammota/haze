@@ -6,6 +6,8 @@ use std::sync::{Arc, OnceLock};
 
 pub type InlineState = Arc<dyn Any + Send + Sync>;
 
+pub mod simple;
+
 static WAKER: OnceLock<fn()> = OnceLock::new();
 
 /// Install the host's event-loop wake function once at startup.
@@ -135,6 +137,7 @@ pub enum Output {
         id: u32,
         extensions: Vec<String>,
     },
+    Automate(usize),
     Edited,
 }
 
