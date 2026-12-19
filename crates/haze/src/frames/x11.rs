@@ -591,7 +591,7 @@ fn size_hints(
 
 /// `_NET_WM_ICON` data: width, height, then ARGB pixels (the app icon at 64 px).
 fn icon() -> Option<Vec<u32>> {
-    let (rgba, w, h) = crate::icon_rgba()?;
+    let (rgba, w, h) = crate::runtime::icon_rgba()?;
     // A 4 x 4 box down to 64 px: the 256 px icon is a large property for a window that may open often.
     let n = 4usize;
     let (w, h) = (w as usize, h as usize);
