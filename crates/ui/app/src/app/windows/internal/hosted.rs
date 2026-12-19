@@ -918,6 +918,37 @@ mod tests {
     }
 
     #[test]
+    fn built_in_editors_use_their_real_fixed_content_sizes() {
+        let mut app = App::new(None);
+        app.state.session.plugins = crate::plugins::Plugins::builtins();
+        app.state.session.plugins.effects = crate::plugins::builtin_effects();
+        let mut rows = Vec::new();
+        for (row, name) in [crate::plugins::HAZEUM, crate::osc3::LEMON_TRIO].into_iter().enumerate() {
+            let index = app.state.session.plugins.available.iter().position(|p| p.desc.name == name).unwrap();
+            app.state.session.plugins.create(row, index).unwrap();
+            rows.push(row);
+        }
+        for name in [crate::plugins::HAZE_VERB, crate::plugins::HAZE_EQ] {
+            let index = app.state.session.plugins.effect_index(name).unwrap();
+            let slot = rows.len() as u8;
+            app.state.session.plugins.create_effect(0, slot, index, None).unwrap();
+            rows.push(crate::plugins::fx_key(0, slot));
+        }
+
+        for row in rows {
+            app.state.editor_host.open_inline(&app.state.session.plugins, row).unwrap();
+            let win = Win::Hosted(row);
+            let editor = app.state.editor_host.inline(row).unwrap().borrow();
+            let content = editor.size();
+            assert!(editor.resize_capabilities().is_none(), "{row} keeps its fixed editor size");
+            drop(editor);
+            let frame = app.state.float_rect(win);
+            assert_eq!((frame.w, frame.h), (content.0 as f32 + 14.0, content.1 as f32 + 35.0), "{row}");
+            assert!(!app.state.window_can_maximize(win), "{row}");
+        }
+    }
+
+    #[test]
     fn declared_variable_editor_respects_its_minimum_and_accepts_maximize_size() {
         let factory = api::EditorFactory(std::sync::Arc::new(|| Box::new(ResizableEditor(Cell::new((300, 200))))));
         let mut app = hosted_test_app(factory);
