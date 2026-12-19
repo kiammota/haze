@@ -111,3 +111,6 @@ pub(crate) mod waveform;
 
 /// Default pixels per bar (the zoom is `State::playlist_bar_w`).
 pub const BAR_W: f32 = 60.0;
+/// Horizontal zoom bounds in logical pixels per bar.
+pub const MIN_BAR_W: f32 = 1.0;
+pub const MAX_BAR_W: f32 = 7680.0;

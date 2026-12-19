@@ -232,6 +232,18 @@ fn horizontal_scroll_extends_beyond_the_visible_end() {
     assert_eq!(scroll_extent(250.0, 0.0, 800.0, 40.0), 266.0);
 }
 
+#[test]
+fn horizontal_zoom_keeps_grid_subdivisions_readable() {
+    let ppq = 960;
+    assert_eq!(grid_ticks(ppq, BAR_W), ppq * 4);
+    assert_eq!(grid_ticks(ppq, 600.0), ppq / 4);
+    let fine = grid_ticks(ppq, MAX_BAR_W);
+    assert!(fine < ppq / 4);
+    let spacing = MAX_BAR_W / 4.0 * fine as f32 / ppq as f32;
+    assert!((24.0..48.0).contains(&spacing));
+    assert!(MIN_BAR_W < 4.0 && MAX_BAR_W > 600.0);
+}
+
 /// The playlist's bars are the project's (3/8: 144 ticks at PPQ 96), not always four beats; Snap > Bar and the
 /// ruler's bar lines follow, and a time-signature marker of the arrangement starts bars of its own length.
 #[test]

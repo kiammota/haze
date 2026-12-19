@@ -190,7 +190,11 @@ pub const EDGE: f32 = 6.0;
 pub fn grid_ticks(ppq: u32, bar_w: f32) -> u32 {
     let beat_px = bar_w / 4.0;
     if beat_px >= 96.0 {
-        (ppq / 4).max(1)
+        let mut ticks = (ppq / 4).max(1);
+        while ticks > 1 && beat_px * ticks as f32 / ppq.max(1) as f32 >= 48.0 {
+            ticks = (ticks / 2).max(1);
+        }
+        ticks
     } else if beat_px >= 40.0 {
         (ppq / 2).max(1)
     } else if beat_px >= 16.0 {

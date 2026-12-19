@@ -414,7 +414,7 @@ fn playlist_keybinds() {
         vec![pl::clips(&app.state.session).iter().position(|c| c.track == 0 && c.position == 2 * bar).unwrap()];
     app.key(&Key::Named(NamedKey::End), false, false);
     assert!(
-        (app.state.playlist_bar_w - 600.0f32.min(grid.w)).abs() < 0.01,
+        (app.state.playlist_bar_w - pl::MAX_BAR_W.min(grid.w)).abs() < 0.01,
         "one bar fills the view: {}",
         app.state.playlist_bar_w
     );
