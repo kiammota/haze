@@ -14,7 +14,7 @@ mod scope;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
-use dsp::parametric::ParametricEq;
+use dsp::parametric::DynamicEq;
 use dsp::spectral::Spectral;
 use nih_plug::prelude::*;
 
@@ -32,11 +32,12 @@ pub struct Q2State {
 
 pub struct HazeQ2 {
     params: Arc<Q2Params>,
-    eq: Box<ParametricEq>,
+    eq: Box<DynamicEq>,
     spectral: Spectral,
     spectral_active: bool,
     spectral_mix: f32,
     external: bool,
+    dynamic_external: bool,
     rate: f64,
     output: f32,
     output_target: f32,
@@ -60,11 +61,12 @@ impl Default for HazeQ2 {
         });
         let mut result = Self {
             params,
-            eq: Box::new(ParametricEq::new(48000.0)),
+            eq: Box::new(DynamicEq::new(48000.0)),
             spectral: Spectral::new(48000.0, SPECTRAL_SIZE),
             spectral_active: false,
             spectral_mix: 0.0,
             external: false,
+            dynamic_external: false,
             rate: 48000.0,
             output: 1.0,
             output_target: 1.0,
@@ -83,17 +85,18 @@ impl Default for HazeQ2 {
 impl HazeQ2 {
     fn apply(&mut self) {
         for i in 0..self.params.bands.len() {
-            self.eq.set_band(i, self.params.band(i));
+            self.eq.set_band(i, self.params.band(i), self.params.dynamics(i));
         }
         self.output_target = 10.0_f32.powf(self.params.output_db() / 20.0);
         let (settings, external) = self.params.spectral_settings();
         self.spectral.set(settings);
         self.spectral_active = settings.enabled;
         self.external = external;
+        self.dynamic_external = self.params.dynamic_sidechain();
     }
 
     fn frame(&mut self, input: [f32; 2], sidechain: Option<[f32; 2]>, auto: bool) -> [f32; 2] {
-        let eq = self.eq.process(input);
+        let eq = self.eq.process(input, if self.dynamic_external { sidechain } else { None });
         let sidechain = if self.external { sidechain } else { None };
         let target = if self.spectral_active { 1.0 } else { 0.0 };
         self.spectral_mix += (target - self.spectral_mix).clamp(-1.0 / 128.0, 1.0 / 128.0);
@@ -176,7 +179,7 @@ impl Plugin for HazeQ2 {
     }
 
     fn reset(&mut self) {
-        *self.eq = ParametricEq::new(self.rate);
+        *self.eq = DynamicEq::new(self.rate);
         self.apply();
         self.eq.snap();
         self.spectral.reset();
@@ -194,7 +197,11 @@ impl Plugin for HazeQ2 {
     ) -> ProcessStatus {
         self.apply();
         let auto = self.params.auto_gain();
-        let side = if self.external { aux.inputs.first_mut().map(|buffer| buffer.as_slice()) } else { None };
+        let side = if self.external || self.dynamic_external {
+            aux.inputs.first_mut().map(|buffer| buffer.as_slice())
+        } else {
+            None
+        };
         let side_frame = |i: usize| -> Option<[f32; 2]> {
             match side.as_deref()? {
                 [l, r] => Some([*l.get(i)?, *r.get(i)?]),
@@ -266,7 +273,7 @@ mod tests {
         let mut plugin = HazeQ2::default();
         let map = plugin.params.param_map();
         let ids: HashSet<_> = map.iter().map(|(id, _, _)| id).collect();
-        assert_eq!(ids.len(), 24 * 8 + 2 + params::SPECTRAL_IDS.len());
+        assert_eq!(ids.len(), 24 * (8 + 6) + 3 + params::SPECTRAL_IDS.len());
         let hashes: HashSet<_> = ids
             .iter()
             .map(|id| id.bytes().fold(0_u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b))) & 0x7fff_ffff)
@@ -282,6 +289,7 @@ mod tests {
         plugin.eq.set_band(
             0,
             Band { shape: Shape::LowShelf, frequency: 2000.0, gain_db: 12.0, enabled: true, ..Band::default() },
+            Default::default(),
         );
         plugin.eq.snap();
         let (mut input, mut output) = (0.0_f64, 0.0_f64);
@@ -318,6 +326,34 @@ mod tests {
         }
         let expected = 12_000.0 * 0.05_f64.powi(2) * 0.5;
         assert!(10.0 * (power / expected).log10() < -6.0);
+    }
+
+    #[cfg(feature = "editor")]
+    #[test]
+    fn band_dynamics_and_sidechain_reach_the_audio_path() {
+        let mut plugin = HazeQ2::default();
+        let p = &plugin.params;
+        let b = &p.bands[0];
+        p.live.set(b.enabled.as_ptr(), 1.0);
+        p.live.set(b.frequency.as_ptr(), b.frequency.preview_normalized(1000.0));
+        p.live.set(b.q.as_ptr(), b.q.preview_normalized(2.0));
+        p.live.set(b.dynamic_enabled.as_ptr(), 1.0);
+        p.live.set(b.dynamic_threshold.as_ptr(), b.dynamic_threshold.preview_normalized(-30.0));
+        p.live.set(p.dynamic_sidechain.as_ptr(), 1.0);
+        plugin.apply();
+        let mut wet = 0.0_f64;
+        let mut dry = 0.0_f64;
+        for i in 0..48_000 {
+            let phase = std::f64::consts::TAU * 1000.0 * i as f64 / 48000.0;
+            let x = phase.sin() as f32 * 0.05;
+            let side = phase.sin() as f32 * 0.9;
+            let y = plugin.frame([x, x], Some([side, side]), false)[0];
+            if i >= 36_000 {
+                wet += f64::from(y).powi(2);
+                dry += f64::from(x).powi(2);
+            }
+        }
+        assert!(10.0 * (wet / dry).log10() < -10.0);
     }
 
     #[cfg(feature = "editor")]

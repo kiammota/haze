@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use dsp::parametric::{Band, MAX_BANDS, Routing, Shape, Slope};
+use dsp::parametric::{Band, BandDynamics, MAX_BANDS, Routing, Shape, Slope};
 use dsp::spectral::{Mode as SpectralMode, Settings as SpectralSettings};
 use nih_plug::prelude::*;
 #[cfg(feature = "editor")]
@@ -17,6 +17,8 @@ pub const SHAPES: [&str; 8] =
 pub const ROUTES: [&str; 5] = ["Stereo", "Left", "Right", "Mid", "Side"];
 pub const SLOPES: [&str; 4] = ["12 dB/oct", "24 dB/oct", "36 dB/oct", "48 dB/oct"];
 pub const FIELDS: [&str; 8] = ["frequency", "gain", "q", "shape", "routing", "slope", "enabled", "solo"];
+pub const DYNAMIC_FIELDS: [&str; 6] =
+    ["dynamic-enabled", "dynamic-threshold", "dynamic-range", "dynamic-ratio", "dynamic-attack", "dynamic-release"];
 pub const SPECTRAL_IDS: [&str; 11] = [
     "spectral-enabled",
     "spectral-mode",
@@ -53,6 +55,12 @@ pub struct BandParams {
     pub slope: IntParam,
     pub enabled: BoolParam,
     pub solo: BoolParam,
+    pub dynamic_enabled: BoolParam,
+    pub dynamic_threshold: FloatParam,
+    pub dynamic_range: FloatParam,
+    pub dynamic_ratio: FloatParam,
+    pub dynamic_attack: FloatParam,
+    pub dynamic_release: FloatParam,
 }
 
 impl BandParams {
@@ -77,6 +85,33 @@ impl BandParams {
             slope: choice(&name("slope"), &SLOPES, 0),
             enabled: BoolParam::new(name("enabled"), false),
             solo: BoolParam::new(name("solo"), false),
+            dynamic_enabled: BoolParam::new(name("dynamics enabled"), false),
+            dynamic_threshold: FloatParam::new(
+                name("dynamics threshold"),
+                -18.0,
+                FloatRange::Linear { min: -100.0, max: 0.0 },
+            )
+            .with_unit(" dB"),
+            dynamic_range: FloatParam::new(name("dynamics range"), -12.0, FloatRange::Linear { min: -36.0, max: 36.0 })
+                .with_unit(" dB"),
+            dynamic_ratio: FloatParam::new(
+                name("dynamics ratio"),
+                4.0,
+                FloatRange::Skewed { min: 1.0, max: 20.0, factor: FloatRange::skew_factor(-2.0) },
+            )
+            .with_unit(":1"),
+            dynamic_attack: FloatParam::new(
+                name("dynamics attack"),
+                10.0,
+                FloatRange::Skewed { min: 0.1, max: 2000.0, factor: FloatRange::skew_factor(-2.0) },
+            )
+            .with_unit(" ms"),
+            dynamic_release: FloatParam::new(
+                name("dynamics release"),
+                100.0,
+                FloatRange::Skewed { min: 1.0, max: 5000.0, factor: FloatRange::skew_factor(-2.0) },
+            )
+            .with_unit(" ms"),
         }
     }
 
@@ -92,12 +127,24 @@ impl BandParams {
             self.solo.as_ptr(),
         ]
     }
+
+    fn dynamic_pointers(&self) -> [ParamPtr; 6] {
+        [
+            self.dynamic_enabled.as_ptr(),
+            self.dynamic_threshold.as_ptr(),
+            self.dynamic_range.as_ptr(),
+            self.dynamic_ratio.as_ptr(),
+            self.dynamic_attack.as_ptr(),
+            self.dynamic_release.as_ptr(),
+        ]
+    }
 }
 
 pub struct Q2Params {
     pub bands: [BandParams; MAX_BANDS],
     pub output: FloatParam,
     pub auto_gain: BoolParam,
+    pub dynamic_sidechain: BoolParam,
     pub spectral: SpectralParams,
     #[cfg(feature = "editor")]
     pub live: Arc<LiveEdits>,
@@ -109,6 +156,7 @@ impl Default for Q2Params {
             bands: std::array::from_fn(BandParams::new),
             output: FloatParam::new("Output", 0.0, FloatRange::Linear { min: -24.0, max: 24.0 }).with_unit(" dB"),
             auto_gain: BoolParam::new("Auto gain", false),
+            dynamic_sidechain: BoolParam::new("Band dynamics external sidechain", false),
             spectral: SpectralParams::default(),
             #[cfg(feature = "editor")]
             live: Arc::default(),
@@ -173,6 +221,41 @@ impl SpectralParams {
 }
 
 impl Q2Params {
+    pub fn dynamics(&self, index: usize) -> BandDynamics {
+        let b = &self.bands[index];
+        macro_rules! value {
+            ($p:ident) => {{
+                #[cfg(feature = "editor")]
+                {
+                    self.live.value(&b.$p)
+                }
+                #[cfg(not(feature = "editor"))]
+                {
+                    b.$p.value()
+                }
+            }};
+        }
+        BandDynamics {
+            enabled: value!(dynamic_enabled),
+            threshold_db: f64::from(value!(dynamic_threshold)),
+            range_db: f64::from(value!(dynamic_range)),
+            ratio: f64::from(value!(dynamic_ratio)),
+            attack_ms: f64::from(value!(dynamic_attack)),
+            release_ms: f64::from(value!(dynamic_release)),
+        }
+    }
+
+    pub fn dynamic_sidechain(&self) -> bool {
+        #[cfg(feature = "editor")]
+        {
+            self.live.value(&self.dynamic_sidechain)
+        }
+        #[cfg(not(feature = "editor"))]
+        {
+            self.dynamic_sidechain.value()
+        }
+    }
+
     pub fn spectral_settings(&self) -> (SpectralSettings, bool) {
         let s = &self.spectral;
         macro_rules! value {
@@ -266,7 +349,7 @@ impl Q2Params {
 // The fields remain in the owning Params object for the lifetime of every pointer.
 unsafe impl Params for Q2Params {
     fn param_map(&self) -> Vec<(String, ParamPtr, String)> {
-        let mut result = Vec::with_capacity(MAX_BANDS * FIELDS.len() + 2 + SPECTRAL_IDS.len());
+        let mut result = Vec::with_capacity(MAX_BANDS * (FIELDS.len() + DYNAMIC_FIELDS.len()) + 3 + SPECTRAL_IDS.len());
         for (i, band) in self.bands.iter().enumerate() {
             for (field, ptr) in FIELDS.into_iter().zip(band.pointers()) {
                 result.push((id(i, field), ptr, format!("Band {}", i + 1)));
@@ -277,6 +360,12 @@ unsafe impl Params for Q2Params {
         for (id, ptr) in SPECTRAL_IDS.into_iter().zip(self.spectral.pointers()) {
             result.push((id.into(), ptr, "Spectral dynamics".into()));
         }
+        for (i, band) in self.bands.iter().enumerate() {
+            for (field, ptr) in DYNAMIC_FIELDS.into_iter().zip(band.dynamic_pointers()) {
+                result.push((id(i, field), ptr, format!("Band {} dynamics", i + 1)));
+            }
+        }
+        result.push(("dynamic-sidechain".into(), self.dynamic_sidechain.as_ptr(), "Band dynamics".into()));
         result
     }
 }
