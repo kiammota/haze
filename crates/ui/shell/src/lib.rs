@@ -15,3 +15,4 @@ pub mod input;
 pub mod platform;
 pub mod surface;
 pub mod window;
+pub mod clipboard;

@@ -927,11 +927,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("os-dialog-paste-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("Plugins")).unwrap();
-        fake::live(true);
         let mut app = App::new(None);
-        app.file_dialog(
-            FileDlg::new(Mode::Folder, "Add a plugin folder", "plugins", Then::PluginFolder).start(Some(&dir)),
-        );
+        // Exercise the in-app dialog fields directly. Showing the platform file picker here can
+        // block this unit test waiting for an external chooser process.
+        let dlg = FileDlg::new(Mode::Folder, "Add a plugin folder", "plugins", Then::PluginFolder).start(Some(&dir));
+        app.state.dialogs.push(Modal::new(Body::File(Box::new(dlg.opened()))));
+        app.modal_changed();
         let ch = |c: &str| Key::Character(c.into());
         // Tab to the Location box: its text starts selected.
         app.key(&Key::Named(NamedKey::Tab), false, false);
@@ -956,7 +957,6 @@ mod tests {
         app.key(&ch("x"), true, false);
         assert_eq!(crate::text_clipboard::get(), Some(shown));
         assert_eq!(app.top_file().unwrap().path.text, "");
-        fake::live(false);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -80,6 +80,9 @@ pub(crate) struct Runtime {
     main_win: Option<layout::MainWin>,
     /// The detached windows' native windows (Options ▸ Detached, `detached_win`).
     detached: Vec<detached_win::DetWin>,
+    clipboard: Option<shell::clipboard::Clipboard>,
+    pending_paste: Option<(u64, Option<::app::app::Win>, u64)>,
+    input_sequence: u64,
     cache_trim_at: Option<Instant>,
     cache_trimmed_since_activity: bool,
     /// The key event being handled came to this detached window: it goes to the app on that window's surface.
@@ -806,6 +809,72 @@ impl Runtime {
             }
         }
     }
+    fn dispatch_clipboard_requests(&mut self, on: Option<::app::app::Win>) {
+        use ::app::text_clipboard::DesktopRequest as R;
+        let Some(clipboard) = &self.clipboard else { return };
+        for request in ::app::text_clipboard::take_requests() {
+            match request {
+                R::ReadText(id) => {
+                    self.pending_paste = Some((id, on, self.input_sequence));
+                    let _ = clipboard.read_text(id);
+                }
+                R::WriteText(value) => {
+                    let _ = clipboard.write_text(value);
+                }
+            }
+        }
+    }
+
+    fn process_clipboard(&mut self) {
+        use shell::clipboard::ClipboardEvent as E;
+        let Some(events) = self.clipboard.as_ref().map(shell::clipboard::Clipboard::poll) else { return };
+        let mut changed = false;
+        for event in events {
+            match event {
+                E::Text { request, value } => {
+                    let Some((pending, _, input_sequence)) = self.pending_paste else { continue };
+                    if pending != request || input_sequence != self.input_sequence {
+                        self.pending_paste = None;
+                        continue;
+                    }
+                    if value.as_deref().is_none_or(str::is_empty) {
+                        if let Some(clipboard) = &self.clipboard {
+                            let _ = clipboard.read_files(request);
+                        }
+                        continue;
+                    }
+                    let Some((_, on, _)) = self.pending_paste.take() else { continue };
+                    ::app::text_clipboard::complete_read(request, value);
+                    self.app.key_on(on, &::app::keys::Key::Character("v".into()), true, false);
+                    self.dispatch_clipboard_requests(on);
+                    changed = true;
+                }
+                E::Files { request, paths } => {
+                    let Some((pending, on, input_sequence)) = self.pending_paste.take() else { continue };
+                    if pending != request || input_sequence != self.input_sequence {
+                        continue;
+                    }
+                    let text = (!paths.is_empty()).then(|| {
+                        paths.iter().map(|path| path.to_string_lossy()).collect::<Vec<_>>().join("\n")
+                    });
+                    ::app::text_clipboard::complete_read(request, text);
+                    self.app.key_on(on, &::app::keys::Key::Character("v".into()), true, false);
+                    self.dispatch_clipboard_requests(on);
+                    changed = true;
+                }
+                E::Failed { message, .. } => {
+                    self.app.state.message = Some(format!("Could not access the system clipboard: {message}"));
+                    self.app.invalidate();
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            if let Some(window) = &self.window {
+                window.request_redraw();
+            }
+        }
+    }
 }
 
 impl ApplicationHandler for Runtime {
@@ -868,6 +937,11 @@ impl ApplicationHandler for Runtime {
         let platform_icon = None;
         let attrs = shell::window::configure_platform_attributes(attrs, APP_ID, platform_icon);
         let window = Rc::new(el.create_window(attrs).expect("create window"));
+        if self.clipboard.is_none() {
+            self.clipboard = PROXY.get().cloned().map(|proxy| {
+                shell::clipboard::Clipboard::start(move || { let _ = proxy.send_event(()); })
+            });
+        }
         #[cfg(target_os = "macos")]
         if frame.is_some_and(|m| m.max) {
             set_maximized(&window, true);
@@ -924,6 +998,7 @@ impl ApplicationHandler for Runtime {
             log.user_events += 1;
         }
         // Unless a modal loop (a plugin's menu, a file dialog) holds up winit's: then tick from here (see `stall`).
+        self.process_clipboard();
         if self.watchdog.take() {
             self.step(el, true);
         }
@@ -983,6 +1058,15 @@ impl ApplicationHandler for Runtime {
     }
 
     fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        if matches!(event,
+            WindowEvent::KeyboardInput { event: winit::event::KeyEvent { state: ElementState::Pressed, .. }, .. }
+                | WindowEvent::MouseInput { state: ElementState::Pressed, .. }
+                | WindowEvent::Focused(false)
+                | WindowEvent::Touch(_)
+        ) {
+            self.input_sequence = self.input_sequence.wrapping_add(1);
+            self.pending_paste = None;
+        }
         if shell::events::classify(&event) != shell::events::EventKind::Redraw {
             self.note_cache_activity();
         }
@@ -1295,6 +1379,7 @@ impl ApplicationHandler for Runtime {
                         (&crate::winit_keys::key(&event.logical_key), ctrl(self.mods), self.mods.alt_key());
                     let tools = (self.app.state.piano.tool, self.app.state.playlist.tool);
                     self.app.key_on(self.key_on, key, c, alt);
+                    self.dispatch_clipboard_requests(self.key_on);
                     if tools != (self.app.state.piano.tool, self.app.state.playlist.tool) {
                         self.sync_tool_cursors(&window);
                     }
@@ -2224,6 +2309,9 @@ pub(crate) fn run() {
         ctrl_click: false,
         main_win: layout::main_win(),
         detached: Vec::new(),
+        clipboard: None,
+        pending_paste: None,
+        input_sequence: 0,
         cache_trim_at: None,
         cache_trimmed_since_activity: false,
         key_on: None,
