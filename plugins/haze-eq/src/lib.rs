@@ -12,6 +12,8 @@
 pub mod analyzer;
 #[cfg(feature = "editor")]
 pub mod editor;
+#[cfg(all(feature = "editor", feature = "linked"))]
+mod hosted;
 pub mod params;
 pub mod view;
 
@@ -84,7 +86,7 @@ impl Default for HazEQ {
         let params = Arc::new(EqParams::default());
         let opts = Options::from_image(&params::default_state());
         let applied = params.settings(opts.mask).params();
-        HazEQ {
+        let plugin = HazEQ {
             params,
             shared: Arc::new(Shared::default()),
             sr: 44100.0,
@@ -95,7 +97,10 @@ impl Default for HazEQ {
             monitor: (2, 1),
             extra_seen: u64::MAX,
             feed: Vec::new(),
-        }
+        };
+        #[cfg(all(feature = "editor", feature = "linked"))]
+        plugkit::inline::register(|| hosted::factory(plugin.params.clone(), plugin.shared.clone()));
+        plugin
     }
 }
 

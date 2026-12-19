@@ -10,6 +10,8 @@
 
 #[cfg(feature = "editor")]
 pub mod editor;
+#[cfg(all(feature = "editor", feature = "linked"))]
+mod hosted;
 pub mod params;
 pub mod view;
 
@@ -80,7 +82,7 @@ pub struct HazeComp {
 
 impl Default for HazeComp {
     fn default() -> Self {
-        HazeComp {
+        let plugin = HazeComp {
             params: Arc::new(LimiterParams::default()),
             shared: Arc::new(Shared::default()),
             dsp: Dynamics::new(44100.0, DEFAULTS, 0),
@@ -89,7 +91,10 @@ impl Default for HazeComp {
             sidechain: 0,
             attack: DEFAULTS[LIM_ATT],
             latency: 0,
-        }
+        };
+        #[cfg(all(feature = "editor", feature = "linked"))]
+        plugkit::inline::register(|| hosted::factory(plugin.params.clone(), plugin.shared.clone()));
+        plugin
     }
 }
 

@@ -290,6 +290,12 @@ pub struct Logic {
     told: u64,
     /// Wheel notches not yet a whole step on a type tab or order mark (fine wheels and trackpads send fractions).
     notch: Option<(Target, f32)>,
+    #[cfg(feature = "linked")]
+    hosted_analyzer: crate::analyzer::Analyzer,
+    #[cfg(feature = "linked")]
+    hosted_scope: u64,
+    #[cfg(feature = "linked")]
+    hosted_look: Option<crate::analyzer::Look>,
 }
 
 impl Logic {
@@ -324,7 +330,62 @@ impl Logic {
             made: std::cell::Cell::new(0),
             told: 0,
             notch: None,
+            #[cfg(feature = "linked")]
+            hosted_analyzer: Default::default(),
+            #[cfg(feature = "linked")]
+            hosted_scope: u64::MAX,
+            #[cfg(feature = "linked")]
+            hosted_look: None,
         }
+    }
+
+    /// Paint the hosted editor using the same spectrum and settings as its native window.
+    #[cfg(feature = "linked")]
+    pub fn paint_hosted(&mut self, c: &mut ui::Canvas, _palette: &theme::Palette) {
+        let extra = self.params.extra_copy();
+        let enabled = params::byte(&extra, params::MONITOR_BYTE) != 0
+            && (flag(&extra, params::F_HISTOGRAM) || flag(&extra, params::F_HEATMAP));
+        let look = enabled.then(|| crate::analyzer::Look {
+            precision: params::opt(&extra, Opt::FreqPrecision).clamp(0, 3) as usize,
+            slope: params::opt(&extra, Opt::PivotSlope).clamp(0, 4) as usize,
+            smoothing: params::opt(&extra, Opt::TimeSmoothing).clamp(0, 4) as usize,
+            average: flag(&extra, params::F_AVERAGE),
+        });
+        if let Some(settings) = look {
+            let fresh = self.shared.scope.try_lock().ok().and_then(|scope| {
+                (scope.written != self.hosted_scope || self.hosted_look != look)
+                    .then(|| (scope.written, scope.latest(crate::analyzer::Analyzer::size_for(&settings))))
+            });
+            if let Some((written, samples)) = fresh {
+                self.hosted_scope = written;
+                self.hosted_look = look;
+                self.hosted_analyzer.update(
+                    &samples,
+                    self.shared.rate.load(Ordering::Relaxed) as f32,
+                    view::COLS,
+                    &settings,
+                );
+            }
+        } else {
+            self.hosted_look = None;
+            self.hosted_analyzer.cols.clear();
+        }
+        let spectrum =
+            (enabled && !self.hosted_analyzer.cols.is_empty()).then_some(self.hosted_analyzer.cols.as_slice());
+        let look = view::Look {
+            s: self.shown(),
+            extra: &extra,
+            spectrum,
+            rate: f64::from(self.shared.rate.load(Ordering::Relaxed)),
+        };
+        self.hits = view::paint(c, &look, &self.view);
+    }
+
+    #[cfg(feature = "linked")]
+    pub fn hosted_revision(&self) -> u64 {
+        let scope =
+            if self.hosted_look.is_some() { self.shared.scope.try_lock().map_or(0, |s| s.written / 1024) } else { 0 };
+        self.params.extra_version.load(Ordering::Acquire) ^ scope.rotate_left(13)
     }
 
     pub fn dragging(&self) -> bool {
