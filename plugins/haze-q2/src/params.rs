@@ -7,6 +7,7 @@
 use std::sync::Arc;
 
 use dsp::parametric::{Band, MAX_BANDS, Routing, Shape, Slope};
+use dsp::spectral::{Mode as SpectralMode, Settings as SpectralSettings};
 use nih_plug::prelude::*;
 #[cfg(feature = "editor")]
 use plugkit::live::LiveEdits;
@@ -16,6 +17,20 @@ pub const SHAPES: [&str; 8] =
 pub const ROUTES: [&str; 5] = ["Stereo", "Left", "Right", "Mid", "Side"];
 pub const SLOPES: [&str; 4] = ["12 dB/oct", "24 dB/oct", "36 dB/oct", "48 dB/oct"];
 pub const FIELDS: [&str; 8] = ["frequency", "gain", "q", "shape", "routing", "slope", "enabled", "solo"];
+pub const SPECTRAL_IDS: [&str; 11] = [
+    "spectral-enabled",
+    "spectral-mode",
+    "spectral-threshold",
+    "spectral-range",
+    "spectral-ratio",
+    "spectral-attack",
+    "spectral-release",
+    "spectral-low",
+    "spectral-high",
+    "spectral-smoothing",
+    "spectral-sidechain",
+];
+pub const SPECTRAL_MODES: [&str; 2] = ["Downward", "Upward"];
 
 pub fn id(index: usize, field: &str) -> String {
     format!("band-{:02}-{field}", index + 1)
@@ -83,6 +98,7 @@ pub struct Q2Params {
     pub bands: [BandParams; MAX_BANDS],
     pub output: FloatParam,
     pub auto_gain: BoolParam,
+    pub spectral: SpectralParams,
     #[cfg(feature = "editor")]
     pub live: Arc<LiveEdits>,
 }
@@ -93,13 +109,101 @@ impl Default for Q2Params {
             bands: std::array::from_fn(BandParams::new),
             output: FloatParam::new("Output", 0.0, FloatRange::Linear { min: -24.0, max: 24.0 }).with_unit(" dB"),
             auto_gain: BoolParam::new("Auto gain", false),
+            spectral: SpectralParams::default(),
             #[cfg(feature = "editor")]
             live: Arc::default(),
         }
     }
 }
 
+pub struct SpectralParams {
+    pub enabled: BoolParam,
+    pub mode: IntParam,
+    pub threshold: FloatParam,
+    pub range: FloatParam,
+    pub ratio: FloatParam,
+    pub attack: FloatParam,
+    pub release: FloatParam,
+    pub low: FloatParam,
+    pub high: FloatParam,
+    pub smoothing: FloatParam,
+    pub sidechain: BoolParam,
+}
+
+impl Default for SpectralParams {
+    fn default() -> Self {
+        let linear =
+            |name, value, min, max, unit| FloatParam::new(name, value, FloatRange::Linear { min, max }).with_unit(unit);
+        let log = |name, value, min, max, unit| {
+            FloatParam::new(name, value, FloatRange::Skewed { min, max, factor: FloatRange::skew_factor(-2.0) })
+                .with_unit(unit)
+        };
+        Self {
+            enabled: BoolParam::new("Spectral dynamics", false),
+            mode: choice("Spectral mode", &SPECTRAL_MODES, 0),
+            threshold: linear("Spectral threshold", -18.0, -100.0, 0.0, " dB"),
+            range: linear("Spectral range", 12.0, 0.0, 48.0, " dB"),
+            ratio: log("Spectral ratio", 4.0, 1.0, 20.0, ":1"),
+            attack: log("Spectral attack", 10.0, 0.1, 2000.0, " ms"),
+            release: log("Spectral release", 100.0, 1.0, 5000.0, " ms"),
+            low: log("Spectral low frequency", 20.0, 20.0, 20000.0, " Hz"),
+            high: log("Spectral high frequency", 20000.0, 20.0, 20000.0, " Hz"),
+            smoothing: linear("Spectral smoothing", 0.01, 0.0, 0.25, ""),
+            sidechain: BoolParam::new("Spectral external sidechain", false),
+        }
+    }
+}
+
+impl SpectralParams {
+    fn pointers(&self) -> [ParamPtr; 11] {
+        [
+            self.enabled.as_ptr(),
+            self.mode.as_ptr(),
+            self.threshold.as_ptr(),
+            self.range.as_ptr(),
+            self.ratio.as_ptr(),
+            self.attack.as_ptr(),
+            self.release.as_ptr(),
+            self.low.as_ptr(),
+            self.high.as_ptr(),
+            self.smoothing.as_ptr(),
+            self.sidechain.as_ptr(),
+        ]
+    }
+}
+
 impl Q2Params {
+    pub fn spectral_settings(&self) -> (SpectralSettings, bool) {
+        let s = &self.spectral;
+        macro_rules! value {
+            ($p:ident) => {{
+                #[cfg(feature = "editor")]
+                {
+                    self.live.value(&s.$p)
+                }
+                #[cfg(not(feature = "editor"))]
+                {
+                    s.$p.value()
+                }
+            }};
+        }
+        (
+            SpectralSettings {
+                enabled: value!(enabled),
+                mode: if value!(mode) == 0 { SpectralMode::Downward } else { SpectralMode::Upward },
+                threshold_db: value!(threshold),
+                range_db: value!(range),
+                ratio: value!(ratio),
+                attack_ms: value!(attack),
+                release_ms: value!(release),
+                low_hz: value!(low),
+                high_hz: value!(high),
+                smoothing: value!(smoothing),
+            },
+            value!(sidechain),
+        )
+    }
+
     pub fn band(&self, index: usize) -> Band {
         let b = &self.bands[index];
         macro_rules! value {
@@ -162,7 +266,7 @@ impl Q2Params {
 // The fields remain in the owning Params object for the lifetime of every pointer.
 unsafe impl Params for Q2Params {
     fn param_map(&self) -> Vec<(String, ParamPtr, String)> {
-        let mut result = Vec::with_capacity(MAX_BANDS * FIELDS.len() + 2);
+        let mut result = Vec::with_capacity(MAX_BANDS * FIELDS.len() + 2 + SPECTRAL_IDS.len());
         for (i, band) in self.bands.iter().enumerate() {
             for (field, ptr) in FIELDS.into_iter().zip(band.pointers()) {
                 result.push((id(i, field), ptr, format!("Band {}", i + 1)));
@@ -170,6 +274,9 @@ unsafe impl Params for Q2Params {
         }
         result.push(("output".into(), self.output.as_ptr(), String::new()));
         result.push(("auto-gain".into(), self.auto_gain.as_ptr(), String::new()));
+        for (id, ptr) in SPECTRAL_IDS.into_iter().zip(self.spectral.pointers()) {
+            result.push((id.into(), ptr, "Spectral dynamics".into()));
+        }
         result
     }
 }

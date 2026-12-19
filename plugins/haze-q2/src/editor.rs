@@ -110,6 +110,7 @@ pub struct View {
     combined: [f32; POINTS],
     components: [[f32; POINTS]; 4],
     display: u8,
+    spectral_panel: bool,
     curve_stamp: u64,
     spectra: [Spectrum; 4],
     scope_stamp: u64,
@@ -133,6 +134,7 @@ impl View {
             combined: [0.0; POINTS],
             components: [[0.0; POINTS]; 4],
             display: 0,
+            spectral_panel: false,
             curve_stamp: u64::MAX,
             spectra: std::array::from_fn(|_| Spectrum::new(scope::SIZE)),
             scope_stamp: u64::MAX,
@@ -144,12 +146,15 @@ impl View {
         Rect::new(30.0, 72.0, 840.0, 355.0)
     }
     fn control(i: usize) -> Rect {
-        Rect::new(20.0 + i as f32 * 86.0, 474.0, 82.0, 72.0)
+        Rect::new(20.0 + i as f32 * 78.0, 474.0, 76.0, 72.0)
     }
     fn field(i: usize) -> &'static str {
         params::FIELDS[i]
     }
     fn id(&self, i: usize) -> String {
+        if self.spectral_panel {
+            return params::SPECTRAL_IDS[i].into();
+        }
         match i {
             0..=7 => params::id(self.primary, Self::field(i)),
             8 => "output".into(),
@@ -229,7 +234,7 @@ impl View {
         (0..MAX_BANDS).filter(|&i| self.selected & (1 << i) != 0)
     }
     fn control_ids(&self, i: usize) -> Vec<String> {
-        if i >= 8 || self.selected == 0 {
+        if self.spectral_panel || i >= 8 || self.selected == 0 {
             return vec![self.id(i)];
         }
         self.selected_indices().map(|k| params::id(k, Self::field(i))).collect()
@@ -242,12 +247,19 @@ impl View {
         self.drag = Some(drag);
     }
     pub fn command(&self, x: f32, y: f32) -> Option<usize> {
-        let i = (0..10).find(|&i| Self::control(i).contains(x, y))?;
+        let i = (0..self.control_count()).find(|&i| Self::control(i).contains(x, y))?;
         let id = self.id(i);
         self.state.params.param_map().iter().position(|(name, _, _)| name == &id)
     }
 
-    fn menu_labels(field: usize) -> Option<&'static [&'static str]> {
+    fn control_count(&self) -> usize {
+        if self.spectral_panel { 11 } else { 10 }
+    }
+
+    fn menu_labels(&self, field: usize) -> Option<&'static [&'static str]> {
+        if self.spectral_panel {
+            return (field == 1).then_some(&params::SPECTRAL_MODES);
+        }
         match field {
             3 => Some(&params::SHAPES),
             4 => Some(&params::ROUTES),
@@ -257,10 +269,12 @@ impl View {
     }
 
     fn native_action(&self, x: f32, y: f32) -> Option<NativeAction> {
-        let field = (0..10).find(|&i| Self::control(i).contains(x, y))?;
-        if Self::menu_labels(field).is_some() {
+        let field = (0..self.control_count()).find(|&i| Self::control(i).contains(x, y))?;
+        if self.menu_labels(field).is_some() {
             Some(NativeAction::Menu(field))
-        } else if matches!(field, 0..=2 | 8) {
+        } else if (self.spectral_panel && (2..=9).contains(&field))
+            || (!self.spectral_panel && matches!(field, 0..=2 | 8))
+        {
             Some(NativeAction::TypeIn(self.id(field)))
         } else {
             None
@@ -271,7 +285,7 @@ impl View {
         use ui::kit::menu::{Mark, MenuItem, MenuStyle};
         let mut menu = plugkit::MenuDef::new(MenuStyle::Context);
         let current = self.vals.plain(&self.id(field)) as usize;
-        if let Some(labels) = Self::menu_labels(field) {
+        if let Some(labels) = self.menu_labels(field) {
             for (i, label) in labels.iter().enumerate() {
                 menu.add(MenuItem::item(label).mark(Mark::Radio(i == current)), 1000 + field as u32 * 100 + i as u32);
             }
@@ -281,12 +295,12 @@ impl View {
 
     fn picked(&mut self, choice: u32) {
         self.last_edits.clear();
-        if !(1300..1600).contains(&choice) {
+        if !(1000..2100).contains(&choice) {
             return;
         }
         let field = ((choice - 1000) / 100) as usize;
         let value = ((choice - 1000) % 100) as usize;
-        if !Self::menu_labels(field).is_some_and(|labels| value < labels.len()) {
+        if !self.menu_labels(field).is_some_and(|labels| value < labels.len()) {
             return;
         }
         for id in self.control_ids(field) {
@@ -308,7 +322,12 @@ impl View {
             self.display = (self.display + 1) % 3;
             return;
         }
+        if Rect::new(516.0, 18.0, 94.0, 26.0).contains(x, y) {
+            self.spectral_panel = !self.spectral_panel;
+            return;
+        }
         if Self::graph().contains(x, y) {
+            self.spectral_panel = false;
             if let Some(i) = self.hit(x, y) {
                 self.select(i, additive);
                 if self.selected & (1 << i) == 0 {
@@ -355,11 +374,32 @@ impl View {
             self.begin_drag(ids, Drag::Graph { x, y, bands });
             return;
         }
-        let Some(i) = (0..10).find(|&i| Self::control(i).contains(x, y)) else {
+        let Some(i) = (0..self.control_count()).find(|&i| Self::control(i).contains(x, y)) else {
             return;
         };
         let id = self.id(i);
         let ids = self.control_ids(i);
+        if self.spectral_panel {
+            match i {
+                0 | 10 => {
+                    let value = 1.0 - self.vals.norm(&id);
+                    self.set(id, value, true);
+                }
+                1 => {
+                    let value = 1.0 - self.vals.norm(&id);
+                    self.set(id, value, true);
+                }
+                _ if double => {
+                    let value = self.vals.default_norm(&id);
+                    self.set(id, value, true);
+                }
+                _ => {
+                    let value = self.vals.norm(&id);
+                    self.begin_drag(vec![id.clone()], Drag::Control { values: vec![(id, value)], y });
+                }
+            }
+            return;
+        }
         match i {
             3..=5 => {
                 let max = [8, 5, 4][i - 3];
@@ -431,14 +471,18 @@ impl View {
                 let value = self.vals.norm(&id) + delta * if fine { 0.002 } else { 0.02 };
                 self.set(id, value, true);
             }
-        } else if let Some(i) = (0..10).find(|&i| Self::control(i).contains(x, y)) {
+        } else if let Some(i) = (0..self.control_count()).find(|&i| Self::control(i).contains(x, y)) {
             let ids = self.control_ids(i);
             for id in ids {
-                if (3..=5).contains(&i) {
+                if self.spectral_panel && i == 1 {
+                    self.set(id, if delta > 0.0 { 1.0 } else { 0.0 }, true);
+                } else if self.spectral_panel && matches!(i, 0 | 10) {
+                    self.set(id, if delta > 0.0 { 1.0 } else { 0.0 }, true);
+                } else if !self.spectral_panel && (3..=5).contains(&i) {
                     let max = [7.0, 4.0, 3.0][i - 3];
                     let value = (self.vals.plain(&id) + delta.signum()).clamp(0.0, max);
                     self.set_plain(id, value, true);
-                } else if matches!(i, 6 | 7 | 9) {
+                } else if !self.spectral_panel && matches!(i, 6 | 7 | 9) {
                     self.set(id, if delta > 0.0 { 1.0 } else { 0.0 }, true);
                 } else {
                     let value = self.vals.norm(&id) + delta * if fine { 0.002 } else { 0.02 };
@@ -452,6 +496,7 @@ impl View {
             ^ (self.state.scope.position.load(Ordering::Acquire) / 512).rotate_left(17)
             ^ u64::from(self.rate().to_bits()).rotate_left(31)
             ^ u64::from(self.display).rotate_left(13)
+            ^ u64::from(self.spectral_panel).rotate_left(29)
             ^ palette as *const Palette as usize as u64
     }
     fn analyze(&mut self) {
@@ -512,6 +557,9 @@ impl View {
         let mode = Rect::new(400.0, 18.0, 106.0, 26.0);
         c.fill_rrect(mode, 5.0, t.window_body);
         c.text_center(small.bold(), mode, t.text, ["Stereo", "Left / Right", "Mid / Side"][self.display as usize]);
+        let spectral = Rect::new(516.0, 18.0, 94.0, 26.0);
+        c.fill_rrect(spectral, 5.0, if self.spectral_panel { t.accent_dim } else { t.window_body });
+        c.text_center(small.bold(), spectral, t.text, "Spectral");
         c.text(small, 620.0, 27.0, t.text_dim, "Click to add · Shift to select · Wheel for Q");
         let g = Self::graph();
         c.fill_rrect(g.outset(5.0), 9.0, t.sunken_dark);
@@ -590,8 +638,29 @@ impl View {
                 c.text_center(small, Rect::new(x - 15.0, 431.0, 30.0, 16.0), t.text_dim, label);
             }
         }
-        c.text(small.bold(), 22.0, 454.0, t.text_dim, &format!("BAND {}  /  SELECTED", self.primary + 1));
-        let labels = ["Frequency", "Gain", "Q", "Shape", "Routing", "Slope", "Enabled", "Solo", "Output", "Auto gain"];
+        let caption = if self.spectral_panel {
+            "SPECTRAL DYNAMICS".into()
+        } else {
+            format!("BAND {}  /  SELECTED", self.primary + 1)
+        };
+        c.text(small.bold(), 22.0, 454.0, t.text_dim, &caption);
+        let labels: &[&str] = if self.spectral_panel {
+            &[
+                "Enabled",
+                "Mode",
+                "Threshold",
+                "Range",
+                "Ratio",
+                "Attack",
+                "Release",
+                "Low Hz",
+                "High Hz",
+                "Smoothing",
+                "Sidechain",
+            ]
+        } else {
+            &["Frequency", "Gain", "Q", "Shape", "Routing", "Slope", "Enabled", "Solo", "Output", "Auto gain"]
+        };
         for (i, label) in labels.iter().enumerate() {
             let r = Self::control(i);
             c.fill_rrect(r, 6.0, t.sunken_dark);

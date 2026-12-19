@@ -20,7 +20,7 @@ fn hash(id: &str) -> u32 {
 
 impl View {
     fn menu(&self, field: usize, x: f32, y: f32) -> Option<Output> {
-        let labels = Self::menu_labels(field)?;
+        let labels = self.menu_labels(field)?;
         let current = self.vals.plain(&self.id(field)) as usize;
         let items = labels
             .iter()
@@ -52,11 +52,11 @@ impl Editor for View {
     fn input(&mut self, event: Input) -> Vec<Output> {
         match event {
             Input::Down { x, y, button: Button::Right, .. } => {
-                if let Some(i) = (0..10).find(|&i| Self::control(i).contains(x, y)) {
+                if let Some(i) = (0..self.control_count()).find(|&i| Self::control(i).contains(x, y)) {
                     if let Some(menu) = self.menu(i, x, y) {
                         return vec![menu];
                     }
-                    if matches!(i, 0..=2 | 8) {
+                    if matches!(self.native_action(x, y), Some(super::NativeAction::TypeIn(_))) {
                         return vec![Output::TypeIn { id: self.id(i), x, y }];
                     }
                 }
@@ -152,7 +152,7 @@ mod tests {
         let (mut dry, mut wet) = (0.0_f64, 0.0_f64);
         for i in 0..48_000 {
             let x = (std::f64::consts::TAU * band.frequency * i as f64 / 48_000.0).sin() as f32 * 0.1;
-            let y = plugin.frame([x, x], false)[0];
+            let y = plugin.frame([x, x], None, false)[0];
             if i >= 24_000 {
                 dry += f64::from(x).powi(2);
                 wet += f64::from(y).powi(2);
@@ -229,5 +229,28 @@ mod tests {
         assert!((a.gain_db - b.gain_db).abs() < 0.01 && a.gain_db > 3.0);
         view.input(Input::Cancel);
         assert!(!view.capturing());
+    }
+
+    #[test]
+    fn spectral_controls_update_processing_parameters() {
+        let plugin = HazeQ2::default();
+        let state = Q2State { params: plugin.params.clone(), scope: plugin.scope.clone() };
+        let mut view = View::new(state.clone(), None);
+        view.input(Input::Down { x: 550.0, y: 30.0, button: Button::Left, mods: Default::default(), double: false });
+        assert!(view.spectral_panel);
+        let r = View::control(0);
+        view.input(Input::Down { x: r.cx(), y: r.cy(), button: Button::Left, mods: Default::default(), double: false });
+        assert!(state.params.spectral_settings().0.enabled);
+        let r = View::control(1);
+        let menu = view.input(Input::Down {
+            x: r.cx(),
+            y: r.cy(),
+            button: Button::Right,
+            mods: Default::default(),
+            double: false,
+        });
+        assert!(matches!(&menu[0], Output::Menu { .. }));
+        view.input(Input::MenuPick(1101));
+        assert_eq!(state.params.spectral_settings().0.mode, dsp::spectral::Mode::Upward);
     }
 }

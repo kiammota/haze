@@ -15,11 +15,13 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use dsp::parametric::ParametricEq;
+use dsp::spectral::Spectral;
 use nih_plug::prelude::*;
 
 use params::Q2Params;
 
 pub const CLAP_ID: &str = "org.haze.q2";
+const SPECTRAL_SIZE: usize = 1024;
 
 #[cfg(feature = "editor")]
 #[derive(Clone)]
@@ -31,6 +33,10 @@ pub struct Q2State {
 pub struct HazeQ2 {
     params: Arc<Q2Params>,
     eq: Box<ParametricEq>,
+    spectral: Spectral,
+    spectral_active: bool,
+    spectral_mix: f32,
+    external: bool,
     rate: f64,
     output: f32,
     output_target: f32,
@@ -55,6 +61,10 @@ impl Default for HazeQ2 {
         let mut result = Self {
             params,
             eq: Box::new(ParametricEq::new(48000.0)),
+            spectral: Spectral::new(48000.0, SPECTRAL_SIZE),
+            spectral_active: false,
+            spectral_mix: 0.0,
+            external: false,
             rate: 48000.0,
             output: 1.0,
             output_target: 1.0,
@@ -76,10 +86,24 @@ impl HazeQ2 {
             self.eq.set_band(i, self.params.band(i));
         }
         self.output_target = 10.0_f32.powf(self.params.output_db() / 20.0);
+        let (settings, external) = self.params.spectral_settings();
+        self.spectral.set(settings);
+        self.spectral_active = settings.enabled;
+        self.external = external;
     }
 
-    fn frame(&mut self, input: [f32; 2], auto: bool) -> [f32; 2] {
-        let wet = self.eq.process(input);
+    fn frame(&mut self, input: [f32; 2], sidechain: Option<[f32; 2]>, auto: bool) -> [f32; 2] {
+        let eq = self.eq.process(input);
+        let sidechain = if self.external { sidechain } else { None };
+        let target = if self.spectral_active { 1.0 } else { 0.0 };
+        self.spectral_mix += (target - self.spectral_mix).clamp(-1.0 / 128.0, 1.0 / 128.0);
+        let wet = if self.spectral_active || self.spectral_mix > 0.0 {
+            let dry = self.spectral.delayed_input();
+            let processed = self.spectral.process(eq, sidechain);
+            std::array::from_fn(|ch| dry[ch] + self.spectral_mix * (processed[ch] - dry[ch]))
+        } else {
+            self.spectral.capture(eq, sidechain)
+        };
         if auto {
             // A slow RMS follower matches programme level without following transients.
             let k = self.follow;
@@ -103,10 +127,13 @@ impl HazeQ2 {
     }
 }
 
-const fn layout(channels: u32) -> AudioIOLayout {
+const SIDECHAIN_PORTS: &[NonZeroU32] = &[NonZeroU32::new(2).unwrap()];
+
+const fn layout(channels: u32, sidechain: bool) -> AudioIOLayout {
     AudioIOLayout {
         main_input_channels: NonZeroU32::new(channels),
         main_output_channels: NonZeroU32::new(channels),
+        aux_input_ports: if sidechain { SIDECHAIN_PORTS } else { &[] },
         ..AudioIOLayout::const_default()
     }
 }
@@ -117,7 +144,8 @@ impl Plugin for HazeQ2 {
     const URL: &str = "";
     const EMAIL: &str = "";
     const VERSION: &str = env!("CARGO_PKG_VERSION");
-    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[layout(2), layout(1)];
+    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] =
+        &[layout(2, true), layout(2, false), layout(1, true), layout(1, false)];
     type SysExMessage = ();
     type BackgroundTask = ();
 
@@ -130,16 +158,20 @@ impl Plugin for HazeQ2 {
         Some(Box::new(editor::Q2Editor::new(Q2State { params: self.params.clone(), scope: self.scope.clone() })))
     }
 
-    fn initialize(&mut self, _: &AudioIOLayout, config: &BufferConfig, _: &mut impl InitContext<Self>) -> bool {
+    fn initialize(&mut self, _: &AudioIOLayout, config: &BufferConfig, context: &mut impl InitContext<Self>) -> bool {
         if !config.sample_rate.is_finite() || !(8000.0..=384000.0).contains(&config.sample_rate) {
             return false;
         }
         self.rate = f64::from(config.sample_rate);
+        self.spectral = Spectral::new(config.sample_rate, SPECTRAL_SIZE);
         #[cfg(feature = "editor")]
         self.scope.rate.store(config.sample_rate.to_bits(), std::sync::atomic::Ordering::Relaxed);
         self.output_step = (1.0 - (-1.0 / (self.rate * 0.01)).exp()) as f32;
         self.follow = 1.0 - (-1.0 / (self.rate * 0.5)).exp();
         self.reset();
+        // Keep PDC constant across spectral bypass changes. Host latency
+        // notifications may be asynchronous during playback.
+        context.set_latency_samples(self.spectral.latency() as u32);
         true
     }
 
@@ -147,6 +179,8 @@ impl Plugin for HazeQ2 {
         *self.eq = ParametricEq::new(self.rate);
         self.apply();
         self.eq.snap();
+        self.spectral.reset();
+        self.spectral_mix = if self.spectral_active { 1.0 } else { 0.0 };
         self.output = self.output_target;
         self.energy = [0.0; 2];
         self.auto_gain = 1.0;
@@ -155,18 +189,29 @@ impl Plugin for HazeQ2 {
     fn process(
         &mut self,
         buffer: &mut Buffer,
-        _: &mut AuxiliaryBuffers,
+        aux: &mut AuxiliaryBuffers,
         _: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         self.apply();
         let auto = self.params.auto_gain();
+        let side = if self.external { aux.inputs.first_mut().map(|buffer| buffer.as_slice()) } else { None };
+        let side_frame = |i: usize| -> Option<[f32; 2]> {
+            match side.as_deref()? {
+                [l, r] => Some([*l.get(i)?, *r.get(i)?]),
+                [m] => {
+                    let x = *m.get(i)?;
+                    Some([x, x])
+                }
+                _ => None,
+            }
+        };
         #[cfg(feature = "editor")]
         let observe = self.scope.active();
         match buffer.as_slice() {
             [left, right] => {
-                for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+                for (i, (l, r)) in left.iter_mut().zip(right.iter_mut()).enumerate() {
                     let input = [*l, *r];
-                    [*l, *r] = self.frame(input, auto);
+                    [*l, *r] = self.frame(input, side_frame(i), auto);
                     #[cfg(feature = "editor")]
                     if observe {
                         self.scope.push(input, [*l, *r]);
@@ -174,9 +219,9 @@ impl Plugin for HazeQ2 {
                 }
             }
             [mono] => {
-                for x in mono.iter_mut() {
+                for (i, x) in mono.iter_mut().enumerate() {
                     let input = *x;
-                    let output = self.frame([input, input], auto);
+                    let output = self.frame([input, input], side_frame(i), auto);
                     *x = output[0];
                     #[cfg(feature = "editor")]
                     if observe {
@@ -221,13 +266,13 @@ mod tests {
         let mut plugin = HazeQ2::default();
         let map = plugin.params.param_map();
         let ids: HashSet<_> = map.iter().map(|(id, _, _)| id).collect();
-        assert_eq!(ids.len(), 24 * 8 + 2);
+        assert_eq!(ids.len(), 24 * 8 + 2 + params::SPECTRAL_IDS.len());
         let hashes: HashSet<_> = ids
             .iter()
             .map(|id| id.bytes().fold(0_u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b))) & 0x7fff_ffff)
             .collect();
         assert_eq!(hashes.len(), ids.len());
-        assert!(plugin.frame([0.2, -0.3], false).iter().all(|x| x.is_finite()));
+        assert!(plugin.frame([0.2, -0.3], None, false).iter().all(|x| x.is_finite()));
     }
 
     #[test]
@@ -242,7 +287,7 @@ mod tests {
         let (mut input, mut output) = (0.0_f64, 0.0_f64);
         for i in 0..240_000 {
             let x = (std::f64::consts::TAU * 100.0 * i as f64 / 48000.0).sin() as f32 * 0.1;
-            let y = plugin.frame([x, x], true)[0];
+            let y = plugin.frame([x, x], None, true)[0];
             if i >= 216_000 {
                 input += f64::from(x).powi(2);
                 output += f64::from(y).powi(2);
@@ -250,5 +295,74 @@ mod tests {
         }
         let db = 10.0 * (output / input).log10();
         assert!(db.abs() < 0.1, "residual gain {db} dB");
+    }
+
+    #[cfg(feature = "editor")]
+    #[test]
+    fn spectral_sidechain_parameters_reach_the_audio_path() {
+        let mut plugin = HazeQ2::default();
+        let p = &plugin.params;
+        p.live.set(p.spectral.enabled.as_ptr(), 1.0);
+        p.live.set(p.spectral.sidechain.as_ptr(), 1.0);
+        plugin.apply();
+        assert!(plugin.spectral_active && plugin.external);
+        let mut power = 0.0_f64;
+        for i in 0..48_000 {
+            let phase = std::f64::consts::TAU * 1500.0 * i as f64 / 48000.0;
+            let x = phase.sin() as f32 * 0.05;
+            let side = phase.sin() as f32 * 0.9;
+            let y = plugin.frame([x, x], Some([side, side]), false)[0];
+            if i >= 36_000 {
+                power += f64::from(y).powi(2);
+            }
+        }
+        let expected = 12_000.0 * 0.05_f64.powi(2) * 0.5;
+        assert!(10.0 * (power / expected).log10() < -6.0);
+    }
+
+    #[cfg(feature = "editor")]
+    #[test]
+    fn spectral_bypass_keeps_the_reported_timeline_on_both_transitions() {
+        let mut plugin = HazeQ2::default();
+        plugin.params.live.set(plugin.params.spectral.range.as_ptr(), 0.0);
+        let mut input = Vec::new();
+        for i in 0_usize..16_000 {
+            if matches!(i, 3001 | 8007 | 9999 | 13005) {
+                let enabled = if matches!(i, 3001 | 9999) { 1.0 } else { 0.0 };
+                plugin.params.live.set(plugin.params.spectral.enabled.as_ptr(), enabled);
+                plugin.apply();
+            }
+            let x = [(i as f32 * 0.117).sin() * 0.4, (i as f32 * 0.071).cos() * 0.3];
+            input.push(x);
+            let output = plugin.frame(x, None, false);
+            let expected = i.checked_sub(SPECTRAL_SIZE).map_or([0.0; 2], |j| input[j]);
+            for ch in 0..2 {
+                assert!((output[ch] - expected[ch]).abs() < 3e-5, "{i}: {output:?} vs {expected:?}");
+            }
+        }
+    }
+
+    #[cfg(feature = "editor")]
+    #[test]
+    fn spectral_bypass_fades_a_compressed_signal_without_a_step() {
+        let mut plugin = HazeQ2::default();
+        plugin.params.live.set(plugin.params.spectral.enabled.as_ptr(), 1.0);
+        plugin.reset();
+        let mut previous = 0.0_f32;
+        let mut largest_step = 0.0_f32;
+        for i in 0..50_000 {
+            if i == 48_028 {
+                plugin.params.live.set(plugin.params.spectral.enabled.as_ptr(), 0.0);
+                plugin.apply();
+            }
+            let x = (std::f64::consts::TAU * 1000.0 * i as f64 / 48000.0).sin() as f32 * 0.5;
+            let y = plugin.frame([x, x], None, false)[0];
+            if (48_028..48_400).contains(&i) {
+                largest_step = largest_step.max((y - previous).abs());
+            }
+            previous = y;
+        }
+        // The natural maximum slope of this sine is about 0.065 per sample.
+        assert!(largest_step < 0.09, "transition step {largest_step}");
     }
 }

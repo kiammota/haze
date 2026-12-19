@@ -148,6 +148,11 @@ impl Spectral {
         self.n
     }
 
+    /// Dry signal at the same timeline position as the next processed frame.
+    pub fn delayed_input(&self) -> [f32; 2] {
+        [self.input[0][self.position], self.input[1][self.position]]
+    }
+
     pub fn set(&mut self, settings: Settings) {
         self.settings = settings.sanitized(self.rate);
     }
@@ -174,7 +179,7 @@ impl Spectral {
         let wet = [self.output[0][p], self.output[1][p]];
         // While the overlap-add windows refill, use the exactly aligned dry
         // signal. The final 128 samples crossfade to the complete WOLA stream.
-        let dry = [self.input[0][p], self.input[1][p]];
+        let dry = self.delayed_input();
         let out = if self.warm == 0 {
             wet
         } else {
@@ -189,9 +194,9 @@ impl Spectral {
         out
     }
 
-    /// Keep the input history warm without running FFTs while the caller uses
-    /// its zero-latency path. Call once per frame during bypass.
-    pub fn capture(&mut self, input: [f32; 2], sidechain: Option<[f32; 2]>) {
+    /// Return the latency-aligned dry signal without running FFTs. Call once
+    /// per frame during bypass so the input history stays warm.
+    pub fn capture(&mut self, input: [f32; 2], sidechain: Option<[f32; 2]>) -> [f32; 2] {
         if !self.bypassed {
             self.bypassed = true;
             self.warm = 0;
@@ -200,7 +205,9 @@ impl Spectral {
             }
             self.gain_db.fill(0.0);
         }
+        let dry = self.delayed_input();
         self.push(input, sidechain);
+        dry
     }
 
     fn push(&mut self, input: [f32; 2], sidechain: Option<[f32; 2]>) {
