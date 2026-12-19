@@ -420,12 +420,12 @@ pub fn read_with_metadata_cancelled(
     let mut warning = None;
     let metadata = if crate::project_files::is_hz(path) {
         progress("Reading project metadata", 0.98);
-        let metadata =
-            hz::read_metadata(path).map_err(|error| (format!("Could not read HZ metadata: {error}"), None))?;
+        let metadata = hz::read_metadata_cancelled(path, &cancelled)
+            .map_err(|error| (format!("Could not read HZ metadata: {error}"), None))?;
         metadata
     } else if let Some(associated) = associated_hz.filter(|_| crate::project_files::is_flp(path)) {
         progress("Reading associated HZ metadata", 0.98);
-        match hz::read_metadata(associated) {
+        match hz::read_metadata_cancelled(associated, &cancelled) {
             Ok(metadata) => {
                 adopted_hz = Some(associated.to_path_buf());
                 metadata

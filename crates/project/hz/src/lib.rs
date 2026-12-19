@@ -14,11 +14,13 @@ mod error;
 mod format;
 mod limits;
 mod zip_layout;
+mod opaque;
 
 use zip_layout::validate_zip_layout;
 
 pub use error::HzError;
 pub use assets::{AssetReader, EmbeddedAsset, asset_file_matches};
+pub use opaque::OpaqueChunk;
 pub use format::{FORMAT_VERSION, MAGIC, MANIFEST, PROJECT_CHUNK};
 pub use endian::{read_f32_le, read_f64_le, read_u16_le, read_u32_le, read_u64_le};
 
@@ -61,6 +63,8 @@ pub struct ChunkEntry {
     pub sha256: Option<String>,
     pub codec: String,
     pub source_sha256: Option<String>,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -155,6 +159,9 @@ pub struct HazeMetadata {
     pub entries: Vec<MetadataEntry>,
     /// Unparseable metadata is retained verbatim instead of being discarded on save.
     pub opaque_entries: Vec<OpaqueMetadataEntry>,
+    /// Optional chunks from newer versions, spooled to disk while the project is open.
+    pub opaque_chunks: Vec<OpaqueChunk>,
+    pub optional_features: Vec<String>,
     pub profile: ExportProfile,
 }
 
@@ -660,23 +667,34 @@ fn write_atomic_impl(
         let mut zip = ZipWriter::new(file);
         let mut chunks = Vec::new();
 
+        let mut optional_features =
+            vec!["zstd".to_string(), "flac-assets".into(), "compact-patterns".into(), "compact-automations".into()];
+        let mut known_features: std::collections::BTreeSet<_> = optional_features.iter().cloned().collect();
+        if metadata.profile == ExportProfile::Full {
+            for feature in &metadata.optional_features {
+                if feature.len() > limits::LIMITS.max_string_bytes || optional_features.len() >= MAX_ENTRIES {
+                    return Err("Invalid HZ optional feature list".into());
+                }
+                if known_features.insert(feature.clone()) {
+                    optional_features.push(feature.clone());
+                }
+            }
+        }
         let manifest = Manifest {
             magic: MAGIC.into(),
             format_version: FORMAT_VERSION,
             min_reader_version: Some(1),
             required_features: Some(vec!["crc32".into(), "sha256".into()]),
-            optional_features: Some(vec![
-                "zstd".into(),
-                "flac-assets".into(),
-                "compact-patterns".into(),
-                "compact-automations".into(),
-            ]),
+            optional_features: Some(optional_features),
             haze_version: haze_version.into(),
             project_id: saved_project_id,
             ppq,
             bpm,
         };
         let manifest_bytes = serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?;
+        if manifest_bytes.len() > 4 * 1024 * 1024 {
+            return Err("HZ manifest exceeds the safe size limit".into());
+        }
         write_entry(&mut zip, MANIFEST, &manifest_bytes, &mut chunks, "manifest", 1)?;
         let default_metadata = [
             (
@@ -774,12 +792,20 @@ fn write_atomic_impl(
             register_name(&entry.name)?;
             supplied_metadata.insert(entry.name.as_str(), entry.value.clone());
         }
-        for entry in &metadata.opaque_entries {
-            register_name(&entry.name)?;
-            supplied_opaque.insert(entry.name.as_str(), entry.bytes.as_slice());
+        if metadata.profile == ExportProfile::Full {
+            for entry in &metadata.opaque_entries {
+                register_name(&entry.name)?;
+                supplied_opaque.insert(entry.name.as_str(), entry.bytes.as_slice());
+            }
         }
         let mut meta_total = 0u64;
         for (name, generated) in &default_metadata {
+            // A newer version may use an unknown encoding even for a standard metadata chunk.
+            if metadata.profile == ExportProfile::Full
+                && metadata.opaque_chunks.iter().any(|chunk| chunk.entry.name == *name)
+            {
+                continue;
+            }
             let bytes = if let Some(opaque) = supplied_opaque.remove(name) {
                 opaque.to_vec()
             } else {
@@ -832,7 +858,11 @@ fn write_atomic_impl(
             &mut reused_archive,
             &mut metrics,
         )?;
-        if !patterns.is_empty() {
+        let preserved_cache = |name: &str| {
+            metadata.profile == ExportProfile::Full
+                && metadata.opaque_chunks.iter().any(|chunk| chunk.entry.name == name)
+        };
+        if !patterns.is_empty() && !preserved_cache("model/patterns.hzn") {
             let compact = encode_compact_patterns(patterns);
             let source_hash = sha256_hex(project);
             write_entry_incremental(
@@ -850,7 +880,7 @@ fn write_atomic_impl(
                 chunk.source_sha256 = Some(source_hash);
             }
         }
-        if !automations.is_empty() {
+        if !automations.is_empty() && !preserved_cache("model/automations.hza") {
             let compact = encode_compact_automations(automations);
             let source_hash = sha256_hex(project);
             write_entry_incremental(
@@ -983,8 +1013,29 @@ fn write_atomic_impl(
         let asset_index_bytes = serde_json::to_vec_pretty(&asset_index).map_err(|e| e.to_string())?;
         write_entry(&mut zip, "assets/index.json", &asset_index_bytes, &mut chunks, "asset-index", 1)?;
 
+        if metadata.profile == ExportProfile::Full {
+            let mut names: std::collections::BTreeSet<_> = chunks.iter().map(|entry| entry.name.clone()).collect();
+            for chunk in &metadata.opaque_chunks {
+                if !names.insert(chunk.entry.name.clone()) {
+                    return Err(format!("Duplicate HZ chunk: {}", chunk.entry.name));
+                }
+                opaque::write_opaque(&mut zip, chunk, &mut chunks)?;
+            }
+        }
+        if chunks.len().saturating_add(1) > MAX_ENTRIES
+            || chunks
+                .iter()
+                .try_fold(0u64, |total, entry| total.checked_add(entry.uncompressed_size))
+                .is_none_or(|total| total > limits::LIMITS.max_total_uncompressed_bytes)
+        {
+            return Err("HZ container exceeds the safe size limit".into());
+        }
+
         let index = Index { format_version: FORMAT_VERSION, chunks };
         let index_bytes = serde_json::to_vec_pretty(&index).map_err(|e| e.to_string())?;
+        if index_bytes.len() > 16 * 1024 * 1024 {
+            return Err("HZ index exceeds the safe size limit".into());
+        }
         let mut index_chunks = Vec::new();
         write_entry(&mut zip, INDEX, &index_bytes, &mut index_chunks, "index", 1)?;
         let file = zip.finish().map_err(|e| e.to_string())?;
@@ -1056,6 +1107,7 @@ fn write_entry(
         sha256: (!bytes.is_empty()).then(|| sha256_hex(bytes)),
         codec: codec.into(),
         source_sha256: None,
+        extra: BTreeMap::new(),
     });
     Ok(())
 }
@@ -1107,6 +1159,7 @@ fn write_entry_incremental(
                     sha256: Some(hash),
                     codec: old_entry.codec.clone(),
                     source_sha256: old_entry.source_sha256.clone(),
+                    extra: old_entry.extra.clone(),
                 });
                 metrics.reused_chunks += 1;
                 return Ok(());
@@ -1235,7 +1288,7 @@ pub fn read_project(target: &Path) -> Result<Vec<u8>, String> {
         {
             return Err(format!("HZ chunk {} has excessive decompression expansion", entry.name));
         }
-        if !matches!(entry.codec.as_str(), "stored" | "zstd" | "deflate") {
+        if !matches!(entry.codec.as_str(), "stored" | "zstd" | "deflate") && opaque::is_managed(entry) {
             return Err(format!("unsupported HZ codec {} for {}", entry.codec, entry.name));
         }
         if entry.sha256.as_ref().is_some_and(|sha| sha.len() != 64 || !sha.bytes().all(|byte| byte.is_ascii_hexdigit()))
@@ -1339,16 +1392,53 @@ pub fn read_manifest_and_index(target: &Path) -> Result<(Manifest, Index), Strin
 /// Reads optional metadata for preservation when a project is saved or copied.
 /// Invalid JSON is retained as opaque bytes for later recovery.
 pub fn read_metadata(target: &Path) -> Result<HazeMetadata, String> {
-    let (_, index) = read_manifest_and_index(target)?;
+    read_metadata_cancelled(target, || false)
+}
+
+pub fn read_metadata_cancelled(target: &Path, cancelled: impl Fn() -> bool) -> Result<HazeMetadata, String> {
+    let (manifest, index) = read_manifest_and_index(target)?;
     let file = File::open(target).map_err(|error| error.to_string())?;
     let mut archive = ZipArchive::new(file).map_err(|error| error.to_string())?;
     let mut total = 0u64;
-    let mut metadata = HazeMetadata::default();
-    for entry in index
-        .chunks
-        .iter()
-        .filter(|entry| entry.kind == "metadata" && entry.name.starts_with("meta/") && entry.name.ends_with(".json"))
-    {
+    let mut metadata =
+        HazeMetadata { optional_features: manifest.optional_features.unwrap_or_default(), ..Default::default() };
+    let mut names = std::collections::BTreeSet::new();
+    let mut uncompressed_total = 0u64;
+    let mut metadata_total = 0u64;
+    let mut spool = opaque::Spool::default();
+    for entry in &index.chunks {
+        if cancelled() {
+            return Err("Project opening cancelled".into());
+        }
+        if !names.insert(entry.name.as_str()) {
+            return Err(format!("Duplicate HZ chunk: {}", entry.name));
+        }
+        uncompressed_total =
+            uncompressed_total.checked_add(entry.uncompressed_size).ok_or_else(|| "HZ size overflow".to_string())?;
+        if uncompressed_total > limits::LIMITS.max_total_uncompressed_bytes {
+            return Err("HZ container exceeds the decompressed safe size limit".into());
+        }
+        if entry.kind == "metadata" || entry.name.starts_with("meta/") {
+            metadata_total = metadata_total.saturating_add(entry.uncompressed_size);
+            if entry.uncompressed_size > limits::LIMITS.max_metadata_json_bytes
+                || metadata_total > limits::LIMITS.max_meta_total_bytes
+            {
+                return Err("HZ metadata exceeds the safe size limit".into());
+            }
+        }
+        if !opaque::is_managed(entry) {
+            metadata.opaque_chunks.push(spool.read_opaque(&mut archive, entry, &cancelled)?);
+        }
+    }
+    for entry in index.chunks.iter().filter(|entry| {
+        opaque::is_managed(entry)
+            && entry.kind == "metadata"
+            && entry.name.starts_with("meta/")
+            && entry.name.ends_with(".json")
+    }) {
+        if cancelled() {
+            return Err("Project opening cancelled".into());
+        }
         total = total.saturating_add(entry.uncompressed_size);
         if entry.uncompressed_size > limits::LIMITS.max_metadata_json_bytes
             || total > limits::LIMITS.max_meta_total_bytes
@@ -1717,6 +1807,136 @@ mod tests {
         assert_eq!(index.format_version, FORMAT_VERSION);
         assert_eq!(read_project(&target).unwrap(), project);
         assert_eq!(std::fs::read(target.with_extension("hz.bak")).unwrap(), original);
+    }
+
+    #[test]
+    fn unknown_optional_chunks_survive_save_as_without_the_source() {
+        let base = temp("opaque-chunks");
+        let future = base.with_file_name("future.hz");
+        let saved = base.with_file_name("saved.hz");
+        let project = b"project data";
+        let payload: Vec<u8> = (0..1_000_000).map(|i| (i % 251) as u8).collect();
+        let name = "model/vendor-cache.dat";
+        let second_name = "model/vendor-notes.dat";
+        let second_payload = b"opaque second payload";
+        let vendor_rights = b"opaque future rights encoding";
+        let future_cache = b"future cache layout";
+        let future_caches = [("model/patterns.hzn", "vendor-v9"), ("model/automations.hza", "stored")];
+        write_atomic_v2(&base, "test", "opaque-test", 96, None, project, &[], &[], &[]).unwrap();
+        {
+            let mut original = ZipArchive::new(File::open(&base).unwrap()).unwrap();
+            let mut archive = ZipWriter::new(File::create(&future).unwrap());
+            let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+            for i in 0..original.len() {
+                let mut entry = original.by_index(i).unwrap();
+                let entry_name = entry.name().unwrap().into_owned();
+                let mut bytes = Vec::new();
+                entry.read_to_end(&mut bytes).unwrap();
+                if entry_name == MANIFEST {
+                    let mut manifest: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+                    manifest["optional_features"].as_array_mut().unwrap().push("vendor-cache-v9".into());
+                    bytes = serde_json::to_vec(&manifest).unwrap();
+                } else if entry_name == "meta/rights.json" {
+                    bytes = vendor_rights.to_vec();
+                } else if entry_name == INDEX {
+                    let mut index: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+                    let rights = index["chunks"]
+                        .as_array_mut()
+                        .unwrap()
+                        .iter_mut()
+                        .find(|entry| entry["name"] == "meta/rights.json")
+                        .unwrap();
+                    rights["compressed_size"] = vendor_rights.len().into();
+                    rights["uncompressed_size"] = vendor_rights.len().into();
+                    rights["crc32"] = crc32(vendor_rights).into();
+                    rights["sha256"] = sha256_hex(vendor_rights).into();
+                    rights["codec"] = "vendor-json-v9".into();
+                    index["chunks"].as_array_mut().unwrap().push(serde_json::json!({
+                        "name": name, "kind": "vendor-cache", "version": 9,
+                        "compressed_size": payload.len(), "uncompressed_size": payload.len(),
+                        "crc32": crc32(&payload), "sha256": sha256_hex(&payload), "codec": "vendor-v9",
+                        "vendor_field": {"quality": 3}
+                    }));
+                    index["chunks"].as_array_mut().unwrap().push(serde_json::json!({
+                        "name": second_name, "kind": "vendor-notes", "version": 2,
+                        "compressed_size": second_payload.len(), "uncompressed_size": second_payload.len(),
+                        "crc32": crc32(second_payload), "sha256": sha256_hex(second_payload), "codec": "stored"
+                    }));
+                    for (cache_name, codec) in future_caches {
+                        index["chunks"].as_array_mut().unwrap().push(serde_json::json!({
+                            "name": cache_name, "kind": "future-cache", "version": 9,
+                            "compressed_size": future_cache.len(), "uncompressed_size": future_cache.len(),
+                            "crc32": crc32(future_cache), "sha256": sha256_hex(future_cache), "codec": codec,
+                            "source_sha256": sha256_hex(project)
+                        }));
+                    }
+                    bytes = serde_json::to_vec(&index).unwrap();
+                }
+                archive.start_file(entry_name, options).unwrap();
+                archive.write_all(&bytes).unwrap();
+            }
+            archive.start_file(name, options).unwrap();
+            archive.write_all(&payload).unwrap();
+            archive.start_file(second_name, options.compression_method(CompressionMethod::Deflated)).unwrap();
+            archive.write_all(second_payload).unwrap();
+            for (cache_name, _) in future_caches {
+                archive.start_file(cache_name, options).unwrap();
+                archive.write_all(future_cache).unwrap();
+            }
+            archive.finish().unwrap();
+        }
+        assert_eq!(read_project(&future).unwrap(), project);
+        {
+            let (_, index) = read_manifest_and_index(&future).unwrap();
+            let entry = index.chunks.iter().find(|entry| entry.name == name).unwrap();
+            let mut archive = ZipArchive::new(File::open(&future).unwrap()).unwrap();
+            let mut spool = opaque::Spool::default();
+            let reads = std::cell::Cell::new(0);
+            let cancelled = || {
+                reads.set(reads.get() + 1);
+                reads.get() > 2
+            };
+            assert!(spool.read_opaque(&mut archive, entry, &cancelled).is_err());
+        }
+        let metadata = read_metadata(&future).unwrap();
+        assert_eq!(metadata.opaque_chunks.len(), 5);
+        std::fs::remove_file(&future).unwrap();
+        write_atomic_complete_with_metadata(
+            &saved,
+            "test",
+            "opaque-test",
+            96,
+            None,
+            project,
+            &[],
+            &[],
+            &[CompactPattern::default()],
+            &[CompactAutomation::default()],
+            &metadata,
+        )
+        .unwrap();
+        assert_eq!(read_project(&saved).unwrap(), project);
+        let (manifest, index) = read_manifest_and_index(&saved).unwrap();
+        assert!(manifest.optional_features.unwrap().iter().any(|feature| feature == "vendor-cache-v9"));
+        let entry = index.chunks.iter().find(|entry| entry.name == name).unwrap();
+        assert_eq!(entry.codec, "vendor-v9");
+        assert_eq!(entry.extra["vendor_field"]["quality"], 3);
+        let mut archive = ZipArchive::new(File::open(&saved).unwrap()).unwrap();
+        let mut restored = Vec::new();
+        archive.by_name(name).unwrap().read_to_end(&mut restored).unwrap();
+        assert_eq!(restored, payload);
+        let mut second_restored = Vec::new();
+        archive.by_name(second_name).unwrap().read_to_end(&mut second_restored).unwrap();
+        assert_eq!(second_restored, second_payload);
+        let mut restored_rights = Vec::new();
+        archive.by_name("meta/rights.json").unwrap().read_to_end(&mut restored_rights).unwrap();
+        assert_eq!(restored_rights, vendor_rights);
+        for (cache_name, _) in future_caches {
+            let mut restored_cache = Vec::new();
+            archive.by_name(cache_name).unwrap().read_to_end(&mut restored_cache).unwrap();
+            assert_eq!(restored_cache, future_cache);
+            assert_eq!(index.chunks.iter().filter(|entry| entry.name == cache_name).count(), 1);
+        }
     }
 
     #[test]
