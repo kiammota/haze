@@ -37,7 +37,7 @@ wait_for() {
 }
 
 # -displayfd allocates an unused display number without touching the user's server.
-Xvfb -displayfd 3 -screen 0 1280x720x24 -nolisten tcp -ac 3>"$temporary/display" >"$temporary/xvfb.log" 2>&1 &
+Xvfb -displayfd 3 -screen 0 1280x720x24 -nolisten tcp -noreset -ac 3>"$temporary/display" >"$temporary/xvfb.log" 2>&1 &
 xvfb_pid=$!
 for _ in {1..100}; do
     [[ -s "$temporary/display" ]] && break

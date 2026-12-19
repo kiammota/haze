@@ -12,7 +12,7 @@ use shell::display::{Backend, PlatformCapabilities};
 use winit::application::ApplicationHandler;
 use winit::event::{StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::window::{Window, WindowId};
+use winit::window::{CursorGrabMode, Window, WindowId};
 
 struct Smoke {
     expected: Backend,
@@ -83,6 +83,23 @@ impl ApplicationHandler for Smoke {
             buffer.fill(0x003f_5470);
             window.pre_present_notify();
             buffer.present().expect("present native buffer");
+            // Exercise the native visibility and restore calls after the window is mapped.
+            // X11 does not support Locked in winit, but does support Confined.
+            if self.expected == Backend::X11 {
+                shell::input::set_cursor_grab(window, CursorGrabMode::Confined).expect("confine X11 pointer");
+            }
+            self.cursors.apply(window, Cursor::Pointer);
+            self.cursors.set_captured(window, true);
+            self.cursors.apply(window, Cursor::Text);
+            self.cursors.set_captured(window, true);
+            self.cursors.set_captured(window, false);
+            self.cursors.apply(window, Cursor::Hidden);
+            self.cursors.set_captured(window, true);
+            self.cursors.apply(window, Cursor::Default);
+            self.cursors.set_captured(window, false);
+            if self.expected == Backend::X11 {
+                shell::input::set_cursor_grab(window, CursorGrabMode::None).expect("release X11 pointer");
+            }
             self.presented = true;
             self.cursors.forget(id);
             event_loop.exit();
