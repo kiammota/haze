@@ -17,6 +17,22 @@ use host::SharedPlugin;
 use crate::plugin_window::{ChannelInfo, FrameEvent, FrameWindow};
 use crate::plugins::*;
 
+/// Prefer composition when requested, or when a Linux session cannot embed or detach a native editor.
+#[cfg(plugin_windows)]
+fn prefer_inline(
+    mode: crate::app::WindowManagement,
+    linux: bool,
+    owner: isize,
+    native_allowed: bool,
+) -> bool {
+    use crate::app::WindowManagement;
+    match mode {
+        WindowManagement::Internal => true,
+        WindowManagement::Native => false,
+        WindowManagement::Automatic => linux && (owner == 0 || !native_allowed),
+    }
+}
+
 /// An instance's editor window, and what is kept of it while it is closed (`Plugins::editors`, by the instance's key).
 /// Apart from the instance: the plugin keeps playing whether its editor is open or not.
 #[derive(Default)]
@@ -475,8 +491,8 @@ impl EditorHost {
         self.editors.get(&row)?.inline.as_ref()
     }
 
-    /// Open a linked sampler in the workspace without a native child window.
-    #[cfg(all(plugin_windows, any(target_os = "linux", test)))]
+    /// Open a linked plugin in the workspace without a native child window.
+    #[cfg(plugin_windows)]
     pub(crate) fn open_inline(&mut self, pl: &Plugins, row: usize) -> Result<(), String> {
         use std::sync::Arc;
         type SamplerState = (Arc<lemon_sampler::params::SamplerParams>, Arc<lemon_sampler::Shared>);
@@ -539,8 +555,12 @@ impl EditorHost {
             }
         }
         let Some(h) = pl.hosted.get(&row) else { return Err("not a plugin channel".into()) };
-        #[cfg(target_os = "linux")]
-        if owner == 0 && h.inline.is_some() && crate::app::WindowManagement::configured() != crate::app::WindowManagement::Native
+        if h.inline.is_some() && prefer_inline(
+            crate::app::WindowManagement::configured(),
+            cfg!(target_os = "linux"),
+            owner,
+            crate::app::WindowManagement::native_allowed(),
+        )
             && !(crate::app::WindowManagement::native_allowed() && self.editors.get(&row).is_some_and(|e| e.detached)) {
             return self.open_inline(pl, row);
         }
@@ -1057,6 +1077,23 @@ mod frame_tests {
     use super::test_frames::{Log, Recording};
     use super::*;
     use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn internal_plugin_editors_work_on_every_platform() {
+        use crate::app::WindowManagement::{Automatic, Internal, Native};
+        for linux in [false, true] {
+            for owner in [0, 1] {
+                for native_allowed in [false, true] {
+                    assert!(prefer_inline(Internal, linux, owner, native_allowed));
+                    assert!(!prefer_inline(Native, linux, owner, native_allowed));
+                    assert_eq!(
+                        prefer_inline(Automatic, linux, owner, native_allowed),
+                        linux && (owner == 0 || !native_allowed)
+                    );
+                }
+            }
+        }
+    }
 
     /// A plugin whose editor opens at 300×200 in whatever area it is given.
     struct Editing {
