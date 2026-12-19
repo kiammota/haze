@@ -106,3 +106,5 @@ pub(crate) use self::render_jobs::render_job;
 pub(crate) use self::render_jobs::render_dir;
 
 mod integration;
+
+pub(crate) mod waveform;

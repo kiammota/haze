@@ -1368,47 +1368,31 @@ fn waveform(
     colours: Option<(&Waves, &dyn Fn(Color) -> Color)>,
 ) {
     let Some(channel) = s.session.project.channel(ch) else { return };
-    let Some(path) = channel.sample_path.clone() else { return };
+    let Some(path) = channel.sample_path.as_deref() else { return };
     let sample_reversed = channel.sound.fx.flags & model::SampleFx::REVERSE != 0;
-    let Some(w) = s.session.samples.wave(&s.session.settings, &path) else { return };
-    let Some(area) = ui.c.paint_bounds() else { return };
-    // A reversed clip is drawn from its window's end backwards, and a pitch that changes the speed runs through the
-    // sample that much faster, stopping at the window's end: the drawing shows what plays (spec:
-    // ui/audio-clip-pitch-reverse.md "What the owner sees").
+    let Some(wave) = s.session.samples.wave(&s.session.settings, path) else { return };
     let (w0, w1) = pl::window(&s.session, c);
     let rev = c.reversed();
     let ppt = f64::from(g.ppt);
-    let ms_per_tick = pl::to_src(&s.session, c.source, 1.0) * pl::clip_pitch_speed(&s.session, c);
-    // The sample's millisecond `d` px into the body, or `None` past the window.
-    let source_ms = |ms: f64| waveform_source_ms(ms, w.frames, w.rate, sample_reversed);
-    let at = move |d: f64| -> Option<f64> {
-        let ms = d / ppt * ms_per_tick;
-        (ms <= w1 - w0 + 1e-9).then_some(source_ms(if rev { w1 - ms } else { w0 + ms }))
-    };
-    let frames_per_ms = f64::from(w.rate) / 1000.0;
-    let br = body.r;
-    let mid = f64::from(br.y) + f64::from(br.h) / 2.0;
-    let amp = f64::from(br.h / 2.0);
-    // Columns one device pixel wide, counted from the body's left edge (so a repaint of a strip draws the columns a
-    // whole repaint draws), over the painted part and a few columns beyond it (the shape's ends change the pixels
-    // next to them).
-    let px = 1.0 / f64::from(ui.c.scale.max(1.0));
-    let (lo, hi) = (f64::from(area.x) - 3.0 * px, f64::from(area.right()) + 3.0 * px);
-    let j0 = ((lo - body.x) / px).floor().max(0.0);
-    let j1 = ((hi - body.x) / px).ceil();
-    let x1 = (body.x + body.w).min(body.x + j1 * px);
-    if body.x + j0 * px >= x1 {
+    let ms_per_x = pl::to_src(&s.session, c.source, 1.0) * pl::clip_pitch_speed(&s.session, c) / ppt;
+    if !ms_per_x.is_finite() || ms_per_x <= 0.0 || w1 <= w0 {
         return;
     }
-    // From the clip's start (the body starts a pixel in).
+    let frames_per_ms = f64::from(wave.rate) / 1000.0;
+    let first_ms = waveform_source_ms(if rev { w1 } else { w0 }, wave.frames, wave.rate, sample_reversed);
+    let direction = if rev ^ sample_reversed { -1.0 } else { 1.0 };
+    let source = pl::waveform::Source {
+        x0: body.x,
+        x1: body.x + body.w.min((w1 - w0) / ms_per_x),
+        frame0: first_ms * frames_per_ms,
+        frames_per_x: direction * ms_per_x * frames_per_ms,
+    };
     let side = body.x - g.x64(f64::from(c.position));
-    // The fades count the song's milliseconds (`pl::ms_px`), the window the sample's.
     let fade_ms = pl::fade_ms_per_tick(&s.session);
     let total_ms = f64::from(c.length) * fade_ms;
     let (fin, fout, gain) = (c.stored_fade_in(), c.stored_fade_out(), f64::from(c.gain()));
-    // Gain of the fades `d` px into the body (the engine's law, model::fade_curve).
-    let shape = |d: f64| -> f64 {
-        let ms = (side + d) / ppt * fade_ms;
+    let shape = |x: f64| {
+        let ms = (side + x - body.x) / ppt * fade_ms;
         let mut k = gain;
         if let Some((l, t)) = fin {
             k *= model::fade_curve(ms / f64::from(l), f64::from(t));
@@ -1418,66 +1402,26 @@ fn waveform(
         }
         k
     };
-    // Peaks from `da` to `db` px into the body.
-    let range = |da: f64, db: f64| -> Option<(f32, f32)> {
-        let ms_a = at(da)?;
-        let ms_b = at(db).unwrap_or_else(|| source_ms(if rev { w0 } else { w1 }));
-        let (ms_a, ms_b) = (ms_a.min(ms_b), ms_a.max(ms_b));
-        let fa = (ms_a * frames_per_ms).max(0.0) as usize / w.per;
-        let fb = ((ms_b * frames_per_ms).max(0.0) as usize / w.per).max(fa + 1);
-        if fa >= w.peaks.len() {
-            return None;
-        }
-        let fb = fb.min(w.peaks.len());
-        w.range(fa, fb)
+    let tones = colours.filter(|(w, _)| w.on()).and_then(|_| s.session.samples.tones(&s.session.settings, path));
+    let pixel = 1.0 / f64::from(ui.c.scale.max(1.0));
+    let mut colour_at = |x: f64| {
+        let (Some((waves, dim)), Some(tones)) = (colours, tones.as_ref()) else { return col };
+        let a = source.frame(x);
+        let b = source.frame(x + pixel);
+        let t = tones.span(a.min(b), a.max(b));
+        waves.colour(t.centroid(), t.band_powers()).map_or(col, dim)
     };
-    // Draw each device column from its own extrema. Clip each endpoint independently.
-    let tones = colours.filter(|(w, _)| w.on()).and_then(|_| s.session.samples.tones(&s.session.settings, &path));
-    paint_waveform(ui.c, br.intersect(&g.grid), |canvas| {
-        let mut j = j0;
-        while body.x + j * px < x1 {
-            let x = body.x + j * px;
-            let d = j * px;
-            let Some((lo, hi)) = range(d, d + px) else { break };
-            let k = shape(d + px * 0.5) * amp;
-            let (top, bottom) = waveform_column(lo, hi, k, mid, br);
-            let color = match (colours, &tones) {
-                (Some((waves, dim)), Some(tones)) => {
-                    let frames = |d: f64| at(d).unwrap_or_else(|| source_ms(if rev { w0 } else { w1 })) * frames_per_ms;
-                    let (a, b) = (frames(d), frames(d + px));
-                    let t = tones.span(a.min(b), a.max(b));
-                    waves.colour(t.centroid(), t.band_powers()).map_or(col, dim)
-                }
-                _ => col,
-            };
-            if bottom > top {
-                canvas.fill_rect(Rect::new(x as f32, top, px.min(x1 - x) as f32, bottom - top), color);
-            }
-            j += 1.0;
-        }
-    });
+    let colour_fn = tones.as_ref().map(|_| &mut colour_at as &mut dyn FnMut(f64) -> Color);
+    pl::waveform::render(ui.c, &wave, body.r, body.r.intersect(&g.grid), source, shape, col, colour_fn);
 }
 
-fn paint_waveform(canvas: &mut ui::Canvas, bounds: Rect, draw: impl FnOnce(&mut ui::Canvas)) {
-    canvas.push_clip(bounds);
-    draw(canvas);
-    canvas.pop_clip();
-}
-
-/// Map a min/max column to the clip body, clipping each endpoint independently.
-fn waveform_column(lo: f32, hi: f32, gain_px: f64, mid: f64, body: Rect) -> (f32, f32) {
-    let y = |v: f32| (mid - f64::from(v) * gain_px).clamp(f64::from(body.y), f64::from(body.bottom())) as f32;
-    (y(hi), y(lo))
-}
-
-/// Map a position in a reversed sampler back to the original waveform's time axis.
 fn waveform_source_ms(ms: f64, frames: usize, rate: u32, reversed: bool) -> f64 {
-    if reversed && rate != 0 { (frames as f64 * 1000.0 / f64::from(rate) - ms).max(0.0) } else { ms }
+    if reversed && rate != 0 { frames as f64 * 1000.0 / f64::from(rate) - ms } else { ms }
 }
 
 #[cfg(test)]
 mod waveform_tests {
-    use super::{paint_waveform, waveform_column, waveform_source_ms};
+    use super::waveform_source_ms;
 
     #[test]
     fn gain_handle_tracks_visible_clip() {
@@ -1486,40 +1430,6 @@ mod waveform_tests {
             assert_eq!(crate::playlist::gain_handle_x(ui::Rect::new(x, 0.0, width, 40.0), grid), expected);
         }
     }
-
-    #[test]
-    fn waveform_pixels_stay_out_of_the_header_and_adjacent_clips() {
-        let mut c = ui::Canvas::new(40, 32, 1.0).unwrap();
-        let bounds = ui::Rect::new(5.0, 12.0, 30.0, 16.0);
-        paint_waveform(&mut c, bounds, |c| {
-            c.fill_polygon(&[(-10.0, -10.0), (50.0, -10.0), (50.0, 40.0), (-10.0, 40.0)], ui::Color::rgb(0xffffff));
-        });
-        for y in 0..32 {
-            for x in 0..40 {
-                let alpha = c.pixmap.pixel(x, y).unwrap().alpha();
-                assert_eq!(alpha > 0, (5..35).contains(&x) && (12..28).contains(&y), "{x},{y}");
-            }
-        }
-    }
-
-    #[test]
-    fn gain_clips_only_excess_columns_at_all_boosts() {
-        let body = ui::Rect::new(0.0, 0.0, 8.0, 40.0);
-        for db in [0.0_f64, 12.0, 24.0, 36.0] {
-            let gain = 10.0_f64.powf(db / 20.0);
-            let (top, bottom) = waveform_column(-0.8, 0.8, 20.0 * gain, 20.0, body);
-            let (quiet_top, quiet_bottom) = waveform_column(-0.001, 0.001, 20.0 * gain, 20.0, body);
-            assert!((top - (20.0 - 16.0 * gain).max(0.0) as f32).abs() < 0.001);
-            assert!((bottom - (20.0 + 16.0 * gain).min(40.0) as f32).abs() < 0.001);
-            assert!((quiet_bottom - quiet_top - (0.04 * gain) as f32).abs() < 0.001);
-            let mut canvas = ui::Canvas::new(8, 40, 1.0).unwrap();
-            canvas.fill_rect(ui::Rect::new(0.0, top, 4.0, bottom - top), ui::Color::rgb(0xffffff));
-            canvas.fill_rect(ui::Rect::new(4.0, quiet_top, 4.0, quiet_bottom - quiet_top), ui::Color::rgb(0xffffff));
-            assert!(canvas.pixmap.pixel(1, 20).unwrap().alpha() > 0);
-            assert_eq!(canvas.pixmap.pixel(5, 0).unwrap().alpha(), 0);
-        }
-    }
-
     #[test]
     fn activity_strip_follows_full_track_height_at_grid_edge() {
         for y in [-12.5, 0.0, 103.0] {
