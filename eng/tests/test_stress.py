@@ -51,11 +51,15 @@ with socket.socket() as listener:
                 sock.bind(("127.0.0.1", 0))
                 port = sock.getsockname()[1]
             processes = []
+            profiles = []
 
             def launch(command, **kwargs):
                 ready = root / f"ready-{len(processes)}"
+                profile = Path(kwargs.pop("env")["HAZE_USER_DIR"])
+                self.assertTrue(profile.is_dir())
+                profiles.append(profile)
                 process = start_process([sys.executable, str(server), *command[1:]],
-                                        env=dict(os.environ, HAZE_FAKE_READY=str(ready)), **kwargs)
+                                        env=dict(os.environ, HAZE_USER_DIR=str(profile), HAZE_FAKE_READY=str(ready)), **kwargs)
                 processes.append(process)
                 deadline = time.monotonic() + 5
                 while not ready.exists() and process.poll() is None and time.monotonic() < deadline:
@@ -75,6 +79,7 @@ with socket.socket() as listener:
                 ])
             self.assertEqual(result, 0)
             self.assertTrue(all(p.poll() is not None for p in processes))
+            self.assertTrue(all(not profile.exists() for profile in profiles))
             with output.open(newline="", encoding="utf-8") as f:
                 self.assertEqual(list(csv.DictReader(f))[0]["result"], "ok")
 
@@ -91,5 +96,7 @@ with socket.socket() as listener:
                 ])
             self.assertEqual(result, 1)
             self.assertTrue(all(p.poll() is not None for p in processes))
+            self.assertEqual(len(set(profiles)), len(profiles))
+            self.assertTrue(all(not profile.exists() for profile in profiles))
             with output.open(newline="", encoding="utf-8") as f:
                 self.assertIn("was not opened", list(csv.DictReader(f))[0]["result"])

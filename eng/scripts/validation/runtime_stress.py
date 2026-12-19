@@ -7,7 +7,9 @@
 import argparse
 import csv
 import logging
+import os
 import subprocess
+import tempfile
 from pathlib import Path
 
 from eng.scripts.common.control import Control
@@ -46,13 +48,16 @@ def main(argv=None):
                 index += 1
                 process = None
                 log = None
+                profile = None
                 result = "ok"
                 try:
                     logs.mkdir(parents=True, exist_ok=True)
                     log = (logs / f"{index - 1:05d}.log").open("xb")
+                    profile = tempfile.TemporaryDirectory(prefix="haze-stress-")
                     process = start_process(
                         [str(executable), "--serve", str(port), "--control-token", "haze-runtime-stress",
-                         "--control-level", "edit", str(project)], stdout=log, stderr=subprocess.STDOUT,
+                         "--control-level", "edit", str(project)], env=dict(os.environ, HAZE_USER_DIR=profile.name),
+                        stdout=log, stderr=subprocess.STDOUT,
                     )
                     with Control.connect(process, port, args.control_timeout, args.rpc_timeout) as control:
                         control.call(1, "hello", name="runtime stress", token="haze-runtime-stress")
@@ -71,6 +76,8 @@ def main(argv=None):
                         stop_tree(process)
                     if log is not None:
                         log.close()
+                    if profile is not None:
+                        profile.cleanup()
                     writer.writerow(dict(project=str(project), iteration=iteration, port=port, queries=args.queries,
                                          exit_code=code, result=result))
                     f.flush()
