@@ -24,8 +24,8 @@ use std::rc::Rc;
 use cache::{Fx, Lru};
 pub use theme::Color;
 pub use draw::{
-    DrawBorder, DrawCommand, DrawList, FrameInfo, FrameInfoError, RoundedRectCommand, TextRunCommand, TextureId,
-    TextureQuadCommand,
+    DrawBorder, DrawCommand, DrawList, FrameInfo, FrameInfoError, RasterCommand, RasterImage, RoundedRectCommand,
+    TextRunCommand, TextureId, TextureQuadCommand,
 };
 pub use glyph::{path_data, Glyph};
 pub use text::{font_count, Face, Font, GpuGlyph, GpuGlyphRun};
@@ -1396,6 +1396,51 @@ impl Canvas {
         for i in 0..self.clip_count() {
             let clip = self.clip_at(i);
             self.image_in(clip, r, w, h, px);
+        }
+    }
+
+    /// Draw an opaque RGB raster without filtering. GPU capture records one
+    /// revisioned texture command per clip; the CPU path copies nearest pixels.
+    pub fn raster(&mut self, r: Rect, image: &RasterImage) {
+        if ![r.x, r.y, r.w, r.h].iter().all(|v| v.is_finite()) || r.is_empty() {
+            return;
+        }
+        let (w, h) = image.dimensions();
+        let (w, h) = (w as usize, h as usize);
+        let px = image.pixels();
+        let k = self.scale;
+        let bounds = Rect::new(0.0, 0.0, self.pixmap.width() as f32 / k, self.pixmap.height() as f32 / k);
+        if self.gpu_draws.is_some() {
+            for i in 0..self.clip_count() {
+                let (x0, y0, x1, y1) = self.clip_at(i);
+                let clip = Rect::new(x0 as f32 / k, y0 as f32 / k, (x1 - x0) as f32 / k, (y1 - y0) as f32 / k)
+                    .intersect(&bounds);
+                self.gpu_draws.as_mut().expect("GPU capture enabled").push_raster(image, r, clip);
+            }
+        }
+        let (ox, oy) = (r.x * k, r.y * k);
+        let (rw, rh) = (r.w * k, r.h * k);
+        let pixels = self.pixmap.width() as usize;
+        for clip in 0..self.clip_count() {
+            let (cx0, cy0, cx1, cy1) = self.clip_at(clip);
+            let x0 = (ox.round() as i32).max(cx0);
+            let y0 = (oy.round() as i32).max(cy0);
+            let x1 = ((ox + rw).round() as i32).min(cx1);
+            let y1 = ((oy + rh).round() as i32).min(cy1);
+            if x0 >= x1 || y0 >= y1 {
+                continue;
+            }
+            self.mark(x0, y0, x1, y1);
+            let dest = self.pixmap.pixels_mut();
+            for y in y0..y1 {
+                let sy = (((y as f32 + 0.5 - oy) / rh * h as f32) as usize).min(h - 1);
+                for x in x0..x1 {
+                    let sx = (((x as f32 + 0.5 - ox) / rw * w as f32) as usize).min(w - 1);
+                    let v = px[sy * w + sx];
+                    dest[y as usize * pixels + x as usize] =
+                        PremultipliedColorU8::from_rgba((v >> 16) as u8, (v >> 8) as u8, v as u8, 255).expect("opaque");
+                }
+            }
         }
     }
 

@@ -105,6 +105,7 @@ impl GpuRenderer {
 
     pub fn begin_frame(&mut self) {
         self.textures.begin_glyph_frame();
+        self.textures.begin_rasters();
         self.rects.clear();
         self.tex_quads.clear();
         self.batches.clear();
@@ -158,6 +159,57 @@ impl GpuRenderer {
                         TexInstance { rect, uv: command.uv, tint: color_rgba(command.tint) },
                         scissor,
                     );
+                }
+                DrawCommand::Raster(command) => {
+                    let scissor = device_scissor(command.clip, scale);
+                    if let Some(id) = self.textures.raster_texture(
+                        &self.ctx.device,
+                        &self.ctx.queue,
+                        &self.pipelines.texture_layout,
+                        command,
+                    ) {
+                        self.push_tex(
+                            id,
+                            TexInstance {
+                                rect: device_rect(command.rect, scale),
+                                uv: [0.0, 0.0, 1.0, 1.0],
+                                tint: [1.0; 4],
+                            },
+                            scissor,
+                        );
+                    } else {
+                        // Preserve painter order and clipping when the GPU cache
+                        // is full or the device cannot represent this texture.
+                        let dx = command.rect.w / command.width as f32;
+                        let dy = command.rect.h / command.height as f32;
+                        for (y, row) in command.pixels.chunks_exact(command.width as usize).enumerate() {
+                            let mut x = 0;
+                            while x < row.len() {
+                                let color = row[x];
+                                let mut end = x + 1;
+                                while end < row.len() && row[end] == color {
+                                    end += 1;
+                                }
+                                let rect = Rect::new(
+                                    command.rect.x + x as f32 * dx,
+                                    command.rect.y + y as f32 * dy,
+                                    (end - x) as f32 * dx,
+                                    dy,
+                                );
+                                self.push_rect(
+                                    RectInstance {
+                                        rect: device_rect(rect, scale),
+                                        fill: color_rgba(theme::Color::rgb(color)),
+                                        border_color: [0.0; 4],
+                                        gradient_bottom: [0.0; 4],
+                                        params: [0.0, 0.0, 1.0, 0.0],
+                                    },
+                                    scissor,
+                                );
+                                x = end;
+                            }
+                        }
+                    }
                 }
                 DrawCommand::TextRun(command) => {
                     let scissor = device_scissor(command.clip, scale);

@@ -12,6 +12,8 @@
 //! contract.
 
 use std::fmt;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 use theme::Color;
 
@@ -92,6 +94,64 @@ impl TextureId {
     }
 }
 
+/// A bounded, opaque RGB raster with a stable identity and explicit revisions.
+/// Cloning a draw command shares its immutable pixels with the producer.
+pub struct RasterImage {
+    id: u64,
+    revision: u64,
+    width: u32,
+    height: u32,
+    pixels: Arc<[u32]>,
+}
+
+static NEXT_RASTER_ID: AtomicU64 = AtomicU64::new(1);
+
+impl RasterImage {
+    /// Images are limited to one megapixel, or four MiB of source pixels.
+    pub fn new(width: u32, height: u32) -> Option<Self> {
+        let len = (width as usize).checked_mul(height as usize)?;
+        if len == 0 || len > 1_048_576 {
+            return None;
+        }
+        Some(Self {
+            id: NEXT_RASTER_ID.fetch_add(1, Ordering::Relaxed),
+            revision: 0,
+            width,
+            height,
+            pixels: vec![0; len].into(),
+        })
+    }
+
+    pub fn pixels(&self) -> &[u32] {
+        &self.pixels
+    }
+
+    pub fn dimensions(&self) -> (u32, u32) {
+        (self.width, self.height)
+    }
+
+    /// Marks the image dirty before granting mutable access.
+    pub fn pixels_mut(&mut self) -> &mut [u32] {
+        if self.revision == u64::MAX {
+            self.id = NEXT_RASTER_ID.fetch_add(1, Ordering::Relaxed);
+            self.revision = 0;
+        }
+        self.revision += 1;
+        Arc::make_mut(&mut self.pixels)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RasterCommand {
+    pub(crate) id: u64,
+    pub(crate) revision: u64,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) pixels: Arc<[u32]>,
+    pub rect: Rect,
+    pub clip: Rect,
+}
+
 /// Border parameters for a rounded-rectangle command.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DrawBorder {
@@ -143,6 +203,7 @@ pub struct TextRunCommand {
 pub enum DrawCommand {
     RoundedRect(RoundedRectCommand),
     TextureQuad(TextureQuadCommand),
+    Raster(RasterCommand),
     TextRun(TextRunCommand),
 }
 
@@ -259,6 +320,21 @@ impl DrawList {
             return false;
         }
         self.commands.push(DrawCommand::TextureQuad(TextureQuadCommand { texture, rect, uv, tint, clip }));
+        true
+    }
+
+    /// Records a snapshot in painter's order. Unchanged images can reuse their GPU upload.
+    pub fn push_raster(&mut self, image: &RasterImage, rect: Rect, clip: Rect) -> bool {
+        let Some(clip) = self.effective_clip(rect, clip) else { return false };
+        self.commands.push(DrawCommand::Raster(RasterCommand {
+            id: image.id,
+            revision: image.revision,
+            width: image.width,
+            height: image.height,
+            pixels: image.pixels.clone(),
+            rect,
+            clip,
+        }));
         true
     }
 
