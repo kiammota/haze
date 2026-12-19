@@ -22,6 +22,7 @@ pub const SCALES: [&str; 8] = [
 ];
 pub const REGISTERS: [&str; 4] = ["Full range", "Soprano", "Alto / tenor", "Low voice"];
 pub const MIDI_MODES: [&str; 3] = ["Off", "Nearest octave", "Exact note"];
+pub const CORRECTION_MODES: [&str; 2] = ["Natural", "Aggressive"];
 pub const GRAPH_HZ: u32 = 50;
 pub const MAX_RETUNE_MS: f32 = 400.0;
 const GRAPH_SIZE: usize = 8192;
@@ -114,6 +115,8 @@ impl<'a> PersistentField<'a, Vec<(u32, f32)>> for Graph {
 
 #[derive(Params)]
 pub struct TuneParams {
+    #[id = "correction-mode"]
+    pub correction_mode: IntParam,
     #[id = "key"]
     pub key: IntParam,
     #[id = "scale"]
@@ -183,6 +186,7 @@ impl Default for TuneParams {
         };
         let percent = |name, default| float(name, default, 0.0, 100.0, 0.1, " %");
         Self {
+            correction_mode: choices("Correction Mode", &CORRECTION_MODES),
             key: choices("Key", &NOTES),
             scale: choices("Scale", &SCALES),
             speed: FloatParam::new(
@@ -220,6 +224,7 @@ impl TuneParams {
     pub fn settings(&self) -> Settings {
         let notes = self.notes.0.iter().enumerate().fold(0, |mask, (i, p)| mask | (u16::from(p.value()) << i));
         Settings {
+            aggressive: self.correction_mode.value() != 0,
             mask: dsp::note_mask(self.key.value(), self.scale.value(), notes),
             bypass: self.note_bypass.value() as u16,
             retune_ms: self.speed.value(),

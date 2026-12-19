@@ -30,6 +30,8 @@ pub fn nearest(pitch: f32, mask: u16) -> Option<f32> {
 pub struct Settings {
     pub mask: u16,
     pub bypass: u16,
+    /// Aggressive mode snaps to the target without flex, humanize, or vibrato preservation.
+    pub aggressive: bool,
     pub retune_ms: f32,
     pub humanize: f32,
     pub flex: f32,
@@ -238,12 +240,18 @@ impl Tune {
         self.sustained += dt;
         self.target = target;
         let error = target.map_or(0.0, |target| target - input);
-        let flex = settings.flex * 0.49;
+        let flex = if settings.aggressive { 0.0 } else { settings.flex * 0.49 };
         let strength = if flex > 0.0 { (error.abs() / flex).min(1.0).powi(2) } else { 1.0 };
-        let vibrato = (input - self.pitch_center).clamp(-0.65, 0.65) * settings.vibrato;
+        let vibrato =
+            if settings.aggressive { 0.0 } else { (input - self.pitch_center).clamp(-0.65, 0.65) * settings.vibrato };
         let goal = (error + if target.is_some() { vibrato } else { 0.0 }) * strength + settings.transpose;
-        let human_ms = 230.0 * settings.humanize * ((self.sustained - 0.085) * 4.0).clamp(0.0, 1.0);
-        let tau = (settings.retune_ms + human_ms) * 0.001;
+        let human_ms = if settings.aggressive {
+            0.0
+        } else {
+            230.0 * settings.humanize * ((self.sustained - 0.085) * 4.0).clamp(0.0, 1.0)
+        };
+        let retune_ms = if settings.aggressive { settings.retune_ms * 0.1 } else { settings.retune_ms };
+        let tau = (retune_ms + human_ms) * 0.001;
         let speed = if tau > 0.0 { 1.0 - (-dt / tau).exp() } else { 1.0 };
         self.correction += (goal.clamp(-24.0, 24.0) - self.correction) * speed;
         self.ratio = (self.correction / 12.0).exp2();

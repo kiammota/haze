@@ -181,8 +181,15 @@ impl View {
     }
 
     fn command(&self, x: f32, y: f32) -> Option<usize> {
+        if Self::in_rect(Self::correction_mode_button(), x, y) {
+            return self.fields.iter().position(|field| field == "correction-mode");
+        }
         let id = KNOBS.iter().enumerate().find(|(i, _)| Self::in_rect(Self::knob(*i), x, y))?.1.0;
         self.fields.iter().position(|field| field == id)
+    }
+
+    fn correction_mode_button() -> Rect {
+        Rect::new(208.0, 563.0, 161.0, 24.0)
     }
 
     fn graph_cell(&self, x: f32, y: f32, fine: bool) -> (u32, f32) {
@@ -192,6 +199,10 @@ impl View {
     }
 
     fn down(&mut self, x: f32, y: f32, right: bool, double: bool, fine: bool) {
+        if Self::in_rect(Self::correction_mode_button(), x, y) && !right {
+            self.vals.edit_plain("correction-mode", 1.0 - self.vals.plain("correction-mode"));
+            return;
+        }
         for (id, rect) in [
             ("auto", Rect::new(608.0, 18.0, 88.0, 30.0)),
             ("graph-mode", Rect::new(699.0, 18.0, 102.0, 30.0)),
@@ -506,6 +517,9 @@ impl View {
         let preserve = self.vals.norm("preserve") >= 0.5;
         c.fill_circle(30.0, 575.0, 3.0, if preserve { accent } else { dim });
         c.text_mid(text, 40.0, 575.0, ink, "Preserve Formants");
+        let mode = Self::correction_mode_button();
+        c.fill_rrect(mode, 6.0, if self.vals.plain("correction-mode") > 0.0 { t.accent_dim } else { well });
+        c.text_center(text.bold(), mode, ink, &self.vals.text("correction-mode"));
         c.text_right(small, 800.0, 568.0, dim, "Shift-drag for fine control · Double-click to reset");
     }
 }

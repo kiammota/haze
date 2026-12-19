@@ -7,6 +7,7 @@ use super::*;
 
 fn hard() -> Settings {
     Settings {
+        aggressive: false,
         mask: 0xfff,
         bypass: 0,
         retune_ms: 0.0,
@@ -204,4 +205,53 @@ fn formant_automation_has_no_sample_discontinuities_at_any_buffer_size() {
             reference[start..].windows(3).map(|w| (w[2] - 2.0 * w[1] + w[0]).abs()).fold(0.0f32, f32::max);
         assert!(max_curvature < 0.025, "rate {rate}: discontinuity {max_curvature}");
     }
+}
+
+#[test]
+fn aggressive_mode_removes_vibrato_from_the_rendered_signal() {
+    let rate = 48000.0;
+    let mut natural = Tune::new(rate);
+    let mut aggressive = Tune::new(rate);
+    let settings = Settings { vibrato: 1.0, humanize: 1.0, flex: 0.8, ..hard() };
+    let (mut a, mut b) = (Vec::new(), Vec::new());
+    let mut phase = 0.0f64;
+    let mut aggressive_error = 0.0_f32;
+    for i in 0..48000 {
+        let t = i as f64 / f64::from(rate);
+        let frequency = 440.0 * (0.3 * (f64::from(TAU) * 5.0 * t).sin() / 12.0).exp2();
+        phase += f64::from(TAU) * frequency / f64::from(rate);
+        let x = phase.sin() as f32 * 0.4;
+        let (n, _) = natural.process([x; 2], settings, None);
+        let (h, pitch) = aggressive.process([x; 2], Settings { aggressive: true, ..settings }, None);
+        if i >= 24000 {
+            a.push(n[0]);
+            b.push(h[0]);
+            if let Some(pitch) = pitch {
+                aggressive_error = aggressive_error.max((pitch.output - 69.0).abs());
+            }
+        }
+    }
+    let natural_carrier = amplitude(&a, rate, 440.0);
+    let aggressive_carrier = amplitude(&b, rate, 440.0);
+    assert!(aggressive_error < 0.001);
+    assert!(
+        aggressive_carrier > 0.25 && aggressive_carrier > natural_carrier * 1.25,
+        "natural {natural_carrier}, aggressive {aggressive_carrier}"
+    );
+}
+
+#[test]
+fn correction_mode_automation_remains_continuous() {
+    let rate = 48000.0;
+    let mut tune = Tune::new(rate);
+    let mut output = Vec::new();
+    for i in 0..48000 {
+        let phase = TAU * 455.0 * i as f32 / rate;
+        let x = phase.sin() * 0.3;
+        let settings =
+            Settings { aggressive: (i / 3000) % 2 == 0, retune_ms: 35.0, humanize: 0.8, vibrato: 0.7, ..hard() };
+        output.push(tune.process([x; 2], settings, None).0[0]);
+    }
+    let max_curvature = output[12000..].windows(3).map(|w| (w[2] - 2.0 * w[1] + w[0]).abs()).fold(0.0_f32, f32::max);
+    assert!(max_curvature < 0.02, "mode transition curvature {max_curvature}");
 }
