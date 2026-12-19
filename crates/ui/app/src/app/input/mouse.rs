@@ -5,7 +5,9 @@ impl App {
     pub fn mouse_move(&mut self, x: f32, y: f32) -> bool {
         let previous_mouse = self.mouse;
         self.mouse = (x, y);
-        if self.drag.is_none() { self.inline_hover(previous_mouse); }
+        if self.drag.is_none() {
+            self.inline_hover(previous_mouse);
+        }
         self.refresh_external_drop_preview();
         self.hold_moved(x, y);
         if self.drag.is_none() && crate::browser::autohide_move(&mut self.state, x, y) {
@@ -24,7 +26,9 @@ impl App {
             match d {
                 Drag::InlinePlugin { row, last } => {
                     self.inline_input(row, InlineInput::Move(x - last.0, y - last.1));
-                    if self.drag.is_some() { self.drag = Some(Drag::InlinePlugin { row, last: (x, y) }); }
+                    if self.drag.is_some() {
+                        self.drag = Some(Drag::InlinePlugin { row, last: (x, y) });
+                    }
                 }
                 Drag::Browser { item, label, m0, started } => self.browser_drag_move(label, m0, started, item),
                 Drag::SlotCopy { .. } => self.invalidate(),
@@ -244,8 +248,12 @@ impl App {
                     ) {
                         r.w = accepted_w as f32 + 14.0;
                         r.h = accepted_h as f32 + 35.0;
-                        if edges & EDGE_L != 0 { r.x = r0.right() - r.w; }
-                        if edges & EDGE_T != 0 { r.y = r0.bottom() - r.h; }
+                        if edges & EDGE_L != 0 {
+                            r.x = r0.right() - r.w;
+                        }
+                        if edges & EDGE_T != 0 {
+                            r.y = r0.bottom() - r.h;
+                        }
                     }
                     // On whole px, as a dragged window's place (`win_clamp::set_pos`).
                     let r = Rect::new(r.x.round(), r.y.round(), r.w.round(), r.h.round());

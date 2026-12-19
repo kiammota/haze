@@ -29,7 +29,7 @@ pub const TUTORIALS: [(&str, &str); 5] = [
 pub const PLUGINS_URL: &str = concat!("https://github.com/kiammota/LemonStudioFork/tree/main/plugins");
 
 /// Repository folder for each built-in plugin.
-const PLUGIN_PAGES: [(&str, &str); 15] = [
+const PLUGIN_PAGES: [(&str, &str); 19] = [
     ("Lemon Sampler", "lemon-sampler"),
     ("Lemon Trio", "lemon-3x-osc"),
     ("Citrus", "citrus"),
@@ -45,6 +45,10 @@ const PLUGIN_PAGES: [(&str, &str); 15] = [
     ("HazeFilter", "haze-filter"),
     ("HazePeak", "haze-peak"),
     ("HazeWave", "haze-wave"),
+    ("Hazeum", "hazeum"),
+    ("HazeTune", "haze-tune"),
+    ("HazeSaturate", "haze-saturate"),
+    ("HazeQ2", "haze-q2"),
 ];
 
 /// A plugin menu's Help for Haze's own plugin `name`: its source folder, or the plugin overview if

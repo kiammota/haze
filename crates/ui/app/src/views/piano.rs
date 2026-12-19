@@ -108,5 +108,6 @@ mod lanes;
 
 use controls::{arrow_button, corner_button, stack_edges, toolbar};
 pub use frame::paint;
+pub(crate) use frame::active_notes;
 use grid::{columns, grid, keyboard, overview, ruler};
 use lanes::{lane_menu, velocity_panel};

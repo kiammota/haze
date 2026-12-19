@@ -50,9 +50,18 @@ pub struct Category {
 /// "Templates").
 pub fn file_in(root: &Path, cat: &str, name: &str) -> PathBuf {
     let dir = root.join(cat).join(name);
-    let lemon = dir.join(format!("{name}.{}", crate::project_files::EXT));
+    let hz = dir.join(format!("{name}.{}", crate::project_files::EXT));
+    let lemon = dir.join(format!("{name}.{}", crate::project_files::LEGACY_EXT));
     let flp = dir.join(format!("{name}.flp"));
-    if !lemon.is_file() && flp.is_file() { flp } else { lemon }
+    if hz.is_file() {
+        hz
+    } else if lemon.is_file() {
+        lemon
+    } else if flp.is_file() {
+        flp
+    } else {
+        hz
+    }
 }
 
 /// The folders in `dir`, by name, sorted without regard to case.
@@ -270,7 +279,17 @@ mod tests {
         // The settings page's combo shows the pick and opens the tree.
         if let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) {
             app.state.playlist.popup = None;
-            app.state.settings.folded.extend(["Display", "Language", "Input", "Undo history", "Hints and warnings"]);
+            app.state.settings.folded.extend([
+                "Display",
+                "Rendering",
+                "Window Management",
+                "Language",
+                "Input",
+                "Undo history",
+                "Hints and warnings",
+                "System",
+                "Updates",
+            ]);
             app.paint(&mut c, None);
             let h = app.hits.iter().rev().find(
                 |h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == settings::DEFAULT_TEMPLATE),

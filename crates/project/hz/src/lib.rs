@@ -667,17 +667,15 @@ fn write_atomic_impl(
     }
     let parent = target.parent().unwrap_or_else(|| Path::new("."));
     std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
-    let temp = parent.join(format!(
-        ".{}.hz-{}-{nanos}.part",
-        target.file_name().unwrap_or_default().to_string_lossy(),
-        std::process::id()
-    ));
+    // The guard owns only a file created by this save. In particular, a name
+    // collision must never cause another process's temporary file to be removed.
+    let temp_file =
+        tempfile::Builder::new().prefix(".haze-").suffix(".part").tempfile_in(parent).map_err(|e| e.to_string())?;
+    let (file, temp) = temp_file.into_parts();
     let result = (|| {
-        let file = OpenOptions::new().create_new(true).write(true).open(&temp).map_err(|e| e.to_string())?;
-        file.sync_all().map_err(|e| e.to_string())?;
-        drop(file);
-        let file = OpenOptions::new().write(true).open(&temp).map_err(|e| e.to_string())?;
+        if let Ok(metadata) = std::fs::metadata(target) {
+            file.set_permissions(metadata.permissions()).map_err(|error| error.to_string())?;
+        }
         let mut zip = ZipWriter::new(file);
         let mut chunks = Vec::new();
 
@@ -1057,25 +1055,15 @@ fn write_atomic_impl(
     })();
     // Release the old project before replacing it on platforms that lock open files.
     drop(reused_archive);
-    let mut metrics = match result {
-        Ok(metrics) => metrics,
-        Err(error) => {
-            let _ = std::fs::remove_file(&temp);
-            return Err(error);
-        }
-    };
+    let mut metrics = result?;
     if temp.metadata().map_err(|e| e.to_string())?.len() > MAX_FILE_BYTES {
-        let _ = std::fs::remove_file(&temp);
         return Err("HZ project file exceeds the safe size limit".into());
     }
-    validate_zip_layout(&temp).map_err(|error| {
-        let _ = std::fs::remove_file(&temp);
-        error
-    })?;
-    if let Err(error) = crate_replace(target, &temp) {
-        let _ = std::fs::remove_file(&temp);
-        return Err(error);
+    validate_zip_layout(&temp)?;
+    if old_manifest_and_index.as_ref().is_some_and(|(manifest, _)| manifest.format_version < FORMAT_VERSION) {
+        preserve_migration_source(target)?;
     }
+    crate_replace(target, &temp)?;
     metrics.elapsed_ms = started.elapsed().as_millis();
     Ok(metrics)
 }
@@ -1186,6 +1174,38 @@ fn write_entry_incremental(
 
 fn crc32(bytes: &[u8]) -> u32 {
     checksum::crc32(bytes)
+}
+
+// A rolling .bak is replaced on the next save. Keep a separate copy of the
+// pre-migration file so subsequent saves cannot destroy the original format.
+fn preserve_migration_source(target: &Path) -> Result<(), String> {
+    let preserve = || -> std::io::Result<()> {
+        let parent = target.parent().filter(|path| !path.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+        let mut source = File::open(target)?;
+        let mut backup = tempfile::Builder::new().prefix(".haze-backup-").tempfile_in(parent)?;
+        std::io::copy(&mut source, &mut backup)?;
+        backup.as_file().set_permissions(source.metadata()?.permissions())?;
+        backup.as_file().sync_all()?;
+        for number in 1..=10_000 {
+            let mut name = target.file_name().unwrap_or_default().to_os_string();
+            if number == 1 {
+                name.push(".v1.bak");
+            } else {
+                name.push(format!(".v1.{number}.bak"));
+            }
+            match backup.persist_noclobber(parent.join(name)) {
+                Ok(_) => {
+                    #[cfg(unix)]
+                    File::open(parent)?.sync_all()?;
+                    return Ok(());
+                }
+                Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => backup = error.file,
+                Err(error) => return Err(error.error),
+            }
+        }
+        Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "too many migration backups"))
+    };
+    preserve().map_err(|error| format!("Could not preserve the original HZ project before migration: {error}"))
 }
 
 fn crate_replace(target: &Path, temp: &Path) -> Result<(), String> {
@@ -1922,6 +1942,23 @@ mod tests {
         assert_eq!(index.format_version, FORMAT_VERSION);
         assert_eq!(read_project(&target).unwrap(), project);
         assert_eq!(std::fs::read(target.with_extension("hz.bak")).unwrap(), original);
+        let migration_backup = target.with_file_name("project.hz.v1.bak");
+        assert_eq!(std::fs::read(&migration_backup).unwrap(), original);
+        write_atomic_v2(&target, "current", "ignored", 96, None, b"edited", &[], &[], &[]).unwrap();
+        assert_ne!(std::fs::read(target.with_extension("hz.bak")).unwrap(), original);
+        assert_eq!(std::fs::read(migration_backup).unwrap(), original);
+    }
+
+    #[test]
+    fn migration_backups_never_overwrite_existing_copies() {
+        let target = temp("migration-backup-collision");
+        std::fs::write(&target, b"legacy project").unwrap();
+        let first = target.with_file_name("project.hz.v1.bak");
+        std::fs::write(&first, b"older project").unwrap();
+        preserve_migration_source(&target).unwrap();
+        assert_eq!(std::fs::read(first).unwrap(), b"older project");
+        assert_eq!(std::fs::read(target.with_file_name("project.hz.v1.2.bak")).unwrap(), b"legacy project");
+        assert_eq!(std::fs::read(target).unwrap(), b"legacy project");
     }
 
     #[test]

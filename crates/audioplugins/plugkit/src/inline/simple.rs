@@ -32,7 +32,9 @@ pub trait Logic {
     fn take_edit(&mut self) -> bool {
         false
     }
-    fn text(&self, _id: &str) -> Option<String> { None }
+    fn text(&self, _id: &str) -> Option<String> {
+        None
+    }
 }
 
 pub struct Simple<L: Logic> {
@@ -122,7 +124,9 @@ impl<L: Logic> Editor for Simple<L> {
     fn revision(&self) -> u64 {
         self.logic.revision()
     }
-    fn text(&self, id: &str) -> Option<String> { self.logic.text(id) }
+    fn text(&self, id: &str) -> Option<String> {
+        self.logic.text(id)
+    }
 }
 
 #[doc(hidden)]

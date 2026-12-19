@@ -537,6 +537,7 @@ fn dropdown_submenu_changes_declicking_of_selected_channels() {
 #[cfg(plugin_windows)]
 #[test]
 fn switch_all_plugin_editors() {
+    let _native = crate::app::NativeAllowedOverride::force(true);
     use views::menus::{submenu, EDITORS_LABEL, TOOLS_MENU};
     let mut app = App::new(None);
     app.state.session.plugins = crate::plugins::Plugins::default();

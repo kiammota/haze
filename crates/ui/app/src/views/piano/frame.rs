@@ -5,6 +5,48 @@
 
 use super::*;
 
+/// Notes actually sounding at the visible pattern position.
+pub(crate) fn active_notes(s: &State, tick: f64, song: bool, sounding: &[(u16, u16)]) -> Vec<usize> {
+    let Some(at) = (if song { piano::pattern_tick_in_song(&s.session, tick) } else { Some(tick) }) else {
+        return Vec::new();
+    };
+    let Some(channel) = s.session.project.channels.get(s.selected_channel).map(|c| c.index) else {
+        return Vec::new();
+    };
+    s.session
+        .project
+        .pattern(s.pattern())
+        .map_or(&[][..], |p| &p.notes)
+        .iter()
+        .enumerate()
+        .filter_map(|(i, n)| {
+            (n.channel == channel && note_active_at(n, at, piano::shown_len(&s.session, n), sounding)).then_some(i)
+        })
+        .collect()
+}
+
+fn note_active_at(n: &Note, at: f64, length: u32, sounding: &[(u16, u16)]) -> bool {
+    let start = f64::from(n.position);
+    !n.muted() && start <= at && at < start + f64::from(length) && sounding.contains(&(n.channel, n.key))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn highlights_only_sounding_notes_inside_their_span() {
+        let n = Note { length: 24, ..Note::step(2, 48) };
+        let sound = [(2, n.key)];
+        assert!(!note_active_at(&n, 47.9, 24, &sound));
+        assert!(note_active_at(&n, 48.0, 24, &sound));
+        assert!(note_active_at(&n, 71.9, 24, &sound));
+        assert!(!note_active_at(&n, 72.0, 24, &sound));
+        assert!(!note_active_at(&n, 50.0, 24, &[(3, n.key)]));
+        assert!(!note_active_at(&Note { group: Note::MUTED, ..n }, 50.0, 24, &sound));
+    }
+}
+
 pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let t = ui.t;
     let channel = s.session.project.channels.get(s.selected_channel);
@@ -50,6 +92,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let pat = s.session.project.patterns.iter().find(|p| p.number == s.pattern());
     let notes: &[Note] = pat.map_or(&[], |p| &p.notes);
     let sel = s.piano.selection(s.pattern(), ch);
+    let active = if f.playing && !f.paused { active_notes(s, f.tick, f.song, &f.sounding) } else { Vec::new() };
     // Only a ruler time selection shades the grid, and only its columns (§10).
     let range = s.piano.range.map(|(a, b)| (g.x_of(a as f32), g.x_of(b as f32)));
 
@@ -225,6 +268,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         if group_hl.contains(&i) {
             let rad = if lemon { 3.5f32.min(nr.w / 2.0).min(nr.h / 2.0) } else { 2.0 };
             ui.c.stroke_rrect(nr.inset(0.5), rad, 1.5, ui.t.h(0x4fd6ff));
+        }
+        if active.contains(&i) {
+            let rad = if lemon { 3.5f32.min(nr.w / 2.0).min(nr.h / 2.0) } else { 2.0 };
+            ui.c.stroke_rrect(nr.inset(0.5), rad, 1.5, t.key_lit);
         }
     }
     // Notes still held while recording, growing to the playhead (spec: ui/recording.md §2 "Shown while held").

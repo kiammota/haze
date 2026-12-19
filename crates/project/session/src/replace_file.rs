@@ -16,15 +16,16 @@ static NEXT_TMP: AtomicU64 = AtomicU64::new(0);
 /// replaced. The old file's permissions carry over.
 pub fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let target = if path.is_symlink() { std::fs::canonicalize(path)? } else { path.to_path_buf() };
-    let tmp = beside(&target);
+    // Open exclusively before taking responsibility for cleanup. Another
+    // process may have left a file or symlink with the same name.
+    let (mut file, tmp) = open_temp(|| beside(&target))?;
     let written = (|| {
-        let mut f = std::fs::File::create(&tmp)?;
-        f.write_all(bytes)?;
-        f.sync_all()?;
-        drop(f);
+        file.write_all(bytes)?;
         if let Ok(m) = std::fs::metadata(&target) {
-            std::fs::set_permissions(&tmp, m.permissions())?;
+            file.set_permissions(m.permissions())?;
         }
+        file.sync_all()?;
+        drop(file);
         std::fs::rename(&tmp, &target)
     })();
     if written.is_err() {
@@ -40,6 +41,18 @@ pub fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         let _ = dir.sync_all();
     }
     Ok(())
+}
+
+fn open_temp(mut next_path: impl FnMut() -> PathBuf) -> std::io::Result<(std::fs::File, PathBuf)> {
+    for _ in 0..128 {
+        let path = next_path();
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(file) => return Ok((file, path)),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "could not create a unique temporary file"))
 }
 
 /// The hidden file beside `target` the new bytes go into first: its name starts with a dot and does not end in the
@@ -129,5 +142,19 @@ mod tests {
         assert!(p.is_file());
         assert!(!std::fs::read_dir(&d).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().ends_with(".tmp")));
         let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn existing_temporary_files_are_never_truncated_or_removed() {
+        let d = dir("collision");
+        let existing = d.join("occupied.tmp");
+        let fresh = d.join("fresh.tmp");
+        std::fs::write(&existing, b"belongs to another save").unwrap();
+        let mut names = [existing.clone(), fresh.clone()].into_iter();
+        let (file, path) = open_temp(|| names.next().unwrap()).unwrap();
+        assert_eq!(path, fresh);
+        drop(file);
+        assert_eq!(std::fs::read(&existing).unwrap(), b"belongs to another save");
+        std::fs::remove_dir_all(d).unwrap();
     }
 }

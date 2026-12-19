@@ -44,8 +44,26 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libjack-jackd2-dev libwayland-dev libclang-dev pkg-config xvfb weston libxkbcommon-x11-0
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Check Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Install cargo-deny
+        if: runner.os == 'Linux'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.22.3
+
+      - name: Check licenses and advisories
+        if: runner.os == 'Linux'
+        run: cargo deny check licenses advisories
 
       - name: Build
         run: python -m eng build --workspace --all-targets --timeout 7200

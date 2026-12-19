@@ -298,6 +298,7 @@ fn external_audio_drag_preview_matches_the_committed_clip_position() {
 
 /// A compositor `text/uri-list` payload decodes to paths, then traverses the same batch import entry point used by
 /// Wayland, X11, and Windows drops and creates playable Audio Clips with cached waveforms.
+#[cfg(target_os = "linux")]
 #[test]
 fn wayland_uri_payload_reaches_playlist_audio_clip_import() {
     let Ok(mut canvas) = Canvas::new(1920, 1080, 1.0) else { return };

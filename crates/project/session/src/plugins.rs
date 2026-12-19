@@ -710,7 +710,11 @@ impl Plugins {
 
     /// An instance of instrument `index` (of `available`) started from `state`, activated at the device rate, not
     /// hosted under any key (`create_with` hosts it; a channel's container's member, `crate::container`).
-    pub fn instantiate(&mut self, index: usize, state: Option<&[u8]>) -> Result<(SharedPlugin, String, Option<plugkit::inline::InlineState>), String> {
+    pub fn instantiate(
+        &mut self,
+        index: usize,
+        state: Option<&[u8]>,
+    ) -> Result<(SharedPlugin, String, Option<plugkit::inline::InlineState>), String> {
         let a = self.available.get(index).ok_or("no such plugin")?.clone();
         self.native_check(&a.desc)?;
         let (plugin, inline) = plugkit::inline::capture(|| a.lib.clone().create(&a.desc.id));
@@ -773,7 +777,11 @@ impl Plugins {
 
     /// An instance of effect `index` (of `effects`) started from `state`, activated at the device rate, not hosted under
     /// any key (a container's member, `crate::container`).
-    pub fn instantiate_effect(&mut self, index: usize, state: Option<&[u8]>) -> Result<(SharedPlugin, String, Option<plugkit::inline::InlineState>), String> {
+    pub fn instantiate_effect(
+        &mut self,
+        index: usize,
+        state: Option<&[u8]>,
+    ) -> Result<(SharedPlugin, String, Option<plugkit::inline::InlineState>), String> {
         let a = self.effects.get(index).ok_or("no such effect")?.clone();
         self.native_check(&a.desc)?;
         let (plugin, inline) = plugkit::inline::capture(|| a.lib.clone().create(&a.desc.id));

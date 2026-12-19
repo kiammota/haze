@@ -441,7 +441,6 @@ mod tests {
         assert!(textures.glyph_uv.contains_key(&2));
     }
 
-
     use crate::{DrawCommand, DrawList, FrameInfo, RasterImage, Rect};
 
     fn read_pixel(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) -> [u8; 4] {

@@ -11,8 +11,8 @@ use model::{ChannelKind, ClipSource, Project, Stretching};
 use super::{
     click_bars, clip_audible, controllers, ctl_to, fallback_tone, keyed_copy, layers, marks, mix_level, multicore,
     notes, param_auto, pdc, processing_order, reversed_copy, schedule, schedule_controls, stretched_frames, rec,
-    Adjust, AutoClip, BUSY_WAIT, ChannelState, ClipShape, CtlEvent, CtlTo, Engine, EngineReport, Fx, FxSlot,
-    MixTrack, PlayMode, Route, Sched, SINC_W, TrackCapture, Trigger,
+    Adjust, AutoClip, BUSY_WAIT, ChannelState, ClipShape, CtlEvent, CtlTo, Engine, EngineReport, Fx, FxSlot, MixTrack,
+    PlayMode, Route, Sched, SINC_W, TrackCapture, Trigger,
 };
 use crate::clock::Clock;
 use crate::envelope;
@@ -359,28 +359,25 @@ impl Engine {
                     reverse: n.reverse,
                     // Every playlist clip has a shape (a plain one without fades or gain), so an instrument that takes
                     // voice gains gets the channel's clip level on the clips' voices alone (`instrument_job`).
-                    shape: n
-                        .cut
-                        .and(n.clip)
-                        .map(|fx| {
-                            let ms = |v: f32| (f64::from(v.max(0.0)) * f64::from(rate) / 1000.0).round() as u64;
-                            let total = Clock::frame_of_tick(rate, ppq, tick_tempo, n.tick + n.len)
-                                - Clock::frame_of_tick(rate, ppq, tick_tempo, n.tick);
-                            ClipShape {
-                                since: 0,
-                                total,
-                                fade_in: ms(fx.fade_in.0),
-                                fade_out: ms(fx.fade_out.0),
-                                tension_in: f64::from(fx.fade_in.1),
-                                tension_out: f64::from(fx.fade_out.1),
-                                gain: fx.gain,
-                                clip: Some(fx.index),
-                                gain_from: fx.gain,
-                                gain_start: 0,
-                                gain_frames: 0,
-                                declick: 0,
-                            }
-                        }),
+                    shape: n.cut.and(n.clip).map(|fx| {
+                        let ms = |v: f32| (f64::from(v.max(0.0)) * f64::from(rate) / 1000.0).round() as u64;
+                        let total = Clock::frame_of_tick(rate, ppq, tick_tempo, n.tick + n.len)
+                            - Clock::frame_of_tick(rate, ppq, tick_tempo, n.tick);
+                        ClipShape {
+                            since: 0,
+                            total,
+                            fade_in: ms(fx.fade_in.0),
+                            fade_out: ms(fx.fade_out.0),
+                            tension_in: f64::from(fx.fade_in.1),
+                            tension_out: f64::from(fx.fade_out.1),
+                            gain: fx.gain,
+                            clip: Some(fx.index),
+                            gain_from: fx.gain,
+                            gain_start: 0,
+                            gain_frames: 0,
+                            declick: 0,
+                        }
+                    }),
                     slide: n.slide,
                     colour: n.colour,
                     porta: n.porta,

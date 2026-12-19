@@ -309,7 +309,13 @@ mod tests {
             // One setting away from its default.
             let p =
                 a.state.session.plugins.param_infos(key(k)).into_iter().find(|p| !p.read_only && !p.bypass).unwrap();
-            let n = if (p.default - 0.3).abs() > 0.1 { 0.3 } else { 0.8 };
+            let n = if p.steps > 0 {
+                if p.default < 0.5 { 1.0 } else { 0.0 }
+            } else if (p.default - 0.3).abs() > 0.1 {
+                0.3
+            } else {
+                0.8
+            };
             assert!(a.state.session.plugins.set_param_named(key(k), &p.name, p.min + n * (p.max - p.min)), "{name}");
             // The edit reaches the plugin at its next idle (the app idles its plugins every tick).
             a.state.session.plugins.hosted[&key(k)].plugin.lock().unwrap().idle();

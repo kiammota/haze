@@ -4,6 +4,8 @@
 
 import json
 import subprocess
+import tarfile
+import io
 import tempfile
 import unittest
 import zipfile
@@ -34,6 +36,11 @@ class PackageIntegrityTests(unittest.TestCase):
                                 archive.writestr("root/CLAP/Example.clap", b"plugin")
                             else:
                                 archive.writestr("Haze.app/Contents/MacOS/haze", b"app")
+                    elif name.endswith(".tar.gz"):
+                        with tarfile.open(path, "w:gz") as archive:
+                            entry = tarfile.TarInfo("Haze/bin/haze")
+                            entry.size = 3
+                            archive.addfile(entry, io.BytesIO(b"app"))
                     elif name.endswith(".exe"):
                         path.write_bytes(b"MZtest")
                     elif name.endswith(".msi"):

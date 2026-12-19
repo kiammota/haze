@@ -319,10 +319,14 @@ impl App {
                 }
             }
             Then::InlineSampleSave(row) => {
-                if let Some(p) = file { self.inline_save(row, p); }
+                if let Some(p) = file {
+                    self.inline_save(row, p);
+                }
             }
             Then::InlinePluginFile(row, id) => {
-                if let Some(p) = file { self.hosted_file(row, id, p); }
+                if let Some(p) = file {
+                    self.hosted_file(row, id, p);
+                }
             }
             // Cancel and the caption's Ãƒâ€” change nothing.
             Then::StretchClips(rows, method) => {

@@ -397,6 +397,7 @@ fn inactive_windows_go_see_through() {
 /// ui/animations.md Â§4.9).
 #[test]
 fn a_detached_windows_fade_goes_on_past_its_paints() {
+    let _native = crate::app::NativeAllowedOverride::force(true);
     use crate::prefs::TRANSPARENT_WINDOWS;
     let mut app = App::new(None);
     app.set_detached(Win::Mixer, true);

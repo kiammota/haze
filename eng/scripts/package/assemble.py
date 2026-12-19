@@ -10,6 +10,7 @@ import platform
 import shutil
 import stat
 import subprocess
+import tarfile
 import tempfile
 import zipfile
 from pathlib import Path
@@ -57,6 +58,19 @@ def zip_tree(source, output):
         add(archive, source)
 
 
+def linux_archive(program, output, version, root):
+    with tempfile.TemporaryDirectory(prefix="haze-linux-") as temporary:
+        tree = Path(temporary) / f"Haze-{version}-linux-x86_64"
+        (tree / "bin").mkdir(parents=True)
+        shutil.copy2(program, tree / "bin/haze")
+        (tree / "bin/haze").chmod(0o755)
+        for name in ("LICENSE", "THIRD-PARTY-NOTICES.txt"):
+            shutil.copy2(root / name, tree / name)
+        appimage.copy_runtime_assets(root / "assets", tree / "share/haze")
+        with tarfile.open(output, "w:gz") as archive:
+            archive.add(tree, arcname=tree.name)
+
+
 def stage_plugins(root, target, destination):
     for kind, extension in (("VST3", ".vst3"), ("CLAP", ".clap")):
         (destination / kind).mkdir(parents=True)
@@ -102,7 +116,8 @@ def assemble(host, channel, version, output, *, root=ROOT, target=None, run=run_
                               root=root, packaging=root / "eng/packaging/windows")
             else:
                 appimage.build_appimage(program, version, downloads / names["program"], channel, run=run,
-                                        assets=root / "crates/ui/app/assets")
+                                        assets=root / "crates/ui/app/assets", runtime_assets=root / "assets")
+                linux_archive(program, downloads / names["archive"], version, root)
         expected = {name for name in names.values() if name}
         if {path.name for path in downloads.iterdir() if path.is_file()} != expected:
             raise ValueError("Packaging did not produce all expected downloads")

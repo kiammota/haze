@@ -318,7 +318,10 @@ impl Runtime {
                     a.warp.take()
                 });
                 if let Some((x, y)) = warp {
-                    let _ = shell::input::set_cursor_position(&window, PhysicalPosition::new(f64::from(x) * k, f64::from(y) * k));
+                    let _ = shell::input::set_cursor_position(
+                        &window,
+                        PhysicalPosition::new(f64::from(x) * k, f64::from(y) * k),
+                    );
                 }
             }
             WindowEvent::HoveredFile(path) => {

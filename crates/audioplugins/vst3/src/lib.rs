@@ -784,7 +784,11 @@ impl Plugin {
                     } else {
                         String::new()
                     };
-                    if name.trim().is_empty() { format!("Output {}", b + 1) } else { name.trim().to_string() }
+                    if name.trim().is_empty() {
+                        format!("Output {}", b + 1)
+                    } else {
+                        name.trim().to_string()
+                    }
                 })
                 .collect();
         }
@@ -1609,7 +1613,11 @@ impl ::host::Plugin for Plugin {
     }
 
     fn latency(&self) -> u32 {
-        if self.rate == 0 { 0 } else { self.latency }
+        if self.rate == 0 {
+            0
+        } else {
+            self.latency
+        }
     }
 
     fn param_count(&self) -> usize {

@@ -488,7 +488,8 @@ pub struct HazeWave {
 
 impl Default for HazeWave {
     fn default() -> Self {
-        let plugin = HazeWave { params: Arc::new(HazeWaveParams::default()), player: Player::default(), drain_started: false };
+        let plugin =
+            HazeWave { params: Arc::new(HazeWaveParams::default()), player: Player::default(), drain_started: false };
         #[cfg(all(feature = "editor", feature = "linked"))]
         plugkit::inline::register(|| hosted::factory(plugin.params.clone()));
         plugin

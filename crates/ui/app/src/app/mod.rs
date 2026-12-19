@@ -21,6 +21,8 @@ pub use windows::internal::{decoration::*, hit_test::*};
 pub(crate) use windows::internal::hosted::InlineEditor;
 pub(crate) use windows::internal::plugin::Input as InlineInput;
 pub use windows::policy::WindowManagement;
+#[cfg(test)]
+pub(crate) use windows::policy::NativeAllowedOverride;
 pub use input::drag::*;
 pub use actions::types::*;
 pub use frame::hit_test::*;

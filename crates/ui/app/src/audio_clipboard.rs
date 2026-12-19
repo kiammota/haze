@@ -67,9 +67,13 @@ pub(crate) fn set_wav(bytes: Vec<u8>, _owner: isize) -> bool {
         true
     }
     #[cfg(all(not(test), windows))]
-    { win::set(_owner, &bytes) }
+    {
+        win::set(_owner, &bytes)
+    }
     #[cfg(all(not(test), target_os = "macos"))]
-    { mac::set(&bytes) }
+    {
+        mac::set(&bytes)
+    }
     #[cfg(all(not(test), not(windows), not(target_os = "macos")))]
     {
         OWN_WAV.with(|c| *c.borrow_mut() = Some(bytes));
@@ -115,9 +119,13 @@ mod win {
             // EmptyClipboard assigns ownership to the window passed to OpenClipboard.
             // A null or stale owner would leave the clipboard empty on SetClipboardData failure.
             let owner = owner as HWND;
-            if owner.is_null() || IsWindow(owner) == 0 { return false; }
+            if owner.is_null() || IsWindow(owner) == 0 {
+                return false;
+            }
             let h = GlobalAlloc(GMEM_MOVEABLE, bytes.len());
-            if h.is_null() { return false; }
+            if h.is_null() {
+                return false;
+            }
             let p = GlobalLock(h) as *mut u8;
             if p.is_null() {
                 GlobalFree(h);
@@ -130,7 +138,9 @@ mod win {
                 return false;
             }
             let copied = EmptyClipboard() != 0 && !SetClipboardData(CF_WAVE, h).is_null();
-            if !copied { GlobalFree(h); }
+            if !copied {
+                GlobalFree(h);
+            }
             CloseClipboard();
             copied
         }

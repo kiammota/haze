@@ -286,7 +286,8 @@ impl Logic {
         }
         if let Some(l) = self.lit.get_mut(n) {
             *l = LIT_TICKS;
-            self.inline_lights[n] = Some(std::time::Instant::now() + std::time::Duration::from_millis(50 * u64::from(LIT_TICKS)));
+            self.inline_lights[n] =
+                Some(std::time::Instant::now() + std::time::Duration::from_millis(50 * u64::from(LIT_TICKS)));
         }
     }
 

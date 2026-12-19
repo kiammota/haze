@@ -27,7 +27,8 @@ pub fn template_target(root: &Path, chosen: &Path) -> PathBuf {
         _ => None,
     };
     let cat = cat.map_or_else(|| USER_CATEGORY.to_string(), |c| c.to_string_lossy().into_owned());
-    crate::templates::file_in(root, &cat, &name)
+    // Always save in the native format, even when a legacy template exists.
+    root.join(cat).join(&name).join(format!("{name}.{EXT}"))
 }
 
 /// FILE ▸ New from template ▸: a row per category of the Templates folder with its templates (each starts a new
@@ -309,19 +310,19 @@ mod tests {
         let root = scratch("tpl");
         assert_eq!(
             template_target(&root, &root.join("User").join("Mine.lemon")),
-            root.join("User").join("Mine").join("Mine.lemon")
+            root.join("User").join("Mine").join("Mine.hz")
         );
         assert_eq!(
             template_target(&root, &root.join("Beats").join("Trap.lemon")),
-            root.join("Beats").join("Trap").join("Trap.lemon")
+            root.join("Beats").join("Trap").join("Trap.hz")
         );
         assert_eq!(
             template_target(&root, &root.join("Beats").join("Trap").join("Trap.lemon")),
-            root.join("Beats").join("Trap").join("Trap.lemon")
+            root.join("Beats").join("Trap").join("Trap.hz")
         );
         assert_eq!(
             template_target(&root, &std::env::temp_dir().join("Elsewhere.lemon")),
-            root.join("User").join("Elsewhere").join("Elsewhere.lemon")
+            root.join("User").join("Elsewhere").join("Elsewhere.hz")
         );
         crate::templates::TEST_DIR.with(|d| *d.borrow_mut() = Some(root.clone()));
         let rows = template_items(&App::new(None).state);
@@ -337,7 +338,7 @@ mod tests {
         app.save_to(song.clone());
         app.template_chosen(root.join("User").join("Slow.lemon"));
         assert_eq!(app.state.session.path.as_deref(), Some(song.as_path()), "the project keeps its file");
-        assert!(root.join("User").join("Slow").join("Slow.lemon").is_file(), "{:?}", app.state.message);
+        assert!(root.join("User").join("Slow").join("Slow.hz").is_file(), "{:?}", app.state.message);
         let rows = template_items(&app.state);
         assert_eq!(rows.iter().map(|r| r.label.to_string()).collect::<Vec<_>>(), ["User", "Empty"]);
         assert_eq!(rows[0].children.len(), 1);
@@ -381,7 +382,7 @@ mod tests {
         let mut app = App::new(None);
         app.save_to(dir.join("Tune.flp"));
         app.new_folder_chosen(dir.clone());
-        let file = dir.join("Tune").join("Tune.lemon");
+        let file = dir.join("Tune").join("Tune.hz");
         assert_eq!(app.state.session.path.as_deref(), Some(file.as_path()), "{:?}", app.state.message);
         assert!(file.is_file());
         assert_eq!(crate::data_folder_ui::folder(&app.state), Some(dir.join("Tune")));

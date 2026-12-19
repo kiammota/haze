@@ -51,10 +51,14 @@ pub struct EditorFactory(pub Arc<dyn Fn() -> Box<dyn Editor> + Send + Sync>);
 pub trait Editor {
     fn size(&self) -> (u32, u32);
     /// `None` declares a fixed-size editor. The default preserves existing plugins' contract.
-    fn resize_capabilities(&self) -> Option<ResizeCapabilities> { None }
+    fn resize_capabilities(&self) -> Option<ResizeCapabilities> {
+        None
+    }
     /// Change the editor's content size. Resizable editors return their accepted size;
     /// fixed editors keep the default and are never offered a resize by the window manager.
-    fn set_size(&mut self, _size: (u32, u32)) -> (u32, u32) { self.size() }
+    fn set_size(&mut self, _size: (u32, u32)) -> (u32, u32) {
+        self.size()
+    }
     fn paint(&mut self, canvas: &mut ui::Canvas, palette: &theme::Palette);
     fn input(&mut self, event: Input) -> Vec<Output>;
     /// Whether the editor currently owns the pointer.
@@ -62,13 +66,21 @@ pub trait Editor {
     /// Changes whenever externally supplied state affects the rendered editor.
     fn revision(&self) -> u64;
     /// Whether the host should advance a finite visual animation on its frame clock.
-    fn animating(&self) -> bool { false }
+    fn animating(&self) -> bool {
+        false
+    }
     /// Whether this editor handles keyboard shortcuts while its window has focus.
-    fn wants_keyboard(&self) -> bool { false }
+    fn wants_keyboard(&self) -> bool {
+        false
+    }
     /// Whether a dropped file can be opened by this editor.
-    fn accepts_file_drop(&self) -> bool { false }
+    fn accepts_file_drop(&self) -> bool {
+        false
+    }
     /// Initial value for a non-parameter text field.
-    fn text(&self, _id: &str) -> Option<String> { None }
+    fn text(&self, _id: &str) -> Option<String> {
+        None
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -131,14 +143,23 @@ pub enum Input {
         id: u32,
         value: String,
     },
-    TextNamed { id: String, value: String },
+    TextNamed {
+        id: String,
+        value: String,
+    },
     /// The user chose a file requested by the editor.
     File {
         id: u32,
         path: std::path::PathBuf,
     },
-    Key { key: EditorKey, mods: Mods },
-    Clipboard { id: u32, bytes: Option<Vec<u8>> },
+    Key {
+        key: EditorKey,
+        mods: Mods,
+    },
+    Clipboard {
+        id: u32,
+        bytes: Option<Vec<u8>>,
+    },
     DroppedFile(std::path::PathBuf),
     /// Delivered when the editor reports a new revision from background work.
     Tick,
@@ -201,8 +222,13 @@ pub enum Output {
         name: String,
     },
     CopyAudio(Vec<u8>),
-    PasteAudio { id: u32 },
-    SendAudio { path: std::path::PathBuf, to: hostlink::AudioTo },
+    PasteAudio {
+        id: u32,
+    },
+    SendAudio {
+        path: std::path::PathBuf,
+        to: hostlink::AudioTo,
+    },
     DragFile(std::path::PathBuf),
     Automate(usize),
     Edited,

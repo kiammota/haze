@@ -4,6 +4,7 @@
 
 import json
 import os
+import tarfile
 import tempfile
 import unittest
 import zipfile
@@ -56,6 +57,10 @@ class AssembleTests(unittest.TestCase):
                 files = assemble.assemble(host, "stable", "1.0.0", output, root=self.root,
                                           target=self.target, run=ditto)
                 self.assertTrue(all(path.is_file() for path in files))
+                if host == "linux-x86_64":
+                    archive = next(path for path in files if path.name.endswith(".tar.gz"))
+                    with tarfile.open(archive) as tar:
+                        self.assertEqual(tar.extractfile("Haze-1.0.0-linux-x86_64/bin/haze").read(), b"program")
                 if host != "macos-aarch64":
                     archive = next(path for path in files if path.suffix == ".zip")
                     with zipfile.ZipFile(archive) as z:

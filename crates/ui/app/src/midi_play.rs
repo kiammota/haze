@@ -51,6 +51,8 @@ impl App {
     /// The input devices' messages, the device lists, the external clock and what master sync sends: on every tick.
     pub fn midi_tick(&mut self) {
         if self.state.session.midi.take_changed() {
+            // A removed input cannot deliver the note-offs for keys it held.
+            self.midi_release_all();
             self.midi_refresh(false);
         }
         let evs = self.state.session.midi.poll();
@@ -529,6 +531,18 @@ mod tests {
         prefs::set_check(&prefs::FOOT_PEDAL, false);
         app.midi_notes(vec![cc(64, 127), on(62), off(62)]);
         assert!(app.state.session.midi_play.held.is_empty());
+    }
+
+    #[test]
+    fn disconnect_releases_pressed_and_pedal_held_notes() {
+        let mut app = app();
+        app.midi_notes(vec![cc(64, 127), on(60), off(60), on(64)]);
+        assert_eq!(app.state.session.midi_play.held.len(), 2);
+        app.midi_release_all();
+        assert!(app.state.session.midi_play.held.is_empty());
+        assert!(!app.state.session.midi_play.pedal);
+        app.midi_notes(vec![off(60), off(64), cc(64, 0)]);
+        assert!(app.state.session.midi_play.held.is_empty(), "late releases cannot restart notes");
     }
 
     /// spec §3: the omni preview and generator muting channels.

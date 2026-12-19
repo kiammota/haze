@@ -131,7 +131,10 @@ impl App {
             Some(Drag::InlinePlugin { row, .. }) => {
                 self.state.editor_host.inline(row).is_some_and(|e| e.borrow().locked())
             }
-            _ => matches!(self.drag, Some(Drag::BarZoom { .. } | Drag::BarRows { .. } | Drag::Knob { .. } | Drag::Tempo { .. })),
+            _ => matches!(
+                self.drag,
+                Some(Drag::BarZoom { .. } | Drag::BarRows { .. } | Drag::Knob { .. } | Drag::Tempo { .. })
+            ),
         }
     }
 

@@ -259,6 +259,4 @@ impl State {
     pub fn browser_shown(&self) -> bool {
         self.show_browser && !self.browser_tucked
     }
-
-
 }

@@ -33,7 +33,8 @@ def built(channel, version):
     plugins = lambda p: f"Haze-Plugins-{version}-{p}.zip"
     return {
         "windows-x86_64": {"program": f"{stem}.exe", "installer": f"{stem}.msi", "plugins": plugins("windows-x86_64")},
-        "linux-x86_64": {"program": f"{stem}.AppImage", "installer": None, "plugins": plugins("linux-x86_64")},
+        "linux-x86_64": {"program": f"{stem}.AppImage", "installer": None, "plugins": plugins("linux-x86_64"),
+                           "archive": f"Haze-{version}-linux-x86_64.tar.gz"},
         "macos-aarch64": {
             "program": f"Haze-{version}-macos-aarch64.zip",
             "installer": f"{stem}.dmg",

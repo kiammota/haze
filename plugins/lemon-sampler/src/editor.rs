@@ -117,7 +117,11 @@ pub struct Vals {
 
 impl Vals {
     pub fn new(params: &SamplerParams) -> Self {
-        Vals { ptrs: params.param_map().into_iter().map(|(id, p, _)| (id, p)).collect(), overlay: HashMap::new(), dragging: None }
+        Vals {
+            ptrs: params.param_map().into_iter().map(|(id, p, _)| (id, p)).collect(),
+            overlay: HashMap::new(),
+            dragging: None,
+        }
     }
 
     /// The host's value.
@@ -137,7 +141,9 @@ impl Vals {
         let ptrs = &self.ptrs;
         let dragging = self.dragging.as_deref();
         self.overlay.retain(|id, (v, t)| {
-            if dragging == Some(id.as_str()) { return true; }
+            if dragging == Some(id.as_str()) {
+                return true;
+            }
             let a = ptrs.get(id).map_or(*v, |p| params::live_of(*p));
             (a - *v).abs() > 1e-6 && now.duration_since(*t) < Duration::from_secs(1)
         });
@@ -945,17 +951,21 @@ impl Logic {
         let v = if matches!(id.as_str(), "ts_pitch" | "ts_mul" | "ts_time") {
             self.time_drag = (self.time_drag - dy * rate).clamp(0.0, 1.0);
             match id.as_str() {
-                "ts_pitch" => 0.5 + ui::magnetic_pitch(
-                    (self.drag_start - 0.5) * 2400.0,
-                    (self.time_drag - self.drag_start) * 2400.0,
-                    1200.0,
-                ) / 2400.0,
+                "ts_pitch" => {
+                    0.5 + ui::magnetic_pitch(
+                        (self.drag_start - 0.5) * 2400.0,
+                        (self.time_drag - self.drag_start) * 2400.0,
+                        1200.0,
+                    ) / 2400.0
+                }
                 // Each octave of the multiplier occupies a quarter of the knob's travel.
-                "ts_mul" => 0.5 + ui::magnetic_pitch(
-                    (self.drag_start - 0.5) * 400.0,
-                    (self.time_drag - self.drag_start) * 400.0,
-                    200.0,
-                ) / 400.0,
+                "ts_mul" => {
+                    0.5 + ui::magnetic_pitch(
+                        (self.drag_start - 0.5) * 400.0,
+                        (self.time_drag - self.drag_start) * 400.0,
+                        200.0,
+                    ) / 400.0
+                }
                 _ => magnetic_time(self.drag_start, self.time_drag),
             }
         } else {

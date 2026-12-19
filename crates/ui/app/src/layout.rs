@@ -219,6 +219,7 @@ mod tests {
     /// comes back in the main window.
     #[test]
     fn a_detached_mixer_comes_back_detached() {
+        let _native = crate::app::NativeAllowedOverride::force(true);
         let mut app = App::new(None);
         app.set_detached(Win::Mixer, true);
         app.set_detached_frame(Win::Mixer, [-1500, 200, 1280, 520]);

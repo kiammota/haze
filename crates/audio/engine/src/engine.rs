@@ -358,7 +358,12 @@ struct ClipFx {
 
 impl ClipFx {
     fn of(index: usize, c: &model::Clip, (fade_in, fade_out): (Option<(f32, f32)>, Option<(f32, f32)>)) -> ClipFx {
-        ClipFx { index, fade_in: fade_in.unwrap_or((0.0, 0.0)), fade_out: fade_out.unwrap_or((0.0, 0.0)), gain: c.gain() }
+        ClipFx {
+            index,
+            fade_in: fade_in.unwrap_or((0.0, 0.0)),
+            fade_out: fade_out.unwrap_or((0.0, 0.0)),
+            gain: c.gain(),
+        }
     }
 }
 
@@ -1932,6 +1937,10 @@ impl Engine {
             let new: Vec<Trigger> =
                 self.clips_under_way(tick).into_iter().filter(|t| !before.contains(&t.origin())).collect();
             self.late.extend(new);
+            // A seek can queue notes or clips under way for the next tick. An edit may remove
+            // them before that tick runs; do not let the old queue start them afterward.
+            let scheduled: std::collections::HashSet<Origin> = self.triggers.iter().map(Trigger::origin).collect();
+            self.late.retain(|t| scheduled.contains(&t.origin()));
             let kept: std::collections::HashSet<Origin> =
                 self.triggers.iter().chain(&self.late).map(Trigger::origin).collect();
             let gone = |o: Option<Origin>| o.is_some_and(|o| !kept.contains(&o));
@@ -3277,10 +3286,16 @@ impl Engine {
             }
             // A sample that is still playing must not be cut off by the idle tail.
             active |= o.active;
-            if let Some(peak) = self.instrument_playlist_tracks.get(c).copied().flatten()
+            if let Some(peak) = self
+                .instrument_playlist_tracks
+                .get(c)
+                .copied()
+                .flatten()
                 .and_then(|track| self.playlist_peaks.get_mut(usize::from(track)))
             {
-                for &sample in &o.buf { *peak = peak.max(sample.abs()); }
+                for &sample in &o.buf {
+                    *peak = peak.max(sample.abs());
+                }
             }
             for (x, s) in self.bus[self.channels[c].insert].iter_mut().zip(&o.buf) {
                 *x += *s;
@@ -4112,7 +4127,9 @@ fn schedule(project: &Project, mode: PlayMode, report: &mut EngineReport) -> (Ve
                         if play.origin + (p as i64) < play.starts_until as i64 {
                             let first = out.len();
                             push_note(&mut out, play.origin, note, project, true, cap);
-                            for n in &mut out[first..] { n.playlist_track = Some(play.track); }
+                            for n in &mut out[first..] {
+                                n.playlist_track = Some(play.track);
+                            }
                         }
                     } else if truncated && p < play.from && note.length > 0 && p + u64::from(note.length) > play.from {
                         // Began before the window and reaches into it: starts at the clip's position, for the part
@@ -4122,7 +4139,9 @@ fn schedule(project: &Project, mode: PlayMode, report: &mut EngineReport) -> (Ve
                         if play.origin + (play.from as i64) < play.starts_until as i64 {
                             let first = out.len();
                             push_note(&mut out, play.origin, &cut, project, false, cap);
-                            for n in &mut out[first..] { n.playlist_track = Some(play.track); }
+                            for n in &mut out[first..] {
+                                n.playlist_track = Some(play.track);
+                            }
                         }
                     }
                 }
@@ -6842,6 +6861,28 @@ mod tests {
         let _ = std::fs::remove_file(&wav);
     }
 
+    /// A note queued by a seek must not start if the edit removes it before the next tick.
+    #[test]
+    fn deleting_a_truncated_note_before_the_seek_is_rendered_does_not_start_it() {
+        use model::{Clip, ClipSource};
+        let mut playing = song(vec![long_note(0, 300, 0)], vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))]);
+        playing.channels[0].kind = ChannelKind::Plugin;
+        let mut edited = playing.clone();
+        edited.patterns[0].notes.clear();
+        let mut lib = SampleLibrary::default();
+        let log = Arc::new(std::sync::Mutex::new(Rec::default()));
+        let mut old = Engine::new(&playing, &mut lib, 48000, PlayMode::Song);
+        old.set_instrument(0, log.clone());
+        old.set_truncated_on_transport(true);
+        old.seek_tick(48);
+        assert!(!old.late.is_empty(), "the seek queued the held note");
+        let mut new = Engine::new(&edited, &mut lib, 48000, PlayMode::Song);
+        new.set_instrument(0, log.clone());
+        new.continue_from(&mut old);
+        new.render_ticks(24, &mut Vec::new());
+        assert!(got(&log, "on").is_empty(), "a deleted note cannot start from the old seek queue");
+    }
+
     // spec: audio/voice-levels.md "The main pitch", audio/automation.md "Project targets": a control point holds the
     // cents, a clip's value v gives -1200 + Round(2400 v); a channel that follows the main pitch has its sounding notes
     // retuned, one that does not is left alone.
@@ -7118,7 +7159,9 @@ mod tests {
             let mut e = make(&p);
             take(&mut e, 10);
             let before = rms(&take(&mut e, 10));
-            for &edit in &edits { e.apply_edit(edit); }
+            for &edit in &edits {
+                e.apply_edit(edit);
+            }
             let transition = take(&mut e, 8);
             let after = rms(&take(&mut e, 10));
             assert!(before > 0.01);
@@ -7139,16 +7182,25 @@ mod tests {
         use model::{Clip, ClipSource};
         let wav = std::env::temp_dir().join(format!("engine-overlap-gain-{}.wav", std::process::id()));
         crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.125; 192000]).unwrap();
-        let mut p = song(vec![], vec![Clip::new(0, 384, 0, ClipSource::Channel(0)), Clip::new(0, 384, 1, ClipSource::Channel(0))]);
+        let mut p = song(
+            vec![],
+            vec![Clip::new(0, 384, 0, ClipSource::Channel(0)), Clip::new(0, 384, 1, ClipSource::Channel(0))],
+        );
         p.channels[0].kind = ChannelKind::AudioClip;
         p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
         for hosted in [false, true] {
             let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Song);
-            if hosted { e.set_instrument(0, Arc::new(std::sync::Mutex::new(VoicedSampler::default()))); }
-            for _ in 0..20 { e.next_tick().unwrap(); }
+            if hosted {
+                e.set_instrument(0, Arc::new(std::sync::Mutex::new(VoicedSampler::default())));
+            }
+            for _ in 0..20 {
+                e.next_tick().unwrap();
+            }
             let before = e.next_tick().unwrap().0[0];
             e.apply_edit(LiveEdit::ClipGain(0, 2.0));
-            for _ in 0..8 { e.next_tick().unwrap(); }
+            for _ in 0..8 {
+                e.next_tick().unwrap();
+            }
             let after = e.next_tick().unwrap().0[0];
             assert!((after / before - 1.5).abs() < 0.001, "hosted={hosted}: {before} -> {after}");
         }

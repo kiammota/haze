@@ -168,7 +168,6 @@ fn playlist_shift_letters_switch_tools() {
         (KeyCode::KeyE, "E", PlTool::Select),
         (KeyCode::KeyB, "B", PlTool::Paint),
         (KeyCode::KeyS, "S", PlTool::Slip),
-        (KeyCode::KeyC, "C", PlTool::Slice),
         (KeyCode::KeyD, "D", PlTool::Delete),
         (KeyCode::KeyY, "Y", PlTool::Playback),
         (KeyCode::KeyP, "P", PlTool::Draw),
@@ -176,6 +175,13 @@ fn playlist_shift_letters_switch_tools() {
         press(&mut app, code, l, true);
         assert_eq!(app.state.playlist.tool, t, "typing keyboard on: Shift+{l}");
     }
+    // Shift+C selects by source; plain C selects Slice when typing is off.
+    press(&mut app, KeyCode::KeyC, "C", true);
+    assert_eq!(app.state.playlist.tool, PlTool::Draw);
+    app.toggle_typing();
+    press(&mut app, KeyCode::KeyC, "c", false);
+    assert_eq!(app.state.playlist.tool, PlTool::Slice);
+    app.toggle_typing();
     assert_eq!(app.state.piano.tool, piano, "the piano roll's tool stays");
     press(&mut app, KeyCode::KeyZ, "Z", true);
     press(&mut app, KeyCode::KeyT, "T", true);
