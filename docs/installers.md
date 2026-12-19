@@ -48,7 +48,7 @@ The plugins for other DAWs, when chosen, go to the per-user plugin folders that 
 | macOS | `~/Library/Audio/Plug-Ins/VST3` | `~/Library/Audio/Plug-Ins/CLAP` |
 | Linux | `~/.vst3` | `~/.clap` |
 
-These are the folders `cargo run -p bundle-plugins -- --install` uses, so a build from source and an installed copy
+These are the folders `python -m eng.scripts.package.plugins --install` uses, so a build from source and an installed copy
 agree on where the plugins are.
 
 ### Keeping the paths good for later
@@ -108,7 +108,7 @@ An installed plugin belongs to the `.msi` that installed it, and uninstalling re
 about which plugins it takes on:
 
 - **Lemon plugins in the plugin folder already**, put there by something other than an installer (a `.zip`, or
-  `bundle-plugins --install` from a build): the plugins box starts unticked, with a note that ticking it replaces those
+  `eng.scripts.package.plugins --install` from a build): the plugins box starts unticked, with a note that ticking it replaces those
   and removes them with Haze. Left unticked, the installer doesn't touch them. It tells by looking for one of
   the release's CLAP plugins in the default CLAP folder, with no plugin record (below) saying an installer put it there.
 - **Plugins installed by the other channel**: the box starts ticked, and the two share them. Windows Installer counts

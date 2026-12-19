@@ -79,7 +79,7 @@ jobs:
 
       # The plugin bundles (VST3 + CLAP): the hosting tests load them, and skip without them.
       - name: Bundle plugins
-        run: cargo run -p bundle-plugins --locked
+        run: python -m eng.scripts.package.plugins
 
       - name: Bundle the app
         if: runner.os == 'macOS'

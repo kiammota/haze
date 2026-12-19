@@ -164,7 +164,7 @@ jobs:
           fi
 
       - name: Build the plugins
-        run: cargo run --release --locked -p bundle-plugins
+        run: python -m eng.scripts.package.plugins
 
       # A fixed version: WiX 7 asks everyone building with it to accept its maintainers' licence (docs/installers.md).
       - name: Install WiX

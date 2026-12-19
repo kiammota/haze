@@ -1,0 +1,104 @@
+{
+  "plugins": [
+    {
+      "package": "lemon-sampler",
+      "stem": "lemon_sampler",
+      "name": "Lemon Sampler"
+    },
+    {
+      "package": "haze-eq",
+      "stem": "haze_eq",
+      "name": "HazEQ"
+    },
+    {
+      "package": "lemon-3x-osc",
+      "stem": "lemon_3x_osc",
+      "name": "Lemon Trio"
+    },
+    {
+      "package": "haze-comp",
+      "stem": "haze_comp",
+      "name": "HazeComp"
+    },
+    {
+      "package": "haze-verb",
+      "stem": "haze_verb",
+      "name": "HazeVerb"
+    },
+    {
+      "package": "haze-lay",
+      "stem": "haze_lay",
+      "name": "HazeLay"
+    },
+    {
+      "package": "haze-clip",
+      "stem": "haze_clip",
+      "name": "HazeClip"
+    },
+    {
+      "package": "haze-filter",
+      "stem": "haze_filter",
+      "name": "HazeFilter"
+    },
+    {
+      "package": "citrus",
+      "stem": "citrus",
+      "name": "Citrus"
+    },
+    {
+      "package": "smith",
+      "stem": "smith",
+      "name": "Smith"
+    },
+    {
+      "package": "haze-wave",
+      "stem": "haze_wave",
+      "name": "HazeWave"
+    },
+    {
+      "package": "haze-peak",
+      "stem": "haze_peak",
+      "name": "HazePeak"
+    },
+    {
+      "package": "haze-tune",
+      "stem": "haze_tune",
+      "name": "HazeTune"
+    },
+    {
+      "package": "hazeum",
+      "stem": "hazeum",
+      "name": "Hazeum"
+    },
+    {
+      "package": "lemon-slicer",
+      "stem": "lemon_slicer",
+      "name": "Lemon Slicer"
+    },
+    {
+      "package": "lemon-drum-sampler",
+      "stem": "lemon_drum_sampler",
+      "name": "Lemon Drum Sampler"
+    },
+    {
+      "package": "lemon-soundfont",
+      "stem": "lemon_soundfont",
+      "name": "Lemon SoundFont Player"
+    }
+  ],
+  "legacy_names": [
+    "Lemon Parametric EQ",
+    "Lemon Limiter",
+    "Lemon Soft Clipper",
+    "Lemon Filter",
+    "Lemon Reverb",
+    "Lemon Delay",
+    "Lemon Peak Controller",
+    "Tesla",
+    "Lemon Parametric EQ 2",
+    "Lemon 3x Osc",
+    "Open Sampler",
+    "Open Parametric EQ 2",
+    "Open 3x Osc"
+  ]
+}

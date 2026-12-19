@@ -1,6 +1,6 @@
 # Development scripts
 
-Run Python modules from the repository root with Python 3.10 or later. Paths supplied on the command line are relative
+Run Python modules from the repository root with Python 3.11 or later. Paths supplied on the command line are relative
 to the current directory. Benchmarks launch their own processes and use isolated profiles. Build a Haze executable first
 with `cargo build --release -p haze`.
 

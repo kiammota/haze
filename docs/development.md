@@ -11,7 +11,7 @@ itself has every one of them built in and needs no plugin files. A plugin that i
 shows up in other DAWs at the next run. The first run builds every plugin, which takes a few minutes more; later runs
 rebuild only what changed. Set `HAZE_NO_PLUGIN_BUILD=1` to skip the plugin build. A Haze installed with
 `cargo install` builds nothing: after pulling changes, either run the command above once, or build and install only the
-plugins with `cargo run -p bundle-plugins -- --install`.
+plugins with `python -m eng.scripts.package.plugins --install`.
 
 Open a project directly by passing its path:
 
@@ -88,8 +88,8 @@ cargo run -p haze --release -- --control /tmp/haze.sock path/to/project.hz
 | `flp-dump` | Print a project file's event stream and verify that it round-trips |
 | `haze-render` | Render a project or pattern offline to a WAV file with the engine alone (no hosted plugins, so it does not sound like the app; `--render` above does) |
 | `haze-play` | Play a project through the default audio output |
-| `bundle-plugins` | Build Haze's own plugins as VST3 and CLAP bundles, and optionally install them (`cargo run -p bundle-plugins -- --install`) |
-| `bundle-app` | Build Haze as a macOS app, and optionally install it |
+| `eng.scripts.package.plugins` | Build Haze's own plugins as VST3 and CLAP bundles, and optionally install them (`python -m eng.scripts.package.plugins --install`) |
+| `eng.scripts.package.app` | Build Haze as a macOS app, and optionally install it |
 | `notices` | Generate the last section of [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt) (below) |
 | `updater` | `haze-updater`, which release builds carry to update themselves (built by the release workflow only; [releasing.md](releasing.md)) |
 

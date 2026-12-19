@@ -9,10 +9,10 @@ import os
 import plistlib
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 from eng.scripts.common.config import target_directory, workspace_version
+from eng.scripts.common.files import remove_path
 from eng.scripts.common.native import cli_error, require_platform, run_native
 from eng.scripts.common.process import ROOT
 
@@ -37,13 +37,6 @@ def info_plist(name, identifier, version):
     }
 
 
-def remove_bundle(path):
-    if path.is_symlink() or path.is_file():
-        path.unlink()
-    elif path.is_dir():
-        shutil.rmtree(path)
-
-
 def build_app(root, target, channel, version, *, install=False, home=None, run=run_native):
     name, identifier, icon = identity(channel)
     env = dict(os.environ, CARGO_TARGET_DIR=str(target))
@@ -51,7 +44,7 @@ def build_app(root, target, channel, version, *, install=False, home=None, run=r
     run([os.environ.get("CARGO", "cargo"), "build", "--locked", "--release", "--bin", "haze", "-p", "haze"],
         env=env, cwd=root)
     app = target / "bundled" / f"{name}.app"
-    remove_bundle(app)
+    remove_path(app)
     contents = app / "Contents"
     (contents / "MacOS").mkdir(parents=True)
     (contents / "Resources").mkdir()
@@ -63,7 +56,7 @@ def build_app(root, target, channel, version, *, install=False, home=None, run=r
     if install:
         destination = (Path.home() if home is None else home) / "Applications" / app.name
         destination.parent.mkdir(parents=True, exist_ok=True)
-        remove_bundle(destination)
+        remove_path(destination)
         run(["ditto", app, destination], cwd=root)
     return app
 
