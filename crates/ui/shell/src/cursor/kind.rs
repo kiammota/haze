@@ -4,6 +4,7 @@
 pub enum Cursor {
     #[default]
     Default,
+    /// A pointing hand, reserved for explicitly identified actions that benefit from it.
     Pointer,
     Text,
     Crosshair,

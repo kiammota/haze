@@ -132,7 +132,7 @@ fn icon(cursor: Cursor) -> CursorIcon {
             EditCursor::Delete | EditCursor::Mute => CursorIcon::NoDrop,
             EditCursor::Slip => CursorIcon::Grab,
             EditCursor::Zoom => CursorIcon::ZoomIn,
-            EditCursor::Playback => CursorIcon::Pointer,
+            EditCursor::Playback => CursorIcon::Crosshair,
         },
     }
 }
@@ -148,5 +148,8 @@ mod tests {
         assert_eq!(icon(Cursor::Grabbing), CursorIcon::Grabbing);
         assert_eq!(icon(Cursor::NotAllowed), CursorIcon::NotAllowed);
         assert_eq!(icon(Cursor::Custom(12)), CursorIcon::Default);
+        assert_eq!(icon(Cursor::Default), CursorIcon::Default);
+        assert_eq!(icon(Cursor::Pointer), CursorIcon::Pointer);
+        assert_eq!(icon(Cursor::Tool(EditCursor::Playback)), CursorIcon::Crosshair);
     }
 }

@@ -18,24 +18,48 @@ fn edge_cursor(edges: u8) -> Cursor {
 fn drag_cursor(drag: &Drag) -> Option<Cursor> {
     use crate::playlist::PlDrag;
     Some(match drag {
-        Drag::Window { .. } | Drag::NoteMove { .. } | Drag::Pl(PlDrag::Move { .. } | PlDrag::Slip { .. }) => {
-            Cursor::Grabbing
-        }
+        Drag::Window { .. }
+        | Drag::Dialog { .. }
+        | Drag::Settings { .. }
+        | Drag::Bar(_)
+        | Drag::SlotCopy { .. }
+        | Drag::NoteMove { .. }
+        | Drag::EqGraph { .. }
+        | Drag::Pl(PlDrag::Move { .. } | PlDrag::Slip { .. } | PlDrag::Point { .. }) => Cursor::Grabbing,
         Drag::WinResize { edges, .. } => edge_cursor(*edges),
         Drag::RackResize { edges, .. } => match *edges {
             views::rack::EDGE_RIGHT => Cursor::ResizeHorizontal,
             views::rack::EDGE_BOTTOM => Cursor::ResizeVertical,
             _ => Cursor::ResizeDiagonalNW,
         },
-        Drag::NoteResize { .. } | Drag::Pl(PlDrag::ResizeL { .. } | PlDrag::ResizeR { .. } | PlDrag::Fade { .. }) => {
+        Drag::NoteResize { .. }
+        | Drag::BarEdge { .. }
+        | Drag::SongPos { .. }
+        | Drag::Ppi { .. }
+        | Drag::PrefSlider { .. }
+        | Drag::RackDots { .. }
+        | Drag::Pl(PlDrag::ResizeL { .. } | PlDrag::ResizeR { .. } | PlDrag::Fade { .. } | PlDrag::SongPos) => {
             Cursor::ResizeHorizontal
         }
         Drag::Fader { .. }
         | Drag::Knob { .. }
         | Drag::Tempo { .. }
-        | Drag::Pl(PlDrag::Gain { .. } | PlDrag::FadeTension { .. } | PlDrag::Crossfade { .. }) => {
-            Cursor::ResizeVertical
-        }
+        | Drag::BarZoom { .. }
+        | Drag::DialogBar { .. }
+        | Drag::RackMixer { .. }
+        | Drag::RackLen { .. }
+        | Drag::RackLoopLen { .. }
+        | Drag::Velocity { .. }
+        | Drag::PickHue(_)
+        | Drag::MidiBox { .. }
+        | Drag::LinkBox { .. }
+        | Drag::PatternBox { .. }
+        | Drag::ThemeKnob { .. }
+        | Drag::MonParam(_)
+        | Drag::CableParam(_)
+        | Drag::Pl(
+            PlDrag::Gain { .. } | PlDrag::FadeTension { .. } | PlDrag::Crossfade { .. } | PlDrag::Tension { .. },
+        ) => Cursor::ResizeVertical,
         Drag::PianoSplit { .. } => Cursor::ResizeVertical,
         Drag::BrowserSplit { .. } => Cursor::ResizeHorizontal,
         Drag::Browser { .. } => Cursor::Grabbing,
@@ -52,10 +76,14 @@ fn drag_cursor(drag: &Drag) -> Option<Cursor> {
         Drag::NotePaint { .. } | Drag::Pl(PlDrag::Paint { .. }) => Cursor::Tool(EditCursor::Paint),
         Drag::NoteErase | Drag::Pl(PlDrag::Erase) => Cursor::Tool(EditCursor::Delete),
         Drag::NoteMute { .. } | Drag::Pl(PlDrag::Mute { .. }) => Cursor::Tool(EditCursor::Mute),
-        Drag::Marquee { .. } | Drag::Pl(PlDrag::Marquee { .. }) => Cursor::Tool(EditCursor::Select),
+        Drag::Marquee { .. }
+        | Drag::TimeSel { .. }
+        | Drag::RackSel { .. }
+        | Drag::Pl(PlDrag::Marquee { .. } | PlDrag::TimeSel { .. }) => Cursor::Tool(EditCursor::Select),
         Drag::Slice | Drag::Pl(PlDrag::Slice { .. }) => Cursor::Tool(EditCursor::Slice),
         Drag::ZoomBox { .. } | Drag::Pl(PlDrag::ZoomBox { .. }) => Cursor::Tool(EditCursor::Zoom),
-        Drag::Scrub { .. } => Cursor::Tool(EditCursor::Playback),
+        Drag::Scrub { .. } | Drag::Pl(PlDrag::Playback) => Cursor::Tool(EditCursor::Playback),
+        Drag::PickSv(_) | Drag::RackGraph => Cursor::Crosshair,
         Drag::BrowserSearchSelect { .. } => Cursor::Text,
         _ => return None,
     })
@@ -94,28 +122,27 @@ fn piano_tool_cursor(tool: Tool, over_note: bool) -> Cursor {
 impl App {
     /// Resolve the cursor from the active drag before consulting the current hit.
     pub fn cursor(&self) -> Cursor {
-        if let Some(c) = self.drag.as_ref().and_then(drag_cursor) {
-            return c;
+        if let Some(drag) = &self.drag {
+            // An active drag must never inherit a stale cursor from its original hit.
+            return drag_cursor(drag).unwrap_or_default();
         }
-        if self.drag.is_none() {
-            if let Some(Action::WinResize(_, edges)) = self.hover {
-                return edge_cursor(edges);
+        if let Some(Action::WinResize(_, edges)) = self.hover {
+            return edge_cursor(edges);
+        }
+        match self.hover {
+            Some(Action::PianoSplitter) => return Cursor::ResizeVertical,
+            Some(Action::BrowserSplitter) => return Cursor::ResizeHorizontal,
+            Some(Action::RackResize(edges)) => {
+                return match edges {
+                    views::rack::EDGE_RIGHT => Cursor::ResizeHorizontal,
+                    views::rack::EDGE_BOTTOM => Cursor::ResizeVertical,
+                    _ => Cursor::ResizeDiagonalNW,
+                };
             }
-            match self.hover {
-                Some(Action::PianoSplitter) => return Cursor::ResizeVertical,
-                Some(Action::BrowserSplitter) => return Cursor::ResizeHorizontal,
-                Some(Action::RackResize(edges)) => {
-                    return match edges {
-                        views::rack::EDGE_RIGHT => Cursor::ResizeHorizontal,
-                        views::rack::EDGE_BOTTOM => Cursor::ResizeVertical,
-                        _ => Cursor::ResizeDiagonalNW,
-                    };
-                }
-                _ => {}
-            }
-            if self.resize_cursor {
-                return Cursor::ResizeHorizontal;
-            }
+            _ => {}
+        }
+        if self.resize_cursor {
+            return Cursor::ResizeHorizontal;
         }
         match &self.hover {
             Some(
@@ -125,6 +152,10 @@ impl App {
                 | Action::Dlg(crate::dialog::DHit::Form(crate::project_forms::FHit::Field(_))),
             ) => Cursor::Text,
             Some(Action::Knob(_) | Action::Fader(_) | Action::Tempo) => Cursor::ResizeVertical,
+            Some(Action::SongPos) => Cursor::ResizeHorizontal,
+            Some(Action::PianoVelocity | Action::RackGraphArea | Action::Mix(crate::mixer::MHit::EqGraph)) => {
+                Cursor::Crosshair
+            }
             Some(Action::WinDrag(_)) => Cursor::Move,
             Some(Action::PianoNote(_)) => piano_tool_cursor(self.state.piano.tool, true),
             Some(Action::PianoGrid) => piano_tool_cursor(self.state.piano.tool, false),
@@ -140,7 +171,9 @@ impl App {
             Some(Action::Swallow | Action::MixerArea | Action::RackArea | Action::BrowserList | Action::PlPickList)
             | None => Cursor::Default,
             Some(Action::Placeholder(_)) => Cursor::NotAllowed,
-            Some(_) => Cursor::Pointer,
+            // Buttons, menus, tabs and ordinary controls keep the arrow. A hand
+            // must be requested explicitly for an interaction that benefits from it.
+            Some(_) => Cursor::Default,
         }
     }
 }
@@ -165,6 +198,52 @@ mod tests {
 
     fn hit(rect: Rect, action: Action) -> Hit {
         Hit { rect, action, hint: Cow::Borrowed(""), win: None, menu: 0, reveal: None }
+    }
+
+    #[test]
+    fn ordinary_controls_keep_the_arrow_and_drag_keeps_its_cursor() {
+        let mut app = App::new(None);
+        let controls = [
+            Action::Play,
+            Action::Stop,
+            Action::Menu(0),
+            Action::MenuItem(0, 0),
+            Action::BrowserTab(0),
+            Action::ToggleWin(Win::Playlist),
+        ];
+        app.hits = controls
+            .into_iter()
+            .enumerate()
+            .map(|(i, action)| hit(Rect::new(i as f32 * 30.0, 10.0, 25.0, 20.0), action))
+            .chain([hit(Rect::new(190.0, 10.0, 40.0, 20.0), Action::BrowserSearch)])
+            .collect();
+        for i in 0..6 {
+            app.mouse_move(i as f32 * 30.0 + 10.0, 20.0);
+            assert_eq!(app.cursor(), Cursor::Default);
+        }
+        app.mouse_move(200.0, 20.0);
+        assert_eq!(app.cursor(), Cursor::Text);
+        app.drag = Some(Drag::BrowserSearchSelect { anchor: 0 });
+        app.hover = None;
+        assert_eq!(app.cursor(), Cursor::Text, "selection keeps its cursor outside the field");
+        app.drag = None;
+        app.mouse_move(250.0, 50.0);
+        assert_eq!(app.cursor(), Cursor::Default, "leaving the field restores the arrow");
+
+        app.drag = Some(Drag::Tempo { y0: 20.0, t0: 120.0, step: 1.0 });
+        assert_eq!(app.cursor(), Cursor::ResizeVertical);
+        app.drag = None;
+        assert_eq!(app.cursor(), Cursor::Default);
+
+        for (action, expected) in [
+            (Action::Fader(0), Cursor::ResizeVertical),
+            (Action::SongPos, Cursor::ResizeHorizontal),
+            (Action::PianoVelocity, Cursor::Crosshair),
+        ] {
+            app.hits = vec![hit(Rect::new(10.0, 10.0, 30.0, 20.0), action)];
+            app.mouse_move(20.0, 20.0);
+            assert_eq!(app.cursor(), expected);
+        }
     }
 
     #[test]
