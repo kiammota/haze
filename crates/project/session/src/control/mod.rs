@@ -403,6 +403,31 @@ pub fn take_back_in(s: &mut crate::session::Session, undo: Vec<Command>) -> Vec<
     redo
 }
 
+/// Applies a history step as a unit. If a command no longer names an existing
+/// object, put back the commands already applied and leave the step available.
+pub(crate) fn try_take_back_in(s: &mut crate::session::Session, undo: &[Command]) -> Result<Vec<Command>, String> {
+    let queues = Queues::of(s);
+    let mut redo = Vec::with_capacity(undo.len());
+    for c in undo {
+        match c.clone().apply(s) {
+            Ok(done) => redo.push(done.undo),
+            Err(error) => {
+                for command in redo.into_iter().rev() {
+                    if let Err(rollback_error) = command.apply(s) {
+                        return Err(format!("{error}; restoring the partial step failed: {rollback_error}"));
+                    }
+                    s.control.settle(s.project.get_mut());
+                }
+                queues.put(s);
+                return Err(error);
+            }
+        }
+        s.control.settle(s.project.get_mut());
+    }
+    redo.reverse();
+    Ok(redo)
+}
+
 /// `apply` on the session.
 pub fn apply_in(
     s: &mut crate::session::Session,
@@ -524,7 +549,7 @@ fn region_key(c: &Command) -> Option<(u8, u32, u32)> {
     use command::Taken;
     let Command::Put(t) = c else { return None };
     Some(match &**t {
-        Taken::Settings(_) => (0, 0, 0),
+        Taken::Settings(settings) => (0, u32::from(settings.mask), 0),
         Taken::Channel(c) => (1, c.id.0, 0),
         Taken::Track(m) => (2, m.id.0, 0),
         Taken::Pattern(p) => (3, p.id.0, 0),

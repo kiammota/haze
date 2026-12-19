@@ -1314,6 +1314,8 @@ impl PluginSide {
 /// pitch, the bar and the Song info.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
+    /// Which settings this edit owns. Other settings can change without an undo step.
+    pub mask: u16,
     pub tempo: f64,
     pub swing: Option<u8>,
     pub main_volume: Option<u16>,
@@ -1330,9 +1332,68 @@ pub struct Settings {
 }
 
 impl Settings {
+    const TEMPO: u16 = 1;
+    const SWING: u16 = 1 << 1;
+    const VOLUME: u16 = 1 << 2;
+    const PITCH: u16 = 1 << 3;
+    const BAR: u16 = 1 << 4;
+    const INFO: u16 = 1 << 5;
+    const LAW: u16 = 1 << 6;
+    const TRUNCATED: u16 = 1 << 7;
+    const PDC: u16 = 1 << 8;
+    const PERFORMANCE: u16 = 1 << 9;
+    const FOLDER: u16 = 1 << 10;
+    const ALL: u16 = (1 << 11) - 1;
+
+    fn for_command(s: &crate::session::Session, c: &Command) -> Settings {
+        let mask = match c {
+            Command::SetTempo { .. } => Self::TEMPO,
+            Command::SetSwing { .. } => Self::SWING,
+            Command::SetMainVolume { .. } => Self::VOLUME,
+            Command::SetMainPitch { .. } => Self::PITCH,
+            Command::SetTimeSignature { .. } => Self::BAR,
+            Command::SetInfo { .. } => Self::INFO,
+            Command::SetProject {
+                beats,
+                steps,
+                signature,
+                panning_law,
+                play_truncated,
+                pdc,
+                performance,
+                data_folder_use,
+                data_folder,
+            } => {
+                let mut mask = 0;
+                if beats.is_some() || steps.is_some() || signature.is_some() {
+                    mask |= Self::BAR;
+                }
+                if panning_law.is_some() {
+                    mask |= Self::LAW;
+                }
+                if play_truncated.is_some() {
+                    mask |= Self::TRUNCATED;
+                }
+                if pdc.is_some() {
+                    mask |= Self::PDC;
+                }
+                if performance.is_some() {
+                    mask |= Self::PERFORMANCE;
+                }
+                if data_folder_use.is_some() || data_folder.is_some() {
+                    mask |= Self::FOLDER;
+                }
+                mask
+            }
+            _ => Self::ALL,
+        };
+        Settings { mask, ..Self::of(s) }
+    }
+
     fn of(s: &crate::session::Session) -> Settings {
         let p = &s.project;
         Settings {
+            mask: Self::ALL,
             tempo: s.tempo(),
             swing: p.swing,
             main_volume: p.main_volume,
@@ -1349,12 +1410,40 @@ impl Settings {
     }
 
     pub fn put(self, s: &mut crate::session::Session) {
-        s.set_tempo(self.tempo);
+        if self.mask & Self::TEMPO != 0 {
+            s.set_tempo(self.tempo);
+        }
         let p = s.project.get_mut();
-        (p.swing, p.main_volume, p.main_pitch, p.bar, p.bar_as_signature, p.info) =
-            (self.swing, self.main_volume, self.main_pitch, self.bar, self.bar_as_signature, self.info);
-        (p.panning_law, p.play_truncated, p.pdc_off) = (self.panning_law, self.play_truncated, self.pdc_off);
-        (p.performance, p.data_folder) = (self.performance, self.data_folder);
+        if self.mask & Self::SWING != 0 {
+            p.swing = self.swing;
+        }
+        if self.mask & Self::VOLUME != 0 {
+            p.main_volume = self.main_volume;
+        }
+        if self.mask & Self::PITCH != 0 {
+            p.main_pitch = self.main_pitch;
+        }
+        if self.mask & Self::BAR != 0 {
+            (p.bar, p.bar_as_signature) = (self.bar, self.bar_as_signature);
+        }
+        if self.mask & Self::INFO != 0 {
+            p.info = self.info;
+        }
+        if self.mask & Self::LAW != 0 {
+            p.panning_law = self.panning_law;
+        }
+        if self.mask & Self::TRUNCATED != 0 {
+            p.play_truncated = self.play_truncated;
+        }
+        if self.mask & Self::PDC != 0 {
+            p.pdc_off = self.pdc_off;
+        }
+        if self.mask & Self::PERFORMANCE != 0 {
+            p.performance = self.performance;
+        }
+        if self.mask & Self::FOLDER != 0 {
+            p.data_folder = self.data_folder;
+        }
     }
 }
 
@@ -1810,7 +1899,7 @@ impl Command {
             | Command::SetMainPitch { .. }
             | Command::SetTimeSignature { .. }
             | Command::SetInfo { .. }
-            | Command::SetProject { .. } => Taken::Settings(Box::new(Settings::of(s))),
+            | Command::SetProject { .. } => Taken::Settings(Box::new(Settings::for_command(s, self))),
             Command::SetChannel { channel, .. }
             | Command::LoadSample { channel, .. }
             | Command::SetMisc { channel, .. } => {
@@ -1949,7 +2038,7 @@ impl Command {
                 Taken::Removed(Box::new(super::removal::Removed::of(s, Thing::Track(*track))?))
             }
             Command::Put(t) => match &**t {
-                Taken::Settings(_) => Taken::Settings(Box::new(Settings::of(s))),
+                Taken::Settings(old) => Taken::Settings(Box::new(Settings { mask: old.mask, ..Settings::of(s) })),
                 Taken::Channel(c) => Taken::Channel(Box::new(p.channels[channel_row(p, c.id.0)?].clone())),
                 Taken::Track(m) => Taken::Track(Box::new(p.mixer[track_place_muted(p, m.id.0)?].clone())),
                 Taken::Pattern(q) => Taken::Pattern(Box::new(p.patterns[pattern_place(p, q.id.0)?].clone())),
