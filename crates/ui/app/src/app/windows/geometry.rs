@@ -39,6 +39,11 @@ pub enum Win {
 }
 
 impl Win {
+    /// Windows with a shell surface and a persistent floating rectangle.
+    pub fn can_detach(self) -> bool {
+        self.slot().is_some() || self == Self::ChannelRack
+    }
+
     /// Index into `State::wins` for the windows with a stored rect, move and resize.
     pub fn slot(self) -> Option<usize> {
         match self {
@@ -130,6 +135,21 @@ pub fn lift_windows(s: &mut State, dy: f32) {
 }
 
 impl State {
+    /// Move a supported window onto a native surface, retaining its floating geometry.
+    pub(crate) fn detach_window(&mut self, w: Win) {
+        if !w.can_detach() || self.is_detached(w) {
+            return;
+        }
+        let r = self.float_rect(w);
+        let size = if w == Win::ChannelRack { self.rack_area().1 } else { (r.w, r.h) };
+        if let Some(i) = w.slot() {
+            self.wins[i].rect = r;
+            self.wins[i].maxed = false;
+            self.wins[i].mini = false;
+        }
+        self.detached.push((w, size));
+    }
+
     /// Whether `w` is maximized and not collapsed (it fills the workspace). A detached window never is.
     pub fn is_max(&self, w: Win) -> bool {
         w.slot().is_some_and(|i| self.wins[i].maxed && !self.wins[i].mini) && !self.is_detached(w)

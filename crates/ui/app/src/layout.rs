@@ -34,8 +34,12 @@ const TAPPER: &str = "window_tempo_tapper";
 const TOUCH: &str = "window_touch_controller";
 const MAIN: &str = "window_main";
 /// The windows Options ▸ Detached can take out of the main window, and their keys.
-const DETACHABLE: [(Win, &str); 2] =
-    [(Win::Mixer, "window_mixer_detached"), (Win::ChannelRack, "window_channel_rack_detached")];
+const DETACHABLE: [(Win, &str); 4] = [
+    (Win::Playlist, "window_playlist_detached"),
+    (Win::Mixer, "window_mixer_detached"),
+    (Win::PianoRoll, "window_piano_roll_detached"),
+    (Win::ChannelRack, "window_channel_rack_detached"),
+];
 
 /// How tall a strip of the main window's top must be on a screen at the start, in `MainWin` units (`on_screens`).
 pub const MAIN_BAR_H: i32 = 32;
@@ -102,6 +106,12 @@ pub fn restore(s: &mut State) {
         if let Some([x, y]) = numbers(key) {
             *pos = (x, y);
             *placed = true;
+        }
+    }
+    if crate::app::WindowManagement::configured() == crate::app::WindowManagement::Native {
+        let windows = s.z.clone();
+        for w in windows {
+            s.detach_window(w);
         }
     }
 }

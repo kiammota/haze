@@ -337,7 +337,9 @@ pub fn paint_detached(ui: &mut Ui, s: &State, f: &FrameInfo, w: Win) -> usize {
     ui.win = Some(w);
     ui.c.push_clip(a);
     match w {
+        Win::Playlist => playlist::paint(ui, s, r, f),
         Win::Mixer => mixer::paint(ui, s, r, f),
+        Win::PianoRoll => piano::paint(ui, s, r, f),
         Win::ChannelRack => rack::paint(ui, s, f),
         _ => {}
     }

@@ -1,6 +1,19 @@
 use crate::app::*;
 
 impl App {
+    /// Remember the editor hit regions of the surface that was just painted.
+    pub(in crate::app) fn update_editor_regions(&mut self) {
+        let find = |a: Action| self.hits.iter().find(|h| h.action == a).map(|h| h.rect);
+        self.piano_grid = find(Action::PianoGrid);
+        self.piano_panel = find(Action::PianoVelocity);
+        self.pl_grid = find(Action::PlaylistArea);
+        self.pl_covers = if self.state.surface.is_some() { Vec::new() } else { self.playlist_covers() };
+        self.piano_win = match (self.piano_grid, self.piano_panel) {
+            (Some(g), Some(p)) => Some(Rect::new(g.x - 73.0, g.y - 41.0, g.w + 96.0, p.bottom() - g.y + 41.0)),
+            _ => None,
+        };
+    }
+
     /// Paint the whole frame (`damage` None) or just the damaged rect.
     pub fn paint(&mut self, canvas: &mut Canvas, damage: Option<Rect>) {
         self.paint_region(canvas, damage.as_ref().map(std::slice::from_ref));
@@ -42,6 +55,7 @@ impl App {
                 k: 1.0,
             };
             let overlays = views::paint_detached(&mut ui, &app.state, &info, w);
+            app.update_editor_regions();
             app.keep.next.clear();
             app.overlays = app.hits[overlays.min(app.hits.len())..].iter().map(|h| h.rect).collect();
         });
@@ -129,17 +143,7 @@ impl App {
         self.keep.prev_bars.clear();
         self.keep.prev_live.clear();
         self.overlays = self.hits[overlays.min(self.hits.len())..].iter().map(|h| h.rect).collect();
-        // Remember where the piano roll's regions are, for mouse mapping and damage.
-        let find = |a: Action| self.hits.iter().find(|h| h.action == a).map(|h| h.rect);
-        self.piano_grid = find(Action::PianoGrid);
-        self.piano_panel = find(Action::PianoVelocity);
-        self.pl_grid = find(Action::PlaylistArea);
-        self.pl_covers = self.playlist_covers();
-        self.piano_win = match (self.piano_grid, self.piano_panel) {
-            // The window below its title bar: overview, ruler, keyboard, grid, velocity panel.
-            (Some(g), Some(p)) => Some(Rect::new(g.x - 73.0, g.y - 41.0, g.w + 96.0, p.bottom() - g.y + 41.0)),
-            _ => None,
-        };
+        self.update_editor_regions();
         if self.opening.is_some() {
             if let Some((progress, status)) = self.project_loading() {
                 crate::loading_ui::panel(canvas, &self.theme.colors, "Opening project", &status, progress);

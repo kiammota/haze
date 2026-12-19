@@ -12,6 +12,11 @@ pub(in crate::app) struct Screen {
     pub(in crate::app) mouse: (f32, f32),
     pub(in crate::app) hover: Option<Action>,
     pub(in crate::app) hover_rect: Option<Rect>,
+    pub(in crate::app) pl_grid: Option<Rect>,
+    pub(in crate::app) pl_covers: Vec<Cover>,
+    pub(in crate::app) piano_grid: Option<Rect>,
+    pub(in crate::app) piano_panel: Option<Rect>,
+    pub(in crate::app) piano_win: Option<Rect>,
     /// Something it shows changed: the shell paints it again (`App::detached_dirty`).
     pub(in crate::app) dirty: bool,
 }

@@ -12,6 +12,9 @@ impl State {
 
     /// Show `w` and bring it to the front.
     pub fn raise(&mut self, w: Win) {
+        if w.can_detach() && !self.shown(w) && WindowManagement::configured() == WindowManagement::Native {
+            self.detach_window(w);
+        }
         self.z.retain(|&o| o != w);
         self.z.push(w);
         self.no_focus = false;

@@ -94,6 +94,11 @@ impl App {
         std::mem::swap(&mut self.mouse, &mut sc.mouse);
         std::mem::swap(&mut self.hover, &mut sc.hover);
         std::mem::swap(&mut self.hover_rect, &mut sc.hover_rect);
+        std::mem::swap(&mut self.pl_grid, &mut sc.pl_grid);
+        std::mem::swap(&mut self.pl_covers, &mut sc.pl_covers);
+        std::mem::swap(&mut self.piano_grid, &mut sc.piano_grid);
+        std::mem::swap(&mut self.piano_panel, &mut sc.piano_panel);
+        std::mem::swap(&mut self.piano_win, &mut sc.piano_win);
     }
 
     pub fn top_hit(&self, x: f32, y: f32) -> Option<&Hit> {

@@ -38,7 +38,9 @@ pub(crate) struct DetWin {
 /// The native window's title.
 fn title(w: Win) -> &'static str {
     match w {
+        Win::Playlist => "Playlist",
         Win::ChannelRack => "Channel rack",
+        Win::PianoRoll => "Piano roll",
         _ => "Mixer",
     }
 }

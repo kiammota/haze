@@ -474,6 +474,8 @@ impl EditorHost {
         let e = self.editors.entry(row).or_default();
         if !crate::app::WindowManagement::native_allowed() {
             e.detached = false;
+        } else if crate::app::WindowManagement::configured() == crate::app::WindowManagement::Native {
+            e.detached = true;
         }
         // A detached window reopens where it was; the first time, on a monitor as the settings say (spec: as above).
         let pos = match (e.detached, e.placed) {
