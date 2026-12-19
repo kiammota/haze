@@ -44,8 +44,8 @@ pub fn share(dt_ms: f64, value: f64) -> f64 {
     if value <= 0.0 { 1.0 } else { 1.0 - (-dt_ms / (value * 0.25)).exp2() }
 }
 
-/// Animation refresh rate: the shortest time from one frame to the next while something animates. Ultrasmooth: none
-/// (the display's own rate); Smooth: 60 Hz; Less smooth: 40 Hz.
+/// Configured animation frame cap. Ultrasmooth: none (the display's own rate); Smooth: 60 Hz; Less smooth: 40 Hz.
+/// The shell scheduler applies a 60 Hz floor when the active monitor can support it.
 pub fn frame_cap() -> Duration {
     match prefs::index(&prefs::ANIMATION_REFRESH_RATE) {
         0 => Duration::from_millis(25),

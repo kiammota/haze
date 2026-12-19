@@ -367,9 +367,9 @@ pub const READ_ROOT_NOTE: Check = Check { key: "read_sample_root_note", label: "
 /// above.
 pub const READ_TEMPO: Check = Check { key: "read_sample_tempo", label: "Read sample tempo information", default: true };
 
-/// General ▸ Display: the most frames a second while something animates (`smooth::frame_cap`): the display's own rate
-/// (Ultrasmooth), 60 (Smooth) or 40 (Less smooth). Spec: ui/settings-choices.md "Display: Smoothing, Animation refresh
-/// rate, Transparent menus and windows (2026-10-16)".
+/// General ▸ Display: the configured animation frame cap (`smooth::frame_cap`): display rate (Ultrasmooth), 60 (Smooth)
+/// or 40 (Less smooth); the scheduler floors active animation pacing at 60 Hz when the monitor supports it. Spec:
+/// ui/settings-choices.md "Display: Smoothing, Animation refresh rate, Transparent menus and windows (2026-10-16)".
 pub const ANIMATION_REFRESH_RATE: Combo = Combo {
     key: "animation_refresh_rate",
     label: "Animation refresh rate",

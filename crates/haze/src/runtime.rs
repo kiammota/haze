@@ -185,33 +185,6 @@ impl FrameLog {
     }
 }
 
-/// Longest frame interval: frames asked for by ticks and mouse input (a drag moves the mouse hundreds of times a second)
-/// come at least about 60 times a second, and at the monitor's rate on a faster one (`frame_interval`).
-const FRAME: Duration = Duration::from_millis(16);
-
-/// Shortest time from one frame's start to the next on a monitor refreshing at `mhz` millihertz: a little under one
-/// refresh, as the timer wakes a little late. A window dragged at 60 frames a second trails the cursor on a faster
-/// screen (the cursor moves at the screen's rate), and paints during a drag are short (about a millisecond).
-fn frame_interval(mhz: Option<u32>) -> Duration {
-    match mhz.filter(|&m| m > 0) {
-        Some(m) => Duration::from_secs_f64(960.0 / f64::from(m)).clamp(IDLE, FRAME),
-        None => FRAME,
-    }
-}
-
-/// The time from one frame's start to the next: `frame` (a little under the display's refresh), and while something
-/// animates no less than General ▸ Display ▸ Animation refresh rate allows (`smooth::frame_cap`; spec:
-/// ui/settings-choices.md "Display: Smoothing, Animation refresh rate, Transparent menus and windows (2026-10-16)").
-fn paced(frame: Duration, animating: bool) -> Duration {
-    if animating { frame.max(smooth::frame_cap()) } else { frame }
-}
-
-/// Shortest idle time after a frame. Windows hands out a window's WM_PAINT ahead of its child windows' and ahead of
-/// every WM_TIMER, so a main window that always has a frame pending starves the plugin windows (docked children and
-/// detached ones alike) and the timers their editors animate with. The gap lets the loop go idle and serve them.
-/// (Counting `FRAME` from the end of a frame instead held everything to 16 ms plus the paint: 30-45 fps.)
-const IDLE: Duration = Duration::from_millis(4);
-
 /// The app's Ctrl: the Control key, and on macOS the Command key (Command + S saves there).
 fn ctrl(m: ModifiersState) -> bool {
     m.control_key() || (cfg!(target_os = "macos") && m.super_key())
@@ -808,7 +781,7 @@ impl Runtime {
             }
         }
         // winit stops dispatching after each frame and comes back here: asking for the next frame at once would keep
-        // our WM_PAINT pending forever while playing, and the plugin windows would never paint (see `FRAME`).
+        // our WM_PAINT pending forever while playing, and the plugin windows would never paint.
         self.gfx.scheduler.animations.set_active(self.app.animating());
         match self.gfx.scheduler.decide(now, smooth::frame_cap(), self.app.monitor_dirty()) {
             gfx::FrameDecision::Idle => {}
@@ -2279,36 +2252,37 @@ pub(crate) fn run() {
 mod tests {
     use super::*;
 
-    /// Frames come a little under one refresh apart: never further apart than `FRAME`, never closer than `IDLE`.
+    /// Settings are wired through the live scheduler: Less smooth's 40 Hz cap cannot lower an active animation below
+    /// 60 Hz on a supported display, while Ultrasmooth still follows the monitor's refresh.
     #[test]
-    fn frame_interval_follows_the_refresh_rate() {
-        let ms = |mhz| frame_interval(mhz).as_secs_f64() * 1000.0;
-        assert!((ms(Some(60_000)) - 16.0).abs() < 1e-6);
-        assert!((ms(Some(180_000)) - 5.333).abs() < 1e-3, "180 Hz: {}", ms(Some(180_000)));
-        assert_eq!(frame_interval(Some(30_000)), FRAME);
-        assert_eq!(frame_interval(Some(1_000_000)), IDLE);
-        assert_eq!(frame_interval(None), FRAME);
-        assert_eq!(frame_interval(Some(0)), FRAME);
-    }
-
-    /// Animation refresh rate: while something animates, frames come no closer than the display's refresh
-    /// (Ultrasmooth, the default), 60 Hz (Smooth) or 40 Hz (Less smooth); other frames keep the display's rate.
-    // spec: ui/settings-choices.md "Display: Smoothing, Animation refresh rate, Transparent menus and windows
-    // (2026-10-16)"
-    #[test]
-    fn animation_refresh_rate_caps_frames() {
+    fn animation_refresh_settings_use_the_scheduler_floor() {
         let rate = &prefs::ANIMATION_REFRESH_RATE;
-        let display = frame_interval(Some(180_000));
-        assert_eq!(prefs::choice(rate), "Ultrasmooth");
-        assert_eq!(paced(display, true), display);
-        prefs::set_choice(rate, 1);
-        assert_eq!(paced(display, true), Duration::from_secs_f64(1.0 / 60.0));
-        assert_eq!(paced(display, false), display, "nothing animates");
-        prefs::set_choice(rate, 0);
-        assert_eq!(paced(display, true), Duration::from_millis(25));
-        assert_eq!(paced(FRAME, true), Duration::from_millis(25), "a 60 Hz display too");
-        prefs::set_choice(rate, 2);
-        assert_eq!(paced(FRAME, true), FRAME);
+        let previous = prefs::index(rate);
+        let mut scheduler = gfx::FrameScheduler::new(Instant::now());
+        scheduler.animations.set_active(true);
+        for mhz in [60_000, 120_000, 144_000, 240_000] {
+            scheduler.set_refresh_rate_millihertz(Some(mhz));
+            let refresh = scheduler.refresh_interval();
+
+            prefs::set_choice(rate, 0);
+            assert_eq!(smooth::frame_cap(), Duration::from_millis(25));
+            assert_eq!(
+                scheduler.animations.pace(refresh, smooth::frame_cap()),
+                gfx::scheduler::MIN_ACTIVE_FRAME_INTERVAL,
+                "Less smooth on {mhz} Hz"
+            );
+
+            prefs::set_choice(rate, 1);
+            assert_eq!(
+                scheduler.animations.pace(refresh, smooth::frame_cap()),
+                gfx::scheduler::MIN_ACTIVE_FRAME_INTERVAL,
+                "Smooth on {mhz} Hz"
+            );
+
+            prefs::set_choice(rate, 2);
+            assert_eq!(scheduler.animations.pace(refresh, smooth::frame_cap()), refresh, "Ultrasmooth on {mhz} Hz");
+        }
+        prefs::set_choice(rate, previous);
     }
 
     /// Main GUI scaling (spec: ui/ui-scaling.md §1): System keeps the monitor's scale, a percentage replaces it.

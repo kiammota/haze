@@ -6,8 +6,11 @@
 
 use std::time::{Duration, Instant};
 
+/// Active animation pacing must not fall below 60 FPS when the monitor can present that quickly.
+pub const MIN_ACTIVE_FRAME_INTERVAL: Duration = Duration::from_nanos(16_666_666);
+
 /// Fallback frame interval when the OS/compositor does not report a monitor refresh rate.
-pub const DEFAULT_FRAME_INTERVAL: Duration = Duration::from_nanos(16_666_667);
+pub const DEFAULT_FRAME_INTERVAL: Duration = MIN_ACTIVE_FRAME_INTERVAL;
 
 /// Minimum gap between the end of one presented frame and the next `request_redraw`.
 /// Windows dispatches `WM_PAINT` ahead of child windows and `WM_TIMER`; keeping a small
@@ -33,7 +36,7 @@ pub enum FrameDecision {
 }
 
 /// Tracks active animations and applies the user's animation refresh-rate cap
-/// without slowing down direct interaction frames.
+/// without allowing it to lower supported displays below 60 FPS.
 #[derive(Debug, Default)]
 pub struct AnimationScheduler {
     active: bool,
@@ -50,7 +53,7 @@ impl AnimationScheduler {
 
     /// Returns the effective pacing interval combining monitor refresh with the animation cap.
     pub fn pace(&self, monitor_interval: Duration, anim_cap: Duration) -> Duration {
-        if self.active { monitor_interval.max(anim_cap) } else { monitor_interval }
+        if self.active { monitor_interval.max(anim_cap.min(MIN_ACTIVE_FRAME_INTERVAL)) } else { monitor_interval }
     }
 }
 
@@ -59,6 +62,8 @@ impl AnimationScheduler {
 pub struct FrameScheduler {
     refresh_hz: f32,
     refresh_interval: Duration,
+    /// Pace selected by the last pending-frame decision, retained after clearing that request for miss accounting.
+    scheduled_interval: Duration,
     idle_gap: Duration,
     last_frame_start: Instant,
     last_presented: Instant,
@@ -74,6 +79,7 @@ impl FrameScheduler {
         Self {
             refresh_hz: 60.0,
             refresh_interval: DEFAULT_FRAME_INTERVAL,
+            scheduled_interval: DEFAULT_FRAME_INTERVAL,
             idle_gap: DEFAULT_IDLE_GAP,
             last_frame_start: now,
             last_presented: now,
@@ -154,7 +160,7 @@ impl FrameScheduler {
         if has_damage {
             let elapsed = now.saturating_duration_since(self.last_frame_start);
             // Only count a miss when actively scheduling continuous frames (not after idle sleep).
-            let miss_threshold = self.refresh_interval.mul_f32(1.75);
+            let miss_threshold = self.scheduled_interval.mul_f32(1.75);
             if elapsed > miss_threshold && elapsed < Duration::from_millis(250) {
                 self.missed_frames += 1;
             }
@@ -168,14 +174,19 @@ impl FrameScheduler {
     }
 
     /// Computes whether to render now, wait until a deadline, or stay idle.
-    pub fn decide(&self, now: Instant, anim_cap: Duration, monitor_dirty: bool) -> FrameDecision {
+    pub fn decide(&mut self, now: Instant, anim_cap: Duration, monitor_dirty: bool) -> FrameDecision {
         if !self.pending {
             return FrameDecision::Idle;
         }
+        let paced = if self.pointer_motion {
+            self.refresh_interval
+        } else {
+            self.animations.pace(self.refresh_interval, anim_cap)
+        };
+        self.scheduled_interval = paced;
         let next = if self.input_urgent || monitor_dirty {
             self.last_presented + self.idle_gap
         } else {
-            let paced = if self.pointer_motion { self.refresh_interval } else { self.animations.pace(self.refresh_interval, anim_cap) };
             (self.last_frame_start + paced).max(self.last_presented + self.idle_gap)
         };
         if now >= next { FrameDecision::RenderNow } else { FrameDecision::WaitUntil(next) }
@@ -209,6 +220,69 @@ mod tests {
     }
 
     #[test]
+    fn active_animation_never_caps_supported_monitors_below_sixty_fps() {
+        for mhz in [60_000, 120_000, 144_000, 240_000] {
+            let now = Instant::now();
+            let mut s = FrameScheduler::new(now);
+            s.set_refresh_rate_millihertz(Some(mhz));
+            s.animations.set_active(true);
+            let interval = s.refresh_interval();
+            assert_eq!(s.animations.pace(interval, Duration::from_millis(25)), MIN_ACTIVE_FRAME_INTERVAL, "{mhz} Hz");
+            assert_eq!(s.animations.pace(interval, Duration::from_secs_f64(1.0 / 60.0)), MIN_ACTIVE_FRAME_INTERVAL);
+            assert_eq!(s.animations.pace(interval, Duration::ZERO), interval, "{mhz} Hz keeps the monitor rate");
+
+            s.mark_pending(false);
+            assert_eq!(
+                s.decide(now, Duration::from_millis(25), false),
+                FrameDecision::WaitUntil(now + MIN_ACTIVE_FRAME_INTERVAL),
+                "slow animation cap on {mhz} Hz"
+            );
+            s.clear_pending();
+            s.mark_pending(false);
+            assert_eq!(
+                s.decide(now, Duration::ZERO, false),
+                FrameDecision::WaitUntil(now + interval),
+                "Ultrasmooth target on {mhz} Hz"
+            );
+        }
+    }
+
+    #[test]
+    fn monitor_changes_retarget_active_deadlines_and_low_refresh_is_a_hardware_limit() {
+        let t0 = Instant::now();
+        let mut s = FrameScheduler::new(t0);
+        s.animations.set_active(true);
+        s.set_refresh_rate_millihertz(Some(120_000));
+        s.mark_pending(false);
+        assert_eq!(s.decide(t0, Duration::ZERO, false), FrameDecision::WaitUntil(t0 + s.refresh_interval()));
+        s.clear_pending();
+
+        assert!(s.set_refresh_rate_millihertz(Some(30_000)));
+        assert_eq!(
+            s.animations.pace(s.refresh_interval(), Duration::from_millis(25)),
+            s.refresh_interval(),
+            "a 30 Hz display cannot present at 60 FPS"
+        );
+        s.mark_pending(false);
+        assert_eq!(s.decide(t0, Duration::from_millis(25), false), FrameDecision::WaitUntil(t0 + s.refresh_interval()));
+
+        assert!(s.set_refresh_rate_millihertz(Some(240_000)));
+        assert_eq!(s.refresh_hz(), 240.0);
+        assert_eq!(s.animations.pace(s.refresh_interval(), Duration::ZERO), s.refresh_interval());
+        assert_eq!(
+            s.decide(t0, Duration::ZERO, false),
+            FrameDecision::WaitUntil(t0 + s.refresh_interval()),
+            "a monitor change retargets the pending deadline"
+        );
+        assert!(s.set_refresh_rate_millihertz(None));
+        assert_eq!(s.refresh_interval(), MIN_ACTIVE_FRAME_INTERVAL, "unknown refresh uses a 60 Hz fallback");
+        assert_eq!(
+            s.decide(t0, Duration::from_millis(25), false),
+            FrameDecision::WaitUntil(t0 + MIN_ACTIVE_FRAME_INTERVAL)
+        );
+    }
+
+    #[test]
     fn idle_when_not_pending_and_wakes_immediately_after_gap() {
         let t0 = Instant::now();
         let mut s = FrameScheduler::new(t0);
@@ -217,6 +291,15 @@ mod tests {
         s.mark_pending(true);
         assert!(matches!(s.decide(t0, Duration::ZERO, false), FrameDecision::WaitUntil(_)));
         assert_eq!(s.decide(t0 + Duration::from_millis(5), Duration::ZERO, false), FrameDecision::RenderNow);
+    }
+
+    #[test]
+    fn active_animation_without_pending_damage_stays_idle() {
+        let t0 = Instant::now();
+        let mut s = FrameScheduler::new(t0);
+        s.set_refresh_rate_millihertz(Some(240_000));
+        s.animations.set_active(true);
+        assert_eq!(s.decide(t0 + Duration::from_secs(10), Duration::from_millis(25), false), FrameDecision::Idle);
     }
 
     #[test]
@@ -240,10 +323,21 @@ mod tests {
         let t0 = Instant::now();
         let mut s = FrameScheduler::new(t0);
         s.set_refresh_rate_millihertz(Some(120_000));
+        s.animations.set_active(true);
+        let slow_cap = Duration::from_millis(25);
         s.begin_frame(t0, true);
         assert_eq!(s.missed_frames(), 0);
-        // 30 ms > 1.75 * 8 ms = 14 ms
-        s.begin_frame(t0 + Duration::from_millis(30), true);
+        s.mark_pending(false);
+        assert_eq!(s.decide(t0 + Duration::from_millis(25), slow_cap, false), FrameDecision::RenderNow);
+        s.clear_pending();
+        // A 25 ms Less smooth frame is not a miss against the effective 60 FPS floor.
+        s.begin_frame(t0 + Duration::from_millis(25), true);
+        assert_eq!(s.missed_frames(), 0);
+        // A 35 ms gap exceeds 1.75 × 16.67 ms.
+        s.mark_pending(false);
+        s.decide(t0 + Duration::from_millis(60), slow_cap, false);
+        s.clear_pending();
+        s.begin_frame(t0 + Duration::from_millis(60), true);
         assert_eq!(s.missed_frames(), 1);
     }
 }
