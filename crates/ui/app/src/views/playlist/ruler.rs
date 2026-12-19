@@ -14,9 +14,10 @@ pub(super) fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &Fr
     ui.c.fill_rect(ruler, t.ruler);
     ui.hit(ruler, Action::PlRuler, "Song position (right-drag: time selection)");
     ui.c.push_clip(ruler);
+    let scale = ui.c.scale();
     if let Some((a, b)) = s.playlist.range {
         ui.c.fill_rect(
-            Rect::span(g.x_of(a as f32), g.x_of(b as f32), ruler.y, ruler.bottom()),
+            pixel_rect(g.x_of(a as f32), g.x_of(b as f32), ruler.y, ruler.bottom(), scale),
             t.playhead.with_alpha(60),
         );
     }
@@ -39,19 +40,23 @@ pub(super) fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &Fr
     let beat_ticks = g.ppq;
     for (b, tick, len) in bars.lines(t0, t1) {
         let n = b - sb;
-        let x = g.xs(f64::from(tick) * f64::from(g.bar_w) / f64::from(g.ppq * 4)).round();
+        let x = pixel_snap(g.xs(f64::from(tick) * f64::from(g.bar_w) / f64::from(g.ppq * 4)) as f32, scale);
         if n >= 0 {
             let major = n % (every * 4) == 0;
             let tick_h = if major { 7.0 } else { 4.0 };
             ui.c.fill_rect(
-                Rect::new(x, ruler.bottom() - tick_h, 1.0, tick_h),
+                pixel_line(x, ruler.bottom() - tick_h, ruler.bottom(), scale),
                 t.ruler_text.with_alpha(if major { 150 } else { 90 }),
             );
             if bar_px >= 64.0 {
                 let mut q = beat_ticks;
                 while q < len {
-                    let bx = g.xs(f64::from(tick + q) * f64::from(g.bar_w) / f64::from(g.ppq * 4)).round();
-                    ui.c.fill_rect(Rect::new(bx, ruler.bottom() - 3.0, 1.0, 3.0), t.ruler_text.with_alpha(55));
+                    let bx =
+                        pixel_snap(g.xs(f64::from(tick + q) * f64::from(g.bar_w) / f64::from(g.ppq * 4)) as f32, scale);
+                    ui.c.fill_rect(
+                        pixel_line(bx, ruler.bottom() - 3.0, ruler.bottom(), scale),
+                        t.ruler_text.with_alpha(55),
+                    );
                     q += beat_ticks;
                 }
             }
@@ -64,15 +69,41 @@ pub(super) fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &Fr
         let ink = if major { t.ruler_text } else { t.ruler_text.with_alpha(200) };
         ui.c.text(crate::views::fnt(size), x + 4.0, ruler.bottom() - 17.0 + (16.0 - size), ink, &format!("{}", n + 1));
     }
-    ui.c.fill_rect(Rect::new(ruler.x, ruler.bottom() - 1.0, ruler.w, 1.0), t.grid_gap.with_alpha(180));
-    // Song position: a flag ◤ on the playhead while playing the song, else on the start position (§7: its left edge
-    // on the position, its top along the ruler's top).
+    ui.c.fill_rect(
+        pixel_rect(ruler.x, ruler.right(), ruler.bottom() - 1.0 / scale, ruler.bottom(), scale),
+        t.grid_gap.with_alpha(180),
+    );
+    // Song position: a bold handle on the playhead while playing the song, else on the start position (§7).
     let tick = if f.playing && f.song { f.tick as f32 } else { s.session.song_pos as f32 };
     let x = g.x_of(tick);
-    let (y0, k) = (ruler.y + 0.5, 9.0);
-    ui.c.fill_polygon(&[(x - 0.5, y0 - 0.5), (x + k + 1.0, y0 - 0.5), (x - 0.5, y0 + k + 1.0)], t.s(0x0b1114));
-    ui.c.fill_polygon(&[(x, y0), (x + k, y0), (x, y0 + k)], t.playhead);
+    playhead_handle(ui, x, ruler.y + 1.0 / scale, t.playhead);
     ui.c.pop_clip();
+}
+
+/// A square-shouldered, down-pointing playhead handle with a dark rim.
+fn playhead_handle(ui: &mut Ui, x: f32, y: f32, color: Color) {
+    let scale = ui.c.scale();
+    let point = |dx: f32, dy: f32| (pixel_snap(x + dx, scale), pixel_snap(y + dy, scale));
+    let rim = [
+        point(-7.0, 0.0),
+        point(7.0, 0.0),
+        point(7.0, 6.0),
+        point(3.0, 6.0),
+        point(0.0, 10.0),
+        point(-3.0, 6.0),
+        point(-7.0, 6.0),
+    ];
+    let face = [
+        point(-5.0, 1.0),
+        point(5.0, 1.0),
+        point(5.0, 5.0),
+        point(2.0, 5.0),
+        point(0.0, 8.0),
+        point(-2.0, 5.0),
+        point(-5.0, 5.0),
+    ];
+    ui.c.fill_polygon(&rim, ui.t.s(0x0b1114));
+    ui.c.fill_polygon(&face, color);
 }
 
 /// Label every n bars so numbers stay clean and never crowd at low zoom.
@@ -199,6 +230,7 @@ pub(super) fn grid_lines(ui: &mut Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb:
         bar_step *= 2;
     }
     // Lines at the theme's line strength (spec: ui/flstheme.md §3, PLGridContrast).
+    let scale = ui.c.scale();
     let beat = t.pl_line(t.grid_gap.mix(t.grid, 0.15));
     let bar_line = t.pl_line(t.grid_bar);
     let unit_t = pl::grid_ticks(g.ppq, bar_w);
@@ -207,17 +239,21 @@ pub(super) fn grid_lines(ui: &mut Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb:
     let ref_t = g.ppq * 4;
     // Content x of `tick` (`PGeom::xs`): the same exact products as bars counted from 0 in 4/4.
     let tick_x = |tick: u32, d: f32| g.xs(f64::from(tick) * f64::from(bar_w) / f64::from(ref_t) + f64::from(d));
+    let (grid_top, grid_bottom) = (pixel_snap(grid.y, scale), pixel_snap(grid.bottom(), scale));
     let t0 = (g.scroll_x / g.ppt).max(0.0) as u32;
     let t1 = ((g.scroll_x + grid.w) / g.ppt).max(0.0) as u32 + 1;
     for (b, at, len) in bars.lines(t0, t1) {
         if b.rem_euclid(bar_step) != 0 {
             continue;
         }
-        let x = tick_x(at, 0.0).round();
+        let x = pixel_snap(tick_x(at, 0.0), scale);
         if (b - sb).div_euclid(4).rem_euclid(2) == 1 {
             let next = if bar_step == 1 { at + len } else { bars.floor(at + len * bar_step as u32).max(at + len) };
-            let nx = tick_x(next, 0.0).round();
-            ui.c.fill_rect(Rect::new(x, grid.y, (nx - x).max(1.0), grid.h), t.grid_alt.with_alpha(150));
+            let nx = pixel_snap(tick_x(next, 0.0), scale);
+            ui.c.fill_rect(
+                pixel_rect(x, nx.max(x + 1.0 / scale), grid_top, grid_bottom, scale),
+                t.grid_alt.with_alpha(150),
+            );
         }
         if bar_step == 1 && unit_t < ref_t {
             let mut q = 1;
@@ -230,15 +266,15 @@ pub(super) fn grid_lines(ui: &mut Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb:
                 } else {
                     beat.mix(t.grid, 0.40).with_alpha(145)
                 };
-                let sx = tick_x(at, q as f32 * unit).round();
+                let sx = pixel_snap(tick_x(at, q as f32 * unit), scale);
                 if sx > x {
-                    ui.c.fill_rect(Rect::new(sx, grid.y, 1.0, grid.h), c);
+                    ui.c.fill_rect(pixel_line(sx, grid_top, grid_bottom, scale), c);
                 }
                 q += 1;
             }
         }
         let major_bar = (b - sb).rem_euclid(4) == 0;
         let line_col = if major_bar { bar_line } else { bar_line.with_alpha(225) };
-        ui.c.fill_rect(Rect::new(x, grid.y, 1.0, grid.h), line_col);
+        ui.c.fill_rect(pixel_line(x, grid_top, grid_bottom, scale), line_col);
     }
 }

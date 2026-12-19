@@ -210,38 +210,40 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     ui.c.push_clip(grid);
     // Rows and the gaps under them (painted after the grid lines) tile the grid; past the last track it is a gap (the
     // frame skips the grid: `set_cover`).
-    let end = visible.last().map_or(grid.y, |&r| g.y_of(r) + g.rows.height(r));
-    if end < grid.bottom() {
-        ui.c.fill_rect(Rect::new(grid_x, end, grid_w, grid.bottom() - end), t.grid_gap);
+    let scale = ui.c.scale();
+    let (grid_top, grid_bottom) = (pixel_snap(grid.y, scale), pixel_snap(grid.bottom(), scale));
+    let end = visible.last().map_or(grid_top, |&r| pixel_snap(g.y_of(r) + g.rows.height(r), scale));
+    if end < grid_bottom {
+        ui.c.fill_rect(pixel_rect(grid_x, grid.right(), end, grid_bottom, scale), t.grid_gap);
     }
     for &row in &visible {
-        let (y, h) = (g.y_of(row), g.rows.height(row));
+        let (y, bottom) = (pixel_snap(g.y_of(row), scale), pixel_snap(g.y_of(row) + g.rows.height(row), scale));
+        let gap_top = pixel_snap(g.y_of(row) + g.rows.height(row) - gap_of(row), scale);
         let c = if pl::track_on(&s.session, row) { t.grid } else { t.grid.mix(t.grid_gap, 0.5) };
         let c = if g.rows.strip(row) { c.mix(t.grid_gap, 0.5) } else { c };
-        ui.c.fill_rect(Rect::new(grid_x, y, grid_w, h - gap_of(row)), c);
+        ui.c.fill_rect(pixel_rect(grid_x, grid.right(), y, gap_top, scale), c);
         // Under the gap line, which a theme's line strength may make see-through.
-        ui.c.fill_rect(Rect::new(grid_x, y + h - gap_of(row), grid_w, gap_of(row)), t.grid);
+        ui.c.fill_rect(pixel_rect(grid_x, grid.right(), gap_top, bottom, scale), t.grid);
     }
     let start = pl::start_marker(&s.session);
     if let Some(p) = start {
         let x = g.x_of(p as f32).clamp(grid_x, grid.right());
-        ui.c.fill_rect(Rect::span(grid_x, x, grid.y, grid.bottom()), t.s(0x000000).with_alpha(70));
+        ui.c.fill_rect(pixel_rect(grid_x, x, grid.y, grid.bottom(), scale), t.s(0x000000).with_alpha(70));
     }
     let bars = pl::Bars::new(&s.session);
     grid_lines(ui, s, &g, &bars, start_bar(&bars, start));
     for &row in &visible {
-        let (y, h) = (g.y_of(row), g.rows.height(row));
-        let gap = gap_of(row);
-        let gy = (y + h - gap).round();
+        let gy = pixel_snap(g.y_of(row) + g.rows.height(row) - gap_of(row), scale);
+        let bottom = pixel_snap(g.y_of(row) + g.rows.height(row), scale);
         // The gap line at the theme's line strength (spec: ui/flstheme.md §3, PLGridContrast).
-        ui.c.fill_rect(Rect::new(grid_x, gy, grid_w, gap.round().max(1.0)), t.pl_line(t.grid_gap));
+        ui.c.fill_rect(pixel_rect(grid_x, grid.right(), gy, bottom, scale), t.pl_line(t.grid_gap));
     }
     // Time selection (§7).
     if let Some((a, b)) = s.playlist.range {
         let (x0, x1) = (g.x_of(a as f32), g.x_of(b as f32));
-        ui.c.fill_rect(Rect::span(x0, x1, grid.y, grid.bottom()), ui.t.tx(0xffffff).with_alpha(18));
-        ui.c.fill_rect(Rect::new(x0, grid.y, 1.0, grid.h), t.playhead.with_alpha(90));
-        ui.c.fill_rect(Rect::new(x1, grid.y, 1.0, grid.h), t.playhead.with_alpha(90));
+        ui.c.fill_rect(pixel_rect(x0, x1, grid.y, grid.bottom(), scale), ui.t.tx(0xffffff).with_alpha(18));
+        ui.c.fill_rect(pixel_line(x0, grid.y, grid.bottom(), scale), t.playhead.with_alpha(90));
+        ui.c.fill_rect(pixel_line(x1, grid.y, grid.bottom(), scale), t.playhead.with_alpha(90));
     }
     // Clips reaching the painted part of the grid (a scrolled-in strip is a small part, see `App::playlist_scrolled`);
     // a clip draws inside its own rect.
@@ -304,7 +306,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     // transport tick takes over from the stored position.
     let tick = if f.playing && f.song { f.tick as f32 } else { s.session.song_pos as f32 };
     let x = g.x_of(tick);
-    ui.c.fill_rect(Rect::new(x, grid.y, 1.5, grid.h), t.playhead);
+    ui.c.fill_rect(pixel_rect(x - 1.0, x + 1.0, grid.y, grid.bottom(), scale), t.playhead);
     if let Some(clip) = f.clip_gain_drag {
         if let Some(c) = pl::clips(&s.session).get(clip) {
             let label = format!("{} dB", crate::clip_handles::text(c, pl::Handle::Gain));
