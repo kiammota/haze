@@ -12,9 +12,9 @@ import sys
 from eng.scripts.common.process import capture
 
 
-def run_native(command, *, env=None, quiet=False, check=True, timeout=1800):
+def run_native(command, *, env=None, cwd=None, quiet=False, check=True, timeout=1800):
     command = [str(arg) for arg in command]
-    result = capture(command, env=env, timeout=timeout)
+    result = capture(command, env=env, **({"cwd": cwd} if cwd is not None else {}), timeout=timeout)
     if not quiet:
         if result.stdout:
             print(result.stdout, end="", flush=True)

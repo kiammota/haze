@@ -83,7 +83,7 @@ jobs:
 
       - name: Bundle the app
         if: runner.os == 'macOS'
-        run: cargo run -p bundle-app --locked
+        run: python -m eng.scripts.package.app
 
       # Every platform's crates: the notices test lists them with an offline `cargo tree --target all`.
       - name: Fetch

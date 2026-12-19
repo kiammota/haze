@@ -158,7 +158,7 @@ jobs:
             export HAZE_BRIDGE32="$GITHUB_WORKSPACE/target/i686-pc-windows-msvc/release/haze-bridge32.exe"
           fi
           if [ "$RUNNER_OS" = macOS ]; then
-            cargo run --release --locked -p bundle-app
+            python -m eng.scripts.package.app
           else
             cargo build --release --locked -p haze
           fi
