@@ -104,6 +104,7 @@ impl GpuRenderer {
     }
 
     pub fn begin_frame(&mut self) {
+        self.textures.begin_glyph_frame();
         self.rects.clear();
         self.tex_quads.clear();
         self.batches.clear();
