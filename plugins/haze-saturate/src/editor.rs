@@ -8,11 +8,11 @@ use std::any::Any;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use dsp::fft::Fft;
 use nih_plug::prelude::*;
 use plugkit::vals::Vals;
 use theme::Palette;
 use ui::{Canvas, Font, Rect};
+use ui::visualization::{self, Spectrum};
 
 use crate::{SaturationState, SCOPE_SIZE};
 use crate::dsp::{Mode, transfer};
@@ -97,9 +97,8 @@ pub struct View {
     vals: Vals,
     drag: Option<Drag>,
     last_edit: Option<(&'static str, f32)>,
-    fft: Fft,
     wave: [[f32; SCOPE_SIZE]; 2],
-    spectrum: [[f32; SCOPE_SIZE / 2 + 1]; 2],
+    spectrum: [Spectrum; 2],
     scope_stamp: u64,
     last_stamp: u64,
 }
@@ -113,9 +112,8 @@ impl View {
             vals,
             drag: None,
             last_edit: None,
-            fft: Fft::new(SCOPE_SIZE),
             wave: [[0.0; SCOPE_SIZE]; 2],
-            spectrum: [[0.0; SCOPE_SIZE / 2 + 1]; 2],
+            spectrum: std::array::from_fn(|_| Spectrum::new(SCOPE_SIZE)),
             scope_stamp: u64::MAX,
             last_stamp: 0,
         }
@@ -245,14 +243,7 @@ impl View {
         self.scope_stamp = stamp;
         self.wave = self.state.scope.snapshot();
         for ch in 0..2 {
-            let mut re = std::array::from_fn::<_, SCOPE_SIZE, _>(|i| {
-                self.wave[ch][i] * (0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / SCOPE_SIZE as f32).cos())
-            });
-            let mut im = [0.0; SCOPE_SIZE];
-            self.fft.run(&mut re, &mut im);
-            for i in 0..=SCOPE_SIZE / 2 {
-                self.spectrum[ch][i] = re[i].hypot(im[i]) * (4.0 / SCOPE_SIZE as f32);
-            }
+            self.spectrum[ch].analyze(&self.wave[ch]);
         }
     }
     pub fn paint(&mut self, c: &mut Canvas, t: &Palette) {
@@ -297,16 +288,10 @@ impl View {
             c.line(r.x, y, r.right(), y, 1.0, t.text_dim.with_alpha(45));
         }
         let settings = self.state.params.settings();
-        let mut prev = None;
-        for i in 0..=256 {
-            let x = 2.0 * i as f32 / 256.0 - 1.0;
-            let y = transfer(settings.mode, x, &settings.curve).clamp(-1.0, 1.0);
-            let p = (r.x + r.w * i as f32 / 256.0, r.cy() - y * r.h * 0.5);
-            if let Some((px, py)) = prev {
-                c.line(px, py, p.0, p.1, 2.0, t.accent);
-            }
-            prev = Some(p);
-        }
+        visualization::plot_curve(c, r, 257, 2.0, t.accent, |position| {
+            let x = 2.0 * position - 1.0;
+            (transfer(settings.mode, x, &settings.curve) + 1.0) * 0.5
+        });
         if settings.mode == Mode::Curve {
             for (i, v) in settings.curve.iter().enumerate() {
                 let (x, y) = Self::point(i, *v);
@@ -314,46 +299,24 @@ impl View {
             }
         }
         let spectrum = Rect::new(379.0, 211.0, 308.0, 167.0);
-        c.push_clip(spectrum);
+        let rate = self.state.scope.rate();
+        let high = (rate * 0.49).min(20000.0).max(21.0);
         for ch in 0..2 {
-            let mut prev = None;
-            for i in 0..=256 {
-                let rate = self.state.scope.rate();
-                let high = (rate * 0.49).min(20000.0).max(21.0);
-                let frequency = |n: usize| 20.0 * (high / 20.0).powf(n as f32 / 256.0);
-                let bin = |f: f32| ((f * SCOPE_SIZE as f32 / rate) as usize).min(SCOPE_SIZE / 2);
-                let a = bin(frequency(i));
-                let b = bin(frequency((i + 1).min(256))).max(a);
-                let peak = self.spectrum[ch][a..=b].iter().copied().fold(0.0f32, f32::max);
-                let db = 20.0 * peak.max(1e-5).log10();
-                let p = (
-                    spectrum.x + spectrum.w * i as f32 / 256.0,
-                    spectrum.bottom() - (db.clamp(-80.0, 0.0) + 80.0) / 80.0 * spectrum.h,
-                );
-                if let Some((px, py)) = prev {
-                    c.line(px, py, p.0, p.1, 1.5, if ch == 0 { t.text_dim } else { t.accent });
-                }
-                prev = Some(p);
-            }
+            let db: [f32; 257] = std::array::from_fn(|i| {
+                let f0 = visualization::log_frequency(i as f32 / 257.0, 20.0, high);
+                let f1 = visualization::log_frequency((i + 1) as f32 / 257.0, 20.0, high);
+                20.0 * self.spectrum[ch].band(f0, f1, rate).max(1e-5).log10()
+            });
+            visualization::spectrum_db(c, spectrum, &db, -80.0, 0.0, if ch == 0 { t.text_dim } else { t.accent });
         }
-        c.pop_clip();
         c.text(small.bold(), 20.0, 410.0, t.text_dim, "INPUT / OUTPUT WAVEFORM");
         let wave = Rect::new(20.0, 428.0, 680.0, 113.0);
         c.fill_rrect(wave, 8.0, t.sunken_dark);
         c.push_clip(wave);
         c.line(wave.x, wave.cy(), wave.right(), wave.cy(), 1.0, t.text_dim.with_alpha(65));
+        let inner = Rect::new(wave.x, wave.y + wave.h * 0.06, wave.w, wave.h * 0.88);
         for ch in 0..2 {
-            let mut prev = None;
-            for i in 0..SCOPE_SIZE {
-                let p = (
-                    wave.x + wave.w * i as f32 / (SCOPE_SIZE - 1) as f32,
-                    wave.cy() - self.wave[ch][i].clamp(-1.0, 1.0) * wave.h * 0.44,
-                );
-                if let Some((px, py)) = prev {
-                    c.line(px, py, p.0, p.1, 1.4, if ch == 0 { t.text_dim } else { t.accent });
-                }
-                prev = Some(p);
-            }
+            visualization::oscilloscope(c, inner, &self.wave[ch], if ch == 0 { t.text_dim } else { t.accent });
         }
         c.pop_clip();
     }
