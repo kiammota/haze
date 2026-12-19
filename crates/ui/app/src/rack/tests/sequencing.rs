@@ -250,6 +250,7 @@ fn options_burn_selected_loops() {
 /// with loop mode off, widening the window, the boxes showing a row's loop length or the pattern length.
 #[test]
 fn live_options_tick_and_always_show_loop_boxes() {
+    let _native = crate::app::NativeAllowedOverride::force(true);
     let mut app = App::new(None);
     let find =
         |m: Popup, label: &str| m.items.iter().find(|i| i.label == label).map(|i| (i.enabled, i.mark.clone())).unwrap();
