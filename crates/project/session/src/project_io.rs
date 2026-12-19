@@ -131,17 +131,7 @@ pub fn prepare_save_snapshot(
 
     let file = if ses.file.is_none() || lacks_playlist { None } else { ses.file.clone() };
     let target_identity = std::fs::metadata(target).ok().map(|metadata| (metadata.len(), metadata.modified().ok()));
-    let asset_paths = ses
-        .project
-        .channels
-        .iter()
-        .filter_map(|channel| channel.sample_path.as_deref())
-        .filter(|path| !path.is_empty())
-        .filter_map(|raw| {
-            let resolved = crate::plugins::resolve_sample(&ses.settings, raw);
-            (!resolved.is_empty()).then(|| (raw.to_string(), PathBuf::from(resolved)))
-        })
-        .collect();
+    let asset_paths = asset_paths(&ses.settings, &project);
 
     Ok(SaveSnapshot { revision, target: target.to_path_buf(), target_identity, project, file, extra, asset_paths })
 }
@@ -173,20 +163,7 @@ pub fn execute_save_snapshot(snapshot: SaveSnapshot) -> Result<u64, String> {
     let bytes = file.to_bytes().map_err(|error| error.to_string())?;
     if crate::project_files::is_hz(&snapshot.target) {
         let plugin_states = hz_plugin_states(&project);
-        let assets = snapshot
-            .asset_paths
-            .iter()
-            .filter_map(|(raw, resolved)| {
-                std::fs::read(resolved).ok().map(|data| hz::Asset {
-                    source_path: raw.clone(),
-                    data,
-                    private_source_path: Some(raw.clone()),
-                    portable_name: resolved.file_name().map(|name| name.to_string_lossy().into_owned()),
-                    relative_path: None,
-                    embedded: true,
-                })
-            })
-            .collect::<Vec<_>>();
+        let assets = load_hz_assets(&snapshot.asset_paths)?;
         hazelog::info!("Project Save HZ writer start target={} flp_bytes={}", snapshot.target.display(), bytes.len());
         let result = hz::write_atomic_complete(
             &snapshot.target,
@@ -284,7 +261,7 @@ pub fn write_in(
         .and_then(|b| {
             if crate::project_files::is_hz(target) {
                 let plugin_states = hz_plugin_states(&proj);
-                let assets = hz_assets(ses, &proj);
+                let assets = load_hz_assets(&asset_paths(&ses.settings, &proj))?;
                 hz::write_atomic_complete(
                     target,
                     crate::version::VERSION,
@@ -720,27 +697,34 @@ fn hz_plugin_states(proj: &Project) -> Vec<hz::PluginState> {
     states
 }
 
-fn hz_assets(ses: &Session, proj: &Project) -> Vec<hz::Asset> {
-    let mut assets = Vec::new();
-    for channel in &proj.channels {
-        let Some(raw) = channel.sample_path.as_deref().filter(|path| !path.is_empty()) else { continue };
-        let resolved = crate::plugins::resolve_sample(&ses.settings, raw);
-        if resolved.is_empty() {
-            continue;
-        }
-        let path = std::path::Path::new(&resolved);
-        if let Ok(data) = std::fs::read(path) {
-            assets.push(hz::Asset {
-                source_path: raw.to_string(),
+fn asset_paths(settings: &crate::settings_file::SettingsStore, project: &Project) -> Vec<(String, PathBuf)> {
+    let mut seen = std::collections::HashSet::new();
+    project
+        .channels
+        .iter()
+        .filter_map(|channel| channel.sample_path.as_deref().filter(|path| !path.is_empty()))
+        .filter(|path| seen.insert(*path))
+        .map(|raw| (raw.to_owned(), PathBuf::from(crate::plugins::resolve_sample(settings, raw))))
+        .collect()
+}
+
+/// An HZ save must retain every referenced sample. Fail before replacing the destination if one cannot be read.
+fn load_hz_assets(paths: &[(String, PathBuf)]) -> Result<Vec<hz::Asset>, String> {
+    paths
+        .iter()
+        .map(|(raw, resolved)| {
+            let data = std::fs::read(resolved)
+                .map_err(|error| format!("Could not embed sample {}: {error}", resolved.display()))?;
+            Ok(hz::Asset {
+                source_path: raw.clone(),
                 data,
-                private_source_path: Some(raw.to_string()),
-                portable_name: Path::new(raw).file_name().map(|name| name.to_string_lossy().into_owned()),
+                private_source_path: Some(raw.clone()),
+                portable_name: Some(crate::missing::file_name(raw).to_owned()),
                 relative_path: None,
                 embedded: true,
-            });
-        }
-    }
-    assets
+            })
+        })
+        .collect()
 }
 
 pub fn settle_origins(p: &mut Project) {
@@ -755,6 +739,29 @@ pub fn settle_origins(p: &mut Project) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hz_save_deduplicates_sample_paths_and_rejects_unreadable_assets() {
+        let dir = std::env::temp_dir().join(format!("haze-hz-save-assets-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let sample = dir.join("voice.wav");
+        std::fs::write(&sample, b"sample data").unwrap();
+        let settings = crate::settings_file::SettingsStore::memory();
+        let mut project = crate::projects::default_project(&settings);
+        let raw = sample.to_string_lossy().into_owned();
+        project.channels[0].sample_path = Some(raw.clone());
+        let mut second = project.channels[0].clone();
+        second.index = 1;
+        project.channels.push(second);
+        let paths = asset_paths(&settings, &project);
+        assert_eq!(paths.len(), 1);
+        assert_eq!(load_hz_assets(&paths).unwrap()[0].data, b"sample data");
+        std::fs::remove_file(&sample).unwrap();
+        let error = load_hz_assets(&paths).unwrap_err();
+        assert!(error.contains("Could not embed sample") && error.contains("voice.wav"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn audio_clip_gain_survives_hz_round_trip() {
