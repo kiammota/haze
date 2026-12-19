@@ -626,6 +626,10 @@ impl Plugin {
                 }
             };
             #[cfg(target_os = "linux")]
+            #[expect(
+                clippy::arc_with_non_send_sync,
+                reason = "COM menu targets remain UI-thread-affine; handlers share ownership of the host state"
+            )]
             let shared = Arc::new(Shared { guard, ..Shared::default() });
             #[cfg(not(target_os = "linux"))]
             let shared = {

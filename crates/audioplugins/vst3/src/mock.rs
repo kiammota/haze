@@ -8,7 +8,6 @@
 //! parameter output of the processor, restart requests, context menus and the teardown order.
 // spec: plugins/vst3-hosting.md
 // The binding's COM macros end statements with `;` inside expressions.
-#![allow(semicolon_in_expressions_from_non_local_macros)]
 
 use std::cell::{Cell, RefCell};
 use std::ffi::CStr;
@@ -40,6 +39,8 @@ pub const MODE: u32 = 8;
 pub const PEAK: u32 = 9;
 pub const EXTRA: u32 = 10;
 
+pub type RecordedContext = (u32, f64, f64, i64, f64, f64);
+
 /// What the test plug-in saw, shared with the test.
 #[derive(Default)]
 pub struct Probe {
@@ -55,7 +56,7 @@ pub struct Probe {
     /// The controller object, for simulating edits in its editor.
     pub controller: AtomicUsize,
     /// Each process call's context: (state, tempo, project time in quarter notes, in samples, bar start, cycle end).
-    pub contexts: Mutex<Vec<(u32, f64, f64, i64, f64, f64)>>,
+    pub contexts: Mutex<Vec<RecordedContext>>,
 }
 
 impl Probe {

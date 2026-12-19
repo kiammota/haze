@@ -9,7 +9,6 @@
 //! The context menus the component handler makes are in `context_menu`.
 // spec: plugins/vst3-hosting.md (§4 setup, §5 processing, §6 editor, §7 parameters, §8 state, §9 context menus)
 // The binding's COM macros end statements with `;` inside expressions.
-#![allow(semicolon_in_expressions_from_non_local_macros)]
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -793,7 +792,7 @@ mod tests {
         unsafe fn on_timer(&self) {
             if self.fault.load(Relaxed) {
                 // SAFETY: deliberately not: the read faults and the host's guard catches it.
-                unsafe { std::ptr::read_volatile(8 as *const usize) };
+                unsafe { std::ptr::read_volatile(std::ptr::dangling::<usize>()) };
             }
             self.ticks.fetch_add(1, Relaxed);
         }
@@ -806,6 +805,10 @@ mod tests {
         if !host::guard::contained() {
             return;
         }
+        #[expect(
+            clippy::arc_with_non_send_sync,
+            reason = "COM menu targets remain UI-thread-affine; handlers share ownership of the host state"
+        )]
         let shared = Arc::new(Shared::default());
         let frame = Frame::create(shared.clone());
         let (fault, ticks) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicU32::new(0)));

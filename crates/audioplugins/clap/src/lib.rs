@@ -1539,10 +1539,10 @@ impl Plugin {
     /// UI-thread housekeeping: callbacks the plugin asked for, restarts, rate changes, a closed editor window.
     pub fn idle(&mut self) {
         unsafe {
-            if self.host_data.callback.swap(false, Ordering::AcqRel) {
-                if let Some(f) = (*self.plugin).on_main_thread {
-                    f(self.plugin);
-                }
+            if self.host_data.callback.swap(false, Ordering::AcqRel)
+                && let Some(f) = (*self.plugin).on_main_thread
+            {
+                f(self.plugin);
             }
         }
         // The editor asked for a new size: it gets it (its own adjustment wins), and the frame follows `editor_size`.
@@ -1612,7 +1612,9 @@ impl Plugin {
             g.get_size.map(|f| f(self.plugin, &mut w, &mut h));
             let cw = clap_window { api, specific: window_handle(parent) };
             if !g.set_parent.is_some_and(|f| f(self.plugin, &cw)) {
-                g.destroy.map(|d| d(self.plugin));
+                if let Some(d) = g.destroy {
+                    d(self.plugin)
+                }
                 return Err("the plugin refused the editor window".into());
             }
             g.show.map(|f| f(self.plugin));
@@ -1641,7 +1643,9 @@ impl Plugin {
             unsafe {
                 let g = &*self.gui;
                 g.hide.map(|f| f(self.plugin));
-                g.destroy.map(|d| d(self.plugin));
+                if let Some(d) = g.destroy {
+                    d(self.plugin)
+                }
             }
             self.editor = false;
         }
@@ -2565,9 +2569,9 @@ impl engine::Instrument for Plugin {
         self.chan_mods = mods;
         let Some(np) = self.note_levels else { return own };
         for v in &mut self.level_voices {
-            for k in 0..2 {
+            for (k, &modulation) in mods.iter().enumerate() {
                 let Some((param, span)) = np.mods[k] else { continue };
-                let amount = f64::from(v.mods[k] + mods[k]) * span;
+                let amount = f64::from(v.mods[k] + modulation) * span;
                 if amount != v.sent[k] {
                     v.sent[k] = amount;
                     self.mod_resend.push((v.id, v.key, param, amount));

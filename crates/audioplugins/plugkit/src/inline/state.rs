@@ -2,6 +2,10 @@
 
 /// Reuse a patch editor's platform-independent logic in a host-composed window.
 #[macro_export]
+#[allow(
+    clippy::crate_in_macro_def,
+    reason = "The macro intentionally resolves editor and view in the consuming plugin crate"
+)]
 macro_rules! linked_state_editor {
     ($params:ty, $revision:expr, $extra_action:expr, $file:expr) => {
         use std::collections::BTreeMap;

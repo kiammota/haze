@@ -36,6 +36,8 @@ fn write(ptr: *mut c_void, s: &str) {
 }
 
 /// The entry point.
+/// # Safety
+/// The host callback must follow the VST 2 ABI and remain valid for the effect lifetime.
 pub unsafe extern "C" fn main(callback: HostCallback) -> *mut Effect {
     // A plugin asks the host's version while it starts, before it has an effect.
     unsafe { callback(std::ptr::null_mut(), host_op::VERSION, 0, 0, std::ptr::null_mut(), 0.0) };

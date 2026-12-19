@@ -9,7 +9,6 @@
 //! popups (`host::Plugin::take_menu`); a pick runs later on the UI thread (`host::Plugin::menu_done`).
 // spec: plugins/vst3-hosting.md §9, plugins/plugin-parameters.md §6 (plugin knob menus)
 // The binding's COM macros end statements with `;` inside expressions.
-#![allow(semicolon_in_expressions_from_non_local_macros)]
 
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicU64, Ordering};

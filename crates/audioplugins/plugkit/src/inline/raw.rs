@@ -2,6 +2,10 @@
 
 /// Adapt a state-based editor's native logic to the workspace editor interface.
 #[macro_export]
+#[allow(
+    clippy::crate_in_macro_def,
+    reason = "The macro intentionally resolves editor and view in the consuming plugin crate"
+)]
 macro_rules! linked_raw_editor {
     ($params:ty, $shared:ty, $field:ty, $size:expr, $paint:expr, $revision:expr, $animating:expr, $tick:expr, $extra_action:expr, $extra_input:expr) => {
         use std::collections::BTreeMap;

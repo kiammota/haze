@@ -98,10 +98,10 @@ fn log_once(entry: String) {
     if trace_enabled() {
         eprintln!("[host] {entry}");
     }
-    if let Ok(mut l) = CALL_LOG.lock() {
-        if !l.contains(&entry) {
-            l.push(entry);
-        }
+    if let Ok(mut l) = CALL_LOG.lock()
+        && !l.contains(&entry)
+    {
+        l.push(entry);
     }
 }
 
@@ -114,17 +114,28 @@ impl HostObject {
     pub fn new(prog_path: &str, sample_rate: u32, max_block: usize) -> Box<HostObject> {
         let mut tables: Vec<Vec<f32>> = (0..6).map(|_| vec![0.0; WAVETABLE_LEN]).collect();
         let mut seed = 0x1234_5678u32;
-        for i in 0..WAVETABLE_LEN {
-            let ph = i as f32 / WAVETABLE_LEN as f32;
-            tables[0][i] = (ph * std::f32::consts::TAU).sin();
-            tables[1][i] = 1.0 - 4.0 * (ph - 0.5).abs(); // triangle
-            tables[2][i] = if ph < 0.5 { 1.0 } else { -1.0 };
-            tables[3][i] = 2.0 * ph - 1.0;
-            tables[4][i] = 2.0 * ph - 1.0;
-            seed ^= seed << 13;
-            seed ^= seed >> 17;
-            seed ^= seed << 5;
-            tables[5][i] = seed as f32 / u32::MAX as f32 * 2.0 - 1.0;
+        for (wave, samples) in tables.iter_mut().enumerate() {
+            for (i, sample) in samples.iter_mut().enumerate() {
+                let ph = i as f32 / WAVETABLE_LEN as f32;
+                *sample = match wave {
+                    0 => (ph * std::f32::consts::TAU).sin(),
+                    1 => 1.0 - 4.0 * (ph - 0.5).abs(),
+                    2 => {
+                        if ph < 0.5 {
+                            1.0
+                        } else {
+                            -1.0
+                        }
+                    }
+                    3 | 4 => 2.0 * ph - 1.0,
+                    _ => {
+                        seed ^= seed << 13;
+                        seed ^= seed >> 17;
+                        seed ^= seed << 5;
+                        seed as f32 / u32::MAX as f32 * 2.0 - 1.0
+                    }
+                };
+            }
         }
         let mut temp = vec![0.0f32; max_block * 2 * 4];
         let mut wave_tables = [std::ptr::null_mut(); 10];
@@ -202,10 +213,10 @@ unsafe extern "system" fn dispatcher(
     index: IntPtr,
     value: IntPtr,
 ) -> IntPtr {
-    if let Some(hook) = dispatch_hook() {
-        if let Some(r) = hook(id, index, value) {
-            return r;
-        }
+    if let Some(hook) = dispatch_hook()
+        && let Some(r) = hook(id, index, value)
+    {
+        return r;
     }
     match id {
         // GetProgPath / GetProjDataPath: data path
@@ -213,7 +224,7 @@ unsafe extern "system" fn dispatcher(
         // LocateDataFile / PackDataFile: give the name back unchanged
         14 | 28 => value,
         // GetMixingTime / GetPlaybackTime / GetSelTime: zero time (no selection)
-        36 | 37 | 38 => {
+        36..=38 => {
             if let Some(t) = (value as *mut [f64; 2]).as_mut() {
                 *t = [0.0, 0.0];
             }
@@ -262,10 +273,10 @@ unsafe extern "system" fn voice_release(this: *mut HostObject, sender: IntPtr) {
     if trace_enabled() {
         eprintln!("[host] Voice_Release tag {sender}");
     }
-    if let Some(mut b) = book(this) {
-        if !b.release.contains(&sender) {
-            b.release.push(sender);
-        }
+    if let Some(mut b) = book(this)
+        && !b.release.contains(&sender)
+    {
+        b.release.push(sender);
     }
 }
 
@@ -275,10 +286,10 @@ unsafe extern "system" fn voice_kill(this: *mut HostObject, sender: IntPtr, kill
     }
     // KillHandle is a 32-bit boolean from some plugins (1 or -1) and a byte from others: only its low byte counts.
     let free = kill_handle & 0xFF != 0;
-    if let Some(mut b) = book(this) {
-        if !b.kill.iter().any(|k| k.0 == sender) {
-            b.kill.push((sender, free));
-        }
+    if let Some(mut b) = book(this)
+        && !b.kill.iter().any(|k| k.0 == sender)
+    {
+        b.kill.push((sender, free));
     }
 }
 
@@ -317,9 +328,9 @@ unsafe fn add_wave(
     len: i32,
     lvol: f32,
     rvol: f32,
-    last_l: *mut f32,
-    last_r: *mut f32,
+    last: (*mut f32, *mut f32),
 ) {
+    let (last_l, last_r) = last;
     if src.is_null() || dst.is_null() || len <= 0 {
         return;
     }
@@ -347,7 +358,7 @@ unsafe extern "system" fn add_wave_mono(
     ll: *mut f32,
     lr: *mut f32,
 ) {
-    add_wave(false, src, dst, len, l, r, ll, lr);
+    add_wave(false, src, dst, len, l, r, (ll, lr));
 }
 unsafe extern "system" fn add_wave_stereo(
     _this: *mut HostObject,
@@ -359,7 +370,7 @@ unsafe extern "system" fn add_wave_stereo(
     ll: *mut f32,
     lr: *mut f32,
 ) {
-    add_wave(true, src, dst, len, l, r, ll, lr);
+    add_wave(true, src, dst, len, l, r, (ll, lr));
 }
 
 // LockMix / UnlockMix (no sender), SuspendOutput / ResumeOutput, LockPlugin / UnlockPlugin (sender): this host

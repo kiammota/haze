@@ -37,9 +37,11 @@ pub trait Logic {
     }
 }
 
+type MenuState<L> = (<L as Logic>::Menu, Vec<<L as Logic>::Command>, f32, f32);
+
 pub struct Simple<L: Logic> {
     logic: L,
-    menu: Option<(L::Menu, Vec<L::Command>, f32, f32)>,
+    menu: Option<MenuState<L>>,
     gestures: BTreeSet<String>,
 }
 
@@ -159,6 +161,10 @@ pub fn menu_items<C: Clone>(def: &MenuDef<C>, commands: &mut Vec<C>) -> Vec<Menu
 /// Implements the common adapter for editors with the `editor::Logic` interface.
 /// The supplied callbacks retain each plugin's existing painting and revision logic.
 #[macro_export]
+#[allow(
+    clippy::crate_in_macro_def,
+    reason = "The macro intentionally resolves editor and view in the consuming plugin crate"
+)]
 macro_rules! linked_editor {
     ($params:ty, $shared:ty, $size:expr, $paint:expr, $revision:expr, $edited:expr) => {
         $crate::linked_editor!(@build $params, $shared,

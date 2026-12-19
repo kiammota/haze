@@ -22,7 +22,7 @@ use host::{Descriptor, Library as HostLibrary, ParamInfo, Plugin as HostPlugin, 
 use memmap2::{MmapMut, MmapOptions};
 
 const MAGIC: [u8; 8] = *b"HZCLAP01";
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 const CONTROL_MAGIC: [u8; 4] = *b"HZCP";
 const CONTROL_VERSION: u16 = 1;
 const MAX_CONTROL_BYTES: usize = 64 * 1024 * 1024;
@@ -109,6 +109,7 @@ struct SharedHeader {
 #[repr(C, align(64))]
 struct AudioSlot {
     state: AtomicU32,
+    submitted_ms: AtomicU64,
     data: UnsafeCell<SlotData>,
 }
 
@@ -116,7 +117,6 @@ struct AudioSlot {
 struct SlotData {
     sequence: u64,
     frame: u64,
-    submitted_ms: u64,
     frames: u32,
     rate: u32,
     effect: u32,
@@ -190,6 +190,7 @@ impl SharedMemory {
             std::ptr::addr_of_mut!((*header).dropped_events).write(AtomicU32::new(0));
             for slot in 0..SLOT_COUNT {
                 std::ptr::addr_of_mut!((*header).slots[slot].state).write(AtomicU32::new(EMPTY));
+                std::ptr::addr_of_mut!((*header).slots[slot].submitted_ms).write(AtomicU64::new(0));
             }
         }
         Ok(SharedMemory { map: Some(map), file: Some(file), path })
@@ -218,8 +219,8 @@ impl SharedMemory {
         unsafe { &*self.header().slots[slot].data.get() }
     }
 
-    unsafe fn data_mut(&self, slot: usize) -> &mut SlotData {
-        unsafe { &mut *self.header().slots[slot].data.get() }
+    fn data_ptr(&self, slot: usize) -> *mut SlotData {
+        self.header().slots[slot].data.get()
     }
 }
 
@@ -548,10 +549,11 @@ impl IsolatedPlugin {
                 header.dropped_blocks.fetch_add(1, Ordering::Relaxed);
                 continue;
             }
-            let data = unsafe { self.process.state.audio.data_mut(slot_index) };
+            // SAFETY: the successful EMPTY → WRITING transition grants this producer exclusive access.
+            let data = unsafe { &mut *self.process.state.audio.data_ptr(slot_index) };
             data.sequence = seq;
             data.frame = frame_start + base as u64;
-            data.submitted_ms = now_ms();
+            slot.submitted_ms.store(now_ms(), Ordering::Relaxed);
             data.frames = frames as u32;
             data.rate = rate;
             data.effect = u32::from(effect);
@@ -570,11 +572,12 @@ impl IsolatedPlugin {
             data.input[1][..frames].copy_from_slice(&right[base..base + frames]);
             data.input[2][..frames].fill(0.0);
             data.input[3][..frames].fill(0.0);
-            if let Some((key_l, key_r)) = sidechain {
-                if base + frames <= key_l.len() && base + frames <= key_r.len() {
-                    data.input[2][..frames].copy_from_slice(&key_l[base..base + frames]);
-                    data.input[3][..frames].copy_from_slice(&key_r[base..base + frames]);
-                }
+            if let Some((key_l, key_r)) = sidechain
+                && base + frames <= key_l.len()
+                && base + frames <= key_r.len()
+            {
+                data.input[2][..frames].copy_from_slice(&key_l[base..base + frames]);
+                data.input[3][..frames].copy_from_slice(&key_r[base..base + frames]);
             }
             if let Some(info) = self.transport {
                 let info = info.advanced(base as u64, rate);
@@ -697,10 +700,10 @@ impl HostPlugin for IsolatedPlugin {
     fn close_editor(&mut self) {}
 
     fn save_state(&self) -> Option<Vec<u8>> {
-        if !self.process.state.save_pending.swap(true, Ordering::AcqRel) {
-            if !self.process.send(ControlCommand::SaveState) {
-                self.process.state.save_pending.store(false, Ordering::Release);
-            }
+        if !self.process.state.save_pending.swap(true, Ordering::AcqRel)
+            && !self.process.send(ControlCommand::SaveState)
+        {
+            self.process.state.save_pending.store(false, Ordering::Release);
         }
         self.saved_state()
     }
@@ -733,10 +736,10 @@ impl HostPlugin for IsolatedPlugin {
         if self.parameter(id).is_none() {
             return false;
         }
-        if let Ok(mut remote) = self.process.state.remote.lock() {
-            if let Some((_, current)) = remote.values.iter_mut().find(|(param, _)| *param == id) {
-                *current = value.clamp(0.0, 1.0);
-            }
+        if let Ok(mut remote) = self.process.state.remote.lock()
+            && let Some((_, current)) = remote.values.iter_mut().find(|(param, _)| *param == id)
+        {
+            *current = value.clamp(0.0, 1.0);
         }
         self.process.send(ControlCommand::SetParam(id, value.clamp(0.0, 1.0)))
     }
@@ -774,7 +777,7 @@ impl Instrument for IsolatedPlugin {
     }
 
     fn note_start(&mut self, offset: u32, key: u8, velocity: f32, start: f32, levels: NoteLevels) {
-        self.queue(note_event(4, offset, key, velocity, start, 0.0, levels, 0));
+        self.queue(note_event(4, offset, key, velocity, (start, 0.0), levels, 0));
     }
 
     fn choke(&mut self, offset: u32, key: u8) {
@@ -791,7 +794,7 @@ impl Instrument for IsolatedPlugin {
         levels: NoteLevels,
         voice: u32,
     ) {
-        self.queue(note_event(6, offset, key, velocity, start, end, levels, voice));
+        self.queue(note_event(6, offset, key, velocity, (start, end), levels, voice));
     }
 
     fn voice_gain(&mut self, offset: u32, voice: u32, gain: f32) {
@@ -902,11 +905,11 @@ fn note_event(
     offset: u32,
     key: u8,
     velocity: f32,
-    start: f32,
-    end: f32,
+    range: (f32, f32),
     levels: NoteLevels,
     voice: u32,
 ) -> WireEvent {
+    let (start, end) = range;
     let mut event = event(
         kind,
         offset,
@@ -1150,13 +1153,12 @@ fn supervise(mut child: ChildGuard, state: Arc<ProcessState>) {
         }
         let header = state.audio.header();
         let mut audio_stalled = false;
-        for (index, slot) in header.slots.iter().enumerate() {
-            if slot.state.load(Ordering::Acquire) == PROCESSING {
-                let data = unsafe { state.audio.data(index) };
-                if now_ms().saturating_sub(data.submitted_ms) > AUDIO_TIMEOUT.as_millis() as u64 {
-                    audio_stalled = true;
-                    break;
-                }
+        for slot in &header.slots {
+            if slot.state.load(Ordering::Acquire) == PROCESSING
+                && now_ms().saturating_sub(slot.submitted_ms.load(Ordering::Relaxed)) > AUDIO_TIMEOUT.as_millis() as u64
+            {
+                audio_stalled = true;
+                break;
             }
         }
         if audio_stalled {
@@ -1560,7 +1562,8 @@ fn audio_loop(plugin: SharedPlugin, audio: Arc<SharedMemory>) {
         if slot.state.compare_exchange(READY, PROCESSING, Ordering::Acquire, Ordering::Relaxed).is_err() {
             continue;
         }
-        let data = unsafe { audio.data_mut(index) };
+        // SAFETY: the successful READY → PROCESSING transition grants the helper exclusive access.
+        let data = unsafe { &mut *audio.data_ptr(index) };
         if let Ok(mut p) = plugin.lock() {
             if data.transport_valid != 0 {
                 let info = TransportInfo::from(data.transport);
@@ -1738,6 +1741,27 @@ mod tests {
         let helper_mapping = SharedMemory::open(&mapping.path).unwrap();
         mapping.header().shutdown.store(1, Ordering::Release);
         assert_eq!(helper_mapping.header().shutdown.load(Ordering::Acquire), 1);
+    }
+
+    #[test]
+    fn submitted_timestamp_is_visible_while_helper_owns_payload() {
+        let host = SharedMemory::create().unwrap();
+        let helper = SharedMemory::open(&host.path).unwrap();
+        let producer = &host.header().slots[0];
+        let consumer = &helper.header().slots[0];
+        assert_eq!(producer.state.compare_exchange(EMPTY, WRITING, Ordering::Acquire, Ordering::Relaxed), Ok(EMPTY));
+        // SAFETY: the host owns the slot while it is WRITING.
+        unsafe { (*host.data_ptr(0)).sequence = 42 };
+        producer.submitted_ms.store(123, Ordering::Relaxed);
+        producer.state.store(READY, Ordering::Release);
+        assert_eq!(consumer.state.compare_exchange(READY, PROCESSING, Ordering::Acquire, Ordering::Relaxed), Ok(READY));
+        // SAFETY: the helper owns the slot while it is PROCESSING.
+        unsafe { (*helper.data_ptr(0)).sequence = 43 };
+        assert_eq!(producer.submitted_ms.load(Ordering::Relaxed), 123);
+        consumer.state.store(DONE, Ordering::Release);
+        assert_eq!(producer.state.load(Ordering::Acquire), DONE);
+        // SAFETY: the helper has published DONE and the host has not returned the slot to EMPTY.
+        assert_eq!(unsafe { host.data(0).sequence }, 43);
     }
 
     #[cfg(windows)]

@@ -408,7 +408,7 @@ mod tests {
         fn maybe_crash(&self) {
             if self.crash.load(Ordering::Relaxed) {
                 // SAFETY: deliberately not: the read faults and the guard catches it.
-                unsafe { std::ptr::read_volatile(8 as *const usize) };
+                unsafe { std::ptr::read_volatile(std::ptr::dangling::<usize>()) };
             }
         }
     }

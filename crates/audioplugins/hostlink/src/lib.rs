@@ -153,7 +153,8 @@ pub struct NoteOut {
     pub velocity: u8,
 }
 
-static NOTES: std::sync::Mutex<(isize, Vec<(isize, Vec<NoteOut>)>)> = std::sync::Mutex::new((0, Vec::new()));
+type NoteCapture = (isize, Vec<(isize, Vec<NoteOut>)>);
+static NOTES: std::sync::Mutex<NoteCapture> = std::sync::Mutex::new((0, Vec::new()));
 
 /// Plugin: notes for the host to take with the next [`Cmd::Notes`]; the token to send as its `lparam`.
 pub fn post_notes(notes: Vec<NoteOut>) -> isize {
@@ -437,10 +438,10 @@ mod local {
 
         /// The editor's hint line, for the host's title bar.
         pub fn set_hint(&self, s: &str) {
-            if let Ok(mut h) = self.hint.lock() {
-                if *h != s {
-                    s.clone_into(&mut h);
-                }
+            if let Ok(mut h) = self.hint.lock()
+                && *h != s
+            {
+                s.clone_into(&mut h);
             }
         }
 

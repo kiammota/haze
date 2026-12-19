@@ -81,10 +81,10 @@ impl Shared {
     }
 
     fn event(&self, e: ParamEvent) {
-        if let Ok(mut v) = self.events.lock() {
-            if v.len() < MAX_EVENTS {
-                v.push(e);
-            }
+        if let Ok(mut v) = self.events.lock()
+            && v.len() < MAX_EVENTS
+        {
+            v.push(e);
         }
         self.attention.raise();
     }

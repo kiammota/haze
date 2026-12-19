@@ -83,7 +83,7 @@ fn finds_bundles_and_single_file_modules() {
     std::fs::create_dir_all(d.join("Vendor").join("Sub")).unwrap();
     std::fs::write(d.join("Vendor").join("Sub").join("B.vst3"), b"").unwrap();
     std::fs::write(d.join("notes.txt"), b"").unwrap();
-    let found = find_bundles(&[d.clone()]);
+    let found = find_bundles(std::slice::from_ref(&d));
     assert_eq!(found, vec![d.join("A.vst3"), d.join("Vendor").join("Sub").join("B.vst3")]);
     let module = if cfg!(windows) {
         "A.vst3"
@@ -206,6 +206,10 @@ fn parameters_through_the_hosting_layer() {
 #[test]
 fn component_handler_reports_gestures() {
     use vst3_sys::vst::IComponentHandler;
+    #[expect(
+        clippy::arc_with_non_send_sync,
+        reason = "COM menu targets remain UI-thread-affine; handlers share ownership of the host state"
+    )]
     let shared = Arc::new(Shared::default());
     let h = Handler::create(shared.clone());
     unsafe {

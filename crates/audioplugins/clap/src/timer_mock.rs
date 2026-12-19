@@ -48,7 +48,7 @@ static DESC: Shared<clap_plugin_descriptor> = Shared(clap_plugin_descriptor {
 unsafe extern "C" fn on_timer(_: *const clap_plugin, _: clap_id) {
     if FAULT.load(Ordering::Relaxed) {
         // SAFETY: deliberately not: the read faults and the host's guard catches it.
-        unsafe { std::ptr::read_volatile(8 as *const usize) };
+        unsafe { std::ptr::read_volatile(std::ptr::dangling::<usize>()) };
     }
     TICKS.fetch_add(1, Ordering::Relaxed);
 }
