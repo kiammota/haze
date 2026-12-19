@@ -205,6 +205,7 @@ pub fn layout(c: &mut Canvas, items: &[MenuItem], style: MenuStyle) -> MenuLayou
 
 /// Paints a menu at (`ox`, `oy`) (the layout's origin). `hover` = row under the mouse, `current` = lit row of a list
 /// menu (the chosen entry) shown when nothing is hovered.
+#[expect(clippy::too_many_arguments, reason = "Menu painting needs the layout, style, origin and selection state.")]
 pub fn paint(
     c: &mut Canvas,
     t: &Palette,
@@ -250,10 +251,10 @@ pub fn paint(
         if matches!(items[i], MenuItem::Column) {
             continue;
         }
-        if let Some(px) = last_x {
-            if row.x > px {
-                c.fill_rect(Rect::new(ox + row.x - 1.0, oy + m.border, 1.0, l.h - 2.0 * m.border), head);
-            }
+        if let Some(px) = last_x
+            && row.x > px
+        {
+            c.fill_rect(Rect::new(ox + row.x - 1.0, oy + m.border, 1.0, l.h - 2.0 * m.border), head);
         }
         last_x = Some(row.x);
     }

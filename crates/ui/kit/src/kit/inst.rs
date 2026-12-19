@@ -33,6 +33,10 @@ pub fn dial_angle(value: f32, bipolar: bool) -> f32 {
 /// Dial: socket ring, dark ball lit from the top, value ring in the socket's channel in `accent` and a pointer dot.
 /// `r` = ball radius, `ring` = radius of the value ring (sample-page knobs 13 / 16, envelope knobs 11.5 / 13.5,
 /// tension knobs 8 / 10: no dot). Hover lifts the ball 1 px and thickens the ring; disabled draws no ring and a dim dot.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The dial painter takes its center, two radii, value, polarity, color and state."
+)]
 pub fn dial(
     c: &mut Canvas,
     t: &Palette,

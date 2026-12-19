@@ -214,10 +214,10 @@ impl Canvas {
         self.scale = scale;
         self.clips.clear();
         self.region.clear();
-        if self.gpu_draws.is_some() {
-            if let Ok(frame) = FrameInfo::new(width, height, scale) {
-                self.gpu_draws = Some(DrawList::new(frame));
-            }
+        if self.gpu_draws.is_some()
+            && let Ok(frame) = FrameInfo::new(width, height, scale)
+        {
+            self.gpu_draws = Some(DrawList::new(frame));
         }
     }
 
@@ -715,10 +715,10 @@ impl Canvas {
     pub fn reset_gpu_draw_frame(&mut self) {
         let w = self.pixmap.width();
         let h = self.pixmap.height();
-        if self.gpu_draws.is_some() {
-            if let Ok(frame) = FrameInfo::new(w, h, self.scale) {
-                self.gpu_draws = Some(DrawList::new(frame));
-            }
+        if self.gpu_draws.is_some()
+            && let Ok(frame) = FrameInfo::new(w, h, self.scale)
+        {
+            self.gpu_draws = Some(DrawList::new(frame));
         }
     }
 
@@ -913,11 +913,9 @@ impl Canvas {
                 let (x0, y0, x1, y1) = self.clip_at(i);
                 let clip = Rect::new(x0 as f32 / k, y0 as f32 / k, (x1 - x0) as f32 / k, (y1 - y0) as f32 / k)
                     .intersect(&bounds);
-                let _ = self
-                    .gpu_draws
-                    .as_mut()
-                    .expect("GPU draw capture is enabled")
-                    .push_gradient_rounded_rect(r, radius, top, bottom, 1.0, clip);
+                if let Some(draws) = &mut self.gpu_draws {
+                    let _ = draws.push_gradient_rounded_rect(r, radius, top, bottom, 1.0, clip);
+                }
             }
         }
         if radius <= 0.0 {
@@ -1033,6 +1031,10 @@ impl Canvas {
     }
 
     /// Arc from `start` sweeping `sweep` radians (0 = 3 o'clock, positive = clockwise on screen).
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "An arc is specified by its center, radius, angles, width and color."
+    )]
     pub fn arc(&mut self, cx: f32, cy: f32, r: f32, start: f32, sweep: f32, width: f32, c: Color) {
         let steps = ((sweep.abs() * r / 2.0).ceil() as usize).clamp(4, 128);
         let pts: Vec<(f32, f32)> = (0..=steps)
@@ -1415,7 +1417,9 @@ impl Canvas {
                 let (x0, y0, x1, y1) = self.clip_at(i);
                 let clip = Rect::new(x0 as f32 / k, y0 as f32 / k, (x1 - x0) as f32 / k, (y1 - y0) as f32 / k)
                     .intersect(&bounds);
-                self.gpu_draws.as_mut().expect("GPU capture enabled").push_raster(image, r, clip);
+                if let Some(draws) = &mut self.gpu_draws {
+                    draws.push_raster(image, r, clip);
+                }
             }
         }
         let (ox, oy) = (r.x * k, r.y * k);

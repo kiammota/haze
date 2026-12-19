@@ -43,14 +43,13 @@ pub fn retry_display_after_failure() {
     if selected.protocol == display_probe::Protocol::Wayland
         && selected.x11_available
         && std::env::var_os("HAZE_INTERNAL_X11_RETRY").is_none()
+        && let Ok(exe) = std::env::current_exe()
     {
-        if let Ok(exe) = std::env::current_exe() {
-            let error = std::process::Command::new(exe)
-                .args(std::env::args_os().skip(1))
-                .env("HAZE_INTERNAL_X11_RETRY", "1")
-                .exec();
-            eprintln!("Haze: X11 fallback failed: {error}");
-        }
+        let error = std::process::Command::new(exe)
+            .args(std::env::args_os().skip(1))
+            .env("HAZE_INTERNAL_X11_RETRY", "1")
+            .exec();
+        eprintln!("Haze: X11 fallback failed: {error}");
     }
 }
 

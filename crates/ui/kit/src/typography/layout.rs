@@ -80,7 +80,7 @@ impl TextLayout {
         size: f32,
         axes: &[([u8; 4], f32)],
     ) -> io::Result<ShapedLine> {
-        if !size.is_finite() || !(0.0 < size && size <= 2048.0) || text.contains(['\n', '\r']) {
+        if !(size.is_finite() && 0.0 < size && size <= 2048.0) || text.contains(['\n', '\r']) {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "expected one line and a font size in (0, 2048]"));
         }
         if self.book.info(primary).is_none() {

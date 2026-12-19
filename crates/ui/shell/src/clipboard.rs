@@ -125,10 +125,10 @@ fn read_files(native: &mut Option<arboard::Clipboard>, request: u64) -> Clipboar
         }
     }
     // Prefer each platform's native file-list type (CF_HDROP, file URLs, or URI-list).
-    if let Ok(paths) = clipboard(native).and_then(|cb| cb.get().file_list().map_err(|e| e.to_string())) {
-        if !paths.is_empty() {
-            return ClipboardEvent::Files { request, paths };
-        }
+    if let Ok(paths) = clipboard(native).and_then(|cb| cb.get().file_list().map_err(|e| e.to_string()))
+        && !paths.is_empty()
+    {
+        return ClipboardEvent::Files { request, paths };
     }
     // Some X11 file managers expose only text/uri-list through the ordinary text selection.
     let text_paths = clipboard(native)

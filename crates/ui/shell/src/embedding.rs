@@ -19,7 +19,7 @@ pub fn native_handle(window: &Window) -> Option<NativeHandle> {
     match window.window_handle().ok()?.as_raw() {
         RawWindowHandle::Win32(handle) => Some(NativeHandle::Win32(handle.hwnd.get())),
         RawWindowHandle::AppKit(handle) => Some(NativeHandle::AppKit(handle.ns_view.as_ptr() as isize)),
-        RawWindowHandle::Xlib(handle) => Some(NativeHandle::X11(handle.window.into())),
+        RawWindowHandle::Xlib(handle) => Some(NativeHandle::X11(handle.window)),
         RawWindowHandle::Xcb(handle) => Some(NativeHandle::Xcb(handle.window.get())),
         _ => None,
     }

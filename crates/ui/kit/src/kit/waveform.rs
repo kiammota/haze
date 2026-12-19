@@ -203,7 +203,7 @@ pub fn draw(
     if left >= right {
         return;
     }
-    let device_cols = (((f64::from(right - left) * scale).ceil() as usize).max(1)).min(MAX_COLUMNS);
+    let device_cols = ((f64::from(right - left) * scale).ceil() as usize).clamp(1, MAX_COLUMNS);
     let right = right.min(left + device_cols as f32 / scale as f32);
     let pcm = pcm.filter(|pcm| pcm.left.len() >= frames && pcm.right.len() >= frames);
 
@@ -249,117 +249,6 @@ pub fn draw(
         );
     }
     canvas.pop_clip();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const BG: Color = Color::rgb(0x101010);
-    const WAVE: Color = Color::rgb(0xf0f0f0);
-
-    fn draw_case(
-        scale: f32,
-        bounds: Rect,
-        frames: usize,
-        per: usize,
-        peaks: &[(f32, f32)],
-        pcm: Option<Pcm<'_>>,
-        frame0: f64,
-        frames_per_x: f64,
-    ) -> Canvas {
-        let mut canvas = Canvas::new((bounds.right() * scale) as u32, (bounds.bottom() * scale) as u32, scale).unwrap();
-        canvas.clear(BG);
-        draw(
-            &mut canvas,
-            bounds,
-            f64::from(bounds.x),
-            frames,
-            per,
-            peaks.len(),
-            pcm,
-            frame0,
-            frames_per_x,
-            (bounds.h * 0.5 - 0.5).max(0.5),
-            1.0 / scale as f32,
-            |_| 1.0,
-            WAVE,
-            None,
-            |a, b| {
-                let values = &peaks[a..b.min(peaks.len())];
-                (!values.is_empty())
-                    .then(|| values.iter().fold((f32::MAX, f32::MIN), |(lo, hi), &(a, b)| (lo.min(a), hi.max(b))))
-            },
-        );
-        canvas
-    }
-
-    fn has_light(canvas: &Canvas, x: std::ops::Range<u32>, y: std::ops::Range<u32>) -> bool {
-        let scale = canvas.scale as u32;
-        let width = canvas.pixmap.width() as usize;
-        (y.start * scale..y.end * scale).any(|py| {
-            (x.start * scale..x.end * scale).any(|px| {
-                let i = (py as usize * width + px as usize) * 4;
-                canvas.pixmap.data()[i..i + 3].iter().any(|&v| v > 50)
-            })
-        })
-    }
-
-    #[test]
-    fn a_single_transient_survives_distant_zoom_and_silence_stays_on_the_centerline() {
-        let mut peaks = vec![(0.0, 0.0); 128];
-        peaks[67] = (-0.92, 1.0);
-        let transient = draw_case(1.0, Rect::new(0.0, 0.0, 128.0, 40.0), 128 * 64, 64, &peaks, None, 0.0, 64.0);
-        assert!(has_light(&transient, 66..69, 0..5), "the transient reaches near the upper edge");
-        assert!(has_light(&transient, 66..69, 35..40), "the opposite polarity reaches near the lower edge");
-
-        let silent =
-            draw_case(1.0, Rect::new(0.0, 0.0, 128.0, 40.0), 128 * 64, 64, &vec![(0.0, 0.0); 128], None, 0.0, 64.0);
-        assert!(!has_light(&silent, 39..41, 0..10), "silence has no artificial amplitude");
-    }
-
-    #[test]
-    fn close_zoom_uses_interpolated_stereo_pcm_and_supports_reverse() {
-        let left: Vec<f32> = (0..128).map(|i| (i as f32 / 127.0) * 2.0 - 1.0).collect();
-        let right: Vec<f32> = left.iter().map(|v| -*v).collect();
-        let peaks = vec![(-0.8, 0.8); 2];
-        let pcm = Pcm { left: &left, right: &right, mode: PcmMode::Stereo };
-        let forward = draw_case(2.0, Rect::new(4.0, 4.0, 64.0, 40.0), 128, 64, &peaks, Some(pcm), 0.0, 0.25);
-        let reverse = draw_case(2.0, Rect::new(4.0, 4.0, 64.0, 40.0), 128, 64, &peaks, Some(pcm), 16.0, -0.25);
-        assert!(has_light(&forward, 10..14, 3..9), "stereo signal survives at close zoom");
-        assert!(has_light(&forward, 10..14, 39..44), "opposite phase is drawn as two channels rather than cancelling");
-        assert_ne!(
-            forward.pixmap.data(),
-            reverse.pixmap.data(),
-            "signed frame mapping changes sample order for reverse"
-        );
-    }
-
-    #[test]
-    fn device_pixel_density_controls_column_count_with_a_bounded_work_set() {
-        assert_eq!(MAX_COLUMNS * std::mem::size_of::<(f32, f32)>(), 512 * 1024);
-        let peaks = vec![(0.0, 0.0); 1];
-        let one = draw_case(1.0, Rect::new(0.0, 0.0, 64.0, 24.0), 64, 64, &peaks, None, 0.0, 1.0);
-        let two = draw_case(2.0, Rect::new(0.0, 0.0, 64.0, 24.0), 64, 64, &peaks, None, 0.0, 1.0);
-        assert_ne!(one.pixmap.data(), two.pixmap.data(), "HiDPI changes sampling density");
-    }
-
-    #[test]
-    fn multiresolution_ranges_preserve_stereo_transients_and_bound_summary_memory() {
-        let mut left = vec![0.0; 48_000 * 60];
-        let mut right = vec![0.0; left.len()];
-        left[48_000 * 37 + 11] = 0.875;
-        right[48_000 * 37 + 11] = -0.625;
-        let pyramid = Pyramid::from_stereo(&left, &right, 64);
-        let bin = (48_000 * 37 + 11) / 64;
-        assert_eq!(pyramid.range(bin, bin + 1), Some((-0.625, 0.875)));
-        assert_eq!(pyramid.range(0, pyramid.len()), Some((-0.625, 0.875)));
-        assert!(
-            pyramid.storage_bytes() < pyramid.len() * 24,
-            "base bins and range hierarchy stay within a small constant factor"
-        );
-        assert_eq!(Pyramid::from_stereo(&[f32::NAN], &[f32::INFINITY], 1).range(0, 1), Some((0.0, 0.0)));
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -469,5 +358,116 @@ fn draw_pcm(
     } else {
         canvas.polyline_smooth(&left_points, width, color);
         canvas.polyline_smooth(&right_points, width, color);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BG: Color = Color::rgb(0x101010);
+    const WAVE: Color = Color::rgb(0xf0f0f0);
+
+    fn draw_case(
+        viewport: (f32, Rect),
+        frames: usize,
+        per: usize,
+        peaks: &[(f32, f32)],
+        pcm: Option<Pcm<'_>>,
+        frame0: f64,
+        frames_per_x: f64,
+    ) -> Canvas {
+        let (scale, bounds) = viewport;
+        let mut canvas = Canvas::new((bounds.right() * scale) as u32, (bounds.bottom() * scale) as u32, scale).unwrap();
+        canvas.clear(BG);
+        draw(
+            &mut canvas,
+            bounds,
+            f64::from(bounds.x),
+            frames,
+            per,
+            peaks.len(),
+            pcm,
+            frame0,
+            frames_per_x,
+            (bounds.h * 0.5 - 0.5).max(0.5),
+            1.0 / scale,
+            |_| 1.0,
+            WAVE,
+            None,
+            |a, b| {
+                let values = &peaks[a..b.min(peaks.len())];
+                (!values.is_empty())
+                    .then(|| values.iter().fold((f32::MAX, f32::MIN), |(lo, hi), &(a, b)| (lo.min(a), hi.max(b))))
+            },
+        );
+        canvas
+    }
+
+    fn has_light(canvas: &Canvas, x: std::ops::Range<u32>, y: std::ops::Range<u32>) -> bool {
+        let scale = canvas.scale as u32;
+        let width = canvas.pixmap.width() as usize;
+        (y.start * scale..y.end * scale).any(|py| {
+            (x.start * scale..x.end * scale).any(|px| {
+                let i = (py as usize * width + px as usize) * 4;
+                canvas.pixmap.data()[i..i + 3].iter().any(|&v| v > 50)
+            })
+        })
+    }
+
+    #[test]
+    fn a_single_transient_survives_distant_zoom_and_silence_stays_on_the_centerline() {
+        let mut peaks = vec![(0.0, 0.0); 128];
+        peaks[67] = (-0.92, 1.0);
+        let transient = draw_case((1.0, Rect::new(0.0, 0.0, 128.0, 40.0)), 128 * 64, 64, &peaks, None, 0.0, 64.0);
+        assert!(has_light(&transient, 66..69, 0..5), "the transient reaches near the upper edge");
+        assert!(has_light(&transient, 66..69, 35..40), "the opposite polarity reaches near the lower edge");
+
+        let silent =
+            draw_case((1.0, Rect::new(0.0, 0.0, 128.0, 40.0)), 128 * 64, 64, &vec![(0.0, 0.0); 128], None, 0.0, 64.0);
+        assert!(!has_light(&silent, 39..41, 0..10), "silence has no artificial amplitude");
+    }
+
+    #[test]
+    fn close_zoom_uses_interpolated_stereo_pcm_and_supports_reverse() {
+        let left: Vec<f32> = (0..128).map(|i| (i as f32 / 127.0) * 2.0 - 1.0).collect();
+        let right: Vec<f32> = left.iter().map(|v| -*v).collect();
+        let peaks = vec![(-0.8, 0.8); 2];
+        let pcm = Pcm { left: &left, right: &right, mode: PcmMode::Stereo };
+        let forward = draw_case((2.0, Rect::new(4.0, 4.0, 64.0, 40.0)), 128, 64, &peaks, Some(pcm), 0.0, 0.25);
+        let reverse = draw_case((2.0, Rect::new(4.0, 4.0, 64.0, 40.0)), 128, 64, &peaks, Some(pcm), 16.0, -0.25);
+        assert!(has_light(&forward, 10..14, 3..9), "stereo signal survives at close zoom");
+        assert!(has_light(&forward, 10..14, 39..44), "opposite phase is drawn as two channels rather than cancelling");
+        assert_ne!(
+            forward.pixmap.data(),
+            reverse.pixmap.data(),
+            "signed frame mapping changes sample order for reverse"
+        );
+    }
+
+    #[test]
+    fn device_pixel_density_controls_column_count_with_a_bounded_work_set() {
+        assert_eq!(MAX_COLUMNS * std::mem::size_of::<(f32, f32)>(), 512 * 1024);
+        let peaks = vec![(0.0, 0.0); 1];
+        let one = draw_case((1.0, Rect::new(0.0, 0.0, 64.0, 24.0)), 64, 64, &peaks, None, 0.0, 1.0);
+        let two = draw_case((2.0, Rect::new(0.0, 0.0, 64.0, 24.0)), 64, 64, &peaks, None, 0.0, 1.0);
+        assert_ne!(one.pixmap.data(), two.pixmap.data(), "HiDPI changes sampling density");
+    }
+
+    #[test]
+    fn multiresolution_ranges_preserve_stereo_transients_and_bound_summary_memory() {
+        let mut left = vec![0.0; 48_000 * 60];
+        let mut right = vec![0.0; left.len()];
+        left[48_000 * 37 + 11] = 0.875;
+        right[48_000 * 37 + 11] = -0.625;
+        let pyramid = Pyramid::from_stereo(&left, &right, 64);
+        let bin = (48_000 * 37 + 11) / 64;
+        assert_eq!(pyramid.range(bin, bin + 1), Some((-0.625, 0.875)));
+        assert_eq!(pyramid.range(0, pyramid.len()), Some((-0.625, 0.875)));
+        assert!(
+            pyramid.storage_bytes() < pyramid.len() * 24,
+            "base bins and range hierarchy stay within a small constant factor"
+        );
+        assert_eq!(Pyramid::from_stereo(&[f32::NAN], &[f32::INFINITY], 1).range(0, 1), Some((0.0, 0.0)));
     }
 }

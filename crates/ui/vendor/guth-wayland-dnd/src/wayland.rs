@@ -446,6 +446,14 @@ struct Seat {
     pointer_position: Option<(f64, f64)>,
 }
 
+struct OutgoingDrag {
+    source: DragSource,
+    uri_list: Arc<Vec<u8>>,
+    text: Arc<Vec<u8>>,
+    paths: Arc<Vec<PathBuf>>,
+    portal_transfer: Option<Arc<Vec<u8>>>,
+}
+
 struct State {
     registry: RegistryState,
     output_state: OutputState,
@@ -458,7 +466,7 @@ struct State {
     surface: WlSurface,
     queue_handle: QueueHandle<Self>,
     /// Our outgoing drag, URI list, plain-text paths, and source paths.
-    drag: Option<(DragSource, Arc<Vec<u8>>, Arc<Vec<u8>>, Arc<Vec<PathBuf>>, Option<Arc<Vec<u8>>>)>,
+    drag: Option<OutgoingDrag>,
     /// The compositor-selected action for the outgoing drag.
     drag_action: DndAction,
     outgoing_drag_action: Option<crate::DropAction>,
@@ -613,7 +621,13 @@ impl State {
         if let Some(icon) = &drag_icon {
             icon.surface.commit();
         }
-        self.drag = Some((source, pending.uri_list, pending.text, pending.paths, pending.portal_transfer));
+        self.drag = Some(OutgoingDrag {
+            source,
+            uri_list: pending.uri_list,
+            text: pending.text,
+            paths: pending.paths,
+            portal_transfer: pending.portal_transfer,
+        });
         self.drag_action = DndAction::None;
         self.drag_transfers = crate::pipe_transfer::DragTransfers::default();
         self.drag_icon = drag_icon;
@@ -1452,7 +1466,7 @@ impl DataOfferHandler for State {
 
 impl DataSourceHandler for State {
     fn accept_mime(&mut self, _: &Connection, _: &QueueHandle<Self>, source: &WlDataSource, mime: Option<String>) {
-        if self.drag.as_ref().is_some_and(|(drag, _, _, _, _)| drag.inner() == source) {
+        if self.drag.as_ref().is_some_and(|drag| drag.source.inner() == source) {
             self.drag_transfers.accept(mime.as_deref());
         }
     }
@@ -1465,13 +1479,11 @@ impl DataSourceHandler for State {
         mime: String,
         pipe: WritePipe,
     ) {
-        let data = if let Some((_, uri_list, text, _, portal_transfer)) =
-            self.drag.as_ref().filter(|(drag, _, _, _, _)| drag.inner() == source)
-        {
+        let data = if let Some(drag) = self.drag.as_ref().filter(|drag| drag.source.inner() == source) {
             match mime.as_str() {
-                MIME => Some(uri_list.clone()),
-                MIME_TEXT_UTF8 | MIME_TEXT => Some(text.clone()),
-                MIME_PORTAL_FILE_TRANSFER => portal_transfer.clone(),
+                MIME => Some(drag.uri_list.clone()),
+                MIME_TEXT_UTF8 | MIME_TEXT => Some(drag.text.clone()),
+                MIME_PORTAL_FILE_TRANSFER => drag.portal_transfer.clone(),
                 _ => None,
             }
         } else {
@@ -1487,7 +1499,7 @@ impl DataSourceHandler for State {
         if let Some(data) = data {
             let owned: std::os::fd::OwnedFd = pipe.into();
             let receipt = self.outgoing_transfers.send(owned.into(), data).ok();
-            if self.drag.as_ref().is_some_and(|(drag, _, _, _, _)| drag.inner() == source) {
+            if self.drag.as_ref().is_some_and(|drag| drag.source.inner() == source) {
                 self.drag_transfers.record(&mime, receipt);
             }
         }
@@ -1505,7 +1517,7 @@ impl DataSourceHandler for State {
     }
 
     fn action(&mut self, _: &Connection, _: &QueueHandle<Self>, source: &WlDataSource, action: DndAction) {
-        if self.drag.as_ref().is_some_and(|(drag, _, _, _, _)| drag.inner() == source) {
+        if self.drag.as_ref().is_some_and(|drag| drag.source.inner() == source) {
             self.drag_action = action;
         }
     }
@@ -1513,9 +1525,9 @@ impl DataSourceHandler for State {
 
 impl State {
     fn end_drag(&mut self, source: &WlDataSource, completed: bool) {
-        if self.drag.as_ref().is_some_and(|(drag, _, _, _, _)| drag.inner() == source) {
+        if self.drag.as_ref().is_some_and(|drag| drag.source.inner() == source) {
             let moved_paths = if completed && self.drag_action == DndAction::Move && self.drag_transfers.can_move() {
-                self.drag.take().map(|(_, _, _, paths, _)| paths.as_ref().clone()).unwrap_or_default()
+                self.drag.take().map(|drag| drag.paths.as_ref().clone()).unwrap_or_default()
             } else {
                 self.drag = None;
                 Vec::new()

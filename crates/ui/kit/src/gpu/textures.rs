@@ -5,6 +5,14 @@ use std::collections::HashMap;
 const GLYPH_PAGE_SIZE: u32 = 1024;
 const GLYPH_CACHE_BUDGET: usize = 64 << 20;
 
+struct TexturePixels<'a> {
+    label: &'a str,
+    width: u32,
+    height: u32,
+    rgba: &'a [u8],
+    nearest: bool,
+}
+
 #[derive(Default)]
 struct Shelf {
     x: u32,
@@ -118,25 +126,21 @@ impl TextureManager {
         queue: &wgpu::Queue,
         layout: &wgpu::BindGroupLayout,
         label: &str,
-        width: u32,
-        height: u32,
+        dimensions: (u32, u32),
         rgba: &[u8],
     ) -> u64 {
-        self.create_rgba8_sampled(device, queue, layout, label, width, height, rgba, false)
+        let (width, height) = dimensions;
+        self.create_rgba8_sampled(device, queue, layout, TexturePixels { label, width, height, rgba, nearest: false })
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn create_rgba8_sampled(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         layout: &wgpu::BindGroupLayout,
-        label: &str,
-        width: u32,
-        height: u32,
-        rgba: &[u8],
-        nearest: bool,
+        pixels: TexturePixels<'_>,
     ) -> u64 {
+        let TexturePixels { label, width, height, rgba, nearest } = pixels;
         let size = wgpu::Extent3d { width, height, depth_or_array_layers: 1 };
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some(label),
@@ -250,7 +254,12 @@ impl TextureManager {
             self.raster_bytes = self.raster_bytes.saturating_sub(size);
         }
         let upload = std::mem::take(&mut self.raster_upload);
-        let id = self.create_rgba8_sampled(device, queue, layout, "haze-raster", width, height, &upload, true);
+        let id = self.create_rgba8_sampled(
+            device,
+            queue,
+            layout,
+            TexturePixels { label: "haze-raster", width, height, rgba: &upload, nearest: true },
+        );
         self.raster_upload = upload;
         self.raster_bytes += bytes;
         self.rasters.insert(key, RasterEntry { texture: id, used: self.raster_frame });
@@ -281,7 +290,7 @@ impl TextureManager {
         size: u32,
     ) -> u64 {
         let rgba = vec![0u8; size as usize * size as usize * 4];
-        let id = self.create_rgba8(device, queue, layout, "haze-glyph-atlas", size, size, &rgba);
+        let id = self.create_rgba8(device, queue, layout, "haze-glyph-atlas", (size, size), &rgba);
         self.glyph_pages.push(GlyphPage { id, size, shelf: Shelf::default(), used: self.glyph_frame });
         id
     }
@@ -310,15 +319,15 @@ impl TextureManager {
         queue: &wgpu::Queue,
         layout: &wgpu::BindGroupLayout,
         key: u64,
-        width: u32,
-        height: u32,
+        dimensions: (u32, u32),
         rgba: &[u8],
     ) -> Option<(u64, [f32; 4])> {
-        if let Some(&(id, uv)) = self.glyph_uv.get(&key) {
-            if let Some(page) = self.glyph_pages.iter_mut().find(|p| p.id == id) {
-                page.used = self.glyph_frame;
-                return Some((id, uv));
-            }
+        let (width, height) = dimensions;
+        if let Some(&(id, uv)) = self.glyph_uv.get(&key)
+            && let Some(page) = self.glyph_pages.iter_mut().find(|p| p.id == id)
+        {
+            page.used = self.glyph_frame;
+            return Some((id, uv));
         }
         let needed = width.max(height).checked_add(2)?.checked_next_power_of_two()?.max(GLYPH_PAGE_SIZE);
         if width == 0 || height == 0 || needed > device.limits().max_texture_dimension_2d.min(4096) {
@@ -337,7 +346,7 @@ impl TextureManager {
                 (id, needed, page.shelf.allocate(width, height, needed)?)
             }
         };
-        let Some(atlas) = self.textures.get(&atlas_id) else { return None };
+        let atlas = self.textures.get(&atlas_id)?;
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: &atlas.texture,
@@ -424,17 +433,17 @@ mod tests {
         let mut textures = TextureManager::new(&device);
         textures.begin_glyph_frame();
         let rgba = vec![255; 900 * 900 * 4];
-        let first = textures.glyph_uv(&device, &queue, &layout, 1, 900, 900, &rgba).unwrap();
-        let second = textures.glyph_uv(&device, &queue, &layout, 2, 900, 900, &rgba).unwrap();
+        let first = textures.glyph_uv(&device, &queue, &layout, 1, (900, 900), &rgba).unwrap();
+        let second = textures.glyph_uv(&device, &queue, &layout, 2, (900, 900), &rgba).unwrap();
         assert_ne!(first.0, second.0);
-        assert_eq!(textures.glyph_uv(&device, &queue, &layout, 1, 900, 900, &rgba).unwrap(), first);
+        assert_eq!(textures.glyph_uv(&device, &queue, &layout, 1, (900, 900), &rgba).unwrap(), first);
         textures.begin_glyph_frame();
         // Touch the first page so the second is evicted by the reduced test budget.
-        assert_eq!(textures.glyph_uv(&device, &queue, &layout, 1, 900, 900, &rgba).unwrap(), first);
+        assert_eq!(textures.glyph_uv(&device, &queue, &layout, 1, (900, 900), &rgba).unwrap(), first);
         textures.trim_glyph_pages((GLYPH_PAGE_SIZE * GLYPH_PAGE_SIZE * 4) as usize);
         assert!(textures.glyph_uv.contains_key(&1));
         assert!(!textures.glyph_uv.contains_key(&2));
-        let reloaded = textures.glyph_uv(&device, &queue, &layout, 2, 900, 900, &rgba).unwrap();
+        let reloaded = textures.glyph_uv(&device, &queue, &layout, 2, (900, 900), &rgba).unwrap();
         assert_ne!(reloaded.0, second.0);
         textures.remove(first.0);
         assert!(!textures.glyph_uv.contains_key(&1));

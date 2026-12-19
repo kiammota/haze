@@ -214,7 +214,10 @@ pub fn focus_frame(c: &mut Canvas, t: &Palette, r: Rect, width: f32) {
 // ---------------------------------------------------------------- knobs and faders
 
 /// Knobs stay round: a dark disc, a track ring, the value as a lemon arc and a light pointer.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The shared knob painter uses the same geometry and state as the standard design."
+)]
 pub fn knob(
     c: &mut Canvas,
     t: &Palette,
@@ -290,6 +293,10 @@ pub fn fader_handle(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, selected: boo
 
 // ---------------------------------------------------------------- scrolling
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The scrollbar painter takes its track, orientation, scroll range and state."
+)]
 pub fn scrollbar(c: &mut Canvas, t: &Palette, track: Rect, vertical: bool, pos: f32, view: f32, total: f32, st: State) {
     c.fill_rect(track, t.scrollbar);
     let len = if vertical { track.h } else { track.w };

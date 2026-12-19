@@ -33,13 +33,13 @@ pub(super) fn selection() -> &'static Selection {
 /// The only environment mutation happens before Haze starts threads.
 pub(super) fn initialize() {
     let selected = selection();
-    if selected.protocol == Protocol::Wayland {
-        if let Some(socket) = &selected.socket {
-            // SAFETY: called from main before starting threads or initializing winit.
-            unsafe {
-                std::env::remove_var("WAYLAND_SOCKET");
-                std::env::set_var("WAYLAND_DISPLAY", socket);
-            }
+    if selected.protocol == Protocol::Wayland
+        && let Some(socket) = &selected.socket
+    {
+        // SAFETY: called from main before starting threads or initializing winit.
+        unsafe {
+            std::env::remove_var("WAYLAND_SOCKET");
+            std::env::set_var("WAYLAND_DISPLAY", socket);
         }
     }
     eprintln!(
@@ -199,7 +199,7 @@ fn probe(path: &Path) -> Option<Option<String>> {
         let code = word(&header[4..]);
         let size = (code >> 16) as usize;
         let opcode = code as u16;
-        if size < 8 || size % 4 != 0 {
+        if size < 8 || !size.is_multiple_of(4) {
             return None;
         }
         let mut body = vec![0; size - 8];
@@ -253,7 +253,7 @@ mod tests {
             body.extend_from_slice(&1u32.to_ne_bytes());
             let mut msg = Vec::new();
             msg.extend_from_slice(&2u32.to_ne_bytes());
-            msg.extend_from_slice(&(((body.len() as u32 + 8) << 16) | 0).to_ne_bytes());
+            msg.extend_from_slice(&((body.len() as u32 + 8) << 16).to_ne_bytes());
             msg.extend(body);
             msg
         }

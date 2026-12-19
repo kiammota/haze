@@ -100,11 +100,11 @@ impl GpuContext {
 
     fn init_with_policy(window: &Window, hardware_only: bool) -> Result<(Self, wgpu::Surface<'static>), String> {
         let mut backends = preferred_backends();
-        if let Ok(env) = std::env::var("HAZE_GPU_BACKEND") {
-            if let Some(forced) = parse_backend_env(&env) {
-                backends.retain(|backend| *backend != forced);
-                backends.insert(0, forced);
-            }
+        if let Ok(env) = std::env::var("HAZE_GPU_BACKEND")
+            && let Some(forced) = parse_backend_env(&env)
+        {
+            backends.retain(|backend| *backend != forced);
+            backends.insert(0, forced);
         }
         let adapter_filter =
             std::env::var("HAZE_GPU_ADAPTER").ok().map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty());
@@ -134,7 +134,7 @@ impl GpuContext {
                 .filter(|a| a.is_surface_supported(&surface))
                 .filter(|a| !hardware_only || a.get_info().device_type != wgpu::DeviceType::Cpu)
                 .filter(|a| {
-                    adapter_filter.as_deref().map_or(true, |f| a.get_info().name.to_ascii_lowercase().contains(f))
+                    adapter_filter.as_deref().is_none_or(|f| a.get_info().name.to_ascii_lowercase().contains(f))
                 })
                 .collect();
 

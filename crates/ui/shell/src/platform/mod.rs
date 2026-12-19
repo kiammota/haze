@@ -78,7 +78,7 @@ pub fn set_outer_rect(window: &Window, rect: (i32, i32, i32, i32)) -> bool {
     }
     #[cfg(target_os = "linux")]
     {
-        return linux::set_outer_rect(window, rect);
+        linux::set_outer_rect(window, rect)
     }
     #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {
@@ -98,7 +98,7 @@ pub fn screen_state(window: &Window) -> Option<crate::display::ScreenState> {
     }
     #[cfg(target_os = "linux")]
     {
-        return linux::screen_state(window);
+        linux::screen_state(window)
     }
     #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {

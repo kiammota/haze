@@ -659,7 +659,7 @@ mod tests {
             let citrus = palette(Design::Citrus, Some(&th));
             // Light where Citrus is clearly light, dark where it is clearly dark (a mid-grey theme may sit either side).
             let (l, cl) = (p.toolbar.hsl().2, citrus.toolbar.hsl().2);
-            assert!(!(cl > 0.6 && l <= 0.5) && !(cl < 0.4 && l >= 0.5), "{name}: light like Citrus ({l} vs {cl})");
+            assert!(!(cl > 0.6 && l <= 0.5 || cl < 0.4 && l >= 0.5), "{name}: light like Citrus ({l} vs {cl})");
             for (fg, bg) in [
                 (p.text, p.window_title),
                 (p.glyph, p.toolbar),

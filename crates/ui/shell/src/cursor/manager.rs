@@ -70,17 +70,17 @@ impl CursorManager {
         if previous == Some(Cursor::Hidden) {
             window.set_cursor_visible(true);
         }
-        if let Cursor::Custom(id) = cursor {
-            if let Some(custom) = self.custom.get(&id) {
-                window.set_cursor(custom.clone());
-                return;
-            }
+        if let Cursor::Custom(id) = cursor
+            && let Some(custom) = self.custom.get(&id)
+        {
+            window.set_cursor(custom.clone());
+            return;
         }
-        if let Cursor::Tool(tool) = cursor {
-            if let Some(custom) = self.tools.get(&tool) {
-                window.set_cursor(custom.clone());
-                return;
-            }
+        if let Cursor::Tool(tool) = cursor
+            && let Some(custom) = self.tools.get(&tool)
+        {
+            window.set_cursor(custom.clone());
+            return;
         }
         window.set_cursor(icon(cursor));
     }

@@ -413,6 +413,10 @@ pub enum KnobLook {
     Mixer { halo: f32, arc: bool },
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The public knob painter exposes geometry, value, appearance and interaction state."
+)]
 pub fn knob(
     c: &mut Canvas,
     t: &Palette,
@@ -562,6 +566,10 @@ pub fn scroll_arrow(t: &Palette, st: State, high: bool) -> Option<Color> {
 }
 
 /// Scroll bar: flat track, rounded thumb that lifts on hover / drag (`scroll_thumb`).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The scrollbar painter takes its track, orientation, scroll range and state."
+)]
 pub fn scrollbar(c: &mut Canvas, t: &Palette, track: Rect, vertical: bool, pos: f32, view: f32, total: f32, st: State) {
     if lemon::on(t) {
         return lemon::scrollbar(c, t, track, vertical, pos, view, total, st);

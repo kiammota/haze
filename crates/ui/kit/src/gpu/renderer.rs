@@ -220,8 +220,7 @@ impl GpuRenderer {
                             &self.ctx.queue,
                             &self.pipelines.texture_layout,
                             glyph.key,
-                            glyph.width,
-                            glyph.height,
+                            (glyph.width, glyph.height),
                             &glyph.coverage,
                         ) else {
                             pen += glyph.advance;
@@ -257,11 +256,11 @@ impl GpuRenderer {
     pub fn push_rect(&mut self, inst: RectInstance, scissor: [u32; 4]) {
         let idx = self.rects.len() as u32;
         self.rects.push(inst);
-        if let Some(DrawBatch::Rects { scissor: s, range }) = self.batches.last_mut() {
-            if *s == scissor {
-                range.end = idx + 1;
-                return;
-            }
+        if let Some(DrawBatch::Rects { scissor: s, range }) = self.batches.last_mut()
+            && *s == scissor
+        {
+            range.end = idx + 1;
+            return;
         }
         self.batches.push(DrawBatch::Rects { scissor, range: idx..(idx + 1) });
     }
@@ -270,11 +269,12 @@ impl GpuRenderer {
     pub fn push_tex(&mut self, texture_id: u64, inst: TexInstance, scissor: [u32; 4]) {
         let idx = self.tex_quads.len() as u32;
         self.tex_quads.push(inst);
-        if let Some(DrawBatch::Tex { scissor: s, texture_id: tid, range }) = self.batches.last_mut() {
-            if *s == scissor && *tid == texture_id {
-                range.end = idx + 1;
-                return;
-            }
+        if let Some(DrawBatch::Tex { scissor: s, texture_id: tid, range }) = self.batches.last_mut()
+            && *s == scissor
+            && *tid == texture_id
+        {
+            range.end = idx + 1;
+            return;
         }
         self.batches.push(DrawBatch::Tex { scissor, texture_id, range: idx..(idx + 1) });
     }

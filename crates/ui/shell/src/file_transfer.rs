@@ -58,9 +58,11 @@ impl FileTransfer {
         let mut safe_events = Vec::new();
         for event in self.inner.poll() {
             match event {
-                guth_wayland_dnd::DndEvent::Dropped { action, completion_id, .. }
-                    if action == guth_wayland_dnd::DropAction::Copy =>
-                {
+                guth_wayland_dnd::DndEvent::Dropped {
+                    action: guth_wayland_dnd::DropAction::Copy,
+                    completion_id,
+                    ..
+                } => {
                     if let Some(id) = completion_id {
                         self.inner.complete_drop_with_action(id, Some(guth_wayland_dnd::DropCompletion::Copy));
                     }
