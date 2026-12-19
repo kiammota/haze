@@ -1,0 +1,7 @@
+{
+  "vendored": ["crates/ui/app/asiosdk/"],
+  "shared": {
+    "crates/audioplugins/vst2/src/abi.rs": "GPL-3.0-or-later AND BSD-3-Clause",
+    "crates/ui/kit/src/tabler.rs": "GPL-3.0-or-later AND MIT"
+  }
+}

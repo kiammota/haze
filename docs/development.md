@@ -62,7 +62,7 @@ cargo test --workspace
 
 Tests that need an audio device are marked `#[ignore]` and run with `cargo test -p session -p app -- --ignored`. Project-file
 corpus tests run when `HAZE_FLP_CORPUS` points to a text file listing `.flp` paths; project files are never
-committed to this repository. The watermark test (`cargo test -p watermark`) checks that every source file opens with its
+committed to this repository. The watermark test (`python -m eng.scripts.validation.watermark`) checks that every source file opens with its
 header: a copyright line for each of its copyright holders, its SPDX licence identifier and the project's name.
 
 Every test binary is compiled and linked on its own, so a crate keeps its integration tests in one:
