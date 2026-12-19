@@ -2,9 +2,24 @@
 
 use std::any::Any;
 use std::cell::RefCell;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 pub type InlineState = Arc<dyn Any + Send + Sync>;
+
+static WAKER: OnceLock<fn()> = OnceLock::new();
+
+/// Install the host's event-loop wake function once at startup.
+pub fn set_waker(wake: fn()) {
+    let _ = WAKER.set(wake);
+}
+
+/// Wake the host after a background editor task publishes a new revision.
+/// This is for UI and worker threads, never the audio callback.
+pub fn wake() {
+    if let Some(wake) = WAKER.get() {
+        wake();
+    }
+}
 
 /// A linked plugin's constructor for an editor composed by the host.
 #[derive(Clone)]
@@ -68,6 +83,8 @@ pub enum Input {
         id: u32,
         path: std::path::PathBuf,
     },
+    /// Delivered when the editor reports a new revision from background work.
+    Tick,
     Cancel,
 }
 
@@ -156,6 +173,17 @@ pub fn register<T: Any + Send + Sync>(state: impl FnOnce() -> T) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn background_updates_wake_the_host() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static WAKES: AtomicUsize = AtomicUsize::new(0);
+        set_waker(|| {
+            WAKES.fetch_add(1, Ordering::SeqCst);
+        });
+        wake();
+        assert_eq!(WAKES.load(Ordering::SeqCst), 1);
+    }
 
     #[test]
     fn nested_captures_keep_their_own_state() {
