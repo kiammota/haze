@@ -129,7 +129,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     // Track-header strip aligned flush with the track-header column.
     let head_x = r.x + HEAD_X_OFF;
     let head_w = HEAD_W;
-    paint_header_strip(ui, s, Rect::new(head_x, client.y + 1.0, head_w, 38.0));
+    let header_strip = Rect::new(head_x, client.y + 1.0, head_w, 38.0);
+    ui.part(Seg::PlHeaderStrip, header_strip, |ui| paint_header_strip(ui, s, header_strip));
     let grid = grid_rect(s, r, client);
     // Both rectangles describe the same layout, but their y coordinate can be computed through
     // different floating-point operation orders (frame_rects before `framed`, client after it).
@@ -152,6 +153,14 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     // the project's bars.
     let bar_t = (g.ppq * 4) as f32;
     let proj_bar = s.session.project.bar_ticks() as f32;
+    let mut visible = Vec::with_capacity(((grid.h / pl::STRIP_H).ceil() as usize).min(usize::from(TRACKS)));
+    let mut row = g.track_at(grid.y);
+    while row < TRACKS && g.y_of(row) < grid.bottom() {
+        visible.push(row);
+        row += 1;
+    }
+    let visible_tracks = visible.first().zip(visible.last()).map(|(&first, &last)| (first, last));
+    let gap_of = |row: u16| if g.rows.strip(row) { 1.0 } else { 3.0 };
 
     // Overview (horizontal scroll bar with a miniature of the clips) + ruler. The song extends 16 bars past
     // its last clip, at least 100 bars; 500 tracks.
@@ -164,15 +173,15 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         .filter(|c| c.kind == model::ChannelKind::Automation)
         .map(|c| c.index)
         .collect();
-    let audio_tracks: HashSet<u16> = clips
-        .iter()
-        .enumerate()
-        .map(|(i, c)| pl::display_clip(s, i, c))
-        .filter(|c| matches!(c.source, model::ClipSource::Channel(ch) if !automation.contains(&ch)))
-        .map(|c| c.track)
-        .collect();
-    let last =
-        clips.iter().enumerate().map(|(i, c)| pl::display_clip(s, i, c).end() as f32 / proj_bar).fold(0.0, f32::max);
+    let mut audio_tracks = HashSet::new();
+    let mut last: f32 = 0.0;
+    for (i, original) in clips.iter().enumerate() {
+        let c = pl::display_clip(s, i, original);
+        if matches!(c.source, model::ClipSource::Channel(ch) if !automation.contains(&ch)) {
+            audio_tracks.insert(c.track);
+        }
+        last = last.max(c.end() as f32 / proj_bar);
+    }
     let bars = pl::scroll_extent(last, sx, grid_w, bar_w * proj_bar / bar_t) * proj_bar / bar_t;
     let (_, vbar) = bar_sizes();
     // Use the shared geometry helper so painting and hit-testing use identical coordinates.
@@ -200,13 +209,6 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
 
     // Grid background and lines; rows follow the track layout (collapsed groups' members are strips, §6a).
     ui.hit(grid, Action::PlaylistArea, "Arranger");
-    let mut visible = Vec::with_capacity(((grid.h / pl::STRIP_H).ceil() as usize).min(usize::from(TRACKS)));
-    let mut row = g.track_at(grid.y);
-    while row < TRACKS && g.y_of(row) < grid.bottom() {
-        visible.push(row);
-        row += 1;
-    }
-    let gap_of = |row: u16| if g.rows.strip(row) { 1.0 } else { 3.0 };
     ui.c.push_clip(grid);
     // Rows and the gaps under them (painted after the grid lines) tile the grid; past the last track it is a gap (the
     // frame skips the grid: `set_cover`).
@@ -248,25 +250,30 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     // Clips reaching the painted part of the grid (a scrolled-in strip is a small part, see `App::playlist_scrolled`);
     // a clip draws inside its own rect.
     let gliding = s.motion.borrow().clips_gliding();
-    let count = clips.len();
-    let visible_tracks = visible.first().zip(visible.last()).map(|(&first, &last)| (first, last));
-    let selected = (s.playlist.sel.len() >= 16).then(|| s.playlist.sel.iter().copied().collect::<HashSet<_>>());
-    for (i, c) in clips.iter().enumerate() {
-        let c = pl::display_clip(s, i, c);
-        if !gliding && !visible_tracks.is_some_and(|(first, last)| (first..=last).contains(&c.track)) {
+    let mut visible_clips = Vec::new();
+    for (i, original) in clips.iter().enumerate() {
+        let c = pl::display_clip(s, i, original);
+        if !gliding
+            && (!visible_tracks.is_some_and(|(first, last)| (first..=last).contains(&c.track))
+                || !clip_intersects_grid_x(&g, c))
+        {
             continue;
         }
-        let glide = if gliding { s.motion.borrow_mut().clip_glide(pl::glide_key(i, count)) } else { None };
+        visible_clips.push(VisibleClip { index: i, clip: c, rect: g.clip_rect(c) });
+    }
+    let count = clips.len();
+    let selected = (s.playlist.sel.len() >= 16).then(|| s.playlist.sel.iter().copied().collect::<HashSet<_>>());
+    for VisibleClip { index: i, clip: c, rect: clip_rect } in &visible_clips {
+        let glide = if gliding { s.motion.borrow_mut().clip_glide(pl::glide_key(*i, count)) } else { None };
         if let Some(at) = glide {
-            clip_gliding(ui, s, &g, i, c, at, &selected);
+            clip_gliding(ui, s, &g, *i, c, at, &selected);
         } else {
-            let clip_rect = g.clip_rect(c);
             if ui.c.visible(clip_rect.outset(2.0)) {
-                clip_paint(ui, s, &g, i, c, clip_rect, &selected);
+                clip_paint(ui, s, &g, *i, c, *clip_rect, &selected);
             }
         }
     }
-    stack_edges(ui, s, &g, grid);
+    stack_edges(ui, &g, grid, &visible_clips);
     if let Some(preview) = &f.external_drop_preview {
         external_drop_preview(ui, &g, grid, preview);
     }
@@ -330,21 +337,23 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
             && p.heads == heads
             && p.lane == has_markers.then(|| Rect::new(grid_x, lane_y, grid_w, MARKER_H))
     });
-    ui.c.push_clip(heads);
-    for &row in &visible {
-        let level = s.playlist.lights.get(usize::from(row)).copied().unwrap_or(0.0);
-        header(ui, s, &g, row, heads, audio_tracks.contains(&row), level);
-    }
-    // Performance track progress (spec: ui/performance-mode.md §3): a bar along the bottom of a launched track's header.
-    if f.playing && f.song && s.playlist.perf_track_progress {
-        for (row, k) in crate::perform_ui::track_progress(s, f.tick.max(0.0) as u32) {
-            if visible.contains(&row) {
-                let y = g.y_of(row) + g.rows.height(row) - 6.0;
-                ui.c.fill_rect(Rect::new(head_x + 2.0, y, (head_w - 4.0) * k, 3.0), ui.t.playhead);
+    ui.part(Seg::PlHeaders, heads, |ui| {
+        ui.c.push_clip(heads);
+        for &row in &visible {
+            let level = s.playlist.lights.get(usize::from(row)).copied().unwrap_or(0.0);
+            header(ui, s, &g, row, heads, audio_tracks.contains(&row), level);
+        }
+        // Performance track progress (spec: ui/performance-mode.md §3): a bar along the bottom of a launched track's header.
+        if f.playing && f.song && s.playlist.perf_track_progress {
+            for (row, k) in crate::perform_ui::track_progress(s, f.tick.max(0.0) as u32) {
+                if visible.contains(&row) {
+                    let y = g.y_of(row) + g.rows.height(row) - 6.0;
+                    ui.c.fill_rect(Rect::new(head_x + 2.0, y, (head_w - 4.0) * k, 3.0), ui.t.playhead);
+                }
             }
         }
-    }
-    ui.c.pop_clip();
+        ui.c.pop_clip();
+    });
     resize_zones(ui, s, Win::Playlist, outer);
 }
 

@@ -144,6 +144,8 @@ impl App {
         self.keep.prev_live.clear();
         self.overlays = self.hits[overlays.min(self.hits.len())..].iter().map(|h| h.rect).collect();
         self.update_editor_regions();
+        self.keep.playlist_view =
+            self.pl_grid.map(|_| (self.state.playlist_bar_w, self.state.playlist_scroll.1, self.state.playlist.row_h));
         if self.opening.is_some() {
             if let Some((progress, status)) = self.project_loading() {
                 crate::loading_ui::panel(canvas, &self.theme.colors, "Opening project", &status, progress);

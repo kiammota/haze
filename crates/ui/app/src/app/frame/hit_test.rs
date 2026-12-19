@@ -95,6 +95,9 @@ pub enum Seg {
     Toolbar,
     /// The playlist's clip source list (inside `Win(Playlist)`: a scroll of the grid leaves it alone).
     PlPicker,
+    /// The Playlist track headers, unaffected by horizontal time zoom.
+    PlHeaderStrip,
+    PlHeaders,
 }
 
 /// What each part registered and where it drew in the last paint, so a partial repaint can keep the hits of the parts
@@ -107,6 +110,8 @@ pub struct Keep {
     pub(in crate::app) prev_live: Vec<(Live, Rect)>,
     pub(in crate::app) parts: Vec<Part>,
     pub(in crate::app) next: Vec<Part>,
+    /// Horizontal zoom, vertical scroll, and row height at the last main-window paint.
+    pub(in crate::app) playlist_view: Option<(f32, f32, f32)>,
     /// This paint covers the whole frame (drawn bounds are complete, nothing is skipped).
     pub(in crate::app) full: bool,
 }

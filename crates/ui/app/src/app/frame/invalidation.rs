@@ -307,12 +307,43 @@ impl App {
             return self.mark_detached(Some(w));
         }
         match w {
+            Win::Playlist if self.damage_playlist_zoom() => {}
             Win::Playlist | Win::Mixer | Win::PianoRoll => self.damage_rect(self.state.win_area(w)),
             w => match crate::floating::placed(w) {
                 Some(p) => self.damage_rect((p.bounds)(&self.state)),
                 None => self.invalidate(),
             },
         }
+    }
+
+    /// A time-zoom step changes only the Playlist timeline. Its grid contents, ruler, marker lane, and overview all
+    /// need repainting, while the picker, track headers, title and toolbar remain pixel-identical.
+    fn damage_playlist_zoom(&mut self) -> bool {
+        let Some((zoom, scroll_y, row_h)) = self.keep.playlist_view else { return false };
+        if zoom == self.state.playlist_bar_w
+            || scroll_y != self.state.playlist_scroll.1
+            || row_h != self.state.playlist.row_h
+            || !self.overlays.is_empty()
+            || self.state.playlist.popup.is_some()
+            || self.state.menu_open.is_some()
+            || self.state.session.loading.is_some()
+            || self.state.session.export.is_some()
+            || self.state.monitor.debug
+        {
+            return false;
+        }
+        let Some(grid) = self.pl_grid else { return false };
+        if views::playlist::grid_of(&self.state) != Some(grid) {
+            return false;
+        }
+        let parts = views::playlist::scroll_parts(&self.state, grid);
+        self.damage_rect(parts.grid);
+        self.damage_rect(parts.ruler);
+        if let Some(lane) = parts.lane {
+            self.damage_rect(lane);
+        }
+        self.damage_rect(parts.overview);
+        true
     }
 
     /// Repaint the live regions of `kind` from the last paint.
@@ -364,5 +395,59 @@ impl App {
         }
         let (x0, x1) = rects.iter().fold((f32::MAX, f32::MIN), |(a, b), r| (a.min(r.x), b.max(r.right())));
         self.damage_rect(Rect::new(x0 - 6.0, panel.y, x1 - x0 + 12.0, panel.h).intersect(&panel.outset(1.0)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ui::Canvas;
+
+    #[test]
+    fn playlist_zoom_repaints_timeline_only_and_matches_a_full_render() {
+        let mut app = App::new(None);
+        app.state.z = vec![Win::Playlist];
+        let mut canvas = Canvas::new(1920, 1080, 1.0).unwrap();
+        app.paint(&mut canvas, None);
+        let grid = app.pl_grid.expect("the Playlist grid is painted");
+        let parts = views::playlist::scroll_parts(&app.state, grid);
+        let header_area = parts.heads;
+        let window_area = views::paint_area(&app.state, Win::Playlist);
+        let window_pixels = window_area.w * window_area.h;
+        let _ = app.take_damage();
+
+        app.state.playlist_bar_w *= 1.5;
+        app.state.playlist_scroll.0 += 37.0;
+        app.damage_win(Win::Playlist);
+        let Some(Some(rects)) = app.take_damage() else { panic!("zoom damage") };
+
+        let damaged_pixels: f32 = rects.iter().map(|r| r.w * r.h).sum();
+        assert!(damaged_pixels < window_pixels * 0.85, "{damaged_pixels} / {window_pixels}");
+        assert!(rects.iter().all(|r| r.intersect(&header_area).is_empty()), "headers are not zoom-dependent");
+        for area in [parts.grid, parts.ruler, parts.overview] {
+            assert!(
+                rects.iter().any(|r| {
+                    r.x <= area.x && r.y <= area.y && r.right() >= area.right() && r.bottom() >= area.bottom()
+                }),
+                "missing {area:?}"
+            );
+        }
+
+        app.paint_region(&mut canvas, Some(&rects));
+        let partial: Vec<_> = (0..canvas.pixmap.height())
+            .flat_map(|y| (0..canvas.pixmap.width()).map(move |x| (x, y)))
+            .map(|(x, y)| {
+                let p = canvas.pixmap.pixel(x, y).unwrap();
+                (p.red(), p.green(), p.blue(), p.alpha())
+            })
+            .collect();
+        app.invalidate();
+        app.paint(&mut canvas, None);
+        for (i, (x, y)) in
+            (0..canvas.pixmap.height()).flat_map(|y| (0..canvas.pixmap.width()).map(move |x| (x, y))).enumerate()
+        {
+            let p = canvas.pixmap.pixel(x, y).unwrap();
+            assert_eq!(partial[i], (p.red(), p.green(), p.blue(), p.alpha()), "pixel ({x}, {y})");
+        }
     }
 }

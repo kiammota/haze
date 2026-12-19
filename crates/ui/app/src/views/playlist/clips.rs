@@ -3,6 +3,20 @@
 
 use super::*;
 
+pub(super) struct VisibleClip<'a> {
+    pub index: usize,
+    pub clip: &'a Clip,
+    pub rect: Rect,
+}
+
+/// Whether a clip's drawn extent (including the minimum-width sliver and painted outline) reaches the grid.
+pub(super) fn clip_intersects_grid_x(g: &PGeom, c: &Clip) -> bool {
+    let x = g.x64(f64::from(c.position));
+    let end = g.x64(f64::from(c.position) + f64::from(c.length));
+    let width = ((end - x) as f32).max(3.0);
+    x - 2.0 < f64::from(g.grid.right()) && x + f64::from(width) + 2.0 > f64::from(g.grid.x)
+}
+
 /// `c` with `d` added to each component, clamped (spec: ui/playlist.md §2, "Channel-colour rule").
 pub(super) fn offset(c: Color, d: i16) -> Color {
     let f = |v: u8| (i16::from(v) + d).clamp(0, 255) as u8;
@@ -85,21 +99,20 @@ pub(super) fn ripples(ui: &mut Ui, s: &State, g: &PGeom) {
 /// Clips of one track at once (a copy laid on another, or two overlapping in part): each lies on the ones before it,
 /// whose edges show as a stack above it over the time they share, a 3 px layer for each clip under it, three at most
 /// (the piano roll's notes have 2 px ones). The clips keep their places; only the layers tell that more lie there.
-pub(super) fn stack_edges(ui: &mut Ui, s: &State, g: &PGeom, grid: Rect) {
+pub(super) fn stack_edges(ui: &mut Ui, g: &PGeom, grid: Rect, clips: &[VisibleClip<'_>]) {
     const LAYER: f32 = 3.0;
     const MOST: usize = 3;
     let t = ui.t;
     // Clips in view, by track, in painting order (a collapsed group's strip shows none).
     let mut tracks: std::collections::BTreeMap<u16, Vec<Rect>> = std::collections::BTreeMap::new();
-    for c in pl::clips(&s.session)
-        .iter()
-        .enumerate()
-        .map(|(i, c)| pl::display_clip(s, i, c))
-        .filter(|c| !g.rows.strip(c.track))
-    {
-        let r = g.clip_rect(c);
-        if r.right() > grid.x && r.x < grid.right() && r.bottom() > grid.y && r.y < grid.bottom() {
-            tracks.entry(c.track).or_default().push(r);
+    for VisibleClip { clip: c, rect: r, .. } in clips {
+        if !g.rows.strip(c.track)
+            && r.right() > grid.x
+            && r.x < grid.right()
+            && r.bottom() > grid.y
+            && r.y < grid.bottom()
+        {
+            tracks.entry(c.track).or_default().push(*r);
         }
     }
     let (rim, face) = (cc(t, CLIP_BORDER), cc(t, TITLE_TOP));
@@ -492,6 +505,20 @@ mod waveform_tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn timeline_candidate_filter_limits_offscreen_clip_geometry_work() {
+        let mut app = crate::app::App::new(None);
+        app.state.playlist_bar_w = 384.0;
+        let grid = ui::Rect::new(0.0, 0.0, 200.0, 100.0);
+        let g = crate::playlist::PGeom::new(&app.state, grid);
+        let clips: Vec<_> =
+            (0..10_000).map(|i| model::Clip::new(i * 24, 12, 0, model::ClipSource::Pattern(0))).collect();
+        let visible = clips.iter().filter(|c| super::clip_intersects_grid_x(&g, c)).count();
+        assert!(visible <= 10, "{visible} clips reach a 200 px grid");
+        assert!(super::clip_intersects_grid_x(&g, &model::Clip::new(199, 1, 0, model::ClipSource::Pattern(0))));
+        assert!(!super::clip_intersects_grid_x(&g, &model::Clip::new(202, 1, 0, model::ClipSource::Pattern(0))));
     }
 
     #[test]
