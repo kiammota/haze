@@ -9,6 +9,8 @@
 
 mod plot;
 mod spectrum;
+mod spectrogram;
 
 pub use plot::{oscilloscope, plot_curve, plot_series, spectrum_db};
 pub use spectrum::{log_frequency, Spectrum};
+pub use spectrogram::Spectrogram;
