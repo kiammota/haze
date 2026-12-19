@@ -39,6 +39,10 @@ mod tests {
         assert!(end.iter().any(|o| matches!(o, Output::Gesture { phase: Gesture::End, .. })));
         assert!(!editor.capturing());
         assert!(editor.input(Input::Cancel).iter().all(|o| !matches!(o, Output::Param { .. })));
+        let revision = editor.revision();
+        let value = if layout.vals.norm(&id) < 0.5 { 0.9 } else { 0.1 };
+        plugin.params.live.set(layout.vals.ptrs[&id], value);
+        assert_ne!(editor.revision(), revision, "host automation must replace the edited value");
         drop(editor);
         assert!(!plugin.shared.editor_open.load(std::sync::atomic::Ordering::Relaxed));
     }

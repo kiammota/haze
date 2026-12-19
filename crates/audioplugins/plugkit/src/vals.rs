@@ -84,6 +84,12 @@ impl Vals {
         before != self.overlay.len()
     }
 
+    /// Hosted editors confirm edits through `LiveEdits` directly. Discard their window-local overlay so later
+    /// automation and undo can be shown as soon as the host changes the parameter.
+    pub fn clear_overlay(&mut self) {
+        self.overlay.clear();
+    }
+
     /// A fingerprint of every value (repaint when it changes).
     pub fn signature(&self) -> u64 {
         let mut h: u64 = 1469598103934665603;

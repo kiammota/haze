@@ -19,6 +19,7 @@ pub trait Logic {
 
     fn size(&self) -> (u32, u32);
     fn vals(&self) -> &Vals;
+    fn vals_mut(&mut self) -> &mut Vals;
     fn revision(&self) -> u64;
     fn paint(&mut self, canvas: &mut ui::Canvas, palette: &theme::Palette);
     fn dragging(&self) -> bool;
@@ -84,6 +85,7 @@ impl<L: Logic> Simple<L> {
             }
             out.push(Output::Param { id, value });
         }
+        self.logic.vals_mut().clear_overlay();
         if !dragging {
             out.extend(
                 std::mem::take(&mut self.gestures).into_iter().map(|id| Output::Gesture { id, phase: Gesture::End }),
@@ -146,6 +148,11 @@ fn menu_items<C: Clone>(def: &MenuDef<C>, commands: &mut Vec<C>) -> Vec<MenuItem
 #[macro_export]
 macro_rules! linked_editor {
     ($params:ty, $shared:ty, $size:expr, $paint:expr, $revision:expr, $edited:expr) => {
+        $crate::linked_editor!(@build $params, $shared,
+            |_: &crate::editor::Logic| $size, $paint, $revision, $edited,
+            |p, s| crate::editor::Logic::new(p, s, None));
+    };
+    (@build $params:ty, $shared:ty, $size:expr, $paint:expr, $revision:expr, $edited:expr, $create:expr) => {
         use crate::editor as e;
         use std::sync::Arc;
         use $crate::inline::{
@@ -166,10 +173,13 @@ macro_rules! linked_editor {
             type Menu = e::MenuReq;
             type Command = e::Cmd;
             fn size(&self) -> (u32, u32) {
-                $size
+                ($size)(&self.0)
             }
             fn vals(&self) -> &$crate::vals::Vals {
                 &self.0.vals
+            }
+            fn vals_mut(&mut self) -> &mut $crate::vals::Vals {
+                &mut self.0.vals
             }
             fn revision(&self) -> u64 {
                 self.0.vals.signature().rotate_left(17) ^ ($revision)(&self.0)
@@ -230,7 +240,7 @@ macro_rules! linked_editor {
         }
         pub fn factory(params: Arc<$params>, shared: Arc<$shared>) -> api::EditorFactory {
             api::EditorFactory(Arc::new(move || {
-                let mut logic = e::Logic::new(params.clone(), shared.clone(), None);
+                let mut logic = ($create)(params.clone(), shared.clone());
                 logic.hosted = true;
                 logic.shared.editor_open.store(true, std::sync::atomic::Ordering::Relaxed);
                 Box::new(api::simple::Simple::new(Adapter(logic)))

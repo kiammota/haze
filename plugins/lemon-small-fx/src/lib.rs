@@ -22,6 +22,8 @@ pub mod balance;
 pub mod chorus;
 #[cfg(feature = "editor")]
 pub mod editor;
+#[cfg(feature = "editor")]
+mod hosted;
 pub mod fast_distortion;
 pub mod filter;
 pub mod flanger;
@@ -246,14 +248,17 @@ pub struct SmallFx<K: Kind> {
 
 impl<K: Kind> Default for SmallFx<K> {
     fn default() -> Self {
-        SmallFx {
+        let plugin = SmallFx {
             params: Arc::new(FxParams::new(K::SPEC)),
             shared: Arc::new(Shared::default()),
             dsp: None,
             raw: params::default_state(K::SPEC),
             raw_seen: u64::MAX,
             kind: PhantomData,
-        }
+        };
+        #[cfg(feature = "editor")]
+        plugkit::inline::register(|| hosted::factory(plugin.params.clone(), plugin.shared.clone()));
+        plugin
     }
 }
 
