@@ -64,6 +64,55 @@ impl Default for RouteParams {
 }
 
 #[derive(Params)]
+pub struct EffectParams {
+    #[id = "chorus-mix"]
+    pub chorus_mix: FloatParam,
+    #[id = "chorus-rate"]
+    pub chorus_rate: FloatParam,
+    #[id = "chorus-depth"]
+    pub chorus_depth: FloatParam,
+    #[id = "delay-mix"]
+    pub delay_mix: FloatParam,
+    #[id = "delay-time"]
+    pub delay_time: FloatParam,
+    #[id = "delay-feedback"]
+    pub delay_feedback: FloatParam,
+    #[id = "delay-mode"]
+    pub delay_mode: IntParam,
+}
+
+impl Default for EffectParams {
+    fn default() -> Self {
+        let fraction = |name: &str, value, max| {
+            FloatParam::new(name, value, FloatRange::Linear { min: 0.0, max })
+                .with_value_to_string(Arc::new(|v| format!("{:.1}%", v * 100.0)))
+                .with_string_to_value(Arc::new(|s| {
+                    s.trim().trim_end_matches('%').trim().parse::<f32>().ok().map(|v| v / 100.0)
+                }))
+        };
+        Self {
+            chorus_mix: fraction("Chorus mix", 0.0, 1.0),
+            chorus_rate: FloatParam::new(
+                "Chorus rate",
+                0.8,
+                FloatRange::Skewed { min: 0.1, max: 5.0, factor: FloatRange::skew_factor(-1.0) },
+            )
+            .with_unit(" Hz"),
+            chorus_depth: fraction("Chorus depth", 0.5, 1.0),
+            delay_mix: fraction("Delay mix", 0.0, 1.0),
+            delay_time: FloatParam::new(
+                "Delay time",
+                0.25,
+                FloatRange::Skewed { min: 0.01, max: 1.5, factor: FloatRange::skew_factor(-2.0) },
+            )
+            .with_unit(" s"),
+            delay_feedback: fraction("Delay feedback", 0.35, 0.9),
+            delay_mode: choice("Delay routing", &["Stereo", "Ping-pong"]),
+        }
+    }
+}
+
+#[derive(Params)]
 pub struct WaveParams {
     #[id = "oversampling"]
     pub oversampling: IntParam,
@@ -113,6 +162,8 @@ pub struct WaveParams {
     pub voice_mode: IntParam,
     #[id = "glide"]
     pub glide: FloatParam,
+    #[nested(id_prefix = "fx", group = "Effects")]
+    pub effects: EffectParams,
     #[nested(id_prefix = "lfo1", group = "LFO 1")]
     pub lfo1: LfoParams,
     #[nested(id_prefix = "lfo2", group = "LFO 2")]
@@ -220,6 +271,7 @@ impl Default for WaveParams {
                 FloatRange::Skewed { min: 0.0, max: 2.0, factor: FloatRange::skew_factor(-2.0) },
             )
             .with_unit(" s"),
+            effects: Default::default(),
             lfo1: Default::default(),
             lfo2: Default::default(),
             route1: Default::default(),
@@ -235,6 +287,30 @@ impl Default for WaveParams {
 }
 
 impl WaveParams {
+    pub fn effects(&self) -> crate::effects::Settings {
+        macro_rules! value {
+            ($field:ident) => {{
+                #[cfg(feature = "editor")]
+                {
+                    self.live.value(&self.effects.$field)
+                }
+                #[cfg(not(feature = "editor"))]
+                {
+                    self.effects.$field.value()
+                }
+            }};
+        }
+        crate::effects::Settings {
+            chorus_mix: value!(chorus_mix),
+            chorus_rate: value!(chorus_rate),
+            chorus_depth: value!(chorus_depth),
+            delay_mix: value!(delay_mix),
+            delay_time: value!(delay_time),
+            delay_feedback: value!(delay_feedback),
+            ping_pong: value!(delay_mode) != 0,
+        }
+    }
+
     pub fn oversampling(&self) -> crate::oversample::Factor {
         #[cfg(feature = "editor")]
         let value = self.live.value(&self.oversampling) as i32;

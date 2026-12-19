@@ -10,6 +10,7 @@ pub mod editor;
 #[cfg(feature = "editor")]
 mod import;
 pub mod filter;
+pub mod effects;
 pub mod matrix;
 pub mod modulation;
 pub mod oversample;
@@ -40,6 +41,7 @@ pub struct Hazeum {
     table: Arc<Wavetable>,
     retired: Option<Arc<Wavetable>>,
     synth: Renderer,
+    effects: effects::Effects,
     rate: f64,
 }
 
@@ -47,7 +49,8 @@ impl Default for Hazeum {
     fn default() -> Self {
         let params: Arc<WaveParams> = Arc::default();
         let synth = Renderer::new(params.oversampling());
-        let plugin = Self { table: params.table.snapshot(), params, retired: None, synth, rate: 48000.0 };
+        let effects = effects::Effects::new(48000.0, params.effects());
+        let plugin = Self { table: params.table.snapshot(), params, retired: None, synth, effects, rate: 48000.0 };
         #[cfg(all(feature = "linked", feature = "editor"))]
         plugkit::inline::register(|| {
             let state = HazeumState { params: plugin.params.clone() };
@@ -93,12 +96,14 @@ impl Plugin for Hazeum {
         self.rate = f64::from(config.sample_rate);
         self.params.rate.store(config.sample_rate.to_bits(), std::sync::atomic::Ordering::Relaxed);
         self.synth.reset(self.params.oversampling());
+        self.effects = effects::Effects::new(self.rate, self.params.effects());
         ctx.set_latency_samples(LATENCY as u32);
         true
     }
 
     fn reset(&mut self) {
         self.synth.reset(self.params.oversampling());
+        self.effects.reset(self.params.effects());
     }
 
     fn process(
@@ -154,7 +159,11 @@ impl Plugin for Hazeum {
                 end(ctx, len.saturating_sub(1) as u32, note)
             });
         }
-        if self.synth.active() { ProcessStatus::KeepAlive } else { ProcessStatus::Normal }
+        self.effects.set(self.params.effects());
+        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+            [*l, *r] = self.effects.process([*l, *r]);
+        }
+        if self.synth.active() || self.effects.active() { ProcessStatus::KeepAlive } else { ProcessStatus::Normal }
     }
 }
 

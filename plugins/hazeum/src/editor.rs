@@ -70,11 +70,22 @@ const MATRIX_CONTROLS: [(&str, &str); 16] = [
     ("route4_amount", "Amount"),
 ];
 
+const EFFECT_CONTROLS: [(&str, &str); 7] = [
+    ("fx_chorus-mix", "Mix"),
+    ("fx_chorus-rate", "Rate"),
+    ("fx_chorus-depth", "Depth"),
+    ("fx_delay-mix", "Mix"),
+    ("fx_delay-time", "Time"),
+    ("fx_delay-feedback", "Feedback"),
+    ("fx_delay-mode", "Routing"),
+];
+
 fn choices(id: &str) -> Option<i32> {
     match id {
         "filter-mode" => Some(5),
         "mod-mode" | "warp-mode" => Some(4),
         "voice-mode" => Some(3),
+        "fx_delay-mode" => Some(2),
         "lfo1_wave" | "lfo2_wave" => Some(4),
         _ if id.starts_with("route") && id.ends_with("_source") => Some(5),
         _ if id.starts_with("route") && id.ends_with("_target") => Some(8),
@@ -186,6 +197,7 @@ pub struct View {
     last_stamp: u64,
     three_d: bool,
     matrix_page: bool,
+    effects_page: bool,
     draw_mode: bool,
     stroke: Option<Stroke>,
     table_changed: bool,
@@ -208,6 +220,7 @@ impl View {
             last_stamp: 0,
             three_d: false,
             matrix_page: false,
+            effects_page: false,
             draw_mode: false,
             stroke: None,
             table_changed: false,
@@ -239,12 +252,21 @@ impl View {
         Rect::new(370.0, 12.0, 147.0, 28.0)
     }
 
+    fn effects_button() -> Rect {
+        Rect::new(270.0, 12.0, 91.0, 28.0)
+    }
+
+    fn effects_control(i: usize) -> Rect {
+        let (column, y) = if i < 3 { (i, 105.0) } else { (i - 3, 345.0) };
+        Rect::new(18.0 + column as f32 * 156.0, y, 148.0, 130.0)
+    }
+
     fn source_button(i: usize) -> Rect {
         Rect::new(18.0 + i as f32 * 102.0, 690.0, 94.0, 29.0)
     }
 
     fn route_target(&self, x: f32, y: f32) -> Option<i32> {
-        if self.matrix_page {
+        if self.matrix_page || self.effects_page {
             return None;
         }
         let (i, _) = CONTROLS.iter().enumerate().find(|(i, _)| Self::control(*i).contains(x, y))?;
@@ -302,11 +324,23 @@ impl View {
     }
 
     fn active_controls(&self) -> &'static [(&'static str, &'static str)] {
-        if self.matrix_page { &MATRIX_CONTROLS } else { &CONTROLS }
+        if self.effects_page {
+            &EFFECT_CONTROLS
+        } else if self.matrix_page {
+            &MATRIX_CONTROLS
+        } else {
+            &CONTROLS
+        }
     }
 
     fn control_rect(&self, i: usize) -> Rect {
-        if self.matrix_page { Self::matrix_control(i) } else { Self::control(i) }
+        if self.effects_page {
+            Self::effects_control(i)
+        } else if self.matrix_page {
+            Self::matrix_control(i)
+        } else {
+            Self::control(i)
+        }
     }
 
     fn frame(i: usize) -> Rect {
@@ -437,9 +471,15 @@ impl View {
         }
         if Self::matrix_button().contains(x, y) {
             self.matrix_page = !self.matrix_page;
+            self.effects_page = false;
             return;
         }
-        if self.matrix_page {
+        if Self::effects_button().contains(x, y) {
+            self.effects_page = !self.effects_page;
+            self.matrix_page = false;
+            return;
+        }
+        if self.matrix_page || self.effects_page {
             self.down_controls(x, y, double);
             return;
         }
@@ -582,6 +622,7 @@ impl View {
             ^ self.state.params.table.revision()
             ^ u64::from(self.import.as_ref().is_some_and(|j| j.done.load(Ordering::Acquire)))
             ^ (u64::from(self.matrix_page) << 62)
+            ^ (u64::from(self.effects_page) << 61)
             ^ (palette as *const Palette as usize as u64)
     }
 
@@ -637,6 +678,36 @@ impl View {
         }
     }
 
+    fn paint_effects(&self, c: &mut Canvas, t: &Palette) {
+        let small = Font::new(10);
+        let text = Font::new(12);
+        for (title, y) in [("STEREO CHORUS", 69.0), ("FEEDBACK DELAY", 309.0)] {
+            c.text(text.bold(), 20.0, y, t.text_dim, title);
+        }
+        for (i, &(id, label)) in EFFECT_CONTROLS.iter().enumerate() {
+            let r = Self::effects_control(i);
+            c.fill_rrect(r, 8.0, t.sunken_dark);
+            if choices(id).is_some() {
+                let button = Rect::new(r.x + 10.0, r.y + 22.0, r.w - 20.0, 38.0);
+                c.fill_rrect(button, 5.0, t.accent_dim);
+                c.text_center(text.bold(), button, t.text, &self.vals.text(id));
+            } else {
+                ui::kit::eq::arc_knob(
+                    c,
+                    r.cx(),
+                    r.y + 45.0,
+                    27.0,
+                    self.vals.norm(id),
+                    t.accent,
+                    ui::kit::State::default(),
+                );
+                c.text_center(small, Rect::new(r.x, r.y + 99.0, r.w, 17.0), t.text_dim, &self.vals.text(id));
+            }
+            c.text_center(text.bold(), Rect::new(r.x, r.y + 76.0, r.w, 18.0), t.text, label);
+        }
+        c.text(small, 20.0, 519.0, t.text_dim, "Set each mix to zero to bypass its effect.");
+    }
+
     fn filter_response(&self, c: &mut Canvas, t: &Palette) {
         use crate::filter::{magnitude, Mode};
         let r = Rect::new(338.0, 459.0, 304.0, 87.0);
@@ -672,6 +743,9 @@ impl View {
         c.clear(t.window_body.mix(well, 0.3));
         c.text(Font::condensed(30, 0).bold(), 18.0, 10.0, ink, "Hazeum");
         c.text(small, 144.0, 23.0, dim, "WAVETABLE SYNTHESIS");
+        let effects = Self::effects_button();
+        c.fill_rrect(effects, 5.0, if self.effects_page { t.accent_dim } else { t.window_body });
+        c.text_center(text.bold(), effects, ink, if self.effects_page { "Oscillator" } else { "Effects" });
         let quality = Self::quality_button();
         c.fill_rrect(quality, 5.0, t.window_body);
         c.text_center(small.bold(), quality, ink, &format!("Quality  {}", self.vals.text("oversampling")));
@@ -680,6 +754,10 @@ impl View {
         c.text_center(text.bold(), button, ink, if self.matrix_page { "Oscillator" } else { "Mod matrix" });
         if self.matrix_page {
             self.paint_matrix(c, t);
+            return;
+        }
+        if self.effects_page {
+            self.paint_effects(c, t);
             return;
         }
         let wave = Rect::new(18.0, 58.0, 453.0, 182.0);

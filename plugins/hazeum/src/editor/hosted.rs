@@ -6,7 +6,7 @@
 
 use plugkit::inline::{Button, Editor, Gesture, Input, Output};
 
-use super::{View, CONTROLS, MATRIX_CONTROLS, SIZE};
+use super::{View, CONTROLS, EFFECT_CONTROLS, MATRIX_CONTROLS, SIZE};
 
 const IMPORT_FILE: u32 = 1;
 
@@ -114,7 +114,7 @@ impl Editor for View {
             }
             Input::Text { id, value } => {
                 let Some(id) = std::iter::once("oversampling")
-                    .chain(CONTROLS.iter().chain(&MATRIX_CONTROLS).map(|(name, _)| *name))
+                    .chain(CONTROLS.iter().chain(&MATRIX_CONTROLS).chain(&EFFECT_CONTROLS).map(|(name, _)| *name))
                     .find(|name| param_hash(name) == id)
                 else {
                     return Vec::new();
@@ -137,6 +137,7 @@ impl Editor for View {
             ^ (u64::from(self.import.as_ref().is_some_and(|j| j.done.load(std::sync::atomic::Ordering::Acquire))) << 63)
             ^ u64::from(self.three_d)
             ^ (u64::from(self.matrix_page) << 1)
+            ^ (u64::from(self.effects_page) << 2)
     }
 }
 
@@ -167,6 +168,31 @@ mod tests {
         let end = Editor::input(&mut view, Input::Cancel);
         assert!(matches!(&end[0], Output::Gesture { id, phase: Gesture::End } if id == "level"));
         assert!(!view.capturing());
+    }
+
+    #[test]
+    fn effects_page_edits_the_audio_settings() {
+        let state = HazeumState { params: Arc::default() };
+        let mut view = View::new(state.clone(), None);
+        let page = View::effects_button();
+        Editor::input(
+            &mut view,
+            Input::Down { x: page.cx(), y: page.cy(), button: Button::Left, mods: Mods::default(), double: false },
+        );
+        assert!(view.effects_page);
+        let delay_mix = View::effects_control(3);
+        let out = Editor::input(
+            &mut view,
+            Input::Wheel { x: delay_mix.cx(), y: delay_mix.cy(), delta: 1.0, mods: Mods::default() },
+        );
+        assert!(out.iter().any(|o| matches!(o, Output::Param { id, .. } if id == "fx_delay-mix")));
+        assert!(state.params.effects().delay_mix > 0.0);
+        let matrix = View::matrix_button();
+        Editor::input(
+            &mut view,
+            Input::Down { x: matrix.cx(), y: matrix.cy(), button: Button::Left, mods: Mods::default(), double: false },
+        );
+        assert!(view.matrix_page && !view.effects_page);
     }
 
     #[test]
