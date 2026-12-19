@@ -42,6 +42,7 @@ pub struct FontAxis {
 #[derive(Debug, Clone)]
 pub struct FontInfo {
     pub id: FontId,
+    /// Empty for fonts registered from memory.
     pub path: PathBuf,
     pub index: usize,
     pub family: String,
@@ -69,6 +70,8 @@ impl FontInfo {
 pub struct FontBook {
     faces: Vec<FontInfo>,
     files: HashMap<PathBuf, Vec<FontId>>,
+    memory: HashMap<u64, Arc<[u8]>>,
+    memory_bytes: usize,
     cache: VecDeque<(PathBuf, Arc<[u8]>)>,
     cache_bytes: usize,
     budget: usize,
@@ -86,6 +89,8 @@ impl FontBook {
         Self {
             faces: Vec::new(),
             files: HashMap::new(),
+            memory: HashMap::new(),
+            memory_bytes: 0,
             cache: VecDeque::new(),
             cache_bytes: 0,
             budget: cache_bytes,
@@ -108,9 +113,48 @@ impl FontBook {
             return Ok(ids.clone());
         }
         let data = self.load(&path)?;
+        let ids = self.register_data(&path, &data)?;
+        self.files.insert(path, ids.clone());
+        Ok(ids)
+    }
+
+    /// Register an in-memory font or collection, for example a font embedded in a plugin.
+    /// Memory fonts remain available until the book is dropped and share the byte budget
+    /// with the file cache. Registration fails if the resident fonts exceed that budget.
+    pub fn register_bytes(&mut self, bytes: impl Into<Arc<[u8]>>) -> io::Result<Vec<FontId>> {
+        let data = bytes.into();
+        if data.len() as u64 > MAX_FILE_BYTES {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "font file exceeds size limit"));
+        }
+        let key = fingerprint(&data);
+        if let Some(existing) = self.memory.get(&key) {
+            if existing.as_ref() != data.as_ref() {
+                return Err(io::Error::new(io::ErrorKind::InvalidData, "font fingerprint collision"));
+            }
+            return Ok(self
+                .faces
+                .iter()
+                .filter(|f| f.path.as_os_str().is_empty() && f.fingerprint == key)
+                .map(|f| f.id)
+                .collect());
+        }
+        if data.len() > self.budget.saturating_sub(self.memory_bytes) {
+            return Err(io::Error::new(io::ErrorKind::OutOfMemory, "resident fonts exceed cache budget"));
+        }
+        let ids = self.register_data(Path::new(""), &data)?;
+        self.memory_bytes += data.len();
+        while self.cache_bytes + self.memory_bytes > self.budget {
+            let (_, old) = self.cache.pop_front().unwrap();
+            self.cache_bytes -= old.len();
+        }
+        self.memory.insert(key, data);
+        Ok(ids)
+    }
+
+    fn register_data(&mut self, path: &Path, data: &[u8]) -> io::Result<Vec<FontId>> {
         let fonts =
-            FontDataRef::new(&data).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid font file"))?;
-        let fingerprint = fingerprint(&data);
+            FontDataRef::new(data).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid font file"))?;
+        let fingerprint = fingerprint(data);
         let mut ids = Vec::new();
         for (index, font) in fonts.fonts().enumerate() {
             let names = font.localized_strings();
@@ -149,7 +193,7 @@ impl FontBook {
             let id = FontId(self.faces.len());
             self.faces.push(FontInfo {
                 id,
-                path: path.clone(),
+                path: path.to_path_buf(),
                 index,
                 family,
                 style,
@@ -164,7 +208,6 @@ impl FontBook {
         if ids.is_empty() {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "font collection is empty"));
         }
-        self.files.insert(path, ids.clone());
         Ok(ids)
     }
 
@@ -188,12 +231,20 @@ impl FontBook {
 
     /// Load the file containing this face. Returned data survives cache eviction.
     pub fn data(&mut self, id: FontId) -> io::Result<Arc<[u8]>> {
-        let path = self.info(id).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "unknown font"))?.path.clone();
+        let info = self.info(id).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "unknown font"))?;
+        if info.path.as_os_str().is_empty() {
+            return self
+                .memory
+                .get(&info.fingerprint)
+                .cloned()
+                .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "missing memory font"));
+        }
+        let path = info.path.clone();
         self.load(&path)
     }
 
     pub fn cached_bytes(&self) -> usize {
-        self.cache_bytes
+        self.cache_bytes + self.memory_bytes
     }
 
     fn load(&mut self, path: &Path) -> io::Result<Arc<[u8]>> {
@@ -212,8 +263,8 @@ impl FontBook {
         {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "registered font file changed"));
         }
-        if data.len() <= self.budget {
-            while self.cache_bytes + data.len() > self.budget {
+        if data.len() <= self.budget.saturating_sub(self.memory_bytes) {
+            while self.cache_bytes + self.memory_bytes + data.len() > self.budget {
                 let (_, old) = self.cache.pop_front().unwrap();
                 self.cache_bytes -= old.len();
             }
@@ -350,6 +401,26 @@ mod tests {
         let mut no_cache = FontBook::new(0);
         no_cache.register(dir.write("valid.ttf", font)).unwrap();
         assert_eq!(no_cache.cached_bytes(), 0);
+    }
+
+    #[test]
+    fn memory_fonts_share_budget_and_remain_available_after_file_eviction() {
+        let dir = Temp::new();
+        let bytes = crate::text::CUPRUM;
+        let mut book = FontBook::new(bytes.len());
+        let file = book.register(dir.write("file.ttf", bytes)).unwrap()[0];
+        let data: Arc<[u8]> = bytes.into();
+        let embedded = book.register_bytes(Arc::clone(&data)).unwrap()[0];
+        assert_eq!(book.register_bytes(Arc::clone(&data)).unwrap(), [embedded]);
+        assert_eq!(book.cached_bytes(), bytes.len());
+        assert!(Arc::ptr_eq(&book.data(embedded).unwrap(), &data));
+        assert_eq!(&*book.data(file).unwrap(), bytes);
+        assert_eq!(book.cached_bytes(), bytes.len());
+        assert!(book.register_bytes(&b"invalid"[..]).is_err());
+        assert!(FontBook::new(bytes.len() - 1).register_bytes(bytes).is_err());
+        let mut renderer = TextRenderer::default();
+        let font = renderer.fonts_mut().register_bytes(data).unwrap()[0];
+        assert!(renderer.line(font, "Embedded AV", 24.0, &[]).unwrap().advance > 0.0);
     }
 
     #[test]
