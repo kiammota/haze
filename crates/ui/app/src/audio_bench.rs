@@ -7,7 +7,8 @@
 //! same way during playback, so a second near 100 % here is a second that drops out live.
 //!
 //! `OS_AUDIO_BENCH=<project.flp> cargo test -p app --lib audio_load -- --ignored --nocapture`
-//! (`OS_AUDIO_BENCH_SECS=n` stops after n seconds of song; `OS_MIX_THREADS=n` renders on n mixing workers beside the
+//! (`OS_AUDIO_BENCH_SECS=n` stops after n seconds of song; `OS_AUDIO_BENCH_RATE=n` fixes the sample rate;
+//! `OS_MIX_THREADS=n` renders on n mixing workers beside the
 //! rendering thread, spec: audio/multicore.md, where the time is still the rendering thread's wall clock;
 //! `OS_MIX_AUTO=1` uses them only when needed, as playing live does).
 
@@ -114,30 +115,35 @@ impl HostedEffect for TimedFx {
 #[test]
 #[ignore]
 fn audio_load() {
-    let Some(path) = std::env::var_os("OS_AUDIO_BENCH") else {
-        eprintln!("set OS_AUDIO_BENCH to a project file");
-        return;
-    };
+    let path =
+        std::path::PathBuf::from(std::env::var_os("OS_AUDIO_BENCH").expect("set OS_AUDIO_BENCH to a project file"));
+    assert!(path.is_file(), "project does not exist: {}", path.display());
     engine::parallel::configure_auto(std::env::var_os("OS_MIX_AUTO").is_some());
     let limit: f64 = std::env::var("OS_AUDIO_BENCH_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(f64::MAX);
     let mut app = crate::app::App::new(None);
     app.state.session.plugins = crate::plugins::Plugins::default();
     app.state.session.plugins.available = crate::plugins::builtin();
     app.state.session.plugins.effects = crate::plugins::builtin_effects();
-    app.open(path.into());
+    app.open(path);
     eprintln!("{}", app.state.message.clone().unwrap_or_default());
     let t0 = Instant::now();
     while app.loading() && t0.elapsed() < Duration::from_secs(120) {
         app.plugin_tick();
         std::thread::sleep(Duration::from_millis(5));
     }
+    assert!(!app.loading(), "project loading timed out");
+    assert!(app.state.session.path.is_some(), "project failed to open: {:?}", app.state.message);
     // Mixer effects are hosted a few ticks after loading.
     for _ in 0..20 {
         app.plugin_tick();
         std::thread::sleep(Duration::from_millis(5));
     }
     eprintln!("loaded in {:.1} s", t0.elapsed().as_secs_f64());
-    let rate = crate::transport::Transport::device_rate().unwrap_or(48000);
+    let rate = std::env::var("OS_AUDIO_BENCH_RATE")
+        .ok()
+        .map(|value| value.parse::<u32>().expect("invalid OS_AUDIO_BENCH_RATE"))
+        .unwrap_or_else(|| crate::transport::Transport::device_rate().unwrap_or(48000));
+    assert!((8000..=192000).contains(&rate), "invalid sample rate");
     let project = crate::rack::play_project(&app.state);
     let mut library = SampleLibrary::new(crate::factory_folder::dir(&crate::settings_file::store()));
     library.resample_stretches = true;
@@ -200,6 +206,10 @@ fn audio_load() {
         }
     }
     let secs = out.len() as f64 / 2.0 / f64::from(rate);
+    assert!(secs > 0.0, "project produced no audio frames");
+    eprintln!("QA_METRIC audio_render_ms_per_second {:.3}", total.as_secs_f64() * 1000.0 / secs);
+    eprintln!("QA_METRIC audio_load_ratio_pct {:.3}", total.as_secs_f64() / secs * 100.0);
+    eprintln!("QA_METRIC audio_worst_second_pct {:.3}", worst);
     let (mut ti, mut tf) = (0u64, 0u64);
     for (name, ns) in &timers {
         let v = ns.load(Ordering::Relaxed);
