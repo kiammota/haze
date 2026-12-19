@@ -113,8 +113,8 @@ pub(crate) fn cache_dir() -> PathBuf {
 mod tests {
     use super::*;
 
-    fn wave() -> Vec<u8> {
-        let samples: Vec<i16> = (0..2048).map(|i| ((i % 97) as i16 - 48) * 400).collect();
+    fn wave(frames: usize) -> Vec<u8> {
+        let samples: Vec<i16> = (0..frames).map(|i| ((i % 97) as i16 - 48) * 400).collect();
         let data_len = (samples.len() * 2) as u32;
         let mut bytes = Vec::new();
         bytes.extend_from_slice(b"RIFF");
@@ -135,13 +135,12 @@ mod tests {
         bytes
     }
 
-    #[test]
-    fn embedded_sample_is_recovered_and_plays_after_source_disappears() {
-        let dir = std::env::temp_dir().join(format!("haze-hz-assets-{}", std::process::id()));
+    fn check_recovery(frames: usize) {
+        let dir = std::env::temp_dir().join(format!("haze-hz-assets-{}-{frames}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let source = dir.join("vocal.wav");
-        let bytes = wave();
+        let bytes = wave(frames);
         std::fs::write(&source, &bytes).unwrap();
         let expected = engine::sample::load(&source).unwrap();
         let raw = source.to_string_lossy().into_owned();
@@ -195,6 +194,14 @@ mod tests {
         assert_eq!(changed.channels[0].sample_path, missing.channels[0].sample_path);
         assert_eq!(engine::sample::load(&recovered).unwrap(), expected);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn embedded_sample_is_recovered_and_plays_after_source_disappears() {
+        // Exercise a short stream, complete blocks and a partial final block.
+        for frames in [2048, 8192, 10_000] {
+            check_recovery(frames);
+        }
     }
 
     #[test]
