@@ -69,14 +69,26 @@ pub fn export_dialog(app: &mut App) {
 /// The project itself, its file and its unsaved changes stay as they are.
 fn prepare(app: &mut App, zip: &Path) -> Result<(Vec<u8>, Pack), String> {
     // The project goes in as Save writes it: a .lemon file (an FLP's name with .lemon).
-    let ext = crate::project_files::EXT;
+    // A zipped project keeps samples beside the project, including renamed
+    // collisions. The legacy container references those files without trying
+    // to embed their newly assigned names before extraction.
+    let ext = crate::project_files::LEGACY_EXT;
     let project = app.state.session.path.as_deref().and_then(Path::file_stem).map_or_else(
         || format!("{}.{ext}", zip.file_stem().map_or_else(|| "Untitled".into(), |s| s.to_string_lossy())),
         |n| format!("{}.{ext}", n.to_string_lossy()),
     );
     let mut pack = Pack { project, ..Default::default() };
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    let temp = std::env::temp_dir().join(format!("lemon-zip-{}-{nanos}.{ext}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("haze-zip-{}-{nanos}", std::process::id()));
+    std::fs::create_dir(&dir).map_err(|error| error.to_string())?;
+    struct TemporaryDirectory(PathBuf);
+    impl Drop for TemporaryDirectory {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let _temporary = TemporaryDirectory(dir.clone());
+    let temp = dir.join(format!("project.{ext}"));
     let saved = app.save_copy_with(temp.clone(), &mut |p| pack.gather(&crate::settings_file::store(), p));
     let bytes = std::fs::read(&temp);
     let _ = std::fs::remove_file(&temp);

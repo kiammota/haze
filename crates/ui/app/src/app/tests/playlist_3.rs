@@ -414,7 +414,6 @@ fn a_scroll_repaints_under_a_ripple_and_a_glide() {
 #[test]
 fn snapped_clips_glide_to_their_place() {
     use crate::anim::{set_level, Level};
-    use crate::playlist as pl;
     use crate::prefs::{set_slider, SMOOTHING};
     let Some(mut b) = ClipBench::new() else { return };
     let start = b.pattern_clip();
@@ -424,7 +423,7 @@ fn snapped_clips_glide_to_their_place() {
         b.set(vec![start]);
         b.drag_move(r0.x + 10.0, y, false);
         b.app.mouse_move(r0.x + 10.0 + b.g.bar_w, y);
-        assert_eq!(pl::clips(&b.app.state.session)[0].position, 2 * b.bar, "the clip is there at once");
+        assert_eq!(b.app.state.playlist.move_preview[&0].position, 2 * b.bar, "the preview is there at once");
         let seen = b.frames("the glide", |b| b.left_of(r0.x - 2.0, r1.right(), y));
         b.app.mouse_up();
         seen
@@ -456,7 +455,7 @@ fn a_long_snap_paints_the_way() {
     b.set(vec![start]);
     b.drag_move(r0.x + 2.0, y, false);
     b.app.mouse_move(r0.x + 2.0 + 3.0 * b.g.bar_w, y);
-    let to = b.g.clip_rect(&crate::edit::playlist::clips(&b.app.state.session)[0]);
+    let to = b.g.clip_rect(&b.app.state.playlist.move_preview[&0]);
     let seen = b.frames("the long glide", |b| b.left_of(r0.x, to.right() + 1.0, y));
     b.app.mouse_up();
     assert!(
@@ -472,7 +471,6 @@ fn a_long_snap_paints_the_way() {
 /// always a step, so that still glides.
 #[test]
 fn a_clip_without_a_magnet_stays_with_the_mouse() {
-    use crate::playlist as pl;
     let Some(mut b) = ClipBench::new() else { return };
     let start = b.pattern_clip();
     let r0 = b.g.clip_rect(&start);
@@ -480,15 +478,15 @@ fn a_clip_without_a_magnet_stays_with_the_mouse() {
     b.set(vec![start]);
     b.drag_move(r0.x + 10.0, y, true);
     b.app.mouse_move(r0.x + 10.0 + 37.0, y);
-    let r1 = b.g.clip_rect(&pl::clips(&b.app.state.session)[0]);
+    let r1 = b.g.clip_rect(&b.app.state.playlist.move_preview[&0]);
     assert!(r1.x > r0.x + 30.0, "it moved: {} to {}", r0.x, r1.x);
     let seen = b.frames("the Alt drag", |b| b.left_of(r0.x - 2.0, r1.right(), y));
     assert_eq!(seen, [r1.x.floor()], "it is under the mouse at once");
     // Two tracks down.
-    let down = model::Clip { track: 5, ..pl::clips(&b.app.state.session)[0] };
+    let down = model::Clip { track: 5, ..b.app.state.playlist.move_preview[&0] };
     let r2 = b.g.clip_rect(&down);
     b.app.mouse_move(r0.x + 10.0 + 37.0, y + (r2.y - r1.y));
-    assert_eq!(pl::clips(&b.app.state.session)[0].track, 5, "it moved down");
+    assert_eq!(b.app.state.playlist.move_preview[&0].track, 5, "the preview moved down");
     let seen = b.frames("the Alt drag down", |b| b.top_of(r1.y - 2.0, r2.bottom(), r1.cx()));
     b.app.mouse_up();
     assert!(seen[0] > r1.y && seen[0] < r2.y, "on its way on the first frame: {seen:?} of {} to {}", r1.y, r2.y);

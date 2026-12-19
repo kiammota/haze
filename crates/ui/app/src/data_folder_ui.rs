@@ -599,9 +599,9 @@ mod tests {
         crate::dialog::fake::answer(Some(other.clone()));
         app.data_folder_pick();
         app.dialog_click(crate::dialog::DHit::Button(0));
-        assert_eq!(app.state.session.path, Some(other.join("song.lemon")));
+        assert_eq!(app.state.session.path, Some(other.join("song.hz")));
         assert!(!app.unsaved());
-        let opened = App::new(Some(other.join("song.lemon")));
+        let opened = App::new(Some(other.join("song.hz")));
         assert_eq!(
             opened.state.session.project.data_folder,
             Some(DataFolder { choice: DataFolder::SPECIFIED, folder: folder_text(&other) })

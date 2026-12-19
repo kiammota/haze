@@ -674,7 +674,7 @@ mod tests {
         assert_eq!(
             keys,
             [
-                ("Merge pattern clips", "Ctrl+G"),
+                ("Merge selected clips", "Ctrl+G"),
                 ("Merge similar pattern clips", "Shift+Ctrl+G"),
                 ("Merge automation clips", "Ctrl+Alt+G")
             ]
