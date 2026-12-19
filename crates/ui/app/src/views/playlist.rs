@@ -302,14 +302,12 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         if let Some(c) = pl::clips(&s.session).get(clip) {
             let label = format!("{} dB", crate::clip_handles::text(c, pl::Handle::Gain));
             let font = Font::new(12);
-            let width = ui.c.text_width(font, &label) + 12.0;
             let body = g.body(c);
             let visible = body.intersect(&grid);
             if visible.w > 0.0 && visible.h > 0.0 {
-                let x = (pl::gain_handle_x(body, grid) - width / 2.0).clamp(grid.x, (grid.right() - width).max(grid.x));
-                let y = (visible.cy() - 10.0).max(grid.y);
-                ui.c.fill_rect(Rect::new(x, y, width, 20.0), ui.t.s(0x20272b));
-                ui.c.text(font, x + 6.0, y + 3.0, ui.t.tx(0xffffff), &label);
+                let r = pl::gain_tooltip_rect(ui.mouse, grid);
+                ui.c.fill_rect(r, ui.t.s(0x20272b));
+                ui.c.text_clip(font, r.x + 6.0, r.y + 3.0, (r.w - 12.0).max(0.0), ui.t.tx(0xffffff), &label);
             }
         }
     }
@@ -1236,13 +1234,7 @@ fn clip_paint(
         if let Some(p) = crate::clip_props::pitch_label(c).filter(|_| kind == PickKind::Audio) {
             name = format!("{name} {p}");
         }
-        let label = (kind == PickKind::Audio)
-            .then(|| format!("{} dB", crate::clip_handles::text(c, pl::Handle::Gain)));
-        let label_w = label.as_ref().map_or(0.0, |v| ui.c.text_width(nf, v) + 6.0);
-        ui.c.text_clip(nf, inner.x + 14.0, ty, (inner.w - 16.0 - label_w).max(0.0), ic, &name);
-        if let Some(label) = label.filter(|_| inner.w >= label_w + 16.0) {
-            ui.c.text_clip(nf, inner.right() - label_w, ty, label_w, ic, &label);
-        }
+        ui.c.text_clip(nf, inner.x + 14.0, ty, (inner.w - 16.0).max(0.0), ic, &name);
     }
     // Content.
     let content = if c.muted { dim(text).with_alpha(90) } else { dim(cc(t, NOTE)) };
@@ -1607,7 +1599,7 @@ fn handles(
     ui.c.fill_polygon(&[(fx_in, body.y), (fx_in + k, body.y), (fx_in, body.y + k)], col(pl::Handle::FadeIn));
     ui.c.fill_polygon(&[(fx_out, body.y), (fx_out - k, body.y), (fx_out, body.y + k)], col(pl::Handle::FadeOut));
     // The gain handle: a half disc on the body's bottom edge (a shape, not a clipped circle: clips are costly).
-    let (gx, gy) = (pl::gain_handle_x(body, g.grid), body.bottom());
+    let (gx, gy) = (pl::gain_handle_x(g.body(c), g.grid), body.bottom());
     let r = if lit(pl::Handle::Gain) { 5.0 } else { 4.0 };
     let half: Vec<(f32, f32)> = (0..=8)
         .map(|k| {

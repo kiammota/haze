@@ -10,6 +10,42 @@ fn consolidation_bounds_respect_selection_and_start_of_playlist() {
 use super::*;
 
 #[test]
+fn gain_handle_hit_follows_visible_clip_after_scroll() {
+    let mut app = app();
+    let s = &mut app.state;
+    s.session.project.get_mut().channels[0].kind = ChannelKind::AudioClip;
+    s.playlist.tool = PlTool::Draw;
+    let ch = s.session.project.channels[0].index;
+    let c = Clip::new(0, 100_000, 0, ClipSource::Channel(ch));
+    arr_mut(&mut s.session).clips = vec![c];
+    let grid = Rect::new(200.0, 100.0, 500.0, 300.0);
+    let full_width = PGeom::new(s, grid).body(&c).w;
+    for scroll in [0.0, 100.0, full_width * 0.5, full_width - 250.0] {
+        s.playlist_scroll.0 = scroll;
+        let g = PGeom::new(s, grid);
+        let body = g.body(&c);
+        let visible = body.intersect(&grid);
+        let x = gain_handle_x(body, grid);
+        assert!((x - visible.cx()).abs() < 0.01);
+        assert_eq!(handle_at(s, &g, 0, x, body.bottom() - 2.0), Some(Handle::Gain));
+    }
+}
+
+#[test]
+fn gain_tooltip_follows_pointer_and_stays_in_grid() {
+    let grid = Rect::new(200.0, 100.0, 500.0, 300.0);
+    let a = gain_tooltip_rect((350.0, 200.0), grid);
+    let b = gain_tooltip_rect((400.0, 230.0), grid);
+    assert_eq!((b.x - a.x, b.y - a.y), (50.0, 30.0));
+    let right = gain_tooltip_rect((698.0, 101.0), grid);
+    assert!(right.right() < 698.0 && right.y >= grid.y);
+    for mouse in [(0.0, 0.0), (698.0, 399.0), (900.0, 600.0)] {
+        let r = gain_tooltip_rect(mouse, grid);
+        assert_eq!(r.intersect(&grid), r);
+    }
+}
+
+#[test]
 fn clicked_clip_animation_keys_are_distinct() {
     assert_ne!(clip_key(0), clip_key(1));
 }

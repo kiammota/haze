@@ -3,6 +3,7 @@ use crate::app::*;
 impl App {
     /// Mouse moved; returns whether a repaint is needed.
     pub fn mouse_move(&mut self, x: f32, y: f32) -> bool {
+        let previous_mouse = self.mouse;
         self.mouse = (x, y);
         self.refresh_external_drop_preview();
         self.hold_moved(x, y);
@@ -24,6 +25,10 @@ impl App {
                 Drag::SlotCopy { .. } => self.invalidate(),
                 Drag::Pl(d) => {
                     if let Some(g) = self.pl_grid {
+                        if matches!(d, crate::playlist::PlDrag::Gain { .. }) {
+                            self.damage_rect(crate::playlist::gain_tooltip_rect(previous_mouse, g));
+                            self.damage_rect(crate::playlist::gain_tooltip_rect(self.mouse, g));
+                        }
                         crate::playlist::drag_move(self, d, g);
                     }
                 }
