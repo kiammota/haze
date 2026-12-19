@@ -12,7 +12,8 @@ use serde_json::{Value, json};
 use crate::plugins::HAZE_TUNE;
 
 const PITCHER: &str = "Pitcher";
-const SPEED_INDEX: u16 = 2;
+// Position of `speed` in HazeTune's parameter list, after correction mode, key and scale.
+const SPEED_INDEX: u16 = 3;
 const MAX_ARCHIVED_STATE: usize = 64 * 1024;
 
 fn state(raw: &[u8], track: u16, slot: u8) -> Vec<u8> {

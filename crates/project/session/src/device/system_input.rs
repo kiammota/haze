@@ -178,7 +178,7 @@ pub fn open(cfg: &AudioCfg, rate: u32, block: Option<u32>) -> Result<SystemInput
             .unwrap_or(own)
     };
     let format = supported.sample_format();
-    let range = supported.buffer_size().clone();
+    let range = *supported.buffer_size();
     let mut config: StreamConfig = supported.into();
     // Through the sound server a stream that asks for no length is buffered for seconds: it asks for the output's.
     let b = block.unwrap_or(512);
@@ -236,15 +236,16 @@ where
     let mut resample = Resampler::new(config.sample_rate, rate, ch);
     device
         .build_input_stream::<T, _, _>(
-            config.clone(),
+            *config,
             move |data: &[T], _| {
                 let frames = data.len() / device_ch;
                 let at = |c: usize, f: usize| data[f * device_ch + c].to_sample::<f32>();
                 match resample.as_mut() {
                     None => input_ring().push(frames, at),
                     Some(r) => {
-                        let out = r.run(frames, at);
-                        input_ring().push(out.len() / ch, |c, f| out[f * ch + c]);
+                        r.run(frames, at, |out| {
+                            input_ring().push(out.len() / ch, |c, f| out[f * ch + c]);
+                        });
                     }
                 }
             },
@@ -253,7 +254,7 @@ where
                 match e.kind() {
                     Xrun | DeviceChanged | RealtimeDenied => {}
                     _ => {
-                        eprintln!("audio input stream error: {e}");
+                        // The backend may call this on its audio thread. Report the failure from the owner.
                         failed.store(true, Ordering::Release);
                     }
                 }
@@ -276,6 +277,9 @@ struct Resampler {
     out: Vec<f32>,
 }
 
+/// Maximum output frames per scratch buffer. Longer callbacks are emitted in chunks.
+const OUTPUT_FRAMES: usize = 32768;
+
 #[cfg_attr(not(feature = "device"), allow(dead_code))]
 impl Resampler {
     fn new(from: u32, to: u32, ch: usize) -> Option<Resampler> {
@@ -285,15 +289,15 @@ impl Resampler {
             ch,
             last: vec![0.0; ch],
             // Room for long blocks made now, not in the callback.
-            out: Vec::with_capacity(ch * 32768),
+            out: Vec::with_capacity(ch * OUTPUT_FRAMES),
         })
     }
 
-    /// The output frames of a block of `frames` input frames, `at(channel, frame)` an input sample (interleaved).
-    fn run(&mut self, frames: usize, at: impl Fn(usize, usize) -> f32) -> &[f32] {
+    /// Resample `frames` input frames, emitting interleaved output in bounded chunks without growing the scratch buffer.
+    fn run(&mut self, frames: usize, at: impl Fn(usize, usize) -> f32, mut emit: impl FnMut(&[f32])) {
         self.out.clear();
         if frames == 0 {
-            return &self.out;
+            return;
         }
         let sample = |s: &Self, c: usize, i: isize| if i < 0 { s.last[c] } else { at(c, i as usize) };
         while self.pos <= (frames - 1) as f64 {
@@ -306,12 +310,18 @@ impl Resampler {
                 self.out.push(a + (b - a) * t);
             }
             self.pos += self.step;
+            if self.out.len() == self.ch * OUTPUT_FRAMES {
+                emit(&self.out);
+                self.out.clear();
+            }
         }
         self.pos -= frames as f64;
         for c in 0..self.ch {
             self.last[c] = at(c, frames - 1);
         }
-        &self.out
+        if !self.out.is_empty() {
+            emit(&self.out);
+        }
     }
 }
 
@@ -327,7 +337,7 @@ mod tests {
         let mut n = 0usize;
         for block in [441usize, 100, 1, 512, 300] {
             let start = n;
-            got.extend_from_slice(r.run(block, |_, f| (start + f) as f32));
+            r.run(block, |_, f| (start + f) as f32, |out| got.extend_from_slice(out));
             n += block;
         }
         let step = 44100.0 / 48000.0;
@@ -337,5 +347,26 @@ mod tests {
         let expected = (n as f64 / step) as usize;
         assert!(got.len().abs_diff(expected) <= 1, "{} frames for {n} in", got.len());
         assert!(Resampler::new(48000, 48000, 2).is_none());
+    }
+
+    /// Even a very large input block does not grow the callback's scratch buffer.
+    #[test]
+    fn resampling_emits_bounded_chunks() {
+        let mut r = Resampler::new(24_000, 48_000, 2).unwrap();
+        let capacity = r.out.capacity();
+        let mut chunks = 0;
+        let mut samples = 0;
+        r.run(
+            OUTPUT_FRAMES + 100,
+            |_, f| f as f32,
+            |out| {
+                assert!(out.len() <= 2 * OUTPUT_FRAMES);
+                chunks += 1;
+                samples += out.len();
+            },
+        );
+        assert!(chunks > 1);
+        assert!(samples >= 4 * OUTPUT_FRAMES);
+        assert_eq!(r.out.capacity(), capacity);
     }
 }

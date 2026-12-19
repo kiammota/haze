@@ -194,6 +194,8 @@ impl Drop for SimOut {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
         if let Some(t) = self.thread.take() {
+            // A device with a long period may be waiting for its next block. Wake it before joining.
+            t.thread().unpark();
             let _ = t.join();
         }
     }
@@ -210,6 +212,9 @@ pub(super) fn open(
     xruns: &Arc<std::sync::atomic::AtomicU64>,
     master: Option<Arc<dyn super::MasterTap>>,
 ) -> Result<Open, String> {
+    if c.block == 0 || c.rate == 0 {
+        return Err("the simulated device needs a nonzero block length and rate".into());
+    }
     let (inbox, outbox, errors) = queues(xruns);
     let mut mix = Mix::new(inbox.clone(), outbox.clone(), master);
     let stop = Arc::new(AtomicBool::new(false));
@@ -228,27 +233,42 @@ pub(super) fn open(
                 let mut last = [0.0f32; 2];
                 while !stop.load(Ordering::Acquire) {
                     let at = due(t0, k, c);
-                    let now = Instant::now();
-                    if at > now {
-                        std::thread::sleep(at - now);
+                    while !stop.load(Ordering::Acquire)
+                        && let Some(wait) = at.checked_duration_since(Instant::now())
+                    {
+                        if wait.is_zero() {
+                            break;
+                        }
+                        std::thread::park_timeout(wait);
+                    }
+                    if stop.load(Ordering::Acquire) {
+                        break;
                     }
                     let woke = Instant::now();
-                    let out = mix.block(c.block as usize);
-                    let peak = out.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+                    let mut peak = 0.0f32;
                     let mut step = 0.0f32;
-                    for f in out.chunks_exact(2) {
-                        step = step.max((f[0] - last[0]).abs()).max((f[1] - last[1]).abs());
-                        last = [f[0], f[1]];
+                    let completed = mix.render_until(c.block as usize, |_, out| {
+                        if stop.load(Ordering::Acquire) {
+                            return false;
+                        }
+                        peak = out.iter().fold(peak, |m, v| m.max(v.abs()));
+                        for f in out.chunks_exact(2) {
+                            step = step.max((f[0] - last[0]).abs()).max((f[1] - last[1]).abs());
+                            last = [f[0], f[1]];
+                        }
+                        if CAPTURE.load(Ordering::Relaxed)
+                            && let Ok(mut a) = AUDIO.lock()
+                            && a.len() < MAX_AUDIO
+                        {
+                            a.extend_from_slice(out);
+                        }
+                        true
+                    });
+                    if !completed {
+                        break;
                     }
                     let done = Instant::now();
                     let xrun = done > at + period;
-                    if CAPTURE.load(Ordering::Relaxed)
-                        && let Ok(mut a) = AUDIO.lock()
-                    {
-                        if a.len() < MAX_AUDIO {
-                            a.extend_from_slice(&out);
-                        }
-                    }
                     keep(at, Block { due: Duration::ZERO, late: woke - at, took: done - woke, peak, xrun, step });
                     if xrun {
                         errors.xrun();
@@ -309,5 +329,20 @@ mod tests {
         assert_eq!(due(t0, 100, c) - t0, Duration::from_secs(1));
         let c = Config { block: 256, rate: 48000 };
         assert_eq!(due(t0, 187_500, c) - t0, Duration::from_secs(1000));
+    }
+
+    /// Switching away from a device interrupts its wait for the next block.
+    #[test]
+    fn stopping_wakes_the_device_thread() {
+        let stop = Arc::new(AtomicBool::new(false));
+        let (ready, waiting) = std::sync::mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            ready.send(()).unwrap();
+            std::thread::park_timeout(Duration::from_secs(60));
+        });
+        waiting.recv_timeout(Duration::from_secs(10)).unwrap();
+        let started = Instant::now();
+        drop(SimOut { stop, thread: Some(thread) });
+        assert!(started.elapsed() < Duration::from_secs(10));
     }
 }

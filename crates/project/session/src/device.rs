@@ -272,6 +272,8 @@ struct Mix {
 impl Mix {
     fn new(inbox: Arc<Queue>, outbox: Arc<Queue>, master: Option<Arc<dyn MasterTap>>) -> Mix {
         crate::audio_log::init();
+        // A source can read inputs before an input stream is opened. Initialize the ring off the callback.
+        let _ = input_ring();
         Mix {
             sources: Vec::with_capacity(MAX_SOURCES),
             inbox,
@@ -292,9 +294,33 @@ impl Mix {
         self.sum.reserve(self.width * MAX_FRAMES);
     }
 
-    /// The next `frames` frames of every source, summed (interleaved, `width` channels, not clipped).
-    fn block(&mut self, frames: usize) -> &[f32] {
-        let block_idx = BLOCKS.fetch_add(1, Ordering::Relaxed) + 1;
+    /// Render even a device buffer larger than the preallocated mix without growing it on the callback.
+    /// Each chunk gets its own block number so the master tap keeps their frames in order.
+    #[cfg(any(feature = "device", test))]
+    fn render(&mut self, frames: usize, mut write: impl FnMut(usize, &[f32])) {
+        self.render_until(frames, |offset, block| {
+            write(offset, block);
+            true
+        });
+    }
+
+    /// As `render`, but allows the simulated device to stop between chunks when it is being closed.
+    fn render_until(&mut self, frames: usize, mut write: impl FnMut(usize, &[f32]) -> bool) -> bool {
+        let mut offset = 0;
+        while offset < frames {
+            let n = (frames - offset).min(MAX_FRAMES);
+            let block_idx = BLOCKS.fetch_add(1, Ordering::Relaxed) + 1;
+            if !write(offset, self.mix_block(n, block_idx)) {
+                return false;
+            }
+            offset += n;
+        }
+        true
+    }
+
+    /// The next bounded block, summed (interleaved, `width` channels, not clipped).
+    fn mix_block(&mut self, frames: usize, block_idx: u64) -> &[f32] {
+        debug_assert!(frames <= MAX_FRAMES);
         while self.sources.len() < MAX_SOURCES {
             match self.inbox.pop() {
                 Some(s) => self.sources.push(s),
@@ -334,6 +360,12 @@ impl Mix {
             m.on_block(&self.sum, w, block_idx, std::time::Instant::now());
         }
         &self.sum
+    }
+
+    #[cfg(test)]
+    fn block(&mut self, frames: usize) -> &[f32] {
+        let block_idx = BLOCKS.fetch_add(1, Ordering::Relaxed) + 1;
+        self.mix_block(frames, block_idx)
     }
 }
 
@@ -424,7 +456,7 @@ impl engine::DeviceInput for InputReader {
         if ch == 0 || opened != self.opened {
             (self.at, self.opened) = (None, opened);
         }
-        if ch == 0 || out.len() % ch != 0 {
+        if ch == 0 || !out.len().is_multiple_of(ch) {
             out.fill(0.0);
             return;
         }
@@ -1174,20 +1206,23 @@ where
     };
     device
         .build_output_stream::<T, _, _>(
-            config.clone(),
+            *config,
             move |out: &mut [T], _| {
                 #[cfg(target_os = "linux")]
                 if callback_tid.load(std::sync::atomic::Ordering::Relaxed) == 0 {
                     callback_tid.store(crate::rt::tid(), std::sync::atomic::Ordering::Release);
                 }
-                let stereo = mix.block(out.len() / channels);
-                // Left and right on the first two channels (a mono device gets the left), silence on the others.
-                for (frame, s) in out.chunks_mut(channels).zip(stereo.chunks_exact(2)) {
-                    for (c, slot) in frame.iter_mut().enumerate() {
-                        let v = if c < 2 { s[c] } else { 0.0 };
-                        *slot = T::from_sample(v.clamp(-1.0, 1.0));
+                mix.render(out.len() / channels, |offset, stereo| {
+                    let start = offset * channels;
+                    let end = start + stereo.len() / 2 * channels;
+                    // Left and right on the first two channels (a mono device gets the left), silence on the others.
+                    for (frame, s) in out[start..end].chunks_exact_mut(channels).zip(stereo.chunks_exact(2)) {
+                        for (c, slot) in frame.iter_mut().enumerate() {
+                            let v = if c < 2 { s[c] } else { 0.0 };
+                            *slot = T::from_sample(v.clamp(-1.0, 1.0));
+                        }
                     }
-                }
+                });
             },
             move |e| errors.report(e),
             None,
@@ -1311,15 +1346,27 @@ mod tests {
         assert_eq!((outbox.len(), m.sources.len()), (1, 1));
     }
 
-    /// A block longer than the reserved room still plays (the mix grows rather than cut it).
+    /// A device buffer longer than the reserved room is rendered in bounded chunks.
     #[test]
     fn a_long_block_plays_whole() {
         let (mut m, inbox, _) = mix(2);
         let (a, _, _) = level(0.5);
         assert!(inbox.push(a).is_ok());
-        let got = m.block(MAX_FRAMES + 100);
-        assert_eq!(got.len(), 2 * (MAX_FRAMES + 100));
-        assert!(got.iter().all(|v| *v == 0.5));
+        let capacity = (m.one.capacity(), m.sum.capacity());
+        let mut offsets = Vec::new();
+        m.render(MAX_FRAMES + 100, |offset, got| {
+            offsets.push(offset);
+            assert_eq!(got.len(), if offset == 0 { 2 * MAX_FRAMES } else { 200 });
+            assert!(got.iter().all(|v| *v == 0.5));
+        });
+        assert_eq!(offsets, [0, MAX_FRAMES]);
+        assert_eq!(capacity, (m.one.capacity(), m.sum.capacity()));
+        let mut chunks = 0;
+        assert!(!m.render_until(usize::MAX, |_, _| {
+            chunks += 1;
+            false
+        }));
+        assert_eq!(chunks, 1);
     }
 
     /// A stream rendering ahead of the device, a tick at a time, reads every input frame once and in order, however its

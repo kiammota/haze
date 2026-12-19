@@ -523,7 +523,12 @@ impl Started {
             let p = self.render.GetBuffer(frames)?;
             // Safety: Windows lends `frames` frames of the stream's format at `p` until `ReleaseBuffer`.
             let out = std::slice::from_raw_parts_mut(p, frames as usize * self.channels * self.format.bytes());
-            write(out, mix.block(frames as usize), self.channels, self.format);
+            let stride = self.channels * self.format.bytes();
+            mix.render(frames as usize, |offset, samples| {
+                let start = offset * stride;
+                let end = start + samples.len() / 2 * stride;
+                write(&mut out[start..end], samples, self.channels, self.format);
+            });
             self.render.ReleaseBuffer(frames, 0)
         }
     }

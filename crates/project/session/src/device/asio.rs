@@ -160,6 +160,8 @@ pub fn open(
     let halves = Halves(stream.buffer_infos.iter().map(|b| b.buffers.map(|p| p as usize)).collect());
     let width = 2 * (channels / 2).max(1);
     input_ring().open(in_halves.0.len(), frames);
+    // Capture owns a large ring. Initialize it before the driver can enter the callback.
+    let capture = crate::capture::capture();
     let callback = driver.add_callback(move |info| {
         let half = (info.buffer_index & 1) as usize;
         // The block's inputs first, so the streams rendering the next one hear them; the capture's too, while One-click
@@ -174,20 +176,30 @@ pub fn open(
                 decode(b, in_format, in_big)
             };
             input_ring().push(frames, at);
-            let cap = crate::capture::capture();
-            if cap.on() {
-                cap.push(frames, at);
+            if capture.on() {
+                capture.push(frames, at);
             }
         }
-        let sum = mix.block(frames);
-        // One output: both sides (`Side::Both`).
-        let mono = halves.0.len() == 1;
-        for (ch, b) in halves.0.iter().enumerate() {
-            let side = if mono { Side::Both } else { Side::One(ch) };
-            // Safety: the driver's buffer holds `frames` samples of `format` until the buffers are disposed of, which
-            // only happens after this callback is removed (`AsioOut::drop`).
-            unsafe { write(b[half] as *mut u8, sum, width, side, frames, format, big) };
-        }
+        mix.render(frames, |offset, sum| {
+            // One output: both sides (`Side::Both`).
+            let mono = halves.0.len() == 1;
+            for (ch, b) in halves.0.iter().enumerate() {
+                let side = if mono { Side::Both } else { Side::One(ch) };
+                // Safety: the driver's buffer holds `frames` samples until after this callback is removed.
+                // This chunk starts at `offset` and stays within that buffer.
+                unsafe {
+                    write(
+                        (b[half] as *mut u8).add(offset * format.bytes()),
+                        sum,
+                        width,
+                        side,
+                        sum.len() / width,
+                        format,
+                        big,
+                    )
+                };
+            }
+        });
     });
     // Drivers may ask to be reset while they start; that is not a reason to open them anew.
     let started = Arc::new(AtomicBool::new(false));
