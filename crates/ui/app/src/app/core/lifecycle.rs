@@ -41,7 +41,7 @@ impl App {
                 menu_open: None,
                 menu_sub: None,
                 lane_menu: false,
-                settings: views::settings::SettingsUi {
+                settings: crate::settings_window::SettingsUi {
                     native: session::native::settings_shown(),
                     ..Default::default()
                 },

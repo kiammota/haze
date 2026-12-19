@@ -100,7 +100,7 @@ pub struct State {
     /// Piano roll event panel Control menu.
     pub lane_menu: bool,
     /// Settings window (OPTIONS > ... settings, F10 / F11).
-    pub settings: views::settings::SettingsUi,
+    pub settings: crate::settings_window::SettingsUi,
     /// The `.flstheme` that colours the Classic design, as its file holds it; `None`: none (the stock Dark look, or a
     /// Haze `theme.txt`). Theme ▸ Options rewrite it (spec: ui/settings-choices.md "Light mode and clip note
     /// colours").

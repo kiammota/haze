@@ -9,6 +9,9 @@
 use crate::app::App;
 use crate::prefs::*;
 
+mod state;
+pub use state::{InfoEdit, InfoField, SettingsUi};
+
 /// The grey, unclickable heading rows of combo `c`'s menu: (the choice each stands above, its text).
 fn headings(c: &Combo) -> &'static [(usize, &'static str)] {
     if c.key == RESAMPLING_QUALITY.key {
