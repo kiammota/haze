@@ -39,7 +39,7 @@ def revision():
         return None, None
 
 
-def run_steps(steps, *, label, timeout, report_path=None, context=None):
+def run_steps(steps, *, label, timeout, report_path=None, context=None, downloads=None):
     if timeout <= 0:
         raise ValueError("timeout must be positive")
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
@@ -49,6 +49,8 @@ def run_steps(steps, *, label, timeout, report_path=None, context=None):
     report = {"schema": 1, "profile": label, "commit": commit, "dirty": dirty,
               "system": platform.system(), "machine": platform.machine(), "steps": [], "logs": str(output),
               "context": context or {}}
+    if downloads is not None:
+        report["downloads"] = downloads
     statuses = {}
     interrupted = False
     for step in steps:

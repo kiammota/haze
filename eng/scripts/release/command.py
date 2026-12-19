@@ -19,7 +19,7 @@ REQUIRED = {"format", "syntax", "python", "check", "clippy", "plugins", "rust_te
             "native_evidence", "artifacts", "gpu"}
 
 
-def verify_report(path, commit, channel, version):
+def verify_report(path, commit, channel, version, artifacts=None):
     report = json.loads(path.read_text(encoding="utf-8"))
     if (report.get("schema"), report.get("profile"), report.get("commit"), report.get("dirty")) != (
             1, "release", commit, False):
@@ -31,18 +31,25 @@ def verify_report(path, commit, channel, version):
                      or not steps.get(name, {}).get("required"))
     if missing or any(step.get("status") != "passed" for step in steps.values() if step.get("required")):
         raise ValueError("Release validation did not pass: " + ", ".join(missing))
+    if artifacts is not None:
+        from eng.scripts.release.candidate import hashes
+
+        if report.get("downloads") != hashes(artifacts, channel, version):
+            raise ValueError("Downloads differ from the validated candidate")
 
 
 def main(argv=None):
     argv = list(argv or ["plan"])
     if argv[0] in ("-h", "--help"):
         parser = argparse.ArgumentParser(description=__doc__)
-        parser.add_argument("operation", choices=("plan", "verify", "gate", "manifest"), nargs="?")
+        parser.add_argument("operation", choices=("plan", "verify", "gate", "manifest", "stage"), nargs="?")
         parser.print_help()
         return 0
     operation = argv.pop(0)
     if operation == "manifest":
         return dispatch("eng.scripts.release.manifest", argv)
+    if operation == "stage":
+        return dispatch("eng.scripts.release.candidate", argv)
     if operation == "verify":
         if "--profile" in argv:
             raise ValueError("Release verification always uses the release profile")
@@ -50,15 +57,16 @@ def main(argv=None):
     if operation == "gate":
         parser = argparse.ArgumentParser(description="Require a successful release validation report")
         parser.add_argument("--report", type=Path, required=True)
+        parser.add_argument("--artifacts", type=Path, required=True)
         parser.add_argument("--commit", required=True)
         parser.add_argument("--channel", choices=("stable", "nightly"), required=True)
         parser.add_argument("--version", required=True)
         args = parser.parse_args(argv)
-        verify_report(args.report, args.commit, args.channel, args.version)
+        verify_report(args.report, args.commit, args.channel, args.version, args.artifacts)
         print("Release validation report verified")
         return 0
     if operation != "plan":
-        raise ValueError("Expected plan, verify, gate or manifest")
+        raise ValueError("Expected plan, verify, gate, manifest or stage")
     parser = argparse.ArgumentParser(description="Preview a release plan without publishing")
     parser.add_argument("--dry-run", action="store_true", help="Planning is always a dry run")
     parser.add_argument("--ci", action="store_true", help="Use the release workflow environment and output")

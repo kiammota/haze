@@ -5,9 +5,11 @@
 """Run quick, standard, full or release validation with explicit evidence."""
 
 import argparse
+import contextlib
 import dataclasses
 import json
 import platform
+import tempfile
 import uuid
 from pathlib import Path
 
@@ -128,9 +130,24 @@ def main(argv=None):
     if args.jobs < 1 or args.timeout <= 0:
         parser.error("jobs and timeout must be positive")
     commit, _ = revision()
-    steps = make_steps(args, commit=commit)
     if args.plan:
+        steps = make_steps(args, commit=commit)
         print(json.dumps([dataclasses.asdict(step) for step in steps], indent=2))
         return 0
     context = {"channel": args.channel, "version": args.version} if args.profile == "release" else {}
-    return run_steps(steps, label=args.profile, timeout=args.timeout, report_path=args.report, context=context)
+    with contextlib.ExitStack() as stack:
+        downloads, snapshot_error = None, None
+        if args.profile == "release" and args.artifacts and args.channel and args.version:
+            from eng.scripts.release.candidate import snapshot
+
+            try:
+                private = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="haze-candidate-"))) / "dist"
+                downloads = snapshot(args.artifacts, private, args.channel, args.version)
+                args.artifacts = private
+            except (OSError, ValueError) as error:
+                snapshot_error = str(error)
+        steps = make_steps(args, commit=commit)
+        if snapshot_error:
+            next(step for step in steps if step.name == "artifacts").blocked = f"Cannot snapshot candidate: {snapshot_error}"
+        return run_steps(steps, label=args.profile, timeout=args.timeout, report_path=args.report, context=context,
+                         downloads=downloads)
