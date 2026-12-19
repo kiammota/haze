@@ -18,6 +18,8 @@ O DSP combina os canais para estimar a fundamental. Usa autocorrelação normali
 
 A síntese usa sobreposição e soma de grãos sincronizados aos períodos estimados. O estéreo compartilha as posições de leitura. A distância entre os centros de síntese determina a afinação. A velocidade de leitura dentro do grão determina o ajuste espectral. As trajetórias, o desvio e os níveis passam ao editor por atômicos. O editor usa Canvas e os tokens do tema ativo.
 
+Saltos grandes de período precisam persistir por três análises antes de mover a grade de síntese. Estimativas instáveis afastam o sinal processado. Quando a correção cruza zero, a grade continua ativa por até 60 ms para evitar trocas rápidas de fase entre os caminhos. O retorno ao sinal seco usa uma transição gradual. Resíduos automáticos de até 3 cents não iniciam uma nova grade de grãos. Transposição e alvos manuais mantêm o limiar de 0,5 cent.
+
 O DSP e os eventos MIDI usam armazenamento reservado na ativação. O callback do efeito não aloca, adquire locks ou acessa o disco. A latência fixa de 35 ms é comunicada ao host e aplicada aos dois caminhos do Mix. São 1680 amostras a 48 kHz, antes dos buffers e conversores da interface de áudio. O efeito aceita mono ou estéreo e frequências de amostragem de 8 a 384 kHz.
 
 ## Importação do Pitcher
@@ -63,6 +65,15 @@ produzir grandes saltos mesmo em uma nota afinada. O teste
 `steady_in_tune_voice_does_not_chatter_between_dry_and_psola` compara a saída
 com a entrada atrasada. O teste `overlap_add_preserves_headroom_and_delayed_bypass_at_all_rates`
 verifica picos e bypass em sinais próximos e acima de 0 dBFS, sem limitar o sinal.
+
+O teste `pitch_glides_across_zero_do_not_switch_between_out_of_phase_paths`
+mede a curvatura entre amostras durante um glissando harmônico com Retune Speed
+de 0 ms. A 48 kHz, a troca anterior entre caminhos atingiu **0,0448** de curvatura
+máxima. Com a continuidade da grade, a medição foi **0,00623**. O teste
+`bypass_after_pitch_shift_releases_without_a_click` cobre a saída da correção.
+`isolated_pitch_estimates_do_not_move_the_grain_grid` verifica a rejeição de
+saltos isolados e a aceitação de mudanças persistentes. Esses testes não avaliam
+a reprodução completa no host ou a gravação de uma produção específica.
 
 Para medir uma gravação autorizada, converta-a para PCM mono float32 a 48 kHz e
 aponte `HAZE_TUNE_VOICE_F32` para o arquivo bruto. O teste é opcional e verifica

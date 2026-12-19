@@ -86,6 +86,10 @@ pub struct Tune {
     mix_follow: f32,
     voice: f32,
     target_voice: f32,
+    shift_hold: usize,
+    tracked: Option<(f32, f32)>,
+    pending: Option<(f32, usize)>,
+    unstable_hops: usize,
     mix: f32,
     period: f32,
     correction: f32,
@@ -125,6 +129,10 @@ impl Tune {
             mix_follow: coefficient(0.002),
             voice: 0.0,
             target_voice: 0.0,
+            shift_hold: 0,
+            tracked: None,
+            pending: None,
+            unstable_hops: 0,
             mix: 0.0,
             period: rate / 180.0,
             correction: 0.0,
@@ -155,12 +163,18 @@ impl Tune {
         self.envelope = 0.0;
         self.voice = 0.0;
         self.target_voice = 0.0;
+        self.shift_hold = 0;
+        self.tracked = None;
+        self.pending = None;
+        self.unstable_hops = 0;
         self.mix = 0.0;
         self.period = self.rate / 180.0;
         self.correction = 0.0;
         self.ratio = 1.0;
         self.formant_ratio = 1.0;
         self.target = None;
+        self.sustained = 0.0;
+        self.pitch_center = 0.0;
         self.epoch = None;
         self.phase_offset = 0.0;
         self.next_grain = None;
@@ -215,10 +229,52 @@ impl Tune {
         Some(((lag as f32 + offset) * step as f32, b))
     }
 
+    /// Require a large pitch jump to persist before moving the synthesis grid.
+    /// Short correlation peaks from consonants and competing harmonics can
+    /// otherwise send the grains between unrelated periods on every hop.
+    fn track(&mut self, estimate: Option<(f32, f32)>) -> Option<(f32, f32)> {
+        let distance = |a: f32, b: f32| (12.0 * (a / b).log2()).abs();
+        let Some((period, confidence)) = estimate else {
+            self.pending = None;
+            self.unstable_hops = self.unstable_hops.saturating_add(1);
+            if self.unstable_hops >= 3 {
+                self.tracked = None;
+            }
+            return None;
+        };
+        let Some((previous, previous_confidence)) = self.tracked else {
+            self.tracked = Some((period, confidence));
+            self.pending = None;
+            self.unstable_hops = 0;
+            return self.tracked;
+        };
+        if distance(period, previous) <= 5.0 {
+            self.tracked = Some((period, confidence));
+            self.pending = None;
+            self.unstable_hops = 0;
+            return self.tracked;
+        }
+        self.unstable_hops = self.unstable_hops.saturating_add(1);
+        let count = self.pending.filter(|(p, _)| distance(period, *p) <= 2.0).map_or(1, |(_, n)| n + 1);
+        self.pending = Some((period, count));
+        if count >= 3 {
+            self.tracked = Some((period, confidence));
+            self.pending = None;
+            self.unstable_hops = 0;
+            self.tracked
+        } else if self.unstable_hops < 3 {
+            Some((previous, previous_confidence))
+        } else {
+            None
+        }
+    }
+
     fn analyze(&mut self, time: i64, settings: Settings, manual: Option<f32>) -> Pitch {
-        let Some((period, confidence)) = self.estimate(time, settings) else {
+        let estimate = self.estimate(time, settings);
+        let Some((period, confidence)) = self.track(estimate) else {
             self.target = None;
             self.target_voice = 0.0;
+            self.shift_hold = 0;
             return Pitch::default();
         };
         self.period = period;
@@ -227,6 +283,7 @@ impl Tune {
             self.target = None;
             self.target_voice = 0.0;
             self.correction = 0.0;
+            self.shift_hold = 0;
             return Pitch { input, output: input, target: input, confidence: confidence.clamp(0.0, 1.0) };
         }
         let target = match manual {
@@ -261,8 +318,22 @@ impl Tune {
         self.correction += (goal.clamp(-24.0, 24.0) - self.correction) * speed;
         self.ratio = (self.correction / 12.0).exp2();
         self.formant_ratio = (settings.formant / 12.0).exp2() * if settings.preserve { 1.0 } else { self.ratio };
-        let shifted = self.correction.abs() > 0.005 || (self.formant_ratio - 1.0).abs() > 0.0005;
-        self.target_voice = if shifted { ((confidence - 0.49) * 3.8).clamp(0.0, 1.0) } else { 0.0 };
+        // Automatic estimates on an already tuned voice can wobble by a few
+        // cents. Preserve small intentional transpose and manual adjustments.
+        let threshold = if settings.transpose != 0.0 || manual.is_some() { 0.005 } else { 0.03 };
+        let shifted = self.correction.abs() > threshold || (self.formant_ratio - 1.0).abs() > 0.0005;
+        // A correction crossing zero must not switch to the dry path while
+        // the synthesis phase is still displaced from it. Keep the grain grid
+        // running across short crossings and release it smoothly on bypass.
+        if shifted {
+            self.shift_hold = (self.rate * 0.060 / self.hop as f32).ceil() as usize;
+        } else if target.is_none() {
+            self.shift_hold = 0;
+        } else {
+            self.shift_hold = self.shift_hold.saturating_sub(1);
+        }
+        self.target_voice =
+            if shifted || self.shift_hold > 0 { ((confidence - 0.49) * 3.8).clamp(0.0, 1.0) } else { 0.0 };
         Pitch {
             input,
             output: input + self.correction,
@@ -349,8 +420,14 @@ impl Tune {
         let pitch = (time % self.hop as i64 == 0).then(|| self.analyze(time, settings, manual));
         let dry = self.ring[time as usize & self.index_mask];
         self.mix += (settings.mix - self.mix) * self.mix_follow;
-        let target = self.target_voice * (1.0 - self.power[time as usize & self.index_mask]);
-        self.voice += (target - self.voice) * if target < self.voice { self.attack } else { self.mix_follow };
+        let transient = self.power[time as usize & self.index_mask];
+        let target = self.target_voice * (1.0 - transient);
+        let follow = if target < self.voice {
+            if transient > 0.0 && self.target_voice > 0.0 { self.attack } else { self.release }
+        } else {
+            self.mix_follow
+        };
+        self.voice += (target - self.voice) * follow;
         let now = time as f64;
         if self.voice <= 0.0001 && self.target_voice == 0.0 {
             self.next_grain = None;

@@ -363,6 +363,86 @@ fn pitch_target_and_bypass_transitions_do_not_click() {
     }
 }
 
+#[test]
+fn pitch_glides_across_zero_do_not_switch_between_out_of_phase_paths() {
+    for rate in [44100.0, 48000.0, 96000.0] {
+        let mut tune = Tune::new(rate);
+        let settings = Settings { mask: note_mask(0, 1, 0xfff), ..hard() };
+        let mut phase = 0.0f64;
+        let mut output = Vec::new();
+        for i in 0..(rate * 2.0) as usize {
+            let time = i as f64 / f64::from(rate);
+            let frequency = 329.6276 * ((std::f64::consts::TAU * 2.0 * time).sin() * 2.0 / 12.0).exp2();
+            phase += std::f64::consts::TAU * frequency / f64::from(rate);
+            let blend = (std::f64::consts::TAU * 4.0 * time).sin() * 0.5 + 0.5;
+            let x = (0.5 * phase.sin()
+                + 0.3 * (2.0 * phase).sin()
+                + 0.12 * (3.0 * phase).cos()
+                + 0.02 * (4.0 * phase).sin() * blend) as f32;
+            output.push(tune.process([x; 2], settings, None).0[0]);
+        }
+        let start = (rate * 0.15) as usize;
+        let curvature = output[start..].windows(3).map(|w| (w[2] - 2.0 * w[1] + w[0]).abs()).fold(0.0_f32, f32::max);
+        let limit = 0.012 * (48000.0 / rate).powi(2);
+        eprintln!("{rate} Hz glide: maximum sample curvature {curvature}, limit {limit}");
+        assert!(curvature < limit, "phase switching click at {rate} Hz: {curvature}");
+    }
+}
+
+#[test]
+fn bypass_after_pitch_shift_releases_without_a_click() {
+    let rate = 48000.0;
+    let mut tune = Tune::new(rate);
+    let mut output = Vec::new();
+    for i in 0..24000 {
+        let phase = TAU * 220.0 * i as f32 / rate;
+        let x = 0.65 * phase.sin() + 0.15 * (2.0 * phase).sin();
+        let settings = Settings { mask: 0, transpose: if i < 14000 { 7.0 } else { 0.0 }, ..hard() };
+        output.push(tune.process([x; 2], settings, None).0[0]);
+    }
+    let curvature = output[14000..16000].windows(3).map(|w| (w[2] - 2.0 * w[1] + w[0]).abs()).fold(0.0_f32, f32::max);
+    eprintln!("Bypass release maximum sample curvature {curvature}");
+    assert!(curvature < 0.012, "bypass release click: {curvature}");
+}
+
+#[test]
+fn isolated_pitch_estimates_do_not_move_the_grain_grid() {
+    let mut tune = Tune::new(48000.0);
+    let period = |midi: f32| 48000.0 / hz(midi);
+    let a = period(57.0);
+    let octave = period(69.0);
+    assert_eq!(tune.track(Some((a, 0.95))), Some((a, 0.95)));
+    assert_eq!(tune.track(Some((octave, 0.8))), Some((a, 0.95)));
+    assert_eq!(tune.track(Some((a, 0.95))), Some((a, 0.95)));
+    assert_eq!(tune.track(Some((octave, 0.95))), Some((a, 0.95)));
+    assert_eq!(tune.track(Some((octave, 0.95))), Some((a, 0.95)));
+    assert_eq!(tune.track(Some((octave, 0.95))), Some((octave, 0.95)));
+    for _ in 0..3 {
+        assert_eq!(tune.track(None), None);
+    }
+    assert_eq!(tune.track(Some((a, 0.95))), Some((a, 0.95)));
+}
+
+#[test]
+fn small_explicit_transpose_is_still_rendered() {
+    let rate = 48000.0;
+    let mut tune = Tune::new(rate);
+    let mut input = Vec::new();
+    let mut error = 0.0f64;
+    let mut count = 0;
+    for i in 0..(rate * 1.5) as usize {
+        let x = (TAU * 440.0 * i as f32 / rate).sin() * 0.4;
+        input.push(x);
+        let y = tune.process([x; 2], Settings { mask: 0, transpose: 0.02, ..hard() }, None).0[0];
+        if i > rate as usize {
+            error += f64::from(y - input[i - tune.latency()]).powi(2);
+            count += 1;
+        }
+    }
+    let rms = (error / f64::from(count)).sqrt();
+    assert!(rms > 0.1, "explicit two-cent transpose was bypassed: {rms}");
+}
+
 /// Optional real recording: mono, 48 kHz, little-endian float32 PCM. See docs/haze-tune.md.
 #[test]
 #[ignore = "requires HAZE_TUNE_VOICE_F32 recording"]
