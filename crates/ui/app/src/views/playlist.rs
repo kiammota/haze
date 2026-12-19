@@ -1356,6 +1356,15 @@ fn pattern_notes(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, n: u16, body: Body
 
 #[cfg(test)]
 mod waveform_tests {
+    #[test]
+    fn fade_curve_samples_only_visible_width() {
+        let grid = ui::Rect::new(100.0, 0.0, 400.0, 80.0);
+        let pts = super::fade_points(-1_000_000.0, 1_000_000.0, 0.0, false, grid, 60.0, 40.0);
+        assert!(pts.len() <= 202);
+        assert_eq!((pts.first().unwrap().0, pts.last().unwrap().0), (100.0, 500.0));
+        assert!((pts[0].1 - 40.0).abs() < 0.01);
+        assert!(super::fade_points(-100.0, 0.0, 0.0, false, grid, 60.0, 40.0).is_empty());
+    }
 
     #[test]
     fn gain_handle_tracks_visible_clip() {
@@ -1451,6 +1460,24 @@ mod waveform_tests {
 
 }
 
+/// Sample a fade only across the visible grid, preserving its position in the full clip.
+fn fade_points(x0: f64, x1: f64, tension: f32, out: bool, grid: Rect, bottom: f64, height: f64) -> Vec<(f32, f32)> {
+    let left = x0.max(f64::from(grid.x));
+    let right = x1.min(f64::from(grid.right()));
+    if !left.is_finite() || !right.is_finite() || right <= left || x1 <= x0 {
+        return Vec::new();
+    }
+    let n = ((right - left) / 2.0).ceil().max(2.0) as usize;
+    (0..=n)
+        .map(|k| {
+            let x = left + (right - left) * k as f64 / n as f64;
+            let u = ((x - x0) / (x1 - x0)).clamp(0.0, 1.0);
+            let u = if out { 1.0 - u } else { u };
+            (pl::snap(x), pl::snap(bottom - model::fade_curve(u, f64::from(tension)) * height))
+        })
+        .collect()
+}
+
 /// An audio clip's fade curves, and its handles while the mouse is over it (§9a): fade triangles at the top
 /// corners (at the fades' ends), tension rings in the middle of each curve, the gain half-circle at the bottom. A
 /// crossfade is drawn by its later clip, over both bodies: an X of the two fades across the overlap, with its handle
@@ -1467,15 +1494,10 @@ fn fades(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, edges: Body, wav
     // Points on the drawing grid, from the body's true edges (`Body`).
     let (bottom, h) = (f64::from(body.bottom()), f64::from(body.h));
     let curve = |ui: &mut Ui, xa: f64, xb: f64, t: f32, out: bool| {
-        let n = ((xb - xa) / 2.0).ceil().max(2.0) as usize;
-        let pts: Vec<(f32, f32)> = (0..=n)
-            .map(|k| {
-                let u = k as f64 / n as f64;
-                let x = if out { 1.0 - u } else { u };
-                (pl::snap(xa + (xb - xa) * u), pl::snap(bottom - model::fade_curve(x, f64::from(t)) * h))
-            })
-            .collect();
-        ui.c.polyline(&pts, 1.4, white.with_alpha(230));
+        let pts = fade_points(xa, xb, t, out, g.grid, bottom, h);
+        if pts.len() > 1 {
+            ui.c.polyline(&pts, 1.4, white.with_alpha(230));
+        }
     };
     // This clip's crossfade with an earlier clip, and whether a later clip draws this clip's fade-out in its own.
     let xf = pl::crossfade(&s.session, g, i);
