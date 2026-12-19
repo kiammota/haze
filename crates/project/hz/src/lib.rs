@@ -605,7 +605,12 @@ fn write_atomic_impl(
     let mut metrics = WriteMetrics::default();
     let old_manifest_and_index = if incremental { read_manifest_and_index(target).ok() } else { None };
     let old_index = old_manifest_and_index.as_ref().map(|(_, index)| index);
-    let reused_payloads = load_reused_payload_cache(target, old_index);
+    let old_entries: BTreeMap<_, _> =
+        old_index.into_iter().flat_map(|index| &index.chunks).map(|entry| (entry.name.as_str(), entry)).collect();
+    // Keep the previous archive open and copy only the chunks actually reused. Loading every
+    // payload here can consume the size of the entire project on each incremental save.
+    let mut reused_archive =
+        old_index.and_then(|_| File::open(target).ok()).and_then(|file| ZipArchive::new(file).ok());
     let saved_project_id = old_manifest_and_index
         .as_ref()
         .map(|(manifest, _)| manifest.project_id.clone())
@@ -760,8 +765,8 @@ fn write_atomic_impl(
             &mut chunks,
             "project",
             1,
-            old_index,
-            &reused_payloads,
+            &old_entries,
+            &mut reused_archive,
             &mut metrics,
         )?;
         if !patterns.is_empty() {
@@ -774,8 +779,8 @@ fn write_atomic_impl(
                 &mut chunks,
                 "compact-patterns",
                 1,
-                old_index,
-                &reused_payloads,
+                &old_entries,
+                &mut reused_archive,
                 &mut metrics,
             )?;
             if let Some(chunk) = chunks.last_mut() {
@@ -792,8 +797,8 @@ fn write_atomic_impl(
                 &mut chunks,
                 "compact-automations",
                 1,
-                old_index,
-                &reused_payloads,
+                &old_entries,
+                &mut reused_archive,
                 &mut metrics,
             )?;
             if let Some(chunk) = chunks.last_mut() {
@@ -818,8 +823,8 @@ fn write_atomic_impl(
                 &mut chunks,
                 "plugin-state",
                 1,
-                old_index,
-                &reused_payloads,
+                &old_entries,
+                &mut reused_archive,
                 &mut metrics,
             )?;
         }
@@ -871,8 +876,8 @@ fn write_atomic_impl(
                 &mut chunks,
                 "asset",
                 1,
-                old_index,
-                &reused_payloads,
+                &old_entries,
+                &mut reused_archive,
                 &mut metrics,
             )?;
         }
@@ -923,6 +928,8 @@ fn write_atomic_impl(
         file.sync_all().map_err(|e| e.to_string())?;
         Ok(metrics)
     })();
+    // Release the old project before replacing it on platforms that lock open files.
+    drop(reused_archive);
     let mut metrics = match result {
         Ok(metrics) => metrics,
         Err(error) => {
@@ -991,24 +998,6 @@ fn write_entry(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn load_reused_payload_cache(target: &Path, old_index: Option<&Index>) -> BTreeMap<String, (Vec<u8>, ChunkEntry)> {
-    let mut cache = BTreeMap::new();
-    let Some(index) = old_index else { return cache };
-    let Ok(file) = File::open(target) else { return cache };
-    let Ok(mut zip) = ZipArchive::new(file) else { return cache };
-    for entry in &index.chunks {
-        if let Ok(mut old) = zip.by_name(&entry.name) {
-            if old.size() <= MAX_CHUNK_BYTES {
-                let mut payload = Vec::new();
-                if old.read_to_end(&mut payload).is_ok() {
-                    cache.insert(entry.name.clone(), (payload, entry.clone()));
-                }
-            }
-        }
-    }
-    cache
-}
-
 fn write_entry_incremental(
     zip: &mut ZipWriter<File>,
     name: &str,
@@ -1016,46 +1005,53 @@ fn write_entry_incremental(
     chunks: &mut Vec<ChunkEntry>,
     kind: &str,
     version: u32,
-    old_index: Option<&Index>,
-    reused_payloads: &BTreeMap<String, (Vec<u8>, ChunkEntry)>,
+    old_entries: &BTreeMap<&str, &ChunkEntry>,
+    reused_archive: &mut Option<ZipArchive<File>>,
     metrics: &mut WriteMetrics,
 ) -> Result<(), String> {
     let hash = sha256_hex(bytes);
-    let reused = old_index.is_some_and(|index| {
-        index.chunks.iter().any(|entry| entry.name == name && entry.sha256.as_deref() == Some(hash.as_str()))
+    let old_entry = old_entries.get(name).copied().filter(|entry| {
+        entry.sha256.as_deref() == Some(hash.as_str())
+            && entry.uncompressed_size == bytes.len() as u64
+            && entry.compressed_size <= MAX_CHUNK_BYTES
     });
-    if reused {
-        if let Some((payload, old_entry)) = reused_payloads.get(name) {
-            if !safe_name(name) {
-                return Err(format!("unsafe HZ entry name: {name}"));
+    if let (Some(old_entry), Some(archive)) = (old_entry, reused_archive.as_mut()) {
+        if let Ok(mut old) = archive.by_name(name) {
+            if old.size() == old_entry.compressed_size && old.crc32() == old_entry.crc32 {
+                if !safe_name(name) {
+                    return Err(format!("unsafe HZ entry name: {name}"));
+                }
+                let options = SimpleFileOptions::default()
+                    .compression_method(CompressionMethod::Stored)
+                    .large_file(old_entry.compressed_size >= u32::MAX as u64)
+                    .unix_permissions(0o600)
+                    .last_modified_time(DateTime::from_date_and_time(1980, 1, 1, 0, 0, 0).unwrap_or_default());
+                zip.start_file(name, options).map_err(|error| error.to_string())?;
+                // Reading to EOF also checks the ZIP entry's CRC. On failure the temporary
+                // project is discarded, leaving the original intact.
+                let copied = std::io::copy(&mut (&mut old).take(old_entry.compressed_size + 1), zip)
+                    .map_err(|error| error.to_string())?;
+                if copied != old_entry.compressed_size {
+                    return Err(format!("unexpected size for reused HZ entry: {name}"));
+                }
+                chunks.push(ChunkEntry {
+                    name: name.into(),
+                    kind: kind.into(),
+                    version,
+                    compressed_size: copied,
+                    uncompressed_size: bytes.len() as u64,
+                    crc32: old_entry.crc32,
+                    sha256: Some(hash),
+                    codec: old_entry.codec.clone(),
+                    source_sha256: old_entry.source_sha256.clone(),
+                });
+                metrics.reused_chunks += 1;
+                return Ok(());
             }
-            let options = SimpleFileOptions::default()
-                .compression_method(CompressionMethod::Stored)
-                .large_file(payload.len() as u64 >= u32::MAX as u64)
-                .unix_permissions(0o600)
-                .last_modified_time(DateTime::from_date_and_time(1980, 1, 1, 0, 0, 0).unwrap_or_default());
-            zip.start_file(name, options).map_err(|error| error.to_string())?;
-            zip.write_all(payload).map_err(|error| error.to_string())?;
-            chunks.push(ChunkEntry {
-                name: name.into(),
-                kind: kind.into(),
-                version,
-                compressed_size: payload.len() as u64,
-                uncompressed_size: bytes.len() as u64,
-                crc32: old_entry.crc32,
-                sha256: Some(hash),
-                codec: old_entry.codec.clone(),
-                source_sha256: old_entry.source_sha256.clone(),
-            });
-            metrics.reused_chunks += 1;
-        } else {
-            write_entry(zip, name, bytes, chunks, kind, version)?;
-            metrics.reused_chunks += 1;
         }
-    } else {
-        write_entry(zip, name, bytes, chunks, kind, version)?;
-        metrics.rewritten_chunks += 1;
     }
+    write_entry(zip, name, bytes, chunks, kind, version)?;
+    metrics.rewritten_chunks += 1;
     Ok(())
 }
 
@@ -1098,7 +1094,6 @@ fn crate_replace(target: &Path, temp: &Path) -> Result<(), String> {
     }
     Ok(())
 }
-
 
 pub fn read_project_typed(target: &Path) -> Result<Vec<u8>, HzError> {
     read_project(target).map_err(HzError::InvalidContainer)
@@ -1474,7 +1469,12 @@ mod tests {
     fn duplicate_assets_share_the_same_prepared_payload() {
         let target = temp("duplicate-assets");
         let wav_path = target.with_extension("wav");
-        let spec = hound::WavSpec { channels: 1, sample_rate: 48_000, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 48_000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
         let mut wav = hound::WavWriter::create(&wav_path, spec).unwrap();
         for i in 0..5000 {
             wav.write_sample((i % 100) as i16 * 100).unwrap();
@@ -1557,6 +1557,29 @@ mod tests {
         )
         .unwrap();
         assert!(second.reused_chunks >= 4);
+    }
+
+    #[test]
+    fn hz_incremental_save_does_not_publish_corrupt_reused_payloads() {
+        use std::io::{Seek, SeekFrom, Write};
+
+        let target = temp("corrupt-reuse");
+        let project = vec![42u8; 4096];
+        write_atomic_v2(&target, "test", "project-id", 96, None, &project, &[], &[], &[]).unwrap();
+        let offset = {
+            let mut archive = ZipArchive::new(File::open(&target).unwrap()).unwrap();
+            let entry = archive.by_name(PROJECT_CHUNK).unwrap();
+            entry.data_start().unwrap()
+        };
+        {
+            let mut file = OpenOptions::new().write(true).open(&target).unwrap();
+            file.seek(SeekFrom::Start(offset)).unwrap();
+            file.write_all(&[0xff]).unwrap();
+        }
+        let corrupt = std::fs::read(&target).unwrap();
+        assert!(write_atomic_v2(&target, "test", "project-id", 96, None, &project, &[], &[], &[]).is_err());
+        assert_eq!(std::fs::read(&target).unwrap(), corrupt);
+        assert!(!target.with_extension("hz.bak").exists());
     }
 
     #[test]
