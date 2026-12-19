@@ -60,6 +60,15 @@ python -m scripts.validation.wake_ui_automation --executable target/release/haze
 
 See [QA tools](qa/README.md) for offscreen performance comparisons and Linux virtual-display smoke tests.
 
+```sh
+python -m scripts.qa.bench --output artifacts/qa.json --project path/to/song.hz
+python -m scripts.qa.linux_backends --report artifacts/linux-backends.json
+python -m unittest discover -s scripts/qa -p "test_*.py"
+```
+
+The benchmark supports Windows, Linux and macOS. The backend smoke test requires Linux, Xvfb and Weston. It creates
+private displays and accepts `--timeout` and `--startup-timeout`.
+
 ## Releases
 
 The [release tools](release/) generate release plans, names, manifests and installer assets. Run
@@ -68,6 +77,16 @@ repository. Run `python -m scripts.release.plan` with the GitHub Actions environ
 and naming tools require only Python. The art generator additionally requires Pillow. Installer builders use
 AppImage tooling on Linux, Apple tools on macOS and WiX through Bash on Windows. The release workflow invokes them
 on their respective platforms.
+
+| Tool | Purpose and usage |
+| --- | --- |
+| `python -m scripts.release.plan` | Cross-platform release plan using `GITHUB_REF`, `GITHUB_REF_NAME`, `DRY_RUN`, `FORCE` and `REHEARSE_TAG`. Writes to `GITHUB_OUTPUT` when set. |
+| `python scripts/release/names.py rename DIST CHANNEL VERSION` | Rename release downloads on any platform. |
+| `python scripts/release/manifest.py --help` | Show required arguments for the updater manifest. |
+| `python scripts/release/art.py` | Regenerate installer artwork with Pillow. |
+| `bash scripts/release/appimage.sh PROGRAM VERSION OUTPUT [nightly]` | Build a Linux AppImage with `appimagetool`. |
+| `bash scripts/release/dmg.sh APP OUTPUT [nightly]` | Build a macOS disk image with Apple tools. |
+| `bash scripts/release/windows/build.sh PROGRAM VERSION CHANNEL PLUGINS OUT` | Build a Windows MSI with WiX and Bash. |
 
 ## Assets
 
