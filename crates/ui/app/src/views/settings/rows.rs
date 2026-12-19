@@ -1,0 +1,428 @@
+// Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 Samrat Dutta
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
+use super::*;
+
+/// The hint name of a control: its label, else its group's title.
+fn name_of(label: &'static str, group: &'static str) -> &'static str {
+    if !label.is_empty() {
+        label
+    } else if !group.is_empty() {
+        group
+    } else {
+        "This option"
+    }
+}
+
+pub(super) fn paint_row(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect, y: f32, h: f32) {
+    paint_row_at(ui, s, group, row, g, y, h, 0.0)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect, y: f32, h: f32, dx: f32) {
+    let t = ui.t;
+    let f = LABEL;
+    let x0 = g.x + 12.0 + dx;
+    let cy = y + h / 2.0;
+    let lh = ui.c.line_height(f);
+    let ty = (cy - lh / 2.0).round();
+    match row {
+        // Project ▸ Data folder's rows.
+        _ if crate::views::data_folder::shows(group) => crate::views::data_folder::paint_row(ui, s, row, g, x0, y, h),
+        // General ▸ Display's Thick lines works from 200 % scaling: below, greyed out, it says so.
+        Row::Check(k, _) if *k == crate::prefs::THICK_LINES.label && !thick_lines_live(ui.c.scale) => {
+            check_greyed(ui, k, x0 + 10.0, cy, "Thick lines: from 200 % scaling")
+        }
+        // General ▸ System's association: the system's own "Open with" settings decide on macOS and Linux (spec:
+        // ui/settings-choices.md "System: Associate project files with application").
+        #[cfg(not(windows))]
+        Row::Check(k, _) if *k == ASSOCIATE_CHECK => check_greyed(ui, k, x0 + 10.0, cy, ASSOCIATE_ELSEWHERE),
+        // A check that is not available yet shows its default, greyed out.
+        Row::Check(k, d) => check(ui, k, *d, x0 + 10.0, cy, live(k)),
+        Row::Off(k, d) => check(ui, k, *d, x0 + 10.0, cy, false),
+        Row::Check2(a, da, b, db) => {
+            check(ui, a, *da, g.x + 22.0, cy, live(a));
+            check(ui, b, *db, g.x + 324.0, cy, live(b));
+        }
+        // The Audio page's device, rate and buffer combos and General's Animations open their menus.
+        // An ASIO driver has no Windows mode: the Mode combo shows the one kept, greyed, and its hint says why.
+        Row::Combo(v, w, label) if *label == MODE && s.settings.audio.asio_driver().is_some() => {
+            let b = Rect::new(x0, y + 3.0, *w, 21.0);
+            ui.hit(b, Action::Settings(SAct::Body), MODE_ASIO);
+            kit::combo(ui.c, t, b, v, f, kit::State::NORMAL);
+            let lw = ui.c.text(f, b.right() + 8.0, ty, t.text, label);
+            grey(ui, Rect::new(b.x, b.y, b.w + 8.0 + lw, b.h));
+        }
+        Row::Combo(v, w, label) if live_combo(label) || crate::prefs::find_combo(label).is_some() => {
+            // A combo declared in `crate::prefs` shows its choice.
+            let v = match crate::prefs::find_combo(label) {
+                Some(c) => crate::prefs::choice(c),
+                None => v,
+            };
+            let b = Rect::new(x0, y + 3.0, *w, 21.0);
+            let hov = ui.hit(b, Action::Settings(SAct::Combo(label, b.x, b.bottom())), "");
+            kit::combo(ui.c, t, b, v, f, kit::State::hover(hov));
+            // Project's "Set as" combo has no label beside it.
+            if *label != SET_AS {
+                ui.c.text(f, b.right() + 8.0, ty, if hov { t.glyph } else { t.text }, label);
+            }
+        }
+        // Other combos and value boxes do not work yet. A combo keeps showing its value, greyed out.
+        Row::Combo(v, w, label) => {
+            let b = Rect::new(x0, y + 3.0, *w, 21.0);
+            ui.off(b, name_of(label, group));
+            kit::combo(ui.c, t, b, v, f, kit::State::NORMAL);
+            let lw = ui.c.text(f, b.right() + 8.0, ty, t.text, label);
+            grey(ui, Rect::new(b.x, b.y, b.w + 8.0 + lw, b.h));
+        }
+        // Project ▸ Time settings as a time division, General ▸ Undo history ▸ Maximum undo levels: the wheel changes
+        // the value (`App::settings_number`).
+        Row::Value(v, label) if number_range(label).is_some() => {
+            let b = Rect::new(x0, y + 3.0, 38.0, 21.0);
+            let hov = ui.hit(b, Action::Settings(SAct::Number(label)), "");
+            value_red(ui, b, v);
+            ui.c.text(f, b.right() + 8.0, ty, if hov { t.glyph } else { t.text }, label);
+        }
+        Row::Value(v, label) => {
+            let b = Rect::new(x0, y + 3.0, 38.0, 21.0);
+            ui.off(b, name_of(label, group));
+            value_red(ui, b, v);
+            let lw = ui.c.text(f, b.right() + 8.0, ty, t.text, label);
+            grey(ui, Rect::new(b.x, b.y, b.w + 8.0 + lw, b.h));
+        }
+        Row::ValueR(label, v) if number_range(label).is_some() => {
+            let b = Rect::new(g.right() - 52.0, y + 3.0, 42.0, 21.0);
+            let hov = ui.hit(b, Action::Settings(SAct::Number(label)), "");
+            value_red(ui, b, v);
+            ui.c.text_right(f, b.x - 8.0, ty, if hov { t.glyph } else { t.text }, label);
+        }
+        Row::ValueR(label, v) => {
+            let b = Rect::new(g.right() - 52.0, y + 3.0, 42.0, 21.0);
+            ui.off(b, name_of(label, group));
+            value_red(ui, b, v);
+            ui.c.text_right(f, b.x - 8.0, ty, t.text, label);
+            let lw = ui.c.text_width(f, label);
+            grey(ui, Rect::span(b.x - 8.0 - lw, b.right(), b.y, b.bottom()));
+        }
+        Row::Buttons(bs) => {
+            let mut x = x0;
+            for &(label, w) in bs {
+                let b = Rect::new(x, y + 4.0, w, 28.0);
+                // Show ASIO panel works while an ASIO driver is open.
+                let waits = label == SHOW_ASIO_PANEL && !s.settings.asio_open;
+                let on = live(label) && !waits;
+                let hov = on && ui.hit(b, Action::Settings(SAct::Button(label)), "");
+                if waits {
+                    ui.hit(b, Action::Settings(SAct::Body), PANEL_WAITS);
+                } else if label == UPDATE_SCRIPTS {
+                    ui.hit(b, Action::Settings(SAct::Body), NO_SCRIPTS);
+                } else if !on {
+                    ui.off(b, label);
+                }
+                if crate::views::lemon(ui) {
+                    let face = lk::face(t.s(0x2a2d2f), kit::State::hover(hov));
+                    if t.style.borderless {
+                        lk::panel(ui.c, b, lk::r_btn(t), face);
+                    } else {
+                        lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x4d545a), face);
+                    }
+                } else if t.style.borderless {
+                    ui.c.fill_rrect(b, 3.0, kit::face(t.s(0x313438), kit::State::hover(hov)));
+                } else {
+                    kit::bordered(ui.c, b, 2.0, t.s(0x4d545a), kit::face(t.s(0x2a2d30), kit::State::hover(hov)));
+                }
+                ui.c.text_center(Font::new(13), b, if hov { t.glyph } else { t.text }, label);
+                if !on {
+                    grey(ui, b);
+                }
+                x += w + 8.0;
+            }
+        }
+        // A slider declared in `crate::prefs` (General ▸ Display's Smoothing, Input's scrolling speeds): its handle is
+        // at its value (no number shows); a click or a drag sets it (`App::pref_slider_press`), the wheel steps it.
+        Row::Slider(label, _) if crate::prefs::find_slider(label).is_some() => {
+            let Some(sl) = crate::prefs::find_slider(label) else { return };
+            let v = f32::from(crate::prefs::slider(sl)) / f32::from(sl.max.max(1));
+            let tr = Rect::new(x0, cy - 2.0, 150.0, 4.0);
+            let hov = ui.hit(
+                Rect::span(tr.x - 9.0, tr.right() + 9.0, cy - 9.0, cy + 9.0),
+                Action::Settings(SAct::Slider(label, tr.x, tr.w)),
+                "",
+            );
+            slider_track(ui, tr, cy, v);
+            ui.c.text(f, tr.right() + 12.0, ty, if hov { t.glyph } else { t.text }, label);
+        }
+        Row::Slider(label, v) => {
+            let tr = Rect::new(x0, cy - 2.0, 150.0, 4.0);
+            slider_track(ui, tr, cy, *v);
+            let lw = ui.c.text(f, tr.right() + 12.0, ty, t.text, label);
+            let r = Rect::span(tr.x - 9.0, tr.right() + 14.0 + lw, cy - 9.0, cy + 9.0);
+            ui.off(r, name_of(label, group));
+            grey(ui, r);
+        }
+        Row::List(cols, rows, n) => {
+            let b = Rect::new(x0 - 4.0, y + 2.0, g.w - 16.0, h - 6.0);
+            if crate::views::lemon(ui) {
+                lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x161819), t.s(0x222527));
+            } else {
+                ui.c.fill_rect(b, t.s(0x161819));
+                ui.c.fill_rect(b.inset(1.0), t.s(0x222527));
+            }
+            let mut ry = b.y + 2.0;
+            if cols.iter().any(|c| !c.0.is_empty()) {
+                for (c, cx) in cols {
+                    ui.c.text(Font::new(13), b.x + 6.0 + cx, ry, t.text_dim, c);
+                }
+                ry += 18.0;
+            }
+            for (i, cells) in rows.iter().take(*n).enumerate() {
+                let rr = Rect::new(b.x + 2.0, ry + i as f32 * 17.0, b.w - 4.0, 17.0);
+                if i % 2 == 1 {
+                    ui.c.fill_rect(rr, t.s(0x26292b));
+                }
+                for (c, (_, cx)) in cells.iter().zip(cols.iter()) {
+                    ui.c.text_clip(Font::new(13), rr.x + 4.0 + cx, rr.y + 1.0, rr.w - cx - 8.0, t.text, c);
+                }
+            }
+        }
+        Row::Text(v, dim) => {
+            ui.c.text(if *dim { Font::new(13) } else { f }, x0, ty, if *dim { t.text_dim } else { t.text }, v);
+        }
+        Row::Big(v) => {
+            let b = Rect::new(x0 - 4.0, y + 2.0, g.w - 16.0, 24.0);
+            ui.c.fill_rect(b, t.s(0x1d1f21));
+            let lh = ui.c.line_height(Font::new(14));
+            ui.c.text_clip(Font::new(14), b.x + 6.0, (b.cy() - lh / 2.0).round(), b.w - 12.0, t.text, v);
+        }
+        Row::Tiles(kind, names, sel) => {
+            let previews = match kind {
+                TileList::Skins => &s.settings.skin_previews,
+                TileList::Themes => &s.settings.theme_previews,
+            };
+            for (i, name) in names.iter().enumerate() {
+                let (col, rowi) = ((i % TILES_PER_ROW) as f32, (i / TILES_PER_ROW) as f32);
+                let b = Rect::new(x0 + col * TILE_PITCH_X, y + 4.0 + rowi * TILE_PITCH_Y, TILE_W, TILE_H);
+                let (act, hint) = match kind {
+                    TileList::Skins => (SAct::Skin(i), "Use this skin: its shapes and own colours"),
+                    TileList::Themes if i < theme::Design::ALL.len() => {
+                        (SAct::Preset(i), "Use this skin's own colours, on either skin (right-click to duplicate)")
+                    }
+                    TileList::Themes if i >= s.settings.user_from => (
+                        SAct::Preset(i),
+                        "Use your theme (right-click to rename, duplicate, delete or show it in its folder)",
+                    ),
+                    TileList::Themes => (SAct::Preset(i), "Use this theme's colours (right-click to duplicate)"),
+                };
+                let hov = ui.hit(b, Action::Settings(act), hint);
+                let lemon = crate::views::lemon(ui);
+                let rad = if lemon { lk::r_btn(t) } else { 0.0 };
+                let inner = if t.style.borderless {
+                    b
+                } else {
+                    let frame = if i == *sel {
+                        if lemon { t.brand_sel(theme::design::lemon::MAIN) } else { t.a(0x2d7cd0) }
+                    } else if hov {
+                        if lemon { t.brand_grey(theme::design::lemon::DARK_HIGHLIGHT) } else { t.s(0x6e757c) }
+                    } else {
+                        t.s(0x454b51)
+                    };
+                    ui.c.fill_rrect(b, rad + 2.0, frame);
+                    b.inset(1.5)
+                };
+                let pr = Rect::new(inner.x, inner.y, inner.w, TILE_PREVIEW_H);
+                match previews.get(i) {
+                    Some(p) => crate::views::theme_preview::paint(ui.c, p, pr),
+                    None => ui.c.fill_rect(pr, t.s(0x1d1e1f)),
+                }
+                let nr = Rect::new(inner.x, pr.bottom(), inner.w, inner.h - pr.h);
+                let name_bg = if t.style.borderless {
+                    if i == *sel {
+                        t.s(0x26292d)
+                    } else if hov {
+                        t.s(0x222528)
+                    } else {
+                        t.s(0x1d1e1f)
+                    }
+                } else {
+                    t.s(0x1d1e1f)
+                };
+                ui.c.fill_rrect(nr, rad, name_bg);
+                ui.c.fill_rect(Rect::new(nr.x, nr.y, nr.w, rad), name_bg);
+                if t.style.borderless && i == *sel {
+                    let line = if lemon { t.brand_sel(theme::design::lemon::MAIN) } else { t.a(0x2d7cd0) };
+                    ui.c.fill_rect(Rect::new(nr.x, nr.bottom() - 2.0, nr.w, 2.0), line);
+                }
+                let f = ui.c.fit_font(Font::new(13).bold(), name, nr.w - 6.0);
+                ui.c.text_center(f, nr, if t.style.borderless && i == *sel { t.tx(0xffffff) } else { t.text }, name);
+            }
+        }
+        // The applied theme's text is hard to read on some of its surfaces (`crate::theme_library::readability`).
+        Row::ThemeWarn => {
+            let b = Rect::new(x0, y + 4.0, 80.0, 28.0);
+            let hov = ui.hit(
+                b,
+                Action::Settings(SAct::Button(FIX_TEXT)),
+                "Change the text colour so it reads on every surface",
+            );
+            if crate::views::lemon(ui) {
+                let face = lk::face(t.s(0x2a2d2f), kit::State::hover(hov));
+                if t.style.borderless {
+                    lk::panel(ui.c, b, lk::r_btn(t), face);
+                } else {
+                    lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x4d545a), face);
+                }
+            } else if t.style.borderless {
+                ui.c.fill_rrect(b, 3.0, kit::face(t.s(0x313438), kit::State::hover(hov)));
+            } else {
+                kit::bordered(ui.c, b, 2.0, t.s(0x4d545a), kit::face(t.s(0x2a2d30), kit::State::hover(hov)));
+            }
+            ui.c.text_center(Font::new(13), b, if hov { t.glyph } else { t.text }, FIX_TEXT);
+            let warn = Color::rgb(0xffb020);
+            let (cx, cy) = (b.right() + 20.0, cy);
+            ui.c.fill_circle(cx, cy, 8.0, warn);
+            ui.c.text_center(
+                Font::new(13).bold(),
+                Rect::new(cx - 8.0, cy - 8.0, 16.0, 16.0),
+                Color::rgb(0x1a1a1a),
+                "!",
+            );
+            ui.c.text_clip(
+                f,
+                cx + 14.0,
+                ty,
+                g.right() - 12.0 - (cx + 14.0),
+                t.text,
+                "Text is hard to read on some surfaces with these colours.",
+            );
+        }
+        // The applied theme's values and colours, edited live (spec: ui/theme-presets.md §C, `crate::theme_adjust`).
+        Row::ThemeKnobs => {
+            use crate::theme_adjust::{self as adj, KNOBS, SWATCHES};
+            let text = adj::applied_text(s, t.style.design);
+            let th = theme::FlTheme::parse(&text);
+            for (i, k) in KNOBS.iter().enumerate() {
+                let cx = x0 + 28.0 + i as f32 * 61.0;
+                let v = adj::knob_value(&th, i);
+                let act = Action::Settings(SAct::ThemeKnob(i as u8));
+                let held = ui.held(&act);
+                let hint = format!("{} (drag or scroll; middle click: the theme's own value)", k.text(v));
+                let hov = ui.hit(Rect::new(cx - 28.0, y + 4.0, 56.0, 58.0), act, hint);
+                kit::knob(
+                    ui.c,
+                    t,
+                    cx,
+                    y + 24.0,
+                    14.0,
+                    k.pos(v),
+                    true,
+                    kit::KnobLook::Ring,
+                    kit::State::hover(hov || held),
+                );
+                ui.c.text_center(Font::new(13), Rect::new(cx - 30.0, y + 42.0, 60.0, 18.0), t.text, k.label);
+            }
+            let open = s.settings.picker.as_ref().map(|p| p.swatch);
+            for (i, k) in SWATCHES.iter().enumerate() {
+                let (cx, cy) = (x0 + 28.0 + i as f32 * 61.0, y + 92.0);
+                let parts = adj::parts(&text, i);
+                let cr = Rect::new(cx - 16.0, cy - 16.0, 32.0, 32.0);
+                let hint = format!("{k} colour: click to pick");
+                let hov = if i == adj::STEPS {
+                    let l = ui.hit(
+                        Rect::new(cr.x, cr.y, 16.0, 32.0),
+                        Action::Settings(SAct::Swatch(i as u8, 0)),
+                        format!("{k} colour (even groups): click to pick"),
+                    );
+                    let r = ui.hit(
+                        Rect::new(cx, cr.y, 16.0, 32.0),
+                        Action::Settings(SAct::Swatch(i as u8, 1)),
+                        format!("{k} colour (odd groups): click to pick"),
+                    );
+                    l || r
+                } else {
+                    ui.hit(cr, Action::Settings(SAct::Swatch(i as u8, 0)), hint)
+                };
+                let ring = if open == Some(i) {
+                    if crate::views::lemon(ui) { t.brand_sel(theme::design::lemon::MAIN) } else { t.a(0x2d7cd0) }
+                } else if hov {
+                    t.s(0x8a8c8e)
+                } else {
+                    t.s(0x111213)
+                };
+                ui.c.fill_circle(cx, cy, 16.0, ring);
+                pie(ui.c, cx, cy, 14.5, &parts.iter().map(|p| p.colour).collect::<Vec<_>>());
+                ui.c.text_center(Font::new(13), Rect::new(cx - 30.0, y + 110.0, 60.0, 18.0), t.text, k);
+            }
+        }
+        Row::Gap(_) => {}
+        Row::Pair(a, b) => {
+            paint_row_at(ui, s, group, a, g, y, h, 0.0);
+            paint_row_at(ui, s, group, b, g, y, h, 304.0);
+        }
+        Row::Folders(list) => folders(ui, list, Rect::new(x0 - 4.0, y + 2.0, g.w - 16.0, h - 6.0)),
+        Row::Ppi => ppi_ruler(ui, s, x0, cy),
+        Row::SearchFolders(_) => search_folders(ui, s, Rect::new(x0 - 4.0, y + 2.0, g.w - 16.0, h - 6.0)),
+        Row::Prefer(cur) => prefer(ui, *cur, x0, y, ty),
+        Row::Table => table(ui, s, Rect::new(x0 - 4.0, y + 2.0, g.w - 16.0, h - 4.0)),
+        Row::Dim(name, r) => {
+            paint_row_at(ui, s, group, r, g, y, h, dx);
+            let b = Rect::span(x0 - 4.0, g.right() - 8.0, y, y + h);
+            ui.off(b, name);
+            grey(ui, b);
+        }
+        Row::Edit(field, w) => {
+            let w = if *w > 0.0 { *w } else { g.right() - 8.0 - (x0 - 4.0) };
+            let b = Rect::new(x0 - 4.0, y + 2.0, w, h - 4.0);
+            info_box(ui, s, *field, b);
+            // The genre button (▸ at the box's right end) opens the genre menu (spec: ui/settings-choices.md "Info").
+            if *field == InfoField::Genre {
+                let a = Rect::new(b.right() + 4.0, b.y, 22.0, b.h);
+                let hov = ui.hit(a, Action::Settings(SAct::Genres(a.x, a.bottom())), "MP3 music genres");
+                kit::combo(ui.c, t, a, "", f, kit::State::hover(hov));
+            }
+        }
+        // Four lines of small grey text at the bottom left, beside the Reset working time button (spec:
+        // ui/settings-choices.md "Info"), which sits at the bottom right and is drawn as a `Row::Buttons` there.
+        Row::InfoFooter(lines) => {
+            let bx = g.right() - 8.0 - 150.0;
+            let by = y + h - 36.0;
+            for (i, line) in lines.iter().enumerate() {
+                let ly = y + 4.0 + i as f32 * FOOTER_LINE_H;
+                let right = if ly + FOOTER_LINE_H > by + 4.0 { bx - 12.0 } else { g.right() - 8.0 };
+                ui.c.text_clip(Font::new(13), x0, ly, right - x0, t.text_dim, line);
+            }
+            paint_row_at(ui, s, group, &Row::Buttons(vec![(RESET_WORK_TIME, 150.0)]), g, by, 36.0, bx - g.x - 12.0);
+        }
+        Row::DataFolder => crate::views::data_folder::paint_row(ui, s, row, g, x0, y, h),
+        Row::FactoryFolder => crate::views::factory_folder::paint_row(ui, g, x0, y, h),
+        Row::Midi(m) => crate::views::midi_page::paint_row(ui, s, *m, g, x0, y, h),
+        // As Steinberg provides it, with the notice beside it in the page's own font (its usage guidelines §14).
+        Row::AsioLogo => {
+            let Some((iw, ih, px)) = asio_logo() else { return };
+            let r = Rect::new(x0, y + 2.0, (ASIO_LOGO_H * *iw as f32 / *ih as f32).round(), ASIO_LOGO_H);
+            ui.c.image(r, *iw, *ih, px);
+            let small = Font::new(13);
+            let lh = ui.c.line_height(small);
+            let ty = (r.cy() - lh).round();
+            ui.c.text(small, r.right() + 8.0, ty, t.text_dim, "ASIO is a registered trademark of");
+            ui.c.text(small, r.right() + 8.0, ty + lh, t.text_dim, "Steinberg Media Technologies GmbH.");
+        }
+    }
+}
+
+/// The ASIO Compatible Logo from the ASIO SDK (`asiosdk/logo`, unchanged), decoded once.
+#[cfg(windows)]
+pub fn asio_logo() -> Option<&'static (usize, usize, Vec<u32>)> {
+    static LOGO: std::sync::OnceLock<Option<(usize, usize, Vec<u32>)>> = std::sync::OnceLock::new();
+    LOGO.get_or_init(|| {
+        ui::Canvas::decode_png(include_bytes!("../../../asiosdk/logo/ASIO-compatible-logo-Steinberg-TM-BW.png"))
+    })
+    .as_ref()
+}
+
+/// Builds without ASIO show no logo.
+#[cfg(not(windows))]
+pub fn asio_logo() -> Option<&'static (usize, usize, Vec<u32>)> {
+    None
+}
