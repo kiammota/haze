@@ -61,7 +61,7 @@ edit the sources in `assets/logo`, then regenerate:
 
 ## How a build updates itself
 
-The workflow builds `haze-updater` ([tools/updater](../tools/updater)) first. It then builds Haze with
+The workflow builds `haze-updater` ([crates/updater](../crates/updater)) first. It then builds Haze with
 these environment variables set:
 
 - `HAZE_CHANNEL` and `HAZE_VERSION`: [crates/project/session/src/version.rs](../crates/project/session/src/version.rs)

@@ -125,7 +125,7 @@
     <Feature Id="Main" Title="$(Name)" AllowAbsent="no">
       <Component Id="Program" Directory="INSTALLFOLDER" Guid="$(ProgramGuid)">
         <File Id="Program" Source="$(ProgramFile)" Name="$(Program)" KeyPath="yes" />
-        <!-- What the updater leaves beside the program (tools/updater/src/swap.rs). -->
+        <!-- What the updater leaves beside the program (crates/updater/src/swap.rs). -->
         <RemoveFile Id="UpdaterOld" Name="*.old" On="uninstall" />
         <RemoveFile Id="UpdaterNew" Name=".*.new" On="uninstall" />
         <RemoveFolder Id="InstallFolder" On="uninstall" />

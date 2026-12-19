@@ -11,7 +11,7 @@ path = "src/main.rs"
 test = false
 
 [dependencies]
-native = { path = "../../crates/audioplugins/native" }
+native = { path = "../../../crates/audioplugins/native" }
 engine.workspace = true
 host.workspace = true
 
