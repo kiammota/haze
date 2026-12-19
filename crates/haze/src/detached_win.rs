@@ -273,6 +273,8 @@ impl Runtime {
                             self.lock_cursor(&window, (f64::from(mouse.0) * k, f64::from(mouse.1) * k), mouse);
                             self.lock_on = Some(win);
                         }
+                        let c = self.app.on_surface(win, |a| a.cursor());
+                        self.cursor.apply(&window, c);
                     }
                     _ => {}
                 }

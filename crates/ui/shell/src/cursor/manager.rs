@@ -5,15 +5,35 @@ use std::collections::HashMap;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::{BadImage, CursorIcon, CustomCursor, Window, WindowId};
 
-use super::Cursor;
+use super::{Cursor, EditCursor};
 
 #[derive(Default)]
 pub struct CursorManager {
     applied: HashMap<WindowId, Cursor>,
     custom: HashMap<u64, CustomCursor>,
+    tools: HashMap<EditCursor, CustomCursor>,
 }
 
 impl CursorManager {
+    /// Register an editing cursor once for all windows.
+    pub fn register_tool(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        tool: EditCursor,
+        rgba: Vec<u8>,
+        size: (u16, u16),
+        hotspot: (u16, u16),
+    ) -> Result<(), BadImage> {
+        let source = CustomCursor::from_rgba(rgba, size.0, size.1, hotspot.0, hotspot.1)?;
+        self.tools.insert(tool, event_loop.create_custom_cursor(source));
+        self.applied.retain(|_, cursor| *cursor != Cursor::Tool(tool));
+        Ok(())
+    }
+
+    pub fn has_tool(&self, tool: EditCursor) -> bool {
+        self.tools.contains_key(&tool)
+    }
+
     /// Create a native resource once. Replacing an ID refreshes it on the next request.
     pub fn register(
         &mut self,
@@ -50,6 +70,12 @@ impl CursorManager {
                 return;
             }
         }
+        if let Cursor::Tool(tool) = cursor {
+            if let Some(custom) = self.tools.get(&tool) {
+                window.set_cursor(custom.clone());
+                return;
+            }
+        }
         window.set_cursor(icon(cursor));
     }
 
@@ -77,6 +103,14 @@ fn icon(cursor: Cursor) -> CursorIcon {
         Cursor::ResizeDiagonalNW => CursorIcon::NwseResize,
         Cursor::NotAllowed => CursorIcon::NotAllowed,
         Cursor::Wait => CursorIcon::Wait,
+        Cursor::Tool(tool) => match tool {
+            EditCursor::Draw | EditCursor::Slice | EditCursor::Select => CursorIcon::Crosshair,
+            EditCursor::Paint => CursorIcon::Cell,
+            EditCursor::Delete | EditCursor::Mute => CursorIcon::NoDrop,
+            EditCursor::Slip => CursorIcon::Grab,
+            EditCursor::Zoom => CursorIcon::ZoomIn,
+            EditCursor::Playback => CursorIcon::Pointer,
+        },
     }
 }
 

@@ -476,6 +476,15 @@ impl Runtime {
         self.cursor.apply(window, c);
     }
 
+    /// Refresh all surfaces when a shortcut changes the editing tool.
+    fn sync_tool_cursors(&mut self, main: &Window) {
+        self.sync_cursor(main);
+        for detached in &self.detached {
+            let cursor = self.app.on_surface(detached.win, |app| app.cursor());
+            self.cursor.apply(&detached.window, cursor);
+        }
+    }
+
     /// The resize edge at physical position (x, y) of the restored window, if any.
     fn edge_at(&self, window: &Window, x: f64, y: f64) -> Option<ResizeDirection> {
         if self.inset == (0, 0, 0, 0) {
@@ -840,6 +849,7 @@ impl ApplicationHandler for Runtime {
         if self.window.is_some() {
             return;
         }
+        crate::cursor_assets::register_tools(&mut self.cursor, el);
         splash::step(&self.splash, splash::WINDOW, "Opening the main window");
         let attrs = shell::window::main_window_attributes(version::NAME, cfg!(target_os = "linux"))
             .with_inner_size(LogicalSize::new(1920.0, 1080.0))
@@ -1194,8 +1204,8 @@ impl ApplicationHandler for Runtime {
                     if self.app.resize_cursor && self.app.drag.is_none() {
                         self.app.resize_cursor = false;
                     }
-                    self.sync_cursor(&window);
                 }
+                self.sync_cursor(&window);
                 self.gfx.scheduler.mark_pending(true);
             }
             WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Right, .. } => {
@@ -1208,10 +1218,12 @@ impl ApplicationHandler for Runtime {
                     );
                     self.lock_cursor(&window, anchor, (mx, my));
                 }
+                self.sync_cursor(&window);
                 self.gfx.scheduler.mark_pending(true);
             }
             WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Middle, .. } => {
                 self.app.mouse_down_middle();
+                self.sync_cursor(&window);
                 self.gfx.scheduler.mark_pending(true);
             }
             WindowEvent::MouseInput {
@@ -1222,6 +1234,7 @@ impl ApplicationHandler for Runtime {
                 self.app.right_down &= b != MouseButton::Right;
                 self.unlock_cursor();
                 self.app.mouse_up_from(None);
+                self.sync_cursor(&window);
                 self.gfx.scheduler.mark_pending(true);
             }
             WindowEvent::MouseWheel { delta, .. } => {
@@ -1304,7 +1317,11 @@ impl ApplicationHandler for Runtime {
                     // opens shows there.
                     let (key, c, alt) =
                         (&crate::winit_keys::key(&event.logical_key), ctrl(self.mods), self.mods.alt_key());
+                    let tools = (self.app.state.piano.tool, self.app.state.playlist.tool);
                     self.app.key_on(self.key_on, key, c, alt);
+                    if tools != (self.app.state.piano.tool, self.app.state.playlist.tool) {
+                        self.sync_tool_cursors(&window);
+                    }
                     self.app.repeat = false;
                     self.app.code = None;
                     window.request_redraw();

@@ -6,6 +6,7 @@
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod cursor_assets;
 mod frames;
 mod gfx;
 mod plugin_rebuild;

@@ -1,6 +1,7 @@
 //! Translate the current hit and interaction into a semantic cursor.
 
 use crate::app::*;
+use shell::cursor::EditCursor;
 
 fn edge_cursor(edges: u8) -> Cursor {
     let horizontal = edges & (EDGE_L | EDGE_R) != 0;
@@ -48,15 +49,13 @@ fn drag_cursor(drag: &Drag) -> Option<Cursor> {
             }
         }
         Drag::Scroll { .. } => Cursor::Grabbing,
-        Drag::NotePaint { .. }
-        | Drag::NoteErase
-        | Drag::NoteMute { .. }
-        | Drag::Marquee { .. }
-        | Drag::Slice
-        | Drag::ZoomBox { .. }
-        | Drag::Pl(PlDrag::Paint { .. } | PlDrag::Marquee { .. } | PlDrag::Slice { .. } | PlDrag::ZoomBox { .. }) => {
-            Cursor::Crosshair
-        }
+        Drag::NotePaint { .. } | Drag::Pl(PlDrag::Paint { .. }) => Cursor::Tool(EditCursor::Paint),
+        Drag::NoteErase | Drag::Pl(PlDrag::Erase) => Cursor::Tool(EditCursor::Delete),
+        Drag::NoteMute { .. } | Drag::Pl(PlDrag::Mute { .. }) => Cursor::Tool(EditCursor::Mute),
+        Drag::Marquee { .. } | Drag::Pl(PlDrag::Marquee { .. }) => Cursor::Tool(EditCursor::Select),
+        Drag::Slice | Drag::Pl(PlDrag::Slice { .. }) => Cursor::Tool(EditCursor::Slice),
+        Drag::ZoomBox { .. } | Drag::Pl(PlDrag::ZoomBox { .. }) => Cursor::Tool(EditCursor::Zoom),
+        Drag::Scrub { .. } => Cursor::Tool(EditCursor::Playback),
         Drag::BrowserSearchSelect { .. } => Cursor::Text,
         _ => return None,
     })
@@ -66,25 +65,29 @@ fn playlist_tool_cursor(tool: crate::playlist::PlTool, over_clip: bool) -> Curso
     use crate::playlist::PlTool;
     match tool {
         PlTool::Draw | PlTool::Paint if over_clip => Cursor::Move,
-        PlTool::Draw | PlTool::Slice | PlTool::Select => Cursor::Crosshair,
-        PlTool::Paint => Cursor::Cell,
-        PlTool::Delete => Cursor::NoDrop,
-        PlTool::Mute => Cursor::NotAllowed,
-        PlTool::Slip => Cursor::Grab,
-        PlTool::Zoom => Cursor::ZoomIn,
-        PlTool::Playback => Cursor::Pointer,
+        PlTool::Draw => Cursor::Tool(EditCursor::Draw),
+        PlTool::Paint => Cursor::Tool(EditCursor::Paint),
+        PlTool::Delete => Cursor::Tool(EditCursor::Delete),
+        PlTool::Mute => Cursor::Tool(EditCursor::Mute),
+        PlTool::Slip => Cursor::Tool(EditCursor::Slip),
+        PlTool::Slice => Cursor::Tool(EditCursor::Slice),
+        PlTool::Select => Cursor::Tool(EditCursor::Select),
+        PlTool::Zoom => Cursor::Tool(EditCursor::Zoom),
+        PlTool::Playback => Cursor::Tool(EditCursor::Playback),
     }
 }
 
 fn piano_tool_cursor(tool: Tool, over_note: bool) -> Cursor {
     match tool {
         Tool::Draw | Tool::Paint | Tool::Select if over_note => Cursor::Move,
-        Tool::Draw | Tool::Slice | Tool::Select => Cursor::Crosshair,
-        Tool::Paint => Cursor::Cell,
-        Tool::Delete => Cursor::NoDrop,
-        Tool::Mute => Cursor::NotAllowed,
-        Tool::Zoom => Cursor::ZoomIn,
-        Tool::Playback => Cursor::Pointer,
+        Tool::Draw => Cursor::Tool(EditCursor::Draw),
+        Tool::Paint => Cursor::Tool(EditCursor::Paint),
+        Tool::Delete => Cursor::Tool(EditCursor::Delete),
+        Tool::Mute => Cursor::Tool(EditCursor::Mute),
+        Tool::Slice => Cursor::Tool(EditCursor::Slice),
+        Tool::Select => Cursor::Tool(EditCursor::Select),
+        Tool::Zoom => Cursor::Tool(EditCursor::Zoom),
+        Tool::Playback => Cursor::Tool(EditCursor::Playback),
     }
 }
 
@@ -184,13 +187,13 @@ mod tests {
         app.mouse_move(r.cx(), r.cy());
         assert_eq!(app.cursor(), Cursor::Move);
         for (tool, expected) in [
-            (PlTool::Select, Cursor::Crosshair),
-            (PlTool::Slice, Cursor::Crosshair),
-            (PlTool::Delete, Cursor::NoDrop),
-            (PlTool::Mute, Cursor::NotAllowed),
-            (PlTool::Slip, Cursor::Grab),
-            (PlTool::Zoom, Cursor::ZoomIn),
-            (PlTool::Playback, Cursor::Pointer),
+            (PlTool::Select, Cursor::Tool(EditCursor::Select)),
+            (PlTool::Slice, Cursor::Tool(EditCursor::Slice)),
+            (PlTool::Delete, Cursor::Tool(EditCursor::Delete)),
+            (PlTool::Mute, Cursor::Tool(EditCursor::Mute)),
+            (PlTool::Slip, Cursor::Tool(EditCursor::Slip)),
+            (PlTool::Zoom, Cursor::Tool(EditCursor::Zoom)),
+            (PlTool::Playback, Cursor::Tool(EditCursor::Playback)),
         ] {
             app.state.playlist.tool = tool;
             assert_eq!(app.cursor(), expected, "{tool:?}");
@@ -209,6 +212,6 @@ mod tests {
         assert_eq!(app.cursor(), Cursor::Move);
         app.state.piano.tool = Tool::Zoom;
         app.mouse_move(note.right() - 1.0, note.cy());
-        assert_eq!(app.cursor(), Cursor::ZoomIn);
+        assert_eq!(app.cursor(), Cursor::Tool(EditCursor::Zoom));
     }
 }

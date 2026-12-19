@@ -7,5 +7,5 @@
 mod kind;
 mod manager;
 
-pub use kind::Cursor;
+pub use kind::{Cursor, EditCursor};
 pub use manager::CursorManager;
