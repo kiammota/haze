@@ -391,8 +391,11 @@ impl App {
                         }
                     }
                     Request::Repaint(row) => {
+                        self.hosted_tick(row);
                         let w = Win::Hosted(row);
-                        if self.state.internal_windows().any(|(_, win)| win == w) {
+                        if self.state.window_state(w).is_some_and(|s| !s.mini)
+                            && self.state.internal_windows().any(|(_, win)| win == w)
+                        {
                             self.damage_rect(self.state.win_area(w));
                         }
                         continue;

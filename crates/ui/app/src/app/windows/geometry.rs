@@ -139,7 +139,7 @@ impl State {
     /// Geometry of a composited window, including in-process plugin editors.
     pub(crate) fn window_state(&self, w: Win) -> Option<WinState> {
         match w {
-            Win::Hosted(row) => self.editor_host.inline(row).map(|e| e.borrow().window.get()),
+            Win::Hosted(row) => self.editor_host.inline(row).map(|e| e.borrow().window().get()),
             _ => w.slot().map(|i| self.wins[i]),
         }
     }
@@ -148,7 +148,7 @@ impl State {
         if let Win::Hosted(row) = w {
             if let Some(e) = self.editor_host.inline(row) {
                 let e = e.borrow();
-                let cell = &e.window;
+                let cell = e.window();
                 let mut ws = cell.get();
                 update(&mut ws);
                 cell.set(ws);
@@ -176,7 +176,7 @@ impl State {
     /// Whether `w` is maximized and not collapsed (it fills the workspace). A detached window never is.
     pub fn is_max(&self, w: Win) -> bool {
         let ws = match w {
-            Win::Hosted(row) => self.editor_host.inline(row).map(|e| e.borrow().window.get()),
+            Win::Hosted(row) => self.editor_host.inline(row).map(|e| e.borrow().window().get()),
             _ => w.slot().map(|i| self.wins[i]),
         };
         ws.is_some_and(|s| s.maxed && !s.mini) && !self.is_detached(w)

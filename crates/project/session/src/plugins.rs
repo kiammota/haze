@@ -18,6 +18,8 @@ use std::time::{Duration, Instant};
 use host::{Descriptor, Library, SharedPlugin};
 use engine::{SharedEffect, SharedInstrument};
 
+pub use plugkit::inline as inline_editor;
+
 /// A plugin the host knows (offered in the plugin menus unless hidden or combined away).
 #[derive(Clone)]
 pub struct Available {

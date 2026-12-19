@@ -269,6 +269,7 @@ static WAKER: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
 /// The program gives the interface its wake: hosted plugins and the updater call it to have the next tick come now.
 pub fn set_waker(wake: fn()) {
     let _ = WAKER.set(wake);
+    ::session::plugins::inline_editor::set_waker(wake);
 }
 
 /// Wakes the program's event loop (`set_waker`).

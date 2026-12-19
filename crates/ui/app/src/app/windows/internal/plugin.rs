@@ -154,9 +154,7 @@ impl InlineSampler {
             Input::Down(sampler::Btn::Left, double) => {
                 let now = std::time::Instant::now();
                 let repeated = self.last_press.is_some_and(|(t, p)| {
-                    now.duration_since(t).as_millis() < 400
-                        && (p.0 - at.0).abs() < 4.0
-                        && (p.1 - at.1).abs() < 4.0
+                    now.duration_since(t).as_millis() < 400 && (p.0 - at.0).abs() < 4.0 && (p.1 - at.1).abs() < 4.0
                 });
                 self.last_press = (!repeated).then_some((now, at));
                 Input::Down(sampler::Btn::Left, double || repeated)
@@ -282,7 +280,7 @@ fn menu_items(row: usize, menu: &sampler::MenuDef, commands: &mut Vec<sampler::C
         .collect()
 }
 
-fn param_index(s: &crate::app::State, row: usize, id: &str) -> Option<usize> {
+pub(super) fn param_index(s: &crate::app::State, row: usize, id: &str) -> Option<usize> {
     let hash = id.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b))) & 0x7fff_ffff;
     let p = s.session.plugins.hosted.get(&row)?.plugin.lock().ok()?;
     (0..p.param_count()).find(|&i| p.param_info(i).is_some_and(|v| v.id == hash))
@@ -319,12 +317,22 @@ impl crate::app::App {
         let (old, new) = (row_at(previous), row_at(self.mouse));
         if old != new {
             if let Some(e) = old.and_then(|r| self.state.editor_host.inline(r)) {
-                let _ = e.borrow_mut().logic.leave();
+                let generic = e.borrow().sampler().is_none();
+                if generic {
+                    self.hosted_hover(old.unwrap(), true);
+                } else if let Some(sampler) = e.borrow_mut().sampler_mut() {
+                    let _ = sampler.logic.leave();
+                }
                 self.damage_rect(self.state.win_area(crate::app::Win::Hosted(old.unwrap())));
             }
         }
         if let Some(e) = new.and_then(|r| self.state.editor_host.inline(r)) {
-            let mut e = e.borrow_mut();
+            let mut guard = e.borrow_mut();
+            let Some(e) = guard.sampler_mut() else {
+                drop(guard);
+                self.hosted_hover(new.unwrap(), false);
+                return;
+            };
             let (x, y) = e.local(self.mouse);
             let hit = |p: (f32, f32)| e.logic.hits.iter().rposition(|h| h.r.contains(p.0, p.1));
             let before = e.logic.view.mouse.and_then(hit);
@@ -332,7 +340,7 @@ impl crate::app::App {
             if before != after || e.logic.view.mouse.is_none() {
                 let mods = sampler::Mods { ctrl: self.ctrl, shift: self.shift, alt: self.alt };
                 let _ = e.logic.moved(x, y, mods);
-                drop(e);
+                drop(guard);
                 self.damage_rect(self.state.win_area(crate::app::Win::Hosted(new.unwrap())));
             }
         }
@@ -352,16 +360,26 @@ impl crate::app::App {
             if matches!(self.drag, Some(crate::app::Drag::InlinePlugin { row: r, .. }) if r == row) {
                 self.drag = None;
             }
-            self.inline_input(row, Input::Up(sampler::Btn::Left));
+            let generic = self.state.editor_host.inline(row).is_some_and(|e| e.borrow().sampler().is_none());
+            if generic {
+                self.hosted_input(row, None);
+            } else {
+                self.inline_input(row, Input::Up(sampler::Btn::Left));
+            }
         }
     }
 
     pub(crate) fn inline_input(&mut self, row: usize, input: Input) {
         let Some(plugin) = self.state.session.plugins.hosted.get(&row).map(|h| h.plugin.clone()) else { return };
         let Some(editor) = self.state.editor_host.inline(row) else { return };
+        if editor.borrow().sampler().is_none() {
+            self.hosted_input(row, Some(input));
+            return;
+        }
         let mods = sampler::Mods { ctrl: self.ctrl, shift: self.shift, alt: self.alt };
         let (acts, changed, dragging, updates, completed) = {
-            let mut editor = editor.borrow_mut();
+            let mut guard = editor.borrow_mut();
+            let editor = guard.sampler_mut().unwrap();
             let (acts, changed) = editor.input(&plugin, self.mouse, input, mods);
             (
                 acts,
@@ -395,8 +413,13 @@ impl crate::app::App {
     pub(crate) fn inline_pick(&mut self, row: usize, index: usize) {
         let Some(plugin) = self.state.session.plugins.hosted.get(&row).map(|h| h.plugin.clone()) else { return };
         let Some(editor) = self.state.editor_host.inline(row) else { return };
+        if editor.borrow().sampler().is_none() {
+            self.hosted_pick(row, index as u32);
+            return;
+        }
         let (acts, changed, updates, completed) = {
-            let mut editor = editor.borrow_mut();
+            let mut guard = editor.borrow_mut();
+            let editor = guard.sampler_mut().unwrap();
             let (acts, changed) = editor.pick(&plugin, index);
             (acts, changed, std::mem::take(&mut editor.updates), std::mem::take(&mut editor.completed))
         };
@@ -415,11 +438,14 @@ impl crate::app::App {
                 Act::Repaint | Act::Lock => {}
                 Act::Menu(req, x, y) => {
                     if let Some(e) = self.state.editor_host.inline(row) {
-                        self.state.playlist.popup = Some(e.borrow_mut().popup(row, req, x, y));
+                        if let Some(s) = e.borrow_mut().sampler_mut() {
+                            self.state.playlist.popup = Some(s.popup(row, req, x, y));
+                        }
                     }
                 }
                 Act::TypeIn(id, x, y) => {
-                    let at = self.state.editor_host.inline(row).map(|e| e.borrow().screen(x, y));
+                    let at =
+                        self.state.editor_host.inline(row).and_then(|e| e.borrow().sampler().map(|s| s.screen(x, y)));
                     if let (Some(index), Some(at)) = (param_index(&self.state, row, &id), at) {
                         crate::typein_ui::open(&mut self.state, crate::typein::Target::Param(row, index), at);
                     }
@@ -471,6 +497,7 @@ impl crate::app::App {
                 Act::Reload => {
                     if let Some(e) = self.state.editor_host.inline(row) {
                         let e = e.borrow();
+                        let Some(e) = e.sampler() else { continue };
                         let path = e.params.sample_path.read().map(|p| p.clone()).unwrap_or_default();
                         if !path.is_empty() {
                             if let Err(err) = e.shared.load(&path, &e.params) {
@@ -481,7 +508,9 @@ impl crate::app::App {
                 }
                 Act::Locate => {
                     if let Some(e) = self.state.editor_host.inline(row) {
-                        let path = e.borrow().params.sample_path.read().map(|p| p.clone()).unwrap_or_default();
+                        let e = e.borrow();
+                        let Some(e) = e.sampler() else { continue };
+                        let path = e.params.sample_path.read().map(|p| p.clone()).unwrap_or_default();
                         let _ = crate::file_system::reveal_file(std::path::Path::new(&path));
                     }
                 }
@@ -503,7 +532,8 @@ impl crate::app::App {
     }
 
     pub(crate) fn inline_save(&mut self, row: usize, path: std::path::PathBuf) {
-        let sample = self.state.editor_host.inline(row).and_then(|e| e.borrow().shared.whole());
+        let sample =
+            self.state.editor_host.inline(row).and_then(|e| e.borrow().sampler().and_then(|s| s.shared.whole()));
         if let Some(sample) = sample {
             let path = if path.extension().is_none() { path.with_extension("wav") } else { path };
             if let Err(err) = std::fs::write(path, sampler::wav_bytes(&sample, true)) {
@@ -536,11 +566,12 @@ mod tests {
 
         let mut canvas = Canvas::new(1600, 900, 1.0).unwrap();
         app.paint(&mut canvas, None);
-        let editor = app.state.editor_host.inline(0).unwrap().borrow();
+        let guard = app.state.editor_host.inline(0).unwrap().borrow();
+        let editor = guard.sampler().unwrap();
         let toggle =
             editor.logic.hits.iter().find(|h| matches!(&h.t, view::Target::Toggle(id) if id == "loop_use")).unwrap();
         let at = editor.screen(toggle.r.cx(), toggle.r.cy());
-        drop(editor);
+        drop(guard);
         assert_eq!(app.top_hit(at.0, at.1).map(|h| &h.action), Some(&Action::InlinePlugin(0)));
         let index = param_index(&app.state, 0, "loop_use").unwrap();
         let plugin = app.state.session.plugins.hosted[&0].plugin.clone();
@@ -554,6 +585,9 @@ mod tests {
 
         app.act(Action::MinWin(Win::Hosted(0)));
         assert!(app.state.window_state(Win::Hosted(0)).unwrap().mini);
+        app.state.editor_host.open_inline(&app.state.session.plugins, 0).unwrap();
+        assert!(!app.state.window_state(Win::Hosted(0)).unwrap().mini);
+        app.act(Action::MinWin(Win::Hosted(0)));
         app.act(Action::MaxWin(Win::Hosted(0)));
         assert!(app.state.is_max(Win::Hosted(0)));
         app.act(Action::CloseWin(Win::Hosted(0)));
@@ -575,13 +609,14 @@ mod tests {
         app.state.session.plugins.create(0, index).unwrap();
         app.state.editor_host.open_inline(&app.state.session.plugins, 0).unwrap();
         app.state.raise(Win::Hosted(0));
-        app.state.editor_host.inline(0).unwrap().borrow_mut().logic.view.tab = 1;
+        app.state.editor_host.inline(0).unwrap().borrow_mut().sampler_mut().unwrap().logic.view.tab = 1;
         let mut canvas = Canvas::new(1600, 900, 1.0).unwrap();
         app.paint(&mut canvas, None);
-        let editor = app.state.editor_host.inline(0).unwrap().borrow();
+        let guard = app.state.editor_host.inline(0).unwrap().borrow();
+        let editor = guard.sampler().unwrap();
         let key = editor.logic.hits.iter().find(|h| matches!(h.t, view::Target::Key(_))).unwrap();
         let at = editor.screen(key.r.cx(), key.r.cy());
-        drop(editor);
+        drop(guard);
         app.mouse_move(at.0, at.1);
         app.mouse_down();
         assert!(app.state.editor_host.inline(0).unwrap().borrow().dragging());
@@ -595,28 +630,37 @@ mod tests {
     fn double_clicking_the_wave_resets_its_view() {
         let mut app = App::new(None);
         app.state.session.plugins = crate::plugins::Plugins::builtins();
-        let index = app.state.session.plugins.available.iter()
-            .position(|p| p.desc.name == crate::plugins::LEMON_SAMPLER).unwrap();
+        let index = app
+            .state
+            .session
+            .plugins
+            .available
+            .iter()
+            .position(|p| p.desc.name == crate::plugins::LEMON_SAMPLER)
+            .unwrap();
         app.state.session.plugins.create(0, index).unwrap();
         app.state.editor_host.open_inline(&app.state.session.plugins, 0).unwrap();
         app.state.raise(Win::Hosted(0));
         {
-            let mut editor = app.state.editor_host.inline(0).unwrap().borrow_mut();
+            let mut guard = app.state.editor_host.inline(0).unwrap().borrow_mut();
+            let editor = guard.sampler_mut().unwrap();
             editor.logic.view.wave_start = 0.2;
             editor.logic.view.wave_len = 0.5;
         }
         let mut canvas = Canvas::new(1600, 900, 1.0).unwrap();
         app.paint(&mut canvas, None);
-        let editor = app.state.editor_host.inline(0).unwrap().borrow();
+        let guard = app.state.editor_host.inline(0).unwrap().borrow();
+        let editor = guard.sampler().unwrap();
         let wave = editor.logic.hits.iter().find(|h| matches!(h.t, view::Target::Wave(_))).unwrap();
         let at = editor.screen(wave.r.cx(), wave.r.cy());
-        drop(editor);
+        drop(guard);
         app.mouse_move(at.0, at.1);
         app.mouse_down();
         app.mouse_up();
         app.mouse_down();
         app.mouse_up();
-        let editor = app.state.editor_host.inline(0).unwrap().borrow();
+        let guard = app.state.editor_host.inline(0).unwrap().borrow();
+        let editor = guard.sampler().unwrap();
         assert_eq!((editor.logic.view.wave_start, editor.logic.view.wave_len), (0.0, 1.0));
     }
 }

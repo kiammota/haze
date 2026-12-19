@@ -1,0 +1,603 @@
+//! Composition and input for linked editors that implement the shared editor interface.
+
+use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet};
+
+use lemon_sampler::editor as sampler;
+use session::plugins::inline_editor as api;
+use ui::{Canvas, Rect};
+
+use crate::app::{InlineInput, WinState};
+
+pub(crate) enum InlineEditor {
+    Sampler(super::plugin::InlineSampler),
+    Plugin(HostedEditor),
+}
+
+impl InlineEditor {
+    pub(crate) fn sampler_editor(
+        params: std::sync::Arc<lemon_sampler::params::SamplerParams>,
+        shared: std::sync::Arc<lemon_sampler::Shared>,
+        offset: f32,
+    ) -> Self {
+        Self::Sampler(super::plugin::InlineSampler::new(params, shared, offset))
+    }
+
+    pub(crate) fn plugin_editor(factory: &api::EditorFactory, plugin: &host::SharedPlugin, offset: f32) -> Self {
+        Self::Plugin(HostedEditor::new(factory, plugin, offset))
+    }
+
+    pub(crate) fn window(&self) -> &Cell<WinState> {
+        match self {
+            Self::Sampler(e) => &e.window,
+            Self::Plugin(e) => &e.window,
+        }
+    }
+
+    pub(crate) fn needs_paint(&self) -> bool {
+        match self {
+            Self::Sampler(e) => e.needs_paint(),
+            Self::Plugin(e) => {
+                e.last_revision != Some(e.view.revision()) || e.notified_revision != Some(e.view.revision())
+            }
+        }
+    }
+
+    pub(crate) fn paint(&mut self, canvas: &mut Canvas, body: Rect, palette: &theme::Palette) {
+        match self {
+            Self::Sampler(e) => e.paint(canvas, body, palette),
+            Self::Plugin(e) => e.paint(canvas, body, palette),
+        }
+    }
+
+    pub(crate) fn dragging(&self) -> bool {
+        match self {
+            Self::Sampler(e) => e.dragging(),
+            Self::Plugin(e) => e.active(),
+        }
+    }
+
+    pub(crate) fn locked(&self) -> bool {
+        match self {
+            Self::Sampler(e) => e.locked(),
+            Self::Plugin(e) => e.locked,
+        }
+    }
+
+    pub(crate) fn sampler(&self) -> Option<&super::plugin::InlineSampler> {
+        if let Self::Sampler(e) = self {
+            Some(e)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn sampler_mut(&mut self) -> Option<&mut super::plugin::InlineSampler> {
+        if let Self::Sampler(e) = self {
+            Some(e)
+        } else {
+            None
+        }
+    }
+}
+
+pub(crate) struct HostedEditor {
+    window: Cell<WinState>,
+    viewport: Rect,
+    view: Box<dyn api::Editor>,
+    scratch: Option<(Canvas, Vec<u32>)>,
+    last_revision: Option<u64>,
+    notified_revision: Option<u64>,
+    locked: bool,
+    notes: BTreeSet<u8>,
+    values: BTreeMap<u32, f64>,
+    gestures: BTreeMap<String, f64>,
+    known: Option<Vec<u8>>,
+    last_press: Option<(std::time::Instant, (f32, f32))>,
+}
+
+impl HostedEditor {
+    fn active(&self) -> bool {
+        self.view.capturing() || !self.notes.is_empty() || !self.gestures.is_empty()
+    }
+
+    pub(crate) fn new(factory: &api::EditorFactory, plugin: &host::SharedPlugin, offset: f32) -> Self {
+        let view = (factory.0)();
+        let (w, h) = view.size();
+        let mut values = BTreeMap::new();
+        let mut known = None;
+        if let Ok(p) = plugin.lock() {
+            for i in 0..p.param_count() {
+                if let Some(info) = p.param_info(i) {
+                    if let Some(v) = p.param_value(info.id) {
+                        values.insert(info.id, v);
+                    }
+                }
+            }
+            known = p.save_state().filter(|s| s.len() <= 1 << 20);
+        }
+        Self {
+            window: Cell::new(WinState {
+                rect: Rect::new(240.0 + offset, 120.0 + offset, w.max(1) as f32 + 14.0, h.max(1) as f32 + 35.0),
+                maxed: false,
+                mini: false,
+            }),
+            viewport: Rect::default(),
+            view,
+            scratch: None,
+            last_revision: None,
+            notified_revision: None,
+            locked: false,
+            notes: BTreeSet::new(),
+            values,
+            gestures: BTreeMap::new(),
+            known,
+            last_press: None,
+        }
+    }
+
+    fn paint(&mut self, canvas: &mut Canvas, body: Rect, palette: &theme::Palette) {
+        let (w, h) = self.view.size();
+        if w == 0 || h == 0 {
+            return;
+        }
+        let scale = (body.w / w as f32).min(body.h / h as f32).clamp(0.0, 1.0);
+        self.viewport = Rect::new(body.cx() - w as f32 * scale / 2.0, body.y, w as f32 * scale, h as f32 * scale);
+        self.last_revision = Some(self.view.revision());
+        if scale <= 0.0 {
+            return;
+        }
+        if self.scratch.is_none() {
+            self.scratch = Canvas::new(w, h, 1.0).ok().map(|c| (c, vec![0; w as usize * h as usize]));
+        }
+        canvas.push_clip(body);
+        canvas.fill_rect(body, palette.window_title);
+        if let Some((scratch, pixels)) = &mut self.scratch {
+            scratch.clear(palette.window_title);
+            self.view.paint(scratch, palette);
+            scratch.copy_to_xrgb(pixels);
+            canvas.image(self.viewport, w as usize, h as usize, pixels);
+        }
+        canvas.pop_clip();
+    }
+
+    fn local(&self, (x, y): (f32, f32)) -> (f32, f32, f32) {
+        let (w, _) = self.view.size();
+        let k = if self.viewport.w > 0.0 { w as f32 / self.viewport.w } else { 1.0 };
+        ((x - self.viewport.x) * k, (y - self.viewport.y) * k, k)
+    }
+
+    fn screen(&self, x: f32, y: f32) -> (f32, f32) {
+        let (w, _) = self.view.size();
+        let k = self.viewport.w / w.max(1) as f32;
+        (self.viewport.x + x * k, self.viewport.y + y * k)
+    }
+
+    /// Start a gesture from the current host values, including automation changes.
+    fn refresh_values(&mut self, plugin: &host::SharedPlugin) {
+        if !self.gestures.is_empty() {
+            return;
+        }
+        if let Ok(p) = plugin.lock() {
+            let ids: Vec<_> = self.values.keys().copied().collect();
+            for (id, value) in ids.iter().copied().zip(p.param_values(&ids)) {
+                if let Some(value) = value {
+                    self.values.insert(id, value);
+                }
+            }
+        }
+    }
+
+    fn input(&mut self, event: api::Input) -> Vec<api::Output> {
+        let mut out = self.view.input(event.clone());
+        if !out.is_empty() {
+            self.last_revision = None;
+        }
+        for o in &out {
+            match o {
+                api::Output::Lock => self.locked = true,
+                api::Output::Note { key, on: true, .. } => {
+                    self.notes.insert(*key);
+                }
+                api::Output::Note { key, on: false, .. } => {
+                    self.notes.remove(key);
+                }
+                _ => {}
+            }
+        }
+        if matches!(event, api::Input::Up(_) | api::Input::Cancel) {
+            self.locked = false;
+        }
+        if matches!(event, api::Input::Up(_) | api::Input::Cancel) {
+            out.extend(std::mem::take(&mut self.notes).into_iter().map(|key| api::Output::Note {
+                key,
+                velocity: 0,
+                on: false,
+            }));
+            let ended: BTreeSet<_> = out
+                .iter()
+                .filter_map(|o| match o {
+                    api::Output::Gesture { id, phase: api::Gesture::End } => Some(id.as_str()),
+                    _ => None,
+                })
+                .collect();
+            let pending: Vec<_> = self.gestures.keys().filter(|id| !ended.contains(id.as_str())).cloned().collect();
+            out.extend(pending.into_iter().map(|id| api::Output::Gesture { id, phase: api::Gesture::End }));
+        }
+        out
+    }
+
+    fn double_click(&mut self, at: (f32, f32)) -> bool {
+        let now = std::time::Instant::now();
+        let double = self.last_press.is_some_and(|(t, p)| {
+            now.duration_since(t).as_millis() < 400 && (p.0 - at.0).abs() < 4.0 && (p.1 - at.1).abs() < 4.0
+        });
+        self.last_press = (!double).then_some((now, at));
+        double
+    }
+}
+
+fn button(btn: sampler::Btn) -> api::Button {
+    match btn {
+        sampler::Btn::Left => api::Button::Left,
+        sampler::Btn::Right => api::Button::Right,
+        sampler::Btn::Middle => api::Button::Middle,
+    }
+}
+
+impl crate::app::App {
+    /// Keep non-parameter undo snapshots aligned after a parameter gesture.
+    fn hosted_refresh_known(&mut self, row: usize) {
+        let now = self.state.session.plugins.state(row).filter(|s| s.len() <= 1 << 20);
+        if let Some(editor) = self.state.editor_host.inline(row) {
+            if let InlineEditor::Plugin(editor) = &mut *editor.borrow_mut() {
+                editor.known = now;
+            }
+        }
+    }
+
+    /// Deliver background completions once per published revision.
+    pub(crate) fn hosted_tick(&mut self, row: usize) {
+        let Some(editor) = self.state.editor_host.inline(row) else { return };
+        let mut editor = editor.borrow_mut();
+        let InlineEditor::Plugin(e) = &mut *editor else { return };
+        let revision = e.view.revision();
+        if e.notified_revision == Some(revision) {
+            return;
+        }
+        e.notified_revision = Some(revision);
+        let out = e.input(api::Input::Tick);
+        drop(editor);
+        self.hosted_outputs(row, out);
+    }
+
+    pub(crate) fn hosted_file(&mut self, row: usize, id: u32, path: std::path::PathBuf) {
+        let Some(editor) = self.state.editor_host.inline(row) else { return };
+        let mut editor = editor.borrow_mut();
+        let InlineEditor::Plugin(e) = &mut *editor else { return };
+        let out = e.input(api::Input::File { id, path });
+        drop(editor);
+        self.hosted_outputs(row, out);
+        self.damage_rect(self.state.win_area(crate::app::Win::Hosted(row)));
+    }
+
+    /// Send pointer events to a linked editor, using its own coordinate system.
+    pub(crate) fn hosted_input(&mut self, row: usize, input: Option<InlineInput>) {
+        let Some(editor) = self.state.editor_host.inline(row) else { return };
+        let mut editor = editor.borrow_mut();
+        let InlineEditor::Plugin(e) = &mut *editor else { return };
+        if matches!(input, Some(InlineInput::Down(..) | InlineInput::Wheel(..))) {
+            if let Some(plugin) = self.state.session.plugins.hosted.get(&row) {
+                e.refresh_values(&plugin.plugin);
+            }
+        }
+        let (x, y, k) = e.local(self.mouse);
+        let mods = api::Mods { ctrl: self.ctrl, shift: self.shift, alt: self.alt };
+        let event = match input {
+            Some(InlineInput::Down(b, double)) => {
+                let double = double || (b == sampler::Btn::Left && e.double_click(self.mouse));
+                api::Input::Down { x, y, button: button(b), mods, double }
+            }
+            Some(InlineInput::Move(dx, dy)) => api::Input::Move { x, y, dx: dx * k, dy: dy * k, mods },
+            Some(InlineInput::Up(b)) => api::Input::Up(button(b)),
+            Some(InlineInput::Wheel(delta)) => api::Input::Wheel { x, y, delta, mods },
+            None => api::Input::Cancel,
+        };
+        let down = matches!(event, api::Input::Down { button: api::Button::Left, .. });
+        let out = e.input(event);
+        let dragging = e.active()
+            || out.iter().any(|o| {
+                matches!(
+                    o,
+                    api::Output::Gesture { phase: api::Gesture::Begin, .. } | api::Output::Note { on: true, .. }
+                )
+            });
+        drop(editor);
+        if down && dragging {
+            self.drag = Some(crate::app::Drag::InlinePlugin { row, last: self.mouse });
+        }
+        self.hosted_outputs(row, out);
+        self.damage_rect(self.state.win_area(crate::app::Win::Hosted(row)));
+    }
+
+    pub(crate) fn hosted_hover(&mut self, row: usize, leave: bool) {
+        let Some(editor) = self.state.editor_host.inline(row) else { return };
+        let mut editor = editor.borrow_mut();
+        let InlineEditor::Plugin(e) = &mut *editor else { return };
+        let (x, y, _) = if leave { (-1.0, -1.0, 1.0) } else { e.local(self.mouse) };
+        let mods = api::Mods { ctrl: self.ctrl, shift: self.shift, alt: self.alt };
+        let revision = e.view.revision();
+        let out = e.input(api::Input::Move { x, y, dx: 0.0, dy: 0.0, mods });
+        let repaint = !out.is_empty() || revision != e.view.revision();
+        drop(editor);
+        self.hosted_outputs(row, out);
+        if repaint {
+            self.damage_rect(self.state.win_area(crate::app::Win::Hosted(row)));
+        }
+    }
+
+    pub(crate) fn hosted_pick(&mut self, row: usize, id: u32) {
+        let Some(editor) = self.state.editor_host.inline(row) else { return };
+        let mut editor = editor.borrow_mut();
+        let InlineEditor::Plugin(e) = &mut *editor else { return };
+        if let Some(plugin) = self.state.session.plugins.hosted.get(&row) {
+            e.refresh_values(&plugin.plugin);
+        }
+        let out = e.input(api::Input::MenuPick(id));
+        drop(editor);
+        self.hosted_outputs(row, out);
+        self.invalidate();
+    }
+
+    fn hosted_outputs(&mut self, row: usize, outputs: Vec<api::Output>) {
+        use super::plugin::param_index;
+        use api::{Gesture, Output};
+        for out in outputs {
+            match out {
+                Output::Repaint | Output::Lock => {}
+                Output::Note { key, velocity, on } => {
+                    if on {
+                        self.sync_live();
+                        self.state.session.live(crate::session::Live::NoteOn {
+                            row,
+                            key: u16::from(key),
+                            velocity,
+                            midi: 0,
+                        });
+                    } else {
+                        self.state.session.live(crate::session::Live::NoteOff { row, key: u16::from(key) });
+                    }
+                }
+                Output::Gesture { id, phase } => {
+                    let Some(index) = param_index(&self.state, row, &id) else { continue };
+                    let Some(p) = self.state.session.plugins.hosted.get(&row).map(|h| h.plugin.clone()) else {
+                        continue;
+                    };
+                    let Some(hash) = p.lock().ok().and_then(|p| p.param_info(index)).map(|p| p.id) else { continue };
+                    let mut editor = self.state.editor_host.inline(row).unwrap().borrow_mut();
+                    let InlineEditor::Plugin(e) = &mut *editor else { continue };
+                    match phase {
+                        Gesture::Begin => {
+                            e.gestures.entry(id).or_insert(*e.values.get(&hash).unwrap_or(&0.0));
+                        }
+                        Gesture::End => {
+                            if let Some(from) = e.gestures.remove(&id) {
+                                let to = *e.values.get(&hash).unwrap_or(&from);
+                                drop(editor);
+                                crate::control_ui::param_set(&mut self.state, row, index, Some(from), to);
+                                self.hosted_refresh_known(row);
+                            }
+                        }
+                    }
+                }
+                Output::Param { id, value } => {
+                    if !self.state.session.params.lists.contains_key(&row) {
+                        self.params_tick();
+                    }
+                    let Some(index) = param_index(&self.state, row, &id) else { continue };
+                    let Some(plugin) = self.state.session.plugins.hosted.get(&row).map(|h| h.plugin.clone()) else {
+                        continue;
+                    };
+                    let value = f64::from(value.clamp(0.0, 1.0));
+                    let Some((hash, old)) = plugin.lock().ok().and_then(|mut p| {
+                        let hash = p.param_info(index)?.id;
+                        let old = p.param_value(hash)?;
+                        p.set_param(hash, value).then_some((hash, old))
+                    }) else {
+                        continue;
+                    };
+                    let mut editor = self.state.editor_host.inline(row).unwrap().borrow_mut();
+                    let InlineEditor::Plugin(e) = &mut *editor else { continue };
+                    let before = e.values.insert(hash, value).unwrap_or(old);
+                    let gesturing = e.gestures.contains_key(&id);
+                    drop(editor);
+                    self.state.session.params.set_by_host(row, hash, value);
+                    self.state.session.dirty = true;
+                    self.record_plugin_param(row, index, value);
+                    if !gesturing {
+                        crate::control_ui::param_set(&mut self.state, row, index, Some(before), value);
+                        self.hosted_refresh_known(row);
+                    }
+                }
+                Output::Menu { x, y, items } => {
+                    let at = self.state.editor_host.inline(row).and_then(|e| match &*e.borrow() {
+                        InlineEditor::Plugin(e) => Some(e.screen(x, y)),
+                        _ => None,
+                    });
+                    if let Some((x, y)) = at {
+                        self.state.playlist.popup = Some(crate::playlist::Popup {
+                            x,
+                            y,
+                            items: menu_items(row, items),
+                            sub: None,
+                            scroll: [0; 2],
+                        });
+                        self.invalidate();
+                    }
+                }
+                Output::TypeIn { id, x, y } => {
+                    let at = self.state.editor_host.inline(row).and_then(|e| match &*e.borrow() {
+                        InlineEditor::Plugin(e) => Some(e.screen(x, y)),
+                        _ => None,
+                    });
+                    if let (Some(index), Some(at)) = (param_index(&self.state, row, &id), at) {
+                        crate::typein_ui::open(&mut self.state, crate::typein::Target::Param(row, index), at);
+                    }
+                }
+                Output::OpenFile { id, extensions } => {
+                    let exts: Vec<_> = extensions.iter().map(String::as_str).collect();
+                    let dlg = crate::filedlg::FileDlg::new(
+                        crate::filedlg::Mode::Open,
+                        "Open file",
+                        "plugin-editor",
+                        crate::dialog::Then::InlinePluginFile(row, id),
+                    )
+                    .filter("Supported files", &exts)
+                    .start(None);
+                    self.file_dialog(dlg);
+                }
+                Output::Edited => {
+                    let now = self.state.session.plugins.state(row);
+                    let Some(editor) = self.state.editor_host.inline(row) else { continue };
+                    let mut editor = editor.borrow_mut();
+                    let InlineEditor::Plugin(e) = &mut *editor else { continue };
+                    let before = std::mem::replace(&mut e.known, now.filter(|s| s.len() <= 1 << 20));
+                    let edit = before.map_or(session::presets::WindowEdit::Unknown, session::presets::WindowEdit::From);
+                    session::presets::window_edit_in(&mut self.state.session, row, edit);
+                }
+            }
+        }
+    }
+}
+
+fn menu_items(row: usize, items: Vec<api::MenuItem>) -> Vec<crate::playlist::PItem> {
+    use crate::playlist::{Cmd, Mark, PItem};
+    items
+        .into_iter()
+        .map(|item| {
+            let mut result = PItem::new(item.label, Cmd::InlinePlugin(row, item.id as usize));
+            result.enabled = item.enabled;
+            result.mark = Mark::Check(item.checked);
+            result.children = menu_items(row, item.children);
+            result
+        })
+        .collect()
+}
+
+#[cfg(all(test, plugin_windows))]
+mod tests {
+    use super::*;
+    use crate::app::{App, Win};
+
+    struct TestEditor {
+        capturing: bool,
+        revision: u64,
+        published: std::sync::Arc<std::sync::atomic::AtomicU64>,
+        ticks: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl api::Editor for TestEditor {
+        fn size(&self) -> (u32, u32) {
+            (300, 200)
+        }
+        fn paint(&mut self, canvas: &mut Canvas, palette: &theme::Palette) {
+            canvas.fill_rect(Rect::new(0.0, 0.0, 300.0, 200.0), palette.window_title);
+        }
+        fn input(&mut self, event: api::Input) -> Vec<api::Output> {
+            use api::{Gesture, Output};
+            match event {
+                api::Input::Down { .. } => {
+                    self.revision += 1;
+                    self.capturing = true;
+                    vec![
+                        Output::Gesture { id: "loop_use".into(), phase: Gesture::Begin },
+                        Output::Param { id: "loop_use".into(), value: 1.0 },
+                        Output::Note { key: 60, velocity: 100, on: true },
+                    ]
+                }
+                api::Input::Cancel | api::Input::Up(_) => {
+                    self.revision += 1;
+                    self.capturing = false;
+                    vec![Output::Gesture { id: "loop_use".into(), phase: Gesture::End }]
+                }
+                api::Input::Tick => {
+                    self.ticks.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    Vec::new()
+                }
+                _ => Vec::new(),
+            }
+        }
+        fn capturing(&self) -> bool {
+            self.capturing
+        }
+        fn revision(&self) -> u64 {
+            self.revision + self.published.load(std::sync::atomic::Ordering::SeqCst)
+        }
+    }
+
+    #[test]
+    fn linked_factory_routes_parameters_and_cancels_held_notes() {
+        let mut app = App::new(None);
+        app.state.session.plugins = crate::plugins::Plugins::builtins();
+        let index = app
+            .state
+            .session
+            .plugins
+            .available
+            .iter()
+            .position(|p| p.desc.name == crate::plugins::LEMON_SAMPLER)
+            .unwrap();
+        app.state.session.plugins.create(0, index).unwrap();
+        use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+        let published = std::sync::Arc::new(AtomicU64::new(0));
+        let ticks = std::sync::Arc::new(AtomicUsize::new(0));
+        let factory = api::EditorFactory(std::sync::Arc::new({
+            let published = published.clone();
+            let ticks = ticks.clone();
+            move || {
+                Box::new(TestEditor {
+                    capturing: false,
+                    revision: 0,
+                    published: published.clone(),
+                    ticks: ticks.clone(),
+                })
+            }
+        }));
+        app.state.session.plugins.hosted.get_mut(&0).unwrap().inline = Some(std::sync::Arc::new(factory));
+        app.state.editor_host.open_inline(&app.state.session.plugins, 0).unwrap();
+        app.state.raise(Win::Hosted(0));
+        let mut canvas = Canvas::new(1600, 900, 1.0).unwrap();
+        app.paint(&mut canvas, None);
+        app.hosted_tick(0);
+        app.hosted_tick(0);
+        assert_eq!(ticks.load(Ordering::SeqCst), 1);
+        published.store(1, Ordering::SeqCst);
+        assert!(app.state.editor_host.inline(0).unwrap().borrow().needs_paint());
+        app.hosted_tick(0);
+        assert_eq!(ticks.load(Ordering::SeqCst), 2);
+        let index = super::super::plugin::param_index(&app.state, 0, "loop_use").unwrap();
+        let plugin = app.state.session.plugins.hosted[&0].plugin.clone();
+        let id = plugin.lock().unwrap().param_info(index).unwrap().id;
+        {
+            let editor = app.state.editor_host.inline(0).unwrap();
+            let mut editor = editor.borrow_mut();
+            let InlineEditor::Plugin(editor) = &mut *editor else { panic!("expected linked editor") };
+            editor.input(api::Input::Down {
+                x: 0.0,
+                y: 0.0,
+                button: api::Button::Left,
+                mods: api::Mods::default(),
+                double: false,
+            });
+            let canceled = editor.input(api::Input::Cancel);
+            assert!(canceled.iter().any(|o| matches!(o, api::Output::Note { key: 60, on: false, .. })));
+        }
+        app.inline_input(0, InlineInput::Down(sampler::Btn::Left, false));
+        assert!((plugin.lock().unwrap().param_value(id).unwrap() - 1.0).abs() < 1e-6);
+        assert!(app.state.editor_host.inline(0).unwrap().borrow().dragging());
+        app.release_transport_keys();
+        app.cancel_inline_previews();
+        assert!(!app.state.editor_host.inline(0).unwrap().borrow().dragging());
+        assert!(app.drag.is_none());
+    }
+}

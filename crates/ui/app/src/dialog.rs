@@ -129,6 +129,8 @@ pub enum Then {
     RackSample(usize),
     /// Save the current sample from an internal sampler editor.
     InlineSampleSave(usize),
+    /// Return a selected file to the internal editor that requested it.
+    InlinePluginFile(usize, u32),
     /// The replace question of the Save dialog under it: Yes answers that dialog with this path.
     Replace(PathBuf),
     /// File ▸ Browser extra search folders: the folder for this row (`App::search_folder_chosen`).

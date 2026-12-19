@@ -18,7 +18,8 @@ mod windows;
 
 pub use windows::geometry::*;
 pub use windows::internal::{decoration::*, hit_test::*};
-pub(crate) use windows::internal::plugin::{InlineSampler, Input as InlineInput};
+pub(crate) use windows::internal::hosted::InlineEditor;
+pub(crate) use windows::internal::plugin::Input as InlineInput;
 pub use windows::policy::WindowManagement;
 pub use input::drag::*;
 pub use actions::types::*;

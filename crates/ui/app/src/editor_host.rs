@@ -22,7 +22,7 @@ use crate::plugins::*;
 #[derive(Default)]
 pub struct Editor {
     /// Editor composed directly into the main workspace on platforms without child surfaces.
-    pub(crate) inline: Option<std::cell::RefCell<crate::app::InlineSampler>>,
+    pub(crate) inline: Option<std::cell::RefCell<crate::app::InlineEditor>>,
     /// Last floating geometry of the composed editor.
     inline_state: Option<crate::app::WinState>,
     #[cfg(plugin_windows)]
@@ -94,7 +94,7 @@ impl Editor {
     /// and the plugin's own close then crashed at exit).
     fn close(&mut self) {
         if let Some(editor) = self.inline.take() {
-            self.inline_state = Some(editor.borrow().window.get());
+            self.inline_state = Some(editor.borrow().window().get());
         }
         #[cfg(plugin_windows)]
         {
@@ -463,7 +463,7 @@ impl EditorHost {
     }
 
     /// A hosted editor rendered into the main surface.
-    pub(crate) fn inline(&self, row: usize) -> Option<&std::cell::RefCell<crate::app::InlineSampler>> {
+    pub(crate) fn inline(&self, row: usize) -> Option<&std::cell::RefCell<crate::app::InlineEditor>> {
         self.editors.get(&row)?.inline.as_ref()
     }
 
@@ -472,19 +472,28 @@ impl EditorHost {
     pub(crate) fn open_inline(&mut self, pl: &Plugins, row: usize) -> Result<(), String> {
         use std::sync::Arc;
         type SamplerState = (Arc<lemon_sampler::params::SamplerParams>, Arc<lemon_sampler::Shared>);
-        if self.inline(row).is_some() { return Ok(()); }
-        let Some((params, shared)) = pl.hosted.get(&row)
-            .and_then(|h| h.inline.as_ref())
-            .and_then(|v| v.downcast_ref::<SamplerState>()) else {
-            return Err("This plugin does not provide an internal editor on Wayland".into());
-        };
+        if let Some(editor) = self.inline(row) {
+            let editor = editor.borrow();
+            let mut window = editor.window().get();
+            window.mini = false;
+            editor.window().set(window);
+            return Ok(());
+        }
         let offset = (self.editors.values().filter(|e| e.open()).count() % 8) as f32 * 20.0;
+        let hosted = pl.hosted.get(&row).ok_or("not a plugin channel")?;
+        let state = hosted.inline.as_ref().ok_or("This plugin does not provide an internal editor")?;
+        let editor = if let Some((params, shared)) = state.downcast_ref::<SamplerState>() {
+            crate::app::InlineEditor::sampler_editor(params.clone(), shared.clone(), offset)
+        } else if let Some(factory) = state.downcast_ref::<session::plugins::inline_editor::EditorFactory>() {
+            crate::app::InlineEditor::plugin_editor(factory, &hosted.plugin, offset)
+        } else {
+            return Err("This plugin does not provide a compatible internal editor".into());
+        };
         let e = self.editors.entry(row).or_default();
         e.detached = false;
-        let editor = crate::app::InlineSampler::new(params.clone(), shared.clone(), offset);
         if let Some(mut ws) = e.inline_state {
             ws.mini = false;
-            editor.window.set(ws);
+            editor.window().set(ws);
         }
         e.inline = Some(std::cell::RefCell::new(editor));
         self.opens += 1;
@@ -500,7 +509,13 @@ impl EditorHost {
         if !pl.hosted.contains_key(&row) {
             return Err("not a plugin channel".into());
         }
-        if self.inline(row).is_some() { return Ok(()); }
+        if let Some(editor) = self.inline(row) {
+            let editor = editor.borrow();
+            let mut window = editor.window().get();
+            window.mini = false;
+            editor.window().set(window);
+            return Ok(());
+        }
         if let Some(w) = self.editors.get(&row).and_then(|e| e.window.as_ref()) {
             w.raise();
             return Ok(());
