@@ -17,7 +17,7 @@ GitHub's *latest* release. In the workflow and the manifest the channel is calle
 Each release has:
 
 - `Haze.exe` (a nightly: `HazeNightly.exe`)
-- `Haze.AppImage` (a nightly: `HazeNightly.AppImage`), built on Ubuntu 22.04 by [scripts/release/appimage.sh](../scripts/release/appimage.sh)
+- `Haze.AppImage` (a nightly: `HazeNightly.AppImage`), built on Ubuntu 22.04 by [scripts/release/appimage.py](../scripts/release/appimage.py)
 - `Haze-<version>-macos-aarch64.zip`, holding `Haze.app` (a nightly: `Haze-Nightly-macOS-arm64.zip`,
   holding `Haze Nightly.app`), signed ad hoc and not notarized
 - `Haze-Plugins-<version>-<platform>.zip` (a nightly: `Haze-Nightly-Plugins-<Windows-x64|Linux-x64|macOS-arm64>.zip`):

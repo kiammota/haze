@@ -123,6 +123,10 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.sha }}
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Install Linux packages
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libjack-jackd2-dev libwayland-dev libclang-dev pkg-config
@@ -189,7 +193,7 @@ jobs:
               echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  $RUNNER_TEMP/appimagetool" | sha256sum -c -
               chmod +x "$RUNNER_TEMP/appimagetool"
               APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL="$RUNNER_TEMP/appimagetool" \
-                bash scripts/release/appimage.sh target/release/haze "$v" "dist/$program.AppImage" "$HAZE_CHANNEL"
+                python -m scripts.release.appimage target/release/haze "$v" "dist/$program.AppImage" "$HAZE_CHANNEL"
               ;;
             macOS)
               app="Haze"; [ "$HAZE_CHANNEL" = nightly ] && app="Haze Nightly"

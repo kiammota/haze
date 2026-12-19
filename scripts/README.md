@@ -84,7 +84,7 @@ on their respective platforms.
 | `python scripts/release/names.py rename DIST CHANNEL VERSION` | Rename release downloads on any platform. |
 | `python scripts/release/manifest.py --help` | Show required arguments for the updater manifest. |
 | `python scripts/release/art.py` | Regenerate installer artwork with Pillow. |
-| `bash scripts/release/appimage.sh PROGRAM VERSION OUTPUT [nightly]` | Build a Linux AppImage with `appimagetool`. |
+| `python -m scripts.release.appimage PROGRAM VERSION OUTPUT [nightly]` | Build a Linux AppImage with `appimagetool`. |
 | `bash scripts/release/dmg.sh APP OUTPUT [nightly]` | Build a macOS disk image with Apple tools. |
 | `bash scripts/release/windows/build.sh PROGRAM VERSION CHANNEL PLUGINS OUT` | Build a Windows MSI with WiX and Bash. |
 
