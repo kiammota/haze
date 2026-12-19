@@ -52,7 +52,9 @@ pub fn reveal_file(path: &Path) -> OpenFolderResult {
     let status = Command::new("open").arg("-R").arg(path).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
     let status = path.parent().map_or(Err(std::io::Error::new(std::io::ErrorKind::NotFound, "no parent")), |dir| {
-        open_folder(dir).then_some(()).ok_or_else(|| std::io::Error::other("unavailable"))
+        (open_folder(dir) == OpenFolderResult::Started)
+            .then_some(())
+            .ok_or_else(|| std::io::Error::other("unavailable"))
     });
     if status.is_ok() { OpenFolderResult::Started } else { OpenFolderResult::Unavailable }
 }
