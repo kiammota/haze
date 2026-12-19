@@ -71,6 +71,11 @@
       "name": "Hazeum"
     },
     {
+      "package": "haze-saturate",
+      "stem": "haze_saturate",
+      "name": "HazeSaturate"
+    },
+    {
       "package": "lemon-slicer",
       "stem": "lemon_slicer",
       "name": "Lemon Slicer"

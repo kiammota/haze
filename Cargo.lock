@@ -1955,6 +1955,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "haze-saturate"
+version = "0.1.0"
+dependencies = [
+ "dsp",
+ "hostlink",
+ "nih_plug",
+ "plugkit",
+ "theme",
+ "ui",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "haze-tune"
 version = "0.1.0"
 dependencies = [
