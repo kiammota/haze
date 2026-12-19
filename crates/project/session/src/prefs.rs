@@ -88,6 +88,14 @@ pub const GPU_ACCELERATION: Check = Check { key: "gpu_acceleration", label: "GPU
 pub const GRAPHICS_BACKEND: Combo =
     Combo { key: "graphics_backend", label: "Graphics Backend", choices: &["Auto", "Vulkan", "OpenGL"], default: 0 };
 
+/// General ▸ Window Management: how Haze places its secondary windows.
+pub const WINDOW_MANAGEMENT: Combo = Combo {
+    key: "window_management",
+    label: "Window Management",
+    choices: &["Automatic", "Internal", "Native"],
+    default: 0,
+};
+
 /// General ▸ Display: the UI's scale. System = the monitor's (the operating system's); a percentage replaces it.
 /// Read by `crate::gui_scale` at every event and paint, so it applies at once (FL needs a restart). Spec:
 /// ui/ui-scaling.md §1.
@@ -743,6 +751,7 @@ pub const INTERFACE_BORDERS: Combo =
 
 pub const COMBOS: &[&Combo] = &[
     &GRAPHICS_BACKEND,
+    &WINDOW_MANAGEMENT,
     &INTERFACE_BORDERS,
     &MAIN_GUI_SCALING,
     &POPUPS_SCALING,

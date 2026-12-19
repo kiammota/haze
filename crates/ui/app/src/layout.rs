@@ -81,7 +81,7 @@ pub fn restore(s: &mut State) {
         let Some([on, x, y, fw, fh]) = numbers(key) else { continue };
         s.detached.retain(|d| d.0 != w);
         s.detached_frames.retain(|d| d.0 != w);
-        if on == 1.0 {
+        if on == 1.0 && crate::app::WindowManagement::native_allowed() {
             let r = s.float_rect(w);
             if let Some(i) = w.slot() {
                 s.wins[i].maxed = false;

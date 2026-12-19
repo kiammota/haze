@@ -781,6 +781,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                 Check("GPU Acceleration", false),
                 combo("Auto", 90.0, "Graphics Backend"),
             ]),
+            gf("Window Management", false, vec![combo("Automatic", 110.0, "Window Management")]),
             gf("Language", false, vec![
                 combo("English (US) (en)", 176.0, "Language"),
                 combo("English", 176.0, "Note names"),

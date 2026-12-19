@@ -133,6 +133,9 @@ impl App {
     /// `on` shows it in a native window of its own, at the size it has in the main window, and brings it to the front;
     /// off puts it back in the main window where it was. A maximized or collapsed window detaches floating.
     pub fn set_detached(&mut self, w: Win, on: bool) {
+        if on && !WindowManagement::native_allowed() {
+            return;
+        }
         let s = &mut self.state;
         if on == s.is_detached(w) {
             return;

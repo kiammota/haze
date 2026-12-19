@@ -17,6 +17,7 @@ mod services;
 mod windows;
 
 pub use windows::geometry::*;
+pub use windows::policy::WindowManagement;
 pub use input::drag::*;
 pub use actions::types::*;
 pub use frame::hit_test::*;

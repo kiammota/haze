@@ -472,6 +472,9 @@ impl EditorHost {
         }
         let Some(h) = pl.hosted.get(&row) else { return Err("not a plugin channel".into()) };
         let e = self.editors.entry(row).or_default();
+        if !crate::app::WindowManagement::native_allowed() {
+            e.detached = false;
+        }
         // A detached window reopens where it was; the first time, on a monitor as the settings say (spec: as above).
         let pos = match (e.detached, e.placed) {
             (true, Some(at)) => at,
@@ -594,6 +597,9 @@ impl EditorHost {
     /// Docks or detaches row `row`'s window (window menu > Detached); closed, it opens that way next time.
     #[cfg(plugin_windows)]
     pub fn set_detached(&mut self, pl: &mut Plugins, row: usize, on: bool) {
+        if on && !crate::app::WindowManagement::native_allowed() {
+            return;
+        }
         self.sync(pl);
         let owner = pl.owner;
         if pl.hosted.contains_key(&row) {

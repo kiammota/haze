@@ -73,6 +73,14 @@ impl App {
     pub fn pref_choose(&mut self, c: &'static Combo, i: usize) -> Option<String> {
         let band = crate::views::band_h(&self.state);
         set_choice(c, i);
+        if c.key == WINDOW_MANAGEMENT.key && !crate::app::WindowManagement::native_allowed() {
+            let detached: Vec<_> = self.state.detached.iter().map(|d| d.0).collect();
+            for w in detached {
+                self.set_detached(w, false);
+            }
+            #[cfg(plugin_windows)]
+            self.state.editor_host.set_all_detached(&mut self.state.session.plugins, false);
+        }
         if c.key == GRAPHICS_BACKEND.key {
             self.ask_graphics_restart();
         }
