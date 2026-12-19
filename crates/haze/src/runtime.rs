@@ -944,6 +944,9 @@ impl Runtime {
                 R::WriteText(value) => {
                     let _ = clipboard.write_text(value);
                 }
+                R::WriteFiles(paths) => {
+                    let _ = clipboard.write_files(paths);
+                }
             }
         }
     }

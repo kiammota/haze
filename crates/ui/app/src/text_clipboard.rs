@@ -29,6 +29,7 @@ thread_local! {
 pub enum DesktopRequest {
     ReadText(u64),
     WriteText(String),
+    WriteFiles(Vec<std::path::PathBuf>),
 }
 
 #[cfg(not(test))]
@@ -91,6 +92,12 @@ pub fn set(text: &str) {
     {
         requests().lock().expect("clipboard request lock").push_back(DesktopRequest::WriteText(text.to_string()));
     }
+}
+
+/// Publishes file references to the native clipboard where the platform supports them.
+#[cfg(not(test))]
+pub fn set_files(paths: &[std::path::PathBuf]) {
+    requests().lock().expect("clipboard request lock").push_back(DesktopRequest::WriteFiles(paths.to_vec()));
 }
 
 /// Requests queued by key handlers; the shell executes these outside the UI thread.

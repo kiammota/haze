@@ -22,6 +22,7 @@ enum Command {
     ReadText(u64),
     ReadFiles(u64),
     WriteText(String),
+    WriteFiles(Vec<PathBuf>),
 }
 
 /// Event-driven clipboard handle. `poll` is intended for the UI event loop;
@@ -54,6 +55,10 @@ impl Clipboard {
         self.commands.send(Command::WriteText(value)).map_err(|_| "clipboard worker stopped")
     }
 
+    pub fn write_files(&self, paths: Vec<PathBuf>) -> Result<(), &'static str> {
+        self.commands.send(Command::WriteFiles(paths)).map_err(|_| "clipboard worker stopped")
+    }
+
     pub fn poll(&self) -> Vec<ClipboardEvent> {
         self.events.try_iter().collect()
     }
@@ -64,9 +69,16 @@ fn worker(commands: Receiver<Command>, events: Sender<ClipboardEvent>, wake: imp
     while let Ok(command) = commands.recv() {
         let event = match command {
             Command::ReadText(request) => Some(read_text(&mut native, request)),
-            Command::ReadFiles(request) => Some(read_files(request)),
+            Command::ReadFiles(request) => Some(read_files(&mut native, request)),
             Command::WriteText(value) => {
                 if let Err(message) = write_text(&mut native, &value) {
+                    let _ = events.send(ClipboardEvent::Failed { request: 0, message });
+                    wake();
+                }
+                None
+            }
+            Command::WriteFiles(paths) => {
+                if let Err(message) = write_files(&mut native, &paths) {
                     let _ = events.send(ClipboardEvent::Failed { request: 0, message });
                     wake();
                 }
@@ -98,23 +110,39 @@ fn write_text(native: &mut Option<arboard::Clipboard>, value: &str) -> Result<()
     clipboard(native)?.set_text(value.to_owned()).map_err(|e| e.to_string())
 }
 
-fn read_files(request: u64) -> ClipboardEvent {
+fn write_files(native: &mut Option<arboard::Clipboard>, paths: &[PathBuf]) -> Result<(), String> {
+    clipboard(native)?.set().file_list(paths).map_err(|e| e.to_string())
+}
+
+fn read_files(native: &mut Option<arboard::Clipboard>, request: u64) -> ClipboardEvent {
+    let mut last_error = None;
     #[cfg(target_os = "linux")]
     {
         match read_wayland_files() {
             Ok(Some(paths)) => return ClipboardEvent::Files { request, paths },
             Ok(None) => {}
-            Err(message) => return ClipboardEvent::Failed { request, message },
+            Err(message) => last_error = Some(message),
         }
     }
-    // X11 file managers commonly publish URI lists in the ordinary text
-    // selection. The clipboard library may expose that representation as text.
-    let paths = arboard::Clipboard::new()
-        .and_then(|mut cb| cb.get_text())
-        .ok()
-        .map(|text| parse_uri_list(text.as_bytes()))
-        .unwrap_or_default();
-    ClipboardEvent::Files { request, paths }
+    // Prefer each platform's native file-list type (CF_HDROP, file URLs, or URI-list).
+    if let Ok(paths) = clipboard(native).and_then(|cb| cb.get().file_list().map_err(|e| e.to_string())) {
+        if !paths.is_empty() {
+            return ClipboardEvent::Files { request, paths };
+        }
+    }
+    // Some X11 file managers expose only text/uri-list through the ordinary text selection.
+    let text_paths = clipboard(native)
+        .and_then(|cb| cb.get_text().map_err(|e| e.to_string()))
+        .map(|text| parse_uri_list(text.as_bytes()));
+    match text_paths {
+        Ok(paths) if !paths.is_empty() => ClipboardEvent::Files { request, paths },
+        Ok(_) if last_error.is_none() => ClipboardEvent::Files { request, paths: Vec::new() },
+        Ok(_) => ClipboardEvent::Failed { request, message: last_error.unwrap_or_default() },
+        Err(_) if last_error.is_none() => ClipboardEvent::Files { request, paths: Vec::new() },
+        Err(error) => {
+            ClipboardEvent::Failed { request, message: format!("{error}; {}", last_error.unwrap_or_default()) }
+        }
+    }
 }
 
 #[cfg(target_os = "linux")]
