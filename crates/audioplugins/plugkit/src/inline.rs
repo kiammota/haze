@@ -6,6 +6,24 @@ use std::sync::{Arc, OnceLock};
 
 pub type InlineState = Arc<dyn Any + Send + Sync>;
 
+/// Declared sizing limits for an editor embedded in Haze's internal window manager.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ResizeCapabilities {
+    /// Smallest content size in editor pixels.
+    pub min: (u32, u32),
+    /// Largest content size, when the editor has a finite maximum.
+    pub max: Option<(u32, u32)>,
+    /// Required width / height ratio, when the editor requires one.
+    pub aspect_ratio: Option<f32>,
+}
+
+impl ResizeCapabilities {
+    /// A basic resizable editor without maximum dimensions or a fixed ratio.
+    pub const fn variable(min: (u32, u32)) -> Self {
+        Self { min, max: None, aspect_ratio: None }
+    }
+}
+
 pub mod simple;
 pub mod raw;
 pub mod state;
@@ -32,6 +50,11 @@ pub struct EditorFactory(pub Arc<dyn Fn() -> Box<dyn Editor> + Send + Sync>);
 /// A UI-thread editor. Coordinates are in the editor's unscaled canvas pixels.
 pub trait Editor {
     fn size(&self) -> (u32, u32);
+    /// `None` declares a fixed-size editor. The default preserves existing plugins' contract.
+    fn resize_capabilities(&self) -> Option<ResizeCapabilities> { None }
+    /// Change the editor's content size. Resizable editors return their accepted size;
+    /// fixed editors keep the default and are never offered a resize by the window manager.
+    fn set_size(&mut self, _size: (u32, u32)) -> (u32, u32) { self.size() }
     fn paint(&mut self, canvas: &mut ui::Canvas, palette: &theme::Palette);
     fn input(&mut self, event: Input) -> Vec<Output>;
     /// Whether the editor currently owns the pointer.

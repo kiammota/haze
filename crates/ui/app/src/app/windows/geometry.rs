@@ -158,6 +158,80 @@ impl State {
         }
     }
 
+    /// Whether this window's editor has declared that it can change content size.
+    pub(crate) fn window_can_resize(&self, w: Win) -> bool {
+        match w {
+            Win::Hosted(row) => self.editor_host.inline(row).is_some_and(|e| e.borrow().resize_capabilities().is_some()),
+            _ => w.slot().is_some(),
+        }
+    }
+
+    /// Only an editor that can size its content may maximize into the available workspace.
+    pub(crate) fn window_can_maximize(&self, w: Win) -> bool {
+        match w {
+            Win::Hosted(row) => self.editor_host.inline(row).is_some_and(|e| {
+                e.borrow().resize_capabilities().is_some_and(|c| c.max.is_none() && c.aspect_ratio.is_none())
+            }),
+            _ => w.slot().is_some(),
+        }
+    }
+
+    /// Outer minimum derived from the editor's own content limits and the shared frame decorations.
+    pub(crate) fn window_min_size(&self, w: Win) -> (f32, f32) {
+        if let Win::Hosted(row) = w {
+            if let Some(editor) = self.editor_host.inline(row) {
+                let editor = editor.borrow();
+                let size = editor.size();
+                let content = editor.resize_capabilities().map_or(size, |limits| limits.min);
+                return (content.0 as f32 + 14.0, content.1 as f32 + 35.0);
+            }
+        }
+        w.min_size()
+    }
+
+    /// Outer maximum, when the editor declares one.
+    pub(crate) fn window_max_size(&self, w: Win) -> Option<(f32, f32)> {
+        let Win::Hosted(row) = w else { return None };
+        let editor = self.editor_host.inline(row)?;
+        let editor = editor.borrow();
+        let max = editor.resize_capabilities()?.max?;
+        Some((max.0 as f32 + 14.0, max.1 as f32 + 35.0))
+    }
+
+    pub(crate) fn window_aspect_ratio(&self, w: Win) -> Option<f32> {
+        let Win::Hosted(row) = w else { return None };
+        let editor = self.editor_host.inline(row)?;
+        editor.borrow().resize_capabilities()?.aspect_ratio.filter(|r| r.is_finite() && *r > 0.0)
+    }
+
+    pub(crate) fn resize_hosted_editor(&mut self, w: Win, size: (u32, u32)) -> Option<(u32, u32)> {
+        let Win::Hosted(row) = w else { return None };
+        self.editor_host.inline(row)?.borrow_mut().set_editor_size(size)
+    }
+
+    /// Apply declared content bounds and aspect ratio to a proposed outer frame size.
+    pub(crate) fn constrain_window_size(&self, w: Win, outer: (f32, f32), edges: u8) -> (f32, f32) {
+        let min = self.window_min_size(w);
+        let max = self.window_max_size(w).unwrap_or((f32::INFINITY, f32::INFINITY));
+        let clamp_outer = |v: f32, low: f32, high: f32| v.clamp(low, high.max(low));
+        let mut size = (clamp_outer(outer.0, min.0, max.0), clamp_outer(outer.1, min.1, max.1));
+        let Some(ratio) = self.window_aspect_ratio(w) else { return size };
+
+        let (min_w, min_h) = (min.0 - 14.0, min.1 - 35.0);
+        let (max_w, max_h) = (max.0 - 14.0, max.1 - 35.0);
+        let lower_w = min_w.max(min_h * ratio);
+        let upper_w = max_w.min(max_h * ratio);
+        if upper_w < lower_w {
+            return size;
+        }
+        let horizontal = edges & (EDGE_L | EDGE_R) != 0;
+        let vertical = edges & (EDGE_T | EDGE_B) != 0;
+        let content_w = if horizontal || !vertical { outer.0 - 14.0 } else { (outer.1 - 35.0) * ratio };
+        let content_w = content_w.clamp(lower_w, upper_w);
+        size = (content_w + 14.0, content_w / ratio + 35.0);
+        size
+    }
+
     /// Move a supported window onto a native surface, retaining its floating geometry.
     pub(crate) fn detach_window(&mut self, w: Win) {
         if !w.can_detach() || self.is_detached(w) {
@@ -179,7 +253,9 @@ impl State {
             Win::Hosted(row) => self.editor_host.inline(row).map(|e| e.borrow().window().get()),
             _ => w.slot().map(|i| self.wins[i]),
         };
-        ws.is_some_and(|s| s.maxed && !s.mini) && !self.is_detached(w)
+        ws.is_some_and(|s| s.maxed && !s.mini)
+            && self.window_can_maximize(w)
+            && !self.is_detached(w)
     }
 
     /// Whether `w` is shown in a native window of its own (Options ▸ Detached).
@@ -230,14 +306,26 @@ impl State {
         }
         let Some(ws) = self.window_state(w) else { return Rect::new(0.0, 0.0, 0.0, 0.0) };
         let r = ws.rect;
-        let (mw, mh) = w.min_size();
+        if let Win::Hosted(row) = w {
+            if let (Some(editor), Some(ws)) = (self.editor_host.inline(row), self.window_state(w)) {
+                if editor.borrow().resize_capabilities().is_none() {
+                    let (ew, eh) = editor.borrow().size();
+                    let width = ew as f32 + 14.0;
+                    let height = eh as f32 + 35.0;
+                    let (x, y) = crate::win_clamp::keep(ws.rect.x, ws.rect.y, width, self.work_rect());
+                    return Rect::new(x, y, width, height);
+                }
+            }
+        }
+        let (mw, mh) = self.window_min_size(w);
         let density = views::responsive_scale(self);
         let (sw, sh) = (self.screen.0.max(1.0), self.screen.1.max(1.0));
         let available_h = (sh - views::work_y(self)).max(1.0);
         let min_w = (mw * density).min(sw);
         let min_h = (mh * density).min(available_h);
-        let rw = r.w.min(sw).max(min_w).min(sw);
-        let rh = r.h.min(available_h).max(min_h).min(available_h);
+        let max = self.window_max_size(w).unwrap_or((sw, available_h));
+        let rw = r.w.min(sw).max(min_w).min(sw).min(max.0);
+        let rh = r.h.min(available_h).max(min_h).min(available_h).min(max.1);
         let (x, y) = crate::win_clamp::keep(r.x, r.y, rw, self.work_rect());
         Rect::new(x, y, rw, rh)
     }
@@ -258,7 +346,7 @@ impl State {
         let f = self.float_rect(w);
         if ws.mini {
             Rect::new(f.x, f.y, f.w, TITLE_H)
-        } else if ws.maxed {
+        } else if ws.maxed && self.window_can_maximize(w) {
             self.work_rect()
         } else {
             f

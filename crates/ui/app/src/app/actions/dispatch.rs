@@ -489,6 +489,9 @@ impl App {
             Action::MinWin(w) if s.is_detached(w) => self.native.push((w, Native::Minimize)),
             Action::MaxWin(w) if s.is_detached(w) => self.native.push((w, Native::Maximize)),
             Action::WinResize(win, edges) => {
+                if !s.window_can_resize(win) {
+                    return;
+                }
                 let r0 = s.float_rect(win);
                 self.drag = Some(Drag::WinResize { win, edges, m0: self.mouse, r0 });
             }
@@ -496,6 +499,17 @@ impl App {
                 s.update_window(w, |ws| ws.mini = !ws.mini);
             }
             Action::MaxWin(w) => {
+                if !s.window_can_maximize(w) {
+                    return;
+                }
+                if let Some(ws) = s.window_state(w) {
+                    let target = if ws.maxed { s.float_rect(w) } else { s.work_rect() };
+                    let target = s.constrain_window_size(w, (target.w, target.h), EDGE_R | EDGE_B);
+                    let _ = s.resize_hosted_editor(
+                        w,
+                        ((target.0 - 14.0).round().max(1.0) as u32, (target.1 - 35.0).round().max(1.0) as u32),
+                    );
+                }
                 s.update_window(w, |ws| { ws.mini = false; ws.maxed = !ws.maxed; });
             }
             // A second one leaves it maximized (spec: ui/toolbar-buttons.md §2).

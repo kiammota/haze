@@ -4,7 +4,8 @@ use crate::app::{Action, State, Ui, Win};
 use ui::{kit, Color, Rect};
 
 /// Minimize / maximize / close buttons from `x0` at the title bar of a window at top `y`.
-pub fn window_buttons(ui: &mut Ui, win: Win, x0: f32, y: f32, _normal: Color, _hover: Color) {
+pub fn window_buttons(ui: &mut Ui, s: &State, win: Win, x0: f32, y: f32, _normal: Color, _hover: Color) {
+    let maximize = s.window_can_maximize(win);
     let (mut hovered, mut down) = (None, None);
     for (i, (hint, action)) in [
         ("Minimize window", Action::MinWin(win)),
@@ -15,14 +16,20 @@ pub fn window_buttons(ui: &mut Ui, win: Win, x0: f32, y: f32, _normal: Color, _h
     .enumerate()
     {
         let b = Rect::new(x0 + i as f32 * 19.5, y + 3.0, 17.0, 17.0);
-        if ui.down(b, &action) {
+        if i == 1 && !maximize {
+            ui.hit(b, Action::Swallow, "This editor has a fixed size");
+        } else if ui.down(b, &action) {
             down = Some(i);
         }
-        if ui.hit(b, action, hint) {
+        if !(i == 1 && !maximize) && ui.hit(b, action, hint) {
             hovered = Some(i);
         }
     }
     kit::window_buttons(ui.c, ui.t, x0, y, hovered, down);
+    if !maximize {
+        let b = Rect::new(x0 + 19.5 + 2.0, y + 5.0, 13.0, 13.0);
+        ui.c.fill_rect(b, ui.t.window_title.with_alpha(150));
+    }
 }
 
 /// A window's own close ✕ in its title bar: the hit on `hit`, then the hover / pressed back of every title bar button
@@ -36,12 +43,12 @@ pub fn close_button(ui: &mut Ui, hit: Rect, back: Rect, action: Action, hint: &'
 
 /// Window frame with a title bar (§5); the bar drags the window. `buttons` = draw the window
 /// buttons at the right (the Mixer draws its own over the slot panel). Returns the client rect.
-pub fn window_frame(ui: &mut Ui, win: Win, r: Rect, title: &str, title_x: f32, buttons: bool) -> Rect {
-    window_frame_ex(ui, win, r, title, title_x, buttons, false)
+pub fn window_frame(ui: &mut Ui, s: &State, win: Win, r: Rect, title: &str, title_x: f32, buttons: bool) -> Rect {
+    window_frame_ex(ui, s, win, r, title, title_x, buttons, false)
 }
 
 /// `window_frame` with `flat`: a flat title bar without the separator (inside a floating frame).
-pub fn window_frame_ex(ui: &mut Ui, win: Win, r: Rect, title: &str, title_x: f32, buttons: bool, flat: bool) -> Rect {
+pub fn window_frame_ex(ui: &mut Ui, s: &State, win: Win, r: Rect, title: &str, title_x: f32, buttons: bool, flat: bool) -> Rect {
     let t = ui.t;
     ui.c.fill_rect(r, t.window_title);
     let bar = Rect::new(r.x, r.y, r.w, 23.0);
@@ -66,7 +73,7 @@ pub fn window_frame_ex(ui: &mut Ui, win: Win, r: Rect, title: &str, title_x: f32
     ui.hit(bar, Action::WinDrag(win), "Drag to move");
     // Minimize / maximize / close glyphs at the right (1862, 1881, 1901 at full width).
     if buttons {
-        window_buttons(ui, win, r.right() - 64.0, r.y, t.text_dim.mix(t.glyph, 0.6), t.glyph);
+        window_buttons(ui, s, win, r.right() - 64.0, r.y, t.text_dim.mix(t.glyph, 0.6), t.glyph);
     }
     Rect::new(r.x, r.y + 23.0, r.w, r.h - 23.0)
 }
@@ -109,7 +116,7 @@ pub fn frame_rects(s: &State, win: Win, r: Rect) -> (Rect, Rect) {
 /// Returns (layout rect, client rect).
 pub fn framed(ui: &mut Ui, s: &State, win: Win, r: Rect, title: &str, title_x: f32, buttons: bool) -> (Rect, Rect) {
     match float_frame(ui, s, win, r) {
-        Some(inner) => (inner, window_frame_ex(ui, win, inner, title, title_x, buttons, true)),
-        None => (r, window_frame(ui, win, r, title, title_x, buttons)),
+        Some(inner) => (inner, window_frame_ex(ui, s, win, inner, title, title_x, buttons, true)),
+        None => (r, window_frame(ui, s, win, r, title, title_x, buttons)),
     }
 }

@@ -71,6 +71,28 @@ impl InlineEditor {
         }
     }
 
+    pub(crate) fn size(&self) -> (u32, u32) {
+        match self {
+            Self::Sampler(e) => e.size(),
+            Self::Plugin(e) => e.view.size(),
+        }
+    }
+
+    pub(crate) fn resize_capabilities(&self) -> Option<api::ResizeCapabilities> {
+        match self {
+            Self::Sampler(_) => None,
+            Self::Plugin(e) => e.view.resize_capabilities(),
+        }
+    }
+
+    pub(crate) fn set_editor_size(&mut self, size: (u32, u32)) -> Option<(u32, u32)> {
+        match self {
+            Self::Sampler(_) => None,
+            Self::Plugin(e) if e.view.resize_capabilities().is_some() => Some(e.view.set_size(size)),
+            Self::Plugin(_) => None,
+        }
+    }
+
     pub(crate) fn needs_paint(&self) -> bool {
         match self {
             Self::Sampler(e) => e.needs_paint(),
@@ -786,6 +808,72 @@ mod tests {
             api::Input::DroppedFile(path) if path == std::path::Path::new("test.wav"))));
         app.state.raise(Win::Playlist);
         assert!(app.focused_hosted_keyboard().is_none());
+    }
+
+    struct ResizableEditor(Cell<(u32, u32)>);
+
+    impl api::Editor for ResizableEditor {
+        fn size(&self) -> (u32, u32) { self.0.get() }
+        fn resize_capabilities(&self) -> Option<api::ResizeCapabilities> {
+            Some(api::ResizeCapabilities::variable((100, 80)))
+        }
+        fn set_size(&mut self, size: (u32, u32)) -> (u32, u32) {
+            let size = (size.0.max(100), size.1.max(80));
+            self.0.set(size);
+            size
+        }
+        fn paint(&mut self, _: &mut Canvas, _: &theme::Palette) {}
+        fn input(&mut self, _: api::Input) -> Vec<api::Output> { Vec::new() }
+        fn capturing(&self) -> bool { false }
+        fn revision(&self) -> u64 { 0 }
+    }
+
+    fn hosted_test_app(factory: api::EditorFactory) -> App {
+        let mut app = App::new(None);
+        app.state.session.plugins = crate::plugins::Plugins::builtins();
+        let index = app.state.session.plugins.available.iter()
+            .position(|p| p.desc.name == crate::plugins::LEMON_SAMPLER).unwrap();
+        app.state.session.plugins.create(0, index).unwrap();
+        app.state.session.plugins.hosted.get_mut(&0).unwrap().inline = Some(std::sync::Arc::new(factory));
+        app.state.editor_host.open_inline(&app.state.session.plugins, 0).unwrap();
+        app.state.raise(Win::Hosted(0));
+        app
+    }
+
+    #[test]
+    fn fixed_editor_keeps_its_content_geometry_and_has_no_resize_or_maximize_controls() {
+        use crate::app::{Action, EDGE_B, EDGE_R};
+        let factory = api::EditorFactory(std::sync::Arc::new(|| Box::new(KeyboardEditor(std::sync::Arc::new(std::sync::Mutex::new(Vec::new()))))));
+        let mut app = hosted_test_app(factory);
+        let win = Win::Hosted(0);
+        let before = app.state.float_rect(win);
+        assert_eq!((before.w, before.h), (314.0, 235.0));
+        assert!(!app.state.window_can_resize(win));
+        assert!(!app.state.window_can_maximize(win));
+
+        let mut canvas = Canvas::new(1600, 900, 1.0).unwrap();
+        app.paint(&mut canvas, None);
+        assert!(!app.hits.iter().any(|h| h.action == Action::WinResize(win, EDGE_R | EDGE_B)));
+        app.act(Action::WinResize(win, EDGE_R | EDGE_B));
+        app.act(Action::MaxWin(win));
+        assert!(!app.state.is_max(win));
+        assert_eq!(app.state.float_rect(win), before);
+    }
+
+    #[test]
+    fn declared_variable_editor_respects_its_minimum_and_accepts_maximize_size() {
+        let factory = api::EditorFactory(std::sync::Arc::new(|| Box::new(ResizableEditor(Cell::new((300, 200))))));
+        let mut app = hosted_test_app(factory);
+        let win = Win::Hosted(0);
+        assert!(app.state.window_can_resize(win));
+        assert!(app.state.window_can_maximize(win));
+        assert_eq!(app.state.window_min_size(win), (114.0, 115.0));
+        app.act(crate::app::Action::MaxWin(win));
+        assert!(app.state.is_max(win));
+        let editor = app.state.editor_host.inline(0).unwrap();
+        let size = editor.borrow().size();
+        let work = app.state.work_rect();
+        assert_eq!(size, ((work.w - 14.0) as u32, (work.h - 35.0) as u32));
     }
 
     struct TestEditor {

@@ -74,6 +74,10 @@ impl InlineSampler {
         }
     }
 
+    pub(crate) fn size(&self) -> (u32, u32) {
+        (view::EDITOR_W, view::EDITOR_H)
+    }
+
     fn stamp(&self) -> (u64, u64, u32) {
         (
             self.logic.vals.signature(),
@@ -589,7 +593,7 @@ mod tests {
         assert!(!app.state.window_state(Win::Hosted(0)).unwrap().mini);
         app.act(Action::MinWin(Win::Hosted(0)));
         app.act(Action::MaxWin(Win::Hosted(0)));
-        assert!(app.state.is_max(Win::Hosted(0)));
+        assert!(!app.state.is_max(Win::Hosted(0)), "the fixed sampler editor cannot maximize");
         app.act(Action::CloseWin(Win::Hosted(0)));
         assert!(app.state.editor_host.inline(0).is_none());
     }

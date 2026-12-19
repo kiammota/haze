@@ -247,8 +247,8 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
                 let editor = s.editor_host.inline(row).unwrap();
                 let title = s.session.plugins.hosted.get(&row).map_or("Plugin", |h| h.name.as_str());
                 window_body(ui, r);
-                let body = window_frame(ui, win, r, title, 10.0, true);
-                    if !editor.borrow().window().get().mini && body.h > 0.0 {
+                let body = window_frame(ui, s, win, r, title, 10.0, true);
+                if !editor.borrow().window().get().mini && body.h > 0.0 {
                     editor.borrow_mut().paint(ui.c, body, ui.t);
                     ui.hit(body, Action::InlinePlugin(row), "");
                 }

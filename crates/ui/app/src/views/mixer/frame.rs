@@ -12,6 +12,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let r = inner.unwrap_or(r);
     let client = crate::views::window_frame_ex(
         ui,
+        s,
         Win::Mixer,
         Rect::new(r.x, r.y, r.w - panel_w, r.h),
         "",

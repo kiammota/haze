@@ -204,7 +204,7 @@ impl App {
                 Drag::WinResize { win, edges, m0, r0 } => {
                     let old = self.win_bounds(win);
                     let (dx, dy) = (x - m0.0, y - m0.1);
-                    let (mw, mh) = win.min_size();
+                    let (mw, mh) = self.state.window_min_size(win);
                     let mut r = r0;
                     if edges & EDGE_L != 0 {
                         r.w = (r0.w - dx).max(mw);
@@ -219,6 +219,33 @@ impl App {
                     }
                     if edges & EDGE_B != 0 {
                         r.h = (r0.h + dy).max(mh);
+                    }
+                    let (w, h) = self.state.constrain_window_size(win, (r.w, r.h), edges);
+                    r.w = w;
+                    r.h = h;
+                    if self.state.window_aspect_ratio(win).is_some() {
+                        let horizontal = edges & (EDGE_L | EDGE_R) != 0;
+                        let vertical = edges & (EDGE_T | EDGE_B) != 0;
+                        if horizontal && !vertical {
+                            r.y = r0.cy() - h * 0.5;
+                        } else if vertical && !horizontal {
+                            r.x = r0.cx() - w * 0.5;
+                        }
+                    }
+                    if edges & EDGE_L != 0 {
+                        r.x = r0.right() - r.w;
+                    }
+                    if edges & EDGE_T != 0 {
+                        r.y = r0.bottom() - r.h;
+                    }
+                    if let Some((accepted_w, accepted_h)) = self.state.resize_hosted_editor(
+                        win,
+                        ((r.w - 14.0).round().max(1.0) as u32, (r.h - 35.0).round().max(1.0) as u32),
+                    ) {
+                        r.w = accepted_w as f32 + 14.0;
+                        r.h = accepted_h as f32 + 35.0;
+                        if edges & EDGE_L != 0 { r.x = r0.right() - r.w; }
+                        if edges & EDGE_T != 0 { r.y = r0.bottom() - r.h; }
                     }
                     // On whole px, as a dragged window's place (`win_clamp::set_pos`).
                     let r = Rect::new(r.x.round(), r.y.round(), r.w.round(), r.h.round());
