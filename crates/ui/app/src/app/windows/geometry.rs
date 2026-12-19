@@ -174,10 +174,14 @@ impl State {
             Win::Hosted(row) => self.editor_host.inline(row).is_some_and(|e| {
                 let editor = e.borrow();
                 editor.resize_capabilities().is_some_and(|c| {
-                    c.max.is_none()
-                        && c.aspect_ratio.is_none()
-                        && c.min.0 as f32 + 14.0 <= self.work_rect().w
-                        && c.min.1 as f32 + 35.0 <= self.work_rect().h
+                    let work = self.work_rect();
+                    let content = ((work.w - 14.0).max(1.0), (work.h - 35.0).max(1.0));
+                    let min_fits = c.min.0 as f32 <= content.0 && c.min.1 as f32 <= content.1;
+                    let max_fits = c.max.is_none_or(|max| max.0 as f32 >= content.0 && max.1 as f32 >= content.1);
+                    let aspect_fits = c.aspect_ratio.is_none_or(|ratio| {
+                        ratio.is_finite() && ratio > 0.0 && (content.0 / content.1 - ratio).abs() <= 0.01
+                    });
+                    min_fits && max_fits && aspect_fits
                 })
             }),
             _ => w.slot().is_some(),

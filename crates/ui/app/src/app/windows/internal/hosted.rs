@@ -1069,6 +1069,21 @@ mod tests {
     }
 
     #[test]
+    fn finite_maximum_that_covers_the_workspace_allows_maximize() {
+        let caps = api::ResizeCapabilities { min: (100, 80), max: Some((2400, 1600)), aspect_ratio: None };
+        let factory = api::EditorFactory(std::sync::Arc::new(move || Box::new(BoundedEditor(Cell::new((300, 200)), caps))));
+        let mut app = hosted_test_app(factory);
+        let win = Win::Hosted(0);
+        let work = app.state.work_rect();
+        assert!(app.state.window_can_maximize(win));
+        app.act(crate::app::Action::MaxWin(win));
+
+        assert!(app.state.is_max(win));
+        let size = app.state.editor_host.inline(0).unwrap().borrow().size();
+        assert_eq!(size, ((work.w - 14.0).round() as u32, (work.h - 35.0).round() as u32));
+    }
+
+    #[test]
     fn aspect_ratio_is_preserved_during_frame_resize() {
         use crate::app::{EDGE_R};
         let caps = api::ResizeCapabilities { min: (100, 80), max: None, aspect_ratio: Some(2.0) };
