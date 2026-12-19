@@ -135,7 +135,7 @@ impl Renderer {
     fn take_epoch(&mut self, want: u64, samples: usize) -> bool {
         let Some(at) = self.queue.start_of(want) else { return false };
         let r = self.queue.read.load(Ordering::Relaxed).max(at);
-        let ready = self.queue.written.load(Ordering::Acquire).saturating_sub(r) >= samples as u64
+        let ready = self.queue.visible_written.load(Ordering::Acquire).saturating_sub(r) >= samples as u64
             || self.queue.ended.load(Ordering::Acquire);
         if !ready {
             return false;
@@ -169,6 +169,8 @@ impl Renderer {
             return false;
         }
         let switching = want != self.epoch;
+        let queue_epoch = self.queue.epoch.load(Ordering::Acquire);
+        let waiting_for_commit = queue_epoch != self.epoch && queue_epoch != want;
         let target = if switching && !follow { 0.0 } else { 1.0 };
         if self.stats {
             self.shared.block.store((stereo.len() / w) as u32, Ordering::Relaxed);
@@ -183,7 +185,13 @@ impl Renderer {
         let from = self.queue.heard();
         let read = self.queue.read.load(Ordering::Relaxed) / w as u64;
         // Fading out, it stops where the next engine's ticks start; carried on, it reads on into them.
-        let until = if switching && !follow { self.queue.start_of(want) } else { None };
+        let until = if switching && !follow {
+            self.queue.start_of(want)
+        } else if waiting_for_commit {
+            self.queue.start_of(queue_epoch)
+        } else {
+            None
+        };
         let got = self.queue.pop(stereo, until);
         if follow && self.queue.start_of(want).is_some_and(|at| self.queue.read.load(Ordering::Acquire) >= at) {
             self.queue.playing.store(want, Ordering::Release);
@@ -195,7 +203,7 @@ impl Renderer {
             stereo[got..].fill(0.0);
             if switching && !follow {
                 self.gain = 0.0;
-            } else if !ended {
+            } else if !ended && !waiting_for_commit {
                 self.shared.underruns.fetch_add(1, Ordering::Relaxed);
                 self.shared.feeder_late.fetch_add(1, Ordering::Relaxed);
                 if peak > SILENT || self.peak > SILENT {

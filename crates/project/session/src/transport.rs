@@ -103,6 +103,8 @@ pub struct Shared {
     prepared_ready: AtomicU64,
     #[cfg(test)]
     prepared_hits: AtomicU64,
+    #[cfg(test)]
+    feed_ready: AtomicU64,
     wave_enabled: AtomicBool,
     wave_clock: AtomicU64,
     wave_bins: Mutex<WaveQueue>,
@@ -1718,12 +1720,14 @@ fn audio_thread(
 }
 
 impl Audio {
-    /// Prepare while stopped, including during live preview. Opening the stream and building the graph here keeps both operations
-    /// off the Play path. Explicit device close and active tails retain their existing behavior.
+    /// Prepare an idle stream, including during live preview. A queued Play may already have published PLAYING before
+    /// its preceding project update is handled, so build the requested mode before returning to that command.
     fn prepare_playback(&mut self) {
-        if self.closed || self.lost.is_some() || self.closing.is_some()
-            || self.shared.state.load(Ordering::Acquire) != STOPPED
-            || HEADLESS.load(Ordering::Acquire) || !matches!(self.role, Role::Idle | Role::Live)
+        if self.closed
+            || self.lost.is_some()
+            || self.closing.is_some()
+            || HEADLESS.load(Ordering::Acquire)
+            || !matches!(self.role, Role::Idle | Role::Live)
         {
             return;
         }
@@ -1738,11 +1742,12 @@ impl Audio {
         } else {
             [pattern, PlayMode::Song]
         };
-        let mut prepared = self.prepared.take().unwrap_or_else(|| Prepared { project: project.clone(), graphs: Vec::new() });
-        for mode in modes {
+        let mut prepared =
+            self.prepared.take().unwrap_or_else(|| Prepared { project: project.clone(), graphs: Vec::new() });
+        for (i, mode) in modes.into_iter().enumerate() {
             // Play may arrive while the first graph is being built. Hand it
             // the prepared graph without waiting for the other mode.
-            if self.shared.state.load(Ordering::Acquire) != STOPPED {
+            if i > 0 && self.shared.state.load(Ordering::Acquire) != STOPPED {
                 break;
             }
             if !prepared.graphs.iter().any(|(m, _)| *m == mode) {
@@ -1763,7 +1768,11 @@ impl Audio {
 
     /// The stream that plays, opened (with the device) if it is not, or not on the device open now.
     fn stream(&mut self) -> Result<&Stream, String> {
-        if self.main.as_ref().is_some_and(|s| s.settings != crate::audio_cfg::AudioCfg::current() || self.device.failure().is_some()) {
+        if self
+            .main
+            .as_ref()
+            .is_some_and(|s| s.settings != crate::audio_cfg::AudioCfg::current() || self.device.failure().is_some())
+        {
             self.main = None;
             self.prepared = None;
             self.role = Role::Idle;
@@ -2926,7 +2935,6 @@ impl Stream {
             s.epoch += 1;
             (s.fade_in, s.reset) = (fade_in, s.reset | reset);
             self.ctl.report.store(report, Ordering::Relaxed);
-            self.ctl.want.store(s.epoch, Ordering::Release);
             std::mem::replace(&mut s.engine, engine)
         });
         self.feed.wake();
@@ -2943,7 +2951,6 @@ impl Stream {
             (s.fade_in, s.reset) = (false, s.reset | reset);
             self.ctl.report.store(report, Ordering::Relaxed);
             self.ctl.follow.store(s.epoch, Ordering::Release);
-            self.ctl.want.store(s.epoch, Ordering::Release);
             std::mem::replace(&mut s.engine, Some(engine))
         });
         self.feed.wake();
@@ -2956,7 +2963,6 @@ impl Stream {
             s.epoch += 1;
             s.reset = 0;
             self.ctl.report.store(false, Ordering::Relaxed);
-            self.ctl.want.store(s.epoch, Ordering::Release);
             s.engine.take()
         });
         self.feed.wake();
@@ -3198,6 +3204,44 @@ mod tests {
         wait_for(|| t.shared.prepared_hits.load(Ordering::Acquire) > 0);
         assert_eq!(t.shared.prepared_hits.load(Ordering::Acquire), 1);
         assert_eq!(t.device_opens(), opens);
+        t.stop();
+    }
+
+    #[test]
+    fn cold_play_during_project_load_uses_prepared_graph_and_subsequent_play_reuses_it() {
+        let _sim = Sim::new();
+        let (_, project) = looping_engine();
+        let t = Transport::new(None);
+        let mut latest = t.latest.lock().unwrap();
+        *latest = Some((1, project.clone()));
+        t.tx.send(Cmd::Update).unwrap();
+
+        // Keep the audio thread behind the project update until Play has marked
+        // the transport active, reproducing an immediate first Play on open.
+        t.play(&project, PlayMode::Pattern(1), 0.0);
+        drop(latest);
+
+        wait_for(|| t.shared.prepared_hits.load(Ordering::Acquire) > 0);
+        assert_eq!(t.shared.prepared_hits.load(Ordering::Acquire), 1);
+        wait_for(|| t.shared.feed_ready.load(Ordering::Acquire) > 0);
+        wait_for(|| t.has_master_signal());
+        assert!(t.has_master_signal(), "cold playback reached the output");
+
+        let feed_ready = t.shared.feed_ready.load(Ordering::Acquire);
+        t.stop();
+        let prepared = t.shared.prepared_ready.load(Ordering::Acquire);
+        wait_for(|| {
+            t.shared.prepared_ready.load(Ordering::Acquire) > prepared
+                && t.shared.feed_ready.load(Ordering::Acquire) > feed_ready
+        });
+        let feed_ready = t.shared.feed_ready.load(Ordering::Acquire);
+        let block = t.shared.master_block.load(Ordering::Acquire);
+        t.play(&project, PlayMode::Pattern(1), 0.0);
+        wait_for(|| t.shared.prepared_hits.load(Ordering::Acquire) > 1);
+        wait_for(|| t.shared.feed_ready.load(Ordering::Acquire) > feed_ready);
+        wait_for(|| t.shared.master_block.load(Ordering::Acquire) > block && t.has_master_signal());
+        assert_eq!(t.shared.prepared_hits.load(Ordering::Acquire), 2);
+        assert!(t.has_master_signal(), "subsequent playback reached the output");
         t.stop();
     }
 
@@ -3635,6 +3679,20 @@ mod tests {
         assert_eq!((shared.underruns.load(Ordering::Relaxed), shared.heard.load(Ordering::Relaxed)), (4, 2));
     }
 
+    #[test]
+    fn a_new_engine_tick_is_not_visible_until_its_epoch_is_ready() {
+        let queue = Queue::new(2);
+        queue.push_staged(&[0.25, -0.25], 0.0, 0, false, 1);
+        let mut out = [0.0; 2];
+        assert_eq!(queue.pop(&mut out, None), 0);
+        assert_eq!(queue.heard(), None);
+
+        queue.begin(1, 0, false);
+        assert_eq!(queue.start_of(1), Some(0));
+        assert_eq!(queue.pop(&mut out, None), 2);
+        assert_eq!(out, [0.25, -0.25]);
+    }
+
     /// Dropping the transport waits for the audio thread: once it is gone, nothing but the app holds a hosted effect,
     /// even one the thread was processing (here in an export) as the transport went. At exit the app then destroys
     /// every instance itself, while the plugin files are still loaded.
@@ -3846,9 +3904,7 @@ mod tests {
         r.render(&mut block);
         let (e, _) = looping_engine();
         hand(&r, Some(e), false, 0);
-        for _ in 0..3 {
-            r.render(&mut block);
-        }
+        r.render(&mut block);
         assert!(block.iter().any(|v| v.abs() > 0.0), "playing");
         assert!(shared.position.load(Ordering::Relaxed) > 0, "the position moves");
         assert_eq!(shared.underruns.load(Ordering::Relaxed), 0);

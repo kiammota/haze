@@ -93,7 +93,7 @@ impl Feeder {
                 (slot.epoch, self.queue.written.load(Ordering::Relaxed), slot.fade_in);
         }
         match slot.engine.as_mut() {
-            Some(e) => self.render(e, block, t0),
+            Some(e) => self.render(e, block, t0, begun),
             None => {
                 self.queue.ended.store(true, Ordering::Release);
                 self.voices.store(0, Ordering::Relaxed);
@@ -101,10 +101,13 @@ impl Feeder {
         }
         if begun {
             self.queue.begin(self.epoch, self.epoch_at, self.fade_in);
+            self.ctl.want.store(self.epoch, Ordering::Release);
+            #[cfg(test)]
+            self.shared.feed_ready.fetch_add(1, Ordering::Release);
         }
     }
 
-    fn render(&mut self, e: &mut Engine, block: usize, t0: Instant) {
+    fn render(&mut self, e: &mut Engine, block: usize, t0: Instant, stage: bool) {
         let block = block.max(self.queue.block.load(Ordering::Relaxed)) as u64;
         let w = self.queue.w as u64;
         let want = w * (block + margin(block, self.rate));
@@ -141,7 +144,11 @@ impl Feeder {
                     frames += s.len() as u64 / w;
                     peak = s.iter().fold(peak, |m, x| m.max(x.abs()));
                     let at = self.queue.written.load(Ordering::Relaxed) / w;
-                    self.queue.push(s, tick, frame, held, tick_frames);
+                    if stage {
+                        self.queue.push_staged(s, tick, frame, held, tick_frames);
+                    } else {
+                        self.queue.push(s, tick, frame, held, tick_frames);
+                    }
                     if let (Some(start), Some(end)) = (wave_start, e.wave_frame()) {
                         let width = e.wave_bin_frames();
                         let first = start / width;
