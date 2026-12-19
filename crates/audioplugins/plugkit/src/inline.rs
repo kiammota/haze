@@ -7,6 +7,7 @@ use std::sync::{Arc, OnceLock};
 pub type InlineState = Arc<dyn Any + Send + Sync>;
 
 pub mod simple;
+pub mod raw;
 
 static WAKER: OnceLock<fn()> = OnceLock::new();
 

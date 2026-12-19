@@ -121,7 +121,8 @@ impl<L: Logic> Editor for Simple<L> {
     fn text(&self, id: &str) -> Option<String> { self.logic.text(id) }
 }
 
-fn menu_items<C: Clone>(def: &MenuDef<C>, commands: &mut Vec<C>) -> Vec<MenuItem> {
+#[doc(hidden)]
+pub fn menu_items<C: Clone>(def: &MenuDef<C>, commands: &mut Vec<C>) -> Vec<MenuItem> {
     use ui::kit::menu::{Mark, MenuItem as Native};
     def.items
         .iter()

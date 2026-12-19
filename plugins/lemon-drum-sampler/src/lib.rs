@@ -12,6 +12,8 @@
 pub mod dsp;
 #[cfg(feature = "editor")]
 pub mod editor;
+#[cfg(all(feature = "editor", feature = "linked"))]
+mod hosted;
 pub mod params;
 pub mod state;
 pub mod view;
@@ -146,12 +148,15 @@ pub struct LemonDrumSampler {
 
 impl Default for LemonDrumSampler {
     fn default() -> Self {
-        LemonDrumSampler {
+        let plugin = LemonDrumSampler {
             params: Arc::new(DrumParams::default()),
             shared: Arc::new(Shared::default()),
             engine: dsp::Engine::new(44100.0),
             kit_seen: u64::MAX,
-        }
+        };
+        #[cfg(all(feature = "editor", feature = "linked"))]
+        plugkit::inline::register(|| hosted::factory(plugin.params.clone(), plugin.shared.clone()));
+        plugin
     }
 }
 
