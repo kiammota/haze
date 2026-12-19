@@ -1,23 +1,21 @@
-
 <div align="center">
 
 # Haze
 
-**An open-source, cross-platform digital audio workstation.**
+**Free and open-source music production.**
 
 Compose. Arrange. Mix. Create.
 
 [![Rust](https://img.shields.io/badge/Rust-000000?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/badge/License-GPL--3.0--or--later-blue?style=flat-square)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-0.1.0-gray?style=flat-square)](ROADMAP.md)
+[![Development](https://img.shields.io/badge/Development-Active-238636?style=flat-square)](ROADMAP.md)
 
 ![Windows](https://img.shields.io/badge/Windows-18181B?style=flat-square&logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-18181B?style=flat-square&logo=linux&logoColor=white)
 ![macOS](https://img.shields.io/badge/macOS-18181B?style=flat-square&logo=apple&logoColor=white)
 
 [Features](#features) ·
-[Platforms](#platforms) ·
-[Build](#building-from-source) ·
+[Downloads](https://github.com/kiammota/haze/releases) ·
 [Roadmap](ROADMAP.md) ·
 [Contributing](CONTRIBUTING.md)
 
@@ -25,13 +23,13 @@ Compose. Arrange. Mix. Create.
 
 ---
 
-## Overview
+## What is Haze?
 
-Haze is a free and open-source digital audio workstation written in Rust, designed for music production, sound design, composition, and audio engineering.
+Haze is a free, open-source digital audio workstation written in Rust, designed for music production, composition, sound design, and audio engineering.
 
-Built around a pattern-based workflow, Haze combines a modular audio engine, a dedicated graphical interface, and an extensible plugin architecture in a unified production environment.
+It brings together pattern-based sequencing, audio arrangement, mixing, instruments, effects, and an extensible plugin architecture in a unified production environment.
 
-The project prioritizes performance, reliability, usability, and native platform integration.
+Haze aims to make professional music production accessible without proprietary licensing restrictions or mandatory subscriptions.
 
 ## Features
 
@@ -40,75 +38,77 @@ The project prioritizes performance, reliability, usability, and native platform
 | Composition | Pattern sequencing, step sequencer, piano roll |
 | Arrangement | Audio, pattern and automation clips |
 | Mixing | Channel routing, sends, sidechains and effect chains |
-| Instruments | Built-in synthesizers, samplers and external instruments |
+| Instruments | Native synthesizers, samplers and external instruments |
 | Audio | Recording, sample editing and time stretching |
 | MIDI | Recording, controller mapping, import and export |
 | Plugins | CLAP, VST3 and VST2 |
-| Rendering | GPU acceleration through Vulkan and OpenGL |
+| Graphics | GPU acceleration through Vulkan and OpenGL |
 | Export | WAV, FLAC, MP3 and OGG |
 | Customization | Themes and interface preferences |
 
-Plugin availability and individual capabilities may vary by platform and build configuration.
+Haze is under active development. Feature completeness, compatibility, and stability may vary.
 
-## Platforms
+See the [feature status](docs/status.md) for detailed implementation progress.
 
-Haze is developed as a native cross-platform application, without relying on compatibility layers to run on supported operating systems.
+## Development Status
 
-| Platform | Windowing | Audio backends |
-| :--- | :--- | :--- |
-| <img src="https://cdn.simpleicons.org/windows/888888" width="16" /> Windows | Win32 | WASAPI, ASIO |
-| <img src="https://cdn.simpleicons.org/linux/888888" width="16" /> Linux | X11, Wayland | ALSA, PulseAudio, PipeWire¹, JACK |
-| <img src="https://cdn.simpleicons.org/apple/888888" width="16" /> macOS | AppKit | Core Audio |
+Haze is currently working toward its initial stable release.
 
-¹ PipeWire through its PulseAudio compatibility interface.
-
-Native Wayland integration is under active development.
-
-## Architecture
-
-Haze is organized as a modular Rust workspace, with explicit boundaries between audio processing, application runtime, project management, plugin hosting, and graphical rendering.
-
-| Layer | Responsibility |
-| :--- | :--- |
-| Runtime | Application lifecycle, scheduling and resource management |
-| Audio | Real-time processing, DSP and audio engine |
-| UI | Rendering, widgets, editors and interaction |
-| Shell | Window management and platform integration |
-| Project | Serialization, sessions and project compatibility |
-| Plugins | Plugin hosting, communication and built-in instruments |
-
-### Engineering principles
+Current priorities include:
 
 - Real-time audio reliability.
-- Predictable resource consumption.
-- Responsive, GPU-accelerated interfaces.
-- Modular and maintainable architecture.
-- Native operating system integration.
-- Long-term project compatibility.
+- Runtime stabilization and efficient resource management.
+- Responsive graphical rendering.
+- Native instruments and effects.
+- Project integrity and interoperability.
+- Interface and workflow refinement.
+- Cross-platform reliability.
 
-## Project compatibility
+Haze is not yet considered production-ready. Keep backups of important projects.
+
+Follow the [roadmap](ROADMAP.md) for upcoming features and development milestones.
+
+## Project Compatibility
 
 Haze uses `.hz` as its native project format.
 
-| Format | Description |
+| Format | Support |
 | :--- | :--- |
-| `.hz` | Native Haze project |
+| `.hz` | Native project format |
 | `.flp` | FL Studio project import |
 | `.mid` | MIDI import and export |
 
-FL Studio project import supports projects from FL Studio 10 and later. Compatibility is continuously being improved and may vary depending on project contents, plugins and format versions.
+FL Studio project compatibility is continuously being improved. Imported projects may behave differently depending on their format version, plugins, automation, and audio processing settings.
 
-## Building from source
+Haze does not require FL Studio to operate.
 
-### Requirements
+## Platforms
 
-- Stable Rust toolchain
+Haze is designed as a native cross-platform application.
+
+| Platform | Windowing | Audio backends |
+| :--- | :--- | :--- |
+| Windows | Win32 | WASAPI, ASIO |
+| Linux | Wayland, X11 | ALSA, PulseAudio, PipeWire¹, JACK |
+| macOS | AppKit | Core Audio |
+
+¹ PipeWire through its PulseAudio compatibility interface.
+
+Platform support and backend availability depend on the current build and development status.
+
+## Getting Started
+
+Visit the [Releases](https://github.com/kiammota/haze/releases) page to check for available builds.
+
+### Building from Source
+
+Requirements:
+
+- Rust toolchain
 - Cargo
 - Platform-specific audio and graphics development libraries
 
-See [Development documentation](docs/development.md) for platform-specific dependencies.
-
-### Build and run
+See the [development documentation](docs/development.md) for detailed requirements.
 
 ```sh
 git clone https://github.com/kiammota/haze.git
@@ -116,68 +116,80 @@ cd haze
 cargo run -p haze --release
 ```
 
-### Linux / macOS
+### Development Builds
 
-To skip rebuilding built-in plugins during development:
+To skip rebuilding built-in plugins on Linux or macOS:
 
 ```sh
 HAZE_NO_PLUGIN_BUILD=1 cargo run -p haze --release
 ```
 
-### Windows
+On Windows:
 
 ```powershell
 $env:HAZE_NO_PLUGIN_BUILD = "1"
 cargo run -p haze --release
 ```
 
-### Native Wayland
+## Architecture
 
-```sh
-HAZE_WAYLAND=1 cargo run -p haze --release
-```
+Haze is built as a modular Rust workspace with explicit boundaries between real-time audio processing, application infrastructure, and user-facing functionality.
 
-### Open a project
+| Layer | Responsibility |
+| :--- | :--- |
+| Audio | Real-time processing, DSP and audio engine |
+| Runtime | Application lifecycle, scheduling and resource management |
+| UI | Editors, widgets, visualization and graphical rendering |
+| Shell | Window management and native platform integration |
+| Project | Sessions, serialization and interoperability |
+| Plugins | Native instruments, effects and external plugin hosting |
 
-```sh
-cargo run -p haze --release -- project.hz
-```
+### Engineering Principles
 
-## Development
-
-Haze is currently under active development toward its initial stable release.
-
-Development priorities include:
-
-- Runtime stabilization and resource efficiency.
-- Audio engine reliability.
-- Project persistence and compatibility.
-- Plugin hosting and isolation.
-- Interface refinement.
-- Cross-platform consistency.
-
-See the [roadmap](ROADMAP.md) and [feature status](docs/status.md) for current progress.
-
-Haze is not yet considered production-ready. Keep backups of important projects.
+- Real-time audio safety.
+- Efficient and predictable resource consumption.
+- Responsive graphical interfaces.
+- Modular, maintainable implementations.
+- Native platform integration.
+- Project integrity and long-term compatibility.
+- Independent engineering and respect for intellectual property.
 
 ## Contributing
 
-Contributions are welcome across audio engineering, systems programming, interface development, platform integration, testing and documentation.
+Haze welcomes developers, musicians, producers, sound designers, testers, and other contributors.
 
-```sh
-cargo fmt --all
-cargo test --workspace
-```
+You can help by:
 
-Read the [contribution guidelines](CONTRIBUTING.md) before submitting a pull request.
+- Reporting bugs and regressions.
+- Suggesting workflow improvements.
+- Testing platform and plugin compatibility.
+- Improving performance and stability.
+- Developing instruments and effects.
+- Improving documentation and accessibility.
+
+Start with issues labeled [`good first issue`](https://github.com/kiammota/haze/labels/good%20first%20issue) or [`help wanted`](https://github.com/kiammota/haze/labels/help%20wanted).
+
+Before contributing, read:
+
+- [Contribution Guidelines](CONTRIBUTING.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Development Documentation](docs/development.md)
+
+## Origins and Attribution
+
+Haze originated as a fork of [Lemon Studio](https://github.com/ItsAlphaNeon/Lemon-Studio) and is developed independently, with its own identity, architecture direction, and roadmap.
+
+The project acknowledges the work of its original authors and contributors.
+
+Original copyright notices and applicable third-party licenses are preserved.
+
+See [Authors](AUTHORS.md) and [Third-party Notices](THIRD-PARTY-NOTICES.txt).
 
 ## License
 
 Haze is distributed under the [GNU General Public License v3.0 or later](LICENSE).
 
-Haze is derived from Lemon Studio and is developed independently. Original copyright notices and third-party licenses are preserved.
-
-See [Third-party notices](THIRD-PARTY-NOTICES.txt) for attribution and licensing information.
+All contributions must comply with the project's licensing and clean-room engineering requirements.
 
 Haze is not affiliated with Image-Line Software, Steinberg Media Technologies GmbH, or their respective products.
 
