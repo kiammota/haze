@@ -1215,15 +1215,7 @@ pub fn read_project_typed(target: &Path) -> Result<Vec<u8>, HzError> {
     read_project(target).map_err(HzError::InvalidContainer)
 }
 
-pub fn read_project(target: &Path) -> Result<Vec<u8>, String> {
-    validate_zip_layout(target)?;
-    let file = File::open(target).map_err(|e| e.to_string())?;
-    let mut zip = ZipArchive::new(file).map_err(|e| format!("invalid HZ container: {e}"))?;
-    if zip.len() > MAX_ENTRIES {
-        return Err(format!("HZ holds too many chunks (more than {MAX_ENTRIES})"));
-    }
-    let manifest = read_entry_limited(&mut zip, MANIFEST, 4 * 1024 * 1024)?;
-    let manifest: Manifest = serde_json::from_slice(&manifest).map_err(|e| format!("invalid HZ manifest: {e}"))?;
+fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
     if manifest.project_id.len() > limits::LIMITS.max_string_bytes
         || manifest.haze_version.len() > limits::LIMITS.max_string_bytes
         || manifest.project_id.is_empty()
@@ -1250,6 +1242,19 @@ pub fn read_project(target: &Path) -> Result<Vec<u8>, String> {
     if manifest.magic != MAGIC || !matches!(manifest.format_version, 1 | FORMAT_VERSION) {
         return Err(format!("unsupported HZ container: magic={} version={}", manifest.magic, manifest.format_version));
     }
+    Ok(())
+}
+
+pub fn read_project(target: &Path) -> Result<Vec<u8>, String> {
+    validate_zip_layout(target)?;
+    let file = File::open(target).map_err(|e| e.to_string())?;
+    let mut zip = ZipArchive::new(file).map_err(|e| format!("invalid HZ container: {e}"))?;
+    if zip.len() > MAX_ENTRIES {
+        return Err(format!("HZ holds too many chunks (more than {MAX_ENTRIES})"));
+    }
+    let manifest = read_entry_limited(&mut zip, MANIFEST, 4 * 1024 * 1024)?;
+    let manifest: Manifest = serde_json::from_slice(&manifest).map_err(|e| format!("invalid HZ manifest: {e}"))?;
+    validate_manifest(&manifest)?;
     let index = read_entry_limited(&mut zip, INDEX, 16 * 1024 * 1024)?;
     let index: Index = serde_json::from_slice(&index).map_err(|e| format!("invalid HZ index: {e}"))?;
     if index.format_version != manifest.format_version || !matches!(index.format_version, 1 | FORMAT_VERSION) {
@@ -1370,9 +1375,7 @@ pub fn read_manifest_and_index(target: &Path) -> Result<(Manifest, Index), Strin
     }
     let manifest = read_entry_limited(&mut zip, MANIFEST, 4 * 1024 * 1024)?;
     let manifest: Manifest = serde_json::from_slice(&manifest).map_err(|e| format!("invalid HZ manifest: {e}"))?;
-    if manifest.magic != MAGIC || !matches!(manifest.format_version, 1 | FORMAT_VERSION) {
-        return Err(format!("unsupported HZ container: magic={} version={}", manifest.magic, manifest.format_version));
-    }
+    validate_manifest(&manifest)?;
     let index = read_entry_limited(&mut zip, INDEX, 16 * 1024 * 1024)?;
     let index: Index = serde_json::from_slice(&index).map_err(|e| format!("invalid HZ index: {e}"))?;
     if index.format_version != manifest.format_version || index.chunks.len() > limits::LIMITS.max_entries {
@@ -1573,6 +1576,42 @@ mod tests {
         let bad = target.with_extension("bad.hz");
         std::fs::write(&bad, bytes).unwrap();
         assert!(read_project(&bad).is_err());
+    }
+
+    #[test]
+    fn all_readers_reject_unsupported_required_features_and_reader_versions() {
+        let target = temp("required-features");
+        write_atomic(&target, "test", "test", 96, None, b"project", &[], &[]).unwrap();
+        for (field, value) in [
+            ("required_features", serde_json::json!(["future-required-feature"])),
+            ("min_reader_version", serde_json::json!(FORMAT_VERSION + 1)),
+        ] {
+            let future = target.with_file_name(format!("{field}.hz"));
+            {
+                let mut source = ZipArchive::new(File::open(&target).unwrap()).unwrap();
+                let mut output = ZipWriter::new(File::create(&future).unwrap());
+                for i in 0..source.len() {
+                    let mut entry = source.by_index(i).unwrap();
+                    let name = entry.name().unwrap().into_owned();
+                    let mut bytes = Vec::new();
+                    entry.read_to_end(&mut bytes).unwrap();
+                    if name == MANIFEST {
+                        let mut manifest: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+                        manifest[field] = value.clone();
+                        bytes = serde_json::to_vec(&manifest).unwrap();
+                    }
+                    output
+                        .start_file(name, SimpleFileOptions::default().compression_method(CompressionMethod::Stored))
+                        .unwrap();
+                    output.write_all(&bytes).unwrap();
+                }
+                output.finish().unwrap();
+            }
+            assert!(read_project(&future).is_err());
+            assert!(read_manifest_and_index(&future).is_err());
+            assert!(read_metadata(&future).is_err());
+            assert!(AssetReader::open(&future).is_err());
+        }
     }
 
     #[test]
