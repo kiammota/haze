@@ -97,7 +97,7 @@ jobs:
       # on both Linux protocols without requiring a physical desktop.
       - name: Smoke test X11 and Wayland
         if: runner.os == 'Linux'
-        run: bash scripts/qa/linux-backends.sh
+        run: python -m scripts.qa.linux_backends
 
       # What only the release workflow builds: a nightly's and a tagged release's settings still compile.
       - name: Check a nightly

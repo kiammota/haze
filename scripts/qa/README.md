@@ -3,7 +3,7 @@
 ## Native window smoke tests
 
 On Linux, install Xvfb, Weston, the X11 and Wayland libraries, and the normal Rust build dependencies. Run
-`bash scripts/qa/linux-backends.sh`. The script starts private virtual displays, checks the backend reported by a real
+`python -m scripts.qa.linux_backends`. The script starts private virtual displays, checks the backend reported by a real
 window, presents a buffer, exercises cursor changes, and checks X11 confinement and release. It also checks the X11
 retry while Wayland is available. It never connects to the existing desktop. CI runs this on Linux.
 
