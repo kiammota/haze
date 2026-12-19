@@ -198,6 +198,8 @@ pub struct View {
     three_d: bool,
     matrix_page: bool,
     effects_page: bool,
+    preset: Option<(usize, u64, u64)>,
+    preset_edits: Option<Vec<(String, f32)>>,
     draw_mode: bool,
     stroke: Option<Stroke>,
     table_changed: bool,
@@ -210,6 +212,9 @@ pub struct View {
 impl View {
     pub fn new(state: HazeumState, context: Option<Arc<dyn GuiContext>>) -> Self {
         let vals = Vals::new(&*state.params, state.params.live.clone(), context);
+        let initial = state.params.table.revision() == 0
+            && vals.ptrs.keys().all(|id| (vals.actual(id) - vals.default_norm(id)).abs() < 1e-6);
+        let preset = initial.then(|| (0, vals.signature(), state.params.table.revision()));
         Self {
             state,
             vals,
@@ -221,6 +226,8 @@ impl View {
             three_d: false,
             matrix_page: false,
             effects_page: false,
+            preset,
+            preset_edits: None,
             draw_mode: false,
             stroke: None,
             table_changed: false,
@@ -254,6 +261,48 @@ impl View {
 
     fn effects_button() -> Rect {
         Rect::new(270.0, 12.0, 91.0, 28.0)
+    }
+
+    fn preset_bar() -> Rect {
+        Rect::new(230.0, 690.0, 412.0, 29.0)
+    }
+
+    fn preset_index(&self) -> Option<usize> {
+        self.preset.and_then(|(index, signature, table)| {
+            (signature == self.vals.signature() && table == self.state.params.table.revision()).then_some(index)
+        })
+    }
+
+    fn step_preset(&mut self, backwards: bool) {
+        use nih_plug::prelude::Params;
+        let count = crate::presets::FACTORY.len();
+        let index = match (self.preset_index(), backwards) {
+            (Some(i), true) => (i + count - 1) % count,
+            (Some(i), false) => (i + 1) % count,
+            (None, true) => count - 1,
+            (None, false) => 0,
+        };
+        let preset = &crate::presets::FACTORY[index];
+        let mut edits = Vec::new();
+        for (id, _, _) in self.state.params.param_map() {
+            let value = preset
+                .values
+                .iter()
+                .find(|(key, _)| *key == id)
+                .map_or_else(|| self.vals.default_norm(&id), |(_, plain)| self.vals.plain_to_norm(&id, *plain));
+            if (self.vals.norm(&id) - value).abs() > 1e-6 {
+                self.vals.edit(&id, value);
+                edits.push((id, value));
+            }
+        }
+        self.state.params.table.restore_factory();
+        self.table_changed = true;
+        self.preset_edits = Some(edits);
+        self.preset = Some((index, self.vals.signature(), self.state.params.table.revision()));
+    }
+
+    fn take_preset_edits(&mut self) -> Option<Vec<(String, f32)>> {
+        self.preset_edits.take()
     }
 
     fn effects_control(i: usize) -> Rect {
@@ -477,6 +526,10 @@ impl View {
         if Self::effects_button().contains(x, y) {
             self.effects_page = !self.effects_page;
             self.matrix_page = false;
+            return;
+        }
+        if Self::preset_bar().contains(x, y) {
+            self.step_preset(x < Self::preset_bar().x + 38.0);
             return;
         }
         if self.matrix_page || self.effects_page {
@@ -752,6 +805,17 @@ impl View {
         let button = Self::matrix_button();
         c.fill_rrect(button, 5.0, if self.matrix_page { t.accent_dim } else { t.window_body });
         c.text_center(text.bold(), button, ink, if self.matrix_page { "Oscillator" } else { "Mod matrix" });
+        let preset = Self::preset_bar();
+        c.fill_rrect(preset, 5.0, t.window_body);
+        c.text_center(text.bold(), Rect::new(preset.x, preset.y, 38.0, preset.h), ink, "<");
+        c.text_center(text.bold(), Rect::new(preset.right() - 38.0, preset.y, 38.0, preset.h), ink, ">");
+        let name = self.preset_index().map_or("Custom", |i| crate::presets::FACTORY[i].name);
+        c.text_center(
+            text.bold(),
+            Rect::new(preset.x + 38.0, preset.y, preset.w - 76.0, preset.h),
+            ink,
+            &format!("Preset  /  {name}"),
+        );
         if self.matrix_page {
             self.paint_matrix(c, t);
             return;
@@ -853,7 +917,6 @@ impl View {
             );
             c.text_center(text.bold(), r, ink, if source == 0 { "LFO 1" } else { "LFO 2" });
         }
-        c.text(small, 231.0, 698.0, dim, "Drag a source onto a highlighted control");
         if let Some(drag) = self.route_drag {
             let target = self.route_target(drag.x, drag.y);
             for (i, _) in CONTROLS.iter().enumerate() {

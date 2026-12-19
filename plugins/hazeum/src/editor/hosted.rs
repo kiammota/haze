@@ -48,6 +48,17 @@ impl Editor for View {
             }
             Input::Down { x, y, button: Button::Left, mods, double } => {
                 self.down(x, y, false, double, mods.shift);
+                if let Some(edits) = self.take_preset_edits() {
+                    let mut out = Vec::new();
+                    for (id, value) in edits {
+                        out.push(Output::Gesture { id: id.clone(), phase: Gesture::Begin });
+                        out.push(Output::Param { id: id.clone(), value });
+                        out.push(Output::Gesture { id, phase: Gesture::End });
+                    }
+                    self.take_table_change();
+                    out.extend([Output::Edited, Output::Repaint]);
+                    return out;
+                }
                 if self.take_open_request() {
                     return vec![Output::OpenFile {
                         id: IMPORT_FILE,
@@ -193,6 +204,41 @@ mod tests {
             Input::Down { x: matrix.cx(), y: matrix.cy(), button: Button::Left, mods: Mods::default(), double: false },
         );
         assert!(view.matrix_page && !view.effects_page);
+    }
+
+    #[test]
+    fn factory_presets_restore_the_table_and_send_host_gestures() {
+        use crate::synth::{Note, Synth};
+        let state = HazeumState { params: Arc::default() };
+        let mut view = View::new(state.clone(), None);
+        assert_eq!(view.preset_index(), Some(0));
+        state.params.table.edit_frame(0, &[0.0; 1024]).unwrap();
+        assert_eq!(view.preset_index(), None);
+        let bar = View::preset_bar();
+        let next = || Input::Down {
+            x: bar.right() - 10.0,
+            y: bar.cy(),
+            button: Button::Left,
+            mods: Mods::default(),
+            double: false,
+        };
+        let init = Editor::input(&mut view, next());
+        assert!(init.iter().any(|o| matches!(o, Output::Edited)));
+        assert_eq!(view.preset_index(), Some(0));
+        assert!(state.params.table.snapshot().frame(0).unwrap().iter().any(|v| v.abs() > 0.5));
+        let bass = Editor::input(&mut view, next());
+        assert_eq!(view.preset_index(), Some(1));
+        assert!(bass.iter().any(|o| matches!(o, Output::Gesture { id, phase: Gesture::Begin } if id == "cutoff")));
+        assert!(bass.iter().any(|o| matches!(o, Output::Gesture { id, phase: Gesture::End } if id == "cutoff")));
+        assert!((state.params.settings().cutoff - 620.0).abs() < 0.1);
+        let mut synth = Synth::default();
+        let settings = state.params.settings();
+        synth.note_on(Note { channel: 0, key: 48, id: None }, 1.0, settings, |_| {});
+        let (mut l, mut r) = ([0.0; 4096], [0.0; 4096]);
+        synth.render(&state.params.table.snapshot(), settings, 48000.0, &mut l, &mut r, |_| {});
+        assert!(l.iter().any(|x| x.abs() > 0.01));
+        view.vals.edit("cutoff", 0.1);
+        assert_eq!(view.preset_index(), None);
     }
 
     #[test]

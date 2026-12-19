@@ -15,6 +15,7 @@ pub mod matrix;
 pub mod modulation;
 pub mod oversample;
 pub mod params;
+pub mod presets;
 pub mod synth;
 pub mod table;
 

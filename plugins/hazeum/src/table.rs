@@ -20,10 +20,14 @@ pub struct TableStore {
     revision: AtomicU64,
 }
 
+fn factory_table() -> Arc<Wavetable> {
+    static FACTORY: OnceLock<Arc<Wavetable>> = OnceLock::new();
+    FACTORY.get_or_init(|| Arc::new(crate::synth::factory_table())).clone()
+}
+
 impl Default for TableStore {
     fn default() -> Self {
-        static FACTORY: OnceLock<Arc<Wavetable>> = OnceLock::new();
-        let table = FACTORY.get_or_init(|| Arc::new(crate::synth::factory_table())).clone();
+        let table = factory_table();
         Self {
             published: Mutex::new(table),
             pending: ArrayQueue::new(1),
@@ -34,6 +38,11 @@ impl Default for TableStore {
 }
 
 impl TableStore {
+    /// Restore the original bank after importing or editing a wavetable.
+    pub fn restore_factory(&self) {
+        self.publish(factory_table().as_ref().clone());
+    }
+
     fn collect(&self) {
         while let Some(old) = self.retired.pop() {
             drop(old);
