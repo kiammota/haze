@@ -1,0 +1,369 @@
+use crate::app::*;
+
+impl App {
+    /// A key on a MIDI keyboard taps while the tapper is open (its pad's hint, §1), and so do a typing-keyboard note
+    /// and a Touch controller press (§8); the keys of a chord tap once.
+    pub fn key_tap(&mut self) {
+        if !self.state.shown(Win::Tapper) {
+            return;
+        }
+        let t = self.state.tapper.clock();
+        if !self.state.tapper.count.last().is_some_and(|l| t - l < crate::tapper::MIDI_CHORD) {
+            self.tap(t);
+        }
+    }
+
+    /// A key pressed while surface `on` has the keyboard focus (`None`: the main window, else that detached window's
+    /// native window): it acts on that surface, and a popup or type-in box it opens is drawn there.
+    pub fn key_on(&mut self, on: Option<Win>, key: &crate::keys::Key, ctrl: bool, alt: bool) {
+        let open = |a: &Self| a.state.playlist.popup.is_some() || a.state.playlist.edit.is_some();
+        let before = open(self);
+        self.on(on, |a| a.key(key, ctrl, alt));
+        if !before && open(self) {
+            self.state.overlay_on = on.filter(|&w| self.state.is_detached(w));
+            self.invalidate();
+        }
+    }
+
+    pub fn key(&mut self, key: &crate::keys::Key, ctrl: bool, alt: bool) {
+        self.invalidate();
+        // A dialog takes every key.
+        if self.modal_open() {
+            if let Key::Character(c) = key
+                && ctrl
+                && !self.shift
+                && c.eq_ignore_ascii_case("s")
+                && self.state.dialogs.last().is_some_and(|dialog| {
+                    !matches!(&dialog.body, crate::dialog::Body::File(_) | crate::dialog::Body::Project(_))
+                })
+            {
+                return self.save(false);
+            }
+            return self.dialog_key(key, ctrl, alt);
+        }
+        // So does a box of the settings window's Info page while it is edited, and a cell of File ▸ Browser extra
+        // search folders.
+        if self.info_key(key, ctrl, alt) || self.folder_cell_key(key, ctrl, alt) || self.name_key(key, ctrl, alt) {
+            return;
+        }
+        // So does the plugin palette's search while the palette is in front (spec: ui/plugin-menu.md §6.1).
+        if self.palette_key(key, ctrl, alt) {
+            return;
+        }
+        use crate::keys::{Key, NamedKey};
+        // Esc cancels a browser drag (spec: ui/browser.md §3).
+        if matches!(key, Key::Named(NamedKey::Escape)) && self.browser_cancel() {
+            return;
+        }
+        // The Remote control settings box takes Esc (drops it) and Enter (accepts).
+        if crate::remote_ui::is_open(&self.state) {
+            match key {
+                Key::Named(NamedKey::Escape) => self.state.link_box = None,
+                Key::Named(NamedKey::Enter) => self.link_accept(),
+                _ => {}
+            }
+            return;
+        }
+        // Ctrl+J: Multilink to controllers (spec: ui/remote-control.md §4).
+        if let Key::Character(c) = key
+            && ctrl
+            && !alt
+            && !self.shift
+            && c.eq_ignore_ascii_case("j")
+        {
+            return self.toggle_multilink();
+        }
+        // A held key repeats only the piano roll's moving and copying keys and the browser's Up / Down; every other key
+        // acts on its first press (switches would flicker on and off; spec: ui/piano-keys.md §4 rule 1).
+        if self.repeat
+            && !(self.piano_keys() && crate::piano_tools::repeats(key, ctrl, alt, self.shift))
+            && !self.browser_repeats(key, ctrl, alt)
+        {
+            return;
+        }
+        // Shift+Alt+G: Enable groups (spec: ui/enable-groups.md §1), everywhere the main window has the keyboard.
+        if let Key::Character(c) = key
+            && alt
+            && self.shift
+            && !ctrl
+            && c.eq_ignore_ascii_case("g")
+        {
+            return self.toggle_groups();
+        }
+        // Alt+1 .. Alt+9, Alt+0: FILE's recent projects (spec: ui/recent-projects.md §2).
+        if let Key::Character(c) = key
+            && alt
+            && !ctrl
+            && !self.shift
+            && let Some(n) = crate::recent::alt_digit(c)
+        {
+            return self.act(Action::MenuItem(0, views::menus::RECENT_PICK + n));
+        }
+        if self.plugin_find_key(key, ctrl, alt, self.shift) {
+            return;
+        }
+        if self.state.perf.finding && self.perf_key(key, ctrl, alt, self.shift) {
+            return;
+        }
+        if crate::patterns::key(&mut self.state, key, ctrl, alt, self.shift) {
+            self.rack_pending();
+            return;
+        }
+        if self.browser_key(key, ctrl, alt) {
+            return;
+        }
+        // While Settings > Theme is open, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo theme changes
+        // (`crate::theme_library`).
+        if !alt && self.theme_undo_key(key, ctrl) {
+            return self.invalidate();
+        }
+        // Ctrl+Z / Ctrl+Alt+Z: the project's undo history, whichever window is in front; Ctrl+Shift+Z redoes (spec:
+        // ui/settings-choices.md "Undo history: the four checks (2026-10-16)").
+        if let Key::Character(c) = key
+            && ctrl
+            && c.eq_ignore_ascii_case("z")
+        {
+            if self.shift {
+                let m = crate::history_ui::ctrl_shift_z(&mut self.state);
+                self.say(m);
+                return self.invalidate();
+            }
+            return self.undo_key(alt);
+        }
+        // The event editor's keys while it is in front (spec: ui/event-editor.md §4).
+        let s = &self.state;
+        if s.z.last() == Some(&Win::Events)
+            && s.menu_open.is_none()
+            && !s.settings.open
+            && s.playlist.edit.is_none()
+            && s.playlist.popup.is_none()
+            && self.events_key(key, ctrl, alt)
+        {
+            return self.invalidate();
+        }
+        // The channel rack's keys while it is in front (spec: ui/channel-rack.md §20).
+        let s = &self.state;
+        if (s.z.last() == Some(&Win::ChannelRack) || s.rack.fill.is_some())
+            && s.menu_open.is_none()
+            && !s.settings.open
+            && s.playlist.edit.is_none()
+            && crate::rack::key(self, key, ctrl, alt)
+        {
+            self.rack_pending();
+            return;
+        }
+        // The mixer's keys while it is in front (spec: ui/mixer.md §2).
+        let s = &self.state;
+        if s.z.last() == Some(&Win::Mixer)
+            && s.menu_open.is_none()
+            && !s.settings.open
+            && s.playlist.edit.is_none()
+            && s.playlist.popup.is_none()
+            && crate::mixer::key(self, key, ctrl, alt)
+        {
+            return;
+        }
+        // The playlist's editing keys when it is in front (spec: ui/playlist.md §5).
+        if self.pl_focus() && crate::playlist::key(self, key, ctrl, alt) {
+            return;
+        }
+        if let Some(cmd) = pattern_shortcut(key, ctrl, self.shift) {
+            if let Some(m) = self.pattern_cmd(cmd) {
+                self.state.message = Some(m);
+            }
+            return;
+        }
+        // The piano roll's editing and tool keys (spec: ui/piano-roll.md §11, ui/piano-keys.md).
+        let s = &self.state;
+        if s.shown(Win::PianoRoll)
+            && s.menu_open.is_none()
+            && !s.settings.open
+            && s.playlist.edit.is_none()
+            && crate::piano_tools::key(self, key, ctrl, alt)
+        {
+            return;
+        }
+        match key {
+            Key::Named(NamedKey::Enter)
+                if !ctrl
+                    && !alt
+                    && !self.shift
+                    && self.state.shown(Win::PianoRoll)
+                    && !self.pl_focus()
+                    && !self.modal_open() =>
+            {
+                self.act(Action::Play)
+            }
+            // Space starts and stops (rewinding); Ctrl+Space starts and pauses, like the Play button (FL's manual,
+            // keyboard shortcuts: "Start/Stop Playback", "Start/Pause Playback").
+            Key::Named(NamedKey::Space) if ctrl => self.act(Action::Play),
+            Key::Named(NamedKey::Space) => {
+                self.act(if self.state.session.transport.playing() { Action::Stop } else { Action::Play })
+            }
+            // L flips the PAT / SONG switch, as in FL (the typing keyboard, when on, takes L first).
+            Key::Character(c) if !ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("l") => {
+                self.act(Action::PatSong(!self.state.song_mode()))
+            }
+            // spec: ui/tempo-tapper.md §1
+            Key::Named(NamedKey::F5) if ctrl => self.act(Action::ToggleWin(Win::Tapper)),
+            Key::Named(NamedKey::F7) if alt && !ctrl => self.act(Action::ToggleWin(Win::Touch)),
+            Key::Named(NamedKey::F5) => self.act(Action::ToggleWin(Win::Playlist)),
+            Key::Named(NamedKey::F6) => self.act(Action::ToggleWin(Win::ChannelRack)),
+            Key::Named(NamedKey::F7) => self.act(Action::ToggleWin(Win::PianoRoll)),
+            // The browser and the pickers: General ▸ Input ▸ Manage shortcuts (spec: ui/settings-choices.md).
+            Key::Named(NamedKey::F8) => self.f8_key(ctrl, alt),
+            Key::Named(NamedKey::F9) => self.act(Action::ToggleWin(Win::Mixer)),
+            Key::Named(NamedKey::F10) => self.open_settings(views::settings::MIDI),
+            // Toolbars > Hide (spec: ui/toolbar-menu.md §5).
+            Key::Named(NamedKey::F11) if ctrl => self.toolbar_switch(views::toolbar::Switch::Hide),
+            Key::Named(NamedKey::F11) => self.open_settings(views::settings::INFO),
+            // Monitor debug panel (views/mondebug.rs) parked 2026-10-09: its values are now the defaults. Uncomment to tune again.
+            // Key::Named(NamedKey::F12) => self.state.monitor.debug = !self.state.monitor.debug,
+            // spec: ui/close-windows.md; Shift+F12 is Align all channel editors (arrange.rs).
+            Key::Named(NamedKey::F12) if self.shift => self.align_channel_editors(),
+            Key::Named(NamedKey::F12) => self.close_windows(if ctrl {
+                CloseAll::Unfocused
+            } else if alt {
+                CloseAll::Plugins
+            } else {
+                CloseAll::All
+            }),
+            Key::Named(NamedKey::Escape) if self.state.settings.open && self.state.settings.picker.is_some() => {
+                self.picker_close()
+            }
+            Key::Named(NamedKey::Escape) if self.state.settings.open => self.state.settings.open = false,
+            Key::Named(NamedKey::Escape) => {
+                self.state.menu_open = None;
+                self.state.menu_sub = None;
+                self.state.playlist.popup = None;
+                self.state.piano.clear_selection();
+            }
+            // Piano roll editing keys (spec: ui/piano-roll.md §8).
+            // Ctrl+A also makes the whole pattern the time selection, as FL does (spec: ui/piano-keys.md §4 rule 4).
+            Key::Character(c) if ctrl && c.eq_ignore_ascii_case("a") && self.state.shown(Win::PianoRoll) => {
+                let s = &mut self.state;
+                if let Some(ch) = piano::channel(s) {
+                    let all = piano::notes(&s.session)
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, n)| n.channel == ch)
+                        .map(|(i, _)| i)
+                        .collect();
+                    s.piano.select(s.pattern(), ch, all);
+                    s.piano.range = Some((0, piano::pattern_end(&s.session)));
+                }
+            }
+            Key::Character(c) if ctrl && c.eq_ignore_ascii_case("t") => self.toggle_typing(),
+            Key::Character(c) if ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("m") => self.toggle_metronome(),
+            Key::Character(c) if ctrl && !alt && self.shift && c.eq_ignore_ascii_case("m") => {
+                self.act(Action::MenuItem(0, views::menus::FILE_EXPORT_MIDI))
+            }
+            // The record options (spec: ui/recording.md §3); a focused playlist or the piano roll took Ctrl+B / Ctrl+P
+            // before this.
+            Key::Character(c) if ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("i") => {
+                self.toggle_record_option(crate::record::Opt::Wait)
+            }
+            Key::Character(c) if ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("p") => {
+                self.toggle_record_option(crate::record::Opt::Precount)
+            }
+            Key::Character(c) if ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("b") => {
+                self.toggle_record_option(crate::record::Opt::Blend)
+            }
+            Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("e") => self.toggle_step_edit(),
+            // Record (spec: ui/recording.md §2): R, when the typing keyboard has not taken it as a note.
+            Key::Character(c) if !ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("r") => {
+                self.act(Action::Record)
+            }
+            // Piano-roll tools and selection editing (spec: ui/piano-roll.md §9). Letters switch tools; with Shift too,
+            // which the typing keyboard leaves alone (Shift+C and Shift+D were taken above; spec: ui/piano-keys.md §4
+            // rule 16).
+            Key::Character(c)
+                if !ctrl && !alt && self.state.shown(Win::PianoRoll) && Tool::from_letter(c).is_some() =>
+            {
+                if let Some(t) = Tool::from_letter(c) {
+                    self.act(Action::PianoTool(t));
+                }
+            }
+            Key::Character(c) if ctrl && c.eq_ignore_ascii_case("c") && self.state.shown(Win::PianoRoll) => {
+                let s = &mut self.state;
+                let sel = s.piano.selection(s.pattern(), piano::channel(s));
+                let notes = piano::notes(&s.session);
+                s.piano.clipboard = sel.iter().filter_map(|&i| notes.get(i).copied()).collect();
+            }
+            Key::Character(c) if ctrl && c.eq_ignore_ascii_case("v") && self.state.shown(Win::PianoRoll) => {
+                let clip = self.state.piano.clipboard.clone();
+                let at = piano::paste_tick(&self.state, &clip);
+                piano::paste(&mut self.state, &clip, at);
+                self.state.session.dirty = true;
+            }
+            Key::Named(k @ (NamedKey::ArrowLeft | NamedKey::ArrowRight | NamedKey::ArrowUp | NamedKey::ArrowDown))
+                if self.state.shown(Win::PianoRoll) =>
+            {
+                self.piano_arrow(*k, ctrl, alt);
+            }
+            // Delete: the selection, or with nothing selected every note of the channel (spec: ui/piano-keys.md §4
+            // rule 3).
+            Key::Named(NamedKey::Delete) if self.state.shown(Win::PianoRoll) => {
+                let s = &mut self.state;
+                let idx = piano::targets(s);
+                if !idx.is_empty() {
+                    piano::snapshot_as(&mut s.session, "Piano roll delete note");
+                    piano::delete(s, idx);
+                }
+            }
+            // FILE shortcuts (views/menus.rs). Shift picks another command: Shift+Ctrl+S = Save as; the other Shift
+            // variants have none, so they do nothing (not Open, Export or a new file).
+            Key::Character(c) if ctrl && !self.shift && c.eq_ignore_ascii_case("o") => {
+                self.act(Action::MenuItem(0, views::menus::FILE_OPEN))
+            }
+            Key::Character(c) if ctrl && !self.shift && c.eq_ignore_ascii_case("s") => {
+                self.act(Action::MenuItem(0, views::menus::FILE_SAVE))
+            }
+            Key::Character(c) if ctrl && self.shift && c.eq_ignore_ascii_case("s") => {
+                self.act(Action::MenuItem(0, views::menus::FILE_SAVE_AS))
+            }
+            // VIEW ▸ Arrange windows ▸ Realign (spec: ui/menu-submenus.md §2).
+            Key::Character(c) if ctrl && self.shift && !alt && c.eq_ignore_ascii_case("h") => {
+                self.arrange(crate::arrange::Layout::Realign)
+            }
+            // TOOLS > Stop sound (Ctrl+H, views/menus.rs).
+            Key::Character(c) if ctrl && !self.shift && !alt && c.eq_ignore_ascii_case("h") => self.stop_sound(),
+            Key::Character(c) if ctrl && !self.shift && c.eq_ignore_ascii_case("r") => {
+                self.act(Action::MenuItem(0, views::menus::FILE_EXPORT))
+            }
+            Key::Character(c) if ctrl && self.shift && !alt && c.eq_ignore_ascii_case("r") => {
+                self.act(Action::MenuItem(0, views::menus::FILE_EXPORT_MP3))
+            }
+            Key::Character(c) if ctrl && !self.shift && c.eq_ignore_ascii_case("n") => {
+                self.act(Action::MenuItem(0, views::menus::FILE_SAVE_VERSION))
+            }
+            // TOOLS > Browser find... (spec: ui/browser-commands.md §3).
+            Key::Character(c) if ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("f") => {
+                self.browser_jump(crate::browser::Jump::Find)
+            }
+            _ => {}
+        }
+    }
+
+    /// Forget the keyboard's notes after the transport has cancelled their voices.
+    pub(in crate::app) fn release_transport_keys(&mut self) {
+        self.typing_blocked.extend(self.typing_held.iter().map(|h| h.0));
+        self.typing_release_all();
+    }
+
+    /// Ends the typed notes (and Performance mode keys) whose key `down` says is no longer down, as their release would
+    /// have: on Linux the release of a key let go of over a docked plugin editor goes to the editor (issue #274).
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub fn release_keys_up(&mut self, down: impl Fn(KeyCode) -> bool) {
+        let up: Vec<KeyCode> = self
+            .typing_held
+            .iter()
+            .map(|h| h.0)
+            .chain(self.perf_typed.iter().map(|h| h.0))
+            .filter(|&c| !down(c))
+            .collect();
+        for code in up {
+            self.typing_key(code, false, false, false);
+        }
+    }
+}

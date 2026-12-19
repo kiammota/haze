@@ -1,0 +1,577 @@
+use crate::app::*;
+
+impl App {
+    /// Mouse moved; returns whether a repaint is needed.
+    pub fn mouse_move(&mut self, x: f32, y: f32) -> bool {
+        self.mouse = (x, y);
+        self.refresh_external_drop_preview();
+        self.hold_moved(x, y);
+        if self.drag.is_none() && crate::browser::autohide_move(&mut self.state, x, y) {
+            self.invalidate();
+        }
+        // A drag between windows came onto another surface: its ghost leaves the one it was drawn on.
+        if self.cross_drag() && self.state.drag_on != self.state.surface {
+            self.state.drag_on = self.state.surface;
+            self.invalidate();
+            self.mark_detached(None);
+        }
+        if self.drag.is_none() && crate::mixer::slot_drag::arm_move(self, self.armed.clone()) {
+            self.armed = None;
+        }
+        if let Some(d) = self.drag.clone() {
+            match d {
+                Drag::Browser { item, label, m0, started } => self.browser_drag_move(label, m0, started, item),
+                Drag::SlotCopy { .. } => self.invalidate(),
+                Drag::Pl(d) => {
+                    if let Some(g) = self.pl_grid {
+                        crate::playlist::drag_move(self, d, g);
+                    }
+                }
+                Drag::BarZoom { t, m0, p0, ratio, z0, center, view } => {
+                    let z = z0 * 1.012f32.powf(m0.1 - y);
+                    self.zoom_set(t, z);
+                    let k = self.zoom_get(t).map_or(1.0, |z| z / z0);
+                    // Keep the content that was centred in view, then add the horizontal drag.
+                    self.scroll_set(t, (center * k - view / 2.0) + (x - m0.0) * ratio * k);
+                    let _ = p0;
+                    self.damage_scroll(t);
+                }
+                Drag::BarEdge { t, right, fixed, units, grab } => {
+                    if let Some(b) = self.bar(t) {
+                        let along = if b.vertical { y - b.track.y } else { x - b.track.x };
+                        let at = ((along - grab) / b.len() * units).clamp(0.0, units);
+                        let span = if right { at - fixed } else { fixed - at };
+                        self.zoom_set(t, b.view / span.max(f32::MIN_POSITIVE));
+                        let z = self.zoom_get(t).unwrap_or(1.0);
+                        // The scroll range at the new zoom: the bar itself is only repainted with it next frame.
+                        if let Some(bar) = self.bars.iter_mut().find(|bar| bar.target == t) {
+                            bar.max = (units * z - bar.view).max(0.0);
+                        }
+                        self.scroll_set(t, if right { fixed * z } else { fixed * z - b.view });
+                        self.damage_scroll(t);
+                    }
+                }
+                Drag::BarRows { t, last, row } => {
+                    // The picker's bar resizes its previews either way, down / right = taller, as FL's resizes them
+                    // (spec: ui/scroll-bars.md §3); the others scroll up/down.
+                    let picker = t == Scroll::PlPick;
+                    // Only when it moved up/down: the clamp uses last frame's bar, stale once the rows were resized.
+                    if let Some(b) = self.bar(t).filter(|_| y != last.1 && !picker) {
+                        self.scroll_set(t, self.scroll_get(t) + (y - last.1) * b.ratio());
+                    }
+                    let moved = if picker { x - last.0 + y - last.1 } else { x - last.0 };
+                    let row = row.map(|r| {
+                        let r = r * BAR_ROW_STEP.powf(moved / BAR_ROW_PX);
+                        self.set_rows(t, r);
+                        r
+                    });
+                    self.drag = Some(Drag::BarRows { t, last: (x, y), row });
+                    self.damage_scroll(t);
+                }
+                Drag::PianoRowZoom { y0, row0 } => {
+                    if let Some(g) = self.piano_geom() {
+                        let row = row0 * piano::ROW_ZOOM_STEP.powf((y0 - y) / piano::ROW_ZOOM_PX);
+                        piano::set_rows(&mut self.state, g.grid, y0, row);
+                        self.damage_win(Win::PianoRoll);
+                    }
+                }
+                Drag::Scroll { m0, axes } => {
+                    for (t, vertical, p0, ratio) in axes {
+                        let d = if vertical { y - m0.1 } else { x - m0.0 };
+                        let v = p0 + d * ratio;
+                        if matches!(t, Scroll::PlaylistX | Scroll::PlaylistY) {
+                            // In whole steps the drawn pixels can move by (`playlist_scrolled`).
+                            let before = self.state.playlist_scroll;
+                            let cur = self.scroll_get(t);
+                            let v = blit_step(self.px_scale).map_or(v, |q| cur + ((v - cur) / q).round() * q);
+                            self.scroll_set(t, v);
+                            self.playlist_scrolled(before);
+                        } else {
+                            self.scroll_set(t, v);
+                            self.damage_scroll(t);
+                        }
+                    }
+                }
+                Drag::NoteMove { x0, y0, orig } => {
+                    if std::mem::take(&mut self.shift_clone) {
+                        self.pick_up_notes(false);
+                    } else {
+                        self.drag_notes(x0, y0, &orig, false);
+                    }
+                    self.state.session.dirty = true;
+                }
+                Drag::NoteResize { x0, orig } => {
+                    self.drag_notes(x0, 0.0, &orig, true);
+                    self.state.session.dirty = true;
+                }
+                Drag::NoteErase => self.erase_at(x, y),
+                Drag::NoteMute { on } => self.mute_at(x, y, on),
+                Drag::NotePaint { key, start, len } => self.paint_notes(key, start, len),
+                Drag::Marquee { x0, y0, base } => {
+                    let r = Rect::span(x0.min(x), x0.max(x), y0.min(y), y0.max(y));
+                    self.state.piano.overlay = Some(Overlay::Marquee(r));
+                    if let Some(g) = self.piano_geom() {
+                        let s = &mut self.state;
+                        let mut sel = base.clone();
+                        sel.extend(piano::notes_in(s, &g, r).into_iter().filter(|i| !base.contains(i)));
+                        if let Some(ch) = piano::channel(s) {
+                            s.piano.select(s.pattern(), ch, sel);
+                        }
+                    }
+                    self.damage_piano();
+                }
+                Drag::Slice => {
+                    if let Some(g) = self.piano_geom() {
+                        let t = crate::piano_snap::place(&self.state, &g, g.tick_at(x), self.alt);
+                        self.state.piano.overlay = Some(Overlay::Slice(t));
+                    }
+                    self.damage_piano();
+                }
+                Drag::ZoomBox { x0, y0 } => {
+                    self.state.piano.overlay =
+                        Some(Overlay::ZoomBox(Rect::span(x0.min(x), x0.max(x), y0.min(y), y0.max(y))));
+                    self.damage_piano();
+                }
+                Drag::Marker => {
+                    if let Some(g) = self.piano_geom() {
+                        self.state.session.pat_pos = crate::piano_snap::place(&self.state, &g, g.tick_at(x), self.alt);
+                        self.state.piano.marker_placed = true;
+                    }
+                    self.damage_piano();
+                }
+                Drag::SongRuler => {
+                    if let Some(g) = self.piano_geom() {
+                        let t = crate::piano_snap::place(&self.state, &g, g.tick_at(x), self.alt);
+                        self.piano_song_seek(t, false);
+                    }
+                    self.damage_piano();
+                }
+                Drag::TimeSel { t0 } => {
+                    if let Some(g) = self.piano_geom() {
+                        let t = crate::piano_snap::place(&self.state, &g, g.tick_at(x), self.alt);
+                        piano::select_range(&mut self.state, t0.min(t), t0.max(t));
+                    }
+                    self.damage_piano();
+                }
+                Drag::Scrub { tick } => {
+                    if let Some(g) = self.piano_geom() {
+                        let t = g.tick_at(x).max(0.0);
+                        self.scrub(tick, t);
+                        self.drag = Some(Drag::Scrub { tick: t });
+                        self.state.piano.overlay = Some(Overlay::Scrub(t));
+                    }
+                    self.damage_piano();
+                }
+                Drag::Velocity { last_x, last_y } => {
+                    self.state.session.dirty = true;
+                    self.paint_velocity(last_x, last_y, x, y);
+                    self.drag = Some(Drag::Velocity { last_x: x, last_y: y });
+                }
+                Drag::ControlErase { last_x } => {
+                    self.erase_control_points(last_x, x);
+                    self.drag = Some(Drag::ControlErase { last_x: x });
+                }
+                Drag::Touch => self.touch_drag(x, y),
+                Drag::Events(st) => self.events_drag(st, x, y),
+                Drag::PianoKeys { key } => {
+                    if let Some(g) = self.piano_geom() {
+                        let k = g.key_at(y).clamp(0, crate::piano::TOP_KEY);
+                        if k != key {
+                            self.drag = Some(Drag::PianoKeys { key: k });
+                            self.key_velocity = self.key_click_velocity(x);
+                            self.hold_key(Some(k), true);
+                        }
+                    }
+                }
+                Drag::Bar(_) => self.invalidate(),
+                Drag::Window { win, dx, dy } => {
+                    let old = self.win_bounds(win);
+                    // The window keeps its part in the workspace, whatever "Don't limit windows to screen" says.
+                    crate::win_clamp::drag_to(&mut self.state, win, (x - dx, y - dy));
+                    let new = self.win_bounds(win);
+                    self.damage_rect(old.union(&new));
+                }
+                Drag::WinResize { win, edges, m0, r0 } => {
+                    let old = self.win_bounds(win);
+                    let (dx, dy) = (x - m0.0, y - m0.1);
+                    let (mw, mh) = win.min_size();
+                    let mut r = r0;
+                    if edges & EDGE_L != 0 {
+                        r.w = (r0.w - dx).max(mw);
+                        r.x = r0.right() - r.w;
+                    }
+                    if edges & EDGE_R != 0 {
+                        r.w = (r0.w + dx).max(mw);
+                    }
+                    if edges & EDGE_T != 0 {
+                        r.h = (r0.h - dy).max(mh).min((r0.bottom() - views::work_y(&self.state)).max(mh));
+                        r.y = r0.bottom() - r.h;
+                    }
+                    if edges & EDGE_B != 0 {
+                        r.h = (r0.h + dy).max(mh);
+                    }
+                    // On whole px, as a dragged window's place (`win_clamp::set_pos`).
+                    let r = Rect::new(r.x.round(), r.y.round(), r.w.round(), r.h.round());
+                    if let Some(i) = win.slot() {
+                        self.state.wins[i].rect = r;
+                    }
+                    let new = self.win_bounds(win);
+                    self.damage_rect(old.union(&new));
+                }
+                Drag::RackResize { edges, m0, s0 } => {
+                    let old = views::rack::bounds(&self.state);
+                    let s = &mut self.state;
+                    let w = if edges & views::rack::EDGE_RIGHT != 0 { s0.0 + x - m0.0 } else { s0.0 };
+                    let h = if edges & views::rack::EDGE_BOTTOM != 0 { s0.1 + y - m0.1 } else { s0.1 };
+                    s.rack_size = views::rack::snap_size(s, w, h);
+                    let new = views::rack::bounds(&self.state);
+                    self.damage_rect(old.union(&new));
+                }
+                Drag::RackMixer { ch, y0, v0 } => {
+                    // One insert per 10 px, up = higher (spec: ui/channel-rack.md §12).
+                    let v = (i32::from(v0) + ((y0 - y) / crate::rack::MIXER_DRAG).round() as i32)
+                        .clamp(0, i32::from(crate::mixer::max_insert(&self.state.session.project)))
+                        as u16;
+                    if self.state.session.project.channels.get(ch).is_some_and(|c| c.mixer_track != v) {
+                        self.channel_control(ch, ChannelControl::Track, |c| c.mixer_track = v);
+                        self.state.session.dirty = true;
+                    }
+                    self.hint = Cow::Owned(format!("Target mixer track: {}", views::rack::insert_name(v)));
+                    let r = self.hits.iter().rev().find(|h| h.action == Action::RackMixer(ch)).map(|h| h.rect);
+                    match r {
+                        Some(r) => self.damage_rect(r.outset(2.0)),
+                        None => self.invalidate(),
+                    }
+                    self.damage_band(HINT_RECT);
+                }
+                Drag::RackPaint { row, on, last } => {
+                    if let Some(k) = views::rack::step_at(&self.state, x) {
+                        if k != last {
+                            for j in last.min(k)..=last.max(k) {
+                                crate::rack::set_step(&mut self.state, row, j, on);
+                            }
+                            self.drag = Some(Drag::RackPaint { row, on, last: k });
+                            self.invalidate();
+                        }
+                    }
+                }
+                Drag::RackSel { from } => {
+                    if let Some(r) = views::rack::row_at(&self.state, y) {
+                        let shown = crate::edit::rack::shown(&self.state.session);
+                        if let (Some(a), Some(b)) =
+                            (shown.iter().position(|&x| x == from), shown.iter().position(|&x| x == r))
+                        {
+                            self.state.rack.sel = shown[a.min(b)..=a.max(b)].iter().copied().collect();
+                        }
+                    }
+                    self.invalidate();
+                }
+                Drag::RackDots { x0, p0 } => {
+                    let w = p0 as f32 / 100.0 * crate::rack::NAME_W + (x - x0);
+                    let pct = (w / crate::rack::NAME_W * 100.0)
+                        .round()
+                        .clamp(crate::rack::NAME_PCT_MIN as f32, crate::rack::NAME_PCT_MAX as f32)
+                        as u32;
+                    crate::rack::relayout(&mut self.state, |s| s.rack.name_pct = pct);
+                    self.hint = Cow::Owned(format!("Channel button width: {pct}%"));
+                    self.invalidate();
+                }
+                Drag::RackLen { y0, v0 } => {
+                    let v = (v0 as i32 + ((y0 - y) / crate::rack::LEN_DRAG).round() as i32)
+                        .clamp(0, crate::edit::rack::max_steps(&self.state.session) as i32)
+                        as u32;
+                    crate::rack::set_length(&mut self.state, (v > 0).then_some(v));
+                    self.hint = Cow::Owned(if v == 0 {
+                        "Pattern length: Auto".into()
+                    } else {
+                        format!("Pattern length: {v} steps")
+                    });
+                    self.invalidate();
+                }
+                Drag::RackLoopLen { row, y0, v0 } => {
+                    let hint = crate::rack::loop_box(
+                        &mut self.state,
+                        row,
+                        v0 + ((y0 - y) / crate::rack::LEN_DRAG).round() as i32,
+                        true,
+                    );
+                    self.hint = Cow::Owned(hint);
+                    self.invalidate();
+                }
+                Drag::RackGraph => self.rack_graph_at((x, y)),
+                Drag::Dialog { dx, dy } => self.dialog_drag(x - dx, y - dy),
+                Drag::Settings { dx, dy } => {
+                    self.state.settings.at = Some((x - dx, y - dy));
+                    self.invalidate();
+                }
+                Drag::DialogBar { y0, s0, ratio } => self.dialog_scroll(s0 + (y - y0) * ratio),
+                Drag::PatternBox { y0, p0 } => {
+                    let (y0, p0): (f32, u16) = (y0.to_owned(), p0.to_owned());
+                    let steps = ((y0 - y) / crate::patterns::DRAG_STEP).trunc() as i32;
+                    let n = (i32::from(p0) + steps).clamp(1, i32::from(crate::patterns::MAX)) as u16;
+                    crate::patterns::select(&mut self.state, n);
+                    self.invalidate();
+                }
+                Drag::MixSweep { from } => {
+                    let under = self.hits.iter().rev().find_map(|h| match h.action {
+                        Action::Mix(crate::mixer::MHit::Strip(n)) if x >= h.rect.x && x < h.rect.right() => Some(n),
+                        _ => None,
+                    });
+                    if let Some(n) = under.filter(|&n| n != self.state.selected_mixer) {
+                        for k in from.min(n)..=from.max(n) {
+                            crate::mixer::select(&mut self.state, k, true);
+                        }
+                        crate::mixer::select(&mut self.state, n, true);
+                        self.damage_win(Win::Mixer);
+                    }
+                }
+                Drag::MixSelect => {
+                    // The strip whose column the cursor is in, whatever its height.
+                    let under = self.hits.iter().rev().find_map(|h| match h.action {
+                        Action::Mix(crate::mixer::MHit::Strip(n)) if x >= h.rect.x && x < h.rect.right() => Some(n),
+                        _ => None,
+                    });
+                    if let Some(n) = under.filter(|&n| n != self.state.selected_mixer) {
+                        crate::mixer::select(&mut self.state, n, false);
+                        self.damage_win(Win::Mixer);
+                    }
+                }
+                Drag::Fader { track, y0, v0, level, others, rate, same, detent } => {
+                    let per_px = rate * views::mixer::FADER_PER_PX
+                        / f64::from(views::mixer::scale(self.state.win_rect(Win::Mixer)));
+                    let raw = (v0 - f64::from(y - y0) * per_px).clamp(0.0, 1.0);
+                    let mut latched = detent;
+                    let v = views::mixer::fader_detent(raw, &mut latched);
+                    self.drag =
+                        Some(Drag::Fader { track, y0, v0, level, others: others.clone(), rate, same, detent: latched });
+                    if let Some(t) = crate::edit::mixer::track_mut(&mut self.state.session, track) {
+                        t.volume = Some(v);
+                        self.state.session.dirty = true;
+                    }
+                    self.record_control(&Action::Fader(track));
+                    for &(t, other) in &others {
+                        if let Some(m) = crate::edit::mixer::track_mut(&mut self.state.session, t) {
+                            m.volume = Some(if same { v } else { crate::mixer::group_fader(other, level, v) });
+                        }
+                        self.record_control(&Action::Fader(t));
+                    }
+                    if !others.is_empty() {
+                        self.state.mixer.faders.moved_to(track, v, same);
+                    }
+                    self.hint = Cow::Owned(crate::mixer::level_text("Volume", v));
+                    let col = self.hits.iter().rev().find(|h| h.action == Action::Fader(track)).map(|h| h.rect);
+                    match col {
+                        _ if !others.is_empty() => self.damage_win(Win::Mixer),
+                        Some(r) => self.damage_rect(r.outset(10.0)),
+                        None => self.invalidate(),
+                    }
+                    self.damage_band(HINT_RECT);
+                }
+                Drag::Knob { id, y0, v0 } => {
+                    let delta = -(y - y0) * id.drag_rate();
+                    let value = if id == crate::knobs::KnobId::MasterPitch {
+                        0.5 + ui::magnetic_pitch((v0 - 0.5) * 2400.0, delta * 2400.0, 1200.0) / 2400.0
+                    } else {
+                        v0 + delta
+                    };
+                    self.state.set_knob(id, value);
+                    self.record_knob(id);
+                    self.multilink_knob(id.target());
+                    self.hint = Cow::Owned(self.state.knob_text(id));
+                    match self.hits.iter().rev().find(|h| h.action == Action::Knob(id)).map(|h| h.rect) {
+                        Some(r) => self.damage_rect(r.outset(6.0)),
+                        None => self.invalidate(),
+                    }
+                    if let crate::knobs::KnobId::Eq(..) = id {
+                        self.damage_eq();
+                    }
+                    self.damage_band(HINT_RECT);
+                }
+                Drag::LimitKeys => {
+                    let k = views::piano_dlg::kb_key(&self.state, x, y, false);
+                    crate::piano_dlg::set_green(&mut self.state, k);
+                    self.invalidate();
+                }
+                Drag::LimitEnd { high } => {
+                    let k = views::piano_dlg::kb_key(&self.state, x, y, true);
+                    crate::piano_dlg::set_end(&mut self.state, high, k);
+                    self.invalidate();
+                }
+                Drag::LimitScroll { dx } => self.limit_scroll_handle(x - dx),
+                Drag::EqGraph { track, band, g } => {
+                    crate::mixer::eq_graph_drag(&mut self.state, track, band, g, (x, y));
+                    self.hint = Cow::Owned(crate::mixer::eq_graph_hint(&self.state, g, x));
+                    self.damage_eq();
+                    self.damage_band(HINT_RECT);
+                }
+                Drag::MonParam(i) => {
+                    self.set_mon_param(i, x);
+                    return true;
+                }
+                Drag::MidiCurve(i) => {
+                    self.midi_curve_drag(i, y);
+                    return true;
+                }
+                Drag::MidiBox { part, y0, steps } => {
+                    let now = ((y0 - y) / 8.0) as i32;
+                    if now != steps {
+                        self.drag = Some(Drag::MidiBox { part, y0, steps: now });
+                        self.midi_page_wheel(part, now - steps);
+                    }
+                    return true;
+                }
+                Drag::LinkBox { part, y0, steps } => {
+                    let now = ((y0 - y) / 8.0) as i32;
+                    if now != steps {
+                        self.drag = Some(Drag::LinkBox { part, y0, steps: now });
+                        self.link_box_step(part, now - steps);
+                    }
+                    return true;
+                }
+                Drag::CableParam(i) => {
+                    self.set_cable_param(i, x);
+                    return true;
+                }
+                Drag::SongPos { dx } => self.song_pos_drag(dx),
+                Drag::PianoSplit { dy, top, h } => {
+                    let split = self.state.piano.split.dragged(y - dy - top, h);
+                    if split != self.state.piano.split {
+                        self.state.piano.split = split;
+                        self.damage_piano();
+                    }
+                }
+                Drag::BrowserSplit { dx } => self.browser_split_drag(x - dx),
+                Drag::BrowserSearchSelect { anchor } => self.browser_search_drag(anchor, x),
+                Drag::SongPosHold { .. } => {}
+                Drag::PrefSlider { label, x: x0, w } => self.pref_slider_drag(label, x0, w),
+                Drag::Ppi { x0, n0 } => self.ppi_set(crate::ppi::dragged(n0, x - x0, self.px_scale)),
+                Drag::ThemeKnob { i, y0, p0 } => self.theme_knob_drag(i, y0, p0, y),
+                Drag::PickSv(r) => self.picker_sv(r, x, y),
+                Drag::PickHue(r) => self.picker_hue(r, y),
+                Drag::Tempo { y0, t0, step } => {
+                    // Rounded to the box's thousandths, so repeated steps don't drift.
+                    let t = self.set_tempo(((t0 + f64::from(y0 - y).round() * step) * 1000.0).round() / 1000.0);
+                    self.record_control(&Action::Tempo);
+                    self.hint = Cow::Owned(format!("Tempo {t:.3} BPM"));
+                    self.damage_band(TEMPO_RECT);
+                    self.damage_band(HINT_RECT);
+                }
+            }
+            return true;
+        }
+        let (hover, mut hint, rect) = match self.top_hit(x, y) {
+            Some(h) => (Some(h.action.clone()), h.hint.clone(), Some(h.rect)),
+            None => (None, Cow::Borrowed(""), None),
+        };
+        if hover == Some(Action::Monitor) {
+            // Reading under the cursor: frequency and level of the analyzer column.
+            let x = self.panel_mouse(crate::toolbar::Panel::Monitor).0;
+            hint = Cow::Owned(self.state.monitor.hint((x - MONITOR_RECT.x - 1.0).max(0.0) as usize));
+        }
+        if hover == Some(Action::CpuPanel) {
+            hint = Cow::Owned(self.state.cpu.hint());
+        }
+        if let (Some(Action::PianoKeys), Some(g)) = (&hover, self.piano_geom()) {
+            // The key under the cursor: "C5 / 60" (spec: ui/settings-choices.md "Note names and Black notes").
+            hint = Cow::Owned(crate::note_names::key_hint(
+                &self.state.session.settings,
+                g.key_at(y).clamp(0, crate::piano::TOP_KEY),
+            ));
+        }
+        if let (Some(Action::Mix(crate::mixer::MHit::EqGraph)), Some(g)) = (&hover, rect) {
+            hint = Cow::Owned(crate::mixer::eq_graph_hint(&self.state, g, x));
+        }
+        let resize = matches!(hover, Some(Action::PianoNote(_)))
+            && matches!(self.state.piano.tool, Tool::Draw | Tool::Paint | Tool::Select)
+            && rect.is_some_and(|r| x >= r.right() - resize_zone(r.w));
+        // Playlist: the clip under the mouse (automation clips show their points) and the resize cursor on clip edges.
+        let mut resize = resize;
+        // The ends of the Playlist's and Piano roll's horizontal thumbs zoom (spec: ui/scroll-bars.md §4).
+        if let Some(b) = hover.as_ref().and_then(|a| if let Action::Scrollbar(t) = a { self.bar(*t) } else { None }) {
+            let along = if b.vertical { y - b.track.y } else { x - b.track.x };
+            if b.edge_at(self.scroll_get(b.target), along).is_some() {
+                resize = true;
+                hint = Cow::Borrowed(BAR_EDGE_HINT);
+            }
+        }
+        if hover == Some(Action::PlaylistArea) {
+            if let Some(g) = self.pl_grid {
+                let s = &self.state;
+                let pg = crate::playlist::PGeom::new(s, g);
+                let hit = crate::playlist::clip_at(&s.session, &pg, x, y);
+                // Automation clips show their points while hovered, audio clips their fade and gain handles (§9a).
+                let auto = hit.filter(|&i| {
+                    let c = &crate::edit::playlist::clips(&s.session)[i];
+                    matches!(c.source, model::ClipSource::Channel(ch) if s.session.project.automation(ch).is_some())
+                        || crate::playlist::is_audio_clip(&s.session, &pg, c)
+                });
+                let handle = hit.and_then(|i| crate::playlist::handle_at(s, &pg, i, x, y));
+                if auto != self.state.playlist.hover_clip || handle != self.state.playlist.hover_handle {
+                    // Repaint only the clips that lost and gained them (or whose lit handle changed).
+                    for i in [self.state.playlist.hover_clip, auto].into_iter().flatten() {
+                        match crate::edit::playlist::clips(&self.state.session).get(i) {
+                            Some(c) => self.damage_rect(pg.clip_rect(c).outset(6.0)),
+                            None => self.invalidate(),
+                        }
+                    }
+                    self.state.playlist.hover_clip = auto;
+                    self.state.playlist.hover_handle = handle;
+                }
+                if let (Some(i), Some(h)) = (hit, handle) {
+                    hint = Cow::Owned(crate::playlist::handle_hint(
+                        &crate::edit::playlist::clips(&self.state.session)[i],
+                        h,
+                    ));
+                } else if let Some(i) = hit {
+                    let r = pg.clip_rect(&crate::edit::playlist::clips(&self.state.session)[i]);
+                    let z = crate::playlist::EDGE.min(r.w / 4.0);
+                    let tool_resizes = matches!(
+                        self.state.playlist.tool,
+                        crate::playlist::PlTool::Draw | crate::playlist::PlTool::Paint
+                    );
+                    resize |= tool_resizes && (x <= r.x + z || x >= r.right() - z);
+                    if hint.is_empty() || hint == "Arranger" {
+                        hint = Cow::Owned(crate::edit::playlist::source_name(
+                            &self.state.session,
+                            crate::edit::playlist::clips(&self.state.session)[i].source,
+                        ));
+                    }
+                }
+            }
+        } else if let Some(i) = self.state.playlist.hover_clip.take() {
+            self.state.playlist.hover_handle = None;
+            let r = self
+                .pl_grid
+                .zip(crate::edit::playlist::clips(&self.state.session).get(i))
+                .map(|(g, c)| crate::playlist::PGeom::new(&self.state, g).clip_rect(c));
+            match r {
+                Some(r) => self.damage_rect(r.outset(6.0)),
+                None => self.invalidate(),
+            }
+        }
+        let changed = hover != self.hover || hint != self.hint || resize != self.resize_cursor;
+        self.resize_cursor = resize;
+        if changed {
+            // Repaint the controls that lost / gained hover and the hint panel; large background
+            // regions have no hover look.
+            let mut dirty = Vec::new();
+            for (a, r) in [(&self.hover, self.hover_rect), (&hover, rect)] {
+                if let (Some(a), Some(r)) = (a, r) {
+                    if hover_is_visible(a) {
+                        dirty.push(r.outset(3.0));
+                    }
+                }
+            }
+            for r in dirty {
+                self.damage_rect(r);
+            }
+            if hint != self.hint {
+                self.damage_band(HINT_RECT);
+            }
+        }
+        self.hover = hover;
+        self.hover_rect = rect;
+        self.hint = hint;
+        changed
+    }
+}

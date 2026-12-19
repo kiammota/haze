@@ -1,0 +1,65 @@
+// Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 thacer13
+// Copyright (C) 2026 Samrat Dutta
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
+//! Application state, actions and the per-frame paint/hit-test pass.
+//!
+//! Painting is immediate: every frame repaints from `State` and records hit regions. Hover uses
+//! the topmost hit from the previous frame, so occluded controls never highlight.
+
+mod actions;
+mod core;
+mod frame;
+mod input;
+mod services;
+mod windows;
+
+pub use windows::geometry::*;
+pub use input::drag::*;
+pub use actions::types::*;
+pub use frame::hit_test::*;
+pub use frame::damage::*;
+pub use frame::paint::*;
+use core::context::*;
+pub use services::plugins::*;
+pub use core::state::*;
+pub use services::project_io::*;
+pub use core::application::*;
+
+pub use services::audio::*;
+use input::keyboard::*;
+pub use core::theme::*;
+
+use crate::knobs::KnobUi;
+use crate::history::ChannelControl;
+use std::borrow::Cow;
+use std::path::{Path, PathBuf};
+
+use engine::PlayMode;
+use model::{ChannelKind, Note, Project};
+#[cfg(test)]
+use model::Pattern;
+use theme::{Design, Palette, Theme};
+use ui::{Canvas, Font, Rect};
+use crate::keys::KeyCode;
+
+use crate::piano::{self, Geom, Overlay, PianoState, Tool};
+use crate::transport::{State as TransportState, Transport};
+use crate::views;
+
+pub use crate::projects::*;
+pub use crate::project_plugins::{plugin_paste_in, remap_rows_in, sync_effects};
+pub use crate::user_dir::theme_dir;
+#[cfg(test)]
+pub use crate::user_dir::THEME_DIR;
+
+#[cfg(test)]
+mod tests;
+
+/// Options Ã¢â€“Â¸ Detached (Haze's design, spec: ui/mixer.md Ã‚Â§6.2, ui/channel-rack.md Ã‚Â§17): the window bookkeeping,
+/// the menu entries, the paints and the input routed by surface. The native windows themselves are the shell's
+/// (`detached_win`).
+#[cfg(test)]
+mod detach_tests;

@@ -1,0 +1,195 @@
+use crate::app::*;
+
+impl App {
+    pub fn open(&mut self, path: PathBuf) {
+        // A later open request supersedes a background parse; its result must never replace the newer choice.
+        drop(self.opening.take());
+        // A MIDI file opened as a project (the command line, say) is imported as a dropped one is (spec:
+        // ui/midi-files.md Ã‚Â§10.6).
+        let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+        if ext == "mid" || ext == "midi" {
+            return self.midi_file_chosen(path, false);
+        }
+        // A zipped project is unzipped beside itself, then its project file opens (`crate::zipped`).
+        if ext == "zip" {
+            return crate::zipped_ui::import(self, path);
+        }
+        // Small projects finish quickly enough not to need a loading screen. Large files are read and parsed off the
+        // UI thread so opening them does not freeze painting or input.
+        const ASYNC_OPEN_BYTES: u64 = 2 * 1024 * 1024;
+        if std::fs::metadata(&path).is_ok_and(|m| m.len() >= ASYNC_OPEN_BYTES) {
+            let (tx, result) = std::sync::mpsc::channel();
+            let progress = std::sync::Arc::new(std::sync::Mutex::new(("Starting".to_string(), 0.0)));
+            let worker_progress = progress.clone();
+            let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let worker_cancelled = cancelled.clone();
+            let worker_path = path.clone();
+            match std::thread::Builder::new().name("project-open".into()).spawn(move || {
+                let result = crate::project_io::read_with_progress_cancelled(
+                    &worker_path,
+                    |stage, fraction| {
+                        if let Ok(mut current) = worker_progress.lock() {
+                            *current = (stage.to_string(), fraction);
+                        }
+                    },
+                    || worker_cancelled.load(std::sync::atomic::Ordering::Relaxed),
+                );
+                let _ = tx.send(result);
+            }) {
+                Ok(_) => {
+                    self.opening = Some(ProjectOpening { path, result, progress, cancelled });
+                    self.invalidate();
+                    return;
+                }
+                Err(e) => {
+                    self.state.message = Some(format!("Could not open {}: {e}", path.display()));
+                    self.invalidate();
+                    return;
+                }
+            }
+        }
+        let result = crate::project_io::read(&path);
+        self.finish_open(path, result);
+    }
+
+    pub(in crate::app) fn finish_open(
+        &mut self,
+        path: PathBuf,
+        read: Result<(flp::FlpFile, model::Project, bool), (String, Option<String>)>,
+    ) {
+        // A project in the layout used before version 24.2 is converted to the current one as it opens, and is saved in
+        // that layout (spec: flp/layouts.md "Converting to the newer layout"). One the conversion cannot handle gets a
+        // dialog that says so, not just a line in the hint bar.
+        let (result, legacy) = match read {
+            Ok((f, p, _)) => (Ok((f, p)), None),
+            Err((e, legacy)) => (Err(e), legacy),
+        };
+        if let Some(v) = legacy {
+            let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+            let saved =
+                if v.trim().is_empty() { "an older version".to_string() } else { format!("version {}", v.trim()) };
+            let rest = format!(
+                ".\n\nIt was saved by {saved}, in an older file layout that Haze could not convert.\n\nOpen the project in \
+                 version 24.2 or later, save it again, then open the new copy here."
+            );
+            self.tell(
+                crate::dialog::Kind::Info,
+                "Project not supported",
+                crate::dialog::spans(&["Haze cannot open ", &name, &rest]),
+            );
+        }
+        match result {
+            Ok((file, project)) => {
+                crate::project_io::open_in(&mut self.state.session, file, project, path.clone());
+                if crate::project_files::is_flp(&path) {
+                    if let Some(hz) = crate::recent::associated_hz(&path).filter(|hz| hz.is_file()) {
+                        self.state.session.path = Some(hz);
+                    }
+                }
+                self.forget_project_ui();
+                self.project_save_tick();
+                let s = &mut self.state;
+                crate::project_info_ui::opened(s);
+                s.message = Some(format!("Opened {}", path.display()));
+                crate::templates::remember(&path);
+                crate::recent::add(&path);
+                crate::playlist::load_view(s);
+                piano::center_keys(s, self.piano_grid.map_or(700.0, |g| g.h));
+                // A .lemon file's own state (icons, slot names and colours, Performance settings); its channel icons
+                // name channels by position, which the ids given on opening follow.
+                if let Some(f) = self.state.session.file.take() {
+                    crate::lemon_state_ui::apply(&mut self.state, &f);
+                    // Saved by a version that has features this one does not: those parts do not play.
+                    let unknown = crate::lemon_state::unknown_features(&f);
+                    if !unknown.is_empty() {
+                        self.state.message = Some(format!(
+                            "{}. This version doesn't play: {}",
+                            self.state.message.take().unwrap_or_default(),
+                            unknown.join(", ")
+                        ));
+                    }
+                    self.state.session.file = Some(f);
+                }
+                // The original's Patcher slots that are a plain serial chain open as containers (README.md slice 5).
+                let effects = self.state.session.plugins.effects.clone();
+                if let Some(m) = crate::container::open_patchers(&mut self.state.session, &effects) {
+                    self.state.message = Some(format!("{}. {m}", self.state.message.take().unwrap_or_default()));
+                }
+                self.mark_saved();
+                crate::missing_ui::opened(self);
+                crate::project_io::start_loading(&mut self.state.session);
+                self.invalidate();
+            }
+            Err(e) => self.state.message = Some(format!("Could not open {}: {e}", path.display())),
+        }
+    }
+
+    /// FILE > Open: the open dialog, starting in the project's folder.
+    pub(in crate::app) fn open_dialog(&mut self) {
+        let start = self.state.session.path.as_ref().and_then(|p| p.parent().map(std::path::Path::to_path_buf));
+        let dlg = crate::filedlg::FileDlg::new(
+            crate::filedlg::Mode::Open,
+            "Open project",
+            "project",
+            crate::dialog::Then::OpenProject,
+        )
+        .filter("Haze project", &["hz", "flp"])
+        .start(start.as_deref());
+        self.file_dialog(dlg);
+    }
+
+    /// Project loading (spec: ui/project-loading.md): samples decode on worker threads first, then the sampler
+    /// instances start a few per tick (`loading::HOST_BUDGET`) so the progress panel keeps moving. Without a loading
+    /// project, new sampler rows are hosted at once.
+    pub(in crate::app) fn loading_tick(&mut self) {
+        let scanning = self.sweep.is_some();
+        match self.host(|s| crate::loading::tick(s, scanning)) {
+            None => {}
+            // What was not found is listed now (spec: ui/project-loading.md Ã‚Â§6).
+            Some(true) => {
+                crate::missing_ui::loaded(self);
+                self.invalidate();
+            }
+            Some(false) => self.damage_rect(crate::loading_ui::panel_rect(self.state.screen).outset(4.0)),
+        }
+    }
+
+    pub(in crate::app) fn opening_tick(&mut self) {
+        let Some(result) = self.opening.as_ref().map(|opening| opening.result.try_recv()) else { return };
+        self.damage_rect(crate::loading_ui::panel_rect(self.state.screen).outset(4.0));
+        match result {
+            Ok(result) => {
+                let opening = self.opening.take().expect("opening was present");
+                self.finish_open(opening.path.clone(), result);
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                let opening = self.opening.take().expect("opening was present");
+                self.state.message =
+                    Some(format!("Could not open {}: the project reader stopped unexpectedly", opening.path.display()));
+                self.invalidate();
+            }
+        }
+    }
+
+    /// A project is loading or an export is rendering: the window shows the progress and takes no input (spec:
+    /// ui/project-loading.md Ã‚Â§2).
+    pub fn loading(&self) -> bool {
+        self.opening.is_some()
+            || self.state.session.loading.is_some()
+            || self.state.session.export.is_some()
+            || self.state.session.missing.search.is_some()
+            || self.state.session.zipping.is_some()
+    }
+
+    /// The opened project's loading, for the startup splash: its progress (0..=1) and step, while it loads.
+    pub fn project_loading(&self) -> Option<(f32, String)> {
+        if let Some(opening) = &self.opening {
+            let (stage, progress) = opening.progress.lock().map(|p| p.clone()).unwrap_or_default();
+            let name = opening.path.file_name().unwrap_or_default().to_string_lossy();
+            return Some((progress, format!("{stage} {name} {:.0}%", progress * 100.0)));
+        }
+        let l = self.state.session.loading.as_ref()?;
+        Some((l.progress(), l.status().split_whitespace().collect::<Vec<_>>().join(" ")))
+    }
+}

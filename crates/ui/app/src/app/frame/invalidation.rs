@@ -1,0 +1,368 @@
+use crate::app::*;
+
+impl App {
+    /// Paint the whole frame.
+    /// Mark everything dirty (state changed in a way that can affect any view).
+    pub fn invalidate(&mut self) {
+        self.damage = Damage::Full;
+    }
+
+    pub fn damage_rect(&mut self, r: Rect) {
+        if r.is_empty() {
+            return;
+        }
+        match &mut self.damage {
+            Damage::Full => {}
+            Damage::None => self.damage = Damage::Rects(vec![r]),
+            Damage::Rects(v) => add_damage(v, r),
+        }
+    }
+
+    /// The mouse in the top band's own px (`views::band_k`), for its controls laid out there (the tempo digits, the song
+    /// position slider, the monitor's columns).
+    pub fn band_mouse(&self) -> (f32, f32) {
+        let k = views::band_k(&self.state);
+        (self.mouse.0 / k, self.mouse.1 / k)
+    }
+
+    /// The mouse in the home px of toolbar panel `p` (`toolbar::Panel::home`), wherever the layout puts it: for what
+    /// is laid out there (the song position slider, the monitor's columns).
+    pub fn panel_mouse(&self, p: crate::toolbar::Panel) -> (f32, f32) {
+        let (x, y) = self.band_mouse();
+        let a = views::panel_at(&self.state, p).unwrap_or_default();
+        (x - a.dx, y - a.dy)
+    }
+
+    /// Damage rect `r` of the top band, given in the home px of its panels (`HINT_RECT`, `TEMPO_RECT`, `CPU_RECT`, ...):
+    /// repainted where the layout and Toolbars scaling put those panels (spec: ui/toolbar-menu.md Â§8, ui/ui-scaling.md
+    /// Â§1). The floating hint bar repeats the hint panel.
+    pub fn damage_band(&mut self, r: Rect) {
+        for d in views::band_rects(&self.state, r) {
+            self.damage_rect(d);
+        }
+        if self.state.toolbar.hint_bar && !r.intersect(&HINT_RECT).is_empty() {
+            self.damage_rect(views::toolbar::hint_bar_rect(&self.state));
+        }
+    }
+
+    /// Whether a paint is due: damage, or a playlist scroll waiting to move its pixels (`playlist_scrolled` adds no
+    /// damage of its own; without this a scroll-bar drag or middle-drag grab showed nothing until the release).
+    pub fn has_damage(&self) -> bool {
+        self.damage != Damage::None || self.scrolled.is_some()
+    }
+
+    /// True when the Master monitor received new telemetry and damaged `MONITOR_RECT` since the last frame.
+    pub fn monitor_dirty(&self) -> bool {
+        self.monitor_dirty
+    }
+
+    /// Take the pending damage: `None` = nothing to paint, `Some(None)` = whole frame, else the regions to repaint
+    /// (all in one `paint_region`).
+    /// A playlist scroll is resolved here (`resolve_scroll`): call it right before `paint_region`.
+    pub fn take_damage(&mut self) -> Option<Option<Vec<Rect>>> {
+        // An input's paint can come before the next tick (Windows paints before `about_to_wait`): what follows the
+        // settings is brought up to date first, so the frame shows it.
+        self.follow_settings();
+        // What moves paints with it: this paint forgets what it doesn't draw (`Motion::begin_frame`), which would stop
+        // there, half way.
+        let live = self.state.motion.get_mut().damage().to_vec();
+        for l in live.iter().filter(|l| l.win.is_none()) {
+            self.damage_rect(l.r);
+        }
+        self.resolve_scroll();
+        if let Some(toast) = self.project_save_damage() {
+            self.damage_rect(toast);
+        }
+        self.monitor_dirty = false;
+        let damage = std::mem::replace(&mut self.damage, Damage::None);
+        // A change that repaints the whole main window may show in a detached one too (the colours, a project opened);
+        // the detached windows' own changes mark them (`damage_win`, `on_surface`).
+        if damage == Damage::Full {
+            self.mark_detached(None);
+        }
+        match damage {
+            Damage::None => None,
+            Damage::Full => Some(None),
+            Damage::Rects(mut v) => {
+                // The Toolbars menu (spec: ui/toolbar-menu.md Â§2): without separators the rows' pixels move after
+                // painting, so the toolbar repaints whole. The band's parts damage themselves where they are drawn
+                // (`damage_band`).
+                let o = self.state.toolbar;
+                let k = views::band_k(&self.state);
+                let band = views::scale_rect(views::toolbar::band(&self.state, self.state.screen.0 / k), k);
+                if !o.separators && !o.hidden && v.iter().any(|r| !r.intersect(&band).is_empty()) {
+                    add_damage(&mut v, band);
+                }
+                Some(Some(v))
+            }
+        }
+    }
+
+    /// The areas the last paint moved instead of repainting (a playlist scroll; `ui::shift_area` rounds the area,
+    /// `ui::keep_area` the kept rects): the shell moves the same pixels of its window buffer and presents them.
+    pub fn take_moved(&mut self) -> Vec<Moved> {
+        std::mem::take(&mut self.moved)
+    }
+
+    /// The smallest playlist scroll step whose drawn pixels can move (`blit_step` at the last paint's scale).
+    pub fn playlist_blit_step(&self) -> Option<f32> {
+        blit_step(self.px_scale)
+    }
+
+    /// The playlist view scrolled from `before` (its horizontal and vertical scroll). The next paint moves the pixels
+    /// already drawn for it instead of repainting the window when that gives exactly what a repaint would
+    /// (`resolve_scroll`). Damage waiting inside the moving parts moves along: those pixels are stale wherever they go.
+    pub fn playlist_scrolled(&mut self, before: (f32, f32)) {
+        let now = self.state.playlist_scroll;
+        let d = (f64::from(before.0) - f64::from(now.0), f64::from(before.1) - f64::from(now.1));
+        if d == (0.0, 0.0) {
+            return;
+        }
+        if let Damage::Rects(v) = &self.damage {
+            let stale: Vec<Rect> = self
+                .scroll_moves(d)
+                .into_iter()
+                .flat_map(|(r, sx, sy)| {
+                    v.iter().map(move |o| moved_by(o.intersect(&r), sx, sy).outset(1.0).intersect(&r))
+                })
+                .collect();
+            for r in stale {
+                self.damage_rect(r);
+            }
+        }
+        let s = self.scrolled.get_or_insert((0.0, 0.0));
+        *s = (s.0 + d.0, s.1 + d.1);
+    }
+
+    /// The playlist parts a scroll by `d` (logical px) moves, with their move: the grid both ways, the ruler and
+    /// marker lane sideways, the track headers up and down (as laid out by the last paint).
+    pub(in crate::app) fn scroll_moves(&self, d: (f64, f64)) -> Vec<(Rect, f64, f64)> {
+        let Some(grid) = self.pl_grid else { return Vec::new() };
+        let p = views::playlist::scroll_parts(&self.state, grid);
+        let mut v = vec![(p.grid, d.0, d.1)];
+        if d.0 != 0.0 {
+            v.push((p.ruler, d.0, 0.0));
+            v.extend(p.lane.map(|l| (l, d.0, 0.0)));
+        }
+        if d.1 != 0.0 {
+            v.push((p.heads, 0.0, d.1));
+        }
+        v
+    }
+
+    /// What is drawn over the playlist: the drawn windows above it and the toolbar.
+    pub(in crate::app) fn playlist_covers(&self) -> Vec<Cover> {
+        let s = &self.state;
+        let mut v: Vec<_> =
+            s.z.iter()
+                .skip_while(|&&w| w != Win::Playlist)
+                .skip(1)
+                .filter(|&&w| matches!(w, Win::Mixer | Win::PianoRoll) || crate::floating::placed(w).is_some())
+                .map(|&w| Cover { bounds: self.win_bounds(w).outset(1.0), win: Some(w), solid: self.win_solid(w) })
+                .collect();
+        if !s.toolbar.hidden {
+            v.push(Cover { bounds: Rect::new(0.0, 0.0, s.screen.0, views::work_y(s) + 1.0), win: None, solid: None });
+        }
+        // The toolbar editor's palette (spec: ui/toolbar-menu.md Â§8).
+        if let Some(p) = views::palette_rect(s) {
+            v.push(Cover { bounds: p.outset(1.0), win: None, solid: None });
+        }
+        // The floating hint bar (spec: ui/toolbar-menu.md Â§4).
+        if s.toolbar.hint_bar {
+            v.push(Cover { bounds: views::toolbar::hint_bar_rect(s).outset(1.0), win: None, solid: None });
+        }
+        v
+    }
+
+    /// The part of window `w` its frame fills with opaque colour first, when it floats: the pixels there depend
+    /// on the window alone, not on what is under it.
+    pub(in crate::app) fn win_solid(&self, w: Win) -> Option<Rect> {
+        let s = &self.state;
+        let r = match w {
+            // The channel window without a channel draws no frame.
+            Win::Plugin if s.session.project.channels.get(s.plugin_channel).is_none() => None,
+            w if crate::floating::placed(w).is_some() => crate::floating::placed(w).map(|p| (p.rect)(s)),
+            w => {
+                let ws = &s.wins[w.slot()?];
+                let r = s.win_rect(w);
+                (!ws.maxed && !ws.mini && r.h >= 2.0 * TITLE_H).then_some(r)
+            }
+        }?;
+        // Rounded frames (Lemon, spec: ui/lemon-design.md Â§3): the corners show what is under the window. Leaving out
+        // a radius-wide band at the left and right leaves out all four corners.
+        let st = self.theme.colors.style;
+        let k = st.radius_panel;
+        Some(if st.lemon() { Rect::new(r.x + k, r.y, (r.w - 2.0 * k).max(0.0), r.h) } else { r })
+    }
+
+    /// Before a paint: turn the pending playlist scroll into canvas moves (`shifts`) and the damage they leave: the
+    /// strips scrolled into view, the scroll bars, what covers the playlist (where it is and where its pixels moved
+    /// to; a window that did not change keeps the pixels inside its frame, so only its edge and the content it
+    /// uncovers paint), the hovered control. The window is repainted instead when moving would not equal a repaint: a
+    /// distance off the drawing grid (`PGeom::xs64`) or not whole device pixels, a window moved or resized since the
+    /// last paint, an open popup or menu, something fading away over the frame, a drag other than scrolling, a progress
+    /// panel, the monitor debug panel.
+    pub(in crate::app) fn resolve_scroll(&mut self) {
+        self.shifts.clear();
+        let Some(d) = self.scrolled.take() else { return };
+        if self.damage == Damage::Full {
+            return;
+        }
+        let k = f64::from(self.px_scale);
+        let exact = |v: f64| (v * 256.0).fract() == 0.0 && (v * k).fract() == 0.0;
+        let can = exact(d.0)
+            && exact(d.1)
+            && self.pl_grid.is_some()
+            && views::playlist::grid_of(&self.state) == self.pl_grid
+            && self.overlays.is_empty()
+            && matches!(self.drag, None | Some(Drag::Scroll { .. }))
+            && self.state.session.loading.is_none()
+            && self.state.session.export.is_none()
+            && self.state.playlist.overlay.is_none()
+            && !self.state.monitor.debug
+            && !self.state.motion.get_mut().over_frame(None)
+            // A see-through window's pixels aren't its own to move, nor those of what shows through one.
+            && crate::prefs::index(&crate::prefs::TRANSPARENT_WINDOWS) != 1;
+        if !can {
+            return self.damage_win(Win::Playlist);
+        }
+        let grid = self.pl_grid.expect("checked");
+        // A window that is where it was at the last paint keeps the pixels its frame fills; around them it is
+        // painted where it draws (`views::paint_area`: its resize zones are hits only) and where those pixels moved.
+        // A window that moved or changed is painted where it was and where it is, with all it may paint.
+        let now = self.playlist_covers();
+        let mut covers: Vec<(Rect, Option<Rect>)> = now
+            .iter()
+            .map(|c| match (c.win, c.solid) {
+                (Some(w), Some(solid)) if self.pl_covers.contains(c) => {
+                    (views::paint_area(&self.state, w), Some(solid))
+                }
+                _ => (c.bounds, None),
+            })
+            .collect();
+        covers.extend(self.pl_covers.iter().filter(|c| !now.contains(c)).map(|c| (c.bounds, None)));
+        // The save indicator is fixed to the screen. Repaint its old and shifted locations so the
+        // scroll cannot copy its pixels into the playlist.
+        if let Some(toast) = self.project_save_damage() {
+            covers.push((toast, None));
+        }
+        for (r, sx, sy) in self.scroll_moves(d) {
+            if sx.abs() >= f64::from(r.w) || sy.abs() >= f64::from(r.h) {
+                self.damage_rect(r);
+                continue;
+            }
+            // What the move leaves to paint, but for the kept pixels: those show the same as before. (Damage
+            // waiting from before stays whole: it is what changed.)
+            let mut paint = Vec::new();
+            // Covers are painted where they are; the pixels of them that moved are content's.
+            for &(c, _) in &covers {
+                paint.push(c.intersect(&r));
+                paint.push(moved_by(c, sx, sy).intersect(&r));
+            }
+            let keep: Vec<Rect> =
+                covers.iter().filter_map(|c| c.1).map(|s| s.intersect(&r)).filter(|k| !k.is_empty()).collect();
+            self.shifts.push(Moved { area: r, dx: (sx * k) as i32, dy: (sy * k) as i32, keep: keep.clone() });
+            let (sx, sy) = (sx as f32, sy as f32);
+            // The strips scrolled into view (damage reaches out to whole device pixels, past the moved area's rounded edge).
+            if sx != 0.0 {
+                let x = if sx > 0.0 { r.x } else { r.right() + sx };
+                paint.push(Rect::new(x, r.y, sx.abs(), r.h));
+            }
+            if sy != 0.0 {
+                let y = if sy > 0.0 { r.y } else { r.bottom() + sy };
+                paint.push(Rect::new(r.x, y, r.w, sy.abs()));
+            }
+            // The hovered control's look moved off the mouse.
+            if let (Some(a), Some(h)) = (&self.hover, self.hover_rect) {
+                if hover_is_visible(a) {
+                    paint.push(moved_by(h.outset(3.0), f64::from(sx), f64::from(sy)).intersect(&r));
+                }
+            }
+            for k in &keep {
+                let kept = ui::inner_rect(*k, self.px_scale);
+                paint = paint.into_iter().flat_map(|p| rect_minus(p, kept)).collect();
+            }
+            for p in paint {
+                self.damage_rect(p);
+            }
+        }
+        let parts = views::playlist::scroll_parts(&self.state, grid);
+        self.damage_rect(parts.overview);
+        self.damage_rect(parts.vbar);
+    }
+
+    /// Repaint what scroll target `t` scrolls.
+    pub fn damage_scroll(&mut self, t: Scroll) {
+        match scroll_win(t) {
+            Some(w) => self.damage_win(w),
+            None => self.invalidate(),
+        }
+    }
+
+    pub fn damage_win(&mut self, w: Win) {
+        if !self.state.shown(w) {
+            return self.invalidate();
+        }
+        if self.state.is_detached(w) {
+            return self.mark_detached(Some(w));
+        }
+        match w {
+            Win::Playlist | Win::Mixer | Win::PianoRoll => self.damage_rect(self.state.win_area(w)),
+            w => match crate::floating::placed(w) {
+                Some(p) => self.damage_rect((p.bounds)(&self.state)),
+                None => self.invalidate(),
+            },
+        }
+    }
+
+    /// Repaint the live regions of `kind` from the last paint.
+    pub(in crate::app) fn damage_live(&mut self, kind: Live) {
+        let rs: Vec<Rect> = self.live.iter().filter(|(k, _)| *k == kind).map(|(_, r)| *r).collect();
+        for r in rs {
+            self.damage_rect(r);
+        }
+    }
+
+    /// Damage what playback moved since the shown state, then show the new one: the clock, both playheads (old and
+    /// new place), the rack's playing step and the lights of sounding notes. Starting, stopping, pausing and switching
+    /// between pattern and song repaint everything.
+    pub(in crate::app) fn playback_damage(&mut self) {
+        let now = self.play_state();
+        self.show_playback(now);
+    }
+
+    /// Repaint the piano roll body (note edits change the grid, overview and velocity panel).
+    pub fn damage_piano(&mut self) {
+        match self.piano_win {
+            Some(r) => self.damage_rect(r),
+            None => self.invalidate(),
+        }
+        // In PAT mode the song position slider shows the play-start marker within the pattern's length.
+        if !self.state.song_mode() {
+            self.damage_band(crate::song_pos_ui::PANEL);
+        }
+    }
+
+    /// Repaints the current track's equaliser: graph, faders and knobs (a change to one moves the others).
+    pub(in crate::app) fn damage_eq(&mut self) {
+        use crate::{knobs::KnobId, mixer::MHit};
+        let eq = |a: &Action| matches!(a, Action::Knob(KnobId::Eq(..)) | Action::Mix(MHit::EqGraph));
+        match self.hits.iter().filter(|h| eq(&h.action)).map(|h| h.rect).reduce(|a, b| a.union(&b)) {
+            Some(r) => self.damage_rect(r.outset(8.0)),
+            None => self.invalidate(),
+        }
+    }
+
+    /// Damage note rects (old and new) and the velocity-panel columns under them. The overview
+    /// mini-map is refreshed when the drag ends.
+    pub(in crate::app) fn damage_notes(&mut self, rects: &[Rect]) {
+        let (Some(grid), Some(panel)) = (self.piano_grid, self.piano_panel) else { return self.invalidate() };
+        let Some(first) = rects.first() else { return };
+        let u = rects.iter().fold(*first, |a, r| a.union(r)).outset(2.0).intersect(&grid);
+        if u.w > 0.0 && u.h > 0.0 {
+            self.damage_rect(u);
+        }
+        let (x0, x1) = rects.iter().fold((f32::MAX, f32::MIN), |(a, b), r| (a.min(r.x), b.max(r.right())));
+        self.damage_rect(Rect::new(x0 - 6.0, panel.y, x1 - x0 + 12.0, panel.h).intersect(&panel.outset(1.0)));
+    }
+}
