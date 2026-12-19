@@ -786,7 +786,13 @@ pub fn sync_samplers(ses: &mut crate::session::Session, deadline: Option<std::ti
             ses.plugins.sampler_failed.push(row);
             continue;
         }
-        let st = crate::plugins::sampler_state_with_resolved_path(&ses.settings, ch, force_disk, Some(&path));
+        let st = crate::plugins::sampler_state_with_resolved_path_and_tempo(
+            &ses.settings,
+            ch,
+            force_disk,
+            Some(&path),
+            ses.tempo(),
+        );
         match ses.plugins.create_with(row, index, Some(&st)) {
             Ok(_) => {
                 ses.plugins.remember_sampler(row, ch);
@@ -1014,6 +1020,100 @@ mod tests {
         let rendered = reopened.render_all(480);
         assert!(rms(&rendered[1000..9000]) < 0.055, "the saved edit must play after reopening");
         drop(reopened);
+        drop(instruments);
+        drop(ses);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    #[allow(deprecated)]
+    fn saved_stretch_settings_reach_the_first_render_after_open() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target")
+            .join(format!("sampler-stretch-open-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let wav = dir.join("tone.wav");
+        let project_path = dir.join("project.hz");
+        let samples: Vec<f32> = (0..96_000)
+            .flat_map(|i| {
+                let x = (std::f64::consts::TAU * 220.0 * i as f64 / 48_000.0).sin() as f32 * 0.4;
+                [x, x]
+            })
+            .collect();
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48_000, &samples).unwrap();
+
+        let settings = crate::settings_file::SettingsStore::memory();
+        let mut project = crate::projects::preview_project(&settings, wav.to_str().unwrap());
+        project.tempo = Some(90.0);
+        project.channels[0].pitch_cents = 700;
+        let sound = &mut project.channels[0].sound;
+        sound.set_stretch_time(4.0);
+        sound.stretch[1] = 500i32 as u32;
+        sound.stretch[2] = (2.0f64.log2() * 10_000.0).round() as i32 as u32;
+        sound.stretch[3] = model::stretch_mode::E3_GENERIC as u32;
+        sound.sampler_flags = Some(model::ChannelSound::DEFAULT_FLAGS);
+
+        let mut ses = crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
+        ses.plugins = crate::plugins::Plugins::builtins();
+        crate::project_io::save(&mut ses, &project_path).0.unwrap();
+        crate::project_io::open_headless(&mut ses, &project_path).unwrap();
+        let start = std::time::Instant::now();
+        while tick(&mut ses, false) != Some(true) {
+            assert!(start.elapsed() < std::time::Duration::from_secs(10), "sample settings finish loading");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+
+        let ch = &ses.project.channels[0];
+        assert_eq!(ch.pitch_cents, 700);
+        assert_eq!(ch.sound.stretch_mode(), model::stretch_mode::E3_GENERIC);
+        assert_eq!(ch.sound.stretch_cents(), 500.0);
+        assert_eq!(ch.sound.stretch_multiplier(), 2.0);
+        assert_eq!(ch.sound.stretch_time(), Some(4.0));
+        assert_eq!(ch.sound.sampler_flags.unwrap() & model::ChannelSound::RESAMPLE, 0);
+
+        let state = ses.plugins.state(0).expect("hosted sampler state");
+        let length = u64::from_le_bytes(state[..8].try_into().unwrap()) as usize;
+        let state: serde_json::Value = serde_json::from_slice(&state[8..8 + length]).unwrap();
+        let saved_tempo = state["fields"]["project-tempo"].as_str().unwrap();
+        assert_eq!(serde_json::from_str::<String>(saved_tempo).unwrap(), "90");
+        let inline = ses.plugins.hosted[&0].inline.as_ref().expect("linked sampler state");
+        let sampler = inline
+            .downcast_ref::<(
+                std::sync::Arc<lemon_sampler::params::SamplerParams>,
+                std::sync::Arc<lemon_sampler::Shared>,
+            )>()
+            .expect("sampler startup state");
+        let (params, shared) = sampler;
+        assert_eq!(shared.tempo(), 90.0, "initialization sees the saved project's tempo");
+        assert!(!shared.stale(params), "the processed sample is built for that tempo before playback");
+
+        // The UI's first parameter poll runs before the first Play in the open window.
+        crate::params::params_in(&mut ses);
+        let params = ses.plugins.param_infos(0);
+        let value = |name: &str| {
+            let info = params.iter().find(|p| p.name == name).unwrap();
+            ses.plugins.param_value(0, info.id).unwrap()
+        };
+        assert!((value("Pitch shift") - 500.0f64 / 2400.0 - 0.5).abs() < 0.01);
+        assert!((value("Time stretch (multiplicator)") - 0.75).abs() < 0.01);
+        assert!((value("Time stretch (time)") - f64::from(lemon_sampler::params::time_norm(16.0))).abs() < 0.01);
+        assert!((value("Stretching method") - 3.0 / 11.0).abs() < 0.01);
+        assert!(value("Resample").abs() < 0.01);
+
+        let instruments = ses.plugins.instruments();
+        let mut engine = engine::Engine::with_instruments(
+            &ses.project,
+            &mut engine::sample::SampleLibrary::new(None),
+            48_000,
+            engine::PlayMode::Pattern(1),
+            &instruments,
+        );
+        let (first, ..) = engine.next_tick().expect("the first play has a tick");
+        assert!(first.iter().all(|sample| sample.is_finite()));
+        let peak = first.iter().fold(0.0f32, |peak, sample| peak.max(sample.abs()));
+        assert!(peak > 0.05, "the first render uses the restored sample settings: {peak}");
+
+        drop(engine);
         drop(instruments);
         drop(ses);
         let _ = std::fs::remove_dir_all(dir);

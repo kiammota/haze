@@ -940,6 +940,15 @@ impl Plugin for LemonSampler {
     ) -> bool {
         self.engine.set_rate(config.sample_rate);
         self.shared.set_rate(config.sample_rate.round() as u32);
+        let project_tempo = self
+            .params
+            .project_tempo
+            .read()
+            .ok()
+            .and_then(|tempo| tempo.parse::<f64>().ok())
+            .filter(|tempo| tempo.is_finite() && *tempo > 0.0)
+            .unwrap_or(130.0);
+        self.shared.set_tempo(project_tempo);
         // An offline render (an export) gets the resampler's exact weights; live playback the tables.
         self.offline = config.process_mode == ProcessMode::Offline;
         self.engine.quality =

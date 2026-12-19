@@ -417,6 +417,9 @@ pub struct SamplerParams {
     /// a knob's range are kept (spec: audio/precomputed-effects.md "Settings").
     #[persist = "file-settings"]
     pub file_settings: Arc<RwLock<String>>,
+    /// Project tempo used to build a TIME-stretched sample before its first audio block.
+    #[persist = "project-tempo"]
+    pub project_tempo: Arc<RwLock<String>>,
     /// Frames of the loaded sample (loop knob texts are in samples).
     pub frames: Arc<AtomicU32>,
 
@@ -559,6 +562,7 @@ impl Default for SamplerParams {
         SamplerParams {
             sample_path: Arc::new(RwLock::new(String::new())),
             file_settings: Arc::new(RwLock::new(String::new())),
+            project_tempo: Arc::new(RwLock::new("130".into())),
             keep_disk: BoolParam::new("Keep on disk", false),
             resample: BoolParam::new("Resample", true),
             load_regions: BoolParam::new("Load regions", true),

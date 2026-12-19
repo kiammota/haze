@@ -1577,9 +1577,9 @@ const SAMPLE_START: &str = "Sample start offset";
 const CLIP_END: &str = "Clip end";
 
 /// Lemon Sampler's starting state for a sampler channel of the project: its sample, its five envelope records, its
-/// stretch settings, the sample's start, length, loop points, loop options and precomputed effects, the channel
-/// filter, declick mode and sampler flags, and the root note page (nih-plug JSON state with the u64 length prefix of
-/// its CLAP state; spec: plugins/lemon-sampler.md §6, §7).
+/// stretch settings, project tempo for initial TIME stretching, the sample's start, length, loop points, loop options
+/// and precomputed effects, the channel filter, declick mode and sampler flags, and the root note page (nih-plug JSON
+/// state with the u64 length prefix of its CLAP state; spec: plugins/lemon-sampler.md §6, §7).
 pub fn sampler_state(st: &crate::settings_file::SettingsStore, ch: &model::Channel) -> Vec<u8> {
     sampler_state_with_forced_disk(st, ch, false)
 }
@@ -1599,6 +1599,17 @@ pub fn sampler_state_with_resolved_path(
     ch: &model::Channel,
     force_disk: bool,
     resolved_path: Option<&str>,
+) -> Vec<u8> {
+    sampler_state_with_resolved_path_and_tempo(st, ch, force_disk, resolved_path, 130.0)
+}
+
+/// `sampler_state_with_resolved_path` with the project tempo used for TIME stretching before the first audio block.
+pub fn sampler_state_with_resolved_path_and_tempo(
+    st: &crate::settings_file::SettingsStore,
+    ch: &model::Channel,
+    force_disk: bool,
+    resolved_path: Option<&str>,
+    project_tempo: f64,
 ) -> Vec<u8> {
     let mut params = Vec::new();
     // Model records: panning, volume, cutoff (Mod X), resonance (Mod Y), pitch.
@@ -1650,11 +1661,13 @@ pub fn sampler_state_with_resolved_path(
     // plays them while its knobs stand where they put them (values beyond a knob's range, start and length doubles).
     let inner = json_string(path);
     let settings = json_string(&lemon_sampler::params::fx_text(&ch.sound.fx));
+    let project_tempo = json_string(&json_string(&project_tempo.to_string()));
     let state = format!(
-        "{{\"version\":\"0.0.1\",\"params\":{{{}}},\"fields\":{{\"sample-path\":{},\"file-settings\":{}}}}}",
+        "{{\"version\":\"0.0.1\",\"params\":{{{}}},\"fields\":{{\"sample-path\":{},\"file-settings\":{},\"project-tempo\":{}}}}}",
         params.join(","),
         json_string(&inner),
-        json_string(&settings)
+        json_string(&settings),
+        project_tempo
     );
     let mut blob = (state.len() as u64).to_le_bytes().to_vec();
     blob.extend_from_slice(state.as_bytes());
