@@ -1,1 +1,3 @@
 mod compositor;
+pub(crate) mod decoration;
+pub(crate) mod hit_test;

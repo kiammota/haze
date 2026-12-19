@@ -5,6 +5,6 @@ pub(super) mod policy;
 
 mod stacking;
 mod focus;
-pub(super) mod internal;
+pub(crate) mod internal;
 
 mod native;
