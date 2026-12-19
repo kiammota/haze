@@ -13,7 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from scripts.common.process import ROOT, capture
+from eng.scripts.common.process import ROOT, capture
 
 SWIFT = Path(__file__).with_name("to8.swift")
 

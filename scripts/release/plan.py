@@ -10,7 +10,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from scripts.common.process import capture
+from eng.scripts.common.process import capture
 
 
 class PlanError(RuntimeError):

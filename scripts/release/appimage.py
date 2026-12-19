@@ -12,8 +12,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from scripts.common.process import ROOT
-from scripts.release.native import channel_name, cli_error, require_platform, run_native
+from eng.scripts.common.process import ROOT
+from eng.scripts.common.native import channel_name, cli_error, require_platform, run_native
 
 
 def desktop_entry(source, version, name, icon):

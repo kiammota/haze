@@ -11,10 +11,10 @@ import subprocess
 import time
 from pathlib import Path
 
-from scripts.common.metrics import process_tree
-from scripts.common.process import start_process, stop_tree
-from scripts.common.reports import CsvReport, run_directory
-from scripts.common.windows_input import WindowsInput
+from eng.scripts.common.metrics import process_tree
+from eng.scripts.common.process import start_process, stop_tree
+from eng.scripts.common.reports import CsvReport, run_directory
+from eng.scripts.common.windows_input import WindowsInput
 
 MEMORY_FIELDS = ("phase", "repetitions", "resident_bytes", "private_bytes", "peak_resident_bytes", "threads", "handles")
 

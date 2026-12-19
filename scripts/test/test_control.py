@@ -9,7 +9,7 @@ import sys
 import threading
 import unittest
 
-from scripts.common.control import Control
+from eng.scripts.common.control import Control
 
 
 class ControlTests(unittest.TestCase):

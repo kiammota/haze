@@ -10,8 +10,8 @@ import logging
 import subprocess
 from pathlib import Path
 
-from scripts.common.control import Control
-from scripts.common.process import ROOT, start_process, stop_tree
+from eng.scripts.common.control import Control
+from eng.scripts.common.process import ROOT, start_process, stop_tree
 
 LOG = logging.getLogger(__name__)
 

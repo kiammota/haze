@@ -9,7 +9,7 @@ import time
 import unittest
 from pathlib import Path
 
-from scripts.common.process import capture, run_logged, start_process, stop_tree, write_json
+from eng.scripts.common.process import capture, run_logged, start_process, stop_tree, write_json
 
 
 class ProcessTests(unittest.TestCase):

@@ -18,7 +18,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from scripts.common.process import ROOT, capture, start_process, stop_tree, write_json
+from eng.scripts.common.process import ROOT, capture, start_process, stop_tree, write_json
 
 METRIC = re.compile(r"QA_METRIC ([a-z0-9_]+) ([0-9]+(?:\.[0-9]+)?)")
 FRAMES = re.compile(

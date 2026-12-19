@@ -11,7 +11,7 @@ import time
 import uuid
 from pathlib import Path
 
-from scripts.common.process import ROOT, run_logged, write_json
+from eng.scripts.common.process import ROOT, run_logged, write_json
 
 
 def check_syntax(directory: Path) -> int:

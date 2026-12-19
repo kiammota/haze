@@ -9,7 +9,7 @@ import os
 import subprocess
 import sys
 
-from scripts.common.process import capture
+from eng.scripts.common.process import capture
 
 
 def run_native(command, *, env=None, quiet=False, check=True, timeout=1800):

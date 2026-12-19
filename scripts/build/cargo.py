@@ -10,7 +10,7 @@ import time
 import uuid
 from pathlib import Path
 
-from scripts.common.process import ROOT, run_logged
+from eng.scripts.common.process import ROOT, run_logged
 
 
 def main(argv=None) -> int:

@@ -8,8 +8,8 @@ import os
 import sys
 import unittest
 
-from scripts.common.metrics import _parse_gpu_csv, process_tree, sample_tree
-from scripts.common.process import start_process, stop_tree
+from eng.scripts.common.metrics import _parse_gpu_csv, process_tree, sample_tree
+from eng.scripts.common.process import start_process, stop_tree
 
 
 class MetricsTests(unittest.TestCase):

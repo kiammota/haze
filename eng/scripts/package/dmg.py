@@ -14,8 +14,8 @@ import tempfile
 import time
 from pathlib import Path
 
-from scripts.common.process import ROOT
-from scripts.release.native import channel_name, cli_error, require_platform, run_native
+from eng.scripts.common.process import ROOT
+from eng.scripts.common.native import channel_name, cli_error, require_platform, run_native
 
 HERE = ROOT / "eng/packaging/macos"
 LAYOUT = HERE / "finder_layout.applescript"

@@ -13,7 +13,7 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-from scripts.common.process import ROOT, capture
+from eng.scripts.common.process import ROOT, capture
 from scripts.release.plan import PlanError, make_plan
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)

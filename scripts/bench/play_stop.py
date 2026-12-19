@@ -12,10 +12,10 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from scripts.common.control import Control
-from scripts.common.metrics import sample_tree
-from scripts.common.process import ROOT, start_process, stop_tree, write_json
-from scripts.common.reports import CsvReport, run_directory
+from eng.scripts.common.control import Control
+from eng.scripts.common.metrics import sample_tree
+from eng.scripts.common.process import ROOT, start_process, stop_tree, write_json
+from eng.scripts.common.reports import CsvReport, run_directory
 
 FIELDS = (
     "timestamp", "phase", "pid", "cpu_percent_one_core", "private_bytes", "resident_bytes",

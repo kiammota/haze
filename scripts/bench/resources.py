@@ -12,10 +12,10 @@ import subprocess
 import time
 from pathlib import Path
 
-from scripts.common.control import Control
-from scripts.common.metrics import sample_tree
-from scripts.common.process import start_process, stop_tree
-from scripts.common.reports import CsvReport, run_directory
+from eng.scripts.common.control import Control
+from eng.scripts.common.metrics import sample_tree
+from eng.scripts.common.process import start_process, stop_tree
+from eng.scripts.common.reports import CsvReport, run_directory
 
 FIELDS = (
     "phase", "role", "pid", "parent", "name", "cpu_percent_one_core", "resident_bytes",

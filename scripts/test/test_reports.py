@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.common.reports import CsvReport, run_directory
+from eng.scripts.common.reports import CsvReport, run_directory
 from scripts.bench.play_stop import total
 
 

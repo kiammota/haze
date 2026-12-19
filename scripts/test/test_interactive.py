@@ -7,7 +7,7 @@ import io
 import unittest
 from unittest.mock import Mock, patch
 
-from scripts.common.windows_input import WindowsInput
+from eng.scripts.common.windows_input import WindowsInput
 from scripts.validation.wake_ui_automation import interact, main
 
 

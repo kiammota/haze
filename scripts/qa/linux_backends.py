@@ -14,7 +14,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from scripts.common.process import ROOT, start_process, stop_tree, write_json
+from eng.scripts.common.process import ROOT, start_process, stop_tree, write_json
 
 
 def isolated_environment(runtime: Path, *, display=None, wayland=None, retry=False):

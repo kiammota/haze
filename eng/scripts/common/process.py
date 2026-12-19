@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Sequence
 
 LOG = logging.getLogger(__name__)
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 
 
 def spawn_options() -> dict:

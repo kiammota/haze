@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from scripts.validation import runtime_stress
-from scripts.common.process import start_process
+from eng.scripts.common.process import start_process
 
 
 class StressTests(unittest.TestCase):
@@ -61,7 +61,7 @@ with socket.socket() as listener:
                 while not ready.exists() and process.poll() is None and time.monotonic() < deadline:
                     time.sleep(.01)
                 if not ready.exists():
-                    from scripts.common.process import stop_tree
+                    from eng.scripts.common.process import stop_tree
                     stop_tree(process)
                     raise RuntimeError("Test control server failed to bind")
                 return process
