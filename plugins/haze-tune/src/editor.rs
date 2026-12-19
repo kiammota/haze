@@ -397,6 +397,10 @@ impl View {
         c.text(text, 326.0, 22.0, ink, &format!("{:+.0} cents", self.cents));
         c.fill_rrect(Rect::new(326.0, 42.0, 135.0, 3.0), 1.5, t.button_hi);
         c.fill_circle(393.5 + self.cents.clamp(-100.0, 100.0) * 0.67, 43.5, 3.3, target);
+        let confidence = f32::from_bits(self.scope.confidence.load(Ordering::Relaxed)).clamp(0.0, 1.0);
+        c.text(small, 326.0, 52.0, dim, &format!("F0 confidence  {:.0}%", confidence * 100.0));
+        c.fill_rrect(Rect::new(326.0, 67.0, 135.0, 3.0), 1.5, t.button_hi);
+        c.fill_rrect(Rect::new(326.0, 67.0, 135.0 * confidence, 3.0), 1.5, accent);
 
         let level = self.scope.levels.load(Ordering::Relaxed);
         for (i, (label, bits)) in [("IN", (level >> 32) as u32), ("OUT", level as u32)].into_iter().enumerate() {
@@ -539,7 +543,7 @@ mod tests {
         let scope = Arc::<Scope>::default();
         for bin in 0..SPAN * 2 {
             let input = 59.6 + ((bin as f32) / 11.0).sin() * 0.46 + (bin / 34 % 4) as f32 * 2.1;
-            scope.push(bin, Pitch { input, output: input.round(), target: input.round() });
+            scope.push(bin, Pitch { input, output: input.round(), target: input.round(), confidence: 0.98 });
         }
         scope.levels.store((u64::from(0.35f32.to_bits()) << 32) | u64::from(0.49f32.to_bits()), Ordering::Relaxed);
         let mut view = View::new(params.clone(), scope, None);

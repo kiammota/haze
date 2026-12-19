@@ -255,3 +255,33 @@ fn correction_mode_automation_remains_continuous() {
     let max_curvature = output[12000..].windows(3).map(|w| (w[2] - 2.0 * w[1] + w[0]).abs()).fold(0.0_f32, f32::max);
     assert!(max_curvature < 0.02, "mode transition curvature {max_curvature}");
 }
+
+#[test]
+fn confidence_distinguishes_periodic_audio_from_noise_and_silence() {
+    let rate = 48000.0;
+    let mut tune = Tune::new(rate);
+    let mut seed = 42_u32;
+    let mut voiced = Vec::new();
+    let mut noise = Vec::new();
+    for i in 0..48000 {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        let x = if i < 16000 {
+            (TAU * 440.0 * i as f32 / rate).sin() * 0.3
+        } else if i < 32000 {
+            (seed as i32 as f32 / i32::MAX as f32) * 0.2
+        } else {
+            0.0
+        };
+        if let Some(pitch) = tune.process([x; 2], hard(), None).1 {
+            assert!((0.0..=1.0).contains(&pitch.confidence));
+            if (6000..15000).contains(&i) {
+                voiced.push(pitch.confidence);
+            } else if (22000..31000).contains(&i) || i > 39000 {
+                noise.push(pitch.confidence);
+            }
+        }
+    }
+    let average = |v: &[f32]| v.iter().sum::<f32>() / v.len() as f32;
+    assert!(!voiced.is_empty() && !noise.is_empty());
+    assert!(average(&voiced) > 0.95 && average(&noise) < 0.05);
+}

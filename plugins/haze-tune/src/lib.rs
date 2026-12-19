@@ -28,6 +28,7 @@ struct Scope {
     contour: [AtomicU64; HISTORY],
     position: AtomicU32,
     target: AtomicU32,
+    confidence: AtomicU32,
     levels: AtomicU64,
     revision: AtomicU32,
 }
@@ -38,6 +39,7 @@ impl Default for Scope {
             contour: std::array::from_fn(|_| AtomicU64::new(0)),
             position: AtomicU32::new(NO_POSITION),
             target: AtomicU32::new(0),
+            confidence: AtomicU32::new(0),
             levels: AtomicU64::new(0),
             revision: AtomicU32::new(0),
         }
@@ -45,11 +47,23 @@ impl Default for Scope {
 }
 
 impl Scope {
+    fn reset(&self) {
+        for point in &self.contour {
+            point.store(0, Ordering::Relaxed);
+        }
+        self.position.store(NO_POSITION, Ordering::Relaxed);
+        self.target.store(0, Ordering::Relaxed);
+        self.confidence.store(0, Ordering::Relaxed);
+        self.levels.store(0, Ordering::Relaxed);
+        self.revision.fetch_add(1, Ordering::Relaxed);
+    }
+
     fn push(&self, bin: u32, pitch: Pitch) {
         let pack = |note: f32| (note * 100.0).round().clamp(0.0, u16::MAX as f32) as u64;
         let data = (u64::from(bin + 1) << 32) | (pack(pitch.input) << 16) | pack(pitch.output);
         self.contour[bin as usize % HISTORY].store(data, Ordering::Relaxed);
         self.target.store(pitch.target.to_bits(), Ordering::Relaxed);
+        self.confidence.store(pitch.confidence.to_bits(), Ordering::Relaxed);
         self.position.store(bin, Ordering::Relaxed);
         self.revision.fetch_add(1, Ordering::Relaxed);
     }
@@ -61,6 +75,22 @@ impl Scope {
             return None;
         }
         Some((((data >> 16) as u16) as f32 * 0.01, (data as u16) as f32 * 0.01))
+    }
+}
+
+#[cfg(test)]
+mod scope_tests {
+    use super::*;
+
+    #[test]
+    fn reset_clears_pitch_and_confidence() {
+        let scope = Scope::default();
+        scope.push(12, Pitch { input: 69.0, output: 69.0, target: 69.0, confidence: 0.97 });
+        assert_eq!(f32::from_bits(scope.confidence.load(Ordering::Relaxed)), 0.97);
+        scope.reset();
+        assert_eq!(scope.position.load(Ordering::Relaxed), NO_POSITION);
+        assert_eq!(scope.confidence.load(Ordering::Relaxed), 0);
+        assert!(scope.contour.iter().all(|p| p.load(Ordering::Relaxed) == 0));
     }
 }
 
@@ -201,6 +231,7 @@ impl Plugin for HazeTune {
 
     fn reset(&mut self) {
         self.tune.reset();
+        self.scope.reset();
         self.notes = HeldNotes::default();
         self.midi_delay.fill(None);
         self.midi_cursor = 0;

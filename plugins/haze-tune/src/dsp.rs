@@ -51,6 +51,8 @@ pub struct Pitch {
     pub input: f32,
     pub output: f32,
     pub target: f32,
+    /// Normalized periodicity of the detected fundamental, from zero to one.
+    pub confidence: f32,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -222,7 +224,7 @@ impl Tune {
             self.target = None;
             self.target_voice = 0.0;
             self.correction = 0.0;
-            return Pitch { input, output: input, target: input };
+            return Pitch { input, output: input, target: input, confidence: confidence.clamp(0.0, 1.0) };
         }
         let target = match manual {
             Some(n) if n < 0.0 => nearest(input, 1 << (-1.0 - n) as u32),
@@ -258,7 +260,12 @@ impl Tune {
         self.formant_ratio = (settings.formant / 12.0).exp2() * if settings.preserve { 1.0 } else { self.ratio };
         let shifted = self.correction.abs() > 0.005 || (self.formant_ratio - 1.0).abs() > 0.0005;
         self.target_voice = if shifted { ((confidence - 0.49) * 3.8).clamp(0.0, 1.0) } else { 0.0 };
-        Pitch { input, output: input + self.correction, target: target.unwrap_or(input) + settings.transpose }
+        Pitch {
+            input,
+            output: input + self.correction,
+            target: target.unwrap_or(input) + settings.transpose,
+            confidence: confidence.clamp(0.0, 1.0),
+        }
     }
 
     fn grain(&mut self, center: f64, width: f32, speed: f32, now: f64) {
