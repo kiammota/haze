@@ -1945,6 +1945,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "haze-q2"
+version = "0.1.0"
+dependencies = [
+ "dsp",
+ "nih_plug",
+ "plugkit",
+]
+
+[[package]]
 name = "haze-render"
 version = "0.1.0"
 dependencies = [
