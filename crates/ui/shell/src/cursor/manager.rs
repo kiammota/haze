@@ -1,6 +1,6 @@
 //! Native cursor application and reusable custom cursor resources.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use winit::event_loop::ActiveEventLoop;
 use winit::window::{BadImage, CursorIcon, CustomCursor, Window, WindowId};
@@ -10,6 +10,7 @@ use super::{Cursor, EditCursor};
 #[derive(Default)]
 pub struct CursorManager {
     applied: HashMap<WindowId, Cursor>,
+    captured: HashSet<WindowId>,
     custom: HashMap<u64, CustomCursor>,
     tools: HashMap<EditCursor, CustomCursor>,
 }
@@ -52,6 +53,11 @@ impl CursorManager {
 
     /// Apply only when the requested shape changes on this surface.
     pub fn apply(&mut self, window: &Window, cursor: Cursor) {
+        if self.captured.contains(&window.id()) {
+            // Remember the requested shape while a value drag hides the pointer.
+            self.applied.insert(window.id(), cursor);
+            return;
+        }
         let previous = self.applied.get(&window.id()).copied();
         if previous == Some(cursor) {
             return;
@@ -79,9 +85,26 @@ impl CursorManager {
         window.set_cursor(icon(cursor));
     }
 
+    /// Hide the pointer during a captured drag and restore the latest requested shape on release.
+    pub fn set_captured(&mut self, window: &Window, captured: bool) {
+        let id = window.id();
+        if captured {
+            if self.captured.insert(id) {
+                window.set_cursor_visible(false);
+            }
+        } else if self.captured.remove(&id) {
+            let cursor = self.applied.remove(&id).unwrap_or_default();
+            if cursor != Cursor::Hidden {
+                window.set_cursor_visible(true);
+            }
+            self.apply(window, cursor);
+        }
+    }
+
     /// Release the cached state for a destroyed window.
     pub fn forget(&mut self, window: WindowId) {
         self.applied.remove(&window);
+        self.captured.remove(&window);
     }
 }
 

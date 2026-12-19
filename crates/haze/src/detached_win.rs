@@ -167,6 +167,13 @@ impl Runtime {
     pub(crate) fn sync_detached(&mut self, el: &ActiveEventLoop) {
         let Some(main) = self.window.clone() else { return };
         let want = self.app.detached_windows();
+        if let Some(win) = self.lock_on.filter(|win| self.lock.is_some() && !want.contains(win)) {
+            // Release the native capture while the window still exists.
+            self.unlock_cursor();
+            if self.app.drag.is_some() {
+                self.app.mouse_up_from(Some(win));
+            }
+        }
         self.detached.retain(|d| {
             let keep = want.contains(&d.win);
             if !keep {
@@ -292,7 +299,7 @@ impl Runtime {
                     a.warp.take()
                 });
                 if let Some((x, y)) = warp {
-                    let _ = window.set_cursor_position(PhysicalPosition::new(f64::from(x) * k, f64::from(y) * k));
+                    let _ = shell::input::set_cursor_position(&window, PhysicalPosition::new(f64::from(x) * k, f64::from(y) * k));
                 }
             }
             WindowEvent::Focused(focused) => {

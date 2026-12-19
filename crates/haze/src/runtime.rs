@@ -438,7 +438,7 @@ impl Runtime {
         self.lock = Some((anchor, virt));
         self.lock_on = None;
         self.pointer_locked = shell::input::set_cursor_grab(&window, CursorGrabMode::Locked).is_ok();
-        shell::input::set_cursor_visible(&window, false);
+        self.cursor.set_captured(window, true);
     }
 
     /// The window holding the cursor (`lock_on`).
@@ -453,6 +453,8 @@ impl Runtime {
     fn unlock_cursor(&mut self) {
         let Some(window) = self.lock_window() else {
             self.lock = None;
+            self.lock_on = None;
+            self.pointer_locked = false;
             return;
         };
         let Some((anchor, _)) = self.lock.take() else { return };
@@ -461,7 +463,8 @@ impl Runtime {
         if std::mem::take(&mut self.pointer_locked) {
             let _ = shell::input::set_cursor_grab(&window, CursorGrabMode::None);
         }
-        shell::input::set_cursor_visible(&window, true);
+        self.cursor.set_captured(&window, false);
+        self.lock_on = None;
     }
 
     /// Show the cursor the app wants (resize arrows over edges and note ends).
