@@ -100,40 +100,54 @@ impl LinearKernel {
     /// Design symmetric, windowed impulses from the bands' magnitudes.
     /// This can take substantial time and must run off the audio callback.
     pub fn design(rate: f64, bands: &[Band]) -> Self {
+        Self::design_until(rate, bands, || false).expect("uncancelled kernel design")
+    }
+
+    /// Design a kernel on a worker, returning early when its request is obsolete.
+    pub fn design_until(rate: f64, bands: &[Band], cancelled: impl Fn() -> bool) -> Option<Self> {
+        if cancelled() {
+            return None;
+        }
         let rate = valid_rate(rate);
         let spec = Spec::for_rate(rate);
         let solo = bands.iter().any(|b| b.enabled && b.solo);
         let responses: Vec<_> =
             bands.iter().filter(|b| b.enabled && (!solo || b.solo)).map(|b| (b.response(rate), b.routing)).collect();
         if responses.is_empty() {
-            return Self::unity(spec);
+            return Some(Self::unity(spec));
         }
-        let matrix: Vec<Matrix> = (0..=spec.design / 2)
-            .map(|k| {
-                let frequency = rate * k as f64 / spec.design as f64;
-                let mut m = responses.iter().fold(IDENTITY, |sum, (response, route)| {
-                    // Bound extreme cascades before multiplying the routing matrices.
-                    let gain = 10.0_f64.powf(response.db(frequency).clamp(-120.0, 120.0) / 20.0);
-                    cascade(sum, routed(gain, *route))
-                });
-                let peak = m.iter().flatten().map(|v| v.abs()).fold(0.0_f64, f64::max);
-                if !peak.is_finite() {
-                    return IDENTITY;
+        let mut matrix: Vec<Matrix> = Vec::with_capacity(spec.design / 2 + 1);
+        for k in 0..=spec.design / 2 {
+            if k % 256 == 0 && cancelled() {
+                return None;
+            }
+            let frequency = rate * k as f64 / spec.design as f64;
+            let mut m = responses.iter().fold(IDENTITY, |sum, (response, route)| {
+                // Bound extreme cascades before multiplying the routing matrices.
+                let gain = 10.0_f64.powf(response.db(frequency).clamp(-120.0, 120.0) / 20.0);
+                cascade(sum, routed(gain, *route))
+            });
+            let peak = m.iter().flatten().map(|v| v.abs()).fold(0.0_f64, f64::max);
+            if !peak.is_finite() {
+                matrix.push(IDENTITY);
+                continue;
+            }
+            if peak > MAX_MATRIX_GAIN {
+                for value in m.iter_mut().flatten() {
+                    *value *= MAX_MATRIX_GAIN / peak;
                 }
-                if peak > MAX_MATRIX_GAIN {
-                    for value in m.iter_mut().flatten() {
-                        *value *= MAX_MATRIX_GAIN / peak;
-                    }
-                }
-                m
-            })
-            .collect();
+            }
+            matrix.push(m);
+        }
         let design_fft = Fft::new(spec.design);
         let partition_fft = Fft::new(spec.fft);
         let (mut re, mut im) = (vec![0.0_f32; spec.design], vec![0.0_f32; spec.design]);
         let (mut pr, mut pi) = (vec![0.0_f32; spec.fft], vec![0.0_f32; spec.fft]);
         let mut result = Self::empty(spec);
         for path in 0..4 {
+            if cancelled() {
+                return None;
+            }
             let (out, input) = (path / 2, path % 2);
             if matrix.iter().all(|m| m[out][input].abs() < 1e-12) {
                 continue;
@@ -148,6 +162,9 @@ impl LinearKernel {
             }
             design_fft.inverse(&mut re, &mut im);
             for part in 0..spec.parts {
+                if part % 16 == 0 && cancelled() {
+                    return None;
+                }
                 pr.fill(0.0);
                 pi.fill(0.0);
                 let mut peak = 0.0_f32;
@@ -176,7 +193,7 @@ impl LinearKernel {
                 }
             }
         }
-        result
+        Some(result)
     }
 
     fn copy_from(&mut self, other: &Self) -> bool {
@@ -245,6 +262,18 @@ impl LinearPhase {
         let copied = self.queued.copy_from(kernel);
         self.pending |= copied;
         copied
+    }
+
+    /// Exchange ownership with a control-thread kernel without copying or
+    /// freeing its storage on the audio thread. The caller retains the old
+    /// queued kernel and can release it off the audio thread.
+    pub fn swap_kernel(&mut self, kernel: &mut LinearKernel) -> bool {
+        if self.spec != kernel.spec {
+            return false;
+        }
+        std::mem::swap(&mut self.queued, kernel);
+        self.pending = true;
+        true
     }
 
     pub fn snap_kernel(&mut self, kernel: &LinearKernel) -> bool {
@@ -514,14 +543,26 @@ mod tests {
     #[test]
     fn mismatched_kernel_is_rejected_without_changing_the_stream() {
         let mut eq = LinearPhase::new(48000.0);
-        let other = LinearKernel::design(44100.0, &[]);
+        let mut other = LinearKernel::design(44100.0, &[]);
         assert!(!eq.set_kernel(&other));
         assert!(!eq.snap_kernel(&other));
+        assert!(!eq.swap_kernel(&mut other));
         for i in 0..eq.latency() + 2 * eq.spec.hop {
             let y = eq.process(if i == 0 { [1.0, 0.0] } else { [0.0; 2] });
             let expected = if i == eq.latency() { 1.0 } else { 0.0 };
             assert!((y[0] - expected).abs() < 1e-6);
         }
+    }
+
+    #[test]
+    fn obsolete_designs_can_be_cancelled() {
+        let calls = std::cell::Cell::new(0);
+        let band = Band { enabled: true, gain_db: 12.0, ..Band::default() };
+        let kernel = LinearKernel::design_until(48000.0, &[band], || {
+            calls.set(calls.get() + 1);
+            calls.get() >= 3
+        });
+        assert!(kernel.is_none());
     }
 
     #[test]
@@ -532,7 +573,7 @@ mod tests {
         let mut previous = 0.0_f32;
         for i in 0..210000 {
             if i == 200000 {
-                eq.set_kernel(&LinearKernel::design(48000.0, &[]));
+                assert!(eq.swap_kernel(&mut LinearKernel::design(48000.0, &[])));
             }
             let x = (TAU * 1000.0 * i as f64 / 48000.0).sin() as f32 * 0.1;
             let y = eq.process([x, x])[0];
