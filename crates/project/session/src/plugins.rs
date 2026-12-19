@@ -465,6 +465,7 @@ pub fn builtin_effects() -> Vec<Available> {
         stock!("stock-peak-controller", haze_peak),
         stock!("stock-vocal-tune", haze_tune),
         stock!("stock-haze-saturate", haze_saturate),
+        stock!("stock-haze-q2", haze_q2),
     ];
     let names = FILE_MAPPED.into_iter().chain(LINKED_EFFECTS);
     LIBS.iter()
@@ -1363,6 +1364,7 @@ pub const LEMON_SAMPLER: &str = "Lemon Sampler";
 pub const HAZE_EQ: &str = "HazEQ";
 pub const HAZEUM: &str = "Hazeum";
 pub const HAZE_SATURATE: &str = "HazeSaturate";
+pub const HAZE_Q2: &str = "HazeQ2";
 pub const HAZE_COMP: &str = "HazeComp";
 pub const HAZE_CLIP: &str = "HazeClip";
 pub const HAZE_FILTER: &str = "HazeFilter";
@@ -1374,8 +1376,8 @@ pub const HAZE_WAVE: &str = "HazeWave";
 /// Haze's effects compiled in besides the EQ (`builtin_effects`, in this order). They have no file plugin of
 /// their own to be stored as, so a project stores them wrapped, as it stored their plugin files
 /// (`project_plugins::is_wrapped`).
-pub const LINKED_EFFECTS: [&str; 9] =
-    [HAZE_COMP, HAZE_VERB, HAZE_LAY, HAZE_CLIP, HAZE_FILTER, HAZE_WAVE, HAZE_PEAK, HAZE_TUNE, HAZE_SATURATE];
+pub const LINKED_EFFECTS: [&str; 10] =
+    [HAZE_COMP, HAZE_VERB, HAZE_LAY, HAZE_CLIP, HAZE_FILTER, HAZE_WAVE, HAZE_PEAK, HAZE_TUNE, HAZE_SATURATE, HAZE_Q2];
 /// Built-in instruments whose state is stored in the plugin wrapper.
 pub const LINKED_INSTRUMENTS: [&str; 1] = [HAZEUM];
 

@@ -11,6 +11,11 @@
       "name": "HazEQ"
     },
     {
+      "package": "haze-q2",
+      "stem": "haze_q2",
+      "name": "HazeQ2"
+    },
+    {
       "package": "lemon-3x-osc",
       "stem": "lemon_3x_osc",
       "name": "Lemon Trio"

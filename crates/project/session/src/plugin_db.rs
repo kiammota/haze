@@ -805,7 +805,7 @@ pub fn category(d: &Descriptor) -> &'static str {
             return "Synth";
         }
         n if n == crate::plugins::HAZE_SATURATE => return "Distortion",
-        n if n == crate::plugins::HAZE_EQ => return "EQ",
+        n if n == crate::plugins::HAZE_EQ || n == crate::plugins::HAZE_Q2 => return "EQ",
         _ => {}
     }
     let feats: Vec<String> = d.features.iter().map(|f| f.trim().to_lowercase()).collect();

@@ -716,6 +716,7 @@ mod tests {
             (HAZE_PEAK, cfg!(feature = "stock-peak-controller")),
             (HAZE_TUNE, cfg!(feature = "stock-vocal-tune")),
             (HAZE_SATURATE, cfg!(feature = "stock-haze-saturate")),
+            (HAZE_Q2, cfg!(feature = "stock-haze-q2")),
         ];
         let catalog: Vec<&str> = FILE_MAPPED.into_iter().chain(LINKED_EFFECTS).collect();
         assert_eq!(features.map(|(name, _)| name).as_slice(), catalog);
@@ -766,6 +767,37 @@ mod tests {
             let plugin = plugins.hosted[&key].plugin.lock().unwrap();
             assert!((plugin.param_value(id).unwrap() - expected).abs() < 1e-5, "{}", r.name);
         }
+    }
+
+    #[cfg(feature = "stock-haze-q2")]
+    #[test]
+    fn hazeq2_spectral_state_round_trips_as_wrapped_effect() {
+        use crate::plugins::{Plugins, HAZE_Q2, fx_key};
+        let mut plugins = Plugins::builtins();
+        let mut project = crate::projects::test_project();
+        project.mixer[3].slots[2] = Some(SlotPlugin { id: model::Id::NONE, name: HAZE_Q2.into(), state: vec![] });
+        let index = plugins.effect_index(HAZE_Q2).unwrap();
+        assert_eq!(crate::plugin_db::category(&plugins.effects[index].desc), "EQ");
+        plugins.create_effect(3, 2, index, None).unwrap();
+        let key = fx_key(3, 2);
+        let (id, expected) = {
+            let mut plugin = plugins.hosted[&key].plugin.lock().unwrap();
+            let parameter = (0..plugin.param_count())
+                .filter_map(|i| plugin.param_info(i))
+                .find(|p| p.name == "Spectral threshold")
+                .expect("spectral threshold");
+            assert!(plugin.set_param(parameter.id, 0.73));
+            plugin.flush_pending();
+            (parameter.id, plugin.param_value(parameter.id).unwrap())
+        };
+        store_hosted(&mut project, &plugins);
+        let reference = wrapped_slot(project.mixer[3].slots[2].as_ref().unwrap()).unwrap();
+        assert_eq!(reference.name, HAZE_Q2);
+        assert!(!reference.state.is_empty());
+        let index = find(&plugins.effects, &reference).unwrap();
+        plugins.create_effect(3, 2, index, Some(&reference.state)).unwrap();
+        let plugin = plugins.hosted[&key].plugin.lock().unwrap();
+        assert!((plugin.param_value(id).unwrap() - expected).abs() < 1e-5);
     }
 
     /// A wrapped plugin is found by class id, else by file and name, else by name.

@@ -9,7 +9,7 @@ license.workspace = true
 default = [
     "vst3", "vst2", "export-flac", "export-mp3", "export-ogg", "midi-io", "device", "fl-native", "rpc", "plugin-windows",
     "stock-soft-clipper", "stock-filter", "stock-peak-controller", "stock-limiter", "stock-reverb", "stock-delay",
-    "stock-parametric-eq-2", "stock-vocal-tune", "stock-hazeum", "stock-haze-saturate",
+    "stock-parametric-eq-2", "stock-vocal-tune", "stock-hazeum", "stock-haze-saturate", "stock-haze-q2",
     "stock-trio", "stock-citrus", "stock-smith", "stock-slicer", "stock-drum-sampler", "stock-soundfont",
 ]
 # Hosting VST 3 and VST 2 plugins (the session's features).
@@ -40,6 +40,7 @@ stock-reverb = ["session/stock-reverb", "dep:haze-verb"]
 stock-delay = ["session/stock-delay", "dep:haze-lay"]
 stock-hazeum = ["session/stock-hazeum", "dep:hazeum"]
 stock-haze-saturate = ["session/stock-haze-saturate", "dep:haze-saturate"]
+stock-haze-q2 = ["session/stock-haze-q2", "dep:haze-q2"]
 stock-parametric-eq-2 = ["session/stock-parametric-eq-2", "dep:haze-eq"]
 stock-trio = ["session/stock-trio", "dep:lemon-3x-osc"]
 stock-citrus = ["session/stock-citrus", "dep:citrus"]
@@ -69,6 +70,7 @@ smf.workspace = true
 lemon-sampler = { path = "../../../plugins/lemon-sampler", features = ["linked", "editor"] }
 hazeum = { path = "../../../plugins/hazeum", optional = true, default-features = false, features = ["linked", "editor"] }
 haze-saturate = { path = "../../../plugins/haze-saturate", optional = true, default-features = false, features = ["linked", "editor"] }
+haze-q2 = { path = "../../../plugins/haze-q2", optional = true, default-features = false, features = ["linked", "editor"] }
 haze-eq = { path = "../../../plugins/haze-eq", optional = true, features = ["linked", "editor"] }
 lemon-3x-osc = { path = "../../../plugins/lemon-3x-osc", optional = true, features = ["linked", "editor"] }
 citrus = { path = "../../../plugins/citrus", optional = true, features = ["linked", "editor"] }

@@ -13,7 +13,7 @@ path = "src/main.rs"
 default = [
     "vst3", "vst2", "export-flac", "export-mp3", "export-ogg", "midi-io", "device", "fl-native", "rpc", "plugin-windows",
     "stock-soft-clipper", "stock-filter", "stock-peak-controller", "stock-limiter", "stock-reverb", "stock-delay",
-    "stock-parametric-eq-2", "stock-vocal-tune", "stock-hazeum", "stock-haze-saturate",
+    "stock-parametric-eq-2", "stock-vocal-tune", "stock-hazeum", "stock-haze-saturate", "stock-haze-q2",
     "stock-trio", "stock-citrus", "stock-smith", "stock-slicer", "stock-drum-sampler", "stock-soundfont",
 ]
 # Hosting VST 3 and VST 2 plugins (the session's features).
@@ -44,6 +44,7 @@ stock-reverb = ["app/stock-reverb"]
 stock-delay = ["app/stock-delay"]
 stock-hazeum = ["app/stock-hazeum"]
 stock-haze-saturate = ["app/stock-haze-saturate"]
+stock-haze-q2 = ["app/stock-haze-q2"]
 stock-parametric-eq-2 = ["app/stock-parametric-eq-2"]
 stock-trio = ["app/stock-trio"]
 stock-citrus = ["app/stock-citrus"]
