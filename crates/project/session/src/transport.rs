@@ -1156,11 +1156,17 @@ impl Transport {
 
     /// Restores the transport to an empty project without dropping its resources on the UI or callback thread.
     pub fn leave_project(&self) {
-        let revision = self.stop_with(false);
+        let revision = self.reset_transport();
         let _ = self.tx.send(Cmd::LeaveProject(revision));
     }
 
     fn stop_with(&self, ring: bool) -> u64 {
+        let revision = self.reset_transport();
+        let _ = self.tx.send(Cmd::Stop(ring));
+        revision
+    }
+
+    fn reset_transport(&self) -> u64 {
         let revision = self.forget_sent();
         self.shared.generation.fetch_add(1, Ordering::AcqRel);
         self.shared.marker_hold.store(0, Ordering::Relaxed);
@@ -1168,7 +1174,6 @@ impl Transport {
         self.shared.marker_resumed.store(0, Ordering::Relaxed);
         self.shared.state.store(STOPPED, Ordering::Release);
         self.shared.rewind(0.0);
-        let _ = self.tx.send(Cmd::Stop(ring));
         revision
     }
 
@@ -2641,6 +2646,9 @@ impl Audio {
                 self.prepare_playback();
             }
             Cmd::LeaveProject(revision) => {
+                // Stop the old graph without preparing it again. The next update
+                // prepares the replacement project.
+                self.stop(false);
                 // A queued Update may already have taken a newer project from the coalescing slot.
                 if self.applied_rev <= revision {
                     self.live_project = None;
@@ -3921,6 +3929,28 @@ mod tests {
         assert_eq!(t.shared.prepared_hits.load(Ordering::Acquire), 1);
         assert_eq!(t.device_opens(), opens);
         t.stop();
+    }
+
+    #[test]
+    fn new_empty_projects_run_in_both_modes_after_replacement() {
+        let _sim = Sim::new();
+        let settings = crate::settings_file::SettingsStore::memory();
+        let project = crate::projects::default_project(&settings);
+        let mut session = crate::session::Session::new(project.clone(), Transport::new(None), settings);
+        session.sync_live();
+        for mode in [PlayMode::Pattern(1), PlayMode::Song] {
+            // Exercise the same leave, replace and sync sequence as File > New.
+            crate::project_io::leave_in(&mut session);
+            session.project = crate::locked::Locked::new(project.clone());
+            session.sync_live();
+            let p = crate::edit::rack::play_project_in(&session);
+            session.transport.play(&p, mode, 0.0);
+            wait_for(|| session.transport.seconds() > 0.05);
+            assert_eq!(session.transport.state(), State::Playing);
+            assert!(session.transport.seconds() > 0.05, "empty {mode:?} must advance");
+            assert!(session.transport.take_error().is_none());
+            session.transport.stop();
+        }
     }
 
     #[test]

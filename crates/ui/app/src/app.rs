@@ -1862,18 +1862,9 @@ impl Drop for ProjectOpening {
 
 /// Window-level requests the shell must carry out after an event.
 /// Playback starts from the song position (SONG) or the play-start marker (PAT), after a recording count-in of
-/// `bars` bars (spec: ui/recording.md §3); `sel` is the time selection that loops it. An empty arranger plays nothing
-/// as a song (unless one-click recording is starting).
+/// `bars` bars (spec: ui/recording.md §3); `sel` is the time selection that loops it. An empty project runs silently.
 pub fn play_in(ses: &mut crate::session::Session, sel: Option<(u32, u32)>, bars: u32) {
     let song = ses.song_mode();
-    let audio_starting = ses.audio_rec.as_ref().is_some_and(|r| !r.ending());
-    if song && !audio_starting && ses.project.arrangement().is_none_or(|a| a.clips.is_empty()) {
-        ses.touched
-            .views
-            .push(crate::session::View::Message("The arranger is empty: nothing to play as a song".into()));
-        ses.touched.repaint = true;
-        return;
-    }
     // The song starts with the project's initial values (spec: ui/settings-choices.md "Advanced: Initialize
     // controls automatically").
     if crate::init::apply(ses) {
@@ -12528,6 +12519,31 @@ mod tests {
         let _ = std::fs::remove_file(&path);
     }
 
+    #[test]
+    fn new_project_play_advances_without_edits() {
+        struct Sim;
+        impl Drop for Sim {
+            fn drop(&mut self) {
+                crate::device::sim::set(None);
+            }
+        }
+        crate::device::sim::set(Some(crate::device::sim::Config { block: 256, rate: 48000 }));
+        let _sim = Sim;
+        let mut app = App::new(None);
+        for song in [false, true] {
+            app.empty_project();
+            app.act(Action::PatSong(song));
+            app.act(Action::Play);
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+            while app.state.session.transport.seconds() <= 0.05 && std::time::Instant::now() < deadline {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            assert!(app.state.session.transport.seconds() > 0.05, "empty project did not advance in song={song}");
+            assert!(app.state.session.transport.playing());
+            app.act(Action::Stop);
+        }
+    }
+
     /// Writes the toolbar with a live-looking signal to OS_MONITOR_SHOT (a look-and-feel check, not an assertion).
     #[test]
     fn new_project_is_one_empty_lemon_sampler() {
@@ -20638,12 +20654,12 @@ mod tests {
         app.act(Action::Stop);
         step();
         assert_eq!((app.state.session.transport.state(), app.state.session.transport.tick()), (T::Stopped, 0.0));
-        // An empty playlist does not start SONG mode.
+        // An empty playlist still runs the transport in SONG mode.
         app.state.session.project.get_mut().arrangements.clear();
         app.act(Action::PatSong(true));
         app.act(Action::Play);
         step();
-        assert_eq!(app.state.session.transport.state(), T::Stopped);
+        assert_eq!(app.state.session.transport.state(), T::Playing);
     }
 
     /// Stop goes back to where playback started: the song position and the piano roll's marker stay where they were
