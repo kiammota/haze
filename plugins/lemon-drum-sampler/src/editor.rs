@@ -152,6 +152,8 @@ pub struct Logic {
     made: std::cell::Cell<u64>,
     told: u64,
     lit: Vec<u8>,
+    /// Expiry times for the host's frame-clock-driven pad flashes.
+    inline_lights: [Option<std::time::Instant>; state::PADS],
 }
 
 impl Logic {
@@ -183,6 +185,7 @@ impl Logic {
             made: std::cell::Cell::new(0),
             told: 0,
             lit: vec![0; state::PADS],
+            inline_lights: [None; state::PADS],
         }
     }
 
@@ -283,6 +286,7 @@ impl Logic {
         }
         if let Some(l) = self.lit.get_mut(n) {
             *l = LIT_TICKS;
+            self.inline_lights[n] = Some(std::time::Instant::now() + std::time::Duration::from_millis(50 * u64::from(LIT_TICKS)));
         }
     }
 
@@ -474,6 +478,27 @@ impl Logic {
             any = true;
         }
         any
+    }
+
+    pub fn inline_animating(&self) -> bool {
+        self.inline_lights.iter().any(Option::is_some)
+    }
+
+    pub fn light_revision(&self) -> u64 {
+        self.inline_lights.iter().enumerate().fold(0, |bits, (n, light)| bits | (u64::from(light.is_some()) << n))
+    }
+
+    pub fn inline_tick(&mut self) {
+        self.expire_lights(std::time::Instant::now());
+    }
+
+    fn expire_lights(&mut self, now: std::time::Instant) {
+        for (n, light) in self.inline_lights.iter_mut().enumerate() {
+            if light.is_some_and(|until| until <= now) {
+                *light = None;
+                self.lit[n] = 0;
+            }
+        }
     }
 
     /// Paints the editor; `hint` is drawn when the host does not show it.
@@ -1163,6 +1188,24 @@ mod tests {
     fn centre(l: &Logic, t: &Target) -> (f32, f32) {
         let h = l.hits.iter().find(|h| &h.t == t).unwrap_or_else(|| panic!("{t:?}"));
         (h.r.cx(), h.r.cy())
+    }
+
+    #[test]
+    fn inline_pad_lights_expire_independently() {
+        let mut l = logic();
+        let (_, y) = centre(&l, &Target::Pad(0));
+        l.play(0, y);
+        l.play(1, y);
+        let first = l.inline_lights[0].unwrap();
+        l.inline_lights[1] = Some(first + std::time::Duration::from_millis(100));
+        assert!(l.inline_animating());
+        assert_eq!(l.light_revision() & 3, 3);
+        l.expire_lights(first);
+        assert_eq!(l.light_revision() & 3, 2);
+        assert!(l.inline_animating());
+        l.expire_lights(first + std::time::Duration::from_millis(100));
+        assert!(!l.inline_animating());
+        assert_eq!(l.lit[0..2], [0, 0]);
     }
 
     #[test]

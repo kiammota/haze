@@ -3,7 +3,7 @@
 /// Adapt a state-based editor's native logic to the workspace editor interface.
 #[macro_export]
 macro_rules! linked_raw_editor {
-    ($params:ty, $shared:ty, $field:ty, $size:expr, $paint:expr, $revision:expr, $extra_action:expr, $extra_input:expr) => {
+    ($params:ty, $shared:ty, $field:ty, $size:expr, $paint:expr, $revision:expr, $animating:expr, $tick:expr, $extra_action:expr, $extra_input:expr) => {
         use std::collections::BTreeMap;
         use std::sync::Arc;
         use crate::editor as e;
@@ -59,6 +59,9 @@ macro_rules! linked_raw_editor {
             fn revision(&self) -> u64 {
                 ($revision)(&self.logic)
             }
+            fn animating(&self) -> bool {
+                ($animating)(&self.logic)
+            }
             fn text(&self, id: &str) -> Option<String> {
                 self.fields.get(id).map(|f| self.logic.value_text(*f))
             }
@@ -96,6 +99,10 @@ macro_rules! linked_raw_editor {
                         if let Some(field) = self.fields.get(&id) {
                             self.logic.typed(*field, &value);
                         }
+                        Vec::new()
+                    }
+                    api::Input::Tick => {
+                        ($tick)(&mut self.logic);
                         Vec::new()
                     }
                     other => ($extra_input)(&mut self.logic, other),

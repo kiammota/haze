@@ -38,8 +38,15 @@ impl InlineEditor {
         match self {
             Self::Sampler(e) => e.needs_paint(),
             Self::Plugin(e) => {
-                e.last_revision != Some(e.view.revision()) || e.notified_revision != Some(e.view.revision())
+                e.view.animating() || e.last_revision != Some(e.view.revision()) || e.notified_revision != Some(e.view.revision())
             }
+        }
+    }
+
+    pub(crate) fn animating(&self) -> bool {
+        match self {
+            Self::Sampler(_) => false,
+            Self::Plugin(e) => e.view.animating(),
         }
     }
 
@@ -271,7 +278,7 @@ impl crate::app::App {
         let mut editor = editor.borrow_mut();
         let InlineEditor::Plugin(e) = &mut *editor else { return };
         let revision = e.view.revision();
-        if e.notified_revision == Some(revision) {
+        if e.notified_revision == Some(revision) && !e.view.animating() {
             return;
         }
         e.notified_revision = Some(revision);

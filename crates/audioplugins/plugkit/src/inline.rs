@@ -37,6 +37,8 @@ pub trait Editor {
     fn capturing(&self) -> bool;
     /// Changes whenever externally supplied state affects the rendered editor.
     fn revision(&self) -> u64;
+    /// Whether the host should advance a finite visual animation on its frame clock.
+    fn animating(&self) -> bool { false }
     /// Initial value for a non-parameter text field.
     fn text(&self, _id: &str) -> Option<String> { None }
 }

@@ -10,7 +10,10 @@ plugkit::linked_raw_editor!(
     (crate::view::W, crate::view::H),
     |l: &mut crate::editor::Logic, c: &mut ui::Canvas, p: &theme::Palette| l.paint(c, p),
     |l: &crate::editor::Logic| l.params.raw_version.load(std::sync::atomic::Ordering::Acquire)
-        ^ l.shared.kit_version.load(std::sync::atomic::Ordering::Acquire).rotate_left(9),
+        ^ l.shared.kit_version.load(std::sync::atomic::Ordering::Acquire).rotate_left(9)
+        ^ l.light_revision().rotate_left(27),
+    |l: &crate::editor::Logic| l.inline_animating(),
+    |l: &mut crate::editor::Logic| l.inline_tick(),
     |a| match a {
         crate::editor::Act::OpenDialog => Some(Output::OpenFile {
             id: 0,
@@ -43,6 +46,26 @@ mod tests {
         editor.paint(&mut canvas, &plugkit::palette());
         let out = editor.input(Input::Down { x, y, button: Button::Left, mods: Mods::default(), double: false });
         assert!(out.iter().any(|o| matches!(o, Output::OpenFile { id: 0, .. })));
+    }
+
+    #[test]
+    fn hosted_pad_requests_frames_until_its_flash_ends() {
+        let (_, captured) = plugkit::inline::capture(crate::LemonDrumSampler::default);
+        let factory = captured.unwrap().downcast::<EditorFactory>().unwrap();
+        let mut editor = (factory.0)();
+        let mut canvas = ui::Canvas::new(crate::view::W, crate::view::H, 1.0).unwrap();
+        editor.paint(&mut canvas, &plugkit::palette());
+        let pad = crate::view::pad_rect(0);
+        editor.input(Input::Down {
+            x: pad.cx(),
+            y: pad.cy(),
+            button: Button::Left,
+            mods: Mods::default(),
+            double: false,
+        });
+        assert!(editor.animating());
+        editor.input(Input::Tick);
+        assert!(editor.animating());
     }
 
     #[test]

@@ -286,6 +286,14 @@ impl Default for EditorHost {
 }
 
 impl EditorHost {
+    /// Composed editors request frames only while a finite animation is running.
+    pub(crate) fn inline_animating(&self) -> bool {
+        self.editors.values().filter_map(|e| e.inline.as_ref()).any(|e| {
+            let e = e.borrow();
+            !e.window().get().mini && e.animating()
+        })
+    }
+
     /// The states of the instances whose linked editors are open, read again when the history moved on since (`changes`:
     /// `History::changes`): a step recorded, undone or redone may have changed them. A window that just opened reads
     /// its instance's first.

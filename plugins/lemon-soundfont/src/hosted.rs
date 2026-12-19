@@ -11,6 +11,8 @@ plugkit::linked_raw_editor!(
     |l: &mut crate::editor::Logic, c: &mut ui::Canvas, p: &theme::Palette| l.paint(c, p),
     |l: &crate::editor::Logic| l.params.raw_version.load(std::sync::atomic::Ordering::Acquire)
         ^ l.shared.patch_version.load(std::sync::atomic::Ordering::Acquire).rotate_left(9),
+    |_: &crate::editor::Logic| false,
+    |_: &mut crate::editor::Logic| {},
     |a| match a {
         crate::editor::Act::OpenDialog => Some(Output::OpenFile { id: 0, extensions: vec!["sf2".into()] }),
         _ => None,
