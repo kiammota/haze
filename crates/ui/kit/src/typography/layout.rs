@@ -67,6 +67,10 @@ impl TextLayout {
         &mut self.book
     }
 
+    pub(super) fn font_data(&mut self, id: FontId) -> io::Result<std::sync::Arc<[u8]>> {
+        self.book.data(id)
+    }
+
     /// Shape a single line in device pixels. Axis values use OpenType tags and design units.
     /// Missing graphemes are resolved as a unit, preserving combining marks and joiners.
     pub fn shape_line(

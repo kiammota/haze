@@ -272,12 +272,29 @@ impl DrawList {
         clip: Rect,
     ) -> bool {
         let scale = self.frame.scale();
-        let (w, h) = if vertical {
-            ((run.ascent as f32 + 8.0) / scale, run.advance / scale)
-        } else {
-            (run.advance / scale, (run.ascent as f32 + 8.0) / scale)
-        };
-        let rect = Rect::new(x, y, w, h);
+        // Marks and italic glyphs may extend outside the advance or have zero advance.
+        let mut pen = 0.0f32;
+        let mut bounds: Option<(f32, f32, f32, f32)> = None;
+        for glyph in &run.glyphs {
+            if glyph.width > 0 && glyph.height > 0 {
+                let left = pen.round() + glyph.xmin as f32;
+                let top = run.ascent as f32 - glyph.ymin as f32 - glyph.height as f32;
+                let right = left + glyph.width as f32;
+                let bottom = top + glyph.height as f32;
+                let (left, top, right, bottom) = if vertical {
+                    (top, -left, bottom, -left + glyph.width as f32)
+                } else {
+                    (left, top, right, bottom)
+                };
+                bounds = Some(match bounds {
+                    Some((l, t, r, b)) => (l.min(left), t.min(top), r.max(right), b.max(bottom)),
+                    None => (left, top, right, bottom),
+                });
+            }
+            pen += glyph.advance;
+        }
+        let Some((left, top, right, bottom)) = bounds else { return false };
+        let rect = Rect::new(x + left / scale, y + top / scale, (right - left) / scale, (bottom - top) / scale);
         let Some(clip) = self.effective_clip(rect, clip) else { return false };
         self.commands.push(DrawCommand::TextRun(TextRunCommand { run, x, y, color, vertical, clip }));
         true
@@ -438,5 +455,27 @@ mod tests {
         let DrawCommand::TextRun(command) = &list.commands()[0] else { panic!("expected text run") };
         assert_eq!(command.run.glyphs.len(), 1);
         assert_eq!(command.run.glyphs[0].key, 7);
+    }
+
+    #[test]
+    fn zero_advance_marks_are_culled_by_their_ink_bounds() {
+        let mut list = DrawList::new(frame());
+        let run = crate::GpuGlyphRun {
+            glyphs: vec![crate::GpuGlyph {
+                key: 9,
+                coverage: vec![255; 16],
+                width: 2,
+                height: 2,
+                xmin: -2,
+                ymin: 8,
+                advance: 0.0,
+            }],
+            advance: 0.0,
+            ascent: 12,
+        };
+        assert!(list.push_text_run(run.clone(), 10.0, 10.0, color(), false, Rect::new(0.0, 0.0, 400.0, 300.0)));
+        assert_eq!(list.commands().len(), 1);
+        // The vertical renderer places this mark below its origin.
+        assert!(list.push_text_run(run, 10.0, 10.0, color(), true, Rect::new(0.0, 11.0, 20.0, 2.0)));
     }
 }

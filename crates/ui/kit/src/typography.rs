@@ -18,6 +18,9 @@ use swash::{FontDataRef, StringId};
 
 mod layout;
 pub use layout::{ShapedGlyph, ShapedLine, TextLayout};
+mod raster;
+pub use raster::TextRenderer;
+pub(crate) use raster::draw_line;
 
 const MAX_FILE_BYTES: u64 = 64 << 20;
 const DEFAULT_CACHE_BYTES: usize = 64 << 20;

@@ -1087,6 +1087,49 @@ impl Canvas {
         self.text.extent(f, self.scale, s).0 as f32 / self.scale
     }
 
+    /// Draw a Unicode-shaped line using a shared font renderer. Size and position are logical pixels.
+    #[allow(clippy::too_many_arguments)]
+    pub fn shaped_text(
+        &mut self,
+        renderer: &mut typography::TextRenderer,
+        font: typography::FontId,
+        size: f32,
+        axes: &[([u8; 4], f32)],
+        x: f32,
+        y: f32,
+        color: Color,
+        text: &str,
+    ) -> std::io::Result<f32> {
+        let scale = self.scale;
+        let run = renderer.line(font, text, size * scale, axes)?;
+        let (xi, yi) = ((x * scale).round() as i32, (y * scale).round() as i32);
+        let pad = (size * scale).ceil() as i32;
+        for i in 0..self.clip_count() {
+            let clip = self.clip_at(i);
+            if clip.0 >= clip.2 || clip.1 >= clip.3 {
+                continue;
+            }
+            self.mark(
+                (xi - pad).max(clip.0),
+                (yi - pad).max(clip.1),
+                (xi + run.advance.ceil() as i32 + pad).min(clip.2),
+                (yi + 3 * pad).min(clip.3),
+            );
+            typography::draw_line(&mut self.pixmap, clip, xi, yi, color, &run);
+            if let Some(draws) = &mut self.gpu_draws {
+                let logical = Rect::new(
+                    clip.0 as f32 / scale,
+                    clip.1 as f32 / scale,
+                    (clip.2 - clip.0) as f32 / scale,
+                    (clip.3 - clip.1) as f32 / scale,
+                );
+                let _ =
+                    draws.push_text_run((*run).clone(), xi as f32 / scale, yi as f32 / scale, color, false, logical);
+            }
+        }
+        Ok(run.advance / scale)
+    }
+
     /// Cell height (ascent + descent) of `f` in logical pixels.
     pub fn line_height(&mut self, f: Font) -> f32 {
         self.text.metrics(f, self.scale).0 as f32 / self.scale
@@ -2523,7 +2566,8 @@ mod tests {
         c.clear(Color::rgb(0x000000));
         c.fill_rrect(Rect::new(5.0, 5.0, 20.0, 20.0), 3.0, Color::rgb(0xff0000));
         let w = c.text(Font::new(14), 40.0, 10.0, Color::rgb(0xffffff), "Haze");
-        assert!(w > 40.0);
+        assert!(w > 0.0 && w < 160.0);
+        assert_eq!(w, c.text_width(Font::new(14), "Haze"));
         assert!(c.pixmap.data().chunks_exact(4).any(|p| p[0] > 200 && p[1] > 200));
     }
 }

@@ -174,7 +174,7 @@ impl GpuRenderer {
                             pen += glyph.advance;
                             continue;
                         };
-                        let gx = pen + glyph.xmin as f32;
+                        let gx = pen.round() + glyph.xmin as f32;
                         let gy = command.run.ascent as f32 - glyph.ymin as f32 - glyph.height as f32;
                         let (logical_x, logical_y, width, height) = if command.vertical {
                             (
