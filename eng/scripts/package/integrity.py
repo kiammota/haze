@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import subprocess
+import tarfile
 import sys
 import zipfile
 from pathlib import Path
@@ -57,7 +58,12 @@ def verify(directory, channel, version, commit, public_key, *, root=ROOT):
             path = directory / filename
             if not path.is_file() or path.stat().st_size == 0:
                 raise ValueError(f"Missing or empty download: {filename}")
-            if filename.endswith(".zip"):
+            if filename.endswith(".tar.gz"):
+                with tarfile.open(path, "r:gz") as archive:
+                    entries = archive.getnames()
+                    if not any(name.endswith("/bin/haze") for name in entries):
+                        raise ValueError(f"{filename}: missing application executable")
+            elif filename.endswith(".zip"):
                 verify_archive(path, "plugins" if kind == "plugins" else "app", names)
             elif filename.endswith(".exe") or filename.endswith(".msi") or filename.endswith(".AppImage"):
                 magic = {".exe": b"MZ", ".msi": bytes.fromhex("d0cf11e0a1b11ae1"), ".AppImage": b"\x7fELF"}

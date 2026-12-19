@@ -31,7 +31,13 @@ def desktop_entry(source, version, name, icon):
     return "\n".join(lines) + "\n"
 
 
-def build_appimage(program, version, output, channel="stable", *, run=run_native, assets=None):
+def copy_runtime_assets(source, destination):
+    kits = Path(source) / "haze-kits"
+    if kits.is_dir():
+        shutil.copytree(kits, Path(destination) / "haze-kits")
+
+
+def build_appimage(program, version, output, channel="stable", *, run=run_native, assets=None, runtime_assets=None):
     program = Path(program).resolve(strict=True)
     output = Path(output).resolve()
     assets = Path(assets) if assets else ROOT / "crates/ui/app/assets"
@@ -43,6 +49,7 @@ def build_appimage(program, version, output, channel="stable", *, run=run_native
         icons = appdir / "usr/share/icons/hicolor/256x256/apps"
         for directory in (binary.parent, applications, icons):
             directory.mkdir(parents=True)
+        copy_runtime_assets(runtime_assets or ROOT / "assets", appdir / "usr/share/haze")
         shutil.copyfile(program, binary)
         binary.chmod(0o755)
         for icon in (icons / f"{icon_id}.png", appdir / f"{icon_id}.png"):
