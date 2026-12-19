@@ -68,6 +68,7 @@ impl ParamUi {
     pub fn set_by_host(&mut self, key: usize, id: u32, v: f64) {
         if let Some(l) = self.lists.get_mut(&key) {
             l.values.insert(id, v);
+            l.reread = true;
         }
     }
 
@@ -222,6 +223,8 @@ pub struct Tick {
     pub recorded: Vec<(usize, usize, (f64, f64), f64)>,
     /// "Create automation clip" picked in a plugin's own menu: (key, index).
     pub automate: Vec<(usize, usize)>,
+    /// Sampler channels whose processed Reverse switch changed: their playlist waveforms need repainting.
+    pub reverse_channels: Vec<usize>,
 }
 
 /// `App::params_tick` in the session: the hosted instances' parameter lists kept, their editors' edits as undo steps,
@@ -234,12 +237,16 @@ pub fn params_in(ses: &mut crate::session::Session) -> Tick {
     let mut automate = Vec::new();
     let mut recorded = Vec::new();
     let mut stretch = Vec::new();
+    let mut reverse = Vec::new();
     let (mut seen, mut steps) = (Vec::new(), Vec::new());
     for (&key, h) in &ses.plugins.hosted {
         // Only an instance with something new is locked, and never waited for: one the audio thread is rendering
         // is read again next tick (its events stay queued).
         let editor = ses.plugins.editors_open.contains(&key);
-        let Some(look) = h.due(ui.lists.get(&key).map_or(crate::plugins::Look::never(), |l| l.seen), editor) else {
+        let host_reread = ui.lists.get(&key).is_some_and(|l| l.reread);
+        let Some(look) =
+            h.due(ui.lists.get(&key).map_or(crate::plugins::Look::never(), |l| l.seen), editor || host_reread)
+        else {
             continue;
         };
         // A plugin's parameters can take a few ms to read (`lock_for_tick`).
@@ -320,10 +327,22 @@ pub fn params_in(ses: &mut crate::session::Session) -> Tick {
             }
         }
         let sampler = key < crate::plugins::FX_KEY && p.desc().name == crate::plugins::LEMON_SAMPLER;
+        let reverse_id = sampler
+            .then(|| {
+                (0..count)
+                    .filter_map(|i| p.param_info(i))
+                    .find(|i| i.name == lemon_sampler::params::FX_REVERSE)
+                    .map(|i| i.id)
+            })
+            .flatten();
+        let mut reverse_value = None;
         for e in events {
             if let (true, host::ParamEvent::Value(id, v)) = (sampler, &e) {
                 if let Some(x) = ui.lists.get(&key).and_then(|l| l.params.iter().find(|x| x.id == *id)) {
                     stretch.push((key, x.name.clone(), *v));
+                }
+                if Some(*id) == reverse_id {
+                    reverse_value = Some(*v > 0.5);
                 }
             }
             let (host::ParamEvent::Begin(id) | host::ParamEvent::Value(id, _)) = e else { continue };
@@ -335,6 +354,12 @@ pub fn params_in(ses: &mut crate::session::Session) -> Tick {
                     recorded.push((key, index, (info.min, info.max), v));
                 }
             }
+        }
+        if reverse_value.is_none() && host_reread {
+            reverse_value = reverse_id.and_then(|id| p.param_value(id)).map(|v| v > 0.5);
+        }
+        if let Some(on) = reverse_value {
+            reverse.push((key, on));
         }
         // "Create automation clip" picked in the plugin's own menu (CLAP context menu).
         for id in p.take_automation_requests() {
@@ -378,5 +403,19 @@ pub fn params_in(ses: &mut crate::session::Session) -> Tick {
             ses.dirty = true;
         }
     }
-    Tick { moved, recorded, automate }
+    let mut reverse_channels = Vec::new();
+    for (row, on) in reverse {
+        let Some(ch) = ses.project.get_mut().channels.get_mut(row) else { continue };
+        let was = ch.sound.fx.flags & model::SampleFx::REVERSE != 0;
+        if was == on {
+            continue;
+        }
+        if on {
+            ch.sound.fx.flags |= model::SampleFx::REVERSE;
+        } else {
+            ch.sound.fx.flags &= !model::SampleFx::REVERSE;
+        }
+        reverse_channels.push(row);
+    }
+    Tick { moved, recorded, automate, reverse_channels }
 }

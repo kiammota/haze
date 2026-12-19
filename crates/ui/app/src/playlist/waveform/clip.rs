@@ -36,15 +36,7 @@ pub(crate) fn render_clip(
     if !ms_per_x.is_finite() || ms_per_x <= 0.0 || w1 <= w0 {
         return;
     }
-    let frames_per_ms = f64::from(wave.rate) / 1000.0;
-    let first_ms = waveform_source_ms(if rev { w1 } else { w0 }, wave.frames, wave.rate, sample_reversed);
-    let direction = if rev ^ sample_reversed { -1.0 } else { 1.0 };
-    let source = Source {
-        x0: body_x,
-        x1: body_x + body_w.min((w1 - w0) / ms_per_x),
-        frame0: first_ms * frames_per_ms,
-        frames_per_x: direction * ms_per_x * frames_per_ms,
-    };
+    let source = clip_source(w0, w1, wave.frames, wave.rate, rev, sample_reversed, ms_per_x, body_x, body_w);
     let side = body_x - g.x64(f64::from(c.position));
     let fade_ms = pl::fade_ms_per_tick(s);
     let total_ms = f64::from(c.length) * fade_ms;
@@ -73,6 +65,76 @@ pub(crate) fn render_clip(
     render(canvas, &wave, body, body.intersect(&g.grid), source, shape, col, colour_fn);
 }
 
+fn clip_source(
+    w0: f64,
+    w1: f64,
+    frames: usize,
+    rate: u32,
+    clip_reversed: bool,
+    sample_reversed: bool,
+    ms_per_x: f64,
+    x0: f64,
+    width: f64,
+) -> Source {
+    let frames_per_ms = f64::from(rate) / 1000.0;
+    let first_ms = waveform_source_ms(if clip_reversed { w1 } else { w0 }, frames, rate, sample_reversed);
+    let direction = if clip_reversed ^ sample_reversed { -1.0 } else { 1.0 };
+    Source {
+        x0,
+        x1: x0 + width.min((w1 - w0) / ms_per_x),
+        frame0: first_ms * frames_per_ms,
+        frames_per_x: direction * ms_per_x * frames_per_ms,
+    }
+}
+
 pub(super) fn waveform_source_ms(ms: f64, frames: usize, rate: u32, reversed: bool) -> f64 {
     if reversed && rate != 0 { frames as f64 * 1000.0 / f64::from(rate) - ms } else { ms }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn channel_and_clip_reverse_compose_on_the_trimmed_pitched_window() {
+        // The window already reflects the sample's start/length and stretch settings; ms_per_x also
+        // includes source conversion and the clip's pitch.
+        let map = |clip_reverse, sample_reverse| {
+            clip_source(125.0, 625.0, 96_000, 48_000, clip_reverse, sample_reverse, 5.0, 11.0, 200.0)
+        };
+        let forward = map(false, false);
+        assert_eq!((forward.frame0, forward.frames_per_x, forward.x1), (6_000.0, 240.0, 111.0));
+
+        let channel_reverse = map(false, true);
+        assert_eq!((channel_reverse.frame0, channel_reverse.frames_per_x), (90_000.0, -240.0));
+
+        let clip_reverse = map(true, false);
+        assert_eq!((clip_reverse.frame0, clip_reverse.frames_per_x), (30_000.0, -240.0));
+
+        let both = map(true, true);
+        assert_eq!((both.frame0, both.frames_per_x), (66_000.0, 240.0));
+    }
+
+    #[test]
+    fn reverse_keeps_real_clip_cut_offset_pitch_and_stretch_mapping() {
+        let mut app = crate::app::App::new(None);
+        let row = app.state.session.project.channels.iter().position(|ch| ch.kind.is_sampler()).unwrap();
+        let channel = app.state.session.project.channels[row].index;
+        app.state.session.project.get_mut().channels[row].sound.set_stretch_multiplier(2.0);
+        let mut clip = model::Clip::new(0, 960, 0, model::ClipSource::Channel(channel));
+        clip.window = Some((125.0, 625.0));
+        clip.set_pitch_semitones(12);
+
+        let (w0, w1) = pl::window(&app.state.session, &clip);
+        let pitch_speed = pl::clip_pitch_speed(&app.state.session, &clip);
+        let ms_per_x = pl::to_src(&app.state.session, clip.source, 1.0) * pitch_speed / 10.0;
+        assert_eq!((w0, w1, pitch_speed), (125.0, 625.0, 2.0));
+        assert!(app.state.session.project.channels[row].sound.stretch_multiplier() > 1.99);
+
+        let source = clip_source(w0, w1, 96_000, 48_000, true, true, ms_per_x, 11.0, 200.0);
+        let frames_per_ms = 48.0;
+        assert_eq!(source.frame0, (2000.0 - w1) * frames_per_ms);
+        assert_eq!(source.frames_per_x, ms_per_x * frames_per_ms);
+        assert_eq!(source.x1, 11.0 + 200.0_f64.min((w1 - w0) / ms_per_x));
+    }
 }

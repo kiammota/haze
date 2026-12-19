@@ -359,6 +359,82 @@ fn sampler_settings_save_and_reopen() {
     }
 }
 
+#[test]
+fn sampler_reverse_tracks_edits_undo_redo_and_reopen() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../target")
+        .join(format!("os_sampler_reverse_{}.flp", std::process::id()));
+    let mut app = App::new(None);
+    app.state.session.plugins = crate::plugins::Plugins::default();
+    app.state.session.plugins.available = crate::plugins::builtin();
+    let undo_knob_tweaks = app.state.session.settings.check(&crate::prefs::UNDO_KNOB_TWEAKS);
+    app.state.session.settings.set_check(&crate::prefs::UNDO_KNOB_TWEAKS, true);
+    app.sync_samplers(None);
+    app.params_tick();
+    let row = app.state.session.project.channels.iter().position(|ch| ch.kind.is_sampler()).expect("a sampler channel");
+    let info = app
+        .state
+        .session
+        .plugins
+        .param_infos(row)
+        .into_iter()
+        .find(|i| i.name == lemon_sampler::params::FX_REVERSE)
+        .expect("the sample Reverse parameter");
+    let owner = app.state.session.project.channels[row].id.0;
+    let reversed = |app: &App| app.state.session.project.channels[row].sound.fx.flags & model::SampleFx::REVERSE != 0;
+    let set = |app: &mut App, on| {
+        assert!(app.state.session.plugins.set_param_named(
+            row,
+            lemon_sampler::params::FX_REVERSE,
+            if on { 1.0 } else { 0.0 }
+        ));
+        app.state.session.params.reread(row);
+    };
+
+    assert!(!reversed(&app));
+    let initial = app.state.session.plugins.param_value(row, info.id).unwrap();
+    crate::control::param_edit(&mut app.state.session, owner, &[(info.id, initial)], false);
+    assert_eq!(app.state.session.history.newest_done(), Some(crate::control::command::PLUGIN_PARAMETER));
+    set(&mut app, true);
+    app.state.session.control.saw_param(owner, info.id, 1.0);
+    app.params_tick();
+    assert!(reversed(&app), "activating Reverse updates the channel model immediately");
+
+    assert_eq!(crate::history_ui::undo(&mut app.state).as_deref(), Some(crate::control::command::PLUGIN_PARAMETER));
+    app.host_commands();
+    assert!(app.state.session.plugins.param_value(row, info.id).unwrap() < 0.5, "Undo sets the sampler parameter");
+    app.params_tick();
+    assert!(!reversed(&app), "Undo restores Reverse in the channel model");
+
+    assert_eq!(crate::history_ui::redo(&mut app.state).as_deref(), Some(crate::control::command::PLUGIN_PARAMETER));
+    app.host_commands();
+    app.params_tick();
+    assert!(reversed(&app), "Redo restores Reverse in the channel model");
+
+    let before_off = app.state.session.plugins.param_value(row, info.id).unwrap();
+    crate::control::param_edit(&mut app.state.session, owner, &[(info.id, before_off)], false);
+    set(&mut app, false);
+    app.params_tick();
+    assert!(!reversed(&app), "deactivating Reverse updates the channel model");
+
+    app.save_to(path.clone());
+    let mut reopened = App::new(None);
+    reopened.state.session.plugins = crate::plugins::Plugins::default();
+    reopened.state.session.plugins.available = crate::plugins::builtin();
+    reopened.open(path.clone());
+    let started = std::time::Instant::now();
+    while reopened.state.session.loading.is_some() || !reopened.state.session.hosted_rows.contains(&row) {
+        reopened.plugin_tick();
+        assert!(started.elapsed() < std::time::Duration::from_secs(30), "sampler reopens");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(!reversed(&reopened), "the saved channel setting stays off after reopening");
+    let value = reopened.state.session.plugins.param_value(row, info.id).unwrap();
+    assert!(value < 0.5, "the reopened sampler state matches the channel: {value}");
+    let _ = std::fs::remove_file(path);
+    app.state.session.settings.set_check(&crate::prefs::UNDO_KNOB_TWEAKS, undo_knob_tweaks);
+}
+
 /// A Lemon Sampler state read back into the channel it started from changes nothing: every value the file holds,
 /// even one a knob cannot show exactly, is kept while its knob is untouched.
 #[test]

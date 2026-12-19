@@ -218,7 +218,8 @@ impl App {
     /// Every plugin tick: keeps the parameter lists of hosted instances and records the parameters their editors moved.
     pub fn params_tick(&mut self) {
         self.state.session.plugins.editors_open = self.state.editor_host.open_keys();
-        let Tick { moved, recorded, automate } = params_in(&mut self.state.session);
+        let Tick { moved, recorded, automate, reverse_channels } = params_in(&mut self.state.session);
+        Self::damage_reversed_sample_waveforms(self, &reverse_channels);
         if let Some((key, index)) = moved {
             note(&mut self.state.tweaks, Tweak::Plugin { key, index });
             crate::auto_targets::tweaked(self);
@@ -233,6 +234,29 @@ impl App {
             self.state.message = self.params_automate(key, index);
             self.invalidate();
         }
+    }
+
+    /// A channel's sample Reverse affects every clip sourced from it, not just the one whose editor changed.
+    fn damage_reversed_sample_waveforms(app: &mut App, rows: &[usize]) {
+        let Some(grid) = app.pl_grid() else { return };
+        for rect in Self::reversed_sample_waveform_rects(&app.state, grid, rows) {
+            app.damage_rect(rect);
+        }
+    }
+
+    fn reversed_sample_waveform_rects(state: &State, grid: ui::Rect, rows: &[usize]) -> Vec<ui::Rect> {
+        if rows.is_empty() {
+            return Vec::new();
+        }
+        let sources: std::collections::HashSet<u16> =
+            rows.iter().filter_map(|&row| state.session.project.channels.get(row).map(|ch| ch.index)).collect();
+        let geom = crate::playlist::PGeom::new(state, grid);
+        crate::playlist::clips(&state.session)
+            .iter()
+            .filter(|clip| matches!(clip.source, model::ClipSource::Channel(ch) if sources.contains(&ch)))
+            .map(|clip| geom.body(clip).intersect(&grid))
+            .filter(|rect| !rect.is_empty())
+            .collect()
     }
 
     /// A plugin parameter set from outside its window (a remote control) to `level`, for automation recording.
@@ -439,6 +463,23 @@ pub fn note(last: &mut Vec<Tweak>, t: Tweak) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn channel_reverse_damages_all_and_only_its_visible_clip_waveforms() {
+        let mut app = App::new(None);
+        let row = app.state.session.project.channels.iter().position(|ch| ch.kind.is_sampler()).unwrap();
+        let channel = app.state.session.project.channels[row].index;
+        let other = app.state.session.project.channels.iter().find(|ch| ch.index != channel).unwrap().index;
+        let clips = &mut crate::playlist::arr_mut(&mut app.state.session).clips;
+        clips.push(model::Clip::new(0, 960, 0, model::ClipSource::Channel(channel)));
+        clips.push(model::Clip::new(960, 960, 1, model::ClipSource::Channel(channel)));
+        clips.push(model::Clip::new(1920, 960, 2, model::ClipSource::Channel(other)));
+        clips.push(model::Clip::new(u32::MAX - 960, 960, 3, model::ClipSource::Channel(channel)));
+
+        let rects = App::reversed_sample_waveform_rects(&app.state, ui::Rect::new(0.0, 0.0, 500.0, 500.0), &[row]);
+        assert_eq!(rects.len(), 2, "both visible clips on the source channel, not other/offscreen clips");
+        assert!(rects.iter().all(|rect| rect.w > 0.0 && rect.h > 0.0));
+    }
 
     /// A stand-in instance for typing `Weak` (never upgraded).
     struct Dummy;
