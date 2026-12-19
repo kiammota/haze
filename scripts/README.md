@@ -56,3 +56,11 @@ The shared process helpers have a headless, cross-platform test. It starts a loo
 ```powershell
 pwsh -NoProfile -File scripts/test/process.Tests.ps1
 ```
+
+Run the full script validation or a selected suite. The optional report contains per-suite status and duration. Validation exits nonzero on failure.
+
+```powershell
+pwsh -NoProfile -File scripts/test/check.ps1 -ReportPath artifacts/script-validation.json
+pwsh -NoProfile -File scripts/test/check.ps1 -Suite syntax
+pwsh -NoProfile -File scripts/test/check.ps1 -Suite process
+```

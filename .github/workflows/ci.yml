@@ -88,6 +88,10 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked
 
+      - name: Validate development scripts
+        shell: pwsh
+        run: ./scripts/test/check.ps1 -ReportPath artifacts/script-validation.json
+
       # Exercise real window creation, cursor application, and buffer presentation
       # on both Linux protocols without requiring a physical desktop.
       - name: Smoke test X11 and Wayland
