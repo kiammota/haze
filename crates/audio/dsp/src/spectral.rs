@@ -98,6 +98,8 @@ pub struct Spectral {
     hop: usize,
     position: usize,
     elapsed: usize,
+    bypassed: bool,
+    warm: usize,
     fft: Fft,
     window: Vec<f32>,
     window_sum: f32,
@@ -126,6 +128,8 @@ impl Spectral {
             hop: size / 4,
             position: 0,
             elapsed: 0,
+            bypassed: false,
+            warm: 0,
             fft: Fft::new(size),
             window,
             window_sum,
@@ -151,6 +155,8 @@ impl Spectral {
     pub fn reset(&mut self) {
         self.position = 0;
         self.elapsed = 0;
+        self.bypassed = false;
+        self.warm = 0;
         for ring in self.input.iter_mut().chain(&mut self.side).chain(&mut self.output) {
             ring.fill(0.0);
         }
@@ -160,8 +166,45 @@ impl Spectral {
 
     /// Produce one stereo frame. `None` selects the main input as detector.
     pub fn process(&mut self, input: [f32; 2], sidechain: Option<[f32; 2]>) -> [f32; 2] {
+        if self.bypassed {
+            self.bypassed = false;
+            self.warm = self.n + 128;
+        }
         let p = self.position;
-        let out = [self.output[0][p], self.output[1][p]];
+        let wet = [self.output[0][p], self.output[1][p]];
+        // While the overlap-add windows refill, use the exactly aligned dry
+        // signal. The final 128 samples crossfade to the complete WOLA stream.
+        let dry = [self.input[0][p], self.input[1][p]];
+        let out = if self.warm == 0 {
+            wet
+        } else {
+            let mix = if self.warm > 128 { 0.0 } else { 1.0 - self.warm as f32 / 128.0 };
+            self.warm -= 1;
+            std::array::from_fn(|ch| dry[ch] + mix * (wet[ch] - dry[ch]))
+        };
+        self.push(input, sidechain);
+        if self.elapsed == 0 {
+            self.render(sidechain.is_some());
+        }
+        out
+    }
+
+    /// Keep the input history warm without running FFTs while the caller uses
+    /// its zero-latency path. Call once per frame during bypass.
+    pub fn capture(&mut self, input: [f32; 2], sidechain: Option<[f32; 2]>) {
+        if !self.bypassed {
+            self.bypassed = true;
+            self.warm = 0;
+            for ring in &mut self.output {
+                ring.fill(0.0);
+            }
+            self.gain_db.fill(0.0);
+        }
+        self.push(input, sidechain);
+    }
+
+    fn push(&mut self, input: [f32; 2], sidechain: Option<[f32; 2]>) {
+        let p = self.position;
         let side = sidechain.unwrap_or(input);
         for ch in 0..2 {
             self.output[ch][p] = 0.0;
@@ -172,9 +215,7 @@ impl Spectral {
         self.elapsed += 1;
         if self.elapsed == self.hop {
             self.elapsed = 0;
-            self.render(sidechain.is_some());
         }
-        out
     }
 
     fn render(&mut self, external: bool) {
@@ -389,6 +430,24 @@ mod tests {
         p.reset();
         for _ in 0..4096 {
             assert_eq!(p.process([0.0; 2], None), [0.0; 2]);
+        }
+    }
+
+    #[test]
+    fn bypass_capture_primes_reentry_without_a_gap_or_level_step() {
+        let mut p = Spectral::new(RATE, 1024);
+        for i in 0..12_000 {
+            let x = [tone(713.0, i) * 0.4, tone(2131.0, i) * 0.3];
+            if (3000..6000).contains(&i) || (8000..9000).contains(&i) {
+                p.capture(x, None);
+            } else {
+                let out = p.process(x, None);
+                let expected =
+                    if i < 1024 { [0.0; 2] } else { [tone(713.0, i - 1024) * 0.4, tone(2131.0, i - 1024) * 0.3] };
+                for ch in 0..2 {
+                    assert!((out[ch] - expected[ch]).abs() < 2e-5, "{i} {out:?} {expected:?}");
+                }
+            }
         }
     }
 }
