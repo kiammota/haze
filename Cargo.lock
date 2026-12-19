@@ -2017,6 +2017,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "hazeum"
+version = "0.1.0"
+dependencies = [
+ "crossbeam-queue",
+ "dsp",
+ "engine",
+ "hostlink",
+ "nih_plug",
+ "plugkit",
+ "rfd",
+ "theme",
+ "ui",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "heapless"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
