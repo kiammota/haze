@@ -876,6 +876,50 @@ mod tests {
         assert_eq!(size, ((work.w - 14.0) as u32, (work.h - 35.0) as u32));
     }
 
+    struct BoundedEditor(Cell<(u32, u32)>, api::ResizeCapabilities);
+
+    impl api::Editor for BoundedEditor {
+        fn size(&self) -> (u32, u32) { self.0.get() }
+        fn resize_capabilities(&self) -> Option<api::ResizeCapabilities> { Some(self.1) }
+        fn set_size(&mut self, size: (u32, u32)) -> (u32, u32) {
+            let width = size.0.clamp(self.1.min.0, self.1.max.map_or(u32::MAX, |max| max.0));
+            let height = size.1.clamp(self.1.min.1, self.1.max.map_or(u32::MAX, |max| max.1));
+            self.0.set((width, height));
+            (width, height)
+        }
+        fn paint(&mut self, _: &mut Canvas, _: &theme::Palette) {}
+        fn input(&mut self, _: api::Input) -> Vec<api::Output> { Vec::new() }
+        fn capturing(&self) -> bool { false }
+        fn revision(&self) -> u64 { 0 }
+    }
+
+    #[test]
+    fn finite_maximum_limits_the_frame_and_disables_maximize() {
+        use crate::app::{Action, EDGE_B, EDGE_R};
+        let caps = api::ResizeCapabilities { min: (100, 80), max: Some((500, 300)), aspect_ratio: None };
+        let factory = api::EditorFactory(std::sync::Arc::new(move || Box::new(BoundedEditor(Cell::new((300, 200)), caps))));
+        let mut app = hosted_test_app(factory);
+        let win = Win::Hosted(0);
+        assert!(app.state.window_can_resize(win));
+        assert!(!app.state.window_can_maximize(win));
+        assert_eq!(app.state.window_max_size(win), Some((514.0, 335.0)));
+        assert_eq!(app.state.constrain_window_size(win, (900.0, 900.0), EDGE_R | EDGE_B), (514.0, 335.0));
+        app.act(Action::MaxWin(win));
+        assert!(!app.state.is_max(win));
+    }
+
+    #[test]
+    fn aspect_ratio_is_preserved_during_frame_resize() {
+        use crate::app::{EDGE_R};
+        let caps = api::ResizeCapabilities { min: (100, 80), max: None, aspect_ratio: Some(2.0) };
+        let factory = api::EditorFactory(std::sync::Arc::new(move || Box::new(BoundedEditor(Cell::new((300, 200)), caps))));
+        let app = hosted_test_app(factory);
+        let win = Win::Hosted(0);
+        let constrained = app.state.constrain_window_size(win, (414.0, 300.0), EDGE_R);
+        assert_eq!(constrained, (414.0, 235.0));
+        assert!(!app.state.window_can_maximize(win));
+    }
+
     struct TestEditor {
         capturing: bool,
         revision: u64,
