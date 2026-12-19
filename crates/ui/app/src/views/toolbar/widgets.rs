@@ -1,0 +1,519 @@
+// Copyright (C) 2026 ItsAlphaNeon
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
+use super::*;
+
+/// Caption buttons.
+pub(super) fn caption(ui: &mut Ui, c: &Ctx) {
+    let (t, a) = (ui.t, c.a);
+    for (x, icon, action, hint) in [
+        (4.0, Icon::Minimize, Action::Minimize, "Minimize"),
+        (24.0, Icon::Restore, Action::Maximize, "Restore / maximize"),
+        (44.0, Icon::Close, Action::Close, "Exit Haze"),
+    ] {
+        let r = a.r(Rect::new(x, 11.0, 19.0, 19.0));
+        let hov = ui.hit(r, action, hint);
+        super::super::button_face(ui, r, if hov { super::super::Look::Hover } else { super::super::Look::Off });
+        icons::draw(ui.c, icon, r.inset(3.5), if hov { ui.t.tx(0xffffff) } else { t.glyph });
+    }
+}
+
+/// Hint panel: project title + hint / message.
+pub(super) fn hint_panel(ui: &mut Ui, c: &Ctx) {
+    let (t, a, s, f) = (ui.t, c.a, c.s, c.f);
+    let hp = a.span(72.0, 376.0, 4.0, 36.0);
+    sunken(ui, hp, t.sunken);
+    ui.hit(hp, Action::DragWindow, "Status bar");
+    ui.c.text_clip(Font::new(13), a.x(76.0), a.y(6.0), 280.0, t.text_dim.shade(-0.05), &f.title);
+    let hint: &str = if !f.hint.is_empty() { &f.hint } else { s.message.as_deref().unwrap_or("") };
+    // The detected chord at the panel's right, the hint giving way to it.
+    let chord = chord_shown(s);
+    let cw = chord.map_or(0.0, |c| ui.c.text_width(Font::new(14), c) + 8.0);
+    if let Some(c) = chord {
+        ui.c.text_right(Font::new(14), a.x(356.0), a.y(19.0), t.accent, c);
+    }
+    ui.c.text_clip(Font::new(14), a.x(77.0), a.y(19.0), 280.0 - cw, t.text, hint);
+    icons::draw(ui.c, Icon::MidiControl, a.span(360.0, 374.0, 17.0, 32.0), ui.t.s(0x515457));
+}
+
+/// Transport group: PAT / SONG, play, stop, record and the tempo (to the tempo box's right edge, x 570).
+pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
+    let (t, a, s, f) = (ui.t, c.a, c.s, c.f);
+    let lemon = super::super::lemon(ui);
+    let capsule = a.span(383.0, 483.0, 4.0, 36.0);
+    if lemon {
+        // Lemon: one rounded-square tray, each section a rounded square inside it.
+        ui::kit::lemon::outlined(ui.c, capsule, 7.0, t.toolbar_line.shade(-0.15), t.sunken);
+    } else {
+        ui.c.fill_rrect(capsule, 15.0, t.toolbar_line.shade(-0.2));
+        ui.c.fill_rect_gradient(capsule.inset(1.0), t.sunken.shade(0.03), t.sunken.shade(-0.05), 14.0);
+        ui.c.fill_rect(a.r(Rect::new(418.0, 6.0, 1.0, 29.0)), t.toolbar_line);
+        ui.c.fill_rect(a.r(Rect::new(449.0, 6.0, 1.0, 29.0)), t.toolbar_line);
+    }
+    // PAT / SONG fill the whole top / bottom half of the capsule's left section.
+    let pat = a.span(384.0, 418.0, 5.0, 20.0);
+    let song = a.span(384.0, 418.0, 20.0, 35.0);
+    ui.hit(pat, Action::PatSong(false), "Pattern: play the current pattern");
+    ui.hit(song, Action::PatSong(true), "Song: play the arrangement");
+    for (r, label, active) in [(pat, "PAT", !s.song_mode()), (song, "SONG", s.song_mode())] {
+        if active && lemon {
+            ui::kit::lemon::lit_in(ui.c, ui.t, Rect::new(r.x + 2.0, r.y + 1.0, r.w - 3.0, r.h - 1.5), 4.0, false);
+        } else if active {
+            ui.c.push_clip(r);
+            ui.c.fill_rrect(capsule.inset(1.0), 14.0, t.pill);
+            ui.c.pop_clip();
+        }
+        ui.c.text_center(
+            Font::condensed(10, 5),
+            Rect::new(r.x + 1.0, r.y, r.w, r.h),
+            if active { t.pill_text } else { t.glyph_dim },
+            label,
+        );
+    }
+    // Lit while playing, with a pause glyph (Play pauses); unlit with the play glyph when paused.
+    let play_on = f.playing && !f.paused;
+    for (r, icon, on, action, hint) in [
+        (a.span(419.0, 449.0, 5.0, 35.0), Icon::Play, play_on, Action::Play, "Play / pause (Space plays / stops)"),
+        (a.span(450.0, 482.0, 5.0, 35.0), Icon::Stop, false, Action::Stop, "Stop (Space)"),
+    ] {
+        let hov = ui.hit(r, action.clone(), hint);
+        let on = on || ui.down(r, &action);
+        // Lit sections fill their whole slot of the capsule (clipped to its round end); hovered ones too, by fading.
+        let glow = super::super::button_glow(ui, r, hov && !on);
+        let seg = Rect::new(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0);
+        if on && lemon {
+            ui::kit::lemon::lit_in(ui.c, ui.t, seg, 5.0, hov);
+        } else if on {
+            ui.c.push_clip(r);
+            ui.c.fill_rect_gradient(capsule.inset(1.0), t.on_top, t.on_bottom, 14.0);
+            ui.c.pop_clip();
+        } else if glow > 0.0 {
+            let l = ui.c.begin_layer(r, false);
+            if lemon {
+                ui.c.fill_rrect(seg, 5.0, t.button_hi);
+            } else {
+                ui.c.push_clip(r);
+                ui.c.fill_rrect(capsule.inset(1.0), 14.0, t.button_hi.with_alpha(110));
+                ui.c.pop_clip();
+            }
+            ui.c.end_layer(l, glow);
+        }
+        let g = Rect::new(r.x + 8.0, r.y + 8.0, r.w - 16.0, r.h - 16.0);
+        let c = if on { t.on_glyph } else { t.glyph };
+        if icon == Icon::Play && s.session.rec.waiting {
+            // Waiting for input (spec: ui/recording.md §3): three dots.
+            for k in [-1.0, 0.0, 1.0] {
+                ui.c.fill_circle(g.cx() + k * g.w * 0.32, g.cy(), (g.w * 0.1).max(1.5), c);
+            }
+        } else if icon == Icon::Play && on {
+            // Pause: two bars.
+            let (w, h) = (g.w * 0.22, g.h * 0.7);
+            let y = g.cy() - h / 2.0;
+            ui.c.fill_rrect(Rect::new(g.cx() - w * 1.6, y, w, h), 1.0, c);
+            ui.c.fill_rrect(Rect::new(g.cx() + w * 0.6, y, w, h), 1.0, c);
+        } else {
+            icons::draw(ui.c, icon, g, c);
+        }
+    }
+    // Record (spec: ui/recording.md §2): armed, the whole round face fills with the record colour, a lighter rim and a
+    // dark dot in the middle; disarmed, a small dimmed dot. The record colour is white under High visibility
+    // (`crate::high_visibility`).
+    let rec = a.span(486.0, 513.0, 7.0, 33.0);
+    let hov = ui.hit(rec, Action::Record, crate::record::hint(&crate::settings_file::store()));
+    let armed = s.session.rec.armed;
+    let down = ui.down(rec, &Action::Record);
+    let dot = crate::high_visibility::record_dot(t, crate::high_visibility::on());
+    let face = Rect::new(rec.cx() - 14.0, rec.cy() - 14.0, 28.0, 28.0);
+    let paint = |ui: &mut Ui, hov: bool| {
+        if lemon {
+            ui::kit::button(ui.c, t, face, ui::kit::State::new(hov, down, false));
+        } else {
+            ui.c.fill_circle(rec.cx(), rec.cy(), 14.0, t.toolbar_line.shade(-0.25));
+            let bg = if hov { t.button_hi } else { t.button.shade(-0.12) };
+            ui.c.fill_circle(rec.cx(), rec.cy(), 12.6, bg);
+        }
+        if armed {
+            let fill = if hov { dot.shade(0.12) } else { dot };
+            ui.c.fill_circle(rec.cx(), rec.cy(), 12.0, fill);
+            ui.c.stroke_circle(rec.cx(), rec.cy(), 11.4, 1.6, dot.shade(0.45));
+            ui.c.fill_circle(rec.cx(), rec.cy(), 4.6, dot.shade(-0.6));
+        } else {
+            let bg = if lemon { t.toolbar } else { t.button.shade(-0.12) };
+            ui.c.fill_circle(rec.cx(), rec.cy(), 5.6, if hov { dot } else { dot.mix(bg, 0.35) });
+        }
+    };
+    // Its hover look comes and goes over that.
+    let glow = super::super::button_glow(ui, face, hov && !down);
+    paint(ui, down);
+    if glow > 0.0 && !down {
+        let l = ui.c.begin_layer(face.outset(1.0), false);
+        paint(ui, true);
+        ui.c.end_layer(l, glow);
+    }
+    // Tempo.
+    let tb = a.span(517.0, 570.0, 6.0, 34.0);
+    ui.hit(tb, Action::Tempo, "Tempo (drag up/down: the whole number, or the decimal place the drag starts on)");
+    if lemon {
+        ui::kit::lemon::well(ui.c, t, tb, t.time_panel);
+    } else {
+        ui.c.fill_rrect(tb, 5.0, ui.t.s(0x5b5f61));
+        ui.c.fill_rrect(tb.inset(1.0), 4.0, ui.t.s(0x5f6466));
+    }
+    // Lemon displays show their digits in the brand colour.
+    let digits = if lemon { t.pill } else { t.glyph };
+    // While playing, the tempo playback is at: tempo automation moves it (spec: audio/timing.md "Tempo that changes").
+    let whole = format!("{}", f.tempo.trunc() as i64);
+    let frac = format!(".{:03}", ((f.tempo.fract()) * 1000.0).round() as i64 % 1000);
+    let ww = ui.c.text_width(Font::condensed(19, 6), &whole);
+    let fw = ui.c.text_width(Font::condensed(13, 5), &frac);
+    let x0 = (tb.right() - 11.0 - ww - fw).max(tb.x + 2.0);
+    // Where each decimal digit starts (band px), for the drag's step (the point counts as the whole number).
+    if !c.preview {
+        let mut small = |n: usize| x0 + ww + ui.c.text_width(Font::condensed(13, 5), &frac[..n]);
+        s.tempo_digits.set([small(1), small(2), small(3)]);
+    }
+    ui.c.push_clip(tb.inset(1.0));
+    ui.c.text(Font::condensed(19, 6), x0, a.y(9.0), digits, &whole);
+    ui.c.text(Font::condensed(13, 5), x0 + ww, a.y(16.0), t.glyph_dim.shade(0.3), &frac);
+    ui.c.pop_clip();
+    let (r, y) = (tb.right(), |v: f32| a.y(v));
+    ui.c.fill_polygon(&[(r - 9.0, y(17.0)), (r - 6.0, y(13.0)), (r - 3.0, y(17.0))], t.glyph_dim);
+    ui.c.fill_polygon(&[(r - 9.0, y(22.0)), (r - 6.0, y(26.0)), (r - 3.0, y(22.0))], t.glyph_dim);
+}
+
+/// Recording options. The metronome works (spec: ui/metronome.md); the others wait for recording.
+pub(super) fn recording(ui: &mut Ui, c: &Ctx) -> bool {
+    let a = c.a;
+    let m = a.r(btn(580.0, 4.0));
+    if m.right() > c.fit {
+        return false;
+    }
+    tool_button(
+        ui,
+        m,
+        Icon::Metronome,
+        crate::metronome::on(),
+        Action::Metronome,
+        "Metronome (Ctrl+M) - right-click for the sound and volume",
+    );
+    // Start on input, Recording precount, Blend, Loop record (spec: ui/recording.md §3-4).
+    use crate::record::Opt;
+    let opts = [
+        (Icon::WaitInput, Opt::Wait),
+        (Icon::Countdown, Opt::Precount),
+        (Icon::Blend, Opt::Blend),
+        (Icon::LoopRecord, Opt::Loop),
+    ];
+    for (i, (icon, opt)) in opts.into_iter().enumerate() {
+        let r = a.r(btn(613.0 + 33.0 * i as f32, 4.0));
+        if r.right() > c.fit {
+            return false;
+        }
+        tool_button(
+            ui,
+            r,
+            icon,
+            opt.on(&crate::settings_file::store()),
+            Action::RecOpt(opt),
+            crate::record::option_hint(opt),
+        );
+    }
+    true
+}
+
+/// Song position (B:S:T, or M:S:CS: a click toggles, right-click opens the mode menu).
+pub(super) fn time(ui: &mut Ui, c: &Ctx) {
+    let (t, a, s, f) = (ui.t, c.a, c.s, c.f);
+    let lemon = super::super::lemon(ui);
+    let tp = a.span(745.0, 873.0, 4.0, 36.0);
+    if lemon {
+        ui::kit::lemon::well(ui.c, t, tp, t.time_panel);
+    } else {
+        ui.c.fill_rect(tp, ui.t.s(0x212829));
+        ui.c.fill_rect(tp.inset(1.0), t.time_panel);
+    }
+    // spec: ui/time-display.md §2-3 (the bar's signature is the project's).
+    ui.hit(tp, Action::Clock, s.clock.hint());
+    ui.live(Live::Clock, tp);
+    let ppq = f64::from(s.session.project.ppq.max(1));
+    // A bar that makes no signature (3 steps per beat) counts its beats as quarters.
+    let sig = s.session.project.signature().unwrap_or((s.session.project.bar().0, 4));
+    let secs = f.tick / ppq * 60.0 / s.session.project.tick_tempo(s.tempo().max(1.0));
+    let ticks96 = f.tick * 96.0 / ppq;
+    // The bars count from the Start marker's bar (spec: ui/playlist.md §7a, ui/performance-mode.md §1).
+    let start = crate::playlist::start_marker(&s.session).filter(|_| f.song && s.clock.mode == crate::clock::Mode::Bar);
+    let (bar, step, tick) = match start {
+        Some(z) => s.clock.bars_from(ticks96, (f64::from(z) * 96.0 / ppq / 384.0).floor() * 384.0, sig),
+        None => {
+            let (b, st, t) = s.clock.reading(secs, ticks96, sig);
+            (i64::from(b), st, t)
+        }
+    };
+    // Light digits drawn piece by piece (measured: big 36 px condensed to 14, small 24 to 9),
+    // right-aligned so long bar numbers grow to the left and never leave the panel.
+    let (big, small) = (Font::light(32, 13), Font::light(22, 8));
+    let bar_s = bar.to_string();
+    let step_s = format!("{step:02}");
+    let tick_s = format!("{tick:02}");
+    let (bw, sw, kw) = (ui.c.text_width(big, &bar_s), ui.c.text_width(big, &step_s), ui.c.text_width(small, &tick_s));
+    let right = a.x(863.0);
+    let tick_x = right - kw;
+    let step_x = tick_x - 8.0 - sw;
+    let bar_x = (step_x - 8.0 - bw).max(tp.x + 2.0);
+    ui.c.push_clip(tp.inset(1.0));
+    let g = if lemon { t.pill } else { t.glyph };
+    if let Some(c) = s.session.rec.count.filter(|c| c.left() > 0) {
+        // A recording count-in (spec: ui/recording.md §3): the beats left.
+        ui.c.text_center(
+            Font::light(22, 8),
+            Rect::new(tp.x, tp.y + 2.0, tp.w, tp.h - 2.0),
+            g,
+            &format!("REC IN {}", c.left()),
+        );
+    } else {
+        ui.c.text(big, bar_x, a.y(-3.0), g, &bar_s);
+        // Centered on the big digits (which span y 9..31), not on the small ones like the colon below.
+        ui.c.fill_rect(Rect::new(step_x - 5.5, a.y(14.0), 2.0, 2.5), g);
+        ui.c.fill_rect(Rect::new(step_x - 5.5, a.y(24.0), 2.0, 2.5), g);
+        ui.c.text(big, step_x, a.y(-3.0), g, &step_s);
+        ui.c.fill_rect(Rect::new(tick_x - 5.0, a.y(21.0), 2.0, 2.0), g);
+        ui.c.fill_rect(Rect::new(tick_x - 5.0, a.y(29.5), 2.0, 2.0), g);
+        ui.c.text(small, tick_x, a.y(9.0), g, &tick_s);
+    }
+    ui.c.pop_clip();
+    let label = s.clock.label();
+    ui.c.text_right(
+        Font::condensed(7, 3).bold(),
+        a.x(871.0),
+        a.y(5.0),
+        if lemon { t.text_dim } else { t.glyph.shade(-0.1) },
+        label,
+    );
+}
+
+/// The output monitor (spec ui/monitor.md): a scope / analyzer panel at x 882..968 and two peak bars at x 970..1047.
+pub(super) fn monitor(ui: &mut Ui, c: &Ctx) {
+    use crate::monitor::{Mode, COLS};
+    let (a, s) = (c.a, c.s);
+    let (edge, fill, ink) = (ui.t.s(0x1d2022), ui.t.s(0x25282a), ui.t.tx(0xb9bfc3));
+    let m = &s.monitor;
+    // Left panel: border, then 84 x 31 px of picture, bottom edge at y 36. Pictures are drawn as cells, which tile at
+    // any scale (spec ui/ui-scaling.md §4).
+    let lemon = super::super::lemon(ui);
+    let (fill, ink) = if lemon { (ui.t.time_panel, ui.t.pill.mix(ui.t.time_panel, 0.15)) } else { (fill, ink) };
+    let scope = a.r(Rect::new(880.0, 4.0, 86.0, 33.0));
+    if lemon {
+        ui::kit::lemon::well(ui.c, ui.t, scope, fill);
+    } else {
+        ui.c.fill_rect(scope, edge);
+        ui.c.fill_rect(a.r(Rect::new(881.0, 5.0, 84.0, 31.0)), fill);
+    }
+    let (x0, bottom) = (a.x(881.0), a.y(36.0));
+    match m.mode {
+        Mode::Spectrum => {
+            for col in 0..COLS {
+                let h = m.bar(col) * 31.0;
+                let whole = h.floor();
+                let x = x0 + col as f32;
+                if whole > 0.0 {
+                    ui.c.fill_cell(Rect::new(x, bottom - whole, 1.0, whole), ink);
+                }
+                let part = h - whole;
+                if part > 0.05 && whole < 31.0 {
+                    ui.c.fill_cell(Rect::new(x, bottom - whole - 1.0, 1.0, 1.0), ink.with_alpha((part * 255.0) as u8));
+                }
+            }
+        }
+        Mode::Scope => {
+            let cy = a.y(20.0);
+            let inner = Rect::new(x0, a.y(5.0), COLS as f32, 31.0);
+            ui.c.push_clip(inner);
+            let mut pts = Vec::with_capacity(COLS);
+            for col in 0..COLS {
+                let (lo, hi) = m.wave[col];
+                let mid = (lo + hi) * 0.5;
+                pts.push((x0 + col as f32 + 0.5, cy - mid * 14.0));
+            }
+            ui.c.polyline_smooth(&pts, 1.8, ink);
+            ui.c.pop_clip();
+        }
+    }
+    ui.hit(scope, Action::Monitor, "Oscilloscope / spectrum analyzer (click to switch)");
+
+    // Right panel: two peak bars (meter range .. 0 dB), light grey fading to cream at the tip, plus the held peak.
+    let peaks = a.r(Rect::new(968.0, 4.0, 77.0, 23.0));
+    if lemon {
+        ui::kit::lemon::well(ui.c, ui.t, peaks, fill);
+    } else {
+        ui.c.fill_rect(peaks, edge);
+        ui.c.fill_rect(a.r(Rect::new(969.0, 5.0, 75.0, 21.0)), fill);
+    }
+    // Classic: both ends follow the theme's highlight key. Lemon: the displays' digit colour (like the scope's ink),
+    // dimmed toward the panel at the left and full at the tip. The held peak takes the tip colour.
+    let (lo, hi) =
+        if lemon { (ui.t.pill.mix(ui.t.time_panel, 0.45), ui.t.pill) } else { (ui.t.h(0xc8ced1), ui.t.h(0xcdc7a8)) };
+    let x0 = a.x(969.0);
+    for i in 0..2 {
+        let y = a.y(5.0 + 11.0 * i as f32);
+        let hold = (m.meter_pos(m.hold[i].0) * 75.0).round();
+        if m.hold[i].1.is_some() && hold >= 1.0 {
+            ui.c.fill_rect(Rect::new(x0 + hold - 1.0, y, 1.0, 10.0), hi);
+        }
+        let len = (m.meter_pos(m.meter_db[i]) * 75.0).round();
+        if len < 1.0 {
+            continue;
+        }
+        let mix = |k: f32, shade: f32| {
+            let l = |u: u8, v: u8| (((u as f32 + (v as f32 - u as f32) * k) * shade).round() as u32).min(255);
+            ui::Color::rgb((l(lo.r, hi.r) << 16) | (l(lo.g, hi.g) << 8) | l(lo.b, hi.b))
+        };
+        for x in 0..len as i32 {
+            let k = x as f32 / len.max(1.0);
+            // Tip column darker, left column slightly dark; top and bottom rows shaded like a raised bar.
+            let side = if x == len as i32 - 1 {
+                0.58
+            } else if x == 0 {
+                0.82
+            } else {
+                1.0
+            };
+            let px = x0 + x as f32;
+            ui.c.fill_cell(Rect::new(px, y, 1.0, 1.0), mix(k, 0.82 * side));
+            ui.c.fill_cell(Rect::new(px, y + 1.0, 1.0, 8.0), mix(k, side));
+            ui.c.fill_cell(Rect::new(px, y + 9.0, 1.0, 1.0), mix(k, 0.75 * side));
+        }
+        if m.clipped(i) {
+            ui.c.fill_rect(Rect::new(x0 + 72.0, y, 3.0, 10.0), ui.t.s(0xd94848));
+        }
+    }
+    ui.hit(peaks, Action::Swallow, "Output level (peak L / R)");
+    ui.c.stroke_circle(a.x(1037.0), a.y(33.5), 4.0, 2.0, ui.t.s(0x66737d));
+}
+
+/// CPU panel (spec: ui/main-window.md §13): audio load (bar, percent, recent history or the Misc counts), memory,
+/// voices (or frames per second), dropouts. The hint is the reading in words (`App::tick`).
+pub(super) fn cpu(ui: &mut Ui, c: &Ctx) {
+    let (t, a, s) = (ui.t, c.a, c.s);
+    let cpu = a.r(crate::app::CPU_RECT);
+    sunken(ui, cpu, t.sunken_dark);
+    ui.hit(cpu, Action::CpuPanel, "");
+    let r = &s.cpu.now;
+    let level = |load: u32| match load {
+        0..75 => t.glyph,
+        75..100 => t.meter_high,
+        _ => t.meter_clip,
+    };
+    let k = (r.load as f32 / 100.0).min(1.0);
+    ui.c.fill_rect(a.r(Rect::new(1055.0, 6.0, 1.5, 12.0)), t.glyph.with_alpha(60));
+    if k > 0.0 {
+        ui.c.fill_cell(a.r(Rect::new(1055.0, 6.0 + 12.0 * (1.0 - k), 1.5, 12.0 * k)), level(r.load));
+    }
+    ui.c.text_right(Font::new(17), a.x(1136.0), a.y(3.0), level(r.load), &format!("{}%", r.load));
+    if let Some(m) = r.misc {
+        // Misc: handles, threads, fonts in the history's place.
+        ui.c.text(
+            Font::new(13),
+            a.x(1058.0),
+            a.y(20.0),
+            t.glyph,
+            &format!("{} H  {} T  {} F", m.handles, m.threads, m.fonts),
+        );
+    } else {
+        // One 2 px column per reading, newest on the right, full height at 100 %.
+        for (i, &h) in s.cpu.history.iter().rev().enumerate() {
+            let hh = (11.0 * h as f32 / 100.0).min(11.0).round();
+            if hh > 0.0 {
+                ui.c.fill_cell(a.r(Rect::new(1128.0 - 2.0 * i as f32, 32.0 - hh, 2.0, hh)), level(h).with_alpha(170));
+            }
+        }
+        ui.c.line(a.x(1055.0), a.y(32.0), a.x(1130.0), a.y(32.0), 1.0, t.glyph.with_alpha(160));
+    }
+    let mem = r.mem_mb.map_or("- MB".to_string(), |m| format!("{m} MB"));
+    ui.c.text_right(Font::condensed(18, 6), a.x(1199.0), a.y(3.0), t.glyph, &mem);
+    if s.cpu.fps_view {
+        let unit = Font::new(13);
+        let uw = ui.c.text_width(unit, "fps");
+        ui.c.text_right(unit, a.x(1166.0), a.y(21.0), t.glyph, "fps");
+        ui.c.text_right(Font::condensed(18, 6), a.x(1166.0) - uw - 2.0, a.y(17.0), t.glyph, &r.fps.to_string());
+    } else {
+        ui.c.text_right(Font::condensed(18, 6), a.x(1166.0), a.y(17.0), t.glyph, &r.voices.to_string());
+    }
+    if r.dropouts > 0 {
+        ui.c.text_right(
+            Font::condensed(18, 6),
+            a.x(1199.0),
+            a.y(17.0),
+            if r.lit { t.meter_clip } else { t.text_dim },
+            &s.cpu.dropout_text(),
+        );
+    }
+}
+
+/// Utility buttons: "left / right" hints, right clicks in `App::toolbar_right` (spec: ui/toolbar-buttons.md §2).
+/// FL's last one, the content library's download, is left out (spec: ui/main-window.md §2).
+pub(super) fn utilities(ui: &mut Ui, c: &Ctx) -> bool {
+    let (a, s) = (c.a, c.s);
+    let utils = [
+        (Icon::Undo, "Undo / Undo history (Ctrl+Z)"),
+        (Icon::Cut, "Open audio editor / New audio editor"),
+        (Icon::Mic, "Quick record"),
+        (Icon::Help, "Help index / About..."),
+        (Icon::Save, "Save as... / Save new version (Shift+Ctrl+S)"),
+        (Icon::SaveRender, "Export audio... (Ctrl+R)"),
+        (Icon::Info, "Project info (F11)"),
+    ];
+    for (i, (icon, hint)) in utils.into_iter().enumerate() {
+        let r = a.r(btn(1209.0 + 33.0 * i as f32, 4.0));
+        if r.right() > c.fit {
+            return false;
+        }
+        let action = match icon {
+            Icon::Undo => Action::Util(Util::Undo),
+            Icon::Help => Action::Util(Util::Help),
+            Icon::Save => Action::Util(Util::Save),
+            // spec: plugins/tesla/requests.md #5: Tesla on the master track.
+            Icon::Cut => Action::Util(Util::AudioEditor),
+            Icon::SaveRender => Action::MenuItem(0, menus::FILE_EXPORT),
+            Icon::Info => Action::MenuItem(menus::OPTIONS_MENU, menus::OPT_INFO),
+            // spec: ui/one-click-recording.md §2: lit while it records; a click then stops.
+            Icon::Mic => Action::OneClick,
+            _ => Action::Placeholder(hint),
+        };
+        let lit = icon == Icon::Mic && s.session.rec.audio;
+        tool_button(ui, r, icon, lit, action, hint);
+    }
+    true
+}
+
+/// Menu bar.
+pub(super) fn menu_bar(ui: &mut Ui, c: &Ctx) {
+    let (t, a, s) = (ui.t, c.a, c.s);
+    let mb = a.span(4.0, 296.0, 45.0, 77.0);
+    let lemon = super::super::lemon(ui);
+    if lemon {
+        ui::kit::lemon::panel(ui.c, mb, 6.0, t.menu_panel);
+    } else {
+        ui.c.fill_rect_gradient(mb, t.menu_panel.shade(-0.04), t.menu_panel.shade(0.02), 2.5);
+        ui.c.stroke_rrect(mb, 2.5, 1.0, t.toolbar_line.shade(-0.1));
+    }
+    let layout = menus::bar_layout(ui.c);
+    for (i, (m, (x0, x1, width))) in menus::MENUS.iter().zip(layout).enumerate() {
+        let title = m.title;
+        let r = a.r(Rect::new(x0 - 3.0, 47.0, x1 - x0 + 6.0, 29.0));
+        let hov = ui.hit(r, Action::Menu(i), title);
+        let open = s.menu_open == Some(i) && !c.preview;
+        if lemon && open {
+            ui::kit::lemon::lit_in(ui.c, ui.t, r.inset(1.0), 4.0, false);
+        } else if hov || open {
+            ui.c.fill_rrect(if lemon { r.inset(1.0) } else { r }, if lemon { 4.0 } else { 2.0 }, t.menu_drop_hi);
+        }
+        ui.c.text(
+            Font::condensed(menus::BAR_FONT.size, width as u16),
+            a.x(x0),
+            a.y(51.0),
+            if lemon && open { t.pill_text } else { t.menu_text },
+            title,
+        );
+    }
+}
