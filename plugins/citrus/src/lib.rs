@@ -13,6 +13,8 @@ pub use dsp::curve;
 pub mod edit;
 #[cfg(feature = "editor")]
 pub mod editor;
+#[cfg(all(feature = "editor", feature = "linked"))]
+mod hosted;
 pub mod engine;
 pub mod filter;
 pub mod fx;
@@ -235,7 +237,7 @@ pub struct CitrusPlugin {
 
 impl Default for CitrusPlugin {
     fn default() -> Self {
-        CitrusPlugin {
+        let plugin = CitrusPlugin {
             params: Arc::new(CitrusParams::default()),
             engine: Citrus::new(44100),
             seen: 0,
@@ -243,7 +245,10 @@ impl Default for CitrusPlugin {
             ringing: Vec::new(),
             bend: 0.0,
             events: Vec::with_capacity(1024),
-        }
+        };
+        #[cfg(all(feature = "editor", feature = "linked"))]
+        plugkit::inline::register(|| hosted::factory(plugin.params.clone()));
+        plugin
     }
 }
 

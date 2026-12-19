@@ -8,6 +8,7 @@ pub type InlineState = Arc<dyn Any + Send + Sync>;
 
 pub mod simple;
 pub mod raw;
+pub mod state;
 
 static WAKER: OnceLock<fn()> = OnceLock::new();
 
@@ -144,6 +145,12 @@ pub enum Output {
     OpenFile {
         id: u32,
         extensions: Vec<String>,
+    },
+    /// Ask the host to choose a destination for an editor export.
+    SaveFile {
+        id: u32,
+        extensions: Vec<String>,
+        name: String,
     },
     Automate(usize),
     Edited,

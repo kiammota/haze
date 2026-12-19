@@ -205,7 +205,19 @@ impl HostedEditor {
     }
 
     fn input(&mut self, event: api::Input) -> Vec<api::Output> {
+        let old_size = self.view.size();
         let mut out = self.view.input(event.clone());
+        let new_size = self.view.size();
+        if old_size != new_size {
+            let mut window = self.window.get();
+            if !window.maxed {
+                window.rect.w += new_size.0 as f32 - old_size.0 as f32;
+                window.rect.h += new_size.1 as f32 - old_size.1 as f32;
+                self.window.set(window);
+            }
+            self.scratch = None;
+            self.last_revision = None;
+        }
         if !out.is_empty() {
             self.last_revision = None;
         }
@@ -488,6 +500,19 @@ impl crate::app::App {
                         crate::dialog::Then::InlinePluginFile(row, id),
                     )
                     .filter("Supported files", &exts)
+                    .start(None);
+                    self.file_dialog(dlg);
+                }
+                Output::SaveFile { id, extensions, name } => {
+                    let exts: Vec<_> = extensions.iter().map(String::as_str).collect();
+                    let dlg = crate::filedlg::FileDlg::new(
+                        crate::filedlg::Mode::Save,
+                        "Save file",
+                        "plugin-editor-save",
+                        crate::dialog::Then::InlinePluginFile(row, id),
+                    )
+                    .filter("Supported files", &exts)
+                    .name(&name)
                     .start(None);
                     self.file_dialog(dlg);
                 }
