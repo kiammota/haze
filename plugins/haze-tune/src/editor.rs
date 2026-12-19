@@ -19,6 +19,10 @@ use crate::{NO_POSITION, Scope};
 mod win;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod unix;
+#[cfg(feature = "linked")]
+mod hosted;
+#[cfg(feature = "linked")]
+pub(crate) use hosted::factory;
 
 const SIZE: (u32, u32) = (824, 596);
 const GRAPH: Rect = Rect { x: 55.0, y: 159.0, w: 746.0, h: 216.0 };

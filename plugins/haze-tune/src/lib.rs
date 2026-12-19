@@ -133,7 +133,7 @@ pub struct HazeTune {
 impl Default for HazeTune {
     fn default() -> Self {
         let tune = Tune::new(48000.0);
-        Self {
+        let plugin = Self {
             params: Arc::default(),
             scope: Arc::default(),
             midi_delay: vec![None; tune.latency()],
@@ -149,7 +149,10 @@ impl Default for HazeTune {
             input_meter: 0.0,
             output_meter: 0.0,
             meter_decay: 0.9998,
-        }
+        };
+        #[cfg(all(feature = "editor", feature = "linked"))]
+        plugkit::inline::register(|| editor::factory(plugin.params.clone(), plugin.scope.clone()));
+        plugin
     }
 }
 
