@@ -127,6 +127,8 @@ pub enum Then {
     DeleteToolbarPreset(PathBuf),
     /// Load sample... for this rack row.
     RackSample(usize),
+    /// Save the current sample from an internal sampler editor.
+    InlineSampleSave(usize),
     /// The replace question of the Save dialog under it: Yes answers that dialog with this path.
     Replace(PathBuf),
     /// File ▸ Browser extra search folders: the folder for this row (`App::search_folder_chosen`).

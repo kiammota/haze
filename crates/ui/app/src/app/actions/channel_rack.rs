@@ -25,6 +25,7 @@ impl App {
             return;
         }
         if self.state.session.hosted_rows.contains(&i) {
+            self.cancel_inline_editor(i);
             if !self.state.editor_host.close_if_open(&mut self.state.session.plugins, i) {
                 self.state.session.pending_open = Some(i);
             }

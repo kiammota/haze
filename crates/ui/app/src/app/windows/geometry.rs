@@ -60,6 +60,7 @@ impl Win {
             Win::Playlist => (520.0, 220.0),
             Win::Mixer => (560.0, 400.0),
             Win::PianoRoll => (540.0, 320.0),
+            Win::Hosted(_) => (200.0, 120.0),
             _ => (0.0, 0.0),
         }
     }
@@ -135,6 +136,28 @@ pub fn lift_windows(s: &mut State, dy: f32) {
 }
 
 impl State {
+    /// Geometry of a composited window, including in-process plugin editors.
+    pub(crate) fn window_state(&self, w: Win) -> Option<WinState> {
+        match w {
+            Win::Hosted(row) => self.editor_host.inline(row).map(|e| e.borrow().window.get()),
+            _ => w.slot().map(|i| self.wins[i]),
+        }
+    }
+
+    pub(crate) fn update_window(&mut self, w: Win, update: impl FnOnce(&mut WinState)) {
+        if let Win::Hosted(row) = w {
+            if let Some(e) = self.editor_host.inline(row) {
+                let e = e.borrow();
+                let cell = &e.window;
+                let mut ws = cell.get();
+                update(&mut ws);
+                cell.set(ws);
+            }
+        } else if let Some(i) = w.slot() {
+            update(&mut self.wins[i]);
+        }
+    }
+
     /// Move a supported window onto a native surface, retaining its floating geometry.
     pub(crate) fn detach_window(&mut self, w: Win) {
         if !w.can_detach() || self.is_detached(w) {
@@ -152,7 +175,11 @@ impl State {
 
     /// Whether `w` is maximized and not collapsed (it fills the workspace). A detached window never is.
     pub fn is_max(&self, w: Win) -> bool {
-        w.slot().is_some_and(|i| self.wins[i].maxed && !self.wins[i].mini) && !self.is_detached(w)
+        let ws = match w {
+            Win::Hosted(row) => self.editor_host.inline(row).map(|e| e.borrow().window.get()),
+            _ => w.slot().map(|i| self.wins[i]),
+        };
+        ws.is_some_and(|s| s.maxed && !s.mini) && !self.is_detached(w)
     }
 
     /// Whether `w` is shown in a native window of its own (Options ▸ Detached).
@@ -201,8 +228,8 @@ impl State {
         if let (Some(_), Some((dw, dh))) = (w.slot(), self.detached_size(w)) {
             return Rect::new(0.0, 0.0, dw, dh);
         }
-        let Some(i) = w.slot() else { return Rect::new(0.0, 0.0, 0.0, 0.0) };
-        let r = self.wins[i].rect;
+        let Some(ws) = self.window_state(w) else { return Rect::new(0.0, 0.0, 0.0, 0.0) };
+        let r = ws.rect;
         let (mw, mh) = w.min_size();
         let density = views::responsive_scale(self);
         let (sw, sh) = (self.screen.0.max(1.0), self.screen.1.max(1.0));
@@ -218,10 +245,7 @@ impl State {
     /// Where window `w` paints and takes clicks: its rect plus, while it floats, the resize zones past its edges.
     pub fn win_area(&self, w: Win) -> Rect {
         let r = self.win_rect(w);
-        match w.slot() {
-            Some(i) if !self.wins[i].maxed && !self.wins[i].mini => r.outset(4.0),
-            _ => r,
-        }
+        if self.window_state(w).is_some_and(|s| !s.maxed && !s.mini) { r.outset(4.0) } else { r }
     }
 
     /// Where the window is painted: the workspace when maximized, a title bar when minimized.
@@ -230,9 +254,8 @@ impl State {
         if let (Some(_), Some((dw, dh))) = (w.slot(), self.detached_size(w)) {
             return Rect::new(0.0, 0.0, dw, dh);
         }
-        let Some(i) = w.slot() else { return Rect::new(0.0, 0.0, 0.0, 0.0) };
+        let Some(ws) = self.window_state(w) else { return Rect::new(0.0, 0.0, 0.0, 0.0) };
         let f = self.float_rect(w);
-        let ws = self.wins[i];
         if ws.mini {
             Rect::new(f.x, f.y, f.w, TITLE_H)
         } else if ws.maxed {

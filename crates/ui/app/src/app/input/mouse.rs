@@ -5,6 +5,7 @@ impl App {
     pub fn mouse_move(&mut self, x: f32, y: f32) -> bool {
         let previous_mouse = self.mouse;
         self.mouse = (x, y);
+        if self.drag.is_none() { self.inline_hover(previous_mouse); }
         self.refresh_external_drop_preview();
         self.hold_moved(x, y);
         if self.drag.is_none() && crate::browser::autohide_move(&mut self.state, x, y) {
@@ -21,6 +22,10 @@ impl App {
         }
         if let Some(d) = self.drag.clone() {
             match d {
+                Drag::InlinePlugin { row, last } => {
+                    self.inline_input(row, InlineInput::Move(x - last.0, y - last.1));
+                    if self.drag.is_some() { self.drag = Some(Drag::InlinePlugin { row, last: (x, y) }); }
+                }
                 Drag::Browser { item, label, m0, started } => self.browser_drag_move(label, m0, started, item),
                 Drag::SlotCopy { .. } => self.invalidate(),
                 Drag::Pl(d) => {
@@ -217,9 +222,7 @@ impl App {
                     }
                     // On whole px, as a dragged window's place (`win_clamp::set_pos`).
                     let r = Rect::new(r.x.round(), r.y.round(), r.w.round(), r.h.round());
-                    if let Some(i) = win.slot() {
-                        self.state.wins[i].rect = r;
-                    }
+                    self.state.update_window(win, |ws| ws.rect = r);
                     let new = self.win_bounds(win);
                     self.damage_rect(old.union(&new));
                 }

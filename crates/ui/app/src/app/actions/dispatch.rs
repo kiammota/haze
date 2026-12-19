@@ -2,6 +2,7 @@ use crate::app::*;
 
 impl App {
     pub fn act(&mut self, a: Action) {
+        if let Action::CloseWin(Win::Hosted(row)) = a { self.cancel_inline_editor(row); }
         self.note_chosen_row(&a);
         if let Action::Settings(sa) = a {
             return self.settings_act(sa);
@@ -444,6 +445,7 @@ impl App {
             | Action::RackGraphArea
             | Action::RackGraphTab(_)
             | Action::RackFill(_) => {}
+            Action::InlinePlugin(row) => self.inline_input(row, InlineInput::Down(lemon_sampler::editor::Btn::Left, false)),
             Action::WinDrag(win) => {
                 // Double-click on the title bar toggles maximized / floating (like the max button).
                 let now = crate::anim::now();
@@ -451,7 +453,7 @@ impl App {
                 let double = matches!(self.title_click, Some((w, t, p)) if w == win
                     && now.duration_since(t).as_millis() < 500
                     && (p.0 - m.0).abs() < 4.0 && (p.1 - m.1).abs() < 4.0);
-                if double && win.slot().is_some() {
+                if double && self.state.window_state(win).is_some() {
                     self.title_click = None;
                     self.act(Action::MaxWin(win));
                     return;
@@ -475,9 +477,7 @@ impl App {
                         let w = win;
                         // Start from the rect as shown (kept on screen), then move it.
                         let r = s.float_rect(w);
-                        if let Some(i) = w.slot() {
-                            s.wins[i].rect = r;
-                        }
+                        s.update_window(w, |ws| ws.rect = r);
                         (r.x, r.y)
                     }
                 };
@@ -492,15 +492,10 @@ impl App {
                 self.drag = Some(Drag::WinResize { win, edges, m0: self.mouse, r0 });
             }
             Action::MinWin(w) => {
-                if let Some(i) = w.slot() {
-                    s.wins[i].mini = !s.wins[i].mini;
-                }
+                s.update_window(w, |ws| ws.mini = !ws.mini);
             }
             Action::MaxWin(w) => {
-                if let Some(i) = w.slot() {
-                    s.wins[i].mini = false;
-                    s.wins[i].maxed = !s.wins[i].maxed;
-                }
+                s.update_window(w, |ws| { ws.mini = false; ws.maxed = !ws.maxed; });
             }
             // A second one leaves it maximized (spec: ui/toolbar-buttons.md §2).
             Action::ShowMax(w) => {
@@ -541,6 +536,10 @@ impl App {
             Action::CloseWin(Win::Events) => {
                 crate::events::close(s);
                 self.invalidate();
+            }
+            Action::CloseWin(Win::Hosted(row)) => {
+                s.editor_host.close_if_open(&mut s.session.plugins, row);
+                s.hide(Win::Hosted(row));
             }
             Action::CloseWin(w) => s.hide(w),
             Action::BrowserRow(_)

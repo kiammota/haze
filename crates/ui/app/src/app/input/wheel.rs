@@ -310,6 +310,10 @@ impl App {
     pub(in crate::app) fn wheel_act(&mut self, dx: f32, dy: f32, shift: bool, ctrl: bool) -> Option<Win> {
         let (x, y) = self.mouse;
         let area = self.top_hit(x, y).map(|h| h.action.clone());
+        if let Some(Action::InlinePlugin(row)) = area {
+            self.inline_input(row, InlineInput::Wheel(dy + dx));
+            return None;
+        }
         if matches!(area, Some(Action::Tempo)) {
             let steps = self.notches(area.as_ref(), dy);
             if steps != 0 {

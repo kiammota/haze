@@ -107,7 +107,7 @@ fn covered(r: [i32; 4], screens: &[[i32; 4]]) -> bool {
 pub fn rect_of(s: &State, w: Win) -> Option<Rect> {
     match crate::floating::placed(w) {
         Some(p) => Some((p.rect)(s)),
-        None => w.slot().map(|_| s.float_rect(w)),
+        None => s.window_state(w).map(|_| s.float_rect(w)),
     }
 }
 
@@ -117,9 +117,8 @@ fn set_pos(s: &mut State, w: Win, pos: (f32, f32)) {
     let pos = (pos.0.round(), pos.1.round());
     if let Some(p) = crate::floating::placed(w) {
         (p.set_pos)(s, pos);
-    } else if let Some(i) = w.slot() {
-        s.wins[i].rect.x = pos.0;
-        s.wins[i].rect.y = pos.1;
+    } else {
+        s.update_window(w, |ws| { ws.rect.x = pos.0; ws.rect.y = pos.1; });
     }
 }
 

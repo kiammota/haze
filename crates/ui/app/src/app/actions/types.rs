@@ -142,6 +142,8 @@ pub enum Action {
     MixerArea,
     RackArea,
     Swallow,
+    /// Client area of a plugin editor composed into the workspace.
+    InlinePlugin(usize),
     /// The value box of "Enter value..." (spec: ui/type-in-value.md).
     TypeIn(crate::typein::TiAct),
     /// The Remote control settings box (spec: ui/remote-control.md).

@@ -390,6 +390,13 @@ impl App {
                             self.state.raise(Win::Mixer);
                         }
                     }
+                    Request::Repaint(row) => {
+                        let w = Win::Hosted(row);
+                        if self.state.internal_windows().any(|(_, win)| win == w) {
+                            self.damage_rect(self.state.win_area(w));
+                        }
+                        continue;
+                    }
                     Request::Note(row, key, vel, on) => {
                         // The plugin's own keyboard plays on the live stream, like the typing keyboard.
                         if on {

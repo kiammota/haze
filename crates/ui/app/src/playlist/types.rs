@@ -161,6 +161,8 @@ pub enum Mark {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Cmd {
     Nothing,
+    /// A command in a linked plugin's currently open internal editor menu.
+    InlinePlugin(usize, usize),
     /// The tempo display menu's own part (spec: ui/tempo-menu.md).
     Tempo(crate::tempo_menu::TCmd),
     /// A knob menu's Remote control part (spec: ui/remote-control.md §1).

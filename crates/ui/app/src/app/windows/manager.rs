@@ -87,9 +87,10 @@ impl App {
         let docked_at = z.iter().rposition(|&w| self.state.is_max(w));
         for (i, &w) in z.iter().enumerate() {
             let Win::Hosted(row) = w else { continue };
+            if self.state.editor_host.inline(row).is_some() { continue; }
             let mut covers = over.clone();
             for &a in &z[i + 1..] {
-                if !matches!(a, Win::Hosted(_)) && !self.state.is_detached(a) {
+                if !matches!(a, Win::Hosted(r) if self.state.editor_host.inline(r).is_none()) && !self.state.is_detached(a) {
                     covers.push(px(self.win_bounds(a)));
                 }
             }
@@ -124,6 +125,7 @@ impl App {
         // Hosted plugin windows (rack rows and mixer slots; detached ones are not in the stack).
         let rows: Vec<usize> = self.state.session.plugins.hosted.keys().copied().collect();
         for row in rows.into_iter().filter(|&r| keep != Some(Win::Hosted(r))) {
+            self.cancel_inline_editor(row);
             self.state.editor_host.close_if_open(&mut self.state.session.plugins, row);
         }
         self.invalidate();

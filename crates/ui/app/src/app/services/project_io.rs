@@ -318,6 +318,9 @@ impl App {
                     crate::rack::sample_chosen(self, row, p);
                 }
             }
+            Then::InlineSampleSave(row) => {
+                if let Some(p) = file { self.inline_save(row, p); }
+            }
             // Cancel and the caption's Ãƒâ€” change nothing.
             Then::StretchClips(rows, method) => {
                 if reply == Reply::Button(Answer::Ok) {

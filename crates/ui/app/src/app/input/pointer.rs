@@ -127,7 +127,12 @@ impl App {
     /// True while a drag moves a value rather than the cursor (knobs, the tempo, scroll-bar right-drags): the shell
     /// hides the cursor and keeps it where the drag started, feeding relative movement.
     pub fn cursor_locked(&self) -> bool {
-        matches!(self.drag, Some(Drag::BarZoom { .. } | Drag::BarRows { .. } | Drag::Knob { .. } | Drag::Tempo { .. }))
+        match self.drag {
+            Some(Drag::InlinePlugin { row, .. }) => {
+                self.state.editor_host.inline(row).is_some_and(|e| e.borrow().locked())
+            }
+            _ => matches!(self.drag, Some(Drag::BarZoom { .. } | Drag::BarRows { .. } | Drag::Knob { .. } | Drag::Tempo { .. })),
+        }
     }
 
     /// A double right click on a ghost note (another channel's, shown with Ghost channels on) makes its channel the

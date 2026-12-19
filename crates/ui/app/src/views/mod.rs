@@ -243,6 +243,17 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
             }),
             Win::PianoRoll => ui.part(Seg::Win(win), a, |ui| piano::paint(ui, s, r, f)),
             Win::ChannelRack => ui.part(Seg::Win(win), a, |ui| rack::paint(ui, s, f)),
+            Win::Hosted(row) if s.editor_host.inline(row).is_some() => ui.part(Seg::Win(win), a, |ui| {
+                let editor = s.editor_host.inline(row).unwrap();
+                let title = s.session.plugins.hosted.get(&row).map_or("Plugin", |h| h.name.as_str());
+                window_body(ui, r);
+                let body = window_frame(ui, win, r, title, 10.0, true);
+                if !editor.borrow().window.get().mini && body.h > 0.0 {
+                    editor.borrow_mut().paint(ui.c, body, ui.t);
+                    ui.hit(body, Action::InlinePlugin(row), "");
+                }
+                resize_zones(ui, s, win, r);
+            }),
             Win::Plugin => ui.part(Seg::Win(win), a, |ui| channel_win::paint(ui, s, f)),
             Win::Perf => ui.part(Seg::Win(win), a, |ui| perf::paint(ui, s, f)),
             Win::Tapper => ui.part(Seg::Win(win), a, |ui| tapper::paint(ui, s, f)),

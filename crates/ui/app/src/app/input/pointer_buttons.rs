@@ -366,6 +366,9 @@ impl App {
         self.raise_under_mouse();
         let (x, y) = self.mouse;
         let action = self.top_hit(x, y).map(|h| h.action.clone());
+        if let Some(Action::InlinePlugin(row)) = action {
+            return self.inline_input(row, InlineInput::Down(lemon_sampler::editor::Btn::Middle, false));
+        }
         if let Some(Action::Mix(h)) = action {
             if crate::mixer::middle(self, h) {
                 return self.invalidate();
@@ -411,6 +414,9 @@ impl App {
         self.smooth.stop();
         let (x, y) = self.mouse;
         let action = self.top_hit(x, y).map(|h| h.action.clone());
+        if let Some(Action::InlinePlugin(row)) = action {
+            return self.inline_input(row, InlineInput::Down(lemon_sampler::editor::Btn::Right, false));
+        }
         if self.state.menu_open.is_some() {
             self.state.menu_open = None;
             // With its submenu.
@@ -700,6 +706,11 @@ impl App {
             if let Some(g) = self.pl_grid {
                 crate::playlist::drag_end(self, d, g);
             }
+            return self.invalidate();
+        }
+        if let Some(Drag::InlinePlugin { row, .. }) = self.drag.clone() {
+            self.drag = None;
+            self.inline_input(row, InlineInput::Up(lemon_sampler::editor::Btn::Left));
             return self.invalidate();
         }
         let had_overlay = self.state.piano.overlay.take().is_some();

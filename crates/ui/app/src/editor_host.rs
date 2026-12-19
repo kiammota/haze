@@ -21,6 +21,10 @@ use crate::plugins::*;
 /// Apart from the instance: the plugin keeps playing whether its editor is open or not.
 #[derive(Default)]
 pub struct Editor {
+    /// Editor composed directly into the main workspace on platforms without child surfaces.
+    pub(crate) inline: Option<std::cell::RefCell<crate::app::InlineSampler>>,
+    /// Last floating geometry of the composed editor.
+    inline_state: Option<crate::app::WinState>,
     #[cfg(plugin_windows)]
     pub window: Option<FrameWindow>,
     /// Set while the open editor belongs to a Lemon plugin that joined the strip (host link).
@@ -73,6 +77,7 @@ impl Editor {
 
     /// Its window is open.
     pub fn open(&self) -> bool {
+        if self.inline.is_some() { return true; }
         #[cfg(plugin_windows)]
         return self.window.is_some();
         #[cfg(not(plugin_windows))]
@@ -88,6 +93,9 @@ impl Editor {
     /// Closes its window, the editor first (a frame destroyed under an open editor took the editor's window with it,
     /// and the plugin's own close then crashed at exit).
     fn close(&mut self) {
+        if let Some(editor) = self.inline.take() {
+            self.inline_state = Some(editor.borrow().window.get());
+        }
         #[cfg(plugin_windows)]
         {
             if let (Some(plugin), true) = (self.plugin.take(), self.window.is_some()) {
@@ -113,6 +121,8 @@ impl Drop for Editor {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Request {
     Close(usize),
+    /// An internal editor's sample or parameters changed outside the UI.
+    Repaint(usize),
     ToggleOn(usize),
     Volume(usize, f64),
     Pan(usize, f64),
@@ -250,6 +260,8 @@ pub type ChannelInfoT = ();
 /// The open editor windows and what is kept of the closed ones, by `hosted` key.
 pub struct EditorHost {
     pub editors: BTreeMap<usize, Editor>,
+    #[cfg(all(plugin_windows, target_os = "linux"))]
+    reopen: std::collections::BTreeSet<usize>,
     /// The program's window system for the editors' frames (control-plane step 10).
     #[cfg(plugin_windows)]
     pub frames: Box<dyn crate::plugin_window::Frames>,
@@ -263,6 +275,8 @@ impl Default for EditorHost {
     fn default() -> Self {
         EditorHost {
             editors: BTreeMap::new(),
+            #[cfg(all(plugin_windows, target_os = "linux"))]
+            reopen: Default::default(),
             #[cfg(plugin_windows)]
             frames: Box::new(crate::plugin_window::NoFrames),
             #[cfg(plugin_windows)]
@@ -443,9 +457,39 @@ impl EditorHost {
     /// its own (Tesla plays its sample) or show what it hears.
     pub fn editor_open(&self) -> bool {
         #[cfg(plugin_windows)]
-        return self.editors.values().any(|e| e.window.is_some());
+        return self.editors.values().any(Editor::open);
         #[cfg(not(plugin_windows))]
         false
+    }
+
+    /// A hosted editor rendered into the main surface.
+    pub(crate) fn inline(&self, row: usize) -> Option<&std::cell::RefCell<crate::app::InlineSampler>> {
+        self.editors.get(&row)?.inline.as_ref()
+    }
+
+    /// Open a linked sampler in the workspace without a native child window.
+    #[cfg(all(plugin_windows, any(target_os = "linux", test)))]
+    pub(crate) fn open_inline(&mut self, pl: &Plugins, row: usize) -> Result<(), String> {
+        use std::sync::Arc;
+        type SamplerState = (Arc<lemon_sampler::params::SamplerParams>, Arc<lemon_sampler::Shared>);
+        if self.inline(row).is_some() { return Ok(()); }
+        let Some((params, shared)) = pl.hosted.get(&row)
+            .and_then(|h| h.inline.as_ref())
+            .and_then(|v| v.downcast_ref::<SamplerState>()) else {
+            return Err("This plugin does not provide an internal editor on Wayland".into());
+        };
+        let offset = (self.editors.values().filter(|e| e.open()).count() % 8) as f32 * 20.0;
+        let e = self.editors.entry(row).or_default();
+        e.detached = false;
+        let editor = crate::app::InlineSampler::new(params.clone(), shared.clone(), offset);
+        if let Some(mut ws) = e.inline_state {
+            ws.mini = false;
+            editor.window.set(ws);
+        }
+        e.inline = Some(std::cell::RefCell::new(editor));
+        self.opens += 1;
+        e.opened = self.opens;
+        Ok(())
     }
 
     /// Opens (or raises) row `row`'s plugin window.
@@ -456,6 +500,7 @@ impl EditorHost {
         if !pl.hosted.contains_key(&row) {
             return Err("not a plugin channel".into());
         }
+        if self.inline(row).is_some() { return Ok(()); }
         if let Some(w) = self.editors.get(&row).and_then(|e| e.window.as_ref()) {
             w.raise();
             return Ok(());
@@ -464,15 +509,25 @@ impl EditorHost {
         // ui/settings-choices.md "Miscellaneous: naming, detached plugins and startup".
         if crate::prefs::check(&crate::prefs::LIMIT_EDITORS) {
             while let Some(k) = earliest_over(
-                self.editors.iter().filter(|(_, e)| e.window.is_some()).map(|(&k, e)| (k, e.opened)),
+                self.editors.iter().filter(|(_, e)| e.open()).map(|(&k, e)| (k, e.opened)),
                 MAX_EDITORS,
             ) {
                 self.close_window(pl, k);
             }
         }
         let Some(h) = pl.hosted.get(&row) else { return Err("not a plugin channel".into()) };
+        #[cfg(target_os = "linux")]
+        if owner == 0 && h.inline.is_some() && crate::app::WindowManagement::configured() != crate::app::WindowManagement::Native
+            && !(crate::app::WindowManagement::native_allowed() && self.editors.get(&row).is_some_and(|e| e.detached)) {
+            return self.open_inline(pl, row);
+        }
         let e = self.editors.entry(row).or_default();
-        if !crate::app::WindowManagement::native_allowed() {
+        // A plugin without an in-process editor may still support a native window.
+        // A Wayland parent cannot host an X11 child, so use an explicit detached fallback.
+        let native_fallback = cfg!(target_os = "linux") && owner == 0 && h.inline.is_none();
+        if native_fallback {
+            e.detached = true;
+        } else if !crate::app::WindowManagement::native_allowed() {
             e.detached = false;
         } else if crate::app::WindowManagement::configured() == crate::app::WindowManagement::Native {
             e.detached = true;
@@ -604,6 +659,27 @@ impl EditorHost {
         }
         self.sync(pl);
         let owner = pl.owner;
+        #[cfg(target_os = "linux")]
+        if owner == 0 {
+            let linked = pl.hosted.get(&row).is_some_and(|h| h.inline.is_some());
+            if !linked {
+                // Native fallback cannot be reparented to a Wayland surface.
+                return;
+            }
+            if on && self.inline(row).is_some() {
+                let e = self.editors.get_mut(&row).unwrap();
+                e.close();
+                e.detached = true;
+                self.reopen.insert(row);
+                return;
+            }
+            if !on && self.window_of(row).is_some_and(|(_, detached)| detached) {
+                self.close_window(pl, row);
+                self.editors.entry(row).or_default().detached = false;
+                self.reopen.insert(row);
+                return;
+            }
+        }
         if pl.hosted.contains_key(&row) {
             let e = self.editors.entry(row).or_default();
             e.detached = on;
@@ -627,7 +703,7 @@ impl EditorHost {
     /// Rows whose plugin window is open and docked in the main window.
     #[cfg(plugin_windows)]
     pub fn docked(&self) -> Vec<usize> {
-        self.editors.iter().filter(|(_, e)| e.window.as_ref().is_some_and(|w| !w.detached())).map(|(&r, _)| r).collect()
+        self.editors.iter().filter(|(_, e)| e.inline.is_some() || e.window.as_ref().is_some_and(|w| !w.detached())).map(|(&r, _)| r).collect()
     }
 
     /// Stacks the docked windows of `rows` (bottom to top, as in `State::z`) in that order: docked windows clip each
@@ -667,7 +743,7 @@ impl EditorHost {
     pub fn close_if_open(&mut self, pl: &mut Plugins, row: usize) -> bool {
         self.sync(pl);
         #[cfg(plugin_windows)]
-        if self.editors.get(&row).is_some_and(|e| e.window.is_some()) {
+        if self.editors.get(&row).is_some_and(Editor::open) {
             self.close_window(pl, row);
             return true;
         }
@@ -688,6 +764,19 @@ impl EditorHost {
             host::runloop::dispatch();
         }
         let mut out = Vec::new();
+        for (&row, editor) in &self.editors {
+            if editor.inline.as_ref().is_some_and(|e| e.borrow().needs_paint()) {
+                out.push(Request::Repaint(row));
+            }
+        }
+        #[cfg(all(plugin_windows, target_os = "linux"))]
+        for row in std::mem::take(&mut self.reopen) {
+            if let Some(info) = info(row) {
+                if let Err(err) = self.open_window(pl, row, info) {
+                    eprintln!("haze: could not reopen plugin editor: {err}");
+                }
+            }
+        }
         let mut close: Vec<usize> = Vec::new();
         #[cfg(all(plugin_windows, any(windows, target_os = "macos")))]
         let mut rescale: Vec<(usize, f32)> = Vec::new();
@@ -1035,6 +1124,7 @@ mod frame_tests {
         let mut host = EditorHost::default();
         host.frames = Box::new(Recording(log.clone()));
         let mut pl = Plugins::default();
+        pl.owner = 1;
         pl.scale = 1.0;
         let desc = desc();
         let p = Arc::new(Mutex::new(Editing { desc, open: false }));

@@ -9,6 +9,10 @@ mod global;
 pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
     let grid = app.pl_grid();
     let was = app.state.playlist.popup.take();
+    if let Cmd::InlinePlugin(row, index) = cmd {
+        app.inline_pick(row, index);
+        return None;
+    }
     // Commands that need the whole app.
     let cmd = match global::run_global(app, cmd, grid, was) {
         std::ops::ControlFlow::Break(msg) => return msg,
@@ -20,6 +24,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
     let grid_wh = grid.map_or((1400.0, 800.0), |g| (g.w, g.h));
     let msg = match cmd {
         Cmd::Nothing
+        | Cmd::InlinePlugin(..)
         | Cmd::Pick(..)
         | Cmd::Browser(_)
         | Cmd::Plugin(_)
