@@ -2,6 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::{Rc, Weak};
 
 use lemon_sampler::editor as sampler;
 use session::plugins::inline_editor as api;
@@ -9,30 +10,40 @@ use ui::{Canvas, Rect};
 
 use crate::app::{InlineInput, WinState};
 
+type EditorScratch = RefCell<Option<(Canvas, Vec<u32>)>>;
+
 thread_local! {
     // Legacy editors paint in local coordinates. Share one high-water canvas across all
-    // editors instead of retaining a separate framebuffer and pixel buffer per window.
-    static SCRATCH: RefCell<Option<(Canvas, Vec<u32>)>> = const { RefCell::new(None) };
+    // open editors without retaining it after the last editor closes.
+    static SCRATCH: RefCell<Weak<EditorScratch>> = const { RefCell::new(Weak::new()) };
 }
 
-fn with_editor_scratch(w: u32, h: u32, draw: impl FnOnce(&mut Canvas, &mut [u32])) {
-    let Some(len) = (w as usize).checked_mul(h as usize) else { return };
+fn shared_editor_scratch() -> Rc<EditorScratch> {
     SCRATCH.with(|slot| {
         let mut slot = slot.borrow_mut();
-        if slot.is_none() {
-            let Ok(canvas) = Canvas::new(w, h, 1.0) else { return };
-            *slot = Some((canvas, Vec::new()));
-        }
-        let (canvas, pixels) = slot.as_mut().unwrap();
-        let (cw, ch) = (canvas.pixmap.width(), canvas.pixmap.height());
-        if cw < w || ch < h {
-            canvas.resize(cw.max(w), ch.max(h), 1.0);
-        }
-        if canvas.pixmap.width() < w || canvas.pixmap.height() < h { return; }
-        if len > pixels.len() && pixels.try_reserve(len - pixels.len()).is_err() { return; }
-        pixels.resize(len, 0);
-        draw(canvas, pixels);
-    });
+        if let Some(scratch) = slot.upgrade() { return scratch; }
+        let scratch = Rc::new(RefCell::new(None));
+        *slot = Rc::downgrade(&scratch);
+        scratch
+    })
+}
+
+fn with_editor_scratch(scratch: &EditorScratch, w: u32, h: u32, draw: impl FnOnce(&mut Canvas, &mut [u32])) {
+    let Some(len) = (w as usize).checked_mul(h as usize) else { return };
+    let mut slot = scratch.borrow_mut();
+    if slot.is_none() {
+        let Ok(canvas) = Canvas::new(w, h, 1.0) else { return };
+        *slot = Some((canvas, Vec::new()));
+    }
+    let (canvas, pixels) = slot.as_mut().unwrap();
+    let (cw, ch) = (canvas.pixmap.width(), canvas.pixmap.height());
+    if cw < w || ch < h {
+        canvas.resize(cw.max(w), ch.max(h), 1.0);
+    }
+    if canvas.pixmap.width() < w || canvas.pixmap.height() < h { return; }
+    if len > pixels.len() && pixels.try_reserve(len - pixels.len()).is_err() { return; }
+    pixels.resize(len, 0);
+    draw(canvas, pixels);
 }
 
 pub(crate) enum InlineEditor {
@@ -125,6 +136,7 @@ pub(crate) struct HostedEditor {
     window: Cell<WinState>,
     viewport: Rect,
     view: Box<dyn api::Editor>,
+    scratch: Rc<EditorScratch>,
     last_revision: Option<u64>,
     notified_revision: Option<u64>,
     locked: bool,
@@ -164,6 +176,7 @@ impl HostedEditor {
             }),
             viewport: Rect::default(),
             view,
+            scratch: shared_editor_scratch(),
             last_revision: None,
             notified_revision: None,
             locked: false,
@@ -189,7 +202,7 @@ impl HostedEditor {
         }
         canvas.push_clip(body);
         canvas.fill_rect(body, palette.window_title);
-        with_editor_scratch(w, h, |scratch, pixels| {
+        with_editor_scratch(&self.scratch, w, h, |scratch, pixels| {
             scratch.with_viewport(w, h, |scratch| {
                 scratch.clear(palette.window_title);
                 self.view.paint(scratch, palette);
@@ -694,14 +707,18 @@ mod tests {
 
     #[test]
     fn editors_share_a_canvas_and_copy_only_their_bounds() {
+        let first = shared_editor_scratch();
+        let second = shared_editor_scratch();
+        assert!(Rc::ptr_eq(&first, &second));
+        let weak = Rc::downgrade(&first);
         let mut allocation = std::ptr::null();
-        with_editor_scratch(32, 16, |canvas, pixels| {
+        with_editor_scratch(&first, 32, 16, |canvas, pixels| {
             allocation = canvas.pixmap.data().as_ptr();
             canvas.fill_rect(Rect::new(0.0, 0.0, 32.0, 16.0), ui::Color::rgb(0xff0000));
             canvas.copy_region_to_xrgb_at(pixels, 32, (0, 0, 32, 16), (0, 0));
             assert!(pixels.iter().all(|p| *p == 0xff0000));
         });
-        with_editor_scratch(8, 4, |canvas, pixels| {
+        with_editor_scratch(&second, 8, 4, |canvas, pixels| {
             assert_eq!(canvas.pixmap.data().as_ptr(), allocation);
             canvas.with_viewport(8, 4, |canvas| {
                 canvas.begin_frame(None);
@@ -712,11 +729,16 @@ mod tests {
             assert_eq!(pixels.len(), 32);
             assert!(pixels.iter().all(|p| *p == 0x00ff00));
         });
-        with_editor_scratch(8, 4, |canvas, pixels| {
+        with_editor_scratch(&first, 8, 4, |canvas, pixels| {
             assert_eq!(canvas.pixmap.data().as_ptr(), allocation);
             canvas.copy_region_to_xrgb_at(pixels, 8, (0, 0, 8, 4), (0, 0));
             assert!(pixels.iter().all(|p| *p == 0x00ff00));
         });
+        drop(first);
+        assert!(weak.upgrade().is_some());
+        drop(second);
+        assert!(weak.upgrade().is_none());
+        assert!(shared_editor_scratch().borrow().is_none());
     }
 
     struct KeyboardEditor(std::sync::Arc<std::sync::Mutex<Vec<api::Input>>>);
