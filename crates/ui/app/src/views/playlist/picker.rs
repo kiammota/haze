@@ -302,8 +302,13 @@ pub(super) fn overview(ui: &mut Ui, s: &State, over: Rect, total_ticks: f32) {
         let mut colors = std::collections::HashMap::new();
         for (i, c) in cs.iter().enumerate() {
             let c = pl::display_clip(s, i, c);
-            let key = match c.source { model::ClipSource::Pattern(n) => (false, n), model::ClipSource::Channel(n) => (true, n) };
-            let col = *colors.entry(key).or_insert_with(|| pl::source_color(&s.session, c.source).map(rgb).unwrap_or(ui.t.clip).shade(0.2));
+            let key = match c.source {
+                model::ClipSource::Pattern(n) => (false, n),
+                model::ClipSource::Channel(n) => (true, n),
+            };
+            let col = *colors
+                .entry(key)
+                .or_insert_with(|| pl::source_color(&s.session, c.source).map(rgb).unwrap_or(ui.t.clip).shade(0.2));
             let y = over.y + 3.0 + f32::from(c.track - top) / span * (over.h - 6.0);
             ui.c.fill_rect(
                 Rect::new(over.x + c.position as f32 * k, y, (c.length as f32 * k).max(1.0), row_h),

@@ -91,7 +91,12 @@ pub(super) fn stack_edges(ui: &mut Ui, s: &State, g: &PGeom, grid: Rect) {
     let t = ui.t;
     // Clips in view, by track, in painting order (a collapsed group's strip shows none).
     let mut tracks: std::collections::BTreeMap<u16, Vec<Rect>> = std::collections::BTreeMap::new();
-    for c in pl::clips(&s.session).iter().enumerate().map(|(i, c)| pl::display_clip(s, i, c)).filter(|c| !g.rows.strip(c.track)) {
+    for c in pl::clips(&s.session)
+        .iter()
+        .enumerate()
+        .map(|(i, c)| pl::display_clip(s, i, c))
+        .filter(|c| !g.rows.strip(c.track))
+    {
         let r = g.clip_rect(c);
         if r.right() > grid.x && r.x < grid.right() && r.bottom() > grid.y && r.y < grid.bottom() {
             tracks.entry(c.track).or_default().push(r);
@@ -450,7 +455,12 @@ mod waveform_tests {
         let palette = theme::Palette::default();
         let mut level = 0.0;
         for i in 0..40 {
-            let target = match i { 3..=8 => 0.08, 12..=17 => 0.35, 21..=26 => 0.95, _ => 0.0 };
+            let target = match i {
+                3..=8 => 0.08,
+                12..=17 => 0.35,
+                21..=26 => 0.95,
+                _ => 0.0,
+            };
             level = ui::kit::signal_light(level, target, 0.02);
             let x = i as f32 * 10.0;
             let header = ui::Rect::new(x, 10.0, 10.0, 65.0);
@@ -492,8 +502,6 @@ mod waveform_tests {
         let quiet = engine::Sample { rate: 48000, left: vec![0.125], right: vec![-0.125] };
         assert_eq!(crate::file_drop::waveform(&quiet).range(0, 1), Some((-0.125, 0.125)));
     }
-
-
 }
 
 /// Sample a fade only across the visible grid, preserving its position in the full clip.

@@ -156,13 +156,23 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     // Overview (horizontal scroll bar with a miniature of the clips) + ruler. The song extends 16 bars past
     // its last clip, at least 100 bars; 500 tracks.
     let clips = pl::clips(&s.session);
-    let automation: HashSet<u16> = s.session.project.channels.iter()
-        .filter(|c| c.kind == model::ChannelKind::Automation).map(|c| c.index).collect();
-    let audio_tracks: HashSet<u16> = clips.iter().enumerate()
+    let automation: HashSet<u16> = s
+        .session
+        .project
+        .channels
+        .iter()
+        .filter(|c| c.kind == model::ChannelKind::Automation)
+        .map(|c| c.index)
+        .collect();
+    let audio_tracks: HashSet<u16> = clips
+        .iter()
+        .enumerate()
         .map(|(i, c)| pl::display_clip(s, i, c))
         .filter(|c| matches!(c.source, model::ClipSource::Channel(ch) if !automation.contains(&ch)))
-        .map(|c| c.track).collect();
-    let last = clips.iter().enumerate().map(|(i, c)| pl::display_clip(s, i, c).end() as f32 / proj_bar).fold(0.0, f32::max);
+        .map(|c| c.track)
+        .collect();
+    let last =
+        clips.iter().enumerate().map(|(i, c)| pl::display_clip(s, i, c).end() as f32 / proj_bar).fold(0.0, f32::max);
     let bars = pl::scroll_extent(last, sx, grid_w, bar_w * proj_bar / bar_t) * proj_bar / bar_t;
     let (_, vbar) = bar_sizes();
     // Use the shared geometry helper so painting and hit-testing use identical coordinates.
