@@ -48,10 +48,32 @@ const CONTROLS: [(&str, &str); 20] = [
     ("warp-amount", "Amount"),
 ];
 
+const MATRIX_CONTROLS: [(&str, &str); 16] = [
+    ("lfo1_wave", "LFO 1 shape"),
+    ("lfo1_rate", "LFO 1 rate"),
+    ("lfo2_wave", "LFO 2 shape"),
+    ("lfo2_rate", "LFO 2 rate"),
+    ("route1_source", "Source"),
+    ("route1_target", "Destination"),
+    ("route1_amount", "Amount"),
+    ("route2_source", "Source"),
+    ("route2_target", "Destination"),
+    ("route2_amount", "Amount"),
+    ("route3_source", "Source"),
+    ("route3_target", "Destination"),
+    ("route3_amount", "Amount"),
+    ("route4_source", "Source"),
+    ("route4_target", "Destination"),
+    ("route4_amount", "Amount"),
+];
+
 fn choices(id: &str) -> Option<i32> {
     match id {
         "filter-mode" => Some(5),
         "mod-mode" | "warp-mode" => Some(4),
+        "lfo1_wave" | "lfo2_wave" => Some(4),
+        _ if id.starts_with("route") && id.ends_with("_source") => Some(5),
+        _ if id.starts_with("route") && id.ends_with("_target") => Some(8),
         _ => None,
     }
 }
@@ -143,6 +165,7 @@ pub struct View {
     last_edit: Option<(&'static str, f32)>,
     last_stamp: u64,
     three_d: bool,
+    matrix_page: bool,
     draw_mode: bool,
     stroke: Option<Stroke>,
     table_changed: bool,
@@ -162,6 +185,7 @@ impl View {
             last_edit: None,
             last_stamp: 0,
             three_d: false,
+            matrix_page: false,
             draw_mode: false,
             stroke: None,
             table_changed: false,
@@ -183,6 +207,29 @@ impl View {
         } else {
             Rect::new(18.0 + (i - 15) as f32 * 104.0, 571.0, 100.0, 87.0)
         }
+    }
+
+    fn matrix_button() -> Rect {
+        Rect::new(527.0, 12.0, 115.0, 28.0)
+    }
+
+    fn matrix_control(i: usize) -> Rect {
+        if i < 4 {
+            Rect::new(18.0 + i as f32 * 156.0, 72.0, 148.0, 91.0)
+        } else {
+            let row = (i - 4) / 3;
+            let col = (i - 4) % 3;
+            let (x, w) = [(18.0, 175.0), (201.0, 199.0), (408.0, 234.0)][col];
+            Rect::new(x, 324.0 + row as f32 * 81.0, w, 69.0)
+        }
+    }
+
+    fn active_controls(&self) -> &'static [(&'static str, &'static str)] {
+        if self.matrix_page { &MATRIX_CONTROLS } else { &CONTROLS }
+    }
+
+    fn control_rect(&self, i: usize) -> Rect {
+        if self.matrix_page { Self::matrix_control(i) } else { Self::control(i) }
     }
 
     fn frame(i: usize) -> Rect {
@@ -284,7 +331,7 @@ impl View {
     }
 
     fn command(&self, x: f32, y: f32) -> Option<usize> {
-        let id = CONTROLS.iter().enumerate().find(|(i, _)| Self::control(*i).contains(x, y))?.1.0;
+        let id = self.active_controls().iter().enumerate().find(|(i, _)| self.control_rect(*i).contains(x, y))?.1.0;
         self.vals.ptrs.keys().find(|key| key.as_str() == id)?;
         self.state.params.param_map().iter().position(|(key, _, _)| key == id)
     }
@@ -302,6 +349,14 @@ impl View {
     pub fn down(&mut self, x: f32, y: f32, right: bool, double: bool, _fine: bool) {
         self.last_edit = None;
         if right {
+            return;
+        }
+        if Self::matrix_button().contains(x, y) {
+            self.matrix_page = !self.matrix_page;
+            return;
+        }
+        if self.matrix_page {
+            self.down_controls(x, y, double);
             return;
         }
         if Self::open_button().contains(x, y) {
@@ -358,8 +413,12 @@ impl View {
                 return;
             }
         }
-        for (i, &(id, _)) in CONTROLS.iter().enumerate() {
-            if Self::control(i).contains(x, y) {
+        self.down_controls(x, y, double);
+    }
+
+    fn down_controls(&mut self, x: f32, y: f32, double: bool) {
+        for (i, &(id, _)) in self.active_controls().iter().enumerate() {
+            if self.control_rect(i).contains(x, y) {
                 if let Some(count) = choices(id).filter(|_| !double) {
                     let next = (self.vals.plain(id) as i32 + 1) % count;
                     self.set(id, next as f32 / (count - 1) as f32, true);
@@ -402,8 +461,8 @@ impl View {
 
     pub fn wheel(&mut self, x: f32, y: f32, delta: f32, fine: bool) {
         self.last_edit = None;
-        for (i, &(id, _)) in CONTROLS.iter().enumerate() {
-            if Self::control(i).contains(x, y) {
+        for (i, &(id, _)) in self.active_controls().iter().enumerate() {
+            if self.control_rect(i).contains(x, y) {
                 if let Some(count) = choices(id) {
                     let next = (self.vals.plain(id) as i32 + delta.signum() as i32).clamp(0, count - 1);
                     self.set(id, next as f32 / (count - 1) as f32, true);
@@ -419,7 +478,69 @@ impl View {
         self.vals.signature()
             ^ self.state.params.table.revision()
             ^ u64::from(self.import.as_ref().is_some_and(|j| j.done.load(Ordering::Acquire)))
+            ^ (u64::from(self.matrix_page) << 62)
             ^ (palette as *const Palette as usize as u64)
+    }
+
+    fn paint_matrix(&self, c: &mut Canvas, t: &Palette) {
+        let small = Font::new(10);
+        let text = Font::new(12);
+        c.text(small.bold(), 20.0, 53.0, t.text_dim, "PER-VOICE LFOs");
+        for (i, &(id, label)) in MATRIX_CONTROLS[..4].iter().enumerate() {
+            let r = Self::matrix_control(i);
+            c.fill_rrect(r, 7.0, t.sunken_dark);
+            if choices(id).is_some() {
+                c.fill_rrect(Rect::new(r.x + 8.0, r.y + 7.0, r.w - 16.0, 31.0), 5.0, t.accent_dim);
+                c.text_center(text.bold(), Rect::new(r.x, r.y + 7.0, r.w, 31.0), t.text, &self.vals.text(id));
+            } else {
+                ui::kit::eq::arc_knob(
+                    c,
+                    r.cx(),
+                    r.y + 25.0,
+                    17.0,
+                    self.vals.norm(id),
+                    t.accent,
+                    ui::kit::State::default(),
+                );
+                c.text_center(small, Rect::new(r.x, r.y + 69.0, r.w, 15.0), t.text_dim, &self.vals.text(id));
+            }
+            c.text_center(small.bold(), Rect::new(r.x, r.y + 45.0, r.w, 16.0), t.text, label);
+        }
+        for (i, id) in ["lfo1_wave", "lfo2_wave"].iter().enumerate() {
+            let r = Rect::new(18.0 + i as f32 * 312.0, 171.0, 304.0, 98.0);
+            c.fill_rrect(r, 7.0, t.sunken_dark);
+            let plot = r.inset(9.0);
+            c.line(plot.x, plot.cy(), plot.right(), plot.cy(), 1.0, t.text_dim.with_alpha(65));
+            let wave = crate::matrix::Wave::from_index(self.vals.plain(id) as i32);
+            let mut previous = None;
+            for n in 0..=128 {
+                let p = n as f64 / 128.0;
+                let x = plot.x + p as f32 * plot.w;
+                let y = plot.cy() - wave.sample(p % 1.0) * plot.h * 0.42;
+                if let Some((px, py)) = previous {
+                    c.line(px, py, x, y, 1.7, t.accent);
+                }
+                previous = Some((x, y));
+            }
+        }
+        c.text(small.bold(), 20.0, 286.0, t.text_dim, "MODULATION ROUTES");
+        c.text(small, 408.0, 286.0, t.text_dim, "Drag amount vertically or use the wheel");
+        for (i, &(id, label)) in MATRIX_CONTROLS.iter().enumerate().skip(4) {
+            let r = Self::matrix_control(i);
+            c.fill_rrect(r, 6.0, t.sunken_dark);
+            c.text(small.bold(), r.x + 9.0, r.y + 6.0, t.text_dim, label);
+            if choices(id).is_some() {
+                let button = Rect::new(r.x + 7.0, r.y + 24.0, r.w - 14.0, 34.0);
+                c.fill_rrect(button, 5.0, t.accent_dim);
+                c.text_center(text.bold(), button, t.text, &self.vals.text(id));
+            } else {
+                let bar = Rect::new(r.x + 9.0, r.y + 32.0, r.w - 18.0, 6.0);
+                c.fill_rrect(bar, 3.0, t.window_body);
+                let x = bar.x + self.vals.norm(id) * bar.w;
+                c.fill_rrect(Rect::new(x - 3.0, bar.y - 3.0, 6.0, 12.0), 3.0, t.accent);
+                c.text_center(small, Rect::new(r.x, r.y + 45.0, r.w, 16.0), t.text, &self.vals.text(id));
+            }
+        }
     }
 
     fn filter_response(&self, c: &mut Canvas, t: &Palette) {
@@ -466,7 +587,13 @@ impl View {
         c.clear(t.window_body.mix(well, 0.3));
         c.text(Font::condensed(30, 0).bold(), 18.0, 10.0, ink, "Hazeum");
         c.text(small, 144.0, 23.0, dim, "WAVETABLE SYNTHESIS");
-        c.text_right(small, 640.0, 23.0, dim, "OSCILLATOR 01");
+        let button = Self::matrix_button();
+        c.fill_rrect(button, 5.0, if self.matrix_page { t.accent_dim } else { t.window_body });
+        c.text_center(text.bold(), button, ink, if self.matrix_page { "Oscillator" } else { "Mod matrix" });
+        if self.matrix_page {
+            self.paint_matrix(c, t);
+            return;
+        }
         let wave = Rect::new(18.0, 58.0, 453.0, 182.0);
         c.fill_rrect(wave, 9.0, well);
         c.fill_rrect(Rect::new(481.0, 58.0, 161.0, 182.0), 9.0, well);
@@ -638,6 +765,31 @@ mod tests {
         assert!(view.take_table_change());
         let table = state.params.table.snapshot();
         assert!(table.frame(3).unwrap().iter().all(|v| v.abs() < 1e-5));
+        let mut canvas = Canvas::new(SIZE.0, SIZE.1, 1.0).unwrap();
+        view.paint(&mut canvas, &theme::current());
+    }
+
+    #[test]
+    fn matrix_controls_are_registered_and_edit_the_audio_settings() {
+        let state = HazeumState { params: Arc::default() };
+        let mut view = View::new(state.clone(), None);
+        for &(id, _) in &MATRIX_CONTROLS {
+            assert!(view.vals.ptrs.contains_key(id), "{id}");
+        }
+        let button = View::matrix_button();
+        view.down(button.cx(), button.cy(), false, false, false);
+        assert!(view.matrix_page);
+        let source = View::matrix_control(4);
+        view.down(source.cx(), source.cy(), false, false, false);
+        let target = View::matrix_control(5);
+        for _ in 0..3 {
+            view.down(target.cx(), target.cy(), false, false, false);
+        }
+        view.set("route1_amount", 1.0, true);
+        let route = state.params.settings().matrix.routes[0];
+        assert_eq!(route.source, crate::matrix::Source::Lfo1);
+        assert_eq!(route.target, crate::matrix::Target::Level);
+        assert_eq!(route.amount, 1.0);
         let mut canvas = Canvas::new(SIZE.0, SIZE.1, 1.0).unwrap();
         view.paint(&mut canvas, &theme::current());
     }

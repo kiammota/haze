@@ -10,6 +10,7 @@ pub mod editor;
 #[cfg(feature = "editor")]
 mod import;
 pub mod filter;
+pub mod matrix;
 pub mod modulation;
 pub mod params;
 pub mod synth;

@@ -6,7 +6,7 @@
 
 use plugkit::inline::{Button, Editor, Gesture, Input, Output};
 
-use super::{View, CONTROLS, SIZE};
+use super::{View, CONTROLS, MATRIX_CONTROLS, SIZE};
 
 const IMPORT_FILE: u32 = 1;
 
@@ -36,8 +36,10 @@ impl Editor for View {
     fn input(&mut self, event: Input) -> Vec<Output> {
         match event {
             Input::Down { x, y, button: Button::Right, .. } => {
-                if let Some((i, _)) = CONTROLS.iter().enumerate().find(|(i, _)| Self::control(*i).contains(x, y)) {
-                    return vec![Output::TypeIn { id: CONTROLS[i].0.into(), x, y }];
+                if let Some((i, _)) =
+                    self.active_controls().iter().enumerate().find(|(i, _)| self.control_rect(*i).contains(x, y))
+                {
+                    return vec![Output::TypeIn { id: self.active_controls()[i].0.into(), x, y }];
                 }
                 Vec::new()
             }
@@ -100,7 +102,8 @@ impl Editor for View {
                 out
             }
             Input::Text { id, value } => {
-                let Some(&(id, _)) = CONTROLS.iter().find(|(name, _)| param_hash(name) == id) else {
+                let Some(&(id, _)) = CONTROLS.iter().chain(&MATRIX_CONTROLS).find(|(name, _)| param_hash(name) == id)
+                else {
                     return Vec::new();
                 };
                 let Some(value) = self.vals.parse(id, &value) else { return Vec::new() };
@@ -120,6 +123,7 @@ impl Editor for View {
             ^ self.state.params.table.revision().rotate_left(17)
             ^ (u64::from(self.import.as_ref().is_some_and(|j| j.done.load(std::sync::atomic::Ordering::Acquire))) << 63)
             ^ u64::from(self.three_d)
+            ^ (u64::from(self.matrix_page) << 1)
     }
 }
 

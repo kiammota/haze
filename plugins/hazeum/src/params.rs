@@ -9,6 +9,60 @@ use nih_plug::prelude::*;
 #[cfg(feature = "editor")]
 use plugkit::live::LiveEdits;
 
+fn choice(name: &str, labels: &'static [&'static str]) -> IntParam {
+    IntParam::new(name, 0, IntRange::Linear { min: 0, max: labels.len() as i32 - 1 })
+        .with_value_to_string(Arc::new(move |v| labels[v.clamp(0, labels.len() as i32 - 1) as usize].into()))
+        .with_string_to_value(Arc::new(move |s| {
+            labels.iter().position(|v| v.eq_ignore_ascii_case(s.trim())).map(|i| i as i32)
+        }))
+}
+
+#[derive(Params)]
+pub struct LfoParams {
+    #[id = "wave"]
+    pub wave: IntParam,
+    #[id = "rate"]
+    pub rate: FloatParam,
+}
+
+impl Default for LfoParams {
+    fn default() -> Self {
+        Self {
+            wave: choice("Shape", &["Sine", "Triangle", "Ramp", "Square"]),
+            rate: FloatParam::new(
+                "Rate",
+                1.0,
+                FloatRange::Skewed { min: 0.02, max: 40.0, factor: FloatRange::skew_factor(-2.0) },
+            )
+            .with_unit(" Hz"),
+        }
+    }
+}
+
+#[derive(Params)]
+pub struct RouteParams {
+    #[id = "source"]
+    pub source: IntParam,
+    #[id = "target"]
+    pub target: IntParam,
+    #[id = "amount"]
+    pub amount: FloatParam,
+}
+
+impl Default for RouteParams {
+    fn default() -> Self {
+        Self {
+            source: choice("Source", &["Off", "LFO 1", "LFO 2", "Velocity", "Key"]),
+            target: choice("Destination", &["Off", "Frame", "Pitch", "Level", "Pan", "Cutoff", "FM depth", "Warp"]),
+            amount: FloatParam::new("Amount", 0.0, FloatRange::Linear { min: -1.0, max: 1.0 })
+                .with_value_to_string(Arc::new(|v| format!("{:+.1}%", v * 100.0)))
+                .with_string_to_value(Arc::new(|s| {
+                    s.trim().trim_end_matches('%').trim().parse::<f32>().ok().map(|v| v / 100.0)
+                })),
+        }
+    }
+}
+
 #[derive(Params)]
 pub struct WaveParams {
     #[id = "frame-size"]
@@ -53,6 +107,18 @@ pub struct WaveParams {
     pub warp_mode: IntParam,
     #[id = "warp-amount"]
     pub warp_amount: FloatParam,
+    #[nested(id_prefix = "lfo1", group = "LFO 1")]
+    pub lfo1: LfoParams,
+    #[nested(id_prefix = "lfo2", group = "LFO 2")]
+    pub lfo2: LfoParams,
+    #[nested(id_prefix = "route1", group = "Route 1")]
+    pub route1: RouteParams,
+    #[nested(id_prefix = "route2", group = "Route 2")]
+    pub route2: RouteParams,
+    #[nested(id_prefix = "route3", group = "Route 3")]
+    pub route3: RouteParams,
+    #[nested(id_prefix = "route4", group = "Route 4")]
+    pub route4: RouteParams,
     /// Current host rate for the response display.
     pub rate: AtomicU32,
     #[persist = "wavetable"]
@@ -78,13 +144,6 @@ impl Default for WaveParams {
                 FloatRange::Skewed { min: 0.001, max: 5.0, factor: FloatRange::skew_factor(-2.0) },
             )
             .with_unit(" s")
-        };
-        let choice = |name: &str, labels: &'static [&'static str]| {
-            IntParam::new(name, 0, IntRange::Linear { min: 0, max: labels.len() as i32 - 1 })
-                .with_value_to_string(Arc::new(move |v| labels[v.clamp(0, labels.len() as i32 - 1) as usize].into()))
-                .with_string_to_value(Arc::new(move |s| {
-                    labels.iter().position(|v| v.eq_ignore_ascii_case(s.trim())).map(|i| i as i32)
-                }))
         };
         Self {
             frame_size: IntParam::new("Import frame size", 3, IntRange::Linear { min: 0, max: 4 })
@@ -140,6 +199,12 @@ impl Default for WaveParams {
             mod_depth: fraction("Modulation depth", 0.0),
             warp_mode: choice("Phase warp", &["Off", "Bend", "Asymmetric", "Fold"]),
             warp_amount: fraction("Warp amount", 0.0),
+            lfo1: Default::default(),
+            lfo2: Default::default(),
+            route1: Default::default(),
+            route2: Default::default(),
+            route3: Default::default(),
+            route4: Default::default(),
             rate: AtomicU32::new(48000.0f32.to_bits()),
             table: Default::default(),
             #[cfg(feature = "editor")]
@@ -151,14 +216,14 @@ impl Default for WaveParams {
 impl WaveParams {
     pub fn settings(&self) -> crate::synth::Settings {
         macro_rules! value {
-            ($field:ident) => {{
+            ($($field:ident).+) => {{
                 #[cfg(feature = "editor")]
                 {
-                    self.live.value(&self.$field)
+                    self.live.value(&self.$($field).+)
                 }
                 #[cfg(not(feature = "editor"))]
                 {
-                    self.$field.value()
+                    self.$($field).+.value()
                 }
             }};
         }
@@ -184,6 +249,40 @@ impl WaveParams {
                 depth: value!(mod_depth),
                 warp: crate::modulation::Warp::from_index(value!(warp_mode)),
                 amount: value!(warp_amount),
+            },
+            matrix: crate::matrix::Settings {
+                lfos: [
+                    crate::matrix::Lfo {
+                        wave: crate::matrix::Wave::from_index(value!(lfo1.wave)),
+                        rate: value!(lfo1.rate),
+                    },
+                    crate::matrix::Lfo {
+                        wave: crate::matrix::Wave::from_index(value!(lfo2.wave)),
+                        rate: value!(lfo2.rate),
+                    },
+                ],
+                routes: [
+                    crate::matrix::Route {
+                        source: crate::matrix::Source::from_index(value!(route1.source)),
+                        target: crate::matrix::Target::from_index(value!(route1.target)),
+                        amount: value!(route1.amount),
+                    },
+                    crate::matrix::Route {
+                        source: crate::matrix::Source::from_index(value!(route2.source)),
+                        target: crate::matrix::Target::from_index(value!(route2.target)),
+                        amount: value!(route2.amount),
+                    },
+                    crate::matrix::Route {
+                        source: crate::matrix::Source::from_index(value!(route3.source)),
+                        target: crate::matrix::Target::from_index(value!(route3.target)),
+                        amount: value!(route3.amount),
+                    },
+                    crate::matrix::Route {
+                        source: crate::matrix::Source::from_index(value!(route4.source)),
+                        target: crate::matrix::Target::from_index(value!(route4.target)),
+                        amount: value!(route4.amount),
+                    },
+                ],
             },
         }
     }
