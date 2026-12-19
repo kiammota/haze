@@ -198,6 +198,13 @@ pub struct View {
     three_d: bool,
     matrix_page: bool,
     effects_page: bool,
+    scope_page: bool,
+    scope_start: u64,
+    scope_generation: u64,
+    scope_hop: u64,
+    spectrogram: visualization::Spectrogram,
+    spectra: [visualization::Spectrum; 2],
+    scope_wave: [[f32; crate::scope::WINDOW]; 2],
     preset: Option<(usize, u64, u64)>,
     preset_edits: Option<Vec<(String, f32)>>,
     draw_mode: bool,
@@ -226,6 +233,13 @@ impl View {
             three_d: false,
             matrix_page: false,
             effects_page: false,
+            scope_page: false,
+            scope_start: 0,
+            scope_generation: 0,
+            scope_hop: 0,
+            spectrogram: visualization::Spectrogram::new(64, 32, -80.0, 0.0),
+            spectra: std::array::from_fn(|_| visualization::Spectrum::new(crate::scope::WINDOW)),
+            scope_wave: [[0.0; crate::scope::WINDOW]; 2],
             preset,
             preset_edits: None,
             draw_mode: false,
@@ -261,6 +275,78 @@ impl View {
 
     fn effects_button() -> Rect {
         Rect::new(270.0, 12.0, 91.0, 28.0)
+    }
+
+    fn scope_button() -> Rect {
+        Rect::new(140.0, 12.0, 120.0, 28.0)
+    }
+
+    fn set_scope(&mut self, enabled: bool) {
+        if self.scope_page == enabled {
+            return;
+        }
+        self.scope_page = enabled;
+        if enabled {
+            self.state.scope.subscribe();
+            self.scope_start = self.state.scope.position();
+            self.scope_generation = self.state.scope.generation();
+            self.scope_hop = self.scope_start / crate::scope::HOP;
+            self.spectrogram.clear();
+        } else {
+            self.state.scope.unsubscribe();
+        }
+    }
+
+    fn analyze_scope(&mut self) {
+        if !self.scope_page {
+            return;
+        }
+        use crate::scope::{HOP, WINDOW};
+        let generation = self.state.scope.generation();
+        if generation != self.scope_generation {
+            self.scope_generation = generation;
+            self.scope_start = 0;
+            self.scope_hop = 0;
+            self.spectrogram.clear();
+        }
+        let current = self.state.scope.position() / HOP;
+        if current <= self.scope_hop {
+            return;
+        }
+        let first =
+            (self.scope_hop + 1).max(current.saturating_sub(7)).max((self.scope_start + WINDOW as u64).div_ceil(HOP));
+        let rate = f32::from_bits(self.state.params.rate.load(Ordering::Relaxed));
+        for hop in first..=current {
+            if self.state.scope.snapshot(hop * HOP, &mut self.scope_wave) {
+                for ch in 0..2 {
+                    self.spectra[ch].analyze(&self.scope_wave[ch]);
+                }
+                self.spectrogram.push(&[&self.spectra[0], &self.spectra[1]], rate);
+            }
+        }
+        self.scope_hop = current;
+    }
+
+    fn paint_scope(&mut self, c: &mut Canvas, t: &Palette) {
+        self.analyze_scope();
+        let small = Font::new(10).bold();
+        c.text(small, 20.0, 55.0, t.text_dim, "STEREO SPECTROGRAM");
+        self.spectrogram.draw(c, Rect::new(18.0, 77.0, 624.0, 350.0), [t.sunken_dark, t.accent, t.text]);
+        c.text(small, 20.0, 440.0, t.text_dim, "SPECTRUM");
+        c.text(small, 340.0, 440.0, t.text_dim, "OSCILLOSCOPE");
+        let a = Rect::new(18.0, 461.0, 304.0, 179.0);
+        let b = Rect::new(338.0, 461.0, 304.0, 179.0);
+        c.fill_rect(a, t.sunken_dark);
+        c.fill_rect(b, t.sunken_dark);
+        let rate = f32::from_bits(self.state.params.rate.load(Ordering::Relaxed));
+        let bins: [f32; 192] = std::array::from_fn(|i| {
+            let lo = visualization::log_frequency(i as f32 / 192.0, 20.0, (rate * 0.49).min(20000.0));
+            let hi = visualization::log_frequency((i + 1) as f32 / 192.0, 20.0, (rate * 0.49).min(20000.0));
+            20.0 * self.spectra.iter().map(|s| s.band(lo, hi, rate)).fold(1e-8_f32, f32::max).log10()
+        });
+        visualization::spectrum_db(c, a.inset(6.0), &bins, -80.0, 0.0, t.accent);
+        visualization::oscilloscope(c, b.inset(6.0), &self.scope_wave[0], t.accent);
+        visualization::oscilloscope(c, b.inset(6.0), &self.scope_wave[1], t.text_dim.with_alpha(100));
     }
 
     fn preset_bar() -> Rect {
@@ -315,7 +401,7 @@ impl View {
     }
 
     fn route_target(&self, x: f32, y: f32) -> Option<i32> {
-        if self.matrix_page || self.effects_page {
+        if self.matrix_page || self.effects_page || self.scope_page {
             return None;
         }
         let (i, _) = CONTROLS.iter().enumerate().find(|(i, _)| Self::control(*i).contains(x, y))?;
@@ -373,7 +459,9 @@ impl View {
     }
 
     fn active_controls(&self) -> &'static [(&'static str, &'static str)] {
-        if self.effects_page {
+        if self.scope_page {
+            &[]
+        } else if self.effects_page {
             &EFFECT_CONTROLS
         } else if self.matrix_page {
             &MATRIX_CONTROLS
@@ -518,18 +606,29 @@ impl View {
             self.set("oversampling", ((self.vals.plain("oversampling") as i32 + 1) % 3) as f32 / 2.0, true);
             return;
         }
+        if Self::scope_button().contains(x, y) {
+            self.set_scope(!self.scope_page);
+            self.matrix_page = false;
+            self.effects_page = false;
+            return;
+        }
         if Self::matrix_button().contains(x, y) {
+            self.set_scope(false);
             self.matrix_page = !self.matrix_page;
             self.effects_page = false;
             return;
         }
         if Self::effects_button().contains(x, y) {
+            self.set_scope(false);
             self.effects_page = !self.effects_page;
             self.matrix_page = false;
             return;
         }
         if Self::preset_bar().contains(x, y) {
             self.step_preset(x < Self::preset_bar().x + 38.0);
+            return;
+        }
+        if self.scope_page {
             return;
         }
         if self.matrix_page || self.effects_page {
@@ -676,7 +775,18 @@ impl View {
             ^ u64::from(self.import.as_ref().is_some_and(|j| j.done.load(Ordering::Acquire)))
             ^ (u64::from(self.matrix_page) << 62)
             ^ (u64::from(self.effects_page) << 61)
+            ^ self.scope_revision()
             ^ (palette as *const Palette as usize as u64)
+    }
+
+    fn scope_revision(&self) -> u64 {
+        if self.scope_page {
+            (self.state.scope.position() / 2048)
+                .wrapping_add(self.state.scope.generation().rotate_left(32))
+                .wrapping_add(1 << 60)
+        } else {
+            0
+        }
     }
 
     fn paint_matrix(&self, c: &mut Canvas, t: &Palette) {
@@ -795,7 +905,9 @@ impl View {
         let accent = t.accent;
         c.clear(t.window_body.mix(well, 0.3));
         c.text(Font::condensed(30, 0).bold(), 18.0, 10.0, ink, "Hazeum");
-        c.text(small, 144.0, 23.0, dim, "WAVETABLE SYNTHESIS");
+        let scope = Self::scope_button();
+        c.fill_rrect(scope, 5.0, if self.scope_page { t.accent_dim } else { t.window_body });
+        c.text_center(small.bold(), scope, ink, "Scope");
         let effects = Self::effects_button();
         c.fill_rrect(effects, 5.0, if self.effects_page { t.accent_dim } else { t.window_body });
         c.text_center(text.bold(), effects, ink, if self.effects_page { "Oscillator" } else { "Effects" });
@@ -816,6 +928,10 @@ impl View {
             ink,
             &format!("Preset  /  {name}"),
         );
+        if self.scope_page {
+            self.paint_scope(c, t);
+            return;
+        }
         if self.matrix_page {
             self.paint_matrix(c, t);
             return;
@@ -941,6 +1057,7 @@ impl View {
 
 impl Drop for View {
     fn drop(&mut self) {
+        self.set_scope(false);
         // A plugin host may unload the library immediately after closing the editor.
         if let Some(job) = self.import.take() {
             let _ = job.thread.join();
@@ -957,8 +1074,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn scope_subscribes_only_while_visible_and_analyzes_stereo() {
+        let state = HazeumState::new(Arc::default());
+        let mut view = View::new(state.clone(), None);
+        assert!(!state.scope.active());
+        let button = View::scope_button();
+        view.down(button.cx(), button.cy(), false, false, false);
+        assert!(state.scope.active());
+        let left: Vec<_> = (0..4096).map(|i| (i as f32 * 0.13).sin() * 0.5).collect();
+        let right: Vec<_> = (0..4096).map(|i| (i as f32 * 0.27).sin() * 0.3).collect();
+        state.scope.write(&left, &right);
+        view.analyze_scope();
+        assert!(view.scope_hop > 0);
+        assert!(view.spectra[0].magnitudes().iter().any(|v| *v > 0.4));
+        assert!(view.spectra[1].magnitudes().iter().any(|v| *v > 0.2));
+        let mut canvas = Canvas::new(SIZE.0, SIZE.1, 1.0).unwrap();
+        view.paint(&mut canvas, &theme::current());
+        drop(view);
+        assert!(!state.scope.active());
+    }
+
+    #[test]
     fn quality_control_changes_the_audio_factor() {
-        let state = HazeumState { params: Arc::default() };
+        let state = HazeumState::new(Arc::default());
         let mut view = View::new(state.clone(), None);
         let r = View::quality_button();
         assert_eq!(state.params.oversampling(), crate::oversample::Factor::X1);
@@ -972,7 +1110,7 @@ mod tests {
     #[test]
     fn import_publishes_from_worker_and_reports_completion() {
         let fixture = crate::import::tests::Fixture::new();
-        let state = HazeumState { params: Arc::default() };
+        let state = HazeumState::new(Arc::default());
         let mut view = View::new(state.clone(), None);
         // The fixture contains two 256-sample periods.
         view.set("frame-size", 0.0, true);
@@ -988,7 +1126,7 @@ mod tests {
 
     #[test]
     fn controls_edit_the_same_state_the_audio_reads() {
-        let state = HazeumState { params: Arc::default() };
+        let state = HazeumState::new(Arc::default());
         let mut view = View::new(state.clone(), None);
         let frame = View::frame(3);
         view.down(frame.cx(), frame.cy(), false, false, false);
@@ -1025,7 +1163,7 @@ mod tests {
 
     #[test]
     fn matrix_controls_are_registered_and_edit_the_audio_settings() {
-        let state = HazeumState { params: Arc::default() };
+        let state = HazeumState::new(Arc::default());
         let mut view = View::new(state.clone(), None);
         for &(id, _) in &MATRIX_CONTROLS {
             assert!(view.vals.ptrs.contains_key(id), "{id}");

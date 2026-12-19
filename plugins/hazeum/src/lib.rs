@@ -16,6 +16,8 @@ pub mod modulation;
 pub mod oversample;
 pub mod params;
 pub mod presets;
+#[cfg(feature = "editor")]
+mod scope;
 pub mod synth;
 pub mod table;
 
@@ -35,6 +37,18 @@ pub const CLAP_ID: &str = "org.haze.hazeum";
 #[derive(Clone)]
 pub struct HazeumState {
     pub params: Arc<WaveParams>,
+    #[cfg(feature = "editor")]
+    pub(crate) scope: Arc<scope::Scope>,
+}
+
+impl HazeumState {
+    pub fn new(params: Arc<WaveParams>) -> Self {
+        Self {
+            params,
+            #[cfg(feature = "editor")]
+            scope: Arc::default(),
+        }
+    }
 }
 
 pub struct Hazeum {
@@ -43,6 +57,8 @@ pub struct Hazeum {
     retired: Option<Arc<Wavetable>>,
     synth: Renderer,
     effects: effects::Effects,
+    #[cfg(feature = "editor")]
+    scope: Arc<scope::Scope>,
     rate: f64,
 }
 
@@ -51,10 +67,21 @@ impl Default for Hazeum {
         let params: Arc<WaveParams> = Arc::default();
         let synth = Renderer::new(params.oversampling());
         let effects = effects::Effects::new(48000.0, params.effects());
-        let plugin = Self { table: params.table.snapshot(), params, retired: None, synth, effects, rate: 48000.0 };
+        #[cfg(feature = "editor")]
+        let scope = Arc::default();
+        let plugin = Self {
+            table: params.table.snapshot(),
+            params,
+            retired: None,
+            synth,
+            effects,
+            #[cfg(feature = "editor")]
+            scope,
+            rate: 48000.0,
+        };
         #[cfg(all(feature = "linked", feature = "editor"))]
         plugkit::inline::register(|| {
-            let state = HazeumState { params: plugin.params.clone() };
+            let state = HazeumState { params: plugin.params.clone(), scope: plugin.scope.clone() };
             plugkit::inline::EditorFactory(Arc::new(move || Box::new(editor::View::new(state.clone(), None))))
         });
         plugin
@@ -87,7 +114,10 @@ impl Plugin for Hazeum {
 
     #[cfg(feature = "editor")]
     fn editor(&mut self, _: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        Some(Box::new(editor::HazeumEditor::new(HazeumState { params: self.params.clone() })))
+        Some(Box::new(editor::HazeumEditor::new(HazeumState {
+            params: self.params.clone(),
+            scope: self.scope.clone(),
+        })))
     }
 
     fn initialize(&mut self, _: &AudioIOLayout, config: &BufferConfig, ctx: &mut impl InitContext<Self>) -> bool {
@@ -105,6 +135,8 @@ impl Plugin for Hazeum {
     fn reset(&mut self) {
         self.synth.reset(self.params.oversampling());
         self.effects.reset(self.params.effects());
+        #[cfg(feature = "editor")]
+        self.scope.reset();
     }
 
     fn process(
@@ -163,6 +195,10 @@ impl Plugin for Hazeum {
         self.effects.set(self.params.effects());
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             [*l, *r] = self.effects.process([*l, *r]);
+        }
+        #[cfg(feature = "editor")]
+        if self.scope.active() {
+            self.scope.write(left, right);
         }
         if self.synth.active() || self.effects.active() { ProcessStatus::KeepAlive } else { ProcessStatus::Normal }
     }

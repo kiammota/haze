@@ -142,6 +142,10 @@ impl Editor for View {
         self.drag.is_some() || self.stroke.is_some() || self.route_drag.is_some()
     }
 
+    fn animating(&self) -> bool {
+        self.scope_page
+    }
+
     fn revision(&self) -> u64 {
         self.vals.signature()
             ^ self.state.params.table.revision().rotate_left(17)
@@ -149,6 +153,7 @@ impl Editor for View {
             ^ u64::from(self.three_d)
             ^ (u64::from(self.matrix_page) << 1)
             ^ (u64::from(self.effects_page) << 2)
+            ^ self.scope_revision()
     }
 }
 
@@ -161,7 +166,7 @@ mod tests {
 
     #[test]
     fn hosted_gesture_updates_audio_and_ends_on_cancel() {
-        let state = HazeumState { params: Arc::default() };
+        let state = HazeumState::new(Arc::default());
         let mut view = View::new(state.clone(), None);
         let r = View::control(11);
         let down = Editor::input(
@@ -183,7 +188,7 @@ mod tests {
 
     #[test]
     fn effects_page_edits_the_audio_settings() {
-        let state = HazeumState { params: Arc::default() };
+        let state = HazeumState::new(Arc::default());
         let mut view = View::new(state.clone(), None);
         let page = View::effects_button();
         Editor::input(
@@ -209,7 +214,7 @@ mod tests {
     #[test]
     fn factory_presets_restore_the_table_and_send_host_gestures() {
         use crate::synth::{Note, Synth};
-        let state = HazeumState { params: Arc::default() };
+        let state = HazeumState::new(Arc::default());
         let mut view = View::new(state.clone(), None);
         assert_eq!(view.preset_index(), Some(0));
         state.params.table.edit_frame(0, &[0.0; 1024]).unwrap();
@@ -244,7 +249,7 @@ mod tests {
     #[test]
     fn dragging_a_source_creates_a_hosted_route_and_cancel_does_not() {
         use crate::matrix::{Source, Target};
-        let state = HazeumState { params: Arc::default() };
+        let state = HazeumState::new(Arc::default());
         let mut view = View::new(state.clone(), None);
         let source = View::source_button(0);
         let target = View::control(11);
