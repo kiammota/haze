@@ -93,6 +93,7 @@ pub struct SaveSnapshot {
     pub revision: u64,
     pub target: PathBuf,
     pub target_identity: Option<(u64, Option<std::time::SystemTime>)>,
+    pub hz_metadata: std::sync::Arc<hz::HazeMetadata>,
     pub project: model::Project,
     pub file: Option<flp::FlpFile>,
     pub extra: Vec<flp::Event>,
@@ -133,7 +134,16 @@ pub fn prepare_save_snapshot(
     let target_identity = std::fs::metadata(target).ok().map(|metadata| (metadata.len(), metadata.modified().ok()));
     let asset_paths = asset_paths(&ses.settings, &project);
 
-    Ok(SaveSnapshot { revision, target: target.to_path_buf(), target_identity, project, file, extra, asset_paths })
+    Ok(SaveSnapshot {
+        revision,
+        target: target.to_path_buf(),
+        target_identity,
+        hz_metadata: ses.hz_metadata.clone(),
+        project,
+        file,
+        extra,
+        asset_paths,
+    })
 }
 
 /// Executes a snapshot entirely outside the UI thread.
@@ -165,7 +175,7 @@ pub fn execute_save_snapshot(snapshot: SaveSnapshot) -> Result<u64, String> {
         let plugin_states = hz_plugin_states(&project);
         let assets = load_hz_assets(&snapshot.asset_paths)?;
         hazelog::info!("Project Save HZ writer start target={} flp_bytes={}", snapshot.target.display(), bytes.len());
-        let result = hz::write_atomic_complete(
+        let result = hz::write_atomic_complete_with_metadata(
             &snapshot.target,
             crate::version::VERSION,
             snapshot.target.file_stem().unwrap_or_default().to_string_lossy().as_ref(),
@@ -176,6 +186,7 @@ pub fn execute_save_snapshot(snapshot: SaveSnapshot) -> Result<u64, String> {
             &assets,
             &hz_compact_patterns(&project),
             &hz_compact_automations(&project),
+            &snapshot.hz_metadata,
         );
         match result {
             Ok(_) => {
@@ -262,7 +273,7 @@ pub fn write_in(
             if crate::project_files::is_hz(target) {
                 let plugin_states = hz_plugin_states(&proj);
                 let assets = load_hz_assets(&asset_paths(&ses.settings, &proj))?;
-                hz::write_atomic_complete(
+                hz::write_atomic_complete_with_metadata(
                     target,
                     crate::version::VERSION,
                     target.file_stem().unwrap_or_default().to_string_lossy().as_ref(),
@@ -273,6 +284,7 @@ pub fn write_in(
                     &assets,
                     &hz_compact_patterns(&proj),
                     &hz_compact_automations(&proj),
+                    &ses.hz_metadata,
                 )
                 .map(|_| std::fs::metadata(target).ok().map_or(b.len() as u64, |m| m.len()))
                 .map_err(|e| e.to_string())
@@ -317,6 +329,7 @@ pub fn leave_in(ses: &mut Session) {
     ses.live_synced = false;
     reset_hosted(ses);
     ses.samples = Default::default();
+    ses.hz_metadata = Default::default();
     ses.rec.forget();
     ses.perform = crate::perform::Perform::default();
     ses.pat_pos = 0;
@@ -327,8 +340,20 @@ pub fn leave_in(ses: &mut Session) {
 
 /// `project`, read from `file` at `path`, becomes the session's, after `leave_in`. The interface then sets its views
 /// (`App::open`) and starts the loading (`start_loading`).
-pub fn open_in(ses: &mut Session, file: flp::FlpFile, mut project: model::Project, path: std::path::PathBuf) {
+pub fn open_in(ses: &mut Session, file: flp::FlpFile, project: model::Project, path: std::path::PathBuf) {
+    open_in_with_metadata(ses, file, project, path, Default::default());
+}
+
+/// Adopts the metadata read by the project-loading worker along with the project.
+pub fn open_in_with_metadata(
+    ses: &mut Session,
+    file: flp::FlpFile,
+    mut project: model::Project,
+    path: std::path::PathBuf,
+    metadata: hz::HazeMetadata,
+) {
     leave_in(ses);
+    ses.hz_metadata = std::sync::Arc::new(metadata);
     // As saved (event 9); a file without it opens in song mode, as in FL 26 (spec: flp/engine-events.md "Project").
     project.song_mode = Some(project.song_mode.unwrap_or(true));
     project.current_pattern = Some(project.current_pattern.unwrap_or(1).max(1));
@@ -365,6 +390,64 @@ pub fn start_loading(ses: &mut Session) {
 /// conversion cannot handle is refused with the version it was saved by (the second part of the error).
 pub fn read(path: &Path) -> Result<(flp::FlpFile, model::Project, bool), (String, Option<String>)> {
     read_with_progress(path, |_, _| {})
+}
+
+/// A project and the metadata that must accompany it into the session.
+pub struct OpenedProject {
+    pub file: flp::FlpFile,
+    pub project: model::Project,
+    pub converted: bool,
+    pub metadata: hz::HazeMetadata,
+    pub associated_hz: Option<PathBuf>,
+    pub warning: Option<String>,
+}
+
+pub fn read_with_metadata(path: &Path) -> Result<OpenedProject, (String, Option<String>)> {
+    read_with_metadata_cancelled(path, None, |_, _| {}, || false)
+}
+
+pub fn read_with_metadata_cancelled(
+    path: &Path,
+    associated_hz: Option<&Path>,
+    mut progress: impl FnMut(&str, f32),
+    cancelled: impl Fn() -> bool,
+) -> Result<OpenedProject, (String, Option<String>)> {
+    let (file, project, converted) = read_with_progress_cancelled(path, &mut progress, &cancelled)?;
+    if cancelled() {
+        return Err(("Project opening cancelled".into(), None));
+    }
+    let mut adopted_hz = None;
+    let mut warning = None;
+    let metadata = if crate::project_files::is_hz(path) {
+        progress("Reading project metadata", 0.98);
+        let metadata =
+            hz::read_metadata(path).map_err(|error| (format!("Could not read HZ metadata: {error}"), None))?;
+        metadata
+    } else if let Some(associated) = associated_hz.filter(|_| crate::project_files::is_flp(path)) {
+        progress("Reading associated HZ metadata", 0.98);
+        match hz::read_metadata(associated) {
+            Ok(metadata) => {
+                adopted_hz = Some(associated.to_path_buf());
+                metadata
+            }
+            Err(error) => {
+                warning = Some(format!("Could not use associated HZ {}: {error}", associated.display()));
+                Default::default()
+            }
+        }
+    } else {
+        Default::default()
+    };
+    if !metadata.opaque_entries.is_empty() {
+        hazelog::warn!(
+            "HZ contains {} invalid metadata entries, preserving their bytes",
+            metadata.opaque_entries.len()
+        );
+    }
+    if cancelled() {
+        return Err(("Project opening cancelled".into(), None));
+    }
+    Ok(OpenedProject { file, project, converted, metadata, associated_hz: adopted_hz, warning })
 }
 
 /// Reads and prepares a project, reporting the current stage and its overall progress (0..=1).
@@ -517,8 +600,9 @@ pub fn mark_saved(ses: &mut Session, looks: &crate::lemon_state::Looks) {
 /// `.lemon` file keeps of the project, Patcher slots as containers, counted as saved, and loading. Returns what an
 /// interface would say, or why it could not open.
 pub fn open_headless(ses: &mut Session, path: &Path) -> Result<String, String> {
-    let (file, project, _) = read(path).map_err(|(e, _)| format!("Could not open {}: {e}", path.display()))?;
-    open_in(ses, file, project, path.to_path_buf());
+    let OpenedProject { file, project, metadata, .. } =
+        read_with_metadata(path).map_err(|(e, _)| format!("Could not open {}: {e}", path.display()))?;
+    open_in_with_metadata(ses, file, project, path.to_path_buf(), metadata);
     if let Some(f) = ses.file.take() {
         crate::lemon_state::apply_session(ses, &f);
         ses.file = Some(f);
@@ -806,6 +890,7 @@ mod tests {
             revision: 7,
             target: target.clone(),
             target_identity: None,
+            hz_metadata: Default::default(),
             project,
             file: None,
             extra: Vec::new(),
@@ -818,6 +903,123 @@ mod tests {
             Ok(_) => {}
             Err(error) => panic!("saved snapshot cannot be reread: {error}"),
         }
+    }
+
+    #[test]
+    fn hz_save_as_preserves_optional_metadata_and_refreshes_derived_fields() {
+        let dir = std::env::temp_dir().join(format!("haze-hz-metadata-save-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("source.hz");
+        let target = dir.join("copy.hz");
+        let settings = crate::settings_file::SettingsStore::memory();
+        let project = crate::projects::default_project(&settings);
+        let file = flp::project::create(&project).unwrap();
+        let bytes = file.to_bytes().unwrap();
+        let metadata = hz::HazeMetadata {
+            entries: vec![
+                hz::MetadataEntry { name: "meta/rights.json".into(), value: serde_json::json!({"license": "test"}) },
+                hz::MetadataEntry { name: "meta/custom/tag.json".into(), value: serde_json::json!({"tag": [1, 2]}) },
+                hz::MetadataEntry {
+                    name: "meta/content.json".into(),
+                    value: serde_json::json!({"source_sha256": "old", "extension": true}),
+                },
+            ],
+            opaque_entries: vec![hz::OpaqueMetadataEntry {
+                name: "meta/custom/invalid.json".into(),
+                bytes: b"{broken json".to_vec(),
+            }],
+            ..Default::default()
+        };
+        hz::write_atomic_complete_with_metadata(
+            &source,
+            "test",
+            "metadata-test",
+            project.ppq,
+            project.tempo,
+            &bytes,
+            &[],
+            &[],
+            &[],
+            &[],
+            &metadata,
+        )
+        .unwrap();
+        let OpenedProject { file, project, metadata, .. } = read_with_metadata(&source).unwrap();
+        std::fs::remove_file(&source).unwrap();
+        let settings = crate::settings_file::SettingsStore::memory();
+        let mut session =
+            crate::session::Session::new(project.clone(), crate::transport::Transport::new(None), settings);
+        open_in_with_metadata(&mut session, file, project, source, metadata);
+        let snapshot = prepare_save_snapshot(&mut session, &target, 1, Vec::new(), &mut |_| {}).unwrap();
+        execute_save_snapshot(snapshot).unwrap();
+        let metadata = hz::read_metadata(&target).unwrap();
+        let entries: std::collections::BTreeMap<_, _> =
+            metadata.entries.into_iter().map(|entry| (entry.name, entry.value)).collect();
+        assert_eq!(entries["meta/rights.json"]["license"], "test");
+        assert_eq!(entries["meta/custom/tag.json"]["tag"], serde_json::json!([1, 2]));
+        assert_eq!(entries["meta/content.json"]["extension"], true);
+        assert_ne!(entries["meta/content.json"]["source_sha256"], "old");
+        assert_eq!(metadata.opaque_entries[0].bytes, b"{broken json");
+        assert!(hz::read_project(&target).is_ok());
+        let flp_path = dir.join("other.flp");
+        std::fs::write(&flp_path, bytes).unwrap();
+        let OpenedProject { file, project, metadata, .. } = read_with_metadata(&flp_path).unwrap();
+        open_in_with_metadata(&mut session, file, project, flp_path, metadata);
+        assert!(session.hz_metadata.entries.is_empty());
+        assert!(session.hz_metadata.opaque_entries.is_empty());
+        leave_in(&mut session);
+        assert!(session.hz_metadata.entries.is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn associated_hz_metadata_is_loaded_before_adopting_the_save_target() {
+        let dir = std::env::temp_dir().join(format!("haze-associated-metadata-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("source.flp");
+        let associated = dir.join("associated.hz");
+        let settings = crate::settings_file::SettingsStore::memory();
+        let project = crate::projects::default_project(&settings);
+        let bytes = flp::project::create(&project).unwrap().to_bytes().unwrap();
+        std::fs::write(&source, &bytes).unwrap();
+        let metadata = hz::HazeMetadata {
+            entries: vec![hz::MetadataEntry {
+                name: "meta/rights.json".into(),
+                value: serde_json::json!({"license": "associated"}),
+            }],
+            ..Default::default()
+        };
+        hz::write_atomic_complete_with_metadata(
+            &associated,
+            "test",
+            "associated",
+            project.ppq,
+            project.tempo,
+            &bytes,
+            &[],
+            &[],
+            &[],
+            &[],
+            &metadata,
+        )
+        .unwrap();
+        let opened = read_with_metadata_cancelled(&source, Some(&associated), |_, _| {}, || false).unwrap();
+        assert_eq!(opened.associated_hz.as_deref(), Some(associated.as_path()));
+        assert!(opened.warning.is_none());
+        assert!(
+            opened
+                .metadata
+                .entries
+                .iter()
+                .any(|entry| { entry.name == "meta/rights.json" && entry.value["license"] == "associated" })
+        );
+        std::fs::write(&associated, b"not an HZ project").unwrap();
+        let opened = read_with_metadata_cancelled(&source, Some(&associated), |_, _| {}, || false).unwrap();
+        assert!(opened.associated_hz.is_none());
+        assert!(opened.warning.is_some());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -837,6 +1039,7 @@ mod tests {
             revision: 8,
             target: target.clone(),
             target_identity,
+            hz_metadata: Default::default(),
             project,
             file: None,
             extra: Vec::new(),

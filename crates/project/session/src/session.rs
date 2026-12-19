@@ -20,6 +20,8 @@ pub struct Session {
     pub control: crate::control::Control,
     pub file: Option<flp::FlpFile>,
     pub path: Option<PathBuf>,
+    /// Metadata belongs to the open project and remains available if its source file moves.
+    pub hz_metadata: std::sync::Arc<hz::HazeMetadata>,
     /// What playback reads outside the project changed since the playing engine last got it; `App::tick` sends it to
     /// the transport (a write to the project says so by itself: `crate::locked`).
     pub dirty: bool,
@@ -199,6 +201,7 @@ impl Session {
             control: Default::default(),
             file: None,
             path: None,
+            hz_metadata: Default::default(),
             dirty: false,
             sample_loads: Vec::new(),
             retimed: false,

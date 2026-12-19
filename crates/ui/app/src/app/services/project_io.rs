@@ -447,7 +447,7 @@ impl Drop for WakeUiWhenSaveWorkerExits {
 pub(in crate::app) struct ProjectOpening {
     pub(in crate::app) path: PathBuf,
     pub(in crate::app) result:
-        std::sync::mpsc::Receiver<Result<(flp::FlpFile, model::Project, bool), (String, Option<String>)>>,
+        std::sync::mpsc::Receiver<Result<crate::project_io::OpenedProject, (String, Option<String>)>>,
     pub(in crate::app) progress: std::sync::Arc<std::sync::Mutex<(String, f32)>>,
     pub(in crate::app) cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }

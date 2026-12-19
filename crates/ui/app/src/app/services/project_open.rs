@@ -14,10 +14,12 @@ impl App {
         if ext == "zip" {
             return crate::zipped_ui::import(self, path);
         }
+        let associated_hz =
+            if crate::project_files::is_flp(&path) { crate::recent::associated_hz(&path) } else { None };
         // Small projects finish quickly enough not to need a loading screen. Large files are read and parsed off the
         // UI thread so opening them does not freeze painting or input.
         const ASYNC_OPEN_BYTES: u64 = 2 * 1024 * 1024;
-        if std::fs::metadata(&path).is_ok_and(|m| m.len() >= ASYNC_OPEN_BYTES) {
+        if associated_hz.is_some() || std::fs::metadata(&path).is_ok_and(|m| m.len() >= ASYNC_OPEN_BYTES) {
             let (tx, result) = std::sync::mpsc::channel();
             let progress = std::sync::Arc::new(std::sync::Mutex::new(("Starting".to_string(), 0.0)));
             let worker_progress = progress.clone();
@@ -25,8 +27,9 @@ impl App {
             let worker_cancelled = cancelled.clone();
             let worker_path = path.clone();
             match std::thread::Builder::new().name("project-open".into()).spawn(move || {
-                let result = crate::project_io::read_with_progress_cancelled(
+                let result = crate::project_io::read_with_metadata_cancelled(
                     &worker_path,
+                    associated_hz.as_deref(),
                     |stage, fraction| {
                         if let Ok(mut current) = worker_progress.lock() {
                             *current = (stage.to_string(), fraction);
@@ -48,20 +51,20 @@ impl App {
                 }
             }
         }
-        let result = crate::project_io::read(&path);
+        let result = crate::project_io::read_with_metadata(&path);
         self.finish_open(path, result);
     }
 
     pub(in crate::app) fn finish_open(
         &mut self,
         path: PathBuf,
-        read: Result<(flp::FlpFile, model::Project, bool), (String, Option<String>)>,
+        read: Result<crate::project_io::OpenedProject, (String, Option<String>)>,
     ) {
         // A project in the layout used before version 24.2 is converted to the current one as it opens, and is saved in
         // that layout (spec: flp/layouts.md "Converting to the newer layout"). One the conversion cannot handle gets a
         // dialog that says so, not just a line in the hint bar.
         let (result, legacy) = match read {
-            Ok((f, p, _)) => (Ok((f, p)), None),
+            Ok(opened) => (Ok(opened), None),
             Err((e, legacy)) => (Err(e), legacy),
         };
         if let Some(v) = legacy {
@@ -79,18 +82,25 @@ impl App {
             );
         }
         match result {
-            Ok((file, project)) => {
-                crate::project_io::open_in(&mut self.state.session, file, project, path.clone());
-                if crate::project_files::is_flp(&path) {
-                    if let Some(hz) = crate::recent::associated_hz(&path).filter(|hz| hz.is_file()) {
-                        self.state.session.path = Some(hz);
-                    }
+            Ok(crate::project_io::OpenedProject { file, project, metadata, associated_hz, warning, .. }) => {
+                crate::project_io::open_in_with_metadata(
+                    &mut self.state.session,
+                    file,
+                    project,
+                    path.clone(),
+                    metadata,
+                );
+                if let Some(hz) = associated_hz {
+                    self.state.session.path = Some(hz);
                 }
                 self.forget_project_ui();
                 self.project_save_tick();
                 let s = &mut self.state;
                 crate::project_info_ui::opened(s);
-                s.message = Some(format!("Opened {}", path.display()));
+                s.message = Some(match warning {
+                    Some(warning) => format!("Opened {}. {warning}", path.display()),
+                    None => format!("Opened {}", path.display()),
+                });
                 crate::templates::remember(&path);
                 crate::recent::add(&path);
                 crate::playlist::load_view(s);

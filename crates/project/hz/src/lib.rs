@@ -144,9 +144,17 @@ pub struct MetadataEntry {
     pub value: serde_json::Value,
 }
 
+#[derive(Clone, Debug)]
+pub struct OpaqueMetadataEntry {
+    pub name: String,
+    pub bytes: Vec<u8>,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct HazeMetadata {
     pub entries: Vec<MetadataEntry>,
+    /// Unparseable metadata is retained verbatim instead of being discarded on save.
+    pub opaque_entries: Vec<OpaqueMetadataEntry>,
     pub profile: ExportProfile,
 }
 
@@ -160,6 +168,16 @@ pub enum ExportProfile {
 
 fn sha256_hex(bytes: &[u8]) -> String {
     checksum::sha256_hex(bytes)
+}
+
+fn merge_json_updates(value: &mut serde_json::Value, updates: &serde_json::Value) {
+    if let (Some(value), Some(updates)) = (value.as_object_mut(), updates.as_object()) {
+        for (key, update) in updates {
+            merge_json_updates(value.entry(key.clone()).or_insert(serde_json::Value::Null), update);
+        }
+    } else {
+        *value = updates.clone();
+    }
 }
 
 fn normalize_project_id(project_id: &str) -> String {
@@ -732,9 +750,48 @@ fn write_atomic_impl(
                 }),
             ),
         ];
+        let mut supplied_metadata = BTreeMap::new();
+        let mut supplied_opaque = BTreeMap::new();
+        let mut portable_names = std::collections::BTreeSet::new();
+        let mut register_name = |name: &str| -> Result<(), String> {
+            if !safe_name(name) || !name.starts_with("meta/") || !name.ends_with(".json") {
+                return Err(format!("invalid HZ metadata entry name: {name}"));
+            }
+            let portable_name = name.to_lowercase();
+            if !portable_names.insert(portable_name.clone())
+                || default_metadata
+                    .iter()
+                    .any(|(builtin, _)| builtin.to_lowercase() == portable_name && *builtin != name)
+            {
+                return Err(format!("duplicate HZ metadata entry: {name}"));
+            }
+            Ok(())
+        };
+        for entry in &metadata.entries {
+            register_name(&entry.name)?;
+            supplied_metadata.insert(entry.name.as_str(), entry.value.clone());
+        }
+        for entry in &metadata.opaque_entries {
+            register_name(&entry.name)?;
+            supplied_opaque.insert(entry.name.as_str(), entry.bytes.as_slice());
+        }
         let mut meta_total = 0u64;
-        for (name, value) in &default_metadata {
-            let bytes = serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?;
+        for (name, generated) in &default_metadata {
+            let bytes = if let Some(opaque) = supplied_opaque.remove(name) {
+                opaque.to_vec()
+            } else {
+                let value = match supplied_metadata.remove(name) {
+                    Some(mut existing) => {
+                        // These fields describe the newly written file and must reflect this save.
+                        if matches!(*name, "meta/content.json" | "meta/privacy.json" | "meta/software.json") {
+                            merge_json_updates(&mut existing, generated);
+                        }
+                        existing
+                    }
+                    None => generated.clone(),
+                };
+                serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?
+            };
             if bytes.len() as u64 > limits::LIMITS.max_metadata_json_bytes {
                 return Err("HZ metadata JSON exceeds the safe size limit".into());
             }
@@ -744,11 +801,14 @@ fn write_atomic_impl(
             }
             write_entry(&mut zip, name, &bytes, &mut chunks, "metadata", 1)?;
         }
-        for entry in &metadata.entries {
-            if !entry.name.starts_with("meta/custom/") || !entry.name.ends_with(".json") {
-                return Err(format!("invalid HZ metadata entry name: {}", entry.name));
-            }
-            let bytes = serde_json::to_vec_pretty(&entry.value).map_err(|e| e.to_string())?;
+        let remaining = supplied_metadata
+            .into_iter()
+            .map(|(name, value)| {
+                serde_json::to_vec_pretty(&value).map(|bytes| (name, bytes)).map_err(|e| e.to_string())
+            })
+            .chain(supplied_opaque.into_iter().map(|(name, bytes)| Ok((name, bytes.to_vec()))));
+        for entry in remaining {
+            let (name, bytes) = entry?;
             if bytes.len() as u64 > limits::LIMITS.max_metadata_json_bytes {
                 return Err("HZ metadata JSON exceeds the safe size limit".into());
             }
@@ -756,7 +816,7 @@ fn write_atomic_impl(
             if meta_total > limits::LIMITS.max_meta_total_bytes {
                 return Err("HZ metadata exceeds the safe size limit".into());
             }
-            write_entry(&mut zip, &entry.name, &bytes, &mut chunks, "metadata", 1)?;
+            write_entry(&mut zip, name, &bytes, &mut chunks, "metadata", 1)?;
         }
         write_entry_incremental(
             &mut zip,
@@ -1271,6 +1331,34 @@ pub fn read_manifest_and_index(target: &Path) -> Result<(Manifest, Index), Strin
         }
     }
     Ok((manifest, index))
+}
+
+/// Reads optional metadata for preservation when a project is saved or copied.
+/// Invalid JSON is retained as opaque bytes for later recovery.
+pub fn read_metadata(target: &Path) -> Result<HazeMetadata, String> {
+    let (_, index) = read_manifest_and_index(target)?;
+    let file = File::open(target).map_err(|error| error.to_string())?;
+    let mut archive = ZipArchive::new(file).map_err(|error| error.to_string())?;
+    let mut total = 0u64;
+    let mut metadata = HazeMetadata::default();
+    for entry in index
+        .chunks
+        .iter()
+        .filter(|entry| entry.kind == "metadata" && entry.name.starts_with("meta/") && entry.name.ends_with(".json"))
+    {
+        total = total.saturating_add(entry.uncompressed_size);
+        if entry.uncompressed_size > limits::LIMITS.max_metadata_json_bytes
+            || total > limits::LIMITS.max_meta_total_bytes
+        {
+            return Err("HZ metadata exceeds the safe size limit".into());
+        }
+        let bytes = read_chunk_limited(&mut archive, entry, limits::LIMITS.max_metadata_json_bytes)?;
+        match serde_json::from_slice(&bytes) {
+            Ok(value) => metadata.entries.push(MetadataEntry { name: entry.name.clone(), value }),
+            Err(_) => metadata.opaque_entries.push(OpaqueMetadataEntry { name: entry.name.clone(), bytes }),
+        }
+    }
+    Ok(metadata)
 }
 
 /// Locates and decompresses one named chunk independently. No other chunk is loaded or decompressed.
