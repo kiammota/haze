@@ -34,3 +34,4 @@ pub mod resample;
 pub mod stretch;
 pub mod tone;
 pub mod transients;
+pub mod wavetable;
