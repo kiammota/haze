@@ -8,6 +8,8 @@ use std::f64::consts::TAU;
 
 use dsp::wavetable::{Wavetable, TABLE_SIZE};
 
+use crate::filter::{Filter, Mode, Prepared};
+
 pub const MAX_VOICES: usize = 32;
 const MAX_UNISON: usize = 4;
 
@@ -25,6 +27,9 @@ pub struct Settings {
     pub sustain: f32,
     pub release: f32,
     pub level: f32,
+    pub filter_mode: Mode,
+    pub cutoff: f32,
+    pub resonance: f32,
 }
 
 /// Four original periodic frames, ordered from sine through triangle and saw to square.
@@ -126,6 +131,7 @@ struct Voice {
     position: f32,
     noise: u32,
     envelope: Envelope,
+    filter: Filter,
 }
 
 impl Voice {
@@ -147,9 +153,11 @@ impl Voice {
         s: Settings,
         rate: f64,
         bend: f64,
+        filter: Prepared,
         left: &mut [f32],
         right: &mut [f32],
     ) -> bool {
+        self.filter.set(filter);
         let note = self.note.expect("active voice");
         let base = 440.0 * 2.0_f64.powf((f64::from(note.key) - 69.0 + bend) / 12.0);
         let count = s.unison.clamp(1, MAX_UNISON);
@@ -189,8 +197,12 @@ impl Voice {
             self.noise ^= self.noise >> 17;
             self.noise ^= self.noise << 5;
             let noise = (self.noise as f64 / u32::MAX as f64 * 2.0 - 1.0) as f32 * s.noise;
-            *l += (a + sub * count as f32 + noise * count as f32) * scale * env;
-            *r += (b + sub * count as f32 + noise * count as f32) * scale * env;
+            let [a, b] = self.filter.process([
+                a + sub * count as f32 + noise * count as f32,
+                b + sub * count as f32 + noise * count as f32,
+            ]);
+            *l += a * scale * env;
+            *r += b * scale * env;
         }
         self.position = end;
         false
@@ -272,9 +284,10 @@ impl Synth {
         if !rate.is_finite() || rate <= 0.0 {
             return;
         }
+        let filter = Prepared::new(s.filter_mode, s.cutoff, s.resonance, rate);
         for voice in &mut self.voices {
             if let Some(note) = voice.note {
-                if voice.render(table, s, rate, self.bend, left, right) {
+                if voice.render(table, s, rate, self.bend, filter, left, right) {
                     voice.note = None;
                     ended(note);
                 }
@@ -305,6 +318,9 @@ mod tests {
             sustain: 1.0,
             release: 0.01,
             level: 0.2,
+            filter_mode: Mode::Bypass,
+            cutoff: 12000.0,
+            resonance: 0.707,
         }
     }
 
@@ -326,6 +342,28 @@ mod tests {
         assert_eq!(ended, [note]);
         assert!(!synth.active());
         assert!(l[500..].iter().all(|x| *x == 0.0));
+    }
+
+    #[test]
+    fn filter_changes_the_running_voice_without_retriggering() {
+        let table = factory_table();
+        let mut synth = Synth::default();
+        let note = Note { channel: 0, key: 69, id: Some(1) };
+        let mut s = settings();
+        synth.note_on(note, 1.0, s);
+        let (mut l, mut r) = (vec![0.0; 24000], vec![0.0; 24000]);
+        synth.render(&table, s, 48000.0, &mut l, &mut r, |_| {});
+        let rms = |v: &[f32]| (v.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>() / v.len() as f64).sqrt();
+        let dry = rms(&l[12000..]);
+        s.filter_mode = Mode::LowPass;
+        s.cutoff = 80.0;
+        l.fill(0.0);
+        r.fill(0.0);
+        synth.render(&table, s, 48000.0, &mut l, &mut r, |_| {});
+        let filtered = rms(&l[12000..]);
+        assert!(filtered < dry * 0.04, "{filtered} vs {dry}");
+        assert!(synth.active());
+        assert_eq!(l, r);
     }
 
     #[test]

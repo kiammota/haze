@@ -23,9 +23,9 @@ mod win;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod unix;
 
-pub const SIZE: (u32, u32) = (660, 462);
+pub const SIZE: (u32, u32) = (660, 570);
 
-const CONTROLS: [(&str, &str); 12] = [
+const CONTROLS: [(&str, &str); 15] = [
     ("position", "Frame"),
     ("voices", "Unison"),
     ("detune", "Detune"),
@@ -38,6 +38,9 @@ const CONTROLS: [(&str, &str); 12] = [
     ("sustain", "Sustain"),
     ("release", "Release"),
     ("level", "Output"),
+    ("filter-mode", "Mode"),
+    ("cutoff", "Cutoff"),
+    ("resonance", "Resonance"),
 ];
 
 pub struct HazeumEditor {
@@ -160,7 +163,11 @@ impl View {
     }
 
     fn control(i: usize) -> Rect {
-        Rect::new(18.0 + (i % 6) as f32 * 104.0, 261.0 + (i / 6) as f32 * 91.0, 100.0, 87.0)
+        if i < 12 {
+            Rect::new(18.0 + (i % 6) as f32 * 104.0, 261.0 + (i / 6) as f32 * 91.0, 100.0, 87.0)
+        } else {
+            Rect::new(18.0 + (i - 12) as f32 * 104.0, 459.0, 100.0, 87.0)
+        }
     }
 
     fn frame(i: usize) -> Rect {
@@ -338,7 +345,10 @@ impl View {
         }
         for (i, &(id, _)) in CONTROLS.iter().enumerate() {
             if Self::control(i).contains(x, y) {
-                if double {
+                if id == "filter-mode" && !double {
+                    let next = (self.vals.plain(id) as u32 + 1) % 5;
+                    self.set(id, next as f32 / 4.0, true);
+                } else if double {
                     self.set(id, self.vals.default_norm(id), true);
                 } else {
                     self.vals.begin(id);
@@ -379,7 +389,12 @@ impl View {
         self.last_edit = None;
         for (i, &(id, _)) in CONTROLS.iter().enumerate() {
             if Self::control(i).contains(x, y) {
-                self.set(id, self.vals.norm(id) + delta * if fine { 0.001 } else { 0.0125 }, true);
+                if id == "filter-mode" {
+                    let next = (self.vals.plain(id) as i32 + delta.signum() as i32).clamp(0, 4);
+                    self.set(id, next as f32 / 4.0, true);
+                } else {
+                    self.set(id, self.vals.norm(id) + delta * if fine { 0.001 } else { 0.0125 }, true);
+                }
                 return;
             }
         }
@@ -390,6 +405,37 @@ impl View {
             ^ self.state.params.table.revision()
             ^ u64::from(self.import.as_ref().is_some_and(|j| j.done.load(Ordering::Acquire)))
             ^ (palette as *const Palette as usize as u64)
+    }
+
+    fn filter_response(&self, c: &mut Canvas, t: &Palette) {
+        use crate::filter::{magnitude, Mode};
+        let r = Rect::new(338.0, 459.0, 304.0, 87.0);
+        c.fill_rrect(r, 7.0, t.sunken_dark);
+        let plot = r.inset(8.0);
+        let rate = f64::from(f32::from_bits(self.state.params.rate.load(Ordering::Relaxed)));
+        let mode = Mode::from_index(self.vals.plain("filter-mode") as i32);
+        let cutoff = self.vals.plain("cutoff");
+        let q = self.vals.plain("resonance");
+        let y_of = |db: f64| plot.bottom() - ((db.clamp(-48.0, 30.0) + 48.0) / 78.0) as f32 * plot.h;
+        for db in [-48.0, -24.0, 0.0, 24.0] {
+            let y = y_of(db);
+            c.line(plot.x, y, plot.right(), y, 1.0, t.text_dim.with_alpha(if db == 0.0 { 85 } else { 35 }));
+        }
+        let high = (rate * 0.45).min(20000.0).max(21.0);
+        let mut previous = None;
+        c.push_clip(plot);
+        for i in 0..=192 {
+            let fraction = i as f64 / 192.0;
+            let hz = 20.0 * (high / 20.0).powf(fraction);
+            let db = 20.0 * magnitude(mode, cutoff, q, rate, hz).max(1e-9).log10();
+            let x = plot.x + plot.w * fraction as f32;
+            let y = y_of(db);
+            if let Some((px, py)) = previous {
+                c.line(px, py, x, y, 1.7, t.accent);
+            }
+            previous = Some((x, y));
+        }
+        c.pop_clip();
     }
 
     pub fn paint(&mut self, c: &mut Canvas, t: &Palette) {
@@ -489,15 +535,22 @@ impl View {
         let open = Self::open_button();
         c.fill_rrect(open, 5.0, t.accent_dim);
         c.text_center(small.bold(), open, ink, if self.import.is_some() { "Importing..." } else { "Import audio..." });
+        c.text(small.bold(), 20.0, 444.0, dim, "VOICE FILTER");
         for (i, &(id, label)) in CONTROLS.iter().enumerate() {
             let r = Self::control(i);
             let value = self.vals.norm(id);
-            ui::kit::eq::arc_knob(c, r.cx(), r.y + 24.0, 17.0, value, accent, ui::kit::State::default());
+            if id == "filter-mode" {
+                c.fill_rrect(Rect::new(r.x + 3.0, r.y + 9.0, r.w - 6.0, 31.0), 6.0, t.accent_dim);
+                c.text_center(small.bold(), Rect::new(r.x, r.y + 9.0, r.w, 31.0), ink, &self.vals.text(id));
+            } else {
+                ui::kit::eq::arc_knob(c, r.cx(), r.y + 24.0, 17.0, value, accent, ui::kit::State::default());
+                c.text_center(small, Rect::new(r.x, r.y + 64.0, r.w, 15.0), dim, &self.vals.text(id));
+            }
             c.text_center(text.bold(), Rect::new(r.x, r.y + 47.0, r.w, 16.0), ink, label);
-            c.text_center(small, Rect::new(r.x, r.y + 64.0, r.w, 15.0), dim, &self.vals.text(id));
         }
+        self.filter_response(c, t);
         if !self.status.is_empty() {
-            c.text_clip(small, 18.0, 443.0, 624.0, dim, &self.status);
+            c.text_clip(small, 18.0, 554.0, 624.0, dim, &self.status);
         }
     }
 }
@@ -551,6 +604,9 @@ mod tests {
         view.move_to(knob.cx(), knob.cy() - 22.0, false);
         view.up();
         assert!((state.params.settings().level - 0.3).abs() < 1e-5);
+        let mode = View::control(12);
+        view.down(mode.cx(), mode.cy(), false, false, false);
+        assert_eq!(state.params.settings().filter_mode, crate::filter::Mode::LowPass);
         let draw = View::draw_button();
         view.down(draw.cx(), draw.cy(), false, false, false);
         let plot = View::plot();

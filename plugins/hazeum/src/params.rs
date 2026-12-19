@@ -3,6 +3,7 @@
 // This file is part of Haze.
 
 use std::sync::Arc;
+use std::sync::atomic::AtomicU32;
 
 use nih_plug::prelude::*;
 #[cfg(feature = "editor")]
@@ -36,6 +37,14 @@ pub struct WaveParams {
     pub release: FloatParam,
     #[id = "level"]
     pub level: FloatParam,
+    #[id = "filter-mode"]
+    pub filter_mode: IntParam,
+    #[id = "cutoff"]
+    pub cutoff: FloatParam,
+    #[id = "resonance"]
+    pub resonance: FloatParam,
+    /// Current host rate for the response display.
+    pub rate: AtomicU32,
     #[persist = "wavetable"]
     pub table: crate::table::TableStore,
     /// Edits shared by this instance's editor and audio renderer.
@@ -82,6 +91,29 @@ impl Default for WaveParams {
             sustain: fraction("Sustain", 0.75),
             release: seconds("Release", 0.22),
             level: fraction("Output level", 0.2),
+            filter_mode: IntParam::new("Filter mode", 0, IntRange::Linear { min: 0, max: 4 })
+                .with_value_to_string(Arc::new(|v| {
+                    ["Bypass", "Low pass", "Band pass", "High pass", "Notch"][v.clamp(0, 4) as usize].into()
+                }))
+                .with_string_to_value(Arc::new(|s| {
+                    ["Bypass", "Low pass", "Band pass", "High pass", "Notch"]
+                        .iter()
+                        .position(|v| v.eq_ignore_ascii_case(s.trim()))
+                        .map(|i| i as i32)
+                })),
+            cutoff: FloatParam::new(
+                "Filter cutoff",
+                12000.0,
+                FloatRange::Skewed { min: 20.0, max: 20000.0, factor: FloatRange::skew_factor(-2.5) },
+            )
+            .with_unit(" Hz"),
+            resonance: FloatParam::new(
+                "Filter resonance",
+                0.707,
+                FloatRange::Skewed { min: 0.5, max: 20.0, factor: FloatRange::skew_factor(-2.0) },
+            )
+            .with_unit(" Q"),
+            rate: AtomicU32::new(48000.0f32.to_bits()),
             table: Default::default(),
             #[cfg(feature = "editor")]
             live: Arc::default(),
@@ -116,6 +148,9 @@ impl WaveParams {
             sustain: value!(sustain),
             release: value!(release),
             level: value!(level),
+            filter_mode: crate::filter::Mode::from_index(value!(filter_mode)),
+            cutoff: value!(cutoff),
+            resonance: value!(resonance),
         }
     }
 }

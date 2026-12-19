@@ -9,6 +9,7 @@
 pub mod editor;
 #[cfg(feature = "editor")]
 mod import;
+pub mod filter;
 pub mod params;
 pub mod synth;
 pub mod table;
@@ -86,6 +87,7 @@ impl Plugin for Hazeum {
             return false;
         }
         self.rate = f64::from(config.sample_rate);
+        self.params.rate.store(config.sample_rate.to_bits(), std::sync::atomic::Ordering::Relaxed);
         self.synth.reset();
         true
     }
