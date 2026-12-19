@@ -7,6 +7,9 @@
 
 use std::f64::consts::{FRAC_PI_2, TAU};
 
+mod dynamics;
+pub use dynamics::{BandDynamics, DynamicEq};
+
 pub const MAX_BANDS: usize = 24;
 const MAX_SECTIONS: usize = 8;
 const RAMP_SAMPLES: u32 = 128;
