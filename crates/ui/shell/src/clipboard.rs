@@ -250,7 +250,7 @@ pub fn parse_uri_list(bytes: &[u8]) -> Vec<PathBuf> {
     paths
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

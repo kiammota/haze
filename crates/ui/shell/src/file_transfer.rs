@@ -115,6 +115,7 @@ fn normalize(events: Vec<guth_wayland_dnd::DndEvent>, pointer: &mut (f32, f32)) 
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
     fn uri_payload_decodes_multiple_unicode_and_percent_encoded_file_paths() {
         let payload =
@@ -135,6 +136,7 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn normalized_drop_retains_all_paths_and_compositor_coordinates() {
         let paths = vec![PathBuf::from("/tmp/one file.wav"), PathBuf::from("/tmp/áudio.ogg")];
@@ -156,6 +158,7 @@ mod tests {
         assert_eq!(paths[1], PathBuf::from("/tmp/áudio.ogg"));
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn hover_updates_position_and_cancel_is_forwarded() {
         let mut pointer = (0.0, 0.0);

@@ -19,7 +19,7 @@ pub fn trim_process_allocator() {
         let _ = SetProcessWorkingSetSize(process, usize::MAX, usize::MAX);
     }
 
-    #[cfg(unix)]
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
     unsafe {
         let _ = libc::malloc_trim(0);
     }
