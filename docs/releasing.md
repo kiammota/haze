@@ -17,7 +17,7 @@ GitHub's *latest* release. In the workflow and the manifest the channel is calle
 Each release has:
 
 - `Haze.exe` (a nightly: `HazeNightly.exe`)
-- `Haze.AppImage` (a nightly: `HazeNightly.AppImage`), built on Ubuntu 22.04 by [scripts/release/appimage.py](../scripts/release/appimage.py)
+- `Haze.AppImage` (a nightly: `HazeNightly.AppImage`), built on Ubuntu 22.04 by [eng/scripts/package/appimage.py](../eng/scripts/package/appimage.py)
 - `Haze-<version>-macos-aarch64.zip`, holding `Haze.app` (a nightly: `Haze-Nightly-macOS-arm64.zip`,
   holding `Haze Nightly.app`), signed ad hoc and not notarized
 - `Haze-Plugins-<version>-<platform>.zip` (a nightly: `Haze-Nightly-Plugins-<Windows-x64|Linux-x64|macOS-arm64>.zip`):
@@ -30,12 +30,12 @@ Each release has:
 - `LICENSE` and `THIRD-PARTY-NOTICES.txt`
 
 The build jobs name the files as above for a stable release; the publish job gives a nightly's zips their names
-([scripts/release/names.py](../scripts/release/names.py)), which the manifest and the release notes use too.
+([eng/scripts/release/names.py](../eng/scripts/release/names.py)), which the manifest and the release notes use too.
 
 The `.exe` and the AppImage have no version in their names: an update replaces the file in place, keeping its name, so
 shortcuts to it never break. The release's title and Haze itself say which version it is.
 
-The release notes come from [scripts/release/release-notes.md](../scripts/release/release-notes.md) (how to install and
+The release notes come from [eng/packaging/release-notes.md](../eng/packaging/release-notes.md) (how to install and
 open the builds, including the macOS steps past Gatekeeper), followed by GitHub's list of the pull requests since the
 previous release on that channel. The first release on a channel has no such list.
 
@@ -57,7 +57,7 @@ edit the sources in `assets/logo`, then regenerate:
 
 - `icon-lemon-nightly.png` (edited in `icon-lemon-nightly.pdn`, Paint.NET) and `logo-colored-lemon-nightly.svg`:
   `python tools/logo/gen.py`, which needs Pillow.
-- `macOS-nightly.icon`, which has its own copy of the SVG: `python -m scripts.assets.macos_icon --nightly`, on macOS with Xcode 26.
+- `macOS-nightly.icon`, which has its own copy of the SVG: `python -m eng.scripts.assets.macos_icon --nightly`, on macOS with Xcode 26.
 
 ## How a build updates itself
 
@@ -162,6 +162,6 @@ Once the first alpha is out, nightlies and builds from source stop being "pre-al
 
 ## Testing the workflow's scripts
 
-`python -m unittest discover -s scripts/release -p "test_*.py"` tests the release plan and manifest without building
+`python -m unittest discover -s eng/tests -p "test_*.py"` tests the release plan and manifest without building
 anything, and CI runs it. CI also
 checks that a nightly's and a tagged release's settings compile on every platform.

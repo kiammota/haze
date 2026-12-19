@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.assets.macos_icon import generate_icon
+from eng.scripts.assets.macos_icon import generate_icon
 
 
 class MacIconTests(unittest.TestCase):

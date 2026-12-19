@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.release.appimage import build_appimage, desktop_entry
+from eng.scripts.package.appimage import build_appimage, desktop_entry
 
 
 class AppImageTests(unittest.TestCase):

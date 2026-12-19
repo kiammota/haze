@@ -41,13 +41,13 @@ def main(argv=None):
         code = 0
         try:
             if suite == "syntax":
-                check_syntax(ROOT / "scripts")
+                check_syntax(ROOT / "eng")
             else:
                 command = [sys.executable, "-m", "unittest"]
                 if suite == "process":
-                    command += ["scripts.test.test_process", "scripts.test.test_control", "scripts.test.test_stress"]
+                    command += ["eng.tests.test_process", "eng.tests.test_control", "eng.tests.test_stress"]
                 else:
-                    command += ["discover", "-s", "scripts/test", "-p", "test_*.py"]
+                    command += ["discover", "-s", "eng/tests", "-p", "test_*.py"]
                 code = run_logged(command, cwd=ROOT, output=output / suite, timeout=args.timeout)
         except (OSError, SyntaxError, ValueError) as exc:
             code, error = 1, str(exc)

@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from scripts.qa.linux_backends import display_number, isolated_environment, run_smoke, wait_ready
+from eng.scripts.validation.linux_backends import display_number, isolated_environment, run_smoke, wait_ready
 
 
 class LinuxBackendTests(unittest.TestCase):
@@ -40,8 +40,8 @@ class LinuxBackendTests(unittest.TestCase):
     def test_smoke_timeout_cleans_up(self):
         process = Mock()
         process.wait.side_effect = subprocess.TimeoutExpired("cargo", 1)
-        with patch("scripts.qa.linux_backends.start_process", return_value=process), \
-             patch("scripts.qa.linux_backends.stop_tree") as stop:
+        with patch("eng.scripts.validation.linux_backends.start_process", return_value=process), \
+             patch("eng.scripts.validation.linux_backends.stop_tree") as stop:
             with self.assertRaises(subprocess.TimeoutExpired):
                 run_smoke({}, 1)
             stop.assert_called_once_with(process)

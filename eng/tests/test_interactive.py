@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from eng.scripts.common.windows_input import WindowsInput
-from scripts.validation.wake_ui_automation import interact, main
+from eng.scripts.validation.wake_ui_automation import interact, main
 
 
 class InteractiveToolTests(unittest.TestCase):
@@ -19,7 +19,7 @@ class InteractiveToolTests(unittest.TestCase):
 
     def test_interactions_use_only_requested_device(self):
         device = Mock()
-        with patch("scripts.validation.wake_ui_automation.time.sleep"):
+        with patch("eng.scripts.validation.wake_ui_automation.time.sleep"):
             interact(device, 123, "all", 2)
         self.assertEqual(device.key.call_count, 2)
         self.assertEqual(device.scroll.call_count, 4)

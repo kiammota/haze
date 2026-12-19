@@ -15,7 +15,7 @@ from pathlib import Path
 
 from eng.scripts.common.process import ROOT, capture
 
-SWIFT = Path(__file__).with_name("to8.swift")
+SWIFT = ROOT / "eng/packaging/macos/to8.swift"
 
 
 def run_native(command, env):

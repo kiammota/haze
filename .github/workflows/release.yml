@@ -88,7 +88,7 @@ jobs:
           FORCE: ${{ inputs.force }}
           DRY_RUN: ${{ inputs.dry_run }}
           REHEARSE_TAG: ${{ inputs.rehearse_tag }}
-        run: python3 -m scripts.release.plan
+        run: python3 -m eng.scripts.release.plan
 
   build:
     name: ${{ matrix.name }}
@@ -193,7 +193,7 @@ jobs:
               echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  $RUNNER_TEMP/appimagetool" | sha256sum -c -
               chmod +x "$RUNNER_TEMP/appimagetool"
               APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL="$RUNNER_TEMP/appimagetool" \
-                python -m scripts.release.appimage target/release/haze "$v" "dist/$program.AppImage" "$HAZE_CHANNEL"
+                python -m eng.scripts.package.appimage target/release/haze "$v" "dist/$program.AppImage" "$HAZE_CHANNEL"
               ;;
             macOS)
               app="Haze"; [ "$HAZE_CHANNEL" = nightly ] && app="Haze Nightly"
@@ -203,7 +203,7 @@ jobs:
           p="plugins/Haze-Plugins-$v"
           for b in target/bundled/*.vst3; do cp -R "$b" "$p/VST3/"; done
           for b in target/bundled/*.clap; do cp -R "$b" "$p/CLAP/"; done
-          cp scripts/release/plugins-readme.txt "$p/README.txt"
+          cp eng/packaging/plugins-readme.txt "$p/README.txt"
           cp LICENSE THIRD-PARTY-NOTICES.txt "$p/"
           case "$RUNNER_OS" in
             Windows) (cd plugins && 7z a -tzip -r "../dist/Haze-Plugins-$v-$PLATFORM.zip" "Haze-Plugins-$v" >/dev/null) ;;
@@ -249,9 +249,9 @@ jobs:
           merge-multiple: true
 
       # A nightly's zips say Nightly and their platform: Haze-Nightly-Plugins-Windows-x64.zip and so on
-      # (scripts/release/names.py).
+      # (eng/scripts/release/names.py).
       - name: Name the downloads
-        run: python3 scripts/release/names.py rename dist "$CHANNEL" "$VERSION" && ls -l dist
+        run: python3 -m eng.scripts.release.names rename dist "$CHANNEL" "$VERSION" && ls -l dist
 
       - name: Release notes
         run: |
@@ -270,10 +270,9 @@ jobs:
           esac
           python3 - "$RUNNER_TEMP/changes.md" "$intro" >"$RUNNER_TEMP/notes.md" <<'PY'
           import os, sys
-          sys.path.insert(0, "scripts/release")
-          import names
+          from eng.scripts.release import names
           changes = open(sys.argv[1], encoding="utf-8").read().strip()
-          text = open("scripts/release/release-notes.md", encoding="utf-8").read()
+          text = open("eng/packaging/release-notes.md", encoding="utf-8").read()
           app = "Haze Nightly" if os.environ["CHANNEL"] == "nightly" else "Haze"
           fields = {"INTRO": sys.argv[2], "APP": app, "CHANGES": changes}
           # {WINDOWS_INSTALLER}, {LINUX_PROGRAM}, {MACOS_PLUGINS} and so on: the release's own file names.
@@ -292,7 +291,7 @@ jobs:
           MINISIGN_PUBLIC_KEY: ${{ vars.MINISIGN_PUBLIC_KEY }}
         run: |
           set -euo pipefail
-          python3 scripts/release/manifest.py --channel "$CHANNEL" --version "$VERSION" --commit "$SHA" \
+          python3 -m eng.scripts.release.manifest --channel "$CHANNEL" --version "$VERSION" --commit "$SHA" \
             --repo "$GITHUB_REPOSITORY" --tag "$TAG" --notes "$RUNNER_TEMP/changes.md" --dist dist --out "dist/$CHANNEL.json"
           sudo apt-get update -qq && sudo apt-get install -y -qq minisign
           key="$RUNNER_TEMP/minisign.key"

@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from eng.scripts.common.reports import CsvReport, run_directory
-from scripts.bench.play_stop import total
+from eng.scripts.benchmark.play_stop import total
 
 
 class ReportTests(unittest.TestCase):

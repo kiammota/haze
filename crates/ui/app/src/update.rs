@@ -5,7 +5,7 @@
 //! Updates, for the builds the release workflow makes: a nightly build follows the nightlies, a stable one the stable
 //! releases (`crate::version`). A build from source never updates itself.
 //!
-//! The work is done by `haze-updater` (`tools/updater`), which the release build carries inside itself
+//! The work is done by `haze-updater` (`crates/updater`), which the release build carries inside itself
 //! (`build.rs`, from `HAZE_UPDATER`). It is written to `<user folder>/Updates` and started from there, so it can
 //! replace the program it came from:
 //!
@@ -157,7 +157,7 @@ pub enum Event {
     Failed(String),
 }
 
-/// An answer line of the updater (`tools/updater`'s `main`); None for a line it does not know.
+/// An answer line of the updater (`crates/updater`'s `main`); None for a line it does not know.
 pub fn parse(line: &str) -> Option<Event> {
     let v: serde_json::Value = serde_json::from_str(line).ok()?;
     let text = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();

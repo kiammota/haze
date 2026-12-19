@@ -4,7 +4,7 @@
 # This file is part of Haze.
 
 """Writes a release channel's manifest (`nightly.json` or `stable.json`) for Haze's updater
-(`tools/updater`, whose `manifest` module reads it): the release's version, commit and changes, and per platform the
+(`crates/updater`, whose `manifest` module reads it): the release's version, commit and changes, and per platform the
 program to download, with its size and SHA-256. The release workflow signs it with minisign.
 
     manifest.py --channel nightly --version 2026.11.7.1 --commit <sha> --repo owner/name --tag nightly-2026.11.7.1 \\
@@ -23,7 +23,7 @@ import os
 import re
 import sys
 
-import names
+from eng.scripts.release import names
 
 
 def notes(markdown):

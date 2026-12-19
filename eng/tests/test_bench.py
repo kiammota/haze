@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from scripts.qa.bench import build_tests, compare, parse_metrics, run_test
+from eng.scripts.benchmark.bench import build_tests, compare, parse_metrics, run_test
 
 
 def report(value, configuration=None):
@@ -42,7 +42,7 @@ class BenchmarkTests(unittest.TestCase):
                       "profile": {"test": True}, "target": {"name": name}}
                      for name in ("app", "session")]
         result = SimpleNamespace(returncode=0, stdout="\n".join(map(json.dumps, artifacts)), stderr="")
-        with patch("scripts.qa.bench.capture", return_value=result) as capture:
+        with patch("eng.scripts.benchmark.bench.capture", return_value=result) as capture:
             self.assertEqual(build_tests(30, package="session"), Path("session-test"))
         self.assertIn("session", capture.call_args.args[0])
 

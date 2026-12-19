@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.validation import runtime_stress
+from eng.scripts.validation import runtime_stress
 from eng.scripts.common.process import start_process
 
 

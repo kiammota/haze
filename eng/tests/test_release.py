@@ -12,9 +12,10 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 from eng.scripts.common.process import ROOT, capture
-from scripts.release.plan import PlanError, make_plan
+from eng.scripts.release.plan import PlanError, make_plan
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
 MAIN = {"GITHUB_REF": "refs/heads/main", "GITHUB_REF_NAME": "main"}
@@ -23,6 +24,12 @@ TAG = {"GITHUB_REF": "refs/tags/v0.1.0", "GITHUB_REF_NAME": "v0.1.0"}
 
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
+        # Do not inherit Git configuration injected by the host or another repository.
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0")
+        environment = patch.dict(os.environ, env, clear=True)
+        environment.start()
+        self.addCleanup(environment.stop)
         self.temporary = tempfile.TemporaryDirectory(prefix="haze-release-test-")
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
@@ -86,7 +93,7 @@ class ReleaseTests(unittest.TestCase):
         env = dict(os.environ, **MAIN, PYTHONPATH=str(ROOT), GITHUB_OUTPUT=str(output))
         for key in ("FORCE", "DRY_RUN", "REHEARSE_TAG"):
             env.pop(key, None)
-        result = capture([sys.executable, "-m", "scripts.release.plan"], cwd=self.repo, env=env)
+        result = capture([sys.executable, "-m", "eng.scripts.release.plan"], cwd=self.repo, env=env)
         self.assertEqual(result.returncode, 0, result.stderr)
         fields = dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
         self.assertEqual(fields["sha"], self.git("rev-parse", "HEAD"))
@@ -105,12 +112,12 @@ class ReleaseTests(unittest.TestCase):
                          f"{stem}.msi", f"{stem}.dmg", f"Haze-Plugins-{version}-windows-x86_64.zip", "LICENSE")
                 for name in files:
                     (dist / name).write_bytes(b"fixture")
-                result = capture([sys.executable, str(ROOT / "scripts/release/names.py"),
+                result = capture([sys.executable, "-m", "eng.scripts.release.names",
                                   "rename", str(dist), channel, version])
                 self.assertEqual(result.returncode, 0, result.stderr)
                 out = self.root / f"{channel}.json"
                 tag = f"v{version}" if channel == "stable" else f"nightly-{version}"
-                result = capture([sys.executable, str(ROOT / "scripts/release/manifest.py"), "--channel", channel,
+                result = capture([sys.executable, "-m", "eng.scripts.release.manifest", "--channel", channel,
                                   "--version", version, "--commit", "abc", "--repo", "o/r", "--tag", tag,
                                   "--notes", str(notes), "--dist", str(dist), "--out", str(out)])
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -126,7 +133,7 @@ class ReleaseTests(unittest.TestCase):
                     self.assertTrue((dist / "Haze-Nightly-Plugins-Windows-x64.zip").exists())
         notes.write_text("The first build on this channel.", encoding="utf-8")
         out = self.root / "first.json"
-        result = capture([sys.executable, str(ROOT / "scripts/release/manifest.py"), "--channel", "stable",
+        result = capture([sys.executable, "-m", "eng.scripts.release.manifest", "--channel", "stable",
                           "--version", "0.1.0", "--commit", "abc", "--repo", "o/r", "--tag", "v0.1.0",
                           "--notes", str(notes), "--dist", str(self.root / "stable"), "--out", str(out)])
         self.assertEqual(result.returncode, 0, result.stderr)
