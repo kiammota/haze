@@ -232,6 +232,23 @@ struct ClipShape {
 }
 
 impl ClipShape {
+    fn plain(total: u64) -> Self {
+        Self {
+            since: 0,
+            total,
+            fade_in: 0,
+            fade_out: 0,
+            tension_in: 0.0,
+            tension_out: 0.0,
+            gain: 1.0,
+            clip: None,
+            gain_from: 1.0,
+            gain_start: 0,
+            gain_frames: 0,
+            declick: 0,
+        }
+    }
+
     fn gain_at(&self, age: u64) -> f32 {
         if self.gain_frames == 0 {
             return self.gain;
@@ -1612,22 +1629,8 @@ impl Engine {
                 let seek_rate = if ch.seek_pitch { t.rate * ch.base_rate } else { ch.src_ratio };
                 let from = t.from + since as f64 * seek_rate;
                 let total = t.cut.map_or(u64::MAX, |c| frame(c) - frame(t.tick));
-                let plain = ClipShape {
-                    since: 0,
-                    total,
-                    fade_in: 0,
-                    fade_out: 0,
-                    tension_in: 0.0,
-                    tension_out: 0.0,
-                    gain: 1.0,
-                    clip: None,
-                    gain_from: 1.0,
-                    gain_start: 0,
-                    gain_frames: 0,
-                    declick: 0,
-                };
                 let declick = (LATE_START_SECONDS * f64::from(self.rate)).round() as u64;
-                let shape = Some(ClipShape { since, declick, ..t.shape.unwrap_or(plain) });
+                let shape = Some(ClipShape { since, declick, ..t.shape.unwrap_or_else(|| ClipShape::plain(total)) });
                 (from < frames).then(|| Trigger { tick, from, start: (from / frames) as f32, shape, ..*t })
             })
             .collect()
@@ -2675,19 +2678,7 @@ impl Engine {
             ch.advance(len as u32);
         }
         self.count_in -= 1;
-        self.mix(len, &song);
-        self.out.clear();
-        self.out.extend_from_slice(&self.bus[0][..len * 2]);
-        let mut ramp = self.main_glide.block(self.main_gain, len, dsp::glide::engine_limit(self.rate));
-        if !(ramp.is_flat() && ramp.first() == 1.0) {
-            for f in self.out.chunks_exact_mut(2) {
-                let g = ramp.next();
-                f[0] *= g;
-                f[1] *= g;
-            }
-        }
-        self.route_out();
-        self.hand_out(self.tick, self.frame, true, false);
+        self.finish_stationary_tick(len, &song);
     }
 
     /// A tick's worth of the hosted instruments and the mixer while paused (`pause`): the position, the sampler
@@ -2715,7 +2706,11 @@ impl Engine {
             self.tap_clicks.mix(&mut self.bus[click][..len * 2]);
         }
         self.render_instruments(len, &song);
-        self.mix(len, &song);
+        self.finish_stationary_tick(len, &song);
+    }
+
+    fn finish_stationary_tick(&mut self, len: usize, song: &TransportInfo) {
+        self.mix(len, song);
         self.out.clear();
         self.out.extend_from_slice(&self.bus[0][..len * 2]);
         let mut ramp = self.main_glide.block(self.main_gain, len, dsp::glide::engine_limit(self.rate));
@@ -4084,6 +4079,63 @@ mod tests {
     use super::*;
     use crate::instrument::Instrument;
     use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct ClipEventLog(Vec<(u64, &'static str, f32)>, u64);
+
+    impl Instrument for ClipEventLog {
+        fn note_on(&mut self, offset: u32, _key: u8, _velocity: f32) {
+            self.0.push((self.1 + u64::from(offset), "on", 0.0));
+        }
+
+        fn note_off(&mut self, offset: u32, _key: u8) {
+            self.0.push((self.1 + u64::from(offset), "off", 0.0));
+        }
+
+        fn note_on_from(&mut self, offset: u32, _key: u8, _velocity: f32, start: f32) {
+            self.0.push((self.1 + u64::from(offset), "from", start));
+        }
+
+        fn choke(&mut self, offset: u32, _key: u8) {
+            self.0.push((self.1 + u64::from(offset), "choke", 0.0));
+        }
+
+        fn process(&mut self, _rate: u32, left: &mut [f32], _right: &mut [f32]) {
+            self.1 += left.len() as u64;
+        }
+    }
+
+    #[derive(Default)]
+    struct MidiChannelLog(Vec<(u8, u8)>);
+
+    impl Instrument for MidiChannelLog {
+        fn note_on(&mut self, _offset: u32, _key: u8, _velocity: f32) {
+            panic!("notes start with their levels");
+        }
+
+        fn note_off(&mut self, _offset: u32, _key: u8) {}
+
+        fn note_start(&mut self, _offset: u32, key: u8, _velocity: f32, _start: f32, levels: crate::NoteLevels) {
+            self.0.push((key, levels.channel));
+        }
+
+        fn process(&mut self, _rate: u32, _left: &mut [f32], _right: &mut [f32]) {}
+    }
+
+    #[derive(Default)]
+    struct TuneEventLog(Vec<(u8, f32)>);
+
+    impl Instrument for TuneEventLog {
+        fn note_on(&mut self, _offset: u32, _key: u8, _velocity: f32) {}
+
+        fn note_off(&mut self, _offset: u32, _key: u8) {}
+
+        fn tune(&mut self, _offset: u32, key: u8, semitones: f32) {
+            self.0.push((key, semitones));
+        }
+
+        fn process(&mut self, _rate: u32, _left: &mut [f32], _right: &mut [f32]) {}
+    }
 
     /// A real-time audio thread waiting for a plugin gets it once the UI thread holding it on the same core is done,
     /// not after the whole wait. Linux; skipped where the test may not run real-time.
@@ -5479,25 +5531,6 @@ mod tests {
     #[test]
     fn audio_clips_on_instruments_start_late_and_are_choked() {
         use model::{Clip, ClipSource};
-        #[derive(Default)]
-        struct Log(Vec<(u64, &'static str, f32)>, u64);
-        impl crate::Instrument for Log {
-            fn note_on(&mut self, o: u32, _k: u8, _v: f32) {
-                self.0.push((self.1 + u64::from(o), "on", 0.0));
-            }
-            fn note_off(&mut self, o: u32, _k: u8) {
-                self.0.push((self.1 + u64::from(o), "off", 0.0));
-            }
-            fn note_on_from(&mut self, o: u32, _k: u8, _v: f32, start: f32) {
-                self.0.push((self.1 + u64::from(o), "from", start));
-            }
-            fn choke(&mut self, o: u32, _k: u8) {
-                self.0.push((self.1 + u64::from(o), "choke", 0.0));
-            }
-            fn process(&mut self, _rate: u32, l: &mut [f32], _r: &mut [f32]) {
-                self.1 += l.len() as u64;
-            }
-        }
         // A one-second sample; the first clip starts 250 ms into it, the second plays it from the top.
         let wav = std::env::temp_dir().join(format!("engine-clip-start-{}.wav", std::process::id()));
         crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.25; 96000]).unwrap();
@@ -5508,7 +5541,7 @@ mod tests {
         p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
         let mut lib = SampleLibrary::new(None);
         let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
-        let log = Arc::new(std::sync::Mutex::new(Log::default()));
+        let log = Arc::new(std::sync::Mutex::new(ClipEventLog::default()));
         e.set_instrument(0, log.clone());
         e.render_all(480);
         let f = |t: f64| laws::tick_to_frame(t, 96, 130.0, 48000);
@@ -5741,25 +5774,6 @@ mod tests {
     #[test]
     fn a_released_pause_chokes_hosted_clips_and_resume_starts_them_again() {
         use model::{Clip, ClipSource};
-        #[derive(Default)]
-        struct Log(Vec<(u64, &'static str, f32)>, u64);
-        impl crate::Instrument for Log {
-            fn note_on(&mut self, o: u32, _k: u8, _v: f32) {
-                self.0.push((self.1 + u64::from(o), "on", 0.0));
-            }
-            fn note_off(&mut self, o: u32, _k: u8) {
-                self.0.push((self.1 + u64::from(o), "off", 0.0));
-            }
-            fn note_on_from(&mut self, o: u32, _k: u8, _v: f32, start: f32) {
-                self.0.push((self.1 + u64::from(o), "from", start));
-            }
-            fn choke(&mut self, o: u32, _k: u8) {
-                self.0.push((self.1 + u64::from(o), "choke", 0.0));
-            }
-            fn process(&mut self, _rate: u32, l: &mut [f32], _r: &mut [f32]) {
-                self.1 += l.len() as u64;
-            }
-        }
         let wav = std::env::temp_dir().join(format!("engine-pause-clip-{}.wav", std::process::id()));
         crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.25; 4 * 96000]).unwrap();
         let mut p = song(vec![], vec![Clip::new(0, 384, 0, ClipSource::Channel(0))]);
@@ -5767,7 +5781,7 @@ mod tests {
         p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
         let mut lib = SampleLibrary::new(None);
         let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
-        let log = Arc::new(std::sync::Mutex::new(Log::default()));
+        let log = Arc::new(std::sync::Mutex::new(ClipEventLog::default()));
         e.set_instrument(0, log.clone());
         for _ in 0..48 {
             e.render_tick();
@@ -5778,7 +5792,7 @@ mod tests {
         }
         assert!(e.paused());
         e.release_instruments();
-        let names = |l: &Log| l.0.iter().map(|x| x.1).collect::<Vec<_>>();
+        let names = |l: &ClipEventLog| l.0.iter().map(|x| x.1).collect::<Vec<_>>();
         let before = names(&log.lock().unwrap());
         assert_eq!(before[..2], ["on", "choke"], "the clip is choked (a note off would leave it playing)");
         let at = e.tick;
@@ -5928,22 +5942,10 @@ mod tests {
     /// with the note; a plain live note is on channel 1.
     #[test]
     fn live_notes_carry_their_midi_channel() {
-        #[derive(Default)]
-        struct Log(Vec<(u8, u8)>);
-        impl crate::Instrument for Log {
-            fn note_on(&mut self, _o: u32, _k: u8, _v: f32) {
-                panic!("notes start with their levels");
-            }
-            fn note_off(&mut self, _o: u32, _k: u8) {}
-            fn note_start(&mut self, _o: u32, key: u8, _v: f32, _start: f32, levels: crate::NoteLevels) {
-                self.0.push((key, levels.channel));
-            }
-            fn process(&mut self, _rate: u32, _l: &mut [f32], _r: &mut [f32]) {}
-        }
         let mut p = project(vec![], vec![]);
         p.channels[0].kind = ChannelKind::Plugin;
         let mut e = Engine::new(&p, &mut SampleLibrary::default(), 48000, PlayMode::Pattern(1));
-        let log = Arc::new(std::sync::Mutex::new(Log::default()));
+        let log = Arc::new(std::sync::Mutex::new(MidiChannelLog::default()));
         e.set_instrument(0, log.clone());
         e.note_on_midi(0, 64, 100, 5);
         e.note_on(0, 67, 100);
@@ -6000,25 +6002,13 @@ mod tests {
     /// FL 12.5.1 with a VST 2 plugin).
     #[test]
     fn pattern_notes_carry_their_colour_as_the_midi_channel() {
-        #[derive(Default)]
-        struct Log(Vec<(u8, u8)>);
-        impl crate::Instrument for Log {
-            fn note_on(&mut self, _o: u32, _k: u8, _v: f32) {
-                panic!("notes start with their levels");
-            }
-            fn note_off(&mut self, _o: u32, _k: u8) {}
-            fn note_start(&mut self, _o: u32, key: u8, _v: f32, _start: f32, levels: crate::NoteLevels) {
-                self.0.push((key, levels.channel));
-            }
-            fn process(&mut self, _rate: u32, _l: &mut [f32], _r: &mut [f32]) {}
-        }
         let mut notes =
             vec![Note { key: 60, ..Note::step(0, 0) }, Note { key: 62, group: 12 | Note::PORTA, ..Note::step(0, 24) }];
         notes[0].group = 1;
         let mut p = project(notes, vec![]);
         p.channels[0].kind = ChannelKind::Plugin;
         let mut e = Engine::new(&p, &mut SampleLibrary::default(), 48000, PlayMode::Pattern(1));
-        let log = Arc::new(std::sync::Mutex::new(Log::default()));
+        let log = Arc::new(std::sync::Mutex::new(MidiChannelLog::default()));
         e.set_instrument(0, log.clone());
         e.render_all(480);
         assert_eq!(log.lock().unwrap().0, [(60, 1), (62, 12)]);
@@ -6565,21 +6555,11 @@ mod tests {
     #[test]
     fn main_pitch_moved_while_playing_retunes_hosted_notes() {
         use model::{Clip, ClipSource};
-        #[derive(Default)]
-        struct Log(Vec<(u8, f32)>);
-        impl crate::Instrument for Log {
-            fn note_on(&mut self, _o: u32, _k: u8, _v: f32) {}
-            fn note_off(&mut self, _o: u32, _k: u8) {}
-            fn tune(&mut self, _o: u32, key: u8, semitones: f32) {
-                self.0.push((key, semitones));
-            }
-            fn process(&mut self, _rate: u32, _l: &mut [f32], _r: &mut [f32]) {}
-        }
         let mut p = song(vec![long_note(0, 384, 0)], vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))]);
         p.channels[0].sound.stretch = [0, 0, 0, model::stretch_mode::STRETCH as u32];
         let mut lib = SampleLibrary::new(None);
         lib.resample_stretches = true;
-        let log = Arc::new(std::sync::Mutex::new(Log::default()));
+        let log = Arc::new(std::sync::Mutex::new(TuneEventLog::default()));
         let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
         e.set_instrument(0, log.clone());
         let mut out = Vec::new();
@@ -6724,16 +6704,6 @@ mod tests {
     #[test]
     fn main_pitch_automation_retunes_the_channels_that_follow_it() {
         use model::{target, Clip, ClipSource, ControlPoint};
-        #[derive(Default)]
-        struct Log(Vec<(u8, f32)>);
-        impl crate::Instrument for Log {
-            fn note_on(&mut self, _o: u32, _k: u8, _v: f32) {}
-            fn note_off(&mut self, _o: u32, _k: u8) {}
-            fn tune(&mut self, _o: u32, key: u8, semitones: f32) {
-                self.0.push((key, semitones));
-            }
-            fn process(&mut self, _rate: u32, _l: &mut [f32], _r: &mut [f32]) {}
-        }
         assert_eq!(target::decode(target::MAIN_PITCH), target::Target::MainPitch);
         assert_eq!([0.0, 0.25, 0.5, 0.75, 1.0].map(target::main_pitch_of), [-1200, -600, 0, 600, 1200]);
         assert_eq!(point_level(target::Target::MainPitch, 700).map(target::main_pitch_of), Some(700));
@@ -6744,7 +6714,7 @@ mod tests {
         let run = |p: &Project| {
             let mut lib = SampleLibrary::new(None);
             lib.resample_stretches = true;
-            let log = Arc::new(std::sync::Mutex::new(Log::default()));
+            let log = Arc::new(std::sync::Mutex::new(TuneEventLog::default()));
             let mut e = Engine::new(p, &mut lib, 48000, PlayMode::Song);
             e.set_instrument(0, log.clone());
             e.render_ticks(384, &mut Vec::new());
@@ -6790,27 +6760,8 @@ mod tests {
         assert!(worst < 1e-6, "started inside, the clip plays from where it had got to (off by {worst})");
         assert!(inside[0].abs() < 1e-6 && inside[240] < whole[f(96) * 2 + 240], "the late start fades in");
         // A hosted sampler is told where in the sample to start.
-        #[derive(Default)]
-        struct Log(Vec<(u64, &'static str, f32)>, u64);
-        impl crate::Instrument for Log {
-            fn note_on(&mut self, o: u32, _k: u8, _v: f32) {
-                self.0.push((self.1 + u64::from(o), "on", 0.0));
-            }
-            fn note_off(&mut self, o: u32, _k: u8) {
-                self.0.push((self.1 + u64::from(o), "off", 0.0));
-            }
-            fn note_on_from(&mut self, o: u32, _k: u8, _v: f32, start: f32) {
-                self.0.push((self.1 + u64::from(o), "from", start));
-            }
-            fn choke(&mut self, o: u32, _k: u8) {
-                self.0.push((self.1 + u64::from(o), "choke", 0.0));
-            }
-            fn process(&mut self, _rate: u32, l: &mut [f32], _r: &mut [f32]) {
-                self.1 += l.len() as u64;
-            }
-        }
         let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
-        let log = Arc::new(std::sync::Mutex::new(Log::default()));
+        let log = Arc::new(std::sync::Mutex::new(ClipEventLog::default()));
         e.set_instrument(0, log.clone());
         e.seek_tick(96);
         e.render_all(480);
