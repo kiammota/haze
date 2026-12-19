@@ -191,6 +191,26 @@ def write_json(path: Path, data: dict) -> None:
             temporary.unlink(missing_ok=True)
 
 
+def capture(command: Sequence[str], *, cwd: Path = ROOT, timeout: float = 30, env=None) -> subprocess.CompletedProcess:
+    """Capture a bounded command and clean up its descendants on every exit."""
+    if timeout <= 0:
+        raise ValueError("timeout must be positive")
+    process = start_process(command, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            text=True, encoding="utf-8", errors="replace")
+    try:
+        try:
+            stdout, stderr = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            stop_tree(process)
+            process.communicate()
+            raise
+        return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+    finally:
+        stop_tree(process)
+        process.stdout.close()
+        process.stderr.close()
+
+
 def run_logged(command: Sequence[str], *, cwd: Path, output: Path, timeout: float) -> int:
     """Run one command with bounded output collection and an atomic report."""
     if timeout <= 0:

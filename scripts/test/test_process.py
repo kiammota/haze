@@ -9,10 +9,18 @@ import time
 import unittest
 from pathlib import Path
 
-from scripts.common.process import run_logged, start_process, stop_tree, write_json
+from scripts.common.process import capture, run_logged, start_process, stop_tree, write_json
 
 
 class ProcessTests(unittest.TestCase):
+    def test_capture_success_failure_and_timeout(self):
+        result = capture([sys.executable, "-c", "import sys; print('output'); sys.exit(4)"])
+        self.assertEqual(result.returncode, 4)
+        self.assertIn("output", result.stdout)
+        import subprocess
+        with self.assertRaises(subprocess.TimeoutExpired):
+            capture([sys.executable, "-c", "import time; time.sleep(30)"], timeout=.2)
+
     def run_case(self, command, timeout=10):
         with tempfile.TemporaryDirectory() as tmp:
             stem = Path(tmp) / "run"

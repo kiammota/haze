@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Copyright (C) 2026 ItsAlphaNeon
 # SPDX-License-Identifier: GPL-3.0-or-later
+# This file is part of Haze.
 
 # Run the real shell against isolated virtual displays. No existing desktop is used.
 set -euo pipefail

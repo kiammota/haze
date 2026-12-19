@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 ItsAlphaNeon
 # SPDX-License-Identifier: GPL-3.0-or-later
+# This file is part of Haze.
 """Run Haze's offscreen benchmarks and compare reports from the same machine."""
 
 import argparse
@@ -16,7 +17,8 @@ import tempfile
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+from scripts.common.process import ROOT, capture, start_process, stop_tree, write_json
+
 METRIC = re.compile(r"QA_METRIC ([a-z0-9_]+) ([0-9]+(?:\.[0-9]+)?)")
 FRAMES = re.compile(
     r"input p50 ([\d.]+) p95 ([\d.]+), paint p50 ([\d.]+) p95 ([\d.]+) max ([\d.]+)"
@@ -42,14 +44,17 @@ def file_hash(path):
 
 
 def command_output(args):
-    return subprocess.check_output(args, cwd=ROOT, text=True, encoding="utf-8").strip()
+    result = capture(args)
+    if result.returncode:
+        raise RuntimeError(f"{args[0]} failed: {result.stderr}")
+    return result.stdout.strip()
 
 
-def build_tests():
+def build_tests(timeout=600):
     command = ["cargo", "test", "--locked", "-p", "app", "--lib", "--no-run", "--message-format=json"]
-    build = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+    build = capture(command, timeout=timeout)
     if build.returncode:
-        raise RuntimeError("cargo could not build the benchmark tests")
+        raise RuntimeError(f"cargo could not build the benchmark tests: {build.stderr[-6000:]}")
     for line in build.stdout.splitlines():
         try:
             item = json.loads(line)
@@ -62,7 +67,10 @@ def build_tests():
 
 
 def find_test(executable, suffix):
-    tests = subprocess.check_output([str(executable), "--list"], text=True, encoding="utf-8")
+    result = capture([str(executable), "--list"])
+    if result.returncode:
+        raise RuntimeError(f"Could not list benchmark tests: {result.stderr}")
+    tests = result.stdout
     matches = [line.removesuffix(": test") for line in tests.splitlines()
                if line.endswith(": test") and line.removesuffix(": test").endswith(suffix)]
     if len(matches) != 1:
@@ -132,8 +140,8 @@ def run_test(executable, test, environment, timeout):
     with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as output:
         before_cpu = child_cpu() if sys.platform.startswith("linux") else None
         started = time.monotonic()
-        process = subprocess.Popen([str(executable), test, "--exact", "--ignored", "--nocapture", "--test-threads=1"],
-                                   cwd=ROOT, env=environment, stdout=output, stderr=subprocess.STDOUT)
+        process = start_process([str(executable), test, "--exact", "--ignored", "--nocapture", "--test-threads=1"],
+                                cwd=ROOT, env=environment, stdout=output, stderr=subprocess.STDOUT)
         sampler = (windows_sampler(process) if sys.platform == "win32" else
                    (lambda: linux_sample(process.pid)) if sys.platform.startswith("linux") else
                    (lambda: mac_sample(process.pid)) if sys.platform == "darwin" else lambda: {})
@@ -148,9 +156,7 @@ def run_test(executable, test, environment, timeout):
                     raise TimeoutError(f"{test} exceeded {timeout} seconds")
                 time.sleep(0.05 if sys.platform != "darwin" else 0.25)
         finally:
-            if process.poll() is None:
-                process.kill()
-                process.wait()
+            stop_tree(process)
         if before_cpu is not None:
             resources["cpu_seconds"] = child_cpu() - before_cpu
         elapsed = time.monotonic() - started
@@ -204,7 +210,7 @@ def main():
         "projects": [file_hash(path) for path in projects], "profile": "dev-test",
     }
     revision = command_output(["git", "rev-parse", "HEAD"])
-    executable = build_tests()
+    executable = build_tests(args.timeout)
     cases = [("playlist", "profile_playlist_frames", {})]
     for index, path in enumerate(projects):
         cases.extend([(f"project_{index}_open", "open_bench::open_load", {"OS_OPEN_BENCH": str(path)}),
@@ -227,7 +233,7 @@ def main():
             report["cases"][name] = {"samples": samples, "median": median}
             print(f"{name}: {json.dumps(median, sort_keys=True)}")
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    write_json(args.output, report)
     if args.baseline:
         baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
         regressions = compare(report, baseline, args.threshold)

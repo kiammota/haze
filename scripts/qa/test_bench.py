@@ -1,5 +1,6 @@
 # Copyright (C) 2026 ItsAlphaNeon
 # SPDX-License-Identifier: GPL-3.0-or-later
+# This file is part of Haze.
 
 import os
 import sys
@@ -7,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from bench import compare, parse_metrics, run_test
+from scripts.qa.bench import compare, parse_metrics, run_test
 
 
 def report(value, configuration=None):

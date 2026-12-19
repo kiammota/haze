@@ -3,7 +3,7 @@
 ## Native window smoke tests
 
 On Linux, install Xvfb, Weston, the X11 and Wayland libraries, and the normal Rust build dependencies. Run
-`bash tools/qa/linux-backends.sh`. The script starts private virtual displays, checks the backend reported by a real
+`bash scripts/qa/linux-backends.sh`. The script starts private virtual displays, checks the backend reported by a real
 window, presents a buffer, exercises cursor changes, and checks X11 confinement and release. It also checks the X11
 retry while Wayland is available. It never connects to the existing desktop. CI runs this on Linux.
 
@@ -18,9 +18,9 @@ ordinary tests, but do not run this opt-in window test.
 Run the offscreen Playlist benchmark and optionally open and render existing HZ or FLP projects.
 
 ```text
-python tools/qa/bench.py --output artifacts/qa-before.json --project /path/to/song.hz --project /path/to/song.flp
-python tools/qa/bench.py --output artifacts/qa-after.json --project /path/to/song.hz --project /path/to/song.flp --baseline artifacts/qa-before.json
-python -m unittest discover -s tools/qa -p "test_*.py"
+python -m scripts.qa.bench --output artifacts/qa-before.json --project /path/to/song.hz --project /path/to/song.flp
+python -m scripts.qa.bench --output artifacts/qa-after.json --project /path/to/song.hz --project /path/to/song.flp --baseline artifacts/qa-before.json
+python -m unittest discover -s scripts/qa -p "test_*.py"
 ```
 
 The runner builds the app test executable before timing. Each case runs three times by default and reports medians,
@@ -36,6 +36,6 @@ includes reaped children. Windows CPU time is read from the process. macOS repor
 do not include GPU utilization, presentation pacing, or real device latency.
 
 For native frame timing, set `OS_FRAMES` to a file when running Haze in a separate, authorized desktop session. The
-existing `scripts/bench/resources.ps1` and `scripts/bench/play-stop.ps1` capture Windows process and GPU counters when
-available. Missing GPU counters are unavailable measurements. Use `scripts/validation/runtime-stress.ps1` for control-plane
+`scripts.bench.resources` and `scripts.bench.play_stop` capture process metrics and optional Windows GPU counters.
+Missing GPU counters are unavailable measurements. Use `scripts.validation.runtime_stress` for control-plane
 stability checks. Native Wayland/X11 smoke tests use software presentation and do not measure GPU performance.
