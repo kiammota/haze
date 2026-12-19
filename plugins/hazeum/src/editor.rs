@@ -203,6 +203,7 @@ pub struct View {
     scope_generation: u64,
     scope_hop: u64,
     last_scope_revision: u64,
+    last_scope_audible: bool,
     spectrogram: visualization::Spectrogram,
     spectra: [visualization::Spectrum; 2],
     scope_wave: [[f32; crate::scope::WINDOW]; 2],
@@ -239,6 +240,7 @@ impl View {
             scope_generation: 0,
             scope_hop: 0,
             last_scope_revision: 0,
+            last_scope_audible: false,
             spectrogram: visualization::Spectrogram::new(64, 32, -80.0, 0.0),
             spectra: std::array::from_fn(|_| visualization::Spectrum::new(crate::scope::WINDOW)),
             scope_wave: [[0.0; crate::scope::WINDOW]; 2],
@@ -306,6 +308,7 @@ impl View {
         // The host wakes on master audio and transport events. Request another
         // frame only when the scope has advanced since the last paint.
         self.last_scope_revision = self.scope_revision();
+        self.last_scope_audible = self.state.scope.audible();
         use crate::scope::{HOP, WINDOW};
         let generation = self.state.scope.generation();
         if generation != self.scope_generation {
@@ -1086,17 +1089,24 @@ mod tests {
         let button = View::scope_button();
         view.down(button.cx(), button.cy(), false, false, false);
         assert!(state.scope.active());
-        assert!(plugkit::inline::Editor::animating(&view));
+        assert!(!plugkit::inline::Editor::animating(&view));
         let left: Vec<_> = (0..4096).map(|i| (i as f32 * 0.13).sin() * 0.5).collect();
         let right: Vec<_> = (0..4096).map(|i| (i as f32 * 0.27).sin() * 0.3).collect();
         state.scope.write(&left, &right);
+        assert!(plugkit::inline::Editor::animating(&view));
         view.analyze_scope();
         assert!(view.scope_hop > 0);
+        assert!(view.spectra[0].magnitudes().iter().any(|v| *v > 0.4));
+        assert!(view.spectra[1].magnitudes().iter().any(|v| *v > 0.2));
         assert!(!plugkit::inline::Editor::animating(&view));
         state.scope.write(&left, &right);
         assert!(plugkit::inline::Editor::animating(&view));
-        assert!(view.spectra[0].magnitudes().iter().any(|v| *v > 0.4));
-        assert!(view.spectra[1].magnitudes().iter().any(|v| *v > 0.2));
+        view.analyze_scope();
+        state.scope.write(&[0.0; 2048], &[0.0; 2048]);
+        assert!(plugkit::inline::Editor::animating(&view));
+        view.analyze_scope();
+        state.scope.write(&[0.0; 2048], &[0.0; 2048]);
+        assert!(!plugkit::inline::Editor::animating(&view));
         let mut canvas = Canvas::new(SIZE.0, SIZE.1, 1.0).unwrap();
         view.paint(&mut canvas, &theme::current());
         drop(view);

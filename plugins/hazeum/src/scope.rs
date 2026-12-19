@@ -4,7 +4,7 @@
 
 //! Lock-free output tap. The audio thread writes only while a view subscribes.
 
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 pub const WINDOW: usize = 1024;
 pub const HOP: u64 = 512;
@@ -15,6 +15,7 @@ pub struct Scope {
     position: AtomicU64,
     generation: AtomicU64,
     readers: AtomicUsize,
+    audible: AtomicBool,
 }
 
 impl Default for Scope {
@@ -24,6 +25,7 @@ impl Default for Scope {
             position: AtomicU64::new(0),
             generation: AtomicU64::new(0),
             readers: AtomicUsize::new(0),
+            audible: AtomicBool::new(false),
         }
     }
 }
@@ -34,7 +36,9 @@ impl Scope {
     }
 
     pub fn unsubscribe(&self) {
-        self.readers.fetch_sub(1, Ordering::Relaxed);
+        if self.readers.fetch_sub(1, Ordering::Relaxed) == 1 {
+            self.audible.store(false, Ordering::Relaxed);
+        }
     }
 
     pub fn active(&self) -> bool {
@@ -43,6 +47,7 @@ impl Scope {
 
     pub fn reset(&self) {
         self.position.store(0, Ordering::Release);
+        self.audible.store(false, Ordering::Relaxed);
         self.generation.fetch_add(1, Ordering::Release);
     }
 
@@ -54,7 +59,13 @@ impl Scope {
         self.generation.load(Ordering::Acquire)
     }
 
+    pub fn audible(&self) -> bool {
+        self.audible.load(Ordering::Relaxed)
+    }
+
     pub fn write(&self, left: &[f32], right: &[f32]) {
+        let audible = left.iter().chain(right).any(|sample| sample.abs() > 1e-7);
+        self.audible.store(audible, Ordering::Relaxed);
         let mut pos = self.position.load(Ordering::Relaxed);
         for (&l, &r) in left.iter().zip(right) {
             self.frames[pos as usize % CAPACITY]
@@ -92,12 +103,14 @@ mod tests {
         let left: Vec<_> = (0..CAPACITY + 2048).map(|i| i as f32).collect();
         let right: Vec<_> = left.iter().map(|x| -*x).collect();
         scope.write(&left, &right);
+        assert!(scope.audible());
         let mut out = [[0.0; WINDOW]; 2];
         assert!(!scope.snapshot(WINDOW as u64, &mut out));
         assert!(scope.snapshot(scope.position(), &mut out));
         assert_eq!(out[0][0], left[left.len() - WINDOW]);
         assert_eq!(out[1][WINDOW - 1], -left[left.len() - 1]);
         scope.reset();
+        assert!(!scope.audible());
         assert_eq!(scope.position(), 0);
         assert_eq!(scope.generation(), 1);
         scope.unsubscribe();
