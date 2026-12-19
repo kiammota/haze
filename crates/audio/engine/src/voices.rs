@@ -85,6 +85,14 @@ impl VoiceLedger {
         }
     }
 
+    /// Releases a named note without changing other voices on the same key.
+    pub fn release_voice(&mut self, id: i32) {
+        let left = self.release_left();
+        for v in self.voices.iter_mut().filter(|v| v.id == id && v.left.is_none()) {
+            v.left = Some(left);
+        }
+    }
+
     /// A choke: the voices of `key` close quickly. An instrument that reports ends keeps them until it does.
     pub fn choke(&mut self, key: u8) {
         if self.reports {

@@ -4,7 +4,7 @@
 
 //! Sample-voice rendering and resampling.
 
-use super::{ChannelState, Voice};
+use super::{ChannelState, Voice, KEYBOARD_PREVIEW_LIMIT_SECONDS, RELEASE_SECONDS};
 use crate::laws;
 
 pub(super) fn render_voice(
@@ -55,6 +55,12 @@ pub(super) fn render_voice_into(
     let exact = step == 1.0 && v.pos.fract() == 0.0 && ch.pitch_env.is_none();
     let mut scale = step.max(1.0);
     let off_s = v.off.map(|o| o as f64 * ch.frame_s);
+    // A keyboard note using a long volume-envelope release still has a preview deadline.
+    let preview_fade = v.live.and(v.off).map(|off| {
+        let fade = (RELEASE_SECONDS / ch.frame_s).round().max(1.0) as u32;
+        let limit = (KEYBOARD_PREVIEW_LIMIT_SECONDS as f64 / ch.frame_s).round() as u64;
+        (limit.saturating_sub(u64::from(fade)).max(off), fade)
+    });
     let mut pos = v.pos;
     for f in offset..end {
         if pos >= n as f64 {
@@ -64,6 +70,11 @@ pub(super) fn render_voice_into(
             return v.activity_peak > 0.0;
         }
         let t_s = v.age as f64 * ch.frame_s;
+        if v.release.is_none() {
+            if let Some((_, fade)) = preview_fade.filter(|(at, _)| v.age >= *at) {
+                v.release = Some((fade, fade));
+            }
+        }
         let shape = v.shape.map_or(1.0, |s| s.at(v.age));
         v.age += 1;
         let env_gain = match &ch.vol_env {

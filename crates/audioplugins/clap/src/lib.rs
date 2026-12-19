@@ -770,7 +770,7 @@ pub struct Plugin {
     sysex_msg: Vec<u8>,
     sysex_ev: Option<clap_event_midi_sysex>,
     /// The voices the engine named (`Instrument::voice_start`): its name, the note id they were sent with, the key.
-    named: Vec<(u32, i32, u8)>,
+    named: Vec<(u32, i32, u8, u8)>,
     next_note_id: i32,
     /// The MIDI channel each key's last note started on (`NoteLevels::channel`): its end, choke and tuning go on it.
     key_ch: [u8; 128],
@@ -1858,12 +1858,21 @@ impl Plugin {
         }
         let mut q_w = 0;
         for r in 0..self.queue.len() {
-            let e = self.queue[r];
+            let mut e = self.queue[r];
+            // A cancellation may precede the start reaching the plugin. Never turn a
+            // missing named voice into a key-wide note-off or choke.
+            let target = if e.time < n && e.voice.is_some() && matches!(e.kind, Kind::Off | Kind::Choke | Kind::Tune) {
+                let Some(&(_, id, key, channel)) = self.named.iter().find(|v| Some(v.0) == e.voice) else { continue };
+                e.key = key;
+                Some((id, channel))
+            } else {
+                None
+            };
             // A note starts on its MIDI channel (MIDI channel through); what follows on its key goes on the same one.
             if e.time < n && e.kind == Kind::On {
                 self.key_ch[usize::from(e.key & 127)] = e.levels.channel & 15;
             }
-            let ch = i16::from(self.key_ch[usize::from(e.key & 127)]);
+            let ch = i16::from(target.map_or(self.key_ch[usize::from(e.key & 127)], |(_, ch)| ch));
             if e.time < n && e.kind == Kind::Tune {
                 // Portamento glides (spec: audio/channel-voices.md): CLAP tuning expression, semitones.
                 self.exprs.push(clap_event_note_expression {
@@ -1875,7 +1884,7 @@ impl Plugin {
                         flags: 0,
                     },
                     expression_id: CLAP_NOTE_EXPRESSION_TUNING,
-                    note_id: -1,
+                    note_id: target.map_or(-1, |(id, _)| id),
                     port_index: 0,
                     channel: ch,
                     key: i16::from(e.key),
@@ -1885,7 +1894,7 @@ impl Plugin {
             } else if e.time < n && e.kind == Kind::Gain {
                 // A named voice's gain (`use_voice_gains`): CLAP volume expression with its note id; a voice that has
                 // ended is not sent one.
-                let Some(&(_, id, key)) = self.named.iter().find(|v| Some(v.0) == e.voice) else { continue };
+                let Some(&(_, id, key, channel)) = self.named.iter().find(|v| Some(v.0) == e.voice) else { continue };
                 self.exprs.push(clap_event_note_expression {
                     header: clap_event_header {
                         size: std::mem::size_of::<clap_event_note_expression>() as u32,
@@ -1897,7 +1906,7 @@ impl Plugin {
                     expression_id: CLAP_NOTE_EXPRESSION_VOLUME,
                     note_id: id,
                     port_index: 0,
-                    channel: 0,
+                    channel: i16::from(channel),
                     key: i16::from(key),
                     value: f64::from(e.velocity).clamp(0.0, 4.0),
                 });
@@ -1912,6 +1921,8 @@ impl Plugin {
                 let id = if fresh {
                     self.next_note_id = self.next_note_id.wrapping_add(1) & 0x7fff_ffff;
                     self.next_note_id
+                } else if e.kind == Kind::Off && e.voice.is_some() {
+                    self.named.iter().find(|v| Some(v.0) == e.voice).map_or(-1, |v| v.1)
                 } else if e.kind == Kind::Choke {
                     let at = self.named.iter().position(|v| Some(v.0) == e.voice);
                     at.map_or(-1, |i| self.named.remove(i).1)
@@ -1922,10 +1933,11 @@ impl Plugin {
                     if self.named.len() >= NAMED_VOICES {
                         self.named.remove(0);
                     }
-                    self.named.push((v, id, e.key));
+                    self.named.push((v, id, e.key, e.levels.channel & 15));
                 }
                 match e.kind {
                     Kind::On => self.ledger.start(e.key, id),
+                    Kind::Off if id >= 0 => self.ledger.release_voice(id),
                     Kind::Off => self.ledger.release(e.key),
                     Kind::Choke if id >= 0 => self.ledger.choke_voice(id),
                     Kind::Choke | Kind::Tune | Kind::Gain => self.ledger.choke(e.key),
@@ -2504,6 +2516,13 @@ impl engine::Instrument for Plugin {
 
     fn voice_choke(&mut self, offset: u32, key: u8, voice: u32) {
         self.queue.push(Ev { voice: Some(voice), ..Ev::new(offset, Kind::Choke, key, 0.0) });
+    }
+
+    fn voice_off(&mut self, offset: u32, key: u8, voice: u32) {
+        self.queue.push(Ev { voice: Some(voice), ..Ev::new(offset, Kind::Off, key, 0.0) });
+    }
+    fn voice_tune(&mut self, offset: u32, key: u8, semitones: f32, voice: u32) {
+        self.queue.push(Ev { voice: Some(voice), ..Ev::new(offset, Kind::Tune, key, semitones) });
     }
 
     fn tune(&mut self, offset: u32, key: u8, semitones: f32) {
@@ -3600,7 +3619,8 @@ mod tests {
     /// sounding past the engine's 5 s idle tail until the sample ends.
     #[test]
     fn long_live_note_is_in_tune_and_not_cut_off() {
-        let Some(lib) = lemon_sampler() else { return };
+        let entry = &lemon_sampler::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
+        let lib = unsafe { Library::from_entry(entry, Path::new("Lemon Sampler.clap")) }.expect("linked Lemon Sampler");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         // 30 s of a 441 Hz sine at 44.1 kHz.
         let wav = std::env::temp_dir().join(format!("clap-long-{}.wav", std::process::id()));
@@ -3680,7 +3700,8 @@ mod tests {
     /// One note_on through the engine (as the typing keyboard plays it) must fire the sample exactly once.
     #[test]
     fn one_note_on_fires_the_sample_once() {
-        let Some(lib) = lemon_sampler() else { return };
+        let entry = &lemon_sampler::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
+        let lib = unsafe { Library::from_entry(entry, Path::new("Lemon Sampler.clap")) }.expect("linked Lemon Sampler");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         // A single-unit impulse then silence: every voice start is one spike.
         let wav = std::env::temp_dir().join(format!("clap-impulse-{}.wav", std::process::id()));

@@ -929,11 +929,22 @@ impl Engine {
     }
 
     pub fn note_off(&mut self, key: u8, b: &Block) {
+        self.note_off_id(None, key, b);
+    }
+
+    /// Releases the named note when supplied, keeping other voices on the same key intact.
+    pub fn note_off_id(&mut self, id: Option<i32>, key: u8, b: &Block) {
         self.retime(&b.records);
         let close = Close::new(&declick(b.declick), f64::from(self.rate));
         let vol_env = b.records[VOL].on;
         let looped = self.shape().is_some_and(|(n, _)| self.loop_frames(b, n).1.is_some());
-        for v in self.voices.iter_mut().filter(|v| v.key == key && !v.released) {
+        for v in self.voices.iter_mut().filter(|v| {
+            !v.released
+                && match id {
+                    Some(id) if id >= 0 => v.id == Some(id),
+                    _ => v.key == key,
+                }
+        }) {
             v.released = true;
             // With the volume envelope on, the envelopes go into their release and the voice closes when it has run
             // out; without it a looping voice closes at the note's end, and a one-shot voice ignores the end, its other
@@ -999,7 +1010,11 @@ impl Engine {
 
     /// Tunes the voices of `key` to `semitones` from the key's pitch (the host's tuning expression: glides).
     pub fn tune(&mut self, key: u8, semitones: f64) {
-        for v in self.voices.iter_mut().filter(|v| v.key == key) {
+        self.tune_id(None, key, semitones);
+    }
+
+    pub fn tune_id(&mut self, id: Option<i32>, key: u8, semitones: f64) {
+        for v in self.of_note(id, key) {
             v.tune = semitones;
         }
     }

@@ -103,10 +103,16 @@ pub(super) enum Note {
     On { key: u8, vel: f32, start: f32, end: f32, fine: f32, levels: crate::NoteLevels, voice: Option<u32> },
     /// The note's end: a plugin's own release, a sampler voice's envelope release.
     Off(u8),
+    /// Release one named voice without affecting other notes on its key.
+    OffVoice(u8, u32),
+    /// Silence and close a keyboard preview immediately.
+    KillVoice(u8, u32),
     /// A sampler voice's closing fade: the voice named when it is an audio clip's, else the key's voices.
     Choke(u8, Option<u32>),
     /// Tuning of the voices of a key, semitones from the key's own pitch.
     Tune(u8, f32),
+    /// Tuning of one named voice.
+    TuneVoice(u8, f32, u32),
 }
 
 /// Event velocities below zero: a note off, a choke (an audio clip's end), a slide note, a layer note's own cut.
@@ -248,6 +254,10 @@ pub(super) struct Voices {
 }
 
 impl Voices {
+    pub fn named_voice(&self, key: u8) -> Option<u32> {
+        self.pool.iter().find(|v| v.sent == key && v.state != State::Closing).and_then(|v| v.voice)
+    }
+
     /// Forget a live key whose instrument has already received its note-off.
     pub fn forget_key(&mut self, key: u8) {
         let mut i = 0;
@@ -331,14 +341,14 @@ impl Voices {
         let v = self.pool[i];
         if r.plugin {
             if v.state == State::Held {
-                out.push((ch, off, Note::Off(v.sent)));
+                out.push((ch, off, v.voice.map_or(Note::Off(v.sent), |id| Note::OffVoice(v.sent, id))));
             }
             self.pool.remove(i);
             self.voice_gone(v);
         } else if r.one_shot {
             self.close(i, r, ch, off, out);
         } else if v.state == State::Held {
-            out.push((ch, off, Note::Off(v.sent)));
+            out.push((ch, off, v.voice.map_or(Note::Off(v.sent), |id| Note::OffVoice(v.sent, id))));
             let p = &mut self.pool[i];
             (p.state, p.left) = (State::Released, p.left.min(r.tail));
             self.voice_gone(v);
@@ -527,7 +537,8 @@ fn note_end(v: &mut Voices, r: &Rules, e: &Event, out: &mut Vec<(usize, u32, Not
 
 /// Voice `i`'s note ends.
 fn end_voice(v: &mut Voices, r: &Rules, i: usize, e: &Event, out: &mut Vec<(usize, u32, Note)>) {
-    out.push((e.ch, e.off, Note::Off(v.pool[i].sent)));
+    let p = v.pool[i];
+    out.push((e.ch, e.off, p.voice.map_or(Note::Off(p.sent), |id| Note::OffVoice(p.sent, id))));
     if r.plugin {
         v.pool.remove(i);
     } else {

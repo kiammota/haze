@@ -119,6 +119,12 @@ impl<P: Plugin> Instrument for Guarded<P> {
     fn voice_choke(&mut self, offset: u32, key: u8, voice: u32) {
         self.run((), |p| p.voice_choke(offset, key, voice))
     }
+    fn voice_off(&mut self, offset: u32, key: u8, voice: u32) {
+        self.run((), |p| p.voice_off(offset, key, voice))
+    }
+    fn voice_tune(&mut self, offset: u32, key: u8, semitones: f32, voice: u32) {
+        self.run((), |p| p.voice_tune(offset, key, semitones, voice))
+    }
     fn tune(&mut self, offset: u32, key: u8, semitones: f32) {
         self.run((), |p| p.tune(offset, key, semitones))
     }

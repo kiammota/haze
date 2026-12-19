@@ -134,6 +134,7 @@ impl Engine {
     /// sound again when it plays on). For a paused playback while another stream processes the same instruments (live
     /// notes, an open editor): its held notes would ring there for as long as it is paused.
     pub fn release_instruments(&mut self) {
+        self.cancel_live_notes();
         // A note an instrument missed while busy would start after its note off: it never starts.
         self.inst_missed.retain(|m| !matches!(m.1, notes::Note::On { .. }));
         self.send_held_offs();
@@ -163,6 +164,24 @@ impl Engine {
 
     /// End keyboard and timed preview voices without releasing scheduled project notes.
     pub fn cancel_live_notes(&mut self) {
+        // A released one-shot can still be sounding inside a hosted sampler. Keep its ID until
+        // it is choked, even after the physical key has been released.
+        for v in self.keyboard_voices.drain(..) {
+            let id = v.id;
+            self.sounding.retain(|&(c, k, end)| !(c == v.channel && k == u16::from(v.key) && end == u64::MAX));
+            self.inst_missed.retain(|&(_, note)| !matches!(note,
+                notes::Note::On { voice: Some(n), .. } | notes::Note::OffVoice(_, n) |
+                notes::Note::Choke(_, Some(n)) | notes::Note::KillVoice(_, n) | notes::Note::TuneVoice(_, _, n) if n == id));
+            if let Some(Ok(mut inst)) =
+                self.channels.get(v.channel).and_then(|ch| ch.instrument.0.as_ref()).map(|i| i.lock())
+            {
+                inst.voice_gain(0, id, 0.0);
+                inst.voice_choke(0, self.inst_tuning.get(v.channel).map_or(v.key, |t| t.sent(v.key)), id);
+            }
+        }
+        self.keyboard_events.clear();
+        self.keyboard_rules.clear();
+        self.keyboard_notes.clear();
         // Hosted previews share instruments with the song. Release only their keys, and avoid
         // sending a MIDI note-off when the song is already holding that same key.
         let mut keys: Vec<(usize, u8)> = self
@@ -182,7 +201,13 @@ impl Engine {
             // A busy instrument may still have this preview's start queued for retry.
             self.inst_missed.retain(|&(ch, note)| {
                 let pending_key = match note {
-                    notes::Note::On { key, .. } | notes::Note::Off(key) | notes::Note::Choke(key, _) | notes::Note::Tune(key, _) => key,
+                    notes::Note::On { key, .. }
+                    | notes::Note::Off(key)
+                    | notes::Note::OffVoice(key, _)
+                    | notes::Note::KillVoice(key, _)
+                    | notes::Note::Choke(key, _)
+                    | notes::Note::Tune(key, _)
+                    | notes::Note::TuneVoice(key, _, _) => key,
                 };
                 ch != c || pending_key != key
             });
@@ -222,8 +247,16 @@ impl Engine {
         let Some(ch) = self.channels.get(channel) else { return };
         self.tail_done = false;
         if ch.instrument.0.is_some() {
-            self.inst_live.push((channel, key.min(127) as u8, f32::from(velocity) / 128.0, midi & 15));
-            self.sounding.push((channel, key, u64::MAX));
+            let key = key.min(127) as u8;
+            let id = self.next_voice;
+            self.next_voice = self.next_voice.wrapping_add(1);
+            self.keyboard_voices.push(super::KeyboardVoice { channel, key, id, age: 0, held: true });
+            self.keyboard_events.push(notes::Event {
+                levels: crate::NoteLevels { channel: midi & 15, ..Default::default() },
+                voice: Some(id),
+                ..notes::Event::on(channel, 0, key, f32::from(velocity) / 128.0)
+            });
+            self.sounding.push((channel, u16::from(key), u64::MAX));
             return;
         }
         if ch.sample.is_none() {
@@ -269,8 +302,16 @@ impl Engine {
 
     /// Release a live note with a short fade.
     pub fn note_off(&mut self, channel: usize, key: u16) {
+        let mut released = false;
+        for v in self.keyboard_voices.iter_mut().filter(|v| v.channel == channel && u16::from(v.key) == key && v.held) {
+            v.held = false;
+            released = true;
+        }
+        if released {
+            self.keyboard_events.push(notes::Event::off(channel, 0, key.min(127) as u8));
+        }
         if self.has_instrument(channel)
-            && self.sounding.iter().any(|&(c, k, end)| c == channel && k == key && end == u64::MAX)
+            && self.inst_offs.iter().any(|o| o.1 == channel && u16::from(o.2) == key && o.4.is_none())
         {
             self.inst_live.push((channel, key.min(127) as u8, -1.0, 0));
         }
@@ -374,6 +415,8 @@ impl Engine {
                 && self.voices.is_empty()
                 && self.inst_tail == 0
                 && self.inst_live.is_empty()
+                && self.keyboard_events.is_empty()
+                && self.keyboard_voices.is_empty()
                 && self.inst_later.is_empty()
                 && self.inst_midi.is_empty()
                 && !self.tap_clicks.sounding()
@@ -387,6 +430,7 @@ impl Engine {
             && self.tail_done
             && flushed
             && self.inst_live.is_empty()
+            && self.keyboard_events.is_empty()
             && !self.tap_clicks.sounding()
     }
 

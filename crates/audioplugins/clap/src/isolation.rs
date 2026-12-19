@@ -801,6 +801,12 @@ impl Instrument for IsolatedPlugin {
     fn voice_choke(&mut self, offset: u32, key: u8, voice: u32) {
         self.queue(event(8, offset, u32::from(key), voice, [0.0; 8]));
     }
+    fn voice_off(&mut self, offset: u32, key: u8, voice: u32) {
+        self.queue(event(15, offset, u32::from(key), voice, [0.0; 8]));
+    }
+    fn voice_tune(&mut self, offset: u32, key: u8, semitones: f32, voice: u32) {
+        self.queue(event(16, offset, u32::from(key), voice, [f64::from(semitones), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]));
+    }
 
     fn tune(&mut self, offset: u32, key: u8, semitones: f32) {
         self.queue(event(9, offset, u32::from(key), 0, [f64::from(semitones), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]));
@@ -1632,6 +1638,8 @@ fn apply_event(plugin: &mut dyn HostPlugin, event: WireEvent) {
         }
         13 => plugin.midi(offset, event.bytes[..3].try_into().unwrap_or([0; 3])),
         14 => plugin.reset(),
+        15 => plugin.voice_off(offset, key, event.b),
+        16 => plugin.voice_tune(offset, key, event.values[0] as f32, event.b),
         _ => {}
     }
 }

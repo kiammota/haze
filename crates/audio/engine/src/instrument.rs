@@ -97,6 +97,16 @@ pub trait Instrument: Send {
         let _ = voice;
         self.choke(offset, key);
     }
+    /// Releases a named voice while allowing its envelope to finish.
+    fn voice_off(&mut self, offset: u32, key: u8, voice: u32) {
+        let _ = voice;
+        self.note_off(offset, key);
+    }
+    /// Tunes one named voice without changing other voices on the same key.
+    fn voice_tune(&mut self, offset: u32, key: u8, semitones: f32, voice: u32) {
+        let _ = voice;
+        self.tune(offset, key, semitones);
+    }
     /// Tunes the sounding voices of `key` to `semitones` from the key's own pitch (portamento glides; spec:
     /// audio/channel-voices.md). Default: ignored (no glide).
     fn tune(&mut self, offset: u32, key: u8, semitones: f32) {

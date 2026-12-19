@@ -261,6 +261,15 @@ fn send_note(inst: &mut dyn Instrument, off: u32, note: notes::Note, fines: &mut
         notes::Note::Choke(key, None) => inst.choke(off, fines.sent(key)),
         notes::Note::Choke(key, Some(voice)) => inst.voice_choke(off, fines.sent(key), voice),
         notes::Note::Off(key) => inst.note_off(off, fines.sent(key)),
+        notes::Note::OffVoice(key, voice) => inst.voice_off(off, fines.sent(key), voice),
+        notes::Note::KillVoice(key, voice) => {
+            inst.voice_gain(off, voice, 0.0);
+            inst.voice_choke(off, fines.sent(key), voice);
+        }
+        notes::Note::TuneVoice(key, semitones, voice) => {
+            let tuning = semitones + fines.tuning(key) - fines.glide[usize::from(key & 127)];
+            inst.voice_tune(off, fines.sent(key), tuning, voice);
+        }
         notes::Note::On { key, vel, start, end, fine, levels, voice } => {
             // An instrument that ignores a tuning plays the note's pitch to the nearest semitone on a moved key.
             let sent = match (fines.moves, fines.root_move) {

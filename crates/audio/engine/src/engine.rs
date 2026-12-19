@@ -833,6 +833,16 @@ struct Voice {
     origin: Option<Origin>,
 }
 
+/// A keyboard voice on a hosted instrument, including one-shot voices whose key was released.
+#[derive(Clone, Copy)]
+struct KeyboardVoice {
+    channel: usize,
+    key: u8,
+    id: u32,
+    age: u64,
+    held: bool,
+}
+
 /// A voice's levels as slide notes move them (spec: audio/song-structure.md "Slide notes", audio/note-rules.md
 /// "Glides"): the pitch moved in cents, the velocity byte and the note pan, singles that each tick of a glide adds its
 /// step to; the key rate the voice started with.
@@ -855,6 +865,8 @@ impl VoiceSlide {
 
 /// Release fade of a live note (a Haze choice, spec: ui/typing-keyboard.md open questions).
 const RELEASE_SECONDS: f64 = 0.015;
+/// Maximum duration of a released keyboard preview, in seconds.
+const KEYBOARD_PREVIEW_LIMIT_SECONDS: u64 = 10;
 
 /// An automation clip placed on the tick line (spec: ui/playlist.md Â§8, flp/events/automation.md).
 #[derive(Debug, Clone)]
@@ -1285,6 +1297,10 @@ pub struct Engine {
     /// Live notes for instrument channels waiting for the next tick (channel, key, velocity or -1 for an end, MIDI
     /// channel).
     inst_live: Vec<(usize, u8, f32, u8)>,
+    keyboard_voices: Vec<KeyboardVoice>,
+    keyboard_events: Vec<notes::Event>,
+    keyboard_rules: Vec<notes::Voices>,
+    keyboard_notes: Vec<(usize, u32, notes::Note)>,
     /// Live notes due later (`notes_for`): start tick, channel, key, velocity 0..=1, end tick.
     inst_later: Vec<(u64, usize, u8, f32, u64)>,
     /// Controller messages for instrument channels waiting for the next tick (channel, message; `Engine::midi`).
@@ -1878,6 +1894,9 @@ impl Engine {
         }
         self.sounding = std::mem::take(&mut old.sounding);
         self.inst_live = std::mem::take(&mut old.inst_live);
+        self.keyboard_voices = std::mem::take(&mut old.keyboard_voices);
+        self.keyboard_events = std::mem::take(&mut old.keyboard_events);
+        self.keyboard_rules = std::mem::take(&mut old.keyboard_rules);
         self.inst_midi = std::mem::take(&mut old.inst_midi);
         // A controller's pitch bend stays on its channel.
         for (new, o) in self.channels.iter_mut().zip(&old.channels) {
@@ -3115,7 +3134,56 @@ impl Engine {
         self.note_rules.extend(self.channels.iter().map(|c| c.rules));
         self.note_voices.resize(self.channels.len(), notes::Voices::default());
         notes::apply(&self.inst_events, &self.note_rules, &mut self.note_voices, n as u32, &mut self.inst_notes);
+        // Keyboard notes use their own rule state so mono and portamento work without
+        // changing the song's voices on the same channel.
+        let mut keyboard_changed = false;
+        if !self.keyboard_events.is_empty() || !self.keyboard_voices.is_empty() {
+            self.keyboard_rules.resize(self.channels.len(), notes::Voices::default());
+            notes::apply(
+                &self.keyboard_events,
+                &self.note_rules,
+                &mut self.keyboard_rules,
+                n as u32,
+                &mut self.keyboard_notes,
+            );
+            self.keyboard_events.clear();
+            self.keyboard_notes.retain_mut(|(c, _, note)| {
+                if let notes::Note::Tune(key, pitch) = *note {
+                    if let Some(id) = self.keyboard_rules[*c].named_voice(key) {
+                        *note = notes::Note::TuneVoice(key, pitch, id);
+                    } else {
+                        return false;
+                    }
+                }
+                true
+            });
+            keyboard_changed = !self.keyboard_notes.is_empty();
+            self.inst_notes.extend(self.keyboard_notes.drain(..));
+        }
+        let limit = u64::from(self.rate) * KEYBOARD_PREVIEW_LIMIT_SECONDS;
+        let rules = &mut self.keyboard_rules;
+        let sounding = &self.sounding;
+        let channels = &self.channels;
+        self.keyboard_voices.retain_mut(|v| {
+            v.age = v.age.saturating_add(n as u64);
+            let sustained = channels.get(v.channel).is_some_and(|c| c.rules.mono)
+                && sounding.iter().any(|&(c, _, end)| c == v.channel && end == u64::MAX);
+            if !v.held && !sustained && v.age >= limit {
+                self.inst_notes.push((v.channel, 0, notes::Note::KillVoice(v.key, v.id)));
+                keyboard_changed = true;
+                if let Some(r) = rules.get_mut(v.channel) {
+                    r.forget_key(v.key);
+                }
+                false
+            } else {
+                true
+            }
+        });
+        if keyboard_changed {
+            self.inst_notes.sort_by_key(|&(c, off, _)| (c, off));
+        }
         let held = !self.inst_offs.is_empty()
+            || !self.keyboard_voices.is_empty()
             || self.sounding.iter().any(|&(c, _, end)| {
                 end == u64::MAX && self.channels.get(c).is_some_and(|ch| ch.instrument.0.is_some())
             });
@@ -3127,7 +3195,13 @@ impl Engine {
         let c = self.channels.len();
         self.inst_held.clear();
         self.inst_held.resize(c, false);
-        for ch in self.sounding.iter().map(|s| s.0).chain(self.inst_offs.iter().map(|o| o.1)) {
+        for ch in self
+            .sounding
+            .iter()
+            .map(|s| s.0)
+            .chain(self.inst_offs.iter().map(|o| o.1))
+            .chain(self.keyboard_voices.iter().map(|v| v.channel))
+        {
             if let Some(h) = self.inst_held.get_mut(ch) {
                 *h = true;
             }
@@ -5188,12 +5262,12 @@ mod tests {
         assert_eq!(song, still, "the song's voices stay where they were held");
         e.tap_click(true, 0);
         assert!(peaks(&mut e, 4).iter().any(|&v| v > 0.01), "a tap's click is heard");
-        // A key held through Resume plays on with the song (its channel comes back in over the fade).
+        // A key held through Resume is cancelled before the song comes back in.
         e.note_on(0, 76, 100);
         peaks(&mut e, 4);
         e.resume();
         peaks(&mut e, 4);
-        assert!(e.voices.iter().any(|v| v.live == Some(76)), "the held key still sounds after Resume");
+        assert!(!e.voices.iter().any(|v| v.live == Some(76)), "the held key ends on Resume");
     }
 
     #[test]

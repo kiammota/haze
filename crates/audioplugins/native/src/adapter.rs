@@ -41,10 +41,10 @@ const OUTPUT_LIMIT: f32 = 4.0;
 /// A note event for the next `process` call, at its frame offset.
 #[derive(Clone, Copy)]
 enum Ev {
-    On(u8, f32, NoteLevels),
-    Off(u8),
-    Choke(u8),
-    Tune(u8, f32),
+    On(u8, f32, NoteLevels, Option<u32>),
+    Off(u8, Option<u32>),
+    Choke(u8, Option<u32>),
+    Tune(u8, f32, Option<u32>),
     /// Parameter index, MIDI value 0..2^30.
     Param(u32, i32),
 }
@@ -58,6 +58,7 @@ fn midi_value(v: f64) -> i32 {
 /// A sounding generator voice.
 struct Live {
     key: u8,
+    id: Option<u32>,
     voice: Voice,
     /// Frames since its note off (`None` while held).
     released: Option<u64>,
@@ -262,10 +263,6 @@ impl NativePlugin {
         self.shaping = Some(sh);
     }
 
-    fn sounding(&self, key: u8) -> impl Iterator<Item = usize> + '_ {
-        self.voices.iter().enumerate().filter(move |(_, v)| v.key == key).map(|(i, _)| i)
-    }
-
     fn kill_at(&mut self, i: usize) {
         let live = self.voices.remove(i);
         self.plugin.kill(live.voice);
@@ -273,7 +270,7 @@ impl NativePlugin {
 
     fn apply(&mut self, ev: Ev) {
         match ev {
-            Ev::On(key, velocity, own) => {
+            Ev::On(key, velocity, own, id) => {
                 if self.voices.len() >= MAX_VOICES {
                     self.kill_at(0);
                 }
@@ -292,6 +289,7 @@ impl NativePlugin {
                 if let Some(voice) = self.plugin.trigger(init, fin, velocity, tag) {
                     self.voices.push(Live {
                         key,
+                        id,
                         voice,
                         released: None,
                         tune: 0.0,
@@ -301,8 +299,11 @@ impl NativePlugin {
                     });
                 }
             }
-            Ev::Off(key) => {
-                let held = self.sounding(key).find(|&i| self.voices[i].released.is_none() && !self.voices[i].ending);
+            Ev::Off(key, id) => {
+                let held = self
+                    .voices
+                    .iter()
+                    .position(|v| id.map_or(v.key == key, |id| v.id == Some(id)) && v.released.is_none() && !v.ending);
                 if let Some(i) = held {
                     // The envelopes go into their release; with the volume envelope on the plugin's own release waits
                     // for its end.
@@ -320,14 +321,20 @@ impl NativePlugin {
                     }
                 }
             }
-            Ev::Choke(key) => {
-                let first = self.sounding(key).next();
+            Ev::Choke(key, id) => {
+                let first = self.voices.iter().position(|v| id.map_or(v.key == key, |id| v.id == Some(id)));
                 if let Some(i) = first {
                     self.kill_at(i);
                 }
             }
-            Ev::Tune(key, semitones) => {
-                for i in self.sounding(key).collect::<Vec<_>>() {
+            Ev::Tune(key, semitones, id) => {
+                for i in self
+                    .voices
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, v)| id.map_or(v.key == key, |id| v.id == Some(id)).then_some(i))
+                    .collect::<Vec<_>>()
+                {
                     self.voices[i].tune = semitones;
                     self.refresh(i);
                 }
@@ -410,24 +417,49 @@ impl NativePlugin {
 
 impl Instrument for NativePlugin {
     fn note_on(&mut self, offset: u32, key: u8, velocity: f32) {
-        self.events.push((offset, Ev::On(key, velocity, NoteLevels::default())));
+        self.events.push((offset, Ev::On(key, velocity, NoteLevels::default(), None)));
     }
 
     /// The note's own pan and mod X / Y become its voice's `Init` levels (and so part of its `Final` ones).
     fn note_start(&mut self, offset: u32, key: u8, velocity: f32, _start: f32, levels: NoteLevels) {
-        self.events.push((offset, Ev::On(key, velocity, levels)));
+        self.events.push((offset, Ev::On(key, velocity, levels, None)));
     }
 
     fn note_off(&mut self, offset: u32, key: u8) {
-        self.events.push((offset, Ev::Off(key)));
+        self.events.push((offset, Ev::Off(key, None)));
     }
 
     fn choke(&mut self, offset: u32, key: u8) {
-        self.events.push((offset, Ev::Choke(key)));
+        self.events.push((offset, Ev::Choke(key, None)));
+    }
+
+    fn voice_start(
+        &mut self,
+        offset: u32,
+        key: u8,
+        velocity: f32,
+        _start: f32,
+        _end: f32,
+        levels: NoteLevels,
+        voice: u32,
+    ) {
+        self.events.push((offset, Ev::On(key, velocity, levels, Some(voice))));
+    }
+
+    fn voice_off(&mut self, offset: u32, key: u8, voice: u32) {
+        self.events.push((offset, Ev::Off(key, Some(voice))));
+    }
+
+    fn voice_choke(&mut self, offset: u32, key: u8, voice: u32) {
+        self.events.push((offset, Ev::Choke(key, Some(voice))));
     }
 
     fn tune(&mut self, offset: u32, key: u8, semitones: f32) {
-        self.events.push((offset, Ev::Tune(key, semitones)));
+        self.events.push((offset, Ev::Tune(key, semitones, None)));
+    }
+
+    fn voice_tune(&mut self, offset: u32, key: u8, semitones: f32, voice: u32) {
+        self.events.push((offset, Ev::Tune(key, semitones, Some(voice))));
     }
 
     /// A tuning moves its voice's pitch (`Ev::Tune`), which the generator reads while the voice sounds.
