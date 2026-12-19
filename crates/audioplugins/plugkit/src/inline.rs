@@ -37,12 +37,37 @@ pub struct Mods {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Input {
-    Down { x: f32, y: f32, button: Button, mods: Mods, double: bool },
-    Move { x: f32, y: f32, dx: f32, dy: f32, mods: Mods },
+    Down {
+        x: f32,
+        y: f32,
+        button: Button,
+        mods: Mods,
+        double: bool,
+    },
+    Move {
+        x: f32,
+        y: f32,
+        dx: f32,
+        dy: f32,
+        mods: Mods,
+    },
     Up(Button),
-    Wheel { x: f32, y: f32, delta: f32, mods: Mods },
+    Wheel {
+        x: f32,
+        y: f32,
+        delta: f32,
+        mods: Mods,
+    },
     MenuPick(u32),
-    Text { id: u32, value: String },
+    Text {
+        id: u32,
+        value: String,
+    },
+    /// The user chose a file requested by the editor.
+    File {
+        id: u32,
+        path: std::path::PathBuf,
+    },
     Cancel,
 }
 
@@ -65,11 +90,34 @@ pub struct MenuItem {
 pub enum Output {
     Repaint,
     Lock,
-    Gesture { id: String, phase: Gesture },
-    Param { id: String, value: f32 },
-    Note { key: u8, velocity: u8, on: bool },
-    Menu { x: f32, y: f32, items: Vec<MenuItem> },
-    TypeIn { id: String, x: f32, y: f32 },
+    Gesture {
+        id: String,
+        phase: Gesture,
+    },
+    Param {
+        id: String,
+        value: f32,
+    },
+    Note {
+        key: u8,
+        velocity: u8,
+        on: bool,
+    },
+    Menu {
+        x: f32,
+        y: f32,
+        items: Vec<MenuItem>,
+    },
+    TypeIn {
+        id: String,
+        x: f32,
+        y: f32,
+    },
+    /// Ask the host to show an open-file dialog. Cancellation produces no input.
+    OpenFile {
+        id: u32,
+        extensions: Vec<String>,
+    },
     Edited,
 }
 
