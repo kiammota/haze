@@ -33,6 +33,7 @@ pub mod oversample;
 pub mod parametric;
 pub mod pitch;
 pub mod resample;
+pub mod spectral;
 pub mod stretch;
 pub mod tone;
 pub mod transients;
