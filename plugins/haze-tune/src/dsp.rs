@@ -6,7 +6,7 @@
 const MIN_HZ: f32 = 55.0;
 const ANALYSIS_HZ: f32 = 8000.0;
 const CORRELATION_SIZE: usize = 192;
-const GRAINS: usize = 16;
+const GRAINS: usize = 32;
 
 pub const SCALE_MASKS: [u16; 8] = [0xfff, 0xab5, 0x5ad, 0x9ad, 0x6ad, 0x295, 0x4a9, 0xfff];
 
@@ -57,6 +57,9 @@ struct Grain {
     source: f64,
     width: f32,
     speed: f32,
+    /// A grain can be scheduled late when the window width changes.
+    start: f64,
+    fade: f32,
 }
 
 /// All storage is reserved at construction. Frames use the same read positions in both channels.
@@ -250,7 +253,15 @@ impl Tune {
         Pitch { input, output: input + self.correction, target: target.unwrap_or(input) + settings.transpose }
     }
 
-    fn grain(&mut self, center: f64, width: f32, speed: f32) {
+    fn grain(&mut self, center: f64, width: f32, speed: f32, now: f64) {
+        // Never replace a grain while it still contributes to the output. Sudden
+        // pitch changes can temporarily increase the number of overlapping grains.
+        let Some(slot) = (0..GRAINS)
+            .map(|i| (self.grain_index + i) % GRAINS)
+            .find(|&i| self.grains[i].width == 0.0 || self.grains[i].center + f64::from(self.grains[i].width) <= now)
+        else {
+            return;
+        };
         let period = f64::from(self.period);
         let predicted = self.epoch.map_or(center, |e| e + ((center - e) / period).round() * period);
         // Keep the phase grid anchored to the waveform. The strongest positive slope near a
@@ -272,8 +283,12 @@ impl Tune {
             }
         }
         self.epoch = Some(source);
-        self.grains[self.grain_index] = Grain { source, center, width, speed };
-        self.grain_index = (self.grain_index + 1) % GRAINS;
+        // If the support grew since the preceding grain, this one may have
+        // been scheduled inside its window. Fade it in from zero at insertion.
+        let late = (f64::from(width) - (center - now)).max(0.0);
+        let fade = late.min(f64::from(self.rate) * 0.003) as f32;
+        self.grains[slot] = Grain { source, center, width, speed, start: now, fade };
+        self.grain_index = (slot + 1) % GRAINS;
     }
 
     fn read(&self, at: f64) -> [f32; 2] {
@@ -325,7 +340,7 @@ impl Tune {
         let width = (self.period / speed).max(output_period * 0.87).min(self.rate * 0.022);
         let next = self.next_grain.unwrap_or(now);
         if next <= now + f64::from(width.min(self.rate * 0.013)) {
-            self.grain(next, width, speed);
+            self.grain(next, width, speed, now);
             self.next_grain = Some(next + f64::from(output_period.max(2.0)));
         }
 
@@ -335,15 +350,24 @@ impl Tune {
             let offset = (now - grain.center) as f32;
             if offset.abs() < grain.width {
                 let phase = offset / grain.width;
-                let w = (1.0 - phase * phase).powi(2);
+                let fade = if grain.fade > 0.0 {
+                    let t = ((now - grain.start) as f32 / grain.fade).clamp(0.0, 1.0);
+                    t * t * (3.0 - 2.0 * t)
+                } else {
+                    1.0
+                };
+                let w = (1.0 - phase * phase).powi(2) * fade;
                 let x = self.read(grain.source + f64::from(offset * grain.speed));
                 wet[0] += x[0] * w;
                 wet[1] += x[1] * w;
                 weight += w;
             }
         }
-        let mix = self.mix * self.voice;
-        let output = if weight > 0.001 {
+        // At startup or after a gap, a lone grain may have almost zero
+        // window weight. Fade from dry while coverage grows.
+        let coverage = (weight / 0.25).clamp(0.0, 1.0);
+        let mix = self.mix * self.voice * coverage * coverage * (3.0 - 2.0 * coverage);
+        let output = if weight > 1e-8 {
             [dry[0] + mix * (wet[0] / weight - dry[0]), dry[1] + mix * (wet[1] / weight - dry[1])]
         } else {
             dry

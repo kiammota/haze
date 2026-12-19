@@ -171,3 +171,37 @@ fn vowel_spectrum_preserves_its_first_resonance_during_transpose() {
     assert!((preserved - 720.0).abs() < 100.0);
     assert!(shifted - preserved > 100.0);
 }
+
+/// A change in formant ratio can widen the next grain after its leading edge
+/// has already passed. The output must enter that grain continuously.
+#[test]
+fn formant_automation_has_no_sample_discontinuities_at_any_buffer_size() {
+    fn render(rate: f32, block: usize) -> Vec<f32> {
+        let mut tune = Tune::new(rate);
+        let mut output = vec![0.0; (rate * 0.8) as usize];
+        let mut i = 0usize;
+        let mut phase = 0.0f64;
+        for chunk in output.chunks_mut(block) {
+            for out in chunk {
+                let t = i as f64 / f64::from(rate);
+                let hz = 220.0 * (0.1 * (std::f64::consts::TAU * 6.0 * t).sin()).exp();
+                phase += std::f64::consts::TAU * hz / f64::from(rate);
+                let x = (0.35 * phase.sin() + 0.10 * (2.0 * phase).sin() + 0.06 * (3.0 * phase).cos()) as f32;
+                let formant = if (t * 5.0) as usize % 2 == 0 { 12.0 } else { -12.0 };
+                *out = tune.process([x; 2], Settings { formant, ..hard() }, None).0[0];
+                i += 1;
+            }
+        }
+        output
+    }
+    for rate in [44100.0, 48000.0, 96000.0] {
+        let reference = render(rate, 64);
+        for size in [127, 512, 1024] {
+            assert_eq!(reference, render(rate, size), "rate {rate}, buffer {size}");
+        }
+        let start = (rate * 0.15) as usize;
+        let max_curvature =
+            reference[start..].windows(3).map(|w| (w[2] - 2.0 * w[1] + w[0]).abs()).fold(0.0f32, f32::max);
+        assert!(max_curvature < 0.025, "rate {rate}: discontinuity {max_curvature}");
+    }
+}
