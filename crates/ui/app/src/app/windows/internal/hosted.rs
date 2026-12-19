@@ -982,10 +982,7 @@ mod tests {
         let editor = app.state.editor_host.inline(0).unwrap();
         let work = app.state.work_rect();
         assert!(app.state.is_max(win));
-        assert_eq!(
-            editor.borrow().size(),
-            ((work.w - 14.0).round() as u32, (work.h - 35.0).round() as u32)
-        );
+        assert_eq!(editor.borrow().size(), ((work.w - 14.0).round() as u32, (work.h - 35.0).round() as u32));
     }
 
     struct FixedResponseEditor;
@@ -1071,7 +1068,8 @@ mod tests {
     #[test]
     fn finite_maximum_that_covers_the_workspace_allows_maximize() {
         let caps = api::ResizeCapabilities { min: (100, 80), max: Some((2400, 1600)), aspect_ratio: None };
-        let factory = api::EditorFactory(std::sync::Arc::new(move || Box::new(BoundedEditor(Cell::new((300, 200)), caps))));
+        let factory =
+            api::EditorFactory(std::sync::Arc::new(move || Box::new(BoundedEditor(Cell::new((300, 200)), caps))));
         let mut app = hosted_test_app(factory);
         let win = Win::Hosted(0);
         let work = app.state.work_rect();

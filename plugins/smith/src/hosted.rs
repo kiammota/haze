@@ -33,7 +33,11 @@ mod tests {
         local.copy_to_xrgb(&mut main_page);
         let logo = crate::view::LOGO;
         editor.input(Input::Down {
-            x: logo.cx(), y: logo.cy(), button: Button::Left, mods: Mods::default(), double: false,
+            x: logo.cx(),
+            y: logo.cy(),
+            button: Button::Left,
+            mods: Mods::default(),
+            double: false,
         });
         editor.input(Input::Up(Button::Left));
         editor.paint(&mut local, &palette);

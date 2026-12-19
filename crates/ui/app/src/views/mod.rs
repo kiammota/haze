@@ -378,8 +378,10 @@ pub fn paint_area(s: &State, w: Win) -> Rect {
     crate::floating::placed(w).map_or_else(|| s.win_rect(w), |p| (p.paint)(s))
 }
 
-pub use crate::app::{close_button, float_frame, frame_rects, framed, resize_zones, title_room,
-    window_body, window_buttons, window_frame, window_frame_ex};
+pub use crate::app::{
+    close_button, float_frame, frame_rects, framed, resize_zones, title_room, window_body, window_buttons,
+    window_frame, window_frame_ex,
+};
 
 /// "Small scrollbars in editors" is on (General ▸ Miscellaneous; spec: ui/settings-choices.md "Miscellaneous"): the
 /// piano roll's and the playlist's scroll bars are about half as thick, without arrow buttons; the room goes to the

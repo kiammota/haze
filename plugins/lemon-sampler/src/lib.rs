@@ -709,9 +709,7 @@ impl Shared {
         let (key, dk) = (params.fx_key(self.tempo(), self.rate()), params.disk_key());
         // The editor can retry on its next timer tick if a build is publishing now.
         let Ok(processed) = self.processed.try_lock() else { return false };
-        !processed
-            .as_ref()
-            .is_some_and(|p| p.version == version && p.key == key && p.disk_key == dk)
+        !processed.as_ref().is_some_and(|p| p.version == version && p.key == key && p.disk_key == dk)
     }
 
     /// Changes whenever the shown sample changes (editor repaint check).
@@ -851,7 +849,9 @@ impl LemonSampler {
             NoteEvent::Choke { note, voice_id, .. } => self.engine.choke(voice_id, note, blk),
             // An audio clip's fades and gain, on its own voice.
             NoteEvent::PolyVolume { voice_id, note, gain, .. } => self.engine.volume(voice_id, note, gain),
-            NoteEvent::PolyTuning { voice_id, note, tuning, .. } => self.engine.tune_id(voice_id, note, f64::from(tuning)),
+            NoteEvent::PolyTuning { voice_id, note, tuning, .. } => {
+                self.engine.tune_id(voice_id, note, f64::from(tuning))
+            }
             // The note's own pan, also while it sounds (spec: audio/voice-levels.md "Final levels").
             NoteEvent::PolyPan { voice_id, note, pan, .. } => self.engine.pan(voice_id, note, pan),
             NoteEvent::PolyModulation { voice_id, poly_modulation_id, normalized_offset, .. } => {

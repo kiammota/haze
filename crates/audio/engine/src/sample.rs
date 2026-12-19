@@ -261,7 +261,13 @@ pub fn peaks(path: &Path) -> Result<Peaks, SampleError> {
                 break 'packets;
             }
             let right = if channels > 1 { frame[1] } else { frame[0] };
-            push_source_frame(&mut builder, &mut source_frames, skip, limit, (frame[0].min(right), frame[0].max(right)));
+            push_source_frame(
+                &mut builder,
+                &mut source_frames,
+                skip,
+                limit,
+                (frame[0].min(right), frame[0].max(right)),
+            );
         }
     }
     if rate == 0 {

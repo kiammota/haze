@@ -358,7 +358,12 @@ struct ClipFx {
 
 impl ClipFx {
     fn of(index: usize, c: &model::Clip, (fade_in, fade_out): (Option<(f32, f32)>, Option<(f32, f32)>)) -> ClipFx {
-        ClipFx { index, fade_in: fade_in.unwrap_or((0.0, 0.0)), fade_out: fade_out.unwrap_or((0.0, 0.0)), gain: c.gain() }
+        ClipFx {
+            index,
+            fade_in: fade_in.unwrap_or((0.0, 0.0)),
+            fade_out: fade_out.unwrap_or((0.0, 0.0)),
+            gain: c.gain(),
+        }
     }
 }
 
@@ -3281,10 +3286,16 @@ impl Engine {
             }
             // A sample that is still playing must not be cut off by the idle tail.
             active |= o.active;
-            if let Some(peak) = self.instrument_playlist_tracks.get(c).copied().flatten()
+            if let Some(peak) = self
+                .instrument_playlist_tracks
+                .get(c)
+                .copied()
+                .flatten()
                 .and_then(|track| self.playlist_peaks.get_mut(usize::from(track)))
             {
-                for &sample in &o.buf { *peak = peak.max(sample.abs()); }
+                for &sample in &o.buf {
+                    *peak = peak.max(sample.abs());
+                }
             }
             for (x, s) in self.bus[self.channels[c].insert].iter_mut().zip(&o.buf) {
                 *x += *s;
@@ -4116,7 +4127,9 @@ fn schedule(project: &Project, mode: PlayMode, report: &mut EngineReport) -> (Ve
                         if play.origin + (p as i64) < play.starts_until as i64 {
                             let first = out.len();
                             push_note(&mut out, play.origin, note, project, true, cap);
-                            for n in &mut out[first..] { n.playlist_track = Some(play.track); }
+                            for n in &mut out[first..] {
+                                n.playlist_track = Some(play.track);
+                            }
                         }
                     } else if truncated && p < play.from && note.length > 0 && p + u64::from(note.length) > play.from {
                         // Began before the window and reaches into it: starts at the clip's position, for the part
@@ -4126,7 +4139,9 @@ fn schedule(project: &Project, mode: PlayMode, report: &mut EngineReport) -> (Ve
                         if play.origin + (play.from as i64) < play.starts_until as i64 {
                             let first = out.len();
                             push_note(&mut out, play.origin, &cut, project, false, cap);
-                            for n in &mut out[first..] { n.playlist_track = Some(play.track); }
+                            for n in &mut out[first..] {
+                                n.playlist_track = Some(play.track);
+                            }
                         }
                     }
                 }
@@ -7144,7 +7159,9 @@ mod tests {
             let mut e = make(&p);
             take(&mut e, 10);
             let before = rms(&take(&mut e, 10));
-            for &edit in &edits { e.apply_edit(edit); }
+            for &edit in &edits {
+                e.apply_edit(edit);
+            }
             let transition = take(&mut e, 8);
             let after = rms(&take(&mut e, 10));
             assert!(before > 0.01);
@@ -7165,16 +7182,25 @@ mod tests {
         use model::{Clip, ClipSource};
         let wav = std::env::temp_dir().join(format!("engine-overlap-gain-{}.wav", std::process::id()));
         crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.125; 192000]).unwrap();
-        let mut p = song(vec![], vec![Clip::new(0, 384, 0, ClipSource::Channel(0)), Clip::new(0, 384, 1, ClipSource::Channel(0))]);
+        let mut p = song(
+            vec![],
+            vec![Clip::new(0, 384, 0, ClipSource::Channel(0)), Clip::new(0, 384, 1, ClipSource::Channel(0))],
+        );
         p.channels[0].kind = ChannelKind::AudioClip;
         p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
         for hosted in [false, true] {
             let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Song);
-            if hosted { e.set_instrument(0, Arc::new(std::sync::Mutex::new(VoicedSampler::default()))); }
-            for _ in 0..20 { e.next_tick().unwrap(); }
+            if hosted {
+                e.set_instrument(0, Arc::new(std::sync::Mutex::new(VoicedSampler::default())));
+            }
+            for _ in 0..20 {
+                e.next_tick().unwrap();
+            }
             let before = e.next_tick().unwrap().0[0];
             e.apply_edit(LiveEdit::ClipGain(0, 2.0));
-            for _ in 0..8 { e.next_tick().unwrap(); }
+            for _ in 0..8 {
+                e.next_tick().unwrap();
+            }
             let after = e.next_tick().unwrap().0[0];
             assert!((after / before - 1.5).abs() < 0.001, "hosted={hosted}: {before} -> {after}");
         }

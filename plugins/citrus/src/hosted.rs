@@ -47,7 +47,11 @@ mod tests {
         let mut main_page = vec![0; w as usize * h as usize];
         local.copy_to_xrgb(&mut main_page);
         editor.input(Input::Down {
-            x: crate::view::HEADER_X[1], y: 15.0, button: Button::Left, mods: Mods::default(), double: false,
+            x: crate::view::HEADER_X[1],
+            y: 15.0,
+            button: Button::Left,
+            mods: Mods::default(),
+            double: false,
         });
         editor.input(Input::Up(Button::Left));
         editor.paint(&mut local, &palette);

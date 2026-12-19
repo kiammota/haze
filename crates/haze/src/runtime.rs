@@ -974,9 +974,8 @@ impl Runtime {
                     if input_sequence != self.input_sequence {
                         continue;
                     }
-                    let text = (!paths.is_empty()).then(|| {
-                        paths.iter().map(|path| path.to_string_lossy()).collect::<Vec<_>>().join("\n")
-                    });
+                    let text = (!paths.is_empty())
+                        .then(|| paths.iter().map(|path| path.to_string_lossy()).collect::<Vec<_>>().join("\n"));
                     ::app::text_clipboard::complete_read(request, text);
                     ::app::text_clipboard::begin_replay(request);
                     self.app.key_on(on, &::app::keys::Key::Character("v".into()), true, false);
@@ -1062,7 +1061,9 @@ impl ApplicationHandler for Runtime {
         let window = Rc::new(el.create_window(attrs).expect("create window"));
         if self.clipboard.is_none() {
             self.clipboard = PROXY.get().cloned().map(|proxy| {
-                shell::clipboard::Clipboard::start(move || { let _ = proxy.send_event(()); })
+                shell::clipboard::Clipboard::start(move || {
+                    let _ = proxy.send_event(());
+                })
             });
         }
         #[cfg(target_os = "macos")]
@@ -1071,8 +1072,10 @@ impl ApplicationHandler for Runtime {
         }
         #[cfg(any(target_os = "linux", test))]
         {
-            let init = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| gfx::linux_gpu::LinuxGpu::new(window.clone())))
-                .unwrap_or_else(|_| Err("GPU initialization failed".into()));
+            let init = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                gfx::linux_gpu::LinuxGpu::new(window.clone())
+            }))
+            .unwrap_or_else(|_| Err("GPU initialization failed".into()));
             self.gpu = match init {
                 Ok(gpu) => Some(gpu),
                 Err(error) => {
@@ -1191,7 +1194,8 @@ impl ApplicationHandler for Runtime {
     }
 
     fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
-        if matches!(event,
+        if matches!(
+            event,
             WindowEvent::KeyboardInput { event: winit::event::KeyEvent { state: ElementState::Pressed, .. }, .. }
                 | WindowEvent::MouseInput { state: ElementState::Pressed, .. }
                 | WindowEvent::Focused(false)
@@ -1644,9 +1648,10 @@ impl ApplicationHandler for Runtime {
                 let t_present = Instant::now();
                 #[cfg(any(target_os = "linux", test))]
                 let gpu_failed = if let Some(gpu) = self.gpu.as_mut() {
-                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(||
-                        gpu.present(canvas, w, h, off, inset, &damage, &moved, draw_border)))
-                        .unwrap_or_else(|_| Err("GPU device or presentation failed".into()));
+                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        gpu.present(canvas, w, h, off, inset, &damage, &moved, draw_border)
+                    }))
+                    .unwrap_or_else(|_| Err("GPU device or presentation failed".into()));
                     match result {
                         Ok(()) => false,
                         Err(error) => {
@@ -1656,7 +1661,9 @@ impl ApplicationHandler for Runtime {
                             true
                         }
                     }
-                } else { false };
+                } else {
+                    false
+                };
                 #[cfg(not(any(target_os = "linux", test)))]
                 let gpu_failed = false;
                 if let Some(surface) = self.surface.as_mut() {

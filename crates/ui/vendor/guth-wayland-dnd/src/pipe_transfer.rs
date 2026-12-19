@@ -11,10 +11,7 @@ const TRANSFER_LIMIT: usize = 8;
 const PAYLOAD_LIMIT: usize = 16 * 1024 * 1024;
 const ACTIVE_BYTES_LIMIT: usize = 32 * 1024 * 1024;
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
-const POLL_INTERVAL: rustix::event::Timespec = rustix::event::Timespec {
-    tv_sec: 0,
-    tv_nsec: 25_000_000,
-};
+const POLL_INTERVAL: rustix::event::Timespec = rustix::event::Timespec { tv_sec: 0, tv_nsec: 25_000_000 };
 
 #[derive(Default)]
 struct Shared {
@@ -48,9 +45,7 @@ impl DragTransfers {
         }
         self.accepted_mime = match mime {
             Some("text/uri-list") => Some("text/uri-list"),
-            Some("application/vnd.portal.filetransfer") => {
-                Some("application/vnd.portal.filetransfer")
-            }
+            Some("application/vnd.portal.filetransfer") => Some("application/vnd.portal.filetransfer"),
             _ => None,
         };
     }
@@ -88,54 +83,34 @@ impl Drop for Permit {
 impl TransferPool {
     pub(super) fn send(&self, mut pipe: File, data: Arc<Vec<u8>>) -> io::Result<TransferReceipt> {
         if data.len() > PAYLOAD_LIMIT || self.shared.cancelled.load(Ordering::Acquire) {
-            return Err(io::Error::other(
-                "Wayland data transfer is unavailable or too large",
-            ));
+            return Err(io::Error::other("Wayland data transfer is unavailable or too large"));
         }
         self.shared
             .active
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |active| {
-                (active < TRANSFER_LIMIT).then_some(active + 1)
-            })
-            .map_err(|_| {
-                io::Error::new(
-                    io::ErrorKind::WouldBlock,
-                    "Too many outgoing Wayland transfers",
-                )
-            })?;
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |active| (active < TRANSFER_LIMIT).then_some(active + 1))
+            .map_err(|_| io::Error::new(io::ErrorKind::WouldBlock, "Too many outgoing Wayland transfers"))?;
         if self
             .shared
             .bytes
             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |bytes| {
-                bytes
-                    .checked_add(data.len())
-                    .filter(|total| *total <= ACTIVE_BYTES_LIMIT)
+                bytes.checked_add(data.len()).filter(|total| *total <= ACTIVE_BYTES_LIMIT)
             })
             .is_err()
         {
             self.shared.active.fetch_sub(1, Ordering::AcqRel);
-            return Err(io::Error::new(
-                io::ErrorKind::WouldBlock,
-                "Outgoing Wayland transfer data limit reached",
-            ));
+            return Err(io::Error::new(io::ErrorKind::WouldBlock, "Outgoing Wayland transfer data limit reached"));
         }
-        let permit = Permit {
-            shared: self.shared.clone(),
-            bytes: data.len(),
-        };
+        let permit = Permit { shared: self.shared.clone(), bytes: data.len() };
         let receipt = TransferReceipt::default();
         let completion = receipt.clone();
-        thread::Builder::new()
-            .name("guth-wayland-data-send".into())
-            .spawn(move || {
-                let result =
-                    write_payload(&mut pipe, &data, WRITE_TIMEOUT, &permit.shared.cancelled);
-                // Publish success before closing the pipe. A target that reads
-                // EOF then finishes Move must already see this acknowledgment.
-                completion.written.store(result.is_ok(), Ordering::Release);
-                drop(pipe);
-                drop(permit);
-            })?;
+        thread::Builder::new().name("guth-wayland-data-send".into()).spawn(move || {
+            let result = write_payload(&mut pipe, &data, WRITE_TIMEOUT, &permit.shared.cancelled);
+            // Publish success before closing the pipe. A target that reads
+            // EOF then finishes Move must already see this acknowledgment.
+            completion.written.store(result.is_ok(), Ordering::Release);
+            drop(pipe);
+            drop(permit);
+        })?;
         Ok(receipt)
     }
 }
@@ -146,43 +121,24 @@ impl Drop for TransferPool {
     }
 }
 
-fn write_payload(
-    pipe: &mut File,
-    data: &[u8],
-    timeout: Duration,
-    cancelled: &AtomicBool,
-) -> io::Result<()> {
+fn write_payload(pipe: &mut File, data: &[u8], timeout: Duration, cancelled: &AtomicBool) -> io::Result<()> {
     let flags = rustix::fs::fcntl_getfl(&*pipe)?;
     rustix::fs::fcntl_setfl(&*pipe, flags | rustix::fs::OFlags::NONBLOCK)?;
     let deadline = Instant::now() + timeout;
     let mut offset = 0;
     while offset < data.len() {
         if cancelled.load(Ordering::Acquire) {
-            return Err(io::Error::new(
-                io::ErrorKind::ConnectionAborted,
-                "Wayland data transfer cancelled",
-            ));
+            return Err(io::Error::new(io::ErrorKind::ConnectionAborted, "Wayland data transfer cancelled"));
         }
         if Instant::now() >= deadline {
-            return Err(io::Error::new(
-                io::ErrorKind::TimedOut,
-                "Wayland data receiver stopped reading",
-            ));
+            return Err(io::Error::new(io::ErrorKind::TimedOut, "Wayland data receiver stopped reading"));
         }
         match pipe.write(&data[offset..(offset + 64 * 1024).min(data.len())]) {
-            Ok(0) => {
-                return Err(io::Error::new(
-                    io::ErrorKind::WriteZero,
-                    "Wayland data pipe closed",
-                ))
-            }
+            Ok(0) => return Err(io::Error::new(io::ErrorKind::WriteZero, "Wayland data pipe closed")),
             Ok(count) => offset += count,
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                let mut descriptors = [rustix::event::PollFd::new(
-                    &*pipe,
-                    rustix::event::PollFlags::OUT,
-                )];
+                let mut descriptors = [rustix::event::PollFd::new(&*pipe, rustix::event::PollFlags::OUT)];
                 match rustix::event::poll(&mut descriptors, Some(&POLL_INTERVAL)) {
                     Ok(_) | Err(rustix::io::Errno::INTR) => {}
                     Err(error) => return Err(error.into()),
@@ -217,11 +173,7 @@ mod tests {
     fn slow_receiver_gets_an_exact_large_payload_without_blocking_dispatch() {
         let pool = TransferPool::default();
         let (mut reader, writer) = pipe();
-        let data = Arc::new(
-            (0..512 * 1024)
-                .map(|index| (index % 251) as u8)
-                .collect::<Vec<_>>(),
-        );
+        let data = Arc::new((0..512 * 1024).map(|index| (index % 251) as u8).collect::<Vec<_>>());
         let (sent, result) = std::sync::mpsc::channel();
         let worker = thread::spawn({
             let data = data.clone();
@@ -233,16 +185,10 @@ mod tests {
         });
         // The pipe is much smaller than the payload; don't read until dispatch
         // has returned, proving a slow client cannot pin the protocol thread.
-        let receipt = result
-            .recv_timeout(Duration::from_secs(1))
-            .unwrap()
-            .unwrap();
+        let receipt = result.recv_timeout(Duration::from_secs(1)).unwrap().unwrap();
         let mut received = Vec::new();
         reader.read_to_end(&mut received).unwrap();
-        assert!(
-            receipt.written.load(Ordering::Acquire),
-            "EOF preceded full-transfer acknowledgment"
-        );
+        assert!(receipt.written.load(Ordering::Acquire), "EOF preceded full-transfer acknowledgment");
         assert_eq!(received, *data);
         worker.join().unwrap();
     }
@@ -251,13 +197,9 @@ mod tests {
     fn receiver_that_never_reads_times_out() {
         let (_reader, mut writer) = pipe();
         let started = Instant::now();
-        let error = write_payload(
-            &mut writer,
-            &vec![1; 128 * 1024],
-            Duration::from_millis(60),
-            &AtomicBool::new(false),
-        )
-        .unwrap_err();
+        let error =
+            write_payload(&mut writer, &vec![1; 128 * 1024], Duration::from_millis(60), &AtomicBool::new(false))
+                .unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
         assert!(started.elapsed() < Duration::from_secs(1));
     }
@@ -266,13 +208,9 @@ mod tests {
     fn receiver_closure_finishes_the_writer_with_a_broken_pipe() {
         let (reader, mut writer) = pipe();
         drop(reader);
-        let error = write_payload(
-            &mut writer,
-            b"file:///tmp/item\r\n",
-            Duration::from_secs(1),
-            &AtomicBool::new(false),
-        )
-        .unwrap_err();
+        let error =
+            write_payload(&mut writer, b"file:///tmp/item\r\n", Duration::from_secs(1), &AtomicBool::new(false))
+                .unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);
     }
 
@@ -288,10 +226,7 @@ mod tests {
             readers.push(reader);
         }
         let (reader, writer) = pipe();
-        assert_eq!(
-            pool.send(writer, data).unwrap_err().kind(),
-            io::ErrorKind::WouldBlock
-        );
+        assert_eq!(pool.send(writer, data).unwrap_err().kind(), io::ErrorKind::WouldBlock);
         readers.push(reader);
         assert_eq!(shared.active.load(Ordering::Acquire), TRANSFER_LIMIT);
         drop(pool);
@@ -303,9 +238,7 @@ mod tests {
         let pool = TransferPool::default();
         let shared = pool.shared.clone();
         let (_reader, writer) = pipe();
-        assert!(pool
-            .send(writer, Arc::new(vec![0; PAYLOAD_LIMIT + 1]))
-            .is_err());
+        assert!(pool.send(writer, Arc::new(vec![0; PAYLOAD_LIMIT + 1])).is_err());
         assert_eq!(shared.active.load(Ordering::Acquire), 0);
         let data = Arc::new(vec![0; PAYLOAD_LIMIT]);
         let (first_reader, first_writer) = pipe();
@@ -313,10 +246,7 @@ mod tests {
         pool.send(first_writer, data.clone()).unwrap();
         pool.send(second_writer, data.clone()).unwrap();
         let (_third_reader, third_writer) = pipe();
-        assert_eq!(
-            pool.send(third_writer, data).unwrap_err().kind(),
-            io::ErrorKind::WouldBlock
-        );
+        assert_eq!(pool.send(third_writer, data).unwrap_err().kind(), io::ErrorKind::WouldBlock);
         assert_eq!(shared.bytes.load(Ordering::Acquire), ACTIVE_BYTES_LIMIT);
         drop(pool);
         await_idle(&shared);
@@ -325,9 +255,7 @@ mod tests {
 
     #[test]
     fn move_cleanup_requires_the_selected_file_format_to_finish_writing() {
-        let complete = TransferReceipt {
-            written: Arc::new(AtomicBool::new(true)),
-        };
+        let complete = TransferReceipt { written: Arc::new(AtomicBool::new(true)) };
         let mut drag = DragTransfers::default();
         drag.accept(Some("text/uri-list"));
         assert!(!drag.can_move());
@@ -340,34 +268,23 @@ mod tests {
         assert!(!drag.can_move());
         drag.record("text/uri-list", Some(complete));
         drag.accept(Some("text/plain;charset=utf-8"));
-        assert!(
-            !drag.can_move(),
-            "dragging path text must never delete files"
-        );
+        assert!(!drag.can_move(), "dragging path text must never delete files");
         drag.accept(None);
         assert!(!drag.can_move());
         drag.accept(Some("text/uri-list"));
-        assert!(
-            !drag.can_move(),
-            "another target cannot inherit the previous target's preview"
-        );
+        assert!(!drag.can_move(), "another target cannot inherit the previous target's preview");
     }
 
     #[test]
     fn portal_move_cleanup_uses_its_own_transfer_receipt() {
-        let complete = TransferReceipt {
-            written: Arc::new(AtomicBool::new(true)),
-        };
+        let complete = TransferReceipt { written: Arc::new(AtomicBool::new(true)) };
         let mut drag = DragTransfers::default();
         drag.record("text/uri-list", Some(complete.clone()));
         drag.accept(Some("application/vnd.portal.filetransfer"));
         assert!(!drag.can_move());
         drag.record("application/vnd.portal.filetransfer", Some(complete));
         assert!(drag.can_move());
-        drag.record(
-            "application/vnd.portal.filetransfer",
-            Some(TransferReceipt::default()),
-        );
+        drag.record("application/vnd.portal.filetransfer", Some(TransferReceipt::default()));
         assert!(!drag.can_move());
     }
 }

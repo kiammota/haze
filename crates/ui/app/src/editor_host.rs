@@ -19,12 +19,7 @@ use crate::plugins::*;
 
 /// Prefer composition when requested, or when a Linux session cannot embed or detach a native editor.
 #[cfg(plugin_windows)]
-fn prefer_inline(
-    mode: crate::app::WindowManagement,
-    linux: bool,
-    owner: isize,
-    native_allowed: bool,
-) -> bool {
+fn prefer_inline(mode: crate::app::WindowManagement, linux: bool, owner: isize, native_allowed: bool) -> bool {
     use crate::app::WindowManagement;
     match mode {
         WindowManagement::Internal => true,
@@ -93,7 +88,9 @@ impl Editor {
 
     /// Its window is open.
     pub fn open(&self) -> bool {
-        if self.inline.is_some() { return true; }
+        if self.inline.is_some() {
+            return true;
+        }
         #[cfg(plugin_windows)]
         return self.window.is_some();
         #[cfg(not(plugin_windows))]
@@ -547,21 +544,22 @@ impl EditorHost {
         // At most `MAX_EDITORS` open: the one opened earliest closes (its plugin keeps running). Spec:
         // ui/settings-choices.md "Miscellaneous: naming, detached plugins and startup".
         if crate::prefs::check(&crate::prefs::LIMIT_EDITORS) {
-            while let Some(k) = earliest_over(
-                self.editors.iter().filter(|(_, e)| e.open()).map(|(&k, e)| (k, e.opened)),
-                MAX_EDITORS,
-            ) {
+            while let Some(k) =
+                earliest_over(self.editors.iter().filter(|(_, e)| e.open()).map(|(&k, e)| (k, e.opened)), MAX_EDITORS)
+            {
                 self.close_window(pl, k);
             }
         }
         let Some(h) = pl.hosted.get(&row) else { return Err("not a plugin channel".into()) };
-        if h.inline.is_some() && prefer_inline(
-            crate::app::WindowManagement::configured(),
-            cfg!(target_os = "linux"),
-            owner,
-            crate::app::WindowManagement::native_allowed(),
-        )
-            && !(crate::app::WindowManagement::native_allowed() && self.editors.get(&row).is_some_and(|e| e.detached)) {
+        if h.inline.is_some()
+            && prefer_inline(
+                crate::app::WindowManagement::configured(),
+                cfg!(target_os = "linux"),
+                owner,
+                crate::app::WindowManagement::native_allowed(),
+            )
+            && !(crate::app::WindowManagement::native_allowed() && self.editors.get(&row).is_some_and(|e| e.detached))
+        {
             return self.open_inline(pl, row);
         }
         let e = self.editors.entry(row).or_default();
@@ -746,7 +744,11 @@ impl EditorHost {
     /// Rows whose plugin window is open and docked in the main window.
     #[cfg(plugin_windows)]
     pub fn docked(&self) -> Vec<usize> {
-        self.editors.iter().filter(|(_, e)| e.inline.is_some() || e.window.as_ref().is_some_and(|w| !w.detached())).map(|(&r, _)| r).collect()
+        self.editors
+            .iter()
+            .filter(|(_, e)| e.inline.is_some() || e.window.as_ref().is_some_and(|w| !w.detached()))
+            .map(|(&r, _)| r)
+            .collect()
     }
 
     /// Stacks the docked windows of `rows` (bottom to top, as in `State::z`) in that order: docked windows clip each

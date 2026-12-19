@@ -118,7 +118,10 @@ fn set_pos(s: &mut State, w: Win, pos: (f32, f32)) {
     if let Some(p) = crate::floating::placed(w) {
         (p.set_pos)(s, pos);
     } else {
-        s.update_window(w, |ws| { ws.rect.x = pos.0; ws.rect.y = pos.1; });
+        s.update_window(w, |ws| {
+            ws.rect.x = pos.0;
+            ws.rect.y = pos.1;
+        });
     }
 }
 

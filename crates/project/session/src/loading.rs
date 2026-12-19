@@ -545,19 +545,21 @@ fn run_sample_worker(
     mut process: impl FnMut(&SampleJob, &std::sync::mpsc::Sender<LoadEvent>) -> bool,
 ) {
     let mut current = None;
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| loop {
-        if cancelled.load(std::sync::atomic::Ordering::Relaxed) {
-            break;
-        }
-        let job = queue.lock().unwrap_or_else(|_| panic!("sample queue lock was poisoned")).pop();
-        let Some(job) = job else { break };
-        current = Some(job);
-        if !process(current.as_ref().expect("current sample job"), &tx) {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        loop {
+            if cancelled.load(std::sync::atomic::Ordering::Relaxed) {
+                break;
+            }
+            let job = queue.lock().unwrap_or_else(|_| panic!("sample queue lock was poisoned")).pop();
+            let Some(job) = job else { break };
+            current = Some(job);
+            if !process(current.as_ref().expect("current sample job"), &tx) {
+                drop(current.take());
+                break;
+            }
             drop(current.take());
-            break;
+            clap::wake();
         }
-        drop(current.take());
-        clap::wake();
     }));
     let error = result.err().map(|payload| format!("sample worker panicked: {}", panic_reason(payload.as_ref())));
     if let Some(reason) = &error {

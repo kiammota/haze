@@ -16,36 +16,25 @@ pub(super) struct Worker {
 }
 
 impl Worker {
-    pub(super) fn new(
-        complete: impl Fn(u64, Result<Data, String>) + Send + 'static,
-    ) -> std::io::Result<Self> {
+    pub(super) fn new(complete: impl Fn(u64, Result<Data, String>) + Send + 'static) -> std::io::Result<Self> {
         let (sender, receiver) = mpsc::sync_channel::<(u64, Arc<Vec<PathBuf>>)>(1);
-        let thread = thread::Builder::new()
-            .name("guth-wayland-drag-encode".into())
-            .spawn(move || {
-                while let Ok((id, paths)) = receiver.recv() {
-                    let result = crate::uri_list::encode_drag(&paths).map(|uri_list| Data {
-                        uri_list: Arc::new(uri_list),
-                        text: Arc::new(super::encode_plain_text_paths(&paths)),
-                    });
-                    complete(id, result);
-                }
-            })?;
-        Ok(Self {
-            sender: Some(sender),
-            thread: Some(thread),
-        })
+        let thread = thread::Builder::new().name("guth-wayland-drag-encode".into()).spawn(move || {
+            while let Ok((id, paths)) = receiver.recv() {
+                let result = crate::uri_list::encode_drag(&paths).map(|uri_list| Data {
+                    uri_list: Arc::new(uri_list),
+                    text: Arc::new(super::encode_plain_text_paths(&paths)),
+                });
+                complete(id, result);
+            }
+        })?;
+        Ok(Self { sender: Some(sender), thread: Some(thread) })
     }
 
     pub(super) fn prepare(&self, id: u64, paths: Arc<Vec<PathBuf>>) -> Result<(), String> {
-        self.sender
-            .as_ref()
-            .ok_or("Drag preparation stopped")?
-            .try_send((id, paths))
-            .map_err(|error| match error {
-                mpsc::TrySendError::Full(_) => "Drag preparation is busy".into(),
-                mpsc::TrySendError::Disconnected(_) => "Drag preparation stopped".into(),
-            })
+        self.sender.as_ref().ok_or("Drag preparation stopped")?.try_send((id, paths)).map_err(|error| match error {
+            mpsc::TrySendError::Full(_) => "Drag preparation is busy".into(),
+            mpsc::TrySendError::Disconnected(_) => "Drag preparation stopped".into(),
+        })
     }
 }
 
@@ -79,10 +68,7 @@ mod tests {
         let (id, result) = receive.recv_timeout(Duration::from_secs(2)).unwrap();
         assert_eq!(id, 1);
         let data = result.ok().unwrap();
-        assert_eq!(
-            crate::uri_list::decode_local_files(&data.uri_list).unwrap(),
-            *paths
-        );
+        assert_eq!(crate::uri_list::decode_local_files(&data.uri_list).unwrap(), *paths);
         assert_eq!(data.text.as_slice(), "/tmp/夏 file\nname".as_bytes());
         worker.prepare(2, Arc::clone(&paths)).unwrap();
         assert!(worker.prepare(3, paths).unwrap_err().contains("busy"));

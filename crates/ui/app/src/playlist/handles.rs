@@ -181,12 +181,7 @@ pub fn gain_tooltip_rect(mouse: (f32, f32), grid: Rect) -> Rect {
     let h = 20.0_f32.min(grid.h.max(0.0));
     let x = if mouse.0 + 10.0 + w <= grid.right() { mouse.0 + 10.0 } else { mouse.0 - 10.0 - w };
     let y = if mouse.1 - 6.0 - h >= grid.y { mouse.1 - 6.0 - h } else { mouse.1 + 6.0 };
-    Rect::new(
-        x.clamp(grid.x, (grid.right() - w).max(grid.x)),
-        y.clamp(grid.y, (grid.bottom() - h).max(grid.y)),
-        w,
-        h,
-    )
+    Rect::new(x.clamp(grid.x, (grid.right() - w).max(grid.x)), y.clamp(grid.y, (grid.bottom() - h).max(grid.y)), w, h)
 }
 
 /// The handle of audio clip `i` under (x, y), if any (§9a).

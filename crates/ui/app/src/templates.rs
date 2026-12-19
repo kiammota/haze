@@ -53,7 +53,15 @@ pub fn file_in(root: &Path, cat: &str, name: &str) -> PathBuf {
     let hz = dir.join(format!("{name}.{}", crate::project_files::EXT));
     let lemon = dir.join(format!("{name}.{}", crate::project_files::LEGACY_EXT));
     let flp = dir.join(format!("{name}.flp"));
-    if hz.is_file() { hz } else if lemon.is_file() { lemon } else if flp.is_file() { flp } else { hz }
+    if hz.is_file() {
+        hz
+    } else if lemon.is_file() {
+        lemon
+    } else if flp.is_file() {
+        flp
+    } else {
+        hz
+    }
 }
 
 /// The folders in `dir`, by name, sorted without regard to case.
@@ -272,8 +280,15 @@ mod tests {
         if let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) {
             app.state.playlist.popup = None;
             app.state.settings.folded.extend([
-                "Display", "Rendering", "Window Management", "Language", "Input", "Undo history", "Hints and warnings",
-                "System", "Updates",
+                "Display",
+                "Rendering",
+                "Window Management",
+                "Language",
+                "Input",
+                "Undo history",
+                "Hints and warnings",
+                "System",
+                "Updates",
             ]);
             app.paint(&mut c, None);
             let h = app.hits.iter().rev().find(

@@ -89,7 +89,9 @@ impl App {
             }
             #[cfg(plugin_windows)]
             self.state.editor_host.set_all_detached(&mut self.state.session.plugins, false);
-        } else if c.key == WINDOW_MANAGEMENT.key && crate::app::WindowManagement::configured() == crate::app::WindowManagement::Native {
+        } else if c.key == WINDOW_MANAGEMENT.key
+            && crate::app::WindowManagement::configured() == crate::app::WindowManagement::Native
+        {
             let windows: Vec<_> = self.state.z.iter().copied().filter(|w| w.can_detach()).collect();
             for w in windows {
                 self.set_detached(w, true);

@@ -29,7 +29,10 @@ pub enum Drag {
         p0: u16,
     },
     /// A plugin editor owns the pointer until its drag ends.
-    InlinePlugin { row: usize, last: (f32, f32) },
+    InlinePlugin {
+        row: usize,
+        last: (f32, f32),
+    },
     /// Move a floating window (offset of the mouse from its top-left).
     Window {
         win: Win,

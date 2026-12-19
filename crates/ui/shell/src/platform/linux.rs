@@ -40,7 +40,8 @@ pub fn configure_event_loop(builder: &mut EventLoopBuilder<()>) {
 pub fn retry_display_after_failure() {
     use std::os::unix::process::CommandExt;
     let selected = display_probe::selection();
-    if selected.protocol == display_probe::Protocol::Wayland && selected.x11_available
+    if selected.protocol == display_probe::Protocol::Wayland
+        && selected.x11_available
         && std::env::var_os("HAZE_INTERNAL_X11_RETRY").is_none()
     {
         if let Ok(exe) = std::env::current_exe() {
@@ -87,7 +88,8 @@ pub fn set_outer_rect(window: &Window, rect: (i32, i32, i32, i32)) -> bool {
         return false;
     }
     window.set_outer_position(PhysicalPosition::new(rect.0, rect.1));
-    let _ = window.request_inner_size(PhysicalSize::new((rect.2 - rect.0).max(1) as u32, (rect.3 - rect.1).max(1) as u32));
+    let _ =
+        window.request_inner_size(PhysicalSize::new((rect.2 - rect.0).max(1) as u32, (rect.3 - rect.1).max(1) as u32));
     true
 }
 

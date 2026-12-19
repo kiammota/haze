@@ -116,8 +116,8 @@ pub fn load_view(s: &mut State) {
     s.playlist.row_h = (v.row_px() as f32).clamp(ROW_MIN, ROW_MAX);
     let tpp = v.ticks_per_px();
     if tpp.is_finite() && tpp > 0.0 {
-        s.playlist_bar_w =
-            (f64::from(ref_bar(&s.session)) / tpp).clamp(f64::from(super::MIN_BAR_W), f64::from(super::MAX_BAR_W)) as f32;
+        s.playlist_bar_w = (f64::from(ref_bar(&s.session)) / tpp)
+            .clamp(f64::from(super::MIN_BAR_W), f64::from(super::MAX_BAR_W)) as f32;
         let left = v.left();
         let tpp = f64::from(ref_bar(&s.session)) / f64::from(s.playlist_bar_w);
         s.playlist_scroll.0 = if left.is_finite() { (left / tpp).max(0.0) as f32 } else { 0.0 };

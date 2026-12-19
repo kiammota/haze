@@ -10,10 +10,7 @@ use std::time::{Duration, Instant};
 const TRANSFER_LIMIT: usize = 8;
 const PAYLOAD_LIMIT: usize = 16 * 1024 * 1024;
 const ACTIVE_BYTES_LIMIT: usize = 32 * 1024 * 1024;
-const POLL_INTERVAL: rustix::event::Timespec = rustix::event::Timespec {
-    tv_sec: 0,
-    tv_nsec: 25_000_000,
-};
+const POLL_INTERVAL: rustix::event::Timespec = rustix::event::Timespec { tv_sec: 0, tv_nsec: 25_000_000 };
 
 #[derive(Default)]
 struct Shared {
@@ -59,53 +56,36 @@ impl ReceivePool {
         complete: impl FnOnce(io::Result<Vec<u8>>) + Send + 'static,
     ) -> io::Result<ReadTransfer> {
         if limit == 0 || limit > PAYLOAD_LIMIT || self.shared.cancelled.load(Ordering::Acquire) {
-            return Err(io::Error::other(
-                "Wayland file read is unavailable or exceeds the supported size",
-            ));
+            return Err(io::Error::other("Wayland file read is unavailable or exceeds the supported size"));
         }
         self.shared
             .active
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |active| {
-                (active < TRANSFER_LIMIT).then_some(active + 1)
-            })
-            .map_err(|_| {
-                io::Error::new(io::ErrorKind::WouldBlock, "Too many incoming file reads")
-            })?;
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |active| (active < TRANSFER_LIMIT).then_some(active + 1))
+            .map_err(|_| io::Error::new(io::ErrorKind::WouldBlock, "Too many incoming file reads"))?;
         // Reserve each read's full allowance before creating its thread. A
         // collection of individually bounded senders must also stay bounded.
         if self
             .shared
             .bytes
             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |bytes| {
-                bytes
-                    .checked_add(limit)
-                    .filter(|total| *total <= ACTIVE_BYTES_LIMIT)
+                bytes.checked_add(limit).filter(|total| *total <= ACTIVE_BYTES_LIMIT)
             })
             .is_err()
         {
             self.shared.active.fetch_sub(1, Ordering::AcqRel);
-            return Err(io::Error::new(
-                io::ErrorKind::WouldBlock,
-                "Incoming file read data limit reached",
-            ));
+            return Err(io::Error::new(io::ErrorKind::WouldBlock, "Incoming file read data limit reached"));
         }
-        let permit = Permit {
-            shared: self.shared.clone(),
-            bytes: limit,
-        };
+        let permit = Permit { shared: self.shared.clone(), bytes: limit };
         let cancelled = Arc::new(AtomicBool::new(false));
         let stop = cancelled.clone();
         let deadline = Instant::now() + timeout;
-        thread::Builder::new()
-            .name("guth-wayland-data-read".into())
-            .spawn(move || {
-                let result =
-                    read_payload(&mut pipe, limit, deadline, &stop, &permit.shared.cancelled);
-                // Close the descriptor before reporting success or failure.
-                drop(pipe);
-                complete(result);
-                drop(permit);
-            })?;
+        thread::Builder::new().name("guth-wayland-data-read".into()).spawn(move || {
+            let result = read_payload(&mut pipe, limit, deadline, &stop, &permit.shared.cancelled);
+            // Close the descriptor before reporting success or failure.
+            drop(pipe);
+            complete(result);
+            drop(permit);
+        })?;
         Ok(ReadTransfer { cancelled })
     }
 }
@@ -129,16 +109,10 @@ fn read_payload(
     let mut buffer = [0; 8 * 1024];
     loop {
         if cancelled.load(Ordering::Acquire) || shutdown.load(Ordering::Acquire) {
-            return Err(io::Error::new(
-                io::ErrorKind::ConnectionAborted,
-                "Wayland file read cancelled",
-            ));
+            return Err(io::Error::new(io::ErrorKind::ConnectionAborted, "Wayland file read cancelled"));
         }
         if Instant::now() >= deadline {
-            return Err(io::Error::new(
-                io::ErrorKind::TimedOut,
-                "File sender stopped responding",
-            ));
+            return Err(io::Error::new(io::ErrorKind::TimedOut, "File sender stopped responding"));
         }
         // One extra byte distinguishes an exact-size payload followed by EOF
         // from an oversized one. Never accept a truncated URI list as complete.
@@ -147,19 +121,13 @@ fn read_payload(
             Ok(0) => return Ok(data),
             Ok(count) => {
                 if data.len() + count > limit {
-                    return Err(io::Error::new(
-                        io::ErrorKind::InvalidData,
-                        "File list exceeds the supported size",
-                    ));
+                    return Err(io::Error::new(io::ErrorKind::InvalidData, "File list exceeds the supported size"));
                 }
                 data.extend_from_slice(&buffer[..count]);
             }
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                let mut descriptors = [rustix::event::PollFd::new(
-                    &*pipe,
-                    rustix::event::PollFlags::IN,
-                )];
+                let mut descriptors = [rustix::event::PollFd::new(&*pipe, rustix::event::PollFlags::IN)];
                 match rustix::event::poll(&mut descriptors, Some(&POLL_INTERVAL)) {
                     Ok(_) | Err(rustix::io::Errno::INTR) => {}
                     Err(error) => return Err(error.into()),
@@ -210,13 +178,7 @@ mod tests {
                 thread::sleep(Duration::from_millis(1));
             }
         });
-        assert_eq!(
-            result
-                .recv_timeout(Duration::from_secs(3))
-                .unwrap()
-                .unwrap(),
-            data
-        );
+        assert_eq!(result.recv_timeout(Duration::from_secs(3)).unwrap().unwrap(), data);
         sender.join().unwrap();
         await_idle(&pool.shared);
         drop(transfer);
@@ -235,16 +197,10 @@ mod tests {
                     send.send(r).unwrap();
                 })
                 .unwrap();
-            let error = result
-                .recv_timeout(Duration::from_secs(1))
-                .unwrap()
-                .unwrap_err();
+            let error = result.recv_timeout(Duration::from_secs(1)).unwrap().unwrap_err();
             assert_eq!(error.kind(), io::ErrorKind::TimedOut);
             assert!(started.elapsed() < Duration::from_secs(1));
-            assert_eq!(
-                writer.write(b"more").unwrap_err().kind(),
-                io::ErrorKind::BrokenPipe
-            );
+            assert_eq!(writer.write(b"more").unwrap_err().kind(), io::ErrorKind::BrokenPipe);
             await_idle(&pool.shared);
         }
     }
@@ -264,14 +220,7 @@ mod tests {
                 thread::sleep(Duration::from_millis(5));
             }
         });
-        assert_eq!(
-            result
-                .recv_timeout(Duration::from_secs(1))
-                .unwrap()
-                .unwrap_err()
-                .kind(),
-            io::ErrorKind::TimedOut
-        );
+        assert_eq!(result.recv_timeout(Duration::from_secs(1)).unwrap().unwrap_err().kind(), io::ErrorKind::TimedOut);
         sender.join().unwrap();
         await_idle(&pool.shared);
     }
@@ -312,17 +261,10 @@ mod tests {
             .unwrap();
         drop(transfer);
         assert_eq!(
-            result
-                .recv_timeout(Duration::from_secs(1))
-                .unwrap()
-                .unwrap_err()
-                .kind(),
+            result.recv_timeout(Duration::from_secs(1)).unwrap().unwrap_err().kind(),
             io::ErrorKind::ConnectionAborted
         );
-        assert_eq!(
-            writer.write(b"late").unwrap_err().kind(),
-            io::ErrorKind::BrokenPipe
-        );
+        assert_eq!(writer.write(b"late").unwrap_err().kind(), io::ErrorKind::BrokenPipe);
         await_idle(&pool.shared);
     }
 
@@ -346,20 +288,13 @@ mod tests {
             results.push(result);
         }
         let (reader, _writer) = pipe();
-        let error = pool
-            .receive(reader, 1024, Duration::from_secs(5), |_| {})
-            .err()
-            .unwrap();
+        let error = pool.receive(reader, 1024, Duration::from_secs(5), |_| {}).err().unwrap();
         assert_eq!(error.kind(), io::ErrorKind::WouldBlock);
         assert_eq!(shared.active.load(Ordering::Acquire), TRANSFER_LIMIT);
         drop(pool);
         for result in results {
             assert_eq!(
-                result
-                    .recv_timeout(Duration::from_secs(1))
-                    .unwrap()
-                    .unwrap_err()
-                    .kind(),
+                result.recv_timeout(Duration::from_secs(1)).unwrap().unwrap_err().kind(),
                 io::ErrorKind::ConnectionAborted
             );
         }
@@ -387,21 +322,14 @@ mod tests {
             results.push(result);
         }
         let (reader, _writer) = pipe();
-        let error = pool
-            .receive(reader, 1, Duration::from_secs(5), |_| {})
-            .err()
-            .unwrap();
+        let error = pool.receive(reader, 1, Duration::from_secs(5), |_| {}).err().unwrap();
         assert_eq!(error.kind(), io::ErrorKind::WouldBlock);
         assert_eq!(shared.active.load(Ordering::Acquire), 2);
         assert_eq!(shared.bytes.load(Ordering::Acquire), ACTIVE_BYTES_LIMIT);
         drop(transfers);
         for result in results {
             assert_eq!(
-                result
-                    .recv_timeout(Duration::from_secs(1))
-                    .unwrap()
-                    .unwrap_err()
-                    .kind(),
+                result.recv_timeout(Duration::from_secs(1)).unwrap().unwrap_err().kind(),
                 io::ErrorKind::ConnectionAborted
             );
         }
@@ -415,11 +343,7 @@ mod tests {
                 send.send(r).unwrap();
             })
             .unwrap();
-        assert!(result
-            .recv_timeout(Duration::from_secs(1))
-            .unwrap()
-            .unwrap()
-            .is_empty());
+        assert!(result.recv_timeout(Duration::from_secs(1)).unwrap().unwrap().is_empty());
         await_idle(&shared);
     }
 

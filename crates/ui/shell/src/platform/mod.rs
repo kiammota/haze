@@ -165,4 +165,3 @@ pub fn has_plugin_embedding(backend: Backend) -> bool {
 pub fn fractional_scaling(backend: Backend) -> bool {
     matches!(backend, Backend::Windows | Backend::X11)
 }
-

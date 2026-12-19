@@ -115,5 +115,4 @@ impl App {
     pub fn detached_dirty(&self, w: Win) -> bool {
         self.state.is_detached(w) && self.screens.iter().find(|d| d.0 == w).is_none_or(|d| d.1.dirty)
     }
-
 }

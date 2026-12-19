@@ -48,7 +48,16 @@ pub fn window_frame(ui: &mut Ui, s: &State, win: Win, r: Rect, title: &str, titl
 }
 
 /// `window_frame` with `flat`: a flat title bar without the separator (inside a floating frame).
-pub fn window_frame_ex(ui: &mut Ui, s: &State, win: Win, r: Rect, title: &str, title_x: f32, buttons: bool, flat: bool) -> Rect {
+pub fn window_frame_ex(
+    ui: &mut Ui,
+    s: &State,
+    win: Win,
+    r: Rect,
+    title: &str,
+    title_x: f32,
+    buttons: bool,
+    flat: bool,
+) -> Rect {
     let t = ui.t;
     ui.c.fill_rect(r, t.window_title);
     let bar = Rect::new(r.x, r.y, r.w, 23.0);

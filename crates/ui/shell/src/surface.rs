@@ -29,7 +29,5 @@ pub fn resize_nonzero(
     width: std::num::NonZeroU32,
     height: std::num::NonZeroU32,
 ) -> Result<(), String> {
-    surface
-        .resize(width, height)
-        .map_err(|error| error.to_string())
+    surface.resize(width, height).map_err(|error| error.to_string())
 }
