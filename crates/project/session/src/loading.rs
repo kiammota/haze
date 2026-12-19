@@ -789,6 +789,7 @@ pub fn sync_samplers(ses: &mut crate::session::Session, deadline: Option<std::ti
         let st = crate::plugins::sampler_state_with_resolved_path(&ses.settings, ch, force_disk, Some(&path));
         match ses.plugins.create_with(row, index, Some(&st)) {
             Ok(_) => {
+                ses.plugins.remember_sampler(row, ch);
                 ses.hosted_rows.push(row);
                 added = true;
                 // A channel just added (ADD ▸ Lemon Sampler): its window is about to open (spec:
@@ -873,6 +874,149 @@ mod tests {
         }
         assert!(ses.plugins.hosted.contains_key(&crate::plugins::fx_key(0, 0)), "a pending plugin must start");
         crate::project_plugins::NATIVE_FIRST.with(|v| v.set(None));
+    }
+
+    #[test]
+    #[allow(deprecated)]
+    fn hz_restores_sample_audio_before_first_play_without_an_editor() {
+        let dir = std::env::temp_dir().join(format!("haze-hz-sample-state-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let wav = dir.join("ramp.wav");
+        let hz = dir.join("project.hz");
+        let samples: Vec<f32> = (0..96000)
+            .flat_map(|i| {
+                let t = i as f64 / 48000.0;
+                let x = ((std::f64::consts::TAU * 220.0 * t).sin() * (0.05 + 0.15 * t)) as f32;
+                [x, x]
+            })
+            .collect();
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &samples).unwrap();
+        let settings = crate::settings_file::SettingsStore::memory();
+        let mut p = crate::projects::preview_project(&settings, wav.to_str().unwrap());
+        p.patterns[0].notes[0].length = 384;
+        p.channels[0].pitch_cents = 1200;
+        p.channels[0].sound.set_stretch_multiplier(2.0);
+        p.channels[0].sound.fx.flags |= model::SampleFx::REVERSE;
+        let mut ses = crate::session::Session::new(p, crate::transport::Transport::new(None), settings);
+        ses.plugins = crate::plugins::Plugins::builtins();
+        crate::project_io::save(&mut ses, &hz).0.unwrap();
+        crate::project_io::open_headless(&mut ses, &hz).unwrap();
+        let start = std::time::Instant::now();
+        while tick(&mut ses, false) != Some(true) {
+            assert!(start.elapsed() < std::time::Duration::from_secs(10));
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert_eq!(ses.project.channels[0].pitch_cents, 1200);
+        assert!((ses.project.channels[0].sound.stretch_multiplier() - 2.0).abs() < 0.001);
+        assert_ne!(ses.project.channels[0].sound.fx.flags & model::SampleFx::REVERSE, 0);
+        let instruments = ses.plugins.instruments();
+        assert!(instruments.iter().any(|(row, _)| *row == 0));
+        let mut e = engine::Engine::with_instruments(
+            &ses.project,
+            &mut engine::sample::SampleLibrary::new(None),
+            48000,
+            engine::PlayMode::Pattern(1),
+            &instruments,
+        );
+        let mut out = Vec::new();
+        for _ in 0..20 {
+            let (tick, ..) = e.next_tick().expect("playing");
+            out.extend_from_slice(tick);
+        }
+        let rms = |a: &[f32]| (a.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>() / a.len() as f64).sqrt();
+        let level = rms(&out[1000..9000]);
+        assert!(level > 0.08, "restored reversed sample should sound immediately: {level}");
+        let crossings = out[1000..9000]
+            .chunks_exact(2)
+            .map(|s| s[0])
+            .collect::<Vec<_>>()
+            .windows(2)
+            .filter(|w| w[0] <= 0.0 && w[1] > 0.0)
+            .count();
+        assert!((17..=20).contains(&crossings), "220 Hz with 2x stretch and octave pitch: {crossings}");
+        ses.project.write_if(|p| {
+            p.channels[0].sound.fx.flags &= !model::SampleFx::REVERSE;
+            true
+        });
+        ses.dirty = true;
+        crate::edit::rack::sync_playback(&mut ses);
+        let mut changed = false;
+        let mut levels = Vec::new();
+        for _ in 0..60 {
+            let Some((tick, ..)) = e.next_tick() else { break };
+            levels.push(rms(tick));
+            if tick.len() > 100 && (0.015..0.055).contains(&rms(tick)) {
+                changed = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        assert!(changed, "the running voice must reflect the edited sample without restarting playback: {levels:?}");
+        let state = ses.plugins.state(0).expect("sampler state");
+        let mut restored = ses.project.channels[0].clone();
+        restored.sound.fx.flags |= model::SampleFx::REVERSE;
+        crate::plugins::store_sampler(&ses.settings, &mut restored, &state);
+        assert_eq!(restored.sound.fx.flags & model::SampleFx::REVERSE, 0, "model edits reach the hosted sampler");
+        drop(e);
+        drop(instruments);
+        ses.project.write_if(|p| {
+            p.channels[0].sound.fx.flags |= model::SampleFx::REVERSE;
+            true
+        });
+        ses.dirty = true;
+        crate::edit::rack::sync_playback(&mut ses);
+        ses.plugins.set_offline(true);
+        let state = ses.plugins.state(0).unwrap();
+        let mut check = ses.project.channels[0].clone();
+        check.sound.fx.flags &= !model::SampleFx::REVERSE;
+        crate::plugins::store_sampler(&ses.settings, &mut check, &state);
+        assert_ne!(check.sound.fx.flags & model::SampleFx::REVERSE, 0, "pending edits must be applied before export");
+        let instruments = ses.plugins.instruments();
+        let mut export = engine::Engine::with_instruments(
+            &ses.project,
+            &mut engine::sample::SampleLibrary::new(None),
+            48000,
+            engine::PlayMode::Pattern(1),
+            &instruments,
+        );
+        let rendered = export.render_all(480);
+        let export_level = rms(&rendered[1000..9000]);
+        assert!(
+            (export_level - level).abs() < 0.005,
+            "export must use the restored sample settings: {export_level} vs {level}"
+        );
+        drop(export);
+        drop(instruments);
+        ses.plugins.set_offline(false);
+        ses.project.write_if(|p| {
+            p.channels[0].sound.fx.flags &= !model::SampleFx::REVERSE;
+            true
+        });
+        ses.dirty = true;
+        crate::edit::rack::sync_playback(&mut ses);
+        // Saving immediately after an edit must include it, even before another audio block.
+        crate::project_io::save(&mut ses, &hz).0.unwrap();
+        crate::project_io::open_headless(&mut ses, &hz).unwrap();
+        let start = std::time::Instant::now();
+        while tick(&mut ses, false) != Some(true) {
+            assert!(start.elapsed() < std::time::Duration::from_secs(10));
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert_eq!(ses.project.channels[0].sound.fx.flags & model::SampleFx::REVERSE, 0);
+        let instruments = ses.plugins.instruments();
+        let mut reopened = engine::Engine::with_instruments(
+            &ses.project,
+            &mut engine::sample::SampleLibrary::new(None),
+            48000,
+            engine::PlayMode::Pattern(1),
+            &instruments,
+        );
+        let rendered = reopened.render_all(480);
+        assert!(rms(&rendered[1000..9000]) < 0.055, "the saved edit must play after reopening");
+        drop(reopened);
+        drop(instruments);
+        drop(ses);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[cfg(feature = "stock-parametric-eq-2")]

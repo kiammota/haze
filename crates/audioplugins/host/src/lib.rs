@@ -211,6 +211,19 @@ pub trait Plugin: Instrument + HostedEffect + Send {
     /// for that rate; the next `idle` reactivates.
     fn activate(&mut self, rate: u32) -> bool;
 
+    /// Reinitialize an active instance after restoring a different sample path.
+    fn restart(&mut self) -> bool {
+        false
+    }
+
+    /// Deliver a plugin-specific SysEx message at the beginning of the next audio block.
+    fn send_sysex(&mut self, _message: &[u8]) -> bool {
+        false
+    }
+
+    /// Apply pending edits before taking a state snapshot.
+    fn flush_pending(&mut self) {}
+
     /// UI-thread housekeeping, every tick: callbacks the plugin asked for, restarts, rate changes.
     fn idle(&mut self);
 

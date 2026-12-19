@@ -1064,6 +1064,9 @@ pub fn sync_playback(ses: &mut crate::session::Session) -> bool {
 /// `sync_playback`'s project: given to playback again when an edit changed what it reads.
 fn sync_project(ses: &mut crate::session::Session) -> bool {
     let written = ses.project.take_written();
+    if written.is_some() || ses.dirty {
+        ses.plugins.sync_sampler_models(&ses.settings, &ses.project.channels);
+    }
     // A write alone that changes nothing playback reads (the project's info, a plugin state stored for a save) builds no
     // new engine.
     let play = (written.is_some() && !ses.dirty).then(|| play_project_in(ses));

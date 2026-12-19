@@ -625,6 +625,7 @@ enum Seq {
     Expr(usize),
     Midi(usize),
     Levels,
+    SysEx,
 }
 
 /// One queued note event.
@@ -765,6 +766,9 @@ pub struct Plugin {
     levels_due: Option<[u8; hostlink::levels::LEN]>,
     levels_msg: [u8; hostlink::levels::LEN],
     levels_ev: Option<clap_event_midi_sysex>,
+    sysex_due: Option<Vec<u8>>,
+    sysex_msg: Vec<u8>,
+    sysex_ev: Option<clap_event_midi_sysex>,
     /// The voices the engine named (`Instrument::voice_start`): its name, the note id they were sent with, the key.
     named: Vec<(u32, i32, u8)>,
     next_note_id: i32,
@@ -1108,6 +1112,9 @@ impl Plugin {
                 levels_due: None,
                 levels_msg: [0; hostlink::levels::LEN],
                 levels_ev: None,
+                sysex_due: None,
+                sysex_msg: Vec::new(),
+                sysex_ev: None,
                 named: Vec::new(),
                 next_note_id: 0,
                 key_ch: [0; 128],
@@ -1182,6 +1189,10 @@ impl Plugin {
     pub fn set_offline(&mut self, offline: bool) -> bool {
         if self.render.is_null() || self.offline == offline {
             return false;
+        }
+        // Apply pending live edits before reactivation reads the plugin's state for an export.
+        if offline {
+            host::Plugin::flush_pending(self);
         }
         let rate = self.rate;
         self.deactivate();
@@ -1760,6 +1771,7 @@ impl Plugin {
             && self.mod_resend.is_empty()
             && self.midi_queue.is_empty()
             && self.levels_due.is_none()
+            && self.sysex_due.is_none()
     }
 
     /// `process_chunk` with an audio input (effects): `input` holds the frames to process, `left` / `right` receive
@@ -1798,6 +1810,23 @@ impl Plugin {
                 size: m.len() as u32,
             });
             self.seq.push(Seq::Levels);
+        }
+        self.sysex_ev = None;
+        if let Some(message) = self.sysex_due.take() {
+            self.sysex_msg = message;
+            self.sysex_ev = Some(clap_event_midi_sysex {
+                header: clap_event_header {
+                    size: std::mem::size_of::<clap_event_midi_sysex>() as u32,
+                    time: 0,
+                    space_id: CLAP_CORE_EVENT_SPACE_ID,
+                    type_: CLAP_EVENT_MIDI_SYSEX,
+                    flags: 0,
+                },
+                port_index: 0,
+                buffer: self.sysex_msg.as_ptr(),
+                size: self.sysex_msg.len() as u32,
+            });
+            self.seq.push(Seq::SysEx);
         }
         // Controller messages go before the block's notes (their frames are where the controller moved).
         let mut midi_w = 0;
@@ -1989,7 +2018,7 @@ impl Plugin {
                 Seq::Note(i) => notes[i].header.time,
                 Seq::Expr(x) => exprs[x].header.time,
                 Seq::Midi(m) => midis[m].header.time,
-                Seq::Levels => 0,
+                Seq::Levels | Seq::SysEx => 0,
             };
             if !seq.is_sorted_by_key(time) {
                 seq.sort_by_key(time);
@@ -2005,6 +2034,9 @@ impl Plugin {
                 Seq::Midi(m) => &self.midis[m].header as *const clap_event_header,
                 Seq::Levels => {
                     self.levels_ev.as_ref().map_or(std::ptr::null(), |e| &e.header as *const clap_event_header)
+                }
+                Seq::SysEx => {
+                    self.sysex_ev.as_ref().map_or(std::ptr::null(), |e| &e.header as *const clap_event_header)
                 }
             };
             let t = unsafe { (*h).time };
@@ -2198,6 +2230,30 @@ impl host::Plugin for Plugin {
 
     fn load_state(&mut self, data: &[u8]) -> bool {
         Plugin::load_state(self, data)
+    }
+
+    fn restart(&mut self) -> bool {
+        let rate = self.rate;
+        if rate == 0 {
+            return false;
+        }
+        self.deactivate();
+        self.activate(rate)
+    }
+
+    fn send_sysex(&mut self, message: &[u8]) -> bool {
+        if message.len() < 2 || message.first() != Some(&0xF0) || message.last() != Some(&0xF7) {
+            return false;
+        }
+        self.sysex_due = Some(message.to_vec());
+        true
+    }
+
+    fn flush_pending(&mut self) {
+        if self.rate != 0 && (!self.param_queue.is_empty() || self.sysex_due.is_some()) {
+            let (mut left, mut right) = ([0.0], [0.0]);
+            self.process_chunk(&mut left, &mut right);
+        }
     }
 
     /// What the plugin last reported (`read_latency`): the audio thread may ask.

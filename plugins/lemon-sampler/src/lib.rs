@@ -23,7 +23,26 @@ use std::sync::{Arc, Mutex};
 
 use nih_plug::prelude::*;
 use engine::Sample;
-use plugkit::levels::Levels;
+mod message;
+pub use message::{SamplerMessage, file_settings_message};
+use message::SamplerMessage as Levels;
+
+/// Convert serialized plain values to the sampler's CLAP parameter IDs and normalized values.
+pub fn host_parameters(values: &[(&str, f32)]) -> Vec<(u32, f64)> {
+    static PARAMS: std::sync::OnceLock<SamplerParams> = std::sync::OnceLock::new();
+    let params = PARAMS.get_or_init(SamplerParams::default);
+    let map = params.param_map();
+    values
+        .iter()
+        .filter_map(|&(name, plain)| {
+            let (_, ptr, _) = map.iter().find(|(id, _, _)| id == name)?;
+            // The parameter pointers belong to the static sampler parameters above.
+            let normalized = unsafe { ptr.preview_normalized(plain) };
+            let hash = name.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b))) & 0x7fff_ffff;
+            Some((hash, f64::from(normalized)))
+        })
+        .collect()
+}
 
 use params::{DiskKey, FxKey, Live, SamplerParams};
 
@@ -450,6 +469,19 @@ impl Shared {
         self.run_precompute(params);
     }
 
+    /// Offline rendering must wait for any live build and then use the current settings.
+    fn precompute_wait(&self, params: &SamplerParams) {
+        loop {
+            while self.busy.load(Ordering::Acquire) {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            self.precompute(params);
+            if !self.busy.load(Ordering::Acquire) {
+                break;
+            }
+        }
+    }
+
     /// Runs with the build slot already reserved, including while waiting in the worker queue.
     fn run_precompute(&self, params: &SamplerParams) {
         loop {
@@ -661,7 +693,7 @@ impl Shared {
         None
     }
 
-    /// Runs `precompute` on a thread of its own (editor edits while the host isn't processing).
+    /// Schedule a build, coalescing changes while a build is pending.
     pub fn precompute_async(self: &Arc<Self>, params: &Arc<SamplerParams>) {
         if self.busy.swap(true, Ordering::AcqRel) {
             self.again.store(true, Ordering::Release);
@@ -777,7 +809,7 @@ fn take(engine: &mut dsp::Engine, p: &Processed) {
 
 impl LemonSampler {
     /// Takes a newer processed sample when the background task has one ready (never blocks).
-    fn pick_up_sample(&mut self, ctx: &mut impl ProcessContext<Self>) {
+    fn pick_up_sample(&mut self, _ctx: &mut impl ProcessContext<Self>) {
         let p = &self.params;
         let want = (
             self.shared.raw_version.load(Ordering::Acquire),
@@ -789,14 +821,14 @@ impl LemonSampler {
             // An offline render waits for it: what it renders never lags the settings (a reversed copy asked for just
             // before an export, for one).
             if self.offline {
-                self.shared.precompute(&self.params);
+                self.shared.precompute_wait(&self.params);
             } else {
-                ctx.execute_background(Task::Precompute);
+                self.shared.precompute_async(&self.params);
             }
         }
         // A note started where nothing of the file on disk is held: a played sample that holds it is made.
         if self.engine.disk().is_some_and(|d| d.news()) {
-            ctx.execute_background(Task::Precompute);
+            self.shared.precompute_async(&self.params);
         }
         if let Ok(p) = self.shared.processed.try_lock() {
             if let Some(p) = p.as_ref() {
@@ -836,7 +868,17 @@ impl LemonSampler {
                 *blk = block(&self.params, tempo, self.bend);
             }
             NoteEvent::MidiCC { cc: 120 | 123, .. } => self.engine.all_off(),
-            NoteEvent::MidiSysEx { message: Levels(volume, pan), .. } => self.engine.set_levels(volume, pan),
+            NoteEvent::MidiSysEx { message: Levels::Levels(volume, pan), .. } => self.engine.set_levels(volume, pan),
+            NoteEvent::MidiSysEx { message: Levels::FileSettings(bytes, len), .. } => {
+                if let Ok(text) = std::str::from_utf8(&bytes[4..len - 1]) {
+                    if params::fx_from_text(text).is_some() {
+                        if let Ok(mut settings) = self.params.file_settings.write() {
+                            settings.clear();
+                            settings.push_str(text);
+                        }
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -911,6 +953,9 @@ impl Plugin for LemonSampler {
             self.shared.clear(&self.params);
         } else {
             self.shared.precompute(&self.params);
+        }
+        if self.offline {
+            self.shared.precompute_wait(&self.params);
         }
         if let Some(p) = self.shared.processed.lock().unwrap().as_ref() {
             self.current = Some(p.serial);
@@ -1153,7 +1198,7 @@ mod tests {
     fn the_host_link_message_sets_the_channel_levels() {
         let bytes = hostlink::levels::encode(0.5, -1.0);
         let ev = NoteEvent::<Levels>::from_midi(0, &bytes).expect("a SysEx message");
-        assert_eq!(ev, NoteEvent::MidiSysEx { timing: 0, message: Levels(0.5, -1.0) });
+        assert_eq!(ev, NoteEvent::MidiSysEx { timing: 0, message: Levels::Levels(0.5, -1.0) });
         assert!(NoteEvent::<Levels>::from_midi(0, &[0xF0, 0x7D, 0x01, 0xF7]).is_err());
         let play = |levels: Option<NoteEvent<Levels>>| {
             let mut p = plugin(1000.0);

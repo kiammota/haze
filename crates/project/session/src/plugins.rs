@@ -55,6 +55,8 @@ pub struct Hosted {
     pub spare: Option<Vec<u8>>,
     /// "Display preset name in preset selector" unticked: its window's Presets box shows no preset name.
     pub hide_preset: bool,
+    /// Last channel model applied to this sampler, independent of editor-owned plugin parameters.
+    sampler_model: Option<model::Channel>,
 }
 
 /// When the UI last locked an instance for one of its per-tick jobs: the attention count it acted on, and when.
@@ -148,6 +150,7 @@ impl Hosted {
             seen: Look::never(),
             spare: None,
             hide_preset: false,
+            sampler_model: None,
         }
     }
 
@@ -776,19 +779,28 @@ impl Plugins {
         if std::env::var_os("OS_DEBUG").is_some() {
             eprintln!("[plugins] {name} activated at {} Hz", self.rate);
         }
-        let started = std::time::Instant::now();
-        let activated = p.activate(self.rate);
-        hazelog::event!(
-            hazelog::Level::Info,
-            "plugin.lifecycle",
-            None,
-            None,
-            "activate request uid={uid} result={activated} rate={} duration_us={}",
-            self.rate,
-            started.elapsed().as_micros()
-        );
-        if !activated {
-            return Err(format!("{name} could not start"));
+        let rate = self.rate;
+        let activate = |p: &mut dyn host::Plugin| -> Result<(), String> {
+            let started = std::time::Instant::now();
+            let activated = p.activate(rate);
+            hazelog::event!(
+                hazelog::Level::Info,
+                "plugin.lifecycle",
+                None,
+                None,
+                "activate request uid={uid} result={activated} rate={} duration_us={}",
+                rate,
+                started.elapsed().as_micros()
+            );
+            if !activated {
+                return Err(format!("{name} could not start"));
+            }
+            Ok(())
+        };
+        // Sampler initialization reads the restored path and builds the played sample.
+        let restore_first = name == LEMON_SAMPLER;
+        if !restore_first {
+            activate(p)?;
         }
         if let Some(st) = state {
             let started = std::time::Instant::now();
@@ -817,6 +829,9 @@ impl Plugins {
                     return Err(format!("{name} rejected its saved state"));
                 }
             }
+        }
+        if restore_first {
+            activate(p)?;
         }
         Ok(())
     }
@@ -1093,6 +1108,51 @@ impl Plugins {
         self.set_sampler(row, None, &stretch_params(sound))
     }
 
+    /// Records the model used to initialize a hosted sampler.
+    pub fn remember_sampler(&mut self, row: usize, ch: &model::Channel) {
+        if let Some(h) = self.hosted.get_mut(&row) {
+            h.sampler_model = Some(ch.clone());
+        }
+    }
+
+    /// Apply model changes to hosted samplers. Only changed state fields are copied, preserving edits made
+    /// directly in a plugin's editor and avoiding a sample reload for parameter-only changes.
+    pub fn sync_sampler_models(&mut self, st: &crate::settings_file::SettingsStore, channels: &[model::Channel]) {
+        for (&row, h) in &mut self.hosted {
+            let Some(ch) = channels.get(row).filter(|c| c.kind.is_sampler()) else { continue };
+            if h.name != LEMON_SAMPLER {
+                continue;
+            }
+            let Some(old) = h.sampler_model.as_ref() else { continue };
+            if old.sample_path == ch.sample_path
+                && old.sound == ch.sound
+                && old.envelopes == ch.envelopes
+                && old.misc == ch.misc
+            {
+                continue;
+            }
+            let before = sampler_state(st, old);
+            let after = sampler_state(st, ch);
+            let Ok(mut p) = h.plugin.lock() else { continue };
+            let Some(current) = p.save_state() else { continue };
+            let Some(next) = merge_sampler_changes(&current, &before, &after, old.sound.stretch != ch.sound.stretch)
+            else {
+                continue;
+            };
+            let path_changed = old.sample_path != ch.sample_path && sample_path_of(&current) != sample_path_of(&next);
+            // Loading CLAP state reinitializes the plugin and clears sounding voices. Send ordinary edits as
+            // parameter events and the exact file settings as a sampler message instead.
+            let applied = if path_changed {
+                p.load_state(&next) && p.restart()
+            } else {
+                apply_sampler_parameters(&mut *p, &before, &after, old.sound.stretch != ch.sound.stretch)
+            };
+            if applied {
+                h.sampler_model = Some(ch.clone());
+            }
+        }
+    }
+
     /// Loads sample `path` into row `row`'s Lemon Sampler: its current state with a new `sample-path`, so every other
     /// setting stays. False when the row hosts nothing or the plugin refused the state.
     pub fn load_sample(&mut self, row: usize, path: &str) -> bool {
@@ -1105,6 +1165,16 @@ impl Plugins {
         let Some(h) = self.hosted.get(&row) else { return false };
         let Ok(mut p) = h.plugin.lock() else { return false };
         let Some(mut new) = p.save_state() else { return false };
+        let changed_path = path.is_some_and(|path| sample_path_of(&new).as_deref() != Some(path));
+        if !changed_path {
+            let Some(values) =
+                set.iter().map(|(name, value)| Some((*name, sampler_plain(value)?))).collect::<Option<Vec<_>>>()
+            else {
+                return false;
+            };
+            let params = lemon_sampler::host_parameters(&values);
+            return params.len() == values.len() && params.into_iter().all(|(id, value)| p.set_param(id, value));
+        }
         if let Some(path) = path {
             let Some(b) = with_sample_path(&new, path) else { return false };
             new = b;
@@ -1113,7 +1183,7 @@ impl Plugins {
             let Some(b) = with_params(&new, set) else { return false };
             new = b;
         }
-        p.load_state(&new)
+        p.load_state(&new) && (!changed_path || p.restart())
     }
 
     /// Closes every window and drops every instance (a new or opened project).
@@ -1946,8 +2016,7 @@ fn sample_params(sound: &model::ChannelSound, clip: bool) -> Vec<(&'static str, 
     ];
     match sound.sampler_flags {
         Some(flags) => out.push(("loop_use", b(flags & model::ChannelSound::USE_LOOP != 0))),
-        None if clip => out.push(("loop_use", b(false))),
-        None => {}
+        None => out.push(("loop_use", b(!clip))),
     }
     out
 }
@@ -1972,6 +2041,82 @@ pub fn stretch_param(name: &str, norm: f64, stretch: &mut [u32; 4]) -> bool {
         _ => return false,
     }
     true
+}
+
+/// Copy only model fields that changed, keeping plugin-owned values that the model did not edit.
+fn apply_sampler_parameters(p: &mut dyn host::Plugin, before: &[u8], after: &[u8], stretch_changed: bool) -> bool {
+    let Some(target) = merge_sampler_changes(before, before, after, stretch_changed) else { return false };
+    let Ok(before): Result<serde_json::Value, _> = serde_json::from_slice(state_json(before).1) else { return false };
+    let Ok(target): Result<serde_json::Value, _> = serde_json::from_slice(state_json(&target).1) else { return false };
+    let (Some(old), Some(new)) = (before["params"].as_object(), target["params"].as_object()) else { return false };
+    let mut values = Vec::new();
+    for (name, value) in new {
+        if old.get(name) == Some(value) {
+            continue;
+        }
+        let Some(plain) = sampler_plain(value) else { return false };
+        values.push((name.as_str(), plain));
+    }
+    let params = lemon_sampler::host_parameters(&values);
+    if params.len() != values.len() || !params.into_iter().all(|(id, value)| p.set_param(id, value)) {
+        return false;
+    }
+    if before["fields"]["file-settings"] != target["fields"]["file-settings"] {
+        let Some(text) =
+            target["fields"]["file-settings"].as_str().and_then(|s| serde_json::from_str::<String>(s).ok())
+        else {
+            return false;
+        };
+        let Some(message) = lemon_sampler::file_settings_message(&text) else { return false };
+        return p.send_sysex(&message);
+    }
+    true
+}
+
+fn sampler_plain(value: &serde_json::Value) -> Option<f32> {
+    value
+        .get("f32")
+        .or_else(|| value.get("i32"))
+        .and_then(|v| v.as_f64())
+        .map(|v| v as f32)
+        .or_else(|| value.get("bool").and_then(|v| v.as_bool()).map(|v| if v { 1.0 } else { 0.0 }))
+}
+
+/// Copy only model fields that changed, keeping plugin-owned values that the model did not edit.
+fn merge_sampler_changes(current: &[u8], before: &[u8], after: &[u8], stretch_changed: bool) -> Option<Vec<u8>> {
+    let (prefixed, bytes) = state_json(current);
+    let mut current: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    let before: serde_json::Value = serde_json::from_slice(state_json(before).1).ok()?;
+    let mut after: serde_json::Value = serde_json::from_slice(state_json(after).1).ok()?;
+    if stretch_changed {
+        let params = after.get_mut("params")?.as_object_mut()?;
+        for (key, value) in stretch_params(&model::ChannelSound::default()) {
+            if !params.contains_key(key) {
+                params.insert(key.into(), value);
+            }
+        }
+    }
+    for section in ["params", "fields"] {
+        let old = before.get(section)?.as_object()?;
+        let new = after.get(section)?.as_object()?;
+        let dst = current.get_mut(section)?.as_object_mut()?;
+        if section == "params" {
+            for (key, default) in [("loop_start", 0.0), ("loop_end", 1.0)] {
+                if old.contains_key(key) && !new.contains_key(key) {
+                    dst.insert(key.into(), serde_json::json!({ "f32": default }));
+                }
+            }
+        }
+        for (key, value) in new {
+            if old.get(key) != Some(value) {
+                dst.insert(key.clone(), value.clone());
+            }
+        }
+    }
+    let bytes = serde_json::to_vec(&current).ok()?;
+    let mut out = if prefixed { (bytes.len() as u64).to_le_bytes().to_vec() } else { Vec::new() };
+    out.extend_from_slice(&bytes);
+    Some(out)
 }
 
 /// `blob` (a Lemon Sampler state) with parameters set to the given JSON values.

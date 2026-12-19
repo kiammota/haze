@@ -252,6 +252,15 @@ impl<P: Plugin> Plugin for Guarded<P> {
     fn activate(&mut self, rate: u32) -> bool {
         self.run(false, |p| p.activate(rate))
     }
+    fn restart(&mut self) -> bool {
+        self.run(false, |p| p.restart())
+    }
+    fn send_sysex(&mut self, message: &[u8]) -> bool {
+        self.run(false, |p| p.send_sysex(message))
+    }
+    fn flush_pending(&mut self) {
+        self.run((), |p| p.flush_pending())
+    }
     fn idle(&mut self) {
         self.run((), |p| p.idle())
     }
