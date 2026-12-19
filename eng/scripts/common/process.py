@@ -144,6 +144,21 @@ def start_process(command: Sequence[str], **kwargs) -> subprocess.Popen:
     return process
 
 
+def _posix_descendants(pid):
+    """Find nested tool groups before terminating their owning process."""
+    try:
+        result = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, timeout=2)
+        pairs = [tuple(map(int, line.split())) for line in result.stdout.splitlines() if len(line.split()) == 2]
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return []
+    descendants, parents = [], {pid}
+    while parents:
+        children = {child for child, parent in pairs if parent in parents} - set(descendants)
+        descendants.extend(children)
+        parents = children
+    return descendants
+
+
 def stop_tree(process: subprocess.Popen, grace: float = 3.0) -> None:
     """Stop the whole owned group, including descendants of an exited leader."""
     if getattr(process, "_haze_stopped", False):
@@ -157,6 +172,12 @@ def stop_tree(process: subprocess.Popen, grace: float = 3.0) -> None:
         elif process.poll() is None:
             process.kill()
     else:
+        descendants = _posix_descendants(process.pid) if process.poll() is None else []
+        for pid in reversed(descendants):
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError):
+                pass
         try:
             os.killpg(process.pid, signal.SIGTERM)
         except ProcessLookupError:
@@ -169,6 +190,11 @@ def stop_tree(process: subprocess.Popen, grace: float = 3.0) -> None:
             os.killpg(process.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
+        for pid in reversed(descendants):
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
     try:
         process.wait(timeout=grace + 2)
     except subprocess.TimeoutExpired:
@@ -211,7 +237,7 @@ def capture(command: Sequence[str], *, cwd: Path = ROOT, timeout: float = 30, en
         process.stderr.close()
 
 
-def run_logged(command: Sequence[str], *, cwd: Path, output: Path, timeout: float) -> int:
+def run_logged(command: Sequence[str], *, cwd: Path, output: Path, timeout: float, env=None) -> int:
     """Run one command with bounded output collection and an atomic report."""
     if timeout <= 0:
         raise ValueError("timeout must be positive")
@@ -224,7 +250,7 @@ def run_logged(command: Sequence[str], *, cwd: Path, output: Path, timeout: floa
     process = None
     try:
         with stdout.open("wb") as out, stderr.open("wb") as err:
-            process = start_process(command, cwd=cwd, stdout=out, stderr=err)
+            process = start_process(command, cwd=cwd, env=env, stdout=out, stderr=err)
             try:
                 code = process.wait(timeout=timeout)
             except subprocess.TimeoutExpired:

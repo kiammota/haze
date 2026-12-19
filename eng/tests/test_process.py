@@ -3,6 +3,7 @@
 # This file is part of Haze.
 
 import json
+import os
 import sys
 import tempfile
 import time
@@ -13,6 +14,23 @@ from eng.scripts.common.process import capture, run_logged, start_process, stop_
 
 
 class ProcessTests(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "Windows jobs already own detached descendants")
+    def test_timeout_cleans_nested_process_groups(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            heartbeat = root / "heartbeat"
+            child = ("import pathlib,time; p=pathlib.Path(" + repr(str(heartbeat)) + "); "
+                     "exec('while True:\\n p.write_text(str(time.time_ns()))\\n time.sleep(.05)')")
+            leader = ("import subprocess,sys,time; subprocess.Popen([sys.executable,'-c'," + repr(child) +
+                      "],start_new_session=True); time.sleep(30)")
+            code = run_logged([sys.executable, "-c", leader], cwd=root, output=root / "run", timeout=1)
+            self.assertEqual(code, 124)
+            self.assertTrue(heartbeat.exists())
+            time.sleep(.2)
+            last = heartbeat.read_text()
+            time.sleep(.3)
+            self.assertEqual(last, heartbeat.read_text())
+
     def test_capture_success_failure_and_timeout(self):
         result = capture([sys.executable, "-c", "import sys; print('output'); sys.exit(4)"])
         self.assertEqual(result.returncode, 4)
