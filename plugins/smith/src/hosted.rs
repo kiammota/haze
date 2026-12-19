@@ -20,6 +20,33 @@ mod tests {
     use plugkit::inline::{self as api, Button, EditorFactory, Input, Mods, Output};
 
     #[test]
+    fn info_page_uses_the_editor_viewport_on_a_larger_canvas() {
+        let (_, captured) = api::capture(crate::SmithPlugin::default);
+        let factory = captured.unwrap().downcast::<EditorFactory>().unwrap();
+        let mut editor = (factory.0)();
+        let (w, h) = editor.size();
+        let mut local = ui::Canvas::new(w, h, 1.0).unwrap();
+        let mut shared = ui::Canvas::new(w + 100, h + 80, 1.0).unwrap();
+        let palette = plugkit::palette();
+        editor.paint(&mut local, &palette);
+        let mut main_page = vec![0; w as usize * h as usize];
+        local.copy_to_xrgb(&mut main_page);
+        let logo = crate::view::LOGO;
+        editor.input(Input::Down {
+            x: logo.cx(), y: logo.cy(), button: Button::Left, mods: Mods::default(), double: false,
+        });
+        editor.input(Input::Up(Button::Left));
+        editor.paint(&mut local, &palette);
+        shared.with_viewport(w, h, |c| editor.paint(c, &palette));
+        let mut expected = vec![0; w as usize * h as usize];
+        let mut actual = expected.clone();
+        local.copy_to_xrgb(&mut expected);
+        assert!(expected != main_page, "the info page must open");
+        shared.copy_region_to_xrgb_at(&mut actual, w as usize, (0, 0, w as usize, h as usize), (0, 0));
+        assert!(actual == expected, "the info page must match its standalone rendering");
+    }
+
+    #[test]
     fn hosted_keyboard_releases_and_resizes() {
         let (_, captured) = api::capture(crate::SmithPlugin::default);
         let factory = captured.unwrap().downcast::<EditorFactory>().unwrap();

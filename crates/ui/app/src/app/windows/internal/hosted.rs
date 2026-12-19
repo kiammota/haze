@@ -1,6 +1,6 @@
 //! Composition and input for linked editors that implement the shared editor interface.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
 use lemon_sampler::editor as sampler;
@@ -8,6 +8,32 @@ use session::plugins::inline_editor as api;
 use ui::{Canvas, Rect};
 
 use crate::app::{InlineInput, WinState};
+
+thread_local! {
+    // Legacy editors paint in local coordinates. Share one high-water canvas across all
+    // editors instead of retaining a separate framebuffer and pixel buffer per window.
+    static SCRATCH: RefCell<Option<(Canvas, Vec<u32>)>> = const { RefCell::new(None) };
+}
+
+fn with_editor_scratch(w: u32, h: u32, draw: impl FnOnce(&mut Canvas, &mut [u32])) {
+    let Some(len) = (w as usize).checked_mul(h as usize) else { return };
+    SCRATCH.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        if slot.is_none() {
+            let Ok(canvas) = Canvas::new(w, h, 1.0) else { return };
+            *slot = Some((canvas, Vec::new()));
+        }
+        let (canvas, pixels) = slot.as_mut().unwrap();
+        let (cw, ch) = (canvas.pixmap.width(), canvas.pixmap.height());
+        if cw < w || ch < h {
+            canvas.resize(cw.max(w), ch.max(h), 1.0);
+        }
+        if canvas.pixmap.width() < w || canvas.pixmap.height() < h { return; }
+        if len > pixels.len() && pixels.try_reserve(len - pixels.len()).is_err() { return; }
+        pixels.resize(len, 0);
+        draw(canvas, pixels);
+    });
+}
 
 pub(crate) enum InlineEditor {
     Sampler(super::plugin::InlineSampler),
@@ -99,7 +125,6 @@ pub(crate) struct HostedEditor {
     window: Cell<WinState>,
     viewport: Rect,
     view: Box<dyn api::Editor>,
-    scratch: Option<(Canvas, Vec<u32>)>,
     last_revision: Option<u64>,
     notified_revision: Option<u64>,
     locked: bool,
@@ -139,7 +164,6 @@ impl HostedEditor {
             }),
             viewport: Rect::default(),
             view,
-            scratch: None,
             last_revision: None,
             notified_revision: None,
             locked: false,
@@ -163,17 +187,16 @@ impl HostedEditor {
         if scale <= 0.0 {
             return;
         }
-        if self.scratch.is_none() {
-            self.scratch = Canvas::new(w, h, 1.0).ok().map(|c| (c, vec![0; w as usize * h as usize]));
-        }
         canvas.push_clip(body);
         canvas.fill_rect(body, palette.window_title);
-        if let Some((scratch, pixels)) = &mut self.scratch {
-            scratch.clear(palette.window_title);
-            self.view.paint(scratch, palette);
-            scratch.copy_to_xrgb(pixels);
+        with_editor_scratch(w, h, |scratch, pixels| {
+            scratch.with_viewport(w, h, |scratch| {
+                scratch.clear(palette.window_title);
+                self.view.paint(scratch, palette);
+            });
+            scratch.copy_region_to_xrgb_at(pixels, w as usize, (0, 0, w as usize, h as usize), (0, 0));
             canvas.image(self.viewport, w as usize, h as usize, pixels);
-        }
+        });
         canvas.pop_clip();
     }
 
@@ -216,7 +239,6 @@ impl HostedEditor {
                 window.rect.h += new_size.1 as f32 - old_size.1 as f32;
                 self.window.set(window);
             }
-            self.scratch = None;
             self.last_revision = None;
         }
         if !out.is_empty() {
@@ -669,6 +691,33 @@ fn menu_items(row: usize, items: Vec<api::MenuItem>) -> Vec<crate::playlist::PIt
 mod tests {
     use super::*;
     use crate::app::{App, Win};
+
+    #[test]
+    fn editors_share_a_canvas_and_copy_only_their_bounds() {
+        let mut allocation = std::ptr::null();
+        with_editor_scratch(32, 16, |canvas, pixels| {
+            allocation = canvas.pixmap.data().as_ptr();
+            canvas.fill_rect(Rect::new(0.0, 0.0, 32.0, 16.0), ui::Color::rgb(0xff0000));
+            canvas.copy_region_to_xrgb_at(pixels, 32, (0, 0, 32, 16), (0, 0));
+            assert!(pixels.iter().all(|p| *p == 0xff0000));
+        });
+        with_editor_scratch(8, 4, |canvas, pixels| {
+            assert_eq!(canvas.pixmap.data().as_ptr(), allocation);
+            canvas.with_viewport(8, 4, |canvas| {
+                canvas.begin_frame(None);
+                assert_eq!(canvas.size(), (8.0, 4.0));
+                canvas.clear(ui::Color::rgb(0x00ff00));
+            });
+            canvas.copy_region_to_xrgb_at(pixels, 8, (0, 0, 8, 4), (0, 0));
+            assert_eq!(pixels.len(), 32);
+            assert!(pixels.iter().all(|p| *p == 0x00ff00));
+        });
+        with_editor_scratch(8, 4, |canvas, pixels| {
+            assert_eq!(canvas.pixmap.data().as_ptr(), allocation);
+            canvas.copy_region_to_xrgb_at(pixels, 8, (0, 0, 8, 4), (0, 0));
+            assert!(pixels.iter().all(|p| *p == 0x00ff00));
+        });
+    }
 
     struct KeyboardEditor(std::sync::Arc<std::sync::Mutex<Vec<api::Input>>>);
 
