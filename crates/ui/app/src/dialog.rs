@@ -18,6 +18,7 @@ use crate::keys::{Key, NamedKey};
 use crate::app::{App, Drag};
 use crate::filedlg::{FileDlg, Focus, Outcome, SortBy, ROW_H};
 
+#[cfg(not(test))]
 fn native_file_dialog_available() -> bool {
     if cfg!(windows) || cfg!(target_os = "macos") {
         true
@@ -26,6 +27,7 @@ fn native_file_dialog_available() -> bool {
     }
 }
 
+#[cfg(not(test))]
 fn native_file_dialog(dlg: &FileDlg) -> Option<std::path::PathBuf> {
     let mut dialog = rfd::FileDialog::new().set_title(&dlg.title);
     if let Some(directory) = dlg.native_directory() {
@@ -512,6 +514,7 @@ impl App {
             let answer = fake::take(dlg.mode == crate::filedlg::Mode::Save);
             return self.dialog_done(dlg.then, Reply::File(answer));
         }
+        #[cfg(not(test))]
         if native_file_dialog_available() {
             let answer = native_file_dialog(&dlg).filter(|p| match dlg.mode {
                 crate::filedlg::Mode::Open => p.is_file(),
