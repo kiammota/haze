@@ -359,8 +359,30 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
 
 /// External OS file drop preview delegates directly to the unified playlist drop preview used by Browser drags.
 fn external_drop_preview(ui: &mut Ui, g: &PGeom, grid: Rect, preview: &crate::file_drop::Preview) {
-    if let Some(r) = crate::browser::playlist_drop_rect_geom(g, grid, preview.track, preview.tick, None) {
+    if let Some(r) = crate::browser::playlist_drop_rect_geom(g, grid, preview.track, preview.tick, preview.len_ticks) {
         crate::views::browser::paint_playlist_drop_preview(ui, r, 1.0);
+        if let Some(wave) = &preview.wave {
+            let width = r.w.ceil().max(1.0) as usize;
+            let middle = r.y + r.h * 0.5;
+            let amplitude = (r.h * 0.42).max(1.0);
+            let colour = ui.t.glyph.with_alpha(190);
+            ui.c.push_clip(r.intersect(&grid));
+            for column in 0..width {
+                let start = column * wave.peaks.len() / width;
+                let end = ((column + 1) * wave.peaks.len() / width).max(start + 1).min(wave.peaks.len());
+                let Some((low, high)) = wave.range(start, end) else { continue };
+                let x = r.x + column as f32 + 0.5;
+                ui.c.line(
+                    x,
+                    middle - high.clamp(-1.0, 1.0) * amplitude,
+                    x,
+                    middle - low.clamp(-1.0, 1.0) * amplitude,
+                    1.0,
+                    colour,
+                );
+            }
+            ui.c.pop_clip();
+        }
     }
 }
 

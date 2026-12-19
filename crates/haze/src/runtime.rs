@@ -854,10 +854,7 @@ impl Runtime {
                         f64::from(x) * window.scale_factor(),
                         f64::from(y) * window.scale_factor(),
                     );
-                    self.app.mouse_move(x, y);
-                    for path in paths {
-                        self.app.drop_file(path);
-                    }
+                    self.app.drop_files_at(paths, Some((x, y)));
                     changed = true;
                 }
                 E::Failed(reason) => {
@@ -907,12 +904,7 @@ impl Runtime {
                     E::Dropped { x, y, paths } => {
                         let x = (f64::from(x) * window.scale_factor() / k) as f32;
                         let y = (f64::from(y) * window.scale_factor() / k) as f32;
-                        self.app.on_surface(win, |a| {
-                            a.mouse_move(x, y);
-                            for path in paths {
-                                a.drop_file(path);
-                            }
-                        });
+                        self.app.on_surface(win, |a| a.drop_files_at(paths, Some((x, y))));
                         changed = true;
                     }
                     E::Failed(reason) => {
@@ -1534,12 +1526,12 @@ impl ApplicationHandler for Runtime {
                 // The OS drop event carries the file but not its release coordinate. Resolve the native pointer before
                 // clearing the hover state so the committed clip lands exactly where the placement ghost was shown.
                 let at = self.external_pointer_on_screen(&window);
-                if let (Some((cx, cy)), Ok(p)) = (at, window.inner_position()) {
-                    let (mx, my) =
-                        self.to_app(&window, f64::from(cx.saturating_sub(p.x)), f64::from(cy.saturating_sub(p.y)));
-                    self.app.mouse_move(mx, my);
-                }
-                self.app.drop_file(path);
+                let position = at.and_then(|(cx, cy)| {
+                    window.inner_position().ok().map(|p| {
+                        self.to_app(&window, f64::from(cx.saturating_sub(p.x)), f64::from(cy.saturating_sub(p.y)))
+                    })
+                });
+                self.app.drop_files_at(std::iter::once(path), position);
                 window.request_redraw();
             }
             WindowEvent::HoveredFile(path) => {

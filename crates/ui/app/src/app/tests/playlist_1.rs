@@ -296,6 +296,95 @@ fn external_audio_drag_preview_matches_the_committed_clip_position() {
     let _ = std::fs::remove_file(path);
 }
 
+/// A compositor `text/uri-list` payload decodes to paths, then traverses the same batch import entry point used by
+/// Wayland, X11, and Windows drops and creates playable Audio Clips with cached waveforms.
+#[test]
+fn wayland_uri_payload_reaches_playlist_audio_clip_import() {
+    let Ok(mut canvas) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut app = App::new(None);
+    app.state.z = vec![Win::Playlist];
+    frame(&mut app, &mut canvas, None);
+    let grid = app.pl_grid.expect("Playlist grid");
+
+    let paths = [
+        std::env::temp_dir().join(format!("haze-dnd-{}-café take.wav", std::process::id())),
+        std::env::temp_dir().join(format!("haze-dnd-{}-音 second.wav", std::process::id())),
+    ];
+    for path in &paths {
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(path).unwrap(), 48000, &[0.25; 9600]).unwrap();
+    }
+    let payload = paths
+        .iter()
+        .map(|path| {
+            let path = path.to_str().expect("test paths are UTF-8");
+            let mut uri = String::from("file://");
+            for byte in path.bytes() {
+                if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
+                    uri.push(char::from(byte));
+                } else {
+                    uri.push_str(&format!("%{byte:02X}"));
+                }
+            }
+            uri
+        })
+        .collect::<Vec<_>>()
+        .join("\r\n");
+    let decoded = shell::file_transfer::decode_uri_list(payload.as_bytes()).expect("Wayland URI-list payload");
+    assert_eq!(decoded, paths);
+
+    let (x, y) = (grid.x + 83.0, grid.y + app.state.playlist.row_h * 2.25);
+    let geom = crate::playlist::PGeom::new(&app.state, grid);
+    let first_track = geom.track_at(y);
+    let first_tick = crate::playlist::snap_place(&app.state, &geom, geom.tick_at(x), app.alt);
+    app.hover_file(decoded[0].clone());
+    app.external_drop_move(x, y);
+    assert!(app.external_drop_preview.is_some(), "audio payload shows the Playlist placement preview");
+    let preview_sample = crate::file_drop::validate_audio(&paths[0]).unwrap();
+    let preview_wave = crate::file_drop::waveform(&preview_sample);
+    app.complete_audio_preview(crate::file_drop::PreviewReady {
+        path: paths[0].clone(),
+        generation: app.external_preview_generation,
+        result: Ok((preview_sample, preview_wave)),
+    });
+    let preview = app.external_drop_preview.as_ref().expect("decoded Audio Clip preview");
+    assert!(preview.len_ticks.is_some(), "the preview uses the decoded file duration");
+    assert!(preview.wave.as_ref().is_some_and(|wave| !wave.peaks.is_empty()), "the preview includes waveform peaks");
+    frame(&mut app, &mut canvas, None);
+    app.drop_files_at(decoded, Some((x, y)));
+
+    let clips = crate::playlist::clips(&app.state.session);
+    assert_eq!(clips.len(), 2, "every URI in the compositor payload imports");
+    assert_eq!(clips[0].track, first_track);
+    assert_eq!(clips[1].track, first_track + 1, "multiple files fan out onto adjacent Playlist tracks");
+    assert_eq!(clips[0].position, first_tick);
+    assert_eq!(clips[1].position, first_tick);
+    for (clip, path) in clips.iter().zip(&paths) {
+        let channel = app
+            .state
+            .session
+            .project
+            .channels
+            .iter()
+            .find(|channel| channel.sample_path.as_deref() == path.to_str())
+            .expect("the imported sample channel");
+        assert_eq!(clip.source, model::ClipSource::Channel(channel.index));
+        assert!(clip.end() > clip.position, "the decoded sample has a playable duration");
+        assert!(
+            app.state
+                .session
+                .samples
+                .waves
+                .borrow()
+                .get(&path.to_string_lossy().into_owned())
+                .is_some_and(Option::is_some)
+        );
+    }
+    assert!(app.external_drop_preview.is_none(), "release clears drag feedback");
+    for path in paths {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
 /// A minute-long audio clip whose file has a `smpl` loop (as FL's exports write), exported as the whole song: the
 /// clip plays the file through once, frame for frame to its end, without jumping back at the loop's end (FL's
 /// clip channels never use loop points: sampler flags 258, spec: audio/audio-clips.md). Also for a clip channel

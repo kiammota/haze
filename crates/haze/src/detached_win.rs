@@ -333,10 +333,8 @@ impl Runtime {
                 window.request_redraw();
             }
             WindowEvent::DroppedFile(path) => {
-                if let Some((x, y)) = detached_drop_position(&window, k) {
-                    self.app.on_surface(win, |a| a.mouse_move(x, y));
-                }
-                self.app.on_surface(win, |a| a.drop_file(path));
+                let position = detached_drop_position(&window, k);
+                self.app.on_surface(win, |a| a.drop_files_at(std::iter::once(path), position));
                 window.request_redraw();
             }
             WindowEvent::Focused(focused) => {

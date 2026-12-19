@@ -1,14 +1,42 @@
 use crate::app::*;
 
 impl App {
-    /// A file entered the native window. Only audio candidates get a Playlist placement ghost; the normal drop path
-    /// still performs full decoder validation before committing anything to the project.
+    /// A file entered the native window. File identification and waveform extraction run on the preview worker; the
+    /// release path still validates through the shared importer before committing anything to the project.
     pub fn hover_file(&mut self, path: PathBuf) {
-        if self.modal_open() || crate::file_drop::classify(&path) != crate::file_drop::Kind::Audio {
+        if self.modal_open() {
             self.cancel_hovered_file();
             return;
         }
-        self.external_file_hover = Some(path);
+        if self.external_file_hover.as_ref() != Some(&path) {
+            self.external_preview_generation = self.external_preview_generation.wrapping_add(1).max(1);
+            self.external_preview_data = None;
+            self.external_file_hover = Some(path.clone());
+            let _ = self.drop_imports.preview(path, self.external_preview_generation);
+        }
+        self.refresh_external_drop_preview();
+    }
+
+    pub(crate) fn complete_audio_preview(&mut self, ready: crate::file_drop::PreviewReady) {
+        if ready.generation != self.external_preview_generation
+            || self.external_file_hover.as_ref() != Some(&ready.path)
+        {
+            return;
+        }
+        let Ok((sample, wave)) = ready.result else { return };
+        let ms_per_tick = crate::playlist::fade_ms_per_tick(&self.state.session);
+        if !ms_per_tick.is_finite() || ms_per_tick <= 0.0 {
+            return;
+        }
+        let ticks = (sample.frames() as f64 / f64::from(sample.rate.max(1)) * 1000.0 / ms_per_tick)
+            .round()
+            .clamp(1.0, f64::from(u32::MAX)) as u32;
+        self.external_preview_data = Some(crate::file_drop::PreviewData {
+            path: ready.path,
+            generation: ready.generation,
+            len_ticks: ticks,
+            wave: std::rc::Rc::new(wave),
+        });
         self.refresh_external_drop_preview();
     }
 
@@ -20,6 +48,8 @@ impl App {
     pub fn cancel_hovered_file(&mut self) {
         let had_preview = self.external_drop_preview.take().is_some();
         self.external_file_hover = None;
+        self.external_preview_generation = self.external_preview_generation.wrapping_add(1).max(1);
+        self.external_preview_data = None;
         if had_preview {
             self.damage_win(Win::Playlist);
         }
@@ -29,6 +59,15 @@ impl App {
     /// project. The preview width is a visual placeholder until the decoder supplies the real sample duration.
     pub(in crate::app) fn refresh_external_drop_preview(&mut self) {
         let Some(path) = self.external_file_hover.as_ref() else { return };
+        let details = self.external_preview_data.as_ref().filter(|details| {
+            details.path == *path && details.generation == self.external_preview_generation
+        });
+        if !crate::file_drop::has_audio_extension(path) && details.is_none() {
+            if self.external_drop_preview.take().is_some() {
+                self.damage_win(Win::Playlist);
+            }
+            return;
+        }
         let over_rack = self.top_hit(self.mouse.0, self.mouse.1).and_then(|hit| hit.win) == Some(Win::ChannelRack);
         let next = if over_rack {
             None
@@ -44,7 +83,14 @@ impl App {
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_else(|| path.to_string_lossy().into_owned());
-                Some(crate::file_drop::Preview { name, track, tick })
+                Some(crate::file_drop::Preview {
+                    path: path.clone(),
+                    name,
+                    track,
+                    tick,
+                    len_ticks: details.map(|details| details.len_ticks),
+                    wave: details.map(|details| details.wave.clone()),
+                })
             })
         };
         if self.external_drop_preview != next {
@@ -109,6 +155,77 @@ impl App {
                 };
                 self.queue_audio_drop(path, target);
             }
+        }
+    }
+
+    /// Route one native batch through the shared importer at its release position. Wayland reports a whole URI list
+    /// in one drop; X11 and Windows may deliver one path per event, but use the same entry point.
+    pub fn drop_files_at(&mut self, paths: impl IntoIterator<Item = PathBuf>, position: Option<(f32, f32)>) {
+        if let Some((x, y)) = position {
+            self.mouse_move(x, y);
+        }
+        let paths = paths.into_iter().collect::<Vec<_>>();
+        let (x, y) = self.mouse;
+        self.cancel_hovered_file();
+        if !self.modal_open()
+            && paths.len() > 1
+            && paths.iter().all(|path| crate::file_drop::has_audio_extension(path))
+        {
+            if self.top_hit(x, y).and_then(|hit| hit.win) == Some(Win::ChannelRack) {
+                // A multi-file drop creates one Sampler Channel per file, even when the pointer is over an existing
+                // sampler row. A single-file drop retains the usual replace-sample behavior.
+                for path in paths {
+                    self.queue_audio_drop(path, crate::file_drop::Target::Rack { channel: None });
+                }
+                return;
+            }
+
+            if self.top_hit(x, y).and_then(|hit| hit.win) == Some(Win::Playlist)
+                && let Some(crate::file_drop::Target::Playlist { fallback_track, ppq, tick, .. }) = self.file_drop_target()
+            {
+                if usize::from(fallback_track) + paths.len() > usize::from(crate::playlist::TRACKS) {
+                    self.state.message = Some("There are not enough Playlist tracks for all dropped audio files".into());
+                    self.invalidate();
+                    return;
+                }
+                let end_track = fallback_track + paths.len() as u16;
+                let needs_ids = self
+                    .state
+                    .session
+                    .project
+                    .arrangement()
+                    .is_some_and(|arrangement| {
+                        (fallback_track..end_track).any(|track| {
+                            arrangement.tracks.get(usize::from(track)).is_some_and(|entry| entry.id.is_none())
+                        })
+                    });
+                if needs_ids {
+                    crate::control_ui::settle_ids(&mut self.state);
+                }
+                for (offset, path) in paths.into_iter().enumerate() {
+                    let track = fallback_track + offset as u16;
+                    let track_id = self
+                        .state
+                        .session
+                        .project
+                        .arrangement()
+                        .and_then(|arrangement| arrangement.tracks.get(usize::from(track)))
+                        .map(|entry| entry.id.0);
+                    self.queue_audio_drop(
+                        path,
+                        crate::file_drop::Target::Playlist {
+                            track_id,
+                            fallback_track: track,
+                            ppq,
+                            tick,
+                        },
+                    );
+                }
+                return;
+            }
+        }
+        for path in paths {
+            self.drop_file(path);
         }
     }
 

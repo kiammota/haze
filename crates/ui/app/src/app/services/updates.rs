@@ -125,6 +125,9 @@ impl App {
                 self.complete_audio_drop(result);
             }
         }
+        for preview in self.drop_imports.drain_previews() {
+            self.complete_audio_preview(preview);
+        }
         let edited = self.observe_project_save_revision();
         let s = &mut self.state;
         s.session.control.settle_tick(&mut s.session.project, edited);

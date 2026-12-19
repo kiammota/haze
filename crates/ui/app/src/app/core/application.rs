@@ -167,6 +167,10 @@ pub struct App {
     pub(in crate::app) drop_imports: crate::file_drop::Imports,
     /// OS file currently hovering over the window; retained until cancellation or release.
     pub(in crate::app) external_file_hover: Option<PathBuf>,
+    /// Invalidates preview decodes when a drag changes path or leaves the window.
+    pub(in crate::app) external_preview_generation: u64,
+    /// Decoded duration and peaks for the active external audio drag.
+    pub(in crate::app) external_preview_data: Option<crate::file_drop::PreviewData>,
     /// Snapped Playlist destination painted as a non-committing audio-clip ghost.
     pub(in crate::app) external_drop_preview: Option<crate::file_drop::Preview>,
     /// Incremented whenever the active project is replaced; stale imports must never land in a different project.

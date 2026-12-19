@@ -228,6 +228,8 @@ impl App {
             device_opens: 0,
             drop_imports: crate::file_drop::Imports::new(),
             external_file_hover: None,
+            external_preview_generation: 0,
+            external_preview_data: None,
             external_drop_preview: None,
             drop_generation: 0,
             deferred_drop_results: Vec::new(),

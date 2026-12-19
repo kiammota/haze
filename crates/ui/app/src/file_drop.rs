@@ -43,11 +43,44 @@ pub(crate) enum Kind {
 /// Visual placement shown while an audio file is being dragged over the Playlist. The preview uses the same snapped
 /// track and tick that the release handler will resolve; its width is deliberately only a placement cue until the
 /// file is actually decoded and its true duration is known.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub(crate) struct Preview {
+    pub(crate) path: PathBuf,
     pub(crate) name: String,
     pub(crate) track: u16,
     pub(crate) tick: u32,
+    pub(crate) len_ticks: Option<u32>,
+    pub(crate) wave: Option<std::rc::Rc<crate::playlist::Wave>>,
+}
+
+impl PartialEq for Preview {
+    fn eq(&self, other: &Self) -> bool {
+        self.path == other.path
+            && self.name == other.name
+            && self.track == other.track
+            && self.tick == other.tick
+            && self.len_ticks == other.len_ticks
+            && self.wave.is_some() == other.wave.is_some()
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct PreviewData {
+    pub(crate) path: PathBuf,
+    pub(crate) generation: u64,
+    pub(crate) len_ticks: u32,
+    pub(crate) wave: std::rc::Rc<crate::playlist::Wave>,
+}
+
+struct PreviewJob {
+    path: PathBuf,
+    generation: u64,
+}
+
+pub(crate) struct PreviewReady {
+    pub(crate) path: PathBuf,
+    pub(crate) generation: u64,
+    pub(crate) result: Result<(Arc<engine::Sample>, crate::playlist::Wave), String>,
 }
 
 /// A pending import is the same path, destination and project generation. Dropping one sample to another position is
@@ -78,12 +111,16 @@ pub(crate) struct Imports {
     tx: Option<SyncSender<Job>>,
     rx: Receiver<Completed>,
     pending: HashSet<ImportKey>,
+    preview_tx: Option<SyncSender<PreviewJob>>,
+    preview_rx: Receiver<PreviewReady>,
 }
 
 impl Imports {
     pub(crate) fn new() -> Self {
         let (tx, rx_jobs) = mpsc::sync_channel::<Job>(QUEUE_CAPACITY);
         let (tx_done, rx_done) = mpsc::sync_channel::<Completed>(QUEUE_CAPACITY);
+        let (preview_tx, preview_jobs) = mpsc::sync_channel::<PreviewJob>(1);
+        let (preview_done_tx, preview_rx) = mpsc::sync_channel::<PreviewReady>(1);
 
         #[cfg(test)]
         let sender = {
@@ -126,7 +163,47 @@ impl Imports {
             worker.ok().map(|_| tx)
         };
 
-        Self { tx: sender, rx: rx_done, pending: HashSet::new() }
+        #[cfg(test)]
+        let preview_sender = {
+            drop(preview_jobs);
+            drop(preview_done_tx);
+            drop(preview_tx);
+            None
+        };
+
+        #[cfg(not(test))]
+        let preview_sender = {
+            std::thread::Builder::new()
+                .name("haze-file-preview".into())
+                .spawn(move || {
+                    while let Ok(job) = preview_jobs.recv() {
+                        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            validate_audio(&job.path).map(|sample| {
+                                let wave = waveform(&sample);
+                                (sample, wave)
+                            })
+                        }))
+                        .unwrap_or_else(|_| Err("The audio preview decoder failed unexpectedly".into()));
+                        if preview_done_tx
+                            .send(PreviewReady { path: job.path, generation: job.generation, result })
+                            .is_err()
+                        {
+                            break;
+                        }
+                        crate::ui_events::emit_ui_event(crate::ui_events::UiEvent::AsyncWork);
+                    }
+                })
+                .ok()
+                .map(|_| preview_tx)
+        };
+
+        Self {
+            tx: sender,
+            rx: rx_done,
+            pending: HashSet::new(),
+            preview_tx: preview_sender,
+            preview_rx,
+        }
     }
 
     /// Queues a path without blocking. Duplicate notifications for the same path, target and project are coalesced.
@@ -165,6 +242,21 @@ impl Imports {
     /// Releases the duplicate-suppression key after the result has been consumed by the application.
     pub(crate) fn finish(&mut self, key: &ImportKey) {
         self.pending.remove(key);
+    }
+
+    /// Decode hover media on a persistent worker so identifying a drag never opens or reads the file on the UI thread.
+    pub(crate) fn preview(&self, path: PathBuf, generation: u64) -> Result<(), &'static str> {
+        let Some(tx) = &self.preview_tx else {
+            return Err("The background preview worker is unavailable");
+        };
+        tx.try_send(PreviewJob { path, generation }).map_err(|error| match error {
+            TrySendError::Full(_) => "The background preview worker is busy",
+            TrySendError::Disconnected(_) => "The background preview worker has stopped",
+        })
+    }
+
+    pub(crate) fn drain_previews(&self) -> Vec<PreviewReady> {
+        self.preview_rx.try_iter().collect()
     }
 }
 
@@ -229,12 +321,20 @@ pub(crate) fn classify(path: &Path) -> Kind {
         Kind::Midi
     } else if b.starts_with(b"PK\x03\x04") || b.starts_with(b"PK\x05\x06") || b.starts_with(b"PK\x07\x08") {
         Kind::Archive
-    } else if AUDIO_EXTENSIONS.iter().any(|x| ext.eq_ignore_ascii_case(x)) {
+    } else if has_audio_extension(path) {
         // An extension makes this a candidate only; `validate_audio` must still decode it successfully.
         Kind::Audio
     } else {
         Kind::Unsupported
     }
+}
+
+/// A filename-only audio hint for drag batches. The full content sniff and decoder validation stay on the normal
+/// import path; this helper performs no filesystem I/O while handling a pointer release.
+pub(crate) fn has_audio_extension(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| AUDIO_EXTENSIONS.iter().any(|known| ext.eq_ignore_ascii_case(known)))
 }
 
 fn is_audio_header(b: &[u8]) -> bool {
