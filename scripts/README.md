@@ -2,6 +2,18 @@
 
 Run these scripts with PowerShell 7 (`pwsh`). Examples below use the repository root. Paths supplied on the command line are resolved relative to the current directory. The scripts launch their own Haze processes; they do not build the executable. Build a release binary first with `cargo build --release -p haze`.
 
+## Build and test
+
+Run Python 3 from the repository root. Cargo commands use locked dependencies and two build jobs by default. Logs and JSON reports are written under `artifacts/cargo`. An explicit `--workspace` selects the entire workspace. A timeout stops the owned process tree and returns 124. Other Cargo exit codes are propagated.
+
+```sh
+python -m scripts.build.cargo check -p app -p shell
+python -m scripts.build.cargo build -p haze --jobs 2
+python -m scripts.build.cargo test -p dsp --test-filter wavetable
+```
+
+Options include `--jobs`, `--timeout`, `--output`, `--no-default-features` and `--features`. Run tests for the shared tools with `python -m unittest discover -s scripts/test -p "test_*.py" -v`.
+
 ## Benchmarks
 
 ### `bench/play-stop.ps1`
@@ -27,15 +39,15 @@ Parameters are `Executable`, `Output`, `Project`, `SettingsSource`, `SettleSecon
 
 ## Validation
 
-### `validation/runtime-stress.ps1`
+### `scripts.validation.runtime_stress`
 
-Windows. Starts a headless Haze server for each project and exercises its control endpoint. Reports successes and failures to CSV and exits with an error on failure.
+Runs Haze's headless control endpoint against each project in separate processes on Windows, Linux or macOS. The CSV records each run and a sibling `.logs` directory stores process output. Existing output files are preserved.
 
-```powershell
-pwsh -NoProfile -File scripts/validation/runtime-stress.ps1 -Executable target/release/haze.exe -Projects path/to/project.hz -Iterations 3 -Output artifacts/stress
+```sh
+python -m scripts.validation.runtime_stress --executable target/release/haze --project path/to/project.hz --iterations 3 --output artifacts/stress.csv
 ```
 
-Parameters are `Executable`, `Projects`, `Iterations`, `QueriesPerRun`, `BasePort`, `Output`, `ControlTimeoutSeconds` and `RpcTimeoutSeconds`.
+Repeat `--project` for multiple projects. Use `--queries`, `--base-port`, `--control-timeout` and `--rpc-timeout` to configure the run. Failures return a nonzero exit code.
 
 ### `validation/wake-ui-automation.ps1`
 
