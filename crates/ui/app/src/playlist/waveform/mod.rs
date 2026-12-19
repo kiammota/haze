@@ -1,6 +1,7 @@
 //! Playlist waveform rendering from the session's existing peak summaries.
 
 mod cache;
+mod clip;
 mod geometry;
 mod interpolation;
 mod peaks;
@@ -13,7 +14,8 @@ use std::rc::Rc;
 use ui::{Canvas, Color, Rect};
 
 use super::Wave;
-pub(crate) use peaks::Source;
+pub(crate) use clip::render_clip;
+use peaks::Source;
 
 /// Draw only the damaged, visible part of a clip. `gain` and `colour` use canvas coordinates.
 #[allow(clippy::too_many_arguments)]

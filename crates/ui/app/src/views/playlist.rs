@@ -9,7 +9,6 @@ use std::collections::HashSet;
 
 use model::{AutoMode, Clip, ClipSource, TimeMarker};
 use ui::kit::lemon as lk;
-use theme::waves::Waves;
 use ui::{Color, Font, Rect};
 
 use super::{resize_zones, rgb, window_body, FrameInfo};
@@ -1247,7 +1246,17 @@ fn clip_paint(
                 let col = if c.muted { content } else { dim(wave) };
                 // Colorful waveforms colour a clip that plays; a muted one keeps its grey.
                 let waves = (!c.muted).then(|| crate::waves::current(t));
-                waveform(ui, s, g, c, ch, body_at, col, waves.as_ref().map(|w| (w, &dim as &dyn Fn(Color) -> Color)));
+                pl::waveform::render_clip(
+                    ui.c,
+                    &s.session,
+                    g,
+                    c,
+                    ch,
+                    (body_at.x, body_at.w),
+                    body_at.r,
+                    col,
+                    waves.as_ref().map(|w| (w, &dim as &dyn Fn(Color) -> Color)),
+                );
                 if !c.muted {
                     fades(ui, s, g, i, c, body_at, dim(wave));
                 }
@@ -1345,75 +1354,8 @@ fn pattern_notes(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, n: u16, body: Body
     }
 }
 
-/// The clip's part of the sample: every device-pixel column spans the minimum to the maximum of its samples, times
-/// the clip's fades and gain, filled as one anti-aliased shape (§2, §9a). With `colours` (the colourful waveforms
-/// setting, and how the clip dims its colours) each column takes the colour of the frames behind it.
-#[allow(clippy::too_many_arguments)]
-fn waveform(
-    ui: &mut Ui,
-    s: &State,
-    g: &PGeom,
-    c: &Clip,
-    ch: u16,
-    body: Body,
-    col: Color,
-    colours: Option<(&Waves, &dyn Fn(Color) -> Color)>,
-) {
-    let Some(channel) = s.session.project.channel(ch) else { return };
-    let Some(path) = channel.sample_path.as_deref() else { return };
-    let sample_reversed = channel.sound.fx.flags & model::SampleFx::REVERSE != 0;
-    let Some(wave) = s.session.samples.wave(&s.session.settings, path) else { return };
-    let (w0, w1) = pl::window(&s.session, c);
-    let rev = c.reversed();
-    let ppt = f64::from(g.ppt);
-    let ms_per_x = pl::to_src(&s.session, c.source, 1.0) * pl::clip_pitch_speed(&s.session, c) / ppt;
-    if !ms_per_x.is_finite() || ms_per_x <= 0.0 || w1 <= w0 {
-        return;
-    }
-    let frames_per_ms = f64::from(wave.rate) / 1000.0;
-    let first_ms = waveform_source_ms(if rev { w1 } else { w0 }, wave.frames, wave.rate, sample_reversed);
-    let direction = if rev ^ sample_reversed { -1.0 } else { 1.0 };
-    let source = pl::waveform::Source {
-        x0: body.x,
-        x1: body.x + body.w.min((w1 - w0) / ms_per_x),
-        frame0: first_ms * frames_per_ms,
-        frames_per_x: direction * ms_per_x * frames_per_ms,
-    };
-    let side = body.x - g.x64(f64::from(c.position));
-    let fade_ms = pl::fade_ms_per_tick(&s.session);
-    let total_ms = f64::from(c.length) * fade_ms;
-    let (fin, fout, gain) = (c.stored_fade_in(), c.stored_fade_out(), f64::from(c.gain()));
-    let shape = |x: f64| {
-        let ms = (side + x - body.x) / ppt * fade_ms;
-        let mut k = gain;
-        if let Some((l, t)) = fin {
-            k *= model::fade_curve(ms / f64::from(l), f64::from(t));
-        }
-        if let Some((l, t)) = fout {
-            k *= model::fade_curve((total_ms - ms) / f64::from(l), f64::from(t));
-        }
-        k
-    };
-    let tones = colours.filter(|(w, _)| w.on()).and_then(|_| s.session.samples.tones(&s.session.settings, path));
-    let pixel = 1.0 / f64::from(ui.c.scale.max(1.0));
-    let mut colour_at = |x: f64| {
-        let (Some((waves, dim)), Some(tones)) = (colours, tones.as_ref()) else { return col };
-        let a = source.frame(x);
-        let b = source.frame(x + pixel);
-        let t = tones.span(a.min(b), a.max(b));
-        waves.colour(t.centroid(), t.band_powers()).map_or(col, dim)
-    };
-    let colour_fn = tones.as_ref().map(|_| &mut colour_at as &mut dyn FnMut(f64) -> Color);
-    pl::waveform::render(ui.c, &wave, body.r, body.r.intersect(&g.grid), source, shape, col, colour_fn);
-}
-
-fn waveform_source_ms(ms: f64, frames: usize, rate: u32, reversed: bool) -> f64 {
-    if reversed && rate != 0 { frames as f64 * 1000.0 / f64::from(rate) - ms } else { ms }
-}
-
 #[cfg(test)]
 mod waveform_tests {
-    use super::waveform_source_ms;
 
     #[test]
     fn gain_handle_tracks_visible_clip() {
@@ -1507,12 +1449,6 @@ mod waveform_tests {
     }
 
 
-    #[test]
-    fn reversed_sampler_maps_trimmed_windows_to_original_frames() {
-        assert_eq!(waveform_source_ms(100.0, 48000, 48000, false), 100.0);
-        assert_eq!(waveform_source_ms(100.0, 48000, 48000, true), 900.0);
-        assert_eq!(waveform_source_ms(400.0, 48000, 48000, true), 600.0);
-    }
 }
 
 /// An audio clip's fade curves, and its handles while the mouse is over it (§9a): fade triangles at the top

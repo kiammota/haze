@@ -45,3 +45,11 @@ fn decoded_audio_uses_the_same_peak_data() {
     assert!(peaks.iter().any(|p| p.hi > 0.0 && p.lo < 0.0));
     assert!(peaks.iter().all(|p| p.lo <= p.hi));
 }
+
+#[test]
+fn reversed_sampler_maps_trimmed_windows_to_original_frames() {
+    let map = super::super::clip::waveform_source_ms;
+    assert_eq!(map(100.0, 48000, 48000, false), 100.0);
+    assert_eq!(map(100.0, 48000, 48000, true), 900.0);
+    assert_eq!(map(400.0, 48000, 48000, true), 600.0);
+}
