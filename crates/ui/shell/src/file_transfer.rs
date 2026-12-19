@@ -10,6 +10,12 @@
 
 use std::path::PathBuf;
 
+/// Decode the same complete `text/uri-list` payload consumed by the Wayland data-device bridge.
+/// This is also used by integration tests that carry a real URI payload through the app importer.
+pub fn decode_uri_list(payload: &[u8]) -> Result<Vec<PathBuf>, String> {
+    guth_wayland_dnd::uri_list::decode_local_files(payload)
+}
+
 /// A file drag entering, moving over, leaving, or dropping on the main surface.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FileTransferEvent {
@@ -108,6 +114,26 @@ fn normalize(events: Vec<guth_wayland_dnd::DndEvent>, pointer: &mut (f32, f32)) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn uri_payload_decodes_multiple_unicode_and_percent_encoded_file_paths() {
+        let payload =
+            b"# file list\r\nfile:///tmp/one%20take%20%231.wav\r\nfile://localhost/tmp/caf%C3%A9%20%E9%9F%B3.flac\r\n";
+        assert_eq!(
+            decode_uri_list(payload).unwrap(),
+            vec![PathBuf::from("/tmp/one take #1.wav"), PathBuf::from("/tmp/café 音.flac")]
+        );
+    }
+
+    #[test]
+    fn malformed_or_remote_uri_payload_is_rejected_as_a_whole() {
+        for payload in [
+            b"file:///tmp/good.wav\nfile:///tmp/bad%2.wav".as_slice(),
+            b"file:///tmp/good.wav\nfile://remote/tmp/bad.wav",
+        ] {
+            assert!(decode_uri_list(payload).is_err());
+        }
+    }
 
     #[test]
     fn normalized_drop_retains_all_paths_and_compositor_coordinates() {
