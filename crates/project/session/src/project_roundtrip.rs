@@ -18,6 +18,7 @@ fn flp_to_hz_preserves_sampler_notes_and_clip_edits() {
     channel.pitch_cents = 300;
     channel.volume = 0.625;
     channel.pan = -0.25;
+    channel.mixer_track = 2;
     channel.sound.stretch = [(768.0f32).to_bits(), (-700i32) as u32, (-10000i32) as u32, 0];
     channel.envelopes[model::Envelope::VOLUME].enabled = true;
     channel.envelopes[model::Envelope::VOLUME].attack = 512;
@@ -28,6 +29,9 @@ fn flp_to_hz_preserves_sampler_notes_and_clip_edits() {
     note.pan = 39;
     note.set_slide(true);
     original.patterns[0].notes.push(note);
+    original.mixer[1].volume = Some(0.625);
+    original.mixer[1].pan = Some(-0.25);
+    original.mixer[1].routes = vec![0, 2];
     let mut clip = model::Clip::new(0, 384, 0, model::ClipSource::Channel(0));
     clip.set_gain(2.0);
     original.arrangements.push(model::Arrangement { clips: vec![clip], ..Default::default() });
@@ -38,6 +42,12 @@ fn flp_to_hz_preserves_sampler_notes_and_clip_edits() {
     let file = flp::FlpFile::parse(&bytes).unwrap();
     let imported = flp::project::load(&file).unwrap();
     assert_eq!(imported.channels[0].pitch_cents, 300);
+    assert_eq!(imported.channels[0].volume, 0.625);
+    assert_eq!(imported.channels[0].pan, -0.25);
+    assert_eq!(imported.channels[0].mixer_track, 2);
+    assert_eq!(imported.mixer[1].volume, Some(0.625));
+    assert_eq!(imported.mixer[1].pan, Some(-0.25));
+    assert_eq!(imported.mixer[1].routes, vec![0, 2]);
     assert_eq!(imported.channels[0].sound.stretch, original.channels[0].sound.stretch);
     assert_eq!(imported.channels[0].envelopes[model::Envelope::VOLUME].attack, 512);
     assert!(imported.patterns[0].notes[0].slide());
@@ -64,6 +74,12 @@ fn flp_to_hz_preserves_sampler_notes_and_clip_edits() {
     let project = &reopened.project;
     assert_eq!(project.tempo, Some(143.0));
     assert_eq!(project.channels[0].pitch_cents, 300);
+    assert_eq!(project.channels[0].volume, 0.625);
+    assert_eq!(project.channels[0].pan, -0.25);
+    assert_eq!(project.channels[0].mixer_track, 2);
+    assert_eq!(project.mixer[1].volume, Some(0.625));
+    assert_eq!(project.mixer[1].pan, Some(-0.25));
+    assert_eq!(project.mixer[1].routes, vec![0, 2]);
     assert_eq!(project.channels[0].sound.stretch, original.channels[0].sound.stretch);
     assert_eq!(project.channels[0].envelopes[model::Envelope::VOLUME].attack, 512);
     let restored_note = project.patterns[0].notes[0];
