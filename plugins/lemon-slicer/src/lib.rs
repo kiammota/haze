@@ -12,6 +12,8 @@ pub mod dsp;
 pub mod dump;
 #[cfg(feature = "editor")]
 pub mod editor;
+#[cfg(all(feature = "editor", feature = "linked"))]
+mod hosted;
 pub mod params;
 pub mod slicing;
 pub mod state;
@@ -161,13 +163,16 @@ pub struct LemonSlicer {
 
 impl Default for LemonSlicer {
     fn default() -> Self {
-        LemonSlicer {
+        let plugin = LemonSlicer {
             params: Arc::new(SlicerParams::default()),
             shared: Arc::new(Shared::default()),
             engine: dsp::Engine::new(44100.0),
             kit: None,
             kit_seen: u64::MAX,
-        }
+        };
+        #[cfg(all(feature = "editor", feature = "linked"))]
+        plugkit::inline::register(|| hosted::factory(plugin.params.clone(), plugin.shared.clone()));
+        plugin
     }
 }
 

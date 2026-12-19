@@ -171,6 +171,8 @@ pub enum Act {
     OpenDialog,
     /// Send these notes to the host for the channel's current pattern (host link `Notes`).
     Notes(Vec<NoteOut>),
+    /// A note held by the internal editor.
+    Note(u8, u8, bool),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -204,6 +206,8 @@ pub struct Logic {
     pub hint: String,
     copied: Option<f32>,
     pub hosted: bool,
+    /// The editor is composed in the host's surface.
+    pub inline: bool,
     /// Writes to the state from the editor, and how many of them the host was told of (`take_edit`).
     made: std::cell::Cell<u64>,
     told: u64,
@@ -242,6 +246,7 @@ impl Logic {
             hint: String::new(),
             copied: None,
             hosted: false,
+            inline: false,
             made: std::cell::Cell::new(0),
             told: 0,
             playing: None,
@@ -250,7 +255,7 @@ impl Logic {
     }
 
     pub fn dragging(&self) -> bool {
-        self.drag.is_some()
+        self.drag.is_some() || (self.inline && self.playing.is_some())
     }
 
     fn hit(&self, x: f32, y: f32) -> Option<Target> {
@@ -333,7 +338,18 @@ impl Logic {
         self.vals.edit(id, d);
     }
 
-    fn play(&mut self, key: Option<u8>) {
+    fn play(&mut self, key: Option<u8>) -> Vec<Act> {
+        if self.inline {
+            let mut acts = Vec::new();
+            if let Some(k) = self.playing.take() {
+                acts.push(Act::Note(k, 0, false));
+            }
+            if let Some(k) = key {
+                acts.push(Act::Note(k, (PREVIEW_VELOCITY * 127.0).round() as u8, true));
+                self.playing = Some(k);
+            }
+            return acts;
+        }
         if let Ok(mut q) = self.shared.previews.lock() {
             if let Some(k) = self.playing.take() {
                 q.push((k, 0.0, false));
@@ -343,6 +359,7 @@ impl Logic {
                 self.playing = Some(k);
             }
         }
+        Vec::new()
     }
 
     pub fn down(&mut self, x: f32, y: f32, btn: Btn, m: Mods, _dbl: bool) -> Vec<Act> {
@@ -382,7 +399,7 @@ impl Logic {
                     self.view.chosen = i;
                     self.view.pressed = Some(Target::Well);
                     let key = u8::try_from(st.key_of(i)).ok().filter(|&k| k < 128);
-                    self.play(key);
+                    acts.extend(self.play(key));
                 }
             }
             (Target::Key, Btn::Left | Btn::Right) if !self.state().slices.is_empty() => {
@@ -416,12 +433,13 @@ impl Logic {
     }
 
     pub fn up(&mut self, _btn: Btn) -> Vec<Act> {
-        self.play(None);
+        let mut acts = self.play(None);
         if let Some(d) = self.drag.take() {
             self.vals.end(&d.id);
         }
         self.view.pressed = None;
-        vec![Act::Repaint]
+        acts.push(Act::Repaint);
+        acts
     }
 
     pub fn moved(&mut self, x: f32, y: f32, _m: Mods) -> Vec<Act> {
@@ -1021,6 +1039,11 @@ mod win32 {
                             hostlink::take_notes(token);
                         }
                     }
+                    Act::Note(key, velocity, on) => {
+                        if let Ok(mut q) = self.logic.shared.previews.lock() {
+                            q.push((key, f32::from(velocity) / 127.0, on));
+                        }
+                    }
                 }
             }
             if repaint {
@@ -1291,6 +1314,11 @@ mod gui {
                         let token = hostlink::post_notes(notes);
                         if self.link.to_host(Cmd::Notes, token) == 0 {
                             hostlink::take_notes(token);
+                        }
+                    }
+                    Act::Note(key, velocity, on) => {
+                        if let Ok(mut q) = self.logic.shared.previews.lock() {
+                            q.push((key, f32::from(velocity) / 127.0, on));
                         }
                     }
                 }

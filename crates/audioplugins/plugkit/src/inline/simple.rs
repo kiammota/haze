@@ -12,6 +12,8 @@ pub enum Action<R> {
     TypeIn(String, f32, f32),
     Automate(usize),
     OpenFile(u32, Vec<String>),
+    Note(u8, u8, bool),
+    Notes(Vec<hostlink::NoteOut>),
 }
 
 pub trait Logic {
@@ -56,6 +58,8 @@ impl<L: Logic> Simple<L> {
                 Action::TypeIn(id, x, y) => Output::TypeIn { id, x, y },
                 Action::Automate(i) => Output::Automate(i),
                 Action::OpenFile(id, extensions) => Output::OpenFile { id, extensions },
+                Action::Note(key, velocity, on) => Output::Note { key, velocity, on },
+                Action::Notes(notes) => Output::Notes(notes),
                 Action::Menu(request, x, y) => {
                     let def = self.logic.menu(&request);
                     let mut commands = Vec::new();

@@ -384,6 +384,7 @@ impl crate::app::App {
                         self.state.session.live(crate::session::Live::NoteOff { row, key: u16::from(key) });
                     }
                 }
+                Output::Notes(notes) => self.notes_from_plugin(row, &notes),
                 Output::Gesture { id, phase } => {
                     let Some(index) = param_index(&self.state, row, &id) else { continue };
                     let Some(p) = self.state.session.plugins.hosted.get(&row).map(|h| h.plugin.clone()) else {

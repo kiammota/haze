@@ -128,6 +128,8 @@ pub enum Output {
         velocity: u8,
         on: bool,
     },
+    /// Replace the current pattern's notes with a plugin's score.
+    Notes(Vec<hostlink::NoteOut>),
     Menu {
         x: f32,
         y: f32,
