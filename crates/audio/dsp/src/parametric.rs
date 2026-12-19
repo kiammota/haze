@@ -8,7 +8,9 @@
 use std::f64::consts::{FRAC_PI_2, TAU};
 
 mod dynamics;
+mod linear;
 pub use dynamics::{BandDynamics, DynamicEq};
+pub use linear::{LinearKernel, LinearPhase};
 
 pub const MAX_BANDS: usize = 24;
 const MAX_SECTIONS: usize = 8;
