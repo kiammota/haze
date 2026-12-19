@@ -33,6 +33,22 @@ impl App {
         if !now.playing {
             return;
         }
+        if !now.paused && self.state.shown(Win::PianoRoll) {
+            if let Some(g) = self.piano_geom() {
+                let before = views::piano::active_notes(&self.state, old.tick, old.song, &old.sounding);
+                let after = views::piano::active_notes(&self.state, now.tick, now.song, &now.sounding);
+                let notes = piano::notes(&self.state.session);
+                let damage: Vec<_> = before
+                    .iter()
+                    .filter(|i| !after.contains(i))
+                    .chain(after.iter().filter(|i| !before.contains(i)))
+                    .filter_map(|&i| g.note_rect(&notes[i]))
+                    .collect();
+                for r in damage {
+                    self.damage_rect(r);
+                }
+            }
+        }
         if now.tick != old.tick {
             self.damage_live(Live::Clock);
             let (pl, piano, rack) =
@@ -258,5 +274,4 @@ impl App {
         self.playback_damage();
         self.has_damage()
     }
-
 }
