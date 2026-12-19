@@ -174,7 +174,8 @@ impl View {
         f32::from_bits(self.state.scope.rate.load(Ordering::Relaxed))
     }
     fn high(&self) -> f32 {
-        (self.rate() * 0.49).min(20000.0).max(21.0)
+        let rate = self.rate();
+        if rate.is_nan() { 20000.0 } else { (rate * 0.49).clamp(21.0, 20000.0) }
     }
     fn frequency(&self, x: f32) -> f32 {
         let g = Self::graph();
@@ -325,7 +326,7 @@ impl View {
         }
         let field = ((choice - 1000) / 100) as usize;
         let value = ((choice - 1000) % 100) as usize;
-        if !self.menu_labels(field).is_some_and(|labels| value < labels.len()) {
+        if self.menu_labels(field).is_none_or(|labels| value >= labels.len()) {
             return;
         }
         for id in self.control_ids(field) {
@@ -531,11 +532,7 @@ impl View {
         } else if let Some(i) = (0..self.control_count()).find(|&i| Self::control(i).contains(x, y)) {
             let ids = self.control_ids(i);
             for id in ids {
-                if self.dynamic_panel && matches!(i, 0 | 6) {
-                    self.set(id, if delta > 0.0 { 1.0 } else { 0.0 }, true);
-                } else if self.spectral_panel && i == 1 {
-                    self.set(id, if delta > 0.0 { 1.0 } else { 0.0 }, true);
-                } else if self.spectral_panel && matches!(i, 0 | 10) {
+                if (self.dynamic_panel && matches!(i, 0 | 6)) || (self.spectral_panel && matches!(i, 0 | 1 | 10)) {
                     self.set(id, if delta > 0.0 { 1.0 } else { 0.0 }, true);
                 } else if !self.spectral_panel && !self.dynamic_panel && (3..=5).contains(&i) {
                     let max = [7.0, 4.0, 3.0][i - 3];
@@ -767,18 +764,17 @@ impl View {
         }
         if let Some((x, y)) = self.hover
             && Self::graph().contains(x, y)
+            && let Some(i) = self.hit(x, y)
         {
-            if let Some(i) = self.hit(x, y) {
-                let b = self.state.params.band(i);
-                let label = if self.state.params.dynamics(i).enabled {
-                    format!("{} Hz  {:+.1} dB  Δ {:+.1}", b.frequency.round(), b.gain_db, self.state.scope.activity(i))
-                } else {
-                    format!("{} Hz  {:+.1} dB  Q {:.2}", b.frequency.round(), b.gain_db, b.q)
-                };
-                let r = Rect::new((x + 14.0).min(680.0), (y - 26.0).max(g.y + 2.0), 184.0, 22.0);
-                c.fill_rrect(r, 4.0, t.window_body);
-                c.text_center(small, r, t.text, &label);
-            }
+            let b = self.state.params.band(i);
+            let label = if self.state.params.dynamics(i).enabled {
+                format!("{} Hz  {:+.1} dB  Δ {:+.1}", b.frequency.round(), b.gain_db, self.state.scope.activity(i))
+            } else {
+                format!("{} Hz  {:+.1} dB  Q {:.2}", b.frequency.round(), b.gain_db, b.q)
+            };
+            let r = Rect::new((x + 14.0).min(680.0), (y - 26.0).max(g.y + 2.0), 184.0, 22.0);
+            c.fill_rrect(r, 4.0, t.window_body);
+            c.text_center(small, r, t.text, &label);
         }
     }
 }

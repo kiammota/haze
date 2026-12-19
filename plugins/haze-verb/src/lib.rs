@@ -6,7 +6,6 @@
 //! (nih-plug). The sound is `engine::effects::reverb`.
 //!
 // spec: plugins/lemon-reverb.md, plugins/fruity-reeverb-2.md, plugins/plugin-formats.md
-#![allow(semicolon_in_expressions_from_non_local_macros)]
 
 #[cfg(feature = "editor")]
 pub mod editor;

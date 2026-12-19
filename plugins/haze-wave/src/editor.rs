@@ -103,10 +103,10 @@ impl Editor for HazeWaveEditor {
 /// OGG...); a decoded file whose channels are equal comes in mono.
 pub fn load_file(path: &str) -> Result<Sample, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    if wav::is_wav(&bytes) {
-        if let Ok(s) = wav::read(&bytes) {
-            return Ok(s);
-        }
+    if wav::is_wav(&bytes)
+        && let Ok(s) = wav::read(&bytes)
+    {
+        return Ok(s);
     }
     let s = engine::sample::load(Path::new(path)).map_err(|e| e.to_string())?;
     let ch = if s.left == s.right { vec![s.left] } else { vec![s.left, s.right] };
@@ -454,6 +454,8 @@ struct EditMark {
     loaded: u64,
 }
 
+type SpectrumKey = (u64, u64, u64, u64, usize, usize, u8, u8);
+
 pub struct Logic {
     pub shared: Arc<Shared>,
     pub view: ViewState,
@@ -471,7 +473,7 @@ pub struct Logic {
     take_peaks: Peaks,
     take_ver: u64,
     spectrum: Vec<u32>,
-    spectrum_key: Option<(u64, u64, u64, u64, usize, usize, u8, u8)>,
+    spectrum_key: Option<SpectrumKey>,
     loaded: u64,
     /// What the host was last told the editor's edits had made (`take_edit`).
     told: Option<EditMark>,
@@ -815,8 +817,13 @@ impl Logic {
             Target::Max => acts.push(Act::Menu(MenuReq::Max, x, y)),
             Target::Wave => {
                 // In an envelope mode a right click on a point deletes it.
-                let k = self.doc(|d| if d.frames() > 0 { d.env_shown() } else { None });
-                let hit = k.and_then(|k| self.doc(|d| self.env_point_at(d, k, x, y)).map(|i| (k, i)));
+                let hit = self.doc(|d| {
+                    if d.frames() == 0 {
+                        return None;
+                    }
+                    let k = d.env_shown()?;
+                    self.env_point_at(d, k, x, y).map(|i| (k, i))
+                });
                 match hit {
                     Some((k, i)) => {
                         let removed = self.doc(|d| {
@@ -962,10 +969,10 @@ impl Logic {
         if self.doc(|d| d.frames()) == 0 {
             return vec![Act::Open];
         }
-        if let Some(k) = self.doc(|d| d.env_shown()) {
-            if let Some(acts) = self.env_down(k, x, y, dbl, m.alt) {
-                return acts;
-            }
+        if let Some(k) = self.doc(|d| d.env_shown())
+            && let Some(acts) = self.env_down(k, x, y, dbl, m.alt)
+        {
+            return acts;
         }
         if dbl {
             // Double-click: the region under the pointer, or the whole sample.
@@ -1296,12 +1303,12 @@ impl Logic {
             ToolCmd::Normalize => {
                 let mut changed = false;
                 let r = d.range();
-                if let Some((a, b)) = r {
-                    if d.sample.peak(a, b) > 0.0 {
-                        changed = d.tool("Normalize", |s, a, b| {
-                            tools::normalize(s, a, b);
-                        });
-                    }
+                if let Some((a, b)) = r
+                    && d.sample.peak(a, b) > 0.0
+                {
+                    changed = d.tool("Normalize", |s, a, b| {
+                        tools::normalize(s, a, b);
+                    });
                 }
                 changed
             }
@@ -1684,10 +1691,10 @@ impl Logic {
     fn set_amp_value(&mut self, c: AmpCtl, v: f32) {
         if let Some(ui) = &mut self.view.amp {
             let h = (v + 1.0) / 2.0;
-            if let Some(e) = &mut ui.eq {
-                if c == AmpCtl::Mix {
-                    e.mix = h;
-                }
+            if let Some(e) = &mut ui.eq
+                && c == AmpCtl::Mix
+            {
+                e.mix = h;
             }
             if let Some(b) = &mut ui.blur {
                 match c {
@@ -1714,15 +1721,15 @@ impl Logic {
                     _ => {}
                 }
             }
-            if let Some(i) = &mut ui.voice {
-                if c == AmpCtl::VoiceMix {
-                    i.mix = v;
-                }
+            if let Some(i) = &mut ui.voice
+                && c == AmpCtl::VoiceMix
+            {
+                i.mix = v;
             }
-            if let Some(dv) = &mut ui.deverb {
-                if c == AmpCtl::DeverbMix {
-                    dv.mix = h;
-                }
+            if let Some(dv) = &mut ui.deverb
+                && c == AmpCtl::DeverbMix
+            {
+                dv.mix = h;
             }
             if let Some(e) = &mut ui.env {
                 match c {
@@ -2971,7 +2978,7 @@ impl Logic {
                 };
                 let bands = state::BANDS[(d.view.bands as usize).min(state::BANDS.len() - 1)];
                 self.spectrum =
-                    crate::spectrum::render(&at, n, start, per_px, sw, sh_, bands, d.view.gradient as usize);
+                    crate::spectrum::render(&at, n, start, per_px, (sw, sh_), bands, d.view.gradient as usize);
                 self.spectrum_key = Some(key);
             }
             Some((sw, sh_, self.spectrum.as_slice()))

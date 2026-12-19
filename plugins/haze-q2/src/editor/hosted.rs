@@ -107,7 +107,7 @@ impl Editor for View {
                 let Some(norm) = self.vals.parse(&name, &value) else {
                     return Vec::new();
                 };
-                return edit(name, norm).into_iter().chain([Output::Repaint]).collect();
+                edit(name, norm).into_iter().chain([Output::Repaint]).collect()
             }
             Input::Tick => vec![Output::Repaint],
             _ => Vec::new(),

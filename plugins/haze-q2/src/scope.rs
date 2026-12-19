@@ -55,17 +55,21 @@ impl Scope {
     pub fn snapshot(&self) -> [[f32; SIZE]; 4] {
         let end = self.position.load(Ordering::Acquire);
         let mut out = [[0.0; SIZE]; 4];
-        for i in 0..SIZE {
+        let [left, right, out_left, out_right] = &mut out;
+        for (i, (((left, right), out_left), out_right)) in
+            left.iter_mut().zip(right.iter_mut()).zip(out_left.iter_mut()).zip(out_right.iter_mut()).enumerate()
+        {
             let distance = (SIZE - i) as u64;
             if end < distance {
                 continue;
             }
             let frame = &self.frames[(end - distance) as usize % SIZE];
-            for (pair, target) in frame.iter().zip([0, 2]) {
-                let v = pair.load(Ordering::Relaxed);
-                out[target][i] = f32::from_bits((v >> 32) as u32);
-                out[target + 1][i] = f32::from_bits(v as u32);
-            }
+            let input = frame[0].load(Ordering::Relaxed);
+            let output = frame[1].load(Ordering::Relaxed);
+            *left = f32::from_bits((input >> 32) as u32);
+            *right = f32::from_bits(input as u32);
+            *out_left = f32::from_bits((output >> 32) as u32);
+            *out_right = f32::from_bits(output as u32);
         }
         out
     }

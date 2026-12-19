@@ -56,7 +56,7 @@ pub struct SaturationParams {
 impl Default for SaturationParams {
     fn default() -> Self {
         let point = |i: usize| {
-            FloatParam::new(&format!("Curve point {}", i + 1), IDENTITY[i], FloatRange::Linear { min: -1.0, max: 1.0 })
+            FloatParam::new(format!("Curve point {}", i + 1), IDENTITY[i], FloatRange::Linear { min: -1.0, max: 1.0 })
         };
         Self {
             mode: choice("Mode", &["Soft clip", "Hard clip", "Analog", "Tape", "Tube", "Curve"], 0),

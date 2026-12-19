@@ -88,11 +88,11 @@ pub fn render(
     frames: usize,
     start: f64,
     per_px: f64,
-    w: usize,
-    h: usize,
+    size: (usize, usize),
     bands: usize,
     gradient: usize,
 ) -> Vec<u32> {
+    let (w, h) = size;
     let n = (bands * 2).next_power_of_two().max(64);
     let fft = Fft::new(n);
     let win: Vec<f32> = (0..n).map(|i| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / n as f32).cos()).collect();
@@ -138,7 +138,7 @@ mod tests {
         let rate = 8000.0;
         let sine = |i: isize| (2.0 * std::f32::consts::PI * 1000.0 * i as f32 / rate).sin();
         let (w, h) = (4, 100);
-        let px = render(&sine, 100000, 10000.0, 100.0, w, h, 512, 3);
+        let px = render(&sine, 100000, 10000.0, 100.0, (w, h), 512, 3);
         // 1 kHz of 4 kHz Nyquist: a quarter up from the bottom, row 75; the brightest there.
         let lum = |y: usize| px[y * w + 1] & 255;
         let best = (0..h).max_by_key(|&y| lum(y)).unwrap();

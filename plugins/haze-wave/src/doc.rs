@@ -396,10 +396,11 @@ impl Doc {
                 c.add_cue(&cue.name, cue.pos - a, cue.len.map(|l| l.min(b + 1 - cue.pos)));
             }
         }
-        if let Some((la, lb)) = s.looped {
-            if la <= b && lb >= a {
-                c.looped = Some((la.max(a) - a, lb.min(b) - a));
-            }
+        if let Some((la, lb)) = s.looped
+            && la <= b
+            && lb >= a
+        {
+            c.looped = Some((la.max(a) - a, lb.min(b) - a));
         }
         Some(c)
     }
@@ -1307,10 +1308,7 @@ mod tests {
             d.sample.cues.iter().map(|c| (c.pos, c.len)).collect::<Vec<_>>(),
             (0..4).map(|k| (k * n / 2, Some(n / 2))).collect::<Vec<_>>()
         );
-        assert!(
-            (d.sample.ch[0][n / 2 + 5] - 0.8 * (-5f32 / 4000.0).exp() * -1.0).abs() < 1e-6,
-            "a hit keeps its samples"
-        );
+        assert!((d.sample.ch[0][n / 2 + 5] - -(0.8 * (-5f32 / 4000.0).exp())).abs() < 1e-6, "a hit keeps its samples");
         assert_eq!(d.history()[0], "Drum(loop) stretch");
         // Echo grains: the gap after a hit's audio rings on, fading to nothing by the next hit.
         let gap = |d: &Doc, a: usize, b: usize| d.sample.ch[0][a..b].iter().fold(0f32, |m, v| m.max(v.abs()));
@@ -1349,8 +1347,7 @@ mod tests {
             })
             .collect();
         let base = Sample::from_channels(44100, vec![x], Format::Float32);
-        let mut d = Doc::default();
-        d.sample = Arc::new(base.clone());
+        let mut d = Doc { sample: Arc::new(base.clone()), ..Doc::default() };
         // Gate noise at the default −40 dBFS: the noise far from the bursts goes, the bursts stay.
         assert!(tools::gate(Arc::make_mut(&mut d.sample), 0, n - 1, tools::GATE_DEFAULT));
         let s = &d.sample.ch[0];

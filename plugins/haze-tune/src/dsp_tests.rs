@@ -188,7 +188,7 @@ fn formant_automation_has_no_sample_discontinuities_at_any_buffer_size() {
                 let hz = 220.0 * (0.1 * (std::f64::consts::TAU * 6.0 * t).sin()).exp();
                 phase += std::f64::consts::TAU * hz / f64::from(rate);
                 let x = (0.35 * phase.sin() + 0.10 * (2.0 * phase).sin() + 0.06 * (3.0 * phase).cos()) as f32;
-                let formant = if (t * 5.0) as usize % 2 == 0 { 12.0 } else { -12.0 };
+                let formant = if ((t * 5.0) as usize).is_multiple_of(2) { 12.0 } else { -12.0 };
                 *out = tune.process([x; 2], Settings { formant, ..hard() }, None).0[0];
                 i += 1;
             }
@@ -350,7 +350,7 @@ fn pitch_target_and_bypass_transitions_do_not_click() {
         for i in 0..(rate * 0.6) as usize {
             let phase = TAU * 220.0 * i as f32 / rate;
             let x = 0.75 * phase.sin() + 0.1 * (2.0 * phase).sin();
-            let active = (i / (rate * 0.05) as usize) % 2 == 0;
+            let active = (i / (rate * 0.05) as usize).is_multiple_of(2);
             let settings = Settings { mask: 0, transpose: if active { 12.0 } else { 0.0 }, ..hard() };
             let y = tune.process([x; 2], settings, None).0[0];
             if i > tune.latency() + (rate * 0.05) as usize {

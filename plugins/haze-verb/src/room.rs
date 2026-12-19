@@ -299,8 +299,8 @@ pub fn render(l: &Look, angle: f32, side: usize) -> Vec<u32> {
             let a = cov[y * side + x];
             let gl = glow.as_ref().map_or(0.0, |b| (l.glow * sample(b, x, y)).min(1.0));
             let mut px = 0u32;
-            for c in 0..3 {
-                let base = l.tint[c] + (LINE[c] - l.tint[c]) * a;
+            for (&tint, &line) in l.tint.iter().zip(&LINE) {
+                let base = tint + (line - tint) * a;
                 let v = 255.0 - (255.0 - base) * (1.0 - gl);
                 px = (px << 8) | v.round().clamp(0.0, 255.0) as u32;
             }

@@ -3,7 +3,6 @@
 // This file is part of Haze.
 
 //! HazeQ2 is an independent, multiband stereo parametric equalizer.
-#![allow(semicolon_in_expressions_from_non_local_macros)]
 
 pub mod params;
 mod phase;

@@ -6,7 +6,6 @@
 //! CLAP plugin (nih-plug). The sound is `engine::effects::dynamics`.
 //!
 // spec: plugins/lemon-limiter.md, plugins/fruity-limiter-dsp.md, plugins/plugin-formats.md
-#![allow(semicolon_in_expressions_from_non_local_macros)]
 
 #[cfg(feature = "editor")]
 pub mod editor;

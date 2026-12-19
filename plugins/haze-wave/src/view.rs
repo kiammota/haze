@@ -975,22 +975,22 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
             ui.hit(fr, Target::Flag(q.id));
         }
     }
-    if doc.view.looped {
-        if let Some((a, b)) = doc.sample.looped {
-            let (x0, x1) = (fx(a as f64).round(), fx(b as f64 + 1.0).round());
-            let y = wr.bottom() - LOOP_H;
-            if x1 >= lane.x && x0 <= lane.right() {
-                ui.c.fill_rect(
-                    Rect::new(x0.max(lane.x), y + 3.0, (x1.min(lane.right()) - x0.max(lane.x)).max(1.0), 4.0),
-                    LOOP.with_alpha(200),
-                );
-                let fr = Rect::new(x0, y - 2.0, 30.0, LOOP_H + 1.0);
-                ui.c.fill_rect(Rect::new(x0, lane.y, 1.0, wr.bottom() - lane.y - 1.0), LOOP.with_alpha(120));
-                ui.c.fill_rect(Rect::new(x1 - 1.0, lane.y, 1.0, wr.bottom() - lane.y - 1.0), LOOP.with_alpha(120));
-                ui.c.fill_rect(fr, LOOP);
-                ui.c.text(SMALL, x0 + 4.0, y - 2.0, Color::rgb(0xffffff), "Loop");
-                ui.hit(fr, Target::LoopFlag);
-            }
+    if doc.view.looped
+        && let Some((a, b)) = doc.sample.looped
+    {
+        let (x0, x1) = (fx(a as f64).round(), fx(b as f64 + 1.0).round());
+        let y = wr.bottom() - LOOP_H;
+        if x1 >= lane.x && x0 <= lane.right() {
+            ui.c.fill_rect(
+                Rect::new(x0.max(lane.x), y + 3.0, (x1.min(lane.right()) - x0.max(lane.x)).max(1.0), 4.0),
+                LOOP.with_alpha(200),
+            );
+            let fr = Rect::new(x0, y - 2.0, 30.0, LOOP_H + 1.0);
+            ui.c.fill_rect(Rect::new(x0, lane.y, 1.0, wr.bottom() - lane.y - 1.0), LOOP.with_alpha(120));
+            ui.c.fill_rect(Rect::new(x1 - 1.0, lane.y, 1.0, wr.bottom() - lane.y - 1.0), LOOP.with_alpha(120));
+            ui.c.fill_rect(fr, LOOP);
+            ui.c.text(SMALL, x0 + 4.0, y - 2.0, Color::rgb(0xffffff), "Loop");
+            ui.hit(fr, Target::LoopFlag);
         }
     }
     // The envelope of the edit mode: an orange line with its points.

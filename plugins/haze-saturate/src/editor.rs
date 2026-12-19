@@ -300,7 +300,7 @@ impl View {
         }
         let spectrum = Rect::new(379.0, 211.0, 308.0, 167.0);
         let rate = self.state.scope.rate();
-        let high = (rate * 0.49).min(20000.0).max(21.0);
+        let high = if rate.is_nan() { 20000.0 } else { (rate * 0.49).clamp(21.0, 20000.0) };
         for ch in 0..2 {
             let db: [f32; 257] = std::array::from_fn(|i| {
                 let f0 = visualization::log_frequency(i as f32 / 257.0, 20.0, high);

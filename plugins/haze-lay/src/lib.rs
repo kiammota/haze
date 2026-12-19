@@ -6,7 +6,6 @@
 //! (nih-plug). The sound is `engine::effects::delay`.
 //!
 // spec: plugins/lemon-delay.md, plugins/fruity-delay-3.md, plugins/plugin-formats.md
-#![allow(semicolon_in_expressions_from_non_local_macros)]
 
 #[cfg(feature = "editor")]
 pub mod editor;

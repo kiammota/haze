@@ -8,7 +8,6 @@
 //! Edison's chunks.
 //!
 // spec: plugins/tesla/README.md, plugins/tesla/roadmap.md, plugins/edison/, plugins/plugin-formats.md
-#![allow(semicolon_in_expressions_from_non_local_macros)]
 
 pub mod doc;
 #[cfg(feature = "editor")]
@@ -175,14 +174,14 @@ impl Shared {
             self.published_ver.store(d.version, Ordering::Release);
         }
         // The envelopes heard while playing follow the document's envelopes and sample.
-        if let Ok(mut k) = self.env_key.lock() {
-            if k.1 != d.version || k.0 != d.env {
-                *k = (d.env.clone(), d.version);
-                if let Ok(mut p) = self.published_env.lock() {
-                    *p = Arc::new(env::Playback::new(&d.env, d.frames(), d.sample.channels()));
-                }
-                self.env_ver.fetch_add(1, Ordering::AcqRel);
+        if let Ok(mut k) = self.env_key.lock()
+            && (k.1 != d.version || k.0 != d.env)
+        {
+            *k = (d.env.clone(), d.version);
+            if let Ok(mut p) = self.published_env.lock() {
+                *p = Arc::new(env::Playback::new(&d.env, d.frames(), d.sample.channels()));
             }
+            self.env_ver.fetch_add(1, Ordering::AcqRel);
         }
         if let Ok(mut r) = self.retired.lock() {
             r.clear();
@@ -239,10 +238,11 @@ impl Shared {
         s.view.ignore_own_sel = self.ignore_own_sel.load(Ordering::Relaxed);
         s.view.w = self.size.0.load(Ordering::Relaxed);
         s.view.h = self.size.1.load(Ordering::Relaxed);
-        if let Ok(t) = self.take.lock() {
-            if t.active && !t.l.is_empty() {
-                s.sample = joined(&s.sample, &t, s.rec.append);
-            }
+        if let Ok(t) = self.take.lock()
+            && t.active
+            && !t.l.is_empty()
+        {
+            s.sample = joined(&s.sample, &t, s.rec.append);
         }
         s
     }
@@ -361,6 +361,8 @@ unsafe impl Params for HazeWaveParams {
 }
 
 /// The audio thread's playback.
+type EnvelopeMatrix = ((f32, f32, f32), [[f64; 2]; 2]);
+
 #[derive(Default)]
 struct Player {
     sample: Option<Arc<Sample>>,
@@ -368,7 +370,7 @@ struct Player {
     /// The envelopes heard while playing, their version, and the last heights with their matrix.
     env: Option<Arc<env::Playback>>,
     env_ver: u64,
-    env_last: Option<((f32, f32, f32), [[f64; 2]; 2])>,
+    env_last: Option<EnvelopeMatrix>,
     playing: bool,
     pos: f64,
     from: usize,
@@ -385,16 +387,16 @@ impl Player {
     /// Takes the newest published sample (the one it lets go of is freed off the audio thread).
     fn sync(&mut self, s: &Shared) {
         let ev = s.env_ver.load(Ordering::Acquire);
-        if ev != self.env_ver || self.env.is_none() {
-            if let Ok(p) = s.published_env.try_lock() {
-                let old = self.env.replace(p.clone());
-                self.env_ver = ev;
-                self.env_last = None;
-                if let (Some(old), Ok(mut r)) = (old, s.retired_env.try_lock()) {
-                    if r.len() < r.capacity() {
-                        r.push(old);
-                    }
-                }
+        if (ev != self.env_ver || self.env.is_none())
+            && let Ok(p) = s.published_env.try_lock()
+        {
+            let old = self.env.replace(p.clone());
+            self.env_ver = ev;
+            self.env_last = None;
+            if let (Some(old), Ok(mut r)) = (old, s.retired_env.try_lock())
+                && r.len() < r.capacity()
+            {
+                r.push(old);
             }
         }
         let v = s.published_ver.load(Ordering::Acquire);
@@ -404,10 +406,10 @@ impl Player {
         if let Ok(p) = s.published.try_lock() {
             let old = self.sample.replace(p.clone());
             self.ver = v;
-            if let (Some(old), Ok(mut r)) = (old, s.retired.try_lock()) {
-                if r.len() < r.capacity() {
-                    r.push(old);
-                }
+            if let (Some(old), Ok(mut r)) = (old, s.retired.try_lock())
+                && r.len() < r.capacity()
+            {
+                r.push(old);
             }
             let n = self.frames();
             if n == 0 {
@@ -584,30 +586,28 @@ impl Plugin for HazeWave {
         let t = ctx.transport();
         let host_playing = t.playing;
         s.tempo.store(t.tempo.unwrap_or(0.0).to_bits(), Ordering::Relaxed);
-        if s.slave.load(Ordering::Relaxed) {
-            if host_playing != p.host_was_playing {
-                if host_playing {
-                    let n = p.frames();
-                    if n > 0 {
-                        let sel = s.doc.try_lock().ok().and_then(|d| d.sel);
-                        let (from, to) =
-                            if s.ignore_own_sel.load(Ordering::Relaxed) { None } else { sel }.unwrap_or((0, n - 1));
-                        let mut host = t.pos_samples().unwrap_or(0).max(0);
-                        if !s.ignore_host_sel.load(Ordering::Relaxed) {
-                            if let Some((a, _)) = t.loop_range_samples() {
-                                host = (host - a).max(0);
-                            }
-                        }
-                        let ratio = p.sample.as_ref().map_or(1.0, |x| x.rate as f64 / host_rate as f64);
-                        let at = from as f64 + host as f64 * ratio;
-                        if at <= to as f64 {
-                            p.start(from, to, at);
-                            p.pos = at;
-                        }
+        if s.slave.load(Ordering::Relaxed) && host_playing != p.host_was_playing {
+            if host_playing {
+                let n = p.frames();
+                if n > 0 {
+                    let sel = s.doc.try_lock().ok().and_then(|d| d.sel);
+                    let (from, to) =
+                        if s.ignore_own_sel.load(Ordering::Relaxed) { None } else { sel }.unwrap_or((0, n - 1));
+                    let mut host = t.pos_samples().unwrap_or(0).max(0);
+                    if !s.ignore_host_sel.load(Ordering::Relaxed)
+                        && let Some((a, _)) = t.loop_range_samples()
+                    {
+                        host = (host - a).max(0);
                     }
-                } else {
-                    p.playing = false;
+                    let ratio = p.sample.as_ref().map_or(1.0, |x| x.rate as f64 / host_rate as f64);
+                    let at = from as f64 + host as f64 * ratio;
+                    if at <= to as f64 {
+                        p.start(from, to, at);
+                        p.pos = at;
+                    }
                 }
+            } else {
+                p.playing = false;
             }
         }
         p.host_was_playing = host_playing;
@@ -723,6 +723,7 @@ pub fn edison_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
 
 /// The smallest window width before the tool grid grew to 40 x 32 buttons (2026-11-05); see `restore_settings`.
 const OLD_MIN_W: u32 = 680;
+const _: () = assert!(view::MIN_W > OLD_MIN_W);
 
 #[cfg(test)]
 mod tests {
@@ -742,7 +743,6 @@ mod tests {
             sh.restore_settings(&state::Rec::default(), &state::View { w, h, ..state::View::default() });
             assert_eq!((sh.size.0.load(Ordering::Relaxed), sh.size.1.load(Ordering::Relaxed)), want, "{w} x {h}");
         }
-        assert!(view::MIN_W > OLD_MIN_W);
     }
 
     #[test]

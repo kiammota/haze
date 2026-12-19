@@ -7,7 +7,6 @@
 //!
 // spec: plugins/lemon-parametric-eq-2.md, plugins/fruity-parametric-eq-2.md, plugins/parametric-eq-2.md,
 // plugins/plugin-formats.md
-#![allow(semicolon_in_expressions_from_non_local_macros)]
 
 pub mod analyzer;
 #[cfg(feature = "editor")]

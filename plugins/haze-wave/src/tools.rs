@@ -94,12 +94,13 @@ impl Spline {
             if d.abs() < 1e-300 {
                 continue;
             }
-            for row in 0..n {
+            let pivot = a[col].clone();
+            for (row, values) in a.iter_mut().enumerate() {
                 if row != col {
-                    let f = a[row][col] / d;
+                    let f = values[col] / d;
                     if f != 0.0 {
-                        for k in col..=n {
-                            a[row][k] -= f * a[col][k];
+                        for (value, &p) in values[col..=n].iter_mut().zip(&pivot[col..=n]) {
+                            *value -= f * p;
                         }
                     }
                 }
@@ -751,7 +752,7 @@ impl Reverb {
 /// level through it). The same seed gives the same impulse.
 pub fn default_impulse(rate: u32, channels: usize, seconds: f64) -> Vec<Vec<f32>> {
     let n = ((seconds * rate as f64).round() as usize).max(1);
-    let mut rng = Rng::new(0x7e51_a_c0de);
+    let mut rng = Rng::new(0x0007_e51a_c0de);
     (0..channels.max(1))
         .map(|_| {
             let mut h: Vec<f64> =

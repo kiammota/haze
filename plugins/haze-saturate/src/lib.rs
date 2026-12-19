@@ -3,7 +3,6 @@
 // This file is part of Haze.
 
 //! Haze's stereo saturation effect.
-#![allow(semicolon_in_expressions_from_non_local_macros)]
 
 pub mod dsp;
 mod params;
@@ -60,14 +59,15 @@ impl Scope {
     fn snapshot(&self) -> [[f32; SCOPE_SIZE]; 2] {
         let end = self.position.load(Ordering::Acquire);
         let mut out = [[0.0; SCOPE_SIZE]; 2];
-        for i in 0..SCOPE_SIZE {
+        let [left, right] = &mut out;
+        for (i, (left, right)) in left.iter_mut().zip(right.iter_mut()).enumerate() {
             let distance = (SCOPE_SIZE - i) as u64;
             if end < distance {
                 continue;
             }
             let frame = self.frames[(end - distance) as usize % SCOPE_SIZE].load(Ordering::Relaxed);
-            out[0][i] = f32::from_bits((frame >> 32) as u32);
-            out[1][i] = f32::from_bits(frame as u32);
+            *left = f32::from_bits((frame >> 32) as u32);
+            *right = f32::from_bits(frame as u32);
         }
         out
     }

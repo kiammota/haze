@@ -6,7 +6,6 @@
 //! `lemon_small_fx::soft_clipper` (shared with the other small effects); this crate gives it its own module file.
 //!
 // spec: plugins/lemon-soft-clipper.md, plugins/fruity-soft-clipper.md
-#![allow(semicolon_in_expressions_from_non_local_macros)]
 
 #[cfg(not(feature = "linked"))]
 use nih_plug::prelude::*;

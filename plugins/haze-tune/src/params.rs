@@ -52,7 +52,7 @@ impl Graph {
             }
             if (data >> 32) as u32 == bin + 1 {
                 let pitch = data as u32;
-                return (pitch != 0).then(|| pitch as f32 * 0.01);
+                return (pitch != 0).then_some(pitch as f32 * 0.01);
             }
         }
         None

@@ -378,10 +378,10 @@ impl View {
         let snapped = f32::from_bits(self.scope.target.load(Ordering::Relaxed));
         if !self.frozen && position != NO_POSITION {
             self.start = position.saturating_sub(SPAN - 5);
-            if let Some((input, _)) = latest {
-                if input < self.low + 2.0 || input > self.low + 22.0 {
-                    self.low = (input / 12.0).floor() * 12.0 - 12.0;
-                }
+            if let Some((input, _)) = latest
+                && (input < self.low + 2.0 || input > self.low + 22.0)
+            {
+                self.low = (input / 12.0).floor() * 12.0 - 12.0;
             }
         }
         c.clear(dark);

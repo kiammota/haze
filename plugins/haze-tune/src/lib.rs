@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Haze's monophonic vocal pitch correction effect.
-#![allow(semicolon_in_expressions_from_non_local_macros)]
 
 use std::num::NonZeroU32;
 use std::sync::Arc;

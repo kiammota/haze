@@ -257,8 +257,8 @@ pub fn acquire(ch: &[&[f32]], rate: u32) -> Profile {
             let inner: Vec<usize> = if s.frames > 8 { (4..s.frames - 4).collect() } else { (0..s.frames).collect() };
             let mut m = vec![0f32; b];
             for &t in &inner {
-                for k in 0..b {
-                    m[k] += s.re[t * b + k].hypot(s.im[t * b + k]);
+                for (k, value) in m.iter_mut().enumerate() {
+                    *value += s.re[t * b + k].hypot(s.im[t * b + k]);
                 }
             }
             m.iter_mut().for_each(|v| *v /= inner.len().max(1) as f32);

@@ -354,12 +354,11 @@ pub fn read(b: &[u8]) -> Result<Sample, String> {
                 s.looped = Some((a, z.min(s.frames().saturating_sub(1))));
             }
         }
-    } else if let Some(ins) = inst {
-        if let Some(&note) = ins.first() {
-            if note <= 127 {
-                s.note = note;
-            }
-        }
+    } else if let Some(ins) = inst
+        && let Some(&note) = ins.first()
+        && note <= 127
+    {
+        s.note = note;
     }
     if let Some(ac) = acid {
         let t = f32::from_le_bytes(ac.get(20..24).map_or([0; 4], |x| x.try_into().unwrap()));
