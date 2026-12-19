@@ -341,7 +341,7 @@ impl State {
     pub fn from_bytes(b: &[u8]) -> Option<State> {
         let mut r = Reader::new(b);
         let stored = r.i32()?;
-        if stored == 0x7FFF_FFFF || stored >= 0x0019_0004 || stored < 0 {
+        if stored == 0x7FFF_FFFF || !(0..0x0019_0004).contains(&stored) {
             return None;
         }
         let version = if stored > 0xFFFF { stored >> 16 } else { stored };
@@ -690,10 +690,10 @@ mod tests {
                 let p = e.path();
                 if p.is_dir() {
                     walk(&p, out);
-                } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("fst")) {
-                    if let Some(fl) = std::fs::read(&p).ok().and_then(|b| crate::preset::state_from_fst(&b)) {
-                        out.push((p, fl));
-                    }
+                } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("fst"))
+                    && let Some(fl) = std::fs::read(&p).ok().and_then(|b| crate::preset::state_from_fst(&b))
+                {
+                    out.push((p, fl));
                 }
             }
         }

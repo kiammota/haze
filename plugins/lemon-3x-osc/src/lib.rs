@@ -5,7 +5,6 @@
 //! Lemon Trio: Haze's three-oscillator synthesizer as a VST3 / CLAP plugin (nih-plug).
 //!
 // spec: plugins/lemon-3x-osc.md, plugins/3x-osc.md, plugins/plugin-formats.md
-#![allow(semicolon_in_expressions_from_non_local_macros)]
 
 pub mod dsp;
 #[cfg(feature = "editor")]

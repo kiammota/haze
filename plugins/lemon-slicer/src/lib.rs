@@ -6,7 +6,6 @@
 //! slices; slice n plays on key C5 + n; the editor dumps the slices to the piano roll (host link).
 //!
 // spec: plugins/lemon-slicer.md, plugins/fruity-slicer.md, plugins/plugin-formats.md
-#![allow(semicolon_in_expressions_from_non_local_macros)]
 
 pub mod dsp;
 pub mod dump;

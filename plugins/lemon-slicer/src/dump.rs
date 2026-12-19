@@ -74,8 +74,7 @@ mod tests {
     /// Original length: 22 069 frames at 44.1 kHz and 120 BPM are 96 ticks.
     #[test]
     fn original_length_keeps_the_loops_speed() {
-        let mut st = State::default();
-        st.slices = vec![Slice::at(0), Slice::at(22069)];
+        let st = State { slices: vec![Slice::at(0), Slice::at(22069)], ..State::default() };
         let t = ticks(&original(&st, 352_800, 44100, 120.0), 96.0);
         assert_eq!(t, [(0, 96, 60), (96, 1536, 61)]);
         assert!(original(&st, 0, 44100, 120.0).is_empty());

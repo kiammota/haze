@@ -9,6 +9,10 @@ const HEADER: [u8; 4] = [0xF0, 0x7D, b'S', 1];
 
 /// Messages sent by the host to a sampler during processing.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "SysEx messages must remain inline and allocation-free on the audio thread"
+)]
 pub enum SamplerMessage {
     Levels(f32, f32),
     FileSettings([u8; MAX], usize),

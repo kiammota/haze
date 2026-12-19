@@ -672,11 +672,11 @@ impl Engine {
 
     /// Note-off of one voice by its host id (falls back to the key).
     pub fn note_off_id(&mut self, key: u8, id: Option<i32>) {
-        if let Some(i) = id {
-            if let Some(v) = self.voices.iter_mut().find(|v| v.id == Some(i) && v.off.is_none()) {
-                v.off = Some(v.n);
-                return;
-            }
+        if let Some(i) = id
+            && let Some(v) = self.voices.iter_mut().find(|v| v.id == Some(i) && v.off.is_none())
+        {
+            v.off = Some(v.n);
+            return;
         }
         self.note_off(key);
     }

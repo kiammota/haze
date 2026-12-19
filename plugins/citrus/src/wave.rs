@@ -17,13 +17,18 @@ use crate::state::{OpBlock, ABSOLUTE, GATE, HALF_WAVE};
 
 pub const N: usize = 16384;
 
+type Twiddle = (f64, f64);
+type TableKey = (usize, usize, bool);
+type LimitedTables = Vec<(TableKey, Arc<Vec<f32>>)>;
+type TwiddleStages = Vec<Vec<Twiddle>>;
+
 /// A table and the spectrum it keeps for band limiting (bins 0..=N/2, divided by N).
 #[derive(Debug)]
 pub struct Table {
     pub t: Vec<f32>,
     pub spectrum: Vec<(f64, f64)>,
     /// Its band-limited copies as last used, the latest first (`band_limited`).
-    limited: Mutex<Vec<((usize, usize, bool), Arc<Vec<f32>>)>>,
+    limited: Mutex<LimitedTables>,
 }
 
 impl Clone for Table {
@@ -247,13 +252,13 @@ pub fn band_limited(table: &Table, hz: f32, rate: u32, smooth: bool, live: bool)
     // a unison's voices share their limits, and a table costs milliseconds.
     let key = (lo, hi, smooth);
     let mut kept = table.limited.lock().ok();
-    if let Some(list) = kept.as_mut() {
-        if let Some(i) = list.iter().position(|k| k.0 == key) {
-            let hit = list.remove(i);
-            let t = hit.1.clone();
-            list.insert(0, hit);
-            return Some(t);
-        }
+    if let Some(list) = kept.as_mut()
+        && let Some(i) = list.iter().position(|k| k.0 == key)
+    {
+        let hit = list.remove(i);
+        let t = hit.1.clone();
+        list.insert(0, hit);
+        return Some(t);
     }
     let q = s(-1.0 / (hi as f64 - lo as f64 + 1.0));
     let mut spec = table.spectrum.clone();
@@ -352,8 +357,8 @@ fn inverse_half(spec: &[(f64, f64)], out: &mut [f32]) {
 }
 
 /// The rotations of each stage of a transform of `N` points, worked out once.
-fn twiddles(inverse: bool) -> &'static [Vec<(f64, f64)>] {
-    static TABLES: [OnceLock<Vec<Vec<(f64, f64)>>>; 2] = [OnceLock::new(), OnceLock::new()];
+fn twiddles(inverse: bool) -> &'static [Vec<Twiddle>] {
+    static TABLES: [OnceLock<TwiddleStages>; 2] = [OnceLock::new(), OnceLock::new()];
     TABLES[usize::from(inverse)].get_or_init(|| {
         let sign = if inverse { 1.0 } else { -1.0 };
         let mut stages = Vec::new();
@@ -390,8 +395,7 @@ fn fft(re: &mut [f64], im: &mut [f64], inverse: bool) {
         let half = len / 2;
         let tw = &tables[stage];
         for start in (0..n).step_by(len) {
-            for k in 0..half {
-                let (wr, wi) = tw[k];
+            for (k, &(wr, wi)) in tw[..half].iter().enumerate() {
                 let (a, b) = (start + k, start + k + half);
                 let xr = re[b] * wr - im[b] * wi;
                 let xi = re[b] * wi + im[b] * wr;

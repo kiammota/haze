@@ -5,7 +5,6 @@
 //! Lemon Sampler: Haze's sampler instrument as a VST3 / CLAP plugin (nih-plug).
 //!
 // spec: plugins/lemon-sampler.md, plugins/plugin-formats.md
-#![allow(semicolon_in_expressions_from_non_local_macros)]
 
 pub mod dsp;
 #[cfg(feature = "editor")]
@@ -297,9 +296,10 @@ fn time(t: &Transport) -> dsp::Time {
 
 /// Deferred builds queued or running, in every instance of the process.
 static PENDING_BUILDS: AtomicUsize = AtomicUsize::new(0);
+type BuildJob = Box<dyn FnOnce() + Send>;
+type BuildQueue = (std::collections::VecDeque<BuildJob>, usize);
 /// Deferred builds waiting for a thread, and how many threads take them.
-static BUILD_QUEUE: Mutex<(std::collections::VecDeque<Box<dyn FnOnce() + Send>>, usize)> =
-    Mutex::new((std::collections::VecDeque::new(), 0));
+static BUILD_QUEUE: Mutex<BuildQueue> = Mutex::new((std::collections::VecDeque::new(), 0));
 
 /// The host opens a project on this thread (on) or has opened it (off): see `DEFER_BUILDS`.
 pub fn set_deferred_builds(on: bool) {
@@ -530,10 +530,10 @@ impl Shared {
         if let Some((l, lp)) = stream {
             let start = (dk.start_offset() * l.frames as f64).floor() as usize;
             let mut points = vec![0, start];
-            if let (true, Some((a, b))) = (dk.loop_on, lp) {
-                if b > a {
-                    points.push(a);
-                }
+            if let (true, Some((a, b))) = (dk.loop_on, lp)
+                && b > a
+            {
+                points.push(a);
             }
             let points = stream::points(&points, l.frames);
             let old = now.as_ref().and_then(|n| n.2.clone());
@@ -683,10 +683,10 @@ impl Shared {
         drop(played);
         std::thread::spawn(move || {
             let made = stream::Summary::read(Path::new(&path), &layout).map(Arc::new);
-            if let Ok(mut slot) = me.summary.lock() {
-                if slot.version == version {
-                    slot.summary = made;
-                }
+            if let Ok(mut slot) = me.summary.lock()
+                && slot.version == version
+            {
+                slot.summary = made;
             }
             me.processed_version.fetch_add(1, Ordering::AcqRel);
         });
@@ -831,13 +831,12 @@ impl LemonSampler {
         if self.engine.disk().is_some_and(|d| d.news()) {
             self.shared.precompute_async(&self.params);
         }
-        if let Ok(p) = self.shared.processed.try_lock() {
-            if let Some(p) = p.as_ref() {
-                if self.current != Some(p.serial) {
-                    self.current = Some(p.serial);
-                    take(&mut self.engine, p);
-                }
-            }
+        if let Ok(p) = self.shared.processed.try_lock()
+            && let Some(p) = p.as_ref()
+            && self.current != Some(p.serial)
+        {
+            self.current = Some(p.serial);
+            take(&mut self.engine, p);
         }
     }
 
@@ -873,13 +872,12 @@ impl LemonSampler {
             NoteEvent::MidiCC { cc: 120 | 123, .. } => self.engine.all_off(),
             NoteEvent::MidiSysEx { message: Levels::Levels(volume, pan), .. } => self.engine.set_levels(volume, pan),
             NoteEvent::MidiSysEx { message: Levels::FileSettings(bytes, len), .. } => {
-                if let Ok(text) = std::str::from_utf8(&bytes[4..len - 1]) {
-                    if params::fx_from_text(text).is_some() {
-                        if let Ok(mut settings) = self.params.file_settings.write() {
-                            settings.clear();
-                            settings.push_str(text);
-                        }
-                    }
+                if let Ok(text) = std::str::from_utf8(&bytes[4..len - 1])
+                    && params::fx_from_text(text).is_some()
+                    && let Ok(mut settings) = self.params.file_settings.write()
+                {
+                    settings.clear();
+                    settings.push_str(text);
                 }
             }
             _ => {}

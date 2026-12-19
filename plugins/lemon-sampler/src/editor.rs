@@ -642,11 +642,11 @@ impl Logic {
         let mut h = view::param_hint(&self.vals, id);
         if id == "ts_time" {
             let steps = params::time_steps(self.vals.norm(id));
-            if let (true, Some(secs)) = (params::time_file(steps) >= 1.0, self.shared.secs()) {
-                if secs > 0.0 {
-                    let bpm = steps / 4.0 * 60.0 / secs;
-                    h.push_str(&format!("  Clip tempo is {bpm:.0} BPM"));
-                }
+            if let (true, Some(secs)) = (params::time_file(steps) >= 1.0, self.shared.secs())
+                && secs > 0.0
+            {
+                let bpm = steps / 4.0 * 60.0 / secs;
+                h.push_str(&format!("  Clip tempo is {bpm:.0} BPM"));
             }
         }
         h
@@ -1328,8 +1328,7 @@ impl Logic {
         }
         let frames = self.params.frames.load(Ordering::Relaxed) as f32;
         let typed = if matches!(id, "loop_start" | "loop_end") {
-            text.trim()
-                .split_whitespace()
+            text.split_whitespace()
                 .next()
                 .and_then(|n| n.parse::<f32>().ok())
                 .map(|n| (n / frames.max(1.0)).clamp(0.0, 1.0))
@@ -1353,10 +1352,10 @@ impl Logic {
     /// Updates the lit keys from the engine and the held key. True when they changed.
     pub fn refresh_lit(&mut self) -> bool {
         let mut lit = self.shared.sounding_keys();
-        if let Some((k, _)) = self.held {
-            if !lit.contains(&i32::from(k)) {
-                lit.push(i32::from(k));
-            }
+        if let Some((k, _)) = self.held
+            && !lit.contains(&i32::from(k))
+        {
+            lit.push(i32::from(k));
         }
         lit.sort_unstable();
         if lit != self.view.lit {
@@ -3073,10 +3072,10 @@ mod gui {
                     }
                     // Hosted, the host plays the preview notes on its live stream; otherwise the plugin does.
                     Act::Note(k, v, on) => {
-                        if self.link.to_host(Cmd::Note, hostlink::pack_note(k, v, on)) != 1 {
-                            if let Ok(mut q) = self.shared.previews.lock() {
-                                q.push((k, f32::from(v) / 127.0, on));
-                            }
+                        if self.link.to_host(Cmd::Note, hostlink::pack_note(k, v, on)) != 1
+                            && let Ok(mut q) = self.shared.previews.lock()
+                        {
+                            q.push((k, f32::from(v) / 127.0, on));
                         }
                     }
                     Act::OpenDialog => {
@@ -3391,13 +3390,13 @@ mod tests {
             l.delta(0.0, -45.0, Mods::default());
             let visual = l.vals.norm(id);
             assert!((visual - before).abs() > 1e-5, "{id} changes visually");
-            if id == "ts_pitch" {
-                if let Some(path) = std::env::var_os("HAZE_KNOB_REVIEW") {
-                    let mut canvas = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
-                    let sv = SampleView { sample: None, path: "", bits: 16, spectrum: None, tones: None };
-                    view::paint(&mut canvas, &plugkit::palette(), &l.vals, &l.view, &sv, "", false);
-                    canvas.pixmap.save_png(std::path::PathBuf::from(path)).unwrap();
-                }
+            if id == "ts_pitch"
+                && let Some(path) = std::env::var_os("HAZE_KNOB_REVIEW")
+            {
+                let mut canvas = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
+                let sv = SampleView { sample: None, path: "", bits: 16, spectrum: None, tones: None };
+                view::paint(&mut canvas, &plugkit::palette(), &l.vals, &l.view, &sv, "", false);
+                canvas.pixmap.save_png(std::path::PathBuf::from(path)).unwrap();
             }
             assert_eq!(params::live_of(ptr), before, "{id} remains unchanged for audio");
             l.vals.overlay.get_mut(id).unwrap().1 = Instant::now() - Duration::from_secs(2);

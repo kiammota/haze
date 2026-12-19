@@ -567,7 +567,7 @@ const BIG: KnobLook = KnobLook { r: 13.0, ring: 16.0 };
 const MID: KnobLook = KnobLook { r: 11.5, ring: 13.5 };
 const TINY: KnobLook = KnobLook { r: 8.0, ring: 10.0 };
 
-fn dial(ui: &mut Ui, id: &str, cx: f32, cy: f32, look: KnobLook, accent: u32, bipolar: bool, caption: &str) {
+fn dial(ui: &mut Ui, id: &str, (cx, cy): (f32, f32), look: KnobLook, accent: u32, bipolar: bool, caption: &str) {
     let cy = y(cy);
     let target = Target::Knob(id.into());
     let hr = Rect::new(cx - look.ring - 2.0, cy - look.ring - 2.0, 2.0 * look.ring + 4.0, 2.0 * look.ring + 4.0);
@@ -644,13 +644,13 @@ fn envelope_page(ui: &mut Ui) {
             ("sus", 169.0, "SUS"),
             ("rel", 203.0, "REL"),
         ] {
-            dial(ui, &id(k), x, 243.0, MID, arc, false, cap);
+            dial(ui, &id(k), (x, 243.0), MID, arc, false, cap);
         }
         if sub >= 2 {
-            dial(ui, &id("amt"), 272.0, 243.0, BIG, arc, true, "AMT");
+            dial(ui, &id("amt"), (272.0, 243.0), BIG, arc, true, "AMT");
         }
         for (k, x) in [("att_t", 67.0), ("dec_t", 135.0), ("rel_t", 203.0)] {
-            dial(ui, &id(k), x, 283.0, TINY, arc, true, "");
+            dial(ui, &id(k), (x, 283.0), TINY, arc, true, "");
         }
         for x in [101.0, 169.0] {
             inst::caption_spaced(ui.c, t, x, y(283.0) - 4.0, "TENSION", false, 2.3);
@@ -680,7 +680,7 @@ fn envelope_page(ui: &mut Ui) {
         ("lfo_amt", 393.0, "AMT"),
         ("lfo_speed", 427.0, "SPEED"),
     ] {
-        dial(ui, &id(k), x, 241.0, MID, arc, k == "lfo_amt", cap);
+        dial(ui, &id(k), (x, 241.0), MID, arc, k == "lfo_amt", cap);
     }
     inert_switch(ui, 336.0, 380.0, 292.0, "Tempo");
     inert_switch(ui, 394.0, 436.0, 292.0, "Global");
@@ -931,7 +931,7 @@ fn wave_graph(c: &mut Canvas, g: Rect, cy: f32, w: &dsp::Wave, col: Color) {
 /// (`works`) is named as not available yet.
 pub fn hint(t: &Target, m: &dyn Model, st: &ViewState, names: &dyn Fn(&str) -> String) -> String {
     if !works(t) {
-        let name = t.param().map(|id| names(id)).unwrap_or_default();
+        let name = t.param().map(names).unwrap_or_default();
         return format!("{name}: not available yet");
     }
     match t {

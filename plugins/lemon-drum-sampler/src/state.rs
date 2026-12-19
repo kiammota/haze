@@ -366,7 +366,7 @@ impl State {
     }
 }
 
-fn leaf<'a>(kids: &'a [Node], id: u32) -> Option<&'a [u8]> {
+fn leaf(kids: &[Node], id: u32) -> Option<&[u8]> {
     kids.iter().find_map(|n| match n {
         Node::Leaf(i, b) if *i == id => Some(b.as_slice()),
         _ => None,

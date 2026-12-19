@@ -1445,7 +1445,8 @@ mod tests {
             }
             pm.save_png(std::path::Path::new(&dir).join(format!("{name}.png"))).unwrap();
         };
-        let settings: [(&Spec, &str, &[(&str, i32)]); 13] = [
+        type PreviewSettings<'a> = (&'a Spec, &'a str, &'a [(&'a str, i32)]);
+        let settings: [PreviewSettings<'_>; 13] = [
             (soft_clipper::SPEC, "soft_clipper", &[("threshold", 64), ("post", 150)]),
             (
                 fast_distortion::SPEC,

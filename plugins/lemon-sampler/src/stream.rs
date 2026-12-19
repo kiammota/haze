@@ -912,10 +912,12 @@ impl Played {
         }
         self.aim(feed, x.saturating_sub(BEFORE));
         let noted = self.learned.len() + self.missed.iter().filter(|m| m.load(Ordering::Relaxed) > 0).count();
-        if learn && noted < LEARN && !self.missed.iter().any(|m| m.load(Ordering::Relaxed) == x + 1) {
-            if self.missed.iter().any(|m| m.compare_exchange(0, x + 1, Ordering::AcqRel, Ordering::Relaxed).is_ok()) {
-                self.news.store(true, Ordering::Release);
-            }
+        if learn
+            && noted < LEARN
+            && !self.missed.iter().any(|m| m.load(Ordering::Relaxed) == x + 1)
+            && self.missed.iter().any(|m| m.compare_exchange(0, x + 1, Ordering::AcqRel, Ordering::Relaxed).is_ok())
+        {
+            self.news.store(true, Ordering::Release);
         }
     }
 

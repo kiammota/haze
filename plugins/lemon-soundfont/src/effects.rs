@@ -133,7 +133,7 @@ impl Reverb {
         self.pre_at = (self.pre_at + 1) % self.pre.len();
         let rate = self.rate;
         let mut out = [0f32; 2];
-        for s in 0..2 {
+        for (s, output) in out.iter_mut().enumerate() {
             let mut acc = 0.0f32;
             for c in &mut self.combs[s] {
                 let n = c.buf.len();
@@ -153,7 +153,7 @@ impl Reverb {
                 a.at = (a.at + 1) % n;
                 acc = y;
             }
-            out[s] = acc;
+            *output = acc;
         }
         // A little of each side in the other: the measured sides correlate by about 0.24.
         *l += (out[0] + out[1] * CROSS) * gain;

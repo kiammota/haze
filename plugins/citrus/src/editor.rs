@@ -1083,16 +1083,16 @@ impl Logic {
             Some(Drag::HarmScroll) => self.view.harm_scroll = view::harm_scroll_at(x),
             // The held key follows the cursor along the keyboard.
             Some(Drag::Key) => {
-                if let Some(Target::Key(k)) = self.hit(x, y) {
-                    if self.view.key != Some(k) {
-                        let old = self.view.key.replace(k);
-                        self.hint = view::key_name(k);
-                        return old
-                            .map(|o| Act::Note(o, false))
-                            .into_iter()
-                            .chain([Act::Note(k, true), Act::Repaint])
-                            .collect();
-                    }
+                if let Some(Target::Key(k)) = self.hit(x, y)
+                    && self.view.key != Some(k)
+                {
+                    let old = self.view.key.replace(k);
+                    self.hint = view::key_name(k);
+                    return old
+                        .map(|o| Act::Note(o, false))
+                        .into_iter()
+                        .chain([Act::Note(k, true), Act::Repaint])
+                        .collect();
                 }
             }
             Some(_) => {}
@@ -2230,10 +2230,10 @@ mod gui {
                         self.dirty = true;
                     }
                     Act::Note(k, on) => {
-                        if self.link.to_host(Cmd::Note, hostlink::pack_note(k, 100, on)) != 1 {
-                            if let Ok(mut q) = self.logic.params.previews.lock() {
-                                q.push((k, on));
-                            }
+                        if self.link.to_host(Cmd::Note, hostlink::pack_note(k, 100, on)) != 1
+                            && let Ok(mut q) = self.logic.params.previews.lock()
+                        {
+                            q.push((k, on));
                         }
                     }
                     Act::Resize => {
@@ -2942,7 +2942,7 @@ mod tests {
         l.key(0x42, ctrl);
         assert_eq!(env(&l).points.len(), n + 3);
         assert_eq!(edit::count(&l.selection(id)), 3);
-        assert_eq!(l.selection(id)[n], true);
+        assert!(l.selection(id)[n]);
         l.key(0x2E, Mods::default());
         assert_eq!(env(&l).points.len(), n);
         assert_eq!(saved(&l).modules[0].arts[OP_VOLUME].env.points.len(), n);
@@ -3122,8 +3122,8 @@ mod tests {
         assert_eq!(b.shape[0], 0);
         // What operator 1's cycle holds (its harmonics as its table plays them).
         let (levels, phases) = edit::harmonics_of(&l.st.modules[0].op, l.st.switch(2) != 0);
-        for h in 0..levels.len() {
-            assert!((levels[h] - b.levels[h]).abs() < 1e-3, "harmonic {h}: {} {}", levels[h], b.levels[h]);
+        for (h, &level) in levels.iter().enumerate() {
+            assert!((level - b.levels[h]).abs() < 1e-3, "harmonic {h}: {level} {}", b.levels[h]);
         }
         assert!(b.levels[2] > 0.3 && b.levels[1] < 0.05, "{:?}", &b.levels[..8]);
         for h in [0, 2, 6] {

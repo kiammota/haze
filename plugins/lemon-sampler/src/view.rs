@@ -380,7 +380,7 @@ const MID: KnobLook = KnobLook { r: 11.5, ring: 13.5 };
 const TINY: KnobLook = KnobLook { r: 8.0, ring: 10.0 };
 
 /// A knob with its value ring and caption (caption text top at `cy + 17.5`).
-fn knob(ui: &mut Ui, id: &str, cx: f32, cy: f32, look: KnobLook, accent: u32, bipolar: bool, caption: &str) {
+fn knob(ui: &mut Ui, id: &str, (cx, cy): (f32, f32), look: KnobLook, accent: u32, bipolar: bool, caption: &str) {
     let cy = y(cy);
     let target = Target::Knob(id.into());
     let hr = Rect::new(cx - look.ring - 2.0, cy - look.ring - 2.0, 2.0 * look.ring + 4.0, 2.0 * look.ring + 4.0);
@@ -558,17 +558,17 @@ fn sample_tab(ui: &mut Ui, sv: &SampleView) {
     list(ui, "declick", 124.0, 270.0, 199.0, 219.0);
 
     panel(ui, 11.0, 280.0, 239.0, 319.0, 69.0, "Playback");
-    knob(ui, "start_offset", 45.0, 286.0, BIG, ORANGE, false, "START OFFSET");
-    knob(ui, "loop_start", 98.0, 286.0, BIG, ORANGE, false, "START");
-    knob(ui, "loop_end", 140.0, 286.0, BIG, ORANGE, false, "END");
+    knob(ui, "start_offset", (45.0, 286.0), BIG, ORANGE, false, "START OFFSET");
+    knob(ui, "loop_start", (98.0, 286.0), BIG, ORANGE, false, "START");
+    knob(ui, "loop_end", (140.0, 286.0), BIG, ORANGE, false, "END");
     icon(ui.c, &tb::ROTATE_CLOCKWISE_2, 119.0, y(286.0) + 21.0, 11.0, brand::MAIN);
     radio(ui, "loop_use", 184.0, 274.0, "Use loop points");
     radio(ui, "loop_pingpong", 184.0, 294.0, "Ping pong loop");
 
     panel(ui, 287.0, 556.0, 78.0, 155.0, 105.0, "Time stretching");
-    knob(ui, "ts_pitch", 312.0, 121.0, BIG, ORANGE, true, "PITCH");
-    knob(ui, "ts_mul", 356.0, 121.0, BIG, ORANGE, true, "MUL");
-    knob(ui, "ts_time", 392.0, 121.0, BIG, ORANGE, false, "TIME");
+    knob(ui, "ts_pitch", (312.0, 121.0), BIG, ORANGE, true, "PITCH");
+    knob(ui, "ts_mul", (356.0, 121.0), BIG, ORANGE, true, "MUL");
+    knob(ui, "ts_time", (392.0, 121.0), BIG, ORANGE, false, "TIME");
     label(ui, 415.0, 112.0, "Mode");
     list(ui, "ts_mode", 456.0, 548.0, 102.0, 122.0);
     if ui.m.plain("ts_mode") as i32 == params::STRETCH_AUTO {
@@ -626,30 +626,30 @@ fn sample_tab(ui: &mut Ui, sv: &SampleView) {
             ("fx_crossfade", 494.0, "CROSSFADE"),
             ("fx_trim", 533.0, "TRIM"),
         ] {
-            knob(ui, id, x, 283.5, BIG, ORANGE, false, cap);
+            knob(ui, id, (x, 283.5), BIG, ORANGE, false, cap);
         }
     } else {
         // BOOST + CLIP share a darker group box.
         lemon::outlined(ui.c, rr(291.0, 334.0, 187.0, 255.0), 8.0, plug::PANEL_LINE, Color::rgb(0x2d2d2d));
-        knob(ui, "fx_boost", 312.5, 206.5, BIG, ORANGE, false, "BOOST");
+        knob(ui, "fx_boost", (312.5, 206.5), BIG, ORANGE, false, "BOOST");
         radio(ui, "fx_clip", 302.0, 246.0, "");
         let lh = ui.c.line_height(CAP);
         inst::caption_at(ui.c, 311.0, (y(246.0) - lh / 2.0).round(), plug::DIM, "CLIP", inst::CAPTION_TRACK);
         ui.hits.last_mut().unwrap().r.w += 30.0;
-        knob(ui, "fx_eq", 355.0, 206.5, BIG, ORANGE, true, "EQ");
-        knob(ui, "fx_rm_mix", 403.0, 206.5, BIG, ORANGE, false, "RM MIX");
-        knob(ui, "fx_rm_freq", 442.5, 206.5, BIG, ORANGE, false, "RM FREQ");
-        knob(ui, "fx_cut", 493.5, 206.5, BIG, ORANGE, false, "CUT");
-        knob(ui, "fx_res", 533.5, 206.5, BIG, ORANGE, false, "RES");
+        knob(ui, "fx_eq", (355.0, 206.5), BIG, ORANGE, true, "EQ");
+        knob(ui, "fx_rm_mix", (403.0, 206.5), BIG, ORANGE, false, "RM MIX");
+        knob(ui, "fx_rm_freq", (442.5, 206.5), BIG, ORANGE, false, "RM FREQ");
+        knob(ui, "fx_cut", (493.5, 206.5), BIG, ORANGE, false, "CUT");
+        knob(ui, "fx_res", (533.5, 206.5), BIG, ORANGE, false, "RES");
         let ab = rr(303.0, 315.0, 271.0, 296.0);
         let target = Target::ReverbAb;
         let st = ui.state(Rect::new(ab.x, ab.y, 26.0, ab.h), &target);
         inst::ab_switch(ui.c, ab, ui.m.plain("fx_reverb_type") > 0.5, st);
         ui.hit(Rect::new(ab.x - 2.0, ab.y - 2.0, 28.0, ab.h + 4.0), target);
-        knob(ui, "fx_reverb", 355.0, 283.5, BIG, ORANGE, false, "");
+        knob(ui, "fx_reverb", (355.0, 283.5), BIG, ORANGE, false, "");
         inst::caption(ui.c, t, 342.0, y(283.5) + 17.5, "REVERB", false);
-        knob(ui, "fx_sdelay", 403.0, 283.5, BIG, ORANGE, true, "STEREO DELAY");
-        knob(ui, "fx_pogo", 533.5, 283.5, BIG, ORANGE, true, "POGO");
+        knob(ui, "fx_sdelay", (403.0, 283.5), BIG, ORANGE, true, "STEREO DELAY");
+        knob(ui, "fx_pogo", (533.5, 283.5), BIG, ORANGE, true, "POGO");
     }
 
     waveform(ui, sv);
@@ -1040,7 +1040,9 @@ fn envelope_tab(ui: &mut Ui) {
         inst::panel_tab(ui.c, t, pr, 84.0, "");
         radio(ui, &id("on"), 21.0, 123.0, "");
         let lw = label(ui, 32.0, 123.0, "Envelope");
-        ui.hits.last_mut().map(|h| h.r.w += lw + 4.0);
+        if let Some(hit) = ui.hits.last_mut() {
+            hit.r.w += lw + 4.0;
+        }
         let mr = Rect::new(277.0, y(117.0), 14.0, 16.0);
         let st = ui.state(mr, &Target::EnvMenu);
         let col = if st.disabled {
@@ -1066,13 +1068,13 @@ fn envelope_tab(ui: &mut Ui) {
             ("sus", 169.0, "SUS"),
             ("rel", 203.0, "REL"),
         ] {
-            knob(ui, &id(k), x, 243.0, MID, arc, false, cap);
+            knob(ui, &id(k), (x, 243.0), MID, arc, false, cap);
         }
         if sub >= 2 {
-            knob(ui, &id("amt"), 272.0, 243.0, BIG, arc, true, "AMT");
+            knob(ui, &id("amt"), (272.0, 243.0), BIG, arc, true, "AMT");
         }
         for (k, x) in [("att_t", 67.0), ("dec_t", 135.0), ("rel_t", 203.0)] {
-            knob(ui, &id(k), x, 283.0, TINY, arc, true, "");
+            knob(ui, &id(k), (x, 283.0), TINY, arc, true, "");
         }
         for x in [101.0, 169.0] {
             inst::caption_spaced(ui.c, t, x, y(283.0) - 4.0, "TENSION", false, 2.3);
@@ -1103,7 +1105,7 @@ fn envelope_tab(ui: &mut Ui) {
         ("lfo_amt", 393.0, "AMT"),
         ("lfo_speed", 427.0, "SPEED"),
     ] {
-        knob(ui, &id(k), x, 241.0, MID, arc, k == "lfo_amt", cap);
+        knob(ui, &id(k), (x, 241.0), MID, arc, k == "lfo_amt", cap);
     }
     label(ui, 336.0, 292.0, "Tempo");
     radio(ui, &id("lfo_tempo"), 380.0, 292.0, "");
@@ -1350,7 +1352,7 @@ pub fn key_rows() -> (f32, f32, f32, f32, f32, f32) {
 pub fn key_at(st: &ViewState, x: f32, yy: f32) -> Option<i32> {
     let (_, kt, bb, kb, _, _) = key_rows();
     let (kt, bb, kb) = if st.hand { (y(365.0), y(400.0), y(454.0)) } else { (kt, bb, kb) };
-    if yy < kt || yy >= kb || x < KEYS_X || x >= KEYS_X + KEYS_W {
+    if yy < kt || yy >= kb || !(KEYS_X..KEYS_X + KEYS_W).contains(&x) {
         return None;
     }
     let cx = x - KEYS_X + scroll_px(st);
@@ -1529,13 +1531,7 @@ fn keyboard(ui: &mut Ui, root: i32, lo: i32, hi: i32, zone: bool) {
         if x + 20.0 < KEYS_X || x > KEYS_X + KEYS_W {
             continue;
         }
-        let col = if k == root {
-            accent(t, 0x225cc3)
-        } else if out(k) {
-            t.s(0x6a6e74)
-        } else {
-            t.s(0x6a6e74)
-        };
+        let col = if k == root { accent(t, 0x225cc3) } else { t.s(0x6a6e74) };
         ui.c.text(f, x.round() + 2.0, ty, col, &note_name(k));
     }
     if zone {

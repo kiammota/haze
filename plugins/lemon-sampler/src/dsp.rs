@@ -314,7 +314,7 @@ impl Ramp {
             return g;
         }
         let two = self.step * 2.0;
-        let s = if j % 2 == 0 { &mut self.even } else { &mut self.odd };
+        let s = if j.is_multiple_of(2) { &mut self.even } else { &mut self.odd };
         let g = *s;
         *s += two;
         g
@@ -1148,10 +1148,10 @@ impl Engine {
             f += chunk;
         }
         // The reader tops up the rings the block read from.
-        if let Some(Src::Disk(d)) = &src {
-            if self.voices.iter().any(|v| v.feed.active()) {
-                d.disk().wake();
-            }
+        if let Some(Src::Disk(d)) = &src
+            && self.voices.iter().any(|v| v.feed.active())
+        {
+            d.disk().wake();
         }
     }
 }
@@ -1241,11 +1241,12 @@ fn start_tick(v: &mut Voice, mut rt: Option<&mut Rt>, src: &Src, b: &Block, cx: 
     let ratio = (f64::from(cents) * C).exp() * v.q * cx.rs;
     // A realtime voice plays the sample by resampling while there is nothing to stretch (the root key, no PITCH, MUL 1
     // or TIME the sample's own duration); its stretcher starts the first time there is, and stays. **(OS)**
-    if let (Some(x), Src::Ram(s)) = (rt.as_mut(), src) {
-        if !x.started && !nothing_to_stretch(src.frames() as f64, ratio, cx.speed, cx.rate) {
-            x.start(s, v.pos, ratio, cx.speed, voice_lp(v, cx));
-            v.xf = if v.age > 0 { SWITCH } else { 0 };
-        }
+    if let (Some(x), Src::Ram(s)) = (rt.as_mut(), src)
+        && !x.started
+        && !nothing_to_stretch(src.frames() as f64, ratio, cx.speed, cx.rate)
+    {
+        x.start(s, v.pos, ratio, cx.speed, voice_lp(v, cx));
+        v.xf = if v.age > 0 { SWITCH } else { 0 };
     }
     let stretching = rt.as_ref().is_some_and(|x| x.started);
     // The filter's knob positions: the knob plus the note's offset, then the envelope and LFO part (spec:
@@ -1538,7 +1539,7 @@ impl Filter {
                 } else {
                     0.2
                 };
-                self.coef = Coef::Svf { f: f64::from(f), d, d2: (kind == 7).then(|| d + (1.0 - d) * 0.25) };
+                self.coef = Coef::Svf { f: f64::from(f), d, d2: (kind == 7).then_some(d + (1.0 - d) * 0.25) };
                 1.0
             }
             _ => {
@@ -2438,13 +2439,13 @@ mod tests {
         e.set_levels(1.0, 0.25);
         host(&mut e, &b, &[212]);
         let target = split(0.25, e.voices[0].vel);
-        for k in 0..2 {
-            assert!(target[k] - at[k] > 0.212, "{target:?} {at:?}");
-            assert!((e.voices[0].gain[k] - (at[k] + 0.001 * 212.0)).abs() < 1e-5, "one tick at the limit");
+        for ((gain, target), at) in e.voices[0].gain.iter().zip(target).zip(at) {
+            assert!(target - at > 0.212, "{target} {at}");
+            assert!((*gain - (at + 0.001 * 212.0)).abs() < 1e-5, "one tick at the limit");
         }
         host(&mut e, &b, &[212; 4]);
-        for k in 0..2 {
-            assert!((e.voices[0].gain[k] - target[k]).abs() < 1e-6, "arrived");
+        for (gain, target) in e.voices[0].gain.iter().zip(target) {
+            assert!((*gain - target).abs() < 1e-6, "arrived");
         }
     }
 }

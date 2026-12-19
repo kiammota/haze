@@ -344,7 +344,8 @@ impl Font {
             return Err("not a SoundFont 2 file".into());
         }
         let mut font = Font::default();
-        let (mut smpl, mut pdta): (&[u8], Vec<(&[u8], &[u8])>) = (&[], Vec::new());
+        type Chunk<'a> = (&'a [u8], &'a [u8]);
+        let (mut smpl, mut pdta): (&[u8], Vec<Chunk<'_>>) = (&[], Vec::new());
         for (id, body) in chunks(&b[12..]) {
             if id != b"LIST" || body.len() < 4 {
                 continue;

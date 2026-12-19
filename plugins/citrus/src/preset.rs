@@ -11,8 +11,7 @@ use crate::state::State;
 /// The patch of a fresh instance: operator 1, a sine at full volume with a pitch range of 1200 cents, straight to the
 /// output.
 pub fn default_patch() -> State {
-    let mut st = State::default();
-    st.name = "Init".into();
+    let mut st = State { name: "Init".into(), ..State::default() };
     st.matrix[8] = 256;
     st.modules[0].header[1] = 256;
     st.modules[0].header[2] = 1200;

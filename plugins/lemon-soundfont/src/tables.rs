@@ -6,7 +6,6 @@
 //! were taken). Levels are in dB.
 //!
 // spec: plugins/lemon-soundfont.md §3
-#![allow(clippy::excessive_precision, clippy::unreadable_literal)]
 /// Level at velocity 0..=128 (dB re velocity 127).
 pub const CLASSIC_VEL_DB: [f32; 129] = [
     f32::NEG_INFINITY,

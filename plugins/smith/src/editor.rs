@@ -645,16 +645,16 @@ impl Logic {
             }
             // The held key follows the cursor along the keyboard.
             Some(Drag::Key) => {
-                if let Some(Target::Key(k)) = self.hit(x, y) {
-                    if self.view.key != Some(k) {
-                        let old = self.view.key.replace(k);
-                        self.hint = view::key_name(k);
-                        return old
-                            .map(|o| Act::Note(o, false))
-                            .into_iter()
-                            .chain([Act::Note(k, true), Act::Repaint])
-                            .collect();
-                    }
+                if let Some(Target::Key(k)) = self.hit(x, y)
+                    && self.view.key != Some(k)
+                {
+                    let old = self.view.key.replace(k);
+                    self.hint = view::key_name(k);
+                    return old
+                        .map(|o| Act::Note(o, false))
+                        .into_iter()
+                        .chain([Act::Note(k, true), Act::Repaint])
+                        .collect();
                 }
             }
             Some(_) => {}
@@ -1581,10 +1581,10 @@ mod gui {
                         self.dirty = true;
                     }
                     Act::Note(k, on) => {
-                        if self.link.to_host(Cmd::Note, hostlink::pack_note(k, 100, on)) != 1 {
-                            if let Ok(mut q) = self.logic.params.previews.lock() {
-                                q.push((k, on));
-                            }
+                        if self.link.to_host(Cmd::Note, hostlink::pack_note(k, 100, on)) != 1
+                            && let Ok(mut q) = self.logic.params.previews.lock()
+                        {
+                            q.push((k, on));
                         }
                     }
                     Act::Resize => {

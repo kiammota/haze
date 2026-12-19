@@ -273,7 +273,7 @@ fn s11(st: &State, mode: usize) -> f32 {
 pub struct Random(pub u32);
 
 impl Random {
-    pub fn next(&mut self) -> f64 {
+    pub fn sample(&mut self) -> f64 {
         self.0 = lcg(self.0);
         f64::from(self.0) / 4_294_967_296.0
     }
@@ -322,7 +322,7 @@ impl Voice {
                 fixed = comb(fixed, map_at(&art.maps[MAP_VEL], f64::from(vel), centre));
                 let rmap = &art.maps[MAP_RANDOM];
                 if random_on && !rmap.points.iter().all(|pt| pt.level == s(1.0 - centre)) {
-                    fixed = comb(fixed, map_at(rmap, rnd.next(), centre));
+                    fixed = comb(fixed, map_at(rmap, rnd.sample(), centre));
                 }
                 fixed = comb(fixed, map_at(&art.maps[MAP_UNISON], uni.position, centre));
                 let limit = !(m < OPERATORS && a == OP_PITCH);
@@ -373,27 +373,26 @@ impl Voice {
                         && st.switch(4) != 0
                         && art.env.decay >= 0
                         && module.header[2] != 0
+                        && let Some(prev) = note.previous
                     {
-                        if let Some(prev) = note.previous {
-                            let mut d = f64::from(prev) - f64::from(note.levels.pitch);
-                            match st.switch(7) {
-                                1 => {
-                                    while d.abs() > 1250.0 {
-                                        d -= 1200.0 * d.signum();
-                                    }
+                        let mut d = f64::from(prev) - f64::from(note.levels.pitch);
+                        match st.switch(7) {
+                            1 => {
+                                while d.abs() > 1250.0 {
+                                    d -= 1200.0 * d.signum();
                                 }
-                                k @ 2..=5 => {
-                                    let lim = f64::from(6 - k as i32) * 100.0;
-                                    d = d.clamp(-lim, lim);
-                                }
-                                _ => {}
                             }
-                            if st.switch(5) != 0 {
-                                env.scales[0] = s(f64::from(env.scales[0])
-                                    * (d.abs() * f64::from(module.header[2]) * 6.944_444_444_444_445e-7));
+                            k @ 2..=5 => {
+                                let lim = f64::from(6 - k as i32) * 100.0;
+                                d = d.clamp(-lim, lim);
                             }
-                            env.reset(&art.env, s(d * f64::from(s(1.0 / 2400.0))));
+                            _ => {}
                         }
+                        if st.switch(5) != 0 {
+                            env.scales[0] = s(f64::from(env.scales[0])
+                                * (d.abs() * f64::from(module.header[2]) * 6.944_444_444_444_445e-7));
+                        }
+                        env.reset(&art.env, s(d * f64::from(s(1.0 / 2400.0))));
                     }
                     if opts & 2 != 0 && art.env.decay >= 0 {
                         let dt = (art.env.time_to(art.env.decay as usize) * f64::from(env.scales[0]) * f64::from(vel))
@@ -447,12 +446,12 @@ impl Voice {
         let mut ops = Vec::with_capacity(OPERATORS);
         let soften = st.soften;
         let k44 = ctx.k44;
-        for o in 0..OPERATORS {
+        for (o, art) in arts[..OPERATORS].iter().enumerate() {
             let module = &st.modules[o];
             let op = &module.op;
             let mut r = OpRun { used: p.used[o], per_sample: p.per_sample[o], ..OpRun::default() };
             if r.used {
-                let a = &arts[o];
+                let a = art;
                 r.freq = freq(op, ctx.rate, cents, uni.detune);
                 r.depth = flush(a[OP_MOD].value.clamp(0.0, 1.0));
                 r.ring = r.depth;
@@ -635,17 +634,17 @@ impl Voice {
         let dt = if self.first_block { 0.0 } else { 1.0 };
         // Mod X / Y smoothing.
         let mut idx = [0usize; 2];
-        for k in 0..2 {
+        for (k, index) in idx.iter_mut().enumerate() {
             let host = if k == 0 { self.levels.mod_x } else { self.levels.mod_y };
             let knob = ctx.knobs[k] as f32;
             if st.s32(0) {
-                let blk = ((big_b * 8) as f64 / ((8.0 * f64::from(ctx.rate) / 44100.0) * 96.0)) as f64;
+                let blk = (big_b * 8) as f64 / ((8.0 * f64::from(ctx.rate) / 44100.0) * 96.0);
                 let c = s((0.01f64.ln() * blk / 96.0).exp());
                 self.mod_m[k] = knob + (self.mod_m[k] - knob) * c;
             } else {
                 self.mod_m[k] = knob;
             }
-            idx[k] = round(f64::from(self.mod_m[k]) + f64::from(host) * 256.0).clamp(0, 512) as usize;
+            *index = round(f64::from(self.mod_m[k]) + f64::from(host) * 256.0).clamp(0, 512) as usize;
         }
         let mut all_done = true;
         for (m, module) in st.modules.iter().enumerate() {
@@ -739,23 +738,24 @@ impl Voice {
             }
             let mut inc = s(r.freq * f64::from(r.factor));
             if global && o > 0 {
-                inc = inc * f1;
+                inc *= f1;
             }
             r.inc_cycles = inc;
             r.inc = s(f64::from(s(f64::from(inc) + f64::from(r.dphase))) * nn).min((N / 2) as f32);
             if !r.started {
                 r.started = true;
                 let op = &st.modules[o].op;
-                if op.flags[BAND_LIMIT] != 0 && op.flags[PLUCKED] == 0 {
-                    if let Some(t) = &p.tables[o] {
-                        r.table = wave::band_limited(
-                            t,
-                            s(f64::from(inc) * f64::from(ctx.rate)),
-                            ctx.rate,
-                            st.switch(2) != 0,
-                            !ctx.offline,
-                        );
-                    }
+                if op.flags[BAND_LIMIT] != 0
+                    && op.flags[PLUCKED] == 0
+                    && let Some(t) = &p.tables[o]
+                {
+                    r.table = wave::band_limited(
+                        t,
+                        s(f64::from(inc) * f64::from(ctx.rate)),
+                        ctx.rate,
+                        st.switch(2) != 0,
+                        !ctx.offline,
+                    );
                 }
                 r.phase *= nn;
             }
@@ -820,13 +820,12 @@ impl Voice {
                         let dpt = r.depth;
                         y *= (1.0 + f64::from(r.ring)) - f64::from(dpt);
                         r.ring = dpt;
-                        r.depth = r.depth + r.depth_step;
+                        r.depth += r.depth_step;
                         (y, dpt)
                     };
                     let _ = depth_before;
                     if has_ring[o] {
-                        for d in 0..OPERATORS {
-                            let rd = rg[o][d];
+                        for (d, &rd) in rg[o][..OPERATORS].iter().enumerate() {
                             if rd != 0.0 {
                                 let dr = &mut self.ops[d];
                                 dr.ring =
@@ -841,8 +840,7 @@ impl Voice {
                     r.vol = s(vol);
                     r.buf[j] = s(y);
                     if has_pm[o] {
-                        for d in 0..OPERATORS {
-                            let a = amt[o][d];
+                        for (d, &a) in amt[o][..OPERATORS].iter().enumerate() {
                             if a != 0.0 {
                                 let dr = &mut self.ops[d];
                                 dr.mod_in = s(f64::from(a) * y + f64::from(dr.mod_in));
@@ -917,7 +915,7 @@ impl Voice {
                     c += inc;
                 }
                 r.smooth_y = y;
-                r.smooth_c = r.smooth_c + inc * m as f32;
+                r.smooth_c += inc * m as f32;
                 r.smooth_done += m;
             }
         }

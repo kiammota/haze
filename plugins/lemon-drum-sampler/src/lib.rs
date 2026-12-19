@@ -7,7 +7,6 @@
 //! state, so a project's FPC channel opens with its pads and samples and saves back unchanged.
 //!
 // spec: plugins/lemon-drum-sampler.md, plugins/fpc.md, plugins/plugin-formats.md
-#![allow(semicolon_in_expressions_from_non_local_macros)]
 
 pub mod dsp;
 #[cfg(feature = "editor")]

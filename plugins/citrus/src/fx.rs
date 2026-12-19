@@ -43,11 +43,11 @@ impl Branch {
         let mut x = x;
         let mut xp = self.x;
         self.x = x;
-        for k in 0..3 {
-            let yp = self.y[k];
-            let y = xp + (x - yp) * c[k];
+        for (state, coefficient) in self.y.iter_mut().zip(c) {
+            let yp = *state;
+            let y = xp + (x - yp) * coefficient;
             xp = yp;
-            self.y[k] = y;
+            *state = y;
             x = y;
         }
         x
@@ -67,8 +67,7 @@ impl Stage {
 
     /// Halves `n` frames of both channels in place.
     fn run(&mut self, bus: &mut Bus, n: usize) {
-        for ch in 0..2 {
-            let x = &mut bus[ch];
+        for (ch, x) in bus.iter_mut().enumerate() {
             for i in 0..n / 2 {
                 let ya = self.a[ch].run(f64::from(x[2 * i]), &CA);
                 let yb = self.b[ch].run(f64::from(x[2 * i + 1]), &CB);
@@ -209,9 +208,9 @@ impl Chorus {
     /// The chorus of `n` frames of the effects bus.
     pub fn run(&mut self, fx: &Bus, n: usize) -> &Bus {
         let mask = self.ring[0].len() - 1;
-        for ch in 0..2 {
-            for j in 0..n {
-                self.ring[ch][(self.w + j) & mask] = fx[ch][j];
+        for (ch, input) in fx.iter().enumerate() {
+            for (j, &sample) in input[..n].iter().enumerate() {
+                self.ring[ch][(self.w + j) & mask] = sample;
             }
             self.out[ch].clear();
             self.out[ch].resize(n, 0.0);
@@ -233,9 +232,9 @@ impl Chorus {
                 let x0 = f64::from(ring[(at.wrapping_sub(w as usize)) & mask]);
                 let x1 = f64::from(ring[(at.wrapping_sub(w as usize + 1)) & mask]);
                 let x = x0 + (x1 - x0) * f;
-                for c in 0..2 {
-                    let o = &mut self.out[c][j];
-                    let y = x * f64::from(v.gain[c]);
+                for (output, &gain) in self.out.iter_mut().zip(&v.gain) {
+                    let o = &mut output[j];
+                    let y = x * f64::from(gain);
                     *o = if vi == 0 { tz(y) } else { tz(y + f64::from(*o)) };
                 }
             }
@@ -286,17 +285,18 @@ impl DelayLine {
     fn run(&mut self, input: Option<&Bus>, out: &mut Bus, n: usize) {
         let len = self.ring.len();
         if let Some(x) = input {
-            for ch in 0..2 {
+            for (ch, input_channel) in x.iter().enumerate() {
                 let base = self.r + self.d + self.offset[ch];
-                for j in 0..n {
+                for (j, &sample) in input_channel[..n].iter().enumerate() {
                     let c = &mut self.ring[(base + j) % len][ch];
-                    *c = s(f64::from(*c) + f64::from(x[ch][j]));
+                    *c = s(f64::from(*c) + f64::from(sample));
                 }
             }
         }
         let swap = self.mode != 0;
         let cross = self.mode >= 2 || self.mode < 0;
-        for j in 0..n {
+        let [left, right] = out;
+        for (left, right) in left[..n].iter_mut().zip(&mut right[..n]) {
             let [l, r] = self.ring[self.r];
             self.ring[self.r] = [0.0; 2];
             let (ol, or) = if swap { (r, l) } else { (l, r) };
@@ -308,8 +308,7 @@ impl DelayLine {
                 t[c] = if y.abs() < TINY { 0.0 } else { y };
             }
             self.r = (self.r + 1) % len;
-            for (c, o) in [(0, ol), (1, or)] {
-                let b = &mut out[c][j];
+            for (b, o) in [(left, ol), (right, or)] {
                 *b = if self.gain == 1.0 { *b + o } else { s(f64::from(o) * f64::from(self.gain) + f64::from(*b)) };
             }
         }
@@ -505,8 +504,8 @@ impl Plate {
         self.lc_a = a;
         let mut x = if self.low_cut != 0.0 { (x - a) * 0.5 + 1e-30 } else { x };
         let df = self.diffuser;
-        for i in 0..4 {
-            x = l[i].allpass(x, df, df);
+        for line in &mut l[..4] {
+            x = line.allpass(x, df, df);
         }
         self.pre[self.pre_w] = x;
         self.pre_w = (self.pre_w + 1) % n;
@@ -608,14 +607,15 @@ impl Section {
     fn eq(&mut self, bus: &mut Bus, n: usize) {
         let Some((_, eq)) = &mut self.eq else { return };
         self.eqbuf.clear();
-        for j in 0..n {
-            self.eqbuf.push(bus[0][j]);
-            self.eqbuf.push(bus[1][j]);
+        for (&left, &right) in bus[0][..n].iter().zip(&bus[1][..n]) {
+            self.eqbuf.push(left);
+            self.eqbuf.push(right);
         }
         eq.process(&mut self.eqbuf);
-        for j in 0..n {
-            bus[0][j] = self.eqbuf[2 * j];
-            bus[1][j] = self.eqbuf[2 * j + 1];
+        let (left, right) = bus.split_at_mut(1);
+        for ((l, r), stereo) in left[0][..n].iter_mut().zip(&mut right[0][..n]).zip(self.eqbuf.chunks_exact(2)) {
+            *l = stereo[0];
+            *r = stereo[1];
         }
     }
 
@@ -680,9 +680,9 @@ impl Section {
         if let Some(dc) = &mut self.dc {
             let k = f64::from(s(1.0070235 / f64::from(self.host_rate)));
             let c = f64::from(0.96f32);
-            for ch in 0..2 {
+            for (ch, channel) in dry.iter_mut().enumerate() {
                 let (mut sv, mut v) = (dc.s[ch], dc.v[ch]);
-                for x in dry[ch][..n].iter_mut() {
+                for x in channel[..n].iter_mut() {
                     let xi = f64::from(*x);
                     v += (xi - sv) * k;
                     sv += v;

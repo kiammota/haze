@@ -104,9 +104,11 @@ pub struct Kit {
     pub solo: bool,
 }
 
+type SampleOpener<'a> = dyn FnMut(usize, usize, &str) -> Option<Arc<Sample>> + 'a;
+
 impl Kit {
     /// The kit of a saved state; `open(pad, layer, stored path)` gives a layer's sample (`None`: silent).
-    pub fn new(st: &State, open: &mut dyn FnMut(usize, usize, &str) -> Option<Arc<Sample>>) -> Kit {
+    pub fn new(st: &State, open: &mut SampleOpener<'_>) -> Kit {
         let pads: Vec<PadKit> = st.pads().iter().enumerate().map(|(i, p)| pad_kit(i, p, open)).collect();
         let solo = pads.iter().any(|p| p.solo);
         let mut by_key = vec![Vec::new(); 128];
@@ -128,7 +130,7 @@ impl Kit {
     }
 }
 
-fn pad_kit(i: usize, p: &Pad, open: &mut dyn FnMut(usize, usize, &str) -> Option<Arc<Sample>>) -> PadKit {
+fn pad_kit(i: usize, p: &Pad, open: &mut SampleOpener<'_>) -> PadKit {
     let layers = p
         .layers
         .iter()

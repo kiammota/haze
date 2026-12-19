@@ -234,7 +234,7 @@ pub fn is_bipolar(f: Field) -> bool {
     match f {
         Field::Int(k) => matches!(k, COARSE | FINE | MOD_X | MOD_Y | FULL | 24 | 25 | 28 | 29 | 39 | 40..=42),
         // An envelope's attack, decay and release are scales: 1 stands in the middle of the knob.
-        Field::Part(_, 0, 1..=4) | Field::Part(_, 1, 2 | 3 | 4) => true,
+        Field::Part(_, 0, 1..=4) | Field::Part(_, 1, 2..=4) => true,
         _ => false,
     }
 }
@@ -430,10 +430,10 @@ pub fn parse(f: Field, s: &str, cur: i32) -> Option<i32> {
     if (lo..=hi).contains(&cur) && same(cur) {
         return Some(cur);
     }
-    if hi - lo <= 16384 {
-        if let Some(v) = (lo..=hi).find(|&v| same(v)) {
-            return Some(v);
-        }
+    if hi - lo <= 16384
+        && let Some(v) = (lo..=hi).find(|&v| same(v))
+    {
+        return Some(v);
     }
     let x = number(&t)?;
     let step = ((hi - lo) / 4096).max(1);

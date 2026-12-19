@@ -991,13 +991,12 @@ fn eq(ui: &mut Ui) {
     lemon::plug_well(ui.c, edges(449.0, 553.0, 254.0, 276.0), 5.0);
     ui.title(452.0, 265.0, "EQ");
     let look = FaderLook { long: 6.0, short: 4.0, lit: None };
-    for b in 0..3 {
+    for (b, &x) in EQ_X.iter().enumerate() {
         let r = eq_type_box(b);
         let t = Target::EqType(b);
         let st = ui.state(r, &t);
         eq_icon(ui, r, ctl::shown(ui.m.st, Field::EqType(b)), if st.hover { TEXT } else { ACCENT });
         ui.hit(r, t);
-        let x = EQ_X[b];
         fader(ui, Field::Int(EQ_LEVEL + b), x, 282.0, 354.0, look);
         knob(ui, Field::Int(EQ_FREQ + b), x, 378.0, 14.0);
         knob(ui, Field::Int(EQ_WIDTH + b), x, 412.0, 14.0);

@@ -7,7 +7,6 @@
 //! a project's player channel opens with its font and preset and saves back unchanged.
 //!
 // spec: plugins/lemon-soundfont.md
-#![allow(semicolon_in_expressions_from_non_local_macros)]
 
 pub mod dsp;
 pub mod effects;
@@ -87,10 +86,10 @@ pub fn resolve(stored: &str) -> String {
         }
     }
     out.push_str(rest);
-    if out.contains('%') {
-        if let Some(p) = engine::SampleLibrary::new(engine::SampleLibrary::default_factory_dir()).resolve(&out) {
-            return p.to_string_lossy().into_owned();
-        }
+    if out.contains('%')
+        && let Some(p) = engine::SampleLibrary::new(engine::SampleLibrary::default_factory_dir()).resolve(&out)
+    {
+        return p.to_string_lossy().into_owned();
     }
     out
 }

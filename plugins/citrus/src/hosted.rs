@@ -24,7 +24,7 @@ plugkit::linked_state_editor!(
     |logic: &mut Logic, id: u32, path: &std::path::Path| {
         let operator = (id / 2) as usize;
         if operator < crate::state::OPERATORS {
-            let request = if id % 2 == 0 { FileReq::Analyze(operator) } else { FileReq::Export(operator) };
+            let request = if id.is_multiple_of(2) { FileReq::Analyze(operator) } else { FileReq::Export(operator) };
             logic.file_chosen(request, &path.to_string_lossy());
         }
     }

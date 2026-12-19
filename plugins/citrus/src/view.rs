@@ -287,7 +287,7 @@ fn slider(ui: &mut Ui, f: Field, x: f32, top: f32, bot: f32, label: &str) {
 }
 
 /// A knob of radius `r`: the kit's plugin dial, the value's arc in `accent` (from the top for bipolar ranges).
-fn dial(ui: &mut Ui, cx: f32, cy: f32, r: f32, norm: f32, bipolar: bool, accent: Color, hot: bool) {
+fn dial(ui: &mut Ui, (cx, cy): (f32, f32), r: f32, norm: f32, bipolar: bool, accent: Color, hot: bool) {
     lemon::dial(ui.c, cx, cy, r, (r * 0.2).clamp(1.8, 2.8), norm, bipolar, accent, Look::hover(hot));
 }
 
@@ -297,7 +297,7 @@ fn knob(ui: &mut Ui, f: Field, cx: f32, cy: f32, r: f32, label: &str) {
     let hot = ui.hot(hr, &t);
     let bipolar = ctl::range(f).0 < 0;
     let n = ui.norm(f);
-    dial(ui, cx, cy, r, n, bipolar, ACCENT, hot);
+    dial(ui, (cx, cy), r, n, bipolar, ACCENT, hot);
     if !label.is_empty() {
         ui.label(SMALL, cx, cy + r + 7.0, DIM, label);
     }
@@ -1236,7 +1236,7 @@ fn scale_dialog(ui: &mut Ui, v: [f32; 4]) {
         let t = Target::ScaleCtl(k);
         let hot = ui.hot(r, &t);
         if k == 3 {
-            dial(ui, r.cx(), r.cy(), 12.0, n, true, ACCENT, hot);
+            dial(ui, (r.cx(), r.cy()), 12.0, n, true, ACCENT, hot);
             ui.label(SMALL, r.cx(), r.bottom() + 6.0, DIM, SCALE_NAMES[k]);
         } else {
             let (top, bot) = (r.y + 6.0, r.bottom() - 6.0);
@@ -1450,7 +1450,7 @@ fn matrix(ui: &mut Ui) {
             } else {
                 let v = ui.get(f);
                 let n = (v + 256) as f32 / 512.0;
-                dial(ui, cx, cy, 11.0, n, true, if v == 0 { FAINT } else { accent }, hot);
+                dial(ui, (cx, cy), 11.0, n, true, if v == 0 { FAINT } else { accent }, hot);
             }
             ui.hit(hr, t);
         }

@@ -16,7 +16,6 @@
 // (plugins/lemon-soft-clipper.md, lemon-fast-distortion.md, lemon-balance.md, lemon-stereo-enhancer.md,
 // lemon-transient-processor.md, lemon-chorus.md, lemon-stereo-shaper.md, lemon-filter.md, lemon-flanger.md,
 // lemon-phaser.md), plugins/plugin-formats.md
-#![allow(semicolon_in_expressions_from_non_local_macros)]
 
 pub mod balance;
 pub mod chorus;
@@ -51,6 +50,8 @@ use params::FxParams;
 
 /// The most settings an effect here has.
 pub const MAX: usize = 20;
+
+type StateLocator = fn(&[u8]) -> Option<usize>;
 
 /// One setting: the original's saved state holds it as int `k` (its place in [`Spec::settings`], unless
 /// [`Spec::fields`] maps it).
@@ -179,7 +180,7 @@ pub struct Spec {
     pub blank: Option<fn() -> Vec<u8>>,
     /// Where the settings' ints start in a stored state, for a state whose part before them varies in length
     /// (Vocodex's curves): `None` from it when the state cannot be read. `None` here: right after the version.
-    pub locate: Option<fn(&[u8]) -> Option<usize>>,
+    pub locate: Option<StateLocator>,
     /// Editor size in logical pixels.
     pub size: (u32, u32),
     pub cards: &'static [Card],

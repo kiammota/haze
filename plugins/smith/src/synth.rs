@@ -290,7 +290,7 @@ fn line_table(c: &Curve, natural: bool) -> Vec<f32> {
     let last = c.points.len() - 1;
     let level = |i: usize| c.level(i, 0.0, 0.0, true) as f32;
     // The segment ending on point `i`, from `start` to `end`.
-    let (mut i, mut start, mut end) = (0usize, 0.0f32, c.points[0].dist as f32);
+    let (mut i, mut start, mut end) = (0usize, 0.0f32, c.points[0].dist);
     let mut t = Vec::with_capacity(LINE_END + 1);
     t.push(level(0));
     for k in 1..=LINE_END {
@@ -300,7 +300,7 @@ fn line_table(c: &Curve, natural: bool) -> Vec<f32> {
         while i < last && end <= x as f32 {
             i += 1;
             start = end;
-            end += c.points[i].dist as f32;
+            end += c.points[i].dist;
         }
         t.push(if i == 0 || end <= x as f32 {
             level(i)
@@ -337,9 +337,7 @@ fn fx_state(st: &State) -> cs::State {
     let mut f = cs::State::default();
     let i = &st.ints;
     f.switches[1] = 0;
-    for k in 0..7 {
-        f.s[16 + k] = i[CHORUS + k];
-    }
+    f.s[16..23].copy_from_slice(&i[CHORUS..CHORUS + 7]);
     // Smith's chorus crossfades: its volume sets the wet path by the law the dry path reads backwards. Below 0 the wet
     // path flips and the crossfade is that of the same volume above 0.
     let volume = f64::from(i[CHORUS + 6]) / 128.0;
@@ -742,14 +740,14 @@ impl Note {
             }
             {
                 let second: &[f32] = patch.seeds[1].as_deref().map_or(&fresh[..], |v| &v[..]);
-                for k in 1..=calc {
+                for (k, gain) in g.iter_mut().enumerate().take(calc + 1).skip(1) {
                     let at = if rotation == 0 { k } else { ((k as i64 - 1 - rotation).rem_euclid(wrap) + 1) as usize };
                     let first = match &patch.seeds[0] {
                         Some(v) if morph < 1.0 => curve.at(f64::from(v[at])),
                         _ => 1.0,
                     };
                     let other = if morph > 0.0 { curve.at(f64::from(second[at])) } else { 0.0 };
-                    g[k] = ((1.0 - morph) * first + morph * other) as f32;
+                    *gain = ((1.0 - morph) * first + morph * other) as f32;
                 }
             }
             spare.lines.push(fresh);
@@ -759,7 +757,7 @@ impl Note {
         let pre_floor = PRE_FLOOR * pre;
 
         // Where each line reads the maps.
-        let shift = f64::from(value(A_SHIFT)) * (lines_n + 1) as f64;
+        let shift = value(A_SHIFT) * (lines_n + 1) as f64;
 
         let [comb_forced, comb_impulse, comb_decay, _] = st.combs;
         let forced_flat = st.finals[M_FORCED].points.iter().all(|p| p.level == 0.0);
@@ -867,28 +865,30 @@ impl Note {
 
         // The live articulators.
         let mut arts: Vec<ArtRun> = (0..=A_U_PITCH).map(|i| ArtRun::new(ctx, &patch, i, kmap, vel)).collect();
-        if st.porta && st.arts[A_PITCH].env.enabled && st.arts[A_PITCH].env.decay >= 0 {
-            if let Some(prev) = previous {
-                let mut d = f64::from(prev) - f64::from(n.levels.pitch);
-                match st.porta_limit {
-                    1 => {
-                        while d.abs() > 1250.0 {
-                            d -= 1200.0 * d.signum();
-                        }
+        if st.porta
+            && st.arts[A_PITCH].env.enabled
+            && st.arts[A_PITCH].env.decay >= 0
+            && let Some(prev) = previous
+        {
+            let mut d = f64::from(prev) - f64::from(n.levels.pitch);
+            match st.porta_limit {
+                1 => {
+                    while d.abs() > 1250.0 {
+                        d -= 1200.0 * d.signum();
                     }
-                    k @ 2..=5 => {
-                        let lim = f64::from(6 - i32::from(k)) * 100.0;
-                        d = d.clamp(-lim, lim);
-                    }
-                    _ => {}
                 }
-                let run = &mut arts[A_PITCH];
-                let c = &st.arts[A_PITCH].env;
-                if st.porta_variable {
-                    run.env.scales[0] *= (d.abs() * (1.0 / 1200.0)) as f32;
+                k @ 2..=5 => {
+                    let lim = f64::from(6 - i32::from(k)) * 100.0;
+                    d = d.clamp(-lim, lim);
                 }
-                run.env.reset(c, (d / 1200.0) as f32);
+                _ => {}
             }
+            let run = &mut arts[A_PITCH];
+            let c = &st.arts[A_PITCH].env;
+            if st.porta_variable {
+                run.env.scales[0] *= (d.abs() * (1.0 / 1200.0)) as f32;
+            }
+            run.env.reset(c, (d / 1200.0) as f32);
         }
 
         // The first table.
@@ -1004,10 +1004,10 @@ impl Note {
         let peak = self.a.iter().fold(0.0f32, |m, &v| m.max(v));
         let floor = peak * 1e-4;
         let mut low = f64::INFINITY;
-        for k in 1..=top {
+        for (k, rate) in rates.iter_mut().enumerate().take(top + 1).skip(1) {
             let c = if eq_flat { 1.0 } else { self.patch.time_factor(which, mirror_line(self.r, k), self.shift) };
             let v = LN100 / line_time(plain, c, self.gb[k]);
-            rates[k] = v as f32;
+            *rate = v as f32;
             if self.a[k] >= floor {
                 low = low.min(v);
             }
@@ -1016,9 +1016,9 @@ impl Note {
             low = 1.0 / tau;
         }
         let mut any = self.alt_on;
-        for k in 1..=top {
-            let e = (f64::from(rates[k]) - low).max(0.0);
-            rates[k] = e as f32;
+        for (k, rate) in rates.iter_mut().enumerate().take(top + 1).skip(1) {
+            let e = (f64::from(*rate) - low).max(0.0);
+            *rate = e as f32;
             if e * span > 1e-5 && self.a[k] >= floor {
                 any = true;
             }
@@ -1188,12 +1188,12 @@ impl Note {
         let dt = if self.first { 0.0 } else { 1.0 };
         // Mod X and Y.
         let knobs = [f64::from(live.ints[MOD_X]), f64::from(live.ints[MOD_Y])];
-        for m in 0..2 {
+        for (m, &knob) in knobs.iter().enumerate() {
             self.mod_now[m] = if live.smooth {
                 let c = (0.01f64.ln() * ctx.big_b as f64 / 96.0 * 44100.0 / ctx.rate).exp();
-                knobs[m] + (self.mod_now[m] - knobs[m]) * c
+                knob + (self.mod_now[m] - knob) * c
             } else {
-                knobs[m]
+                knob
             };
         }
         let idx = mod_index(self.mod_now, self.levels);
@@ -2402,7 +2402,7 @@ mod tests {
     #[test]
     fn a_note_starts_where_ogun_starts_it() {
         let mut spare = Spare::default();
-        assert_eq!(start_place(9, 255, |_| 1.0, &mut spare), 938 as f64 / 1024.0);
+        assert_eq!(start_place(9, 255, |_| 1.0, &mut spare), 938_f64 / 1024.0);
         for (seed, want) in [(7, 37), (1000, 486), (8506, 993)] {
             let mut g = Vec::new();
             pattern(seed_word(seed), 255, &mut g);

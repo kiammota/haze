@@ -240,8 +240,7 @@ mod tests {
     fn kit() -> Kit {
         let left: Vec<f32> = (0..1000).map(|i| i as f32 / 1000.0).collect();
         let right = left.iter().map(|v| -v).collect();
-        let mut st = State::default();
-        st.slices = vec![Slice::at(0), Slice::at(100), Slice::at(300)];
+        let mut st = State { slices: vec![Slice::at(0), Slice::at(100), Slice::at(300)], ..State::default() };
         st.slices[2].flags = 1;
         Kit::new(Arc::new(Sample { rate: 1000, left, right }), &st)
     }

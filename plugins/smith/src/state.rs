@@ -77,7 +77,7 @@ pub const M_RELEASE: usize = 3;
 /// Whether comb setting `comb` lets line `k` take its map: 1..=4 are "-2".."-5", 5.. are "+3" on.
 pub fn comb_gate(comb: i32, k: usize) -> bool {
     match comb {
-        1..=4 => k % (comb as usize + 1) != 0,
+        1..=4 => !k.is_multiple_of(comb as usize + 1),
         5.. => k % (comb as usize - 2) == 1,
         _ => true,
     }

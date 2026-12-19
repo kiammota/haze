@@ -110,7 +110,7 @@ pub fn by_beats(frames: usize, beats: f64, per_beat: u32) -> Vec<Slice> {
     (0..count)
         .map(|i| {
             let start = (i as f64 * frames as f64 / count as f64).round() as u32;
-            let name = if i as u32 % per_beat == 0 {
+            let name = if (i as u32).is_multiple_of(per_beat) {
                 format!("{} - Beat {}", i + 1, i as u32 / per_beat + 1)
             } else {
                 (i + 1).to_string()

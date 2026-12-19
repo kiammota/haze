@@ -90,7 +90,7 @@ impl Default for SlicerParams {
         let d = values_of(&default_state());
         let int = |name: &'static str, v: i32, range: (i32, i32), text: fn(i32) -> String| {
             IntParam::new(name, v, IntRange::Linear { min: range.0, max: range.1 })
-                .with_value_to_string(Arc::new(move |v| text(v)))
+                .with_value_to_string(Arc::new(text))
                 .with_string_to_value(Arc::new(move |s| parse_number(s, range)))
         };
         SlicerParams {
@@ -185,7 +185,7 @@ impl SlicerParams {
 }
 
 fn from_hex(s: &str) -> Option<Vec<u8>> {
-    (s.len() % 2 == 0).then_some(())?;
+    s.len().is_multiple_of(2).then_some(())?;
     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
 }
 

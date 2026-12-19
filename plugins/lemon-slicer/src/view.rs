@@ -506,11 +506,13 @@ mod tests {
     #[test]
     fn a_long_slice_name_stays_in_its_field() {
         let named = |name: &str| {
-            let mut st = State::default();
-            st.slices = vec![
-                crate::state::Slice { name: name.as_bytes().to_vec(), ..crate::state::Slice::at(0) },
-                crate::state::Slice::at(100),
-            ];
+            let st = State {
+                slices: vec![
+                    crate::state::Slice { name: name.as_bytes().to_vec(), ..crate::state::Slice::at(0) },
+                    crate::state::Slice::at(100),
+                ],
+                ..State::default()
+            };
             pixels(&st, 0, &[], 1.0)
         };
         let long = format!("Slice 1 {}", "with a name far longer than the field can hold ".repeat(2));

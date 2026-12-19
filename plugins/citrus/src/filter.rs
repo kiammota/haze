@@ -289,26 +289,24 @@ impl FilterRun {
             }
         }
         // 3. Wave shaper.
-        if shaper_on {
-            if let Some(sh) = shaper {
-                let m = (inp.shaper_mix * (self.header[8] as f32 * (1.0 / 128.0))).clamp(0.0, 1.0);
-                if self.first {
-                    self.shaper_mix.value = m;
+        if shaper_on && let Some(sh) = shaper {
+            let m = (inp.shaper_mix * (self.header[8] as f32 * (1.0 / 128.0))).clamp(0.0, 1.0);
+            if self.first {
+                self.shaper_mix.value = m;
+            }
+            let r = self.shaper_mix.ramp(m, n, ramp_a);
+            let pre = f64::from(self.header[7] as f32 * (1.0 / 128.0));
+            if r.step == 0.0 && r.start == 1.0 {
+                for v in x.iter_mut() {
+                    *v = sh.apply(*v, pre);
                 }
-                let r = self.shaper_mix.ramp(m, n, ramp_a);
-                let pre = f64::from(self.header[7] as f32 * (1.0 / 128.0));
-                if r.step == 0.0 && r.start == 1.0 {
-                    for v in x.iter_mut() {
-                        *v = sh.apply(*v, pre);
-                    }
-                } else if !(r.step == 0.0 && r.start == 0.0) {
-                    let shaped: Vec<f32> = x.iter().map(|&v| sh.apply(v, pre)).collect();
-                    running_gain(x, Ramp { start: 1.0 - r.start, step: -r.step, end: 1.0 - r.end }, true);
-                    let mut g = r.start;
-                    for (o, v) in x.iter_mut().zip(shaped) {
-                        *o += v * g;
-                        g += r.step;
-                    }
+            } else if !(r.step == 0.0 && r.start == 0.0) {
+                let shaped: Vec<f32> = x.iter().map(|&v| sh.apply(v, pre)).collect();
+                running_gain(x, Ramp { start: 1.0 - r.start, step: -r.step, end: 1.0 - r.end }, true);
+                let mut g = r.start;
+                for (o, v) in x.iter_mut().zip(shaped) {
+                    *o += v * g;
+                    g += r.step;
                 }
             }
         }

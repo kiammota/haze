@@ -199,7 +199,13 @@ impl Mode {
     pub fn resonance_peak(self, q: f64) -> f64 {
         match self {
             // Always a little resonant; held at 14.8 dB.
-            Mode::Classic => (q / 10.0).max(1.1).min(14.8),
+            Mode::Classic => {
+                if q.is_nan() {
+                    1.1
+                } else {
+                    (q / 10.0).clamp(1.1, 14.8)
+                }
+            }
             Mode::Modern => {
                 const T: [(f32, f32); 6] =
                     [(0.0, 0.0), (60.0, 3.6), (120.0, 9.1), (240.0, 20.3), (480.0, 34.6), (960.0, 46.4)];

@@ -92,17 +92,17 @@ pub fn build(raw: &Sample, src: &Source, k: &FxKey) -> Built {
         lp = Some((0, s[0].len() - 1));
     }
     // 5. Ping-pong.
-    if fx.ping_pong {
-        if let Some((a, b)) = lp.filter(|&(a, b)| a + 1 < b) {
-            for side in s.iter_mut() {
-                let mut v = Vec::with_capacity(side.len() + b - a - 1);
-                v.extend_from_slice(&side[..=b]);
-                v.extend(side[a + 1..b].iter().rev());
-                v.extend_from_slice(&side[b + 1..]);
-                *side = v;
-            }
-            lp = Some((a, b + (b - a - 1)));
+    if fx.ping_pong
+        && let Some((a, b)) = lp.filter(|&(a, b)| a + 1 < b)
+    {
+        for side in s.iter_mut() {
+            let mut v = Vec::with_capacity(side.len() + b - a - 1);
+            v.extend_from_slice(&side[..=b]);
+            v.extend(side[a + 1..b].iter().rev());
+            v.extend_from_slice(&side[b + 1..]);
+            *side = v;
         }
+        lp = Some((a, b + (b - a - 1)));
     }
     // 6. The effects, only on more than three frames.
     if s[0].len() > 3 {
@@ -276,18 +276,19 @@ fn convert(s: &Sides, lp: Option<(usize, usize)>, ratio: f64) -> (Sides, Option<
     };
     let mut w = [0.0f32; 2 * CONVERT_N];
     let mut out: Sides = [vec![0.0; frames], vec![0.0; frames]];
-    for k in 0..frames {
+    let [left, right] = &mut out;
+    for (k, (left, right)) in left.iter_mut().zip(right.iter_mut()).enumerate() {
         // (Haze) The read position as a product; FL sums it call by call (audio/sampler.md).
         let pos = k as f64 * r;
         let k0 = pos.floor();
         resample::weights(pos - k0, r, CONVERT_N, Quality::Exact, &mut w);
         let first = k0 as i64 - CONVERT_N as i64 + 1;
-        for (c, side) in s.iter().enumerate() {
+        for (side, output) in s.iter().zip([left, right]) {
             let mut acc = 0.0f32;
             for (t, &wt) in w.iter().enumerate() {
                 acc += side[at(first + t as i64)] * wt;
             }
-            out[c][k] = acc;
+            *output = acc;
         }
     }
     let lp =
@@ -358,8 +359,8 @@ fn effects(s: &mut Sides, lp: &mut Option<(usize, usize)>, fx: &SampleFx, src: &
             let t: Vec<f32> = if pogo { side.clone() } else { Vec::new() };
             let mut phase = c as f64 * 4096.0;
             let (mut v, mut o) = (0.0f64, 0.0f64);
-            for k in 0..n {
-                let mut x = side[k];
+            for (k, sample) in side[..n].iter_mut().enumerate() {
+                let mut x = *sample;
                 if pogo {
                     x = pogo_read(&t, k, mf, fx.pogo, pogo_b);
                 }
@@ -393,7 +394,7 @@ fn effects(s: &mut Sides, lp: &mut Option<(usize, usize)>, fx: &SampleFx, src: &
                 if clip {
                     x = x.clamp(-1.0, 1.0);
                 }
-                side[k] = x;
+                *sample = x;
             }
         }
     }
@@ -411,9 +412,10 @@ fn effects(s: &mut Sides, lp: &mut Option<(usize, usize)>, fx: &SampleFx, src: &
     // Fade stereo.
     if fx.flags & SampleFx::FADE_STEREO != 0 {
         let w = (PI / 2.0) / (n - 1) as f64;
-        for k in 0..n {
-            s[0][k] = (f64::from(s[0][k]) * (k as f64 * w).cos()) as f32;
-            s[1][k] = (f64::from(s[1][k]) * ((n - 1 - k) as f64 * w).cos()) as f32;
+        let [left, right] = s;
+        for (k, (left, right)) in left[..n].iter_mut().zip(right[..n].iter_mut()).enumerate() {
+            *left = (f64::from(*left) * (k as f64 * w).cos()) as f32;
+            *right = (f64::from(*right) * ((n - 1 - k) as f64 * w).cos()) as f32;
         }
     }
     // Remove DC.
@@ -440,22 +442,22 @@ fn effects(s: &mut Sides, lp: &mut Option<(usize, usize)>, fx: &SampleFx, src: &
         }
     }
     // Crossfade.
-    if fx.crossfade > 0 {
-        if let Some((a, b)) = *lp {
-            let l = ((b - a + 1) as u64 * u64::from(fx.crossfade) / 2048) as usize;
-            if l > 0 && b + 1 >= l {
-                let inv = 1.0 / l as f64;
-                for side in s.iter_mut() {
-                    for k in 0..l {
-                        let t = k as f64 * inv;
-                        let (d, from) = (b + 1 - l + k, a + k);
-                        if from < side.len() {
-                            side[d] = (f64::from(side[d]) * (1.0 - t) + f64::from(side[from]) * t) as f32;
-                        }
+    if fx.crossfade > 0
+        && let Some((a, b)) = *lp
+    {
+        let l = ((b - a + 1) as u64 * u64::from(fx.crossfade) / 2048) as usize;
+        if l > 0 && b + 1 >= l {
+            let inv = 1.0 / l as f64;
+            for side in s.iter_mut() {
+                for k in 0..l {
+                    let t = k as f64 * inv;
+                    let (d, from) = (b + 1 - l + k, a + k);
+                    if from < side.len() {
+                        side[d] = (f64::from(side[d]) * (1.0 - t) + f64::from(side[from]) * t) as f32;
                     }
                 }
-                *lp = Some(((a + l).min(b), b));
             }
+            *lp = Some(((a + l).min(b), b));
         }
     }
     // Swap stereo.

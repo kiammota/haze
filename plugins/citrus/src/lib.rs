@@ -6,7 +6,6 @@
 //! It plays Sytrus patches: a project's or preset's state is loaded as it is stored and kept byte for byte.
 //!
 // spec: plugins/citrus.md, plugins/sytrus.md, plugins/sytrus-effects.md, plugins/plugin-formats.md
-#![allow(semicolon_in_expressions_from_non_local_macros)]
 
 pub mod ctl;
 pub use dsp::curve;
@@ -65,7 +64,7 @@ fn hex(b: &[u8]) -> String {
 
 fn from_hex(t: &str) -> Option<Vec<u8>> {
     let t = t.as_bytes();
-    if t.len() % 2 != 0 {
+    if !t.len().is_multiple_of(2) {
         return None;
     }
     t.chunks(2).map(|c| u8::from_str_radix(std::str::from_utf8(c).ok()?, 16).ok()).collect()
@@ -272,15 +271,14 @@ impl CitrusPlugin {
 
     /// The editor's latest edit of the state in use, and the notes its keyboard plays.
     fn pick_up_edits(&mut self) {
-        if let Ok(mut e) = self.params.edit.try_lock() {
-            if let Some((v, p)) = e.take() {
-                if v == self.seen {
-                    self.engine.edit(p);
-                    if self.engine.voices() == 0 {
-                        self.held.clear();
-                        self.ringing.clear();
-                    }
-                }
+        if let Ok(mut e) = self.params.edit.try_lock()
+            && let Some((v, p)) = e.take()
+            && v == self.seen
+        {
+            self.engine.edit(p);
+            if self.engine.voices() == 0 {
+                self.held.clear();
+                self.ringing.clear();
             }
         }
         if let Ok(mut q) = self.params.previews.try_lock() {

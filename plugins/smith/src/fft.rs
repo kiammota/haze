@@ -61,6 +61,10 @@ impl Ifft {
         self.plan.len
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.plan.len == 0
+    }
+
     /// The passes a transform takes.
     pub fn passes(&self) -> usize {
         ((self.plan.len / 2).trailing_zeros() as usize).div_ceil(2)
