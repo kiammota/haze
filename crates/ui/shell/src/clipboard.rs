@@ -101,8 +101,10 @@ fn write_text(native: &mut Option<arboard::Clipboard>, value: &str) -> Result<()
 fn read_files(request: u64) -> ClipboardEvent {
     #[cfg(target_os = "linux")]
     {
-        if let Some(paths) = read_wayland_files() {
-            return ClipboardEvent::Files { request, paths };
+        match read_wayland_files() {
+            Ok(Some(paths)) => return ClipboardEvent::Files { request, paths },
+            Ok(None) => {}
+            Err(message) => return ClipboardEvent::Failed { request, message },
         }
     }
     // X11 file managers commonly publish URI lists in the ordinary text
@@ -116,22 +118,60 @@ fn read_files(request: u64) -> ClipboardEvent {
 }
 
 #[cfg(target_os = "linux")]
-fn read_wayland_files() -> Option<Vec<PathBuf>> {
+fn read_wayland_files() -> Result<Option<Vec<PathBuf>>, String> {
     use std::io::Read;
     use wl_clipboard_rs::paste::{ClipboardType, MimeType, Seat};
 
-    let (mut stream, mime) = wl_clipboard_rs::paste::get_contents(
-        ClipboardType::Regular,
-        Seat::Unspecified,
-        MimeType::Specific("text/uri-list"),
-    )
-    .ok()?;
-    if mime != "text/uri-list" {
-        return None;
+    let offered = match wl_clipboard_rs::paste::get_mime_types(ClipboardType::Regular, Seat::Unspecified) {
+        Ok(offered) => offered,
+        Err(wl_clipboard_rs::paste::Error::NoSeats | wl_clipboard_rs::paste::Error::ClipboardEmpty) => return Ok(None),
+        Err(error) => return Err(error.to_string()),
+    };
+    let mut last_error = None;
+    for mime in ["text/uri-list", "x-special/gnome-copied-files", "text/plain"] {
+        if !offered.contains(mime) {
+            continue;
+        }
+        let (mut stream, selected) = match wl_clipboard_rs::paste::get_contents(
+            ClipboardType::Regular,
+            Seat::Unspecified,
+            MimeType::Specific(mime),
+        ) {
+            Ok(pair) => pair,
+            Err(error) => {
+                last_error = Some(error.to_string());
+                continue;
+            }
+        };
+        if selected != mime {
+            continue;
+        }
+        let mut bytes = Vec::new();
+        if let Err(error) = stream.read_to_end(&mut bytes) {
+            last_error = Some(error.to_string());
+            continue;
+        }
+        let paths = if mime == "x-special/gnome-copied-files" {
+            parse_gnome_copied_files(&bytes)
+        } else {
+            parse_uri_list(&bytes)
+        };
+        if !paths.is_empty() {
+            return Ok(Some(paths));
+        }
     }
-    let mut bytes = Vec::new();
-    stream.read_to_end(&mut bytes).ok()?;
-    Some(parse_uri_list(&bytes))
+    if let Some(error) = last_error { Err(error) } else { Ok(None) }
+}
+
+/// Decode GNOME's file clipboard form (`copy` or `cut` followed by a URI list).
+pub fn parse_gnome_copied_files(bytes: &[u8]) -> Vec<PathBuf> {
+    let Some(separator) = bytes.iter().position(|b| *b == b'\n') else { return Vec::new() };
+    let (mode, rest) = bytes.split_at(separator);
+    let uris = &rest[1..];
+    if !matches!(mode.strip_suffix(b"\r").unwrap_or(mode), b"copy" | b"cut") {
+        return Vec::new();
+    }
+    parse_uri_list(uris)
 }
 
 /// Decode RFC 2483 URI-list file references, preserving non-UTF-8 path bytes
@@ -156,6 +196,9 @@ pub fn parse_uri_list(bytes: &[u8]) -> Vec<PathBuf> {
             continue;
         };
         if !host.is_empty() && host != b"localhost" {
+            continue;
+        }
+        if encoded_path.iter().any(|b| matches!(b, b'?' | b'#')) {
             continue;
         }
         if encoded_path.windows(1).enumerate().any(|(i, b)| {
@@ -194,5 +237,27 @@ mod tests {
     fn uri_list_rejects_remote_and_malformed_entries() {
         let got = parse_uri_list(b"file://server/share.mp3\nfile:///tmp/%QQ.wav\nhttps://example.com/a.wav\n");
         assert!(got.is_empty());
+    }
+
+    #[test]
+    fn uri_list_accepts_localhost_and_decodes_control_and_hash_bytes() {
+        let got = parse_uri_list(b"file://localhost/tmp/line%0Abreak%23.wav\n");
+        assert_eq!(got, vec![PathBuf::from("/tmp/line\nbreak#.wav")]);
+    }
+
+    #[test]
+    fn gnome_file_clipboard_decodes_uri_list_and_preserves_order() {
+        let got = parse_gnome_copied_files(b"copy\nfile:///tmp/one%20file.wav\nfile:///tmp/two%20file.flac\n");
+        assert_eq!(got, vec![PathBuf::from("/tmp/one file.wav"), PathBuf::from("/tmp/two file.flac")]);
+        assert!(parse_gnome_copied_files(b"move\nfile:///tmp/a.wav\n").is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn uri_list_preserves_non_utf8_path_bytes() {
+        use std::os::unix::ffi::OsStrExt;
+
+        let got = parse_uri_list(b"file:///tmp/name%FF.wav\n");
+        assert_eq!(got[0].as_os_str().as_bytes(), b"/tmp/name\xff.wav");
     }
 }

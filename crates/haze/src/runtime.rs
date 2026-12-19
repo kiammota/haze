@@ -85,7 +85,7 @@ pub(crate) struct Runtime {
     #[cfg(target_os = "linux")]
     file_transfer: Option<shell::file_transfer::FileTransfer>,
     clipboard: Option<shell::clipboard::Clipboard>,
-    pending_paste: Option<(u64, Option<::app::app::Win>, u64)>,
+    pending_paste: std::collections::HashMap<u64, (Option<::app::app::Win>, u64)>,
     input_sequence: u64,
     cache_trim_at: Option<Instant>,
     cache_trimmed_since_activity: bool,
@@ -938,7 +938,7 @@ impl Runtime {
         for request in ::app::text_clipboard::take_requests() {
             match request {
                 R::ReadText(id) => {
-                    self.pending_paste = Some((id, on, self.input_sequence));
+                    self.pending_paste.insert(id, (on, self.input_sequence));
                     let _ = clipboard.read_text(id);
                 }
                 R::WriteText(value) => {
@@ -955,9 +955,9 @@ impl Runtime {
         for event in events {
             match event {
                 E::Text { request, value } => {
-                    let Some((pending, _, input_sequence)) = self.pending_paste else { continue };
-                    if pending != request || input_sequence != self.input_sequence {
-                        self.pending_paste = None;
+                    let Some((on, input_sequence)) = self.pending_paste.get(&request).copied() else { continue };
+                    if input_sequence != self.input_sequence {
+                        self.pending_paste.remove(&request);
                         continue;
                     }
                     if value.as_deref().is_none_or(str::is_empty) {
@@ -966,26 +966,31 @@ impl Runtime {
                         }
                         continue;
                     }
-                    let Some((_, on, _)) = self.pending_paste.take() else { continue };
+                    self.pending_paste.remove(&request);
                     ::app::text_clipboard::complete_read(request, value);
+                    ::app::text_clipboard::begin_replay(request);
                     self.app.key_on(on, &::app::keys::Key::Character("v".into()), true, false);
+                    ::app::text_clipboard::end_replay();
                     self.dispatch_clipboard_requests(on);
                     changed = true;
                 }
                 E::Files { request, paths } => {
-                    let Some((pending, on, input_sequence)) = self.pending_paste.take() else { continue };
-                    if pending != request || input_sequence != self.input_sequence {
+                    let Some((on, input_sequence)) = self.pending_paste.remove(&request) else { continue };
+                    if input_sequence != self.input_sequence {
                         continue;
                     }
                     let text = (!paths.is_empty()).then(|| {
                         paths.iter().map(|path| path.to_string_lossy()).collect::<Vec<_>>().join("\n")
                     });
                     ::app::text_clipboard::complete_read(request, text);
+                    ::app::text_clipboard::begin_replay(request);
                     self.app.key_on(on, &::app::keys::Key::Character("v".into()), true, false);
+                    ::app::text_clipboard::end_replay();
                     self.dispatch_clipboard_requests(on);
                     changed = true;
                 }
-                E::Failed { message, .. } => {
+                E::Failed { request, message } => {
+                    self.pending_paste.remove(&request);
                     self.app.state.message = Some(format!("Could not access the system clipboard: {message}"));
                     self.app.invalidate();
                     changed = true;
@@ -1198,7 +1203,7 @@ impl ApplicationHandler for Runtime {
                 | WindowEvent::Touch(_)
         ) {
             self.input_sequence = self.input_sequence.wrapping_add(1);
-            self.pending_paste = None;
+            self.pending_paste.clear();
         }
         if shell::events::classify(&event) != shell::events::EventKind::Redraw {
             self.note_cache_activity();
@@ -2445,7 +2450,7 @@ pub(crate) fn run() {
         #[cfg(target_os = "linux")]
         file_transfer: None,
         clipboard: None,
-        pending_paste: None,
+        pending_paste: std::collections::HashMap::new(),
         input_sequence: 0,
         cache_trim_at: None,
         cache_trimmed_since_activity: false,

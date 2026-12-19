@@ -6,7 +6,7 @@
 //! Desktop transfers are handed to `shell` and completed by the app event loop.
 
 #[cfg(not(test))]
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 #[cfg(not(test))]
 use std::sync::{
     Mutex, OnceLock,
@@ -16,6 +16,11 @@ use std::sync::{
 #[cfg(test)]
 thread_local! {
     static OWN: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(not(test))]
+thread_local! {
+    static REPLAYING: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
 }
 
 #[cfg(not(test))]
@@ -38,9 +43,9 @@ fn next_id() -> u64 {
 }
 
 #[cfg(not(test))]
-fn ready() -> &'static Mutex<VecDeque<(u64, Option<String>)>> {
-    static READY: OnceLock<Mutex<VecDeque<(u64, Option<String>)>>> = OnceLock::new();
-    READY.get_or_init(|| Mutex::new(VecDeque::new()))
+fn ready() -> &'static Mutex<HashMap<u64, Option<String>>> {
+    static READY: OnceLock<Mutex<HashMap<u64, Option<String>>>> = OnceLock::new();
+    READY.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 /// The clipboard's text, if it holds any. A desktop read is queued instead of waiting here.
@@ -52,7 +57,8 @@ pub fn get() -> Option<String> {
 
     #[cfg(not(test))]
     {
-        if let Some((_, value)) = ready().lock().expect("clipboard result lock").pop_front() {
+        if let Some(id) = REPLAYING.with(std::cell::Cell::get) {
+            let value = ready().lock().expect("clipboard result lock").remove(&id).flatten();
             return value.filter(|s| !s.is_empty());
         }
         let id = next_id();
@@ -82,7 +88,18 @@ pub fn take_requests() -> Vec<DesktopRequest> {
 /// Completes a pending paste. The runtime replays Ctrl+V only after checking its focus token.
 #[cfg(not(test))]
 pub fn complete_read(id: u64, value: Option<String>) {
-    ready().lock().expect("clipboard result lock").push_back((id, value));
+    ready().lock().expect("clipboard result lock").insert(id, value);
+}
+
+/// Binds the synthetic Ctrl+V replay to the exact asynchronous response.
+#[cfg(not(test))]
+pub fn begin_replay(id: u64) {
+    REPLAYING.with(|current| current.set(Some(id)));
+}
+
+#[cfg(not(test))]
+pub fn end_replay() {
+    REPLAYING.with(|current| current.set(None));
 }
 
 /// The text a one-line box takes from a paste: its first nonblank line, without a trailing line break.
