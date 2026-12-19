@@ -285,3 +285,134 @@ fn confidence_distinguishes_periodic_audio_from_noise_and_silence() {
     assert!(!voiced.is_empty() && !noise.is_empty());
     assert!(average(&voiced) > 0.95 && average(&noise) < 0.05);
 }
+
+#[test]
+fn steady_in_tune_voice_does_not_chatter_between_dry_and_psola() {
+    for rate in [44100.0, 48000.0, 96000.0] {
+        let mut tune = Tune::new(rate);
+        let latency = tune.latency();
+        let input: Vec<_> = (0..(rate * 0.6) as usize)
+            .map(|i| {
+                let p = TAU * 440.0 * i as f32 / rate;
+                0.75 * p.sin() + 0.15 * (2.0 * p).sin() + 0.05 * (3.0 * p).cos()
+            })
+            .collect();
+        let settings = Settings { aggressive: true, ..hard() };
+        let output: Vec<_> = input.iter().map(|&x| tune.process([x; 2], settings, None).0[0]).collect();
+        let start = (rate * 0.25) as usize;
+        let error = (start..output.len()).map(|i| (output[i] - input[i - latency]).abs()).fold(0.0_f32, f32::max);
+        eprintln!("{rate} Hz: steady unity error {error}");
+        assert!(error < 0.001, "unity correction modulates the signal: {error}");
+    }
+}
+
+#[test]
+fn overlap_add_preserves_headroom_and_delayed_bypass_at_all_rates() {
+    for rate in [22050.0, 44100.0, 48000.0, 96000.0, 192000.0] {
+        for level in [0.98, 1.25] {
+            let input: Vec<_> = (0..(rate * 0.18) as usize)
+                .map(|i| {
+                    let phase = TAU * 173.0 * i as f32 / rate;
+                    level * (0.75 * phase.sin() + 0.2 * (2.0 * phase).sin() + 0.05 * (3.0 * phase).cos())
+                })
+                .collect();
+            let peak = input.iter().map(|v| v.abs()).fold(0.0_f32, f32::max);
+            for transpose in [-12.0, 0.0, 7.0, 12.0] {
+                let mut tune = Tune::new(rate);
+                let mut bypass = Tune::new(rate);
+                let latency = tune.latency();
+                let mut out_peak = 0.0_f32;
+                let mut difference = 0.0_f32;
+                for (i, &x) in input.iter().enumerate() {
+                    let y = tune.process([x, x * 0.7], Settings { transpose, ..hard() }, None).0;
+                    let dry = bypass.process([x, x * 0.7], Settings { mask: 0, ..hard() }, None).0;
+                    let reference = i.checked_sub(latency).map_or(0.0, |j| input[j]);
+                    assert_eq!(dry, [reference, reference * 0.7]);
+                    assert!(y.iter().all(|v| v.is_finite()));
+                    out_peak = out_peak.max(y[0].abs()).max(y[1].abs());
+                    difference = difference.max((y[0] - reference).abs());
+                }
+                assert!(out_peak <= peak + 0.00001, "{rate} Hz, {transpose} st: {out_peak} > {peak}");
+                if transpose != 0.0 {
+                    assert!(difference > 0.05, "pitch correction did not engage at {rate} Hz");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn pitch_target_and_bypass_transitions_do_not_click() {
+    for rate in [44100.0, 48000.0, 96000.0] {
+        let mut tune = Tune::new(rate);
+        let mut previous = 0.0;
+        let mut step = 0.0_f32;
+        for i in 0..(rate * 0.6) as usize {
+            let phase = TAU * 220.0 * i as f32 / rate;
+            let x = 0.75 * phase.sin() + 0.1 * (2.0 * phase).sin();
+            let active = (i / (rate * 0.05) as usize) % 2 == 0;
+            let settings = Settings { mask: 0, transpose: if active { 12.0 } else { 0.0 }, ..hard() };
+            let y = tune.process([x; 2], settings, None).0[0];
+            if i > tune.latency() + (rate * 0.05) as usize {
+                step = step.max((y - previous).abs());
+            }
+            previous = y;
+        }
+        eprintln!("{rate} Hz: target/bypass max sample step {step}");
+        assert!(step < 0.15, "audible target transition at {rate} Hz: {step}");
+    }
+}
+
+/// Optional real recording: mono, 48 kHz, little-endian float32 PCM. See docs/haze-tune.md.
+#[test]
+#[ignore = "requires HAZE_TUNE_VOICE_F32 recording"]
+fn recorded_voice_preserves_headroom_and_bypass() {
+    let path = std::env::var_os("HAZE_TUNE_VOICE_F32").expect("set HAZE_TUNE_VOICE_F32");
+    let bytes = std::fs::read(path).unwrap();
+    assert_eq!(bytes.len() % 4, 0);
+    let mut input: Vec<_> = bytes.chunks_exact(4).map(|v| f32::from_le_bytes(v.try_into().unwrap())).collect();
+    assert!(input.len() >= 48000 && input.iter().all(|x| x.is_finite()));
+    let original_peak = input.iter().map(|x| x.abs()).fold(0.0_f32, f32::max);
+    assert!(original_peak > 0.0);
+    // Stress the processor near full scale without changing its gain settings.
+    for sample in &mut input {
+        *sample *= 0.95 / original_peak;
+    }
+    let peak = input.iter().map(|x| x.abs()).fold(0.0_f32, f32::max);
+    let input_step = input.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0_f32, f32::max);
+    let input_curvature = input.windows(3).map(|w| (w[2] - 2.0 * w[1] + w[0]).abs()).fold(0.0_f32, f32::max);
+    for transpose in [-12.0, 0.0, 7.0, 12.0] {
+        let mut tune = Tune::new(48000.0);
+        let mut bypass = Tune::new(48000.0);
+        let latency = tune.latency();
+        let mut out_peak = 0.0_f32;
+        let mut step = 0.0_f32;
+        let mut previous = 0.0;
+        let mut before_previous = 0.0;
+        let mut curvature = 0.0_f32;
+        let mut voiced = 0;
+        let mut difference = 0.0_f32;
+        for (i, &x) in input.iter().enumerate() {
+            let (frame, pitch) = tune.process([x; 2], Settings { transpose, ..hard() }, None);
+            let y = frame[0];
+            voiced += usize::from(pitch.is_some_and(|p| p.input > 0.0));
+            let dry = bypass.process([x; 2], Settings { mask: 0, ..hard() }, None).0[0];
+            assert_eq!(dry, i.checked_sub(latency).map_or(0.0, |j| input[j]));
+            assert!(y.is_finite());
+            difference = difference.max((y - dry).abs());
+            out_peak = out_peak.max(y.abs());
+            step = step.max((y - previous).abs());
+            curvature = curvature.max((y - 2.0 * previous + before_previous).abs());
+            before_previous = previous;
+            previous = y;
+        }
+        eprintln!(
+            "transpose {transpose}: source peak {original_peak}, input/bypass peak {peak}, output peak {out_peak}, input step {input_step}, output step {step}, input curvature {input_curvature}, output curvature {curvature}, voiced hops {voiced}"
+        );
+        assert!(voiced > 0, "recording has no detected voiced frames");
+        if transpose == 7.0 {
+            assert!(difference > 0.01, "voice correction did not engage");
+        }
+        assert!(out_peak <= peak + 0.00001, "unexpected gain or clipping");
+    }
+}

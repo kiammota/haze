@@ -54,6 +54,29 @@ Na validação de ponta a ponta, o Haze em Release abriu um FLP de teste com um 
 
 ## Testes
 
+### Continuidade e headroom
+
+O primeiro grão agora preserva a fase do sinal de entrada. Antes, a busca por
+cruzamentos de zero deslocava a fase do caminho corrigido em relação ao seco.
+Com pequenas variações na estimativa de pitch, a troca entre os caminhos podia
+produzir grandes saltos mesmo em uma nota afinada. O teste
+`steady_in_tune_voice_does_not_chatter_between_dry_and_psola` compara a saída
+com a entrada atrasada. O teste `overlap_add_preserves_headroom_and_delayed_bypass_at_all_rates`
+verifica picos e bypass em sinais próximos e acima de 0 dBFS, sem limitar o sinal.
+
+Para medir uma gravação autorizada, converta-a para PCM mono float32 a 48 kHz e
+aponte `HAZE_TUNE_VOICE_F32` para o arquivo bruto. O teste é opcional e verifica
+picos, bypass e aplicação da correção com a entrada de teste ajustada a 0,95.
+
+```powershell
+ffmpeg -i voice.wav -ac 1 -ar 48000 -f f32le voice.f32
+$env:HAZE_TUNE_VOICE_F32 = (Resolve-Path voice.f32).Path
+cargo test -p haze-tune --lib recorded_voice_preserves_headroom -- --ignored --nocapture
+```
+
+O teste automatizado não substitui a escuta de transições, consoantes e
+transposições extremas em material vocal.
+
 ```powershell
 cargo test -p haze-tune -- --nocapture
 $env:HAZE_PITCHER_DEMOS = "C:/Program Files/Image-Line/FL Studio 2026/Data"

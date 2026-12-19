@@ -95,6 +95,7 @@ pub struct Tune {
     sustained: f32,
     pitch_center: f32,
     epoch: Option<f64>,
+    phase_offset: f64,
     next_grain: Option<f64>,
     grains: [Grain; GRAINS],
     grain_index: usize,
@@ -133,6 +134,7 @@ impl Tune {
             sustained: 0.0,
             pitch_center: 0.0,
             epoch: None,
+            phase_offset: 0.0,
             next_grain: None,
             grains: [Grain::default(); GRAINS],
             grain_index: 0,
@@ -160,6 +162,7 @@ impl Tune {
         self.formant_ratio = 1.0;
         self.target = None;
         self.epoch = None;
+        self.phase_offset = 0.0;
         self.next_grain = None;
         self.grains.fill(Grain::default());
         self.grain_index = 0;
@@ -278,7 +281,7 @@ impl Tune {
             return;
         };
         let period = f64::from(self.period);
-        let predicted = self.epoch.map_or(center, |e| e + ((center - e) / period).round() * period);
+        let predicted = self.epoch.map_or(center, |e| e + ((center - self.phase_offset - e) / period).round() * period);
         // Keep the phase grid anchored to the waveform. The strongest positive slope near a
         // predicted rising crossing is much less sensitive to vibrato than integrating F0.
         let init = self.epoch.is_none();
@@ -297,7 +300,13 @@ impl Tune {
                 }
             }
         }
+        // Anchor the synthesis phase to the unshifted signal on entry. A
+        // zero-crossing alone has an arbitrary offset from the dry path.
+        if init {
+            self.phase_offset = center - source;
+        }
         self.epoch = Some(source);
+        let source = source + self.phase_offset;
         // If the support grew since the preceding grain, this one may have
         // been scheduled inside its window. Fade it in from zero at insertion.
         let late = (f64::from(width) - (center - now)).max(0.0);
