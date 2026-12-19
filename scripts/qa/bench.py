@@ -7,6 +7,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 import platform
 import re
@@ -23,6 +24,7 @@ METRIC = re.compile(r"QA_METRIC ([a-z0-9_]+) ([0-9]+(?:\.[0-9]+)?)")
 FRAMES = re.compile(
     r"input p50 ([\d.]+) p95 ([\d.]+), paint p50 ([\d.]+) p95 ([\d.]+) max ([\d.]+)"
 )
+PLAYBACK = re.compile(r"Play-to-signal ms: (\[[^\]]+\]); underruns (\d+)")
 
 
 def parse_metrics(output):
@@ -32,6 +34,17 @@ def parse_metrics(output):
             ("input_p50_ms", "input_p95_ms", "paint_p50_ms", "paint_p95_ms", "paint_max_ms"),
             map(float, match.groups()),
         ))
+    if match := PLAYBACK.search(output):
+        times = json.loads(match.group(1))
+        if not times or any(not isinstance(t, (int, float)) or not math.isfinite(t) or t <= 0 for t in times):
+            raise ValueError("invalid playback latency samples")
+        times.sort()
+        metrics.update({
+            "play_signal_p50_ms": statistics.median(times),
+            "play_signal_p95_ms": times[math.ceil(0.95 * len(times)) - 1],
+            "play_signal_max_ms": times[-1],
+            "play_underruns": int(match.group(2)),
+        })
     return metrics
 
 
@@ -50,8 +63,8 @@ def command_output(args):
     return result.stdout.strip()
 
 
-def build_tests(timeout=600):
-    command = ["cargo", "test", "--locked", "-p", "app", "--lib", "--no-run", "--message-format=json"]
+def build_tests(timeout=600, package="app"):
+    command = ["cargo", "test", "--locked", "-p", package, "--lib", "--no-run", "--message-format=json"]
     build = capture(command, timeout=timeout)
     if build.returncode:
         raise RuntimeError(f"cargo could not build the benchmark tests: {build.stderr[-6000:]}")
@@ -61,9 +74,9 @@ def build_tests(timeout=600):
         except json.JSONDecodeError:
             continue
         if (item.get("reason") == "compiler-artifact" and item.get("executable")
-                and item.get("profile", {}).get("test") and item["target"]["name"] == "app"):
+                and item.get("profile", {}).get("test") and item["target"]["name"] == package):
             return Path(item["executable"])
-    raise RuntimeError("cargo did not report the app test executable")
+    raise RuntimeError(f"cargo did not report the {package} test executable")
 
 
 def find_test(executable, suffix):
@@ -182,7 +195,8 @@ def compare(report, baseline, threshold):
             raise ValueError(f"baseline metrics differ for {case}")
         for name, current in result["median"].items():
             old = previous[name]
-            floor = 1_048_576 if name.endswith("_bytes") else 2.0 if name.endswith("_pct") else 0.05 if name.endswith("_seconds") else 1.0
+            floor = (0.0 if name == "play_underruns" else 1_048_576 if name.endswith("_bytes") else
+                     2.0 if name.endswith("_pct") else 0.05 if name.endswith("_seconds") else 1.0)
             if current > old + max(abs(old) * threshold, floor):
                 regressions.append(f"{case} {name}: {old:.3f} -> {current:.3f}")
     return regressions
@@ -194,6 +208,7 @@ def main():
     parser.add_argument("--project", action="append", default=[], type=Path, help="HZ or FLP project to open and render")
     parser.add_argument("--repeat", type=int, default=3)
     parser.add_argument("--audio-seconds", type=int, default=10)
+    parser.add_argument("--playback", action="store_true", help="Measure Play to signal on the simulated audio device")
     parser.add_argument("--timeout", type=int, default=600)
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--threshold", type=float, default=0.20)
@@ -206,12 +221,17 @@ def main():
     configuration = {
         "schema": 1, "system": platform.system(), "release": platform.release(), "machine": platform.machine(),
         "host": platform.node(), "cpu_count": os.cpu_count(), "rustc": command_output(["rustc", "--version"]),
-        "audio_seconds": args.audio_seconds, "audio_rate": 48000, "repeat": args.repeat,
+        "audio_seconds": args.audio_seconds, "audio_rate": 48000, "repeat": args.repeat, "playback": args.playback,
         "projects": [file_hash(path) for path in projects], "profile": "dev-test",
     }
     revision = command_output(["git", "rev-parse", "HEAD"])
     executable = build_tests(args.timeout)
+    executables = {"app": executable}
+    if args.playback:
+        executables["session"] = build_tests(args.timeout, package="session")
     cases = [("playlist", "profile_playlist_frames", {})]
+    if args.playback:
+        cases.append(("playback", "profile_play_after_idle", {}))
     for index, path in enumerate(projects):
         cases.extend([(f"project_{index}_open", "open_bench::open_load", {"OS_OPEN_BENCH": str(path)}),
                       (f"project_{index}_audio", "audio_bench::audio_load", {
@@ -221,11 +241,12 @@ def main():
     report = {"configuration": configuration, "commit": revision, "worktree_dirty": dirty, "cases": {}}
     with tempfile.TemporaryDirectory(prefix="haze-qa-") as profile:
         for name, suffix, overrides in cases:
-            test = find_test(executable, suffix)
+            test_executable = executables["session" if name == "playback" else "app"]
+            test = find_test(test_executable, suffix)
             env = {key: value for key, value in os.environ.items()
                    if not key.startswith(("OS_OPEN_BENCH", "OS_AUDIO_BENCH", "OS_MIX_"))}
             env.update({"HAZE_USER_DIR": profile, **overrides})
-            samples = [run_test(executable, test, env, args.timeout) for _ in range(args.repeat)]
+            samples = [run_test(test_executable, test, env, args.timeout) for _ in range(args.repeat)]
             keys = samples[0].keys()
             if any(sample.keys() != keys for sample in samples):
                 raise RuntimeError(f"inconsistent resource metrics in {name}")

@@ -21,6 +21,7 @@ Run the offscreen Playlist benchmark and optionally open and render existing HZ 
 python -m scripts.qa.bench --output artifacts/qa-before.json --project /path/to/song.hz --project /path/to/song.flp
 python -m scripts.qa.bench --output artifacts/qa-after.json --project /path/to/song.hz --project /path/to/song.flp --baseline artifacts/qa-before.json
 python -m unittest discover -s scripts/qa -p "test_*.py"
+python -m scripts.qa.bench --output artifacts/qa-playback.json --playback --repeat 1
 ```
 
 The runner builds the app test executable before timing. Each case runs three times by default and reports medians,
@@ -34,6 +35,11 @@ loaded state, settled time and longest tick or paint. Audio metrics render throu
 physical device. The runner samples the test process's peak RSS, threads and handles where supported. Linux CPU time
 includes reaped children. Windows CPU time is read from the process. macOS reports sampled RSS only. These metrics
 do not include GPU utilization, presentation pacing, or real device latency.
+
+`--playback` additionally measures Play to a nonzero master signal after idle on the 48 kHz, 256-frame simulated device.
+It reports the median, nearest-rank 95th percentile, maximum and underruns across eight starts per run. The transport
+is prepared before the first start and reused for subsequent starts. Physical device and acoustic latency require
+loopback measurement.
 
 For native frame timing, set `OS_FRAMES` to a file when running Haze in a separate, authorized desktop session. The
 `scripts.bench.resources` and `scripts.bench.play_stop` capture process metrics and optional Windows GPU counters.

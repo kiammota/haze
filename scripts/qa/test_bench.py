@@ -2,13 +2,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # This file is part of Haze.
 
+import json
 import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
-from scripts.qa.bench import compare, parse_metrics, run_test
+from scripts.qa.bench import build_tests, compare, parse_metrics, run_test
 
 
 def report(value, configuration=None):
@@ -25,10 +28,32 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(metrics["paint_max_ms"], 3.0)
         self.assertEqual(metrics["open_loaded_ms"], 42.125)
 
+    def test_parse_playback_latency_and_underruns(self):
+        output = "simulated output, Play-to-signal ms: [9.1, 7.4, 8.2]; underruns 2"
+        metrics = parse_metrics(output)
+        self.assertEqual(metrics["play_signal_p50_ms"], 8.2)
+        self.assertEqual(metrics["play_signal_p95_ms"], 9.1)
+        self.assertEqual(metrics["play_underruns"], 2)
+        with self.assertRaises(ValueError):
+            parse_metrics("Play-to-signal ms: [0.0]; underruns 0")
+
+    def test_build_selects_requested_test_executable(self):
+        artifacts = [{"reason": "compiler-artifact", "executable": f"{name}-test",
+                      "profile": {"test": True}, "target": {"name": name}}
+                     for name in ("app", "session")]
+        result = SimpleNamespace(returncode=0, stdout="\n".join(map(json.dumps, artifacts)), stderr="")
+        with patch("scripts.qa.bench.capture", return_value=result) as capture:
+            self.assertEqual(build_tests(30, package="session"), Path("session-test"))
+        self.assertIn("session", capture.call_args.args[0])
+
     def test_comparison_detects_regressions_and_tolerates_noise(self):
         self.assertEqual(compare(report(10.8), report(10), 0.2), [])
         self.assertEqual(len(compare(report(13), report(10), 0.2)), 1)
         self.assertEqual(compare(report(1.5), report(1), 0.2), [])
+        current, previous = report(1), report(1)
+        current["cases"]["playlist"]["median"]["play_underruns"] = 1
+        previous["cases"]["playlist"]["median"]["play_underruns"] = 0
+        self.assertEqual(len(compare(current, previous, 0.2)), 1)
 
     def test_comparison_rejects_different_environments_or_metrics(self):
         with self.assertRaises(ValueError):
