@@ -838,29 +838,31 @@ fn write_atomic_impl(
         let plugin_index_bytes = serde_json::to_vec_pretty(&plugin_index).map_err(|e| e.to_string())?;
         write_entry(&mut zip, "plugins/index.json", &plugin_index_bytes, &mut chunks, "plugin-index", 1)?;
 
-        let mut asset_dedup = BTreeMap::<String, PreparedAsset>::new();
+        let mut asset_dedup = BTreeMap::<String, (PreparedAsset, String, &str)>::new();
+        let mut asset_hashes = Vec::with_capacity(assets.len());
         for asset in assets {
             if asset.data.len() as u64 > limits::LIMITS.max_asset_bytes {
                 return Err("HZ asset exceeds the safe size limit".into());
             }
-            let prepared = prepare_asset(asset);
-            if prepared.data.len() as u64 > MAX_CHUNK_BYTES {
-                return Err("HZ FLAC asset exceeds the safe size limit".into());
-            }
             let original_hash = sha256_hex(&asset.data);
-            asset_dedup.entry(original_hash).or_insert(prepared);
+            if !asset_dedup.contains_key(&original_hash) {
+                let prepared = prepare_asset(asset);
+                if prepared.data.len() as u64 > MAX_CHUNK_BYTES {
+                    return Err("HZ asset exceeds the safe size limit".into());
+                }
+                let extension = if prepared.metadata.as_ref().is_some_and(|metadata| metadata.codec == "flac") {
+                    "flac"
+                } else if Path::new(&asset.source_path).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("wav")) {
+                    "wav"
+                } else {
+                    "raw"
+                };
+                let stored_hash = sha256_hex(&prepared.data);
+                asset_dedup.insert(original_hash.clone(), (prepared, stored_hash, extension));
+            }
+            asset_hashes.push(original_hash);
         }
-        for (hash, prepared) in asset_dedup {
-            let extension = if prepared.metadata.as_ref().is_some_and(|m| m.codec == "flac") {
-                "flac"
-            } else {
-                let original = assets.iter().find(|asset| sha256_hex(&asset.data) == hash);
-                original
-                    .and_then(|asset| std::path::Path::new(&asset.source_path).extension())
-                    .and_then(|extension| extension.to_str())
-                    .filter(|extension| extension.eq_ignore_ascii_case("wav"))
-                    .map_or("raw", |_| "wav")
-            };
+        for (hash, (prepared, _, extension)) in &asset_dedup {
             let name = format!("assets/{hash}.{extension}");
             write_entry_incremental(
                 &mut zip,
@@ -876,8 +878,9 @@ fn write_atomic_impl(
         }
         let asset_index: Vec<_> = assets
             .iter()
-            .map(|asset| {
-                let prepared = prepare_asset(asset);
+            .zip(&asset_hashes)
+            .map(|(asset, original_hash)| {
+                let (prepared, stored_hash, _) = &asset_dedup[original_hash];
                 let mut row = serde_json::json!({
                     "portable_name": asset.portable_name.clone().unwrap_or_else(|| {
                         std::path::Path::new(&asset.source_path)
@@ -887,8 +890,8 @@ fn write_atomic_impl(
                     }),
                     "relative_path": asset.relative_path,
                     "embedded": asset.embedded,
-                    "sha256": sha256_hex(&prepared.data),
-                    "original_sha256": sha256_hex(&asset.data)
+                    "sha256": stored_hash,
+                    "original_sha256": original_hash
                 });
                 if metadata.profile == ExportProfile::Full {
                     row.as_object_mut().unwrap().insert(
@@ -896,7 +899,7 @@ fn write_atomic_impl(
                         serde_json::json!(asset.private_source_path.as_deref().unwrap_or(&asset.source_path)),
                     );
                 }
-                if let Some(metadata) = prepared.metadata {
+                if let Some(metadata) = prepared.metadata.as_ref() {
                     row.as_object_mut().unwrap().insert("codec".into(), serde_json::json!(metadata.codec));
                     row.as_object_mut().unwrap().insert("sample_rate".into(), serde_json::json!(metadata.sample_rate));
                     row.as_object_mut().unwrap().insert("channels".into(), serde_json::json!(metadata.channels));
@@ -1465,6 +1468,32 @@ mod tests {
         assert_eq!(asset_index[0]["sample_rate"], 48_000);
         assert_eq!(asset_index[0]["channels"], 1);
         assert_eq!(asset_index[0]["bits_per_sample"], 16);
+    }
+
+    #[test]
+    fn duplicate_assets_share_the_same_prepared_payload() {
+        let target = temp("duplicate-assets");
+        let wav_path = target.with_extension("wav");
+        let spec = hound::WavSpec { channels: 1, sample_rate: 48_000, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+        let mut wav = hound::WavWriter::create(&wav_path, spec).unwrap();
+        for i in 0..5000 {
+            wav.write_sample((i % 100) as i16 * 100).unwrap();
+        }
+        wav.finalize().unwrap();
+        let bytes = std::fs::read(&wav_path).unwrap();
+        let assets = [
+            Asset { source_path: "tone.wav".into(), data: bytes.clone(), embedded: true, ..Default::default() },
+            Asset { source_path: "copy.raw".into(), data: bytes, embedded: true, ..Default::default() },
+        ];
+        write_atomic(&target, "Haze test", "duplicate-assets", 96, None, b"project", &[], &assets).unwrap();
+        let mut reader = AssetReader::open(&target).unwrap();
+        let references = reader.references();
+        assert_eq!(references.len(), 2);
+        assert_eq!(references[0].sha256, references[1].sha256);
+        assert_eq!(references[0].codec.as_deref(), Some("flac"));
+        assert_eq!(references[1].codec.as_deref(), Some("flac"));
+        let hash = references[0].sha256.clone();
+        assert_eq!(&reader.read(&hash).unwrap()[..4], b"fLaC");
     }
 
     #[test]
