@@ -123,6 +123,7 @@ impl App {
         let playing = self.state.session.transport.state() == crate::transport::State::Playing;
         match self.auto_close.poll(now, on, ours, playing) {
             Some(Step::Close { pause }) => {
+                self.release_transport_keys();
                 if pause {
                     self.state.session.transport.pause();
                 }
@@ -130,6 +131,9 @@ impl App {
                 self.invalidate();
             }
             Some(Step::Open { resume }) => {
+                if resume {
+                    self.release_transport_keys();
+                }
                 self.state.session.transport.open_device();
                 if resume {
                     self.state.session.transport.resume();

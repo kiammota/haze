@@ -207,13 +207,23 @@ impl App {
 
     /// The external sync device's transport message (spec §8): with a positive offset it waits that long.
     fn ext_message(&mut self, m: Msg) {
+        if cfg::offset(&self.state.session.settings, Offset::External) <= 0 && transport_message(&m) {
+            self.release_transport_keys();
+        }
         let sel = self.selection_loop();
         self.host(|ses| ext_message_in(ses, m, sel));
     }
 
     fn midi_pending(&mut self) {
         let sel = self.selection_loop();
-        self.host(|ses| ext_pending_in(ses, sel));
+        let now = Instant::now();
+        while self.state.session.ext_pending.front().is_some_and(|p| p.0 <= now) {
+            let Some((_, message)) = self.state.session.ext_pending.pop_front() else { break };
+            if transport_message(&message) {
+                self.release_transport_keys();
+            }
+            self.host(|ses| ext_apply_in(ses, message, 0, sel));
+        }
     }
 
     /// The external clock's tempo and the status line (spec §8).
@@ -475,6 +485,33 @@ mod tests {
         app
     }
 
+    #[test]
+    fn external_transport_releases_typed_previews_when_applied() {
+        use crate::keys::KeyCode;
+
+        let mut app = app();
+        if !app.typing_on() {
+            app.toggle_typing();
+        }
+        assert!(app.typing_key(KeyCode::KeyZ, true, false, false));
+        assert_eq!(app.typing_held.len(), 1);
+        app.state.session.ext_pending.push_back((Instant::now(), Msg::Stop));
+        app.midi_pending();
+        assert!(app.typing_held.is_empty());
+        assert!(app.typing_key(KeyCode::KeyZ, true, false, false));
+        assert!(app.typing_held.is_empty(), "a held key cannot restart the preview");
+        app.typing_key(KeyCode::KeyZ, false, false, false);
+        assert!(app.typing_key(KeyCode::KeyZ, true, false, false));
+        let delayed = cfg::offset(&app.state.session.settings, Offset::External) > 0;
+        app.ext_message(Msg::Stop);
+        if delayed {
+            assert_eq!(app.typing_held.len(), 1, "queued messages do not cancel early");
+            app.state.session.ext_pending.back_mut().unwrap().0 = Instant::now();
+            app.midi_pending();
+        }
+        assert!(app.typing_held.is_empty());
+    }
+
     /// spec §3 Foot pedal controls note off.
     #[test]
     fn the_foot_pedal_holds_released_keys() {
@@ -626,13 +663,8 @@ pub fn ext_message_in(s: &mut Session, m: Msg, sel: Option<(u32, u32)>) {
     }
 }
 
-/// The messages whose offset has passed.
-pub fn ext_pending_in(s: &mut Session, sel: Option<(u32, u32)>) {
-    let now = Instant::now();
-    while s.ext_pending.front().is_some_and(|p| p.0 <= now) {
-        let Some((_, m)) = s.ext_pending.pop_front() else { break };
-        ext_apply_in(s, m, 0, sel);
-    }
+fn transport_message(message: &Msg) -> bool {
+    matches!(message, Msg::Start | Msg::Continue | Msg::Stop | Msg::Spp(_))
 }
 
 /// The external clock's tempo `bpm`, applied at most every `TEMPO_EVERY` when it moved by more than `TEMPO_STEP`;

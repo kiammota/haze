@@ -142,6 +142,7 @@ impl App {
                 if changed && self.state.session.transport.playing() {
                     let was_playing = !self.state.session.transport.paused();
                     self.state.session.transport.stop();
+                    self.release_transport_keys();
                     if was_playing {
                         self.start_playback();
                     }

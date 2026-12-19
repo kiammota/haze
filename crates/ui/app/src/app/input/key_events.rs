@@ -346,7 +346,7 @@ impl App {
     }
 
     /// Forget the keyboard's notes after the transport has cancelled their voices.
-    pub(in crate::app) fn release_transport_keys(&mut self) {
+    pub(crate) fn release_transport_keys(&mut self) {
         self.typing_blocked.extend(self.typing_held.iter().map(|h| h.0));
         self.typing_release_all();
         self.cancel_inline_previews();
