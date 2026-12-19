@@ -17,3 +17,5 @@ mod project_open;
 mod project_save;
 
 mod session;
+
+mod updates;
