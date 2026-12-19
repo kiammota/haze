@@ -37,3 +37,19 @@ pub struct Fav {
     pub path: String,
     pub label: String,
 }
+
+/// Keys of the rows that start opened (the project tab shows Patterns, like the screenshot).
+pub fn default_open() -> std::collections::HashSet<String> {
+    ["1:Current project", "1:Current project/Patterns", "2:Plugin library"].iter().map(|k| k.to_string()).collect()
+}
+
+/// A hovered row whose label does not fit scrolls it slowly to its end and back (spec §9): the row, when the hover
+/// began, the label's rect, how much of the label is cut and the offset last painted.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Marquee {
+    pub key: String,
+    pub since: std::time::Instant,
+    pub rect: ui::Rect,
+    pub over: f32,
+    pub off: f32,
+}

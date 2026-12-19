@@ -123,7 +123,7 @@ pub struct State {
     /// the folder's name.
     pub browser_names: std::collections::BTreeMap<PathBuf, String>,
     /// Directory listings of dropped folders, until reread.
-    pub browser_dirs: std::cell::RefCell<std::collections::HashMap<PathBuf, std::rc::Rc<Vec<views::browser::Entry>>>>,
+    pub browser_dirs: std::cell::RefCell<std::collections::HashMap<PathBuf, std::rc::Rc<Vec<crate::browser::Entry>>>>,
     /// The mixer's routing cables, hung by the mixer view as it paints and swung on the tick.
     pub cables: std::cell::RefCell<crate::cable::Cables>,
     /// The interface's motions between frames (menus appearing, the drag tag, hover fades, flashes), moved as they
@@ -161,7 +161,7 @@ pub struct State {
     pub browser_w: f32,
     pub browser_split_click: Option<std::time::Instant>,
     /// The hovered row whose label is scrolling, as last painted (spec: ui/browser.md §9).
-    pub browser_marquee: std::cell::RefCell<Option<views::browser::Marquee>>,
+    pub browser_marquee: std::cell::RefCell<Option<crate::browser::Marquee>>,
     /// The browser's sample preview while it sounds, for the waveform panel's cursor and button (spec: ui/browser.md
     /// §7b), and the panel's place as last painted.
     pub browser_play: Option<crate::browser::Play>,

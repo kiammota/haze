@@ -35,6 +35,7 @@ pub use self::navigation::save_folders;
 mod state;
 pub use self::state::Play;
 pub use self::state::Fav;
+pub use self::state::{default_open, Marquee};
 
 mod integration;
 
@@ -65,6 +66,7 @@ mod preview;
 mod input;
 
 mod files;
+pub use self::files::{list_dir, Entry};
 
 pub mod pick;
 pub mod index;

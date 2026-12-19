@@ -6,11 +6,11 @@
 // spec: ui/main-window.md §4, ui/browser.md (§4 options menu, §5 search, §6 dropped folders, §10 favorites, §11 index)
 
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
 use ui::{Color, Rect};
 
 use crate::app::{Action, State, Ui};
+pub use crate::browser::{default_open, list_dir, Entry, Marquee};
 use crate::icons::{self, Icon};
 
 /// Row pitch and indent per depth level (spec: ui/browser.md §2).
@@ -144,11 +144,6 @@ pub struct Row {
     pub item: Item,
     /// Disk entry (dropped folders, spec §6): shown in the info panel.
     pub path: Option<PathBuf>,
-}
-
-/// Keys of the rows that start opened (the project tab shows Patterns, like the screenshot).
-pub fn default_open() -> std::collections::HashSet<String> {
-    ["1:Current project", "1:Current project/Patterns", "2:Plugin library"].iter().map(|k| k.to_string()).collect()
 }
 
 /// Options-menu toggles (spec §4); `DEFAULT_OPTS` are on in a fresh browser.
@@ -403,48 +398,6 @@ pub fn folder_name(path: &Path) -> String {
 /// else the folder's name.
 pub fn root_label(s: &State, path: &Path) -> String {
     s.browser_names.get(path).filter(|n| !n.is_empty()).cloned().unwrap_or_else(|| folder_name(path))
-}
-
-/// One directory entry of a dropped folder (spec §6).
-#[derive(Debug, Clone)]
-pub struct Entry {
-    pub name: String,
-    pub path: PathBuf,
-    pub dir: bool,
-    pub size: u64,
-    pub modified: Option<std::time::SystemTime>,
-    /// When the file was made: Sort files by ▸ Date (`crate::browser_pick`).
-    pub created: Option<std::time::SystemTime>,
-}
-
-/// The listing of `dir`: subfolders, then files, each sorted by name, hidden/system entries left out
-/// (spec §6). Cached until the structure is reread (Ctrl+R).
-pub fn list_dir(s: &State, dir: &Path) -> Rc<Vec<Entry>> {
-    if let Some(v) = s.browser_dirs.borrow().get(dir) {
-        return v.clone();
-    }
-    let mut v: Vec<Entry> = std::fs::read_dir(dir)
-        .map(|rd| {
-            rd.flatten()
-                .filter_map(|e| {
-                    let md = crate::browser_index::listed_metadata(&e)?;
-                    let name = e.file_name().to_string_lossy().into_owned();
-                    Some(Entry {
-                        name,
-                        path: e.path(),
-                        dir: md.is_dir(),
-                        size: md.len(),
-                        modified: md.modified().ok(),
-                        created: md.created().ok(),
-                    })
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    crate::browser_pick::sort(s, &mut v);
-    let v = Rc::new(v);
-    s.browser_dirs.borrow_mut().insert(dir.to_path_buf(), v.clone());
-    v
 }
 
 /// Icon for a file by extension (spec §6 table).
@@ -1197,17 +1150,6 @@ const SEARCH_ROW: f32 = 27.0;
 /// Largest useful scroll offset.
 pub fn max_scroll(s: &State) -> f32 {
     (rows(s).len() as f32 * ROW_H - list_h(s)).max(0.0)
-}
-
-/// A hovered row whose label does not fit scrolls it slowly to its end and back (spec §9): the row, when the hover
-/// began, the label's rect, how much of the label is cut and the offset last painted.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Marquee {
-    pub key: String,
-    pub since: std::time::Instant,
-    pub rect: Rect,
-    pub over: f32,
-    pub off: f32,
 }
 
 /// The scroll's pause at either end (s) and speed (px/s).

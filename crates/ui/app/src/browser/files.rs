@@ -1,4 +1,7 @@
 use super::*;
+use crate::app::State;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 impl App {
 
@@ -350,4 +353,46 @@ impl App {
         }
         None
     }
+}
+
+/// One directory entry of a dropped folder (spec §6).
+#[derive(Debug, Clone)]
+pub struct Entry {
+    pub name: String,
+    pub path: PathBuf,
+    pub dir: bool,
+    pub size: u64,
+    pub modified: Option<std::time::SystemTime>,
+    /// When the file was made: Sort files by ▸ Date (`crate::browser_pick`).
+    pub created: Option<std::time::SystemTime>,
+}
+
+/// The listing of `dir`: subfolders, then files, each sorted by name, hidden/system entries left out
+/// (spec §6). Cached until the structure is reread (Ctrl+R).
+pub fn list_dir(s: &State, dir: &Path) -> Rc<Vec<Entry>> {
+    if let Some(v) = s.browser_dirs.borrow().get(dir) {
+        return v.clone();
+    }
+    let mut v: Vec<Entry> = std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.flatten()
+                .filter_map(|e| {
+                    let md = crate::browser_index::listed_metadata(&e)?;
+                    let name = e.file_name().to_string_lossy().into_owned();
+                    Some(Entry {
+                        name,
+                        path: e.path(),
+                        dir: md.is_dir(),
+                        size: md.len(),
+                        modified: md.modified().ok(),
+                        created: md.created().ok(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    crate::browser_pick::sort(s, &mut v);
+    let v = Rc::new(v);
+    s.browser_dirs.borrow_mut().insert(dir.to_path_buf(), v.clone());
+    v
 }

@@ -52,7 +52,7 @@ impl App {
                 mixer_scroll: 0.0,
                 rack_scroll: 0.0,
                 browser_tab: 0,
-                browser_open: views::browser::default_open(),
+                browser_open: crate::browser::default_open(),
                 browser_folders: crate::browser::load_folders(),
                 browser_names: crate::browser::load_names(),
                 value_clip: None,
