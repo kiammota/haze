@@ -80,6 +80,7 @@ pub mod preview_track;
 pub mod project_files;
 pub mod project_info;
 pub mod project_io;
+mod project_assets;
 pub mod project_plugins;
 pub mod projects;
 pub mod record;

@@ -8,12 +8,14 @@
 
 mod checksum;
 mod compression;
+mod assets;
 mod endian;
 mod error;
 mod format;
 mod limits;
 
 pub use error::HzError;
+pub use assets::{AssetReader, EmbeddedAsset, asset_file_matches};
 pub use format::{FORMAT_VERSION, MAGIC, MANIFEST, PROJECT_CHUNK};
 pub use endian::{read_f32_le, read_f64_le, read_u16_le, read_u32_le, read_u64_le};
 
@@ -446,10 +448,15 @@ fn prepare_asset(asset: &Asset) -> PreparedAsset {
     if stream.write(&mut sink).is_err() {
         return PreparedAsset { data: asset.data.clone(), metadata: None };
     }
-    let data = sink.as_slice().to_vec();
-    if data.len() < 4 || &data[..4] != b"fLaC" {
+    let mut data = sink.as_slice().to_vec();
+    if data.len() < 42 || &data[..4] != b"fLaC" || data[4] & 0x7f != 0 || data[5..8] != [0, 0, 34] {
         return PreparedAsset { data: asset.data.clone(), metadata: None };
     }
+    // The encoder uses fixed-block frame numbers. For a short final block it reports the
+    // shortened length as the minimum, which makes strict FLAC readers interpret the stream
+    // as variable-block. STREAMINFO must describe the fixed block size for this stream.
+    let block_size = [data[10], data[11]];
+    data[8..10].copy_from_slice(&block_size);
     PreparedAsset {
         data,
         metadata: Some(AudioMetadata {

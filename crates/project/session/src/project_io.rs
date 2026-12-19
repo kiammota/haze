@@ -460,7 +460,12 @@ pub fn read_with_progress_cancelled(
     }
     progress("Building project", 0.75);
     let result = match upgraded.and_then(|converted| Ok((flp::project::load(&f)?, converted))) {
-        Ok((p, converted)) => {
+        Ok((mut p, converted)) => {
+            if crate::project_files::is_hz(path) {
+                progress("Restoring embedded samples", 0.9);
+                crate::project_assets::restore(path, &mut p, &crate::project_assets::cache_dir(), &cancelled)
+                    .map_err(|error| (error, None))?;
+            }
             #[cfg(feature = "stock-vocal-tune")]
             let p = if !crate::project_files::is_hz(path) { crate::pitcher::convert(p) } else { p };
             Ok((f, p, converted))
