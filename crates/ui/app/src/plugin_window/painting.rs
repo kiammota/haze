@@ -22,6 +22,44 @@ pub fn icon_at(c: &mut Canvas, t: &tb::TablerIcon, cx: f32, cy: f32, size: f32, 
     c.icon(t, Rect::new(cx - size / 2.0, cy - size / 2.0, size, size), col);
 }
 
+// Share the shaped title font and glyph cache across plugin frames on the UI thread.
+thread_local! {
+    static TITLE_TEXT: std::cell::RefCell<(ui::typography::TextRenderer, ui::typography::FontId)> =
+        std::cell::RefCell::new({
+            let mut renderer = ui::typography::TextRenderer::default();
+            let font = renderer.fonts_mut().register_bytes(ui::typography::BUNDLED_UI_FONT)
+                .expect("bundled UI font must be valid")[0];
+            (renderer, font)
+        });
+}
+
+fn title_width(c: &mut Canvas, text: &str) -> f32 {
+    let scale = c.scale();
+    TITLE_TEXT.with(|cache| {
+        let (renderer, font) = &mut *cache.borrow_mut();
+        renderer
+            .line(*font, text, 13.0 * scale, &[])
+            .map(|line| line.advance / scale)
+            .unwrap_or_else(|_| c.text_width(title_font(), text))
+    })
+}
+
+fn title_text(c: &mut Canvas, x: f32, y: f32, width: f32, color: Color, text: &str) {
+    if width <= 0.0 {
+        return;
+    }
+    let height = c.line_height(title_font());
+    c.push_clip(Rect::new(x - 2.0, y - 4.0, width + 2.0, height + 8.0));
+    let drawn = TITLE_TEXT.with(|cache| {
+        let (renderer, font) = &mut *cache.borrow_mut();
+        c.shaped_text(renderer, *font, 13.0, &[], x, y, color, text).is_ok()
+    });
+    if !drawn {
+        c.text(title_font(), x, y, color, text);
+    }
+    c.pop_clip();
+}
+
 /// The title bar's text font (FL: 8 px cap height, baseline under row 18).
 pub fn title_font() -> Font {
     Font::new(13)
@@ -88,13 +126,13 @@ pub fn title_bar(c: &mut Canvas, st: &State, w: f32) {
         nx += 21.0;
     }
     let room = (p.x - 8.0 - nx).max(0.0);
-    let nw = c.text_width(f, &st.info.name).min(room);
-    c.text_clip(f, nx, ty, room, c_text(), &st.info.name);
+    let nw = title_width(c, &st.info.name).min(room);
+    title_text(c, nx, ty, room, c_text(), &st.info.name);
     let target = format!("({})", st.info.target);
-    let tx = nx + nw + c.text_width(f, " ");
+    let tx = nx + nw + title_width(c, " ");
     let troom = (p.x - 8.0 - tx).max(0.0);
-    c.text_clip(f, tx, ty, troom, c_grey(), &target);
-    let tw = c.text_width(f, &target).min(troom);
+    title_text(c, tx, ty, troom, c_grey(), &target);
+    let tw = title_width(c, &target).min(troom);
     let off = st.off_hint.map(crate::app::off_text).or_else(|| st.box_hint.map(|k| st.box_text(k)));
     let hint = if let Some(o) = &off {
         o

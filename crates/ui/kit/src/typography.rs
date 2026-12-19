@@ -22,6 +22,9 @@ mod raster;
 pub use raster::TextRenderer;
 pub(crate) use raster::draw_line;
 
+/// The bundled UI face, available to native plugins without a filesystem path.
+pub const BUNDLED_UI_FONT: &[u8] = crate::text::CUPRUM;
+
 const MAX_FILE_BYTES: u64 = 64 << 20;
 const DEFAULT_CACHE_BYTES: usize = 64 << 20;
 
