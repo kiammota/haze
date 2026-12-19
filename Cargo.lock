@@ -1949,8 +1949,12 @@ name = "haze-q2"
 version = "0.1.0"
 dependencies = [
  "dsp",
+ "hostlink",
  "nih_plug",
  "plugkit",
+ "theme",
+ "ui",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

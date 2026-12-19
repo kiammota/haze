@@ -94,12 +94,111 @@ impl Band {
     /// Magnitude response of this band in dB. The same coefficients are used
     /// by the audio processor and the editor's response curve.
     pub fn response_db(self, frequency: f64, rate: f64) -> f64 {
+        self.response(rate).db(frequency)
+    }
+
+    /// Prepare coefficients once when sampling a curve at many frequencies.
+    pub fn response(self, rate: f64) -> Response {
         let rate = valid_rate(rate);
-        let coefficients = design(self.sanitized(rate), rate);
-        coefficients.values[..coefficients.len]
+        Response { coefficients: design(self.sanitized(rate), rate), rate }
+    }
+}
+
+pub struct Response {
+    coefficients: Design,
+    rate: f64,
+}
+
+impl Response {
+    pub fn db(&self, frequency: f64) -> f64 {
+        self.coefficients.values[..self.coefficients.len]
             .iter()
-            .map(|c| 10.0 * c.power(TAU * frequency.clamp(0.0, rate * 0.5) / rate).max(1e-30).log10())
+            .map(|c| 10.0 * c.power(TAU * frequency.clamp(0.0, self.rate * 0.5) / self.rate).max(1e-30).log10())
             .sum()
+    }
+
+    /// The band as a stereo transfer matrix, including phase and routing.
+    pub fn stereo(&self, frequency: f64, routing: Routing) -> StereoResponse {
+        let w = TAU * frequency.clamp(0.0, self.rate * 0.5) / self.rate;
+        let h = self.coefficients.values[..self.coefficients.len].iter().fold(Complex::ONE, |h, c| h * c.transfer(w));
+        let (one, zero) = (Complex::ONE, Complex::ZERO);
+        let matrix = match routing {
+            Routing::Stereo => [[h, zero], [zero, h]],
+            Routing::Left => [[h, zero], [zero, one]],
+            Routing::Right => [[one, zero], [zero, h]],
+            Routing::Mid => {
+                let a = (h + one) * Complex::HALF;
+                let b = (h - one) * Complex::HALF;
+                [[a, b], [b, a]]
+            }
+            Routing::Side => {
+                let a = (h + one) * Complex::HALF;
+                let b = (one - h) * Complex::HALF;
+                [[a, b], [b, a]]
+            }
+        };
+        StereoResponse(matrix)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Complex(f64, f64);
+
+impl Complex {
+    const ZERO: Self = Self(0.0, 0.0);
+    const ONE: Self = Self(1.0, 0.0);
+    const HALF: Self = Self(0.5, 0.0);
+    fn power(self) -> f64 {
+        self.0 * self.0 + self.1 * self.1
+    }
+}
+
+impl std::ops::Add for Complex {
+    type Output = Self;
+    fn add(self, rhs: Self) -> Self {
+        Self(self.0 + rhs.0, self.1 + rhs.1)
+    }
+}
+impl std::ops::Sub for Complex {
+    type Output = Self;
+    fn sub(self, rhs: Self) -> Self {
+        Self(self.0 - rhs.0, self.1 - rhs.1)
+    }
+}
+impl std::ops::Mul for Complex {
+    type Output = Self;
+    fn mul(self, rhs: Self) -> Self {
+        Self(self.0 * rhs.0 - self.1 * rhs.1, self.0 * rhs.1 + self.1 * rhs.0)
+    }
+}
+
+/// Complex stereo response. Cascading matrices preserves phase relationships
+/// when differently routed bands interact.
+#[derive(Clone, Copy)]
+pub struct StereoResponse([[Complex; 2]; 2]);
+
+impl StereoResponse {
+    pub const UNITY: Self = Self([[Complex::ONE, Complex::ZERO], [Complex::ZERO, Complex::ONE]]);
+
+    /// Apply `next` after this response.
+    pub fn then(self, next: Self) -> Self {
+        let a = self.0;
+        let b = next.0;
+        Self(std::array::from_fn(|i| std::array::from_fn(|j| b[i][0] * a[0][j] + b[i][1] * a[1][j])))
+    }
+
+    /// RMS response for uncorrelated input channels, or the selected channel
+    /// in the requested stereo or mid/side basis.
+    pub fn db(self, routing: Routing) -> f64 {
+        let [[a, b], [c, d]] = self.0;
+        let power = match routing {
+            Routing::Stereo => (a.power() + b.power() + c.power() + d.power()) * 0.5,
+            Routing::Left => a.power() + b.power(),
+            Routing::Right => c.power() + d.power(),
+            Routing::Mid => ((a + b + c + d) * Complex::HALF).power() + ((a - b + c - d) * Complex::HALF).power(),
+            Routing::Side => ((a + b - c - d) * Complex::HALF).power() + ((a - b - c + d) * Complex::HALF).power(),
+        };
+        10.0 * power.max(1e-30).log10()
     }
 }
 
@@ -126,6 +225,16 @@ impl Coefs {
         let dr = 1.0 + a1 * c + a2 * c2;
         let di = a1 * s + a2 * s2;
         (nr * nr + ni * ni) / (dr * dr + di * di).max(1e-30)
+    }
+
+    fn transfer(self, w: f64) -> Complex {
+        let [b0, b1, b2, a1, a2] = self.0;
+        let (s, c) = w.sin_cos();
+        let (s2, c2) = (2.0 * w).sin_cos();
+        let n = Complex(b0 + b1 * c + b2 * c2, -b1 * s - b2 * s2);
+        let d = Complex(1.0 + a1 * c + a2 * c2, -a1 * s - a2 * s2);
+        let inv = 1.0 / d.power().max(1e-30);
+        (n * Complex(d.0, -d.1)) * Complex(inv, 0.0)
     }
 
     fn step_to(self, target: Self, count: u32) -> Self {
@@ -598,5 +707,53 @@ mod tests {
         }
         assert!(eq.bands[0].previous.is_none() && eq.bands[0].pending.is_none());
         assert_eq!(eq.bands[0].path.routing, Routing::Mid);
+    }
+
+    #[test]
+    fn stereo_matrix_matches_rendered_mixed_routing() {
+        let bands = [
+            Band { routing: Routing::Left, ..band(Shape::LowShelf, 9.0) },
+            Band { routing: Routing::Mid, frequency: 1800.0, ..band(Shape::Bell, -12.0) },
+            Band { routing: Routing::Side, frequency: 700.0, ..band(Shape::HighShelf, 6.0) },
+        ];
+        let hz = 1200.0;
+        let response =
+            bands.iter().fold(StereoResponse::UNITY, |sum, b| sum.then(b.response(RATE).stereo(hz, b.routing)));
+        for route in [Routing::Left, Routing::Right, Routing::Mid, Routing::Side] {
+            let mut power = 0.0;
+            let mut reference = 0.0;
+            for excitation in 0..2 {
+                let mut eq = ParametricEq::new(RATE);
+                for (i, b) in bands.iter().enumerate() {
+                    eq.set_band(i, *b);
+                }
+                eq.snap();
+                for i in 0..48_000 {
+                    let x = (TAU * hz * i as f64 / RATE).sin() as f32;
+                    let input = match (route, excitation) {
+                        (Routing::Left | Routing::Right, 0) => [x, 0.0],
+                        (Routing::Left | Routing::Right, _) => [0.0, x],
+                        (_, 0) => [x, x],
+                        _ => [x, -x],
+                    };
+                    let y = eq.process(input);
+                    if i >= 24_000 {
+                        let v = match route {
+                            Routing::Left => y[0],
+                            Routing::Right => y[1],
+                            Routing::Mid => (y[0] + y[1]) * 0.5,
+                            Routing::Side => (y[0] - y[1]) * 0.5,
+                            Routing::Stereo => unreachable!(),
+                        };
+                        power += f64::from(v).powi(2);
+                        if excitation == 0 {
+                            reference += f64::from(x).powi(2);
+                        }
+                    }
+                }
+            }
+            let measured = 10.0 * (power / reference).log10();
+            assert!((measured - response.db(route)).abs() < 0.02, "{route:?}: {measured} vs {}", response.db(route));
+        }
     }
 }

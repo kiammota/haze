@@ -6,6 +6,10 @@
 #![allow(semicolon_in_expressions_from_non_local_macros)]
 
 pub mod params;
+#[cfg(feature = "editor")]
+mod editor;
+#[cfg(feature = "editor")]
+mod scope;
 
 use std::num::NonZeroU32;
 use std::sync::Arc;
@@ -17,6 +21,13 @@ use params::Q2Params;
 
 pub const CLAP_ID: &str = "org.haze.q2";
 
+#[cfg(feature = "editor")]
+#[derive(Clone)]
+pub struct Q2State {
+    pub params: Arc<Q2Params>,
+    pub scope: Arc<scope::Scope>,
+}
+
 pub struct HazeQ2 {
     params: Arc<Q2Params>,
     eq: Box<ParametricEq>,
@@ -27,11 +38,20 @@ pub struct HazeQ2 {
     follow: f64,
     energy: [f64; 2],
     auto_gain: f64,
+    #[cfg(feature = "editor")]
+    scope: Arc<scope::Scope>,
 }
 
 impl Default for HazeQ2 {
     fn default() -> Self {
         let params = Arc::new(Q2Params::default());
+        #[cfg(feature = "editor")]
+        let scope = Arc::new(scope::Scope::default());
+        #[cfg(all(feature = "linked", feature = "editor"))]
+        plugkit::inline::register(|| {
+            let state = Q2State { params: params.clone(), scope: scope.clone() };
+            plugkit::inline::EditorFactory(Arc::new(move || Box::new(editor::View::new(state.clone(), None))))
+        });
         let mut result = Self {
             params,
             eq: Box::new(ParametricEq::new(48000.0)),
@@ -42,6 +62,8 @@ impl Default for HazeQ2 {
             follow: 1.0 - (-1.0_f64 / 24000.0).exp(),
             energy: [0.0; 2],
             auto_gain: 1.0,
+            #[cfg(feature = "editor")]
+            scope,
         };
         result.reset();
         result
@@ -50,10 +72,10 @@ impl Default for HazeQ2 {
 
 impl HazeQ2 {
     fn apply(&mut self) {
-        for (i, band) in self.params.bands.iter().enumerate() {
-            self.eq.set_band(i, band.settings());
+        for i in 0..self.params.bands.len() {
+            self.eq.set_band(i, self.params.band(i));
         }
-        self.output_target = 10.0_f32.powf(self.params.output.value() / 20.0);
+        self.output_target = 10.0_f32.powf(self.params.output_db() / 20.0);
     }
 
     fn frame(&mut self, input: [f32; 2], auto: bool) -> [f32; 2] {
@@ -103,11 +125,18 @@ impl Plugin for HazeQ2 {
         self.params.clone()
     }
 
+    #[cfg(feature = "editor")]
+    fn editor(&mut self, _: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
+        Some(Box::new(editor::Q2Editor::new(Q2State { params: self.params.clone(), scope: self.scope.clone() })))
+    }
+
     fn initialize(&mut self, _: &AudioIOLayout, config: &BufferConfig, _: &mut impl InitContext<Self>) -> bool {
         if !config.sample_rate.is_finite() || !(8000.0..=384000.0).contains(&config.sample_rate) {
             return false;
         }
         self.rate = f64::from(config.sample_rate);
+        #[cfg(feature = "editor")]
+        self.scope.rate.store(config.sample_rate.to_bits(), std::sync::atomic::Ordering::Relaxed);
         self.output_step = (1.0 - (-1.0 / (self.rate * 0.01)).exp()) as f32;
         self.follow = 1.0 - (-1.0 / (self.rate * 0.5)).exp();
         self.reset();
@@ -130,16 +159,29 @@ impl Plugin for HazeQ2 {
         _: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         self.apply();
-        let auto = self.params.auto_gain.value();
+        let auto = self.params.auto_gain();
+        #[cfg(feature = "editor")]
+        let observe = self.scope.active();
         match buffer.as_slice() {
             [left, right] => {
                 for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-                    [*l, *r] = self.frame([*l, *r], auto);
+                    let input = [*l, *r];
+                    [*l, *r] = self.frame(input, auto);
+                    #[cfg(feature = "editor")]
+                    if observe {
+                        self.scope.push(input, [*l, *r]);
+                    }
                 }
             }
             [mono] => {
                 for x in mono.iter_mut() {
-                    *x = self.frame([*x, *x], auto)[0];
+                    let input = *x;
+                    let output = self.frame([input, input], auto);
+                    *x = output[0];
+                    #[cfg(feature = "editor")]
+                    if observe {
+                        self.scope.push([input, input], output);
+                    }
                 }
             }
             _ => {}

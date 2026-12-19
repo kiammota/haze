@@ -8,6 +8,8 @@ use std::sync::Arc;
 
 use dsp::parametric::{Band, MAX_BANDS, Routing, Shape, Slope};
 use nih_plug::prelude::*;
+#[cfg(feature = "editor")]
+use plugkit::live::LiveEdits;
 
 pub const SHAPES: [&str; 8] =
     ["Bell", "Low shelf", "High shelf", "Low cut", "High cut", "Notch", "Band pass", "Tilt shelf"];
@@ -63,29 +65,6 @@ impl BandParams {
         }
     }
 
-    pub fn settings(&self) -> Band {
-        Band {
-            frequency: f64::from(self.frequency.value()),
-            gain_db: f64::from(self.gain.value()),
-            q: f64::from(self.q.value()),
-            shape: [
-                Shape::Bell,
-                Shape::LowShelf,
-                Shape::HighShelf,
-                Shape::LowCut,
-                Shape::HighCut,
-                Shape::Notch,
-                Shape::BandPass,
-                Shape::TiltShelf,
-            ][self.shape.value().clamp(0, 7) as usize],
-            routing: [Routing::Stereo, Routing::Left, Routing::Right, Routing::Mid, Routing::Side]
-                [self.routing.value().clamp(0, 4) as usize],
-            slope: [Slope::Db12, Slope::Db24, Slope::Db36, Slope::Db48][self.slope.value().clamp(0, 3) as usize],
-            enabled: self.enabled.value(),
-            solo: self.solo.value(),
-        }
-    }
-
     fn pointers(&self) -> [ParamPtr; 8] {
         [
             self.frequency.as_ptr(),
@@ -104,6 +83,8 @@ pub struct Q2Params {
     pub bands: [BandParams; MAX_BANDS],
     pub output: FloatParam,
     pub auto_gain: BoolParam,
+    #[cfg(feature = "editor")]
+    pub live: Arc<LiveEdits>,
 }
 
 impl Default for Q2Params {
@@ -112,6 +93,68 @@ impl Default for Q2Params {
             bands: std::array::from_fn(BandParams::new),
             output: FloatParam::new("Output", 0.0, FloatRange::Linear { min: -24.0, max: 24.0 }).with_unit(" dB"),
             auto_gain: BoolParam::new("Auto gain", false),
+            #[cfg(feature = "editor")]
+            live: Arc::default(),
+        }
+    }
+}
+
+impl Q2Params {
+    pub fn band(&self, index: usize) -> Band {
+        let b = &self.bands[index];
+        macro_rules! value {
+            ($p:ident) => {{
+                #[cfg(feature = "editor")]
+                {
+                    self.live.value(&b.$p)
+                }
+                #[cfg(not(feature = "editor"))]
+                {
+                    b.$p.value()
+                }
+            }};
+        }
+        Band {
+            frequency: f64::from(value!(frequency)),
+            gain_db: f64::from(value!(gain)),
+            q: f64::from(value!(q)),
+            shape: [
+                Shape::Bell,
+                Shape::LowShelf,
+                Shape::HighShelf,
+                Shape::LowCut,
+                Shape::HighCut,
+                Shape::Notch,
+                Shape::BandPass,
+                Shape::TiltShelf,
+            ][value!(shape).clamp(0, 7) as usize],
+            routing: [Routing::Stereo, Routing::Left, Routing::Right, Routing::Mid, Routing::Side]
+                [value!(routing).clamp(0, 4) as usize],
+            slope: [Slope::Db12, Slope::Db24, Slope::Db36, Slope::Db48][value!(slope).clamp(0, 3) as usize],
+            enabled: value!(enabled),
+            solo: value!(solo),
+        }
+    }
+
+    pub fn output_db(&self) -> f32 {
+        #[cfg(feature = "editor")]
+        {
+            self.live.value(&self.output)
+        }
+        #[cfg(not(feature = "editor"))]
+        {
+            self.output.value()
+        }
+    }
+
+    pub fn auto_gain(&self) -> bool {
+        #[cfg(feature = "editor")]
+        {
+            self.live.value(&self.auto_gain)
+        }
+        #[cfg(not(feature = "editor"))]
+        {
+            self.auto_gain.value()
         }
     }
 }
