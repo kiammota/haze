@@ -341,6 +341,7 @@ impl Note {
     }
 }
 
+#[derive(Clone)]
 pub struct Synth {
     voices: [Voice; MAX_VOICES],
     held: [Option<Held>; MAX_VOICES],

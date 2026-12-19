@@ -36,6 +36,9 @@ impl Editor for View {
     fn input(&mut self, event: Input) -> Vec<Output> {
         match event {
             Input::Down { x, y, button: Button::Right, .. } => {
+                if Self::quality_button().contains(x, y) {
+                    return vec![Output::TypeIn { id: "oversampling".into(), x, y }];
+                }
                 if let Some((i, _)) =
                     self.active_controls().iter().enumerate().find(|(i, _)| self.control_rect(*i).contains(x, y))
                 {
@@ -110,7 +113,9 @@ impl Editor for View {
                 out
             }
             Input::Text { id, value } => {
-                let Some(&(id, _)) = CONTROLS.iter().chain(&MATRIX_CONTROLS).find(|(name, _)| param_hash(name) == id)
+                let Some(id) = std::iter::once("oversampling")
+                    .chain(CONTROLS.iter().chain(&MATRIX_CONTROLS).map(|(name, _)| *name))
+                    .find(|name| param_hash(name) == id)
                 else {
                     return Vec::new();
                 };

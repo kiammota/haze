@@ -235,6 +235,10 @@ impl View {
         Rect::new(527.0, 12.0, 115.0, 28.0)
     }
 
+    fn quality_button() -> Rect {
+        Rect::new(370.0, 12.0, 147.0, 28.0)
+    }
+
     fn source_button(i: usize) -> Rect {
         Rect::new(18.0 + i as f32 * 102.0, 690.0, 94.0, 29.0)
     }
@@ -404,6 +408,9 @@ impl View {
     }
 
     fn command(&self, x: f32, y: f32) -> Option<usize> {
+        if Self::quality_button().contains(x, y) {
+            return self.state.params.param_map().iter().position(|(key, _, _)| key == "oversampling");
+        }
         let id = self.active_controls().iter().enumerate().find(|(i, _)| self.control_rect(*i).contains(x, y))?.1.0;
         self.vals.ptrs.keys().find(|key| key.as_str() == id)?;
         self.state.params.param_map().iter().position(|(key, _, _)| key == id)
@@ -422,6 +429,10 @@ impl View {
     pub fn down(&mut self, x: f32, y: f32, right: bool, double: bool, _fine: bool) {
         self.last_edit = None;
         if right {
+            return;
+        }
+        if Self::quality_button().contains(x, y) {
+            self.set("oversampling", ((self.vals.plain("oversampling") as i32 + 1) % 3) as f32 / 2.0, true);
             return;
         }
         if Self::matrix_button().contains(x, y) {
@@ -548,6 +559,11 @@ impl View {
 
     pub fn wheel(&mut self, x: f32, y: f32, delta: f32, fine: bool) {
         self.last_edit = None;
+        if Self::quality_button().contains(x, y) {
+            let next = (self.vals.plain("oversampling") as i32 + delta.signum() as i32).clamp(0, 2);
+            self.set("oversampling", next as f32 / 2.0, true);
+            return;
+        }
         for (i, &(id, _)) in self.active_controls().iter().enumerate() {
             if self.control_rect(i).contains(x, y) {
                 if let Some(count) = choices(id) {
@@ -656,6 +672,9 @@ impl View {
         c.clear(t.window_body.mix(well, 0.3));
         c.text(Font::condensed(30, 0).bold(), 18.0, 10.0, ink, "Hazeum");
         c.text(small, 144.0, 23.0, dim, "WAVETABLE SYNTHESIS");
+        let quality = Self::quality_button();
+        c.fill_rrect(quality, 5.0, t.window_body);
+        c.text_center(small.bold(), quality, ink, &format!("Quality  {}", self.vals.text("oversampling")));
         let button = Self::matrix_button();
         c.fill_rrect(button, 5.0, if self.matrix_page { t.accent_dim } else { t.window_body });
         c.text_center(text.bold(), button, ink, if self.matrix_page { "Oscillator" } else { "Mod matrix" });
@@ -795,6 +814,19 @@ fn pixel_size(scale: f32) -> (u32, u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quality_control_changes_the_audio_factor() {
+        let state = HazeumState { params: Arc::default() };
+        let mut view = View::new(state.clone(), None);
+        let r = View::quality_button();
+        assert_eq!(state.params.oversampling(), crate::oversample::Factor::X1);
+        view.down(r.cx(), r.cy(), false, false, false);
+        assert_eq!(state.params.oversampling(), crate::oversample::Factor::X2);
+        view.wheel(r.cx(), r.cy(), 1.0, false);
+        assert_eq!(state.params.oversampling(), crate::oversample::Factor::X4);
+        assert!(view.command(r.cx(), r.cy()).is_some());
+    }
 
     #[test]
     fn import_publishes_from_worker_and_reports_completion() {

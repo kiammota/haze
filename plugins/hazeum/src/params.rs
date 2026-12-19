@@ -65,6 +65,8 @@ impl Default for RouteParams {
 
 #[derive(Params)]
 pub struct WaveParams {
+    #[id = "oversampling"]
+    pub oversampling: IntParam,
     #[id = "frame-size"]
     pub frame_size: IntParam,
     #[id = "position"]
@@ -150,6 +152,14 @@ impl Default for WaveParams {
             .with_unit(" s")
         };
         Self {
+            oversampling: IntParam::new("Oversampling", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(Arc::new(|v| ["1x", "2x", "4x"][v.clamp(0, 2) as usize].into()))
+                .with_string_to_value(Arc::new(|s| match s.trim().trim_end_matches(['x', 'X']) {
+                    "1" => Some(0),
+                    "2" => Some(1),
+                    "4" => Some(2),
+                    _ => None,
+                })),
             frame_size: IntParam::new("Import frame size", 3, IntRange::Linear { min: 0, max: 4 })
                 .non_automatable()
                 .with_value_to_string(Arc::new(|v| (256u32 << v.clamp(0, 4)).to_string()))
@@ -225,6 +235,14 @@ impl Default for WaveParams {
 }
 
 impl WaveParams {
+    pub fn oversampling(&self) -> crate::oversample::Factor {
+        #[cfg(feature = "editor")]
+        let value = self.live.value(&self.oversampling) as i32;
+        #[cfg(not(feature = "editor"))]
+        let value = self.oversampling.value();
+        crate::oversample::Factor::from_index(value)
+    }
+
     pub fn settings(&self) -> crate::synth::Settings {
         macro_rules! value {
             ($($field:ident).+) => {{

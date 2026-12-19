@@ -12,6 +12,7 @@ mod import;
 pub mod filter;
 pub mod matrix;
 pub mod modulation;
+pub mod oversample;
 pub mod params;
 pub mod synth;
 pub mod table;
@@ -23,7 +24,8 @@ use dsp::wavetable::Wavetable;
 use nih_plug::prelude::*;
 
 use params::WaveParams;
-use synth::{Note, Synth};
+use oversample::{Renderer, LATENCY};
+use synth::Note;
 
 pub const CLAP_ID: &str = "org.haze.hazeum";
 
@@ -37,15 +39,15 @@ pub struct Hazeum {
     params: Arc<WaveParams>,
     table: Arc<Wavetable>,
     retired: Option<Arc<Wavetable>>,
-    synth: Synth,
+    synth: Renderer,
     rate: f64,
 }
 
 impl Default for Hazeum {
     fn default() -> Self {
         let params: Arc<WaveParams> = Arc::default();
-        let plugin =
-            Self { table: params.table.snapshot(), params, retired: None, synth: Synth::default(), rate: 48000.0 };
+        let synth = Renderer::new(params.oversampling());
+        let plugin = Self { table: params.table.snapshot(), params, retired: None, synth, rate: 48000.0 };
         #[cfg(all(feature = "linked", feature = "editor"))]
         plugkit::inline::register(|| {
             let state = HazeumState { params: plugin.params.clone() };
@@ -84,18 +86,19 @@ impl Plugin for Hazeum {
         Some(Box::new(editor::HazeumEditor::new(HazeumState { params: self.params.clone() })))
     }
 
-    fn initialize(&mut self, _: &AudioIOLayout, config: &BufferConfig, _: &mut impl InitContext<Self>) -> bool {
+    fn initialize(&mut self, _: &AudioIOLayout, config: &BufferConfig, ctx: &mut impl InitContext<Self>) -> bool {
         if !config.sample_rate.is_finite() || !(8000.0..=384000.0).contains(&config.sample_rate) {
             return false;
         }
         self.rate = f64::from(config.sample_rate);
         self.params.rate.store(config.sample_rate.to_bits(), std::sync::atomic::Ordering::Relaxed);
-        self.synth.reset();
+        self.synth.reset(self.params.oversampling());
+        ctx.set_latency_samples(LATENCY as u32);
         true
     }
 
     fn reset(&mut self) {
-        self.synth.reset();
+        self.synth.reset(self.params.oversampling());
     }
 
     fn process(
@@ -112,6 +115,7 @@ impl Plugin for Hazeum {
         }
         let [left, right] = out else { return ProcessStatus::Normal };
         let settings = self.params.settings();
+        self.synth.set_factor(self.params.oversampling());
         self.synth.set_mode(settings.voice_mode, |note| end(ctx, 0, note));
         let mut at = 0;
         while let Some(event) = ctx.next_event() {
@@ -138,7 +142,7 @@ impl Plugin for Hazeum {
                         end(ctx, t as u32, note)
                     });
                 }
-                NoteEvent::MidiPitchBend { value, .. } => self.synth.bend = f64::from(value * 2.0 - 1.0) * 2.0,
+                NoteEvent::MidiPitchBend { value, .. } => self.synth.bend(f64::from(value * 2.0 - 1.0) * 2.0),
                 NoteEvent::MidiCC { channel, cc: 120 | 123, .. } => {
                     self.synth.all_off(channel, false, settings, |note| end(ctx, t as u32, note))
                 }
