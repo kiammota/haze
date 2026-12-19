@@ -142,7 +142,7 @@ mod tests {
         let mut audio = params.table.snapshot();
         let mut synth = Synth::default();
         let settings = params.settings();
-        synth.note_on(Note { channel: 0, key: 69, id: None }, 1.0, settings);
+        synth.note_on(Note { channel: 0, key: 69, id: None }, 1.0, settings, |_| {});
         let (mut l, mut r) = ([0.0; 1024], [0.0; 1024]);
         synth.render(&audio, settings, 48000.0, &mut l, &mut r, |_| {});
         assert!(l.iter().any(|v| v.abs() > 0.05));

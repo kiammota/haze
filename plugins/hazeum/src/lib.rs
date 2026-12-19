@@ -112,6 +112,7 @@ impl Plugin for Hazeum {
         }
         let [left, right] = out else { return ProcessStatus::Normal };
         let settings = self.params.settings();
+        self.synth.set_mode(settings.voice_mode, |note| end(ctx, 0, note));
         let mut at = 0;
         while let Some(event) = ctx.next_event() {
             let t = (event.timing() as usize).min(len);
@@ -123,20 +124,24 @@ impl Plugin for Hazeum {
             }
             match event {
                 NoteEvent::NoteOn { channel, note, voice_id, velocity, .. } => {
-                    if let Some(stolen) =
-                        self.synth.note_on(Note { channel, key: note, id: voice_id }, velocity, settings)
-                    {
-                        end(ctx, t as u32, stolen);
-                    }
+                    self.synth.note_on(Note { channel, key: note, id: voice_id }, velocity, settings, |note| {
+                        end(ctx, t as u32, note)
+                    });
                 }
                 NoteEvent::NoteOff { channel, note, voice_id, .. } => {
-                    self.synth.note_off(Note { channel, key: note, id: voice_id }, false);
+                    self.synth.note_off(Note { channel, key: note, id: voice_id }, false, settings, |note| {
+                        end(ctx, t as u32, note)
+                    });
                 }
                 NoteEvent::Choke { channel, note, voice_id, .. } => {
-                    self.synth.note_off(Note { channel, key: note, id: voice_id }, true);
+                    self.synth.note_off(Note { channel, key: note, id: voice_id }, true, settings, |note| {
+                        end(ctx, t as u32, note)
+                    });
                 }
                 NoteEvent::MidiPitchBend { value, .. } => self.synth.bend = f64::from(value * 2.0 - 1.0) * 2.0,
-                NoteEvent::MidiCC { channel, cc: 120 | 123, .. } => self.synth.all_off(channel, false),
+                NoteEvent::MidiCC { channel, cc: 120 | 123, .. } => {
+                    self.synth.all_off(channel, false, settings, |note| end(ctx, t as u32, note))
+                }
                 _ => {}
             }
         }

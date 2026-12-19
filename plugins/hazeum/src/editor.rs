@@ -25,7 +25,7 @@ mod unix;
 
 pub const SIZE: (u32, u32) = (660, 735);
 
-const CONTROLS: [(&str, &str); 20] = [
+const CONTROLS: [(&str, &str); 22] = [
     ("position", "Frame"),
     ("voices", "Unison"),
     ("detune", "Detune"),
@@ -46,6 +46,8 @@ const CONTROLS: [(&str, &str); 20] = [
     ("mod-depth", "Depth"),
     ("warp-mode", "Phase warp"),
     ("warp-amount", "Amount"),
+    ("voice-mode", "Voice mode"),
+    ("glide", "Glide"),
 ];
 
 const MATRIX_CONTROLS: [(&str, &str); 16] = [
@@ -71,6 +73,7 @@ fn choices(id: &str) -> Option<i32> {
     match id {
         "filter-mode" => Some(5),
         "mod-mode" | "warp-mode" => Some(4),
+        "voice-mode" => Some(3),
         "lfo1_wave" | "lfo2_wave" => Some(4),
         _ if id.starts_with("route") && id.ends_with("_source") => Some(5),
         _ if id.starts_with("route") && id.ends_with("_target") => Some(8),
@@ -223,7 +226,7 @@ impl View {
         } else if i < 15 {
             Rect::new(18.0 + (i - 12) as f32 * 104.0, 459.0, 100.0, 87.0)
         } else {
-            Rect::new(18.0 + (i - 15) as f32 * 104.0, 571.0, 100.0, 87.0)
+            Rect::new(18.0 + (i - 15) as f32 * 89.0, 571.0, 86.0, 87.0)
         }
     }
 
@@ -761,7 +764,7 @@ impl View {
         c.fill_rrect(open, 5.0, t.accent_dim);
         c.text_center(small.bold(), open, ink, if self.import.is_some() { "Importing..." } else { "Import audio..." });
         c.text(small.bold(), 20.0, 444.0, dim, "VOICE FILTER");
-        c.text(small.bold(), 20.0, 556.0, dim, "OSCILLATOR MODULATION");
+        c.text(small.bold(), 20.0, 556.0, dim, "OSCILLATOR MODULATION / VOICES");
         for (i, &(id, label)) in CONTROLS.iter().enumerate() {
             let r = Self::control(i);
             let value = self.vals.norm(id);

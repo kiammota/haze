@@ -107,6 +107,10 @@ pub struct WaveParams {
     pub warp_mode: IntParam,
     #[id = "warp-amount"]
     pub warp_amount: FloatParam,
+    #[id = "voice-mode"]
+    pub voice_mode: IntParam,
+    #[id = "glide"]
+    pub glide: FloatParam,
     #[nested(id_prefix = "lfo1", group = "LFO 1")]
     pub lfo1: LfoParams,
     #[nested(id_prefix = "lfo2", group = "LFO 2")]
@@ -199,6 +203,13 @@ impl Default for WaveParams {
             mod_depth: fraction("Modulation depth", 0.0),
             warp_mode: choice("Phase warp", &["Off", "Bend", "Asymmetric", "Fold"]),
             warp_amount: fraction("Warp amount", 0.0),
+            voice_mode: choice("Voice mode", &["Poly", "Mono", "Legato"]),
+            glide: FloatParam::new(
+                "Portamento",
+                0.0,
+                FloatRange::Skewed { min: 0.0, max: 2.0, factor: FloatRange::skew_factor(-2.0) },
+            )
+            .with_unit(" s"),
             lfo1: Default::default(),
             lfo2: Default::default(),
             route1: Default::default(),
@@ -284,6 +295,8 @@ impl WaveParams {
                     },
                 ],
             },
+            voice_mode: crate::synth::VoiceMode::from_index(value!(voice_mode)),
+            glide: value!(glide),
         }
     }
 }
