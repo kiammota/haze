@@ -5,16 +5,14 @@
 //! `cargo run -p bundle-app [-- --install]` (macOS): builds Haze in release mode and writes
 //! `<target>/bundled/Haze.app`: the program, its icon and an `Info.plist` that lets the Finder open `.flp`
 //! projects with it and says why it uses the microphone (without that, macOS does not let an app hear its audio
-//! inputs: the mixer tracks' inputs and audio recording). The icon is made from the Icon Composer document
-//! `assets/logo/macOS.icon` by `tools/logo/macos-icon.sh`: `assets/haze.car` (the bundle's `Assets.car`) is the
-//! icon macOS 26 and later draw, in every appearance, and `assets/haze.icns` the one older macOS shows. The
+//! inputs: the mixer tracks' inputs and audio recording). The icon is `assets/haze.icns`, generated from the
+//! shared raster artwork by `tools/logo/gen.py`. The
 //! bundle is signed ad hoc, as Apple silicon requires of any program it runs. `--install` copies it to
 //! `~/Applications`.
 //!
 //! The release workflow builds with `HAZE_VERSION` set (a nightly's `YEAR.MONTH.DAY.N`, or a release's semantic
 //! version), which the bundle's version follows; otherwise it is the workspace's. With `HAZE_CHANNEL` set to `nightly`
-//! it is `Haze Nightly.app`, an app of its own beside Haze, with the icon made from
-//! `assets/logo/macOS-nightly.icon` (`tools/logo/macos-icon.sh nightly`).
+//! it is `Haze Nightly.app`, an app of its own beside Haze.
 //!
 //! The macOS counterpart of Linux's desktop entry (`ui/app/assets/haze.desktop`).
 
@@ -70,7 +68,6 @@ fn main() {
     std::fs::write(contents.join("Info.plist"), info_plist(&id)).expect("Info.plist");
     std::fs::write(contents.join("PkgInfo"), "APPL????").expect("PkgInfo");
     let assets = root.join("crates/ui/app/assets");
-    std::fs::copy(assets.join(format!("{}.car", id.icon)), resources.join("Assets.car")).expect("copy the icon");
     std::fs::copy(assets.join(format!("{}.icns", id.icon)), resources.join(format!("{EXE}.icns")))
         .expect("copy the icon");
     run(Command::new("codesign").args(["--force", "--sign", "-"]).arg(&app), "codesign");
@@ -121,8 +118,6 @@ fn info_plist(id: &Identity) -> String {
 	<key>CFBundleIdentifier</key>
 	<string>{identifier}</string>
 	<key>CFBundleIconFile</key>
-	<string>{EXE}</string>
-	<key>CFBundleIconName</key>
 	<string>{EXE}</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
@@ -183,8 +178,8 @@ mod tests {
                 "{plist}"
             );
         }
-        // Both name the icon in the catalog as macos-icon.sh compiles it.
+        // Both bundles use the icon file copied to Resources.
         let nightly = info_plist(&identity(Some("nightly")));
-        assert!(nightly.contains("<key>CFBundleIconName</key>\n\t<string>haze</string>"), "{nightly}");
+        assert!(nightly.contains("<key>CFBundleIconFile</key>\n\t<string>haze</string>"), "{nightly}");
     }
 }

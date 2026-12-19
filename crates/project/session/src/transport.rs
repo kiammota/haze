@@ -109,6 +109,9 @@ pub struct Shared {
     prepared_ready: AtomicU64,
     #[cfg(test)]
     prepared_hits: AtomicU64,
+    wave_enabled: AtomicBool,
+    wave_clock: AtomicU64,
+    wave_bins: Mutex<WaveQueue>,
     /// Audio-clip peaks accumulated by the playback feeder for Playlist indicators.
     playlist_peaks: Mutex<Vec<f32>>,
     /// Peak delivered by the preview stream since the browser last read it (f32 bits).
@@ -195,6 +198,12 @@ pub struct Shared {
     /// Tests: how many times this transport's device opened (`Transport::device_opens`).
     #[cfg(any(test, feature = "test-util"))]
     device_opens: Arc<AtomicU64>,
+}
+
+#[derive(Default)]
+struct WaveQueue {
+    pending: std::collections::VecDeque<(u64, Vec<[f32; 2]>)>,
+    spare: Vec<Vec<[f32; 2]>>,
 }
 
 /// The frames queued when the device asked for a block, since they were last taken (`AheadStats::take`): what the
@@ -728,6 +737,35 @@ pub struct Transport {
 }
 
 impl Transport {
+    /// Toggle mixer waveform capture. No samples are retained while it is off.
+    pub fn set_waveforms(&self, enabled: bool) {
+        self.shared.wave_enabled.store(enabled, Ordering::Release);
+        self.shared.wave_clock.store(0, Ordering::Release);
+        if let Ok(mut bins) = self.shared.wave_bins.lock() {
+            *bins = WaveQueue::default();
+        }
+    }
+
+    /// Completed 10 ms post-fader bins up to the device's heard frame, plus its clock and sample rate.
+    pub fn take_waveforms(&self) -> (u64, u32, Vec<(u64, Vec<[f32; 2]>)>) {
+        let rate = self.shared.sample_rate.load(Ordering::Relaxed).max(1);
+        let heard = self.paced().map(|p| p.played(Instant::now()));
+        let Ok(mut bins) = self.shared.wave_bins.lock() else { return (0, rate, Vec::new()) };
+        let cursor = heard.unwrap_or_else(|| self.shared.wave_clock.load(Ordering::Acquire));
+        let mut ready = Vec::new();
+        while bins.pending.front().is_some_and(|b| b.0 <= cursor) {
+            ready.push(bins.pending.pop_front().unwrap());
+        }
+        (cursor, rate, ready)
+    }
+
+    /// Return the UI's consumed buffers to the feeder for reuse.
+    pub fn recycle_waveforms(&self, bins: Vec<(u64, Vec<[f32; 2]>)>) {
+        if let Ok(mut queue) = self.shared.wave_bins.lock() {
+            queue.spare.extend(bins.into_iter().map(|(_, v)| v));
+            queue.spare.truncate(512);
+        }
+    }
     /// Read and clear Playlist voice peaks without waiting for the feeder.
     pub fn take_playlist_peaks(&self) -> Vec<f32> {
         let Ok(mut peaks) = self.shared.playlist_peaks.try_lock() else { return Vec::new() };
@@ -1565,6 +1603,7 @@ impl Queue {
 /// Renders whichever engine is in a stream's slot into its queue, ahead of the device (on its own thread; tests call
 /// `fill` directly).
 struct Feeder {
+    wave_had_signal: bool,
     slot: Arc<Mutex<Slot>>,
     queue: Arc<Queue>,
     shared: Arc<Shared>,
@@ -1606,6 +1645,7 @@ impl Feeder {
             v.push(Arc::downgrade(&voices));
         }
         Feeder {
+            wave_had_signal: false,
             slot,
             queue,
             shared,
@@ -1674,6 +1714,9 @@ impl Feeder {
         // never fills, and the loop would hold the slot for good, so that Stop and closing the app waited on it
         // forever (issue #507). Returning lets them in; the next wake renders on.
         while queued(&self.queue) < want && frames * w < want && self.queue.has_room() {
+            e.set_wave_capture(self.meters && self.shared.wave_enabled.load(Ordering::Acquire));
+            let wave_start = e.wave_frame();
+            if wave_start.is_none() { self.wave_had_signal = false; }
             match e.next_tick() {
                 None => {
                     self.queue.ended.store(true, Ordering::Release);
@@ -1684,6 +1727,27 @@ impl Feeder {
                     peak = s.iter().fold(peak, |m, x| m.max(x.abs()));
                     let at = self.queue.written.load(Ordering::Relaxed) / w;
                     self.queue.push(s, tick, frame, held, tick_frames);
+                    if let (Some(start), Some(end)) = (wave_start, e.wave_frame()) {
+                        let width = e.wave_bin_frames();
+                        let first = start / width;
+                        let last = end / width;
+                        if last > first {
+                            self.shared.wave_clock.store(at + (last * width).saturating_sub(start), Ordering::Release);
+                            for index in first.max(last.saturating_sub(256))..last {
+                                let signal = e.wave_bin_has_signal(index);
+                                if !signal && !self.wave_had_signal { continue; }
+                                if let Ok(mut bins) = self.shared.wave_bins.try_lock() {
+                                    self.wave_had_signal = signal;
+                                    let mut peaks = bins.spare.pop().unwrap_or_default();
+                                    e.wave_bin_into(index, &mut peaks);
+                                    bins.pending.push_back((at + ((index + 1) * width).saturating_sub(start), peaks));
+                                    while bins.pending.len() > 512 {
+                                        if let Some((_, peaks)) = bins.pending.pop_front() { bins.spare.push(peaks); }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     // The playback's meters wait for the device to play this tick.
                     if self.meters && self.ctl.report.load(Ordering::Relaxed) {
                         if let Ok(mut peaks) = self.shared.playlist_peaks.try_lock() {

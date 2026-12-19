@@ -10,10 +10,9 @@
 Writes:
   crates/project/session/src/logo.rs    the full-colour logo's parts (the startup splash), those the Nightly logo has
                                    instead, and the greyscale mark (drawn in one tint), as absolute M/L/Q/C/Z path data
-  crates/ui/app/assets/haze.ico  app icon, 16..256 px (exe, window, taskbar), from the
-                                 bitmap assets/logo/icon-lemon.png (edited in icon-lemon.pdn, Paint.NET)
-  crates/ui/app/assets/haze.png  the same icon at 256 px (Linux: window icon and desktop entry)
-  crates/ui/app/assets/haze-nightly.{ico,png}  the same for nightly builds, from assets/logo/icon-lemon-nightly.png
+  crates/ui/app/assets/haze{,-nightly}.{ico,png,icns}  application icons from assets/logo/icon-haze.png
+  crates/ui/app/assets/haze-desktop.{ico,png}  installer and desktop icons
+  crates/ui/kit/icons/icon.png  the icon source for design tools
 """
 import importlib.util
 import os
@@ -104,26 +103,32 @@ def write_rs():
         f.write("\n".join(lines) + "\n")
 
 
-def write_icons(bitmap, name):
+def write_icons():
     from PIL import Image
 
-    src = Image.open(os.path.join(ASSETS, "logo", bitmap)).convert("RGBA")
-    src = src.crop(src.getchannel("A").getbbox())  # no transparent margin: fill the whole icon cell
-    side = max(src.size)
-    sq = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    src = Image.open(os.path.join(ASSETS, "logo", "icon-haze.png")).convert("RGBA")
+    # Ignore stray nearly transparent pixels when centering the mark.
+    alpha = src.getchannel("A")
+    bounds = alpha.point(lambda a: 255 if a >= 8 else 0).getbbox()
+    src.putalpha(alpha.point(lambda a: a if a >= 8 else 0))
+    src = src.crop(bounds)
+    side = round(max(src.size) / 0.96)
+    sq = Image.new("RGBA", (side, side))
     sq.paste(src, ((side - src.width) // 2, (side - src.height) // 2))
     sizes = (256, 128, 64, 48, 40, 32, 24, 20, 16)
     imgs = [sq.resize((s, s), Image.LANCZOS) for s in sizes]
-    imgs[0].save(os.path.join(ASSETS, name + ".ico"), sizes=[(s, s) for s in sizes], append_images=imgs[1:])
-    # Linux: the freedesktop icon named after the app id (Wayland compositors show it through the desktop entry).
-    imgs[0].save(os.path.join(ASSETS, name + ".png"))
+    for name in ("haze", "haze-nightly", "haze-desktop"):
+        imgs[0].save(os.path.join(ASSETS, name + ".ico"), sizes=[(s, s) for s in sizes], append_images=imgs[1:])
+        imgs[0].save(os.path.join(ASSETS, name + ".png"))
+        if name != "haze-desktop":
+            sq.resize((1024, 1024), Image.LANCZOS).save(os.path.join(ASSETS, name + ".icns"))
+    sq.resize((1500, 1500), Image.LANCZOS).save(os.path.join(ROOT, "crates", "ui", "kit", "icons", "icon.png"))
 
 
 def main():
     write_rs()
     if "--rs" not in sys.argv[1:]:
-        write_icons("icon-lemon.png", "haze")
-        write_icons("icon-lemon-nightly.png", "haze-nightly")
+        write_icons()
 
 
 if __name__ == "__main__":

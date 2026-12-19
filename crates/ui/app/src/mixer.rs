@@ -315,10 +315,15 @@ pub struct MixerUi {
     pub solo: Option<(Vec<u32>, Vec<(u32, bool)>)>,
     /// The track and effect slot the wheel last moved, and where the mouse was then (`slot_wheel`).
     pub wheel_grab: Option<(u16, u8, (f32, f32))>,
-    /// View ▸ Waveforms (Haze's design, saved in `.lemon` files, `lemon_state`): each strip's meter shows its recent peaks as a waveform
-    /// scrolling up, newest at the bottom; `waves` holds them per track (L, R, linear), newest last.
+    /// View ▸ Waveforms: post-fader peaks in 10 ms bins, newest last.
     pub waveforms: bool,
     pub waves: Vec<std::collections::VecDeque<[f32; 2]>>,
+    pub wave_ends: std::collections::VecDeque<u64>,
+    pub wave_cursor: f64,
+    pub wave_rate: u32,
+    pub wave_at: Option<std::time::Instant>,
+    pub wave_playing: bool,
+    pub wave_last_signal: Option<u64>,
     /// View ▸ Extra properties (Haze's design, saved in `.lemon` files, on by default): the strips show the reverse
     /// polarity and swap buttons and the stereo separation knob.
     pub extra: bool,
@@ -382,7 +387,8 @@ fn saved_layout() -> u8 {
 }
 
 /// How many meter readings a waveform keeps: more than the tallest meter has pixels.
-pub const WAVE_LEN: usize = 600;
+pub const WAVE_LEN: usize = 256;
+pub const WAVE_SECONDS: f64 = 2.0;
 
 impl Default for MixerUi {
     fn default() -> Self {
@@ -396,6 +402,12 @@ impl Default for MixerUi {
             wheel_grab: None,
             waveforms: false,
             waves: Vec::new(),
+            wave_ends: Default::default(),
+            wave_cursor: 0.0,
+            wave_rate: 0,
+            wave_at: None,
+            wave_playing: false,
+            wave_last_signal: None,
             extra: true,
             faders: FaderGroup::default(),
             move_grab: None,
@@ -544,6 +556,13 @@ fn scaling_menu(app: &App, slot: u8) -> PItem {
 fn view_waveforms(s: &mut State) {
     s.mixer.waveforms = !s.mixer.waveforms;
     s.mixer.waves.clear();
+    s.mixer.wave_ends.clear();
+    s.mixer.wave_cursor = 0.0;
+    s.mixer.wave_at = None;
+    s.mixer.wave_rate = 0;
+    s.mixer.wave_playing = false;
+    s.mixer.wave_last_signal = None;
+    s.session.transport.set_waveforms(s.mixer.waveforms);
 }
 
 /// The label of Switch auto-bypass for all plugins (mixer Options, TOOLS, the instrument rack's options menu).
@@ -2331,23 +2350,58 @@ pub fn feed_meters(s: &mut State, peaks: &[[f32; 2]]) -> bool {
         let p = peaks.get(i).copied().unwrap_or([0.0; 2]);
         moving |= crate::meters::step(v, p, dt, &s.mixer.meter_cfg);
     }
-    // View ▸ Waveforms: one reading per meter step; the waveforms keep scrolling until they have gone quiet.
-    if s.mixer.waveforms {
-        let w = &mut s.mixer.waves;
-        w.resize_with(peaks.len().max(w.len()), Default::default);
-        for (i, wave) in w.iter_mut().enumerate() {
-            let p = peaks.get(i).copied().unwrap_or([0.0; 2]);
-            wave.push_back(p.map(f32::abs));
-            if wave.len() > WAVE_LEN {
-                wave.pop_front();
-            }
-        }
-        moving |= w.iter().any(|wave| wave.iter().any(|p| p[0] > 1e-5 || p[1] > 1e-5));
-    }
     if !moving {
         s.mixer.meter_at = None;
     }
     moving
+}
+
+/// Whether a visible waveform still has signal in its two-second window.
+pub fn waves_active(s: &State) -> bool {
+    let m = &s.mixer;
+    m.waveforms && m.wave_last_signal.is_some_and(|f| m.wave_cursor - (f as f64) < f64::from(m.wave_rate) * WAVE_SECONDS)
+}
+
+/// Consume timestamped audio bins using the existing mixer update. The cursor follows the device clock.
+pub fn feed_waveforms(s: &mut State, cursor: u64, rate: u32, bins: &[(u64, Vec<[f32; 2]>)], playing: bool, now: std::time::Instant) -> bool {
+    let was_active = waves_active(s);
+    let m = &mut s.mixer;
+    if m.wave_rate != 0 && m.wave_rate != rate {
+        m.waves.clear();
+        m.wave_ends.clear();
+        m.wave_last_signal = None;
+        m.wave_cursor = 0.0;
+        m.wave_at = None;
+    }
+    m.wave_rate = rate;
+    let elapsed = m.wave_at.map_or(0.0, |at| now.saturating_duration_since(at).as_secs_f64());
+    if playing {
+        if !m.wave_playing { m.wave_cursor = cursor as f64; }
+        else { m.wave_cursor = m.wave_cursor.max(cursor as f64); }
+    } else if m.wave_at.is_some() {
+        m.wave_cursor = (m.wave_cursor + elapsed * f64::from(rate)).max(cursor as f64);
+    } else {
+        m.wave_cursor = cursor as f64;
+    }
+    m.wave_at = Some(now);
+    m.wave_playing = playing;
+    for (end, peaks) in bins {
+        let end = *end;
+        if m.wave_ends.back().is_some_and(|&last| end <= last) { continue; }
+        let previous = m.waves.len();
+        m.waves.resize_with(m.waves.len().max(peaks.len()), Default::default);
+        for wave in &mut m.waves[previous..] {
+            wave.resize(m.wave_ends.len(), [0.0; 2]);
+        }
+        for (i, wave) in m.waves.iter_mut().enumerate() {
+            wave.push_back(peaks.get(i).copied().unwrap_or([0.0; 2]));
+            if wave.len() > WAVE_LEN { wave.pop_front(); }
+        }
+        if peaks.iter().any(|p| p[0].max(p[1]) > 0.0) { m.wave_last_signal = Some(end); }
+        m.wave_ends.push_back(end);
+        if m.wave_ends.len() > WAVE_LEN { m.wave_ends.pop_front(); }
+    }
+    was_active || waves_active(s)
 }
 
 impl App {
@@ -4039,6 +4093,24 @@ mod tests {
     /// switches of the window; with Waveforms on each track keeps its recent peaks, newest last, and the meters keep
     /// moving until the waveforms are quiet.
     #[test]
+    fn waveform_history_depends_on_audio_time_not_ui_updates() {
+        let collect = |batch: usize| {
+            let mut a = app();
+            run(&mut a, MCmd::ViewWaveforms);
+            let now = std::time::Instant::now();
+            let bins: Vec<_> = (1..=200).map(|i| {
+                let v = if i == 43 { 0.8 } else { 0.125 };
+                (i * 480, vec![[v, v * 0.5]])
+            }).collect();
+            for part in bins.chunks(batch) {
+                feed_waveforms(&mut a.state, part.last().unwrap().0, 48000, part, true, now);
+            }
+            (a.state.mixer.wave_ends, a.state.mixer.waves, a.state.mixer.wave_cursor)
+        };
+        assert_eq!(collect(1), collect(17));
+    }
+
+    #[test]
     fn view_waveforms_and_extra_properties() {
         use crate::keys::Key;
         let mut a = app();
@@ -4057,11 +4129,12 @@ mod tests {
         assert!(key(&mut a, &Key::Character("w".into()), false, true), "Alt+W");
         assert_eq!(view(&a)[0].2, Mark::Check(true));
         assert!(feed_meters(&mut a.state, &[[0.5, -0.25], [0.0, 0.0]]));
+        let now = std::time::Instant::now();
+        assert!(feed_waveforms(&mut a.state, 480, 48000, &[(480, vec![[0.5, 0.25], [0.0, 0.0]])], true, now));
         assert_eq!(a.state.mixer.waves[0].back(), Some(&[0.5, 0.25]));
         assert_eq!(a.state.mixer.waves[1].back(), Some(&[0.0, 0.0]));
-        for _ in 0..WAVE_LEN {
-            feed_meters(&mut a.state, &[[0.0, 0.0], [0.0, 0.0]]);
-        }
+        let silence: Vec<_> = (2..=WAVE_LEN + 1).map(|i| (i as u64 * 480, vec![[0.0; 2]; 2])).collect();
+        feed_waveforms(&mut a.state, (WAVE_LEN as u64 + 1) * 480, 48000, &silence, true, now);
         assert_eq!(a.state.mixer.waves[0].len(), WAVE_LEN);
         assert!(!a.state.mixer.waves[0].iter().any(|p| p[0] > 0.0), "scrolled out");
         a.state.mixer.meters.clear();

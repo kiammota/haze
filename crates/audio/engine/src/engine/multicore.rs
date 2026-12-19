@@ -128,6 +128,8 @@ impl Keys {
 
 /// What every track's turn of a tick reads.
 pub(super) struct MixCx<'a> {
+    /// Audio-frame position and bin width for the optional waveform capture.
+    pub wave_frame: Option<(u64, u64)>,
     pub rate: u32,
     pub limit: f32,
     pub song: &'a TransportInfo,
@@ -1334,20 +1336,7 @@ pub(super) mod tests {
         let mk = |channel: usize, voice: u32| InstClip {
             channel,
             voice,
-            shape: super::super::ClipShape {
-                since: 0,
-                total: 100,
-                fade_in: 0,
-                fade_out: 0,
-                tension_in: 0.0,
-                tension_out: 0.0,
-                gain: 1.0,
-                clip: None,
-                gain_from: 1.0,
-                gain_start: 0,
-                gain_frames: 0,
-                declick: 0,
-            },
+            shape: super::super::ClipShape::plain(100),
             age: 0,
             sent: None,
         };

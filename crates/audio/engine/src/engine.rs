@@ -53,6 +53,7 @@ mod marks;
 mod notes;
 mod param_auto;
 mod multicore;
+mod wave_history;
 pub use multicore::LoadGate;
 mod pdc;
 mod rec;
@@ -876,6 +877,7 @@ struct AutoClip {
 }
 
 struct MixTrack {
+    wave: Box<wave_history::History>,
     /// Fader (0..16000, 12800 = unity), pan (-6400..6400) and stereo separation (-64..64, positive merges) as stored;
     /// automation rewrites them, then the matrix (spec: audio/mixer.md).
     vol: i32,
@@ -1023,6 +1025,7 @@ impl MixTrack {
     fn unity() -> MixTrack {
         let unity = [[1.0, 0.0], [0.0, 1.0]];
         MixTrack {
+            wave: Box::default(),
             vol: 12800,
             pan: 0,
             sep: 0,
@@ -1163,6 +1166,7 @@ pub struct EngineReport {
 
 pub struct Engine {
     instrument_playlist_tracks: Vec<Option<u16>>,
+    wave_frame: Option<u64>,
     playlist_peaks: Vec<f32>,
     rate: u32,
     /// The main volume's gain `curve(stored / 12800)` and its ramp (spec: audio/mixer.md "Main volume"). Playback
@@ -1527,6 +1531,39 @@ impl Engine {
             o[1] = o[1].max(t.peak[1]);
             t.peak = [0.0; 2];
         }
+    }
+
+    /// Enable time-based waveform capture between playback ticks.
+    pub fn set_wave_capture(&mut self, enabled: bool) {
+        if enabled == self.wave_frame.is_some() {
+            return;
+        }
+        self.wave_frame = enabled.then_some(0);
+    }
+
+    pub fn wave_frame(&self) -> Option<u64> {
+        self.wave_frame
+    }
+
+    /// Approximately 10 ms, measured in audio frames regardless of device or UI block size.
+    pub fn wave_bin_frames(&self) -> u64 {
+        u64::from((self.rate / 100).max(1))
+    }
+
+    /// Copy one completed bin, in mixer order. The ring holds the most recent 256 bins.
+    pub fn wave_bin(&self, index: u64) -> Vec<[f32; 2]> {
+        let mut out = Vec::new();
+        self.wave_bin_into(index, &mut out);
+        out
+    }
+
+    pub fn wave_bin_into(&self, index: u64, out: &mut Vec<[f32; 2]>) {
+        out.clear();
+        out.extend(self.tracks.iter().map(|t| t.wave.bin(index)));
+    }
+
+    pub fn wave_bin_has_signal(&self, index: u64) -> bool {
+        self.tracks.iter().any(|t| t.wave.bin(index) != [0.0; 2])
     }
 
     /// True when the channel is played by an attached instrument.
@@ -3258,6 +3295,7 @@ impl Engine {
                 self.params.deliver_slots(t, &self.tracks[t].effects);
             }
         }
+        let wave_frame = self.wave_frame.map(|f| (f, u64::from((self.rate / 100).max(1))));
         let (io, direct) = match self.io.as_mut() {
             Some(DeviceIo { input, pairs, inputs, direct }) => {
                 (Some((&inputs[..], input.as_ref().map_or(0, |i| i.channels()), *pairs)), Some(direct))
@@ -3265,6 +3303,7 @@ impl Engine {
             None => (None, None),
         };
         let cx = multicore::MixCx {
+            wave_frame,
             rate: self.rate,
             limit,
             song,
@@ -3292,6 +3331,9 @@ impl Engine {
             missed: &mut self.missed,
         };
         let moved = self.multicore.mix(parts, &cx);
+        if let Some(frame) = self.wave_frame.as_mut() {
+            *frame += frames as u64;
+        }
         self.pdc.delivered = false;
         // A slot that reported another delay: the pads are worked out again with the next tick.
         if moved {
@@ -5812,6 +5854,7 @@ mod tests {
         );
     }
 
+    // spec: audio/audio-clips.md "Level"
     #[test]
     fn playlist_pattern_activity_follows_its_track() {
         let wav = std::env::temp_dir().join(format!("engine-pattern-activity-{}.wav", std::process::id()));
@@ -5831,7 +5874,34 @@ mod tests {
         let _ = std::fs::remove_file(wav);
     }
 
-    // spec: audio/audio-clips.md "Level"
+    #[test]
+    fn mixer_wave_capture_tracks_post_fader_audio_time() {
+        use model::{Clip, ClipSource};
+        let wav = std::env::temp_dir().join(format!("engine-wave-history-{}.wav", std::process::id()));
+        let samples: Vec<_> = (0..48000)
+            .flat_map(|i| {
+                let v = if i < 12000 { 0.5 } else { 0.125 };
+                [v, -v]
+            })
+            .collect();
+        crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &samples).unwrap();
+        let mut p = song(vec![], vec![Clip::new(0, 192, 0, ClipSource::Channel(0))]);
+        p.channels[0].kind = ChannelKind::AudioClip;
+        p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
+        let mut lib = SampleLibrary::new(None);
+        let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
+        e.set_wave_capture(true);
+        e.render_ticks(80, &mut Vec::new());
+        assert!(e.wave_frame().unwrap() >= 30 * e.wave_bin_frames());
+        let early = e.wave_bin(2)[0];
+        let late = e.wave_bin(30)[0];
+        assert!((early[0] - 0.5).abs() < 1e-4 && (early[1] - 0.5).abs() < 1e-4, "{early:?}");
+        assert!((late[0] - 0.125).abs() < 1e-4 && (late[1] - 0.125).abs() < 1e-4, "{late:?}");
+        e.set_wave_capture(false);
+        assert!(e.wave_frame().is_none());
+        let _ = std::fs::remove_file(wav);
+    }
+
     #[test]
     fn playlist_activity_measures_rendered_clip_gain() {
         use model::{Clip, ClipSource};

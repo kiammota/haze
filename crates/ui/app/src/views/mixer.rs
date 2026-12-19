@@ -563,24 +563,64 @@ fn shade(c: Color, k: f32) -> Color {
 /// Recent stereo peaks scroll down from the top. Join their edges into one filled shape.
 fn wave(ui: &mut Ui, s: &State, n: u16, r: Rect) {
     let Some(w) = s.mixer.waves.get(usize::from(n)) else { return };
-    let points = wave_outline(r, w);
+    let m = &s.mixer;
+    let points = wave_outline(r, w, &m.wave_ends, m.wave_cursor, m.wave_rate);
     if points.len() >= 4 {
-        let peak = w.iter().rev().take(r.h.max(0.0) as usize).fold(0.0f32, |m, p| m.max(p[0]).max(p[1]));
+        let start = m.wave_cursor - f64::from(m.wave_rate) * crate::mixer::WAVE_SECONDS;
+        let peak = w.iter().zip(&m.wave_ends).filter(|(_, end)| **end as f64 >= start)
+            .fold(0.0f32, |v, (p, _)| v.max(p[0]).max(p[1]));
         let color = if peak >= 1.0 { ui.t.meter_clip } else if peak >= 0.5 { ui.t.h(0xeec757) } else { ui.t.a(0xa0db40) };
         ui.c.fill_polygon(&points, color);
     }
 }
 
-/// The two stereo edges, joined without gaps. A single reading occupies one logical pixel.
-fn wave_outline(r: Rect, wave: &std::collections::VecDeque<[f32; 2]>) -> Vec<(f32, f32)> {
-    let count = wave.len().min(r.h.max(0.0).floor() as usize);
-    if count == 0 || r.w <= 0.0 { return Vec::new(); }
+/// A centered silhouette over a fixed audio-time window. Interpolate between bins and retain peaks
+/// whose centers fall within a pixel, even when the view is too short to show every bin.
+fn wave_outline(
+    r: Rect,
+    wave: &std::collections::VecDeque<[f32; 2]>,
+    ends: &std::collections::VecDeque<u64>,
+    cursor: f64,
+    rate: u32,
+) -> Vec<(f32, f32)> {
+    let count = r.h.max(0.0).floor() as usize;
+    if count == 0 || r.w <= 0.0 || rate == 0 || wave.is_empty() || wave.len() != ends.len() {
+        return Vec::new();
+    }
+    let bin = f64::from((rate / 100).max(1));
+    let frames_per_row = f64::from(rate) * crate::mixer::WAVE_SECONDS / count as f64;
+    let amplitude = |i: usize| wave[i][0].max(wave[i][1]);
+    let center = |i: usize| ends[i] as f64 - bin * 0.5;
+    let sample = |t: f64| {
+        let i = ends.partition_point(|&end| (end as f64 - bin * 0.5) < t);
+        if i == 0 { return amplitude(0) * (1.0 - ((center(0) - t) / bin).clamp(0.0, 1.0)) as f32; }
+        if i == ends.len() {
+            let j = i - 1;
+            return amplitude(j) * (1.0 - ((t - center(j) - bin * 0.5) / bin).clamp(0.0, 1.0)) as f32;
+        }
+        let a = center(i - 1);
+        let b = center(i);
+        if b - a > bin * 1.5 {
+            let left = amplitude(i - 1) * (1.0 - ((t - a) / bin).clamp(0.0, 1.0)) as f32;
+            let right = amplitude(i) * (1.0 - ((b - t) / bin).clamp(0.0, 1.0)) as f32;
+            return left.max(right);
+        }
+        let mix = ((t - a) / (b - a).max(1.0)) as f32;
+        amplitude(i - 1) * (1.0 - mix) + amplitude(i) * mix
+    };
     let mut left = Vec::with_capacity(count + 1);
     let mut right = Vec::with_capacity(count + 1);
-    for (age, p) in wave.iter().rev().take(count).enumerate() {
-        let y = r.y + age as f32;
-        left.push((r.cx() - p[0].clamp(0.0, 1.0) * r.w / 2.0, y));
-        right.push((r.cx() + p[1].clamp(0.0, 1.0) * r.w / 2.0, y));
+    for row in 0..count {
+        let newer = cursor - row as f64 * frames_per_row;
+        let older = newer - frames_per_row;
+        let mut peak = sample((newer + older) * 0.5);
+        let first = ends.partition_point(|&end| (end as f64 - bin * 0.5) < older);
+        let last = ends.partition_point(|&end| (end as f64 - bin * 0.5) < newer);
+        for i in first..last { peak = peak.max(amplitude(i)); }
+        let dx = peak.clamp(0.0, 1.0) * r.w * 0.5;
+        let y = r.y + row as f32;
+        left.push((r.cx() - dx, y));
+        right.push((r.cx() + dx, y));
     }
     let (l, rr) = (*left.last().unwrap(), *right.last().unwrap());
     let bottom = (l.1 + 1.0).min(r.bottom());
@@ -1476,14 +1516,15 @@ pub fn chevron(ui: &mut Ui, x: f32, y: f32, right: bool, c: Color) {
 mod tests {
     #[test]
     fn waveform_history_flows_downward() {
-        let r = ui::Rect::new(10.0, 20.0, 12.0, 3.0);
+        let r = ui::Rect::new(10.0, 20.0, 12.0, 200.0);
         let wave = [[0.1, 0.1], [0.5, 0.25], [1.0, 0.5]].into_iter().collect();
-        let pts = super::wave_outline(r, &wave);
+        let ends = [100, 200, 300].into_iter().collect();
+        let pts = super::wave_outline(r, &wave, &ends, 300.0, 10000);
         assert_eq!(pts[0], (10.0, 20.0));
         assert_eq!(pts[1], (13.0, 21.0));
         assert_eq!(pts[2], (15.4, 22.0));
-        assert_eq!(pts[3].1, 23.0);
-        assert_eq!(pts.last(), Some(&(19.0, 20.0)));
+        assert_eq!(pts[200].1, 220.0);
+        assert_eq!(pts.last(), Some(&(22.0, 20.0)));
     }
 
     #[test]
@@ -1497,7 +1538,8 @@ mod tests {
                 let a = (x * 0.14).sin().abs() * (x * 0.036).sin().abs();
                 [a, a * 0.8]
             }).collect();
-            let pts = super::wave_outline(ui::Rect::new(20.0 + i as f32 * 70.0, 20.0, width, 220.0), &wave);
+            let ends = (1..=220).map(|n| n * 480).collect();
+            let pts = super::wave_outline(ui::Rect::new(20.0 + i as f32 * 70.0, 20.0, width, 220.0), &wave, &ends, 220.0 * 480.0, 48000);
             canvas.fill_polygon(&pts, ui::Color::rgb(0xa0db40));
         }
         canvas.pixmap.save_png(std::path::PathBuf::from(path)).unwrap();

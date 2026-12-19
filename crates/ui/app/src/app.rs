@@ -5005,6 +5005,7 @@ impl App {
             || matches!(self.drag, Some(Drag::SongPosHold { .. }))
             || self.state.monitor.active()
             || self.state.mixer.meters.iter().any(|m| m.active())
+            || crate::mixer::waves_active(&self.state)
             || self.state.playlist.lights_fading()
             || self.loading()
             || self.plugin_windows_busy()
@@ -5222,9 +5223,20 @@ impl App {
         if events.contains(crate::ui_events::UiEvent::Mixer)
             || self.state.session.transport.playing()
             || self.state.mixer.meters.iter().any(|m| m.active())
+            || crate::mixer::waves_active(&self.state)
         {
             let peaks = self.state.session.transport.take_track_peaks();
-            if crate::mixer::feed_meters(&mut self.state, &peaks) && self.state.shown(Win::Mixer) {
+            let meters = crate::mixer::feed_meters(&mut self.state, &peaks);
+            let waves = if self.state.mixer.waveforms {
+                let (cursor, rate, bins) = self.state.session.transport.take_waveforms();
+                let playing = self.state.session.transport.playing();
+                let changed = crate::mixer::feed_waveforms(&mut self.state, cursor, rate, &bins, playing, now);
+                self.state.session.transport.recycle_waveforms(bins);
+                changed
+            } else {
+                false
+            };
+            if (meters || waves) && self.state.shown(Win::Mixer) {
                 self.damage_live(Live::Meter);
             }
         }
@@ -5708,14 +5720,6 @@ impl App {
     /// Song playback from `tick` (Song mode; spec: ui/playlist.md §7).
     pub fn play_song_from(&mut self, tick: u32) {
         self.state.set_song_mode(true);
-        if self.state.session.project.arrangement().is_none_or(|a| a.clips.is_empty()) {
-            // Nothing plays in SONG mode, so a pattern that was playing stops too.
-            if self.state.session.transport.playing() {
-                self.state.session.transport.stop();
-            }
-            self.state.message = Some("The arranger is empty: nothing to play as a song".into());
-            return self.invalidate();
-        }
         // The initial values first (spec: ui/settings-choices.md "Advanced: Initialize controls automatically").
         crate::init::apply(&mut self.state.session);
         let mut p = self.state.session.project.clone();

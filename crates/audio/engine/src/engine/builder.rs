@@ -257,6 +257,7 @@ impl Engine {
                             .collect()
                     };
                     let mut t = MixTrack {
+                        wave: Box::default(),
                         vol: (m.volume.unwrap_or(0.8) * 16000.0).round() as i32,
                         pan: (m.pan.unwrap_or(0.0) * 6400.0).round() as i32,
                         sep: (m.stereo_separation.unwrap_or(0.0) * 64.0).round() as i32,
@@ -487,6 +488,7 @@ impl Engine {
         pdc.manual = project.pdc_off;
         Engine {
             instrument_playlist_tracks: vec![None; project.channels.len()],
+            wave_frame: None,
             playlist_peaks: vec![0.0; project.arrangement().map_or(0, |a| a.tracks.len())],
             main_gain,
             main_glide: dsp::glide::Glide::new(main_gain),
@@ -600,5 +602,4 @@ impl Engine {
             report,
         }
     }
-
 }
