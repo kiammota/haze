@@ -752,6 +752,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn audio_clip_gain_survives_hz_round_trip() {
+        let settings = crate::settings_file::SettingsStore::memory();
+        let mut project = crate::projects::default_project(&settings);
+        project.channels[0].kind = model::ChannelKind::AudioClip;
+        let channel = project.channels[0].index;
+        let mut clip = model::Clip::new(0, 384, 0, model::ClipSource::Channel(channel));
+        clip.set_gain(2.0);
+        project.arrangements = vec![model::Arrangement { clips: vec![clip], ..Default::default() }];
+        let mut file = flp::project::create(&project).unwrap();
+        flp::project::apply(&project, &mut file).unwrap();
+        let path = std::env::temp_dir().join(format!("haze-clip-gain-{}.hz", std::process::id()));
+        hz::write_atomic(
+            &path,
+            "Haze test",
+            "clip-gain",
+            project.ppq,
+            project.tempo,
+            &file.to_bytes().unwrap(),
+            &[],
+            &[],
+        )
+        .unwrap();
+        let bytes = hz::read_project(&path).unwrap();
+        let restored = flp::project::load(&flp::FlpFile::parse(&bytes).unwrap()).unwrap();
+        assert!((restored.arrangements[0].clips[0].gain() - 2.0).abs() < 1e-6);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
     fn async_save_snapshot_executes_hz_outside_session() {
         let dir = std::env::temp_dir().join(format!("haze-project-save-snapshot-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
