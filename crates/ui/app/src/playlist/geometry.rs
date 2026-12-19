@@ -4,7 +4,7 @@ use super::*;
 /// zoomed); members of a collapsed group are `STRIP_H` strips.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rows {
-    pub(super) top: Vec<f32>,
+    pub(super) top: [f32; TRACKS as usize + 1],
     pub row_h: f32,
 }
 
@@ -13,10 +13,10 @@ impl Rows {
         let tracks = s.session.project.arrangement().map(|a| a.tracks.as_slice()).unwrap_or(&[]);
         // On the drawing grid, so tops and heights add up exactly (`PGeom::xs64`).
         let row_h = snap(f64::from(s.playlist.row_h.clamp(ROW_MIN, ROW_MAX)));
-        let mut top = Vec::with_capacity(usize::from(TRACKS) + 1);
+        let mut top = [0.0; TRACKS as usize + 1];
         let (mut y, mut collapsed) = (0.0, false);
         for t in 0..usize::from(TRACKS) {
-            top.push(y);
+            top[t] = y;
             let tr = tracks.get(t);
             let grouped = t > 0 && tr.is_some_and(|x| x.grouped);
             if !grouped {
@@ -24,7 +24,7 @@ impl Rows {
             }
             y += if grouped && collapsed { STRIP_H } else { row_h };
         }
-        top.push(y);
+        top[usize::from(TRACKS)] = y;
         Rows { top, row_h }
     }
 

@@ -6,14 +6,16 @@
 //! rate.
 //!
 //! A scroll by the mouse wheel or a scroll bar's arrow doesn't jump. `App::eased` runs the handler, puts the view
-//! back where it is drawn and leaves an `Ease` for each axis it moved; `App::tick` moves the eases on every frame, two
-//! chained stages, in whole pixels (the playlist in the whole steps its drawn pixels can move by, so that it moves
-//! them instead of repainting: 1 px at 100 %, 2 at 150 %).
+//! back where it is drawn and leaves an `Ease` for each axis it moved. The playlist follows its target directly to avoid
+//! a sluggish startup; other axes keep the two chained stages. `App::tick` moves the view in whole pixels (the playlist
+//! in the whole steps its drawn pixels can move by, so that it moves them instead of repainting: 1 px at 100 %, 2 at
+//! 150 %).
 //!
 //! A time zoom by the wheel in the playlist or the piano roll eases the same way, unless Animations is Off: it leaves
-//! a `ZoomEase`, whose two stages move in log(zoom) so that a notch in and a notch out look alike; on every frame the
-//! scroll follows the zoom so that the time under the mouse stays under it, and the window repaints. A track or key
-//! row height (Alt+wheel) still changes at once.
+//! a `ZoomEase`, which moves in log(zoom) so that a notch in and a notch out look alike; the playlist responds
+//! directly while the piano roll keeps its two stages. On every frame the scroll follows the zoom so that the time
+//! under the mouse stays under it, and the window repaints. A track or key row height (Alt+wheel) still changes at
+//! once.
 //!
 //! The state's scroll and zoom are always what is drawn: painting, hit-testing and every handler see the view as it
 //! is on screen, and only the target (where the wheel is taking the view) lives in the ease. Drags and jumps
@@ -92,13 +94,17 @@ impl Ease {
         Ease { axis, target, first: f, second: f, origin: f, shown: from }
     }
 
-    /// One frame of `dt_ms` at Smoothing `value`: the first stage moves `share` of the way to the target, the second
-    /// as much of the way to the first. Returns where the view is now (whole steps of `q` px from where the ease
-    /// began; the target once within half a pixel) and whether it is there.
+    /// One frame of `dt_ms` at Smoothing `value`. The playlist skips the startup lag of the chained stages. Returns
+    /// where the view is now (whole steps of `q` px from where the ease began; the target once within half a pixel)
+    /// and whether it is there.
     pub fn step(&mut self, dt_ms: f64, value: f64, q: f64) -> (f64, bool) {
         let k = share(dt_ms, value);
-        self.first += (self.target - self.first) * k;
-        self.second += (self.first - self.second) * k;
+        if matches!(self.axis, Axis::Bar(Scroll::PlaylistX | Scroll::PlaylistY)) {
+            self.second += (self.target - self.second) * k;
+        } else {
+            self.first += (self.target - self.first) * k;
+            self.second += (self.first - self.second) * k;
+        }
         if (self.second - self.target).abs() < 0.5 {
             return (self.target, true);
         }
@@ -123,7 +129,7 @@ pub struct ZoomEase {
     pub win: TimeZoom,
     /// The zoom and time scroll it ends on, as the state holds them (`App::time_view`): the handler's own.
     pub target: (f32, f32),
-    /// The two chained stages, in log(zoom): the view shows the second.
+    /// The two stages in log(zoom): the view shows the second.
     first: f64,
     second: f64,
     /// The mouse's x from the grid's left at the notch, and the time under it (content px / zoom: bars in the
@@ -140,13 +146,18 @@ impl ZoomEase {
         ZoomEase { win, target, first: z, second: z, at, time, shown: from }
     }
 
-    /// One frame of `dt_ms` at Smoothing `value`, as `Ease::step` but in log(zoom), on a grid `w` px wide. Returns the
-    /// zoom to draw, or None once the grid's far edge is within half a pixel of where the target draws it.
+    /// One frame of `dt_ms` at Smoothing `value` in log(zoom), on a grid `w` px wide. The playlist zoom skips the
+    /// chained stages' startup lag. Returns the zoom to draw, or None once the grid's far edge is within half a pixel
+    /// of where the target draws it.
     fn step(&mut self, dt_ms: f64, value: f64, w: f64) -> Option<f32> {
         let end = f64::from(self.target.0).ln();
         let k = share(dt_ms, value);
-        self.first += (end - self.first) * k;
-        self.second += (self.first - self.second) * k;
+        if self.win == TimeZoom::Playlist {
+            self.second += (end - self.second) * k;
+        } else {
+            self.first += (end - self.first) * k;
+            self.second += (self.first - self.second) * k;
+        }
         if (self.second - end).abs() * w < 0.5 {
             return None;
         }
@@ -310,7 +321,8 @@ impl App {
         let zooms = self.zooms();
         let views = TIME_ZOOMS.map(|w| (self.time_view(w), self.zoom_anchor(w)));
         let r = f(self);
-        let zoomed = self.zooms().iter().zip(zooms).map(|(a, b)| *a != b).collect::<Vec<_>>();
+        let now = self.zooms();
+        let zoomed: [bool; 4] = std::array::from_fn(|i| now[i] != zooms[i]);
         let value = smoothing();
         // Continuous scrolling during playback sets the time scroll on every frame, which would end an ease at once:
         // there the zoom jumps, as at Off.
@@ -373,7 +385,7 @@ impl App {
         let pl = self.state.playlist_scroll;
         let blit = f64::from(self.playlist_blit_step().unwrap_or(1.0).max(1.0));
         let mut list = std::mem::take(&mut self.smooth.list);
-        let mut moved = Vec::new();
+        let mut moved = [false; AXES.len()];
         list.retain_mut(|e| {
             // Something else moved the axis (a drag, a jump, following playback): the ease ends there.
             if (self.axis_get(e.axis) - e.shown).abs() > 0.01 {
@@ -384,7 +396,9 @@ impl App {
             self.axis_set(e.axis, v as f32);
             let shown = self.axis_get(e.axis);
             if shown != e.shown {
-                moved.push(e.axis);
+                if let Some(i) = AXES.iter().position(|&a| a == e.axis) {
+                    moved[i] = true;
+                }
             }
             e.shown = shown;
             !done
@@ -394,14 +408,15 @@ impl App {
         // ui/animations.md §4.4).
         self.zooms_moved();
         let mut zooms = std::mem::take(&mut self.smooth.zooms);
-        let mut zoomed = Vec::new();
+        let mut zoomed = [false; TIME_ZOOMS.len()];
         zooms.retain_mut(|e| {
             let w = self.time_grid(e.win).map_or(2000.0, |g| f64::from(g.w));
             let step = e.step(dt_ms, value, w);
             let v = step.map_or(e.target, |z| (z, self.scroll_of(e.win, z, e.scroll_at(z))));
             if v != e.shown {
                 self.set_time_view(e.win, v);
-                zoomed.push(e.win);
+                let i = usize::from(e.win == TimeZoom::Piano);
+                zoomed[i] = true;
             }
             e.shown = v;
             step.is_some()
@@ -410,7 +425,10 @@ impl App {
         if !self.smooth.running() {
             self.smooth.at = None;
         }
-        for a in moved {
+        for (&a, did_move) in AXES.iter().zip(moved) {
+            if !did_move {
+                continue;
+            }
             match a {
                 Axis::Bar(Scroll::PlaylistX | Scroll::PlaylistY) => {}
                 Axis::Bar(t) => self.damage_scroll(t),
@@ -418,13 +436,16 @@ impl App {
             }
         }
         // A zoom repaints its window: the playlist's pixels can't move.
-        for w in &zoomed {
+        for (&w, did_zoom) in TIME_ZOOMS.iter().zip(zoomed) {
+            if !did_zoom {
+                continue;
+            }
             self.damage_win(match w {
                 TimeZoom::Playlist => Win::Playlist,
                 TimeZoom::Piano => Win::PianoRoll,
             });
         }
-        if self.state.playlist_scroll != pl && !zoomed.contains(&TimeZoom::Playlist) {
+        if self.state.playlist_scroll != pl && !zoomed[0] {
             self.playlist_scrolled(pl);
         }
     }
@@ -450,11 +471,9 @@ mod tests {
     use crate::prefs::{set_slider, SMOOTHING};
     use ui::Canvas;
 
-    /// What a 48 px notch at 128 showed, one value per frame (repeats dropped): the spec's measured sequence.
-    const NOTCH_48: [f64; 22] = [
-        2.0, 5.0, 8.0, 12.0, 16.0, 20.0, 23.0, 26.0, 29.0, 32.0, 34.0, 36.0, 38.0, 39.0, 41.0, 42.0, 43.0, 44.0, 45.0,
-        46.0, 47.0, 48.0,
-    ];
+    /// What a 48 px notch at 128 showed, one value per frame (repeats dropped): the first frame takes effect at once.
+    const NOTCH_48: [f64; 15] =
+        [9.0, 17.0, 23.0, 28.0, 32.0, 35.0, 37.0, 40.0, 41.0, 42.0, 44.0, 45.0, 46.0, 47.0, 48.0];
 
     /// The playlist alone, painted, the mouse over its grid.
     fn playlist_app(c: &mut Canvas) -> App {
@@ -482,8 +501,8 @@ mod tests {
         panic!("the ease ends");
     }
 
-    /// The 48 px notch at 128 in 10 ms frames (FL's `n` = 40) shows the spec's sequence, in the stages alone and as
-    /// the playlist's scroll; it settles in about the same time at any frame rate.
+    /// The 48 px notch at 128 in 10 ms frames (FL's `n` = 40) shows a responsive first frame and settles in about
+    /// 200 ms at any frame rate.
     #[test]
     fn a_notch_eases_as_measured() {
         let mut e = Ease::new(Axis::Bar(Scroll::PlaylistY), 0.0, 48.0);
@@ -509,12 +528,12 @@ mod tests {
         assert_eq!(shown(&mut app, Axis::Bar(Scroll::PlaylistY), 10.0), NOTCH_48);
         assert!(!app.animating());
 
-        // Time, not frames: 180 Hz, 60 Hz and 40 Hz all settle in about 300 ms.
+        // Time, not frames: 180 Hz, 60 Hz and 40 Hz all settle in about 200 ms.
         for dt in [1000.0 / 180.0, 1000.0 / 60.0, 25.0] {
             let mut e = Ease::new(Axis::Bar(Scroll::PlaylistY), 0.0, 48.0);
             let frames = (1..1000).find(|_| e.step(dt, 128.0, 1.0).1).unwrap();
             let ms = frames as f64 * dt;
-            assert!((270.0..=330.0).contains(&ms), "settled after {ms} ms at {dt} ms frames");
+            assert!((180.0..=230.0).contains(&ms), "settled after {ms} ms at {dt} ms frames");
         }
     }
 
@@ -534,6 +553,8 @@ mod tests {
         app.wheel(-1.0, -1.0, false, false);
         assert_eq!(app.state.playlist_scroll, (0.0, 0.0), "at 128 the view starts where it is");
         assert!(app.smooth.running());
+        app.ease_step(10.0);
+        assert!(app.state.playlist_scroll.1 >= 8.0, "the first frame responds to the wheel input");
         app.ease_to_end();
         assert_eq!(app.state.playlist_scroll, at_once, "and eases to where 0 jumps");
     }
@@ -644,6 +665,8 @@ mod tests {
         assert_eq!(app.time_view(w), drawn, "the view starts where it is");
         assert!(app.animating(), "the zoom keeps the frames coming");
         assert_eq!(app.smooth.zoom(w).expect("the zoom eases").target, at_once, "toward where 0 jumps");
+        app.ease_step(10.0);
+        assert!(app.time_view(w).0 > drawn.0, "the first frame responds to the zoom input");
         let zoom_in = zoom_eases(&mut app, w);
         assert!(zoom_in > 10, "eased over {zoom_in} frames");
         assert_eq!(app.time_view(w), at_once, "and ends exactly there");
@@ -651,6 +674,8 @@ mod tests {
 
         app.wheel(0.0, -1.0, false, true);
         assert_eq!(app.time_view(w), at_once);
+        app.ease_step(10.0);
+        assert!(app.time_view(w).0 < at_once.0, "the first frame responds to zooming out too");
         let zoom_out = zoom_eases(&mut app, w);
         assert!(app.time_view(w).0 < at_once.0, "a notch out");
         assert!(zoom_in.abs_diff(zoom_out) <= 1, "in and out alike: {zoom_in} and {zoom_out} frames");

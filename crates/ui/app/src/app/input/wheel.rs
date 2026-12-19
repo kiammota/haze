@@ -163,13 +163,10 @@ impl App {
             return;
         }
         // Scrolling or zooming one window repaints just that window; scrolling the playlist moves its pixels.
-        let before = self.damage.clone();
         let s = &self.state;
         let view = (s.playlist_scroll, s.playlist_bar_w, s.playlist.row_h, s.playlist.pick_scroll);
-        self.invalidate();
         // A scroll eases to where the wheel sends it (General ▸ Display ▸ Smoothing, `crate::smooth`).
         if let Some(w) = self.eased(|app| app.wheel_act(dx, dy, shift, ctrl)) {
-            self.damage = before;
             let s = &self.state;
             if w == Win::Playlist
                 && (s.playlist_bar_w, s.playlist.row_h, s.playlist.pick_scroll) == (view.1, view.2, view.3)
@@ -178,6 +175,8 @@ impl App {
             } else {
                 self.damage_win(w);
             }
+        } else {
+            self.invalidate();
         }
     }
 
@@ -681,8 +680,8 @@ impl App {
             _ if pl_area && (ctrl || (!shift && matches!(area, Some(Action::PlRuler | Action::PlMarkers)))) => {
                 let gx = self.pl_grid.map_or(481.0, |g| g.x);
                 let bar = (s.playlist_scroll.0 + x - gx) / s.playlist_bar_w;
-                s.playlist_bar_w = (zoom_from * 1.25f32.powf(dy + dx))
-                    .clamp(crate::playlist::MIN_BAR_W, crate::playlist::MAX_BAR_W);
+                s.playlist_bar_w =
+                    (zoom_from * 1.25f32.powf(dy + dx)).clamp(crate::playlist::MIN_BAR_W, crate::playlist::MAX_BAR_W);
                 s.playlist_scroll.0 = (bar * s.playlist_bar_w - (x - gx)).max(0.0);
                 Some(Win::Playlist)
             }
