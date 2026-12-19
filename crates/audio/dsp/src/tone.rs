@@ -12,6 +12,8 @@
 
 use std::f32::consts::PI;
 
+use crate::fft::Fft;
+
 /// Frames per analysis block, and the FFT size (11.6 ms at 44.1 kHz; 86 Hz between bins).
 pub const BLOCK: usize = 512;
 
@@ -126,54 +128,6 @@ impl Tones {
             t.add(&self.blocks[i], w);
         }
         t
-    }
-}
-
-/// An in-place radix-2 complex FFT of a fixed power-of-two size, its twiddles computed once.
-struct Fft {
-    n: usize,
-    cos: Vec<f32>,
-    sin: Vec<f32>,
-}
-
-impl Fft {
-    fn new(n: usize) -> Fft {
-        debug_assert!(n.is_power_of_two());
-        let a = |k: usize| -2.0 * std::f64::consts::PI * k as f64 / n as f64;
-        Fft {
-            n,
-            cos: (0..n / 2).map(|k| a(k).cos() as f32).collect(),
-            sin: (0..n / 2).map(|k| a(k).sin() as f32).collect(),
-        }
-    }
-
-    fn run(&self, re: &mut [f32], im: &mut [f32]) {
-        let n = self.n;
-        let bits = n.trailing_zeros();
-        for i in 0..n {
-            let j = i.reverse_bits() >> (usize::BITS - bits);
-            if j > i {
-                re.swap(i, j);
-                im.swap(i, j);
-            }
-        }
-        let mut len = 2;
-        while len <= n {
-            let step = n / len;
-            for s in (0..n).step_by(len) {
-                for k in 0..len / 2 {
-                    let (c, si) = (self.cos[k * step], self.sin[k * step]);
-                    let (u, v) = (s + k, s + k + len / 2);
-                    let tr = re[v] * c - im[v] * si;
-                    let ti = re[v] * si + im[v] * c;
-                    re[v] = re[u] - tr;
-                    im[v] = im[u] - ti;
-                    re[u] += tr;
-                    im[u] += ti;
-                }
-            }
-            len *= 2;
-        }
     }
 }
 
