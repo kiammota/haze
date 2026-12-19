@@ -17,7 +17,9 @@
 
 use ui::Rect;
 
-use crate::app::{App, State, Win, WinState};
+use crate::app::{App, State, WinState};
+#[cfg(any(test, all(plugin_windows, windows)))]
+use crate::app::Win;
 use crate::playlist::{Cmd, PItem};
 use crate::views;
 

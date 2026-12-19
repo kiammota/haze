@@ -211,14 +211,18 @@ fn unsupported(path: &Path, format: Format) -> Option<String> {
 
 /// The cache without the files it lists as not supported that this program can load now (a 32-bit plugin once the
 /// 32-bit bridge is here): they are scanned again as new files.
-pub fn forget_now_loadable(mut old: Cache) -> Cache {
+pub fn forget_now_loadable(old: Cache) -> Cache {
     // Without VST 2 hosting in this build, no VST 2 file loads now that did not before.
     #[cfg(feature = "vst2")]
-    old.files.retain(|f| {
-        !(f.status == Status::Unsupported
-            && f.format == Format::Vst2.as_str()
-            && vst2::unsupported(Path::new(&f.path)).is_none())
-    });
+    let old = {
+        let mut old = old;
+        old.files.retain(|f| {
+            !(f.status == Status::Unsupported
+                && f.format == Format::Vst2.as_str()
+                && vst2::unsupported(Path::new(&f.path)).is_none())
+        });
+        old
+    };
     old
 }
 

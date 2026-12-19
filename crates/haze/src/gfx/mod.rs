@@ -12,11 +12,11 @@ pub mod linux_gpu;
 
 use std::time::{Duration, Instant};
 
-pub use damage::{DamageTracker, DeviceRect};
+pub use damage::DamageTracker;
 pub use metrics::{FrameMetrics, MetricsSnapshot};
-pub use presentation::{BackendKind, PresentationController};
-pub use resources::{ResourceManager, WorkDispatcher, WorkKind, WorkTarget};
-pub use scheduler::{AnimationScheduler, FrameDecision, FrameScheduler};
+pub use presentation::PresentationController;
+pub use resources::ResourceManager;
+pub use scheduler::{FrameDecision, FrameScheduler};
 
 /// Unified graphics backend owned by the Haze shell.
 pub struct GraphicsBackend {

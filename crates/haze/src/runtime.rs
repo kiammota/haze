@@ -7,7 +7,9 @@
 #[path = "detached_win.rs"]
 mod detached_win;
 
-use crate::{frames, gfx, plugin_rebuild, splash};
+#[cfg(plugin_windows)]
+use crate::frames;
+use crate::{gfx, plugin_rebuild, splash};
 #[cfg(target_os = "macos")]
 use crate::menu_bar;
 #[cfg(all(target_os = "macos", feature = "plugin-windows"))]
