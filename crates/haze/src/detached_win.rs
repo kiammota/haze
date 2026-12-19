@@ -254,6 +254,8 @@ impl Runtime {
                         self.unlock_cursor();
                         self.app.right_down &= button != MouseButton::Right;
                         self.app.mouse_up_from(Some(win));
+                        let c = self.app.on_surface(win, |a| a.cursor());
+                        self.cursor.apply(&window, c);
                     }
                     (ElementState::Pressed, MouseButton::Left | MouseButton::Right | MouseButton::Middle) => {
                         let mouse = self.app.on_surface(win, |a| {
@@ -293,6 +295,11 @@ impl Runtime {
                 self.app.main_focused(focused);
                 self.app.auto_close.main_focused = focused;
                 if !focused {
+                    self.unlock_cursor();
+                    self.cursor.apply(&window, ::app::app::Cursor::Default);
+                    if self.app.drag.is_some() {
+                        self.app.mouse_up_from(Some(win));
+                    }
                     self.app.typing_release_all();
                 }
             }

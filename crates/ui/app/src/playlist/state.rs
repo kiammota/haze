@@ -48,6 +48,8 @@ pub struct PlaylistState {
     pub zoom_back: Option<(f32, f32, f32)>,
     /// Automation or audio clip under the mouse (its points / handles are drawn).
     pub hover_clip: Option<usize>,
+    /// Any clip under the pointer, including patterns that have no hover handles.
+    pub cursor_clip: Option<usize>,
     /// The audio clip handle under the mouse (drawn highlighted).
     pub hover_handle: Option<Handle>,
     /// Where the arrangement name sits in the title bar (its rename box opens there).
@@ -111,6 +113,7 @@ impl Default for PlaylistState {
             solo: None,
             zoom_back: None,
             hover_clip: None,
+            cursor_clip: None,
             hover_handle: None,
             arr_anchor: (300.0, 90.0),
             arr_added: None,

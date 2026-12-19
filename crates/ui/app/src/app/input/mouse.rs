@@ -499,6 +499,7 @@ impl App {
                 hint = Cow::Borrowed(BAR_EDGE_HINT);
             }
         }
+        self.state.playlist.cursor_clip = None;
         if hover == Some(Action::PlaylistArea) {
             if let Some(g) = self.pl_grid {
                 let s = &self.state;
@@ -511,6 +512,7 @@ impl App {
                         || crate::playlist::is_audio_clip(&s.session, &pg, c)
                 });
                 let handle = hit.and_then(|i| crate::playlist::handle_at(s, &pg, i, x, y));
+                self.state.playlist.cursor_clip = hit;
                 if auto != self.state.playlist.hover_clip || handle != self.state.playlist.hover_handle {
                     // Repaint only the clips that lost and gained them (or whose lit handle changed).
                     for i in [self.state.playlist.hover_clip, auto].into_iter().flatten() {

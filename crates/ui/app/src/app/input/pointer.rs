@@ -119,45 +119,6 @@ impl App {
         }
     }
 
-    /// Cursor for the current hover / drag.
-    pub fn cursor(&self) -> Cursor {
-        let win_edges = match (&self.drag, &self.hover) {
-            (Some(Drag::WinResize { edges, .. }), _) => *edges,
-            (None, Some(Action::WinResize(_, e))) => *e,
-            _ => 0,
-        };
-        if win_edges != 0 {
-            return match win_edges {
-                EDGE_L | EDGE_R => Cursor::EwResize,
-                EDGE_T | EDGE_B => Cursor::NsResize,
-                e if e == EDGE_L | EDGE_T || e == EDGE_R | EDGE_B => Cursor::NwseResize,
-                _ => Cursor::NeswResize,
-            };
-        }
-        if matches!((&self.drag, &self.hover), (Some(Drag::PianoSplit { .. }), _) | (None, Some(Action::PianoSplitter)))
-        {
-            return Cursor::NsResize;
-        }
-        if matches!(
-            (&self.drag, &self.hover),
-            (Some(Drag::BrowserSplit { .. }), _) | (None, Some(Action::BrowserSplitter))
-        ) {
-            return Cursor::EwResize;
-        }
-        let edges = match (&self.drag, &self.hover) {
-            (Some(Drag::RackResize { edges, .. }), _) => *edges,
-            (None, Some(Action::RackResize(e))) => *e,
-            _ => 0,
-        };
-        match edges {
-            0 if self.resize_cursor => Cursor::EwResize,
-            0 => Cursor::Default,
-            views::rack::EDGE_RIGHT => Cursor::EwResize,
-            views::rack::EDGE_BOTTOM => Cursor::NsResize,
-            _ => Cursor::NwseResize,
-        }
-    }
-
     /// True while a drag moves a value rather than the cursor (knobs, the tempo, scroll-bar right-drags): the shell
     /// hides the cursor and keeps it where the drag started, feeding relative movement.
     pub fn cursor_locked(&self) -> bool {

@@ -1342,9 +1342,14 @@ impl ApplicationHandler for Runtime {
                 self.app.auto_close.main_focused = focused;
                 self.publish_viewport(&window, ::app::viewport::WindowChange::FocusChanged, None);
                 if !focused {
+                    self.unlock_cursor();
+                    self.cursor.apply(&window, ::app::app::Cursor::Default);
                     self.grab = None;
                     self.unmax = None;
                     self.app.right_down = false;
+                    if self.app.drag.is_some() {
+                        self.app.mouse_up_from(None);
+                    }
                     self.app.typing_release_all();
                     window.request_redraw();
                 }

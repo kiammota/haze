@@ -12,3 +12,5 @@ mod wheel;
 mod piano_pointer;
 
 mod pointer_buttons;
+
+mod cursor;
