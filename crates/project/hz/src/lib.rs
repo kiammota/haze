@@ -958,7 +958,11 @@ fn write_entry(
         name == MANIFEST || name == INDEX || name.ends_with("/index.json") || name == "index.json";
     let (payload, codec) = if bytes.len() >= 256 && !must_stay_structured {
         let encoded = compression::encode_zstd(bytes, 3).map_err(|e| e.to_string())?;
-        if encoded.len() + 16 < bytes.len() { (encoded, "zstd") } else { (bytes.to_vec(), "stored") }
+        // Readers reject non-asset chunks with excessive expansion. Never write a chunk
+        // that our own safety limits would later refuse to open.
+        let within_ratio = kind == "asset"
+            || bytes.len() as u64 / (encoded.len() as u64).max(1) <= limits::LIMITS.max_decompression_ratio;
+        if encoded.len() + 16 < bytes.len() && within_ratio { (encoded, "zstd") } else { (bytes.to_vec(), "stored") }
     } else {
         (bytes.to_vec(), "stored")
     };
@@ -1395,7 +1399,7 @@ mod tests {
     #[test]
     fn hz_v2_partial_chunk_read_and_zstd() {
         let target = temp("partial");
-        let project = vec![42u8; 4096];
+        let project: Vec<u8> = (0..4096).map(|i| ((i * 37 + i / 31) % 251) as u8).collect();
         let state = vec![7u8; 4096];
         write_atomic(
             &target,
@@ -1591,6 +1595,14 @@ mod tests {
         let second = std::fs::read(&target).unwrap();
         assert_eq!(first, second);
         assert!(target.with_extension("hz.bak").is_file());
+    }
+
+    #[test]
+    fn highly_compressible_project_remains_readable() {
+        let target = temp("compressible");
+        let project = vec![55u8; 64 * 1024];
+        write_atomic(&target, "Haze test", "compressible", 96, None, &project, &[], &[]).unwrap();
+        assert_eq!(read_project(&target).unwrap(), project);
     }
 
     #[test]
