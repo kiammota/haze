@@ -63,7 +63,8 @@ See [QA tools](qa/README.md) for offscreen performance comparisons and Linux vir
 ## Releases
 
 The [release tools](release/) generate release plans, names, manifests and installer assets. Run
-`bash scripts/release/test.sh` to check planning and manifests in a temporary Git repository. The Python manifest
+`python -m unittest discover -s scripts/release -p "test_*.py"` to check planning and manifests in a temporary Git
+repository. Run `python -m scripts.release.plan` with the GitHub Actions environment variables to plan a release. The Python manifest
 and naming tools require only Python. The art generator additionally requires Pillow. Installer builders use
 AppImage tooling on Linux, Apple tools on macOS and WiX through Bash on Windows. The release workflow invokes them
 on their respective platforms.

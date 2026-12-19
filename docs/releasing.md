@@ -162,5 +162,6 @@ Once the first alpha is out, nightlies and builds from source stop being "pre-al
 
 ## Testing the workflow's scripts
 
-`scripts/release/test.sh` tests the release plan and the manifest without building anything, and CI runs it. CI also
+`python -m unittest discover -s scripts/release -p "test_*.py"` tests the release plan and manifest without building
+anything, and CI runs it. CI also
 checks that a nightly's and a tagged release's settings compile on every platform.

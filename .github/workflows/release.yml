@@ -84,7 +84,7 @@ jobs:
           FORCE: ${{ inputs.force }}
           DRY_RUN: ${{ inputs.dry_run }}
           REHEARSE_TAG: ${{ inputs.rehearse_tag }}
-        run: bash scripts/release/plan.sh
+        run: python3 -m scripts.release.plan
 
   build:
     name: ${{ matrix.name }}
