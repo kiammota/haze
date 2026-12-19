@@ -9,10 +9,10 @@
 Writes, for each of `stable` and `nightly`:
 
   scripts/release/windows/art/<channel>/msi.bmp        the .msi's dialogs' background (Windows Installer draws the rest)
-  scripts/release/macos/art/<channel>/background.png   the .dmg's window, at 1x and 2x (background@2x.png)
+  eng/packaging/macos/art/<channel>/background.png    the .dmg's window, at 1x and 2x (background@2x.png)
 
 The art is committed, so a build needs none of this. Colours and fonts are the product's own (crates/ui/kit/fonts, and
-the Pith values in crates/ui/kit/src/kit/lemon.rs); sizes match Package.wxs and dmg.sh, which say so where
+the Pith values in crates/ui/kit/src/kit/lemon.rs); sizes match Package.wxs and dmg.py, which say so where
 they depend on them.
 
 The nightly's is set apart from Haze's at a glance: its windows are the night sky of its icon
@@ -241,7 +241,10 @@ def dmg_background(channel, scale):
 
 
 def save(im, *parts):
-    path = os.path.join(OUT, *parts)
+    if parts[0] == "macos":
+        path = os.path.join(ROOT, "eng", "packaging", *parts)
+    else:
+        path = os.path.join(OUT, *parts)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     im.save(path)
     print(os.path.relpath(path, ROOT).replace(os.sep, "/"), im.size)

@@ -205,7 +205,7 @@ The window also has `How to open Haze.txt`, which has the same steps and the Ter
 (`xattr -dr com.apple.quarantine "/Applications/Haze.app"`), to copy. Right-clicking and choosing Open no longer
 gets past this on macOS 15 and later.
 
-The `.dmg` is made by [scripts/release/dmg.sh](../scripts/release/dmg.sh) with `hdiutil` and Finder's own window settings,
+The `.dmg` is made by [eng/scripts/package/dmg.py](../eng/scripts/package/dmg.py) with `hdiutil` and Finder's own window settings,
 so it needs nothing installed beyond macOS. The plugins are not in the `.dmg`: macOS installs work by dragging, and
 copying plugins into the plugin folders is a second step; Haze offers it at first start instead (below).
 

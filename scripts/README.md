@@ -85,7 +85,7 @@ on their respective platforms.
 | `python scripts/release/manifest.py --help` | Show required arguments for the updater manifest. |
 | `python scripts/release/art.py` | Regenerate installer artwork with Pillow. |
 | `python -m scripts.release.appimage PROGRAM VERSION OUTPUT [nightly]` | Build a Linux AppImage with `appimagetool`. |
-| `bash scripts/release/dmg.sh APP OUTPUT [nightly]` | Build a macOS disk image with Apple tools. |
+| `python -m eng.scripts.package.dmg APP OUTPUT [nightly]` | Build a macOS disk image with Apple tools. |
 | `bash scripts/release/windows/build.sh PROGRAM VERSION CHANNEL PLUGINS OUT` | Build a Windows MSI with WiX and Bash. |
 
 ## Assets
