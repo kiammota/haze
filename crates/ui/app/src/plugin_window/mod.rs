@@ -1393,12 +1393,12 @@ mod tests {
             let mut st = state(true, "Bus 1");
             st.editor = editor;
             st.resize_min = Some((200.0, 100.0));
-            let at = |st: &State, i: usize| (tab_rect(i).cx(), tab_rect(i).cy());
-            let (x, y) = at(&st, st.pages.len());
+            let at = |i: usize| (tab_rect(i).cx(), tab_rect(i).cy());
+            let (x, y) = at(st.pages.len());
             assert_eq!(st.left_down(x, y, false, &screen), Reply::Relayout);
             assert_eq!(st.size(), (PAGE_W + 2.0 * BORDER, st.area_y() + PAGE_H + BORDER));
             assert!(!parts(&st).iter().any(|(_, p)| matches!(p, Part::Edge { .. } | Part::Maximize)));
-            let (x, y) = at(&st, 0);
+            let (x, y) = at(0);
             assert_eq!(st.left_down(x, y, false, &screen), Reply::Relayout);
             assert_eq!(st.size(), (editor.0 + 2.0 * BORDER, st.area_y() + editor.1 + BORDER));
             assert!(parts(&st).iter().any(|(_, p)| matches!(p, Part::Edge { .. })));

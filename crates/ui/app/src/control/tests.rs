@@ -1905,7 +1905,7 @@ fn a_pause_in_the_wheel_starts_a_new_step() {
     let id = crate::knob_id::KnobId::ChanVol(0);
     let t0 = std::time::Instant::now();
     let steps = a.state.session.history.at();
-    let mut notch = |a: &mut App, ms: u64| {
+    let notch = |a: &mut App, ms: u64| {
         a.wheel_pause(t0 + std::time::Duration::from_millis(ms));
         crate::history::knob(&mut a.state.session, id, true);
         let v = a.state.knob(id) - 0.03;
