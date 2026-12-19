@@ -57,7 +57,7 @@ edit the sources in `assets/logo`, then regenerate:
 
 - `icon-lemon-nightly.png` (edited in `icon-lemon-nightly.pdn`, Paint.NET) and `logo-colored-lemon-nightly.svg`:
   `python tools/logo/gen.py`, which needs Pillow.
-- `macOS-nightly.icon`, which has its own copy of the SVG: `tools/logo/macos-icon.sh nightly`, on macOS with Xcode 26.
+- `macOS-nightly.icon`, which has its own copy of the SVG: `python -m scripts.assets.macos_icon --nightly`, on macOS with Xcode 26.
 
 ## How a build updates itself
 

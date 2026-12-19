@@ -68,3 +68,9 @@ repository. Run `python -m scripts.release.plan` with the GitHub Actions environ
 and naming tools require only Python. The art generator additionally requires Pillow. Installer builders use
 AppImage tooling on Linux, Apple tools on macOS and WiX through Bash on Windows. The release workflow invokes them
 on their respective platforms.
+
+## Assets
+
+On macOS, `python -m scripts.assets.macos_icon [--nightly]` builds the committed `.car` and `.icns` assets using
+Xcode, Icon Composer and `iconutil`. Override tool locations with `--developer-dir` and `--ictool` when needed.
+The Swift helper converts the exported images to 8-bit Display P3 before creating the icon.
