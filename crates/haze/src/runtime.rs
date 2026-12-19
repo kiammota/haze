@@ -29,7 +29,7 @@ use winit::event::{
 };
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::ModifiersState;
-use winit::window::{CursorGrabMode, CursorIcon, ResizeDirection, Window, WindowId};
+use winit::window::{CursorGrabMode, ResizeDirection, Window, WindowId};
 
 use ::app::app::App;
 use ui::Canvas;
@@ -51,7 +51,7 @@ pub(crate) struct Runtime {
     pointer_locked: bool,
     /// The held cursor's window: a detached window's (`detached_win`), or the main window's (`None`).
     lock_on: Option<::app::app::Win>,
-    cursor: ::app::app::Cursor,
+    cursor: shell::cursor::CursorManager,
     /// Main-window border in device pixels (left, top, right, bottom); zero when maximized.
     inset: (u32, u32, u32, u32),
     /// The border edge under the mouse (drags resize the OS window).
@@ -473,16 +473,7 @@ impl Runtime {
             Some(_) => ::app::app::Cursor::NeswResize,
             None => self.app.cursor(),
         };
-        if c != self.cursor {
-            self.cursor = c;
-            window.set_cursor(match c {
-                ::app::app::Cursor::Default => CursorIcon::Default,
-                ::app::app::Cursor::EwResize => CursorIcon::EwResize,
-                ::app::app::Cursor::NsResize => CursorIcon::NsResize,
-                ::app::app::Cursor::NwseResize => CursorIcon::NwseResize,
-                ::app::app::Cursor::NeswResize => CursorIcon::NeswResize,
-            });
-        }
+        self.cursor.apply(window, c);
     }
 
     /// The resize edge at physical position (x, y) of the restored window, if any.
@@ -2221,7 +2212,7 @@ pub(crate) fn run() {
         lock: None,
         pointer_locked: false,
         lock_on: None,
-        cursor: ::app::app::Cursor::Default,
+        cursor: shell::cursor::CursorManager::default(),
         inset: (0, 0, 0, 0),
         edge: None,
         grab: None,

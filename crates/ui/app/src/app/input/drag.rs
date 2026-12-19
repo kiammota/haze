@@ -1,14 +1,7 @@
 use crate::app::*;
 
-/// Mouse cursor shapes the shell should show.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Cursor {
-    Default,
-    EwResize,
-    NsResize,
-    NwseResize,
-    NeswResize,
-}
+/// Semantic cursor shared with the platform shell.
+pub use shell::cursor::Cursor;
 
 #[derive(Debug, Clone)]
 pub enum Drag {

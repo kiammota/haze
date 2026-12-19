@@ -17,7 +17,7 @@ use std::rc::Rc;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
-use winit::window::{CursorIcon, ResizeDirection, Window};
+use winit::window::{ResizeDirection, Window};
 
 use ::app::app::{App, Native, Win, EDGE_B, EDGE_L, EDGE_R, EDGE_T};
 use super::{ctrl, frame_of, place_k, ui_scale, Runtime};
@@ -29,7 +29,6 @@ pub(crate) struct DetWin {
     pub window: Rc<Window>,
     surface: shell::surface::WindowSurface,
     canvas: Option<Canvas>,
-    cursor: ::app::app::Cursor,
     /// It was the app's top window (`State::z`) at the last sync: raised since (F9, VIEW), it comes to the front.
     top: bool,
     /// How opaque it shows now (`set_opacity`).
@@ -145,7 +144,7 @@ fn open(el: &ActiveEventLoop, main: &Window, app: &App, w: Win) -> Option<DetWin
         window.set_visible(true);
     }
     let surface = shell::surface::create_window_surface(window.clone()).ok()?;
-    Some(DetWin { win: w, window, surface, canvas: None, cursor: ::app::app::Cursor::Default, top: true, opacity: 1.0 })
+    Some(DetWin { win: w, window, surface, canvas: None, top: true, opacity: 1.0 })
 }
 
 impl Runtime {
@@ -166,7 +165,13 @@ impl Runtime {
     pub(crate) fn sync_detached(&mut self, el: &ActiveEventLoop) {
         let Some(main) = self.window.clone() else { return };
         let want = self.app.detached_windows();
-        self.detached.retain(|d| want.contains(&d.win));
+        self.detached.retain(|d| {
+            let keep = want.contains(&d.win);
+            if !keep {
+                self.cursor.forget(d.window.id());
+            }
+            keep
+        });
         for w in want {
             if self.detached.iter().any(|d| d.win == w) {
                 continue;
@@ -241,16 +246,7 @@ impl Runtime {
                     a.cursor()
                 });
                 let d = &mut self.detached[i];
-                if c != d.cursor {
-                    d.cursor = c;
-                    d.window.set_cursor(match c {
-                        ::app::app::Cursor::Default => CursorIcon::Default,
-                        ::app::app::Cursor::EwResize => CursorIcon::EwResize,
-                        ::app::app::Cursor::NsResize => CursorIcon::NsResize,
-                        ::app::app::Cursor::NwseResize => CursorIcon::NwseResize,
-                        ::app::app::Cursor::NeswResize => CursorIcon::NeswResize,
-                    });
-                }
+                self.cursor.apply(&d.window, c);
             }
             WindowEvent::MouseInput { state, button, .. } => {
                 match (state, button) {

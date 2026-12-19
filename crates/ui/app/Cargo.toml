@@ -59,6 +59,7 @@ engine.workspace = true
 hostlink.workspace = true
 theme = { path = "../theme" }
 ui = { path = "../kit" }
+shell = { path = "../shell" }
 clap = { path = "../../audioplugins/clap" }
 host.workspace = true
 paths.workspace = true

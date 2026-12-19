@@ -8,6 +8,7 @@
 //! platform-specific operations that winit intentionally does not provide.
 
 pub mod display;
+pub mod cursor;
 pub mod embedding;
 pub mod events;
 pub mod input;
