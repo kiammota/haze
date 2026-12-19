@@ -143,7 +143,7 @@ impl Editor for View {
     }
 
     fn animating(&self) -> bool {
-        self.scope_page
+        self.scope_page && self.scope_revision() != self.last_scope_revision
     }
 
     fn revision(&self) -> u64 {
