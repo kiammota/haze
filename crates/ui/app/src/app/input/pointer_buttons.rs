@@ -693,6 +693,16 @@ impl App {
         }
         if let Some(Drag::Browser { item, started, .. }) = self.drag.clone() {
             self.drag = None;
+            if started
+                && let views::browser::Item::Sample(path) = &item
+                && self.hosted_drop_file(std::path::Path::new(path))
+            {
+                crate::browser_pick::release(&mut self.state, true);
+                self.state.browser_drag = None;
+                self.state.drag_on = None;
+                self.state.drop_on = None;
+                return self.invalidate();
+            }
             return self.browser_drop(item, started);
         }
         if let Some(Drag::SlotCopy { track, slot }) = self.drag.clone() {

@@ -88,6 +88,9 @@ impl App {
         if pressed && (self.info_editing() || self.folder_cell_editing() || self.name_editing()) {
             return false;
         }
+        if pressed && self.focused_hosted_keyboard().is_some() {
+            return false;
+        }
         if !pressed {
             if let Some(i) = self.perf_typed.iter().position(|h| h.0 == code) {
                 let (_, note) = self.perf_typed.remove(i);

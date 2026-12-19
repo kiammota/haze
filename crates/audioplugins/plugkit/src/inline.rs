@@ -40,6 +40,10 @@ pub trait Editor {
     fn revision(&self) -> u64;
     /// Whether the host should advance a finite visual animation on its frame clock.
     fn animating(&self) -> bool { false }
+    /// Whether this editor handles keyboard shortcuts while its window has focus.
+    fn wants_keyboard(&self) -> bool { false }
+    /// Whether a dropped file can be opened by this editor.
+    fn accepts_file_drop(&self) -> bool { false }
     /// Initial value for a non-parameter text field.
     fn text(&self, _id: &str) -> Option<String> { None }
 }
@@ -56,6 +60,24 @@ pub struct Mods {
     pub ctrl: bool,
     pub shift: bool,
     pub alt: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EditorKey {
+    Char(char),
+    Space,
+    Delete,
+    Insert,
+    Left,
+    Right,
+    Up,
+    Down,
+    PageUp,
+    PageDown,
+    Home,
+    End,
+    F2,
+    Escape,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -92,6 +114,9 @@ pub enum Input {
         id: u32,
         path: std::path::PathBuf,
     },
+    Key { key: EditorKey, mods: Mods },
+    Clipboard { id: u32, bytes: Option<Vec<u8>> },
+    DroppedFile(std::path::PathBuf),
     /// Delivered when the editor reports a new revision from background work.
     Tick,
     Cancel,
@@ -152,6 +177,10 @@ pub enum Output {
         extensions: Vec<String>,
         name: String,
     },
+    CopyAudio(Vec<u8>),
+    PasteAudio { id: u32 },
+    SendAudio { path: std::path::PathBuf, to: hostlink::AudioTo },
+    DragFile(std::path::PathBuf),
     Automate(usize),
     Edited,
 }

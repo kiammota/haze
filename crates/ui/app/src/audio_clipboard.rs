@@ -6,8 +6,7 @@
 //! MIDI clipboard to browser): the audio on the system clipboard (what Tesla's Copy puts there, or any program's copied
 //! WAV) goes to "Audio clipboard <n>.wav" in the user folder's "Clipboard files", the next free number; the folder
 //! joins the browser and opens there. Greyed while the clipboard holds no audio, as the original's is drawn then.
-//! Windows has the clipboard's wave format, macOS the pasteboard's WAV type (the ones Tesla writes); Linux has no
-//! audio clipboard Haze can read yet, so the entry stays greyed there.
+//! Windows has the clipboard's wave format and macOS the pasteboard's WAV type. On Linux, copies remain in Haze.
 // spec: ui/menus.md "TOOLS"
 
 use crate::app::App;
@@ -21,6 +20,11 @@ fn is_wav(b: &[u8]) -> bool {
 thread_local! {
     /// The clipboard as the tests set it (`set_for_test`).
     static TEST_CLIP: std::cell::RefCell<Option<Vec<u8>>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(all(not(test), not(any(windows, target_os = "macos"))))]
+thread_local! {
+    static OWN_WAV: std::cell::RefCell<Option<Vec<u8>>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Tests: what the clipboard holds.
@@ -38,12 +42,12 @@ pub fn has_audio() -> bool {
     #[cfg(all(not(test), target_os = "macos"))]
     let has = mac::has_wav();
     #[cfg(all(not(test), not(windows), not(target_os = "macos")))]
-    let has = false;
+    let has = OWN_WAV.with(|c| c.borrow().as_deref().is_some_and(is_wav));
     has
 }
 
 /// The clipboard's audio as a WAV file, if it holds one.
-fn wav() -> Option<Vec<u8>> {
+pub(crate) fn wav() -> Option<Vec<u8>> {
     #[cfg(test)]
     let b = TEST_CLIP.with(|c| c.borrow().clone());
     #[cfg(all(not(test), windows))]
@@ -51,8 +55,26 @@ fn wav() -> Option<Vec<u8>> {
     #[cfg(all(not(test), target_os = "macos"))]
     let b = mac::wav();
     #[cfg(all(not(test), not(windows), not(target_os = "macos")))]
-    let b: Option<Vec<u8>> = None;
+    let b = OWN_WAV.with(|c| c.borrow().clone());
     b.filter(|b| is_wav(b))
+}
+
+/// Publish an editor's WAV to the platform clipboard when supported.
+pub(crate) fn set_wav(bytes: Vec<u8>, _owner: isize) -> bool {
+    #[cfg(test)]
+    {
+        TEST_CLIP.with(|c| *c.borrow_mut() = Some(bytes));
+        true
+    }
+    #[cfg(all(not(test), windows))]
+    { win::set(_owner, &bytes) }
+    #[cfg(all(not(test), target_os = "macos"))]
+    { mac::set(&bytes) }
+    #[cfg(all(not(test), not(windows), not(target_os = "macos")))]
+    {
+        OWN_WAV.with(|c| *c.borrow_mut() = Some(bytes));
+        true
+    }
 }
 
 impl App {
@@ -78,13 +100,41 @@ impl App {
 
 #[cfg(windows)]
 mod win {
+    use windows_sys::Win32::Foundation::{GlobalFree, HWND};
     use windows_sys::Win32::System::DataExchange::{
-        CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
+        CloseClipboard, EmptyClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard, SetClipboardData,
     };
-    use windows_sys::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
+    use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE};
+    use windows_sys::Win32::UI::WindowsAndMessaging::IsWindow;
 
     /// The clipboard's standard wave format (`CF_WAVE`).
     const CF_WAVE: u32 = 12;
+
+    pub fn set(owner: isize, bytes: &[u8]) -> bool {
+        unsafe {
+            // EmptyClipboard assigns ownership to the window passed to OpenClipboard.
+            // A null or stale owner would leave the clipboard empty on SetClipboardData failure.
+            let owner = owner as HWND;
+            if owner.is_null() || IsWindow(owner) == 0 { return false; }
+            let h = GlobalAlloc(GMEM_MOVEABLE, bytes.len());
+            if h.is_null() { return false; }
+            let p = GlobalLock(h) as *mut u8;
+            if p.is_null() {
+                GlobalFree(h);
+                return false;
+            }
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), p, bytes.len());
+            GlobalUnlock(h);
+            if OpenClipboard(owner) == 0 {
+                GlobalFree(h);
+                return false;
+            }
+            let copied = EmptyClipboard() != 0 && !SetClipboardData(CF_WAVE, h).is_null();
+            if !copied { GlobalFree(h); }
+            CloseClipboard();
+            copied
+        }
+    }
 
     #[cfg_attr(test, allow(dead_code))]
     pub fn has_wave() -> bool {
@@ -117,10 +167,17 @@ mod win {
 mod mac {
     use objc2_app_kit::NSPasteboard;
     use objc2_foundation::NSString;
+    use objc2_foundation::NSData;
     use std::cell::Cell;
 
     /// The pasteboard type Tesla writes its audio as.
     const WAV_TYPE: &str = "com.microsoft.waveform-audio";
+
+    pub fn set(bytes: &[u8]) -> bool {
+        let pb = NSPasteboard::generalPasteboard();
+        pb.clearContents();
+        pb.setData_forType(Some(&NSData::with_bytes(bytes)), &NSString::from_str(WAV_TYPE))
+    }
 
     thread_local! {
         /// The pasteboard's change count when last looked at, and whether it held audio then: the menu bar asks every
@@ -167,6 +224,20 @@ mod tests {
         b.extend_from_slice(&data.to_le_bytes());
         b.resize(b.len() + data as usize, 0);
         b
+    }
+
+    #[test]
+    fn audio_copy_round_trips_in_the_host_clipboard() {
+        let bytes = wav(32);
+        assert!(super::set_wav(bytes.clone(), 0));
+        assert_eq!(super::wav(), Some(bytes));
+        super::set_for_test(None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn copying_without_a_window_does_not_open_the_system_clipboard() {
+        assert!(!super::win::set(0, &wav(32)));
     }
 
     /// Save audio clipboard to browser is greyed while the clipboard holds no audio, then writes it as is into a

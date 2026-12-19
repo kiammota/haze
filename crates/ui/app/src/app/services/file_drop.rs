@@ -81,6 +81,9 @@ impl App {
             }
             crate::file_drop::Kind::Theme => self.load_theme_file(&path),
             crate::file_drop::Kind::Audio | crate::file_drop::Kind::Unsupported => {
+                if self.hosted_drop_file(&path) {
+                    return;
+                }
                 // Plug-in editors can accept proprietary files. On platforms where detached editors receive OS drops,
                 // let their native path handle unknown formats before treating them as audio candidates.
                 #[cfg(any(windows, target_os = "macos"))]

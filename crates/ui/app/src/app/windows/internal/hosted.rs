@@ -206,7 +206,8 @@ impl HostedEditor {
 
     fn input(&mut self, event: api::Input) -> Vec<api::Output> {
         let old_size = self.view.size();
-        let mut out = self.view.input(event.clone());
+        let released = matches!(event, api::Input::Up(_) | api::Input::Cancel);
+        let mut out = self.view.input(event);
         let new_size = self.view.size();
         if old_size != new_size {
             let mut window = self.window.get();
@@ -233,10 +234,10 @@ impl HostedEditor {
                 _ => {}
             }
         }
-        if matches!(event, api::Input::Up(_) | api::Input::Cancel) {
+        if released {
             self.locked = false;
         }
-        if matches!(event, api::Input::Up(_) | api::Input::Cancel) {
+        if released {
             out.extend(std::mem::take(&mut self.notes).into_iter().map(|key| api::Output::Note {
                 key,
                 velocity: 0,
@@ -274,6 +275,92 @@ fn button(btn: sampler::Btn) -> api::Button {
 }
 
 impl crate::app::App {
+    /// Deliver a dropped file to an editor under the pointer if it accepts files.
+    pub(crate) fn hosted_drop_file(&mut self, path: &std::path::Path) -> bool {
+        let Some(crate::app::Win::Hosted(row)) = self.top_hit(self.mouse.0, self.mouse.1).and_then(|h| h.win) else {
+            return false;
+        };
+        let Some(editor) = self.state.editor_host.inline(row) else { return false };
+        let out = {
+            let mut editor = editor.borrow_mut();
+            let InlineEditor::Plugin(editor) = &mut *editor else { return false };
+            if !editor.view.accepts_file_drop() { return false; }
+            editor.input(api::Input::DroppedFile(path.to_owned()))
+        };
+        self.hosted_outputs(row, out);
+        self.damage_rect(self.state.win_area(crate::app::Win::Hosted(row)));
+        true
+    }
+
+    /// A focused internal editor can reserve shortcuts without taking keys from other windows.
+    pub(crate) fn focused_hosted_keyboard(&self) -> Option<usize> {
+        if self.state.surface.is_some()
+            || self.state.no_focus
+            || self.state.menu_open.is_some()
+            || self.modal_open()
+            || self.state.playlist.edit.is_some()
+            || self.state.playlist.popup.is_some()
+            || self.state.link_box.is_some()
+            || self.state.plugdb.finding
+            || self.state.pat_ui.name_box.is_some()
+            || self.state.pat_ui.confirm
+            || self.state.perf.finding
+            || crate::plugin_palette::has_keys(&self.state)
+            || self.browser_takes_typing()
+            || self.info_editing()
+            || self.folder_cell_editing()
+            || self.name_editing()
+        {
+            return None;
+        }
+        let crate::app::Win::Hosted(row) = *self.state.z.last()? else { return None };
+        let editor = self.state.editor_host.inline(row)?;
+        let editor = editor.borrow();
+        let InlineEditor::Plugin(editor) = &*editor else { return None };
+        (!editor.window.get().mini && editor.view.wants_keyboard()).then_some(row)
+    }
+
+    pub(crate) fn hosted_key(&mut self, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool {
+        use crate::keys::{Key, NamedKey};
+        use api::EditorKey as K;
+        let Some(row) = self.focused_hosted_keyboard() else { return false };
+        let key = match key {
+            Key::Character(s) => {
+                let mut chars = s.chars();
+                let Some(c) = chars.next().filter(|c| c.is_ascii_alphanumeric()) else { return false };
+                if chars.next().is_some() { return false; }
+                K::Char(c.to_ascii_uppercase())
+            }
+            Key::Named(k) => match k {
+                NamedKey::Space => K::Space,
+                NamedKey::Delete => K::Delete,
+                NamedKey::Insert => K::Insert,
+                NamedKey::ArrowLeft => K::Left,
+                NamedKey::ArrowRight => K::Right,
+                NamedKey::ArrowUp => K::Up,
+                NamedKey::ArrowDown => K::Down,
+                NamedKey::PageUp => K::PageUp,
+                NamedKey::PageDown => K::PageDown,
+                NamedKey::Home => K::Home,
+                NamedKey::End => K::End,
+                NamedKey::F2 => K::F2,
+                NamedKey::Escape => K::Escape,
+                _ => return false,
+            },
+            _ => return false,
+        };
+        let Some(editor) = self.state.editor_host.inline(row) else { return false };
+        let out = {
+            let mut editor = editor.borrow_mut();
+            let InlineEditor::Plugin(editor) = &mut *editor else { return false };
+            editor.input(api::Input::Key { key, mods: api::Mods { ctrl, alt, shift: self.shift } })
+        };
+        if out.is_empty() { return false; }
+        self.hosted_outputs(row, out);
+        self.damage_rect(self.state.win_area(crate::app::Win::Hosted(row)));
+        true
+    }
+
     /// Keep non-parameter undo snapshots aligned after a parameter gesture.
     fn hosted_refresh_known(&mut self, row: usize) {
         let now = self.state.session.plugins.state(row).filter(|s| s.len() <= 1 << 20);
@@ -516,6 +603,30 @@ impl crate::app::App {
                     .start(None);
                     self.file_dialog(dlg);
                 }
+                Output::CopyAudio(bytes) => {
+                    if !crate::audio_clipboard::set_wav(bytes, self.state.session.plugins.owner) {
+                        self.state.message = Some("Could not copy audio to the clipboard".into());
+                    }
+                }
+                Output::PasteAudio { id } => {
+                    let bytes = crate::audio_clipboard::wav();
+                    let Some(editor) = self.state.editor_host.inline(row) else { continue };
+                    let out = {
+                        let mut editor = editor.borrow_mut();
+                        let InlineEditor::Plugin(editor) = &mut *editor else { continue };
+                        editor.input(api::Input::Clipboard { id, bytes })
+                    };
+                    self.hosted_outputs(row, out);
+                }
+                Output::SendAudio { path, to } => self.sample_from_plugin(path.to_string_lossy().into_owned(), to),
+                Output::DragFile(path) => {
+                    let label = path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                    let item = crate::views::browser::Item::Sample(path.to_string_lossy().into_owned());
+                    self.drag = Some(crate::app::Drag::Browser {
+                        item: item.clone(), label: label.clone(), m0: self.mouse, started: true,
+                    });
+                    self.browser_drag_move(label, self.mouse, true, item);
+                }
                 Output::Automate(index) => {
                     if !self.state.session.params.lists.contains_key(&row) {
                         self.params_tick();
@@ -558,6 +669,53 @@ fn menu_items(row: usize, items: Vec<api::MenuItem>) -> Vec<crate::playlist::PIt
 mod tests {
     use super::*;
     use crate::app::{App, Win};
+
+    struct KeyboardEditor(std::sync::Arc<std::sync::Mutex<Vec<api::Input>>>);
+
+    impl api::Editor for KeyboardEditor {
+        fn size(&self) -> (u32, u32) { (300, 200) }
+        fn paint(&mut self, _: &mut Canvas, _: &theme::Palette) {}
+        fn capturing(&self) -> bool { false }
+        fn revision(&self) -> u64 { 0 }
+        fn wants_keyboard(&self) -> bool { true }
+        fn accepts_file_drop(&self) -> bool { true }
+        fn input(&mut self, event: api::Input) -> Vec<api::Output> {
+            self.0.lock().unwrap().push(event);
+            vec![api::Output::Repaint]
+        }
+    }
+
+    #[test]
+    fn focused_editor_receives_shortcuts_and_dropped_files() {
+        let mut app = App::new(None);
+        app.state.session.plugins = crate::plugins::Plugins::builtins();
+        let index = app.state.session.plugins.available.iter()
+            .position(|p| p.desc.name == crate::plugins::LEMON_SAMPLER).unwrap();
+        app.state.session.plugins.create(0, index).unwrap();
+        let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let factory = api::EditorFactory(std::sync::Arc::new({
+            let events = events.clone();
+            move || Box::new(KeyboardEditor(events.clone()))
+        }));
+        app.state.session.plugins.hosted.get_mut(&0).unwrap().inline = Some(std::sync::Arc::new(factory));
+        app.state.editor_host.open_inline(&app.state.session.plugins, 0).unwrap();
+        app.state.raise(Win::Hosted(0));
+        if !app.typing_on() { app.toggle_typing(); }
+        assert!(!app.typing_key(crate::keys::KeyCode::KeyC, true, false, false));
+        app.key(&crate::keys::Key::Character("c".into()), true, false);
+        assert!(events.lock().unwrap().iter().any(|e| matches!(e,
+            api::Input::Key { key: api::EditorKey::Char('C'), mods: api::Mods { ctrl: true, .. } })));
+
+        let mut canvas = Canvas::new(1600, 900, 1.0).unwrap();
+        app.paint(&mut canvas, None);
+        let area = app.state.win_area(Win::Hosted(0));
+        app.mouse_move(area.cx(), area.cy());
+        assert!(app.hosted_drop_file(std::path::Path::new("test.wav")));
+        assert!(events.lock().unwrap().iter().any(|e| matches!(e,
+            api::Input::DroppedFile(path) if path == std::path::Path::new("test.wav"))));
+        app.state.raise(Win::Playlist);
+        assert!(app.focused_hosted_keyboard().is_none());
+    }
 
     struct TestEditor {
         capturing: bool,

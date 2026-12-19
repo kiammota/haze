@@ -81,6 +81,9 @@ impl App {
         {
             return;
         }
+        if self.hosted_key(key, ctrl, alt) {
+            return;
+        }
         // Shift+Alt+G: Enable groups (spec: ui/enable-groups.md §1), everywhere the main window has the keyboard.
         if let Key::Character(c) = key
             && alt
