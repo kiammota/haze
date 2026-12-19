@@ -6,6 +6,73 @@ use std::sync::Arc;
 
 pub type InlineState = Arc<dyn Any + Send + Sync>;
 
+/// A linked plugin's constructor for an editor composed by the host.
+#[derive(Clone)]
+pub struct EditorFactory(pub Arc<dyn Fn() -> Box<dyn Editor> + Send + Sync>);
+
+/// A UI-thread editor. Coordinates are in the editor's unscaled canvas pixels.
+pub trait Editor {
+    fn size(&self) -> (u32, u32);
+    fn paint(&mut self, canvas: &mut ui::Canvas, palette: &theme::Palette);
+    fn input(&mut self, event: Input) -> Vec<Output>;
+    /// Whether the editor currently owns the pointer.
+    fn capturing(&self) -> bool;
+    /// Changes whenever externally supplied state affects the rendered editor.
+    fn revision(&self) -> u64;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Button {
+    Left,
+    Right,
+    Middle,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Mods {
+    pub ctrl: bool,
+    pub shift: bool,
+    pub alt: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Input {
+    Down { x: f32, y: f32, button: Button, mods: Mods, double: bool },
+    Move { x: f32, y: f32, dx: f32, dy: f32, mods: Mods },
+    Up(Button),
+    Wheel { x: f32, y: f32, delta: f32, mods: Mods },
+    MenuPick(u32),
+    Text { id: u32, value: String },
+    Cancel,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gesture {
+    Begin,
+    End,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct MenuItem {
+    pub label: String,
+    pub id: u32,
+    pub enabled: bool,
+    pub checked: bool,
+    pub children: Vec<MenuItem>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Output {
+    Repaint,
+    Lock,
+    Gesture { id: String, phase: Gesture },
+    Param { id: String, value: f32 },
+    Note { key: u8, velocity: u8, on: bool },
+    Menu { x: f32, y: f32, items: Vec<MenuItem> },
+    TypeIn { id: String, x: f32, y: f32 },
+    Edited,
+}
+
 thread_local! {
     static CAPTURES: RefCell<Vec<Option<InlineState>>> = const { RefCell::new(Vec::new()) };
 }
@@ -16,7 +83,9 @@ pub fn capture<R>(create: impl FnOnce() -> R) -> (R, Option<InlineState>) {
     struct Guard;
     impl Drop for Guard {
         fn drop(&mut self) {
-            CAPTURES.with(|slots| { slots.borrow_mut().pop(); });
+            CAPTURES.with(|slots| {
+                slots.borrow_mut().pop();
+            });
         }
     }
     CAPTURES.with(|slots| slots.borrow_mut().push(None));
