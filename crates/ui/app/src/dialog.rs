@@ -18,7 +18,7 @@ use crate::keys::{Key, NamedKey};
 use crate::app::{App, Drag};
 use crate::filedlg::{FileDlg, Focus, Outcome, SortBy, ROW_H};
 
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "test-util")))]
 fn native_file_dialog_available() -> bool {
     if cfg!(windows) || cfg!(target_os = "macos") {
         true
@@ -27,7 +27,7 @@ fn native_file_dialog_available() -> bool {
     }
 }
 
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "test-util")))]
 fn native_file_dialog(dlg: &FileDlg) -> Option<std::path::PathBuf> {
     let mut dialog = rfd::FileDialog::new().set_title(&dlg.title);
     if let Some(directory) = dlg.native_directory() {
@@ -513,12 +513,12 @@ impl App {
 
     /// Shows a file dialog; its answer goes to its `then`.
     pub fn file_dialog(&mut self, dlg: FileDlg) {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-util"))]
         if !fake::is_live() {
             let answer = fake::take(dlg.mode == crate::filedlg::Mode::Save);
             return self.dialog_done(dlg.then, Reply::File(answer));
         }
-        #[cfg(not(test))]
+        #[cfg(not(any(test, feature = "test-util")))]
         if native_file_dialog_available() {
             let answer = native_file_dialog(&dlg).filter(|p| match dlg.mode {
                 crate::filedlg::Mode::Open => p.is_file(),
@@ -876,7 +876,7 @@ impl App {
 
 /// Tests answer file dialogs without showing them: each one is counted and gets the answer set with `answer` (default:
 /// cancelled), and unsaved changes are not asked about. `live(true)` shows them as the user sees them instead.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-util"))]
 pub mod fake {
     use std::{cell::RefCell, path::PathBuf};
 
