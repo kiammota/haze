@@ -12,7 +12,7 @@ use ui::Rect;
 use crate::app::{Action, App, Drag, Win};
 use crate::playlist::{Cmd, Mark, PItem, Popup};
 use crate::playlist::{self as pl, PickKind};
-use crate::views::browser::{self as view, Item};
+use crate::views::browser as view;
 
 pub use crate::line_edit::{
     byte_at as search_byte_at, char_len as search_char_len, insert_text as insert_search_text,
@@ -31,6 +31,12 @@ pub use self::navigation::index_roots;
 pub use self::navigation::load_folders;
 pub use self::navigation::load_names;
 pub use self::navigation::save_folders;
+
+pub(crate) mod row_model;
+pub use self::row_model::*;
+
+pub(crate) mod tree;
+pub use self::tree::*;
 
 mod state;
 pub use self::state::Play;
