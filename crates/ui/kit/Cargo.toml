@@ -13,6 +13,7 @@ dsp.workspace = true
 theme = { path = "../theme" }
 tiny-skia = "0.11"
 fontdue = "0.9"
+swash = "0.2"
 wgpu = "25"
 bytemuck = { version = "1", features = ["derive"] }
 pollster = "0.4"
@@ -20,10 +21,3 @@ winit = { version = "0.30", default-features = false, features = ["rwh_06", "way
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi"] }
-
-[target.'cfg(unix)'.dependencies]
-swash = "0.2"
-
-# The outline engine's tests run on Windows too.
-[target.'cfg(windows)'.dev-dependencies]
-swash = "0.2"

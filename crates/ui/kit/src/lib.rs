@@ -14,6 +14,7 @@ mod glyph;
 pub mod kit;
 pub mod gpu;
 pub mod tabler;
+pub mod typography;
 pub mod visualization;
 mod text;
 
