@@ -63,7 +63,7 @@ jobs:
 
       - name: Check licenses and advisories
         if: runner.os == 'Linux'
-        run: cargo deny --locked check licenses advisories
+        run: cargo deny --locked --all-features check licenses advisories
 
       - name: Build
         run: python -m eng build --workspace --all-targets --timeout 7200

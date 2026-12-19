@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 from eng.scripts.common.process import ROOT, start_process, stop_tree, write_json
+from eng.scripts.test.environment import NO_MODAL
 
 
 def isolated_environment(runtime: Path, *, display=None, wayland=None, retry=False):
@@ -54,6 +55,7 @@ def display_number(path):
 def run_smoke(env, timeout):
     command = ["cargo", "test", "--locked", "-p", "shell", "--test", "platform_smoke", "--", "--nocapture"]
     env = dict(env)
+    env.update(NO_MODAL)
     env.setdefault("CARGO_BUILD_JOBS", "2")
     process = start_process(command, cwd=ROOT, env=env)
     try:

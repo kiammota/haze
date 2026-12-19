@@ -16,6 +16,7 @@ from pathlib import Path
 from eng.scripts.common.config import target_directory
 from eng.scripts.common.process import ROOT
 from eng.scripts.common.runner import Step, python_module, revision, run_steps
+from eng.scripts.test.environment import NO_MODAL
 
 
 def rust_case(package, name, *, ignored=False):
@@ -45,13 +46,15 @@ def make_steps(args, *, system=None, commit=None, data=None):
         return steps
     if args.profile == "standard":
         steps.append(Step("project_tests", ["cargo", "test", "--locked", "--jobs", jobs,
-                                            "-p", "hz", "-p", "flp", "-p", "session"]))
+                                            "-p", "hz", "-p", "flp", "-p", "session"], env=NO_MODAL))
         return steps
 
     steps.extend([
-        Step("clippy", ["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--jobs", jobs]),
+        Step("clippy", ["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--jobs", jobs,
+                        "--", "-D", "warnings"]),
         Step("plugins", python_module("eng.scripts.package.plugins"), requires=["cargo"]),
-        Step("rust_tests", ["cargo", "test", "--locked", "--workspace", "--jobs", jobs], depends=["plugins"]),
+        Step("rust_tests", ["cargo", "test", "--locked", "--workspace", "--jobs", jobs],
+             depends=["plugins"], env=NO_MODAL),
         Step("notices", python_module("eng.scripts.validation.notices", "--check"), requires=["cargo"]),
         Step("watermark", python_module("eng.scripts.validation.watermark")),
     ])
@@ -73,7 +76,7 @@ def make_steps(args, *, system=None, commit=None, data=None):
     else:
         steps.append(Step("native_" + native, ["cargo", "test", "--locked", "-p", "shell", "--test",
                                               "platform_smoke", "--jobs", jobs],
-                          env={"HAZE_QA_BACKEND": native}))
+                          env={**NO_MODAL, "HAZE_QA_BACKEND": native}))
     if args.profile != "release":
         return steps
 
