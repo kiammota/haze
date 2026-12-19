@@ -94,34 +94,31 @@ fn paint_wave(ui: &mut Ui, s: &State, sample: &str, slot: Rect, list: Rect) {
     let frames = wave.as_ref().map_or(0, |w| w.frames);
     let x_of = |frame: f64| inner.x + (frame / frames.max(1) as f64 * f64::from(inner.w)) as f32;
     if let Some(w) = &wave {
-        // One column per pixel: the lowest to the highest value under it, as one band about the middle row.
+        // Shared multiresolution waveform painter: sample this overview at the canvas's device pixel density.
         let base = if looped { t.h(0xd68863) } else { t.h(0xb8856b) };
         let col = if hov { base.mix(t.s(0x131c21), 0.3) } else { base };
-        let mid = inner.y + inner.h * 0.5;
-        let amp = (inner.h * 0.5 - 2.0).max(1.0);
-        let n = (inner.w.ceil() as usize).max(1);
-        if !w.peaks.is_empty() {
-            let mut upper = Vec::with_capacity(n);
-            let mut lower = Vec::with_capacity(n);
-            let mut trace = Vec::with_capacity(n);
-            for i in 0..n {
-                let a = (i * w.peaks.len() / n).min(w.peaks.len() - 1);
-                let b = (((i + 1) * w.peaks.len() / n).max(a + 1)).min(w.peaks.len());
-                let (lo, hi) = w.range(a, b).expect("a waveform column has at least one peak");
-                let x = inner.x + i as f32 + 0.5;
-                let y_hi = mid - hi.clamp(-1.0, 1.0) * amp;
-                let y_lo = mid - lo.clamp(-1.0, 1.0) * amp;
-                upper.push((x, y_hi));
-                lower.push((x, y_lo));
-                trace.push((x, (y_hi + y_lo) * 0.5));
-            }
-            ui.c.push_clip(inner);
-            let mut poly = upper;
-            poly.extend(lower.into_iter().rev());
-            ui.c.fill_polygon(&poly, col.with_alpha(180));
-            ui.c.polyline_smooth(&trace, 1.5, col);
-            ui.c.pop_clip();
-        }
+        let pcm = w.pcm();
+        ui::kit::waveform::draw(
+            ui.c,
+            inner,
+            f64::from(inner.x),
+            w.frames,
+            w.per,
+            w.peaks.len(),
+            pcm.as_ref().map(|sample| ui::kit::waveform::Pcm {
+                left: &sample.left,
+                right: &sample.right,
+                mode: ui::kit::waveform::PcmMode::Stereo,
+            }),
+            0.0,
+            w.frames as f64 / f64::from(inner.w.max(1.0)),
+            (inner.h * 0.5 - 2.0).max(1.0),
+            1.5,
+            |_| 1.0,
+            col.with_alpha(180),
+            None,
+            |a, b| w.range(a, b),
+        );
         // The loop's ends, red; the cue markers, small orange triangles along the top.
         if let Some((a, b)) = facts.sample_loop {
             for f in [f64::from(a), f64::from(b) + 1.0] {

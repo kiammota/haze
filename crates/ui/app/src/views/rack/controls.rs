@@ -68,18 +68,28 @@ pub(super) fn rack_led(ui: &mut Ui, cx: f32, cy: f32, on: bool) {
 /// A sample's waveform in `r` (Show waveform preview, §18): one column a pixel wide each, the peaks of its share of the
 /// sample, both channels mixed, around the middle.
 pub(super) fn name_wave(ui: &mut Ui, r: Rect, w: &crate::playlist::Wave, c: Color) {
-    let cols = r.w.floor().max(0.0) as usize;
-    if cols == 0 || w.peaks.is_empty() {
-        return;
-    }
-    let (mid, amp) = (r.cy(), r.h / 2.0);
-    for j in 0..cols {
-        let a = j * w.peaks.len() / cols;
-        let b = ((j + 1) * w.peaks.len() / cols).max(a + 1).min(w.peaks.len());
-        let (lo, hi) = w.range(a, b).expect("a waveform column has at least one peak");
-        let (top, bottom) = (mid - hi.clamp(-1.0, 1.0) * amp, mid - lo.clamp(-1.0, 1.0) * amp);
-        ui.c.fill_rect(Rect::span(r.x + j as f32, r.x + j as f32 + 1.0, top.min(mid - 0.5), bottom.max(mid + 0.5)), c);
-    }
+    let pcm = w.pcm();
+    ui::kit::waveform::draw(
+        ui.c,
+        r,
+        f64::from(r.x),
+        w.frames,
+        w.per,
+        w.peaks.len(),
+        pcm.as_ref().map(|sample| ui::kit::waveform::Pcm {
+            left: &sample.left,
+            right: &sample.right,
+            mode: ui::kit::waveform::PcmMode::Stereo,
+        }),
+        0.0,
+        w.frames as f64 / f64::from(r.w.max(1.0)),
+        (r.h * 0.5 - 0.5).max(0.5),
+        1.0 / ui.c.scale.max(1.0),
+        |_| 1.0,
+        c,
+        None,
+        |a, b| w.range(a, b),
+    );
 }
 
 /// The small green padlock of a locked channel (§10); dimmed when the channel is muted.

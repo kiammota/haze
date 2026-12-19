@@ -20,6 +20,7 @@ pub mod eq;
 pub mod inst;
 pub mod lemon;
 pub mod menu;
+pub mod waveform;
 
 /// Frame-rate independent envelope for signal indicators. Release reaches 5% in 150 ms.
 pub fn signal_light(current: f32, target: f32, dt: f32) -> f32 {

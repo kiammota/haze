@@ -340,7 +340,7 @@ fn wayland_uri_payload_reaches_playlist_audio_clip_import() {
     app.external_drop_move(x, y);
     assert!(app.external_drop_preview.is_some(), "audio payload shows the Playlist placement preview");
     let preview_sample = crate::file_drop::validate_audio(&paths[0]).unwrap();
-    let preview_wave = crate::file_drop::waveform(&preview_sample);
+    let preview_wave = crate::file_drop::waveform_shared(&preview_sample);
     app.complete_audio_preview(crate::file_drop::PreviewReady {
         path: paths[0].clone(),
         generation: app.external_preview_generation,

@@ -21,7 +21,7 @@ fn colour() -> Color {
 }
 
 // Harmonic, plucked, transient and quiet signals exercise distinct envelopes.
-fn signal(kind: usize, frames: usize) -> Rc<Wave> {
+fn sample(kind: usize, frames: usize) -> std::sync::Arc<engine::Sample> {
     let left: Vec<f32> = (0..frames)
         .map(|i| {
             let t = i as f32 / 48_000.0;
@@ -45,18 +45,24 @@ fn signal(kind: usize, frames: usize) -> Rc<Wave> {
         })
         .collect();
     let right = left.iter().map(|v| v * 0.85).collect();
-    Rc::new(Wave::from_sample(&engine::Sample { rate: 48_000, left, right }))
+    std::sync::Arc::new(engine::Sample { rate: 48_000, left, right })
+}
+
+fn signal(kind: usize, frames: usize) -> Rc<Wave> {
+    let sample = sample(kind, frames);
+    Rc::new(Wave::from_sample(&sample))
 }
 
 #[test]
 #[ignore = "set HAZE_WAVEFORM_REVIEW to write a rendered contact sheet"]
 fn visual_review() {
     let Some(path) = std::env::var_os("HAZE_WAVEFORM_REVIEW") else { return };
-    let mut canvas = Canvas::new(1000, 900, 1.0).unwrap();
+    let mut canvas = Canvas::new(1000, 1120, 1.0).unwrap();
     canvas.clear(Color::rgb(0x202527));
     let gains = [-36.0_f64, -12.0, 0.0, 12.0, 24.0, 36.0];
     for kind in 0..4 {
-        let wave = signal(kind, 96_000);
+        let sample = sample(kind, 96_000);
+        let wave = Rc::new(Wave::from_shared_sample(&sample));
         for (row, db) in gains.into_iter().enumerate() {
             let y = (kind * 6 + row) as f32 * 36.0 + 10.0;
             let body = Rect::new(80.0, y, 905.0, 30.0);
@@ -73,6 +79,20 @@ fn visual_review() {
                 None,
             );
         }
+        let y = 910.0 + kind as f32 * 48.0;
+        let body = Rect::new(80.0, y, 905.0, 40.0);
+        canvas.fill_rect(body, Color::rgb(0x111618));
+        canvas.text(ui::Font::new(12), 5.0, y + 13.0, colour(), "PCM zoom");
+        render(
+            &mut canvas,
+            &wave,
+            body,
+            body,
+            Source { x0: 80.0, x1: 985.0, frame0: 48_000.0, frames_per_x: 0.25 },
+            |_| 1.0,
+            colour(),
+            None,
+        );
     }
     canvas.pixmap.save_png(std::path::PathBuf::from(path)).unwrap();
 }

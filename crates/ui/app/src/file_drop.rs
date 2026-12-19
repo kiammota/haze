@@ -70,6 +70,8 @@ pub(crate) struct PreviewData {
     pub(crate) generation: u64,
     pub(crate) len_ticks: u32,
     pub(crate) wave: std::rc::Rc<crate::playlist::Wave>,
+    /// Held only while this drag preview is visible, so the summary's weak PCM link can draw at close zoom.
+    pub(crate) _sample: Arc<engine::Sample>,
 }
 
 struct PreviewJob {
@@ -179,7 +181,7 @@ impl Imports {
                     while let Ok(job) = preview_jobs.recv() {
                         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                             validate_audio(&job.path).map(|sample| {
-                                let wave = waveform(&sample);
+                                let wave = waveform_shared(&sample);
                                 (sample, wave)
                             })
                         }))
@@ -197,13 +199,7 @@ impl Imports {
                 .map(|_| preview_tx)
         };
 
-        Self {
-            tx: sender,
-            rx: rx_done,
-            pending: HashSet::new(),
-            preview_tx: preview_sender,
-            preview_rx,
-        }
+        Self { tx: sender, rx: rx_done, pending: HashSet::new(), preview_tx: preview_sender, preview_rx }
     }
 
     /// Queues a path without blocking. Duplicate notifications for the same path, target and project are coalesced.
@@ -365,6 +361,10 @@ pub(crate) fn import_key(path: &Path, target: Target, generation: u64) -> Import
 /// UI thread. This keeps dropping a long recording responsive all the way through clip creation.
 pub(crate) fn waveform(sample: &engine::Sample) -> crate::playlist::Wave {
     crate::playlist::Wave::from_sample(sample)
+}
+
+pub(crate) fn waveform_shared(sample: &Arc<engine::Sample>) -> crate::playlist::Wave {
+    crate::playlist::Wave::from_shared_sample(sample)
 }
 
 /// Fully decodes the file and verifies that it contains usable, finite audio frames. A metadata stamp before and after

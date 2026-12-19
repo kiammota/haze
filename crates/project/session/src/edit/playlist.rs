@@ -949,7 +949,7 @@ impl Samples {
         let file = crate::plugins::resolve_sample(st, path);
         let file = std::path::Path::new(&file);
         let wave = if engine::sample::held(file) {
-            engine::sample::load_shared(file).ok().map(|sample| Wave::from_sample(&sample))
+            engine::sample::load_shared(file).ok().map(|sample| Wave::from_shared_sample(&sample))
         } else {
             engine::sample::peaks(file).ok().map(|p| Wave::new(p.rate, p.frames, p.per, p.values))
         };
@@ -996,6 +996,9 @@ pub struct Wave {
     pub per: usize,
     pub peaks: std::sync::Arc<[(f32, f32)]>,
     range_levels: std::sync::Arc<[Vec<(f32, f32)>]>,
+    /// A non-owning PCM reference for detailed zoom rendering. Audio/sample owners keep the decoded buffer alive;
+    /// waveform caches must not pin large audio files in memory just to display them.
+    pcm: Option<std::sync::Weak<engine::Sample>>,
 }
 
 impl Wave {
@@ -1021,7 +1024,7 @@ impl Wave {
             }
             level = next;
         }
-        Self { rate, frames, per, peaks: peaks.into(), range_levels: range_levels.into() }
+        Self { rate, frames, per, peaks: peaks.into(), range_levels: range_levels.into(), pcm: None }
     }
 
     pub fn storage_bytes(&self) -> usize {
@@ -1050,6 +1053,18 @@ impl Wave {
             })
             .collect();
         Self::new(sample.rate, sample.frames(), PER, peaks)
+    }
+
+    /// Builds the envelope while retaining only a weak link to an already shared PCM decode.
+    pub fn from_shared_sample(sample: &std::sync::Arc<engine::Sample>) -> Self {
+        let mut wave = Self::from_sample(sample);
+        wave.pcm = Some(std::sync::Arc::downgrade(sample));
+        wave
+    }
+
+    /// PCM is available only while a sampler, preview, or another audio owner already holds the decoded sample.
+    pub fn pcm(&self) -> Option<std::sync::Arc<engine::Sample>> {
+        self.pcm.as_ref()?.upgrade()
     }
 
     pub fn secs(&self) -> f64 {
@@ -1116,6 +1131,22 @@ mod wave_range_tests {
             }
         }
         assert_eq!(wave.range(250, usize::MAX), wave.range(250, peaks.len()));
+    }
+
+    #[test]
+    fn sample_pcm_is_non_owning_and_wave_cache_does_not_pin_long_audio() {
+        let sample = std::sync::Arc::new(engine::Sample {
+            rate: 48_000,
+            left: vec![0.0; 48_000 * 60],
+            right: vec![0.0; 48_000 * 60],
+        });
+        let weak = std::sync::Arc::downgrade(&sample);
+        let wave = Wave::from_shared_sample(&sample);
+        assert!(wave.pcm().is_some());
+        drop(sample);
+        assert!(weak.upgrade().is_none(), "waveform keeps only the multiresolution summary");
+        assert!(wave.pcm().is_none(), "raw PCM is available only while an audio owner holds it");
+        assert!(wave.storage_bytes() < 2_000_000, "one minute of audio retains a bounded peak pyramid");
     }
 }
 

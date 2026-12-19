@@ -47,6 +47,49 @@ fn decoded_audio_uses_the_same_peak_data() {
 }
 
 #[test]
+fn playlist_uses_live_pcm_for_close_zoom_and_reverses_the_interpolated_trace() {
+    use std::rc::Rc;
+
+    let left: Vec<f32> = (0..128).map(|i| ((i * 37 % 101) as f32 / 50.0) - 1.0).collect();
+    let right: Vec<f32> = left.iter().map(|v| -*v * 0.7).collect();
+    let sample = std::sync::Arc::new(engine::Sample { rate: 48_000, left, right });
+    let wave = Rc::new(super::super::Wave::from_shared_sample(&sample));
+    let body = ui::Rect::new(0.0, 0.0, 128.0, 40.0);
+    let draw = |frame0, frames_per_x| {
+        let mut canvas = ui::Canvas::new(128, 40, 1.0).unwrap();
+        let map = Source { x0: 0.0, x1: 128.0, frame0, frames_per_x };
+        super::super::render(&mut canvas, &wave, body, body, map, |_| 1.0, ui::Color::rgb(0xf0f0f0), None);
+        canvas
+    };
+
+    let zoomed = draw(0.0, 0.25);
+    let reversed = draw(32.0, -0.25);
+    assert_ne!(
+        zoomed.pixmap.data(),
+        reversed.pixmap.data(),
+        "reverse maps the exact sample frames in descending order"
+    );
+
+    let summary_only = Rc::new(super::super::Wave::new(wave.rate, wave.frames, wave.per, wave.peaks.to_vec()));
+    let mut envelope = ui::Canvas::new(128, 40, 1.0).unwrap();
+    super::super::render(
+        &mut envelope,
+        &summary_only,
+        body,
+        body,
+        Source { x0: 0.0, x1: 128.0, frame0: 0.0, frames_per_x: 0.25 },
+        |_| 1.0,
+        ui::Color::rgb(0xf0f0f0),
+        None,
+    );
+    assert_ne!(
+        zoomed.pixmap.data(),
+        envelope.pixmap.data(),
+        "close zoom uses PCM rather than magnifying coarse peak bins"
+    );
+}
+
+#[test]
 fn reversed_sampler_maps_trimmed_windows_to_original_frames() {
     let map = super::super::clip::waveform_source_ms;
     assert_eq!(map(100.0, 48000, 48000, false), 100.0);

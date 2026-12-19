@@ -36,6 +36,7 @@ impl App {
             generation: ready.generation,
             len_ticks: ticks,
             wave: std::rc::Rc::new(wave),
+            _sample: sample,
         });
         self.refresh_external_drop_preview();
     }
@@ -59,9 +60,10 @@ impl App {
     /// project. The preview width is a visual placeholder until the decoder supplies the real sample duration.
     pub(in crate::app) fn refresh_external_drop_preview(&mut self) {
         let Some(path) = self.external_file_hover.as_ref() else { return };
-        let details = self.external_preview_data.as_ref().filter(|details| {
-            details.path == *path && details.generation == self.external_preview_generation
-        });
+        let details = self
+            .external_preview_data
+            .as_ref()
+            .filter(|details| details.path == *path && details.generation == self.external_preview_generation);
         if !crate::file_drop::has_audio_extension(path) && details.is_none() {
             if self.external_drop_preview.take().is_some() {
                 self.damage_win(Win::Playlist);
@@ -167,9 +169,7 @@ impl App {
         let paths = paths.into_iter().collect::<Vec<_>>();
         let (x, y) = self.mouse;
         self.cancel_hovered_file();
-        if !self.modal_open()
-            && paths.len() > 1
-            && paths.iter().all(|path| crate::file_drop::has_audio_extension(path))
+        if !self.modal_open() && paths.len() > 1 && paths.iter().all(|path| crate::file_drop::has_audio_extension(path))
         {
             if self.top_hit(x, y).and_then(|hit| hit.win) == Some(Win::ChannelRack) {
                 // A multi-file drop creates one Sampler Channel per file, even when the pointer is over an existing
@@ -181,24 +181,20 @@ impl App {
             }
 
             if self.top_hit(x, y).and_then(|hit| hit.win) == Some(Win::Playlist)
-                && let Some(crate::file_drop::Target::Playlist { fallback_track, ppq, tick, .. }) = self.file_drop_target()
+                && let Some(crate::file_drop::Target::Playlist { fallback_track, ppq, tick, .. }) =
+                    self.file_drop_target()
             {
                 if usize::from(fallback_track) + paths.len() > usize::from(crate::playlist::TRACKS) {
-                    self.state.message = Some("There are not enough Playlist tracks for all dropped audio files".into());
+                    self.state.message =
+                        Some("There are not enough Playlist tracks for all dropped audio files".into());
                     self.invalidate();
                     return;
                 }
                 let end_track = fallback_track + paths.len() as u16;
-                let needs_ids = self
-                    .state
-                    .session
-                    .project
-                    .arrangement()
-                    .is_some_and(|arrangement| {
-                        (fallback_track..end_track).any(|track| {
-                            arrangement.tracks.get(usize::from(track)).is_some_and(|entry| entry.id.is_none())
-                        })
-                    });
+                let needs_ids = self.state.session.project.arrangement().is_some_and(|arrangement| {
+                    (fallback_track..end_track)
+                        .any(|track| arrangement.tracks.get(usize::from(track)).is_some_and(|entry| entry.id.is_none()))
+                });
                 if needs_ids {
                     crate::control_ui::settle_ids(&mut self.state);
                 }
@@ -213,12 +209,7 @@ impl App {
                         .map(|entry| entry.id.0);
                     self.queue_audio_drop(
                         path,
-                        crate::file_drop::Target::Playlist {
-                            track_id,
-                            fallback_track: track,
-                            ppq,
-                            tick,
-                        },
+                        crate::file_drop::Target::Playlist { track_id, fallback_track: track, ppq, tick },
                     );
                 }
                 return;
@@ -289,7 +280,9 @@ impl App {
         {
             let result = crate::file_drop::validate_audio(&path);
             let wave = match (&result, target) {
-                (Ok(sample), crate::file_drop::Target::Playlist { .. }) => Some(crate::file_drop::waveform(sample)),
+                (Ok(sample), crate::file_drop::Target::Playlist { .. }) => {
+                    Some(crate::file_drop::waveform_shared(sample))
+                }
                 _ => None,
             };
             let completed = crate::file_drop::Completed {
