@@ -121,8 +121,10 @@ pub struct Look<'a> {
     pub state: &'a State,
     /// The loop's length in frames (0 = no sample).
     pub frames: usize,
-    /// The waveform's low and high per column of `WAVE` (empty = no sample).
-    pub peaks: &'a [(f32, f32)],
+    /// Multiresolution summary, cached for this sample version.
+    pub peaks: &'a ui::kit::waveform::Pyramid,
+    /// The decoded sample while the editor already owns it; retained only for this paint.
+    pub pcm: Option<ui::kit::waveform::Pcm<'a>>,
     /// The dump is offered (hosted by Haze, a loop with slices).
     pub can_dump: bool,
 }
@@ -321,14 +323,24 @@ fn well(ui: &mut Ui, look: &Look, hint: &str) {
             let x1 = st.slices.get(chosen + 1).map_or(WAVE.right(), |s| x_of(s.start, look.frames));
             ui.c.fill_rect(edges(x0, x1.max(x0 + 1.0), WAVE.y, WAVE.bottom()), brand::MAIN.with_alpha(36));
         }
-        let mid = WAVE.cy();
-        let half = WAVE.h / 2.0 - 2.0;
-        // Adjacent columns: cells, so they tile at any scale (spec: ui/ui-scaling.md §4).
-        for (i, &(lo, hi)) in look.peaks.iter().enumerate() {
-            let x = WAVE.x + i as f32;
-            let (y0, y1) = ((mid - hi.clamp(-1.0, 1.0) * half).floor(), (mid - lo.clamp(-1.0, 1.0) * half).ceil());
-            ui.c.fill_cell(Rect::new(x, y0, 1.0, (y1 - y0).max(1.0)), plug::DIM.with_alpha(200));
-        }
+        let px = 1.0 / ui.c.scale.max(1.0);
+        ui::kit::waveform::draw(
+            ui.c,
+            WAVE,
+            f64::from(WAVE.x),
+            look.frames,
+            look.peaks.per,
+            look.peaks.len(),
+            look.pcm,
+            0.0,
+            look.frames as f64 / f64::from(WAVE.w.max(1.0)),
+            WAVE.h / 2.0 - 2.0,
+            px,
+            |_| 1.0,
+            plug::DIM.with_alpha(200),
+            None,
+            |a, b| look.peaks.range(a, b),
+        );
         let mut last_label = f32::NEG_INFINITY;
         for (i, s) in st.slices.iter().enumerate() {
             let x = x_of(s.start, look.frames).min(WAVE.right() - 1.0);
@@ -455,7 +467,9 @@ mod tests {
     fn pixels(st: &State, frames: usize, peaks: &[(f32, f32)], scale: f32) -> (usize, Vec<u32>) {
         let (w, h) = ((W as f32 * scale).round() as u32, (H as f32 * scale).round() as u32);
         let mut c = Canvas::new(w, h, scale).unwrap();
-        let look = Look { state: st, frames, peaks, can_dump: false };
+        let per = frames.div_ceil(peaks.len().max(1)).max(1);
+        let pyramid = ui::kit::waveform::Pyramid::new(frames, per, peaks.to_vec());
+        let look = Look { state: st, frames, peaks: &pyramid, pcm: None, can_dump: false };
         paint(&mut c, &plugkit::palette(), &Flat, &ViewState::default(), &look, "");
         let mut px = vec![0; (w * h) as usize];
         c.copy_to_xrgb(&mut px);

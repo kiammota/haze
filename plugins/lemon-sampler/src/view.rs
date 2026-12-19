@@ -235,12 +235,6 @@ impl<'a> Frames<'a> {
     }
 
     pub const NONE: Frames<'static> = Frames { left: &[], right: &[], first: 0, step: 1 };
-
-    /// Frame `j` (or the one before it that is kept), both sides.
-    fn at(&self, j: usize) -> Option<(f32, f32)> {
-        let i = j.checked_sub(self.first)? / self.step.max(1);
-        Some((*self.left.get(i)?, *self.right.get(i)?))
-    }
 }
 
 /// The shown sample: its length and rate, and what the panel draws of it. A sample in memory draws its frames; one
@@ -845,93 +839,63 @@ fn wave_line(
     if n == 0 || vl <= 0.0 || fr.left.is_empty() {
         return;
     }
-    let cy = area.y + (area.h / 2.0).floor() + 0.5;
-    let at = |j: usize| {
-        fr.at(j).map(|(a, b)| match side {
-            Side::Left => a,
-            Side::Right => b,
-            Side::Mid => 0.5 * (a + b),
-        })
-    };
-    let cols = (area.w.max(1.0) * 2.0) as usize;
-    let per = vl / cols as f64;
-    if per >= fr.step.max(1) as f64 {
-        // Each column covers a range of frames. Preserve its extrema so short peaks
-        // survive zooming out, including opposite-phase stereo signals.
-        let mut upper = Vec::with_capacity(cols);
-        let mut lower = Vec::with_capacity(cols);
-        for i in 0..cols {
-            let start = (v0 + i as f64 * per).floor().max(0.0) as usize;
-            let end = (v0 + (i + 1) as f64 * per).ceil().min(n as f64) as usize;
-            let step = fr.step.max(1);
-            let a = start.saturating_sub(fr.first) / step;
-            let b = end.saturating_sub(fr.first).div_ceil(step).min(fr.left.len()).min(fr.right.len());
-            if a >= b || start >= n {
-                continue;
-            }
-            let (lo, hi) = (a..b).fold((f32::MAX, f32::MIN), |(lo, hi), j| {
-                let (l, r) = (fr.left[j], fr.right[j]);
+    let step = fr.step.max(1);
+    let peak_count = n.div_ceil(step);
+    let range = |a: usize, b: usize| {
+        let first_frame = (a.saturating_mul(step)).max(fr.first);
+        let last_frame = (b.saturating_mul(step)).min(fr.first.saturating_add(fr.left.len().saturating_mul(step)));
+        if first_frame >= last_frame {
+            return None;
+        }
+        let first = (first_frame - fr.first) / step;
+        let end = (last_frame - fr.first).div_ceil(step).min(fr.left.len()).min(fr.right.len());
+        (first < end).then(|| {
+            (first..end).fold((f32::MAX, f32::MIN), |(lo, hi), i| {
+                let (l, r) = (fr.left[i], fr.right[i]);
                 let (a, b) = match side {
                     Side::Left => (l, l),
                     Side::Right => (r, r),
                     Side::Mid => (l.min(r), l.max(r)),
                 };
                 (lo.min(a), hi.max(b))
-            });
-            let x = area.x + (i as f32 + 0.5) * 0.5;
-            upper.push((x, cy - hi * amp));
-            lower.push((x, cy - lo * amp));
-        }
-        upper.extend(lower.into_iter().rev());
-        c.push_clip(area);
-        match tones {
-            Some((t, w)) => {
-                let px = 1.0 / c.scale;
-                let frame = |x: f32| v0 + f64::from((x - area.x) / area.w) * vl;
-                c.fill_polygon_columns(&upper, &mut |x| {
-                    let tone = t.span(frame(x - px / 2.0), frame(x + px / 2.0));
-                    w.colour(tone.centroid(), tone.band_powers()).unwrap_or(col)
-                });
-            }
-            None => c.fill_polygon(&upper, col),
-        }
-        c.pop_clip();
-        return;
-    }
-    let mut pts = Vec::with_capacity(cols + 2);
-    if per >= 1.0 {
-        for i in 0..=cols {
-            let j = (v0 + i as f64 * per) as usize;
-            if j >= n {
-                break;
-            }
-            if let Some(y) = at(j) {
-                pts.push((area.x + i as f32 * 0.5, cy - y * amp));
-            }
-        }
-    } else {
-        let j0 = v0.floor().max(0.0) as usize;
-        let j1 = ((v0 + vl).ceil() as usize + 1).min(n);
-        for j in j0..j1 {
-            if let Some(y) = at(j) {
-                let x = area.x + ((j as f64 - v0) / vl) as f32 * area.w;
-                pts.push((x, cy - y * amp));
-            }
-        }
-    }
-    c.push_clip(area);
-    match tones {
-        Some((t, w)) => {
-            let px = 1.0 / c.scale;
-            let frame = |x: f32| v0 + f64::from((x - area.x) / area.w) * vl;
-            c.polyline_columns(&pts, width, &mut |x| {
-                let tone = t.span(frame(x - px / 2.0), frame(x + px / 2.0));
-                w.colour(tone.centroid(), tone.band_powers()).unwrap_or(col)
-            });
-        }
-        None => c.polyline(&pts, width, col),
-    }
-    c.pop_clip();
+            })
+        })
+    };
+    let pcm = (fr.step == 1 && fr.first == 0 && fr.left.len() >= n && fr.right.len() >= n).then(|| {
+        use ui::kit::waveform::{Pcm, PcmMode};
+        let (left, right, mode) = match side {
+            Side::Left => (fr.left, fr.left, PcmMode::Left),
+            Side::Right => (fr.right, fr.right, PcmMode::Right),
+            Side::Mid => (fr.left, fr.right, PcmMode::Mid),
+        };
+        Pcm { left, right, mode }
+    });
+    let scale = f64::from(c.scale.max(1.0));
+    let mut color_at = |x: f64| {
+        let Some((t, w)) = tones else { return col };
+        let px = 1.0 / scale;
+        let frame = |x: f64| v0 + (x - f64::from(area.x)) / f64::from(area.w.max(1.0)) * vl;
+        let tone = t.span(frame(x - px / 2.0), frame(x + px / 2.0));
+        w.colour(tone.centroid(), tone.band_powers()).unwrap_or(col)
+    };
+    let colors = tones.map(|_| &mut color_at as &mut dyn FnMut(f64) -> Color);
+    ui::kit::waveform::draw(
+        c,
+        area,
+        f64::from(area.x),
+        n,
+        step,
+        peak_count,
+        pcm,
+        v0,
+        vl / f64::from(area.w.max(1.0)),
+        amp,
+        width,
+        |_| 1.0,
+        col,
+        colors,
+        range,
+    );
 }
 
 /// Frames in each column of [`spectrogram`].

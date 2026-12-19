@@ -892,45 +892,53 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
     // The waveform (the spectrogram is drawn under the selection and the grid).
     if l.spectrum.is_none() {
         let amp = lane.h / 2.0;
-        let y_of = |v: f32| mid - v.clamp(-1.0, 1.0) * amp;
         let chans = l.shown.channels;
         let colors = [LEFT_WAVE, RIGHT_WAVE];
         // An envelope mode dims the waveform under its line.
         let dim = if doc.env_shown().is_some() { 0.4 } else { 1.0 };
-        // The right channel first, the left over it.
+        let px = 1.0 / ui.c.scale.max(1.0);
+        // The right channel first, the left over it. Both the multiresolution envelope and the close-zoom sample line
+        // go through the shared waveform painter.
         for c in (0..chans).rev() {
             let col = if chans == 1 { LEFT_WAVE } else { colors[c] };
-            if per_px >= 1.0 {
-                let mut x = lane.x;
-                while x < lane.right() {
-                    let a = start + (x - lane.x) as f64 * per_px;
-                    let b = a + per_px;
-                    if b > 0.0 && (a as usize) < n {
-                        if let Some((lo, hi)) =
-                            l.shown.minmax(c, a.max(0.0) as usize, (b.ceil() as usize).max(a as usize + 1))
-                        {
-                            let (y0, y1) = (y_of(hi), y_of(lo));
-                            // Adjacent columns: cells, so they tile at any scale (spec: ui/ui-scaling.md §4).
-                            ui.c.fill_cell(
-                                Rect::new(x, y0, 1.0, (y1 - y0).max(1.0)),
-                                col.with_alpha(((if c == 1 { 200.0 } else { 230.0 }) * dim) as u8),
-                            );
-                        }
-                    }
-                    x += 1.0;
-                }
+            let color = col.with_alpha(((if c == 1 { 200.0 } else { 230.0 }) * dim) as u8);
+            if per_px / f64::from(ui.c.scale.max(1.0)) < 1.0 {
+                ui::kit::waveform::draw_samples(
+                    ui.c,
+                    lane,
+                    f64::from(lane.x),
+                    n,
+                    start,
+                    per_px,
+                    amp,
+                    1.2,
+                    color,
+                    |frame| {
+                        let frame = frame.clamp(0.0, n.saturating_sub(1) as f64);
+                        let first = frame.floor() as usize;
+                        let next = (first + 1).min(n.saturating_sub(1));
+                        let t = (frame - first as f64) as f32;
+                        l.shown.at(c, first) + (l.shown.at(c, next) - l.shown.at(c, first)) * t
+                    },
+                );
             } else {
-                // Zoomed in past one frame per pixel: the frames joined, each a dot.
-                let i0 = start.floor().max(0.0) as usize;
-                let i1 = (end.ceil() as usize + 1).min(n);
-                let pts: Vec<(f32, f32)> = (i0..i1).map(|i| (fx(i as f64), y_of(l.shown.at(c, i)))).collect();
-                let col = col.with_alpha((255.0 * dim) as u8);
-                ui.c.polyline(&pts, 1.2, col);
-                if per_px < 0.2 {
-                    for &(x, y) in &pts {
-                        ui.c.fill_circle(x, y, 1.8, col);
-                    }
-                }
+                ui::kit::waveform::draw(
+                    ui.c,
+                    lane,
+                    f64::from(lane.x),
+                    n,
+                    1,
+                    n.max(1),
+                    None,
+                    start,
+                    per_px,
+                    amp,
+                    px,
+                    |_| 1.0,
+                    color,
+                    None,
+                    |a, b| l.shown.minmax(c, a, b),
+                );
             }
         }
     }

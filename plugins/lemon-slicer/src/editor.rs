@@ -214,7 +214,7 @@ pub struct Logic {
     /// The key a click on the well is playing.
     playing: Option<u8>,
     /// The waveform's columns and the kit version they were made for.
-    peaks: (u64, Vec<(f32, f32)>),
+    peaks: (u64, ui::kit::waveform::Pyramid),
 }
 
 impl Logic {
@@ -250,7 +250,7 @@ impl Logic {
             made: std::cell::Cell::new(0),
             told: 0,
             playing: None,
-            peaks: (u64::MAX, Vec::new()),
+            peaks: (u64::MAX, ui::kit::waveform::Pyramid::default()),
         }
     }
 
@@ -683,11 +683,16 @@ impl Logic {
     }
 
     /// The waveform's columns for the well (made again when the sample changes).
-    fn peaks(&mut self) -> &[(f32, f32)] {
+    fn peaks(&mut self) -> &ui::kit::waveform::Pyramid {
         let v = self.shared.kit_version.load(Ordering::Acquire);
         if self.peaks.0 != v {
-            let cols = view::WAVE.w as usize;
-            self.peaks = (v, self.shared.sample().map_or_else(Vec::new, |s| peaks(&s.left, &s.right, cols)));
+            self.peaks = (
+                v,
+                self.shared.sample().map_or_else(ui::kit::waveform::Pyramid::default, |s| {
+                    let per = 64.max(s.frames().div_ceil(1_000_000));
+                    ui::kit::waveform::Pyramid::from_stereo(&s.left, &s.right, per)
+                }),
+            );
         }
         &self.peaks.1
     }
@@ -700,7 +705,13 @@ impl Logic {
         self.view.chosen = self.chosen(&st);
         let hint = if self.hosted { String::new() } else { self.hint.clone() };
         self.peaks();
-        let look = view::Look { state: &st, frames, peaks: &self.peaks.1, can_dump };
+        let sample = self.shared.sample();
+        let pcm = sample.as_ref().map(|s| ui::kit::waveform::Pcm {
+            left: &s.left,
+            right: &s.right,
+            mode: ui::kit::waveform::PcmMode::Stereo,
+        });
+        let look = view::Look { state: &st, frames, peaks: &self.peaks.1, pcm, can_dump };
         self.hits = view::paint(c, palette, &self.vals, &self.view, &look, &hint);
     }
 }
@@ -708,23 +719,6 @@ impl Logic {
 /// The slice the frame is in (the last one starting at or before it).
 pub fn slice_at(st: &State, frame: usize) -> usize {
     st.slices.iter().rposition(|s| s.start as usize <= frame).unwrap_or(0)
-}
-
-/// The low and high of the summed channels in `cols` columns.
-pub fn peaks(left: &[f32], right: &[f32], cols: usize) -> Vec<(f32, f32)> {
-    let n = left.len().min(right.len());
-    if n == 0 || cols == 0 {
-        return Vec::new();
-    }
-    (0..cols)
-        .map(|c| {
-            let (a, b) = (c * n / cols, ((c + 1) * n / cols).max(c * n / cols + 1).min(n));
-            (a..b).fold((0.0f32, 0.0f32), |(lo, hi), i| {
-                let v = (left[i] + right[i]) * 0.5;
-                (lo.min(v), hi.max(v))
-            })
-        })
-        .collect()
 }
 
 // ---------------------------------------------------------------------------------------------------------------
