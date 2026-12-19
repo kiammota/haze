@@ -123,6 +123,7 @@ def _resume_windows(process: subprocess.Popen) -> None:
 def start_process(command: Sequence[str], **kwargs) -> subprocess.Popen:
     """Start a process group and retain its cleanup handle even after its leader exits."""
     options = spawn_options()
+    kwargs.setdefault("stdin", subprocess.DEVNULL)
     if os.name == "nt":
         # Assign the job before the child can start further processes.
         options["creationflags"] |= 0x00000004  # CREATE_SUSPENDED

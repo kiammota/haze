@@ -46,6 +46,11 @@ class ProcessTests(unittest.TestCase):
             report = json.loads(stem.with_suffix(".json").read_text())
             return code, report, stem.with_suffix(".stdout.log").read_text()
 
+    def test_children_receive_eof_on_stdin(self):
+        result = capture([sys.executable, "-c", "import sys; print(repr(sys.stdin.read()))"], timeout=5)
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout.strip(), "''")
+
     def test_success_and_failure_are_reported(self):
         code, report, stdout = self.run_case([sys.executable, "-c", "print('ok')"])
         self.assertEqual(code, 0)
