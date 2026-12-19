@@ -4078,6 +4078,11 @@ impl App {
             })
             .collect();
         covers.extend(self.pl_covers.iter().filter(|c| !now.contains(c)).map(|c| (c.bounds, None)));
+        // The save indicator is fixed to the screen. Repaint its old and shifted locations so the
+        // scroll cannot copy its pixels into the playlist.
+        if let Some(toast) = self.project_save_damage() {
+            covers.push((toast, None));
+        }
         for (r, sx, sy) in self.scroll_moves(d) {
             if sx.abs() >= f64::from(r.w) || sy.abs() >= f64::from(r.h) {
                 self.damage_rect(r);
@@ -16490,6 +16495,30 @@ mod tests {
             damage.iter().any(|r| r.x <= 1300.0 && r.right() >= 1599.0 && r.y <= 899.0 && r.bottom() >= 899.0),
             "save toast is repainted with partial damage: {damage:?}"
         );
+    }
+
+    #[test]
+    fn scrolling_under_a_save_toast_matches_a_full_repaint() {
+        let (Ok(mut partial), Ok(mut whole)) = (Canvas::new(1200, 800, 1.0), Canvas::new(1200, 800, 1.0)) else {
+            return;
+        };
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(test_project());
+        app.state.z = vec![Win::Playlist];
+        app.state.wins[Win::Playlist.slot().unwrap()].maxed = true;
+        app.project_save_status = ProjectSaveStatus::Preparing;
+        frame(&mut app, &mut partial, None);
+        let _ = app.take_damage();
+        for (dx, dy) in [(0.0, 32.0), (0.0, 32.0), (64.0, 0.0), (0.0, -32.0)] {
+            let before = app.state.playlist_scroll;
+            app.state.playlist_scroll.0 += dx;
+            app.state.playlist_scroll.1 += dy;
+            app.playlist_scrolled(before);
+            let damage = app.take_damage();
+            frame_damage(&mut app, &mut partial, damage);
+            frame(&mut app, &mut whole, None);
+            assert_same(&partial, &whole, "scrolling with a save toast");
+        }
     }
 
     /// When the palette's list rearranges, what stays slides to its place, what is new fades in and what went fades out
