@@ -58,7 +58,8 @@ impl MemStream {
 
 unsafe extern "system" fn query_interface(_s: *mut MemStream, _iid: *const c_void, out: *mut *mut c_void) -> i32 {
     if !out.is_null() {
-        *out = std::ptr::null_mut();
+        // SAFETY: the caller supplies a writable interface pointer.
+        unsafe { *out = std::ptr::null_mut() };
     }
     E_NOINTERFACE
 }
@@ -66,28 +67,35 @@ unsafe extern "system" fn add_ref(s: *mut MemStream) -> u32 {
     if s.is_null() {
         return 0;
     }
-    (*s).refs = (*s).refs.saturating_add(1);
-    (*s).refs
+    // SAFETY: COM calls supply a live, exclusively accessible stream.
+    let s = unsafe { &mut *s };
+    s.refs = s.refs.saturating_add(1);
+    s.refs
 }
 unsafe extern "system" fn release(s: *mut MemStream) -> u32 {
     if s.is_null() {
         return 0;
     }
-    (*s).refs = (*s).refs.saturating_sub(1);
-    (*s).refs
+    // SAFETY: COM calls supply a live, exclusively accessible stream.
+    let s = unsafe { &mut *s };
+    s.refs = s.refs.saturating_sub(1);
+    s.refs
 }
 unsafe extern "system" fn read(s: *mut MemStream, buf: *mut c_void, cb: u32, read: *mut u32) -> i32 {
     if s.is_null() || (cb > 0 && buf.is_null()) {
         return E_POINTER;
     }
-    let s = &mut *s;
+    // SAFETY: the caller supplies a live stream and a buffer of at least cb bytes.
+    let s = unsafe { &mut *s };
     let n = (cb as usize).min(s.data.len().saturating_sub(s.pos));
     if n > 0 {
-        std::ptr::copy_nonoverlapping(s.data.as_ptr().add(s.pos), buf as *mut u8, n);
+        // SAFETY: the read is bounded by the remaining stream data and the caller's buffer.
+        unsafe { std::ptr::copy_nonoverlapping(s.data.as_ptr().add(s.pos), buf as *mut u8, n) };
     }
     s.pos += n;
     if !read.is_null() {
-        *read = n as u32;
+        // SAFETY: the caller supplies a writable count pointer or null.
+        unsafe { *read = n as u32 };
     }
     S_OK
 }
@@ -95,7 +103,8 @@ unsafe extern "system" fn write(s: *mut MemStream, buf: *const c_void, cb: u32, 
     if s.is_null() || (cb > 0 && buf.is_null()) {
         return E_POINTER;
     }
-    let s = &mut *s;
+    // SAFETY: the caller supplies a live, exclusively accessible stream.
+    let s = unsafe { &mut *s };
     let n = cb as usize;
     let Some(end) = s.pos.checked_add(n).filter(|&end| end <= MAX_STREAM_BYTES) else {
         return E_OUTOFMEMORY;
@@ -104,11 +113,13 @@ unsafe extern "system" fn write(s: *mut MemStream, buf: *const c_void, cb: u32, 
         s.data.resize(end, 0);
     }
     if n > 0 {
-        std::ptr::copy_nonoverlapping(buf as *const u8, s.data.as_mut_ptr().add(s.pos), n);
+        // SAFETY: the destination was resized to end; the caller provides cb readable bytes.
+        unsafe { std::ptr::copy_nonoverlapping(buf as *const u8, s.data.as_mut_ptr().add(s.pos), n) };
     }
     s.pos = end;
     if !written.is_null() {
-        *written = cb;
+        // SAFETY: the caller supplies a writable count pointer or null.
+        unsafe { *written = cb };
     }
     S_OK
 }
@@ -116,7 +127,8 @@ unsafe extern "system" fn seek(s: *mut MemStream, offset: i64, origin: u32, new_
     if s.is_null() {
         return E_POINTER;
     }
-    let s = &mut *s;
+    // SAFETY: the caller supplies a live, exclusively accessible stream.
+    let s = unsafe { &mut *s };
     let base = match origin {
         0 => Ok(0i64),
         1 => i64::try_from(s.pos),
@@ -131,7 +143,8 @@ unsafe extern "system" fn seek(s: *mut MemStream, offset: i64, origin: u32, new_
     let Ok(pos) = usize::try_from(p) else { return STG_E_INVALIDFUNCTION };
     s.pos = pos;
     if !new_pos.is_null() {
-        *new_pos = p as u64;
+        // SAFETY: the caller supplies a writable position pointer or null.
+        unsafe { *new_pos = p as u64 };
     }
     S_OK
 }
@@ -143,7 +156,8 @@ unsafe extern "system" fn set_size(s: *mut MemStream, size: u64) -> i32 {
     if n > MAX_STREAM_BYTES {
         return E_OUTOFMEMORY;
     }
-    (*s).data.resize(n, 0);
+    // SAFETY: the caller supplies a live, exclusively accessible stream.
+    unsafe { (*s).data.resize(n, 0) };
     S_OK
 }
 unsafe extern "system" fn not_impl(_s: *mut MemStream) -> i32 {
@@ -158,15 +172,19 @@ unsafe extern "system" fn stat(s: *mut MemStream, out: *mut c_void, _flag: u32) 
     }
     // STATSTG: pwcsName (ptr), type (u32), cbSize (u64 at offset 16 on x64) …
     if !out.is_null() {
-        std::ptr::write_bytes(out as *mut u8, 0, 80);
-        *(out as *mut u8).add(8).cast::<u32>() = 2; // STGTY_STREAM
-        *(out as *mut u8).add(16).cast::<u64>() = (*s).data.len() as u64;
+        // SAFETY: the caller supplies an aligned x64 STATSTG and a live stream.
+        unsafe {
+            std::ptr::write_bytes(out as *mut u8, 0, 80);
+            *(out as *mut u8).add(8).cast::<u32>() = 2; // STGTY_STREAM
+            *(out as *mut u8).add(16).cast::<u64>() = (*s).data.len() as u64;
+        }
     }
     S_OK
 }
 unsafe extern "system" fn clone(_s: *mut MemStream, out: *mut *mut c_void) -> i32 {
     if !out.is_null() {
-        *out = std::ptr::null_mut();
+        // SAFETY: the caller supplies a writable interface pointer or null.
+        unsafe { *out = std::ptr::null_mut() };
     }
     E_NOTIMPL
 }

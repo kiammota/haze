@@ -5,9 +5,6 @@
 //! Win32 parts of a Lemon plugin editor: window classes, painting a canvas into a window, the cursor held in place
 //! during a drag, popup menus painted with `ui::kit::menu` (never native menus), and the "Type in value" box.
 
-// `HWND` and `HDC` are handles the system checks, not memory read here.
-#![allow(clippy::not_unsafe_ptr_arg_deref)]
-
 use std::ffi::c_void;
 use std::time::Instant;
 
@@ -68,6 +65,7 @@ pub fn xy(l: LPARAM) -> (i32, i32) {
 }
 
 /// Screen position of a client point.
+#[expect(clippy::not_unsafe_ptr_arg_deref, reason = "HWND is an opaque handle validated by Windows")]
 pub fn to_screen(hwnd: HWND, x: i32, y: i32) -> (i32, i32) {
     let mut p = POINT { x, y };
     unsafe { ClientToScreen(hwnd, &mut p) };
@@ -75,13 +73,18 @@ pub fn to_screen(hwnd: HWND, x: i32, y: i32) -> (i32, i32) {
 }
 
 /// Copies `px` (XRGB rows of `w`) into the device context at (0, 0).
+#[expect(clippy::not_unsafe_ptr_arg_deref, reason = "HDC is an opaque handle validated by Windows")]
 pub fn blit(hdc: HDC, px: &[u32], w: u32, h: u32) {
+    let (Ok(width), Ok(height)) = (i32::try_from(w), i32::try_from(h)) else { return };
+    if (w as usize).checked_mul(h as usize).is_none_or(|n| n > px.len()) {
+        return;
+    }
     unsafe {
         let mut bmi: BITMAPINFO = std::mem::zeroed();
         bmi.bmiHeader = BITMAPINFOHEADER {
             biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: w as i32,
-            biHeight: -(h as i32),
+            biWidth: width,
+            biHeight: -height,
             biPlanes: 1,
             biBitCount: 32,
             biCompression: BI_RGB,
@@ -103,6 +106,7 @@ impl CursorLock {
     }
 
     /// Hides the cursor where it is and captures the mouse for `hwnd`.
+    #[expect(clippy::not_unsafe_ptr_arg_deref, reason = "HWND is an opaque handle validated by Windows")]
     pub fn lock(&mut self, hwnd: HWND) {
         unsafe {
             let mut p = POINT { x: 0, y: 0 };
@@ -141,6 +145,7 @@ impl CursorLock {
 }
 
 /// Begins a paint: the device context and the paint struct to end it with.
+#[expect(clippy::not_unsafe_ptr_arg_deref, reason = "HWND is an opaque handle validated by Windows")]
 pub fn begin_paint(hwnd: HWND) -> (HDC, PAINTSTRUCT) {
     unsafe {
         let mut ps: PAINTSTRUCT = std::mem::zeroed();
@@ -149,6 +154,7 @@ pub fn begin_paint(hwnd: HWND) -> (HDC, PAINTSTRUCT) {
     }
 }
 
+#[expect(clippy::not_unsafe_ptr_arg_deref, reason = "HWND is an opaque handle validated by Windows")]
 pub fn end_paint(hwnd: HWND, ps: &PAINTSTRUCT) {
     unsafe { EndPaint(hwnd, ps) };
 }
@@ -352,12 +358,12 @@ fn popup_at<C: Clone>(
                     if !moved && opened.elapsed().as_millis() < 400 {
                         continue;
                     }
-                    if inside(&rect, cur.x, cur.y) {
-                        if let Some(i) = item_at(&*pop, cur.x, cur.y) {
-                            if def.items[i].clickable() && def.sub(i).is_none() {
-                                break 'run PopRes::Pick(def.cmds[i].clone());
-                            }
-                        }
+                    if inside(&rect, cur.x, cur.y)
+                        && let Some(i) = item_at(&*pop, cur.x, cur.y)
+                        && def.items[i].clickable()
+                        && def.sub(i).is_none()
+                    {
+                        break 'run PopRes::Pick(def.cmds[i].clone());
                     }
                 }
                 WM_KEYDOWN | WM_SYSKEYDOWN => {
@@ -366,7 +372,7 @@ fn popup_at<C: Clone>(
                         break 'run PopRes::Cancel;
                     }
                     let n = def.items.len();
-                    if vk == VK_DOWN || vk == VK_UP {
+                    if (vk == VK_DOWN || vk == VK_UP) && n > 0 {
                         let mut i =
                             (*pop).hover.or((*pop).current).map_or(if vk == VK_DOWN { n - 1 } else { 0 }, |i| i);
                         for _ in 0..n {
@@ -377,12 +383,12 @@ fn popup_at<C: Clone>(
                         }
                         (*pop).hover = Some(i);
                         InvalidateRect(hwnd, std::ptr::null(), 0);
-                    } else if vk == VK_RETURN {
-                        if let Some(i) = (*pop).hover {
-                            if def.items[i].clickable() && def.sub(i).is_none() {
-                                break 'run PopRes::Pick(def.cmds[i].clone());
-                            }
-                        }
+                    } else if vk == VK_RETURN
+                        && let Some(i) = (*pop).hover
+                        && def.items[i].clickable()
+                        && def.sub(i).is_none()
+                    {
+                        break 'run PopRes::Pick(def.cmds[i].clone());
                     }
                 }
                 WM_CANCELMODE | WM_ACTIVATEAPP => break 'run PopRes::Cancel,
@@ -400,6 +406,7 @@ fn popup_at<C: Clone>(
 }
 
 /// A small edit box at screen (`x`, `y`) for "Type in value"; Enter accepts, Esc or a click elsewhere cancels.
+#[expect(clippy::not_unsafe_ptr_arg_deref, reason = "HWND is an opaque handle validated by Windows")]
 pub fn type_in(owner: HWND, x: i32, y: i32, text: &str, scale: f32) -> Option<String> {
     if crate::no_modal() {
         return None;

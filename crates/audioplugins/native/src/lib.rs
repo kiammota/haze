@@ -8,7 +8,6 @@
 //! Windows x64 only for now.
 //
 // spec: plugins/fruity-abi.md
-#![allow(unsafe_op_in_unsafe_fn)]
 
 pub mod abi;
 pub mod adapter;
@@ -355,7 +354,8 @@ impl Plugin {
         let args = [section as IntPtr, index as IntPtr, 0, buf.as_mut_ptr() as IntPtr, 0];
         self.call(self.vt().get_name as *const (), args);
         buf[buf.len() - 1] = 0;
-        host::cstr(buf.as_ptr())
+        // SAFETY: the buffer is initialized and explicitly NUL-terminated above.
+        unsafe { host::cstr(buf.as_ptr()) }
     }
 
     /// Current value of a parameter (plugin-specific integer scale).
@@ -710,14 +710,22 @@ mod tests {
     }
 
     /// Parameters are listed and moved through host (spec: plugins/fruity-abi.md "Parameters"): the low-pass's
-    /// cutoff, closed, takes the highs out of white noise; open, it lets them through. Ignored: native plugins can pop
-    /// modal message boxes, so run it on its own (hidden desktop).
+    /// cutoff, closed, takes the highs out of white noise; open, it lets them through.
+    /// The test runs on an isolated desktop because native plugins can display message boxes.
     #[test]
-    #[ignore]
     #[cfg(windows)]
     fn native_parameters_list_and_move() {
-        let Some(fl) = fl() else { return };
-        let Some(dll) = find_plugin(&fl, "Fruity Fast LP") else { return };
+        let Some(fl) = fl() else {
+            eprintln!("Fruity Fast LP test requires an installed FL Studio");
+            return;
+        };
+        let Some(dll) = find_plugin(&fl, "Fruity Fast LP") else {
+            eprintln!("Fruity Fast LP is not installed");
+            return;
+        };
+        if !check::isolated_test("tests::native_parameters_list_and_move") {
+            return;
+        }
         let rate = 44_100u32;
         let p = load_plugin(&dll, &fl, rate, false).expect("load");
         let pl = p.lock().unwrap();
@@ -767,16 +775,24 @@ mod tests {
     /// on the installed 3x Osc: prints whether it renders voice by voice (UseSampler); a new channel's settings change
     /// nothing; with the volume envelope on, a released note plays on through the envelope's release and its voice then
     /// ends; a square volume LFO takes the level to 0 and back; a closed filter quietens a plugin the host filters.
-    /// Ignored: native plugins can pop modal message boxes, so run it on its own (hidden desktop).
+    /// The test runs on an isolated desktop because native plugins can display message boxes.
     #[test]
-    #[ignore]
     #[cfg(windows)]
     fn native_generator_follows_the_channel_voicing() {
         use dsp::articulator::{knob_ticks, Record};
         use engine::instrument::{ChannelVoicing, Instrument};
         use ::host::Plugin as _;
-        let Some(fl) = fl() else { return };
-        let Some(dll) = find_plugin(&fl, "3x Osc") else { return };
+        let Some(fl) = fl() else {
+            eprintln!("3x Osc test requires an installed FL Studio");
+            return;
+        };
+        let Some(dll) = find_plugin(&fl, "3x Osc") else {
+            eprintln!("3x Osc is not installed");
+            return;
+        };
+        if !check::isolated_test("tests::native_generator_follows_the_channel_voicing") {
+            return;
+        }
         let rate = 48_000u32;
         let plugin = Plugin::load(&dll, &fl, rate, DEFAULT_BLOCK).expect("load 3x Osc");
         let voice_render = plugin.info.uses_voice_render();

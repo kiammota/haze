@@ -4,7 +4,7 @@
 
 //! The bridge end to end: `vst2` hosting the helper's built-in test plugin (`:test:`) through the helper this
 //! package builds, as it hosts any plugin. `OS_VST2_BRIDGE32=<helper built for i686> OS_VST2_PLUGIN32=<a 32-bit
-//! plugin file>` adds a real 32-bit plugin (`a_32_bit_plugin_runs`, ignored by default).
+//! plugin file>` adds a real 32-bit plugin (`a_32_bit_plugin_runs`).
 #![cfg(windows)]
 
 use std::path::{Path, PathBuf};
@@ -147,12 +147,13 @@ fn a_helper_that_cannot_load_its_plugin_says_why() {
 
 /// A real 32-bit plugin through the 32-bit helper: listed, activated, a note processed (its output finite).
 #[test]
-#[ignore]
 fn a_32_bit_plugin_runs() {
-    let (Some(helper), Some(file)) = (std::env::var_os("OS_VST2_BRIDGE32"), std::env::var_os("OS_VST2_PLUGIN32"))
-    else {
+    let (helper, file) = (std::env::var_os("OS_VST2_BRIDGE32"), std::env::var_os("OS_VST2_PLUGIN32"));
+    if helper.is_none() && file.is_none() {
+        eprintln!("32-bit plugin test requires OS_VST2_BRIDGE32 and OS_VST2_PLUGIN32");
         return;
-    };
+    }
+    let (helper, file) = (helper.expect("OS_VST2_BRIDGE32"), file.expect("OS_VST2_PLUGIN32"));
     let m = Module::load_bridged(Path::new(&file), Path::new(&helper)).expect("load");
     let d = m.plugins()[0].clone();
     eprintln!("{} by {} ({:?}, version {})", d.name, d.vendor, d.kind, d.version);

@@ -30,6 +30,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 use crate::proto::{kind, Header, DATA, HEADER_SPACE, MAPPING};
 
+/// Handles a request received while waiting for a reply.
+pub type Serve<'a> = dyn FnMut(&Header, Vec<u8>) -> (Header, Vec<u8>) + 'a;
+
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
@@ -270,7 +273,7 @@ impl Channel {
         peer: HANDLE,
         pump: Pump,
         timeout: Option<Duration>,
-        serve: &mut dyn FnMut(&Header, Vec<u8>) -> (Header, Vec<u8>),
+        serve: &mut Serve<'_>,
     ) -> Result<(Header, Vec<u8>), Gone> {
         self.call_with(h, payload, peer, pump, timeout, true, serve)
     }
@@ -285,7 +288,7 @@ impl Channel {
         pump: Pump,
         timeout: Option<Duration>,
         reply_payload: bool,
-        serve: &mut dyn FnMut(&Header, Vec<u8>) -> (Header, Vec<u8>),
+        serve: &mut Serve<'_>,
     ) -> Result<(Header, Vec<u8>), Gone> {
         h.kind = kind::REQUEST;
         self.send(h, payload);

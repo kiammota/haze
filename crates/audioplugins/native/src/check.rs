@@ -28,6 +28,24 @@ const TIMEOUT: Duration = Duration::from_secs(15);
 /// The rate the child activates the plugin at.
 const RATE: u32 = 48_000;
 
+/// Runs a native integration test on its own desktop. The child exits if a
+/// plug-in displays a message box, and the parent bounds the whole test.
+#[cfg(all(test, windows))]
+pub(crate) fn isolated_test(name: &str) -> bool {
+    use std::ffi::OsStr;
+
+    const CHILD: &str = "__haze_native_test_desktop__";
+    if std::env::args_os().any(|a| a == OsStr::new(CHILD)) {
+        win::quiet(None);
+        return true;
+    }
+    let exe = std::env::current_exe().expect("test executable");
+    let args = [OsStr::new("--exact"), OsStr::new(name), OsStr::new("--skip"), OsStr::new(CHILD)];
+    let status = win::run_hidden(&exe, &args, Duration::from_secs(60));
+    assert_eq!(status, Some(Some(0)), "native test {name} failed or timed out on the isolated desktop");
+    false
+}
+
 /// Whether a plugin can be loaded into the host.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
@@ -451,16 +469,15 @@ mod tests {
 
     /// The whole check in a hidden child for the installed native plugins: `OS_NATIVE_CHECK_PROGRAM` = the app's
     /// program (it runs `--native-check`), `OS_NATIVE_CHECK` = comma-separated plugin folder names, or `all`. Prints one
-    /// verdict per plugin; nothing shows on screen. Ignored: it loads the user's installed plugins.
-    /// `cargo test -p native checks_in_a_hidden_child -- --ignored --nocapture`
+    /// verdict per plugin; nothing shows on screen. Set both environment variables to run it.
     #[test]
-    #[ignore]
     fn checks_in_a_hidden_child() {
-        let (Some(program), Some(names)) =
-            (std::env::var_os("OS_NATIVE_CHECK_PROGRAM"), std::env::var("OS_NATIVE_CHECK").ok())
-        else {
+        let (program, names) = (std::env::var_os("OS_NATIVE_CHECK_PROGRAM"), std::env::var("OS_NATIVE_CHECK").ok());
+        if program.is_none() && names.is_none() {
+            eprintln!("native check requires OS_NATIVE_CHECK_PROGRAM and OS_NATIVE_CHECK");
             return;
-        };
+        }
+        let (program, names) = (program.expect("OS_NATIVE_CHECK_PROGRAM"), names.expect("OS_NATIVE_CHECK"));
         let dlls: Vec<PathBuf> = if names == "all" {
             crate::dll_files()
         } else {

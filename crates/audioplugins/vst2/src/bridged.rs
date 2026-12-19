@@ -194,10 +194,10 @@ impl Link {
         match opc {
             // The plugin's own edit: the copy takes the value as the plugin gave it.
             host_op::AUTOMATE => {
-                if let (Ok(mut p), Ok(i)) = (self.params.lock(), usize::try_from(index)) {
-                    if let Some(v) = p.values.get_mut(i) {
-                        *v = opt;
-                    }
+                if let (Ok(mut p), Ok(i)) = (self.params.lock(), usize::try_from(index))
+                    && let Some(v) = p.values.get_mut(i)
+                {
+                    *v = opt;
                 }
             }
             host_op::UPDATE_DISPLAY | host_op::IO_CHANGED => self.params_changed(),

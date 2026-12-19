@@ -225,7 +225,8 @@ unsafe extern "system" fn dispatcher(
         14 | 28 => value,
         // GetMixingTime / GetPlaybackTime / GetSelTime: zero time (no selection)
         36..=38 => {
-            if let Some(t) = (value as *mut [f64; 2]).as_mut() {
+            // SAFETY: the dispatcher contract supplies a writable time pair or null.
+            if let Some(t) = unsafe { (value as *mut [f64; 2]).as_mut() } {
                 *t = [0.0, 0.0];
             }
             0
@@ -331,21 +332,25 @@ unsafe fn add_wave(
     last: (*mut f32, *mut f32),
 ) {
     let (last_l, last_r) = last;
-    if src.is_null() || dst.is_null() || len <= 0 {
+    if src.is_null() || dst.is_null() || last_l.is_null() || last_r.is_null() || len <= 0 {
         return;
     }
     let n = len as usize;
-    let (l0, r0) = (*last_l, *last_r);
-    for i in 0..n {
-        let t = (i + 1) as f32 / n as f32;
-        let gl = l0 + (lvol - l0) * t;
-        let gr = r0 + (rvol - r0) * t;
-        let (sl, sr) = if stereo_src { (*src.add(2 * i), *src.add(2 * i + 1)) } else { (*src.add(i), *src.add(i)) };
-        *dst.add(2 * i) += sl * gl;
-        *dst.add(2 * i + 1) += sr * gr;
+    // SAFETY: the plugin supplies two writable level pointers and buffers of
+    // `len` mono or stereo samples in the layout indicated by `stereo_src`.
+    unsafe {
+        let (l0, r0) = (*last_l, *last_r);
+        for i in 0..n {
+            let t = (i + 1) as f32 / n as f32;
+            let gl = l0 + (lvol - l0) * t;
+            let gr = r0 + (rvol - r0) * t;
+            let (sl, sr) = if stereo_src { (*src.add(2 * i), *src.add(2 * i + 1)) } else { (*src.add(i), *src.add(i)) };
+            *dst.add(2 * i) += sl * gl;
+            *dst.add(2 * i + 1) += sr * gr;
+        }
+        *last_l = lvol;
+        *last_r = rvol;
     }
-    *last_l = lvol;
-    *last_r = rvol;
 }
 
 unsafe extern "system" fn add_wave_mono(
@@ -358,7 +363,8 @@ unsafe extern "system" fn add_wave_mono(
     ll: *mut f32,
     lr: *mut f32,
 ) {
-    add_wave(false, src, dst, len, l, r, (ll, lr));
+    // SAFETY: the plugin passes the mono source and stereo destination as specified by the ABI.
+    unsafe { add_wave(false, src, dst, len, l, r, (ll, lr)) };
 }
 unsafe extern "system" fn add_wave_stereo(
     _this: *mut HostObject,
@@ -370,7 +376,8 @@ unsafe extern "system" fn add_wave_stereo(
     ll: *mut f32,
     lr: *mut f32,
 ) {
-    add_wave(true, src, dst, len, l, r, (ll, lr));
+    // SAFETY: the plugin passes stereo source and destination buffers as specified by the ABI.
+    unsafe { add_wave(true, src, dst, len, l, r, (ll, lr)) };
 }
 
 // LockMix / UnlockMix (no sender), SuspendOutput / ResumeOutput, LockPlugin / UnlockPlugin (sender): this host
@@ -394,13 +401,15 @@ unsafe extern "system" fn time_f64(_this: *mut HostObject) -> f64 {
 /// ComputeLRVol: the host's pan split of `vol` at `pan` (spec: "Voices"; `audio/conventions.md` "Pan split"): centred,
 /// each side is `vol * 0.7071`.
 unsafe extern "system" fn compute_lr_vol(_this: *mut HostObject, l: *mut f32, r: *mut f32, pan: f32, vol: f32) {
-    if let (Some(l), Some(r)) = (l.as_mut(), r.as_mut()) {
+    // SAFETY: the plugin supplies distinct writable output values or null.
+    if let (Some(l), Some(r)) = unsafe { (l.as_mut(), r.as_mut()) } {
         (*l, *r) = dsp::level::pan_split(vol, pan);
     }
 }
 
 unsafe extern "system" fn compute_lr_vol_old(this: *mut HostObject, l: *mut f32, r: *mut f32, pan: i32, vol: f32) {
-    compute_lr_vol(this, l, r, pan as f32 / 64.0, vol);
+    // SAFETY: forwards the same output pointers received from the plugin.
+    unsafe { compute_lr_vol(this, l, r, pan as f32 / 64.0, vol) };
 }
 
 unsafe extern "system" fn trigger_output_voice(
@@ -420,7 +429,8 @@ struct IoBuffer {
 }
 
 unsafe extern "system" fn get_io_buffer(_this: *mut HostObject, _sender: IntPtr, _index: IntPtr, b: *mut IoBuffer) {
-    if let Some(b) = b.as_mut() {
+    // SAFETY: the plugin supplies a writable IoBuffer or null.
+    if let Some(b) = unsafe { b.as_mut() } {
         b.buffer = std::ptr::null_mut();
         b.flags = 0;
     }
@@ -498,7 +508,10 @@ pub fn take_call_log() -> Vec<String> {
 }
 
 /// Exposed for diagnostics: the C string for a char pointer.
-#[allow(clippy::not_unsafe_ptr_arg_deref)] // callers pass a plugin's strings, null or terminated
-pub fn cstr(p: *const c_char) -> String {
+///
+/// # Safety
+/// A non-null `p` must point to a readable NUL-terminated string.
+pub unsafe fn cstr(p: *const c_char) -> String {
+    // SAFETY: the caller guarantees a readable C string when non-null.
     if p.is_null() { String::new() } else { unsafe { std::ffi::CStr::from_ptr(p) }.to_string_lossy().into_owned() }
 }

@@ -329,6 +329,9 @@ unsafe fn process(e: *mut Effect, req: &Header, payload: &[u8]) -> Vec<u8> {
 }
 
 /// The host callback the plugin gets: each call goes to the host and its answer comes back.
+///
+/// # Safety
+/// Pointer arguments must satisfy the VST 2 host callback contract for `opcode`.
 pub unsafe extern "C" fn callback(
     effect: *mut Effect,
     opcode: i32,

@@ -175,10 +175,10 @@ pub type Slot = Arc<Mutex<Option<Waker>>>;
 
 /// A parameter changed: the open editor (if any) looks again.
 pub fn notify(slot: &Slot) {
-    if let Ok(s) = slot.lock() {
-        if let Some(w) = s.as_ref() {
-            w.wake();
-        }
+    if let Ok(s) = slot.lock()
+        && let Some(w) = s.as_ref()
+    {
+        w.wake();
     }
 }
 
@@ -1038,6 +1038,10 @@ impl Window {
     }
 
     /// The next input, waiting for it; `None` when the editor closes.
+    #[expect(
+        clippy::should_implement_trait,
+        reason = "The blocking event pump is used while callers also access the window"
+    )]
     pub fn next(&mut self) -> Option<Input> {
         loop {
             if self.shared.quitting() {
@@ -1516,10 +1520,11 @@ impl Window {
                         continue;
                     }
                     let cur = (at.sx, at.sy);
-                    if let Some(i) = inside(&rect, cur).then(|| item_at(cur)).flatten() {
-                        if def.items[i].clickable() && def.sub(i).is_none() {
-                            break PopRes::Pick(def.cmds[i].clone());
-                        }
+                    if let Some(i) = inside(&rect, cur).then(|| item_at(cur)).flatten()
+                        && def.items[i].clickable()
+                        && def.sub(i).is_none()
+                    {
+                        break PopRes::Pick(def.cmds[i].clone());
                     }
                 }
                 Ev::Key { sym } => {

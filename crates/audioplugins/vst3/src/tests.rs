@@ -105,8 +105,8 @@ fn lists_instrument_and_effect_classes() {
     assert_eq!(m.plugins().len(), 1);
     assert_eq!(d.name, "Lemon Sampler");
     assert!(d.is_instrument(), "{:?}", d.features);
-    // Its FUID string spells "HazeSmplr" in hex (the module lays the GUID out so that it reads in order).
-    assert_eq!(d.uid(), "vst3:4C656D6F6E53747564696F536D706C72");
+    // The module declares HazeStudio_Smplr as its VST3 class ID on every platform.
+    assert_eq!(d.uid(), "vst3:48617A6553747564696F5F536D706C72");
     assert!(!d.vendor.is_empty() && !d.version.is_empty());
     assert_eq!(d.path, bundle("Lemon Sampler").unwrap());
     let Some(eq) = module("HazEQ") else { return };
@@ -1269,7 +1269,7 @@ mod window {
         let mut p = shared.lock().unwrap();
         assert!(p.has_editor());
         let hwnd = host_window(false);
-        let (w, h) = p.open_editor(hwnd as *mut c_void, 1.0).expect("editor");
+        let (w, h) = p.open_editor(hwnd, 1.0).expect("editor");
         assert!(w > 200 && h > 100, "{w} x {h}");
         assert!(p.editor_open());
         assert_eq!(p.editor_size(), Some((w, h)));
@@ -1279,7 +1279,7 @@ mod window {
         assert!(!p.editor_open() && p.editor_size().is_none());
         assert!(unsafe { GetWindow(hwnd, GW_CHILD) }.is_null(), "the editor window is gone");
         // A second open works (the view is created anew).
-        p.open_editor(hwnd as *mut c_void, 1.0).expect("editor again");
+        p.open_editor(hwnd, 1.0).expect("editor again");
         p.close_editor();
         unsafe { DestroyWindow(hwnd) };
     }
@@ -1287,7 +1287,6 @@ mod window {
     /// Offscreen PrintWindow shots of the VST 3 editors in a host window: they paint (not one flat colour).
     /// `OS_SHOT_DIR=<dir>` keeps them as BMP files.
     #[test]
-    #[ignore = "shows an offscreen window"]
     fn editor_shots() {
         for (name, setup) in [("Lemon Sampler", true), ("HazEQ", false)] {
             let Some(m) = module(name) else { continue };
@@ -1298,7 +1297,7 @@ mod window {
             }
             assert!(p.activate(48000));
             let hwnd = host_window(true);
-            let (w, h) = p.open_editor(hwnd as *mut c_void, 1.0).expect("editor");
+            let (w, h) = p.open_editor(hwnd, 1.0).expect("editor");
             unsafe {
                 SetWindowPos(
                     hwnd,

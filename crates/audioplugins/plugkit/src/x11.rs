@@ -1247,11 +1247,66 @@ fn put(
 mod tests {
     use super::*;
 
-    /// A new editor window shows the plugin look's background before its first frame, not black. Opens a window: a
-    /// private X server only (`DISPLAY=:78 cargo test -p plugkit -- --ignored`).
+    /// A new editor window shows the plugin look's background before its first frame.
     #[test]
-    #[ignore]
     fn a_new_window_is_never_black() {
+        const CHILD: &str = "HAZE_PLUGKIT_X11_TEST_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            use std::io::BufRead as _;
+            use std::process::{Child, Command, Stdio};
+
+            struct Running(Child);
+            impl Drop for Running {
+                fn drop(&mut self) {
+                    let _ = self.0.kill();
+                    let _ = self.0.wait();
+                }
+            }
+
+            let server = Command::new("Xvfb")
+                .args(["-displayfd", "1", "-screen", "0", "1024x768x24", "-nolisten", "tcp", "-ac"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn();
+            let mut server = match server {
+                Ok(s) => Running(s),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    eprintln!("X11 editor test requires Xvfb");
+                    return;
+                }
+                Err(e) => panic!("cannot start Xvfb: {e}"),
+            };
+            let stdout = server.0.stdout.take().expect("Xvfb display descriptor");
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let mut line = String::new();
+                let result = std::io::BufReader::new(stdout).read_line(&mut line).map(|_| line);
+                let _ = tx.send(result);
+            });
+            let display =
+                rx.recv_timeout(Duration::from_secs(10)).expect("Xvfb startup timed out").expect("Xvfb display");
+            let display: u16 = display.trim().parse().expect("Xvfb display number");
+            let mut test = Running(
+                Command::new(std::env::current_exe().expect("test executable"))
+                    .args(["--exact", "x11::tests::a_new_window_is_never_black"])
+                    .env(CHILD, "1")
+                    .env("DISPLAY", format!(":{display}"))
+                    .env_remove("WAYLAND_DISPLAY")
+                    .stdin(Stdio::null())
+                    .spawn()
+                    .expect("start isolated X11 test"),
+            );
+            let deadline = Instant::now() + Duration::from_secs(30);
+            loop {
+                if let Some(status) = test.0.try_wait().expect("wait for X11 test") {
+                    assert!(status.success(), "isolated X11 test failed: {status}");
+                    return;
+                }
+                assert!(Instant::now() < deadline, "isolated X11 test timed out");
+                std::thread::sleep(Duration::from_millis(25));
+            }
+        }
         let (c, screen) = RustConnection::connect(None).expect("an X server (DISPLAY)");
         let root = c.setup().roots[screen].root;
         let parent = c.generate_id().unwrap();
