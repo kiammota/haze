@@ -285,6 +285,9 @@ impl App {
         if viewport.system_scale.is_finite() && viewport.system_scale > 0.0 {
             self.state.display_scale = viewport.system_scale;
         }
+        if previous.logical_size != viewport.logical_size {
+            self.state.sync_maximized_hosted_editors();
+        }
 
         let environment_changed = previous.logical_size != viewport.logical_size
             || previous.ui_scale != viewport.ui_scale

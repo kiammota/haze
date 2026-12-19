@@ -161,7 +161,9 @@ impl State {
     /// Whether this window's editor has declared that it can change content size.
     pub(crate) fn window_can_resize(&self, w: Win) -> bool {
         match w {
-            Win::Hosted(row) => self.editor_host.inline(row).is_some_and(|e| e.borrow().resize_capabilities().is_some()),
+            Win::Hosted(row) => {
+                self.editor_host.inline(row).is_some_and(|e| e.borrow().resize_capabilities().is_some())
+            }
             _ => w.slot().is_some(),
         }
     }
@@ -170,7 +172,13 @@ impl State {
     pub(crate) fn window_can_maximize(&self, w: Win) -> bool {
         match w {
             Win::Hosted(row) => self.editor_host.inline(row).is_some_and(|e| {
-                e.borrow().resize_capabilities().is_some_and(|c| c.max.is_none() && c.aspect_ratio.is_none())
+                let editor = e.borrow();
+                editor.resize_capabilities().is_some_and(|c| {
+                    c.max.is_none()
+                        && c.aspect_ratio.is_none()
+                        && c.min.0 as f32 + 14.0 <= self.work_rect().w
+                        && c.min.1 as f32 + 35.0 <= self.work_rect().h
+                })
             }),
             _ => w.slot().is_some(),
         }
@@ -207,6 +215,47 @@ impl State {
     pub(crate) fn resize_hosted_editor(&mut self, w: Win, size: (u32, u32)) -> Option<(u32, u32)> {
         let Win::Hosted(row) = w else { return None };
         self.editor_host.inline(row)?.borrow_mut().set_editor_size(size)
+    }
+
+    /// Keep maximized hosted content in step with the workspace when the main window changes size. If an editor
+    /// cannot accept the workspace size, restore it to its floating geometry and size its frame to the accepted
+    /// content dimensions.
+    pub(crate) fn sync_maximized_hosted_editors(&mut self) {
+        let rows: Vec<_> = self.session.plugins.hosted.keys().copied().collect();
+        for row in rows {
+            let win = Win::Hosted(row);
+            if !self.window_state(win).is_some_and(|ws| ws.maxed) {
+                continue;
+            }
+            if !self.window_can_maximize(win) {
+                let floating = self.float_rect(win);
+                let requested =
+                    ((floating.w - 14.0).round().max(1.0) as u32, (floating.h - 35.0).round().max(1.0) as u32);
+                let accepted = self.resize_hosted_editor(win, requested);
+                self.update_window(win, |ws| {
+                    ws.maxed = false;
+                    if let Some((width, height)) = accepted {
+                        ws.rect.w = width as f32 + 14.0;
+                        ws.rect.h = height as f32 + 35.0;
+                    }
+                });
+                continue;
+            }
+            let work = self.work_rect();
+            let outer = self.constrain_window_size(win, (work.w, work.h), EDGE_R | EDGE_B);
+            let requested = ((outer.0 - 14.0).round().max(1.0) as u32, (outer.1 - 35.0).round().max(1.0) as u32);
+            let Some(accepted) = self.resize_hosted_editor(win, requested) else {
+                self.update_window(win, |ws| ws.maxed = false);
+                continue;
+            };
+            if accepted != requested {
+                self.update_window(win, |ws| {
+                    ws.maxed = false;
+                    ws.rect.w = accepted.0 as f32 + 14.0;
+                    ws.rect.h = accepted.1 as f32 + 35.0;
+                });
+            }
+        }
     }
 
     /// Apply declared content bounds and aspect ratio to a proposed outer frame size.
@@ -253,9 +302,7 @@ impl State {
             Win::Hosted(row) => self.editor_host.inline(row).map(|e| e.borrow().window().get()),
             _ => w.slot().map(|i| self.wins[i]),
         };
-        ws.is_some_and(|s| s.maxed && !s.mini)
-            && self.window_can_maximize(w)
-            && !self.is_detached(w)
+        ws.is_some_and(|s| s.maxed && !s.mini) && self.window_can_maximize(w) && !self.is_detached(w)
     }
 
     /// Whether `w` is shown in a native window of its own (Options ▸ Detached).
@@ -352,5 +399,4 @@ impl State {
             f
         }
     }
-
 }

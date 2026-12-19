@@ -2,7 +2,9 @@ use crate::app::*;
 
 impl App {
     pub fn act(&mut self, a: Action) {
-        if let Action::CloseWin(Win::Hosted(row)) = a { self.cancel_inline_editor(row); }
+        if let Action::CloseWin(Win::Hosted(row)) = a {
+            self.cancel_inline_editor(row);
+        }
         self.note_chosen_row(&a);
         if let Action::Settings(sa) = a {
             return self.settings_act(sa);
@@ -446,7 +448,9 @@ impl App {
             | Action::RackGraphArea
             | Action::RackGraphTab(_)
             | Action::RackFill(_) => {}
-            Action::InlinePlugin(row) => self.inline_input(row, InlineInput::Down(lemon_sampler::editor::Btn::Left, false)),
+            Action::InlinePlugin(row) => {
+                self.inline_input(row, InlineInput::Down(lemon_sampler::editor::Btn::Left, false))
+            }
             Action::WinDrag(win) => {
                 // Double-click on the title bar toggles maximized / floating (like the max button).
                 let now = crate::anim::now();
@@ -503,14 +507,41 @@ impl App {
                     return;
                 }
                 if let Some(ws) = s.window_state(w) {
-                    let target = if ws.maxed { s.float_rect(w) } else { s.work_rect() };
+                    let restoring = ws.maxed;
+                    let target = if restoring { s.float_rect(w) } else { s.work_rect() };
                     let target = s.constrain_window_size(w, (target.w, target.h), EDGE_R | EDGE_B);
-                    let _ = s.resize_hosted_editor(
-                        w,
-                        ((target.0 - 14.0).round().max(1.0) as u32, (target.1 - 35.0).round().max(1.0) as u32),
-                    );
+                    let requested =
+                        ((target.0 - 14.0).round().max(1.0) as u32, (target.1 - 35.0).round().max(1.0) as u32);
+                    let accepted = s.resize_hosted_editor(w, requested);
+                    if !restoring {
+                        if let Win::Hosted(row) = w {
+                            let actual = accepted.unwrap_or_else(|| {
+                                s.editor_host.inline(row).map(|editor| editor.borrow().size()).unwrap_or(requested)
+                            });
+                            if actual != requested {
+                                s.update_window(w, |ws| {
+                                    ws.mini = false;
+                                    ws.maxed = false;
+                                    ws.rect.w = actual.0 as f32 + 14.0;
+                                    ws.rect.h = actual.1 as f32 + 35.0;
+                                });
+                                return;
+                            }
+                        }
+                    }
+                    if restoring {
+                        if let Some((width, height)) = accepted {
+                            s.update_window(w, |ws| {
+                                ws.rect.w = width as f32 + 14.0;
+                                ws.rect.h = height as f32 + 35.0;
+                            });
+                        }
+                    }
                 }
-                s.update_window(w, |ws| { ws.mini = false; ws.maxed = !ws.maxed; });
+                s.update_window(w, |ws| {
+                    ws.mini = false;
+                    ws.maxed = !ws.maxed;
+                });
             }
             // A second one leaves it maximized (spec: ui/toolbar-buttons.md §2).
             Action::ShowMax(w) => {

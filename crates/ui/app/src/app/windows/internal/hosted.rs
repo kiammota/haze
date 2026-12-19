@@ -21,7 +21,9 @@ thread_local! {
 fn shared_editor_scratch() -> Rc<EditorScratch> {
     SCRATCH.with(|slot| {
         let mut slot = slot.borrow_mut();
-        if let Some(scratch) = slot.upgrade() { return scratch; }
+        if let Some(scratch) = slot.upgrade() {
+            return scratch;
+        }
         let scratch = Rc::new(RefCell::new(None));
         *slot = Rc::downgrade(&scratch);
         scratch
@@ -40,8 +42,12 @@ fn with_editor_scratch(scratch: &EditorScratch, w: u32, h: u32, draw: impl FnOnc
     if cw < w || ch < h {
         canvas.resize(cw.max(w), ch.max(h), 1.0);
     }
-    if canvas.pixmap.width() < w || canvas.pixmap.height() < h { return; }
-    if len > pixels.len() && pixels.try_reserve(len - pixels.len()).is_err() { return; }
+    if canvas.pixmap.width() < w || canvas.pixmap.height() < h {
+        return;
+    }
+    if len > pixels.len() && pixels.try_reserve(len - pixels.len()).is_err() {
+        return;
+    }
     pixels.resize(len, 0);
     draw(canvas, pixels);
 }
@@ -97,7 +103,9 @@ impl InlineEditor {
         match self {
             Self::Sampler(e) => e.needs_paint(),
             Self::Plugin(e) => {
-                e.view.animating() || e.last_revision != Some(e.view.revision()) || e.notified_revision != Some(e.view.revision())
+                e.view.animating()
+                    || e.last_revision != Some(e.view.revision())
+                    || e.notified_revision != Some(e.view.revision())
             }
         }
     }
@@ -341,7 +349,9 @@ impl crate::app::App {
         let out = {
             let mut editor = editor.borrow_mut();
             let InlineEditor::Plugin(editor) = &mut *editor else { return false };
-            if !editor.view.accepts_file_drop() { return false; }
+            if !editor.view.accepts_file_drop() {
+                return false;
+            }
             editor.input(api::Input::DroppedFile(path.to_owned()))
         };
         self.hosted_outputs(row, out);
@@ -385,7 +395,9 @@ impl crate::app::App {
             Key::Character(s) => {
                 let mut chars = s.chars();
                 let Some(c) = chars.next().filter(|c| c.is_ascii_alphanumeric()) else { return false };
-                if chars.next().is_some() { return false; }
+                if chars.next().is_some() {
+                    return false;
+                }
                 K::Char(c.to_ascii_uppercase())
             }
             Key::Named(k) => match k {
@@ -412,7 +424,9 @@ impl crate::app::App {
             let InlineEditor::Plugin(editor) = &mut *editor else { return false };
             editor.input(api::Input::Key { key, mods: api::Mods { ctrl, alt, shift: self.shift } })
         };
-        if out.is_empty() { return false; }
+        if out.is_empty() {
+            return false;
+        }
         self.hosted_outputs(row, out);
         self.damage_rect(self.state.win_area(crate::app::Win::Hosted(row)));
         true
@@ -622,7 +636,11 @@ impl crate::app::App {
                                 if let Some(text) = e.view.text(&id) {
                                     e.text_target = Some((id, text.clone()));
                                     drop(editor);
-                                    crate::playlist::start_edit(&mut self.state, crate::playlist::EditTarget::InlineText(row), at);
+                                    crate::playlist::start_edit(
+                                        &mut self.state,
+                                        crate::playlist::EditTarget::InlineText(row),
+                                        at,
+                                    );
                                     if let Some(edit) = &mut self.state.playlist.edit {
                                         let len = crate::line_edit::char_len(&text);
                                         edit.text = text;
@@ -680,7 +698,10 @@ impl crate::app::App {
                     let label = path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
                     let item = crate::views::browser::Item::Sample(path.to_string_lossy().into_owned());
                     self.drag = Some(crate::app::Drag::Browser {
-                        item: item.clone(), label: label.clone(), m0: self.mouse, started: true,
+                        item: item.clone(),
+                        label: label.clone(),
+                        m0: self.mouse,
+                        started: true,
                     });
                     self.browser_drag_move(label, self.mouse, true, item);
                 }
@@ -766,12 +787,22 @@ mod tests {
     struct KeyboardEditor(std::sync::Arc<std::sync::Mutex<Vec<api::Input>>>);
 
     impl api::Editor for KeyboardEditor {
-        fn size(&self) -> (u32, u32) { (300, 200) }
+        fn size(&self) -> (u32, u32) {
+            (300, 200)
+        }
         fn paint(&mut self, _: &mut Canvas, _: &theme::Palette) {}
-        fn capturing(&self) -> bool { false }
-        fn revision(&self) -> u64 { 0 }
-        fn wants_keyboard(&self) -> bool { true }
-        fn accepts_file_drop(&self) -> bool { true }
+        fn capturing(&self) -> bool {
+            false
+        }
+        fn revision(&self) -> u64 {
+            0
+        }
+        fn wants_keyboard(&self) -> bool {
+            true
+        }
+        fn accepts_file_drop(&self) -> bool {
+            true
+        }
         fn input(&mut self, event: api::Input) -> Vec<api::Output> {
             self.0.lock().unwrap().push(event);
             vec![api::Output::Repaint]
@@ -782,8 +813,14 @@ mod tests {
     fn focused_editor_receives_shortcuts_and_dropped_files() {
         let mut app = App::new(None);
         app.state.session.plugins = crate::plugins::Plugins::builtins();
-        let index = app.state.session.plugins.available.iter()
-            .position(|p| p.desc.name == crate::plugins::LEMON_SAMPLER).unwrap();
+        let index = app
+            .state
+            .session
+            .plugins
+            .available
+            .iter()
+            .position(|p| p.desc.name == crate::plugins::LEMON_SAMPLER)
+            .unwrap();
         app.state.session.plugins.create(0, index).unwrap();
         let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let factory = api::EditorFactory(std::sync::Arc::new({
@@ -793,11 +830,15 @@ mod tests {
         app.state.session.plugins.hosted.get_mut(&0).unwrap().inline = Some(std::sync::Arc::new(factory));
         app.state.editor_host.open_inline(&app.state.session.plugins, 0).unwrap();
         app.state.raise(Win::Hosted(0));
-        if !app.typing_on() { app.toggle_typing(); }
+        if !app.typing_on() {
+            app.toggle_typing();
+        }
         assert!(!app.typing_key(crate::keys::KeyCode::KeyC, true, false, false));
         app.key(&crate::keys::Key::Character("c".into()), true, false);
-        assert!(events.lock().unwrap().iter().any(|e| matches!(e,
-            api::Input::Key { key: api::EditorKey::Char('C'), mods: api::Mods { ctrl: true, .. } })));
+        assert!(events.lock().unwrap().iter().any(|e| matches!(
+            e,
+            api::Input::Key { key: api::EditorKey::Char('C'), mods: api::Mods { ctrl: true, .. } }
+        )));
 
         let mut canvas = Canvas::new(1600, 900, 1.0).unwrap();
         app.paint(&mut canvas, None);
@@ -813,7 +854,9 @@ mod tests {
     struct ResizableEditor(Cell<(u32, u32)>);
 
     impl api::Editor for ResizableEditor {
-        fn size(&self) -> (u32, u32) { self.0.get() }
+        fn size(&self) -> (u32, u32) {
+            self.0.get()
+        }
         fn resize_capabilities(&self) -> Option<api::ResizeCapabilities> {
             Some(api::ResizeCapabilities::variable((100, 80)))
         }
@@ -823,16 +866,28 @@ mod tests {
             size
         }
         fn paint(&mut self, _: &mut Canvas, _: &theme::Palette) {}
-        fn input(&mut self, _: api::Input) -> Vec<api::Output> { Vec::new() }
-        fn capturing(&self) -> bool { false }
-        fn revision(&self) -> u64 { 0 }
+        fn input(&mut self, _: api::Input) -> Vec<api::Output> {
+            Vec::new()
+        }
+        fn capturing(&self) -> bool {
+            false
+        }
+        fn revision(&self) -> u64 {
+            0
+        }
     }
 
     fn hosted_test_app(factory: api::EditorFactory) -> App {
         let mut app = App::new(None);
         app.state.session.plugins = crate::plugins::Plugins::builtins();
-        let index = app.state.session.plugins.available.iter()
-            .position(|p| p.desc.name == crate::plugins::LEMON_SAMPLER).unwrap();
+        let index = app
+            .state
+            .session
+            .plugins
+            .available
+            .iter()
+            .position(|p| p.desc.name == crate::plugins::LEMON_SAMPLER)
+            .unwrap();
         app.state.session.plugins.create(0, index).unwrap();
         app.state.session.plugins.hosted.get_mut(&0).unwrap().inline = Some(std::sync::Arc::new(factory));
         app.state.editor_host.open_inline(&app.state.session.plugins, 0).unwrap();
@@ -843,7 +898,9 @@ mod tests {
     #[test]
     fn fixed_editor_keeps_its_content_geometry_and_has_no_resize_or_maximize_controls() {
         use crate::app::{Action, EDGE_B, EDGE_R};
-        let factory = api::EditorFactory(std::sync::Arc::new(|| Box::new(KeyboardEditor(std::sync::Arc::new(std::sync::Mutex::new(Vec::new()))))));
+        let factory = api::EditorFactory(std::sync::Arc::new(|| {
+            Box::new(KeyboardEditor(std::sync::Arc::new(std::sync::Mutex::new(Vec::new()))))
+        }));
         let mut app = hosted_test_app(factory);
         let win = Win::Hosted(0);
         let before = app.state.float_rect(win);
@@ -876,11 +933,76 @@ mod tests {
         assert_eq!(size, ((work.w - 14.0) as u32, (work.h - 35.0) as u32));
     }
 
+    #[test]
+    fn maximized_hosted_editor_tracks_main_window_resizes() {
+        let factory = api::EditorFactory(std::sync::Arc::new(|| Box::new(ResizableEditor(Cell::new((300, 200))))));
+        let mut app = hosted_test_app(factory);
+        let win = Win::Hosted(0);
+        app.act(crate::app::Action::MaxWin(win));
+        let resized = crate::viewport::WindowMetrics {
+            window_size_px: (900, 650),
+            canvas_size_px: (900, 650),
+            logical_size: (900.0, 650.0),
+            maximized: false,
+            ..Default::default()
+        };
+        assert!(app.update_viewport(crate::viewport::WindowChange::Resized, resized));
+
+        let editor = app.state.editor_host.inline(0).unwrap();
+        let work = app.state.work_rect();
+        assert!(app.state.is_max(win));
+        assert_eq!(
+            editor.borrow().size(),
+            ((work.w - 14.0).round() as u32, (work.h - 35.0).round() as u32)
+        );
+    }
+
+    struct FixedResponseEditor;
+
+    impl api::Editor for FixedResponseEditor {
+        fn size(&self) -> (u32, u32) {
+            (300, 200)
+        }
+        fn resize_capabilities(&self) -> Option<api::ResizeCapabilities> {
+            Some(api::ResizeCapabilities::variable((100, 80)))
+        }
+        fn set_size(&mut self, _: (u32, u32)) -> (u32, u32) {
+            self.size()
+        }
+        fn paint(&mut self, _: &mut Canvas, _: &theme::Palette) {}
+        fn input(&mut self, _: api::Input) -> Vec<api::Output> {
+            Vec::new()
+        }
+        fn capturing(&self) -> bool {
+            false
+        }
+        fn revision(&self) -> u64 {
+            0
+        }
+    }
+
+    #[test]
+    fn editor_that_rejects_maximize_size_keeps_a_content_sized_frame() {
+        let factory = api::EditorFactory(std::sync::Arc::new(|| Box::new(FixedResponseEditor)));
+        let mut app = hosted_test_app(factory);
+        let win = Win::Hosted(0);
+        app.act(crate::app::Action::MaxWin(win));
+
+        assert!(!app.state.is_max(win));
+        let frame = app.state.float_rect(win);
+        assert_eq!((frame.w, frame.h), (314.0, 235.0));
+        assert_eq!(app.state.editor_host.inline(0).unwrap().borrow().size(), (300, 200));
+    }
+
     struct BoundedEditor(Cell<(u32, u32)>, api::ResizeCapabilities);
 
     impl api::Editor for BoundedEditor {
-        fn size(&self) -> (u32, u32) { self.0.get() }
-        fn resize_capabilities(&self) -> Option<api::ResizeCapabilities> { Some(self.1) }
+        fn size(&self) -> (u32, u32) {
+            self.0.get()
+        }
+        fn resize_capabilities(&self) -> Option<api::ResizeCapabilities> {
+            Some(self.1)
+        }
         fn set_size(&mut self, size: (u32, u32)) -> (u32, u32) {
             let width = size.0.clamp(self.1.min.0, self.1.max.map_or(u32::MAX, |max| max.0));
             let height = size.1.clamp(self.1.min.1, self.1.max.map_or(u32::MAX, |max| max.1));
@@ -888,16 +1010,23 @@ mod tests {
             (width, height)
         }
         fn paint(&mut self, _: &mut Canvas, _: &theme::Palette) {}
-        fn input(&mut self, _: api::Input) -> Vec<api::Output> { Vec::new() }
-        fn capturing(&self) -> bool { false }
-        fn revision(&self) -> u64 { 0 }
+        fn input(&mut self, _: api::Input) -> Vec<api::Output> {
+            Vec::new()
+        }
+        fn capturing(&self) -> bool {
+            false
+        }
+        fn revision(&self) -> u64 {
+            0
+        }
     }
 
     #[test]
     fn finite_maximum_limits_the_frame_and_disables_maximize() {
         use crate::app::{Action, EDGE_B, EDGE_R};
         let caps = api::ResizeCapabilities { min: (100, 80), max: Some((500, 300)), aspect_ratio: None };
-        let factory = api::EditorFactory(std::sync::Arc::new(move || Box::new(BoundedEditor(Cell::new((300, 200)), caps))));
+        let factory =
+            api::EditorFactory(std::sync::Arc::new(move || Box::new(BoundedEditor(Cell::new((300, 200)), caps))));
         let mut app = hosted_test_app(factory);
         let win = Win::Hosted(0);
         assert!(app.state.window_can_resize(win));
@@ -912,7 +1041,8 @@ mod tests {
     fn aspect_ratio_is_preserved_during_frame_resize() {
         use crate::app::{EDGE_R};
         let caps = api::ResizeCapabilities { min: (100, 80), max: None, aspect_ratio: Some(2.0) };
-        let factory = api::EditorFactory(std::sync::Arc::new(move || Box::new(BoundedEditor(Cell::new((300, 200)), caps))));
+        let factory =
+            api::EditorFactory(std::sync::Arc::new(move || Box::new(BoundedEditor(Cell::new((300, 200)), caps))));
         let app = hosted_test_app(factory);
         let win = Win::Hosted(0);
         let constrained = app.state.constrain_window_size(win, (414.0, 300.0), EDGE_R);
