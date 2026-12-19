@@ -3,7 +3,7 @@
 mod cache;
 mod clip;
 mod geometry;
-mod interpolation;
+mod columns;
 mod peaks;
 mod raster;
 #[cfg(test)]

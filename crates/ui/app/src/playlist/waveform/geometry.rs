@@ -49,8 +49,9 @@ pub(super) fn with_polygon(peaks: &[Peak], body: Rect, gain: impl Fn(f64) -> f64
             if !k.is_finite() || !p.lo.is_finite() || !p.hi.is_finite() {
                 continue;
             }
-            let top = mid - f64::from(p.hi) * k;
-            let bottom = mid - f64::from(p.lo) * k;
+            // Draw each column from the zero line to its extrema, including one-sided signals.
+            let top = mid - f64::from(p.hi.max(0.0)) * k;
+            let bottom = mid - f64::from(p.lo.min(0.0)) * k;
             append(upper, prev_top, p.x, top, body);
             append(lower, prev_bottom, p.x, bottom, body);
             prev_top = Some((p.x, top));

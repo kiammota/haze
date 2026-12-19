@@ -68,3 +68,17 @@ fn detailed_zoom_partial_repaint_matches_full() {
         }
     }
 }
+
+#[test]
+fn one_sided_peaks_remain_visible_when_gain_exceeds_the_body() {
+    let wave = wave(&[(0.5, 0.8), (-0.8, -0.5), (0.001, 0.002), (0.0, 0.0)]);
+    let body = Rect::new(0.0, 0.0, 80.0, 20.0);
+    let mut canvas = Canvas::new(80, 20, 1.0).unwrap();
+    render(&mut canvas, &wave, body, body, source(80.0, &wave), |_| 10.0_f64.powf(36.0 / 20.0), colour(), None);
+    assert!(canvas.pixmap.pixel(10, 1).unwrap().alpha() > 0);
+    assert!(canvas.pixmap.pixel(10, 8).unwrap().alpha() > 0);
+    assert!(canvas.pixmap.pixel(30, 18).unwrap().alpha() > 0);
+    assert!(canvas.pixmap.pixel(30, 12).unwrap().alpha() > 0);
+    assert_eq!(canvas.pixmap.pixel(50, 1).unwrap().alpha(), 0);
+    assert_eq!(canvas.pixmap.pixel(70, 1).unwrap().alpha(), 0);
+}

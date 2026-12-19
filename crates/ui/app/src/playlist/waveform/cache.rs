@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 use std::rc::{Rc, Weak};
 
 use super::peaks::{Peak, Source};
-use super::{interpolation, Wave};
+use super::{columns, Wave};
 
 const MAX_ENTRIES: usize = 32;
 const MAX_BYTES: usize = 2 * 1024 * 1024;
@@ -30,7 +30,7 @@ impl Cache {
             self.entries.push_front(entry);
             return peaks;
         }
-        let peaks: Rc<[Peak]> = interpolation::sample(wave, source, left, right, scale).into();
+        let peaks: Rc<[Peak]> = columns::sample(wave, source, left, right, scale).into();
         let size = std::mem::size_of_val(&*peaks);
         if size <= MAX_BYTES {
             while self.entries.len() >= MAX_ENTRIES || self.bytes + size > MAX_BYTES {
