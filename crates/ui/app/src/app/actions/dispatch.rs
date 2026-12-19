@@ -513,29 +513,25 @@ impl App {
                     let requested =
                         ((target.0 - 14.0).round().max(1.0) as u32, (target.1 - 35.0).round().max(1.0) as u32);
                     let accepted = s.resize_hosted_editor(w, requested);
-                    if !restoring {
-                        if let Win::Hosted(row) = w {
-                            let actual = accepted.unwrap_or_else(|| {
-                                s.editor_host.inline(row).map(|editor| editor.borrow().size()).unwrap_or(requested)
+                    if !restoring && let Win::Hosted(row) = w {
+                        let actual = accepted.unwrap_or_else(|| {
+                            s.editor_host.inline(row).map(|editor| editor.borrow().size()).unwrap_or(requested)
+                        });
+                        if actual != requested {
+                            s.update_window(w, |ws| {
+                                ws.mini = false;
+                                ws.maxed = false;
+                                ws.rect.w = actual.0 as f32 + 14.0;
+                                ws.rect.h = actual.1 as f32 + 35.0;
                             });
-                            if actual != requested {
-                                s.update_window(w, |ws| {
-                                    ws.mini = false;
-                                    ws.maxed = false;
-                                    ws.rect.w = actual.0 as f32 + 14.0;
-                                    ws.rect.h = actual.1 as f32 + 35.0;
-                                });
-                                return;
-                            }
+                            return;
                         }
                     }
-                    if restoring {
-                        if let Some((width, height)) = accepted {
-                            s.update_window(w, |ws| {
-                                ws.rect.w = width as f32 + 14.0;
-                                ws.rect.h = height as f32 + 35.0;
-                            });
-                        }
+                    if restoring && let Some((width, height)) = accepted {
+                        s.update_window(w, |ws| {
+                            ws.rect.w = width as f32 + 14.0;
+                            ws.rect.h = height as f32 + 35.0;
+                        });
                     }
                 }
                 s.update_window(w, |ws| {

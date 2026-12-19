@@ -199,11 +199,13 @@ mod tests {
         assert!(!holds(&popup(0, &bare, 0.0, 0.0), 1));
     }
 
+    type Picked = Arc<Mutex<Vec<(u64, Option<usize>)>>>;
+
     /// A stand-in instance that records what the app tells it about its menus, has one parameter (id 7), and asks for
     /// an automation clip on it when the host's entry (pick 11) is picked, as the VST 3 host's entry does.
     struct Fake {
         desc: host::Descriptor,
-        done: Arc<Mutex<Vec<(u64, Option<usize>)>>>,
+        done: Picked,
         automate: Vec<u32>,
         editor: bool,
         /// A menu it asked to pop up.
@@ -281,7 +283,7 @@ mod tests {
     }
 
     /// An app hosting a `Fake` on channel 0, and what the fake is told.
-    fn app() -> (App, Arc<Mutex<Fake>>, Arc<Mutex<Vec<(u64, Option<usize>)>>>) {
+    fn app() -> (App, Arc<Mutex<Fake>>, Picked) {
         let mut a = App::new(None);
         let done = Arc::new(Mutex::new(Vec::new()));
         let desc = crate::plugins::builtin()[0].desc.clone();

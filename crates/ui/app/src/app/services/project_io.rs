@@ -45,10 +45,10 @@ impl App {
                 }
                 self.state.message = Some(match r {
                     Ok((secs, files)) => {
-                        if self.export_reveal {
-                            if let Some(f) = files.first() {
-                                crate::theme_library::show_in_folder(f);
-                            }
+                        if self.export_reveal
+                            && let Some(f) = files.first()
+                        {
+                            crate::theme_library::show_in_folder(f);
                         }
                         let more = if files.len() > 1 { format!(" + {} more", files.len() - 1) } else { String::new() };
                         format!("Exported {}:{:02} to {name}{more}", (secs / 60.0) as u32, (secs % 60.0) as u32)

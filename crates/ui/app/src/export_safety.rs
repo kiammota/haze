@@ -85,7 +85,7 @@ mod tests {
     fn app(dir: &Path) -> App {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        app.state.session.project.get_mut().patterns[0].notes.push(model::Note::step(0, 0));
+        app.state.session.project.project_mut_for_test().patterns[0].notes.push(model::Note::step(0, 0));
         app.state.set_song_mode(false);
         app.open_track_render(vec![1]);
         let Some(crate::dialog::Modal { body: Body::Project(Form::Export(f)), .. }) = app.state.dialogs.last_mut()

@@ -17,12 +17,12 @@ pub fn paint_overlays(ui: &mut Ui, s: &State) {
             ));
             let fx = MenuFx { s, slot: crate::motion::Slot::Popup, key, anchor: (p.x / k, p.y / k), k };
             let (_, rows) = popup_list(ui, &p.items, p.x / k, p.y / k, (w, h), p.sub, fx, p.scroll[0]);
-            if let Some(i) = p.sub {
-                if let (Some(item), Some(rr)) = (p.items.get(i), rows.get(i)) {
-                    let key = crate::motion::key((key, i));
-                    let fx = MenuFx { s, slot: crate::motion::Slot::Sub, key, anchor: (rr.right(), rr.y), k };
-                    popup_list(ui, &item.children, rr.right(), rr.y - 2.0, (w, h), None, fx, p.scroll[1]);
-                }
+            if let Some(i) = p.sub
+                && let (Some(item), Some(rr)) = (p.items.get(i), rows.get(i))
+            {
+                let key = crate::motion::key((key, i));
+                let fx = MenuFx { s, slot: crate::motion::Slot::Sub, key, anchor: (rr.right(), rr.y), k };
+                popup_list(ui, &item.children, rr.right(), rr.y - 2.0, (w, h), None, fx, p.scroll[1]);
             }
         });
     }

@@ -198,10 +198,10 @@ impl App {
             }
             // As if picked in the F8 menu (spec: ui/plugin-menu.md §5): a new channel at the bottom of the rack.
             Item::Generator(i) => {
-                if spot.is_some() || win == Some(Win::ChannelRack) {
-                    if let Some(m) = crate::plugin_menu::add_generator(self, i, None) {
-                        self.state.message = Some(m);
-                    }
+                if (spot.is_some() || win == Some(Win::ChannelRack))
+                    && let Some(m) = crate::plugin_menu::add_generator(self, i, None)
+                {
+                    self.state.message = Some(m);
                 }
             }
             // An effect dropped on the mixer goes into the slot under the mouse, else the current track's first free

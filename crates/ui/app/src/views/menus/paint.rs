@@ -306,6 +306,100 @@ fn paint_recent(ui: &mut Ui, s: &State, rows: &[Recent], at: Rect, open: Option<
     y
 }
 
+/// A pattern's right-click menu in the playlist picker: the PATTERNS commands without the pattern list
+/// (spec: ui/pattern-menu.md §3); commands not built yet are greyed out.
+pub fn pattern_popup(x: f32, y: f32) -> crate::playlist::Popup {
+    use crate::playlist::{Cmd, PItem, Popup};
+    let items = PAT_CMDS
+        .iter()
+        .map(|it| match it.kind {
+            Kind::Sep => PItem::sep(),
+            Kind::Head => PItem::head(it.label),
+            Kind::Item => match it.cmd {
+                MenuCmd::Pattern(c) if it.works => PItem::new(it.label, Cmd::Pattern(c)).key(it.shortcut),
+                _ => PItem::not_yet(it.label).key(it.shortcut),
+            },
+        })
+        .collect();
+    Popup { x, y, items, sub: None, scroll: [0; 2] }
+}
+
+/// The Toolbars menu: the hint panel's and the bare toolbar's right-click menu (spec: ui/toolbar-menu.md §8).
+pub fn hint_popup(s: &State, x: f32, y: f32) -> crate::playlist::Popup {
+    crate::playlist::Popup { x, y, items: toolbar_items(s), sub: None, scroll: [0; 2] }
+}
+
+/// The Toolbars menu's entries, also VIEW > Toolbars ▸ (spec: ui/toolbar-menu.md §1, §8): Edit (the toolbar editor),
+/// Separators, Flat buttons, Hint bar and Hide; the presets, the factory ones then the user's, the current layout's
+/// checked.
+pub fn toolbar_items(s: &State) -> Vec<crate::playlist::PItem> {
+    use crate::playlist::{Cmd, Mark, PItem};
+    use crate::views::toolbar::Switch;
+    let o = s.toolbar;
+    let switch = |label: &'static str, sw: Switch, on: bool| PItem::new(label, Cmd::Toolbar(sw)).mark(Mark::Check(on));
+    let mut items = vec![
+        PItem::head("Toolbars"),
+        switch("Edit", Switch::Edit, s.bar.editing),
+        switch("Separators", Switch::Separators, o.separators),
+        switch("Flat buttons", Switch::Flat, o.flat),
+        switch("Show detected MIDI chords near the status bar", Switch::Chords, o.chords),
+        PItem::sep(),
+        switch("Status bar", Switch::HintBar, o.hint_bar),
+        // A command: always the dim mark (§1).
+        switch("Hide", Switch::Hide, false).key("Ctrl+F11"),
+        PItem::col(),
+    ];
+    items.extend(preset_items(s));
+    items
+}
+
+/// The toolbar presets as menu entries (spec: ui/toolbar-menu.md §8): "Presets" with the factory ones, then "User
+/// presets" with the user's when there are any; the first one with the current layout checked.
+pub fn preset_items(s: &State) -> Vec<crate::playlist::PItem> {
+    use crate::playlist::{Cmd, Mark, PItem};
+    use crate::toolbar::{PresetId, PRESETS};
+    let factory = s.bar.layout.factory();
+    let user = if factory.is_none() { s.bar.user_current().map(|p| p.name.clone()) } else { None };
+    let mut items = vec![PItem::head("Presets")];
+    items.extend(PRESETS.iter().enumerate().map(|(i, p)| {
+        PItem::new(p.name, Cmd::ToolbarPreset(PresetId::Factory(i))).mark(Mark::Radio(factory == Some(i)))
+    }));
+    if !s.bar.user.is_empty() {
+        items.push(PItem::head("User presets"));
+        items.extend(s.bar.user.iter().map(|p| {
+            let on = user.as_deref() == Some(p.name.as_str());
+            PItem::new(p.name.clone(), Cmd::ToolbarPreset(PresetId::User(p.path.clone()))).mark(Mark::Radio(on))
+        }));
+    }
+    items
+}
+
+/// The toolbar editor's preset menu (spec: ui/toolbar-menu.md §8): Save preset as..., Delete preset (the current
+/// layout's user preset only), then the presets.
+pub fn editor_presets_popup(s: &State, x: f32, y: f32) -> crate::playlist::Popup {
+    use crate::playlist::{Cmd, PItem};
+    let mut items = vec![PItem::new("Save preset as...", Cmd::ToolbarSave)];
+    let delete = PItem::new("Delete preset", Cmd::ToolbarDelete);
+    items.push(if s.bar.layout.factory().is_none() && s.bar.user_current().is_some() { delete } else { delete.off() });
+    items.push(PItem::sep());
+    items.extend(preset_items(s));
+    crate::playlist::Popup { x, y, items, sub: None, scroll: [0; 2] }
+}
+
+/// The time display's right-click menu: Mode and Middle unit, one dot each (spec: ui/time-display.md §1).
+pub fn clock_popup(s: &State, x: f32, y: f32) -> crate::playlist::Popup {
+    use crate::clock::{Mode, RATES};
+    use crate::playlist::{Cmd, Mark, PItem, Popup};
+    let c = s.clock;
+    let mode = |m: Mode| PItem::new(m.label(), Cmd::ClockMode(m)).mark(Mark::Radio(c.mode == m));
+    let mut items = vec![PItem::head("Mode"), mode(Mode::Bar), mode(Mode::Msc)];
+    items.extend((0..RATES.len()).map(|i| mode(Mode::Smpte(i))));
+    items.push(PItem::head("Middle unit"));
+    items.push(PItem::new("Step", Cmd::ClockBeat(false)).mark(Mark::Radio(!c.beat)));
+    items.push(PItem::new("Beat", Cmd::ClockBeat(true)).mark(Mark::Radio(c.beat)));
+    Popup { x, y, items, sub: None, scroll: [0; 2] }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::*;
@@ -371,8 +465,15 @@ mod tests {
         assert_eq!(playlist.mark, Mark::Check(app.state.shown(Win::Playlist)));
         // Patterns in use head PATTERNS, the current one marked.
         assert_eq!(bar[PATTERNS].rows[0].label, "New empty pattern...", "a new project uses no pattern yet");
-        app.state.session.project.get_mut().patterns.iter_mut().find(|p| p.number == 1).expect("pattern 1").name =
-            Some("Intro".into());
+        app.state
+            .session
+            .project
+            .project_mut_for_test()
+            .patterns
+            .iter_mut()
+            .find(|p| p.number == 1)
+            .expect("pattern 1")
+            .name = Some("Intro".into());
         let first = bar_model(&app.state)[PATTERNS].rows[0].clone();
         assert_eq!(
             (first.label.as_str(), first.mark, first.pick),
@@ -496,98 +597,4 @@ mod tests {
         app.menu_item(ADD_MENU, index("Categories"));
         assert_eq!(app.state.plugdb.prefs.menu_view, MenuView::Categories);
     }
-}
-
-/// A pattern's right-click menu in the playlist picker: the PATTERNS commands without the pattern list
-/// (spec: ui/pattern-menu.md §3); commands not built yet are greyed out.
-pub fn pattern_popup(x: f32, y: f32) -> crate::playlist::Popup {
-    use crate::playlist::{Cmd, PItem, Popup};
-    let items = PAT_CMDS
-        .iter()
-        .map(|it| match it.kind {
-            Kind::Sep => PItem::sep(),
-            Kind::Head => PItem::head(it.label),
-            Kind::Item => match it.cmd {
-                MenuCmd::Pattern(c) if it.works => PItem::new(it.label, Cmd::Pattern(c)).key(it.shortcut),
-                _ => PItem::not_yet(it.label).key(it.shortcut),
-            },
-        })
-        .collect();
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
-}
-
-/// The Toolbars menu: the hint panel's and the bare toolbar's right-click menu (spec: ui/toolbar-menu.md §8).
-pub fn hint_popup(s: &State, x: f32, y: f32) -> crate::playlist::Popup {
-    crate::playlist::Popup { x, y, items: toolbar_items(s), sub: None, scroll: [0; 2] }
-}
-
-/// The Toolbars menu's entries, also VIEW > Toolbars ▸ (spec: ui/toolbar-menu.md §1, §8): Edit (the toolbar editor),
-/// Separators, Flat buttons, Hint bar and Hide; the presets, the factory ones then the user's, the current layout's
-/// checked.
-pub fn toolbar_items(s: &State) -> Vec<crate::playlist::PItem> {
-    use crate::playlist::{Cmd, Mark, PItem};
-    use crate::views::toolbar::Switch;
-    let o = s.toolbar;
-    let switch = |label: &'static str, sw: Switch, on: bool| PItem::new(label, Cmd::Toolbar(sw)).mark(Mark::Check(on));
-    let mut items = vec![
-        PItem::head("Toolbars"),
-        switch("Edit", Switch::Edit, s.bar.editing),
-        switch("Separators", Switch::Separators, o.separators),
-        switch("Flat buttons", Switch::Flat, o.flat),
-        switch("Show detected MIDI chords near the status bar", Switch::Chords, o.chords),
-        PItem::sep(),
-        switch("Status bar", Switch::HintBar, o.hint_bar),
-        // A command: always the dim mark (§1).
-        switch("Hide", Switch::Hide, false).key("Ctrl+F11"),
-        PItem::col(),
-    ];
-    items.extend(preset_items(s));
-    items
-}
-
-/// The toolbar presets as menu entries (spec: ui/toolbar-menu.md §8): "Presets" with the factory ones, then "User
-/// presets" with the user's when there are any; the first one with the current layout checked.
-pub fn preset_items(s: &State) -> Vec<crate::playlist::PItem> {
-    use crate::playlist::{Cmd, Mark, PItem};
-    use crate::toolbar::{PresetId, PRESETS};
-    let factory = s.bar.layout.factory();
-    let user = if factory.is_none() { s.bar.user_current().map(|p| p.name.clone()) } else { None };
-    let mut items = vec![PItem::head("Presets")];
-    items.extend(PRESETS.iter().enumerate().map(|(i, p)| {
-        PItem::new(p.name, Cmd::ToolbarPreset(PresetId::Factory(i))).mark(Mark::Radio(factory == Some(i)))
-    }));
-    if !s.bar.user.is_empty() {
-        items.push(PItem::head("User presets"));
-        items.extend(s.bar.user.iter().map(|p| {
-            let on = user.as_deref() == Some(p.name.as_str());
-            PItem::new(p.name.clone(), Cmd::ToolbarPreset(PresetId::User(p.path.clone()))).mark(Mark::Radio(on))
-        }));
-    }
-    items
-}
-
-/// The toolbar editor's preset menu (spec: ui/toolbar-menu.md §8): Save preset as..., Delete preset (the current
-/// layout's user preset only), then the presets.
-pub fn editor_presets_popup(s: &State, x: f32, y: f32) -> crate::playlist::Popup {
-    use crate::playlist::{Cmd, PItem};
-    let mut items = vec![PItem::new("Save preset as...", Cmd::ToolbarSave)];
-    let delete = PItem::new("Delete preset", Cmd::ToolbarDelete);
-    items.push(if s.bar.layout.factory().is_none() && s.bar.user_current().is_some() { delete } else { delete.off() });
-    items.push(PItem::sep());
-    items.extend(preset_items(s));
-    crate::playlist::Popup { x, y, items, sub: None, scroll: [0; 2] }
-}
-
-/// The time display's right-click menu: Mode and Middle unit, one dot each (spec: ui/time-display.md §1).
-pub fn clock_popup(s: &State, x: f32, y: f32) -> crate::playlist::Popup {
-    use crate::clock::{Mode, RATES};
-    use crate::playlist::{Cmd, Mark, PItem, Popup};
-    let c = s.clock;
-    let mode = |m: Mode| PItem::new(m.label(), Cmd::ClockMode(m)).mark(Mark::Radio(c.mode == m));
-    let mut items = vec![PItem::head("Mode"), mode(Mode::Bar), mode(Mode::Msc)];
-    items.extend((0..RATES.len()).map(|i| mode(Mode::Smpte(i))));
-    items.push(PItem::head("Middle unit"));
-    items.push(PItem::new("Step", Cmd::ClockBeat(false)).mark(Mark::Radio(!c.beat)));
-    items.push(PItem::new("Beat", Cmd::ClockBeat(true)).mark(Mark::Radio(c.beat)));
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
 }

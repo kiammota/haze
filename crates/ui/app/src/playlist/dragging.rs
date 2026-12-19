@@ -2,7 +2,6 @@ use super::*;
 
 /// Mouse moved during a playlist drag.
 pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
-    let moving = matches!(d, PlDrag::Move { .. });
     // Drags that only move, resize or select things inside the playlist repaint just the playlist.
     let inside = matches!(
         d,
@@ -275,9 +274,8 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
         (Some(idx), Some(mut dirty)) => {
             dirty.extend(rects(&app.state, &idx));
             dirty.extend(glided);
-            // The overview is refreshed on release. Repainting its entire miniature on every move
-            // defeats the localized clip damage in large arrangements.
-            if !handle && !moving {
+            // The overview draws the live clip preview, so it must be repainted while dragging too.
+            if !handle {
                 dirty.push(crate::views::playlist::overview_rect(&app.state, grid).outset(1.0));
             }
             for r in dirty {
@@ -361,11 +359,9 @@ pub fn drag_end(app: &mut App, d: PlDrag, grid: Rect) {
     auto_commit(s);
     // The drag's edit of the clips (`arr_begin` at the press) as one step; a click that changed nothing makes none.
     let begun = s.playlist.arr_before.is_some();
-    if !begun {
-        if let PlDrag::Move { orig, .. } = &d {
-            let idx: Vec<usize> = orig.iter().map(|&(i, _)| i).collect();
-            crate::track_links::route_clips(&mut s.session, &idx);
-        }
+    if !begun && let PlDrag::Move { orig, .. } = &d {
+        let idx: Vec<usize> = orig.iter().map(|&(i, _)| i).collect();
+        crate::track_links::route_clips(&mut s.session, &idx);
     }
     arr_commit(s, extra);
     match d {
@@ -375,10 +371,10 @@ pub fn drag_end(app: &mut App, d: PlDrag, grid: Rect) {
         }
         PlDrag::Slice { .. } => {
             // Nothing sliced: no step.
-            if let Some(Overlay::Slice { tick, t0, t1 }) = overlay {
-                if arr_edit(s, ARRANGER_EDIT, |s| slice(&mut s.session, tick, t0, t1)) == 0 {
-                    crate::history::unrecord(&mut s.session);
-                }
+            if let Some(Overlay::Slice { tick, t0, t1 }) = overlay
+                && arr_edit(s, ARRANGER_EDIT, |s| slice(&mut s.session, tick, t0, t1)) == 0
+            {
+                crate::history::unrecord(&mut s.session);
             }
         }
         PlDrag::ZoomBox { x0, y0 } => zoom_to(app, grid, x0, y0),
@@ -421,14 +417,13 @@ pub fn drag_end(app: &mut App, d: PlDrag, grid: Rect) {
             }
         }
         // A moved marker went back in position order with its step (`set_markers`, above).
-        PlDrag::Marker { .. } => {
-            // The song position went to the marker: playback follows, as from the ruler (§7a).
+        PlDrag::Marker { .. }
             if app.state.session.transport.playing()
-                && (app.state.session.transport.song() || !app.state.session.transport.paused())
-            {
-                let p = app.state.session.song_pos;
-                app.play_song_from(p);
-            }
+                && (app.state.session.transport.song() || !app.state.session.transport.paused()) =>
+        {
+            // The song position went to the marker: playback follows, as from the ruler (§7a).
+            let p = app.state.session.song_pos;
+            app.play_song_from(p);
         }
         _ => {}
     }

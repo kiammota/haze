@@ -19,14 +19,14 @@ thread_local! {
 fn append(points: &mut Vec<(f32, f32)>, previous: Option<(f64, f64)>, x: f64, y: f64, body: Rect) {
     let top = f64::from(body.y);
     let bottom = f64::from(body.bottom());
-    if let Some((px, py)) = previous {
-        if py != y {
-            let edges = if y > py { [top, bottom] } else { [bottom, top] };
-            for edge in edges {
-                let t = (edge - py) / (y - py);
-                if t > 0.0 && t < 1.0 {
-                    points.push(((px + (x - px) * t) as f32, edge as f32));
-                }
+    if let Some((px, py)) = previous
+        && py != y
+    {
+        let edges = if y > py { [top, bottom] } else { [bottom, top] };
+        for edge in edges {
+            let t = (edge - py) / (y - py);
+            if t > 0.0 && t < 1.0 {
+                points.push(((px + (x - px) * t) as f32, edge as f32));
             }
         }
     }

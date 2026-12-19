@@ -6,7 +6,6 @@
 
 use crate::app::State;
 pub use command::Command;
-#[allow(unused_imports)]
 use crate::control::*;
 
 /// Applies `commands` in order, all or none; returns each one's result and the commands that undo them all (in the
@@ -38,10 +37,10 @@ pub fn edit<R>(s: &mut State, name: &'static str, region: command::Region, f: im
     crate::history::settle(&mut s.session);
     let before = command::Taken::of(&s.session, region);
     let r = f(s);
-    if let Some(before) = before {
-        if command::Taken::of(&s.session, region).as_ref() != Some(&before) {
-            record_edit(&mut s.session, name, before);
-        }
+    if let Some(before) = before
+        && command::Taken::of(&s.session, region).as_ref() != Some(&before)
+    {
+        record_edit(&mut s.session, name, before);
     }
     r
 }
@@ -147,10 +146,10 @@ pub fn edit_app<R>(
     let before = command::Taken::of(&app.state.session, region);
     let r = f(app);
     let s = &mut app.state;
-    if let Some(before) = before {
-        if command::Taken::of(&s.session, region).as_ref() != Some(&before) {
-            record_edit(&mut s.session, name, before);
-        }
+    if let Some(before) = before
+        && command::Taken::of(&s.session, region).as_ref() != Some(&before)
+    {
+        record_edit(&mut s.session, name, before);
     }
     r
 }

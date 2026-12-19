@@ -58,7 +58,8 @@ fn project_settings_time_signature_and_truncated_notes() {
     app.state.session.project = crate::locked::Locked::new(test_project());
     (app.state.session.file, app.state.session.path) = (None, None);
     // A note ending at tick 300 of the current pattern: one 4/4 bar.
-    app.state.session.project.get_mut().patterns[0].notes = vec![Note { length: 276, ..Note::step(0, 24) }];
+    app.state.session.project.project_mut_for_test().patterns[0].notes =
+        vec![Note { length: 276, ..Note::step(0, 24) }];
     assert_eq!(crate::edit::notes::pattern_length(&app.state.session, app.state.pattern()), 384);
     app.mark_saved();
     app.open_settings(PROJECT);
@@ -161,8 +162,8 @@ fn project_settings_timebase_rescales() {
     app.state.session.project = crate::locked::Locked::new(test_project());
     (app.state.session.file, app.state.session.path) = (None, None);
     let note = Note { length: 276, ..Note::step(0, 24) };
-    app.state.session.project.get_mut().patterns[0].notes = vec![note];
-    app.state.session.project.get_mut().arrangements = vec![Arrangement {
+    app.state.session.project.project_mut_for_test().patterns[0].notes = vec![note];
+    app.state.session.project.project_mut_for_test().arrangements = vec![Arrangement {
         clips: vec![Clip::new(192, 384, 0, ClipSource::Pattern(1))],
         markers: vec![TimeMarker::new(96, "Verse")],
         ..Default::default()
@@ -171,7 +172,7 @@ fn project_settings_timebase_rescales() {
     app.state.session.pat_pos = 48;
     app.state.piano.clipboard = vec![note];
     crate::edit::notes::snapshot(&mut app.state.session);
-    app.state.session.project.get_mut().patterns[0].notes[0].position = 72;
+    app.state.session.project.project_mut_for_test().patterns[0].notes[0].position = 72;
     app.state.session.song_pos = 96;
     app.state.playlist.range = Some((96, 192));
     app.mark_saved();
@@ -289,7 +290,7 @@ fn piano_roll_follows_in_song_mode() {
     app.state
         .session
         .project
-        .get_mut()
+        .project_mut_for_test()
         .patterns
         .iter_mut()
         .filter(|p| p.number == n)

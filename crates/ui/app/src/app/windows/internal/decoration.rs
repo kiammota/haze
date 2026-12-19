@@ -21,7 +21,7 @@ pub fn window_buttons(ui: &mut Ui, s: &State, win: Win, x0: f32, y: f32, _normal
         } else if ui.down(b, &action) {
             down = Some(i);
         }
-        if !(i == 1 && !maximize) && ui.hit(b, action, hint) {
+        if (maximize || i != 1) && ui.hit(b, action, hint) {
             hovered = Some(i);
         }
     }
@@ -44,7 +44,7 @@ pub fn close_button(ui: &mut Ui, hit: Rect, back: Rect, action: Action, hint: &'
 /// Window frame with a title bar (§5); the bar drags the window. `buttons` = draw the window
 /// buttons at the right (the Mixer draws its own over the slot panel). Returns the client rect.
 pub fn window_frame(ui: &mut Ui, s: &State, win: Win, r: Rect, title: &str, title_x: f32, buttons: bool) -> Rect {
-    window_frame_ex(ui, s, win, r, title, title_x, buttons, false)
+    window_frame_ex(ui, s, win, r, (title, title_x), buttons, false)
 }
 
 /// `window_frame` with `flat`: a flat title bar without the separator (inside a floating frame).
@@ -53,8 +53,7 @@ pub fn window_frame_ex(
     s: &State,
     win: Win,
     r: Rect,
-    title: &str,
-    title_x: f32,
+    (title, title_x): (&str, f32),
     buttons: bool,
     flat: bool,
 ) -> Rect {
@@ -125,7 +124,7 @@ pub fn frame_rects(s: &State, win: Win, r: Rect) -> (Rect, Rect) {
 /// Returns (layout rect, client rect).
 pub fn framed(ui: &mut Ui, s: &State, win: Win, r: Rect, title: &str, title_x: f32, buttons: bool) -> (Rect, Rect) {
     match float_frame(ui, s, win, r) {
-        Some(inner) => (inner, window_frame_ex(ui, s, win, inner, title, title_x, buttons, true)),
+        Some(inner) => (inner, window_frame_ex(ui, s, win, inner, (title, title_x), buttons, true)),
         None => (r, window_frame(ui, s, win, r, title, title_x, buttons)),
     }
 }

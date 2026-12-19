@@ -4,13 +4,9 @@
 
 //! The interface's side of `crate::track_links` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use model::{ChannelKind, ClipSource, TrackLink};
+use model::TrackLink;
 use crate::app::State;
 use crate::control::command::{Command, LinkIn};
-use crate::playlist::TRACKS;
-use crate::edit::playlist::{arr_mut, clips, track_info};
-#[allow(unused_imports)]
 use crate::track_links::*;
 
 /// Assign to new Audio track(s) (spec: ui/mixer-track-commands.md §8): each of `mixers` without an audio track gets
@@ -236,6 +232,9 @@ pub fn mode_items(s: &State, t: u16, cmd: impl Fn(Mode) -> crate::playlist::Cmd)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use model::{ChannelKind, ClipSource};
+    use crate::edit::playlist::clips;
+    use crate::edit::playlist::track_info;
     use crate::app::App;
     use crate::mixer::MCmd;
     use crate::playlist::Cmd;
@@ -316,7 +315,7 @@ mod tests {
     #[test]
     fn assign_instrument_track() {
         let mut app = app();
-        app.state.session.project.get_mut().channels[1].color = Some(model::Rgb::new(0xaa, 0x33, 0x55));
+        app.state.session.project.project_mut_for_test().channels[1].color = Some(model::Rgb::new(0xaa, 0x33, 0x55));
         let insert2 = crate::edit::mixer::name(&app.state.session, 2);
         let menu = |app: &App| crate::rack::channel_menu(&app.state, 1, 0.0, 0.0).items;
         assert!(entry(&menu(&app), "Assign to new instrument track").enabled);
@@ -433,7 +432,7 @@ mod tests {
     fn audio_clips_follow_the_track() {
         let mut app = app();
         let s = &mut app.state;
-        s.session.project.get_mut().channels[4].kind = ChannelKind::AudioClip;
+        s.session.project.project_mut_for_test().channels[4].kind = ChannelKind::AudioClip;
         let audio = ClipSource::Channel(s.session.project.channels[4].index);
         crate::edit::playlist::arr_mut(&mut s.session).tracks[2].link = TrackLink::audio(7);
         crate::edit::playlist::arr_mut(&mut s.session).tracks[5].link = TrackLink::instrument(0);
@@ -469,7 +468,10 @@ mod tests {
         crate::mixer::delete_track(s, 3);
         assert!(link(&s.session, 0).is_none());
         assert_eq!(link(&s.session, 1), TrackLink::audio(4));
-        crate::rack::remap_project(s.session.project.get_mut(), &[Some(0), None, Some(1), Some(2), Some(3)]);
+        crate::rack::remap_project(
+            s.session.project.project_mut_for_test(),
+            &[Some(0), None, Some(1), Some(2), Some(3)],
+        );
         assert!(link(&s.session, 2).is_none());
         assert_eq!(link(&s.session, 3), TrackLink::instrument(3));
     }

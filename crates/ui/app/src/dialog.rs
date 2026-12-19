@@ -374,6 +374,10 @@ impl Field {
         crate::line_edit::char_len(&self.text)
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.text.is_empty()
+    }
+
     pub fn select_all(&mut self) {
         let len = self.len();
         self.all = len > 0;
@@ -399,7 +403,7 @@ impl Field {
 
     pub fn insert(&mut self, s: &str) {
         if self.all {
-            self.anchor = (self.len() > 0).then_some(0);
+            self.anchor = (!self.is_empty()).then_some(0);
             self.caret = self.len();
         }
         crate::line_edit::insert_text(&mut self.text, &mut self.caret, &mut self.anchor, s);
@@ -409,7 +413,7 @@ impl Field {
     /// The editing keys (with Shift selection support). True when the key was taken.
     pub fn key_shift(&mut self, key: &Key, ctrl: bool, alt: bool, shift: bool) -> bool {
         if self.all {
-            self.anchor = (self.len() > 0).then_some(0);
+            self.anchor = (!self.is_empty()).then_some(0);
             self.caret = self.len();
         }
         let outcome =
@@ -543,10 +547,10 @@ impl App {
                     crate::prefs::set_choice(&crate::prefs::EXTERNAL_INPUT, if *a == Answer::Yes { 1 } else { 2 });
                 }
                 // Ok with Remember my choice ticked turns the message off; Cancel never does.
-                else if let Some((entry, true)) = m.remember {
-                    if matches!(reply, Reply::Button(Answer::Ok | Answer::Yes)) {
-                        crate::messages::set(entry, false);
-                    }
+                else if let Some((entry, true)) = m.remember
+                    && matches!(reply, Reply::Button(Answer::Ok | Answer::Yes))
+                {
+                    crate::messages::set(entry, false);
                 }
                 m.then
             }
@@ -626,18 +630,20 @@ impl App {
         let Some(m) = self.state.dialogs.last_mut() else { return };
         let r = m.rect.get();
         // The type list closes on a click anywhere else.
-        if let Body::File(f) = &mut m.body {
-            if f.filter_open && !matches!(h, DHit::FilterItem(_) | DHit::Filter) {
-                f.filter_open = false;
-                return;
-            }
+        if let Body::File(f) = &mut m.body
+            && f.filter_open
+            && !matches!(h, DHit::FilterItem(_) | DHit::Filter)
+        {
+            f.filter_open = false;
+            return;
         }
         // So does a Manage shortcuts list.
-        if let Body::Shortcuts(f) = &mut m.body {
-            if f.open.is_some() && !matches!(h, DHit::ShortcutChoice(_) | DHit::Shortcut(_)) {
-                f.open = None;
-                return;
-            }
+        if let Body::Shortcuts(f) = &mut m.body
+            && f.open.is_some()
+            && !matches!(h, DHit::ShortcutChoice(_) | DHit::Shortcut(_))
+        {
+            f.open = None;
+            return;
         }
         match h {
             DHit::Body | DHit::List if !matches!(m.body, Body::File(_)) => {}

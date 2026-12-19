@@ -120,17 +120,20 @@ fn numeral(t: &str) -> Option<(usize, bool, &str)> {
     None
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct InvalidChord;
+
 /// One chord of a progression in key `key` (root pitch class, minor); `Ok(None)` is a bar without a chord.
-pub fn parse_chord(t: &str, key: (u8, bool)) -> Result<Option<Chord>, ()> {
+pub fn parse_chord(t: &str, key: (u8, bool)) -> Result<Option<Chord>, InvalidChord> {
     if t == "_" {
         return Ok(None);
     }
     let (head, bass) = match t.split_once('/') {
-        Some((h, b)) => (h, Some(note_name(b).filter(|(_, r)| r.is_empty()).ok_or(())?.0)),
+        Some((h, b)) => (h, Some(note_name(b).filter(|(_, r)| r.is_empty()).ok_or(InvalidChord)?.0)),
         None => (t, None),
     };
     if let Some((root, rest)) = note_name(head) {
-        let intervals = quality(rest, false).ok_or(())?;
+        let intervals = quality(rest, false).ok_or(InvalidChord)?;
         return Ok(Some(Chord { root, intervals, bass }));
     }
     let (shift, body) = match head.chars().next() {
@@ -138,12 +141,12 @@ pub fn parse_chord(t: &str, key: (u8, bool)) -> Result<Option<Chord>, ()> {
         Some('#') => (1, &head[1..]),
         _ => (0, head),
     };
-    let (deg, upper, rest) = numeral(body).ok_or(())?;
+    let (deg, upper, rest) = numeral(body).ok_or(InvalidChord)?;
     const MAJOR: [u8; 7] = [0, 2, 4, 5, 7, 9, 11];
     const MINOR: [u8; 7] = [0, 2, 3, 5, 7, 8, 10];
     let scale = if key.1 { MINOR } else { MAJOR };
     let root = (key.0 + scale[deg] + shift) % 12;
-    let intervals = quality(rest, !upper).ok_or(())?;
+    let intervals = quality(rest, !upper).ok_or(InvalidChord)?;
     Ok(Some(Chord { root, intervals, bass }))
 }
 

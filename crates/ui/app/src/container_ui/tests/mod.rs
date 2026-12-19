@@ -7,8 +7,14 @@ mod editing;
 mod wrapping;
 
 use super::*;
+use std::sync::Arc;
+use engine::chain;
+use model::target::{self, MEMBER_WET};
+use model::{Id, SlotPlugin};
 use crate::mixer::{run, MCmd};
 use crate::app::Win;
+use crate::knobs::KnobUi;
+use crate::plugins::MEMBER_KEY;
 
 /// The links of a serial chain through `n` nodes of [`patcher_state`], each at `level`.
 fn chain_links(n: u32, level: f32) -> Vec<(u32, u32, f32)> {
@@ -72,7 +78,7 @@ fn patcher_state(nodes: &[(&str, &str, &[u8])], links: &[(u32, u32, f32)]) -> Ve
 
 /// A tick as the program runs it for the mixer: ids for new slots, the mixer's requests, instances following ids.
 fn tick(a: &mut App) {
-    a.state.session.control.settle(a.state.session.project.get_mut());
+    a.state.session.control.settle(a.state.session.project.project_mut_for_test());
     a.mixer_tick();
     a.follow_ids(false, true);
 }

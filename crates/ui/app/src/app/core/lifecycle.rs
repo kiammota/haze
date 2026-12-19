@@ -361,7 +361,7 @@ impl App {
     /// key, until another key is held or the button is released (§8).
     /// Notes clicked or dragged in the piano roll are auditioned, except while playback runs (it is heard already).
     pub(in crate::app) fn audition(&self) -> bool {
-        !(self.state.session.transport.playing() && !self.state.session.transport.paused())
+        !self.state.session.transport.playing() || self.state.session.transport.paused()
     }
 
     /// Where Ctrl+V pastes (§9): the playhead when it is in view, else the left edge of the view.

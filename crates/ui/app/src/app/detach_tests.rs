@@ -29,11 +29,7 @@ fn the_mixer_menu_detaches_and_reattaches() {
     let r = app.state.float_rect(Win::Mixer);
     let entry = |app: &App| {
         let m = crate::mixer::options_menu(&app.state, 0.0, 0.0);
-        m.items
-            .iter()
-            .find(|i| i.label == "Detached")
-            .map(|i| (i.enabled, i.mark.clone(), i.cmd.clone()))
-            .expect("the entry")
+        m.items.iter().find(|i| i.label == "Detached").map(|i| (i.enabled, i.mark, i.cmd.clone())).expect("the entry")
     };
     let (enabled, mark, cmd) = entry(&app);
     assert_eq!((enabled, mark), (true, crate::playlist::Mark::Check(false)));

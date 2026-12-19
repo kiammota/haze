@@ -73,7 +73,7 @@ fn system_drop_over_a_plugin_window_loads_into_it() {
     assert!(a.state.message.as_deref().is_some_and(|m| m.contains("loaded in Lemon Slicer")), "{:?}", a.state.message);
 
     // Over a plugin that takes no samples (a channel of a plugin not hosted here): it stays out, with a message.
-    let other = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), "Some Synth");
+    let other = crate::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), "Some Synth");
     under(Some(other));
     a.drop_file(kick.clone());
     assert_eq!(a.state.session.project.channels.len(), channels + 1, "no new channel");

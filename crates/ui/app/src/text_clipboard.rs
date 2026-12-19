@@ -67,7 +67,7 @@ fn ready() -> &'static Mutex<ReplyResults> {
 pub fn get() -> Option<String> {
     #[cfg(test)]
     {
-        return OWN.with(|c| c.borrow().clone()).filter(|s| !s.is_empty());
+        OWN.with(|c| c.borrow().clone()).filter(|s| !s.is_empty())
     }
 
     #[cfg(not(test))]

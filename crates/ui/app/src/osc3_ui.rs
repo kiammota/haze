@@ -4,11 +4,7 @@
 
 //! The interface's side of `crate::osc3` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use std::time::{Duration, Instant};
-use model::{Channel, ChannelKind, Project};
-use crate::plugins::{Plugins, FX_KEY};
-#[allow(unused_imports)]
+use std::time::Instant;
 use crate::osc3::*;
 
 impl crate::app::App {
@@ -41,6 +37,8 @@ impl crate::app::App {
 mod tests {
     use super::*;
     use crate::app::App;
+    use crate::plugins::Plugins;
+    use model::ChannelKind;
     use lemon_3x_osc::params::{self as op, default_state, field, set_field};
     use engine::SharedInstrument;
 
@@ -59,7 +57,7 @@ mod tests {
         a.state.session.path = None;
         a.state.session.plugins.available = crate::plugins::builtin();
         // Added as the picker adds it: a plugin channel storing the file id, shown with the built-in name.
-        let row = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), LEMON_TRIO);
+        let row = crate::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), LEMON_TRIO);
         let ch = &a.state.session.project.channels[row];
         assert_eq!((ch.kind, ch.plugin.as_deref()), (ChannelKind::Plugin, Some(FILE_NAME)));
         assert_eq!(crate::project_plugins::plugin_title(ch).as_deref(), Some(LEMON_TRIO));
@@ -106,11 +104,11 @@ mod tests {
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.state.session.plugins.available = crate::plugins::builtin();
-        let row = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), LEMON_TRIO);
+        let row = crate::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), LEMON_TRIO);
         let mut old = default_state()[..92].to_vec();
         set_field(&mut old, 0, 12);
         set_field(&mut old, op::osc(0) + op::COARSE + 1, 5);
-        let ch = &mut a.state.session.project.get_mut().channels[row];
+        let ch = &mut a.state.session.project.project_mut_for_test().channels[row];
         ch.plugin_state = Some(old.clone());
         ch.envelopes[model::Envelope::PITCH].enabled = true;
         ch.envelopes[model::Envelope::PITCH].amount = 1200;
@@ -148,12 +146,12 @@ mod tests {
         a.state.session.path = None;
         a.state.session.plugins.available = crate::plugins::builtin();
         a.state.session.plugins.set_rate(48000);
-        let row = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), LEMON_TRIO);
+        let row = crate::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), LEMON_TRIO);
         let mut fl = default_state();
         set_field(&mut fl, op::osc(0) + op::SHAPE + 1, 6); // osc 1: custom
         set_field(&mut fl, op::MIX2 + 1, 0); // osc 2 and 3 silent
         set_field(&mut fl, op::MIX3 + 1, 0);
-        let ch = &mut a.state.session.project.get_mut().channels[row];
+        let ch = &mut a.state.session.project.project_mut_for_test().channels[row];
         (ch.plugin_state, ch.sample_path) = (Some(fl.clone()), Some(square.clone()));
         a.sync_osc3();
         assert!(a.state.session.hosted_rows.contains(&row), "{:?}", a.state.message);
@@ -252,7 +250,7 @@ mod tests {
         use crate::plugin_menu::Target;
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        a.state.session.project.get_mut().channels[2].sample_path = Some("C:/Samples/Kick.wav".into());
+        a.state.session.project.project_mut_for_test().channels[2].sample_path = Some("C:/Samples/Kick.wav".into());
         a.state.session.plugins.available = crate::plugins::builtin();
         a.state.plugdb.rebuild(&a.state.session.plugins);
         let index = a.state.session.plugins.index_of(LEMON_TRIO).unwrap();

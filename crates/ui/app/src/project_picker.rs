@@ -110,7 +110,7 @@ mod tests {
     fn app() -> App {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
-        app.state.session.project.get_mut().patterns.push(Pattern {
+        app.state.session.project.project_mut_for_test().patterns.push(Pattern {
             number: 3,
             name: Some("Drop".into()),
             ..Pattern::default()
@@ -138,9 +138,9 @@ mod tests {
         let marked: Vec<String> =
             v.iter().filter(|i| i.mark == Mark::Radio(true)).map(|i| i.label.to_string()).collect();
         assert_eq!(marked, ["Pattern 1", "Hat"]);
-        app.state.session.project.get_mut().channels[4].kind = ChannelKind::Automation;
+        app.state.session.project.project_mut_for_test().channels[4].kind = ChannelKind::Automation;
         assert!(!labels(&items(&app.state)).contains(&"Pluck".to_string()), "automation clip channels are left out");
-        app.state.session.project.get_mut().channels.clear();
+        app.state.session.project.project_mut_for_test().channels.clear();
         let v = items(&app.state);
         assert!(v.iter().any(|i| i.label == "(no channels)" && !i.enabled));
     }

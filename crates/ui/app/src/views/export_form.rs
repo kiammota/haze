@@ -193,7 +193,7 @@ fn bottom(ui: &mut Ui, r: Rect, f: &ExportForm) {
 /// Check `k` of the form at left edge `x`, centred on `cy`.
 fn check_k(ui: &mut Ui, f: &ExportForm, x: f32, cy: f32, k: u8) {
     let (on, enabled) = f.check(k);
-    check(ui, x, cy, ef::CHECKS[usize::from(k)], on, enabled, FHit::Check(k), ef::CHECK_HINTS[usize::from(k)]);
+    check(ui, (x, cy), ef::CHECKS[usize::from(k)], on, enabled, FHit::Check(k), ef::CHECK_HINTS[usize::from(k)]);
 }
 
 /// Combo `k` in `b`, greyed while its format is off; remembered in `boxes` for its list.

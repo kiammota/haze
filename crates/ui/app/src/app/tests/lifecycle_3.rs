@@ -121,7 +121,7 @@ fn shift_ctrl_s_is_save_as() {
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     // Something to export, so Ctrl+R gets as far as its file dialog.
-    app.state.session.project.get_mut().patterns[0].notes.push(Note::step(0, 0));
+    app.state.session.project.project_mut_for_test().patterns[0].notes.push(Note::step(0, 0));
     let song = dir.join("Song.lemon");
     app.save_to(song.clone());
     let before = std::fs::read(&song).unwrap();
@@ -183,12 +183,12 @@ fn transport_states_and_modes() {
     let step = || std::thread::sleep(std::time::Duration::from_millis(250));
     let mut app = App::new(None);
     let ch = app.state.session.project.channels[0].index;
-    app.state.session.project.get_mut().patterns = vec![Pattern {
+    app.state.session.project.project_mut_for_test().patterns = vec![Pattern {
         number: 1,
         notes: (0..8).map(|i| Note { length: 24, key: 60, ..Note::step(ch, i * 48) }).collect(),
         ..Pattern::default()
     }];
-    app.state.session.project.get_mut().arrangements = vec![model::Arrangement {
+    app.state.session.project.project_mut_for_test().arrangements = vec![model::Arrangement {
         number: 1,
         name: None,
         clips: vec![model::Clip::new(0, 384 * 4, 0, model::ClipSource::Pattern(1))],
@@ -227,7 +227,7 @@ fn transport_states_and_modes() {
     step();
     assert_eq!((app.state.session.transport.state(), app.state.session.transport.tick()), (T::Stopped, 0.0));
     // An empty playlist still runs the transport in SONG mode.
-    app.state.session.project.get_mut().arrangements.clear();
+    app.state.session.project.project_mut_for_test().arrangements.clear();
     app.act(Action::PatSong(true));
     app.act(Action::Play);
     step();

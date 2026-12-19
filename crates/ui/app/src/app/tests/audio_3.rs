@@ -87,11 +87,11 @@ fn channel_rack_window() {
     assert_eq!(views::rack::visible_steps(&app.state), 16);
     app.state.rack_size = keep;
     let bar = app.state.session.project.bar;
-    app.state.session.project.get_mut().bar = Some((2, 8));
+    app.state.session.project.project_mut_for_test().bar = Some((2, 8));
     assert_eq!(views::rack::snap_size(&app.state, 10.0, 10.0), (499.0 + d + 16.0 * views::rack::STEP_W, 126.0));
-    app.state.session.project.get_mut().bar = Some((6, 2));
+    app.state.session.project.project_mut_for_test().bar = Some((6, 2));
     assert_eq!(views::rack::snap_size(&app.state, 10.0, 10.0), (499.0 + d, 126.0));
-    app.state.session.project.get_mut().bar = bar;
+    app.state.session.project.project_mut_for_test().bar = bar;
 
     // Piano-roll view toggle: rows become mini rolls; clicking one opens the Piano roll.
     assert!(!app.hits.iter().any(|h| matches!(h.action, Action::RackRoll(_))));
@@ -352,13 +352,13 @@ fn mixer_shots() {
     mx::select(&mut app.state, 3, false);
     mx::route(&mut app.state, 5, false, false);
     mx::route(&mut app.state, 7, false, true);
-    app.state.session.project.get_mut().mixer[4].polarity = true;
-    app.state.session.project.get_mut().mixer[6].swap = true;
-    app.state.session.project.get_mut().mixer[2].enabled = false;
-    app.state.session.project.get_mut().mixer[3].name = Some("Drums".into());
-    app.state.session.project.get_mut().mixer[3].slots[0] =
+    app.state.session.project.project_mut_for_test().mixer[4].polarity = true;
+    app.state.session.project.project_mut_for_test().mixer[6].swap = true;
+    app.state.session.project.project_mut_for_test().mixer[2].enabled = false;
+    app.state.session.project.project_mut_for_test().mixer[3].name = Some("Drums".into());
+    app.state.session.project.project_mut_for_test().mixer[3].slots[0] =
         Some(model::SlotPlugin { id: model::Id::NONE, name: "Test Delay".into(), state: Vec::new() });
-    app.state.session.project.get_mut().mixer[3].slot_on[1] = false;
+    app.state.session.project.project_mut_for_test().mixer[3].slot_on[1] = false;
     mx::select(&mut app.state, 6, true);
     mx::select(&mut app.state, 3, true);
     app.state.mixer.meters = (0..18)
@@ -399,7 +399,7 @@ fn plugin_palette_adds_plugins_where_they_belong() {
     // Types `label` into the search and clicks its row.
     let pick = |app: &mut App, c: &mut Canvas, label: &str| {
         for ch in label.chars() {
-            let k = if ch == ' ' { Key::Named(NamedKey::Space) } else { Key::Character(ch.to_string().into()) };
+            let k = if ch == ' ' { Key::Named(NamedKey::Space) } else { Key::Character(ch.to_string()) };
             app.key(&k, false, false);
         }
         frame(app, c, None);
@@ -421,7 +421,7 @@ fn plugin_palette_adds_plugins_where_they_belong() {
     );
     // An effect: the selected track's first empty slot.
     crate::mixer::select(&mut app.state, 2, false);
-    app.state.session.project.get_mut().mixer[2].slots[0] =
+    app.state.session.project.project_mut_for_test().mixer[2].slots[0] =
         Some(model::SlotPlugin { id: model::Id::NONE, name: "Taken".into(), state: Vec::new() });
     pick(&mut app, &mut c, "Test FX");
     assert!(!pal::is_open(&app.state), "a pick closes it");
@@ -605,13 +605,13 @@ fn add_effect_submenu_fills_the_selected_track() {
         let item = hit_rect(app, &Action::PlPopup(i));
         click(app, c, item);
     };
-    app.state.session.project.get_mut().mixer[2].slots[0] =
+    app.state.session.project.project_mut_for_test().mixer[2].slots[0] =
         Some(model::SlotPlugin { id: model::Id::NONE, name: "Taken".into(), state: Vec::new() });
     pick(&mut app, &mut c);
     assert_eq!(crate::edit::mixer::slot_name(&app.state.session, 2, 1).as_deref(), Some("Test FX"));
     assert!(app.state.menu_open.is_none() && app.state.playlist.popup.is_none());
     // Every slot in use: nothing is added.
-    for slot in &mut app.state.session.project.get_mut().mixer[2].slots {
+    for slot in &mut app.state.session.project.project_mut_for_test().mixer[2].slots {
         slot.get_or_insert(model::SlotPlugin { id: model::Id::NONE, name: "Taken".into(), state: Vec::new() });
     }
     let before = app.state.session.project.mixer[2].slots.clone();
@@ -659,19 +659,19 @@ fn rack_follows_time_signatures() {
     assert_eq!(pattern_steps(&app.state.session), 12, "grown to the second 3/8 bar");
     // A 6/8 project: beats of 2 steps and bars of 12 (an empty pattern without a marker, Set to's 1 bar); 6/16:
     // beats of 1 and bars of 6.
-    app.state.session.project.get_mut().bar = Some((6, 2));
+    app.state.session.project.project_mut_for_test().bar = Some((6, 2));
     app.state.set_pattern(2);
     let s = &app.state;
     assert_eq!((pattern_steps(&s.session), beat_steps(&s.session), bar_steps(&s.session)), (12, 2, 12));
     assert_eq!(set_to(&app)[0], 12);
-    app.state.session.project.get_mut().bar = Some((6, 1));
+    app.state.session.project.project_mut_for_test().bar = Some((6, 1));
     let s = &app.state;
     assert_eq!((pattern_steps(&s.session), beat_steps(&s.session)), (6, 1));
 
     // Drawn: in the 6/8 project the steps alternate in pairs; the 3/8 pattern's mini roll shades its two bars, each
     // half the width.
     let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
-    app.state.session.project.get_mut().bar = Some((6, 2));
+    app.state.session.project.project_mut_for_test().bar = Some((6, 2));
     app.state.raise(Win::ChannelRack);
     frame(&mut app, &mut c, None);
     let at = |c: &Canvas, x: f32, y: f32| c.pixmap.pixel(x as u32, y as u32).unwrap();

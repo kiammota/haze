@@ -4,14 +4,12 @@
 
 //! The interface's side of `crate::pattern_render` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
 use std::path::{Path, PathBuf};
 use model::{Clip, ClipSource};
 use crate::control::command::{ClipIn, Command};
 use crate::app::{App, State};
 use crate::export::{self as ex, Options, Tail};
 use crate::playlist::PickKind;
-#[allow(unused_imports)]
 use crate::pattern_render::*;
 
 /// Where the renders go (§2): the data folder's Rendered folder; a project without a data folder uses one-click
@@ -179,7 +177,7 @@ impl App {
         }
         let s = &self.state;
         let pattern = s.pattern().max(1);
-        if !s.session.project.pattern(pattern).is_some_and(|p| !p.notes.is_empty()) {
+        if s.session.project.pattern(pattern).is_none_or(|p| p.notes.is_empty()) {
             let text = format!("Nothing to render: {} has no notes.", crate::patterns::name_of(&s.session, pattern));
             return self.tell(crate::dialog::Kind::Warning, TITLE, crate::dialog::spans(&[&text]));
         }
@@ -203,7 +201,7 @@ impl App {
         }
         let s = &self.state;
         let pattern = s.pattern().max(1);
-        if !s.session.project.pattern(pattern).is_some_and(|p| !p.notes.is_empty()) {
+        if s.session.project.pattern(pattern).is_none_or(|p| p.notes.is_empty()) {
             let text = format!("Nothing to render: {} has no notes.", crate::patterns::name_of(&s.session, pattern));
             return self.tell(crate::dialog::Kind::Warning, TITLE, crate::dialog::spans(&[&text]));
         }
@@ -270,13 +268,13 @@ mod tests {
     fn app() -> App {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        app.state.session.project.get_mut().patterns[0].notes.push(Note::step(0, 0));
+        app.state.session.project.project_mut_for_test().patterns[0].notes.push(Note::step(0, 0));
         app.state.set_song_mode(false);
         app
     }
 
     fn with_data_folder(app: &mut App, dir: &Path) {
-        app.state.session.project.get_mut().data_folder =
+        app.state.session.project.project_mut_for_test().data_folder =
             Some(DataFolder { choice: DataFolder::SPECIFIED, folder: crate::data_folder::folder_text(dir) });
     }
 

@@ -123,7 +123,7 @@ fn render_ahead_on_asio() {
         let index = app.state.session.plugins.index_of(crate::osc3::LEMON_TRIO).expect("Lemon Trio");
         let mut notes = Vec::new();
         for c in 0..n.parse::<u16>().unwrap_or(8) {
-            let row = add_plugin_channel(app.state.session.project.get_mut(), crate::osc3::LEMON_TRIO);
+            let row = add_plugin_channel(app.state.session.project.project_mut_for_test(), crate::osc3::LEMON_TRIO);
             app.state.session.plugins.create(row, index).expect("a Lemon Trio instance");
             app.state.session.hosted_rows.push(row);
             let ch = app.state.session.project.channels[row].index;
@@ -133,7 +133,7 @@ fn render_ahead_on_asio() {
                 }
             }
         }
-        app.state.session.project.get_mut().patterns[0].notes = notes;
+        app.state.session.project.project_mut_for_test().patterns[0].notes = notes;
         app.state.set_song_mode(false);
         app.state.session.transport.set_instruments(app.state.session.plugins.instruments());
     } else {
@@ -146,7 +146,7 @@ fn render_ahead_on_asio() {
     }
     run(&mut app, 500);
     // Muted: the master track's volume at 0 (the engine renders the same).
-    if let Some(m) = app.state.session.project.get_mut().mixer.iter_mut().find(|m| m.index == 0) {
+    if let Some(m) = app.state.session.project.project_mut_for_test().mixer.iter_mut().find(|m| m.index == 0) {
         m.volume = Some(0.0);
     }
     let (tempo, ppq) = (app.state.session.project.tempo.unwrap_or(140.0), app.state.session.project.ppq.max(1));
@@ -512,7 +512,7 @@ fn opened_projects_load_their_samplers_first() {
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.25; 96000]).unwrap();
     let wav = wav.to_string_lossy().into_owned();
     let mut app = App::new(None);
-    for c in app.state.session.project.get_mut().channels.iter_mut().filter(|c| c.kind.is_sampler()) {
+    for c in app.state.session.project.project_mut_for_test().channels.iter_mut().filter(|c| c.kind.is_sampler()) {
         c.sample_path = Some(wav.clone());
     }
     let rows: Vec<usize> = (0..app.state.session.project.channels.len())

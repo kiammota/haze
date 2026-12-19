@@ -128,7 +128,7 @@ mod tests {
     fn app() -> App {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        app.state.session.project.get_mut().channels[0].kind = ChannelKind::AudioClip;
+        app.state.session.project.project_mut_for_test().channels[0].kind = ChannelKind::AudioClip;
         let ch = app.state.session.project.channels[0].index;
         let arr = arr_mut(&mut app.state.session);
         arr.clips = vec![
@@ -553,7 +553,7 @@ mod tests {
                 model::Pattern { number: 2, notes: vec![model::Note::step(ch, 48)], ..Default::default() },
             ];
             a.state.session.project = crate::locked::Locked::new(p);
-            a.state.session.control.settle(a.state.session.project.get_mut());
+            a.state.session.control.settle(a.state.session.project.project_mut_for_test());
             arr_mut(&mut a.state.session).clips = vec![
                 Clip::new(0, 384, 0, ClipSource::Pattern(1)),
                 Clip::new(384, 384, 0, ClipSource::Pattern(2)),

@@ -238,15 +238,14 @@ pub fn commit_edit(s: &mut State) {
         EditTarget::ArrangementName => {
             if let (false, Some(arrangement)) =
                 (text.trim().is_empty(), s.session.project.arrangement().map(|a| a.id.0))
-            {
-                if let Err(err) = crate::control_ui::command(
+                && let Err(err) = crate::control_ui::command(
                     s,
                     "Arrangement name",
                     None,
                     vec![Command::SetArrangement { arrangement, name: text.trim().to_string() }],
-                ) {
-                    s.message = Some(err);
-                }
+                )
+            {
+                s.message = Some(err);
             }
         }
         EditTarget::TrackName(t) => {
@@ -344,7 +343,7 @@ pub fn commit_edit(s: &mut State) {
             let c = match s.session.project.pattern(n).map(|p| p.id.0) {
                 Some(pattern) => Some(Command::SetPattern { pattern, name: Some(text), color: None, length: None }),
                 None => {
-                    (!text.is_empty()).then(|| Command::AddPattern { name: Some(text), color: None, number: Some(n) })
+                    (!text.is_empty()).then_some(Command::AddPattern { name: Some(text), color: None, number: Some(n) })
                 }
             };
             if let Some(Err(e)) = c.map(|c| crate::control_ui::command(s, "Pattern name", None, vec![c])) {

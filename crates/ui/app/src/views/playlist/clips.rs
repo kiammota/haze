@@ -165,7 +165,7 @@ pub(super) fn clip_paint(
             opacity,
         );
         ui.c.fill_rrect(r, 1.5, col);
-        flash(ui, s, g, i, r, 1.5);
+        flash(ui, s, g, c.source, r, 1.5);
         return;
     }
     let kind = pl::source_kind(&s.session, c.source);
@@ -326,7 +326,7 @@ pub(super) fn clip_paint(
         }
     }
     ui.c.pop_clip();
-    flash(ui, s, g, i, r, if lemon { lk::r_btn(t).min(r.w / 2.0).min(r.h / 2.0) } else { 0.0 });
+    flash(ui, s, g, c.source, r, if lemon { lk::r_btn(t).min(r.w / 2.0).min(r.h / 2.0) } else { 0.0 });
 }
 
 /// An audio clip whose sample is still loading (spec: ui/project-loading.md): a soft highlight sweeps across its body
@@ -351,10 +351,10 @@ fn loading(ui: &mut Ui, s: &State, body: Rect) {
     }
 }
 
-/// The playlist clip just double-clicked flashes: a short white tint, held still at Animations Off
+/// Clips sharing the double-clicked source flash together, held still at Animations Off
 /// (spec: ui/animations.md §4.7).
-fn flash(ui: &mut Ui, s: &State, g: &PGeom, i: usize, r: Rect, radius: f32) {
-    let a = s.motion.borrow_mut().flash_of(pl::clip_key(i), r);
+fn flash(ui: &mut Ui, s: &State, g: &PGeom, source: model::ClipSource, r: Rect, radius: f32) {
+    let a = s.motion.borrow_mut().flash_of(pl::source_flash_key(source), r);
     if a > 0.0 {
         ui.c.push_clip(r.intersect(&g.grid));
         ui.c.fill_rrect(r, radius, ui.t.tx(0xffffff).with_alpha((a * 255.0).round() as u8));
@@ -405,129 +405,6 @@ fn pattern_notes(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, n: u16, body: Body
         let y = pl::snap(f64::from(br.y) + 2.0 + f64::from(usable * (1.0 - k)));
         let y1 = pl::snap(f64::from(y) + f64::from(h));
         ui.c.fill_rect(Rect::new(x0, y, (x1 - x0 - 1.0).max(1.0), y1 - y), col);
-    }
-}
-
-#[cfg(test)]
-mod waveform_tests {
-    #[test]
-    fn fade_curve_samples_only_visible_width() {
-        let grid = ui::Rect::new(100.0, 0.0, 400.0, 80.0);
-        let pts = super::fade_points(-1_000_000.0, 1_000_000.0, 0.0, false, grid, 60.0, 40.0);
-        assert!(pts.len() <= 202);
-        assert_eq!((pts.first().unwrap().0, pts.last().unwrap().0), (100.0, 500.0));
-        assert!((pts[0].1 - 40.0).abs() < 0.01);
-        assert!(super::fade_points(-100.0, 0.0, 0.0, false, grid, 60.0, 40.0).is_empty());
-    }
-
-    #[test]
-    fn gain_handle_tracks_visible_clip() {
-        let grid = ui::Rect::new(100.0, 0.0, 400.0, 80.0);
-        for (x, width, expected) in [(-500.0, 1200.0, 300.0), (50.0, 150.0, 150.0), (400.0, 250.0, 450.0)] {
-            assert_eq!(crate::playlist::gain_handle_x(ui::Rect::new(x, 0.0, width, 40.0), grid), expected);
-        }
-    }
-    #[test]
-    fn activity_strip_follows_full_track_height_at_grid_edge() {
-        for y in [-12.5, 0.0, 103.0] {
-            for height in [crate::playlist::STRIP_H, crate::playlist::ROW_MIN, crate::playlist::ROW_H, 96.0] {
-                let header = ui::Rect::new(100.0, y, 122.0, height);
-                let strip = super::activity_rect(header);
-                assert_eq!(strip.right(), header.right());
-                assert_eq!(strip.y, header.y);
-                assert_eq!(strip.bottom(), header.bottom());
-                assert_eq!(strip.w, 9.0);
-            }
-        }
-    }
-
-    #[test]
-    #[ignore]
-    fn activity_strip_visual_review() {
-        let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
-        let mut canvas = ui::Canvas::new(360, 240, 1.0).unwrap();
-        let base = ui::Color::rgb(0x42494d);
-        let lit = ui::Color::rgb(0xa0dd48);
-        for (y, height, active) in [(10.0, 16.0, true), (26.0, 32.0, false), (58.0, 64.0, true), (122.0, 96.0, true)] {
-            let header = ui::Rect::new(10.0, y, 122.0, height);
-            canvas.fill_rect(header, base);
-            canvas.fill_rect(ui::Rect::new(132.0, y, 220.0, height), ui::Color::rgb(0x272d30));
-            canvas.fill_circle(header.right() - 25.0, header.cy(), 5.0, lit);
-            super::paint_activity(&mut canvas, super::activity_rect(header), if active { 1.0 } else { 0.0 }, base, lit);
-        }
-        canvas.pixmap.save_png(std::path::PathBuf::from(dir).join("activity-strip.png")).unwrap();
-    }
-
-    #[test]
-    #[ignore]
-    fn signal_light_playback_visual_review() {
-        let Some(path) = std::env::var_os("HAZE_LIGHT_REVIEW") else { return };
-        let mut canvas = ui::Canvas::new(420, 160, 1.0).unwrap();
-        let base = ui::Color::rgb(0x42494d);
-        let lit = ui::Color::rgb(0xa0dd48);
-        let palette = theme::Palette::default();
-        let mut level = 0.0;
-        for i in 0..40 {
-            let target = match i {
-                3..=8 => 0.08,
-                12..=17 => 0.35,
-                21..=26 => 0.95,
-                _ => 0.0,
-            };
-            level = ui::kit::signal_light(level, target, 0.02);
-            let x = i as f32 * 10.0;
-            let header = ui::Rect::new(x, 10.0, 10.0, 65.0);
-            canvas.fill_rect(header, base);
-            super::paint_activity(&mut canvas, super::activity_rect(header), level.sqrt(), base, lit);
-            ui::kit::led_level(&mut canvas, &palette, x + 5.0, 110.0, 4.0, level.sqrt());
-        }
-        canvas.pixmap.save_png(std::path::PathBuf::from(path)).unwrap();
-    }
-
-    #[test]
-    fn headers_share_grid_edges_at_different_sizes_and_scrolls() {
-        let mut app = crate::app::App::new(None);
-        for height in [crate::playlist::ROW_MIN, crate::playlist::ROW_H, 96.0] {
-            app.state.playlist.row_h = height;
-            for scroll in [0.0, 17.5, 137.0] {
-                app.state.playlist_scroll.1 = scroll;
-                for width in [320.0, 600.0, 1200.0] {
-                    for zoom in [30.0, 60.0, 180.0] {
-                        app.state.playlist_bar_w = zoom;
-                        let grid = ui::Rect::new(300.0, 100.0, width, 350.0);
-                        let parts = super::scroll_parts(&app.state, grid);
-                        assert_eq!(parts.heads.right(), grid.x);
-                        let g = crate::playlist::PGeom::new(&app.state, grid);
-                        for row in 0..20 {
-                            assert_eq!(g.y_of(row) + g.rows.height(row), g.y_of(row + 1));
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn timeline_candidate_filter_limits_offscreen_clip_geometry_work() {
-        let mut app = crate::app::App::new(None);
-        app.state.playlist_bar_w = 384.0;
-        let grid = ui::Rect::new(0.0, 0.0, 200.0, 100.0);
-        let g = crate::playlist::PGeom::new(&app.state, grid);
-        let clips: Vec<_> =
-            (0..10_000).map(|i| model::Clip::new(i * 24, 12, 0, model::ClipSource::Pattern(0))).collect();
-        let visible = clips.iter().filter(|c| super::clip_intersects_grid_x(&g, c)).count();
-        assert!(visible <= 10, "{visible} clips reach a 200 px grid");
-        assert!(super::clip_intersects_grid_x(&g, &model::Clip::new(199, 1, 0, model::ClipSource::Pattern(0))));
-        assert!(!super::clip_intersects_grid_x(&g, &model::Clip::new(202, 1, 0, model::ClipSource::Pattern(0))));
-    }
-
-    #[test]
-    fn waveform_preserves_stereo_peaks_and_level() {
-        let sample = engine::Sample { rate: 48000, left: vec![0.75, -0.25], right: vec![-0.75, 0.25] };
-        let wave = crate::file_drop::waveform(&sample);
-        assert_eq!(wave.range(0, 1), Some((-0.75, 0.75)));
-        let quiet = engine::Sample { rate: 48000, left: vec![0.125], right: vec![-0.125] };
-        assert_eq!(crate::file_drop::waveform(&quiet).range(0, 1), Some((-0.125, 0.125)));
     }
 }
 
@@ -695,10 +572,11 @@ pub(super) fn with_points(
         if !(x0..=x1).contains(&x) {
             continue;
         }
-        if k > 0 && a.points[k - 1].beat < p.beat {
-            if let Some(v) = a.value_at(p.beat - 1e-9) {
-                knots.push((x, 0, y(v)));
-            }
+        if k > 0
+            && a.points[k - 1].beat < p.beat
+            && let Some(v) = a.value_at(p.beat - 1e-9)
+        {
+            knots.push((x, 0, y(v)));
         }
         knots.push((x, 1, y(p.value)));
     }
@@ -768,5 +646,128 @@ fn curve(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, ch: u16, edges: 
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod waveform_tests {
+    #[test]
+    fn fade_curve_samples_only_visible_width() {
+        let grid = ui::Rect::new(100.0, 0.0, 400.0, 80.0);
+        let pts = super::fade_points(-1_000_000.0, 1_000_000.0, 0.0, false, grid, 60.0, 40.0);
+        assert!(pts.len() <= 202);
+        assert_eq!((pts.first().unwrap().0, pts.last().unwrap().0), (100.0, 500.0));
+        assert!((pts[0].1 - 40.0).abs() < 0.01);
+        assert!(super::fade_points(-100.0, 0.0, 0.0, false, grid, 60.0, 40.0).is_empty());
+    }
+
+    #[test]
+    fn gain_handle_tracks_visible_clip() {
+        let grid = ui::Rect::new(100.0, 0.0, 400.0, 80.0);
+        for (x, width, expected) in [(-500.0, 1200.0, 300.0), (50.0, 150.0, 150.0), (400.0, 250.0, 450.0)] {
+            assert_eq!(crate::playlist::gain_handle_x(ui::Rect::new(x, 0.0, width, 40.0), grid), expected);
+        }
+    }
+    #[test]
+    fn activity_strip_follows_full_track_height_at_grid_edge() {
+        for y in [-12.5, 0.0, 103.0] {
+            for height in [crate::playlist::STRIP_H, crate::playlist::ROW_MIN, crate::playlist::ROW_H, 96.0] {
+                let header = ui::Rect::new(100.0, y, 122.0, height);
+                let strip = super::activity_rect(header);
+                assert_eq!(strip.right(), header.right());
+                assert_eq!(strip.y, header.y);
+                assert_eq!(strip.bottom(), header.bottom());
+                assert_eq!(strip.w, 9.0);
+            }
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn activity_strip_visual_review() {
+        let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
+        let mut canvas = ui::Canvas::new(360, 240, 1.0).unwrap();
+        let base = ui::Color::rgb(0x42494d);
+        let lit = ui::Color::rgb(0xa0dd48);
+        for (y, height, active) in [(10.0, 16.0, true), (26.0, 32.0, false), (58.0, 64.0, true), (122.0, 96.0, true)] {
+            let header = ui::Rect::new(10.0, y, 122.0, height);
+            canvas.fill_rect(header, base);
+            canvas.fill_rect(ui::Rect::new(132.0, y, 220.0, height), ui::Color::rgb(0x272d30));
+            canvas.fill_circle(header.right() - 25.0, header.cy(), 5.0, lit);
+            super::paint_activity(&mut canvas, super::activity_rect(header), if active { 1.0 } else { 0.0 }, base, lit);
+        }
+        canvas.pixmap.save_png(std::path::PathBuf::from(dir).join("activity-strip.png")).unwrap();
+    }
+
+    #[test]
+    #[ignore]
+    fn signal_light_playback_visual_review() {
+        let Some(path) = std::env::var_os("HAZE_LIGHT_REVIEW") else { return };
+        let mut canvas = ui::Canvas::new(420, 160, 1.0).unwrap();
+        let base = ui::Color::rgb(0x42494d);
+        let lit = ui::Color::rgb(0xa0dd48);
+        let palette = theme::Palette::default();
+        let mut level = 0.0;
+        for i in 0..40 {
+            let target = match i {
+                3..=8 => 0.08,
+                12..=17 => 0.35,
+                21..=26 => 0.95,
+                _ => 0.0,
+            };
+            level = ui::kit::signal_light(level, target, 0.02);
+            let x = i as f32 * 10.0;
+            let header = ui::Rect::new(x, 10.0, 10.0, 65.0);
+            canvas.fill_rect(header, base);
+            super::paint_activity(&mut canvas, super::activity_rect(header), level.sqrt(), base, lit);
+            ui::kit::led_level(&mut canvas, &palette, x + 5.0, 110.0, 4.0, level.sqrt());
+        }
+        canvas.pixmap.save_png(std::path::PathBuf::from(path)).unwrap();
+    }
+
+    #[test]
+    fn headers_share_grid_edges_at_different_sizes_and_scrolls() {
+        let mut app = crate::app::App::new(None);
+        for height in [crate::playlist::ROW_MIN, crate::playlist::ROW_H, 96.0] {
+            app.state.playlist.row_h = height;
+            for scroll in [0.0, 17.5, 137.0] {
+                app.state.playlist_scroll.1 = scroll;
+                for width in [320.0, 600.0, 1200.0] {
+                    for zoom in [30.0, 60.0, 180.0] {
+                        app.state.playlist_bar_w = zoom;
+                        let grid = ui::Rect::new(300.0, 100.0, width, 350.0);
+                        let parts = super::scroll_parts(&app.state, grid);
+                        assert_eq!(parts.heads.right(), grid.x);
+                        let g = crate::playlist::PGeom::new(&app.state, grid);
+                        for row in 0..20 {
+                            assert_eq!(g.y_of(row) + g.rows.height(row), g.y_of(row + 1));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn timeline_candidate_filter_limits_offscreen_clip_geometry_work() {
+        let mut app = crate::app::App::new(None);
+        app.state.playlist_bar_w = 384.0;
+        let grid = ui::Rect::new(0.0, 0.0, 200.0, 100.0);
+        let g = crate::playlist::PGeom::new(&app.state, grid);
+        let clips: Vec<_> =
+            (0..10_000).map(|i| model::Clip::new(i * 24, 12, 0, model::ClipSource::Pattern(0))).collect();
+        let visible = clips.iter().filter(|c| super::clip_intersects_grid_x(&g, c)).count();
+        assert!(visible <= 10, "{visible} clips reach a 200 px grid");
+        assert!(super::clip_intersects_grid_x(&g, &model::Clip::new(199, 1, 0, model::ClipSource::Pattern(0))));
+        assert!(!super::clip_intersects_grid_x(&g, &model::Clip::new(202, 1, 0, model::ClipSource::Pattern(0))));
+    }
+
+    #[test]
+    fn waveform_preserves_stereo_peaks_and_level() {
+        let sample = engine::Sample { rate: 48000, left: vec![0.75, -0.25], right: vec![-0.75, 0.25] };
+        let wave = crate::file_drop::waveform(&sample);
+        assert_eq!(wave.range(0, 1), Some((-0.75, 0.75)));
+        let quiet = engine::Sample { rate: 48000, left: vec![0.125], right: vec![-0.125] };
+        assert_eq!(crate::file_drop::waveform(&quiet).range(0, 1), Some((-0.125, 0.125)));
     }
 }

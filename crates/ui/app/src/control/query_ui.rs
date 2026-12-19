@@ -4,13 +4,8 @@
 
 //! The interface's side of `crate::control::query` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use model::{ChannelKind, ClipSource, Project};
-use serde::Serialize;
-use serde_json::{json, Map, Value};
+use serde_json::Value;
 use crate::app::State;
-use crate::control::command::color_text;
-#[allow(unused_imports)]
 use crate::control::query::*;
 
 /// The project: settings, channels, mixer tracks in use, patterns and the playlist shown. Notes are read per pattern

@@ -4,13 +4,9 @@
 
 //! The interface's side of `crate::clip_colors` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
 use model::Rgb;
-use theme::{FlTheme, Palette};
-#[allow(unused_imports)]
+use theme::FlTheme;
 use crate::clip_colors::*;
-
-/// The face the Classic rack draws for stored colour `c` in its default palette.
 
 /// The rule of the applied `.flstheme` `fl`.
 pub fn of(fl: &FlTheme) -> ClipColors {
@@ -22,7 +18,7 @@ pub fn of(fl: &FlTheme) -> ClipColors {
 
 #[cfg(test)]
 pub fn drawn(c: Rgb) -> theme::Color {
-    crate::views::rgb(c).mix(Palette::default().name_button, NAME_MIX)
+    crate::views::rgb(c).mix(theme::Palette::default().name_button, NAME_MIX)
 }
 
 #[cfg(test)]

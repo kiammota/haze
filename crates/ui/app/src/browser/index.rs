@@ -103,7 +103,7 @@ impl Index {
 
     /// Number of entries in the finished index.
     #[cfg(test)]
-    pub fn len(&self) -> usize {
+    fn len(&self) -> usize {
         self.done.as_ref().map_or(0, |b| b.entries.len())
     }
 

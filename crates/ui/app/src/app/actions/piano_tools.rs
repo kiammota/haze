@@ -300,10 +300,10 @@ impl App {
             }
             // Turning Apply tempo on writes the tempo on the pad to the project at once (§5).
             TapAct::Apply => {
-                if crate::tapper::toggle_apply() {
-                    if let Some(bpm) = self.state.tapper.count.tempo() {
-                        self.tempo_edit(bpm, None);
-                    }
+                if crate::tapper::toggle_apply()
+                    && let Some(bpm) = self.state.tapper.count.tempo()
+                {
+                    self.tempo_edit(bpm, None);
                 }
             }
             // Held while playing (§6): the engine runs 2 % slower / faster until the release; stopped, it does nothing.

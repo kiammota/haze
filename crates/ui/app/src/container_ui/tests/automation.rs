@@ -121,7 +121,7 @@ fn wrapping_moves_automation_and_links() {
     let ch = a.state.session.project.channels.last().unwrap().index;
     let mix = target::slot(2, 1, target::SLOT_MIX);
     crate::playlist::run(&mut a, Cmd::CreateAutomation(mix, "Mix".into(), 0.5));
-    let p = a.state.session.project.get_mut();
+    let p = a.state.session.project.project_mut_for_test();
     p.patterns[0].controls.push(model::ControlPoint {
         id: model::Id::NONE,
         position: 0,

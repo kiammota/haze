@@ -110,21 +110,23 @@ impl App {
         }
         let s = &mut self.state;
         // "Type to filter": letters typed over the browser start a search.
-        if let Key::Character(c) = key {
-            if (!ctrl || alt) && !c.chars().any(char::is_control) && view::opt(s, view::OPT_TYPE) && self.over_browser()
-            {
-                let s = &mut self.state;
-                s.browser_search_focus = true;
-                let len = search_char_len(&s.browser_search);
-                let mut cursor = s.browser_search_cursor.min(len);
-                let mut anchor = s.browser_search_anchor.map(|a| a.min(len));
-                insert_search_text(&mut s.browser_search, &mut cursor, &mut anchor, c);
-                s.browser_search_cursor = cursor;
-                s.browser_search_anchor = anchor;
-                s.browser_scroll = 0.0;
-                self.invalidate();
-                return true;
-            }
+        if let Key::Character(c) = key
+            && (!ctrl || alt)
+            && !c.chars().any(char::is_control)
+            && view::opt(s, view::OPT_TYPE)
+            && self.over_browser()
+        {
+            let s = &mut self.state;
+            s.browser_search_focus = true;
+            let len = search_char_len(&s.browser_search);
+            let mut cursor = s.browser_search_cursor.min(len);
+            let mut anchor = s.browser_search_anchor.map(|a| a.min(len));
+            insert_search_text(&mut s.browser_search, &mut cursor, &mut anchor, c);
+            s.browser_search_cursor = cursor;
+            s.browser_search_anchor = anchor;
+            s.browser_scroll = 0.0;
+            self.invalidate();
+            return true;
         }
         false
     }

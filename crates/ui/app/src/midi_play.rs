@@ -464,6 +464,92 @@ impl App {
     }
 }
 
+/// The external sync device's transport message (spec §8): with a positive offset it waits that long. `sel` is the
+/// time selection that loops playback.
+pub fn ext_message_in(s: &mut Session, m: Msg, sel: Option<(u32, u32)>) {
+    let off = cfg::offset(&s.settings, Offset::External);
+    if off > 0 {
+        s.ext_pending.push_back((Instant::now() + Duration::from_millis(off as u64), m));
+    } else {
+        ext_apply_in(s, m, (-off) as u32, sel);
+    }
+}
+
+fn transport_message(message: &Msg) -> bool {
+    matches!(message, Msg::Start | Msg::Continue | Msg::Stop | Msg::Spp(_))
+}
+
+/// The external clock's tempo `bpm`, applied at most every `TEMPO_EVERY` when it moved by more than `TEMPO_STEP`;
+/// whether the tempo changed.
+pub fn ext_tempo_in(s: &mut Session, bpm: f64) -> bool {
+    let bpm = (bpm * 100.0).round() / 100.0;
+    let due = s.ext_tempo_at.is_none_or(|t| t.elapsed() >= TEMPO_EVERY);
+    if !(due && (bpm - s.tempo()).abs() > TEMPO_STEP) {
+        return false;
+    }
+    s.ext_tempo_at = Some(Instant::now());
+    let t = bpm.clamp(10.0, 522.0);
+    if s.tempo() == t {
+        return false;
+    }
+    s.set_tempo(t);
+    s.dirty = true;
+    true
+}
+
+/// Start plays from the beginning, Continue resumes, Stop pauses, Song Position Pointer moves the position;
+/// `ahead_ms` starts that far into the song (a negative offset).
+pub fn ext_apply_in(s: &mut Session, m: Msg, ahead_ms: u32, sel: Option<(u32, u32)>) {
+    use crate::transport::State as T;
+    let ppq = u32::from(s.project.ppq.max(1));
+    let ahead = (f64::from(ahead_ms) / 1000.0 * s.tempo() / 60.0 * f64::from(ppq)).round() as u32;
+    match m {
+        Msg::Start => {
+            s.transport.stop();
+            ext_position_in(s, ahead);
+            crate::app::play_in(s, sel, 0);
+        }
+        Msg::Continue => match s.transport.state() {
+            T::Paused => s.transport.resume(),
+            T::Stopped => {
+                if ahead > 0 {
+                    let at = if s.song_mode() { s.song_pos } else { s.pat_pos };
+                    ext_position_in(s, at + ahead);
+                }
+                crate::app::play_in(s, sel, 0);
+            }
+            T::Playing => {}
+        },
+        Msg::Stop => {
+            if s.transport.state() == T::Playing {
+                s.transport.pause();
+            }
+        }
+        Msg::Spp(sixteenths) => {
+            let t = u32::from(sixteenths) * ppq / 4;
+            let running = s.transport.state() == T::Playing;
+            // The position counts from a stop: a paused playback would resume where it paused.
+            s.transport.stop();
+            ext_position_in(s, t);
+            if running {
+                crate::app::play_in(s, sel, 0);
+            }
+        }
+        _ => {}
+    }
+    s.touched.repaint = true;
+}
+
+/// Puts the song position (SONG) or the play-start marker (PAT) at `t` without restarting.
+fn ext_position_in(s: &mut Session, t: u32) {
+    if s.song_mode() {
+        s.song_pos = t;
+        crate::init::apply(s);
+    } else {
+        s.pat_pos = t;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -663,91 +749,5 @@ mod tests {
         // 1 s at the tempo: 24 clocks a beat.
         let want = app.state.tempo() / 60.0 * 24.0;
         assert!((clocks as f64 - want).abs() < want * 0.25, "{clocks} clocks, want about {want}");
-    }
-}
-
-/// The external sync device's transport message (spec §8): with a positive offset it waits that long. `sel` is the
-/// time selection that loops playback.
-pub fn ext_message_in(s: &mut Session, m: Msg, sel: Option<(u32, u32)>) {
-    let off = cfg::offset(&s.settings, Offset::External);
-    if off > 0 {
-        s.ext_pending.push_back((Instant::now() + Duration::from_millis(off as u64), m));
-    } else {
-        ext_apply_in(s, m, (-off) as u32, sel);
-    }
-}
-
-fn transport_message(message: &Msg) -> bool {
-    matches!(message, Msg::Start | Msg::Continue | Msg::Stop | Msg::Spp(_))
-}
-
-/// The external clock's tempo `bpm`, applied at most every `TEMPO_EVERY` when it moved by more than `TEMPO_STEP`;
-/// whether the tempo changed.
-pub fn ext_tempo_in(s: &mut Session, bpm: f64) -> bool {
-    let bpm = (bpm * 100.0).round() / 100.0;
-    let due = s.ext_tempo_at.is_none_or(|t| t.elapsed() >= TEMPO_EVERY);
-    if !(due && (bpm - s.tempo()).abs() > TEMPO_STEP) {
-        return false;
-    }
-    s.ext_tempo_at = Some(Instant::now());
-    let t = bpm.clamp(10.0, 522.0);
-    if s.tempo() == t {
-        return false;
-    }
-    s.set_tempo(t);
-    s.dirty = true;
-    true
-}
-
-/// Start plays from the beginning, Continue resumes, Stop pauses, Song Position Pointer moves the position;
-/// `ahead_ms` starts that far into the song (a negative offset).
-pub fn ext_apply_in(s: &mut Session, m: Msg, ahead_ms: u32, sel: Option<(u32, u32)>) {
-    use crate::transport::State as T;
-    let ppq = u32::from(s.project.ppq.max(1));
-    let ahead = (f64::from(ahead_ms) / 1000.0 * s.tempo() / 60.0 * f64::from(ppq)).round() as u32;
-    match m {
-        Msg::Start => {
-            s.transport.stop();
-            ext_position_in(s, ahead);
-            crate::app::play_in(s, sel, 0);
-        }
-        Msg::Continue => match s.transport.state() {
-            T::Paused => s.transport.resume(),
-            T::Stopped => {
-                if ahead > 0 {
-                    let at = if s.song_mode() { s.song_pos } else { s.pat_pos };
-                    ext_position_in(s, at + ahead);
-                }
-                crate::app::play_in(s, sel, 0);
-            }
-            T::Playing => {}
-        },
-        Msg::Stop => {
-            if s.transport.state() == T::Playing {
-                s.transport.pause();
-            }
-        }
-        Msg::Spp(sixteenths) => {
-            let t = u32::from(sixteenths) * ppq / 4;
-            let running = s.transport.state() == T::Playing;
-            // The position counts from a stop: a paused playback would resume where it paused.
-            s.transport.stop();
-            ext_position_in(s, t);
-            if running {
-                crate::app::play_in(s, sel, 0);
-            }
-        }
-        _ => {}
-    }
-    s.touched.repaint = true;
-}
-
-/// Puts the song position (SONG) or the play-start marker (PAT) at `t` without restarting.
-fn ext_position_in(s: &mut Session, t: u32) {
-    if s.song_mode() {
-        s.song_pos = t;
-        crate::init::apply(s);
-    } else {
-        s.pat_pos = t;
     }
 }

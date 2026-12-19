@@ -4,11 +4,6 @@
 
 //! The interface's side of `crate::smith` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use std::path::{Path, PathBuf};
-use model::{Channel, ChannelKind, Project};
-use crate::plugins::{Plugins, FX_KEY};
-#[allow(unused_imports)]
 use crate::smith::*;
 
 impl crate::app::App {
@@ -23,8 +18,8 @@ impl crate::app::App {
 #[cfg(all(test, feature = "stock-smith"))]
 mod tests {
     use super::*;
+    use model::ChannelKind;
     use crate::app::App;
-    use engine::SharedInstrument;
     use smith::state::{State, RICH};
 
     fn patch() -> Vec<u8> {
@@ -43,7 +38,7 @@ mod tests {
         a.state.session.file = None;
         a.state.session.path = None;
         a.state.session.plugins.available = crate::plugins::builtin();
-        let row = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), SMITH);
+        let row = crate::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), SMITH);
         let ch = &a.state.session.project.channels[row];
         assert_eq!((ch.kind, ch.plugin.as_deref()), (ChannelKind::Plugin, Some(FILE_NAME)));
         assert_eq!(crate::project_plugins::plugin_title(ch).as_deref(), Some(SMITH));

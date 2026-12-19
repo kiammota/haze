@@ -109,7 +109,7 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         let (cx, cy) = (x0 + x, y0 + 70.0);
         let bipolar = LEVELS[k].center().is_some() || many;
         ui.hit(Rect::new(cx - 15.0, cy - 15.0, 30.0, 30.0), Action::Knob(id), s.knob_text(id));
-        super::knob(ui, cx, cy, 13.0, s.knob_at(id, cx, cy, 14.0), bipolar, t.text, t.text_dim);
+        super::knob(ui, cx, cy, 13.0, s.knob_at(id, cx, cy, 14.0), bipolar);
         label(ui, small, cx, y0 + 95.0, 0, t.text_dim, NAMES[k]);
     }
 

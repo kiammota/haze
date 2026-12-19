@@ -44,7 +44,7 @@ fn channel_menu_burn_midi() {
     app.state.set_pattern(cur);
     let ch = app.state.session.project.channels[1].index;
     crate::edit::patterns::pat_mut(&mut app.state.session, cur).notes.push(model::Note::step(ch, 0));
-    let e = &mut app.state.session.project.get_mut().channels[1].misc.echo;
+    let e = &mut app.state.session.project.project_mut_for_test().channels[1].misc.echo;
     (e.feed, e.echoes, e.time) = (0.25, 2, 48.0 / 384.0);
     let Cmd::Rack(c) = burn(&app, 1)[1].2.clone() else { panic!() };
     run(&mut app, c);
@@ -64,7 +64,7 @@ fn custom_channel_button_width() {
         w.children
             .iter()
             .find(|i| i.label.starts_with("Custom"))
-            .map(|i| (i.label.to_string(), i.enabled, i.mark.clone()))
+            .map(|i| (i.label.to_string(), i.enabled, i.mark))
             .unwrap()
     };
     assert_eq!(custom(&app), ("Custom".to_string(), true, Mark::Radio(false)));
@@ -193,10 +193,10 @@ fn options_swing_mix_layer_and_color_for_selected() {
     assert_eq!(trunc(&app), [false; 3]);
 
     // Chokes itself: the lowest group no channel uses, as both words; again: none (§18, measured on the original).
-    for c in app.state.session.project.get_mut().channels.iter_mut() {
+    for c in app.state.session.project.project_mut_for_test().channels.iter_mut() {
         (c.misc.cut, c.misc.cut_by) = (0, 0);
     }
-    app.state.session.project.get_mut().channels[3].misc.cut_by = 1;
+    app.state.session.project.project_mut_for_test().channels[3].misc.cut_by = 1;
     let cut = |app: &App, r: usize| {
         (app.state.session.project.channels[r].misc.cut, app.state.session.project.channels[r].misc.cut_by)
     };
@@ -264,7 +264,7 @@ fn restructuring_keeps_notes_with_their_channel() {
     assert!(n >= 3);
     let name = |app: &App, i: usize| app.state.session.project.channels[i].name.clone();
     let (n1, n2) = (name(&app, 1), name(&app, 2));
-    app.state.session.project.get_mut().patterns[0].notes = vec![model::Note::step(2, 0)];
+    app.state.session.project.project_mut_for_test().patterns[0].notes = vec![model::Note::step(2, 0)];
     clone_rows(&mut app, &[2]);
     assert_eq!(app.state.session.project.channels.len(), n + 1);
     assert_eq!(
@@ -295,7 +295,7 @@ fn select_unused_and_purge_audio_clips() {
     // Rows: 0 sampler with a note, 1 sampler unused, 2 audio clip with a note only, 3 audio clip with a playlist
     // clip, 4 audio clip unused.
     for r in 2..5 {
-        app.state.session.project.get_mut().channels[r].kind = ChannelKind::AudioClip;
+        app.state.session.project.project_mut_for_test().channels[r].kind = ChannelKind::AudioClip;
     }
     let idx = |app: &App, r: usize| app.state.session.project.channels[r].index;
     let (i0, i2, i3) = (idx(&app, 0), idx(&app, 2), idx(&app, 3));
@@ -356,7 +356,7 @@ fn delete_channel_remembers_ok_and_skips_the_box_when_off() {
     // Channels told apart by name (deleting renumbers their indexes).
     let named = || {
         let mut app = App::new(None);
-        for (i, ch) in app.state.session.project.get_mut().channels.iter_mut().enumerate() {
+        for (i, ch) in app.state.session.project.project_mut_for_test().channels.iter_mut().enumerate() {
             ch.name = Some(format!("c{i}"));
         }
         app
@@ -386,7 +386,7 @@ fn delete_channel_remembers_ok_and_skips_the_box_when_off() {
     // Purge: rows 2 to 4 are audio clips, 2 with a note, 3 with a playlist clip, 4 unused.
     let mut app = named();
     for r in 2..5 {
-        app.state.session.project.get_mut().channels[r].kind = ChannelKind::AudioClip;
+        app.state.session.project.project_mut_for_test().channels[r].kind = ChannelKind::AudioClip;
     }
     let (i2, i3) = (app.state.session.project.channels[2].index, app.state.session.project.channels[3].index);
     crate::edit::patterns::pat_mut(&mut app.state.session, 2).notes = vec![Note::step(i2, 0)];
@@ -413,7 +413,7 @@ fn rack_settings_save_and_reopen() {
     clone_rows(&mut app, &[0]);
     delete_step(&mut app, &[2]);
     let s = &mut app.state;
-    s.session.project.get_mut().swing = Some(64);
+    s.session.project.project_mut_for_test().swing = Some(64);
     toggle_lock(&mut s.session, 1);
     set_zipped(&mut s.session, &[2].into());
     set_groups(&mut s.session, &[Group { name: "Drums".into(), members: [0, 2].into() }], None);
@@ -567,7 +567,7 @@ fn auto_zip_empty_channels() {
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         // Rows: 0 Kick, 1 Clap, 2 Hat, 3 Snare, 4 Pluck.
         let pat = |number: u16, notes: Vec<Note>| model::Pattern { number, notes, ..Default::default() };
-        app.state.session.project.get_mut().patterns = vec![
+        app.state.session.project.project_mut_for_test().patterns = vec![
             pat(1, vec![Note::step(0, 0), Note::step(2, 48)]),
             pat(2, vec![Note::step(1, 96)]),
             pat(3, Vec::new()),
@@ -630,7 +630,7 @@ fn restretch_all_fits_the_clips_at_once() {
     use crate::playlist as pl;
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-    app.state.session.project.get_mut().ppq = 96;
+    app.state.session.project.project_mut_for_test().ppq = 96;
     app.state.set_tempo(130.0);
     app.state.playlist.reset();
     app.state.session.song_pos = 0;

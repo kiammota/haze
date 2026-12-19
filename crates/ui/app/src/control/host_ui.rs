@@ -4,12 +4,7 @@
 
 //! The interface's side of `crate::control::host` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use std::collections::HashMap;
-use model::Id;
 use crate::app::App;
-use crate::plugins::{fx_key, fx_of, FX_KEY};
-#[allow(unused_imports)]
 use crate::control::host::*;
 
 impl App {

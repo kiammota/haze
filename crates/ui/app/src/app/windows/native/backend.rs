@@ -67,11 +67,11 @@ impl App {
             }
             return;
         }
-        if let Some(d) = s.detached.iter_mut().find(|d| d.0 == w) {
-            if d.1 != size {
-                d.1 = size;
-                self.mark_detached(Some(w));
-            }
+        if let Some(d) = s.detached.iter_mut().find(|d| d.0 == w)
+            && d.1 != size
+        {
+            d.1 = size;
+            self.mark_detached(Some(w));
         }
     }
 

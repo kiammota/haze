@@ -69,7 +69,6 @@ impl App {
         #[cfg(test)]
         if let Some(bytes) = self.write_project(target.clone(), &mut |_| {}) {
             self.size_notice(bytes);
-            return;
         }
         #[cfg(not(test))]
         self.start_project_save(target);

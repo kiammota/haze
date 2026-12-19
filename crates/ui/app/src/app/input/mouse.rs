@@ -288,14 +288,14 @@ impl App {
                     self.damage_band(HINT_RECT);
                 }
                 Drag::RackPaint { row, on, last } => {
-                    if let Some(k) = views::rack::step_at(&self.state, x) {
-                        if k != last {
-                            for j in last.min(k)..=last.max(k) {
-                                crate::rack::set_step(&mut self.state, row, j, on);
-                            }
-                            self.drag = Some(Drag::RackPaint { row, on, last: k });
-                            self.invalidate();
+                    if let Some(k) = views::rack::step_at(&self.state, x)
+                        && k != last
+                    {
+                        for j in last.min(k)..=last.max(k) {
+                            crate::rack::set_step(&mut self.state, row, j, on);
                         }
+                        self.drag = Some(Drag::RackPaint { row, on, last: k });
+                        self.invalidate();
                     }
                 }
                 Drag::RackSel { from } => {
@@ -601,10 +601,10 @@ impl App {
             // regions have no hover look.
             let mut dirty = Vec::new();
             for (a, r) in [(&self.hover, self.hover_rect), (&hover, rect)] {
-                if let (Some(a), Some(r)) = (a, r) {
-                    if hover_is_visible(a) {
-                        dirty.push(r.outset(3.0));
-                    }
+                if let (Some(a), Some(r)) = (a, r)
+                    && hover_is_visible(a)
+                {
+                    dirty.push(r.outset(3.0));
                 }
             }
             for r in dirty {

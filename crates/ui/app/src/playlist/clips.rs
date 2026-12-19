@@ -134,9 +134,13 @@ pub fn source_for(s: &State, track: u16) -> ClipSource {
     track_info(&s.session, track).and_then(|t| t.clip_lock).unwrap_or_else(|| source(s))
 }
 
-/// A clicked playlist clip's animation key.
-pub fn clip_key(i: usize) -> u64 {
-    crate::motion::key((2u8, i))
+/// The shared animation key for every clip using the same source.
+pub fn source_flash_key(source: ClipSource) -> u64 {
+    let (kind, id) = match source {
+        ClipSource::Pattern(id) => (0u8, id),
+        ClipSource::Channel(id) => (1u8, id),
+    };
+    crate::motion::key((2u8, kind, id))
 }
 
 /// The playlist's snap setting with Main read as the global snap (§4); Events and Markers have no unit, as (none).

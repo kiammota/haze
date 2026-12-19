@@ -100,7 +100,7 @@ fn mixer_box_and_led_copy_paste_set() {
         Cmd::Rack(c) => c,
         c => panic!("{c:?}"),
     };
-    app.state.session.project.get_mut().channels[0].mixer_track = 4;
+    app.state.session.project.project_mut_for_test().channels[0].mixer_track = 4;
     let m = mixer_menu(&app.state, 0, None, 0.0, 0.0);
     assert!(find(&m, "Copy value").enabled && !find(&m, "Paste value").enabled);
     run(&mut app, cmd(&find(&m, "Copy value")));
@@ -156,7 +156,7 @@ fn automation_and_remote_groups_of_the_rack_menus() {
     use crate::typein::Target;
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-    app.state.session.control.settle(app.state.session.project.get_mut());
+    app.state.session.control.settle(app.state.session.project.project_mut_for_test());
     let menu = |app: &App, which: u8| match which {
         0 => knob_menu(
             &app.state,
@@ -193,13 +193,13 @@ fn automation_and_remote_groups_of_the_rack_menus() {
     }
 
     // The swing knob's start value: the project's main swing, one undo step; Remove start value takes it out.
-    app.state.session.project.get_mut().swing = Some(32);
+    app.state.session.project.project_mut_for_test().swing = Some(32);
     let init = entry(&app, 2, crate::init::INIT_LABEL);
     assert!(init.enabled && init.mark == Mark::Check(false));
     crate::playlist::run(&mut app, init.cmd);
     assert_eq!(crate::init::entry(&app.state.session, target::MAIN_SWING).map(|c| c.value), Some(32));
     assert_eq!(entry(&app, 2, crate::init::INIT_LABEL).mark, Mark::Check(true));
-    app.state.session.project.get_mut().swing = Some(100);
+    app.state.session.project.project_mut_for_test().swing = Some(100);
     app.state.set_song_mode(true);
     assert!(crate::init::apply(&mut app.state.session));
     assert_eq!(app.state.session.project.swing, Some(32), "the song starts with it");
@@ -266,10 +266,10 @@ fn swing_mixer_box_and_led_automation_entries() {
     use model::target;
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-    app.state.session.control.settle(app.state.session.project.get_mut());
+    app.state.session.control.settle(app.state.session.project.project_mut_for_test());
     let (row, ch) = (1, app.state.session.project.channels[1].index);
-    app.state.session.project.get_mut().channels[row].mixer_track = 2;
-    app.state.session.project.get_mut().swing = Some(64);
+    app.state.session.project.project_mut_for_test().channels[row].mixer_track = 2;
+    app.state.session.project.project_mut_for_test().swing = Some(64);
     let name = app.state.session.project.channels[row].name.clone().unwrap();
     let actions = [Action::Knob(KnobId::Swing), Action::RackMixer(row), Action::ChannelEnable(row)];
     let menu = |app: &App, a: &Action| {
@@ -329,7 +329,7 @@ fn swing_mixer_box_and_led_automation_entries() {
     assert_eq!(shown(&app, want_target(2, ch), 0.5), "On");
 
     // Set as song start value and Remove start value on the box and the LED; the song start sets them.
-    app.state.session.project.get_mut().init_controls.clear();
+    app.state.session.project.project_mut_for_test().init_controls.clear();
     for a in &actions[1..] {
         let init = entry(&app, a, crate::init::INIT_LABEL);
         assert!(init.enabled && init.mark == Mark::Check(false), "{a:?}");
@@ -337,8 +337,8 @@ fn swing_mixer_box_and_led_automation_entries() {
         assert_eq!(entry(&app, a, crate::init::INIT_LABEL).mark, Mark::Check(true));
     }
     assert_eq!(app.state.session.project.init_controls.iter().map(|c| c.value).collect::<Vec<_>>(), [2, 1]);
-    app.state.session.project.get_mut().channels[row].mixer_track = 5;
-    app.state.session.project.get_mut().channels[row].enabled = false;
+    app.state.session.project.project_mut_for_test().channels[row].mixer_track = 5;
+    app.state.session.project.project_mut_for_test().channels[row].enabled = false;
     app.state.set_song_mode(true);
     assert!(crate::init::apply(&mut app.state.session));
     assert_eq!(
@@ -363,7 +363,7 @@ fn automation_follows_moved_channels() {
     use model::target::{self, CHANNEL_VOLUME};
     let mut app = lock_app();
     crate::playlist::automation_channel(&mut app.state, target::channel(1, CHANNEL_VOLUME), "Vol", Vec::new());
-    let p = app.state.session.project.get_mut();
+    let p = app.state.session.project.project_mut_for_test();
     p.init_controls.push(model::InitControl { head: 0, target: target::channel(1, CHANNEL_VOLUME), value: 1 });
     p.controller_links.push(model::ControllerLink::new(2, 0, target::channel(1, CHANNEL_VOLUME)));
     crate::remote::set_links(

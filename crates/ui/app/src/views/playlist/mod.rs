@@ -314,17 +314,17 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let tick = if f.playing && f.song { f.tick as f32 } else { s.session.song_pos as f32 };
     let x = g.x_of(tick);
     ui.c.fill_rect(pixel_rect(x - 1.0, x + 1.0, grid.y, grid.bottom(), scale), t.playhead);
-    if let Some(clip) = f.clip_gain_drag {
-        if let Some(c) = pl::clips(&s.session).get(clip) {
-            let label = format!("{} dB", crate::clip_handles::text(c, pl::Handle::Gain));
-            let font = Font::new(12);
-            let body = g.body(c);
-            let visible = body.intersect(&grid);
-            if visible.w > 0.0 && visible.h > 0.0 {
-                let r = pl::gain_tooltip_rect(ui.mouse, grid);
-                ui.c.fill_rect(r, ui.t.s(0x20272b));
-                ui.c.text_clip(font, r.x + 6.0, r.y + 3.0, (r.w - 12.0).max(0.0), ui.t.tx(0xffffff), &label);
-            }
+    if let Some(clip) = f.clip_gain_drag
+        && let Some(c) = pl::clips(&s.session).get(clip)
+    {
+        let label = format!("{} dB", crate::clip_handles::text(c, pl::Handle::Gain));
+        let font = Font::new(12);
+        let body = g.body(c);
+        let visible = body.intersect(&grid);
+        if visible.w > 0.0 && visible.h > 0.0 {
+            let r = pl::gain_tooltip_rect(ui.mouse, grid);
+            ui.c.fill_rect(r, ui.t.s(0x20272b));
+            ui.c.text_clip(font, r.x + 6.0, r.y + 3.0, (r.w - 12.0).max(0.0), ui.t.tx(0xffffff), &label);
         }
     }
     ui.c.pop_clip();

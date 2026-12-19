@@ -295,8 +295,10 @@ pub(super) fn overview(ui: &mut Ui, s: &State, over: Rect, total_ticks: f32) {
     let cs = pl::clips(&s.session);
     let k = over.w / total_ticks.max(1.0);
     if !cs.is_empty() {
-        let top = cs.iter().map(|c| c.track).min().unwrap_or(0);
-        let bottom = cs.iter().map(|c| c.track).max().unwrap_or(0);
+        // The overview shows the drag preview, including clips moved beyond the original track range.
+        let tracks = || cs.iter().enumerate().map(|(i, c)| pl::display_clip(s, i, c).track);
+        let top = tracks().min().unwrap_or(0);
+        let bottom = tracks().max().unwrap_or(0);
         let span = f32::from(bottom - top + 1).max(1.0);
         let row_h = ((over.h - 6.0) / span).clamp(1.0, 3.0);
         let mut colors = std::collections::HashMap::new();

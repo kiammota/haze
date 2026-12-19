@@ -65,12 +65,12 @@ fn is_tiling_session(mut var: impl FnMut(&str) -> Option<String>) -> bool {
         }
     }
     for key in ["XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "DESKTOP_SESSION"] {
-        if let Some(value) = var(key) {
-            if value.split([':', ';', ',', ' ']).any(|part| {
+        if let Some(value) = var(key)
+            && value.split([':', ';', ',', ' ']).any(|part| {
                 matches!(part.to_ascii_lowercase().as_str(), "hyprland" | "sway" | "i3" | "i3wm" | "river" | "niri")
-            }) {
-                return true;
-            }
+            })
+        {
+            return true;
         }
     }
     false

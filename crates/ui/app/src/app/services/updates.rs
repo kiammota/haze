@@ -10,10 +10,10 @@ impl App {
             } else {
                 Vec::new()
             };
-            if self.state.playlist.update_lights(&peaks, crate::anim::now()) {
-                if let Some(grid) = self.pl_grid {
-                    self.damage_rect(views::playlist::scroll_parts(&self.state, grid).heads);
-                }
+            if self.state.playlist.update_lights(&peaks, crate::anim::now())
+                && let Some(grid) = self.pl_grid
+            {
+                self.damage_rect(views::playlist::scroll_parts(&self.state, grid).heads);
             }
         }
         // The song looped back to its start: the initial values again (spec: ui/settings-choices.md "Advanced:
@@ -33,56 +33,55 @@ impl App {
         if !now.playing {
             return;
         }
-        if !now.paused && self.state.shown(Win::PianoRoll) {
-            if let Some(g) = self.piano_geom() {
-                let before = views::piano::active_notes(&self.state, old.tick, old.song, &old.sounding);
-                let after = views::piano::active_notes(&self.state, now.tick, now.song, &now.sounding);
-                let notes = piano::notes(&self.state.session);
-                let damage: Vec<_> = before
-                    .iter()
-                    .filter(|i| !after.contains(i))
-                    .chain(after.iter().filter(|i| !before.contains(i)))
-                    .filter_map(|&i| g.note_rect(&notes[i]))
-                    .collect();
-                for r in damage {
-                    self.damage_rect(r);
-                }
+        if !now.paused
+            && self.state.shown(Win::PianoRoll)
+            && let Some(g) = self.piano_geom()
+        {
+            let before = views::piano::active_notes(&self.state, old.tick, old.song, &old.sounding);
+            let after = views::piano::active_notes(&self.state, now.tick, now.song, &now.sounding);
+            let notes = piano::notes(&self.state.session);
+            let damage: Vec<_> = before
+                .iter()
+                .filter(|i| !after.contains(i))
+                .chain(after.iter().filter(|i| !before.contains(i)))
+                .filter_map(|&i| g.note_rect(&notes[i]))
+                .collect();
+            for r in damage {
+                self.damage_rect(r);
             }
         }
         if now.tick != old.tick {
             self.damage_live(Live::Clock);
             let (pl, piano, rack) =
                 (self.state.shown(Win::Playlist), self.state.shown(Win::PianoRoll), self.state.shown(Win::ChannelRack));
-            if now.song && pl {
-                if let Some(g) = self.pl_grid {
-                    self.damage_rect(views::playlist::scroll_parts(&self.state, g).heads);
-                    let pg = crate::playlist::PGeom::new(&self.state, g);
-                    // The playhead line and the ruler's song-position triangle (and the marker lane between them).
-                    let top = g.y - 22.0 - crate::playlist::MARKER_H;
-                    for t in [old.tick, now.tick] {
-                        // The flag's outline reaches x + 10.5 (views/playlist.rs ruler_paint).
-                        let x = pg.x_of(t as f32);
-                        self.damage_rect(Rect::new(x - 8.0, top, 20.0, g.bottom() - top));
-                    }
+            if now.song
+                && pl
+                && let Some(g) = self.pl_grid
+            {
+                self.damage_rect(views::playlist::scroll_parts(&self.state, g).heads);
+                let pg = crate::playlist::PGeom::new(&self.state, g);
+                // The playhead line and the ruler's song-position triangle (and the marker lane between them).
+                let top = g.y - 22.0 - crate::playlist::MARKER_H;
+                for t in [old.tick, now.tick] {
+                    // The flag's outline reaches x + 10.5 (views/playlist.rs ruler_paint).
+                    let x = pg.x_of(t as f32);
+                    self.damage_rect(Rect::new(x - 8.0, top, 20.0, g.bottom() - top));
                 }
             }
-            if piano {
-                if let Some(g) = self.piano_geom() {
-                    let grid = g.grid;
-                    // In song mode the piano roll's playhead is where its pattern plays, while a clip of it does.
-                    let at =
-                        |t: f64| if now.song { piano::pattern_tick_in_song(&self.state.session, t) } else { Some(t) };
-                    let xs: Vec<f32> =
-                        [at(old.tick), at(now.tick)].into_iter().flatten().map(|t| g.x_of(t as f32)).collect();
-                    for &x in &xs {
-                        self.damage_rect(Rect::new(x - 2.0, grid.y, 5.0, grid.h));
-                    }
-                    // A note held while recording grows from the old playhead to the new one (spec: ui/recording.md Â§2).
-                    if let [a, b] = xs[..]
-                        && self.state.session.rec.holding()
-                    {
-                        self.damage_rect(Rect::new(a.min(b) - 2.0, grid.y, (a - b).abs() + 5.0, grid.h));
-                    }
+            if piano && let Some(g) = self.piano_geom() {
+                let grid = g.grid;
+                // In song mode the piano roll's playhead is where its pattern plays, while a clip of it does.
+                let at = |t: f64| if now.song { piano::pattern_tick_in_song(&self.state.session, t) } else { Some(t) };
+                let xs: Vec<f32> =
+                    [at(old.tick), at(now.tick)].into_iter().flatten().map(|t| g.x_of(t as f32)).collect();
+                for &x in &xs {
+                    self.damage_rect(Rect::new(x - 2.0, grid.y, 5.0, grid.h));
+                }
+                // A note held while recording grows from the old playhead to the new one (spec: ui/recording.md Â§2).
+                if let [a, b] = xs[..]
+                    && self.state.session.rec.holding()
+                {
+                    self.damage_rect(Rect::new(a.min(b) - 2.0, grid.y, (a - b).abs() + 5.0, grid.h));
                 }
             }
             if !now.song && rack {

@@ -9,7 +9,7 @@ fn audio_clips_follow_their_channel() {
     use model::{Clip, ClipSource};
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
-    app.state.session.project.get_mut().ppq = 96;
+    app.state.session.project.project_mut_for_test().ppq = 96;
     app.state.set_tempo(130.0);
     app.state.playlist.reset();
     app.state.session.song_pos = 0;
@@ -22,8 +22,8 @@ fn audio_clips_follow_their_channel() {
         pl::arr_mut(&mut app.state.session).clips.push(Clip { window: Some(w), ..Clip::new(0, 1, track, src) });
     }
     let check = |app: &mut App, stretch: [u32; 4], pitch: i32, tempo: f64, want: [u32; 3], what: &str| {
-        app.state.session.project.get_mut().channels[row].sound.stretch = stretch;
-        app.state.session.project.get_mut().channels[row].pitch_cents = pitch;
+        app.state.session.project.project_mut_for_test().channels[row].sound.stretch = stretch;
+        app.state.session.project.project_mut_for_test().channels[row].pitch_cents = pitch;
         app.state.set_tempo(tempo);
         pl::fit_audio(&mut app.state.session);
         let got: Vec<u32> =
@@ -80,7 +80,7 @@ fn audio_clips_follow_their_channel() {
     let got: Vec<u32> = pl::clips(&app.state.session).iter().filter(|c| c.source == src).map(|c| c.length).collect();
     assert_eq!(got, [2000, 1331, 1331], "fitted by the tick");
     assert!(!app.unsaved(), "a fit is not an edit");
-    app.state.session.project.get_mut().channels[row].sound.stretch = [0; 4];
+    app.state.session.project.project_mut_for_test().channels[row].sound.stretch = [0; 4];
     app.tick();
     assert!(app.unsaved(), "a stretch edit is");
     let _ = std::fs::remove_file(&wav);
@@ -94,23 +94,23 @@ fn audio_clips_fit_the_bars_beat() {
     use crate::playlist as pl;
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
-    app.state.session.project.get_mut().ppq = 96;
+    app.state.session.project.project_mut_for_test().ppq = 96;
     app.state.set_tempo(140.0);
     app.state.playlist.reset();
     app.state.session.song_pos = 0;
     let wav = std::env::temp_dir().join(format!("app-fit-bar-{}.wav", std::process::id()));
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &vec![0.25; 2 * 176400]).unwrap();
-    app.state.session.project.get_mut().bar = Some((3, 2));
+    app.state.session.project.project_mut_for_test().bar = Some((3, 2));
     pl::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
     let row = app.state.session.project.channels.len() - 1;
     let len = |app: &App| pl::clips(&app.state.session).last().unwrap().length;
     assert_eq!(len(&app), 448, "3/8");
     for (bar, want) in [(Some((4, 4)), 896), (Some((3, 8)), 1792), (Some((5, 3)), 672), (Some((3, 2)), 448)] {
-        app.state.session.project.get_mut().bar = bar;
+        app.state.session.project.project_mut_for_test().bar = bar;
         pl::fit_audio(&mut app.state.session);
         assert_eq!(len(&app), want, "{bar:?}");
     }
-    app.state.session.project.get_mut().channels[row].sound.stretch = [488f32.to_bits(), 0, 0, 0];
+    app.state.session.project.project_mut_for_test().channels[row].sound.stretch = [488f32.to_bits(), 0, 0, 0];
     pl::fit_audio(&mut app.state.session);
     assert_eq!(len(&app), 244, "TIME 0:10:04 in 3/8");
     let _ = std::fs::remove_file(&wav);
@@ -123,7 +123,7 @@ fn playlist_paints_other_bars() {
     use crate::playlist as pl;
     let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
     let (mut app, _, _, _) = ruler_app(&mut c);
-    app.state.session.project.get_mut().bar = Some((3, 2));
+    app.state.session.project.project_mut_for_test().bar = Some((3, 2));
     pl::add_marker(
         &mut app.state.session,
         model::TimeMarker {
@@ -207,7 +207,7 @@ fn playlist_quantize_and_export_tracks() {
     ];
     // Each channel plays a note so the tracks make sound.
     let ch = app.state.session.project.channels[0].index;
-    app.state.session.project.get_mut().patterns[0].notes =
+    app.state.session.project.project_mut_for_test().patterns[0].notes =
         vec![model::Note { length: ppq, ..model::Note::step(ch, 0) }];
     let m = pl::run(&mut app, pl::Cmd::QuantizeStarts).unwrap();
     assert!(m.contains("moved 2"), "{m}");
@@ -257,7 +257,7 @@ fn playlist_arrangements() {
     app.state.playlist.edit.as_mut().unwrap().text = "Verse".into();
     pl::commit_edit(&mut app.state);
     assert_eq!(pl::arrangement_name(&app.state.session), "Verse");
-    app.state.session.project.get_mut().arrangement_mut().unwrap().clips.push(Clip::new(
+    app.state.session.project.project_mut_for_test().arrangement_mut().unwrap().clips.push(Clip::new(
         bar,
         bar,
         1,
@@ -481,7 +481,7 @@ fn automatic_crossfades_follow_the_clips() {
     let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
     let (mut app, _, _, _) = ruler_app(&mut c);
     app.state.playlist_bar_w = 400.0;
-    app.state.session.project.get_mut().auto_crossfades = Some(true);
+    app.state.session.project.project_mut_for_test().auto_crossfades = Some(true);
     app.state.set_tempo(130.0);
     let wav = std::env::temp_dir().join(format!("app-crossfades-{}.wav", std::process::id()));
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.5; 2 * 96000]).unwrap();

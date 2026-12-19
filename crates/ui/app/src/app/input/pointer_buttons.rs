@@ -183,7 +183,7 @@ impl App {
                 return;
             }
             if let Some(Action::Dlg(h)) = action {
-                if self.acts_on_release(&Action::Dlg(h.clone())) {
+                if self.acts_on_release(&Action::Dlg(h)) {
                     self.armed = Some(Action::Dlg(h));
                 } else {
                     self.dialog_click(h);
@@ -369,15 +369,15 @@ impl App {
         if let Some(Action::InlinePlugin(row)) = action {
             return self.inline_input(row, InlineInput::Down(lemon_sampler::editor::Btn::Middle, false));
         }
-        if let Some(Action::Mix(h)) = action {
-            if crate::mixer::middle(self, h) {
-                return self.invalidate();
-            }
+        if let Some(Action::Mix(h)) = action
+            && crate::mixer::middle(self, h)
+        {
+            return self.invalidate();
         }
-        if let Some(Action::BrowserRow(i)) = action {
-            if self.browser_row_middle(i) {
-                return;
-            }
+        if let Some(Action::BrowserRow(i)) = action
+            && self.browser_row_middle(i)
+        {
+            return;
         }
         // Knobs, faders and sliders go back to their default (spec: ui/knobs.md "Owner decisions").
         if let Some(c) = action.as_ref().and_then(crate::knobs::Control::of) {
@@ -517,10 +517,8 @@ impl App {
                 self.armed_right = toolbar_right(a).map(|run| (a.clone(), run));
                 return self.invalidate();
             }
-            Some(Action::BrowserRow(i)) => {
-                if self.params_browser_right(*i, x, y) || self.browser_row_menu(*i, x, y) {
-                    return;
-                }
+            Some(Action::BrowserRow(i)) if (self.params_browser_right(*i, x, y) || self.browser_row_menu(*i, x, y)) => {
+                return;
             }
             _ => {}
         }
@@ -538,15 +536,15 @@ impl App {
         if let Some(Action::Scrollbar(t)) = action {
             return self.scrollbar_press(t, true);
         }
-        if let Some(a) = action.as_ref() {
-            if self.rack_right(a) || self.container_right(a) {
-                return self.invalidate();
-            }
+        if let Some(a) = action.as_ref()
+            && (self.rack_right(a) || self.container_right(a))
+        {
+            return self.invalidate();
         }
-        if let Some(Action::Mix(h)) = action {
-            if crate::mixer::right(self, h) {
-                return self.invalidate();
-            }
+        if let Some(Action::Mix(h)) = action
+            && crate::mixer::right(self, h)
+        {
+            return self.invalidate();
         }
         // The tempo display (spec: ui/tempo-menu.md).
         if action == Some(Action::Tempo) {

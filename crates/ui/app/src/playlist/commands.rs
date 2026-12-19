@@ -483,7 +483,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             None
         }
         Cmd::ClipRandomColor(i) => {
-            let Some(src) = clips(&s.session).get(i).map(|c| c.source) else { return None };
+            let src = clips(&s.session).get(i).map(|c| c.source)?;
             let seed = (clips(&s.session).len() as u32).wrapping_mul(2654435761).wrapping_add(i as u32 * 40503);
             let rgb = hsl_rgb((seed % 360) as f32, 0.45, 0.45);
             let color = crate::control::command::color_text(Some(rgb));
@@ -622,9 +622,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         }
         Cmd::ArrDelete => Some("The only arrangement cannot be deleted".into()),
         Cmd::ArrMerge(n) => {
-            let Some(other) = s.session.project.arrangements.iter().find(|a| a.number == n).cloned() else {
-                return None;
-            };
+            let other = s.session.project.arrangements.iter().find(|a| a.number == n).cloned()?;
             arr_edit(s, ARRANGER_EDIT, |s| {
                 let a = arr_mut(&mut s.session);
                 // Copies: the other arrangement keeps its clips.

@@ -4,19 +4,13 @@
 
 //! The interface's side of `crate::container` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use crate::knobs::KnobUi;
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
 pub use crate::edit::container::*;
-use engine::chain::{self, Chain};
-use model::target::{self, Target as Auto, MEMBER_IDS, MEMBER_WET};
-use model::{Id, Project, SlotPlugin};
+use model::target::MEMBER_IDS;
 use crate::app::{App, State, Win};
 use crate::knobs::KnobId;
 use crate::playlist::{Cmd, PItem, Popup};
-use crate::plugins::{fx_key, fx_of, Hosted, Plugins, FX_KEY, MEMBER_KEY};
-#[allow(unused_imports)]
+use crate::plugins::{fx_key, fx_of};
 use crate::container::*;
 
 /// Shows the window of the container at place (`t`, `slot`).
@@ -42,10 +36,10 @@ pub fn put_level(s: &mut State, t: u16, k: u8, id: u32, wet: bool, v: f32) {
 
 /// The open list's level knob shows `v` until the chain plays it (`put_level`).
 pub fn show_level(s: &mut State, t: u16, k: u8, id: u32, wet: bool, v: f32) {
-    if s.container.at == (t, k) {
-        if let Some(l) = s.container.live.get_mut(&id) {
-            *(if wet { &mut l.0 } else { &mut l.1 }) = v;
-        }
+    if s.container.at == (t, k)
+        && let Some(l) = s.container.live.get_mut(&id)
+    {
+        *(if wet { &mut l.0 } else { &mut l.1 }) = v;
     }
 }
 

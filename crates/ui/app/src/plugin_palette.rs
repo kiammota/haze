@@ -598,7 +598,7 @@ mod tests {
 
     fn type_text(app: &mut App, t: &str) {
         for c in t.chars() {
-            let k = if c == ' ' { Key::Named(NamedKey::Space) } else { Key::Character(c.to_string().into()) };
+            let k = if c == ' ' { Key::Named(NamedKey::Space) } else { Key::Character(c.to_string()) };
             app.key(&k, false, false);
         }
     }

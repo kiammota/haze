@@ -625,7 +625,7 @@ mod tests {
     fn app() -> App {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        app.state.session.project.get_mut().patterns[0].notes.push(Note::step(0, 0));
+        app.state.session.project.project_mut_for_test().patterns[0].notes.push(Note::step(0, 0));
         app.state.set_song_mode(false);
         app
     }
@@ -636,7 +636,7 @@ mod tests {
     fn opens_with_the_last_choices() {
         let mut empty = App::new(None);
         empty.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        empty.state.session.project.get_mut().patterns[0].notes.clear();
+        empty.state.session.project.project_mut_for_test().patterns[0].notes.clear();
         empty.state.set_song_mode(false);
         empty.act(crate::app::Action::MenuItem(0, FILE_EXPORT));
         assert!(form(&empty).is_none());

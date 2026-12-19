@@ -15,10 +15,10 @@ pub(super) fn shown_on_band(ui: &Ui, s: &State, id: crate::knobs::KnobId, cx: f3
 /// Main volume (project value; spec: audio/mixer.md "Main volume").
 pub(super) fn volume(ui: &mut Ui, c: &Ctx) {
     use crate::knobs::KnobId;
-    let (t, a, s) = (ui.t, c.a, c.s);
+    let (a, s) = (c.a, c.s);
     ui.hit(a.span(303.0, 337.0, 45.0, 77.0), Action::Knob(KnobId::MasterVol), s.knob_text(KnobId::MasterVol));
     let shown = shown_on_band(ui, s, KnobId::MasterVol, a.x(319.0), a.y(61.0));
-    super::super::knob(ui, a.x(319.0), a.y(61.0), 14.0, shown, false, t.glyph, t.button_hi);
+    super::super::knob(ui, a.x(319.0), a.y(61.0), 14.0, shown, false);
 }
 
 /// Main pitch (project value; spec: audio/voice-levels.md).
@@ -28,7 +28,7 @@ pub(super) fn pitch(ui: &mut Ui, c: &Ctx) {
     ui.hit(a.span(340.0, 376.0, 45.0, 77.0), Action::Knob(KnobId::MasterPitch), s.knob_text(KnobId::MasterPitch));
     let (cx, cy) = (a.x(358.0), a.y(61.0));
     let shown = shown_on_band(ui, s, KnobId::MasterPitch, cx, cy);
-    super::super::knob(ui, cx, cy, 14.0, shown, true, t.glyph, t.button_hi);
+    super::super::knob(ui, cx, cy, 14.0, shown, true);
     for k in 0..20 {
         let ang = 0.75 * std::f32::consts::PI + 1.5 * std::f32::consts::PI * k as f32 / 19.0;
         ui.c.fill_circle(cx + 17.5 * ang.cos(), cy + 17.5 * ang.sin(), 0.7, t.glyph_dim);

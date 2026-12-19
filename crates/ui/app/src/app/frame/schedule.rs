@@ -1,7 +1,6 @@
 use crate::app::*;
 
 impl App {
-    /// Repaint window `w` only (with its resize zones), or everything when it is not shown.
     // ---------------------------------------------------------------- CPU panel and Plugin performance monitor
 
     /// The CPU panel's right-click menu (spec: ui/main-window.md §13).

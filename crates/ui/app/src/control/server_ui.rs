@@ -4,12 +4,7 @@
 
 //! The interface's side of `crate::control::server` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use std::io::{BufRead, BufReader, Write};
-use std::sync::mpsc::{channel, Receiver, Sender};
 use super::rpc::Client;
-use super::Level;
-#[allow(unused_imports)]
 use crate::control::server::*;
 
 impl crate::app::App {

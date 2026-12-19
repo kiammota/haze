@@ -15,8 +15,8 @@ impl Rows {
         let row_h = snap(f64::from(s.playlist.row_h.clamp(ROW_MIN, ROW_MAX)));
         let mut top = [0.0; TRACKS as usize + 1];
         let (mut y, mut collapsed) = (0.0, false);
-        for t in 0..usize::from(TRACKS) {
-            top[t] = y;
+        for (t, top_at) in top.iter_mut().take(usize::from(TRACKS)).enumerate() {
+            *top_at = y;
             let tr = tracks.get(t);
             let grouped = t > 0 && tr.is_some_and(|x| x.grouped);
             if !grouped {

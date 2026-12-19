@@ -7,10 +7,8 @@
 //! happens to them (`EditorEvent`); `EditorHost::sync` replays that before every call here, so a window moves and goes
 //! with its instance. The editor holds its plugin, so an instance whose window is open lives until the window closes.
 
-#![allow(unused_imports)]
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::path::PathBuf;
 
 use host::SharedPlugin;
 #[cfg(plugin_windows)]
@@ -111,10 +109,10 @@ impl Editor {
         }
         #[cfg(plugin_windows)]
         {
-            if let (Some(plugin), true) = (self.plugin.take(), self.window.is_some()) {
-                if let Ok(mut p) = plugin.lock() {
-                    p.close_editor();
-                }
+            if let (Some(plugin), true) = (self.plugin.take(), self.window.is_some())
+                && let Ok(mut p) = plugin.lock()
+            {
+                p.close_editor();
             }
             self.window = None;
             self.link = None;
@@ -816,10 +814,10 @@ impl EditorHost {
         }
         #[cfg(all(plugin_windows, target_os = "linux"))]
         for row in std::mem::take(&mut self.reopen) {
-            if let Some(info) = info(row) {
-                if let Err(err) = self.open_window(pl, row, info) {
-                    eprintln!("haze: could not reopen plugin editor: {err}");
-                }
+            if let Some(info) = info(row)
+                && let Err(err) = self.open_window(pl, row, info)
+            {
+                eprintln!("haze: could not reopen plugin editor: {err}");
             }
         }
         let mut close: Vec<usize> = Vec::new();
@@ -848,8 +846,7 @@ impl EditorHost {
             }
         }
         for (&row, h) in &mut pl.hosted {
-            #[cfg_attr(not(plugin_windows), allow(unused_mut, unused_variables))]
-            let mut ed = self.editors.get_mut(&row);
+            let ed = self.editors.get_mut(&row);
             let open = ed.as_ref().is_some_and(|e| e.open());
             #[cfg(plugin_windows)]
             let window = ed.as_deref().and_then(|e| e.window.as_ref().map(|w| (w, e.linked())));
@@ -877,7 +874,7 @@ impl EditorHost {
                 close.push(row);
             }
             #[cfg(plugin_windows)]
-            if let Some(Editor { window: Some(w), link, .. }) = ed.as_deref_mut() {
+            if let Some(Editor { window: Some(w), link, .. }) = ed {
                 if let Some(i) = info(row) {
                     w.set_info(i);
                 }
@@ -1183,8 +1180,7 @@ mod frame_tests {
     #[test]
     fn editor_windows_open_through_the_frames_given() {
         let log: Log = Default::default();
-        let mut host = EditorHost::default();
-        host.frames = Box::new(Recording(log.clone()));
+        let mut host = EditorHost { frames: Box::new(Recording(log.clone())), ..Default::default() };
         let mut pl = Plugins::default();
         pl.owner = 1;
         pl.scale = 1.0;

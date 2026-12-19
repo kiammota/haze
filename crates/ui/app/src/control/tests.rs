@@ -14,8 +14,8 @@ use crate::app::App;
 fn app() -> App {
     let mut a = App::new(None);
     a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-    a.state.session.project.get_mut().arrangements = vec![flp::project::default_arrangement()];
-    a.state.session.control.settle(a.state.session.project.get_mut());
+    a.state.session.project.project_mut_for_test().arrangements = vec![flp::project::default_arrangement()];
+    a.state.session.control.settle(a.state.session.project.project_mut_for_test());
     a
 }
 
@@ -50,7 +50,7 @@ fn round_trip(a: &mut App, c: Value) -> Vec<Value> {
     let steps = a.state.session.history.at();
     let what = c.to_string();
     let r = apply(&mut a.state, &test_client(), None, vec![cmd(c)]).unwrap_or_else(|e| panic!("{what}: {e}"));
-    a.state.session.control.settle(a.state.session.project.get_mut());
+    a.state.session.control.settle(a.state.session.project.project_mut_for_test());
     let after = reading(a);
     assert_ne!(before, after, "{what} changes something");
     assert_eq!(a.state.session.history.at(), steps + 1, "{what} is one step");
@@ -180,7 +180,7 @@ fn adding_or_deleting_a_track_keeps_the_lights() {
     let mut a = app();
     let tr = ids(&a).1;
     let n = a.state.session.project.mixer.len();
-    for (i, m) in a.state.session.project.get_mut().mixer.iter_mut().enumerate() {
+    for (i, m) in a.state.session.project.project_mut_for_test().mixer.iter_mut().enumerate() {
         (m.enabled, m.armed) = (i == 0 || i == 3 || i + 2 == n, i == 4);
     }
     // `to` with the lights of the tracks in `now` as they are there.
@@ -196,7 +196,7 @@ fn adding_or_deleting_a_track_keeps_the_lights() {
         let before = a.state.session.project.mixer.clone();
         apply(&mut a.state, &test_client(), None, vec![cmd(c)]).unwrap();
         // A solo after it, and an arm switch.
-        for m in a.state.session.project.get_mut().mixer.iter_mut().skip(1) {
+        for m in a.state.session.project.project_mut_for_test().mixer.iter_mut().skip(1) {
             (m.enabled, m.armed) = (!m.enabled, !m.armed);
         }
         let after = a.state.session.project.mixer.clone();
@@ -279,7 +279,7 @@ fn rack_edits_are_one_step_each() {
     });
     // Two channels on one track: the second one moves to a free one.
     let t = a.state.session.project.channels[0].mixer_track;
-    a.state.session.project.get_mut().channels[1].mixer_track = t;
+    a.state.session.project.project_mut_for_test().channels[1].mixer_track = t;
     check(&mut a, "free track", &|a| {
         crate::rack::run(a, crate::rack::RCmd::AssignFreeSel);
     });
@@ -380,7 +380,8 @@ fn steps_paint_as_one_step_and_notes_keep_their_values() {
     let mut first = p.pattern(1).unwrap().notes[0];
     first.fine_pitch = 100;
     first.release = 9;
-    a.state.session.project.get_mut().patterns.iter_mut().find(|q| q.number == 1).unwrap().notes[0] = first;
+    a.state.session.project.project_mut_for_test().patterns.iter_mut().find(|q| q.number == 1).unwrap().notes[0] =
+        first;
     let kick = a.state.session.project.channels[0].id.0;
     let notes: Vec<Value> = a
         .state
@@ -410,7 +411,7 @@ fn automation_points_undo_and_redo() {
     let mut a = app();
     let pts = vec![model::AutoPoint::new(0.0, 0.2), model::AutoPoint::new(4.0, 0.8)];
     let row = crate::playlist::automation_channel(&mut a.state, model::target::TEMPO, "Tempo", pts);
-    a.state.session.control.settle(a.state.session.project.get_mut());
+    a.state.session.control.settle(a.state.session.project.project_mut_for_test());
     let ch = a.state.session.project.channels[row].id.0;
     round_trip(
         &mut a,
@@ -468,7 +469,7 @@ fn set_project_checks_its_values() {
     assert!(bad(json!({"op": "set_project", "steps": 17})).contains("steps"));
     assert!(bad(json!({"op": "set_project", "panning_law": "square"})).contains("panning_law"));
     // A bar value the project already has is kept, even out of the range.
-    a.state.session.project.get_mut().bar = Some((40, 4));
+    a.state.session.project.project_mut_for_test().bar = Some((40, 4));
     apply(&mut a.state, &test_client(), None, vec![cmd(json!({"op": "set_project", "beats": 40, "steps": 2}))])
         .unwrap();
     assert_eq!(a.state.session.project.bar(), (40, 2));
@@ -563,7 +564,7 @@ fn the_interface_and_the_commands_share_one_history() {
     let mut a = app();
     let kick = ids(&a).0[0];
     crate::history::knob(&mut a.state.session, crate::knobs::KnobId::ChanVol(0), false);
-    a.state.session.project.get_mut().channels[0].volume = 0.3;
+    a.state.session.project.project_mut_for_test().channels[0].volume = 0.3;
     apply(&mut a.state, &test_client(), None, vec![cmd(json!({"op": "set_channel", "channel": kick, "volume": 0.6}))])
         .unwrap();
     assert_eq!(crate::history_ui::undo(&mut a.state).as_deref(), Some("Test: channel settings"));
@@ -592,7 +593,7 @@ fn ids_stay_with_their_things() {
     assert_eq!(a.state.session.project.channels[1].name.as_deref(), Some("Still me"));
     // The interface's edits keep them too: a clone gets a new id, the original keeps its own.
     crate::rack::clone_rows(&mut a, &[0]);
-    a.state.session.control.settle(a.state.session.project.get_mut());
+    a.state.session.control.settle(a.state.session.project.project_mut_for_test());
     assert_eq!(a.state.session.project.channels[0].id.0, ch[0]);
     assert!(!ch.contains(&a.state.session.project.channels[1].id.0), "the clone's id is new");
     // A deleted channel's id names nothing; an undo brings it back with its id.
@@ -612,9 +613,9 @@ fn ids_are_not_an_unsaved_change() {
     a.mark_saved();
     assert!(!a.unsaved());
     let first = a.state.session.project.channels[0].clone();
-    a.state.session.project.get_mut().channels.push(first);
-    a.state.session.control.settle(a.state.session.project.get_mut());
-    a.state.session.project.get_mut().channels.pop();
+    a.state.session.project.project_mut_for_test().channels.push(first);
+    a.state.session.control.settle(a.state.session.project.project_mut_for_test());
+    a.state.session.project.project_mut_for_test().channels.pop();
     assert!(!a.unsaved(), "a copy's new id alone changes nothing");
 }
 
@@ -688,7 +689,7 @@ fn events_tell_clients_what_changed() {
     );
     assert_eq!(newest, ev[0].seq);
     // An edit in the interface is an event on the next tick.
-    a.state.session.project.get_mut().channels[0].volume = 0.1;
+    a.state.session.project.project_mut_for_test().channels[0].volume = 0.1;
     a.state.session.dirty = true;
     a.tick();
     let (ev, _) = a.state.session.control.events_since(newest);
@@ -780,7 +781,7 @@ fn notes_name_their_ids() {
     let mut a = app();
     let (ch, _, pa) = ids(&a);
     let s = &mut a.state.session;
-    s.control.settle(s.project.get_mut());
+    s.control.settle(s.project.project_mut_for_test());
     let r = apply(&mut a.state, &test_client(), None, vec![cmd(json!({"op": "add_notes", "pattern": pa[0], "notes": [{"channel": ch[0], "position": 0}, {"channel": ch[1], "position": 96}]}))]).unwrap();
     let made: Vec<u32> = r[0]["notes"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as u32).collect();
     assert_eq!(made.len(), 2);
@@ -981,7 +982,7 @@ fn saving_asks_the_user_unless_headless() {
 #[test]
 fn a_first_clip_makes_the_playlist_and_its_undo_takes_it_away() {
     let mut a = app();
-    a.state.session.project.get_mut().arrangements.clear();
+    a.state.session.project.project_mut_for_test().arrangements.clear();
     let pat = ids(&a).2[0];
     let r = round_trip(&mut a, json!({"op": "add_clip", "track": 1, "position": 0, "pattern": pat}));
     assert!(r[0]["clip"].as_u64().is_some());
@@ -995,7 +996,7 @@ fn ui_round_trip(a: &mut App, name: &str, f: impl FnOnce(&mut App)) {
     let before = reading(a);
     let steps = a.state.session.history.at();
     f(a);
-    a.state.session.control.settle(a.state.session.project.get_mut());
+    a.state.session.control.settle(a.state.session.project.project_mut_for_test());
     let after = reading(a);
     assert_ne!(before, after, "{name} changes something");
     assert_eq!(a.state.session.history.at(), steps + 1, "{name} is one step");
@@ -1075,7 +1076,7 @@ fn the_mixer_s_edits_are_undoable() {
         run(a, MCmd::AddEffect(0, 0));
     });
     run(&mut a, MCmd::AddEffect(0, 0));
-    a.state.session.control.settle(a.state.session.project.get_mut());
+    a.state.session.control.settle(a.state.session.project.project_mut_for_test());
     ui_round_trip(&mut a, "Move effect", |a| {
         run(a, MCmd::SlotMove(0, 1));
     });
@@ -1098,7 +1099,7 @@ fn the_mixer_s_edits_are_undoable() {
     assert_eq!(a.state.session.history.at(), steps, "a click without a drag");
     ui_round_trip(&mut a, "Mixer track volume", |a| {
         crate::control::edit_press(&mut a.state.session, "Mixer track volume", command::Region::Track(1));
-        a.state.session.project.get_mut().mixer[1].volume = Some(0.3);
+        a.state.session.project.project_mut_for_test().mixer[1].volume = Some(0.3);
         crate::history::settle(&mut a.state.session);
     });
 }
@@ -1461,7 +1462,7 @@ fn preset_loads_are_undo_steps() {
     let mut h = crate::plugins::Hosted::new(knob.clone());
     h.owner = a.state.session.project.channels[0].id;
     a.state.session.plugins.hosted.insert(0, h);
-    a.state.session.project.get_mut().channels[0].name = Some("808 Snare".into());
+    a.state.session.project.project_mut_for_test().channels[0].name = Some("808 Snare".into());
     a.params_tick();
     let dir = std::env::temp_dir().join(format!("os-preset-undo-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -1496,7 +1497,7 @@ fn preset_loads_are_undo_steps() {
     assert_eq!(a.state.session.history.at(), steps + 2, "the same preset again changes nothing");
 
     // The channel moves without a step of its own: the instance follows it, and so does the undo.
-    a.state.session.project.get_mut().channels.swap(0, 1);
+    a.state.session.project.project_mut_for_test().channels.swap(0, 1);
     a.follow_ids(true, false);
     assert!(a.state.session.plugins.hosted.contains_key(&1));
     assert_eq!(crate::history_ui::undo(&mut a.state).as_deref(), Some(command::PLUGIN_PRESET));
@@ -1634,15 +1635,12 @@ fn a_hosted_slots_scaling_and_help() {
     let scaling = |a: &App| slot_menu(a, 0, 0.0, 0.0).items.into_iter().find(|i| i.label == "Scaling").unwrap();
     let m = scaling(&a);
     assert!(m.enabled);
-    let marks: Vec<_> = m.children.iter().map(|i| (i.label.to_string(), i.mark.clone())).collect();
+    let marks: Vec<_> = m.children.iter().map(|i| (i.label.to_string(), i.mark)).collect();
     assert_eq!(marks[0], ("Main".into(), Mark::Radio(true)));
     assert_eq!(marks[2], ("125%".into(), Mark::Radio(false)));
     assert_eq!(m.children[2].cmd, Cmd::Mixer(MCmd::SlotScale(0, Some(125))));
     run(&mut a, MCmd::SlotScale(0, Some(125)));
-    assert_eq!(
-        (a.state.session.plugins.scale_for(fx, 1.0), scaling(&a).children[2].mark.clone()),
-        (1.25, Mark::Radio(true))
-    );
+    assert_eq!((a.state.session.plugins.scale_for(fx, 1.0), scaling(&a).children[2].mark), (1.25, Mark::Radio(true)));
     run(&mut a, MCmd::SlotScale(0, None));
     assert_eq!(a.state.session.plugins.scale_for(fx, 1.5), 1.5, "Main");
     assert_eq!(
@@ -1676,7 +1674,7 @@ fn a_write_reaches_playback_with_no_flag_set() {
     }
     let n = a.state.session.transport.updates_for_tests();
     a.state.session.dirty = false;
-    a.state.session.project.get_mut().main_volume = Some(1234);
+    a.state.session.project.project_mut_for_test().main_volume = Some(1234);
     a.tick();
     assert_eq!(a.state.session.transport.updates_for_tests(), n + 1);
     a.tick();
@@ -1811,11 +1809,11 @@ fn adds_and_moves_undo_by_their_inverse() {
         let what = c.to_string();
         let before = ids(&a);
         let r = apply(&mut a.state, &test_client(), None, vec![cmd(c)]).unwrap();
-        a.state.session.control.settle(a.state.session.project.get_mut());
+        a.state.session.control.settle(a.state.session.project.project_mut_for_test());
         let after = ids(&a);
         // The pattern length box makes no step (`ui/undo-steps.md`).
         let l = Some(length(&a).unwrap_or(0) + 96);
-        a.state.session.project.get_mut().patterns[0].length = l;
+        a.state.session.project.project_mut_for_test().patterns[0].length = l;
         crate::history_ui::undo(&mut a.state).unwrap();
         assert_eq!(ids(&a), before, "{what} undone");
         assert_eq!(length(&a), l, "{what}: its undo leaves the pattern's length");
@@ -1951,7 +1949,7 @@ fn undo_knob_tweaks_off_covers_the_mixer_track_box_and_the_tempo() {
     a.channel_control(0, crate::history::ChannelControl::Track, |c| c.mixer_track = 3);
     let mut press = App::new(None);
     press.act(crate::app::Action::Tempo);
-    let none = press.state.session.history.len() == 0;
+    let none = press.state.session.history.is_empty();
     crate::prefs::set_check(&crate::prefs::UNDO_KNOB_TWEAKS, true);
     assert_eq!(a.state.session.project.channels[0].mixer_track, 3);
     assert_eq!(a.state.session.history.at(), steps, "the mixer track box");
@@ -2154,8 +2152,8 @@ fn a_delete_s_undo_puts_back_what_it_took_with_its_ids() {
     let (ch, _, pa) = ids(&a);
     assert!(pa.len() >= 3);
     let s = &mut a.state.session;
-    s.control.settle(s.project.get_mut());
-    s.project.get_mut().channels[0].layer_children = vec![1, 2];
+    s.control.settle(s.project.project_mut_for_test());
+    s.project.project_mut_for_test().channels[0].layer_children = vec![1, 2];
     for &p in &pa[..2] {
         let notes = json!([{"channel": ch[0], "position": 0}, {"channel": ch[1], "position": 48}, {"channel": ch[2], "position": 96}, {"channel": ch[1], "position": 144}]);
         apply(&mut a.state, &test_client(), None, vec![cmd(json!({"op": "add_notes", "pattern": p, "notes": notes}))])
@@ -2215,7 +2213,8 @@ fn a_delete_s_undo_puts_back_what_it_took_with_its_ids() {
         ],
     )
     .unwrap();
-    let mixer = |a: &App| -> Vec<(u32, u16, Vec<u16>, Vec<(u16, f64)>)> {
+    type MixerSnapshot = Vec<(u32, u16, Vec<u16>, Vec<(u16, f64)>)>;
+    let mixer = |a: &App| -> MixerSnapshot {
         a.state
             .session
             .project
@@ -2248,10 +2247,10 @@ fn every_project_knob_turns_through_its_command() {
     let out = a.state.session.project.channels.len() - 1;
     // Row 0 as an automation clip, with its clip.
     let ch = a.state.session.project.channels[0].index;
-    a.state.session.project.get_mut().channels[0].kind = model::ChannelKind::Automation;
-    a.state.session.project.get_mut().automations.push(flp::project::untargeted_automation(ch, 0.5, 4.0));
+    a.state.session.project.project_mut_for_test().channels[0].kind = model::ChannelKind::Automation;
+    a.state.session.project.project_mut_for_test().automations.push(flp::project::untargeted_automation(ch, 0.5, 4.0));
     let t = a.state.session.project.mixer.iter().position(|m| m.index == 1).unwrap();
-    a.state.session.project.get_mut().mixer[t].routes = vec![0];
+    a.state.session.project.project_mut_for_test().mixer[t].routes = vec![0];
     let knobs = [
         KnobId::MasterVol,
         KnobId::MasterPitch,

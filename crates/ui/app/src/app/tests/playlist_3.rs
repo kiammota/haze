@@ -178,7 +178,7 @@ fn audio_clip_double_click_opens_its_sampler() {
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.5; 96000]).unwrap();
     crate::playlist::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 1, 0).expect("audio clip added");
     let row = app.state.session.project.channels.len() - 1;
-    app.state.session.project.get_mut().arrangements[0].clips.push(model::Clip::new(
+    app.state.session.project.project_mut_for_test().arrangements[0].clips.push(model::Clip::new(
         0,
         bar,
         2,
@@ -565,7 +565,7 @@ fn a_clip_drawn_with_other_edges_keeps_its_content() {
     );
 }
 
-/// Double-clicking a clip flashes the clips sharing its source: up to a 60 % white tint and back over 400 ms,
+/// Double-clicking a clip flashes the clips sharing its source: up to a 60 % white tint and back over the flash duration,
 /// held still at Animations Off; a clip of another source stays as it was (spec: ui/animations.md Â§4.7).
 #[test]
 fn double_clicked_clips_flash_their_twins() {
@@ -608,19 +608,19 @@ fn double_clicked_clips_flash_their_twins() {
     };
     let seen = flash(&mut app, &mut c);
     let twins: Vec<u32> = seen.iter().map(|s| s.0).collect();
-    assert!((24..=28).contains(&seen.len()), "about 400 ms: {twins:?}");
+    assert!((15..=17).contains(&seen.len()), "about 250 ms: {twins:?}");
     let peak = twins.iter().position(|&v| v == *twins.iter().max().unwrap()).unwrap();
-    assert!(twins[peak] > twin0 + 150 && (5..=8).contains(&peak), "it lights quickly: {twins:?}");
+    assert!(twins[peak] > twin0 + 150 && (3..=5).contains(&peak), "it lights quickly: {twins:?}");
     assert!(
         twins[peak..].windows(2).all(|w| w[1] <= w[0]) && *twins.last().unwrap() == twin0,
         "and fades back: {twins:?}"
     );
     assert!(seen.iter().all(|s| s.1 == other0), "another pattern's clip does not flash");
-    // At Off it is a still tint for 400 ms.
+    // At Off it is a still tint for the same duration.
     crate::anim::set_level(crate::anim::Level::Off);
     let seen = flash(&mut app, &mut c);
     let twins: Vec<u32> = seen.iter().map(|s| s.0).collect();
-    assert!((24..=28).contains(&seen.len()) && twins[0] > twin0 + 150, "{twins:?}");
+    assert!((15..=17).contains(&seen.len()) && twins[0] > twin0 + 150, "{twins:?}");
     assert!(twins[..twins.len() - 1].iter().all(|&v| v == twins[0]) && *twins.last().unwrap() == twin0, "{twins:?}");
     crate::anim::set_level(crate::anim::Level::Playful);
     crate::anim::set_clock(false);
@@ -692,12 +692,12 @@ fn ruler_click_takes_a_playing_pattern_to_the_song() {
     let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
     let (mut app, ruler, g, bar) = ruler_app(&mut c);
     let ch = app.state.session.project.channels[0].index;
-    app.state.session.project.get_mut().patterns = vec![Pattern {
+    app.state.session.project.project_mut_for_test().patterns = vec![Pattern {
         number: 1,
         notes: vec![Note { length: 24, key: 60, ..Note::step(ch, 0) }],
         ..Pattern::default()
     }];
-    app.state.session.project.get_mut().arrangements = vec![model::Arrangement {
+    app.state.session.project.project_mut_for_test().arrangements = vec![model::Arrangement {
         number: 1,
         clips: vec![model::Clip::new(0, 8 * bar, 0, model::ClipSource::Pattern(1))],
         ..Default::default()
@@ -714,4 +714,24 @@ fn ruler_click_takes_a_playing_pattern_to_the_song() {
     let tick = app.state.session.transport.tick();
     assert!(tick >= f64::from(4 * bar) && tick < f64::from(5 * bar), "from the clicked bar: {tick}");
     app.act(Action::Stop);
+}
+
+/// The overview follows a clip dragged above the original range of tracks.
+#[test]
+fn overview_repaints_when_a_clip_moves_above_its_original_track() {
+    let Some(mut b) = ClipBench::new() else { return };
+    let clip = b.pattern_clip();
+    b.set(vec![clip]);
+    let from = b.g.clip_rect(&clip);
+    let to = b.g.clip_rect(&model::Clip { track: 1, ..clip });
+    b.drag_move(from.x + 10.0, from.y + 25.0, true);
+    b.app.mouse_move(from.x + 10.0, from.y + 25.0 + to.y - from.y);
+    assert_eq!(b.app.state.playlist.move_preview[&0].track, 1);
+    let damage = b.app.take_damage();
+    frame_damage(&mut b.app, &mut b.c, damage);
+    frame(&mut b.app, &mut b.whole, None);
+    assert_same(&b.c, &b.whole, "the overview follows the preview");
+    b.app.mouse_up();
+    b.app.alt = false;
+    crate::anim::set_clock(false);
 }

@@ -4,16 +4,12 @@
 
 //! The interface's side of `crate::zipped` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use std::fs::File;
-use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{channel, Receiver, TryRecvError};
+use std::sync::mpsc::{channel, TryRecvError};
 use std::sync::Arc;
 use crate::app::App;
 use crate::dialog::{spans, Kind, Then};
-#[allow(unused_imports)]
 use crate::zipped::*;
 
 /// Starts `job` on a thread of its own, behind the panel.
@@ -167,6 +163,7 @@ pub fn paint(c: &mut ui::Canvas, t: &theme::Palette, z: &Zipping) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs::File;
 
     fn names(zip: &Path) -> Vec<String> {
         let mut a = zip::ZipArchive::new(File::open(zip).unwrap()).unwrap();
@@ -194,13 +191,13 @@ mod tests {
         app.state.session.project =
             crate::locked::Locked::new(crate::projects::default_project(&crate::settings_file::store()));
         let rows: Vec<usize> =
-            (0..4).map(|_| crate::projects::add_channel(app.state.session.project.get_mut())).collect();
+            (0..4).map(|_| crate::projects::add_channel(app.state.session.project.project_mut_for_test())).collect();
         let one = d.join("one/Kick.wav").to_string_lossy().into_owned();
         let two = d.join("two/Kick.wav").to_string_lossy().into_owned();
-        app.state.session.project.get_mut().channels[rows[0]].sample_path = Some(one.clone());
-        app.state.session.project.get_mut().channels[rows[1]].sample_path = Some(two.clone());
-        app.state.session.project.get_mut().channels[rows[2]].sample_path = Some(one.clone());
-        app.state.session.project.get_mut().channels[rows[3]].sample_path =
+        app.state.session.project.project_mut_for_test().channels[rows[0]].sample_path = Some(one.clone());
+        app.state.session.project.project_mut_for_test().channels[rows[1]].sample_path = Some(two.clone());
+        app.state.session.project.project_mut_for_test().channels[rows[2]].sample_path = Some(one.clone());
+        app.state.session.project.project_mut_for_test().channels[rows[3]].sample_path =
             Some(d.join("Gone.wav").to_string_lossy().into_owned());
         app.state.session.file = None;
         app.save_to(d.join("Song.flp"));

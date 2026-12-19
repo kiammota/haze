@@ -4,14 +4,9 @@
 
 //! The interface's side of `crate::lemon_state` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use std::collections::BTreeSet;
 use crate::app::State;
-use crate::icon::ICONS;
-use crate::playlist::IconOwner;
 use crate::plugins::Plugins;
-use flp::{Event, FlpFile, Value, lemon};
-#[allow(unused_imports)]
+use flp::{Event, FlpFile, lemon};
 use crate::lemon_state::*;
 
 /// The `LMex` events holding the Haze state of `s` and `plugins`, in ID order. Set keyboard focus of all
@@ -125,6 +120,8 @@ fn set_editor_keys(on: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::playlist::IconOwner;
+    use flp::Value;
 
     fn dir(name: &str) -> std::path::PathBuf {
         let d = std::env::temp_dir().join(format!("os_lemon_state_{name}_{}", std::process::id()));
@@ -157,7 +154,7 @@ mod tests {
     fn with_state() -> App {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        app.state.session.control.settle(app.state.session.project.get_mut());
+        app.state.session.control.settle(app.state.session.project.project_mut_for_test());
         let ch = app.state.session.project.channels[1].id.0;
         let s = &mut app.state;
         crate::edit::playlist::put_icon(&mut s.session, IconOwner::Channel(ch), Some(Icon::Mic));
@@ -238,15 +235,15 @@ mod tests {
     fn with_settings() -> App {
         let mut app = with_state();
         let s = &mut app.state;
-        s.session.project.get_mut().pdc_off = true;
+        s.session.project.project_mut_for_test().pdc_off = true;
         s.mixer.waveforms = true;
         s.mixer.extra = false;
         s.rack.wave_preview.insert(s.session.project.channels[1].id.0);
         s.rack.through_off.insert(s.session.project.channels[2].id.0);
         if s.session.project.arrangements.is_empty() {
-            s.session.project.get_mut().arrangements.push(flp::project::default_arrangement());
+            s.session.project.project_mut_for_test().arrangements.push(flp::project::default_arrangement());
         }
-        let tracks = &mut s.session.project.get_mut().arrangements[0].tracks;
+        let tracks = &mut s.session.project.project_mut_for_test().arrangements[0].tracks;
         tracks[3].clip_lock = Some(model::ClipSource::Pattern(1));
         tracks[3].opacity = 65;
         tracks[4].clip_lock = Some(model::ClipSource::Channel(0));
@@ -363,8 +360,8 @@ mod tests {
         let path = d.join("Icons.flp");
         let mut made = App::new(None);
         made.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        made.state.session.control.settle(made.state.session.project.get_mut());
-        let m = &mut made.state.session.project.get_mut().mixer;
+        made.state.session.control.settle(made.state.session.project.project_mut_for_test());
+        let m = &mut made.state.session.project.project_mut_for_test().mixer;
         m[2].icon = Some(75);
         m[3].icon = Some(74); // the automation clip's nodes: no picture of Haze's
         m[4].icon = Some(80);

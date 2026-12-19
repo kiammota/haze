@@ -24,10 +24,10 @@ impl App {
         self.state.note_closed_menus();
         let dragging = self.drag.is_some();
         self.state.motion.get_mut().before_paint(canvas, Some(w), dragging);
-        if w != Win::ChannelRack {
-            if let Some(d) = self.state.detached.iter_mut().find(|d| d.0 == w) {
-                d.1 = canvas.size();
-            }
+        if w != Win::ChannelRack
+            && let Some(d) = self.state.detached.iter_mut().find(|d| d.0 == w)
+        {
+            d.1 = canvas.size();
         }
         let info = self.frame_info();
         self.state.motion.get_mut().begin_frame(Some(w));
@@ -165,8 +165,8 @@ impl App {
             let hover = crate::export_abort::button_rect(canvas.size()).contains(self.mouse.0, self.mouse.1);
             crate::export_abort::paint(canvas, &self.theme.colors, hover);
         }
-        if let Some((status, text)) = self.project_save_indicator() {
-            if matches!(
+        if let Some((status, text)) = self.project_save_indicator()
+            && matches!(
                 status,
                 ProjectSaveStatus::Preparing
                     | ProjectSaveStatus::Serializing
@@ -175,23 +175,20 @@ impl App {
                     | ProjectSaveStatus::Verifying
                     | ProjectSaveStatus::Completed
                     | ProjectSaveStatus::Failed
-            ) {
-                let font = Font::new(13);
-                let width = canvas.text_width(font, &text).ceil() + 24.0;
-                let screen = canvas.size();
-                let rect = Rect::new(screen.0 - width - 12.0, screen.1 - 34.0, width, 24.0);
-                let background = match status {
-                    ProjectSaveStatus::Failed => self.theme.colors.s(0x6a3030),
-                    ProjectSaveStatus::Completed => self.theme.colors.s(0x355a3d),
-                    _ => self.theme.colors.s(0x30343a),
-                };
-                canvas.fill_rect(rect, background);
-                canvas.fill_rect(
-                    Rect::new(rect.x, rect.bottom() - 2.0, rect.w, 2.0),
-                    self.theme.colors.rack_inset_border,
-                );
-                canvas.text_center(font, rect, self.theme.colors.text, &text);
-            }
+            )
+        {
+            let font = Font::new(13);
+            let width = canvas.text_width(font, &text).ceil() + 24.0;
+            let screen = canvas.size();
+            let rect = Rect::new(screen.0 - width - 12.0, screen.1 - 34.0, width, 24.0);
+            let background = match status {
+                ProjectSaveStatus::Failed => self.theme.colors.s(0x6a3030),
+                ProjectSaveStatus::Completed => self.theme.colors.s(0x355a3d),
+                _ => self.theme.colors.s(0x30343a),
+            };
+            canvas.fill_rect(rect, background);
+            canvas.fill_rect(Rect::new(rect.x, rect.bottom() - 2.0, rect.w, 2.0), self.theme.colors.rack_inset_border);
+            canvas.text_center(font, rect, self.theme.colors.text, &text);
         }
     }
 }

@@ -4,12 +4,9 @@
 
 //! The interface's side of `crate::one_click` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
 use crate::app::{Action, App, State};
-use crate::session::{Session, View};
-use crate::capture::{self, capture, Input, InputStream, Recorder};
+use crate::capture::{self, Input, InputStream};
 use crate::playlist::{Cmd, Mark, PItem, Popup};
-#[allow(unused_imports)]
 use crate::one_click::*;
 
 /// The menu (the button's, and TOOLS > One-click audio recording's submenu): the audio editor (which asks for the
@@ -151,6 +148,7 @@ fn header(label: String) -> PItem {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::capture::capture;
     use crate::views::menus::{submenu, TOOLS_MENU};
 
     /// The tests that record share the one input capture.
@@ -258,7 +256,7 @@ mod tests {
         assert!(path.parent().unwrap().ends_with("Recorded"));
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
         assert!(name.starts_with("untitled_") && name.ends_with("_REC.wav"), "{name}");
-        let clip = app.state.session.project.arrangement().unwrap().clips.last().unwrap().clone();
+        let clip = *app.state.session.project.arrangement().unwrap().clips.last().unwrap();
         assert_eq!(clip.position, 0);
         assert!(app.state.session.history.entries(&crate::settings_file::store()).iter().any(|e| e.1 == RECORDED));
         let _ = std::fs::remove_file(&path);

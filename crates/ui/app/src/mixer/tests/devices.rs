@@ -37,7 +37,7 @@ fn latency_settings_are_typed_in_and_undo() {
     let mut a = app();
     a.state.set_tempo(120.0);
     // The app's tick gives the tracks their ids, which the undo steps name them by.
-    a.state.session.control.settle(a.state.session.project.get_mut());
+    a.state.session.control.settle(a.state.session.project.project_mut_for_test());
     let labels = |p: &Popup| p.items.iter().map(|i| (i.label.to_string(), i.enabled)).collect::<Vec<_>>();
     let out = labels(&latency_menu(&a.state.session, 2, false, 0.0, 0.0));
     assert_eq!(out[0].0, "Track latency: (none)");
@@ -79,7 +79,7 @@ fn latency_settings_are_typed_in_and_undo() {
 #[test]
 fn latency_checks_toggle_and_undo() {
     let mut a = app();
-    a.state.session.control.settle(a.state.session.project.get_mut());
+    a.state.session.control.settle(a.state.session.project.project_mut_for_test());
     let entry = |a: &App, t: u16, input: bool, label: &str| {
         let m = latency_menu(&a.state.session, t, input, 0.0, 0.0);
         let i = m.items.iter().find(|i| i.label == label).unwrap();
@@ -155,7 +155,7 @@ fn automatic_delay_compensation_is_a_project_switch() {
         pdc.children
             .iter()
             .find(|i| i.label == "Automatic")
-            .map(|i| (i.enabled, i.mark.clone(), i.cmd.clone()))
+            .map(|i| (i.enabled, i.mark, i.cmd.clone()))
             .unwrap()
     };
     assert_eq!(auto(&a), (true, Mark::Check(true), Cmd::Mixer(MCmd::PdcAuto)));

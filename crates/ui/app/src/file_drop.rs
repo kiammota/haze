@@ -11,7 +11,9 @@
 use std::collections::HashSet;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
+use std::sync::mpsc::{self, Receiver};
+#[cfg(not(test))]
+use std::sync::mpsc::{SyncSender, TrySendError};
 use std::sync::Arc;
 
 const QUEUE_CAPACITY: usize = 32;
@@ -74,6 +76,7 @@ pub(crate) struct PreviewData {
     pub(crate) _sample: Arc<engine::Sample>,
 }
 
+#[cfg(not(test))]
 struct PreviewJob {
     path: PathBuf,
     generation: u64,
@@ -100,6 +103,7 @@ pub(crate) struct Completed {
     pub(crate) wave: Option<crate::playlist::Wave>,
 }
 
+#[cfg(not(test))]
 struct Job {
     path: PathBuf,
     target: Target,
@@ -110,31 +114,30 @@ struct Job {
 /// Bounded, single-worker importer. `Receiver` is only consumed by the UI thread; the worker never touches application
 /// state, windows, or project data.
 pub(crate) struct Imports {
+    #[cfg(not(test))]
     tx: Option<SyncSender<Job>>,
     rx: Receiver<Completed>,
     pending: HashSet<ImportKey>,
+    #[cfg(not(test))]
     preview_tx: Option<SyncSender<PreviewJob>>,
     preview_rx: Receiver<PreviewReady>,
 }
 
 impl Imports {
     pub(crate) fn new() -> Self {
-        let (tx, rx_jobs) = mpsc::sync_channel::<Job>(QUEUE_CAPACITY);
         let (tx_done, rx_done) = mpsc::sync_channel::<Completed>(QUEUE_CAPACITY);
-        let (preview_tx, preview_jobs) = mpsc::sync_channel::<PreviewJob>(1);
         let (preview_done_tx, preview_rx) = mpsc::sync_channel::<PreviewReady>(1);
 
         #[cfg(test)]
-        let sender = {
-            // Unit tests validate the decoder directly; they must not leave a worker thread behind for each App.
-            drop(rx_jobs);
+        {
+            // Unit tests validate the decoder directly without creating a worker per App.
             drop(tx_done);
-            drop(tx);
-            None
-        };
+            drop(preview_done_tx);
+        }
 
         #[cfg(not(test))]
         let sender = {
+            let (tx, rx_jobs) = mpsc::sync_channel::<Job>(QUEUE_CAPACITY);
             let worker = std::thread::Builder::new().name("haze-file-import".into()).spawn(move || {
                 while let Ok(job) = rx_jobs.recv() {
                     // A malformed media container must not kill the sole worker and strand every queued import.
@@ -165,16 +168,9 @@ impl Imports {
             worker.ok().map(|_| tx)
         };
 
-        #[cfg(test)]
-        let preview_sender = {
-            drop(preview_jobs);
-            drop(preview_done_tx);
-            drop(preview_tx);
-            None
-        };
-
         #[cfg(not(test))]
         let preview_sender = {
+            let (preview_tx, preview_jobs) = mpsc::sync_channel::<PreviewJob>(1);
             std::thread::Builder::new()
                 .name("haze-file-preview".into())
                 .spawn(move || {
@@ -199,10 +195,19 @@ impl Imports {
                 .map(|_| preview_tx)
         };
 
-        Self { tx: sender, rx: rx_done, pending: HashSet::new(), preview_tx: preview_sender, preview_rx }
+        Self {
+            #[cfg(not(test))]
+            tx: sender,
+            rx: rx_done,
+            pending: HashSet::new(),
+            #[cfg(not(test))]
+            preview_tx: preview_sender,
+            preview_rx,
+        }
     }
 
     /// Queues a path without blocking. Duplicate notifications for the same path, target and project are coalesced.
+    #[cfg(not(test))]
     pub(crate) fn submit(&mut self, path: PathBuf, target: Target, generation: u64) -> Result<(), &'static str> {
         let key = import_key(&path, target, generation);
         if self.pending.contains(&key) {
@@ -241,6 +246,7 @@ impl Imports {
     }
 
     /// Decode hover media on a persistent worker so identifying a drag never opens or reads the file on the UI thread.
+    #[cfg(not(test))]
     pub(crate) fn preview(&self, path: PathBuf, generation: u64) -> Result<(), &'static str> {
         let Some(tx) = &self.preview_tx else {
             return Err("The background preview worker is unavailable");
@@ -249,6 +255,11 @@ impl Imports {
             TrySendError::Full(_) => "The background preview worker is busy",
             TrySendError::Disconnected(_) => "The background preview worker has stopped",
         })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn preview(&self, _path: PathBuf, _generation: u64) -> Result<(), &'static str> {
+        Err("The background preview worker is unavailable")
     }
 
     pub(crate) fn drain_previews(&self) -> Vec<PreviewReady> {

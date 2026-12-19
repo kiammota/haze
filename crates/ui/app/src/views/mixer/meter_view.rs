@@ -104,9 +104,7 @@ pub(super) fn wave_outline(
 
 pub(super) fn meter_bar(
     ui: &mut Ui,
-    x: f32,
-    w: f32,
-    bottom: f32,
+    area: (f32, f32, f32),
     db: f32,
     hold: f32,
     cfg: &meters::Settings,
@@ -114,6 +112,7 @@ pub(super) fn meter_bar(
     ys: &dyn Fn(f32) -> f32,
 ) {
     use meters::k;
+    let (x, w, bottom) = area;
     let t = ui.t;
     let full_top = ys(12.0);
     let grad = cfg.v[k::GRADIENT];

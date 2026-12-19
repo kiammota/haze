@@ -205,8 +205,8 @@ fn the_originals_serial_patches_open_as_containers() {
         |state: &[u8]| Some(SlotPlugin { id: Id::NONE, name: flp::patcher::PATCHER.into(), state: state.to_vec() });
     let t = crate::mixer::track_mut(&mut a.state.session, 2).unwrap();
     (t.slots[0], t.slots[1]) = (patcher(&serial), patcher(&leveled));
-    a.state.session.project.get_mut().channels[0].plugin = Some(flp::patcher::PATCHER.into());
-    a.state.session.project.get_mut().channels[0].name = Some("Keys".into());
+    a.state.session.project.project_mut_for_test().channels[0].plugin = Some(flp::patcher::PATCHER.into());
+    a.state.session.project.project_mut_for_test().channels[0].name = Some("Keys".into());
     let effects = a.state.session.plugins.effects.clone();
     let msg = open_patchers(&mut a.state.session, &effects).expect("a hint");
     let bus = crate::mixer::name(&a.state.session, 2);
@@ -353,7 +353,7 @@ fn a_shift_drop_on_a_slot_wraps_its_effect() {
     assert_eq!(a.drop_container_on_slot(Some(0), true).as_deref(), Some("1 effect in a container"));
     tick(&mut a);
     assert_eq!(a.state.session.history.newest_done(), Some(WRAP));
-    assert_eq!(names(&a, 0), [first.clone()]);
+    assert_eq!(names(&a, 0).as_slice(), std::slice::from_ref(&first));
     assert_eq!(
         crate::mixer::slot_name(&a.state.session, 2, 1).as_deref(),
         Some(second.as_str()),

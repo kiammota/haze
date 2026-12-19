@@ -25,7 +25,8 @@ fn loaded_wavs_set_the_root_note_and_beats() {
     let r = sampler_row(&app);
     let steps = app.state.session.history.len();
     let was = [0, 300, 10000, 0];
-    let cases: [(&str, f32, Vec<Vec<u8>>, u8, [u32; 4]); 6] = [
+    type SampleCase<'a> = (&'a str, f32, Vec<Vec<u8>>, u8, [u32; 4]);
+    let cases: [SampleCase<'_>; 6] = [
         ("none", 2.0, vec![], 60, was),
         ("smpl72", 2.0, vec![smpl(72)], 72, was),
         ("acid4", 2.0, vec![acid(4, 64, 120.0)], 60, auto(4.0, was)),
@@ -35,7 +36,7 @@ fn loaded_wavs_set_the_root_note_and_beats() {
         ("acid0", 2.0, vec![acid(0, 60, 120.0)], 60, was),
     ];
     for (name, secs, extra, root, stretch) in cases {
-        let ch = &mut app.state.session.project.get_mut().channels[r];
+        let ch = &mut app.state.session.project.project_mut_for_test().channels[r];
         (ch.misc.root, ch.sound.stretch) = (50, was);
         let p = tagged_wav(None, name, secs, &extra);
         sample_chosen(&mut app, r, p.clone());
@@ -46,16 +47,16 @@ fn loaded_wavs_set_the_root_note_and_beats() {
     }
     // A plain file after an `acid` one keeps Auto and its TIME.
     let (fitted, plain) = (tagged_wav(None, "fitted", 0.5, &[acid(4, 0, 120.0)]), tagged_wav(None, "plain", 0.5, &[]));
-    app.state.session.project.get_mut().channels[r].sound.stretch = was;
+    app.state.session.project.project_mut_for_test().channels[r].sound.stretch = was;
     sample_chosen(&mut app, r, fitted.clone());
     sample_chosen(&mut app, r, plain.clone());
     assert_eq!(app.state.session.project.channels[r].sound.stretch, auto(4.0, was));
     assert_eq!(app.state.session.history.len(), steps + 8, "a step per load, none of the read's own");
     // A file that isn't a WAV (or can't be read) has no `smpl` either.
-    app.state.session.project.get_mut().channels[r].misc.root = 50;
+    app.state.session.project.project_mut_for_test().channels[r].misc.root = 50;
     read_tags(
         &crate::settings_file::store(),
-        &mut app.state.session.project.get_mut().channels[r],
+        &mut app.state.session.project.project_mut_for_test().channels[r],
         std::path::Path::new("Z:/no such folder/loop.mp3"),
     );
     assert_eq!(app.state.session.project.channels[r].misc.root, 60);
@@ -75,7 +76,7 @@ fn read_sample_checks_off_leave_the_channel() {
     let load = |app: &mut App, root: bool, tempo: bool| {
         set_check(&READ_ROOT_NOTE, root);
         set_check(&READ_TEMPO, tempo);
-        let ch = &mut app.state.session.project.get_mut().channels[r];
+        let ch = &mut app.state.session.project.project_mut_for_test().channels[r];
         (ch.misc.root, ch.sound.stretch) = (50, was);
         sample_chosen(app, r, both.clone());
         let ch = &app.state.session.project.channels[r];
@@ -189,7 +190,7 @@ fn a_sample_load_is_one_history_step() {
     };
     let was = [0, 300, 10000, 0];
     for how in ["Load sample...", "a drop on the row", "the browser's send"] {
-        let ch = &mut app.state.session.project.get_mut().channels[r];
+        let ch = &mut app.state.session.project.project_mut_for_test().channels[r];
         (ch.sample_path, ch.name, ch.misc.root, ch.sound.stretch) =
             (Some("C:/old/808 Clap.wav".into()), Some("808 Clap".into()), 50, was);
         let before = side(&app);
@@ -281,9 +282,9 @@ fn the_hosted_sampler_follows_undo_and_redo() {
 #[test]
 fn icon_waveform_and_through_entries() {
     let mut app = lock_app();
-    app.state.session.project.get_mut().channels[0].sample_path = Some("kick.wav".into());
-    app.state.session.project.get_mut().channels[1].sample_path = None;
-    app.state.session.control.settle(app.state.session.project.get_mut());
+    app.state.session.project.project_mut_for_test().channels[0].sample_path = Some("kick.wav".into());
+    app.state.session.project.project_mut_for_test().channels[1].sample_path = None;
+    app.state.session.control.settle(app.state.session.project.project_mut_for_test());
     let entry = |app: &App, r: usize, label: &str| {
         let m = channel_menu(&app.state, r, 0.0, 0.0);
         m.items.into_iter().find(|i| i.label == label).unwrap_or_else(|| panic!("{label}"))
@@ -324,8 +325,8 @@ fn name_button_shows_the_icon_and_the_waveform() {
     let frames: Vec<f32> = (0..9600).flat_map(|i| [(i as f32 * 0.05).sin() * 0.8; 2]).collect();
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &frames).unwrap();
     let mut app = lock_app();
-    app.state.session.project.get_mut().channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
-    app.state.session.control.settle(app.state.session.project.get_mut());
+    app.state.session.project.project_mut_for_test().channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
+    app.state.session.control.settle(app.state.session.project.project_mut_for_test());
     app.state.raise(Win::ChannelRack);
     let button = |app: &mut App| -> Vec<u8> {
         let mut c = ui::Canvas::new(1600, 1000, 1.0).unwrap();

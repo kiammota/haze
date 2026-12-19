@@ -416,14 +416,14 @@ fn accept_pattern(s: &mut State, n: u16) {
             }
         }
         _ => {
-            if let (Ok(v), Some(pattern)) = (b.text.trim().trim_start_matches('+').parse::<i32>(), pat_id(s, n)) {
-                if let Some(e) = apply(
+            if let (Ok(v), Some(pattern)) = (b.text.trim().trim_start_matches('+').parse::<i32>(), pat_id(s, n))
+                && let Some(e) = apply(
                     s,
                     "Transpose",
                     vec![Command::TransposePattern { pattern, semitones: v, channels: Vec::new() }],
-                ) {
-                    s.message = Some(e);
-                }
+                )
+            {
+                s.message = Some(e);
             }
         }
     }
@@ -483,10 +483,10 @@ pub fn set_color(s: &mut State, i: usize) {
             }
         }
         Some(BoxTarget::Rack(rb @ (crate::rack::RBox::Channel(_) | crate::rack::RBox::ColorSel))) => {
-            if let Some(col) = col {
-                if let Some(e) = crate::rack::box_color(s, rb, col.for_channel()) {
-                    s.message = Some(e);
-                }
+            if let Some(col) = col
+                && let Some(e) = crate::rack::box_color(s, rb, col.for_channel())
+            {
+                s.message = Some(e);
             }
         }
         _ => return,
@@ -567,7 +567,7 @@ mod tests {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         let s = &mut app.state;
-        s.session.project.get_mut().patterns = vec![
+        s.session.project.project_mut_for_test().patterns = vec![
             Pattern { number: 1, name: Some("Kick".into()), notes: vec![Note::step(0, 0)], ..Pattern::default() },
             Pattern { number: 2, name: Some("Kick #2".into()), notes: vec![Note::step(0, 48)], ..Pattern::default() },
             Pattern { number: 3, notes: vec![Note::step(1, 0)], ..Pattern::default() },
@@ -595,7 +595,7 @@ mod tests {
         other.number += 1;
         other.clips =
             vec![Clip::new(0, 384, 0, ClipSource::Pattern(2)), Clip::new(384, 384, 0, ClipSource::Pattern(3))];
-        s.session.project.get_mut().arrangements.push(other);
+        s.session.project.project_mut_for_test().arrangements.push(other);
         let others = |s: &State| -> Vec<ClipSource> {
             s.session.project.arrangements[1].clips.iter().map(|c| c.source).collect()
         };

@@ -8,12 +8,11 @@
 const REPOSITORY_URL: &str = "https://github.com/kiammota/LemonStudioFork";
 
 pub const WEBSITE_URL: &str = REPOSITORY_URL;
-pub const HELP_INDEX_URL: &str = concat!("https://github.com/kiammota/LemonStudioFork/tree/main/docs");
-pub const SHORTCUTS_URL: &str = concat!("https://github.com/kiammota/LemonStudioFork/blob/main/docs/status.md");
-pub const TROUBLESHOOTING_URL: &str =
-    concat!("https://github.com/kiammota/LemonStudioFork/blob/main/docs/development.md");
-pub const WHATS_NEW_URL: &str = concat!("https://github.com/kiammota/LemonStudioFork/releases");
-pub const REPORT_BUG_URL: &str = concat!("https://github.com/kiammota/LemonStudioFork/issues/new/choose");
+pub const HELP_INDEX_URL: &str = "https://github.com/kiammota/LemonStudioFork/tree/main/docs";
+pub const SHORTCUTS_URL: &str = "https://github.com/kiammota/LemonStudioFork/blob/main/docs/status.md";
+pub const TROUBLESHOOTING_URL: &str = "https://github.com/kiammota/LemonStudioFork/blob/main/docs/development.md";
+pub const WHATS_NEW_URL: &str = "https://github.com/kiammota/LemonStudioFork/releases";
+pub const REPORT_BUG_URL: &str = "https://github.com/kiammota/LemonStudioFork/issues/new/choose";
 pub const SOURCE_CODE_URL: &str = REPOSITORY_URL;
 
 /// HELP ▸ Tutorials ▸, as (entry, page): documentation pages for getting started.
@@ -26,7 +25,7 @@ pub const TUTORIALS: [(&str, &str); 5] = [
 ];
 
 /// Haze's built-in plugin sources.
-pub const PLUGINS_URL: &str = concat!("https://github.com/kiammota/LemonStudioFork/tree/main/plugins");
+pub const PLUGINS_URL: &str = "https://github.com/kiammota/LemonStudioFork/tree/main/plugins";
 
 /// Repository folder for each built-in plugin.
 const PLUGIN_PAGES: [(&str, &str); 19] = [

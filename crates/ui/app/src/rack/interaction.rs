@@ -27,7 +27,7 @@ pub(super) fn restretch_all(app: &mut App) -> Option<String> {
         app.damage_win(Win::Playlist);
     }
     for &r in &rows {
-        let sound = app.state.session.project.channels[r].sound.clone();
+        let sound = app.state.session.project.channels[r].sound;
         app.state.session.plugins.set_sampler_stretch(r, &sound);
     }
     app.state.session.dirty = true;
@@ -65,7 +65,8 @@ pub(super) fn burn(s: &mut State, all: bool) -> Option<String> {
     let burnt = p.pattern(s.pattern()).map(|q| q.notes.clone()).unwrap_or_default();
     crate::mixer::track_ids(s);
     // Each row's notes as the loops played them, and its loop gone.
-    let parts: Vec<(u32, Vec<Note>, Option<(u16, Option<u32>)>)> = rows
+    type BurntRow = (u32, Vec<Note>, Option<(u16, Option<u32>)>);
+    let parts: Vec<BurntRow> = rows
         .iter()
         .filter_map(|&r| {
             let ch = s.session.project.channels.get(r)?;

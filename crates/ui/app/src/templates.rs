@@ -193,12 +193,12 @@ impl App {
         if choice == 0 {
             return;
         }
-        if choice == 2 {
-            if let Some(p) = last_project().filter(|p| p.is_file()) {
-                self.open(p.clone());
-                if self.state.session.path.as_deref() == Some(p.as_path()) {
-                    return;
-                }
+        if choice == 2
+            && let Some(p) = last_project().filter(|p| p.is_file())
+        {
+            self.open(p.clone());
+            if self.state.session.path.as_deref() == Some(p.as_path()) {
+                return;
             }
         }
         self.new_from_template();
@@ -222,7 +222,7 @@ mod tests {
             let mut a = App::new(None);
             a.state.set_tempo(140.0);
             let ch = a.state.session.project.channels[0].clone();
-            a.state.session.project.get_mut().channels.push(ch);
+            a.state.session.project.project_mut_for_test().channels.push(ch);
             let at = dir.join(cat).join(name);
             std::fs::create_dir_all(&at).unwrap();
             a.save_to(at.join(format!("{name}.flp")));

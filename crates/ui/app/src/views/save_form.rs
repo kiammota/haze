@@ -80,8 +80,8 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &SaveForm) {
     ui.c.text(font, bx, ty, t.text_dim, &shown);
     small_button(ui, auto, sf::AUTO, FHit::Auto, sf::AUTO_HINT);
     tool(ui, folder, Icon::Folder, DHit::Form(FHit::Folder), sf::FOLDER_HINT, true);
-    check(ui, lx, g.y + 114.0, sf::CHECKS[0], f.new_folder, true, FHit::Check(0), sf::CHECK_HINTS[0]);
-    check(ui, lx, g.y + 142.0, sf::CHECKS[1], f.copy, true, FHit::Check(1), sf::CHECK_HINTS[1]);
+    check(ui, (lx, g.y + 114.0), sf::CHECKS[0], f.new_folder, true, FHit::Check(0), sf::CHECK_HINTS[0]);
+    check(ui, (lx, g.y + 142.0), sf::CHECKS[1], f.copy, true, FHit::Check(1), sf::CHECK_HINTS[1]);
     let files = Rect::new(lx, g.y + 166.0, 136.0, 22.0);
     combo(ui, f, files, 0, sf::FILES_HINT, &mut boxes);
     let fx = files.right() + 8.0;
@@ -132,7 +132,7 @@ fn info(ui: &mut Ui, r: Rect, f: &SaveForm) {
 fn bottom(ui: &mut Ui, r: Rect, f: &SaveForm) {
     let font = Font::new(13);
     let by = r.bottom() - 12.0 - BTN_H;
-    check(ui, r.x + 16.0, by + BTN_H / 2.0, sf::CHECKS[2], f.dont_show, true, FHit::Check(2), sf::CHECK_HINTS[2]);
+    check(ui, (r.x + 16.0, by + BTN_H / 2.0), sf::CHECKS[2], f.dont_show, true, FHit::Check(2), sf::CHECK_HINTS[2]);
     let width = |ui: &mut Ui, s: &str| (ui.c.text_width(font, s) + 28.0).max(BTN_W).round();
     let mut parts = vec![
         ("Cancel", DHit::Cancel, false, "Close without saving (Esc)"),

@@ -99,7 +99,7 @@ fn edison_slots_open_as_tesla() {
         ..Default::default()
     };
     let fl = haze_wave::state::to_edison(&saved);
-    a.state.session.project.get_mut().mixer[0].slots[3] =
+    a.state.session.project.project_mut_for_test().mixer[0].slots[3] =
         Some(model::SlotPlugin { id: model::Id::NONE, name: EDISON_FILE_NAME.into(), state: fl });
     a.sync_effects();
     let key = fx_key(0, 3);
@@ -135,13 +135,13 @@ fn fl_peak_controller_slots_open_as_lemon_peak_controller() {
     a.state.session.path = None;
     a.reset_hosted();
     a.state.session.plugins.effects = crate::plugins::builtin_effects();
-    a.state.session.project.get_mut().mixer[1].slots[0] =
+    a.state.session.project.project_mut_for_test().mixer[1].slots[0] =
         Some(model::SlotPlugin { id: model::Id::NONE, name: "Fruity Peak Controller".into(), state: fl.clone() });
     let link = model::ControllerLink {
         formula: Some("1-Input".into()),
         ..model::ControllerLink::new(0x7000 + 64, 1, 0x40_0000)
     };
-    a.state.session.project.get_mut().controller_links = vec![link.clone()];
+    a.state.session.project.project_mut_for_test().controller_links = vec![link.clone()];
     a.sync_effects();
     let key = fx_key(1, 0);
     assert_eq!(a.state.session.plugins.descriptor(key).map(|d| d.name), Some(HAZE_PEAK.to_string()));
@@ -194,16 +194,16 @@ fn new_project_saves_and_reloads() {
     app.state.session.file = None;
     app.state.session.path = None;
     app.state.set_tempo(111.0);
-    app.state.session.project.get_mut().patterns[0].notes.push(Note::step(2, 48));
-    app.state.session.project.get_mut().patterns.push(Pattern {
+    app.state.session.project.project_mut_for_test().patterns[0].notes.push(Note::step(2, 48));
+    app.state.session.project.project_mut_for_test().patterns.push(Pattern {
         number: 2,
         name: Some("Two".into()),
         notes: vec![Note::step(0, 0)],
         ..Pattern::default()
     });
     // A changed mixer is kept: the save gives the new file a playlist, which the mixer is stored after.
-    app.state.session.project.get_mut().mixer[3].name = Some("Drums".into());
-    app.state.session.project.get_mut().mixer[3].volume = Some(0.5);
+    app.state.session.project.project_mut_for_test().mixer[3].name = Some("Drums".into());
+    app.state.session.project.project_mut_for_test().mixer[3].volume = Some(0.5);
     let path = std::env::temp_dir().join(format!("haze-new-{}.flp", std::process::id()));
     app.save_to(path.clone());
     assert!(
@@ -224,7 +224,7 @@ fn new_project_saves_and_reloads() {
     assert_eq!(back.mixer.len(), 18);
     assert_eq!((back.mixer[3].name.as_deref(), back.mixer[3].volume), (Some("Drums"), Some(0.5)));
     // Saving again goes through apply on the same file.
-    app.state.session.project.get_mut().patterns[0].notes.push(Note::step(1, 96));
+    app.state.session.project.project_mut_for_test().patterns[0].notes.push(Note::step(1, 96));
     app.save_to(path.clone());
     let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
     let _ = std::fs::remove_file(&path);

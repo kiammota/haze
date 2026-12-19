@@ -183,9 +183,26 @@ fn playlist_shift_letters_switch_tools() {
     assert_eq!(app.state.playlist.tool, PlTool::Slice);
     app.toggle_typing();
     assert_eq!(app.state.piano.tool, piano, "the piano roll's tool stays");
+    let tool = app.state.playlist.tool;
+    let bar = 4 * u32::from(app.state.session.project.ppq);
+    let clip = {
+        let clips = &mut crate::edit::playlist::arr_mut(&mut app.state.session).clips;
+        let i = clips.len();
+        clips.push(model::Clip::new(8 * bar, bar, 0, model::ClipSource::Pattern(1)));
+        i
+    };
+    app.state.playlist.sel = vec![clip];
+    app.state.playlist_scroll.0 = 0.0;
+    app.state.playlist.range = Some((8 * bar, 9 * bar));
     press(&mut app, KeyCode::KeyZ, "Z", true);
+    assert!(app.state.playlist_scroll.0 > 0.0, "Shift+Z zooms to the selection");
+    assert_eq!(app.state.playlist.tool, tool);
     press(&mut app, KeyCode::KeyT, "T", true);
-    assert_eq!(app.state.playlist.tool, PlTool::Draw, "Shift+Z zooms, Shift+T places a loop");
+    let is_loop = |m: &model::TimeMarker| m.kind == model::TimeMarker::LOOP && m.position == 8 * bar;
+    assert!(crate::playlist::markers(&app.state.session).iter().any(is_loop), "Shift+T places a loop");
+    assert_eq!(app.state.playlist.tool, tool);
+    press(&mut app, KeyCode::KeyT, "T", true);
+    assert!(!crate::playlist::markers(&app.state.session).iter().any(is_loop), "Shift+T removes the loop");
 }
 
 /// Playlist navigation and editing shortcuts (spec: ui/playlist.md Â§3, Â§3a, Â§4, Â§5, Â§6): Alt+wheel = track
@@ -435,7 +452,7 @@ fn playlist_keybinds() {
     // Right-Shift+drag across clips from empty grid (Draw tool) slices them; no clip is placed. The left Shift
     // does not start a slice (FL places a clip there).
     let g = pl::PGeom::new(&app.state, grid);
-    app.state.session.project.get_mut().arrangements[0].clips.push(model::Clip::new(
+    app.state.session.project.project_mut_for_test().arrangements[0].clips.push(model::Clip::new(
         0,
         2 * bar,
         4,
@@ -589,7 +606,7 @@ fn playlist_shots() {
     app.state.playlist.reset();
     app.state.session.song_pos = 0;
     app.state.z = vec![Win::Playlist];
-    app.state.session.project.get_mut().patterns[0].notes =
+    app.state.session.project.project_mut_for_test().patterns[0].notes =
         (0..16).map(|i| Note { length: 24, key: 60 + (i % 5) as u16 * 2, ..Note::step(0, i * 48) }).collect();
     let bar = 4 * u32::from(app.state.session.project.ppq);
     {
@@ -629,8 +646,15 @@ fn playlist_shots() {
     // designs. The audio clip's waveform is made up.
     app.state.playlist.row_h = pl::ROW_H;
     app.add_clip_channel(ChannelKind::AudioClip);
-    let audio =
-        app.state.session.project.get_mut().channels.iter_mut().rfind(|c| c.kind == ChannelKind::AudioClip).unwrap();
+    let audio = app
+        .state
+        .session
+        .project
+        .project_mut_for_test()
+        .channels
+        .iter_mut()
+        .rfind(|c| c.kind == ChannelKind::AudioClip)
+        .unwrap();
     audio.sample_path = Some("shot.wav".into());
     let peaks = (0..400).map(|i| (i as f32 / 9.0).sin().abs() * (1.0 - i as f32 / 400.0)).map(|a| (-a, a)).collect();
     let wave = pl::Wave::new(44100, 400 * 64, 64, peaks);

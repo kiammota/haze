@@ -258,7 +258,7 @@ mod tests {
 
     fn typing(app: &mut App, c: &mut Canvas, text: &str) {
         for ch in text.chars() {
-            app.key(&Key::Character(ch.to_string().into()), false, false);
+            app.key(&Key::Character(ch.to_string()), false, false);
         }
         app.paint(c, None);
     }

@@ -30,23 +30,6 @@ fn note_active_at(n: &Note, at: f64, length: u32, sounding: &[(u16, u16)]) -> bo
     !n.muted() && start <= at && at < start + f64::from(length) && sounding.contains(&(n.channel, n.key))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn highlights_only_sounding_notes_inside_their_span() {
-        let n = Note { length: 24, ..Note::step(2, 48) };
-        let sound = [(2, n.key)];
-        assert!(!note_active_at(&n, 47.9, 24, &sound));
-        assert!(note_active_at(&n, 48.0, 24, &sound));
-        assert!(note_active_at(&n, 71.9, 24, &sound));
-        assert!(!note_active_at(&n, 72.0, 24, &sound));
-        assert!(!note_active_at(&n, 50.0, 24, &[(3, n.key)]));
-        assert!(!note_active_at(&Note { group: Note::MUTED, ..n }, 50.0, 24, &sound));
-    }
-}
-
 pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let t = ui.t;
     let channel = s.session.project.channels.get(s.selected_channel);
@@ -345,4 +328,21 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         ui.scaled(super::super::popup_scale(ui.c.scale), |ui, k| lane_menu(ui, s, &l, k));
     }
     resize_zones(ui, s, Win::PianoRoll, outer);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn highlights_only_sounding_notes_inside_their_span() {
+        let n = Note { length: 24, ..Note::step(2, 48) };
+        let sound = [(2, n.key)];
+        assert!(!note_active_at(&n, 47.9, 24, &sound));
+        assert!(note_active_at(&n, 48.0, 24, &sound));
+        assert!(note_active_at(&n, 71.9, 24, &sound));
+        assert!(!note_active_at(&n, 72.0, 24, &sound));
+        assert!(!note_active_at(&n, 50.0, 24, &[(3, n.key)]));
+        assert!(!note_active_at(&Note { group: Note::MUTED, ..n }, 50.0, 24, &sound));
+    }
 }

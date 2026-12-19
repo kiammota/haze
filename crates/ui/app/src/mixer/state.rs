@@ -1,5 +1,8 @@
 use super::*;
 
+/// Tracks and their previous enable states before a solo.
+pub type SoloSnapshot = (Vec<u32>, Vec<(u32, bool)>);
+
 /// Mixer state that is not project data.
 pub struct MixerUi {
     /// Selected tracks besides the current one (Ctrl+click, §2).
@@ -13,7 +16,7 @@ pub struct MixerUi {
     pub meter_at: Option<std::time::Instant>,
     /// The last solo: the tracks it kept on and the states (track, enabled) from before the first solo, put back by
     /// unsolo when "Restore previous state after solo" is on. By track id: a track keeps them when it moves.
-    pub solo: Option<(Vec<u32>, Vec<(u32, bool)>)>,
+    pub solo: Option<SoloSnapshot>,
     /// The track and effect slot the wheel last moved, and where the mouse was then (`slot_wheel`).
     pub wheel_grab: Option<(u16, u8, (f32, f32))>,
     /// View ▸ Waveforms: post-fader peaks in 10 ms bins, newest last.

@@ -80,7 +80,8 @@ pub fn paint_fill(ui: &mut Ui, s: &State) {
     let gy = r.y + 330.0;
     ui.c.fill_rect(Rect::new(r.x + 8.0, gy, r.w - 16.0, 18.0), t.menu_pop_head);
     ui.c.text(Font::new(12), r.x + 12.0, gy + 2.0, t.menu_pop_head_text, "Sequence");
-    let rows: [(&str, String, Option<FillHit>, Option<(FillHit, FillHit)>); 3] = [
+    type FillRow<'a> = (&'a str, String, Option<FillHit>, Option<(FillHit, FillHit)>);
+    let rows: [FillRow<'_>; 3] = [
         ("Fill type", fd.kind.label().to_string(), Some(FillHit::Type), None),
         ("Sequence length", fd.len.to_string(), None, Some((FillHit::Len(-1), FillHit::Len(1)))),
         (

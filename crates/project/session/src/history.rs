@@ -239,6 +239,12 @@ impl History {
         self.steps.len()
     }
 
+    /// Whether the history contains no steps.
+    #[cfg(any(test, feature = "test-util"))]
+    pub fn is_empty(&self) -> bool {
+        self.steps.is_empty()
+    }
+
     /// How many steps are done (undone ones not counted).
     pub fn done(&self) -> usize {
         self.done

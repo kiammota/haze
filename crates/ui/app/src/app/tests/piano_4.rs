@@ -116,9 +116,13 @@ fn piano_shots() {
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.z = vec![Win::PianoRoll];
     app.state.selected_channel = 0;
-    app.state.session.project.get_mut().patterns[0].notes =
+    app.state.session.project.project_mut_for_test().patterns[0].notes =
         (0..16).map(|i| Note { length: 24, key: 60 + (i % 5) as u16 * 2, ..Note::step(0, i * 48) }).collect();
-    app.state.session.project.get_mut().patterns[0].notes.push(Note { length: 96, key: 55, ..Note::step(1, 96) });
+    app.state.session.project.project_mut_for_test().patterns[0].notes.push(Note {
+        length: 96,
+        key: 55,
+        ..Note::step(1, 96)
+    });
     crate::piano_tools::add_marker(&mut app.state, 384);
     frame(&mut app, &mut c, None);
     let grid = app.piano_grid.unwrap();
@@ -186,7 +190,7 @@ fn open_pattern_in_project_browser() {
     use crate::keys::Key;
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
-    app.state.session.project.get_mut().patterns.push(model::Pattern {
+    app.state.session.project.project_mut_for_test().patterns.push(model::Pattern {
         number: 2,
         name: Some("Drums".into()),
         ..Default::default()
@@ -289,7 +293,7 @@ fn pattern_time_signature() {
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.set_pattern(1);
-    app.state.session.project.get_mut().patterns[0].markers = vec![TimeMarker::new(192, "Mid")];
+    app.state.session.project.project_mut_for_test().patterns[0].markers = vec![TimeMarker::new(192, "Mid")];
     app.mark_saved();
     let entry = MENUS[PATTERNS]
         .cols
@@ -435,9 +439,9 @@ fn pattern_length_follows_its_time_signature() {
         playlist
     };
     let set = |app: &mut App, project: (u16, u16), arr: Vec<TimeMarker>, own: Vec<TimeMarker>, end: u32| {
-        app.state.session.project.get_mut().bar = Some((project.0, 16 / project.1));
+        app.state.session.project.project_mut_for_test().bar = Some((project.0, 16 / project.1));
         pl::arr_mut(&mut app.state.session).markers = arr;
-        let p = &mut app.state.session.project.get_mut().patterns[0];
+        let p = &mut app.state.session.project.project_mut_for_test().patterns[0];
         (p.notes, p.markers, p.length) = (vec![note(end)], own, None);
     };
     // The table: 96 PPQ, the last note ends at 300; the clip at 768.
@@ -460,7 +464,7 @@ fn pattern_length_follows_its_time_signature() {
     assert_eq!(len(&app), 576, "at least one bar");
     set(&mut app, (4, 4), vec![], vec![], 384);
     assert_eq!(len(&app), 384, "a note ending on a bar line");
-    app.state.session.project.get_mut().patterns[0].length = Some(192);
+    app.state.session.project.project_mut_for_test().patterns[0].length = Some(192);
     assert_eq!(len(&app), 192, "the channel rack's length wins");
     // The piano roll's grid at 3/4 from tick 192: 4/4 bars before it, a bar line at it, 3/4 bars after it.
     set(&mut app, (4, 4), vec![], vec![sig(192, 3, 4)], 300);
@@ -480,7 +484,7 @@ fn pattern_length_follows_its_time_signature() {
     pl::arr_mut(&mut app.state.session).clips = vec![natural, resized, cut, other];
     let mut second = app.state.session.project.arrangements[0].clone();
     second.clips = vec![natural];
-    app.state.session.project.get_mut().arrangements.push(second);
+    app.state.session.project.project_mut_for_test().arrangements.push(second);
     let lengths = |app: &App| {
         app.state
             .session
@@ -507,9 +511,9 @@ fn pattern_length_follows_its_time_signature() {
     assert_eq!((bars, beats), (vec![0, 6, 12], vec![0, 2, 4, 6, 8, 10, 12]), "a bar every 6 steps, a beat every 2");
     assert_eq!(g.bar_lines(500.0), [(0, 1), (144, 2), (288, 3), (432, 4)]);
     // An empty 3/8 pattern is one 3/8 bar (Â§4).
-    app.state.session.project.get_mut().patterns[0].notes.clear();
+    app.state.session.project.project_mut_for_test().patterns[0].notes.clear();
     assert_eq!(len(&app), 144);
-    app.state.session.project.get_mut().patterns[0].notes = vec![note(300)];
+    app.state.session.project.project_mut_for_test().patterns[0].notes = vec![note(300)];
     // Yes to the conflict question takes the marker away at once: back to 4/4 bars and lengths.
     pl::run(&mut app, Cmd::Pattern(crate::patterns::Cmd::TimeSignature));
     app.key(&Key::Character("y".into()), false, false);

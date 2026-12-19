@@ -5,13 +5,9 @@
 
 //! Haze: the application. The binary (`main.rs`) only calls [`run`].
 
-// Plugin windows exist on Windows, Linux and macOS (`plugin_window`): elsewhere what only they reach (the Misc tab, the
-// window and preset menus, their requests) is built but unused. Those builds still report real dead code.
-#![cfg_attr(not(plugin_windows), allow(dead_code))]
 // The interface changes the project through commands only (control-plane part 2, steps 3 and 14): a call of
 // `locked::Locked::get_mut` or `write_if` here fails to build. Tests set their projects up directly.
 #![cfg_attr(not(test), deny(deprecated))]
-#![cfg_attr(test, allow(deprecated))]
 
 pub mod anim;
 pub mod app;

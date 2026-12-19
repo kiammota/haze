@@ -15,8 +15,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         s,
         Win::Mixer,
         Rect::new(r.x, r.y, r.w - panel_w, r.h),
-        "",
-        0.0,
+        ("", 0.0),
         false,
         inner.is_some(),
     );
@@ -101,7 +100,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         let y0 = ys(0.0);
         ui.c.fill_rect(Rect::new(col.x + 1.0, y0, col.w - 2.0, 1.0), ui.t.s(0x4f565b));
         for i in 0..2 {
-            meter_bar(ui, col.x + 1.0 + 13.0 * i as f32, 13.0, col.bottom() - 1.0, m.db[i], m.hold[i], cfg, 2.0, &ys);
+            meter_bar(ui, (col.x + 1.0 + 13.0 * i as f32, 13.0, col.bottom() - 1.0), m.db[i], m.hold[i], cfg, 2.0, &ys);
         }
     }
 

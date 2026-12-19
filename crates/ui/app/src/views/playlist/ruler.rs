@@ -40,7 +40,7 @@ pub(super) fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &Fr
     let beat_ticks = g.ppq;
     for (b, tick, len) in bars.lines(t0, t1) {
         let n = b - sb;
-        let x = pixel_snap(g.xs(f64::from(tick) * f64::from(g.bar_w) / f64::from(g.ppq * 4)) as f32, scale);
+        let x = pixel_snap(g.xs(f64::from(tick) * f64::from(g.bar_w) / f64::from(g.ppq * 4)), scale);
         if n >= 0 {
             let major = n % (every * 4) == 0;
             let tick_h = if major { 7.0 } else { 4.0 };
@@ -51,8 +51,7 @@ pub(super) fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &Fr
             if bar_px >= 64.0 {
                 let mut q = beat_ticks;
                 while q < len {
-                    let bx =
-                        pixel_snap(g.xs(f64::from(tick + q) * f64::from(g.bar_w) / f64::from(g.ppq * 4)) as f32, scale);
+                    let bx = pixel_snap(g.xs(f64::from(tick + q) * f64::from(g.bar_w) / f64::from(g.ppq * 4)), scale);
                     ui.c.fill_rect(
                         pixel_line(bx, ruler.bottom() - 3.0, ruler.bottom(), scale),
                         t.ruler_text.with_alpha(55),
@@ -259,9 +258,9 @@ pub(super) fn grid_lines(ui: &mut Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb:
             let mut q = 1;
             while q * unit_t < len {
                 let rel = q * unit_t;
-                let c = if rel % g.ppq == 0 {
+                let c = if rel.is_multiple_of(g.ppq) {
                     beat.with_alpha(235)
-                } else if rel % half_beat == 0 {
+                } else if rel.is_multiple_of(half_beat) {
                     beat.mix(t.grid, 0.25).with_alpha(190)
                 } else {
                     beat.mix(t.grid, 0.40).with_alpha(145)

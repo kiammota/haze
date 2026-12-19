@@ -4,11 +4,6 @@
 
 //! The interface's side of `crate::citrus` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use std::path::{Path, PathBuf};
-use model::{Channel, ChannelKind, Project};
-use crate::plugins::{Plugins, FX_KEY};
-#[allow(unused_imports)]
 use crate::citrus::*;
 
 impl crate::app::App {
@@ -22,9 +17,9 @@ impl crate::app::App {
 
 #[cfg(all(test, feature = "stock-citrus"))]
 mod tests {
+    use model::ChannelKind;
     use super::*;
     use crate::app::App;
-    use engine::SharedInstrument;
 
     /// A Sytrus state: operator 1 as a saw (harmonic levels `1 / h`) to the output, made from Citrus's default patch.
     fn saw_state() -> Vec<u8> {
@@ -41,7 +36,7 @@ mod tests {
         a.state.session.file = None;
         a.state.session.path = None;
         a.state.session.plugins.available = crate::plugins::builtin();
-        let row = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), CITRUS);
+        let row = crate::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), CITRUS);
         let ch = &a.state.session.project.channels[row];
         assert_eq!((ch.kind, ch.plugin.as_deref()), (ChannelKind::Plugin, Some(FILE_NAME)));
         assert_eq!(crate::project_plugins::plugin_title(ch).as_deref(), Some(CITRUS));

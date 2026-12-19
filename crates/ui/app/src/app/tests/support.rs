@@ -338,7 +338,7 @@ mod piano_keys {
         };
         let text = if mods & SHIFT != 0 { l.to_ascii_uppercase() } else { l };
         for i in 0..n {
-            press(app, code, Key::Character(text.to_string().into()), mods, i > 0);
+            press(app, code, Key::Character(text.to_string()), mods, i > 0);
         }
     }
 
@@ -618,14 +618,14 @@ fn plugin_clip_app() -> (App, u32) {
     // The export renders at the output device's rate; hosted plugins run at it.
     app.state.session.plugins.set_rate(Transport::device_rate().unwrap_or(44100));
     app.state.session.project = crate::locked::Locked::new(test_project());
-    let row = add_plugin_channel(app.state.session.project.get_mut(), crate::osc3::LEMON_TRIO);
+    let row = add_plugin_channel(app.state.session.project.project_mut_for_test(), crate::osc3::LEMON_TRIO);
     let index = app.state.session.plugins.index_of(crate::osc3::LEMON_TRIO).unwrap();
     app.state.session.plugins.create(row, index).unwrap();
     app.state.session.hosted_rows.push(row);
     app.state.session.transport.set_instruments(app.state.session.plugins.instruments());
     let ppq = u32::from(app.state.session.project.ppq);
     let ch = app.state.session.project.channels[row].index;
-    app.state.session.project.get_mut().patterns[0].notes =
+    app.state.session.project.project_mut_for_test().patterns[0].notes =
         vec![model::Note { length: ppq, ..model::Note::step(ch, 0) }];
     crate::playlist::arr_mut(&mut app.state.session).clips = vec![Clip::new(0, 4 * ppq, 0, ClipSource::Pattern(1))];
     app.state.session.path = Some(std::env::temp_dir().join(format!("os-plugin-render-{}.flp", std::process::id())));

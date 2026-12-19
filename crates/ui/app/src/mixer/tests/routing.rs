@@ -149,7 +149,7 @@ fn sidechain_input_submenu() {
     let state = |a: &App| track(&a.state.session, 1).unwrap().slots[0].as_ref().unwrap().state.clone();
     assert_eq!(wrapper::input_ports(&state(&a)), [0, 2]);
     assert_eq!(wrapper::decode(&state(&a)), Some(plugin));
-    assert_eq!(labels(&a)[2].1, true);
+    assert!(labels(&a)[2].1);
     assert_eq!(crate::effect_ports::slot_ports(&a.state.session.project, 1, 0), (0, 2));
     track_mut(&mut a.state.session, 1).unwrap().slots[1] =
         Some(model::SlotPlugin { id: model::Id::NONE, name: "Fruity Limiter".into(), state: vec![] });
@@ -161,9 +161,9 @@ fn sidechain_input_submenu() {
 fn route_to_free_track() {
     let mut a = app();
     // Kick 1, Clap 2, Hat 3, Snare 4, Pluck 5; Snare joins Kick on 1, Pluck uses the master.
-    a.state.session.project.get_mut().channels[3].mixer_track = 1;
-    a.state.session.project.get_mut().channels[4].mixer_track = 0;
-    a.state.session.project.get_mut().channels[2].color = Some(Rgb::new(10, 20, 30));
+    a.state.session.project.project_mut_for_test().channels[3].mixer_track = 1;
+    a.state.session.project.project_mut_for_test().channels[4].mixer_track = 0;
+    a.state.session.project.project_mut_for_test().channels[2].color = Some(Rgb::new(10, 20, 30));
     crate::rack::run(&mut a, crate::rack::RCmd::AssignFree(2));
     assert_eq!(a.state.session.project.channels[2].mixer_track, 3, "alone on its track: stays");
     assert_eq!(name(&a.state.session, 3), "Hat");
@@ -176,7 +176,7 @@ fn route_to_free_track() {
     assert_eq!(a.state.session.project.channels[4].mixer_track, 5, "on the master: a free insert");
     assert_eq!(a.state.selected_mixer, 5);
     // No free insert left: a new track at the end.
-    for (i, c) in a.state.session.project.get_mut().channels.iter_mut().enumerate() {
+    for (i, c) in a.state.session.project.project_mut_for_test().channels.iter_mut().enumerate() {
         c.mixer_track = if i == 0 { 1 } else { 1 + i as u16 };
     }
     // Channels on every insert, one more sharing Insert 1.
@@ -184,7 +184,7 @@ fn route_to_free_track() {
         .chain([1])
         .map(|t| model::Channel { mixer_track: t, ..a.state.session.project.channels[0].clone() })
         .collect();
-    a.state.session.project.get_mut().channels.extend(more);
+    a.state.session.project.project_mut_for_test().channels.extend(more);
     let len = a.state.session.project.mixer.len();
     crate::rack::run(&mut a, crate::rack::RCmd::AssignFree(16));
     assert_eq!(a.state.session.project.mixer.len(), len + 1);
@@ -218,7 +218,7 @@ fn channel_routing() {
 #[test]
 fn select_by_routing() {
     let mut a = app();
-    a.state.session.project.get_mut().channels[3].mixer_track = 2;
+    a.state.session.project.project_mut_for_test().channels[3].mixer_track = 2;
     run(&mut a, MCmd::SelectChannels(2));
     assert_eq!(a.state.rack.sel.iter().copied().collect::<Vec<_>>(), vec![1, 3]);
     track_mut(&mut a.state.session, 5).unwrap().routes = vec![3];

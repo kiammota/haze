@@ -48,8 +48,8 @@ impl Rng {
 fn app() -> App {
     let mut a = App::new(None);
     a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-    a.state.session.project.get_mut().arrangements = vec![flp::project::default_arrangement()];
-    a.state.session.control.settle(a.state.session.project.get_mut());
+    a.state.session.project.project_mut_for_test().arrangements = vec![flp::project::default_arrangement()];
+    a.state.session.control.settle(a.state.session.project.project_mut_for_test());
     a
 }
 
@@ -313,7 +313,7 @@ fn fuzz(seed: u64, lists: usize) {
         let rb = apply(&mut b.state, &client, None, cmds);
         assert_eq!(ra.is_ok(), rb.is_ok(), "{what}: both copies agree");
         for x in [&mut a, &mut b] {
-            x.state.session.control.settle(x.state.session.project.get_mut());
+            x.state.session.control.settle(x.state.session.project.project_mut_for_test());
         }
         match ra {
             Ok(_) => {

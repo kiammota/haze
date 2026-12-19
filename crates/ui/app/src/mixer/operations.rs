@@ -25,10 +25,8 @@ pub(super) fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             let ask = fresh && track(&s.session, t).is_some_and(|m| m.rec_source != model::REC_EXTERNAL);
             if set_io(s, t, set_track!(s, t, audio_in: v)) {
                 // ... and arms the track (spec: audio/disk-recording.md §4).
-                if fresh {
-                    if let Some(m) = app.arm_tracks(&[t], true) {
-                        app.state.message = Some(m);
-                    }
+                if fresh && let Some(m) = app.arm_tracks(&[t], true) {
+                    app.state.message = Some(m);
                 }
                 if ask {
                     app.ask_external(t);

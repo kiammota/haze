@@ -29,7 +29,7 @@ fn gradient_color_over_the_selected_tracks() {
 #[test]
 fn render_to_wave_file_opens_the_form_for_the_tracks() {
     let mut a = app();
-    a.state.session.project.get_mut().patterns[0].notes.push(model::Note::step(0, 0));
+    a.state.session.project.project_mut_for_test().patterns[0].notes.push(model::Note::step(0, 0));
     a.state.set_song_mode(false);
     let file = track_items(&a.state, 2).into_iter().find(|i| i.label == "File").unwrap();
     assert_eq!(file.children[3].cmd, Cmd::Mixer(MCmd::RenderWave(2)));
@@ -87,7 +87,7 @@ fn view_waveforms_and_extra_properties() {
     let view = |a: &App| {
         let m = options_menu(&a.state, 0.0, 0.0);
         let v = m.items.iter().find(|i| i.label == "View").unwrap();
-        v.children.iter().map(|i| (i.label.to_string(), i.enabled, i.mark.clone())).collect::<Vec<_>>()
+        v.children.iter().map(|i| (i.label.to_string(), i.enabled, i.mark)).collect::<Vec<_>>()
     };
     let (v, first) = (view(&a), ("Waveforms".into(), true, Mark::Check(false)));
     assert_eq!((v[0].clone(), v.last().cloned()), (first, Some(("Extra properties".into(), true, Mark::Check(true)))));

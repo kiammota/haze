@@ -105,12 +105,14 @@ pub fn typed(s: &crate::app::State, key: i32) -> i32 {
     if !s.piano.scale_snap.midi_typing {
         return key;
     }
-    snap_key_in(key, keys_at(s, s.session.pat_pos as u32), true, 0, 127)
+    snap_key_in(key, keys_at(s, s.session.pat_pos), true, 0, 127)
 }
+
+type HeldKey = (std::sync::Arc<str>, u8, u8, u8);
 
 thread_local! {
     /// The device keys held down that were snapped: (device, channel, key played, key sounded).
-    static HELD: std::cell::RefCell<Vec<(std::sync::Arc<str>, u8, u8, u8)>> = const { std::cell::RefCell::new(Vec::new()) };
+    static HELD: std::cell::RefCell<Vec<HeldKey>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// The MIDI devices' notes (§4): while "Snap all devices" is on, a note on goes to the scale at the song position
@@ -125,8 +127,8 @@ pub fn devices(s: &crate::app::State, evs: &mut [crate::midi_in::Ev]) {
                 Msg::On { ch, key, .. } => {
                     held.retain(|h| !(h.0 == e.dev && h.1 == *ch && h.2 == *key));
                     if on {
-                        let to = snap_key_in(i32::from(*key), keys_at(s, s.session.pat_pos as u32), true, 0, 127)
-                            .clamp(0, 127) as u8;
+                        let to = snap_key_in(i32::from(*key), keys_at(s, s.session.pat_pos), true, 0, 127).clamp(0, 127)
+                            as u8;
                         if to != *key {
                             held.push((e.dev.clone(), *ch, *key, to));
                             *key = to;

@@ -273,10 +273,10 @@ impl App {
                 paint.push(Rect::new(r.x, y, r.w, sy.abs()));
             }
             // The hovered control's look moved off the mouse.
-            if let (Some(a), Some(h)) = (&self.hover, self.hover_rect) {
-                if hover_is_visible(a) {
-                    paint.push(moved_by(h.outset(3.0), f64::from(sx), f64::from(sy)).intersect(&r));
-                }
+            if let (Some(a), Some(h)) = (&self.hover, self.hover_rect)
+                && hover_is_visible(a)
+            {
+                paint.push(moved_by(h.outset(3.0), f64::from(sx), f64::from(sy)).intersect(&r));
             }
             for k in &keep {
                 let kept = ui::inner_rect(*k, self.px_scale);

@@ -30,12 +30,12 @@ impl App {
             autosize(s);
             self.invalidate();
         }
-        if crate::prefs::check(&crate::prefs::SELECT_FIRST_CHANNEL) {
-            if let Some(r) = used.iter().position(|&u| u) {
-                self.state.rack.select_only(r);
-                self.focus_channel(r);
-                self.invalidate();
-            }
+        if crate::prefs::check(&crate::prefs::SELECT_FIRST_CHANNEL)
+            && let Some(r) = used.iter().position(|&u| u)
+        {
+            self.state.rack.select_only(r);
+            self.focus_channel(r);
+            self.invalidate();
         }
     }
 }

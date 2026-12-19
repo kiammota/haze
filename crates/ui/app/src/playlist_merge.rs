@@ -287,10 +287,10 @@ fn merged_points(s: &State, group: &[usize]) -> Vec<AutoPoint> {
         let (from, to) = (w0 + f64::from(a - c.position) / ppq, w0 + f64::from(b - c.position) / ppq);
         let at = |x: f64| model::curve::value_at(pts, x).unwrap_or(0.0);
         // The hold over a gap: the last value up to this clip's start.
-        if let Some(last) = out.last().copied() {
-            if beat(a) > last.beat {
-                out.push(AutoPoint::new(beat(a), last.value));
-            }
+        if let Some(last) = out.last().copied()
+            && beat(a) > last.beat
+        {
+            out.push(AutoPoint::new(beat(a), last.value));
         }
         if out.is_empty() {
             // The merged curve starts as the first clip's does.
@@ -570,7 +570,7 @@ mod tests {
             Pattern { number: 2, notes: vec![Note::step(ch, 48)], ..Pattern::default() },
         ];
         app.state.session.project = crate::locked::Locked::new(p);
-        app.state.session.control.settle(app.state.session.project.get_mut());
+        app.state.session.control.settle(app.state.session.project.project_mut_for_test());
         arr_mut(&mut app.state.session).clips = vec![
             Clip::new(0, 384, 0, ClipSource::Pattern(1)),
             Clip::new(384, 384, 0, ClipSource::Pattern(2)),
@@ -614,7 +614,7 @@ mod tests {
         use model::ControlPoint;
         let mut app = app();
         {
-            let p = app.state.session.project.get_mut();
+            let p = app.state.session.project.project_mut_for_test();
             let ch = p.channels[0].index;
             p.patterns[0].controls = vec![
                 ControlPoint::new(0, ch, ControlPoint::PAN, 100),
@@ -623,7 +623,7 @@ mod tests {
             p.patterns[1].controls = vec![ControlPoint::new(48, ch, ControlPoint::VOLUME, 6400)];
             arr_mut(&mut app.state.session).clips[3].muted = true;
         }
-        app.state.session.control.settle(app.state.session.project.get_mut());
+        app.state.session.control.settle(app.state.session.project.project_mut_for_test());
         assert_eq!(
             merge_selected(&mut app.state, true),
             Some("Merged into pattern 3".into()),
@@ -690,7 +690,7 @@ mod tests {
     fn auto_app() -> (App, u16, u16, u32) {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        app.state.session.control.settle(app.state.session.project.get_mut());
+        app.state.session.control.settle(app.state.session.project.project_mut_for_test());
         let tempo = crate::playlist::automation_channel(
             &mut app.state,
             model::target::TEMPO,
@@ -703,7 +703,7 @@ mod tests {
             "Swing",
             vec![AutoPoint::new(0.0, 1.0), AutoPoint::new(4.0, 0.0)],
         );
-        app.state.session.control.settle(app.state.session.project.get_mut());
+        app.state.session.control.settle(app.state.session.project.project_mut_for_test());
         let p = &app.state.session.project;
         let (a, b) = (p.channels[tempo].index, p.channels[swing].index);
         let ppq = u32::from(p.ppq);

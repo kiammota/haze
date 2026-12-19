@@ -111,14 +111,13 @@ pub fn state_bytes(app: &mut App, row: usize) -> Result<Vec<u8>, String> {
         if let Some(st) = app.state.session.plugins.state(row).filter(|_| lemon) {
             crate::plugins::store_sampler(&app.state.session.settings, &mut ch, &st);
         }
-        if let Some(p) = app.state.session.plugins.sampler_path(row).filter(|p| !p.is_empty()) {
-            if !ch
+        if let Some(p) = app.state.session.plugins.sampler_path(row).filter(|p| !p.is_empty())
+            && ch
                 .sample_path
                 .as_deref()
-                .is_some_and(|old| crate::plugins::resolve_sample(&app.state.session.settings, old) == p)
-            {
-                ch.sample_path = Some(p);
-            }
+                .is_none_or(|old| crate::plugins::resolve_sample(&app.state.session.settings, old) != p)
+        {
+            ch.sample_path = Some(p);
         }
     }
     ch.index = 0;
@@ -196,7 +195,7 @@ pub mod tests {
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         let row = 1;
         {
-            let ch = &mut app.state.session.project.get_mut().channels[row];
+            let ch = &mut app.state.session.project.project_mut_for_test().channels[row];
             ch.name = Some("Snare top".into());
             ch.volume = 0.25;
             ch.misc.cpu.smart_disable = true;

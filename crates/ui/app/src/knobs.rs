@@ -398,7 +398,7 @@ mod tests {
         s.set_knob(KnobId::MixPan(1), 0.75);
         assert_eq!(s.knob_text(KnobId::MixPan(1)), "Panning: 50% right");
         assert_eq!(s.knob_text(KnobId::Swing), "Main swing: 0%");
-        s.session.project.get_mut().channels =
+        s.session.project.project_mut_for_test().channels =
             vec![model::Channel { volume: 0.78, ..crate::projects::test_project().channels[0].clone() }];
         assert_eq!(s.knob_text(KnobId::ChanVol(0)), "Channel volume: 78%  -5.2dB  0.55");
     }
@@ -439,7 +439,7 @@ mod tests {
         app.reset_control(Control::Fader(1));
         assert_eq!(crate::edit::mixer::track(&app.state.session, 1).unwrap().volume, Some(0.8));
         assert_eq!(app.hint, "Volume: 100%  0.0dB  1.00");
-        app.state.session.project.get_mut().channels[0].pitch_cents = 250;
+        app.state.session.project.project_mut_for_test().channels[0].pitch_cents = 250;
         app.reset_control(Control::ChanPitch(0));
         assert_eq!(app.state.session.project.channels[0].pitch_cents, 0);
         let s = &crate::prefs::SMOOTHING;

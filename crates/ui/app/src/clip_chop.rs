@@ -182,7 +182,7 @@ mod tests {
     fn app() -> App {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        app.state.session.project.get_mut().channels[0].kind = ChannelKind::AudioClip;
+        app.state.session.project.project_mut_for_test().channels[0].kind = ChannelKind::AudioClip;
         let ch = app.state.session.project.channels[0].index;
         // 96 PPQ, 4/4: a clip from beat 1 of bar 1 to the middle of bar 3.
         arr_mut(&mut app.state.session).clips = vec![Clip::new(96, 384 * 2 + 96, 0, ClipSource::Channel(ch))];
@@ -250,7 +250,7 @@ mod tests {
     fn ramp_app(wav: &std::path::Path, rev: bool, semis: i32, trimmed: bool) -> App {
         let mut app = app();
         let path = wav.to_string_lossy().into_owned();
-        app.state.session.project.get_mut().channels[0].sample_path = Some(path.clone());
+        app.state.session.project.project_mut_for_test().channels[0].sample_path = Some(path.clone());
         app.state.session.samples.wave(&app.state.session.settings, &path);
         let c = &mut arr_mut(&mut app.state.session).clips[0];
         c.set_reversed(rev);

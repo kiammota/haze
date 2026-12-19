@@ -4,15 +4,8 @@
 
 //! The interface's side of `crate::plugin_scan` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use std::io::{BufRead, BufReader, Write};
-use std::path::{Path, PathBuf};
-use std::sync::mpsc;
-use std::time::{Duration, Instant};
-use host::Format;
 use crate::app::App;
-use crate::plugin_db::{self as db, Cache, Mode, Record, Scanned, Status};
-#[allow(unused_imports)]
+use crate::plugin_db::{self as db, Cache, Mode};
 use crate::plugin_scan::*;
 
 impl App {

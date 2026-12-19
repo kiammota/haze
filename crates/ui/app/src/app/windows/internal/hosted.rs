@@ -53,8 +53,8 @@ fn with_editor_scratch(scratch: &EditorScratch, w: u32, h: u32, draw: impl FnOnc
 }
 
 pub(crate) enum InlineEditor {
-    Sampler(super::plugin::InlineSampler),
-    Plugin(HostedEditor),
+    Sampler(Box<super::plugin::InlineSampler>),
+    Plugin(Box<HostedEditor>),
 }
 
 impl InlineEditor {
@@ -63,11 +63,11 @@ impl InlineEditor {
         shared: std::sync::Arc<lemon_sampler::Shared>,
         offset: f32,
     ) -> Self {
-        Self::Sampler(super::plugin::InlineSampler::new(params, shared, offset))
+        Self::Sampler(Box::new(super::plugin::InlineSampler::new(params, shared, offset)))
     }
 
     pub(crate) fn plugin_editor(factory: &api::EditorFactory, plugin: &host::SharedPlugin, offset: f32) -> Self {
-        Self::Plugin(HostedEditor::new(factory, plugin, offset))
+        Self::Plugin(Box::new(HostedEditor::new(factory, plugin, offset)))
     }
 
     pub(crate) fn window(&self) -> &Cell<WinState> {
@@ -190,10 +190,10 @@ impl HostedEditor {
         let mut known = None;
         if let Ok(p) = plugin.lock() {
             for i in 0..p.param_count() {
-                if let Some(info) = p.param_info(i) {
-                    if let Some(v) = p.param_value(info.id) {
-                        values.insert(info.id, v);
-                    }
+                if let Some(info) = p.param_info(i)
+                    && let Some(v) = p.param_value(info.id)
+                {
+                    values.insert(info.id, v);
                 }
             }
             known = p.save_state().filter(|s| s.len() <= 1 << 20);
@@ -435,10 +435,10 @@ impl crate::app::App {
     /// Keep non-parameter undo snapshots aligned after a parameter gesture.
     fn hosted_refresh_known(&mut self, row: usize) {
         let now = self.state.session.plugins.state(row).filter(|s| s.len() <= 1 << 20);
-        if let Some(editor) = self.state.editor_host.inline(row) {
-            if let InlineEditor::Plugin(editor) = &mut *editor.borrow_mut() {
-                editor.known = now;
-            }
+        if let Some(editor) = self.state.editor_host.inline(row)
+            && let InlineEditor::Plugin(editor) = &mut *editor.borrow_mut()
+        {
+            editor.known = now;
         }
     }
 
@@ -472,10 +472,10 @@ impl crate::app::App {
         let Some(editor) = self.state.editor_host.inline(row) else { return };
         let mut editor = editor.borrow_mut();
         let InlineEditor::Plugin(e) = &mut *editor else { return };
-        if matches!(input, Some(InlineInput::Down(..) | InlineInput::Wheel(..))) {
-            if let Some(plugin) = self.state.session.plugins.hosted.get(&row) {
-                e.refresh_values(&plugin.plugin);
-            }
+        if matches!(input, Some(InlineInput::Down(..) | InlineInput::Wheel(..)))
+            && let Some(plugin) = self.state.session.plugins.hosted.get(&row)
+        {
+            e.refresh_values(&plugin.plugin);
         }
         let (x, y, k) = e.local(self.mouse);
         let mods = api::Mods { ctrl: self.ctrl, shift: self.shift, alt: self.alt };
@@ -632,22 +632,22 @@ impl crate::app::App {
                             crate::typein_ui::open(&mut self.state, crate::typein::Target::Param(row, index), at);
                         } else if let Some(editor) = self.state.editor_host.inline(row) {
                             let mut editor = editor.borrow_mut();
-                            if let InlineEditor::Plugin(e) = &mut *editor {
-                                if let Some(text) = e.view.text(&id) {
-                                    e.text_target = Some((id, text.clone()));
-                                    drop(editor);
-                                    crate::playlist::start_edit(
-                                        &mut self.state,
-                                        crate::playlist::EditTarget::InlineText(row),
-                                        at,
-                                    );
-                                    if let Some(edit) = &mut self.state.playlist.edit {
-                                        let len = crate::line_edit::char_len(&text);
-                                        edit.text = text;
-                                        edit.sel = true;
-                                        edit.cursor = len;
-                                        edit.anchor = (len > 0).then_some(0);
-                                    }
+                            if let InlineEditor::Plugin(e) = &mut *editor
+                                && let Some(text) = e.view.text(&id)
+                            {
+                                e.text_target = Some((id, text.clone()));
+                                drop(editor);
+                                crate::playlist::start_edit(
+                                    &mut self.state,
+                                    crate::playlist::EditTarget::InlineText(row),
+                                    at,
+                                );
+                                if let Some(edit) = &mut self.state.playlist.edit {
+                                    let len = crate::line_edit::char_len(&text);
+                                    edit.text = text;
+                                    edit.sel = true;
+                                    edit.cursor = len;
+                                    edit.anchor = (len > 0).then_some(0);
                                 }
                             }
                         }

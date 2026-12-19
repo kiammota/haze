@@ -4,13 +4,10 @@
 
 //! The interface's side of `crate::perform` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use std::collections::BTreeMap;
-use model::{Clip, PerfSettings, Project, TimeMarker};
+use model::{Clip, PerfSettings, TimeMarker};
 use crate::app::State;
 use crate::app::App;
-use crate::playlist::{arr_mut, clips, markers, start_marker, to_src, track_info, window};
-#[allow(unused_imports)]
+use crate::playlist::{clips, markers, to_src, track_info, window};
 use crate::perform::*;
 
 pub fn on(s: &State) -> bool {
@@ -482,11 +479,11 @@ fn release_track(s: &mut State, track: u16, now: Option<u32>) {
             let cols = columns(s);
             let mut kept = cut_at(&s.session, &l, cur.end());
             let mut column = l.column;
-            if let Some(col) = step(set.motion, l.column, &used(s, &cols, track), &mut rng(t, track)) {
-                if let Some(c) = first_in_slot(s, &cols, track, col) {
-                    kept.extend(passes(s, track, col, c, cur.end(), 0, set.motion));
-                    column = col;
-                }
+            if let Some(col) = step(set.motion, l.column, &used(s, &cols, track), &mut rng(t, track))
+                && let Some(c) = first_in_slot(s, &cols, track, col)
+            {
+                kept.extend(passes(s, track, col, c, cur.end(), 0, set.motion));
+                column = col;
             }
             s.session.perform.live.insert(track, Live { passes: kept, column, end: None, ..l });
             s.session.dirty = true;
@@ -607,6 +604,7 @@ mod tests {
     use super::*;
     use crate::app::App;
     use crate::midi_in::Msg;
+    use crate::playlist::arr_mut;
     use crate::prefs;
     use model::ClipSource;
 
@@ -626,7 +624,7 @@ mod tests {
     fn app() -> App {
         let mut app = App::new(None);
         let s = &mut app.state;
-        s.session.project.get_mut().ppq = 96;
+        s.session.project.project_mut_for_test().ppq = 96;
         let a = arr_mut(&mut s.session);
         // Two columns of 4 bars on track 0: pattern 1 (1 bar) in column 0, pattern 2 (2 bars) in column 1. After the
         // Start marker at bar 9, pattern 3 on track 0 and 1.
@@ -641,7 +639,7 @@ mod tests {
             TimeMarker::new(1536, ""),
             TimeMarker { kind: TimeMarker::START, ..TimeMarker::new(3072, "Start") },
         ];
-        s.session.project.get_mut().performance = Some(true);
+        s.session.project.project_mut_for_test().performance = Some(true);
         app
     }
 
@@ -694,7 +692,7 @@ mod tests {
         assert!(app.state.session.perform.live.contains_key(&2), "+Scene keeps the other tracks");
         assert_eq!(app.state.session.perform.scene, None);
         app.state.session.perform = Perform::default();
-        app.state.session.project.get_mut().performance = Some(false);
+        app.state.session.project.project_mut_for_test().performance = Some(false);
         app.midi_notes(vec![note(0, true)]);
         assert!(app.state.session.perform.live.is_empty(), "off: nothing is triggered");
         prefs::set_number(&prefs::PERFORMANCE_CHANNEL, 0);
@@ -905,7 +903,7 @@ mod tests {
         app.typing_release_all();
         assert!(!app.state.session.perform.live.contains_key(&0), "focus lost: the key is released");
         // Out of Performance mode the keys are the piano layout's again.
-        app.state.session.project.get_mut().performance = Some(false);
+        app.state.session.project.project_mut_for_test().performance = Some(false);
         assert!(!app.typing_key(Digit1, true, false, false), "1 is no note key there");
         assert!(app.typing_key(KeyQ, true, false, false));
         assert_eq!(app.typing_held.len(), usize::from(!app.state.session.project.channels.is_empty()));
@@ -917,12 +915,12 @@ mod tests {
         let mut app = app();
         let s = &mut app.state;
         assert_eq!((zone(s), columns(s)), (Some(3072), vec![0, 1536]));
-        assert_eq!((slot_of(&s, 0), slot_of(&s, 1), slot_of(&s, 2)), (Some((0, 0)), Some((0, 1)), None));
+        assert_eq!((slot_of(s, 0), slot_of(s, 1), slot_of(s, 2)), (Some((0, 0)), Some((0, 1)), None));
         // Without markers, every bar is a column.
         arr_mut(&mut s.session).markers.retain(|m| m.kind == TimeMarker::START);
         assert_eq!(columns(s).len(), 8);
-        s.session.project.get_mut().performance = Some(false);
-        assert_eq!((zone(s), slot_of(&s, 0)), (None, None));
+        s.session.project.project_mut_for_test().performance = Some(false);
+        assert_eq!((zone(s), slot_of(s, 0)), (None, None));
     }
 
     #[test]
@@ -1054,7 +1052,7 @@ mod tests {
     fn prepare_and_toggle() {
         let mut app = App::new(None);
         let s = &mut app.state;
-        s.session.project.get_mut().ppq = 96;
+        s.session.project.project_mut_for_test().ppq = 96;
         let msg = prepare_with(s, MarkerForm::default());
         assert!(msg.contains("bar 66"), "{msg}");
         let m = markers(&s.session);
@@ -1077,7 +1075,7 @@ mod tests {
     fn prepare_asks_and_takes_marker_settings() {
         use crate::dialog::{Body, DHit};
         let mut app = App::new(None);
-        app.state.session.project.get_mut().ppq = 96;
+        app.state.session.project.project_mut_for_test().ppq = 96;
         crate::playlist::run(&mut app, crate::playlist::Cmd::PerfPrepare);
         assert_eq!(app.top_message().map(|m| m.1), Some(CONFIRM.to_string()));
         app.act(crate::app::Action::Dlg(DHit::Button(1)));

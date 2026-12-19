@@ -391,10 +391,10 @@ pub fn box_accept(s: &mut State, b: RBox, text: &str) {
         }
         // The range the dots drag gives.
         RBox::NameWidth => {
-            if let Ok(v) = text.trim_end_matches('%').trim().parse::<f32>() {
-                if v.is_finite() {
-                    relayout(s, |s| s.rack.name_pct = v.round().clamp(NAME_PCT_MIN as f32, NAME_PCT_MAX as f32) as u32);
-                }
+            if let Ok(v) = text.trim_end_matches('%').trim().parse::<f32>()
+                && v.is_finite()
+            {
+                relayout(s, |s| s.rack.name_pct = v.round().clamp(NAME_PCT_MIN as f32, NAME_PCT_MAX as f32) as u32);
             }
         }
         _ => {}

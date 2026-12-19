@@ -516,8 +516,7 @@ impl Arps {
                 }
             }
             // 4. The arpeggios' work, in pool order; a marked list is built again first.
-            for i in 0..leads.len() {
-                let mut l = leads[i].clone();
+            for l in &mut leads {
                 let rebuild = l.list.is_empty() || (held_mode && l.marked);
                 if rebuild {
                     let chord = match l.colour {
@@ -527,9 +526,8 @@ impl Arps {
                     l.list = self.list(chord);
                 }
                 if !l.list.is_empty() {
-                    self.work(&mut l, tick, &mut out);
+                    self.work(l, tick, &mut out);
                 }
-                leads[i] = l;
             }
             if leads.is_empty() {
                 match plays.get(at) {
@@ -972,8 +970,8 @@ mod tests {
         let mut app = app_with(&[note(0, 96, 60)]);
         assert_eq!(app.state.session.project.ppq, 96);
         (
-            app.state.session.project.get_mut().channels[0].misc.arp.direction,
-            app.state.session.project.get_mut().channels[0].misc.arp.chord,
+            app.state.session.project.project_mut_for_test().channels[0].misc.arp.direction,
+            app.state.session.project.project_mut_for_test().channels[0].misc.arp.chord,
         ) = (1, 1);
         let cur = app.state.pattern();
         let msg = crate::rack::run(&mut app, crate::rack::RCmd::BurnMidi(0, false));
@@ -995,7 +993,7 @@ mod tests {
     #[test]
     fn burning_echoes_into_a_new_pattern() {
         let mut app = app_with(&[note(0, 12, 60)]);
-        let e = &mut app.state.session.project.get_mut().channels[0].misc.echo;
+        let e = &mut app.state.session.project.project_mut_for_test().channels[0].misc.echo;
         (e.feed, e.echoes, e.time, e.pitch) = (0.25, 2, 48.0 / 384.0, 100.0 / 1200.0);
         let cur = app.state.pattern();
         let to = crate::edit::patterns::next_empty(&app.state.session, cur);
@@ -1026,7 +1024,7 @@ mod tests {
         assert_eq!(app.state.session.project.pattern(cur).unwrap().notes, before);
         assert_eq!((app.state.pattern(), app.state.session.history.len()), (cur, steps), "no undo step");
         assert!(can_burn(&app.state, 0) && !can_burn(&app.state, app.state.session.project.channels.len()));
-        app.state.session.project.get_mut().channels[0].kind = ChannelKind::Automation;
+        app.state.session.project.project_mut_for_test().channels[0].kind = ChannelKind::Automation;
         assert!(!can_burn(&app.state, 0));
         assert_eq!(crate::rack::run(&mut app, crate::rack::RCmd::BurnMidi(0, false)), None);
     }
@@ -1129,8 +1127,8 @@ mod tests {
         crate::history_ui::undo(&mut app.state);
         // With the channel's arpeggiator on, the plugin is played the arpeggio.
         (
-            app.state.session.project.get_mut().channels[0].misc.arp.direction,
-            app.state.session.project.get_mut().channels[0].misc.arp.chord,
+            app.state.session.project.project_mut_for_test().channels[0].misc.arp.direction,
+            app.state.session.project.project_mut_for_test().channels[0].misc.arp.chord,
         ) = (1, 1);
         let ch = app.state.session.project.channels[0].index;
         crate::edit::patterns::pat_mut(&mut app.state.session, cur)
@@ -1158,8 +1156,8 @@ mod tests {
         h.owner = app.state.session.project.channels[0].id;
         app.state.session.plugins.hosted.insert(0, h);
         (
-            app.state.session.project.get_mut().channels[0].misc.arp.direction,
-            app.state.session.project.get_mut().channels[0].misc.arp.chord,
+            app.state.session.project.project_mut_for_test().channels[0].misc.arp.direction,
+            app.state.session.project.project_mut_for_test().channels[0].misc.arp.chord,
         ) = (1, 1);
         let cur = app.state.pattern();
         let own =

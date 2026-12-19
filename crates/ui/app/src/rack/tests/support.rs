@@ -205,7 +205,7 @@ fn multi_app() -> App {
         kind: host::Kind::Instrument,
         path: "C:/plugins/Drums.clap".into(),
     };
-    let ch = &mut app.state.session.project.get_mut().channels[0];
+    let ch = &mut app.state.session.project.project_mut_for_test().channels[0];
     (ch.kind, ch.plugin, ch.mixer_track) = (ChannelKind::Plugin, Some("Drums".into()), 14);
     let mut h = crate::plugins::Hosted::new(std::sync::Arc::new(std::sync::Mutex::new(Multi(desc))));
     h.owner = ch.id;

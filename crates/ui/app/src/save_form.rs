@@ -510,7 +510,8 @@ mod tests {
         let kick = dir.join("lib").join("kick.wav");
         std::fs::create_dir_all(kick.parent().unwrap()).unwrap();
         std::fs::write(&kick, [7u8; 12]).unwrap();
-        app.state.session.project.get_mut().channels[0].sample_path = Some(kick.to_string_lossy().into_owned());
+        app.state.session.project.project_mut_for_test().channels[0].sample_path =
+            Some(kick.to_string_lossy().into_owned());
         app.open_save_form(None);
         let f = form(&app).expect("the Save as form").clone();
         assert_eq!(

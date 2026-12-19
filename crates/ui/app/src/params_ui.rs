@@ -5,14 +5,10 @@
 
 //! The interface's side of `crate::params` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, Weak};
-use model::target::{self, Target};
+use model::target::Target;
 use crate::app::{Action, App, State};
 use crate::playlist::{Cmd, Mark, PItem, Popup};
-use crate::plugins::{fx_key, fx_of, MEMBER_KEY};
-#[allow(unused_imports)]
+use crate::plugins::{fx_of, MEMBER_KEY};
 use crate::params::*;
 
 /// The automation clip name for parameter `index` of instance `key` (spec §4).
@@ -31,8 +27,7 @@ pub fn clip_name(s: &State, key: usize, index: usize) -> String {
 fn value_of(s: &State, key: usize, index: usize) -> Option<f64> {
     let id = s.session.params.lists.get(&key)?.params.get(index)?.id;
     let p = s.session.params.plugin(key)?;
-    let v = p.lock().ok()?.param_value(id);
-    v
+    p.lock().ok()?.param_value(id)
 }
 
 /// Parameter `index` of instance `key`: its name, its normalized value, and setting it (the value box, spec:
@@ -66,8 +61,7 @@ pub fn value_text(s: &State, t: Target, v: f64) -> Option<String> {
     let (key, index) = key_of(&s.session, t)?;
     let id = s.session.params.lists.get(&key)?.params.get(index)?.id;
     let p = s.session.params.plugin(key)?;
-    let text = p.lock().ok()?.param_text(id, v);
-    text
+    p.lock().ok()?.param_text(id, v)
 }
 
 /// The hint of a parameter row in the browser (spec §6): "<parameter>: <value text>".
@@ -463,6 +457,10 @@ pub fn note(last: &mut Vec<Tweak>, t: Tweak) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
+    use std::sync::{Mutex, Weak};
+    use model::target;
+    use crate::plugins::fx_key;
 
     #[test]
     fn channel_reverse_damages_all_and_only_its_visible_clip_waveforms() {
@@ -528,7 +526,7 @@ mod tests {
     fn targets_and_names() {
         let mut app = App::new(None);
         let s = &mut app.state;
-        s.session.project.get_mut().channels[0].name = Some("Lead".into());
+        s.session.project.project_mut_for_test().channels[0].name = Some("Lead".into());
         let ch = s.session.project.channels[0].index;
         assert_eq!(target_of(&s.session, 0, 7), Some(target::channel_param(ch, 7)));
         assert_eq!(target_of(&s.session, fx_key(2, 3), 35), Some(target::slot_param(2, 3, 35)));
@@ -572,7 +570,7 @@ mod tests {
             name: crate::plugins::EQ_FILE_NAME.into(),
             state: haze_eq::params::default_state(),
         };
-        a.state.session.project.get_mut().mixer[2].slots[1] = Some(eq);
+        a.state.session.project.project_mut_for_test().mixer[2].slots[1] = Some(eq);
         a.sync_effects();
         let key = fx_key(2, 1);
         assert_eq!(a.browse_params(key), None);
@@ -653,7 +651,7 @@ mod tests {
             name: crate::plugins::EQ_FILE_NAME.into(),
             state: haze_eq::params::default_state(),
         };
-        a.state.session.project.get_mut().mixer[2].slots[1] = Some(eq);
+        a.state.session.project.project_mut_for_test().mixer[2].slots[1] = Some(eq);
         a.sync_effects();
         let key = fx_key(2, 1);
         assert_eq!(a.browse_params(key), None);
@@ -890,7 +888,7 @@ mod tests {
         a.params_tick();
         let key = a.state.session.params.lists.keys().copied().find(|&k| fx_of(k).is_some()).expect("a hosted EQ slot");
         println!("{:?}", a.params_automate(key, k));
-        let auto = a.state.session.project.get_mut().automations.last_mut().unwrap();
+        let auto = a.state.session.project.project_mut_for_test().automations.last_mut().unwrap();
         println!("target {:#010x}", auto.target().unwrap());
         let end = auto.points.last().map_or(16.0, |p| p.beat.max(16.0));
         auto.points = vec![model::AutoPoint::new(0.0, 0.0), model::AutoPoint::new(end, 1.0)];

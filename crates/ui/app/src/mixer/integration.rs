@@ -37,11 +37,9 @@ impl App {
     /// Tesla, adding one when it has none; `new` (the button's right click) always adds one, in the first free slot.
     /// An added Tesla is an "Add effect" step, as FL's Edison is one ("insert effect plugin").
     pub fn audio_editor(&mut self, t: u16, new: bool) {
-        if !new {
-            if let Some(k) = first_tesla(&self.state.session, t) {
-                self.state.session.fx_requests.push(FxReq::Show { track: t, slot: k });
-                return self.invalidate();
-            }
+        if !new && let Some(k) = first_tesla(&self.state.session, t) {
+            self.state.session.fx_requests.push(FxReq::Show { track: t, slot: k });
+            return self.invalidate();
         }
         self.add_tesla(t, None);
     }

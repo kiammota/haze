@@ -12,7 +12,7 @@ fn parametric_eq_slots_are_hosted() {
     a.state.session.plugins.effects = crate::plugins::builtin_effects();
     let mut fl = haze_eq::params::default_state();
     haze_eq::params::set_field(&mut fl, 1, -600);
-    a.state.session.project.get_mut().mixer[2].slots[1] =
+    a.state.session.project.project_mut_for_test().mixer[2].slots[1] =
         Some(model::SlotPlugin { id: model::Id::NONE, name: EQ_FILE_NAME.into(), state: fl.clone() });
     a.sync_effects();
     assert!(a.state.session.plugins.hosted.contains_key(&fx_key(2, 1)));
@@ -57,7 +57,7 @@ fn retired_fl_effects_are_preserved_unhosted() {
             let track = (i / 10) as u16;
             let slot = (i % 10) as u8;
             let state = vec![i as u8; 8];
-            a.state.session.project.get_mut().mixer[usize::from(track)].slots[usize::from(slot)] =
+            a.state.session.project.project_mut_for_test().mixer[usize::from(track)].slots[usize::from(slot)] =
                 Some(model::SlotPlugin { id: model::Id::NONE, name: (*name).into(), state: state.clone() });
             (track, slot, *name, state)
         })
@@ -167,7 +167,7 @@ fn auto_name_channels_on_every_sample_path() {
         (ch.name.clone().unwrap_or_default(), ch.sample_path.clone().unwrap_or_default())
     };
     let had = |name: &str, path: &str| (name.to_string(), path.to_string());
-    app.state.session.project.get_mut().channels[r].name = Some("808 Snare".into());
+    app.state.session.project.project_mut_for_test().channels[r].name = Some("808 Snare".into());
     app.sample_to_rack(kick6.clone(), y);
     assert_eq!(now(&app), had("Grv Kick 06", &kick6), "on: a drop on the row");
     crate::rack::sample_chosen(&mut app, r, kick12.clone().into());
@@ -175,7 +175,7 @@ fn auto_name_channels_on_every_sample_path() {
     app.browser_cmd(BCmd::Send(1));
     assert_eq!(now(&app), had("Grv Kick 06", &kick6), "on: the browser's send");
     prefs::set_check(&AUTO_NAME_CHANNELS, false);
-    app.state.session.project.get_mut().channels[r].name = Some("808 HiHat".into());
+    app.state.session.project.project_mut_for_test().channels[r].name = Some("808 HiHat".into());
     app.browser_cmd(BCmd::Send(1));
     assert_eq!(now(&app), had("808 HiHat", &kick12), "off: the browser's send");
     app.sample_to_rack(kick6.clone(), y);
@@ -334,7 +334,7 @@ fn mixer_eq_graph_drags_the_nearest_band() {
     app.mouse_move(k.cx(), k.cy() - 30.0);
     check(&mut app, &mut a, &mut b, "fader drag");
     app.mouse_up();
-    app.state.session.project.get_mut().mixer[i].eq = model::EQ_DEFAULT;
+    app.state.session.project.project_mut_for_test().mixer[i].eq = model::EQ_DEFAULT;
     frame(&mut app, &mut a, None);
     let _ = app.take_damage();
     // The graph's hint reads the frequency under the cursor and the band a press would take: here band 2 (1500 Hz).
@@ -633,7 +633,8 @@ fn knobs_and_faders_glide() {
     };
     let set_pan: &dyn Fn(&mut App, bool) = &|app, hi| app.state.set_knob(pan, if hi { 1.0 } else { 0.5 });
     let set_fader: &dyn Fn(&mut App, bool) = &|app, hi| {
-        let m = app.state.session.project.get_mut().mixer.iter_mut().find(|m| m.index == 1).expect("track 1");
+        let m =
+            app.state.session.project.project_mut_for_test().mixer.iter_mut().find(|m| m.index == 1).expect("track 1");
         m.volume = Some(if hi { 0.9 } else { 0.3 });
     };
     // The value is there at once, whatever the picture does.

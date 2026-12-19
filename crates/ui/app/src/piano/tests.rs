@@ -6,7 +6,7 @@ fn scale_highlighting_shades_rows() {
     use model::{scale_keys, ScaleHighlight, TimeMarker};
     let mut app = App::new(None);
     assert_eq!(highlight_spans(&app.state), vec![(0, scale_keys(0, 0))], "Black notes");
-    app.state.session.project.get_mut().scale_highlight = Some(ScaleHighlight { mode: 0, root: 2 });
+    app.state.session.project.project_mut_for_test().scale_highlight = Some(ScaleHighlight { mode: 0, root: 2 });
     let bar = u32::from(app.state.session.project.ppq) * 4;
     pattern_mut(&mut app.state.session).markers.push(TimeMarker::key(bar, 9, 12));
     assert_eq!(highlight_spans(&app.state), vec![(0, scale_keys(0, 2)), (bar, scale_keys(12, 9))]);
@@ -297,7 +297,7 @@ fn mixer_and_channel_edits_reach_ringing_voices() {
             old.process(&mut buf);
         }
         assert!(peak(&buf) > 0.05, "pluck rings");
-        let p = a.state.session.project.get_mut();
+        let p = a.state.session.project.project_mut_for_test();
         match edit {
             0 => p.channels[4].volume = 0.0,
             1 => p.channels[4].enabled = false,
@@ -326,14 +326,14 @@ fn tempo_change_keeps_tick() {
     add_note(&mut a.state, 4, 0, 60);
     let mut lib = engine::SampleLibrary::new(None);
     let mode = engine::PlayMode::Pattern(1);
-    a.state.session.project.get_mut().tempo = Some(130.0);
+    a.state.session.project.project_mut_for_test().tempo = Some(130.0);
     let mut old = engine::Engine::new(&a.state.session.project, &mut lib, 48000, mode);
     let mut buf = vec![0.0f32; 2 * 500];
     for _ in 0..10 {
         old.process(&mut buf);
     }
     let (tick, frame) = (old.tick_position(), old.position());
-    a.state.session.project.get_mut().tempo = Some(65.0);
+    a.state.session.project.project_mut_for_test().tempo = Some(65.0);
     let mut e = engine::Engine::new(&a.state.session.project, &mut lib, 48000, mode);
     e.continue_from(&mut old);
     assert_eq!((e.tick_position(), e.position()), (tick, frame), "same tick, same frame");

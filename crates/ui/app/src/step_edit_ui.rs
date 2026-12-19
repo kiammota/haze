@@ -4,12 +4,9 @@
 
 //! The interface's side of `crate::step_edit` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
 use std::borrow::Cow;
-use crate::keys::KeyCode;
 use crate::app::{App, State, HINT_RECT};
 use crate::playlist::Snap;
-#[allow(unused_imports)]
 use crate::step_edit::*;
 
 /// The step edit step in ticks: each note's length and the position's move, one main snap step (ui/global-snap.md).
@@ -121,6 +118,7 @@ pub fn typing(code: crate::keys::KeyCode) -> crate::step_edit::Src {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::keys::KeyCode;
     use crate::app::{Action, Win};
     use crate::midi_in::Msg;
     use crate::piano;
@@ -135,7 +133,7 @@ mod tests {
         app.state.z = vec![Win::PianoRoll];
         app.state.set_song_mode(false);
         app.state.selected_channel = 0;
-        app.state.session.project.get_mut().patterns.iter_mut().for_each(|p| p.notes.clear());
+        app.state.session.project.project_mut_for_test().patterns.iter_mut().for_each(|p| p.notes.clear());
         assert!(
             app.typing_on() && !on(&crate::settings_file::store()),
             "the typing keyboard is on and step edit off at start"

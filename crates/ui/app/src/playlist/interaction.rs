@@ -46,25 +46,25 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
         }
     }
     // Audio clip handles: fades, fade tensions, gain (§9a).
-    if let (Some(ci), false) = (hit, right) {
-        if let Some(h) = handle_at(s, &g, ci, x, y) {
-            arr_begin(s, ARRANGER_EDIT);
-            let c = clips(&s.session)[ci];
-            app.drag = Some(Drag::Pl(match h {
-                Handle::FadeIn => PlDrag::Fade { clip: ci, out: false },
-                Handle::FadeOut => PlDrag::Fade { clip: ci, out: true },
-                Handle::TensionIn => PlDrag::FadeTension { clip: ci, out: false, y0: y, t0: c.fade_in_tension() },
-                Handle::TensionOut => PlDrag::FadeTension { clip: ci, out: true, y0: y, t0: c.fade_out_tension() },
-                Handle::Gain => PlDrag::Gain { clip: ci, y0: y, db0: 20.0 * c.gain().log10() },
-                Handle::Crossfade => {
-                    let a = crossfade(&s.session, &g, ci).map_or(ci, |xf| xf.a);
-                    PlDrag::Crossfade { a, b: ci, y0: y, m0: model::fade_curve(0.5, f64::from(c.fade_in_tension())) }
-                }
-            }));
-            app.hint = Cow::Owned(handle_hint(&c, h));
-            app.invalidate();
-            return;
-        }
+    if let (Some(ci), false) = (hit, right)
+        && let Some(h) = handle_at(s, &g, ci, x, y)
+    {
+        arr_begin(s, ARRANGER_EDIT);
+        let c = clips(&s.session)[ci];
+        app.drag = Some(Drag::Pl(match h {
+            Handle::FadeIn => PlDrag::Fade { clip: ci, out: false },
+            Handle::FadeOut => PlDrag::Fade { clip: ci, out: true },
+            Handle::TensionIn => PlDrag::FadeTension { clip: ci, out: false, y0: y, t0: c.fade_in_tension() },
+            Handle::TensionOut => PlDrag::FadeTension { clip: ci, out: true, y0: y, t0: c.fade_out_tension() },
+            Handle::Gain => PlDrag::Gain { clip: ci, y0: y, db0: 20.0 * c.gain().log10() },
+            Handle::Crossfade => {
+                let a = crossfade(&s.session, &g, ci).map_or(ci, |xf| xf.a);
+                PlDrag::Crossfade { a, b: ci, y0: y, m0: model::fade_curve(0.5, f64::from(c.fade_in_tension())) }
+            }
+        }));
+        app.hint = Cow::Owned(handle_hint(&c, h));
+        app.invalidate();
+        return;
     }
 
     // Automation points: drag, add, menu (Draw / Paint / Select tools) (§8).
@@ -94,7 +94,7 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 s.playlist.last_clip = (!double).then_some((ci, now));
                 let opens = audio.map(|_| crate::shortcuts::clip_double_click(alt));
                 if double && opens != Some(None) {
-                    s.motion.get_mut().flash(clip_key(ci));
+                    s.motion.get_mut().flash(source_flash_key(c.source));
                     if let Some(row) = audio {
                         if opens == Some(Some(crate::shortcuts::ClipOpen::Channel)) {
                             s.rack.select_only(row);
@@ -141,13 +141,11 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 app.hint = Cow::Owned(value_text(s, ch, p.value));
                 return;
             }
-            if !right {
-                if let Some(i) = handle_near(&s.session, &g, ci, x, y) {
-                    auto_begin(s, ch, ARRANGER_EDIT);
-                    let t0 = s.session.project.automation(ch).map_or(0.0, |a| a.points[i].tension);
-                    app.drag = Some(Drag::Pl(PlDrag::Tension { ch, i, y0: y, t0 }));
-                    return;
-                }
+            if !right && let Some(i) = handle_near(&s.session, &g, ci, x, y) {
+                auto_begin(s, ch, ARRANGER_EDIT);
+                let t0 = s.session.project.automation(ch).map_or(0.0, |a| a.points[i].tension);
+                app.drag = Some(Drag::Pl(PlDrag::Tension { ch, i, y0: y, t0 }));
+                return;
             }
             if edge(g.clip_rect(&c), x) == 0 && curve_dist(&s.session, &g, ci, x, y).is_some_and(|d| d <= 6.0) {
                 // Left-click on the curve adds a point (owner); FL's right-click adds one too.
@@ -402,12 +400,12 @@ pub(super) fn mute_at(app: &mut App, grid: Rect, on: bool) {
     let g = PGeom::new(&app.state, grid);
     if let Some(i) = clip_at(&app.state.session, &g, x, y) {
         let s = &mut app.state;
-        if let Some(c) = arr_mut(&mut s.session).clips.get_mut(i) {
-            if c.muted != on {
-                c.muted = on;
-                s.session.dirty = true;
-                app.invalidate();
-            }
+        if let Some(c) = arr_mut(&mut s.session).clips.get_mut(i)
+            && c.muted != on
+        {
+            c.muted = on;
+            s.session.dirty = true;
+            app.invalidate();
         }
     }
 }

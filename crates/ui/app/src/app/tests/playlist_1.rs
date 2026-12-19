@@ -85,7 +85,7 @@ fn automation_clips_start_at_the_playback_position() {
     let s = &mut app.state;
     pl::arr_mut(&mut s.session).clips.clear();
     let current = s.pattern();
-    if let Some(p) = s.session.project.get_mut().patterns.iter_mut().find(|p| p.number == current) {
+    if let Some(p) = s.session.project.project_mut_for_test().patterns.iter_mut().find(|p| p.number == current) {
         (p.notes, p.length) = (Vec::new(), None);
     }
     let bar = s.session.project.bar_ticks();
@@ -412,7 +412,7 @@ fn a_long_audio_clip_exports_once() {
     bytes[4..8].copy_from_slice(&riff.to_le_bytes());
     std::fs::write(&wav, &bytes).unwrap();
     crate::playlist::add_audio_clip(&mut a.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
-    let ch = a.state.session.project.get_mut().channels.last_mut().unwrap();
+    let ch = a.state.session.project.project_mut_for_test().channels.last_mut().unwrap();
     assert_eq!(ch.sound.sampler_flags, Some(model::ChannelSound::AUDIO_CLIP_FLAGS), "FL's clip channel flags");
     ch.sound.sampler_flags = None;
     a.plugin_tick();
@@ -476,7 +476,10 @@ fn overlapping_clips_of_one_sample_export_flat() {
         a.toggle_auto_crossfades();
     }
     let tempo = a.state.tempo();
-    assert!(model::crossfade::derive(a.state.session.project.get_mut(), tempo), "the overlap makes a crossfade");
+    assert!(
+        model::crossfade::derive(a.state.session.project.project_mut_for_test(), tempo),
+        "the overlap makes a crossfade"
+    );
     let p = crate::rack::play_project(&a.state);
     let out = std::env::temp_dir().join(format!("app-crossfade-{}-export.wav", std::process::id()));
     a.state.session.plugins.set_offline(true);
@@ -493,7 +496,7 @@ fn overlapping_clips_of_one_sample_export_flat() {
     let _ = std::fs::remove_file(&out);
     let _ = std::fs::remove_file(&wav);
     let left: Vec<f32> = bytes[44..].chunks_exact(8).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
-    let at = |t: u32| engine::Clock::frame_of_tick(48000, p.ppq, f64::from(a.state.tempo()), u64::from(t)) as usize;
+    let at = |t: u32| engine::Clock::frame_of_tick(48000, p.ppq, a.state.tempo(), u64::from(t)) as usize;
     let level = left[at(first.length / 4)];
     assert!(level > 0.1, "the first clip sounds: {level}");
     // From the first clip's start to the second's end.
@@ -597,14 +600,14 @@ fn mixer_knobs_and_master_pitch_create_automation_clips() {
     let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
-    app.state.session.project.get_mut().mixer[3].name = Some("Delay".into());
-    app.state.session.project.get_mut().mixer[3].slots[0] =
+    app.state.session.project.project_mut_for_test().mixer[3].name = Some("Delay".into());
+    app.state.session.project.project_mut_for_test().mixer[3].slots[0] =
         Some(model::SlotPlugin { id: model::Id::NONE, name: "Test Delay".into(), state: Vec::new() });
-    app.state.session.project.get_mut().mixer[3].slot_mix[0] = 0.75;
-    app.state.session.project.get_mut().mixer[3].stereo_separation = Some(-0.5);
-    app.state.session.project.get_mut().mixer[3].routes.push(5);
-    app.state.session.project.get_mut().mixer[3].send_levels = vec![(5, 0.4)];
-    app.state.session.project.get_mut().main_pitch = Some(600);
+    app.state.session.project.project_mut_for_test().mixer[3].slot_mix[0] = 0.75;
+    app.state.session.project.project_mut_for_test().mixer[3].stereo_separation = Some(-0.5);
+    app.state.session.project.project_mut_for_test().mixer[3].routes.push(5);
+    app.state.session.project.project_mut_for_test().mixer[3].send_levels = vec![(5, 0.4)];
+    app.state.session.project.project_mut_for_test().main_pitch = Some(600);
     app.state.selected_mixer = 3;
     app.state.z = vec![Win::Mixer];
     frame(&mut app, &mut c, None);
@@ -684,7 +687,7 @@ fn ruler_click_switches_to_song_mode() {
     assert!(!app.state.song_mode(), "a time selection keeps PAT");
     // The project's initial values follow the move (spec: ui/settings-choices.md "Advanced: Initialize controls
     // automatically").
-    app.state.session.project.get_mut().init_controls =
+    app.state.session.project.project_mut_for_test().init_controls =
         vec![model::InitControl { head: 0, target: model::target::TEMPO, value: 140_000 }];
     app.state.set_tempo(90.0);
     ruler_press(&mut app, &mut c, g.x_of(4.0 * bar as f32) + 1.0, g.x_of(4.0 * bar as f32) + 1.0, ruler.cy(), false);
@@ -733,7 +736,7 @@ fn playlist_stretch_mode() {
     assert_eq!(app.state.session.project.channels[row].sound.stretch, [0; 4], "undo restores the channel");
     // Saved with a new project's audio clip channel.
     app.key(&crate::keys::Key::Character("y".into()), true, false);
-    app.state.session.project.get_mut().channels[row].sound.set_stretch_multiplier(2.0);
+    app.state.session.project.project_mut_for_test().channels[row].sound.set_stretch_multiplier(2.0);
     let path = std::env::temp_dir().join(format!("app-stretch-{}.flp", std::process::id()));
     app.save_to(path.clone());
     let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
@@ -742,7 +745,7 @@ fn playlist_stretch_mode() {
     // And changed in that existing file (its event 215 patched).
     let mut app2 = App::new(Some(path.clone()));
     let row2 = app2.state.session.project.channels.iter().position(|c| c.kind == ChannelKind::AudioClip).unwrap();
-    app2.state.session.project.get_mut().channels[row2].sound.set_stretch_multiplier(0.5);
+    app2.state.session.project.project_mut_for_test().channels[row2].sound.set_stretch_multiplier(0.5);
     app2.save_to(path.clone());
     let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
     assert_eq!(back.channels[row2].sound.stretch, [0, 0, (-10000i32) as u32, 0]);

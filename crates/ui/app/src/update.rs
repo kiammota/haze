@@ -304,10 +304,13 @@ impl Updates {
             }
         });
         let off = std::env::var_os(NO_CHECK).is_some_and(|v| v == "1");
-        if enabled() && !off && crate::prefs::check(&crate::prefs::AUTO_CHECK_UPDATES) && target().is_ok() {
-            if let Err(e) = self.start(crate::prefs::check(&crate::prefs::AUTO_DOWNLOAD_UPDATES)) {
-                eprintln!("Haze: update check: {e}");
-            }
+        if enabled()
+            && !off
+            && crate::prefs::check(&crate::prefs::AUTO_CHECK_UPDATES)
+            && target().is_ok()
+            && let Err(e) = self.start(crate::prefs::check(&crate::prefs::AUTO_DOWNLOAD_UPDATES))
+        {
+            eprintln!("Haze: update check: {e}");
         }
         told
     }
@@ -446,7 +449,7 @@ impl crate::app::App {
             match e {
                 Event::Progress(done, total) => {
                     if asked {
-                        let pct = if total > 0 { done * 100 / total } else { 0 };
+                        let pct = (u128::from(done) * 100).checked_div(u128::from(total)).unwrap_or(0);
                         self.state.message = Some(format!("Downloading the update: {pct}%"));
                     }
                 }

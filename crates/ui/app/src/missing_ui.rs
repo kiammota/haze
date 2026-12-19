@@ -4,14 +4,12 @@
 
 //! The interface's side of `crate::missing` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{channel, Receiver, TryRecvError};
-use std::time::{Duration, Instant};
+use std::sync::mpsc::{channel, TryRecvError};
+use std::time::Instant;
 use crate::app::{App, State};
 use crate::dialog::{spans, Answer, Kind, Msg, Then};
-#[allow(unused_imports)]
 use crate::missing::*;
 
 /// The folders a missing sample of the open project is looked for in by its name, in order: the project file's folder,
@@ -158,9 +156,39 @@ pub fn paint(c: &mut ui::Canvas, t: &theme::Palette, s: &Search) {
     );
 }
 
+/// The box: what is missing, that the project keeps it, and Find samples... when samples are missing.
+pub fn missing_box(samples: &[String], plugins: &[String]) -> Msg {
+    let count = |v: &[String]| v.iter().collect::<HashSet<_>>().len();
+    let mut parts: Vec<String> = vec![
+        "Some files this project uses were not found. The project keeps them: saving it does not remove them.\n".into(),
+    ];
+    if !samples.is_empty() {
+        parts.push(format!("\nSamples ({}): ", count(samples)));
+        parts.push(listed(samples.to_vec()));
+    }
+    if !plugins.is_empty() {
+        parts.push(format!("\nPlugins ({}): ", count(plugins)));
+        parts.push(listed(plugins.to_vec()));
+    }
+    if !samples.is_empty() {
+        parts.push(
+            "\n\nFind samples... looks for the missing samples by name in a folder you choose and its subfolders."
+                .into(),
+        );
+    }
+    let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
+    let text = spans(&parts);
+    if samples.is_empty() {
+        return Msg::new(Kind::Warning, "Missing project files", text, &[Answer::Ok], Then::MissingFiles);
+    }
+    Msg::new(Kind::Warning, "Missing project files", text, &[Answer::Yes, Answer::Ok], Then::MissingFiles)
+        .labelled(&["Find samples...", "OK"])
+}
+
 #[cfg(test)]
 pub mod tests {
     use super::*;
+    use std::time::Duration;
 
     /// A 16-bit mono 44.1 kHz WAV file of `frames` silent frames.
     pub fn wav(frames: u32) -> Vec<u8> {
@@ -227,11 +255,11 @@ pub mod tests {
         let mut app = App::new(None);
         app.state.session.project =
             crate::locked::Locked::new(crate::projects::default_project(&crate::settings_file::store()));
-        let a = crate::projects::add_channel(app.state.session.project.get_mut());
-        let b = crate::projects::add_channel(app.state.session.project.get_mut());
-        app.state.session.project.get_mut().channels[a].sample_path =
+        let a = crate::projects::add_channel(app.state.session.project.project_mut_for_test());
+        let b = crate::projects::add_channel(app.state.session.project.project_mut_for_test());
+        app.state.session.project.project_mut_for_test().channels[a].sample_path =
             Some(r"C:\Users\someone\AppData\Local\Temp\Image-Line\x\Here.wav".into());
-        app.state.session.project.get_mut().channels[b].sample_path =
+        app.state.session.project.project_mut_for_test().channels[b].sample_path =
             Some(r"C:\Users\someone\Downloads\Gone.wav".into());
         app.state.session.file = None;
         app.save_to(dir.join("Song.flp"));
@@ -278,33 +306,4 @@ pub mod tests {
         engine::sample::set_search_folders(Vec::new());
         let _ = std::fs::remove_dir_all(&dir);
     }
-}
-
-/// The box: what is missing, that the project keeps it, and Find samples... when samples are missing.
-pub fn missing_box(samples: &[String], plugins: &[String]) -> Msg {
-    let count = |v: &[String]| v.iter().collect::<HashSet<_>>().len();
-    let mut parts: Vec<String> = vec![
-        "Some files this project uses were not found. The project keeps them: saving it does not remove them.\n".into(),
-    ];
-    if !samples.is_empty() {
-        parts.push(format!("\nSamples ({}): ", count(samples)));
-        parts.push(listed(samples.to_vec()));
-    }
-    if !plugins.is_empty() {
-        parts.push(format!("\nPlugins ({}): ", count(plugins)));
-        parts.push(listed(plugins.to_vec()));
-    }
-    if !samples.is_empty() {
-        parts.push(
-            "\n\nFind samples... looks for the missing samples by name in a folder you choose and its subfolders."
-                .into(),
-        );
-    }
-    let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
-    let text = spans(&parts);
-    if samples.is_empty() {
-        return Msg::new(Kind::Warning, "Missing project files", text, &[Answer::Ok], Then::MissingFiles);
-    }
-    Msg::new(Kind::Warning, "Missing project files", text, &[Answer::Yes, Answer::Ok], Then::MissingFiles)
-        .labelled(&["Find samples...", "OK"])
 }

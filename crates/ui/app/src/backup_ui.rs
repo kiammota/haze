@@ -4,14 +4,10 @@
 
 //! The interface's side of `crate::backup` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
-use chrono::{Datelike, NaiveDateTime, Timelike};
-use model::Project; // This code is a part of L e m o n S t u d i o.
+use std::path::PathBuf;
+use std::time::Instant;
+use chrono::NaiveDateTime;
 use crate::app::App;
-use crate::prefs;
-#[allow(unused_imports)]
 use crate::backup::*;
 
 impl App {
@@ -59,6 +55,9 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+    use std::time::Duration;
+    use crate::prefs;
     use super::*;
     use crate::app::Action;
     use crate::views::settings::{self, SAct};

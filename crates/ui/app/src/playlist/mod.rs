@@ -43,8 +43,9 @@ mod clip_edits;
 use self::clip_edits::*;
 use self::clips::*;
 pub use self::clips::{
-    TRACK_ICON_KEY, window_icon, display_clip, STRIP_H, scroll_extent, snap64, snap, source, source_for, clip_key,
-    grid_snap, snap_ticks, snap_unit, snap_place, snap_delta, place, brush, brush_len, set_brush, pick_source,
+    TRACK_ICON_KEY, window_icon, display_clip, STRIP_H, scroll_extent, snap64, snap, source, source_for,
+    source_flash_key, grid_snap, snap_ticks, snap_unit, snap_place, snap_delta, place, brush, brush_len, set_brush,
+    pick_source,
 };
 pub use self::clip_edits::{
     delete, targets, group_clips, ungroup_clips, zoom_rows, set_row_h, set_pick_row, load_view, store_view, next_snap,

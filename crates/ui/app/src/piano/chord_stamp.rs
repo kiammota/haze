@@ -162,7 +162,7 @@ pub fn advanced_label(k: usize) -> &'static str {
 /// The Advanced ▸ entries in menu order (§2): by label, ignoring case and hyphens, digit runs taken as numbers.
 pub fn advanced_order() -> Vec<usize> {
     let mut ks: Vec<usize> = (1..chords::FIRST_SCALE).collect();
-    ks.sort_by(|&a, &b| natural_key(advanced_label(a)).cmp(&natural_key(advanced_label(b))));
+    ks.sort_by_key(|&a| natural_key(advanced_label(a)));
     ks
 }
 

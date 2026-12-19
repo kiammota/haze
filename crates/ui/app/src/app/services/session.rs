@@ -225,18 +225,18 @@ impl App {
         }
         // X11 gives a key let go of over a docked editor to the editor: its typed note ends once the key is up.
         #[cfg(all(plugin_windows, target_os = "linux"))]
-        if !self.typing_held.is_empty() || !self.perf_typed.is_empty() {
-            if let Some(map) = self.state.editor_host.frames.keys_down() {
-                let frames = &self.state.editor_host.frames;
-                let down: Vec<crate::keys::KeyCode> = self
-                    .typing_held
-                    .iter()
-                    .map(|h| h.0)
-                    .chain(self.perf_typed.iter().map(|h| h.0))
-                    .filter(|&c| frames.in_keymap(&map, c))
-                    .collect();
-                self.release_keys_up(|code| down.contains(&code));
-            }
+        if (!self.typing_held.is_empty() || !self.perf_typed.is_empty())
+            && let Some(map) = self.state.editor_host.frames.keys_down()
+        {
+            let frames = &self.state.editor_host.frames;
+            let down: Vec<crate::keys::KeyCode> = self
+                .typing_held
+                .iter()
+                .map(|h| h.0)
+                .chain(self.perf_typed.iter().map(|h| h.0))
+                .filter(|&c| frames.in_keymap(&map, c))
+                .collect();
+            self.release_keys_up(|code| down.contains(&code));
         }
         // A plugin's menu closed without a pick since the last tick.
         self.plugin_menu_tick();

@@ -52,7 +52,7 @@ fn split_by_channel() {
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     // Rack order Kick, Snare, Hat, Clap, Pluck (channel indices 0, 3, 2, 1, 4).
-    app.state.session.project.get_mut().channels.swap(1, 3);
+    app.state.session.project.project_mut_for_test().channels.swap(1, 3);
     let step = |ch: u16, k: u32| Note::step(ch, k * 24);
     let sig = TimeMarker { kind: TimeMarker::SIGNATURE, numerator: 3, denominator: 4, ..TimeMarker::new(0, "3/4") };
     let color = Some(model::Rgb::new(0x45, 0x94, 0x6a));
@@ -67,7 +67,7 @@ fn split_by_channel() {
     };
     let p2 = Pattern { number: 2, name: Some("Verse".into()), notes: vec![step(2, 0)], ..Pattern::default() };
     let p3 = Pattern { number: 3, notes: vec![step(2, 0), step(2, 4)], ..Pattern::default() };
-    app.state.session.project.get_mut().patterns = vec![p1.clone(), p2, p3];
+    app.state.session.project.project_mut_for_test().patterns = vec![p1.clone(), p2, p3];
     let mut cut = Clip::new(1536, 192, 2, ClipSource::Pattern(1));
     cut.window = Some((96.0, 288.0));
     let clips =
@@ -303,7 +303,7 @@ fn vst2_plugins_through_the_app() {
         let r = hit_rect(&a, &Action::Settings(SAct::Plug(Plug::Find)));
         click(&mut a, &mut c, r);
         for ch in "-vst".chars() {
-            a.key(&Key::Character(ch.to_string().into()), false, false);
+            a.key(&Key::Character(ch.to_string()), false, false);
         }
         frame(&mut a, &mut c, None);
         c.pixmap.save_png(d.join("vst2_settings_plugins_vst.png")).unwrap();
@@ -357,7 +357,7 @@ fn vst2_plugins_through_the_app() {
     // Eight C5 notes, a beat each, on the pattern placed at the song's start.
     let ch = a.state.session.project.channels[row].index;
     let ppq = u32::from(a.state.session.project.ppq);
-    a.state.session.project.get_mut().patterns[0].notes =
+    a.state.session.project.project_mut_for_test().patterns[0].notes =
         (0..8).map(|i| model::Note { length: ppq, key: 60, ..model::Note::step(ch, i * ppq) }).collect();
     a.state.playlist.reset();
     a.state.session.song_pos = 0;
@@ -369,12 +369,12 @@ fn vst2_plugins_through_the_app() {
     println!("automate: {:?}", a.params_automate(key, master));
     let auto = a.state.session.project.channels.last().unwrap().index;
     {
-        let x = a.state.session.project.get_mut().automation_mut(auto).unwrap();
+        let x = a.state.session.project.project_mut_for_test().automation_mut(auto).unwrap();
         assert_eq!(x.points.len(), 2);
         x.points[0].value = 0.0;
         x.points[1].value = 1.0;
     }
-    let tempo = f64::from(a.state.tempo());
+    let tempo = a.state.tempo();
     let export = |a: &mut App, tag: &str| -> Vec<f32> {
         let path = std::env::temp_dir().join(format!("lemon-vst2-{tag}-{}.wav", std::process::id()));
         a.state.session.transport.export(

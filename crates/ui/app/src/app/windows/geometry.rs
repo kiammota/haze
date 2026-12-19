@@ -190,13 +190,13 @@ impl State {
 
     /// Outer minimum derived from the editor's own content limits and the shared frame decorations.
     pub(crate) fn window_min_size(&self, w: Win) -> (f32, f32) {
-        if let Win::Hosted(row) = w {
-            if let Some(editor) = self.editor_host.inline(row) {
-                let editor = editor.borrow();
-                let size = editor.size();
-                let content = editor.resize_capabilities().map_or(size, |limits| limits.min);
-                return (content.0 as f32 + 14.0, content.1 as f32 + 35.0);
-            }
+        if let Win::Hosted(row) = w
+            && let Some(editor) = self.editor_host.inline(row)
+        {
+            let editor = editor.borrow();
+            let size = editor.size();
+            let content = editor.resize_capabilities().map_or(size, |limits| limits.min);
+            return (content.0 as f32 + 14.0, content.1 as f32 + 35.0);
         }
         w.min_size()
     }
@@ -357,16 +357,15 @@ impl State {
         }
         let Some(ws) = self.window_state(w) else { return Rect::new(0.0, 0.0, 0.0, 0.0) };
         let r = ws.rect;
-        if let Win::Hosted(row) = w {
-            if let (Some(editor), Some(ws)) = (self.editor_host.inline(row), self.window_state(w)) {
-                if editor.borrow().resize_capabilities().is_none() {
-                    let (ew, eh) = editor.borrow().size();
-                    let width = ew as f32 + 14.0;
-                    let height = eh as f32 + 35.0;
-                    let (x, y) = crate::win_clamp::keep(ws.rect.x, ws.rect.y, width, self.work_rect());
-                    return Rect::new(x, y, width, height);
-                }
-            }
+        if let Win::Hosted(row) = w
+            && let (Some(editor), Some(ws)) = (self.editor_host.inline(row), self.window_state(w))
+            && editor.borrow().resize_capabilities().is_none()
+        {
+            let (ew, eh) = editor.borrow().size();
+            let width = ew as f32 + 14.0;
+            let height = eh as f32 + 35.0;
+            let (x, y) = crate::win_clamp::keep(ws.rect.x, ws.rect.y, width, self.work_rect());
+            return Rect::new(x, y, width, height);
         }
         let (mw, mh) = self.window_min_size(w);
         let density = views::responsive_scale(self);

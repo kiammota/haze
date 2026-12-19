@@ -63,7 +63,7 @@ fn project_settings_set_as_time_division() {
         .expect("a menu")
         .items
         .iter()
-        .map(|it| (it.label.to_string(), it.mark.clone()))
+        .map(|it| (it.label.to_string(), it.mark))
         .collect();
     assert_eq!(
         items,
@@ -128,7 +128,7 @@ fn project_settings_set_as_time_division() {
     opened.open_settings(PROJECT);
     assert_eq!(shown(&opened), (some(SET_AS_DIVISION), None, None, some("5"), some("3")));
     // A time-signature file whose steps per beat make no signature still shows (and plays) its bar.
-    opened.state.session.project.get_mut().bar_as_signature = Some(true);
+    opened.state.session.project.project_mut_for_test().bar_as_signature = Some(true);
     assert_eq!((combo(&opened, NUMERATOR), combo(&opened, DENOMINATOR)), (some("5"), some("5.33")));
     assert_eq!(opened.state.session.project.bar_ticks(), 360);
 }
@@ -139,7 +139,7 @@ fn project_settings_set_as_time_division() {
 fn project_settings_show_the_unplayed_settings() {
     use crate::views::settings::Row;
     let mut app = App::new(None);
-    app.state.session.project.get_mut().auto_crossfades = None;
+    app.state.session.project.project_mut_for_test().auto_crossfades = None;
     let get = |app: &App| {
         let rows = project_rows(app);
         let pan = rows.iter().find_map(|r| match r {
@@ -157,7 +157,7 @@ fn project_settings_show_the_unplayed_settings() {
         (pan, declick, fades)
     };
     assert_eq!(get(&app), (Some("Circular".into()), Some(false), Some(false)), "a project without the events");
-    let p = app.state.session.project.get_mut();
+    let p = app.state.session.project.project_mut_for_test();
     (p.panning_law, p.fast_declick, p.auto_crossfades) = (Some(2), Some(true), Some(true));
     assert_eq!(get(&app), (Some("Triangular".into()), Some(true), Some(true)));
     assert!(views::settings::PROJECT_COMBOS.contains(&"Panning law"), "the panning law works");
@@ -291,7 +291,7 @@ fn project_settings_panning_law() {
         .expect("a menu")
         .items
         .iter()
-        .map(|it| (it.label.to_string(), it.mark.clone()))
+        .map(|it| (it.label.to_string(), it.mark))
         .collect();
     assert_eq!(
         items,
@@ -399,8 +399,11 @@ fn playback_repaint_matches_full() {
     let mut b = Canvas::new(1920, 1080, 1.0).unwrap();
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
-    app.state.session.project.get_mut().patterns[0].notes = (0..16).step_by(2).map(|k| Note::step(0, k * 24)).collect();
-    app.state.session.project.get_mut().patterns[0].notes.extend((0..16).step_by(4).map(|k| Note::step(1, k * 24)));
+    app.state.session.project.project_mut_for_test().patterns[0].notes =
+        (0..16).step_by(2).map(|k| Note::step(0, k * 24)).collect();
+    app.state.session.project.project_mut_for_test().patterns[0]
+        .notes
+        .extend((0..16).step_by(4).map(|k| Note::step(1, k * 24)));
     crate::playlist::place(&mut app.state, 0, 0);
     crate::playlist::place(&mut app.state, 1, 384);
     let play = |tick: f64, song: bool, sounding: Vec<(u16, u16)>| Shown {
@@ -580,7 +583,7 @@ fn playing_lemon_3x_osc_keeps_the_audio_going() {
     let mut app = App::new(None);
     app.state.session.plugins = crate::plugins::Plugins::default();
     app.state.session.plugins.available = crate::plugins::builtin();
-    let row = add_plugin_channel(app.state.session.project.get_mut(), crate::osc3::LEMON_TRIO);
+    let row = add_plugin_channel(app.state.session.project.project_mut_for_test(), crate::osc3::LEMON_TRIO);
     let index = app.state.session.plugins.index_of(crate::osc3::LEMON_TRIO).unwrap();
     app.state.session.plugins.create(row, index).unwrap();
     app.state.session.hosted_rows.push(row);
@@ -642,7 +645,7 @@ fn playing_lemon_3x_osc_keeps_the_audio_going() {
     let (du, v) = phase(&mut app, "live");
     assert!(du < 5 && v == 0, "live notes: {du} dropouts, {v} voices");
     // A pattern of the synth playing, with live notes on top, then Stop.
-    app.state.session.project.get_mut().patterns[0].notes = (0..16)
+    app.state.session.project.project_mut_for_test().patterns[0].notes = (0..16)
         .map(|i| model::Note {
             length: 24,
             key: 48 + (i % 5) as u16 * 3,

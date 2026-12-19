@@ -24,6 +24,14 @@ impl Locked {
         &mut self.0
     }
 
+    /// Direct project access for tests that construct or inspect a specific project state.
+    #[cfg(any(test, feature = "test-util"))]
+    #[track_caller]
+    pub fn project_mut_for_test(&mut self) -> &mut Project {
+        self.1.get_or_insert(std::panic::Location::caller());
+        &mut self.0
+    }
+
     /// `f` changes the project in place and says whether it changed anything; only then is the project written.
     #[deprecated(note = "a direct write to the project: to be replaced by a command (control-plane steps 3 and 14)")]
     #[track_caller]

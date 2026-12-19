@@ -293,7 +293,7 @@ impl App {
                 result,
                 wave,
             };
-            return self.complete_audio_drop(completed);
+            self.complete_audio_drop(completed)
         }
         #[cfg(not(test))]
         {
@@ -445,7 +445,7 @@ impl App {
         {
             let stem =
                 std::path::Path::new(&path).file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            let path = crate::data_folder_ui::adopt(&mut self.state, &path);
+            let path = crate::data_folder_ui::adopt(&self.state, &path);
             let st = match lemon_slicer::file_state(&path, lemon_slicer::state::State::default()) {
                 Ok((st, _)) => st,
                 Err(e) => {
@@ -493,7 +493,7 @@ impl App {
         }
         let stem = std::path::Path::new(path).file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         // With Copy used samples to the project folder: the sample's copy in the data folder (`data_folder::adopt`).
-        let path = crate::data_folder_ui::adopt(&mut self.state, path);
+        let path = crate::data_folder_ui::adopt(&self.state, path);
         self.state.message = Some(match self.state.session.plugins.slicer_loop_state(row, &path) {
             // One undo step, the state the plugin had before as its undo.
             Some(Ok((state, n))) => {

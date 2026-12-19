@@ -4,12 +4,9 @@
 
 //! The interface's side of `crate::preview_track` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use crate::preview_track::*;
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::preview_track::route;
     use model::Project;
     use crate::app::{preview_project, test_project};
 

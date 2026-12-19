@@ -133,11 +133,12 @@ pub(super) fn info_box(ui: &mut Ui, s: &State, field: InfoField, b: Rect) {
                 ui.c.fill_rect(Rect::new(inner.x - 1.0, y, w + 2.0, lh), sel);
             }
             ui.c.text(f, inner.x, y, t.text, line);
-            if let (Some(c), Some(l)) = (caret, at) {
-                if l == i && !all {
-                    let cx = ui.c.text_width(f, &text[byte_at(text, start)..byte_at(text, c)]);
-                    ui.c.fill_rect(Rect::new((inner.x + cx).round(), y, 1.0, lh), t.text);
-                }
+            if let (Some(c), Some(l)) = (caret, at)
+                && l == i
+                && !all
+            {
+                let cx = ui.c.text_width(f, &text[byte_at(text, start)..byte_at(text, c)]);
+                ui.c.fill_rect(Rect::new((inner.x + cx).round(), y, 1.0, lh), t.text);
             }
         }
     }

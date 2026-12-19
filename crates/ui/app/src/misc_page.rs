@@ -148,8 +148,10 @@ const PANELS: [(f32, f32, f32, f32, f32, &str); 8] = [
     (11.0, 556.0, 316.0, 454.0, 84.0, ""),
 ];
 
+type KnobLayout = (M, f32, f32, f32, f32, u32, &'static str, f32);
+
 /// Knobs: value, FL centre, ball radius, ring radius, dot colour, caption, caption top.
-const KNOBS: [(M, f32, f32, f32, f32, u32, &str, f32); 19] = [
+const KNOBS: [KnobLayout; 19] = [
     (M::LevelPan, 37.0, 123.5, 15.0, 17.0, 0x43afbd, "PAN", 149.0),
     (M::LevelVol, 79.0, 123.5, 15.0, 17.0, 0x41b57a, "VOL", 149.0),
     (M::LevelModX, 121.0, 123.5, 15.0, 17.0, 0xa0b241, "MOD X", 149.0),
@@ -368,11 +370,11 @@ pub fn hit(ui: &MiscUi, x: f32, y: f32) -> Option<Hit> {
     if (fx - TOUCH.0).abs() <= 10.0 && (fy - TOUCH.1).abs() <= 10.0 {
         return Some(Hit::Touch);
     }
-    if fx >= KB_X0 && fx <= KB_X1 && fy >= KB_RULER && fy <= KB_BAR {
-        if (KB_KEYS..=KB_BOTTOM).contains(&fy) {
-            if let Some(k) = key_at(ui, fx, fy) {
-                return Some(Hit::Key(k));
-            }
+    if (KB_X0..=KB_X1).contains(&fx) && (KB_RULER..=KB_BAR).contains(&fy) {
+        if (KB_KEYS..=KB_BOTTOM).contains(&fy)
+            && let Some(k) = key_at(ui, fx, fy)
+        {
+            return Some(Hit::Key(k));
         }
         return Some(if fy > KB_BOTTOM { Hit::ScrollBar } else { Hit::Keyboard });
     }
@@ -414,7 +416,7 @@ pub fn drag_value(ui: &MiscUi, x: f32, y: f32, fine: bool) -> Option<(M, f32)> {
             let (x0, x1) = if m == M::Fine { (FINE_SLIDER.0, FINE_SLIDER.1) } else { (MID_SLIDER.0, MID_SLIDER.1) };
             let per = (hi - lo) / (x1 - x0 - 12.0);
             let v = v0 + (x - start) * per * f;
-            (m, if m == M::Fine { v.round() } else { v.round() }.clamp(lo, hi))
+            (m, v.round().clamp(lo, hi))
         }
         _ => return None,
     })
@@ -597,7 +599,8 @@ pub fn paint(c: &mut Canvas, t: &Palette, ax: f32, ay: f32, v: &MiscVals, ui: &M
     let st = state_of(ui, v, Hit::Value(mid));
     inst::label(c, t, 455.0 + dx(), scy, "Mid", st.disabled);
     let (lo, hi) = range_of(mid);
-    let track = slider_track(c, t, sx0, sx1, scy, (v.get(mid) - lo) / (hi - lo), st, (!st.disabled).then_some(accent));
+    let track =
+        slider_track(c, t, (sx0, sx1), scy, (v.get(mid) - lo) / (hi - lo), st, (!st.disabled).then_some(accent));
     let _ = track;
     // Root note row: the title is the panel's in the Lemon design (Lemon Sampler's root note panel).
     let root = v.get(M::Root).round() as i32;
@@ -801,8 +804,7 @@ fn dark_button(c: &mut Canvas, t: &Palette, r: Rect, s: &str, st: KS) {
 fn slider_track(
     c: &mut Canvas,
     t: &Palette,
-    x0: f32,
-    x1: f32,
+    (x0, x1): (f32, f32),
     cy: f32,
     value: f32,
     st: KS,
@@ -1089,8 +1091,7 @@ mod tests {
 
     #[test]
     fn drags_and_wheel() {
-        let mut ui = MiscUi::default();
-        ui.drag = Some((M::LevelVol, 100.0, 0.5));
+        let mut ui = MiscUi { drag: Some((M::LevelVol, 100.0, 0.5)), ..MiscUi::default() };
         assert_eq!(drag_value(&ui, 0.0, 100.0 - 64.0, false), Some((M::LevelVol, 0.75)));
         assert_eq!(drag_value(&ui, 0.0, 100.0 - 64.0, true), Some((M::LevelVol, 0.5625)));
         ui.drag = Some((M::Echoes, 100.0, 4.0));

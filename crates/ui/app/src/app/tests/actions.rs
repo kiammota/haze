@@ -468,7 +468,7 @@ fn song_position_slider() {
     use crate::song_pos_ui::handle_x;
     let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
     let mut app = App::new(None);
-    app.state.session.project.get_mut().arrangements = vec![model::Arrangement {
+    app.state.session.project.project_mut_for_test().arrangements = vec![model::Arrangement {
         number: 1,
         clips: vec![model::Clip::new(0, 3168, 0, model::ClipSource::Pattern(1))],
         ..Default::default()
@@ -526,7 +526,7 @@ fn song_position_slider() {
 
     // SONG mode with an empty playlist: disabled.
     app.state.set_song_mode(true);
-    app.state.session.project.get_mut().arrangements[0].clips.clear();
+    app.state.session.project.project_mut_for_test().arrangements[0].clips.clear();
     frame(&mut app, &mut c, None);
     assert!(app.hits.iter().all(|h| h.action != Action::SongPos));
     app.mouse_down_right();

@@ -176,9 +176,9 @@ fn pills(ui: &mut Ui, s: &State) {
         let w = width(ui, label);
         x -= w;
         let r = Rect::new(x, y, w, PILL_H);
-        let hint = match label {
-            &"Type" => "Arrange by type",
-            &"A-Z" => "Arrange alphabetically",
+        let hint = match *label {
+            "Type" => "Arrange by type",
+            "A-Z" => "Arrange alphabetically",
             _ => "Arrange by vendor",
         };
         let hov = ui.hit(r, Action::Palette(PalAct::View(*v)), hint);
@@ -228,7 +228,7 @@ fn list(ui: &mut Ui, s: &State) {
         let h = row.height();
         let (off, shows) = s.motion.borrow().list_row(row);
         let there = !(ry + h < area.y || ry > area.bottom());
-        if !there && !(ry + off + h >= area.y && ry + off <= area.bottom()) {
+        if !(there || ry + off + h >= area.y && ry + off <= area.bottom()) {
             continue;
         }
         let place = Rect::new(area.x, ry, area.w, h);

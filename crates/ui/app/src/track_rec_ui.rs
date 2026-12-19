@@ -4,14 +4,8 @@
 
 //! The interface's side of `crate::track_rec` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
 use crate::app::{App, State};
-use crate::session::{Session, View};
-use crate::capture::{Recorder, Ring};
 use crate::record::Opt;
-#[allow(unused_imports)]
 use crate::track_rec::*;
 
 /// The file an armed track would record into now (the disk-record button's hint).
@@ -50,10 +44,8 @@ impl App {
         };
         self.state.session.rec_files.insert(track, file);
         let armed = self.state.session.project.mixer.iter().any(|m| m.index == track && m.armed);
-        if !armed {
-            if let Some(msg) = self.arm_tracks(&[track], true) {
-                self.state.message = Some(msg);
-            }
+        if !armed && let Some(msg) = self.arm_tracks(&[track], true) {
+            self.state.message = Some(msg);
         }
         self.invalidate();
     }
@@ -138,7 +130,7 @@ mod tests {
         let path = std::path::PathBuf::from(ch.sample_path.clone().unwrap());
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
         assert!(path.parent().unwrap().ends_with("Recorded") && name.ends_with("_Bus 1.wav"), "{name}");
-        let clip = app.state.session.project.arrangement().unwrap().clips.last().unwrap().clone();
+        let clip = *app.state.session.project.arrangement().unwrap().clips.last().unwrap();
         assert_eq!(clip.position, 96);
         assert!(!clip.muted, "a take of one pass is not muted, Blend off or not");
         assert!(

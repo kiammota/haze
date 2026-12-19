@@ -395,10 +395,10 @@ impl App {
             let (v, done) = e.step(dt_ms, value, q);
             self.axis_set(e.axis, v as f32);
             let shown = self.axis_get(e.axis);
-            if shown != e.shown {
-                if let Some(i) = AXES.iter().position(|&a| a == e.axis) {
-                    moved[i] = true;
-                }
+            if shown != e.shown
+                && let Some(i) = AXES.iter().position(|&a| a == e.axis)
+            {
+                moved[i] = true;
             }
             e.shown = shown;
             !done

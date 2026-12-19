@@ -90,10 +90,7 @@ struct Entry {
 }
 
 fn base_project() -> Project {
-    let mut p = Project::default();
-    p.ppq = 96;
-    p.tempo = Some(120.0);
-    p.mixer = (0..=4)
+    let mixer = (0..=4)
         .map(|i| {
             let mut m = MixerTrack::new(i);
             m.name = Some(if i == 0 { "Master".into() } else { format!("Insert {i}") });
@@ -104,6 +101,7 @@ fn base_project() -> Project {
             m
         })
         .collect();
+    let mut p = Project { ppq: 96, tempo: Some(120.0), mixer, ..Project::default() };
     p.patterns.push(Pattern { number: 1, name: Some("Ledger".into()), ..Pattern::default() });
     p
 }
@@ -269,7 +267,8 @@ fn check_entry(entry: &Entry, m: Metrics) {
 
 #[test]
 fn sound_regression_ledger() {
-    let cases: [(&str, fn() -> (Project, crate::plugins::Plugins)); 3] = [
+    type Scenario = fn() -> (Project, crate::plugins::Plugins);
+    let cases: [(&str, Scenario); 3] = [
         ("trio_chord", scenario_trio_chord),
         ("citrus_fx_chain", scenario_citrus_fx_chain),
         ("sends_and_panning", scenario_sends_and_panning),

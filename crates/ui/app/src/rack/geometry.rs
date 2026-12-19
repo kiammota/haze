@@ -89,10 +89,10 @@ pub fn zip_rows(s: &mut State, rows: &BTreeSet<usize>) {
         .map(|(r, _)| (r, rows.contains(&r)))
         .collect();
     let commands: Vec<Command> = changes.into_iter().filter_map(|(r, on)| set_channel!(s, r, zipped: on)).collect();
-    if !commands.is_empty() {
-        if let Err(e) = crate::control_ui::run(s, commands) {
-            s.message = Some(e);
-        }
+    if !commands.is_empty()
+        && let Err(e) = crate::control_ui::run(s, commands)
+    {
+        s.message = Some(e);
     }
 }
 

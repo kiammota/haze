@@ -521,7 +521,7 @@ pub fn sunken(ui: &mut Ui, r: Rect, fill: Color) {
 }
 
 /// A ring knob (toolbar style): arc from the minimum; bipolar knobs pass `center = true`.
-pub fn knob(ui: &mut Ui, cx: f32, cy: f32, r: f32, value: f32, center: bool, _c: Color, _track: Color) {
+pub fn knob(ui: &mut Ui, cx: f32, cy: f32, r: f32, value: f32, center: bool) {
     hover_look(ui, Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r), |c, t, st| {
         kit::knob(c, t, cx, cy, r, value, center, kit::KnobLook::Ring, st)
     });

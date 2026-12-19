@@ -206,8 +206,7 @@ fn update_lines() -> Vec<Row> {
 pub const REFRESH_MIDI: &str = "Refresh device list";
 pub const UPDATE_SCRIPTS: &str = "Update MIDI scripts";
 const NO_SCRIPTS: &str = "Haze has no MIDI scripts";
-/// MIDI: Performance mode MIDI channel stays greyed with its reason.
-
+// MIDI: Performance mode MIDI channel stays greyed with its reason.
 /// `LIVE`, and the checks declared in `crate::prefs`.
 fn live(key: &str) -> bool {
     LIVE.contains(&key) || crate::prefs::find_check(key).is_some()

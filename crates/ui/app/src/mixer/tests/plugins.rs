@@ -25,12 +25,12 @@ fn plugin_windows_select_their_mixer_track() {
     select(&mut a.state, 2, true);
     a.select_window_track(3);
     assert_eq!((a.state.selected_mixer, a.state.mixer.sel.clone()), (4, vec![]), "as a plain click on the insert");
-    a.state.session.project.get_mut().channels[0].mixer_track = 0;
+    a.state.session.project.project_mut_for_test().channels[0].mixer_track = 0;
     a.select_window_track(0);
     assert_eq!(a.state.selected_mixer, 0, "a channel on the master selects the master");
     a.select_window_track(crate::plugins::fx_key(5, 2));
     assert_eq!(a.state.selected_mixer, 5, "an effect selects its slot's track");
-    a.state.session.project.get_mut().channels[1].mixer_track = 40;
+    a.state.session.project.project_mut_for_test().channels[1].mixer_track = 40;
     a.select_window_track(1);
     assert_eq!(a.state.selected_mixer, 5, "no such track: nothing changes");
     // Scrolled into the mixer's view.
@@ -42,7 +42,7 @@ fn plugin_windows_select_their_mixer_track() {
     let view = a.bar(Scroll::MixerX).expect("mixer scroll bar").view;
     let w = crate::views::mixer::STRIP_W;
     assert!(view < 16.0 * w, "the mixer shows part of the inserts");
-    a.state.session.project.get_mut().channels[4].mixer_track = 16;
+    a.state.session.project.project_mut_for_test().channels[4].mixer_track = 16;
     a.select_window_track(4);
     assert_eq!(a.state.selected_mixer, 16);
     assert!((a.state.mixer_scroll + view - 16.0 * w).abs() < 0.5, "Bus 16 at the right edge: {}", a.state.mixer_scroll);
@@ -109,7 +109,7 @@ fn automation_follows_moved_slots_and_tracks() {
     select(&mut a.state, 3, false);
     run(&mut a, MCmd::AddEffect(0, 0));
     crate::playlist::automation_channel(&mut a.state, target::slot_param(3, 0, 5), "FX", Vec::new());
-    let p = a.state.session.project.get_mut();
+    let p = a.state.session.project.project_mut_for_test();
     p.automations.last_mut().unwrap().targets.push(target::mixer(4, MIXER_VOLUME));
     p.patterns[0].controls.push(model::ControlPoint {
         id: model::Id::NONE,
@@ -487,7 +487,7 @@ fn auto_bypass_switches_per_slot_and_for_all() {
         m.items
             .iter()
             .find(|i| i.label == label && !i.head)
-            .map(|i| (i.enabled, i.mark.clone(), i.cmd.clone()))
+            .map(|i| (i.enabled, i.mark, i.cmd.clone()))
             .unwrap()
     };
     assert_eq!(
@@ -509,7 +509,7 @@ fn auto_bypass_switches_per_slot_and_for_all() {
         m.items.iter().find(|i| i.label == AUTO_BYPASS_ALL_LABEL).map(|i| (i.enabled, i.cmd.clone())).unwrap()
     };
     assert_eq!(find(options_menu(&a.state, 0.0, 0.0)), (true, Cmd::Mixer(MCmd::AutoBypassAll)));
-    a.state.session.project.get_mut().channels[0].kind = model::ChannelKind::Plugin;
+    a.state.session.project.project_mut_for_test().channels[0].kind = model::ChannelKind::Plugin;
     crate::playlist::run(&mut a, Cmd::PluginCpu(key, true));
     run(&mut a, MCmd::AutoBypassAll);
     assert!(

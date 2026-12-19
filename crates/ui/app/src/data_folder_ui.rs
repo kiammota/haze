@@ -4,12 +4,10 @@
 
 //! The interface's side of `crate::data_folder` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
 use std::path::{Path, PathBuf};
-use model::{DataFolder, Project};
+use model::DataFolder;
 use crate::app::{App, State};
 use crate::dialog::{spans, Answer, Kind, Msg, Reply, Then};
-#[allow(unused_imports)]
 use crate::data_folder::*;
 
 /// The data folder's choice (a `DataFolder` constant) and the folder as the file holds it, set as a change of the
@@ -306,7 +304,7 @@ impl App {
     /// specified folder keeps the folder in use and opens no picker. A change counts as a change of the project.
     pub fn set_data_folder_choice(&mut self, i: u32) -> Option<String> {
         let s = &mut self.state;
-        let Some(&label) = CHOICES.get(i as usize) else { return None };
+        let &label = CHOICES.get(i as usize)?;
         if i != choice(&s.session.project) {
             let now = folder(s);
             let text = match i {
@@ -328,6 +326,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    use model::Project;
     use super::*;
     use crate::app::Action;
     use crate::views::settings::{self, SAct};
@@ -438,7 +437,7 @@ mod tests {
         );
         crate::prefs::set_choice(&crate::prefs::BACKUP_LOCATION, 1);
         // A specified folder that does not exist (a project from another computer): the global folder.
-        app.state.session.project.get_mut().data_folder =
+        app.state.session.project.project_mut_for_test().data_folder =
             Some(DataFolder { choice: DataFolder::SPECIFIED, folder: folder_text(&dir.join("gone")) });
         assert_eq!(backup_folder(&app.state.session, path.as_deref()), Some(global.clone()));
         crate::backup::TEST_DIR.with(|d| *d.borrow_mut() = None);
@@ -534,7 +533,8 @@ mod tests {
         let mut app = saved_with_folder(&dir, "song");
         let kick = dir.join("lib").join("kick.wav");
         file(&kick, 12);
-        app.state.session.project.get_mut().channels[0].sample_path = Some(kick.to_string_lossy().into_owned());
+        app.state.session.project.project_mut_for_test().channels[0].sample_path =
+            Some(kick.to_string_lossy().into_owned());
         app.mark_saved();
         // Don't copy.
         app.toggle_copy_samples();
@@ -578,7 +578,8 @@ mod tests {
         let mut app = saved_with_folder(&dir, "song");
         let kick = dir.join("lib").join("kick.wav");
         file(&kick, 12);
-        app.state.session.project.get_mut().channels[0].sample_path = Some(kick.to_string_lossy().into_owned());
+        app.state.session.project.project_mut_for_test().channels[0].sample_path =
+            Some(kick.to_string_lossy().into_owned());
         let picked = dir.join("picked");
         std::fs::create_dir_all(&picked).unwrap();
         // Don't save to the folder.
@@ -627,7 +628,8 @@ mod tests {
         let mut app = saved_with_folder(&dir, "t2spec");
         let kick = dir.join("t2spec").join(SAMPLES_DIR).join("kick.wav");
         file(&kick, 12);
-        app.state.session.project.get_mut().channels[0].sample_path = Some(kick.to_string_lossy().into_owned());
+        app.state.session.project.project_mut_for_test().channels[0].sample_path =
+            Some(kick.to_string_lossy().into_owned());
         app.save_to(dir.join("t2spec").join("t2spec.flp"));
         app.open_rename();
         let form = |app: &App| match &app.state.dialogs.last().unwrap().body {

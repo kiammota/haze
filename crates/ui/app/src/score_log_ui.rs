@@ -4,14 +4,9 @@
 
 //! The interface's side of `crate::score_log` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
 use crate::app::State;
 use crate::playlist::{Cmd, PItem};
 use crate::record::RecCmd;
-use crate::step_edit::Src;
-use model::Note;
-use std::time::{Duration, Instant};
-#[allow(unused_imports)]
 use crate::score_log::*;
 
 /// TOOLS > Dump score log to selected pattern ▸.

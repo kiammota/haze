@@ -5,16 +5,14 @@
 
 //! The interface's side of `crate::project_info` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use std::time::{Duration, Instant};
-use model::{Project, WorkTime};
+use std::time::Instant;
+use model::{WorkTime};
 use ui::{Color, Font, Rect};
 use crate::keys::{Key, NamedKey};
 use crate::app::{Action, App, State, Ui};
 use crate::control::command::SONG_INFO;
 use crate::dialog::Field;
 use crate::views::settings::{self, InfoEdit, InfoField};
-#[allow(unused_imports)]
 use crate::project_info::*;
 
 /// The project's time spent at `now`, in days: what it was opened or created with, plus this session's clock.
@@ -313,6 +311,7 @@ pub fn line_key(f: &mut Field, key: NamedKey) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
     use crate::app::Action;
     use crate::views::settings::SAct;
 
@@ -324,7 +323,7 @@ mod tests {
 
     fn typed(app: &mut App, text: &str) {
         for c in text.chars() {
-            let key = if c == ' ' { Key::Named(NamedKey::Space) } else { Key::Character(c.to_string().into()) };
+            let key = if c == ' ' { Key::Named(NamedKey::Space) } else { Key::Character(c.to_string()) };
             app.key(&key, false, false);
         }
     }
@@ -369,7 +368,7 @@ mod tests {
     #[test]
     fn escape_cancels_and_empty_clears() {
         let mut app = app();
-        app.state.session.project.get_mut().info.author = Some("Someone".into());
+        app.state.session.project.project_mut_for_test().info.author = Some("Someone".into());
         let before = app.state.session.project.clone();
         app.act(Action::Settings(SAct::Info(InfoField::Author)));
         typed(&mut app, " else");
@@ -519,7 +518,7 @@ mod tests {
     fn genre_menu_fills_the_box() {
         use crate::playlist::Mark;
         let mut app = app();
-        app.state.session.project.get_mut().info.genre = Some("House".into());
+        app.state.session.project.project_mut_for_test().info.genre = Some("House".into());
         app.act(Action::Settings(SAct::Genres(10.0, 20.0)));
         let p = app.state.playlist.popup.as_ref().expect("menu");
         assert_eq!((p.x, p.y), (10.0, 21.0));
@@ -536,7 +535,7 @@ mod tests {
         pick(&mut app, "(none)");
         assert_eq!(app.state.session.project.info.genre, None);
         // An empty genre (as FL writes it) marks "(none)", and "(none)" leaves it as it is.
-        app.state.session.project.get_mut().info.genre = Some(String::new());
+        app.state.session.project.project_mut_for_test().info.genre = Some(String::new());
         app.act(Action::Settings(SAct::Genres(10.0, 20.0)));
         assert_eq!(app.state.playlist.popup.as_ref().unwrap().items[0].mark, Mark::Radio(true));
         pick(&mut app, "(none)");
@@ -615,8 +614,8 @@ mod tests {
         assert_eq!(lines.len(), 4);
         assert!(lines[0].starts_with("This project was started on ") && !lines[0].contains("last saved"), "{lines:?}");
         assert_eq!(lines[1], "Less than a minute was spent working on it.");
-        app.state.session.project.get_mut().saved_by = "24.1.1.4285\0".into();
-        app.state.session.project.get_mut().work_time =
+        app.state.session.project.project_mut_for_test().saved_by = "24.1.1.4285\0".into();
+        app.state.session.project.project_mut_for_test().work_time =
             Some(WorkTime { started: 42_146.675_951_990_74, spent: 6.122_916_666_7 });
         let lines = footer(&app.state, Instant::now());
         assert_eq!(lines[0], "This project was started on 5/22/2015 4:13 PM, last saved in 24.1.1.4285");
@@ -641,7 +640,7 @@ mod tests {
     fn song_info_fades_and_any_click_closes() {
         let secs = Duration::from_secs_f32;
         let mut app = app();
-        app.state.session.project.get_mut().show_info = Some(true);
+        app.state.session.project.project_mut_for_test().show_info = Some(true);
         opened(&mut app.state);
         let t = Instant::now() + secs(60.0);
         app.song_info_tick(t);
@@ -659,7 +658,7 @@ mod tests {
         assert!(app.state.credits.song_box && app.state.credits.song_alpha == 1.0);
         for press in [App::mouse_down, App::mouse_down_right, App::mouse_down_middle] {
             let mut app = self::app();
-            app.state.session.project.get_mut().show_info = Some(true);
+            app.state.session.project.project_mut_for_test().show_info = Some(true);
             opened(&mut app.state);
             app.mouse_move(2.0, 2.0);
             press(&mut app);
@@ -675,7 +674,7 @@ mod tests {
         let w = app.state.session.project.work_time.expect("a new project starts now");
         assert_eq!(w.spent, 0.0);
         assert!((w.started - flp::project::work_time_now().started).abs() < 1.0 / 24.0);
-        app.state.session.project.get_mut().work_time = Some(WorkTime { started: 42_146.5, spent: 1.0 });
+        app.state.session.project.project_mut_for_test().work_time = Some(WorkTime { started: 42_146.5, spent: 1.0 });
         app.state.session.saved.0.work_time = app.state.session.project.work_time;
         app.state.credits.clock = WorkClock::default();
         app.state.credits.clock.focus(true, Instant::now() - Duration::from_secs(600));
@@ -702,7 +701,7 @@ mod tests {
     #[test]
     fn reset_working_time() {
         let mut app = app();
-        app.state.session.project.get_mut().work_time = Some(WorkTime { started: 42_146.5, spent: 0.25 });
+        app.state.session.project.project_mut_for_test().work_time = Some(WorkTime { started: 42_146.5, spent: 0.25 });
         app.state.session.saved.0 = app.state.session.project.clone();
         app.state.credits.clock.focus(true, Instant::now() - Duration::from_secs(300));
         assert!(!app.unsaved());
@@ -737,7 +736,7 @@ mod tests {
         assert_eq!((b.w, b.right()), (150.0, url.right()));
         assert!(b.y > url.bottom() + 16.0 * 2.0);
         assert!(!app.hits.iter().any(|h| h.rect == b && matches!(h.action, Action::Placeholder(_))), "not greyed out");
-        app.state.session.project.get_mut().work_time.as_mut().unwrap().spent = 1.0;
+        app.state.session.project.project_mut_for_test().work_time.as_mut().unwrap().spent = 1.0;
         app.mouse_move(b.cx(), b.cy());
         app.mouse_down();
         app.mouse_up();
@@ -755,9 +754,9 @@ mod tests {
         assert_eq!(app.state.session.project.show_info, Some(true));
         assert!(app.unsaved());
         assert!(!app.state.credits.song_box, "only opening shows it");
-        app.state.session.project.get_mut().info.title = Some("Bien Duro".into());
-        app.state.session.project.get_mut().info.author = Some("Astes".into());
-        app.state.session.project.get_mut().info.comments = Some("line one\nline two".into());
+        app.state.session.project.project_mut_for_test().info.title = Some("Bien Duro".into());
+        app.state.session.project.project_mut_for_test().info.author = Some("Astes".into());
+        app.state.session.project.project_mut_for_test().info.comments = Some("line one\nline two".into());
         let path = std::env::temp_dir().join(format!("lemonstudio-showinfo-{}.flp", std::process::id()));
         app.save_to(path.clone());
         let bytes = std::fs::read(&path).expect("saved");

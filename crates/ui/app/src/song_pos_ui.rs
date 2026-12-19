@@ -4,12 +4,10 @@
 
 //! The interface's side of `crate::song_pos` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
 use std::borrow::Cow;
-use std::time::{Duration, Instant};
+use std::time::{Instant};
 use ui::Rect;
 use crate::app::{App, Drag, State, HINT_RECT};
-#[allow(unused_imports)]
 use crate::song_pos::*;
 
 /// The range in ticks: the song's length (the end of the last clip) in SONG mode, `None` while the playlist is empty

@@ -858,12 +858,12 @@ impl State {
             }
             if self.misc_ui.drag.is_some() {
                 let ay = self.area_y();
-                if let Some((m, v)) = crate::misc_page::drag_value(&self.misc_ui, x - BORDER, y - ay, fine) {
-                    if self.info.misc.is_some_and(|vals| vals.get(m) != v) {
-                        misc_set(self, m, v);
-                        clap::wake();
-                        return Reply::Repaint;
-                    }
+                if let Some((m, v)) = crate::misc_page::drag_value(&self.misc_ui, x - BORDER, y - ay, fine)
+                    && self.info.misc.is_some_and(|vals| vals.get(m) != v)
+                {
+                    misc_set(self, m, v);
+                    clap::wake();
+                    return Reply::Repaint;
                 }
                 return Reply::None;
             }
@@ -959,10 +959,10 @@ impl State {
     /// The wheel turned `notches` (up positive) over (x, y).
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32) -> Reply {
         let part = part_at(self, x, y);
-        if part.is_none() {
-            if let Some(r) = self.misc_wheel(x, y, notches) {
-                return r;
-            }
+        if part.is_none()
+            && let Some(r) = self.misc_wheel(x, y, notches)
+        {
+            return r;
         }
         if matches!(part, Some(Part::Presets | Part::PresetPrev | Part::PresetNext)) && notches != 0.0 {
             // Wheel down = next preset.

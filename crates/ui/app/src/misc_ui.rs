@@ -4,10 +4,7 @@
 
 //! The interface's side of `crate::misc` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
 use crate::misc_page::{self as mp};
-use model::{Channel, ChannelMisc};
-#[allow(unused_imports)]
 use crate::misc::*;
 
 /// A Misc tab edit of rack row `row`: the channel model, its hosted Lemon Sampler (root / fine), then playback.

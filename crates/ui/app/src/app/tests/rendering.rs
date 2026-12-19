@@ -135,7 +135,7 @@ fn partial_repaint_matches_full() {
     let old = views::rack::bounds(&app.state);
     app.state.rack_pos = (700.0, 400.0);
     let new = views::rack::bounds(&app.state);
-    if let Some(t) = app.state.session.project.get_mut().mixer.iter_mut().find(|t| t.index == 3) {
+    if let Some(t) = app.state.session.project.project_mut_for_test().mixer.iter_mut().find(|t| t.index == 3) {
         t.volume = Some(0.35);
     }
     let col = app.hits.iter().find(|h| h.action == Action::Fader(3)).map(|h| h.rect).unwrap();
@@ -447,7 +447,7 @@ fn header_shot() {
     app.state.set_pattern(1);
     // Kick on every beat, a clap on 2 and 4; two clips of the pattern.
     let note = |ch: u16, at: u32| Note { length: 48, ..Note::step(ch, at) };
-    app.state.session.project.get_mut().patterns[0].notes =
+    app.state.session.project.project_mut_for_test().patterns[0].notes =
         vec![note(0, 0), note(1, 96), note(0, 192), note(1, 288), note(0, 384), note(1, 480)];
     crate::edit::playlist::arr_mut(&mut app.state.session).clips = vec![
         model::Clip::new(0, 768, 0, model::ClipSource::Pattern(1)),
@@ -540,8 +540,8 @@ fn header_shot() {
         denominator: 8,
         ..model::TimeMarker::new(0, "3/8")
     };
-    app.state.session.project.get_mut().patterns[0].markers = vec![sig];
-    app.state.session.project.get_mut().patterns[0].length = None;
+    app.state.session.project.project_mut_for_test().patterns[0].markers = vec![sig];
+    app.state.session.project.project_mut_for_test().patterns[0].length = None;
     crate::rack::run(&mut app, crate::rack::RCmd::SetFilter(crate::rack::Filter::All));
     app.state.rack_size.0 = views::rack::DEFAULT_SIZE.0 + 320.0;
     app.state.raise(Win::ChannelRack);
@@ -549,6 +549,6 @@ fn header_shot() {
     app.state.rack_roll_view = true;
     save(&mut app, &mut c, "16_rack_mini_38");
     app.state.rack_roll_view = false;
-    app.state.session.project.get_mut().bar = Some((6, 2));
+    app.state.session.project.project_mut_for_test().bar = Some((6, 2));
     save(&mut app, &mut c, "17_rack_project_68");
 }

@@ -30,7 +30,8 @@ pub(super) fn label(ui: &mut Ui, x: f32, y: f32, text: &str, enabled: bool) {
 }
 
 /// A check at left edge `x`, centred on `cy`: a small box, ticked when `on`, and its label; greyed when not `enabled`.
-pub(super) fn check(ui: &mut Ui, x: f32, cy: f32, text: &str, on: bool, enabled: bool, h: FHit, hint: &'static str) {
+pub(super) fn check(ui: &mut Ui, at: (f32, f32), text: &str, on: bool, enabled: bool, h: FHit, hint: &'static str) {
+    let (x, cy) = at;
     let t = ui.t;
     let f = Font::new(13);
     let w = 20.0 + ui.c.text_width(f, text);
@@ -99,7 +100,7 @@ fn rename(ui: &mut Ui, s: &State, m: &Modal, f: &Rename) {
         DHit::Form(FHit::Field(0)),
         "The project's new name",
     );
-    check(ui, x, r.y + 100.0, Rename::CHECKS[0], f.rename_folder, true, FHit::Check(0), "Rename the data folder too");
+    check(ui, (x, r.y + 100.0), Rename::CHECKS[0], f.rename_folder, true, FHit::Check(0), "Rename the data folder too");
     let fr = Rect::new(x + 20.0, r.y + 114.0, w - 20.0, 24.0);
     if f.folder_editable() {
         field(ui, fr, &f.folder, f.focus == 1, DHit::Form(FHit::Field(1)), "The data folder's new name");
@@ -108,8 +109,7 @@ fn rename(ui: &mut Ui, s: &State, m: &Modal, f: &Rename) {
     }
     check(
         ui,
-        x + 20.0,
-        r.y + 152.0,
+        (x + 20.0, r.y + 152.0),
         Rename::CHECKS[1],
         f.use_name,
         f.rename_folder,

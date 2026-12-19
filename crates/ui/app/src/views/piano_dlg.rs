@@ -157,12 +157,12 @@ fn switch(
 }
 
 /// A knob with its hint (`cx`, `cy` window-relative).
-fn knob(ui: &mut Ui, s: &State, x0: f32, y0: f32, cx: f32, cy: f32, k: Knob, bipolar: bool) {
-    let t = ui.t;
+fn knob(ui: &mut Ui, s: &State, origin: (f32, f32), cx: f32, cy: f32, k: Knob, bipolar: bool) {
+    let (x0, y0) = origin;
     let id = KnobId::PianoDlg(k);
     let (cx, cy) = (x0 + cx, y0 + cy);
     ui.hit(Rect::new(cx - 17.0, cy - 17.0, 34.0, 34.0), Action::Knob(id), s.knob_text(id));
-    super::knob(ui, cx, cy, 15.0, s.knob_at(id, cx, cy, 17.0), bipolar, t.text, t.text_dim);
+    super::knob(ui, cx, cy, 15.0, s.knob_at(id, cx, cy, 17.0), bipolar);
 }
 
 /// Flam (piano-flam.md §1): Options ▸, Time, Absolute, Before, Velocity, Group notes.
@@ -182,9 +182,9 @@ fn flam(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
     label(ui, lf, r.x + 14.0, r.cy(), -1, ink, "Options");
 
     label(ui, lf, x0 + 60.0, y0 + 73.0, 1, t.text, "Time");
-    knob(ui, s, x0, y0, 82.0, 73.0, Knob::FlamTime, true);
+    knob(ui, s, (x0, y0), 82.0, 73.0, Knob::FlamTime, true);
     label(ui, lf, x0 + 60.0, y0 + 127.0, 1, t.text, "Velocity");
-    knob(ui, s, x0, y0, 82.0, 127.0, Knob::FlamVel, false);
+    knob(ui, s, (x0, y0), 82.0, 127.0, Knob::FlamVel, false);
     switch(ui, s, x0, y0, 122.0, 64.0, Act::Absolute, "Absolute", "Absolute / relative time", lf, false);
     switch(ui, s, x0, y0, 122.0, 84.0, Act::Before, "Before", "Insert flam before original drum", lf, false);
     switch(ui, s, x0, y0, 20.0, 183.0, Act::Group, "Group notes", "Group notes", Font::new(13), false);
@@ -269,7 +269,7 @@ fn levels(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
             ui.c.fill_rect(Rect::new(cx - 20.0, hy.round(), 40.0, 1.0), orange);
         }
     }
-    knob(ui, s, x0, y0, 38.0, 190.0, Knob::Tension, true);
+    knob(ui, s, (x0, y0), 38.0, 190.0, Knob::Tension, true);
     label(ui, lf, x0 + 38.0, y0 + 221.0, 0, t.text, "Tension");
 }
 
@@ -291,7 +291,7 @@ fn claw(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
     label(ui, lf, x0 + 75.0, y0 + 124.0, 1, t.text, "Time dist");
     let mark = if super::lemon(ui) { t.accent } else { t.h(0xc8872e) };
     ui.c.fill_rect(Rect::new(x0 + 95.0, y0 + 103.0, 2.0, 4.0), mark);
-    knob(ui, s, x0, y0, 96.0, 124.0, Knob::ClawTime, true);
+    knob(ui, s, (x0, y0), 96.0, 124.0, Knob::ClawTime, true);
     // FL's switch names are narrower than our 15 px: a size down keeps them inside the panel.
     switch(
         ui,
@@ -486,7 +486,7 @@ fn level_knobs(ui: &mut Ui, s: &State, x0: f32, y0: f32, cy: f32, knob: fn(u8) -
                 kit::State::hover(false).with_disabled(true),
             );
         } else {
-            super::knob(ui, cx, cy, 13.0, s.knob_at(id, cx, cy, 16.0), bipolar, t.text, t.text_dim);
+            super::knob(ui, cx, cy, 13.0, s.knob_at(id, cx, cy, 16.0), bipolar);
         }
         ui.c.stroke_circle(
             cx,

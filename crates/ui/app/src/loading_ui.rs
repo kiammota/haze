@@ -4,14 +4,7 @@
 
 //! The interface's side of `crate::loading` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use std::collections::BTreeSet;
-use std::path::PathBuf;
-use std::sync::mpsc::{channel, Receiver};
-use std::sync::{Arc, Mutex};
-use engine::Sample;
 use ui::{kit, Canvas, Font, Rect};
-#[allow(unused_imports)]
 use crate::loading::*;
 
 pub fn paint(c: &mut Canvas, t: &theme::Palette, l: &Loading) {

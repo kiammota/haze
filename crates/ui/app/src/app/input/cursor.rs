@@ -63,7 +63,6 @@ fn drag_cursor(drag: &Drag) -> Option<Cursor> {
         Drag::PianoSplit { .. } => Cursor::ResizeVertical,
         Drag::BrowserSplit { .. } => Cursor::ResizeHorizontal,
         Drag::Browser { .. } => Cursor::Grabbing,
-        Drag::BarEdge { .. } => Cursor::ResizeHorizontal,
         Drag::PianoRowZoom { .. } => Cursor::ResizeVertical,
         Drag::Scroll { axes, .. } if axes.len() == 1 => {
             if axes[0].1 {

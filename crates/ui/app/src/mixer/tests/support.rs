@@ -3,8 +3,8 @@ use super::*;
 /// The track menu entry `label` (searched in the submenus too): whether it is enabled, its command and its mark.
 fn track_entry(a: &App, n: u16, label: &str) -> (bool, Cmd, Mark) {
     let items = track_items(&a.state, n);
-    let all = items.iter().chain(items.iter().flat_map(|i| i.children.iter()));
-    let found = all.filter(|i| i.label == label && !i.head).last().unwrap_or_else(|| panic!("no entry {label}"));
+    let mut all = items.iter().chain(items.iter().flat_map(|i| i.children.iter()));
+    let found = all.rfind(|i| i.label == label && !i.head).unwrap_or_else(|| panic!("no entry {label}"));
     (found.enabled, found.cmd.clone(), found.mark)
 }
 

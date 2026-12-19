@@ -112,10 +112,10 @@ impl Cpu {
     /// The panel with the settings kept in the user folder (`cpu_panel.txt`).
     pub fn saved() -> Cpu {
         let mut c = Cpu::default();
-        if !cfg!(test) {
-            if let Some(t) = paths::user_file(SETTINGS).and_then(|f| std::fs::read_to_string(f).ok()) {
-                c.parse(&t);
-            }
+        if !cfg!(test)
+            && let Some(t) = paths::user_file(SETTINGS).and_then(|f| std::fs::read_to_string(f).ok())
+        {
+            c.parse(&t);
         }
         c
     }
@@ -199,7 +199,7 @@ impl Cpu {
         }
         self.heard = heard;
         self.lit_until = self.lit_until.filter(|&t| now < t);
-        self.read(load, voices, fps, memory_mb(), dropouts, heard, misc)
+        self.read(load, voices, fps, memory_mb(), (dropouts, heard), misc)
     }
 
     fn read(
@@ -208,10 +208,10 @@ impl Cpu {
         voices: usize,
         fps: u32,
         mem_mb: Option<u64>,
-        dropouts: u64,
-        heard: u64,
+        dropouts: (u64, u64),
         misc: Option<Misc>,
     ) -> bool {
+        let (dropouts, heard) = dropouts;
         let load = load.map_or(0, |l| (l * 100.0).round().clamp(0.0, 999.0) as u32);
         // An idle graph stays the same when another zero comes in.
         let moved = load != 0 || self.history.iter().any(|&h| h != 0);
@@ -360,7 +360,7 @@ pub fn memory_mb() -> Option<u64> {
 pub fn memory_mb() -> Option<u64> {
     let s = std::fs::read_to_string("/proc/self/statm").ok()?;
     let pages: u64 = s.split_whitespace().nth(1)?.parse().ok()?;
-    Some(pages * 4096 >> 20)
+    Some((pages * 4096) >> 20)
 }
 
 /// Memory the program uses (resident size), MB.
@@ -381,18 +381,18 @@ mod tests {
     #[test]
     fn readings_fill_the_graph_and_idle_stays_quiet() {
         let mut c = Cpu::default();
-        assert!(c.read(None, 0, 0, Some(100), 0, 0, None), "the first reading shows the memory");
-        assert!(!c.read(None, 0, 0, Some(100), 0, 0, None), "nothing changed");
-        assert!(c.read(Some(0.123), 4, 0, Some(100), 0, 0, None));
+        assert!(c.read(None, 0, 0, Some(100), (0, 0), None), "the first reading shows the memory");
+        assert!(!c.read(None, 0, 0, Some(100), (0, 0), None), "nothing changed");
+        assert!(c.read(Some(0.123), 4, 0, Some(100), (0, 0), None));
         assert_eq!((c.now.load, c.now.voices), (12, 4));
         // After playback the graph scrolls the old load out, then goes quiet.
         let mut changes = 0;
         for _ in 0..HISTORY + 5 {
-            changes += usize::from(c.read(None, 0, 0, Some(100), 0, 0, None));
+            changes += usize::from(c.read(None, 0, 0, Some(100), (0, 0), None));
         }
         assert_eq!(changes, HISTORY, "every reading moves the graph until the load has left it");
         assert_eq!(c.history.len(), HISTORY);
-        assert!(c.read(None, 0, 0, Some(100), 1, 0, None), "a dropout shows");
+        assert!(c.read(None, 0, 0, Some(100), (1, 0), None), "a dropout shows");
         assert!(c.hint().contains("1 dropout") && c.hint().contains("100 MB") && c.hint().contains("0 voices"));
         assert!(
             memory_mb().is_some_and(|m| m > 0) || cfg!(not(any(windows, target_os = "linux", target_os = "macos")))
@@ -424,10 +424,10 @@ mod tests {
     #[test]
     fn the_dropout_count_has_a_mark_only_for_a_late_plugin() {
         let mut c = Cpu::default();
-        c.read(None, 0, 0, None, 12, 0, None);
+        c.read(None, 0, 0, None, (12, 0), None);
         assert_eq!(c.dropout_text(), "12");
         c.plugin_late = true;
-        assert!(c.read(None, 0, 0, None, 13, 0, None));
+        assert!(c.read(None, 0, 0, None, (13, 0), None));
         assert_eq!(c.dropout_text(), "!13");
     }
 

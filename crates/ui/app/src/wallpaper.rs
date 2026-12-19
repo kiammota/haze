@@ -232,7 +232,7 @@ mod tests {
         let pic = std::env::temp_dir().join("lemon-wall.png");
         app.set_wallpaper(&pic);
         let text = app.state.fl_text.clone().unwrap();
-        assert_eq!(theme::fl::get_key(&text, "BackMode").as_deref(), Some("2"));
+        assert_eq!(theme::fl::get_key(&text, "BackMode"), Some("2"));
         assert_eq!(app.theme.colors.wallpaper.as_deref().map(PathBuf::from), Some(pic));
     }
 
@@ -245,10 +245,10 @@ mod tests {
         let crate::playlist::Cmd::BackColor(Some(c)) = colors[1].cmd else { panic!("a colour") };
         app.set_back_color(Some(c));
         let text = app.state.fl_text.clone().unwrap();
-        assert_eq!(theme::fl::get_key(&text, "BackMode").as_deref(), Some("1"));
+        assert_eq!(theme::fl::get_key(&text, "BackMode"), Some("1"));
         assert_eq!(app.theme.colors.workspace, ui::Color { r: c.r, g: c.g, b: c.b, a: 255 });
         app.set_back_color(None);
-        assert_eq!(theme::fl::get_key(&app.state.fl_text.clone().unwrap(), "BackMode").as_deref(), Some("2"));
+        assert_eq!(theme::fl::get_key(&app.state.fl_text.clone().unwrap(), "BackMode"), Some("2"));
     }
 
     /// A relative name is the theme file's folder's, with `\` read as a separator; absolute names and the rest of the

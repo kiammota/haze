@@ -102,8 +102,7 @@ impl RackUi {
 
     /// Follow a channel renumbering (`m(old row) = new row`, `None` = removed).
     pub(super) fn remap(&mut self, m: &dyn Fn(usize) -> Option<usize>) {
-        let set = |s: &BTreeSet<usize>| s.iter().filter_map(|&r| m(r)).collect::<BTreeSet<usize>>();
-        self.sel = set(&self.sel);
+        self.sel = self.sel.iter().filter_map(|&r| m(r)).collect();
         self.soloed = self.soloed.and_then(m);
         self.pre_solo = None; // rows renumbered: unsolo turns everything on
         for l in &mut self.note_lock {

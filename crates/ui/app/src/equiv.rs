@@ -772,8 +772,12 @@ fn canonical(p: &model::Project) -> model::Project {
         }
     }
     p.patterns.retain(|q| {
-        !(q.notes.is_empty() && q.controls.is_empty() && q.name.is_none() && q.color.is_none() && q.length.is_none())
-            || !q.markers.is_empty()
+        !(q.notes.is_empty()
+            && q.controls.is_empty()
+            && q.name.is_none()
+            && q.color.is_none()
+            && q.length.is_none()
+            && q.markers.is_empty())
     });
     p.patterns.sort_by_key(|q| q.number);
     // A mixer track's origin is bookkeeping (model: tracks that differ only there are equal).
@@ -1017,10 +1021,10 @@ fn record(root: &Path, project: &str, seed: u64, steps: usize) -> Trace {
         let inputs = rig.generate(&mut rng);
         let fp = rig.run(&inputs);
         rig.undo_start(&mut opened_project);
-        if fp.differs(&before).iter().any(|p| ["project", "side", "lemon"].contains(p)) {
-            if let Some(k) = rig.aimed.clone() {
-                rig.edits.insert(k);
-            }
+        if fp.differs(&before).iter().any(|p| ["project", "side", "lemon"].contains(p))
+            && let Some(k) = rig.aimed.clone()
+        {
+            rig.edits.insert(k);
         }
         before = fp.clone();
         out.push((inputs, fp));

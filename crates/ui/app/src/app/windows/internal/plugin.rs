@@ -12,8 +12,10 @@ use ui::{Canvas, Rect};
 
 use crate::app::WinState;
 
+type SamplerScratch = RefCell<Option<(Canvas, Vec<u32>, Vec<u32>)>>;
+
 thread_local! {
-    static SCRATCH: RefCell<Option<(Canvas, Vec<u32>, Vec<u32>)>> = const { RefCell::new(None) };
+    static SCRATCH: SamplerScratch = const { RefCell::new(None) };
 }
 
 pub(crate) struct InlineSampler {
@@ -82,7 +84,7 @@ impl InlineSampler {
         (
             self.logic.vals.signature(),
             self.shared.version(),
-            self.shared.bits.load(std::sync::atomic::Ordering::Relaxed) as u32,
+            self.shared.bits.load(std::sync::atomic::Ordering::Relaxed),
         )
     }
 
@@ -319,16 +321,16 @@ impl crate::app::App {
             _ => None,
         };
         let (old, new) = (row_at(previous), row_at(self.mouse));
-        if old != new {
-            if let Some(e) = old.and_then(|r| self.state.editor_host.inline(r)) {
-                let generic = e.borrow().sampler().is_none();
-                if generic {
-                    self.hosted_hover(old.unwrap(), true);
-                } else if let Some(sampler) = e.borrow_mut().sampler_mut() {
-                    let _ = sampler.logic.leave();
-                }
-                self.damage_rect(self.state.win_area(crate::app::Win::Hosted(old.unwrap())));
+        if old != new
+            && let Some(e) = old.and_then(|r| self.state.editor_host.inline(r))
+        {
+            let generic = e.borrow().sampler().is_none();
+            if generic {
+                self.hosted_hover(old.unwrap(), true);
+            } else if let Some(sampler) = e.borrow_mut().sampler_mut() {
+                let _ = sampler.logic.leave();
             }
+            self.damage_rect(self.state.win_area(crate::app::Win::Hosted(old.unwrap())));
         }
         if let Some(e) = new.and_then(|r| self.state.editor_host.inline(r)) {
             let mut guard = e.borrow_mut();
@@ -441,10 +443,10 @@ impl crate::app::App {
             match act {
                 Act::Repaint | Act::Lock => {}
                 Act::Menu(req, x, y) => {
-                    if let Some(e) = self.state.editor_host.inline(row) {
-                        if let Some(s) = e.borrow_mut().sampler_mut() {
-                            self.state.playlist.popup = Some(s.popup(row, req, x, y));
-                        }
+                    if let Some(e) = self.state.editor_host.inline(row)
+                        && let Some(s) = e.borrow_mut().sampler_mut()
+                    {
+                        self.state.playlist.popup = Some(s.popup(row, req, x, y));
                     }
                 }
                 Act::TypeIn(id, x, y) => {
@@ -455,10 +457,10 @@ impl crate::app::App {
                     }
                 }
                 Act::Automate(id) => {
-                    if let Some(index) = param_index(&self.state, row, &id) {
-                        if let Some(m) = self.params_automate(row, index) {
-                            self.state.message = Some(m);
-                        }
+                    if let Some(index) = param_index(&self.state, row, &id)
+                        && let Some(m) = self.params_automate(row, index)
+                    {
+                        self.state.message = Some(m);
                     }
                 }
                 Act::Note(key, velocity, on) => {
@@ -503,10 +505,10 @@ impl crate::app::App {
                         let e = e.borrow();
                         let Some(e) = e.sampler() else { continue };
                         let path = e.params.sample_path.read().map(|p| p.clone()).unwrap_or_default();
-                        if !path.is_empty() {
-                            if let Err(err) = e.shared.load(&path, &e.params) {
-                                self.state.message = Some(err);
-                            }
+                        if !path.is_empty()
+                            && let Err(err) = e.shared.load(&path, &e.params)
+                        {
+                            self.state.message = Some(err);
                         }
                     }
                 }

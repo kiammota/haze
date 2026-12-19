@@ -4,14 +4,11 @@
 
 //! The interface's side of `crate::remote` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use std::collections::VecDeque;
-use std::time::{Duration, Instant};
+use std::time::{Duration};
 use crate::app::{App, State};
 use crate::knobs::KnobId;
 use crate::playlist::{Cmd, PItem};
 use crate::typein::Target;
-#[allow(unused_imports)]
 use crate::remote::*;
 
 /// A link's row in the browser's Remote control section (Haze's design: spec ui/browser.md "Current project
@@ -84,24 +81,25 @@ impl App {
         self.remote.sync(&self.state.session.settings);
         let hit: Vec<usize> =
             (0..self.remote.links.len()).filter(|&i| self.remote.links[i].hears(port, ch, cc)).collect();
-        if hit.is_empty() && self.state.multilink.on {
-            if let Some(t) = self.state.multilink.queue.pop_front() {
-                let mut l = Link::new(ch, cc, t);
-                l.port = port;
-                add(&self.state.session.settings, l, true);
-                self.remote.sync(&self.state.session.settings);
-                let name = crate::typein_ui::caption(&self.state, t);
-                self.state.message = Some(format!(
-                    "Linked channel {}, controller {cc} to {}",
-                    ch + 1,
-                    name.trim_start_matches("Value for ")
-                ));
-                if self.state.multilink.queue.is_empty() {
-                    self.state.multilink.on = false;
-                }
-                self.invalidate();
-                return true;
+        if hit.is_empty()
+            && self.state.multilink.on
+            && let Some(t) = self.state.multilink.queue.pop_front()
+        {
+            let mut l = Link::new(ch, cc, t);
+            l.port = port;
+            add(&self.state.session.settings, l, true);
+            self.remote.sync(&self.state.session.settings);
+            let name = crate::typein_ui::caption(&self.state, t);
+            self.state.message = Some(format!(
+                "Linked channel {}, controller {cc} to {}",
+                ch + 1,
+                name.trim_start_matches("Value for ")
+            ));
+            if self.state.multilink.queue.is_empty() {
+                self.state.multilink.on = false;
             }
+            self.invalidate();
+            return true;
         }
         for i in hit.iter().copied() {
             self.remote_drive(i, v);

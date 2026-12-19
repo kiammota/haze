@@ -4,12 +4,8 @@
 
 //! The interface's side of `crate::control::rpc` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use serde_json::{json, Value};
-use super::{By, Command, Level};
+use serde_json::Value;
 use crate::app::App;
-use crate::session::Session;
-#[allow(unused_imports)]
 use crate::control::rpc::*;
 
 impl App {

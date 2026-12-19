@@ -36,7 +36,7 @@ pub(crate) fn render_clip(
     if !ms_per_x.is_finite() || ms_per_x <= 0.0 || w1 <= w0 {
         return;
     }
-    let source = clip_source(w0, w1, wave.frames, wave.rate, rev, sample_reversed, ms_per_x, body_x, body_w);
+    let source = clip_source((w0, w1), wave.frames, wave.rate, rev, sample_reversed, ms_per_x, (body_x, body_w));
     let side = body_x - g.x64(f64::from(c.position));
     let fade_ms = pl::fade_ms_per_tick(s);
     let total_ms = f64::from(c.length) * fade_ms;
@@ -66,16 +66,16 @@ pub(crate) fn render_clip(
 }
 
 fn clip_source(
-    w0: f64,
-    w1: f64,
+    window: (f64, f64),
     frames: usize,
     rate: u32,
     clip_reversed: bool,
     sample_reversed: bool,
     ms_per_x: f64,
-    x0: f64,
-    width: f64,
+    extent: (f64, f64),
 ) -> Source {
+    let (w0, w1) = window;
+    let (x0, width) = extent;
     let frames_per_ms = f64::from(rate) / 1000.0;
     let first_ms = waveform_source_ms(if clip_reversed { w1 } else { w0 }, frames, rate, sample_reversed);
     let direction = if clip_reversed ^ sample_reversed { -1.0 } else { 1.0 };
@@ -100,7 +100,7 @@ mod tests {
         // The window already reflects the sample's start/length and stretch settings; ms_per_x also
         // includes source conversion and the clip's pitch.
         let map = |clip_reverse, sample_reverse| {
-            clip_source(125.0, 625.0, 96_000, 48_000, clip_reverse, sample_reverse, 5.0, 11.0, 200.0)
+            clip_source((125.0, 625.0), 96_000, 48_000, clip_reverse, sample_reverse, 5.0, (11.0, 200.0))
         };
         let forward = map(false, false);
         assert_eq!((forward.frame0, forward.frames_per_x, forward.x1), (6_000.0, 240.0, 111.0));
@@ -120,7 +120,7 @@ mod tests {
         let mut app = crate::app::App::new(None);
         let row = app.state.session.project.channels.iter().position(|ch| ch.kind.is_sampler()).unwrap();
         let channel = app.state.session.project.channels[row].index;
-        app.state.session.project.get_mut().channels[row].sound.set_stretch_multiplier(2.0);
+        app.state.session.project.project_mut_for_test().channels[row].sound.set_stretch_multiplier(2.0);
         let mut clip = model::Clip::new(0, 960, 0, model::ClipSource::Channel(channel));
         clip.window = Some((125.0, 625.0));
         clip.set_pitch_semitones(12);
@@ -131,7 +131,7 @@ mod tests {
         assert_eq!((w0, w1, pitch_speed), (125.0, 625.0, 2.0));
         assert!(app.state.session.project.channels[row].sound.stretch_multiplier() > 1.99);
 
-        let source = clip_source(w0, w1, 96_000, 48_000, true, true, ms_per_x, 11.0, 200.0);
+        let source = clip_source((w0, w1), 96_000, 48_000, true, true, ms_per_x, (11.0, 200.0));
         let frames_per_ms = 48.0;
         assert_eq!(source.frame0, (2000.0 - w1) * frames_per_ms);
         assert_eq!(source.frames_per_x, ms_per_x * frames_per_ms);

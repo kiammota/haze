@@ -142,7 +142,7 @@ pub(super) fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f
         }
         let hold_h = if n == 0 { 2.0 } else { 1.0 };
         for i in 0..2 {
-            meter_bar(ui, meter.x + 2.0 + 6.0 * i as f32, 6.0, bot, m.db[i], m.hold[i], cfg, hold_h, &ys);
+            meter_bar(ui, (meter.x + 2.0 + 6.0 * i as f32, 6.0, bot), m.db[i], m.hold[i], cfg, hold_h, &ys);
         }
     }
     if selected {

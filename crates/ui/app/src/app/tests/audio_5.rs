@@ -63,7 +63,7 @@ fn picker_audio_and_automation_items_have_their_channel_menu() {
         "Delete...",
     ];
     assert_eq!(labels(&menu), want);
-    app.state.session.project.get_mut().channels[0].kind = ChannelKind::AudioClip;
+    app.state.session.project.project_mut_for_test().channels[0].kind = ChannelKind::AudioClip;
     let audio = app.state.session.project.channels[0].index;
     let want = [
         "Preview",

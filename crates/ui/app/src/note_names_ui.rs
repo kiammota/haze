@@ -4,12 +4,9 @@
 
 //! The interface's side of `crate::note_names` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use crate::note_names::*;
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::note_names::{key_hint, name_in, note_name};
     use crate::prefs;
 
     /// The three schemes with sharps and with flats (spec: ui/settings-choices.md "Note names and Black notes").

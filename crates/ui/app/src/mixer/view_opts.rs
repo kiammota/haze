@@ -126,7 +126,7 @@ mod tests {
     fn view(a: &App) -> Vec<(String, Mark)> {
         let m = options_menu(&a.state, 0.0, 0.0);
         let v = m.items.iter().find(|i| i.label == "View").unwrap();
-        v.children.iter().map(|i| (i.label.to_string(), i.mark.clone())).collect()
+        v.children.iter().map(|i| (i.label.to_string(), i.mark)).collect()
     }
 
     /// spec: ui/mixer.md §6.2.1: the entries in the manual's order, with their defaults (names at the bottom, cables
@@ -175,7 +175,7 @@ mod tests {
             let m = options_menu(&a.state, 0.0, 0.0);
             let v = m.items.into_iter().find(|i| i.label == "View").unwrap();
             let c = v.children.into_iter().find(|i| i.label == "Colorful mixer").unwrap();
-            c.children.iter().map(|i| (i.label.to_string(), i.mark.clone())).collect::<Vec<_>>()
+            c.children.iter().map(|i| (i.label.to_string(), i.mark)).collect::<Vec<_>>()
         };
         assert_eq!(colors(&a)[2], ("Medium".into(), Mark::Radio(true)));
         super::super::run(&mut a, MCmd::ViewOpt(Opt::Colorful(1)));

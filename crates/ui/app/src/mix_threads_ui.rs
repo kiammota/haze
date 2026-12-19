@@ -4,13 +4,9 @@
 
 //! The interface's side of `crate::mix_threads` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use crate::mix_threads::*;
-
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::mix_threads::physical_cores;
+    use crate::mix_threads::{apply, physical_cores};
     use crate::prefs::{MULTITHREADED_GENERATORS, MULTITHREADED_MIXER};
     use engine::parallel;
     use crate::prefs::set_check;

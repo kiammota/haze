@@ -4,10 +4,7 @@
 
 //! The interface's side of `crate::slicer` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use model::{Channel, ChannelKind, Note, Project};
-use crate::plugins::{Plugins, FX_KEY};
-#[allow(unused_imports)]
+use model::Note;
 use crate::slicer::*;
 
 impl crate::app::App {
@@ -52,9 +49,9 @@ impl crate::app::App {
 #[cfg(all(test, feature = "stock-slicer"))]
 mod tests {
     use super::*;
+    use model::ChannelKind;
     use crate::app::App;
     use lemon_slicer::state::{Slice, State, H_BEATS, H_BPM};
-    use engine::SharedInstrument;
 
     /// A 1 s stereo 16-bit WAV at 44.1 kHz: a tone in its second half.
     fn loop_file(name: &str) -> std::path::PathBuf {
@@ -108,7 +105,7 @@ mod tests {
         a.state.session.file = None;
         a.state.session.path = None;
         a.state.session.plugins.available = crate::plugins::builtin();
-        let row = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), LEMON_SLICER);
+        let row = crate::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), LEMON_SLICER);
         let ch = &a.state.session.project.channels[row];
         assert_eq!((ch.kind, ch.plugin.as_deref()), (ChannelKind::Plugin, Some(FILE_NAME)));
         assert_eq!(crate::project_plugins::plugin_title(ch).as_deref(), Some(LEMON_SLICER));
@@ -120,7 +117,7 @@ mod tests {
 
         let fl = state_for(&wav);
         assert!(a.state.session.plugins.set_state(row, &plugin_state(&crate::settings_file::store(), &fl)));
-        a.state.session.project.get_mut().channels[row].plugin = Some("Fruity slicer".into());
+        a.state.session.project.project_mut_for_test().channels[row].plugin = Some("Fruity slicer".into());
         a.save_to(file.clone());
         let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&file).unwrap()).unwrap()).unwrap();
         assert_eq!(saved.channels[row].plugin.as_deref(), Some("Fruity slicer"));
@@ -229,10 +226,10 @@ mod tests {
     fn dumped_notes_replace_the_channels_notes() {
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        let row = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), LEMON_SLICER);
+        let row = crate::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), LEMON_SLICER);
         let ch = a.state.session.project.channels[row].index;
         let other = a.state.session.project.channels[0].index;
-        a.state.session.project.get_mut().ppq = 96;
+        a.state.session.project.project_mut_for_test().ppq = 96;
         let p = crate::piano::pattern_mut(&mut a.state.session);
         p.notes = vec![Note::step(ch, 0), Note::step(other, 48)];
         let notes: Vec<hostlink::NoteOut> = [(0.0, 0.5625, 60), (0.5625, 1.125, 61)]

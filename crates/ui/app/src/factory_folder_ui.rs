@@ -4,11 +4,9 @@
 
 //! The interface's side of `crate::factory_folder` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
 use std::path::PathBuf;
 use crate::app::App;
 use crate::dialog::Then;
-#[allow(unused_imports)]
 use crate::factory_folder::*;
 
 impl App {

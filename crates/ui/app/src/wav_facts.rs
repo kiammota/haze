@@ -95,10 +95,10 @@ fn of(mut r: impl Read + Seek) -> Option<WavFacts> {
                 let mut o = 4;
                 while let (Some(sub), Some(n)) = (body.get(o..o + 4), u32_at(&body, o + 4)) {
                     let at = o + 8;
-                    if sub == b"ltxt" {
-                        if let (Some(cue), Some(len)) = (u32_at(&body, at), u32_at(&body, at + 4)) {
-                            lengths.push((cue, len));
-                        }
+                    if sub == b"ltxt"
+                        && let (Some(cue), Some(len)) = (u32_at(&body, at), u32_at(&body, at + 4))
+                    {
+                        lengths.push((cue, len));
                     }
                     o = at + n as usize + (n as usize & 1);
                 }

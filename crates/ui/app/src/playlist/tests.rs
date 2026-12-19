@@ -13,7 +13,7 @@ use super::*;
 fn gain_handle_hit_follows_visible_clip_after_scroll() {
     let mut app = app();
     let s = &mut app.state;
-    s.session.project.get_mut().channels[0].kind = ChannelKind::AudioClip;
+    s.session.project.project_mut_for_test().channels[0].kind = ChannelKind::AudioClip;
     s.playlist.tool = PlTool::Draw;
     let ch = s.session.project.channels[0].index;
     let c = Clip::new(0, 100_000, 0, ClipSource::Channel(ch));
@@ -46,8 +46,9 @@ fn gain_tooltip_follows_pointer_and_stays_in_grid() {
 }
 
 #[test]
-fn clicked_clip_animation_keys_are_distinct() {
-    assert_ne!(clip_key(0), clip_key(1));
+fn clip_flash_keys_distinguish_sources() {
+    assert_ne!(source_flash_key(ClipSource::Pattern(1)), source_flash_key(ClipSource::Channel(1)));
+    assert_ne!(source_flash_key(ClipSource::Pattern(1)), source_flash_key(ClipSource::Pattern(2)));
 }
 
 fn app() -> App {
@@ -188,7 +189,7 @@ fn a_solo_stays_with_its_arrangement() {
     other.tracks.iter_mut().for_each(|t| t.enabled = true);
     other.number += 1;
     let n = other.number;
-    s.session.project.get_mut().arrangements.push(other);
+    s.session.project.project_mut_for_test().arrangements.push(other);
     show_arrangement(s, n);
     toggle_solo(s, 5);
     assert!(
@@ -241,7 +242,7 @@ fn horizontal_zoom_keeps_grid_subdivisions_readable() {
     assert!(fine < ppq / 4);
     let spacing = MAX_BAR_W / 4.0 * fine as f32 / ppq as f32;
     assert!((24.0..48.0).contains(&spacing));
-    assert!(MIN_BAR_W < 4.0 && MAX_BAR_W > 600.0);
+    const { assert!(MIN_BAR_W < 4.0 && MAX_BAR_W > 600.0) };
 }
 
 /// The playlist's bars are the project's (3/8: 144 ticks at PPQ 96), not always four beats; Snap > Bar and the
@@ -253,7 +254,7 @@ fn bars_follow_the_time_signature() {
     assert_eq!(lens(s, 800), [(0, 0, 384), (1, 384, 384), (2, 768, 384)], "4/4");
     assert_eq!(snap_ticks(s, Snap::Bar, 0.0), 384);
     // The project's bar: 3 beats of 2 steps = 3/8.
-    s.session.project.get_mut().bar = Some((3, 2));
+    s.session.project.project_mut_for_test().bar = Some((3, 2));
     assert_eq!(snap_ticks(s, Snap::Bar, 0.0), 144);
     assert_eq!(lens(s, 300), [(0, 0, 144), (1, 144, 144), (2, 288, 144)], "3/8");
     let b = Bars::new(&s.session);
@@ -267,11 +268,11 @@ fn bars_follow_the_time_signature() {
     s.playlist.snap = crate::snap::EditorSnap::Grid(Snap::Step);
     assert_eq!(
         snap_place(s, &g, 300.0, false),
-        288 + 24 * 1,
+        288 + 24,
         "a step counted from the bar's start (12 ticks off is half a step)"
     );
     // 4/4 again, a 3/4 marker at bar 3 (tick 768): its bars are 288 ticks and count on from the 3rd.
-    s.session.project.get_mut().bar = None;
+    s.session.project.project_mut_for_test().bar = None;
     add_marker(&mut s.session, sig(768, 3, 4));
     assert_eq!(lens(s, 1400), [(0, 0, 384), (1, 384, 384), (2, 768, 288), (3, 1056, 288), (4, 1344, 288)]);
     let b = Bars::new(&s.session);
@@ -279,10 +280,10 @@ fn bars_follow_the_time_signature() {
     s.playlist.snap = crate::snap::EditorSnap::Grid(Snap::Bar);
     assert_eq!(snap_place(s, &g, 1000.0, false), 1056);
     // A marker inside a bar cuts it short and starts new bars there; one at 0 sets the first bar.
-    s.session.project.get_mut().arrangement_mut().unwrap().markers.clear();
+    s.session.project.project_mut_for_test().arrangement_mut().unwrap().markers.clear();
     add_marker(&mut s.session, sig(1000, 3, 4));
     assert_eq!(lens(s, 1290), [(0, 0, 384), (1, 384, 384), (2, 768, 232), (3, 1000, 288), (4, 1288, 288)]);
-    s.session.project.get_mut().arrangement_mut().unwrap().markers.clear();
+    s.session.project.project_mut_for_test().arrangement_mut().unwrap().markers.clear();
     add_marker(&mut s.session, sig(0, 5, 8));
     assert_eq!(lens(s, 500)[0], (0, 0, 240));
 }
@@ -340,7 +341,15 @@ fn drawn_clips_copy_the_last_clicked_clip() {
     let (x, y) = on(g.clip_rect(&whole));
     press(&mut app, x, y);
     let two = 2 * ref_bar(&app.state.session).max(whole.length);
-    let pat = app.state.session.project.get_mut().patterns.iter_mut().find(|p| p.number == 1).expect("pattern 1");
+    let pat = app
+        .state
+        .session
+        .project
+        .project_mut_for_test()
+        .patterns
+        .iter_mut()
+        .find(|p| p.number == 1)
+        .expect("pattern 1");
     pat.length = Some(two);
     let (x, y) = empty(8);
     let n = press(&mut app, x, y);
@@ -457,7 +466,7 @@ fn entry<'a>(m: &'a Popup, label: &str) -> &'a PItem {
 #[test]
 fn picker_cut_itself() {
     let mut app = app();
-    app.state.session.project.get_mut().channels[0].kind = model::ChannelKind::AudioClip;
+    app.state.session.project.project_mut_for_test().channels[0].kind = model::ChannelKind::AudioClip;
     let ch = app.state.session.project.channels[0].index;
     let it = |app: &App| entry(&pick_menu(&app.state.session, ch, 0.0, 0.0), "Chokes itself").clone();
     assert!(it(&app).enabled);
@@ -481,8 +490,8 @@ fn picker_cut_itself() {
 fn picker_edit_sample_opens_tesla() {
     let mut app = app();
     app.state.session.plugins.effects = crate::plugins::builtin_effects();
-    app.state.session.project.get_mut().channels[0].kind = model::ChannelKind::AudioClip;
-    app.state.session.project.get_mut().channels[0].sample_path = None;
+    app.state.session.project.project_mut_for_test().channels[0].kind = model::ChannelKind::AudioClip;
+    app.state.session.project.project_mut_for_test().channels[0].sample_path = None;
     let ch = app.state.session.project.channels[0].index;
     assert!(!entry(&pick_menu(&app.state.session, ch, 0.0, 0.0), "Edit sample...").enabled, "no sample");
     let dir = std::env::temp_dir().join(format!("ls_edit_sample_{}", std::process::id()));
@@ -494,7 +503,8 @@ fn picker_edit_sample_opens_tesla() {
         haze_wave::sample::Format::Int16,
     );
     std::fs::write(&file, haze_wave::wav::write(&tone, haze_wave::wav::Depth::Own)).unwrap();
-    app.state.session.project.get_mut().channels[0].sample_path = Some(file.to_string_lossy().into_owned());
+    app.state.session.project.project_mut_for_test().channels[0].sample_path =
+        Some(file.to_string_lossy().into_owned());
     let it = entry(&pick_menu(&app.state.session, ch, 0.0, 0.0), "Edit sample...").clone();
     assert!(it.enabled);
     assert_eq!(run(&mut app, it.cmd).as_deref(), Some("Tone.wav is in the audio editor"));
@@ -599,7 +609,7 @@ fn slot_window_menu_entries() {
     };
     assert!(matches!(*inner, Cmd::Plugin(crate::plugin_menu::PlugCmd::Effect { slot: Some(2), .. })), "{inner:?}");
     run(&mut app, entry(&m, "Rename, color and icon...").cmd.clone());
-    assert_eq!(app.state.playlist.edit.as_ref().map(|e| e.target.clone()), Some(EditTarget::SlotName(t, k)));
+    assert_eq!(app.state.playlist.edit.as_ref().map(|e| e.target), Some(EditTarget::SlotName(t, k)));
     app.state.playlist.edit = None;
     run(&mut app, entry(&m, "Delete...").cmd.clone());
     assert!(
@@ -617,8 +627,8 @@ fn slot_window_menu_entries() {
 #[test]
 fn change_icon() {
     let mut app = app();
-    app.state.session.control.settle(app.state.session.project.get_mut());
-    app.state.session.project.get_mut().channels[0].kind = model::ChannelKind::AudioClip;
+    app.state.session.control.settle(app.state.session.project.project_mut_for_test());
+    app.state.session.project.project_mut_for_test().channels[0].kind = model::ChannelKind::AudioClip;
     let ch = app.state.session.project.channels[0].index;
     let menu = |app: &App| entry(&pick_menu(&app.state.session, ch, 0.0, 0.0), "Change icon...").clone();
     let m = menu(&app);
@@ -635,7 +645,7 @@ fn change_icon() {
         Mark::Check(true)
     );
     // It belongs to the channel, not the row.
-    app.state.session.project.get_mut().channels.swap(0, 1);
+    app.state.session.project.project_mut_for_test().channels.swap(0, 1);
     assert_eq!(window_icon(&app.state.session.project, 1), Some(crate::icons::Icon::PianoRoll));
     assert_eq!(window_icon(&app.state.session.project, 0), None);
     run(&mut app, Cmd::SetIcon(1, None));
@@ -652,12 +662,12 @@ fn window_menu_cpu_switches() {
         fill_plugin_window_menu(&app.state, key, &mut m);
         m
     };
-    app.state.session.control.settle(app.state.session.project.get_mut());
-    app.state.session.project.get_mut().channels[1].kind = model::ChannelKind::Sampler;
+    app.state.session.control.settle(app.state.session.project.project_mut_for_test());
+    app.state.session.project.project_mut_for_test().channels[1].kind = model::ChannelKind::Sampler;
     for label in ["Allow threaded processing", "Auto-bypass when silent"] {
         assert!(!entry(&menu(&app, 1), label).enabled, "{label}: a sampler hosts no plugin");
     }
-    app.state.session.project.get_mut().channels[1].kind = model::ChannelKind::Plugin;
+    app.state.session.project.project_mut_for_test().channels[1].kind = model::ChannelKind::Plugin;
     let m = menu(&app, 1);
     assert_eq!(entry(&m, "Allow threaded processing").mark, Mark::Check(true));
     assert_eq!(entry(&m, "Auto-bypass when silent").mark, Mark::Check(false));

@@ -5,13 +5,10 @@
 
 //! The interface's side of `crate::init` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
 use model::target::{self, Target};
 use model::InitControl;
 use crate::app::State;
-use crate::history::{self, Snap};
 use crate::playlist::{Cmd, Mark, PItem};
-#[allow(unused_imports)]
 use crate::init::*;
 
 /// "Set as song start value" and "Remove start value" for a menu whose "Create automation clip" makes a clip on
@@ -99,6 +96,7 @@ pub fn name(s: &State, t: u32) -> String {
 mod tests {
     use super::*;
     use crate::app::{test_project, Action, App, Shown};
+    use crate::history;
     use crate::knobs::KnobId;
     use crate::playlist::{self as pl, Popup};
     use crate::prefs;
@@ -245,7 +243,7 @@ mod tests {
             (vec![rec(vol, 10000)], 1)
         );
         // A second clip on the moved knob: its new value replaces the old one; undo brings that back.
-        a.state.session.project.get_mut().channels[0].volume = 0.5;
+        a.state.session.project.project_mut_for_test().channels[0].volume = 0.5;
         pl::run(&mut a, Cmd::CreateAutomation(vol, "Kick - Channel volume".into(), 0.5));
         assert_eq!(a.state.session.project.init_controls, vec![rec(vol, 6400)]);
         assert_eq!(crate::history_ui::undo(&mut a.state).as_deref(), Some(history::CREATE_AUTOMATION));
@@ -272,14 +270,14 @@ mod tests {
     fn song_app() -> App {
         let mut a = app();
         pl::arr_mut(&mut a.state.session).clips.push(Clip::new(0, 4 * 384, 0, ClipSource::Pattern(1)));
-        a.state.session.project.get_mut().init_controls =
+        a.state.session.project.project_mut_for_test().init_controls =
             vec![rec(target::channel(0, target::CHANNEL_VOLUME), 6400), rec(target::TEMPO, 140_000)];
         a
     }
 
     /// The listed controls moved away from their initial values.
     fn moved(a: &mut App) {
-        a.state.session.project.get_mut().channels[0].volume = 1.0;
+        a.state.session.project.project_mut_for_test().channels[0].volume = 1.0;
         a.state.set_tempo(90.0);
     }
 
@@ -333,7 +331,7 @@ mod tests {
         a.state
             .session
             .project
-            .get_mut()
+            .project_mut_for_test()
             .init_controls
             .extend([rec(target::channel(40, target::CHANNEL_VOLUME), 0), rec(target::channel_param(0, 2), 5)]);
         moved(&mut a);
@@ -366,7 +364,7 @@ mod tests {
         b.open(path.clone());
         assert!(b.state.song_mode());
         assert_eq!(controls(&b), INIT);
-        assert!(!b.unsaved() && b.state.session.history.len() == 0, "opened, not changed");
+        assert!(!b.unsaved() && b.state.session.history.is_empty(), "opened, not changed");
         b.save_to(resaved.clone());
         assert_eq!(stored(&resaved), INIT, "saved as the stored values");
 
@@ -406,7 +404,7 @@ mod tests {
         let folder = format!("1:Current project/{INITIALIZED_CONTROLS}");
         a.state.browser_open.extend(["1:Current project".to_string(), folder.clone()]);
         assert!(!rows(&a.state).iter().any(|r| r.key == folder), "no folder while the list is empty");
-        a.state.session.project.get_mut().init_controls = vec![
+        a.state.session.project.project_mut_for_test().init_controls = vec![
             rec(target::channel(1, target::CHANNEL_VOLUME), 10000),
             rec(target::mixer(1, target::MIXER_VOLUME), 12800),
             rec(target::TEMPO, 140_000),

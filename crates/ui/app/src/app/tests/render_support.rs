@@ -21,7 +21,7 @@ fn scroll_repaint_in(design: Design) {
     // Rounded (Lemon) windows: their corners are not part of what scrolling keeps (spec: ui/lemon-design.md Â§3).
     app.theme = design_theme(design, false);
     app.state.session.project = crate::locked::Locked::new(test_project());
-    app.state.session.project.get_mut().patterns[0].notes = (0..16).step_by(2).map(|k| Note::step(0, k * 24)).collect();
+    app.state.session.project.project_mut_for_test().patterns[0].notes = (0..16).step_by(2).map(|k| Note::step(0, k * 24)).collect();
     for (track, tick) in [(0, 0), (1, 384), (2, 768), (0, 1536)] {
         crate::playlist::place(&mut app.state, track, tick);
     }
@@ -137,14 +137,10 @@ fn scroll_repaint_in(design: Design) {
         }
         check(&mut app, &mut a, &mut b, "clip drag");
     }
-    let moved = crate::edit::playlist::clips(&app.state.session)[0];
-    assert!(
-        moved.position > 0 && moved.track == 2,
-        "the clip was dragged: {} on track {}",
-        moved.position,
-        moved.track
-    );
+    let preview = app.state.playlist.move_preview[&0];
+    assert!(preview.position > 0 && preview.track == 2, "the clip is previewed at its destination");
     app.mouse_up();
+    assert_eq!(crate::edit::playlist::clips(&app.state.session)[0], preview, "release commits the preview");
     frame(&mut app, &mut a, None);
     let _ = app.take_damage();
 
@@ -206,7 +202,7 @@ fn scroll_moves_at(wav: &std::path::Path, scale: f32, design: Design) {
     let mut app = App::new(None);
     app.theme = design_theme(design, false);
     app.state.session.project = crate::locked::Locked::new(test_project());
-    app.state.session.project.get_mut().patterns[0].notes =
+    app.state.session.project.project_mut_for_test().patterns[0].notes =
         (0..32).map(|i| Note { length: 30, key: 60 + (i % 7) as u16, ..Note::step(0, i * 24) }).collect();
     let bar = 4 * u32::from(app.state.session.project.ppq);
     for t in 0..14u16 {
@@ -235,7 +231,7 @@ fn scroll_moves_at(wav: &std::path::Path, scale: f32, design: Design) {
     // A zoom off the drawing grid, a start between device pixels (on the 1/256 px lattice: whole steps from it stay
     // exact in f32; a step that is not exact repaints, see "off-grid step"), a track height as a user leaves them.
     app.state.playlist_bar_w = 37.37;
-    app.state.playlist_scroll = (123.457_031_25, 0.0);
+    app.state.playlist_scroll = (123.457_03, 0.0);
     app.state.playlist.row_h = 46.0;
     let ws = &mut app.state.wins[Win::Playlist.slot().unwrap()];
     ws.maxed = false;
@@ -331,7 +327,7 @@ fn scroll_moves_at(wav: &std::path::Path, scale: f32, design: Design) {
     full(&mut app, &mut a);
     app.wheel(1.0, 0.0, false, false);
     check(&mut app, &mut a, &mut b, "off-grid step", Some(false), false);
-    app.state.playlist_scroll.0 = 123.457_031_25;
+    app.state.playlist_scroll.0 = 123.457_03;
     full(&mut app, &mut a);
     // Song playback: the playhead moves between steps.
     let pg = pl::PGeom::new(&app.state, g);

@@ -117,7 +117,7 @@ fn add_move_delete_tracks() {
     assert_eq!(a.state.session.project.mixer.len(), len + 1);
     assert_eq!(a.state.selected_mixer, 17);
     track_mut(&mut a.state.session, 2).unwrap().name = Some("Two".into());
-    a.state.session.project.get_mut().channels[0].mixer_track = 2;
+    a.state.session.project.project_mut_for_test().channels[0].mixer_track = 2;
     run(&mut a, MCmd::MoveRight(2));
     assert_eq!(name(&a.state.session, 3), "Two");
     assert_eq!(a.state.session.project.channels[0].mixer_track, 3, "channels follow their track");
@@ -137,8 +137,8 @@ fn add_move_delete_tracks() {
 #[test]
 fn trim_unused_tracks() {
     let mut a = app();
-    a.state.session.project.get_mut().channels[3].mixer_track = 5;
-    a.state.session.project.get_mut().channels[4].mixer_track = 9;
+    a.state.session.project.project_mut_for_test().channels[3].mixer_track = 5;
+    a.state.session.project.project_mut_for_test().channels[4].mixer_track = 9;
     track_mut(&mut a.state.session, 9).unwrap().name = Some("Nine".into());
     // 12 holds an effect, 11 feeds nothing but 9 sends to 13.
     track_mut(&mut a.state.session, 12).unwrap().slots[0] =
@@ -157,7 +157,7 @@ fn trim_unused_tracks() {
     assert!(a.state.session.project.mixer.last().unwrap().routes.is_empty(), "the hidden last track stays");
     assert!(trim_list(&a.state.session, true).is_empty());
     // Nothing uses any insert: one stays.
-    for c in a.state.session.project.get_mut().channels.iter_mut() {
+    for c in a.state.session.project.project_mut_for_test().channels.iter_mut() {
         c.mixer_track = 0;
     }
     track_mut(&mut a.state.session, 5).unwrap().routes = vec![0];
@@ -189,7 +189,7 @@ fn insert_multiple_tracks() {
     let it = track_items(&a.state, 3).into_iter().find(|i| i.label == "Insert multiple...").unwrap();
     assert_eq!((it.enabled, it.cmd), (true, Cmd::Mixer(MCmd::InsertMultiple(3))));
     track_mut(&mut a.state.session, 3).unwrap().name = Some("Three".into());
-    a.state.session.project.get_mut().channels[0].mixer_track = 3;
+    a.state.session.project.project_mut_for_test().channels[0].mixer_track = 3;
     run(&mut a, MCmd::InsertMultiple(3));
     let e = a.state.playlist.edit.clone().expect("the box");
     assert_eq!((e.target, e.text.as_str(), e.sel), (EditTarget::MixerInsert(3), "2", true));

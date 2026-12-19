@@ -261,7 +261,7 @@ fn browser_container_shift_drops_onto_a_slot() {
     app.state.z = vec![Win::Mixer];
     let lim = app.state.session.plugins.effects.iter().position(|e| e.desc.name == "HazeComp").unwrap();
     run(&mut app, MCmd::AddEffect(0, lim));
-    app.state.session.control.settle(app.state.session.project.get_mut());
+    app.state.session.control.settle(app.state.session.project.project_mut_for_test());
     app.mixer_tick();
     app.follow_ids(false, true);
     app.state.browser_tab = 2;
@@ -413,7 +413,7 @@ fn browser_row_menu() {
         .unwrap();
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
-    app.state.session.project.get_mut().patterns.push(model::Pattern {
+    app.state.session.project.project_mut_for_test().patterns.push(model::Pattern {
         number: 2,
         name: Some("Verse".into()),
         ..Default::default()
@@ -696,7 +696,7 @@ fn browser_menu_and_search() {
     let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
-    app.state.session.project.get_mut().patterns.push(model::Pattern {
+    app.state.session.project.project_mut_for_test().patterns.push(model::Pattern {
         number: 2,
         name: Some("Kick + Clap".into()),
         ..Default::default()

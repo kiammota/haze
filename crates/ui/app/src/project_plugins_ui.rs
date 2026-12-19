@@ -5,13 +5,7 @@
 
 //! The interface's side of `crate::project_plugins` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-
-use flp::wrapper::{self, WRAPPER};
-use host::{Descriptor, Format};
-use model::{Channel, ChannelKind, PluginRef, Project, SlotPlugin};
-use crate::plugins::{format_name, fx_of, Available, Plugins};
-#[allow(unused_imports)]
+use host::Format;
 use crate::project_plugins::*;
 
 impl crate::app::App {
@@ -73,10 +67,9 @@ impl crate::app::App {
         for &key in &swap {
             if self.state.session.plugins.descriptor(key).is_some_and(|d| d.format == Format::Native)
                 && !self.state.session.plugins.hosted[&key].keep_file_state
+                && let Some(state) = self.state.session.plugins.state(key)
             {
-                if let Some(state) = self.state.session.plugins.state(key) {
-                    crate::project_plugins::store_native_in(&mut self.state.session, key, state);
-                }
+                crate::project_plugins::store_native_in(&mut self.state.session, key, state);
             }
         }
         for &key in &swap {
@@ -116,6 +109,10 @@ impl crate::app::App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use flp::wrapper::{self, WRAPPER};
+    use host::Descriptor;
+    use model::{ChannelKind, PluginRef, SlotPlugin};
+    use crate::plugins::Plugins;
     use crate::app::App;
     use crate::plugins::{fx_key, HAZE_EQ, LEMON_SAMPLER};
 
@@ -206,14 +203,14 @@ mod tests {
         a.state.session.path = None;
         a.state.session.plugins.available = crate::plugins::builtin();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        let row = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), LEMON_SAMPLER);
+        let row = crate::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), LEMON_SAMPLER);
         a.state.session.plugins.create(row, a.state.session.plugins.index_of(LEMON_SAMPLER).unwrap()).unwrap();
         a.state.session.hosted_rows.push(row);
         assert!(a.state.session.plugins.load_sample(row, "C:/samples/one.wav"));
         let mut fl = haze_eq::params::default_state();
         haze_eq::params::set_field(&mut fl, 1, -600);
         let eq = haze_eq::params::plugin_state_from_fl(&fl);
-        a.state.session.project.get_mut().mixer[3].slots[2] =
+        a.state.session.project.project_mut_for_test().mixer[3].slots[2] =
             Some(SlotPlugin { id: model::Id::NONE, name: HAZE_EQ.into(), state: Vec::new() });
         a.state
             .session
@@ -292,7 +289,7 @@ mod tests {
         let mut set = Vec::new();
         for (k, name) in LINKED_EFFECTS.iter().enumerate() {
             let (t, slot) = at(k);
-            a.state.session.project.get_mut().mixer[usize::from(t)].slots[usize::from(slot)] =
+            a.state.session.project.project_mut_for_test().mixer[usize::from(t)].slots[usize::from(slot)] =
                 Some(crate::plugins::new_slot(name));
             let wave = *name == crate::plugins::HAZE_WAVE;
             let start = wave.then_some(wave_state.as_slice());
@@ -383,8 +380,8 @@ mod tests {
         let t = crate::mixer::add_track(&mut a.state, None);
         assert_eq!(usize::from(t), n - 1);
         crate::mixer::add_track(&mut a.state, Some(2));
-        a.state.session.project.get_mut().mixer[usize::from(t) + 1].name = Some("Added".into());
-        a.state.session.project.get_mut().mixer[usize::from(t) + 1].slot_mix[4] = 0.5;
+        a.state.session.project.project_mut_for_test().mixer[usize::from(t) + 1].name = Some("Added".into());
+        a.state.session.project.project_mut_for_test().mixer[usize::from(t) + 1].slot_mix[4] = 0.5;
         assert_eq!(a.state.session.project.mixer.len(), n + 2);
         assert_eq!(a.state.session.project.mixer[n + 1], model::MixerTrack { index: (n + 1) as u16, ..hidden.clone() });
         // Deleting an insert keeps the hidden track last.
@@ -413,8 +410,8 @@ mod tests {
         a.state.session.file = None;
         a.state.session.path = None;
         a.save_to(path.clone());
-        a.state.session.project.get_mut().channels[4].mixer_track = 9;
-        a.state.session.project.get_mut().mixer[9].name = Some("Nine".into());
+        a.state.session.project.project_mut_for_test().channels[4].mixer_track = 9;
+        a.state.session.project.project_mut_for_test().mixer[9].name = Some("Nine".into());
         crate::mixer::run(&mut a, crate::mixer::MCmd::Trim { non_empty: false });
         assert_eq!(crate::mixer::inserts(&a.state.session), 5);
         a.save_to(path.clone());
@@ -451,7 +448,8 @@ mod tests {
         };
         let plugin: host::SharedPlugin =
             std::sync::Arc::new(std::sync::Mutex::new(NativeStandIn(desc, vec![9, 8, 7, 6], true)));
-        a.state.session.project.get_mut().mixer[2].slots[1] = Some(crate::plugins::new_slot("Fruity Balance"));
+        a.state.session.project.project_mut_for_test().mixer[2].slots[1] =
+            Some(crate::plugins::new_slot("Fruity Balance"));
         a.state.session.plugins.hosted.insert(fx_key(2, 1), crate::plugins::Hosted::new(plugin));
         a.save_to(path.clone());
         assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
@@ -486,14 +484,14 @@ mod tests {
         a.state.session.path = None;
         probes(&mut a.state.session.plugins);
         a.state.session.plugins.set_rate(48000);
-        let synth = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), "Probe Synth");
-        let keys = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), "Probe Keys");
+        let synth = crate::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), "Probe Synth");
+        let keys = crate::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), "Probe Keys");
         for (row, index, st) in [(synth, 0, [4u8, 5]), (keys, 1, [6, 7])] {
             a.state.session.plugins.create(row, index).unwrap();
             a.state.session.hosted_rows.push(row);
             assert!(a.state.session.plugins.set_state(row, &st));
         }
-        a.state.session.project.get_mut().mixer[3].slots[2] = Some(crate::plugins::new_slot("Probe Fx"));
+        a.state.session.project.project_mut_for_test().mixer[3].slots[2] = Some(crate::plugins::new_slot("Probe Fx"));
         a.state.session.plugins.create_effect(3, 2, 0, None).unwrap();
         assert!(a.state.session.plugins.set_state(fx_key(3, 2), &[8, 9]));
         a.save_to(path.clone());
@@ -529,9 +527,9 @@ mod tests {
         c.state.session.plugins.effects =
             vec![order_probe::available("Fruity Balance", Format::Native, Kind::Effect, &log)];
         c.state.session.plugins.set_rate(48000);
-        let harmor = crate::projects::add_plugin_channel(c.state.session.project.get_mut(), "Harmor");
-        c.state.session.project.get_mut().channels[harmor].plugin_state = Some(vec![1, 2, 3]);
-        c.state.session.project.get_mut().mixer[2].slots[1] =
+        let harmor = crate::projects::add_plugin_channel(c.state.session.project.project_mut_for_test(), "Harmor");
+        c.state.session.project.project_mut_for_test().channels[harmor].plugin_state = Some(vec![1, 2, 3]);
+        c.state.session.project.project_mut_for_test().mixer[2].slots[1] =
             Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Balance".into(), state: vec![5, 6] });
         c.host_native();
         assert!(c.state.session.hosted_rows.contains(&harmor));
@@ -558,16 +556,16 @@ mod tests {
             native_stand_in("Fruity Balance", host::Kind::Effect, true),
             native_stand_in("Gross Beat", host::Kind::Effect, false),
         ];
-        let harmor = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), "Harmor");
-        a.state.session.project.get_mut().channels[harmor].plugin_state = Some(vec![1, 2, 3]);
-        let sytrus = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), "Sytrus");
-        a.state.session.project.get_mut().channels[sytrus].plugin_state = Some(vec![4]);
-        a.state.session.project.get_mut().mixer[2].slots[1] =
+        let harmor = crate::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), "Harmor");
+        a.state.session.project.project_mut_for_test().channels[harmor].plugin_state = Some(vec![1, 2, 3]);
+        let sytrus = crate::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), "Sytrus");
+        a.state.session.project.project_mut_for_test().channels[sytrus].plugin_state = Some(vec![4]);
+        a.state.session.project.project_mut_for_test().mixer[2].slots[1] =
             Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Balance".into(), state: vec![5, 6] });
-        a.state.session.project.get_mut().mixer[3].slots[0] =
+        a.state.session.project.project_mut_for_test().mixer[3].slots[0] =
             Some(SlotPlugin { id: model::Id::NONE, name: "Gross Beat".into(), state: vec![7, 8, 9] });
         // A file id in another case than the folder name (files store `Fruity slicer`).
-        a.state.session.project.get_mut().mixer[4].slots[0] =
+        a.state.session.project.project_mut_for_test().mixer[4].slots[0] =
             Some(SlotPlugin { id: model::Id::NONE, name: "fruity balance".into(), state: vec![] });
         let (balance, gross, lower) = (fx_key(2, 1), fx_key(3, 0), fx_key(4, 0));
 
@@ -649,12 +647,12 @@ mod tests {
         a.state.session.plugins.available.push(native_stand_in(OSC3_FILE, host::Kind::Instrument, true));
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
         a.state.session.plugins.effects.push(native_stand_in(EQ_FILE_NAME, host::Kind::Effect, true));
-        let row = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), LEMON_TRIO);
+        let row = crate::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), LEMON_TRIO);
         let osc_file = lemon_3x_osc::params::default_state();
-        a.state.session.project.get_mut().channels[row].plugin_state = Some(osc_file.clone());
+        a.state.session.project.project_mut_for_test().channels[row].plugin_state = Some(osc_file.clone());
         let mut eq_file = haze_eq::params::default_state();
         haze_eq::params::set_field(&mut eq_file, 1, -600);
-        a.state.session.project.get_mut().mixer[2].slots[1] =
+        a.state.session.project.project_mut_for_test().mixer[2].slots[1] =
             Some(SlotPlugin { id: model::Id::NONE, name: EQ_FILE_NAME.into(), state: eq_file.clone() });
         let slot = fx_key(2, 1);
         let builtin_at = |a: &App, key| a.state.session.plugins.descriptor(key).is_some_and(|d| is_builtin(&d));
@@ -706,7 +704,7 @@ mod tests {
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.state.session.plugins.available = Vec::new();
-        let row = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), "Harmor");
+        let row = crate::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), "Harmor");
         a.sweep = Some(crate::plugin_scan::Sweep::idle());
         a.host_native();
         assert!(!a.state.session.hosted_rows.contains(&row) && a.state.session.plugins.native_failed.is_empty());
@@ -743,10 +741,12 @@ mod tests {
         let slot = |r: &PluginRef| {
             Some(SlotPlugin { id: model::Id::NONE, name: WRAPPER.into(), state: wrapper::encode(None, r) })
         };
-        a.state.session.project.get_mut().mixer[2].slots[0] = slot(&saved_as("vst2", HAZE_EQ, "Lemon EQ.dll"));
-        a.state.session.project.get_mut().mixer[3].slots[0] = slot(&saved_as("clap", HAZE_EQ, "Lemon EQ.clap"));
-        let row = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), WRAPPER);
-        a.state.session.project.get_mut().channels[row].plugin_state =
+        a.state.session.project.project_mut_for_test().mixer[2].slots[0] =
+            slot(&saved_as("vst2", HAZE_EQ, "Lemon EQ.dll"));
+        a.state.session.project.project_mut_for_test().mixer[3].slots[0] =
+            slot(&saved_as("clap", HAZE_EQ, "Lemon EQ.clap"));
+        let row = crate::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), WRAPPER);
+        a.state.session.project.project_mut_for_test().channels[row].plugin_state =
             Some(wrapper::encode(None, &saved_as("vst2", "Nowhere", "Nowhere.dll")));
         a.sync_wrapped();
 
@@ -771,7 +771,7 @@ mod tests {
         );
         assert_eq!(a.state.message.as_deref(), Some(told.as_str()));
         a.state.session.plugins.drop_key(fresh);
-        a.state.session.project.get_mut().mixer[4].slots[0] = None;
+        a.state.session.project.project_mut_for_test().mixer[4].slots[0] = None;
 
         // Saved untouched: the VST2 plugin's wrapper is written as the file had it; the CLAP plugin as itself.
         let path = std::env::temp_dir().join(format!("haze-stand-in-{}.flp", std::process::id()));

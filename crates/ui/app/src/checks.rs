@@ -252,7 +252,7 @@ fn report(rec: &Recording, presses: &[Press], fixed: usize) -> String {
             .map(|p| (rec.moved(b, p), rec.probes[p].as_str()))
             .filter(|(ns, _)| *ns > 0)
             .collect();
-        v.sort_by(|a, b| b.0.cmp(&a.0));
+        v.sort_by_key(|&(ns, _)| std::cmp::Reverse(ns));
         v.truncate(k);
         v.iter().map(|(ns, name)| format!("{name} {:.2} ms", *ns as f64 * 1e-6)).collect::<Vec<_>>().join(", ")
     };

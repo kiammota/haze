@@ -4,14 +4,11 @@
 
 //! The interface's side of `crate::record` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
 use crate::app::{App, State};
-use crate::session::{Session, View};
 use crate::knobs::KnobId;
 use crate::playlist::Snap;
 use crate::step_edit::Src;
-use model::{ClipSource, Note, TimeMarker};
-#[allow(unused_imports)]
+use model::Note;
 use crate::record::*;
 
 /// The main snap step that quantizing rounds to; None for Line, Cell and (none), which leave times as played.
@@ -486,6 +483,7 @@ fn point_of(s: &State, a: &crate::app::Action) -> Option<(u32, i32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use model::{ClipSource, TimeMarker};
     use crate::app::Action;
     use crate::playlist::{Cmd, Popup};
     use ui::{Canvas, Rect};
@@ -499,7 +497,7 @@ mod tests {
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         app.state.selected_channel = 0;
         app.state.set_pattern(1);
-        app.state.session.project.get_mut().patterns.iter_mut().for_each(|p| p.notes.clear());
+        app.state.session.project.project_mut_for_test().patterns.iter_mut().for_each(|p| p.notes.clear());
         app.state.global_snap.now = Snap::Step;
         app
     }
@@ -540,7 +538,7 @@ mod tests {
         key(&mut app, KeyCode::KeyZ, true, 30.0, false);
         key(&mut app, KeyCode::KeyZ, false, 100.0, false);
         // Drawn while recording, outside the take's span and on another channel.
-        if let Some(p) = app.state.session.project.get_mut().patterns.iter_mut().find(|p| p.number == 1) {
+        if let Some(p) = app.state.session.project.project_mut_for_test().patterns.iter_mut().find(|p| p.number == 1) {
             p.notes.push(Note { length: 24, ..Note::step(0, 600) });
             p.notes.push(Note { length: 24, ..Note::step(1, 48) });
         }
@@ -766,7 +764,7 @@ mod tests {
         use model::target;
         let mut app = app();
         if crate::mixer::track(&app.state.session, 1).is_none() {
-            app.state.session.project.get_mut().mixer = (0..3).map(model::MixerTrack::new).collect();
+            app.state.session.project.project_mut_for_test().mixer = (0..3).map(model::MixerTrack::new).collect();
         }
         app.toggle_record();
         app.state.session.transport.pretend_at(24.0, false);
@@ -872,7 +870,7 @@ mod tests {
             crate::settings_file::store(),
         );
         ses.set_pattern(1);
-        ses.project.get_mut().patterns.iter_mut().for_each(|p| p.notes.clear());
+        ses.project.project_mut_for_test().patterns.iter_mut().for_each(|p| p.notes.clear());
         ses.rec.armed = true;
         ses.rec.unit = Some(24);
         let done = ses.history.done();
@@ -1193,7 +1191,7 @@ mod tests {
     #[test]
     fn timing_follows_the_tempo_playing() {
         let mut app = app();
-        app.state.session.project.get_mut().tempo = Some(140.0);
+        app.state.session.project.project_mut_for_test().tempo = Some(140.0);
         app.state.set_tempo(70.0);
         let p = &app.state.session.project;
         let at_70 = f64::from(p.ppq) * p.tick_tempo(70.0) / 60.0;

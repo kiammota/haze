@@ -35,7 +35,7 @@ fn edit_the_containers_list() {
     let state = a.state.session.plugins.hosted[&k].plugin.lock().unwrap().save_state().unwrap();
     crate::playlist::run(&mut a, Cmd::Mixer(MCmd::Member(0, 0, Op::Remove)));
     tick(&mut a);
-    assert_eq!(names(&a, 0), [first.clone()]);
+    assert_eq!(names(&a, 0).as_slice(), std::slice::from_ref(&first));
     assert!(!a.state.session.plugins.hosted.contains_key(&k), "its instance goes");
     assert_eq!(a.state.session.plugins.containers[&fx_key(2, 0)].fx.lock().unwrap().members.len(), 1);
     crate::history_ui::undo(&mut a.state);

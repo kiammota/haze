@@ -42,7 +42,7 @@ fn the_pattern_shown_is_no_undo_step_but_an_unsaved_change() {
     assert!(a.unsaved());
     assert_eq!(a.state.session.history.done(), steps, "no step");
     crate::control_ui::edit(&mut a.state, "Project step", crate::control::command::Region::Project, |s| {
-        s.session.project.get_mut().main_volume = Some(50)
+        s.session.project.project_mut_for_test().main_volume = Some(50)
     });
     a.state.set_pattern(3);
     assert!(crate::history_ui::undo(&mut a.state).is_some());
@@ -63,7 +63,7 @@ fn the_song_mode_is_no_undo_step_and_no_unsaved_change() {
     assert!(!a.unsaved());
     assert_eq!(a.state.session.history.done(), steps, "no step");
     crate::control_ui::edit(&mut a.state, "Project step", crate::control::command::Region::Project, |s| {
-        s.session.project.get_mut().main_volume = Some(50)
+        s.session.project.project_mut_for_test().main_volume = Some(50)
     });
     a.state.set_song_mode(song);
     assert!(crate::history_ui::undo(&mut a.state).is_some());
@@ -82,7 +82,7 @@ fn a_lock_is_no_undo_step_and_no_unsaved_change() {
     assert!(is_locked(&a.state.session, 0) && !a.unsaved());
     assert_eq!(a.state.session.history.done(), steps, "no step");
     crate::control_ui::edit(&mut a.state, "Project step", crate::control::command::Region::Project, |s| {
-        s.session.project.get_mut().main_volume = Some(50)
+        s.session.project.project_mut_for_test().main_volume = Some(50)
     });
     assert!(a.unsaved());
     toggle_lock(&mut a.state.session, 1);
@@ -153,7 +153,7 @@ fn undo_of_a_project_step_keeps_the_pattern_shown_and_its_loops() {
     p2.notes.push(model::Note::step(ch, 0));
     (p2.loops, p2.loop_mode) = (vec![(ch, 4)], None);
     crate::control_ui::edit(&mut a.state, "Project step", crate::control::command::Region::Project, |s| {
-        s.session.project.get_mut().main_volume = Some(50)
+        s.session.project.project_mut_for_test().main_volume = Some(50)
     });
     a.state.set_pattern(2);
     assert!(crate::history_ui::undo(&mut a.state).is_some());
@@ -232,12 +232,12 @@ fn options_burn_selected_loops() {
             .map(|i| (i.enabled, i.cmd.clone()))
             .unwrap()
     };
-    assert_eq!(burn(&app).0, false);
+    assert!(!burn(&app).0);
     set_loop_mode(&mut app.state.session, true);
     put_loop(&mut app.state.session, 0, Some(3));
     put_loop(&mut app.state.session, 1, Some(5));
     app.state.rack.sel = BTreeSet::from([2]);
-    assert_eq!(burn(&app).0, false, "no selected channel loops");
+    assert!(!burn(&app).0, "no selected channel loops");
     app.state.rack.sel = BTreeSet::from([1, 2]);
     let (on, c) = burn(&app);
     assert!(on);
@@ -253,7 +253,7 @@ fn live_options_tick_and_always_show_loop_boxes() {
     let _native = crate::app::NativeAllowedOverride::force(true);
     let mut app = App::new(None);
     let find =
-        |m: Popup, label: &str| m.items.iter().find(|i| i.label == label).map(|i| (i.enabled, i.mark.clone())).unwrap();
+        |m: Popup, label: &str| m.items.iter().find(|i| i.label == label).map(|i| (i.enabled, i.mark)).unwrap();
     for label in [FOCUS_ON_PLAY, MUTE_REMOVED, COMPLETE_PREVIEW, PREVIEW_MUTE, AUTO_FILTER] {
         let tick = app.state.rack.opts.contains(label);
         assert_eq!(find(options_menu(&app.state, 0.0, 0.0), label), (true, Mark::Check(tick)), "{label}");
@@ -334,7 +334,7 @@ fn advanced_looping_loop_points() {
             .items
             .iter()
             .find(|i| i.label == "Advanced looping")
-            .map(|i| (i.enabled, i.mark.clone()))
+            .map(|i| (i.enabled, i.mark))
             .unwrap()
     };
     assert_eq!(item(&app), (true, Mark::Radio(false)));
@@ -470,8 +470,8 @@ fn select_first_channel_with_notes_when_the_pattern_changes() {
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         // Pattern 2: steps on channels 4 and 2 (indices 3 and 1); pattern 3 has none.
         let notes = vec![Note::step(3, 0), Note::step(1, 96)];
-        app.state.session.project.get_mut().patterns.push(model::Pattern { number: 2, notes, ..Default::default() });
-        app.state.session.project.get_mut().patterns.push(model::Pattern { number: 3, ..Default::default() });
+        app.state.session.project.project_mut_for_test().patterns.push(model::Pattern { number: 2, notes, ..Default::default() });
+        app.state.session.project.project_mut_for_test().patterns.push(model::Pattern { number: 3, ..Default::default() });
         let select = |app: &mut App, r: usize| {
             app.state.rack.select_only(r);
             app.state.selected_channel = r;

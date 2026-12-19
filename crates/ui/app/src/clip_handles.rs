@@ -104,7 +104,7 @@ pub const SILENT: f32 = f32::MIN_POSITIVE;
 /// The gain handle's range (§2): up to +36 dB; below −96 dB it is −∞ (`SILENT`).
 pub fn gain_clamped(g: f32) -> f32 {
     let max = 10f32.powf(36.0 / 20.0);
-    if !(g > 10f32.powf(-96.0 / 20.0)) { SILENT } else { g.min(max) }
+    if g.partial_cmp(&10f32.powf(-96.0 / 20.0)) != Some(std::cmp::Ordering::Greater) { SILENT } else { g.min(max) }
 }
 
 /// The value a reset gives (§1): no fade, a straight tension, 0 dB.
@@ -285,7 +285,7 @@ mod tests {
     fn app() -> App {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        app.state.session.project.get_mut().channels[0].kind = ChannelKind::AudioClip;
+        app.state.session.project.project_mut_for_test().channels[0].kind = ChannelKind::AudioClip;
         let ch = app.state.session.project.channels[0].index;
         let mut c = Clip::new(0, 384, 0, ClipSource::Channel(ch));
         c.set_fade_in(Some((120.0, 0.5)));

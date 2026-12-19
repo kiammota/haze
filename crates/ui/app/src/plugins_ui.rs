@@ -4,6 +4,3 @@
 // This file is part of Haze.
 
 //! The interface's side of `crate::plugins` (step 9: the session's side stays there).
-
-#![allow(unused_imports)]
-use crate::plugins::*;

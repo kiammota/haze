@@ -159,7 +159,7 @@ fn switch_audio_clip_channels_stretch_method() {
     let (a, b) = (n - 2, n - 1);
     // TIME 4 beats, PITCH +100 cents, MUL x1.19, Resample.
     let kept = [768f32.to_bits(), 100, 2540];
-    app.state.session.project.get_mut().channels[a].sound.stretch = [kept[0], kept[1], kept[2], 0];
+    app.state.session.project.project_mut_for_test().channels[a].sound.stretch = [kept[0], kept[1], kept[2], 0];
     app.state.session.plugins = crate::plugins::Plugins::default();
     app.state.session.plugins.available = crate::plugins::builtin();
     app.sync_samplers(None);
@@ -318,7 +318,7 @@ fn playlist_time_markers() {
     use crate::keys::{Key, NamedKey};
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
-    app.state.session.project.get_mut().arrangements = vec![Arrangement {
+    app.state.session.project.project_mut_for_test().arrangements = vec![Arrangement {
         clips: (0..5).map(|i| Clip::new(384 * i, 384, 0, ClipSource::Pattern(1))).collect(),
         ..Default::default()
     }];
@@ -536,7 +536,7 @@ fn playlist_key_markers() {
     use model::{Arrangement, TimeMarker as M};
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
-    app.state.session.project.get_mut().arrangements = vec![Arrangement::default()];
+    app.state.session.project.project_mut_for_test().arrangements = vec![Arrangement::default()];
     pl::arr_mut(&mut app.state.session);
     // The list: Root note C â€¦ B (C checked), a column break, Scale: Default, Black notes (checked), the 37 scales.
     pl::run(&mut app, Cmd::KeyMarkerMenu);

@@ -4,12 +4,9 @@
 
 //! The interface's side of `crate::keep_on_disk` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use crate::keep_on_disk::*;
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+
     use model::ChannelSound;
     use crate::app::App;
     use crate::history::LOAD_SAMPLE;
@@ -98,7 +95,7 @@ mod tests {
     fn a_short_file_after_a_long_one_keeps_it() {
         let mut app = App::new(None);
         let r = sampler_row(&app);
-        app.state.session.project.get_mut().channels[r].sound.sampler_flags = Some(ChannelSound::RESAMPLE);
+        app.state.session.project.project_mut_for_test().channels[r].sound.sampler_flags = Some(ChannelSound::RESAMPLE);
         let (long, short) = (wav("long", 44100, 1, 31 * 44100), wav("short", 44100, 1, 5 * 44100));
         sample_chosen(&mut app, r, long.clone());
         assert_eq!(flags(&app, r), Some(ChannelSound::RESAMPLE | ChannelSound::KEEP_ON_DISK));

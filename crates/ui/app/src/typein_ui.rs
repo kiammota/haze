@@ -5,11 +5,9 @@
 
 //! The interface's side of `crate::typein` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
 use crate::app::State;
 use crate::knobs::KnobId;
 use crate::playlist::EditTarget;
-#[allow(unused_imports)]
 use crate::typein::*;
 
 /// A member's parameter as the hosted instance's (`Target::Param`), while its effect is loaded.
@@ -118,10 +116,10 @@ fn set(s: &mut State, t: Target, v: f64) {
         // One undo step, as the box's own menu commands; none with Undo knob tweaks off, as the box's drag.
         Target::RackTrack(r) => {
             let track = v.round().clamp(0.0, f64::from(crate::mixer::max_insert(&s.session.project))) as u16;
-            if s.session.project.channels.get(r).is_some_and(|c| c.mixer_track != track) {
-                if let Some(e) = crate::rack::set_mixer_track(s, r, track, None) {
-                    s.message = Some(e);
-                }
+            if s.session.project.channels.get(r).is_some_and(|c| c.mixer_track != track)
+                && let Some(e) = crate::rack::set_mixer_track(s, r, track, None)
+            {
+                s.message = Some(e);
             }
         }
         Target::RackLed(r) => {

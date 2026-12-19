@@ -4,13 +4,11 @@
 
 //! The interface's side of `crate::project_files` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
 use std::path::{Path, PathBuf};
 use model::DataFolder;
 use crate::app::{App, State};
 use crate::dialog::{spans, Answer, Kind, Msg, Next, Reply, Then};
 use crate::playlist::{Cmd, PItem};
-#[allow(unused_imports)]
 use crate::project_files::*;
 
 /// Where Save as template... writes the template picked in the save dialog as `chosen`:
@@ -423,10 +421,10 @@ mod tests {
         // The project in the folder, with a channel on old.wav.
         let mut app = App::new(None);
         let song = dir.join("song.flp");
-        app.state.session.project.get_mut().data_folder =
+        app.state.session.project.project_mut_for_test().data_folder =
             Some(DataFolder { choice: DataFolder::RELATIVE, folder: String::new() });
         app.save_to(song.clone());
-        if let Some(ch) = app.state.session.project.get_mut().channels.first_mut() {
+        if let Some(ch) = app.state.session.project.project_mut_for_test().channels.first_mut() {
             ch.sample_path = Some(dir.join("Samples").join("old.wav").to_string_lossy().into_owned());
         }
         let left = unused_files(&dir, &app.used_files());

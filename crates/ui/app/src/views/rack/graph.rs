@@ -21,7 +21,7 @@ pub(super) fn graph_editor(ui: &mut Ui, s: &State, sx: f32, first: u32, shown: u
     for k in first..first + shown + 1 {
         let cx = x0 + STEP_W * k as f32 - sx;
         let col = Rect::new(cx - 1.0, bars.y, STEP_W, bars.h);
-        ui.c.fill_rect(col, if (k / group) % 2 == 0 { ui.t.s(0x1b1e20) } else { ui.t.s(0x202326) });
+        ui.c.fill_rect(col, if (k / group).is_multiple_of(2) { ui.t.s(0x1b1e20) } else { ui.t.s(0x202326) });
         ui.c.fill_rect(Rect::new(col.right() - 1.0, col.y, 1.0, col.h), ui.t.s(0x111315));
         let Some(n) = notes.iter().find(|n| n.position / ps == k) else { continue };
         let v = tab.get(n, ps);

@@ -407,10 +407,10 @@ impl App {
         }
         if let Some(Action::Settings(views::settings::SAct::Number(label))) = area {
             let n = self.notch(area.as_ref(), dy + dx);
-            if n != 0 {
-                if let Some(m) = self.settings_number(label, n) {
-                    self.state.message = Some(m);
-                }
+            if n != 0
+                && let Some(m) = self.settings_number(label, n)
+            {
+                self.state.message = Some(m);
             }
             return None;
         }
@@ -481,13 +481,13 @@ impl App {
         // like the grid (scroll, Ctrl = time zoom); the keys zoom with Ctrl+middle-drag.
         // A time zoom by the wheel eases (`crate::smooth`): a notch during its ease zooms on from where it is going.
         if matches!(area, Some(Action::PianoRuler)) && self.alt {
-            let Some(g) = self.piano_geom() else { return None };
+            let g = self.piano_geom()?;
             let from = self.zoom_from(crate::smooth::TimeZoom::Piano);
             piano::zoom_time(&mut self.state, &g, x, from, dy + dx);
             return Some(Win::PianoRoll);
         }
         if matches!(area, Some(Action::PianoGrid | Action::PianoNote(_) | Action::PianoKeys | Action::PianoVelocity)) {
-            let Some(g) = self.piano_geom() else { return None };
+            let g = self.piano_geom()?;
             if ctrl {
                 // Zoom time around the mouse.
                 let from = self.zoom_from(crate::smooth::TimeZoom::Piano);

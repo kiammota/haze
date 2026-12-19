@@ -4,13 +4,7 @@
 
 //! The interface's side of `crate::lemon_midi_out` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
-use crossbeam_queue::ArrayQueue;
-use engine::{Instrument, TransportInfo};
-use model::{Channel, ChannelKind};
-#[allow(unused_imports)]
+use model::ChannelKind;
 use crate::lemon_midi_out::*;
 
 impl crate::app::App {
@@ -214,10 +208,13 @@ mod tests {
     fn set_up_for_midi_export() {
         let mut a = app();
         // The five samplers, then a Lemon Trio and an automation clip channel.
-        let trio = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), crate::osc3::LEMON_TRIO);
-        let auto = crate::projects::add_channel(a.state.session.project.get_mut());
-        a.state.session.project.get_mut().channels[auto].kind = ChannelKind::Automation;
-        a.state.session.project.get_mut().channels[1].misc.cut = 4;
+        let trio = crate::projects::add_plugin_channel(
+            a.state.session.project.project_mut_for_test(),
+            crate::osc3::LEMON_TRIO,
+        );
+        let auto = crate::projects::add_channel(a.state.session.project.project_mut_for_test());
+        a.state.session.project.project_mut_for_test().channels[auto].kind = ChannelKind::Automation;
+        a.state.session.project.project_mut_for_test().channels[1].misc.cut = 4;
         for _ in 0..4 {
             a.plugin_tick();
         }
@@ -279,7 +276,7 @@ mod tests {
         let _ = std::fs::create_dir_all(&dir);
         let (first, second) = (dir.join("a.flp"), dir.join("b.flp"));
         let mut a = app();
-        a.state.session.project.get_mut().patterns[0].notes.push(model::Note {
+        a.state.session.project.project_mut_for_test().patterns[0].notes.push(model::Note {
             length: 48,
             key: 60,
             ..model::Note::step(2, 0)

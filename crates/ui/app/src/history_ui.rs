@@ -5,13 +5,8 @@
 
 //! The interface's side of `crate::history` (step 9: the session's side stays there).
 
-#![allow(unused_imports)]
-use std::borrow::Cow;
-use model::{ControlPoint, Note};
 use crate::app::State;
-use crate::knobs::KnobId;
 use crate::prefs;
-#[allow(unused_imports)]
 use crate::history::*;
 
 /// Undoes the newest done step; its name, or `None` when nothing is done. The views follow.
@@ -85,6 +80,7 @@ pub fn go_to(s: &mut State, p: usize) -> Option<String> {
 mod tests {
     use super::*;
     use crate::app::App;
+    use crate::knobs::KnobId;
 
     /// Step `k` of row `r` on or off in the shown pattern with no step of its own: the edit a step recorded before it
     /// holds.
@@ -351,8 +347,8 @@ mod tests {
         let mut app = App::new(None);
         let s = &mut app.state;
         let t = s.session.project.mixer.iter().position(|m| m.index == 1).expect("track 1");
-        s.session.project.get_mut().mixer[t].routes = vec![0];
-        s.session.project.get_mut().mixer[t].send_levels.clear();
+        s.session.project.project_mut_for_test().mixer[t].routes = vec![0];
+        s.session.project.project_mut_for_test().mixer[t].send_levels.clear();
         let id = KnobId::Send(1, 0);
         knob(&mut s.session, id, true);
         s.set_knob(id, 0.5);
@@ -903,7 +899,8 @@ mod tests {
     /// it resets without one (OS). Spec: ui/mixer.md §4.
     #[test]
     fn mixer_knob_alt_click_is_one_step() {
-        let knobs: [(fn(u16) -> KnobId, &str, &str, &str); 2] = [
+        type KnobCase = (fn(u16) -> KnobId, &'static str, &'static str, &'static str);
+        let knobs: [KnobCase; 2] = [
             (KnobId::MixPan, "Mixer track panning", "Undo mixer track panning", "Panning: Centered"),
             (
                 KnobId::MixSep,
@@ -1043,7 +1040,8 @@ mod tests {
     fn a_channel_delete_is_one_step() {
         let mut app = App::new(None);
         assert!(app.state.session.project.channels.len() >= 3);
-        app.state.session.project.get_mut().patterns[0].notes = vec![model::Note::step(1, 0), model::Note::step(2, 4)];
+        app.state.session.project.project_mut_for_test().patterns[0].notes =
+            vec![model::Note::step(1, 0), model::Note::step(2, 4)];
         let (chans, pats) = (app.state.session.project.channels.clone(), app.state.session.project.patterns.clone());
         crate::rack::delete_step(&mut app, &[1]);
         let (gone_chans, gone_pats) =
@@ -1097,7 +1095,7 @@ mod tests {
     fn a_timebase_change_is_a_step() {
         let mut app = App::new(None);
         app.set_timebase(96);
-        app.state.session.project.get_mut().patterns[0].notes =
+        app.state.session.project.project_mut_for_test().patterns[0].notes =
             vec![model::Note { length: 7, ..model::Note::step(0, 5) }];
         let before = app.state.session.project.clone();
         app.set_timebase(24);
@@ -1158,7 +1156,8 @@ mod tests {
         a.state.session.plugins.available = crate::plugins::builtin();
         let trio = a.state.session.plugins.index_of(crate::osc3::LEMON_TRIO).unwrap();
         assert!(a.state.session.project.channels.len() >= 3);
-        a.state.session.project.get_mut().patterns[0].notes = vec![model::Note::step(1, 0), model::Note::step(2, 4)];
+        a.state.session.project.project_mut_for_test().patterns[0].notes =
+            vec![model::Note::step(1, 0), model::Note::step(2, 4)];
         let (chans, pats) = (a.state.session.project.channels.clone(), a.state.session.project.patterns.clone());
         crate::plugin_menu::add_generator(&mut a, trio, Some(0));
         a.plugin_tick();

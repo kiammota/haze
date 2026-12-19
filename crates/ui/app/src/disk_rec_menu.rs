@@ -28,7 +28,7 @@ pub fn items(s: &State) -> Vec<PItem> {
         PItem::head("Options"),
     ];
     let check = |c: &Check, cmd| PItem::new(c.label, mx(cmd)).mark(Mark::Check(prefs::check(c)));
-    v.push(check(&CHECKS[0], MCmd::RecCheck(0)));
+    v.push(check(CHECKS[0], MCmd::RecCheck(0)));
     v.push(check(&prefs::AUTO_AUDIO_CLIPS, MCmd::AutoClips));
     for (i, c) in CHECKS.iter().enumerate().skip(1) {
         v.push(check(c, MCmd::RecCheck(i as u8)));
@@ -171,7 +171,7 @@ mod tests {
     fn render_armed_opens_the_form_for_the_armed_track() {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        app.state.session.project.get_mut().patterns[0].notes.push(model::Note::step(0, 0));
+        app.state.session.project.project_mut_for_test().patterns[0].notes.push(model::Note::step(0, 0));
         app.state.set_song_mode(false);
         assert!(render_armed(&mut app).is_some_and(|m| m.contains("no mixer track")));
         app.arm_tracks(&[2], true);

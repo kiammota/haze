@@ -94,11 +94,9 @@ fn start(app: &mut App, dir: PathBuf, over: bool) -> String {
         app.tell(Kind::Error, "Error", spans(&[&text]));
         return "Export track groups: a file is in use".into();
     }
-    if !over {
-        if let Some(m) = crate::export_safety::replace_msg(&targets, Then::GroupReplace(dir.clone())) {
-            app.show_msg(m);
-            return "Export track groups: some files are there already".into();
-        }
+    if !over && let Some(m) = crate::export_safety::replace_msg(&targets, Then::GroupReplace(dir.clone())) {
+        app.show_msg(m);
+        return "Export track groups: some files are there already".into();
     }
     if let Err(e) = std::fs::create_dir_all(&dir) {
         return format!("Export track groups: {e}");
@@ -122,7 +120,7 @@ mod tests {
             crate::edit::playlist::place_in(&mut app.state.session, ClipSource::Pattern(1), track, at, None);
         }
         {
-            let p = app.state.session.project.get_mut();
+            let p = app.state.session.project.project_mut_for_test();
             let arr = p.arrangement_mut().unwrap();
             for t in arr.tracks.iter_mut() {
                 t.grouped = false;
