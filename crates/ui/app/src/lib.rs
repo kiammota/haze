@@ -132,7 +132,7 @@ pub use ::session::citrus;
 pub mod citrus_ui;
 pub use ::session::smith;
 pub mod smith_ui;
-pub mod chord_tool;
+pub use piano::chord_tool as chord_tool;
 pub use ::session::slicer;
 pub mod slicer_ui;
 pub use ::session::drums;
@@ -144,13 +144,13 @@ pub mod motion;
 pub use ::session::params;
 pub mod params_ui;
 pub mod piano;
-pub mod piano_snap;
+pub use piano::snap as piano_snap;
 pub use ::session::piano_split;
-pub mod piano_tools;
-pub mod note_groups;
-pub mod scale_snap;
-pub mod note_props;
-pub mod chord_stamp;
+pub use piano::tools as piano_tools;
+pub use piano::groups as note_groups;
+pub use piano::scale_snap as scale_snap;
+pub use piano::note_props as note_props;
+pub use piano::chord_stamp as chord_stamp;
 pub mod rack;
 pub use ::session::remote;
 pub mod remote_ui;
@@ -230,7 +230,7 @@ pub mod clip_props;
 pub mod playlist_merge;
 #[cfg(all(test, any(windows, target_os = "macos")))]
 mod plugin_drop_tests;
-pub mod piano_dlg;
+pub use piano::dialogs as piano_dlg;
 pub mod arpeggiate;
 pub mod tapper;
 pub mod tempo_menu;
@@ -257,7 +257,7 @@ pub mod win_clamp;
 pub mod file_assoc;
 
 /// The UI's scale (device pixels per logical one) on a monitor whose own is `system`: Settings > General > Display >
-/// Main GUI scaling keeps it (System) or replaces it with a percentage (spec: ui/ui-scaling.md §1).
+/// Main GUI scaling keeps it (System) or replaces it with a percentage (spec: ui/ui-scaling.md Â§1).
 pub fn gui_scale(system: f64) -> f64 {
     let pct = prefs::choice(&prefs::MAIN_GUI_SCALING).strip_suffix('%').and_then(|p| p.parse::<f64>().ok());
     pct.map_or(system, |p| p / 100.0)
