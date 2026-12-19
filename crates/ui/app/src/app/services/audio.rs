@@ -25,3 +25,24 @@ pub fn play_in(ses: &mut crate::session::Session, sel: Option<(u32, u32)>, bars:
     let mode = if song { PlayMode::Song } else { PlayMode::Pattern(ses.pattern()) };
     ses.transport.play_counted(&p, mode, start, bars);
 }
+
+impl App {
+    /// Send the project to the live engine before the first preview note.
+    pub fn sync_live(&mut self) {
+        self.state.session.sync_live();
+    }
+
+    /// Start a manually played preview through the session's live stream.
+    pub(in crate::app) fn preview_note_on(&mut self, row: usize, key: u16, velocity: u8) {
+        self.state.session.live(crate::session::Live::NoteOn { row, key, velocity, midi: 0 });
+    }
+
+    /// Release a manually played preview through the same live stream.
+    pub(in crate::app) fn preview_note_off(&mut self, row: usize, key: u16) {
+        preview_note_off_in(&mut self.state.session, row, key);
+    }
+}
+
+pub(in crate::app) fn preview_note_off_in(session: &mut crate::session::Session, row: usize, key: u16) {
+    session.live(crate::session::Live::NoteOff { row, key });
+}

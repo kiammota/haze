@@ -9,5 +9,3 @@ pub(super) mod paint;
 mod invalidation;
 
 mod updates;
-
-mod note_paint;

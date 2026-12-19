@@ -12,3 +12,5 @@ mod dispatch;
 mod channel_rack;
 
 mod menus;
+
+mod piano_edit;

@@ -96,7 +96,7 @@ impl App {
             }
             let Some(i) = self.typing_held.iter().position(|h| h.0 == code) else { return false };
             let (_, row, key) = self.typing_held.remove(i);
-            self.state.session.live(crate::session::Live::NoteOff { row, key });
+            self.preview_note_off(row, key);
             self.typing_lit_changed();
             self.step_edit_up(crate::step_edit_ui::typing(code));
             return true;
@@ -140,7 +140,7 @@ impl App {
         self.locked_hint(crate::rack::NoteSrc::Typing, row);
         self.sync_live();
         let key = key as u16;
-        self.state.session.live(crate::session::Live::NoteOn { row, key, velocity: TYPING_VELOCITY, midi: 0 });
+        self.preview_note_on(row, key, TYPING_VELOCITY);
         self.typing_held.push((code, row, key));
         self.step_edit_down(crate::step_edit_ui::typing(code), key, TYPING_VELOCITY);
         self.typing_lit_changed();
@@ -160,17 +160,12 @@ impl App {
         self.invalidate();
     }
 
-    /// The live stream needs the project before the first live note.
-    pub fn sync_live(&mut self) {
-        self.state.session.sync_live();
-    }
-
     /// Release every held typing-keyboard note and the piano-roll key held with the mouse (focus lost, switch off,
     /// rows renumbered): no hanging notes.
     pub fn typing_release_all(&mut self) {
         self.step_chord.clear();
         if let Some((row, key, _)) = self.mouse_note.take() {
-            self.state.session.live(crate::session::Live::NoteOff { row, key });
+            self.preview_note_off(row, key);
         }
         self.scrub_release();
         for (_, note) in std::mem::take(&mut self.perf_typed) {
@@ -180,7 +175,7 @@ impl App {
             return;
         }
         for (_, row, key) in std::mem::take(&mut self.typing_held) {
-            self.state.session.live(crate::session::Live::NoteOff { row, key });
+            self.preview_note_off(row, key);
         }
         self.typing_lit_changed();
     }

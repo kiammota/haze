@@ -327,11 +327,11 @@ impl App {
             .into_iter()
             .filter_map(|(c, k, v)| Some((channels.iter().position(|x| x.index == c)?, k, v)))
             .collect();
-        let transport = &self.state.session.transport;
-        self.scrub_notes.retain(|&(r, k, _)| {
-            let keep = want.iter().any(|&(wr, wk, _)| (wr, wk) == (r, k));
+        let session = &mut self.state.session;
+        self.scrub_notes.retain(|&(row, key, _)| {
+            let keep = want.iter().any(|&(r, k, _)| (r, k) == (row, key));
             if !keep {
-                transport.note_off(r, k);
+                preview_note_off_in(session, row, key);
             }
             keep
         });
@@ -341,7 +341,7 @@ impl App {
             self.sync_live();
         }
         for (row, k, velocity) in new {
-            self.state.session.live(crate::session::Live::NoteOn { row, key: k, velocity, midi: 0 });
+            self.preview_note_on(row, k, velocity);
             self.scrub_notes.push((row, k, velocity));
         }
     }
@@ -349,7 +349,7 @@ impl App {
     /// The Playback tool's notes stop with the button.
     pub(in crate::app) fn scrub_release(&mut self) {
         for (row, key, _) in std::mem::take(&mut self.scrub_notes) {
-            self.state.session.live(crate::session::Live::NoteOff { row, key });
+            self.preview_note_off(row, key);
         }
     }
 }

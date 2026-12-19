@@ -14,7 +14,7 @@ impl App {
         }
         self.state.piano.held = key;
         if let Some((row, k, _)) = self.mouse_note.take() {
-            self.state.session.live(crate::session::Live::NoteOff { row, key: k });
+            self.preview_note_off(row, k);
         }
         let row = piano::channel(&self.state)
             .and_then(|ch| self.state.session.project.channels.iter().position(|c| c.index == ch));
@@ -22,7 +22,7 @@ impl App {
             let k = k.clamp(0, crate::piano::TOP_KEY) as u16;
             self.sync_live();
             let velocity = std::mem::replace(&mut self.key_velocity, TYPING_VELOCITY);
-            self.state.session.live(crate::session::Live::NoteOn { row, key: k, velocity, midi: 0 });
+            self.preview_note_on(row, k, velocity);
             self.mouse_note = Some((row, k, velocity));
         }
         // The keyboard column.
