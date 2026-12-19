@@ -817,6 +817,77 @@ mod tests {
         assert_eq!(s.project.pdc_off, pdc_off);
     }
 
+    #[test]
+    fn send_level_gesture_restores_routing_and_track_identity() {
+        use crate::control::{self, By, Command};
+        let mut s = session();
+        let from = s.project.mixer[1].id.0;
+        let to = s.project.mixer[2].id.0;
+        let before = (s.project.mixer[1].routes.clone(), s.project.mixer[1].send_levels.clone());
+        let gesture = control::begin_in(&mut s, Some("Adjust send"));
+        for level in [0.2, 0.4, 0.6] {
+            control::apply_run_in(&mut s, &By::User, gesture, vec![Command::SetSend { from, to, level: Some(level) }])
+                .unwrap();
+        }
+        control::end_in(&mut s, gesture).unwrap();
+        let after = (s.project.mixer[1].routes.clone(), s.project.mixer[1].send_levels.clone());
+        assert_ne!(before, after);
+        assert_eq!(s.history.done(), 1);
+        assert!(undo_in(&mut s).is_some());
+        assert_eq!(s.project.mixer[1].id.0, from);
+        assert_eq!((s.project.mixer[1].routes.clone(), s.project.mixer[1].send_levels.clone()), before);
+        assert!(redo_in(&mut s).is_some());
+        assert_eq!(s.project.mixer[1].id.0, from);
+        assert_eq!((s.project.mixer[1].routes.clone(), s.project.mixer[1].send_levels.clone()), after);
+    }
+
+    #[test]
+    fn automation_gesture_preserves_point_ids() {
+        use crate::control::{self, command::PointIn, By, Command};
+        let mut s = session();
+        let added = control::apply_in(
+            &mut s,
+            &By::User,
+            None,
+            vec![Command::AddChannel {
+                name: None,
+                plugin: None,
+                sample: None,
+                track: None,
+                kind: Some("automation".into()),
+                color: None,
+                target: None,
+                points: Vec::new(),
+                children: Vec::new(),
+                state: None,
+            }],
+        )
+        .unwrap();
+        let channel = added[0]["channel"].as_u64().unwrap() as u32;
+        let row = control::command::channel_row(&s.project, channel).unwrap();
+        let index = s.project.channels[row].index;
+        let before = s.project.automation(index).unwrap().points.clone();
+        let mut points: Vec<_> = before.iter().map(PointIn::of).collect();
+        let gesture = control::begin_in(&mut s, Some("Move automation"));
+        for value in [0.7, 0.9] {
+            points[0].value = value;
+            control::apply_run_in(
+                &mut s,
+                &By::User,
+                gesture,
+                vec![Command::SetPoints { channel, points: points.clone() }],
+            )
+            .unwrap();
+        }
+        control::end_in(&mut s, gesture).unwrap();
+        let after = s.project.automation(index).unwrap().points.clone();
+        assert_eq!(after[0].id.0, before[0].id.0);
+        assert!(undo_in(&mut s).is_some());
+        assert_eq!(s.project.automation(index).unwrap().points, before);
+        assert!(redo_in(&mut s).is_some());
+        assert_eq!(s.project.automation(index).unwrap().points, after);
+    }
+
     fn entry(label: &str, shortcut: &'static str, enabled: bool) -> (String, &'static str, bool) {
         (label.into(), shortcut, enabled)
     }
