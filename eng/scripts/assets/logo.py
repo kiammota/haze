@@ -4,8 +4,8 @@
 
 """Generate the Haze logo data from crates/ui/app/assets/logo/logo-*-lemon*.svg.
 
-    python tools/logo/gen.py            (run from the repository root)
-    python tools/logo/gen.py --rs       (logo.rs only: no Pillow needed)
+    python -m eng.scripts.assets.logo            (run from the repository root)
+    python -m eng.scripts.assets.logo --rs       (logo.rs only: no Pillow needed)
 
 Writes:
   crates/project/session/src/logo.rs    the full-colour logo's parts (the startup splash), those the Nightly logo has
@@ -14,17 +14,16 @@ Writes:
   crates/ui/app/assets/haze-desktop.{ico,png}  installer and desktop icons
   crates/ui/kit/icons/icon.png  the icon source for design tools
 """
-import importlib.util
+import argparse
 import os
 import re
-import sys
 import xml.etree.ElementTree as ET
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+from eng.scripts.common.process import ROOT as WORKSPACE_ROOT
+from eng.scripts.assets import tabler_icons as tg
+
+ROOT = str(WORKSPACE_ROOT)
 ASSETS = os.path.join(ROOT, "crates", "ui", "app", "assets")
-spec = importlib.util.spec_from_file_location("tabler_gen", os.path.join(ROOT, "tools", "tabler-icons", "gen.py"))
-tg = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(tg)
 
 # The full-colour logo's parts, back to front: constant name and the id of the path (or of its group) in the SVG.
 PARTS = [("LABEL", "Label"), ("SHIMMER", "Shimmer"), ("RECORD", "Record"), ("CENTER", "Record_Center"), ("RIND", "Rind")]
@@ -76,7 +75,7 @@ def write_rs():
         assert nightly[sid] == colour[sid], "the Nightly and full-colour logos differ in " + sid
     lines = tg.HEADER + [
         "//! Haze logo, generated from `assets/logo/logo-colored-lemon.svg` and `logo-greyscale-lemon.svg` by",
-        "//! `tools/logo/gen.py`: do not edit. Absolute M/L/Q/C/Z path data in viewBox units.",
+        "//! `eng/scripts/assets/logo.py`: do not edit. Absolute M/L/Q/C/Z path data in viewBox units.",
         "",
         "pub const VIEW_W: f32 = %s;" % tg.fmt(vb[2]),
         "pub const VIEW_H: f32 = %s;" % tg.fmt(vb[3]),
@@ -99,7 +98,8 @@ def write_rs():
         "/// The greyscale mark, drawn in one tint (`icons::logo`).",
         "pub const PATHS: &[&str] = &[RECORD, CENTER, RIND, SLICES[0], SLICES[1], SLICES[2], SLICES[3]];",
     ]
-    with open(os.path.join(ROOT, "crates", "project", "session", "src", "logo.rs"), "w", newline="\n") as f:
+    with open(os.path.join(ROOT, "crates", "project", "session", "src", "logo.rs"), "w",
+              encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines) + "\n")
 
 
@@ -125,9 +125,12 @@ def write_icons():
     sq.resize((1500, 1500), Image.LANCZOS).save(os.path.join(ROOT, "crates", "ui", "kit", "icons", "icon.png"))
 
 
-def main():
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rs", action="store_true", help="Generate only the Rust path data")
+    args = parser.parse_args(argv)
     write_rs()
-    if "--rs" not in sys.argv[1:]:
+    if not args.rs:
         write_icons()
 
 

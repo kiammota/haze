@@ -56,7 +56,7 @@ All of these are in `crates/ui/app/assets` and are committed, so a build needs n
 edit the sources in `assets/logo`, then regenerate:
 
 - `icon-lemon-nightly.png` (edited in `icon-lemon-nightly.pdn`, Paint.NET) and `logo-colored-lemon-nightly.svg`:
-  `python tools/logo/gen.py`, which needs Pillow.
+  `python -m eng.scripts.assets.logo`, which needs Pillow.
 - `macOS-nightly.icon`, which has its own copy of the SVG: `python -m eng.scripts.assets.macos_icon --nightly`, on macOS with Xcode 26.
 
 ## How a build updates itself

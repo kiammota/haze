@@ -3,7 +3,7 @@
 // This file is part of Haze.
 
 //! Haze logo, generated from `assets/logo/logo-colored-lemon.svg` and `logo-greyscale-lemon.svg` by
-//! `tools/logo/gen.py`: do not edit. Absolute M/L/Q/C/Z path data in viewBox units.
+//! `eng/scripts/assets/logo.py`: do not edit. Absolute M/L/Q/C/Z path data in viewBox units.
 
 pub const VIEW_W: f32 = 982.257;
 pub const VIEW_H: f32 = 977.451;
