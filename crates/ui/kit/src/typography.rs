@@ -9,11 +9,15 @@
 //! its configured byte budget. Discovery is explicit and never runs at startup.
 
 use std::collections::{HashMap, VecDeque};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use swash::{FontDataRef, StringId};
+
+mod layout;
+pub use layout::{ShapedGlyph, ShapedLine, TextLayout};
 
 const MAX_FILE_BYTES: u64 = 64 << 20;
 const DEFAULT_CACHE_BYTES: usize = 64 << 20;
@@ -42,6 +46,21 @@ pub struct FontInfo {
     pub weight: u16,
     pub italic: bool,
     pub axes: Vec<FontAxis>,
+    fingerprint: u64,
+    coverage: Vec<(u32, u32)>,
+}
+
+impl FontInfo {
+    fn covers(&self, text: &str) -> bool {
+        text.chars().all(|c| {
+            let code = u32::from(c);
+            if c.is_control() || matches!(code, 0x200c..=0x200d | 0xfe00..=0xfe0f | 0xe0100..=0xe01ef) {
+                return true;
+            }
+            let i = self.coverage.partition_point(|&(_, end)| end < code);
+            self.coverage.get(i).is_some_and(|&(start, _)| start <= code)
+        })
+    }
 }
 
 pub struct FontBook {
@@ -88,6 +107,7 @@ impl FontBook {
         let data = self.load(&path)?;
         let fonts =
             FontDataRef::new(&data).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid font file"))?;
+        let fingerprint = fingerprint(&data);
         let mut ids = Vec::new();
         for (index, font) in fonts.fonts().enumerate() {
             let names = font.localized_strings();
@@ -105,6 +125,24 @@ impl FontBook {
                     max: axis.max_value(),
                 })
                 .collect();
+            let mut codes = Vec::new();
+            font.charmap().enumerate(|code, glyph| {
+                if glyph != 0 {
+                    codes.push(code);
+                }
+            });
+            codes.sort_unstable();
+            codes.dedup();
+            let mut coverage: Vec<(u32, u32)> = Vec::new();
+            for code in codes {
+                if let Some((_, end)) = coverage.last_mut()
+                    && end.checked_add(1) == Some(code)
+                {
+                    *end = code;
+                } else {
+                    coverage.push((code, code));
+                }
+            }
             let id = FontId(self.faces.len());
             self.faces.push(FontInfo {
                 id,
@@ -115,6 +153,8 @@ impl FontBook {
                 weight: attrs.weight().0,
                 italic,
                 axes,
+                fingerprint,
+                coverage,
             });
             ids.push(id);
         }
@@ -164,6 +204,11 @@ impl FontBook {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "font file exceeds size limit"));
         }
         let data: Arc<[u8]> = std::fs::read(path)?.into();
+        if let Some(ids) = self.files.get(path)
+            && ids.first().is_some_and(|id| self.faces[id.0].fingerprint != fingerprint(&data))
+        {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "registered font file changed"));
+        }
         if data.len() <= self.budget {
             while self.cache_bytes + data.len() > self.budget {
                 let (_, old) = self.cache.pop_front().unwrap();
@@ -174,6 +219,12 @@ impl FontBook {
         }
         Ok(data)
     }
+}
+
+fn fingerprint(data: &[u8]) -> u64 {
+    let mut hash = DefaultHasher::new();
+    data.hash(&mut hash);
+    hash.finish()
 }
 
 fn collect_fonts(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -308,6 +359,16 @@ mod tests {
         let mut paths = Vec::new();
         collect_fonts(&dir.0, &mut paths);
         assert_eq!(paths.len(), 2);
+    }
+
+    #[test]
+    fn changed_files_cannot_reuse_a_registered_face() {
+        let dir = Temp::new();
+        let path = dir.write("font.ttf", crate::text::CUPRUM);
+        let mut book = FontBook::new(0);
+        let id = book.register(&path).unwrap()[0];
+        std::fs::write(path, b"changed").unwrap();
+        assert_eq!(book.data(id).unwrap_err().kind(), io::ErrorKind::InvalidData);
     }
 
     #[cfg(unix)]
