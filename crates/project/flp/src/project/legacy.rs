@@ -336,10 +336,10 @@ fn three_osc(ev: &mut [Event]) {
             id::CH_START => channel = Some(int(e) as u16),
             id::CH_END => channel = None,
             id::PLUGIN_NAME => {
-                if let (Some(c), Some(d)) = (channel, e.data()) {
-                    if decode_text(d, TextEnc::Utf16) == "3x Osc" {
-                        osc.push(c);
-                    }
+                if let (Some(c), Some(d)) = (channel, e.data())
+                    && decode_text(d, TextEnc::Utf16) == "3x Osc"
+                {
+                    osc.push(c);
                 }
             }
             _ => {}
@@ -519,25 +519,25 @@ fn mixer(ev: &mut Vec<Event>, version: (u32, u32)) {
     let param_id = |v: u16| if OLD_SEND.contains(&v) { SEND + dest(v - OLD_SEND.start()) } else { v };
 
     // Files up to FL 11: the routes to the four send tracks (100..103) are at 0 without a level record.
-    if version.0 <= 11 {
-        if let Some(pi) = params {
-            let mut data = ev[pi].data().unwrap_or(&[]).to_vec();
-            for (t, &f) in flags.iter().enumerate() {
-                let next = flags.get(t + 1).copied().unwrap_or(ev.len());
-                let Some(routes) = (f..next).find(|&k| ev[k].id == id::MX_ROUTES).and_then(|k| ev[k].data()) else {
-                    continue;
-                };
-                let loc = OLD_BASE + t as u16 * 64;
-                for d in 100..=103usize {
-                    let on = routes.get(d).is_some_and(|&b| b != 0);
-                    let pid = 64 + d as u8;
-                    if on && !mixer_param_records(&data).any(|r| r.1 == pid && r.2 == MX_KIND_PARAM && r.3 == loc) {
-                        set_record(&mut data, MX_KIND_PARAM, loc, pid, 0);
-                    }
+    if version.0 <= 11
+        && let Some(pi) = params
+    {
+        let mut data = ev[pi].data().unwrap_or(&[]).to_vec();
+        for (t, &f) in flags.iter().enumerate() {
+            let next = flags.get(t + 1).copied().unwrap_or(ev.len());
+            let Some(routes) = (f..next).find(|&k| ev[k].id == id::MX_ROUTES).and_then(|k| ev[k].data()) else {
+                continue;
+            };
+            let loc = OLD_BASE + t as u16 * 64;
+            for d in 100..=103usize {
+                let on = routes.get(d).is_some_and(|&b| b != 0);
+                let pid = 64 + d as u8;
+                if on && !mixer_param_records(&data).any(|r| r.1 == pid && r.2 == MX_KIND_PARAM && r.3 == loc) {
+                    set_record(&mut data, MX_KIND_PARAM, loc, pid, 0);
                 }
             }
-            set_data(&mut ev[pi], data);
         }
+        set_data(&mut ev[pi], data);
     }
 
     // Records: places and send ids. Event 225 and 216 hold 12-byte records, 223 its control points.
@@ -565,7 +565,7 @@ fn mixer(ev: &mut Vec<Event>, version: (u32, u32)) {
                     if target < OLD_BASE && (0x2000..PLUGIN_PARAM).contains(&pid) {
                         pid = PLUGIN_PARAM + (pid - 0x2000);
                     } else if (OLD_BASE..PROJECT_PLACE).contains(&target) && pid < MIXER_PARAM {
-                        pid = PLUGIN_PARAM + pid;
+                        pid += PLUGIN_PARAM;
                     }
                 }
                 d[8..10].copy_from_slice(&param_id(pid).to_le_bytes());
@@ -629,15 +629,13 @@ fn mixer(ev: &mut Vec<Event>, version: (u32, u32)) {
             next += 1;
         }
         // Routes to the old last track go to its new place.
-        if grow {
-            if let Some(k) = (area_end..next).find(|&k| ev[k].id == id::MX_ROUTES) {
-                let mut d = ev[k].data().unwrap_or(&[]).to_vec();
-                if d.get(usize::from(last)).is_some_and(|&b| b != 0) {
-                    d[usize::from(last)] = 0;
-                    d.resize(d.len().max(MIXER), 0);
-                    d[MIXER - 1] = 1;
-                    set_data(&mut ev[k], d);
-                }
+        if grow && let Some(k) = (area_end..next).find(|&k| ev[k].id == id::MX_ROUTES) {
+            let mut d = ev[k].data().unwrap_or(&[]).to_vec();
+            if d.get(usize::from(last)).is_some_and(|&b| b != 0) {
+                d[usize::from(last)] = 0;
+                d.resize(d.len().max(MIXER), 0);
+                d[MIXER - 1] = 1;
+                set_data(&mut ev[k], d);
             }
         }
         // Slot plugins of the last track name it as track 501.
@@ -761,7 +759,7 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(names("11.0.3"), [Some("Bass".to_string()), Some("Lead".to_string())]);
-        assert_eq!(names("12.0.0")[0].is_none(), false, "a later file keeps its 203");
+        assert!(names("12.0.0")[0].is_some(), "a later file keeps its 203");
     }
 
     /// A clip record of the FL 20 form (32 bytes): position, the 0x5000 base, the item, length 96, the track.

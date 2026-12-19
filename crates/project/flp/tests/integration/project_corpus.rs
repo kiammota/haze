@@ -714,7 +714,7 @@ fn added_mixer_tracks_survive() {
         let mut file = FlpFile::parse(&opened(path)).unwrap();
         let Ok(project) = load(&file) else { continue };
         let n = project.mixer.len();
-        if n < 2 || n > 200 {
+        if !(2..=200).contains(&n) {
             continue;
         }
         let mut grown = project.clone();
@@ -767,7 +767,7 @@ fn renumbered_mixer_tracks_survive() {
         let bytes = opened(path);
         let Ok(project) = load(&FlpFile::parse(&bytes).unwrap()) else { continue };
         let n = project.mixer.len();
-        if n < 4 || n > 200 {
+        if !(4..=200).contains(&n) {
             continue;
         }
         // An insert with effects, and another insert to swap it with.

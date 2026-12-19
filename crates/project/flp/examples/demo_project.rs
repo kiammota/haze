@@ -100,7 +100,9 @@ const SECTIONS: [(&str, u32); 7] =
     [("Intro", 0), ("Verse", 8), ("Build", 16), ("Drop", 20), ("Break", 36), ("Drop 2", 44), ("Outro", 60)];
 
 /// Playlist tracks, top to bottom: name, colour, and the bars (start, length) each source plays.
-fn tracks() -> Vec<(&'static str, Rgb, ClipSource, Vec<(u32, u32)>)> {
+type TrackSpec = (&'static str, Rgb, ClipSource, Vec<(u32, u32)>);
+
+fn tracks() -> Vec<TrackSpec> {
     let every4 = |from: u32, to: u32| (from..to).step_by(4).map(|b| (b, 4)).collect::<Vec<_>>();
     let join = |parts: &[Vec<(u32, u32)>]| parts.concat();
     let p = ClipSource::Pattern;

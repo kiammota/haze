@@ -306,7 +306,7 @@ mod tests {
     }
 
     /// 240 ticks at 130 BPM and PPQ 96 (the spec's measured crossfade).
-    const XF: f32 = 1153.846_2;
+    const XF: f32 = 1_153.846_2;
 
     #[test]
     fn two_overlapping_clips_crossfade() {
@@ -372,8 +372,8 @@ mod tests {
         assert_eq!(o[2].fade_in, Some((1, 120)));
         assert_eq!(o[0].fade_out, Some((1, 380)), "A's fade-out: its longest, B");
         assert_eq!(lengths(&p)[2].0, ms(120));
-        for i in 0..3 {
-            assert_eq!(overlaps_of(&p.channels, clips(&p), i), o[i], "clip {i} alone");
+        for (i, expected) in o.iter().enumerate().take(3) {
+            assert_eq!(&overlaps_of(&p.channels, clips(&p), i), expected, "clip {i} alone");
         }
         assert_eq!(partner_before(&p, clips(&p), 1), Some(0));
         assert_eq!(partner_before(&p, clips(&p), 2), Some(1));

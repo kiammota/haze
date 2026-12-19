@@ -1131,41 +1131,41 @@ fn write_entry_incremental(
             && entry.uncompressed_size == bytes.len() as u64
             && entry.compressed_size <= MAX_CHUNK_BYTES
     });
-    if let (Some(old_entry), Some(archive)) = (old_entry, reused_archive.as_mut()) {
-        if let Ok(mut old) = archive.by_name(name) {
-            if old.size() == old_entry.compressed_size && old.crc32() == old_entry.crc32 {
-                if !safe_name(name) {
-                    return Err(format!("unsafe HZ entry name: {name}"));
-                }
-                let options = SimpleFileOptions::default()
-                    .compression_method(CompressionMethod::Stored)
-                    .large_file(old_entry.compressed_size >= u32::MAX as u64)
-                    .unix_permissions(0o600)
-                    .last_modified_time(DateTime::from_date_and_time(1980, 1, 1, 0, 0, 0).unwrap_or_default());
-                zip.start_file(name, options).map_err(|error| error.to_string())?;
-                // Reading to EOF also checks the ZIP entry's CRC. On failure the temporary
-                // project is discarded, leaving the original intact.
-                let copied = std::io::copy(&mut (&mut old).take(old_entry.compressed_size + 1), zip)
-                    .map_err(|error| error.to_string())?;
-                if copied != old_entry.compressed_size {
-                    return Err(format!("unexpected size for reused HZ entry: {name}"));
-                }
-                chunks.push(ChunkEntry {
-                    name: name.into(),
-                    kind: kind.into(),
-                    version,
-                    compressed_size: copied,
-                    uncompressed_size: bytes.len() as u64,
-                    crc32: old_entry.crc32,
-                    sha256: Some(hash),
-                    codec: old_entry.codec.clone(),
-                    source_sha256: old_entry.source_sha256.clone(),
-                    extra: old_entry.extra.clone(),
-                });
-                metrics.reused_chunks += 1;
-                return Ok(());
-            }
+    if let (Some(old_entry), Some(archive)) = (old_entry, reused_archive.as_mut())
+        && let Ok(mut old) = archive.by_name(name)
+        && old.size() == old_entry.compressed_size
+        && old.crc32() == old_entry.crc32
+    {
+        if !safe_name(name) {
+            return Err(format!("unsafe HZ entry name: {name}"));
         }
+        let options = SimpleFileOptions::default()
+            .compression_method(CompressionMethod::Stored)
+            .large_file(old_entry.compressed_size >= u32::MAX as u64)
+            .unix_permissions(0o600)
+            .last_modified_time(DateTime::from_date_and_time(1980, 1, 1, 0, 0, 0).unwrap_or_default());
+        zip.start_file(name, options).map_err(|error| error.to_string())?;
+        // Reading to EOF also checks the ZIP entry's CRC. On failure the temporary
+        // project is discarded, leaving the original intact.
+        let copied = std::io::copy(&mut (&mut old).take(old_entry.compressed_size + 1), zip)
+            .map_err(|error| error.to_string())?;
+        if copied != old_entry.compressed_size {
+            return Err(format!("unexpected size for reused HZ entry: {name}"));
+        }
+        chunks.push(ChunkEntry {
+            name: name.into(),
+            kind: kind.into(),
+            version,
+            compressed_size: copied,
+            uncompressed_size: bytes.len() as u64,
+            crc32: old_entry.crc32,
+            sha256: Some(hash),
+            codec: old_entry.codec.clone(),
+            source_sha256: old_entry.source_sha256.clone(),
+            extra: old_entry.extra.clone(),
+        });
+        metrics.reused_chunks += 1;
+        return Ok(());
     }
     write_entry(zip, name, bytes, chunks, kind, version)?;
     metrics.rewritten_chunks += 1;
