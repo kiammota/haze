@@ -211,18 +211,13 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
 
     // One stacking order for all child windows (spec: ui/channel-rack.md §5). A maximized window
     // fills the workspace, so windows below it are covered and not painted.
-    let docked_at = s.z.iter().rposition(|&w| s.is_max(w));
     // Each part is skipped by a repaint that misses it (`Ui::part`).
     if s.browser_shown() {
         let r = Rect::new(0.0, top, browser_w(s), (h - top).max(0.0));
         ui.part(Seg::Browser, r, |ui| browser::paint(ui, s, r));
     }
     let _ = work;
-    for (i, &win) in s.z.iter().enumerate() {
-        // A detached window paints in its own native window (`paint_detached`).
-        if docked_at.is_some_and(|d| i < d) || s.is_detached(win) {
-            continue;
-        }
+    for (i, win) in s.internal_windows() {
         ui.win = Some(win);
         let r = s.win_rect(win);
         // A window paints inside its paint area (also what it marks as drawn, e.g. text's generous overhang).

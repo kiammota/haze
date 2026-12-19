@@ -1,0 +1,28 @@
+use crate::app::*;
+
+impl State {
+    /// Windows painted into the main surface, in stacking order. Windows behind a
+    /// maximized window and windows on native surfaces are omitted.
+    pub fn internal_windows(&self) -> impl Iterator<Item = (usize, Win)> + '_ {
+        let first = self.z.iter().rposition(|&w| self.is_max(w)).unwrap_or(0);
+        self.z.iter().copied().enumerate().skip(first).filter(|&(_, w)| !self.is_detached(w))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compositor_orders_visible_windows_and_excludes_native_surfaces() {
+        let mut app = App::new(None);
+        let s = &mut app.state;
+        s.z = vec![Win::Playlist, Win::Mixer, Win::PianoRoll, Win::ChannelRack];
+        s.wins[1].maxed = true;
+        s.wins[1].mini = false;
+        s.detached.push((Win::PianoRoll, (600.0, 400.0)));
+        assert_eq!(s.internal_windows().collect::<Vec<_>>(), vec![(1, Win::Mixer), (3, Win::ChannelRack)]);
+        s.raise(Win::Mixer);
+        assert_eq!(s.internal_windows().collect::<Vec<_>>(), vec![(3, Win::Mixer)]);
+    }
+}
