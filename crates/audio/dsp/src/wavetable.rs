@@ -5,6 +5,8 @@
 //! Periodic, band-limited wavetable banks. Build or edit banks off the audio thread, then share
 //! an immutable bank with the voice renderer. Reading a bank never allocates or takes a lock.
 
+use std::sync::Arc;
+
 use crate::fft::Fft;
 
 /// Samples per period in the playback tables.
@@ -138,7 +140,7 @@ impl Frame {
 /// A sequence of periodic frames. Construction and edits perform FFTs and belong off the audio thread.
 #[derive(Clone)]
 pub struct Wavetable {
-    frames: Vec<Frame>,
+    frames: Vec<Arc<Frame>>,
 }
 
 impl Wavetable {
@@ -151,7 +153,7 @@ impl Wavetable {
             return Err(Error::TooManyFrames);
         }
         let fft = Fft::new(TABLE_SIZE);
-        let frames = frames.iter().map(|samples| Frame::new(samples, &fft)).collect::<Result<_, _>>()?;
+        let frames = frames.iter().map(|samples| Frame::new(samples, &fft).map(Arc::new)).collect::<Result<_, _>>()?;
         Ok(Self { frames })
     }
 
@@ -184,7 +186,7 @@ impl Wavetable {
     /// Replace one period, rebuilding only that frame's band-limited tables.
     pub fn replace_frame(&mut self, index: usize, samples: &[f32]) -> Result<(), Error> {
         let frame = self.frames.get_mut(index).ok_or(Error::FrameOutOfRange)?;
-        *frame = Frame::new(samples, &Fft::new(TABLE_SIZE))?;
+        *frame = Arc::new(Frame::new(samples, &Fft::new(TABLE_SIZE))?);
         Ok(())
     }
 
@@ -266,6 +268,21 @@ mod tests {
 
     fn sine(harmonic: usize) -> Vec<f32> {
         (0..TABLE_SIZE).map(|i| (TAU * harmonic as f64 * i as f64 / TABLE_SIZE as f64).sin() as f32).collect()
+    }
+
+    #[test]
+    fn editing_a_clone_shares_unchanged_frames_and_keeps_the_original() {
+        let a = sine(1);
+        let b = sine(2);
+        let original = Wavetable::from_frames(&[&a, &b]).unwrap();
+        let mut edited = original.clone();
+        assert!(Arc::ptr_eq(&original.frames[0], &edited.frames[0]));
+        assert!(Arc::ptr_eq(&original.frames[1], &edited.frames[1]));
+        edited.replace_frame(1, &a).unwrap();
+        assert!(Arc::ptr_eq(&original.frames[0], &edited.frames[0]));
+        assert!(!Arc::ptr_eq(&original.frames[1], &edited.frames[1]));
+        assert_eq!(original.frame(1).unwrap(), b);
+        assert_eq!(edited.frame(1).unwrap(), a);
     }
 
     #[test]
