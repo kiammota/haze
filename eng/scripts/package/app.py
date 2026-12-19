@@ -64,7 +64,7 @@ def build_app(root, target, channel, version, *, install=False, home=None, run=r
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--install", action="store_true")
-    parser.add_argument("--channel", choices=("stable", "nightly", "alpha", "beta"),
+    parser.add_argument("--channel", choices=("stable", "nightly"),
                         default=os.environ.get("HAZE_CHANNEL", "stable"))
     parser.add_argument("--version", default=os.environ.get("HAZE_VERSION"))
     args = parser.parse_args(argv)
