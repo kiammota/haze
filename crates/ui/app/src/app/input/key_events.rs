@@ -349,6 +349,7 @@ impl App {
     pub(in crate::app) fn release_transport_keys(&mut self) {
         self.typing_blocked.extend(self.typing_held.iter().map(|h| h.0));
         self.typing_release_all();
+        self.cancel_inline_previews();
     }
 
     /// Ends the typed notes (and Performance mode keys) whose key `down` says is no longer down, as their release would

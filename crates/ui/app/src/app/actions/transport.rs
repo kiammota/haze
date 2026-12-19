@@ -94,6 +94,7 @@ impl App {
         self.state.session.transport.stop();
         self.state.session.transport.set_loop(self.state.playlist.range);
         self.state.session.transport.play(&p, PlayMode::Song, f64::from(tick));
+        self.release_transport_keys();
         self.invalidate();
     }
 
@@ -128,6 +129,7 @@ impl App {
     /// TOOLS > Stop sound (Ctrl+H): stops playback and every voice, and the effects' tails.
     pub(in crate::app) fn stop_sound(&mut self) {
         self.state.session.transport.silence();
+        self.release_transport_keys();
         self.state.message = Some("Sound stopped".into());
     }
 }
