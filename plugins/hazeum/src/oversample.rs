@@ -59,10 +59,10 @@ impl Path {
         table: &Wavetable,
         settings: Settings,
         rate: f64,
-        left: &mut [f32],
-        right: &mut [f32],
+        output: (&mut [f32], &mut [f32]),
         ended: impl FnMut(Note),
     ) {
+        let (left, right) = output;
         let n = left.len();
         debug_assert!(n <= BLOCK && right.len() == n);
         let ratio = self.factor.ratio();
@@ -187,10 +187,10 @@ impl Renderer {
         debug_assert_eq!(left.len(), right.len());
         for (left, right) in left.chunks_mut(BLOCK).zip(right.chunks_mut(BLOCK)) {
             let n = left.len();
-            self.current.render(&self.kernel, table, settings, rate, left, right, &mut ended);
+            self.current.render(&self.kernel, table, settings, rate, (left, right), &mut ended);
             if let Some(old) = &mut self.previous {
                 let (mut l, mut r) = ([0.0; BLOCK], [0.0; BLOCK]);
-                old.render(&self.kernel, table, settings, rate, &mut l[..n], &mut r[..n], |_| {});
+                old.render(&self.kernel, table, settings, rate, (&mut l[..n], &mut r[..n]), |_| {});
                 for i in 0..n {
                     let weight = (FADE.saturating_sub(self.remaining.saturating_sub(LATENCY))) as f32 / FADE as f32;
                     left[i] = l[i] + (left[i] - l[i]) * weight;

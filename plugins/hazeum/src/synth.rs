@@ -173,6 +173,15 @@ struct Voice {
     matrix: Matrix,
 }
 
+#[derive(Clone, Copy)]
+struct VoiceContext<'a> {
+    table: &'a Wavetable,
+    s: Settings,
+    rate: f64,
+    bend: f64,
+    filter: Prepared,
+}
+
 impl Voice {
     fn start(note: Note, velocity: f32, serial: u64, s: Settings) -> Self {
         Self {
@@ -188,21 +197,13 @@ impl Voice {
         }
     }
 
-    fn render(
-        &mut self,
-        table: &Wavetable,
-        s: Settings,
-        rate: f64,
-        bend: f64,
-        filter: Prepared,
-        left: &mut [f32],
-        right: &mut [f32],
-    ) -> bool {
+    fn render(&mut self, context: VoiceContext<'_>, left: &mut [f32], right: &mut [f32]) -> bool {
+        let VoiceContext { s, rate, filter, .. } = context;
         let note = self.note.expect("active voice");
         let gliding = self.glide_remaining > 0.0 && s.glide > 0.0;
         if !self.matrix.active(s.matrix) && !gliding {
             self.matrix.advance(s.matrix, self.velocity, note.key, rate, left.len());
-            return self.render_chunk(table, s, rate, bend, filter, Step::default(), left, right);
+            return self.render_chunk(context, Step::default(), left, right);
         }
         // A bounded control interval keeps the expensive filter and table
         // preparations out of the sample loop while retaining live modulation.
@@ -219,24 +220,15 @@ impl Voice {
             } else {
                 filter
             };
-            if self.render_chunk(table, modulated, rate, bend, filter, step, left, right) {
+            if self.render_chunk(VoiceContext { s: modulated, filter, ..context }, step, left, right) {
                 return true;
             }
         }
         false
     }
 
-    fn render_chunk(
-        &mut self,
-        table: &Wavetable,
-        s: Settings,
-        rate: f64,
-        bend: f64,
-        filter: Prepared,
-        step: Step,
-        left: &mut [f32],
-        right: &mut [f32],
-    ) -> bool {
+    fn render_chunk(&mut self, context: VoiceContext<'_>, step: Step, left: &mut [f32], right: &mut [f32]) -> bool {
+        let VoiceContext { table, s, rate, bend, filter } = context;
         self.filter.set(filter);
         let note = self.note.expect("active voice");
         let gliding = self.glide_remaining > 0.0 && s.glide.is_finite() && s.glide > 0.0;
@@ -575,14 +567,14 @@ impl Synth {
         self.set_mode(s.voice_mode, &mut ended);
         let filter = Prepared::new(s.filter_mode, s.cutoff, s.resonance, rate);
         for (index, voice) in self.voices.iter_mut().enumerate() {
-            if let Some(note) = voice.note {
-                if voice.render(table, s, rate, self.bend, filter, left, right) {
-                    voice.note = None;
-                    if self.mono == Some(index) {
-                        self.mono = None;
-                    }
-                    ended(note);
+            if let Some(note) = voice.note
+                && voice.render(VoiceContext { table, s, rate, bend: self.bend, filter }, left, right)
+            {
+                voice.note = None;
+                if self.mono == Some(index) {
+                    self.mono = None;
                 }
+                ended(note);
             }
         }
     }

@@ -3,7 +3,6 @@
 // This file is part of Haze.
 
 //! Hazeum, a polyphonic wavetable instrument with an allocation-free voice renderer.
-#![allow(semicolon_in_expressions_from_non_local_macros)]
 
 #[cfg(feature = "editor")]
 pub mod editor;

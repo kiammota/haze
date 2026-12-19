@@ -893,7 +893,7 @@ impl View {
             let y = y_of(db);
             c.line(plot.x, y, plot.right(), y, 1.0, t.text_dim.with_alpha(if db == 0.0 { 85 } else { 35 }));
         }
-        let high = (rate * 0.45).min(20000.0).max(21.0);
+        let high = if rate.is_nan() { 20000.0 } else { (rate * 0.45).clamp(21.0, 20000.0) };
         visualization::plot_curve(c, plot, 193, 1.7, t.accent, |p| {
             let hz = 20.0 * (high / 20.0).powf(f64::from(p));
             let db = 20.0 * magnitude(mode, cutoff, q, rate, hz).max(1e-9).log10();
@@ -977,7 +977,7 @@ impl View {
         c.push_clip(plot);
         if self.three_d {
             // Project the bank's frames from back to front. The selected morph is drawn last.
-            let layers = table.len().min(12).max(1);
+            let layers = table.len().clamp(1, 12);
             for layer in (0..=layers).rev() {
                 let depth = layer as f32 / layers as f32;
                 let p = if layer == 0 { position } else { (layer - 1) as f32 / (layers - 1).max(1) as f32 };

@@ -313,7 +313,7 @@ impl WaveParams {
 
     pub fn oversampling(&self) -> crate::oversample::Factor {
         #[cfg(feature = "editor")]
-        let value = self.live.value(&self.oversampling) as i32;
+        let value = self.live.value(&self.oversampling);
         #[cfg(not(feature = "editor"))]
         let value = self.oversampling.value();
         crate::oversample::Factor::from_index(value)

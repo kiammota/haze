@@ -89,11 +89,11 @@ impl TableStore {
     /// Audio-thread only. The fallback retains ownership if the retirement queue is unexpectedly full.
     /// No locks, allocations, or table destruction occur here.
     pub fn take(&self, current: &mut Arc<Wavetable>, fallback: &mut Option<Arc<Wavetable>>) {
-        if let Some(old) = fallback.take() {
-            if let Err(old) = self.retired.push(old) {
-                *fallback = Some(old);
-                return;
-            }
+        if let Some(old) = fallback.take()
+            && let Err(old) = self.retired.push(old)
+        {
+            *fallback = Some(old);
+            return;
         }
         if self.retired.is_full() {
             return;

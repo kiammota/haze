@@ -204,7 +204,7 @@ mod tests {
         f.set(Prepared::new(Mode::LowPass, f32::NAN, f32::INFINITY, 48000.0));
         for i in 0..10000 {
             if i % 71 == 0 {
-                f.set(Prepared::new(Mode::from_index((i % 5) as i32), (i % 25000) as f32, 20.0, 48000.0));
+                f.set(Prepared::new(Mode::from_index(i % 5), (i % 25000) as f32, 20.0, 48000.0));
             }
             let [left, right] = f.process([0.5, 0.0]);
             assert!(left.is_finite());

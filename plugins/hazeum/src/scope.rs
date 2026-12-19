@@ -81,10 +81,11 @@ impl Scope {
         if end < WINDOW as u64 || end > current || current - end + WINDOW as u64 > CAPACITY as u64 {
             return false;
         }
-        for i in 0..WINDOW {
+        let [left, right] = output;
+        for (i, (left, right)) in left.iter_mut().zip(right.iter_mut()).enumerate() {
             let frame = self.frames[(end as usize - WINDOW + i) % CAPACITY].load(Ordering::Relaxed);
-            output[0][i] = f32::from_bits((frame >> 32) as u32);
-            output[1][i] = f32::from_bits(frame as u32);
+            *left = f32::from_bits((frame >> 32) as u32);
+            *right = f32::from_bits(frame as u32);
         }
         let after = self.position();
         after >= end && after - end + WINDOW as u64 <= CAPACITY as u64
