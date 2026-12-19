@@ -1,0 +1,642 @@
+#[test]
+fn consolidation_bounds_respect_selection_and_start_of_playlist() {
+    use model::{Clip, ClipSource};
+    let selected = [Clip::new(100, 80, 0, ClipSource::Pattern(1)), Clip::new(240, 50, 1, ClipSource::Channel(0))];
+    assert_eq!(super::consolidation_span(None, &selected, false), Some((100, 290)));
+    assert_eq!(super::consolidation_span(None, &selected, true), Some((0, 290)));
+    assert_eq!(super::consolidation_span(Some((120, 200)), &selected, true), Some((0, 200)));
+    assert_eq!(super::consolidation_span(None, &[], true), None);
+}
+use super::*;
+
+#[test]
+fn clicked_clip_animation_keys_are_distinct() {
+    assert_ne!(clip_key(0), clip_key(1));
+}
+
+fn app() -> App {
+    let mut app = App::new(None);
+    app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
+    app
+}
+
+/// Offscreen CPU paint and input timings. Native presentation and monitor pacing require OS_FRAMES.
+#[test]
+#[ignore]
+fn profile_playlist_frames() {
+    let mut app = app();
+    let many: Vec<_> = (0..20_000)
+        .map(|i| {
+            let source = if i % 3 == 0 { ClipSource::Channel(0) } else { ClipSource::Pattern(1) };
+            Clip::new(i * 48, 24, (i % 24) as u16, source)
+        })
+        .collect();
+    let c = many[0];
+    arr_mut(&mut app.state.session).clips = many;
+    let mut canvas = ui::Canvas::new(1600, 900, 1.0).unwrap();
+    app.paint(&mut canvas, None);
+    let grid = crate::views::playlist::grid_of(&app.state).expect("visible Playlist");
+    let g = PGeom::new(&app.state, grid);
+    let y = g.y_of(0) + 5.0;
+    let drag = PlDrag::Move { x0: grid.x, y0: y, orig: vec![(0, c)], fresh: false };
+    app.state.playlist.snap = EditorSnap::Events;
+    let mut input = Vec::new();
+    let mut frames = Vec::new();
+    for i in 0..30 {
+        app.mouse = (grid.x + (i % 20) as f32 * 3.0, y);
+        let start = std::time::Instant::now();
+        drag_move(&mut app, drag.clone(), grid);
+        input.push(start.elapsed().as_secs_f64() * 1000.0);
+        let damage = app.take_damage();
+        let start = std::time::Instant::now();
+        if let Some(d) = damage {
+            app.paint_region(&mut canvas, d.as_deref());
+        }
+        frames.push(start.elapsed().as_secs_f64() * 1000.0);
+    }
+    input.sort_by(f64::total_cmp);
+    frames.sort_by(f64::total_cmp);
+    println!(
+        "20k clips, offscreen ms: input p50 {:.3} p95 {:.3}, paint p50 {:.3} p95 {:.3} max {:.3}",
+        input[15], input[28], frames[15], frames[28], frames[29]
+    );
+}
+
+#[test]
+#[ignore]
+fn profile_playlist_drag() {
+    let mut app = app();
+    let grid = Rect::new(0.0, 0.0, 1000.0, 500.0);
+    let many: Vec<_> = (0..20_000).map(|i| Clip::new(i * 96, 48, (i % 32) as u16, ClipSource::Pattern(1))).collect();
+    let c = many[0];
+    arr_mut(&mut app.state.session).clips = many;
+    app.state.playlist.snap = EditorSnap::Events;
+    let g = PGeom::new(&app.state, grid);
+    let y = g.y_of(0) + 5.0;
+    let drag = PlDrag::Move { x0: 10.0, y0: y, orig: vec![(0, c)], fresh: false };
+    let mut times = Vec::new();
+    for i in 0..300 {
+        app.mouse = (10.0 + (i % 100) as f32, y);
+        let start = std::time::Instant::now();
+        drag_move(&mut app, drag.clone(), grid);
+        times.push(start.elapsed().as_secs_f64() * 1000.0);
+    }
+    times.sort_by(f64::total_cmp);
+    println!("20k clips, Events snap, drag input ms p50 {:.3} p95 {:.3} max {:.3}", times[150], times[285], times[299]);
+}
+
+#[test]
+fn moving_clips_previews_without_editing_until_release() {
+    let mut app = app();
+    let grid = Rect::new(0.0, 0.0, 1000.0, 500.0);
+    let original = vec![Clip::new(0, 96, 0, ClipSource::Pattern(1)), Clip::new(192, 96, 1, ClipSource::Pattern(1))];
+    arr_mut(&mut app.state.session).clips = original.clone();
+    arr_begin(&mut app.state, ARRANGER_EDIT);
+    let g = PGeom::new(&app.state, grid);
+    let y = g.y_of(0) + 5.0;
+    let d = PlDrag::Move { x0: 10.0, y0: y, orig: original.iter().copied().enumerate().collect(), fresh: false };
+    app.alt = true;
+    app.mouse = (10.0 + g.ppt * 48.0, y);
+    drag_move(&mut app, d.clone(), grid);
+    assert_eq!(clips(&app.state.session), original);
+    assert_eq!(app.state.playlist.move_preview[&0].position, 48);
+    assert_eq!(app.state.playlist.move_preview[&1].position, 240);
+    drag_end(&mut app, d, grid);
+    assert!(app.state.playlist.move_preview.is_empty());
+    assert_eq!(clips(&app.state.session)[0].position, 48);
+    assert_eq!(clips(&app.state.session)[1].position, 240);
+}
+
+/// Consolidate's file takes the first free number, a gap left by a deleted render included, and never an existing
+/// file; renders claiming at the same moment each get their own.
+#[test]
+fn consolidate_claims_a_free_file() {
+    let dir = std::env::temp_dir().join(format!("os-consolidate-claim-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("Consolidated 1.wav"), b"one").unwrap();
+    std::fs::write(dir.join("Consolidated 3.wav"), b"three").unwrap();
+    assert_eq!(claim_consolidated(&dir).unwrap(), dir.join("Consolidated 2.wav"));
+    assert_eq!(claim_consolidated(&dir).unwrap(), dir.join("Consolidated 4.wav"));
+    assert_eq!(std::fs::read(dir.join("Consolidated 1.wav")).unwrap(), b"one");
+    assert_eq!(std::fs::read(dir.join("Consolidated 3.wav")).unwrap(), b"three");
+    let start = std::sync::Barrier::new(8);
+    let mut got: Vec<PathBuf> = std::thread::scope(|t| {
+        let hs: Vec<_> = (0..8)
+            .map(|_| {
+                t.spawn(|| {
+                    start.wait();
+                    claim_consolidated(&dir).unwrap()
+                })
+            })
+            .collect();
+        hs.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    got.sort();
+    got.dedup();
+    assert_eq!(got.len(), 8, "two renders claimed the same file");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A solo belongs to the arrangement it was made in: shown another one, soloing there starts afresh rather than
+/// putting the first arrangement's track states on this one's tracks.
+#[test]
+fn a_solo_stays_with_its_arrangement() {
+    use crate::prefs::{set_check, RESTORE_AFTER_SOLO};
+    set_check(&RESTORE_AFTER_SOLO, true);
+    let mut app = app();
+    let s = &mut app.state;
+    arr_mut(&mut s.session).tracks[3].enabled = false;
+    toggle_solo(s, 0);
+    let mut other = s.session.project.arrangement().cloned().expect("an arrangement");
+    other.tracks.iter_mut().for_each(|t| t.enabled = true);
+    other.number += 1;
+    let n = other.number;
+    s.session.project.get_mut().arrangements.push(other);
+    show_arrangement(s, n);
+    toggle_solo(s, 5);
+    assert!(
+        arr_mut(&mut s.session).tracks.iter().enumerate().all(|(k, t)| t.enabled == (k == 5)),
+        "a fresh solo of track 5"
+    );
+    toggle_solo(s, 5);
+    assert!(
+        arr_mut(&mut s.session).tracks.iter().all(|t| t.enabled),
+        "this arrangement's own states come back, track 3 on"
+    );
+}
+
+fn sig(pos: u32, num: u8, den: u8) -> TimeMarker {
+    TimeMarker {
+        kind: TimeMarker::SIGNATURE,
+        numerator: num,
+        denominator: den,
+        ..TimeMarker::new(pos, &format!("{num}/{den}"))
+    }
+}
+
+fn lens(s: &State, to: u32) -> Vec<(i32, u32, u32)> {
+    Bars::new(&s.session).lines(0, to)
+}
+
+#[test]
+fn ruler_position_uses_the_nearest_grid_line() {
+    let app = app();
+    let mut s = app.state;
+    s.playlist.snap = crate::snap::EditorSnap::Grid(Snap::Bar);
+    let g = PGeom::new(&s, Rect::new(20.0, 0.0, 1000.0, 500.0));
+    assert_eq!(song_position_at(&s, &g, g.x_of(300.0), false), 384);
+    assert_eq!(song_position_at(&s, &g, g.x_of(300.0), true), 300);
+}
+
+#[test]
+fn horizontal_scroll_extends_beyond_the_visible_end() {
+    assert_eq!(scroll_extent(0.0, 0.0, 800.0, 40.0), 100.0);
+    assert_eq!(scroll_extent(0.0, 4000.0, 800.0, 40.0), 136.0);
+    assert_eq!(scroll_extent(250.0, 0.0, 800.0, 40.0), 266.0);
+}
+
+/// The playlist's bars are the project's (3/8: 144 ticks at PPQ 96), not always four beats; Snap > Bar and the
+/// ruler's bar lines follow, and a time-signature marker of the arrangement starts bars of its own length.
+#[test]
+fn bars_follow_the_time_signature() {
+    let mut app = app();
+    let s = &mut app.state;
+    assert_eq!(lens(s, 800), [(0, 0, 384), (1, 384, 384), (2, 768, 384)], "4/4");
+    assert_eq!(snap_ticks(s, Snap::Bar, 0.0), 384);
+    // The project's bar: 3 beats of 2 steps = 3/8.
+    s.session.project.get_mut().bar = Some((3, 2));
+    assert_eq!(snap_ticks(s, Snap::Bar, 0.0), 144);
+    assert_eq!(lens(s, 300), [(0, 0, 144), (1, 144, 144), (2, 288, 144)], "3/8");
+    let b = Bars::new(&s.session);
+    assert_eq!((b.floor(300), b.index(300), b.nearest(200.0), b.nearest(230.0)), (288, 2, 144, 288));
+    // The snap itself: the nearest bar line, a quarter-bar unit counted from the bar's start.
+    s.playlist.snap = crate::snap::EditorSnap::Grid(Snap::Bar);
+    let g = PGeom::new(s, Rect::new(0.0, 0.0, 1000.0, 500.0));
+    assert_eq!(snap_place(s, &g, 200.0, false), 144);
+    assert_eq!(snap_place(s, &g, 230.0, false), 288);
+    assert_eq!(snap_down(s, &g, 300.0, false), 288);
+    s.playlist.snap = crate::snap::EditorSnap::Grid(Snap::Step);
+    assert_eq!(
+        snap_place(s, &g, 300.0, false),
+        288 + 24 * 1,
+        "a step counted from the bar's start (12 ticks off is half a step)"
+    );
+    // 4/4 again, a 3/4 marker at bar 3 (tick 768): its bars are 288 ticks and count on from the 3rd.
+    s.session.project.get_mut().bar = None;
+    add_marker(&mut s.session, sig(768, 3, 4));
+    assert_eq!(lens(s, 1400), [(0, 0, 384), (1, 384, 384), (2, 768, 288), (3, 1056, 288), (4, 1344, 288)]);
+    let b = Bars::new(&s.session);
+    assert_eq!((b.floor(800), b.index(1100), b.index(100)), (768, 3, 0));
+    s.playlist.snap = crate::snap::EditorSnap::Grid(Snap::Bar);
+    assert_eq!(snap_place(s, &g, 1000.0, false), 1056);
+    // A marker inside a bar cuts it short and starts new bars there; one at 0 sets the first bar.
+    s.session.project.get_mut().arrangement_mut().unwrap().markers.clear();
+    add_marker(&mut s.session, sig(1000, 3, 4));
+    assert_eq!(lens(s, 1290), [(0, 0, 384), (1, 384, 384), (2, 768, 232), (3, 1000, 288), (4, 1288, 288)]);
+    s.session.project.get_mut().arrangement_mut().unwrap().markers.clear();
+    add_marker(&mut s.session, sig(0, 5, 8));
+    assert_eq!(lens(s, 500)[0], (0, 0, 240));
+}
+
+/// The clip brush (issue #381, as FL draws): a clicked clip is the template of the next clips of its source, its
+/// window, fades and gain too, not its mute, group or selection; a resized clip, as it ends up, is one too. Picking
+/// its source in the picker keeps only its length and window, and another source's clip is drawn fresh.
+#[test]
+fn drawn_clips_copy_the_last_clicked_clip() {
+    let mut app = app();
+    let grid = Rect::new(0.0, 0.0, 1000.0, 500.0);
+    let s = &mut app.state;
+    let ch = s.session.project.channels[1].index;
+    let audio = ClipSource::Channel(ch);
+    let mut t = Clip { window: Some((200.0, 1584.0)), muted: true, ..Clip::new(0, 288, 0, audio) };
+    t.set_fade_in(Some((300.0, -4.8)));
+    t.set_fade_out(Some((250.0, 0.0)));
+    t.set_gain(1.3);
+    t.set_group(2);
+    t.raw[19] |= CLIP_SELECTED;
+    let p = Clip { window: Some((96.0, 288.0)), ..Clip::new(0, 192, 2, ClipSource::Pattern(1)) };
+    arr_mut(&mut s.session).clips = vec![t, p];
+    s.playlist.tool = PlTool::Draw;
+    let g = PGeom::new(s, grid);
+    let bar = g.bar_w;
+    let press = |app: &mut App, x: f32, y: f32| {
+        app.mouse = (x, y);
+        press_grid(app, grid, false);
+        if let Some(Drag::Pl(d)) = app.drag.take() {
+            drag_end(app, d, grid);
+        }
+        clips(&app.state.session).len() - 1
+    };
+    let on = |r: Rect| (r.x + r.w / 2.0, r.y + r.h / 2.0);
+    let empty = |track: u16| (bar * 4.0 + 2.0, g.y_of(track) + 4.0);
+
+    let (x, y) = on(g.clip_rect(&t));
+    press(&mut app, x, y);
+    assert_eq!(app.state.playlist.source, Some(audio), "the clicked clip's source is current");
+    let (x, y) = empty(1);
+    let n = press(&mut app, x, y);
+    let c = clips(&app.state.session)[n];
+    assert_eq!(
+        (c.source, c.track, c.length, c.window),
+        (audio, 1, 288, Some((200.0, 1584.0))),
+        "its length and window"
+    );
+    assert_eq!((c.fade_in(), c.fade_out(), c.gain()), (t.fade_in(), t.fade_out(), 1.3), "its fades and gain");
+    assert!(!c.muted && c.group() == 0 && c.raw[19] & CLIP_SELECTED == 0, "not its mute, group or selection");
+    assert_eq!(c.position, 4 * ref_bar(&app.state.session));
+
+    // A clip showing its whole pattern: the clips drawn after the pattern grew show all of it as well.
+    let whole = Clip::new(0, source_len(&app.state.session, ClipSource::Pattern(1)), 7, ClipSource::Pattern(1));
+    arr_mut(&mut app.state.session).clips.push(whole);
+    let (x, y) = on(g.clip_rect(&whole));
+    press(&mut app, x, y);
+    let two = 2 * ref_bar(&app.state.session).max(whole.length);
+    let pat = app.state.session.project.get_mut().patterns.iter_mut().find(|p| p.number == 1).expect("pattern 1");
+    pat.length = Some(two);
+    let (x, y) = empty(8);
+    let n = press(&mut app, x, y);
+    assert_eq!(clips(&app.state.session)[n].length, two, "the pattern's new length");
+    arr_mut(&mut app.state.session).clips.truncate(3);
+
+    let (x, y) = on(g.clip_rect(&p));
+    press(&mut app, x, y);
+    let (x, y) = empty(3);
+    let n = press(&mut app, x, y);
+    let c = clips(&app.state.session)[n];
+    assert_eq!(
+        (c.source, c.length, c.window),
+        (ClipSource::Pattern(1), 192, Some((96.0, 288.0))),
+        "a pattern clip's window"
+    );
+
+    // The picker: the brush's source keeps its length and window; another source is drawn whole.
+    pick_source(&mut app.state, audio);
+    assert_eq!(app.state.playlist.brush, None, "another source's pick drops the brush");
+    let (x, y) = empty(4);
+    let n = press(&mut app, x, y);
+    let c = clips(&app.state.session)[n];
+    assert_eq!((c.length, c.window), (source_len(&app.state.session, audio), None), "a fresh clip");
+    let (x, y) = on(g.clip_rect(&clips(&app.state.session)[2]));
+    press(&mut app, x, y);
+    pick_source(&mut app.state, audio);
+    let (x, y) = empty(5);
+    let n = press(&mut app, x, y);
+    let c = clips(&app.state.session)[n];
+    assert_eq!(
+        (c.length, c.window),
+        (288, Some((200.0, 1584.0))),
+        "the same source's pick keeps the length and window"
+    );
+    assert_eq!((c.fade_in(), c.fade_out()), (None, None), "but not the fades");
+
+    // A resize (its press made the clip's source current): the clip as it ends up.
+    let i = 3;
+    let r = clips(&app.state.session)[i];
+    app.state.playlist.source = Some(r.source);
+    arr_mut(&mut app.state.session).clips[i].length = 96;
+    drag_end(&mut app, PlDrag::ResizeR { x0: 0.0, orig: vec![(i, r)] }, grid);
+    let (x, y) = empty(6);
+    let n = press(&mut app, x, y);
+    let c = clips(&app.state.session)[n];
+    assert_eq!((c.source, c.length), (ClipSource::Pattern(1), 96), "the resized clip's length");
+}
+
+/// Rename... on an audio or automation clip renames its channel in the rack's name box; a pattern clip still edits
+/// its pattern's name in place.
+#[test]
+fn renaming_a_channel_clip_renames_its_channel() {
+    let mut app = app();
+    let ch = app.state.session.project.channels[1].index;
+    arr_mut(&mut app.state.session).clips.push(Clip::new(0, 96, 0, ClipSource::Channel(ch)));
+    let i = clips(&app.state.session).len() - 1;
+    assert_eq!(run(&mut app, Cmd::ClipRename(i)), None);
+    let b = app.state.pat_ui.name_box.as_mut().expect("the channel's name box opens");
+    assert_eq!(b.target, crate::patterns::BoxTarget::Rack(crate::rack::RBox::Channel(1)));
+    b.text = "Vocals".into();
+    crate::patterns::accept(&mut app.state);
+    assert_eq!(app.state.session.project.channels[1].name.as_deref(), Some("Vocals"));
+    assert_eq!(source_name(&app.state.session, ClipSource::Channel(ch)), "Vocals");
+}
+
+/// TOOLS ▸ Lock / Unlock all tracks (Haze's design): a track whose clips share one source is locked to it
+/// and Draw places that source there whatever is current; a track of mixed sources stays free; each is one undo
+/// step, and one that changes nothing makes none.
+#[test]
+fn lock_tracks_to_their_clips() {
+    let mut app = app();
+    let s = &mut app.state;
+    arr_mut(&mut s.session).clips.clear();
+    let (p1, p2) = (ClipSource::Pattern(1), ClipSource::Pattern(2));
+    arr_mut(&mut s.session).clips.extend([
+        Clip::new(0, 96, 0, p1),
+        Clip::new(384, 96, 0, p1),
+        Clip::new(0, 96, 1, p1),
+        Clip::new(96, 96, 1, p2),
+    ]);
+    s.playlist.source = Some(p2);
+    let steps = s.session.history.len();
+    assert_eq!(
+        run(&mut app, Cmd::LockClips(true)).as_deref(),
+        Some("Locked 1 track(s) to their clips; 1 with clips of several sources left unlocked")
+    );
+    let s = &mut app.state;
+    assert_eq!(
+        (track_info(&s.session, 0).unwrap().clip_lock, track_info(&s.session, 1).unwrap().clip_lock),
+        (Some(p1), None)
+    );
+    assert_eq!((source_for(s, 0), source_for(s, 1), source_for(s, 2)), (p1, p2, p2));
+    let i = place(s, 0, 768);
+    assert_eq!(clips(&s.session)[i].source, p1, "Draw on a locked track places its source");
+    let i = place(s, 2, 0);
+    assert_eq!(clips(&s.session)[i].source, p2);
+    assert_eq!(s.session.history.len(), steps + 1);
+    assert_eq!(run(&mut app, Cmd::LockClips(false)).as_deref(), Some("Unlocked 1 track(s)"));
+    assert!(track_info(&app.state.session, 0).unwrap().clip_lock.is_none());
+    let steps = app.state.session.history.len();
+    assert_eq!(run(&mut app, Cmd::LockClips(false)).as_deref(), Some("No track is locked to a clip"));
+    assert_eq!(app.state.session.history.len(), steps, "nothing to unlock: no step");
+    crate::history_ui::undo(&mut app.state);
+    assert_eq!(track_info(&app.state.session, 0).unwrap().clip_lock, Some(p1), "undo brings the lock back");
+}
+
+fn entry<'a>(m: &'a Popup, label: &str) -> &'a PItem {
+    m.items.iter().find(|i| i.label == label && !i.head).expect(label)
+}
+
+/// The picker's Chokes itself is the rack's (ui/channel-rack.md §18): ticked while the channel cuts itself, ticking
+/// takes the lowest free cut group, unticking clears it, and each is one undo step.
+#[test]
+fn picker_cut_itself() {
+    let mut app = app();
+    app.state.session.project.get_mut().channels[0].kind = model::ChannelKind::AudioClip;
+    let ch = app.state.session.project.channels[0].index;
+    let it = |app: &App| entry(&pick_menu(&app.state.session, ch, 0.0, 0.0), "Chokes itself").clone();
+    assert!(it(&app).enabled);
+    assert_eq!(it(&app).mark, Mark::Check(false));
+    let cmd = it(&app).cmd;
+    run(&mut app, cmd);
+    let m = &app.state.session.project.channels[0].misc;
+    assert_eq!((m.cut, m.cut_by), (1, 1));
+    assert_eq!(it(&app).mark, Mark::Check(true));
+    let cmd = it(&app).cmd;
+    run(&mut app, cmd);
+    let m = &app.state.session.project.channels[0].misc;
+    assert_eq!((m.cut, m.cut_by), (0, 0));
+    crate::history_ui::undo(&mut app.state);
+    assert_eq!(it(&app).mark, Mark::Check(true), "one undo step");
+}
+
+/// Edit sample... (Haze's design): greyed without a sample; with one, the sample goes into Tesla on the
+/// master track.
+#[test]
+fn picker_edit_sample_opens_tesla() {
+    let mut app = app();
+    app.state.session.plugins.effects = crate::plugins::builtin_effects();
+    app.state.session.project.get_mut().channels[0].kind = model::ChannelKind::AudioClip;
+    app.state.session.project.get_mut().channels[0].sample_path = None;
+    let ch = app.state.session.project.channels[0].index;
+    assert!(!entry(&pick_menu(&app.state.session, ch, 0.0, 0.0), "Edit sample...").enabled, "no sample");
+    let dir = std::env::temp_dir().join(format!("ls_edit_sample_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("Tone.wav");
+    let tone = haze_wave::sample::Sample::from_channels(
+        44100,
+        vec![vec![0.25; 4410], vec![-0.25; 4410]],
+        haze_wave::sample::Format::Int16,
+    );
+    std::fs::write(&file, haze_wave::wav::write(&tone, haze_wave::wav::Depth::Own)).unwrap();
+    app.state.session.project.get_mut().channels[0].sample_path = Some(file.to_string_lossy().into_owned());
+    let it = entry(&pick_menu(&app.state.session, ch, 0.0, 0.0), "Edit sample...").clone();
+    assert!(it.enabled);
+    assert_eq!(run(&mut app, it.cmd).as_deref(), Some("Tone.wav is in the audio editor"));
+    let Some(crate::mixer::FxReq::Create { track: 0, state: Some(st), .. }) =
+        app.state.session.fx_requests.last().cloned()
+    else {
+        panic!("{:?}", app.state.session.fx_requests)
+    };
+    let saved = haze_wave::state::from_plugin_state(&st).unwrap();
+    assert_eq!((saved.sample.frames(), saved.sample.rate), (4410, 44100));
+    assert_eq!(std::path::PathBuf::from(&saved.path), file);
+    assert_eq!(
+        app.state.session.project.channels[0].sample_path.as_deref(),
+        Some(file.to_string_lossy().as_ref()),
+        "the channel keeps its sample"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A channel's plugin window menu: Piano roll, Delete..., Rename, color and icon..., Change color... and Random
+/// color are the rack's channel entries.
+#[test]
+fn channel_window_menu_entries() {
+    use crate::app::Win;
+    let mut app = app();
+    let mut m = plugin_window_menu(1, false, 0.0, 0.0);
+    fill_plugin_window_menu(&app.state, 1, &mut m);
+    for label in ["Piano roll", "Delete...", "Rename, color and icon...", "Change color...", "Random color"] {
+        assert!(entry(&m, label).enabled, "{label}");
+    }
+    // Every entry of the menu's channel part works now.
+    assert_eq!(entry(&m, "Link all parameters...").cmd, Cmd::Remote(crate::remote::RCmd::LinkAll(1)));
+    assert_eq!(entry(&m, "Save channel state as...").cmd, Cmd::ChannelState(crate::channel_states::CsCmd::Save(1)));
+    assert_eq!(entry(&m, "Browse channel states").cmd, Cmd::ChannelState(crate::channel_states::CsCmd::Browse));
+    assert_eq!(entry(&m, "Change icon...").children.len(), 1 + ICONS.len());
+    run(&mut app, entry(&m, "Piano roll").cmd.clone());
+    assert!(app.state.shown(Win::PianoRoll));
+    assert_eq!(app.state.selected_channel, 1);
+    let before = app.state.session.project.channels[1].color;
+    run(&mut app, entry(&m, "Random color").cmd.clone());
+    assert_ne!(app.state.session.project.channels[1].color, before);
+    run(&mut app, entry(&m, "Rename, color and icon...").cmd.clone());
+    assert!(app.state.pat_ui.name_box.is_some(), "the name box opens");
+    app.state.pat_ui.name_box = None;
+    run(&mut app, entry(&m, "Change color...").cmd.clone());
+    assert!(app.state.pat_ui.name_box.as_ref().is_some_and(|b| b.palette), "with its palette");
+    app.state.pat_ui.name_box = None;
+    run(&mut app, entry(&m, "Delete...").cmd.clone());
+    assert!(app.state.rack.pending_delete.is_some() || app.state.rack.delete_now.is_some(), "asks first");
+}
+
+/// An effect slot's window menu: Replace ▸, Delete... and Rename, color and icon... act on that slot, whichever
+/// mixer track is selected; the channel entries stay greyed.
+#[test]
+fn slot_window_menu_entries() {
+    let mut app = app();
+    app.state.session.plugins.effects = crate::plugins::builtin_effects();
+    app.state.plugdb.rebuild(&app.state.session.plugins);
+    let (t, k) = (3u16, 2u8);
+    crate::edit::mixer::track_mut(&mut app.state.session, t).unwrap().slots[usize::from(k)] =
+        Some(crate::plugins::new_slot("Test FX"));
+    app.state.selected_mixer = 5;
+    let key = crate::plugins::fx_key(t, k);
+    let mut m = plugin_window_menu(key, false, 0.0, 0.0);
+    fill_plugin_window_menu(&app.state, key, &mut m);
+    // As in the original: no Piano roll and no Channel column.
+    for label in ["Piano roll", "Save channel state as...", "Browse channel states", "Route to free mixer track"] {
+        assert!(!m.items.iter().any(|i| i.label == label), "{label}");
+    }
+    assert!(!m.items.iter().any(|i| i.col));
+    assert_eq!(entry(&m, "Link all parameters...").cmd, Cmd::Remote(crate::remote::RCmd::LinkAll(key)));
+    // Change icon... ▸: the slot's icon, its window's title draws it.
+    let star = entry(&m, "Change icon...").children.iter().find(|i| i.label == "Star").unwrap().cmd.clone();
+    run(&mut app, star);
+    assert_eq!(window_icon(&app.state.session.project, key), Some(crate::icons::Icon::Star));
+    // Change color... ▸ and Random color: the slot's colour, on that slot.
+    let change = entry(&m, "Change color...");
+    assert!(change.enabled && change.children.len() > 1);
+    let red = change
+        .children
+        .iter()
+        .find(|i| i.cmd != Cmd::Nothing && i.label != change.children[0].label)
+        .unwrap()
+        .cmd
+        .clone();
+    run(&mut app, red);
+    let c = crate::mixer::slot_colors_of(&app.state.session.project).get(&(t, k)).copied();
+    assert!(c.is_some(), "a colour on slot {k} of track {t}");
+    run(&mut app, entry(&m, "Random color").cmd.clone());
+    assert!(crate::mixer::slot_colors_of(&app.state.session.project).get(&(t, k)).is_some_and(|&r| Some(r) != c));
+    app.state.selected_mixer = 5;
+    // Replace ▸: the effects, into this slot.
+    fn leaf(items: &[PItem]) -> Option<&PItem> {
+        items.iter().find_map(|i| {
+            if i.children.is_empty() { matches!(i.cmd, Cmd::SlotWin(..)).then_some(i) } else { leaf(&i.children) }
+        })
+    }
+    let replace = entry(&m, "Replace");
+    assert!(replace.enabled && !replace.children.is_empty());
+    let Some(Cmd::SlotWin(3, inner)) = leaf(&replace.children).map(|i| i.cmd.clone()) else {
+        panic!("an effect to pick")
+    };
+    assert!(matches!(*inner, Cmd::Plugin(crate::plugin_menu::PlugCmd::Effect { slot: Some(2), .. })), "{inner:?}");
+    run(&mut app, entry(&m, "Rename, color and icon...").cmd.clone());
+    assert_eq!(app.state.playlist.edit.as_ref().map(|e| e.target.clone()), Some(EditTarget::SlotName(t, k)));
+    app.state.playlist.edit = None;
+    run(&mut app, entry(&m, "Delete...").cmd.clone());
+    assert!(
+        crate::edit::mixer::track(&app.state.session, t).unwrap().slots[usize::from(k)].is_none(),
+        "the slot is cleared"
+    );
+    assert_eq!(app.state.selected_mixer, 5, "the selection stays");
+    crate::history_ui::undo(&mut app.state);
+    assert!(crate::edit::mixer::track(&app.state.session, t).unwrap().slots[usize::from(k)].is_some(), "one undo step");
+}
+
+/// Change icon... (Haze's design, ui/plugin-window.md "Change icon"): the picker's and the window menu's
+/// submenu set the channel's icon, ticked there; the picker item and the clips draw it, it follows the channel when
+/// rows move, None clears it.
+#[test]
+fn change_icon() {
+    let mut app = app();
+    app.state.session.control.settle(app.state.session.project.get_mut());
+    app.state.session.project.get_mut().channels[0].kind = model::ChannelKind::AudioClip;
+    let ch = app.state.session.project.channels[0].index;
+    let menu = |app: &App| entry(&pick_menu(&app.state.session, ch, 0.0, 0.0), "Change icon...").clone();
+    let m = menu(&app);
+    assert!(m.enabled && m.children[0].label == "None" && m.children[0].mark == Mark::Check(true));
+    let keys = m.children.iter().find(|i| i.label == "Keys").unwrap().cmd.clone();
+    run(&mut app, keys);
+    assert_eq!(window_icon(&app.state.session.project, 0), Some(crate::icons::Icon::PianoRoll));
+    assert_eq!(menu(&app).children.iter().find(|i| i.label == "Keys").unwrap().mark, Mark::Check(true));
+    // The window menu shows the same choice.
+    let mut w = plugin_window_menu(0, false, 0.0, 0.0);
+    fill_plugin_window_menu(&app.state, 0, &mut w);
+    assert_eq!(
+        entry(&w, "Change icon...").children.iter().find(|i| i.label == "Keys").unwrap().mark,
+        Mark::Check(true)
+    );
+    // It belongs to the channel, not the row.
+    app.state.session.project.get_mut().channels.swap(0, 1);
+    assert_eq!(window_icon(&app.state.session.project, 1), Some(crate::icons::Icon::PianoRoll));
+    assert_eq!(window_icon(&app.state.session.project, 0), None);
+    run(&mut app, Cmd::SetIcon(1, None));
+    assert!(crate::playlist::icons(&app.state.session.project).is_empty());
+}
+
+/// The window menu's CPU entries (ui/plugin-window.md "CPU"): ticked from the plugin's switches, each flip one undo
+/// step, for a plugin channel and an effect slot (whose switches follow it when it moves); greyed for a sampler.
+#[test]
+fn window_menu_cpu_switches() {
+    let mut app = app();
+    let menu = |app: &App, key: usize| {
+        let mut m = plugin_window_menu(key, false, 0.0, 0.0);
+        fill_plugin_window_menu(&app.state, key, &mut m);
+        m
+    };
+    app.state.session.control.settle(app.state.session.project.get_mut());
+    app.state.session.project.get_mut().channels[1].kind = model::ChannelKind::Sampler;
+    for label in ["Allow threaded processing", "Auto-bypass when silent"] {
+        assert!(!entry(&menu(&app, 1), label).enabled, "{label}: a sampler hosts no plugin");
+    }
+    app.state.session.project.get_mut().channels[1].kind = model::ChannelKind::Plugin;
+    let m = menu(&app, 1);
+    assert_eq!(entry(&m, "Allow threaded processing").mark, Mark::Check(true));
+    assert_eq!(entry(&m, "Auto-bypass when silent").mark, Mark::Check(false));
+    run(&mut app, entry(&m, "Auto-bypass when silent").cmd.clone());
+    let cpu = app.state.session.project.channels[1].misc.cpu;
+    assert_eq!((cpu.threaded, cpu.smart_disable), (true, true));
+    assert_eq!(entry(&menu(&app, 1), "Auto-bypass when silent").mark, Mark::Check(true));
+    assert!(
+        crate::history::edit_label(&app.state.session, false).to_lowercase().contains("auto-bypass when silent"),
+        "the step's name"
+    );
+    crate::history_ui::undo(&mut app.state);
+    assert!(!app.state.session.project.channels[1].misc.cpu.smart_disable, "one undo step");
+
+    let (t, k) = (3u16, 2u8);
+    crate::edit::mixer::track_mut(&mut app.state.session, t).unwrap().slots[usize::from(k)] =
+        Some(crate::plugins::new_slot("Test FX"));
+    let key = crate::plugins::fx_key(t, k);
+    let cmd = entry(&menu(&app, key), "Allow threaded processing").cmd.clone();
+    run(&mut app, cmd);
+    assert!(!crate::edit::mixer::track(&app.state.session, t).unwrap().slot_cpu[usize::from(k)].threaded);
+    assert_eq!(entry(&menu(&app, key), "Allow threaded processing").mark, Mark::Check(false));
+    app.state.selected_mixer = t;
+    run(&mut app, Cmd::Mixer(crate::mixer::MCmd::SlotMove(k, 1)));
+    let m = crate::edit::mixer::track(&app.state.session, t).unwrap();
+    assert_eq!((m.slot_cpu[2].threaded, m.slot_cpu[3].threaded), (true, false), "the switches follow the plugin");
+    crate::history_ui::undo(&mut app.state);
+    crate::history_ui::undo(&mut app.state);
+    assert!(crate::edit::mixer::track(&app.state.session, t).unwrap().slot_cpu.iter().all(|c| c.threaded));
+}

@@ -1,0 +1,293 @@
+use super::*;
+
+/// Icon keys from here up to `plugins::FX_KEY` are mixer tracks: `TRACK_ICON_KEY + track` (no rack has that many rows).
+pub const TRACK_ICON_KEY: usize = 1 << 23;
+
+/// The owner of an icon `key`: a rack row, a mixer track (`TRACK_ICON_KEY + track`) or an `fx_key`.
+pub(super) fn icon_owner(p: &model::Project, key: usize) -> Option<IconOwner> {
+    match crate::plugins::fx_of(key) {
+        Some((t, k)) => Some(IconOwner::Slot(t, k)),
+        None if key >= TRACK_ICON_KEY => Some(IconOwner::Track((key - TRACK_ICON_KEY) as u16)),
+        None => p.channels.get(key).map(|c| IconOwner::Channel(c.id.0)),
+    }
+}
+
+/// The icon chosen for `key` (a rack row, a mixer track's `TRACK_ICON_KEY + track` or an `fx_key`), if any.
+pub fn window_icon(p: &model::Project, key: usize) -> Option<crate::icons::Icon> {
+    icon_of(p, icon_owner(p, key)?)
+}
+
+/// Every icon chosen, by owner.
+#[cfg(test)]
+pub fn icons(p: &model::Project) -> HashMap<IconOwner, crate::icons::Icon> {
+    let mut v = HashMap::new();
+    for c in &p.channels {
+        if let Some(i) = icon_of(p, IconOwner::Channel(c.id.0)) {
+            v.insert(IconOwner::Channel(c.id.0), i);
+        }
+    }
+    for m in &p.mixer {
+        if let Some(i) = icon_of(p, IconOwner::Track(m.index)) {
+            v.insert(IconOwner::Track(m.index), i);
+        }
+        for k in 0..10u8 {
+            if let Some(i) = icon_of(p, IconOwner::Slot(m.index, k)) {
+                v.insert(IconOwner::Slot(m.index, k), i);
+            }
+        }
+    }
+    v
+}
+
+/// Sets (or with `None` clears) the icon of `key`. A container member's icon is part of its container's state: one undo
+/// step.
+pub(super) fn set_icon(s: &mut State, key: usize, icon: Option<usize>) {
+    if let Some((t, k, id)) = crate::edit::container::of_key(&s.session, key) {
+        let icon = icon.and_then(|i| ICONS.get(i)).map(|&(_, i)| i);
+        crate::container_ui::edit_own(s, t, k, id, crate::container::ICON, |m| m.icon = icon);
+        return;
+    }
+    let Some(owner) = icon_owner(&s.session.project, key) else { return };
+    put_icon(&mut s.session, owner, icon.and_then(|i| ICONS.get(i)).map(|&(_, i)| i));
+}
+
+/// The clip drawn during a drag, or its committed value.
+pub fn display_clip<'a>(s: &'a State, index: usize, clip: &'a Clip) -> &'a Clip {
+    s.playlist.move_preview.get(&index).unwrap_or(clip)
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Geometry
+
+/// Height of a member row of a collapsed group: a thin strip showing its clips as bars (§6a).
+pub const STRIP_H: f32 = 6.0;
+
+/// Horizontal scroll extent in project bars, with room beyond both the song and the viewport.
+pub fn scroll_extent(last_bar: f32, scroll: f32, view: f32, bar_px: f32) -> f32 {
+    let visible_end = (scroll + view) / bar_px.max(f32::MIN_POSITIVE);
+    (last_bar.max(visible_end).ceil() + 16.0).max(100.0)
+}
+
+/// `v` on the grid of 1/256 px that scrolled positions are drawn at (`PGeom::xs`).
+pub fn snap64(v: f64) -> f64 {
+    (v * 256.0 + 0.5).floor() / 256.0
+}
+
+/// [`snap64`] as a drawing coordinate.
+pub fn snap(v: f64) -> f32 {
+    snap64(v) as f32
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Time markers (§7a)
+
+/// Add one every `n` bars (§7a): "<base> #1", "<base> #2" … every `n` bars from the time selection's start until its
+/// end, over the whole song without one (OS).
+pub(super) fn add_every(s: &mut State, n: u32, base: &str) {
+    let end = clips(&s.session).iter().map(|c| c.end()).max().unwrap_or(0);
+    let (a, b) = s.playlist.range.unwrap_or((0, end));
+    let step = (bar(&s.session) * n).max(1);
+    let all = (a..b)
+        .step_by(step as usize)
+        .enumerate()
+        .map(|(k, t)| TimeMarker::new(t, &format!("{base} #{}", k + 1)))
+        .collect();
+    add_markers(s, all);
+}
+
+/// Markers `all` added, one step.
+pub(super) fn add_markers(s: &mut State, all: Vec<TimeMarker>) {
+    let commands =
+        all.iter().map(|m| Command::AddMarker { marker: crate::control::command::MarkerIn::of(m) }).collect();
+    if let Some(e) = arr_apply(s, ARRANGER_EDIT, commands) {
+        s.message = Some(e);
+    }
+}
+
+/// Marker `i`'s id, for a command.
+pub(super) fn marker_id(s: &mut State, i: usize) -> Option<u32> {
+    if markers(&s.session).iter().any(|m| m.id.is_none()) {
+        crate::control_ui::settle_ids(s);
+    }
+    markers(&s.session).get(i).map(|m| m.id.0)
+}
+
+/// `Command::SetMarker` on marker `i` setting nothing yet.
+pub(super) fn marker_cmd(s: &mut State, i: usize) -> Option<Command> {
+    Some(Command::SetMarker {
+        marker: marker_id(s, i)?,
+        position: None,
+        name: None,
+        kind: None,
+        numerator: None,
+        denominator: None,
+    })
+}
+
+/// The current clip source (the current pattern unless another was picked).
+pub fn source(s: &State) -> ClipSource {
+    s.playlist.source.unwrap_or(ClipSource::Pattern(s.pattern().max(1)))
+}
+
+/// The source Draw and Paint place on `track`: the one it is locked to, else the current one (`source`).
+pub fn source_for(s: &State, track: u16) -> ClipSource {
+    track_info(&s.session, track).and_then(|t| t.clip_lock).unwrap_or_else(|| source(s))
+}
+
+/// A clicked playlist clip's animation key.
+pub fn clip_key(i: usize) -> u64 {
+    crate::motion::key((2u8, i))
+}
+
+/// The playlist's snap setting with Main read as the global snap (§4); Events and Markers have no unit, as (none).
+pub fn grid_snap(s: &State) -> Snap {
+    s.playlist.snap.grid(s.global_snap.now).unwrap_or(Snap::None)
+}
+
+/// `sn`'s unit in ticks in the playlist: as [`Snap::ticks`], but a bar is the project's (its time signature).
+pub fn snap_ticks(s: &State, sn: Snap, bar_w: f32) -> u32 {
+    match sn {
+        Snap::Bar => s.session.project.bar_ticks(),
+        sn => sn.ticks(ppq(&s.session), bar_w),
+    }
+}
+
+/// The playlist's current snap unit in ticks at the zoom `bar_w` ([`snap_ticks`]).
+pub fn snap_unit(s: &State, bar_w: f32) -> u32 {
+    snap_ticks(s, grid_snap(s), bar_w)
+}
+
+/// Events and Markers catch a target this close: in FL's playlist a click 6.4 px from a marker landed on it, 7.6 and
+/// 8.4 px away on the tick under the pointer (ui/playlist.md §4).
+pub(super) const CATCH_PX: f32 = 7.0;
+
+/// What Events and Markers catch in the playlist: its time markers (measured), or the starts and ends of the
+/// arrangement's clips (`skip`: clips being dragged; Haze's reading of the piano roll's rule); the one nearest
+/// `tick` within 7 px.
+pub(super) fn catch(s: &State, g: &PGeom, tick: f32, skip: &[usize]) -> Option<u32> {
+    let mut best: Option<(u32, f32)> = None;
+    let mut consider = |t: u32| {
+        let px = (t as f32 - tick).abs() * g.ppt;
+        if px <= CATCH_PX && best.is_none_or(|(_, old)| px < old) {
+            best = Some((t, px));
+        }
+    };
+    match s.playlist.snap {
+        EditorSnap::Events => {
+            let excluded: Option<std::collections::HashSet<usize>> =
+                (skip.len() >= 16).then(|| skip.iter().copied().collect());
+            for (i, c) in clips(&s.session).iter().enumerate() {
+                if excluded.as_ref().map_or_else(|| skip.contains(&i), |set| set.contains(&i)) {
+                    continue;
+                }
+                consider(c.position);
+                consider(c.end());
+            }
+        }
+        EditorSnap::Markers => markers(&s.session).iter().for_each(|m| consider(m.position)),
+        _ => return None,
+    }
+    best.map(|(t, _)| t)
+}
+
+/// Where a click at `tick` lands (§4): the nearest unit (Cell: the start of the cell it is in), the tick under the
+/// pointer for (none); under Events and Markers a clip edge or marker within 7 px, else the tick. Alt: no snapping.
+pub fn snap_place(s: &State, g: &PGeom, tick: f32, alt: bool) -> u32 {
+    let t = tick.max(0.0);
+    if !alt && let Some(c) = catch(s, g, t, &[]) {
+        return c;
+    }
+    let sn = grid_snap(s);
+    if alt || sn == Snap::None {
+        return t as u32;
+    }
+    let bars = Bars::new(&s.session);
+    if sn == Snap::Bar {
+        return bars.nearest(t);
+    }
+    // Units count from the start of the bar the tick is in (the same as from 0 while every bar is a multiple of it).
+    let u = snap_ticks(s, sn, g.bar_w);
+    let o = bars.floor(t as u32);
+    let r = t - o as f32;
+    o + if sn == Snap::Cell { r as u32 / u * u } else { (r / u as f32).round() as u32 * u }
+}
+
+/// The song position set on the ruler: down to the unit (Alt: the tick under the pointer).
+pub(super) fn snap_down(s: &State, g: &PGeom, tick: f32, alt: bool) -> u32 {
+    let t = tick.max(0.0) as u32;
+    if alt {
+        return t;
+    }
+    if let Some(c) = catch(s, g, tick.max(0.0), &[]) {
+        return c;
+    }
+    let o = Bars::new(&s.session).floor(t);
+    let u = snap_unit(s, g.bar_w);
+    t - (t - o) % u
+}
+
+/// The ruler follows the nearest grid line, with Alt placing the cursor at the nearest tick.
+pub(super) fn song_position_at(s: &State, g: &PGeom, x: f32, alt: bool) -> u32 {
+    let tick = g.tick_at(x).max(0.0);
+    if alt { tick.round() as u32 } else { snap_place(s, g, tick, false) }
+}
+
+/// A drag's delta for the edge at `from` (a moved clip's start, a resized edge): under Events and Markers the edge goes
+/// to a clip edge or marker within 7 px (`skip`: the dragged clips); otherwise [`snap_delta`].
+pub(super) fn snap_edge(s: &State, g: &PGeom, from: u32, dt: f32, alt: bool, skip: &[usize]) -> i64 {
+    if alt {
+        return snap_delta(s, g, dt, true);
+    }
+    match catch(s, g, from as f32 + dt, skip) {
+        Some(c) if !alt => i64::from(c) - i64::from(from),
+        _ => snap_delta(s, g, dt, alt),
+    }
+}
+
+/// Snap a tick delta to the nearest snap unit.
+pub fn snap_delta(s: &State, g: &PGeom, dt: f32, alt: bool) -> i64 {
+    if alt {
+        return dt.round() as i64;
+    }
+    let u = snap_unit(s, g.bar_w) as f32;
+    ((dt / u).round() * u) as i64
+}
+
+/// Place a clip of the current source on `track` at `tick`; returns its index. With a brush of that source the clip
+/// is a copy of it (§3): every property but its place, mute, group and selection.
+pub fn place(s: &mut State, track: u16, tick: u32) -> usize {
+    let src = source_for(s, track);
+    let brush = brush(s);
+    place_in(&mut s.session, src, track, tick, brush)
+}
+
+/// The clip brush as the session's `place_in` takes it.
+pub fn brush(s: &State) -> Option<crate::edit::playlist::Brush> {
+    s.playlist.brush.map(|c| (c, s.playlist.brush_whole))
+}
+
+/// The brush's source and the length its next clip gets (the one-click take, `one_click::tick_in`).
+pub fn brush_len(s: &State) -> Option<(ClipSource, u32)> {
+    let b = s.playlist.brush?;
+    Some((b.source, if s.playlist.brush_whole { source_len(&s.session, b.source) } else { b.length }))
+}
+
+/// Clip `c` becomes the brush (§3).
+pub fn set_brush(s: &mut State, c: Clip) {
+    s.playlist.brush_whole = c.window.is_none() && c.length == source_len(&s.session, c.source);
+    s.playlist.brush = Some(c);
+}
+
+/// A source picked in the picker becomes the current one. The brush keeps only its length and window when it is of
+/// that source (no fades, no gain), and goes when it is of another (FL, measured for issue #381; spec:
+/// ui/playlist.md §3).
+pub fn pick_source(s: &mut State, src: ClipSource) {
+    s.playlist.source = Some(src);
+    if let ClipSource::Pattern(n) = src {
+        s.set_pattern(n);
+    }
+    s.playlist.brush = match s.playlist.brush {
+        Some(b) if b.source == src => Some(Clip { window: b.window, ..fresh_clip(&s.session, src, b.length) }),
+        _ => None,
+    };
+}

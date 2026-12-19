@@ -1,0 +1,162 @@
+use super::*;
+
+pub struct PlaylistState {
+    /// Transient positions during a move. The project is updated once on release.
+    pub move_preview: std::collections::HashMap<usize, Clip>,
+    /// Smoothed pre-insert audio-clip levels, indexed by Playlist track.
+    pub lights: Vec<f32>,
+    pub light_at: Option<std::time::Instant>,
+    /// The automation points' edit or drag under way (`auto_begin`): its step's name, the channel and its points before.
+    pub auto_before: Option<(&'static str, u16, Vec<AutoPoint>)>,
+    /// Commands `arr_commit` applies before the clips' (`arr_commit_first`).
+    pub arr_first: Vec<Command>,
+    /// The edit or drag under way (`arr_begin`): its step's name and the shown arrangement's clips and markers before.
+    pub arr_before: Option<(&'static str, Vec<Clip>, Vec<TimeMarker>)>,
+    pub tool: PlTool,
+    /// The magnet's setting (§4); Main follows the global snap (spec: ui/global-snap.md).
+    pub snap: EditorSnap,
+    /// The current clip source (what Draw / Paint place); `None` = the current pattern.
+    pub source: Option<ClipSource>,
+    pub picker: PickKind,
+    /// Picker list scroll, pixels.
+    pub pick_scroll: f32,
+    /// Picker item pitch of each list (patterns, audio clips, automation clips), pixels: a right-drag on the picker's
+    /// scroll bar resizes the shown list's (`set_pick_row`).
+    pub pick_rows: [f32; 3],
+    /// Selected clips (indices into the first arrangement's clips).
+    pub sel: Vec<usize>,
+    /// Selected track (Ctrl+Up / Down, header click).
+    pub track: u16,
+    /// The ▸ menu's Quantize song jumps (§7a): a move of the song position while the song plays waits for the next
+    /// beat (1), bar (2), 2, 4 or 8 bars (3 to 5); 0 = Off. Kept for the session only (Haze's choice).
+    pub jump_quantize: u8,
+    /// Add key marker ▸ (§7a): the Root note radio (0 = C) and the scale last added (a place in `model::SCALES`,
+    /// −1 Default, −2 Black notes), which the list checks. Kept for the session only (Haze's choice).
+    pub key_root: u8,
+    pub key_scale: i32,
+    /// Time selection (ticks).
+    pub range: Option<(u32, u32)>,
+    pub clipboard: Vec<Clip>,
+    pub overlay: Option<Overlay>,
+    pub popup: Option<Popup>,
+    pub edit: Option<TextEdit>,
+    /// The value box's mode last accepted: normalized (spec: ui/type-in-value.md §3).
+    pub typein_norm: bool,
+    /// Soloed track: its own state and the others' before the solo.
+    pub solo: Option<(u16, Vec<bool>)>,
+    /// Zoom tool: the view before "zoom out" (bar width, scroll x, scroll y).
+    pub zoom_back: Option<(f32, f32, f32)>,
+    /// Automation or audio clip under the mouse (its points / handles are drawn).
+    pub hover_clip: Option<usize>,
+    /// The audio clip handle under the mouse (drawn highlighted).
+    pub hover_handle: Option<Handle>,
+    /// Where the arrangement name sits in the title bar (its rename box opens there).
+    pub arr_anchor: (f32, f32),
+    /// The step of the arrangement just added or cloned, whose name box is open: the name typed joins that step, one
+    /// step as in FL (spec: ui/undo-steps.md).
+    pub arr_added: Option<u64>,
+    /// Stretch mode (Shift+M, §9b): resizing an audio clip stretches it; while a resize runs, how many beats each
+    /// audio clip's channel's whole sample lasted when it started.
+    pub stretch: bool,
+    pub stretch_base: Vec<(u16, f64)>,
+    /// The clip brush (spec: ui/playlist.md §3, issue #381): the last clip clicked or resized. New clips of its source
+    /// are placed / painted as copies of it (length, window, fades, gain), not of its mute ([`place`]); picking its
+    /// source in the picker keeps only its length and window ([`pick_source`]).
+    pub brush: Option<Clip>,
+    /// The brush showed its whole source: new clips take the source's length as it is then (a pattern that grew).
+    pub brush_whole: bool,
+    /// Track row pitch (vertical zoom: Alt+wheel; saved in the project's playlist view).
+    pub row_h: f32,
+    /// Last header click (track, time) for double-click rename.
+    pub last_header: Option<(u16, std::time::Instant)>,
+    /// Last left click on an audio clip (clip, time): a second one soon after opens its sampler.
+    pub last_clip: Option<(usize, std::time::Instant)>,
+    /// Last left click in the ruler: a second one soon after clears the time selection.
+    pub last_ruler: Option<std::time::Instant>,
+    /// Performance mode's progress displays on the zone's clips and in the track headers, and whether Ctrl+click
+    /// triggers a +Scene instead of a Scene (spec: ui/performance-mode.md §3, §3a).
+    pub perf_clip_progress: bool,
+    pub perf_track_progress: bool,
+    pub perf_plus_scene: bool,
+    /// A Performance mode MIDI note's velocity picks the slot's sub-clip (§3a).
+    pub perf_velocity_subclips: bool,
+}
+
+impl Default for PlaylistState {
+    fn default() -> Self {
+        PlaylistState {
+            move_preview: std::collections::HashMap::new(),
+            lights: Vec::new(),
+            light_at: None,
+            auto_before: None,
+            arr_first: Vec::new(),
+            arr_before: None,
+            tool: PlTool::Draw,
+            snap: EditorSnap::Main,
+            source: None,
+            picker: PickKind::Pattern,
+            pick_scroll: 0.0,
+            pick_rows: [PICK_ROW; 3],
+            sel: Vec::new(),
+            track: 0,
+            jump_quantize: 0,
+            key_root: 0,
+            key_scale: -2,
+            range: None,
+            clipboard: Vec::new(),
+            overlay: None,
+            popup: None,
+            edit: None,
+            typein_norm: false,
+            solo: None,
+            zoom_back: None,
+            hover_clip: None,
+            hover_handle: None,
+            arr_anchor: (300.0, 90.0),
+            arr_added: None,
+            stretch: false,
+            stretch_base: Vec::new(),
+            brush: None,
+            brush_whole: false,
+            row_h: ROW_H,
+            last_header: None,
+            last_clip: None,
+            last_ruler: None,
+            perf_clip_progress: true,
+            perf_track_progress: false,
+            perf_plus_scene: false,
+            perf_velocity_subclips: true,
+        }
+    }
+}
+
+impl PlaylistState {
+    /// Advance the lights by elapsed time using peaks from the playback feeder.
+    pub fn update_lights(&mut self, peaks: &[f32], now: std::time::Instant) -> bool {
+        let dt = self.light_at.map_or(1.0 / 60.0, |t| now.saturating_duration_since(t).as_secs_f32());
+        self.light_at = Some(now);
+        self.lights.resize(self.lights.len().max(peaks.len()), 0.0);
+        let mut changed = false;
+        for (i, v) in self.lights.iter_mut().enumerate() {
+            let next = ui::kit::signal_light(*v, peaks.get(i).copied().unwrap_or(0.0), dt);
+            changed |= (next - *v).abs() >= 0.001 || (next == 0.0 && *v != 0.0);
+            *v = next;
+        }
+        changed
+    }
+
+    pub fn lights_fading(&self) -> bool {
+        self.lights.iter().any(|&v| v > 0.0)
+    }
+    /// Forget everything tied to the previous project (keeps tool, snap and the picker's item sizes; the track height
+    /// comes with the project, `load_view`).
+    pub fn reset(&mut self) {
+        let (tool, snap, pick_rows) = (self.tool, self.snap, self.pick_rows);
+        *self = PlaylistState { tool, snap, pick_rows, ..PlaylistState::default() };
+    }
+
+    /// The shown picker list's item pitch.
+    pub fn pick_row(&self) -> f32 {
+        self.pick_rows[self.picker as usize]
+    }
+}
