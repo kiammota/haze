@@ -68,21 +68,21 @@ pub fn has_recreation(id: &str) -> bool {
 }
 
 /// Whether a hosted plugin is saved inside the wrapper: CLAP, VST3 and VST2 plugins from plugin files, and the built-in
-/// effects that have no file plugin of their own to be saved as (`plugins::LINKED_EFFECTS`).
+/// plugins that have no file plugin of their own to be saved as (`plugins::is_linked_wrapped`).
 pub fn is_wrapped(d: &Descriptor) -> bool {
     #[cfg(any(test, feature = "test-util"))]
     if WRAP_BUILTINS.with(|w| w.get()) {
         return matches!(d.format, Format::Clap | Format::Vst3 | Format::Vst2);
     }
     matches!(d.format, Format::Clap | Format::Vst3 | Format::Vst2)
-        && (!is_builtin(d) || crate::plugins::LINKED_EFFECTS.contains(&d.name.as_str()))
+        && (!is_builtin(d) || crate::plugins::is_linked_wrapped(&d.name))
 }
 
-/// The project-file identity of a hosted plugin with its saved state. A built-in effect with no file plugin of its own
-/// (`plugins::LINKED_EFFECTS`) names its CLAP bundle in the per-user CLAP folder, where `bundle-plugins --install` puts
+/// The project-file identity of a hosted plugin with its saved state. A built-in plugin with no file of its own
+/// names its CLAP bundle in the per-user CLAP folder, where the packaging script installs
 /// it: the wrapper takes the format from the file's extension, and another host can find the bundle there.
 pub fn plugin_ref(d: &Descriptor, state: Vec<u8>) -> PluginRef {
-    let path = if is_builtin(d) && crate::plugins::LINKED_EFFECTS.contains(&d.name.as_str()) {
+    let path = if is_builtin(d) && crate::plugins::is_linked_wrapped(&d.name) {
         let file = format!("{}.clap", d.name);
         clap::standard_dirs().into_iter().next().map_or_else(|| file.clone().into(), |dir| dir.join(&file))
     } else {
@@ -699,16 +699,72 @@ pub fn plugin_paste_in(s: &mut crate::session::Session, row: usize, index: usize
 mod tests {
     use super::*;
 
-    /// Every Lemon effect is compiled in: `FILE_MAPPED`, then `LINKED_EFFECTS` in that order, each an effect from this program.
+    /// Every enabled built-in effect appears in catalog order and is hosted by this program.
     #[test]
     fn every_lemon_effect_is_built_in() {
         let fx = crate::plugins::builtin_effects();
         let names: Vec<&str> = fx.iter().map(|a| a.desc.name.as_str()).collect();
-        let want: Vec<&str> = crate::plugins::FILE_MAPPED.into_iter().chain(crate::plugins::LINKED_EFFECTS).collect();
+        use crate::plugins::*;
+        let features = [
+            (HAZE_EQ, cfg!(feature = "stock-parametric-eq-2")),
+            (HAZE_COMP, cfg!(feature = "stock-limiter")),
+            (HAZE_VERB, cfg!(feature = "stock-reverb")),
+            (HAZE_LAY, cfg!(feature = "stock-delay")),
+            (HAZE_CLIP, cfg!(feature = "stock-soft-clipper")),
+            (HAZE_FILTER, cfg!(feature = "stock-filter")),
+            (HAZE_WAVE, true),
+            (HAZE_PEAK, cfg!(feature = "stock-peak-controller")),
+            (HAZE_TUNE, cfg!(feature = "stock-vocal-tune")),
+            (HAZE_SATURATE, cfg!(feature = "stock-haze-saturate")),
+        ];
+        let catalog: Vec<&str> = FILE_MAPPED.into_iter().chain(LINKED_EFFECTS).collect();
+        assert_eq!(features.map(|(name, _)| name).as_slice(), catalog);
+        let want: Vec<&str> = features.into_iter().filter_map(|(name, enabled)| enabled.then_some(name)).collect();
         assert_eq!(names, want);
         for a in &fx {
             assert!(is_builtin(&a.desc), "{}", a.desc.name);
             assert_eq!(a.desc.kind, host::Kind::Effect, "{}", a.desc.name);
+        }
+    }
+
+    /// Linked instruments and effects retain their own state through the project wrapper.
+    #[cfg(all(feature = "stock-hazeum", feature = "stock-haze-saturate"))]
+    #[test]
+    fn hazeum_and_saturation_round_trip_as_wrapped_plugins() {
+        use crate::plugins::{fx_key, Plugins, HAZEUM, HAZE_SATURATE};
+        let mut plugins = Plugins::builtins();
+        let mut project = crate::projects::test_project();
+        let row = crate::projects::add_plugin_channel(&mut project, HAZEUM);
+        project.mixer[3].slots[2] = Some(SlotPlugin { id: model::Id::NONE, name: HAZE_SATURATE.into(), state: vec![] });
+        plugins.create(row, plugins.index_of(HAZEUM).unwrap()).unwrap();
+        plugins.create_effect(3, 2, plugins.effect_index(HAZE_SATURATE).unwrap(), None).unwrap();
+        let keys = [row, fx_key(3, 2)];
+        let mut values = Vec::new();
+        for key in keys {
+            let hosted = &plugins.hosted[&key];
+            let mut plugin = hosted.plugin.lock().unwrap();
+            let parameter = (0..plugin.param_count())
+                .filter_map(|i| plugin.param_info(i))
+                .find(|p| !p.read_only && !p.hidden && p.steps == 0)
+                .expect("continuous parameter");
+            assert!(plugin.set_param(parameter.id, 0.73));
+            plugin.flush_pending();
+            values.push((parameter.id, plugin.param_value(parameter.id).unwrap()));
+        }
+        store_hosted(&mut project, &plugins);
+        let refs = [
+            wrapped_channel(&project.channels[row]).unwrap(),
+            wrapped_slot(project.mixer[3].slots[2].as_ref().unwrap()).unwrap(),
+        ];
+        assert_eq!((refs[0].name.as_str(), refs[1].name.as_str()), (HAZEUM, HAZE_SATURATE));
+        assert!(refs.iter().all(|r| !r.state.is_empty()));
+        let instrument = find(&plugins.available, &refs[0]).unwrap();
+        let effect = find(&plugins.effects, &refs[1]).unwrap();
+        plugins.create_with(row, instrument, Some(&refs[0].state)).unwrap();
+        plugins.create_effect(3, 2, effect, Some(&refs[1].state)).unwrap();
+        for ((key, (id, expected)), r) in keys.into_iter().zip(values).zip(refs) {
+            let plugin = plugins.hosted[&key].plugin.lock().unwrap();
+            assert!((plugin.param_value(id).unwrap() - expected).abs() < 1e-5, "{}", r.name);
         }
     }
 

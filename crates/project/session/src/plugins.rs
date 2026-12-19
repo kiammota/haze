@@ -419,6 +419,7 @@ macro_rules! stock {
 /// plugins/lemon-drum-sampler.md §4).
 pub fn builtin() -> Vec<Available> {
     static LIB: OnceLock<Option<Arc<clap::Library>>> = OnceLock::new();
+    static HAZEUM_LIB: OnceLock<Option<Arc<clap::Library>>> = OnceLock::new();
     static OSC3: OnceLock<Option<Arc<clap::Library>>> = OnceLock::new();
     static CITRUS: OnceLock<Option<Arc<clap::Library>>> = OnceLock::new();
     static SMITH: OnceLock<Option<Arc<clap::Library>>> = OnceLock::new();
@@ -426,6 +427,7 @@ pub fn builtin() -> Vec<Available> {
     static DRUMS: OnceLock<Option<Arc<clap::Library>>> = OnceLock::new();
     static SOUNDFONT: OnceLock<Option<Arc<clap::Library>>> = OnceLock::new();
     let mut v = linked(&LIB, &lemon_sampler::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void, LEMON_SAMPLER);
+    v.extend(stock!("stock-hazeum", hazeum).map(|e| linked(&HAZEUM_LIB, e, HAZEUM)).unwrap_or_default());
     v.extend(stock!("stock-trio", lemon_3x_osc).map(|e| linked(&OSC3, e, crate::osc3::LEMON_TRIO)).unwrap_or_default());
     v.extend(stock!("stock-citrus", citrus).map(|e| linked(&CITRUS, e, crate::citrus::CITRUS)).unwrap_or_default());
     v.extend(stock!("stock-smith", smith).map(|e| linked(&SMITH, e, crate::smith::SMITH)).unwrap_or_default());
@@ -462,6 +464,7 @@ pub fn builtin_effects() -> Vec<Available> {
         Some(&haze_wave::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void),
         stock!("stock-peak-controller", haze_peak),
         stock!("stock-vocal-tune", haze_tune),
+        stock!("stock-haze-saturate", haze_saturate),
     ];
     let names = FILE_MAPPED.into_iter().chain(LINKED_EFFECTS);
     LIBS.iter()
@@ -1358,6 +1361,8 @@ pub fn retired_count() -> usize {
 pub const LEMON_SAMPLER: &str = "Lemon Sampler";
 /// Display names of the retained built-in effects.
 pub const HAZE_EQ: &str = "HazEQ";
+pub const HAZEUM: &str = "Hazeum";
+pub const HAZE_SATURATE: &str = "HazeSaturate";
 pub const HAZE_COMP: &str = "HazeComp";
 pub const HAZE_CLIP: &str = "HazeClip";
 pub const HAZE_FILTER: &str = "HazeFilter";
@@ -1369,7 +1374,14 @@ pub const HAZE_WAVE: &str = "HazeWave";
 /// Haze's effects compiled in besides the EQ (`builtin_effects`, in this order). They have no file plugin of
 /// their own to be stored as, so a project stores them wrapped, as it stored their plugin files
 /// (`project_plugins::is_wrapped`).
-pub const LINKED_EFFECTS: [&str; 8] = [HAZE_COMP, HAZE_VERB, HAZE_LAY, HAZE_CLIP, HAZE_FILTER, HAZE_WAVE, HAZE_PEAK, HAZE_TUNE];
+pub const LINKED_EFFECTS: [&str; 9] =
+    [HAZE_COMP, HAZE_VERB, HAZE_LAY, HAZE_CLIP, HAZE_FILTER, HAZE_WAVE, HAZE_PEAK, HAZE_TUNE, HAZE_SATURATE];
+/// Built-in instruments whose state is stored in the plugin wrapper.
+pub const LINKED_INSTRUMENTS: [&str; 1] = [HAZEUM];
+
+pub fn is_linked_wrapped(name: &str) -> bool {
+    LINKED_EFFECTS.contains(&name) || LINKED_INSTRUMENTS.contains(&name)
+}
 /// Haze's effects compiled in that a project stores under the FL plugin they recreate, with that plugin's
 /// state (`new_slot`, `store_builtin_states`), so they are never saved wrapped.
 pub const FILE_MAPPED: [&str; 1] = [HAZE_EQ];

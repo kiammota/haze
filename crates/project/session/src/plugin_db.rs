@@ -506,6 +506,7 @@ fn builtin_file(p: &Path) -> bool {
     let builtin = [
         crate::plugins::LEMON_SAMPLER,
         crate::plugins::HAZE_EQ,
+        crate::plugins::HAZEUM,
         crate::osc3::LEMON_TRIO,
         crate::citrus::CITRUS,
         crate::smith::SMITH,
@@ -796,7 +797,14 @@ pub fn category(d: &Descriptor) -> &'static str {
         {
             return "Sampler";
         }
-        n if n == crate::osc3::LEMON_TRIO || n == crate::citrus::CITRUS || n == crate::smith::SMITH => return "Synth",
+        n if n == crate::osc3::LEMON_TRIO
+            || n == crate::citrus::CITRUS
+            || n == crate::smith::SMITH
+            || n == crate::plugins::HAZEUM =>
+        {
+            return "Synth";
+        }
+        n if n == crate::plugins::HAZE_SATURATE => return "Distortion",
         n if n == crate::plugins::HAZE_EQ => return "EQ",
         _ => {}
     }
