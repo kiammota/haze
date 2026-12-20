@@ -3,12 +3,13 @@
 # This file is part of Haze.
 
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from eng.scripts.validation.linux_backends import display_number, isolated_environment, wait_ready
+from eng.scripts.validation.linux_backends import display_number, isolated_environment, run_hazeum_editor_smoke, wait_ready
 
 
 class LinuxBackendTests(unittest.TestCase):
@@ -51,6 +52,25 @@ class LinuxBackendTests(unittest.TestCase):
                     linux_backends.main([])
                 self.assertEqual(error.exception.code, 2)
                 displays.assert_not_called()
+
+    def test_hazeum_smoke_requires_live_editor_evidence(self):
+        marker = "HAZE_HAZEUM_EDITOR_SMOKE_PASS backend=x11\n"
+        env = {"DISPLAY": ":99"}
+        with patch("eng.scripts.validation.linux_backends.capture") as capture, \
+             patch("sys.stdout"), patch("sys.stderr"):
+            capture.return_value = subprocess.CompletedProcess([], 0, marker, "")
+            run_hazeum_editor_smoke(env, 12)
+            command = capture.call_args.args[0]
+            self.assertEqual(command, ["cargo", "run", "--locked", "-p", "hazeum", "--example", "native_editor_smoke"])
+            self.assertEqual(capture.call_args.kwargs["env"]["DISPLAY"], ":99")
+            self.assertEqual(capture.call_args.kwargs["env"]["HAZE_PLUGIN_NO_MODAL"], "1")
+            self.assertEqual(capture.call_args.kwargs["timeout"], 12)
+            for code, output in ((0, ""), (0, "HAZE_HAZEUM_EDITOR_SMOKE_PASS backend=other\n"), (1, marker)):
+                capture.return_value = subprocess.CompletedProcess([], code, output, "")
+                with self.subTest(code=code, output=output), self.assertRaises(RuntimeError):
+                    run_hazeum_editor_smoke(env, 12)
+        with self.assertRaises(ValueError):
+            run_hazeum_editor_smoke({}, 12)
 
 
 if __name__ == "__main__":

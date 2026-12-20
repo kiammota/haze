@@ -14,7 +14,8 @@ import tempfile
 import time
 from pathlib import Path
 
-from eng.scripts.common.process import start_process, stop_tree, write_json
+from eng.scripts.common.process import capture, start_process, stop_tree, write_json
+from eng.scripts.test.environment import NO_MODAL
 from eng.scripts.validation.platform_smoke import run_smoke
 
 
@@ -51,6 +52,22 @@ def display_number(path):
         return ":" + value if value.isdigit() else None
     except (OSError, IndexError):
         return None
+
+
+def run_hazeum_editor_smoke(env, timeout):
+    """Require evidence of a painted, interactive native Hazeum X11 editor."""
+    if not env.get("DISPLAY") or timeout <= 0:
+        raise ValueError("An isolated X11 display and positive timeout are required")
+    command = ["cargo", "run", "--locked", "-p", "hazeum", "--example", "native_editor_smoke"]
+    environment = dict(env, **NO_MODAL, HAZE_QA_BACKEND="x11")
+    environment.setdefault("CARGO_BUILD_JOBS", "2")
+    result = capture(command, timeout=timeout, env=environment)
+    print(result.stdout, end="", flush=True)
+    print(result.stderr, end="", file=sys.stderr, flush=True)
+    if result.returncode or "HAZE_HAZEUM_EDITOR_SMOKE_PASS backend=x11" not in {
+        line.strip() for line in result.stdout.splitlines()
+    }:
+        raise RuntimeError(f"Hazeum native editor smoke failed (exit {result.returncode})")
 
 
 def run_displays(timeout, startup_timeout, steps):
@@ -96,6 +113,18 @@ def run_displays(timeout, startup_timeout, steps):
                         failures.append(name)
                     finally:
                         step["seconds"] = round(time.monotonic() - started, 3)
+                print("Testing hazeum-native-x11", flush=True)
+                started = time.monotonic()
+                step = {"name": "hazeum-native-x11", "backend": "x11", "outcome": "FAIL"}
+                steps.append(step)
+                try:
+                    run_hazeum_editor_smoke(isolated_environment(runtime, display=display), timeout)
+                    step["outcome"] = "PASS"
+                except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+                    step["reason"] = str(error)
+                    failures.append(step["name"])
+                finally:
+                    step["seconds"] = round(time.monotonic() - started, 3)
                 if failures:
                     raise RuntimeError("Failed Linux window tests: " + ", ".join(failures))
         except (OSError, RuntimeError, TimeoutError, subprocess.TimeoutExpired):
