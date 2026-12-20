@@ -46,6 +46,19 @@ opt-level = 2
 [profile.dev.package.hazeum]
 opt-level = 2
 
+# The editor's rendering tests exercise these crates heavily.
+[profile.dev.package.app]
+opt-level = 2
+
+[profile.dev.package.ui]
+opt-level = 2
+
+[profile.dev.package.tiny-skia]
+opt-level = 2
+
+[profile.dev.package.tiny-skia-path]
+opt-level = 2
+
 # Use this profile for listening and real-time profiling of the whole app.
 [profile.audio-dev]
 inherits = "dev"
