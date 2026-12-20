@@ -612,7 +612,7 @@ mod tests {
         unsafe extern "system" fn faulty(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
             match msg {
                 // SAFETY: deliberately not: the read faults and the guard catches it.
-                WM_USER => unsafe { std::ptr::read_volatile(8 as *const usize) as LRESULT },
+                WM_USER => unsafe { std::ptr::read_volatile(std::ptr::without_provenance::<usize>(8)) as LRESULT },
                 m if m == WM_USER + 1 => 7,
                 _ => unsafe { DefWindowProcW(h, msg, w, l) },
             }
@@ -638,7 +638,7 @@ mod tests {
             assert!(!h.is_null());
             let m: &'static Arc<Module> = Box::leak(Box::new(Arc::new(Module::default())));
             let proc: unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT = faulty;
-            windows::subclass(h, m, proc as isize, true);
+            windows::subclass(h, m, proc as usize as isize, true);
             assert_eq!(SendMessageW(h, WM_USER + 1, 0, 0), 7, "the plugin's own handling");
             assert_eq!(SendMessageW(h, WM_USER, 0, 0), 0);
             assert_eq!(m.crashed(), Some(0xC000_0005));
