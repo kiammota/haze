@@ -233,7 +233,13 @@ pub fn encode(base: Option<&[u8]>, p: &PluginRef) -> Vec<u8> {
 /// for none (spec: flp/events/plugins.md "FL 26's own VST3 wrapper"). Empty when the state has no audio ports.
 pub fn input_ports(data: &[u8]) -> Vec<i32> {
     let Some(r) = Records::parse(data) else { return Vec::new() };
-    r.get(rec::INPUTS).unwrap_or(&[]).chunks_exact(12).map(|e| i32::from_le_bytes([e[0], e[1], e[2], e[3]])).collect()
+    r.get(rec::INPUTS)
+        .unwrap_or(&[])
+        .as_chunks::<12>()
+        .0
+        .iter()
+        .map(|e| i32::from_le_bytes([e[0], e[1], e[2], e[3]]))
+        .collect()
 }
 
 /// `data` with input bus `bus`'s port set to `port`; `None` when `data` is not a wrapper state. A state without audio
@@ -272,7 +278,13 @@ pub fn set_input_port(data: &[u8], bus: usize, port: i32) -> Option<Vec<u8>> {
 /// state has no audio ports.
 pub fn output_ports(data: &[u8]) -> Vec<i32> {
     let Some(r) = Records::parse(data) else { return Vec::new() };
-    r.get(rec::OUTPUTS).unwrap_or(&[]).chunks_exact(12).map(|e| i32::from_le_bytes([e[0], e[1], e[2], e[3]])).collect()
+    r.get(rec::OUTPUTS)
+        .unwrap_or(&[])
+        .as_chunks::<12>()
+        .0
+        .iter()
+        .map(|e| i32::from_le_bytes([e[0], e[1], e[2], e[3]]))
+        .collect()
 }
 
 /// `data` with each output bus's port set from `ports` (the main bus first; buses past its end keep theirs); `None` when

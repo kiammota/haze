@@ -288,8 +288,7 @@ fn add_dot_notes(ev: &mut Vec<Event>, dots: Dots, ppq: u16) {
         let at = found.map(|i| if ev.get(i + 1).is_some_and(|e| e.id == id::PAT_CONTROLS) { i + 2 } else { i + 1 });
         match at {
             Some(k) if ev.get(k).is_some_and(|e| e.id == id::PAT_NOTES) => {
-                let mut all: Vec<[u8; NOTE_LEN]> =
-                    ev[k].data().unwrap_or(&[]).chunks_exact(NOTE_LEN).map(|c| c.try_into().expect("a note")).collect();
+                let mut all: Vec<[u8; NOTE_LEN]> = ev[k].data().unwrap_or(&[]).as_chunks::<NOTE_LEN>().0.to_vec();
                 all.extend(notes);
                 all.sort_by_key(|r| u32::from_le_bytes(r[0..4].try_into().expect("four bytes")));
                 set_data(&mut ev[k], all.concat());
@@ -361,7 +360,7 @@ fn three_osc(ev: &mut [Event]) {
             }
             id::PAT_CONTROLS => {
                 let whole = d.len() - d.len() % CONTROL_LEN;
-                for r in d[..whole].chunks_exact_mut(CONTROL_LEN) {
+                for r in d[..whole].as_chunks_mut::<CONTROL_LEN>().0.iter_mut() {
                     let pid = map(u16::from_le_bytes([r[6], r[7]]), u16::from_le_bytes([r[4], r[5]]));
                     r[4..6].copy_from_slice(&pid.to_le_bytes());
                 }
@@ -547,7 +546,7 @@ fn mixer(ev: &mut Vec<Event>, version: (u32, u32)) {
                 let Some(d) = e.data() else { continue };
                 let mut d = d.to_vec();
                 let whole = d.len() - d.len() % MIXER_REC_LEN;
-                for r in d[..whole].chunks_exact_mut(MIXER_REC_LEN) {
+                for r in d[..whole].as_chunks_mut::<MIXER_REC_LEN>().0.iter_mut() {
                     let pid = param_id(u16::from_le_bytes([r[4], r[5]]));
                     r[4..6].copy_from_slice(&pid.to_le_bytes());
                     let p = place(u16::from_le_bytes([r[6], r[7]]));
@@ -583,7 +582,7 @@ fn mixer(ev: &mut Vec<Event>, version: (u32, u32)) {
     if let Some(pi) = params {
         let d = ev[pi].data().unwrap_or(&[]).to_vec();
         let whole = d.len() - d.len() % MIXER_REC_LEN;
-        let mut recs: Vec<&[u8]> = d[..whole].chunks_exact(MIXER_REC_LEN).collect();
+        let mut recs: Vec<&[u8]> = d[..whole].as_chunks::<MIXER_REC_LEN>().0.iter().map(|r| r.as_slice()).collect();
         recs.sort_by_key(|r| {
             let send = r[5] == MX_KIND_ROUTE;
             (u16::from_le_bytes([r[6], r[7]]), send, if send { r[4] } else { 0 })

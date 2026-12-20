@@ -243,7 +243,7 @@ fn decode_text(data: &[u8], enc: TextEnc) -> String {
             body.iter().map(|&b| b as char).collect()
         }
         TextEnc::Utf16 => {
-            let units: Vec<u16> = data.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+            let units: Vec<u16> = data.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
             let units = units.strip_suffix(&[0]).unwrap_or(&units);
             String::from_utf16_lossy(units)
         }
@@ -893,7 +893,9 @@ pub fn load(file: &FlpFile) -> Result<Project, ProjectError> {
             markers,
             loops: loc
                 .loops
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .filter(|p| events[p[0]].id == id::LOOP_CHANNEL && events[p[1]].id == id::LOOP_STEPS)
                 .map(|p| (int(&events[p[0]]) as u16, int(&events[p[1]])))
                 .collect(),
@@ -1480,13 +1482,15 @@ fn decode_note(r: &[u8]) -> Note {
 }
 
 fn decode_notes(data: &[u8]) -> Vec<Note> {
-    data.chunks_exact(NOTE_LEN).map(decode_note).collect()
+    data.as_chunks::<NOTE_LEN>().0.iter().map(|r| decode_note(r)).collect()
 }
 
 const CONTROL_LEN: usize = 12;
 
 fn decode_controls(data: &[u8]) -> Vec<ControlPoint> {
-    data.chunks_exact(CONTROL_LEN)
+    data.as_chunks::<CONTROL_LEN>()
+        .0
+        .iter()
         .map(|r| ControlPoint {
             id: model::Id::NONE,
             position: u32::from_le_bytes(r[0..4].try_into().unwrap()),
@@ -1738,7 +1742,9 @@ fn le_i32(d: &[u8], o: usize) -> i32 {
 /// `n` point records (24 bytes each), positions made absolute (stored: the distance from the previous point).
 fn decode_points(d: &[u8]) -> Vec<AutoPoint> {
     let mut beat = 0.0;
-    d.chunks_exact(AUTO_POINT_LEN)
+    d.as_chunks::<AUTO_POINT_LEN>()
+        .0
+        .iter()
         .map(|r| {
             beat += f64::from_le_bytes(r[0..8].try_into().unwrap());
             AutoPoint {
@@ -1936,7 +1942,7 @@ fn slot_number(e: &Event) -> usize {
 }
 
 fn mixer_param_records(data: &[u8]) -> impl Iterator<Item = (usize, u8, u8, u16, i32)> + '_ {
-    data.chunks_exact(MIXER_REC_LEN).enumerate().map(|(n, r)| {
+    data.as_chunks::<MIXER_REC_LEN>().0.iter().enumerate().map(|(n, r)| {
         (
             n * MIXER_REC_LEN,
             r[4],
@@ -2029,7 +2035,7 @@ fn set_record(data: &mut Vec<u8>, kind: u8, loc: u16, pid: u8, v: i32) {
 
 /// Event 216's records, whole ones only (spec: ui/settings-choices.md "Advanced: Initialize controls automatically").
 fn decode_init_controls(data: &[u8]) -> Vec<InitControl> {
-    data.chunks_exact(InitControl::LEN).map(|r| InitControl::from_bytes(r.try_into().unwrap())).collect()
+    data.as_chunks::<{ InitControl::LEN }>().0.iter().map(InitControl::from_bytes).collect()
 }
 
 /// The initial values as event 216 holds them; `old` (the event's bytes before) keeps any bytes past its last whole
@@ -3328,7 +3334,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             sorted.sort_by_key(|n| n.position);
             let mut data = Vec::with_capacity(sorted.len() * NOTE_LEN);
             for n in &sorted {
-                match original.chunks_exact(NOTE_LEN).find(|r| decode_note(r) == *n) {
+                match original.as_chunks::<NOTE_LEN>().0.iter().find(|r| decode_note(*r) == *n) {
                     Some(r) => data.extend_from_slice(r),
                     None => data.extend_from_slice(&encode_note(n)),
                 }
@@ -3769,8 +3775,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             && let Some(data) = params.as_mut()
         {
             let loc = mixer_location(record_track(m.index, project.mixer.len()), 0);
-            let mut recs: Vec<[u8; MIXER_REC_LEN]> =
-                data.chunks_exact(MIXER_REC_LEN).map(|r| r.try_into().unwrap()).collect();
+            let mut recs: Vec<[u8; MIXER_REC_LEN]> = data.as_chunks::<MIXER_REC_LEN>().0.to_vec();
             // Files with sends in the old form (kind 0x1F, id 64 + destination) keep that form.
             let old_form = recs.iter().any(|r| r[5] == MX_KIND_PARAM && MX_SEND_OLD.contains(&r[4]));
             recs.retain(|r| !(is_send(r[5], r[4]) && u16::from_le_bytes([r[6], r[7]]) == loc));
@@ -4011,7 +4016,7 @@ fn restructure(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError
             id::PAT_NOTES => {
                 let d = events[i].data().unwrap_or(&[]).to_vec();
                 let mut out = Vec::with_capacity(d.len());
-                for r in d.chunks_exact(NOTE_LEN) {
+                for r in d.as_chunks::<NOTE_LEN>().0.iter() {
                     if let Some(n) = map(u16::from_le_bytes([r[6], r[7]])) {
                         out.extend_from_slice(&r[..6]);
                         out.extend_from_slice(&n.to_le_bytes());
@@ -4025,7 +4030,9 @@ fn restructure(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError
                     e += 1;
                 }
                 let pairs: Vec<(u16, u32)> = events[s..e]
-                    .chunks_exact(2)
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
                     .filter_map(|p| map(int(&p[0]) as u16).map(|c| (c, int(&p[1]))))
                     .collect();
                 let n = pairs.len() * 2;
@@ -4036,7 +4043,7 @@ fn restructure(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError
             id::PAT_CONTROLS => {
                 let d = events[i].data().unwrap_or(&[]).to_vec();
                 let mut out = Vec::with_capacity(d.len());
-                for r in d.chunks_exact(CONTROL_LEN) {
+                for r in d.as_chunks::<CONTROL_LEN>().0.iter() {
                     // Only channel parameters (0 volume, 1 pan, 4 pitch) hold a channel; other targets stay as read.
                     let ch = u16::from_le_bytes([r[6], r[7]]);
                     let n = if matches!(u16::from_le_bytes([r[4], r[5]]), 0 | 1 | 4) { map(ch) } else { Some(ch) };
@@ -6329,7 +6336,7 @@ mod tests {
             let ev = events_of_mut(&mut file).unwrap();
             let e = ev.iter_mut().rfind(|e| e.id == id::MX_PARAMS).unwrap();
             let mut d = e.data().unwrap().to_vec();
-            for r in d.chunks_exact_mut(MIXER_REC_LEN) {
+            for r in d.as_chunks_mut::<MIXER_REC_LEN>().0.iter_mut() {
                 if r[5] == MX_KIND_ROUTE {
                     (r[4], r[5]) = (64 + r[4], MX_KIND_PARAM);
                 }
