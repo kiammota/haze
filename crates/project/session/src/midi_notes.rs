@@ -48,8 +48,12 @@ pub struct Play {
     next_token: u64,
     /// Messages queued before a stop, focus loss or disconnect must not restart released notes.
     discard_before: Option<Instant>,
+    /// Note-offs still owed by the device after a key was struck again before its first release.
+    stale_offs: Vec<Src>,
     /// The row bent by pitch bend, while off centre.
     pub bend_row: Option<usize>,
+    /// The device and channel that last bent the row.
+    bend_src: Option<(Arc<str>, u8)>,
     /// Generator muting keys held with Toggle on release on.
     pub muted: Vec<(Src, usize)>,
     /// Performance keys remember the pitch sent on press, even if the scale changes before release.
@@ -166,14 +170,38 @@ pub fn events_with_keys(s: &mut Session, evs: Vec<Ev>, to: To, pitch: impl Fn(u8
             Msg::Cc { ch, n: 64, v } if s.settings.check(&prefs::FOOT_PEDAL) => {
                 pedal(s, &ev.dev, ch, v >= 64, ev.at, &mut then)
             }
+            Msg::Cc { ch, n: n @ (120 | 123), v } => {
+                let sustained = n == 123
+                    && s.settings.check(&prefs::FOOT_PEDAL)
+                    && s.midi_play.pedals.iter().any(|(d, c)| d == &ev.dev && *c == ch);
+                channel_off(s, &ev.dev, ch, n == 120, ev.at, &mut then);
+                // The pedal is handled here, so forwarding All Notes Off would release the instrument too early.
+                if !sustained {
+                    then.push(Then::Cc { dev: ev.dev, ch, n, v });
+                }
+            }
+            Msg::Cc { ch, n: 121, v } => {
+                if s.settings.check(&prefs::FOOT_PEDAL) {
+                    pedal(s, &ev.dev, ch, false, ev.at, &mut then);
+                }
+                if s.midi_play.bend_src.as_ref().is_some_and(|(d, c)| d == &ev.dev && *c == ch) {
+                    s.midi_play.bend_src = None;
+                    if let Some(row) = s.midi_play.bend_row.take() {
+                        s.live(Live::Midi { row, bytes: [0xe0, 0, 64], bend_cents: 200.0 });
+                    }
+                }
+                then.push(Then::Cc { dev: ev.dev, ch, n: 121, v });
+            }
             Msg::Cc { ch, n, v } => then.push(Then::Cc { dev: ev.dev, ch, n, v }),
-            Msg::Bend { .. } => {
+            Msg::Bend { ch, .. } => {
                 if to.row < s.project.channels.len() {
+                    unbend_in(s, to.row);
                     s.sync_live();
                     if let Some(b) = ev.msg.bytes() {
                         s.live(Live::Midi { row: to.row, bytes: b, bend_cents: 200.0 });
                     }
                     s.midi_play.bend_row = Some(to.row);
+                    s.midi_play.bend_src = Some((ev.dev, ch));
                 }
             }
             Msg::Poly { ch, key, v } => {
@@ -204,6 +232,7 @@ pub fn forward_in(s: &mut Session, m: Msg, row: usize) {
 pub fn unbend_in(s: &mut Session, row: usize) {
     if let Some(bent) = s.midi_play.bend_row.filter(|&r| r != row) {
         s.midi_play.bend_row = None;
+        s.midi_play.bend_src = None;
         s.live(Live::Midi { row: bent, bytes: [0xe0, 0, 64], bend_cents: 200.0 });
     }
 }
@@ -216,8 +245,10 @@ pub fn tick_headless(s: &mut Session) {
     let mut then = Vec::new();
     if s.midi.take_changed() {
         let settings = s.settings.clone();
-        s.midi.refresh(&settings);
-        then.extend(release_all_in(s));
+        let changes = s.midi.refresh(&settings);
+        for device in changes.closed {
+            then.extend(release_device_in(s, &device));
+        }
     }
     let evs = s.midi.poll();
     let row = s.midi_channel.and_then(|id| s.project.channels.iter().position(|c| c.id.0 == id));
@@ -250,6 +281,8 @@ pub const MUTE_SOLO: &str = "Channel mute / solo";
 /// Every device note ends (the device list changed, remote control switched off).
 pub fn release_all_in(s: &mut Session) -> Vec<Then> {
     s.midi_play.pedals.clear();
+    s.midi_play.stale_offs.clear();
+    s.midi_play.bend_src = None;
     if let Some(row) = s.midi_play.bend_row.take() {
         s.live(Live::Midi { row, bytes: [0xe0, 0, 64], bend_cents: 200.0 });
     }
@@ -268,6 +301,37 @@ pub fn release_all_in(s: &mut Session) -> Vec<Then> {
     then
 }
 
+/// Releases only the inputs belonging to a closed device. Other controllers may still be playing.
+pub fn release_device_in(s: &mut Session, device: &str) -> Vec<Then> {
+    let is_device = |src: &Src| matches!(src, Src::Midi { device: d, .. } if &**d == device);
+    let mut then = Vec::new();
+    let now = Instant::now();
+    s.midi_play.pedals.retain(|(d, _)| &**d != device);
+    s.midi_play.stale_offs.retain(|src| !is_device(src));
+    if s.midi_play.bend_src.as_ref().is_some_and(|(d, _)| &**d == device) {
+        s.midi_play.bend_src = None;
+        if let Some(row) = s.midi_play.bend_row.take() {
+            s.live(Live::Midi { row, bytes: [0xe0, 0, 64], bend_cents: 200.0 });
+        }
+    }
+    let (ended, kept): (Vec<_>, Vec<_>) =
+        std::mem::take(&mut s.midi_play.held).into_iter().partition(|h| is_device(&h.src));
+    s.midi_play.held = kept;
+    for h in ended {
+        let release = h.up.unwrap_or(64);
+        end(s, h, release, now, &mut then);
+    }
+    let (muted, kept): (Vec<_>, Vec<_>) =
+        std::mem::take(&mut s.midi_play.muted).into_iter().partition(|(src, _)| is_device(src));
+    s.midi_play.muted = kept;
+    then.extend(muted.into_iter().map(|(_, row)| Then::Mute(row)));
+    let (performing, kept): (Vec<_>, Vec<_>) =
+        std::mem::take(&mut s.midi_play.performing).into_iter().partition(|(src, _)| is_device(src));
+    s.midi_play.performing = kept;
+    then.extend(performing.into_iter().map(|(_, key)| Then::Perform { key, velocity: 64, down: false }));
+    then
+}
+
 fn note_on(
     s: &mut Session,
     dev: &Arc<str>,
@@ -279,6 +343,25 @@ fn note_on(
 ) {
     let n = s.project.channels.len();
     let src = Src::Midi { device: dev.clone(), channel: ch, key };
+    // A repeated note-on replaces the sounding voice, but the first note-off still belongs to the old press.
+    let previous = s.midi_play.held.iter().any(|h| h.src == src && h.up.is_none())
+        || s.midi_play.performing.iter().any(|(source, _)| source == &src)
+        || s.midi_play.muted.iter().any(|(source, _)| source == &src);
+    if previous {
+        s.midi_play.stale_offs.push(src.clone());
+        if let Some(i) = s.midi_play.held.iter().position(|h| h.src == src && h.up.is_none()) {
+            let h = s.midi_play.held.remove(i);
+            end(s, h, 64, at, then);
+        }
+        if let Some(i) = s.midi_play.performing.iter().position(|(source, _)| source == &src) {
+            let (_, key) = s.midi_play.performing.remove(i);
+            then.push(Then::Perform { key, velocity: 64, down: false });
+        }
+        if let Some(i) = s.midi_play.muted.iter().position(|(source, _)| source == &src) {
+            let (_, row) = s.midi_play.muted.remove(i);
+            then.push(Then::Mute(row));
+        }
+    }
     let (vel, mut extra) = linked(&s.settings, vel);
     extra.at = Some(at);
     // The channels set on Settings > MIDI (spec §3): their notes are not played on the selected channel.
@@ -357,6 +440,10 @@ fn end(s: &mut Session, h: Held, release: u8, at: Instant, then: &mut Vec<Then>)
 
 fn note_off(s: &mut Session, dev: &Arc<str>, (ch, key, vel): (u8, u8, u8), at: Instant, then: &mut Vec<Then>) {
     let src = Src::Midi { device: dev.clone(), channel: ch, key };
+    if let Some(i) = s.midi_play.stale_offs.iter().position(|source| source == &src) {
+        s.midi_play.stale_offs.remove(i);
+        return;
+    }
     let release = release_of(&s.settings, vel);
     let pedal = s.midi_play.pedals.iter().any(|(d, c)| d == dev && *c == ch) && s.settings.check(&prefs::FOOT_PEDAL);
     if let Some(i) = s.midi_play.held.iter().position(|h| h.src == src && h.key == key && h.up.is_none()) {
@@ -376,6 +463,36 @@ fn note_off(s: &mut Session, dev: &Arc<str>, (ch, key, vel): (u8, u8, u8), at: I
         let (_, row) = s.midi_play.muted.remove(i);
         then.push(Then::Mute(row));
     }
+}
+
+/// MIDI channel mode messages release this device's channel. All Notes Off respects sustain, while All Sound Off
+/// releases even pedal-held notes. The controller is also passed on to the instrument.
+fn channel_off(s: &mut Session, dev: &Arc<str>, ch: u8, immediate: bool, at: Instant, then: &mut Vec<Then>) {
+    let matches_channel =
+        |src: &Src| matches!(src, Src::Midi { device, channel, .. } if device == dev && *channel == ch);
+    let sustain = !immediate
+        && s.settings.check(&prefs::FOOT_PEDAL)
+        && s.midi_play.pedals.iter().any(|(d, c)| d == dev && *c == ch);
+    s.midi_play.stale_offs.retain(|src| !matches_channel(src));
+    for mut h in std::mem::take(&mut s.midi_play.held) {
+        if !matches_channel(&h.src) {
+            s.midi_play.held.push(h);
+        } else if sustain {
+            h.up.get_or_insert(64);
+            s.midi_play.held.push(h);
+        } else {
+            let release = h.up.unwrap_or(64);
+            end(s, h, release, at, then);
+        }
+    }
+    let (muted, kept): (Vec<_>, Vec<_>) =
+        std::mem::take(&mut s.midi_play.muted).into_iter().partition(|(src, _)| matches_channel(src));
+    s.midi_play.muted = kept;
+    then.extend(muted.into_iter().map(|(_, row)| Then::Mute(row)));
+    let (performing, kept): (Vec<_>, Vec<_>) =
+        std::mem::take(&mut s.midi_play.performing).into_iter().partition(|(src, _)| matches_channel(src));
+    s.midi_play.performing = kept;
+    then.extend(performing.into_iter().map(|(_, key)| Then::Perform { key, velocity: 64, down: false }));
 }
 
 /// The foot pedal (controller 64 with Foot pedal controls note off): up ends the notes it held (spec §3).
@@ -400,6 +517,97 @@ fn pedal(s: &mut Session, dev: &Arc<str>, ch: u8, down: bool, at: Instant, then:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn session() -> Session {
+        let settings = SettingsStore::memory();
+        Session::new(crate::projects::default_project(&settings), crate::transport::Transport::new(None), settings)
+    }
+
+    #[test]
+    fn repeated_presses_match_their_releases() {
+        let mut s = session();
+        let dev: Arc<str> = "Keys".into();
+        let at = Instant::now();
+        let mut then = Vec::new();
+        let to = To { row: 0, through: true };
+        note_on(&mut s, &dev, (0, 60, 100), 60, to, at, &mut then);
+        let first = s.midi_play.held[0].token;
+        note_on(&mut s, &dev, (0, 60, 110), 60, to, at, &mut then);
+        let second = s.midi_play.held[0].token;
+        assert_ne!(first, second);
+        assert!(matches!(&then[..], [Then::Down { .. }, Then::Up { .. }, Then::Down { .. }]));
+        note_off(&mut s, &dev, (0, 60, 64), at, &mut then);
+        assert_eq!(s.midi_play.held[0].token, second, "the first release belongs to the first press");
+        note_off(&mut s, &dev, (0, 60, 64), at, &mut then);
+        assert!(s.midi_play.held.is_empty());
+        note_off(&mut s, &dev, (0, 60, 64), at, &mut then);
+        assert_eq!(then.len(), 4, "an extra release has no effect");
+    }
+
+    #[test]
+    fn disconnect_releases_only_that_devices_notes_and_pedal() {
+        let mut s = session();
+        let a: Arc<str> = "A".into();
+        let b: Arc<str> = "B".into();
+        let at = Instant::now();
+        let mut then = Vec::new();
+        let to = To { row: 0, through: true };
+        pedal(&mut s, &a, 0, true, at, &mut then);
+        pedal(&mut s, &b, 0, true, at, &mut then);
+        note_on(&mut s, &a, (0, 60, 100), 60, to, at, &mut then);
+        note_off(&mut s, &a, (0, 60, 64), at, &mut then);
+        note_on(&mut s, &b, (0, 60, 100), 60, to, at, &mut then);
+        let b_token = s.midi_play.held[1].token;
+        let released = release_device_in(&mut s, "A");
+        assert!(matches!(&released[..], [Then::Up { src: Src::Midi { device, .. }, .. }] if &**device == "A"));
+        assert_eq!(s.midi_play.held.len(), 1);
+        assert_eq!(s.midi_play.held[0].token, b_token);
+        assert_eq!(s.midi_play.pedals, vec![(b.clone(), 0)]);
+        pedal(&mut s, &b, 0, false, at, &mut then);
+        note_off(&mut s, &b, (0, 60, 64), at, &mut then);
+        assert!(s.midi_play.held.is_empty());
+    }
+
+    #[test]
+    fn channel_mode_messages_release_only_their_channel() {
+        let mut s = session();
+        s.settings.set_check(&prefs::FOOT_PEDAL, true);
+        let dev: Arc<str> = "Keys".into();
+        let at = Instant::now();
+        let to = To { row: 0, through: true };
+        let mut then = Vec::new();
+        pedal(&mut s, &dev, 0, true, at, &mut then);
+        note_on(&mut s, &dev, (0, 60, 100), 60, to, at, &mut then);
+        note_on(&mut s, &dev, (1, 60, 100), 60, to, at, &mut then);
+        channel_off(&mut s, &dev, 0, false, at, &mut then);
+        assert_eq!(s.midi_play.held.len(), 2, "All Notes Off honors the pedal");
+        assert!(s.midi_play.held[0].up.is_some());
+        channel_off(&mut s, &dev, 0, true, at, &mut then);
+        assert_eq!(s.midi_play.held.len(), 1, "All Sound Off also ends the sustained note");
+        assert!(matches!(&s.midi_play.held[0].src, Src::Midi { channel: 1, .. }));
+    }
+
+    #[test]
+    fn reset_controllers_lifts_the_pedal_without_releasing_other_devices() {
+        let mut s = session();
+        s.settings.set_check(&prefs::FOOT_PEDAL, true);
+        let at = Instant::now();
+        let event = |dev: &str, msg| Ev { dev: Arc::from(dev), msg, at };
+        let to = To { row: 0, through: true };
+        let msgs = vec![
+            event("A", Msg::Cc { ch: 0, n: 64, v: 127 }),
+            event("A", Msg::On { ch: 0, key: 60, vel: 100 }),
+            event("B", Msg::On { ch: 0, key: 60, vel: 100 }),
+            event("A", Msg::Cc { ch: 0, n: 123, v: 0 }),
+        ];
+        let then = events_in(&mut s, msgs, to);
+        assert!(!then.iter().any(|t| matches!(t, Then::Cc { n: 123, .. })));
+        assert_eq!(s.midi_play.held.len(), 2);
+        let then = events_in(&mut s, vec![event("A", Msg::Cc { ch: 0, n: 121, v: 0 })], to);
+        assert!(matches!(&then[..], [Then::Up { .. }, Then::Cc { n: 121, .. }]));
+        assert_eq!(s.midi_play.held.len(), 1);
+        assert!(matches!(&s.midi_play.held[0].src, Src::Midi { device, .. } if &**device == "B"));
+    }
 
     #[test]
     fn white_keys_from_48() {

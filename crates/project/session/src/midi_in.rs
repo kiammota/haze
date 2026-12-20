@@ -110,6 +110,32 @@ pub struct Ev {
     pub at: Instant,
 }
 
+/// A queued message belongs to the connection that received it. Closing that connection invalidates its
+/// remaining messages, including ones queued just as the driver was closing.
+struct Queued {
+    ev: Ev,
+    active: Option<Arc<AtomicBool>>,
+}
+
+struct Conn {
+    name: String,
+    active: Arc<AtomicBool>,
+    _port: crate::midi_ports::InConn<()>,
+}
+
+impl Drop for Conn {
+    fn drop(&mut self) {
+        self.active.store(false, Ordering::Release);
+    }
+}
+
+/// Inputs opened and closed by a device refresh.
+#[derive(Debug, Default)]
+pub struct Changes {
+    pub opened: Vec<String>,
+    pub closed: Vec<String>,
+}
+
 /// An input device as Settings > MIDI lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InPort {
@@ -164,9 +190,9 @@ struct ExtClock(Mutex<ClockState>);
 
 impl ExtClock {
     /// Driver thread: a real-time message from `dev`. Returns whether it is the chosen device's.
-    fn feed(&self, dev: &str, status: u8, bytes: &[u8], wake: fn()) -> bool {
+    fn feed(&self, dev: &str, status: u8, bytes: &[u8], active: &AtomicBool, wake: fn()) -> bool {
         let Ok(mut c) = self.0.lock() else { return false };
-        if c.device.as_deref() != Some(dev) {
+        if !active.load(Ordering::Acquire) || c.device.as_deref() != Some(dev) {
             return false;
         }
         match status {
@@ -217,19 +243,29 @@ impl ExtClock {
             *c = ClockState { device: dev, ..ClockState::default() };
         }
     }
+
+    /// A disconnected clock must receive Start or Continue again after reconnecting.
+    fn disconnected(&self, dev: &str) {
+        if let Ok(mut c) = self.0.lock()
+            && c.device.as_deref() == Some(dev)
+        {
+            let device = c.device.take();
+            *c = ClockState { device, ..ClockState::default() };
+        }
+    }
 }
 
 /// The MIDI devices and the messages of the open inputs.
 pub struct MidiIn {
-    tx: Sender<Ev>,
-    rx: Receiver<Ev>,
+    tx: Sender<Queued>,
+    rx: Receiver<Queued>,
     wake: fn(),
     /// Every input device the system lists, in its order.
     pub inputs: Vec<InPort>,
     /// Every output device's name.
     pub outputs: Vec<String>,
     /// Open inputs by name; dropping one closes it.
-    conns: Vec<(String, crate::midi_ports::InConn<()>)>,
+    conns: Vec<Conn>,
     clock: Arc<ExtClock>,
     /// Set by the watcher when the device lists changed.
     changed: Arc<AtomicBool>,
@@ -273,12 +309,14 @@ impl MidiIn {
         let mut m = MidiIn::none();
         m.wake = wake;
         m.refresh(st);
-        let changed = m.changed.clone();
+        // The watcher must not keep the input alive after its session has closed.
+        let changed = Arc::downgrade(&m.changed);
         let (ins, outs) = (m.inputs.iter().map(|i| i.name.clone()).collect::<Vec<_>>(), m.outputs.clone());
         let _ = std::thread::Builder::new().name("midi-watch".into()).spawn(move || {
             let mut last = (ins, outs);
             loop {
                 std::thread::sleep(WATCH);
+                let Some(changed) = changed.upgrade() else { break };
                 let now = (input_names(), output_names());
                 if now != last {
                     last = now;
@@ -308,14 +346,19 @@ impl MidiIn {
 
     /// Tests: message `msg` arrives from device `dev`.
     pub fn arrive(&self, dev: &str, msg: Msg) {
-        if self.tx.send(Ev { dev: Arc::from(dev), msg, at: Instant::now() }).is_ok() {
+        let ev = Ev { dev: Arc::from(dev), msg, at: Instant::now() };
+        if self.tx.send(Queued { ev, active: None }).is_ok() {
             (self.wake)();
         }
     }
 
     /// Messages received since the last call, oldest first.
     pub fn poll(&self) -> Vec<Ev> {
-        self.rx.try_iter().collect()
+        self.rx
+            .try_iter()
+            .filter(|q| q.active.as_ref().is_none_or(|active| active.load(Ordering::Acquire)))
+            .map(|q| q.ev)
+            .collect()
     }
 
     /// The watcher saw devices come or go since the last call.
@@ -324,53 +367,66 @@ impl MidiIn {
     }
 
     /// Lists the devices again and opens / closes inputs as their Enable says (`crate::midi_cfg`). Returns the
-    /// inputs that opened now.
-    pub fn refresh(&mut self, st: &crate::settings_file::SettingsStore) -> Vec<String> {
+    /// inputs that opened or closed now.
+    pub fn refresh(&mut self, st: &crate::settings_file::SettingsStore) -> Changes {
         let names = input_names();
         self.outputs = output_names();
-        self.conns.retain(|(n, _)| names.contains(n) && crate::midi_cfg::input(st, n).enabled && !own(n));
-        let mut opened = Vec::new();
+        let mut changes = Changes::default();
+        self.conns.retain(|c| {
+            let keep = names.contains(&c.name) && crate::midi_cfg::input(st, &c.name).enabled && !own(&c.name);
+            if !keep {
+                c.active.store(false, Ordering::Release);
+                self.clock.disconnected(&c.name);
+                changes.closed.push(c.name.clone());
+            }
+            keep
+        });
         let mut inputs = Vec::with_capacity(names.len());
-        for (i, name) in names.iter().enumerate() {
+        for name in &names {
             if own(name) {
                 continue;
             }
             let want = crate::midi_cfg::input(st, name).enabled;
             let mut failed = false;
-            if want && !self.conns.iter().any(|(n, _)| n == name) {
-                match self.connect(i, name) {
-                    Some(c) => {
-                        self.conns.push((name.clone(), c));
-                        opened.push(name.clone());
+            if want && !self.conns.iter().any(|c| &c.name == name) {
+                let active = Arc::new(AtomicBool::new(true));
+                match self.connect(name, active.clone()) {
+                    Some(port) => {
+                        self.conns.push(Conn { name: name.clone(), active, _port: port });
+                        changes.opened.push(name.clone());
                     }
                     None => failed = true,
                 }
             }
-            inputs.push(InPort { name: name.clone(), open: self.conns.iter().any(|(n, _)| n == name), failed });
+            inputs.push(InPort { name: name.clone(), open: self.conns.iter().any(|c| &c.name == name), failed });
         }
         self.inputs = inputs;
-        opened
+        changes
     }
 
-    /// Opens the `i`-th input (named `name` in `unique`'s list).
-    fn connect(&self, i: usize, name: &str) -> Option<crate::midi_ports::InConn<()>> {
+    /// Opens the input named `name` in the current device list.
+    fn connect(&self, name: &str, active: Arc<AtomicBool>) -> Option<crate::midi_ports::InConn<()>> {
         // SysEx and active sensing never reach the UI; the clock does (External clock sync).
-        let (tx, wake, clock): (Sender<Ev>, fn(), Arc<ExtClock>) = (self.tx.clone(), self.wake, self.clock.clone());
+        let (tx, wake, clock) = (self.tx.clone(), self.wake, self.clock.clone());
         let dev: Arc<str> = Arc::from(name);
         // Runs on the driver's thread: only queues the message and wakes the UI.
         let take = move |_stamp: u64, bytes: &[u8], _: &mut ()| {
+            let at = Instant::now();
+            if !active.load(Ordering::Acquire) {
+                return;
+            }
             let Some(&status) = bytes.first() else { return };
-            if status >= 0xf0 && !clock.feed(&dev, status, bytes, wake) {
+            if status >= 0xf0 && !clock.feed(&dev, status, bytes, &active, wake) {
                 // Real-time and system messages of other devices are not used.
                 return;
             }
             if let Some(msg) = parse(bytes)
-                && tx.send(Ev { dev: dev.clone(), msg, at: Instant::now() }).is_ok()
+                && tx.send(Queued { ev: Ev { dev: dev.clone(), msg, at }, active: Some(active.clone()) }).is_ok()
             {
                 wake();
             }
         };
-        crate::midi_ports::open_input(i, take)
+        crate::midi_ports::open_input(name, take)
     }
 
     /// External clock sync follows `device`'s clock (`None`: off).
@@ -444,17 +500,33 @@ mod tests {
     }
 
     #[test]
+    fn closed_connection_messages_cannot_reach_a_reopened_device() {
+        let midi = MidiIn::none();
+        let old = Arc::new(AtomicBool::new(true));
+        let new = Arc::new(AtomicBool::new(true));
+        let event = || Ev { dev: Arc::from("Keys"), msg: Msg::On { ch: 0, key: 60, vel: 100 }, at: Instant::now() };
+        assert!(midi.tx.send(Queued { ev: event(), active: Some(old.clone()) }).is_ok());
+        old.store(false, Ordering::Release);
+        // A callback can race the close and enqueue another message afterwards.
+        assert!(midi.tx.send(Queued { ev: event(), active: Some(old) }).is_ok());
+        assert!(midi.tx.send(Queued { ev: event(), active: Some(new) }).is_ok());
+        assert_eq!(midi.poll().len(), 1);
+        assert!(midi.poll().is_empty());
+    }
+
+    #[test]
     fn external_clock() {
         fn nothing() {}
         let c = ExtClock::default();
+        let active = AtomicBool::new(true);
         assert_eq!(c.status().text(), "Status: off");
-        assert!(!c.feed("Keys", 0xf8, &[0xf8], nothing), "no device chosen");
+        assert!(!c.feed("Keys", 0xf8, &[0xf8], &active, nothing), "no device chosen");
         c.choose(Some("Keys".into()));
         assert_eq!(c.status().text(), "Status: ready");
-        c.feed("Keys", 0xfa, &[0xfa], nothing);
+        c.feed("Keys", 0xfa, &[0xfa], &active, nothing);
         let start = Instant::now();
         for _ in 0..30 {
-            c.feed("Keys", 0xf8, &[0xf8], nothing);
+            c.feed("Keys", 0xf8, &[0xf8], &active, nothing);
             std::thread::sleep(Duration::from_millis(2));
         }
         let took = start.elapsed().as_secs_f64();
@@ -463,9 +535,16 @@ mod tests {
         // The tempo of the clocks as they came: at least 2 ms apart (1250 BPM at most), and on a loaded machine
         // perhaps much further, but never slower than the whole loop's time gives.
         assert!(s.tempo.is_some_and(|t| t < 1300.0 && t >= 0.999 * 60.0 / took), "{s:?} over {took} s");
-        c.feed("Keys", 0xfc, &[0xfc], nothing);
+        c.feed("Keys", 0xfc, &[0xfc], &active, nothing);
         assert_eq!(c.status().text(), "Status: ready");
-        assert!(!c.feed("Other", 0xfa, &[0xfa], nothing), "another device's clock is not followed");
+        assert!(!c.feed("Other", 0xfa, &[0xfa], &active, nothing), "another device's clock is not followed");
+        c.feed("Keys", 0xfa, &[0xfa], &active, nothing);
+        active.store(false, Ordering::Release);
+        c.disconnected("Keys");
+        assert!(!c.feed("Keys", 0xfa, &[0xfa], &active, nothing), "a closed callback cannot restart the clock");
+        let reconnected = AtomicBool::new(true);
+        c.feed("Keys", 0xf8, &[0xf8], &reconnected, nothing);
+        assert_eq!(c.status().beat, None, "a reconnected clock must start again");
     }
 
     /// Messages sent to a loopback MIDI port (an output that is also an input: a loopMIDI port on Windows, ALSA's

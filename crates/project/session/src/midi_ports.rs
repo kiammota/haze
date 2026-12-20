@@ -48,16 +48,19 @@ pub fn output_names() -> Vec<String> {
     Vec::new()
 }
 
-/// Opens the `i`-th input port; `take` gets each message (time stamp, bytes) on the driver's thread. SysEx and active
+/// Opens the input named by `name`; `take` gets each message (time stamp, bytes) on the driver's thread. SysEx and active
 /// sensing are left out.
 #[cfg_attr(not(feature = "midi-io"), allow(unused_variables))]
-pub fn open_input(i: usize, take: impl FnMut(u64, &[u8], &mut ()) + Send + 'static) -> Option<InConn<()>> {
+pub fn open_input(name: &str, take: impl FnMut(u64, &[u8], &mut ()) + Send + 'static) -> Option<InConn<()>> {
     #[cfg(feature = "midi-io")]
     {
         let mut input = midir::MidiInput::new(CLIENT).ok()?;
         input.ignore(midir::Ignore::SysexAndActiveSense);
-        let port = input.ports().into_iter().nth(i)?;
-        input.connect(&port, CLIENT, take, ()).ok()
+        let ports = input.ports();
+        let names = unique(ports.iter().map(|p| input.port_name(p).unwrap_or_default()).collect());
+        let i = names.iter().position(|n| n == name)?;
+        let port = &ports[i];
+        input.connect(port, CLIENT, take, ()).ok()
     }
     #[cfg(not(feature = "midi-io"))]
     None

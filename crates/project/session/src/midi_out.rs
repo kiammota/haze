@@ -109,13 +109,6 @@ impl MidiOut {
     }
 }
 
-/// Controller 123 on all 16 channels.
-fn all_notes_off(c: &mut crate::midi_ports::OutConn) {
-    for ch in 0..16u8 {
-        let _ = c.send(&[0xb0 | ch, 123, 0]);
-    }
-}
-
 /// Opens output `name` (as `midi_in::unique` lists it).
 fn connect(name: &str) -> Option<crate::midi_ports::OutConn> {
     crate::midi_ports::open_output(name)
@@ -175,12 +168,96 @@ struct Dev {
     sync: bool,
     port: Option<u8>,
     conn: crate::midi_ports::OutConn,
+    notes: Notes,
+}
+
+/// The notes and sustain pedals actually sent to one output connection.
+#[derive(Default)]
+struct Notes {
+    keys: [u128; 16],
+    pedal: [bool; 16],
+}
+
+impl Notes {
+    fn sent(&mut self, bytes: &[u8]) {
+        let [status, key, value, ..] = bytes else { return };
+        let ch = usize::from(status & 0x0f);
+        match status & 0xf0 {
+            0x80 | 0x90 if *key < 128 => {
+                let bit = 1u128 << key;
+                if status & 0xf0 == 0x90 && *value != 0 {
+                    self.keys[ch] |= bit;
+                } else {
+                    self.keys[ch] &= !bit;
+                }
+            }
+            0xb0 => match key {
+                64 => self.pedal[ch] = *value >= 64,
+                120 | 123 => self.keys[ch] = 0,
+                121 => self.pedal[ch] = false,
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+
+    /// Release only the notes and pedals this connection sent, before closing or changing its port.
+    fn release(&mut self, mut send: impl FnMut(&[u8])) {
+        for ch in 0..16 {
+            if self.pedal[ch] {
+                send(&[0xb0 | ch as u8, 64, 0]);
+            }
+            let mut keys = self.keys[ch];
+            while keys != 0 {
+                let key = keys.trailing_zeros() as u8;
+                send(&[0x80 | ch as u8, key, 64]);
+                keys &= keys - 1;
+            }
+        }
+        *self = Notes::default();
+    }
+}
+
+impl Dev {
+    fn send(&mut self, bytes: &[u8]) {
+        if self.conn.send(bytes).is_ok() {
+            self.notes.sent(bytes);
+        }
+    }
+
+    fn release(&mut self) {
+        let conn = &mut self.conn;
+        self.notes.release(|bytes| {
+            let _ = conn.send(bytes);
+        });
+    }
+
+    fn all_notes_off(&mut self) {
+        self.release();
+        for ch in 0..16 {
+            self.send(&[0xb0 | ch, 123, 0]);
+        }
+    }
+}
+
+impl Drop for Dev {
+    fn drop(&mut self) {
+        self.release();
+    }
+}
+
+fn flush_queue(open: &mut [Dev]) {
+    let queue = crate::lemon_midi_out::queue();
+    while let Some(m) = queue.pop() {
+        for o in open.iter_mut().filter(|o| o.port == Some(m.port)) {
+            o.send(m.data());
+        }
+    }
 }
 
 fn run(rx: Receiver<Cmd>, watch: Watch) {
     let mut cfg = Config::default();
     let mut open: Vec<Dev> = Vec::new();
-    let queue = crate::lemon_midi_out::queue();
     let (mut was, mut generation) = (State::Stopped, watch.generation());
     let mut running: Option<Running> = None;
     // Messages due later (a positive offset delays them all).
@@ -189,6 +266,8 @@ fn run(rx: Receiver<Cmd>, watch: Watch) {
         let wait = if open.is_empty() { Duration::from_millis(250) } else { Duration::from_millis(1) };
         match rx.recv_timeout(wait) {
             Ok(Cmd::Config(c)) => {
+                // Deliver messages addressed to the old configuration before changing its routes.
+                flush_queue(&mut open);
                 let sync_of = |n: &str| c.sync.iter().find(|(m, _)| m == n).map(|s| s.1);
                 let port_of = |n: &str| c.ports.iter().find(|(m, _)| m == n).map(|p| p.1);
                 open.retain(|o| sync_of(&o.name).is_some() || port_of(&o.name).is_some());
@@ -198,13 +277,26 @@ fn run(rx: Receiver<Cmd>, watch: Watch) {
                     // Send all notes off is per device: a port-only device has it from its settings too.
                     let off = sync.unwrap_or_else(|| c.ports_off.iter().any(|n| n == name));
                     match open.iter_mut().find(|o| &o.name == name) {
-                        Some(o) => (o.notes_off, o.sync, o.port) = (off, sync.is_some(), port),
+                        Some(o) => {
+                            if o.port != port {
+                                o.release();
+                            }
+                            (o.notes_off, o.sync, o.port) = (off, sync.is_some(), port);
+                        }
                         None => {
-                            if let Some(mut conn) = connect(name) {
+                            if let Some(conn) = connect(name) {
+                                let mut dev = Dev {
+                                    name: name.clone(),
+                                    notes_off: off,
+                                    sync: sync.is_some(),
+                                    port,
+                                    conn,
+                                    notes: Notes::default(),
+                                };
                                 if off {
-                                    all_notes_off(&mut conn);
+                                    dev.all_notes_off();
                                 }
-                                open.push(Dev { name: name.clone(), notes_off: off, sync: sync.is_some(), port, conn });
+                                open.push(dev);
                             }
                         }
                     }
@@ -217,20 +309,20 @@ fn run(rx: Receiver<Cmd>, watch: Watch) {
                 continue;
             }
             Ok(Cmd::NotesOff) => {
+                flush_queue(&mut open);
                 for o in open.iter_mut().filter(|o| o.notes_off) {
-                    all_notes_off(&mut o.conn);
+                    o.all_notes_off();
                 }
                 continue;
             }
-            Err(RecvTimeoutError::Disconnected) => return,
+            Err(RecvTimeoutError::Disconnected) => {
+                flush_queue(&mut open);
+                return;
+            }
             Err(RecvTimeoutError::Timeout) => {}
         }
         // Lemon MIDI Out's messages go out at once, to the devices with their port (none: they are dropped).
-        while let Some(m) = queue.pop() {
-            for o in open.iter_mut().filter(|o| o.port == Some(m.port)) {
-                let _ = o.conn.send(m.data());
-            }
-        }
+        flush_queue(&mut open);
         if !open.iter().any(|o| o.sync) {
             (was, generation, running) = (watch.state(), watch.generation(), None);
             due.clear();
@@ -313,7 +405,7 @@ fn run(rx: Receiver<Cmd>, watch: Watch) {
         let ready = due.partition_point(|d| d.0 <= now + Duration::from_millis(1));
         for (_, bytes) in due.drain(..ready) {
             for o in open.iter_mut().filter(|o| o.sync) {
-                let _ = o.conn.send(&bytes);
+                o.send(&bytes);
             }
         }
     }
@@ -353,6 +445,28 @@ fn quarter_frame(secs: f64, fps: f64, code: u8, piece: u8) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn output_cleanup_releases_only_sent_notes_and_pedals() {
+        let mut notes = Notes::default();
+        for bytes in [
+            &[0x91, 60, 100][..],
+            &[0x91, 64, 100],
+            &[0x81, 64, 64],
+            &[0x92, 60, 100],
+            &[0x92, 60, 0],
+            &[0xb1, 64, 127],
+            &[0x93, 127, 100],
+            &[0xb3, 123, 0],
+            &[0x90, 60], // Incomplete messages cannot affect the tracker.
+        ] {
+            notes.sent(bytes);
+        }
+        let mut sent = Vec::new();
+        notes.release(|bytes| sent.push(bytes.to_vec()));
+        assert_eq!(sent, [vec![0xb1, 64, 0], vec![0x81, 60, 64]]);
+        notes.release(|_| panic!("already released"));
+    }
 
     #[test]
     fn timecode_messages() {

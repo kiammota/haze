@@ -131,6 +131,7 @@ impl App {
         self.state.session.transport.silence();
         self.release_transport_keys();
         self.midi_release_all();
+        self.state.session.midi_out.notes_off();
         self.state.message = Some("Sound stopped".into());
     }
 }

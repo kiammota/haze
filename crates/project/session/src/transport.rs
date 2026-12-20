@@ -2384,7 +2384,8 @@ impl Audio {
     /// its own effects, the mixer's reverb and delay) as in FL: its channels are held as at Pause (`Engine::pause`:
     /// the instruments are let go of their notes and go on being processed) while its mixer runs on, until the tails
     /// are quiet (`Ringing`), and the plugins are reset then, so no frozen tail comes back with the next engine.
-    /// Without `ring` (Stop sound), with no hosted plugin, or at a Stop while tails ring, they are reset at once.
+    /// Without `ring` (Stop sound), with no effects or instruments to ring, or at a Stop while tails ring, they are
+    /// reset at once.
     /// Previews and live notes end.
     fn stop(&mut self, ring: bool) {
         if let Some((e, _)) = self.parked.as_mut() {
@@ -2881,7 +2882,7 @@ impl Ringing {
         Ringing { since, quiet: None, quiet_for: RING_QUIET, forgot: false }
     }
 
-    /// Its output's peak since the last call, at `now`: true once the tails are over (quiet for `RING_QUIET`, or
+    /// Its output's peak since the last call, at `now`: true once the tails are over (quiet for `quiet_for`, or
     /// rung for `RING_MAX`).
     fn over(&mut self, level: f32, now: Instant) -> bool {
         if level >= RING_QUIET_LEVEL {

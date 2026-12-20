@@ -51,8 +51,6 @@ impl App {
     /// The input devices' messages, the device lists, the external clock and what master sync sends: on every tick.
     pub fn midi_tick(&mut self) {
         if self.state.session.midi.take_changed() {
-            // A removed input cannot deliver the note-offs for keys it held.
-            self.midi_release_all();
             self.midi_refresh(false);
         }
         let evs = self.state.session.midi.poll();
@@ -68,7 +66,16 @@ impl App {
     /// changed in the hint bar.
     pub fn midi_refresh(&mut self, said: bool) {
         let before: Vec<String> = self.midi_page().inputs.iter().map(|i| i.name.clone()).collect();
-        let opened = self.state.session.midi.refresh(&self.state.session.settings);
+        let changes = self.state.session.midi.refresh(&self.state.session.settings);
+        if !changes.closed.is_empty() {
+            // A closed input cannot deliver the note-offs for its keys. Other inputs remain playable.
+            self.step_chord.clear();
+            for device in changes.closed {
+                let then = midi_notes::release_device_in(&mut self.state.session, &device);
+                self.midi_then(then);
+            }
+            self.typing_lit_changed();
+        }
         self.state.session.midi.set_ext_sync(cfg::ext_sync(&self.state.session.settings).as_deref());
         let p = &mut self.state.midi;
         p.inputs = self.state.session.midi.inputs.clone();
@@ -76,7 +83,7 @@ impl App {
         p.input = p.input.min(p.inputs.len().saturating_sub(1));
         p.output = p.output.min(p.outputs.len().saturating_sub(1));
         let failed: Vec<&str> = p.inputs.iter().filter(|i| i.failed).map(|i| i.name.as_str()).collect();
-        let added: Vec<&String> = opened.iter().filter(|n| !before.contains(n)).collect();
+        let added: Vec<&String> = changes.opened.iter().filter(|n| !before.contains(n)).collect();
         let msg = if !failed.is_empty() {
             Some(format!("MIDI input in use by another program: {}", failed.join(", ")))
         } else if !added.is_empty() {
@@ -394,9 +401,6 @@ impl App {
         let mut c = cfg::input(&self.state.session.settings, name);
         c.enabled = !c.enabled;
         cfg::set_input(&self.state.session.settings, name, c);
-        if !c.enabled {
-            self.midi_release_all();
-        }
         self.midi_refresh(false);
         let failed = self.state.midi.inputs.iter().any(|i| i.name == name && i.failed);
         self.state.message = Some(match (c.enabled, failed) {
