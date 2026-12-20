@@ -993,7 +993,7 @@ struct FxSlot {
     /// Auto-bypass when silent, and how long the slot has heard and put out silence (`auto_bypass`).
     smart: bool,
     quiet: auto_bypass::Quiet,
-    /// Frames during which an exported effect may still produce audio after a silent block.
+    /// Frames during which an effect may still produce audio after a silent block.
     tail_frames: u64,
     /// Whether automatic PDC accounts for this slot's reported latency.
     pdc_compensated: bool,

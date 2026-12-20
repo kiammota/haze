@@ -60,11 +60,11 @@ pub(super) fn run_slot(
         fx.tail_frames = 0;
         return false;
     }
-    // Stored audio may emerge after many silent ticks. Keep hosted effects running for their reported tail,
+    // Stored audio may emerge after many silent ticks. Keep effects running for their reported tail,
     // including their latency, both during export and while smart bypass is active.
     let uncompensated = if fx.pdc_compensated { 0 } else { fx.delay };
     let (tail_gap, retrigger, tail_input) = match &fx.fx {
-        Fx::Own(e) if export && (fx.mix != 0 || uncompensated > 0) => {
+        Fx::Own(e) if fx.mix != 0 || uncompensated > 0 => {
             let (gap, retrigger) = if fx.mix != 0 { e.tail_gap() } else { (0, false) };
             (gap.saturating_add(u64::from(uncompensated)), retrigger, !auto_bypass::silent(buf))
         }
@@ -218,7 +218,71 @@ fn hosted_hold(tail: u64, delay: u32, rate: u32) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::hosted_hold;
+    use super::*;
+
+    struct LongDelay {
+        line: [[f32; 2]; 40],
+        pos: usize,
+    }
+
+    impl crate::effects::Effect for LongDelay {
+        fn process(&mut self, buf: &mut [f32]) {
+            for frame in buf.as_chunks_mut::<2>().0 {
+                std::mem::swap(frame, &mut self.line[self.pos]);
+                self.pos = (self.pos + 1) % self.line.len();
+            }
+        }
+
+        fn quiet_hold(&self) -> Option<f32> {
+            Some(0.001)
+        }
+
+        fn tail_gap(&self) -> (u64, bool) {
+            (40, false)
+        }
+    }
+
+    #[test]
+    fn live_smart_bypass_preserves_a_delayed_echo() {
+        let mut fx = FxSlot::new(0, true, 12800, true, Fx::Own(Box::new(LongDelay { line: [[0.0; 2]; 40], pos: 0 })));
+        let song = TransportInfo {
+            playing: true,
+            tempo: 120.0,
+            frame: 0,
+            beats: 0.0,
+            bar_start: 0.0,
+            bar: 0,
+            numerator: 4,
+            denominator: 4,
+            looping: None,
+        };
+        let (mut dry, mut left, mut right) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut until, mut missed, mut moved, mut out) = (None, 0, false, multicore::Outbox::default());
+        let mut echo = false;
+        for block in 0..=5 {
+            let mut buf = [0.0; 16];
+            if block == 0 {
+                buf[0] = 1.0;
+            }
+            assert!(!run_slot(
+                &mut fx,
+                &mut buf,
+                1000,
+                1.0,
+                (&song, (0, 96), &[]),
+                &mut dry,
+                &mut left,
+                &mut right,
+                (&mut until, Duration::ZERO, false, &mut missed),
+                &mut moved,
+                (0, &[], &mut out),
+                (None, None),
+                true,
+            ));
+            echo |= buf[0] == 1.0;
+        }
+        assert!(echo, "the delayed impulse must survive the silent blocks");
+    }
 
     #[test]
     fn hosted_tails_include_latency_and_have_a_safety_limit() {
