@@ -5,7 +5,7 @@
 //! Crash recovery uses private snapshots. Ordinary project files and user backups are never modified.
 //! Snapshot capture occurs on the session thread and serialization and validation run on a worker.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
@@ -19,6 +19,44 @@ use crate::session::Session;
 const INTERVAL: Duration = Duration::from_secs(60);
 const RETRY: Duration = Duration::from_secs(5);
 const CURRENT: &str = "current";
+
+/// Finds the rolling backup for an HZ project and checks that it can be opened.
+///
+/// Returns `None` when the path is not an HZ project or its backup does not exist.
+/// Neither the project nor the backup is modified. The caller should only offer
+/// recovery after the original has failed to open.
+pub fn validated_hz_backup(project: &Path) -> Result<Option<PathBuf>, String> {
+    if !crate::project_files::is_hz(project) {
+        return Ok(None);
+    }
+    // Match the rolling backup name used by the HZ writer, including for .HZ files.
+    let backup = project.with_extension("hz.bak");
+    match std::fs::symlink_metadata(&backup) {
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("Could not inspect HZ backup {}: {error}", backup.display())),
+    }
+    // A rolling backup may itself be a link. Only read it if its target is a file.
+    match std::fs::metadata(&backup) {
+        Ok(metadata) if metadata.is_file() => {}
+        Ok(_) => return Err(format!("HZ backup is not a regular file: {}", backup.display())),
+        Err(error) => return Err(format!("Could not inspect HZ backup {}: {error}", backup.display())),
+    }
+
+    // Validate every indexed chunk as well as the project itself. A valid ZIP
+    // alone does not guarantee the embedded project can be loaded.
+    hz::recovery::validate_snapshot(&backup)
+        .map_err(|error| format!("Invalid HZ backup {}: {error}", backup.display()))?;
+    let validate_project = || -> Result<(), String> {
+        let bytes = hz::read_project(&backup)?;
+        let mut file = flp::FlpFile::parse(&bytes).map_err(|error| error.to_string())?;
+        flp::project::upgrade(&mut file).map_err(|error| error.to_string())?;
+        flp::project::load(&file).map_err(|error| error.to_string())?;
+        Ok(())
+    };
+    validate_project().map_err(|error| format!("Invalid HZ backup {}: {error}", backup.display()))?;
+    Ok(Some(backup))
+}
 
 /// The application's private recovery directory.
 pub fn directory() -> Option<PathBuf> {
@@ -197,6 +235,7 @@ pub fn finish_clean(session: &mut Session) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Cursor, Read, Write};
     use std::sync::atomic::AtomicU64;
 
     fn directory_for_test() -> PathBuf {
@@ -214,6 +253,97 @@ mod tests {
         let settings = crate::settings_file::SettingsStore::memory();
         let project = crate::projects::default_project(&settings);
         Session::new(project, crate::transport::Transport::new(None), settings)
+    }
+
+    fn write_backup(path: &Path) {
+        let settings = crate::settings_file::SettingsStore::memory();
+        let project = crate::projects::default_project(&settings);
+        let bytes = flp::project::create(&project).unwrap().to_bytes().unwrap();
+        let plugin = hz::PluginState { plugin_id: "test".into(), data: vec![1, 2, 3, 4], ..Default::default() };
+        hz::write_atomic(path, "test", "test", project.ppq, project.tempo, &bytes, &[plugin], &[]).unwrap();
+    }
+
+    #[test]
+    fn discovers_only_a_valid_rolling_hz_backup_without_modifying_files() {
+        let dir = directory_for_test();
+        let original = dir.join("song.HZ");
+        let backup = original.with_extension("hz.bak");
+        std::fs::write(&original, b"corrupt original").unwrap();
+        assert_eq!(validated_hz_backup(&original).unwrap(), None);
+        assert_eq!(validated_hz_backup(&dir.join("song.flp")).unwrap(), None);
+        write_backup(&backup);
+        let bytes = std::fs::read(&backup).unwrap();
+        assert_eq!(validated_hz_backup(&original).unwrap(), Some(backup.clone()));
+        assert_eq!(std::fs::read(&original).unwrap(), b"corrupt original");
+        assert_eq!(std::fs::read(&backup).unwrap(), bytes);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn rejects_invalid_or_non_file_backups() {
+        let dir = directory_for_test();
+        let original = dir.join("song.hz");
+        let backup = original.with_extension("hz.bak");
+        std::fs::write(&backup, b"not an HZ container").unwrap();
+        assert!(validated_hz_backup(&original).is_err());
+        std::fs::remove_file(&backup).unwrap();
+        std::fs::create_dir(&backup).unwrap();
+        assert!(validated_hz_backup(&original).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn validates_a_link_to_a_regular_backup() {
+        let dir = directory_for_test();
+        let original = dir.join("song.hz");
+        let backup = original.with_extension("hz.bak");
+        let linked = dir.join("linked.hz");
+        write_backup(&linked);
+        std::os::unix::fs::symlink(&linked, &backup).unwrap();
+        assert_eq!(validated_hz_backup(&original).unwrap(), Some(backup));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn rejects_a_valid_container_with_an_unreadable_project() {
+        let dir = directory_for_test();
+        let original = dir.join("song.hz");
+        let backup = original.with_extension("hz.bak");
+        hz::write_atomic(&backup, "test", "test", 96, None, b"invalid FLP", &[], &[]).unwrap();
+        assert!(hz::recovery::validate_snapshot(&backup).is_ok());
+        assert!(validated_hz_backup(&original).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn rejects_corruption_in_a_non_project_chunk() {
+        let dir = directory_for_test();
+        let original = dir.join("song.hz");
+        let backup = original.with_extension("hz.bak");
+        write_backup(&backup);
+        let (_, index) = hz::read_manifest_and_index(&backup).unwrap();
+        let plugin = index.chunks.iter().find(|chunk| chunk.kind == "plugin-state").unwrap().name.clone();
+        let mut source = zip::ZipArchive::new(std::fs::File::open(&backup).unwrap()).unwrap();
+        let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        for index in 0..source.len() {
+            let mut entry = source.by_index(index).unwrap();
+            let name = entry.name().unwrap().into_owned();
+            let mut bytes = Vec::new();
+            entry.read_to_end(&mut bytes).unwrap();
+            if name == plugin {
+                bytes[0] ^= 0xff;
+            }
+            output.start_file(name, options).unwrap();
+            output.write_all(&bytes).unwrap();
+        }
+        let bytes = output.finish().unwrap().into_inner();
+        drop(source);
+        std::fs::write(&backup, bytes).unwrap();
+        assert!(hz::read_project(&backup).is_ok());
+        assert!(validated_hz_backup(&original).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
