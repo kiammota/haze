@@ -98,7 +98,7 @@ jobs:
         run: python -m eng package app
 
       - name: Test
-        run: python -m eng test --suite rust --workspace --timeout 7200
+        run: python -m eng test --suite rust --workspace --no-fail-fast --timeout 7200
 
       - name: Validate development scripts
         run: python -m eng test --suite python --report artifacts/script-validation.json

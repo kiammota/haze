@@ -45,8 +45,9 @@ class EngineeringTests(unittest.TestCase):
 
     def test_rust_tests_disable_native_plugin_modals_and_clippy_is_strict(self):
         with patch.object(test_command, "run_steps") as run:
-            test_command.main(["--suite", "rust"])
+            test_command.main(["--suite", "rust", "--no-fail-fast"])
         self.assertEqual(run.call_args.args[0][0].env, NO_MODAL)
+        self.assertIn("--no-fail-fast", run.call_args.args[0][0].command)
         args = argparse.Namespace(profile="full", jobs=1, native_window=True)
         steps = {step.name: step for step in profiles.make_steps(args, system="Windows")}
         self.assertEqual(steps["rust_tests"].env, NO_MODAL)

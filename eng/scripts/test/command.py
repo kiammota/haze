@@ -16,6 +16,7 @@ def main(argv=None):
     add_cargo_options(parser)
     parser.add_argument("--suite", choices=("all", "python", "rust"), default="all")
     parser.add_argument("--filter", help="Rust test name filter")
+    parser.add_argument("--no-fail-fast", action="store_true", help="Continue testing other packages after a failure")
     args = parser.parse_args(argv)
     if args.filter and args.suite == "python":
         parser.error("--filter requires Rust tests")
@@ -25,6 +26,8 @@ def main(argv=None):
         parser.error(str(error))
     if args.filter:
         rust.append(args.filter)
+    if args.no_fail_fast:
+        rust.append("--no-fail-fast")
     steps = []
     if args.suite in ("all", "python"):
         steps.append(Step("syntax", python_module("eng.scripts.validation.syntax")))
