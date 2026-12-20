@@ -8,14 +8,14 @@ use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use zip::ZipArchive;
 
 use crate::{ChunkEntry, MAX_CHUNK_BYTES, limits, read_chunk_limited, read_manifest_and_index};
 
 /// A reference from the asset index. Older containers can omit optional fields.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct EmbeddedAsset {
     pub source_path: Option<String>,
     pub portable_name: Option<String>,
@@ -25,6 +25,23 @@ pub struct EmbeddedAsset {
     pub sha256: String,
     pub original_sha256: Option<String>,
     pub codec: Option<String>,
+    #[serde(flatten)]
+    pub extra: std::collections::BTreeMap<String, serde_json::Value>,
+}
+
+/// The original index entry and payload retained while a project is open.
+#[derive(Clone, Debug)]
+pub struct AssetProvenance {
+    pub source_path: String,
+    pub runtime_path: String,
+    pub reference: EmbeddedAsset,
+    pub chunk: Option<crate::OpaqueChunk>,
+    pub preservation_error: Option<String>,
+}
+
+/// Stable, path-safe key for keeping distinct project paths separate in the sample cache.
+pub fn asset_cache_key(source: &str) -> String {
+    crate::checksum::sha256_hex(source.as_bytes())
 }
 
 /// Keeps a single archive open while recovering selected assets.
@@ -32,6 +49,7 @@ pub struct AssetReader {
     zip: ZipArchive<File>,
     chunks: HashMap<String, ChunkEntry>,
     references: Vec<EmbeddedAsset>,
+    spool: crate::opaque::Spool,
 }
 
 impl AssetReader {
@@ -68,7 +86,7 @@ impl AssetReader {
                 chunks.insert(hash.to_owned(), entry);
             }
         }
-        Ok(Self { zip, chunks, references })
+        Ok(Self { zip, chunks, references, spool: Default::default() })
     }
 
     pub fn references(&self) -> &[EmbeddedAsset] {
@@ -82,6 +100,16 @@ impl AssetReader {
         }
         let entry = self.chunks.get(hash).ok_or_else(|| format!("missing HZ asset {hash}"))?;
         read_chunk_limited(&mut self.zip, entry, MAX_CHUNK_BYTES)
+    }
+
+    /// Retains the indexed payload, including damaged bytes, for a later save.
+    pub fn preserve(
+        &mut self,
+        hash: &str,
+        cancelled: &impl Fn() -> bool,
+    ) -> Result<Option<crate::OpaqueChunk>, String> {
+        let Some(entry) = self.chunks.get(hash) else { return Ok(None) };
+        self.spool.read_asset(&mut self.zip, entry, cancelled).map(Some)
     }
 }
 

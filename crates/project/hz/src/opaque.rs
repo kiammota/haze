@@ -48,6 +48,57 @@ pub(crate) fn is_managed(entry: &ChunkEntry) -> bool {
 }
 
 impl Spool {
+    /// Spools an asset without interpreting its contents. Stored ZIP entries are read raw so
+    /// a damaged payload can survive a save with its original HZ integrity information.
+    pub(crate) fn read_asset<R: Read + Seek>(
+        &mut self,
+        archive: &mut ZipArchive<R>,
+        entry: &ChunkEntry,
+        cancelled: &impl Fn() -> bool,
+    ) -> Result<OpaqueChunk, String> {
+        let index = archive.index_for_name(&entry.name).ok_or_else(|| format!("Missing asset {}", entry.name))?;
+        let method = archive.by_index_raw(index).map_err(|error| error.to_string())?.compression();
+        if method != CompressionMethod::Stored {
+            return self.read_opaque(archive, entry, cancelled);
+        }
+        let mut source = archive.by_index_raw(index).map_err(|error| error.to_string())?;
+        if source.size() != entry.compressed_size || entry.compressed_size > MAX_CHUNK_BYTES {
+            return Err(format!("Invalid HZ asset size for {}", entry.name));
+        }
+        let payload = match &self.file {
+            Some(file) => file.clone(),
+            None => {
+                let file = tempfile::tempfile().map_err(|error| format!("Could not spool HZ asset: {error}"))?;
+                let file = Arc::new(Mutex::new(file));
+                self.file = Some(file.clone());
+                file
+            }
+        };
+        let mut file = payload.lock().map_err(|_| "HZ asset lock poisoned".to_string())?;
+        let offset = file.seek(SeekFrom::End(0)).map_err(|error| error.to_string())?;
+        let mut buffer = [0u8; 64 * 1024];
+        let mut copied = 0u64;
+        loop {
+            if cancelled() {
+                return Err("Project opening cancelled".into());
+            }
+            let count = source.read(&mut buffer).map_err(|error| error.to_string())?;
+            if count == 0 {
+                break;
+            }
+            copied += count as u64;
+            if copied > entry.compressed_size {
+                return Err(format!("HZ asset {} size mismatch", entry.name));
+            }
+            file.write_all(&buffer[..count]).map_err(|error| error.to_string())?;
+        }
+        if copied != entry.compressed_size {
+            return Err(format!("HZ asset {} size mismatch", entry.name));
+        }
+        drop(file);
+        Ok(OpaqueChunk { entry: entry.clone(), payload, offset, zip_deflated: false })
+    }
+
     pub(crate) fn read_opaque<R: Read + Seek>(
         &mut self,
         archive: &mut ZipArchive<R>,
@@ -114,8 +165,34 @@ pub(crate) fn write_opaque(
     entries: &mut Vec<ChunkEntry>,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<(), String> {
+    write_opaque_inner(zip, chunk, entries, cancelled, false)
+}
+
+pub(crate) fn write_asset(
+    zip: &mut ZipWriter<File>,
+    chunk: &OpaqueChunk,
+    entries: &mut Vec<ChunkEntry>,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<(), String> {
+    write_opaque_inner(zip, chunk, entries, cancelled, true)
+}
+
+fn write_opaque_inner(
+    zip: &mut ZipWriter<File>,
+    chunk: &OpaqueChunk,
+    entries: &mut Vec<ChunkEntry>,
+    cancelled: &dyn Fn() -> bool,
+    asset: bool,
+) -> Result<(), String> {
     let entry = &chunk.entry;
-    if !safe_name(&entry.name) || is_managed(entry) || entry.compressed_size > MAX_CHUNK_BYTES {
+    if !safe_name(&entry.name)
+        || if asset {
+            entry.kind != "asset" || !hash_filename(&entry.name, "assets/", &["flac", "wav", "raw", "bin"])
+        } else {
+            is_managed(entry)
+        }
+        || entry.compressed_size > MAX_CHUNK_BYTES
+    {
         return Err(format!("Invalid optional HZ chunk {}", entry.name));
     }
     let mut payload = chunk.payload.lock().map_err(|_| "Optional HZ chunk lock poisoned".to_string())?;

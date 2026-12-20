@@ -20,7 +20,7 @@ pub mod recovery;
 use zip_layout::validate_zip_layout;
 
 pub use error::HzError;
-pub use assets::{AssetReader, EmbeddedAsset, asset_file_matches};
+pub use assets::{AssetProvenance, AssetReader, EmbeddedAsset, asset_cache_key, asset_file_matches};
 pub use opaque::OpaqueChunk;
 pub use format::{FORMAT_VERSION, MAGIC, MANIFEST, PROJECT_CHUNK};
 pub use endian::{read_f32_le, read_f64_le, read_u16_le, read_u32_le, read_u64_le};
@@ -143,6 +143,48 @@ pub struct WriteMetrics {
     pub elapsed_ms: u128,
 }
 
+/// Identity of the project being written. A derived project starts a new revision history.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProjectIdentity {
+    pub project_id: String,
+    pub revision: u64,
+    pub derived_from: Option<String>,
+}
+
+impl Default for ProjectIdentity {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ProjectIdentity {
+    /// Creates an independent project with a random, lowercase UUIDv4.
+    pub fn new() -> Self {
+        Self { project_id: uuid::Uuid::new_v4().to_string(), revision: 1, derived_from: None }
+    }
+
+    /// Advances an ordinary save while retaining the project and its ancestry.
+    pub fn next_revision(&self) -> Result<Self, String> {
+        let revision = self.revision.checked_add(1).ok_or_else(|| "HZ project revision overflow".to_string())?;
+        Ok(Self { revision, ..self.clone() })
+    }
+
+    /// Creates an independent copy whose parent is this project.
+    pub fn derived(&self) -> Self {
+        Self { derived_from: Some(self.project_id.clone()), ..Self::new() }
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        if !valid_project_id(&self.project_id)
+            || self.revision == 0
+            || self.derived_from.as_ref().is_some_and(|id| !valid_project_id(id) || id == &self.project_id)
+        {
+            return Err("Invalid HZ project identity".into());
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct MetadataEntry {
     pub name: String,
@@ -157,6 +199,10 @@ pub struct OpaqueMetadataEntry {
 
 #[derive(Clone, Debug, Default)]
 pub struct HazeMetadata {
+    /// In-memory asset provenance, filtered to the channels present in each save.
+    pub asset_provenance: Vec<AssetProvenance>,
+    /// Identity read from the manifest and project metadata, independent of any destination path.
+    pub project_identity: Option<ProjectIdentity>,
     pub entries: Vec<MetadataEntry>,
     /// Unparseable metadata is retained verbatim instead of being discarded on save.
     pub opaque_entries: Vec<OpaqueMetadataEntry>,
@@ -188,19 +234,6 @@ fn merge_json_updates(value: &mut serde_json::Value, updates: &serde_json::Value
     }
 }
 
-fn normalize_project_id(project_id: &str) -> String {
-    let mut normalized = String::new();
-    for character in project_id.chars().take(64) {
-        if character.is_ascii_alphanumeric() || matches!(character, '-' | '_') {
-            normalized.push(character);
-        } else if character.is_ascii_whitespace() || character == '.' {
-            normalized.push('_');
-        }
-    }
-    let normalized = normalized.trim_matches('_');
-    if normalized.is_empty() { "project".into() } else { normalized.into() }
-}
-
 fn valid_project_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 64
@@ -209,6 +242,43 @@ fn valid_project_id(id: &str) -> bool {
 
 fn migrate_project_id(id: &str) -> String {
     if valid_project_id(id) { id.to_owned() } else { format!("legacy-{}", &sha256_hex(id.as_bytes())[..32]) }
+}
+
+fn identity_from_manifest(manifest: &Manifest, metadata: Option<&serde_json::Value>) -> ProjectIdentity {
+    let project_id = migrate_project_id(&manifest.project_id);
+    let revision =
+        metadata.and_then(|value| value.get("revision")).and_then(|value| value.as_u64()).unwrap_or(1).max(1);
+    let derived_from = metadata
+        .and_then(|value| value.get("lineage"))
+        .and_then(|value| value.get("derived_from"))
+        .and_then(|value| value.as_str())
+        .filter(|id| valid_project_id(id) && *id != project_id)
+        .map(str::to_owned);
+    ProjectIdentity { project_id, revision, derived_from }
+}
+
+// Compatibility writers take an ID directly. Only advance a destination's revision when it
+// belongs to the requested project. An unrelated destination must never donate its identity.
+fn compatibility_identity(
+    target: &Path,
+    project_id: &str,
+    existing: Option<&(Manifest, Index)>,
+) -> Result<ProjectIdentity, String> {
+    let project_id = migrate_project_id(project_id);
+    let Some((manifest, index)) =
+        existing.filter(|(manifest, _)| migrate_project_id(&manifest.project_id) == project_id)
+    else {
+        return Ok(ProjectIdentity { project_id, revision: 1, derived_from: None });
+    };
+    let value = if let Some(entry) = index.chunks.iter().find(|entry| entry.name == "meta/project.json") {
+        let file = File::open(target).map_err(|error| error.to_string())?;
+        let mut archive = ZipArchive::new(file).map_err(|error| error.to_string())?;
+        let bytes = read_chunk_limited(&mut archive, entry, limits::LIMITS.max_metadata_json_bytes)?;
+        Some(serde_json::from_slice::<serde_json::Value>(&bytes).map_err(|error| error.to_string())?)
+    } else {
+        None
+    };
+    identity_from_manifest(manifest, value.as_ref()).next_revision()
 }
 
 fn safe_name(name: &str) -> bool {
@@ -584,6 +654,7 @@ pub fn write_atomic(
         &HazeMetadata::default(),
         &|| false,
         None,
+        None,
     )
     .map(|_| ())
 }
@@ -614,6 +685,7 @@ pub fn write_atomic_v2(
         true,
         &HazeMetadata::default(),
         &|| false,
+        None,
         None,
     )
 }
@@ -646,6 +718,7 @@ pub fn write_atomic_complete(
         &HazeMetadata::default(),
         &|| false,
         None,
+        None,
     )
 }
 
@@ -677,6 +750,7 @@ pub fn write_atomic_complete_with_metadata(
         true,
         metadata,
         &|| false,
+        None,
         None,
     )
 }
@@ -713,6 +787,7 @@ pub fn write_atomic_complete_with_metadata_cancelled(
         metadata,
         &cancelled,
         None,
+        None,
     )
 }
 
@@ -748,6 +823,44 @@ pub fn write_atomic_complete_with_metadata_checked(
         metadata,
         &cancelled,
         Some(expected),
+        None,
+    )
+}
+
+/// Writes the supplied source identity, regardless of the destination's previous identity.
+/// The caller advances or derives the identity before writing and adopts it only after success.
+#[allow(clippy::too_many_arguments)]
+pub fn write_atomic_complete_with_identity_checked(
+    target: &Path,
+    haze_version: &str,
+    identity: &ProjectIdentity,
+    ppq: u16,
+    bpm: Option<f64>,
+    project: &[u8],
+    plugin_states: &[PluginState],
+    assets: &[Asset],
+    patterns: &[CompactPattern],
+    automations: &[CompactAutomation],
+    metadata: &HazeMetadata,
+    cancelled: impl Fn() -> bool,
+    expected: Option<TargetIdentity>,
+) -> Result<WriteMetrics, String> {
+    write_atomic_impl(
+        target,
+        haze_version,
+        &identity.project_id,
+        ppq,
+        bpm,
+        project,
+        plugin_states,
+        assets,
+        patterns,
+        automations,
+        true,
+        metadata,
+        &cancelled,
+        Some(expected),
+        Some(identity),
     )
 }
 
@@ -820,6 +933,7 @@ fn write_atomic_impl(
     metadata: &HazeMetadata,
     cancelled: &dyn Fn() -> bool,
     expected: Option<Option<TargetIdentity>>,
+    explicit_identity: Option<&ProjectIdentity>,
 ) -> Result<WriteMetrics, String> {
     check_cancelled(cancelled)?;
     let original_identity = target_identity(target)?;
@@ -848,14 +962,25 @@ fn write_atomic_impl(
     // payload here can consume the size of the entire project on each incremental save.
     let mut reused_archive =
         old_index.and_then(|_| File::open(target).ok()).and_then(|file| ZipArchive::new(file).ok());
+    let identity = match explicit_identity {
+        Some(identity) => identity.clone(),
+        None => compatibility_identity(target, project_id, old_manifest_and_index.as_ref())?,
+    };
+    identity.validate()?;
     let legacy_project_id = old_manifest_and_index.as_ref().and_then(|(manifest, _)| {
-        (manifest.format_version == 1 && !valid_project_id(&manifest.project_id))
+        (manifest.format_version == 1
+            && !valid_project_id(&manifest.project_id)
+            && migrate_project_id(&manifest.project_id) == identity.project_id)
             .then_some(manifest.project_id.as_str())
     });
-    let saved_project_id = old_manifest_and_index
-        .as_ref()
-        .map(|(manifest, _)| migrate_project_id(&manifest.project_id))
-        .unwrap_or_else(|| normalize_project_id(project_id));
+    // The project metadata carries the revision and lineage. Do not silently
+    // discard an unparseable or unsupported version of this core entry.
+    if metadata.opaque_entries.iter().any(|entry| entry.name == "meta/project.json")
+        || metadata.opaque_chunks.iter().any(|chunk| chunk.entry.name == "meta/project.json")
+        || metadata.entries.iter().any(|entry| entry.name == "meta/project.json" && !entry.value.is_object())
+    {
+        return Err("Cannot safely update unreadable HZ project identity metadata".into());
+    }
     if project.len() as u64 > limits::LIMITS.max_project_chunk_bytes {
         return Err("HZ project chunk exceeds the safe size limit".into());
     }
@@ -900,7 +1025,7 @@ fn write_atomic_impl(
             required_features: Some(vec!["crc32".into(), "sha256".into()]),
             optional_features: Some(optional_features),
             haze_version: haze_version.into(),
-            project_id: saved_project_id,
+            project_id: identity.project_id.clone(),
             ppq,
             bpm,
         };
@@ -911,8 +1036,8 @@ fn write_atomic_impl(
         }
         write_entry(&mut zip, MANIFEST, &manifest_bytes, &mut chunks, "manifest", 1, cancelled)?;
         let mut project_metadata = serde_json::json!({
-            "schema": "haze.meta.project", "schema_version": 1, "revision": 1,
-            "lineage": {"derived_from": null}
+            "schema": "haze.meta.project", "schema_version": 1, "revision": identity.revision,
+            "lineage": {"derived_from": identity.derived_from}
         });
         if let Some(id) = legacy_project_id {
             project_metadata["legacy_project_id"] = id.into();
@@ -1027,7 +1152,10 @@ fn write_atomic_impl(
                 let value = match supplied_metadata.remove(name) {
                     Some(mut existing) => {
                         // These fields describe the newly written file and must reflect this save.
-                        if matches!(*name, "meta/content.json" | "meta/privacy.json" | "meta/software.json") {
+                        if matches!(
+                            *name,
+                            "meta/project.json" | "meta/content.json" | "meta/privacy.json" | "meta/software.json"
+                        ) {
                             merge_json_updates(&mut existing, generated);
                         }
                         existing
@@ -1198,7 +1326,7 @@ fn write_atomic_impl(
                 cancelled,
             )?;
         }
-        let asset_index: Vec<_> = assets
+        let mut asset_index: Vec<_> = assets
             .iter()
             .zip(&asset_hashes)
             .map(|(asset, original_hash)| {
@@ -1234,6 +1362,30 @@ fn write_atomic_impl(
                 row
             })
             .collect();
+        // Retain original references and payloads, including unavailable or damaged assets.
+        // A missing payload remains an unresolved reference instead of becoming an empty sample.
+        for provenance in &metadata.asset_provenance {
+            check_cancelled(cancelled)?;
+            if let Some(error) = &provenance.preservation_error {
+                return Err(format!("Could not preserve HZ asset {}: {error}", provenance.source_path));
+            }
+            if let Some(chunk) = &provenance.chunk {
+                if let Some(existing) = chunks.iter().find(|entry| entry.name == chunk.entry.name) {
+                    if existing.sha256 != chunk.entry.sha256 {
+                        return Err(format!("Conflicting HZ asset {}", chunk.entry.name));
+                    }
+                } else {
+                    opaque::write_asset(&mut zip, chunk, &mut chunks, cancelled)?;
+                }
+            }
+            let mut row = serde_json::to_value(&provenance.reference).map_err(|error| error.to_string())?;
+            if metadata.profile != ExportProfile::Full
+                && let Some(object) = row.as_object_mut()
+            {
+                object.remove("source_path");
+            }
+            asset_index.push(row);
+        }
         let asset_index_bytes = serde_json::to_vec_pretty(&asset_index).map_err(|e| e.to_string())?;
         write_entry(&mut zip, "assets/index.json", &asset_index_bytes, &mut chunks, "asset-index", 1, cancelled)?;
 
@@ -1719,8 +1871,10 @@ pub fn read_metadata_cancelled(target: &Path, cancelled: impl Fn() -> bool) -> R
     let file = File::open(target).map_err(|error| error.to_string())?;
     let mut archive = ZipArchive::new(file).map_err(|error| error.to_string())?;
     let mut total = 0u64;
-    let mut metadata =
-        HazeMetadata { optional_features: manifest.optional_features.unwrap_or_default(), ..Default::default() };
+    let mut metadata = HazeMetadata {
+        optional_features: manifest.optional_features.clone().unwrap_or_default(),
+        ..Default::default()
+    };
     let mut names = std::collections::BTreeSet::new();
     let mut uncompressed_total = 0u64;
     let mut metadata_total = 0u64;
@@ -1773,18 +1927,21 @@ pub fn read_metadata_cancelled(target: &Path, cancelled: impl Fn() -> bool) -> R
     if manifest.format_version == 1 && !valid_project_id(&manifest.project_id) {
         if let Some(entry) = metadata.entries.iter_mut().find(|entry| entry.name == "meta/project.json") {
             if let Some(value) = entry.value.as_object_mut() {
-                value.insert("legacy_project_id".into(), manifest.project_id.into());
+                value.insert("legacy_project_id".into(), manifest.project_id.clone().into());
             }
         } else {
             metadata.entries.push(MetadataEntry {
                 name: "meta/project.json".into(),
                 value: serde_json::json!({
                     "schema": "haze.meta.project", "schema_version": 1, "revision": 1,
-                    "lineage": {"derived_from": null}, "legacy_project_id": manifest.project_id
+                    "lineage": {"derived_from": null}, "legacy_project_id": manifest.project_id.clone()
                 }),
             });
         }
     }
+    let project_metadata =
+        metadata.entries.iter().find(|entry| entry.name == "meta/project.json").map(|entry| &entry.value);
+    metadata.project_identity = Some(identity_from_manifest(&manifest, project_metadata));
     Ok(metadata)
 }
 
@@ -1859,6 +2016,104 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir.join("project.hz")
+    }
+
+    #[test]
+    fn project_identity_survives_saves_and_save_as_overwrite() {
+        fn save(target: &Path, identity: &ProjectIdentity, metadata: &HazeMetadata) {
+            write_atomic_complete_with_identity_checked(
+                target,
+                "test",
+                identity,
+                96,
+                None,
+                b"project",
+                &[],
+                &[],
+                &[],
+                &[],
+                metadata,
+                || false,
+                target_identity(target).unwrap(),
+            )
+            .unwrap();
+        }
+
+        let target = temp("identity");
+        let copy = target.parent().unwrap().join("copy").join("project.hz");
+        let source_id = ProjectIdentity::new();
+        let unrelated = ProjectIdentity::new();
+        assert_ne!(source_id.project_id, unrelated.project_id);
+        let uuid = uuid::Uuid::parse_str(&source_id.project_id).unwrap();
+        assert_eq!(uuid.get_version_num(), 4);
+        assert_eq!(source_id.project_id, source_id.project_id.to_lowercase());
+        save(&target, &source_id, &HazeMetadata::default());
+        save(&copy, &unrelated, &HazeMetadata::default());
+
+        let metadata = read_metadata(&target).unwrap();
+        assert_eq!(metadata.project_identity.as_ref(), Some(&source_id));
+        let second = source_id.next_revision().unwrap();
+        save(&target, &second, &metadata);
+        let metadata = read_metadata(&target).unwrap();
+        assert_eq!(metadata.project_identity.as_ref(), Some(&second));
+
+        let derived = second.derived();
+        assert_ne!(derived.project_id, second.project_id);
+        assert_ne!(derived.project_id, unrelated.project_id);
+        assert_eq!(derived.derived_from.as_deref(), Some(second.project_id.as_str()));
+        assert_eq!(derived.revision, 1);
+        save(&copy, &derived, &metadata);
+        let copy_metadata = read_metadata(&copy).unwrap();
+        assert_eq!(copy_metadata.project_identity.as_ref(), Some(&derived));
+        let next = derived.next_revision().unwrap();
+        save(&copy, &next, &copy_metadata);
+        assert_eq!(read_metadata(&copy).unwrap().project_identity.as_ref(), Some(&next));
+        assert_eq!(read_metadata(&target).unwrap().project_identity.as_ref(), Some(&second));
+    }
+
+    #[test]
+    fn invalid_identity_cannot_replace_a_project() {
+        let target = temp("invalid-identity");
+        let identity = ProjectIdentity::new();
+        write_atomic_complete_with_identity_checked(
+            &target,
+            "test",
+            &identity,
+            96,
+            None,
+            b"original",
+            &[],
+            &[],
+            &[],
+            &[],
+            &HazeMetadata::default(),
+            || false,
+            None,
+        )
+        .unwrap();
+        let original = std::fs::read(&target).unwrap();
+        let invalid = ProjectIdentity { revision: 0, ..identity.clone() };
+        assert!(
+            write_atomic_complete_with_identity_checked(
+                &target,
+                "test",
+                &invalid,
+                96,
+                None,
+                b"replacement",
+                &[],
+                &[],
+                &[],
+                &[],
+                &HazeMetadata::default(),
+                || false,
+                target_identity(&target).unwrap(),
+            )
+            .is_err()
+        );
+        assert_eq!(std::fs::read(&target).unwrap(), original);
+        let overflow = ProjectIdentity { revision: u64::MAX, ..identity };
+        assert!(overflow.next_revision().is_err());
     }
 
     #[test]
@@ -2396,7 +2651,9 @@ mod tests {
             assert_eq!(assets.references()[0].original_sha256.as_deref(), Some(sample_hash.as_str()));
             assert_eq!(assets.read(&sample_hash).unwrap(), sample);
         }
-        let metrics = write_atomic_v2(&target, "current", "ignored", 96, Some(140.0), &project, &[], &[], &[]).unwrap();
+        let migrated_id = migrate_project_id("Legacy Project é");
+        let metrics =
+            write_atomic_v2(&target, "current", &migrated_id, 96, Some(140.0), &project, &[], &[], &[]).unwrap();
         assert_eq!(metrics.reused_chunks, 0);
         let (manifest, index) = read_manifest_and_index(&target).unwrap();
         assert_eq!(manifest.format_version, FORMAT_VERSION);
@@ -2418,7 +2675,7 @@ mod tests {
         assert_eq!(std::fs::read(target.with_extension("hz.bak")).unwrap(), original);
         let migration_backup = target.with_file_name("project.hz.v1.bak");
         assert_eq!(std::fs::read(&migration_backup).unwrap(), original);
-        write_atomic_v2(&target, "current", "ignored", 96, None, b"edited", &[], &[], &[]).unwrap();
+        write_atomic_v2(&target, "current", &migrated_id, 96, None, b"edited", &[], &[], &[]).unwrap();
         assert_ne!(std::fs::read(target.with_extension("hz.bak")).unwrap(), original);
         assert_eq!(std::fs::read(migration_backup).unwrap(), original);
     }
@@ -2619,19 +2876,38 @@ mod tests {
     fn hz_save_is_byte_reproducible_and_creates_backup() {
         let target = temp("deterministic");
         let project = vec![42u8; 4096];
+        let identity = ProjectIdentity { project_id: "project-id".into(), revision: 1, derived_from: None };
         let patterns = vec![CompactPattern {
             number: 1,
             name: Some("One".into()),
             notes: vec![CompactNote { position: 97, length: 48, key: 62, velocity: 90, ..Default::default() }],
         }];
-        write_atomic_v2(&target, "Haze test", "project-id", 96, Some(140.0), &project, &[], &[], &patterns).unwrap();
+        let save = |identity: &ProjectIdentity, project: &[u8]| {
+            write_atomic_complete_with_identity_checked(
+                &target,
+                "Haze test",
+                identity,
+                96,
+                Some(140.0),
+                project,
+                &[],
+                &[],
+                &patterns,
+                &[],
+                &HazeMetadata::default(),
+                || false,
+                target_identity(&target).unwrap(),
+            )
+            .unwrap();
+        };
+        save(&identity, &project);
         let first = std::fs::read(&target).unwrap();
-        write_atomic_v2(&target, "Haze test", "project-id", 96, Some(140.0), &project, &[], &[], &patterns).unwrap();
+        save(&identity, &project);
         let second = std::fs::read(&target).unwrap();
         assert_eq!(first, second);
         assert!(target.with_extension("hz.bak").is_file());
         let changed = vec![55u8; 4096];
-        write_atomic_v2(&target, "Haze test", "project-id", 96, Some(140.0), &changed, &[], &[], &patterns).unwrap();
+        save(&identity.next_revision().unwrap(), &changed);
         assert_eq!(std::fs::read(target.with_extension("hz.bak")).unwrap(), second);
         assert_eq!(read_project(&target).unwrap(), changed);
     }
