@@ -2192,7 +2192,6 @@ name = "hz"
 version = "0.1.0"
 dependencies = [
  "flacenc",
- "hazelog",
  "hound",
  "serde",
  "serde_json",
