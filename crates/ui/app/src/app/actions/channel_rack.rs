@@ -254,7 +254,8 @@ impl App {
 
     /// Rack rows were renumbered (`m(old) = new`, `None` = deleted): hosted plugins, their windows and playback follow.
     pub fn remap_rows(&mut self, m: &dyn Fn(usize) -> Option<usize>) {
-        self.typing_release_all();
+        self.release_transport_keys();
+        self.midi_release_all();
         self.host(|s| remap_rows_in(s, m));
     }
 
@@ -272,7 +273,7 @@ impl App {
             _ => return None,
         };
         let index = self.state.session.plugins.index_of(&name)?;
-        let blob = self.state.session.plugins.hosted.get(&r)?.plugin.lock().ok()?.save_state()?;
+        let blob = self.state.session.plugins.state(r)?;
         Some((index, blob))
     }
 

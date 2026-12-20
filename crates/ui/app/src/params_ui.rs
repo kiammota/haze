@@ -44,9 +44,21 @@ pub fn set_param_value(s: &mut State, key: usize, index: usize, v: f64) -> bool 
     let Some(id) = s.session.params.lists.get(&key).and_then(|l| l.params.get(index)).map(|e| e.id) else {
         return false;
     };
-    let set = s.session.params.plugin(key).is_some_and(|p| p.lock().is_ok_and(|mut p| p.set_param(id, v)));
+    let mut changed = false;
+    let set = s.session.params.plugin(key).is_some_and(|p| {
+        p.lock().is_ok_and(|mut p| {
+            let before = p.param_value(id);
+            let set = p.set_param(id, v);
+            changed = set && before.is_none_or(|old| old != v);
+            set
+        })
+    });
     if set {
         s.session.params.set_by_host(key, id, v);
+        if changed {
+            s.session.plugins.mark_edited(key);
+            s.session.mark_plugin_edited();
+        }
     }
     set
 }
@@ -374,7 +386,6 @@ impl App {
         let ok = set_param_value(&mut self.state, key, index, v);
         if ok {
             crate::control_ui::param_set(&mut self.state, key, index, before, v);
-            self.state.session.plugins.mark_edited(key);
         }
         (!ok).then(|| "The plugin did not take the value".to_string())
     }
@@ -415,13 +426,9 @@ impl App {
     pub fn params_drop(&mut self, key: usize, index: usize, track: u16, tick: u32) -> Option<String> {
         let (tgt, name, v) = automation(&self.state, key, index)?;
         let s = &mut self.state;
-        crate::playlist::create_automation(s, tgt, &name, v);
-        let arr = crate::playlist::arr_mut(&mut s.session);
-        if let Some(c) = arr.clips.last_mut() {
-            c.position = tick;
-            c.track = track;
+        if let Err(error) = crate::playlist::create_automation_at(s, tgt, &name, v, track, tick) {
+            return Some(error);
         }
-        s.session.dirty = true;
         Some(format!("Created automation clip \"{name}\""))
     }
 }
@@ -612,6 +619,11 @@ mod tests {
         assert_eq!(a.state.session.project.automations.last().map(|x| (x.channel, x.target())), Some((ch, Some(tgt))));
         let clip = crate::playlist::arr_mut(&mut a.state.session).clips.last().cloned().unwrap();
         assert_eq!((clip.position, clip.track, clip.source), (384, 3, model::ClipSource::Channel(ch)));
+        assert!(crate::history_ui::undo(&mut a.state).is_some());
+        assert!(!a.state.session.project.channels.iter().any(|c| c.index == ch));
+        assert!(crate::history_ui::redo(&mut a.state).is_some());
+        let restored = crate::playlist::clips(&a.state.session).iter().find(|c| c.source == clip.source).unwrap();
+        assert_eq!((restored.position, restored.track), (384, 3));
         assert_eq!(value_text(&a.state, Target::SlotParam(2, 1, 0), 1.0).as_deref(), Some("18.0dB"));
 
         // Last tweaked: nothing yet ("No parameter", disabled entries), then a plugin parameter; a second clip on it
@@ -919,5 +931,25 @@ mod tests {
         assert!(a.unsaved(), "after a copy");
         a.mark_saved();
         assert!(!a.unsaved(), "saved");
+    }
+
+    #[test]
+    #[cfg(feature = "stock-parametric-eq-2")]
+    fn editing_a_stand_in_marks_its_state_for_saving() {
+        let (mut app, key) = eq_app();
+        let index = 35;
+        let before = param_value(&app.state, key, index).unwrap();
+        let value = if before > 0.5 { 0.0 } else { 1.0 };
+        app.state.session.plugins.mark_stand_in(key);
+        assert!(set_param_value(&mut app.state, key, index, value));
+        assert!(!app.state.session.plugins.hosted[&key].stand_in);
+
+        let plugin = app.state.session.plugins.hosted[&key].plugin.clone();
+        plugin.lock().unwrap().idle();
+        app.state.session.plugins.mark_stand_in(key);
+        let id = app.state.session.params.lists[&key].params[index].id;
+        assert!(plugin.lock().unwrap().set_param(id, before));
+        crate::control_ui::param_set(&mut app.state, key, index, Some(value), before);
+        assert!(!app.state.session.plugins.hosted[&key].stand_in);
     }
 }

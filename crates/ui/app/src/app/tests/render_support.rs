@@ -1,8 +1,6 @@
-
 fn frame(app: &mut App, c: &mut Canvas, damage: Option<Rect>) {
     app.paint(c, damage);
 }
-
 
 /// Paint what `App::take_damage` returned, as the shell does: each rect, or the whole frame.
 fn frame_damage(app: &mut App, c: &mut Canvas, damage: Option<Option<Vec<Rect>>>) {
@@ -13,7 +11,6 @@ fn frame_damage(app: &mut App, c: &mut Canvas, damage: Option<Option<Vec<Rect>>>
     }
 }
 
-
 fn scroll_repaint_in(design: Design) {
     let Ok(mut a) = Canvas::new(1920, 1080, 1.0) else { return };
     let mut b = Canvas::new(1920, 1080, 1.0).unwrap();
@@ -21,7 +18,8 @@ fn scroll_repaint_in(design: Design) {
     // Rounded (Lemon) windows: their corners are not part of what scrolling keeps (spec: ui/lemon-design.md Â§3).
     app.theme = design_theme(design, false);
     app.state.session.project = crate::locked::Locked::new(test_project());
-    app.state.session.project.project_mut_for_test().patterns[0].notes = (0..16).step_by(2).map(|k| Note::step(0, k * 24)).collect();
+    app.state.session.project.project_mut_for_test().patterns[0].notes =
+        (0..16).step_by(2).map(|k| Note::step(0, k * 24)).collect();
     for (track, tick) in [(0, 0), (1, 384), (2, 768), (0, 1536)] {
         crate::playlist::place(&mut app.state, track, tick);
     }
@@ -192,7 +190,6 @@ fn scroll_repaint_in(design: Design) {
     app.mouse_up();
     let _ = std::fs::remove_file(&wav);
 }
-
 
 fn scroll_moves_at(wav: &std::path::Path, scale: f32, design: Design) {
     use crate::playlist as pl;
@@ -467,7 +464,6 @@ fn scroll_moves_at(wav: &std::path::Path, scale: f32, design: Design) {
     }
 }
 
-
 /// Saves a failed comparison's two frames in the temp folder, named after the process: suites running side by side
 /// would otherwise overwrite each other's.
 fn dump(a: &Canvas, b: &Canvas) {
@@ -476,10 +472,9 @@ fn dump(a: &Canvas, b: &Canvas) {
     let _ = b.pixmap.save_png(std::env::temp_dir().join(format!("os_full_{id}.png")));
 }
 
-
 fn assert_same(a: &Canvas, b: &Canvas, what: &str) {
     let width = a.pixmap.width() as usize;
-    let clear = a.pixmap.data().chunks_exact(4).filter(|p| p[3] != 255).count();
+    let clear = a.pixmap.data().as_chunks::<4>().0.iter().filter(|p| p[3] != 255).count();
     assert_eq!(clear, 0, "{what}: pixels that aren't opaque");
     let diffs = a
         .pixmap
@@ -497,7 +492,6 @@ fn assert_same(a: &Canvas, b: &Canvas, what: &str) {
     }
     assert_eq!(n, 0, "{what}: differing pixels in x {}..{} y {}..{}", bbox.0, bbox.2, bbox.1, bbox.3);
 }
-
 
 /// Follows a playlist render (Consolidate, Export all playlist tracks) as the app's tick does, until it is done.
 fn finish_playlist_render(app: &mut App) -> String {

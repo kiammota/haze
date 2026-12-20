@@ -436,7 +436,11 @@ fn accept_now(s: &mut State) {
             let text = b.text.trim().to_string();
             let name = (!text.is_empty() && text != format!("Pattern {n}")).then_some(text.clone());
             if name.is_some() || s.session.project.pattern(n).is_some() {
-                pat_mut(&mut s.session, n).name = name;
+                pattern_ids(s);
+                let command = set_pattern(s, n, Some(name.unwrap_or_default()), None);
+                if let Some(error) = apply(s, "Pattern name", vec![command]) {
+                    s.message = Some(error);
+                }
             }
             if b.created {
                 s.playlist.source = Some(ClipSource::Pattern(n));
@@ -754,5 +758,18 @@ mod tests {
         suggest(s, 4, 3);
         assert_eq!(name_of(&s.session, 1), "Chorus");
         assert!(s.pat_ui.name_box.is_none());
+    }
+
+    #[test]
+    fn renaming_a_pattern_can_be_undone() {
+        let mut app = app();
+        let s = &mut app.state;
+        s.set_pattern(1);
+        let old = name_of(&s.session, 1);
+        run(s, Cmd::Rename, (0.0, 0.0));
+        suggest(s, 4, 3);
+        assert_eq!(name_of(&s.session, 1), "Chorus");
+        assert_eq!(crate::history_ui::undo(s).as_deref(), Some("Pattern name"));
+        assert_eq!(name_of(&s.session, 1), old);
     }
 }

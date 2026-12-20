@@ -152,6 +152,12 @@ impl App {
     }
 
     pub fn mouse_down(&mut self) {
+        if self.state.surface.is_none()
+            && self.project_save_cancel_rect().is_some_and(|r| r.contains(self.mouse.0, self.mouse.1))
+            && self.cancel_project_save()
+        {
+            return;
+        }
         // The popups and boxes this press opens go on the surface it was made on (a detached window's, `on_surface`).
         self.state.overlay_on = self.state.surface;
         self.invalidate();

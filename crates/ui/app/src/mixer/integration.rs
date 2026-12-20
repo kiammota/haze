@@ -79,6 +79,7 @@ impl App {
                 set(&mut saved);
                 if self.state.session.plugins.set_state(key, &plugin_state(&saved)) {
                     self.state.session.plugins.mark_edited(key);
+                    self.state.session.mark_plugin_edited();
                     self.state.session.fx_requests.push(FxReq::Show { track: t, slot: k });
                     changed(&mut self.state.session);
                     self.invalidate();

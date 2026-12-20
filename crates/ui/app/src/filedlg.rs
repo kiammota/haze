@@ -701,19 +701,16 @@ fn expand(typed: &str) -> PathBuf {
 
 /// Entries the list leaves out: names starting with a dot, and on Windows hidden or system files.
 fn hidden(name: &str, _e: &std::fs::DirEntry) -> bool {
-    if name.starts_with('.') {
-        return true;
-    }
+    let dot = name.starts_with('.');
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
         const HIDDEN: u32 = 0x2;
         const SYSTEM: u32 = 0x4;
-        if _e.metadata().is_ok_and(|m| m.file_attributes() & (HIDDEN | SYSTEM) != 0) {
-            return true;
-        }
+        dot || _e.metadata().is_ok_and(|m| m.file_attributes() & (HIDDEN | SYSTEM) != 0)
     }
-    false
+    #[cfg(not(windows))]
+    dot
 }
 
 /// The user's home folder.

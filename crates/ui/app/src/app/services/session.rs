@@ -13,7 +13,16 @@ impl App {
     /// What the interface remembers of the old project goes when another replaces it, so none of it points into the
     /// new one: the selection, the mixer's solo memory, the scrolls, and the windows showing the old project's things.
     pub(crate) fn forget_project_ui(&mut self) {
+        self.detach_recovery();
+        self.release_transport_keys();
         self.drop_generation = self.drop_generation.wrapping_add(1);
+        if self.project_save.is_some() {
+            self.cancel_project_save();
+            self.project_save_pending = None;
+            if let Some(next) = self.project_save_next.take() {
+                self.held_back(next);
+            }
+        }
         let s = &mut self.state;
         s.selected_channel = 0;
         s.selected_mixer = 1;

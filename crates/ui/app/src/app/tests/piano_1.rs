@@ -385,6 +385,25 @@ fn a_grouped_note_drags_its_group() {
     assert!(crate::note_groups::highlighted(&app.state).is_empty());
 }
 
+#[test]
+fn a_grouped_note_drag_is_one_undo_step() {
+    let (mut app, _canvas) = piano_with_group();
+    let before = piano::notes(&app.state.session).to_vec();
+    let steps = app.state.session.history.len();
+    let r = press_note(&mut app, 0);
+    for dx in [80.0, 160.0, 240.0] {
+        app.mouse_move(r.cx() + dx, r.cy());
+    }
+    app.mouse_up();
+    let after = piano::notes(&app.state.session).to_vec();
+    assert_ne!(after, before, "the group moved");
+    assert_eq!(app.state.session.history.len(), steps + 1, "one step for the drag");
+    assert!(crate::history_ui::undo(&mut app.state).is_some());
+    assert_eq!(piano::notes(&app.state.session), before);
+    assert!(crate::history_ui::redo(&mut app.state).is_some());
+    assert_eq!(piano::notes(&app.state.session), after);
+}
+
 /// The Paint tool drags one note of a group alone: the group moves with Draw and Select only.
 #[test]
 fn paint_drags_one_grouped_note() {

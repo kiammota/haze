@@ -18,6 +18,39 @@ pub fn create_automation(s: &mut State, tgt: u32, name: &str, value: f64) -> u16
 /// `create_automation` with the clip from tick `a` to `b`, on the first free track from `track` on, when `over` gives
 /// them (Audio clip ▸ Automate, spec: ui/automation-targets.md §1).
 pub fn create_automation_over(s: &mut State, tgt: u32, name: &str, value: f64, over: Option<(u32, u32, u16)>) -> u16 {
+    let index = s.session.project.channels.iter().map(|c| c.index + 1).max().unwrap_or(0);
+    match create_automation_placed(s, tgt, name, value, over, None) {
+        Ok(index) => index,
+        Err(error) => {
+            s.message = Some(error);
+            index
+        }
+    }
+}
+
+/// Create the clip at the track and tick where a parameter was dropped.
+pub fn create_automation_at(
+    s: &mut State,
+    tgt: u32,
+    name: &str,
+    value: f64,
+    track: u16,
+    tick: u32,
+) -> Result<u16, String> {
+    create_automation_placed(s, tgt, name, value, None, Some((track, tick)))
+}
+
+fn create_automation_placed(
+    s: &mut State,
+    tgt: u32,
+    name: &str,
+    value: f64,
+    over: Option<(u32, u32, u16)>,
+    at: Option<(u16, u32)>,
+) -> Result<u16, String> {
+    if at.is_some_and(|(track, _)| track >= TRACKS) {
+        return Err(format!("playlist tracks are 1..={TRACKS}"));
+    }
     // One undo step, "Create automation clip": the channel, its group and the filter, the clip and the control's start
     // value while "Initialize controls automatically" is on (spec: ui/settings-choices.md "Advanced: Initialize
     // controls automatically").
@@ -27,12 +60,15 @@ pub fn create_automation_over(s: &mut State, tgt: u32, name: &str, value: f64, o
     crate::follow::keep_rack_view(s);
     let name = unique_channel_name(&s.session, name);
     let index = s.session.project.channels.iter().map(|c| c.index + 1).max().unwrap_or(0);
-    let (a, b) = match (over, s.playlist.range) {
+    let (start, end) = match (over, s.playlist.range) {
         (Some((a, b, _)), _) => (a, b),
         (None, Some((r0, r1))) if r1 > r0 => (r0, r1),
         _ => automation_span(s),
     };
-    let beats = f64::from(b - a) / f64::from(ppq(&s.session));
+    let length = end - start;
+    let a = at.map_or(start, |(_, tick)| tick);
+    let b = a.checked_add(length).ok_or("automation clip extends past the timeline")?;
+    let beats = f64::from(length) / f64::from(ppq(&s.session));
     let points = flp::project::new_automation(index, tgt, value, beats)
         .points
         .iter()
@@ -52,8 +88,8 @@ pub fn create_automation_over(s: &mut State, tgt: u32, name: &str, value: f64, o
         children: Vec::new(),
         state: None,
     }];
-    let track = free_track(s, over.map_or_else(|| track_after_used(s), |o| o.2), a, b);
-    let made = crate::control_ui::command_then(s, crate::history::CREATE_AUTOMATION, first, |s, r| {
+    let track = at.map_or_else(|| free_track(s, over.map_or_else(|| track_after_used(s), |o| o.2), a, b), |v| v.0);
+    crate::control_ui::command_then(s, crate::history::CREATE_AUTOMATION, first, |s, r| {
         let id = r.first().and_then(|v| v["channel"].as_u64()).map(|id| id as u32);
         let Some(row) = s.session.project.channels.iter().position(|c| Some(c.id.0) == id) else { return Vec::new() };
         let mut v: Vec<Command> = crate::rack::join_group_cmd(s, row, "Automation").into_iter().collect();
@@ -62,11 +98,7 @@ pub fn create_automation_over(s: &mut State, tgt: u32, name: &str, value: f64, o
             v.push(Command::SetStartValue { target: tgt, value: Some(value) });
         }
         v
-    });
-    if let Err(e) = made {
-        s.message = Some(e);
-        return index;
-    }
+    })?;
     if let Some(row) = s.session.project.channels.iter().position(|c| c.index == index) {
         s.selected_channel = row;
         s.rack.select_only(row);
@@ -76,7 +108,7 @@ pub fn create_automation_over(s: &mut State, tgt: u32, name: &str, value: f64, o
     }
     s.playlist.source = Some(ClipSource::Channel(index));
     s.playlist.picker = PickKind::Automation;
-    index
+    Ok(index)
 }
 
 /// Turn into automation clip (spec: ui/event-editor.md §5): an automation clip channel at the end of the rack named

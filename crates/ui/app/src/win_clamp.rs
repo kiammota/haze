@@ -293,9 +293,9 @@ mod tests {
     /// channel's settings, the performance monitor and the tapper.
     fn app_with_windows(c: &mut Canvas) -> App {
         let mut app = App::new(None);
-        for i in 0..3 {
-            app.state.wins[i].maxed = false;
-            app.state.wins[i].mini = false;
+        for win in app.state.wins.iter_mut().take(3) {
+            win.maxed = false;
+            win.mini = false;
         }
         for w in [Win::Playlist, Win::PianoRoll, Win::Mixer, Win::ChannelRack, Win::Plugin] {
             app.state.raise(w);

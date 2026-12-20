@@ -50,7 +50,7 @@ impl Metrics {
         let (mut peak_l, mut peak_r) = (0.0f64, 0.0f64);
         let (mut diff_e, mut tot_e) = (0.0f64, 0.0f64);
         let (mut prev_l, mut prev_r) = (0.0f64, 0.0f64);
-        for s in stereo.chunks_exact(2) {
+        for s in stereo.as_chunks::<2>().0 {
             let (l, r) = (f64::from(s[0]), f64::from(s[1]));
             assert!(l.is_finite() && r.is_finite(), "non-finite sample in render");
             sum_l += l * l;

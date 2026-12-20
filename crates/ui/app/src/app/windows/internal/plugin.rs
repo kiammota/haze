@@ -298,6 +298,9 @@ impl crate::app::App {
         if updates.is_empty() && completed.is_empty() {
             return;
         }
+        if !updates.is_empty() {
+            self.state.session.mark_plugin_edited();
+        }
         if !self.state.session.params.lists.contains_key(&row) {
             self.params_tick();
         }

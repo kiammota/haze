@@ -432,7 +432,8 @@ fn a_long_audio_clip_exports_once() {
     let bytes = std::fs::read(&out).expect("file written");
     let _ = std::fs::remove_file(&out);
     let _ = std::fs::remove_file(&wav);
-    let left: Vec<f32> = bytes[44..].chunks_exact(8).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    let left: Vec<f32> =
+        bytes[44..].as_chunks::<8>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
     // Every quarter second: the sample's level while it plays, silence after it.
     let wrong: Vec<(f32, f32, f32)> = (0..left.len())
         .step_by(12000)
@@ -495,7 +496,8 @@ fn overlapping_clips_of_one_sample_export_flat() {
     let bytes = std::fs::read(&out).expect("file written");
     let _ = std::fs::remove_file(&out);
     let _ = std::fs::remove_file(&wav);
-    let left: Vec<f32> = bytes[44..].chunks_exact(8).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    let left: Vec<f32> =
+        bytes[44..].as_chunks::<8>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
     let at = |t: u32| engine::Clock::frame_of_tick(48000, p.ppq, a.state.tempo(), u64::from(t)) as usize;
     let level = left[at(first.length / 4)];
     assert!(level > 0.1, "the first clip sounds: {level}");

@@ -140,6 +140,7 @@ impl App {
             },
             theme: load_theme(),
             opening: None,
+            recovery: Default::default(),
             project_save: None,
             project_save_pending: None,
             project_save_revision: 0,
@@ -247,6 +248,7 @@ impl App {
         }
         // Warm the output and playback graph before the first note or Play.
         app.state.session.sync_live();
+        app.start_recovery_discovery();
         app
     }
 

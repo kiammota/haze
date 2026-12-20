@@ -48,8 +48,8 @@ pub use self::clips::{
     pick_source,
 };
 pub use self::clip_edits::{
-    delete, targets, group_clips, ungroup_clips, zoom_rows, set_row_h, set_pick_row, load_view, store_view, next_snap,
-    stretch_clip, glide_key, duplicate, copy, paste, insert_space, delete_space, shift_tracks, delete_track,
+    delete, targets, group_clips, ungroup_clips, zoom_rows, set_row_h, set_pick_row, load_view, saved_view, store_view,
+    next_snap, stretch_clip, glide_key, duplicate, copy, paste, insert_space, delete_space, shift_tracks, delete_track,
     toggle_track, toggle_solo, make_unique, make_unique_audio, make_unique_sample, free_track,
 };
 #[cfg(test)]
@@ -60,8 +60,8 @@ pub use self::geometry::{Rows, PGeom};
 
 mod automation;
 pub use self::automation::{
-    track_after_used, create_automation, create_automation_over, automation_channel, automation_span, add_clip_channel,
-    add_layer_channel,
+    track_after_used, create_automation, create_automation_over, create_automation_at, automation_channel,
+    automation_span, add_clip_channel, add_layer_channel,
 };
 
 mod menus;

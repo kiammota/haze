@@ -731,8 +731,9 @@ fn an_export_playing_from_disk_is_the_one_from_memory() {
     let (ram, disk) = (export(false), export(true));
     let _ = std::fs::remove_file(&wav);
     assert_eq!(ram.len(), disk.len());
-    let frames =
-        |b: &[u8]| b[44..].chunks_exact(4).map(|v| f32::from_le_bytes([v[0], v[1], v[2], v[3]])).collect::<Vec<f32>>();
+    let frames = |b: &[u8]| {
+        b[44..].as_chunks::<4>().0.iter().map(|v| f32::from_le_bytes([v[0], v[1], v[2], v[3]])).collect::<Vec<f32>>()
+    };
     let (a, b) = (frames(&ram), frames(&disk));
     // Sound all the way through both clips (30 seconds).
     assert!(

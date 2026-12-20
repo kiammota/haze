@@ -510,10 +510,16 @@ mod tests {
             a.mouse_up();
             (a.ctrl, a.shift) = (false, false);
         };
+        let steps = a.state.session.history.len();
         drag(&mut a, 40.0, false, false);
+        assert_eq!(a.state.session.history.len(), steps + 1, "one step for the whole group");
         let plain = 0.7 - vol(&a, 4);
+        let moved = (vol(&a, 3), vol(&a, 4), vol(&a, 5));
+        assert_eq!(crate::history_ui::undo(&mut a.state).as_deref(), Some(crate::history::MIXER_VOLUME));
+        assert_eq!((vol(&a, 3), vol(&a, 4), vol(&a, 5)), (0.5, 0.7, 0.6), "undo restores the group");
+        assert_eq!(crate::history_ui::redo(&mut a.state).as_deref(), Some(crate::history::MIXER_VOLUME));
+        assert_eq!((vol(&a, 3), vol(&a, 4), vol(&a, 5)), moved, "redo restores the group");
         crate::history_ui::undo(&mut a.state);
-        assert_eq!(vol(&a, 4), 0.7);
         drag(&mut a, 40.0, true, false);
         assert!(((0.7 - vol(&a, 4)) - plain / 4.0).abs() < 1e-9, "a quarter: {} against {plain}", 0.7 - vol(&a, 4));
         assert!(vol(&a, 3) < 0.5 && vol(&a, 5) < 0.6, "the others follow");

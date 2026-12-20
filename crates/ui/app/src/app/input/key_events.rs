@@ -1,6 +1,19 @@
 use crate::app::*;
 
 impl App {
+    /// Cancel buttons whose release would otherwise act after the window loses focus.
+    pub(crate) fn cancel_focus_buttons(&mut self) {
+        let changed = self.pressed.take().is_some()
+            | self.armed.take().is_some()
+            | self.armed_right.take().is_some()
+            | self.raise_at.take().is_some();
+        self.hold = None;
+        self.shift_clone = false;
+        if changed {
+            self.invalidate();
+        }
+    }
+
     /// A key on a MIDI keyboard taps while the tapper is open (its pad's hint, §1), and so do a typing-keyboard note
     /// and a Touch controller press (§8); the keys of a chord tap once.
     pub fn key_tap(&mut self) {
@@ -53,6 +66,16 @@ impl App {
         use crate::keys::{Key, NamedKey};
         // Esc cancels a browser drag (spec: ui/browser.md §3).
         if matches!(key, Key::Named(NamedKey::Escape)) && self.browser_cancel() {
+            return;
+        }
+        if matches!(key, Key::Named(NamedKey::Escape))
+            && !ctrl
+            && !alt
+            && self.drag.is_none()
+            && self.state.menu_open.is_none()
+            && self.state.playlist.popup.is_none()
+            && self.cancel_project_save()
+        {
             return;
         }
         // The Remote control settings box takes Esc (drops it) and Enter (accepts).
@@ -351,7 +374,15 @@ impl App {
     /// Forget the keyboard's notes after the transport has cancelled their voices.
     pub(crate) fn release_transport_keys(&mut self) {
         self.typing_blocked.extend(self.typing_held.iter().map(|h| h.0));
+        self.typing_blocked.extend(self.perf_typed.iter().map(|h| h.0));
         self.typing_release_all();
+        self.touch_hold(None);
+        if self.state.piano.held.take().is_some() {
+            self.damage_piano();
+        }
+        if matches!(self.drag, Some(Drag::Touch | Drag::PianoKeys { .. } | Drag::Scrub { .. })) {
+            self.drag = None;
+        }
         self.cancel_inline_previews();
     }
 
@@ -369,5 +400,23 @@ impl App {
         for code in up {
             self.typing_key(code, false, false, false);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn focus_loss_cancels_armed_buttons_without_activating_them() {
+        let mut app = App::new(None);
+        app.pressed = Some(Action::Play);
+        app.armed = Some(Action::Play);
+        app.armed_right = Some((Action::Stop, Action::Play));
+        app.raise_at = Some((10.0, 20.0));
+        app.focus_lost();
+        assert!(app.pressed.is_none() && app.armed.is_none() && app.armed_right.is_none() && app.raise_at.is_none());
+        app.mouse_up();
+        assert!(!app.state.session.transport.playing());
     }
 }

@@ -129,6 +129,7 @@ impl App {
         // Whatever the session reported has been followed by the views where it happened (`crate::follow::around`).
         debug_assert_eq!(self.state.session.touched, Default::default(), "views left to follow");
         self.project_save_tick();
+        self.recovery_tick();
         // Things the interface added get their ids before anything looks them up (`control::ids`).
         let events = crate::ui_events::take_ui_events();
         let mut completed = self.drop_imports.drain();
@@ -185,6 +186,7 @@ impl App {
         // CPU panel (spec: ui/main-window.md Â§13) and the Plugin performance monitor: a reading at the panel's refresh
         // rate.
         let now = crate::anim::now();
+        self.recovery_capture_tick(now);
         self.song_pos_tick(now);
         self.hold_tick(now);
         self.ease_tick(now);

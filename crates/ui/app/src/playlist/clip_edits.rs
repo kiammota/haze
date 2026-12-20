@@ -126,13 +126,18 @@ pub fn load_view(s: &mut State) {
 }
 
 /// Write the playlist's track height, time zoom and scroll into the project for saving (event 242).
-pub fn store_view(s: &mut State) {
+pub fn saved_view(s: &State) -> model::PlaylistView {
     let mut v = s.session.project.playlist_view.unwrap_or_else(|| model::PlaylistView::new(s.session.project.ppq));
     let tpp = f64::from(ref_bar(&s.session)) / f64::from(s.playlist_bar_w.max(1.0));
     v.set_ticks_per_px(tpp);
     v.set_left(f64::from(s.playlist_scroll.0) * tpp);
     v.set_scroll_y(s.playlist_scroll.1.max(0.0).round() as u32);
     v.set_height(((s.playlist.row_h.clamp(ROW_MIN, ROW_MAX) - ROW_MIN) / 2.0).round() as u32);
+    v
+}
+
+pub fn store_view(s: &mut State) {
+    let v = saved_view(s);
     crate::edit::playlist::put_view(&mut s.session, v);
 }
 

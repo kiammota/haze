@@ -254,7 +254,9 @@ pub fn parse(bytes: &[u8]) -> Option<(u32, Vec<Row>)> {
     let d = data?;
     let u32_at = |r: &[u8], o: usize| u32::from_le_bytes(r[o..o + 4].try_into().unwrap());
     let rows = if old {
-        d.chunks_exact(20)
+        d.as_chunks::<20>()
+            .0
+            .iter()
             .map(|r| Row {
                 pos: u32_at(r, 0),
                 len: u32_at(r, 8),
@@ -270,7 +272,9 @@ pub fn parse(bytes: &[u8]) -> Option<(u32, Vec<Row>)> {
             })
             .collect()
     } else {
-        d.chunks_exact(24)
+        d.as_chunks::<24>()
+            .0
+            .iter()
             .map(|r| Row {
                 pos: u32_at(r, 0),
                 len: u32_at(r, 8),

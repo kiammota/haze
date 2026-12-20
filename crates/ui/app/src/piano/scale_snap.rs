@@ -108,47 +108,14 @@ pub fn typed(s: &crate::app::State, key: i32) -> i32 {
     snap_key_in(key, keys_at(s, s.session.pat_pos), true, 0, 127)
 }
 
-type HeldKey = (std::sync::Arc<str>, u8, u8, u8);
-
-thread_local! {
-    /// The device keys held down that were snapped: (device, channel, key played, key sounded).
-    static HELD: std::cell::RefCell<Vec<HeldKey>> = const { std::cell::RefCell::new(Vec::new()) };
+/// The scale for incoming device notes, if snapping is enabled.
+pub fn device_keys(s: &crate::app::State) -> Option<u16> {
+    s.piano.scale_snap.midi_devices.then(|| keys_at(s, s.session.pat_pos))
 }
 
-/// The MIDI devices' notes (§4): while "Snap all devices" is on, a note on goes to the scale at the song position
-/// (halfway goes up, as a typed key). Its note off and key pressure follow it to the key it sounded, whatever the
-/// switch and the scale are by then, so no note is left sounding.
-pub fn devices(s: &crate::app::State, evs: &mut [crate::midi_in::Ev]) {
-    use crate::midi_in::Msg;
-    let on = s.piano.scale_snap.midi_devices;
-    HELD.with_borrow_mut(|held| {
-        for e in evs.iter_mut() {
-            match &mut e.msg {
-                Msg::On { ch, key, .. } => {
-                    held.retain(|h| !(h.0 == e.dev && h.1 == *ch && h.2 == *key));
-                    if on {
-                        let to = snap_key_in(i32::from(*key), keys_at(s, s.session.pat_pos), true, 0, 127).clamp(0, 127)
-                            as u8;
-                        if to != *key {
-                            held.push((e.dev.clone(), *ch, *key, to));
-                            *key = to;
-                        }
-                    }
-                }
-                Msg::Off { ch, key, .. } => {
-                    if let Some(i) = held.iter().position(|h| h.0 == e.dev && h.1 == *ch && h.2 == *key) {
-                        *key = held.swap_remove(i).3;
-                    }
-                }
-                Msg::Poly { ch, key, .. } => {
-                    if let Some(h) = held.iter().find(|h| h.0 == e.dev && h.1 == *ch && h.2 == *key) {
-                        *key = h.3;
-                    }
-                }
-                _ => {}
-            }
-        }
-    });
+/// Snap a sounding pitch while leaving the physical MIDI key available to match its release.
+pub fn device_key(key: u8, keys: Option<u16>) -> u8 {
+    keys.map_or(key, |keys| snap_key_in(i32::from(key), keys, true, 0, 127) as u8)
 }
 
 /// The keys of the scale highlighted at `tick` (a key marker from its tick on, else the Scale highlighting setting).
@@ -210,29 +177,40 @@ mod tests {
         assert_eq!(typed(&app.state, 62), 62, "off: unchanged");
     }
 
-    /// Snap all devices: a device's out-of-scale note sounds the scale key above it, and its note off ends that key
-    /// even after the switch went off.
+    /// Two physical keys can sound the same scale note and must release independently.
     #[test]
     fn device_notes_snap_and_release_the_key_they_sounded() {
         use crate::midi_in::{Ev, Msg};
         let mut app = snapping(0, 0);
         let ev = |msg| Ev { dev: std::sync::Arc::from("Keys"), msg, at: std::time::Instant::now() };
-        let mut evs = vec![ev(Msg::On { ch: 0, key: 61, vel: 100 }), ev(Msg::On { ch: 0, key: 64, vel: 100 })];
-        devices(&app.state, &mut evs);
-        assert_eq!(
-            evs.iter().map(|e| e.msg).collect::<Vec<_>>(),
-            [Msg::On { ch: 0, key: 61, vel: 100 }, Msg::On { ch: 0, key: 64, vel: 100 }],
-            "off: as played"
-        );
+        assert_eq!(device_keys(&app.state), None);
         app.state.piano.scale_snap.midi_devices = true;
-        devices(&app.state, &mut evs);
-        assert_eq!(evs[0].msg, Msg::On { ch: 0, key: 62, vel: 100 }, "C# goes up to D");
-        assert_eq!(evs[1].msg, Msg::On { ch: 0, key: 64, vel: 100 }, "E stays");
+        assert_eq!(device_key(61, device_keys(&app.state)), 62);
+        app.midi_events(vec![ev(Msg::On { ch: 0, key: 61, vel: 100 }), ev(Msg::On { ch: 0, key: 62, vel: 100 })]);
+        let held = &app.state.session.midi_play.held;
+        assert_eq!(held.len(), 2);
+        assert_eq!((held[0].key, held[0].play, held[1].key, held[1].play), (61, 62, 62, 62));
         app.state.piano.scale_snap.midi_devices = false;
-        let mut offs = vec![ev(Msg::Off { ch: 0, key: 61, vel: 64 }), ev(Msg::Off { ch: 0, key: 64, vel: 64 })];
-        devices(&app.state, &mut offs);
-        assert_eq!(offs[0].msg, Msg::Off { ch: 0, key: 62, vel: 64 });
-        assert_eq!(offs[1].msg, Msg::Off { ch: 0, key: 64, vel: 64 });
+        app.midi_events(vec![ev(Msg::Off { ch: 0, key: 61, vel: 64 })]);
+        assert_eq!(app.state.session.midi_play.held[0].key, 62);
+        app.midi_events(vec![ev(Msg::Off { ch: 0, key: 62, vel: 64 })]);
+        assert!(app.state.session.midi_play.held.is_empty());
+    }
+
+    #[test]
+    fn typing_keys_snapped_to_one_pitch_release_independently() {
+        use crate::keys::KeyCode;
+        let mut app = snapping(0, 0);
+        if !app.typing_on() {
+            app.toggle_typing();
+        }
+        assert!(app.typing_key(KeyCode::KeyS, true, false, false));
+        assert!(app.typing_key(KeyCode::KeyX, true, false, false));
+        assert_eq!(app.typing_held.iter().map(|h| h.2).collect::<Vec<_>>(), [50, 50]);
+        assert!(app.typing_key(KeyCode::KeyS, false, false, false));
+        assert_eq!(app.state.piano.typed.iter().map(|&(_, key)| key).collect::<Vec<_>>(), [50]);
+        assert!(app.typing_key(KeyCode::KeyX, false, false, false));
+        assert!(app.state.piano.typed.is_empty());
     }
 
     /// Snapping follows the scale whether or not the grid shows it (Note grid highlights, Alt+B).

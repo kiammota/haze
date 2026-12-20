@@ -319,8 +319,14 @@ pub(super) fn pick(app: &mut App, c: PickCmd, ch: u16) -> Option<String> {
             }
         }
         PickCmd::RandomColor => {
-            crate::edit::rack::random_color(&mut s.session, row, u64::from(ch));
-            s.session.dirty = true;
+            crate::control_ui::settle_ids(s);
+            let id = s.session.project.channels[row].id.0;
+            let color = crate::edit::rack::random_color_of(u64::from(ch));
+            let mut command = Command::set_channel(id);
+            if let Command::SetChannel { color: value, .. } = &mut command {
+                *value = crate::control::command::color_text(Some(color));
+            }
+            return crate::control_ui::command(s, "Channel color", None, vec![command]).err();
         }
         PickCmd::LoadSample => return crate::rack::run(app, crate::rack::RCmd::LoadSample(row)),
         PickCmd::EditSample => return edit_sample(app, row),

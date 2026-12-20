@@ -14,6 +14,8 @@ mod toolbar;
 
 mod project_open;
 
+pub(in crate::app) mod recovery;
+
 mod project_save;
 
 mod session;

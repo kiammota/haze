@@ -92,6 +92,8 @@ pub enum Then {
     Nothing,
     /// The save-changes question before `Next`: Yes saves first, No goes on, Cancel stays.
     Discard(Next),
+    /// The startup recovery offer was answered.
+    RecoverProject,
     /// Where to save the project (Save as, or Save of a project without a file), then `Next` once it is saved.
     SaveProject(Option<Next>),
     /// The Export form's folder button (`App::export_folder_chosen`).
@@ -200,6 +202,8 @@ pub enum Next {
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Quit,
     NewProject,
+    /// Open the offered recovery copy as an untitled project.
+    RecoverProject,
     /// FILE > Open: the open dialog.
     OpenDialog,
     /// A project dropped on the window.

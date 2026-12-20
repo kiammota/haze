@@ -357,7 +357,7 @@ mod tests {
 
         let wav = std::fs::read(&out).unwrap();
         let at = wav.windows(4).position(|w| w == b"data").expect("data chunk") + 8;
-        let audio: Vec<f32> = wav[at..].chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect();
+        let audio: Vec<f32> = wav[at..].as_chunks::<4>().0.iter().map(|&c| f32::from_le_bytes(c)).collect();
         let peak = |from: f64, to: f64| {
             audio[(from * 44100.0) as usize * 2..(to * 44100.0) as usize * 2].iter().fold(0.0f32, |m, v| m.max(v.abs()))
         };

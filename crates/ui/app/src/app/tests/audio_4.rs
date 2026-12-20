@@ -393,7 +393,7 @@ fn vst2_plugins_through_the_app() {
         };
         let bytes = std::fs::read(&path).expect("file written");
         let _ = std::fs::remove_file(&path);
-        bytes[44..].chunks_exact(8).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect()
+        bytes[44..].as_chunks::<8>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect()
     };
     // Per note: (frames from its beat to where it first reaches half its peak, peak, pitch in Hz by autocorrelation).
     let beat = f64::from(rate) * 60.0 / tempo;

@@ -4,6 +4,7 @@ pub struct App {
     pub state: State,
     pub theme: Theme,
     pub(in crate::app) opening: Option<ProjectOpening>,
+    pub(in crate::app) recovery: crate::app::services::recovery::RecoveryUi,
     pub(in crate::app) project_save: Option<ProjectSave>,
     pub(in crate::app) project_save_pending: Option<(PathBuf, u64)>,
     pub(in crate::app) project_save_revision: u64,

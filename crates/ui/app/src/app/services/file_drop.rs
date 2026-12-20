@@ -503,7 +503,7 @@ impl App {
                 match crate::control_ui::command(&mut self.state, crate::control::command::PLUGIN_STATE, None, vec![c])
                 {
                     Ok(_) => {
-                        self.state.session.plugin_edited = true;
+                        self.state.session.mark_plugin_edited();
                         format!("{stem} loaded in {} ({n} slices)", crate::slicer::LEMON_SLICER)
                     }
                     Err(e) => e,

@@ -387,9 +387,9 @@ impl Cables {
         let (dvx, dvy) = (-self.switched * kick * STEP, -lift * STEP);
         for r in &mut self.ropes {
             let last = r.p.len() - 1;
-            for i in 1..last {
+            for (i, q) in r.q.iter_mut().enumerate().take(last).skip(1) {
                 let w = (std::f32::consts::PI * i as f32 / last as f32).sin();
-                r.q[i] = (r.q[i].0 - dvx * w, r.q[i].1 - dvy * w);
+                *q = (q.0 - dvx * w, q.1 - dvy * w);
             }
         }
         self.still = None;

@@ -20,6 +20,11 @@ pub const OCTAVES: u8 = 2;
 /// Velocity of a press: FL's default note velocity (spec §2 Playing).
 pub const VELOCITY: u8 = 100;
 
+/// Touch voices have their own tokens, separate from the computer keyboard and MIDI inputs.
+fn voice(key: u8) -> u64 {
+    crate::midi_notes::WINDOW_TOKEN | (1 << 32) | u64::from(key)
+}
+
 /// What the window's controls do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TouchAct {
@@ -133,7 +138,7 @@ impl App {
             return;
         }
         if let Some((k, row)) = self.state.touch.held.take() {
-            self.state.session.live(crate::session::Live::NoteOff { row, key: u16::from(k) });
+            self.state.session.live(crate::session::Live::NoteOffTagged { row, key: u16::from(k), token: voice(k) });
             self.step_edit_up(crate::step_edit::Src::Touch(k));
         }
         // A channel locked to the Touch controller takes its notes (spec: ui/channel-rack.md §18 Receive notes from).
@@ -141,11 +146,12 @@ impl App {
         if let Some(k) = key.filter(|_| row < self.state.session.project.channels.len()) {
             self.locked_hint(crate::rack::NoteSrc::Touch, row);
             self.sync_live();
-            self.state.session.live(crate::session::Live::NoteOn {
+            self.state.session.live(crate::session::Live::NoteOnTagged {
                 row,
                 key: u16::from(k),
                 velocity: VELOCITY,
                 midi: 0,
+                token: voice(k),
             });
             self.state.touch.held = Some((k, row));
             self.step_edit_down(crate::step_edit::Src::Touch(k), u16::from(k), VELOCITY);

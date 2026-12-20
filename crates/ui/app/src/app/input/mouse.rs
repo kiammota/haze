@@ -5,6 +5,13 @@ impl App {
     pub fn mouse_move(&mut self, x: f32, y: f32) -> bool {
         let previous_mouse = self.mouse;
         self.mouse = (x, y);
+        let save_hover_changed = self.state.surface.is_none()
+            && self
+                .project_save_cancel_rect()
+                .is_some_and(|button| button.contains(previous_mouse.0, previous_mouse.1) != button.contains(x, y));
+        if save_hover_changed && let Some(button) = self.project_save_cancel_rect() {
+            self.damage_rect(button);
+        }
         if self.drag.is_none() {
             self.inline_hover(previous_mouse);
         }
@@ -387,15 +394,22 @@ impl App {
                     let v = views::mixer::fader_detent(raw, &mut latched);
                     self.drag =
                         Some(Drag::Fader { track, y0, v0, level, others: others.clone(), rate, same, detent: latched });
-                    if let Some(t) = crate::edit::mixer::track_mut(&mut self.state.session, track) {
-                        t.volume = Some(v);
-                        self.state.session.dirty = true;
+                    let levels = std::iter::once((track, v)).chain(
+                        others
+                            .iter()
+                            .map(|&(t, other)| (t, if same { v } else { crate::mixer::group_fader(other, level, v) })),
+                    );
+                    for (t, value) in levels {
+                        let Some(id) = crate::edit::mixer::track(&self.state.session, t).map(|m| m.id.0) else {
+                            continue;
+                        };
+                        match crate::control::command::set_track_volume_live(&mut self.state.session, id, value) {
+                            Ok(()) => self.state.session.dirty = true,
+                            Err(error) => self.state.message = Some(error),
+                        }
                     }
                     self.record_control(&Action::Fader(track));
-                    for &(t, other) in &others {
-                        if let Some(m) = crate::edit::mixer::track_mut(&mut self.state.session, t) {
-                            m.volume = Some(if same { v } else { crate::mixer::group_fader(other, level, v) });
-                        }
+                    for &(t, _) in &others {
                         self.record_control(&Action::Fader(t));
                     }
                     if !others.is_empty() {
@@ -617,6 +631,6 @@ impl App {
         self.hover = hover;
         self.hover_rect = rect;
         self.hint = hint;
-        changed
+        changed || save_hover_changed
     }
 }

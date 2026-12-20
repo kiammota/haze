@@ -119,6 +119,7 @@ impl App {
                 self.perf_transport();
                 self.state.session.transport.stop();
                 self.release_transport_keys();
+                self.midi_release_all();
                 self.record_stopped();
                 // Stop rewinds to where playback started: the song position (or the piano roll's play-start marker)
                 // stays where it was put, so the next start plays from there again; with a time selection, its start.
@@ -308,6 +309,7 @@ impl App {
             Action::Fader(t) => {
                 let in_group = crate::mixer::in_group(s, t);
                 crate::mixer::select(s, t, in_group);
+                crate::control_ui::settle_ids(s);
                 let (rate, same) = (if self.ctrl && in_group { 0.25 } else { 1.0 }, self.shift && in_group);
                 let v0 = crate::edit::mixer::volume(&s.session, t);
                 let mut others = if in_group { crate::mixer::group_levels(s) } else { Vec::new() };

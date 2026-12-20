@@ -15,7 +15,8 @@ impl App {
         let plan = follow_plan(&self.state.session, rows_too, fx_too);
         // Notes held from the keyboard end before their instruments move (`remap_rows`).
         if !plan.row_map.is_empty() {
-            self.typing_release_all();
+            self.release_transport_keys();
+            self.midi_release_all();
         }
         self.host(|s| follow_apply(s, plan));
     }

@@ -167,8 +167,11 @@ pub fn param_set(s: &mut State, key: usize, index: usize, before: Option<f64>, t
     let Some(owner) = command::key_owner(&s.session, key) else { return };
     // Known for the undo's other side (`Command::apply`).
     s.session.control.saw_param(owner, param, to);
+    if before.is_none_or(|v| v != to) {
+        s.session.plugins.mark_edited(key);
+        s.session.mark_plugin_edited();
+    }
     let Some(from) = before.filter(|&v| v != to) else { return };
-    s.session.plugin_edited = true;
     // The instance has the value already; the command records it as a client's `set_param` would (one step while
     // Undo knob tweaks is on).
     let c = Command::SetParam { owner, param, value: to, from: Some(from) };

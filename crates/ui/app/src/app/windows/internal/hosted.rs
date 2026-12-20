@@ -188,7 +188,8 @@ impl HostedEditor {
         let (w, h) = view.size();
         let mut values = BTreeMap::new();
         let mut known = None;
-        if let Ok(p) = plugin.lock() {
+        if let Ok(mut p) = plugin.lock() {
+            p.flush_pending();
             for i in 0..p.param_count() {
                 if let Some(info) = p.param_info(i)
                     && let Some(v) = p.param_value(info.id)
@@ -599,6 +600,9 @@ impl crate::app::App {
                     let gesturing = e.gestures.contains_key(&id);
                     drop(editor);
                     self.state.session.params.set_by_host(row, hash, value);
+                    if before != value {
+                        self.state.session.mark_plugin_edited();
+                    }
                     self.state.session.dirty = true;
                     self.record_plugin_param(row, index, value);
                     if !gesturing {

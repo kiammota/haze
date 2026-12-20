@@ -1,6 +1,28 @@
 use crate::app::*;
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+const SAVE_CANCELLED: &str = "Project saving cancelled";
+
 impl App {
+    fn project_save_baseline(&self) -> ProjectSaveBaseline {
+        ProjectSaveBaseline {
+            project: (*self.state.session.project).clone(),
+            tempo: self.state.tempo(),
+            form: crate::lemon_state_ui::saved_form(&self.state, &self.state.session.plugins),
+            plugin_revision: self.state.session.plugin_revision,
+            generation: self.drop_generation,
+        }
+    }
+
+    fn matches_project_save(&self, baseline: &ProjectSaveBaseline) -> bool {
+        crate::projects::same_as_saved(&baseline.project, &self.state.session.project)
+            && baseline.tempo == self.state.tempo()
+            && baseline.plugin_revision == self.state.session.plugin_revision
+            && baseline.form == crate::lemon_state_ui::saved_form(&self.state, &self.state.session.plugins)
+    }
+
     /// FILE > Save (`choose` = false: to the project's file, when it has one) and Save as.
     pub(in crate::app) fn save(&mut self, choose: bool) {
         hazelog::info!("Project save command choose={}", choose);
@@ -30,6 +52,8 @@ impl App {
         if let Some(n) = next {
             if self.project_save.is_some() {
                 self.project_save_next = Some(n);
+            } else if matches!(self.project_save_status, ProjectSaveStatus::Failed | ProjectSaveStatus::Cancelled) {
+                self.held_back(n);
             } else {
                 self.go_on_if_saved(n);
             }
@@ -83,10 +107,14 @@ impl App {
             ProjectSaveStatus::Idle => "Idle",
             ProjectSaveStatus::Preparing => "Preparing snapshot",
             ProjectSaveStatus::Serializing => "Serializing changes",
+            ProjectSaveStatus::ReadingAssets => "Reading project assets",
             ProjectSaveStatus::Compressing => "Compressing chunks",
             ProjectSaveStatus::Writing => "Writing file",
             ProjectSaveStatus::Verifying => "Verifying integrity",
+            ProjectSaveStatus::Cancelling => "Cancelling save",
+            ProjectSaveStatus::Cancelled => "Saving cancelled",
             ProjectSaveStatus::Completed => "Saving completed",
+            ProjectSaveStatus::Outdated => "Earlier revision saved",
             ProjectSaveStatus::Failed => "Saving failed",
         };
         Some((self.project_save_status, text.to_string()))
@@ -97,17 +125,49 @@ impl App {
     pub(in crate::app) fn project_save_damage(&self) -> Option<Rect> {
         self.project_save_indicator().map(|_| {
             let (w, h) = self.state.screen;
-            Rect::new((w - 300.0_f32).max(0.0), (h - 48.0_f32).max(0.0), 300.0_f32.min(w), 48.0_f32.min(h))
+            Rect::new((w - 400.0_f32).max(0.0), (h - 48.0_f32).max(0.0), 400.0_f32.min(w), 48.0_f32.min(h))
         })
     }
 
+    /// The cancel button is shown only while a save can still be cancelled.
+    pub(in crate::app) fn project_save_cancel_rect(&self) -> Option<Rect> {
+        let save = self.project_save.as_ref()?;
+        if save.cancel.load(Ordering::Acquire) {
+            return None;
+        }
+        let (w, h) = self.state.screen;
+        Some(Rect::new((w - 84.0).max(0.0), (h - 34.0).max(0.0), 72.0_f32.min(w), 24.0_f32.min(h)))
+    }
+
+    /// Request cancellation and call off any work waiting for this save.
+    pub(in crate::app) fn cancel_project_save(&mut self) -> bool {
+        let Some(save) = self.project_save.as_ref() else { return false };
+        if save.cancel.swap(true, Ordering::AcqRel) {
+            return false;
+        }
+        self.project_save_pending = None;
+        self.project_save_status = ProjectSaveStatus::Cancelling;
+        self.project_save_status_until = None;
+        self.state.message = Some("Cancelling project save...".into());
+        if let Some(next) = self.project_save_next.take() {
+            self.held_back(next);
+        }
+        self.invalidate();
+        true
+    }
+
     pub(in crate::app) fn start_project_save(&mut self, target: PathBuf) {
+        self.project_save_status_until = None;
         self.observe_project_save_revision();
-        if self.project_save.is_some() {
+        if let Some(save) = self.project_save.as_ref() {
             let revision = self.project_save_revision.saturating_add(1);
             self.project_save_pending = Some((target, revision));
             self.project_save_revision = revision;
-            self.project_save_status = ProjectSaveStatus::Preparing;
+            self.project_save_status = if save.cancel.load(Ordering::Acquire) {
+                ProjectSaveStatus::Cancelling
+            } else {
+                ProjectSaveStatus::Preparing
+            };
             self.invalidate();
             return;
         }
@@ -125,13 +185,14 @@ impl App {
             return;
         }
 
-        crate::project_io::store_samplers(&mut self.state.session);
-        let s = &mut self.state;
-        crate::playlist::store_view(s);
+        let s = &self.state;
+        let baseline = self.project_save_baseline();
+        let view = crate::playlist::saved_view(s);
         let extra = crate::lemon_state_ui::events(s, &s.session.plugins);
         let work = crate::project_info_ui::saved_work_time(s);
         let folder = crate::data_folder_ui::saved_folder(s);
         let mut stamp = |p: &mut model::Project| {
+            p.playlist_view = Some(view);
             p.work_time = Some(work);
             if let (Some(dir), Some(df)) = (&folder, p.data_folder.as_mut()) {
                 df.folder = dir.clone();
@@ -156,21 +217,29 @@ impl App {
         };
 
         let (tx, rx) = std::sync::mpsc::channel();
-        let progress = std::sync::Arc::new(std::sync::Mutex::new(("Preparing snapshot".to_string(), 0.0)));
+        let progress = Arc::new(std::sync::Mutex::new(ProjectSaveStatus::Preparing));
         let worker_progress = progress.clone();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let worker_cancel = cancel.clone();
         let worker_target = target.clone();
         let worker = std::thread::Builder::new().name("haze-project-save".into()).spawn(move || {
             let _wake_ui = WakeUiWhenSaveWorkerExits;
-            if let Ok(mut current) = worker_progress.lock() {
-                *current = ("Serializing changes".to_string(), 0.0);
-            }
-            let result = crate::project_io::execute_save_snapshot(snapshot);
-            if let Ok(mut current) = worker_progress.lock() {
-                *current = (
-                    if result.is_ok() { "Verifying integrity".to_string() } else { "Save failed".to_string() },
-                    if result.is_ok() { 1.0 } else { 0.0 },
-                );
-            }
+            let result = crate::project_io::execute_save_snapshot_with_progress(
+                snapshot,
+                || worker_cancel.load(Ordering::Acquire),
+                |stage| {
+                    use crate::project_io::SaveStage;
+                    let status = match stage {
+                        SaveStage::Serializing => ProjectSaveStatus::Serializing,
+                        SaveStage::ReadingAssets => ProjectSaveStatus::ReadingAssets,
+                        SaveStage::Writing => ProjectSaveStatus::Writing,
+                    };
+                    if let Ok(mut current) = worker_progress.lock() {
+                        *current = status;
+                    }
+                    crate::ui_events::emit_ui_event(crate::ui_events::UiEvent::AsyncWork);
+                },
+            );
             let _ = tx.send(result.map(|size| (revision, size)));
         });
         if worker.is_err() {
@@ -181,7 +250,8 @@ impl App {
         }
         self.project_save_status = ProjectSaveStatus::Preparing;
         self.state.message = Some("Saving project...".into());
-        self.project_save = Some(ProjectSave { target: worker_target, source_flp, result: rx, progress });
+        self.project_save =
+            Some(ProjectSave { target: worker_target, source_flp, result: rx, progress, cancel, baseline });
         self.invalidate();
     }
 
@@ -192,8 +262,26 @@ impl App {
             self.invalidate();
         }
         let Some(save) = self.project_save.as_ref() else { return };
-        match save.result.try_recv() {
+        let result = save.result.try_recv();
+        if save.baseline.generation != self.drop_generation
+            && !matches!(&result, Err(std::sync::mpsc::TryRecvError::Empty))
+        {
+            // A different project is now open. The old worker may already have committed its file, but
+            // its result must never change the new project's path, saved state, or recovery copy.
+            self.project_save = None;
+            self.project_save_status = ProjectSaveStatus::Idle;
+            if let Some((pending, revision)) = self.project_save_pending.take() {
+                self.project_save_revision = revision;
+                self.start_project_save(pending);
+            } else if let Some(next) = self.project_save_next.take() {
+                self.held_back(next);
+            }
+            self.invalidate();
+            return;
+        }
+        match result {
             Ok(Ok((revision, bytes))) => {
+                let unchanged = revision == self.project_save_revision && self.matches_project_save(&save.baseline);
                 let target = std::path::absolute(&save.target).unwrap_or_else(|_| save.target.clone());
                 let source_flp = save.source_flp.clone();
                 hazelog::info!(
@@ -212,21 +300,43 @@ impl App {
                     }
                     self.state.session.path = Some(target.clone());
                 }
-                if revision == self.project_save_revision {
+                if has_pending_save {
+                    self.project_save_status = ProjectSaveStatus::Preparing;
+                } else if unchanged {
                     self.mark_saved();
+                    self.recovery_saved();
+                    if let Err(error) = session::recovery::clear(&mut self.state.session) {
+                        hazelog::warn!("Could not clear project recovery: {error}");
+                    }
                     self.size_notice(bytes);
                     self.project_save_status = ProjectSaveStatus::Completed;
                     self.project_save_status_until =
                         Some(std::time::Instant::now() + std::time::Duration::from_secs(3));
                     self.state.message = Some(format!("Saved {}", target.display()));
                 } else {
-                    self.project_save_status = ProjectSaveStatus::Preparing;
+                    self.project_save_status = ProjectSaveStatus::Outdated;
+                    self.project_save_status_until =
+                        Some(std::time::Instant::now() + std::time::Duration::from_secs(3));
+                    self.state.message = Some("Earlier revision saved. New changes remain unsaved.".into());
                 }
                 if let Some((pending, pending_revision)) = self.project_save_pending.take() {
                     self.project_save_revision = pending_revision;
                     self.start_project_save(pending);
                 } else if let Some(next) = self.project_save_next.take() {
                     self.go_on_if_saved(next);
+                }
+                self.invalidate();
+            }
+            Ok(Err(error)) if error == SAVE_CANCELLED => {
+                self.project_save = None;
+                self.project_save_status = ProjectSaveStatus::Cancelled;
+                self.project_save_status_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(3));
+                self.state.message = Some("Project save cancelled".into());
+                if let Some((pending, revision)) = self.project_save_pending.take() {
+                    self.project_save_revision = revision;
+                    self.start_project_save(pending);
+                } else if let Some(next) = self.project_save_next.take() {
+                    self.held_back(next);
                 }
                 self.invalidate();
             }
@@ -242,12 +352,15 @@ impl App {
                 self.invalidate();
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => {
-                if let Ok(progress) = save.progress.lock() {
-                    if progress.0.contains("Serializing") {
-                        self.project_save_status = ProjectSaveStatus::Serializing;
-                    } else if progress.0.contains("Verifying") {
-                        self.project_save_status = ProjectSaveStatus::Verifying;
-                    }
+                if save.cancel.load(Ordering::Acquire) {
+                    return;
+                }
+                let status = save.progress.lock().ok().map(|progress| *progress);
+                if let Some(status) = status
+                    && self.project_save_status != status
+                {
+                    self.project_save_status = status;
+                    self.invalidate();
                 }
             }
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
@@ -289,6 +402,10 @@ impl App {
             crate::templates::remember(&target);
             crate::recent::add(&target);
             self.mark_saved();
+            self.recovery_saved();
+            if let Err(error) = session::recovery::clear(&mut self.state.session) {
+                hazelog::warn!("Could not clear project recovery: {error}");
+            }
         }
         result.ok()
     }
@@ -301,6 +418,7 @@ impl App {
         edit: &mut dyn FnMut(&mut model::Project),
         copy: bool,
     ) -> (Result<u64, String>, String) {
+        crate::control::host::host_commands(&mut self.state.session);
         let kept = copy.then(|| crate::project_io::Kept::of(&self.state.session));
         // A file saved over is kept as an "overwritten on" backup (spec: ui/settings-choices.md "Backup files").
         crate::backup::keep_overwritten(target, crate::data_folder::backup_folder(&self.state.session, Some(target)));
@@ -363,7 +481,8 @@ impl App {
 
     /// Whether the project changed since it was last opened, saved or created, a hosted plugin's settings included.
     pub fn unsaved(&self) -> bool {
-        !same_as_saved(&self.state.session.saved.0, &self.state.session.project)
+        self.has_unsaved_recovery()
+            || !same_as_saved(&self.state.session.saved.0, &self.state.session.project)
             || self.state.session.saved.1 != self.state.tempo()
             || self.state.session.saved.2 != crate::lemon_state_ui::saved_form(&self.state, &self.state.session.plugins)
             || self.state.session.plugin_edited
@@ -385,5 +504,96 @@ impl App {
         let target =
             (n + 1..).map(|k| dir.join(format!("{base}_{k}.{ext}"))).find(|p| !p.exists()).expect("a free name");
         self.save_to(target);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    type SaveResultSender = std::sync::mpsc::Sender<Result<(u64, u64), String>>;
+
+    fn pending_save(app: &mut App) -> (SaveResultSender, Arc<AtomicBool>) {
+        let (tx, result) = std::sync::mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        app.project_save = Some(ProjectSave {
+            target: std::env::temp_dir().join("haze-ui-save-test.hz"),
+            source_flp: None,
+            result,
+            progress: Arc::new(std::sync::Mutex::new(ProjectSaveStatus::Writing)),
+            cancel: cancel.clone(),
+            baseline: app.project_save_baseline(),
+        });
+        app.project_save_status = ProjectSaveStatus::Preparing;
+        (tx, cancel)
+    }
+
+    #[test]
+    fn cancel_button_stops_save_and_drops_waiting_actions() {
+        let mut app = App::new(None);
+        app.state.screen = (1280.0, 800.0);
+        app.state.session.dirty = true;
+        let original = (*app.state.session.project).clone();
+        let (tx, cancel) = pending_save(&mut app);
+        app.project_save_pending = Some((std::env::temp_dir().join("queued.hz"), 1));
+        app.project_save_next = Some(crate::dialog::Next::Quit);
+
+        let button = app.project_save_cancel_rect().unwrap();
+        app.mouse = (button.cx(), button.cy());
+        app.mouse_down();
+        assert!(cancel.load(Ordering::Acquire));
+        assert_eq!(app.project_save_status, ProjectSaveStatus::Cancelling);
+        assert!(app.project_save_pending.is_none());
+        assert!(app.project_save_next.is_none());
+        assert_eq!(app.quit_answer, Some(false));
+        assert!(app.project_save_cancel_rect().is_none());
+
+        app.project_save_tick();
+        assert_eq!(app.project_save_status, ProjectSaveStatus::Cancelling);
+        tx.send(Err(SAVE_CANCELLED.into())).unwrap();
+        app.project_save_tick();
+        assert_eq!(app.project_save_status, ProjectSaveStatus::Cancelled);
+        assert!(app.project_save.is_none());
+        assert_eq!(*app.state.session.project, original);
+        assert!(app.state.session.dirty);
+        assert!(app.state.session.path.is_none());
+    }
+
+    #[test]
+    fn edits_to_an_already_dirty_project_are_not_marked_saved() {
+        let mut app = App::new(None);
+        app.state.session.dirty = true;
+        let (tx, _) = pending_save(&mut app);
+        let revision = app.project_save_revision;
+        app.state.session.set_tempo(145.0);
+        tx.send(Ok((revision, 128))).unwrap();
+        app.project_save_tick();
+        assert_eq!(app.project_save_status, ProjectSaveStatus::Outdated);
+        assert!(app.unsaved());
+    }
+
+    #[test]
+    fn repeated_plugin_edits_invalidate_the_save_baseline() {
+        let mut app = App::new(None);
+        app.state.session.mark_plugin_edited();
+        let baseline = app.project_save_baseline();
+        app.state.session.mark_plugin_edited();
+        assert!(!app.matches_project_save(&baseline));
+    }
+
+    #[test]
+    fn a_save_that_finishes_after_project_switch_does_not_change_the_new_project() {
+        let mut app = App::new(None);
+        let (tx, cancel) = pending_save(&mut app);
+        let revision = app.project_save_revision;
+        app.forget_project_ui();
+        assert!(cancel.load(Ordering::Acquire));
+        let new_path = std::env::temp_dir().join("haze-new-project.hz");
+        app.state.session.path = Some(new_path.clone());
+        tx.send(Ok((revision, 128))).unwrap();
+        app.project_save_tick();
+        assert_eq!(app.state.session.path.as_ref(), Some(&new_path));
+        assert_eq!(app.project_save_status, ProjectSaveStatus::Idle);
+        assert!(app.project_save.is_none());
     }
 }

@@ -3,7 +3,11 @@ use crate::app::*;
 impl App {
     pub fn open(&mut self, path: PathBuf) {
         // A later open request supersedes a background parse; its result must never replace the newer choice.
-        drop(self.opening.take());
+        if let Some(opening) = self.opening.take()
+            && self.is_opening_recovery(&opening.path)
+        {
+            self.finish_recovery_open(false);
+        }
         // A MIDI file opened as a project (the command line, say) is imported as a dropped one is (spec:
         // ui/midi-files.md Ã‚Â§10.6).
         let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
@@ -60,6 +64,7 @@ impl App {
         path: PathBuf,
         read: Result<crate::project_io::OpenedProject, (String, Option<String>)>,
     ) {
+        let recovering = self.is_opening_recovery(&path);
         // A project in the layout used before version 24.2 is converted to the current one as it opens, and is saved in
         // that layout (spec: flp/layouts.md "Converting to the newer layout"). One the conversion cannot handle gets a
         // dialog that says so, not just a line in the hint bar.
@@ -101,8 +106,10 @@ impl App {
                     Some(warning) => format!("Opened {}. {warning}", path.display()),
                     None => format!("Opened {}", path.display()),
                 });
-                crate::templates::remember(&path);
-                crate::recent::add(&path);
+                if !recovering {
+                    crate::templates::remember(&path);
+                    crate::recent::add(&path);
+                }
                 crate::playlist::load_view(s);
                 piano::center_keys(s, self.piano_grid.map_or(700.0, |g| g.h));
                 // A .lemon file's own state (icons, slot names and colours, Performance settings); its channel icons
@@ -126,11 +133,19 @@ impl App {
                     self.state.message = Some(format!("{}. {m}", self.state.message.take().unwrap_or_default()));
                 }
                 self.mark_saved();
+                if recovering {
+                    self.finish_recovery_open(true);
+                }
                 crate::missing_ui::opened(self);
                 crate::project_io::start_loading(&mut self.state.session);
                 self.invalidate();
             }
-            Err(e) => self.state.message = Some(format!("Could not open {}: {e}", path.display())),
+            Err(e) => {
+                if recovering {
+                    self.finish_recovery_open(false);
+                }
+                self.state.message = Some(format!("Could not open {}: {e}", path.display()));
+            }
         }
     }
 
@@ -175,6 +190,9 @@ impl App {
             Err(std::sync::mpsc::TryRecvError::Empty) => {}
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                 let opening = self.opening.take().expect("opening was present");
+                if self.is_opening_recovery(&opening.path) {
+                    self.finish_recovery_open(false);
+                }
                 self.state.message =
                     Some(format!("Could not open {}: the project reader stopped unexpectedly", opening.path.display()));
                 self.invalidate();

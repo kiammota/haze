@@ -1,5 +1,10 @@
 use crate::app::*;
 
+/// Each physical typing key owns its live voice, even when two keys snap to the same pitch.
+fn typing_voice(code: KeyCode) -> u64 {
+    crate::midi_notes::WINDOW_TOKEN | code as u64
+}
+
 impl App {
     /// SONG mode, a press or drag in the piano roll's ruler at pattern tick `t`: when the playlist plays this pattern
     /// there, the song position moves to that place, as a click in the playlist ruler would (the clip under the
@@ -99,7 +104,7 @@ impl App {
             }
             let Some(i) = self.typing_held.iter().position(|h| h.0 == code) else { return false };
             let (_, row, key) = self.typing_held.remove(i);
-            self.preview_note_off(row, key);
+            self.state.session.live(crate::session::Live::NoteOffTagged { row, key, token: typing_voice(code) });
             self.typing_lit_changed();
             self.step_edit_up(crate::step_edit_ui::typing(code));
             return true;
@@ -143,7 +148,13 @@ impl App {
         self.locked_hint(crate::rack::NoteSrc::Typing, row);
         self.sync_live();
         let key = key as u16;
-        self.preview_note_on(row, key, TYPING_VELOCITY);
+        self.state.session.live(crate::session::Live::NoteOnTagged {
+            row,
+            key,
+            velocity: TYPING_VELOCITY,
+            midi: 0,
+            token: typing_voice(code),
+        });
         self.typing_held.push((code, row, key));
         self.step_edit_down(crate::step_edit_ui::typing(code), key, TYPING_VELOCITY);
         self.typing_lit_changed();
@@ -177,8 +188,8 @@ impl App {
         if self.typing_held.is_empty() {
             return;
         }
-        for (_, row, key) in std::mem::take(&mut self.typing_held) {
-            self.preview_note_off(row, key);
+        for (code, row, key) in std::mem::take(&mut self.typing_held) {
+            self.state.session.live(crate::session::Live::NoteOffTagged { row, key, token: typing_voice(code) });
         }
         self.typing_lit_changed();
     }

@@ -224,6 +224,7 @@ pub mod clip_chop;
 pub mod clip_handles;
 pub mod clip_props;
 pub mod playlist_merge;
+// The cursor hook is available in all window tests. Slicer tests within it require `stock-slicer`.
 #[cfg(all(test, any(windows, target_os = "macos")))]
 mod plugin_drop_tests;
 pub use piano::dialogs as piano_dlg;
@@ -233,6 +234,7 @@ pub mod tempo_menu;
 pub mod touch;
 pub mod events;
 pub use ::session::record;
+pub use ::session::recovery;
 pub mod record_ui;
 pub mod recent;
 pub mod theme_adjust;

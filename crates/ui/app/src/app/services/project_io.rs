@@ -20,7 +20,8 @@ impl App {
         let name = job.file(first).file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let mode = if song { PlayMode::Song } else { PlayMode::Pattern(self.state.pattern()) };
         self.export_reveal = job.options.reveal;
-        self.state.session.plugins.set_offline(job.options.hq);
+        // MIDI output stays muted for the entire export, independently of plugin quality.
+        crate::lemon_midi_out::set_offline(true);
         // Lemon Sampler voices playing from disk wait for their frames in every export, high quality or not.
         lemon_sampler::stream::export_started();
         self.state.session.transport.export(&p, mode, rate, job);
@@ -93,9 +94,9 @@ impl App {
     /// them (spec: ui/dialogs.md Ã‚Â§1f), and `next` follows once they are saved or not wanted; otherwise right away.
     pub fn ask_discard(&mut self, doing: &str, next: crate::dialog::Next) {
         use crate::dialog::{spans, Answer, Kind, Msg, Then};
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-util"))]
         let quiet = !crate::dialog::fake::is_live();
-        #[cfg(not(test))]
+        #[cfg(not(any(test, feature = "test-util")))]
         let quiet = false;
         if !self.unsaved() || quiet {
             return self.go_on(next);
@@ -119,13 +120,20 @@ impl App {
     pub(in crate::app) fn go_on(&mut self, n: crate::dialog::Next) {
         use crate::dialog::Next;
         match n {
-            Next::Close => self.want_exit = true,
-            Next::Quit => self.quit_answer = Some(true),
+            Next::Close => {
+                self.recovery_saved();
+                self.want_exit = true;
+            }
+            Next::Quit => {
+                self.recovery_saved();
+                self.quit_answer = Some(true);
+            }
             Next::NewProject => {
                 self.new_project();
                 self.offer_new_form();
             }
             Next::OpenDialog => self.open_dialog(),
+            Next::RecoverProject => self.open_recovery(),
             Next::Open(p) => self.open(p),
             Next::ImportMidi(p) => self.import_pending(p),
             Next::Revert(b) => self.revert_from(b),
@@ -136,6 +144,9 @@ impl App {
 
     /// The work that waited for unsaved changes is called off (cancelled, or the save did not happen).
     pub(in crate::app) fn held_back(&mut self, n: crate::dialog::Next) {
+        if n == crate::dialog::Next::RecoverProject {
+            self.defer_recovery();
+        }
         if n == crate::dialog::Next::Quit {
             self.quit_answer = Some(false);
         }
@@ -153,6 +164,7 @@ impl App {
         };
         match then {
             Then::Nothing | Then::Replace(_) => {}
+            Then::RecoverProject => self.recovery_answer(reply),
             Then::RestartGraphics => {
                 if matches!(reply, Reply::Button(Answer::Yes)) {
                     self.restart_requested = true;
@@ -429,10 +441,14 @@ pub enum ProjectSaveStatus {
     Idle,
     Preparing,
     Serializing,
+    ReadingAssets,
     Compressing,
     Writing,
     Verifying,
+    Cancelling,
+    Cancelled,
     Completed,
+    Outdated,
     Failed,
 }
 
@@ -440,7 +456,17 @@ pub(in crate::app) struct ProjectSave {
     pub(in crate::app) target: PathBuf,
     pub(in crate::app) source_flp: Option<PathBuf>,
     pub(in crate::app) result: std::sync::mpsc::Receiver<Result<(u64, u64), String>>,
-    pub(in crate::app) progress: std::sync::Arc<std::sync::Mutex<(String, f32)>>,
+    pub(in crate::app) progress: std::sync::Arc<std::sync::Mutex<ProjectSaveStatus>>,
+    pub(in crate::app) cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub(in crate::app) baseline: ProjectSaveBaseline,
+}
+
+pub(in crate::app) struct ProjectSaveBaseline {
+    pub(in crate::app) project: model::Project,
+    pub(in crate::app) tempo: f64,
+    pub(in crate::app) form: Vec<u8>,
+    pub(in crate::app) plugin_revision: u64,
+    pub(in crate::app) generation: u64,
 }
 
 pub(in crate::app) struct WakeUiWhenSaveWorkerExits;

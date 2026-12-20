@@ -170,17 +170,23 @@ impl App {
                 status,
                 ProjectSaveStatus::Preparing
                     | ProjectSaveStatus::Serializing
+                    | ProjectSaveStatus::ReadingAssets
                     | ProjectSaveStatus::Compressing
                     | ProjectSaveStatus::Writing
                     | ProjectSaveStatus::Verifying
+                    | ProjectSaveStatus::Cancelling
+                    | ProjectSaveStatus::Cancelled
                     | ProjectSaveStatus::Completed
+                    | ProjectSaveStatus::Outdated
                     | ProjectSaveStatus::Failed
             )
         {
             let font = Font::new(13);
             let width = canvas.text_width(font, &text).ceil() + 24.0;
             let screen = canvas.size();
-            let rect = Rect::new(screen.0 - width - 12.0, screen.1 - 34.0, width, 24.0);
+            let cancel = self.project_save_cancel_rect();
+            let right = cancel.map_or(screen.0 - 12.0, |r| r.x - 6.0);
+            let rect = Rect::new(right - width, screen.1 - 34.0, width, 24.0);
             let background = match status {
                 ProjectSaveStatus::Failed => self.theme.colors.s(0x6a3030),
                 ProjectSaveStatus::Completed => self.theme.colors.s(0x355a3d),
@@ -189,6 +195,11 @@ impl App {
             canvas.fill_rect(rect, background);
             canvas.fill_rect(Rect::new(rect.x, rect.bottom() - 2.0, rect.w, 2.0), self.theme.colors.rack_inset_border);
             canvas.text_center(font, rect, self.theme.colors.text, &text);
+            if let Some(button) = cancel {
+                let hover = button.contains(self.mouse.0, self.mouse.1);
+                ui::kit::button(canvas, &self.theme.colors, button, ui::kit::State { hover, ..ui::kit::State::NORMAL });
+                canvas.text_center(font, button, self.theme.colors.text, "Cancel");
+            }
         }
     }
 }

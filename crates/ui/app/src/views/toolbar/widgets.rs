@@ -330,8 +330,7 @@ pub(super) fn monitor(ui: &mut Ui, c: &Ctx) {
             let inner = Rect::new(x0, a.y(5.0), COLS as f32, 31.0);
             ui.c.push_clip(inner);
             let mut pts = Vec::with_capacity(COLS);
-            for col in 0..COLS {
-                let (lo, hi) = m.wave[col];
+            for (col, &(lo, hi)) in m.wave.iter().enumerate().take(COLS) {
                 let mid = (lo + hi) * 0.5;
                 pts.push((x0 + col as f32 + 0.5, cy - mid * 14.0));
             }

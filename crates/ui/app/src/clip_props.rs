@@ -382,7 +382,7 @@ mod tests {
             }
             let bytes = std::fs::read(&out).expect("file written");
             let _ = (std::fs::remove_file(&out), std::fs::remove_file(&wav), std::fs::remove_file(&saved));
-            bytes[44..].chunks_exact(8).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect()
+            bytes[44..].as_chunks::<8>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect()
         };
         let plain = render(false, 0, false);
         let k = 0.2 / plain[4800];

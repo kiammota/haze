@@ -104,12 +104,10 @@ impl App {
 
     /// Messages received, oldest first (spec §3, §4, §8): the session plays them (`crate::midi_notes`), and what else
     /// they do happens here. With Enable MIDI remote control off, all are ignored.
-    pub fn midi_events(&mut self, mut evs: Vec<Ev>) {
+    pub fn midi_events(&mut self, evs: Vec<Ev>) {
         if evs.is_empty() || !Switch::Remote.on(&self.state.session.settings) {
             return;
         }
-        // Snap incoming MIDI ▸ Snap all devices (spec: ui/piano-scale-snap.md §4).
-        crate::scale_snap::devices(&self.state, &mut evs);
         let pedal = prefs::check(&prefs::FOOT_PEDAL);
         let notes = evs.iter().any(|e| {
             matches!(e.msg, Msg::On { .. } | Msg::Off { .. }) || pedal && matches!(e.msg, Msg::Cc { n: 64, .. })
@@ -125,9 +123,17 @@ impl App {
                 waited.as_secs_f64() * 1000.0
             );
         }
-        let to = self.midi_to();
-        let then = midi_notes::events_in(&mut self.state.session, evs, to);
-        self.midi_then(then);
+        // Apply each message before the next one so a transport stop can invalidate older queued note events.
+        for ev in evs {
+            let to = self.midi_to();
+            // Only note presses need the current scale. Releases use the pitch captured by the session.
+            let keys =
+                if matches!(ev.msg, Msg::On { .. }) { crate::scale_snap::device_keys(&self.state) } else { None };
+            let then = midi_notes::events_with_keys(&mut self.state.session, vec![ev], to, |key| {
+                crate::scale_snap::device_key(key, keys)
+            });
+            self.midi_then(then);
+        }
         if notes {
             self.typing_lit_changed();
         }
@@ -183,9 +189,17 @@ impl App {
 
     /// Every device note ends (the device list changed, remote control switched off).
     pub fn midi_release_all(&mut self) {
+        self.step_chord.clear();
         let then = midi_notes::release_all_in(&mut self.state.session);
         self.midi_then(then);
         self.typing_lit_changed();
+    }
+
+    /// Release previews when the application loses keyboard focus.
+    pub fn focus_lost(&mut self) {
+        self.cancel_focus_buttons();
+        self.release_transport_keys();
+        self.midi_release_all();
     }
 
     /// Song marker jump (spec §3): the `i`-th of the playlist's time markers, in SONG mode.
@@ -211,6 +225,9 @@ impl App {
     fn ext_message(&mut self, m: Msg) {
         if cfg::offset(&self.state.session.settings, Offset::External) <= 0 && transport_message(&m) {
             self.release_transport_keys();
+            if !matches!(m, Msg::Continue) {
+                self.midi_release_all();
+            }
         }
         let sel = self.selection_loop();
         self.host(|ses| ext_message_in(ses, m, sel));
@@ -223,6 +240,9 @@ impl App {
             let Some((_, message)) = self.state.session.ext_pending.pop_front() else { break };
             if transport_message(&message) {
                 self.release_transport_keys();
+                if !matches!(message, Msg::Continue) {
+                    self.midi_release_all();
+                }
             }
             self.host(|ses| ext_apply_in(ses, message, 0, sel));
         }
@@ -608,7 +628,7 @@ mod tests {
         assert!(app.state.session.midi_play.held.is_empty());
         app.midi_notes(vec![cc(64, 127), on(60), off(60)]);
         assert_eq!(app.state.session.midi_play.held.len(), 1, "held by the pedal");
-        assert_eq!(app.state.session.midi_play.lit().count(), 0, "not lit: the key is up");
+        assert_eq!(app.state.session.midi_play.lit().count(), 1, "the sustained note still sounds");
         app.midi_notes(vec![on(60)]);
         assert_eq!(app.state.session.midi_play.held.len(), 1, "struck again: the earlier note ended");
         app.midi_notes(vec![off(60), cc(64, 0)]);
@@ -626,9 +646,64 @@ mod tests {
         assert_eq!(app.state.session.midi_play.held.len(), 2);
         app.midi_release_all();
         assert!(app.state.session.midi_play.held.is_empty());
-        assert!(!app.state.session.midi_play.pedal);
+        assert!(app.state.session.midi_play.pedals.is_empty());
         app.midi_notes(vec![off(60), off(64), cc(64, 0)]);
         assert!(app.state.session.midi_play.held.is_empty(), "late releases cannot restart notes");
+    }
+
+    #[test]
+    fn same_pitch_from_different_devices_and_channels_releases_independently() {
+        let mut app = app();
+        prefs::set_check(&prefs::FOOT_PEDAL, true);
+        let send = |app: &mut App, device: &str, msg| {
+            app.midi_events(vec![Ev { dev: device.into(), msg, at: Instant::now() }]);
+        };
+        let on = |ch| Msg::On { ch, key: 60, vel: 100 };
+        let off = |ch| Msg::Off { ch, key: 60, vel: 64 };
+        let pedal = |ch, v| Msg::Cc { ch, n: 64, v };
+        send(&mut app, "A", on(0));
+        send(&mut app, "A", on(1));
+        send(&mut app, "B", on(0));
+        let tokens: std::collections::HashSet<_> = app.state.session.midi_play.held.iter().map(|h| h.token).collect();
+        assert_eq!(tokens.len(), 3);
+        assert_eq!(app.state.piano.typed.len(), 3, "all three voices light the key");
+        send(&mut app, "A", off(0));
+        assert_eq!(app.state.session.midi_play.held.len(), 2);
+        send(&mut app, "A", pedal(1, 127));
+        send(&mut app, "A", off(1));
+        send(&mut app, "B", off(0));
+        assert_eq!(app.state.session.midi_play.held.len(), 1, "only A's sustained voice remains");
+        send(&mut app, "B", pedal(0, 0));
+        assert_eq!(app.state.session.midi_play.lit().count(), 1, "another device cannot lift A's pedal");
+        send(&mut app, "A", pedal(1, 0));
+        assert!(app.state.session.midi_play.held.is_empty());
+        assert!(app.state.piano.typed.is_empty());
+    }
+
+    #[test]
+    fn stop_panic_focus_and_project_change_discard_queued_notes() {
+        use crate::app::Action;
+        use crate::keys::Key;
+        for action in 0..4 {
+            let mut app = app();
+            app.midi_notes(vec![on(60)]);
+            assert_eq!(app.state.piano.typed.len(), 1);
+            app.touch_hold(Some(64));
+            assert!(app.state.touch.held.is_some());
+            let old = Ev { dev: "Test".into(), msg: on(64), at: Instant::now() };
+            match action {
+                0 => app.act(Action::Stop),
+                1 => app.key(&Key::Character("h".into()), true, false),
+                2 => app.focus_lost(),
+                _ => app.empty_project(),
+            }
+            assert!(app.state.session.midi_play.held.is_empty(), "action {action} releases notes");
+            assert!(app.state.touch.held.is_none(), "action {action} releases the touch preview");
+            app.midi_events(vec![old]);
+            assert!(app.state.session.midi_play.held.is_empty(), "action {action} rejects queued note-ons");
+            app.midi_notes(vec![on(67), off(67)]);
+            assert!(app.state.session.midi_play.held.is_empty(), "new notes still work");
+        }
     }
 
     /// spec §3: the omni preview and generator muting channels.
@@ -637,7 +712,7 @@ mod tests {
         let mut app = app();
         prefs::set_number(&prefs::OMNI_CHANNEL, 3);
         app.midi_notes(vec![Msg::On { ch: 2, key: 50, vel: 90 }]);
-        let h = app.state.session.midi_play.held[0];
+        let h = &app.state.session.midi_play.held[0];
         assert_eq!((h.row, h.play), (1, 60), "white key 50 previews channel 2 at C5");
         app.midi_notes(vec![Msg::Off { ch: 2, key: 50, vel: 64 }, Msg::On { ch: 2, key: 49, vel: 90 }]);
         assert!(app.state.session.midi_play.held.is_empty(), "black keys do nothing");

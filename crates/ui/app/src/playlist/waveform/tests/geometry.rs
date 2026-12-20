@@ -110,7 +110,7 @@ fn columns_use_exact_bin_extrema_without_interpolating_at_any_zoom() {
                 }
                 let peaks = columns::sample(&wave, map, 0.0, width, scale);
                 assert!(!peaks.is_empty());
-                for pair in peaks.chunks_exact(2) {
+                for pair in peaks.as_chunks::<2>().0 {
                     assert_eq!((pair[0].lo, pair[0].hi), (pair[1].lo, pair[1].hi));
                     assert!(pair[0].x < pair[1].x);
                     let midpoint = (pair[0].x + pair[1].x) * 0.5;
