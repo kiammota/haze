@@ -45,7 +45,7 @@ fn program(data: &[u8]) -> Option<(String, Saved, usize)> {
         b"FxCk" => {
             let n = count(data, 24)?;
             let vals = data.get(PROGRAM_HEAD..PROGRAM_HEAD.checked_add(n.checked_mul(4)?)?)?;
-            let values = vals.chunks_exact(4).map(|v| f32::from_be_bytes(v.try_into().unwrap_or_default())).collect();
+            let values = vals.as_chunks::<4>().0.iter().map(|v| f32::from_be_bytes(*v)).collect();
             Some((name, Saved::Params { program: None, values }, PROGRAM_HEAD + n * 4))
         }
         b"FPCh" => {

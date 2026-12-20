@@ -14,7 +14,7 @@
 //!
 // spec: plugins/vst2-bridge.md §3
 
-use std::cell::{Cell, RefCell, UnsafeCell};
+use std::cell::{Cell, RefCell};
 use std::ffi::{c_void, CStr, CString};
 use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -31,9 +31,8 @@ struct Helper {
     host: HANDLE,
     main: Main,
     effect: AtomicPtr<Effect>,
-    /// What the plugin reads through pointers the host gave: the transport (`GET_TIME`) and its folder (`DIRECTORY`).
+    /// What the plugin reads through pointers the host gave: its folder (`DIRECTORY`).
     /// Directories are append-only so pointers returned to the plugin stay valid for the helper's lifetime.
-    time: UnsafeCell<TimeInfo>,
     directory: Mutex<Vec<CString>>,
     /// The last event list sent, alive until the next (plugins read it during the next process call).
     events: Mutex<(Vec<MidiEvent>, Vec<isize>)>,
@@ -42,7 +41,7 @@ struct Helper {
     quit: AtomicBool,
 }
 
-// SAFETY: `time` is written by the host's transport answer and read by the plugin, as in a plugin's own host.
+// SAFETY: shared handles and effect pointers are managed by the bridge's channels.
 unsafe impl Sync for Helper {}
 unsafe impl Send for Helper {}
 
@@ -51,6 +50,10 @@ static HELPER: OnceLock<Helper> = OnceLock::new();
 thread_local! {
     /// The channel whose request this thread is serving.
     static SERVING: Cell<Option<Chan>> = const { Cell::new(None) };
+    /// A host parameter set can be echoed by the plug-in as AUTOMATE.
+    static SETTING: Cell<bool> = const { Cell::new(false) };
+    /// The transport pointer returned to each plugin thread remains valid until its next request.
+    static TIME: Cell<TimeInfo> = Cell::new(TimeInfo::default());
     /// This thread's process buffers.
     static BUFFERS: RefCell<Vec<f32>> = const { RefCell::new(Vec::new()) };
 }
@@ -139,7 +142,6 @@ pub fn main() -> i32 {
         host,
         main,
         effect: AtomicPtr::new(std::ptr::null_mut()),
-        time: UnsafeCell::new(TimeInfo::default()),
         directory: Mutex::new(Vec::new()),
         events: Mutex::new((Vec::new(), Vec::new())),
         cb_lock: Mutex::new(()),
@@ -227,12 +229,58 @@ fn serve(c: Chan, req: &Header, payload: Vec<u8>) -> (Header, Vec<u8>) {
                 }
             }
             call::PROCESS if !e.is_null() => out = process(e, req, &payload),
+            call::PROCESS_BATCH if !e.is_null() => {
+                if let Some(audio) = process_batch(h, e, req, &payload) {
+                    out = audio;
+                    r.ret = 1;
+                }
+            }
             _ => {}
         }
     }
     r.fields = fields_of(h.effect.load(Ordering::Acquire));
     SERVING.with(|s| s.set(prev));
     (r, out)
+}
+
+/// Applies one bounded live batch on the same thread that processes the audio.
+unsafe fn process_batch(h: &Helper, e: *mut Effect, req: &Header, payload: &[u8]) -> Option<Vec<u8>> {
+    let n = usize::try_from(req.index).ok().filter(|&n| n <= 4096)?;
+    let ins = (req.value & 0xffff) as usize;
+    let outs = ((req.value >> 16) & 0xffff) as usize;
+    if ins > 64 || outs > 64 || payload.len() < proto::BATCH_PREFIX {
+        return None;
+    }
+    let count = |at: usize| u32::from_le_bytes(payload[at..at + 4].try_into().unwrap()) as usize;
+    let (params, midi) = (count(0), count(4));
+    if params > proto::BATCH_PARAMS || midi > proto::BATCH_MIDI {
+        return None;
+    }
+    let midi_at = proto::BATCH_PREFIX + params * 8;
+    let audio_at = midi_at + midi * proto::MIDI_EVENT_SIZE;
+    if payload.len() != audio_at + ins * n * 4 {
+        return None;
+    }
+    unsafe {
+        if let Some(set) = (*e).set_parameter {
+            for pair in payload[proto::BATCH_PREFIX..midi_at].chunks_exact(8) {
+                let index = i32::from_le_bytes(pair[..4].try_into().unwrap());
+                let value = f32::from_le_bytes(pair[4..].try_into().unwrap());
+                if (0..(*e).num_params).contains(&index) {
+                    SETTING.with(|setting| {
+                        let previous = setting.replace(true);
+                        set(e, index, value);
+                        setting.set(previous);
+                    });
+                }
+            }
+        }
+        if midi != 0 {
+            let dispatch_req = Header { opcode: op::EVENTS, ..Header::default() };
+            dispatch(h, e, &dispatch_req, payload[midi_at..audio_at].to_vec(), &mut Vec::new());
+        }
+        Some(process(e, req, &payload[audio_at..]))
+    }
 }
 
 /// Up to the first NUL.
@@ -341,6 +389,9 @@ pub unsafe extern "C" fn callback(
     opt: f32,
 ) -> isize {
     let _ = effect;
+    if opcode == host_op::AUTOMATE && SETTING.with(Cell::get) {
+        return 1;
+    }
     let Some(h) = HELPER.get() else {
         return if opcode == host_op::VERSION { 2400 } else { 0 };
     };
@@ -384,8 +435,10 @@ pub unsafe extern "C" fn callback(
                     return 0;
                 }
                 let t = std::ptr::read_unaligned(data.as_ptr() as *const TimeInfo);
-                h.time.get().write(t);
-                h.time.get() as isize
+                TIME.with(|time| {
+                    time.set(t);
+                    time.as_ptr() as isize
+                })
             }
             host_op::DIRECTORY => {
                 if data.is_empty() {

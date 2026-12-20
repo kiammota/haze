@@ -184,6 +184,9 @@ pub struct Plugin {
     host: ManuallyDrop<Box<HostObject>>,
     lib: ManuallyDrop<libloading::Library>,
     pub info: PluginInfo,
+    /// Stable addresses for voice levels while the plugin holds pointers to them.
+    #[expect(clippy::vec_box, reason = "The plugin retains each allocation's address until the voice ends")]
+    voice_slots: Vec<Box<VoiceParams>>,
     /// Exception code of the error that stopped the plugin, 0 while it runs.
     stopped: AtomicU32,
     /// What stopped it, for the user (`guard::describe_with`).
@@ -191,6 +194,11 @@ pub struct Plugin {
 }
 
 impl Plugin {
+    /// The same lock exposed to the plugin's editor. Rendering must acquire it without waiting.
+    pub(crate) fn render_lock(&self) -> std::sync::Arc<lock::PluginLock> {
+        self.host.shared_lock()
+    }
+
     /// Loads `dll` and creates one instance. `fl_dir` is the FL install folder (data path).
     pub fn load(dll: &Path, fl_dir: &Path, sample_rate: u32, max_block: usize) -> Result<Plugin, NativeError> {
         let err = |e: String| NativeError::Load(dll.to_owned(), e);
@@ -240,6 +248,7 @@ impl Plugin {
             host: ManuallyDrop::new(host),
             lib: ManuallyDrop::new(lib),
             info,
+            voice_slots: (0..host::MAX_VOICES).map(|_| Box::new(VoiceParams::default())).collect(),
             stopped: AtomicU32::new(0),
             reason: std::sync::OnceLock::new(),
         };
@@ -403,13 +412,28 @@ impl Plugin {
         velocity: f32,
         tag: IntPtr,
     ) -> Option<Voice> {
-        self.host.voices().velocity.push((tag, velocity));
-        let params = Box::into_raw(Box::new(VoiceParams { init, fin }));
+        {
+            let mut book = self.host.try_voices()?;
+            if book.velocity.len() >= host::MAX_VOICES {
+                return None;
+            }
+            book.velocity.push((tag, velocity));
+        }
+        let Some(mut levels) = self.voice_slots.pop() else {
+            if let Some(mut book) = self.host.try_voices() {
+                book.velocity.retain(|v| v.0 != tag);
+            }
+            return None;
+        };
+        *levels = VoiceParams { init, fin };
+        let params = Box::into_raw(levels);
         match self.locked(|p| p.call(p.vt().trigger_voice as *const (), [params as IntPtr, tag, 0, 0, 0])) {
             Some(NO_VOICE) => {
                 // No voice to release or kill (the plugin's Voice_Kill fails on this handle).
-                self.host.voices().velocity.retain(|v| v.0 != tag);
-                drop(unsafe { Box::from_raw(params) });
+                if let Some(mut book) = self.host.try_voices() {
+                    book.velocity.retain(|v| v.0 != tag);
+                }
+                self.voice_slots.push(unsafe { Box::from_raw(params) });
                 None
             }
             Some(handle) => Some(Voice { tag, handle, params }),
@@ -424,25 +448,62 @@ impl Plugin {
     }
 
     /// Ends `voice` at once and frees it.
-    pub fn kill(&mut self, voice: Voice) {
+    pub fn kill(&mut self, mut voice: Voice) {
         self.locked(|p| p.call(p.vt().voice_kill as *const (), [voice.handle, 0, 0, 0, 0]));
-        self.host.voices().velocity.retain(|v| v.0 != voice.tag);
+        if let Some(mut book) = self.host.try_voices() {
+            book.velocity.retain(|v| v.0 != voice.tag);
+        }
         if self.stopped().is_some() {
             // The plugin may still hold the address of the levels.
             std::mem::forget(voice);
+        } else {
+            self.recycle_voice(&mut voice);
         }
     }
 
     /// Lets go of `voice` without calling the plugin: it said it freed the voice itself.
-    pub fn forget(&mut self, voice: Voice) {
-        self.host.voices().velocity.retain(|v| v.0 != voice.tag);
+    pub fn forget(&mut self, mut voice: Voice) {
+        if let Some(mut book) = self.host.try_voices() {
+            book.velocity.retain(|v| v.0 != voice.tag);
+        }
+        self.recycle_voice(&mut voice);
+    }
+
+    fn recycle_voice(&mut self, voice: &mut Voice) {
+        let params = std::mem::replace(&mut voice.params, std::ptr::null_mut());
+        // SAFETY: this slot was created by `Box::into_raw` and the plugin no longer uses it.
+        self.voice_slots.push(unsafe { Box::from_raw(params) });
     }
 
     /// What the plugin asked of its voices since the last call: (voices to kill: the tag, and whether the host frees
     /// it with `kill` (else `forget`); tags to release).
     pub fn take_voice_requests(&mut self) -> (Vec<(IntPtr, bool)>, Vec<IntPtr>) {
-        let mut b = self.host.voices();
-        (std::mem::take(&mut b.kill), std::mem::take(&mut b.release))
+        let Some(mut book) = self.host.try_voices() else { return (Vec::new(), Vec::new()) };
+        let kill = book.kill.clone();
+        let release = book.release.clone();
+        book.kill.clear();
+        book.release.clear();
+        (kill, release)
+    }
+
+    /// Exchanges preallocated storage with the plugin callback's request queues.
+    pub(crate) fn take_voice_requests_into(&mut self, kill: &mut Vec<(IntPtr, bool)>, release: &mut Vec<IntPtr>) {
+        if let Some(mut book) = self.host.try_voices() {
+            std::mem::swap(&mut book.kill, kill);
+            std::mem::swap(&mut book.release, release);
+        }
+    }
+
+    pub(crate) fn take_voice_recovery(&self) -> bool {
+        self.host.take_voice_recovery()
+    }
+
+    pub(crate) fn clear_voice_book(&self) {
+        if let Some(mut book) = self.host.try_voices() {
+            book.kill.clear();
+            book.release.clear();
+            book.velocity.clear();
+        }
     }
 
     /// Changes the sample rate the plugin works at (dispatcher `SetSampleRate`).
@@ -584,8 +645,10 @@ impl Voice {
 
 impl Drop for Voice {
     fn drop(&mut self) {
-        // SAFETY: made by `Box::into_raw` in `trigger`; the plugin let go of it (killed, or destroyed).
-        unsafe { drop(Box::from_raw(self.params)) };
+        if !self.params.is_null() {
+            // SAFETY: made by `Box::into_raw` in `trigger`; the plugin let go of it (killed, or destroyed).
+            unsafe { drop(Box::from_raw(self.params)) };
+        }
     }
 }
 

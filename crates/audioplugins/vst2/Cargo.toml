@@ -9,6 +9,7 @@ license.workspace = true
 doctest = false
 
 [dependencies]
+crossbeam-queue = "0.3"
 libloading = "0.8"
 engine.workspace = true
 host.workspace = true

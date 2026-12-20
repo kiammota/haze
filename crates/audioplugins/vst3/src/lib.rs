@@ -42,6 +42,8 @@ const MAX_FRAMES: u32 = 4096;
 
 /// Most automation values waiting for a process call (the audio thread never grows the queue).
 const MAX_AUTO: usize = 2048;
+/// Most note events retained for a process call.
+const MAX_NOTES: usize = 4096;
 
 // Media types, bus directions (spec §4).
 const AUDIO: i32 = 0;
@@ -472,11 +474,15 @@ enum NoteKind {
     Off,
     /// Tuning of the key's sounding note, `velocity` = semitones.
     Tune,
+    VoiceOn(u32),
+    VoiceOff(u32),
+    VoiceTune(u32),
 }
 
 /// A note event waiting for the next `process` call.
 #[derive(Clone, Copy)]
 struct Note {
+    order: u64,
     time: u32,
     kind: NoteKind,
     key: u8,
@@ -539,6 +545,8 @@ pub struct Plugin {
     bus_in: Vec<AudioBusBuffers>,
     bus_out: Vec<AudioBusBuffers>,
     queue: Vec<Note>,
+    next_note: u64,
+    note_overflow: bool,
     note_ids: NoteIds,
     fx_in: (Vec<f32>, Vec<f32>),
     /// Values the processor reported, for the controller on the next idle.
@@ -653,7 +661,7 @@ impl Plugin {
                 events: EventList::create(),
                 events_out: EventList::create(),
                 capture: false,
-                notes_out: Vec::new(),
+                notes_out: Vec::with_capacity(MAX_NOTES_OUT),
                 note_outputs: false,
                 params_in: ParamChanges::create(),
                 params_out: ParamChanges::create(),
@@ -674,7 +682,9 @@ impl Plugin {
                 ptrs: Vec::new(),
                 bus_in: Vec::new(),
                 bus_out: Vec::new(),
-                queue: Vec::with_capacity(256),
+                queue: Vec::with_capacity(MAX_NOTES),
+                next_note: 0,
+                note_overflow: false,
                 note_ids: NoteIds::new(),
                 fx_in: (Vec::new(), Vec::new()),
                 from_processor: Vec::with_capacity(256),
@@ -864,6 +874,8 @@ impl Plugin {
         self.known_ids = self.param_ids.iter().map(|p| p.0).collect();
         self.known_ids.sort_unstable();
         self.known_ids.dedup();
+        self.params_in.get().prepare(self.known_ids.len());
+        self.params_out.get().prepare(self.known_ids.len());
         if let Ok(mut a) = self.shared.automatable.lock() {
             *a = automatable;
         }
@@ -992,7 +1004,7 @@ impl Plugin {
         }
         // Edits only reach a processor in `process`: without a stream, flush them with an empty block so the sound
         // and the saved state follow (spec §5).
-        let waiting = !self.auto.is_empty() || self.shared.to_processor.lock().is_ok_and(|q| !q.is_empty());
+        let waiting = !self.auto.is_empty() || !self.shared.to_processor.is_empty();
         if !waiting {
             self.pending_since = None;
         } else if self.rate != 0 {
@@ -1043,11 +1055,7 @@ impl Plugin {
     fn fill_params(&mut self) {
         let pin = self.params_in.get();
         pin.clear();
-        if let Ok(mut q) = self.shared.to_processor.try_lock() {
-            for (id, v) in q.drain(..) {
-                pin.add(id, 0, v);
-            }
-        }
+        self.shared.apply_values(pin);
     }
 
     /// Automation (audio thread): parameter `index` of the list to normalized `value`, `offset` frames into the next
@@ -1303,12 +1311,18 @@ impl Plugin {
             if (e.time as usize) < n {
                 if self.takes_notes {
                     if let Some(event) = self.note_ids.event(e) {
+                        // SAFETY: the kind determines which member of the event union was filled by `event`.
+                        match e.kind {
+                            NoteKind::On | NoteKind::VoiceOn(_) => {
+                                self.ledger.start(e.key, unsafe { event.event.note_on.note_id });
+                            }
+                            NoteKind::Off => self.ledger.release(e.key),
+                            NoteKind::VoiceOff(_) => {
+                                self.ledger.release_voice(unsafe { event.event.note_off.note_id });
+                            }
+                            NoteKind::Tune | NoteKind::VoiceTune(_) => {}
+                        }
                         ev.push(event);
-                    }
-                    match e.kind {
-                        NoteKind::On => self.ledger.start(e.key, -1),
-                        NoteKind::Off => self.ledger.release(e.key),
-                        NoteKind::Tune => {}
                     }
                 }
             } else {
@@ -1398,8 +1412,12 @@ impl Plugin {
         };
         unsafe { self.processor.process(&mut data) };
         if self.capture {
-            let room = MAX_NOTES_OUT.saturating_sub(self.notes_out.len());
-            self.notes_out.extend(notes_of(&self.events_out.get().take()).take(room));
+            let out = &mut self.notes_out;
+            self.events_out.get().drain(|event| {
+                if out.len() < MAX_NOTES_OUT {
+                    out.extend(notes_of(std::slice::from_ref(&event)).take(1));
+                }
+            });
         }
         if self.outs.first() == Some(&1) {
             right.copy_from_slice(left);
@@ -1443,13 +1461,13 @@ struct NoteIds {
     ids: [i32; 128],
     next: i32,
     chs: [u8; 128],
-    held: [[(i32, u8); HELD_PER_KEY]; 128],
+    held: [[(i32, u8, Option<u32>); HELD_PER_KEY]; 128],
     count: [u8; 128],
 }
 
 impl NoteIds {
     fn new() -> NoteIds {
-        NoteIds { ids: [-1; 128], next: 0, chs: [0; 128], held: [[(-1, 0); HELD_PER_KEY]; 128], count: [0; 128] }
+        NoteIds { ids: [-1; 128], next: 0, chs: [0; 128], held: [[(-1, 0, None); HELD_PER_KEY]; 128], count: [0; 128] }
     }
 
     /// Notes on of `key` still waiting for their note offs.
@@ -1465,17 +1483,21 @@ impl NoteIds {
     fn event(&mut self, n: Note) -> Option<Event> {
         let key = usize::from(n.key.min(127));
         let (type_, event) = match n.kind {
-            NoteKind::On => {
+            NoteKind::On | NoteKind::VoiceOn(_) => {
                 let id = self.next;
                 self.next = (id + 1) & 0x7fff_ffff;
                 self.ids[key] = id;
                 self.chs[key] = n.ch & 15;
                 let c = usize::from(self.count[key]);
+                let voice = match n.kind {
+                    NoteKind::VoiceOn(voice) => Some(voice),
+                    _ => None,
+                };
                 if c == HELD_PER_KEY {
                     self.held[key].copy_within(1.., 0);
-                    self.held[key][HELD_PER_KEY - 1] = (id, n.ch & 15);
+                    self.held[key][HELD_PER_KEY - 1] = (id, n.ch & 15, voice);
                 } else {
-                    self.held[key][c] = (id, n.ch & 15);
+                    self.held[key][c] = (id, n.ch & 15, voice);
                     self.count[key] += 1;
                 }
                 let on = NoteOnEvent {
@@ -1488,12 +1510,18 @@ impl NoteIds {
                 };
                 (NOTE_ON_EVENT, EventData { note_on: on })
             }
-            NoteKind::Off => {
+            NoteKind::Off | NoteKind::VoiceOff(_) => {
+                let position = match n.kind {
+                    NoteKind::VoiceOff(voice) => {
+                        self.held[key][..usize::from(self.count[key])].iter().position(|v| v.2 == Some(voice))?
+                    }
+                    _ => 0,
+                };
                 let (id, ch) = if self.count[key] > 0 {
-                    let first = self.held[key][0];
-                    self.held[key].copy_within(1.., 0);
+                    let (id, ch, _) = self.held[key][position];
+                    self.held[key].copy_within(position + 1.., position);
                     self.count[key] -= 1;
-                    first
+                    (id, ch)
                 } else {
                     (-1, self.chs[key])
                 };
@@ -1510,8 +1538,14 @@ impl NoteIds {
                     },
                 )
             }
-            NoteKind::Tune => {
-                let id = self.ids[key];
+            NoteKind::Tune | NoteKind::VoiceTune(_) => {
+                let id = match n.kind {
+                    NoteKind::VoiceTune(voice) => self.held[key][..usize::from(self.count[key])]
+                        .iter()
+                        .find(|v| v.2 == Some(voice))
+                        .map_or(-1, |v| v.0),
+                    _ => self.ids[key],
+                };
                 if id < 0 {
                     return None;
                 }
@@ -1566,11 +1600,11 @@ impl ::host::Plugin for Plugin {
     fn capture_notes(&mut self, on: bool) {
         self.capture = on;
         self.notes_out.clear();
-        self.events_out.get().take();
+        self.events_out.get().clear();
     }
 
     fn take_notes_out(&mut self) -> Vec<::host::NoteOut> {
-        std::mem::take(&mut self.notes_out)
+        std::mem::replace(&mut self.notes_out, Vec::with_capacity(MAX_NOTES_OUT))
     }
 
     fn puts_out_notes(&self) -> bool {
@@ -1629,6 +1663,14 @@ impl ::host::Plugin for Plugin {
         }
     }
 
+    fn tail(&self) -> u32 {
+        if self.rate == 0 {
+            0
+        } else {
+            self.tail
+        }
+    }
+
     fn param_count(&self) -> usize {
         self.controller.as_ref().map_or(0, |c| unsafe { c.get_parameter_count() }.max(0) as usize)
     }
@@ -1684,7 +1726,7 @@ impl ::host::Plugin for Plugin {
     }
 
     fn take_param_events(&mut self) -> Vec<::host::ParamEvent> {
-        self.shared.events.lock().map(|mut v| std::mem::take(&mut *v)).unwrap_or_default()
+        self.shared.take_events()
     }
 
     /// "Create automation clip" picked in a context menu, from the plug-in's own menu or the host's popup (spec §9).
@@ -1707,12 +1749,27 @@ impl ::host::Plugin for Plugin {
 }
 
 impl Plugin {
+    fn enqueue(&mut self, mut note: Note) {
+        if self.note_overflow {
+            return;
+        }
+        if self.queue.len() == MAX_NOTES {
+            self.queue.clear();
+            self.note_overflow = true;
+            return;
+        }
+        note.order = self.next_note;
+        self.next_note = self.next_note.wrapping_add(1);
+        self.queue.push(note);
+    }
+
     /// A note on, on MIDI channel `ch` (0..15).
-    fn start(&mut self, offset: u32, key: u8, velocity: f32, ch: u8) {
+    fn start(&mut self, offset: u32, key: u8, velocity: f32, ch: u8, voice: Option<u32>) {
         if let Some(m) = self.bend.as_mut().and_then(|b| b.note_on(key)) {
             engine::Instrument::midi(self, offset, m);
         }
-        self.queue.push(Note { time: offset, kind: NoteKind::On, key, velocity: velocity.clamp(0.0, 1.0), ch });
+        let kind = voice.map_or(NoteKind::On, NoteKind::VoiceOn);
+        self.enqueue(Note { order: 0, time: offset, kind, key, velocity: velocity.clamp(0.0, 1.0), ch });
     }
 }
 
@@ -1730,7 +1787,12 @@ impl engine::Instrument for Plugin {
     /// (spec: audio/voices.md §3). Note offs still waiting for that block stay queued: Stop resets, and Play resets
     /// again before any block has run.
     fn reset(&mut self) {
+        self.note_overflow = false;
         self.queue.retain(|n| matches!(n.kind, NoteKind::Off));
+        // Leave room for every held note's release even if the input queue was saturated.
+        if self.queue.len() > MAX_NOTES / 2 {
+            self.queue.clear();
+        }
         self.sounding = false;
         let mut sent = [0usize; 128];
         for n in &mut self.queue {
@@ -1738,12 +1800,15 @@ impl engine::Instrument for Plugin {
             sent[usize::from(n.key.min(127))] += 1;
         }
         // One note off per note the plug-in holds: each carries its own note id, and ends only that voice.
-        let held: Vec<u8> = self.ledger.held().collect();
-        for key in held {
-            let k = usize::from(key.min(127));
+        let mut held = [false; 128];
+        for key in self.ledger.held() {
+            held[usize::from(key.min(127))] = true;
+        }
+        for (k, _) in held.iter().enumerate().filter(|(_, held)| **held) {
+            let key = k as u8;
             let want = self.note_ids.held(key).max(1);
             while sent[k] < want {
-                self.queue.push(Note { time: 0, kind: NoteKind::Off, key, velocity: 0.0, ch: 0 });
+                self.enqueue(Note { order: 0, time: 0, kind: NoteKind::Off, key, velocity: 0.0, ch: 0 });
                 sent[k] += 1;
             }
         }
@@ -1759,16 +1824,52 @@ impl engine::Instrument for Plugin {
     }
 
     fn note_on(&mut self, offset: u32, key: u8, velocity: f32) {
-        self.start(offset, key, velocity, 0);
+        self.start(offset, key, velocity, 0, None);
     }
 
     /// The note's levels are dropped (VST 3 takes no pan or mod X / Y here), but not its MIDI channel.
     fn note_start(&mut self, offset: u32, key: u8, velocity: f32, _start: f32, levels: engine::NoteLevels) {
-        self.start(offset, key, velocity, levels.channel);
+        self.start(offset, key, velocity, levels.channel, None);
+    }
+
+    fn voice_start(
+        &mut self,
+        offset: u32,
+        key: u8,
+        velocity: f32,
+        _start: f32,
+        _end: f32,
+        levels: engine::NoteLevels,
+        voice: u32,
+    ) {
+        self.start(offset, key, velocity, levels.channel, Some(voice));
     }
 
     fn note_off(&mut self, offset: u32, key: u8) {
-        self.queue.push(Note { time: offset, kind: NoteKind::Off, key, velocity: 0.0, ch: 0 });
+        self.enqueue(Note { order: 0, time: offset, kind: NoteKind::Off, key, velocity: 0.0, ch: 0 });
+    }
+
+    fn voice_off(&mut self, offset: u32, key: u8, voice: u32) {
+        self.enqueue(Note { order: 0, time: offset, kind: NoteKind::VoiceOff(voice), key, velocity: 0.0, ch: 0 });
+    }
+
+    fn voice_choke(&mut self, offset: u32, key: u8, voice: u32) {
+        self.voice_off(offset, key, voice);
+    }
+
+    fn voice_tune(&mut self, offset: u32, key: u8, semitones: f32, voice: u32) {
+        if self.bend.is_some() {
+            self.tune(offset, key, semitones);
+        } else {
+            self.enqueue(Note {
+                order: 0,
+                time: offset,
+                kind: NoteKind::VoiceTune(voice),
+                key,
+                velocity: semitones,
+                ch: 0,
+            });
+        }
     }
 
     /// A controller message (spec: ui/midi-settings.md §4): VST3 takes controllers, channel pressure and pitch bend as
@@ -1799,7 +1900,9 @@ impl engine::Instrument for Plugin {
                     engine::Instrument::midi(self, offset, m);
                 }
             }
-            None => self.queue.push(Note { time: offset, kind: NoteKind::Tune, key, velocity: semitones, ch: 0 }),
+            None => {
+                self.enqueue(Note { order: 0, time: offset, kind: NoteKind::Tune, key, velocity: semitones, ch: 0 })
+            }
         }
     }
 
@@ -1848,9 +1951,12 @@ impl Plugin {
             ::host::wake();
             return;
         }
+        if self.note_overflow {
+            engine::Instrument::reset(self);
+        }
         self.start_processing();
         // Stable sort: notes at the same time keep their order (a note off before the next note on).
-        self.queue.sort_by_key(|e| e.time);
+        self.queue.sort_unstable_by_key(|e| (e.time, e.order));
         let song = self.song.take();
         let max = self.max_frames as usize;
         let mut at = 0;
@@ -1890,6 +1996,10 @@ impl Plugin {
 // spec: ui/mixer.md §7 (effect slots): until the UI thread has activated the effect at the stream's rate, the sound
 // passes through unchanged.
 impl engine::HostedEffect for Plugin {
+    fn tail_gap_fx(&self) -> (u64, bool) {
+        engine::instrument::hosted_tail_gap(::host::Plugin::tail(self))
+    }
+
     fn process_fx(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
         self.effect(rate, left, right, None);
     }

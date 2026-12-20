@@ -12,8 +12,8 @@
 
 use std::collections::BTreeMap;
 use std::ffi::{c_char, c_void, CString};
-use std::sync::atomic::{AtomicIsize, AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, TryLockError};
 
 use crate::abi::{IntPtr, VoiceParams, HOST_EXTRA_SLOTS, HOST_METHODS};
 use crate::lock::PluginLock;
@@ -57,7 +57,6 @@ pub struct HostObject {
 
 /// What a generator asked of its voices during a call, answered by the host once the call has returned (spec:
 /// "Voices"), and what the host tells it about them.
-#[derive(Default)]
 pub struct VoiceBook {
     /// Voices the plugin has finished (host `Voice_Kill`): the tag, and whether the host frees the voice with the
     /// plugin's own `Voice_Kill` (the call's KillHandle; false = the plugin freed it already).
@@ -68,16 +67,31 @@ pub struct VoiceBook {
     pub velocity: Vec<(IntPtr, f32)>,
 }
 
+/// Maximum number of native voices the adapter keeps.
+pub const MAX_VOICES: usize = 256;
+
+impl Default for VoiceBook {
+    fn default() -> Self {
+        Self {
+            kill: Vec::with_capacity(MAX_VOICES),
+            release: Vec::with_capacity(MAX_VOICES),
+            velocity: Vec::with_capacity(MAX_VOICES),
+        }
+    }
+}
+
 /// Host-side state shared with the callbacks.
 pub struct HostContext {
     pub prog_path: CString,
     pub sample_rate: u32,
     /// Voice requests and voice facts. A lock, because a plugin may call from its own threads.
     pub voices: Mutex<VoiceBook>,
+    /// A request was lost to contention or overflow. The adapter clears voices on its next render.
+    pub voice_recovery: AtomicBool,
     /// Calls the host couldn't serve meaningfully: (slot or dispatcher id) → count.
     pub unhandled: BTreeMap<String, u32>,
     /// Render lock behind LockMix / LockPlugin / SuspendOutput (see `lock`).
-    pub lock: PluginLock,
+    pub lock: Arc<PluginLock>,
     /// The parameter count the plugin set with host dispatcher 27 SetNumParams; -1 until it does.
     pub num_params: AtomicIsize,
     /// The plugin's delay in samples, from host dispatcher 30 SetLatency; 0 until it sends one.
@@ -148,8 +162,9 @@ impl HostObject {
             prog_path: CString::new(prog_path).unwrap_or_default(),
             sample_rate,
             voices: Mutex::new(VoiceBook::default()),
+            voice_recovery: AtomicBool::new(false),
             unhandled: BTreeMap::new(),
-            lock: PluginLock::new(),
+            lock: Arc::new(PluginLock::new()),
             num_params: AtomicIsize::new(-1),
             latency: AtomicIsize::new(0),
             _wavetables: tables,
@@ -176,6 +191,11 @@ impl HostObject {
         unsafe { &(*self.ctx).lock }
     }
 
+    /// Shares the lock with the render adapter without borrowing the host for the duration of rendering.
+    pub fn shared_lock(&self) -> Arc<PluginLock> {
+        unsafe { (*self.ctx).lock.clone() }
+    }
+
     /// The parameter count the plugin set later (host dispatcher 27), if it did.
     pub fn num_params(&self) -> Option<i32> {
         let n = unsafe { &(*self.ctx).num_params }.load(Ordering::Relaxed);
@@ -189,9 +209,13 @@ impl HostObject {
     }
 
     /// The voice requests and facts (lives as long as the host object).
-    pub fn voices(&self) -> std::sync::MutexGuard<'_, VoiceBook> {
-        let book = unsafe { &(*self.ctx).voices };
-        book.lock().unwrap_or_else(|e| e.into_inner())
+    pub fn try_voices(&self) -> Option<std::sync::MutexGuard<'_, VoiceBook>> {
+        let context = unsafe { &*self.ctx };
+        try_book(context)
+    }
+
+    pub fn take_voice_recovery(&self) -> bool {
+        unsafe { &(*self.ctx).voice_recovery }.swap(false, Ordering::AcqRel)
     }
 }
 
@@ -264,8 +288,20 @@ unsafe extern "system" fn dispatcher(
     }
 }
 
-fn book<'a>(this: *mut HostObject) -> Option<std::sync::MutexGuard<'a, VoiceBook>> {
-    ctx(this).map(|c| c.voices.lock().unwrap_or_else(|e| e.into_inner()))
+fn try_book(context: &HostContext) -> Option<std::sync::MutexGuard<'_, VoiceBook>> {
+    match context.voices.try_lock() {
+        Ok(book) => Some(book),
+        Err(TryLockError::Poisoned(e)) => Some(e.into_inner()),
+        Err(TryLockError::WouldBlock) => {
+            context.voice_recovery.store(true, Ordering::Release);
+            None
+        }
+    }
+}
+
+fn book<'a>(this: *mut HostObject) -> Option<(&'a HostContext, std::sync::MutexGuard<'a, VoiceBook>)> {
+    let context = unsafe { this.as_ref().and_then(|h| h.ctx.as_ref()) }?;
+    Some((context, try_book(context)?))
 }
 
 // Voice_Release / Voice_Kill (Sender = the voice's tag): noted here, answered by the host after the plugin's call
@@ -274,10 +310,14 @@ unsafe extern "system" fn voice_release(this: *mut HostObject, sender: IntPtr) {
     if trace_enabled() {
         eprintln!("[host] Voice_Release tag {sender}");
     }
-    if let Some(mut b) = book(this)
+    if let Some((context, mut b)) = book(this)
         && !b.release.contains(&sender)
     {
-        b.release.push(sender);
+        if b.release.len() < MAX_VOICES {
+            b.release.push(sender);
+        } else {
+            context.voice_recovery.store(true, Ordering::Release);
+        }
     }
 }
 
@@ -287,10 +327,14 @@ unsafe extern "system" fn voice_kill(this: *mut HostObject, sender: IntPtr, kill
     }
     // KillHandle is a 32-bit boolean from some plugins (1 or -1) and a byte from others: only its low byte counts.
     let free = kill_handle & 0xFF != 0;
-    if let Some(mut b) = book(this)
+    if let Some((context, mut b)) = book(this)
         && !b.kill.iter().any(|k| k.0 == sender)
     {
-        b.kill.push((sender, free));
+        if b.kill.len() < MAX_VOICES {
+            b.kill.push((sender, free));
+        } else {
+            context.voice_recovery.store(true, Ordering::Release);
+        }
     }
 }
 
@@ -308,7 +352,7 @@ unsafe extern "system" fn voice_process_event(
         1 => -1, // length in ticks: undefined (notes are released by the host)
         2 => 0,  // colour 0
         3 => {
-            let vel = book(this).and_then(|b| b.velocity.iter().find(|v| v.0 == sender).map(|v| v.1));
+            let vel = book(this).and_then(|(_, b)| b.velocity.iter().find(|v| v.0 == sender).map(|v| v.1));
             bits(vel.unwrap_or(DEFAULT_VELOCITY))
         }
         4 => bits(DEFAULT_RELEASE_VELOCITY),

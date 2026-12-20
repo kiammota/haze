@@ -249,6 +249,11 @@ pub trait Plugin: Instrument + HostedEffect + Send {
         0
     }
 
+    /// Reported tail in frames. Zero means none or unknown, and `u32::MAX` means infinite.
+    fn tail(&self) -> u32 {
+        0
+    }
+
     /// Sends each note's sample start (`Instrument::note_on_from`) as per-note modulation of the parameter named
     /// `name` (spec: plugins/lemon-sampler.md §7). False when the plugin or format cannot (notes play from the top).
     fn use_start_param(&mut self, name: &str) -> bool {
@@ -308,6 +313,11 @@ pub trait Plugin: Instrument + HostedEffect + Send {
     /// playback (UI thread, with no stream processing the instance). Formats without such a switch ignore it.
     fn set_offline(&mut self, offline: bool) {
         let _ = offline;
+    }
+
+    /// Selects the render mode. Formats with a quality switch use offline quality only when requested.
+    fn set_plugin_render_mode(&mut self, mode: engine::RenderMode) {
+        self.set_offline(matches!(mode, engine::RenderMode::Offline { high_quality: true }));
     }
 
     /// Number of parameters.

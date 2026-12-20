@@ -16,6 +16,7 @@ use std::ffi::CStr;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Mutex};
 
+use crossbeam_queue::ArrayQueue;
 use vst3_sys as vst3_com;
 use vst3_sys::base::{kInvalidArgument, kNoInterface, kResultFalse, kResultOk, tresult, FIDString, IBStream, IUnknown};
 use vst3_sys::gui::{IPlugFrame, IPlugView, ViewRect};
@@ -103,9 +104,9 @@ pub fn from_utf16(s: &[i16]) -> String {
 #[derive(Default)]
 pub struct Shared {
     /// Edits of the plug-in's editor, for the app (`host::Plugin::take_param_events`).
-    pub events: Mutex<Vec<host::ParamEvent>>,
+    pub events: Queue<host::ParamEvent>,
     /// Values for the processor's next block (the plug-in's own edits and the host's).
-    pub to_processor: Mutex<Vec<(u32, f64)>>,
+    pub to_processor: Queue<(u32, f64)>,
     /// `restartComponent` flags not handled yet.
     pub restart: AtomicI32,
     /// Size the editor asked for (`resizeView`).
@@ -128,24 +129,43 @@ pub struct Shared {
 /// Most plug-in edits kept until the app takes them.
 const MAX_EVENTS: usize = 4096;
 
+/// A bounded queue shared with plugin callbacks, including calls made on the audio thread.
+pub struct Queue<T>(ArrayQueue<T>);
+
+impl<T> Default for Queue<T> {
+    fn default() -> Self {
+        Self(ArrayQueue::new(MAX_EVENTS))
+    }
+}
+
+impl<T> std::ops::Deref for Queue<T> {
+    type Target = ArrayQueue<T>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
 impl Shared {
     pub fn push_value(&self, id: u32, v: f64) {
-        if let Ok(mut q) = self.to_processor.lock() {
-            match q.iter_mut().find(|e| e.0 == id) {
-                Some(e) => e.1 = v,
-                None => q.push((id, v)),
-            }
-        }
+        // Prefer the newest edit if the queue is full. Points at the same offset are coalesced by the processor.
+        self.to_processor.force_push((id, v));
         self.attention.raise();
     }
 
     fn event(&self, e: host::ParamEvent) {
-        if let Ok(mut v) = self.events.lock() {
-            if v.len() < MAX_EVENTS {
-                v.push(e);
-            }
-        }
+        let _ = self.events.push(e);
         self.attention.raise();
+    }
+
+    pub fn take_events(&self) -> Vec<host::ParamEvent> {
+        (0..MAX_EVENTS).map_while(|_| self.events.pop()).collect()
+    }
+
+    pub fn apply_values(&self, changes: &ParamChanges) {
+        for (id, value) in (0..MAX_EVENTS).map_while(|_| self.to_processor.pop()) {
+            changes.add(id, 0, value);
+        }
     }
 }
 
@@ -600,7 +620,7 @@ pub struct EventList {
 
 impl EventList {
     pub fn create() -> Com<EventList> {
-        Com::new(EventList::allocate(RefCell::new(Vec::with_capacity(256))))
+        Com::new(EventList::allocate(RefCell::new(Vec::with_capacity(MAX_EVENTS))))
     }
 
     pub fn clear(&self) {
@@ -608,12 +628,21 @@ impl EventList {
     }
 
     pub fn push(&self, e: Event) {
-        self.events.borrow_mut().push(e);
+        let mut events = self.events.borrow_mut();
+        if events.len() < MAX_EVENTS {
+            events.push(e);
+        }
     }
 
     /// The events added since the last call (a processor's output events), oldest first.
+    #[cfg(test)]
     pub fn take(&self) -> Vec<Event> {
         std::mem::take(&mut *self.events.borrow_mut())
+    }
+
+    /// Read output events without discarding their preallocated storage.
+    pub fn drain(&self, f: impl FnMut(Event)) {
+        self.events.borrow_mut().drain(..).for_each(f);
     }
 }
 
@@ -636,7 +665,11 @@ impl IEventList for EventList {
         if e.is_null() {
             return kInvalidArgument;
         }
-        self.events.borrow_mut().push(unsafe { *e });
+        let mut events = self.events.borrow_mut();
+        if events.len() == MAX_EVENTS {
+            return kResultFalse;
+        }
+        events.push(unsafe { *e });
         kResultOk
     }
 }
@@ -674,7 +707,11 @@ impl IParamValueQueue for ParamQueue {
     unsafe fn add_point(&self, sample_offset: i32, value: f64, index: *mut i32) -> tresult {
         let mut p = self.points.borrow_mut();
         // Points are kept in time order; a second point at the same offset replaces the first.
-        let i = match p.iter().position(|q| q.0 >= sample_offset) {
+        let pos = p.iter().position(|q| q.0 >= sample_offset);
+        if p.len() == p.capacity() && !pos.is_some_and(|i| p[i].0 == sample_offset) {
+            return kResultFalse;
+        }
+        let i = match pos {
             Some(i) if p[i].0 == sample_offset => {
                 p[i].1 = value;
                 i
@@ -704,7 +741,18 @@ pub struct ParamChanges {
 
 impl ParamChanges {
     pub fn create() -> Com<ParamChanges> {
-        Com::new(ParamChanges::allocate(RefCell::new(Vec::new()), Cell::new(0)))
+        let changes = Com::new(ParamChanges::allocate(RefCell::new(Vec::new()), Cell::new(0)));
+        changes.get().prepare(32);
+        changes
+    }
+
+    /// Reserve queue objects and their point storage on the control thread.
+    pub fn prepare(&self, count: usize) {
+        let mut queues = self.queues.borrow_mut();
+        let count = count.clamp(32, MAX_EVENTS);
+        while queues.len() < count {
+            queues.push(Com::new(ParamQueue::allocate(Cell::new(0), RefCell::new(Vec::with_capacity(128)))));
+        }
     }
 
     pub fn clear(&self) {
@@ -754,13 +802,12 @@ impl IParameterChanges for ParamChanges {
         }
         let id = unsafe { *id };
         let used = self.used.get();
-        let mut qs = self.queues.borrow_mut();
+        let qs = self.queues.borrow();
         let i = match qs.iter().take(used).position(|q| q.get().id.get() == id) {
             Some(i) => i,
             None => {
                 if qs.len() == used {
-                    // Room for an automation point every 64 frames of a full block.
-                    qs.push(Com::new(ParamQueue::allocate(Cell::new(0), RefCell::new(Vec::with_capacity(72)))));
+                    return null_static();
                 }
                 qs[used].get().id.set(id);
                 qs[used].get().points.borrow_mut().clear();

@@ -5178,6 +5178,7 @@ dependencies = [
 name = "vst2"
 version = "0.1.0"
 dependencies = [
+ "crossbeam-queue",
  "engine",
  "host",
  "libloading 0.8.9",
@@ -5200,6 +5201,7 @@ dependencies = [
 name = "vst3"
 version = "0.1.0"
 dependencies = [
+ "crossbeam-queue",
  "engine",
  "host",
  "libloading 0.8.9",

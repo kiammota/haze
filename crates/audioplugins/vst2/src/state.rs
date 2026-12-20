@@ -74,7 +74,7 @@ impl Saved {
         let len_at = |p: usize| usize::try_from(u32::from_le_bytes(data.get(p..p + 4)?.try_into().ok()?)).ok();
         let floats = |from: usize, count: usize| -> Option<Vec<f32>> {
             let b = data.get(from..from.checked_add(count.checked_mul(4)?)?)?;
-            Some(b.chunks_exact(4).map(|v| f32::from_le_bytes(v.try_into().unwrap_or_default())).collect())
+            Some(b.as_chunks::<4>().0.iter().map(|v| f32::from_le_bytes(*v)).collect())
         };
         if i32_at(0)? != HEAD || i32_at(5)? != HEAD_2 {
             return None;

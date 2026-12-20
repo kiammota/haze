@@ -152,6 +152,25 @@ fn notes_go_on_their_midi_channel() {
 }
 
 #[test]
+fn overlapping_named_notes_release_on_their_own_channels() {
+    let (_m, mut p) = synth();
+    p.activate(48000);
+    let a = engine::NoteLevels { channel: 2, ..Default::default() };
+    let b = engine::NoteLevels { channel: 7, ..Default::default() };
+    p.voice_start(0, 60, 1.0, 0.0, 0.0, a, 10);
+    p.voice_start(0, 60, 1.0, 0.0, 0.0, b, 11);
+    let (mut l, mut r) = ([0.0; 64], [0.0; 64]);
+    p.process(48000, &mut l, &mut r);
+    p.voice_off(0, 60, 10);
+    p.voice_choke(0, 60, 11);
+    p.process(48000, &mut l, &mut r);
+    assert_eq!(
+        probe(|p| p.midi.iter().map(|m| (m.1, m.2)).collect::<Vec<_>>()),
+        [(0x92, 60), (0x97, 60), (0x82, 60), (0x87, 60)]
+    );
+}
+
+#[test]
 fn notes_reach_the_plugin_at_their_frames() {
     let (_m, mut p) = synth();
     p.activate(48000);

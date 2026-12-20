@@ -35,6 +35,7 @@ pub struct Guarded<P: Plugin> {
     attention: Option<Arc<Attention>>,
     /// A third-party plugin (`Plugin::use_wrapper_levels`).
     wrapped: bool,
+    render_mode: engine::RenderMode,
 }
 
 /// Shares `plugin`, code of `module`, as a guarded instance (format crates' `Library::create`).
@@ -47,10 +48,24 @@ pub fn share<P: Plugin + 'static>(plugin: P, module: Arc<Module>) -> SharedPlugi
         meter: Arc::default(),
         attention,
         wrapped: false,
+        render_mode: engine::RenderMode::Live,
     }))
 }
 
 impl<P: Plugin> Guarded<P> {
+    /// The mode is also set by the session directly, before an export starts.
+    fn apply_render_mode(&mut self, mode: engine::RenderMode) {
+        if self.render_mode != mode {
+            self.run((), |p| p.set_plugin_render_mode(mode));
+            self.render_mode = mode;
+        }
+    }
+
+    fn set_legacy_offline(&mut self, offline: bool) {
+        let mode = if offline { engine::RenderMode::Offline { high_quality: true } } else { engine::RenderMode::Live };
+        self.apply_render_mode(mode);
+    }
+
     /// Runs `f` on the instance under the guard; `stopped` when its code crashed (now or before).
     fn run<R>(&mut self, stopped: R, f: impl FnOnce(&mut P) -> R) -> R {
         let inner = &mut *self.inner;
@@ -80,6 +95,22 @@ impl<P: Plugin> Drop for Guarded<P> {
 }
 
 impl<P: Plugin> Instrument for Guarded<P> {
+    fn required_delay(&self) -> u32 {
+        self.look(0, |p| p.required_delay())
+    }
+    fn set_render_offline(&mut self, offline: bool) {
+        self.set_legacy_offline(offline);
+    }
+    fn set_render_mode(&mut self, mode: engine::RenderMode) {
+        self.apply_render_mode(mode);
+    }
+    fn prepare(&mut self, max_frames: usize, max_delay: usize) {
+        self.run((), |p| p.prepare(max_frames, max_delay));
+    }
+    fn needs_prepare(&self) -> bool {
+        self.look(false, |p| p.needs_prepare())
+    }
+
     fn note_on(&mut self, offset: u32, key: u8, velocity: f32) {
         self.run((), |p| p.note_on(offset, key, velocity))
     }
@@ -212,6 +243,22 @@ impl<P: Plugin> Instrument for Guarded<P> {
 }
 
 impl<P: Plugin> HostedEffect for Guarded<P> {
+    fn required_delay_fx(&self) -> u32 {
+        self.look(0, |p| p.required_delay_fx())
+    }
+    fn set_render_offline_fx(&mut self, offline: bool) {
+        self.set_legacy_offline(offline);
+    }
+    fn set_render_mode_fx(&mut self, mode: engine::RenderMode) {
+        self.apply_render_mode(mode);
+    }
+    fn prepare_fx(&mut self, max_frames: usize, max_delay: usize) {
+        self.run((), |p| p.prepare_fx(max_frames, max_delay));
+    }
+    fn needs_prepare_fx(&self) -> bool {
+        self.look(false, |p| p.needs_prepare_fx())
+    }
+
     fn mixer_midi_fx(&mut self, events: &[engine::MixerMidi]) {
         self.run((), |p| p.mixer_midi_fx(events))
     }
@@ -241,6 +288,9 @@ impl<P: Plugin> HostedEffect for Guarded<P> {
     }
     fn reported_delay_fx(&self) -> u32 {
         self.look(0, |p| p.latency())
+    }
+    fn tail_gap_fx(&self) -> (u64, bool) {
+        self.look((0, false), |p| p.tail_gap_fx())
     }
     fn control_fx(&self, k: usize) -> Option<f32> {
         self.look(None, |p| p.control_fx(k))
@@ -308,6 +358,9 @@ impl<P: Plugin> Plugin for Guarded<P> {
     fn latency(&self) -> u32 {
         self.look(0, |p| p.latency())
     }
+    fn tail(&self) -> u32 {
+        self.look(0, |p| p.tail())
+    }
     fn use_start_param(&mut self, name: &str) -> bool {
         self.run(false, |p| p.use_start_param(name))
     }
@@ -334,7 +387,10 @@ impl<P: Plugin> Plugin for Guarded<P> {
         self.run((), |p| p.use_param_aliases(aliases))
     }
     fn set_offline(&mut self, offline: bool) {
-        self.run((), |p| p.set_offline(offline))
+        self.set_legacy_offline(offline)
+    }
+    fn set_plugin_render_mode(&mut self, mode: engine::RenderMode) {
+        self.apply_render_mode(mode)
     }
     fn param_count(&self) -> usize {
         self.look(0, |p| p.param_count())

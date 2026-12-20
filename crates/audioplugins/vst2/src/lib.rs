@@ -12,6 +12,8 @@
 //! thread.
 
 pub mod abi;
+#[cfg(any(windows, test))]
+mod bridge_live;
 #[cfg(windows)]
 pub mod bridged;
 mod files;
@@ -46,6 +48,18 @@ const MAX_NOTES: usize = 1024;
 const MAX_EVENTS: usize = 512;
 /// How long describing a shell's plugins may take; the rest are listed as effects without being created.
 const SHELL_BUDGET: Duration = Duration::from_secs(15);
+
+/// Stable insertion sort for the bounded event queues. No allocation on the audio thread.
+fn stable_sort_by_key<T, K: Ord>(items: &mut [T], key: impl Fn(&T) -> K) {
+    for i in 1..items.len() {
+        let k = key(&items[i]);
+        let mut at = i;
+        while at > 0 && key(&items[at - 1]) > k {
+            at -= 1;
+        }
+        items[at..=i].rotate_right(1);
+    }
+}
 
 fn debug() -> bool {
     ::host::debug()
@@ -453,7 +467,7 @@ impl Note {
         match self.kind {
             NoteKind::On => [0x90 | self.ch & 15, self.key, self.value],
             NoteKind::Off => [0x80 | self.ch & 15, self.key, self.value],
-            NoteKind::Control => [0xB0, self.key, self.value],
+            NoteKind::Control => [0xB0 | self.ch & 15, self.key, self.value],
             NoteKind::Raw(status) => [status, self.key, self.value],
         }
     }
@@ -467,6 +481,10 @@ const ALL_NOTES_OFF: u8 = 123;
 pub struct Plugin {
     // The effect first: it is closed before the module goes.
     inst: Instance,
+    #[cfg(windows)]
+    is_bridge: bool,
+    #[cfg(windows)]
+    bridge: Option<bridge_live::Pipeline>,
     desc: Descriptor,
     /// Channel counts the buffers are set up for.
     ins: usize,
@@ -502,6 +520,9 @@ pub struct Plugin {
     bend: engine::TuningBend,
     /// The MIDI channel each key's last note started on: its end goes on the same one (MIDI channel through).
     key_ch: [u8; 128],
+    /// Named engine voices retain the channel they started on, even for overlapping keys.
+    voice_channels: Vec<(u32, u8, u8)>,
+    used_channels: u16,
     /// Frames processed since activation.
     steady: u64,
     /// The song position for the next process call (the engine gives it while playing).
@@ -539,6 +560,10 @@ impl Plugin {
         let defaults = (0..inst.num_params()).map(|p| inst.get(p)).collect();
         let mut p = Plugin {
             inst,
+            #[cfg(windows)]
+            is_bridge: matches!(&module.entry, Entry::Bridged { .. }),
+            #[cfg(windows)]
+            bridge: None,
             desc,
             ins: 0,
             outs: 0,
@@ -562,6 +587,8 @@ impl Plugin {
             ledger: engine::voices::VoiceLedger::new(),
             bend: engine::TuningBend::default(),
             key_ch: [0; 128],
+            voice_channels: Vec::with_capacity(MAX_NOTES),
+            used_channels: 1,
             steady: 0,
             song: None,
             restarted: false,
@@ -601,6 +628,18 @@ impl Plugin {
         self.inst.dispatch(op::SUSPEND_RESUME, 0, 1, none, 0.0);
         // A resumed plugin may have changed its channels and latency.
         self.setup_buffers();
+        #[cfg(windows)]
+        if self.is_bridge {
+            // SAFETY: the stand-in lives until the instance is closed.
+            match unsafe { bridged::pipeline(self.inst.effect, self.ins, self.outs) } {
+                Ok(p) => self.bridge = Some(p),
+                Err(e) => {
+                    eprintln!("[vst2] could not start the bridge worker: {e}");
+                    self.inst.dispatch(op::SUSPEND_RESUME, 0, 0, none, 0.0);
+                    return false;
+                }
+            }
+        }
         self.latency = self.inst.delay();
         self.tail = match self.inst.dispatch(op::TAIL_SAMPLES, 0, 0, none, 0.0) {
             t @ 2.. => t.min(i32::MAX as isize) as u32,
@@ -631,12 +670,28 @@ impl Plugin {
         if self.rate == 0 {
             return;
         }
+        #[cfg(windows)]
+        if self.bridge.take().is_some() && !self.inst.shared.offline.load(Ordering::Acquire) {
+            // The worker ends its own processing session before it exits.
+            self.processing = false;
+        }
         if self.processing {
             self.inst.dispatch(op::PROCESS_END, 0, 0, std::ptr::null_mut(), 0.0);
             self.processing = false;
         }
         self.inst.dispatch(op::SUSPEND_RESUME, 0, 0, std::ptr::null_mut(), 0.0);
         self.rate = 0;
+    }
+
+    fn live_bridge(&self) -> bool {
+        #[cfg(windows)]
+        {
+            self.bridge.is_some() && !self.inst.shared.offline.load(Ordering::Acquire)
+        }
+        #[cfg(not(windows))]
+        {
+            false
+        }
     }
 
     fn start_processing(&mut self) {
@@ -687,6 +742,7 @@ impl Plugin {
             engine::Instrument::midi(self, offset, m);
         }
         self.key_ch[usize::from(key)] = ch & 15;
+        self.used_channels |= 1 << (ch & 15);
         self.queue(Note { time: offset, kind: NoteKind::On, key, value: v, ch: ch & 15 });
     }
 
@@ -698,12 +754,17 @@ impl Plugin {
 
     /// Sets the automation due at frame `at` of the block and returns where the piece starting there ends: at the next
     /// value (at least `MIN_SPLIT` frames on), the block's end, or `MAX_FRAMES` frames on.
-    fn apply_auto(&mut self, at: u32, n: u32) -> u32 {
+    fn apply_auto(&mut self, at: u32, n: u32, live: bool) -> u32 {
         let mut kept = 0;
         let mut next = u32::MAX;
         for i in 0..self.auto.len() {
             let (t, index, v) = self.auto[i];
             if t <= at {
+                #[cfg(windows)]
+                if live {
+                    self.bridge.as_mut().unwrap().param(index, v);
+                    continue;
+                }
                 self.inst.set(index, v);
             } else {
                 next = next.min(t);
@@ -712,12 +773,19 @@ impl Plugin {
             }
         }
         self.auto.truncate(kept);
-        let end = (at + MAX_FRAMES).min(n);
+        #[cfg(windows)]
+        let limit = if live { bridge_live::CHUNK as u32 } else { MAX_FRAMES };
+        #[cfg(not(windows))]
+        let limit = {
+            let _ = live;
+            MAX_FRAMES
+        };
+        let end = (at + limit).min(n);
         if next < end { next.max(at + MIN_SPLIT).min(end) } else { end }
     }
 
     /// Sends the notes before frame `end` of the block to the plugin, timed from frame `at`.
-    fn send_notes(&mut self, at: u32, end: u32) {
+    fn send_notes(&mut self, at: u32, end: u32, live: bool) {
         let mut count = 0;
         let mut kept = 0;
         for i in 0..self.queue.len() {
@@ -738,6 +806,16 @@ impl Plugin {
         }
         self.queue.truncate(kept);
         if count > 0 {
+            #[cfg(windows)]
+            if live {
+                let bridge = self.bridge.as_mut().unwrap();
+                for &event in &self.midi[..count] {
+                    bridge.midi(event);
+                }
+                return;
+            }
+            #[cfg(not(windows))]
+            let _ = live;
             self.list.count = count as i32;
             let list: *mut Events<MAX_EVENTS> = &mut *self.list;
             self.inst.dispatch(op::EVENTS, 0, 0, list.cast(), 0.0);
@@ -801,7 +879,7 @@ impl Plugin {
     }
 
     /// Processes one piece (at most `MAX_FRAMES` frames): `input` is an effect's input, else the inputs are silent.
-    fn run(&mut self, left: &mut [f32], right: &mut [f32], input: Option<(&[f32], &[f32])>) {
+    fn run(&mut self, left: &mut [f32], right: &mut [f32], input: Option<(&[f32], &[f32])>, live: bool) {
         let n = left.len();
         let max = MAX_FRAMES as usize;
         let base = self.scratch.as_mut_ptr();
@@ -841,12 +919,20 @@ impl Plugin {
             self.out_ptrs.push(p);
         }
         let e = self.inst.effect;
-        // SAFETY: every pointer holds `n` frames; the plugin's processing calls are made one at a time.
-        unsafe {
-            let replacing = if (*e).flags & flags::SUPPORTS_FLOAT != 0 { (*e).process_float } else { None };
-            // Without replacing processing, the old accumulating call adds to the zeroed outputs.
-            if let Some(f) = replacing.or((*e).process) {
-                f(e, self.in_ptrs.as_ptr(), self.out_ptrs.as_mut_ptr(), n as i32);
+        #[cfg(windows)]
+        if live {
+            let time = self.inst.shared.time();
+            // SAFETY: the channel pointers hold `n` frames for the duration of this call.
+            unsafe { self.bridge.as_mut().unwrap().process(&self.in_ptrs, &self.out_ptrs, n, time) };
+        }
+        if !live || !cfg!(windows) {
+            // SAFETY: every pointer holds `n` frames; processing calls are made one at a time.
+            unsafe {
+                let replacing = if (*e).flags & flags::SUPPORTS_FLOAT != 0 { (*e).process_float } else { None };
+                // Without replacing processing, the old accumulating call adds to the zeroed outputs.
+                if let Some(f) = replacing.or((*e).process) {
+                    f(e, self.in_ptrs.as_ptr(), self.out_ptrs.as_mut_ptr(), n as i32);
+                }
             }
         }
         if self.outs == 1 {
@@ -893,33 +979,49 @@ impl Plugin {
     /// Renders a host block in pieces: notes and automation inside it, the transport, an effect's input (`effect`: the
     /// buffers hold it, and get the output).
     fn render(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], effect: bool, extra: &mut [f32]) {
-        self.start_processing();
+        let live = self.live_bridge();
+        #[cfg(windows)]
+        if self.is_bridge && !live {
+            // SAFETY: the stand-in is live for the duration of this render.
+            unsafe { bridged::synchronous_render(self.inst.effect, true) };
+        }
+        if live {
+            // The worker sends PROCESS_BEGIN before its first batch.
+            self.processing = true;
+        } else {
+            self.start_processing();
+        }
         // Stable sorts: events at the same time keep their order (a note off before the next note on).
-        self.queue.sort_by_key(|e| e.time);
-        self.auto.sort_by_key(|a| a.0);
+        stable_sort_by_key(&mut self.queue, |e| e.time);
+        stable_sort_by_key(&mut self.auto, |a| a.0);
         let song = self.song.take();
         let n = left.len() as u32;
         let (mut il, mut ir) = std::mem::take(&mut self.fx_in);
         let mut at = 0;
         while at < n {
-            let end = self.apply_auto(at, n);
+            let end = self.apply_auto(at, n, live);
             self.set_time(song, at, rate);
-            self.send_notes(at, end);
+            self.send_notes(at, end, live);
             let (a, b) = (at as usize, end as usize);
             if effect {
                 il.clear();
                 ir.clear();
                 il.extend_from_slice(&left[a..b]);
                 ir.extend_from_slice(&right[a..b]);
-                self.run(&mut left[a..b], &mut right[a..b], Some((&il, &ir)));
+                self.run(&mut left[a..b], &mut right[a..b], Some((&il, &ir)), live);
             } else {
-                self.run(&mut left[a..b], &mut right[a..b], None);
+                self.run(&mut left[a..b], &mut right[a..b], None, live);
                 self.take_extra(extra, left.len(), a, b - a);
             }
             at = end;
         }
         self.fx_in = (il, ir);
         self.carry(n);
+        #[cfg(windows)]
+        if self.is_bridge && !live {
+            // SAFETY: this ends the synchronous call begun above.
+            unsafe { bridged::synchronous_render(self.inst.effect, false) };
+        }
         self.debug_level(rate, left, right);
     }
 
@@ -1098,11 +1200,62 @@ impl ::host::Plugin for Plugin {
     }
 
     fn latency(&self) -> u32 {
-        if self.rate == 0 { 0 } else { self.latency }
+        if self.rate == 0 {
+            return 0;
+        }
+        #[cfg(windows)]
+        if self.live_bridge() {
+            return self.latency.saturating_add(bridge_live::LATENCY);
+        }
+        self.latency
+    }
+
+    fn tail(&self) -> u32 {
+        if self.rate == 0 {
+            0
+        } else if self.tail == i32::MAX as u32 {
+            u32::MAX
+        } else {
+            self.tail
+        }
     }
 
     fn set_offline(&mut self, offline: bool) {
-        self.inst.shared.offline.store(offline, Ordering::Relaxed);
+        self.inst.shared.high_quality.store(offline, Ordering::Release);
+        let previous = self.inst.shared.offline.load(Ordering::Acquire);
+        if previous == offline {
+            return;
+        }
+        #[cfg(windows)]
+        if self.is_bridge {
+            if let Some(bridge) = self.bridge.as_mut() {
+                if previous {
+                    // Returning to the audio callback must never wait for IPC.
+                    // The worker ends the offline session before its next batch.
+                    if self.processing {
+                        bridge.reset_after_offline();
+                    } else {
+                        bridge.reset();
+                    }
+                } else {
+                    // The export thread may wait for live work to finish before
+                    // beginning synchronous processing.
+                    bridge.reset();
+                    if !bridge.quiesce() {
+                        // SAFETY: the stand-in is live; a failed worker cannot safely be reused.
+                        unsafe { bridged::abort(self.inst.effect) };
+                    }
+                }
+            }
+            self.processing = false;
+        }
+        self.inst.shared.offline.store(offline, Ordering::Release);
+    }
+
+    fn set_plugin_render_mode(&mut self, mode: engine::RenderMode) {
+        // Every export uses the synchronous bridge, even when high-quality rendering is disabled.
+        ::host::Plugin::set_offline(self, !matches!(mode, engine::RenderMode::Live));
+        self.inst.shared.high_quality.store(mode.high_quality(), Ordering::Release);
     }
 
     fn param_count(&self) -> usize {
@@ -1172,7 +1325,7 @@ impl ::host::Plugin for Plugin {
     }
 
     fn take_param_events(&mut self) -> Vec<::host::ParamEvent> {
-        self.inst.shared.events.lock().map(|mut v| std::mem::take(&mut *v)).unwrap_or_default()
+        self.inst.shared.take_events()
     }
 
     fn attention(&self) -> Option<Arc<::host::Attention>> {
@@ -1182,6 +1335,10 @@ impl ::host::Plugin for Plugin {
 
 impl engine::Instrument for Plugin {
     fn active(&self) -> bool {
+        #[cfg(windows)]
+        if self.live_bridge() && self.bridge.as_ref().is_some_and(|b| b.pending()) {
+            return true;
+        }
         self.sounding
     }
 
@@ -1194,23 +1351,41 @@ impl engine::Instrument for Plugin {
     fn reset(&mut self) {
         self.stop_time();
         self.queue.clear();
+        self.voice_channels.clear();
         self.sounding = false;
         let mut sent = [false; 128];
-        let held: Vec<u8> = self.ledger.held().collect();
-        for key in held {
-            if !std::mem::replace(&mut sent[usize::from(key.min(127))], true) {
-                let ch = self.key_ch[usize::from(key.min(127))];
-                self.queue(Note { time: 0, kind: NoteKind::Off, key, value: 0, ch });
+        let mut held = [0u8; 128];
+        let mut count = 0;
+        for key in self.ledger.held() {
+            let key = key.min(127);
+            if !std::mem::replace(&mut sent[usize::from(key)], true) {
+                held[count] = key;
+                count += 1;
             }
         }
-        for c in [ALL_SOUND_OFF, ALL_NOTES_OFF] {
-            self.queue(Note { time: 0, kind: NoteKind::Control, key: c, value: 0, ch: 0 });
+        for &key in &held[..count] {
+            let ch = self.key_ch[usize::from(key)];
+            self.queue(Note { time: 0, kind: NoteKind::Off, key, value: 0, ch });
         }
+        for ch in 0..16 {
+            if self.used_channels & (1 << ch) != 0 {
+                for c in [ALL_SOUND_OFF, ALL_NOTES_OFF] {
+                    self.queue(Note { time: 0, kind: NoteKind::Control, key: c, value: 0, ch });
+                }
+            }
+        }
+        self.used_channels = 1;
         self.ledger.clear();
         if let Some(m) = self.bend.reset() {
             engine::Instrument::midi(self, 0, m);
         }
         // Automation still waiting is a value the parameter should have: it is kept for the next block.
+        #[cfg(windows)]
+        if self.live_bridge() {
+            self.bridge.as_mut().unwrap().reset();
+            self.processing = false;
+            return;
+        }
         if self.processing {
             self.inst.dispatch(op::PROCESS_END, 0, 0, std::ptr::null_mut(), 0.0);
             self.processing = false;
@@ -1224,6 +1399,36 @@ impl engine::Instrument for Plugin {
     /// The note's levels are dropped (VST 2 has no way to take them), but not its MIDI channel.
     fn note_start(&mut self, offset: u32, key: u8, velocity: f32, _start: f32, levels: engine::NoteLevels) {
         self.start(offset, key, velocity, levels.channel);
+    }
+
+    fn voice_start(
+        &mut self,
+        offset: u32,
+        key: u8,
+        velocity: f32,
+        _start: f32,
+        _end: f32,
+        levels: engine::NoteLevels,
+        voice: u32,
+    ) {
+        if self.voice_channels.len() == self.voice_channels.capacity() || self.queue.len() >= MAX_NOTES - 2 {
+            return;
+        }
+        let key = key.min(127);
+        let ch = levels.channel & 15;
+        self.voice_channels.push((voice, key, ch));
+        self.start(offset, key, velocity, ch);
+    }
+
+    fn voice_off(&mut self, offset: u32, key: u8, voice: u32) {
+        if let Some(i) = self.voice_channels.iter().position(|&(id, k, _)| id == voice && k == key) {
+            let (_, key, ch) = self.voice_channels.swap_remove(i);
+            self.queue(Note { time: offset, kind: NoteKind::Off, key, value: 64, ch });
+        }
+    }
+
+    fn voice_choke(&mut self, offset: u32, key: u8, voice: u32) {
+        self.voice_off(offset, key, voice);
     }
 
     fn note_off(&mut self, offset: u32, key: u8) {
@@ -1254,7 +1459,7 @@ impl engine::Instrument for Plugin {
     fn midi(&mut self, offset: u32, bytes: [u8; 3]) {
         let (key, value) = (bytes[1] & 0x7F, bytes[2] & 0x7F);
         let kind = if bytes[0] & 0xF0 == 0xB0 { NoteKind::Control } else { NoteKind::Raw(bytes[0]) };
-        self.queue(Note { time: offset, kind, key, value, ch: 0 });
+        self.queue(Note { time: offset, kind, key, value, ch: bytes[0] & 15 });
     }
 
     fn transport(&mut self, info: &engine::TransportInfo) {
@@ -1287,6 +1492,10 @@ impl engine::Instrument for Plugin {
 // spec: ui/mixer.md §7 (effect slots): until the UI thread has activated the effect at the stream's rate, the sound
 // passes through unchanged.
 impl engine::HostedEffect for Plugin {
+    fn tail_gap_fx(&self) -> (u64, bool) {
+        engine::instrument::hosted_tail_gap(::host::Plugin::tail(self))
+    }
+
     fn process_fx(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
         if self.rate != rate {
             self.wanted_rate.store(rate, Ordering::Release);

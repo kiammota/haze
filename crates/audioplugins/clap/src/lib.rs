@@ -44,6 +44,7 @@ use clap_sys::ext::params::{
 };
 use clap_sys::ext::render::{clap_plugin_render, CLAP_EXT_RENDER, CLAP_RENDER_OFFLINE, CLAP_RENDER_REALTIME};
 use clap_sys::ext::state::{clap_plugin_state, CLAP_EXT_STATE};
+use clap_sys::ext::tail::{clap_host_tail, clap_plugin_tail, CLAP_EXT_TAIL};
 use clap_sys::ext::thread_check::{clap_host_thread_check, CLAP_EXT_THREAD_CHECK};
 use clap_sys::ext::voice_info::{clap_host_voice_info, clap_plugin_voice_info, clap_voice_info, CLAP_EXT_VOICE_INFO};
 use clap_sys::factory::plugin_factory::{clap_plugin_factory, CLAP_PLUGIN_FACTORY_ID};
@@ -309,6 +310,8 @@ struct HostData {
     voice_info: AtomicBool,
     /// The plugin's delay changed (`clap_host_latency.changed`): read again on the UI tick.
     latency: AtomicBool,
+    /// The plugin's tail changed and is read again on the UI tick.
+    tail: AtomicBool,
     /// The plugin asked to be processed (`clap_host.request_process`), e.g. a note from its editor's keyboard: a
     /// sleeping instance runs the next block.
     process: AtomicBool,
@@ -344,6 +347,9 @@ unsafe extern "C" fn host_get_extension(_host: *const clap_host, id: *const c_ch
     }
     if id == CLAP_EXT_LATENCY {
         return &HOST_LATENCY as *const clap_host_latency as *const c_void;
+    }
+    if id == CLAP_EXT_TAIL {
+        return &HOST_TAIL as *const clap_host_tail as *const c_void;
     }
     if id == clap_sys::ext::context_menu::CLAP_EXT_CONTEXT_MENU
         || id == clap_sys::ext::context_menu::CLAP_EXT_CONTEXT_MENU_COMPAT
@@ -581,6 +587,12 @@ unsafe extern "C" fn host_latency_changed(host: *const clap_host) {
     d.latency.store(true, Ordering::Release);
     unsafe { attend(host) };
 }
+static HOST_TAIL: clap_host_tail = clap_host_tail { changed: Some(host_tail_changed) };
+unsafe extern "C" fn host_tail_changed(host: *const clap_host) {
+    let Some(d) = (unsafe { host_data(host) }) else { return };
+    d.tail.store(true, Ordering::Release);
+    unsafe { attend(host) };
+}
 unsafe extern "C" fn host_request_restart(host: *const clap_host) {
     let Some(d) = (unsafe { host_data(host) }) else { return };
     d.restart.store(true, Ordering::Release);
@@ -702,6 +714,8 @@ pub struct Plugin {
     state: *const clap_plugin_state,
     params: *const clap_plugin_params,
     latency: *const clap_plugin_latency,
+    tail: *const clap_plugin_tail,
+    tail_now: u32,
     /// The delay it reports, read on the UI thread after each activation and when it says it changed (the extension
     /// is main-thread only): the engine reads this copy after each block.
     latency_now: u32,
@@ -997,6 +1011,7 @@ impl Plugin {
             resize: Mutex::new(None),
             voice_info: AtomicBool::new(false),
             latency: AtomicBool::new(false),
+            tail: AtomicBool::new(false),
             process: AtomicBool::new(false),
             #[cfg(all(unix, not(target_os = "macos")))]
             plugin: std::sync::atomic::AtomicPtr::new(ptr::null_mut()),
@@ -1049,6 +1064,7 @@ impl Plugin {
             let state = ext(CLAP_EXT_STATE) as *const clap_plugin_state;
             let params = ext(CLAP_EXT_PARAMS) as *const clap_plugin_params;
             let latency = ext(CLAP_EXT_LATENCY) as *const clap_plugin_latency;
+            let tail = ext(CLAP_EXT_TAIL) as *const clap_plugin_tail;
             let render = ext(CLAP_EXT_RENDER) as *const clap_plugin_render;
             let voice_info = ext(CLAP_EXT_VOICE_INFO) as *const clap_plugin_voice_info;
             let audio_ports = ext(CLAP_EXT_AUDIO_PORTS) as *const clap_plugin_audio_ports;
@@ -1154,6 +1170,8 @@ impl Plugin {
                 out_bufs: Vec::new(),
                 latency,
                 latency_now: 0,
+                tail,
+                tail_now: 0,
                 render,
                 offline: false,
                 voice_info,
@@ -1220,6 +1238,7 @@ impl Plugin {
             self.rate = rate;
             self.read_voice_info();
             self.read_latency();
+            self.read_tail();
         }
         ok
     }
@@ -1230,6 +1249,11 @@ impl Plugin {
             true => 0,
             false => unsafe { (*self.latency).get.map_or(0, |g| g(self.plugin)) },
         };
+    }
+
+    fn read_tail(&mut self) {
+        let frames = unsafe { self.tail.as_ref().and_then(|tail| tail.get).map_or(0, |get| get(self.plugin)) };
+        self.tail_now = if frames >= i32::MAX as u32 { u32::MAX } else { frames };
     }
 
     /// The channels of the plugin's input and output ports, the main one first (main thread, inactive: ports only
@@ -1565,6 +1589,9 @@ impl Plugin {
         }
         if self.host_data.latency.swap(false, Ordering::AcqRel) && self.rate != 0 {
             self.read_latency();
+        }
+        if self.host_data.tail.swap(false, Ordering::AcqRel) && self.rate != 0 {
+            self.read_tail();
         }
         let wanted = self.wanted_rate.swap(0, Ordering::AcqRel);
         let restart = self.host_data.restart.swap(false, Ordering::AcqRel);
@@ -2277,6 +2304,10 @@ impl host::Plugin for Plugin {
         if self.rate == 0 { 0 } else { self.latency_now }
     }
 
+    fn tail(&self) -> u32 {
+        if self.rate == 0 { 0 } else { self.tail_now }
+    }
+
     fn use_start_param(&mut self, name: &str) -> bool {
         Plugin::use_start_param(self, name)
     }
@@ -2307,6 +2338,14 @@ impl host::Plugin for Plugin {
 
     fn set_offline(&mut self, offline: bool) {
         Plugin::set_offline(self, offline);
+    }
+
+    fn set_plugin_render_mode(&mut self, mode: engine::RenderMode) {
+        if matches!(mode, engine::RenderMode::Offline { .. }) {
+            // Pending edits must reach the plugin even when the export uses realtime quality.
+            host::Plugin::flush_pending(self);
+        }
+        Plugin::set_offline(self, matches!(mode, engine::RenderMode::Offline { high_quality: true }));
     }
 
     fn param_count(&self) -> usize {
@@ -2658,6 +2697,10 @@ impl Plugin {
 // spec: ui/mixer.md §7 (effect slots): a CLAP effect processes a mixer track in place. Until the UI thread has
 // activated it at the stream's rate the sound passes through unchanged.
 impl engine::HostedEffect for Plugin {
+    fn tail_gap_fx(&self) -> (u64, bool) {
+        engine::instrument::hosted_tail_gap(host::Plugin::tail(self))
+    }
+
     fn process_fx(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
         self.effect(rate, left, right, None);
     }
@@ -3683,7 +3726,7 @@ mod tests {
             if !e.finished() {
                 e.process(&mut buf);
             }
-            out.extend(buf.chunks_exact(2).map(|f| f[0]));
+            out.extend(buf.as_chunks::<2>().0.iter().map(|f| f[0]));
         }
         let window = |from_s: f32, to_s: f32| &out[(from_s * 48000.0) as usize..(to_s * 48000.0) as usize];
         let peak = |w: &[f32]| w.iter().fold(0.0f32, |m, v| m.max(v.abs()));
@@ -3758,7 +3801,7 @@ mod tests {
             if !e.finished() {
                 e.process(&mut buf);
             }
-            out.extend(buf.chunks_exact(2).map(|f| f[0]));
+            out.extend(buf.as_chunks::<2>().0.iter().map(|f| f[0]));
         }
         // One spike per voice start (> 0.05 after at least 100 quiet frames).
         let (mut starts, mut quiet) = (0, 1000);
@@ -3947,7 +3990,7 @@ mod tests {
             }
             let mut buf = vec![0.0f32; block * 2];
             e.process(&mut buf);
-            out.extend(buf.chunks_exact(2).map(|f| f[0]));
+            out.extend(buf.as_chunks::<2>().0.iter().map(|f| f[0]));
         }
         let window = |from_s: f32, to_s: f32| &out[(from_s * 48000.0) as usize..(to_s * 48000.0) as usize];
         let crossings =

@@ -50,6 +50,8 @@ pub mod call {
     /// `index` parameters from the first: the reply's payload their values (32-bit floats, little-endian), so a host
     /// reading many parameters makes one call.
     pub const GET_PARAMS: u32 = 7;
+    /// A live block with parameter changes and MIDI events applied before processing.
+    pub const PROCESS_BATCH: u32 = 8;
 }
 
 /// The effect's fields, sent with every reply from the helper so the host's copy follows the plugin's.
@@ -118,6 +120,11 @@ pub fn chan_name(base: &str, c: Chan) -> String {
 
 /// Bytes of a list of MIDI events: each 32 bytes as the plugin interface lays one out (no pointers inside).
 pub const MIDI_EVENT_SIZE: usize = 32;
+/// Maximum changes accepted in a live block.
+pub const BATCH_PARAMS: usize = 2048;
+pub const BATCH_MIDI: usize = 512;
+/// The batch prefix is two little-endian counts, then (index, value) pairs, MIDI, and planar audio.
+pub const BATCH_PREFIX: usize = 8;
 
 /// Buffer size callers pass for `out_text` op-codes (255 text bytes + NUL).
 pub const OUT_TEXT_CAP: usize = 256;

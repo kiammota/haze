@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use host::{Attention, ParamEvent};
+use crossbeam_queue::ArrayQueue;
 
 use crate::abi::{host_op, Effect, TimeInfo, HOST_SUPPORTS};
 
@@ -25,7 +26,7 @@ const HOST_NAME: &str = "Haze";
 /// What a plugin told the host, and what it reads from it (shared with the instance).
 pub struct Shared {
     /// Edits of the plugin's editor, for the app (`host::Plugin::take_param_events`).
-    pub events: Mutex<Vec<ParamEvent>>,
+    pub events: ArrayQueue<ParamEvent>,
     /// The size the editor asked for (`SIZE_WINDOW`).
     pub size: Mutex<Option<(i32, i32)>>,
     /// The plugin's inputs, outputs, parameters or latency changed (`IO_CHANGED`).
@@ -35,6 +36,8 @@ pub struct Shared {
     pub block: AtomicU32,
     /// Rendering offline (an export).
     pub offline: AtomicBool,
+    /// Whether the plugin should use high-quality processing for this export.
+    pub high_quality: AtomicBool,
     /// The plugin a shell creates (its id), 0 for a plain plugin file (`CURRENT_ID`).
     pub shell_id: i32,
     /// The plugin's folder (`DIRECTORY`).
@@ -55,13 +58,14 @@ const MAX_EVENTS: usize = 4096;
 impl Shared {
     pub fn new(shell_id: i32, directory: CString) -> Shared {
         Shared {
-            events: Mutex::default(),
+            events: ArrayQueue::new(MAX_EVENTS),
             size: Mutex::default(),
             io_changed: AtomicBool::new(false),
             // The values plugins assume before a host sets them up (vst2sdk `VST_DEFAULT_SAMPLE_RATE` / `_BLOCK_SIZE`).
             rate: AtomicU32::new(44100),
             block: AtomicU32::new(1024),
             offline: AtomicBool::new(false),
+            high_quality: AtomicBool::new(false),
             shell_id,
             directory,
             attention: Arc::default(),
@@ -81,12 +85,13 @@ impl Shared {
     }
 
     fn event(&self, e: ParamEvent) {
-        if let Ok(mut v) = self.events.lock()
-            && v.len() < MAX_EVENTS
-        {
-            v.push(e);
-        }
+        let _ = self.events.push(e);
         self.attention.raise();
+    }
+
+    /// Takes at most one queue's worth of edits, even if the plugin keeps producing them.
+    pub fn take_events(&self) -> Vec<ParamEvent> {
+        (0..MAX_EVENTS).map_while(|_| self.events.pop()).collect()
     }
 }
 
@@ -212,10 +217,10 @@ pub unsafe extern "C" fn callback(
         host_op::GET_SAMPLE_RATE => s.rate.load(Ordering::Relaxed) as isize,
         host_op::GET_BLOCK_SIZE => s.block.load(Ordering::Relaxed) as isize,
         host_op::PROCESS_LEVEL => {
-            if s.offline.load(Ordering::Relaxed) {
+            if s.high_quality.load(Ordering::Relaxed) {
                 4
             } else {
-                0
+                2
             }
         }
         host_op::VENDOR_NAME | host_op::PRODUCT_NAME => {

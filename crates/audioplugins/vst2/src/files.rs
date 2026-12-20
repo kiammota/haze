@@ -298,7 +298,7 @@ fn pe_exports<R: Read + Seek>(f: &mut R) -> Option<Vec<String>> {
     }
     let table = read_at(f, opt_at + opt_size as u64, sections.checked_mul(40)?)?;
     let to_offset = |rva: u32| -> Option<u64> {
-        table.chunks_exact(40).find_map(|s| {
+        table.as_chunks::<40>().0.iter().find_map(|s| {
             let (vsize, va, raw_size, raw) = (u32_at(s, 8)?, u32_at(s, 12)?, u32_at(s, 16)?, u32_at(s, 20)?);
             (rva >= va && rva - va < vsize.max(raw_size)).then(|| u64::from(raw) + u64::from(rva - va))
         })

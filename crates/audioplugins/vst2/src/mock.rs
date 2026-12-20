@@ -236,8 +236,8 @@ unsafe extern "C" fn dispatch(
             let data = unsafe { std::slice::from_raw_parts(ptr as *const u8, value as usize) };
             log(format!("set chunk {}", data.len()));
             if let Some(rest) = data.strip_prefix(b"MOCK") {
-                for (p, b) in m.params.iter_mut().zip(rest.chunks_exact(4)) {
-                    *p = f32::from_le_bytes(b.try_into().unwrap());
+                for (p, b) in m.params.iter_mut().zip(rest.as_chunks::<4>().0) {
+                    *p = f32::from_le_bytes(*b);
                 }
             }
             // Some plugins report their restored values as edits.

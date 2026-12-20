@@ -15,6 +15,7 @@
 // spec: plugins/fruity-abi.md
 
 use std::ffi::c_void;
+use std::sync::Arc;
 
 use engine::instrument::{ChannelLevels, ChannelVoicing, HostedEffect, Instrument, NoteLevels, TransportInfo};
 use host::{Descriptor, ParamInfo};
@@ -34,7 +35,9 @@ const DEFAULT_BPM: f64 = 130.0;
 /// A released voice the plugin has not asked to kill after this many seconds is killed by the host.
 const RELEASE_LIMIT_SECONDS: u64 = 30;
 /// Most voices one generator keeps; a new note past it kills the oldest.
-const MAX_VOICES: usize = 256;
+const MAX_VOICES: usize = crate::host::MAX_VOICES;
+/// Bound the number of queued events and reserve their storage before rendering.
+const MAX_EVENTS: usize = 4096;
 /// Output beyond this is clipped: a plugin gone wrong must not blow up the mix.
 const OUTPUT_LIMIT: f32 = 4.0;
 
@@ -96,13 +99,20 @@ pub fn note_levels(key: u8, velocity: f32, own: NoteLevels) -> LevelParams {
 /// internally thread-safe — the same contract clap uses.
 pub struct NativePlugin {
     plugin: Plugin,
+    render_lock: Arc<crate::lock::PluginLock>,
     desc: Descriptor,
     rate: u32,
     active: bool,
     /// Sounding generator voices, oldest first.
     voices: Vec<Live>,
     /// Note events for the next `process`.
-    events: Vec<(u32, Ev)>,
+    events: Vec<(u32, u64, Ev)>,
+    next_event: u64,
+    pending_reset: bool,
+    pending_tempo: bool,
+    levels_dirty: bool,
+    kills: Vec<(IntPtr, bool)>,
+    releases: Vec<IntPtr>,
     next_tag: IntPtr,
     wants_tick: bool,
     /// The plugin renders each voice itself (`Voice_Render`) instead of all of them at once (`Gen_Render`).
@@ -144,13 +154,22 @@ impl NativePlugin {
         let wants_tick = plugin.info.flags & flags::WANT_NEW_TICK != 0;
         let voice_render = plugin.info.uses_voice_render();
         let renders = !plugin.info.no_process() && (desc.is_instrument() || !plugin.info.is_generator());
+        let render_lock = plugin.render_lock();
+        let params = plugin.param_count();
         NativePlugin {
             plugin,
+            render_lock,
             desc,
             rate: 0,
             active: false,
-            voices: Vec::new(),
-            events: Vec::new(),
+            voices: Vec::with_capacity(MAX_VOICES),
+            events: Vec::with_capacity(MAX_EVENTS),
+            next_event: 0,
+            pending_reset: false,
+            pending_tempo: false,
+            levels_dirty: false,
+            kills: Vec::with_capacity(MAX_VOICES),
+            releases: Vec::with_capacity(MAX_VOICES),
             next_tag: 1,
             wants_tick,
             voice_render,
@@ -165,8 +184,60 @@ impl NativePlugin {
             art_to_tick: 0.0,
             tick_now: false,
             editor: false,
-            sent: Vec::new(),
-            follow: Vec::new(),
+            sent: Vec::with_capacity(params),
+            follow: Vec::with_capacity(params),
+        }
+    }
+
+    fn queue(&mut self, offset: u32, event: Ev) {
+        if self.events.len() < MAX_EVENTS {
+            self.events.push((offset, self.next_event, event));
+            self.next_event = self.next_event.wrapping_add(1);
+        } else {
+            // A dropped release could leave a voice stuck. Reset before accepting another block.
+            self.events.clear();
+            self.pending_reset = true;
+        }
+    }
+
+    /// While an editor owns the render lock, discard missed starts and keep releases and parameter changes.
+    fn missed_block(&mut self) {
+        self.events.retain(|(_, _, ev)| matches!(ev, Ev::Off(..) | Ev::Choke(..) | Ev::Param(..)));
+        for (offset, _, _) in &mut self.events {
+            *offset = 0;
+        }
+    }
+
+    fn reset_voices(&mut self) {
+        while !self.voices.is_empty() {
+            self.kill_at(0);
+        }
+        self.plugin.clear_voice_book();
+        self.kills.clear();
+        self.releases.clear();
+        if let Some(s) = &mut self.shaping {
+            s.reset();
+        }
+        self.art_to_tick = 0.0;
+        self.pending_reset = false;
+    }
+
+    fn resume_render(&mut self) {
+        if self.plugin.take_voice_recovery() {
+            self.events.clear();
+            self.pending_reset = true;
+        }
+        if self.pending_reset {
+            self.reset_voices();
+        }
+        if self.pending_tempo {
+            self.set_tempo(self.bpm);
+        }
+        if self.levels_dirty {
+            for i in 0..self.voices.len() {
+                self.refresh(i);
+            }
+            self.levels_dirty = false;
         }
     }
 
@@ -198,6 +269,7 @@ impl NativePlugin {
         self.bpm = bpm;
         self.spt = (f64::from(self.rate.max(1)) * 60.0 / bpm / f64::from(PPQ)).max(1.0);
         self.plugin.set_tempo(bpm as f32, PPQ);
+        self.pending_tempo = false;
         if let Some(s) = &mut self.shaping {
             s.set_tempo(bpm);
         }
@@ -328,15 +400,11 @@ impl NativePlugin {
                 }
             }
             Ev::Tune(key, semitones, id) => {
-                for i in self
-                    .voices
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(i, v)| id.map_or(v.key == key, |id| v.id == Some(id)).then_some(i))
-                    .collect::<Vec<_>>()
-                {
-                    self.voices[i].tune = semitones;
-                    self.refresh(i);
+                for i in 0..self.voices.len() {
+                    if id.map_or(self.voices[i].key == key, |id| self.voices[i].id == Some(id)) {
+                        self.voices[i].tune = semitones;
+                        self.refresh(i);
+                    }
                 }
             }
             Ev::Param(index, midi) => self.send_param(index, midi),
@@ -345,8 +413,10 @@ impl NativePlugin {
 
     /// Answers what the plugin asked of its voices during the last call: releases, then kills (spec: "Voices").
     fn answer_requests(&mut self) {
-        let (kill, release) = self.plugin.take_voice_requests();
-        for tag in release {
+        self.plugin.take_voice_requests_into(&mut self.kills, &mut self.releases);
+        let mut kill = std::mem::take(&mut self.kills);
+        let mut release = std::mem::take(&mut self.releases);
+        for tag in release.drain(..) {
             if let Some(i) = self.voices.iter().position(|v| v.voice.tag == tag && v.released.is_none()) {
                 let live = &mut self.voices[i];
                 if let (Some(sh), Some(s), false) = (&self.shaping, &mut live.shape, live.ending) {
@@ -357,7 +427,7 @@ impl NativePlugin {
                 self.plugin.release(&live.voice);
             }
         }
-        for (tag, free) in kill {
+        for (tag, free) in kill.drain(..) {
             if let Some(i) = self.voices.iter().position(|v| v.voice.tag == tag) {
                 if free {
                     self.kill_at(i);
@@ -367,13 +437,15 @@ impl NativePlugin {
                 }
             }
         }
+        self.kills = kill;
+        self.releases = release;
     }
 
     /// Renders `len` frames of every voice into `inter` (interleaved), zeros where the plugin gave nothing.
     fn render(&mut self, len: usize) {
         self.inter[..len * 2].fill(0.0);
         if self.voice_render {
-            let mut done = Vec::new();
+            let mut done = [false; MAX_VOICES];
             for (i, live) in self.voices.iter_mut().enumerate() {
                 self.voice_buf[..len * 2].fill(0.0);
                 let (got, more) = self.plugin.voice_render(&live.voice, &mut self.voice_buf[..len * 2]);
@@ -385,11 +457,13 @@ impl NativePlugin {
                     *o += *s;
                 }
                 if !more {
-                    done.push(i);
+                    done[i] = true;
                 }
             }
-            for i in done.into_iter().rev() {
-                self.kill_at(i);
+            for i in (0..self.voices.len()).rev() {
+                if done[i] {
+                    self.kill_at(i);
+                }
             }
         } else {
             // "Can render less than length": ask again for the rest.
@@ -417,20 +491,20 @@ impl NativePlugin {
 
 impl Instrument for NativePlugin {
     fn note_on(&mut self, offset: u32, key: u8, velocity: f32) {
-        self.events.push((offset, Ev::On(key, velocity, NoteLevels::default(), None)));
+        self.queue(offset, Ev::On(key, velocity, NoteLevels::default(), None));
     }
 
     /// The note's own pan and mod X / Y become its voice's `Init` levels (and so part of its `Final` ones).
     fn note_start(&mut self, offset: u32, key: u8, velocity: f32, _start: f32, levels: NoteLevels) {
-        self.events.push((offset, Ev::On(key, velocity, levels, None)));
+        self.queue(offset, Ev::On(key, velocity, levels, None));
     }
 
     fn note_off(&mut self, offset: u32, key: u8) {
-        self.events.push((offset, Ev::Off(key, None)));
+        self.queue(offset, Ev::Off(key, None));
     }
 
     fn choke(&mut self, offset: u32, key: u8) {
-        self.events.push((offset, Ev::Choke(key, None)));
+        self.queue(offset, Ev::Choke(key, None));
     }
 
     fn voice_start(
@@ -443,23 +517,23 @@ impl Instrument for NativePlugin {
         levels: NoteLevels,
         voice: u32,
     ) {
-        self.events.push((offset, Ev::On(key, velocity, levels, Some(voice))));
+        self.queue(offset, Ev::On(key, velocity, levels, Some(voice)));
     }
 
     fn voice_off(&mut self, offset: u32, key: u8, voice: u32) {
-        self.events.push((offset, Ev::Off(key, Some(voice))));
+        self.queue(offset, Ev::Off(key, Some(voice)));
     }
 
     fn voice_choke(&mut self, offset: u32, key: u8, voice: u32) {
-        self.events.push((offset, Ev::Choke(key, Some(voice))));
+        self.queue(offset, Ev::Choke(key, Some(voice)));
     }
 
     fn tune(&mut self, offset: u32, key: u8, semitones: f32) {
-        self.events.push((offset, Ev::Tune(key, semitones, None)));
+        self.queue(offset, Ev::Tune(key, semitones, None));
     }
 
     fn voice_tune(&mut self, offset: u32, key: u8, semitones: f32, voice: u32) {
-        self.events.push((offset, Ev::Tune(key, semitones, Some(voice))));
+        self.queue(offset, Ev::Tune(key, semitones, Some(voice)));
     }
 
     /// A tuning moves its voice's pitch (`Ev::Tune`), which the generator reads while the voice sounds.
@@ -469,7 +543,7 @@ impl Instrument for NativePlugin {
 
     /// Automated values arrive once per tick, at its start (spec: "Parameters").
     fn param(&mut self, offset: u32, index: u32, value: f64) {
-        self.events.push((offset, Ev::Param(index, midi_value(value))));
+        self.queue(offset, Ev::Param(index, midi_value(value)));
     }
 
     fn tick_params(&self) -> bool {
@@ -481,9 +555,7 @@ impl Instrument for NativePlugin {
     fn channel_levels(&mut self, levels: ChannelLevels) -> bool {
         if levels != self.channel {
             self.channel = levels;
-            for i in 0..self.voices.len() {
-                self.refresh(i);
-            }
+            self.levels_dirty = true;
         }
         true
     }
@@ -503,7 +575,11 @@ impl Instrument for NativePlugin {
 
     fn transport(&mut self, info: &TransportInfo) {
         if info.tempo > 0.0 && (info.tempo - self.bpm).abs() > 1e-6 && self.rate > 0 {
-            self.set_tempo(info.tempo);
+            self.bpm = info.tempo;
+            self.pending_tempo = true;
+            if let Some(s) = &mut self.shaping {
+                s.set_tempo(info.tempo);
+            }
         }
     }
 
@@ -524,9 +600,16 @@ impl Instrument for NativePlugin {
             self.events.clear();
             return;
         }
+        let lock = self.render_lock.clone();
+        let Some(_guard) = lock.try_guard() else {
+            self.missed_block();
+            return;
+        };
+        self.resume_render();
         self.set_rate(rate);
         let mut events = std::mem::take(&mut self.events);
-        events.sort_by_key(|e| e.0);
+        // The sequence preserves insertion order for events at the same frame.
+        events.sort_unstable_by_key(|e| (e.0, e.1));
         let mut next = 0;
         let mut pos = 0;
         while pos < n {
@@ -534,7 +617,7 @@ impl Instrument for NativePlugin {
                 self.art_tick();
                 self.art_to_tick += self.art_spt();
             }
-            while let Some(&(off, ev)) = events.get(next).filter(|e| e.0 as usize <= pos) {
+            while let Some(&(off, _, ev)) = events.get(next).filter(|e| e.0 as usize <= pos) {
                 let _ = off;
                 self.apply(ev);
                 next += 1;
@@ -566,7 +649,7 @@ impl Instrument for NativePlugin {
             }
             pos = end;
         }
-        for &(_, ev) in &events[next..] {
+        for &(_, _, ev) in &events[next..] {
             self.apply(ev);
         }
         events.clear();
@@ -575,7 +658,7 @@ impl Instrument for NativePlugin {
     }
 
     fn active(&self) -> bool {
-        !self.voices.is_empty()
+        !self.voices.is_empty() || self.pending_reset || !self.events.is_empty()
     }
 
     /// Held and released voices both count until the plugin kills them or the host does after
@@ -586,15 +669,12 @@ impl Instrument for NativePlugin {
 
     fn reset(&mut self) {
         self.events.clear();
-        while !self.voices.is_empty() {
-            self.kill_at(0);
+        let lock = self.render_lock.clone();
+        if let Some(_guard) = lock.try_guard() {
+            self.reset_voices();
+        } else {
+            self.pending_reset = true;
         }
-        self.plugin.take_voice_requests();
-        // The global LFOs start again with the next first note (a host-specific choice: Stop ends a render).
-        if let Some(s) = &mut self.shaping {
-            s.reset();
-        }
-        self.art_to_tick = 0.0;
     }
 
     fn reported_delay(&self) -> u32 {
@@ -617,6 +697,23 @@ impl HostedEffect for NativePlugin {
         if !self.renders || self.plugin.stopped().is_some() {
             return;
         }
+        let lock = self.render_lock.clone();
+        let Some(_guard) = lock.try_guard() else {
+            self.missed_block();
+            return;
+        };
+        if self.pending_reset {
+            self.plugin.dispatch(dispatch::FLUSH, 0, 0);
+            self.pending_reset = false;
+        }
+        let mut events = std::mem::take(&mut self.events);
+        for &(_, _, event) in &events {
+            if let Ev::Param(index, value) = event {
+                self.send_param(index, value);
+            }
+        }
+        events.clear();
+        self.events = events;
         self.set_rate(rate);
         let n = left.len().min(right.len());
         let mut off = 0;
@@ -638,12 +735,19 @@ impl HostedEffect for NativePlugin {
     }
 
     fn reset_fx(&mut self) {
-        self.plugin.dispatch(dispatch::FLUSH, 0, 0);
+        self.events.clear();
+        let lock = self.render_lock.clone();
+        if let Some(_guard) = lock.try_guard() {
+            self.plugin.dispatch(dispatch::FLUSH, 0, 0);
+            self.pending_reset = false;
+        } else {
+            self.pending_reset = true;
+        }
     }
 
     /// The engine hands an effect its tick's values before the tick is processed: they apply at once.
-    fn param_fx(&mut self, _offset: u32, index: u32, value: f64) {
-        self.send_param(index, midi_value(value));
+    fn param_fx(&mut self, offset: u32, index: u32, value: f64) {
+        self.queue(offset, Ev::Param(index, midi_value(value)));
     }
 
     fn tick_params_fx(&self) -> bool {
@@ -665,6 +769,9 @@ impl host::Plugin for NativePlugin {
     }
 
     fn activate(&mut self, rate: u32) -> bool {
+        // Activation runs on the control thread and can wait for the editor to finish its edits.
+        let lock = self.render_lock.clone();
+        let _guard = lock.guard();
         self.set_rate(rate);
         if !self.active {
             if self.desc.is_instrument() {
@@ -679,7 +786,7 @@ impl host::Plugin for NativePlugin {
 
     fn idle(&mut self) {
         // The editor's controls follow the values the host gave (spec: "Parameters").
-        for (index, midi) in std::mem::take(&mut self.follow) {
+        for (index, midi) in self.follow.drain(..) {
             if self.editor {
                 self.plugin.show_param_midi(index as i32, midi);
             }
@@ -801,9 +908,10 @@ fn shown_name(raw: &str) -> String {
 
 /// Sets `index`'s value in a small (index, value) list.
 fn set_entry(list: &mut Vec<(u32, i32)>, index: u32, value: i32) {
-    match list.iter_mut().find(|e| e.0 == index) {
-        Some(e) => e.1 = value,
-        None => list.push((index, value)),
+    if let Some(e) = list.iter_mut().find(|e| e.0 == index) {
+        e.1 = value;
+    } else if list.len() < list.capacity() {
+        list.push((index, value));
     }
 }
 

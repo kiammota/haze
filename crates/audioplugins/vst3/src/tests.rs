@@ -220,7 +220,7 @@ fn component_handler_reports_gestures() {
         h.get().restart_component(LATENCY_CHANGED);
     }
     assert_eq!(
-        *shared.events.lock().unwrap(),
+        shared.take_events(),
         vec![
             ::host::ParamEvent::Begin(7),
             ::host::ParamEvent::Value(7, 0.5),
@@ -228,7 +228,11 @@ fn component_handler_reports_gestures() {
             ::host::ParamEvent::End(7)
         ]
     );
-    assert_eq!(*shared.to_processor.lock().unwrap(), vec![(7, 0.75)], "the processor gets the newest value once");
+    let changes = ParamChanges::create();
+    shared.apply_values(changes.get());
+    let mut values = Vec::new();
+    changes.get().for_each_last(|id, value| values.push((id, value)));
+    assert_eq!(values, vec![(7, 0.75)], "the processor gets the newest value once");
     assert_eq!(shared.restart.load(Ordering::Acquire), LATENCY_CHANGED);
 }
 
@@ -457,7 +461,7 @@ fn mono_portamento_glides_through_the_tuning_expression() {
         }
         let mut buf = vec![0.0f32; block * 2];
         e.process(&mut buf);
-        out.extend(buf.chunks_exact(2).map(|f| f[0]));
+        out.extend(buf.as_chunks::<2>().0.iter().map(|f| f[0]));
     }
     let window = |from_s: f32, to_s: f32| &out[(from_s * 48000.0) as usize..(to_s * 48000.0) as usize];
     let crossings =
@@ -836,6 +840,22 @@ mod separate {
         assert!(p.queue.iter().all(|n| n.time == 0));
     }
 
+    #[test]
+    fn overflowing_note_queue_resets_held_voices_without_replaying_starts() {
+        let probe = Arc::new(Probe::default());
+        let (_m, mut p) = instance(&probe);
+        assert!(p.activate(48000));
+        p.ledger.start(60, -1);
+        for _ in 0..=MAX_NOTES {
+            Instrument::note_on(&mut p, 0, 62, 1.0);
+        }
+        assert!(p.note_overflow && p.queue.is_empty());
+        let (mut l, mut r) = ones(64);
+        Instrument::process(&mut p, 48000, &mut l, &mut r);
+        assert!(!p.note_overflow && p.queue.is_empty());
+        assert_eq!(p.ledger.count(), 0);
+    }
+
     /// Issue #494: Stop ends every note the plug-in holds, each by its own note id: two notes of one key held get a
     /// note off each (one off by id would leave the other voice sounding), and a second reset adds none.
     #[test]
@@ -844,7 +864,7 @@ mod separate {
         let (_m, mut p) = instance(&probe);
         assert!(p.activate(48000));
         // As when blocks delivered two notes on 60 (the mock takes no notes).
-        let on = |key| Note { time: 0, kind: NoteKind::On, key, velocity: 1.0, ch: 0 };
+        let on = |key| Note { order: 0, time: 0, kind: NoteKind::On, key, velocity: 1.0, ch: 0 };
         let ids: Vec<i32> =
             (0..2).map(|_| unsafe { p.note_ids.event(on(60)).unwrap().event.note_on.note_id }).collect();
         p.ledger.start(60, -1);
@@ -1316,7 +1336,8 @@ mod window {
             capture(hwnd, w as i32, h as i32);
             pump(&mut *p, 100);
             let px = capture(hwnd, w as i32, h as i32);
-            let colours: std::collections::HashSet<[u8; 3]> = px.chunks_exact(4).map(|c| [c[0], c[1], c[2]]).collect();
+            let colours: std::collections::HashSet<[u8; 3]> =
+                px.as_chunks::<4>().0.iter().map(|c| [c[0], c[1], c[2]]).collect();
             eprintln!("{name}: editor {w} x {h}, client {} x {}, {} colours", rc.right, rc.bottom, colours.len());
             if let Some(dir) = std::env::var_os("OS_SHOT_DIR") {
                 write_bmp(
@@ -1338,9 +1359,9 @@ mod window {
 #[test]
 fn notes_go_on_their_midi_channel() {
     let mut ids = NoteIds::new();
-    let on = ids.event(Note { time: 0, kind: NoteKind::On, key: 60, velocity: 1.0, ch: 3 }).expect("on");
-    let off = ids.event(Note { time: 0, kind: NoteKind::Off, key: 60, velocity: 0.0, ch: 0 }).expect("off");
-    let plain = ids.event(Note { time: 0, kind: NoteKind::On, key: 62, velocity: 1.0, ch: 0 }).expect("on");
+    let on = ids.event(Note { order: 0, time: 0, kind: NoteKind::On, key: 60, velocity: 1.0, ch: 3 }).expect("on");
+    let off = ids.event(Note { order: 0, time: 0, kind: NoteKind::Off, key: 60, velocity: 0.0, ch: 0 }).expect("off");
+    let plain = ids.event(Note { order: 0, time: 0, kind: NoteKind::On, key: 62, velocity: 1.0, ch: 0 }).expect("on");
     unsafe {
         assert_eq!((on.event.note_on.channel, off.event.note_off.channel, plain.event.note_on.channel), (3, 3, 0));
     }
@@ -1380,7 +1401,7 @@ fn notes_among_output_events() {
 fn note_offs_carry_their_note_ons_id() {
     let mut ids = NoteIds::new();
     let mut ev = |kind, key, ch| {
-        ids.event(Note { time: 0, kind, key, velocity: if kind == NoteKind::Tune { 2.0 } else { 1.0 }, ch })
+        ids.event(Note { order: 0, time: 0, kind, key, velocity: if kind == NoteKind::Tune { 2.0 } else { 1.0 }, ch })
             .expect("event")
     };
     let on_id = |e: Event| unsafe { e.event.note_on.note_id };
@@ -1399,19 +1420,34 @@ fn note_offs_carry_their_note_ons_id() {
     assert_eq!(unsafe { t.event.note_expression_value.note_id }, b, "the latest note in its release");
 }
 
+#[test]
+fn named_voices_release_and_tune_their_own_note_on_the_same_key() {
+    let mut ids = NoteIds::new();
+    let mut event = |kind, ch| ids.event(Note { order: 0, time: 0, kind, key: 60, velocity: 1.0, ch });
+    let first = unsafe { event(NoteKind::VoiceOn(10), 2).unwrap().event.note_on.note_id };
+    let second = unsafe { event(NoteKind::VoiceOn(20), 5).unwrap().event.note_on.note_id };
+    let tune = event(NoteKind::VoiceTune(10), 0).unwrap();
+    assert_eq!(unsafe { tune.event.note_expression_value.note_id }, first);
+    let off = event(NoteKind::VoiceOff(20), 0).unwrap();
+    assert_eq!(unsafe { (off.event.note_off.note_id, off.event.note_off.channel) }, (second, 5));
+    assert!(event(NoteKind::VoiceOff(20), 0).is_none(), "a stale off cannot release the other voice");
+    let off = event(NoteKind::VoiceOff(10), 0).unwrap();
+    assert_eq!(unsafe { (off.event.note_off.note_id, off.event.note_off.channel) }, (first, 2));
+}
+
 /// Past the notes kept per key the oldest is forgotten: its note off ends the pitch, the others keep their ids.
 #[test]
 fn note_ids_past_the_per_key_store() {
     let mut ids = NoteIds::new();
     let mut ons = Vec::new();
     for _ in 0..HELD_PER_KEY + 1 {
-        let e = ids.event(Note { time: 0, kind: NoteKind::On, key: 50, velocity: 1.0, ch: 0 }).unwrap();
+        let e = ids.event(Note { order: 0, time: 0, kind: NoteKind::On, key: 50, velocity: 1.0, ch: 0 }).unwrap();
         ons.push(unsafe { e.event.note_on.note_id });
     }
     assert_eq!(ids.held(50), HELD_PER_KEY);
     let mut offs: Vec<i32> = (0..HELD_PER_KEY + 1)
         .map(|_| unsafe {
-            ids.event(Note { time: 0, kind: NoteKind::Off, key: 50, velocity: 0.0, ch: 0 })
+            ids.event(Note { order: 0, time: 0, kind: NoteKind::Off, key: 50, velocity: 0.0, ch: 0 })
                 .unwrap()
                 .event
                 .note_off

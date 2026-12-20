@@ -11,9 +11,9 @@ use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -24,7 +24,7 @@ use memmap2::{MmapMut, MmapOptions};
 const MAGIC: [u8; 8] = *b"HZCLAP01";
 const VERSION: u32 = 2;
 const CONTROL_MAGIC: [u8; 4] = *b"HZCP";
-const CONTROL_VERSION: u16 = 1;
+const CONTROL_VERSION: u16 = 2;
 const MAX_CONTROL_BYTES: usize = 64 * 1024 * 1024;
 const MAX_FRAMES: usize = 1024;
 const MAX_EVENTS: usize = 256;
@@ -47,11 +47,14 @@ const CMD_LOAD_STATE: u16 = 2;
 const CMD_SAVE_STATE: u16 = 3;
 const CMD_SET_PARAM: u16 = 4;
 const CMD_SHUTDOWN: u16 = 5;
+const CMD_FLUSH_PARAMS: u16 = 6;
+const CMD_RENDER_MODE: u16 = 7;
 const MSG_READY: u16 = 101;
-const MSG_ACK: u16 = 102;
 const MSG_STATE: u16 = 103;
 const MSG_ERROR: u16 = 104;
 const MSG_HEARTBEAT: u16 = 105;
+const MSG_COMPLETE: u16 = 106;
+const MSG_REQUEST_FAILED: u16 = 107;
 
 static NEXT_MAP: AtomicU64 = AtomicU64::new(1);
 static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(1);
@@ -256,7 +259,9 @@ fn create_map_file() -> Result<(PathBuf, File), String> {
 enum ControlCommand {
     Activate(u32),
     LoadState(Vec<u8>),
-    SaveState,
+    SaveState(Vec<(u32, f64)>),
+    FlushParams(Vec<(u32, f64)>),
+    RenderMode(engine::RenderMode),
     SetParam(u32, f64),
     Shutdown,
 }
@@ -277,10 +282,20 @@ struct ProcessState {
     stopped: AtomicBool,
     pending_since_ms: AtomicU64,
     last_response_ms: AtomicU64,
-    save_pending: AtomicBool,
+    /// Serialize synchronous control requests and deliver their replies from the reader thread.
+    request_lock: Mutex<()>,
+    reply: Mutex<Option<ControlReply>>,
+    reply_ready: Condvar,
     latency: AtomicU32,
+    tail: AtomicU32,
     instance_id: u64,
     started: Instant,
+}
+
+enum ControlReply {
+    Saved(Vec<u8>),
+    Complete,
+    Failed,
 }
 
 impl ProcessState {
@@ -292,6 +307,7 @@ impl ProcessState {
         if let Ok(mut remote) = self.remote.lock() {
             remote.error = Some(message.clone());
         }
+        self.reply_ready.notify_all();
         hazelog::event!(
             hazelog::Level::Error,
             "plugin.process",
@@ -356,8 +372,11 @@ impl ProcessControl {
             stopped: AtomicBool::new(false),
             pending_since_ms: AtomicU64::new(0),
             last_response_ms: AtomicU64::new(now_ms()),
-            save_pending: AtomicBool::new(false),
+            request_lock: Mutex::new(()),
+            reply: Mutex::new(None),
+            reply_ready: Condvar::new(),
             latency: AtomicU32::new(0),
+            tail: AtomicU32::new(0),
             instance_id,
             started: Instant::now(),
         });
@@ -424,6 +443,28 @@ impl ProcessControl {
             Some(Err(TrySendError::Disconnected(_))) => false,
         }
     }
+
+    /// Waits only on the control thread. A timeout stops the helper so a late reply cannot
+    /// be mistaken for a later request.
+    fn request(&self, command: ControlCommand) -> Option<ControlReply> {
+        let _serial = self.state.request_lock.lock().ok()?;
+        let mut reply = self.state.reply.lock().ok()?;
+        *reply = None;
+        if !self.send(command) {
+            return None;
+        }
+        let (mut reply, timeout) = self
+            .state
+            .reply_ready
+            .wait_timeout_while(reply, CONTROL_TIMEOUT, |reply| {
+                reply.is_none() && !self.state.stopped.load(Ordering::Acquire)
+            })
+            .ok()?;
+        if timeout.timed_out() && reply.is_none() {
+            self.state.fail("CLAP state request exceeded its deadline");
+        }
+        reply.take()
+    }
 }
 
 impl Drop for ProcessControl {
@@ -467,7 +508,9 @@ struct IsolatedPlugin {
     frame_cursor: u64,
     sequence: u64,
     pipeline_delay: u32,
-    last_save: Instant,
+    render_mode: engine::RenderMode,
+    /// Prefix of queued events whose parameter changes were already applied for a snapshot.
+    flushed_params: AtomicUsize,
     extra_outputs: usize,
 }
 
@@ -481,7 +524,8 @@ impl IsolatedPlugin {
             frame_cursor: 0,
             sequence: 0,
             pipeline_delay: BASE_PIPELINE_DELAY,
-            last_save: Instant::now(),
+            render_mode: engine::RenderMode::Live,
+            flushed_params: AtomicUsize::new(0),
             extra_outputs: 0,
         }
     }
@@ -491,6 +535,20 @@ impl IsolatedPlugin {
             self.events.push(event);
         } else {
             self.process.state.audio.header().dropped_events.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    fn pending_params(&self) -> Vec<(u32, f64)> {
+        let skip = self.flushed_params.load(Ordering::Acquire);
+        self.events.iter().skip(skip).filter(|e| e.kind == 11).map(|e| (e.a, e.values[0])).collect()
+    }
+
+    fn clear_completed_slots(&self) {
+        // Called only after a synchronous control operation has drained the helper.
+        for slot in &self.process.state.audio.header().slots {
+            if slot.state.load(Ordering::Acquire) == DONE {
+                slot.state.store(EMPTY, Ordering::Release);
+            }
         }
     }
 
@@ -511,34 +569,65 @@ impl IsolatedPlugin {
         }
         if frames == 0 {
             self.events.clear();
+            self.flushed_params.store(0, Ordering::Release);
+            return;
+        }
+        if matches!(self.render_mode, engine::RenderMode::Offline { .. }) {
+            // Offline rendering may wait for each helper block and returns its output immediately.
+            // The live callback below never waits.
+            for base in (0..frames).step_by(MAX_FRAMES) {
+                let end = (base + MAX_FRAMES).min(frames);
+                let start = self.frame_cursor + base as u64;
+                if !self.submit_audio((start, base), rate, &left[base..end], &right[base..end], sidechain, effect) {
+                    break;
+                }
+                if let Err(error) = wait_audio_idle(&self.process.state.audio) {
+                    self.process.state.fail(error);
+                    break;
+                }
+                self.collect_output(
+                    start,
+                    end - base,
+                    &mut left[base..end],
+                    &mut right[base..end],
+                    extra,
+                    (frames, base),
+                );
+            }
+            self.frame_cursor = self.frame_cursor.saturating_add(frames as u64);
+            self.events.clear();
+            self.flushed_params.store(0, Ordering::Release);
             return;
         }
         self.pipeline_delay = self.pipeline_delay.max((frames.next_power_of_two() as u32).saturating_mul(2));
         let frame_start = self.frame_cursor;
-        self.submit_audio(frame_start, rate, &left[..frames], &right[..frames], sidechain, effect);
+        self.submit_audio((frame_start, 0), rate, &left[..frames], &right[..frames], sidechain, effect);
         let target = frame_start.checked_sub(u64::from(self.pipeline_delay));
         if let Some(target) = target {
-            self.collect_output(target, frames, left, right, extra);
+            self.collect_output(target, frames, left, right, extra, (frames, 0));
         } else {
             self.process.state.audio.header().underruns.fetch_add(1, Ordering::Relaxed);
         }
         self.frame_cursor = self.frame_cursor.saturating_add(frames as u64);
         self.events.clear();
+        self.flushed_params.store(0, Ordering::Release);
     }
 
     fn submit_audio(
         &mut self,
-        frame_start: u64,
+        position: (u64, usize),
         rate: u32,
         left: &[f32],
         right: &[f32],
         sidechain: Option<(&[f32], &[f32])>,
         effect: bool,
-    ) {
+    ) -> bool {
+        let (frame_start, offset) = position;
         let header = self.process.state.audio.header();
         if self.process.state.stopped.load(Ordering::Acquire) {
-            return;
+            return false;
         }
+        let mut submitted = true;
         for base in (0..left.len()).step_by(MAX_FRAMES) {
             let frames = (left.len() - base).min(MAX_FRAMES);
             let seq = self.sequence;
@@ -547,6 +636,7 @@ impl IsolatedPlugin {
             let slot = &header.slots[slot_index];
             if slot.state.compare_exchange(EMPTY, WRITING, Ordering::Acquire, Ordering::Relaxed).is_err() {
                 header.dropped_blocks.fetch_add(1, Ordering::Relaxed);
+                submitted = false;
                 continue;
             }
             // SAFETY: the successful EMPTY → WRITING transition grants this producer exclusive access.
@@ -558,14 +648,23 @@ impl IsolatedPlugin {
             data.rate = rate;
             data.effect = u32::from(effect);
             data.extra_outputs = self.extra_outputs.min((OUTPUT_CHANNELS / 2) - 1) as u32;
-            let events =
-                self.events.iter().filter(|e| (e.offset as usize) >= base && (e.offset as usize) < base + frames);
+            let flushed = self.flushed_params.load(Ordering::Acquire);
+            let events = self
+                .events
+                .iter()
+                .enumerate()
+                .filter(|(i, e)| {
+                    !(*i < flushed && e.kind == 11)
+                        && (e.offset as usize) >= offset + base
+                        && (e.offset as usize) < offset + base + frames
+                })
+                .map(|(_, e)| e);
             data.event_count = 0;
             for (to, event) in events.enumerate() {
                 if to >= MAX_EVENTS {
                     break;
                 }
-                data.events[to] = WireEvent { offset: event.offset - base as u32, ..*event };
+                data.events[to] = WireEvent { offset: event.offset - (offset + base) as u32, ..*event };
                 data.event_count += 1;
             }
             data.input[0][..frames].copy_from_slice(&left[base..base + frames]);
@@ -573,14 +672,14 @@ impl IsolatedPlugin {
             data.input[2][..frames].fill(0.0);
             data.input[3][..frames].fill(0.0);
             if let Some((key_l, key_r)) = sidechain
-                && base + frames <= key_l.len()
-                && base + frames <= key_r.len()
+                && offset + base + frames <= key_l.len()
+                && offset + base + frames <= key_r.len()
             {
-                data.input[2][..frames].copy_from_slice(&key_l[base..base + frames]);
-                data.input[3][..frames].copy_from_slice(&key_r[base..base + frames]);
+                data.input[2][..frames].copy_from_slice(&key_l[offset + base..offset + base + frames]);
+                data.input[3][..frames].copy_from_slice(&key_r[offset + base..offset + base + frames]);
             }
             if let Some(info) = self.transport {
-                let info = info.advanced(base as u64, rate);
+                let info = info.advanced((offset + base) as u64, rate);
                 data.transport = WireTransport::from(info);
                 data.transport_valid = 1;
             } else {
@@ -588,14 +687,23 @@ impl IsolatedPlugin {
             }
             slot.state.store(READY, Ordering::Release);
         }
+        submitted
     }
 
-    fn collect_output(&self, target: u64, frames: usize, left: &mut [f32], right: &mut [f32], extra: &mut [f32]) {
+    fn collect_output(
+        &self,
+        target: u64,
+        frames: usize,
+        left: &mut [f32],
+        right: &mut [f32],
+        extra: &mut [f32],
+        extra_layout: (usize, usize),
+    ) {
+        let (extra_stride, extra_offset) = extra_layout;
         let header = self.process.state.audio.header();
         let end = target.saturating_add(frames as u64);
         let mut copied_any = false;
-        for index in 0..SLOT_COUNT {
-            let slot = &header.slots[index];
+        for (index, slot) in header.slots.iter().enumerate() {
             if slot.state.load(Ordering::Acquire) != DONE {
                 continue;
             }
@@ -615,8 +723,8 @@ impl IsolatedPlugin {
                 left[dest..dest + count].copy_from_slice(&data.output[0][source..source + count]);
                 right[dest..dest + count].copy_from_slice(&data.output[1][source..source + count]);
                 for bus in 0..data.extra_outputs.min((OUTPUT_CHANNELS / 2 - 1) as u32) as usize {
-                    let left_start = 2 * bus * frames + dest;
-                    let right_start = (2 * bus + 1) * frames + dest;
+                    let left_start = 2 * bus * extra_stride + extra_offset + dest;
+                    let right_start = (2 * bus + 1) * extra_stride + extra_offset + dest;
                     if left_start + count <= right_start && right_start + count <= extra.len() {
                         let (before, after) = extra.split_at_mut(right_start);
                         before[left_start..left_start + count]
@@ -645,10 +753,6 @@ impl IsolatedPlugin {
         })
     }
 
-    fn saved_state(&self) -> Option<Vec<u8>> {
-        self.process.state.remote.lock().ok().map(|remote| remote.state.clone())
-    }
-
     fn parameter(&self, id: u32) -> Option<ParamInfo> {
         self.remote()?.params.into_iter().find(|p| p.id == id)
     }
@@ -660,22 +764,17 @@ impl HostPlugin for IsolatedPlugin {
     }
 
     fn activate(&mut self, rate: u32) -> bool {
+        if !matches!(self.process.request(ControlCommand::Activate(rate)), Some(ControlReply::Complete)) {
+            return false;
+        }
         self.frame_cursor = 0;
         self.sequence = 0;
         self.pipeline_delay = BASE_PIPELINE_DELAY;
-        self.process.send(ControlCommand::Activate(rate))
+        self.clear_completed_slots();
+        true
     }
 
     fn idle(&mut self) {
-        if self.last_save.elapsed() >= Duration::from_secs(1)
-            && !self.process.state.save_pending.swap(true, Ordering::AcqRel)
-        {
-            if self.process.send(ControlCommand::SaveState) {
-                self.last_save = Instant::now();
-            } else {
-                self.process.state.save_pending.store(false, Ordering::Release);
-            }
-        }
         if let Ok(remote) = self.process.state.remote.lock() {
             self.extra_outputs = remote.extra_names.len().min((OUTPUT_CHANNELS / 2) - 1);
         }
@@ -700,24 +799,70 @@ impl HostPlugin for IsolatedPlugin {
     fn close_editor(&mut self) {}
 
     fn save_state(&self) -> Option<Vec<u8>> {
-        if !self.process.state.save_pending.swap(true, Ordering::AcqRel)
-            && !self.process.send(ControlCommand::SaveState)
-        {
-            self.process.state.save_pending.store(false, Ordering::Release);
+        let params = self.pending_params();
+        match self.process.request(ControlCommand::SaveState(params))? {
+            ControlReply::Saved(state) => {
+                self.flushed_params.store(self.events.len(), Ordering::Release);
+                Some(state)
+            }
+            ControlReply::Failed => {
+                self.flushed_params.store(self.events.len(), Ordering::Release);
+                None
+            }
+            ControlReply::Complete => None,
         }
-        self.saved_state()
+    }
+
+    fn flush_pending(&mut self) {
+        let params = self.pending_params();
+        if params.is_empty() {
+            return;
+        }
+        if matches!(self.process.request(ControlCommand::FlushParams(params)), Some(ControlReply::Complete)) {
+            self.flushed_params.store(self.events.len(), Ordering::Release);
+        }
+    }
+
+    fn set_plugin_render_mode(&mut self, mode: engine::RenderMode) {
+        if mode == self.render_mode {
+            return;
+        }
+        if matches!(mode, engine::RenderMode::Offline { .. }) {
+            self.flush_pending();
+        }
+        if matches!(self.process.request(ControlCommand::RenderMode(mode)), Some(ControlReply::Complete)) {
+            self.render_mode = mode;
+            self.frame_cursor = 0;
+            self.sequence = 0;
+            self.pipeline_delay = BASE_PIPELINE_DELAY;
+            // The helper drained all submitted audio before acknowledging the mode change.
+            self.clear_completed_slots();
+        }
+    }
+
+    fn set_offline(&mut self, offline: bool) {
+        let mode = if offline { engine::RenderMode::Offline { high_quality: true } } else { engine::RenderMode::Live };
+        self.set_plugin_render_mode(mode);
     }
 
     fn load_state(&mut self, data: &[u8]) -> bool {
+        self.flush_pending();
+        if !matches!(self.process.request(ControlCommand::LoadState(data.to_vec())), Some(ControlReply::Complete)) {
+            return false;
+        }
         if let Ok(mut remote) = self.process.state.remote.lock() {
             remote.state.clear();
             remote.state.extend_from_slice(data);
         }
-        self.process.send(ControlCommand::LoadState(data.to_vec()))
+        true
     }
 
     fn latency(&self) -> u32 {
         self.process.state.latency.load(Ordering::Acquire)
+    }
+
+    fn tail(&self) -> u32 {
+        self.process.state.tail.load(Ordering::Acquire)
     }
 
     fn param_count(&self) -> usize {
@@ -736,12 +881,17 @@ impl HostPlugin for IsolatedPlugin {
         if self.parameter(id).is_none() {
             return false;
         }
+        self.flush_pending();
+        let value = value.clamp(0.0, 1.0);
+        if !matches!(self.process.request(ControlCommand::SetParam(id, value)), Some(ControlReply::Complete)) {
+            return false;
+        }
         if let Ok(mut remote) = self.process.state.remote.lock()
             && let Some((_, current)) = remote.values.iter_mut().find(|(param, _)| *param == id)
         {
-            *current = value.clamp(0.0, 1.0);
+            *current = value;
         }
-        self.process.send(ControlCommand::SetParam(id, value.clamp(0.0, 1.0)))
+        true
     }
 
     fn stopped(&self) -> Option<u32> {
@@ -866,11 +1016,19 @@ impl Instrument for IsolatedPlugin {
     }
 
     fn reported_delay(&self) -> u32 {
-        self.pipeline_delay.saturating_add(self.latency())
+        if matches!(self.render_mode, engine::RenderMode::Offline { .. }) {
+            self.latency()
+        } else {
+            self.pipeline_delay.saturating_add(self.latency())
+        }
     }
 }
 
 impl HostedEffect for IsolatedPlugin {
+    fn tail_gap_fx(&self) -> (u64, bool) {
+        engine::instrument::hosted_tail_gap(self.tail())
+    }
+
     fn process_fx(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
         self.render(rate, left, right, &mut [], None, true);
     }
@@ -970,7 +1128,12 @@ fn control_writer(mut stdin: impl Write, rx: Receiver<ControlCommand>, state: Ar
         let (kind, payload) = match command {
             ControlCommand::Activate(rate) => (CMD_ACTIVATE, rate.to_le_bytes().to_vec()),
             ControlCommand::LoadState(data) => (CMD_LOAD_STATE, data),
-            ControlCommand::SaveState => (CMD_SAVE_STATE, Vec::new()),
+            ControlCommand::SaveState(params) => (CMD_SAVE_STATE, encode_params(&params)),
+            ControlCommand::FlushParams(params) => (CMD_FLUSH_PARAMS, encode_params(&params)),
+            ControlCommand::RenderMode(mode) => (
+                CMD_RENDER_MODE,
+                vec![u8::from(!matches!(mode, engine::RenderMode::Live)), u8::from(mode.high_quality())],
+            ),
             ControlCommand::SetParam(id, value) => {
                 let mut payload = id.to_le_bytes().to_vec();
                 payload.extend_from_slice(&value.to_le_bytes());
@@ -1009,21 +1172,22 @@ fn control_reader(mut stdout: impl Read, state: Arc<ProcessState>) {
                 }
                 state.status.store(1, Ordering::Release);
             }
-            MSG_ACK => {
-                state.pending_since_ms.store(0, Ordering::Release);
-                if payload.first() == Some(&0) {
-                    let text = String::from_utf8_lossy(payload.get(1..).unwrap_or_default()).into_owned();
-                    state.fail(if text.is_empty() { "plugin rejected a control operation".into() } else { text });
-                    break;
-                }
-                state.save_pending.store(false, Ordering::Release);
-            }
             MSG_STATE => {
                 state.pending_since_ms.store(0, Ordering::Release);
                 if let Ok(mut remote) = state.remote.lock() {
-                    remote.state = payload;
+                    remote.state = payload.clone();
                 }
-                state.save_pending.store(false, Ordering::Release);
+                if let Ok(mut reply) = state.reply.lock() {
+                    *reply = Some(ControlReply::Saved(payload));
+                    state.reply_ready.notify_all();
+                }
+            }
+            MSG_COMPLETE | MSG_REQUEST_FAILED => {
+                state.pending_since_ms.store(0, Ordering::Release);
+                if let Ok(mut reply) = state.reply.lock() {
+                    *reply = Some(if kind == MSG_COMPLETE { ControlReply::Complete } else { ControlReply::Failed });
+                    state.reply_ready.notify_all();
+                }
             }
             MSG_ERROR => {
                 state.fail(String::from_utf8_lossy(&payload).into_owned());
@@ -1041,6 +1205,7 @@ fn control_reader(mut stdout: impl Read, state: Arc<ProcessState>) {
 fn update_metadata(state: &ProcessState, bytes: &[u8]) -> Result<(), String> {
     let mut input = bytes;
     let latency = take_u32(&mut input)?;
+    let tail = take_u32(&mut input)?;
     let extras = take_u32(&mut input)? as usize;
     let count = take_u32(&mut input)? as usize;
     if count > 16_384 {
@@ -1084,6 +1249,7 @@ fn update_metadata(state: &ProcessState, bytes: &[u8]) -> Result<(), String> {
         return Err("CLAP helper metadata has trailing bytes".into());
     }
     state.latency.store(latency, Ordering::Release);
+    state.tail.store(tail, Ordering::Release);
     if let Ok(mut remote) = state.remote.lock() {
         remote.params = params;
         remote.values = values;
@@ -1271,12 +1437,13 @@ fn run_worker() -> Result<(), String> {
         }
     };
     let mut last_heartbeat = Instant::now();
+    let mut last_timing = (0, 0);
     let mut stop = false;
     let mut reader_finished = false;
     let mut loop_result = Ok(());
     while !stop && audio.header().shutdown.load(Ordering::Acquire) == 0 {
         match rx.recv_timeout(Duration::from_millis(250)) {
-            Ok((kind, payload)) => match handle_command(&plugin, kind, &payload, instance_id) {
+            Ok((kind, payload)) => match handle_command(&plugin, &audio, kind, &payload, instance_id) {
                 Ok(done) => {
                     stop = done;
                     reader_finished = done;
@@ -1292,8 +1459,12 @@ fn run_worker() -> Result<(), String> {
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
+        let mut timing_changed = false;
         if let Ok(mut p) = plugin.lock() {
             p.idle();
+            let timing = (p.latency(), p.tail());
+            timing_changed = timing != last_timing;
+            last_timing = timing;
             if let Some(code) = p.stopped() {
                 loop_result = write_frame(
                     &mut std::io::stdout(),
@@ -1302,6 +1473,9 @@ fn run_worker() -> Result<(), String> {
                 );
                 break;
             }
+        }
+        if timing_changed {
+            send_metadata(&plugin)?;
         }
         #[cfg(all(unix, not(target_os = "macos")))]
         host::runloop::dispatch();
@@ -1436,9 +1610,46 @@ fn control_command_reader(mut stdin: impl Read, tx: SyncSender<(u16, Vec<u8>)>) 
     let _ = tx.send((CMD_SHUTDOWN, Vec::new()));
 }
 
-fn handle_command(plugin: &SharedPlugin, kind: u16, payload: &[u8], instance_id: u64) -> Result<bool, String> {
+/// The caller holds the host instance lock while requesting a snapshot or mode change.
+/// Wait for previously submitted audio without holding the helper's plugin lock.
+fn wait_audio_idle(audio: &SharedMemory) -> Result<(), String> {
+    let header = audio.header();
+    let deadline = Instant::now() + AUDIO_TIMEOUT;
+    while header.slots.iter().any(|slot| matches!(slot.state.load(Ordering::Acquire), READY | PROCESSING | WRITING)) {
+        if header.shutdown.load(Ordering::Acquire) != 0 || Instant::now() >= deadline {
+            return Err("CLAP audio did not drain before the state operation".into());
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    Ok(())
+}
+
+fn apply_pending_params(plugin: &mut dyn HostPlugin, payload: &[u8]) -> Result<(), String> {
+    let mut input = payload;
+    let mut count = 0;
+    while !input.is_empty() {
+        count += 1;
+        if count > MAX_EVENTS {
+            return Err("too many pending CLAP parameters".into());
+        }
+        let id = take_u32(&mut input)?;
+        let value = take_f64(&mut input)?;
+        plugin.param(0, id, value);
+    }
+    plugin.flush_pending();
+    Ok(())
+}
+
+fn handle_command(
+    plugin: &SharedPlugin,
+    audio: &SharedMemory,
+    kind: u16,
+    payload: &[u8],
+    instance_id: u64,
+) -> Result<bool, String> {
     match kind {
         CMD_ACTIVATE => {
+            wait_audio_idle(audio)?;
             let mut input = payload;
             let rate = take_u32(&mut input)?;
             let started = Instant::now();
@@ -1454,9 +1665,10 @@ fn handle_command(plugin: &SharedPlugin, kind: u16, payload: &[u8], instance_id:
             if ok {
                 send_metadata(plugin)?;
             }
-            write_ack(ok, if ok { "" } else { "plugin activation failed" })?;
+            write_frame(&mut std::io::stdout(), if ok { MSG_COMPLETE } else { MSG_REQUEST_FAILED }, &[])?;
         }
         CMD_LOAD_STATE => {
+            wait_audio_idle(audio)?;
             let started = Instant::now();
             let ok = plugin.lock().map_err(|_| "CLAP plugin is busy")?.load_state(payload);
             hazelog::event!(
@@ -1468,11 +1680,14 @@ fn handle_command(plugin: &SharedPlugin, kind: u16, payload: &[u8], instance_id:
                 payload.len(),
                 started.elapsed().as_micros()
             );
-            write_ack(ok, if ok { "" } else { "plugin rejected state restoration" })?;
+            write_frame(&mut std::io::stdout(), if ok { MSG_COMPLETE } else { MSG_REQUEST_FAILED }, &[])?;
         }
         CMD_SAVE_STATE => {
+            wait_audio_idle(audio)?;
             let started = Instant::now();
-            let state = plugin.lock().map_err(|_| "CLAP plugin is busy")?.save_state();
+            let mut plugin = plugin.lock().map_err(|_| "CLAP plugin is busy")?;
+            apply_pending_params(&mut *plugin, payload)?;
+            let state = plugin.save_state();
             if let Some(state) = state {
                 hazelog::event!(
                     hazelog::Level::Debug,
@@ -1485,15 +1700,38 @@ fn handle_command(plugin: &SharedPlugin, kind: u16, payload: &[u8], instance_id:
                 );
                 write_frame(&mut std::io::stdout(), MSG_STATE, &state)?;
             } else {
-                write_ack(false, "plugin state could not be saved")?;
+                write_frame(&mut std::io::stdout(), MSG_REQUEST_FAILED, &[])?;
             }
         }
+        CMD_FLUSH_PARAMS => {
+            wait_audio_idle(audio)?;
+            let mut plugin = plugin.lock().map_err(|_| "CLAP plugin is busy")?;
+            apply_pending_params(&mut *plugin, payload)?;
+            write_frame(&mut std::io::stdout(), MSG_COMPLETE, &[])?;
+        }
+        CMD_RENDER_MODE => {
+            wait_audio_idle(audio)?;
+            let [offline, high_quality] = payload else { return Err("invalid CLAP render mode".into()) };
+            let mode = if *offline == 0 {
+                engine::RenderMode::Live
+            } else {
+                engine::RenderMode::Offline { high_quality: *high_quality != 0 }
+            };
+            plugin.lock().map_err(|_| "CLAP plugin is busy")?.set_plugin_render_mode(mode);
+            send_metadata(plugin)?;
+            write_frame(&mut std::io::stdout(), MSG_COMPLETE, &[])?;
+        }
         CMD_SET_PARAM => {
+            wait_audio_idle(audio)?;
             let mut input = payload;
             let id = take_u32(&mut input)?;
             let value = take_f64(&mut input)?;
-            let ok = plugin.lock().map_err(|_| "CLAP plugin is busy")?.set_param(id, value);
-            write_ack(ok, if ok { "" } else { "plugin parameter is unavailable" })?;
+            let mut plugin = plugin.lock().map_err(|_| "CLAP plugin is busy")?;
+            let ok = plugin.set_param(id, value);
+            if ok {
+                plugin.flush_pending();
+            }
+            write_frame(&mut std::io::stdout(), if ok { MSG_COMPLETE } else { MSG_REQUEST_FAILED }, &[])?;
         }
         CMD_SHUTDOWN => return Ok(true),
         _ => return Err(format!("unsupported CLAP control command {kind}")),
@@ -1505,6 +1743,7 @@ fn send_metadata(plugin: &SharedPlugin) -> Result<(), String> {
     let p = plugin.lock().map_err(|_| "CLAP plugin is busy")?;
     let mut bytes = Vec::new();
     put_u32(&mut bytes, p.latency());
+    put_u32(&mut bytes, p.tail());
     let names = p.extra_output_names();
     put_u32(&mut bytes, names.len() as u32);
     let infos: Vec<_> = (0..p.param_count()).filter_map(|index| p.param_info(index)).collect();
@@ -1530,12 +1769,6 @@ fn send_metadata(plugin: &SharedPlugin) -> Result<(), String> {
         put_string(&mut bytes, &name)?;
     }
     write_frame(&mut std::io::stdout(), MSG_READY, &bytes)
-}
-
-fn write_ack(ok: bool, message: &str) -> Result<(), String> {
-    let mut payload = vec![u8::from(ok)];
-    payload.extend_from_slice(message.as_bytes());
-    write_frame(&mut std::io::stdout(), MSG_ACK, &payload)
 }
 
 fn audio_loop(plugin: SharedPlugin, audio: Arc<SharedMemory>) {
@@ -1684,6 +1917,15 @@ fn put_u32(out: &mut Vec<u8>, value: u32) {
     out.extend_from_slice(&value.to_le_bytes());
 }
 
+fn encode_params(params: &[(u32, f64)]) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(params.len() * 12);
+    for &(id, value) in params {
+        put_u32(&mut bytes, id);
+        put_f64(&mut bytes, value);
+    }
+    bytes
+}
+
 fn put_f64(out: &mut Vec<u8>, value: f64) {
     out.extend_from_slice(&value.to_le_bytes());
 }
@@ -1730,6 +1972,46 @@ fn take_string(input: &mut &[u8]) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn test_state(stopped: bool) -> Arc<ProcessState> {
+        Arc::new(ProcessState {
+            audio: Arc::new(SharedMemory::create().unwrap()),
+            remote: Mutex::new(RemoteState {
+                params: Vec::new(),
+                values: Vec::new(),
+                extra_names: Vec::new(),
+                state: Vec::new(),
+                error: None,
+            }),
+            status: AtomicU8::new(1),
+            stopped: AtomicBool::new(stopped),
+            pending_since_ms: AtomicU64::new(0),
+            last_response_ms: AtomicU64::new(now_ms()),
+            request_lock: Mutex::new(()),
+            reply: Mutex::new(None),
+            reply_ready: Condvar::new(),
+            latency: AtomicU32::new(0),
+            tail: AtomicU32::new(0),
+            instance_id: 1,
+            started: Instant::now(),
+        })
+    }
+
+    fn test_plugin(process: ProcessControl) -> IsolatedPlugin {
+        IsolatedPlugin::new(
+            Descriptor {
+                format: host::Format::Clap,
+                id: "test".into(),
+                name: "test".into(),
+                vendor: "Haze".into(),
+                version: "1".into(),
+                features: Vec::new(),
+                kind: host::Kind::Instrument,
+                path: PathBuf::new(),
+            },
+            process,
+        )
+    }
 
     #[test]
     fn shared_audio_mapping_validates_protocol_and_has_bounded_slots() {
@@ -1788,38 +2070,13 @@ mod tests {
 
     #[test]
     fn stopped_helper_uses_nonblocking_instrument_and_effect_fallbacks() {
-        let audio = Arc::new(SharedMemory::create().unwrap());
-        let state = Arc::new(ProcessState {
-            audio,
-            remote: Mutex::new(RemoteState {
-                params: Vec::new(),
-                values: Vec::new(),
-                extra_names: Vec::new(),
-                state: Vec::new(),
-                error: None,
-            }),
-            status: AtomicU8::new(1),
-            stopped: AtomicBool::new(true),
-            pending_since_ms: AtomicU64::new(0),
-            last_response_ms: AtomicU64::new(now_ms()),
-            save_pending: AtomicBool::new(false),
-            latency: AtomicU32::new(0),
-            instance_id: 1,
-            started: Instant::now(),
+        let mut plugin = test_plugin(ProcessControl {
+            tx: None,
+            state: test_state(true),
+            monitor: None,
+            writer: None,
+            reader: None,
         });
-        let mut plugin = IsolatedPlugin::new(
-            Descriptor {
-                format: host::Format::Clap,
-                id: "test".into(),
-                name: "test".into(),
-                vendor: "Haze".into(),
-                version: "1".into(),
-                features: Vec::new(),
-                kind: host::Kind::Instrument,
-                path: PathBuf::new(),
-            },
-            ProcessControl { tx: None, state, monitor: None, writer: None, reader: None },
-        );
         let mut left = [1.0; 64];
         let mut right = [1.0; 64];
         plugin.render(48_000, &mut left, &mut right, &mut [], None, false);
@@ -1838,8 +2095,49 @@ mod tests {
         let mut bytes = Vec::new();
         write_frame(&mut bytes, CMD_LOAD_STATE, b"state").unwrap();
         assert_eq!(read_frame(&mut bytes.as_slice()).unwrap(), (CMD_LOAD_STATE, b"state".to_vec()));
-        bytes[4] = 2;
+        bytes[4] = 0;
         assert!(read_frame(&mut bytes.as_slice()).is_err());
+    }
+
+    #[test]
+    fn snapshot_waits_for_the_reply_and_does_not_replay_flushed_parameters() {
+        let state = test_state(false);
+        let (tx, rx) = mpsc::sync_channel(4);
+        let mut plugin = test_plugin(ProcessControl {
+            tx: Some(tx),
+            state: state.clone(),
+            monitor: None,
+            writer: None,
+            reader: None,
+        });
+        plugin.param(12, 42, 0.75);
+        plugin.note_on(0, 60, 1.0);
+        let helper = std::thread::spawn(move || {
+            let ControlCommand::SaveState(params) = rx.recv_timeout(Duration::from_secs(2)).unwrap() else {
+                panic!("expected a snapshot");
+            };
+            assert_eq!(params, [(42, 0.75)]);
+            *state.reply.lock().unwrap() = Some(ControlReply::Saved(vec![1, 2, 3]));
+            state.reply_ready.notify_all();
+        });
+        assert_eq!(plugin.save_state(), Some(vec![1, 2, 3]));
+        helper.join().unwrap();
+        assert!(plugin.pending_params().is_empty());
+        assert_eq!(plugin.events.len(), 2, "notes remain queued for the next audio block");
+    }
+
+    #[test]
+    fn audio_barrier_waits_for_previously_published_slots() {
+        let audio = Arc::new(SharedMemory::create().unwrap());
+        audio.header().slots[0].state.store(READY, Ordering::Release);
+        let helper_audio = audio.clone();
+        let helper = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(5));
+            helper_audio.header().slots[0].state.store(DONE, Ordering::Release);
+        });
+        wait_audio_idle(&audio).unwrap();
+        helper.join().unwrap();
+        assert_eq!(audio.header().slots[0].state.load(Ordering::Acquire), DONE);
     }
 
     #[test]

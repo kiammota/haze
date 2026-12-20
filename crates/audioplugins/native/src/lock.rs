@@ -17,7 +17,7 @@ mod imp {
 
     use windows_sys::Win32::System::Threading::{
         DeleteCriticalSection, EnterCriticalSection, GetCurrentThreadId, InitializeCriticalSection,
-        LeaveCriticalSection, CRITICAL_SECTION,
+        LeaveCriticalSection, TryEnterCriticalSection, CRITICAL_SECTION,
     };
 
     pub struct PluginLock {
@@ -40,6 +40,18 @@ mod imp {
 
         pub fn enter(&self) {
             unsafe { EnterCriticalSection(self.cs.get()) };
+            self.entered();
+        }
+
+        pub fn try_enter(&self) -> bool {
+            if unsafe { TryEnterCriticalSection(self.cs.get()) } == 0 {
+                return false;
+            }
+            self.entered();
+            true
+        }
+
+        fn entered(&self) {
             self.owner.store(unsafe { GetCurrentThreadId() }, Ordering::Relaxed);
             self.depth.fetch_add(1, Ordering::Relaxed);
         }
@@ -72,6 +84,9 @@ mod imp {
             PluginLock
         }
         pub fn enter(&self) {}
+        pub fn try_enter(&self) -> bool {
+            true
+        }
         pub fn leave(&self) {}
     }
 }
@@ -85,12 +100,17 @@ impl Default for PluginLock {
 }
 
 /// Holds the lock for a scope.
-pub struct Guard<'a>(&'a PluginLock);
+pub struct Guard<'a>(&'a PluginLock, std::marker::PhantomData<*mut ()>);
 
 impl PluginLock {
     pub fn guard(&self) -> Guard<'_> {
         self.enter();
-        Guard(self)
+        Guard(self, std::marker::PhantomData)
+    }
+
+    /// The render thread must never wait for the plugin's editor.
+    pub fn try_guard(&self) -> Option<Guard<'_>> {
+        self.try_enter().then_some(Guard(self, std::marker::PhantomData))
     }
 }
 
@@ -106,6 +126,17 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{mpsc, Arc};
     use std::time::Duration;
+
+    #[cfg(windows)]
+    #[test]
+    fn render_does_not_wait_for_an_editor_lock() {
+        let lock = Arc::new(PluginLock::new());
+        let _editor = lock.guard();
+        assert!(lock.try_guard().is_some(), "the lock is reentrant");
+        let other = lock.clone();
+        let got = std::thread::spawn(move || other.try_guard().is_some()).join().unwrap();
+        assert!(!got, "the audio thread must bypass a locked plugin");
+    }
 
     #[test]
     fn reentrant_and_blocks_other_threads() {
