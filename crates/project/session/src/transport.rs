@@ -5014,7 +5014,7 @@ mod tests {
     /// scope/analyzer tap, and Mixer Master track peaks respond without starting main transport.
     #[test]
     fn preview_feeds_master_monitor_without_moving_transport() {
-        let _sim = SIM.lock().unwrap_or_else(|e| e.into_inner());
+        let _sim = Sim::new();
         let mut project = crate::projects::test_project();
         let ch = project.channels[0].index;
         project.patterns = vec![model::Pattern {
