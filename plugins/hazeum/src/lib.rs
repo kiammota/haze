@@ -10,11 +10,14 @@ pub mod editor;
 mod import;
 pub mod filter;
 pub mod effects;
+pub mod hzum;
+pub mod library;
 pub mod matrix;
 pub mod modulation;
 pub mod oversample;
 pub mod params;
 pub mod presets;
+pub mod shapes;
 #[cfg(feature = "editor")]
 mod scope;
 pub mod synth;
@@ -23,12 +26,13 @@ pub mod table;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
-use dsp::wavetable::Wavetable;
 use nih_plug::prelude::*;
 
 use params::WaveParams;
 use oversample::{Renderer, LATENCY};
-use synth::Note;
+use shapes::ShapeBank;
+use synth::{Note, RenderContext};
+use table::TableSnapshot;
 
 pub const CLAP_ID: &str = "org.haze.hazeum";
 
@@ -52,8 +56,9 @@ impl HazeumState {
 
 pub struct Hazeum {
     params: Arc<WaveParams>,
-    table: Arc<Wavetable>,
-    retired: Option<Arc<Wavetable>>,
+    table: Arc<TableSnapshot>,
+    retired: Option<Arc<TableSnapshot>>,
+    shapes: ShapeBank,
     synth: Renderer,
     effects: effects::Effects,
     #[cfg(feature = "editor")]
@@ -69,7 +74,8 @@ impl Default for Hazeum {
         #[cfg(feature = "editor")]
         let scope = Arc::default();
         let plugin = Self {
-            table: params.table.snapshot(),
+            table: params.table.snapshot_bank(),
+            shapes: params.shapes.snapshot(),
             params,
             retired: None,
             synth,
@@ -89,6 +95,30 @@ impl Default for Hazeum {
 
 fn end(ctx: &mut impl ProcessContext<Hazeum>, timing: u32, note: Note) {
     ctx.send_event(NoteEvent::VoiceTerminated { timing, channel: note.channel, note: note.key, voice_id: note.id });
+}
+
+/// Free-running LFOs need the renderer's clock to advance between notes.
+/// Unrouted, muted, and note-retriggered LFOs do not require host callbacks
+/// while the instrument is silent.
+fn needs_free_lfo_clock(settings: &matrix::Settings) -> bool {
+    use matrix::{Retrigger, Source, Target};
+
+    settings.routes.iter().any(|route| {
+        let index = match route.source {
+            Source::Lfo1 => 0,
+            Source::Lfo2 => 1,
+            Source::Lfo3 => 2,
+            Source::Lfo4 => 3,
+            _ => return false,
+        };
+        let lfo = &settings.lfos[index];
+        route.target != Target::Off
+            && route.amount.is_finite()
+            && route.amount != 0.0
+            && lfo.retrigger == Retrigger::Free
+            // Matrix::advance uses the default depth for non-finite values.
+            && (!lfo.depth.is_finite() || lfo.depth > 0.0)
+    })
 }
 
 impl Plugin for Hazeum {
@@ -111,6 +141,10 @@ impl Plugin for Hazeum {
         self.params.clone()
     }
 
+    fn filter_state(state: &mut PluginState) {
+        params::WaveParams::migrate_legacy_state(state);
+    }
+
     #[cfg(feature = "editor")]
     fn editor(&mut self, _: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
         Some(Box::new(editor::HazeumEditor::new(HazeumState {
@@ -123,6 +157,9 @@ impl Plugin for Hazeum {
         if !config.sample_rate.is_finite() || !(8000.0..=384000.0).contains(&config.sample_rate) {
             return false;
         }
+        // A host can restore state while an editor still has unconfirmed edits.
+        #[cfg(feature = "editor")]
+        self.params.live.clear();
         self.rate = f64::from(config.sample_rate);
         self.params.rate.store(config.sample_rate.to_bits(), std::sync::atomic::Ordering::Relaxed);
         self.synth.reset(self.params.oversampling());
@@ -144,50 +181,63 @@ impl Plugin for Hazeum {
         _: &mut AuxiliaryBuffers,
         ctx: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
-        self.params.table.take(&mut self.table, &mut self.retired);
+        self.params.table.take_bank(&mut self.table, &mut self.retired);
+        self.params.shapes.take(&mut self.shapes);
         let len = buffer.samples();
         let out = buffer.as_slice();
         for ch in out.iter_mut() {
             ch.fill(0.0);
         }
         let [left, right] = out else { return ProcessStatus::Normal };
-        let settings = self.params.settings();
+        let settings = self.params.settings_with_shapes(&self.shapes);
+        let tables = self.table.refs();
+        let tempo_bpm = ctx.transport().tempo.filter(|v| v.is_finite() && *v > 0.0).unwrap_or(120.0);
+        let render = RenderContext {
+            tables: [tables[settings.osc_a.table], tables[settings.osc_b.table], tables[settings.osc_c.table]],
+            settings: &settings,
+            rate: self.rate,
+            noise_scale: 1.0,
+            tempo_bpm,
+        };
         self.synth.set_factor(self.params.oversampling());
         self.synth.set_mode(settings.voice_mode, |note| end(ctx, 0, note));
         let mut at = 0;
         while let Some(event) = ctx.next_event() {
             let t = (event.timing() as usize).min(len);
             if t > at {
-                self.synth.render(&self.table, settings, self.rate, &mut left[at..t], &mut right[at..t], |note| {
+                self.synth.render(render, (&mut left[at..t], &mut right[at..t]), |note| {
                     end(ctx, t.saturating_sub(1) as u32, note)
                 });
                 at = t;
             }
             match event {
                 NoteEvent::NoteOn { channel, note, voice_id, velocity, .. } => {
-                    self.synth.note_on(Note { channel, key: note, id: voice_id }, velocity, settings, |note| {
+                    self.synth.note_on(Note { channel, key: note, id: voice_id }, velocity, &settings, |note| {
                         end(ctx, t as u32, note)
                     });
                 }
                 NoteEvent::NoteOff { channel, note, voice_id, .. } => {
-                    self.synth.note_off(Note { channel, key: note, id: voice_id }, false, settings, |note| {
+                    self.synth.note_off(Note { channel, key: note, id: voice_id }, false, &settings, |note| {
                         end(ctx, t as u32, note)
                     });
                 }
                 NoteEvent::Choke { channel, note, voice_id, .. } => {
-                    self.synth.note_off(Note { channel, key: note, id: voice_id }, true, settings, |note| {
+                    self.synth.note_off(Note { channel, key: note, id: voice_id }, true, &settings, |note| {
                         end(ctx, t as u32, note)
                     });
                 }
-                NoteEvent::MidiPitchBend { value, .. } => self.synth.bend(f64::from(value * 2.0 - 1.0) * 2.0),
-                NoteEvent::MidiCC { channel, cc: 120 | 123, .. } => {
-                    self.synth.all_off(channel, false, settings, |note| end(ctx, t as u32, note))
+                NoteEvent::MidiPitchBend { channel, value, .. } => {
+                    self.synth.bend(channel, f64::from(value * 2.0 - 1.0) * 2.0)
+                }
+                NoteEvent::MidiCC { channel, cc: 1, value, .. } => self.synth.wheel(channel, value),
+                NoteEvent::MidiCC { channel, cc: cc @ (120 | 123), .. } => {
+                    self.synth.all_off(channel, cc == 120, &settings, |note| end(ctx, t as u32, note))
                 }
                 _ => {}
             }
         }
         if at < len {
-            self.synth.render(&self.table, settings, self.rate, &mut left[at..], &mut right[at..], |note| {
+            self.synth.render(render, (&mut left[at..], &mut right[at..]), |note| {
                 end(ctx, len.saturating_sub(1) as u32, note)
             });
         }
@@ -199,7 +249,11 @@ impl Plugin for Hazeum {
         if self.scope.active() {
             self.scope.write(left, right);
         }
-        if self.synth.active() || self.effects.active() { ProcessStatus::KeepAlive } else { ProcessStatus::Normal }
+        if self.synth.active() || self.effects.active() || needs_free_lfo_clock(&settings.matrix) {
+            ProcessStatus::KeepAlive
+        } else {
+            ProcessStatus::Normal
+        }
     }
 }
 
@@ -223,3 +277,7 @@ nih_export_clap!(Hazeum);
 nih_export_vst3!(Hazeum);
 #[cfg(feature = "linked")]
 plugkit::linked_clap_entry!(Hazeum);
+
+#[cfg(test)]
+#[path = "../tests/integration/liveness.rs"]
+mod liveness_tests;

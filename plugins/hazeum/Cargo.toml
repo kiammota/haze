@@ -11,13 +11,16 @@ doctest = false
 
 [features]
 default = ["editor"]
-editor = ["dep:plugkit", "plugkit/gui", "dep:ui", "dep:theme", "dep:hostlink", "dep:windows-sys", "dep:engine", "dep:rfd"]
+editor = ["dep:plugkit", "plugkit/gui", "dep:ui", "dep:theme", "dep:hostlink", "dep:windows-sys", "dep:engine"]
 linked = ["dep:plugkit"]
 
 [dependencies]
 dsp.workspace = true
+paths.workspace = true
 engine = { workspace = true, optional = true }
 crossbeam-queue = "0.3"
+blake3 = "1"
+uuid = { version = "1", features = ["v4"] }
 nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
 plugkit = { path = "../../crates/audioplugins/plugkit", default-features = false, optional = true }
 ui = { path = "../../crates/ui/kit", optional = true }
@@ -25,10 +28,14 @@ theme = { path = "../../crates/ui/theme", optional = true }
 hostlink = { workspace = true, optional = true }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", optional = true, features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Controls_Dialogs", "Win32_System_LibraryLoader"] }
+windows-sys = { version = "0.61", optional = true, features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_LibraryLoader"] }
 
-[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
-rfd = { version = "0.15", optional = true }
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+x11rb = "0.13"
+
+[[example]]
+name = "native_editor_smoke"
+required-features = ["editor"]
 
 [[bench]]
 name = "render"

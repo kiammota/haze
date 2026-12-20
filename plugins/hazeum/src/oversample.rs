@@ -5,9 +5,8 @@
 //! Oversampled synthesis with fixed host latency and live, crossfaded changes.
 
 use dsp::oversample::{HalfBand, HalfBandKernel};
-use dsp::wavetable::Wavetable;
 
-use crate::synth::{Note, Settings, Synth, VoiceMode};
+use crate::synth::{Note, RenderContext, Settings, Synth, VoiceMode};
 
 // A downsampler contributes 32 samples at its input rate. Two stages
 // therefore contribute 32/4 + 32/2 host samples.
@@ -53,12 +52,28 @@ impl Path {
         Self { synth, factor, stages: [[HalfBand::default(); 2]; 2], delay: [[0.0; LATENCY]; 2], delay_pos: 0, tail: 0 }
     }
 
+    fn reset(&mut self, factor: Factor) {
+        self.synth.reset();
+        self.factor = factor;
+        self.stages = [[HalfBand::default(); 2]; 2];
+        self.delay = [[0.0; LATENCY]; 2];
+        self.delay_pos = 0;
+        self.tail = 0;
+    }
+
+    fn copy_from(&mut self, source: &Self, factor: Factor) {
+        self.synth.copy_state_from(&source.synth);
+        self.factor = factor;
+        self.stages = [[HalfBand::default(); 2]; 2];
+        self.delay = [[0.0; LATENCY]; 2];
+        self.delay_pos = 0;
+        self.tail = 0;
+    }
+
     fn render(
         &mut self,
         kernel: &HalfBandKernel,
-        table: &Wavetable,
-        settings: Settings,
-        rate: f64,
+        context: RenderContext<'_>,
         output: (&mut [f32], &mut [f32]),
         ended: impl FnMut(Note),
     ) {
@@ -70,8 +85,12 @@ impl Path {
         let mut r = [0.0; BLOCK * 4];
         let was_active = self.synth.active();
         // Preserve the in-band level of white noise after decimation.
-        let settings = Settings { noise: settings.noise * (ratio as f32).sqrt(), ..settings };
-        self.synth.render(table, settings, rate * ratio as f64, &mut l[..n * ratio], &mut r[..n * ratio], ended);
+        let context = RenderContext {
+            rate: context.rate * ratio as f64,
+            noise_scale: context.noise_scale * (ratio as f32).sqrt(),
+            ..context
+        };
+        self.synth.render(context, (&mut l[..n * ratio], &mut r[..n * ratio]), ended);
         self.tail = if was_active || self.synth.active() { TAIL } else { self.tail.saturating_sub(n) };
         let padding = match self.factor {
             Factor::X1 => LATENCY,
@@ -101,12 +120,12 @@ impl Path {
     }
 }
 
-/// All storage is fixed-size. During a factor change, both paths receive
-/// identical note events and only the new path reports voice termination.
+/// Both paths are allocated in advance. A factor change copies fixed-size
+/// voice state and crossfades without allocating or destroying a path.
 pub struct Renderer {
     kernel: HalfBandKernel,
-    current: Path,
-    previous: Option<Path>,
+    paths: [Path; 2],
+    current: usize,
     remaining: usize,
 }
 
@@ -114,91 +133,113 @@ impl Renderer {
     pub fn new(factor: Factor) -> Self {
         Self {
             kernel: HalfBandKernel::default(),
-            current: Path::new(factor, Synth::default()),
-            previous: None,
+            paths: std::array::from_fn(|_| Path::new(factor, Synth::default())),
+            current: 0,
             remaining: 0,
         }
     }
 
     pub fn reset(&mut self, factor: Factor) {
-        self.current = Path::new(factor, Synth::default());
-        self.previous = None;
+        for path in &mut self.paths {
+            path.reset(factor);
+        }
+        self.current = 0;
         self.remaining = 0;
     }
 
     pub fn set_factor(&mut self, factor: Factor) {
-        if self.current.factor == factor || self.previous.is_some() {
+        if self.paths[self.current].factor == factor || self.remaining != 0 {
             return;
         }
-        let next = Path::new(factor, self.current.synth.clone());
-        self.previous = Some(std::mem::replace(&mut self.current, next));
+        let (first, second) = self.paths.split_at_mut(1);
+        if self.current == 0 {
+            second[0].copy_from(&first[0], factor);
+        } else {
+            first[0].copy_from(&second[0], factor);
+        }
+        self.current = 1 - self.current;
         // The new path must first fill its fixed-latency output.
         self.remaining = LATENCY + FADE;
     }
 
+    fn each_synth(&mut self, mut f: impl FnMut(&mut Synth, bool)) {
+        if self.remaining != 0 {
+            f(&mut self.paths[1 - self.current].synth, false);
+        }
+        f(&mut self.paths[self.current].synth, true);
+    }
+
     pub fn set_mode(&mut self, mode: VoiceMode, mut ended: impl FnMut(Note)) {
-        if let Some(old) = &mut self.previous {
-            old.synth.set_mode(mode, |_| {});
-        }
-        self.current.synth.set_mode(mode, &mut ended);
+        self.each_synth(|synth, current| {
+            synth.set_mode(mode, |note| {
+                if current {
+                    ended(note);
+                }
+            })
+        });
     }
 
-    pub fn note_on(&mut self, note: Note, velocity: f32, settings: Settings, mut ended: impl FnMut(Note)) {
-        if let Some(old) = &mut self.previous {
-            old.synth.note_on(note, velocity, settings, |_| {});
-        }
-        self.current.synth.note_on(note, velocity, settings, &mut ended);
+    pub fn note_on(&mut self, note: Note, velocity: f32, settings: &Settings, mut ended: impl FnMut(Note)) {
+        self.each_synth(|synth, current| {
+            synth.note_on(note, velocity, settings, |note| {
+                if current {
+                    ended(note);
+                }
+            })
+        });
     }
 
-    pub fn note_off(&mut self, note: Note, choke: bool, settings: Settings, mut ended: impl FnMut(Note)) {
-        if let Some(old) = &mut self.previous {
-            old.synth.note_off(note, choke, settings, |_| {});
-        }
-        self.current.synth.note_off(note, choke, settings, &mut ended);
+    pub fn note_off(&mut self, note: Note, choke: bool, settings: &Settings, mut ended: impl FnMut(Note)) {
+        self.each_synth(|synth, current| {
+            synth.note_off(note, choke, settings, |note| {
+                if current {
+                    ended(note);
+                }
+            })
+        });
     }
 
-    pub fn all_off(&mut self, channel: u8, choke: bool, settings: Settings, mut ended: impl FnMut(Note)) {
-        if let Some(old) = &mut self.previous {
-            old.synth.all_off(channel, choke, settings, |_| {});
-        }
-        self.current.synth.all_off(channel, choke, settings, &mut ended);
+    pub fn all_off(&mut self, channel: u8, choke: bool, settings: &Settings, mut ended: impl FnMut(Note)) {
+        self.each_synth(|synth, current| {
+            synth.all_off(channel, choke, settings, |note| {
+                if current {
+                    ended(note);
+                }
+            })
+        });
     }
 
-    pub fn bend(&mut self, bend: f64) {
-        self.current.synth.bend = bend;
-        if let Some(old) = &mut self.previous {
-            old.synth.bend = bend;
-        }
+    pub fn bend(&mut self, channel: u8, bend: f64) {
+        self.each_synth(|synth, _| synth.bend(channel, bend));
+    }
+
+    pub fn wheel(&mut self, channel: u8, value: f32) {
+        self.each_synth(|synth, _| synth.wheel(channel, value));
     }
 
     pub fn active(&self) -> bool {
-        self.current.synth.active() || self.current.tail != 0 || self.previous.is_some()
+        self.paths[self.current].synth.active() || self.paths[self.current].tail != 0 || self.remaining != 0
     }
 
     pub fn render(
         &mut self,
-        table: &Wavetable,
-        settings: Settings,
-        rate: f64,
-        left: &mut [f32],
-        right: &mut [f32],
+        context: RenderContext<'_>,
+        output: (&mut [f32], &mut [f32]),
         mut ended: impl FnMut(Note),
     ) {
+        let (left, right) = output;
         debug_assert_eq!(left.len(), right.len());
         for (left, right) in left.chunks_mut(BLOCK).zip(right.chunks_mut(BLOCK)) {
             let n = left.len();
-            self.current.render(&self.kernel, table, settings, rate, (left, right), &mut ended);
-            if let Some(old) = &mut self.previous {
+            self.paths[self.current].render(&self.kernel, context, (left, right), &mut ended);
+            if self.remaining != 0 {
                 let (mut l, mut r) = ([0.0; BLOCK], [0.0; BLOCK]);
-                old.render(&self.kernel, table, settings, rate, (&mut l[..n], &mut r[..n]), |_| {});
+                self.paths[1 - self.current].render(&self.kernel, context, (&mut l[..n], &mut r[..n]), |_| {});
                 for i in 0..n {
                     let weight = (FADE.saturating_sub(self.remaining.saturating_sub(LATENCY))) as f32 / FADE as f32;
                     left[i] = l[i] + (left[i] - l[i]) * weight;
                     right[i] = r[i] + (right[i] - r[i]) * weight;
                     self.remaining = self.remaining.saturating_sub(1);
-                }
-                if self.remaining == 0 {
-                    self.previous = None;
                 }
             }
         }
@@ -213,7 +254,17 @@ mod tests {
     const RATE: f64 = 48000.0;
 
     fn settings() -> Settings {
-        Settings { attack: 0.001, decay: 0.001, sustain: 1.0, release: 0.01, ..WaveParams::default().settings() }
+        let mut settings = WaveParams::default().settings();
+        let envelope = &mut settings.matrix.envelopes[0];
+        envelope.attack = 0.001;
+        envelope.decay = 0.001;
+        envelope.sustain = 1.0;
+        envelope.release = 0.01;
+        settings
+    }
+
+    fn context<'a>(table: &'a dsp::wavetable::Wavetable, settings: &'a Settings) -> RenderContext<'a> {
+        RenderContext { tables: [table; 3], settings, rate: RATE, noise_scale: 1.0, tempo_bpm: 120.0 }
     }
 
     fn note(key: u8) -> Note {
@@ -223,9 +274,9 @@ mod tests {
     fn tone(factor: Factor, key: u8, settings: Settings) -> Vec<f32> {
         let table = factory_table();
         let mut renderer = Renderer::new(factor);
-        renderer.note_on(note(key), 1.0, settings, |_| {});
+        renderer.note_on(note(key), 1.0, &settings, |_| {});
         let (mut left, mut right) = (vec![0.0; 8192], vec![0.0; 8192]);
-        renderer.render(&table, settings, RATE, &mut left, &mut right, |_| {});
+        renderer.render(context(&table, &settings), (&mut left, &mut right), |_| {});
         assert!(left.iter().zip(right).all(|(l, r)| (l - r).abs() < 1e-6));
         left
     }
@@ -266,20 +317,20 @@ mod tests {
         let s = settings();
         let n = note(69);
         let mut renderer = Renderer::new(Factor::X1);
-        renderer.note_on(n, 1.0, s, |_| {});
+        renderer.note_on(n, 1.0, &s, |_| {});
         let (mut left, mut right) = ([0.0; 1024], [0.0; 1024]);
-        renderer.render(&table, s, RATE, &mut left[..512], &mut right[..512], |_| {});
+        renderer.render(context(&table, &s), (&mut left[..512], &mut right[..512]), |_| {});
         renderer.set_factor(Factor::X4);
-        renderer.render(&table, s, RATE, &mut left[512..], &mut right[512..], |_| {});
+        renderer.render(context(&table, &s), (&mut left[512..], &mut right[512..]), |_| {});
         assert!(left.iter().all(|x| x.is_finite()));
         let max_step = left[512..].windows(2).map(|p| (p[1] - p[0]).abs()).fold(0.0f32, f32::max);
         assert!(max_step < 0.04, "step {max_step}");
         renderer.set_factor(Factor::X2);
-        renderer.note_off(n, false, s, |_| {});
+        renderer.note_off(n, false, &s, |_| {});
         let (mut l, mut r) = (vec![0.0; 2048], vec![0.0; 2048]);
         let mut ended = Vec::new();
         for (l, r) in l.chunks_mut(7).zip(r.chunks_mut(7)) {
-            renderer.render(&table, s, RATE, l, r, |note| ended.push(note));
+            renderer.render(context(&table, &s), (l, r), |note| ended.push(note));
         }
         assert_eq!(ended, [n]);
         assert!(!renderer.active());

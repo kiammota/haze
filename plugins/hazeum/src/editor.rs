@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
-//! Platform-independent Hazeum editor. The native window and the Haze host share the same view.
+//! Shared Hazeum editor. Native windows and the inline host use the same layout and actions.
 
 use std::any::Any;
+use std::cell::Cell;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -18,78 +19,115 @@ use ui::visualization;
 
 use crate::HazeumState;
 
+mod browser;
+mod dialog;
+mod fx_page;
 mod hosted;
+mod mod_page;
+mod osc;
+mod wave_view;
 #[cfg(windows)]
 mod win;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod unix;
 
+use osc::{FilterUi, OscUi};
+use wave_view::{WaveAction, WaveView};
+use browser::BrowserAction;
+
 pub const SIZE: (u32, u32) = (660, 735);
+const BODY: Rect = Rect::new(18.0, 94.0, 624.0, 584.0);
+// Formats supported by the shared sample decoder.
+const AUDIO_EXTENSIONS: &[&str] =
+    &["wav", "wave", "aif", "aiff", "aifc", "flac", "ogg", "oga", "mp3", "wv", "m4a", "mp4", "aac", "alac"];
 
-const CONTROLS: [(&str, &str); 22] = [
-    ("position", "Frame"),
-    ("voices", "Unison"),
-    ("detune", "Detune"),
-    ("spread", "Spread"),
-    ("phase", "Phase"),
-    ("sub", "Sub"),
-    ("noise", "Noise"),
-    ("attack", "Attack"),
-    ("decay", "Decay"),
-    ("sustain", "Sustain"),
-    ("release", "Release"),
-    ("level", "Output"),
-    ("filter-mode", "Mode"),
-    ("cutoff", "Cutoff"),
-    ("resonance", "Resonance"),
-    ("mod-mode", "Modulation"),
-    ("mod-ratio", "Ratio"),
-    ("mod-depth", "Depth"),
-    ("warp-mode", "Phase warp"),
-    ("warp-amount", "Amount"),
-    ("voice-mode", "Voice mode"),
-    ("glide", "Glide"),
-];
+#[derive(Clone, Copy)]
+pub(super) enum ControlKind {
+    Knob,
+    Choice(&'static [&'static str]),
+    Toggle,
+}
 
-const MATRIX_CONTROLS: [(&str, &str); 16] = [
-    ("lfo1_wave", "LFO 1 shape"),
-    ("lfo1_rate", "LFO 1 rate"),
-    ("lfo2_wave", "LFO 2 shape"),
-    ("lfo2_rate", "LFO 2 rate"),
-    ("route1_source", "Source"),
-    ("route1_target", "Destination"),
-    ("route1_amount", "Amount"),
-    ("route2_source", "Source"),
-    ("route2_target", "Destination"),
-    ("route2_amount", "Amount"),
-    ("route3_source", "Source"),
-    ("route3_target", "Destination"),
-    ("route3_amount", "Amount"),
-    ("route4_source", "Source"),
-    ("route4_target", "Destination"),
-    ("route4_amount", "Amount"),
-];
+#[derive(Clone, Copy)]
+pub(super) struct Control {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub rect: Rect,
+    pub kind: ControlKind,
+}
 
-const EFFECT_CONTROLS: [(&str, &str); 7] = [
-    ("fx_chorus-mix", "Mix"),
-    ("fx_chorus-rate", "Rate"),
-    ("fx_chorus-depth", "Depth"),
-    ("fx_delay-mix", "Mix"),
-    ("fx_delay-time", "Time"),
-    ("fx_delay-feedback", "Feedback"),
-    ("fx_delay-mode", "Routing"),
-];
+fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls: &[Control]) {
+    let label = Font::new(11).bold();
+    let value = Font::new(10);
+    for control in controls {
+        let r = control.rect;
+        if !vals.ptrs.contains_key(control.id) {
+            continue;
+        }
+        c.fill_rrect(r.inset(1.0), 6.0, t.sunken_dark);
+        match control.kind {
+            ControlKind::Knob => {
+                let radius = (r.h * 0.22).min(r.w * 0.24).clamp(11.0, 23.0);
+                ui::kit::eq::arc_knob(
+                    c,
+                    r.cx(),
+                    r.y + radius + 5.0,
+                    radius,
+                    vals.norm(control.id),
+                    t.accent,
+                    ui::kit::State::default(),
+                );
+                c.text_center(label, Rect::new(r.x, r.bottom() - 34.0, r.w, 15.0), t.text, control.label);
+                c.text_center(
+                    value,
+                    Rect::new(r.x, r.bottom() - 18.0, r.w, 14.0),
+                    t.text_dim,
+                    &value_text(vals, control.id),
+                );
+            }
+            ControlKind::Choice(labels) => {
+                let button = Rect::new(r.x + 5.0, r.y + 6.0, r.w - 10.0, (r.h - 28.0).min(30.0));
+                c.fill_rrect(button, 5.0, t.accent_dim);
+                let index = vals.plain(control.id).round().max(0.0) as usize;
+                let text = labels.get(index).copied().unwrap_or("—");
+                c.text_center(label, button, t.text, text);
+                c.text_center(value, Rect::new(r.x, r.bottom() - 19.0, r.w, 15.0), t.text_dim, control.label);
+            }
+            ControlKind::Toggle => {
+                let on = vals.norm(control.id) >= 0.5;
+                let button = Rect::new(r.x + 5.0, r.y + 6.0, r.w - 10.0, (r.h - 28.0).min(30.0));
+                c.fill_rrect(button, 5.0, if on { t.accent_dim } else { t.window_body });
+                c.text_center(label, button, if on { t.text } else { t.text_dim }, if on { "On" } else { "Off" });
+                c.text_center(value, Rect::new(r.x, r.bottom() - 19.0, r.w, 15.0), t.text_dim, control.label);
+            }
+        }
+    }
+}
 
-fn choices(id: &str) -> Option<i32> {
+fn value_text(vals: &Vals, id: &str) -> String {
+    let value = vals.plain(id);
+    if !value.is_finite() {
+        return "—".into();
+    }
     match id {
-        "filter-mode" => Some(5),
-        "mod-mode" | "warp-mode" => Some(4),
-        "voice-mode" => Some(3),
-        "fx_delay-mode" => Some(2),
-        "lfo1_wave" | "lfo2_wave" => Some(4),
-        _ if id.starts_with("route") && id.ends_with("_source") => Some(5),
-        _ if id.starts_with("route") && id.ends_with("_target") => Some(8),
-        _ => None,
+        "cutoff" | "f2_cutoff" => {
+            if value >= 1000.0 {
+                format!("{:.1} kHz", value / 1000.0)
+            } else {
+                format!("{value:.0} Hz")
+            }
+        }
+        "attack" | "decay" | "release" | "glide" | "fx_delay-time" => {
+            if value < 1.0 {
+                format!("{:.0} ms", value * 1000.0)
+            } else {
+                format!("{value:.2} s")
+            }
+        }
+        "resonance" | "f2_resonance" => format!("{value:.2} Q"),
+        "detune" | "ob_det" | "oc_det" | "oa_fine" | "ob_fine" | "oc_fine" => format!("{value:.1} ct"),
+        "mod-ratio" => format!("{value:.2}×"),
+        _ => vals.text(id),
     }
 }
 
@@ -155,6 +193,40 @@ impl Editor for HazeumEditor {
     fn param_values_changed(&self) {}
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Page {
+    #[default]
+    Osc,
+    Mix,
+    Fx,
+    Matrix,
+    Global,
+    Browser,
+    Scope,
+}
+
+impl Page {
+    const MAIN: [(Self, &'static str); 5] =
+        [(Self::Osc, "OSC"), (Self::Mix, "MIX"), (Self::Fx, "FX"), (Self::Matrix, "MATRIX"), (Self::Global, "GLOBAL")];
+
+    fn tab(index: usize, width: f32) -> Rect {
+        let step = (width - 36.0) / 5.0;
+        Rect::new(18.0 + index as f32 * step, 49.0, step - 5.0, 32.0)
+    }
+
+    fn tab_at(x: f32, y: f32, width: f32) -> Option<Self> {
+        Self::MAIN.iter().enumerate().find(|(i, _)| Self::tab(*i, width).contains(x, y)).map(|(_, p)| p.0)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum GlobalSection {
+    #[default]
+    Voice,
+    Sources,
+    Warp,
+}
+
 #[derive(Clone, Copy)]
 struct Drag {
     id: &'static str,
@@ -168,38 +240,106 @@ struct RouteDrag {
     y: f32,
 }
 
-const ROUTE_IDS: [[&str; 3]; 4] = [
-    ["route1_source", "route1_target", "route1_amount"],
-    ["route2_source", "route2_target", "route2_amount"],
-    ["route3_source", "route3_target", "route3_amount"],
-    ["route4_source", "route4_target", "route4_amount"],
-];
+#[derive(Clone, Copy)]
+struct ChoiceMenu {
+    id: &'static str,
+    labels: &'static [&'static str],
+    anchor: Rect,
+    native: bool,
+    scroll: usize,
+}
 
-struct Stroke {
-    frame: usize,
-    points: Vec<f32>,
-    previous: usize,
+#[derive(Clone)]
+enum FileRequest {
+    Audio { slot: usize, revision: u64, frame_size: usize },
+    PresetOpen,
+    PresetSave,
+}
+
+impl FileRequest {
+    fn id(&self) -> u32 {
+        match self {
+            Self::Audio { .. } => 1,
+            Self::PresetOpen => 2,
+            Self::PresetSave => 3,
+        }
+    }
+}
+
+enum UiEvent {
+    Begin(String),
+    Value(String, f32),
+    End(String),
+    Edited,
+    TypeIn(String, f32, f32),
+    Menu(ChoiceMenu),
+}
+
+enum JobResult {
+    Audio,
+    TableEdited,
+    Preview(crate::library::ImportPreview),
+    InstallFailed(crate::library::ImportPreview, String),
+    Library(crate::library::Library, String),
+    Prepared(Box<PreparedJob>),
+    Saved(String),
+}
+
+struct PreparedJob {
+    preset: crate::hzum::PreparedPreset,
+    key: crate::hzum::PresetKey,
+    name: String,
+    revision: u64,
+    values: u64,
+    shapes: crate::shapes::ShapeBank,
+    tables: [dsp::wavetable::Wavetable; crate::table::TABLE_SLOTS],
 }
 
 struct ImportJob {
     done: Arc<AtomicBool>,
-    result: Arc<Mutex<Option<Result<(), String>>>>,
+    result: Arc<Mutex<Option<Result<JobResult, String>>>>,
     thread: JoinHandle<()>,
 }
 
-/// Coordinates are logical pixels, with the same hit regions in native and hosted windows.
+struct TextEdit {
+    id: String,
+    text: String,
+    selected: bool,
+}
+
+/// Logical coordinates, hit testing and gesture state are shared by all adapters.
 pub struct View {
     state: HazeumState,
     vals: Vals,
+    page: Page,
+    global: GlobalSection,
+    osc: OscUi,
+    filters: FilterUi,
+    wave: WaveView,
+    modulation: mod_page::State,
+    effects: fx_page::State,
+    browser: browser::Browser,
+    library: crate::library::Library,
+    library_loaded: bool,
+    table_hash: Cell<(u64, u64)>,
+    ui_revision: u64,
+    inline: bool,
     drag: Option<Drag>,
+    wave_gesture: Option<&'static str>,
+    wave_slot: Option<usize>,
     route_drag: Option<RouteDrag>,
-    route_edits: Option<[(&'static str, f32); 3]>,
-    last_edit: Option<(&'static str, f32)>,
+    shape_at_drag: Option<crate::shapes::ShapeBank>,
+    menu: Option<ChoiceMenu>,
+    text_edit: Option<TextEdit>,
+    events: Vec<UiEvent>,
+    pending_file: Option<FileRequest>,
+    file_requested: bool,
+    dialog: Option<dialog::Dialog>,
+    dialog_directory: Option<PathBuf>,
+    import: Option<ImportJob>,
+    status: String,
+    table_changed: bool,
     last_stamp: u64,
-    three_d: bool,
-    matrix_page: bool,
-    effects_page: bool,
-    scope_page: bool,
     scope_start: u64,
     scope_generation: u64,
     scope_hop: u64,
@@ -208,35 +348,66 @@ pub struct View {
     spectrogram: visualization::Spectrogram,
     spectra: [visualization::Spectrum; 2],
     scope_wave: [[f32; crate::scope::WINDOW]; 2],
-    preset: Option<(usize, u64, u64)>,
-    preset_edits: Option<Vec<(String, f32)>>,
-    draw_mode: bool,
-    stroke: Option<Stroke>,
-    table_changed: bool,
-    open_requested: bool,
-    import: Option<ImportJob>,
-    status: String,
     wake: Arc<dyn Fn() + Send + Sync>,
 }
 
 impl View {
     pub fn new(state: HazeumState, context: Option<Arc<dyn GuiContext>>) -> Self {
+        let inline = context.is_none();
         let vals = Vals::new(&*state.params, state.params.live.clone(), context);
         let initial = state.params.table.revision() == 0
+            && state.params.shapes.snapshot() == crate::shapes::ShapeBank::default()
             && vals.ptrs.keys().all(|id| (vals.actual(id) - vals.default_norm(id)).abs() < 1e-6);
-        let preset = initial.then(|| (0, vals.signature(), state.params.table.revision()));
+        let library = crate::library::Library::memory();
+        // A fresh instance starts at Init. Store its identity once so later edits and
+        // host state reloads use the same persistent source of truth as loaded presets.
+        if initial
+            && state.params.preset_identity.lock().expect("preset lock poisoned").is_none()
+            && let Some(entry) =
+                library.entries("", false).into_iter().find(|e| e.key().preset_id == crate::presets::FACTORY[0].id)
+        {
+            let identity = (
+                entry.key().container_id.clone(),
+                entry.key().preset_id.clone(),
+                entry.name().to_owned(),
+                parameter_snapshot(&vals),
+                table_hash(&state.params.table.snapshot_bank()),
+                shape_hash(&state.params.shapes.snapshot()),
+            );
+            *state.params.preset_identity.lock().expect("preset lock poisoned") = Some(identity);
+        }
         Self {
             state,
             vals,
+            page: Page::Osc,
+            global: GlobalSection::Voice,
+            osc: Default::default(),
+            filters: FilterUi,
+            wave: Default::default(),
+            modulation: Default::default(),
+            effects: Default::default(),
+            browser: Default::default(),
+            library,
+            library_loaded: false,
+            table_hash: Cell::new((u64::MAX, 0)),
+            ui_revision: 0,
+            inline,
             drag: None,
+            wave_gesture: None,
+            wave_slot: None,
             route_drag: None,
-            route_edits: None,
-            last_edit: None,
+            shape_at_drag: None,
+            menu: None,
+            text_edit: None,
+            events: Vec::new(),
+            pending_file: None,
+            file_requested: false,
+            dialog: None,
+            dialog_directory: None,
+            import: None,
+            status: String::new(),
+            table_changed: false,
             last_stamp: 0,
-            three_d: false,
-            matrix_page: false,
-            effects_page: false,
-            scope_page: false,
             scope_start: 0,
             scope_generation: 0,
             scope_hop: 0,
@@ -245,14 +416,6 @@ impl View {
             spectrogram: visualization::Spectrogram::new(64, 32, -80.0, 0.0),
             spectra: std::array::from_fn(|_| visualization::Spectrum::new(crate::scope::WINDOW)),
             scope_wave: [[0.0; crate::scope::WINDOW]; 2],
-            preset,
-            preset_edits: None,
-            draw_mode: false,
-            stroke: None,
-            table_changed: false,
-            open_requested: false,
-            import: None,
-            status: String::new(),
             wake: Arc::new(|| {
                 #[cfg(feature = "linked")]
                 plugkit::inline::wake();
@@ -260,54 +423,1024 @@ impl View {
         }
     }
 
-    fn control(i: usize) -> Rect {
-        if i < 12 {
-            Rect::new(18.0 + (i % 6) as f32 * 104.0, 261.0 + (i / 6) as f32 * 91.0, 100.0, 87.0)
-        } else if i < 15 {
-            Rect::new(18.0 + (i - 12) as f32 * 104.0, 459.0, 100.0, 87.0)
-        } else {
-            Rect::new(18.0 + (i - 15) as f32 * 89.0, 571.0, 86.0, 87.0)
-        }
+    fn begin(&mut self, id: &str) {
+        self.vals.begin(id);
+        self.events.push(UiEvent::Begin(id.into()));
+    }
+    fn set_value(&mut self, id: &str, value: f32) {
+        let value = value.clamp(0.0, 1.0);
+        self.vals.set(id, value);
+        self.events.push(UiEvent::Value(id.into(), value));
+    }
+    fn end(&mut self, id: &str) {
+        self.vals.end(id);
+        self.events.push(UiEvent::End(id.into()));
+    }
+    fn edit(&mut self, id: &str, value: f32) {
+        self.begin(id);
+        self.set_value(id, value);
+        self.end(id);
+    }
+    fn edited(&mut self) {
+        self.table_changed = true;
+        self.events.push(UiEvent::Edited);
+    }
+    fn take_events(&mut self) -> Vec<UiEvent> {
+        std::mem::take(&mut self.events)
+    }
+    fn take_table_change(&mut self) -> bool {
+        std::mem::take(&mut self.table_changed)
     }
 
-    fn matrix_button() -> Rect {
-        Rect::new(527.0, 12.0, 115.0, 28.0)
-    }
-
-    fn quality_button() -> Rect {
-        Rect::new(370.0, 12.0, 147.0, 28.0)
-    }
-
-    fn effects_button() -> Rect {
-        Rect::new(270.0, 12.0, 91.0, 28.0)
-    }
-
-    fn scope_button() -> Rect {
-        Rect::new(140.0, 12.0, 120.0, 28.0)
-    }
-
-    fn set_scope(&mut self, enabled: bool) {
-        if self.scope_page == enabled {
+    fn set_page(&mut self, page: Page) {
+        if page == self.page {
             return;
         }
-        self.scope_page = enabled;
-        if enabled {
+        self.cancel_interaction();
+        if self.page == Page::Scope {
+            self.state.scope.unsubscribe();
+        }
+        self.page = page;
+        self.touch();
+        if page == Page::Browser && !self.library_loaded && self.import.is_none() {
+            self.load_library();
+        }
+        if page == Page::Scope {
             self.state.scope.subscribe();
             self.scope_start = self.state.scope.position();
             self.scope_generation = self.state.scope.generation();
             self.scope_hop = self.scope_start / crate::scope::HOP;
             self.spectrogram.clear();
-        } else {
-            self.state.scope.unsubscribe();
         }
     }
 
-    fn analyze_scope(&mut self) {
-        if !self.scope_page {
+    fn body(&self) -> Rect {
+        BODY
+    }
+
+    fn controls(&self) -> Vec<Control> {
+        match self.page {
+            Page::Osc => self.osc.controls(self.body(), &self.vals),
+            Page::Mix => self.filters.controls(self.body(), &self.vals),
+            Page::Fx => self.effects.controls(self.body(), &self.vals),
+            Page::Matrix => self.modulation.controls(self.body(), &self.vals),
+            Page::Global => self.global_controls(),
+            Page::Browser | Page::Scope => Vec::new(),
+        }
+    }
+
+    fn global_tab(&self, index: usize) -> Rect {
+        let b = self.body();
+        Rect::new(b.x + index as f32 * b.w / 3.0, b.y, b.w / 3.0 - 5.0, 32.0)
+    }
+
+    fn global_specs(&self) -> &'static [(&'static str, &'static str, ControlKind)] {
+        use ControlKind::*;
+        match self.global {
+            GlobalSection::Voice => &[
+                ("voice-mode", "Voice mode", Choice(&["Poly", "Mono", "Legato"])),
+                ("glide", "Glide", Knob),
+                ("level", "Output", Knob),
+                ("oversampling", "Quality", Choice(&["1×", "2×", "4×"])),
+            ],
+            GlobalSection::Sources => &[
+                ("sub", "Sub level", Knob),
+                ("sub_shape", "Sub shape", Choice(&["Sine", "Triangle", "Saw", "Square"])),
+                ("sub_oct", "Sub octave", Knob),
+                ("sub_ph", "Sub phase", Knob),
+                ("sub_pan", "Sub pan", Knob),
+                ("noise", "Noise level", Knob),
+                ("noise_pan", "Noise pan", Knob),
+            ],
+            GlobalSection::Warp => &[
+                ("mod-mode", "Modulation", Choice(&["Off", "Frequency", "Phase", "Ring"])),
+                ("mod-ratio", "Mod ratio", Knob),
+                ("mod-depth", "Mod depth", Knob),
+                ("warp-mode", "Warp 1", Choice(&["Off", "Bend", "Asymmetric", "Fold"])),
+                ("warp-amount", "Warp 1 amount", Knob),
+                ("warp2-mode", "Warp 2", Choice(&["Off", "Bend", "Asymmetric", "Fold"])),
+                ("warp2-amount", "Warp 2 amount", Knob),
+            ],
+        }
+    }
+
+    fn global_controls(&self) -> Vec<Control> {
+        self.global_specs()
+            .iter()
+            .enumerate()
+            .map(|(i, &(id, label, kind))| Control {
+                id,
+                label,
+                kind,
+                rect: Rect::new(
+                    self.body().x + (i % 4) as f32 * 156.0 + 3.0,
+                    self.body().y + 54.0 + (i / 4) as f32 * 110.0,
+                    150.0,
+                    104.0,
+                ),
+            })
+            .collect()
+    }
+
+    fn control_at(&self, x: f32, y: f32) -> Option<Control> {
+        self.controls().into_iter().find(|control| control.rect.contains(x, y))
+    }
+
+    fn preset_prev() -> Rect {
+        Rect::new(156.0, 10.0, 30.0, 27.0)
+    }
+    fn preset_bar() -> Rect {
+        Rect::new(190.0, 10.0, 270.0, 27.0)
+    }
+    fn preset_next() -> Rect {
+        Rect::new(464.0, 10.0, 30.0, 27.0)
+    }
+    fn browser_button() -> Rect {
+        Rect::new(501.0, 10.0, 66.0, 27.0)
+    }
+    fn scope_button() -> Rect {
+        Rect::new(575.0, 10.0, 67.0, 27.0)
+    }
+    fn source_button(&self, index: usize) -> Rect {
+        Rect::new(SIZE.0 as f32 - 308.0 + index as f32 * 72.0, SIZE.1 as f32 - 45.0, 67.0, 29.0)
+    }
+
+    fn preset_caption(&self) -> String {
+        let identity = self.state.params.preset_identity.lock().expect("preset lock poisoned");
+        let Some((container, preset, name, baseline, tables, shapes)) = identity.as_ref() else {
+            return "Custom".into();
+        };
+        if !crate::hzum::valid_id(container) || !crate::hzum::valid_id(preset) || name.chars().count() > 256 {
+            return "Custom".into();
+        }
+        let key = crate::hzum::PresetKey { container_id: container.clone(), preset_id: preset.clone() };
+        let name = self.library.get(&key).map_or(name.as_str(), |entry| entry.name());
+        let modified = !matches_parameters(&self.vals, baseline)
+            || *tables != self.table_signature()
+            || *shapes != self.shape_signature();
+        if modified { format!("{name} *") } else { name.into() }
+    }
+
+    fn active_preset(&self) -> Option<crate::hzum::PresetKey> {
+        let identity = self.state.params.preset_identity.lock().expect("preset lock poisoned");
+        let (container, preset, ..) = identity.as_ref()?;
+        (crate::hzum::valid_id(container) && crate::hzum::valid_id(preset))
+            .then(|| crate::hzum::PresetKey { container_id: container.clone(), preset_id: preset.clone() })
+    }
+
+    fn table_signature(&self) -> u64 {
+        let revision = self.state.params.table.revision();
+        let (cached_revision, hash) = self.table_hash.get();
+        if revision == cached_revision {
+            return hash;
+        }
+        let hash = table_hash(&self.state.params.table.snapshot_bank());
+        self.table_hash.set((revision, hash));
+        hash
+    }
+
+    fn step_preset(&mut self, backwards: bool) {
+        let keys: Vec<_> = self.library.entries("", false).into_iter().map(|e| e.key().clone()).collect();
+        if keys.is_empty() {
             return;
         }
-        // The host wakes on master audio and transport events. Request another
-        // frame only when the scope has advanced since the last paint.
+        let current = self.active_preset().and_then(|key| keys.iter().position(|k| *k == key));
+        let index = match (current, backwards) {
+            (Some(i), true) => (i + keys.len() - 1) % keys.len(),
+            (Some(i), false) => (i + 1) % keys.len(),
+            (None, true) => keys.len() - 1,
+            (None, false) => 0,
+        };
+        self.load_preset(keys[index].clone());
+    }
+
+    fn current_slot(&self) -> usize {
+        self.osc.table_slot(&self.vals)
+    }
+    fn position_id(&self) -> &'static str {
+        self.osc.position_id(&self.vals)
+    }
+    fn frame_size(&self) -> usize {
+        256usize << (self.vals.plain("frame-size") as usize).min(4)
+    }
+
+    fn wave_action(&mut self, action: WaveAction) {
+        match action {
+            WaveAction::None => (),
+            WaveAction::BeginSelect(value) => {
+                let id = self.position_id();
+                self.wave_gesture = Some(id);
+                self.begin(id);
+                self.set_value(id, value);
+            }
+            WaveAction::Select(value) => {
+                if let Some(id) = self.wave_gesture {
+                    self.set_value(id, value);
+                }
+            }
+            WaveAction::SelectOnce(value) => self.edit(self.position_id(), value),
+            WaveAction::EndSelect => {
+                if let Some(id) = self.wave_gesture.take() {
+                    self.end(id);
+                }
+            }
+            WaveAction::Commit { frame, samples, revision } => {
+                let slot = self.wave_slot.take().unwrap_or_else(|| self.current_slot());
+                let state = self.state.clone();
+                self.spawn_job("Updating wavetable...", move || {
+                    state
+                        .params
+                        .table
+                        .edit_slot_frame_if_revision(slot, frame, &samples, Some(revision))
+                        .map_err(|error| format!("Wave edit: {error}"))?;
+                    Ok(JobResult::TableEdited)
+                });
+            }
+            WaveAction::Import => {
+                let slot = self.current_slot();
+                if let Some(revision) = self.state.params.table.slot_revision(slot) {
+                    self.request_file(FileRequest::Audio { slot, revision, frame_size: self.frame_size() });
+                }
+            }
+            WaveAction::CycleFrameSize => {
+                let next = (self.vals.plain("frame-size") as usize + 1) % 5;
+                let value = self.vals.plain_to_norm("frame-size", next as f32);
+                self.edit("frame-size", value);
+            }
+        }
+    }
+
+    fn cancel_interaction(&mut self) {
+        if let Some(drag) = self.drag.take() {
+            self.end(drag.id);
+        }
+        if self.wave.captured() {
+            let action = self.wave.cancel();
+            self.wave_action(action);
+        }
+        self.wave_slot = None;
+        self.route_drag = None;
+        self.shape_at_drag = None;
+        self.modulation.cancel();
+        self.menu = None;
+        self.text_edit = None;
+    }
+
+    fn request_file(&mut self, request: FileRequest) {
+        if self.import.is_none() {
+            if self.dialog.is_some() {
+                return;
+            }
+            if !self.inline {
+                self.dialog = Some(dialog::Dialog::new(&request, self.dialog_directory.as_deref()));
+            }
+            self.pending_file = Some(request);
+            self.file_requested = self.inline;
+            self.touch();
+        }
+    }
+
+    fn dialog_action(&mut self, action: dialog::Action) {
+        if matches!(action, dialog::Action::None) {
+            return;
+        }
+        self.dialog_directory = self.dialog.take().map(|dialog| dialog.directory().to_path_buf());
+        match action {
+            dialog::Action::None => (),
+            dialog::Action::Cancel => self.cancel_file(),
+            dialog::Action::Choose { path, replace } => {
+                if let Some(id) = self.pending_file.as_ref().map(FileRequest::id) {
+                    self.file_chosen_with(id, path, replace);
+                }
+            }
+        }
+        self.touch();
+    }
+
+    fn take_file_request(&mut self) -> Option<FileRequest> {
+        if std::mem::take(&mut self.file_requested) { self.pending_file.clone() } else { None }
+    }
+
+    fn cancel_file(&mut self) {
+        self.pending_file = None;
+        self.file_requested = false;
+    }
+
+    fn spawn_job<F>(&mut self, message: &str, work: F)
+    where
+        F: FnOnce() -> Result<JobResult, String> + Send + 'static,
+    {
+        if self.import.is_some() {
+            self.status = "Another operation is in progress".into();
+            return;
+        }
+        let done = Arc::new(AtomicBool::new(false));
+        let result = Arc::new(Mutex::new(None));
+        let (worker_done, worker_result, wake) = (done.clone(), result.clone(), self.wake.clone());
+        match std::thread::Builder::new().name("hazeum-editor".into()).spawn(move || {
+            let result = work();
+            *worker_result.lock().expect("editor result poisoned") = Some(result);
+            worker_done.store(true, Ordering::Release);
+            wake();
+        }) {
+            Ok(thread) => {
+                self.status = message.into();
+                self.import = Some(ImportJob { done, result, thread });
+            }
+            Err(error) => self.status = format!("Operation failed: {error}"),
+        }
+        self.touch();
+    }
+
+    fn load_library(&mut self) {
+        self.spawn_job("Loading preset library...", || {
+            let library = crate::library::Library::default();
+            let message = library.warning().unwrap_or("Preset library ready").to_owned();
+            Ok(JobResult::Library(library, message))
+        });
+    }
+
+    fn file_chosen(&mut self, id: u32, path: PathBuf) {
+        self.file_chosen_with(id, path, true);
+    }
+
+    fn file_chosen_with(&mut self, id: u32, path: PathBuf, replace: bool) {
+        if self.pending_file.as_ref().is_none_or(|request| request.id() != id) {
+            return;
+        }
+        let Some(request) = self.pending_file.take() else { return };
+        self.file_requested = false;
+        match request {
+            FileRequest::Audio { slot, revision, frame_size } => {
+                let state = self.state.clone();
+                self.spawn_job("Importing wavetable...", move || {
+                    crate::import::load_into(&state.params.table, slot, &path, frame_size, revision)?;
+                    Ok(JobResult::Audio)
+                });
+            }
+            FileRequest::PresetOpen => self.spawn_job("Reading preset bank...", move || {
+                crate::library::ImportPreview::read(&path).map(JobResult::Preview)
+            }),
+            FileRequest::PresetSave => self.save_preset(path, replace),
+        }
+    }
+
+    fn drop_file(&mut self, path: PathBuf) {
+        if self.import.is_some() || self.dialog.is_some() {
+            self.status = "Another operation is in progress".into();
+            return;
+        }
+        let extension = path.extension().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
+        let request = match extension.as_str() {
+            "hzum" => FileRequest::PresetOpen,
+            ext if AUDIO_EXTENSIONS.iter().any(|known| ext.eq_ignore_ascii_case(known)) => {
+                let slot = self.current_slot();
+                let Some(revision) = self.state.params.table.slot_revision(slot) else { return };
+                FileRequest::Audio { slot, revision, frame_size: self.frame_size() }
+            }
+            _ => {
+                self.status = "Unsupported file".into();
+                return;
+            }
+        };
+        let id = request.id();
+        self.pending_file = Some(request);
+        self.file_chosen(id, path);
+    }
+
+    fn poll_import(&mut self) {
+        if !self.import.as_ref().is_some_and(|job| job.done.load(Ordering::Acquire)) {
+            return;
+        }
+        let job = self.import.take().expect("completed operation");
+        let joined = job.thread.join();
+        let result = job.result.lock().expect("editor result poisoned").take();
+        match (joined, result) {
+            (Ok(()), Some(Ok(JobResult::Audio))) => {
+                self.edited();
+                self.status = "Wavetable imported".into();
+            }
+            (Ok(()), Some(Ok(JobResult::TableEdited))) => {
+                self.edited();
+                self.status = "Wavetable updated".into();
+            }
+            (Ok(()), Some(Ok(JobResult::Preview(preview)))) => {
+                self.browser.show_import(preview);
+                self.set_page(Page::Browser);
+                self.status = "Select presets to import".into();
+            }
+            (Ok(()), Some(Ok(JobResult::InstallFailed(preview, error)))) => {
+                self.browser.show_import(preview);
+                self.status = format!("Import failed: {error}");
+            }
+            (Ok(()), Some(Ok(JobResult::Library(library, message)))) => {
+                self.library = library;
+                self.library_loaded = true;
+                self.status = message;
+            }
+            (Ok(()), Some(Ok(JobResult::Prepared(prepared)))) => self.apply_prepared(*prepared),
+            (Ok(()), Some(Ok(JobResult::Saved(message)))) => self.status = message,
+            (Ok(()), Some(Err(error))) => self.status = error,
+            _ => self.status = "Operation failed".into(),
+        }
+        self.touch();
+    }
+
+    fn touch(&mut self) {
+        self.ui_revision = self.ui_revision.wrapping_add(1);
+    }
+
+    fn menu_rect(&self, menu: ChoiceMenu) -> Rect {
+        let rows = menu.labels.len().min(18) as f32;
+        let h = rows * 25.0 + 8.0;
+        let w = menu.anchor.w.clamp(156.0, 300.0);
+        let x = menu.anchor.x.clamp(8.0, SIZE.0 as f32 - w - 8.0);
+        let y = if menu.anchor.bottom() + h <= SIZE.1 as f32 - 8.0 {
+            menu.anchor.bottom()
+        } else {
+            (menu.anchor.y - h).max(8.0)
+        };
+        Rect::new(x, y, w, h)
+    }
+
+    fn menu_pick(&mut self, index: usize) {
+        let Some(menu) = self.menu.take() else { return };
+        if index < menu.labels.len() {
+            let value = self.vals.plain_to_norm(menu.id, index as f32);
+            self.edit(menu.id, value);
+        }
+    }
+
+    fn open_choice(&mut self, control: Control, labels: &'static [&'static str]) {
+        let menu = ChoiceMenu { id: control.id, labels, anchor: control.rect, native: !self.inline, scroll: 0 };
+        self.menu = Some(menu);
+        if self.inline {
+            self.events.push(UiEvent::Menu(menu));
+        }
+    }
+
+    fn request_text(&mut self, id: &str, x: f32, y: f32) {
+        if self.inline {
+            self.events.push(UiEvent::TypeIn(id.into(), x, y));
+        } else if let Some(text) = self.text(id) {
+            self.text_edit = Some(TextEdit { id: id.into(), text, selected: true });
+        }
+    }
+
+    fn text(&self, id: &str) -> Option<String> {
+        if id == "browser-search" {
+            Some(self.browser.query().into())
+        } else if self.vals.ptrs.contains_key(id) {
+            Some(self.vals.text(id))
+        } else {
+            None
+        }
+    }
+
+    fn accept_text(&mut self, id: &str, text: &str) {
+        if id == "browser-search" {
+            self.browser.set_query(text.into());
+            return;
+        }
+        if !self.vals.ptrs.contains_key(id) {
+            return;
+        }
+        if let Some(value) = self.vals.parse(id, text) {
+            self.edit(id, value);
+        } else {
+            self.status = format!("Invalid value for {id}");
+        }
+    }
+
+    /// Native adapters call this only for keys delivered to the focused editor.
+    fn key(&mut self, sym: u32, character: Option<char>, ctrl: bool) {
+        self.touch();
+        if let Some(dialog) = &mut self.dialog {
+            let action = dialog.key(BODY, sym, character, ctrl);
+            self.dialog_action(action);
+            return;
+        }
+        let Some(edit) = self.text_edit.as_mut() else {
+            use plugkit::inline::EditorKey;
+            let key = match sym {
+                0xff1b => Some(EditorKey::Escape),
+                0xff52 => Some(EditorKey::Up),
+                0xff54 => Some(EditorKey::Down),
+                0xff50 => Some(EditorKey::Home),
+                0xff57 => Some(EditorKey::End),
+                0xff0d => Some(EditorKey::Char('\n')),
+                _ => None,
+            };
+            if self.page == Page::Browser {
+                if let Some(key) = key {
+                    self.browser_key(key);
+                }
+            } else if sym == 0xff1b {
+                self.cancel_interaction();
+            }
+            return;
+        };
+        match sym {
+            0xff1b => {
+                self.text_edit = None;
+            }
+            0xff0d | 0xff8d => {
+                let edit = self.text_edit.take().expect("active text edit");
+                self.accept_text(&edit.id, &edit.text);
+            }
+            0xff08 | 0xffff => {
+                if edit.selected {
+                    edit.text.clear();
+                    edit.selected = false;
+                } else {
+                    edit.text.pop();
+                }
+            }
+            _ if ctrl && matches!(character, Some('a' | 'A')) => edit.selected = true,
+            _ if !ctrl => {
+                if let Some(ch) = character.filter(|ch| !ch.is_control()) {
+                    if edit.selected {
+                        edit.text.clear();
+                        edit.selected = false;
+                    }
+                    if edit.text.len() < 256 {
+                        edit.text.push(ch);
+                    }
+                }
+            }
+            _ => (),
+        }
+    }
+    fn browser_action(&mut self, action: BrowserAction) {
+        match action {
+            BrowserAction::None => (),
+            BrowserAction::Close => self.set_page(Page::Osc),
+            BrowserAction::Search => self.request_text("browser-search", self.body().x + 30.0, self.body().y + 60.0),
+            BrowserAction::Open => self.request_file(FileRequest::PresetOpen),
+            BrowserAction::Save => self.request_file(FileRequest::PresetSave),
+            BrowserAction::Load(key) => self.load_preset(key),
+            BrowserAction::Favorite(key) => {
+                if !self.library_loaded {
+                    self.status = "Preset library is not ready".into();
+                    if self.import.is_none() {
+                        self.load_library();
+                    }
+                    return;
+                }
+                let mut library = self.library.clone();
+                self.spawn_job("Updating favorites...", move || {
+                    library.toggle_favorite(&key)?;
+                    Ok(JobResult::Library(library, "Favorites updated".into()))
+                });
+            }
+            BrowserAction::Import(keys) => {
+                if self.import.is_some() {
+                    return;
+                }
+                if !self.library_loaded {
+                    self.status = "Preset library is not ready".into();
+                    self.load_library();
+                    return;
+                }
+                let policy = self.browser.conflict_policy();
+                if let Some(preview) = self.browser.take_import() {
+                    let mut library = self.library.clone();
+                    self.spawn_job("Installing selected presets...", move || {
+                        match library.install(preview.clone(), &keys, policy) {
+                            Ok(result) => Ok(JobResult::Library(
+                                library,
+                                format!(
+                                    "Installed {}, replaced {}, skipped {}",
+                                    result.installed, result.replaced, result.skipped
+                                ),
+                            )),
+                            Err(error) => Ok(JobResult::InstallFailed(preview, error)),
+                        }
+                    });
+                }
+            }
+        }
+    }
+
+    fn connect(&mut self, drag: RouteDrag) {
+        let Some(target) = self.control_at(drag.x, drag.y).and_then(|c| mod_page::target_for(c.id)) else {
+            self.status = "Drop on a modulation destination".into();
+            return;
+        };
+        let routes = mod_page::route_ids();
+        let effective = |i: usize, column: usize| -> i32 {
+            let id = routes[i][column];
+            let value = self.vals.plain(id).round() as i32;
+            if i < 4 {
+                if value > 0 {
+                    value - 1
+                } else {
+                    let legacy = format!("route{}_{}", i + 1, if column == 0 { "source" } else { "target" });
+                    self.vals.plain(&legacy).round() as i32
+                }
+            } else {
+                value
+            }
+        };
+        if (0..routes.len()).any(|i| effective(i, 0) == drag.source as i32 && effective(i, 1) == target) {
+            self.status = "This modulation route already exists".into();
+            return;
+        }
+        let Some(i) = (0..routes.len()).find(|&i| effective(i, 0) == 0 || effective(i, 1) == 0) else {
+            self.status = "All modulation routes are in use".into();
+            return;
+        };
+        let [source, destination, amount] = routes[i];
+        let offset = i32::from(i < 4);
+        for (id, plain) in
+            [(source, (drag.source as i32 + offset) as f32), (destination, (target + offset) as f32), (amount, 0.5)]
+        {
+            self.edit(id, self.vals.plain_to_norm(id, plain));
+        }
+        self.status = "Modulation route added".into();
+    }
+
+    pub fn down(&mut self, x: f32, y: f32, right: bool, double: bool, _fine: bool) {
+        self.touch();
+        if let Some(dialog) = &mut self.dialog {
+            if !right {
+                let action = dialog.down(BODY, x, y, double);
+                self.dialog_action(action);
+            }
+            return;
+        }
+        if let Some(edit) = self.text_edit.take() {
+            self.accept_text(&edit.id, &edit.text);
+            return;
+        }
+        if self.menu.is_some_and(|m| !m.native) {
+            self.menu = None;
+        }
+        if let Some(menu) = self.menu {
+            let rect = self.menu_rect(menu);
+            if !right && rect.contains(x, y) && y >= rect.y + 4.0 {
+                let index = menu.scroll + ((y - rect.y - 4.0) / 25.0) as usize;
+                self.menu_pick(index);
+            } else {
+                self.menu = None;
+            }
+            return;
+        }
+        if right {
+            if self.page == Page::Matrix
+                && self.modulation.remove_point(x, y, self.body(), &self.state.params.shapes, &self.vals)
+            {
+                self.edited();
+                return;
+            }
+            if let Some(control) = self.control_at(x, y) {
+                self.request_text(control.id, x, y);
+            }
+            return;
+        }
+        if let Some(page) = Page::tab_at(x, y, SIZE.0 as f32) {
+            self.set_page(page);
+            return;
+        }
+        if Self::scope_button().contains(x, y) {
+            self.set_page(if self.page == Page::Scope { Page::Osc } else { Page::Scope });
+            return;
+        }
+        if Self::browser_button().contains(x, y) {
+            self.set_page(if self.page == Page::Browser { Page::Osc } else { Page::Browser });
+            return;
+        }
+        if Self::preset_prev().contains(x, y) {
+            self.step_preset(true);
+            return;
+        }
+        if Self::preset_next().contains(x, y) {
+            self.step_preset(false);
+            return;
+        }
+        if Self::preset_bar().contains(x, y) {
+            self.set_page(Page::Browser);
+            return;
+        }
+        for (i, source) in [1usize, 2, 5, 6].into_iter().enumerate() {
+            if self.source_button(i).contains(x, y) {
+                self.route_drag = Some(RouteDrag { source, x, y });
+                return;
+            }
+        }
+        match self.page {
+            Page::Browser => {
+                let action = self.browser.down(x, y, self.body(), &self.library);
+                self.browser_action(action);
+                return;
+            }
+            Page::Scope => return,
+            Page::Osc => {
+                if self.osc.click(x, y, self.body()) {
+                    self.wave_slot = None;
+                    return;
+                }
+                let bounds = self.osc.wave_bounds(self.body());
+                if bounds.contains(x, y) {
+                    let slot = self.current_slot();
+                    if let Some((table, revision)) = self.state.params.table.snapshot_slot(slot) {
+                        let action = self.wave.down(bounds, &table, self.vals.norm(self.position_id()), revision, x, y);
+                        self.wave_slot = Some(slot);
+                        self.wave_action(action);
+                        if !self.wave.captured() {
+                            self.wave_slot = None;
+                        }
+                    }
+                    return;
+                }
+            }
+            Page::Matrix => {
+                if self.modulation.click(x, y, self.body()) {
+                    return;
+                }
+                if self.modulation.pointer_down(x, y, self.body(), &self.state.params.shapes, &self.vals) {
+                    self.shape_at_drag = Some(self.state.params.shapes.snapshot());
+                    return;
+                }
+            }
+            Page::Fx => {
+                if let Some(edits) = self.effects.click(x, y, self.body(), &self.vals) {
+                    for (id, value) in edits {
+                        self.edit(id, value);
+                    }
+                    return;
+                }
+            }
+            Page::Global => {
+                for (i, section) in
+                    [GlobalSection::Voice, GlobalSection::Sources, GlobalSection::Warp].into_iter().enumerate()
+                {
+                    if self.global_tab(i).contains(x, y) {
+                        self.global = section;
+                        return;
+                    }
+                }
+            }
+            Page::Mix => (),
+        }
+        let Some(control) = self.control_at(x, y) else { return };
+        if double {
+            self.edit(control.id, self.vals.default_norm(control.id));
+            return;
+        }
+        match control.kind {
+            ControlKind::Choice(labels) => self.open_choice(control, labels),
+            ControlKind::Toggle => self.edit(control.id, if self.vals.norm(control.id) >= 0.5 { 0.0 } else { 1.0 }),
+            ControlKind::Knob => {
+                self.begin(control.id);
+                self.drag = Some(Drag { id: control.id, y });
+            }
+        }
+    }
+
+    pub fn move_to(&mut self, x: f32, y: f32, fine: bool) {
+        self.touch();
+        if self.dialog.is_some() {
+            return;
+        }
+        if let Some(drag) = &mut self.route_drag {
+            drag.x = x;
+            drag.y = y;
+            return;
+        }
+        if self.wave.captured() {
+            let action = self.wave.move_to(self.osc.wave_bounds(self.body()), x, y);
+            self.wave_action(action);
+            return;
+        }
+        if self.modulation.capturing() {
+            self.modulation.pointer_move(x, y, self.body());
+            return;
+        }
+        if let Some(Drag { id, y: previous }) = self.drag {
+            self.set_value(id, self.vals.norm(id) + (previous - y) / if fine { 1200.0 } else { 220.0 });
+            self.drag = Some(Drag { id, y });
+        }
+    }
+
+    pub fn up(&mut self) {
+        self.touch();
+        if self.dialog.is_some() {
+            return;
+        }
+        if let Some(drag) = self.route_drag.take() {
+            self.connect(drag);
+        }
+        if self.wave.captured() {
+            let action = self.wave.up();
+            self.wave_action(action);
+        }
+        self.wave_slot = None;
+        if self.modulation.capturing() {
+            if self.shape_at_drag == Some(self.state.params.shapes.snapshot()) {
+                if self.modulation.pointer_up(&self.state.params.shapes) {
+                    self.edited();
+                    self.status = "LFO curve updated".into();
+                }
+            } else {
+                self.modulation.cancel();
+                self.status = "LFO edit was superseded".into();
+            }
+        }
+        self.shape_at_drag = None;
+        if let Some(drag) = self.drag.take() {
+            self.end(drag.id);
+        }
+    }
+
+    pub fn wheel(&mut self, x: f32, y: f32, delta: f32, fine: bool) {
+        self.touch();
+        if let Some(dialog) = &mut self.dialog {
+            dialog.wheel(BODY, x, y, delta);
+            return;
+        }
+        if let Some(menu) = self.menu.as_mut().filter(|m| m.native) {
+            let max = menu.labels.len().saturating_sub(18);
+            if delta > 0.0 {
+                menu.scroll = menu.scroll.saturating_sub(1);
+            }
+            if delta < 0.0 {
+                menu.scroll = (menu.scroll + 1).min(max);
+            }
+            return;
+        }
+        if self.page == Page::Browser {
+            self.browser.wheel(delta);
+            return;
+        }
+        let Some(control) = self.control_at(x, y) else { return };
+        match control.kind {
+            ControlKind::Choice(labels) => {
+                let next = (self.vals.plain(control.id).round() as i32 + delta.signum() as i32)
+                    .clamp(0, labels.len().saturating_sub(1) as i32);
+                self.edit(control.id, self.vals.plain_to_norm(control.id, next as f32));
+            }
+            ControlKind::Toggle => self.edit(control.id, if delta > 0.0 { 1.0 } else { 0.0 }),
+            ControlKind::Knob => {
+                self.edit(control.id, self.vals.norm(control.id) + delta * if fine { 0.001 } else { 0.0125 })
+            }
+        }
+    }
+
+    fn captured(&self) -> bool {
+        self.drag.is_some() || self.route_drag.is_some() || self.wave.captured() || self.modulation.capturing()
+    }
+
+    fn shape_signature(&self) -> u64 {
+        shape_hash(&self.state.params.shapes.snapshot())
+    }
+
+    fn load_preset(&mut self, key: crate::hzum::PresetKey) {
+        let Some(entry) = self.library.get(&key).cloned() else {
+            self.status = "Preset not found".into();
+            return;
+        };
+        let params = self.state.params.clone();
+        let revision = params.table.revision();
+        let values = self.vals.signature();
+        let shapes = params.shapes.snapshot();
+        self.spawn_job("Preparing preset...", move || {
+            let name = entry.name().to_owned();
+            let registry = crate::hzum::WaveRegistry::new(&params);
+            let mut prepared =
+                crate::hzum::prepare_preset(entry.preset(), entry.resources(), &registry).map_err(|e| e.to_string())?;
+            // Missing slots in an older or partial preset use factory tables.
+            // Build the complete bank here, away from the editor thread.
+            let factory = crate::table::TableStore::default().snapshot();
+            let mut tables = std::array::from_fn(|_| factory.as_ref().clone());
+            for (slot, table) in std::mem::take(&mut prepared.tables) {
+                tables[slot.bank_index()] = table;
+            }
+            Ok(JobResult::Prepared(Box::new(PreparedJob {
+                preset: prepared,
+                key,
+                name,
+                revision,
+                values,
+                shapes,
+                tables,
+            })))
+        });
+    }
+
+    fn apply_prepared(&mut self, job: PreparedJob) {
+        let PreparedJob { preset, key, name, revision, values, shapes, tables } = job;
+        if self.state.params.table.revision() != revision
+            || self.state.params.shapes.snapshot() != shapes
+            || self.vals.signature() != values
+        {
+            self.status = "Preset was superseded by an edit".into();
+            return;
+        }
+        if let Err(error) = self.state.params.table.publish_slots_if_revision(tables, Some(revision)) {
+            self.status = format!("Preset resources: {error}");
+            return;
+        }
+        if let Err(error) = self.state.params.shapes.publish(preset.shapes.unwrap_or_default()) {
+            self.status = format!("Preset curves: {error}");
+            return;
+        }
+        for (id, value) in preset.params {
+            if self.vals.ptrs.contains_key(&id) && (self.vals.norm(&id) - value).abs() > 1e-6 {
+                self.edit(&id, value);
+            }
+        }
+        let identity = (
+            key.container_id,
+            key.preset_id,
+            name.clone(),
+            parameter_snapshot(&self.vals),
+            self.table_signature(),
+            self.shape_signature(),
+        );
+        *self.state.params.preset_identity.lock().expect("preset lock poisoned") = Some(identity);
+        self.edited();
+        self.status = format!("Loaded {name}");
+    }
+
+    fn save_preset(&mut self, path: PathBuf, replace: bool) {
+        let params = self.state.params.clone();
+        let values: std::collections::BTreeMap<_, _> =
+            self.vals.ptrs.keys().map(|id| (id.clone(), self.vals.norm(id))).collect();
+        let revision = params.table.revision();
+        let shapes = params.shapes.snapshot();
+        let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Hazeum Preset").to_owned();
+        self.spawn_job("Saving preset...", move || {
+            let check = || params.table.revision() == revision && params.shapes.snapshot() == shapes;
+            if !check() {
+                return Err("Preset changed before it could be saved".into());
+            }
+            let container_id = crate::hzum::new_id();
+            let meta = crate::hzum::PresetMeta { name: name.clone(), author: "Haze".into(), ..Default::default() };
+            let mut container = crate::hzum::Container::new(
+                container_id.clone(),
+                crate::hzum::ContainerMeta {
+                    name: name.clone(),
+                    app_version: env!("CARGO_PKG_VERSION").into(),
+                    ..Default::default()
+                },
+            );
+            let preset = crate::hzum::capture_preset_with(
+                &params,
+                crate::hzum::new_id(),
+                container_id,
+                meta,
+                &mut container.resources,
+                |id, value| values.get(id).copied().unwrap_or(value),
+            )
+            .map_err(|e| e.to_string())?;
+            container.presets.push(preset);
+            if !check() {
+                return Err("Preset changed while it was being captured".into());
+            }
+            let write = if replace { crate::hzum::write_atomic } else { crate::hzum::write_atomic_new };
+            write(&path, &container).map_err(|e| e.to_string())?;
+            Ok(JobResult::Saved(format!("Saved {name}")))
+        });
+    }
+
+    fn command(&self, x: f32, y: f32) -> Option<usize> {
+        let id = self.control_at(x, y)?.id;
+        self.state.params.param_map().iter().position(|(key, _, _)| key == id)
+    }
+
+    fn browser_key(&mut self, key: plugkit::inline::EditorKey) {
+        if self.page != Page::Browser {
+            return;
+        }
+        let action = self.browser.key(key, &self.library);
+        self.browser_action(action);
+        self.touch();
+    }
+
+    fn scope_revision(&self) -> u64 {
+        if self.page == Page::Scope {
+            (self.state.scope.position() / 2048)
+                .wrapping_add(self.state.scope.generation().rotate_left(32))
+                .wrapping_add(1 << 60)
+        } else {
+            0
+        }
+    }
+
+    fn stamp(&self, palette: &Palette) -> u64 {
+        self.vals.signature()
+            ^ self.state.params.table.revision().rotate_left(17)
+            ^ self.shape_signature().rotate_left(29)
+            ^ self.ui_revision.rotate_left(7)
+            ^ self.wave.revision().rotate_left(13)
+            ^ self.dialog.as_ref().map_or(0, |dialog| dialog.revision().rotate_left(23))
+            ^ u64::from(self.import.as_ref().is_some_and(|j| j.done.load(Ordering::Acquire))).rotate_left(59)
+            ^ self.scope_revision()
+            ^ (palette as *const Palette as usize as u64)
+    }
+
+    fn analyze_scope(&mut self) {
         self.last_scope_revision = self.scope_revision();
         self.last_scope_audible = self.state.scope.audible();
         use crate::scope::{HOP, WINDOW};
@@ -339,18 +1472,20 @@ impl View {
     fn paint_scope(&mut self, c: &mut Canvas, t: &Palette) {
         self.analyze_scope();
         let small = Font::new(10).bold();
-        c.text(small, 20.0, 55.0, t.text_dim, "STEREO SPECTROGRAM");
-        self.spectrogram.draw(c, Rect::new(18.0, 77.0, 624.0, 350.0), [t.sunken_dark, t.accent, t.text]);
-        c.text(small, 20.0, 440.0, t.text_dim, "SPECTRUM");
-        c.text(small, 340.0, 440.0, t.text_dim, "OSCILLOSCOPE");
-        let a = Rect::new(18.0, 461.0, 304.0, 179.0);
-        let b = Rect::new(338.0, 461.0, 304.0, 179.0);
-        c.fill_rect(a, t.sunken_dark);
-        c.fill_rect(b, t.sunken_dark);
+        c.text(small, 20.0, 98.0, t.text_dim, "STEREO SPECTROGRAM");
+        c_fill_scope(c, t, Rect::new(18.0, 118.0, 624.0, 310.0));
+        self.spectrogram.draw(c, Rect::new(18.0, 118.0, 624.0, 310.0), [t.sunken_dark, t.accent, t.text]);
+        c.text(small, 20.0, 445.0, t.text_dim, "SPECTRUM");
+        c.text(small, 340.0, 445.0, t.text_dim, "OSCILLOSCOPE");
+        let a = Rect::new(18.0, 466.0, 304.0, 200.0);
+        let b = Rect::new(338.0, 466.0, 304.0, 200.0);
+        c_fill_scope(c, t, a);
+        c_fill_scope(c, t, b);
         let rate = f32::from_bits(self.state.params.rate.load(Ordering::Relaxed));
+        let high = (rate * 0.49).clamp(21.0, 20000.0);
         let bins: [f32; 192] = std::array::from_fn(|i| {
-            let lo = visualization::log_frequency(i as f32 / 192.0, 20.0, (rate * 0.49).min(20000.0));
-            let hi = visualization::log_frequency((i + 1) as f32 / 192.0, 20.0, (rate * 0.49).min(20000.0));
+            let lo = visualization::log_frequency(i as f32 / 192.0, 20.0, high);
+            let hi = visualization::log_frequency((i + 1) as f32 / 192.0, 20.0, high);
             20.0 * self.spectra.iter().map(|s| s.band(lo, hi, rate)).fold(1e-8_f32, f32::max).log10()
         });
         visualization::spectrum_db(c, a.inset(6.0), &bins, -80.0, 0.0, t.accent);
@@ -358,717 +1493,192 @@ impl View {
         visualization::oscilloscope(c, b.inset(6.0), &self.scope_wave[1], t.text_dim.with_alpha(100));
     }
 
-    fn preset_bar() -> Rect {
-        Rect::new(230.0, 690.0, 412.0, 29.0)
-    }
-
-    fn preset_index(&self) -> Option<usize> {
-        self.preset.and_then(|(index, signature, table)| {
-            (signature == self.vals.signature() && table == self.state.params.table.revision()).then_some(index)
-        })
-    }
-
-    fn step_preset(&mut self, backwards: bool) {
-        use nih_plug::prelude::Params;
-        let count = crate::presets::FACTORY.len();
-        let index = match (self.preset_index(), backwards) {
-            (Some(i), true) => (i + count - 1) % count,
-            (Some(i), false) => (i + 1) % count,
-            (None, true) => count - 1,
-            (None, false) => 0,
-        };
-        let preset = &crate::presets::FACTORY[index];
-        let mut edits = Vec::new();
-        for (id, _, _) in self.state.params.param_map() {
-            let value = preset
-                .values
-                .iter()
-                .find(|(key, _)| *key == id)
-                .map_or_else(|| self.vals.default_norm(&id), |(_, plain)| self.vals.plain_to_norm(&id, *plain));
-            if (self.vals.norm(&id) - value).abs() > 1e-6 {
-                self.vals.edit(&id, value);
-                edits.push((id, value));
+    fn paint_menu(&self, c: &mut Canvas, t: &Palette, menu: ChoiceMenu) {
+        let rect = self.menu_rect(menu);
+        c.fill_rrect(rect, 6.0, t.window_body);
+        c.stroke_rrect(rect, 6.0, 1.0, t.text_dim);
+        let selected = self.vals.plain(menu.id).round() as usize;
+        for (row, label) in menu.labels.iter().enumerate().skip(menu.scroll).take(18) {
+            let y = rect.y + 4.0 + (row - menu.scroll) as f32 * 25.0;
+            let r = Rect::new(rect.x + 4.0, y, rect.w - 8.0, 24.0);
+            if row == selected {
+                c.fill_rrect(r, 4.0, t.accent_dim);
             }
+            c.text(Font::new(11), r.x + 7.0, r.y + 5.0, t.text, label);
         }
-        self.state.params.table.restore_factory();
-        self.table_changed = true;
-        self.preset_edits = Some(edits);
-        self.preset = Some((index, self.vals.signature(), self.state.params.table.revision()));
-    }
-
-    fn take_preset_edits(&mut self) -> Option<Vec<(String, f32)>> {
-        self.preset_edits.take()
-    }
-
-    fn effects_control(i: usize) -> Rect {
-        let (column, y) = if i < 3 { (i, 105.0) } else { (i - 3, 345.0) };
-        Rect::new(18.0 + column as f32 * 156.0, y, 148.0, 130.0)
-    }
-
-    fn source_button(i: usize) -> Rect {
-        Rect::new(18.0 + i as f32 * 102.0, 690.0, 94.0, 29.0)
-    }
-
-    fn route_target(&self, x: f32, y: f32) -> Option<i32> {
-        if self.matrix_page || self.effects_page || self.scope_page {
-            return None;
-        }
-        let (i, _) = CONTROLS.iter().enumerate().find(|(i, _)| Self::control(*i).contains(x, y))?;
-        match CONTROLS[i].0 {
-            "position" => Some(1),
-            "level" => Some(3),
-            "cutoff" => Some(5),
-            "mod-depth" => Some(6),
-            "warp-amount" => Some(7),
-            _ => None,
-        }
-    }
-
-    fn connect(&mut self, drag: RouteDrag) {
-        let Some(target) = self.route_target(drag.x, drag.y) else { return };
-        let source = drag.source as i32 + 1;
-        if ROUTE_IDS
-            .iter()
-            .any(|ids| self.vals.plain(ids[0]) as i32 == source && self.vals.plain(ids[1]) as i32 == target)
-        {
-            self.status = "This modulation route already exists".into();
-            return;
-        }
-        let Some(ids) =
-            ROUTE_IDS.iter().find(|ids| self.vals.plain(ids[0]) as i32 == 0 || self.vals.plain(ids[1]) as i32 == 0)
-        else {
-            self.status = "All modulation routes are in use".into();
-            return;
-        };
-        let edits = [(ids[0], source as f32 / 4.0), (ids[1], target as f32 / 7.0), (ids[2], 0.75)];
-        for (id, value) in edits {
-            self.set(id, value, true);
-        }
-        self.route_edits = Some(edits);
-        self.status = "Modulation route added".into();
-    }
-
-    fn take_route_edits(&mut self) -> Option<[(&'static str, f32); 3]> {
-        self.route_edits.take()
-    }
-
-    fn cancel_route(&mut self) {
-        self.route_drag = None;
-    }
-
-    fn matrix_control(i: usize) -> Rect {
-        if i < 4 {
-            Rect::new(18.0 + i as f32 * 156.0, 72.0, 148.0, 91.0)
-        } else {
-            let row = (i - 4) / 3;
-            let col = (i - 4) % 3;
-            let (x, w) = [(18.0, 175.0), (201.0, 199.0), (408.0, 234.0)][col];
-            Rect::new(x, 324.0 + row as f32 * 81.0, w, 69.0)
-        }
-    }
-
-    fn active_controls(&self) -> &'static [(&'static str, &'static str)] {
-        if self.scope_page {
-            &[]
-        } else if self.effects_page {
-            &EFFECT_CONTROLS
-        } else if self.matrix_page {
-            &MATRIX_CONTROLS
-        } else {
-            &CONTROLS
-        }
-    }
-
-    fn control_rect(&self, i: usize) -> Rect {
-        if self.effects_page {
-            Self::effects_control(i)
-        } else if self.matrix_page {
-            Self::matrix_control(i)
-        } else {
-            Self::control(i)
-        }
-    }
-
-    fn frame(i: usize) -> Rect {
-        Rect::new(485.0 + (i % 2) as f32 * 77.0, 100.0 + (i / 2) as f32 * 39.0, 72.0, 34.0)
-    }
-
-    fn plot() -> Rect {
-        Rect::new(30.0, 86.0, 428.0, 139.0)
-    }
-
-    fn open_button() -> Rect {
-        Rect::new(490.0, 209.0, 142.0, 24.0)
-    }
-
-    fn size_button() -> Rect {
-        Rect::new(490.0, 182.0, 142.0, 23.0)
-    }
-
-    fn frame_size(&self) -> usize {
-        256usize << (self.vals.plain("frame-size") as usize).min(4)
-    }
-
-    fn take_open_request(&mut self) -> bool {
-        std::mem::take(&mut self.open_requested)
-    }
-
-    fn open_path(&mut self, path: PathBuf) {
-        if self.import.is_some() {
-            return;
-        }
-        let state = self.state.clone();
-        let size = self.frame_size();
-        let revision = state.params.table.revision();
-        let done = Arc::new(AtomicBool::new(false));
-        let result = Arc::new(Mutex::new(None));
-        let (done_worker, result_worker, wake) = (done.clone(), result.clone(), self.wake.clone());
-        let thread = std::thread::Builder::new().name("hazeum-import".into()).spawn(move || {
-            let result = crate::import::load(&path, size).and_then(|table| {
-                if state.params.table.publish_if_revision(table, Some(revision)) {
-                    Ok(())
-                } else {
-                    Err("The wavetable changed during import".into())
-                }
-            });
-            *result_worker.lock().expect("import result poisoned") = Some(result);
-            done_worker.store(true, Ordering::Release);
-            wake();
-        });
-        match thread {
-            Ok(thread) => {
-                self.status = "Importing...".into();
-                self.import = Some(ImportJob { done, result, thread });
-            }
-            Err(e) => self.status = format!("Import failed: {e}"),
-        }
-    }
-
-    fn poll_import(&mut self) {
-        if !self.import.as_ref().is_some_and(|job| job.done.load(Ordering::Acquire)) {
-            return;
-        }
-        let job = self.import.take().unwrap();
-        let joined = job.thread.join();
-        let result = job.result.lock().expect("import result poisoned").take();
-        match (joined, result) {
-            (Ok(()), Some(Ok(()))) => {
-                self.table_changed = true;
-                self.status = "Wavetable imported".into();
-            }
-            (Ok(()), Some(Err(e))) => self.status = format!("Import failed: {e}"),
-            _ => self.status = "Import failed".into(),
-        }
-    }
-
-    fn draw_button() -> Rect {
-        Rect::new(348.0, 62.0, 41.0, 19.0)
-    }
-
-    fn frame_index(i: usize, count: usize) -> usize {
-        if count <= 1 { 0 } else { i * (count - 1) / (count.min(4) - 1) }
-    }
-
-    fn stroke_point(stroke: &mut Stroke, x: f32, y: f32) {
-        let plot = Self::plot();
-        let index = (((x - plot.x) / plot.w).clamp(0.0, 1.0) * (stroke.points.len() - 1) as f32).round() as usize;
-        let value = ((plot.cy() - y) / (plot.h * 0.43)).clamp(-1.0, 1.0);
-        let previous = stroke.previous;
-        let old = stroke.points[previous];
-        let (a, b) = (previous.min(index), previous.max(index));
-        for (offset, point) in stroke.points[a..=b].iter_mut().enumerate() {
-            let i = a + offset;
-            let mix = if a == b { 1.0 } else { (i as f32 - previous as f32) / (index as f32 - previous as f32) };
-            *point = old + (value - old) * mix;
-        }
-        stroke.previous = index;
-    }
-
-    fn mode_button(three_d: bool) -> Rect {
-        Rect::new(if three_d { 426.0 } else { 393.0 }, 62.0, 29.0, 19.0)
-    }
-
-    fn command(&self, x: f32, y: f32) -> Option<usize> {
-        if Self::quality_button().contains(x, y) {
-            return self.state.params.param_map().iter().position(|(key, _, _)| key == "oversampling");
-        }
-        let id = self.active_controls().iter().enumerate().find(|(i, _)| self.control_rect(*i).contains(x, y))?.1.0;
-        self.vals.ptrs.keys().find(|key| key.as_str() == id)?;
-        self.state.params.param_map().iter().position(|(key, _, _)| key == id)
-    }
-
-    fn set(&mut self, id: &'static str, value: f32, gesture: bool) {
-        let value = value.clamp(0.0, 1.0);
-        if gesture {
-            self.vals.edit(id, value);
-        } else {
-            self.vals.set(id, value);
-        }
-        self.last_edit = Some((id, value));
-    }
-
-    pub fn down(&mut self, x: f32, y: f32, right: bool, double: bool, _fine: bool) {
-        self.last_edit = None;
-        if right {
-            return;
-        }
-        if Self::quality_button().contains(x, y) {
-            self.set("oversampling", ((self.vals.plain("oversampling") as i32 + 1) % 3) as f32 / 2.0, true);
-            return;
-        }
-        if Self::scope_button().contains(x, y) {
-            self.set_scope(!self.scope_page);
-            self.matrix_page = false;
-            self.effects_page = false;
-            return;
-        }
-        if Self::matrix_button().contains(x, y) {
-            self.set_scope(false);
-            self.matrix_page = !self.matrix_page;
-            self.effects_page = false;
-            return;
-        }
-        if Self::effects_button().contains(x, y) {
-            self.set_scope(false);
-            self.effects_page = !self.effects_page;
-            self.matrix_page = false;
-            return;
-        }
-        if Self::preset_bar().contains(x, y) {
-            self.step_preset(x < Self::preset_bar().x + 38.0);
-            return;
-        }
-        if self.scope_page {
-            return;
-        }
-        if self.matrix_page || self.effects_page {
-            self.down_controls(x, y, double);
-            return;
-        }
-        for source in 0..2 {
-            if Self::source_button(source).contains(x, y) {
-                self.route_drag = Some(RouteDrag { source, x, y });
-                return;
-            }
-        }
-        if Self::open_button().contains(x, y) {
-            if self.import.is_none() {
-                self.open_requested = true;
-            }
-            return;
-        }
-        if Self::size_button().contains(x, y) {
-            if self.import.is_none() {
-                let next = (self.vals.plain("frame-size") as u32 + 1) % 5;
-                self.set("frame-size", next as f32 / 4.0, true);
-            }
-            return;
-        }
-        if Self::draw_button().contains(x, y) {
-            self.draw_mode = !self.draw_mode;
-            if self.draw_mode {
-                self.three_d = false;
-                let count = self.state.params.table.snapshot().len();
-                let last = (count - 1).max(1) as f32;
-                let position = (self.vals.norm("position") * last).round() / last;
-                self.set("position", position, true);
-            }
-            return;
-        }
-        if self.draw_mode && Self::plot().contains(x, y) {
-            let table = self.state.params.table.snapshot();
-            let position = self.vals.norm("position");
-            let frame = (position * (table.len() - 1) as f32).round() as usize;
-            if let Some(points) = table.frame(frame) {
-                let index = (((x - Self::plot().x) / Self::plot().w).clamp(0.0, 1.0) * (points.len() - 1) as f32)
-                    .round() as usize;
-                let mut stroke = Stroke { frame, points: points.to_vec(), previous: index };
-                Self::stroke_point(&mut stroke, x, y);
-                self.stroke = Some(stroke);
-            }
-            return;
-        }
-        for three_d in [false, true] {
-            if Self::mode_button(three_d).contains(x, y) {
-                self.three_d = three_d;
-                if three_d {
-                    self.draw_mode = false;
-                }
-                return;
-            }
-        }
-        let table = self.state.params.table.snapshot();
-        for i in 0..table.len().min(4) {
-            if Self::frame(i).contains(x, y) {
-                let position = Self::frame_index(i, table.len()) as f32 / (table.len() - 1).max(1) as f32;
-                self.set("position", position, true);
-                return;
-            }
-        }
-        self.down_controls(x, y, double);
-    }
-
-    fn down_controls(&mut self, x: f32, y: f32, double: bool) {
-        for (i, &(id, _)) in self.active_controls().iter().enumerate() {
-            if self.control_rect(i).contains(x, y) {
-                if let Some(count) = choices(id).filter(|_| !double) {
-                    let next = (self.vals.plain(id) as i32 + 1) % count;
-                    self.set(id, next as f32 / (count - 1) as f32, true);
-                } else if double {
-                    self.set(id, self.vals.default_norm(id), true);
-                } else {
-                    self.vals.begin(id);
-                    self.drag = Some(Drag { id, y });
-                }
-                return;
-            }
-        }
-    }
-
-    pub fn move_to(&mut self, x: f32, y: f32, fine: bool) {
-        self.last_edit = None;
-        if let Some(drag) = self.route_drag.as_mut() {
-            drag.x = x;
-            drag.y = y;
-            return;
-        }
-        if let Some(stroke) = self.stroke.as_mut() {
-            Self::stroke_point(stroke, x, y);
-            return;
-        }
-        if let Some(Drag { id, y: previous }) = self.drag {
-            self.set(id, self.vals.norm(id) + (previous - y) / if fine { 1200.0 } else { 220.0 }, false);
-            self.drag = Some(Drag { id, y });
-        }
-    }
-
-    pub fn up(&mut self) {
-        self.last_edit = None;
-        if let Some(drag) = self.route_drag.take() {
-            self.connect(drag);
-        }
-        if let Some(drag) = self.drag.take() {
-            self.vals.end(drag.id);
-        }
-        if let Some(stroke) = self.stroke.take() {
-            self.table_changed |= self.state.params.table.edit_frame(stroke.frame, &stroke.points).is_ok();
-        }
-    }
-
-    fn take_table_change(&mut self) -> bool {
-        std::mem::take(&mut self.table_changed)
-    }
-
-    pub fn wheel(&mut self, x: f32, y: f32, delta: f32, fine: bool) {
-        self.last_edit = None;
-        if Self::quality_button().contains(x, y) {
-            let next = (self.vals.plain("oversampling") as i32 + delta.signum() as i32).clamp(0, 2);
-            self.set("oversampling", next as f32 / 2.0, true);
-            return;
-        }
-        for (i, &(id, _)) in self.active_controls().iter().enumerate() {
-            if self.control_rect(i).contains(x, y) {
-                if let Some(count) = choices(id) {
-                    let next = (self.vals.plain(id) as i32 + delta.signum() as i32).clamp(0, count - 1);
-                    self.set(id, next as f32 / (count - 1) as f32, true);
-                } else {
-                    self.set(id, self.vals.norm(id) + delta * if fine { 0.001 } else { 0.0125 }, true);
-                }
-                return;
-            }
-        }
-    }
-
-    fn stamp(&self, palette: &Palette) -> u64 {
-        self.vals.signature()
-            ^ self.state.params.table.revision()
-            ^ u64::from(self.import.as_ref().is_some_and(|j| j.done.load(Ordering::Acquire)))
-            ^ (u64::from(self.matrix_page) << 62)
-            ^ (u64::from(self.effects_page) << 61)
-            ^ self.scope_revision()
-            ^ (palette as *const Palette as usize as u64)
-    }
-
-    fn scope_revision(&self) -> u64 {
-        if self.scope_page {
-            (self.state.scope.position() / 2048)
-                .wrapping_add(self.state.scope.generation().rotate_left(32))
-                .wrapping_add(1 << 60)
-        } else {
-            0
-        }
-    }
-
-    fn paint_matrix(&self, c: &mut Canvas, t: &Palette) {
-        let small = Font::new(10);
-        let text = Font::new(12);
-        c.text(small.bold(), 20.0, 53.0, t.text_dim, "PER-VOICE LFOs");
-        for (i, &(id, label)) in MATRIX_CONTROLS[..4].iter().enumerate() {
-            let r = Self::matrix_control(i);
-            c.fill_rrect(r, 7.0, t.sunken_dark);
-            if choices(id).is_some() {
-                c.fill_rrect(Rect::new(r.x + 8.0, r.y + 7.0, r.w - 16.0, 31.0), 5.0, t.accent_dim);
-                c.text_center(text.bold(), Rect::new(r.x, r.y + 7.0, r.w, 31.0), t.text, &self.vals.text(id));
-            } else {
-                ui::kit::eq::arc_knob(
-                    c,
-                    r.cx(),
-                    r.y + 25.0,
-                    17.0,
-                    self.vals.norm(id),
-                    t.accent,
-                    ui::kit::State::default(),
-                );
-                c.text_center(small, Rect::new(r.x, r.y + 69.0, r.w, 15.0), t.text_dim, &self.vals.text(id));
-            }
-            c.text_center(small.bold(), Rect::new(r.x, r.y + 45.0, r.w, 16.0), t.text, label);
-        }
-        for (i, id) in ["lfo1_wave", "lfo2_wave"].iter().enumerate() {
-            let r = Rect::new(18.0 + i as f32 * 312.0, 171.0, 304.0, 98.0);
-            c.fill_rrect(r, 7.0, t.sunken_dark);
-            let plot = r.inset(9.0);
-            c.line(plot.x, plot.cy(), plot.right(), plot.cy(), 1.0, t.text_dim.with_alpha(65));
-            let wave = crate::matrix::Wave::from_index(self.vals.plain(id) as i32);
-            visualization::plot_curve(c, plot, 129, 1.7, t.accent, |p| 0.5 + wave.sample(f64::from(p) % 1.0) * 0.42);
-        }
-        c.text(small.bold(), 20.0, 286.0, t.text_dim, "MODULATION ROUTES");
-        c.text(small, 408.0, 286.0, t.text_dim, "Drag amount vertically or use the wheel");
-        for (i, &(id, label)) in MATRIX_CONTROLS.iter().enumerate().skip(4) {
-            let r = Self::matrix_control(i);
-            c.fill_rrect(r, 6.0, t.sunken_dark);
-            c.text(small.bold(), r.x + 9.0, r.y + 6.0, t.text_dim, label);
-            if choices(id).is_some() {
-                let button = Rect::new(r.x + 7.0, r.y + 24.0, r.w - 14.0, 34.0);
-                c.fill_rrect(button, 5.0, t.accent_dim);
-                c.text_center(text.bold(), button, t.text, &self.vals.text(id));
-            } else {
-                let bar = Rect::new(r.x + 9.0, r.y + 32.0, r.w - 18.0, 6.0);
-                c.fill_rrect(bar, 3.0, t.window_body);
-                let x = bar.x + self.vals.norm(id) * bar.w;
-                c.fill_rrect(Rect::new(x - 3.0, bar.y - 3.0, 6.0, 12.0), 3.0, t.accent);
-                c.text_center(small, Rect::new(r.x, r.y + 45.0, r.w, 16.0), t.text, &self.vals.text(id));
-            }
-        }
-    }
-
-    fn paint_effects(&self, c: &mut Canvas, t: &Palette) {
-        let small = Font::new(10);
-        let text = Font::new(12);
-        for (title, y) in [("STEREO CHORUS", 69.0), ("FEEDBACK DELAY", 309.0)] {
-            c.text(text.bold(), 20.0, y, t.text_dim, title);
-        }
-        for (i, &(id, label)) in EFFECT_CONTROLS.iter().enumerate() {
-            let r = Self::effects_control(i);
-            c.fill_rrect(r, 8.0, t.sunken_dark);
-            if choices(id).is_some() {
-                let button = Rect::new(r.x + 10.0, r.y + 22.0, r.w - 20.0, 38.0);
-                c.fill_rrect(button, 5.0, t.accent_dim);
-                c.text_center(text.bold(), button, t.text, &self.vals.text(id));
-            } else {
-                ui::kit::eq::arc_knob(
-                    c,
-                    r.cx(),
-                    r.y + 45.0,
-                    27.0,
-                    self.vals.norm(id),
-                    t.accent,
-                    ui::kit::State::default(),
-                );
-                c.text_center(small, Rect::new(r.x, r.y + 99.0, r.w, 17.0), t.text_dim, &self.vals.text(id));
-            }
-            c.text_center(text.bold(), Rect::new(r.x, r.y + 76.0, r.w, 18.0), t.text, label);
-        }
-        c.text(small, 20.0, 519.0, t.text_dim, "Set each mix to zero to bypass its effect.");
-    }
-
-    fn filter_response(&self, c: &mut Canvas, t: &Palette) {
-        use crate::filter::{magnitude, Mode};
-        let r = Rect::new(338.0, 459.0, 304.0, 87.0);
-        c.fill_rrect(r, 7.0, t.sunken_dark);
-        let plot = r.inset(8.0);
-        let rate = f64::from(f32::from_bits(self.state.params.rate.load(Ordering::Relaxed)));
-        let mode = Mode::from_index(self.vals.plain("filter-mode") as i32);
-        let cutoff = self.vals.plain("cutoff");
-        let q = self.vals.plain("resonance");
-        let y_of = |db: f64| plot.bottom() - ((db.clamp(-48.0, 30.0) + 48.0) / 78.0) as f32 * plot.h;
-        for db in [-48.0, -24.0, 0.0, 24.0] {
-            let y = y_of(db);
-            c.line(plot.x, y, plot.right(), y, 1.0, t.text_dim.with_alpha(if db == 0.0 { 85 } else { 35 }));
-        }
-        let high = if rate.is_nan() { 20000.0 } else { (rate * 0.45).clamp(21.0, 20000.0) };
-        visualization::plot_curve(c, plot, 193, 1.7, t.accent, |p| {
-            let hz = 20.0 * (high / 20.0).powf(f64::from(p));
-            let db = 20.0 * magnitude(mode, cutoff, q, rate, hz).max(1e-9).log10();
-            ((db.clamp(-48.0, 30.0) + 48.0) / 78.0) as f32
-        });
     }
 
     pub fn paint(&mut self, c: &mut Canvas, t: &Palette) {
         self.poll_import();
         self.vals.expire();
         c.begin_frame(None);
-        let small = Font::new(10);
-        let text = Font::new(12);
-        let well = t.sunken_dark;
-        let ink = t.text;
-        let dim = t.text_dim;
-        let accent = t.accent;
-        c.clear(t.window_body.mix(well, 0.3));
-        c.text(Font::condensed(30, 0).bold(), 18.0, 10.0, ink, "Hazeum");
-        let scope = Self::scope_button();
-        c.fill_rrect(scope, 5.0, if self.scope_page { t.accent_dim } else { t.window_body });
-        c.text_center(small.bold(), scope, ink, "Scope");
-        let effects = Self::effects_button();
-        c.fill_rrect(effects, 5.0, if self.effects_page { t.accent_dim } else { t.window_body });
-        c.text_center(text.bold(), effects, ink, if self.effects_page { "Oscillator" } else { "Effects" });
-        let quality = Self::quality_button();
-        c.fill_rrect(quality, 5.0, t.window_body);
-        c.text_center(small.bold(), quality, ink, &format!("Quality  {}", self.vals.text("oversampling")));
-        let button = Self::matrix_button();
-        c.fill_rrect(button, 5.0, if self.matrix_page { t.accent_dim } else { t.window_body });
-        c.text_center(text.bold(), button, ink, if self.matrix_page { "Oscillator" } else { "Mod matrix" });
-        let preset = Self::preset_bar();
-        c.fill_rrect(preset, 5.0, t.window_body);
-        c.text_center(text.bold(), Rect::new(preset.x, preset.y, 38.0, preset.h), ink, "<");
-        c.text_center(text.bold(), Rect::new(preset.right() - 38.0, preset.y, 38.0, preset.h), ink, ">");
-        let name = self.preset_index().map_or("Custom", |i| crate::presets::FACTORY[i].name);
-        c.text_center(
-            text.bold(),
-            Rect::new(preset.x + 38.0, preset.y, preset.w - 76.0, preset.h),
-            ink,
-            &format!("Preset  /  {name}"),
-        );
-        if self.scope_page {
-            self.paint_scope(c, t);
-            return;
+        c.clear(t.window_body.mix(t.sunken_dark, 0.3));
+        c.text(Font::condensed(30, 0).bold(), 18.0, 8.0, t.text, "Hazeum");
+        let small = Font::new(11).bold();
+        for (rect, label, active) in [
+            (Self::preset_prev(), "‹".to_owned(), false),
+            (Self::preset_bar(), self.preset_caption(), self.page == Page::Browser),
+            (Self::preset_next(), "›".to_owned(), false),
+            (Self::browser_button(), "Browser".to_owned(), self.page == Page::Browser),
+            (Self::scope_button(), "Scope".to_owned(), self.page == Page::Scope),
+        ] {
+            c.fill_rrect(rect, 5.0, if active { t.accent_dim } else { t.window_body });
+            c.text_center(small, rect, t.text, &label);
         }
-        if self.matrix_page {
-            self.paint_matrix(c, t);
-            return;
+        for (i, (page, label)) in Page::MAIN.iter().enumerate() {
+            let r = Page::tab(i, SIZE.0 as f32);
+            c.fill_rrect(r, 5.0, if self.page == *page { t.accent_dim } else { t.window_body });
+            c.text_center(Font::new(12).bold(), r, if self.page == *page { t.text } else { t.text_dim }, label);
         }
-        if self.effects_page {
-            self.paint_effects(c, t);
-            return;
-        }
-        let wave = Rect::new(18.0, 58.0, 453.0, 182.0);
-        c.fill_rrect(wave, 9.0, well);
-        c.fill_rrect(Rect::new(481.0, 58.0, 161.0, 182.0), 9.0, well);
-        c.text(small.bold(), 29.0, 65.0, dim, "FRAME MORPH");
-        let draw = Self::draw_button();
-        c.fill_rrect(draw, 4.0, if self.draw_mode { t.accent_dim } else { t.window_body });
-        c.text_center(small.bold(), draw, if self.draw_mode { ink } else { dim }, "Draw");
-        for three_d in [false, true] {
-            let r = Self::mode_button(three_d);
-            let selected = self.three_d == three_d;
-            c.fill_rrect(r, 4.0, if selected { t.accent_dim } else { t.window_body });
-            c.text_center(small.bold(), r, if selected { ink } else { dim }, if three_d { "3D" } else { "2D" });
-        }
-        c.text(small.bold(), 492.0, 71.0, dim, "FRAME SELECT");
-        let plot = Self::plot();
-        let table = self.state.params.table.snapshot();
-        for k in 1..4 {
-            let y = plot.y + plot.h * k as f32 / 4.0;
-            c.line(plot.x, y, plot.right(), y, 1.0, dim.with_alpha(40));
-        }
-        for k in 1..8 {
-            let x = plot.x + plot.w * k as f32 / 8.0;
-            c.line(x, plot.y, x, plot.bottom(), 1.0, dim.with_alpha(35));
-        }
-        c.line(plot.x, plot.cy(), plot.right(), plot.cy(), 1.0, dim.with_alpha(90));
-        let position = self.vals.norm("position");
-        c.push_clip(plot);
-        if self.three_d {
-            // Project the bank's frames from back to front. The selected morph is drawn last.
-            let layers = table.len().clamp(1, 12);
-            for layer in (0..=layers).rev() {
-                let depth = layer as f32 / layers as f32;
-                let p = if layer == 0 { position } else { (layer - 1) as f32 / (layers - 1).max(1) as f32 };
-                let reader = table.reader(f64::from(p), 0.0, 48000.0);
-                let r = Rect::new(plot.x + 44.0 * depth, plot.y - 22.0 * depth + 22.0, plot.w - 48.0, plot.h - 28.0);
-                visualization::plot_curve(
-                    c,
-                    r,
-                    257,
-                    if layer == 0 { 1.8 } else { 1.0 },
-                    if layer == 0 { accent } else { dim.with_alpha(120) },
-                    |p| 0.5 + reader.sample(f64::from(p)) * 0.43,
-                );
+        let b = self.body();
+        match self.page {
+            Page::Osc => {
+                self.osc.paint(c, t, &self.vals, b);
+                if let Some((table, revision)) = self.state.params.table.snapshot_slot(self.current_slot()) {
+                    self.wave.paint(
+                        c,
+                        t,
+                        self.osc.wave_bounds(b),
+                        (&table, revision),
+                        self.vals.norm(self.position_id()),
+                        self.frame_size(),
+                    );
+                }
             }
-        } else {
-            let reader = table.reader(f64::from(position), 0.0, 48000.0);
-            visualization::plot_curve(c, plot, 513, 1.8, accent, |p| {
-                let phase = f64::from(p);
-                let value = self.stroke.as_ref().map_or_else(
-                    || reader.sample(phase),
-                    |stroke| stroke.points[(phase * (stroke.points.len() - 1) as f64).round() as usize],
-                );
-                0.5 + value * 0.43
-            });
-        }
-        c.pop_clip();
-        for i in 0..table.len().min(4) {
-            let r = Self::frame(i);
-            let frame = Self::frame_index(i, table.len());
-            let chosen = (position * (table.len() - 1) as f32).round() as usize == frame;
-            c.fill_rrect(r, 5.0, if chosen { t.accent_dim } else { t.window_body });
-            c.text_center(small.bold(), r, if chosen { ink } else { dim }, &format!("Frame {}", frame + 1));
-        }
-        let size = Self::size_button();
-        c.fill_rrect(size, 5.0, t.window_body);
-        c.text_center(small.bold(), size, ink, &format!("Frame size: {}", self.frame_size()));
-        let open = Self::open_button();
-        c.fill_rrect(open, 5.0, t.accent_dim);
-        c.text_center(small.bold(), open, ink, if self.import.is_some() { "Importing..." } else { "Import audio..." });
-        c.text(small.bold(), 20.0, 444.0, dim, "VOICE FILTER");
-        c.text(small.bold(), 20.0, 556.0, dim, "OSCILLATOR MODULATION / VOICES");
-        for (i, &(id, label)) in CONTROLS.iter().enumerate() {
-            let r = Self::control(i);
-            let value = self.vals.norm(id);
-            if choices(id).is_some() {
-                c.fill_rrect(Rect::new(r.x + 3.0, r.y + 9.0, r.w - 6.0, 31.0), 6.0, t.accent_dim);
-                c.text_center(small.bold(), Rect::new(r.x, r.y + 9.0, r.w, 31.0), ink, &self.vals.text(id));
-            } else {
-                ui::kit::eq::arc_knob(c, r.cx(), r.y + 24.0, 17.0, value, accent, ui::kit::State::default());
-                c.text_center(small, Rect::new(r.x, r.y + 64.0, r.w, 15.0), dim, &self.vals.text(id));
+            Page::Mix => {
+                let rate = f64::from(f32::from_bits(self.state.params.rate.load(Ordering::Relaxed)));
+                self.filters.paint(c, t, &self.vals, b, rate);
             }
-            c.text_center(text.bold(), Rect::new(r.x, r.y + 47.0, r.w, 16.0), ink, label);
+            Page::Fx => self.effects.paint(c, t, &self.vals, b),
+            Page::Matrix => self.modulation.paint(c, t, &self.vals, b, &self.state.params.shapes),
+            Page::Global => {
+                for (i, (section, label)) in [
+                    (GlobalSection::Voice, "Voice"),
+                    (GlobalSection::Sources, "Sub & noise"),
+                    (GlobalSection::Warp, "Modulation & warp"),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let r = self.global_tab(i);
+                    c.fill_rrect(r, 5.0, if section == self.global { t.accent_dim } else { t.window_body });
+                    c.text_center(small, r, t.text, label);
+                }
+            }
+            Page::Browser => self.browser.paint(c, t, b, &self.library),
+            Page::Scope => self.paint_scope(c, t),
         }
-        self.filter_response(c, t);
-        for source in 0..2 {
-            let r = Self::source_button(source);
+        paint_controls(c, t, &self.vals, &self.controls());
+        c.text(Font::new(10), 18.0, 696.0, t.text_dim, &self.status);
+        for (i, source) in [1usize, 2, 5, 6].into_iter().enumerate() {
+            let name = mod_page::source_items()[source];
+            let r = self.source_button(i);
             c.fill_rrect(
                 r,
                 5.0,
                 if self.route_drag.is_some_and(|d| d.source == source) { t.accent_dim } else { t.window_body },
             );
-            c.text_center(text.bold(), r, ink, if source == 0 { "LFO 1" } else { "LFO 2" });
+            c.text_center(small, r, t.text, name);
         }
-        if let Some(drag) = self.route_drag {
-            let target = self.route_target(drag.x, drag.y);
-            for (i, _) in CONTROLS.iter().enumerate() {
-                let r = Self::control(i);
-                if self.route_target(r.cx(), r.cy()).is_some() {
-                    c.stroke_rrect(
-                        r.inset(2.0),
-                        7.0,
-                        1.5,
-                        if self.route_target(r.cx(), r.cy()) == target { accent } else { dim },
-                    );
-                }
-            }
-            let source = Self::source_button(drag.source);
-            c.line(source.cx(), source.cy(), drag.x, drag.y, 2.0, accent);
+        if let Some(drag) = self.route_drag
+            && let Some(i) = [1, 2, 5, 6].iter().position(|s| *s == drag.source)
+        {
+            let r = self.source_button(i);
+            c.line(r.cx(), r.cy(), drag.x, drag.y, 2.0, t.accent);
         }
-        if !self.status.is_empty() {
-            c.text_clip(small, 18.0, 666.0, 624.0, dim, &self.status);
+        if let Some(menu) = self.menu.filter(|m| m.native) {
+            self.paint_menu(c, t, menu);
+        }
+        if let Some(edit) = &self.text_edit {
+            let r = Rect::new(130.0, 311.0, 400.0, 100.0);
+            c.fill_rrect(r, 8.0, t.window_body);
+            c.stroke_rrect(r, 8.0, 1.5, t.accent);
+            c.text(small, r.x + 14.0, r.y + 10.0, t.text_dim, &edit.id);
+            let field = Rect::new(r.x + 14.0, r.y + 32.0, r.w - 28.0, 34.0);
+            c.fill_rrect(field, 5.0, if edit.selected { t.accent_dim } else { t.sunken_dark });
+            c.text(Font::new(14), field.x + 8.0, field.y + 8.0, t.text, &edit.text);
+            c.text(Font::new(10), r.x + 14.0, r.y + 77.0, t.text_dim, "Enter to apply · Esc to cancel");
+        }
+        if let Some(dialog) = &self.dialog {
+            dialog.paint(c, t, self.body());
         }
     }
 }
 
+fn c_fill_scope(c: &mut Canvas, t: &Palette, r: Rect) {
+    c.fill_rrect(r, 5.0, t.sunken_dark);
+}
+
+fn canonical_value(ptr: ParamPtr, value: f32) -> f32 {
+    // SAFETY: the caller holds the owning parameters for the lifetime of this call.
+    unsafe {
+        match ptr {
+            ParamPtr::BoolParam(_) => {
+                if value >= 0.5 {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
+            _ => ptr.preview_normalized(ptr.preview_plain(value)),
+        }
+    }
+}
+
+fn parameter_snapshot(vals: &Vals) -> Vec<(String, f32)> {
+    let mut values: Vec<_> =
+        vals.ptrs.iter().map(|(id, ptr)| (id.clone(), canonical_value(*ptr, vals.norm(id)))).collect();
+    values.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+    values
+}
+
+fn matches_parameters(vals: &Vals, baseline: &[(String, f32)]) -> bool {
+    baseline.len() == vals.ptrs.len()
+        && baseline.windows(2).all(|pair| pair[0].0 < pair[1].0)
+        && baseline.iter().all(|(id, value)| {
+            value.is_finite()
+                && (0.0..=1.0).contains(value)
+                && vals.ptrs.get(id).is_some_and(|ptr| (canonical_value(*ptr, vals.norm(id)) - value).abs() <= 1e-5)
+        })
+}
+
+// Revisions are local to an instance. Hash source samples so the comparison
+// survives a project reload and recognizes a restored table after an edit.
+fn table_hash(bank: &crate::table::TableSnapshot) -> u64 {
+    let mut hash = 0xcbf29ce484222325u64;
+    for table in bank.refs() {
+        hash = (hash ^ table.len() as u64).wrapping_mul(0x100000001b3);
+        for index in 0..table.len() {
+            for &value in table.frame(index).expect("valid frame index") {
+                let bits = if value == 0.0 { 0 } else { value.to_bits() };
+                hash = (hash ^ u64::from(bits)).wrapping_mul(0x100000001b3);
+            }
+        }
+    }
+    hash
+}
+
+fn shape_hash(bank: &crate::shapes::ShapeBank) -> u64 {
+    let mut hash = 0xcbf29ce484222325u64;
+    for lfo in &bank.lfos {
+        hash = (hash ^ u64::from(lfo.len)).wrapping_mul(0x100000001b3);
+        for p in lfo.points.iter().take(usize::from(lfo.len)) {
+            for v in [p.x, p.y, p.curve] {
+                let bits = if v == 0.0 { 0 } else { v.to_bits() };
+                hash = (hash ^ u64::from(bits)).wrapping_mul(0x100000001b3);
+            }
+        }
+    }
+    hash
+}
+
 impl Drop for View {
     fn drop(&mut self) {
-        self.set_scope(false);
-        // A plugin host may unload the library immediately after closing the editor.
+        self.cancel_interaction();
+        if self.page == Page::Scope {
+            self.state.scope.unsubscribe();
+        }
+        // The plugin library may unload as soon as the editor closes.
         if let Some(job) = self.import.take() {
             let _ = job.thread.join();
         }
@@ -1082,128 +1692,253 @@ fn pixel_size(scale: f32) -> (u32, u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use plugkit::inline::{Button, Editor as InlineEditor, Gesture, Input, Mods, Output};
 
-    #[test]
-    fn scope_subscribes_only_while_visible_and_analyzes_stereo() {
-        let state = HazeumState::new(Arc::default());
-        let mut view = View::new(state.clone(), None);
-        assert!(!state.scope.active());
-        let button = View::scope_button();
-        view.down(button.cx(), button.cy(), false, false, false);
-        assert!(state.scope.active());
-        assert!(!plugkit::inline::Editor::animating(&view));
-        let left: Vec<_> = (0..4096).map(|i| (i as f32 * 0.13).sin() * 0.5).collect();
-        let right: Vec<_> = (0..4096).map(|i| (i as f32 * 0.27).sin() * 0.3).collect();
-        state.scope.write(&left, &right);
-        assert!(plugkit::inline::Editor::animating(&view));
-        view.analyze_scope();
-        assert!(view.scope_hop > 0);
-        assert!(view.spectra[0].magnitudes().iter().any(|v| *v > 0.4));
-        assert!(view.spectra[1].magnitudes().iter().any(|v| *v > 0.2));
-        assert!(!plugkit::inline::Editor::animating(&view));
-        state.scope.write(&left, &right);
-        assert!(plugkit::inline::Editor::animating(&view));
-        view.analyze_scope();
-        state.scope.write(&[0.0; 2048], &[0.0; 2048]);
-        assert!(plugkit::inline::Editor::animating(&view));
-        view.analyze_scope();
-        state.scope.write(&[0.0; 2048], &[0.0; 2048]);
-        assert!(!plugkit::inline::Editor::animating(&view));
-        let mut canvas = Canvas::new(SIZE.0, SIZE.1, 1.0).unwrap();
-        view.paint(&mut canvas, &theme::current());
-        drop(view);
-        assert!(!state.scope.active());
+    fn view() -> View {
+        View::new(HazeumState::new(Arc::new(crate::params::WaveParams::default())), None)
     }
 
-    #[test]
-    fn quality_control_changes_the_audio_factor() {
-        let state = HazeumState::new(Arc::default());
-        let mut view = View::new(state.clone(), None);
-        let r = View::quality_button();
-        assert_eq!(state.params.oversampling(), crate::oversample::Factor::X1);
-        view.down(r.cx(), r.cy(), false, false, false);
-        assert_eq!(state.params.oversampling(), crate::oversample::Factor::X2);
-        view.wheel(r.cx(), r.cy(), 1.0, false);
-        assert_eq!(state.params.oversampling(), crate::oversample::Factor::X4);
-        assert!(view.command(r.cx(), r.cy()).is_some());
+    fn control(view: &View, id: &str) -> Control {
+        view.controls().into_iter().find(|c| c.id == id).unwrap_or_else(|| panic!("missing control {id}"))
     }
 
-    #[test]
-    fn import_publishes_from_worker_and_reports_completion() {
-        let fixture = crate::import::tests::Fixture::new();
-        let state = HazeumState::new(Arc::default());
-        let mut view = View::new(state.clone(), None);
-        // The fixture contains two 256-sample periods.
-        view.set("frame-size", 0.0, true);
-        view.open_path(fixture.0.clone());
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    fn click(view: &mut View, x: f32, y: f32, button: Button) -> Vec<Output> {
+        InlineEditor::input(view, Input::Down { x, y, button, mods: Mods::default(), double: false })
+    }
+
+    fn wait_for_job(view: &mut View) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         while view.import.is_some() && std::time::Instant::now() < deadline {
             view.poll_import();
-            std::thread::sleep(std::time::Duration::from_millis(1));
+            std::thread::sleep(std::time::Duration::from_millis(2));
         }
-        assert!(view.take_table_change());
-        assert_eq!(state.params.table.snapshot().len(), 2);
+        assert!(view.import.is_none(), "editor operation timed out");
+    }
+
+    fn check_controls(view: &View) {
+        let mut ids = std::collections::BTreeSet::new();
+        for c in view.controls() {
+            assert!(view.vals.ptrs.contains_key(c.id), "unknown parameter {}", c.id);
+            assert!(ids.insert(c.id), "duplicate parameter {}", c.id);
+            assert!(c.rect.x >= BODY.x && c.rect.y >= BODY.y, "outside body: {}", c.id);
+            assert!(
+                c.rect.right() <= BODY.right() + 0.01 && c.rect.bottom() <= BODY.bottom() + 0.01,
+                "outside body: {}",
+                c.id
+            );
+            assert_eq!(view.control_at(c.rect.cx(), c.rect.cy()).map(|v| v.id), Some(c.id));
+        }
     }
 
     #[test]
-    fn controls_edit_the_same_state_the_audio_reads() {
-        let state = HazeumState::new(Arc::default());
-        let mut view = View::new(state.clone(), None);
-        let frame = View::frame(3);
-        view.down(frame.cx(), frame.cy(), false, false, false);
-        assert_eq!(state.params.settings().position, 1.0);
-        let mode = View::mode_button(true);
-        view.down(mode.cx(), mode.cy(), false, false, false);
-        assert!(view.three_d);
-        let knob = View::control(11);
-        view.down(knob.cx(), knob.cy(), false, false, false);
-        view.move_to(knob.cx(), knob.cy() - 22.0, false);
-        view.up();
-        assert!((state.params.settings().level - 0.3).abs() < 1e-5);
-        let mode = View::control(12);
-        view.down(mode.cx(), mode.cy(), false, false, false);
-        assert_eq!(state.params.settings().filter_mode, crate::filter::Mode::LowPass);
-        let mode = View::control(15);
-        view.down(mode.cx(), mode.cy(), false, false, false);
-        assert_eq!(state.params.settings().modulation.mode, crate::modulation::Mode::Frequency);
-        let warp = View::control(18);
-        view.wheel(warp.cx(), warp.cy(), 1.0, false);
-        assert_eq!(state.params.settings().modulation.warp, crate::modulation::Warp::Bend);
-        let draw = View::draw_button();
-        view.down(draw.cx(), draw.cy(), false, false, false);
-        let plot = View::plot();
-        view.down(plot.x, plot.cy(), false, false, false);
-        view.move_to(plot.right(), plot.cy(), false);
-        view.up();
-        assert!(view.take_table_change());
-        let table = state.params.table.snapshot();
-        assert!(table.frame(3).unwrap().iter().all(|v| v.abs() < 1e-5));
-        let mut canvas = Canvas::new(SIZE.0, SIZE.1, 1.0).unwrap();
-        view.paint(&mut canvas, &theme::current());
+    fn all_pages_paint_and_hit_real_parameters() {
+        let mut view = view();
+        let mut canvas = Canvas::new(SIZE.0, SIZE.1, 1.0).expect("create test canvas");
+        let palette = theme::current();
+        for page in Page::MAIN.map(|p| p.0).into_iter().chain([Page::Browser, Page::Scope]) {
+            view.set_page(page);
+            check_controls(&view);
+            view.paint(&mut canvas, &palette);
+            match page {
+                Page::Osc => {
+                    for i in 0..3 {
+                        view.down(BODY.x + i as f32 * BODY.w / 3.0 + 12.0, BODY.y + 12.0, false, false, false);
+                        assert_eq!(view.osc.index(), i);
+                        check_controls(&view);
+                    }
+                }
+                Page::Mix => {
+                    for id in FilterUi::all_ids() {
+                        assert!(view.vals.ptrs.contains_key(id), "unknown filter parameter {id}");
+                    }
+                }
+                Page::Fx => {
+                    for i in 0..crate::effects::COUNT {
+                        view.down(BODY.x + 15.0, BODY.y + 60.0 + i as f32 * 62.0, false, false, false);
+                        check_controls(&view);
+                    }
+                    for id in fx_page::all_ids() {
+                        assert!(view.vals.ptrs.contains_key(id), "unknown effect parameter {id}");
+                    }
+                }
+                Page::Matrix => {
+                    for i in 0..4 {
+                        view.down(BODY.x + 12.0 + i as f32 * 158.0, BODY.y + 12.0, false, false, false);
+                        check_controls(&view);
+                    }
+                    for id in mod_page::all_ids() {
+                        assert!(view.vals.ptrs.contains_key(id), "unknown modulation parameter {id}");
+                    }
+                }
+                Page::Global => {
+                    for i in 0..3 {
+                        view.down(BODY.x + 12.0 + i as f32 * BODY.w / 3.0, BODY.y + 12.0, false, false, false);
+                        check_controls(&view);
+                    }
+                }
+                _ => (),
+            }
+        }
+        for id in OscUi::all_ids() {
+            assert!(view.vals.ptrs.contains_key(id), "unknown oscillator parameter {id}");
+        }
+        view.set_page(Page::Osc);
+        assert!(!view.state.scope.active());
     }
 
     #[test]
-    fn matrix_controls_are_registered_and_edit_the_audio_settings() {
-        let state = HazeumState::new(Arc::default());
-        let mut view = View::new(state.clone(), None);
-        for &(id, _) in &MATRIX_CONTROLS {
-            assert!(view.vals.ptrs.contains_key(id), "{id}");
-        }
-        let button = View::matrix_button();
-        view.down(button.cx(), button.cy(), false, false, false);
-        assert!(view.matrix_page);
-        let source = View::matrix_control(4);
-        view.down(source.cx(), source.cy(), false, false, false);
-        let target = View::matrix_control(5);
-        for _ in 0..3 {
-            view.down(target.cx(), target.cy(), false, false, false);
-        }
-        view.set("route1_amount", 1.0, true);
-        let route = state.params.settings().matrix.routes[0];
+    fn hosted_gestures_and_menu_reach_the_sound() {
+        let mut view = view();
+        view.set_page(Page::Global);
+        let r = control(&view, "level").rect;
+        let before = view.vals.norm("level");
+        let out = click(&mut view, r.cx(), r.cy(), Button::Left);
+        assert!(matches!(&out[..], [Output::Gesture { id, phase: Gesture::Begin }, Output::Repaint] if id == "level"));
+        let out = InlineEditor::input(
+            &mut view,
+            Input::Move { x: r.cx(), y: r.cy() - 22.0, dx: 0.0, dy: -22.0, mods: Mods::default() },
+        );
+        assert!(matches!(&out[..], [Output::Param { id, .. }, Output::Repaint] if id == "level"));
+        assert!(view.vals.norm("level") > before);
+        assert!((view.state.params.settings().level - view.vals.plain("level")).abs() < 1e-5);
+        let out = InlineEditor::input(&mut view, Input::Cancel);
+        assert!(matches!(&out[..], [Output::Gesture { id, phase: Gesture::End }, Output::Repaint] if id == "level"));
+        assert!(!view.captured());
+
+        view.set_page(Page::Mix);
+        let r = control(&view, "filter-mode").rect;
+        let out = click(&mut view, r.cx(), r.cy(), Button::Left);
+        assert!(matches!(&out[..], [Output::Menu { items, .. }, Output::Repaint] if items.len() == 5));
+        let out = InlineEditor::input(&mut view, Input::MenuPick(3));
+        assert!(matches!(&out[..], [
+            Output::Gesture { phase: Gesture::Begin, .. }, Output::Param { id, .. },
+            Output::Gesture { phase: Gesture::End, .. }, Output::Repaint
+        ] if id == "filter-mode"));
+        assert_eq!(view.state.params.settings().filter.filters[0].mode, crate::filter::Mode::HighPass);
+    }
+
+    #[test]
+    fn route_drag_uses_real_matrix_and_does_not_replace_existing_routes() {
+        let mut view = view();
+        view.set_page(Page::Global);
+        let src = view.source_button(0);
+        let dst = control(&view, "level").rect;
+        view.down(src.cx(), src.cy(), false, false, false);
+        view.move_to(dst.cx(), dst.cy(), false);
+        view.up();
+        let route = view.state.params.settings().matrix.routes[0];
         assert_eq!(route.source, crate::matrix::Source::Lfo1);
         assert_eq!(route.target, crate::matrix::Target::Level);
-        assert_eq!(route.amount, 1.0);
+        assert!((route.amount - 0.5).abs() < 1e-5);
+        let signature = view.vals.signature();
+        view.down(src.cx(), src.cy(), false, false, false);
+        view.move_to(dst.cx(), dst.cy(), false);
+        view.up();
+        assert_eq!(view.vals.signature(), signature);
+    }
+
+    #[test]
+    fn browser_search_and_native_text_reach_their_targets() {
+        let mut view = view();
+        view.set_page(Page::Browser);
+        wait_for_job(&mut view);
+        let out = click(&mut view, BODY.x + BODY.w * 0.1, BODY.y + BODY.h * 0.13, Button::Left);
+        assert!(matches!(&out[..], [Output::TypeIn { id, .. }, Output::Repaint] if id == "browser-search"));
+        InlineEditor::input(&mut view, Input::TextNamed { id: "browser-search".into(), value: "glass".into() });
+        assert_eq!(view.browser.query(), "glass");
+
+        view.inline = false;
+        view.set_page(Page::Global);
+        let r = control(&view, "level").rect;
+        view.down(r.cx(), r.cy(), true, false, false);
+        assert!(view.text_edit.is_some());
+        view.key(0, Some('7'), false);
+        view.key(0, Some('0'), false);
+        view.key(0xff0d, None, false);
+        assert!((view.vals.plain("level") - 0.7).abs() < 1e-5);
+        view.down(r.cx(), r.cy(), true, false, false);
+        view.key(0, Some('0'), false);
+        view.key(0xff1b, None, false);
+        assert!((view.vals.plain("level") - 0.7).abs() < 1e-5);
+    }
+
+    #[test]
+    fn asynchronous_preset_does_not_overwrite_a_newer_edit() {
+        let mut view = view();
+        let key = view.active_preset().expect("factory preset");
+        let revision = view.state.params.table.revision();
+        view.load_preset(key);
+        view.edit("level", 0.73);
+        wait_for_job(&mut view);
+        assert_eq!(view.state.params.table.revision(), revision);
+        assert!((view.vals.norm("level") - 0.73).abs() < 1e-5);
+        assert!(view.status.contains("superseded"));
+    }
+
+    #[test]
+    fn preset_identity_survives_state_reload_and_tracks_restored_edits() {
+        let mut original = view();
+        let caption = original.preset_caption();
+        assert_ne!(caption, "Custom");
+        let key = original.active_preset().unwrap();
+        let saved = original.state.params.serialize_fields();
+
+        let restored_params = Arc::new(crate::params::WaveParams::default());
+        restored_params.deserialize_fields(&saved);
+        let restored = View::new(HazeumState::new(restored_params.clone()), None);
+        assert_eq!(restored.active_preset(), Some(key));
+        assert_eq!(restored.preset_caption(), caption);
+
+        let level = original.vals.norm("level");
+        original.edit("level", 0.73);
+        assert_eq!(original.preset_caption(), format!("{caption} *"));
+        original.edit("level", level);
+        assert_eq!(original.preset_caption(), caption);
+
+        original.state.params.table.edit_frame(0, &[0.0; dsp::wavetable::TABLE_SIZE]).unwrap();
+        assert_eq!(original.preset_caption(), format!("{caption} *"));
+        original.state.params.table.restore_slot_factory(0).unwrap();
+        assert_eq!(original.preset_caption(), caption);
+
+        let mut curves = original.state.params.shapes.snapshot();
+        curves.lfos[0].points[1].y = 0.25;
+        original.state.params.shapes.publish(curves).unwrap();
+        assert_eq!(original.preset_caption(), format!("{caption} *"));
+    }
+
+    #[test]
+    fn native_picker_stays_in_the_editor_and_hosted_requests_keep_their_id() {
+        let mut native = view();
+        native.inline = false;
+        native.dialog_directory = Some(std::env::current_dir().unwrap());
+        native.request_file(FileRequest::PresetOpen);
+        assert!(native.dialog.is_some());
+        assert!(native.take_file_request().is_none());
         let mut canvas = Canvas::new(SIZE.0, SIZE.1, 1.0).unwrap();
-        view.paint(&mut canvas, &theme::current());
+        native.paint(&mut canvas, &theme::current());
+        native.key(0xff1b, None, false);
+        assert!(native.dialog.is_none());
+        assert!(native.pending_file.is_none());
+
+        let mut hosted = view();
+        hosted.request_file(FileRequest::PresetOpen);
+        assert_eq!(hosted.take_file_request().unwrap().id(), 2);
+        hosted.file_chosen(3, "wrong.hzum".into());
+        assert_eq!(hosted.pending_file.as_ref().unwrap().id(), 2);
+        hosted.cancel_file();
+    }
+
+    #[test]
+    fn audio_drop_updates_only_the_selected_slot() {
+        let fixture = crate::import::tests::Fixture::new();
+        let mut view = view();
+        view.edit("frame-size", view.vals.plain_to_norm("frame-size", 0.0));
+        view.edit("oa_table", view.vals.plain_to_norm("oa_table", 2.0));
+        let untouched = view.state.params.table.snapshot_slot(0).unwrap().0;
+        view.drop_file(fixture.0.clone());
+        wait_for_job(&mut view);
+        assert_eq!(view.state.params.table.snapshot_slot(2).unwrap().0.len(), 2);
+        assert!(Arc::ptr_eq(&untouched, &view.state.params.table.snapshot_slot(0).unwrap().0));
+        assert!(view.take_table_change());
     }
 }

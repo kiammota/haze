@@ -8,21 +8,42 @@ use std::path::Path;
 
 use dsp::wavetable::{Wavetable, MAX_FRAMES};
 
+use crate::table::{TableError, TableStore};
+
+/// Maximum source period accepted by the shared wavetable resampler.
+pub const MAX_FRAME_SIZE: usize = 65_536;
+
+/// Decode off the audio thread and publish only if the destination is unchanged.
+pub fn load_into(
+    store: &TableStore,
+    slot: usize,
+    path: &Path,
+    frame_size: usize,
+    expected_revision: u64,
+) -> Result<(), String> {
+    let revision = store.slot_revision(slot).ok_or(TableError::InvalidSlot).map_err(|e| e.to_string())?;
+    if revision != expected_revision {
+        return Err(TableError::StaleRevision.to_string());
+    }
+    let table = load(path, frame_size)?;
+    store.publish_slot_if_revision(slot, table, Some(expected_revision)).map_err(|e| e.to_string())
+}
+
 pub fn load(path: &Path, frame_size: usize) -> Result<Wavetable, String> {
-    if !matches!(frame_size, 256 | 512 | 1024 | 2048 | 4096) {
+    if !(2..=MAX_FRAME_SIZE).contains(&frame_size) {
         return Err("Invalid frame size".into());
     }
     let max = frame_size * MAX_FRAMES;
-    // Refuse unbounded inputs before decoding. The decoded length is checked again below.
-    let (frames, _) = engine::sample::length_from_header(path).ok_or("Cannot determine audio length")?;
-    if frames < 2 || frames > max as u64 {
+    // Reject out-of-range headers early. The decoder also enforces the limit
+    // when the header is missing or inaccurate.
+    if engine::sample::length_from_header(path).is_some_and(|(frames, _)| frames < 2 || frames > max as u64) {
         return Err(format!("Audio must contain 2 to {max} samples for this frame size"));
     }
-    let sample = engine::sample::load(path).map_err(|e| e.to_string())?;
+    let sample = engine::sample::load_bounded(path, max).map_err(|e| e.to_string())?;
     if sample.frames() < 2 || sample.frames() > max || sample.right.len() != sample.frames() {
         return Err("Invalid audio length".into());
     }
-    let mut mono: Vec<f32> = sample.left.iter().zip(&sample.right).map(|(&l, &r)| (l + r) * 0.5).collect();
+    let mut mono: Vec<f32> = sample.left.iter().zip(&sample.right).map(|(&l, &r)| l * 0.5 + r * 0.5).collect();
     mono.resize(mono.len().div_ceil(frame_size) * frame_size, 0.0);
     Wavetable::from_samples(&mono, frame_size).map_err(|e| e.to_string())
 }
@@ -78,8 +99,26 @@ pub(crate) mod tests {
         let fixture = Fixture::new();
         let table = load(&fixture.0, 256).unwrap();
         assert_eq!(table.len(), 2);
-        assert_eq!(table.frame(0).unwrap().len(), 1024);
+        assert_eq!(table.frame(0).unwrap().len(), dsp::wavetable::TABLE_SIZE);
         assert!(table.frame(0).unwrap().iter().any(|v| v.abs() > 0.4));
-        assert!(load(&fixture.0, 123).is_err());
+        assert!(load(&fixture.0, 1).is_err());
+        assert!(load(&fixture.0, MAX_FRAME_SIZE + 1).is_err());
+        assert_eq!(load(&fixture.0, 128).unwrap().len(), 4);
+    }
+
+    #[test]
+    fn import_targets_one_slot_and_rejects_stale_work() {
+        let fixture = Fixture::new();
+        let store = TableStore::default();
+        let revision = store.slot_revision(2).unwrap();
+        let untouched = store.snapshot_slot(0).unwrap().0;
+        load_into(&store, 2, &fixture.0, 256, revision).unwrap();
+        assert_eq!(store.snapshot_slot(2).unwrap().0.len(), 2);
+        assert!(std::sync::Arc::ptr_eq(&untouched, &store.snapshot_slot(0).unwrap().0));
+        assert!(load_into(&store, 2, &fixture.0, 256, revision).is_err());
+        assert!(load_into(&store, crate::table::TABLE_SLOTS, &fixture.0, 256, 0).is_err());
+        let before = store.slot_revision(2).unwrap();
+        assert!(load_into(&store, 2, &fixture.0, 1, before).is_err());
+        assert_eq!(before, store.slot_revision(2).unwrap());
     }
 }

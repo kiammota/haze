@@ -10,27 +10,34 @@ use std::time::Instant;
 use hazeum::{
     filter::Mode,
     params::WaveParams,
-    synth::{factory_table, Note, Synth},
+    synth::{factory_table, Note, RenderContext, Synth},
 };
 
 fn main() {
     let table = factory_table();
     let mut settings = WaveParams::default().settings();
     settings.unison = 2;
-    settings.filter_mode = Mode::LowPass;
+    settings.filter.filters[0].mode = Mode::LowPass;
     settings.position = 0.5;
     let start = Instant::now();
     let mut energy = 0.0_f64;
     for _ in 0..3 {
         let mut synth = Synth::default();
         for key in 60..68 {
-            synth.note_on(Note { channel: 0, key, id: None }, 0.8, settings, |_| {});
+            synth.note_on(Note { channel: 0, key, id: None }, 0.8, &settings, |_| {});
         }
         let (mut left, mut right) = ([0.0; 256], [0.0; 256]);
         for _ in 0..(48_000 * 5 / 256) {
             left.fill(0.0);
             right.fill(0.0);
-            synth.render(black_box(&table), black_box(settings), 48_000.0, &mut left, &mut right, |_| {});
+            let context = RenderContext {
+                tables: [black_box(&table); 3],
+                settings: black_box(&settings),
+                rate: 48_000.0,
+                noise_scale: 1.0,
+                tempo_bpm: 120.0,
+            };
+            synth.render(context, (&mut left, &mut right), |_| {});
             energy += f64::from(black_box(left[0])).abs();
         }
     }

@@ -13,6 +13,8 @@ pub fn open(parent: gui::Parent, scale: f32, mut view: View, slot: &gui::Slot) -
     let peer = Peer::register(parent as u64, vec![PageIcon::Plugin], SIZE, move || gui::notify(&wake));
     let link = peer.clone();
     let thread = gui::spawn(parent, size, slot, move |mut window| {
+        #[cfg(target_os = "macos")]
+        window.accept_files();
         if let Ok(canvas) = Canvas::new(size.0, size.1, scale) {
             let mut canvas = canvas;
             let mut pixels = vec![0; (size.0 * size.1) as usize];
@@ -31,16 +33,13 @@ pub fn open(parent: gui::Parent, scale: f32, mut view: View, slot: &gui::Slot) -
                             view.down(x, y, btn == Button::Right, dbl, fine);
                         }
                     }
-                    Input::Up { .. } => {
-                        view.up();
-                        view.take_route_edits();
-                    }
-                    Input::Leave => {
-                        view.cancel_route();
-                        view.up();
-                    }
-                    Input::Move { x, y } => view.move_to(x / scale, y / scale, fine),
+                    Input::Up { .. } => view.up(),
+                    Input::Leave => view.cancel_interaction(),
+                    Input::Move { x, y } if view.captured() => view.move_to(x / scale, y / scale, fine),
+                    Input::Move { .. } => dirty = false,
                     Input::Wheel { x, y, notches } => view.wheel(x / scale, y / scale, notches, fine),
+                    Input::Key { sym, text } => view.key(sym, text, window.mods().0),
+                    Input::Drop { path } => view.drop_file(path.into()),
                     Input::Expose => {}
                     Input::Tick => {
                         let stamp = view.stamp(&theme::current());
@@ -48,19 +47,6 @@ pub fn open(parent: gui::Parent, scale: f32, mut view: View, slot: &gui::Slot) -
                         view.last_stamp = stamp;
                     }
                     _ => dirty = false,
-                }
-                if view.take_open_request() && !plugkit::no_modal() {
-                    let path = window
-                        .dialog(|| {
-                            rfd::FileDialog::new()
-                                .set_title("Import wavetable")
-                                .add_filter("Audio files", &["wav", "flac", "ogg", "aif", "aiff", "mp3", "wv"])
-                                .pick_file()
-                        })
-                        .flatten();
-                    if let Some(path) = path {
-                        view.open_path(path);
-                    }
                 }
                 if view.take_table_change() && link.hosted() {
                     link.to_host(Cmd::Edited, 0);
@@ -73,6 +59,7 @@ pub fn open(parent: gui::Parent, scale: f32, mut view: View, slot: &gui::Slot) -
                         link.to_host(Cmd::Edited, 0);
                     }
                 }
+                let _ = view.take_events();
             }
         }
         link.unregister();

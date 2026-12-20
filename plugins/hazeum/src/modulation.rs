@@ -52,6 +52,13 @@ impl Warp {
     }
 }
 
+/// Controls for an additional serial phase warp after the main modulator.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct WarpSettings {
+    pub mode: Warp,
+    pub amount: f32,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Settings {
     pub mode: Mode,
