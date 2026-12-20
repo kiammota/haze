@@ -4,6 +4,7 @@
 
 import io
 import math
+import os
 import struct
 import tarfile
 import tempfile
@@ -57,8 +58,14 @@ class LinuxPackageValidationTests(unittest.TestCase):
     def test_archive_rejects_traversal_and_links(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            for name, kind in (("../outside", tarfile.REGTYPE), ("/outside", tarfile.REGTYPE),
-                               ("link", tarfile.SYMTYPE), ("hardlink", tarfile.LNKTYPE)):
+            for name, kind in (("../outside", tarfile.REGTYPE), ("Haze/../../outside", tarfile.REGTYPE),
+                               ("/outside", tarfile.REGTYPE), ("//server/share", tarfile.REGTYPE),
+                               ("C:/outside", tarfile.REGTYPE), ("C:outside", tarfile.REGTYPE),
+                               (r"C:\outside", tarfile.REGTYPE), (r"..\outside", tarfile.REGTYPE),
+                               (r"Haze\..\outside", tarfile.REGTYPE), (r"\\server\share", tarfile.REGTYPE),
+                               ("Haze/file:stream", tarfile.REGTYPE), ("Haze/.. /outside", tarfile.REGTYPE),
+                               ("Haze/NUL", tarfile.REGTYPE), ("link", tarfile.SYMTYPE),
+                               ("hardlink", tarfile.LNKTYPE), ("pipe", tarfile.FIFOTYPE)):
                 with self.subTest(name=name):
                     archive = root / "test.tar.gz"
                     with tarfile.open(archive, "w:gz") as stream:
@@ -69,6 +76,22 @@ class LinuxPackageValidationTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "Unsafe"):
                         extract_archive(archive, root / "extract")
             self.assertFalse((root / "outside").exists())
+
+    @unittest.skipIf(os.name == "nt", "Creating symlinks can require Windows privileges")
+    def test_archive_cannot_follow_existing_destination_symlinks(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            outside, destination = root / "outside", root / "extract"
+            outside.mkdir()
+            destination.mkdir()
+            (destination / "Haze").symlink_to(outside, target_is_directory=True)
+            archive = root / "test.tar.gz"
+            with tarfile.open(archive, "w:gz") as stream:
+                entry = tarfile.TarInfo("Haze/bin/haze")
+                stream.addfile(entry, io.BytesIO())
+            with self.assertRaisesRegex(ValueError, "Unsafe"):
+                extract_archive(archive, destination)
+            self.assertEqual(list(outside.iterdir()), [])
 
     def test_reference_tone_checks_both_channels(self):
         with tempfile.TemporaryDirectory() as temporary:

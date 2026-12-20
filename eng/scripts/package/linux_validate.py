@@ -19,7 +19,7 @@ import tarfile
 import tempfile
 import time
 import wave
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from eng.scripts.common.control import Control
 from eng.scripts.common.process import ROOT, capture, start_process, stop_tree
@@ -70,14 +70,34 @@ def make_project(directory):
     return project.resolve()
 
 
+_WINDOWS_DEVICES = {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"} | {
+    prefix + number for prefix in ("COM", "LPT") for number in "123456789¹²³"
+}
+
+
+def _archive_path(name):
+    """Return a portable tar path, or None for an unsafe member name."""
+    path = PurePosixPath(name)
+    if not path.parts or path.is_absolute() or ".." in path.parts:
+        return None
+    for part in path.parts:
+        if (part.endswith((".", " ")) or part.split(".", 1)[0].rstrip(" ").upper() in _WINDOWS_DEVICES
+                or any(ord(char) < 32 or char in '\\:<>"|?*' for char in part)):
+            return None
+    return path
+
+
 def extract_archive(archive, destination):
     """Extract only regular files and directories inside the destination."""
     destination.mkdir(parents=True, exist_ok=True)
+    root = destination.resolve()
     with tarfile.open(archive, "r:gz") as stream:
         members = stream.getmembers()
         for member in members:
-            path = Path(member.name)
-            if path.is_absolute() or ".." in path.parts or not (member.isfile() or member.isdir()):
+            # Tar names always use POSIX syntax, including when checked on Windows.
+            path = _archive_path(member.name)
+            if (path is None or not (member.isfile() or member.isdir())
+                    or not root.joinpath(*path.parts).resolve().is_relative_to(root)):
                 raise ValueError(f"Unsafe archive entry: {member.name}")
         stream.extractall(destination, members=members)
     binaries = list(destination.glob("*/bin/haze"))
