@@ -50,54 +50,6 @@ fn dropped_path(drop: *mut c_void) -> Option<PathBuf> {
     Some(std::ffi::OsString::from_wide(&path[..copied]).into())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        #[link_name = "GlobalAlloc"]
-        fn global_alloc(flags: u32, bytes: usize) -> *mut c_void;
-        #[link_name = "GlobalLock"]
-        fn global_lock(handle: *mut c_void) -> *mut c_void;
-        #[link_name = "GlobalUnlock"]
-        fn global_unlock(handle: *mut c_void) -> i32;
-    }
-
-    #[repr(C)]
-    struct DropFiles {
-        files_offset: u32,
-        point: [i32; 2],
-        non_client: i32,
-        wide: i32,
-    }
-
-    #[test]
-    fn reads_a_unicode_shell_drop_without_a_dialog() {
-        let name = std::ffi::OsString::from(r"C:\audio\synth ç.wav");
-        let units: Vec<_> = std::os::windows::ffi::OsStrExt::encode_wide(name.as_os_str()).chain([0, 0]).collect();
-        let header_size = std::mem::size_of::<DropFiles>();
-        let bytes = header_size + std::mem::size_of_val(units.as_slice());
-        // GMEM_MOVEABLE is required for an HDROP allocated by the sender.
-        let handle = unsafe { global_alloc(0x0002 | 0x0040, bytes) };
-        assert!(!handle.is_null());
-        let ptr = unsafe { global_lock(handle) };
-        assert!(!ptr.is_null());
-        unsafe {
-            ptr.cast::<DropFiles>().write(DropFiles {
-                files_offset: header_size as u32,
-                point: [0, 0],
-                non_client: 0,
-                wide: 1,
-            });
-            std::ptr::copy_nonoverlapping(units.as_ptr(), ptr.cast::<u8>().add(header_size).cast::<u16>(), units.len());
-            global_unlock(handle);
-        }
-        // dropped_path owns and releases the shell handle.
-        assert_eq!(dropped_path(handle), Some(PathBuf::from(name)));
-    }
-}
-
 pub struct Handle(isize);
 
 impl Drop for Handle {
@@ -317,5 +269,53 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, w: WPARAM, l: LP
         }
         InvalidateRect(hwnd, null(), 0);
         0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        #[link_name = "GlobalAlloc"]
+        fn global_alloc(flags: u32, bytes: usize) -> *mut c_void;
+        #[link_name = "GlobalLock"]
+        fn global_lock(handle: *mut c_void) -> *mut c_void;
+        #[link_name = "GlobalUnlock"]
+        fn global_unlock(handle: *mut c_void) -> i32;
+    }
+
+    #[repr(C)]
+    struct DropFiles {
+        files_offset: u32,
+        point: [i32; 2],
+        non_client: i32,
+        wide: i32,
+    }
+
+    #[test]
+    fn reads_a_unicode_shell_drop_without_a_dialog() {
+        let name = std::ffi::OsString::from(r"C:\audio\synth ç.wav");
+        let units: Vec<_> = std::os::windows::ffi::OsStrExt::encode_wide(name.as_os_str()).chain([0, 0]).collect();
+        let header_size = std::mem::size_of::<DropFiles>();
+        let bytes = header_size + std::mem::size_of_val(units.as_slice());
+        // GMEM_MOVEABLE is required for an HDROP allocated by the sender.
+        let handle = unsafe { global_alloc(0x0002 | 0x0040, bytes) };
+        assert!(!handle.is_null());
+        let ptr = unsafe { global_lock(handle) };
+        assert!(!ptr.is_null());
+        unsafe {
+            ptr.cast::<DropFiles>().write(DropFiles {
+                files_offset: header_size as u32,
+                point: [0, 0],
+                non_client: 0,
+                wide: 1,
+            });
+            std::ptr::copy_nonoverlapping(units.as_ptr(), ptr.cast::<u8>().add(header_size).cast::<u16>(), units.len());
+            global_unlock(handle);
+        }
+        // dropped_path owns and releases the shell handle.
+        assert_eq!(dropped_path(handle), Some(PathBuf::from(name)));
     }
 }
