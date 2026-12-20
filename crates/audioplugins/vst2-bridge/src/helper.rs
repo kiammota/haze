@@ -263,7 +263,7 @@ unsafe fn process_batch(h: &Helper, e: *mut Effect, req: &Header, payload: &[u8]
     }
     unsafe {
         if let Some(set) = (*e).set_parameter {
-            for pair in payload[proto::BATCH_PREFIX..midi_at].chunks_exact(8) {
+            for pair in payload[proto::BATCH_PREFIX..midi_at].as_chunks::<8>().0 {
                 let index = i32::from_le_bytes(pair[..4].try_into().unwrap());
                 let value = f32::from_le_bytes(pair[4..].try_into().unwrap());
                 if (0..(*e).num_params).contains(&index) {
@@ -333,7 +333,7 @@ unsafe fn dispatch(h: &Helper, e: *mut Effect, req: &Header, mut payload: Vec<u8
                 let mut ev = h.events.lock().unwrap_or_else(|x| x.into_inner());
                 let (midi, list) = &mut *ev;
                 midi.clear();
-                for c in payload.chunks_exact(proto::MIDI_EVENT_SIZE) {
+                for c in payload.as_chunks::<{ proto::MIDI_EVENT_SIZE }>().0 {
                     midi.push(std::ptr::read_unaligned(c.as_ptr() as *const MidiEvent));
                 }
                 // The list: the count, a pointer-sized reserved field, the event pointers (one slot each).
@@ -359,7 +359,7 @@ unsafe fn process(e: *mut Effect, req: &Header, payload: &[u8]) -> Vec<u8> {
         let mut b = b.borrow_mut();
         b.clear();
         b.resize((ins + outs) * n, 0.0);
-        for (i, c) in payload.chunks_exact(4).take(ins * n).enumerate() {
+        for (i, c) in payload.as_chunks::<4>().0.iter().take(ins * n).enumerate() {
             b[i] = f32::from_le_bytes([c[0], c[1], c[2], c[3]]);
         }
         let base = b.as_mut_ptr();
