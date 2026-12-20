@@ -708,7 +708,7 @@ impl IParamValueQueue for ParamQueue {
         let mut p = self.points.borrow_mut();
         // Points are kept in time order; a second point at the same offset replaces the first.
         let pos = p.iter().position(|q| q.0 >= sample_offset);
-        if p.len() == p.capacity() && !pos.is_some_and(|i| p[i].0 == sample_offset) {
+        if p.len() == p.capacity() && pos.is_none_or(|i| p[i].0 != sample_offset) {
             return kResultFalse;
         }
         let i = match pos {
