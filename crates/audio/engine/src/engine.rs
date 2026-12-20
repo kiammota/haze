@@ -1003,6 +1003,8 @@ struct FxSlot {
     /// Switched on during the song: the effect is emptied before it runs again.
     fresh: bool,
     fx: Fx,
+    /// The saved built-in instance, used to decide whether its DSP state can continue across an edit.
+    own_source: Option<model::SlotPlugin>,
     /// The delay the effect last reported (read after it processes), and the pad its dry part waits in for it (spec:
     /// audio/delay-compensation.md "A slot's dry part").
     delay: u32,
@@ -1037,6 +1039,7 @@ impl FxSlot {
             dry: Glide::new(dsp::mixer::dry_level(mix)),
             fresh: false,
             fx,
+            own_source: None,
             delay,
             dry_pad: pdc::Pad::default(),
             key: None,
@@ -1045,6 +1048,12 @@ impl FxSlot {
             main: None,
             main_pad: pdc::Pad::default(),
         }
+    }
+
+    /// Attach the saved identity and settings of a built-in effect when constructing the mixer.
+    fn with_own_source(mut self, source: &model::SlotPlugin) -> Self {
+        self.own_source = Some(source.clone());
+        self
     }
 
     /// The number of the track's input the slot listens to, counted from 1 (0 = none).
@@ -1866,7 +1875,27 @@ impl Engine {
 
     /// Runs the insert tracks' effect slots (`insert`) and the master's (`master`), or skips them.
     pub fn set_effects(&mut self, insert: bool, master: bool) {
+        if (self.insert_fx, self.master_fx) != (insert, master) {
+            self.pdc.switched = true;
+        }
         (self.insert_fx, self.master_fx) = (insert, master);
+    }
+
+    /// How long a built-in effect can hold sound between echoes after Stop. `None` means no built-in slots run.
+    pub fn builtin_tail_hold(&self) -> Option<Duration> {
+        let mut gap = None::<u64>;
+        for (t, track) in self.tracks.iter().enumerate() {
+            if !track.slots_enabled || if t == 0 { !self.master_fx } else { !self.insert_fx } {
+                continue;
+            }
+            for fx in track.effects.iter().filter(|fx| fx.on) {
+                if let Fx::Own(e) = &fx.fx {
+                    let frames = if fx.mix == 0 { 0 } else { e.tail_gap().0 };
+                    gap = Some(gap.unwrap_or(0).saturating_add(frames).saturating_add(u64::from(fx.delay)));
+                }
+            }
+        }
+        gap.map(|n| Duration::from_secs_f64(n as f64 / f64::from(self.rate.max(1))))
     }
 
     /// Hands the armed tracks' takes to `tap` from now on, tick after tick while the song plays (not in a count-in or
@@ -2262,6 +2291,14 @@ impl Engine {
                     && new.effects.iter().zip(&o.effects).all(|(a, b)| a.slot == b.slot);
                 if same {
                     for (a, b) in new.effects.iter_mut().zip(&mut o.effects) {
+                        let compatible = match (&a.fx, &b.fx) {
+                            (Fx::Own(_), Fx::Own(_)) => a.own_source.is_some() && a.own_source == b.own_source,
+                            (Fx::Hosted(a), Fx::Hosted(b)) => Arc::ptr_eq(a, b),
+                            _ => false,
+                        };
+                        if !compatible {
+                            continue;
+                        }
                         a.dry = b.dry;
                         a.quiet = b.quiet;
                         a.dry_pad = std::mem::take(&mut b.dry_pad);
@@ -9171,6 +9208,44 @@ mod tests {
         p.channels[0].mixer_track = 1;
         p.mixer = (0..3).map(model::MixerTrack::new).collect();
         p
+    }
+
+    #[test]
+    fn built_in_effect_state_continues_only_for_the_same_saved_instance() {
+        use crate::effects::{reverb, soft_clipper};
+        let mut p = insert_project();
+        let source = model::SlotPlugin {
+            id: model::Id::NONE,
+            name: "Fruity Soft Clipper".into(),
+            state: soft_clipper::Settings::default().to_state(),
+        };
+        p.mixer[1].slots[0] = Some(source.clone());
+        let pointer = |e: &Engine| match &e.tracks[1].effects[0].fx {
+            Fx::Own(fx) => &**fx as *const dyn Effect as *const (),
+            _ => panic!("expected a built-in effect"),
+        };
+        let mut library = SampleLibrary::default();
+        for (slot, same) in [
+            (source.clone(), true),
+            (model::SlotPlugin { state: soft_clipper::Settings { v: [70, 128] }.to_state(), ..source.clone() }, false),
+            (
+                model::SlotPlugin {
+                    name: "Fruity Reeverb 2".into(),
+                    state: reverb::Settings::default().to_state(),
+                    ..source.clone()
+                },
+                false,
+            ),
+        ] {
+            let mut old = Engine::new(&p, &mut library, 48000, PlayMode::Pattern(1));
+            let old_fx = pointer(&old);
+            let mut edited = p.clone();
+            edited.mixer[1].slots[0] = Some(slot);
+            let mut new = Engine::new(&edited, &mut library, 48000, PlayMode::Pattern(1));
+            assert_ne!(pointer(&new), old_fx, "separate instances before transfer");
+            new.continue_from(&mut old);
+            assert_eq!(pointer(&new) == old_fx, same, "only an unchanged slot carries DSP state");
+        }
     }
 
     fn render_with(p: &Project, fx: bool) -> Vec<f32> {

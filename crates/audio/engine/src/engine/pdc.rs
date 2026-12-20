@@ -281,7 +281,7 @@ struct PlanScratch {
     total_from: Vec<f64>,
     total: Vec<f64>,
     runs: Vec<bool>,
-    on: Vec<bool>,
+    switches: Vec<[bool; 10]>,
     keyed: Vec<bool>,
 }
 
@@ -294,7 +294,7 @@ impl PlanScratch {
             total_from: vec![0.0; n],
             total: vec![0.0; n],
             runs: vec![false; n],
-            on: vec![false; n],
+            switches: vec![[false; 10]; n],
             keyed: vec![false; n],
         }
     }
@@ -339,10 +339,11 @@ pub(super) struct Pdc {
     /// audio/multi-output.md).
     pub out_pads: Vec<Vec<Pad>>,
     /// What the pads were last worked out with, for the automation waits: per track `leaving`, per slot `arriving`
-    /// plus the delays of the slots above it that ran; and per track whether a slot was on (the master always counts).
+    /// plus the delays of the slots above it that ran.
     leaving: Vec<i64>,
     slot_late: Vec<[i64; 10]>,
-    any_on: Vec<bool>,
+    /// The effective slot switches in the last delay plan, including the track's slots switch.
+    slot_switches: Vec<[bool; 10]>,
     /// Slots that were off when the project was loaded: values for them never wait.
     off_at_load: Vec<[bool; 10]>,
     /// The longest a sound takes through the pads, and the frames a live engine still plays after its last sound.
@@ -358,7 +359,7 @@ pub(super) struct Pdc {
     /// The engine follows another one's tails on the stream (`Engine::carry_on`): its head is not skipped, as it is
     /// those tails going on; its song comes in that much later, the position heard as ever (`lag`).
     pub follows: bool,
-    /// A slot was switched: an insert whose slots all went off, or one came on, works the pads out again.
+    /// A slot or a track's slots were switched; compare the effective switches before replanning.
     pub switched: bool,
     /// The first tick's slot values have reached the slots already.
     pub delivered: bool,
@@ -397,7 +398,7 @@ impl Pdc {
             out_pads: (0..channels).map(|_| Vec::new()).collect(),
             leaving: vec![0; tracks],
             slot_late: vec![[0; 10]; tracks],
-            any_on: vec![false; tracks],
+            slot_switches: vec![[false; 10]; tracks],
             cap_skip: vec![0; tracks],
             marks: VecDeque::with_capacity(2),
             off_at_load,
@@ -511,9 +512,10 @@ impl Engine {
         self.pdc.wait(target, self.tick_len())
     }
 
-    /// At least one of track `t`'s slots is on (the master always counts as having one).
-    fn slots_on(&self, t: usize) -> bool {
-        t == 0 || self.tracks[t].effects.iter().any(|f| f.on)
+    /// The switches that can contribute latency on track `t`.
+    fn slot_switches(&self, t: usize) -> [bool; 10] {
+        let m = &self.tracks[t];
+        if m.slots_enabled && if t == 0 { self.master_fx } else { self.insert_fx } { m.slot_on } else { [false; 10] }
     }
 
     /// Prepare delay lines on the control thread after constructing or changing the graph.
@@ -596,12 +598,12 @@ impl Engine {
         }
     }
 
-    /// At the start of a tick, before its values arrive: when a delay changed during the last tick, or an insert's
-    /// slots all went off (or one came on again), the pads are worked out again now (spec: "When the delays change
-    /// during a song").
+    /// At the start of a tick, before its values arrive: when a delay or a slot switch changed, the pads are worked out
+    /// again (spec: "When the delays change during a song").
     pub(super) fn check_delays(&mut self) {
         if std::mem::take(&mut self.pdc.switched)
-            && (0..self.tracks.len()).any(|t| self.pdc.any_on.get(t).is_some_and(|&on| on != self.slots_on(t)))
+            && (0..self.tracks.len())
+                .any(|t| self.pdc.slot_switches.get(t).is_some_and(|&on| on != self.slot_switches(t)))
         {
             self.pdc.due = true;
         }
@@ -650,12 +652,13 @@ impl Engine {
         if self.exporting {
             self.each_pad(|pad| pad.realtime = false);
         }
-        let PlanScratch { tracks: ins, late: l, from, total_from, total, runs, on, keyed } = &mut self.pdc.scratch;
+        let PlanScratch { tracks: ins, late: l, from, total_from, total, runs, switches, keyed } =
+            &mut self.pdc.scratch;
         for (t, input) in ins.iter_mut().enumerate() {
             let m = &self.tracks[t];
             let slots_run = m.slots_enabled && if t == 0 { self.master_fx } else { self.insert_fx };
             runs[t] = slots_run && !self.pdc.manual;
-            on[t] = t == 0 || m.effects.iter().any(|f| f.on);
+            switches[t] = if slots_run { m.slot_on } else { [false; 10] };
             input.out = m.latency.0;
             input.inp = m.latency.1;
             input.chan = 0;
@@ -764,7 +767,7 @@ impl Engine {
             }
         }
         self.pdc.leaving.copy_from_slice(&l.leaving);
-        self.pdc.any_on.copy_from_slice(on);
+        self.pdc.slot_switches.copy_from_slice(switches);
         (self.pdc.due, self.pdc.first, self.pdc.fresh) = (!ready, false, false);
         if self.exporting {
             self.each_pad(|pad| pad.realtime = true);
@@ -1335,5 +1338,24 @@ mod tests {
         e.pdc.switched = true;
         e.next_tick();
         assert_eq!(e.tracks[2].routes[0].pad.len(), 0);
+    }
+
+    #[test]
+    fn bypassing_one_of_several_slots_replans_insert_and_master_latency() {
+        for track in [0, 1] {
+            let p = project(&[1, 2], 3);
+            let mut e = engine(&p, vec![(track, 0, Late::new(60)), (track, 1, Late::new(40))], false);
+            e.next_tick();
+            assert_eq!(e.pdc.leaving[track], 100, "track {track}: both slots");
+            e.apply_edit(crate::LiveEdit::SlotOn(track, 0, false));
+            e.next_tick();
+            assert_eq!(e.pdc.leaving[track], 40, "track {track}: one slot remains");
+            e.apply_edit(crate::LiveEdit::MixerSlots(track, false));
+            e.next_tick();
+            assert_eq!(e.pdc.leaving[track], 0, "track {track}: slots disabled");
+            e.apply_edit(crate::LiveEdit::MixerSlots(track, true));
+            e.next_tick();
+            assert_eq!(e.pdc.leaving[track], 40, "track {track}: slots restored");
+        }
     }
 }

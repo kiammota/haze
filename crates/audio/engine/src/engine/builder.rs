@@ -230,13 +230,16 @@ impl Engine {
                         match crate::effects::from_slot(&slot.name, &slot.state, rate) {
                             Some(mut fx) => {
                                 fx.set_tempo(tempo);
-                                effects.push(FxSlot::new(
-                                    k,
-                                    m.slot_on[k],
-                                    mix_level(m.slot_mix[k]),
-                                    m.slot_cpu[k].smart_disable,
-                                    Fx::Own(fx),
-                                ));
+                                effects.push(
+                                    FxSlot::new(
+                                        k,
+                                        m.slot_on[k],
+                                        mix_level(m.slot_mix[k]),
+                                        m.slot_cpu[k].smart_disable,
+                                        Fx::Own(fx),
+                                    )
+                                    .with_own_source(slot),
+                                );
                                 report.effects_active += 1;
                             }
                             None => report.effects_bypassed += 1,

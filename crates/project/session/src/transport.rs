@@ -2399,13 +2399,23 @@ impl Audio {
         // Paused with the live engine processing its plugins: its effects rang there.
         let parked = self.parked.take().is_some();
         let hosted = self.inst.lock().is_ok_and(|l| !l.fx.is_empty() || !l.inst.is_empty());
+        let builtin_hold = if ring && !parked {
+            self.main.as_ref().and_then(|s| s.with(|e| e.builtin_tail_hold())).flatten()
+        } else {
+            None
+        };
         match std::mem::replace(&mut self.role, Role::Idle) {
-            Role::Song(p) if ring && hosted && !parked && self.main.is_some() => {
+            Role::Song(p) if ring && (hosted || builtin_hold.is_some()) && !parked && self.main.is_some() => {
                 let s = self.main.as_ref().expect("checked");
                 s.ctl.report.store(false, Ordering::Relaxed);
                 s.ctl.held.store(true, Ordering::Relaxed);
                 s.with(|e| e.pause());
-                self.role = Role::Ringing(p, Ringing::new(Instant::now()));
+                let mut ringing = Ringing::new(Instant::now());
+                if let Some(hold) = builtin_hold {
+                    // A long delay can be silent for longer than the normal quiet interval before its next echo.
+                    ringing.quiet_for = RING_QUIET.max(hold.saturating_add(CLOSE_AFTER));
+                }
+                self.role = Role::Ringing(p, ringing);
             }
             _ => {
                 if let Some(s) = &self.main {
@@ -2860,13 +2870,15 @@ struct Ringing {
     since: Instant,
     /// Since when its output has been quiet.
     quiet: Option<Instant>,
+    /// Silence must exceed the longest possible gap between built-in echoes.
+    quiet_for: Duration,
     /// The sampler voices it held have gone (`Engine::forget_voices`).
     forgot: bool,
 }
 
 impl Ringing {
     fn new(since: Instant) -> Ringing {
-        Ringing { since, quiet: None, forgot: false }
+        Ringing { since, quiet: None, quiet_for: RING_QUIET, forgot: false }
     }
 
     /// Its output's peak since the last call, at `now`: true once the tails are over (quiet for `RING_QUIET`, or
@@ -2877,7 +2889,7 @@ impl Ringing {
         } else {
             self.quiet.get_or_insert(now);
         }
-        self.quiet.is_some_and(|q| now - q >= RING_QUIET) || now - self.since >= RING_MAX
+        self.quiet.is_some_and(|q| now - q >= self.quiet_for) || now - self.since >= RING_MAX
     }
 }
 
@@ -4420,8 +4432,10 @@ mod tests {
     }
 
     /// Puts the default audio settings back when dropped (a test that chose others ends, or fails).
+    #[cfg(any(target_os = "linux", windows))]
     struct DefaultAudio;
 
+    #[cfg(any(target_os = "linux", windows))]
     impl Drop for DefaultAudio {
         fn drop(&mut self) {
             crate::audio_cfg::AudioCfg::default().apply();
@@ -4825,6 +4839,41 @@ mod tests {
         let mut r = Ringing::new(t0);
         assert!(!r.over(0.5, at(29_990)));
         assert!(r.over(0.5, at(30_000)), "an endless feedback stops after {RING_MAX:?}");
+    }
+
+    #[test]
+    fn stopping_a_builtin_reverb_rings_without_hosted_plugins() {
+        let _sim = Sim::new();
+        let (_, mut project) = looping_engine();
+        project.mixer[0].slots[0] = Some(model::SlotPlugin {
+            id: model::Id::NONE,
+            name: "Fruity Reeverb 2".into(),
+            state: engine::effects::reverb::Settings::default().to_state(),
+        });
+        let t = Transport::new(None);
+        t.play(&project, PlayMode::Pattern(1), 0.0);
+        wait_for(|| t.has_master_signal());
+        assert!(t.has_master_signal(), "the reverb was fed");
+        crate::device::sim::capture_audio(true);
+        t.stop();
+        sleep(200);
+        let audio = crate::device::sim::take_audio();
+        crate::device::sim::capture_audio(false);
+        // Skip the queued playback and channel fade. The reverb should still sound on its own.
+        let after_fade = audio.get(48_000 * 2 / 10..).expect("simulated output continued");
+        assert!(after_fade.iter().any(|v| v.abs() > 1e-5), "built-in reverb rings after Stop");
+    }
+
+    #[test]
+    fn long_builtin_echoes_extend_the_quiet_interval() {
+        let t0 = Instant::now();
+        let mut ringing = Ringing::new(t0);
+        ringing.quiet_for = Duration::from_secs(8);
+        assert!(!ringing.over(0.0, t0));
+        assert!(!ringing.over(0.0, t0 + Duration::from_secs(7)));
+        assert!(!ringing.over(0.2, t0 + Duration::from_secs(8)), "an echo restarts the wait");
+        assert!(!ringing.over(0.0, t0 + Duration::from_secs(9)));
+        assert!(ringing.over(0.0, t0 + Duration::from_secs(17)));
     }
 
     /// The same through the audio thread (needs an audio device: `cargo test -p session -- --ignored a_jump_resets`):
