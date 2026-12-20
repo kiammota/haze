@@ -84,6 +84,7 @@ jobs:
             echo "::error::Set MINISIGN_PUBLIC_KEY and, for dry runs and RCs, MINISIGN_SECRET_KEY"
             exit 1
           fi
+          python3 -m eng.scripts.release.key
 
       - name: Version
         id: plan

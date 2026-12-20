@@ -71,7 +71,7 @@ pub fn url(base: &str, channel: &str) -> Result<String, String> {
 /// The manifest in `body`, once its minisign signature `sig` checks out against the public key `key` (base64, the last
 /// line of a `minisign.pub`), and it is for `channel`.
 pub fn verified(body: &[u8], sig: &str, key: &str, channel: &str) -> Result<Manifest, String> {
-    let key = key.lines().map(str::trim).filter(|l| !l.is_empty()).last().unwrap_or("");
+    let key = key.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("");
     let pk = minisign_verify::PublicKey::from_base64(key).map_err(|e| format!("update key: {e}"))?;
     let sig = minisign_verify::Signature::decode(sig).map_err(|e| format!("manifest signature: {e}"))?;
     pk.verify(body, &sig, false).map_err(|e| format!("manifest signature does not match: {e}"))?;
@@ -158,13 +158,9 @@ mod tests {
     }
 
     /// A manifest signed with a throwaway minisign key (made for this test and thrown away; not the release key).
-    const KEY: &str = "untrusted comment: minisign public key: F6AB7B4AA4ADAE5B\nRWRbrq2kSnur9jI/ZYtWjdCOEicegzn5/f461vgXZ92Kaeg6J5bhht+y\n";
+    const KEY: &str = "untrusted comment: minisign public key 9484D8190AEC339B\nRWSbM+wKGdiElAS2GiwBXkVnPBpD9PaiOWLGzN+oq+WYB83CjILPa8o9\n";
     const BODY: &[u8] = br#"{"channel":"nightly","version":"2026.11.7.1","assets":{"windows-x86_64":{"url":"https://example.invalid/a.exe","size":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}}}"#;
-    const SIG: &str = "untrusted comment: signature from rsign secret key
-RURbrq2kSnur9oGwtsObmQdSbebup0WmxfV3i9lx6JG9wQtaEK2OqMw6uEw5yL2nvXpL7kVwuPou0MWIWbRVJwCW4ncRARf2XwQ=
-trusted comment: haze nightly 2026.11.7.1
-yBFH76fWe28O6lf7nNetV+sKQgVqbVa/oFOHYguWLovG9++HyRUbDadW7Gcd7mRSNn2pcHhqfKGOM88m+nLeCQ==
-";
+    const SIG: &str = "untrusted comment: signature from minisign secret key\nRUSbM+wKGdiElDICrY8GOWJV734WSJNVDHGBWZ7AD906d3OIVD8tuFJ8gvRIbwoUjMg2oFSZ/qOCAIW+nQLcvz9itQVsc0v/8gU=\ntrusted comment: haze nightly 2026.11.7.1\nHuTf8DxBusYfi78pjj8d6O0lQZUXJkoBvbuoFhZ60zVvvaBdauItcczzaiuOppQmDnN79ypPvYeMmxxfspgzBQ==\n";
 
     #[test]
     fn a_signed_manifest_is_read() {
