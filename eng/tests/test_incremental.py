@@ -70,6 +70,7 @@ class IncrementalTests(unittest.TestCase):
         self.assertIn("--locked", steps["test"][0])
         self.assertIn("--no-fail-fast", steps["test"][0])
         self.assertEqual(steps["test"][1], NO_MODAL)
+        self.assertEqual(steps["test"][0][-2:], ["--", "--show-output"])
         self.assertIn("build", steps["build"][0])
         self.assertNotIn("clippy", dict((name, command) for name, command, _ in commands([])))
         self.assertIn("--workspace", dict((name, command) for name, command, _ in commands(None))["test"])

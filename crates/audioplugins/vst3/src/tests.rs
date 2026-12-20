@@ -10,8 +10,17 @@
 use super::*;
 use ::host::Library as _;
 
+fn complete_bundle(path: &Path) -> bool {
+    module_file(path).metadata().is_ok_and(|m| m.is_file() && m.len() > 0)
+}
+
 /// `<target>/bundled/<name>.vst3` in the configured, build, or usual workspace target folders.
 fn bundle(name: &str) -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("HAZE_TEST_BUNDLE_DIR") {
+        let path = PathBuf::from(dir).join(format!("{name}.vst3"));
+        assert!(complete_bundle(&path), "required VST3 module missing in {}", path.display());
+        return Some(path);
+    }
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(3).expect("workspace root");
     let configured = std::env::var_os("CARGO_TARGET_DIR").filter(|p| !p.is_empty()).map(|p| {
         let p = PathBuf::from(p);
@@ -28,15 +37,30 @@ fn bundle(name: &str) -> Option<PathBuf> {
         .chain(ancestors)
         .chain(["target-dev", "target"].map(|t| root.join(t)))
         .map(|t| t.join("bundled").join(format!("{name}.vst3")))
-        .find(|p| p.exists())
+        .find(|p| complete_bundle(p))
 }
 
 fn module(name: &str) -> Option<Arc<Module>> {
     let Some(p) = bundle(name) else {
-        eprintln!("HAZE_TEST_SKIP kind=fixture reason=vst3_bundle_not_built name={name}");
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=vst3_bundle_unavailable name={name}");
         return None;
     };
     Some(Module::load(&p).expect("load"))
+}
+
+#[test]
+fn metadata_only_bundles_are_incomplete_and_invalid_modules_do_not_load() {
+    let root = std::env::temp_dir().join(format!("haze-vst3-bundle-check-{}", std::process::id()));
+    let bundle = root.join("Example.vst3");
+    std::fs::create_dir_all(bundle.join("Contents")).unwrap();
+    std::fs::write(bundle.join("Contents/Info.plist"), b"metadata").unwrap();
+    assert!(!complete_bundle(&bundle));
+    let binary = module_file(&bundle);
+    std::fs::create_dir_all(binary.parent().unwrap()).unwrap();
+    std::fs::write(&binary, b"not a plugin").unwrap();
+    assert!(complete_bundle(&bundle));
+    assert!(Module::load(&bundle).is_err(), "an invalid module must fail to load");
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 fn sampler() -> Option<(Arc<Module>, ::host::SharedPlugin)> {

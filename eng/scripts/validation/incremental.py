@@ -108,7 +108,7 @@ def commands(packages, *, python=False, build=False, jobs=None):
     result.append(("clippy", [cargo, "clippy", *common, "--all-targets", "--", "-D", "warnings"], {}))
     if build:
         result.append(("build", [cargo, "build", *common], {}))
-    result.append(("test", [cargo, "test", *common, "--no-fail-fast"], NO_MODAL))
+    result.append(("test", [cargo, "test", *common, "--no-fail-fast", "--", "--show-output"], NO_MODAL))
     return result
 
 

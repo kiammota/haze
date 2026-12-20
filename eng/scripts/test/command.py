@@ -9,6 +9,7 @@ import argparse
 from eng.scripts.build.command import add_cargo_options, cargo_command
 from eng.scripts.common.config import target_directory
 from eng.scripts.common.runner import Step, python_module, run_steps
+from eng.scripts.test.bundles import missing_modules
 from eng.scripts.test.environment import NO_MODAL
 
 
@@ -36,9 +37,10 @@ def main(argv=None):
     if args.bundled_plugins:
         bundle = target_directory() / "bundled"
         fixtures = {"OS_CLAP_FX": bundle / "HazeComp.clap", "OS_VST3_PLUGIN": bundle / "HazeComp.vst3"}
-        missing = [str(path) for path in fixtures.values() if not path.exists()]
+        missing = [str(path) for path in missing_modules(bundle)]
         if missing:
-            parser.error("Missing bundled plugin fixtures " + ", ".join(missing))
+            parser.error("Missing bundled plugin modules " + ", ".join(missing))
+        env["HAZE_TEST_BUNDLE_DIR"] = str(bundle.resolve())
         env.update({name: str(path.resolve()) for name, path in fixtures.items()})
     steps = []
     if args.suite in ("all", "python"):

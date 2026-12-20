@@ -1689,8 +1689,22 @@ fn drop_on_plugin_window_loads_the_sample() {
 
 /// `<target>/bundled/<file>` of this test's build folder (`cargo run -p bundle-plugins`), if built.
 fn bundled(file: &str) -> Option<PathBuf> {
-    let target = std::env::current_exe().ok()?.parent()?.parent()?.parent()?.to_path_buf();
-    Some(target.join("bundled").join(file)).filter(|p| p.exists())
+    let required = std::env::var_os("HAZE_TEST_BUNDLE_DIR").map(PathBuf::from);
+    let dir = required
+        .clone()
+        .or_else(|| Some(std::env::current_exe().ok()?.parent()?.parent()?.parent()?.join("bundled")))?;
+    let path = dir.join(file);
+    let module = if path.extension().is_some_and(|ext| ext == "vst3") {
+        vst3::module_file(&path)
+    } else {
+        clap::module_file(&path)
+    };
+    let complete = module.metadata().is_ok_and(|m| m.is_file() && m.len() > 0);
+    assert!(required.is_none() || complete, "required plugin module missing in {}", path.display());
+    if !complete {
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=bundled_plugin_unavailable file={file}");
+    }
+    complete.then_some(path)
 }
 
 /// A VST3 instrument hosts like a CLAP one (spec: plugins/vst3-hosting.md): created, given state bytes, played;

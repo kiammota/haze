@@ -13,6 +13,7 @@ from unittest.mock import patch
 from eng.scripts.common.process import ROOT
 from eng.scripts.test import rust_case
 from eng.scripts.test import command as test_command
+from eng.scripts.test import bundles as test_bundles
 from eng.scripts.test.results import failure_details, rust_results
 from eng.scripts.test.python_suite import Result
 from eng.scripts.validation import ci_summary, native_audio, platform_smoke
@@ -110,6 +111,7 @@ class PlatformValidationTests(unittest.TestCase):
     def test_bundled_plugin_fixtures_are_required_and_absolute(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(test_command, "target_directory",
                                                                     return_value=Path(directory)), \
+                patch.object(test_bundles, "plugin_config", return_value={"plugins": [{"name": "HazeComp"}]}), \
                 patch.object(test_command, "run_steps") as run:
             args = ["--suite", "rust", "--bundled-plugins"]
             with patch("sys.stderr", new=io.StringIO()), self.assertRaises(SystemExit):
@@ -117,12 +119,20 @@ class PlatformValidationTests(unittest.TestCase):
             run.assert_not_called()
             bundle = Path(directory) / "bundled"
             bundle.mkdir()
-            (bundle / "HazeComp.clap").touch()
+            # Bundle directories and metadata alone cannot satisfy the native module check.
             (bundle / "HazeComp.vst3").mkdir()
+            (bundle / "HazeComp.vst3/Contents").mkdir()
+            with patch("sys.stderr", new=io.StringIO()), self.assertRaises(SystemExit):
+                test_command.main(args)
+            run.assert_not_called()
+            for module in test_bundles.required_modules(bundle):
+                module.parent.mkdir(parents=True, exist_ok=True)
+                module.write_bytes(b"fixture")
             test_command.main(args)
             env = run.call_args.args[0][0].env
             self.assertEqual(env["OS_CLAP_FX"], str(bundle / "HazeComp.clap"))
             self.assertEqual(env["OS_VST3_PLUGIN"], str(bundle / "HazeComp.vst3"))
+            self.assertEqual(env["HAZE_TEST_BUNDLE_DIR"], str(bundle))
 
     def test_rust_results_count_runtime_skips_and_ignored_tests(self):
         log = """running 4 tests

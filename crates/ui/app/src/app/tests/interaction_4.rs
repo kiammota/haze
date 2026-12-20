@@ -559,6 +559,9 @@ fn browser_sample_shows_its_waveform_panel() {
     let row = |app: &App, label: &str| rows(&app.state).iter().position(|r| r.label == label).expect("the row");
     let i = row(&app, "Tone");
     app.act(Action::BrowserRow(i));
+    // Keep the preview cursor at the first frame while checking panel pixels.
+    app.state.browser_play.as_mut().expect("preview starts").since =
+        std::time::Instant::now() + std::time::Duration::from_secs(60);
     frame(&mut app, &mut c, None);
     assert!(
         app.state
@@ -587,7 +590,7 @@ fn browser_sample_shows_its_waveform_panel() {
     app.act(Action::BrowserWavePlay);
     assert!(app.state.browser_play.is_some());
     // When the preview's time is up, the tick ends it.
-    app.state.browser_play.as_mut().unwrap().since -= std::time::Duration::from_secs(2);
+    app.state.browser_play.as_mut().unwrap().since = std::time::Instant::now() - std::time::Duration::from_secs(2);
     app.browser_play_tick(crate::anim::now());
     assert!(app.state.browser_play.is_none());
     // A click on the waveform plays it again.

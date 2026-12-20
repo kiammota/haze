@@ -3016,6 +3016,15 @@ mod tests {
 
     /// Loads the bundled Lemon Sampler (built by `cargo run -p bundle-plugins`) when it is there.
     fn lemon_sampler() -> Option<Arc<Library>> {
+        if let Some(dir) = std::env::var_os("HAZE_TEST_BUNDLE_DIR") {
+            let path = PathBuf::from(dir).join("Lemon Sampler.clap");
+            assert!(
+                module_file(&path).metadata().is_ok_and(|m| m.is_file() && m.len() > 0),
+                "required CLAP module missing in {}",
+                path.display()
+            );
+            return Some(Library::load(&path).expect("load"));
+        }
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(3).expect("workspace root");
         let configured = std::env::var_os("CARGO_TARGET_DIR").filter(|p| !p.is_empty()).map(|p| {
             let p = PathBuf::from(p);
@@ -3026,7 +3035,7 @@ mod tests {
         let ancestors = exe.as_deref().into_iter().flat_map(|p| p.ancestors().skip(1)).map(Path::to_path_buf);
         for t in configured.into_iter().chain(ancestors).chain(["target-dev", "target"].map(|t| root.join(t))) {
             let p = t.join("bundled").join("Lemon Sampler.clap");
-            if p.exists() {
+            if module_file(&p).metadata().is_ok_and(|m| m.is_file() && m.len() > 0) {
                 return Some(Library::load(&p).expect("load"));
             }
         }
