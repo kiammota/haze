@@ -15,6 +15,9 @@ pub const TABLE_SIZE: usize = 1024;
 pub const MAX_FRAMES: usize = 256;
 const LEVELS: usize = 10;
 const MAX_SOURCE_SAMPLES: usize = 65536;
+// Floating-point audio can exceed unity. Leave generous headroom while rejecting
+// values that could overflow the FFT or send extreme levels into the audio path.
+pub const MAX_SOURCE_AMPLITUDE: f32 = 16.0;
 
 /// Invalid source data for a wavetable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,6 +26,7 @@ pub enum Error {
     TooManyFrames,
     InvalidFrameLength,
     NonFiniteSample,
+    SampleOutOfRange,
     FrameOutOfRange,
 }
 
@@ -36,6 +40,7 @@ impl std::fmt::Display for Error {
                 Self::TooManyFrames => "the bank has too many frames",
                 Self::InvalidFrameLength => "invalid frame length",
                 Self::NonFiniteSample => "the frame contains a non-finite sample",
+                Self::SampleOutOfRange => "the frame contains a sample outside the supported amplitude range",
                 Self::FrameOutOfRange => "frame index out of range",
             }
         )
@@ -117,6 +122,9 @@ impl Frame {
         }
         if samples.iter().any(|x| !x.is_finite()) {
             return Err(Error::NonFiniteSample);
+        }
+        if samples.iter().any(|x| x.abs() > MAX_SOURCE_AMPLITUDE) {
+            return Err(Error::SampleOutOfRange);
         }
         let source = resample_period(samples);
         let mut real = source.to_vec();
@@ -294,6 +302,16 @@ mod tests {
         assert!((reader.sample(0.25) - 0.625).abs() < 1e-5);
         assert!((reader.sample(1.25) - reader.sample(-0.75)).abs() < 1e-5);
         assert!(reader.sample(f64::NAN).is_finite());
+    }
+
+    #[test]
+    fn extreme_finite_samples_are_rejected_before_the_fft() {
+        for value in [f32::MAX, -f32::MAX, MAX_SOURCE_AMPLITUDE + 0.01] {
+            assert!(matches!(Wavetable::from_frames(&[&[value, 0.0]]), Err(Error::SampleOutOfRange)));
+        }
+        let bank = Wavetable::from_frames(&[&[0.0, MAX_SOURCE_AMPLITUDE, 0.0, -MAX_SOURCE_AMPLITUDE]]).unwrap();
+        let reader = bank.reader(0.0, 440.0, 48000.0);
+        assert!((0..TABLE_SIZE).all(|i| reader.sample(i as f64 / TABLE_SIZE as f64).is_finite()));
     }
 
     #[test]

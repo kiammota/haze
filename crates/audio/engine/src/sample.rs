@@ -38,6 +38,9 @@ pub struct Peaks {
 }
 
 pub const WAVEFORM_PEAK_FRAMES: usize = 64;
+// The bounded decoder and header probe must not read an arbitrary file into
+// memory just because an MP4 declares a very large movie metadata atom.
+const MAX_BOUNDED_MOOV_BYTES: u64 = 64 * 1024 * 1024;
 
 type LiveSamples = HashMap<PathBuf, (std::sync::Weak<Sample>, Stamp)>;
 /// Reads the frame count and sample rate for a path without decoding it.
@@ -133,8 +136,20 @@ pub fn load_shared(path: &Path) -> Result<Arc<Sample>, SampleError> {
 
 /// Decodes a WAV (PCM or Vorbis-in-WAV) / FLAC / Ogg Vorbis / WavPack / MP3 / AIFF / M4A (AAC or ALAC) file.
 pub fn load(path: &Path) -> Result<Sample, SampleError> {
-    let source = DecodeSource::open(path)?;
-    let audio = decode(source, path).map_err(|message| SampleError::Decode { path: path.to_owned(), message })?;
+    load_with_limit(path, None)
+}
+
+/// Decode at most `max_frames` of playable stereo audio. Returns an error if the
+/// decoded stream exceeds the limit, even when its header omits or misstates its
+/// length. Encoder priming and padding removed by `load` do not count toward the limit.
+pub fn load_bounded(path: &Path, max_frames: usize) -> Result<Sample, SampleError> {
+    load_with_limit(path, Some(max_frames))
+}
+
+fn load_with_limit(path: &Path, max_frames: Option<usize>) -> Result<Sample, SampleError> {
+    let source = DecodeSource::open(path, max_frames.map(|_| MAX_BOUNDED_MOOV_BYTES))?;
+    let audio =
+        decode(source, path, max_frames).map_err(|message| SampleError::Decode { path: path.to_owned(), message })?;
     Ok(audio)
 }
 
@@ -166,13 +181,14 @@ struct DecodeSource {
 }
 
 impl DecodeSource {
-    fn open(path: &Path) -> Result<Self, SampleError> {
+    fn open(path: &Path, max_moov_bytes: Option<u64>) -> Result<Self, SampleError> {
         let io = |source| SampleError::Io { path: path.to_owned(), source };
         let mut file = std::fs::File::open(path).map_err(io)?;
         let len = file.metadata().map_err(io)?.len();
         let mut magic = [0; 4];
         let ogg = file.read_exact(&mut magic).is_ok() && magic == *b"OggS";
-        let moov = mp4_moov(&mut file);
+        let moov = mp4_moov(&mut file, max_moov_bytes)
+            .map_err(|message| SampleError::Decode { path: path.to_owned(), message: message.into() })?;
         let vorbis = vorbis_in_wav(&mut file, len);
         let (start, limit, fact_frames) = if let Some((start, len, frames)) = vorbis {
             (start, len, frames)
@@ -196,7 +212,7 @@ impl DecodeSource {
 /// Reads a waveform summary with bounded memory, without keeping the decoded sample.
 pub fn peaks(path: &Path) -> Result<Peaks, SampleError> {
     let decode_err = |message: String| SampleError::Decode { path: path.to_owned(), message };
-    let DecodeSource { mss, hint, moov, fact_frames } = DecodeSource::open(path)?;
+    let DecodeSource { mss, hint, moov, fact_frames } = DecodeSource::open(path, None)?;
     let mut format = probe()
         .probe(&hint, mss, FormatOptions::default(), MetadataOptions::default())
         .map_err(|e| decode_err(e.to_string()))?;
@@ -427,7 +443,7 @@ fn header_length(path: &Path) -> Option<(u64, u32)> {
     }
     // An M4A's track counts the encoder's priming and padding: its length is the one its edit list or tag gives
     // (`mp4_trim`), else it is found by decoding it.
-    let moov = mp4_moov(&mut file);
+    let moov = mp4_moov(&mut file, Some(MAX_BOUNDED_MOOV_BYTES)).ok()?;
     file.rewind().ok()?;
     let mss = MediaSourceStream::new(Box::new(file), Default::default());
     let mut hint = Hint::new();
@@ -600,31 +616,43 @@ fn mp4_child<'a>(b: &'a [u8], id: &[u8]) -> Option<&'a [u8]> {
 
 /// The body of an MP4 (M4A) file's `moov` atom, reading only the top-level atom headers and that atom: `None` for a
 /// file that doesn't start with `ftyp`.
-fn mp4_moov(mut r: impl Read + Seek) -> Option<Vec<u8>> {
-    let mut head = [0u8; 16];
-    let mut pos = 0u64;
-    loop {
-        r.seek(SeekFrom::Start(pos)).ok()?;
-        r.read_exact(&mut head[..8]).ok()?;
-        if pos == 0 && &head[4..8] != b"ftyp" {
-            return None;
+fn mp4_moov(mut r: impl Read + Seek, max_bytes: Option<u64>) -> Result<Option<Vec<u8>>, &'static str> {
+    // A missing or malformed atom has historically meant no trim metadata. Keep
+    // that behavior while distinguishing an explicitly oversized atom.
+    let mut scan = || -> Option<Result<Vec<u8>, &'static str>> {
+        let mut head = [0u8; 16];
+        let mut pos = 0u64;
+        loop {
+            r.seek(SeekFrom::Start(pos)).ok()?;
+            r.read_exact(&mut head[..8]).ok()?;
+            if pos == 0 && &head[4..8] != b"ftyp" {
+                return None;
+            }
+            let (mut size, mut len) = (u64::from(u32::from_be_bytes(head[..4].try_into().ok()?)), 8);
+            if size == 1 {
+                r.read_exact(&mut head[8..16]).ok()?;
+                (size, len) = (u64::from_be_bytes(head[8..16].try_into().ok()?), 16);
+            }
+            if &head[4..8] == b"moov" {
+                let want = if size == 0 { u64::MAX } else { size.checked_sub(len)? };
+                if size != 0 && max_bytes.is_some_and(|max| want > max) {
+                    return Some(Err("MP4 movie metadata exceeds the size limit"));
+                }
+                let read = max_bytes.map_or(want, |max| want.min(max.saturating_add(1)));
+                let mut body = Vec::new();
+                r.by_ref().take(read).read_to_end(&mut body).ok()?;
+                if max_bytes.is_some_and(|max| body.len() as u64 > max) {
+                    return Some(Err("MP4 movie metadata exceeds the size limit"));
+                }
+                return (size == 0 || body.len() as u64 == want).then_some(Ok(body));
+            }
+            if size < len {
+                return None;
+            }
+            pos = pos.checked_add(size)?;
         }
-        let (mut size, mut len) = (u64::from(u32::from_be_bytes(head[..4].try_into().ok()?)), 8);
-        if size == 1 {
-            r.read_exact(&mut head[8..16]).ok()?;
-            (size, len) = (u64::from_be_bytes(head[8..16].try_into().ok()?), 16);
-        }
-        if &head[4..8] == b"moov" {
-            let mut body = Vec::new();
-            let want = if size == 0 { u64::MAX } else { size.checked_sub(len)? };
-            r.take(want).read_to_end(&mut body).ok()?;
-            return (size == 0 || body.len() as u64 == want).then_some(body);
-        }
-        if size < len {
-            return None;
-        }
-        pos += size;
-    }
+    };
+    scan().transpose()
 }
 
 /// Where the audio lies among the frames an MP4 (M4A) file's audio track decodes to, at `rate`: the encoder's priming
@@ -676,7 +704,62 @@ fn mp4_trim(moov: &[u8], rate: u32) -> Option<(usize, Option<usize>)> {
     Some((usize::try_from(*words.get(1)?).ok()?, usize::try_from(*words.get(3)?).ok().filter(|&n| n > 0)))
 }
 
-fn decode(source: DecodeSource, path: &Path) -> Result<Sample, String> {
+/// Collects playable frames while applying container trim without buffering priming
+/// or padding. The bound is checked before every packet, including silent packets.
+struct StereoCollector {
+    left: Vec<f32>,
+    right: Vec<f32>,
+    skip: usize,
+    trim: Option<usize>,
+    max: Option<usize>,
+}
+
+impl StereoCollector {
+    fn new(max: Option<usize>, trim: Option<usize>) -> Self {
+        Self { left: Vec::new(), right: Vec::new(), skip: 0, trim, max }
+    }
+
+    fn set_mp4_trim(&mut self, skip: usize, length: Option<usize>) {
+        self.skip = skip;
+        self.trim = match (self.trim, length) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+    }
+
+    fn finished(&self) -> bool {
+        self.trim.is_some_and(|n| self.left.len() >= n)
+    }
+
+    /// Returns the source offset and number of playable frames to append.
+    fn take(&mut self, frames: usize) -> Result<(usize, usize), String> {
+        let skip = frames.min(self.skip);
+        self.skip -= skip;
+        let count = (frames - skip).min(self.trim.map_or(usize::MAX, |n| n.saturating_sub(self.left.len())));
+        let end = self.left.len().checked_add(count).ok_or("decoded audio is too long")?;
+        if self.max.is_some_and(|max| end > max) {
+            return Err("decoded audio exceeds the frame limit".into());
+        }
+        Ok((skip, count))
+    }
+
+    fn silence(&mut self, frames: usize) -> Result<(), String> {
+        let (_, count) = self.take(frames)?;
+        let end = self.left.len() + count;
+        self.left.resize(end, 0.0);
+        self.right.resize(end, 0.0);
+        Ok(())
+    }
+
+    fn samples(&mut self, data: &[f32], channels: usize) {
+        for frame in data.chunks_exact(channels) {
+            self.left.push(frame[0]);
+            self.right.push(if channels > 1 { frame[1] } else { frame[0] });
+        }
+    }
+}
+
+fn decode(source: DecodeSource, path: &Path, max_frames: Option<usize>) -> Result<Sample, String> {
     let DecodeSource { mss, hint, moov, fact_frames } = source;
     let mut format =
         probe().probe(&hint, mss, FormatOptions::default(), MetadataOptions::default()).map_err(|e| e.to_string())?;
@@ -691,9 +774,13 @@ fn decode(source: DecodeSource, path: &Path) -> Result<Sample, String> {
 
     let mut rate = 0;
     let silence = if mp3 { mp3_info_frame_file(path).unwrap_or(0) } else { 0 };
-    let (mut left, mut right) = (vec![0.0; silence], vec![0.0; silence]);
+    let mut output = StereoCollector::new(max_frames, fact_frames);
+    output.silence(silence)?;
     let mut buf: Vec<f32> = Vec::new();
     loop {
+        if max_frames.is_some() && rate != 0 && output.finished() {
+            break;
+        }
         let packet = match format.next_packet() {
             Ok(Some(p)) => p,
             Ok(None) => break,
@@ -707,38 +794,31 @@ fn decode(source: DecodeSource, path: &Path) -> Result<Sample, String> {
             Ok(a) => a,
             Err(SymError::DecodeError(_)) => {
                 if let Some(n) = wavpack.then(|| wavpack_quiet_frames(&packet.data)).flatten() {
-                    left.resize(left.len() + n, 0.0);
-                    right.resize(right.len() + n, 0.0);
+                    output.silence(n)?;
                 }
                 continue;
             }
             Err(e) => return Err(e.to_string()),
         };
+        if rate == 0
+            && let Some((skip, length)) = moov.as_deref().and_then(|m| mp4_trim(m, audio.spec().rate()))
+        {
+            output.set_mp4_trim(skip, length);
+        }
         rate = audio.spec().rate();
         let ch = audio.spec().channels().count().max(1);
+        let (skip, count) = output.take(audio.frames())?;
+        if count == 0 {
+            continue;
+        }
         buf.resize(audio.samples_interleaved(), 0.0);
         audio.copy_to_slice_interleaved(&mut buf);
-        for frame in buf.chunks_exact(ch) {
-            left.push(frame[0]);
-            right.push(if ch > 1 { frame[1] } else { frame[0] });
-        }
+        output.samples(&buf[skip * ch..(skip + count) * ch], ch);
     }
     if rate == 0 {
         return Err("no audio decoded".into());
     }
-    // An M4A plays its audio without the encoder's priming and padding (`mp4_trim`).
-    if let Some((skip, n)) = moov.as_deref().and_then(|m| mp4_trim(m, rate)) {
-        let end = n.map_or(left.len(), |n| left.len().min(skip.saturating_add(n)));
-        for side in [&mut left, &mut right] {
-            side.truncate(end);
-            side.drain(..skip.min(end));
-        }
-    }
-    if let Some(frames) = fact_frames {
-        left.truncate(frames);
-        right.truncate(frames);
-    }
-    Ok(Sample { rate, left, right })
+    Ok(Sample { rate, left: output.left, right: output.right })
 }
 
 /// The placeholders of sample paths: the FL Studio install folder and its `Data` folder (spec: flp/sample-paths.md).
@@ -1305,6 +1385,69 @@ impl SampleLibrary {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bounded_mp4_metadata_rejects_declared_and_to_eof_sizes() {
+        let mut bytes = b"\0\0\0\x08ftyp".to_vec();
+        bytes.extend_from_slice(b"\0\0\0\x29moov");
+        bytes.extend_from_slice(&[0; 33]);
+        let parse = |bytes: &[u8], max| mp4_moov(std::io::Cursor::new(bytes), max);
+        assert!(parse(&bytes, Some(32)).is_err());
+        assert_eq!(parse(&bytes, None).unwrap().unwrap().len(), 33);
+        bytes[8..12].fill(0); // A zero size extends through the end of the file.
+        assert!(parse(&bytes, Some(32)).is_err());
+        assert_eq!(parse(&bytes, Some(33)).unwrap().unwrap().len(), 33);
+
+        // A forged size is rejected before reading, even if the file is short.
+        bytes.truncate(16);
+        bytes[8..12].copy_from_slice(&((MAX_BOUNDED_MOOV_BYTES + 9) as u32).to_be_bytes());
+        let path = std::env::temp_dir().join(format!("haze-bounded-moov-{}.m4a", std::process::id()));
+        std::fs::write(&path, bytes).unwrap();
+        assert!(length_from_header(&path).is_none());
+        let err = load_bounded(&path, 1024).unwrap_err();
+        assert!(err.to_string().contains("movie metadata exceeds"), "{err}");
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn bounded_load_matches_playable_audio_and_rejects_long_streams() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
+        for name in [
+            "click_sine.mp3",
+            "sine_aac.m4a",
+            "sine_alac.m4a",
+            "sine_aac_itunes.m4a",
+            "sine_alac_itunes.m4a",
+            "empty_first_block.wv",
+            "quiet_tail.wv",
+        ] {
+            let path = root.join(name);
+            let expected = load(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let actual = load_bounded(&path, expected.frames()).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!(actual, expected, "{name}");
+            for max in [0, expected.frames() - 1] {
+                assert!(load_bounded(&path, max).is_err(), "{name}: accepted {max} frames");
+            }
+        }
+    }
+
+    #[test]
+    fn collector_checks_silent_packets_and_trims_without_allocating_priming() {
+        let mut out = StereoCollector::new(Some(3), Some(4));
+        out.set_mp4_trim(usize::MAX - 1, Some(3));
+        out.silence(usize::MAX - 2).unwrap();
+        assert!(out.left.is_empty());
+        assert_eq!(out.take(3).unwrap(), (1, 2));
+        out.samples(&[0.25, 0.5], 1);
+        out.silence(100).unwrap();
+        assert_eq!(out.left, [0.25, 0.5, 0.0]);
+        assert_eq!(out.left, out.right);
+        assert!(out.finished());
+
+        let mut too_long = StereoCollector::new(Some(2), None);
+        assert!(too_long.silence(usize::MAX).is_err());
+        assert!(too_long.left.is_empty());
+    }
 
     #[test]
     fn expensive_and_frequent_decodes_survive_a_scan_but_age_out() {
