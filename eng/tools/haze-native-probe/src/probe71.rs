@@ -33,10 +33,7 @@ static VT_BASE: AtomicUsize = AtomicUsize::new(0);
 static VT_END: AtomicUsize = AtomicUsize::new(0);
 
 static LOG: Mutex<Vec<String>> = Mutex::new(Vec::new());
-static SLOT_HITS: [AtomicUsize; VT_SLOTS] = {
-    const Z: AtomicUsize = AtomicUsize::new(0);
-    [Z; VT_SLOTS]
-};
+static SLOT_HITS: [AtomicUsize; VT_SLOTS] = [const { AtomicUsize::new(0) }; VT_SLOTS];
 
 fn log(entry: String) {
     // Stream live so a crash still shows what the plugin touched before it died.
@@ -92,14 +89,17 @@ fn stub_addrs() -> [usize; VT_SLOTS] {
 }
 
 unsafe extern "system" fn veh(info: *mut EXCEPTION_POINTERS) -> i32 {
-    let rec = (*info).ExceptionRecord;
+    // SAFETY: Windows supplies a valid exception pointer to the vectored handler.
+    let rec = unsafe { (*info).ExceptionRecord };
     if rec.is_null() {
         return EXCEPTION_CONTINUE_SEARCH;
     }
-    if (*rec).ExceptionCode as u32 == STATUS_ACCESS_VIOLATION {
-        let op = (*rec).ExceptionInformation[0];
-        let addr = (*rec).ExceptionInformation[1] as usize;
-        let at = (*rec).ExceptionAddress as usize;
+    // SAFETY: The non-null record is valid for the duration of this callback.
+    let rec = unsafe { &*rec };
+    if rec.ExceptionCode as u32 == STATUS_ACCESS_VIOLATION {
+        let op = rec.ExceptionInformation[0];
+        let addr = rec.ExceptionInformation[1];
+        let at = rec.ExceptionAddress as usize;
         let kind = match op {
             0 => "read",
             1 => "write",

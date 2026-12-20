@@ -113,6 +113,7 @@ impl HazeumEditor {
 
 impl Editor for HazeumEditor {
     fn spawn(&self, parent: ParentWindowHandle, context: Arc<dyn GuiContext>) -> Box<dyn Any + Send> {
+        #[cfg(any(windows, target_os = "linux"))]
         let scale = f32::from_bits(self.scale.load(Ordering::Relaxed));
         let view = View::new(self.state.clone(), Some(context));
         #[cfg(any(target_os = "linux", target_os = "macos"))]

@@ -1321,10 +1321,10 @@ mod win32 {
                     Act::Note(k, on) => {
                         let ans =
                             hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Note, hostlink::pack_note(k, 100, on));
-                        if ans != 1 {
-                            if let Ok(mut q) = self.logic.params.previews.lock() {
-                                q.push((k, on));
-                            }
+                        if ans != 1
+                            && let Ok(mut q) = self.logic.params.previews.lock()
+                        {
+                            q.push((k, on));
                         }
                     }
                     Act::Resize => {

@@ -24,7 +24,8 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    DefWindowProcW(h, m, w, l)
+    // SAFETY: Windows supplies the message parameters to this window procedure.
+    unsafe { DefWindowProcW(h, m, w, l) }
 }
 
 /// Creates the off-screen host window (top-level, never activated).

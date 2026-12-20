@@ -373,8 +373,7 @@ fn popup_at<C: Clone>(
                     }
                     let n = def.items.len();
                     if (vk == VK_DOWN || vk == VK_UP) && n > 0 {
-                        let mut i =
-                            (*pop).hover.or((*pop).current).map_or(if vk == VK_DOWN { n - 1 } else { 0 }, |i| i);
+                        let mut i = (*pop).hover.or((*pop).current).unwrap_or(if vk == VK_DOWN { n - 1 } else { 0 });
                         for _ in 0..n {
                             i = if vk == VK_DOWN { (i + 1) % n } else { (i + n - 1) % n };
                             if def.items[i].clickable() {

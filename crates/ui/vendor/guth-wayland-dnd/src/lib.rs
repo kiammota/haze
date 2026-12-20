@@ -12,7 +12,10 @@
 #![warn(missing_docs)]
 
 use std::path::PathBuf;
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{mpsc, Arc};
+#[cfg(target_os = "linux")]
+use std::sync::Mutex;
+#[cfg(target_os = "linux")]
 use std::time::Duration;
 
 /// Maximum paths in one desktop file transfer, matching Guth's operation limit.

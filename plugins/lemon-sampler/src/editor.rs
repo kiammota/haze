@@ -2119,10 +2119,10 @@ mod win32 {
                     Act::Note(k, v, on) => {
                         let ans =
                             hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Note, hostlink::pack_note(k, v, on));
-                        if ans != 1 {
-                            if let Ok(mut q) = self.shared.previews.lock() {
-                                q.push((k, f32::from(v) / 127.0, on));
-                            }
+                        if ans != 1
+                            && let Ok(mut q) = self.shared.previews.lock()
+                        {
+                            q.push((k, f32::from(v) / 127.0, on));
                         }
                     }
                     Act::OpenDialog => {
@@ -2184,10 +2184,10 @@ mod win32 {
                         }
                     }
                     Act::PasteAudio => {
-                        if let (Some(bytes), Some(path)) = (clipboard_wave(self.hwnd), super::paste_path()) {
-                            if std::fs::write(&path, bytes).is_ok() {
-                                self.load(&path.to_string_lossy());
-                            }
+                        if let (Some(bytes), Some(path)) = (clipboard_wave(self.hwnd), super::paste_path())
+                            && std::fs::write(&path, bytes).is_ok()
+                        {
+                            self.load(&path.to_string_lossy());
                         }
                         repaint = true;
                     }
@@ -2580,12 +2580,12 @@ mod win32 {
                         if !moved && opened.elapsed().as_millis() < 400 {
                             continue;
                         }
-                        if inside(&rect, cur.x, cur.y) {
-                            if let Some(i) = item_at(&*pop, cur.x, cur.y) {
-                                if def.items[i].clickable() && def.sub(i).is_none() {
-                                    break 'run PopRes::Pick(def.cmds[i].clone());
-                                }
-                            }
+                        if inside(&rect, cur.x, cur.y)
+                            && let Some(i) = item_at(&*pop, cur.x, cur.y)
+                            && def.items[i].clickable()
+                            && def.sub(i).is_none()
+                        {
+                            break 'run PopRes::Pick(def.cmds[i].clone());
                         }
                     }
                     WM_KEYDOWN | WM_SYSKEYDOWN => {
@@ -2596,7 +2596,7 @@ mod win32 {
                         let n = def.items.len();
                         if vk == VK_DOWN || vk == VK_UP {
                             let mut i =
-                                (*pop).hover.or((*pop).current).map_or(if vk == VK_DOWN { n - 1 } else { 0 }, |i| i);
+                                (*pop).hover.or((*pop).current).unwrap_or(if vk == VK_DOWN { n - 1 } else { 0 });
                             for _ in 0..n {
                                 i = if vk == VK_DOWN { (i + 1) % n } else { (i + n - 1) % n };
                                 if def.items[i].clickable() {
@@ -2605,12 +2605,12 @@ mod win32 {
                             }
                             (*pop).hover = Some(i);
                             InvalidateRect(hwnd, std::ptr::null(), 0);
-                        } else if vk == VK_RETURN {
-                            if let Some(i) = (*pop).hover {
-                                if def.items[i].clickable() && def.sub(i).is_none() {
-                                    break 'run PopRes::Pick(def.cmds[i].clone());
-                                }
-                            }
+                        } else if vk == VK_RETURN
+                            && let Some(i) = (*pop).hover
+                            && def.items[i].clickable()
+                            && def.sub(i).is_none()
+                        {
+                            break 'run PopRes::Pick(def.cmds[i].clone());
                         }
                     }
                     WM_CANCELMODE | WM_ACTIVATEAPP => break 'run PopRes::Cancel,
@@ -3123,19 +3123,19 @@ mod gui {
                     }
                     #[cfg(target_os = "macos")]
                     Act::CopyAudio => {
-                        if let Some(s) = self.shared.whole() {
-                            if self.win.copy_audio(super::wav_bytes(&s, false)) {
-                                self.logic.hint = "Audio copied to the clipboard".into();
-                            }
+                        if let Some(s) = self.shared.whole()
+                            && self.win.copy_audio(super::wav_bytes(&s, false))
+                        {
+                            self.logic.hint = "Audio copied to the clipboard".into();
                         }
                         self.dirty = true;
                     }
                     #[cfg(target_os = "macos")]
                     Act::PasteAudio => {
-                        if let (Some(bytes), Some(path)) = (self.win.paste_audio(), super::paste_path()) {
-                            if std::fs::write(&path, bytes).is_ok() {
-                                self.load(&path.to_string_lossy());
-                            }
+                        if let (Some(bytes), Some(path)) = (self.win.paste_audio(), super::paste_path())
+                            && std::fs::write(&path, bytes).is_ok()
+                        {
+                            self.load(&path.to_string_lossy());
                         }
                         self.dirty = true;
                     }

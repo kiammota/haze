@@ -1576,8 +1576,7 @@ fn parent_is_running(parent_id: u32) -> bool {
     if snapshot == INVALID_HANDLE_VALUE || snapshot.is_null() {
         return false;
     }
-    let mut entry = PROCESSENTRY32::default();
-    entry.dwSize = std::mem::size_of::<PROCESSENTRY32>() as u32;
+    let mut entry = PROCESSENTRY32 { dwSize: std::mem::size_of::<PROCESSENTRY32>() as u32, ..Default::default() };
     let mut running = false;
     if unsafe { Process32First(snapshot, &mut entry) } != 0 {
         loop {

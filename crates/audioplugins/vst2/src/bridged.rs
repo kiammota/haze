@@ -250,7 +250,9 @@ impl Link {
                 }
                 host_op::PROCESS_EVENTS => {
                     let mut midi: Vec<MidiEvent> = payload
-                        .chunks_exact(proto::MIDI_EVENT_SIZE)
+                        .as_chunks::<{ proto::MIDI_EVENT_SIZE }>()
+                        .0
+                        .iter()
                         .map(|c| std::ptr::read_unaligned(c.as_ptr() as *const MidiEvent))
                         .collect();
                     let mut list: Vec<isize> = vec![midi.len() as isize, 0];
