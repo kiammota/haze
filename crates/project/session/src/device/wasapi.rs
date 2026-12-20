@@ -192,7 +192,7 @@ fn encode(x: f32, format: Format, out: &mut [u8]) {
 /// mono device gets the left), silence on the others.
 fn write(out: &mut [u8], mix: &[f32], channels: usize, format: Format) {
     let n = format.bytes();
-    for (frame, s) in out.chunks_exact_mut(n * channels).zip(mix.chunks_exact(2)) {
+    for (frame, s) in out.chunks_exact_mut(n * channels).zip(mix.as_chunks::<2>().0) {
         for (c, slot) in frame.chunks_exact_mut(n).enumerate() {
             encode(if c < 2 { s[c] } else { 0.0 }, format, slot);
         }
@@ -257,10 +257,10 @@ fn device(name: Option<&str>) -> Result<(IMMDevice, String), Refused> {
         };
         let list = all.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE).map_err(|e| Refused::Other(text(&e)))?;
         for i in 0..list.GetCount().unwrap_or(0) {
-            if let Ok(d) = list.Item(i) {
-                if friendly(&d).as_deref() == Some(want) {
-                    return Ok((d, want.to_string()));
-                }
+            if let Ok(d) = list.Item(i)
+                && friendly(&d).as_deref() == Some(want)
+            {
+                return Ok((d, want.to_string()));
             }
         }
         Err(Refused::Missing)

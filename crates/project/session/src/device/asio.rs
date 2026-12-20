@@ -100,10 +100,10 @@ pub fn open(
         .filter(|&r| driver.can_sample_rate(f64::from(r)).unwrap_or(false))
         .collect();
     let now = driver.sample_rate().unwrap_or(0.0);
-    if let Some(r) = rate.map(f64::from).filter(|&r| (now - r).abs() >= 1.0) {
-        if driver.can_sample_rate(r).unwrap_or(false) {
-            let _ = driver.set_sample_rate(r);
-        }
+    if let Some(r) = rate.map(f64::from).filter(|&r| (now - r).abs() >= 1.0)
+        && driver.can_sample_rate(r).unwrap_or(false)
+    {
+        let _ = driver.set_sample_rate(r);
     }
     let mut now = driver.sample_rate().map_err(|e| e.to_string())?;
     if now < 1.0 {
@@ -269,7 +269,7 @@ fn sizes(r: &sys::BufferSizeRange) -> Vec<u32> {
     let takes = |b: u32| match r.preferred {
         sys::BufferPreference::Only(_) => b.is_power_of_two(),
         sys::BufferPreference::Preferred(_) => false,
-        sys::BufferPreference::Stepped { step, .. } => (b - min) % step.max(1) == 0,
+        sys::BufferPreference::Stepped { step, .. } => (b - min).is_multiple_of(step.max(1)),
     };
     if min >= max {
         return Vec::new();
