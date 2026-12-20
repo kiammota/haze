@@ -360,8 +360,8 @@ fn citrus_window_edits() {
         pump(&mut host, &mut pl, 60);
     }
     let (cx, cy) = citrus::view::cell_centre(0, citrus::state::COL_OUT);
-    unsafe { SendMessageW(editor as HWND, WM_RBUTTONDOWN, 0, ((cx as isize) | ((cy as isize) << 16)) as isize) };
-    unsafe { SendMessageW(editor as HWND, WM_RBUTTONUP, 0, ((cx as isize) | ((cy as isize) << 16)) as isize) };
+    unsafe { SendMessageW(editor as HWND, WM_RBUTTONDOWN, 0, (cx as isize) | ((cy as isize) << 16)) };
+    unsafe { SendMessageW(editor as HWND, WM_RBUTTONUP, 0, (cx as isize) | ((cy as isize) << 16)) };
     pump(&mut host, &mut pl, 300);
     capture(frame, &b);
     let st =
@@ -995,7 +995,7 @@ fn vst2_editor_scales() {
         GetWindowRect(h, &mut r);
         (r.right - r.left, r.bottom - r.top)
     };
-    let handles = |host: &app::editor_host::EditorHost, pl: &Plugins| {
+    let handles = |host: &app::editor_host::EditorHost, _pl: &Plugins| {
         let w = host.editors[&0].window.as_ref().unwrap();
         let area = w.area() as HWND;
         (w.hwnd() as HWND, area, unsafe { GetWindow(area, GW_CHILD) })
@@ -1086,7 +1086,6 @@ fn swing_reaches_hosted_sampler() {
             p.set_rate(48000);
             p
         };
-        let mut host = native_host();
         let index = pl.index_of(LEMON_SAMPLER).unwrap();
         let mut p = app::projects::test_project();
         p.channels.truncate(1);
@@ -1144,7 +1143,6 @@ fn builtin_lemon_sampler_takes_a_sample() {
         p.set_rate(48000);
         p
     };
-    let mut host = native_host();
     let index = pl.index_of(LEMON_SAMPLER).expect("built-in Lemon Sampler");
     let mut ch = app::projects::test_project().channels.remove(0);
     ch.envelopes[1].enabled = true;
@@ -1183,7 +1181,6 @@ fn builtin_synths_follow_the_hosts_tuning() {
             p.set_rate(48000);
             p
         };
-        let mut host = native_host();
         let index = pl.index_of(name).unwrap();
         pl.create_with(0, index, None).unwrap();
         let inst = pl.hosted[&0].plugin.clone() as SharedInstrument;
@@ -1225,7 +1222,6 @@ fn lemon_trio_glides_on_a_mono_portamento_channel() {
         p.set_rate(48000);
         p
     };
-    let mut host = native_host();
     pl.create_with(0, pl.index_of(app::osc3::LEMON_TRIO).unwrap(), None).unwrap();
     let inst = pl.hosted[&0].plugin.clone() as SharedInstrument;
     let misc = model::ChannelMisc { mono: true, porta: true, slide: 1.0, ..Default::default() };
@@ -1247,7 +1243,7 @@ fn lemon_trio_glides_on_a_mono_portamento_channel() {
         }
         let mut buf = vec![0.0f32; block * 2];
         e.process(&mut buf);
-        out.extend(buf.chunks_exact(2).map(|f| f[0]));
+        out.extend(buf.as_chunks::<2>().0.iter().map(|f| f[0]));
     }
     let rate = |from: f32, to: f32| {
         let w = &out[(from * 48000.0) as usize..(to * 48000.0) as usize];
@@ -1273,7 +1269,6 @@ fn hosted_instrument_voices_follow_the_plugins() {
         p.set_rate(48000);
         p
     };
-    let mut host = native_host();
     let sampler = pl.index_of(LEMON_SAMPLER).unwrap();
     pl.create_with(0, sampler, None).unwrap();
     // A tenth of a second of sound.
@@ -1332,7 +1327,6 @@ fn builtin_lemon_sampler_takes_the_stretch_settings() {
         p.set_rate(48000);
         p
     };
-    let mut host = native_host();
     let index = pl.index_of(LEMON_SAMPLER).expect("built-in Lemon Sampler");
     let wav = std::env::temp_dir().join(format!("app-sampler-stretch-{}.wav", std::process::id()));
     let tone: Vec<f32> = (0..48000)
@@ -1402,7 +1396,6 @@ fn builtin_lemon_sampler_takes_the_sample_settings() {
         p.set_rate(48000);
         p
     };
-    let mut host = native_host();
     let index = pl.index_of(LEMON_SAMPLER).expect("built-in Lemon Sampler");
     let saved = |pl: &Plugins, row| {
         let st = pl.hosted[&row].plugin.lock().unwrap().save_state().unwrap();
@@ -1496,7 +1489,6 @@ fn lemon_sampler_state_without_a_sample_plays_nothing() {
         p.set_rate(48000);
         p
     };
-    let mut host = native_host();
     let index = pl.index_of(LEMON_SAMPLER).expect("built-in Lemon Sampler");
     let wav = std::env::temp_dir().join(format!("app-sampler-cleared-{}.wav", std::process::id()));
     let tone: Vec<f32> = (0..9600).flat_map(|i| [((i as f32) * 0.0576).sin() * 0.5; 2]).collect();
@@ -1534,7 +1526,6 @@ fn lemon_sampler_stretch_parameters_give_the_channel_settings() {
         p.set_rate(48000);
         p
     };
-    let mut host = native_host();
     let index = pl.index_of(LEMON_SAMPLER).expect("built-in Lemon Sampler");
     let mut ch = app::projects::test_project().channels.remove(0);
     let read = |pl: &Plugins| {
@@ -1573,7 +1564,6 @@ fn builtin_parametric_eq_takes_and_gives_the_file_state() {
         p.set_rate(48000);
         p
     };
-    let mut host = native_host();
     let index = pl.effect_index(HAZE_EQ).expect("built-in EQ");
     // Band 4 (default frequency: the middle of the scale) at +12 dB.
     let mut fl = default_state();
@@ -1614,7 +1604,6 @@ fn lemon_sampler_starts_late_and_chokes() {
         p.set_rate(48000);
         p
     };
-    let mut host = native_host();
     let index = pl.index_of(LEMON_SAMPLER).unwrap();
     pl.create_with(0, index, None).unwrap();
     // One second: silent first half, 0.5 in the second.
@@ -1624,7 +1613,7 @@ fn lemon_sampler_starts_late_and_chokes() {
     assert!(pl.load_sample(0, &wav.to_string_lossy()));
     let inst = pl.hosted[&0].plugin.clone() as SharedInstrument;
     let mut i = inst.lock().unwrap();
-    let mut block = |i: &mut dyn engine::Instrument| {
+    let block = |i: &mut dyn engine::Instrument| {
         let (mut l, mut r) = (vec![0.0f32; 480], vec![0.0f32; 480]);
         i.process(48000, &mut l, &mut r);
         l.iter().fold(0.0f32, |m, v| m.max(v.abs()))
@@ -1751,7 +1740,6 @@ fn vst3_plugins_host_like_clap_ones() {
 /// the reopened project hosts the same classes with the saved state (spec: plugins/vst3-hosting.md §8,
 /// flp/events/plugins.md §4).
 #[test]
-#[allow(deprecated)]
 fn vst3_plugins_save_and_reopen() {
     let (Some(smp), Some(eq)) = (bundled("Lemon Sampler.vst3"), bundled("HazEQ.vst3")) else { return };
     let load = |p: &std::path::Path| {
@@ -1767,7 +1755,7 @@ fn vst3_plugins_save_and_reopen() {
     a.state.session.path = None;
     a.state.session.plugins.available = vec![load(&smp)];
     a.state.session.plugins.effects = vec![load(&eq)];
-    let row = app::projects::add_plugin_channel(a.state.session.project.get_mut(), "Lemon Sampler");
+    let row = app::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), "Lemon Sampler");
     a.state.session.plugins.create(row, 0).unwrap();
     a.state.session.hosted_rows.push(row);
     let json = format!(
@@ -1775,7 +1763,7 @@ fn vst3_plugins_save_and_reopen() {
         json_text(&json_text(&wav.to_string_lossy()))
     );
     assert!(a.state.session.plugins.set_state(row, json.as_bytes()));
-    a.state.session.project.get_mut().mixer[3].slots[2] =
+    a.state.session.project.project_mut_for_test().mixer[3].slots[2] =
         Some(model::SlotPlugin { id: model::Id::NONE, name: "HazEQ".into(), state: Vec::new() });
     a.state.session.plugins.create_effect(3, 2, 0, None).unwrap();
     // An edit of the effect, through the hosting layer, flushed into its processor.
@@ -2158,7 +2146,6 @@ fn native_plugins_of_an_opened_project() {
 /// created them has ended (here the test's thread; the app creates them on its main thread, spec "Threads").
 #[test]
 #[ignore]
-#[allow(deprecated)]
 #[cfg(feature = "fl-native")]
 fn native_generator_from_the_rack_menu_plays_in_an_export() {
     let Some(name) = std::env::var_os("OS_NATIVE_ONE").map(|s| s.to_string_lossy().into_owned()) else { return };
@@ -2198,7 +2185,7 @@ fn native_generator_from_the_rack_menu_plays_in_an_export() {
     eprintln!("MESSAGE {:?}", a.state.message);
     // One C5 at velocity 100, a beat long, on the new channel.
     let channel = a.state.session.project.channels[row].index;
-    a.state.session.project.get_mut().patterns[0].notes =
+    a.state.session.project.project_mut_for_test().patterns[0].notes =
         vec![model::Note { length: 96, key: 60, ..model::Note::step(channel, 0) }];
     let path = std::env::temp_dir().join(format!("haze-native-gen-{}.wav", std::process::id()));
     a.state.session.transport.export(
@@ -2217,8 +2204,8 @@ fn native_generator_from_the_rack_menu_plays_in_an_export() {
     };
     let bytes = std::fs::read(&path).expect("file written");
     let _ = std::fs::remove_file(&path);
-    let samples: Vec<f32> = bytes[44..].chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
-    let (left, right): (Vec<f32>, Vec<f32>) = samples.chunks_exact(2).map(|f| (f[0], f[1])).unzip();
+    let samples: Vec<f32> = bytes[44..].as_chunks::<4>().0.iter().copied().map(f32::from_le_bytes).collect();
+    let (left, right): (Vec<f32>, Vec<f32>) = samples.as_chunks::<2>().0.iter().map(|f| (f[0], f[1])).unzip();
     let peak = |v: &[f32]| v.iter().fold(0.0f32, |m, s| m.max(s.abs()));
     // Pitch from the note's middle: rising zero crossings over 0.1..0.4 s.
     let mid = &left[4800..19200];
@@ -2686,7 +2673,7 @@ fn editor_limit_and_reopen_place() {
         let (t, s) = fx_of(k).unwrap();
         pl.create_effect(t, s, index, None).unwrap();
     }
-    let open = |host: &app::editor_host::EditorHost, pl: &Plugins| {
+    let open = |host: &app::editor_host::EditorHost, _pl: &Plugins| {
         host.editors.values().filter(|e| e.window.is_some()).count()
     };
     // Without a main window every frame is detached.

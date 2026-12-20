@@ -54,7 +54,7 @@ fn render(tool: EditCursor) -> Vec<u8> {
         .iter()
         .flat_map(|p| {
             let a = u32::from(p.alpha());
-            let straight = |v: u8| if a == 0 { 0 } else { ((u32::from(v) * 255 + a / 2) / a).min(255) as u8 };
+            let straight = |v: u8| (u32::from(v) * 255 + a / 2).checked_div(a).unwrap_or(0).min(255) as u8;
             [straight(p.red()), straight(p.green()), straight(p.blue()), a as u8]
         })
         .collect()

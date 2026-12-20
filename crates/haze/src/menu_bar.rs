@@ -22,13 +22,15 @@ use objc2_foundation::{ns_string, NSString};
 
 use app::views::menus::{self, BarMenu, Kind, Mark};
 
+type MenuBar = (Vec<Retained<NSMenu>>, Retained<Target>);
+
 thread_local! {
     /// The menus as they should read now (`update`).
     static MODEL: RefCell<Vec<BarMenu>> = const { RefCell::new(Vec::new()) };
     /// Entries chosen and not handled yet: (menu, flat item index), see `menus::pick`.
     static PICKS: RefCell<Vec<(usize, usize)>> = const { RefCell::new(Vec::new()) };
     /// The menus of the bar, by `MENUS` index, and the object that fills them and takes their choices.
-    static BAR: RefCell<Option<(Vec<Retained<NSMenu>>, Retained<Target>)>> = const { RefCell::new(None) };
+    static BAR: RefCell<Option<MenuBar>> = const { RefCell::new(None) };
 }
 
 /// A menu item's tag: the menu and flat item index it does (`menus::pick`).
@@ -56,7 +58,7 @@ define_class!(
         fn pick(&self, item: &NSMenuItem) {
             let tag = item.tag();
             PICKS.with(|p| p.borrow_mut().push(((tag / PER_MENU) as usize, (tag % PER_MENU) as usize)));
-            crate::wake_ui();
+            crate::runtime::wake_ui();
         }
 
         /// The keys stay the app's (see the module notes).

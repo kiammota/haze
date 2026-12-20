@@ -210,6 +210,7 @@ pub fn code(c: w::KeyCode) -> KeyCode {
 }
 
 /// A physical key.
+#[cfg(any(all(plugin_windows, any(windows, target_os = "macos")), test))]
 pub fn physical(k: w::PhysicalKey) -> KeyCode {
     match k {
         w::PhysicalKey::Code(c) => code(c),
@@ -218,6 +219,7 @@ pub fn physical(k: w::PhysicalKey) -> KeyCode {
 }
 
 /// Back to winit's code (the X11 frames read the key map by its scancodes).
+#[cfg(any(all(plugin_windows, target_os = "linux"), test))]
 pub fn to_winit(c: KeyCode) -> Option<w::KeyCode> {
     Some(match c {
         KeyCode::Backquote => w::KeyCode::Backquote,
@@ -419,12 +421,14 @@ pub fn to_winit(c: KeyCode) -> Option<w::KeyCode> {
 }
 
 /// The key with this scancode (the plugin frames' keys).
+#[cfg(all(plugin_windows, any(windows, target_os = "macos")))]
 pub fn scancode(s: u32) -> KeyCode {
     use winit::platform::scancode::PhysicalKeyExtScancode;
     physical(w::PhysicalKey::from_scancode(s))
 }
 
 /// The scancode of `c` (the X11 frames read the key map by them).
+#[cfg(all(plugin_windows, target_os = "linux"))]
 pub fn to_scancode(c: KeyCode) -> Option<u32> {
     use winit::platform::scancode::PhysicalKeyExtScancode;
     to_winit(c)?.to_scancode()

@@ -112,10 +112,10 @@ impl App {
         }
         // Plugin windows float above the main window: a sample released over one goes into that plugin.
         #[cfg(any(windows, target_os = "macos"))]
-        if let Item::Sample(path) = &item {
-            if self.sample_to_plugin_window(path) {
-                return;
-            }
+        if let Item::Sample(path) = &item
+            && self.sample_to_plugin_window(path)
+        {
+            return;
         }
         // A single Browser sample dropped on the Playlist or Channel Rack uses the same bounded validator and stable
         // destination capture as a file received from the operating system. Multi-selection keeps its batch path below

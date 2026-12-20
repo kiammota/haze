@@ -47,10 +47,6 @@ impl AnimationScheduler {
         self.active = active;
     }
 
-    pub fn is_active(&self) -> bool {
-        self.active
-    }
-
     /// Returns the effective pacing interval combining monitor refresh with the animation cap.
     pub fn pace(&self, monitor_interval: Duration, anim_cap: Duration) -> Duration {
         if self.active { monitor_interval.max(anim_cap.min(MIN_ACTIVE_FRAME_INTERVAL)) } else { monitor_interval }
@@ -116,16 +112,9 @@ impl FrameScheduler {
         self.refresh_hz
     }
 
+    #[cfg(test)]
     pub fn refresh_interval(&self) -> Duration {
         self.refresh_interval
-    }
-
-    pub fn last_frame_start(&self) -> Instant {
-        self.last_frame_start
-    }
-
-    pub fn last_presented(&self) -> Instant {
-        self.last_presented
     }
 
     pub fn missed_frames(&self) -> u64 {
@@ -214,7 +203,7 @@ mod tests {
             s.set_refresh_rate_millihertz(Some(mhz));
             assert!((s.refresh_hz() - expected_hz).abs() < 0.01);
             let target_ms = 960.0 / f64::from(expected_hz);
-            let actual_ms = s.refresh_interval().as_secs_f64() * 1000.0;
+            let actual_ms = s.refresh_interval.as_secs_f64() * 1000.0;
             assert!((actual_ms - target_ms).abs() < 0.05, "hz={expected_hz} actual={actual_ms}");
         }
     }
@@ -226,7 +215,7 @@ mod tests {
             let mut s = FrameScheduler::new(now);
             s.set_refresh_rate_millihertz(Some(mhz));
             s.animations.set_active(true);
-            let interval = s.refresh_interval();
+            let interval = s.refresh_interval;
             assert_eq!(s.animations.pace(interval, Duration::from_millis(25)), MIN_ACTIVE_FRAME_INTERVAL, "{mhz} Hz");
             assert_eq!(s.animations.pace(interval, Duration::from_secs_f64(1.0 / 60.0)), MIN_ACTIVE_FRAME_INTERVAL);
             assert_eq!(s.animations.pace(interval, Duration::ZERO), interval, "{mhz} Hz keeps the monitor rate");
@@ -254,28 +243,28 @@ mod tests {
         s.animations.set_active(true);
         s.set_refresh_rate_millihertz(Some(120_000));
         s.mark_pending(false);
-        assert_eq!(s.decide(t0, Duration::ZERO, false), FrameDecision::WaitUntil(t0 + s.refresh_interval()));
+        assert_eq!(s.decide(t0, Duration::ZERO, false), FrameDecision::WaitUntil(t0 + s.refresh_interval));
         s.clear_pending();
 
         assert!(s.set_refresh_rate_millihertz(Some(30_000)));
         assert_eq!(
-            s.animations.pace(s.refresh_interval(), Duration::from_millis(25)),
-            s.refresh_interval(),
+            s.animations.pace(s.refresh_interval, Duration::from_millis(25)),
+            s.refresh_interval,
             "a 30 Hz display cannot present at 60 FPS"
         );
         s.mark_pending(false);
-        assert_eq!(s.decide(t0, Duration::from_millis(25), false), FrameDecision::WaitUntil(t0 + s.refresh_interval()));
+        assert_eq!(s.decide(t0, Duration::from_millis(25), false), FrameDecision::WaitUntil(t0 + s.refresh_interval));
 
         assert!(s.set_refresh_rate_millihertz(Some(240_000)));
         assert_eq!(s.refresh_hz(), 240.0);
-        assert_eq!(s.animations.pace(s.refresh_interval(), Duration::ZERO), s.refresh_interval());
+        assert_eq!(s.animations.pace(s.refresh_interval, Duration::ZERO), s.refresh_interval);
         assert_eq!(
             s.decide(t0, Duration::ZERO, false),
-            FrameDecision::WaitUntil(t0 + s.refresh_interval()),
+            FrameDecision::WaitUntil(t0 + s.refresh_interval),
             "a monitor change retargets the pending deadline"
         );
         assert!(s.set_refresh_rate_millihertz(None));
-        assert_eq!(s.refresh_interval(), MIN_ACTIVE_FRAME_INTERVAL, "unknown refresh uses a 60 Hz fallback");
+        assert_eq!(s.refresh_interval, MIN_ACTIVE_FRAME_INTERVAL, "unknown refresh uses a 60 Hz fallback");
         assert_eq!(
             s.decide(t0, Duration::from_millis(25), false),
             FrameDecision::WaitUntil(t0 + MIN_ACTIVE_FRAME_INTERVAL)
@@ -310,7 +299,7 @@ mod tests {
             s.set_refresh_rate_millihertz(Some(mhz));
             s.animations.set_active(true);
             s.mark_pointer_motion();
-            let deadline = now + s.refresh_interval();
+            let deadline = now + s.refresh_interval;
             assert_eq!(s.decide(now, Duration::from_millis(100), false), FrameDecision::WaitUntil(deadline));
             assert_eq!(s.decide(deadline, Duration::from_millis(100), false), FrameDecision::RenderNow);
             s.clear_pending();

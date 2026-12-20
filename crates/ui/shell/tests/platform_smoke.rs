@@ -11,7 +11,9 @@ use shell::cursor::{Cursor, CursorManager};
 use shell::display::{Backend, PlatformCapabilities};
 use winit::application::ApplicationHandler;
 use winit::event::{StartCause, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+#[cfg(target_os = "linux")]
+use winit::event_loop::EventLoopProxy;
 use winit::window::{CursorGrabMode, Window, WindowId};
 
 struct Smoke {
@@ -19,7 +21,9 @@ struct Smoke {
     window: Option<Rc<Window>>,
     surface: Option<shell::surface::WindowSurface>,
     cursors: CursorManager,
+    #[cfg(target_os = "linux")]
     proxy: Option<EventLoopProxy<()>>,
+    #[cfg(target_os = "linux")]
     transfer: Option<shell::file_transfer::FileTransfer>,
     presented: bool,
     deadline: Instant,
@@ -47,6 +51,7 @@ impl ApplicationHandler for Smoke {
         assert_eq!(caps.global_window_position, self.expected != Backend::Wayland);
         assert_eq!(caps.plugin_embedding, self.expected != Backend::Wayland);
 
+        #[cfg(target_os = "linux")]
         if self.expected == Backend::Wayland {
             let proxy = self.proxy.as_ref().expect("event loop proxy").clone();
             self.transfer = Some(
@@ -114,16 +119,18 @@ impl ApplicationHandler for Smoke {
             }
             self.presented = true;
             self.cursors.forget(id);
+            #[cfg(target_os = "linux")]
             if self.transfer.is_some() {
                 self.deadline = Instant::now() + Duration::from_millis(250);
                 event_loop.set_control_flow(ControlFlow::WaitUntil(self.deadline));
-            } else {
-                event_loop.exit();
+                return;
             }
+            event_loop.exit();
         }
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, _: ()) {
+        #[cfg(target_os = "linux")]
         if let Some(transfer) = &mut self.transfer {
             for event in transfer.poll() {
                 if let shell::file_transfer::FileTransferEvent::Failed(reason) = event {
@@ -159,7 +166,9 @@ fn main() {
         window: None,
         surface: None,
         cursors: CursorManager::default(),
+        #[cfg(target_os = "linux")]
         proxy: Some(event_loop.create_proxy()),
+        #[cfg(target_os = "linux")]
         transfer: None,
         presented: false,
         deadline: Instant::now() + Duration::from_secs(15),

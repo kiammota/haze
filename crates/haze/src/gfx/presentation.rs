@@ -12,26 +12,14 @@ use winit::window::Window;
 use super::damage::DamageTracker;
 use super::resources::ResourceManager;
 
-/// Metadata reported by the presentation backend.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BackendKind {
-    /// CPU rasterizer (`tiny-skia`) presented via `softbuffer` with damage tracking.
-    Softbuffer,
-}
-
 /// Manages surface sizing, buffer-age validation, pixel shifts, and damage-aware presentation.
 pub struct PresentationController {
-    kind: BackendKind,
     monitor: Option<winit::monitor::MonitorHandle>,
 }
 
 impl PresentationController {
     pub fn new() -> Self {
-        Self { kind: BackendKind::Softbuffer, monitor: None }
-    }
-
-    pub fn backend_kind(&self) -> BackendKind {
-        self.kind
+        Self { monitor: None }
     }
 
     /// Updates the tracked monitor if the window moved to another display.
@@ -106,17 +94,16 @@ impl PresentationController {
                         .moved_areas
                         .iter()
                         .any(|a| a.0 <= px.0 && a.1 <= px.1 && px.0 + px.2 <= a.0 + a.2 && px.1 + px.3 <= a.1 + a.3);
-                    if !inside_moved {
-                        if let (Some(width), Some(height)) =
+                    if !inside_moved
+                        && let (Some(width), Some(height)) =
                             (NonZeroU32::new(px.2 as u32), NonZeroU32::new(px.3 as u32))
-                        {
-                            resources.present_rects.push(shell::surface::Rect {
-                                x: (px.0 + off.0) as u32,
-                                y: (px.1 + off.1) as u32,
-                                width,
-                                height,
-                            });
-                        }
+                    {
+                        resources.present_rects.push(shell::surface::Rect {
+                            x: (px.0 + off.0) as u32,
+                            y: (px.1 + off.1) as u32,
+                            width,
+                            height,
+                        });
                     }
                 }
                 let _ = if resources.present_rects.is_empty() {

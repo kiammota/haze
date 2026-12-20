@@ -306,9 +306,16 @@ mod gdi {
         static DONE: OnceLock<bool> = OnceLock::new();
         *DONE.get_or_init(|| {
             let mut n = 0u32;
-            // SAFETY: CUPRUM is 'static; GDI copies the font data.
-            let h =
-                unsafe { AddFontMemResourceEx(CUPRUM.as_ptr().cast(), CUPRUM.len() as u32, std::ptr::null(), &mut n) };
+            // SAFETY: CUPRUM is 'static; GDI copies the font data and writes the count through the output pointer.
+            // The generated binding declares that pointer const, but the Windows API writes to it.
+            let h = unsafe {
+                AddFontMemResourceEx(
+                    CUPRUM.as_ptr().cast(),
+                    CUPRUM.len() as u32,
+                    std::ptr::null(),
+                    (&raw mut n).cast_const(),
+                )
+            };
             !h.is_null() && n > 0
         })
     }
@@ -745,7 +752,7 @@ mod gdi {
             for row in 0..h as usize {
                 let src = &data[(y0 as usize + row) * pstride + x0 as usize * 4..][..w as usize * 4];
                 let dst = &mut dib[row * stride..][..w as usize * 4];
-                for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+                for (d, s) in dst.as_chunks_mut::<4>().0.iter_mut().zip(src.as_chunks::<4>().0) {
                     d[0] = s[2];
                     d[1] = s[1];
                     d[2] = s[0];
@@ -812,7 +819,7 @@ mod gdi {
             for row in 0..h as usize {
                 let dst = &mut data[(y0 as usize + row) * pstride + x0 as usize * 4..][..w as usize * 4];
                 let src = &dib[row * stride..][..w as usize * 4];
-                for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+                for (d, s) in dst.as_chunks_mut::<4>().0.iter_mut().zip(src.as_chunks::<4>().0) {
                     if a == 255 {
                         d[0] = s[2];
                         d[1] = s[1];
@@ -834,6 +841,22 @@ mod gdi {
             let d = Drawn { s: s.into(), f, scale: scale.to_bits(), vertical, c, at, bg: bg.clone(), out };
             self.drawn.insert(key, d, bytes);
             self.bg = bg;
+        }
+    }
+
+    impl Drop for Gdi {
+        fn drop(&mut self) {
+            self.release_fonts();
+            // SAFETY: objects were created by this struct; the bitmap is restored before deletion.
+            unsafe {
+                if !self.old_bmp.is_null() {
+                    SelectObject(self.dc, self.old_bmp);
+                }
+                if !self.dib.is_null() {
+                    DeleteObject(self.dib);
+                }
+                DeleteDC(self.dc);
+            }
         }
     }
 
@@ -882,22 +905,6 @@ mod gdi {
             // Vertical text and emoji draw without panicking.
             let mut pix = Pixmap::new(60, 200).unwrap();
             g.draw(&mut pix, (0, 0, 60, 200), f, 1.0, 2, 190, Color::rgb(0xffffff), "Рута 三角 🎵", true);
-        }
-    }
-
-    impl Drop for Gdi {
-        fn drop(&mut self) {
-            self.release_fonts();
-            // SAFETY: objects were created by this struct; the bitmap is restored before deletion.
-            unsafe {
-                if !self.old_bmp.is_null() {
-                    SelectObject(self.dc, self.old_bmp);
-                }
-                if !self.dib.is_null() {
-                    DeleteObject(self.dib);
-                }
-                DeleteDC(self.dc);
-            }
         }
     }
 }

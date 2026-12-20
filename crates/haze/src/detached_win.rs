@@ -144,7 +144,10 @@ fn open(el: &ActiveEventLoop, main: &Window, app: &App, w: Win) -> Option<DetWin
             Ok(RawWindowHandle::Xcb(h)) => h.window.get(),
             _ => 0,
         };
+        #[cfg(plugin_windows)]
         crate::frames::set_transient(id, app.state.session.plugins.owner);
+        #[cfg(not(plugin_windows))]
+        set_transient(id, app.state.session.plugins.owner);
         window.set_visible(true);
     }
     let surface = shell::surface::create_window_surface(window.clone()).ok()?;
@@ -197,13 +200,17 @@ impl Runtime {
                 continue;
             }
             match open(el, &main, &self.app, w) {
-                Some(mut d) => {
+                Some(d) => {
                     #[cfg(target_os = "linux")]
-                    if let Some(proxy) = super::PROXY.get().cloned() {
-                        d.transfer = shell::file_transfer::FileTransfer::attach(d.window.clone(), move || {
-                            let _ = proxy.send_event(());
-                        });
-                    }
+                    let d = {
+                        let mut d = d;
+                        if let Some(proxy) = super::PROXY.get().cloned() {
+                            d.transfer = shell::file_transfer::FileTransfer::attach(d.window.clone(), move || {
+                                let _ = proxy.send_event(());
+                            });
+                        }
+                        d
+                    };
                     self.detached.push(d);
                 }
                 None => self.app.set_detached(w, false),
@@ -346,10 +353,10 @@ impl Runtime {
                 if !focused {
                     self.unlock_cursor();
                     self.cursor.apply(&window, ::app::app::Cursor::Default);
+                    self.app.focus_lost();
                     if self.app.drag.is_some() {
                         self.app.mouse_up_from(Some(win));
                     }
-                    self.app.typing_release_all();
                 }
             }
             WindowEvent::Resized(size) => {
@@ -470,16 +477,16 @@ impl Runtime {
             canvas.resize(size.width, size.height, k);
         }
         self.app.paint_detached(d.win, canvas);
-        if shell::surface::resize_nonzero(&mut d.surface, w, h).is_ok() {
-            if let Ok(mut buf) = d.surface.buffer_mut() {
-                canvas.copy_region_to_xrgb_at(
-                    &mut buf,
-                    size.width as usize,
-                    (0, 0, size.width as usize, size.height as usize),
-                    (0, 0),
-                );
-                let _ = buf.present();
-            }
+        if shell::surface::resize_nonzero(&mut d.surface, w, h).is_ok()
+            && let Ok(mut buf) = d.surface.buffer_mut()
+        {
+            canvas.copy_region_to_xrgb_at(
+                &mut buf,
+                size.width as usize,
+                (0, 0, size.width as usize, size.height as usize),
+                (0, 0),
+            );
+            let _ = buf.present();
         }
     }
 }
@@ -518,6 +525,24 @@ fn set_opacity(window: &Window, opacity: f32) {
 
 #[cfg(not(windows))]
 fn set_opacity(_window: &Window, _opacity: f32) {}
+
+/// Makes a detached window transient even when plugin frames are disabled.
+#[cfg(all(target_os = "linux", not(plugin_windows)))]
+fn set_transient(window: u32, owner: isize) {
+    use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, PropMode};
+    use x11rb::wrapper::ConnectionExt as _;
+
+    if window == 0 || owner == 0 {
+        return;
+    }
+    let Ok((connection, _)) = x11rb::connect(None) else { return };
+    if connection
+        .change_property32(PropMode::REPLACE, window, AtomEnum::WM_TRANSIENT_FOR, AtomEnum::WINDOW, &[owner as u32])
+        .is_ok()
+    {
+        let _ = connection.get_input_focus().ok().and_then(|reply| reply.reply().ok());
+    }
+}
 
 #[cfg(test)]
 mod tests {

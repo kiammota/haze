@@ -5,15 +5,11 @@
 //! The plugin editors' frame windows of each window system (control-plane step 10): the interface draws their chrome
 //! (`app::plugin_window`) and asks them through `Frames`; these are the windows themselves.
 
-#![allow(unused_imports)]
-// Without the `plugin-windows` feature no editor opens in these frames; the window system code stays for the main
-// window (focus, transient detached windows).
-#![cfg_attr(not(plugin_windows), allow(dead_code))]
 pub use app::plugin_window::*;
-pub use std::f32::consts::PI;
 pub use hostlink::PageIcon;
-pub use ui::tabler as tb;
-pub use ui::{Canvas, Color, Font, Rect};
+pub use ui::Canvas;
+#[cfg(target_os = "linux")]
+pub use ui::Color;
 
 #[cfg(windows)]
 mod win32;
@@ -234,12 +230,11 @@ impl Frame for NativeFrame {
 ))]
 mod win_tests;
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
 
     /// The X server's keymap has a bit per X key code, the evdev scancode winit reads plus 8 (issue #274).
-    #[cfg(target_os = "linux")]
     #[test]
     fn keymap_bits_follow_x_key_codes() {
         use app::keys::KeyCode;

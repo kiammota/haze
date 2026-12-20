@@ -19,7 +19,13 @@ pub fn native_handle(window: &Window) -> Option<NativeHandle> {
     match window.window_handle().ok()?.as_raw() {
         RawWindowHandle::Win32(handle) => Some(NativeHandle::Win32(handle.hwnd.get())),
         RawWindowHandle::AppKit(handle) => Some(NativeHandle::AppKit(handle.ns_view.as_ptr() as isize)),
-        RawWindowHandle::Xlib(handle) => Some(NativeHandle::X11(handle.window)),
+        RawWindowHandle::Xlib(handle) => {
+            #[cfg(any(windows, target_pointer_width = "32"))]
+            let window = u64::from(handle.window);
+            #[cfg(not(any(windows, target_pointer_width = "32")))]
+            let window = handle.window;
+            Some(NativeHandle::X11(window))
+        }
         RawWindowHandle::Xcb(handle) => Some(NativeHandle::Xcb(handle.window.get())),
         _ => None,
     }

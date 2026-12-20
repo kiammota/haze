@@ -307,10 +307,8 @@ impl FrameWindow {
         }
         let changed = self.state.borrow().clip.as_ref().is_none_or(|c| c.0 != work);
         self.state.borrow_mut().clip = Some((work, covers.to_vec()));
-        if changed {
-            if let Some(w) = unsafe { win_of(self.hwnd) } {
-                unsafe { refit(self.hwnd, w) };
-            }
+        if changed && let Some(w) = unsafe { win_of(self.hwnd) } {
+            unsafe { refit(self.hwnd, w) };
         }
         // The workspace may have shrunk: the window keeps its part in it (`app::win_clamp::keep_px`).
         if work[2] > work[0] && work[3] > work[1] {
@@ -1099,7 +1097,7 @@ pub fn first_position(owner: isize, scale: f32, with_main: bool) -> (i32, i32) {
     let work = |m| unsafe {
         let mut mi: MONITORINFO = std::mem::zeroed();
         mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
-        (GetMonitorInfoW(m, &mut mi) != 0).then(|| [mi.rcWork.left, mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom])
+        (GetMonitorInfoW(m, &mut mi) != 0).then_some([mi.rcWork.left, mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom])
     };
     let (from, to) = unsafe {
         let to = if with_main {

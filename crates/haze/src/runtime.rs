@@ -15,7 +15,6 @@ use crate::menu_bar;
 #[cfg(all(target_os = "macos", feature = "plugin-windows"))]
 use crate::window_check;
 
-#[allow(unused_imports)]
 use ::app::*;
 
 use std::num::NonZeroU32;
@@ -417,7 +416,7 @@ impl Runtime {
     fn lock_cursor(&mut self, window: &Window, anchor: (f64, f64), virt: (f32, f32)) {
         self.lock = Some((anchor, virt));
         self.lock_on = None;
-        self.pointer_locked = shell::input::set_cursor_grab(&window, CursorGrabMode::Locked).is_ok();
+        self.pointer_locked = shell::input::set_cursor_grab(window, CursorGrabMode::Locked).is_ok();
         self.cursor.set_captured(window, true);
     }
 
@@ -505,7 +504,7 @@ impl Runtime {
 
     /// The app's modifier flags from the keyboard's.
     fn sync_mods(&mut self) {
-        self.app.ctrl = ctrl(self.mods) && !(self.ctrl_click && !self.mods.super_key());
+        self.app.ctrl = ctrl(self.mods) && (!self.ctrl_click || self.mods.super_key());
         self.app.shift = self.mods.shift_key();
         self.app.alt = self.mods.alt_key();
         self.app.rshift &= self.app.shift;
@@ -658,6 +657,9 @@ impl Runtime {
                 }
             }
             if let Some(quit) = self.app.quit_answer.take() {
+                if quit {
+                    self.app.finish_recovery_clean();
+                }
                 shell::platform::macos::answer_quit(quit);
             }
             // A project double-clicked in the Finder opens as a dropped one would.
@@ -680,6 +682,9 @@ impl Runtime {
         if let Some(next) = self.app.next_cpu_panel_update(now) {
             wake = Some(wake.map_or(next, |scheduled| scheduled.min(next)));
         }
+        if let Some(next) = self.app.next_recovery_update() {
+            wake = Some(wake.map_or(next, |scheduled| scheduled.min(next)));
+        }
         self.sync_detached(el);
         // The startup splash: the opened project's loading moves its gauge on; once the main window has shown and
         // nothing is loading, it finishes. It is dropped when it has faded away.
@@ -694,7 +699,7 @@ impl Runtime {
             }
         }
         // Linux: a docked plugin window uncovered part of the main window, which needs presenting again.
-        #[cfg(target_os = "linux")]
+        #[cfg(all(plugin_windows, target_os = "linux"))]
         {
             if crate::frames::exposed() {
                 self.gfx.scheduler.mark_pending(false);
@@ -991,10 +996,8 @@ impl Runtime {
                 }
             }
         }
-        if changed {
-            if let Some(window) = &self.window {
-                window.request_redraw();
-            }
+        if changed && let Some(window) = &self.window {
+            window.request_redraw();
         }
     }
 }
@@ -1093,16 +1096,16 @@ impl ApplicationHandler for Runtime {
             self.surface = Some(shell::surface::create_window_surface(window.clone()).expect("surface"));
         }
         // The adapter stores a platform-owned parent handle without depending on native APIs.
-        if shell::embedding::can_embed_plugins(&window) {
-            if let Some(handle) = shell::embedding::native_handle(&window) {
-                self.app.state.session.plugins.owner = match handle {
-                    shell::embedding::NativeHandle::Win32(handle) | shell::embedding::NativeHandle::AppKit(handle) => {
-                        handle
-                    }
-                    shell::embedding::NativeHandle::X11(handle) => handle as isize,
-                    shell::embedding::NativeHandle::Xcb(handle) => handle as isize,
-                };
-            }
+        if shell::embedding::can_embed_plugins(&window)
+            && let Some(handle) = shell::embedding::native_handle(&window)
+        {
+            self.app.state.session.plugins.owner = match handle {
+                shell::embedding::NativeHandle::Win32(handle) | shell::embedding::NativeHandle::AppKit(handle) => {
+                    handle
+                }
+                shell::embedding::NativeHandle::X11(handle) => handle as isize,
+                shell::embedding::NativeHandle::Xcb(handle) => handle as isize,
+            };
         }
         shell::embedding::clip_plugin_children(&window);
         #[cfg(target_os = "macos")]
@@ -1152,6 +1155,9 @@ impl ApplicationHandler for Runtime {
     /// (`macos::answer_quit`) ends the process from AppKit, after this: the plugin windows close and the instances go as
     /// they do when `run_app` returns.
     fn exiting(&mut self, _el: &ActiveEventLoop) {
+        if self.app.want_exit {
+            self.app.finish_recovery_clean();
+        }
         // An update to install: the updater waits for this process to end (`update`).
         self.app.updates.on_exit();
         if let Some(window) = self.window.clone() {
@@ -1223,10 +1229,10 @@ impl ApplicationHandler for Runtime {
         // A detached window's native window: its own handling, but for its keys, which go where the main window's do.
         let det = self.detached_of(id);
         self.key_on = det.map(|i| self.detached[i].win);
-        if let Some(i) = det {
-            if !matches!(event, WindowEvent::KeyboardInput { .. } | WindowEvent::ModifiersChanged(_)) {
-                return self.detached_event(i, event);
-            }
+        if let Some(i) = det
+            && !matches!(event, WindowEvent::KeyboardInput { .. } | WindowEvent::ModifiersChanged(_))
+        {
+            return self.detached_event(i, event);
         }
         let Some(window) = self.window.clone() else { return };
         let scale = ui_scale(&window) as f32;
@@ -1252,14 +1258,14 @@ impl ApplicationHandler for Runtime {
         }
         // Linux: a wheel turn over a docked plugin window is the plugin window's alone; nothing behind it scrolls
         // (`plugin_window::pointer_in_docked`).
-        #[cfg(target_os = "linux")]
+        #[cfg(all(plugin_windows, target_os = "linux"))]
         if matches!(event, WindowEvent::MouseWheel { .. }) && crate::frames::pointer_in_docked() {
             return;
         }
         // Linux and Windows: a click in the main window takes the keyboard back from a plugin editor that holds it (X11
         // leaves it there, and so does Windows for a docked editor, a child window of this one), so the shortcuts and
         // the typing keyboard work again (spec: ui/piano-keys.md §4 rule 2).
-        #[cfg(any(target_os = "linux", windows))]
+        #[cfg(all(plugin_windows, any(target_os = "linux", windows)))]
         if matches!(event, WindowEvent::MouseInput { state: ElementState::Pressed, .. }) {
             crate::frames::focus_main();
         }
@@ -1455,14 +1461,13 @@ impl ApplicationHandler for Runtime {
                     self.app.rshift = pressed;
                 }
                 // The typing keyboard plays notes by physical key (spec: ui/typing-keyboard.md).
-                if let winit::keyboard::PhysicalKey::Code(code) = event.physical_key {
-                    if self.app.typing_key(crate::winit_keys::code(code), pressed, ctrl(self.mods), self.mods.alt_key())
-                    {
-                        if self.app.has_damage() {
-                            window.request_redraw();
-                        }
-                        return;
+                if let winit::keyboard::PhysicalKey::Code(code) = event.physical_key
+                    && self.app.typing_key(crate::winit_keys::code(code), pressed, ctrl(self.mods), self.mods.alt_key())
+                {
+                    if self.app.has_damage() {
+                        window.request_redraw();
                     }
+                    return;
                 }
                 // Repeats go on too: a dialog, an Info box or a browser folder cell takes them (typing, moving through a
                 // list), and `App::key` keeps those of the piano roll's moving and copying keys (spec: ui/piano-keys.md
@@ -1549,7 +1554,7 @@ impl ApplicationHandler for Runtime {
             }
             WindowEvent::Focused(focused) => {
                 // Linux: plugin windows stay above the main window while Haze is the active application.
-                #[cfg(target_os = "linux")]
+                #[cfg(all(plugin_windows, target_os = "linux"))]
                 crate::frames::main_focused(focused);
                 // The project's working time counts while the main window is in front (`project_info::WorkClock`).
                 self.app.main_focused(focused);
@@ -1562,10 +1567,10 @@ impl ApplicationHandler for Runtime {
                     self.grab = None;
                     self.unmax = None;
                     self.app.right_down = false;
+                    self.app.focus_lost();
                     if self.app.drag.is_some() {
                         self.app.mouse_up_from(None);
                     }
-                    self.app.typing_release_all();
                     window.request_redraw();
                 }
             }
@@ -1710,8 +1715,9 @@ impl ApplicationHandler for Runtime {
                     let ms = |a: Instant, b: Instant| b.duration_since(a).as_secs_f64() * 1000.0;
                     let wait = log.input.take().map_or(-1.0, |i| ms(i, painted));
                     log.line(format_args!(
-                        "frame {what} paint {:.2} present {:.2} input {wait:.1} hz {:.1} fps {:.1} miss {}",
-                        snap.paint_ms, snap.present_ms, snap.refresh_hz, snap.fps, snap.missed_frames
+                        "frame {what} total {:.2} paint {:.2} present {:.2} gpu {:?} input {wait:.1} hz {:.1} fps {:.1} miss {} count {} surface {}",
+                        snap.frame_ms, snap.paint_ms, snap.present_ms, snap.gpu_ms, snap.refresh_hz, snap.fps,
+                        snap.missed_frames, snap.rendered_frames, snap.surface_bytes
                     ));
                 }
                 if self.app.want_minimize {
@@ -1747,11 +1753,9 @@ const APP_ID: &str = if version::NIGHTLY { "haze-nightly" } else { "haze" };
 /// (X11 windows show it; Wayland takes the desktop entry's).
 #[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) fn icon_rgba() -> Option<(Vec<u8>, u32, u32)> {
-    let file: &[u8] = if version::NIGHTLY {
-        include_bytes!("../../ui/app/assets/haze-nightly.png")
-    } else {
-        include_bytes!("../../ui/app/assets/haze.png")
-    };
+    const STABLE_ICON: &[u8] = include_bytes!("../../ui/app/assets/haze.png");
+    const NIGHTLY_ICON: &[u8] = include_bytes!("../../ui/app/assets/haze-nightly.png");
+    let file = [STABLE_ICON, NIGHTLY_ICON][usize::from(version::NIGHTLY)];
     let png = tiny_skia::Pixmap::decode_png(file).ok()?;
     let rgba = png.pixels().iter().flat_map(|p| {
         let c = p.demultiply();
@@ -2279,7 +2283,7 @@ mod stop_signal {
     }
 }
 
-fn wake_ui() {
+pub(crate) fn wake_ui() {
     request_ui_wake(&WAKE_PENDING, || PROXY.get().is_some_and(|proxy| proxy.send_event(()).is_ok()));
 }
 

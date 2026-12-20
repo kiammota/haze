@@ -177,12 +177,14 @@ mod win {
 mod mac {
     use objc2_app_kit::NSPasteboard;
     use objc2_foundation::NSString;
+    #[cfg(not(test))]
     use objc2_foundation::NSData;
     use std::cell::Cell;
 
     /// The pasteboard type Tesla writes its audio as.
     const WAV_TYPE: &str = "com.microsoft.waveform-audio";
 
+    #[cfg(not(test))]
     pub fn set(bytes: &[u8]) -> bool {
         let pb = NSPasteboard::generalPasteboard();
         pb.clearContents();

@@ -115,15 +115,12 @@ fn write_files(native: &mut Option<arboard::Clipboard>, paths: &[PathBuf]) -> Re
 }
 
 fn read_files(native: &mut Option<arboard::Clipboard>, request: u64) -> ClipboardEvent {
-    let mut last_error = None;
     #[cfg(target_os = "linux")]
-    {
-        match read_wayland_files() {
-            Ok(Some(paths)) => return ClipboardEvent::Files { request, paths },
-            Ok(None) => {}
-            Err(message) => last_error = Some(message),
-        }
-    }
+    let last_error = match read_wayland_files() {
+        Ok(Some(paths)) => return ClipboardEvent::Files { request, paths },
+        Ok(None) => None,
+        Err(message) => Some(message),
+    };
     // Prefer each platform's native file-list type (CF_HDROP, file URLs, or URI-list).
     if let Ok(paths) = clipboard(native).and_then(|cb| cb.get().file_list().map_err(|e| e.to_string()))
         && !paths.is_empty()
@@ -136,12 +133,18 @@ fn read_files(native: &mut Option<arboard::Clipboard>, request: u64) -> Clipboar
         .map(|text| parse_uri_list(text.as_bytes()));
     match text_paths {
         Ok(paths) if !paths.is_empty() => ClipboardEvent::Files { request, paths },
-        Ok(_) if last_error.is_none() => ClipboardEvent::Files { request, paths: Vec::new() },
-        Ok(_) => ClipboardEvent::Failed { request, message: last_error.unwrap_or_default() },
-        Err(_) if last_error.is_none() => ClipboardEvent::Files { request, paths: Vec::new() },
-        Err(error) => {
-            ClipboardEvent::Failed { request, message: format!("{error}; {}", last_error.unwrap_or_default()) }
-        }
+        #[cfg(target_os = "linux")]
+        Ok(_) => match last_error {
+            Some(message) => ClipboardEvent::Failed { request, message },
+            None => ClipboardEvent::Files { request, paths: Vec::new() },
+        },
+        #[cfg(target_os = "linux")]
+        Err(error) => match last_error {
+            Some(message) => ClipboardEvent::Failed { request, message: format!("{error}; {message}") },
+            None => ClipboardEvent::Files { request, paths: Vec::new() },
+        },
+        #[cfg(not(target_os = "linux"))]
+        _ => ClipboardEvent::Files { request, paths: Vec::new() },
     }
 }
 

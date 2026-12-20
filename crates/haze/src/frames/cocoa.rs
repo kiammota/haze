@@ -1045,7 +1045,13 @@ fn resize_cursor(right: bool, bottom: bool) -> Retained<NSCursor> {
     if <NSCursor as objc2::ClassType>::class().responds_to(objc2::sel!(frameResizeCursorFromPosition:inDirections:)) {
         return NSCursor::frameResizeCursorFromPosition_inDirections(position, NSCursorFrameResizeDirections::All);
     }
-    if bottom && !right { NSCursor::resizeUpDownCursor() } else { NSCursor::resizeLeftRightCursor() }
+    legacy_resize_cursor(bottom && !right)
+}
+
+/// Older macOS versions lack frame-resize cursors.
+#[expect(deprecated, reason = "the legacy cursors support macOS versions before frame-resize cursors")]
+fn legacy_resize_cursor(vertical: bool) -> Retained<NSCursor> {
+    if vertical { NSCursor::resizeUpDownCursor() } else { NSCursor::resizeLeftRightCursor() }
 }
 
 /// A view as the owner of its tracking area (it gets the mouse moves).

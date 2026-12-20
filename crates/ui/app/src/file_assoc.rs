@@ -311,9 +311,11 @@ mod reg {
     use std::cell::RefCell;
     use std::collections::BTreeMap;
 
+    type Registry = (BTreeMap<(String, String), String>, usize);
+
     thread_local! {
         /// (full key path, value name) → data, both lower-cased; and how often the shell was told.
-        static REG: RefCell<(BTreeMap<(String, String), String>, usize)> = RefCell::new(Default::default());
+        static REG: RefCell<Registry> = RefCell::new(Default::default());
     }
 
     fn full(root: &str, key: &str) -> String {

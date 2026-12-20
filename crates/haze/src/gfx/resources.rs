@@ -2,47 +2,6 @@
 
 use super::damage::DeviceRect;
 
-/// Execution target selected by [`WorkDispatcher`] to avoid costly CPU<->GPU churn.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WorkTarget {
-    /// State, event handling, hit-testing, audio IPC, and layout stay on CPU.
-    Cpu,
-    /// Parallelizable operations that benefit from a hardware GPU backend once active.
-    GpuPreferred,
-}
-
-/// Categories of UI work submitted by Haze.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WorkKind {
-    StateUpdate,
-    InputEvent,
-    Layout,
-    TextShaping,
-    LayerComposite,
-    TransformScale,
-    OpacityBlend,
-    VisualEffect,
-    ImageBlit,
-    SurfacePresent,
-}
-
-/// Classifies Haze UI operations between CPU and GPU execution targets.
-pub struct WorkDispatcher;
-
-impl WorkDispatcher {
-    pub const fn target(kind: WorkKind) -> WorkTarget {
-        match kind {
-            WorkKind::StateUpdate | WorkKind::InputEvent | WorkKind::Layout | WorkKind::TextShaping => WorkTarget::Cpu,
-            WorkKind::LayerComposite
-            | WorkKind::TransformScale
-            | WorkKind::OpacityBlend
-            | WorkKind::VisualEffect
-            | WorkKind::ImageBlit
-            | WorkKind::SurfacePresent => WorkTarget::GpuPreferred,
-        }
-    }
-}
-
 /// Manages reusable presentation buffers and tracks surface memory footprint
 /// so hot frames avoid per-frame heap allocations.
 #[derive(Debug)]
@@ -73,7 +32,11 @@ impl ResourceManager {
 
     pub fn record_surface_size(&mut self, width: u32, height: u32) {
         // XRGB8888 = 4 bytes per device pixel.
+        let was_within_budget = self.within_budget();
         self.surface_bytes = (width as usize).saturating_mul(height as usize).saturating_mul(4);
+        if was_within_budget && !self.within_budget() {
+            eprintln!("Haze graphics surface exceeds its {} byte budget", self.memory_budget_bytes);
+        }
     }
 
     pub fn surface_bytes(&self) -> usize {

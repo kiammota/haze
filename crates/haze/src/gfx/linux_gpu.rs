@@ -135,7 +135,7 @@ impl LinuxGpu {
         Ok(Self { surface, ctx, config, pipeline, layout, texture, binding, inset: None, _window: window })
     }
 
-    fn upload(&self, bytes: &[u8], x: usize, y: usize, w: usize, h: usize, stride: usize, off: (usize, usize)) {
+    fn upload(&self, bytes: &[u8], (x, y, w, h): (usize, usize, usize, usize), stride: usize, off: (usize, usize)) {
         if w == 0 || h == 0 {
             return;
         }
@@ -178,17 +178,17 @@ impl LinuxGpu {
             border(&mut pixels, w as usize, h as usize, inset);
             let bytes: Vec<u8> =
                 pixels.into_iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, p as u8, 255]).collect();
-            self.upload(&bytes, 0, 0, w as usize, h as usize, w as usize, (0, 0));
+            self.upload(&bytes, (0, 0, w as usize, h as usize), w as usize, (0, 0));
             self.inset = Some(inset);
         }
         let stride = canvas.pixmap.width() as usize;
         let bytes = canvas.pixmap.data();
         if reset || matches!(damage, Some(None)) {
-            self.upload(bytes, 0, 0, stride, canvas.pixmap.height() as usize, stride, off);
+            self.upload(bytes, (0, 0, stride, canvas.pixmap.height() as usize), stride, off);
         } else if let Some(Some(rects)) = damage {
             for r in rects.iter().copied().chain(moved.iter().map(|m| m.area)) {
                 let (x, y, w, h) = canvas.device_rect(r);
-                self.upload(bytes, x, y, w, h, stride, off);
+                self.upload(bytes, (x, y, w, h), stride, off);
             }
         }
         let frame = match self.surface.get_current_texture() {

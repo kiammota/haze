@@ -50,7 +50,12 @@ impl GraphicsBackend {
     /// Records completed frame timing into telemetry and scheduler state.
     pub fn finish_frame(&mut self, paint: Duration, present: Duration, now: Instant) {
         self.scheduler.end_frame(now);
-        self.metrics.record_frame(paint, present, now, self.damage.rect_count(), self.damage.total_pixels());
+        let (rects, pixels) = if self.damage.is_full() {
+            (1, (self.resources.surface_bytes() / 4) as u64)
+        } else {
+            (self.damage.rect_count(), self.damage.total_pixels())
+        };
+        self.metrics.record_frame(paint, present, now, rects, pixels);
     }
 
     /// Returns a lightweight telemetry snapshot without allocating.
