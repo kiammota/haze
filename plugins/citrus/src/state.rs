@@ -380,8 +380,8 @@ impl State {
             self.soften = r.i32()?;
         }
         self.layout.switches = r.at;
-        for k in 0..switch_count(v) {
-            self.switches[k] = r.u8()?;
+        for switch in self.switches.iter_mut().take(switch_count(v)) {
+            *switch = r.u8()?;
         }
         self.layout.delays = r.at;
         for d in self.delays.iter_mut() {
@@ -424,7 +424,7 @@ impl State {
                 n = r.i32()?.max(0) as usize;
             }
             let b = r.bytes(n * 2)?;
-            let u: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+            let u: Vec<u16> = b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
             String::from_utf16_lossy(&u)
         } else {
             let n = r.i32()?.max(0) as usize;
@@ -630,11 +630,11 @@ fn read_op(r: &mut Reader, v: i32) -> Option<OpBlock> {
     if v < 8 {
         o.ratio = r.i32()?;
         o.offset = r.i32()?;
-        for k in 0..24 {
-            o.levels[k] = r.f32()?;
+        for level in o.levels.iter_mut().take(24) {
+            *level = r.f32()?;
         }
-        for k in 0..24 {
-            o.phases[k] = r.f32()?;
+        for phase in o.phases.iter_mut().take(24) {
+            *phase = r.f32()?;
         }
         for x in o.shape.iter_mut() {
             *x = r.i32()?;
@@ -646,11 +646,11 @@ fn read_op(r: &mut Reader, v: i32) -> Option<OpBlock> {
         o.ratio = r.i32()?;
         o.offset = r.i32()?;
         o.noise = r.i32()?;
-        for k in 0..h {
-            o.levels[k] = r.f32()?;
+        for level in o.levels.iter_mut().take(h) {
+            *level = r.f32()?;
         }
-        for k in 0..h {
-            o.phases[k] = r.f32()?;
+        for phase in o.phases.iter_mut().take(h) {
+            *phase = r.f32()?;
         }
         for x in o.shape.iter_mut() {
             *x = r.i32()?;

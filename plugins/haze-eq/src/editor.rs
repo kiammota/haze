@@ -522,8 +522,8 @@ impl Logic {
         }
         let spare = params::settings_at(&self.params.extra_copy(), 37);
         self.raw().edit_extra(|b| fields.iter().enumerate().for_each(|(i, &v)| params::set_field(b, 37 + i, v)));
-        for k in 0..BANDS {
-            self.set_band(k, spare.bands[k]);
+        for (k, band) in spare.bands.iter().copied().enumerate() {
+            self.set_band(k, band);
         }
         if cur.main_db != spare.main_db {
             self.vals.edit_plain(MAIN_ID, spare.main_db as f32);

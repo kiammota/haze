@@ -1160,8 +1160,8 @@ impl Note {
                     self.a[k] = self.settle[k] + (self.a[k] - self.settle[k]) * f;
                 }
             }
-            for k in 1..=self.top {
-                sum += f64::from(self.a[k]) * f64::from(self.a[k]);
+            for &amplitude in self.a.iter().take(self.top + 1).skip(1) {
+                sum += f64::from(amplitude) * f64::from(amplitude);
             }
         } else {
             let p = steps as i32;

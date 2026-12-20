@@ -281,7 +281,7 @@ pub fn from_edison(b: &[u8]) -> Option<Saved> {
         if let Some(&n) = tail.first() {
             let n = n as usize;
             if let Some(p) = tail.get(1..1 + 2 * n) {
-                let units: Vec<u16> = p.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+                let units: Vec<u16> = p.as_chunks::<2>().0.iter().map(|&c| u16::from_le_bytes(c)).collect();
                 out.path = String::from_utf16_lossy(&units);
             }
             let t = 1 + 2 * n;

@@ -129,7 +129,7 @@ fn set_i32_at(b: &mut Vec<u8>, at: usize, v: i32) {
 
 /// UTF-16 text of a chunk.
 pub fn text(b: &[u8]) -> String {
-    let w: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    let w: Vec<u16> = b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
     String::from_utf16_lossy(&w).trim_end_matches('\0').to_string()
 }
 

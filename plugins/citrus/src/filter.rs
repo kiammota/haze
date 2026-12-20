@@ -40,9 +40,8 @@ impl Glide {
         }
         let nf = n as f32;
         let mut step = (target - cur) / nf;
-        let end;
-        if step.abs() <= limit {
-            end = target;
+        let end = if step.abs() <= limit {
+            target
         } else {
             step = if target > cur { limit } else { -limit };
             let mut v = cur + step * nf;
@@ -50,8 +49,8 @@ impl Glide {
                 v = 0.0;
                 step = -cur / nf;
             }
-            end = v;
-        }
+            v
+        };
         self.value = end;
         Ramp { start: cur, step, end }
     }

@@ -386,7 +386,7 @@ impl View {
         }
         c.clear(dark);
         c.text(Font::condensed(30, 0).bold(), 23.0, 13.0, ink, "HazeTune");
-        let current = latest.map_or((0.0, 0.0), |p| p);
+        let current = latest.unwrap_or((0.0, 0.0));
         c.text(Font::new(19).bold(), 178.0, 14.0, original, &Self::note(current.0));
         c.text(Font::new(19).bold(), 250.0, 14.0, accent, &Self::note(current.1));
         c.text(small, 178.0, 40.0, dim, "INPUT");

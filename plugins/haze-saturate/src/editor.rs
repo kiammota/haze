@@ -242,8 +242,8 @@ impl View {
         }
         self.scope_stamp = stamp;
         self.wave = self.state.scope.snapshot();
-        for ch in 0..2 {
-            self.spectrum[ch].analyze(&self.wave[ch]);
+        for (spectrum, wave) in self.spectrum.iter_mut().zip(&self.wave) {
+            spectrum.analyze(wave);
         }
     }
     pub fn paint(&mut self, c: &mut Canvas, t: &Palette) {
@@ -301,11 +301,11 @@ impl View {
         let spectrum = Rect::new(379.0, 211.0, 308.0, 167.0);
         let rate = self.state.scope.rate();
         let high = if rate.is_nan() { 20000.0 } else { (rate * 0.49).clamp(21.0, 20000.0) };
-        for ch in 0..2 {
+        for (ch, channel) in self.spectrum.iter().enumerate() {
             let db: [f32; 257] = std::array::from_fn(|i| {
                 let f0 = visualization::log_frequency(i as f32 / 257.0, 20.0, high);
                 let f1 = visualization::log_frequency((i + 1) as f32 / 257.0, 20.0, high);
-                20.0 * self.spectrum[ch].band(f0, f1, rate).max(1e-5).log10()
+                20.0 * channel.band(f0, f1, rate).max(1e-5).log10()
             });
             visualization::spectrum_db(c, spectrum, &db, -80.0, 0.0, if ch == 0 { t.text_dim } else { t.accent });
         }
@@ -315,8 +315,8 @@ impl View {
         c.push_clip(wave);
         c.line(wave.x, wave.cy(), wave.right(), wave.cy(), 1.0, t.text_dim.with_alpha(65));
         let inner = Rect::new(wave.x, wave.y + wave.h * 0.06, wave.w, wave.h * 0.88);
-        for ch in 0..2 {
-            visualization::oscilloscope(c, inner, &self.wave[ch], if ch == 0 { t.text_dim } else { t.accent });
+        for (ch, wave) in self.wave.iter().enumerate() {
+            visualization::oscilloscope(c, inner, wave, if ch == 0 { t.text_dim } else { t.accent });
         }
         c.pop_clip();
     }

@@ -41,10 +41,10 @@ impl api::Editor for Hosted {
         let mut out = Vec::new();
         match event {
             Input::Down { x, y, button, mods, double } => {
-                if button == Button::Right {
-                    if let Some(index) = self.view.command(x, y) {
-                        return vec![Output::Automate(index)];
-                    }
+                if button == Button::Right
+                    && let Some(index) = self.view.command(x, y)
+                {
+                    return vec![Output::Automate(index)];
                 }
                 self.view.down(x, y, button == Button::Right, double, mods.shift);
             }

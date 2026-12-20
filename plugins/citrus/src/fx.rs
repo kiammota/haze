@@ -613,7 +613,9 @@ impl Section {
         }
         eq.process(&mut self.eqbuf);
         let (left, right) = bus.split_at_mut(1);
-        for ((l, r), stereo) in left[0][..n].iter_mut().zip(&mut right[0][..n]).zip(self.eqbuf.chunks_exact(2)) {
+        for ((l, r), stereo) in
+            left[0][..n].iter_mut().zip(&mut right[0][..n]).zip(self.eqbuf.as_chunks::<2>().0.iter())
+        {
             *l = stereo[0];
             *r = stereo[1];
         }

@@ -575,9 +575,10 @@ impl View {
         let previous = stroke.previous;
         let old = stroke.points[previous];
         let (a, b) = (previous.min(index), previous.max(index));
-        for i in a..=b {
+        for (offset, point) in stroke.points[a..=b].iter_mut().enumerate() {
+            let i = a + offset;
             let mix = if a == b { 1.0 } else { (i as f32 - previous as f32) / (index as f32 - previous as f32) };
-            stroke.points[i] = old + (value - old) * mix;
+            *point = old + (value - old) * mix;
         }
         stroke.previous = index;
     }

@@ -136,20 +136,20 @@ impl Default for EqParams {
 unsafe impl Params for EqParams {
     fn param_map(&self) -> Vec<(String, ParamPtr, String)> {
         let mut v = Vec::with_capacity(36);
-        for k in 0..BANDS {
-            v.push((level_id(k), self.level[k].as_ptr(), String::new()));
+        for (k, level) in self.level.iter().enumerate() {
+            v.push((level_id(k), level.as_ptr(), String::new()));
         }
-        for k in 0..BANDS {
-            v.push((freq_id(k), self.freq[k].as_ptr(), String::new()));
+        for (k, freq) in self.freq.iter().enumerate() {
+            v.push((freq_id(k), freq.as_ptr(), String::new()));
         }
-        for k in 0..BANDS {
-            v.push((width_id(k), self.width[k].as_ptr(), String::new()));
+        for (k, width) in self.width.iter().enumerate() {
+            v.push((width_id(k), width.as_ptr(), String::new()));
         }
-        for k in 0..BANDS {
-            v.push((type_id(k), self.kind[k].as_ptr(), String::new()));
+        for (k, kind) in self.kind.iter().enumerate() {
+            v.push((type_id(k), kind.as_ptr(), String::new()));
         }
-        for k in 0..BANDS {
-            v.push((order_id(k), self.order[k].as_ptr(), String::new()));
+        for (k, order) in self.order.iter().enumerate() {
+            v.push((order_id(k), order.as_ptr(), String::new()));
         }
         v.push((MAIN_ID.into(), self.main.as_ptr(), String::new()));
         v

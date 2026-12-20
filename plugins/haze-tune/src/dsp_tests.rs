@@ -450,7 +450,7 @@ fn recorded_voice_preserves_headroom_and_bypass() {
     let path = std::env::var_os("HAZE_TUNE_VOICE_F32").expect("set HAZE_TUNE_VOICE_F32");
     let bytes = std::fs::read(path).unwrap();
     assert_eq!(bytes.len() % 4, 0);
-    let mut input: Vec<_> = bytes.chunks_exact(4).map(|v| f32::from_le_bytes(v.try_into().unwrap())).collect();
+    let mut input: Vec<_> = bytes.as_chunks::<4>().0.iter().map(|&v| f32::from_le_bytes(v)).collect();
     assert!(input.len() >= 48000 && input.iter().all(|x| x.is_finite()));
     let original_peak = input.iter().map(|x| x.abs()).fold(0.0_f32, f32::max);
     assert!(original_peak > 0.0);

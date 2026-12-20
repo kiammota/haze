@@ -305,7 +305,7 @@ pub fn preset_ids(path: &Path) -> Result<Vec<(u16, u16)>, String> {
                 }
                 // The last header is the terminal one (EOP), not a preset.
                 let mut ids: Vec<(u16, u16)> =
-                    phdr.chunks_exact(38).rev().skip(1).map(|p| (u16_at(p, 22), u16_at(p, 20))).collect();
+                    phdr.as_chunks::<38>().0.iter().rev().skip(1).map(|p| (u16_at(p, 22), u16_at(p, 20))).collect();
                 ids.sort_unstable();
                 return Ok(ids);
             }
@@ -380,7 +380,7 @@ impl Font {
         let (phdr, pbag, pmod, pgen) = (get(b"phdr", 38)?, get(b"pbag", 4)?, get(b"pmod", 10)?, get(b"pgen", 4)?);
         let (inst, ibag, imod, igen, shdr) =
             (get(b"inst", 22)?, get(b"ibag", 4)?, get(b"imod", 10)?, get(b"igen", 4)?, get(b"shdr", 46)?);
-        font.data = Arc::new(smpl.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect());
+        font.data = Arc::new(smpl.as_chunks::<2>().0.iter().map(|c| i16::from_le_bytes(*c)).collect());
 
         let zones =
             |bag: &[u8], gv: &[u8], md: &[u8], first: usize, last: usize, link: usize| -> Vec<(Option<usize>, Zone)> {

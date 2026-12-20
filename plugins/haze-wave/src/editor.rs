@@ -4450,8 +4450,7 @@ mod tests {
         assert_eq!(l.doc(|d| d.history()[0].clone()), "Clean up");
         l.doc(|d| {
             let n = rate as usize;
-            for c in 0..2 {
-                let y = &d.sample.ch[c];
+            for y in &d.sample.ch[..2] {
                 let down = 20.0 * (rms(&y[4000..n - 4000]) / rms(&hiss[4000..n - 4000])).log10();
                 assert!(down < -18.0, "the noise alone: {down} dB");
                 let tone: Vec<f32> = (n + 4000..2 * n - 4000).map(|i| x[i] - hiss[i]).collect();

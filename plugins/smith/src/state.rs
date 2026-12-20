@@ -358,16 +358,16 @@ impl State {
         let mut st = State::default();
         // The ints: versions up to 7 lack fine pitch, and everything after sits 4 lower.
         let old = layout <= 7;
-        for k in 0..INTS {
+        for (k, value) in st.ints.iter_mut().enumerate() {
             let at = match (old, k) {
                 (true, FINE) => {
-                    st.ints[k] = 0;
+                    *value = 0;
                     continue;
                 }
                 (true, k) if k > FINE => 4 * (k - 1),
                 (_, k) => 4 * k,
             };
-            st.ints[k] = read_i32(d, at)?;
+            *value = read_i32(d, at)?;
         }
         let shift = if old { 4 } else { 0 };
         st.reverb_on = *d.get(212 - shift)? != 0;
@@ -413,7 +413,7 @@ impl State {
         r.bytes(t + 12)?;
         if version >= VERSION_TEXT {
             let n = usize::from(r.u8()?);
-            let units: Vec<u16> = r.bytes(2 * n)?.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+            let units: Vec<u16> = r.bytes(2 * n)?.as_chunks::<2>().0.iter().copied().map(u16::from_le_bytes).collect();
             st.comment = String::from_utf16_lossy(&units);
         } else {
             let n = r.i32()?.max(0) as usize;
@@ -590,9 +590,9 @@ mod tests {
     fn an_old_version_reads_into_the_new_form() {
         let st = State::default();
         let mut d = Vec::new();
-        for k in 0..INTS {
+        for (k, value) in st.ints.iter().enumerate() {
             if k != FINE {
-                d.extend_from_slice(&st.ints[k].to_le_bytes());
+                d.extend_from_slice(&value.to_le_bytes());
             }
         }
         d.extend_from_slice(&[1, 0, 0, 0]); // reverb on, tempo
