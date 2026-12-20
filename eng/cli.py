@@ -10,6 +10,7 @@ import sys
 
 COMMANDS = {
     "build": ("eng.scripts.build.command", "Build or check Cargo packages"),
+    "check": ("eng.scripts.validation.incremental", "Validate changed packages incrementally"),
     "test": ("eng.scripts.test.command", "Run Python and Rust tests"),
     "validate": ("eng.scripts.validation.profiles", "Run a validation profile"),
     "benchmark": ("eng.scripts.benchmark.command", "Measure playback, opening and rendering"),

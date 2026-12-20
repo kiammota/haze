@@ -10,10 +10,48 @@ import unittest
 from pathlib import Path
 
 from eng.scripts.common.process import ROOT
-from eng.scripts.package.plugins import build_plugins, bundle_layout, plugin_config, plugin_plist
+from eng.scripts.package.plugins import build_batches, build_plugins, bundle_layout, plugin_config, plugin_plist
 
 
 class PluginBundleTests(unittest.TestCase):
+    def test_linked_plugins_are_built_separately_for_standalone_exports(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name, dependencies in (("base", ""), ("host", 'base = { path = "../base", features = ["linked"] }')):
+                folder = root / "plugins" / name
+                folder.mkdir(parents=True)
+                (folder / "Cargo.toml").write_text(
+                    f'[package]\nname = "{name}"\n[dependencies]\n{dependencies}\n', encoding="utf-8")
+            plugins = [{"package": "base"}, {"package": "host"}, {"package": "other"}]
+            self.assertEqual(build_batches(root, plugins), [["host", "other"], ["base"]])
+
+    def test_plugin_libraries_share_one_cargo_build_and_target(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = root / "eng/config"
+            config.mkdir(parents=True)
+            (config / "plugins.json").write_text(json.dumps({
+                "plugins": [{"package": "first", "stem": "first", "name": "First"},
+                            {"package": "second", "stem": "second", "name": "Second"}],
+                "legacy_names": [],
+            }), encoding="utf-8")
+            (root / "Cargo.toml").write_text('[workspace.package]\nversion = "1.2.3"\n', encoding="utf-8")
+            target, calls = root / "target", []
+
+            def run(command, **kwargs):
+                calls.append(command)
+                self.assertEqual(Path(kwargs["env"]["CARGO_TARGET_DIR"]), target)
+                for name in ("first", "second"):
+                    library = target / "release" / f"lib{name}.so"
+                    library.parent.mkdir(parents=True, exist_ok=True)
+                    library.write_bytes(name.encode())
+
+            bundles = build_plugins(root, target, system="Linux", machine="x86_64", env={}, run=run)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(calls[0][-4:], ["-p", "first", "-p", "second"])
+            self.assertEqual(len(bundles), 4)
+            self.assertEqual((target / "bundled/First.clap").read_bytes(), b"first")
+            self.assertEqual((target / "bundled/Second.clap").read_bytes(), b"second")
     def test_release_candidate_bundle_versions_are_numeric(self):
         info = plugin_plist("test-plugin", "Test Plugin", "clap", "1.0.0-rc.2")
         self.assertEqual(info["CFBundleShortVersionString"], "1.0.0")

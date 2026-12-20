@@ -12,6 +12,7 @@ import plistlib
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 from eng.scripts.common.config import target_directory, workspace_version
@@ -78,6 +79,24 @@ def same_build(source, destination):
         return False
 
 
+def build_batches(root, plugins):
+    """Separate standalone exports from plugins also used with the linked feature."""
+    linked = set()
+    for manifest in (root / "plugins").glob("*/Cargo.toml"):
+        with manifest.open("rb") as file:
+            data = tomllib.load(file)
+        for section in [data, *data.get("target", {}).values()]:
+            for kind in ("dependencies", "build-dependencies", "dev-dependencies"):
+                for dependency in section.get(kind, {}).values():
+                    if (isinstance(dependency, dict) and "linked" in dependency.get("features", [])
+                            and "path" in dependency):
+                        with (manifest.parent / dependency["path"] / "Cargo.toml").open("rb") as file:
+                            linked.add(tomllib.load(file)["package"]["name"])
+    shared = [plugin["package"] for plugin in plugins if plugin["package"] not in linked]
+    separate = [[plugin["package"]] for plugin in plugins if plugin["package"] in linked]
+    return ([shared] if shared else []) + separate
+
+
 def make_bundle(library, bundle, package, name, version, system, arch, suffix, *, run):
     remove_path(bundle)
     if system == "Darwin":
@@ -116,7 +135,7 @@ def build_plugins(root=ROOT, target=None, *, install=False, packages=None, syste
             raise ValueError(f"Unknown plugin packages: {', '.join(sorted(unknown))}")
         plugins = [plugin for plugin in plugins if plugin["package"] in packages]
     version = workspace_version(root)
-    output, build = target / "bundled", target / "plugins"
+    output, build = target / "bundled", target
     output.mkdir(parents=True, exist_ok=True)
     env["CARGO_TARGET_DIR"] = str(build)
     if install:
@@ -127,11 +146,14 @@ def build_plugins(root=ROOT, target=None, *, install=False, packages=None, syste
                 for directory, suffix_old in ((vst3_dir, ".vst3"), (clap_dir, ".clap")):
                     remove_path(directory / (old + suffix_old))
 
+    # Share compilation where feature unification cannot suppress a plugin's exports.
+    for batch in build_batches(root, plugins):
+        packages_to_build = [arg for package in batch for arg in ("-p", package)]
+        run([env.get("CARGO", "cargo"), "build", "--locked", "--release", "--lib", *packages_to_build],
+            cwd=root, env=env)
     bundles = []
     for plugin in plugins:
         package, stem, name = (plugin[key] for key in ("package", "stem", "name"))
-        run([env.get("CARGO", "cargo"), "build", "--locked", "--release", "--lib", "-p", package],
-            cwd=root, env=env)
         library = build / "release" / (prefix + stem + extension)
         if not library.is_file():
             raise RuntimeError(f"Cargo did not produce {library}")
@@ -153,7 +175,6 @@ def build_plugins(root=ROOT, target=None, *, install=False, packages=None, syste
                     shutil.copytree(src, dst)
                 else:
                     shutil.copy2(src, dst)
-        # Separate builds share a target directory but never the app's target artifacts.
     return bundles
 
 

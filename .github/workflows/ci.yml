@@ -1,11 +1,9 @@
-# Builds and tests Haze on Windows, Linux and macOS for every push to main and every pull request, so a change
-# that breaks any platform shows up before it is merged.
+# Full integration checks on every main commit. Pull requests also run the fast workflow.
 name: CI
 
 on:
   push:
     branches: [main]
-  pull_request:
   workflow_dispatch:
 
 concurrency:
@@ -49,6 +47,13 @@ jobs:
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: haze-ci
+          cache-bin: "false"
+
+      # Notices cover every target, including dependencies not used on this runner.
+      - name: Fetch
+        run: cargo fetch --locked
 
       - name: Check formatting
         run: cargo fmt --all -- --check
@@ -91,10 +96,6 @@ jobs:
       - name: Bundle the app
         if: runner.os == 'macOS'
         run: python -m eng package app
-
-      # Every platform's crates: the notices test lists them with an offline `cargo tree --target all`.
-      - name: Fetch
-        run: cargo fetch --locked
 
       - name: Test
         run: python -m eng test --suite rust --workspace --timeout 7200
