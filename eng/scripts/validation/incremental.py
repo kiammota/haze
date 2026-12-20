@@ -11,6 +11,7 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+import tomllib
 
 from eng.scripts.common.process import ROOT, start_process, stop_tree
 from eng.scripts.test.environment import NO_MODAL
@@ -69,11 +70,23 @@ def affected_packages(packages, paths, *, root=ROOT, requested=()):
         elif relative.parts and relative.parts[0] in ("crates", "plugins") and relative.suffix in (".rs", ".toml"):
             return None
     dependents = {name: set() for name in names}
+    # Registry and Git dependencies can resolve to a workspace member through [patch].
+    patched = {}
+    manifest = root / "Cargo.toml"
+    if manifest.is_file():
+        with manifest.open("rb") as file:
+            patches = tomllib.load(file).get("patch", {})
+        for registry in patches.values():
+            for alias, entry in registry.items():
+                if isinstance(entry, dict) and "path" in entry:
+                    if name := directories.get((root / entry["path"]).resolve()):
+                        patched[entry.get("package", alias)] = name
     for package in packages:
         for dependency in package["dependencies"]:
-            if path := dependency.get("path"):
-                if name := directories.get(Path(path).resolve()):
-                    dependents[name].add(package["name"])
+            path = dependency.get("path")
+            name = directories.get(Path(path).resolve()) if path else patched.get(dependency["name"])
+            if name:
+                dependents[name].add(package["name"])
     pending = list(selected)
     while pending:
         for name in dependents[pending.pop()] - selected:

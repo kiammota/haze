@@ -35,6 +35,18 @@ class IncrementalTests(unittest.TestCase):
                         for name, path in (("outer", "crates/outer"), ("inner", "crates/outer/inner"))]
             self.assertEqual(affected_packages(packages, {"crates/outer/inner/src/lib.rs"}, root=root), ["inner"])
 
+    def test_registry_dependencies_patched_to_workspace_members_are_followed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "Cargo.toml").write_text('[patch.crates-io]\npatched = { path = "vendor/patched" }\n',
+                                              encoding="utf-8")
+            packages = [
+                {"name": "patched", "manifest_path": str(root / "vendor/patched/Cargo.toml"), "dependencies": []},
+                {"name": "app", "manifest_path": str(root / "app/Cargo.toml"),
+                 "dependencies": [{"name": "patched", "source": "registry+https://example.invalid"}]},
+            ]
+            self.assertEqual(affected_packages(packages, {"vendor/patched/src/lib.rs"}, root=root), ["app", "patched"])
+
     def test_git_changes_include_untracked_and_deleted_paths(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
