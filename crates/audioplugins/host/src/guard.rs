@@ -439,7 +439,7 @@ mod windows {
 
     /// A window procedure's address.
     fn addr(f: unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT) -> isize {
-        f as isize
+        f as usize as isize
     }
 
     unsafe extern "system" fn guarded_w(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
