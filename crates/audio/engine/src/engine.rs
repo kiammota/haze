@@ -41,7 +41,7 @@ use crate::clock::Clock;
 use dsp::glide::Glide;
 use crate::effects::Effect;
 use crate::envelope;
-use crate::instrument::{MixerMidi, SharedInstrument, Slot, TransportInfo};
+use crate::instrument::{MixerMidi, RenderMode, SharedInstrument, Slot, TransportInfo};
 use crossbeam_queue::ArrayQueue;
 use crate::laws;
 use crate::sample::{Sample, SampleLibrary};
@@ -158,6 +158,23 @@ struct Trigger {
 type Origin = (usize, u16, u64);
 type ClipFades = (Option<(f32, f32)>, Option<(f32, f32)>);
 type InstrumentOff = (u64, usize, u8, Option<u32>, Option<Origin>);
+
+/// An instrument release that must run before its next audio block. Keys are already tuned for the instrument.
+#[derive(Debug, Clone, Copy)]
+struct InstrumentRelease {
+    channel: usize,
+    key: u8,
+    action: ReleaseAction,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum ReleaseAction {
+    Off,
+    Choke,
+    VoiceChoke(u32),
+    VoiceKill(u32),
+    Reset,
+}
 
 impl Trigger {
     fn origin(&self) -> Origin {
@@ -820,6 +837,8 @@ struct Voice {
     serial: u32,
     /// Key of a live note (`note_on`), which `note_off` releases.
     live: Option<u16>,
+    /// Input identity for independently held live notes, when supplied by the caller.
+    live_token: Option<u64>,
     /// Release fade after a live note off: (frames left, fade length).
     release: Option<(u32, u32)>,
     /// Frames played so far, and the age at which the note ended (the channel envelopes' clock).
@@ -848,6 +867,7 @@ struct KeyboardVoice {
     id: u32,
     age: u64,
     held: bool,
+    token: Option<u64>,
 }
 
 /// A voice's levels as slide notes move them (spec: audio/song-structure.md "Slide notes", audio/note-rules.md
@@ -973,6 +993,10 @@ struct FxSlot {
     /// Auto-bypass when silent, and how long the slot has heard and put out silence (`auto_bypass`).
     smart: bool,
     quiet: auto_bypass::Quiet,
+    /// Frames during which an exported effect may still produce audio after a silent block.
+    tail_frames: u64,
+    /// Whether automatic PDC accounts for this slot's reported latency.
+    pdc_compensated: bool,
     /// The last tick passed the effect by.
     skipped: bool,
     dry: Glide,
@@ -1007,6 +1031,8 @@ impl FxSlot {
             mix,
             smart,
             quiet: auto_bypass::Quiet::default(),
+            tail_frames: 0,
+            pdc_compensated: true,
             skipped: false,
             dry: Glide::new(dsp::mixer::dry_level(mix)),
             fresh: false,
@@ -1101,9 +1127,16 @@ impl MixTrack {
     /// before the clip; spec: audio/automation.md "When a clip acts"), with every gain at its target when `settle`,
     /// else gliding there.
     fn restore(&mut self, settle: bool) {
-        let s = self.stored.clone();
-        (self.vol, self.pan, self.sep) = (s.vol, s.pan, s.sep);
-        for (b, band) in s.eq.iter().enumerate() {
+        let (vol, pan, sep, eq, slot_on, slot_mix) = (
+            self.stored.vol,
+            self.stored.pan,
+            self.stored.sep,
+            self.stored.eq,
+            self.stored.slot_on,
+            self.stored.slot_mix,
+        );
+        (self.vol, self.pan, self.sep) = (vol, pan, sep);
+        for (b, band) in eq.iter().enumerate() {
             for (f, &v) in band.iter().enumerate() {
                 if self.eq.settings(b)[f] != v {
                     self.eq.set(b, f, v);
@@ -1111,10 +1144,10 @@ impl MixTrack {
             }
         }
         for k in 0..10 {
-            self.set_slot_on(k, s.slot_on[k]);
-            self.set_slot_mix(k, s.slot_mix[k]);
+            self.set_slot_on(k, slot_on[k]);
+            self.set_slot_mix(k, slot_mix[k]);
         }
-        for (r, &g) in self.routes.iter_mut().zip(&s.sends) {
+        for (r, &g) in self.routes.iter_mut().zip(&self.stored.sends) {
             r.gain = g;
         }
         self.matrix = self.compute_matrix();
@@ -1183,17 +1216,88 @@ pub struct EngineReport {
     pub missing_samples: Vec<String>,
 }
 
+/// A detached set of hosted plugins. Preparation may allocate and must run outside the audio callback.
+pub struct PluginPreparation {
+    max_frames: usize,
+    instruments: Vec<SharedInstrument>,
+    effects: Vec<crate::instrument::SharedEffect>,
+}
+
+/// Bound for a plugin's delay storage. Each plugin reserves only its reported delay plus a small margin.
+const MAX_PREPARED_PLUGIN_DELAY: usize = 1_920_000;
+
+fn plugin_delay_capacity(delay: u32, max_frames: usize) -> usize {
+    (delay as usize).saturating_add(max_frames.min(4096)).min(MAX_PREPARED_PLUGIN_DELAY)
+}
+
+/// Playback tempo can be automated down to 10 BPM, halved and nudged slower. Two extra frames cover clock rounding.
+fn max_tick_frames(rate: u32, ppq: u16, steps: u16, tempo: f64) -> usize {
+    let lowest = if tempo.is_finite() && tempo > 0.0 { tempo.min(10.0) } else { 10.0 };
+    let bpm = lowest * f64::from(steps.max(1)) / 4.0 * (1.0 - NUDGE) * 0.5;
+    Clock::new(rate, ppq, bpm).nominal().saturating_add(2)
+}
+
+impl PluginPreparation {
+    /// Whether a plugin reported a larger buffer or delay than it has prepared.
+    pub fn needs_prepare(&self) -> bool {
+        self.instruments.iter().any(|i| {
+            i.try_lock().is_ok_and(|i| i.needs_prepare() && i.required_delay() as usize <= MAX_PREPARED_PLUGIN_DELAY)
+        }) || self.effects.iter().any(|f| {
+            f.try_lock()
+                .is_ok_and(|f| f.needs_prepare_fx() && f.required_delay_fx() as usize <= MAX_PREPARED_PLUGIN_DELAY)
+        })
+    }
+
+    /// A plugin requested more delay storage than the supported limit.
+    pub fn unsupported_delay(&self) -> Option<u32> {
+        self.instruments
+            .iter()
+            .filter_map(|i| i.try_lock().ok().map(|i| i.required_delay()))
+            .chain(self.effects.iter().filter_map(|f| f.try_lock().ok().map(|f| f.required_delay_fx())))
+            .filter(|&delay| delay as usize > MAX_PREPARED_PLUGIN_DELAY)
+            .max()
+    }
+
+    /// Prepare available plugins. Busy ones remain pending for a later call.
+    pub fn prepare(&self) {
+        for inst in &self.instruments {
+            if let Ok(mut inst) = inst.try_lock()
+                && inst.needs_prepare()
+                && inst.required_delay() as usize <= MAX_PREPARED_PLUGIN_DELAY
+            {
+                let delay = plugin_delay_capacity(inst.required_delay(), self.max_frames);
+                inst.prepare(self.max_frames, delay);
+            }
+        }
+        for fx in &self.effects {
+            if let Ok(mut fx) = fx.try_lock()
+                && fx.needs_prepare_fx()
+                && fx.required_delay_fx() as usize <= MAX_PREPARED_PLUGIN_DELAY
+            {
+                let delay = plugin_delay_capacity(fx.required_delay_fx(), self.max_frames);
+                fx.prepare_fx(self.max_frames, delay);
+            }
+        }
+    }
+}
+
 pub struct Engine {
     instrument_playlist_tracks: Vec<Option<u16>>,
     wave_frame: Option<u64>,
     playlist_peaks: Vec<f32>,
     rate: u32,
+    /// Maximum tick size at the project's lowest possible playback tempo, including half speed and nudge.
+    max_frames: usize,
     /// The main volume's gain `curve(stored / 12800)` and its ramp (spec: audio/mixer.md "Main volume"). Playback
     /// multiplies the master by it; an export does not (FL applies it after writing the tick), but the tail test sees it.
     main_gain: f32,
     main_glide: dsp::glide::Glide,
     /// Set while rendering an export (`render_ticks`), cleared by live playback (`process`).
     exporting: bool,
+    /// Hosted plugins are in offline mode. Only the export/control thread may change this mode.
+    plugins_offline: bool,
+    /// The quality requested for hosted plugins during an export.
+    export_high_quality: bool,
     channels: Vec<ChannelState>,
     tracks: Vec<MixTrack>,
     /// Mixer tracks in processing order: every track before the tracks it sends to.
@@ -1207,6 +1311,8 @@ pub struct Engine {
     /// Audio clips already under way where playback starts, moved to that tick (spec: audio/audio-clips.md,
     /// "Starting inside a clip"), and with `truncated_on_transport` the notes under way there.
     late: Vec<Trigger>,
+    /// Scratch for slide notes that act after the tick's starts.
+    slide_scratch: Vec<Trigger>,
     /// A paused playback let go of the audio clips its hosted instruments played (`release_instruments`): resuming
     /// starts them again where they have got to.
     relaunch_clips: bool,
@@ -1328,6 +1434,8 @@ pub struct Engine {
     /// notes it missed (channel, note); both are made up when it is reached again, so it stays in time with the song.
     inst_owed: Vec<usize>,
     inst_missed: Vec<(usize, notes::Note)>,
+    /// Releases deferred by the audio callback while pausing. A busy instrument receives them when it runs again.
+    deferred_releases: Vec<InstrumentRelease>,
     /// When this tick stops waiting for hosted plugins busy elsewhere (set at its first wait, `busy_wait` from then).
     busy_until: Option<Instant>,
     busy_wait: Duration,
@@ -1349,6 +1457,8 @@ pub struct Engine {
     /// The value last handed on per automation target (a value is passed on only when it differs), and the tick from
     /// which values are set in place rather than smoothed (playback's first tick after a start, seek or loop).
     auto_last: Vec<(model::target::Target, i64)>,
+    /// Reused to collect the current tick's automation values.
+    auto_values: Vec<(model::target::Target, i64)>,
     auto_from: u64,
     /// Controller links from slots to targets (spec: plugins/lemon-peak-controller.md "Links").
     ctl_links: Vec<controllers::CtlLink>,
@@ -1410,6 +1520,84 @@ const QUIET: f32 = 1.584_893_1e-5;
 const TAIL_LIMIT_SECONDS: f64 = 600.0;
 
 impl Engine {
+    /// Change hosted plugin modes on the export/control thread, while the live stream is stopped.
+    /// Some hosts reconfigure their processing here, so this must never run in the audio callback.
+    fn set_plugins_offline(&mut self, offline: bool) {
+        if self.plugins_offline == offline {
+            return;
+        }
+        let mode =
+            if offline { RenderMode::Offline { high_quality: self.export_high_quality } } else { RenderMode::Live };
+        let mut hosted = false;
+        for ch in &self.channels {
+            if let Some(inst) = &ch.instrument.0 {
+                hosted = true;
+                if let Ok(mut inst) = inst.lock() {
+                    inst.set_render_mode(mode);
+                }
+            }
+        }
+        for track in &self.tracks {
+            for fx in &track.effects {
+                if let Fx::Hosted(h) = &fx.fx {
+                    hosted = true;
+                    if let Ok(mut h) = h.lock() {
+                        h.set_render_mode_fx(mode);
+                    }
+                }
+            }
+        }
+        self.plugins_offline = offline && hosted;
+    }
+
+    /// Select the hosted plugins' export quality before rendering, on the control thread.
+    pub fn set_export_high_quality(&mut self, high_quality: bool) {
+        if self.export_high_quality == high_quality {
+            return;
+        }
+        let was_offline = self.plugins_offline;
+        if was_offline {
+            self.set_plugins_offline(false);
+        }
+        self.export_high_quality = high_quality;
+        if was_offline {
+            self.set_plugins_offline(true);
+        }
+    }
+
+    /// Return an interrupted export to live mode on the control thread before resuming playback.
+    pub fn prepare_live(&mut self) {
+        self.set_plugins_offline(false);
+        self.exporting = false;
+    }
+
+    /// Capture hosted plugin handles for preparation without holding the engine's stream lock.
+    pub fn plugin_preparation(&self) -> PluginPreparation {
+        let instruments = self.channels.iter().filter_map(|ch| ch.instrument.0.as_ref().map(Arc::clone)).collect();
+        let effects = self
+            .tracks
+            .iter()
+            .flat_map(|track| &track.effects)
+            .filter_map(|fx| match &fx.fx {
+                Fx::Hosted(h) => Some(Arc::clone(h)),
+                Fx::Own(_) => None,
+            })
+            .collect();
+        PluginPreparation { max_frames: self.max_frames, instruments, effects }
+    }
+
+    /// Prepare native effects while the engine is still being built.
+    fn prepare_owned_effects(&mut self) {
+        for track in &mut self.tracks {
+            for fx in &mut track.effects {
+                if let Fx::Own(e) = &mut fx.fx {
+                    let delay = plugin_delay_capacity(e.latency().min(u32::MAX as usize) as u32, self.max_frames);
+                    e.prepare(self.max_frames, delay);
+                }
+            }
+        }
+    }
+
     /// Clicks with `switch` while playing live (spec: ui/metronome.md); an export never does.
     pub fn set_metronome(&mut self, switch: std::sync::Arc<crate::metronome::Switch>) {
         self.metronome = Some(crate::metronome::Metronome::new(switch, self.rate));
@@ -1470,12 +1658,16 @@ impl Engine {
     /// Plugin channels, and sampler channels played by a hosted sampler plugin (Haze hosts Lemon Sampler for every
     /// sampler channel): the channel's notes go to `inst` instead of the engine's own sample voices.
     pub fn set_instrument(&mut self, channel: usize, inst: SharedInstrument) {
+        let max_frames = self.max_frames;
         if let Some(ch) = self.channels.get_mut(channel) {
             if ch.plugin && ch.instrument.0.is_none() {
                 self.report.plugin_channels_silent = self.report.plugin_channels_silent.saturating_sub(1);
             }
             ch.plugin = true;
-            if let Ok(h) = inst.try_lock() {
+            // Attachment is a control-thread operation. Allocate the plugin's scratch storage before playback.
+            if let Ok(mut h) = inst.lock() {
+                let delay = plugin_delay_capacity(h.required_delay(), max_frames);
+                h.prepare(max_frames, delay);
                 let mine = |g: Target| matches!(g, Target::ChannelParam(c, _) if usize::from(c) == channel);
                 param_points(&mut self.controls, mine, |k| h.param_range(k));
             }
@@ -1488,22 +1680,28 @@ impl Engine {
             }
             self.inst_missed.retain(|m| m.0 != channel);
         }
+        self.prepare_pdc();
     }
 
     /// Runs mixer slot `slot` of track `track` through a hosted effect plugin (replacing whatever the slot had).
     pub fn set_effect(&mut self, track: usize, slot: usize, fx: crate::instrument::SharedEffect) {
+        let max_frames = self.max_frames;
         let Some(t) = self.tracks.get_mut(track) else { return };
         if slot >= 10 {
             return;
         }
         t.effects.retain(|e| e.slot != slot);
         let at = t.effects.partition_point(|e| e.slot < slot);
-        if let Ok(h) = fx.try_lock() {
+        // Attachment is a control-thread operation.
+        if let Ok(mut h) = fx.lock() {
+            let delay = plugin_delay_capacity(h.required_delay_fx(), max_frames);
+            h.prepare_fx(max_frames, delay);
             let mine = |g: Target| matches!(g, Target::SlotParam(a, b, _) if usize::from(a) == track && usize::from(b) == slot);
             param_points(&mut self.controls, mine, |k| h.param_range_fx(k));
         }
         t.effects.insert(at, FxSlot::new(slot, t.slot_on[slot], t.slot_mix[slot], t.slot_smart[slot], Fx::Hosted(fx)));
         self.pdc.due = true;
+        self.prepare_pdc();
     }
 
     /// The input ports of the hosted plugin in `slot` of mixer track `track`: `main` for its main input bus, `aux` for
@@ -1518,6 +1716,7 @@ impl Engine {
         {
             fx.ports = [main, aux];
             self.pdc.due = true;
+            self.prepare_pdc();
         }
     }
 
@@ -1535,7 +1734,10 @@ impl Engine {
         };
         if ch.outputs != ports {
             ch.outputs = ports;
+            self.pdc.prepare_outputs(channel, ch.outputs.len());
+            self.multicore.prepare_outputs(channel, ch.outputs.len());
             self.pdc.due = true;
+            self.prepare_pdc();
         }
     }
 
@@ -1741,14 +1943,11 @@ impl Engine {
             // The tempo for the ticks after this one: the point's own tick keeps its length.
             CtlTo::Target(Target::Tempo) => {
                 let bpm = f64::from(e.value) / 1000.0;
-                if bpm > 0.0 && bpm != self.tempo {
-                    self.tempo = bpm;
-                    self.clock.set_tempo(self.rate, self.ppq, self.clock_tempo());
-                }
+                self.change_tempo(bpm);
             }
             CtlTo::Target(t) => {
                 if let Some(v) = point_level(t, e.value) {
-                    self.set_auto_values(vec![(t, (v * 1_073_741_824.0).round() as i64)], len);
+                    self.set_auto_values(std::iter::once((t, (v * 1_073_741_824.0).round() as i64)), len);
                 }
             }
             CtlTo::Param(t, Some(v)) => self.params.point(t, v),
@@ -1855,9 +2054,21 @@ impl Engine {
         // The device, with where its inputs have been read to.
         if old.io.is_some() {
             self.io = old.io.take();
+            if let Some(io) = &mut self.io {
+                let outputs = self.max_frames.saturating_mul(2).saturating_mul(io.pairs);
+                let inputs = self.max_frames.saturating_mul(io.input.as_ref().map_or(0, |i| i.channels()));
+                io.direct.reserve(outputs.saturating_sub(io.direct.len()));
+                io.inputs.reserve(inputs.saturating_sub(io.inputs.len()));
+            }
         }
         if self.rate == old.rate {
-            self.out = std::mem::take(&mut old.out);
+            if old.out.capacity() >= self.out.capacity() {
+                self.out = std::mem::take(&mut old.out);
+            } else {
+                self.out.clear();
+                self.out.extend_from_slice(&old.out);
+            }
+            self.out.reserve(self.max_frames.saturating_mul(self.width()).saturating_sub(self.out.len()));
             self.out_pos = old.out_pos;
             self.out_tick = old.out_tick;
             self.out_frame = old.out_frame;
@@ -1904,6 +2115,7 @@ impl Engine {
         self.keyboard_voices = std::mem::take(&mut old.keyboard_voices);
         self.keyboard_events = std::mem::take(&mut old.keyboard_events);
         self.keyboard_rules = std::mem::take(&mut old.keyboard_rules);
+        self.keyboard_rules.resize_with(self.channels.len(), notes::Voices::default);
         self.inst_midi = std::mem::take(&mut old.inst_midi);
         // A controller's pitch bend stays on its channel.
         for (new, o) in self.channels.iter_mut().zip(&old.channels) {
@@ -1914,7 +2126,7 @@ impl Engine {
         }
         // Notes held at the instruments (mono / polyphony / glide state) carry over.
         self.note_voices = std::mem::take(&mut old.note_voices);
-        self.note_voices.resize(n, notes::Voices::default());
+        self.note_voices.resize_with(n, notes::Voices::default);
         self.inst_tail = old.inst_tail;
         self.awake = old.awake;
         (self.held, self.fade_out, self.fade_in, self.fade_len) = (old.held, old.fade_out, old.fade_in, old.fade_len);
@@ -1961,6 +2173,7 @@ impl Engine {
         // The voices playing on keep their names: new ones get others.
         self.next_voice = old.next_voice;
         // An instance that plays on still owes what it missed; a new one starts afresh.
+        let pending_releases = std::mem::take(&mut old.deferred_releases);
         let same = |c: usize| match (
             self.channels.get(c).and_then(|ch| ch.instrument.0.as_ref()),
             old.channels.get(c).and_then(|ch| ch.instrument.0.as_ref()),
@@ -1968,6 +2181,14 @@ impl Engine {
             (Some(a), Some(b)) => Arc::ptr_eq(a, b),
             _ => false,
         };
+        for release in pending_releases {
+            if same(release.channel) {
+                self.deferred_releases.push(release);
+            } else {
+                // The old engine releases its old instance when it is dropped.
+                old.deferred_releases.push(release);
+            }
+        }
         let owed: Vec<usize> = old.inst_owed.iter().enumerate().map(|(c, &o)| if same(c) { o } else { 0 }).collect();
         let mut missed = std::mem::take(&mut old.inst_missed);
         missed.retain(|m| same(m.0));
@@ -2090,6 +2311,21 @@ impl Engine {
         self.tempo
     }
 
+    /// Change the project tempo for subsequent ticks and for tempo-synced native effects.
+    fn change_tempo(&mut self, bpm: f64) {
+        if bpm.is_finite() && bpm > 0.0 && bpm != self.tempo {
+            self.tempo = bpm;
+            self.clock.set_tempo(self.rate, self.ppq, self.clock_tempo());
+            for track in &mut self.tracks {
+                for slot in &mut track.effects {
+                    if let Fx::Own(effect) = &mut slot.fx {
+                        effect.set_tempo(bpm);
+                    }
+                }
+            }
+        }
+    }
+
     /// The engine's own voices sounding (sampler voices, previews; hosted instruments count theirs: spec
     /// audio/voices.md §1).
     pub fn voice_count(&self) -> usize {
@@ -2106,25 +2342,26 @@ impl Engine {
     /// Volumes and pans glide over the tick (set in place on playback's first tick), the mixer ramps its matrix.
     /// Outside its clips a target keeps its last value.
     fn run_automation(&mut self, len: usize) {
-        use model::target::Target;
         self.params.ticks.clear();
         self.params.point_ticks();
-        if self.autos.is_empty() {
-            return;
-        }
         let now = self.tick;
         // Values held back for late audio whose tick has come, before this tick's own (spec:
         // audio/delay-compensation.md "Automation waits for late audio").
-        if self.pdc.waiting.iter().any(|w| w.0 <= now) {
-            let (due, rest): (Vec<_>, Vec<_>) =
-                std::mem::take(&mut self.pdc.waiting).into_iter().partition(|w| w.0 <= now);
-            self.pdc.waiting = rest;
-            for (_, target, n) in due {
+        let mut i = 0;
+        while i < self.pdc.waiting.len() {
+            if self.pdc.waiting[i].0 <= now {
+                let (_, target, n) = self.pdc.waiting.remove(i);
                 self.auto_value(target, n, len.max(1) as u32);
+            } else {
+                i += 1;
             }
         }
+        if self.autos.is_empty() {
+            return;
+        }
         let b = model::curve::tick_step(self.ppq);
-        let mut values: Vec<(Target, i64)> = Vec::new();
+        let mut values = std::mem::take(&mut self.auto_values);
+        values.clear();
         for a in self.autos.iter_mut().rev() {
             // Where clips on one target overlap, the latest decides that target.
             if now < a.start || now >= a.end || a.targets.iter().all(|t| values.iter().any(|v| v.0 == *t)) {
@@ -2160,18 +2397,19 @@ impl Engine {
             }
         }
         let len = if now == self.auto_from { 0 } else { len.max(1) as u32 };
-        self.set_auto_values(values, len);
+        self.set_auto_values(values.drain(..), len);
+        self.auto_values = values;
     }
 
     /// Passes automation values (2^30 = 1) on to their targets, each only when it differs from the one last passed on;
     /// `len`: the ticks volumes and pans glide over (0 = set in place). A value for a mixer track or slot whose audio
     /// is late waits the whole ticks that fit into the lateness; nothing waits on playback's first tick (spec:
     /// audio/delay-compensation.md "Automation waits for late audio").
-    fn set_auto_values(&mut self, values: Vec<(model::target::Target, i64)>, len: u32) {
+    fn set_auto_values(&mut self, values: impl IntoIterator<Item = (model::target::Target, i64)>, len: u32) {
         for (target, n) in values {
             let wait = if len == 0 { 0 } else { self.wait_ticks(target) };
             if wait > 0 {
-                self.pdc.waiting.push((self.tick + wait, target, n));
+                self.pdc.queue_value(self.tick.saturating_add(wait), target, n);
             } else {
                 self.auto_value(target, n, len);
             }
@@ -2281,10 +2519,7 @@ impl Engine {
             // audio/timing.md "Tempo that changes"; this tick's length was settled before).
             Target::Tempo => {
                 let bpm = (10000.0 + (f64::from(v as f32) * 512000.0).round_ties_even()) / 1000.0;
-                if bpm != self.tempo {
-                    self.tempo = bpm;
-                    self.clock.set_tempo(self.rate, self.ppq, self.clock_tempo());
-                }
+                self.change_tempo(bpm);
             }
             // The channel rack's swing knob, mixer box and LED (spec: flp/events/automation.md "Targets"): the main
             // swing `v × 128` to the nearest step, the mixer track `v × 500` to the nearest track up to the last insert,
@@ -2350,6 +2585,11 @@ impl Engine {
     /// Fills `out` with the next `out.len() / 2` stereo frames (interleaved L/R), rendering whole ticks as needed. Once
     /// playback is over the rest is silence.
     pub fn process(&mut self, out: &mut [f32]) {
+        // An interrupted export must be returned to live mode on the control thread first.
+        if self.plugins_offline {
+            out.fill(0.0);
+            return;
+        }
         self.exporting = false;
         let mut at = 0;
         while at < out.len() {
@@ -2374,6 +2614,9 @@ impl Engine {
     /// compensation the samples are those heard now and the position where the song was when they were made (a tick's
     /// worth of samples can then span two ticks of the song).
     pub fn next_tick(&mut self) -> Option<(&[f32], f64, u64, bool, u64)> {
+        if self.plugins_offline {
+            return None;
+        }
         self.exporting = false;
         // A tick wholly inside the head of the stream that delay compensation skips hands out nothing: on to the next.
         while self.out_pos >= self.out.len() {
@@ -2628,7 +2871,7 @@ impl Engine {
             let (left, out) =
                 if self.fade_out > 0 { (self.fade_out as f32, true) } else { (self.fade_in as f32, false) };
             for b in &mut self.bus {
-                for (f, fr) in b[..len * 2].chunks_exact_mut(2).enumerate() {
+                for (f, fr) in b[..len * 2].as_chunks_mut::<2>().0.iter_mut().enumerate() {
                     let down = ((left - f as f32) / total).clamp(0.0, 1.0);
                     let g = if out { down } else { 1.0 - down };
                     fr[0] *= g;
@@ -2650,7 +2893,7 @@ impl Engine {
         // files the notes of this tick an instrument busy elsewhere missed: a note on among them is dropped with the
         // others it missed, or it would reach the instrument after its note off and sound on through the pause.
         if self.held {
-            self.release_instruments();
+            self.release_instruments_deferred();
         }
         for ch in &mut self.channels {
             ch.advance(len as u32);
@@ -2683,7 +2926,7 @@ impl Engine {
         } else {
             let mut ramp = self.main_glide.block(self.main_gain, len, dsp::glide::engine_limit(self.rate));
             if !(ramp.is_flat() && ramp.first() == 1.0) {
-                for f in self.out.chunks_exact_mut(2) {
+                for f in self.out.as_chunks_mut::<2>().0.iter_mut() {
                     let g = ramp.next();
                     f[0] *= g;
                     f[1] *= g;
@@ -2696,11 +2939,17 @@ impl Engine {
         // of a tick or more none, and the tick counts as quiet (spec: audio/timing.md "Where the file ends").
         if !self.looping && !self.live_only && tick >= self.end_tick {
             let d = self.pdc.lag as usize;
-            let quiet = if d > 0 && self.main_unity {
-                d >= len || (!self.inst_active && self.out[2 * d..].iter().all(|s| (s * gain).abs() < QUIET))
-            } else {
-                !self.inst_active && self.out.iter().all(|s| (s * gain).abs() < QUIET)
-            };
+            let pending_tail = self.exporting
+                && self
+                    .tracks
+                    .iter()
+                    .any(|t| t.slots_enabled && t.effects.iter().any(|fx| fx.on && fx.tail_frames > 0));
+            let quiet = !pending_tail
+                && if d > 0 && self.main_unity {
+                    d >= len || (!self.inst_active && self.out[2 * d..].iter().all(|s| (s * gain).abs() < QUIET))
+                } else {
+                    !self.inst_active && self.out.iter().all(|s| (s * gain).abs() < QUIET)
+                };
             let limit = (TAIL_LIMIT_SECONDS * f64::from(self.rate) / self.clock.samples_per_tick()) as u64;
             if quiet || tick >= self.end_tick + limit {
                 self.tail_done = true;
@@ -2786,7 +3035,7 @@ impl Engine {
         self.out.extend_from_slice(&self.bus[0][..len * 2]);
         let mut ramp = self.main_glide.block(self.main_gain, len, dsp::glide::engine_limit(self.rate));
         if !(ramp.is_flat() && ramp.first() == 1.0) {
-            for f in self.out.chunks_exact_mut(2) {
+            for f in self.out.as_chunks_mut::<2>().0.iter_mut() {
                 let g = ramp.next();
                 f[0] *= g;
                 f[1] *= g;
@@ -2830,7 +3079,7 @@ impl Engine {
         // still holds is released with the song (spec: audio/song-structure.md "A note").
         if song_end {
             for (c, v) in self.note_voices.iter().enumerate() {
-                self.inst_events.extend(v.ending_keys().into_iter().map(|key| notes::Event::off(c, 0, key)));
+                self.inst_events.extend(v.ending_keys().map(|key| notes::Event::off(c, 0, key)));
             }
         }
         self.sounding.retain(|&(_, _, end)| end == u64::MAX || (end > tick && !song_end));
@@ -2843,7 +3092,7 @@ impl Engine {
     fn release_steps(&mut self) {
         for (c, v) in self.note_voices.iter().enumerate() {
             let mono = self.channels.get(c).is_some_and(|ch| ch.rules.mono);
-            self.inst_events.extend(v.step_keys(mono).into_iter().map(|key| notes::Event::off(c, 0, key)));
+            self.inst_events.extend(v.step_keys(mono).map(|key| notes::Event::off(c, 0, key)));
         }
     }
 
@@ -2851,7 +3100,8 @@ impl Engine {
     fn start_notes(&mut self, tick: u64) {
         // A plain step lights its key for one step; it sounds on until the song's end (`release_notes`).
         let step = u64::from(self.ppq / 4).max(1);
-        for t in std::mem::take(&mut self.late) {
+        let mut late = std::mem::take(&mut self.late);
+        for t in late.drain(..) {
             if t.tick != tick {
                 continue;
             }
@@ -2862,7 +3112,8 @@ impl Engine {
                 self.start_trigger(t, step);
             }
         }
-        let mut slides = Vec::new();
+        self.late = late;
+        let mut slides = std::mem::take(&mut self.slide_scratch);
         while let Some(t) = self.triggers.get(self.next_trigger).copied() {
             if t.tick > tick {
                 break;
@@ -2880,9 +3131,10 @@ impl Engine {
             }
         }
         // Slide notes take effect after the tick's note starts (spec: audio/timing.md "What a tick does").
-        for t in slides {
+        for t in slides.drain(..) {
             self.start_slide(t);
         }
+        self.slide_scratch = slides;
         self.step_slides();
     }
 
@@ -3056,6 +3308,7 @@ impl Engine {
             ramp_left: 0,
             serial,
             live: None,
+            live_token: None,
             release: None,
             age: 0,
             off: None,
@@ -3144,16 +3397,16 @@ impl Engine {
                 notes::Event { levels: crate::NoteLevels { channel: midi, ..on.levels }, ..on }
             });
         }
-        self.inst_events.sort_by_key(|e| e.off);
+        notes::stable_sort_by_key(&mut self.inst_events, |e| e.off);
         self.note_rules.clear();
         self.note_rules.extend(self.channels.iter().map(|c| c.rules));
-        self.note_voices.resize(self.channels.len(), notes::Voices::default());
+        self.note_voices.resize_with(self.channels.len(), notes::Voices::default);
         notes::apply(&self.inst_events, &self.note_rules, &mut self.note_voices, n as u32, &mut self.inst_notes);
         // Keyboard notes use their own rule state so mono and portamento work without
         // changing the song's voices on the same channel.
         let mut keyboard_changed = false;
         if !self.keyboard_events.is_empty() || !self.keyboard_voices.is_empty() {
-            self.keyboard_rules.resize(self.channels.len(), notes::Voices::default());
+            self.keyboard_rules.resize_with(self.channels.len(), notes::Voices::default);
             notes::apply(
                 &self.keyboard_events,
                 &self.note_rules,
@@ -3195,7 +3448,7 @@ impl Engine {
             }
         });
         if keyboard_changed {
-            self.inst_notes.sort_by_key(|&(c, off, _)| (c, off));
+            notes::stable_sort_by_key(&mut self.inst_notes, |&(c, off, _)| (c, off));
         }
         let held = !self.inst_offs.is_empty()
             || !self.keyboard_voices.is_empty()
@@ -3238,6 +3491,7 @@ impl Engine {
             channels: &self.channels,
             notes: &self.inst_notes,
             missed: &self.inst_missed,
+            releases: &self.deferred_releases,
             midi: &self.inst_midi,
             mixer_midi: &self.mixer_midi,
             params: &self.params,
@@ -3340,6 +3594,7 @@ impl Engine {
         // The missed notes and controller messages of the instruments that ran have been sent.
         let ran = |c: usize| self.multicore.instrument_ran(c);
         self.inst_missed.retain(|m| !ran(m.0));
+        self.deferred_releases.retain(|r| !ran(r.channel));
         self.inst_midi.retain(|m| !ran(m.0));
         self.inst_events.clear();
         // A clip's shape is kept half a second past its end (the choke's own fade).
@@ -3361,7 +3616,7 @@ impl Engine {
         let w = 2 * io.pairs;
         io.direct.resize(self.out.len() / 2 * w, 0.0);
         if let Some(p) = usize::try_from(self.tracks[0].output).ok().filter(|&p| p < io.pairs) {
-            for (d, s) in io.direct.chunks_exact_mut(w).zip(self.out.chunks_exact(2)) {
+            for (d, s) in io.direct.chunks_exact_mut(w).zip(self.out.as_chunks::<2>().0.iter()) {
                 d[2 * p] += s[0];
                 d[2 * p + 1] += s[1];
             }
@@ -3523,7 +3778,9 @@ impl Engine {
         self.pdc.switched = true;
         // A song back at its start: the initial values first, then automation clips act there as usual.
         if to == 0 && !self.init.is_empty() {
-            self.set_auto_values(self.init.clone(), 0);
+            let init = std::mem::take(&mut self.init);
+            self.set_auto_values(init.iter().copied(), 0);
+            self.init = init;
         }
     }
 
@@ -3537,20 +3794,27 @@ impl Engine {
     }
 
     /// `render_all` in steps (an export with a progress bar): appends up to `ticks` more ticks to `out`; true once the
-    /// song is over.
+    /// song is over. Call on the export thread with live processing stopped. An interrupted export must call
+    /// [`Self::prepare_live`] on the control thread before resuming live processing.
     pub fn render_ticks(&mut self, ticks: usize, out: &mut Vec<f32>) -> bool {
+        self.set_plugins_offline(true);
         self.exporting = true;
         out.extend_from_slice(&self.out[self.out_pos..]);
         self.out_pos = self.out.len();
         for _ in 0..ticks {
             if self.finished() {
+                self.set_plugins_offline(false);
                 return true;
             }
             self.render_tick();
             out.extend_from_slice(&self.out);
             self.out_pos = self.out.len();
         }
-        self.finished()
+        let finished = self.finished();
+        if finished {
+            self.set_plugins_offline(false);
+        }
+        finished
     }
 }
 
@@ -4246,6 +4510,47 @@ mod tests {
         }
     }
 
+    #[test]
+    fn plugin_render_mode_changes_only_outside_live_processing() {
+        struct ModeProbe(Arc<Mutex<Vec<RenderMode>>>);
+
+        impl Instrument for ModeProbe {
+            fn set_render_mode(&mut self, mode: RenderMode) {
+                self.0.lock().unwrap().push(mode);
+            }
+            fn note_on(&mut self, _: u32, _: u8, _: f32) {}
+            fn note_off(&mut self, _: u32, _: u8) {}
+            fn process(&mut self, _: u32, left: &mut [f32], right: &mut [f32]) {
+                left.fill(0.5);
+                right.fill(0.5);
+            }
+        }
+
+        let mut p = project(vec![long_note(0, 384, 0)], vec![]);
+        p.channels[0].kind = ChannelKind::Plugin;
+        let mut e = Engine::new(&p, &mut SampleLibrary::default(), 48000, PlayMode::Pattern(1));
+        let modes = Arc::new(Mutex::new(Vec::new()));
+        e.set_instrument(0, Arc::new(Mutex::new(ModeProbe(Arc::clone(&modes)))));
+        let mut live = [0.0; 256];
+        e.process(&mut live);
+        assert!(modes.lock().unwrap().is_empty());
+        assert!(!e.render_ticks(1, &mut Vec::new()));
+        assert!(!e.render_ticks(1, &mut Vec::new()));
+        let hq = RenderMode::Offline { high_quality: true };
+        let standard = RenderMode::Offline { high_quality: false };
+        assert_eq!(*modes.lock().unwrap(), [hq]);
+        e.process(&mut live);
+        assert!(live.iter().all(|&v| v == 0.0));
+        assert_eq!(*modes.lock().unwrap(), [hq]);
+        e.prepare_live();
+        e.process(&mut live);
+        assert_eq!(*modes.lock().unwrap(), [hq, RenderMode::Live]);
+        e.set_export_high_quality(false);
+        assert!(!e.render_ticks(1, &mut Vec::new()));
+        drop(e);
+        assert_eq!(*modes.lock().unwrap(), [hq, RenderMode::Live, standard, RenderMode::Live]);
+    }
+
     #[derive(Default)]
     struct MidiChannelLog(Vec<(u8, u8)>);
 
@@ -4278,50 +4583,13 @@ mod tests {
         fn process(&mut self, _rate: u32, _left: &mut [f32], _right: &mut [f32]) {}
     }
 
-    /// A real-time audio thread waiting for a plugin gets it once the UI thread holding it on the same core is done,
-    /// not after the whole wait. Linux; skipped where the test may not run real-time.
-    #[cfg(target_os = "linux")]
     #[test]
-    fn a_waiting_audio_thread_lets_the_holder_on_its_core_finish() {
-        use std::sync::{Arc, Barrier};
-        #[repr(C)]
-        struct Param {
-            priority: i32,
-        }
-        unsafe extern "C" {
-            fn sched_setscheduler(pid: i32, policy: i32, param: *const Param) -> i32;
-            fn sched_setaffinity(pid: i32, size: usize, mask: *const u64) -> i32;
-            fn sched_getcpu() -> i32;
-        }
-        const SCHED_FIFO: i32 = 1;
-        let core = unsafe { sched_getcpu() }.clamp(0, 63) as u32;
-        let pin = move || {
-            let mask = 1u64 << core;
-            unsafe { sched_setaffinity(0, size_of::<u64>(), &mask) };
-        };
-        let m = Arc::new(Mutex::new(0u64));
-        let started = Arc::new(Barrier::new(2));
-        let (m2, started2) = (m.clone(), started.clone());
-        let ui = std::thread::spawn(move || {
-            pin();
-            let mut g = m2.lock().unwrap();
-            started2.wait();
-            let t = Instant::now();
-            while t.elapsed() < Duration::from_micros(200) {
-                *g = std::hint::black_box(g.wrapping_add(1));
-            }
-        });
-        let audio = std::thread::spawn(move || {
-            pin();
-            let rt = unsafe { sched_setscheduler(0, SCHED_FIFO, &Param { priority: 10 }) } == 0;
-            started.wait();
-            rt.then(|| lock_busy(&m, &mut None, BUSY_WAIT, false).is_some())
-        });
-        ui.join().unwrap();
-        match audio.join().unwrap() {
-            Some(got) => assert!(got, "the audio thread gave up on a plugin held for 0.2 ms"),
-            None => eprintln!("no real-time priority here; skipped"),
-        }
+    fn a_live_plugin_lock_never_waits() {
+        let m = Mutex::new(0u64);
+        let held = m.lock().unwrap();
+        assert!(lock_busy(&m, &mut None, Duration::from_secs(30), false).is_none());
+        drop(held);
+        assert!(lock_busy(&m, &mut None, Duration::from_secs(30), false).is_some());
     }
     use model::{Channel, Note, Pattern};
 
@@ -4843,31 +5111,24 @@ mod tests {
         assert_eq!(*pans.last().unwrap(), ch.pan_of(0.5) as f32);
     }
 
-    /// spec: audio/implementing.md "Playing live": an instrument the UI thread holds for a moment is waited for, so it
-    /// misses no frame and no note.
+    /// A busy instrument never blocks the audio callback and receives the missed note when available.
     #[test]
-    fn instruments_busy_for_a_moment_are_waited_for() {
+    fn a_busy_instrument_recovers_without_waiting() {
         let mut p = project(vec![long_note(0, 48, 0)], vec![]);
         p.channels[0].kind = ChannelKind::Plugin;
-        let mut lib = SampleLibrary::default();
-        let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
+        let mut e = Engine::new(&p, &mut SampleLibrary::default(), 48000, PlayMode::Pattern(1));
         e.busy_wait = Duration::from_secs(30);
-        let probe = Arc::new(std::sync::Mutex::new(Probe { log: vec![], held: vec![], at: 0 }));
+        let probe = Arc::new(Mutex::new(Probe { log: vec![], held: vec![], at: 0 }));
         e.set_instrument(0, probe.clone());
         let held = probe.lock().unwrap();
-        let render = std::thread::spawn(move || {
-            let mut out = vec![0.0f32; 512 * 2];
-            e.process(&mut out);
-            (e, out)
-        });
-        std::thread::sleep(Duration::from_millis(50));
+        let mut out = vec![0.0; 512 * 2];
+        e.process(&mut out);
+        assert!(e.take_missed() > 0);
+        assert!(out.iter().all(|v| *v == 0.0));
         drop(held);
-        let (mut e, out) = render.join().unwrap();
-        assert_eq!(e.take_missed(), 0);
-        let p = probe.lock().unwrap();
-        assert_eq!(p.at, e.frame, "every rendered frame was processed");
-        assert_eq!(p.log.iter().map(|l| (l.0, l.1)).collect::<Vec<_>>(), vec![(0, true)]);
-        assert!(out.iter().all(|v| *v > 0.0), "the note sounds from the first frame");
+        e.process(&mut out);
+        assert!(out.iter().any(|v| *v > 0.0));
+        assert_eq!(probe.lock().unwrap().log.iter().filter(|l| l.1).count(), 1);
     }
 
     /// An instrument still busy after the wait misses the tick: its notes wait and its frames are made up when it is
@@ -4923,7 +5184,7 @@ mod tests {
         // Only the probe's flat level: no tone voice on top of it.
         let (gl, _) = laws::channel_pan(0.0);
         let g = (laws::channel_gain(p.channels[0].volume) * gl) as f32;
-        assert!(frames.chunks_exact(2).all(|f| f[0] == 0.0 || (f[0] - g).abs() < 1e-6));
+        assert!(frames.as_chunks::<2>().0.iter().all(|f| f[0] == 0.0 || (f[0] - g).abs() < 1e-6));
     }
 
     #[test]
@@ -5006,15 +5267,13 @@ mod tests {
         }
     }
 
-    /// While held (paused, or a Stop's tails ringing out), an effect the UI thread holds for a moment is waited for on
-    /// every tick, not only until the first tick's wait is used up.
+    /// A held tick also bypasses a busy effect rather than waiting for the UI thread.
     #[test]
-    fn held_ticks_wait_for_busy_effects() {
+    fn held_ticks_do_not_wait_for_busy_effects() {
         let mut p = project(vec![long_note(0, 384, 0)], vec![]);
         p.channels[0].mixer_track = 1;
         p.mixer = (0..2).map(model::MixerTrack::new).collect();
-        let mut lib = SampleLibrary::default();
-        let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
+        let mut e = Engine::new(&p, &mut SampleLibrary::default(), 48000, PlayMode::Pattern(1));
         e.busy_wait = Duration::from_secs(30);
         let fx = Arc::new(Mutex::new(Ring(0.0)));
         e.set_effect(1, 0, fx.clone());
@@ -5025,17 +5284,12 @@ mod tests {
         while !e.held {
             e.next_tick();
         }
-        // The wait of an earlier tick, used up.
-        e.busy_until = Some(Instant::now());
         let held = fx.lock().unwrap();
-        let render = std::thread::spawn(move || {
-            e.next_tick();
-            e
-        });
-        std::thread::sleep(Duration::from_millis(20));
+        e.next_tick();
+        assert!(e.take_missed() > 0);
         drop(held);
-        let mut e = render.join().unwrap();
-        assert_eq!(e.take_missed(), 0, "the held tick waited for the effect");
+        e.next_tick();
+        assert_eq!(e.take_missed(), 0);
     }
 
     // spec: audio/transport.md "Pause", "Tails after Pause and Stop"
@@ -5234,6 +5488,29 @@ mod tests {
         assert_eq!(offs, 1, "one note off");
     }
 
+    #[test]
+    fn pausing_does_not_block_on_a_busy_instrument() {
+        let mut p = project(vec![long_note(0, 384, 0)], vec![]);
+        p.channels[0].kind = ChannelKind::Plugin;
+        let mut e = Engine::new(&p, &mut SampleLibrary::default(), 48000, PlayMode::Pattern(1));
+        let probe = Arc::new(std::sync::Mutex::new(Probe { log: vec![], held: vec![], at: 0 }));
+        e.set_instrument(0, probe.clone());
+        e.render_tick();
+        assert_eq!(probe.lock().unwrap().held, [60]);
+        e.pause();
+        // The last fade tick runs while another thread owns the plugin. A blocking lock here would deadlock.
+        let guard = probe.lock().unwrap();
+        e.fade_out = 1;
+        e.render_tick();
+        assert!(e.held);
+        assert!(!e.deferred_releases.is_empty());
+        assert_eq!(guard.held, [60]);
+        drop(guard);
+        e.render_tick();
+        assert!(e.deferred_releases.is_empty());
+        assert!(probe.lock().unwrap().held.is_empty());
+    }
+
     /// A controller's pitch bend (spec: ui/midi-settings.md §4): a native channel bends ±200 cents linearly; an
     /// instrument channel's plugin gets the message on the next tick instead.
     #[test]
@@ -5320,7 +5597,7 @@ mod tests {
     }
 
     fn peak(x: &[f32], ch: usize) -> f32 {
-        x.chunks_exact(2).map(|f| f[ch].abs()).fold(0.0, f32::max)
+        x.as_chunks::<2>().0.iter().map(|f| f[ch].abs()).fold(0.0, f32::max)
     }
 
     // spec: audio/song-structure.md "Slide notes", audio/note-rules.md "Glides"
@@ -5389,7 +5666,7 @@ mod tests {
     }
 
     fn last_sound(x: &[f32]) -> usize {
-        x.chunks_exact(2).rposition(|f| f[0].abs() > 1e-5).unwrap_or(0)
+        x.as_chunks::<2>().0.iter().rposition(|f| f[0].abs() > 1e-5).unwrap_or(0)
     }
 
     fn with_envelope(index: usize, e: model::Envelope) -> Project {
@@ -5420,7 +5697,7 @@ mod tests {
         assert!(end > (0.115 * 44100.0) as usize, "ended at {end}");
         // A 0.83 s attack keeps the start quiet.
         let slow = render(&with_envelope(model::Envelope::VOLUME, model::Envelope { attack: 25000, ..off }));
-        let head = |x: &[f32]| x[..4410].chunks_exact(2).map(|f| f[0].abs()).fold(0.0, f32::max);
+        let head = |x: &[f32]| x[..4410].as_chunks::<2>().0.iter().map(|f| f[0].abs()).fold(0.0, f32::max);
         assert!(head(&slow) < 0.12 * head(&on), "{} vs {}", head(&slow), head(&on));
         // A release of 0.47 s lets the note ring on after its length.
         let rel = render(&with_envelope(model::Envelope::VOLUME, model::Envelope { release: 20000, ..off }));
@@ -5487,7 +5764,7 @@ mod tests {
     #[test]
     fn pitch_point_shifts_by_cents() {
         let note = vec![long_note(0, 96, 0)];
-        let end = |x: &[f32]| x.chunks_exact(2).rposition(|f| f[0].abs() > 1e-4).unwrap_or(0) as f64;
+        let end = |x: &[f32]| x.as_chunks::<2>().0.iter().rposition(|f| f[0].abs() > 1e-4).unwrap_or(0) as f64;
         let plain = render(&project(note.clone(), vec![]));
         let up = render(&project(note, vec![ControlPoint::new(0, 0, ControlPoint::PITCH, 1200)]));
         // An octave up plays the sample twice as fast, so it ends in half the time.
@@ -6122,6 +6399,75 @@ mod tests {
         let mut out = vec![0.0f32; 256];
         e.process(&mut out);
         assert_eq!(log.lock().unwrap().0, [(64, 5), (67, 0), (69, 3)], "the channel's low nibble");
+    }
+
+    #[test]
+    fn tagged_live_notes_release_only_their_own_voice() {
+        #[derive(Default)]
+        struct NamedProbe(Vec<(u32, u8)>);
+
+        impl crate::Instrument for NamedProbe {
+            fn note_on(&mut self, _: u32, _: u8, _: f32) {
+                panic!("expected a named live voice");
+            }
+            fn note_off(&mut self, _: u32, _: u8) {
+                panic!("expected a named live release");
+            }
+            fn voice_start(&mut self, _: u32, key: u8, _: f32, _: f32, _: f32, _: crate::NoteLevels, id: u32) {
+                self.0.push((id, key));
+            }
+            fn voice_off(&mut self, _: u32, _: u8, id: u32) {
+                self.0.retain(|&(v, _)| v != id);
+            }
+            fn voice_choke(&mut self, _: u32, _: u8, id: u32) {
+                self.0.retain(|&(v, _)| v != id);
+            }
+            fn process(&mut self, _: u32, left: &mut [f32], right: &mut [f32]) {
+                left.fill(0.0);
+                right.fill(0.0);
+            }
+        }
+
+        let mut p = project(vec![], vec![]);
+        p.channels[0].kind = ChannelKind::Plugin;
+        let mut e = Engine::new(&p, &mut SampleLibrary::default(), 48000, PlayMode::Pattern(1));
+        let probe = Arc::new(std::sync::Mutex::new(NamedProbe::default()));
+        e.set_instrument(0, probe.clone());
+        e.note_on_tagged(0, 60, 100, 0, 1);
+        e.note_on_tagged(0, 60, 100, 0, 2);
+        e.note_on(0, 60, 100);
+        e.render_tick();
+        assert_eq!(probe.lock().unwrap().0.len(), 3);
+        let first = e.keyboard_voices.iter().find(|v| v.token == Some(1)).unwrap().id;
+        e.note_off_tagged(0, 60, 2);
+        e.render_tick();
+        assert!(probe.lock().unwrap().0.contains(&(first, 60)));
+        assert_eq!(probe.lock().unwrap().0.len(), 2);
+        e.note_off(0, 60);
+        e.render_tick();
+        assert_eq!(probe.lock().unwrap().0, [(first, 60)]);
+        e.note_off_tagged(0, 60, 1);
+        e.render_tick();
+        assert!(probe.lock().unwrap().0.is_empty());
+    }
+
+    #[test]
+    fn tagged_sampler_notes_release_only_their_own_voice() {
+        let mut e = Engine::new(&project(vec![], vec![]), &mut SampleLibrary::default(), 48000, PlayMode::Pattern(1));
+        e.note_on_tagged(0, 60, 100, 0, 1);
+        e.note_on_tagged(0, 60, 100, 0, 2);
+        e.note_on(0, 60, 100);
+        let held = |v: &Voice| v.live.is_some() && v.off.is_none() && v.release.is_none();
+        assert_eq!(e.voices.iter().filter(|v| held(v)).count(), 3);
+        e.note_off_tagged(0, 60, 2);
+        assert_eq!(e.voices.iter().filter(|v| held(v)).count(), 2);
+        assert!(e.voices.iter().any(|v| held(v) && v.live_token == Some(1)));
+        e.note_off(0, 60);
+        assert_eq!(e.voices.iter().filter(|v| held(v)).count(), 1);
+        e.note_on_tagged(0, 60, 100, 0, 1);
+        assert_eq!(e.voices.iter().filter(|v| held(v)).count(), 1, "same token retriggers its own voice");
+        e.note_off_tagged(0, 60, 1);
+        assert_eq!(e.voices.iter().filter(|v| held(v)).count(), 0);
     }
 
     #[test]
@@ -8342,7 +8688,7 @@ mod tests {
         };
         // Nothing automated: one gain throughout.
         let still = run(&p).concat();
-        assert!(still.chunks_exact(2).all(|f| f == &still[..2]));
+        assert!(still.as_chunks::<2>().0.iter().all(|f| f.as_slice() == &still[..2]));
         let mut auto_ch = channel();
         auto_ch.index = 1;
         auto_ch.kind = ChannelKind::Automation;
@@ -9332,7 +9678,7 @@ mod tests {
 
     /// Frames where sound starts after at least 100 silent ones, with the peak of the next 5 ms.
     fn click_onsets(out: &[f32], rate: u32) -> Vec<(u64, f32)> {
-        let left: Vec<f32> = out.chunks_exact(2).map(|f| f[0]).collect();
+        let left: Vec<f32> = out.as_chunks::<2>().0.iter().map(|f| f[0]).collect();
         let mut v = Vec::new();
         let mut last: Option<usize> = None;
         for (i, &s) in left.iter().enumerate() {

@@ -4,12 +4,12 @@
 
 //! Instrument rendering and plugin synchronization on the audio thread.
 
-use std::sync::{Mutex, MutexGuard, TryLockError};
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crossbeam_queue::ArrayQueue;
 
-use super::{auto_bypass, multicore, notes, param_auto, pdc, ChannelState, InstClip, InstTuning};
+use super::{auto_bypass, multicore, notes, param_auto, pdc, ChannelState, InstClip, InstrumentRelease, InstTuning};
 use crate::instrument::{Instrument, MixerMidi, TransportInfo};
 
 /// What every generator channel's turn of a tick reads (`instrument_job`).
@@ -23,6 +23,8 @@ pub(super) struct InstCx<'a> {
     /// This tick's notes by channel, the notes instruments missed, controller messages waiting.
     pub(super) notes: &'a [(usize, u32, notes::Note)],
     pub(super) missed: &'a [(usize, notes::Note)],
+    /// Releases made at pause, delivered before any new notes when the instrument can run.
+    pub(super) releases: &'a [InstrumentRelease],
     pub(super) midi: &'a [(usize, [u8; 3])],
     pub(super) mixer_midi: &'a ArrayQueue<(usize, usize, MixerMidi)>,
     pub(super) params: &'a param_auto::ParamAuto,
@@ -79,6 +81,7 @@ pub(super) fn instrument_job(cx: &InstCx, lane: InstLane, sc: &mut multicore::Mi
         && !cx.held.get(c).copied().unwrap_or(false)
         && cx.notes.get(first).is_none_or(|e| e.0 != c)
         && !cx.missed.iter().any(|m| m.0 == c)
+        && !cx.releases.iter().any(|r| r.channel == c)
         && !cx.midi.iter().any(|m| m.0 == c)
         && cx.params.channel_ticks(c).next().is_none()
         && cx.params.channel_span(c, 0, n).next().is_none()
@@ -90,6 +93,9 @@ pub(super) fn instrument_job(cx: &InstCx, lane: InstLane, sc: &mut multicore::Mi
         return;
     }
     let notes = cx.notes[first..].iter().take_while(|e| e.0 == c);
+    for &release in cx.releases.iter().filter(|r| r.channel == c) {
+        release.send(&mut *inst);
+    }
     // The channel's pitch (knob, control points, automation, fine tune, root note, main pitch; a sampler channel's
     // instrument applies root and fine itself) reaches the instrument as each note's tuning, with the note's fine
     // pitch, on top of any glide; notes keep the pitch they started with. A plugin channel's instrument that ignores a
@@ -303,32 +309,13 @@ fn send_note(inst: &mut dyn Instrument, off: u32, note: notes::Note, fines: &mut
     }
 }
 
-/// How long the audio thread sleeps between tries for a plugin the UI thread holds. It sleeps rather than yields: a
-/// real-time thread that yields keeps the CPU, so a UI thread holding the plugin on the same core could not run until
-/// the wait ran out, and the plugin missed the tick.
-const BUSY_RETRY: Duration = Duration::from_micros(50);
-
-/// Locks a hosted plugin the UI thread also uses. While it is busy there the tick waits, until `until` (set at the
-/// tick's first wait, `wait` from then); `None` once that has passed. An export waits as long as it takes.
+/// A live tick never waits for a hosted plugin. Its missed events are recovered on the next available tick.
+/// Offline exports can wait for an instance and render every frame synchronously.
 pub(super) fn lock_busy<'a, T: ?Sized>(
     m: &'a Mutex<T>,
-    until: &mut Option<Instant>,
-    wait: Duration,
+    _until: &mut Option<Instant>,
+    _wait: Duration,
     export: bool,
 ) -> Option<MutexGuard<'a, T>> {
-    if export {
-        return m.lock().ok();
-    }
-    loop {
-        match m.try_lock() {
-            Ok(g) => return Some(g),
-            Err(TryLockError::Poisoned(_)) => return None,
-            Err(TryLockError::WouldBlock) => {}
-        }
-        let now = Instant::now();
-        if now >= *until.get_or_insert(now + wait) {
-            return None;
-        }
-        std::thread::sleep(BUSY_RETRY);
-    }
+    if export { m.lock().ok() } else { m.try_lock().ok() }
 }

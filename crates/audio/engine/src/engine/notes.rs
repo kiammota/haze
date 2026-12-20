@@ -237,14 +237,14 @@ struct Glide {
 }
 
 /// One channel's voices and note state.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub(super) struct Voices {
     /// In FL's pool order: a new voice goes to the end, and when one is over the last takes its place.
     pool: Vec<Voice>,
     /// Mono: the keys of the notes that started and have not ended, oldest first, and the sounding voice (its
     /// instrument key and its own note's key).
-    list: Vec<u8>,
-    sounding: Option<(u8, u8)>,
+    list: Vec<ListedNote>,
+    sounding: Option<(u8, ListedNote)>,
     /// Portamento's last levels per colour group: the key of the last note of that colour that started, or the target
     /// of its last glide (spec: audio/note-rules.md "State and timing").
     last: [Option<f32>; 16],
@@ -253,7 +253,50 @@ pub(super) struct Voices {
     tick: u64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ListedNote {
+    key: u8,
+    voice: Option<u32>,
+}
+
+impl Default for Voices {
+    fn default() -> Self {
+        // Prepared when the engine is built. All three collections have fixed upper bounds while rendering.
+        Self {
+            pool: Vec::with_capacity(POOL_CAP),
+            list: Vec::with_capacity(POOL_CAP),
+            last: [None; 16],
+            glides: Vec::with_capacity(usize::from(u8::MAX) + 1),
+            sounding: None,
+            tick: 0,
+        }
+    }
+}
+
+impl Clone for Voices {
+    fn clone(&self) -> Self {
+        let mut copy = Self::default();
+        copy.pool.extend_from_slice(&self.pool);
+        copy.list.extend_from_slice(&self.list);
+        copy.glides.extend_from_slice(&self.glides);
+        copy.sounding = self.sounding;
+        copy.last = self.last;
+        copy.tick = self.tick;
+        copy
+    }
+}
+
 impl Voices {
+    /// Reset playback without freeing the storage used by the next audio callback.
+    pub fn clear(&mut self) {
+        self.pool.clear();
+        self.list.clear();
+        self.glides.clear();
+        self.sounding = None;
+        self.last = [None; 16];
+        self.tick = 0;
+    }
+
     pub fn named_voice(&self, key: u8) -> Option<u32> {
         self.pool.iter().find(|v| v.sent == key && v.state != State::Closing).and_then(|v| v.voice)
     }
@@ -268,8 +311,8 @@ impl Voices {
                 i += 1;
             }
         }
-        self.list.retain(|&k| k != key);
-        if self.sounding.is_some_and(|(sent, own)| sent == key || own == key) {
+        self.list.retain(|k| k.key != key);
+        if self.sounding.is_some_and(|(sent, own)| sent == key || own.key == key) {
             self.sounding = None;
         }
         self.glides.retain(|g| g.key != key);
@@ -283,21 +326,33 @@ impl Voices {
     /// The keys whose note offs end every note that has not ended: the held voices' keys and a mono channel's
     /// listed notes (an off for a key with nothing left to end does nothing). Audio clips' voices are left out: they
     /// end with a choke of their own.
-    pub fn ending_keys(&self) -> Vec<u8> {
+    pub fn ending_keys(&self) -> impl ExactSizeIterator<Item = u8> {
         let held = self.pool.iter().filter(|v| v.state == State::Held && v.voice.is_none()).map(|v| v.sent);
-        let mut keys: Vec<u8> = self.list.iter().copied().chain(held).collect();
-        keys.sort_unstable();
-        keys
+        let mut keys = [0; POOL_CAP * 2];
+        let mut count = 0;
+        for key in self.list.iter().map(|n| n.key).chain(held) {
+            keys[count] = key;
+            count += 1;
+        }
+        keys[..count].sort_unstable();
+        keys.into_iter().take(count)
     }
 
     /// The keys of the held voices whose notes are steps (length 0, no end of their own), one per voice: a looping
     /// playback ends them when a pass of the loop is over, as a song's end does. Mono channels are left out (their
     /// waiting notes are not told apart), and so are audio clips' voices.
-    pub fn step_keys(&self, mono: bool) -> Vec<u8> {
-        if mono {
-            return Vec::new();
+    pub fn step_keys(&self, mono: bool) -> impl ExactSizeIterator<Item = u8> {
+        let mut keys = [0; POOL_CAP];
+        let mut count = 0;
+        if !mono {
+            for key in
+                self.pool.iter().filter(|v| v.state == State::Held && v.step && v.voice.is_none()).map(|v| v.sent)
+            {
+                keys[count] = key;
+                count += 1;
+            }
         }
-        self.pool.iter().filter(|v| v.state == State::Held && v.step && v.voice.is_none()).map(|v| v.sent).collect()
+        keys.into_iter().take(count)
     }
 
     /// Current tuning of instrument key `key`.
@@ -424,7 +479,51 @@ pub(super) fn apply(
         v.glides.retain(|g| g.left > 0 || pool.iter().any(|p| p.sent == g.key));
         v.tick += 1;
     }
-    out.sort_by_key(|e| (e.0, e.1));
+    stable_sort_by_key(out, |e| (e.0, e.1));
+}
+
+/// Stable in-place merge sort. The standard stable sort can allocate scratch storage.
+/// Rotating sorted runs keeps equal-time note events in their original order without a heap allocation.
+pub(super) fn stable_sort_by_key<T, K: Ord>(items: &mut [T], key: impl Fn(&T) -> K) {
+    fn merge<T, K: Ord>(items: &mut [T], mid: usize, key: &impl Fn(&T) -> K) {
+        let len = items.len();
+        if mid == 0 || mid == len || key(&items[mid - 1]) <= key(&items[mid]) {
+            return;
+        }
+        if len == 2 {
+            items.swap(0, 1);
+            return;
+        }
+        let (left, right) = if mid > len - mid {
+            let left = mid / 2;
+            let pivot = key(&items[left]);
+            let right = mid + items[mid..].partition_point(|item| key(item) < pivot);
+            (left, right)
+        } else {
+            let right = mid + (len - mid) / 2;
+            let pivot = key(&items[right]);
+            let left = items[..mid].partition_point(|item| key(item) <= pivot);
+            (left, right)
+        };
+        let split = left + right - mid;
+        items[left..right].rotate_left(mid - left);
+        let (a, b) = items.split_at_mut(split);
+        merge(a, left, key);
+        merge(b, mid - left, key);
+    }
+
+    fn sort<T, K: Ord>(items: &mut [T], key: &impl Fn(&T) -> K) {
+        let mid = items.len() / 2;
+        if mid == 0 {
+            return;
+        }
+        let (left, right) = items.split_at_mut(mid);
+        sort(left, key);
+        sort(right, key);
+        merge(items, mid, key);
+    }
+
+    sort(items, &key);
 }
 
 /// Releases every voice of every channel that belongs to `group` and started on an earlier tick (spec "Cut groups");
@@ -474,16 +573,18 @@ fn slide(v: &mut Voices, r: &Rules, e: &Event) {
     // The mono notes that only wait, when the sounding voice is of the slide's colour.
     let sounding = v.sounding.is_some_and(|(sent, _)| v.pool.iter().any(|p| p.sent == sent && mine(p)));
     if r.mono && sounding {
-        for &k in &v.list {
-            top = Some(top.map_or(f32::from(k), |t| t.max(f32::from(k))));
+        for note in &v.list {
+            top = Some(top.map_or(f32::from(note.key), |t| t.max(f32::from(note.key))));
         }
     }
     let Some(top) = top else { return };
     let by = f32::from(e.key) - top;
-    let mut keys: Vec<u8> = v.pool.iter().filter(|p| p.state != State::Closing && mine(p)).map(|p| p.sent).collect();
-    keys.sort_unstable();
-    keys.dedup();
-    for k in keys {
+    let mut keys = [false; 256];
+    for p in v.pool.iter().filter(|p| p.state != State::Closing && mine(p)) {
+        keys[usize::from(p.sent)] = true;
+    }
+    for (k, _) in keys.iter().enumerate().filter(|(_, used)| **used) {
+        let k = k as u8;
         let to = v.tuning(k) + by;
         v.glide(k, to, e.glide, e.off);
     }
@@ -502,8 +603,11 @@ fn choke(v: &mut Voices, r: &Rules, e: &Event, out: &mut Vec<(usize, u32, Note)>
 /// A note's end.
 fn note_end(v: &mut Voices, r: &Rules, e: &Event, out: &mut Vec<(usize, u32, Note)>) {
     if r.mono {
-        let Some(at) = v.list.iter().position(|&k| k == e.key) else { return };
-        let own = v.sounding.is_some_and(|(_, own)| own == e.key);
+        let Some(at) = v.list.iter().position(|n| n.key == e.key && e.voice.is_none_or(|id| n.voice == Some(id)))
+        else {
+            return;
+        };
+        let own = v.sounding.is_some_and(|(_, own)| own == v.list[at]);
         // A one-shot voice has no note end: its own note stays listed while it sounds.
         if own && r.one_shot {
             return;
@@ -521,16 +625,20 @@ fn note_end(v: &mut Voices, r: &Rules, e: &Event, out: &mut Vec<(usize, u32, Not
                 if own {
                     v.sounding = Some((sent, newest));
                 }
-                let to = f32::from(newest) - f32::from(sent);
+                let to = f32::from(newest.key) - f32::from(sent);
                 v.glide(sent, to, r.glide, e.off);
                 let colour = v.pool.iter().find(|p| p.sent == sent).map_or(0, |p| p.colour);
-                v.last[usize::from(colour & 0x0F)] = Some(f32::from(newest));
+                v.last[usize::from(colour & 0x0F)] = Some(f32::from(newest.key));
             }
         }
         return;
     }
     // The oldest held voice of the key; a note whose voice a cut or the limit ended has nothing left to end.
-    if let Some(i) = v.pool.iter().position(|p| p.sent == e.key && p.state == State::Held) {
+    if let Some(i) = v
+        .pool
+        .iter()
+        .position(|p| p.sent == e.key && p.state == State::Held && e.voice.is_none_or(|id| p.voice == Some(id)))
+    {
         end_voice(v, r, i, e, out);
     }
 }
@@ -558,8 +666,18 @@ pub(super) fn voice_group(r: &Rules, cut: u32, cut_by: u32, long: bool) -> u32 {
 fn note_start(v: &mut Voices, r: &Rules, e: &Event, out: &mut Vec<(usize, u32, Note)>) {
     let key = e.key;
     if r.mono {
+        // A mono queue can otherwise grow indefinitely under repeated notes. Drop the oldest
+        // waiting note at the same bound used for the voice pool.
+        if v.list.len() == POOL_CAP {
+            let old = v.list.remove(0);
+            if let Some((sent, own)) = v.sounding
+                && own == old
+            {
+                v.sounding = v.list.first().copied().map(|next| (sent, next));
+            }
+        }
         let first = v.list.is_empty();
-        v.list.push(key);
+        v.list.push(ListedNote { key, voice: e.voice });
         if !first {
             // The note only waits for its end; the sounding voice glides to it.
             if let Some((sent, _)) = v.sounding {
@@ -598,8 +716,8 @@ fn note_start(v: &mut Voices, r: &Rules, e: &Event, out: &mut Vec<(usize, u32, N
     if v.pool.len() >= POOL_CAP {
         let gone = v.pool.remove(0);
         // A held note the rules forget is ended first, or the plugin would hold it with nothing left to end it.
-        if r.plugin && gone.state == State::Held && gone.voice.is_none() {
-            out.push((e.ch, e.off, Note::Off(gone.sent)));
+        if r.plugin && gone.state == State::Held {
+            out.push((e.ch, e.off, gone.voice.map_or(Note::Off(gone.sent), |id| Note::OffVoice(gone.sent, id))));
         }
         v.voice_gone(gone);
     }
@@ -633,7 +751,7 @@ fn note_start(v: &mut Voices, r: &Rules, e: &Event, out: &mut Vec<(usize, u32, N
         step: !e.long,
     });
     if r.mono {
-        v.sounding = Some((key, key));
+        v.sounding = Some((key, ListedNote { key, voice: e.voice }));
     }
     // Portamento: the voice starts at the last levels of its colour and glides to its own.
     let colour = usize::from(e.colour & 0x0F);
@@ -651,6 +769,67 @@ fn note_start(v: &mut Voices, r: &Rules, e: &Event, out: &mut Vec<(usize, u32, N
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn equal_frame_events_keep_their_original_order_without_scratch_storage() {
+        for len in 0..512 {
+            let mut actual: Vec<_> = (0..len).map(|i| (((i * 73 + i / 3) % 17), i)).collect();
+            let mut expected = actual.clone();
+            expected.sort_by_key(|e| e.0);
+            let allocation = actual.as_ptr();
+            stable_sort_by_key(&mut actual, |e| e.0);
+            assert_eq!(actual.as_ptr(), allocation);
+            assert_eq!(actual, expected, "length {len}");
+        }
+    }
+
+    #[test]
+    fn named_repeated_keys_release_only_the_matching_note() {
+        let on = |id| Event { voice: Some(id), ..Event::on(0, 0, 60, 0.8) };
+        let off = |id| Event { voice: Some(id), ..Event::off(0, 0, 60) };
+        for mono in [false, true] {
+            let rules = [Rules { mono, ..Rules::default() }];
+            let mut voices = [Voices::default()];
+            tick(&rules, &mut voices, &[on(1), on(2)], 100);
+            let out = tick(&rules, &mut voices, &[off(2)], 100);
+            if mono {
+                assert!(!out.iter().any(|e| matches!(e.2, Note::Off(_) | Note::OffVoice(..))));
+            } else {
+                assert!(out.iter().any(|e| e.2 == Note::OffVoice(60, 2)));
+            }
+            let out = tick(&rules, &mut voices, &[off(1)], 100);
+            assert!(out.iter().any(|e| e.2 == Note::OffVoice(60, 1)), "mono={mono}");
+        }
+    }
+
+    #[test]
+    fn a_full_pool_releases_the_named_voice_it_forgets() {
+        let rules = [Rules::default()];
+        let mut voices = [Voices::default()];
+        for id in 0..POOL_CAP as u32 {
+            tick(&rules, &mut voices, &[Event { voice: Some(id), ..Event::on(0, 0, 60, 0.8) }], 100);
+        }
+        let out = tick(&rules, &mut voices, &[Event { voice: Some(999), ..Event::on(0, 0, 60, 0.8) }], 100);
+        assert!(out.iter().any(|e| e.2 == Note::OffVoice(60, 0)));
+    }
+
+    #[test]
+    fn prepared_voice_storage_survives_saturation_and_reset() {
+        for mono in [false, true] {
+            let rules = [Rules { mono, ..Rules::default() }];
+            let mut voices = [Voices::default()];
+            let pointers = (voices[0].pool.as_ptr(), voices[0].list.as_ptr(), voices[0].glides.as_ptr());
+            let mut out = Vec::with_capacity(POOL_CAP * 4);
+            let output = out.as_ptr();
+            for i in 0..(POOL_CAP * 3) {
+                let event = Event::on(0, 0, (i % 128) as u8, 0.8);
+                apply(&[event], &rules, &mut voices, 100, &mut out);
+                assert_eq!(out.as_ptr(), output);
+            }
+            voices[0].clear();
+            assert_eq!((voices[0].pool.as_ptr(), voices[0].list.as_ptr(), voices[0].glides.as_ptr()), pointers);
+        }
+    }
 
     /// One tick of `n` frames.
     fn tick(rules: &[Rules], voices: &mut [Voices], ev: &[Event], n: u32) -> Vec<(usize, u32, Note)> {
@@ -693,10 +872,10 @@ mod tests {
         }
         let out = tick(&r, &mut v, &[Event::on(0, 0, 120, 0.8)], 100);
         assert_eq!(out.iter().filter(|e| e.2 == Note::Off(0)).count(), 1, "{out:?}");
-        let keys = v[0].step_keys(false);
+        let keys: Vec<_> = v[0].step_keys(false).collect();
         assert_eq!(keys.len(), POOL_CAP - 1);
         assert!(!keys.contains(&120));
-        assert!(v[0].step_keys(true).is_empty());
+        assert_eq!(v[0].step_keys(true).len(), 0);
     }
 
     #[test]

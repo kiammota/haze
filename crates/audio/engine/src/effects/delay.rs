@@ -1168,6 +1168,27 @@ impl Delay {
 }
 
 impl Effect for Delay {
+    fn tail_gap(&self) -> (u64, bool) {
+        if self.kind == OFF || self.wet.abs() < 1e-5 {
+            return (0, false);
+        }
+        let mut frames = 0.0_f64;
+        for set in &self.sets {
+            let at = |i: usize| set.live[i].max(f64::from(set.target[i])).max(0.0);
+            let delay = match self.kind {
+                MONO => at(1).max(at(2)),
+                TRUE_STEREO => at(1) + at(2).max(at(3)),
+                PING_PONG => at(1),
+                _ => 0.0,
+            };
+            let diffusion = if self.diff_gain > 0.0 { at(0) } else { 0.0 };
+            frames = frames.max(delay + diffusion);
+        }
+        let modulation = (f64::from(self.depth).abs())
+            .max(f64::from(self.depth_setting) * self.rate * 0.75 * f64::from(self.lfo_scale));
+        ((frames + modulation + 2.0).ceil() as u64, self.feedback.abs() > 0.0 || self.diff_gain > 0.0)
+    }
+
     /// Echoes may come after a long silence: the hold is the whole delay line.
     fn quiet_hold(&self) -> Option<f32> {
         Some((line_len(self.rate) as f64 / self.rate) as f32)
@@ -1176,7 +1197,7 @@ impl Effect for Delay {
         if !self.started {
             self.start();
         }
-        for f in buf.chunks_exact_mut(2) {
+        for f in buf.as_chunks_mut::<2>().0 {
             (f[0], f[1]) = self.frame(f[0], f[1]);
         }
     }

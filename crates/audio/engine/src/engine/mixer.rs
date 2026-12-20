@@ -37,7 +37,7 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
     if let Some((inputs, ch, _)) = cx.io
         && let Some((l, r)) = input_channels(track.input, ch)
     {
-        for (f, x) in buf.chunks_exact_mut(2).zip(inputs.chunks_exact(ch)) {
+        for (f, x) in buf.as_chunks_mut::<2>().0.iter_mut().zip(inputs.chunks_exact(ch)) {
             f[0] += x[l];
             f[1] += x[r];
         }
@@ -94,13 +94,13 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
     ];
     if ramps.iter().flatten().all(|r| r.is_flat()) {
         let [[ll, lr], [rl, rr]] = ramps.map(|r| r.map(|g| g.first()));
-        for f in buf.chunks_exact_mut(2) {
+        for f in buf.as_chunks_mut::<2>().0.iter_mut() {
             let (l, r) = (f[0], f[1]);
             f[0] = ll * l + lr * r;
             f[1] = rr * r + rl * l;
         }
     } else {
-        for f in buf.chunks_exact_mut(2) {
+        for f in buf.as_chunks_mut::<2>().0.iter_mut() {
             let [[ll, lr], [rl, rr]] =
                 [[ramps[0][0].next(), ramps[0][1].next()], [ramps[1][0].next(), ramps[1][1].next()]];
             let (l, r) = (f[0], f[1]);
@@ -110,7 +110,7 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
     }
     // Meter the post-fader signal even when the track is muted.
     let pk = &mut track.peak;
-    for f in buf.chunks_exact(2) {
+    for f in buf.as_chunks::<2>().0.iter() {
         pk[0] = pk[0].max(f[0].abs());
         pk[1] = pk[1].max(f[1].abs());
     }
@@ -129,7 +129,7 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
             }
         }
     } else {
-        for frame in buf.chunks_exact_mut(2) {
+        for frame in buf.as_chunks_mut::<2>().0.iter_mut() {
             let gain = mute.next();
             frame[0] *= gain;
             frame[1] *= gain;
@@ -172,7 +172,7 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
                 let g = ramp.first();
                 padded.extend(buf.iter().map(|s| *s * g));
             } else {
-                for s in buf.chunks_exact(2) {
+                for s in buf.as_chunks::<2>().0.iter() {
                     let g = ramp.next();
                     padded.extend([s[0] * g, s[1] * g]);
                 }
@@ -180,7 +180,7 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
             route.pad.run(padded);
         } else if !ramp.is_flat() {
             let into = out.put(multicore::Dest::Track(route.dest));
-            for s in buf.chunks_exact(2) {
+            for s in buf.as_chunks::<2>().0.iter() {
                 let g = ramp.next();
                 into.extend([s[0] * g, s[1] * g]);
             }
@@ -216,7 +216,7 @@ fn rec_input(
     if let (Some((inputs, ch, _)), false) = (io, heard)
         && let Some((l, r)) = input_channels(arm.input, ch)
     {
-        for (f, x) in take.chunks_exact_mut(2).zip(inputs.chunks_exact(ch)) {
+        for (f, x) in take.as_chunks_mut::<2>().0.iter_mut().zip(inputs.chunks_exact(ch)) {
             f[0] += x[l];
             f[1] += x[r];
         }

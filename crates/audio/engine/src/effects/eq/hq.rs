@@ -96,7 +96,7 @@ impl Default for Decimator {
 fn piece(h: &[f32], u: &[f32], t: f32) -> f32 {
     let mut s = [0f32; 4];
     let whole = h.len() / 4 * 4;
-    for (hg, ug) in h[..whole].chunks_exact(4).zip(u[..whole].chunks_exact(4)) {
+    for (hg, ug) in h[..whole].as_chunks::<4>().0.iter().zip(u[..whole].as_chunks::<4>().0) {
         for k in 0..4 {
             s[k] += hg[k] * ug[k];
         }
@@ -165,7 +165,7 @@ mod tests {
         let h = decimator_taps();
         let mut d = Decimator::default();
         let u: Vec<f32> = (0..600).map(|i| ((i * 7919 % 1000) as f32 / 1000.0) - 0.5).collect();
-        for (n, pair) in u.chunks_exact(2).enumerate() {
+        for (n, pair) in u.as_chunks::<2>().0.iter().enumerate() {
             let y = d.down(&h, pair[0], pair[1]);
             let at = |j: usize| if 2 * n + 1 >= j { u[2 * n + 1 - j] } else { 0.0 };
             let p: Vec<f32> = (0..TAPS).map(|j| h[j] * at(j)).collect();

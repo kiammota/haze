@@ -11,8 +11,8 @@ use model::{ChannelKind, ClipSource, Project, Stretching};
 use super::{
     click_bars, clip_audible, controllers, ctl_to, fallback_tone, keyed_copy, layers, marks, mix_level, multicore,
     notes, param_auto, pdc, processing_order, reversed_copy, schedule, schedule_controls, stretched_frames, rec,
-    Adjust, AutoClip, BUSY_WAIT, ChannelState, ClipShape, CtlEvent, CtlTo, Engine, EngineReport, Fx, FxSlot, MixTrack,
-    PlayMode, Route, Sched, SINC_W, TrackCapture, Trigger,
+    Adjust, AutoClip, BUSY_WAIT, ChannelState, ClipShape, CtlEvent, CtlTo, Engine, EngineReport, Fx, FxSlot,
+    InstTuning, MixTrack, PlayMode, Route, Sched, SINC_W, TrackCapture, Trigger,
 };
 use crate::clock::Clock;
 use crate::envelope;
@@ -47,7 +47,7 @@ impl Engine {
 
     fn build(project: &Project, library: &mut SampleLibrary, rate: u32, mode: PlayMode, hosted: &[usize]) -> Self {
         let mut report = EngineReport::default();
-        let tempo = project.tempo.unwrap_or(140.0);
+        let tempo = project.tempo.filter(|t| t.is_finite() && *t > 0.0).unwrap_or(140.0);
         let ppq = project.ppq.max(1);
         // The tempo the ticks run at (spec: audio/timing.md "The tempo counts the bar's beats").
         let tick_tempo = project.tick_tempo(tempo);
@@ -297,6 +297,15 @@ impl Engine {
             .filter(|e| !matches!(e.to, CtlTo::Channel(c, _) if c >= channels.len()))
             .collect();
         controls.sort_by_key(|c| c.tick); // stable: equal ticks keep their order
+        // Imported tempo points can precede the UI's 10 BPM minimum.
+        let lowest_tempo = controls
+            .iter()
+            .filter_map(|c| match c.to {
+                CtlTo::Target(model::target::Target::Tempo) if c.value > 0 => Some(f64::from(c.value) / 1000.0),
+                _ => None,
+            })
+            .fold(tempo, f64::min);
+        let max_frames = super::max_tick_frames(rate, ppq, project.bar().1, lowest_tempo);
         let (mut sched, end_tick) = schedule(project, mode, &mut report);
         sched.sort_by_key(|s| s.tick);
         let mut triggers: Vec<Trigger> = sched
@@ -484,27 +493,38 @@ impl Engine {
         };
         let mut pdc = pdc::Pdc::new(channels.len(), tracks.iter().map(|t| t.slot_on));
         pdc.manual = project.pdc_off;
-        Engine {
+        pdc.prepare_tracks(&tracks);
+        let bus = (0..tracks.len()).map(|_| Vec::with_capacity(max_frames.saturating_mul(2))).collect();
+        let auto_capacity = autos.iter().map(|a| a.targets.len()).sum::<usize>() + controls.len() + init.len();
+        let param_curves = autos.iter().flat_map(|a| &a.targets).filter(|&&t| param_auto::is_param(t)).count();
+        let slide_scratch = Vec::with_capacity(triggers.iter().filter(|t| t.slide).count());
+        let mut multicore = multicore::Multicore::new(crate::parallel::global());
+        multicore.prepare(channels.len(), &tracks, &order, max_frames);
+        let mut engine = Engine {
             instrument_playlist_tracks: vec![None; project.channels.len()],
             wave_frame: None,
             playlist_peaks: vec![0.0; project.arrangement().map_or(0, |a| a.tracks.len())],
             main_gain,
             main_glide: dsp::glide::Glide::new(main_gain),
             exporting: false,
-            params: param_auto::ParamAuto::new(autos.iter().flat_map(|a| &a.targets).any(|&t| param_auto::is_param(t))),
+            plugins_offline: false,
+            export_high_quality: true,
+            max_frames,
+            params: param_auto::ParamAuto::new(auto_capacity, param_curves, max_frames),
             // Seeded, one output taken, at every start of playback or of a render (spec: audio/channel-misc.md "FL's
             // random generator"; whether FL's live playback draws as its render does is not covered, Haze
             // does).
             rng: layers::Mt19937::for_playback(),
             autos,
             curves,
-            auto_last: Vec::new(),
+            auto_last: Vec::with_capacity(auto_capacity),
+            auto_values: Vec::with_capacity(auto_capacity),
             auto_from: 0,
             ctl_links: controllers::links(project),
             init,
             rate,
             channels,
-            bus: vec![Vec::new(); tracks.len()],
+            bus,
             tracks,
             order,
             swing: project.swing.unwrap_or(0).min(128),
@@ -512,6 +532,7 @@ impl Engine {
             triggers,
             next_trigger: 0,
             late: Vec::new(),
+            slide_scratch,
             relaunch_clips: false,
             truncated_on_transport: false,
             controls,
@@ -552,7 +573,7 @@ impl Engine {
                 let (beats, steps) = project.bar();
                 (beats.saturating_mul(steps), 16)
             }),
-            out: Vec::with_capacity(8192),
+            out: Vec::with_capacity(max_frames.saturating_mul(2).max(8192)),
             out_pos: 0,
             out_tick: 0.0,
             out_frame: 0,
@@ -566,7 +587,7 @@ impl Engine {
             inst_live: Vec::with_capacity(64),
             keyboard_voices: Vec::with_capacity(16),
             keyboard_events: Vec::with_capacity(32),
-            keyboard_rules: Vec::new(),
+            keyboard_rules: (0..project.channels.len()).map(|_| notes::Voices::default()).collect(),
             keyboard_notes: Vec::with_capacity(32),
             inst_later: Vec::new(),
             inst_midi: Vec::with_capacity(64),
@@ -574,20 +595,21 @@ impl Engine {
             midi_order: Vec::with_capacity(MIXER_MIDI_LIMIT),
             midi_events: Vec::with_capacity(MIXER_MIDI_LIMIT),
             inst_events: Vec::with_capacity(64),
-            inst_tuning: Vec::new(),
+            inst_tuning: vec![InstTuning::default(); project.channels.len()],
             inst_notes: Vec::with_capacity(64),
-            note_voices: vec![notes::Voices::default(); project.channels.len()],
+            note_voices: (0..project.channels.len()).map(|_| notes::Voices::default()).collect(),
             note_rules: Vec::with_capacity(project.channels.len()),
-            inst_owed: Vec::new(),
+            inst_owed: vec![0; project.channels.len()],
             inst_missed: Vec::new(),
+            deferred_releases: Vec::with_capacity(project.channels.len().saturating_mul(256).max(64)),
             busy_until: None,
             busy_wait: BUSY_WAIT,
             missed: 0,
-            key_out: Vec::new(),
+            key_out: (0..n_tracks).map(|_| None).collect(),
             inst_tail: 0,
             inst_active: false,
-            extra_out: Vec::new(),
-            inst_held: Vec::new(),
+            extra_out: Vec::with_capacity(project.channels.len()),
+            inst_held: vec![false; project.channels.len()],
             metronome: None,
             // Accent on every numerator-th beat (spec: ui/metronome.md §4): event 17, beats per bar.
             beats_per_accent: project.bar().0,
@@ -600,8 +622,11 @@ impl Engine {
             record: None,
             pdc,
             main_unity: main_volume == model::Project::MAIN_VOLUME_DEFAULT,
-            multicore: multicore::Multicore::new(crate::parallel::global()),
+            multicore,
             report,
-        }
+        };
+        engine.prepare_owned_effects();
+        engine.prepare_pdc();
+        engine
     }
 }

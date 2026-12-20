@@ -201,18 +201,18 @@ pub fn waves() -> &'static [[i32; TABLE]; 2] {
         let mut w = Box::new([[0i32; TABLE]; 2]);
         // The triangle: d rises from 0, falls from 1 and rises from -1 in exact steps of 1/1024.
         let mut d = 0.0f64;
-        for i in 0..TABLE {
+        for (i, value) in w[0].iter_mut().enumerate() {
             if i == 1024 {
                 d = 1.0;
             } else if i == 3072 {
                 d = -1.0;
             }
-            w[0][i] = (d * 32767.0) as i32;
+            *value = (d * 32767.0) as i32;
             d += if (1024..3072).contains(&i) { -1.0 / 1024.0 } else { 1.0 / 1024.0 };
         }
         // The true 2 pi (the original's is a hair off it).
-        for i in 0..TABLE {
-            w[1][i] = (((i as f64 * TAU) / 4096.0).sin() * 32767.0) as i32;
+        for (i, value) in w[1].iter_mut().enumerate() {
+            *value = (((i as f64 * TAU) / 4096.0).sin() * 32767.0) as i32;
         }
         w
     })
@@ -386,7 +386,7 @@ impl Flanger {
 
 impl Effect for Flanger {
     fn process(&mut self, buf: &mut [f32]) {
-        for f in buf.chunks_exact_mut(2) {
+        for f in buf.as_chunks_mut::<2>().0 {
             (f[0], f[1]) = self.sample(f[0], f[1]);
         }
     }

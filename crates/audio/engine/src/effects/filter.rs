@@ -340,7 +340,7 @@ impl Effect for Filter {
         let (mut k, step, moving, dc) = self.begin(buf.len() / 2);
         let x2 = self.x2;
         let [a, b] = &mut self.ch;
-        for f in buf.chunks_exact_mut(2) {
+        for f in buf.as_chunks_mut::<2>().0 {
             Filter::advance(&mut k, &step, moving);
             f[0] = a.sample(f[0], &k, x2, dc);
             f[1] = b.sample(f[1], &k, x2, dc);

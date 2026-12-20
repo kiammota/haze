@@ -195,13 +195,20 @@ pub struct ParametricEq {
     eq: Equalizer,
     l: Vec<f32>,
     r: Vec<f32>,
+    pending_frames: usize,
 }
 
 impl ParametricEq {
     pub fn from_state(state: &[u8], sample_rate: u32) -> Option<Self> {
         let mut eq = Equalizer::from_state(state, f64::from(sample_rate))?;
         eq.preroll();
-        Some(ParametricEq { eq, l: Vec::new(), r: Vec::new() })
+        eq.prepare(super::DEFAULT_FRAMES);
+        Some(ParametricEq {
+            eq,
+            l: Vec::with_capacity(super::DEFAULT_FRAMES),
+            r: Vec::with_capacity(super::DEFAULT_FRAMES),
+            pending_frames: 0,
+        })
     }
 
     pub fn equalizer(&self) -> &Equalizer {
@@ -216,9 +223,21 @@ impl ParametricEq {
 }
 
 impl Effect for ParametricEq {
+    fn prepare(&mut self, max_frames: usize, _: usize) {
+        self.l.reserve_exact(max_frames.saturating_sub(self.l.len()));
+        self.r.reserve_exact(max_frames.saturating_sub(self.r.len()));
+        self.eq.prepare(max_frames.max(2048));
+        if self.pending_frames <= max_frames {
+            self.pending_frames = 0;
+        }
+    }
+
+    fn needs_prepare(&self) -> bool {
+        self.pending_frames != 0
+    }
+
     fn reset(&mut self) {
-        self.eq.reset();
-        self.eq.preroll();
+        self.eq.reset_prepared();
     }
 
     fn latency(&self) -> usize {
@@ -226,12 +245,17 @@ impl Effect for ParametricEq {
     }
 
     fn process(&mut self, buf: &mut [f32]) {
+        let frames = buf.len() / 2;
+        if frames > self.l.capacity() || frames > self.r.capacity() {
+            self.pending_frames = self.pending_frames.max(frames);
+            return;
+        }
         self.l.clear();
         self.r.clear();
-        self.l.extend(buf.chunks_exact(2).map(|f| f[0]));
-        self.r.extend(buf.chunks_exact(2).map(|f| f[1]));
+        self.l.extend(buf.as_chunks::<2>().0.iter().map(|f| f[0]));
+        self.r.extend(buf.as_chunks::<2>().0.iter().map(|f| f[1]));
         self.eq.process(&mut self.l, &mut self.r);
-        for (f, (&l, &r)) in buf.chunks_exact_mut(2).zip(self.l.iter().zip(&self.r)) {
+        for (f, (&l, &r)) in buf.as_chunks_mut::<2>().0.iter_mut().zip(self.l.iter().zip(&self.r)) {
             f[0] = l;
             f[1] = r;
         }
@@ -307,5 +331,45 @@ mod tests {
             assert!((buf[2 * i] - x[i - 44]).abs() < 1e-3 && (buf[2 * i + 1] + x[i - 44]).abs() < 1e-3, "{i}");
         }
         assert!(ParametricEq::from_state(&st[..100], 44100).is_none());
+    }
+
+    #[test]
+    fn prepared_slot_reset_matches_a_fresh_slot_in_every_mode() {
+        for flags in [0, 2, 1] {
+            let mut state = vec![0; STATE_LEN];
+            state[..4].copy_from_slice(&8i32.to_le_bytes());
+            state[4 + 3 * 4..8 + 3 * 4].copy_from_slice(&1200i32.to_le_bytes());
+            state[4 * (1 + BANDS + 3)..4 * (2 + BANDS + 3)].copy_from_slice(&32768i32.to_le_bytes());
+            state[4 * (1 + 2 * BANDS + 3)..4 * (2 + 2 * BANDS + 3)].copy_from_slice(&32768i32.to_le_bytes());
+            state[4 * (1 + 3 * BANDS + 3)..4 * (2 + 3 * BANDS + 3)].copy_from_slice(&PEAKING.to_le_bytes());
+            state[292..296].copy_from_slice(&1i32.to_le_bytes());
+            state[317] = flags;
+            state[MASK_BYTE] = 0x7f;
+            let mut fresh = ParametricEq::from_state(&state, 44100).unwrap();
+            let mut reset = ParametricEq::from_state(&state, 44100).unwrap();
+            reset.prepare(512, 65536);
+            let input: Vec<f32> = (0..1024).map(|i| (i as f32 * 0.03).sin() * 0.2).collect();
+            let mut discard = input.clone();
+            reset.process(&mut discard);
+            reset.reset();
+            let (mut a, mut b) = (input.clone(), input);
+            fresh.process(&mut a);
+            reset.process(&mut b);
+            assert_eq!(a, b, "flags {flags}");
+        }
+    }
+
+    #[test]
+    fn an_oversized_slot_block_is_bypassed_until_prepared() {
+        let mut state = vec![0; STATE_LEN];
+        state[..4].copy_from_slice(&8i32.to_le_bytes());
+        let mut fx = ParametricEq::from_state(&state, 44100).unwrap();
+        let mut buf = vec![0.5; (super::super::DEFAULT_FRAMES + 1) * 2];
+        fx.process(&mut buf);
+        assert!(fx.needs_prepare());
+        assert!(buf.iter().all(|&v| v == 0.5));
+        fx.prepare(buf.len() / 2, 65536);
+        assert!(!fx.needs_prepare());
+        fx.process(&mut buf);
     }
 }

@@ -431,9 +431,8 @@ impl Band {
         for k in 0..4 {
             let cur = self.sep[k];
             let mut st = (target[k] - cur) / n as f32;
-            let end;
-            if st.abs() <= limit {
-                end = target[k];
+            let end = if st.abs() <= limit {
+                target[k]
             } else {
                 st = limit.copysign(target[k] - cur);
                 let mut e = cur + st * n as f32;
@@ -441,8 +440,8 @@ impl Band {
                     e = 0.0;
                     st = -cur / n as f32;
                 }
-                end = e;
-            }
+                e
+            };
             step[k] = st;
             self.sep[k] = end;
         }

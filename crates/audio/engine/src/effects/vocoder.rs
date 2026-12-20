@@ -738,6 +738,10 @@ impl Effect for VocoderFx {
         self.routing.key_input()
     }
 
+    fn can_use_sidechain(&self) -> bool {
+        true
+    }
+
     fn process_keyed(&mut self, buf: &mut [f32], key: &[f32]) {
         self.run(buf, Some(key));
     }

@@ -202,14 +202,17 @@ pub fn tables() -> &'static [[u32; LINE]; 4] {
         let mut t = Box::new([[0u32; LINE]; 4]);
         let third = 1.0 / 3.0;
         let norm = 2.0 * 2f64.sqrt() + 1.0;
-        for i in 0..LINE {
+        let [arc_table, cubic_arc_table, sine_table, cubic_sine_table] = &mut *t;
+        let table_value = |v: f32| trunc(f64::from((v + 1.0) * 16383.0));
+        for (i, arc_slot) in arc_table.iter_mut().enumerate() {
             let x = (i as f64 / 2048.0) as f32;
             let arc = if x < 1.0 { x * 4.0 * (1.0 - x) } else { (x - 1.0) * -4.0 * (2.0 - x) };
             let d = f64::from(x);
             let sines = (((PI * d).sin() + ((3.0 * PI * d).sin() + (TAU * d).sin()) * third) * 3.0 / norm) as f32;
-            for (k, v) in [arc, arc * arc * arc, sines, sines * sines * sines].into_iter().enumerate() {
-                t[k][i] = trunc(f64::from((v + 1.0) * 16383.0));
-            }
+            *arc_slot = table_value(arc);
+            cubic_arc_table[i] = table_value(arc * arc * arc);
+            sine_table[i] = table_value(sines);
+            cubic_sine_table[i] = table_value(sines * sines * sines);
         }
         t
     })
@@ -379,7 +382,7 @@ impl Chorus {
 
 impl Effect for Chorus {
     fn process(&mut self, buf: &mut [f32]) {
-        for f in buf.chunks_exact_mut(2) {
+        for f in buf.as_chunks_mut::<2>().0 {
             (f[0], f[1]) = self.sample(f[0], f[1]);
         }
         self.end_block();

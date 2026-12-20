@@ -145,6 +145,11 @@ pub struct Graph {
 }
 
 impl Graph {
+    /// Reserve successor storage for a graph whose edges may change during playback.
+    pub(crate) fn reserve_edges(&mut self, count: usize) {
+        self.next.reserve(count.saturating_sub(self.next.len()));
+    }
+
     /// Builds the graph of `n` jobs and `edges` (sorted and deduplicated here). Allocates only to grow.
     pub fn set(&mut self, n: usize, edges: &mut Vec<(u32, u32)>) {
         edges.sort_unstable();
@@ -262,6 +267,8 @@ struct Shared {
     sleepers: Box<[Sleeper]>,
     /// The first panic of a run's jobs, raised again on the rendering thread.
     panic: Mutex<Option<Box<dyn Any + Send>>>,
+    /// Keeps the normal rendering path from taking the panic mutex.
+    panicked: AtomicBool,
     /// How long a worker spins after a run before it parks.
     spin: Duration,
 }
@@ -303,6 +310,7 @@ impl Pool {
                 .map(|_| Sleeper { asleep: AtomicBool::new(false), thread: OnceLock::new() })
                 .collect(),
             panic: Mutex::new(None),
+            panicked: AtomicBool::new(false),
             spin: SPIN,
         });
         let mut handles = Vec::with_capacity(workers);
@@ -359,8 +367,13 @@ impl Pool {
         while sh.inside.load(Ordering::SeqCst) != 0 {
             std::hint::spin_loop();
         }
+        let panic = if sh.panicked.swap(false, Ordering::AcqRel) {
+            sh.panic.lock().ok().and_then(|mut p| p.take())
+        } else {
+            None
+        };
         sh.taken.store(false, Ordering::Release);
-        if let Some(p) = sh.panic.lock().ok().and_then(|mut p| p.take()) {
+        if let Some(p) = panic {
             resume_unwind(p);
         }
         true
@@ -442,6 +455,7 @@ fn run_job(sh: &Shared, graph: &Graph, batch: Batch, j: usize, lane: usize) {
         && let Ok(mut slot) = sh.panic.lock()
     {
         slot.get_or_insert(p);
+        sh.panicked.store(true, Ordering::Release);
     }
     for &s in graph.successors(j) {
         if graph.pending[s as usize].fetch_sub(1, Ordering::AcqRel) == 1 {

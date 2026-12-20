@@ -250,6 +250,8 @@ impl Dynamics {
             columns: Vec::with_capacity(MAX_COLUMNS),
         };
         d.work(true);
+        // The monotonic peak queue can hold at most one sample per window frame.
+        d.peaks.reserve(d.w.peak_n);
         d
     }
 
@@ -462,13 +464,13 @@ impl Dynamics {
             let pk = left[i].abs().max(right[i].abs());
             self.inp[i] = pk;
             let at = self.pos;
+            while self.peaks.front().is_some_and(|&(q, _)| q + w.peak_n as u64 <= at) {
+                self.peaks.pop_front();
+            }
             while self.peaks.back().is_some_and(|&(_, v)| v <= pk) {
                 self.peaks.pop_back();
             }
             self.peaks.push_back((at, pk));
-            while self.peaks.front().is_some_and(|&(q, _)| q + w.peak_n as u64 <= at) {
-                self.peaks.pop_front();
-            }
             self.peak[i] = self.peaks.front().map_or(0.0, |&(_, v)| v);
             self.pos += 1;
         }

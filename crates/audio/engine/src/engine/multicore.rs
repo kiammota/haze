@@ -47,6 +47,15 @@ pub(super) struct Outbox {
 }
 
 impl Outbox {
+    /// Reserve one stereo buffer per possible send, slot output and device output.
+    fn prepare(&mut self, destinations: usize, samples: usize) {
+        self.items.reserve(destinations.saturating_sub(self.items.len()));
+        self.bufs.resize_with(destinations, Vec::new);
+        for buf in &mut self.bufs {
+            buf.reserve(samples.saturating_sub(buf.len()));
+        }
+    }
+
     /// Empty for a new tick (the buffers are kept).
     pub fn clear(&mut self) {
         self.items.clear();
@@ -77,7 +86,7 @@ impl Outbox {
 
     /// Adds a device output pair's buffer into the device's interleaved channels (`width` of them).
     fn deliver_pair(b: &[f32], p: usize, direct: &mut [f32], width: usize) {
-        for (d, s) in direct.chunks_exact_mut(width).zip(b.chunks_exact(2)) {
+        for (d, s) in direct.chunks_exact_mut(width).zip(b.as_chunks::<2>().0.iter()) {
             d[2 * p] += s[0];
             d[2 * p + 1] += s[1];
         }
@@ -94,6 +103,21 @@ pub(super) struct MixScratch {
     pub key: Vec<f32>,
     pub main: Vec<f32>,
     pub rec: Vec<f32>,
+}
+
+impl MixScratch {
+    /// Prepare a lane before it can run on the audio thread. The two planar
+    /// buffers also hold the sidechain directly behind the main input.
+    fn prepare(&mut self, frames: usize) {
+        let stereo = frames.saturating_mul(2);
+        for buf in [&mut self.dry, &mut self.key, &mut self.main, &mut self.rec] {
+            buf.reserve(stereo.saturating_sub(buf.len()));
+        }
+        for buf in [&mut self.l, &mut self.r] {
+            let size = stereo;
+            buf.reserve(size.saturating_sub(buf.len()));
+        }
+    }
 }
 
 /// Every track's output for the slots that listen to it (`Engine::key_out`), shared by the tracks of a tick: the
@@ -171,6 +195,7 @@ pub(super) struct MixParts<'a> {
 /// An engine's share of multi-core rendering: the pool, and the mixer's graph and buffers.
 pub(super) struct Multicore {
     pool: Option<Arc<Pool>>,
+    max_frames: usize,
     /// The pool came with the engine (`parallel::global`): it is used while the program's switch is on. A pool given
     /// with `Engine::set_threads` always is.
     follow: bool,
@@ -275,6 +300,7 @@ impl Multicore {
     pub fn new(pool: Option<Arc<Pool>>) -> Multicore {
         let mut m = Multicore {
             pool: None,
+            max_frames: 0,
             follow: true,
             gate: LoadGate::default(),
             offline: false,
@@ -304,9 +330,91 @@ impl Multicore {
 
     pub fn set_pool(&mut self, pool: Option<Arc<Pool>>, follow: bool) {
         let lanes = 1 + pool.as_ref().map_or(0, |p| p.workers());
+        let old = self.lanes.len();
         self.lanes.resize_with(lanes.max(self.lanes.len()), MixScratch::default);
+        for lane in &mut self.lanes[old..] {
+            lane.prepare(self.max_frames);
+        }
         self.pool = pool;
         self.follow = follow;
+        if self.max_frames != 0 {
+            self.prepare_voices();
+        }
+    }
+
+    /// Reserve the rendering thread's scratch and the project's routing buffers
+    /// while the engine is built. The graph and its two signature buffers are
+    /// also built here so the first tick does not grow them.
+    pub fn prepare(&mut self, channels: usize, tracks: &[MixTrack], order: &[usize], frames: usize) {
+        self.max_frames = frames;
+        let samples = frames.saturating_mul(2);
+        for lane in &mut self.lanes {
+            lane.prepare(frames);
+        }
+        self.outbox.resize_with(tracks.len(), Outbox::default);
+        for (out, track) in self.outbox.iter_mut().zip(tracks) {
+            out.prepare(track.routes.len().saturating_add(track.effects.len()).saturating_add(1), samples);
+        }
+        self.inst_out.resize_with(channels, InstOut::default);
+        for out in &mut self.inst_out {
+            out.buf.reserve(samples.saturating_sub(out.buf.len()));
+        }
+        self.gen_jobs.reserve(channels);
+        self.gen_edges.reserve(channels);
+        self.shared_inst.reserve(channels);
+        self.prepare_voices();
+        self.prepare_graph(order, tracks);
+    }
+
+    /// Rebuild the mixer graph on the control thread after changing its inputs.
+    /// Both signature buffers need room for the new layout because the first
+    /// plan swaps them. Subsequent identical plans keep their allocations.
+    pub fn prepare_graph(&mut self, order: &[usize], tracks: &[MixTrack]) {
+        let routes = tracks.iter().map(|t| t.routes.len()).sum::<usize>();
+        // Each slot may listen to two other tracks. Its selected input can
+        // change during playback, even if the number of slots stays fixed.
+        let edges = routes.saturating_add(tracks.iter().map(|t| t.effects.len().saturating_mul(2)).sum());
+        self.edges.reserve(edges.saturating_sub(self.edges.len()));
+        self.pairs.reserve(routes.saturating_sub(self.pairs.len()));
+        self.feeds.reserve(routes.saturating_sub(self.feeds.len()));
+        self.graph.reserve_edges(edges);
+        self.plan(order, tracks);
+        self.plan(order, tracks);
+    }
+
+    /// Prepare a hosted channel's additional output buses on the control thread
+    /// when its routing is changed. The main output is already reserved.
+    pub fn prepare_outputs(&mut self, channel: usize, count: usize) {
+        let Some(out) = self.inst_out.get_mut(channel) else { return };
+        let stereo = self.max_frames.saturating_mul(2);
+        let planar = stereo.saturating_mul(count);
+        out.planar.reserve(planar.saturating_sub(out.planar.len()));
+        out.extra.resize_with(count, Vec::new);
+        for buf in &mut out.extra {
+            buf.reserve(stereo.saturating_sub(buf.len()));
+        }
+    }
+
+    /// Use a bounded pool of per-voice buffers. Larger polyphony renders
+    /// serially, retaining the same accumulation order without allocating.
+    fn prepare_voices(&mut self) {
+        const VOICE_BUFFERS: usize = 128;
+        const VOICE_MEMORY: usize = 16 * 1024 * 1024;
+        let samples = self.max_frames.saturating_mul(2);
+        let voices = if self.pool.is_some() && samples != 0 {
+            VOICE_BUFFERS.min(VOICE_MEMORY / samples.saturating_mul(std::mem::size_of::<f32>()).max(1))
+        } else {
+            0
+        };
+        self.voice_buf.resize_with(voices, || Vec::with_capacity(samples));
+        self.keep.reserve(voices.saturating_sub(self.keep.len()));
+        // Reserve the graph's maximum number of jobs and predecessor edges.
+        // Sharing an instrument can add at most one edge per channel.
+        let channels = self.inst_out.len();
+        self.gen_edges.clear();
+        self.gen_edges.extend((1..channels).map(|i| ((i - 1) as u32, i as u32)));
+        self.gen_graph.set(channels.saturating_add(voices), &mut self.gen_edges);
+        self.gen_edges.clear();
     }
 
     /// A tick took `spent` seconds to render, of `length` seconds of audio; `offline`: an export, which always uses the
@@ -382,7 +490,8 @@ impl Multicore {
         self.gen_jobs
             .extend((0..nc).filter(|&c| cx.channels[c].instrument.0.as_ref().is_some_and(|i| !i.is_poisoned())));
         let voices = p.voices.as_ref().map_or(0, |v| v.0.len());
-        let pool = self.generator_pool().filter(|_| self.gen_jobs.len() + voices.min(2) > 1);
+        let pool =
+            self.generator_pool().filter(|_| self.gen_jobs.len() + voices.min(2) > 1 && voices <= self.voice_buf.len());
         if let Some(pool) = pool {
             // The voices in a few jobs, after the instruments (which take longer).
             let lanes = pool.workers() + 1;
@@ -401,9 +510,6 @@ impl Multicore {
             self.gen_edges.extend(self.shared_inst.windows(2).filter(|w| w[0].0 == w[1].0).map(|w| (w[0].1, w[1].1)));
             self.gen_graph.set(n, &mut self.gen_edges);
             if let Some((v, _)) = &p.voices {
-                while self.voice_buf.len() < v.len() {
-                    self.voice_buf.push(Vec::new());
-                }
                 self.keep.clear();
                 self.keep.resize(v.len(), true);
             }
@@ -1284,10 +1390,10 @@ pub(super) mod tests {
             let mut p = dense(seed, inserts, channels);
             let mut rng = Lcg(seed + 99);
             // Every insert gets three more own effects, a reverb among them.
-            for t in 1..=usize::from(inserts) {
-                p.mixer[t].slots[1] = Some(effect(0));
-                p.mixer[t].slots[2] = Some(effect(rng.next()));
-                p.mixer[t].slots[3] = Some(effect(rng.next()));
+            for track in p.mixer.iter_mut().skip(1).take(usize::from(inserts)) {
+                track.slots[1] = Some(effect(0));
+                track.slots[2] = Some(effect(rng.next()));
+                track.slots[3] = Some(effect(rng.next()));
             }
             p
         };

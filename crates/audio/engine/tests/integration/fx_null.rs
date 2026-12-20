@@ -151,7 +151,7 @@ fn run(case: &Case) -> Result<f64, String> {
                 *b += e;
             }
         }
-        for (k, f) in buf.chunks_exact(2).enumerate() {
+        for (k, f) in buf.as_chunks::<2>().0.iter().enumerate() {
             let i = at + k;
             peak = peak.max(f64::from(f[0] - fl.left[i]).abs()).max(f64::from(f[1] - fl.right[i]).abs());
         }

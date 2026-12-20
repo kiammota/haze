@@ -22,7 +22,8 @@ use model::target::{member_of, MEMBER_DRY, MEMBER_WET};
 
 use crate::engine::auto_bypass::{self, Quiet};
 use crate::instrument::{
-    ChannelLevels, ChannelVoicing, HostedEffect, Instrument, NoteLevels, SharedEffect, SharedInstrument, TransportInfo,
+    ChannelLevels, ChannelVoicing, HostedEffect, Instrument, NoteLevels, RenderMode, SharedEffect, SharedInstrument,
+    TransportInfo,
 };
 
 /// What a member plays: an effect on the chain's signal, or an instrument whose sound takes the signal's place.
@@ -30,6 +31,70 @@ use crate::instrument::{
 pub enum Node {
     Fx(SharedEffect),
     Inst(SharedInstrument),
+}
+
+/// Releases that could not reach an instrument while its instance was busy.
+#[derive(Clone, Copy)]
+enum PendingOff {
+    Note(u8),
+    Choke(u8),
+    Voice(u8, u32),
+    VoiceChoke(u8, u32),
+}
+
+impl PendingOff {
+    fn send(self, instrument: &mut dyn Instrument) {
+        match self {
+            Self::Note(key) => instrument.note_off(0, key),
+            Self::Choke(key) => instrument.choke(0, key),
+            Self::Voice(key, voice) => instrument.voice_off(0, key, voice),
+            Self::VoiceChoke(key, voice) => instrument.voice_choke(0, key, voice),
+        }
+    }
+}
+
+const MAX_PENDING_OFFS: usize = 128;
+
+/// A busy instance must never make the audio thread wait. Remember releases in order, and reset on overflow.
+struct Recovery {
+    offs: Vec<PendingOff>,
+    reset: bool,
+}
+
+impl Recovery {
+    fn new(instrument: bool) -> Self {
+        Self { offs: Vec::with_capacity(if instrument { MAX_PENDING_OFFS } else { 0 }), reset: false }
+    }
+
+    fn defer(&mut self, off: PendingOff) {
+        if self.reset {
+            return;
+        }
+        if self.offs.len() == MAX_PENDING_OFFS {
+            self.request_reset();
+        } else {
+            self.offs.push(off);
+        }
+    }
+
+    fn request_reset(&mut self) {
+        self.offs.clear();
+        self.reset = true;
+    }
+
+    fn pending(&self) -> bool {
+        self.reset || !self.offs.is_empty()
+    }
+
+    fn apply(&mut self, instrument: &mut dyn Instrument) {
+        if std::mem::take(&mut self.reset) {
+            instrument.reset();
+        } else {
+            for off in self.offs.drain(..) {
+                off.send(instrument);
+            }
+        }
+    }
 }
 
 /// One plugin of the chain: its id in the container, its levels (the output is `wet` times the plugin's output plus
@@ -48,6 +113,15 @@ pub struct Member {
     /// The delay the plugin reported after its last block, and the dry part's line as long as that.
     delay: u32,
     line: [VecDeque<f32>; 2],
+    prepared_delay: usize,
+    /// Last latency requested by the plugin, including one beyond the prepared capacity.
+    required_delay: u32,
+    /// The plugin changed its latency beyond the storage prepared for this member.
+    pending_prepare: bool,
+    /// Releases or a reset to deliver when this member is no longer busy.
+    recovery: Recovery,
+    /// An effect reset missed while its instance was busy.
+    reset_fx: bool,
 }
 
 impl Member {
@@ -62,6 +136,7 @@ impl Member {
     }
 
     fn of(id: u32, node: Node, wet: f32, dry: f32) -> Member {
+        let recovery = Recovery::new(matches!(node, Node::Inst(_)));
         Member {
             id,
             node,
@@ -71,6 +146,11 @@ impl Member {
             quiet: Quiet::default(),
             delay: 0,
             line: [VecDeque::new(), VecDeque::new()],
+            prepared_delay: 0,
+            required_delay: 0,
+            pending_prepare: false,
+            recovery,
+            reset_fx: false,
         }
     }
 
@@ -87,11 +167,50 @@ impl Member {
 
     /// The dry line takes `delay` samples, empty (a new delay, or a reset).
     fn set_delay(&mut self, delay: u32) {
+        debug_assert!(self.line.iter().all(|line| line.capacity() >= delay as usize));
         self.delay = delay;
         for l in &mut self.line {
             l.clear();
             l.resize(delay as usize, 0.0);
         }
+    }
+
+    /// Prepare the dry line outside the callback. A short margin covers latency changes up to one
+    /// ordinary render block. Larger changes request preparation and temporarily bypass the member.
+    fn prepare_line(&mut self, max_frames: usize, max_delay: usize) {
+        let delay = match &self.node {
+            Node::Fx(fx) => fx.lock().ok().map(|fx| fx.reported_delay_fx()),
+            Node::Inst(inst) => inst.lock().ok().map(|inst| inst.reported_delay()),
+        };
+        let Some(delay) = delay else {
+            self.pending_prepare = true;
+            self.set_delay(0);
+            self.prepared_delay = 0;
+            return;
+        };
+        self.required_delay = delay;
+        if delay as usize > max_delay {
+            self.pending_prepare = true;
+            self.set_delay(0);
+            self.prepared_delay = 0;
+            for line in &mut self.line {
+                line.shrink_to_fit();
+            }
+            return;
+        }
+        let capacity =
+            if delay == 0 { 0 } else { (delay as usize).saturating_add(max_frames.min(4096)).min(max_delay) };
+        for line in &mut self.line {
+            line.reserve_exact(capacity.saturating_sub(line.len()));
+        }
+        if self.delay != delay {
+            self.set_delay(delay);
+        }
+        self.prepared_delay = capacity;
+        for line in &mut self.line {
+            line.shrink_to(capacity);
+        }
+        self.pending_prepare = false;
     }
 
     /// A parameter value for the member's plugin (a busy plugin misses it, as a busy slot's does).
@@ -127,19 +246,77 @@ impl Member {
 
 /// The chain: its members in order, the buffers one block's dry parts are kept in, and whether its last block put
 /// out sound (an instrument container keeps its effects' tails playing while it does).
-#[derive(Default)]
 pub struct Chain {
     pub members: Vec<Member>,
     dry: [Vec<f32>; 2],
+    pending_frames: usize,
     sounding: bool,
+    render_mode: RenderMode,
+}
+
+impl Default for Chain {
+    fn default() -> Self {
+        Self::new(Vec::new())
+    }
 }
 
 /// Below this, a block's output is taken as silence (`Chain::active`).
 const QUIET: f32 = 1e-5;
+/// Limit allocations from untrusted plugin latency reports.
+const MAX_PREPARED_DELAY: usize = 1_920_000;
+/// Default block capacity for chains used directly before a host prepares them.
+const DEFAULT_FRAMES: usize = 4096;
 
 impl Chain {
     pub fn new(members: Vec<Member>) -> Chain {
-        Chain { members, dry: [Vec::new(), Vec::new()], sounding: false }
+        let mut chain = Chain {
+            members,
+            dry: [vec![0.0; DEFAULT_FRAMES], vec![0.0; DEFAULT_FRAMES]],
+            pending_frames: 0,
+            sounding: false,
+            render_mode: RenderMode::Live,
+        };
+        for member in &mut chain.members {
+            member.prepare_line(DEFAULT_FRAMES, MAX_PREPARED_DELAY);
+        }
+        chain
+    }
+
+    /// Prepare this chain and its members on the control thread.
+    fn prepare_all(&mut self, max_frames: usize, max_delay: usize) {
+        let max_delay = max_delay.min(MAX_PREPARED_DELAY);
+        for dry in &mut self.dry {
+            dry.resize(max_frames, 0.0);
+        }
+        if self.pending_frames <= max_frames {
+            self.pending_frames = 0;
+        }
+        for member in &mut self.members {
+            match &member.node {
+                Node::Fx(fx) => {
+                    if let Ok(mut fx) = fx.lock() {
+                        fx.prepare_fx(max_frames, max_delay);
+                    }
+                }
+                Node::Inst(inst) => {
+                    if let Ok(mut inst) = inst.lock() {
+                        inst.prepare(max_frames, max_delay);
+                    }
+                }
+            }
+            member.prepare_line(max_frames, max_delay);
+        }
+    }
+
+    fn preparation_pending(&self) -> bool {
+        self.pending_frames != 0
+            || self.members.iter().any(|member| {
+                member.pending_prepare
+                    || match &member.node {
+                        Node::Fx(fx) => fx.try_lock().is_ok_and(|fx| fx.needs_prepare_fx()),
+                        Node::Inst(inst) => inst.try_lock().is_ok_and(|inst| inst.needs_prepare()),
+                    }
+            })
     }
 
     /// Member `i`'s levels (a change in the container's list).
@@ -174,12 +351,37 @@ impl Chain {
         }
     }
 
+    /// Delivers a change to each instrument. Releases that miss the lock are retried before its next event or block.
+    fn change_instruments(&mut self, off: Option<PendingOff>, mut f: impl FnMut(&mut dyn Instrument)) {
+        for m in &mut self.members {
+            if let Node::Inst(inst) = &m.node {
+                if let Ok(mut inst) = inst.try_lock() {
+                    m.recovery.apply(&mut *inst);
+                    f(&mut *inst);
+                } else if let Some(off) = off {
+                    m.recovery.defer(off);
+                }
+            }
+        }
+    }
+
     fn run(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], mut key: Option<(&[f32], &[f32])>) {
         let n = left.len().min(right.len());
+        if n > self.dry[0].len() {
+            self.pending_frames = self.pending_frames.max(n);
+            return;
+        }
         let auto = auto_bypass::enabled();
         for m in &mut self.members {
             // The sidechain input is the first effect's, run or not.
             let k = if matches!(m.node, Node::Fx(_)) { key.take() } else { None };
+            if m.pending_prepare {
+                if matches!(m.node, Node::Inst(_)) {
+                    left[..n].fill(0.0);
+                    right[..n].fill(0.0);
+                }
+                continue;
+            }
             // Auto-bypass when silent: an effect member that has heard and put out silence for the hold passes its
             // silent input on without running (its dry line holds silence by then: the hold covers its delay).
             let smart = m.smart && auto && matches!(m.node, Node::Fx(_));
@@ -192,17 +394,18 @@ impl Chain {
                 continue;
             }
             let blend = m.blends();
-            if blend {
-                for (d, src) in self.dry.iter_mut().zip([&left[..n], &right[..n]]) {
-                    d.clear();
-                    d.extend_from_slice(src);
-                }
+            // Keep the input even for a fully wet member so a latency increase can bypass it safely.
+            for (d, src) in self.dry.iter_mut().zip([&left[..n], &right[..n]]) {
+                d[..n].copy_from_slice(src);
             }
             // A member still busy elsewhere passes the block through (as a busy slot does); a busy instrument is silent.
             let mut ran = true;
             let delay = match &m.node {
                 Node::Fx(fx) => match fx.try_lock() {
                     Ok(mut fx) => {
+                        if std::mem::take(&mut m.reset_fx) {
+                            fx.reset_fx();
+                        }
                         match k {
                             Some(k) => fx.process_fx_keyed(rate, &mut left[..n], &mut right[..n], k),
                             None => fx.process_fx(rate, &mut left[..n], &mut right[..n]),
@@ -216,6 +419,7 @@ impl Chain {
                 },
                 Node::Inst(inst) => match inst.try_lock() {
                     Ok(mut i) => {
+                        m.recovery.apply(&mut *i);
                         i.process(rate, &mut left[..n], &mut right[..n]);
                         i.reported_delay()
                     }
@@ -227,7 +431,21 @@ impl Chain {
                 },
             };
             if delay != m.delay {
+                if delay as usize > m.prepared_delay {
+                    m.required_delay = delay;
+                    m.pending_prepare = true;
+                    m.set_delay(0);
+                    if matches!(m.node, Node::Inst(_)) {
+                        left[..n].fill(0.0);
+                        right[..n].fill(0.0);
+                    } else {
+                        left[..n].copy_from_slice(&self.dry[0][..n]);
+                        right[..n].copy_from_slice(&self.dry[1][..n]);
+                    }
+                    continue;
+                }
                 m.set_delay(delay);
+                m.required_delay = delay;
             }
             if smart {
                 // A busy effect passed the block through: not counted as silence it made.
@@ -238,12 +456,13 @@ impl Chain {
             }
             for (c, out) in [&mut left[..n], &mut right[..n]].into_iter().enumerate() {
                 let line = &mut m.line[c];
-                for (o, &x) in out.iter_mut().zip(&self.dry[c]) {
+                for (o, &x) in out.iter_mut().zip(&self.dry[c][..n]) {
                     let late = if m.delay == 0 {
                         x
                     } else {
+                        let late = line.pop_front().unwrap_or(0.0);
                         line.push_back(x);
-                        line.pop_front().unwrap_or(0.0)
+                        late
                     };
                     *o = *o * m.wet + late * m.dry;
                 }
@@ -285,11 +504,18 @@ impl Chain {
                 Node::Fx(fx) => {
                     if let Ok(mut fx) = fx.try_lock() {
                         fx.reset_fx();
+                        m.reset_fx = false;
+                    } else {
+                        m.reset_fx = true;
                     }
                 }
                 Node::Inst(inst) => {
                     if let Ok(mut i) = inst.try_lock() {
+                        m.recovery.offs.clear();
+                        m.recovery.reset = false;
                         i.reset();
+                    } else {
+                        m.recovery.request_reset();
                     }
                 }
             }
@@ -298,6 +524,28 @@ impl Chain {
             m.quiet = Quiet::default();
         }
         self.sounding = false;
+    }
+
+    /// Change plugin rendering quality while the stream is stopped.
+    fn apply_render_mode(&mut self, mode: RenderMode) {
+        if self.render_mode == mode {
+            return;
+        }
+        for member in &self.members {
+            match &member.node {
+                Node::Fx(fx) => {
+                    if let Ok(mut fx) = fx.lock() {
+                        fx.set_render_mode_fx(mode);
+                    }
+                }
+                Node::Inst(inst) => {
+                    if let Ok(mut inst) = inst.lock() {
+                        inst.set_render_mode(mode);
+                    }
+                }
+            }
+        }
+        self.render_mode = mode;
     }
 
     fn transport_all(&self, info: &TransportInfo) {
@@ -319,11 +567,42 @@ impl Chain {
 
     /// The chain's delay: its members' reported delays added up.
     fn delay(&self) -> u32 {
-        self.members.iter().map(|m| m.delay).sum()
+        self.members.iter().fold(0u32, |sum, m| sum.saturating_add(m.delay))
+    }
+
+    /// The full requested latency, including members temporarily bypassed for lack of storage.
+    fn required_delay(&self) -> u32 {
+        self.members.iter().fold(0u32, |sum, member| {
+            let child = match &member.node {
+                Node::Fx(fx) => fx.try_lock().map_or(0, |fx| fx.required_delay_fx()),
+                Node::Inst(inst) => inst.try_lock().map_or(0, |inst| inst.required_delay()),
+            };
+            sum.saturating_add(member.required_delay.max(child))
+        })
     }
 }
 
 impl HostedEffect for Chain {
+    fn required_delay_fx(&self) -> u32 {
+        self.required_delay()
+    }
+
+    fn set_render_offline_fx(&mut self, offline: bool) {
+        self.apply_render_mode(if offline { RenderMode::Offline { high_quality: true } } else { RenderMode::Live });
+    }
+
+    fn set_render_mode_fx(&mut self, mode: RenderMode) {
+        self.apply_render_mode(mode);
+    }
+
+    fn prepare_fx(&mut self, max_frames: usize, max_delay: usize) {
+        self.prepare_all(max_frames, max_delay);
+    }
+
+    fn needs_prepare_fx(&self) -> bool {
+        self.preparation_pending()
+    }
+
     fn process_fx(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
         self.run(rate, left, right, None);
     }
@@ -360,32 +639,93 @@ impl HostedEffect for Chain {
 /// A channel's container: the chain as the channel's instrument (spec: plugins/patcher/README.md Â§4.4). Its input is
 /// silence; the instrument members' sound goes through the effects after them.
 impl Instrument for Chain {
+    fn required_delay(&self) -> u32 {
+        Chain::required_delay(self)
+    }
+
+    fn set_render_offline(&mut self, offline: bool) {
+        self.apply_render_mode(if offline { RenderMode::Offline { high_quality: true } } else { RenderMode::Live });
+    }
+
+    fn set_render_mode(&mut self, mode: RenderMode) {
+        self.apply_render_mode(mode);
+    }
+
+    fn prepare(&mut self, max_frames: usize, max_delay: usize) {
+        self.prepare_all(max_frames, max_delay);
+    }
+
+    fn needs_prepare(&self) -> bool {
+        self.preparation_pending()
+    }
+
     fn note_on(&mut self, offset: u32, key: u8, velocity: f32) {
-        self.instruments(|i| i.note_on(offset, key, velocity));
+        self.change_instruments(None, |i| i.note_on(offset, key, velocity));
     }
 
     fn note_off(&mut self, offset: u32, key: u8) {
-        self.instruments(|i| i.note_off(offset, key));
+        self.change_instruments(Some(PendingOff::Note(key)), |i| i.note_off(offset, key));
     }
 
     fn note_on_from(&mut self, offset: u32, key: u8, velocity: f32, start: f32) {
-        self.instruments(|i| i.note_on_from(offset, key, velocity, start));
+        self.change_instruments(None, |i| i.note_on_from(offset, key, velocity, start));
     }
 
     fn note_start(&mut self, offset: u32, key: u8, velocity: f32, start: f32, levels: NoteLevels) {
-        self.instruments(|i| i.note_start(offset, key, velocity, start, levels));
+        self.change_instruments(None, |i| i.note_start(offset, key, velocity, start, levels));
     }
 
     fn choke(&mut self, offset: u32, key: u8) {
-        self.instruments(|i| i.choke(offset, key));
+        self.change_instruments(Some(PendingOff::Choke(key)), |i| i.choke(offset, key));
+    }
+
+    fn voice_start(
+        &mut self,
+        offset: u32,
+        key: u8,
+        velocity: f32,
+        start: f32,
+        end: f32,
+        levels: NoteLevels,
+        voice: u32,
+    ) {
+        self.change_instruments(None, |i| i.voice_start(offset, key, velocity, start, end, levels, voice));
+    }
+
+    fn voice_off(&mut self, offset: u32, key: u8, voice: u32) {
+        self.change_instruments(Some(PendingOff::Voice(key, voice)), |i| i.voice_off(offset, key, voice));
+    }
+
+    fn voice_choke(&mut self, offset: u32, key: u8, voice: u32) {
+        self.change_instruments(Some(PendingOff::VoiceChoke(key, voice)), |i| i.voice_choke(offset, key, voice));
+    }
+
+    fn voice_gain(&mut self, offset: u32, voice: u32, gain: f32) {
+        self.change_instruments(None, |i| i.voice_gain(offset, voice, gain));
+    }
+
+    fn voice_tune(&mut self, offset: u32, key: u8, semitones: f32, voice: u32) {
+        self.change_instruments(None, |i| i.voice_tune(offset, key, semitones, voice));
+    }
+
+    fn voice_ends(&self) -> bool {
+        let mut all = None;
+        self.instruments(|i| all = Some(all.unwrap_or(true) && i.voice_ends()));
+        all.unwrap_or(false)
+    }
+
+    fn voice_gains(&self) -> bool {
+        let mut all = None;
+        self.instruments(|i| all = Some(all.unwrap_or(true) && i.voice_gains()));
+        all.unwrap_or(false)
     }
 
     fn tune(&mut self, offset: u32, key: u8, semitones: f32) {
-        self.instruments(|i| i.tune(offset, key, semitones));
+        self.change_instruments(None, |i| i.tune(offset, key, semitones));
     }
 
     fn set_bend_range(&mut self, semitones: u32) {
-        self.instruments(|i| i.set_bend_range(semitones));
+        self.change_instruments(None, |i| i.set_bend_range(semitones));
     }
 
     /// Only when every instrument inside plays a note's tuning: otherwise the engine moves the keys by whole semitones,
@@ -412,7 +752,7 @@ impl Instrument for Chain {
 
     /// While an instrument inside rings, or the chain's last block was not silent (an effect's tail).
     fn active(&self) -> bool {
-        let mut any = self.sounding;
+        let mut any = self.sounding || self.members.iter().any(|m| m.recovery.pending() || m.reset_fx);
         self.instruments(|i| any |= i.active());
         any
     }
@@ -445,14 +785,14 @@ impl Instrument for Chain {
     /// when centred.
     fn channel_levels(&mut self, levels: ChannelLevels) -> bool {
         let inner = ChannelLevels { volume: dsp::level::unity_at_centre(1.0), pan: 0.0, ..levels };
-        self.instruments(|i| {
+        self.change_instruments(None, |i| {
             i.channel_levels(inner);
         });
         false
     }
 
     fn channel_voicing(&mut self, voicing: &ChannelVoicing) {
-        self.instruments(|i| i.channel_voicing(voicing));
+        self.change_instruments(None, |i| i.channel_voicing(voicing));
     }
 
     fn transport(&mut self, info: &TransportInfo) {
@@ -460,7 +800,7 @@ impl Instrument for Chain {
     }
 
     fn midi(&mut self, offset: u32, bytes: [u8; 3]) {
-        self.instruments(|i| i.midi(offset, bytes));
+        self.change_instruments(None, |i| i.midi(offset, bytes));
     }
 
     fn reported_delay(&self) -> u32 {
@@ -471,7 +811,73 @@ impl Instrument for Chain {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::{Arc, Mutex};
+
+    struct ChangingLatency(Arc<AtomicU32>);
+
+    impl HostedEffect for ChangingLatency {
+        fn process_fx(&mut self, _: u32, left: &mut [f32], right: &mut [f32]) {
+            for sample in left.iter_mut().chain(right) {
+                *sample *= 2.0;
+            }
+        }
+
+        fn reported_delay_fx(&self) -> u32 {
+            self.0.load(Ordering::Relaxed)
+        }
+    }
+
+    #[test]
+    fn latency_growth_bypasses_until_the_chain_is_prepared_again() {
+        let latency = Arc::new(AtomicU32::new(1));
+        let fx = Arc::new(Mutex::new(ChangingLatency(latency.clone())));
+        let mut chain = Chain::new(vec![Member::new(1, fx, 1.0, 0.5)]);
+        chain.prepare_fx(4, 100);
+        assert!(!chain.needs_prepare_fx());
+        latency.store(20, Ordering::Relaxed);
+        let (mut left, mut right) = ([1.0; 4], [2.0; 4]);
+        chain.process_fx(48000, &mut left, &mut right);
+        assert_eq!((left, right), ([1.0; 4], [2.0; 4]), "the overflowing block passes through");
+        assert!(chain.needs_prepare_fx());
+        assert_eq!(chain.reported_delay_fx(), 0, "the bypassed member adds no latency");
+        assert_eq!(chain.required_delay_fx(), 20, "the host can prepare the newly reported latency");
+        chain.process_fx(48000, &mut left, &mut right);
+        assert_eq!((left, right), ([1.0; 4], [2.0; 4]), "the member remains bypassed");
+        chain.prepare_fx(4, 100);
+        assert!(!chain.needs_prepare_fx());
+        assert_eq!(chain.reported_delay_fx(), 20);
+        chain.process_fx(48000, &mut left, &mut right);
+        assert_eq!((left, right), ([2.0; 4], [4.0; 4]), "the wet signal resumes with the dry line empty");
+    }
+
+    #[test]
+    fn an_oversized_block_requests_preparation_without_dropping_frames() {
+        let fx = Arc::new(Mutex::new(ChangingLatency(Arc::new(AtomicU32::new(0)))));
+        let mut chain = Chain::new(vec![Member::new(1, fx, 1.0, 0.0)]);
+        chain.prepare_fx(2, 100);
+        let (mut left, mut right) = ([1.0; 4], [2.0; 4]);
+        chain.process_fx(48000, &mut left, &mut right);
+        assert_eq!((left, right), ([1.0; 4], [2.0; 4]));
+        assert!(chain.needs_prepare_fx());
+        chain.prepare_fx(4, 100);
+        assert!(!chain.needs_prepare_fx());
+        chain.process_fx(48000, &mut left, &mut right);
+        assert_eq!((left, right), ([2.0; 4], [4.0; 4]));
+    }
+
+    #[test]
+    fn an_untrusted_latency_above_the_budget_is_never_allocated() {
+        let fx = Arc::new(Mutex::new(ChangingLatency(Arc::new(AtomicU32::new(u32::MAX)))));
+        let mut chain = Chain::new(vec![Member::new(1, fx, 1.0, 1.0)]);
+        chain.prepare_fx(4, 100);
+        assert!(chain.needs_prepare_fx());
+        assert_eq!(chain.required_delay_fx(), u32::MAX);
+        assert!(chain.members[0].line.iter().all(|line| line.capacity() == 0));
+        let (mut left, mut right) = ([1.0; 4], [2.0; 4]);
+        chain.process_fx(48000, &mut left, &mut right);
+        assert_eq!((left, right), ([1.0; 4], [2.0; 4]));
+    }
 
     /// A test effect: a gain, put out `late` samples late. Its parameter 0 sets the gain (0..1 to 0..4); it takes values
     /// per tick when `ticks`.
@@ -687,6 +1093,9 @@ mod tests {
         fn voices(&self) -> usize {
             self.held.len()
         }
+        fn reset(&mut self) {
+            self.held.clear();
+        }
         fn param(&mut self, offset: u32, index: u32, value: f64) {
             self.got.push(format!("param {offset} {index} {value}"));
         }
@@ -700,6 +1109,45 @@ mod tests {
         fn reported_delay(&self) -> u32 {
             self.late
         }
+    }
+
+    #[test]
+    fn a_busy_instrument_receives_releases_before_the_next_start() {
+        let tone = Tone::shared(1.0, 0, true);
+        let mut chain = Chain::new(vec![Member::instrument(1, tone.clone(), 1.0, 0.0)]);
+        chain.note_on(0, 60, 1.0);
+        let guard = tone.lock().unwrap();
+        chain.note_off(10, 60);
+        chain.note_on(12, 61, 1.0);
+        let (mut left, mut right) = ([1.0; 4], [1.0; 4]);
+        chain.process(48000, &mut left, &mut right);
+        assert_eq!(left, [0.0; 4], "a busy member never blocks the block");
+        assert_eq!(guard.held, [(60, 1.0)]);
+        drop(guard);
+        chain.note_on(0, 62, 0.5);
+        assert_eq!(tone.lock().unwrap().held, [(62, 0.5)], "release precedes the new note");
+    }
+
+    #[test]
+    fn a_busy_reset_or_overflow_clears_voices_without_replaying_starts() {
+        let tone = Tone::shared(1.0, 0, true);
+        let mut chain = Chain::new(vec![Member::instrument(1, tone.clone(), 1.0, 0.0)]);
+        chain.note_on(0, 60, 1.0);
+        let guard = tone.lock().unwrap();
+        chain.reset();
+        chain.note_on(0, 61, 1.0);
+        drop(guard);
+        let (mut left, mut right) = ([0.0; 4], [0.0; 4]);
+        chain.process(48000, &mut left, &mut right);
+        assert!(tone.lock().unwrap().held.is_empty(), "the delayed reset clears the old note");
+        chain.note_on(0, 62, 1.0);
+        let guard = tone.lock().unwrap();
+        for _ in 0..=MAX_PENDING_OFFS {
+            chain.note_off(0, 60);
+        }
+        drop(guard);
+        chain.process(48000, &mut left, &mut right);
+        assert!(tone.lock().unwrap().held.is_empty(), "overflow requests a reset");
     }
 
     /// A channel's container: the channel's notes reach every instrument inside, whose sound goes through the effects

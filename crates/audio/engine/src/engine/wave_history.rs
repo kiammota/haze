@@ -27,7 +27,7 @@ impl History {
             let n = (bin_frames - offset).min((samples.len() / 2) as u64) as usize;
             let (part, rest) = samples.split_at(n * 2);
             let peak = &mut self.bins[bin];
-            for f in part.chunks_exact(2) {
+            for f in part.as_chunks::<2>().0.iter() {
                 peak[0] = peak[0].max(f[0].abs());
                 peak[1] = peak[1].max(f[1].abs());
             }

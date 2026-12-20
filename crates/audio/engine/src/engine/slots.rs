@@ -57,7 +57,39 @@ pub(super) fn run_slot(
         &m.1[..]
     });
     if !fx.on {
+        fx.tail_frames = 0;
         return false;
+    }
+    // Stored audio may emerge after many silent ticks. Keep hosted effects running for their reported tail,
+    // including their latency, both during export and while smart bypass is active.
+    let uncompensated = if fx.pdc_compensated { 0 } else { fx.delay };
+    let (tail_gap, retrigger, tail_input) = match &fx.fx {
+        Fx::Own(e) if export && (fx.mix != 0 || uncompensated > 0) => {
+            let (gap, retrigger) = if fx.mix != 0 { e.tail_gap() } else { (0, false) };
+            (gap.saturating_add(u64::from(uncompensated)), retrigger, !auto_bypass::silent(buf))
+        }
+        Fx::Hosted(h) if fx.mix != 0 || uncompensated > 0 => {
+            let Some(h) = lock_busy(h, until, wait, export) else {
+                *missed += u64::from(!h.is_poisoned());
+                fx.quiet.note(false, n);
+                return false;
+            };
+            let (gap, _) = if fx.mix != 0 { h.tail_gap_fx() } else { (0, false) };
+            let gap = hosted_hold(gap, uncompensated, rate);
+            let input = !auto_bypass::silent(main.unwrap_or(buf))
+                || key.is_some_and(|k| !auto_bypass::silent(k))
+                || !midi.is_empty();
+            (gap, false, input)
+        }
+        _ => (0, false, false),
+    };
+    if fx.fresh || tail_gap == 0 {
+        fx.tail_frames = 0;
+    } else {
+        fx.tail_frames = fx.tail_frames.saturating_sub(n as u64);
+    }
+    if tail_gap > 0 && tail_input {
+        fx.tail_frames = tail_gap.saturating_add(n as u64);
     }
     // Auto-bypass when silent (spec: audio/auto-bypass.md): a slot that has heard and put out silence for its hold time
     // passes its silent input on without running the effect, until sound reaches the effect again (its input, the
@@ -65,7 +97,7 @@ pub(super) fn run_slot(
     let smart = fx.smart && auto;
     let quiet_in = smart
         && (midi.is_empty() || !matches!(fx.fx, Fx::Hosted(_)))
-        && auto_bypass::silent(buf)
+        && auto_bypass::silent(main.unwrap_or(buf))
         && key.is_none_or(auto_bypass::silent)
         && main.is_none_or(auto_bypass::silent);
     if smart {
@@ -73,7 +105,7 @@ pub(super) fn run_slot(
             Fx::Own(e) => e.quiet_hold(),
             Fx::Hosted(_) => Some(auto_bypass::HOSTED_HOLD),
         };
-        if fx.quiet.skip(quiet_in, hold.map(|h| auto_bypass::hold_frames(h, rate, fx.delay))) {
+        if fx.tail_frames == 0 && fx.quiet.skip(quiet_in, hold.map(|h| auto_bypass::hold_frames(h, rate, fx.delay))) {
             return true;
         }
     }
@@ -135,8 +167,8 @@ pub(super) fn run_slot(
             let src: &[f32] = main.unwrap_or(buf);
             l.clear();
             r.clear();
-            l.extend(src.chunks_exact(2).map(|f| f[0]));
-            r.extend(src.chunks_exact(2).map(|f| f[1]));
+            l.extend(src.as_chunks::<2>().0.iter().map(|f| f[0]));
+            r.extend(src.as_chunks::<2>().0.iter().map(|f| f[1]));
             h.transport_fx(song);
             if !midi.is_empty() {
                 h.mixer_midi_fx(midi);
@@ -144,8 +176,8 @@ pub(super) fn run_slot(
             // The key's two sides go behind the input's in `l` and `r`.
             match key {
                 Some(k) => {
-                    l.extend(k.chunks_exact(2).map(|f| f[0]));
-                    r.extend(k.chunks_exact(2).map(|f| f[1]));
+                    l.extend(k.as_chunks::<2>().0.iter().map(|f| f[0]));
+                    r.extend(k.as_chunks::<2>().0.iter().map(|f| f[1]));
                 }
                 None => {
                     l.extend_from_within(..n);
@@ -154,7 +186,7 @@ pub(super) fn run_slot(
             }
             let ((il, kl), (ir, kr)) = (l.split_at_mut(n), r.split_at_mut(n));
             h.process_fx_keyed(rate, il, ir, (kl, kr));
-            for (i, f) in buf.chunks_exact_mut(2).enumerate() {
+            for (i, f) in buf.as_chunks_mut::<2>().0.iter_mut().enumerate() {
                 f[0] = l[i];
                 f[1] = r[i];
             }
@@ -168,8 +200,31 @@ pub(super) fn run_slot(
     if blend {
         dsp::mixer::slot_blend(buf, dry, ramp);
     }
+    if retrigger && !auto_bypass::silent(buf) {
+        fx.tail_frames = tail_gap.saturating_add(n as u64);
+    }
     if smart {
         fx.quiet.note(quiet_in && !loud_extra && auto_bypass::silent(buf), n);
     }
     false
+}
+
+/// Bound a reported tail by the same safety limit used by the exporter. Latency alone is drained by PDC's
+/// export flush and must not extend the song's tail.
+fn hosted_hold(tail: u64, delay: u32, rate: u32) -> u64 {
+    let limit = (super::TAIL_LIMIT_SECONDS * f64::from(rate)) as u64;
+    tail.saturating_add(u64::from(delay)).min(limit)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hosted_hold;
+
+    #[test]
+    fn hosted_tails_include_latency_and_have_a_safety_limit() {
+        assert_eq!(hosted_hold(0, 0, 1000), 0);
+        assert_eq!(hosted_hold(2500, 50, 1000), 2550);
+        assert_eq!(hosted_hold(0, 50, 1000), 50);
+        assert_eq!(hosted_hold(u64::MAX, u32::MAX, 1000), 600_000);
+    }
 }

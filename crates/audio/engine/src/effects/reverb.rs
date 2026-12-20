@@ -103,8 +103,8 @@ impl Settings {
             VERSION_NO_MOD => (4, 13, 2),
             _ => (0, 13, 1),
         };
-        for k in 0..n {
-            s.knobs[k] = int_at(b, at + 4 * k)?;
+        for (k, knob) in s.knobs.iter_mut().take(n).enumerate() {
+            *knob = int_at(b, at + 4 * k)?;
         }
         if n == 13 {
             // No modulation: the speed knob's default, no depth.
@@ -454,6 +454,8 @@ pub struct Reverb {
     ph: f32,
     depth: f32,
     ramp: Option<Ramp>,
+    /// The requested pre-delay has outgrown the storage prepared off the audio thread.
+    pending_prepare: bool,
     /// Peak of the reverb output since the editor last asked (for its display).
     pub peak: f32,
 }
@@ -484,9 +486,11 @@ impl Reverb {
             ph: 0.0,
             depth: 0.0,
             ramp: None,
+            pending_prepare: false,
             peak: 0.0,
         };
         r.size_lines();
+        r.fit_predelay();
         r
     }
 
@@ -642,6 +646,10 @@ impl Reverb {
     /// One stereo frame through the reverb.
     #[inline]
     pub fn frame(&mut self, il: f32, ir: f32) -> (f32, f32) {
+        if self.c.predelay >= self.pre.buf.len() {
+            self.pending_prepare = true;
+            return (il, ir);
+        }
         let m = if self.c.mid_side { il - ir } else { il + ir };
         let (el, er, wl, wr) = self.tick(m);
         let (dry, e, w) = match &mut self.ramp {
@@ -681,16 +689,25 @@ impl Reverb {
         (ol, or)
     }
 
-    /// Makes room for the pre-delay in force (allocates only when it grew).
+    /// Makes room for the pre-delay in force on the control thread.
     fn fit_predelay(&mut self) {
-        if self.pre.buf.len() < self.c.predelay + 1 {
-            self.pre.grow(self.c.predelay + 1);
+        self.fit_predelay_to(self.c.predelay);
+    }
+
+    fn fit_predelay_to(&mut self, predelay: usize) {
+        // Bound untrusted saved settings and tempos. Valid settings at the minimum project tempo fit in 30 seconds.
+        if predelay >= (self.irate as usize).saturating_mul(30) {
+            self.pending_prepare = true;
+            return;
         }
+        if self.pre.buf.len() < predelay + 1 {
+            self.pre.grow(predelay + 1);
+        }
+        self.pending_prepare = false;
     }
 
     /// Processes a stereo block in place.
     pub fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
-        self.fit_predelay();
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             (*l, *r) = self.frame(*l, *r);
         }
@@ -739,9 +756,32 @@ fn mix(ol: &mut f32, or: &mut f32, xl: f32, xr: f32, m: &[f32; 4]) {
 }
 
 impl Effect for Reverb {
+    fn tail_gap(&self) -> (u64, bool) {
+        let wet = self.c.early.iter().chain(&self.c.reverb).any(|&gain| gain.abs() >= 1e-5);
+        if !wet {
+            return (0, false);
+        }
+        // The pre-delay and the tank can hold audio through a silent block.
+        let tank = self.geom.lengths.iter().fold(0usize, |sum, &len| sum.saturating_add(len));
+        (self.c.predelay.saturating_add(tank) as u64, true)
+    }
+
+    fn prepare(&mut self, _: usize, _: usize) {
+        // Tempo automation may move a synced pre-delay down to the project's minimum of 10 BPM.
+        let maximum = if self.settings.tempo_sync {
+            predelay_samples(self.settings.knobs[PREDELAY], true, self.irate, 10.0)
+        } else {
+            self.c.predelay
+        };
+        self.fit_predelay_to(maximum.max(self.c.predelay));
+    }
+
+    fn needs_prepare(&self) -> bool {
+        self.pending_prepare
+    }
+
     fn process(&mut self, buf: &mut [f32]) {
-        self.fit_predelay();
-        for f in buf.chunks_exact_mut(2) {
+        for f in buf.as_chunks_mut::<2>().0 {
             (f[0], f[1]) = self.frame(f[0], f[1]);
         }
     }
@@ -870,5 +910,41 @@ mod tests {
         assert_eq!(predelay_samples(384, false, 44100, 120.0), 44100);
         // 192 steps = one beat: 0.5 s at 120 BPM.
         assert_eq!(predelay_samples(192, true, 44100, 120.0), 22050);
+    }
+
+    #[test]
+    fn growing_tempo_synced_predelay_waits_for_preparation() {
+        let mut settings = Settings { tempo_sync: true, ..Settings::default() };
+        settings.knobs[PREDELAY] = 384;
+        settings.knobs[DRY] = 0;
+        let mut reverb = Reverb::new(8_000, settings, 120.0);
+        reverb.set_tempo(10.0);
+        let before = reverb.pre.w;
+        let (mut l, mut r) = ([0.5; 8], [-0.25; 8]);
+        reverb.process(&mut l, &mut r);
+        assert_eq!((l, r), ([0.5; 8], [-0.25; 8]));
+        assert_eq!(reverb.pre.w, before, "the unprepared effect passes through without advancing its history");
+        assert!(Effect::needs_prepare(&reverb));
+        Effect::prepare(&mut reverb, 8, 0);
+        assert!(!Effect::needs_prepare(&reverb));
+        let storage = reverb.pre.buf.as_ptr();
+        reverb.process(&mut l, &mut r);
+        assert_eq!(reverb.pre.buf.as_ptr(), storage, "processing does not grow the prepared history");
+        assert_eq!(reverb.pre.w, before + 8);
+        assert!(l.iter().chain(&r).all(|v| v.abs() < 1e-6), "the initial wet signal has not arrived");
+    }
+
+    #[test]
+    fn prepared_tempo_synced_predelay_handles_the_slowest_project_tempo() {
+        let mut settings = Settings { tempo_sync: true, ..Settings::default() };
+        settings.knobs[PREDELAY] = 384;
+        let mut reverb = Reverb::new(8_000, settings, 120.0);
+        Effect::prepare(&mut reverb, 8, 0);
+        let ptr = reverb.pre.buf.as_ptr();
+        reverb.set_tempo(10.0);
+        let (mut l, mut r) = ([0.5; 8], [-0.25; 8]);
+        reverb.process(&mut l, &mut r);
+        assert!(!Effect::needs_prepare(&reverb));
+        assert_eq!(reverb.pre.buf.as_ptr(), ptr);
     }
 }

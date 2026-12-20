@@ -23,6 +23,7 @@ pub struct Limiter {
     r: Vec<f32>,
     kl: Vec<f32>,
     kr: Vec<f32>,
+    pending_frames: usize,
 }
 
 impl Limiter {
@@ -34,21 +35,31 @@ impl Limiter {
         Some(Limiter {
             d: Dynamics::new(f64::from(sample_rate), p, flags),
             key,
-            l: Vec::new(),
-            r: Vec::new(),
-            kl: Vec::new(),
-            kr: Vec::new(),
+            l: Vec::with_capacity(super::DEFAULT_FRAMES),
+            r: Vec::with_capacity(super::DEFAULT_FRAMES),
+            kl: Vec::with_capacity(super::DEFAULT_FRAMES),
+            kr: Vec::with_capacity(super::DEFAULT_FRAMES),
+            pending_frames: 0,
         })
     }
 
     fn run(&mut self, buf: &mut [f32], key: Option<&[f32]>) {
+        let frames = buf.len() / 2;
+        if frames > self.l.capacity()
+            || frames > self.r.capacity()
+            || frames > self.kl.capacity()
+            || frames > self.kr.capacity()
+        {
+            self.pending_frames = self.pending_frames.max(frames);
+            return;
+        }
         split(buf, &mut self.l, &mut self.r);
         let key = key.map(|k| {
-            split(k, &mut self.kl, &mut self.kr);
+            split(&k[..k.len().min(frames * 2)], &mut self.kl, &mut self.kr);
             (&self.kl[..], &self.kr[..])
         });
         self.d.process(&mut self.l, &mut self.r, key);
-        for (f, (l, r)) in buf.chunks_exact_mut(2).zip(self.l.iter().zip(&self.r)) {
+        for (f, (l, r)) in buf.as_chunks_mut::<2>().0.iter_mut().zip(self.l.iter().zip(&self.r)) {
             f[0] = *l;
             f[1] = *r;
         }
@@ -59,11 +70,24 @@ impl Limiter {
 fn split(buf: &[f32], l: &mut Vec<f32>, r: &mut Vec<f32>) {
     l.clear();
     r.clear();
-    l.extend(buf.chunks_exact(2).map(|f| f[0]));
-    r.extend(buf.chunks_exact(2).map(|f| f[1]));
+    l.extend(buf.as_chunks::<2>().0.iter().map(|f| f[0]));
+    r.extend(buf.as_chunks::<2>().0.iter().map(|f| f[1]));
 }
 
 impl Effect for Limiter {
+    fn prepare(&mut self, max_frames: usize, _: usize) {
+        for buf in [&mut self.l, &mut self.r, &mut self.kl, &mut self.kr] {
+            buf.reserve_exact(max_frames.saturating_sub(buf.len()));
+        }
+        if self.pending_frames <= max_frames {
+            self.pending_frames = 0;
+        }
+    }
+
+    fn needs_prepare(&self) -> bool {
+        self.pending_frames != 0
+    }
+
     fn reset(&mut self) {
         self.d.reset();
     }
@@ -78,6 +102,10 @@ impl Effect for Limiter {
 
     fn key_input(&self) -> usize {
         self.key
+    }
+
+    fn can_use_sidechain(&self) -> bool {
+        true
     }
 
     fn process_keyed(&mut self, buf: &mut [f32], key: &[f32]) {
@@ -125,6 +153,18 @@ mod tests {
         old[..4].copy_from_slice(&5i32.to_le_bytes());
         assert_eq!(Limiter::from_state(&old, 44100).unwrap().key_input(), 0);
         assert!(Limiter::from_state(&s[..40], 44100).is_none());
+    }
+
+    #[test]
+    fn oversized_blocks_pass_through_and_can_be_prepared() {
+        let mut fx = Limiter::from_state(&state(&DEFAULTS, 0, 0), 44100).unwrap();
+        let mut buf = vec![0.25; (super::super::DEFAULT_FRAMES + 1) * 2];
+        fx.process(&mut buf);
+        assert!(fx.needs_prepare());
+        assert!(buf.iter().all(|&v| v == 0.25));
+        fx.prepare(buf.len() / 2, 65536);
+        assert!(!fx.needs_prepare());
+        fx.process(&mut buf);
     }
 
     #[test]

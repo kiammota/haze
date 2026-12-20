@@ -31,7 +31,12 @@ impl Engine {
     /// inputs: from then on a tick hands out `2 × pairs` interleaved channels, the master on its output pair and each
     /// track's direct output added to its own (spec: audio/track-io.md §2.2). Set before the first tick.
     pub fn set_device(&mut self, pairs: usize, input: Option<Box<dyn DeviceInput>>) {
-        self.io = Some(DeviceIo { input, pairs: pairs.max(1), inputs: Vec::new(), direct: Vec::new() });
+        let pairs = pairs.max(1);
+        let outputs = self.max_frames.saturating_mul(2).saturating_mul(pairs);
+        let inputs = self.max_frames.saturating_mul(input.as_ref().map_or(0, |i| i.channels()));
+        self.out.reserve(outputs.saturating_sub(self.out.len()));
+        self.io =
+            Some(DeviceIo { input, pairs, inputs: Vec::with_capacity(inputs), direct: Vec::with_capacity(outputs) });
     }
 
     /// Samples in a frame of what the engine hands out: 2, or 2 × the device's output pairs (`set_device`).

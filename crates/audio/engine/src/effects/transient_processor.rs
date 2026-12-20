@@ -524,7 +524,7 @@ impl Effect for TransientProcessor {
         let n = buf.len() / 2;
         let silent = buf.iter().all(|x| x.abs() <= C_1E6);
         if self.runs(silent, n) && self.on {
-            for f in buf.chunks_exact_mut(2) {
+            for f in buf.as_chunks_mut::<2>().0 {
                 (f[0], f[1]) = self.frame(f[0], f[1]);
             }
         }

@@ -164,8 +164,8 @@ pub fn table() -> &'static ([f32; TABLE], [f32; TABLE]) {
     T.get_or_init(|| {
         let mut t = Box::new(([0.0f32; TABLE], [0.0f32; TABLE]));
         // The true 2 pi (the original's is a hair off it, so its exports differ slightly).
-        for i in 0..TABLE {
-            t.0[i] = ((((i as f64 / 4096.0) * TAU).sin() + 1.0) * 0.5) as f32;
+        for (i, value) in t.0.iter_mut().enumerate() {
+            *value = ((((i as f64 / 4096.0) * TAU).sin() + 1.0) * 0.5) as f32;
         }
         for i in 0..TABLE {
             t.1[i] = t.0[(i + 1) % TABLE] - t.0[i];
@@ -293,7 +293,7 @@ impl Effect for Phaser {
         let w = self.w;
         let [pl, pr] = &mut self.phase;
         let [cl, cr] = &mut self.chain;
-        for f in buf.chunks_exact_mut(2) {
+        for f in buf.as_chunks_mut::<2>().0 {
             f[0] = Phaser::side(&w, cl, pl, f[0]);
             f[1] = Phaser::side(&w, cr, pr, f[1]);
         }

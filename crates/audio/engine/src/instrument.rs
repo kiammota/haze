@@ -26,8 +26,47 @@ pub struct MixerMidi {
 /// Maximum number of routed messages per mixer tick.
 pub const MIXER_MIDI_LIMIT: usize = 512;
 
+/// Whether the host is playing live or rendering an export. Offline execution may still use live quality.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RenderMode {
+    Live,
+    Offline { high_quality: bool },
+}
+
+impl RenderMode {
+    /// Whether the plugin should use its high-quality processing settings.
+    pub fn high_quality(self) -> bool {
+        matches!(self, Self::Offline { high_quality: true })
+    }
+}
+
+/// Converts a hosted plugin's reported tail into a hold for its slot. The maximum value means an infinite tail.
+pub fn hosted_tail_gap(frames: u32) -> (u64, bool) {
+    (if frames == u32::MAX { u64::MAX } else { u64::from(frames) }, false)
+}
+
 /// A note-driven stereo generator.
 pub trait Instrument: Send {
+    /// Delay storage required for the next preparation, including changes not yet applied to the stream.
+    fn required_delay(&self) -> u32 {
+        self.reported_delay()
+    }
+
+    /// Switch rendering quality on the control thread, with processing stopped.
+    fn set_render_offline(&mut self, _offline: bool) {}
+
+    /// Select execution and quality on the control thread, with processing stopped.
+    fn set_render_mode(&mut self, mode: RenderMode) {
+        self.set_render_offline(mode.high_quality());
+    }
+
+    /// Reserves storage before playback. Called outside the audio callback.
+    fn prepare(&mut self, _max_frames: usize, _max_delay: usize) {}
+    /// The last block exceeded prepared storage. The host can prepare again outside the callback.
+    fn needs_prepare(&self) -> bool {
+        false
+    }
+
     /// Removes this generator's pending MIDI to mixer effects, retaining buffer capacity.
     fn mixer_midi(&mut self, _send: &mut dyn FnMut(MixerMidi)) {}
 
@@ -473,6 +512,26 @@ impl fmt::Debug for Slot {
 /// sound through unchanged).
 // spec: ui/mixer.md §7 (effect slots)
 pub trait HostedEffect: Send {
+    /// Delay storage required for the next preparation, including changes not yet applied to the stream.
+    fn required_delay_fx(&self) -> u32 {
+        self.reported_delay_fx()
+    }
+
+    /// Switch rendering quality on the control thread, with processing stopped.
+    fn set_render_offline_fx(&mut self, _offline: bool) {}
+
+    /// Select execution and quality on the control thread, with processing stopped.
+    fn set_render_mode_fx(&mut self, mode: RenderMode) {
+        self.set_render_offline_fx(mode.high_quality());
+    }
+
+    /// Reserves storage before playback. Called outside the audio callback.
+    fn prepare_fx(&mut self, _max_frames: usize, _max_delay: usize) {}
+    /// The last block exceeded prepared storage. The host can prepare again outside the callback.
+    fn needs_prepare_fx(&self) -> bool {
+        false
+    }
+
     /// Sends the tick's project MIDI to an insert with a project MIDI input port.
     fn mixer_midi_fx(&mut self, _events: &[MixerMidi]) {}
 
@@ -514,6 +573,10 @@ pub trait HostedEffect: Send {
     /// after `process_fx` (spec: audio/delay-compensation.md).
     fn reported_delay_fx(&self) -> u32 {
         0
+    }
+    /// How many frames the effect may sound after its input ends. The flag requests a fresh hold on output.
+    fn tail_gap_fx(&self) -> (u64, bool) {
+        (0, false)
     }
     /// A controller plugin's output `k` (0..1) as its last block left it, for the links that read it (spec:
     /// plugins/lemon-peak-controller.md "Links"). `None`: no such output (yet).

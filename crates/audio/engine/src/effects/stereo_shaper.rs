@@ -212,8 +212,8 @@ impl StereoShaper {
     /// A new instance with a state applied (its gains still at zero: see [`StereoShaper::flush`]).
     pub fn with_settings(rate: u32, s: &Settings) -> StereoShaper {
         let mut e = StereoShaper::new(rate);
-        for k in 0..PARAMS {
-            e.apply(k, s.v[k]);
+        for (k, &value) in s.v[..PARAMS].iter().enumerate() {
+            e.apply(k, value);
         }
         e
     }
@@ -369,7 +369,7 @@ impl Effect for StereoShaper {
         let mut diff = std::mem::take(&mut self.diff);
         diff.resize(buf.len(), 0.0);
         self.block(
-            buf.chunks_exact_mut(2).map(|f| {
+            buf.as_chunks_mut::<2>().0.iter_mut().map(|f| {
                 let (l, r) = f.split_at_mut(1);
                 (&mut l[0], &mut r[0])
             }),

@@ -26,8 +26,17 @@ pub mod stereo_shaper;
 pub mod transient_processor;
 pub mod vocoder;
 
+/// Scratch for effects used directly without a host's preparation step.
+pub(crate) const DEFAULT_FRAMES: usize = 4096;
+
 /// An insert effect processing interleaved stereo in place.
 pub trait Effect: Send {
+    /// Prepare scratch storage outside the audio callback.
+    fn prepare(&mut self, _max_frames: usize, _max_delay: usize) {}
+    /// The effect encountered a block larger than its prepared storage.
+    fn needs_prepare(&self) -> bool {
+        false
+    }
     fn process(&mut self, buf: &mut [f32]);
     /// Empties delay lines and filter states (a slot switched on during the song, spec: audio/mixer.md "Changes while
     /// the song plays").
@@ -50,6 +59,10 @@ pub trait Effect: Send {
     fn key_input(&self) -> usize {
         0
     }
+    /// Whether this effect can select a sidechain input during automation.
+    fn can_use_sidechain(&self) -> bool {
+        self.key_input() != 0
+    }
     /// Processes one block with its sidechain input `key`, interleaved like the block. Called instead of `process`
     /// when `key_input` names an input and the track has one.
     fn process_keyed(&mut self, buf: &mut [f32], _key: &[f32]) {
@@ -68,6 +81,12 @@ pub trait Effect: Send {
     /// without input). Default: one second.
     fn quiet_hold(&self) -> Option<f32> {
         Some(1.0)
+    }
+
+    /// Longest possible gap before stored audio returns, in frames. The flag requests a new hold when output
+    /// sounds, for effects whose feedback can produce another echo after a gap. Zero means no extra hold.
+    fn tail_gap(&self) -> (u64, bool) {
+        (0, false)
     }
 }
 

@@ -262,6 +262,21 @@ impl Lin {
         self.n
     }
 
+    /// Restore the state after the slot's silent pre-roll, retaining its fixed kernel and scratch storage.
+    pub(crate) fn reset_after_silence(&mut self, frames: usize, fade: f32) {
+        debug_assert!(self.pending.is_none() && self.conv[0].kernel.is_some() && self.newest == 0);
+        for conv in &mut self.conv {
+            conv.empty();
+        }
+        self.history.fill([0.0; 2]);
+        self.hpos = frames % self.n;
+        self.conv[0].pos = frames % (self.n / 2);
+        self.len = ((self.rate as f32) * fade).trunc() as i64;
+        self.cnt = (frames as i64).min(self.len);
+        self.next = 1;
+        self.newest = 0;
+    }
+
     /// True while a crossfade is under way.
     pub fn fading(&self) -> bool {
         self.cnt < self.len

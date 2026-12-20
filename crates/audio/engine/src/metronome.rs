@@ -11,7 +11,30 @@ use std::f64::consts::TAU;
 use std::sync::atomic::{AtomicBool, AtomicI8, AtomicU16, AtomicU8, Ordering};
 use std::sync::Arc;
 
-type ClickBuffers = ((Sound, i8), [Vec<f32>; 2]);
+type ClickBuffers = [Vec<f32>; 2];
+
+/// The volume in force when a click starts. Scaling the prepared sound while mixing keeps changes to the
+/// metronome settings from allocating or synthesizing a sound on the audio thread.
+#[derive(Clone, Copy)]
+struct ClickVolume {
+    gain: f32,
+    limit: bool,
+}
+
+impl ClickVolume {
+    fn new(db: i8) -> Self {
+        Self { gain: 10f32.powf(f32::from(db) / 20.0), limit: db > 0 }
+    }
+
+    fn apply(self, sample: f32) -> f32 {
+        let sample = sample * self.gain;
+        if self.limit { limit(sample) } else { sample }
+    }
+}
+
+fn prepare(sound: Sound, rate: u32) -> ClickBuffers {
+    [render(sound, false, rate), render(sound, true, rate)]
+}
 
 /// The sound of the clicks (spec §2, §5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -220,15 +243,15 @@ fn limit(v: f32) -> f32 {
 pub struct Metronome {
     switch: Arc<Switch>,
     rate: u32,
-    /// The sound and volume the clicks were rendered for: plain, accented.
-    clicks: Option<ClickBuffers>,
-    /// The click sounding: accented, next sample.
-    playing: Option<(bool, usize)>,
+    /// The plain and accented sounds, prepared before rendering starts.
+    clicks: [ClickBuffers; 5],
+    /// The click sounding: sound, accented, next sample and volume at its start.
+    playing: Option<(Sound, bool, usize, ClickVolume)>,
 }
 
 impl Metronome {
     pub fn new(switch: Arc<Switch>, rate: u32) -> Metronome {
-        Metronome { switch, rate, clicks: None, playing: None }
+        Metronome { switch, rate, clicks: Sound::ALL.map(|sound| prepare(sound, rate)), playing: None }
     }
 
     pub fn rate(&self) -> u32 {
@@ -258,17 +281,11 @@ impl Metronome {
         let ppq = u64::from(beat.max(1));
         if on && tick.is_multiple_of(ppq) {
             let (sound, db) = (self.switch.sound(), self.switch.volume());
-            if self.clicks.as_ref().is_none_or(|(k, _)| *k != (sound, db)) {
-                self.clicks = Some((
-                    (sound, db),
-                    [render_at(sound, false, self.rate, db), render_at(sound, true, self.rate, db)],
-                ));
-            }
             let accent = (tick / ppq).is_multiple_of(u64::from(numerator.max(1)));
-            self.playing = Some((accent, 0));
+            self.playing = Some((sound, accent, 0, ClickVolume::new(db)));
         }
-        let (Some((accent, pos)), Some((_, clicks))) = (self.playing.as_mut(), self.clicks.as_ref()) else { return };
-        if add(&clicks[usize::from(*accent)], pos, out) {
+        let Some((sound, accent, pos, volume)) = self.playing.as_mut() else { return };
+        if add(&self.clicks[*sound as usize][usize::from(*accent)], pos, *volume, out) {
             self.playing = None;
         }
     }
@@ -276,9 +293,10 @@ impl Metronome {
 
 /// Adds `buf` from `pos` to `out` (interleaved stereo, the same on both sides) and moves `pos` on. Returns whether the
 /// click is over.
-fn add(buf: &[f32], pos: &mut usize, out: &mut [f32]) -> bool {
-    for f in out.chunks_exact_mut(2) {
+fn add(buf: &[f32], pos: &mut usize, volume: ClickVolume, out: &mut [f32]) -> bool {
+    for f in out.as_chunks_mut::<2>().0 {
         let Some(&v) = buf.get(*pos) else { break };
+        let v = volume.apply(v);
         f[0] += v;
         f[1] += v;
         *pos += 1;
@@ -291,15 +309,15 @@ fn add(buf: &[f32], pos: &mut usize, out: &mut [f32]) -> bool {
 /// one before.
 pub struct TapClicks {
     rate: u32,
-    /// The volume, then plain, accented: rendered at the first click and when the volume changes.
-    clicks: Option<(i8, [Vec<f32>; 2])>,
-    /// The click sounding: accented, next sample.
-    playing: Option<(bool, usize)>,
+    /// Plain and accented ticks, prepared before rendering starts.
+    clicks: ClickBuffers,
+    /// The click sounding: accented, next sample and volume at its start.
+    playing: Option<(bool, usize, ClickVolume)>,
 }
 
 impl TapClicks {
     pub fn new(rate: u32) -> TapClicks {
-        TapClicks { rate, clicks: None, playing: None }
+        TapClicks { rate, clicks: prepare(Sound::Tick, rate), playing: None }
     }
 
     pub fn rate(&self) -> u32 {
@@ -308,11 +326,7 @@ impl TapClicks {
 
     /// A click at `db` from the next sample `mix` adds.
     pub fn start(&mut self, accent: bool, db: i8) {
-        if self.clicks.as_ref().is_none_or(|(v, _)| *v != db) {
-            self.clicks =
-                Some((db, [render_at(Sound::Tick, false, self.rate, db), render_at(Sound::Tick, true, self.rate, db)]));
-        }
-        self.playing = Some((accent, 0));
+        self.playing = Some((accent, 0, ClickVolume::new(db)));
     }
 
     pub fn sounding(&self) -> bool {
@@ -321,8 +335,8 @@ impl TapClicks {
 
     /// Adds the click sounding to `out` (interleaved stereo).
     pub fn mix(&mut self, out: &mut [f32]) {
-        let (Some((accent, pos)), Some((_, clicks))) = (self.playing.as_mut(), self.clicks.as_ref()) else { return };
-        if add(&clicks[usize::from(*accent)], pos, out) {
+        let Some((accent, pos, volume)) = self.playing.as_mut() else { return };
+        if add(&self.clicks[usize::from(*accent)], pos, *volume, out) {
             self.playing = None;
         }
     }
@@ -334,7 +348,7 @@ mod tests {
 
     /// (frame, peak of the next 5 ms) where sound starts after at least 100 silent frames.
     fn onsets(out: &[f32]) -> Vec<(usize, f32)> {
-        let frames: Vec<f32> = out.chunks_exact(2).map(|f| f[0]).collect();
+        let frames: Vec<f32> = out.as_chunks::<2>().0.iter().map(|f| f[0]).collect();
         let mut v = Vec::new();
         let mut last: Option<usize> = None;
         for (i, &s) in frames.iter().enumerate() {
@@ -415,9 +429,11 @@ mod tests {
             assert!(c.sounding());
             c.mix(b);
             assert!(!c.sounding());
-            let left: Vec<f32> = out.chunks_exact(2).map(|f| f[0]).collect();
+            let left: Vec<f32> = out.as_chunks::<2>().0.iter().map(|f| f[0]).collect();
             assert_eq!(&left[..tick.len()], &tick[..], "accent {accent}");
-            assert!(out.chunks_exact(2).all(|f| f[0] == f[1]) && left[tick.len()..].iter().all(|&s| s == 0.0));
+            assert!(
+                out.as_chunks::<2>().0.iter().all(|f| f[0] == f[1]) && left[tick.len()..].iter().all(|&s| s == 0.0)
+            );
         }
     }
 
@@ -483,5 +499,40 @@ mod tests {
         let mut b = vec![0.0; 2000];
         m.tick(1, 96, 4, true, &mut b);
         assert!(b.iter().any(|&s| s != 0.0));
+    }
+
+    #[test]
+    fn changing_sounds_and_volumes_uses_prepared_samples() {
+        let rate = 8_000;
+        let switch = Arc::new(Switch::default());
+        switch.set_on(true);
+        let mut metronome = Metronome::new(switch.clone(), rate);
+        let addresses = metronome.clicks.each_ref().map(|pair| pair.each_ref().map(|samples| samples.as_ptr()));
+        for sound in Sound::ALL {
+            for db in [-24, -6, 0, 6, 12] {
+                switch.set_sound(sound);
+                switch.set_volume(db);
+                for (tick, accent) in [(0, true), (1, false)] {
+                    let expected = render_at(sound, accent, rate, db);
+                    let mut out = vec![0.0; expected.len() * 2];
+                    metronome.tick(tick, 1, 2, true, &mut out);
+                    assert!(out.as_chunks::<2>().0.iter().zip(expected).all(|(frame, v)| *frame == [v, v]));
+                }
+            }
+        }
+        assert_eq!(addresses, metronome.clicks.each_ref().map(|pair| pair.each_ref().map(|samples| samples.as_ptr())));
+    }
+
+    #[test]
+    fn tap_volume_is_fixed_until_the_next_click() {
+        let rate = 8_000;
+        let mut taps = TapClicks::new(rate);
+        let expected = render_at(Sound::Tick, false, rate, 6);
+        taps.start(false, 6);
+        let mut out = vec![0.0; expected.len() * 2];
+        let (first, rest) = out.split_at_mut(20);
+        taps.mix(first);
+        taps.mix(rest);
+        assert!(out.as_chunks::<2>().0.iter().zip(expected).all(|(frame, v)| *frame == [v, v]));
     }
 }

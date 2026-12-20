@@ -206,6 +206,14 @@ fn main_gain(main: i32) -> f32 {
 }
 
 impl Equalizer {
+    /// Reserve the oversampled block storage outside the audio callback.
+    pub(crate) fn prepare(&mut self, max_frames: usize) {
+        let samples = max_frames.saturating_mul(2);
+        for hi in &mut self.hi {
+            hi.reserve_exact(samples.saturating_sub(hi.len()));
+        }
+    }
+
     /// A new instance at the project's `rate` with these parameters (clamped to their ranges) and options.
     pub fn new(rate: f64, params: &[i32; PARAMS], opts: Options) -> Equalizer {
         let params: [i32; PARAMS] = std::array::from_fn(|i| {
@@ -340,12 +348,27 @@ impl Equalizer {
         self.changed = true;
     }
 
+    /// Reset a fixed-state slot without rebuilding its linear-phase kernel on the audio thread.
+    pub(crate) fn reset_prepared(&mut self) {
+        if self.mode() != Mode::Lin || self.lin.is_none() {
+            self.reset();
+            self.preroll();
+            return;
+        }
+        let mut lin = self.lin.take().unwrap();
+        self.reset();
+        let buffers = if self.opts.lin_n(self.rate) >= 8192 { 5 } else { 4 };
+        lin.reset_after_silence(buffers * PREROLL_BLOCK, lin::fade_time(self.opts.lin_fade));
+        self.lin = Some(lin);
+        self.changed = false;
+    }
+
     /// The buffers of silence FL runs before a render: four of 2048 frames, five when LIN's `N` is 8192 or more, so
     /// that LIN's first fade is over when the song starts and its blocks fall where FL's do. In the other modes
     /// silence does nothing (the gate closes on the first buffer).
     pub fn preroll(&mut self) {
         let buffers = if self.mode() == Mode::Lin && self.opts.lin_n(self.rate) >= 8192 { 5 } else { 4 };
-        let (mut l, mut r) = (vec![0f32; PREROLL_BLOCK], vec![0f32; PREROLL_BLOCK]);
+        let (mut l, mut r) = ([0f32; PREROLL_BLOCK], [0f32; PREROLL_BLOCK]);
         for _ in 0..buffers {
             l.fill(0.0);
             r.fill(0.0);

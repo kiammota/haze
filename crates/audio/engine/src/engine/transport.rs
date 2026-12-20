@@ -1,4 +1,7 @@
-use super::{laws, marks, notes, Engine, Voice, VoiceSlide, NUDGE, PAUSE_FADE_SECONDS, QUIET, RELEASE_SECONDS};
+use super::{
+    laws, marks, notes, Engine, InstrumentRelease, ReleaseAction, Voice, VoiceSlide, NUDGE, PAUSE_FADE_SECONDS, QUIET,
+    RELEASE_SECONDS,
+};
 use crate::clock::Clock;
 
 impl Engine {
@@ -134,17 +137,31 @@ impl Engine {
     /// sound again when it plays on). For a paused playback while another stream processes the same instruments (live
     /// notes, an open editor): its held notes would ring there for as long as it is paused.
     pub fn release_instruments(&mut self) {
-        self.cancel_live_notes();
+        self.release_instruments_with(false);
+    }
+
+    /// The pause fade ends on the audio thread. Queue releases there without taking a plugin mutex.
+    pub(super) fn release_instruments_deferred(&mut self) {
+        self.release_instruments_with(true);
+    }
+
+    fn release_instruments_with(&mut self, deferred: bool) {
+        self.cancel_live_notes_with(deferred);
         // A note an instrument missed while busy would start after its note off: it never starts.
         self.inst_missed.retain(|m| !matches!(m.1, notes::Note::On { .. }));
-        self.send_held_offs();
+        if deferred {
+            self.queue_held_offs();
+        } else {
+            self.send_held_offs();
+            self.deferred_releases.clear();
+        }
         self.relaunch_clips |= self.inst_offs.iter().any(|o| o.3.is_some());
         self.inst_offs.clear();
         self.inst_later.clear();
         let channels = &self.channels;
         self.sounding.retain(|&(c, _, _)| channels.get(c).is_none_or(|ch| ch.instrument.0.is_none()));
         for v in &mut self.note_voices {
-            *v = notes::Voices::default();
+            v.clear();
         }
     }
 
@@ -164,61 +181,74 @@ impl Engine {
 
     /// End keyboard and timed preview voices without releasing scheduled project notes.
     pub fn cancel_live_notes(&mut self) {
+        self.cancel_live_notes_with(false);
+    }
+
+    fn cancel_live_notes_with(&mut self, deferred: bool) {
         // A released one-shot can still be sounding inside a hosted sampler. Keep its ID until
         // it is choked, even after the physical key has been released.
-        for v in self.keyboard_voices.drain(..) {
+        while let Some(v) = self.keyboard_voices.pop() {
             let id = v.id;
             self.sounding.retain(|&(c, k, end)| !(c == v.channel && k == u16::from(v.key) && end == u64::MAX));
             self.inst_missed.retain(|&(_, note)| !matches!(note,
                 notes::Note::On { voice: Some(n), .. } | notes::Note::OffVoice(_, n) |
                 notes::Note::Choke(_, Some(n)) | notes::Note::KillVoice(_, n) | notes::Note::TuneVoice(_, _, n) if n == id));
-            if let Some(Ok(mut inst)) =
-                self.channels.get(v.channel).and_then(|ch| ch.instrument.0.as_ref()).map(|i| i.lock())
-            {
-                inst.voice_gain(0, id, 0.0);
-                inst.voice_choke(0, self.inst_tuning.get(v.channel).map_or(v.key, |t| t.sent(v.key)), id);
-            }
+            let key = self.inst_tuning.get(v.channel).map_or(v.key, |t| t.sent(v.key));
+            self.release_or_queue(
+                InstrumentRelease { channel: v.channel, key, action: ReleaseAction::VoiceKill(id) },
+                deferred,
+            );
         }
         self.keyboard_events.clear();
-        self.keyboard_rules.clear();
+        for v in &mut self.keyboard_rules {
+            v.clear();
+        }
         self.keyboard_notes.clear();
         // Hosted previews share instruments with the song. Release only their keys, and avoid
         // sending a MIDI note-off when the song is already holding that same key.
-        let mut keys: Vec<(usize, u8)> = self
-            .sounding
-            .iter()
-            .filter(|s| s.2 == u64::MAX)
-            .map(|&(c, k, _)| (c, k.min(127) as u8))
-            .chain(self.inst_offs.iter().filter(|o| o.4.is_none()).map(|o| (o.1, o.2)))
-            .chain(self.inst_live.iter().map(|&(c, k, _, _)| (c, k)))
-            .collect();
-        keys.sort_unstable();
-        keys.dedup();
-        for (c, key) in keys {
-            if self.sounding.iter().any(|&(ch, k, end)| ch == c && k == u16::from(key) && end != u64::MAX) {
+        for c in 0..self.channels.len() {
+            if self.channels[c].instrument.0.is_none() {
                 continue;
             }
-            // A busy instrument may still have this preview's start queued for retry.
-            self.inst_missed.retain(|&(ch, note)| {
-                let pending_key = match note {
-                    notes::Note::On { key, .. }
-                    | notes::Note::Off(key)
-                    | notes::Note::OffVoice(key, _)
-                    | notes::Note::KillVoice(key, _)
-                    | notes::Note::Choke(key, _)
-                    | notes::Note::Tune(key, _)
-                    | notes::Note::TuneVoice(key, _, _) => key,
-                };
-                ch != c || pending_key != key
-            });
-            if let Some(voices) = self.note_voices.get_mut(c) {
-                voices.forget_key(key);
+            let mut keys = [false; 128];
+            for &(_, ch, key, _, origin) in &self.inst_offs {
+                if ch == c && origin.is_none() {
+                    keys[usize::from(key)] = true;
+                }
             }
-            if let Some(Ok(mut inst)) = self.channels.get(c).and_then(|ch| ch.instrument.0.as_ref()).map(|i| i.lock()) {
+            for &(ch, key, end) in &self.sounding {
+                if ch == c && end == u64::MAX {
+                    keys[usize::from(key.min(127))] = true;
+                }
+            }
+            for &(ch, key, _, _) in &self.inst_live {
+                if ch == c {
+                    keys[usize::from(key)] = true;
+                }
+            }
+            for key in (0..128u8).filter(|&k| keys[usize::from(k)]) {
+                if self.sounding.iter().any(|&(ch, k, end)| ch == c && k == u16::from(key) && end != u64::MAX) {
+                    continue;
+                }
+                // A busy instrument may still have this preview's start queued for retry.
+                self.inst_missed.retain(|&(ch, note)| {
+                    let pending_key = match note {
+                        notes::Note::On { key, .. }
+                        | notes::Note::Off(key)
+                        | notes::Note::OffVoice(key, _)
+                        | notes::Note::KillVoice(key, _)
+                        | notes::Note::Choke(key, _)
+                        | notes::Note::Tune(key, _)
+                        | notes::Note::TuneVoice(key, _, _) => key,
+                    };
+                    ch != c || pending_key != key
+                });
+                if let Some(voices) = self.note_voices.get_mut(c) {
+                    voices.forget_key(key);
+                }
                 let key = self.inst_tuning.get(c).map_or(key, |t| t.sent(key));
-                // A one-shot sampler can ignore note-off. Choke the preview so it
-                // cannot continue when the transport resumes.
-                inst.choke(0, key);
+                // A one-shot sampler can ignore note-off. Choke the preview so it cannot continue on resume.
+                self.release_or_queue(InstrumentRelease { channel: c, key, action: ReleaseAction::Choke }, deferred);
             }
         }
         self.voices.retain(|v| v.live.is_none());
@@ -237,20 +267,28 @@ impl Engine {
     /// `note_on` on MIDI channel `midi` (0..15): an instrument channel's plugin gets the note, and its end, on it (MIDI
     /// channel through, spec: ui/channel-rack.md §18); other channels ignore it.
     pub fn note_on_midi(&mut self, channel: usize, key: u16, velocity: u8, midi: u8) {
+        self.note_off(channel, key);
+        self.start_live_note(channel, key, velocity, midi, None);
+    }
+
+    /// Start a live note identified by its input source. Repeating the same token retriggers only that input's
+    /// note; other inputs and untagged notes on the same channel and key remain independent.
+    pub fn note_on_tagged(&mut self, channel: usize, key: u16, velocity: u8, midi: u8, token: u64) {
+        self.note_off_tagged(channel, key, token);
+        self.start_live_note(channel, key, velocity, midi, Some(token));
+    }
+
+    fn start_live_note(&mut self, channel: usize, key: u16, velocity: u8, midi: u8, token: Option<u64>) {
         if channel >= self.channels.len() {
             return;
         }
-        // A live key is down or not: pressed again while down (two keyboards, or a client), it retriggers, on every
-        // channel. One release then ends it, as the instruments' note rules count one end per start (a mono channel
-        // would keep a second start listed and its voice sounding).
-        self.note_off(channel, key);
         let Some(ch) = self.channels.get(channel) else { return };
         self.tail_done = false;
         if ch.instrument.0.is_some() {
             let key = key.min(127) as u8;
             let id = self.next_voice;
             self.next_voice = self.next_voice.wrapping_add(1);
-            self.keyboard_voices.push(super::KeyboardVoice { channel, key, id, age: 0, held: true });
+            self.keyboard_voices.push(super::KeyboardVoice { channel, key, id, age: 0, held: true, token });
             self.keyboard_events.push(notes::Event {
                 levels: crate::NoteLevels { channel: midi & 15, ..Default::default() },
                 voice: Some(id),
@@ -286,6 +324,7 @@ impl Engine {
             ramp_left: 0,
             serial,
             live: Some(key),
+            live_token: token,
             release: None,
             age: 0,
             off: None,
@@ -302,23 +341,40 @@ impl Engine {
 
     /// Release a live note with a short fade.
     pub fn note_off(&mut self, channel: usize, key: u16) {
-        let mut released = false;
-        for v in self.keyboard_voices.iter_mut().filter(|v| v.channel == channel && u16::from(v.key) == key && v.held) {
-            v.held = false;
-            released = true;
-        }
-        if released {
-            self.keyboard_events.push(notes::Event::off(channel, 0, key.min(127) as u8));
-        }
+        self.release_live_note(channel, key, None);
         if self.has_instrument(channel)
             && self.inst_offs.iter().any(|o| o.1 == channel && u16::from(o.2) == key && o.4.is_none())
         {
             self.inst_live.push((channel, key.min(127) as u8, -1.0, 0));
         }
+    }
+
+    /// Release only the live note belonging to this input token.
+    pub fn note_off_tagged(&mut self, channel: usize, key: u16, token: u64) {
+        self.release_live_note(channel, key, Some(token));
+    }
+
+    fn release_live_note(&mut self, channel: usize, key: u16, token: Option<u64>) {
+        let mut released = 0;
+        for v in self
+            .keyboard_voices
+            .iter_mut()
+            .filter(|v| v.channel == channel && u16::from(v.key) == key && v.held && v.token == token)
+        {
+            v.held = false;
+            released += 1;
+            self.keyboard_events.push(notes::Event { voice: Some(v.id), ..notes::Event::off(channel, 0, v.key) });
+        }
         let fade = (f64::from(self.rate) * RELEASE_SECONDS) as u32;
         let vol_env = self.channels.get(channel).is_some_and(|c| c.vol_env.is_some());
         for v in &mut self.voices {
-            if v.channel == channel && v.live == Some(key) && v.release.is_none() && v.off.is_none() {
+            if v.channel == channel
+                && v.live == Some(key)
+                && v.live_token == token
+                && v.release.is_none()
+                && v.off.is_none()
+            {
+                released += 1;
                 if vol_env {
                     // The volume envelope's release ends the note.
                     v.off = Some(v.age);
@@ -327,7 +383,15 @@ impl Engine {
                 }
             }
         }
-        self.sounding.retain(|&(c, k, end)| !(c == channel && k == key && end == u64::MAX));
+        // The sounding list has one entry per live note. Preserve entries belonging to other inputs.
+        self.sounding.retain(|&(c, k, end)| {
+            if released > 0 && c == channel && k == key && end == u64::MAX {
+                released -= 1;
+                false
+            } else {
+                true
+            }
+        });
     }
 
     pub fn sample_rate(&self) -> u32 {

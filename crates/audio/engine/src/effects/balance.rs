@@ -203,7 +203,7 @@ impl Effect for Balance {
         let n = buf.len() / 2;
         let lim = self.limit;
         let [mut ll, mut rr, mut rl, mut lr] = std::array::from_fn(|k| self.gains[k].block(self.target[k], n, lim));
-        for f in buf.chunks_exact_mut(2) {
+        for f in buf.as_chunks_mut::<2>().0 {
             let (a, b, c, d) = (ll.next(), rr.next(), rl.next(), lr.next());
             let (x, y) = (f[0], f[1]);
             f[0] = a * x + c * y;

@@ -60,15 +60,18 @@ pub(super) struct ParamAuto {
 }
 
 impl ParamAuto {
-    pub fn new(any: bool) -> Self {
+    /// Reserve for every project target and each sampled point of a parameter
+    /// curve in the longest tick. This runs while the engine is being built.
+    pub fn new(targets: usize, curves: usize, max_frames: usize) -> Self {
+        let events = targets.saturating_add(curves.saturating_mul(max_frames.div_ceil(PARAM_STEP)));
         ParamAuto {
-            events: Vec::with_capacity(256),
-            last: Vec::with_capacity(16),
-            done: Vec::with_capacity(16),
-            any,
-            ticks: Vec::with_capacity(16),
-            last_tick: Vec::with_capacity(16),
-            points: Vec::with_capacity(16),
+            events: Vec::with_capacity(events),
+            last: Vec::with_capacity(targets),
+            done: Vec::with_capacity(curves),
+            any: curves != 0,
+            ticks: Vec::with_capacity(targets),
+            last_tick: Vec::with_capacity(targets),
+            points: Vec::with_capacity(targets),
         }
     }
 
@@ -88,7 +91,8 @@ impl ParamAuto {
 
     /// This tick's points for the other plugins, at the tick's first frame; then they are done.
     fn point_events(&mut self) {
-        for (target, level) in std::mem::take(&mut self.points) {
+        for i in 0..self.points.len() {
+            let (target, level) = self.points[i];
             let (dest, index) = match target {
                 Target::ChannelParam(c, k) => (Dest::Channel(usize::from(c)), k),
                 Target::SlotParam(t, s, k) => (Dest::Slot(usize::from(t), usize::from(s)), k),
@@ -100,6 +104,7 @@ impl ParamAuto {
             }
             self.events.push(ParamEvent { dest, offset: 0, index: u32::from(index), value: level });
         }
+        self.points.clear();
     }
 
     /// Values are sent again from scratch (after a seek: the plugin gets the value at the new position).

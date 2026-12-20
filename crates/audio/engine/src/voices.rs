@@ -23,7 +23,7 @@ struct Entry {
 }
 
 /// The voices of one instance, oldest first.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct VoiceLedger {
     voices: Vec<Entry>,
     /// The instrument has reported a voice end: its released voices last until reported (§2.4).
@@ -36,7 +36,24 @@ pub struct VoiceLedger {
 
 impl Default for VoiceLedger {
     fn default() -> Self {
-        VoiceLedger { voices: Vec::with_capacity(64), reports: false, capacity: None, tail: DEFAULT_TAIL_SECONDS }
+        // Note events arrive on the audio thread. Reserve the entire bounded ledger before playback.
+        VoiceLedger {
+            voices: Vec::with_capacity(MAX_VOICES),
+            reports: false,
+            capacity: None,
+            tail: DEFAULT_TAIL_SECONDS,
+        }
+    }
+}
+
+impl Clone for VoiceLedger {
+    fn clone(&self) -> Self {
+        let mut copy = Self::default();
+        copy.voices.extend_from_slice(&self.voices);
+        copy.reports = self.reports;
+        copy.capacity = self.capacity;
+        copy.tail = self.tail;
+        copy
     }
 }
 
@@ -65,12 +82,12 @@ impl VoiceLedger {
 
     /// A note on: a new voice.
     pub fn start(&mut self, key: u8, id: i32) {
-        self.voices.push(Entry { key, id, left: None });
         let limit = self.capacity.unwrap_or(MAX_VOICES).min(MAX_VOICES);
-        if self.voices.len() > limit {
-            let extra = self.voices.len() - limit;
+        if self.voices.len() >= limit {
+            let extra = self.voices.len() + 1 - limit;
             self.voices.drain(..extra);
         }
+        self.voices.push(Entry { key, id, left: None });
     }
 
     fn release_left(&self) -> f64 {
@@ -178,6 +195,20 @@ impl VoiceLedger {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn note_events_never_grow_the_prepared_ledger() {
+        let original = VoiceLedger::new();
+        for mut ledger in [original.clone(), original] {
+            let allocation = ledger.voices.as_ptr();
+            for id in 0..(MAX_VOICES * 3) {
+                ledger.start((id % 128) as u8, id as i32);
+                assert_eq!(ledger.voices.as_ptr(), allocation);
+            }
+            assert_eq!(ledger.count(), MAX_VOICES);
+            assert_eq!(ledger.voices[0].id, (MAX_VOICES * 2) as i32);
+        }
+    }
 
     #[test]
     fn released_voices_ring_for_the_tail_without_reports() {
