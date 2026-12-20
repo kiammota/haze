@@ -8,6 +8,7 @@ import argparse
 
 from eng.scripts.build.command import add_cargo_options, cargo_command
 from eng.scripts.common.runner import Step, python_module, run_steps
+from eng.scripts.test.environment import NO_MODAL
 
 
 def main(argv=None):
@@ -29,5 +30,5 @@ def main(argv=None):
         steps.append(Step("syntax", python_module("eng.scripts.validation.syntax")))
         steps.append(Step("python", python_module("unittest", "discover", "-s", "eng/tests", "-p", "test_*.py")))
     if args.suite in ("all", "rust"):
-        steps.append(Step("rust", rust))
+        steps.append(Step("rust", rust, env=NO_MODAL))
     return run_steps(steps, label="test", timeout=args.timeout, report_path=args.report)

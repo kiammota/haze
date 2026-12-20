@@ -5,23 +5,22 @@
 
 """Writes a release channel's manifest (`nightly.json` or `stable.json`) for Haze's updater
 (`crates/updater`, whose `manifest` module reads it): the release's version, commit and changes, and per platform the
-program to download, with its size and SHA-256. The release workflow signs it with minisign.
+program to download, with its size and SHA-256. The release workflow signs it with minisign. Other downloads
+are also fingerprinted in `downloads`, which older updater versions ignore.
 
     manifest.py --channel nightly --version 2026.11.7.1 --commit <sha> --repo owner/name --tag nightly-2026.11.7.1 \\
         --notes generated-notes.md --dist dist --out dist/nightly.json
 
-The programs are found in `dist` by their published names (names.py), per platform as Rust names it. The
-installers and plugin downloads are not programs to update and are left out. The notes are GitHub's generated release
-notes, one pull request a line.
+The files are found in `dist` by their published names (names.py). The notes are GitHub's generated release notes,
+one pull request a line.
 """
 
 import argparse
 import datetime
 import hashlib
 import json
-import os
 import re
-import sys
+from pathlib import Path
 
 from eng.scripts.release import names
 
@@ -48,18 +47,39 @@ def programs(channel, version):
     return {p: files["program"] for p, files in names.published(channel, version).items()}
 
 
-def assets(dist, channel, version, base):
-    found = {}
-    for platform, name in programs(channel, version).items():
-        path = os.path.join(dist, name)
-        if not os.path.isfile(path):
-            continue
-        h = hashlib.sha256()
-        with open(path, "rb") as f:
-            for chunk in iter(lambda: f.read(1 << 20), b""):
-                h.update(chunk)
-        found[platform] = {"url": f"{base}/{name}", "size": os.path.getsize(path), "sha256": h.hexdigest()}
-    return found
+def download_names(channel, version):
+    patterns = {"stable": r"[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[1-9][0-9]*)?",
+                "nightly": r"[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+"}
+    if channel not in patterns or not re.fullmatch(patterns[channel], version):
+        raise ValueError("Invalid release channel or version")
+    return {name for files in names.published(channel, version).values() for name in files.values() if name} | {
+        "LICENSE", "THIRD-PARTY-NOTICES.txt",
+    }
+
+
+def sha256(path):
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def fingerprints(dist, channel, version):
+    """Fingerprint all published files, excluding the manifest and its signature."""
+    result = {}
+    for name in sorted(download_names(channel, version)):
+        path = Path(dist) / name
+        if path.is_symlink() or not path.is_file() or not path.stat().st_size:
+            raise ValueError(f"Missing, empty or non-regular download: {name}")
+        result[name] = {"size": path.stat().st_size, "sha256": sha256(path)}
+    return result
+
+
+def assets(dist, channel, version, base, *, downloads=None):
+    downloads = fingerprints(dist, channel, version) if downloads is None else downloads
+    return {platform: {"url": f"{base}/{name}", **downloads[name]}
+            for platform, name in programs(channel, version).items()}
 
 
 def main():
@@ -67,14 +87,15 @@ def main():
     for arg in ("channel", "version", "commit", "repo", "tag", "notes", "dist", "out"):
         p.add_argument("--" + arg, required=True)
     a = p.parse_args()
-    if a.channel not in ("nightly", "stable"):
-        sys.exit(f"unknown channel {a.channel!r}")
+    try:
+        downloads = fingerprints(a.dist, a.channel, a.version)
+    except (OSError, ValueError) as error:
+        p.error(str(error))
     with open(a.notes, encoding="utf-8") as f:
         changes = notes(f.read())
     page = f"https://github.com/{a.repo}/releases/tag/{a.tag}"
-    found = assets(a.dist, a.channel, a.version, f"https://github.com/{a.repo}/releases/download/{a.tag}")
-    if not found:
-        sys.exit(f"none of the programs in {a.dist}: {', '.join(programs(a.channel, a.version).values())}")
+    found = assets(a.dist, a.channel, a.version, f"https://github.com/{a.repo}/releases/download/{a.tag}",
+                   downloads=downloads)
     manifest = {
         "channel": a.channel,
         "version": a.version,
@@ -83,6 +104,7 @@ def main():
         "page": page,
         "notes": changes,
         "assets": found,
+        "downloads": downloads,
     }
     with open(a.out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(manifest, f, indent=2)

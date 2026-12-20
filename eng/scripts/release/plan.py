@@ -49,8 +49,8 @@ def make_plan(env, cwd: Path, now=None):
     skip = False
     if ref.startswith("refs/tags/"):
         channel, tag = "stable", name
-        if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
-            raise PlanError(f"{tag} is not a release tag: expected vMAJOR.MINOR.PATCH")
+        if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[1-9][0-9]*)?", tag):
+            raise PlanError(f"{tag} is not a release tag: expected vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-rc.N")
         version = tag[1:]
         workspace = workspace_version(cwd)
         if version != workspace:
@@ -58,7 +58,17 @@ def make_plan(env, cwd: Path, now=None):
         if not dry_run and git(cwd, "merge-base", "--is-ancestor", sha, "origin/main", optional=True)[1]:
             raise PlanError(f"{tag} is not on main")
         tags = git(cwd, "tag", "-l", "v*.*.*", "--sort=-v:refname")[0].splitlines()
-        previous = next((item for item in tags if item != tag), "")
+        # Stable releases compare with stable releases. An RC may compare with
+        # the previous RC of the same version, or the last stable release.
+        stable = [item for item in tags if re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", item) and item != tag]
+        rc = re.fullmatch(r"(v[0-9]+\.[0-9]+\.[0-9]+)-rc\.([1-9][0-9]*)", tag)
+        earlier_rc = []
+        if rc:
+            for item in tags:
+                match = re.fullmatch(re.escape(rc.group(1)) + r"-rc\.([1-9][0-9]*)", item)
+                if match and int(match.group(1)) < int(rc.group(2)):
+                    earlier_rc.append((int(match.group(1)), item))
+        previous = max(earlier_rc)[1] if earlier_rc else next(iter(stable), "")
     else:
         if ref != "refs/heads/main" and not dry_run:
             raise PlanError(f"Nightlies are built from main (this run is on {ref})")

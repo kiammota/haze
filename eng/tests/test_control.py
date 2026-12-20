@@ -46,7 +46,7 @@ class ControlTests(unittest.TestCase):
             Control.connect(ProcessAlive(), port, 0.2, 1)
 
     def test_exited_process_is_reported(self):
-        process = subprocess.Popen([sys.executable, "-c", "raise SystemExit(3)"])
+        process = subprocess.Popen([sys.executable, "-c", "raise SystemExit(3)"], stdin=subprocess.DEVNULL)
         process.wait(timeout=5)
         with self.assertRaisesRegex(RuntimeError, "exited"):
             Control.connect(process, 1, 1, 1)

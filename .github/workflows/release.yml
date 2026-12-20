@@ -5,7 +5,8 @@
 #   nightly-<version>. The pre-release "nightly" only holds nightly.json, which points the updater at the newest one;
 #   the oldest nightlies beyond KEEP_NIGHTLIES are deleted. The schedule only runs with the repository variable
 #   NIGHTLIES set to "on".
-# - Tagged: a pushed tag vMAJOR.MINOR.PATCH, on main and matching the workspace's version in Cargo.toml. Its release
+# - Tagged: a pushed tag vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-rc.N, on main and matching Cargo.toml. Stable releases
+#   are published as latest. RCs remain pre-releases and never move the latest pointer. Stable releases
 #   holds stable.json; GitHub's "latest" release is the newest one. A 0.x version is an alpha.
 #
 # Run workflow with "dry run" builds and packages everything and signs the manifest, then keeps the lot as the run's
@@ -79,8 +80,8 @@ jobs:
           PUBLIC: ${{ vars.MINISIGN_PUBLIC_KEY }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          if [ -z "$PUBLIC" ] || { [ "$DRY_RUN" = true ] && [ -z "$SECRET" ]; }; then
-            echo "::error::Set MINISIGN_PUBLIC_KEY and, for dry runs, MINISIGN_SECRET_KEY (docs/releasing.md)"
+          if [ -z "$PUBLIC" ] || { { [ "$DRY_RUN" = true ] || [[ "$GITHUB_REF_NAME" == *-rc.* ]]; } && [ -z "$SECRET" ]; }; then
+            echo "::error::Set MINISIGN_PUBLIC_KEY and, for dry runs and RCs, MINISIGN_SECRET_KEY"
             exit 1
           fi
 
@@ -95,7 +96,7 @@ jobs:
   build:
     name: ${{ matrix.name }}
     needs: plan
-    if: needs.plan.outputs.skip != 'true' && inputs.dry_run == true
+    if: needs.plan.outputs.skip != 'true' && (inputs.dry_run == true || contains(needs.plan.outputs.version, '-rc.'))
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: true
@@ -131,7 +132,7 @@ jobs:
 
       - name: Install Linux packages
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libjack-jackd2-dev libwayland-dev libclang-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libjack-jackd2-dev libwayland-dev libclang-dev pkg-config xvfb xauth libx11-6 libgl1-mesa-dri mesa-vulkan-drivers libxkbcommon-x11-0
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -191,6 +192,18 @@ jobs:
       - name: Assemble release downloads
         run: python -m eng package assemble --platform "$PLATFORM" --channel "$HAZE_CHANNEL" --version "$HAZE_VERSION" --output dist
 
+      - name: Validate Linux downloads
+        if: runner.os == 'Linux'
+        run: python -m eng.scripts.package.linux_validate --directory dist --version "$HAZE_VERSION" --channel "$HAZE_CHANNEL" --reference target/release/haze
+
+      - name: Validate native installers and audio
+        if: runner.os != 'Linux'
+        run: |
+          reference=target/release/haze
+          [ "$RUNNER_OS" != Windows ] || reference="$reference.exe"
+          python -m eng.scripts.package.native_validate --directory dist --platform "$PLATFORM" \
+            --version "$HAZE_VERSION" --channel "$HAZE_CHANNEL" --reference "$reference"
+
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.platform }}
@@ -219,7 +232,7 @@ jobs:
           python-version: '3.12'
 
       - uses: actions/download-artifact@v4
-        if: inputs.dry_run
+        if: inputs.dry_run || contains(needs.plan.outputs.version, '-rc.')
         with:
           path: dist
           merge-multiple: true
@@ -227,10 +240,12 @@ jobs:
       # A nightly's zips say Nightly and their platform: Haze-Nightly-Plugins-Windows-x64.zip and so on
       # (eng/scripts/release/names.py).
       - name: Name the downloads
-        if: inputs.dry_run
+        if: inputs.dry_run || contains(needs.plan.outputs.version, '-rc.')
         run: python3 -m eng.scripts.release.names rename dist "$CHANNEL" "$VERSION" && ls -l dist
 
       - name: Release notes
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
           # The first build on a channel has nothing to compare with: GitHub would list every pull request there has been.
@@ -258,11 +273,32 @@ jobs:
                   fields[f"{p.split('-')[0].upper()}_{kind.upper()}"] = name or ""
           for k, v in fields.items():
               text = text.replace("{" + k + "}", v)
+          if (os.environ.get("DRY_RUN") != "true" and os.environ["CHANNEL"] == "stable"
+                  and "-rc." not in os.environ["VERSION"]):
+              text += (
+                  "\n### Validation\n\n"
+                  f"The Linux, Windows and macOS CI jobs passed for commit `{os.environ['SHA']}`. "
+                  "The published downloads match the signed, engineering-validated candidate.\n\n"
+              )
+          archive = names.published(os.environ["CHANNEL"], os.environ["VERSION"])["linux-x86_64"]["archive"]
+          text += (
+              "\n### Linux runtime and first test\n\n"
+              "Haze needs glibc, libgcc, ALSA, an X11 or Wayland display and xkbcommon. "
+              "Hardware graphics can use the Vulkan loader and a working driver, such as Mesa "
+              "on supported hardware. Software presentation is available as a fallback. "
+              "XWayland is needed for X11 plugin windows on Wayland. Shared audio uses PulseAudio "
+              "or PipeWire's PulseAudio service. JACK is optional for JACK mode. AppImage execution "
+              "may also require FUSE 2. The portable archive can be used without FUSE.\n\n"
+              f"Extract `{archive}` in an empty directory. In the extracted directory, run "
+              "`ldd bin/haze` and check for missing libraries, then start `bin/haze`. Open a project, "
+              "play it, export a short WAV and check the audio. Test your audio and MIDI devices "
+              "and any third-party plugins on the target machine.\n"
+          )
           print(text)
           PY
 
       - name: Manifest
-        if: inputs.dry_run
+        if: inputs.dry_run || contains(needs.plan.outputs.version, '-rc.')
         env:
           MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
           MINISIGN_PUBLIC_KEY: ${{ vars.MINISIGN_PUBLIC_KEY }}
@@ -274,6 +310,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq minisign
           key="$RUNNER_TEMP/minisign.key"
           umask 077
+          trap 'rm -f "$key"' EXIT
           printf '%s\n' "$MINISIGN_SECRET_KEY" >"$key"
           minisign -S -s "$key" -m "dist/$CHANNEL.json" -t "haze $CHANNEL $VERSION"
           rm -f "$key"
@@ -283,26 +320,49 @@ jobs:
           cat "dist/$CHANNEL.json"
 
       - name: Verify packaged downloads and signature
-        if: inputs.dry_run
+        if: inputs.dry_run || contains(needs.plan.outputs.version, '-rc.')
         env:
           MINISIGN_PUBLIC_KEY: ${{ vars.MINISIGN_PUBLIC_KEY }}
         run: python3 -m eng package integrity --directory dist --channel "$CHANNEL" --version "$VERSION" --commit "$SHA"
 
       - name: Require release validation
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !inputs.dry_run && !contains(needs.plan.outputs.version, '-rc.') }}
         env:
           HAZE_VALIDATION_RUN_ID: ${{ vars.HAZE_VALIDATION_RUN_ID }}
           MINISIGN_PUBLIC_KEY: ${{ vars.MINISIGN_PUBLIC_KEY }}
         run: |
           set -euo pipefail
+          # An explicit run remains supported. Otherwise find the successful
+          # validation of this exact commit, channel and version.
           if [ -z "$HAZE_VALIDATION_RUN_ID" ]; then
-            echo "::error::Set HAZE_VALIDATION_RUN_ID to a successful engineering validation run"
-            exit 1
+            mkdir -p "$RUNNER_TEMP/release-validation"
+            while read -r candidate; do
+              [ -n "$candidate" ] || continue
+              candidate_dir=$(mktemp -d)
+              if gh run download "$candidate" --name release-validation --dir "$candidate_dir" &&
+                python3 - "$candidate_dir/release.json" "$CHANNEL" "$VERSION" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as f:
+              report = json.load(f)
+          sys.exit(report.get("context") != {"channel": sys.argv[2], "version": sys.argv[3]})
+          PY
+              then
+                cp -a "$candidate_dir/." "$RUNNER_TEMP/release-validation/"
+                HAZE_VALIDATION_RUN_ID="$candidate"
+                rm -rf "$candidate_dir"
+                break
+              fi
+              rm -rf "$candidate_dir"
+            done < <(gh run list --workflow eng-validation.yml --commit "$SHA" --event workflow_dispatch \
+              --status success --limit 100 --json databaseId --jq '.[].databaseId')
           fi
+          test -n "$HAZE_VALIDATION_RUN_ID" || { echo "::error::No successful engineering validation for this commit and version"; exit 1; }
           test "$(gh run view "$HAZE_VALIDATION_RUN_ID" --json headSha --jq .headSha)" = "$SHA"
           test "$(gh run view "$HAZE_VALIDATION_RUN_ID" --json conclusion --jq .conclusion)" = success
           test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$HAZE_VALIDATION_RUN_ID" --jq .path)" = ".github/workflows/eng-validation.yml"
-          gh run download "$HAZE_VALIDATION_RUN_ID" --name release-validation --dir "$RUNNER_TEMP/release-validation"
+          if [ ! -f "$RUNNER_TEMP/release-validation/release.json" ]; then
+            gh run download "$HAZE_VALIDATION_RUN_ID" --name release-validation --dir "$RUNNER_TEMP/release-validation"
+          fi
           sudo apt-get update -qq && sudo apt-get install -y -qq minisign
           python3 -m eng release gate --report "$RUNNER_TEMP/release-validation/release.json" \
             --artifacts "$RUNNER_TEMP/release-validation/dist" --commit "$SHA" --channel "$CHANNEL" --version "$VERSION"
@@ -326,6 +386,30 @@ jobs:
             dist/*
             ${{ runner.temp }}/notes.md
 
+      - name: Require exact main CI
+        if: ${{ !inputs.dry_run && needs.plan.outputs.channel == 'stable' }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$SHA"
+          python3 -m eng.scripts.release.ci --repo "$GITHUB_REPOSITORY" --sha "$SHA"
+
+      - name: Require missing strict evidence for an RC
+        if: ${{ !inputs.dry_run && contains(needs.plan.outputs.version, '-rc.') }}
+        run: |
+          set -euo pipefail
+          python3 -c 'import os; from pathlib import Path; from eng.scripts.release.candidate import files; files(Path("dist"), os.environ["CHANNEL"], os.environ["VERSION"])'
+          python3 -m eng.scripts.release.rc_evidence --repo "$GITHUB_REPOSITORY" --sha "$SHA" --version "$VERSION"
+          cat >> "$RUNNER_TEMP/notes.md" <<'EOF'
+
+          ### Release candidate validation
+
+          Linux, Windows and macOS CI passed for the exact release commit. The hosted builds
+          and artifact integrity checks passed, including the Linux package smoke test.
+          The blocker is the absence of a successful strict engineering validation artifact
+          for this commit and RC version. Native hardware, third-party plugins and GPU
+          evidence remain unverified by that gate. This is a prerelease.
+          EOF
+
       - name: Publish the release
         if: ${{ !inputs.dry_run }}
         run: |
@@ -333,8 +417,14 @@ jobs:
           if [ "$CHANNEL" = stable ]; then
             title="Haze $VERSION"
             case "$VERSION" in 0.*) title="$title (alpha)" ;; esac
-            # Not a GitHub pre-release, alpha or not: the updater finds it as GitHub's "latest" release.
-            gh release create "$TAG" "$RUNNER_TEMP/release-validation/dist/"* --verify-tag --latest --title "$title" --notes-file "$RUNNER_TEMP/notes.md"
+            if [[ "$VERSION" == *-rc.* ]]; then
+              gh release create "$TAG" dist/* --verify-tag --prerelease --latest=false \
+                --title "$title" --notes-file "$RUNNER_TEMP/notes.md"
+            else
+              # The updater finds stable releases as GitHub's "latest".
+              gh release create "$TAG" "$RUNNER_TEMP/release-validation/dist/"* --verify-tag --latest \
+                --title "$title" --notes-file "$RUNNER_TEMP/notes.md"
+            fi
           else
             gh release create "$TAG" "$RUNNER_TEMP/release-validation/dist/"* --target "$SHA" --prerelease --latest=false \
               --title "Haze nightly $VERSION" --notes-file "$RUNNER_TEMP/notes.md"

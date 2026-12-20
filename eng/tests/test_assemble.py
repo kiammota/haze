@@ -23,6 +23,13 @@ class AssembleTests(unittest.TestCase):
         (self.root / "eng/config/plugins.json").write_text(json.dumps({"plugins": [{"name": "Example"}]}))
         (self.root / "eng/packaging").mkdir()
         (self.root / "eng/packaging/plugins-readme.txt").write_text("readme")
+        icons = self.root / "crates/ui/app/assets"
+        icons.mkdir(parents=True)
+        (icons / "haze.desktop").write_text("[Desktop Entry]\nName=Haze\nIcon=haze\nStartupWMClass=haze\n")
+        (icons / "haze-desktop.png").write_bytes(b"icon")
+        runtime = self.root / "assets/nested"
+        runtime.mkdir(parents=True)
+        (runtime / "Resource [001].bin").write_bytes(b"resource")
         for name in ("LICENSE", "THIRD-PARTY-NOTICES.txt"):
             (self.root / name).write_text(name)
         self.target = self.root / "target"
@@ -61,6 +68,11 @@ class AssembleTests(unittest.TestCase):
                     archive = next(path for path in files if path.name.endswith(".tar.gz"))
                     with tarfile.open(archive) as tar:
                         self.assertEqual(tar.extractfile("Haze-1.0.0-linux-x86_64/bin/haze").read(), b"program")
+                        self.assertEqual(tar.extractfile("Haze-1.0.0-linux-x86_64/share/icons/hicolor/256x256/apps/haze.png").read(), b"icon")
+                        self.assertIn(b"Name=Haze", tar.extractfile(
+                            "Haze-1.0.0-linux-x86_64/share/applications/haze.desktop").read())
+                        self.assertEqual(tar.extractfile(
+                            "Haze-1.0.0-linux-x86_64/share/haze/nested/Resource [001].bin").read(), b"resource")
                 if host != "macos-aarch64":
                     archive = next(path for path in files if path.suffix == ".zip")
                     with zipfile.ZipFile(archive) as z:

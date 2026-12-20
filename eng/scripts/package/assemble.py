@@ -58,7 +58,7 @@ def zip_tree(source, output):
         add(archive, source)
 
 
-def linux_archive(program, output, version, root):
+def linux_archive(program, output, version, root, channel="stable"):
     with tempfile.TemporaryDirectory(prefix="haze-linux-") as temporary:
         tree = Path(temporary) / f"Haze-{version}-linux-x86_64"
         (tree / "bin").mkdir(parents=True)
@@ -66,6 +66,7 @@ def linux_archive(program, output, version, root):
         (tree / "bin/haze").chmod(0o755)
         for name in ("LICENSE", "THIRD-PARTY-NOTICES.txt"):
             shutil.copy2(root / name, tree / name)
+        appimage.stage_desktop(tree, version, channel, root / "crates/ui/app/assets")
         appimage.copy_runtime_assets(root / "assets", tree / "share/haze")
         with tarfile.open(output, "w:gz") as archive:
             archive.add(tree, arcname=tree.name)
@@ -116,8 +117,9 @@ def assemble(host, channel, version, output, *, root=ROOT, target=None, run=run_
                               root=root, packaging=root / "eng/packaging/windows")
             else:
                 appimage.build_appimage(program, version, downloads / names["program"], channel, run=run,
-                                        assets=root / "crates/ui/app/assets", runtime_assets=root / "assets")
-                linux_archive(program, downloads / names["archive"], version, root)
+                                        assets=root / "crates/ui/app/assets", runtime_assets=root / "assets",
+                                        license_root=root)
+                linux_archive(program, downloads / names["archive"], version, root, channel)
         expected = {name for name in names.values() if name}
         if {path.name for path in downloads.iterdir() if path.is_file()} != expected:
             raise ValueError("Packaging did not produce all expected downloads")

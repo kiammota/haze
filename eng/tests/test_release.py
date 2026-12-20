@@ -15,6 +15,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from eng.scripts.common.process import ROOT, capture
+from eng.scripts.release.names import built
 from eng.scripts.release.plan import PlanError, make_plan
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -88,6 +89,22 @@ class ReleaseTests(unittest.TestCase):
             self.plan(TAG)
         self.assertEqual(self.plan({**TAG, "DRY_RUN": "true"})["channel"], "stable")
 
+    def test_release_candidate_tags_match_workspace_and_previous_rc(self):
+        manifest = self.repo / "Cargo.toml"
+        manifest.write_text(manifest.read_text(encoding="utf-8").replace("0.1.0", "1.0.0-rc.2"), encoding="utf-8")
+        self.git("add", "Cargo.toml")
+        self.git("commit", "-qm", "candidate version")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("tag", "v0.1.0")
+        self.git("tag", "v1.0.0-rc.1")
+        self.git("tag", "v1.0.0-rc.2")
+        env = {"GITHUB_REF": "refs/tags/v1.0.0-rc.2", "GITHUB_REF_NAME": "v1.0.0-rc.2"}
+        plan = self.plan(env)
+        self.assertEqual((plan["channel"], plan["version"], plan["previous"]),
+                         ("stable", "1.0.0-rc.2", "v1.0.0-rc.1"))
+        with self.assertRaises(PlanError):
+            self.plan({"GITHUB_REF": "refs/tags/v1.0.0-rc.0", "GITHUB_REF_NAME": "v1.0.0-rc.0"})
+
     def test_cli_writes_github_output(self):
         output = self.root / "output"
         env = dict(os.environ, **MAIN, PYTHONPATH=str(ROOT), GITHUB_OUTPUT=str(output))
@@ -107,9 +124,8 @@ class ReleaseTests(unittest.TestCase):
             with self.subTest(channel=channel):
                 dist = self.root / channel
                 dist.mkdir()
-                stem = "Haze" if channel == "stable" else "HazeNightly"
-                files = (f"{stem}.exe", f"{stem}.AppImage", f"Haze-{version}-macos-aarch64.zip",
-                         f"{stem}.msi", f"{stem}.dmg", f"Haze-Plugins-{version}-windows-x86_64.zip", "LICENSE")
+                files = {name for platform in built(channel, version).values()
+                         for name in platform.values() if name} | {"LICENSE", "THIRD-PARTY-NOTICES.txt"}
                 for name in files:
                     (dist / name).write_bytes(b"fixture")
                 result = capture([sys.executable, "-m", "eng.scripts.release.names",

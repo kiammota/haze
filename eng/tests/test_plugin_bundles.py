@@ -10,10 +10,17 @@ import unittest
 from pathlib import Path
 
 from eng.scripts.common.process import ROOT
-from eng.scripts.package.plugins import build_plugins, bundle_layout, plugin_config
+from eng.scripts.package.plugins import build_plugins, bundle_layout, plugin_config, plugin_plist
 
 
 class PluginBundleTests(unittest.TestCase):
+    def test_release_candidate_bundle_versions_are_numeric(self):
+        info = plugin_plist("test-plugin", "Test Plugin", "clap", "1.0.0-rc.2")
+        self.assertEqual(info["CFBundleShortVersionString"], "1.0.0")
+        self.assertEqual(info["CFBundleVersion"], "1.0.0")
+        with self.assertRaises(ValueError):
+            plugin_plist("test-plugin", "Test Plugin", "clap", "invalid")
+
     def test_config_covers_all_distributed_plugins(self):
         expected = {}
         for manifest in (ROOT / "plugins").glob("*/Cargo.toml"):

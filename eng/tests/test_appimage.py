@@ -28,6 +28,9 @@ class AppImageTests(unittest.TestCase):
             assets.mkdir()
             (assets / "haze-desktop.png").write_bytes(b"icon")
             (assets / "haze.desktop").write_text("[Desktop Entry]\nName=Haze\nIcon=haze\nStartupWMClass=haze\n")
+            runtime = root / "runtime"
+            (runtime / "nested").mkdir(parents=True)
+            (runtime / "nested/Resource [001].bin").write_bytes(b"resource")
             program = root / "haze"
             program.write_bytes(b"executable")
             output = root / "out.AppImage"
@@ -45,9 +48,12 @@ class AppImageTests(unittest.TestCase):
                 desktop = (appdir / "haze-nightly.desktop").read_text()
                 self.assertEqual(desktop, (appdir / "usr/share/applications/haze-nightly.desktop").read_text())
                 self.assertIn("Name=Haze Nightly", desktop)
+                self.assertEqual((appdir / "usr/share/haze/nested/Resource [001].bin").read_bytes(), b"resource")
+                self.assertTrue((appdir / "usr/share/licenses/haze/LICENSE").is_file())
                 Path(out).write_bytes(b"image")
 
-            self.assertEqual(build_appimage(program, "1", output, "nightly", run=fake_tool, assets=assets), output)
+            self.assertEqual(build_appimage(program, "1", output, "nightly", run=fake_tool, assets=assets,
+                                            runtime_assets=runtime), output)
             self.assertEqual(output.read_bytes(), b"image")
             self.assertFalse(staging[0].exists())
 

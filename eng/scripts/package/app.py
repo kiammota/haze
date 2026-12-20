@@ -15,6 +15,7 @@ from eng.scripts.common.config import target_directory, workspace_version
 from eng.scripts.common.files import remove_path
 from eng.scripts.common.native import cli_error, require_platform, run_native
 from eng.scripts.common.process import ROOT
+from eng.scripts.package.bundle_version import bundle_version
 
 
 def identity(channel):
@@ -24,11 +25,11 @@ def identity(channel):
 
 
 def info_plist(name, identifier, version):
-    short = ".".join(version.split("-", 1)[0].split("+", 1)[0].split(".")[:3])
+    short = bundle_version(version)
     return {
         "CFBundleName": name, "CFBundleDisplayName": name, "CFBundleExecutable": "haze",
         "CFBundleIdentifier": identifier, "CFBundleIconFile": "haze", "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": short, "CFBundleVersion": version, "CFBundleInfoDictionaryVersion": "6.0",
+        "CFBundleShortVersionString": short, "CFBundleVersion": short, "CFBundleInfoDictionaryVersion": "6.0",
         "LSApplicationCategoryType": "public.app-category.music", "LSMinimumSystemVersion": "11.0",
         "NSHighResolutionCapable": True,
         "NSMicrophoneUsageDescription": "Haze records and monitors your audio inputs on its mixer tracks.",

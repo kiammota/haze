@@ -21,10 +21,15 @@ class AppBundleTests(unittest.TestCase):
             self.assertEqual(identity(channel), (name, identifier, icon))
             info = info_plist(name, identifier, "2026.12.18.2")
             self.assertEqual(info["CFBundleShortVersionString"], "2026.12.18")
-            self.assertEqual(info["CFBundleVersion"], "2026.12.18.2")
+            self.assertEqual(info["CFBundleVersion"], "2026.12.18")
             self.assertEqual(info["CFBundleIconFile"], "haze")
             self.assertIn("NSMicrophoneUsageDescription", info)
             self.assertEqual(info["CFBundleDocumentTypes"][0]["CFBundleTypeExtensions"], ["flp"])
+
+    def test_release_candidate_bundle_versions_are_numeric(self):
+        info = info_plist("Haze", "io.github.kiammota.haze", "1.0.0-rc.2")
+        self.assertEqual(info["CFBundleShortVersionString"], "1.0.0")
+        self.assertEqual(info["CFBundleVersion"], "1.0.0")
 
     def test_native_pipeline_and_install(self):
         with tempfile.TemporaryDirectory() as directory:

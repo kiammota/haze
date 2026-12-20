@@ -19,10 +19,17 @@ PACKAGING = ROOT / "eng/packaging/windows"
 
 def msi_version(version, channel):
     if channel == "stable":
-        base = re.split(r"[-+]", version, maxsplit=1)[0]
-        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", base):
+        match = re.fullmatch(r"([0-9]+)\.([0-9]+)\.([0-9]+)(?:-rc\.([1-9][0-9]*))?", version)
+        if not match:
             raise ValueError(f"Invalid stable version: {version}")
-        return base
+        major, minor, patch = map(int, match.groups()[:3])
+        candidate = int(match.group(4)) if match.group(4) else None
+        # Windows Installer compares only three numeric components. Reserve
+        # two decimal digits per patch for RCs and the final release.
+        if major > 255 or minor > 255 or patch > 654 or (candidate is not None and candidate > 98):
+            raise ValueError(f"Version exceeds MSI limits: {version}")
+        build = patch * 100 + (candidate if candidate is not None else 99)
+        return f"{major}.{minor}.{build}"
     match = re.fullmatch(r"([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)", version)
     if not match:
         raise ValueError(f"Nightly version must be YEAR.MONTH.DAY.N: {version}")

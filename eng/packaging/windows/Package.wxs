@@ -48,7 +48,7 @@
   <Package Name="$(Name)" Manufacturer="Haze" Version="$(MsiVersion)" UpgradeCode="$(UpgradeCode)"
            Scope="perUser" Language="1033" Compressed="yes">
     <SummaryInformation Description="$(Name) $(Version)" />
-    <MajorUpgrade Schedule="afterInstallExecute" AllowSameVersionUpgrades="yes"
+    <MajorUpgrade Schedule="afterInstallExecute"
                   DowngradeErrorMessage="A newer [ProductName] is installed already. It updates itself: open it, and choose Check for updates in the Help menu." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 

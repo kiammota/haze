@@ -13,6 +13,8 @@ from eng.scripts.build.command import cargo_command
 from eng.scripts.common import runner
 from eng.scripts.profiling import gpu_evidence
 from eng.scripts.release.command import REQUIRED, verify_report
+from eng.scripts.test import command as test_command
+from eng.scripts.test.environment import NO_MODAL
 from eng.scripts.validation import evidence, profiles
 
 
@@ -40,6 +42,16 @@ class EngineeringTests(unittest.TestCase):
         steps = {s.name: s for s in profiles.make_steps(args, system="Linux", commit="abc")}
         self.assertFalse(steps["native_linux"].skip)
         self.assertIn("Xvfb", steps["native_linux"].requires)
+
+    def test_rust_tests_disable_native_plugin_modals_and_clippy_is_strict(self):
+        with patch.object(test_command, "run_steps") as run:
+            test_command.main(["--suite", "rust"])
+        self.assertEqual(run.call_args.args[0][0].env, NO_MODAL)
+        args = argparse.Namespace(profile="full", jobs=1, native_window=True)
+        steps = {step.name: step for step in profiles.make_steps(args, system="Windows")}
+        self.assertEqual(steps["rust_tests"].env, NO_MODAL)
+        self.assertEqual(steps["native_windows"].env["HAZE_PLUGIN_NO_MODAL"], "1")
+        self.assertEqual(steps["clippy"].command[-3:], ["--", "-D", "warnings"])
 
     def test_runner_distinguishes_failed_blocked_and_not_run(self):
         with tempfile.TemporaryDirectory() as directory:

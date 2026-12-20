@@ -18,6 +18,7 @@ from eng.scripts.common.config import target_directory, workspace_version
 from eng.scripts.common.files import remove_path
 from eng.scripts.common.native import cli_error, run_native
 from eng.scripts.common.process import ROOT
+from eng.scripts.package.bundle_version import bundle_version
 
 
 def plugin_config(root=ROOT):
@@ -55,12 +56,13 @@ def module_path(bundle, name, system, arch, suffix):
 
 
 def plugin_plist(package, name, extension, version):
+    numeric_version = bundle_version(version)
     return {
         "CFBundleDevelopmentRegion": "English", "CFBundleExecutable": name,
         "CFBundleIdentifier": f"org.lemonstudio.{package}.{extension}",
         "CFBundleInfoDictionaryVersion": "6.0", "CFBundleName": name, "CFBundleDisplayName": name,
         "CFBundlePackageType": "BNDL", "CFBundleSignature": "????",
-        "CFBundleShortVersionString": version, "CFBundleVersion": version, "NSHighResolutionCapable": True,
+        "CFBundleShortVersionString": numeric_version, "CFBundleVersion": numeric_version, "NSHighResolutionCapable": True,
     }
 
 

@@ -5,11 +5,13 @@
 """Run a filtered Rust test and require at least one test to execute."""
 
 import argparse
+import os
 import re
 import subprocess
 import sys
 
 from eng.scripts.common.process import capture
+from eng.scripts.test.environment import NO_MODAL
 
 
 def main(argv=None):
@@ -23,7 +25,7 @@ def main(argv=None):
     if args.ignored:
         command.append("--ignored")
     try:
-        result = capture(command, timeout=args.timeout)
+        result = capture(command, timeout=args.timeout, env=dict(os.environ, **NO_MODAL))
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
         print(error, file=sys.stderr)
         return 1

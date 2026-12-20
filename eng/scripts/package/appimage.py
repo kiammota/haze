@@ -32,33 +32,51 @@ def desktop_entry(source, version, name, icon):
 
 
 def copy_runtime_assets(source, destination):
-    kits = Path(source) / "haze-kits"
-    if kits.is_dir():
-        shutil.copytree(kits, Path(destination) / "haze-kits")
+    source = Path(source)
+    destination = Path(destination)
+    if source.exists() and not source.is_dir():
+        raise ValueError(f"Runtime assets must be a directory: {source}")
+    destination.mkdir(parents=True, exist_ok=True)
+    if source.exists():
+        shutil.copytree(source, destination, dirs_exist_ok=True)
 
 
-def build_appimage(program, version, output, channel="stable", *, run=run_native, assets=None, runtime_assets=None):
+def stage_desktop(prefix, version, channel, assets):
+    """Install the desktop entry and icon under a Linux prefix."""
+    icon_id, name = ("haze-nightly", "Haze Nightly") if channel == "nightly" else ("haze", "Haze")
+    applications = Path(prefix) / "share/applications"
+    icons = Path(prefix) / "share/icons/hicolor/256x256/apps"
+    for directory in (applications, icons):
+        directory.mkdir(parents=True, exist_ok=True)
+    desktop = desktop_entry((Path(assets) / "haze.desktop").read_text(encoding="utf-8"), version, name, icon_id)
+    (applications / f"{icon_id}.desktop").write_text(desktop, encoding="utf-8")
+    shutil.copyfile(Path(assets) / "haze-desktop.png", icons / f"{icon_id}.png")
+    (icons / f"{icon_id}.png").chmod(0o644)
+    return icon_id, desktop
+
+
+def build_appimage(program, version, output, channel="stable", *, run=run_native, assets=None, runtime_assets=None,
+                   license_root=ROOT):
     program = Path(program).resolve(strict=True)
     output = Path(output).resolve()
     assets = Path(assets) if assets else ROOT / "crates/ui/app/assets"
-    icon_id, name = ("haze-nightly", "Haze Nightly") if channel == "nightly" else ("haze", "Haze")
     with tempfile.TemporaryDirectory(prefix="haze-appimage-") as temporary:
         appdir = Path(temporary) / "Haze.AppDir"
         binary = appdir / "usr/bin/haze"
-        applications = appdir / "usr/share/applications"
-        icons = appdir / "usr/share/icons/hicolor/256x256/apps"
-        for directory in (binary.parent, applications, icons):
-            directory.mkdir(parents=True)
+        binary.parent.mkdir(parents=True)
+        icon_id, desktop = stage_desktop(appdir / "usr", version, channel, assets)
         copy_runtime_assets(runtime_assets or ROOT / "assets", appdir / "usr/share/haze")
+        licenses = appdir / "usr/share/licenses/haze"
+        licenses.mkdir(parents=True)
+        for name in ("LICENSE", "THIRD-PARTY-NOTICES.txt"):
+            shutil.copy2(Path(license_root) / name, licenses / name)
         shutil.copyfile(program, binary)
         binary.chmod(0o755)
-        for icon in (icons / f"{icon_id}.png", appdir / f"{icon_id}.png"):
-            shutil.copyfile(assets / "haze-desktop.png", icon)
-            icon.chmod(0o644)
+        icon = appdir / f"{icon_id}.png"
+        shutil.copyfile(assets / "haze-desktop.png", icon)
+        icon.chmod(0o644)
         (appdir / ".DirIcon").symlink_to(f"{icon_id}.png")
-        desktop = desktop_entry((assets / "haze.desktop").read_text(encoding="utf-8"), version, name, icon_id)
         (appdir / f"{icon_id}.desktop").write_text(desktop, encoding="utf-8")
-        (applications / f"{icon_id}.desktop").write_text(desktop, encoding="utf-8")
         # AppImage accepts an executable symlink as AppRun. The kernel runs the program directly.
         (appdir / "AppRun").symlink_to("usr/bin/haze")
         env = dict(os.environ, ARCH=platform.machine())

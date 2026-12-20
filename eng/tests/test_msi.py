@@ -11,11 +11,25 @@ from eng.scripts.package.msi import build_msi, msi_version
 
 class MsiTests(unittest.TestCase):
     def test_versions(self):
-        self.assertEqual(msi_version("1.2.3-beta+4", "stable"), "1.2.3")
+        self.assertEqual(msi_version("1.2.3", "stable"), "1.2.399")
         self.assertEqual(msi_version("2026.11.29.1", "nightly"), "26.11.2901")
         for version in ("2026.11.29.100", "2026.13.1.1", "not-a-version"):
             with self.subTest(version=version), self.assertRaises(ValueError):
                 msi_version(version, "nightly")
+
+    def test_release_candidate_ordering_and_legacy_upgrade(self):
+        def numeric(version):
+            return tuple(map(int, msi_version(version, "stable").split(".")))
+
+        self.assertGreater(numeric("0.1.0"), (0, 1, 0), "upgrade the legacy 0.1.0 installer")
+        versions = ["0.1.0", "0.1.1-rc.1", "0.1.1-rc.2", "0.1.1-rc.98", "0.1.1",
+                    "0.1.2-rc.1", "0.1.2", "1.0.0-rc.1", "1.0.0", "1.0.1-rc.1", "1.1.0"]
+        self.assertEqual(sorted(versions, key=numeric), versions)
+        self.assertEqual(numeric("255.255.654"), (255, 255, 65499))
+        for version in ("256.0.0", "1.256.0", "1.0.655", "1.0.0-rc.99", "1.0.0-rc.0",
+                        "1.2.3-beta+4", "1.2", "invalid"):
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                numeric(version)
 
     def test_build_defines_and_cleanup(self):
         with tempfile.TemporaryDirectory() as directory:

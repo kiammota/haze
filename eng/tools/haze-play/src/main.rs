@@ -128,7 +128,7 @@ where
     let mut stereo: Vec<f32> = Vec::with_capacity(8192);
     device
         .build_output_stream::<T, _, _>(
-            config.clone(),
+            *config,
             move |out: &mut [T], _| {
                 let frames = out.len() / channels;
                 stereo.resize(frames * 2, 0.0);

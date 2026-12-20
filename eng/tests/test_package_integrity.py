@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from eng.scripts.package import integrity
+from eng.scripts.release import manifest as release_manifest
 from eng.scripts.release.names import published
 
 
@@ -23,12 +24,14 @@ class PackageIntegrityTests(unittest.TestCase):
             (root / "eng/config").mkdir(parents=True)
             (root / "eng/config/plugins.json").write_text(json.dumps({"plugins": [{"name": "Example"}]}),
                                                           encoding="utf-8")
+            dist = root / "dist"
+            dist.mkdir()
             files = published("stable", "1.0.0")
             for downloads in files.values():
                 for kind, name in downloads.items():
                     if not name:
                         continue
-                    path = root / name
+                    path = dist / name
                     if name.endswith(".zip"):
                         with zipfile.ZipFile(path, "w") as archive:
                             if kind == "plugins":
@@ -50,19 +53,52 @@ class PackageIntegrityTests(unittest.TestCase):
                     elif name.endswith(".dmg"):
                         path.write_bytes(b"koly" + bytes(508))
             for name in ("LICENSE", "THIRD-PARTY-NOTICES.txt", "stable.json.minisig"):
-                (root / name).write_bytes(b"fixture")
-            manifest = {"channel": "stable", "version": "1.0.0", "commit": "abc", "assets": {}}
-            for platform, downloads in files.items():
-                program = root / downloads["program"]
-                manifest["assets"][platform] = {"size": program.stat().st_size, "sha256": integrity.sha256(program),
-                                                "url": "https://example.invalid/" + program.name}
-            (root / "stable.json").write_text(json.dumps(manifest), encoding="utf-8")
+                (dist / name).write_bytes(b"fixture")
+            downloads = release_manifest.fingerprints(dist, "stable", "1.0.0")
+            manifest = {"channel": "stable", "version": "1.0.0", "commit": "abc", "downloads": downloads,
+                        "assets": release_manifest.assets(dist, "stable", "1.0.0", "https://example.invalid",
+                                                          downloads=downloads)}
+            manifest_path = dist / "stable.json"
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             success = subprocess.CompletedProcess(["minisign"], 0, "", "")
             with patch.object(integrity, "capture", return_value=success):
-                self.assertTrue(integrity.verify(root, "stable", "1.0.0", "abc", "key", root=root))
-                (root / "Haze.exe").write_bytes(b"MZtampered")
-                with self.assertRaisesRegex(ValueError, "hash"):
-                    integrity.verify(root, "stable", "1.0.0", "abc", "key", root=root)
+                self.assertTrue(integrity.verify(dist, "stable", "1.0.0", "abc", "key", root=root))
+                for name in downloads:
+                    with self.subTest(tampered=name):
+                        path = dist / name
+                        original = path.read_bytes()
+                        path.write_bytes(original + b"tampered")
+                        with self.assertRaisesRegex(ValueError, "hash or size"):
+                            integrity.verify(dist, "stable", "1.0.0", "abc", "key", root=root)
+                        path.write_bytes(original)
+                changed = dict(manifest, downloads={name: value for name, value in downloads.items()
+                                                   if name != "Haze.msi"})
+                manifest_path.write_text(json.dumps(changed), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "every expected"):
+                    integrity.verify(dist, "stable", "1.0.0", "abc", "key", root=root)
+                manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+                (dist / "unverified.zip").write_bytes(b"extra")
+                with self.assertRaisesRegex(ValueError, "unexpected"):
+                    integrity.verify(dist, "stable", "1.0.0", "abc", "key", root=root)
+
+    def test_signature_failure_is_rejected_before_archive_inspection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            dist = Path(directory)
+            for name in release_manifest.download_names("nightly", "2026.1.1.1") | {
+                "nightly.json", "nightly.json.minisig",
+            }:
+                (dist / name).write_bytes(b"not a valid archive or signature")
+            failure = subprocess.CompletedProcess(["minisign"], 1, "", "bad signature")
+            with patch.object(integrity, "capture", return_value=failure):
+                with self.assertRaisesRegex(ValueError, "signature verification failed"):
+                    integrity.verify(dist, "nightly", "2026.1.1.1", "abc", "key")
+
+    def test_manifest_requires_every_published_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ValueError, "Missing, empty or non-regular"):
+                release_manifest.fingerprints(Path(directory), "stable", "1.0.0-rc.1")
+            with self.assertRaisesRegex(ValueError, "Invalid release"):
+                release_manifest.fingerprints(Path(directory), "stable", "../version")
 
     def test_plugin_archive_requires_a_module(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -17,6 +17,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from eng.scripts.test.environment import NO_MODAL
 
 from eng.scripts.common.process import ROOT, capture, start_process, stop_tree, write_json
 
@@ -151,6 +152,7 @@ def child_cpu():
 
 
 def run_test(executable, test, environment, timeout):
+    environment = dict(environment, **NO_MODAL)
     with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as output:
         before_cpu = child_cpu() if sys.platform.startswith("linux") else None
         started = time.monotonic()

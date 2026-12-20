@@ -5,7 +5,6 @@
 """Verify release downloads, plugin archives, manifest hashes and signature."""
 
 import argparse
-import hashlib
 import json
 import os
 import subprocess
@@ -16,15 +15,8 @@ from pathlib import Path
 
 from eng.scripts.common.process import ROOT, capture
 from eng.scripts.package.plugins import plugin_config
+from eng.scripts.release.manifest import download_names, fingerprints, sha256
 from eng.scripts.release.names import published
-
-
-def sha256(path):
-    digest = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def verify_archive(path, kind, names):
@@ -49,15 +41,48 @@ def verify_archive(path, kind, names):
 def verify(directory, channel, version, commit, public_key, *, root=ROOT):
     if not public_key:
         raise ValueError("A minisign public key is required")
+    expected = download_names(channel, version)
+    manifest = directory / f"{channel}.json"
+    signature = directory / f"{channel}.json.minisig"
+    if not directory.is_dir() or {path.name for path in directory.iterdir()} != expected | {manifest.name, signature.name}:
+        raise ValueError("Release directory contains missing or unexpected downloads")
+    for path in (manifest, signature):
+        if path.is_symlink() or not path.is_file() or not path.stat().st_size:
+            raise ValueError(f"Missing, empty or non-regular {path.name}")
+    key = [line.strip() for line in public_key.splitlines() if line.strip() and not line.strip().startswith("untrusted comment")]
+    if len(key) != 1:
+        raise ValueError("Invalid minisign public key")
+    result = capture(["minisign", "-V", "-P", key[0], "-m", str(manifest), "-x", str(signature)], timeout=60)
+    if result.returncode:
+        raise ValueError("Manifest signature verification failed: " + result.stderr.strip())
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    if (data.get("channel"), data.get("version"), data.get("commit")) != (channel, version, commit):
+        raise ValueError("Manifest identity does not match the release")
+    signed = data.get("downloads")
+    if not isinstance(signed, dict) or set(signed) != expected:
+        raise ValueError("Manifest does not fingerprint every expected download")
+    actual = fingerprints(directory, channel, version)
+    for name in sorted(expected):
+        if signed[name] != actual[name]:
+            raise ValueError(f"Manifest hash or size mismatch for {name}")
+
     names = [plugin["name"] for plugin in plugin_config(root)["plugins"]]
     files = published(channel, version)
+    if not isinstance(data.get("assets"), dict) or set(data["assets"]) != set(files):
+        raise ValueError("Updater manifest does not match the expected platforms")
     for platform, downloads in files.items():
+        asset = data.get("assets", {}).get(platform, {})
+        if not isinstance(asset, dict):
+            raise ValueError(f"Invalid updater asset for {platform}")
+        program = downloads["program"]
+        if (asset.get("size"), asset.get("sha256")) != (actual[program]["size"], actual[program]["sha256"]):
+            raise ValueError(f"Updater manifest hash or size mismatch for {platform}")
+        if not asset.get("url", "").endswith("/" + program):
+            raise ValueError(f"Manifest URL mismatch for {platform}")
         for kind, filename in downloads.items():
             if not filename:
                 continue
             path = directory / filename
-            if not path.is_file() or path.stat().st_size == 0:
-                raise ValueError(f"Missing or empty download: {filename}")
             if filename.endswith(".tar.gz"):
                 with tarfile.open(path, "r:gz") as archive:
                     entries = archive.getnames()
@@ -77,30 +102,6 @@ def verify(directory, channel, version, commit, public_key, *, root=ROOT):
                     f.seek(-512, os.SEEK_END)
                     if f.read(4) != b"koly":
                         raise ValueError(f"{filename}: invalid disk image trailer")
-    for filename in ("LICENSE", "THIRD-PARTY-NOTICES.txt"):
-        path = directory / filename
-        if not path.is_file() or not path.stat().st_size:
-            raise ValueError(f"Missing or empty {filename}")
-    manifest = directory / f"{channel}.json"
-    data = json.loads(manifest.read_text(encoding="utf-8"))
-    if (data.get("channel"), data.get("version"), data.get("commit")) != (channel, version, commit):
-        raise ValueError("Manifest identity does not match the release")
-    for platform, downloads in files.items():
-        asset = data.get("assets", {}).get(platform, {})
-        program = directory / downloads["program"]
-        if (asset.get("size"), asset.get("sha256")) != (program.stat().st_size, sha256(program)):
-            raise ValueError(f"Manifest hash or size mismatch for {platform}")
-        if not asset.get("url", "").endswith("/" + program.name):
-            raise ValueError(f"Manifest URL mismatch for {platform}")
-    signature = directory / f"{channel}.json.minisig"
-    if not signature.is_file():
-        raise ValueError("Missing manifest signature")
-    key = [line.strip() for line in public_key.splitlines() if line.strip() and not line.startswith("untrusted comment")]
-    if len(key) != 1:
-        raise ValueError("Invalid minisign public key")
-    result = capture(["minisign", "-V", "-P", key[0], "-m", str(manifest), "-x", str(signature)], timeout=60)
-    if result.returncode:
-        raise ValueError("Manifest signature verification failed: " + result.stderr.strip())
     return True
 
 
@@ -116,7 +117,7 @@ def main(argv=None):
         verify(args.directory, args.channel, args.version, args.commit, args.public_key)
         print("Release artifacts verified")
         return 0
-    except (OSError, ValueError, KeyError, zipfile.BadZipFile, subprocess.TimeoutExpired) as error:
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile, tarfile.TarError, subprocess.TimeoutExpired) as error:
         print(f"Artifact verification: {error}", file=sys.stderr)
         return 1
 
